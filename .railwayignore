@@ -19,3 +19,7 @@ node_modules/
 *.bat
 /tools/audit.txt
 /marketing/
+# Зібраний сайт у .gitignore (у репозиторій не йде), але на Railway він потрібен: railway up читає й .gitignore,
+# тож тут дозволяємо його явно
+!/server/public/
+!/server/public/**
