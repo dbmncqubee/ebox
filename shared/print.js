@@ -82,6 +82,9 @@ function normalizeElement(e, tpl) {
   return el;
 }
 
+export const LABEL_DIRS = [0, 90, 180, 270];
+// Розмір аркуша для принтера (мм): при 90° / 270° ширина й висота міняються місцями
+export const labelPageSize = (tpl) => (tpl.dir === 90 || tpl.dir === 270 ? { width: tpl.h, height: tpl.w } : { width: tpl.w, height: tpl.h });
 export function normalizeLabel(t) {
   const tpl = { name: str(t?.name || "Етикетка", 60).trim() || "Етикетка", w: r2(clamp(t?.w, 10, 300, 58)), h: r2(clamp(t?.h, 10, 300, 40)) };
   tpl.pad = r2(clamp(t?.pad, 0, 10, 1.5));
@@ -89,6 +92,8 @@ export function normalizeLabel(t) {
   tpl.font = isFont(t?.font) ? t.font : "Arial";
   // автовирівнювання: висота текстів — за вмістом, порожні елементи не займають місця, усе — по центру етикетки
   tpl.auto = !!t?.auto;
+  // напрямок друку (°): етикетка виходить з принтера боком / догори дриґом — сторінка повертається цілком
+  tpl.dir = LABEL_DIRS.includes(Number(t?.dir)) ? Number(t.dir) : 0;
   tpl.els = (Array.isArray(t?.els) ? t.els : []).slice(0, 60).map((e) => normalizeElement(e, tpl)).filter(Boolean);
   return tpl;
 }

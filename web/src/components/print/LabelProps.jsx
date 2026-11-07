@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../lib/i18n.js";
 import { Segmented, Switch, TextField } from "../../ui/index.js";
-import { BARCODE_DIGITS, LABEL_PRESETS, LABEL_TYPES, LABEL_VARS, isTextual } from "@shared/print.js";
+import { BARCODE_DIGITS, LABEL_DIRS, LABEL_PRESETS, LABEL_TYPES, LABEL_VARS, isTextual } from "@shared/print.js";
 import { resizeLabel } from "../../lib/label.js";
 import { FontSelect } from "../FontSelect.jsx";
 
@@ -48,6 +48,12 @@ export function LabelProps({ tpl, change }) {
           <Num id="lbd-h" label={t("lbd.height")} value={tpl.h} min={10} max={300} step={1} onStart={() => { from.current = tpl; }}
             onChange={(v) => resize(from.current?.w ?? tpl.w, v, "h")} />
         </div>
+      </Group>
+      {/* напрямок друку: етикетка виходить боком або догори дриґом — повертаємо весь аркуш (розмір принтеру — відповідно) */}
+      <Group title={t("lbd.dir")}>
+        <Segmented name="lbd-dir" value={tpl.dir || 0} onChange={(v) => change((n) => { n.dir = Number(v); })} className="w-full"
+          options={LABEL_DIRS.map((d) => ({ value: d, label: `${d}°` }))} ariaLabel={t("lbd.dir")} />
+        <p className="lbd__sub">{t("lbd.dir_hint")}</p>
       </Group>
       {/* шрифт усієї етикетки — той самий список, що в таблиці товарів і в чеку */}
       <Group title={t("font.title")}>

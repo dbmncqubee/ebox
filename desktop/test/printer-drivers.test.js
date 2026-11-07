@@ -2,7 +2,7 @@
 // node --test test/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deviceName, matchCatalog, pickInstalledDriver, pickForm, formWidths } from "../src/printer-drivers.js";
+import { deviceName, matchCatalog, pickInstalledDriver, pickForm, formWidths, orientName } from "../src/printer-drivers.js";
 
 test("назва: як дає Windows, інакше — модель із коду USBPRINT", () => {
   assert.equal(deviceName({ name: "XP-58", ids: [] }), "XP-58");
@@ -83,4 +83,34 @@ test("pickForm: етикетка — точний формат, інакше USE
   assert.deepEqual([u.w, u.h], [40000, 30000]);
   const c = pickForm(XP80, { width: 57, height: 40 });
   assert.equal(c.custom, true);
+});
+
+// орієнтація: стандартні назви (XP-80C) і локалізовані Seagull (XP-365B)
+const SEAGULL_OR = ["psk:Книжная", "psk:Альбомная", "psk:Книжнаяреверсивная", "psk:Альбомнаяреверсивная"];
+test("orientName: стандартна назва або за порядком варіантів", () => {
+  assert.equal(orientName(["psk:Portrait", "psk:Landscape"], "Landscape"), "psk:Landscape");
+  assert.equal(orientName(SEAGULL_OR, "Portrait"), "psk:Книжная");
+  assert.equal(orientName(SEAGULL_OR, "Landscape"), "psk:Альбомная");
+  assert.equal(orientName([], "Portrait"), null);
+});
+test("pickForm: книжна орієнтація; збережена альбомна — перезаписується", () => {
+  const xp80 = { ...XP80, orients: ["psk:Portrait", "psk:Landscape"], cur: { name: "ns0000:Option3", w: 72071, h: 3275974, orient: "psk:Landscape" } };
+  const r = pickForm(xp80, { width: 80 });
+  assert.equal(r.orientName, "psk:Portrait");
+  assert.equal(r.landscape, false);
+  assert.equal(r.keep, false);
+  assert.equal(pickForm({ ...xp80, cur: { ...xp80.cur, orient: "psk:Portrait" } }, { width: 80 }).keep, true);
+  const lb = pickForm({ ...XP365, orients: SEAGULL_OR }, { width: 58, height: 40 });
+  assert.equal(lb.orientName, "psk:Книжная");
+});
+test("pickForm: формат лише повернутий (H×W) — альбомна; точний і USER — книжна", () => {
+  const onlyStock = { custom: false, orients: SEAGULL_OR, opts: [{ name: "x:Stock58x40", w: 58000, h: 40000, label: "58x40" }] };
+  const r = pickForm(onlyStock, { width: 40, height: 58 });
+  assert.equal(r.name, "x:Stock58x40");
+  assert.equal(r.landscape, true);
+  assert.equal(r.orientName, "psk:Альбомная");
+  // є USER — точний розмір 40×58 книжною (фізично правильна етикетка), а не повернутий формат
+  const u = pickForm({ ...XP365, orients: SEAGULL_OR }, { width: 40, height: 58 });
+  assert.equal(u.name, "seagull.driver.base:StockUSER");
+  assert.equal(u.landscape, false);
 });

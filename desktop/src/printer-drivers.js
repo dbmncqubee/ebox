@@ -69,9 +69,9 @@ export const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 export function runPs(script, timeout = 60000) {
   return new Promise((resolve, reject) => {
     const p = spawn("powershell.exe", psArgs(script), { windowsHide: true });
-    let out = "", err = "";
-    p.stdout.on("data", (d) => { out += d; });
-    p.stderr.on("data", (d) => { err += d; });
+    const out = [], err = [];   // буфери: UTF-8 не рветься посеред символу на межі шматків
+    p.stdout.on("data", (d) => out.push(d));
+    p.stderr.on("data", (d) => err.push(d));
     const t = setTimeout(() => p.kill(), timeout);
     p.on("error", (e) => { clearTimeout(t); reject(e); });
     p.on("close", (code) => {
@@ -264,102 +264,5 @@ export class PrinterDrivers extends EventEmitter {
       .then(() => { read(); return last || { step: "error", message: "Встановлення не відповіло" }; })
       .catch((e) => (/cancel|скасов|отмен/i.test(e.message) ? { step: "cancelled" } : { step: "error", message: e.message }))
       .finally(() => { clearInterval(poll); fs.rm(status, { force: true }, () => {}); });
-  }
-}
-
-// --- Формат паперу в драйвері. Chromium не передає драйверу свій розмір сторінки — драйвер друкує на своєму
-// форматі за замовчуванням (XP-80C: «80 x 297 мм» → чек різався на шматки; етикетка — не того розміру).
-// Тому перед друком ставимо принтеру (для цього користувача, без прав адміністратора) формат під документ:
-// чек — рулон тієї ж ширини паперу (58 / 80), етикетка — точний формат W×H, власний розмір або «USER».
-const PS_HEAD = (name) => `
-$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-Add-Type -AssemblyName System.Printing, ReachFramework
-$PSF = 'http://schemas.microsoft.com/windows/2003/08/printing/printschemaframework'
-$PSK = 'http://schemas.microsoft.com/windows/2003/08/printing/printschemakeywords'
-$q = (New-Object System.Printing.LocalPrintServer).GetPrintQueue(${q(name)})
-$caps = New-Object System.Xml.XmlDocument; $caps.Load($q.GetPrintCapabilitiesAsXml())
-$ns = New-Object System.Xml.XmlNamespaceManager($caps.NameTable); $ns.AddNamespace('psf', $PSF)
-$X = "//psf:Feature[@name='psk:PageMediaSize']/psf:Option"
-function Size($o, $n) { $v = $o.SelectSingleNode("psf:ScoredProperty[@name='psk:$n']/psf:Value", $ns); if ($v) { [int64]$v.InnerText } else { 0 } }
-function Cur() { $t = New-Object System.Xml.XmlDocument; $t.Load($q.UserPrintTicket.GetXmlStream()); $o = $t.SelectSingleNode($X, $ns); if ($o) { @{ name = $o.GetAttribute('name'); w = (Size $o 'MediaSizeWidth'); h = (Size $o 'MediaSizeHeight') } } }
-`;
-const FORMS_PS = (name) => PS_HEAD(name) + `
-$opts = @(foreach ($o in $caps.SelectNodes($X, $ns)) { $d = $o.SelectSingleNode("psf:Property[@name='psk:DisplayName']/psf:Value", $ns); @{ name = $o.GetAttribute('name'); w = (Size $o 'MediaSizeWidth'); h = (Size $o 'MediaSizeHeight'); label = $(if ($d) { $d.InnerText } else { '' }) } })
-$custom = [bool]$caps.SelectSingleNode("//psf:ParameterDef[@name='psk:PageMediaSizeMediaSizeWidth']", $ns)
-@{ cur = (Cur); custom = $custom; opts = $opts } | ConvertTo-Json -Depth 4 -Compress
-`;
-const SET_FORM_PS = (name, f) => PS_HEAD(name) + `
-$opt = ${q(f.name)}; $w = ${Math.round(f.w)}; $h = ${Math.round(f.h)}
-$prefix = $opt.Split(':')[0]; $uri = $caps.DocumentElement.GetNamespaceOfPrefix($prefix); if (-not $uri) { $uri = $PSK }
-$I = '<psf:Value xsi:type="xsd:integer">'
-if (${f.custom ? "$true" : "$false"}) {
-  $body = '<psf:Feature name="psk:PageMediaSize"><psf:Option name="psk:CustomMediaSize"><psf:ScoredProperty name="psk:MediaSizeWidth"><psf:ParameterRef name="psk:PageMediaSizeMediaSizeWidth"/></psf:ScoredProperty><psf:ScoredProperty name="psk:MediaSizeHeight"><psf:ParameterRef name="psk:PageMediaSizeMediaSizeHeight"/></psf:ScoredProperty></psf:Option></psf:Feature>' +
-    '<psf:ParameterInit name="psk:PageMediaSizeMediaSizeWidth">' + $I + $w + '</psf:Value></psf:ParameterInit><psf:ParameterInit name="psk:PageMediaSizeMediaSizeHeight">' + $I + $h + '</psf:Value></psf:ParameterInit>'
-} else {
-  $body = '<psf:Feature name="psk:PageMediaSize"><psf:Option name="' + $opt + '"><psf:ScoredProperty name="psk:MediaSizeWidth">' + $I + $w + '</psf:Value></psf:ScoredProperty><psf:ScoredProperty name="psk:MediaSizeHeight">' + $I + $h + '</psf:Value></psf:ScoredProperty></psf:Option></psf:Feature>'
-}
-$delta = '<psf:PrintTicket xmlns:psf="' + $PSF + '" xmlns:psk="' + $PSK + '" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:' + $prefix + '="' + $uri + '" version="1">' + $body + '</psf:PrintTicket>'
-$ms = New-Object System.IO.MemoryStream(,[Text.Encoding]::UTF8.GetBytes($delta))
-$r = $q.MergeAndValidatePrintTicket($q.UserPrintTicket, (New-Object System.Printing.PrintTicket($ms)))
-$q.UserPrintTicket = $r.ValidatedPrintTicket
-$q.Commit(); $q.Refresh()
-(Cur) | ConvertTo-Json -Compress
-`;
-
-const mm = (um) => Math.round(um / 100) / 10;
-// «80(72.1) x 3276 mm» → папір 80, друк 72.1; без дужок — ширина формату
-export function formWidths(o) {
-  const m = /^\s*(\d+(?:[.,]\d+)?)\s*\(\s*(\d+(?:[.,]\d+)?)\s*\)/.exec(o.label || "");
-  const num = (s) => Number(String(s).replace(",", "."));
-  return m ? { paper: num(m[1]), printable: num(m[2]) } : { paper: mm(o.w), printable: mm(o.w) };
-}
-// Вибір формату драйвера. size: { width, height? } мм (без height — чек на рулоні).
-// → { name, w, h (мкм), custom?, keep?, printable (мм) } або null (не чіпати)
-export function pickForm({ opts = [], cur, custom }, size) {
-  const W = Number(size.width) || 0, H = Number(size.height) || 0;
-  if (!W) return null;
-  const same = (o) => cur && o.name === cur.name && Math.abs(o.w - cur.w) < 600 && Math.abs(o.h - cur.h) < 600;
-  if (!H) {   // чек: рулон (висота ≥ 1 м) з тією ж шириною паперу
-    const rolls = opts.filter((o) => o.h >= 1000000).map((o) => ({ ...o, ...formWidths(o) }));
-    if (!rolls.length) return null;
-    const byPaper = rolls.filter((o) => Math.abs(o.paper - W) <= 1.5);
-    let pick = byPaper.find(same)
-      || byPaper.sort((a, b) => a.printable - b.printable)[0]   // ширина друку — найменша (менше ризику обрізати)
-      || rolls.filter((o) => o.printable >= W - 1).sort((a, b) => a.printable - b.printable)[0]
-      || rolls.sort((a, b) => b.printable - a.printable)[0];
-    return { name: pick.name, w: pick.w, h: pick.h, printable: pick.printable, keep: same(pick) };
-  }
-  // етикетка: точний формат, інакше власний розмір драйвера, інакше «USER»
-  const exact = opts.find((o) => Math.abs(o.w - W * 1000) <= 600 && Math.abs(o.h - H * 1000) <= 600 && o.name !== "psk:CustomMediaSize");
-  if (exact) return { name: exact.name, w: exact.w, h: exact.h, printable: mm(exact.w), keep: same(exact) };
-  const keepCur = cur && Math.abs(cur.w - W * 1000) <= 600 && Math.abs(cur.h - H * 1000) <= 600;
-  if (custom) return { name: "psk:CustomMediaSize", w: W * 1000, h: H * 1000, custom: true, printable: W, keep: keepCur };
-  const user = opts.find((o) => /(^|:)(Stock)?USER$/i.test(o.name) || /^USER\b/i.test(o.label || ""));
-  if (user) return { name: user.name, w: W * 1000, h: H * 1000, printable: W, keep: keepCur };
-  return null;
-}
-
-const formDone = new Map();   // принтер → { key, form } — що вже поставлено за цей запуск
-// Ставить драйверу формат під документ; → { printable } (мм, ширина друку) або null
-export async function ensureForm(printer, size, log) {
-  if (process.platform !== "win32" || !printer || !(Number(size?.width) > 0)) return null;
-  const key = `${size.width}x${size.height || "roll"}`;
-  const done = formDone.get(printer);
-  if (done?.key === key) return done.form;
-  try {
-    const info = JSON.parse((await runPs(FORMS_PS(printer), 20000)) || "{}");
-    info.opts = [].concat(info.opts || []);
-    const f = pickForm(info, size);
-    if (f && !f.keep) {
-      const now = JSON.parse((await runPs(SET_FORM_PS(printer, f), 20000)) || "null");
-      log?.info?.("друк: формат", printer, key, "→", f.name, JSON.stringify(now));
-    }
-    const form = f ? { printable: f.printable, name: f.name } : null;
-    formDone.set(printer, { key, form });
-    return form;
-  } catch (e) {
-    log?.warn?.("друк: формат паперу", printer, e.message);
-    return null;
   }
 }

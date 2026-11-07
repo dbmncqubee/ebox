@@ -4,7 +4,7 @@ import { BrowserWindow } from "electron";
 import { ensureForm } from "./printer-drivers.js";
 
 // --- друк: сторінка (чек, етикетки, накладна) — у прихованому вікні.
-// opts: { silent, printer, width, height } (мм). silent — одразу на принтер (без вікна друку Windows);
+// opts: { silent, printer, width, height, dir } (мм; dir — напрямок етикетки, сторінка вже повернута сайтом). silent — одразу на принтер (без вікна друку Windows);
 // height не задано (чек) — висота сторінки = висота вмісту. Повертає { ok, error }.
 export async function printHtml(html, opts = {}, { base, log }) {
   // Скрипти самої сторінки заборонені (CSP), але програма мусить виміряти висоту чека й дочекатися картинок:
@@ -41,6 +41,10 @@ export async function printHtml(html, opts = {}, { base, log }) {
         h = Math.max(30, px * 25.4 / 96 + 6);
       }
       o.pageSize = { width: Math.round(w * 1000), height: Math.round(h * 1000) };   // мікрони
+      // сторінка вже повернута під напрямок етикетки (opts.dir — у самій сторінці) → книжна. Лише коли формат драйвера
+      // є тільки повернутий (H×W) — папір як у драйвері й альбомна: Chromium повертає сторінку сам, рівно один раз
+      o.landscape = !!(form?.landscape && form.w && form.h);
+      if (o.landscape) o.pageSize = { width: Math.round(form.w), height: Math.round(form.h) };
     }
     return await new Promise((resolve) => pw.webContents.print(o, (ok, reason) => {
       if (!ok && reason && reason !== "cancelled" && reason !== "Print job canceled") { log.error("друк", reason); resolve({ ok: false, error: String(reason) }); }

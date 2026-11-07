@@ -1,5 +1,5 @@
 // Етикетки: HTML із шаблону (shared/print.js) + вписування тексту за розміром + сторінка друку.
-import { LABEL_CSS, renderLabel, defaultLabel, defaultWeightLabel } from "@shared/print.js";
+import { LABEL_CSS, renderLabel, defaultLabel, defaultWeightLabel, labelPageSize } from "@shared/print.js";
 import { fontLink } from "@shared/fonts.js";
 import { loadFont } from "./fonts.js";
 
@@ -92,12 +92,16 @@ export function labelHtml(tpl, data) {
   return html;
 }
 // Сторінка друку: розмір сторінки = розмір етикетки, кожна копія — на своєму аркуші
+// напрямок друку (tpl.dir) — етикетка повертається всередині аркуша; аркуш при 90° / 270° — h × w
 export function labelsPageHtml(tpl, data, copies) {
-  const one = `<div class="page">${labelHtml(tpl, data)}</div>`;
+  const { width: pw, height: ph } = labelPageSize(tpl);
+  const label = labelHtml(tpl, data);
+  const one = tpl.dir ? `<div class="page"><div class="page__rot" style="width:${tpl.w}mm;height:${tpl.h}mm;transform:translate(-50%,-50%) rotate(${tpl.dir}deg)">${label}</div></div>` : `<div class="page">${label}</div>`;
   return `<!doctype html><html><head><meta charset="utf-8"><title></title>${fontLink(tpl.font)}<style>
-    @page{size:${tpl.w}mm ${tpl.h}mm;margin:0}
+    @page{size:${pw}mm ${ph}mm;margin:0}
     html,body{margin:0;padding:0;background:#fff}
-    .page{width:${tpl.w}mm;height:${tpl.h}mm;overflow:hidden;break-after:page;page-break-after:always}
+    .page{position:relative;width:${pw}mm;height:${ph}mm;overflow:hidden;break-after:page;page-break-after:always}
+    .page__rot{position:absolute;left:50%;top:50%}
     .page:last-child{break-after:auto;page-break-after:auto}
     ${LABEL_CSS}
   </style></head><body>${one.repeat(copies)}</body></html>`;
@@ -105,7 +109,7 @@ export function labelsPageHtml(tpl, data, copies) {
 // Дані товару для етикетки: + магазин і сьогоднішня дата
 export const labelData = (product, shop) => ({ ...product, shop, date: new Date().toLocaleDateString("uk-UA") });
 export const SAMPLE_PRODUCT = { name: "Кава мелена «Ранок» 250 г", price: "189", old_price: "215", sku: "2000000000017", unit: "шт" };
-export { defaultLabel, defaultWeightLabel };
+export { defaultLabel, defaultWeightLabel, labelPageSize };
 export const SAMPLE_WEIGHED = { name: "Яблука Голден", price: "45", sku: "2200012012345", unit: "кг", weighed: true, weight: 1.234, total: 55.53 };
 
 // Новий розмір етикетки — вміст підлаштовується сам: положення й розміри елементів масштабуються по ширині й висоті,
