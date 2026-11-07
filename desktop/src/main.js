@@ -186,7 +186,7 @@ function createWindow(show) {
   for (const ev of ["resize", "maximize", "unmaximize", "enter-full-screen", "leave-full-screen", "restore"]) win.on(ev, layout);
   if (st.maximized) win.maximize();
   win.once("ready-to-show", () => { layout(); if (show) win.show(); });
-  win.on("focus", () => view?.webContents.focus());
+  win.on("focus", () => { view?.webContents.focus(); updater.checkSoon(); });
 
   const wc = view.webContents;
   wc.loadFile(path.join(HERE, "offline.html"), { query: { mode: "loading", theme: themeName() } });   // сайт відкриється, щойно знайдемо робочу адресу

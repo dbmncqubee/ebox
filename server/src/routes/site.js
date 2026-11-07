@@ -114,8 +114,10 @@ downloadRoutes.put("/printer-drivers/publish/:name", publishAuth, express.raw({ 
     let cat;
     try { cat = JSON.parse(req.body.toString("utf8")); } catch { return badRequest(res, "catalog.json — не JSON."); }
     const ok = Array.isArray(cat?.items) && cat.items.every((it) => it && typeof it.file === "string" && DRIVER_FILE.test(it.file) && it.file !== "catalog.json"
-      && /^[0-9a-f]{64}$/i.test(String(it.sha256)) && Array.isArray(it.ids) && it.ids.length);
-    if (!ok) return badRequest(res, "catalog.json: items[] із file (.zip), sha256 і ids[].");
+      && /^[0-9a-f]{64}$/i.test(String(it.sha256)) && Array.isArray(it.ids)
+      // пакет «драйвер друку» без коду обладнання підбирається за назвою драйвера (модель / ширина стрічки)
+      && (it.ids.length || (it.kind === "spool" && typeof it.driver === "string" && it.driver.trim())));
+    if (!ok) return badRequest(res, "catalog.json: items[] із file (.zip), sha256 і ids[] (або kind: spool з driver).");
   }
   fs.mkdirSync(driversDir(), { recursive: true });
   const tmp = path.join(driversDir(), `.${name}.tmp`);

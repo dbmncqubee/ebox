@@ -49,7 +49,19 @@ $g = Get-PrinterDriver -Name $n -PrinterEnvironment $env1 -ErrorAction SilentlyC
   const d = JSON.parse(r.stdout);
   const base = (f) => path.basename(String(f || ""));
   const core = base(d.driverPath).toLowerCase();
-  if (!["unidrv.dll", "pscript5.dll"].includes(core) && !args.includes("--force")) {
+  // Seagull (Xprinter / TSC / Godex етикетки): Windows не перелічує його файлів — дані моделей лежать поруч у spool\…\3
+  // з тією ж версією в назві (xp#base_2022.1.3.0.cab, Defaults[XP]_2022.1.3.0.sds…). Монітор Seagull — лише для мережевих
+  // принтерів (стан по мережі); для USB він не потрібен, тож пакет ставимо без нього.
+  if (/^seagull_v3_printdispatcher\.dll$/.test(core)) {
+    const ver = /_(\d+\.\d+\.\d+\.\d+)\.[^.]+$/.exec(base(d.dataFile))?.[1];
+    if (!ver) { console.error(`Не знайшов версії Seagull у назві ${base(d.dataFile)}`); process.exit(1); }
+    const dir3 = path.dirname(d.driverPath);
+    const main = new Set([d.driverPath, d.configFile, d.dataFile, d.helpFile].map((f) => base(f).toLowerCase()));
+    d.deps = fs.readdirSync(dir3).filter((n) => (n.includes(`_${ver}.`) || /^seagull_v3_.+\.dll$/i.test(n)) && !main.has(n.toLowerCase()))
+      .map((n) => path.join(dir3, n));
+    d.monitor = "";
+    console.log(`Seagull ${ver}: ще ${d.deps.length} файлів моделей — ${d.deps.map(base).join(", ")}`);
+  } else if (!["unidrv.dll", "pscript5.dll"].includes(core) && !args.includes("--force")) {
     console.error(`«${d.name}» — не Unidrv / PScript (${base(d.driverPath)}): Windows перелічує не всі його файли, і з іншого ПК він може не запрацювати.
 ` +
       "Візьміть у виробника пакет із .inf (для Seagull — Seagull Driver Wizard) або запустіть з --force на свій ризик.");
@@ -68,7 +80,9 @@ $g = Get-PrinterDriver -Name $n -PrinterEnvironment $env1 -ErrorAction SilentlyC
     dataType: d.dataType || "", mfg: d.mfg || "", hw: d.hw || "", provider: d.provider || "", inbox: [...new Set(inbox)] };
   fs.writeFileSync(path.join(srcDir, "driver.json"), JSON.stringify(manifest, null, 2));
   console.log(`Файли драйвера: ${fs.readdirSync(srcDir).join(", ")}; системні (з Windows на місці): ${manifest.inbox.join(", ") || "—"}`);
-  ids = d.hw ? [d.hw.toUpperCase()] : [];
+  // без коду обладнання — службовий код (не збігається з жодним пристроєм; сервер вимагає непорожній ids[]),
+  // а підбирає програма за назвою драйвера (модель / ширина стрічки)
+  ids = d.hw ? [d.hw.toUpperCase()] : [`EBOX\\SPOOL\\${d.name.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`];
   entryExtra = { driver: d.name, kind: "spool", env: d.env };
   defaultName = d.name;
 } else {

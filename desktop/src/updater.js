@@ -19,7 +19,8 @@ import { runElevated, IS_WIN } from "./setup/system.js";
 
 const FEED = "latest.yml";
 const FILE_RE = /^[\w.-]+\.exe$/i;
-const EVERY = 30 * 60 * 1000;                  // перевіряємо раз на 30 хв (і через 15 с після запуску та після сну)
+const EVERY = 5 * 60 * 1000;                   // перевіряємо раз на 5 хв (latest.yml — кілька сотень байт), через 15 с після запуску,
+const SOON = 60 * 1000;                        // після сну й коли людина повертається у вікно (не частіше за раз на хвилину)
 const RETRY = 5 * 60 * 1000;                   // не вдалося (немає інтернету) — ще раз за 5 хв, а не через пів години
 const STEPS = ["Перевірка", "Завантаження", "Встановлення", "Запуск"];
 const MB = (b) => (b / 1048576).toLocaleString("uk-UA", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -68,6 +69,11 @@ export class Updater {
     // комп'ютер прокинувся / з'явилась мережа після сну — одразу дивимось, чи вийшла нова версія
     powerMonitor.on("resume", () => setTimeout(() => this.check(false), 20000));
   }
+  // вікно EBox знову активне — якщо давно не дивились, перевіряємо одразу (нова версія видна без кнопки «Перевірити»)
+  checkSoon() {
+    if (!this.enabled || Date.now() - (this.lastCheck || 0) < SOON) return;
+    this.check(false);
+  }
   retry() {
     clearTimeout(this.retryTimer);
     this.retryTimer = setTimeout(() => { if (this.status.state === "error") this.check(false); }, RETRY);
@@ -79,6 +85,7 @@ export class Updater {
     if (!this.enabled) { this.set({ state: "none" }); return this.status; }
     if (["checking", "downloading", "installing"].includes(this.status.state)) return this.status;
     if (this.status.state === "ready" && !manual) return this.status;
+    this.lastCheck = Date.now();
     this.set({ state: "checking", error: "" });
     try {
       const r = await net.fetch(`${this.feed}${FEED}?t=${Date.now()}`, { bypassCustomProtocolHandlers: true, cache: "no-store", signal: AbortSignal.timeout(20000) });
@@ -210,7 +217,7 @@ export class Updater {
           text: "Windows попросить дозвіл на зміни — натисніть «Так». Далі EBox оновиться сам.", note: "" };
         break;
       case "none":
-        v = { screen: "message", badge: "check", title: "У вас остання версія", text: `EBox ${cur} — найновіша версія. Програма перевіряє оновлення сама кожні кілька годин.`,
+        v = { screen: "message", badge: "check", title: "У вас остання версія", text: `EBox ${cur} — найновіша версія. Програма перевіряє оновлення сама кожні 5 хвилин.`,
           main: "Закрити", note: "" };
         break;
       case "error":
