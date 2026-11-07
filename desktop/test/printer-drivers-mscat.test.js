@@ -41,3 +41,15 @@ test("коди з .inf: розділи моделей з [Manufacturer], з пр
     "[PRNTDRV]", "CopyFiles=a"].join("\r\n");
   assert.deepEqual(infHardwareIds(inf).sort(), ["USBPRINT\\XPRINTERXP-B15E60", "USBPRINT\\XPRINTERXP-D4FDA3", "USB\\VID_2D37&PID_1"]);
 });
+
+test("сторінка виробника: за назвою чи кодом; безіменний чековий — Xprinter; невідомий — пошук", async () => {
+  const { vendorPage } = await import("../src/printer-drivers.js");
+  assert.equal(vendorPage({ name: "Xprinter XP-365B", ids: [] }).vendor, "Xprinter");
+  assert.equal(vendorPage({ name: "Printer POS-80", ids: [String.raw`USB\VID_0483&PID_5743`] }).vendor, "Xprinter");
+  assert.equal(vendorPage({ name: "", ids: [String.raw`USBPRINT\HPLaserJet_P1005B6D7`] }).vendor, "HP");
+  assert.equal(vendorPage({ name: "Brother HL-1110 series", ids: [] }).url, "https://support.brother.com/g/b/productsearch.aspx");
+  assert.equal(vendorPage({ name: "Samsung M2020 Series", ids: [] }).vendor, "HP");
+  assert.equal(vendorPage({ name: "TSC TE200", ids: [] }).vendor, "TSC");
+  assert.equal(vendorPage({ name: "Shiny Office 3000", ids: [] }).vendor, "");
+  assert.match(vendorPage({ name: "Shiny Office 3000", ids: [] }).url, /google\.com\/search\?q=Shiny%20Office%203000/);
+});

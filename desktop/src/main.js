@@ -13,7 +13,7 @@ import { Bridge } from "./bridge.js";
 import { Updater } from "./updater.js";
 import { listDrivers } from "./printer-list.js";
 import { printHtml, printers } from "./print.js";
-import { PrinterDrivers } from "./printer-drivers.js";
+import { PrinterDrivers, vendorPage } from "./printer-drivers.js";
 import { setAutostart } from "./autostart.js";
 import { OfflineManager } from "./offline/index.js";
 import { BYPASS } from "./offline/http.js";
@@ -109,7 +109,10 @@ pd.on("state", (s) => {
   if (j && j.step !== pd.lastNotified) {
     pd.lastNotified = j.step;
     if (j.step === "done") notify("Принтер готовий", `«${j.printer || j.name}» — драйвер встановлено, принтер є в списку «Налаштування → Друк».`);
-    else if (j.step === "not_found") notify("Драйвер не знайдено", `Для «${j.name}» драйвера цієї моделі не знайшлося ні на ПК, ні в Windows Update, ні в каталогах драйверів. Встановіть його з сайту виробника — EBox сам додасть принтер.`);
+    else if (j.step === "not_found") {
+      const v = vendorPage(pd.devices.find((d) => d.id === j.id) || { name: j.name });
+      notify("Драйвер не знайдено", `Для «${j.name}» драйвера немає ні в Windows, ні в каталогах Microsoft. Візьміть його на сайті виробника${v.vendor ? ` (${v.vendor})` : ""}: «Налаштування → Друк» → «Знайти на сайті виробника». Після встановлення EBox сам додасть принтер.`);
+    }
   }
 });
 // історія встановлень — у config.json; сторінка налаштувань показує її одразу
@@ -378,7 +381,14 @@ function ipc() {
   ipcMain.handle("desk:pd:list", guardUi(() => listDrivers()));
   ipcMain.handle("desk:pd:history", guardUi(() => config.driverHistory));
   ipcMain.handle("desk:pd:install", guardUi((id) => { pdAsked.add(String(id)); return pd.install(String(id)); }));
-  ipcMain.handle("desk:pd:web", guardUi((name) => shell.openExternal(`https://www.google.com/search?q=${encodeURIComponent(`${String(name).slice(0, 120)} driver`)}`)));
+  // офіційна сторінка драйверів виробника (сайт передає id або назву пристрою)
+  ipcMain.handle("desk:pd:web", guardUi((key) => {
+    const k = String(key || "");
+    const dev = pd.devices.find((d) => d.id === k || d.name === k) || { name: k.slice(0, 120) };
+    const v = vendorPage(dev);
+    log.info("принтери: сторінка драйверів", dev.name, v.vendor || "пошук", v.url);
+    return shell.openExternal(v.url);
+  }));
   // тема сайту (світла / темна) → колір шапки й рамки вікна
   ipcMain.on("desk:theme", (e, dark) => {
     if (!view || e.sender !== view.webContents || !fromSite(e.senderFrame)) return;

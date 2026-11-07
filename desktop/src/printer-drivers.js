@@ -236,6 +236,44 @@ export function pickInstalledDriver(dev, drivers) {
   return fits.length === 1 ? fits[0].name : fits.length > 1 ? fits.sort((a, b) => a.name.length - b.name.length)[0].name : null;
 }
 
+// Драйвера немає ні в Windows, ні в каталогах Microsoft — відкриваємо офіційну сторінку драйверів виробника
+// (EBox драйверів не зберігає й не роздає: лише показує, де їх бере сам виробник). Марка — з назви або коду пристрою.
+const XPRINTER = "https://www.xprintertech.com/download.html";
+const VENDORS = [
+  [/xprinter/i, "Xprinter", XPRINTER],
+  [/brother/i, "Brother", "https://support.brother.com/g/b/productsearch.aspx"],
+  [/epson/i, "Epson", "https://www.epson.eu/en_EU/support"],
+  [/canon/i, "Canon", "https://www.canon-europe.com/support/"],
+  [/kyocera/i, "Kyocera", "https://www.kyoceradocumentsolutions.eu/en/support/downloads.html"],
+  [/pantum/i, "Pantum", "https://global.pantum.com/"],
+  [/xerox/i, "Xerox", "https://www.support.xerox.com/"],
+  [/ricoh/i, "Ricoh", "https://support.ricoh.com/"],
+  [/lexmark/i, "Lexmark", "https://support.lexmark.com/"],
+  [/konica|minolta/i, "Konica Minolta", "https://www.konicaminolta.eu/eu-en/support/download-centre"],
+  [/\boki\b|usbprint\\oki/i, "OKI", "https://www.oki.com/eu/printing/support/drivers-and-utilities/"],
+  [/\bsharp\b|usbprint\\sharp/i, "Sharp", "https://www.sharp.eu/support"],
+  [/zebra|\bztc\b/i, "Zebra", "https://www.zebra.com/us/en/support-downloads.html"],
+  [/\btsc\b|usbprint\\tsc/i, "TSC", "https://www.tscprinters.com/EN/support"],
+  [/godex/i, "Godex", "https://www.godexintl.com/downloads"],
+  [/rongta/i, "Rongta", "https://www.rongtatech.com/download"],
+  [/hprt/i, "HPRT", "https://www.hprt.com/Download/"],
+  [/citizen/i, "Citizen", "https://www.citizen-systems.com/en/support"],
+  [/\bstar\b|usbprint\\star/i, "Star Micronics", "https://starmicronics.com/support/"],
+  [/bixolon/i, "Bixolon", "https://www.bixolon.com/"],
+  [/gprinter|gainscha/i, "Gprinter", "https://www.gainscha.com/"],
+  [/honeywell|intermec/i, "Honeywell", "https://sps.honeywell.com/"],
+  [/\bhp\b|usbprint\\hp|hewlett|samsung/i, "HP", "https://support.hp.com/drivers"],
+];
+// { vendor, url }: сторінка виробника; безіменний чековий (POS-58 / POS-80 — сумісні з Xprinter) — сторінка Xprinter;
+// невідома марка — пошук «<модель> driver»
+export function vendorPage(dev) {
+  const name = deviceName({ name: dev?.name, ids: dev?.ids || [] });
+  const text = `${dev?.name || ""} ${(dev?.ids || []).join(" ")}`;
+  for (const [re, vendor, url] of VENDORS) if (re.test(text)) return { vendor, url };
+  if (THERMAL_NAME.test(text) || THERMAL_VID.test(text)) return { vendor: "Xprinter", url: XPRINTER };
+  return { vendor: "", url: `https://www.google.com/search?q=${encodeURIComponent(`${name.slice(0, 120)} printer driver`)}` };
+}
+
 export class PrinterDrivers extends EventEmitter {
   // site() — адреса сайту EBox; printersNow() — назви принтерів Windows; scriptPath — printer-drivers.ps1
   constructor({ site, printersNow, scriptPath, log }) {
