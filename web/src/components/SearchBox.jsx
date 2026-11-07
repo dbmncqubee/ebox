@@ -1,10 +1,10 @@
 // Пошук зі сканером: поле з лупою (Enter — знайти / додати, Esc — очистити) і набір «мимо» полів — одразу в пошук.
-// На телефоні — ще й кнопка камери: штрихкод зчитується камерою (onScan), вікно сканує, поки його не закриють.
+// Є камера (телефон, планшет, ПК з вебкамерою) — ще й кнопка камери: штрихкод зчитується камерою (onScan), вікно сканує, поки його не закриють.
 import { useEffect, useState } from "react";
 import { t } from "../lib/i18n.js";
 import { unlockSound } from "../lib/beep.js";
 import { SearchInput } from "../ui/index.js";
-import { CameraScanner, cameraScanAvailable } from "./CameraScanner.jsx";
+import { CameraScanner, useHasCamera } from "./CameraScanner.jsx";
 
 // Літера/цифра, набрана «мимо» полів, іде в пошук (зручно й для сканера)
 export function useTypeToSearch(inputRef) {
@@ -25,7 +25,8 @@ export function useTypeToSearch(inputRef) {
 // onScan(code) → Promise<{ ok, text }> — код із камери; без onScan кнопки камери немає
 export function SearchBox({ inputRef, onEnter, onEscape, onScan, placeholder = t("search.placeholder"), className = "" }) {
   const [camera, setCamera] = useState(false);
-  const canCamera = !!onScan && cameraScanAvailable();
+  const hasCamera = useHasCamera();
+  const canCamera = !!onScan && hasCamera;
   return (
     <>
       <SearchInput className={className} inputRef={inputRef} placeholder={placeholder}

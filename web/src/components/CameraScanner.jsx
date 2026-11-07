@@ -11,9 +11,22 @@ const FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "co
 const GONE_MS = 1000;        // стільки коду не має бути в кадрі, щоб той самий код зчитався знову
 const PAUSE_MS = 700;        // після зчитування — коротка пауза, щоб людина встигла перевести камеру
 
-// Камера доступна: є getUserMedia (лише на https) і це телефон чи планшет (палець, а не миша)
-export const cameraScanAvailable = () => typeof window !== "undefined" && !!navigator.mediaDevices?.getUserMedia
-  && window.isSecureContext && window.matchMedia?.("(pointer: coarse)").matches;
+// Камера доступна: є getUserMedia (лише на https / localhost) — телефон, планшет або ПК з вебкамерою
+export const cameraScanAvailable = () => typeof window !== "undefined" && !!navigator.mediaDevices?.getUserMedia && window.isSecureContext;
+// Чи є в пристрою камера: список пристроїв без дозволу дає тип (videoinput), хоч і без назв. Підключили / відключили
+// вебкамеру — кнопка з'являється / зникає сама. Телефон, який список не віддає, — кнопку показуємо (камера в нього є).
+export function useHasCamera() {
+  const [has, setHas] = useState(() => cameraScanAvailable() && !!window.matchMedia?.("(pointer: coarse)").matches);
+  useEffect(() => {
+    if (!cameraScanAvailable()) return undefined;
+    const md = navigator.mediaDevices;
+    const check = () => md.enumerateDevices?.().then((l) => setHas((l || []).some((d) => d.kind === "videoinput") || !!window.matchMedia?.("(pointer: coarse)").matches)).catch(() => {});
+    check();
+    md.addEventListener?.("devicechange", check);
+    return () => md.removeEventListener?.("devicechange", check);
+  }, []);
+  return has;
+}
 
 async function makeDetector() {
   if ("BarcodeDetector" in window) {

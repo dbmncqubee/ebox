@@ -426,7 +426,9 @@ app.whenReady().then(async () => {
   log.info(`EBox ${app.getVersion()} · ${process.platform} ${process.arch} · Electron ${process.versions.electron} · ${ORIGIN}`);
   // дозволи сторінок: лише сповіщення й буфер обміну для нашого сайту
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => {
-    const ok = ["clipboard-sanitized-write", "notifications", "fullscreen"].includes(perm);
+    // камера — лише відео (сканер штрихкодів у пошуку), мікрофон — ні
+    const video = perm === "media" && (details.mediaTypes || []).length > 0 && details.mediaTypes.every((m) => m === "video");
+    const ok = video || ["clipboard-sanitized-write", "notifications", "fullscreen"].includes(perm);
     try { cb(ok && sameSite(details.requestingUrl)); } catch { cb(false); }
   });
   offline.install(session.defaultSession);
