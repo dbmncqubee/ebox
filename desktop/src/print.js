@@ -1,7 +1,7 @@
 // Друк програми для ПК: сторінка (чек, етикетки, накладна) — у прихованому вікні, одразу на принтер або через вікно друку.
 // base — адреса сайту, з якої беруться картинки (з тими самими cookie).
 import { BrowserWindow } from "electron";
-import { ensureForm } from "./printer-drivers.js";
+import { ensureForm } from "./printer-forms.js";
 
 // --- друк: сторінка (чек, етикетки, накладна) — у прихованому вікні.
 // opts: { silent, printer, width, height, dir } (мм; dir — напрямок етикетки, сторінка вже повернута сайтом). silent — одразу на принтер (без вікна друку Windows);

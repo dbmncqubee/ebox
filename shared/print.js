@@ -20,10 +20,18 @@ export const LABEL_TYPES = {
   name:      { icon: "title",            w: 50, h: 9,  size: 3.4, bold: true },
   price:     { icon: "sell",             w: 30, h: 9,  size: 6,   bold: true },
   old_price: { icon: "money_off",        w: 20, h: 5,  size: 3,   strike: true },
+  promo_to:  { icon: "event",            w: 26, h: 4,  size: 2.2 },               // «Акція до 31.12.2026»
   sku:       { icon: "tag",              w: 24, h: 4,  size: 2.4 },
+  code:      { icon: "pin",              w: 24, h: 4,  size: 2.4 },               // код товару (свій)
   barcode:   { icon: "barcode",          w: 40, h: 12, size: 2.2, digits: "below" },
+  plu:       { icon: "dialpad",          w: 16, h: 4,  size: 2.4 },               // код на вагах
+  uktzed:    { icon: "account_balance",  w: 24, h: 4,  size: 2.2 },
   shop:      { icon: "storefront",       w: 40, h: 4,  size: 2.4 },
+  category:  { icon: "category",         w: 40, h: 4,  size: 2.4 },
+  supplier:  { icon: "local_shipping",   w: 40, h: 4,  size: 2.2 },
   unit:      { icon: "straighten",       w: 14, h: 4,  size: 2.4 },
+  description: { icon: "notes",          w: 50, h: 12, size: 2.2 },
+  params:    { icon: "list",             w: 50, h: 12, size: 2.2 },               // характеристики: «Колір: чорний» — по рядку
   weight:    { icon: "scale",            w: 26, h: 5,  size: 3.2, bold: true },   // вагова етикетка: «1,234 кг»
   total:     { icon: "payments",         w: 30, h: 8,  size: 5.5, bold: true },   // вагова етикетка: сума за вагу
   date:      { icon: "calendar_today",   w: 18, h: 4,  size: 2.2 },
@@ -33,13 +41,13 @@ export const LABEL_TYPES = {
 };
 export const BARCODE_DIGITS = ["off", "below", "stretch", "inside"];
 // Змінні для власного тексту: {name}, {price}…
-export const LABEL_VARS = ["name", "price", "old_price", "sku", "shop", "unit", "date", "weight", "total"];
+export const LABEL_VARS = ["name", "price", "old_price", "promo_to", "sku", "code", "plu", "uktzed", "shop", "category", "supplier", "unit", "date", "weight", "total", "description", "params"];
 
 export const LABEL_PRESETS = [
   { w: 58, h: 40 }, { w: 58, h: 30 }, { w: 43, h: 25 }, { w: 40, h: 30 }, { w: 30, h: 20 }, { w: 100, h: 50 }, { w: 75, h: 120 },
 ];
 
-const TEXTUAL = new Set(["name", "price", "old_price", "sku", "shop", "unit", "date", "weight", "total", "text"]);
+const TEXTUAL = new Set([...LABEL_VARS, "text"]);
 export const isTextual = (type) => TEXTUAL.has(type);
 
 let seq = 0;
@@ -133,17 +141,24 @@ const withCur = (v, cur, cents = false) => {
 // вага на етикетці: «1,234 кг» (кг — три знаки, г — цілі)
 const fmtWeight = (q, unit) => new Intl.NumberFormat("uk-UA", { minimumFractionDigits: unit === "кг" ? 3 : 0, maximumFractionDigits: 3 }).format(q) + " " + unit;
 
-// Текст елемента для товару p = {name, price, old_price, sku, shop, unit, date, weighed?, weight?, total?}
+// Текст елемента для товару p = {name, price, old_price, sku, code, plu, uktzed, shop, category, supplier, unit, date,
+// promo_to, description, params, weighed?, weight?, total?}; чого в товару немає — порожньо (з автовирівнюванням не займає місця)
 // ваговий товар: ціна — за кг («45 ₴/кг»); weight / total — лише на етикетці з вагою
 function labelText(el, p) {
   const per = p.weighed && p.unit ? `/${p.unit}` : "";
+  const s = (v) => String(v ?? "");
   const vars = {
-    name: p.name || "", sku: p.sku || "", shop: p.shop || "", unit: p.unit || "", date: p.date || "",
+    name: s(p.name), sku: s(p.sku), shop: s(p.shop), unit: s(p.unit), date: s(p.date),
+    code: s(p.code), plu: s(p.plu), uktzed: s(p.uktzed), category: s(p.category), supplier: s(p.supplier),
+    description: s(p.description).trim(),
+    params: Array.isArray(p.params) ? p.params.filter((r) => r?.[0] && r?.[1]).map(([k, v]) => `${k}: ${v}`).join("\n") : s(p.params),
+    promo_to: s(p.promo_to),
     price: withCur(p.price, el.cur ?? "₴") + per, old_price: p.old_price ? withCur(p.old_price, el.cur ?? "₴") + per : "",
     weight: p.weight ? fmtWeight(p.weight, p.unit || "кг") : "",
     total: p.total != null && p.weight ? withCur(p.total, el.cur ?? "₴", true) : "",
   };
   if (el.type === "text") return String(el.text || "").replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+  if (el.type === "promo_to") return vars.promo_to && p.old_price ? `Акція до ${vars.promo_to}` : "";
   return vars[el.type] ?? "";
 }
 

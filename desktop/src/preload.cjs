@@ -34,6 +34,7 @@ if (ORIGINS.some((o) => bare(o) === bare(location.origin))) {
     // принтер без драйвера: стан {devices, job}, перевірити, встановити, пошук драйвера на сайті виробника
     printerDrivers: {
       state: invoke("desk:pd:state"), scan: invoke("desk:pd:scan"), install: invoke("desk:pd:install"), web: invoke("desk:pd:web"),
+      list: invoke("desk:pd:list"),      // встановлені драйвери: [{name, mfg, version, printers}]
       onState: (cb) => listen("desk:pd", cb),
     },
     // тема сайту → колір шапки вікна програми

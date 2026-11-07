@@ -167,6 +167,9 @@ export async function hydrate(trx, rows) {
   for (const x of await inChunks(ids, (c) => trx("product_supplier_links as l").join("suppliers as s", "s.id", "l.supplier_id").whereIn("l.product_id", c).select("l.product_id", "s.id", "s.name"))) {
     if (!sups.has(x.product_id)) sups.set(x.product_id, { id: x.id, name: x.name });
   }
+  // назва основної категорії — для етикетки
+  const catIds = [...new Set(rows.map((r) => r.category_id).filter(Boolean))];
+  const catNames = new Map(catIds.length ? (await inChunks(catIds, (c) => trx("categories").whereIn("id", c).select("id", "name"))).map((c) => [c.id, c.name]) : []);
   const extraCats = groupBy(await inChunks(ids, (c) => trx("product_categories").whereIn("product_id", c).orderBy("position").orderBy("id").select("product_id", "category_id")));
   const compIds = [...new Set(recipeRows.map((r) => r.component_id))];
   const comps = compIds.length ? await inChunks(compIds, (c) => trx("products").whereIn("id", c)) : [];
@@ -184,6 +187,7 @@ export async function hydrate(trx, rows) {
     p.photo_from = shared ? shared.from : null;
     p.supplier = sups.get(r.id) || null;
     p.extra_categories = (extraCats.get(r.id) || []).map((x) => x.category_id);
+    p.category_name = r.category_id ? catNames.get(r.category_id) || "" : "";
     return p;
   });
 }
@@ -293,6 +297,10 @@ function labelData(p, store) {
     weighed: WEIGHT_UNITS.has(p.unit) && !p.is_recipe, plu: p.plu || null,
     price: sellPrice(p, store).toFixed(2),
     old_price: promoPrice(p, store) !== null ? priceUah(p, store).toFixed(2) : null,
+    // решта даних товару — для будь-якого елемента етикетки (порожнє поле на етикетці не друкується)
+    code: p.code || "", uktzed: p.uktzed || "", description: (p.description || "").trim(),
+    category: p.category_name || "", supplier: p.supplier?.name || "", params: paramsOf(p),
+    promo_to: promoPrice(p, store) !== null && p.promo_to ? day(p.promo_to).split("-").reverse().join(".") : "",
     bc: `/api/stores/${store.id}/barcode/${encodeURIComponent(p.sku)}.png`,
     modules: barcodeModules(p.sku),
   };

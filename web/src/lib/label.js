@@ -108,7 +108,11 @@ export function labelsPageHtml(tpl, data, copies) {
 }
 // Дані товару для етикетки: + магазин і сьогоднішня дата
 export const labelData = (product, shop) => ({ ...product, shop, date: new Date().toLocaleDateString("uk-UA") });
-export const SAMPLE_PRODUCT = { name: "Кава мелена «Ранок» 250 г", price: "189", old_price: "215", sku: "2000000000017", unit: "шт" };
+export const SAMPLE_PRODUCT = {
+  name: "Кава мелена «Ранок» 250 г", price: "189", old_price: "215", sku: "2000000000017", unit: "шт",
+  code: "KV-250", plu: "", uktzed: "0901210000", category: "Кава й чай", supplier: "ТОВ «Кавовий двір»", promo_to: "31.12.2026",
+  description: "Арабіка 100 %, середнє обсмаження", params: [["Вага", "250 г"], ["Країна", "Бразилія"]],
+};
 export { defaultLabel, defaultWeightLabel, labelPageSize };
 export const SAMPLE_WEIGHED = { name: "Яблука Голден", price: "45", sku: "2200012012345", unit: "кг", weighed: true, weight: 1.234, total: 55.53 };
 

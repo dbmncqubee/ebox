@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { Config } from "./config.js";
 import { Bridge } from "./bridge.js";
 import { Updater } from "./updater.js";
+import { listDrivers } from "./printer-list.js";
 import { printHtml, printers } from "./print.js";
 import { PrinterDrivers } from "./printer-drivers.js";
 import { setAutostart } from "./autostart.js";
@@ -372,6 +373,7 @@ function ipc() {
   // принтери без драйвера: стан, перевірити зараз, встановити драйвер, пошук на сайті виробника (останній варіант)
   ipcMain.handle("desk:pd:state", guardUi(() => pd.state));
   ipcMain.handle("desk:pd:scan", guardUi(() => pd.scan()));
+  ipcMain.handle("desk:pd:list", guardUi(() => listDrivers()));
   ipcMain.handle("desk:pd:install", guardUi((id) => { pdAsked.add(String(id)); return pd.install(String(id)); }));
   ipcMain.handle("desk:pd:web", guardUi((name) => shell.openExternal(`https://www.google.com/search?q=${encodeURIComponent(`${String(name).slice(0, 120)} driver`)}`)));
   // тема сайту (світла / темна) → колір шапки й рамки вікна

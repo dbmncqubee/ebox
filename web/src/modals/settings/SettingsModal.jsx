@@ -168,10 +168,21 @@ function PrinterDriversGroup({ onReady }) {
   const stepText = (j) => t(`dp.drv_step_${j.step}`, { name: j.printer || j.name, driver: j.driver || "", reason: j.message || "" });
   // хід останнього встановлення — біля свого принтера; принтер уже з драйвером (зник зі списку) — окремим рядком
   const jobRow = job && !st.devices.some((d) => d.id === job.id);
+  // встановлені драйвери: панель, що розгортається (старі версії програми без desk:pd:list — панелі немає)
+  const [drivers, setDrivers] = useState(null);
+  const [open, setOpen] = useState(false);
+  const loadDrivers = () => pd.list?.().then((l) => setDrivers(Array.isArray(l) ? l : [])).catch(() => setDrivers([]));
+  useEffect(() => { loadDrivers(); }, [job?.step === "done"]); // eslint-disable-line react-hooks/exhaustive-deps -- після встановлення список оновлюється
   return (
     <PrefGroup sub="drivers" title={t("dp.drv_title")} hint={t("dp.drv_hint")}>
       <PrefSwitch icon="auto_fix_high" title={t("dp.drv_auto")} sub={t("dp.drv_auto_hint")} checked={auto}
         onChange={async (v) => { setAuto(v); const s = await desk.settings.set({ autoDrivers: v }); setAuto(s.autoDrivers !== false); }} />
+      {/* «Перевірити» — завжди; під ним — принтери без драйвера, хід встановлення і встановлені драйвери */}
+      <PrefRow icon={st.devices.length ? "manage_search" : "task_alt"} title={st.devices.length ? t("dp.drv_check") : t("dp.drv_none")}>
+        <button type="button" className="btn btn--sm" disabled={scanning || busy} onClick={() => { scan(); loadDrivers(); }}>
+          {scanning ? <Spinner sm /> : <span className="ms">refresh</span>}{t("dp.drv_scan")}
+        </button>
+      </PrefRow>
       {st.devices.map((d) => {
         const mine = job?.id === d.id;
         return (
@@ -195,13 +206,16 @@ function PrinterDriversGroup({ onReady }) {
           {busy ? <Spinner sm /> : undefined}
         </PrefRow>
       )}
-      {!st.devices.length && (
-        <PrefRow icon="task_alt" title={t("dp.drv_none")}>
-          <button type="button" className="btn btn--sm" disabled={scanning || busy} onClick={scan}>
-            {scanning ? <Spinner sm /> : <span className="ms">refresh</span>}{t("dp.drv_scan")}
-          </button>
+      {drivers && (
+        <PrefRow icon="inventory_2" title={t("dp.drv_list", { n: drivers.length })} sub={t("dp.drv_list_hint")}
+          className="pref-row--toggle" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+          <span className={`ms drv-list__chev${open ? " is-open" : ""}`} aria-hidden="true">expand_more</span>
         </PrefRow>
       )}
+      {drivers && open && (drivers.length ? drivers.map((d) => (
+        <PrefRow key={d.name} icon={d.printers.length ? "print" : "draft"} className="drv-list__item" title={d.name}
+          sub={[d.printers.length ? t("dp.drv_used_by", { list: d.printers.join(", ") }) : t("dp.drv_unused"), d.mfg, d.version && `v${d.version}`].filter(Boolean).join(" · ")} />
+      )) : <PrefRow icon="info" className="drv-list__item" title={t("dp.drv_list_empty")} />)}
     </PrefGroup>
   );
 }

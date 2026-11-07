@@ -76,8 +76,9 @@ export function runPs(script, timeout = 60000) {
     p.on("error", (e) => { clearTimeout(t); reject(e); });
     p.on("close", (code) => {
       clearTimeout(t);
-      if (code === 0) resolve(out.trim());
-      else reject(new Error((err.trim().split("\n")[0] || `PowerShell: код ${code}`).slice(0, 300)));
+      const o = Buffer.concat(out).toString("utf8").trim(), e = Buffer.concat(err).toString("utf8").trim();
+      if (code === 0) resolve(o);
+      else reject(new Error((e.split("\n")[0] || `PowerShell: код ${code}`).slice(0, 300)));
     });
   });
 }
