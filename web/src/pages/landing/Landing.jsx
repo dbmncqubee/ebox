@@ -98,7 +98,7 @@ export default function Landing() {
               <DataTable noHead ownAlign label={C.preview.store} rows={C.preview.rows} rowKey={(r) => r[0]} columns={[
                 { key: "name", w: "minmax(0, 1fr)", render: ([name]) => <span className="dt-name">{name}</span> },
                 { key: "price", w: "6.5rem", end: true, render: ([, price]) => <span className="dt-strong">{price}</span> },
-                { key: "qty", w: "5rem", end: true, render: ([, , qty]) => <span className="fg-muted">{qty}</span> },
+                { key: "qty", w: "5rem", end: true, hide: 26, into: "price", render: ([, , qty]) => <span className="fg-muted">{qty}</span> },
                 actColumn(1, () => <div className="act-btns"><span className="icon-btn"><span className="ms">add_shopping_cart</span></span></div>),
               ]} />
               <div className="land-preview__receipt">

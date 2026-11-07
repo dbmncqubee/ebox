@@ -217,7 +217,7 @@ export function productColumns({ cols, size = FONT_SIZES.def, canSell, sellLocke
     photo: { head: null, sr: t("pcol.photo"), cls: "dt-c--photo", render: (r) => (r.photo
       ? <button type="button" className="thumb thumb--btn" onClick={() => act.current.photos(r)} aria-label={t("photo.view")} title={t("photo.view")}><img {...photoProps(r.photo)} alt="" loading="lazy" decoding="async" /></button>
       : <span className="thumb" aria-hidden="true"><span className="ms">{r.is_recipe ? "blender" : "image"}</span></span>) },
-    num: { head: t("product.id"), render: (r) => <span className="nums fg-muted">{r.number}</span> },
+    num: { head: t("product.id"), cardHide: true, render: (r) => <span className="nums fg-muted">{r.number}</span> },
     sku: { head: t("product.sku"), into: "name", render: (r) => <span className="dt-strong truncate">{r.sku}</span>, under: (r) => <span className="nums">{r.sku}</span> },
     code: { head: t("pcol.h_code"), into: "name", render: (r) => (r.code ? <span className="truncate" title={r.code}>{r.code}</span> : dash),
       under: (r) => r.code && <span title={t("product.code")}>{r.code}</span> },

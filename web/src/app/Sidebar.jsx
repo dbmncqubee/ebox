@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useApp } from "./state.jsx";
 import { t } from "../lib/i18n.js";
-import { Brand, Progress, ResizeHandle } from "../ui/index.js";
+import { Brand, Modal, Progress, ResizeHandle } from "../ui/index.js";
 import { isDesktop } from "../lib/desktop.js";
 import { local } from "../lib/storage.js";
 
@@ -144,6 +144,94 @@ function SidebarTree({ store, stores, warehouses }) {
         </>
       )}
     </nav>
+  );
+}
+
+// ---------- Телефон: нижня панель (до 4 головних розділів + «Меню») і меню знизу з рештою ----------
+// Підписи під значками — завжди: працівники з телефона мають бачити, куди натискають.
+function TabItem({ to, icon, label, active, count, onClick }) {
+  const inner = (
+    <>
+      <span className="mnav__icon"><span className="ms">{icon}</span>{!!count && <span className="mnav__count">{count > 99 ? "99+" : count}</span>}</span>
+      <span className="mnav__label">{label}</span>
+    </>
+  );
+  const cls = `mnav__item${active ? " is-active" : ""}`;
+  return to
+    ? <Link to={to} className={cls} aria-current={active ? "page" : undefined}>{inner}</Link>
+    : <button type="button" className={cls} aria-expanded={active} onClick={onClick}>{inner}</button>;
+}
+function SheetItem({ to, icon, label, active, count, onClick, sub }) {
+  const body = (
+    <>
+      <span className="ms">{icon}</span>
+      <span className="mnav-sheet__label">{label}{sub && <small>{sub}</small>}</span>
+      {!!count && <span className="nav-item__count mnav-sheet__count">{count}</span>}
+      {to && <span className="ms mnav-sheet__chev">chevron_right</span>}
+    </>
+  );
+  const cls = `mnav-sheet__item${active ? " is-active" : ""}`;
+  return to ? <Link to={to} className={cls} aria-current={active ? "page" : undefined} onClick={onClick}>{body}</Link>
+    : <button type="button" className={cls} onClick={onClick}>{body}</button>;
+}
+
+export function MobileNav({ store, stores, warehouses }) {
+  const { modal, openModal } = useApp();
+  const loc = useLocation();
+  const [menu, setMenu] = useState(false);
+  useEffect(() => { setMenu(false); }, [loc.pathname]);
+  const path = loc.pathname;
+  const can = store?.can || {};
+  const base = store ? `/stores/${store.store.id}` : "";
+  const whId = whFromPath(path);
+  const whs = warehouses?.warehouses || [];
+  const hasWh = !!warehouses?.networks?.length;
+  const sections = store ? [
+    { key: "products", to: base, icon: "inventory_2", label: t("nav.products"), on: path === base, show: true },
+    { key: "orders", to: `${base}/orders`, icon: "shopping_cart_checkout", label: t("nav.orders"), on: path === `${base}/orders`, show: can.orders, count: store.orders_new },
+    { key: "customers", to: `${base}/customers`, icon: "group", label: t("nav.customers"), on: path === `${base}/customers`, show: can.customers },
+    { key: "reports", to: `${base}/reports`, icon: "receipt_long", label: t("nav.reports"), on: path === `${base}/reports`, show: can.reports || can.returns },
+    { key: "stock", to: `${base}/stock`, icon: "inventory", label: t("nav.stock"), on: path === `${base}/stock`, show: can.stock_docs },
+  ].filter((x) => x.show) : [];
+  const go = (fn) => () => { setMenu(false); fn(); };
+  // поза магазином: Магазини, Склади, Допомога, Налаштування — усе вміщається без меню
+  if (!store) {
+    return (
+      <nav className="mnav" aria-label={t("nav.stores")}>
+        <TabItem to="/stores" icon="storefront" label={t("nav.stores")} active={path === "/stores"} />
+        {hasWh && <TabItem to="/warehouses" icon="warehouse" label={t("nav.warehouses")} active={path.startsWith("/warehouses")} />}
+        <TabItem icon="help" label={t("help.nav")} active={!!modal.help} onClick={() => openModal("help")} />
+        <TabItem icon="settings" label={t("nav.settings")} active={!!modal.settings} onClick={() => openModal("settings")} />
+      </nav>
+    );
+  }
+  const bar = sections.slice(0, 4), rest = sections.slice(4);
+  const others = (stores || []).filter((s) => s.id !== store.store.id);
+  return (
+    <>
+      <nav className="mnav" aria-label={store.store.name}>
+        {bar.map((x) => <TabItem key={x.key} to={x.to} icon={x.icon} label={x.label} active={x.on && !menu} count={x.count} />)}
+        <TabItem icon="menu" label={t("nav.menu")} active={menu || rest.some((x) => x.on)} onClick={() => setMenu((m) => !m)} />
+      </nav>
+      <Modal open={menu} onClose={() => setMenu(false)} className="modal--sheet mnav-sheet" title={store.store.name}>
+        <SubChip />
+        {rest.length > 0 && (
+          <div className="mnav-sheet__group">
+            {rest.map((x) => <SheetItem key={x.key} to={x.to} icon={x.icon} label={x.label} active={x.on} count={x.count} onClick={() => setMenu(false)} />)}
+          </div>
+        )}
+        <div className="mnav-sheet__group">
+          <SheetItem to="/stores" icon="storefront" label={t("nav.stores")} onClick={() => setMenu(false)} />
+          {others.slice(0, 5).map((s) => <SheetItem key={s.id} to={`/stores/${s.id}`} icon="store" label={s.name} onClick={() => setMenu(false)} />)}
+          {hasWh && <SheetItem to="/warehouses" icon="warehouse" label={t("nav.warehouses")} active={path === "/warehouses"} onClick={() => setMenu(false)} />}
+          {hasWh && whs.slice(0, 5).map((w) => <SheetItem key={w.id} to={`/warehouses/${w.id}`} icon="warehouse" label={w.name} active={whId === w.id} onClick={() => setMenu(false)} />)}
+        </div>
+        <div className="mnav-sheet__group">
+          <SheetItem icon="help" label={t("help.nav")} onClick={go(() => openModal("help"))} />
+          <SheetItem icon="settings" label={t("nav.settings")} onClick={go(() => openModal("settings"))} />
+        </div>
+      </Modal>
+    </>
   );
 }
 

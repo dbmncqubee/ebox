@@ -277,7 +277,7 @@ function TablePreview({ tb }) {
     <>
       {zoom < 1 && <p className="tld__zoom"><span className="ms">zoom_out</span>{t("pcol.zoom", { n: Math.round(zoom * 100) })}</p>}
       <div className="tld__paper" ref={box} data-cols-preview>
-        <DataTable flat ownAlign label={t("pcol.preview")} columns={columns} rows={rows} className={look.className}
+        <DataTable flat ownAlign cards={false} label={t("pcol.preview")} columns={columns} rows={rows} className={look.className}
           style={{ ...look.style, width: zoom < 1 ? `${min}rem` : undefined, minWidth: `${min}rem`, zoom }}
           sig={() => `${tb.font}|${tb.size}|${JSON.stringify(tb.cols)}`} />
       </div>

@@ -4,14 +4,15 @@
 // рядках. Ширина КАРТКИ (а не вікна) вирішує, що видно: тісніше — колонка з `hide` ховається, а її дані (`under` або
 // `render`) переходять у колонку `into` окремим рядочком; колонка з `wrap` переходить другим рядком під рядок (кнопки на
 // телефоні). Таблиця з `minWidth` (товари) не ховає нічого: трохи зменшується, далі гортається вбік.
-// На картки таблиця не розсипається ніколи.
+// Телефон (до 640px): кожен рядок — картка: [фото] назва, під нею поля «підпис — значення» в сітці, внизу кнопки
+// (cards=false — вимкнути, напр. превʼю таблиці в конструкторі).
 //
 // columns: [{
 //   key, head (підпис; null — лише для читалок через `sr`), w (ширина доріжки сітки: "7rem", "minmax(0,1fr)"…),
 //   end (числа — праворуч), align ("l" / "c" / "r" — і шапка, і клітинки; таблиця товарів), cls (клас клітинки), render(r, moved) — вміст,
 //   hide (rem: вужче — сховати), into (key колонки, куди перейти), under(r) — що показати там (за замовчуванням render),
 //   wrap (rem: вужче — другим рядком під рядок), places (render сам ставить перенесене: moved — масив вузлів),
-//   subCls — клас перенесеного рядочка (жирний / курсив колонки в таблиці товарів)
+//   subCls — клас перенесеного рядочка (жирний / курсив колонки в таблиці товарів), cardHide — не показувати в картці (телефон)
 // }]
 // rows — рядки; rowKey(r); rowProps(r) — {className, …data-атрибути}; onOpen(r) — рядок відкривається (клік, Enter);
 // sig(r) — рядок / число, що разом із самим r вирішує, чи перемальовувати рядок (рядки memo; без sig рядки
@@ -26,6 +27,7 @@ import { scrollerOf, useVirtual } from "../lib/virtual.js";
 import { t } from "../lib/i18n.js";
 import { photoProps } from "../lib/photos.js";
 import { EmptyNote } from "./index.js";
+import { usePhone } from "../lib/phone.js";
 
 // Колонка кнопок рядка (n кнопок-іконок): ширина — рівно під кнопки, тож колонка однакова в усіх рядках і таблицях
 export const actColumn = (n, render, extra = {}) => ({ key: "act", head: t("table.actions"), end: true, cls: "dt-c--act",
@@ -49,6 +51,7 @@ let remPx = 0;
 const rem = () => (remPx ||= parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
 
 // Розкладка за шириною картки: які колонки в сітці, які переїхали в іншу (into), які — другим рядком (wrap)
+const CARD_LAY = { shown: [], moved: {}, wrapped: [], cards: true, key: "cards" };
 function layoutFor(columns, width) {
   const shown = [], moved = {}, wrapped = [];
   for (const c of columns) {
@@ -62,8 +65,9 @@ function layoutFor(columns, width) {
 // minWidth (rem) — таблиця, що нічого не ховає (товари): вужче за minWidth — вона трохи зменшується (текст і колонки,
 // змінна --dt-k, не менше shrink), а якщо й так не влазить — усі колонки лишаються, таблиця гортається вбік у своїй картці
 export function DataTable({ label, columns, rows, rowKey = (r) => r.id, rowProps, onOpen, sig, virtual = false, estimate = 56,
-  empty, footer, flat = false, noHead = false, scrollKey, className = "", minWidth = 0, shrink = 0.85, ownAlign = false, style, ...rest }) {
+  empty, footer, flat = false, noHead = false, scrollKey, className = "", minWidth = 0, shrink = 0.85, ownAlign = false, style, cards: cardsOk = true, ...rest }) {
   const wrap = useRef(null);
+  const cards = usePhone() && cardsOk && !noHead;
   const [lay, setLay] = useState(() => layoutFor(columns, Infinity));
   const [k, setK] = useState(1);
   // колонки й обробники — через ref: нові функції на кожне перемальовування сторінки не перемальовують сотні рядків
@@ -93,6 +97,7 @@ export function DataTable({ label, columns, rows, rowKey = (r) => r.id, rowProps
   useTopOn(scrollKey, wrap);
   const byKey = Object.fromEntries(columns.map((c) => [c.key, c]));
   const shown = lay.shown.map((k) => byKey[k]).filter(Boolean);
+  const rowLay = cards ? CARD_LAY : lay;
   // сторінка зі 100 рядків (товари Prom) теж лише видимими: 100 свіжих рядків — понад 0,1 с першої розкладки
   const v = useVirtual(virtual ? rows : [], { estimate, min: 40 });
   const list = virtual ? v.list : rows;
@@ -100,10 +105,10 @@ export function DataTable({ label, columns, rows, rowKey = (r) => r.id, rowProps
   // другий рядок (wrap) — від першої «широкої» колонки (назви) до кінця
   const from = Math.max(1, shown.findIndex((c) => /fr/.test(c.w || "")) + 1);
   return (
-    <section ref={wrap} className={`dt ${flat ? "dt--flat" : "card"}${noHead ? " dt--nohead" : ""} ${className}`} style={minWidth ? { ...style, "--dt-k": k } : style} {...rest}>
+    <section ref={wrap} className={`dt ${flat ? "dt--flat" : "card"}${noHead ? " dt--nohead" : ""}${cards ? " dt--cards" : ""} ${className}`} style={minWidth && !cards ? { ...style, "--dt-k": k } : style} {...rest}>
       <div role="table" aria-label={label} className="dt__grid"
-        style={{ "--dt-cols": tracks, "--dt-wrap": from, ...(minWidth ? { minWidth: `calc(${minWidth}rem * var(--dt-k, 1))` } : {}) }}>
-        <div role="row" className="dt__head" hidden={noHead}>
+        style={{ "--dt-cols": tracks, "--dt-wrap": from, ...(minWidth && !cards ? { minWidth: `calc(${minWidth}rem * var(--dt-k, 1))` } : {}) }}>
+        <div role="row" className="dt__head" hidden={noHead || cards}>
           {shown.map((c) => (
             <span key={c.key} role="columnheader" className={`dt-c${c.key === "act" ? " dt-c--center dt-c--acthead" : alignCls(c, ownAlign)}`}>
               {c.sr ? <span className="sr-only">{c.sr}</span> : c.head}
@@ -113,7 +118,7 @@ export function DataTable({ label, columns, rows, rowKey = (r) => r.id, rowProps
         <div role="rowgroup" ref={virtual ? v.anchor : undefined}>
           {virtual && v.top > 0 && <div className="virt-gap" aria-hidden="true" style={{ height: v.top }} />}
           {list.map((r) => (
-            <Row key={rowKey(r)} r={r} lay={lay} cols={cols} open={open} props={props} sig={sig ? sig(r) : NaN} own={ownAlign}
+            <Row key={rowKey(r)} r={r} lay={rowLay} cols={cols} open={open} props={props} sig={sig ? sig(r) : NaN} own={ownAlign}
               clickable={!!onOpen} measure={virtual ? v.measure : null} id={rowKey(r)} />
           ))}
           {virtual && v.bottom > 0 && <div className="virt-gap" aria-hidden="true" style={{ height: v.bottom }} />}
@@ -145,15 +150,32 @@ const Row = memo(function Row({ r, lay, cols, open, props, clickable, measure, i
     const c = byKey[k];
     return c.subCls ? <span key={k} className={c.subCls}>{(c.under || c.render)(r)}</span> : <Fragment key={k}>{(c.under || c.render)(r)}</Fragment>;
   });
-  const cell = (c, extra = "") => {
+  const cell = (c, extra = "", labelled = false) => {
     const m = moved(c.key);
     return (
-      <div key={c.key} role="cell" data-col={c.key} className={`dt-c${alignCls(c, own)}${c.cls ? " " + c.cls : ""}${extra}`}>
+      <div key={c.key} role="cell" data-col={c.key} data-label={labelled && typeof c.head === "string" && c.head ? c.head : undefined} className={`dt-c${alignCls(c, own)}${c.cls ? " " + c.cls : ""}${extra}`}>
         {c.places ? c.render(r, m) : <>{c.render(r, m)}{m.length > 0 && <span className="dt-moved">{m}</span>}</>}
       </div>
     );
   };
   const go = clickable ? () => open.current?.(r) : undefined;
+  const rowAttrs = { ref: measure ? measure(id) : undefined, tabIndex: clickable ? 0 : undefined, onClick: go,
+    onKeyDown: clickable ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) go(); } : undefined, ...attrs };
+  if (lay.cards) {
+    // картка: [фото] головна колонка (назва — перша гумова, «fr») · решта полів з підписами · кнопки
+    const all = cols.current;
+    const photo = all.find((c) => c.key === "photo");
+    const act = all.find((c) => c.key === "act");
+    const main = all.find((c) => c !== photo && c !== act && (c.places || /fr/.test(c.w || ""))) || all.find((c) => c !== photo && c !== act);
+    const rest = all.filter((c) => c !== photo && c !== act && c !== main && !c.cardHide);
+    return (
+      <div role="row" className={`dt__row dt__row--card${clickable ? " dt__row--click" : ""}${className ? " " + className : ""}`} {...rowAttrs}>
+        <div className="dt-card__head">{photo && cell(photo)}{main && cell(main)}</div>
+        {rest.length > 0 && <div className="dt-card__fields">{rest.map((c) => cell(c, " dt-c--field", true))}</div>}
+        {act && cell(act)}
+      </div>
+    );
+  }
   return (
     <div role="row" ref={measure ? measure(id) : undefined} className={`dt__row${clickable ? " dt__row--click" : ""}${lay.wrapped.length ? " dt__row--wrap" : ""}${className ? " " + className : ""}`}
       tabIndex={clickable ? 0 : undefined} onClick={go} onKeyDown={clickable ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) go(); } : undefined} {...attrs}>

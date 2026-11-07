@@ -62,12 +62,12 @@ export default function Customers() {
       <div className="page-scroll">
         <h1 className="sr-only">{t("customers.title")}</h1>
         <DataTable label={t("customers.title")} rows={items} empty={query.current ? { icon: "search_off", text: t("customers.nothing") } : { icon: "group", text: t("customers.empty") }} columns={[
-          { key: "num", head: t("product.id"), w: "3.25rem", hide: 40, render: (c) => <span className="nums fg-muted">{place.get(c.id)}</span> },
+          { key: "num", head: t("product.id"), w: "3.25rem", hide: 40, cardHide: true, render: (c) => <span className="nums fg-muted">{place.get(c.id)}</span> },
           { key: "phone", head: t("customers.phone"), w: "10rem", hide: 34, into: "name", render: (c) => <span className="dt-strong">+38 {c.phone_text}</span>,
             under: (c) => <span className="nums">+38 {c.phone_text}</span> },
           { key: "name", head: t("customers.name"), w: "minmax(0, 1fr)",
             render: (c) => <span className={c.name ? "dt-name" : "fg-muted"}>{c.name || t("customers.unnamed")}</span> },
-          { key: "note", head: t("customers.note"), w: "minmax(0, 1fr)", hide: 48, into: "name", render: (c) => <span className="fg-muted">{c.note || ""}</span> },
+          { key: "note", head: t("customers.note"), w: "minmax(0, 1fr)", hide: 48, into: "name", render: (c) => (c.note ? <span className="fg-muted">{c.note}</span> : null) },
           { key: "bonus", head: t("bonus.balance"), w: "7.5rem", end: true, render: (c) => (
             <span className={`bonus-pill${parseFloat(c.bonus) ? "" : " bonus-pill--zero"}`}><span className="ms">loyalty</span><span>{c.bonus}</span></span>) },
           ...((can.edit || can.del || can.balance) ? [actColumn(1, (c) => (

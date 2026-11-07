@@ -438,7 +438,8 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
                 {cashDiff !== null && !isNaN(cashDiff) ? t(cashDiff < 0 ? "cart.short" : "cart.change", { value: money(Math.abs(cashDiff)) }) : ""}</p>
             </div>
             {stampsLeft > 0 && <p className="note note--amber note--sm"><span className="ms">qr_code_scanner</span><span>{t("excise.scan_left", { n: stampsLeft })}</span></p>}
-            <button type="button" className="btn btn--primary btn--block" disabled={!ready} onClick={checkout}><span className="ms">check_circle</span>{t("cart.pay")}</button>
+            {/* телефон: сума й «Оплатити» — закріплені внизу екрана (палець дістає без прокрутки) */}
+            <div className="cart__pay"><button type="button" className="btn btn--primary btn--block" disabled={!ready} onClick={checkout}><span className="ms">check_circle</span>{t("cart.pay")}<span className="cart__pay-sum">{money(due)}</span></button></div>
           </footer>
         </div>
       </Modal>

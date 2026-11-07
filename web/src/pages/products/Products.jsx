@@ -24,6 +24,8 @@ import { local } from "../../lib/storage.js";
 import { useTypeToSearch, SearchBox } from "../../components/SearchBox.jsx";
 import { DeskSwitch } from "./cart/DeskSwitch.jsx";
 import { ProductList } from "./ProductList.jsx";
+import { CameraScanner, useHasCamera } from "../../components/CameraScanner.jsx";
+import { unlockSound } from "../../lib/beep.js";
 
 const VIEW_KEY = "ebox:products-view";
 
@@ -67,6 +69,8 @@ export default function Products() {
   const [cash, setCash] = useState(false);
   const [totals, setTotals] = useState(null);
   const search = useRef(null), cart = useRef(null);
+  const [camera, setCamera] = useState(false);       // телефон: сканер камерою з плаваючої кнопки внизу
+  const hasCamera = useHasCamera();
   const seq = useRef(0), loading = useRef(false), nextRef = useRef(null), qRef = useRef("");
   // фільтри (вікно «Фільтри»): категорія ("" — усі, «none» — без категорії, номер — з підкатегоріями), ціна, дата, сортування
   const cats = useCategories(storeId);
@@ -261,7 +265,7 @@ export default function Products() {
       <Toolbar stack={prroOn}>
         {/* панель товарів — один рядок: «Додати товар» ліворуч, пошук посередині, праворуч каса (ПК), фільтри, вигляд, кошик */}
         <div className="ptoolbar">
-          {canAdd ? <button type="button" className="btn btn--primary ptoolbar__add" data-modal-open="product-modal"
+          {canAdd ? <button type="button" className="btn btn--primary ptoolbar__add" data-modal-open="product-modal" title={t("product.add")}
             onClick={() => setProductModal({ mode: "create" })}><span className="ms">add</span>{t("product.add")}</button> : <span />}
           <SearchBox inputRef={search} onEnter={onEnter} onEscape={onEscape} onScan={onEnter} className="ptoolbar__search" />
           <div className="ptoolbar__end">
@@ -305,6 +309,21 @@ export default function Products() {
           flash={flash} loaded={loaded} q={q || (filterCount(filters) ? "1" : "")} listKey={`${q}|${JSON.stringify(filters)}`} hasNext={next != null} onMore={loadMore} act={act} />
       </div>
 
+      {/* телефон: каса однією рукою — сканер і кошик плаваючими кнопками над нижньою панеллю */}
+      {canSell && (
+        <div className="sell-dock">
+          {hasCamera && (
+            <button type="button" className="sell-dock__btn sell-dock__btn--scan" aria-label={t("scan.camera")} title={t("scan.camera")}
+              onClick={() => { unlockSound(); setCamera(true); }}><span className="ms">barcode_scanner</span></button>
+          )}
+          <button type="button" className="sell-dock__btn sell-dock__btn--cart" data-modal-open="cart-modal" disabled={sellLocked}
+            aria-label={sellLocked ? t("prro.bar_closed") : t("cart.show_desk", { n: cartInfo.desk })} onClick={() => setCartOpen(true)}>
+            <span className="ms">shopping_cart</span><span>{t("desk.word")} {cartInfo.desk}</span>
+            {cartInfo.n > 0 && <span className="sell-dock__count" data-cart-badge>{cartInfo.n > 99 ? "99+" : cartInfo.n}</span>}
+          </button>
+        </div>
+      )}
+      {canSell && hasCamera && <CameraScanner open={camera} onClose={() => setCamera(false)} onCode={onEnter} />}
       {canSell && <CartModal ref={cart} ctx={ctx} user={user} catalog={catalog} catalogVersion={catalogVersion} open={cartOpen && !sellLocked}
         onClose={() => setCartOpen(false)} onSold={onSold} onCount={setCartInfo} desk={desk} />}
       {(canAdd || ctx.can.product_edit) && (

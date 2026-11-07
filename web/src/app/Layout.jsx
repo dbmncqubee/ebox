@@ -4,7 +4,7 @@ import { applySavedWidths } from "../lib/resize.js";
 import { api } from "../lib/api.js";
 import { useReconnect } from "../lib/net.js";
 import { Outlet } from "react-router-dom";
-import { Sidebar } from "./Sidebar.jsx";
+import { MobileNav, Sidebar } from "./Sidebar.jsx";
 
 export const useTitle = (...parts) => {
   useEffect(() => { document.title = [...parts.filter(Boolean), "EBox"].join(" | "); }, [parts.join("|")]); // eslint-disable-line
@@ -35,6 +35,7 @@ export default function Layout() {
   return (
     <div className="app">
       <Sidebar store={store} stores={stores} warehouses={warehouses} />
+      <MobileNav store={store} stores={stores} warehouses={warehouses} />
       <main className="main">
         {/* сторінка ще вантажиться (окремий файл) — бічна панель на місці */}
         <Suspense fallback={null}><Outlet context={{ setStore, setStores, warehouses, reloadWarehouses }} /></Suspense>
