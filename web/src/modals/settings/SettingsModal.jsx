@@ -151,6 +151,12 @@ function ThemePane() {
 
 // Підключили принтер, а драйвера в Windows немає: програма сама знаходить і встановлює драйвер (desktop/src/printer-drivers.js).
 // Тут — перемикач «самостійно», принтери без драйвера й хід встановлення. onReady — драйвер є, оновити список принтерів.
+// у панелі «Встановлені драйвери» — лише чекові й етикеткові: без системних / віртуальних драйверів Windows і офісних
+// принтерів (HP, Canon…); моделі чеків і етикеток цих же виробників (Epson TM, Brother QL / TD) лишаються
+const DRV_SYSTEM = /^(microsoft|universal print|remote desktop|send to onenote|onenote|fax|generic \/ text only)|pdf|xps|snagit|foxit|nitro/i;
+const DRV_OFFICE = /\b(hp|canon|kyocera|ricoh|xerox|samsung|lexmark|konica|minolta|sharp|pantum|oki|brother|epson)\b/i;
+const DRV_POS = /\b(tm[-\s]?[a-z]?\d|ql[-\s]?\d|td[-\s]?\d|tsp|pos|receipt|label|thermal|термо|чек|етикет)|\b(58|80)\s*mm\b/i;
+const posDriver = (d) => !DRV_SYSTEM.test(d.name) && !/^microsoft/i.test(d.mfg || "") && (!DRV_OFFICE.test(`${d.mfg} ${d.name}`) || DRV_POS.test(d.name));
 const PD_BUSY = ["prepare", "installed", "download", "scan", "catalog", "wu_search", "wu_download", "wu_install", "queue"];
 function PrinterDriversGroup({ onReady }) {
   const pd = desk.printerDrivers;
@@ -167,11 +173,12 @@ function PrinterDriversGroup({ onReady }) {
   const scan = async () => { setScanning(true); try { const s = await pd.scan(); if (s) setSt(s); } finally { setScanning(false); } };
   const stepText = (j) => t(`dp.drv_step_${j.step}`, { name: j.printer || j.name, driver: j.driver || "", reason: j.message || "" });
   // хід останнього встановлення — біля свого принтера; принтер уже з драйвером (зник зі списку) — окремим рядком
-  const jobRow = job && !st.devices.some((d) => d.id === job.id);
+  // «Готово» окремим рядком не показуємо — встановлений драйвер видно в панелі «Встановлені драйвери»
+  const jobRow = job && job.step !== "done" && !st.devices.some((d) => d.id === job.id);
   // встановлені драйвери: панель, що розгортається (старі версії програми без desk:pd:list — панелі немає)
   const [drivers, setDrivers] = useState(null);
   const [open, setOpen] = useState(false);
-  const loadDrivers = () => pd.list?.().then((l) => setDrivers(Array.isArray(l) ? l : [])).catch(() => setDrivers([]));
+  const loadDrivers = () => pd.list?.().then((l) => setDrivers(Array.isArray(l) ? l.filter(posDriver) : [])).catch(() => setDrivers([]));
   useEffect(() => { loadDrivers(); }, [job?.step === "done"]); // eslint-disable-line react-hooks/exhaustive-deps -- після встановлення список оновлюється
   return (
     <PrefGroup sub="drivers" title={t("dp.drv_title")} hint={t("dp.drv_hint")}>
