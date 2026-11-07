@@ -59,7 +59,12 @@ const pageHtml = (body, pageCss) => `<!doctype html><html><head><meta charset="u
 html,body{margin:0;padding:0;background:#fff}</style></head><body>${body}</body></html>`;
 // Чек / службовий документ: ширина стрічки — з data-width (58, 80 або своя, мм)
 const receiptWidth = (html) => Number(/data-width="([\d.]+)"/.exec(html)?.[1]) || 58;
+// ширина чека магазину (з шаблону / останнього чека) — для пробного друку в «Налаштуваннях → Друк»
+const RW = "ebox:receipt-width";
+export const lastReceiptWidth = () => Number(local.json(RW, 58)) || 58;
+export const rememberReceiptWidth = (w) => { if (Number(w) > 0) local.setJson(RW, Number(w)); };
 export const printReceipt = (html) => {
   const w = receiptWidth(html);
+  rememberReceiptWidth(w);
   return printDoc("receipt", pageHtml(html, `@page{size:${w}mm auto;margin:0}`), { width: w });
 };

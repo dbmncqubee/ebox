@@ -12,7 +12,7 @@ import { desk, deskOS, isDesktop } from "../../lib/desktop.js";
 import { applyTheme, useApp } from "../../app/state.jsx";
 import { Avatar, Brand, Modal, PrefGroup, PrefRow, PrefSwitch, Segmented, Select, SideNav, Spinner, revealSub } from "../../ui/index.js";
 import { SETTINGS_HITS, toHits } from "./search.js";
-import { canDirect, getPrintPrefs, listPrinters, printDoc, printReceipt, setPrintPrefs } from "../../lib/print.js";
+import { canDirect, getPrintPrefs, lastReceiptWidth, listPrinters, printDoc, printReceipt, setPrintPrefs } from "../../lib/print.js";
 import { labelsPageHtml, labelData, SAMPLE_PRODUCT } from "../../lib/label.js";
 import { defaultLabel, esc, receiptCss, defaultReceipt } from "@shared/print.js";
 import { KepPane, useProfile } from "./AccountSettings.jsx";
@@ -218,8 +218,8 @@ function PrintPane() {
   const test = async (kind) => {
     let r;
     if (kind === "receipt") {
-      const tpl = defaultReceipt();
-      r = await printReceipt(`<div class="rcpt" data-width="58"><style>${receiptCss(tpl)}</style><div class="rcpt__brand rcpt__c">EBox</div>`
+      const tpl = { ...defaultReceipt(), width: lastReceiptWidth() };
+      r = await printReceipt(`<div class="rcpt" data-width="${tpl.width}"><style>${receiptCss(tpl)}</style><div class="rcpt__brand rcpt__c">EBox</div>`
         + `<div class="rcpt__c">${esc(t("dp.test"))}</div><div class="rcpt__hr"></div><div class="rcpt__c">${esc(new Date().toLocaleString("uk-UA"))}</div></div>`);
     } else {
       r = await printDoc("label", labelsPageHtml(defaultLabel(58, 40), labelData(SAMPLE_PRODUCT, "EBox"), 1), { width: 58, height: 40 });

@@ -2,7 +2,7 @@
 // node --test test/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deviceName, matchCatalog, pickInstalledDriver } from "../src/printer-drivers.js";
+import { deviceName, matchCatalog, pickInstalledDriver, pickForm, formWidths } from "../src/printer-drivers.js";
 
 test("назва: як дає Windows, інакше — модель із коду USBPRINT", () => {
   assert.equal(deviceName({ name: "XP-58", ids: [] }), "XP-58");
@@ -45,4 +45,42 @@ test("встановлений драйвер: принтер етикеток �
   assert.equal(pickInstalledDriver({ name: "TSC TE200", ids: [] }, [...DRIVERS, { name: "TSC TE200", hw: "" }]), "TSC TE200");
   assert.equal(pickInstalledDriver({ name: "Xprinter XP-420B", ids: ["USB\\VID_0483&PID_5743"] }, DRIVERS), null, "етикетки 420B — не 365B і не чековий 80");
   assert.equal(pickInstalledDriver(null, DRIVERS), null);
+});
+
+// формат паперу драйвера під документ (реальні формати XP-80C і XP-365B з цього ПК)
+const XP80 = { custom: true, cur: { name: "ns0000:Option2", w: 72071, h: 297042 }, opts: [
+  { name: "ns0000:Option7", w: 57056, h: 90089, label: "57 x 90 mm" },
+  { name: "ns0000:Option2", w: 72071, h: 297042, label: "80(72.1) x 297 mm" },
+  { name: "ns0000:Option3", w: 72071, h: 3275974, label: "80(72.1) x 3276 mm" },
+  { name: "ns0000:Option4", w: 48047, h: 3275974, label: "58(48) x 3276 mm" },
+  { name: "ns0000:Option5", w: 76075, h: 3275974, label: "80(76) x 3276 mm" },
+  { name: "ns0000:Option6", w: 80079, h: 3275974, label: "82(80) x 3276 mm" },
+  { name: "psk:CustomMediaSize", w: 0, h: 0, label: "" }] };
+const XP365 = { custom: false, cur: { name: "seagull.driver.base:StockUSER", w: 76200, h: 101600 }, opts: [
+  { name: "seagull.driver.base:StockUSER", w: 76200, h: 101600, label: "USER (76,2 mm x 101,6 mm)" },
+  { name: "seagull.driver.base:Stock40x24", w: 40000, h: 24000, label: "40x24 (40,0 mm x 24,0 mm)" },
+  { name: "seagull.driver.base:Stock58x40", w: 58000, h: 40000, label: "58x40 (58,0 mm x 40,0 mm)" }] };
+
+test("formWidths: папір і ширина друку з назви формату", () => {
+  assert.deepEqual(formWidths({ label: "80(72.1) x 3276 mm", w: 72071 }), { paper: 80, printable: 72.1 });
+  assert.deepEqual(formWidths({ label: "57 x 90 mm", w: 57056 }), { paper: 57.1, printable: 57.1 });
+});
+test("pickForm: чек 80 / 58 мм — рулон тієї ж ширини паперу", () => {
+  assert.equal(pickForm(XP80, { width: 80 }).name, "ns0000:Option3");
+  assert.equal(pickForm(XP80, { width: 80 }).printable, 72.1);
+  assert.equal(pickForm(XP80, { width: 58 }).name, "ns0000:Option4");
+  // уже обрано рулон 80(76) — не перебиваємо вибір користувача
+  assert.equal(pickForm({ ...XP80, cur: { name: "ns0000:Option5", w: 76075, h: 3275974 } }, { width: 80 }).keep, true);
+  // своя ширина 70 мм — найближчий рулон, у який вміщується
+  assert.equal(pickForm(XP80, { width: 70 }).name, "ns0000:Option3");
+  // принтер без рулонів (A4) — не чіпаємо
+  assert.equal(pickForm({ opts: [{ name: "psk:ISOA4", w: 210000, h: 297000 }] }, { width: 80 }), null);
+});
+test("pickForm: етикетка — точний формат, інакше USER / власний розмір", () => {
+  assert.equal(pickForm(XP365, { width: 58, height: 40 }).name, "seagull.driver.base:Stock58x40");
+  const u = pickForm(XP365, { width: 40, height: 30 });
+  assert.equal(u.name, "seagull.driver.base:StockUSER");
+  assert.deepEqual([u.w, u.h], [40000, 30000]);
+  const c = pickForm(XP80, { width: 57, height: 40 });
+  assert.equal(c.custom, true);
 });

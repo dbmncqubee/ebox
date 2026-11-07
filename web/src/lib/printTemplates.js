@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { defaultLabel, defaultWeightLabel } from "@shared/print.js";
 import { api } from "./api.js";
+import { rememberReceiptWidth } from "./print.js";
 import { t } from "./i18n.js";
 import { useApp } from "../app/state.jsx";
 
@@ -12,7 +13,7 @@ export function usePrintTemplates(storeId, enabled = true) {
   const [data, setData] = useState(() => cache.get(storeId) || null);
   const load = useCallback(async () => {
     const d = await api.get(`/api/stores/${storeId}/print`);
-    if (d.ok) { cache.set(storeId, d); setData(d); }
+    if (d.ok) { cache.set(storeId, d); setData(d); rememberReceiptWidth(d.receipt?.width); }
     return d;
   }, [storeId]);
   useEffect(() => {

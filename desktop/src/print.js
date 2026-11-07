@@ -1,33 +1,44 @@
 // Друк програми для ПК: сторінка (чек, етикетки, накладна) — у прихованому вікні, одразу на принтер або через вікно друку.
 // base — адреса сайту, з якої беруться картинки (з тими самими cookie).
 import { BrowserWindow } from "electron";
-import { ensureRollForm } from "./printer-drivers.js";
+import { ensureForm } from "./printer-drivers.js";
 
 // --- друк: сторінка (чек, етикетки, накладна) — у прихованому вікні.
 // opts: { silent, printer, width, height } (мм). silent — одразу на принтер (без вікна друку Windows);
 // height не задано (чек) — висота сторінки = висота вмісту. Повертає { ok, error }.
 export async function printHtml(html, opts = {}, { base, log }) {
-  const pw = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, javascript: false } });
+  // Скрипти самої сторінки заборонені (CSP), але програма мусить виміряти висоту чека й дочекатися картинок:
+  // з javascript:false вимір не працював — висота падала до 30 мм і чек друкувався шматками по 3 см.
+  const pw = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, javascript: true } });
   try {
-    const page = String(html).replace(/<head>/i, `<head><base href="${base}/">`);
+    const csp = `<meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'">`;
+    const page = String(html).replace(/<head>/i, `<head>${csp}<base href="${base}/">`);
     await pw.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(page), { baseURLForDataURL: base + "/" });
     // картинки (логотип) і шрифт Google (етикетка, чек) — не довше 3 с
     await pw.webContents.executeJavaScript("Promise.race([Promise.all([...document.images].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r})),document.fonts?document.fonts.ready:0]),new Promise(r=>setTimeout(r,3000))])", true).catch(() => {});
     const silent = !!opts.silent;
     const o = { silent, printBackground: true, margins: { marginType: "none" } };
+    const list = await pw.webContents.getPrintersAsync().catch(() => []);
     if (silent && opts.printer) {
-      const list = await pw.webContents.getPrintersAsync().catch(() => []);
       if (!list.some((p) => p.name === opts.printer)) return { ok: false, error: `Принтер «${opts.printer}» не знайдено` };
       o.deviceName = opts.printer;
     }
-    const w = Number(opts.width) || 0;
+    let w = Number(opts.width) || 0;
     if (w > 0) {
       let h = Number(opts.height) || 0;
-      if (!h) {   // стрічка чека: висота = вміст (px → мм за 96 dpi) + запас на відрізання
-        const px = await pw.webContents.executeJavaScript("Math.ceil(document.documentElement.scrollHeight)", true).catch(() => 0);
+      // розмір з конструктора — драйверу: формат паперу під чек / етикетку
+      const target = o.deviceName || list.find((p) => p.isDefault)?.name;
+      const form = await ensureForm(target, { width: w, height: h }, log);
+      if (!h) {
+        // чек ширший за смугу друку (80 мм папір, друк 72 мм) — верстаємо по смузі друку, щоб текст не зсувався й не обрізався
+        if (form?.printable && form.printable < w - 0.2) {
+          w = form.printable;
+          await pw.webContents.insertCSS(`html,body{width:${w}mm!important}.rcpt{width:${w}mm!important}`).catch(() => {});
+        }
+        // стрічка чека: висота = вміст (px → мм за 96 dpi) + запас на відрізання
+        const px = await pw.webContents.executeJavaScript("Math.ceil(Math.max(document.documentElement.scrollHeight,document.body.scrollHeight))", true).catch(() => 0);
+        if (!px) log.warn("друк: не вдалося виміряти висоту чека");
         h = Math.max(30, px * 25.4 / 96 + 6);
-        const target = o.deviceName || (await pw.webContents.getPrintersAsync().catch(() => [])).find((p) => p.isDefault)?.name;
-        await ensureRollForm(target, w, log);
       }
       o.pageSize = { width: Math.round(w * 1000), height: Math.round(h * 1000) };   // мікрони
     }
