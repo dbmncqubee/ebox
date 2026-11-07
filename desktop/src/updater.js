@@ -10,7 +10,7 @@
 // Стан (для вікна оновлення, «Налаштувань» сайту й сторінки без зв'язку):
 //   { state: idle | checking | none | available | downloading | ready | installing | error,
 //     version, current, percent, transferred, total, speed, error }
-import { app, net } from "electron";
+import { app, net, powerMonitor } from "electron";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -19,7 +19,8 @@ import { runElevated, IS_WIN } from "./setup/system.js";
 
 const FEED = "latest.yml";
 const FILE_RE = /^[\w.-]+\.exe$/i;
-const EVERY = 4 * 60 * 60 * 1000;              // перевіряємо раз на 4 години (і через 15 с після запуску)
+const EVERY = 30 * 60 * 1000;                  // перевіряємо раз на 30 хв (і через 15 с після запуску та після сну)
+const RETRY = 5 * 60 * 1000;                   // не вдалося (немає інтернету) — ще раз за 5 хв, а не через пів години
 const STEPS = ["Перевірка", "Завантаження", "Встановлення", "Запуск"];
 const MB = (b) => (b / 1048576).toLocaleString("uk-UA", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
@@ -64,6 +65,12 @@ export class Updater {
     if (!this.enabled) return;
     setTimeout(() => this.check(false), 15000);
     setInterval(() => this.check(false), EVERY);
+    // комп'ютер прокинувся / з'явилась мережа після сну — одразу дивимось, чи вийшла нова версія
+    powerMonitor.on("resume", () => setTimeout(() => this.check(false), 20000));
+  }
+  retry() {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(() => { if (this.status.state === "error") this.check(false); }, RETRY);
   }
 
   // manual — людина натиснула «Перевірити оновлення»; open — показати вікно оновлення (з меню значка в треї)
@@ -85,6 +92,7 @@ export class Updater {
     } catch (e) {
       this.log.error("оновлення", e);
       this.set({ state: "error", error: this.why(e) });
+      if (!manual) this.retry();
     }
     return this.status;
   }
@@ -134,6 +142,8 @@ export class Updater {
   ready(file, info) {
     this.file = file;
     this.set({ state: "ready", version: info.version, percent: 100, transferred: info.size || this.status.total, total: info.size || this.status.total, speed: 0 });
+    // оновлення готове — показуємо вікно «Оновлення готове»: «Перезапустити зараз» або «Закрити» (раз на версію)
+    if (this.offered !== info.version) { this.offered = info.version; this.open(); }
     return this.status;
   }
 
@@ -191,9 +201,9 @@ export class Updater {
           file: "", files: null, note: "Закрийте це вікно — завантаження триває у фоні", second: "" };
         break;
       case "ready":
-        v = { screen: "message", badge: "down", title: `Оновлення ${s.version} готове`,
-          text: `Оновиться саме, коли ви повністю закриєте EBox. Або зараз: EBox закриється, оновиться й відкриється знову — це до хвилини. Windows попросить дозвіл на зміни.`,
-          error: s.error, main: "Оновити й перезапустити", second: "Пізніше", note: `У вас версія ${cur}` };
+        v = { screen: "message", badge: "down", title: `Оновлення EBox ${s.version} завантажено`,
+          text: `Перезапустіть зараз — EBox закриється, оновиться й відкриється знову (до хвилини, Windows попросить дозвіл). Або закрийте це вікно — оновлення встановиться, коли ви повністю закриєте EBox.`,
+          error: s.error, main: "Перезапустити й оновити", second: "Закрити", note: `У вас версія ${cur}` };
         break;
       case "installing":
         v = { screen: "message", badge: "spin", locked: true, title: "Запускаємо встановлення…",

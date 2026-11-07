@@ -20,7 +20,8 @@
     @apply grid min-h-0 flex-1 grid-cols-1 outline-none md:grid-cols-[14rem_minmax(0,1fr)_18rem] xl:grid-cols-[16rem_minmax(0,1fr)_20rem];
   }
   .lbd__side, .lbd__props {
-    @apply grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto overscroll-contain bg-gray-50 p-(--pad) dark:bg-white/[0.03];
+    /* auto-rows-max: рядки не стискаються, коли вміст довший за колонку (інакше переключателі з overflow сплющуються до смужки) */
+    @apply grid min-h-0 auto-rows-max grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto overscroll-contain bg-gray-50 p-(--pad) dark:bg-white/[0.03];
   }
   .lbd__side { @apply md:border-r edge; & .side-nav__group { @apply px-1 pt-2 first:pt-0; } }
   .lbd__props { @apply gap-5 md:border-l edge; }
@@ -112,9 +113,14 @@
 
   /* конструктор чека: налаштування ліворуч, превью справа */
   .rcd { @apply grid min-h-0 flex-1 grid-cols-1 outline-none md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]; }
-  .rcd__settings { @apply grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-6 overflow-y-auto overscroll-contain p-(--pad);
+  .rcd__settings { @apply grid min-h-0 auto-rows-max grid-cols-[minmax(0,1fr)] content-start gap-6 overflow-y-auto overscroll-contain p-(--pad);
     /* вкладки «Блоки / Папір і шрифт» лишаються вгорі, поки колонка гортається */
-    & > .segmented:first-child { @apply sticky top-0 z-10 shadow-[0_0_0_12px_#fff] dark:shadow-[0_0_0_12px_var(--color-gray-800)]; } }
+    /* доріжка переключателя напівпрозора — під нею підкладка кольору вікна, щоб блоки не просвічували при гортанні */
+    & > .segmented:first-child {
+      @apply sticky top-0 z-10 shadow-[0_0_0_12px_#fff] dark:shadow-[0_0_0_12px_var(--color-gray-800)];
+      background: linear-gradient(color-mix(in oklab, var(--color-gray-900) 5%, transparent) 0 0) #fff;
+      @variant dark { background: linear-gradient(color-mix(in oklab, #fff 6%, transparent) 0 0) var(--color-gray-800); }
+    } }
   .rcd__preview {
     @apply flex min-h-0 flex-col items-center gap-3 overflow-y-auto overscroll-contain p-6 designer-canvas md:border-l edge;
     & .receipt-paper { @apply shrink-0; }

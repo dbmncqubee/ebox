@@ -1,6 +1,7 @@
 // Друк програми для ПК: сторінка (чек, етикетки, накладна) — у прихованому вікні, одразу на принтер або через вікно друку.
 // base — адреса сайту, з якої беруться картинки (з тими самими cookie).
 import { BrowserWindow } from "electron";
+import { ensureRollForm } from "./printer-drivers.js";
 
 // --- друк: сторінка (чек, етикетки, накладна) — у прихованому вікні.
 // opts: { silent, printer, width, height } (мм). silent — одразу на принтер (без вікна друку Windows);
@@ -25,6 +26,8 @@ export async function printHtml(html, opts = {}, { base, log }) {
       if (!h) {   // стрічка чека: висота = вміст (px → мм за 96 dpi) + запас на відрізання
         const px = await pw.webContents.executeJavaScript("Math.ceil(document.documentElement.scrollHeight)", true).catch(() => 0);
         h = Math.max(30, px * 25.4 / 96 + 6);
+        const target = o.deviceName || (await pw.webContents.getPrintersAsync().catch(() => [])).find((p) => p.isDefault)?.name;
+        await ensureRollForm(target, w, log);
       }
       o.pageSize = { width: Math.round(w * 1000), height: Math.round(h * 1000) };   // мікрони
     }

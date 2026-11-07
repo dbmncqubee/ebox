@@ -108,7 +108,7 @@ pd.on("state", (s) => {
   if (j && j.step !== pd.lastNotified) {
     pd.lastNotified = j.step;
     if (j.step === "done") notify("Принтер готовий", `«${j.printer || j.name}» — драйвер встановлено, принтер є в списку «Налаштування → Друк».`);
-    else if (j.step === "not_found") notify("Драйвер не знайдено", `Для «${j.name}» драйвера немає ні в Windows Update, ні в каталозі EBox. Встановіть його з сайту виробника.`);
+    else if (j.step === "not_found") notify("Драйвер не знайдено", `Для «${j.name}» драйвера цієї моделі немає ні на ПК, ні в Windows Update, ні в каталозі EBox. Встановіть його з сайту виробника — EBox сам додасть принтер.`);
   }
 });
 pd.on("found", (d) => {
@@ -324,13 +324,15 @@ function trayHint() {
 function updBalloon(s) {
   if (s.state !== "ready" || lastUpd === s.version || !tray) return;
   lastUpd = s.version;
-  notify(`Оновлення EBox ${s.version} завантажено`, "Встановиться, коли ви повністю закриєте EBox. Або зараз: «Налаштування» → «Оновити й перезапустити».");
+  notify(`Оновлення EBox ${s.version} завантажено`, "Натисніть, щоб перезапустити й оновити зараз. Або встановиться саме, коли ви повністю закриєте EBox.");
 }
 
 function createTray() {
   const img = nativeImage.createFromPath(fs.existsSync(TRAY_ICON) ? TRAY_ICON : ICON);
   tray = new Tray(img.isEmpty() ? nativeImage.createEmpty() : img.resize({ width: 16, height: 16 }));
   tray.setToolTip(`EBox ${app.getVersion()}`);
+  // клік по підказці біля трею: оновлення готове — вікно «Перезапустити й оновити / Закрити», інакше — сама програма
+  tray.on("balloon-click", () => { if (updater.status.state === "ready") updater.open(); else showWindow(); });
   const menu = () => Menu.buildFromTemplate([
     { label: "Відкрити EBox", click: showWindow },
     { label: "Перевірити оновлення", click: () => updater.check(true, { open: true }) },

@@ -151,7 +151,7 @@ function ThemePane() {
 
 // Підключили принтер, а драйвера в Windows немає: програма сама знаходить і встановлює драйвер (desktop/src/printer-drivers.js).
 // Тут — перемикач «самостійно», принтери без драйвера й хід встановлення. onReady — драйвер є, оновити список принтерів.
-const PD_BUSY = ["prepare", "download", "scan", "catalog", "wu_search", "wu_download", "wu_install", "queue"];
+const PD_BUSY = ["prepare", "installed", "download", "scan", "catalog", "wu_search", "wu_download", "wu_install", "queue"];
 function PrinterDriversGroup({ onReady }) {
   const pd = desk.printerDrivers;
   const [st, setSt] = useState({ devices: [], job: null });
@@ -165,7 +165,7 @@ function PrinterDriversGroup({ onReady }) {
   const job = st.job;
   const busy = job && PD_BUSY.includes(job.step);
   const scan = async () => { setScanning(true); try { const s = await pd.scan(); if (s) setSt(s); } finally { setScanning(false); } };
-  const stepText = (j) => t(`dp.drv_step_${j.step}`, { name: j.printer || j.name, reason: j.message || "" });
+  const stepText = (j) => t(`dp.drv_step_${j.step}`, { name: j.printer || j.name, driver: j.driver || "", reason: j.message || "" });
   // хід останнього встановлення — біля свого принтера; принтер уже з драйвером (зник зі списку) — окремим рядком
   const jobRow = job && !st.devices.some((d) => d.id === job.id);
   return (
