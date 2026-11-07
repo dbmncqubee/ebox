@@ -22,6 +22,8 @@
   }
   .notice__body { @apply grid min-w-0 gap-1; & b { @apply font-semibold fg; } & p { @apply text-sm/5 fg-muted; } }
   .notice__err { @apply text-red-600! dark:text-red-400!; }
+  /* хід завантаження оновлення */
+  .notice__bar { @apply mt-1 block h-1.5 overflow-hidden rounded-full bg-gray-900/[0.08] dark:bg-white/10; & > i { @apply block h-full rounded-full bg-clay-600 transition-[width] duration-300 dark:bg-clay-400; } }
   .notice__actions { @apply mt-2 flex flex-wrap gap-2; }
   .notice__x { @apply absolute top-2 right-2; }
 }
