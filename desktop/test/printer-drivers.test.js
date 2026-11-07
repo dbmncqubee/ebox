@@ -46,3 +46,22 @@ test("встановлений драйвер: принтер етикеток �
   assert.equal(pickInstalledDriver({ name: "Xprinter XP-420B", ids: ["USB\\VID_0483&PID_5743"] }, DRIVERS), null, "етикетки 420B — не 365B і не чековий 80");
   assert.equal(pickInstalledDriver(null, DRIVERS), null);
 });
+
+test("каталог: пакет драйвера без коду (знятий з іншого ПК) — за моделлю / шириною, лише своєї платформи", () => {
+  const items = [
+    { name: "Xprinter XP-80C (чековий 80 мм)", driver: "XP-80C", kind: "spool", env: "Windows x64", ids: [], file: "xp80.zip" },
+    { name: "Xprinter XP-365B", ids: ["USBPRINT\\XprinterXP-365B"], file: "label.zip" },
+  ];
+  assert.equal(matchCatalog(items, POS80.ids, POS80, "Windows x64")?.file, "xp80.zip", "POS-80 без драйвера → чековий 80 мм");
+  assert.equal(matchCatalog(items, POS80.ids, POS80, "Windows ARM64"), null, "x64-драйвер ARM-ноутбуку не підходить");
+  assert.equal(matchCatalog(items, POS80.ids, { ...POS80, name: "Printer POS-58" }, "Windows x64"), null, "58 мм — не 80");
+  assert.equal(matchCatalog(items, POS80.ids, null, "Windows x64"), null, "без пристрою — лише за кодом");
+  assert.equal(matchCatalog(items, ["USBPRINT\\XprinterXP-365B6494"], { name: "Xprinter XP-365B" }, "Windows x64")?.file, "label.zip", "код з хвостом 6494 — за моделлю в назві");
+});
+
+test("помилка PowerShell: без «#< CLIXML» і XML — звичайний рядок або текст із <S S=\"Error\">", async () => {
+  const { psError } = await import("../src/printer-drivers.js");
+  assert.equal(psError('#< CLIXML\r\nНемає файлу програми\r\n<Objs Version="1.1.0.1"><Obj S="progress"></Obj></Objs>'), "Немає файлу програми");
+  assert.equal(psError('#< CLIXML\r\n<Objs><S S="Error">Access is denied_x000D__x000A_</S><S S="Error">x</S></Objs>'), "Access is denied");
+  assert.equal(psError(""), "");
+});

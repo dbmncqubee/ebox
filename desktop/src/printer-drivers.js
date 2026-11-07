@@ -2,6 +2,10 @@
 //   1) драйвер цієї моделі, уже встановлений у Windows (зокрема інсталятором виробника — для чекових принтерів так найчастіше);
 //   2) Windows ще раз шукає драйвер у себе;  3) пакет із каталогу EBox (/download/printer-drivers/catalog.json);
 //   4) Windows Update. Після цього принтер з'являється в списку «Налаштування → Друк» сам.
+// Каталог EBox — як база драйверів у HelpPrinter / DriverPack: пакет .inf (Windows ставить його з підписом) або пакет
+// «драйвер друку» (kind: "spool") — файли драйвера, знятого з ПК, де його поставив інсталятор виробника
+// (scripts/printer-driver-pack.mjs --installed); його ставимо так само, як інсталятор (AddPrinterDriverEx),
+// а системні файли Unidrv / PScript беремо з цієї ж Windows.
 // Для більшості китайських чекових принтерів (POS-58 / POS-80, Xprinter) драйвера в Windows Update немає — лише від виробника.
 // Підключення помічаємо за подією Windows (Win32_DeviceChangeEvent), а не постійним опитуванням.
 // Права адміністратора потрібні лише на встановлення: printer-drivers.ps1 з папки програми, Windows питає дозвіл один раз.
@@ -66,6 +70,18 @@ const encode = (script) => Buffer.from(script, "utf16le").toString("base64");
 const psArgs = (script) => ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encode(script)];
 export const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
+// Текст помилки зі stderr PowerShell. З -EncodedCommand він приходить як «#< CLIXML» + XML (там же «Підготовка модулів…»):
+// беремо звичайні рядки, а якщо їх немає — повідомлення з <S S="Error">
+export function psError(text) {
+  const s = String(text || "");
+  const plain = s.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && l !== "#< CLIXML" && !l.startsWith("<"));
+  if (plain.length) return plain[0];
+  const errs = [...s.matchAll(/<S S="Error">([\s\S]*?)<\/S>/g)].map((m) => m[1].replace(/_x000D_|_x000A_/g, " ")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&").trim()).filter(Boolean);
+  return errs[0] || "";
+}
+
+// Помилка PowerShell: перший рядок stderr; код виходу — у err.code (1223 — користувач не дав дозволу адміністратора)
 export function runPs(script, timeout = 60000) {
   return new Promise((resolve, reject) => {
     const p = spawn("powershell.exe", psArgs(script), { windowsHide: true });
@@ -78,7 +94,7 @@ export function runPs(script, timeout = 60000) {
       clearTimeout(t);
       const o = Buffer.concat(out).toString("utf8").trim(), e = Buffer.concat(err).toString("utf8").trim();
       if (code === 0) resolve(o);
-      else reject(new Error((e.split("\n")[0] || `PowerShell: код ${code}`).slice(0, 300)));
+      else reject(Object.assign(new Error((psError(e) || `PowerShell: код ${code}`).slice(0, 300)), { code }));
     });
   });
 }
@@ -91,17 +107,99 @@ export function deviceName(d) {
   return "Принтер";
 }
 
-// Пакет каталогу для пристрою: код каталогу збігається з кодом пристрою повністю або до межі «&» / «\»
-// (USB\VID_0483&PID_5743 підходить для USB\VID_0483&PID_5743&REV_0200, але не для …PID_57431)
-export function matchCatalog(items, ids) {
+// Коди обладнання з .inf — з розділів моделей: рядки «Назва = розділ_встановлення, HWID[, HWID…]» ([Manufacturer] → моделі)
+export function infHardwareIds(text) {
+  const lines = String(text).split(/\r?\n/).map((l) => l.replace(/;.*$/, "").trim());
+  const sections = new Map();
+  let cur = null;
+  for (const l of lines) {
+    const head = /^\[(.+)\]$/.exec(l);
+    if (head) { cur = head[1].trim().toLowerCase(); if (!sections.has(cur)) sections.set(cur, []); continue; }
+    if (cur && l) sections.get(cur).push(l);
+  }
+  const models = new Set();
+  for (const l of sections.get("manufacturer") || []) {
+    const [, rhs = ""] = l.split("=");
+    const [base, ...decor] = rhs.split(",").map((s) => s.trim().replace(/^"|"$/g, "")).filter(Boolean);
+    if (!base) continue;
+    models.add(base.toLowerCase());
+    for (const d of decor) models.add(`${base}.${d}`.toLowerCase());
+  }
+  const ids = new Set();
+  for (const m of models) for (const l of sections.get(m) || []) {
+    const [, rhs = ""] = l.split("=");
+    for (const id of rhs.split(",").slice(1).map((s) => s.trim()).filter(Boolean)) ids.add(id.toUpperCase());
+  }
+  return [...ids].filter((id) => /\\/.test(id));
+}
+// .inf буває в UTF-16 (з BOM) або в ANSI / UTF-8
+export const readInf = (buf) => (buf[0] === 0xff && buf[1] === 0xfe ? buf.toString("utf16le") : buf.toString("latin1"));
+// Код із .inf підходить пристрою: збігається повністю або до межі «&» / «\»
+const idFits = (devIds, infIds) => {
+  const own = (devIds || []).map((x) => String(x).toLowerCase());
+  return (infIds || []).some((raw) => { const c = String(raw).toLowerCase(); return own.some((x) => x === c || (x.startsWith(c) && "&\\".includes(x[c.length]))); });
+};
+
+// Каталог Microsoft Update (catalog.update.microsoft.com) — найбільша відкрита база підписаних драйверів виробників
+// (Xprinter, Zebra, TSC, Brother, Epson, Pantum…), зокрема тих, яких Windows Update сам не пропонує.
+// Шукає він за назвою пакета (там виробник, а не модель), тож: шукаємо за виробником / назвою, завантажуємо кілька
+// найсвіжіших пакетів і беремо той, у чиєму .inf є точний код нашого принтера. Пакет підписаний — Windows ставить його сама.
+const MSCAT = "https://www.catalog.update.microsoft.com";
+const UA = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EBox" };
+const unhtml = (s) => String(s).replace(/<[^>]+>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
+  .replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+export function parseMsCatalog(html) {
+  return [...String(html).matchAll(/<tr id="([0-9a-f-]{36})_R\d+"[\s\S]*?<\/tr>/g)].map((m) => {
+    const c = [...m[0].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => unhtml(x[1]));
+    return { id: m[1], title: c[1] || "", products: c[2] || "", kind: c[3] || "", date: c[4] || "", bytes: Number(/(\d+)\s*$/.exec(c[6] || "")?.[1] || 0) };
+  });
+}
+// Що шукати для пристрою: повна назва, «виробник printer», виробник (назва — як її дає Windows з відповіді принтера: «Xprinter XP-365B»)
+const GENERIC_WORD = /^(printer|принтер|unknown|невідом\S*|usb|generic|thermal|receipt|pos-?\d*|label)$/i;
+export function msQueries(dev) {
+  const name = String(dev?.name || "").replace(/\s+/g, " ").trim();
+  const words = name.split(" ").filter(Boolean);
+  let mfg = words.length > 1 && !GENERIC_WORD.test(words[0]) ? words[0] : "";
+  if (!mfg) {   // назви немає — виробник із коду USBPRINT\<Виробник><Модель>…
+    const usb = (dev?.ids || []).find((x) => /^USBPRINT\\/i.test(x));
+    mfg = /^USBPRINT\\([A-Z][a-z]{2,})(?=[A-Z0-9_-])/.exec(usb || "")?.[1] || "";
+    if (GENERIC_WORD.test(mfg)) mfg = "";
+  }
+  const all = [words.length > 1 || !GENERIC_WORD.test(name) ? name : "", mfg && `${mfg} printer`, mfg];
+  return [...new Set(all.filter((q) => q && q.length >= 3 && !GENERIC_WORD.test(q)))];
+}
+// Порядок перевірки: пакет із моделлю пристрою в назві («Brother HL-1110 series») — першим, далі драйвери для Windows 10 / 11,
+// свіжіші — раніше; Microsoft (вбудовані) і завеликі — геть
+const MODERN = /windows (10|11)|vibranium|server 20(16|19|22|25)/i;
+export function rankMsCatalog(rows, dev = null) {
+  const time = (d) => Date.parse(d) || 0;
+  const own = models(dev?.name);
+  const named = (r) => [...models(r.title)].some((m) => own.has(m));
+  return rows.filter((r) => /printer/i.test(`${r.kind} ${r.title}`) && !/^microsoft\b/i.test(r.title) && (!r.bytes || r.bytes < 400e6))
+    .sort((a, b) => (named(b) - named(a)) || (MODERN.test(b.products) - MODERN.test(a.products)) || time(b.date) - time(a.date));
+}
+
+// Платформа драйверів цієї Windows (драйвер x64 на ARM-ноутбуці не працює)
+const HOST_ENV = { AMD64: "Windows x64", ARM64: "Windows ARM64", X86: "Windows NT x86" }[
+  String(process.env.PROCESSOR_ARCHITEW6432 || process.env.PROCESSOR_ARCHITECTURE || "").toUpperCase()] || "";
+
+// Пакет каталогу для пристрою:
+//   1) код каталогу збігається з кодом пристрою повністю або до межі «&» / «\»
+//      (USB\VID_0483&PID_5743 підходить для USB\VID_0483&PID_5743&REV_0200, але не для …PID_57431);
+//   2) пакет без коду (драйвер, знятий з іншого ПК) — за моделлю чи шириною стрічки, як pickInstalledDriver (dev — пристрій).
+// Пакети іншої платформи (env) пропускаємо.
+export function matchCatalog(items, ids, dev = null, env = HOST_ENV) {
+  const list = (Array.isArray(items) ? items : []).filter((it) => it && (!it.env || !env || it.env === env));
   const own = (ids || []).map((x) => String(x).toLowerCase());
-  for (const it of Array.isArray(items) ? items : []) {
+  for (const it of list) {
     for (const raw of it.ids || []) {
       const c = String(raw).toLowerCase();
       if (own.some((x) => x === c || (x.startsWith(c) && "&\\".includes(x[c.length])))) return it;
     }
   }
-  return null;
+  if (!dev) return null;
+  const name = pickInstalledDriver(dev, list.map((it) => ({ name: it.driver || it.name, hw: "" })));
+  return name ? list.find((it) => (it.driver || it.name) === name) : null;
 }
 
 // Системні драйвери Windows — не «драйвер моделі»: їх ніколи не обираємо самі
@@ -177,7 +275,12 @@ export class PrinterDrivers extends EventEmitter {
     const before = new Set(this.devices.map((d) => d.id));
     this.devices = (Array.isArray(list) ? list : [list]).filter((d) => d?.id).map((d) => ({ id: d.id, name: deviceName(d), port: d.port || "", ids: d.ids || [] }));
     this.changed();
-    for (const d of this.devices) if (!before.has(d.id)) this.emit("found", d);
+    for (const d of this.devices) {
+      if (before.has(d.id)) continue;
+      // у журнал — усе, що треба, щоб знайти драйвер для цієї моделі (коди пристрою, порт)
+      this.log.info("принтери: без драйвера", JSON.stringify({ name: d.name, port: d.port, ids: d.ids }));
+      this.emit("found", d);
+    }
     return this.state;
   }
 
@@ -198,6 +301,70 @@ export class PrinterDrivers extends EventEmitter {
     const file = path.join(os.tmpdir(), `ebox-driver-${hash.slice(0, 12)}.zip`);
     fs.writeFileSync(file, buf);
     return file;
+  }
+
+  // Драйвер із каталогу Microsoft Update: { file (.cab), sha256, title } або null. Без прав адміністратора — лише пошук,
+  // завантаження й перевірка .inf; ставить уже printer-drivers.ps1. Які пакети вже перевіряли (коди з їхніх .inf) — у кеші,
+  // щоб наступного разу не завантажувати знову.
+  async msCatalog(dev, { maxPackages = 6, maxBytes = 250e6 } = {}) {
+    const queries = msQueries(dev);
+    if (!queries.length) { this.log.info("принтери: каталог Microsoft — немає за чим шукати", dev.name); return null; }
+    this.set({ step: "ms_search" });
+    const cacheFile = path.join(os.tmpdir(), "ebox-mscat-cache.json");
+    let cache = {};
+    try { cache = JSON.parse(fs.readFileSync(cacheFile, "utf8")); } catch { /* ще немає */ }
+    const rows = new Map();
+    for (const q of queries) {
+      try {
+        const r = await fetch(`${MSCAT}/Search.aspx?q=${encodeURIComponent(q)}`, { headers: UA, signal: AbortSignal.timeout(30000) });
+        for (const row of parseMsCatalog(await r.text())) if (!rows.has(row.id)) rows.set(row.id, row);
+      } catch (e) { this.log.warn("принтери: каталог Microsoft, пошук", q, e.message); }
+    }
+    const list = rankMsCatalog([...rows.values()], dev);
+    this.log.info("принтери: каталог Microsoft", JSON.stringify({ queries, found: rows.size, printers: list.length }));
+    let bytes = 0, checked = 0;
+    for (const row of list) {
+      if (checked >= maxPackages || bytes + row.bytes > maxBytes) break;
+      if (cache[row.id] && !idFits(dev.ids, cache[row.id])) continue;   // уже дивились — нашого принтера там немає
+      checked++; bytes += row.bytes;
+      this.set({ step: "ms_download", driver: row.title });
+      const work = fs.mkdtempSync(path.join(os.tmpdir(), "ebox-mscat-"));
+      let keep = false;
+      try {
+        const body = "updateIDs=" + encodeURIComponent(JSON.stringify([{ size: 0, languages: "", uidInfo: row.id, updateID: row.id }]));
+        const dlg = await (await fetch(`${MSCAT}/DownloadDialog.aspx`, { method: "POST", body, signal: AbortSignal.timeout(30000),
+          headers: { ...UA, "Content-Type": "application/x-www-form-urlencoded" } })).text();
+        const url = [...dlg.matchAll(/\.url\s*=\s*'([^']+)'/g)].map((m) => m[1]).find((u) => /^https:\/\/[^/]*windowsupdate\.com\/.+\.cab$/i.test(u));
+        if (!url) continue;
+        const res = await fetch(url, { signal: AbortSignal.timeout(600000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const buf = Buffer.from(await res.arrayBuffer());
+        const cab = path.join(work, "driver.cab");
+        fs.writeFileSync(cab, buf);
+        const dir = path.join(work, "x");
+        fs.mkdirSync(dir);
+        await new Promise((ok, fail) => {
+          const p = spawn(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "expand.exe"), [cab, "-F:*", dir], { windowsHide: true });
+          p.on("error", fail); p.on("close", (c) => (c === 0 ? ok() : fail(new Error(`expand: код ${c}`))));
+        });
+        const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+        const ids = [...new Set(walk(dir).filter((f) => /\.inf$/i.test(f)).flatMap((f) => infHardwareIds(readInf(fs.readFileSync(f)))))];
+        cache[row.id] = ids;
+        try { fs.writeFileSync(cacheFile, JSON.stringify(cache)); } catch { /* кеш — не обов'язково */ }
+        if (!idFits(dev.ids, ids)) { this.log.info("принтери: каталог Microsoft — не той", row.title, row.date); continue; }
+        keep = true;
+        const file = path.join(os.tmpdir(), `ebox-driver-${row.id}.cab`);
+        fs.renameSync(cab, file);
+        this.log.info("принтери: каталог Microsoft — підходить", row.title, row.date, row.products);
+        return { file, sha256: crypto.createHash("sha256").update(buf).digest("hex"), title: row.title };
+      } catch (e) {
+        this.log.warn("принтери: каталог Microsoft", row.title, e.message);
+      } finally {
+        fs.rm(work, { recursive: true, force: true }, () => {});
+        if (!keep) this.set({ driver: "" });
+      }
+    }
+    return null;
   }
 
   set(patch) { this.job = { ...this.job, ...patch }; this.changed(); }
@@ -228,11 +395,17 @@ export class PrinterDrivers extends EventEmitter {
     try {
       // уже встановлений драйвер цієї моделі (зокрема від виробника) — без пошуку в інтернеті
       const driverName = pickInstalledDriver(dev, await this.installedDrivers());
-      const item = driverName ? null : matchCatalog(await this.catalog(), dev.ids);
-      if (item) { this.set({ step: "download" }); pkg = await this.download(item).then((file) => ({ file, sha256: item.sha256 })).catch((e) => { this.log.warn("принтери: каталог", e.message); return null; }); }
+      const items = driverName ? [] : await this.catalog();
+      const item = driverName ? null : matchCatalog(items, dev.ids, dev);
+      this.log.info("принтери: вибір", dev.name, JSON.stringify({ installed: driverName || "", catalog: item?.name || "", catalogSize: items.length }));
+      if (item) { this.set({ step: "download" }); pkg = await this.download(item).then((file) => ({ file, sha256: item.sha256, source: "catalog" })).catch((e) => { this.log.warn("принтери: каталог", e.message); return null; }); }
+      // немає ні на ПК, ні в каталозі EBox — шукаємо драйвер саме цієї моделі в каталозі Microsoft Update
+      if (!driverName && !pkg) {
+        pkg = await this.msCatalog(dev).then((p) => (p ? { ...p, source: "ms_catalog" } : null)).catch((e) => { this.log.warn("принтери: каталог Microsoft", e.message); return null; });
+      }
       const printersBefore = new Set(await this.printersNow());
       const result = await this.elevated({ deviceId: id, name: dev.name, port: dev.port, ids: dev.ids, driverName,
-        package: pkg?.file || null, sha256: pkg?.sha256 || null, windowsUpdate: true });
+        package: pkg?.file || null, sha256: pkg?.sha256 || null, packageSource: pkg?.source || "", windowsUpdate: true });
       if (result.step === "done") {
         // Windows додає принтер не миттєво: чекаємо, поки програма його побачить
         let printer = result.printer || "";
@@ -246,6 +419,12 @@ export class PrinterDrivers extends EventEmitter {
     } catch (e) {
       this.set({ step: "error", message: e.message });
     } finally {
+      // історія встановлень (main.js зберігає її в config.json): чим закінчилось — крім «скасовано» (дозволу не дали — нічого не ставили)
+      const j = this.job;
+      if (["done", "not_found", "error"].includes(j?.step)) {
+        this.emit("result", { at: new Date().toISOString(), device: dev.name, step: j.step, method: j.method || "", driver: j.driver || "",
+          printer: j.printer || "", message: j.step === "error" ? String(j.message || "").slice(0, 300) : "" });
+      }
       if (pkg?.file) fs.rm(pkg.file, { force: true }, () => {});
       this.soon(1500);
     }
@@ -253,17 +432,27 @@ export class PrinterDrivers extends EventEmitter {
   }
 
   // printer-drivers.ps1 з правами адміністратора; поки працює — стан із файлу йде на сторінку
+  // Скрипт пише ще й журнал (<status>.log) — після завершення він іде в ebox.log: видно, на якому кроці зупинилось.
   elevated(params) {
     const status = path.join(os.tmpdir(), `ebox-pd-${crypto.randomBytes(6).toString("hex")}.json`);
     const b64 = Buffer.from(JSON.stringify(params), "utf8").toString("base64");
     const inner = `-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${this.scriptPath}" -ParamsB64 ${b64} -StatusFile "${status}"`;
-    const outer = `$p = Start-Process -FilePath powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList ${q(inner)}; exit $p.ExitCode`;
+    // відмова в дозволі — код 1223 (текст помилки залежить від мови Windows і кодування консолі, тож на нього не покладаємось)
+    const outer = `[Console]::OutputEncoding = [Text.Encoding]::UTF8
+if (-not (Test-Path -LiteralPath ${q(this.scriptPath)})) { [Console]::Error.WriteLine('Немає файлу програми printer-drivers.ps1 — перевстановіть EBox'); exit 2 }
+try { $p = Start-Process -FilePath powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList ${q(inner)}; exit $p.ExitCode }
+catch { $e = $_.Exception; while ($e) { if ($e.NativeErrorCode -eq 1223) { exit 1223 }; $e = $e.InnerException }; [Console]::Error.WriteLine($_.Exception.Message); exit 1 }`;
     let last = null;
     const read = () => { try { const s = JSON.parse(fs.readFileSync(status, "utf8").replace(/^\ufeff/, "")); if (s?.step && s.step !== last?.step) { last = s; this.set(s); } } catch { /* ще не записано */ } };
     const poll = setInterval(read, 700);
     return runPs(outer, 15 * 60000)
       .then(() => { read(); return last || { step: "error", message: "Встановлення не відповіло" }; })
-      .catch((e) => (/cancel|скасов|отмен/i.test(e.message) ? { step: "cancelled" } : { step: "error", message: e.message }))
-      .finally(() => { clearInterval(poll); fs.rm(status, { force: true }, () => {}); });
+      .catch((e) => (e.code === 1223 || /cancel|скасов|отмен/i.test(e.message) ? { step: "cancelled" } : { step: "error", message: e.message }))
+      .finally(() => {
+        clearInterval(poll);
+        try { this.log.info("принтери: встановлення\n" + fs.readFileSync(`${status}.log`, "utf8").replace(/^﻿/, "").trim().slice(-6000)); } catch { /* скрипт не запускався */ }
+        fs.rm(status, { force: true }, () => {});
+        fs.rm(`${status}.log`, { force: true }, () => {});
+      });
   }
 }

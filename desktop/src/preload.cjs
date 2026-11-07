@@ -35,6 +35,8 @@ if (ORIGINS.some((o) => bare(o) === bare(location.origin))) {
     printerDrivers: {
       state: invoke("desk:pd:state"), scan: invoke("desk:pd:scan"), install: invoke("desk:pd:install"), web: invoke("desk:pd:web"),
       list: invoke("desk:pd:list"),      // встановлені драйвери: [{name, mfg, version, printers}]
+      // що встановлювала програма: [{at, device, step, method, driver, printer, message}], новіші — першими
+      history: invoke("desk:pd:history"), onHistory: (cb) => listen("desk:pd:history", cb),
       onState: (cb) => listen("desk:pd", cb),
     },
     // тема сайту → колір шапки вікна програми

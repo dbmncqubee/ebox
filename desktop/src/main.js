@@ -109,9 +109,11 @@ pd.on("state", (s) => {
   if (j && j.step !== pd.lastNotified) {
     pd.lastNotified = j.step;
     if (j.step === "done") notify("Принтер готовий", `«${j.printer || j.name}» — драйвер встановлено, принтер є в списку «Налаштування → Друк».`);
-    else if (j.step === "not_found") notify("Драйвер не знайдено", `Для «${j.name}» драйвера цієї моделі немає ні на ПК, ні в Windows Update, ні в каталозі EBox. Встановіть його з сайту виробника — EBox сам додасть принтер.`);
+    else if (j.step === "not_found") notify("Драйвер не знайдено", `Для «${j.name}» драйвера цієї моделі не знайшлося ні на ПК, ні в Windows Update, ні в каталогах драйверів. Встановіть його з сайту виробника — EBox сам додасть принтер.`);
   }
 });
+// історія встановлень — у config.json; сторінка налаштувань показує її одразу
+pd.on("result", (rec) => send("desk:pd:history", config.addDriverHistory(rec)));
 pd.on("found", (d) => {
   if (!config.settings.autoDrivers || pdAsked.has(d.id)) return;
   pdAsked.add(d.id);
@@ -374,6 +376,7 @@ function ipc() {
   ipcMain.handle("desk:pd:state", guardUi(() => pd.state));
   ipcMain.handle("desk:pd:scan", guardUi(() => pd.scan()));
   ipcMain.handle("desk:pd:list", guardUi(() => listDrivers()));
+  ipcMain.handle("desk:pd:history", guardUi(() => config.driverHistory));
   ipcMain.handle("desk:pd:install", guardUi((id) => { pdAsked.add(String(id)); return pd.install(String(id)); }));
   ipcMain.handle("desk:pd:web", guardUi((name) => shell.openExternal(`https://www.google.com/search?q=${encodeURIComponent(`${String(name).slice(0, 120)} driver`)}`)));
   // тема сайту (світла / темна) → колір шапки й рамки вікна

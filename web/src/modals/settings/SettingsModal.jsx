@@ -151,13 +151,11 @@ function ThemePane() {
 
 // Підключили принтер, а драйвера в Windows немає: програма сама знаходить і встановлює драйвер (desktop/src/printer-drivers.js).
 // Тут — перемикач «самостійно», принтери без драйвера й хід встановлення. onReady — драйвер є, оновити список принтерів.
-// у панелі «Встановлені драйвери» — лише чекові й етикеткові: без системних / віртуальних драйверів Windows і офісних
-// принтерів (HP, Canon…); моделі чеків і етикеток цих же виробників (Epson TM, Brother QL / TD) лишаються
-const DRV_SYSTEM = /^(microsoft|universal print|remote desktop|send to onenote|onenote|fax|generic \/ text only)|pdf|xps|snagit|foxit|nitro/i;
-const DRV_OFFICE = /\b(hp|canon|kyocera|ricoh|xerox|samsung|lexmark|konica|minolta|sharp|pantum|oki|brother|epson)\b/i;
-const DRV_POS = /\b(tm[-\s]?[a-z]?\d|ql[-\s]?\d|td[-\s]?\d|tsp|pos|receipt|label|thermal|термо|чек|етикет)|\b(58|80)\s*mm\b/i;
-const posDriver = (d) => !DRV_SYSTEM.test(d.name) && !/^microsoft/i.test(d.mfg || "") && (!DRV_OFFICE.test(`${d.mfg} ${d.name}`) || DRV_POS.test(d.name));
-const PD_BUSY = ["prepare", "installed", "download", "scan", "catalog", "wu_search", "wu_download", "wu_install", "queue"];
+// Панель «Встановлені драйвери» — історія того, що встановлювала сама програма (config.json цього ПК): завжди розгорнута;
+// нічого не встановлювали (або стара програма без історії) — панелі немає
+const drvDate = (iso) => new Date(iso).toLocaleString("uk-UA", { dateStyle: "short", timeStyle: "short" });
+const DRV_HIST_ICON = { done: "check_circle", not_found: "search_off", error: "error" };
+const PD_BUSY = ["prepare", "installed", "download", "scan", "catalog", "ms_search", "ms_download", "ms_install", "wu_search", "wu_download", "wu_install", "queue"];
 function PrinterDriversGroup({ onReady }) {
   const pd = desk.printerDrivers;
   const [st, setSt] = useState({ devices: [], job: null });
@@ -175,18 +173,24 @@ function PrinterDriversGroup({ onReady }) {
   // хід останнього встановлення — біля свого принтера; принтер уже з драйвером (зник зі списку) — окремим рядком
   // «Готово» окремим рядком не показуємо — встановлений драйвер видно в панелі «Встановлені драйвери»
   const jobRow = job && job.step !== "done" && !st.devices.some((d) => d.id === job.id);
-  // встановлені драйвери: панель, що розгортається (старі версії програми без desk:pd:list — панелі немає)
-  const [drivers, setDrivers] = useState(null);
-  const [open, setOpen] = useState(false);
-  const loadDrivers = () => pd.list?.().then((l) => setDrivers(Array.isArray(l) ? l.filter(posDriver) : [])).catch(() => setDrivers([]));
-  useEffect(() => { loadDrivers(); }, [job?.step === "done"]); // eslint-disable-line react-hooks/exhaustive-deps -- після встановлення список оновлюється
+  // історія встановлень: з програми й одразу після кожного нового встановлення
+  const [history, setHistory] = useState([]);
+  useEffect(() => {
+    if (!pd.history) return undefined;
+    pd.history().then((h) => setHistory(Array.isArray(h) ? h : [])).catch(() => {});
+    return pd.onHistory?.((h) => setHistory(Array.isArray(h) ? h : []));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const histSub = (h) => [drvDate(h.at),
+    h.step === "done" ? [h.printer && t("dp.drv_used_by", { list: h.printer }), h.method && t(`dp.drv_how_${h.method}`)].filter(Boolean).join(" · ")
+      : h.step === "not_found" ? t("dp.drv_hist_not_found", { name: h.device }) : t("dp.drv_hist_error", { reason: h.message || "" }),
+  ].filter(Boolean).join(" · ");
   return (
     <PrefGroup sub="drivers" title={t("dp.drv_title")} hint={t("dp.drv_hint")}>
       <PrefSwitch icon="auto_fix_high" title={t("dp.drv_auto")} sub={t("dp.drv_auto_hint")} checked={auto}
         onChange={async (v) => { setAuto(v); const s = await desk.settings.set({ autoDrivers: v }); setAuto(s.autoDrivers !== false); }} />
       {/* «Перевірити» — завжди; під ним — принтери без драйвера, хід встановлення і встановлені драйвери */}
       <PrefRow icon={st.devices.length ? "manage_search" : "task_alt"} title={st.devices.length ? t("dp.drv_check") : t("dp.drv_none")}>
-        <button type="button" className="btn btn--sm" disabled={scanning || busy} onClick={() => { scan(); loadDrivers(); }}>
+        <button type="button" className="btn btn--sm" disabled={scanning || busy} onClick={scan}>
           {scanning ? <Spinner sm /> : <span className="ms">refresh</span>}{t("dp.drv_scan")}
         </button>
       </PrefRow>
@@ -213,16 +217,13 @@ function PrinterDriversGroup({ onReady }) {
           {busy ? <Spinner sm /> : undefined}
         </PrefRow>
       )}
-      {drivers && (
-        <PrefRow icon="inventory_2" title={t("dp.drv_list", { n: drivers.length })} sub={t("dp.drv_list_hint")}
-          className="pref-row--toggle" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-          <span className={`ms drv-list__chev${open ? " is-open" : ""}`} aria-hidden="true">expand_more</span>
-        </PrefRow>
+      {history.length > 0 && (
+        <PrefRow icon="inventory_2" title={t("dp.drv_list", { n: history.filter((h) => h.step === "done").length })} sub={t("dp.drv_list_hint")} />
       )}
-      {drivers && open && (drivers.length ? drivers.map((d) => (
-        <PrefRow key={d.name} icon={d.printers.length ? "print" : "draft"} className="drv-list__item" title={d.name}
-          sub={[d.printers.length ? t("dp.drv_used_by", { list: d.printers.join(", ") }) : t("dp.drv_unused"), d.mfg, d.version && `v${d.version}`].filter(Boolean).join(" · ")} />
-      )) : <PrefRow icon="info" className="drv-list__item" title={t("dp.drv_list_empty")} />)}
+      {history.map((h, i) => (
+        <PrefRow key={`${h.at}-${i}`} icon={DRV_HIST_ICON[h.step] || "info"} tone={h.step === "error" ? "danger" : undefined}
+          className="drv-list__item" title={h.step === "done" ? h.driver || h.printer || h.device : h.device} sub={histSub(h)} />
+      ))}
     </PrefGroup>
   );
 }
