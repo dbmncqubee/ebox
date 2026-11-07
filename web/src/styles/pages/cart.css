@@ -1,0 +1,140 @@
+/* Кошик: вікно, рядки, оплата, робочі столи, кнопка кошика зі стрілкою; повернення. */
+@layer components {
+  /* ---------- Кошик ---------- */
+  .cart__grid {
+    @apply grid min-h-0 flex-1 grid-cols-1 gap-6 p-(--pad) md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)];
+    &:has(> .cart__foot[hidden]) { @apply md:grid-cols-1; }
+  }
+  .cart__items, .cart__foot { @apply min-h-0 content-start overflow-x-hidden overflow-y-auto overscroll-contain; }
+  .cart__items { @apply grid max-md:max-h-[40vh]; }
+  .cart__foot {
+    @apply grid grid-cols-1 gap-4 border-t pt-6 md:border-t-0 md:border-l md:pt-0 md:pl-6 edge;
+  }
+  .cart__lines { @apply divide-y empty:hidden edges; }
+  .cart-line {
+    @apply grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-3 py-4 first:pt-0;
+  }
+  /* рядок товару (кошик, повернення): назва переноситься, під нею артикул і ціна */
+  .line-name { @apply block text-sm font-medium break-words fg; }
+  .line-meta { @apply mt-0.5 block text-sm nums fg-muted; }
+  .line-meta--scale { @apply flex items-center gap-1 text-amber-700 dark:text-amber-300; & > .ms { @apply text-base; } }
+  .cart-line__remove { @apply self-start; }
+  /* акцизні марки рядка кошика: лічильник, поле сканера, марки «таблетками» з × */
+  .stamp-box { @apply col-span-full grid gap-2; }
+  .stamp-box__list { @apply flex flex-wrap gap-1.5; & .chip { @apply max-w-full pr-1 nums; } }
+  .stamp-box__del { @apply -my-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full hover-tint focus-ring; & .ms { @apply text-sm; } }
+  .cart-line__bottom { @apply col-span-full flex flex-wrap items-center justify-between gap-3; }
+  .cart-line__price { @apply flex items-center gap-x-2; }
+  .cart-line__base { @apply text-xs whitespace-nowrap line-through nums fg-muted; &[hidden] { @apply hidden; } }
+  .cart-line__sum { @apply ml-auto text-sm font-medium nums fg; }
+  .cart__row {
+    @apply flex justify-between gap-x-3 text-sm text-gray-600 nums dark:text-gray-400;
+    & > span:last-child { @apply font-medium text-green-600 dark:text-green-400; }
+  }
+  .cart__row--due { @apply text-base font-medium fg; & strong { @apply font-medium fg; } }
+  .cart__total { @apply flex items-center justify-between gap-x-3 text-base font-medium fg; & strong { @apply font-medium nums; } }
+  .cart__change { @apply text-sm font-medium text-green-600 empty:hidden dark:text-green-400; &.is-short { @apply text-red-600 dark:text-red-400; } }
+  .cart__customer { @apply grid gap-4 border-t pt-4 edge; }
+  /* Робочі столи кошика: рядок «таблеток» по центру над колонками, «+» — у тій самій плашці */
+  .desks {
+    @apply mx-auto flex max-w-full shrink-0 items-center gap-1 overflow-x-auto rounded-xl bg-gray-200/70 p-1 dark:bg-gray-950;
+    scrollbar-width: none; &::-webkit-scrollbar { display: none; }
+  }
+  .desks__tab {
+    @apply flex shrink-0 items-center rounded-lg transition-colors;
+    &.is-active { @apply bg-white shadow-sm dark:bg-gray-700 dark:shadow-none; }
+  }
+  .desks__pick {
+    @apply flex h-8 cursor-pointer items-center gap-x-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors focus-ring fg-muted;
+    @apply hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:text-white;
+    .is-active > & { @apply fg; & > .ms { @apply text-clay-600 dark:text-clay-400; } }
+    & > .ms { @apply -ml-0.5 text-lg; }
+    .desks__tab:has(.desks__del) > & { @apply pr-1.5; }
+    @apply max-sm:gap-x-1 max-sm:px-2;
+  }
+  /* на телефоні — лише значок і номер, щоб усі 6 столів і «+» влізли в рядок */
+  .desks__word { @apply max-sm:hidden; }
+  .desks__tab:not(.is-active) > .desks__del { @apply max-sm:hidden; }
+  .desks__tab:not(.is-active) > .desks__pick { @apply max-sm:pr-2; }
+  .desks__count { @apply grid h-5 min-w-5 place-items-center rounded-full bg-clay-600 px-1.5 text-xs/5 font-medium text-white nums dark:bg-clay-500; }
+  .desks__del {
+    @apply mr-1 grid size-6 cursor-pointer place-items-center rounded-md text-gray-400 transition-colors hover-tint focus-ring hover:text-gray-700 dark:hover:text-white;
+    & .ms { @apply text-base; }
+  }
+  .desks__add {
+    @apply grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-gray-500 transition-colors focus-ring;
+    @apply hover:bg-white hover:text-clay-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-gray-500;
+    @apply dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-clay-400;
+    & .ms { @apply text-xl; }
+  }
+  .cart__empty { @apply self-center; }
+  .customer-card__info { @apply grid min-w-0; }
+  .customer-card__name { @apply truncate text-sm font-medium fg; }
+  .customer-card__bonus { @apply text-xs nums fg-muted; }
+
+  /* ---------- Повернення ---------- */
+  .ret { @apply grid gap-4; }
+  .ret__info { @apply grid gap-1 inset-box p-4 text-sm; }
+  .ret__deadline { @apply text-green-600 dark:text-green-400; }
+  .ret__lines { @apply max-h-[min(40vh,--spacing(96))] divide-y overflow-y-auto edges; }
+  .ret-line { @apply flex flex-wrap items-center gap-x-4 gap-y-2 py-3; &.is-disabled { @apply opacity-50; } }
+  .ret-line__info { @apply min-w-0 flex-1; }
+  .ret-line__sum { @apply min-w-20 text-right text-sm font-medium whitespace-nowrap nums fg; }
+
+  /* ---------- Кнопка кошика зі стрілкою (робочі столи) ---------- */
+  /* на кнопці — «Стіл N», куди йдуть товари */
+  .cart-btn--desk { @apply w-auto gap-x-1 px-2.5 text-gray-600 dark:text-gray-300; }
+  .cart-btn__desk { @apply text-sm font-semibold whitespace-nowrap nums; }
+  /* кошик і стрілка — одна кнопка: спільна плашка й наведення, всередині дві частини без власних фонів і заокруглень */
+  .cart-split {
+    @apply inline-flex h-10 shrink-0 items-center rounded-xl transition-colors hover:bg-gray-900/[0.06] dark:hover:bg-white/10;
+    &.is-open { @apply nav-active; }
+  }
+  .cart-split > .icon-btn { @apply h-10 rounded-none; &:hover { @apply text-gray-700 dark:text-white; } }
+  /* фон наведення — у всієї групи (як в інших кнопок панелі), у частин — ні */
+  .cart-split > .icon-btn, .toolbar-sticky .cart-split > .icon-btn:not(:disabled):hover { background-color: transparent; }
+  .toolbar-sticky .cart-split:not(.is-open):hover { @apply bg-gray-200 dark:bg-white/10; }
+  .cart-split > .cart-btn { @apply pr-0.5 max-sm:hidden; }
+  .cart-split > .cart-split__more {
+    @apply w-7 rounded-r-xl pr-1 max-sm:w-auto max-sm:gap-0.5 max-sm:rounded-xl max-sm:pr-0.5 max-sm:pl-2;
+    .cart-split.is-open > & { @apply text-clay-600 dark:text-clay-400; }
+  }
+  .cart-split > .cart-btn:focus-visible { @apply rounded-l-xl; }
+  /* список столів — всередині групи в DOM, тож не успадковує жирний шрифт відкритої кнопки */
+  .desk-menu { @apply font-normal; }
+  .cart-split__arrow { @apply text-xl max-sm:-mx-0.5 max-sm:text-base; }
+  /* телефон: «Стіл N ⌄» (без візка — інакше рядок не влазить), лічильник — у правому куті кнопки */
+  .cart-split__num, .cart-split__badge { @apply sm:hidden; }
+  .cart-split__num { @apply text-xs font-semibold whitespace-nowrap nums text-gray-600 dark:text-gray-300; }
+  /* на телефоні сусідні кнопки трохи щільніше, щоб усе влізло в рядок */
+  .ptoolbar:has(.cart-split) { @apply max-sm:gap-x-2; & .ptoolbar__end { @apply max-sm:gap-1; } }
+  .desk-menu > .desk-menu__open { @apply sm:hidden; &:disabled { @apply cursor-not-allowed opacity-50 hover:bg-transparent; } }
+  /* лічильник — на самому візку, щоб не налазив на «Стіл N» */
+  .cart-btn--desk > .cart-btn__badge { @apply right-auto left-4.5; }
+  .desk-menu__item {
+    @apply w-full cursor-pointer text-left outline-none hover:bg-gray-100 focus-visible:bg-gray-100 dark:hover:bg-white/5 dark:focus-visible:bg-white/5;
+    /* обраний стіл — підсвічений, як пункт бокової панелі; число позицій — зеленим кружком біля правого краю */
+    &[aria-checked="true"] { @apply nav-active hover:bg-clay-100 dark:hover:bg-clay-500/20; & .cs-icon { @apply text-clay-600 dark:text-clay-400; } }
+    & .desks__count { @apply shrink-0; }
+  }
+  .desk-menu__add { @apply text-clay-700 dark:text-clay-400; & .cs-icon { @apply text-clay-600 dark:text-clay-400; } }
+
+  /* ---------- Кошик — вікно: товари ліворуч, покупець і оплата праворуч (вузько — одне під одним) ---------- */
+  /* вікно кошика — одразу повного розміру (навіть з одним товаром): список гортається всередині, вікно не «стрибає» */
+  /* вікно товарів Prom / Rozetka: вкладки й рядок пошуку на місці, а таблиця — та сама, що на сторінці товарів
+     (картка з власною прокруткою й закріпленою шапкою) — займає решту висоти вікна */
+  .modal--rows > .modal__panel { @apply md:h-[min(--spacing(240),calc(100dvh-2rem))]; }
+  @variant md {
+    .modal--rows > .modal__panel > .modal__scroll { @apply flex flex-col overflow-hidden; }
+    .modal--rows > .modal__panel > .modal__scroll > .modal__body { @apply flex min-h-0 flex-1 flex-col gap-4; & > * { @apply shrink-0; } & > .dt { @apply min-h-48 shrink; } }
+    /* вікно не гортається — вкладкам і рядку пошуку не треба прилипати й наїжджати на таблицю (інакше верх таблиці ховався під ними) */
+    .modal--rows :is(.exp-tabs, .exp-sticky) { @apply static m-0 p-0; }
+  }
+  /* у вікні картка таблиці — у тонкій рамці (біле на білому інакше не видно) */
+  .modal .dt.card { @apply border border-gray-200 shadow-none dark:border-white/10; }
+  .modal--cart { @apply max-w-4xl; & > .modal__panel { @apply h-[min(--spacing(220),calc(100dvh-2rem))]; } }
+  .modal--cart > .modal__panel > .modal__scroll { @apply flex min-h-0 flex-1 flex-col; }
+  .modal--cart .cart__grid { @apply min-h-0 flex-1 p-0 md:overflow-hidden; }
+  /* список товарів: смуга прокрутки — у проміжку між колонками, подалі від хрестиків «прибрати» */
+  .modal--cart .cart__items { @apply max-md:max-h-none md:-mr-3 md:pr-3; }
+}

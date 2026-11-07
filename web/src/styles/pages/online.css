@@ -1,0 +1,117 @@
+/* Замовлення з майданчиків, «Продажі онлайн», Нова пошта. */
+@layer components {
+  /* ---------- Замовлення з майданчиків і «Продажі онлайн» ---------- */
+  .chip--blue { @apply badge-base tone-blue; }
+  .chip--amber { @apply badge-base tone-amber; }
+  /* лічильник у вкладці / кнопці */
+  .seg-count { @apply ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-gray-200/80 px-1.5 text-[11px] font-semibold not-italic nums text-gray-700 dark:bg-white/10 dark:text-gray-200; }
+  .seg-count--warn { @apply bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300; }
+  .is-spinning { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .empty__text { @apply mt-1 mb-5 text-sm fg-muted; }
+  .ord-filter { @apply mb-4 max-w-full justify-self-start overflow-x-auto; }
+  .ord-chips { @apply flex flex-wrap gap-1; }
+  .ord-head { @apply flex flex-wrap items-center gap-2; }
+  .ord-total { @apply flex flex-wrap justify-end gap-x-6 gap-y-1 text-sm fg-muted; & b { @apply ml-1 font-semibold nums fg; } & > :last-child b { @apply text-base; } }
+  .ord-form { @apply grid gap-3 inset-box p-4; }
+  .ord-history { @apply grid gap-2 text-sm;
+    & li { @apply grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3; } }
+  @variant max-sm { .ord-history li { @apply grid-cols-1 gap-0; } }
+  /* кольори — як у «Оберіть касу» і мітки «Виконане» */
+  .ord-history__person { @apply text-amber-800 dark:text-amber-200; }
+  .ord-history__bonus { @apply text-green-700 dark:text-green-400; }
+
+  .ch-card { @apply grid gap-4 rounded-2xl p-4 hairline sm:p-5; }
+  .ch-card--new { @apply bg-clay-50/40 dark:bg-clay-500/5; }
+  .ch-card__head { @apply flex items-center gap-3; }
+  .ch-card__logo { @apply grid size-10 shrink-0 place-items-center rounded-xl bg-[#7b2bf9] text-lg font-bold text-white; }
+  .ch-card__title { @apply grid min-w-0 flex-1; & b { @apply title-sm; } }
+  .ch-card__btns, .ch-actions { @apply flex flex-wrap gap-2; }
+  .ch-actions { @apply justify-end; & .btn--danger { @apply mr-auto; } }
+  .ch-list { @apply grid gap-1.5 text-sm; & li { @apply flex items-start gap-2; } & .ms { @apply text-lg text-clay-600 dark:text-clay-400; } }
+  .ch-stores { @apply grid gap-1;
+    & li { @apply flex min-h-10 items-center gap-2 rounded-xl px-3 py-1 inset-box; }
+    & li.is-off { @apply opacity-60; }
+    & .check { @apply flex-1 items-center; } & .check input { @apply mt-0; } }
+  .ch-stores__btns { @apply flex gap-0.5; }
+
+  /* мініатюра фото товару в рядку таблиці */
+  .thumb { @apply grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-white hairline; & img { @apply size-full object-cover; } & .ms { @apply text-gray-400; } }
+  .offer__link { @apply flex min-w-0 items-start gap-x-1.5 text-sm text-green-700 dark:text-green-400;
+    & .ms { @apply text-base; } & i { @apply not-italic text-xs fg-muted; } }
+  .offer__link--none { @apply text-amber-700 dark:text-amber-300; }
+  .offer__find { @apply mt-1 flex items-center gap-2; & > .search { @apply min-w-0 flex-1; } }
+  /* вигрузка товарів на Prom */
+  /* вкладки вікна Prom / Rozetka — по центру й завжди видно: прилипають угорі вікна, під ними — рядок пошуку */
+  .exp-tabs { @apply sticky z-10 grid justify-items-center bg-white pb-3 dark:bg-gray-800;
+    top: calc(var(--pad) * -1); margin-top: calc(var(--pad) * -1); padding-top: var(--pad); margin-bottom: -0.75rem;
+    margin-inline: calc(1px - var(--pad)); padding-inline: calc(var(--pad) - 1px); }
+  /* рядок пошуку під вкладками: висота смуги вкладок = --pad зверху + 2,5rem + 0,75rem знизу */
+  .exp-tabs ~ .exp-sticky { top: 3.25rem; }
+  .exp-raw { @apply text-sm fg-soft;
+    & summary { @apply flex cursor-pointer list-none items-center gap-2; &::-webkit-details-marker { display: none; }
+      & .ms { @apply text-base text-gray-400; } & .ms:last-child { @apply transition-transform; } & i { @apply not-italic fg-muted; } }
+    &[open] summary .ms:last-child { @apply rotate-180; }
+    & pre { @apply mt-2 max-h-64 overflow-auto rounded-lg inset-box p-3 text-xs whitespace-pre-wrap break-all; } }
+  /* пошук, «Вибрати всі» й «Видалити з Prom» прилипають угорі вікна, поки гортаєте список */
+  /* на 1px вужча за вікно: рамка вікна (outline) малюється під липкою смугою — інакше в рядку з пошуком її не видно */
+  .exp-sticky { @apply sticky z-10 -my-3 grid grid-cols-[minmax(0,1fr)] gap-3 bg-white py-3 dark:bg-gray-800; top: calc(var(--pad) * -1);
+    margin-inline: calc(1px - var(--pad)); padding-inline: calc(var(--pad) - 1px); }
+  .exp-list__head { @apply flex flex-wrap items-center justify-between gap-3 px-3; & .check { @apply items-center font-medium fg; } & .check input { @apply mt-0; } }
+  /* праворуч у рядку «Вибрати всі»: «У категорію [список] ↻» / «Перенести в [список] 🗑» — однаково в обох вкладках */
+  .exp-target { @apply ml-auto flex min-w-0 items-center gap-2 max-sm:w-full; }
+  /* рядок над списком вікна Prom: спершу категорія, далі пошук (вузько — одне під одним) */
+  .exp-bar { @apply flex flex-wrap items-center gap-x-3 gap-y-2;
+    & > .exp-target { @apply ml-0 shrink-0 max-sm:shrink; } & > .search { @apply min-w-48 flex-1; } }
+  .exp-target__label { @apply shrink-0 text-sm whitespace-nowrap fg-muted; }
+  /* ціна для майданчика: основна чи додаткова */
+  .exp-price .segmented { @apply w-auto; }
+  .exp-target__select { @apply w-60 min-w-0 max-sm:w-auto max-sm:flex-1; }
+  .offers-check { @apply flex items-center gap-1.5 text-sm fg-muted; }
+  .exp-foot { @apply flex w-full flex-wrap items-center justify-end gap-2; }
+  .exp-foot__info { @apply mr-auto text-sm fg-soft nums; }
+  /* списки категорій у панелях — за шириною найдовшої назви */
+  .exp-target__select .cs-menu { @apply right-auto left-0 w-max max-w-[min(28rem,90vw)] min-w-[max(100%,16rem)]; }
+  .exp-list__head .exp-target__select .cs-menu { @apply right-0 left-auto; }
+  .exp-job { @apply grid gap-3 rounded-xl hairline p-4; &.exp-job--running { @apply ring-1 ring-blue-500/30; } }
+  .exp-job__head { @apply flex items-center gap-2; & b { @apply text-sm font-semibold fg; } }
+  .exp-job__steps { @apply grid gap-2; }
+  .exp-step { @apply flex items-start gap-2.5 text-sm fg-muted;
+    & > .ms { @apply mt-px text-lg text-gray-300 dark:text-gray-600; }
+    & b { @apply font-medium; } & i { @apply ml-2 not-italic text-xs fg-muted; }
+    &.is-running { @apply fg; & > .ms { @apply text-blue-500; } }
+    &.is-done { @apply fg; & > .ms { @apply text-green-600 dark:text-green-400; } }
+    &.is-wait, &.is-warn { @apply fg; & > .ms { @apply text-amber-500; } }
+    &.is-error { @apply text-red-700 dark:text-red-300; & > .ms { @apply text-red-500; } }
+    &.is-skip > .ms { @apply text-gray-300 dark:text-gray-600; } }
+
+  /* ---------- Нова пошта ---------- */
+  .np-logo { @apply bg-[#da291c] text-sm tracking-tight; }
+  .np-logo--sm { @apply size-9 rounded-lg text-xs; }
+  /* логотип-файл з public/brands: без кольорового фону, картинка вписана в той самий квадрат */
+  .ch-card__logo.brand-mark { @apply overflow-hidden bg-transparent p-0 ring-1 ring-gray-950/5 dark:ring-white/10; & img { @apply size-full object-contain; } }
+  .ch-card__logo.site-logo { @apply bg-clay-600; & .ms { @apply text-lg; } }
+  .np-box { @apply grid gap-3 rounded-2xl p-4 hairline; }
+  .np-box--form { @apply bg-gray-50/60 dark:bg-white/[0.03]; }
+  .np-box__head { @apply flex flex-wrap items-center gap-3; }
+  .np-box__ttn { @apply grid min-w-0 flex-1; & b { @apply flex items-center gap-1 text-base font-semibold fg; } }
+  .np-box__meta { @apply grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))];
+    & dt { @apply text-xs fg-muted; } & dd { @apply fg; } }
+  .np-box__wide { @apply sm:col-span-full; }
+  .np-box__btns { @apply flex flex-wrap gap-2; }
+  .np-box__del { @apply ml-auto text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-500/10; }
+  .np-form { @apply grid gap-1; }
+  .np-dims { @apply grid grid-cols-2 gap-x-4 sm:grid-cols-4; }
+  .np-sender { @apply grid gap-1 border-t pt-4 edge first-of-type:border-t-0 first-of-type:pt-0; }
+  .np-sender__name { @apply flex items-center gap-2 title-sm; & .ms { @apply text-lg text-gray-400; } }
+  .np-pick { @apply relative; }
+  .ord-np { @apply mt-1 flex; }
+
+  /* ---------- Продажі онлайн: одна вкладка для майданчиків і доставки ---------- */
+  .rz-logo { @apply bg-[#00a046]; }
+  .ch-card--row { @apply flex flex-wrap items-center gap-3; & .ch-card__title { @apply min-w-48; } }
+  .ch-back { @apply -ml-2 justify-self-start; }
+  .ch-list--intro { @apply inset-box p-4; }
+
+  .ord-src { @apply inline-flex items-center gap-2.5 text-left; & .ch-card__logo { @apply size-7 rounded-md text-xs; } }
+}

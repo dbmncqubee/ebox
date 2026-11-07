@@ -1,0 +1,144 @@
+/* Друк: етикетки, конструктор етикеток і чека, шаблони. */
+@layer components {
+  /* ---------- Друк етикетки ---------- */
+  .label-pm { @apply grid grid-cols-1 items-start gap-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]; }
+  .label-pm__stage { @apply grid h-56 place-items-center overflow-hidden inset-box md:sticky md:top-0 md:h-72; }
+  .label-pm__scaler { @apply overflow-hidden rounded-xl shadow-lg; }
+  .label-pm__settings { @apply grid gap-6; }
+  /* Рядок у налаштуваннях (шаблони друку, таблиці Excel, принтер): значок чи мініатюра, назва з позначкою, підпис, кнопки */
+  .set-row { @apply flex-wrap gap-y-2 sm:flex-nowrap; & > .tile { @apply shrink-0; } }
+  .set-row__thumb { @apply relative grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-white hairline; }
+  .set-row__mini { @apply pointer-events-none absolute shrink-0 origin-center; }
+  /* маленька кнопка-«таблетка» (готові розміри, змінні тексту) */
+
+  /* Конструктори етикетки й чека: велике вікно на всю висоту, колонки гортаються самі */
+  .modal--designer { @apply max-w-[90rem]; & > .modal__panel { @apply h-[calc(100dvh-2rem)]; } }
+  .modal--designer-rc { @apply max-w-6xl; }
+  .modal--designer > .modal__panel > .modal__footer { @apply flex-nowrap; }
+  .lbd__hint { @apply mr-auto flex min-w-0 items-center gap-1.5 text-xs max-lg:hidden fg-muted; & .ms { @apply text-base text-gray-400; } }
+  .lbd {
+    @apply grid min-h-0 flex-1 grid-cols-1 outline-none md:grid-cols-[14rem_minmax(0,1fr)_18rem] xl:grid-cols-[16rem_minmax(0,1fr)_20rem];
+  }
+  .lbd__side, .lbd__props {
+    @apply grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto overscroll-contain bg-gray-50 p-(--pad) dark:bg-white/[0.03];
+  }
+  .lbd__side { @apply md:border-r edge; & .side-nav__group { @apply px-1 pt-2 first:pt-0; } }
+  .lbd__props { @apply gap-5 md:border-l edge; }
+  .lbd__add, .lbd__digits { @apply grid grid-cols-2 gap-1.5; }
+  .lbd__add-btn {
+    @apply flex min-w-0 cursor-pointer flex-col items-center gap-1 row-box px-1.5 py-2.5 text-center text-xs font-medium text-gray-700 transition-colors;
+    @apply hover:text-clay-700 hover:outline-clay-500/50;
+    @apply dark:text-gray-200 dark:hover:text-clay-300;
+    & .ms { @apply text-xl text-gray-400; } &:hover .ms { @apply text-clay-600 dark:text-clay-400; }
+    & span:last-child { @apply leading-tight; }
+  }
+  .lbd__layers { @apply grid gap-0.5; }
+  .lbd__layer {
+    @apply flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-gray-700 transition-colors;
+    @apply dark:text-gray-300 hover-tint;
+    & .ms { @apply text-lg text-gray-400; }
+    &[aria-pressed="true"] { @apply nav-active; }
+  }
+  .lbd__layer-name { @apply shrink-0; }
+  .lbd__layer-text { @apply min-w-0 truncate text-xs fg-muted; }
+  /* середня колонка: панель інструментів (масштаб, сітка, вирівнювання) над полотном */
+  .lbd__center { @apply flex min-h-80 min-w-0 flex-col; container: lbd-center / inline-size; }
+  .lbd__toolbar {
+    @apply flex shrink-0 items-center gap-1 overflow-x-auto border-b bg-white/80 px-3 py-2 backdrop-blur-sm dark:bg-gray-800/80 edge;
+    scrollbar-width: none; &::-webkit-scrollbar { display: none; }
+  }
+  .lbd__tool-group { @apply flex shrink-0 items-center gap-0.5; }
+  .lbd__tool-sep { @apply mx-1 h-5 w-px shrink-0 bg-gray-200 dark:bg-white/10; }
+  /* «Автовирівнювання» — позначка праворуч; вузьке полотно — лише значок (підказка — у title) */
+  .lbd__auto-chip { @apply ml-auto badge-base tone-accent; & .ms { @apply text-sm; } }
+  @container lbd-center (width < 34rem) { .lbd__auto-chip { @apply px-1.5 text-[0px]; & .ms { @apply text-sm; } } .lbd__zoom-val { @apply min-w-10; } }
+  /* полотно: сіра підкладка в крапку, етикетка посередині */
+  .lbd__stage { @apply relative grid min-h-0 flex-1 place-items-center overflow-auto p-12 designer-canvas; }
+  .lbd__paper-wrap { @apply relative shrink-0 overflow-visible bg-white shadow-xl shadow-gray-900/15 ring-1 ring-black/5; }
+  .lbd__paper { @apply pointer-events-none absolute top-0 left-0 origin-top-left; }
+  .lbd__overlay { @apply absolute inset-0; }
+  .lbd__box {
+    @apply absolute cursor-move outline-1 -outline-offset-1 outline-transparent;
+    &:hover { @apply outline-dashed outline-clay-500/60; }
+    &.is-sel { @apply outline-2 outline-solid outline-clay-500; }
+  }
+  .lbd__handle {
+    @apply absolute z-10 size-2.5 rounded-full border-2 border-clay-500 bg-white;
+    margin: -5px 0 0 -5px;
+  }
+  .lbd__handle--nw { left: 0; top: 0; cursor: nwse-resize; } .lbd__handle--n { left: 50%; top: 0; cursor: ns-resize; }
+  .lbd__handle--ne { left: 100%; top: 0; cursor: nesw-resize; } .lbd__handle--e { left: 100%; top: 50%; cursor: ew-resize; }
+  .lbd__handle--se { left: 100%; top: 100%; cursor: nwse-resize; } .lbd__handle--s { left: 50%; top: 100%; cursor: ns-resize; }
+  .lbd__handle--sw { left: 0; top: 100%; cursor: nesw-resize; } .lbd__handle--w { left: 0; top: 50%; cursor: ew-resize; }
+  .lbd__guide { @apply pointer-events-none absolute bg-fuchsia-500; }
+  .lbd__guide--v { top: -2000px; bottom: -2000px; width: 1px; }
+  .lbd__guide--h { left: -2000px; right: -2000px; height: 1px; }
+  .lbd__stage:has(.lbd__guide) { @apply overflow-hidden; }
+  .lbd__zoom-val { @apply h-8 min-w-12 cursor-pointer rounded-lg px-1 text-center text-xs font-medium nums hover:bg-gray-900/[0.06] dark:hover:bg-white/10 fg-soft; }
+  /* властивості */
+  .lbd__props-head { @apply flex items-center justify-between gap-2; }
+  .lbd__props-title { @apply flex items-center gap-2 title-sm; & .ms { @apply text-clay-600 dark:text-clay-400; } }
+  .lbd__group { @apply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2; min-inline-size: 0; }
+  .lbd__legend { @apply mb-2; }
+  .lbd__pair { @apply grid grid-cols-2 gap-3; }
+  /* стрічка 58/80 — вузька колонка за вмістом, роздільник (3 варіанти) — решта ширини */
+  .rcd .rcd__width { @apply flex flex-wrap items-center gap-3; & .segmented { @apply w-auto; } }
+  .rcd__width-own { @apply w-28; & .price-input__field { @apply w-0 flex-1; } }
+  .lbd__presets { @apply flex flex-wrap gap-1.5; }
+  .lbd__toggles { @apply flex flex-wrap gap-1; }
+  /* вибір цифр штрихкоду: 4 картки з мініатюрою */
+  .lbd__digit {
+    @apply grid cursor-pointer justify-items-center gap-1.5 row-box px-2 py-2.5 text-xs font-medium text-gray-700 transition-colors;
+    @apply hover:outline-clay-500/50 dark:text-gray-200;
+    &.is-on { @apply picked text-clay-700 dark:text-clay-300; }
+  }
+  /* мініатюра: смуги (повторюваний градієнт) і цифри — так, як кожен режим виглядає на етикетці */
+  .lbd__digit-pic {
+    @apply relative flex h-8 w-16 flex-col items-stretch fg;
+    & i { @apply block min-h-0 flex-1; background: repeating-linear-gradient(90deg, currentColor 0 1.5px, transparent 1.5px 3px, currentColor 3px 4px, transparent 4px 6px); }
+    & b { @apply flex h-2.5 items-center justify-center font-mono text-[9px] leading-none font-semibold; }
+  }
+  .lbd__digit-pic--off b { @apply hidden; }
+  .lbd__digit-pic--stretch b { @apply justify-between px-0.5; letter-spacing: .35em; }
+  .lbd__digit-pic--inside i {
+    -webkit-mask: linear-gradient(#000 0 0) top/100% 70% no-repeat, linear-gradient(#000 0 0) left/16% 100% no-repeat, linear-gradient(#000 0 0) right/16% 100% no-repeat;
+    mask: linear-gradient(#000 0 0) top/100% 70% no-repeat, linear-gradient(#000 0 0) left/16% 100% no-repeat, linear-gradient(#000 0 0) right/16% 100% no-repeat;
+  }
+  .lbd__digit-pic--inside b { @apply absolute right-[18%] bottom-0 left-[18%] h-[30%]; }
+  .lbd__range { @apply flex items-center gap-3; & input[type=range] { @apply min-w-0 flex-1 accent-clay-600; } & .field__input { @apply w-20 shrink-0 text-right; } }
+  .lbd__range-val { @apply w-10 shrink-0 text-right text-sm font-medium text-gray-700 nums dark:text-gray-300; }
+  .lbd__props .segmented, .rcd .segmented { @apply w-full; }
+  .lbd__props .segmented--icons, .rcd__block .segmented--icons { @apply grid-flow-col; }
+
+  /* конструктор чека: налаштування ліворуч, превью справа */
+  .rcd { @apply grid min-h-0 flex-1 grid-cols-1 outline-none md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]; }
+  .rcd__settings { @apply grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-6 overflow-y-auto overscroll-contain p-(--pad);
+    /* вкладки «Блоки / Папір і шрифт» лишаються вгорі, поки колонка гортається */
+    & > .segmented:first-child { @apply sticky top-0 z-10 shadow-[0_0_0_12px_#fff] dark:shadow-[0_0_0_12px_var(--color-gray-800)]; } }
+  .rcd__preview {
+    @apply flex min-h-0 flex-col items-center gap-3 overflow-y-auto overscroll-contain p-6 designer-canvas md:border-l edge;
+    & .receipt-paper { @apply shrink-0; }
+    /* блоки чека клікаються: наведення — пунктирна рамка, клік відкриває налаштування блоку */
+    & [data-b] { cursor: pointer; border-radius: 1mm; }
+    & [data-b]:hover { outline: 1px dashed var(--accent-400); outline-offset: 1.5mm; }
+  }
+  .rcd__logo { @apply flex flex-wrap items-center gap-4; & img { @apply h-12 w-auto max-w-40 rounded-lg bg-white object-contain p-1 outline-1 -outline-offset-1 outline-gray-200; } }
+  .rcd__blocks { @apply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5; }
+  .rcd__block { @apply row-box transition-colors; }
+  .rcd__block.is-open { @apply outline-clay-500/40 dark:outline-clay-500/40; }
+  .rcd__block-row { @apply flex items-center gap-1 py-1 pr-1 pl-3; }
+  .rcd__block-icon { @apply mr-1 text-lg text-gray-400; }
+  .rcd__block-name {
+    @apply flex min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden py-1 text-left text-sm font-medium whitespace-nowrap disabled:cursor-default fg;
+  }
+  .rcd__block-text { @apply min-w-0 truncate text-xs font-normal fg-muted; }
+  .rcd__chev { @apply text-lg text-gray-400; }
+  /* замок — у тій самій колонці й того самого розміру, що кнопки */
+  .rcd__slot { @apply flex size-10 shrink-0 items-center justify-center text-gray-400 dark:text-gray-500; & .ms { @apply text-lg; } }
+  .rcd__block-body { @apply grid gap-3 px-3 pt-1 pb-3; }
+  .rcd__size { @apply flex min-w-48 flex-1 items-center gap-2 text-xs fg-muted; & input { @apply min-w-0 flex-1 accent-clay-600; } }
+
+  /* Превью чека */
+  .receipt-stage { @apply flex max-h-[min(62vh,--spacing(160))] justify-center overflow-auto overscroll-contain inset-box p-6; }
+  .receipt-paper { @apply h-fit shadow-lg; zoom: 1.3; }
+}

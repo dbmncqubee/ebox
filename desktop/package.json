@@ -1,0 +1,92 @@
+{
+  "name": "ebox-desktop",
+  "productName": "EBox",
+  "version": "1.0.25",
+  "description": "EBox для Windows — облік магазину з підтримкою банківських терміналів",
+  "author": "EBox <support@ebox.org.ua>",
+  "homepage": "https://ebox.org.ua",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "ebox": {
+    "site": "https://ebox.org.ua",
+    "sites": [
+      "https://ebox.org.ua",
+      "https://www.ebox.org.ua"
+    ],
+    "upload": "https://ebox.org.ua"
+  },
+  "scripts": {
+    "vendor": "node scripts/vendor.mjs",
+    "postinstall": "node scripts/vendor.mjs && node src/vendor/server/src/services/prro/patch-jkurwa.js",
+    "start": "node scripts/vendor.mjs && electron .",
+    "test": "node scripts/vendor.mjs && node --test test/bridge.test.js test/offline.test.js test/printer-drivers.test.js",
+    "dist:win": "node scripts/vendor.mjs && electron-builder --win nsis --x64 --publish never",
+    "upload": "node scripts/publish.mjs win",
+    "release": "npm run dist:win && node scripts/publish.mjs win",
+    "splash": "node scripts/splash-assets.mjs"
+  },
+  "dependencies": {
+    "decimal.js": "10.6.0",
+    "gost89": "0.1.12",
+    "iconv-lite": "0.7.3",
+    "jkurwa": "1.22.9",
+    "qrcode": "1.5.4",
+    "serialport": "13.0.0"
+  },
+  "overrides": {
+    "asn1.js": "https://codeload.github.com/muromec/asn1.js/tar.gz/7ca2c330ec52fbb5676dd4d54f55fb95b778ba91"
+  },
+  "devDependencies": {
+    "electron": "44.7.0",
+    "electron-builder": "26.15.3"
+  },
+  "build": {
+    "appId": "ua.org.ebox.desktop",
+    "productName": "EBox",
+    "copyright": "© EBox",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "!assets/splash/**",
+      "!assets/setup.nsi",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/@serialport/**",
+      "src/printer-drivers.ps1"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "EBox-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "script": "assets/setup.nsi",
+      "oneClick": false,
+      "perMachine": true,
+      "installerIcon": "assets/icon.ico",
+      "warningsAsErrors": false,
+      "packElevateHelper": true
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://ebox.org.ua/download/desktop/"
+      }
+    ]
+  }
+}

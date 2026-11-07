@@ -1,0 +1,112 @@
+/* Профіль і налаштування: активні сеанси, підписка й платежі. */
+@layer components {
+  /* ---------- Активні сеанси (профіль) ---------- */
+  .sessions { @apply boxed; }
+  .session { @apply flex items-center gap-x-4 px-4 py-3; }
+  .session__name { @apply flex flex-wrap items-center gap-x-2 gap-y-1 text-sm/6 font-semibold break-words fg; }
+  .session__meta { @apply text-xs/5 nums fg-muted; }
+  .session--card { @apply inset-box p-4 first:pt-4 last:pb-4; }
+
+  /* ---------- Налаштування → Підписка й платежі ---------- */
+  .bill-current, .bill-card-slot { @apply flex flex-wrap items-center gap-4; }
+  .bill-price { @apply text-3xl font-bold tracking-tight fg; }
+  /* тарифи — на всю ширину блоку, порівну (2 тарифи — дві половини). Без центрування «посередині»:
+     воно ставило картки на пів пікселя, і під час прокрутки текст і рамки «желейно» тремтіли */
+  .bill-plans { @apply grid gap-4 md:grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]; }
+  /* значок платіжної системи картки */
+  .bill-brand { @apply inline-flex h-10 min-w-14 shrink-0 items-center justify-center rounded-xl px-2 text-xs font-extrabold tracking-wide text-white italic;
+    background: var(--color-gray-500); }
+  .bill-brand--visa { background: #1a1f71; }
+  .bill-brand--mastercard { background: linear-gradient(90deg, #eb001b 0 50%, #f79e1b 50% 100%); @apply not-italic; }
+  .bill-brand--prostir { background: #0a6b3d; @apply text-[10px] not-italic; }
+
+  /* вибір періоду: компактний, відступ від краю до «таблетки» — 4px з усіх боків */
+  .bill-period { @apply w-auto; }
+  /* Без оплаченої підписки — лише перегляд: ховаємо все, що змінює дані (StoreLayout.jsx) */
+  html.is-readonly :is([data-modal-open="product-modal"], [data-modal-open="cart-modal"],
+    [data-modal-open="bonus-modal"], [data-modal-open="return-modal"], [data-modal-open="prro-cash-modal"],
+    [data-customer-new], [data-wh-new], [data-ro-hide], [data-add-to-cart], [data-edit-product])
+    { opacity: .45; filter: grayscale(1); cursor: not-allowed; }
+  /* кнопки дій не зникають — неактивні; натискання відкриває вікно «Підписка» (власнику) чи пояснення (касиру) */
+  dialog.is-ro :is(.modal__footer .btn:not([data-modal-close]), .input-row__btn, [data-member-add],
+    [data-member-save], [data-delete-store], .btn--danger,
+    button[type="submit"]) { display: none !important; }
+  .toast--sticky { @apply cursor-pointer; }
+  .btn[aria-busy="true"] > .ms { animation: spin 1s linear infinite; }
+  /* --- Підписка: плашка в лівій панелі, вікно «Підписка», банер відстрочки --- */
+  .sub-chip { @apply mb-2 flex w-full cursor-pointer items-start gap-3 row-box p-3 text-left transition-colors hover-tint;
+    & > .ms { @apply mt-0.5 text-xl text-clay-600 dark:text-clay-400; }
+    & b { @apply block title-sm; }
+    & i { @apply block text-xs not-italic fg-muted; }
+    &.is-soon, &.sub-chip--active { @apply bg-amber-50 outline-amber-300 dark:bg-amber-400/10 dark:outline-amber-400/30;
+      & > .ms { @apply text-amber-600 dark:text-amber-300; } }
+    &.sub-chip--grace, &.sub-chip--expired { @apply bg-red-50 outline-red-200 dark:bg-red-500/10 dark:outline-red-400/30;
+      & > .ms { @apply text-red-600 dark:text-red-400; } } }
+  html[data-sidebar="collapsed"] .sub-chip { @apply justify-center px-0; & .sub-chip__body { @apply hidden; } }
+  /* Смуга прогресу: одна на весь EBox (і у вікні встановлення програми — той самий вигляд) */
+  .progress { @apply block h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10;
+    & > span { @apply block h-full rounded-full bg-clay-500; transition: width .25s linear; } }
+  .progress--sm { @apply h-1.5; }
+  .sub-state { @apply flex-nowrap items-start text-sm fg-soft; & > div { @apply min-w-0 flex-1; }
+    & p + p { @apply mt-1.5; } }
+  .sub-state__head { @apply mb-1 section-title; }
+  .sub-plan { @apply flex flex-wrap items-center gap-x-4 gap-y-2 row-box rounded-2xl p-4;
+    &.is-current { @apply picked; } }
+  .sub-plan__name { @apply font-semibold fg; }
+  .sub-plan__price { @apply text-lg font-bold nums fg; & span { @apply text-xs font-medium fg-muted; } }
+  .sub-foot { @apply flex flex-wrap items-center gap-1.5 text-xs fg-muted;
+    & .ms { @apply text-base; } & :is(a, button) { @apply cursor-pointer font-medium text-clay-700 hover:underline dark:text-clay-400; } }
+  .billing-bar--warn { @apply bg-amber-50 text-amber-900 shadow-none outline-1 -outline-offset-1 outline-amber-300 dark:bg-amber-400/10 dark:text-amber-200 dark:outline-amber-400/30; }
+  /* Налаштування → Підписка й платежі: пробний тиждень «Старт» і тарифи, заблоковані до прив'язки картки */
+  /* Вікно оплати LiqPay: віджет усередині нашої модалки */
+  .liqpay-box { @apply min-h-24 overflow-hidden rounded-xl;
+    & iframe { @apply w-full max-w-full; } }
+  .liqpay-note { @apply mt-4 flex items-start gap-2 text-xs fg-muted;
+    & .ms { @apply text-base text-green-600 dark:text-green-400; } }
+  /* Налаштування магазину → «Таблиці» */
+  /* «Перенести з іншої програми» (MigrateModal): поле для файлу, підсумок, зіставлення колонок, примітки */
+  .mig-drop { @apply flex cursor-pointer flex-col items-center gap-3 inset-box p-(--pad) text-center outline-2 -outline-offset-2 outline-dashed outline-transparent transition-colors sm:flex-row sm:text-left;
+    &:hover, &.is-over { @apply outline-clay-500/50 bg-clay-50/50 dark:bg-clay-500/5; }
+    &:has(input:focus-visible) { @apply outline-solid outline-clay-600; } }
+  .mig-drop__text { @apply grid min-w-0 flex-1 gap-0.5; & b { @apply title-sm; } & i { @apply text-sm not-italic fg-muted; } }
+  .mig-sum { @apply flex items-center gap-3 inset-box p-4; }
+  .mig-sum__body { @apply grid min-w-0 flex-1 gap-1; }
+  .mig-sum__stats { @apply flex flex-wrap items-center gap-2 text-sm fg-muted; & b { @apply fg; } }
+  .mig-notes { @apply grid gap-1.5 text-sm fg-soft; & li { @apply flex items-start gap-2; } & .ms { @apply mt-0.5 text-base text-gray-400; } }
+  .mig-errors { @apply rounded-xl bg-amber-50 px-4 text-sm text-amber-900 dark:bg-amber-400/10 dark:text-amber-200;
+    & summary { @apply flex cursor-pointer list-none items-center gap-2 py-3 font-medium; &::-webkit-details-marker { display: none; } & .ms:last-child { @apply ml-auto transition-transform; } }
+    &[open] summary .ms:last-child { @apply rotate-180; }
+    & ul { @apply grid max-h-48 gap-1 overflow-y-auto pb-3; } }
+  /* списки у вікні: склади з файлу, таблиці, знайдені на ПК (у програмі) */
+  .mig-list { @apply grid gap-2; & li { @apply flex flex-wrap items-center gap-2 row-box px-3 py-2 text-sm fg; } & li > .ms { @apply text-lg text-gray-400; } & .chip { @apply ml-auto; } }
+  /* Вікно «Готівка в касі»: вкладки «Внесення / Видача», сума, швидкі суми, одна кнопка */
+  .cash-tabs { @apply w-full; }
+  .cash-hint { @apply -mt-3 text-xs fg-muted; }
+  .cash-amount { & .price-input__field { @apply w-full min-w-0 flex-1 text-left; } }
+  .cash-amount__cur { @apply text-gray-400; }
+  .cash-quick { @apply mt-2 flex flex-wrap gap-2; }
+  /* Розділ «Інформація»: картки на головній, вікно з документами, згода під тарифами */
+  .land-footer__link { @apply cursor-pointer text-sm hover:text-gray-900 dark:hover:text-white fg-muted; }
+  .info-doc {
+    @apply block text-sm/6 text-gray-700 dark:text-gray-300;
+    & .tabs__panel:not([hidden]) { @apply block; }
+    & h3 { @apply text-lg font-semibold fg; }
+    & h4 { @apply mt-6 mb-2 font-semibold fg; }
+    & p + p { @apply mt-2; }
+    & a { @apply text-clay-600 hover:underline dark:text-clay-400; }
+  }
+  .info-doc__meta { @apply mt-1 mb-4 text-xs fg-muted; }
+  .info-details { @apply mt-4 grid grid-cols-[minmax(0,10rem)_1fr] gap-x-4 gap-y-3;
+    & dt { @apply fg-muted; } & dd { @apply font-medium fg; } }
+  .liqpay-mark { @apply inline-flex items-center rounded-md bg-[#7ab72b] px-2 py-0.5 text-xs font-bold tracking-wide text-white; }
+  .info-liqpay { @apply mb-2; }
+  .land-footer__pay { @apply inline-flex items-center; }
+  .land-footer__docs { @apply flex flex-wrap gap-x-4 gap-y-1; }
+  .info-agree { @apply mt-4 text-center text-xs fg-muted;
+    & button { @apply cursor-pointer text-clay-600 underline-offset-2 hover:underline dark:text-clay-400; } }
+  /* Пошук товару з випадним списком (інгредієнти виробу, рядки документа) */
+  .doc-results { @apply popover absolute inset-x-0 top-full z-20 mt-1 max-h-72 min-w-72 overflow-y-auto; }
+  .doc-result { @apply flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm hover-tint;
+    &.is-active { @apply bg-gray-100 dark:bg-white/5; }
+    & b { @apply font-medium fg; } & i { @apply text-xs not-italic fg-muted; } }
+}

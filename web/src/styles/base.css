@@ -1,0 +1,70 @@
+/* Основа: html / body, смуга прокрутки, фокус; анімації; м'яке світло фону. */
+/* ========================================================================= */
+@layer base {
+  html {
+    @apply h-full bg-gray-100 antialiased dark:bg-gray-900;
+    color-scheme: light;
+    --sb: var(--color-gray-300); --sb-h: var(--color-gray-400);
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --sb: var(--color-gray-700); --sb-h: var(--color-gray-600);
+  }
+  body {
+    @apply h-full text-sm/6 text-gray-900 dark:text-white;
+    letter-spacing: -0.006em;
+    text-rendering: optimizeLegibility;
+  }
+  @variant md {
+    html, body { @apply overflow-hidden; }
+  }
+  /* Смуга прокрутки — одна на весь EBox: тонкий заокруглений повзунок без стрілок Windows.
+     Доріжка закінчується там, де починається заокруглення краю (повзунок ніколи не вилазить на кут): випадні списки —
+     12px (rounded-xl), картки й таблиці — --radius-card (а в таблиці — ще й під шапкою), низ вікна й кошика — 16–24px.
+     Chromium / Edge / програма для ПК — ::-webkit-scrollbar; Firefox — стандартні властивості. */
+  ::-webkit-scrollbar { width: 14px; height: 14px; }
+  /* у повзунка своє місце збоку: він нічого не перекриває. Фон доріжки — той самий, що в таблиці, списку чи сторінки */
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  /* доріжка не заходить під шапку таблиці й на заокруглені кути */
+  .dt::-webkit-scrollbar-track:vertical { margin-top: var(--dt-head); margin-bottom: var(--radius-card); }
+  .dt--nohead::-webkit-scrollbar-track:vertical { margin-top: var(--radius-card); }
+  .dt::-webkit-scrollbar-track:horizontal { margin-inline: var(--radius-card); }
+  :is(.cs-list, .cs-menu, .doc-results, .uktzed-tree, .receipt-stage)::-webkit-scrollbar-track:vertical { margin-block: 6px; }
+  ::-webkit-scrollbar-thumb { border: 4px solid transparent; border-radius: 9999px; background: var(--sb) padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background-color: var(--sb-h); }
+  ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: var(--sb) transparent; }
+  }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-clay-600 dark:outline-clay-500; }
+  /* вікно (dialog) і прокручувані області фокус отримують самі, а не з клавіатури, — квадратна рамка навколо заокругленого вікна не потрібна */
+  dialog:focus-visible, [tabindex="-1"]:focus-visible, .modal__scroll:focus-visible { @apply outline-none; }
+  /* без навігації клавіатурою (лише мишею, або натиснуто Shift/Ctrl) рамок фокусу немає — див. lib/focus.js */
+  html:not([data-kbd]) :focus-visible:not(input:not([type=checkbox], [type=radio], [type=range], [type=file]), textarea, select),
+  html:not([data-kbd]) input:focus-visible + :is(span, .switch__track),
+  html:not([data-kbd]) .place-row:has(:focus-visible) { outline: none !important; }
+  html:not([data-kbd]) .gallery__nav:focus-visible { --tw-ring-color: transparent; }
+  a { @apply text-inherit; }
+}
+
+/* ---------- Анімації (тривалість і криві — однакові для всього EBox) ---------- */
+@keyframes modal-in  { from { opacity: 0; transform: translateY(--spacing(2)) scale(.98); } }
+@keyframes modal-out { to   { opacity: 0; transform: translateY(--spacing(1)) scale(.98); } }
+@keyframes fade-in   { from { opacity: 0; } }
+@keyframes fade-out  { to   { opacity: 0; } }
+@keyframes pop-in    { from { opacity: 0; transform: scale(.95); } }
+@keyframes toast-in  { from { opacity: 0; transform: translateY(--spacing(2)); } }
+@keyframes bump      { 50% { transform: scale(1.2); } }
+@keyframes shake     { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@keyframes spin      { to { transform: rotate(360deg); } }
+@keyframes page-in   { from { opacity: 0; transform: translateY(--spacing(2)); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+
+/* ---------- Фон: рівний світло-сірий, без плям і візерунків ----------
+   --glow-* лишилися як точки підключення (сайт, вхід, картки списків) — зараз вони порожні: фон чистий. */
+:root { --glow-app: none; --glow-land: linear-gradient(180deg, #fff 0, var(--color-gray-100) 36rem); --glow-card: none; }
+[data-theme=dark] { --glow-land: none; }

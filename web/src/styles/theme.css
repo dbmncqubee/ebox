@@ -1,0 +1,47 @@
+/* Тема EBox: світлий спокійний фон, білі картки, поля й кнопки з тонкою рамкою, фірмовий зелений.
+   Значення — зі спільних дизайн-токенів shared/design/tokens.css (той самий вигляд у EBox і на сайті магазину).
+   Тут — лише як Tailwind бере їх: класи gray-*, clay-*, шрифт, --radius-card, --shadow-soft; темна тема.
+   Повний опис правил — DESIGN.md у корені проєкту. */
+@import "../../../shared/design/tokens.css";
+
+/* файли, з яких Tailwind бере класи */
+@source "../";
+
+/* Темна тема — за атрибутом <html data-theme="dark"> */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  /* шкала скруглень (DESIGN.md, розділ 3): менші кути, як у сучасних інтерфейсів */
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
+  --radius-3xl: 1rem;
+}
+
+/* Нейтральна палітра, акцент, радіус і тінь карток — зі спільних токенів.
+   gray замінює стандартну палітру Tailwind; clay — акцентний зелений (500 — бренд, 600 — кнопки). */
+@theme inline {
+  --color-gray-50: var(--gray-50);
+  --color-gray-100: var(--gray-100);
+  --color-gray-200: var(--gray-200);
+  --color-gray-300: var(--gray-300);
+  --color-gray-400: var(--gray-400);
+  --color-gray-500: var(--gray-500);
+  --color-gray-600: var(--gray-600);
+  --color-gray-700: var(--gray-700);
+  --color-gray-800: var(--gray-800);
+  --color-gray-900: var(--gray-900);
+  --color-gray-950: var(--gray-950);
+
+  --color-clay-50: var(--accent-50);
+  --color-clay-100: var(--accent-100);
+  --color-clay-200: var(--accent-200);
+  --color-clay-300: var(--accent-300);
+  --color-clay-400: var(--accent-400);
+  --color-clay-500: var(--accent-500);
+  --color-clay-600: var(--accent-600);
+  --color-clay-700: var(--accent-700);
+  --color-clay-800: var(--accent-800);
+  --color-clay-900: var(--accent-900);
+  --color-clay-950: var(--accent-950);
+}

@@ -1,0 +1,207 @@
+// Каси магазину й банківські термінали — лише в програмі EBox для ПК (у браузері цього немає).
+// TermForm — підключення терміналу (мережа / USB, автопошук, перевірка зв'язку, мерчант);
+// TermManager — термінали каси цього ПК; TillsTab — вкладка «Каси» в налаштуваннях магазину.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "../lib/api.js";
+import { t } from "../lib/i18n.js";
+import { deskApi } from "../lib/desktop.js";
+import { useApp } from "../app/state.jsx";
+import { EmptyNote, Modal, Setting, TextField } from "../ui/index.js";
+import { useReconnect } from "../lib/net.js";
+import { TermManager } from "./TermManager.jsx";
+
+function ThisPcBox() {
+  const [info, setInfo] = useState(null);
+  useEffect(() => { deskApi.info().then(setInfo); }, []);
+  return (
+    <div className="link-box" data-state="on">
+      <span className="tile tile--lg"><span className="ms">computer</span></span>
+      <div className="link-box__body">
+        <p className="link-box__title">{t("desk.box_title", { v: info?.version || "" })}</p>
+        <p className="link-box__text">{t("desk.box_text", { device: info?.device || "ПК" })}</p>
+      </div>
+    </div>
+  );
+}
+
+const tillState = (w) => (!w.bound ? t("ws.not_bound_short")
+  : `${w.device || "ПК"} · ${w.online ? t("ws.online") : t("ws.offline", { time: w.last_seen })}`);
+const nextName = (items) => {
+  const taken = new Set(items.map((x) => x.name.toLowerCase()));
+  let n = items.length + 1;
+  while (taken.has(t("ws.default_name", { n }).toLowerCase())) n++;
+  return t("ws.default_name", { n });
+};
+
+// Налаштування магазину → «Каси»: каси і їхній стан; вікно каси — назва й термінали
+export function TillsTab({ storeId, storeName }) {
+  const { confirm, closeConfirm } = useApp();
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState("");
+  const [till, setTill] = useState(null);     // {ws} | {ws:null} — нова
+  const base = `/api/stores/${storeId}/workstations`;
+  const call = useCallback(async (url, body) => {
+    setErr("");
+    const r = body === undefined ? await api.get(url) : await api.post(url, body);
+    if (!r.ok) { setErr(r.error || t("cart.network")); return null; }
+    setData(r);
+    return r;
+  }, []);
+  useEffect(() => { call(base); }, [base, call]);
+  useReconnect(() => call(base));
+  const items = data?.items || [];
+  return (
+    <>
+      <p className="field__hint">{t("ws.hint")}</p>
+      <ThisPcBox />
+      <div className="flex items-center justify-between gap-3" data-sub="tills">
+        <h3 className="section-title">{t("ws.tills_title")}</h3>
+        {data?.can_manage && <button type="button" className="btn btn--primary" onClick={() => setTill({ ws: null })}><span className="ms">add</span>{t("ws.add")}</button>}
+      </div>
+      <ul className="pick-list">
+        {data && !items.length && <EmptyNote as="li" box>{t("ws.empty")}</EmptyNote>}
+        {items.map((w) => (
+          <li key={w.id} className="list-row">
+            <span className="tile"><span className="ms">point_of_sale</span></span>
+            <div className="list-row__body">
+              <p className="list-row__title">{w.name}</p>
+              <p className="list-row__meta"><span className={`dot ${w.bound ? (w.online ? "dot--on" : "dot--off") : "dot--none"}`}></span><span>{tillState(w)}</span></p>
+              <p className="list-row__meta"><span className="ms">contactless</span><span>{w.terminal || t("ws.no_terminal")}</span></p>
+            </div>
+            {data.can_manage && (
+              <div className="list-row__actions">
+                <button type="button" className="icon-btn" title={t("ws.rename")} aria-label={t("ws.rename")} onClick={() => setTill({ ws: w })}><span className="ms">edit</span></button>
+                {w.bound && <button type="button" className="icon-btn" title={t("ws.unbind")} aria-label={t("ws.unbind")} onClick={() => call(`${base}/${w.id}/unbind`, {})}><span className="ms">link_off</span></button>}
+                <button type="button" className="icon-btn icon-btn--danger" title={t("ws.delete")} aria-label={t("ws.delete")} onClick={() => confirm({
+                  title: w.name, text: t("ws.delete_confirm", { name: w.name }), okLabel: t("ws.delete"),
+                  onOk: () => { closeConfirm(); call(`${base}/${w.id}/delete`, {}); },
+                })}><span className="ms">delete</span></button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="field__error">{err}</p>
+      <TillModal target={till} onClose={() => setTill(null)} storeId={storeId} storeName={storeName} items={items} base={base} refresh={(r) => (r ? setData(r) : call(base))} />
+    </>
+  );
+}
+
+// Вікно каси: назва + термінали (термінали — лише на комп'ютері саме цієї каси)
+function TillModal({ target, onClose, storeId, storeName, items, base, refresh }) {
+  const { toast, confirm, closeConfirm } = useApp();
+  const [ws, setWs] = useState(null);
+  const [name, setName] = useState("");
+  const [err, setErr] = useState("");
+  const [binding, setBinding] = useState(undefined);
+  const [bindNew, setBindNew] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [autoAdd, setAutoAdd] = useState(false);
+  const nameRef = useRef(null);
+  const open = !!target;
+  const isNew = !ws;
+  const bound = !!(ws && binding && binding.workstation_id === ws.id);
+
+  useEffect(() => {
+    if (!target) return;
+    setWs(target.ws); setErr(""); setAutoAdd(false);
+    setName(target.ws ? target.ws.name : nextName(items));
+    deskApi.binding(storeId).then((b) => { setBinding(b); setBindNew(!b); });   // цей ПК ще не каса — одразу робимо його новою
+    if (!target.ws) setTimeout(() => { nameRef.current?.focus(); nameRef.current?.select(); }, 50);
+  }, [target]); // eslint-disable-line
+
+  const stateText = ws ? `${tillState(ws)} · ${ws.terminal || t("ws.no_terminal")}` : "";
+  // змінили термінали — одразу повідомляємо сайт (інакше власник побачить за хвилину)
+  const notify = async () => {
+    const b = await deskApi.binding(storeId);
+    if (!b) return;
+    const st = await deskApi.terminal_status(storeId);
+    const r = await api.post(`${base}/${b.workstation_id}/ping`, { token: b.token, version: (await deskApi.info()).version, terminal: st });
+    if (r.workstation) setWs((w) => ({ ...w, ...r.workstation }));
+  };
+  const bindHere = async (w) => {
+    const info = await deskApi.info();
+    const r = await api.post(`${base}/${w.id}/bind`, { device: info.device, version: info.version });
+    if (!r.ok) { setErr(r.error || t("cart.network")); return null; }
+    try {
+      const b = await deskApi.bind(storeId, { workstation_id: w.id, name: w.name, token: r.token, store_name: storeName });
+      setBinding(b);
+    } catch (e) { setErr(e.message); return null; }
+    return r.workstation;
+  };
+  const save = async () => {
+    setErr("");
+    const nm = name.trim();
+    if (isNew) {
+      setBusy(true);
+      try {
+        const r = await api.post(base, { name: nm });
+        if (!r.ok) { setErr(r.error || t("cart.network")); return; }
+        refresh(r);
+        let w = r.created;
+        if (bindNew) {
+          const bw = await bindHere(w);
+          setWs(bw ? { ...w, ...bw } : w);
+          if (!bw) return;                      // каса є, прив'язка — кнопкою у вікні
+          refresh();
+          toast(t("ws.created_bound"), "success");
+          setAutoAdd(true);                     // те саме вікно — уже з терміналами, одразу «Додати термінал»
+        } else {
+          onClose();
+          toast(t("ws.created"), "success");
+        }
+      } finally { setBusy(false); }
+      return;
+    }
+    if (nm && nm !== ws.name) {
+      const r = await api.post(`${base}/${ws.id}/rename`, { name: nm });
+      if (!r.ok) { setErr(r.error || t("cart.network")); return; }
+      if (bound) await deskApi.bind(storeId, { ...binding, name: nm }).catch(() => {});
+    }
+    if (bound) await notify();
+    onClose();
+    toast(t("ws.saved"), "success");
+    refresh();
+  };
+  return (
+    <Modal open={open} onClose={onClose} id="till-modal" className="modal--wide-lg" title={isNew ? t("ws.new_title") : ws?.name}
+      footer={(
+        <>
+          {!isNew && <button type="button" className="btn btn--danger" onClick={() => confirm({
+            title: ws.name, text: t("ws.delete_confirm", { name: ws.name }), okLabel: t("ws.delete"),
+            onOk: async () => { closeConfirm(); onClose(); refresh(await api.post(`${base}/${ws.id}/delete`, {})); },
+          })}><span className="ms">delete</span>{t("ws.delete")}</button>}
+          <button type="button" className="btn btn--primary" disabled={busy} onClick={save}>{isNew ? t("ws.create_btn") : t("btn.save_short")}</button>
+        </>
+      )}>
+      <div className="modal__body">
+        <TextField ref={nameRef} label={t("ws.name_label")} id="till-name" maxLength={60} autoComplete="off" value={name} hint={!isNew && stateText}
+          onChange={setName} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} />
+        {isNew && binding !== undefined && (
+          <label className="perm switch">
+            <span className="perm__text"><span className="perm__title">{t("ws.bind_new")}</span>
+              <span className="perm__hint">{binding ? t("ws.bind_new_rebind", { name: binding.name }) : t("ws.bind_new_hint")}</span></span>
+            <input type="checkbox" checked={bindNew} onChange={(e) => setBindNew(e.target.checked)} />
+            <span className="switch__track"></span>
+          </label>
+        )}
+        {!isNew && (
+          <Setting title={t("ws.terminals_title")}>
+            {bound ? <TermManager prefix="till" storeId={storeId} onChange={notify} autoAdd={autoAdd} /> : (
+              <div className="grid gap-3">
+                <p className="field__hint">{binding ? t("ws.bound_here", { name: binding.name }) : t("ws.bound_other")}</p>
+                <button type="button" className="btn btn--primary w-fit" onClick={async () => {
+                  const bw = await bindHere(ws);        // один комп'ютер = одна каса в магазині
+                  if (!bw) return;
+                  setWs((w) => ({ ...w, ...bw }));
+                  refresh();
+                }}><span className="ms">link</span>{t("ws.bind_this_pc")}</button>
+              </div>
+            )}
+          </Setting>
+        )}
+        <p className="field__error">{err}</p>
+      </div>
+    </Modal>
+  );
+}

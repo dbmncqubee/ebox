@@ -1,0 +1,39 @@
+# Залежності — ставляться командою npm install
+node_modules/
+
+# Збірки: сайт (server/public збирається з web/), програма для ПК (інсталятори по ~100 МБ — на сервері в storage/downloads)
+/server/public/
+/desktop/dist/
+/desktop/src/vendor/
+dist/
+release/
+
+# Дані магазинів, завантажені файли, бази й журнали — лише на сервері (том Railway), не в коді
+/server/storage/
+*.sqlite
+*.db
+*.log
+
+# Секрети: справжні значення — у змінних Railway та локальних .env (зразок — server/.env.example)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Архіви й інсталятори
+*.zip
+*.7z
+*.exe
+*.blockmap
+
+# Службове
+.railway/
+.vite/
+.cache/
+coverage/
+.DS_Store
+Thumbs.db
+*.tmp

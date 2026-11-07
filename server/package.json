@@ -1,0 +1,41 @@
+{
+  "name": "ebox-server",
+  "version": "3.0.0",
+  "private": true,
+  "description": "EBox — сервер (Node.js + Express): облік магазину, каса, ПРРО, підписка. Віддає й сайт (React-збірку з public/).",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "postinstall": "node src/services/prro/patch-jkurwa.js",
+    "grant-lifetime": "node src/cli.js grant-lifetime",
+    "revoke-lifetime": "node src/cli.js revoke-lifetime",
+    "billing-renew": "node src/cli.js billing-renew",
+    "test": "node --test test/smoke.test.js test/offline.test.js test/migrate.test.js test/prom.test.js test/np.test.js test/rozetka.test.js test/prom-export.test.js test/print.test.js test/fonts.test.js test/billing.test.js test/orders-live.test.js test/return-term.test.js"
+  },
+  "dependencies": {
+    "@e965/xlsx": "0.20.3",
+    "archiver": "5.3.2",
+    "compression": "1.8.1",
+    "cookie-parser": "1.4.7",
+    "decimal.js": "10.6.0",
+    "exceljs": "4.4.0",
+    "express": "5.2.1",
+    "gost89": "0.1.12",
+    "iconv-lite": "0.7.3",
+    "jkurwa": "1.22.9",
+    "knex": "3.3.0",
+    "multer": "2.3.0",
+    "mysql2": "3.24.3",
+    "qrcode": "1.5.4",
+    "sharp": "0.34.3",
+    "unzipper": "0.10.14",
+    "xmllint-wasm": "5.3.0"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "13.0.3"
+  }
+}

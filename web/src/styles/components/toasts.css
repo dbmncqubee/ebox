@@ -1,0 +1,27 @@
+/* Тости й постійні повідомлення з кнопками (вибір при завантаженні таблиці, «Оновлення завантажено»). */
+@layer components {
+  /* ---------- Уведомления (Overlays → Notifications) ---------- */
+  .toast-stack { @apply pointer-events-none fixed inset-x-4 bottom-20 z-50 flex flex-col items-center gap-y-4 sm:inset-x-auto sm:right-6 sm:items-end md:bottom-6;
+    /* стос — popover (верхній шар, поверх вікон): прибираємо стандартний вигляд popover */
+    top: auto; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; color: inherit;
+    &::backdrop { display: none; } }
+  .toast {
+    @apply pointer-events-auto flex w-full max-w-sm items-center gap-x-3 rounded-xl bg-white p-4 text-sm font-medium shadow-lg outline-1 outline-black/5 fg;
+    @apply dark:bg-gray-800 dark:-outline-offset-1 dark:outline-white/15;
+    animation: toast-in .3s ease-out;
+    & > .ms { @apply size-6 text-2xl text-gray-400; }
+    &.is-hiding { animation: fade-out .1s ease-in forwards; }
+  }
+  .toast--success > .ms { @apply text-green-400; }
+  .toast--error > .ms { @apply text-red-400; }
+  /* постійне повідомлення в кутку: іконка, текст, кнопки під ним, × у куті; саме не зникає
+     (вибір при завантаженні таблиці; у програмі для ПК — «Оновлення завантажено») */
+  .notice {
+    @apply relative items-start gap-x-3 pr-11 font-normal;
+    & > .tile > .ms { @apply size-auto text-xl text-clay-600 dark:text-clay-400; }
+  }
+  .notice__body { @apply grid min-w-0 gap-1; & b { @apply font-semibold fg; } & p { @apply text-sm/5 fg-muted; } }
+  .notice__err { @apply text-red-600! dark:text-red-400!; }
+  .notice__actions { @apply mt-2 flex flex-wrap gap-2; }
+  .notice__x { @apply absolute top-2 right-2; }
+}

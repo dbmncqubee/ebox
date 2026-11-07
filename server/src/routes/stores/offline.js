@@ -1,0 +1,292 @@
+// Каса без зв'язку (програма для ПК): дані для роботи офлайн і прийом того, що каса зробила без сервера.
+//   GET  /offline/state  — ціни й правила продажу кожного товару, шаблон чека, реквізити ПРРО; касі, якій власник
+//                          дозволив фіскальні чеки без зв'язку, — ще й ланцюжок номерів, офлайн-сесія ДПС і ключ зміни
+//   POST /offline/sync   — операції з каси по черзі: нові товари, зміни й видалення товарів, документи «Запасів»
+//                          (прихід, списання, інвентаризація), продажі (з офлайн-документами ПРРО). Кожна має uid —
+//                          повтор (обірвався зв'язок під час синхронізації) не виконується вдруге
+// Залишки: каса надсилає не «скільки лишилось», а що продано, — сервер сам віднімає продане всіма касами. Якщо
+// без зв'язку продали більше, ніж було (кілька кас), залишок іде в мінус, а в журнал пишеться розбіжність.
+import { db, insert, nowSql, bool } from "../../db.js";
+import { namedRouter, getStore, requireUser, badRequest } from "../../lib/http.js";
+import { t } from "../../lib/i18n.js";
+import { D, ZERO, cents, num, sql2 } from "../../lib/money.js";
+import { enc, lookup } from "../../lib/crypto.js";
+import { normalizePhone, formatPhone } from "../../../../shared/phones.js";
+import { loadProducts, qtyFor, priceUah, promoPrice, recipeNeeds, takeStock, nextNumber, addQty } from "../../lib/model.js";
+import { removeProduct } from "./products.js";
+import { postStockDoc } from "./stock.js";
+import { customerFromRow, splitName, encName } from "../../lib/customers.js";
+import { needsStamps, isAlcohol } from "../../lib/excise.js";
+import { validateProduct, applyProduct, nextProductNumber, conflictProduct, setStockLevel, refreshRecipes } from "../../lib/productForm.js";
+import * as bonuses from "../../lib/bonus.js";
+import * as activity from "../../lib/activity.js";
+import { checkToken } from "./workstations.js";
+import { receiptTemplate } from "./print.js";
+import { Prro, PrroError, settingsRow } from "../../services/prro/service.js";
+import { vatCode } from "../../../../shared/vat.js";
+import { UNITS } from "../../../../shared/data.js";
+
+const { router, get, post } = namedRouter();
+const MAX_OPS = 200;
+// час операції з каси (ISO) → для бази; не з майбутнього і не старший за 40 днів
+function opTime(at) {
+  const d = new Date(String(at || ""));
+  const now = Date.now();
+  return Number.isFinite(d.getTime()) && d.getTime() <= now + 5 * 60000 && d.getTime() > now - 40 * 86400000 ? nowSql(d) : nowSql();
+}
+
+// каса цього ПК (прив'язка програми до магазину) — за її токеном
+const tillOf = (store, src) => (src?.workstation ? checkToken(store, src.workstation.id, src.workstation.token) : null);
+const cashierOf = (op, user) => String(op.cashier || user.short_name).slice(0, 150);
+
+get("/offline/state", async (req, res) => {
+  const user = requireUser(req);
+  const store = await getStore(req, { perm: "sell" });
+  // каса цього ПК — не обов'язково: без зв'язку продають у будь-якому магазині, де людина може продавати;
+  // фіскальні чеки без зв'язку — лише каса, яку обрав власник
+  const ws = req.query.ws ? await tillOf(store, { workstation: { id: req.query.ws, token: req.query.token } }) : null;
+  if (req.query.ws && !ws) return badRequest(res, t("offline.err_till"));
+  // правила продажу кожного товару — ті самі, що в /sell: ціна каталогу й акційна, ПДВ, акциз, склад виробу
+  const vat = bool(store.vat_payer), rex = bool(store.retail_excise);
+  const seeCost = store.can(user, "see_cost");
+  const sale = {};
+  for (const p of await loadProducts(db, { network_id: store.network_id })) {
+    const promo = promoPrice(p, store);
+    sale[p.id] = { number: p.number, sku: p.sku, name: p.name, unit: p.unit, catalog: priceUah(p, store).toFixed(2), promo: promo ? promo.toFixed(2) : null,
+      stock: num(qtyFor(p, store)), uktzed: p.uktzed || "", rexcise: !!(p.uktzed && rex), vat: vat ? vatCode(p.vat, store.vat_rate) : "",
+      stamps: !!(p.excise && needsStamps(p.uktzed)), alcohol: isAlcohol(p.uktzed), recipe: p.is_recipe ? recipeNeeds(p, 1).map(([c, n]) => [c.id, num(n)]) : null,
+      bonus: { mode: p.bonus_mode, value: num(p.bonus_value), when: p.bonus_when },
+      // ціни картки — для документів «Запасів» без зв'язку (закупівля — лише тому, хто бачить собівартість)
+      prices: { buy: seeCost ? { price: D(p.purchase_price).toFixed(2), currency: p.purchase_currency } : null,
+        sale: { price: D(p.sale_price).toFixed(2), currency: p.sale_currency } } };
+  }
+  const cfg = await settingsRow(store.id);
+  let lease = null;
+  if (ws && cfg.mode !== "off" && cfg.offline_ws_id === ws.id) {
+    try { lease = await (await Prro.load(store, user)).offlineLease(); }
+    catch (e) { if (!(e instanceof PrroError)) throw e; }
+  }
+  res.json({
+    ok: true, at: new Date().toISOString(), store_id: store.id, ws: ws ? { id: ws.id, name: ws.name } : null,
+    user: { id: user.id, short_name: user.short_name },
+    store: { name: store.name, address: store.address, alc: bool(store.alc_limit) ? { from: store.alc_from, to: store.alc_to } : null },
+    can: Object.fromEntries(["sell", "product_add", "product_edit", "product_delete", "fiscal_choice", "see_cost", "stock_docs", "stock_income", "stock_writeoff",
+      "stock_inventory"].map((k) => [k, store.can(user, k)]).concat([["discount", store.can(user, "sell_discount")]])),
+    prro: { mode: cfg.mode, offline_till: cfg.offline_ws_id || null, lease,
+      fp: cfg.mode !== "off" ? { org_name: cfg.org_name, point_name: cfg.point_name, point_addr: cfg.point_addr, tin: cfg.tin, ipn: cfg.ipn, fiscal_num: cfg.fiscal_num } : null },
+    template: await receiptTemplate(store.id), sale,
+    units: Object.fromEntries(UNITS.map((u) => [u, t("unit." + u)])),
+  });
+});
+
+// Хто продав: касир з операції, якщо він і досі може продавати в цьому магазині, інакше — той, хто синхронізує
+async function sellerOf(store, op, fallback) {
+  const id = Number(op.user_id);
+  if (!id || id === fallback.id) return fallback;
+  const u = await db("users").where({ id }).first();
+  return u && store.hasAccess(u) && store.can(u, "sell") ? u : fallback;
+}
+
+// Новий товар, створений без зв'язку. Товар із тим самим артикулом (штрихкодом) уже є — беремо його, дубль не створюємо.
+async function syncProduct(store, user, op) {
+  const body = op.body || {};
+  const sku = String(body.sku || "").trim();
+  if (sku) {
+    const twin = await db("products").where({ network_id: store.network_id, sku }).first("id");
+    if (twin) return { product_id: twin.id, linked: true };
+  }
+  const number = await nextProductNumber(db, store.network_id);
+  const v = await validateProduct(db, { ...body, on_conflict: "" }, { store, number, seeCost: store.can(user, "see_cost") });
+  if (v.errors) {
+    const first = Object.values(v.errors)[0];
+    throw new PrroError(t("offline.err_product", { name: body.name || "—", error: Array.isArray(first) ? first[0] : String(first || "") }));
+  }
+  const { f, recipe } = v;
+  let id;
+  await db.transaction(async (trx) => {
+    id = await insert(trx, "products", { network_id: store.network_id, number, sku: f.effectiveSku, name: f.name, created_at: opTime(op.at),
+      purchase_price: "0", sale_price: "0", bonus_value: "0", promo_value: "0" });
+    await applyProduct(trx, id, f, recipe, store.primaryWarehouse, store);
+    if (f.kind !== "recipe" && f.quantity !== null && f.quantity !== undefined) await setStockLevel(trx, id, store.primaryWarehouse.id, f.quantity, null);
+    await activity.log(trx, store.id, user, "product.create", { name: f.name, sku: f.effectiveSku });
+  });
+  return { product_id: id };
+}
+
+// Товар (з тимчасовим id — уже справжній) або null, якщо його тим часом видалили
+async function productOf(store, ids, raw) {
+  const pid = ids.get(String(raw)) ?? Number(raw);
+  return Number.isInteger(pid) ? (await loadProducts(db, { id: pid, network_id: store.network_id }))[0] || null : null;
+}
+const formError = (body, v, key = "offline.err_product") => {
+  const first = Object.values(v.errors)[0];
+  return new PrroError(t(key, { name: body.name || "—", error: Array.isArray(first) ? first[0] : String(first || "") }));
+};
+
+// Зміна картки без зв'язку. Кількість — не «скільки стало», а на скільки змінили (qty_delta): інші каси тим часом продавали.
+async function syncEdit(store, user, op, ids) {
+  const product = await productOf(store, ids, op.product_id);
+  if (!product) return { product_id: null, gone: true };      // тим часом видалили — змінювати нічого
+  const wh = store.warehouse(op.wh ? Number(op.wh) : null);
+  // кількість із картки не потрібна (лише різниця) — і могла бути в мінусі, якщо без зв'язку продали більше
+  const { quantity, ...body } = op.body || {};
+  const v = await validateProduct(db, { ...body, on_conflict: "" }, { store, product, number: product.number, seeCost: store.can(user, "see_cost") });
+  if (v.errors) throw formError(body, v, "offline.err_edit");
+  const { f, recipe } = v;
+  const before = activity.productSnapshot(product, wh.id);
+  await db.transaction(async (trx) => {
+    await applyProduct(trx, product.id, f, recipe, wh, store);
+    const delta = D(String(op.qty_delta || 0));
+    if (f.kind !== "recipe" && !delta.isNaN() && !delta.isZero()) await addQty(trx, product.id, wh.id, delta);
+    await refreshRecipes(trx, store, [product.id]);
+    const [after] = await loadProducts(trx, [product.id]);
+    const changes = activity.diff(before, activity.productSnapshot(after, wh.id));
+    if (changes.length) await activity.log(trx, store.id, user, "product.edit", { name: after.name, changes });
+  });
+  return { product_id: product.id };
+}
+
+// Документ «Запасів» без зв'язку (прихід, списання, інвентаризація)
+async function syncStock(store, user, op, ids) {
+  const body = { ...(op.body || {}), lines: (op.body?.lines || []).map((l) => ({ ...l, id: ids.get(String(l.id)) ?? l.id })) };
+  const r = await postStockDoc(store, user, body, { offline: true });
+  if (r.error || r.errors) throw new PrroError(r.error || Object.values(r.errors)[0][0]);
+  return { doc_id: r.id, oversold: r.oversold };
+}
+
+// Продаж без зв'язку: рядки чека — як їх продала каса (і як підписано в офлайн-документі ПРРО), товари — з бази мережі
+async function syncSale(store, user, op, ids, prro) {
+  const lines = [];
+  for (const ln of op.lines || []) {
+    const pid = ids.get(String(ln.product_id)) ?? Number(ln.product_id);
+    const p = Number.isInteger(pid) ? (await loadProducts(db, { id: pid, network_id: store.network_id }))[0] : null;
+    if (!p) throw new PrroError(t("offline.err_missing", { name: ln.name || "—" }));
+    const qty = D(String(ln.qty)), price = cents(D(String(ln.price)));
+    if (qty.isNaN() || qty.lte(0) || price.isNaN() || price.lt(0)) throw new PrroError(t("err.bad_request"));
+    const row = { ...ln, product_id: p.id, qty: qty.toString(), price: price.toFixed(2), sum: cents(price.times(qty)).toFixed(2) };
+    if (p.is_recipe) row.recipe = recipeNeeds(p, 1).map(([c, n]) => ({ product_id: c.id, qty: num(n) }));
+    else delete row.recipe;
+    lines.push({ row, p, qty });
+  }
+  if (!lines.length) throw new PrroError(t("err.cart_empty"));
+  const total = lines.reduce((a, l) => a.plus(D(l.row.sum)), ZERO);
+  if (op.total !== undefined && !D(String(op.total)).eq(total)) throw new PrroError(t("offline.err_total"));
+  const payment = ["cash", "card", "mixed"].includes(op.payment) ? op.payment : "cash";
+  const cashPart = payment === "mixed" ? cents(D(String(op.cash_part || 0))) : null;
+  const cashGiven = payment === "cash" && op.cash_given ? cents(D(String(op.cash_given))) : null;
+  const change = cashGiven && cashGiven.gt(total) ? cashGiven.minus(total) : cashGiven ? ZERO : null;
+  const network = store.network;
+  const phone = normalizePhone(op.phone);
+  let customer = phone ? customerFromRow(await db("customers").where({ network_id: network.id, phone: lookup(phone) }).first()) : null;
+  // бонуси без зв'язку лише нараховуються (баланс могли змінити на іншій касі) — рахуємо тут, за правилами мережі
+  const earned = phone ? bonuses.compute(network, lines.map((l) => ({ product: l.p, sum: D(l.row.sum), qty: l.qty })), total) : ZERO;
+  const fiscalDocs = op.fiscal?.docs || [];
+  const tx = op.card_tx || {};
+  const clip = (v, n) => String(v ?? "").trim().slice(0, n) || null;
+  const ws = op.ws || null;
+  // чек уже збережено попередньою спробою (обірвалось на документах ПРРО) — лише доприймаємо документи
+  const saved = await db("receipts").where({ store_id: store.id, offline_uid: String(op.uid) }).first("id");
+  let receiptId = saved?.id, number;
+  const oversold = [];
+  if (!saved) await db.transaction(async (trx) => {
+    if (phone && !customer) {
+      const id = await insert(trx, "customers", { network_id: network.id, phone: lookup(phone), ...encName(splitName(String(op.customer_name || ""))),
+        note: enc(""), bonus_balance: "0", created_at: nowSql() });
+      customer = customerFromRow(await trx("customers").where({ id }).first());
+      await activity.log(trx, store.id, user, "customer.add", { phone: formatPhone(phone), name: customer.full_name || "—" });
+    }
+    // продане — віднімаємо (виріб — його інгредієнтами); залишок може піти в мінус — це розбіжність
+    const need = new Map();
+    for (const l of lines) {
+      for (const [comp, n] of l.p.is_recipe ? recipeNeeds(l.p, l.qty) : [[l.p, l.qty]]) need.set(comp.id, [comp, (need.get(comp.id)?.[1] || ZERO).plus(n)]);
+    }
+    for (const [comp, n] of need.values()) {
+      const [fresh] = await loadProducts(trx, [comp.id]);
+      const before = qtyFor(fresh, store);
+      await takeStock(trx, fresh, store, n);
+      if (before.minus(n).lt(0)) oversold.push({ name: fresh.name, sold: num(n), had: num(before) });
+    }
+    number = await nextNumber(trx, "receipts", { store_id: store.id });
+    const row = {
+      store_id: store.id, number, user_id: user.id, cashier: String(op.cashier || user.short_name).slice(0, 150), payment,
+      fiscal_status: fiscalDocs.length ? "offline" : "none", total: sql2(total), cash_given: cashGiven && sql2(cashGiven), change: change && sql2(change),
+      cash_part: cashPart && sql2(cashPart), bonus_earned: sql2(earned), bonus_spent: "0", items_json: JSON.stringify(lines.map((l) => l.row)), kind: "sale",
+      created_at: opTime(op.at), offline_uid: String(op.uid), offline_number: fiscalDocs.length ? null : String(op.offline_number || "").slice(0, 24) || null,
+      ...(ws ? { workstation_id: ws.id, workstation_name: ws.name } : {}),
+      card_rrn: clip(tx.rrn, 32), card_auth: clip(tx.auth, 16), card_pan: clip(tx.pan, 24), card_tid: clip(tx.tid, 16), card_bank: clip(tx.bank, 40),
+    };
+    if (customer) Object.assign(row, { customer_id: customer.id, customer_phone: lookup(customer.phone), customer_name: enc(customer.short_name) });
+    receiptId = await insert(trx, "receipts", row);
+    if (customer && !earned.isZero()) {
+      await bonuses.applyChange(trx, customer, earned, "earn", store.id, receiptId);
+      await trx("receipts").where({ id: receiptId }).update({ bonus_balance_after: sql2(customer.bonus_balance) });
+    }
+    await activity.log(trx, store.id, user, "sale.offline", { number: op.offline_number || number, total: activity.money(total), payment });
+    for (const o of oversold) await activity.log(trx, store.id, user, "offline.oversold", o);
+  });
+  // офлайн-документи ПРРО (разом із «Початком офлайн сесії», якщо цей чек — перший у сесії)
+  if (fiscalDocs.length) {
+    if (!prro) throw new PrroError(t("offline.err_prro_off"));
+    await prro.acceptOffline(fiscalDocs, { receiptId, cashier: cashierOf(op, user) });
+  }
+  return { receipt_id: receiptId, oversold };
+}
+
+post("stores.offline_sync", "/offline/sync", async (req, res) => {
+  const me = requireUser(req);
+  const store = await getStore(req, { perm: "sell" });
+  const data = req.body || {};
+  const ws = data.workstation ? await tillOf(store, data) : null;
+  if (data.workstation && !ws) return badRequest(res, t("offline.err_till"));
+  const ops = Array.isArray(data.ops) ? data.ops.slice(0, MAX_OPS) : [];
+  const cfg = await settingsRow(store.id);
+  const prro = cfg.mode !== "off" ? await Prro.load(store, me) : null;
+  const ids = new Map();        // тимчасовий id товару з каси → справжній
+  const results = [];
+  let fiscal = false;
+  for (const op of ops) {
+    const uid = String(op?.uid || "").slice(0, 40);
+    if (!uid) { results.push({ uid, ok: false, error: t("err.bad_request") }); continue; }
+    const done = await db("offline_ops").where({ store_id: store.id, uid }).first();
+    if (done) {
+      if (op.kind === "product" && op.temp_id) ids.set(String(op.temp_id), done.ref_id);
+      results.push({ uid, ok: true, repeat: true, ...(op.kind === "product" ? { product_id: done.ref_id } : { receipt_id: done.ref_id }) });
+      continue;
+    }
+    try {
+      const user = await sellerOf(store, op, me);
+      let r;
+      if (op.kind === "product") {
+        if (!store.can(user, "product_add")) throw new PrroError(t("err.forbidden"));
+        r = await syncProduct(store, user, op);
+        if (op.temp_id) ids.set(String(op.temp_id), r.product_id);
+      } else if (op.kind === "sale") {
+        r = await syncSale(store, user, { ...op, ws }, ids, prro);
+        fiscal ||= !!op.fiscal?.docs?.length;
+      } else if (op.kind === "edit") {
+        if (!store.can(user, "product_edit")) throw new PrroError(t("err.forbidden"));
+        r = await syncEdit(store, user, op, ids);
+      } else if (op.kind === "delete") {
+        if (!store.can(user, "product_delete")) throw new PrroError(t("err.forbidden"));
+        const p = await productOf(store, ids, op.product_id);
+        if (p) await removeProduct(store, user, p);              // уже видалили на іншій касі — нічого не робимо
+        r = { product_id: p?.id || null };
+      } else if (op.kind === "stock") {
+        if (!store.can(user, "stock_" + op.body?.kind)) throw new PrroError(t("err.forbidden"));
+        r = await syncStock(store, user, op, ids);
+      } else throw new PrroError(t("err.bad_request"));
+      await insert(db, "offline_ops", { store_id: store.id, uid, kind: op.kind, ref_id: r.product_id || r.receipt_id || r.doc_id || null, created_at: nowSql() });
+      results.push({ uid, ok: true, ...r });
+    } catch (e) {
+      if (!(e instanceof PrroError) && e?.status === undefined) console.error(new Date().toISOString(), "offline sync", e);
+      results.push({ uid, ok: false, error: e.message || t("err.bad_request") });
+      // операції далі можуть залежати від цієї (товар → продаж) — зупиняємось, каса спробує пізніше
+      break;
+    }
+  }
+  // офлайн-документи — до податкової одразу, не чекаючи наступного чека (відповідь касі — не чекаючи податкової)
+  if (fiscal && prro) prro.deliverOffline().catch((e) => console.error(new Date().toISOString(), "offline package", e?.message || e));
+  res.json({ ok: true, results, ids: Object.fromEntries(ids) });
+});
+
+export default router;

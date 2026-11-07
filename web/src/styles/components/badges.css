@@ -1,0 +1,26 @@
+/* Позначки (бейджі) і плашка з іконкою (tile). */
+@layer components {
+  /* ---------- Позначки (бейджі): один компонент, різні кольори ---------- */
+  .chip, .role-badge--member, .prro-status--sent { @apply badge-base tone-gray; }
+  .chip--accent, .role-badge, .recipe-badge { @apply badge-base tone-accent; }
+  .chip--green, .bonus-pill, .session__current, .prro-status--done { @apply badge-base tone-green; }
+  .chip--red, .kind-badge, .promo-badge, .prro-status--error, .prro-status--unknown { @apply badge-base tone-red; }
+  .prro-mode--test, .excise-badge, .shift-bar__test { @apply badge-base tone-amber; }
+  .weight-badge { @apply badge-base tone-blue; }
+  .sub-plan__tag { @apply ml-1 badge-base tone-accent; }
+  .role-badge { @apply justify-self-start; }
+  .kind-badge, .recipe-badge, .promo-badge, .excise-badge, .weight-badge { @apply ml-2; }
+  .bonus-pill { @apply nums; }
+  .bonus-pill--zero { @apply bg-transparent font-normal inset-ring-0 dark:bg-transparent fg-muted; }
+  .pay-badge { @apply inline-flex items-center gap-x-1.5; & .ms { @apply text-gray-400; } }
+
+  /* ---------- Плашка з іконкою: один розмір і колір для всіх списків, карток і вікон ---------- */
+  /* плашка — рівна світло-зелена заливка (як значки в кабінеті LiqPay) */
+  .tile {
+    @apply inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-clay-50 text-clay-700;
+    @apply dark:bg-clay-500/15 dark:text-clay-400;
+    & .ms { @apply text-[22px]; }
+  }
+  .tile--sm { @apply size-8 rounded-lg; & .ms { @apply text-lg; } }
+  .tile--lg { @apply size-12 rounded-2xl; & .ms { @apply text-2xl; } }
+}

@@ -1,0 +1,213 @@
+/* Головна сторінка: ті самі кольори, шрифт і компоненти; приклади можливостей, новинки. */
+@layer components {
+  /* ---------- Головна сторінка (про програму) — ті самі кольори, шрифт і компоненти ---------- */
+  .auth__home { @apply mb-10 inline-flex; & .brand { @apply mb-0; } }
+  /* Головна, вхід, реєстрація — звичайні сторінки: гортається все вікно (у програмі html/body без прокрутки) */
+  html.site-page { scroll-behavior: smooth; scroll-padding-top: 4.5rem; }
+  /* overflow-x: clip (а не hidden/auto) — не робить body окремою «прокручуваною коробкою»,
+     інакше верхня панель (position: sticky) переставала б триматися вгорі під час прокрутки */
+  html.site-page, html.site-page body { @apply h-auto overflow-visible; }
+  html.site-page body { @apply overflow-x-clip; }
+  .land { @apply relative isolate min-h-dvh overflow-x-clip bg-gray-50 dark:bg-gray-900 fg;
+    /* світло фону — нерухоме, сторінка пливе над ним */
+    &::before { content: ""; @apply pointer-events-none fixed inset-0 -z-10; background: var(--glow-land); } }
+  /* ті самі відступи, що й у кабінеті: --gutter від країв і між картками, --pad усередині карток */
+  .land-wrap { @apply mx-auto w-full max-w-6xl px-(--gutter); }
+  .land-narrow { @apply max-w-3xl; }
+  .land-nav { @apply sticky top-0 z-30 border-b border-gray-200 bg-gray-50/85 backdrop-blur dark:border-white/10 dark:bg-gray-900/85; }
+  .land-nav__inner { @apply flex h-16 min-w-0 items-center gap-x-6; }
+  .land-nav__brand { @apply shrink-0; }
+  .land-nav__links { @apply hidden min-w-0 flex-1 items-center gap-x-4 text-sm font-medium lg:flex xl:gap-x-6 fg-soft;
+    & a { @apply relative whitespace-nowrap transition-colors; }
+    & a:hover, & a.is-active { @apply text-clay-600 dark:text-clay-400; }
+    /* поточний розділ — акцентний колір і смужка під пунктом, як у вкладках програми */
+    & a::after { @apply absolute inset-x-0 -bottom-[21px] h-0.5 scale-x-0 rounded-full bg-clay-600 transition-transform content-[''] dark:bg-clay-400; }
+    & a.is-active::after { @apply scale-x-100; } }
+  .land-nav__actions { @apply ml-auto flex shrink-0 items-center gap-x-2; }
+  /* 1024–1279 px: посилання меню є, а «Спробувати безкоштовно» — лише в першому екрані (шапка не вилазить за край) */
+  @variant lg { @variant max-xl { .land-nav__actions .btn--primary { @apply hidden; } } }
+  .land-hide-sm { @apply hidden sm:inline-flex; }
+  .land-btn-lg { @apply h-11 px-5 text-base; }
+
+  .land-hero { @apply py-14 sm:py-20; & .land-preview { @apply sm:mb-20; } }
+  .land-hero__grid { @apply grid items-center gap-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]; }
+  .land-hero__title { @apply text-4xl/tight font-bold tracking-tight text-balance sm:text-5xl/tight; }
+  .land-accent { @apply text-clay-600 dark:text-clay-400; }
+  .land-hero__lead { @apply mt-5 max-w-xl text-lg/8 fg-soft; }
+  .land-hero__cta { @apply mt-8 flex flex-wrap gap-3; }
+  .land-hero__note { @apply mt-4 flex items-center gap-x-1.5 text-sm fg-muted; & .ms { @apply text-base text-green-600 dark:text-green-400; } }
+
+  .land-preview { @apply relative grid gap-3 rounded-(--radius-card) bg-gray-100/80 p-(--pad) dark:bg-white/[0.03] hairline;
+    & .dt__row { @apply min-h-12; } & .icon-btn { @apply pointer-events-none text-clay-600 dark:text-clay-400; } }
+  .land-preview__bar { @apply mb-0; }
+  /* чек «виїжджає» з-під правого краю прев'ю: закриває лише кількість і кнопку, ціни видно */
+  .land-preview__receipt { @apply absolute -right-4 -bottom-24 hidden w-56 rotate-2 rounded-xl bg-white p-4 font-mono text-[11px]/5 text-gray-900 shadow-lg ring-1 ring-black/5 sm:block xl:-right-16; }
+  .land-preview__receipt-title { @apply mb-2 border-b border-dashed border-gray-400 pb-2 text-center text-xs font-bold tracking-wide; }
+  .land-preview__line { @apply flex justify-between gap-3; & span:first-child { @apply truncate; } & span:last-child { @apply shrink-0 whitespace-nowrap; } }
+  .land-preview__total { @apply mt-2 border-t border-dashed border-gray-400 pt-2 font-bold; }
+  .land-preview__qr { @apply mt-2 block text-center text-4xl leading-none text-gray-800; }
+
+
+  .land-section { @apply scroll-mt-16 py-16 sm:py-20; }
+  /* виділена смуга (Продажі онлайн, Питання): відтінок плавно з'являється й зникає по краях — без різкої межі */
+  .land-section--tint { --land-tint: rgb(255 255 255 / 0.55);
+    background: linear-gradient(to bottom, transparent, var(--land-tint) 9rem, var(--land-tint) calc(100% - 9rem), transparent); }
+  [data-theme=dark] .land-section--tint { --land-tint: rgb(255 255 255 / 0.02); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .land-section--tint { --land-tint: rgb(255 255 255 / 0.02); } }
+  .land-h2 { @apply text-3xl/tight font-bold tracking-tight text-balance sm:text-4xl/tight; }
+  .land-lead { @apply mt-3 max-w-3xl text-lg/8 fg-soft; }
+  /* заголовок розділу з дією праворуч (тарифи + перемикач періоду) */
+  .land-head-row { @apply flex flex-wrap items-end justify-between gap-4; }
+  .land-features, .land-faq, .land-head-row + .bill-plans { @apply mt-10; }
+  /* сітки карток головної — проміжок --gutter, як між картками кабінету */
+  .land-features { @apply grid gap-(--gutter) sm:grid-cols-2 lg:grid-cols-3; }
+  .land-feature { @apply surface relative isolate grid content-start gap-3 overflow-hidden p-(--pad);
+    &::before { content: ""; @apply pointer-events-none absolute inset-x-0 top-0 -z-10 h-56; background: var(--glow-card); } }
+  .land-feature__title { @apply flex items-center gap-3; }
+  /* маленький приклад з кабінету над описом можливості */
+  .land-feature__mini { @apply pointer-events-none relative mb-2 flex h-44 items-center justify-center overflow-hidden rounded-2xl p-4 select-none
+      bg-gray-50/70 ring-1 ring-gray-950/5 dark:bg-white/[0.03] dark:ring-white/10;
+    mask-image: linear-gradient(to bottom, black 82%, transparent); }
+  .land-feature__head, .land-step__head { @apply text-lg/7 font-semibold tracking-tight; }
+  .land-feature__text { @apply text-[0.9375rem]/7 text-gray-600 dark:text-gray-400; }
+  /* що саме вміє — три пункти під описом можливості */
+  .land-feature__list { @apply grid gap-1.5 border-t border-gray-100 pt-3 text-sm/6 fg-soft dark:border-white/5;
+    & li { @apply flex gap-2; } & .ms { @apply mt-0.5 text-lg/5 text-clay-600 dark:text-clay-400; } }
+  /* коротко в цифрах під першим екраном */
+  .land-facts { @apply grid grid-cols-2 gap-(--gutter) lg:grid-cols-4; }
+  .land-fact { @apply surface grid content-start gap-1 p-(--pad);
+    & b { @apply text-3xl/tight font-bold tracking-tight nums text-clay-600 sm:text-4xl/tight dark:text-clay-400; }
+    & span { @apply text-sm/6 fg-soft; } }
+  /* для якого магазину: значок, назва формату, що для нього є */
+  .land-audience { @apply mt-10 grid gap-(--gutter) sm:grid-cols-2 lg:grid-cols-3; }
+  .land-aud { @apply surface flex items-start gap-4 p-(--pad); & .land-feature__head { @apply mb-1; } & .land-feature__text { @apply block; } }
+  /* «А ще» — решта можливостей одним рядком позначок, повний опис — у підказці */
+  .land-more { @apply mt-(--gutter) flex flex-wrap items-center gap-2; }
+  .land-more__label { @apply mr-1 text-sm font-semibold fg; }
+  .land-more__item { @apply inline-flex h-10 items-center gap-2 surface rounded-xl px-3 text-sm font-medium fg-soft;
+    & .ms { @apply text-lg text-clay-600 dark:text-clay-400; } }
+
+  .land-checks { @apply mt-6 grid gap-3 text-sm/6; & li { @apply flex gap-x-2.5; } & .ms { @apply mt-0.5 text-lg text-clay-600 dark:text-clay-400; } }
+  .bill-plan .land-checks { @apply mt-0; & li.is-off { @apply fg-muted; & .ms { @apply text-gray-300 dark:text-gray-600; } } }
+  .bill-stores { @apply flex items-center justify-between gap-3 text-sm font-medium fg; & .qty-stepper { @apply rounded-xl hairline; } }
+  .land-points { @apply grid gap-(--gutter) sm:grid-cols-3;
+    & li { @apply flex gap-3 text-sm/6 fg-soft; }
+    & b { @apply block font-semibold fg; } }
+  /* оплата на терміналі (приклад під можливістю «Оплата карткою») */
+  .land-flow__pay { @apply mt-2 flex items-center gap-3 rounded-xl bg-clay-50 p-3 outline-1 -outline-offset-1 outline-clay-500/25 dark:bg-clay-500/10 dark:outline-clay-500/30;
+    & b { @apply block title-sm; }
+    & i { @apply block text-xs not-italic fg-muted; } }
+  .land-flow__pulse { @apply inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-clay-500 text-white;
+    animation: land-pulse 1.6s ease-in-out infinite; }
+  @keyframes land-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(31 162 101 / .5); } 50% { box-shadow: 0 0 0 8px rgb(31 162 101 / 0); } }
+  .bill-plan__desc { @apply text-sm fg-muted; & b { @apply font-semibold fg; } }
+  .modal__lead { @apply text-sm fg-soft; }
+  .note--sm { @apply p-3 text-xs; & .ms { @apply text-lg; } &[hidden] { @apply hidden; } }
+  .note--accent { @apply bg-clay-50 text-clay-700 outline-clay-200/70 dark:bg-clay-500/10 dark:text-clay-300 dark:outline-clay-500/20; & .ms { @apply text-clay-500; } }
+  .note--amber { @apply bg-amber-50 text-amber-800 outline-amber-200/70 dark:bg-amber-500/10 dark:text-amber-300 dark:outline-amber-500/20; & .ms { @apply text-amber-500; } }
+  .note--red { @apply bg-red-50 text-red-800 outline-red-200/70 dark:bg-red-500/10 dark:text-red-300 dark:outline-red-500/20; & .ms { @apply text-red-500; } }
+  .note--gray { @apply bg-gray-50 font-medium outline-gray-200 dark:bg-white/5 dark:outline-white/10 fg; & .ms { @apply text-gray-400; } }
+  .land-cta__btns { @apply flex shrink-0 flex-wrap gap-3; }
+  .land-cta__text { @apply min-w-0 flex-1; }
+  /* завантаження програми — одна картка: значок, назва й версія, кнопка */
+  .land-desk { @apply mt-10 grid items-start gap-(--gutter) lg:grid-cols-[minmax(0,1fr)_20rem]; }
+  .land-points--2 { @apply gap-y-6 sm:grid-cols-2; }
+  .land-get { @apply grid justify-items-start gap-4 surface p-(--pad); }
+  .land-get__icon { @apply inline-flex size-16 shrink-0 overflow-hidden rounded-2xl shadow-md; & img { @apply size-full; } }
+  .land-get__name { @apply text-xl font-semibold fg; }
+  .land-get__meta { @apply mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm fg-muted; }
+  #download { @apply scroll-mt-24; }
+  .land-step__num { @apply absolute top-(--pad) right-(--pad) text-sm font-semibold nums text-gray-400 dark:text-gray-500; }
+
+  .land-faq { @apply grid gap-3; }
+  .land-faq__item { @apply surface px-(--pad);
+    & summary { @apply flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-sm font-semibold; &::-webkit-details-marker { display: none; } }
+    & summary .ms { @apply text-gray-400 transition-transform; }
+    &[open] summary .ms { @apply rotate-180; }
+    & p { @apply pb-4 text-sm/6 text-gray-600 dark:text-gray-400; } }
+
+  /* заклик наприкінці — зелена смуга, як банер банку: білий текст і біла кнопка */
+  .land-cta { @apply relative isolate mb-16 flex flex-col items-start justify-between gap-6 overflow-hidden rounded-(--radius-card) bg-clay-600 p-(--pad) text-white sm:flex-row sm:items-center sm:p-10 dark:bg-clay-700;
+    &::before { content: ""; @apply pointer-events-none absolute -top-24 -right-16 -z-10 size-80 rounded-full bg-white/10; }
+    & .land-lead { @apply mt-2 text-white/85; }
+    & .btn--primary { @apply bg-white text-clay-700 hover:bg-clay-50 dark:text-clay-800; } }
+  .land-footer { @apply border-t border-gray-200 py-8 text-sm dark:border-white/10 fg-muted; }
+  .land-footer__inner { @apply flex flex-wrap items-center justify-between gap-4; }
+
+  .billing-bar { @apply mx-(--gutter) mt-(--gutter) mb-0; }
+  /* банер підписки — окремий рядок сітки над панеллю інструментів (інакше панель «з'їжджала» вниз) */
+  .main:has(> .billing-bar + .toolbar-sticky) { grid-template-rows: auto auto minmax(0, 1fr);
+    & > .toolbar-sticky { grid-row: 2; } & > .page-scroll { grid-row: 3; } }
+
+  .key-probe { @apply flex items-start gap-1.5; & .ms { @apply mt-0.5 text-base text-clay-600 dark:text-clay-400; } & b { @apply font-medium fg; } }
+
+  /* пароль із кнопкою «око» */
+  .pw-field { @apply relative block min-w-0 flex-1; & > .field__input { @apply w-full pr-10; } }
+  /* «око» — звичайна мала кнопка-іконка, 4px від країв поля */
+  .pw-eye { @apply absolute top-1/2 right-1 -translate-y-1/2; }
+
+  /* поле з префіксом (@логін) */
+  .field__prefixed { @apply relative; & .field__input { @apply pl-8; } }
+  .field__prefix { @apply pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm fg-muted; }
+  .field__suffix { @apply absolute top-1/2 right-3 flex -translate-y-1/2 text-gray-400; & .ms { @apply text-lg; } }
+  .field__input--readonly { @apply cursor-default pr-10 fg-muted; }
+
+  /* ---------- Маленькі приклади можливостей на головній ---------- */
+  .mini-card { @apply grid w-full max-w-72 gap-2 rounded-xl bg-white p-3 text-xs shadow-(--shadow-soft) ring-1 ring-gray-950/5 dark:bg-gray-800 dark:ring-white/10; }
+  .mini-row { @apply flex items-center justify-center gap-3; }
+  .mini-line { @apply grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2;
+    & b { @apply block truncate font-medium fg; } & i { @apply block truncate not-italic nums fg-muted; } }
+  .mini-qty { @apply inline-flex items-center gap-1 rounded-md bg-gray-100 px-1.5 py-0.5 nums fg-soft dark:bg-white/5; & .ms { @apply text-xs text-amber-600 dark:text-amber-400; } }
+  .mini-sum { @apply w-16 text-right font-medium nums fg; }
+  .mini-total { @apply flex items-center justify-between gap-2 border-t pt-2 text-sm edge; & b { @apply font-semibold nums fg; } }
+  .mini-total--sub { @apply border-t-0 pt-0 text-xs fg-muted; & b { @apply font-medium; } }
+  .mini-desks {
+    @apply flex items-center justify-self-center gap-0.5 rounded-lg bg-gray-200/70 p-0.5 dark:bg-gray-950;
+    & > span { @apply flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-medium fg-muted; & > .ms { @apply text-sm; } }
+    & > .is-on { @apply bg-white shadow-sm fg dark:bg-gray-700; & > .ms { @apply text-clay-600 dark:text-clay-400; } }
+    & i { @apply grid h-4 min-w-4 place-items-center rounded-full bg-clay-600 px-1 text-[10px] leading-none font-medium text-white not-italic nums dark:bg-clay-500; }
+    & > .mini-desks__add { @apply px-1.5; }
+  }
+  .mini-btn { @apply flex h-8 items-center justify-center gap-1.5 rounded-lg bg-clay-600 text-xs font-semibold text-white; & .ms { @apply text-base; } }
+  .mini-label { @apply origin-center rounded bg-white p-[2mm] shadow-[0_10px_24px_-10px_rgb(16_24_40/0.45)] ring-1 ring-black/5; transform: rotate(-2deg) scale(.72); }
+  .mini-row .mini-label + .mini-card { @apply -ml-16 w-36 shrink-0 rotate-2 self-end; }
+  .mini-scan { @apply grid gap-0.5; & b { @apply truncate font-medium fg; } & i { @apply truncate not-italic nums fg-muted; }
+    & p { @apply mt-1 flex items-center gap-1 font-semibold whitespace-nowrap nums fg; & .ms { @apply text-sm text-amber-600 dark:text-amber-400; } } }
+  .mini-receipt { @apply absolute top-4 origin-top scale-[0.62] shadow-[0_12px_30px_-12px_rgb(16_24_40/0.45)] ring-1 ring-black/5; }
+  .mini-chips { @apply flex flex-wrap gap-1; & .chip { @apply text-[11px] nums; } }
+  .mini-list { @apply gap-1.5; }
+  .mini-doc { @apply grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2;
+    & .tile { @apply size-7 rounded-lg; & .ms { @apply text-base; } }
+    & b { @apply block truncate font-medium fg; } & i { @apply block truncate not-italic fg-muted; } & .doc-sum { @apply text-xs font-medium nums; } }
+  .mini-avatar { @apply inline-flex size-7 items-center justify-center rounded-full bg-clay-100 text-[10px] font-semibold text-clay-700 dark:bg-clay-500/20 dark:text-clay-300; }
+  .mini-tree { @apply gap-1.5;
+    & p { @apply flex items-center gap-1.5 fg; } & .ms { @apply text-base text-clay-600 dark:text-clay-400; }
+    & .chip { @apply ml-auto text-[10px]; } & .is-kid { @apply ml-3 border-l pl-3 fg-soft edge; & .ms { @apply fg-muted; } }
+    & i { @apply ml-auto not-italic nums fg-muted; } }
+  .mini-name { @apply truncate text-sm font-semibold fg; }
+  .mini-price { @apply flex items-baseline gap-2; & b { @apply text-lg font-semibold nums fg; } & s { @apply nums fg-muted; } & .promo-badge { @apply ml-0; } }
+  .mini-note { @apply flex items-center gap-1.5 fg-muted; & .ms { @apply text-sm; } }
+  .mini-bars { @apply flex h-16 items-end gap-1.5; & span { @apply flex-1 rounded-t-md bg-clay-200 dark:bg-clay-500/30; } & .is-top { @apply bg-clay-500 dark:bg-clay-400; } }
+  .mini-days { @apply flex gap-1.5 text-[10px] fg-muted; & span { @apply flex-1 text-center; } }
+  .mini-ing { @apply grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3; & span { @apply truncate fg; } & i { @apply not-italic nums fg-muted; } & b { @apply w-12 text-right font-medium nums fg; } }
+  .mini-pay { @apply mt-0 w-full max-w-72 bg-white text-sm dark:bg-gray-800; & i { @apply block text-xs not-italic fg-muted; } }
+  .mini-pill { @apply inline-flex w-fit items-center gap-1.5 rounded-lg bg-clay-50 px-2.5 py-1 font-semibold text-clay-700 dark:bg-clay-500/15 dark:text-clay-300; & .ms { @apply text-sm; } }
+  .mini-set { @apply flex items-center gap-2 fg; & > .ms { @apply text-base fg-muted; } & > span:nth-child(2) { @apply min-w-0 flex-1 truncate; } & .chip { @apply text-[10px]; } }
+  .mini-tools { @apply flex shrink-0 gap-0.5; & .ms { @apply rounded-md p-0.5 text-sm fg-muted; } & .is-on { @apply tone-accent; } }
+  .mini-switch { @apply relative h-4 w-7 rounded-full bg-gray-300 dark:bg-white/20;
+    &::after { content: ""; @apply absolute top-0.5 left-0.5 size-3 rounded-full bg-white transition-transform; }
+    &.is-on { @apply bg-clay-600; &::after { @apply translate-x-3; } } }
+  .mini-perm { @apply gap-1 text-[11px]; & .ms { @apply text-xs; } &:not(.is-on) { @apply opacity-60; } &.is-on .ms { @apply text-green-600 dark:text-green-400; } }
+
+  /* ---------- Головна: новинка, «Що нового», «Продажі онлайн» ---------- */
+  .land-new { @apply mb-6 flex w-fit max-w-full items-center gap-2 rounded-xl bg-white/80 py-2 pr-3 pl-2.5 text-sm font-medium fg shadow-xs ring-1 ring-gray-950/5 transition hover:ring-clay-500/40 dark:bg-white/5 dark:ring-white/10;
+    & > .ms:first-child { @apply text-lg text-clay-600 dark:text-clay-400; } & > .ms:last-child { @apply text-base text-gray-400; } }
+  .land-online__brands { @apply mb-4 flex flex-wrap gap-2; }
+  .land-online__brand { @apply inline-flex items-center gap-2 rounded-xl bg-white py-1 pr-3 pl-1 text-sm font-semibold fg ring-1 ring-gray-950/5 dark:bg-white/5 dark:ring-white/10;
+    & .ch-card__logo { @apply size-7 rounded-lg text-xs; } }
+  .land-flow { @apply mt-10 grid gap-(--gutter) sm:grid-cols-2 lg:grid-cols-4; }
+  .land-flow__step { @apply surface relative grid content-start gap-3 p-(--pad);
+    @variant lg { &:not(:last-child)::after { content: "→"; @apply absolute top-1/2 -right-[calc(var(--gutter)/2+0.4rem)] z-10 text-lg text-gray-400; } } }
+  .land-online__foot { @apply mt-6 flex flex-wrap items-center gap-3; }
+  .land-online__note { @apply mt-4 text-xs fg-muted; }
+}

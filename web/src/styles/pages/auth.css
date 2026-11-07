@@ -1,0 +1,12 @@
+/* Вхід і реєстрація. */
+@layer components {
+  /* ---------- Вхід і реєстрація ---------- */
+  .auth { background-image: var(--glow-app); @apply flex min-h-dvh flex-col justify-center overflow-y-auto p-(--gutter); }
+  /* відступ усередині — однаковий з усіх боків (подвійний --pad) */
+  .auth__panel { @apply w-full surface p-[calc(var(--pad)*2)] sm:mx-auto sm:max-w-[480px]; }
+  .auth__panel > .brand { @apply mb-10; }
+  .auth__title { @apply text-2xl/9 font-bold tracking-tight fg; }
+  .auth__sub { @apply mt-1 mb-8 text-sm fg-muted; }
+  .auth__switch { @apply mt-10 text-center text-sm/6 fg-muted; & a { @apply font-semibold text-clay-600 hover:text-clay-500 dark:text-clay-400 dark:hover:text-clay-300; } }
+  .auth__settings { @apply fixed top-(--gutter) right-(--gutter); }
+}

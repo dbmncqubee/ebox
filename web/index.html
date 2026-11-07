@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="uk" data-theme="light" data-theme-pref="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EBox</title>
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/img/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="alternate icon" href="/img/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+  <meta name="theme-color" content="#64a01f">
+  <script>
+    // Тема й бічна панель — ще до першого кадру (без «блимання»)
+    (function () {
+      var d = document.documentElement, m = document.cookie.match(/(?:^|; )theme=(\w+)/), s = document.cookie.match(/(?:^|; )sidebar=(\w+)/);
+      var pref = (m && m[1]) || localStorage.getItem("ebox:theme") || "auto";
+      d.dataset.themePref = pref;
+      d.dataset.theme = pref === "auto" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : pref;
+      if (s && s[1] === "collapsed") d.dataset.sidebar = "collapsed";
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,200..400,0..1,0&display=block">
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+</html>

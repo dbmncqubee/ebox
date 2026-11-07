@@ -1,0 +1,44 @@
+/* Вікно «Налаштування»: вибір теми картками, «Про програму». Решта — групи .pref-group (components/lists.css). */
+@layer components {
+  /* ---------- Вигляд → Тема: три картки з мініатюрою вікна (як «Вигляд» у GNOME) ---------- */
+  .theme-pick { @apply grid grid-cols-3 gap-3 max-sm:gap-2; }
+  /* обрана тема — зелений контур навколо всієї картки (мініатюра + назва); у самої мініатюри рамки немає */
+  .theme-pick__item {
+    @apply relative grid cursor-pointer gap-2.5 rounded-2xl p-2 pb-3 text-center outline-2 outline-transparent transition-colors hover-tint;
+    & input { @apply absolute inset-0 m-0 cursor-pointer opacity-0; }
+    &:has(input:checked) { @apply outline-clay-500; }
+    &:has(input:focus-visible) { @apply outline-offset-2; }
+  }
+  .theme-pick__pic { @apply relative block aspect-[16/10] overflow-hidden rounded-xl; }
+  /* «вікно» в мініатюрі: бічна панель і два рядки; «Як у системі» — світле й темне, розділені навскіс.
+     Зелена «кнопка» — окремий шар над обома половинами (розділювач її не перетинає) */
+  .theme-pick__win {
+    @apply absolute inset-0;
+    & i { @apply absolute inset-y-[12%] left-[7%] w-[22%] rounded-md; }
+    & b { @apply absolute right-[7%] left-[34%] h-[18%] rounded-md; }
+    & b:nth-of-type(1) { top: 12%; } & b:nth-of-type(2) { top: 37%; }
+  }
+  .theme-pick__win--light { background: var(--color-gray-100); & i, & b { background: #fff; box-shadow: 0 1px 2px rgb(19 19 21 / .08); } }
+  .theme-pick__win--dark {
+    background: var(--color-gray-900);
+    & i, & b { background: var(--color-gray-800); outline: 1px solid rgb(255 255 255 / .08); }
+  }
+  /* світла половина обрізана трохи за діагоналлю: під темною біля правого краю її немає (інакше на заокруглених
+     кутах просвічує біла облямівка), а шов по діагоналі все одно закритий */
+  .theme-pick__win--light:has(+ .theme-pick__win--dark) { clip-path: polygon(0 0, 63% 0, 39% 100%, 0 100%); }
+  .theme-pick__win--light + .theme-pick__win--dark { clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%); }
+  .theme-pick__accent { @apply absolute top-[62%] right-[30%] left-[34%] z-10 h-[18%] rounded-md bg-clay-500; }
+  .theme-pick__name { @apply inline-flex items-center justify-center gap-1.5 text-sm font-medium fg-soft; & .ms { @apply text-lg text-gray-400; } }
+  .theme-pick__item:has(input:checked) .theme-pick__name { @apply font-semibold fg; & .ms { @apply text-clay-600 dark:text-clay-400; } }
+
+  /* ---------- «Про програму»: картка з логотипом, версією і кнопкою оновлення ---------- */
+  .about {
+    @apply grid justify-items-center gap-2 rounded-2xl bg-gray-50 px-6 py-8 text-center dark:bg-white/[0.03];
+    & .brand { @apply text-xl; } & .brand__mark { @apply size-14; } & .btn { @apply mt-2; }
+  }
+  .about__version { @apply text-sm font-medium nums fg; }
+  .about__status { @apply flex max-w-md items-start justify-center gap-1.5 text-sm fg-muted;
+    & .ms { @apply mt-0.5 text-base text-green-600 dark:text-green-400; }
+    &.is-new .ms { @apply text-amber-600 dark:text-amber-300; } }
+  .about__copy { @apply text-center text-xs text-gray-400 dark:text-gray-500; }
+}

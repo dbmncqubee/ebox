@@ -1,0 +1,21 @@
+# Що НЕ відправляти на Railway командою `railway up`: серверу потрібні лише server/ (разом із уже зібраним сайтом
+# у server/public), shared/ і файли в корені. Сайт збирається на своєму комп'ютері (`npm run build:web`), тож папка web/
+# з її інструментами збирання на Railway не потрібна — завантаження й збирання значно швидші.
+# Шляхи з «/» на початку — лише від кореня проєкту.
+node_modules/
+/.git/
+/web/
+/desktop/
+/tools/
+/server/storage/
+/server/test/
+/server/.env
+*.md
+*.zip
+*.exe
+*.7z
+*.blockmap
+*.log
+*.bat
+/tools/audit.txt
+/marketing/

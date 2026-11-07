@@ -1,0 +1,15 @@
+{
+  "name": "ebox",
+  "private": true,
+  "type": "module",
+  "description": "EBox: сервер (server/), сайт (web/), програма для Windows (desktop/). Railway лише ставить залежності сервера й запускає його: сайт уже зібраний у server/public — див. DEPLOY.md.",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "build": "npm ci --prefix server --omit=dev",
+    "build:web": "npm ci --prefix web --include=dev && npm run build --prefix web",
+    "start": "node server/src/index.js"
+  },
+  "packageManager": "npm@10.9.2"
+}

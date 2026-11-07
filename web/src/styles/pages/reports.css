@@ -1,0 +1,19 @@
+/* Звіти. */
+@layer components {
+  /* ---------- Звіти ---------- */
+  .report-filters {
+    @apply flex flex-col gap-4;
+    & .segmented--links { @apply grid; }
+    & .segmented__option > span { @apply px-2; }
+    & .date-range { @apply h-auto flex-wrap justify-center py-1; }
+  }
+  .date-range { @apply inline-flex gap-x-1 pr-1 pl-3; &.is-active { @apply bg-clay-50/50 outline-clay-600 dark:bg-clay-500/10 dark:outline-clay-500; } }
+  .date-btn { @apply relative inline-flex; }
+  .date-btn__face {
+    @apply inline-flex h-8 cursor-pointer items-center gap-x-1.5 rounded-lg px-2 text-sm nums select-none fg;
+    @apply hover:bg-gray-900/[0.06] focus-visible:bg-gray-900/[0.06] focus-visible:outline-none dark:hover:bg-white/10 dark:focus-visible:bg-white/10;
+    & .ms { @apply text-gray-400; }
+  }
+  .date-btn__text.is-empty { @apply text-gray-400; }
+  .date-btn__native { @apply pointer-events-none absolute inset-0 size-full border-0 p-0 opacity-0; }
+}

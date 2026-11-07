@@ -1,0 +1,88 @@
+// Фільтри товарів (кнопка-іконка «Фільтри» на сторінці товарів): категорія, назва, ціна продажу від / до, дата додавання
+// від / до і сортування. Під панеллю — обрані фільтри «чіпами» з хрестиком (прибрати один) і «Скинути все».
+import { useState } from "react";
+import { t } from "../../lib/i18n.js";
+import { Modal, SelectField, TextField } from "../../ui/index.js";
+import { CategoryField } from "../../components/Categories.jsx";
+
+export const NO_FILTERS = { cat: "", name: "", price_from: "", price_to: "", date_from: "", date_to: "", sort: "" };
+const SORTS = ["", "name", "price_asc", "price_desc", "new", "old"];
+const SORT_ICON = { "": "tag", name: "sort_by_alpha", price_asc: "arrow_upward", price_desc: "arrow_downward", new: "schedule", old: "history" };
+const day = (s) => (s ? s.split("-").reverse().join(".") : "");
+
+// товарів у категорії разом з підкатегоріями (фільтр показує і їх)
+const totals = (list) => {
+  const n = Object.fromEntries(list.map((c) => [c.id, c.n]));
+  const parent = Object.fromEntries(list.map((c) => [c.id, c.parent_id]));
+  for (const c of list) for (let p = parent[c.id]; p; p = parent[p]) n[p] += c.n;
+  return n;
+};
+
+// скільки фільтрів обрано (бейдж на кнопці)
+export const filterCount = (f) => [f.cat, f.name?.trim(), f.price_from || f.price_to, f.date_from || f.date_to, f.sort].filter(Boolean).length;
+
+export function FiltersModal({ open, value, cats, onApply, onClose }) {
+  const [f, setF] = useState(value);
+  const [was, setWas] = useState(false);
+  if (open !== was) { setWas(open); if (open) setF(value); }
+  const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
+  return (
+    <Modal open={open} onClose={onClose} id="filters-products" className="modal--wide" title={t("flt.title")}
+      footer={<>
+        <button type="button" className="btn btn--text mr-auto" onClick={() => setF(NO_FILTERS)} disabled={!filterCount(f)}>
+          <span className="ms">filter_alt_off</span>{t("flt.reset")}</button>
+        <button type="button" className="btn" onClick={onClose}>{t("btn.cancel")}</button>
+        <button type="button" className="btn btn--primary" data-filters-apply onClick={() => onApply(f)}>{t("flt.apply")}</button>
+      </>}>
+      <div className="modal__body flt-grid">
+        {/* компактно (влазить і на низькому екрані): категорія й сортування поруч, далі назва, далі ціна й дата поруч */}
+        {cats.list?.length > 0 && <CategoryField cats={cats} value={f.cat} onChange={set("cat")} none={t("cat.all")} extra={[{ value: "none", label: t("cat.none") }]}
+          counts={totals(cats.list)} wideTo=".flt-grid" />}
+        <SelectField label={t("flt.sort")} value={f.sort} onChange={set("sort")}
+          options={SORTS.map((s) => ({ value: s, icon: SORT_ICON[s], label: t("flt.sort_" + (s || "default")) }))} />
+        <TextField label={t("flt.name")} placeholder={t("flt.name_hint")} value={f.name} maxLength={200} autoComplete="off" fieldClass="flt-grid__wide"
+          onChange={set("name")} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onApply(f); } }} />
+        <div className="field">
+          <span className="field__label">{t("flt.price")}</span>
+          <div className="flt-pair">
+            <TextField type="number" min="0" step="0.01" inputMode="decimal" placeholder={t("flt.from")} aria-label={t("flt.price_from")} value={f.price_from} onChange={set("price_from")} />
+            <TextField type="number" min="0" step="0.01" inputMode="decimal" placeholder={t("flt.to")} aria-label={t("flt.price_to")} value={f.price_to} onChange={set("price_to")} />
+          </div>
+        </div>
+        <div className="field">
+          <span className="field__label">{t("flt.date")}</span>
+          <div className="flt-pair">
+            <TextField type="date" aria-label={t("flt.date_from")} value={f.date_from} onChange={set("date_from")} />
+            <TextField type="date" aria-label={t("flt.date_to")} value={f.date_to} onChange={set("date_to")} />
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// Обрані фільтри під панеллю: кожен — чіп з хрестиком
+export function FilterChips({ value, cats, onChange }) {
+  const f = value;
+  const drop = (patch) => onChange({ ...f, ...patch });
+  const chips = [];
+  if (f.cat) chips.push(["cat", f.cat === "none" ? t("cat.none") : cats.path(f.cat) || t("cat.title"), { cat: "" }]);
+  if (f.name?.trim()) chips.push(["name", t("flt.chip_name", { v: f.name.trim() }), { name: "" }]);
+  const range = (k, a, b) => (a && b ? t(`flt.chip_${k}`, { from: a, to: b }) : a ? t(`flt.chip_${k}_from`, { v: a }) : t(`flt.chip_${k}_to`, { v: b }));
+  if (f.price_from || f.price_to) chips.push(["price", range("price", f.price_from, f.price_to), { price_from: "", price_to: "" }]);
+  if (f.date_from || f.date_to) chips.push(["date", range("date", day(f.date_from), day(f.date_to)), { date_from: "", date_to: "" }]);
+  if (f.sort) chips.push(["sort", t("flt.sort_" + f.sort), { sort: "" }]);
+  if (!chips.length) return null;
+  return (
+    <div className="filter-chips" data-filter-chips>
+      {chips.map(([k, label, patch]) => (
+        <span key={k} className="filter-chip">
+          <span className="ms" aria-hidden="true">{{ cat: "folder", name: "title", price: "payments", date: "calendar_month", sort: SORT_ICON[f.sort] }[k]}</span>
+          <span className="filter-chip__text">{label}</span>
+          <button type="button" className="filter-chip__x" aria-label={t("flt.remove")} title={t("flt.remove")} onClick={() => drop(patch)}><span className="ms">close</span></button>
+        </span>
+      ))}
+      {chips.length > 1 && <button type="button" className="btn btn--text btn--sm" onClick={() => onChange(NO_FILTERS)}>{t("flt.reset")}</button>}
+    </div>
+  );
+}

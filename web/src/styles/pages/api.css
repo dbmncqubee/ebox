@@ -1,0 +1,44 @@
+/* Налаштування магазину → «API»: ключі й довідка (ApiTab.jsx). */
+@layer components {
+  .api-tab { @apply grid gap-5; }
+  .api-tab__switch { @apply justify-self-start; }
+  .api-tab__note { @apply flex items-start gap-2 text-sm fg-muted; & .ms { @apply text-lg text-clay-600 dark:text-clay-400; } }
+
+  /* щойно створений ключ: показується один раз */
+
+  /* список ключів */
+  /* ключ — картка: назва, сам ключ (крапками) з кнопками «Скопіювати», «Показати», «Видалити» в один ряд, дати */
+  .api-keys { @apply grid gap-3; }
+  .api-key { @apply grid gap-3 rounded-2xl bg-clay-50/60 p-4 hairline dark:bg-clay-500/5; animation: pop-in .15s ease-out; }
+  .api-key__head { @apply flex min-w-0 items-center gap-2 title-sm; & .ms { @apply text-lg text-clay-600 dark:text-clay-400; } & b { @apply break-words; } }
+  .api-key__meta { @apply grid gap-1 text-xs/5 fg-muted; }
+  .api-key__old { @apply flex items-start gap-2 text-sm text-amber-800 dark:text-amber-300; & .ms { @apply text-lg; } }
+  .api-key__value { & pre { @apply py-3 pr-28 whitespace-nowrap; } & .api-code__tools { @apply top-1/2 bottom-auto -translate-y-1/2; } }
+  .api-code__tools .api-code__del { @apply hover:bg-red-500/20 hover:text-red-300; }
+
+  /* блок коду: темна плашка, мова — підписом угорі, «Скопіювати» праворуч */
+  .api-code { @apply relative min-w-0 overflow-hidden rounded-xl bg-gray-900 dark:bg-black/40 dark:ring-1 dark:ring-white/10;
+    & pre { @apply m-0 max-h-96 overflow-auto py-3 pr-12 pl-4 font-mono text-[13px]/6 whitespace-pre text-gray-100; }
+    & code { @apply font-mono; } }
+  .api-code__lang { @apply block border-b border-white/10 px-4 py-1.5 text-[11px] font-semibold tracking-wide text-gray-400 uppercase; }
+  .api-code__tools { @apply absolute right-1.5 bottom-1.5 flex gap-0.5;
+    & .icon-btn { @apply text-gray-400 hover:bg-white/10 hover:text-white; } }
+  /* довідка */
+  .api-doc { @apply grid gap-5 text-sm/6 fg-soft;
+    & code:not(pre code) { @apply rounded-md bg-gray-100 px-1.5 py-0.5 font-mono text-[12.5px] text-gray-800 dark:bg-white/10 dark:text-gray-100; } }
+  .api-doc__h { @apply mt-2 text-base font-semibold fg; }
+  .api-doc__intro { @apply grid gap-3; }
+  .api-steps { @apply grid gap-2.5; & li { @apply flex items-start gap-3; } & b { @apply fg; } }
+  .api-steps__n { @apply grid size-6 shrink-0 place-items-center rounded-full bg-clay-50 text-xs font-semibold nums text-clay-700 dark:bg-clay-500/15 dark:text-clay-300; }
+  .api-kv { @apply grid gap-x-6 gap-y-3 sm:grid-cols-[9rem_minmax(0,1fr)];
+    & dt { @apply font-semibold fg; } & dd { @apply min-w-0; } }
+  .api-ep { @apply grid gap-3 rounded-2xl p-4 hairline sm:p-5; scroll-margin-top: 1rem; }
+  .api-ep__head { @apply flex flex-wrap items-center gap-2; }
+  .api-ep__method { @apply rounded-md bg-green-100 px-2 py-0.5 font-mono text-xs font-bold text-green-800 dark:bg-green-500/15 dark:text-green-300; }
+  .api-ep .api-ep__path { @apply bg-transparent p-0 text-sm font-semibold fg; }
+  .api-ep__title { @apply title-sm text-base; }
+  .api-ep__resp { & summary { @apply flex cursor-pointer list-none items-center gap-2 font-medium fg; &::-webkit-details-marker { display: none; }
+      & .ms { @apply text-lg text-gray-400; } & .ms:last-child { @apply ml-auto transition-transform; } }
+    &[open] summary .ms:last-child { @apply rotate-180; }
+    &[open] summary { @apply mb-3; } }
+}

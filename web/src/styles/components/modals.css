@@ -1,0 +1,212 @@
+/* Вікна (<dialog>): шапка, вміст, кнопки, розміри; бічні вкладки; повноекранна галерея. */
+@layer components {
+  /* ---------- Вікна (<dialog>) ---------- */
+  .modal {
+    @apply m-auto w-[calc(100%-2rem)] max-w-lg overflow-visible border-0 bg-transparent p-0 fg;
+    max-height: none;
+    &::backdrop { @apply bg-gray-950/40; }
+    &[open] { animation: modal-in .18s cubic-bezier(.2, .8, .2, 1); }
+    &[open]::backdrop { animation: fade-in .18s ease-out; }
+    &.is-closing { animation: modal-out .12s ease-in forwards; }
+    &.is-closing::backdrop { animation: fade-out .12s ease-in forwards; }
+  }
+  .modal--sm { @apply max-w-sm; }
+  .modal--wide { @apply max-w-2xl; }
+  .modal--xl { @apply max-w-5xl; }
+  [data-theme=dark] .modal::backdrop { @apply bg-gray-950/70; }
+  /* лише телефон: на комп'ютері сторінка під вікном і так не гортається, а зміна overflow перераховувала б усю таблицю при кожному відкритті вікна */
+  @variant max-md { html:has(dialog.modal[open]) .page-scroll { @apply overflow-hidden; } }
+
+  .modal__panel {
+    @apply flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-3xl bg-white text-left shadow-xl shadow-gray-900/15 outline-1 -outline-offset-1 outline-gray-900/[0.07];
+    @apply dark:bg-gray-800 dark:shadow-black/50 dark:outline-white/10;
+  }
+  /* Фіксована висота: product-modal, xlsx-conflict-modal (внутрішня прокрутка через JS) */
+  /* Товар: ширший і вищий за звичайний fixed-modal */
+  /* «>» — лише сама панель цього вікна: вікно всередині нього (нова категорія) свого розміру */
+  .modal--product > .modal__panel { @apply h-[min(--spacing(200),calc(100dvh-2rem))]; }
+  /* Категорії товару: основна (поле з підписом), під нею — додаткові рядки «список + прибрати» і кнопка «Додати категорію» */
+  .product-cats { @apply gap-2; }
+  .product-cats__row { @apply flex items-center gap-2; & > .combo { @apply min-w-0 flex-1; } }
+  /* як «Додати характеристику» (.params__add) */
+  .product-cats__add { @apply justify-self-start; }
+  /* Варіанти у вікні товару: властивості, таблиця залишків */
+  .variants-box { @apply grid min-w-0 gap-6; }
+  .variants-box__add { @apply justify-self-start; }
+  .variants-box__title { @apply -mb-3 text-sm/6 font-semibold fg; }
+  .variants-empty { @apply mx-auto grid max-w-sm justify-items-center gap-2 py-12 text-center; & > b { @apply mt-2 text-sm/6 font-semibold fg; } & > p { @apply mb-3 text-sm fg-muted; } }
+  .variant-row { @apply flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-gray-50 dark:hover:bg-white/5; }
+  .variant-row__main { @apply flex min-w-0 flex-1 flex-col; & small { @apply text-xs fg-muted; } }
+  .variant-options { @apply grid min-w-0 gap-3; }
+  .variant-option { @apply grid min-w-0 gap-3 inset-box p-4; }
+  .variant-option__row { @apply flex flex-wrap items-end gap-3; & > .field { @apply min-w-40 flex-1; } & .field__error:empty { @apply hidden; } }
+  .variant-option__flags { @apply flex flex-wrap gap-x-6 gap-y-2; }
+  .variant-options__add { @apply justify-self-start; }
+  .variant-table-wrap { @apply overflow-x-auto inset-box p-3; }
+  .variant-table { @apply w-full border-separate border-spacing-1.5 text-sm; & th { @apply px-1 py-1 text-left font-medium whitespace-nowrap fg-soft; } & thead th:not(:first-child) { @apply text-center; } }
+  .variant-qty { @apply w-full min-w-16 text-center; }
+  .variant-link { @apply grid min-w-0 gap-3 inset-box p-4; }
+  .variant-link__row { @apply flex flex-wrap items-end gap-3; & > .field { @apply min-w-32 flex-1; } & .field__error:empty { @apply hidden; } }
+  .variant-link__found { @apply flex flex-col gap-1; }  /* Ширший варіант для store-edit-modal: max-w-2xl → max-w-3xl */
+  .modal--wide-lg { @apply max-w-3xl; }
+  /* Вікно з вкладками зліва (<SideNav>, як у налаштуваннях Claude): зліва пошук і вкладки на сірій підкладці,
+     справа шапка з назвою вкладки, вміст і кнопки. Висота стала — вікно не «стрибає» між вкладками.
+     Телефон: шапка → рядок вкладок-«таблеток» → вміст → кнопки (обгортка .modal__main розчиняється) */
+  .modal--side { @apply max-w-5xl; }
+  .modal__panel--side { @apply h-[min(--spacing(180),calc(100dvh-2rem))] md:flex-row; }
+  /* Вікно товару: розділи зліва; розділ — поля одне під одним; висота стала — вікно не «стрибає» між розділами */
+  .modal--side.modal--product { @apply max-w-4xl; }
+  .modal--side.modal--product > .modal__panel { @apply h-[min(--spacing(180),calc(100dvh-2rem))]; }
+  .product-tab { @apply grid min-w-0 content-start gap-6; &[hidden] { @apply hidden; } & > [hidden] { @apply hidden; } }
+  .product-tab--groups { @apply gap-8; }
+  /* назва розділу вже в шапці вікна — той самий підпис над єдиним блоком розділу не повторюємо */
+  .product-tab > .params > .field__label, .product-tab > .recipe > .setting__label { @apply sr-only; }
+  .modal__main { @apply flex min-h-0 min-w-0 flex-1 flex-col max-md:contents;
+    & > :not(.modal__header) { @apply max-md:order-2; } }
+  .modal__side {
+    @apply flex min-h-0 shrink-0 gap-3 border-b px-(--pad) py-3 max-md:order-1 max-md:items-center md:flex-col edge;
+    @apply md:w-56 md:border-r md:border-b-0 md:bg-gray-50 md:p-3 md:dark:bg-white/[0.02];
+  }
+  .side-nav__search { @apply shrink-0 max-md:hidden; }
+  .side-nav {
+    @apply -mx-1 flex min-h-0 min-w-0 flex-1 gap-1 overflow-x-auto px-1 md:mx-0 md:grid md:content-start md:gap-0.5 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain md:px-0;
+    scrollbar-width: none; &::-webkit-scrollbar { display: none; }
+  }
+  .side-nav__group {
+    @apply px-3 pt-4 pb-1 eyebrow max-md:hidden;
+    &:first-child { @apply pt-1; }
+  }
+  .side-nav__item {
+    @apply flex shrink-0 cursor-pointer items-center gap-x-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm/6 whitespace-nowrap focus-visible:-outline-offset-2 md:w-full md:whitespace-normal;
+    & > .ms { @apply text-[1.25rem]; }
+    &[aria-selected="true"] .side-nav__num { @apply bg-clay-500 text-white; }
+  }
+  .side-nav__label { @apply min-w-0; }
+  /* кроки допомоги: довга назва — до двох рядків, повністю вона є в шапці кроку */
+  .modal--help .side-nav__label { @apply line-clamp-2; }
+  /* знахідка всередині вкладки (пошук): рядок під вкладкою, з відступом */
+  .side-nav__hit {
+    @apply flex shrink-0 cursor-pointer items-center gap-x-2 rounded-lg py-1.5 pr-3 pl-6 text-left text-sm transition-colors md:w-full fg-muted;
+    @apply hover:text-gray-900 dark:hover:text-white hover-tint;
+    & .ms { @apply text-base text-gray-400; }
+  }
+  /* блок, до якого привів пошук, — коротко підсвічується */
+  .is-found { @apply rounded-sm; animation: found-flash 1.8s ease-out; }
+  @keyframes found-flash { 0%, 40% {
+    background: color-mix(in oklab, var(--color-clay-500) 9%, transparent);
+    box-shadow: 0 0 0 12px color-mix(in oklab, var(--color-clay-500) 9%, transparent), 0 0 0 13px color-mix(in oklab, var(--color-clay-500) 35%, transparent); } }
+  .side-nav__foot { @apply shrink-0 md:mt-auto md:border-t md:border-gray-200 md:pt-3 md:dark:border-white/10;
+    /* телефон: «Вийти» — іконкою в кінці рядка вкладок */
+    @variant max-md { & .side-nav__item { @apply size-10 justify-center p-0; } & .side-nav__label { @apply sr-only; } } }
+  .side-nav__item--danger { @apply text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-500/10 dark:hover:text-red-300;
+    & > .ms { @apply text-red-500 dark:text-red-400; } &:hover > .ms { @apply text-red-600 dark:text-red-300; } }
+  /* картка користувача вгорі панелі: фото, ПІБ, під ним логін */
+  .side-user {
+    @apply flex w-full cursor-pointer items-center gap-3 rounded-xl p-1.5 text-left transition-colors max-md:hidden;
+    @apply focus-visible:-outline-offset-2 hover-tint;
+  }
+  .side-user__body { @apply grid min-w-0; }
+  .side-user__name { @apply truncate text-sm/5 font-semibold fg; }
+  .side-user__sub, .member__email { @apply truncate text-xs/5 fg-muted; }
+
+  /* Вміст розділу налаштувань: блоки з заголовком, розділені тонкою лінією */
+  .set-loading { @apply grid place-items-center py-10; }
+  /* розділ налаштувань — групи одна під одною з однаковим простором (GTK PreferencesPage: 24–32px) */
+  .set-body, .modal--side .tabs__panel { @apply gap-8; }
+
+  .side-nav__num {
+    @apply -my-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-gray-900/[0.06] text-xs font-semibold nums fg-soft;
+    @apply dark:bg-white/10;
+  }
+  /* Повноекранна галерея фотографій */
+  .modal--gallery { @apply m-0 max-w-none w-screen; }
+  .modal--gallery > .modal__panel { @apply h-dvh max-h-dvh rounded-none outline-none dark:bg-gray-900; }
+
+  /* Сканер штрихкодів камерою (components/CameraScanner.jsx): на телефоні — на весь екран; відео, рамка, підпис результату */
+  .scan-modal { @apply max-w-lg max-sm:m-0 max-sm:max-w-none max-sm:w-screen; }
+  .scan-modal > .modal__panel { @apply max-sm:h-dvh max-sm:max-h-dvh max-sm:rounded-none; }
+  /* вміст — колонка на всю висоту (а не сітка .modal__scroll): відео займає все місце між шапкою й підписом */
+  .scan-modal .modal__scroll { @apply flex flex-col overflow-hidden p-0; }
+  .scan { @apply flex min-h-0 flex-1 flex-col; }
+  .scan__view { @apply relative aspect-[3/4] w-full overflow-hidden bg-black max-sm:aspect-auto max-sm:min-h-0 max-sm:flex-1; }
+  .scan__video { @apply absolute inset-0 size-full object-cover; }
+  .scan__frame {
+    @apply pointer-events-none absolute top-1/2 left-1/2 h-[38%] w-[78%] -translate-1/2 rounded-2xl;
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.38);
+    outline: 2px solid rgb(255 255 255 / 0.85);
+  }
+  .scan__line { @apply absolute inset-x-3 top-1/2 h-0.5 rounded-full bg-red-500/80; animation: scan-line 1.6s ease-in-out infinite alternate; }
+  @keyframes scan-line { from { transform: translateY(-1.5rem); } to { transform: translateY(1.5rem); } }
+  @media (prefers-reduced-motion: reduce) { .scan__line { animation: none; } }
+  .scan__note { @apply absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-sm text-white/90; & .ms { @apply text-3xl; } }
+  .scan__note--error { @apply text-red-200; }
+  .scan__result {
+    @apply flex min-h-14 shrink-0 items-center justify-center gap-2 px-(--pad) py-3 text-center text-sm fg-muted;
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    &.is-ok { @apply bg-green-50 font-medium text-green-800 dark:bg-green-500/15 dark:text-green-300; }
+    &.is-fail { @apply bg-red-50 font-medium text-red-800 dark:bg-red-500/15 dark:text-red-300; }
+    & .ms { @apply shrink-0 text-xl; }
+  }
+  .search__camera { @apply mr-1 shrink-0 text-gray-500 dark:text-gray-400; }
+
+  .modal__header {
+    @apply flex shrink-0 items-center justify-between gap-x-4 border-b p-(--pad) edge;
+  }
+  .modal__header .icon-btn { @apply -my-2 -mr-2; }   /* кнопка 40px не роздуває шапку: хрестик — рівно на --pad від країв */
+  .modal__header-actions { @apply flex items-center gap-x-2; }
+  .modal__title, .help__head { @apply text-base/6 font-semibold tracking-tight fg; }
+  .modal__sub { @apply mt-0.5 text-sm fg-muted; }
+  .modal__body, .tabs__panel, .ret-form { @apply grid min-w-0 grid-cols-1 gap-6; }
+  /* область прокрутки вікна (Modal у ui/Modal.jsx): усе між шапкою й кнопками */
+  .modal__scroll {
+    @apply grid min-h-0 flex-1 grid-cols-1 content-start gap-6 overflow-x-hidden overflow-y-auto overscroll-contain p-(--pad);
+    /* миша: місце під повзунок є завжди й входить у правий відступ — поля не стрибають між вкладками й стоять рівно над кнопками вікна */
+    @media (hover: hover) and (pointer: fine) { scrollbar-gutter: stable; padding-right: calc(var(--pad) - 14px); }
+  }
+  .modal__footer {
+    @apply flex shrink-0 flex-wrap items-center justify-end gap-3 border-t bg-white p-(--pad) dark:bg-gray-800 edge;
+  }
+  /* Кнопка «Фото» у footer — невеликий лівий відступ від «Зберегти» */
+  .modal__footer-photos { @apply mr-1; }
+  .product-info__text { @apply text-sm/6 whitespace-pre-line text-gray-700 dark:text-gray-300; }
+
+  /* ---------- Повноекранна галерея (modal--gallery) ---------- */
+  .gallery-panel { @apply flex flex-col; }
+  .gallery-panel__footer { @apply justify-start dark:bg-gray-900; & .btn--danger { @apply mr-0; } }
+  .gallery-panel__uploading { @apply flex items-center gap-x-1.5 text-sm fg-muted; }
+
+  .gallery {
+    @apply flex min-h-0 flex-1 flex-col;
+  }
+  .gallery__viewport {
+    /* фото — на тлі теми: у світлій біле, у темній темне */
+    @apply relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-white dark:bg-gray-950;
+  }
+  .gallery__slides { @apply contents; }
+  .gallery__slide {
+    @apply absolute inset-0 hidden items-center justify-center p-4;
+    &.is-active { @apply flex; }
+    & img { @apply max-h-full max-w-full object-contain select-none; }
+  }
+  .gallery__nav {
+    @apply absolute top-1/2 z-10 flex size-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white fg shadow-sm outline-1 -outline-offset-1 outline-gray-200 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay-500/50 dark:bg-gray-800 dark:outline-white/10 dark:hover:bg-gray-700;
+    & .ms { @apply text-2xl; }
+
+    &[hidden] { @apply hidden; }
+  }
+  .gallery__nav--prev { @apply left-3; }
+  .gallery__nav--next { @apply right-3; }
+  .gallery__counter {
+    @apply absolute bottom-4 left-1/2 -translate-x-1/2 rounded-lg bg-black/55 px-3 py-0.5 text-xs tabular-nums text-white;
+    &[hidden] { @apply hidden; }
+  }
+  .gallery__thumbs {
+    @apply flex shrink-0 gap-2 overflow-x-auto border-t bg-gray-50 px-4 py-3 edge dark:bg-gray-900;
+    &:empty { @apply hidden; }
+  }
+  .gallery__thumb {
+    @apply size-14 shrink-0 cursor-pointer overflow-hidden rounded-xl bg-white outline-1 -outline-offset-1 outline-gray-200 ring-2 ring-transparent transition-all hover:opacity-90 dark:outline-white/10;
+    &.is-active { @apply ring-clay-500; }
+    & img { @apply size-full object-cover; }
+  }
+}

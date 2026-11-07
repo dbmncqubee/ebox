@@ -1,0 +1,134 @@
+/* Списки-картки: рядок списку, рядок-вибір, коробки row / panel / note. */
+@layer components {
+  /* ---------- Списки-картки: рядок списку і рядок-вибір (одна висота, рамка, відступи) ---------- */
+  /* Списки рядків (row) — однаковий проміжок 8px */
+  .pick-list, .sub-plans, .bill-stores { @apply grid gap-2; }
+  .pick-list { &:empty, &[hidden] { @apply hidden; } }
+  .list-row, .pick-row, .set-row, .customer-card {
+    @apply flex w-full min-w-0 items-center gap-3 row-box p-3 text-left;
+  }
+  .list-row.is-current { @apply picked; }
+  .list-row__body, .pick-row__body, .sub-chip__body { @apply grid min-w-0 flex-1 gap-0.5; }
+  .list-row__title { @apply flex min-w-0 flex-wrap items-center gap-2 title-sm;
+    & > span:first-child { @apply truncate; } }
+  .list-row__meta { @apply flex items-center gap-1.5 text-xs fg-muted; & .ms { @apply text-sm; } }
+  .list-row__actions { @apply flex shrink-0 gap-1; }
+  .pick-row {
+    @apply relative cursor-pointer transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-clay-600 hover-tint;
+    @apply dark:focus-visible:outline-clay-500;
+    & input { @apply absolute inset-0 m-0 cursor-pointer opacity-0; }
+    &:has(input:focus-visible) { @apply outline-2 -outline-offset-2 outline-clay-600; }
+    &:has(input:checked), &.is-picked, &.is-current { @apply picked; }
+  }
+  .pick-row__body b { @apply text-sm font-medium break-words fg; }
+  .pick-row__body i { @apply flex items-start gap-x-1 text-sm break-words not-italic empty:hidden fg-muted;
+    & .ms { @apply mt-0.5 size-4 text-base; } }
+  .pick-row__check { @apply invisible shrink-0 text-xl text-clay-600 dark:text-clay-400; }
+  .pick-row:has(input:checked) .pick-row__check, .pick-row.is-picked .pick-row__check,
+  .pick-row.is-current .pick-row__check { @apply visible; }
+  .pick-row__chev { @apply shrink-0 text-gray-400; }
+  .pick-row--compact { & > .ms:first-of-type { @apply text-lg text-gray-400; } }
+  /* крапка стану: на зв'язку / не відповідає / немає */
+  .dot { @apply inline-block size-2 shrink-0 rounded-full bg-gray-300 dark:bg-gray-600; }
+  .dot--on { @apply bg-green-500; }
+  .dot--off { @apply bg-amber-500; }
+
+  /* Вкладена картка всередині вікна (форма терміналу, наявний товар) */
+  .sub-card { @apply grid gap-1 inset-box p-4; &[hidden] { @apply hidden; } }
+  /* Варіант із радіо (автопошук / вручну): тіло видно лише в обраного */
+  .option-box { @apply grid row-box rounded-2xl transition-colors;
+    &:has(.radio:checked) { @apply picked; }
+    &[hidden] { @apply hidden; } }
+  .option-box__head { @apply flex cursor-pointer items-center gap-3 p-4; }
+  .option-box--open .option-box__head { @apply cursor-default; }
+  .option-box__text { @apply grid min-w-0; & b { @apply title-sm; }
+    & i { @apply text-xs not-italic fg-muted; } }
+  .option-box__body { @apply grid gap-3 px-4 pb-4;
+    .option-box:not(.option-box--open):not(:has(.radio:checked)) & { @apply hidden; } }
+  .radio { @apply relative size-5 shrink-0 cursor-pointer appearance-none rounded-full border-2 border-gray-300 bg-white transition-colors focus-ring dark:border-gray-500 dark:bg-transparent;
+    &:checked { @apply border-clay-600 dark:border-clay-400; }
+    &:checked::after { content: ""; @apply absolute inset-[3px] rounded-full bg-clay-600 dark:bg-clay-400; } }
+  .term-status { @apply text-sm empty:hidden fg-soft;
+    &.is-ok { @apply text-green-700 dark:text-green-400; } &.is-err { @apply text-red-600 dark:text-red-400; } }
+
+  /* Очікування (оплата на терміналі, LiqPay): спінер, підпис, сума */
+  .spinner { @apply inline-block size-8 shrink-0 rounded-full border-3 border-gray-200 border-t-clay-600 dark:border-white/10 dark:border-t-clay-500;
+    animation: spin .8s linear infinite; }
+  .spinner--sm { @apply size-4 border-2; }
+  .wait { @apply flex flex-col items-center gap-2 py-8 text-center; &[hidden] { @apply hidden; } & .spinner { @apply mb-2; } }
+  .wait__title, .member-card__name, .bill-plan__name { @apply text-base font-semibold fg; }
+  .wait__amount { @apply text-3xl font-bold fg; }
+  .wait__msg { @apply text-sm font-medium text-clay-700 empty:hidden dark:text-clay-400; }
+  .wait .btn { @apply mt-2; }
+
+  /* EBox Link на цьому комп'ютері: стан, підключення, завантаження */
+  /* Панель «значок · назва й пояснення · кнопка» (EBox Link, ключ КЕП для ПРРО, стан підписки) — один компонент */
+  .link-box, .key-cta, .sub-state, .set-box, .bill-card-slot { @apply inset-box p-4; }
+  .link-box, .key-cta, .sub-state { @apply flex flex-wrap items-center gap-x-4 gap-y-3; }
+  .link-box { &[data-state="on"] .tile { @apply bg-green-50 text-green-600 dark:bg-green-500/10 dark:text-green-400; }
+    &[data-state="missing"] .tile { @apply bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-300; } }
+  .link-box__body, .key-cta__body { @apply grid min-w-48 flex-1 gap-1; }
+  .link-box__title, .key-cta__title, .sub-card__title { @apply break-words title-sm; }
+  /* другорядний текст: пояснення під назвою, підказки, лічильники */
+  .link-box__text, .key-cta__text, .wait__hint, .confirm__text, .wh-modal__count, .date-range__label { @apply text-sm fg-muted; }
+  .lbd__sub, .land-preview__store, .sub-state__note, .sub-plan__desc { @apply text-xs fg-muted; }
+  .place-row__body { @apply grid min-w-0 flex-1 gap-1; }
+  /* Кнопка «каса цього комп'ютера» у верхній панелі сторінки товарів */
+  .link-chip { @apply gap-2 px-3;
+    & > .ms { @apply text-clay-600 dark:text-clay-400; }
+    &[hidden] { @apply hidden; }
+    &.is-none { @apply bg-amber-50 text-amber-800 dark:bg-amber-400/10 dark:text-amber-200; & > .ms { @apply text-amber-600; } } }
+  .link-chip__term { @apply inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-clay-50 text-clay-700 dark:bg-clay-500/15 dark:text-clay-300;
+    & .ms { @apply text-base; }
+    &[hidden] { @apply hidden; }
+    &.is-off { @apply bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400; } }
+  /* Текстове посилання-дія (у картках і підказках) */
+  .link { @apply inline-flex w-fit cursor-pointer items-center gap-1 text-sm font-semibold text-clay-700 hover:underline dark:text-clay-400;
+    & .ms { @apply text-base; } }
+
+  /* ---------- Групи налаштувань (GTK / libadwaita: AdwPreferencesGroup + AdwActionRow) ----------
+     .pref-group — підпис групи і пояснення над рамкою; .pref-list — рядки в одній рамці з лініями між ними (boxed list);
+     .pref-row — рядок: значок · назва й пояснення · керування праворуч (перемикач, список, кнопка).
+     Рядок-перемикач (<label class="pref-row">) і рядок-посилання (<button class="pref-row pref-row--link">) клікаються цілком.
+     --stack — керування нижче назви на всю ширину (сегменти, повзунок). */
+  .pref-group { @apply grid min-w-0 content-start gap-3; &[hidden] { @apply hidden; } }
+  .pref-group__head { @apply flex min-w-0 items-end justify-between gap-3; }
+  .pref-group__title { @apply text-sm/6 font-semibold fg; }
+  .pref-group__hint { @apply text-sm fg-muted; }
+  .pref-group__body { @apply grid min-w-0 gap-3; }
+  .pref-list { @apply boxed; &:empty { @apply hidden; } }
+  .pref-row {
+    @apply flex min-h-14 w-full min-w-0 items-center gap-x-4 gap-y-3 px-4 py-3 text-left transition-colors;
+    &:is(label, button, a) { @apply cursor-pointer hover-tint focus-visible:-outline-offset-2; }
+    &:has(input:disabled) { @apply cursor-not-allowed opacity-60 hover:bg-transparent; }
+  }
+  .pref-row__icon {
+    @apply grid size-9 shrink-0 place-items-center rounded-lg bg-gray-100 text-gray-500 dark:bg-white/[0.06] dark:text-gray-300;
+    & .ms { @apply text-xl; }
+  }
+  .pref-row__body { @apply grid min-w-0 flex-1 gap-0.5; }
+  .pref-row__title { @apply text-sm/6 font-medium break-words fg; }
+  .pref-row__sub { @apply text-xs/5 break-words fg-muted; }
+  .pref-row__suffix { @apply flex shrink-0 items-center gap-2; & > .combo { @apply w-56 max-w-full; } }
+  .pref-row__chev { @apply shrink-0 text-xl text-gray-400; }
+  .pref-row--stack { @apply flex-wrap; & > .pref-row__suffix { @apply min-w-0 shrink basis-full; & > * { @apply min-w-0 flex-1; } } }
+  .pref-row--danger { & .pref-row__title { @apply text-red-600 dark:text-red-400; } & .pref-row__icon { @apply bg-red-50 text-red-500 dark:bg-red-500/10 dark:text-red-400; } }
+  .pref-row--note { @apply min-h-0 items-start gap-x-3 bg-gray-50 dark:bg-white/[0.03]; & > .ms { @apply mt-0.5 text-lg text-clay-600 dark:text-clay-400; } }
+  /* панель-заклик угорі вкладки (перенести дані, конструктор вигляду): світло-зелена, як промо-блоки LiqPay */
+  .key-cta--hero { @apply bg-clay-50 p-5 dark:bg-clay-500/10; & .tile { @apply bg-white dark:bg-clay-500/15; } }
+  .pref-row--accent .pref-row__icon { @apply bg-clay-50 text-clay-600 dark:bg-clay-500/15 dark:text-clay-300; }
+  @variant max-sm { .pref-row:not(.pref-row--switch) { @apply flex-wrap; } .pref-row:not(.pref-row--switch) > .pref-row__suffix { @apply basis-full justify-end; } }
+
+  /* Аватар с инициалами (Elements → Avatars) */
+  .avatar {
+    @apply inline-flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-500 text-lg font-medium text-white;
+    @apply dark:bg-gray-600;
+  }
+  .avatar--md { @apply size-10 text-sm; }
+  .avatar--sm { @apply size-6 text-xs; }
+  .avatar__img { @apply size-full object-cover; }
+  /* Налаштування → Обліковий запис: фото */
+  .avatar-edit { @apply flex flex-wrap items-center gap-x-6 gap-y-4; }
+  .avatar-edit__actions { @apply flex flex-wrap items-center gap-2; & label.btn { @apply cursor-pointer; &:has(input:focus-visible) { @apply outline-2 outline-offset-2 outline-clay-600; } } }
+  .avatar-edit__error { @apply basis-full empty:hidden; }
+}

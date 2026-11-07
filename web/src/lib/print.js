@@ -1,0 +1,65 @@
+// Друк: чек і етикетки. На кожному пристрої — свій спосіб для кожного виду:
+//   dialog — системне вікно друку (сайт у браузері — завжди так);
+//   direct — одразу на обраний принтер, без вікна (лише програма для ПК з підтримкою друку без вікна).
+// Сторінка збирається рівно під свій розмір (@page), тож у вікні друку лишається обрати принтер.
+import { desk } from "./desktop.js";
+import { local } from "./storage.js";
+
+export const canDirect = !!desk?.printers;               // програма вміє друкувати без вікна й знає принтери
+const KEY = "ebox:print";
+const defaults = () => ({ receipt: { mode: "dialog", printer: "" }, label: { mode: "dialog", printer: "" }, autoReceipt: false });
+
+export async function getPrintPrefs() {
+  if (desk?.settings) {
+    const s = await desk.settings.get().catch(() => null);
+    if (s?.print) return { ...defaults(), ...s.print };
+  }
+  return { ...defaults(), ...local.json(KEY, {}) };
+}
+export async function setPrintPrefs(patch) {
+  if (canDirect) return (await desk.settings.set({ print: patch })).print;
+  const next = { ...(await getPrintPrefs()), ...patch };
+  local.setJson(KEY, next);
+  return next;
+}
+export const listPrinters = () => (canDirect ? desk.printers().catch(() => []) : Promise.resolve([]));
+
+// kind — receipt | label; size — {width, height} у мм (height не задано — за вмістом). → Promise<{ok, error?}>
+export async function printDoc(kind, html, size = {}) {
+  const p = (await getPrintPrefs())[kind] || {};
+  if (desk?.print) {
+    const direct = canDirect && p.mode === "direct";
+    const r = await desk.print(html, { ...size, silent: direct, printer: direct ? p.printer : "" });
+    return r && typeof r === "object" && "ok" in r ? r : { ok: true };
+  }
+  return browserPrint(html);
+}
+
+function browserPrint(html) {
+  return new Promise((resolve) => {
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    document.body.append(frame);
+    const doc = frame.contentDocument;
+    doc.open(); doc.write(html); doc.close();
+    // чекаємо картинки (логотип) і шрифт Google (етикетка, чек), але не довше 3 с
+    const images = Promise.all([...doc.images].map((img) => (img.complete ? null : new Promise((res) => { img.onload = img.onerror = res; }))));
+    const fonts = doc.fonts ? doc.fonts.ready.catch(() => {}) : null;
+    Promise.race([Promise.all([images, fonts]), new Promise((res) => setTimeout(res, 3000))]).then(() => setTimeout(() => {
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+      window.focus();
+      resolve({ ok: true });
+      setTimeout(() => frame.remove(), 60000);
+    }, 150));
+  });
+}
+
+const pageHtml = (body, pageCss) => `<!doctype html><html><head><meta charset="utf-8"><title></title><style>${pageCss}
+html,body{margin:0;padding:0;background:#fff}</style></head><body>${body}</body></html>`;
+// Чек / службовий документ: ширина стрічки — з data-width (58, 80 або своя, мм)
+const receiptWidth = (html) => Number(/data-width="([\d.]+)"/.exec(html)?.[1]) || 58;
+export const printReceipt = (html) => {
+  const w = receiptWidth(html);
+  return printDoc("receipt", pageHtml(html, `@page{size:${w}mm auto;margin:0}`), { width: w });
+};

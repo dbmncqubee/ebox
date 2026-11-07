@@ -1,0 +1,65 @@
+/* =========================================================================
+   EBox — дизайн-система на Tailwind CSS v4 (стиль LiqPay).
+   ПРАВИЛА (кольори, відступи, компоненти GTK ↔ EBox, розташування) — DESIGN.md у корені проєкту.
+   -------------------------------------------------------------------------
+   Все размеры, отступы, радиусы, тени и цвета — только из стандартной шкалы
+   Tailwind (spacing ×0.25rem, text-sm/6, rounded-md/lg, shadow-xs/sm/lg/xl,
+   палитра gray + clay) по образцу Tailwind Plus Application UI.
+
+   Збирається разом із сайтом (Vite + @tailwindcss/vite): npm run build / npm run dev.
+   Файли: theme / utilities / base — основа; components/ — кнопки, поля, вікна, таблиця…; pages/ — окремі сторінки.
+   Порядок імпорту = порядок правил у шарі components (пізніший файл перекриває попередній).
+
+   Правило проекта: повторяющиеся элементы — ОДИН компонент (.btn, .field__input,
+   .card, .modal …). Разовая раскладка — утилитами прямо в шаблоне.
+   Кольори тексту, рамок і станів — лише через ролі нижче (fg, fg-muted, fg-soft, title-sm,
+   hover-tint, hairline, edge/edges, picked, nav-active), а не парою «світла + dark:» вручну.
+   Однакові правила — одним селектором через кому, а не копією.
+
+   Шкала EBox (одна для всіх елементів):
+     висота   — поля, списки, кнопки, кнопки-іконки: 40px (h-10) скрізь, різниться лише ширина;
+                32px (.btn--sm / .icon-btn--sm) — лише всередині поля й малі «чіпи» (суми, розміри);
+                кнопки дій у таблиці й на картці товару — однакові, 40px
+     радіус   — мале керування 8px (rounded-lg) · керування, рядки списків, підказки 12px (rounded-xl)
+                · панелі всередині вікон і карток 16px (rounded-2xl) · картки 20px (--radius-card) · вікна 24px (rounded-3xl)
+                · бейджі й плашки з текстом 8px (rounded-lg) · rounded-full — лише крапки, аватари, лічильники й перемикачі
+     відступи — ДВА токени: --gutter (між панелями й від краю вікна) і --pad (усередині картки, вікна, кошика) —
+                однакові зверху, знизу й з боків · вкладена панель p-4 · рядок списку p-3 · між блоками gap-6
+   Три вигляди «коробок» усередині вікна чи картки — і лише вони:
+     row      — рядок-об'єкт (шаблон, таблиця, термінал, сеанс, клієнт): біла з тонкою рамкою, rounded-xl, p-3
+     panel    — інформаційна панель (підсумки, стан, превью): сіра заливка без рамки, rounded-2xl, p-4
+     note     — повідомлення (note / alert): кольорова заливка, rounded-xl, p-4
+   Заголовки: сторінка 28px bold · вікно 18px semibold · розділ у вікні 16px semibold (section-title)
+     · назва рядка / картки 14px semibold (title-sm) · підпис групи в навігації — eyebrow
+   Кнопки: одна головна (зелена) на вікно чи панель — «зберегти / провести / додати»; решта — звичайні сірі.
+   На сірому фоні сторінки звичайні кнопки — білі (як картки), у білих вікнах і картках — сірі.
+   ========================================================================= */
+
+@import "tailwindcss";
+@import "./theme.css";
+@import "./utilities.css";
+@import "./base.css";
+@import "./components/icons.css";
+@import "./components/buttons.css";
+@import "./components/fields.css";
+@import "./components/badges.css";
+@import "./components/lists.css";
+@import "./components/shell.css";
+@import "./components/table.css";
+@import "./components/modals.css";
+@import "./pages/cart.css";
+@import "./pages/store-settings.css";
+@import "./pages/reports.css";
+@import "./pages/print.css";
+@import "./pages/table-designer.css";
+@import "./pages/account.css";
+@import "./components/toasts.css";
+@import "./pages/auth.css";
+@import "./pages/prro.css";
+@import "./pages/landing.css";
+@import "./pages/stock.css";
+@import "./components/misc.css";
+@import "./pages/online.css";
+@import "./pages/api.css";
+@import "./pages/settings.css";
+@import "./pages/help.css";

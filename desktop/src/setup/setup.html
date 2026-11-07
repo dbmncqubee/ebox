@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' file:; script-src 'unsafe-inline'; img-src data:; font-src file:">
+<title>EBox</title>
+<!-- Вікна встановлення програми в стилі сайту EBox (одна сторінка на всі випадки, стан приходить із setup.js / updater.js):
+       install   — інсталятор: папка, ярлики → копіювання з прогресом → «Готово»
+       update    — встановлення оновлення (EBox закрито, файли замінюються) → EBox відкривається знову
+       uninstall — видалення з ПК
+       download  — вікно оновлення в самій програмі: перевірка → завантаження (МБ, швидкість, %) → «Встановити зараз» -->
+<link rel="stylesheet" href="../base.css">
+<style>
+  /* Кольори, розміри й відступи — ті самі, що в EBox (shared/design/tokens.css, DESIGN.md):
+     вміст — на всю площу вікна, без проміжків від країв; усередині — --pad; кнопки й поля 40px, радіуси 8 / 10 / 12 px. */
+  :root { color-scheme: light dark; --bg: #f4f4f5; --card: #fff; --text: #0f0f11; --muted: #71717a; --soft-text: #52525b; --line: #e4e4e7;
+          --field: #fff; --btn: #fff; --btn-h: #fafafa; --panel: #fafafa;
+          --accent: #64a01f; --accent-h: #7ab72b; --accent-soft: #f3f9ea; --danger: #dc2626; --danger-h: #b91c1c; --danger-soft: #fef2f2;
+          --bar: #e4e4e7; --hover: rgb(23 25 29 / .06); --track: #d4d4d8;
+          --pad: 24px; --r-sm: 8px; --r: 10px; --r-panel: 12px; }
+  :root[data-theme="dark"] {
+    --bg: #0f0f11; --card: #18181b; --text: #fff; --muted: #a1a1aa; --soft-text: #d4d4d8; --line: rgb(255 255 255 / .1);
+    --field: rgb(255 255 255 / .04); --btn: rgb(255 255 255 / .05); --btn-h: rgb(255 255 255 / .1); --panel: rgb(255 255 255 / .04);
+    --accent: #7ab72b; --accent-h: #64a01f; --accent-soft: rgb(122 183 43 / .16); --danger-soft: rgb(239 68 68 / .15);
+    --bar: rgb(255 255 255 / .1); --hover: rgb(255 255 255 / .1); --track: #3f3f46;
+  }
+  body { display: flex; flex-direction: column; overflow: hidden; background: var(--card); color: var(--text);
+         font: 14px/1.5 "Inter", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; cursor: default; }
+
+  /* шапка вікна — лінією від вмісту; логотип на тому самому --pad від краю, що й вміст */
+  .head { display: flex; align-items: center; height: 48px; flex: none; border-bottom: 1px solid var(--line); -webkit-app-region: drag; }
+  .head .brand { display: flex; align-items: center; gap: 10px; padding: 0 var(--pad); font-weight: 600; flex: 1; min-width: 0; }
+  .head .brand small { font-weight: 500; color: var(--muted); font-size: 13px; }
+  .head .brand small::before { content: "·"; margin-right: 8px; }
+  .wbtn { width: 46px; height: 48px; border: 0; background: transparent; color: var(--text); display: grid; place-items: center; -webkit-app-region: no-drag; }
+  .wbtn svg { width: 16px; height: 16px; stroke-width: 1.4; }
+  .wbtn:hover { background: var(--hover); }
+  .wbtn.close:hover { background: #e81123; color: #fff; }
+  .wbtn:disabled { opacity: .35; background: transparent !important; color: var(--text) !important; }
+
+  /* вміст — на всю площу вікна; усередині — --pad з усіх боків */
+  .card { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  main { flex: 1; min-height: 0; position: relative; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; padding: var(--pad) var(--pad) 0; animation: in .25s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(6px); } }
+  .foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex: none; padding: var(--pad); border-top: 1px solid var(--line); }
+  .foot .note { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .hero { display: flex; gap: 16px; align-items: center; }
+  .logo { width: 48px; height: 48px; flex: none; }
+  .logo.sm { width: 24px; height: 24px; }
+  h1 { margin: 0 0 2px; font-size: 18px; line-height: 28px; font-weight: 600; }
+  p { margin: 0; color: var(--muted); }
+  .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding-bottom: var(--pad); }
+  .center p { max-width: 420px; }
+
+  /* кнопки — як .btn / .btn--primary / .btn--danger на сайті */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 16px; border: 0; border-radius: var(--r);
+         background: var(--btn); color: var(--text); font: inherit; font-weight: 500; white-space: nowrap; transition: background .15s;
+         box-shadow: inset 0 0 0 1px var(--line); }
+  .btn:hover { background: var(--btn-h); }
+  .btn--primary { background: var(--accent); color: #fff; box-shadow: none; }
+  .btn--primary:hover { background: var(--accent-h); }
+  .btn--danger { background: var(--danger); color: #fff; box-shadow: none; }
+  .btn--danger:hover { background: var(--danger-h); }
+  .btn--sm { height: 32px; padding: 0 12px; border-radius: var(--r-sm); }
+  .btn:disabled { opacity: .5; pointer-events: none; }
+  button:focus-visible, input:focus-visible + .track { outline: 2px solid #7ab72b; outline-offset: 2px; }
+
+  /* папка встановлення — поле як на сайті: підпис 14px, поле 40px, мала кнопка всередині (4px від країв) */
+  .field { display: grid; gap: 8px; margin-top: var(--pad); }
+  .label { font-size: 14px; line-height: 24px; font-weight: 500; color: var(--soft-text); }
+  .path { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px 0 12px; border-radius: var(--r); background: var(--field); box-shadow: inset 0 0 0 1px var(--line); }
+  .path svg { color: var(--muted); }
+  .path span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; user-select: text; }
+  .opts { display: grid; gap: 16px; margin-top: var(--pad); }
+  .sw { display: flex; align-items: center; gap: 12px; position: relative; }
+  .sw input { position: absolute; opacity: 0; pointer-events: none; }
+  /* перемикач як на сайті: кружок — справжнє коло (::after), рівні краї на будь-якому масштабі екрана */
+  .track { position: relative; width: 36px; height: 20px; border-radius: 9999px; background: var(--track); flex: none; transition: background-color .2s ease-in-out; }
+  .track::after { content: ""; position: absolute; top: 2px; bottom: 2px; left: 2px; aspect-ratio: 1; border-radius: 9999px; background: #fff;
+                  box-shadow: 0 1px 2px rgb(16 17 20 / .2), 0 0 0 .5px rgb(16 17 20 / .06); transition: transform .2s ease-in-out; }
+  .sw input:checked + .track { background: var(--accent); }
+  .sw input:checked + .track::after { transform: translateX(16px); }
+  .sw b { font-weight: 500; }
+  .sw i { display: block; font-style: normal; font-size: 13px; color: var(--muted); }
+  .sw.danger input:checked + .track { background: var(--danger); }
+
+  /* прогрес */
+  .pct { display: flex; align-items: baseline; gap: 4px; margin-top: var(--pad); font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .pct small { font-size: 20px; font-weight: 600; color: var(--muted); }
+  .bar { position: relative; height: 8px; margin-top: 12px; border-radius: 9999px; background: var(--bar); overflow: hidden; }
+  .bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 9999px; background: #64a01f; transition: width .25s linear; overflow: hidden; }
+  .bar i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .35), transparent);
+                  transform: translateX(-100%); animation: shine 1.6s ease-in-out infinite; }
+  .bar.busy i { width: 30% !important; animation: busy 1.2s ease-in-out infinite; }
+  @keyframes shine { to { transform: translateX(100%); } }
+  @keyframes busy { from { left: -30%; } to { left: 100%; } }
+  .stats { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .stats b { color: var(--text); font-weight: 600; }
+  .file { margin-top: 4px; height: 18px; font: 12px/18px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--muted); opacity: .8;
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* кроки — у сірій панелі внизу картки */
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: auto 0 var(--pad); padding: 12px 16px; border-radius: var(--r-panel); background: var(--panel); }
+  .step { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); min-width: 0; }
+  .step span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dot { width: 20px; height: 20px; flex: none; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--line); }
+  .dot svg { width: 12px; height: 12px; stroke-width: 3; }
+  .step.done { color: var(--text); }
+  .step.done .dot { border-color: var(--accent); background: var(--accent); color: #fff; }
+  .step.now { color: var(--text); font-weight: 600; }
+  .step.now .dot { border-color: var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* підсумок */
+  .badge { width: 64px; height: 64px; border-radius: var(--r-panel); display: grid; place-items: center; margin-bottom: 16px; background: var(--accent-soft); color: var(--accent);
+           animation: pop .4s cubic-bezier(.2, 1.4, .4, 1); }
+  .badge svg { width: 32px; height: 32px; stroke-width: 2.4; }
+  .badge.bad { background: var(--danger-soft); color: var(--danger); }
+  .badge.wait { background: transparent; }
+  @keyframes pop { from { transform: scale(.6); opacity: 0; } }
+  .spinner { width: 32px; height: 32px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+  .center .sw { margin-top: var(--pad); text-align: left; }
+  .err { margin-top: 12px; max-width: 460px; padding: 12px 16px; border-radius: var(--r-panel); background: var(--panel); font: 12px/1.5 ui-monospace, Consolas, monospace;
+         color: var(--muted); user-select: text; word-break: break-word; max-height: 74px; overflow: auto; }
+</style>
+</head>
+<body>
+  <header class="head">
+    <div class="brand">
+      <svg class="logo sm" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#7ab72b"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>
+      <span>EBox</span><small id="kind"></small>
+    </div>
+    <button type="button" class="wbtn" id="w-min" aria-label="Згорнути" title="Згорнути"><svg class="ic" viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button>
+    <button type="button" class="wbtn close" id="w-close" aria-label="Закрити" title="Закрити"><svg class="ic" viewBox="0 0 16 16"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+  </header>
+
+  <div class="card">
+  <main>
+    <!-- інсталятор: перший екран -->
+    <section class="screen" data-screen="welcome" hidden>
+      <div class="hero">
+        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#7ab72b"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>
+        <div>
+          <h1 id="w-title">Встановлення EBox</h1>
+          <p id="w-sub">Облік магазину, каса ПРРО й банківські термінали — у власному вікні на цьому комп'ютері.</p>
+        </div>
+      </div>
+      <div class="field">
+        <div class="label">Папка встановлення</div>
+        <div class="path">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <span id="dir"></span>
+          <button type="button" class="btn btn--sm" id="browse">Змінити…</button>
+        </div>
+      </div>
+      <div class="opts">
+        <label class="sw"><input type="checkbox" id="o-desktop" checked><span class="track"></span><span><b>Ярлик на робочому столі</b></span></label>
+        <label class="sw"><input type="checkbox" id="o-autostart" checked><span class="track"></span>
+          <span><b>Запускати разом з Windows</b><i>У треї, щоб каса й термінали були на зв'язку</i></span></label>
+      </div>
+    </section>
+
+    <!-- прогрес: копіювання / завантаження / видалення -->
+    <section class="screen" data-screen="progress" hidden>
+      <div class="hero">
+        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#7ab72b"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>
+        <div><h1 id="p-title"></h1><p id="p-sub"></p></div>
+      </div>
+      <div class="pct"><span id="p-num">0</span><small>%</small></div>
+      <div class="bar" id="p-bar"><i id="p-fill"></i></div>
+      <div class="stats"><span id="p-left"></span><span id="p-right"></span></div>
+      <div class="file" id="p-file"></div>
+      <div class="steps" id="p-steps"></div>
+    </section>
+
+    <!-- підсумок: готово / помилка / перевірка / готове оновлення / підтвердження видалення -->
+    <section class="screen" data-screen="message" hidden>
+      <div class="center">
+        <div class="badge" id="m-badge"></div>
+        <h1 id="m-title"></h1>
+        <p id="m-text"></p>
+        <div class="err" id="m-err" hidden></div>
+        <label class="sw" id="m-launch-row" hidden><input type="checkbox" id="m-launch" checked><span class="track"></span><span><b>Запустити EBox</b></span></label>
+        <label class="sw danger" id="m-wipe-row" hidden><input type="checkbox" id="m-wipe"><span class="track"></span>
+          <span><b>Видалити також налаштування цього ПК</b><i>Прив'язку до кас, банківські термінали й журнал програми</i></span></label>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span class="note" id="note"></span>
+    <button type="button" class="btn" id="b-second" hidden></button>
+    <button type="button" class="btn btn--primary" id="b-main" hidden></button>
+  </footer>
+  </div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const S = window.eboxSetup;
+  const q = new URLSearchParams(location.search);
+  document.documentElement.dataset.theme = q.get("theme") === "dark" ? "dark" : "light";
+
+  const ICON = {
+    check: '<svg class="ic" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    bad: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 7.5v6M12 17h.01"/></svg>',
+    down: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>',
+    trash: '<svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+    spin: '<div class="spinner"></div>',
+  };
+  const MB = (b) => (b / 1048576).toLocaleString("uk-UA", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const eta = (s) => (!isFinite(s) || s <= 0 ? "" : s < 60 ? `~${Math.max(1, Math.round(s))} с` : `~${Math.round(s / 60)} хв`);
+  const KIND = { install: "Встановлення", update: "Оновлення", uninstall: "Видалення", download: "Оновлення" };
+
+  let st = {};
+  function show(name) { for (const s of document.querySelectorAll("[data-screen]")) s.hidden = s.dataset.screen !== name; }
+  function btn(el, label, cls) {
+    el.hidden = !label;
+    if (!label) return;
+    el.textContent = label;
+    el.className = "btn" + (cls ? " btn--" + cls : "");
+    el.disabled = false;
+  }
+
+  function render(s) {
+    const prevScreen = st.screen, prevMode = st.mode;
+    st = s;
+    if (s.theme) document.documentElement.dataset.theme = s.theme;
+    $("kind").textContent = KIND[s.mode] || "";
+    $("w-close").disabled = !!s.locked;
+    $("note").textContent = s.note || "";
+    const screen = s.screen === "welcome" ? "welcome" : s.screen === "progress" ? "progress" : "message";
+    const fresh = prevScreen !== s.screen || prevMode !== s.mode;
+
+    if (screen === "welcome") {
+      $("w-title").textContent = s.title || "Встановлення EBox";
+      $("w-sub").textContent = s.sub || "";
+      $("dir").textContent = s.dir || "";
+      $("dir").title = s.dir || "";
+      if (fresh) { $("o-desktop").checked = s.options?.desktop !== false; $("o-autostart").checked = s.options?.autostart !== false; }
+      btn($("b-second"), "Скасувати");
+      btn($("b-main"), s.action || "Встановити", "primary");
+    }
+
+    if (screen === "progress") {
+      $("p-title").textContent = s.title || "";
+      $("p-sub").textContent = s.sub || "";
+      const pct = Math.max(0, Math.min(100, s.percent || 0));
+      $("p-num").textContent = Math.floor(pct);
+      $("p-bar").classList.toggle("busy", !!s.busy);
+      $("p-fill").style.width = pct + "%";
+      $("p-left").innerHTML = s.total ? `${s.verb || "Встановлено"} <b>${MB(s.done || 0)}</b> з ${MB(s.total)} МБ` : (s.left || "");
+      $("p-right").textContent = s.speed ? `${MB(s.speed)} МБ/с${eta((s.total - s.done) / s.speed) ? " · " + eta((s.total - s.done) / s.speed) : ""}`
+        : s.files ? `${s.files.done.toLocaleString("uk-UA")} з ${s.files.total.toLocaleString("uk-UA")} файлів` : "";
+      $("p-file").textContent = s.file || "";
+      const steps = s.steps || [];
+      $("p-steps").style.gridTemplateColumns = `repeat(${Math.max(1, steps.length)}, 1fr)`;
+      $("p-steps").innerHTML = steps.map((label, i) => {
+        const cls = i < s.step ? "done" : i === s.step ? "now" : "";
+        return `<div class="step ${cls}"><span class="dot">${i < s.step ? ICON.check : ""}</span><span title="${label}">${label}</span></div>`;
+      }).join("");
+      btn($("b-second"), s.cancel ? "Скасувати" : "");
+      btn($("b-main"), "");
+    }
+
+    if (screen === "message") {
+      const b = $("m-badge");
+      const kind = s.badge || "check";
+      b.className = "badge" + (kind === "bad" || kind === "trash" ? " bad" : kind === "spin" ? " wait" : "");
+      if (fresh || b.dataset.kind !== kind) { b.innerHTML = ICON[kind] || ICON.check; b.dataset.kind = kind; }
+      $("m-title").textContent = s.title || "";
+      $("m-text").textContent = s.text || "";
+      $("m-err").hidden = !s.error; $("m-err").textContent = s.error || "";
+      $("m-launch-row").hidden = !s.launchOption;
+      $("m-wipe-row").hidden = !s.wipeOption;
+      btn($("b-second"), s.second || "");
+      btn($("b-main"), s.main || "", s.mainKind || "primary");
+    }
+    if (fresh) show(screen);
+  }
+
+  $("w-min").onclick = () => S.act("minimize");
+  $("w-close").onclick = () => S.act("close", { launch: $("m-launch").checked });
+  $("browse").onclick = () => S.act("browse");
+  $("b-main").onclick = () => {
+    $("b-main").disabled = true;
+    S.act("main", { desktop: $("o-desktop").checked, autostart: $("o-autostart").checked, launch: $("m-launch").checked, wipe: $("m-wipe").checked });
+  };
+  $("b-second").onclick = () => S.act("second");
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !st.locked) S.act("close"); });
+  S.onState(render);
+  S.ready();
+</script>
+</body>
+</html>

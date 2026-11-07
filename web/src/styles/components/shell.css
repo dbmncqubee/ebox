@@ -1,0 +1,250 @@
+/* Каркас кабінету: бічна панель і дерево магазинів, верхня панель, сторінка; списки магазинів і складів; ширина панелі. */
+@layer components {
+  /* ---------- Каркас приложения (Application shells → Sidebar) ---------- */
+  /* Каркас: бічна панель щільно прилягає до країв вікна, без проміжків; її ширину тягнуть за край (lib/resize.js). */
+  .app { @apply grid min-h-dvh grid-cols-1 md:h-dvh md:grid-cols-[min(var(--sidebar-w,--spacing(64)),30vw)_minmax(0,1fr)] md:overflow-hidden xl:grid-cols-[min(var(--sidebar-w,--spacing(66)),30vw)_minmax(0,1fr)];
+    background-image: var(--glow-app); background-attachment: fixed;
+    /* без анімації ширини: на сотнях товарів кожен кадр анімації — повне перемальовування таблиці */ }
+
+  /* Телефон: панель унизу на всю ширину, щільно до країв. Комп'ютер: панель зліва на всю висоту вікна, лінією від сторінки. */
+  .sidebar {
+    @apply fixed inset-x-0 bottom-0 z-40 flex overflow-x-auto border-t bg-white p-1 edge dark:bg-gray-800;
+    padding-bottom: calc(--spacing(1) + env(safe-area-inset-bottom));
+    scrollbar-width: none;
+    @variant md {
+      @apply static inset-auto h-dvh flex-col gap-y-3 overflow-visible border-t-0 border-r p-3;
+    }
+  }
+  /* Верх бічної панелі: логотип (завжди), назва (лише в розгорнутій) і в кінці рядка — «згорнути панель».
+     Згорнута панель: логотип, під ним — «розгорнути панель», далі пункти меню */
+  /* логотип і «згорнути» — того ж розміру, що й пункти меню (2,75rem), без зсуву: у згорнутій панелі всі в одну колонку */
+  .sidebar__top { @apply hidden h-11 shrink-0 items-center justify-between gap-2 md:flex; }
+  .sidebar__brand { @apply flex h-11 min-w-0 items-center rounded-xl focus-ring; & .brand__mark { @apply size-11; } }
+  .sidebar__toggle { @apply size-11 text-gray-400 hover:text-gray-700 dark:hover:text-white hover-tint;
+    & .ms { @apply text-2xl; font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24; } }
+  .sidebar__toggle-open { @apply hidden; }
+
+  /* Згорнута панель (кнопка біля логотипа): лише іконки, без підписів; підказки — у title */
+  html[data-sidebar="collapsed"] {
+    @variant md {
+      & .app { grid-template-columns: --spacing(17) minmax(0, 1fr); }
+      & .sidebar { @apply items-center gap-y-3; }
+      /* логотип лишається рівно там, де був у розгорнутій панелі (той самий відступ зліва й згори) — не стрибає;
+         під ним — «розгорнути», далі пункти меню: відступи такі самі, як від логотипа до країв панелі (12px) */
+      & .sidebar__top { @apply h-auto flex-col items-center gap-3 self-stretch; }
+      & .sidebar__toggle-close { @apply hidden; }
+      & .sidebar__toggle-open { @apply inline; }
+      & .brand__name, & .nav-item__label, & .nav-tree__name { @apply hidden; }
+      & .sidebar__nav, & .sidebar__footer { @apply mx-0 w-full items-center; }
+      & .nav-item { @apply size-11 justify-center gap-0 p-0; }
+      & .nav-item--sub { @apply pl-0; }
+      & .nav-item__count { @apply absolute top-0 right-0 ml-0 grid; }
+      & .nav-item { @apply relative; }
+      & .nav-tree { @apply w-full justify-items-center; }
+      & .nav-tree__node { @apply hidden; }              /* назву/іконку магазину в згорнутій панелі не показуємо */
+      & .nav-tree { @apply mt-3 border-t border-gray-200 pt-3 dark:border-white/10; }
+      & .nav-tree__children { @apply justify-items-center pl-0; }
+      /* замість дерева — компактне меню значками */
+      & .sidebar__tree { @apply hidden; }
+      & .sidebar__nav--compact { @apply flex; }
+    }
+  }
+  /* у вузькій панелі місця під повзунок немає: гортається колесом, вбік не гортається взагалі */
+  .sidebar__nav { @apply contents md:flex md:min-h-0 md:flex-col md:justify-start md:gap-y-1 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain; scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+  .sidebar__footer {
+    @apply contents md:mt-auto md:flex md:flex-col md:gap-y-1 md:border-t md:pt-3 md:edge;
+  }
+
+  /* Пункти навігації — однакові в бічній панелі, дереві й вкладках вікна: колір, наведення, обраний */
+  .nav-item, .side-nav__item, .tree-row { @apply rounded-lg font-medium transition-colors fg-soft hover-tint hover:text-gray-900 dark:hover:text-white; }
+  :is(.nav-item, .side-nav__item, .tree-row__link) > .ms { @apply text-gray-400; }
+  :is(.nav-item, .side-nav__item):hover > .ms, .tree-row:hover .tree-row__link > .ms { @apply text-gray-700 dark:text-white; }
+  .nav-item.is-active, .side-nav__item[aria-selected="true"], .tree-row.is-active { @apply nav-active; }
+  .tree-row.is-active .tree-row__link > .ms { @apply text-clay-600 dark:text-clay-400; }
+  .nav-item {
+    @apply flex h-14 min-w-16 flex-1 shrink-0 cursor-pointer flex-col items-center justify-center gap-y-0.5 px-2 text-xs focus-ring;
+    & > .ms { @apply size-6 text-2xl; font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24; }
+    @variant md {
+      @apply h-auto min-w-0 flex-none flex-row justify-start gap-x-2.5 px-2.5 py-1.5 text-sm/6 font-medium;
+      & > .ms { @apply size-5 text-[1.25rem]; }
+    }
+  }
+  /* телефон: у нижній панелі лише іконки (підписи — для читалок і в підказці), щоб усі кнопки вміщались */
+  .nav-item__label { @apply max-w-full truncate max-md:sr-only; }
+  @variant max-md { .sidebar .nav-item { @apply h-12 min-w-11 px-1; } }
+  /* Підпункт дерева магазину: на десктопі — невеликий відступ ліворуч */
+  @variant md { .nav-item--sub { @apply pl-4; } }
+  /* лічильник: той самий кружечок у панелі (розгорнутій і згорнутій) і на вкладках кошика */
+  .nav-item__count, .tree-row__count { @apply ml-auto h-5 min-w-5 shrink-0 place-items-center rounded-full bg-clay-600 px-1.5 text-xs/5 font-medium text-white nums dark:bg-clay-500; }
+  .nav-item__count { @apply hidden md:grid; }
+  .tree-row__count { @apply grid; }
+
+  /* Дерево: Магазини → магазин → розділи магазину */
+  .nav-tree { @apply contents md:mt-5 md:grid md:gap-y-1; }
+  .nav-tree__node {
+    @apply hidden min-w-0 items-center gap-x-2 px-2 text-xs/6 font-semibold text-gray-400 md:flex;
+    & .ms { @apply size-4 text-base; }
+  }
+  .nav-tree__name { @apply truncate; }
+  .nav-tree__children { @apply contents md:grid md:gap-y-1; }
+  /* ---------- Дерево розгорнутої панелі (ПК): Магазини → магазин → розділи → Склади → склад → розділи ----------
+     Згорнута панель і телефон дерева не показують — там компактне меню (.sidebar__nav--compact) */
+  .sidebar__tree { @apply hidden md:flex md:min-h-0 md:flex-col md:gap-y-0.5 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain; }
+  @variant md { .sidebar__nav--compact { @apply hidden; } }
+  .tree-branch { @apply grid gap-y-0.5; }
+  .tree-children {
+    @apply ml-[11px] grid gap-y-0.5 border-l border-gray-200 pl-1 dark:border-white/10;
+  }
+  .tree-row { @apply flex min-w-0 items-center pl-1 text-sm/6; }
+  .tree-row__chev {
+    @apply flex size-6 shrink-0 items-center justify-center rounded-lg text-gray-400 focus-ring;
+    & .ms { @apply text-lg transition-transform duration-150; }
+    &:hover { @apply text-gray-700 dark:text-white; }
+    &.is-open .ms { @apply rotate-90; }
+  }
+  .tree-row__chev--leaf { @apply pointer-events-none; }
+  .tree-row__link {
+    @apply flex min-w-0 flex-1 items-center gap-x-2.5 rounded-lg py-1 pr-2.5 pl-1 focus-ring;
+    & > .ms { @apply size-5 shrink-0 text-xl; }
+  }
+  .tree-row__label { @apply truncate; }
+  /* гілка, в якій ми зараз (магазин, відкритий склад) — виділена текстом */
+  .tree-row.is-current { @apply font-semibold fg; & .tree-row__link > .ms { @apply text-gray-700 dark:text-gray-200; } }
+  /* відкрита сторінка — як активний пункт меню */
+
+
+  /* Правая часть */
+  /* одна колонка minmax(0,1fr): широка таблиця гортається у своїй рамці, а не розпирає сторінку
+     (інакше на телефоні сторінка ставала ширшою за екран і кнопки праворуч «зникали» за краєм) */
+  /* комп'ютер: знизу — постійний проміжок --gutter (як у бічної панелі й кошика): вміст гортається вище за нього,
+     а не впирається в край вікна */
+  .main { @apply grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] overflow-x-clip md:h-dvh md:overflow-hidden md:pb-(--gutter); }
+  .page-scroll {
+    /* overscroll-none — без «желе»: сторінка не пружинить і не розтягується на краях під час прокрутки */
+    @apply row-start-2 p-(--gutter) md:overflow-x-auto md:overflow-y-auto md:overscroll-none;
+    /* телефон: під сторінкою — місце для нижньої панелі (її висота 56px) */
+    padding-bottom: calc(3.5rem + var(--gutter) + env(safe-area-inset-bottom));
+    @variant md { padding-bottom: 0; }
+  }
+
+  /* Верхня панель сторінки: головна дія, пошук / вкладки, решта дій */
+  .toolbar-sticky {
+    /* колір — як у центральної (основної) частини сторінки */
+    /* відступ зверху = збоку = знизу = --gutter. Комп'ютер: сторінка гортається ПІД панеллю й обрізається на --gutter нижче кнопок —
+       тож закріплена шапка таблиці зупиняється з тим самим проміжком, а не впритул до кнопок */
+    @apply sticky top-0 z-30 flex shrink-0 items-center px-(--gutter) pt-(--gutter) pb-3 md:pb-(--gutter);
+    /* телефон: сторінка гортається під панеллю — «матове скло», крізь яке ледь видно вміст */
+    @apply bg-gray-100/80 backdrop-blur-md dark:bg-gray-900/80 dark:shadow-none;
+    /* комп'ютер: панель — окремий рядок над сторінкою, під неї нічого не заїжджає — прозора, щоб світло фону було суцільним */
+    @variant md { @apply bg-transparent backdrop-blur-none dark:bg-transparent; }
+    /* розкладка панелі залежить від ширини самої панелі (а не вікна): ширша ліва панель — кнопки лишаються в своїй колонці */
+    container: toolbar / inline-size;
+  }
+  .page-toolbar { @apply flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-3; }
+  /* Порядок панелі на всіх сторінках однаковий: головна дія (зелена) → пошук / вкладки → решта дій праворуч */
+  .page-toolbar .search { @apply order-last basis-full; }
+  @container toolbar (width >= 26rem) {
+    /* Кнопки панелі ніколи не переносяться й не міняють місця — звужується лише поле пошуку (до 6rem) */
+    .page-toolbar:has(> .search) { @apply flex-nowrap; }
+    .page-toolbar .search { @apply order-none max-w-md min-w-24 flex-1 basis-0; }
+    .page-toolbar:has(> .search) .toolbar__end { @apply flex-nowrap; }
+  }
+  /* вкладки в панелі на телефоні: окремим рядком на всю ширину, без значків — усі назви влазять */
+  @container toolbar (width < 34rem) {
+    .page-toolbar > .segmented { @apply basis-full auto-cols-fr; & .segmented__option > span { @apply px-2; & .ms { @apply hidden; } } }
+  }
+  .toolbar__end { @apply ml-auto flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-end gap-2; & > .segmented { @apply min-w-0 shrink-0; } & > .btn--primary { @apply order-last; } }
+  /* Широка панель: пошук — рівно по центру (кнопка зліва, дії справа). Бічні колонки рівні, але не вужчі
+     за свій вміст — довга кнопка чи перемикач не наїжджають на пошук. */
+  @container toolbar (width >= 56rem) {
+    .page-toolbar:has(> .search) {
+      display: grid;
+      grid-template-columns: minmax(max-content, 1fr) minmax(6rem, 28rem) minmax(max-content, 1fr);
+      & > * { grid-row: 1; grid-column: 1; justify-self: start; }
+      & > .search { grid-column: 2; justify-self: stretch; max-width: none; order: 0; }
+      & > .toolbar__end { grid-column: 3; justify-self: end; margin-left: 0; }
+    }
+    /* вкладки замість пошуку (Запаси: прихід / списання / інвентаризація) — так само рівно по центру */
+    .page-toolbar:has(> .segmented) {
+      display: grid;
+      grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+      & > * { grid-row: 1; grid-column: 1; justify-self: start; }
+      & > .segmented { grid-column: 2; }
+      & > .toolbar__end { grid-column: 3; justify-self: end; margin-left: 0; }
+    }
+  }
+
+  /* Панель сторінки товарів — один рядок: «Додати товар» ліворуч, пошук посередині (до 28rem), праворуч каса (ПК),
+     фільтри, вигляд і кошик. Тісно — пошук стискається; нічого не переноситься. */
+  .ptoolbar { @apply grid w-full min-w-0 items-center gap-3; grid-template-columns: minmax(max-content, 1fr) minmax(0, 28rem) minmax(max-content, 1fr); }
+  .ptoolbar__add { @apply justify-self-start; }
+  .ptoolbar__search { @apply min-w-0; }
+  .ptoolbar__end { @apply flex min-w-0 shrink-0 items-center justify-end gap-2; & .link-chip { @apply max-w-48; } }
+  /* телефон: пошук — другим рядком на всю ширину */
+  @container toolbar (width < 34rem) {
+    .ptoolbar { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "add end" "search search"; }
+    .ptoolbar__add { grid-area: add; } .ptoolbar__search { grid-area: search; } .ptoolbar__end { grid-area: end; }
+  }
+
+  /* Заголовок сторінки — лише привітання на сторінці «Магазини» (інші сторінки починаються одразу з таблиці) */
+  .page-header { @apply mb-(--gutter) flex min-w-0 items-center gap-4; & > .tile { @apply max-sm:hidden; } }
+  .page-header__title { @apply text-2xl/8 font-bold tracking-tight sm:truncate sm:text-[1.75rem]/9 fg; }
+  .page-header__sub { @apply mt-2 text-sm/6 fg-muted; }
+
+  /* Edge / WebView2 малює своє «око» в полі пароля — у нас власна кнопка, тож системне ховаємо (інакше два ока) */
+  input[type="password"]::-ms-reveal, input[type="password"]::-ms-clear { display: none; }
+  /* ПРРО без ключа КЕП: картка в стилі сайту — значок, пояснення, кнопка */
+  .key-cta__btn { @apply shrink-0; }
+
+  /* Пустое состояние (Feedback → Empty states) */
+  .empty { @apply mx-auto grid max-w-md justify-items-center py-12 text-center; &[hidden] { @apply hidden; } }
+  /* значок порожнього стану — у плашці акценту, як на головній */
+  .empty__icon { @apply grid size-16 place-items-center rounded-2xl bg-clay-50 text-4xl text-clay-600 dark:bg-clay-500/10 dark:text-clay-400; font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 40; }
+  .empty__title { @apply mt-2 title-sm; }
+  .empty__actions { @apply mt-4 flex flex-wrap justify-center gap-2; }
+  .empty--sm { @apply py-8; & .empty__title { @apply font-normal fg-muted; } }
+  /* короткий напис «нічого немає / нічого не знайдено» у списку */
+  /* порожній список / пошук без результатів (EmptyNote) — один на всю програму; big — посередині таблиці чи сітки карток */
+  .empty-note { @apply flex items-center gap-2 px-3 py-2 text-sm fg-muted; & .ms { @apply text-lg text-gray-400; } }
+  /* посередині таблиці: значок у плашці (як кнопки — квадрат із заокругленням) над текстом */
+  .empty-note--big { @apply flex-col justify-center gap-3 py-12 text-center;
+    & > .ms { @apply grid size-12 place-items-center rounded-xl bg-clay-50 text-2xl text-clay-600 dark:bg-clay-500/10 dark:text-clay-400; } }
+  .empty-note--box { @apply justify-center inset-box py-6; }
+
+  /* ---------- Списки магазинів і складів ---------- */
+  /* Список магазинів / складів: одна картка, рядок = зайти (посилання розтягнуте на весь рядок), праворуч — позначка й налаштування */
+  .place-list { @apply grid divide-y overflow-hidden edges; }
+  .place-row {
+    @apply relative flex items-center gap-4 px-(--gutter) py-4 transition-colors;
+    &:not(.place-row--empty):hover { @apply bg-gray-50 dark:bg-white/5; }
+    &:has(.place-row__name:focus-visible) { @apply outline-2 -outline-offset-2 outline-clay-600 dark:outline-clay-500; }
+    & > .tile { @apply shrink-0; }
+  }
+  .place-row__name {
+    @apply truncate text-sm/6 font-semibold focus-visible:outline-none fg;
+    &::after { content: ""; @apply absolute inset-0; }
+  }
+  .place-row__meta {
+    @apply flex min-w-0 flex-wrap gap-x-4 gap-y-0.5 text-sm fg-muted;
+    & > span { @apply flex min-w-0 items-center gap-1.5; & > span:last-child { @apply truncate; } }
+    & .ms { @apply text-base text-gray-400; }
+  }
+  .place-row__side { @apply relative z-10 flex shrink-0 items-center gap-2; & .role-badge { @apply max-sm:hidden; } }
+  .place-row__chev { @apply pointer-events-none text-xl text-gray-300 dark:text-gray-600; }
+  .place-row:hover .place-row__chev { @apply fg-muted; }
+  .place-row--empty { @apply justify-center py-10 text-sm fg-muted; & .ms { @apply text-lg text-gray-400; } }
+
+  /* ---------- Ширина бічної панелі: тягнути за край (lib/resize.js) ---------- */
+  /* змінні не успадковуються: інакше кожна зміна ширини перераховувала б стилі всіх рядків таблиці */
+@property --sidebar-w { syntax: "*"; inherits: false; }
+  .resize-handle { @apply absolute inset-y-0 z-20 hidden w-2 cursor-col-resize touch-none outline-none;
+    &::after { content: ""; @apply absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-transparent transition-colors delay-150; }
+    &:hover::after, &:focus-visible::after { @apply bg-clay-500/60; }
+    &:active::after { @apply bg-clay-500 delay-0; } }
+  @variant md {
+    .sidebar { @apply relative; }
+    .sidebar > .resize-handle { @apply block; right: -4px; }
+  }
+  /* поки тягнуть: прозорий шар на весь екран — курсор «↔» усюди, текст не виділяється */
+  .resize-shield { @apply fixed inset-0 z-[1000] cursor-col-resize select-none; }
+}

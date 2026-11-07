@@ -1,0 +1,94 @@
+/* Спільні ролі (утиліти), з яких зібрано компоненти: тексти, рамки, заливки, фокус. */
+/* ---------- Спільні частини, з яких зібрано компоненти ---------- */
+
+/* Поле: біле, тонка рамка й ледь помітна тінь; наведення — рамка темніша; у фокусі — зелена рамка й м'яке кільце 3px.
+   Однакове на білій картці й на сірому фоні сторінки. */
+@utility input-outline {
+  @apply bg-white shadow-xs outline-1 -outline-offset-1 outline-gray-200 transition-[outline-color,background-color,box-shadow];
+  @apply hover:outline-gray-300;
+  @apply dark:bg-white/[0.04] dark:shadow-none dark:outline-white/10 dark:hover:outline-white/20;
+}
+@utility input-focus {
+  @apply outline-clay-500 ring-3 ring-clay-500/20 hover:outline-clay-500 dark:outline-clay-500 dark:hover:outline-clay-500;
+}
+/* Текст у полі */
+@utility input-text {
+  @apply text-base text-gray-900 placeholder:text-gray-400 sm:text-sm/6;
+  @apply dark:text-white dark:placeholder:text-gray-500;
+}
+/* Поверхня картки: біла, тонка рамка й ледь помітна тінь; у темній — лише тонка світла рамка */
+@utility surface {
+  @apply rounded-(--radius-card) bg-white shadow-(--shadow-soft) outline-1 -outline-offset-1 outline-gray-900/[0.07];
+  @apply dark:bg-gray-800 dark:shadow-none dark:outline-white/[0.08];
+}
+/* Випадний список / меню */
+@utility popover {
+  @apply rounded-xl bg-white p-1 shadow-lg shadow-gray-900/10 outline-1 outline-gray-200;
+  @apply dark:bg-gray-800 dark:shadow-black/40 dark:-outline-offset-1 dark:outline-white/10;
+}
+/* Рамка фокусу для кнопок */
+@utility focus-ring {
+  @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-600;
+  @apply dark:focus-visible:outline-clay-500;
+}
+/* Бейдж — один розмір і форма для всіх позначок (статуси, ролі…) */
+@utility badge-base {
+  @apply inline-flex h-6 shrink-0 items-center gap-x-1 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap inset-ring;
+  & .ms { @apply size-4 text-base; }
+}
+/* Кольори позначок і плашок-іконок: однакові в усьому EBox */
+@utility tone-accent { @apply bg-clay-50 text-clay-700 inset-ring-clay-600/20 dark:bg-clay-500/10 dark:text-clay-300 dark:inset-ring-clay-400/25; }
+@utility tone-green { @apply bg-green-50 text-green-700 inset-ring-green-600/20 dark:bg-green-400/10 dark:text-green-400 dark:inset-ring-green-500/20; }
+@utility tone-red { @apply bg-red-50 text-red-700 inset-ring-red-600/10 dark:bg-red-400/10 dark:text-red-400 dark:inset-ring-red-400/20; }
+@utility tone-amber { @apply bg-amber-50 text-amber-800 inset-ring-amber-600/20 dark:bg-amber-400/10 dark:text-amber-300 dark:inset-ring-amber-400/20; }
+@utility tone-orange { @apply bg-orange-50 text-orange-700 inset-ring-orange-600/20 dark:bg-orange-400/10 dark:text-orange-400 dark:inset-ring-orange-400/20; }
+@utility tone-blue { @apply bg-blue-50 text-blue-700 inset-ring-blue-600/20 dark:bg-blue-400/10 dark:text-blue-300 dark:inset-ring-blue-400/20; }
+@utility tone-gray { @apply bg-gray-50 text-gray-600 inset-ring-gray-500/10 dark:bg-gray-400/10 dark:text-gray-400 dark:inset-ring-gray-400/20; }
+/* panel — вкладена сіра панель у вікні чи картці (налаштування, підсумки, стан, превью) */
+@utility inset-box {
+  @apply rounded-2xl bg-gray-50 dark:bg-white/5;
+}
+/* row — рядок-об'єкт у списку: біла коробка з тонкою рамкою (і на білому вікні, і на сірій панелі) */
+@utility row-box {
+  @apply rounded-xl bg-white outline-1 -outline-offset-1 outline-gray-200 dark:bg-white/[0.03] dark:outline-white/[0.08];
+}
+/* boxed list (GTK: .boxed-list) — список рядків в одній рамці з лініями між ними */
+@utility boxed {
+  @apply grid overflow-hidden rounded-2xl bg-white outline-1 -outline-offset-1 outline-gray-200 divide-y divide-gray-100;
+  @apply dark:bg-white/[0.03] dark:outline-white/[0.08] dark:divide-white/[0.06];
+}
+/* Полотно конструкторів (етикетка, чек, вигляд товарів): сіра підкладка в крапку, як міліметрівка */
+@utility designer-canvas {
+  @apply bg-gray-100 dark:bg-gray-950/60;
+  background-image: radial-gradient(circle, rgb(19 19 21 / .12) 1px, transparent 1.3px);
+  background-size: 16px 16px;
+  &:where([data-theme=dark] *) { background-image: radial-gradient(circle, rgb(255 255 255 / .08) 1px, transparent 1.3px); }
+}
+/* Заголовок розділу у вікні / картці */
+@utility section-title {
+  @apply flex min-w-0 items-center gap-x-2 text-base/7 font-semibold text-gray-900 dark:text-white;
+}
+/* Підпис групи великими літерами (бічні вкладки, конструктори, списки таблиць) */
+@utility eyebrow {
+  @apply text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400;
+}
+/* Ролі кольорів і станів — одні на весь EBox. Компоненти беруть їх, а не пари «світла / темна» вручну. */
+@utility fg { @apply text-gray-900 dark:text-white; }                 /* основний текст */
+@utility fg-soft { @apply text-gray-600 dark:text-gray-300; }         /* текст абзаців */
+@utility fg-muted { @apply text-gray-500 dark:text-gray-400; }        /* підписи, другорядне */
+@utility title-sm { @apply text-sm font-semibold fg; }                /* назва рядка, картки, блоку */
+@utility hover-tint { @apply hover:bg-gray-900/[0.06] dark:hover:bg-white/5; }   /* наведення на рядок / пункт */
+@utility hairline { @apply outline-1 -outline-offset-1 outline-gray-200 dark:outline-white/10; }   /* тонка рамка картки */
+@utility edge { @apply border-gray-200/80 dark:border-white/[0.08]; }  /* колір лінії-роздільника */
+@utility edges { @apply divide-gray-200/80 dark:divide-white/[0.08]; } /* роздільники між рядками списку */
+/* обрана картка (тариф, варіант, рядок-вибір) */
+@utility picked { @apply bg-clay-50/50 outline-2 -outline-offset-2 outline-clay-500 dark:bg-clay-500/10; }
+/* активний пункт меню, вкладки, шару */
+@utility nav-active {
+  @apply bg-clay-500/[0.12] font-medium text-clay-700 dark:bg-clay-500/15 dark:text-clay-300;
+  & > .ms { @apply text-clay-600 dark:text-clay-400; }
+}
+/* Числа в колонках не «пляшут» */
+@utility nums {
+  font-variant-numeric: tabular-nums;
+}

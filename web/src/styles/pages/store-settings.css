@@ -1,0 +1,32 @@
+/* Налаштування магазину: учасники, журнал. */
+@layer components {
+  /* ---------- Налаштування магазину: учасники, журнал ---------- */
+  .members { @apply max-h-[min(42vh,--spacing(90))] divide-y overflow-y-auto edges; }
+  .member { @apply flex items-center gap-x-4 py-4; }
+  .member__info, .session__info { @apply grid min-w-0 flex-1; }
+  .member__name { @apply text-sm/6 font-semibold break-words fg; }
+  .member__actions { @apply ml-auto flex items-center gap-x-1; }
+  .member-card { @apply flex items-center gap-x-4; & .avatar { @apply size-12 text-base; } }
+  .perm-list { @apply divide-y edges; }
+  .perm.switch { @apply flex w-full justify-between gap-x-6 py-4; }
+  .perm__text { @apply grid; }
+  .perm__title { @apply text-sm/6 font-medium fg; }
+  .perm__hint { @apply text-sm font-normal fg-muted; }
+
+  .logs { @apply max-h-[min(56vh,--spacing(128))] overflow-y-auto overscroll-contain; }
+  .log { @apply flex items-start gap-x-3 rounded-xl px-2 py-3 hover-tint; }
+  .log__body { @apply min-w-0; }
+  .log__text { @apply text-sm break-words fg; }
+  .log__meta { @apply mt-0.5 text-xs nums fg-muted; }
+
+  /* та сама картка як вибір (радіо всередині) — наприклад, вибір каси ПРРО */
+
+  /* вікно складу: вкладки «Склад» / «Магазини»; магазин — картка, клік підключає чи відключає */
+  .modal--wh { @apply max-w-3xl; & > .modal__panel--side { @apply h-[min(--spacing(132),calc(100dvh-2rem))]; } }
+  .wh-modal { @apply min-h-80 content-start; }
+  .wh-store { @apply cursor-pointer; & .tile { @apply shrink-0; } }
+  .wh-store:not(.is-current) .tile { @apply bg-gray-100 text-gray-400 dark:bg-white/5; }
+  .wh-store__state { @apply shrink-0 gap-1; & .ms { @apply text-base; } }
+  .wh-store:not(.is-current) .wh-store__state { @apply text-gray-500; }
+  .wh-store:not(.is-current):hover .wh-store__state { @apply tone-accent; }
+}
