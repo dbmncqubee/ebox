@@ -113,14 +113,10 @@
 
   /* конструктор чека: налаштування ліворуч, превью справа */
   .rcd { @apply grid min-h-0 flex-1 grid-cols-1 outline-none md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]; }
-  .rcd__settings { @apply grid min-h-0 auto-rows-max grid-cols-[minmax(0,1fr)] content-start gap-6 overflow-y-auto overscroll-contain p-(--pad);
-    /* вкладки «Блоки / Папір і шрифт» лишаються вгорі, поки колонка гортається */
-    /* доріжка переключателя напівпрозора — під нею підкладка кольору вікна, щоб блоки не просвічували при гортанні */
-    & > .segmented:first-child {
-      @apply sticky top-0 z-10 shadow-[0_0_0_12px_#fff] dark:shadow-[0_0_0_12px_var(--color-gray-800)];
-      background: linear-gradient(color-mix(in oklab, var(--color-gray-900) 5%, transparent) 0 0) #fff;
-      @variant dark { background: linear-gradient(color-mix(in oklab, #fff 6%, transparent) 0 0) var(--color-gray-800); }
-    } }
+  /* ліва колонка: вкладки «Блоки / Папір і шрифт» — нерухома шапка з лінією знизу (як шапка вікна), гортається лише вміст під нею */
+  .rcd__side { @apply flex min-h-0 flex-col; }
+  .rcd__tabs { @apply shrink-0 border-b px-(--pad) py-3 edge; }
+  .rcd__settings { @apply grid min-h-0 flex-1 auto-rows-max grid-cols-[minmax(0,1fr)] content-start gap-6 overflow-y-auto overscroll-contain p-(--pad); }
   .rcd__preview {
     @apply flex min-h-0 flex-col items-center gap-3 overflow-y-auto overscroll-contain p-6 designer-canvas md:border-l edge;
     & .receipt-paper { @apply shrink-0; }

@@ -138,9 +138,13 @@ export default function ReceiptDesigner({ open, storeId, shop, template, onClose
       )}>
       {tpl && (
         <div className="rcd" data-autofocus tabIndex={-1}>
-          <div className="rcd__settings">
+          {/* ліва колонка: вкладки — нерухома шапка, під нею гортається лише вміст */}
+          <div className="rcd__side">
+          <div className="rcd__tabs">
             <Segmented name="rcd-pane" value={pane} onChange={setPane} className="w-full" ariaLabel={t("rcd.title")}
               options={[{ value: "blocks", icon: "view_agenda", label: t("rcd.blocks") }, { value: "paper", icon: "receipt", label: t("rcd.pane_paper") }]} />
+          </div>
+          <div className="rcd__settings">
             {pane === "paper" && (<>
             <fieldset className="lbd__group">
               <legend className="lbd__legend">{t("rcd.paper")}</legend>
@@ -255,6 +259,7 @@ export default function ReceiptDesigner({ open, storeId, shop, template, onClose
               </div>
             </fieldset>
             )}
+          </div>
           </div>
           <section className="rcd__preview" aria-label={t("rcd.preview")} ref={preview}>
             <p className="lbd__sub">{t("rcd.preview")}</p>
