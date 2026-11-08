@@ -51,9 +51,9 @@
     }
   }
   /* у вузькій панелі місця під повзунок немає: гортається колесом, вбік не гортається взагалі */
-  .sidebar__nav { @apply contents md:flex md:min-h-0 md:flex-col md:justify-start md:gap-y-1 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain; scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+  .sidebar__nav { @apply contents md:flex md:min-h-0 md:flex-col md:justify-start md:gap-y-3 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain; scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
   .sidebar__footer {
-    @apply contents md:mt-auto md:flex md:flex-col md:gap-y-1 md:border-t md:pt-3 md:edge;
+    @apply contents md:mt-auto md:flex md:flex-col md:gap-y-3 md:border-t md:pt-3 md:edge;
   }
 
   /* Пункти навігації — однакові в бічній панелі, дереві й вкладках вікна: колір, наведення, обраний */
@@ -96,20 +96,20 @@
   .tree-row__count { @apply grid; }
 
   /* Дерево: Магазини → магазин → розділи магазину */
-  .nav-tree { @apply contents md:mt-5 md:grid md:gap-y-1; }
+  .nav-tree { @apply contents md:mt-5 md:grid md:gap-y-3; }
   .nav-tree__node {
     @apply hidden min-w-0 items-center gap-x-2 px-2 text-xs/6 font-semibold text-gray-400 md:flex;
     & .ms { @apply size-4 text-base; }
   }
   .nav-tree__name { @apply min-w-0 break-words; }
-  .nav-tree__children { @apply contents md:grid md:gap-y-1; }
+  .nav-tree__children { @apply contents md:grid md:gap-y-3; }
   /* ---------- Дерево розгорнутої панелі (ПК): Магазини → магазин → розділи → Склади → склад → розділи ----------
      Згорнута панель і телефон дерева не показують — там компактне меню (.sidebar__nav--compact) */
-  .sidebar__tree { @apply hidden md:flex md:min-h-0 md:flex-col md:gap-y-1 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain; }
+  .sidebar__tree { @apply hidden md:flex md:min-h-0 md:flex-col md:gap-y-3 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain; }
   @variant md { .sidebar__nav--compact { @apply hidden; } }
-  .tree-branch { @apply grid gap-y-1; }
+  .tree-branch { @apply grid gap-y-3; }
   .tree-children {
-    @apply ml-[11px] grid gap-y-1 border-l border-gray-200 pl-1 dark:border-white/10;
+    @apply ml-[11px] grid gap-y-3 border-l border-gray-200 pl-1 dark:border-white/10;
   }
   .tree-row { @apply flex min-w-0 items-center pl-1 text-sm/6; }
   .tree-row__chev {

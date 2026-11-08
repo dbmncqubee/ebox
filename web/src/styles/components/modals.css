@@ -55,7 +55,7 @@
   .modal--side { @apply max-w-5xl; }
   .modal__panel--side { @apply h-[min(--spacing(180),calc(100dvh-2rem))] md:flex-row; }
   /* Вікно товару: розділи зліва; розділ — поля одне під одним; висота стала — вікно не «стрибає» між розділами */
-  .modal--side.modal--product { @apply max-w-4xl; }
+  /* вікно товару — як інші вікна з розділами (1024px): кнопки виду товару (5 варіантів) влазять повністю */
   .modal--side.modal--product > .modal__panel { @apply h-[min(--spacing(180),calc(100dvh-2rem))]; }
   .product-tab { @apply grid min-w-0 content-start gap-6; &[hidden] { @apply hidden; } & > [hidden] { @apply hidden; } }
   .product-tab--groups { @apply gap-8; }
@@ -69,7 +69,7 @@
   }
   .side-nav__search { @apply shrink-0 max-md:hidden; }
   .side-nav {
-    @apply -mx-1 flex min-h-0 min-w-0 flex-1 gap-1 overflow-x-auto px-1 md:mx-0 md:grid md:content-start md:gap-1 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain md:px-0;
+    @apply -mx-1 flex min-h-0 min-w-0 flex-1 gap-3 overflow-x-auto px-1 md:mx-0 md:grid md:content-start md:gap-3 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain md:px-0;
     scrollbar-width: none; &::-webkit-scrollbar { display: none; }
   }
   .side-nav__group {

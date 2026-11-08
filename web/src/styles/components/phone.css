@@ -220,7 +220,7 @@
   .side-pick__count { @apply shrink-0 text-xs font-medium nums fg-muted; }
   .side-pick__chev.ms { @apply shrink-0 text-xl text-gray-500 dark:text-gray-400; }
   .side-sheet .modal__scroll { @apply gap-3; }
-  .side-sheet__list { @apply grid gap-1; }
+  .side-sheet__list { @apply grid gap-3; }
   .side-sheet__group { @apply px-3 pt-3 pb-1 eyebrow first:pt-0; }
   .side-sheet__item {
     @apply flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm font-medium fg-soft hover-tint focus-visible:-outline-offset-2;
@@ -234,7 +234,7 @@
 
 @layer components {
   /* низ списку вкладок: «Вийти», «Видалити магазин» — тими самими рядками, червоні, під лінією */
-  .side-sheet__foot { @apply grid gap-1 border-t pt-3 edge;
+  .side-sheet__foot { @apply grid gap-3 border-t pt-3 edge;
     & .side-nav__item { @apply min-h-10 w-full gap-3 px-3; } }
 }
 
