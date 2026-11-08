@@ -36,6 +36,7 @@ if (ORIGINS.some((o) => bare(o) === bare(location.origin))) {
     // офлайн-режим: {online, ready, queue, failed, syncing, error, last_sync}; onStatus — ще й event (синхронізовано тощо)
     offline: {
       status: invoke("desk:offline:status"),
+      journal: invoke("desk:offline:journal"),   // що зроблено без зв'язку: [{store, items:[{at, title, detail, status}]}]
       check: () => ipcRenderer.send("desk:offline:check"),
       onStatus: (cb) => listen("desk:offline", cb),
     },

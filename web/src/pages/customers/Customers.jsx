@@ -1,6 +1,5 @@
 // База клієнтів мережі (телефон — 10 цифр без +38, ПІБ одним полем) і бонусна програма мережі.
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { phoneDigits, phoneText } from "../../lib/format.js";
@@ -8,7 +7,6 @@ import { useApp } from "../../app/state.jsx";
 import { useTitle } from "../../app/Layout.jsx";
 import { Toolbar, useStore } from "../../app/StoreLayout.jsx";
 import { Modal, PhoneField, SearchInput, TextField } from "../../ui/index.js";
-import { BonusTab } from "../stores/settings/BonusTab.jsx";
 import { DataTable, actColumn } from "../../ui/DataTable.jsx";
 import { useReconnect } from "../../lib/net.js";
 import { useForm } from "../../lib/form.js";
@@ -16,13 +14,11 @@ import { useForm } from "../../lib/form.js";
 const MONEY = { type: "number", min: "0", step: "0.01", inputMode: "decimal" };
 
 export default function Customers() {
-  const { ctx, reload: reloadCtx, storeId } = useStore();
+  const { ctx, storeId } = useStore();
   const { toast } = useApp();
-  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [items, setItems] = useState([]);
   const [edit, setEdit] = useState(null);          // {c} — існуючий / {c:null} — новий
-  const [bonusOpen, setBonusOpen] = useState(false);
   const timer = useRef(null), query = useRef("");
   useTitle(t("customers.title"), ctx.store.name);
 
@@ -51,12 +47,6 @@ export default function Customers() {
           {can.add && <button type="button" className="btn btn--primary" data-customer-new onClick={() => setEdit({ c: null })}><span className="ms">person_add</span>{t("customers.add")}</button>}
           <SearchInput placeholder={t("customers.search")}
             onInput={(e) => { const v = e.currentTarget.value; clearTimeout(timer.current); timer.current = setTimeout(() => load(v), 200); }} />
-          <div className="toolbar__end">
-            {can.bonus && (
-              <button type="button" className={`icon-btn${data.bonus.enabled ? " is-active" : ""}`} data-modal-open="bonus-modal" aria-label={t("bonus.settings_btn")} title={t("bonus.settings_btn")}
-                onClick={() => (data.is_owner ? navigate(`/stores?settings=${storeId}&tab=bonus`) : setBonusOpen(true))}><span className="ms">loyalty</span></button>
-            )}
-          </div>
         </div>
       </Toolbar>
       <div className="page-scroll">
@@ -76,8 +66,6 @@ export default function Customers() {
         ]} />
       </div>
       <CustomerModal target={edit} onClose={() => setEdit(null)} base={base} can={can} onSaved={(d) => { apply(d); setEdit(null); }} />
-      {can.bonus && !data.is_owner && <BonusModal open={bonusOpen} onClose={() => setBonusOpen(false)} storeId={storeId} bonus={data.bonus}
-        onSaved={(b) => { setData((x) => ({ ...x, bonus: b })); reloadCtx(); }} />}
     </>
   );
 }
@@ -130,19 +118,6 @@ function CustomerModal({ target, onClose, base, can, onSaved }) {
         {can.balance && c && <TextField label={t("bonus.manual_value")} id="customer-bonus" {...MONEY} {...bind("bonus")} />}
       </div>
       <p className="field__error">{err}</p>
-    </Modal>
-  );
-}
-
-// Бонусна програма для учасника з правом «Бонуси»: власник налаштовує її в налаштуваннях магазину, а учаснику вони недоступні
-function BonusModal({ open, onClose, storeId, bonus, onSaved }) {
-  const save = useRef(null);
-  return (
-    <Modal open={open} onClose={onClose} id="bonus-modal" title={t("bonus.title")}
-      footer={<button type="button" className="btn btn--primary" onClick={async () => { if (await save.current?.()) onClose(); }}>{t("btn.save_short")}</button>}>
-      <div className="modal__body">
-        {open && <BonusTab storeId={storeId} saveRef={save} initial={bonus} onSaved={onSaved} />}
-      </div>
     </Modal>
   );
 }

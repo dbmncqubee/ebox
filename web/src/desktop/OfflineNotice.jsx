@@ -8,6 +8,7 @@ import { t } from "../lib/i18n.js";
 import { desk } from "../lib/desktop.js";
 import { reloadAll } from "../lib/net.js";
 import { useApp } from "../app/state.jsx";
+import { EmptyNote, Modal, PrefGroup, PrefRow, Spinner } from "../ui/index.js";
 
 const SHOW_MS = 6000;
 
@@ -71,18 +72,56 @@ export default function OfflineNotice() {
   );
 }
 
-// Значок у лівій панелі над «Допомогою»: немає зв'язку / відправляємо / не вдалося. Пояснення — у підказці.
+// Значок у лівій панелі над «Допомогою»: немає зв'язку / відправляємо / не вдалося. Натиснути — вікно «Без зв'язку»:
+// що саме й коли зроблено на цьому ПК без зв'язку (продажі, товари, документи запасів) і чи вже відправлено
 export function NetChip() {
   const s = useOffline();
+  const [open, setOpen] = useState(false);
   const st = stateOf(s);
-  if (!st) return null;
+  if (!st && !open) return null;
   const label = st === "down" ? t("offline.chip_down") : st === "error" ? t("offline.chip_error") : t("offline.chip_sync");
   const title = [st === "down" ? t("offline.banner") : st === "error" ? t("offline.sync_error", { error: s.error }) : t("offline.syncing"),
-    s.queue > 0 ? t("offline.queue", { n: s.queue }) : ""].filter(Boolean).join(" ");
+    s?.queue > 0 ? t("offline.queue", { n: s.queue }) : ""].filter(Boolean).join(" ");
   return (
-    <div className={`nav-item net-chip net-chip--${st}`} role="status" title={title} data-net-chip>
-      <span className={`ms${st === "sync" ? " is-spinning" : ""}`}>{st === "down" ? "cloud_off" : st === "error" ? "sync_problem" : "cloud_sync"}</span>
-      <span className="nav-item__label">{label}{s.queue > 0 && <i className="net-chip__n">{s.queue}</i>}</span>
-    </div>
+    <>
+      {st && (
+        <button type="button" className={`nav-item net-chip net-chip--${st}`} title={title} data-net-chip onClick={() => setOpen(true)}>
+          <span className={`ms${st === "sync" ? " is-spinning" : ""}`}>{st === "down" ? "cloud_off" : st === "error" ? "sync_problem" : "cloud_sync"}</span>
+          <span className="nav-item__label">{label}{s.queue > 0 && <i className="net-chip__n">{s.queue}</i>}</span>
+        </button>
+      )}
+      <OfflineJournal open={open} onClose={() => setOpen(false)} status={s} />
+    </>
+  );
+}
+
+const STATUS = { pending: ["schedule", "offline.j_pending"], failed: ["error", "offline.j_failed"], sent: ["cloud_done", "offline.j_sent"] };
+const KIND_ICON = { sale: "receipt_long", product: "add_box", edit: "edit", delete: "delete", stock: "inventory" };
+const when = (iso) => { try { return new Date(iso).toLocaleString("uk-UA", { dateStyle: "short", timeStyle: "short" }); } catch { return ""; } };
+function OfflineJournal({ open, onClose, status }) {
+  const [list, setList] = useState(null);
+  const off = desk?.offline;
+  useEffect(() => {
+    if (!open) return;
+    setList(null);
+    (off?.journal ? off.journal() : Promise.resolve(null)).then((l) => setList(Array.isArray(l) ? l : [])).catch(() => setList([]));
+  }, [open, off, status?.queue, status?.syncing]);
+  return (
+    <Modal open={open} onClose={onClose} id="offline-journal" title={t("offline.j_title")}
+      sub={status && !status.online ? t("offline.banner") : status?.queue ? t("offline.queue", { n: status.queue }) : t("offline.j_sub")}>
+      {list === null ? <Spinner /> : !off?.journal ? <p className="fg-muted">{t("offline.j_old")}</p> : !list.length ? <EmptyNote icon="cloud_done">{t("offline.j_empty")}</EmptyNote> : list.map((g) => (
+        <PrefGroup key={g.store_id} title={g.store}>
+          {g.items.map((it) => {
+            const [icon, word] = STATUS[it.status] || STATUS.pending;
+            return (
+              <PrefRow key={`${it.uid}-${it.status}`} icon={KIND_ICON[it.kind] || "history"} tone={it.status === "failed" ? "danger" : undefined} title={it.title}
+                sub={[when(it.at), it.detail, it.error].filter(Boolean).join(" · ")}>
+                <span className={`oj-status oj-status--${it.status}`}><span className="ms">{icon}</span>{t(word)}</span>
+              </PrefRow>
+            );
+          })}
+        </PrefGroup>
+      ))}
+    </Modal>
   );
 }

@@ -11,19 +11,24 @@ import { Toolbar, useStore } from "../../app/StoreLayout.jsx";
 import { Segmented } from "../../ui/index.js";
 import { DataTable, actColumn } from "../../ui/DataTable.jsx";
 import { useReconnect } from "../../lib/net.js";
-import { DocEditor } from "./DocEditor.jsx";
+import { DocEditor, readDraft, dropDraft } from "./DocEditor.jsx";
 import { DocView } from "./DocView.jsx";
 
 const KINDS = [["income", "add_box"], ["writeoff", "indeterminate_check_box"], ["inventory", "fact_check"]];
 
 export default function Stock() {
   const { ctx, storeId } = useStore();
-  const { toast } = useApp();
+  const { toast, confirm, closeConfirm } = useApp();
   const [params, setParams] = useSearchParams();
   const kind = KINDS.some(([k]) => k === params.get("tab")) ? params.get("tab") : "income";
   const [data, setData] = useState(null);
   const [editor, setEditor] = useState(false);
   const [view, setView] = useState(null);           // id документа
+  // незавершений документ цього виду (на цьому пристрої) — панель над журналом; відкриваємо редактор саме з ним
+  const [draft, setDraft] = useState(null);
+  useEffect(() => { if (!editor) setDraft(readDraft(storeId, kind)); }, [storeId, kind, editor]);
+  const dropIt = () => confirm({ title: t("doc.draft_drop"), text: t("doc.draft_drop_confirm"), okLabel: t("doc.draft_drop"), icon: "delete",
+    onOk: () => { closeConfirm(); dropDraft(storeId, kind); setDraft(null); } });
   useTitle(t("doc.title"), ctx.store.name);
 
   const load = async () => {
@@ -48,6 +53,17 @@ export default function Stock() {
       </Toolbar>
       <div className="page-scroll">
         <h1 className="sr-only">{t("doc.title")}</h1>
+        {draft && !editor && data?.can[kind] && (
+          <div className="doc-draft" data-doc-draft>
+            <span className="tile"><span className="ms">edit_note</span></span>
+            <span className="doc-draft__text"><b>{t("doc.draft_" + kind)}</b>
+              <i>{t("doc.draft_meta", { n: draft.rows.length, time: new Date(draft.at).toLocaleString("uk-UA", { dateStyle: "short", timeStyle: "short" }) })}</i></span>
+            <span className="doc-draft__acts">
+              <button type="button" className="btn btn--ghost" onClick={dropIt}><span className="ms">delete</span>{t("doc.draft_drop")}</button>
+              <button type="button" className="btn btn--primary" onClick={() => setEditor(true)}><span className="ms">play_arrow</span>{t("doc.draft_continue")}</button>
+            </span>
+          </div>
+        )}
         {data && (
           <DataTable label={t("doc.title")} rows={data.docs} empty={{ icon, text: t("doc.empty_" + kind) }} columns={[
             { key: "num", head: t("doc.col_number"), w: "4.5rem", render: (d) => <span className="dt-strong">{d.number}</span> },
@@ -72,7 +88,7 @@ export default function Stock() {
           ]} />
         )}
       </div>
-      {data && <DocEditor open={editor} kind={kind} data={data} ctx={ctx} storeId={storeId} onClose={() => setEditor(false)}
+      {data && <DocEditor open={editor} kind={kind} data={data} ctx={ctx} storeId={storeId} draft={draft} onClose={() => setEditor(false)}
         onSaved={(d) => { toast(d.message, "success"); setEditor(false); load(); }} />}
       <DocView id={view} storeId={storeId} onClose={() => setView(null)} />
     </>

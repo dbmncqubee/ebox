@@ -467,7 +467,8 @@ export class OfflineEngine {
       // новий товар без жодної операції — на сервер його й не відправляємо
       qd.ops = qd.ops.filter((o) => o !== create && !(o.kind === "edit" && o.product_id === pid));
       delete qd.temps[pid];
-    } else qd.ops.push({ uid: crypto.randomUUID(), kind: "delete", at: new Date().toISOString(), user_id: st.user.id, product_id: pid });
+    } else qd.ops.push({ uid: crypto.randomUUID(), kind: "delete", at: new Date().toISOString(), user_id: st.user.id, product_id: pid,
+      name: this.allRows(id).find((r) => r.id === pid)?.name || "" });   // назва — для журналу «що зроблено без зв'язку»
     this.m.saveQueue(id, qd);
     this.m.changed();
     return ok({ message: "Товар видалено (без зв'язку — на сервері видалиться сам)" });

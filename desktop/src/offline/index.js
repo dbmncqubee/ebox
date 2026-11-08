@@ -28,6 +28,19 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 // помилки, за яких запит точно не дійшов до сервера: продаж (POST) можна провести без зв'язку, дубля не буде
 const NOT_SENT = /ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|NAME_RESOLUTION_FAILED|CONNECTION_REFUSED|ADDRESS_UNREACHABLE|NETWORK_ACCESS_DENIED|PROXY_CONNECTION_FAILED|NETWORK_CHANGED|CONNECTION_FAILED)/;
 
+// Журнал «що зроблено без зв'язку» (вікно зі значка в лівій панелі): операція → що й коли, коротко
+const PAY = { cash: "готівка", card: "картка", mixed: "змішана" };
+const STOCK_KIND = { income: "Прихід", writeoff: "Списання", inventory: "Інвентаризація" };
+export function describeOp(op) {
+  const base = { uid: op.uid, at: op.at, kind: op.kind };
+  if (op.kind === "sale") return { ...base, title: `Продаж ${op.offline_number || ""}`.trim(), detail: `${op.total} ₴ · ${PAY[op.payment] || op.payment || ""} · позицій: ${(op.lines || []).length}` };
+  if (op.kind === "product") return { ...base, title: `Новий товар «${op.body?.name || "—"}»`, detail: op.body?.sale_price ? `ціна ${op.body.sale_price} ₴` : "" };
+  if (op.kind === "edit") return { ...base, title: `Зміна товару «${op.body?.name || op.product_id}»`, detail: op.qty_delta ? `кількість ${op.qty_delta > 0 ? "+" : ""}${op.qty_delta}` : "" };
+  if (op.kind === "delete") return { ...base, title: `Видалено товар «${op.name || op.product_id}»`, detail: "" };
+  if (op.kind === "stock") return { ...base, title: STOCK_KIND[op.body?.kind] || "Документ запасів", detail: `позицій: ${(op.body?.lines || []).length}${op.doc?.row?.total ? ` · ${op.doc.row.total}` : ""}` };
+  return { ...base, title: op.kind, detail: "" };
+}
+const JOURNAL_MAX = 200;
 const emptyQueue = () => ({ ops: [], failed: [], seq: 0, chain: null, temps: {}, pc: 9000 + crypto.randomInt(1000) });
 
 export class OfflineManager {
@@ -71,6 +84,24 @@ export class OfflineManager {
     return this.queues.get(id);
   }
   saveQueue(id, q) { this.queues.set(id, q); this.disk.write(`queue-${id}.json`, q); }
+  // що зроблено без зв'язку по всіх магазинах ПК: ще в черзі, не прийняті сервером і вже відправлені (останні JOURNAL_MAX)
+  journal() {
+    const names = new Map((this.cache["/api/stores"]?.stores || []).map((s) => [Number(s.id), s.name]));
+    return this.storeIds().map((id) => {
+      const q = this.queue(id);
+      const items = [
+        ...q.ops.map((o) => ({ ...describeOp(o), status: "pending", error: o.error || "" })),
+        ...q.failed.map((o) => ({ ...describeOp(o), status: "failed", error: o.error || "" })),
+        ...this.disk.read(`journal-${id}.json`, []),
+      ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      return { store_id: id, store: names.get(id) || `#${id}`, items };
+    }).filter((s) => s.items.length);
+  }
+  logSent(id, op) {
+    const list = this.disk.read(`journal-${id}.json`, []);
+    list.unshift({ ...describeOp(op), status: "sent", sent_at: new Date().toISOString() });
+    this.disk.write(`journal-${id}.json`, list.slice(0, JOURNAL_MAX));
+  }
   recent(id, uid) { return (this.recents.get(id) || []).find((o) => o.uid === uid) || null; }
   key(id) {
     const buf = this.disk.readBuf(`key-${id}.bin`);
@@ -315,6 +346,7 @@ export class OfflineManager {
             const op = q.ops[i];
             if (res.ok) {
               q.ops.splice(i, 1); sent++;
+              this.logSent(id, op);
               if (op.kind === "product") delete q.temps[op.temp_id];
               if (op.kind === "sale" || op.kind === "stock") this.recents.set(id, [op, ...(this.recents.get(id) || [])].slice(0, 50));
               for (const o of res.oversold || []) oversold.push(o.name);

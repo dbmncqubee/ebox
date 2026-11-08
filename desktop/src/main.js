@@ -375,6 +375,7 @@ function ipc() {
   });
   // офлайн-режим: стан черги й зв'язку; «сайт помітив, що сервер не відповідає — перевір зараз»
   ipcMain.handle("desk:offline:status", guard(() => offline.status()));
+  ipcMain.handle("desk:offline:journal", guardUi(() => offline.journal()));
   ipcMain.on("desk:offline:check", (e) => { if (fromSite(e.senderFrame)) offline.soon(); });
 }
 
