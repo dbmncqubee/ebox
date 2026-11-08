@@ -17,19 +17,29 @@ import { useReconnect } from "../../lib/net.js";
 const PERIODS = ["today", "week", "month", "all"];
 const PAY_ICON = { cash: "payments", card: "credit_card", mixed: "call_split" };
 const DOC_ICON = { open: "lock_open", z: "summarize", cash_in: "add_card", cash_out: "credit_card_off" };
+// що це за рядок: продаж, повернення або службовий документ ПРРО; тестовий режим — позначка «ТЕСТ» перед назвою
+const opOf = (r) => (r.type === "doc" ? [DOC_ICON[r.kind], t("prro.doc_" + r.kind)] : r.is_return ? ["assignment_return", t("reports.kind_return")] : ["shopping_bag", t("reports.kind_sale")]);
+const OpCell = ({ r }) => {
+  const [icon, label] = opOf(r);
+  return (
+    <span className={`op-cell${r.is_return ? " op-cell--return" : ""}`}>
+      {r.testing && <span className="prro-mode prro-mode--test">{t("prro.test_short")}</span>}
+      <span className="ms">{icon}</span><span className="op-cell__label">{label}</span>
+    </span>
+  );
+};
 
 // Колонки журналу: чеки й службові документи ПРРО (зміни, Z-звіти, службові внесення). Тісніше — дата, касир і
 // оплата переходять під номер, кількість і знижка ховаються
 const dash = <span className="fg-muted">—</span>;
 const reportColumns = (open) => [
-  { key: "num", head: t("reports.number"), w: "minmax(0, 1fr)", render: (r) => (r.type === "doc" ? <>
-    <span><span className="pay-badge"><span className="ms">{DOC_ICON[r.kind]}</span>{t("prro.doc_" + r.kind)}</span>
-      {r.testing && <span className="prro-mode prro-mode--test">{t("prro.test_short")}</span>}</span>
-    <span className="dt-sub">{t("reports.doc_fn", { fn: r.fn })}</span>
-  </> : <>
-    <span className="dt-strong">{r.number}{r.is_return && <span className="kind-badge"><span className="ms">assignment_return</span>{t("reports.kind_return")}</span>}</span>
-    {r.is_return && <span className="dt-sub">{t("reports.for_receipt", { number: r.parent })}</span>}
-  </>) },
+  { key: "op", head: t("reports.col_op"), w: "minmax(0, 1fr)", hide: 36, into: "num", render: (r) => <OpCell r={r} />, under: (r) => <OpCell r={r} /> },
+  { key: "num", head: t("reports.number"), w: "minmax(0, 1fr)", render: (r) => (r.type === "doc"
+    ? <span className="nums fg-muted">{t("reports.doc_fn", { fn: r.fn })}</span>
+    : <>
+      <span className="dt-strong nums">{r.number}</span>
+      {r.is_return && <span className="dt-sub">{t("reports.for_receipt", { number: r.parent })}</span>}
+    </>) },
   { key: "time", head: t("reports.datetime"), w: "9rem", hide: 40, into: "num", render: (r) => <span className="nums">{r.time}</span> },
   { key: "cashier", head: t("reports.cashier"), w: "minmax(0, 1fr)", hide: 52, into: "num", render: (r) => r.cashier },
   { key: "pay", head: t("reports.payment"), w: "minmax(0, 1fr)", hide: 46, into: "num", render: (r) => (r.type === "doc" ? dash

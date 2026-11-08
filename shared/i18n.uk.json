@@ -812,6 +812,8 @@
 "reports.from": "з",
 "reports.items": "Позицій",
 "reports.kind_return": "Повернення",
+"reports.kind_sale": "Продаж",
+"reports.col_op": "Операція",
 "reports.number": "№ чека",
 "reports.open": "Відкрити чек",
 "reports.payment": "Оплата",

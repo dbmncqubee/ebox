@@ -13,6 +13,9 @@
   .bonus-pill { @apply nums; }
   .bonus-pill--zero { @apply bg-transparent font-normal inset-ring-0 dark:bg-transparent fg-muted; }
   .pay-badge { @apply inline-flex items-center gap-x-1.5; & .ms { @apply text-gray-400; } }
+  /* журнал чеків, колонка «Операція»: [ТЕСТ] значок назва — в один ряд, по центру висоти рядка */
+  .op-cell { @apply inline-flex items-center gap-x-1.5 whitespace-nowrap; & .ms { @apply text-lg text-gray-400; } & .prro-mode { @apply mr-1; } }
+  .op-cell--return { @apply text-red-600 dark:text-red-400; & .ms { @apply text-red-500; } }
 
   /* ---------- Плашка з іконкою: один розмір і колір для всіх списків, карток і вікон ---------- */
   /* плашка — рівна світло-зелена заливка (як значки в кабінеті LiqPay) */

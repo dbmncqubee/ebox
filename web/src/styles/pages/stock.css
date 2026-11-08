@@ -51,6 +51,7 @@
   .product-card__desc { @apply line-clamp-2 break-words fg-muted; font-size: 0.86em; }
   .product-card__price { @apply mt-1 font-semibold nums fg; font-size: 1.29em; line-height: 1.4; & s { @apply ml-1 font-normal; font-size: 0.78em; } }
   .product-card__price + .product-card__buy { @apply -mt-1; }
+  .product-card__price--promo { @apply flex flex-wrap items-center gap-x-2 gap-y-1; & s { @apply ml-0; } & .promo-badge { @apply ml-0; } }
   .product-card__mpromo { @apply block font-medium text-red-600 dark:text-red-400; font-size: 0.6em; }
   .product-card__buy { @apply nums fg-muted; font-size: 0.86em; }
   .product-card__qty { @apply flex items-center gap-1 nums fg-soft; & > .ms { font-size: 1.15em; } }

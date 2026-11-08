@@ -103,6 +103,7 @@
   .dt-sub--promo { @apply text-red-600 dark:text-red-400; }
   /* акція: позначка «−10%» і нова ціна, стара — закреслена під нею */
   .dt-promo { @apply grid font-semibold fg; justify-items: inherit; & s { @apply font-normal; } }
+  .dt-promo__old { @apply inline-flex items-center gap-1.5 text-xs font-normal fg-muted; & .promo-badge { @apply ml-0; } }
   /* залишок нижче мінімуму — червоним, з позначкою (таблиця й картка товару) */
   .qty-low { @apply font-semibold text-red-600 dark:text-red-400; & .ms { @apply mr-0.5 align-[-3px] text-base; } }
   /* дані схованих колонок — рядочком під вмістом клітинки */

@@ -58,7 +58,8 @@ const FIELD = {
   desc: (r, c) => r.description && <p className={kl("product-card__desc", c)} title={r.description}>{r.description}</p>,
   params: (r, c) => paramsText(r) && <p className={kl("product-card__desc", c)} title={paramsText(r, "\n")}>{paramsText(r)}</p>,
   sale: (r, c) => (r.promo
-    ? <p className={kl("product-card__price", c)}><span className="promo-badge">{r.promo.badge}</span> {r.promo.price} <s className="fg-muted">{r.sale.uah}</s></p>
+    // акція: нова ціна, стара закреслена, позначка «−10%» — в один ряд, по центру висоти
+    ? <p className={kl("product-card__price product-card__price--promo", c)}><span>{r.promo.price}</span><s className="fg-muted">{r.sale.uah}</s><span className="promo-badge">{r.promo.badge}</span></p>
     : <p className={kl("product-card__price", c)}>{r.sale.uah}{r.label?.weighed && <span className="fg-muted"> / {r.unit_label}</span>}
       {r.market_promo && <span className="product-card__mpromo">{t("promo.market_line", r.market_promo)}</span>}</p>),
   buy: (r, c) => r.purchase && <p className={kl("product-card__buy", c)}>{t("view.purchase", { price: r.purchase.uah })}</p>,
@@ -235,9 +236,10 @@ export function productColumns({ cols, size = FONT_SIZES.def, canSell, sellLocke
       under: (r) => r.purchase && <span title={t("view.purchase_hint")}>{t("view.purchase_short", { price: r.purchase.uah })}</span> },
     sale: { head: t("product.sale_price"), render: (r) => (r.promo ? (
       // акція: нова ціна, стара — закреслена, позначка «−10%» і дата закінчення
+      // нова ціна, під нею — стара закреслена і поруч позначка «−10%» (по центру того ж рядка)
       <span className="dt-promo" title={until(r) ? t("promo.until", { date: until(r) }) : t("promo.title")}>
-        <span><span className="promo-badge">{r.promo.badge}</span> {r.promo.price}</span>
-        <span className="dt-sub"><s>{r.sale.uah}</s></span>
+        <span>{r.promo.price}</span>
+        <span className="dt-promo__old"><s>{r.sale.uah}</s><span className="promo-badge">{r.promo.badge}</span></span>
       </span>
     ) : <span className="dt-strong"><Money m={r.sale} />{r.market_promo && <span className="dt-sub dt-sub--promo">{t("promo.market_line", r.market_promo)}</span>}</span>) },
     // додаткова ціна: своя — сума; немає — «як основна»; тісно — під ціною продажу

@@ -329,7 +329,7 @@ get("/reports", async (req, res) => {
     return D(String(tt.Real?.Sum || 0)).minus(D(String(tt.Ret?.Sum || 0)));
   };
   const rows = [
-    ...receipts.map((rc) => ({ type: "receipt", at: rc.created_at, id: rc.id, number: rc.shown_number, fiscal: rc.fiscal, is_return: rc.is_return,
+    ...receipts.map((rc) => ({ type: "receipt", at: rc.created_at, id: rc.id, number: rc.shown_number, fiscal: rc.fiscal, is_return: rc.is_return, testing: rc.fiscal_testing,
       parent: rc.is_return ? parents.get(rc.parent_id) ?? "—" : null, time: rc.local, cashier: rc.cashier || "—", payment: rc.payment,
       cash: formatMoney(rc.cash_amount), card: formatMoney(rc.card_amount), items: rc.items.length,
       discount: (() => { const d = rc.items.reduce((a, it) => a + Number(it.discount || 0), 0); return d ? formatMoney(d) : null; })(),
