@@ -9,6 +9,7 @@ import { useApp } from "../../app/state.jsx";
 import { useTitle } from "../../app/Layout.jsx";
 import { Toolbar, useStore } from "../../app/StoreLayout.jsx";
 import { ShiftBar, UnfiscalBar, PrroCashModal, PrroTotalsModal } from "./PrroBar.jsx";
+import { usePhone } from "../../lib/phone.js";
 import { ProductModal } from "./ProductModal.jsx";
 import { PhotoGallery } from "./PhotoGallery.jsx";
 import { ProductInfoModal } from "./ProductInfoModal.jsx";
@@ -93,6 +94,9 @@ export default function Products() {
   const canAdd = !!ctx.can.product_add, canCost = !!ctx.can.see_cost;
   const sellLocked = ctx.prro.mode !== "off" && (!ctx.prro.shift || ctx.prro.shift.stale);
   const prroOn = canSell && ctx.prro.mode !== "off";
+  // ПК: зміна — у бічній панелі (app/ShiftNav.jsx); телефон (бічної панелі немає) — смугою над товарами
+  const phone = usePhone();
+  const shiftBar = prroOn && phone;
   const hasCats = cats.list?.length > 0;
   // категорії за номером — для колонки «Категорія» (новий об'єкт лише коли змінився список: рядки не перемальовуються)
   const catInfo = useMemo(() => new Map((cats.list || []).map((c) => [c.id, c])), [cats.list]);
@@ -276,7 +280,7 @@ export default function Products() {
   if (oldWh) return <Navigate to={`/warehouses/${oldWh}`} replace />;
   return (
     <>
-      <Toolbar stack={prroOn}>
+      <Toolbar stack={shiftBar}>
         {/* панель товарів — один рядок: «Додати товар» ліворуч, пошук посередині, праворуч каса (ПК) і кошик */}
         <div className="ptoolbar">
           {canAdd ? <button type="button" className="btn btn--primary ptoolbar__add" data-modal-open="product-modal" title={t("product.add")}
@@ -313,7 +317,7 @@ export default function Products() {
             })()}
           </div>
         </div>
-        {prroOn && <ShiftBar ctx={ctx} onChanged={reload} onReceipt={setReceipt} onCash={() => setCash(true)}
+        {shiftBar && <ShiftBar ctx={ctx} onChanged={reload} onReceipt={setReceipt} onCash={() => setCash(true)}
           onTotals={async () => { const d = await api.get(`/api/stores/${storeId}/prro/totals`); setTotals(d.ok ? d : { error: d.error }); }} />}
       </Toolbar>
 

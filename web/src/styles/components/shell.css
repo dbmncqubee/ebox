@@ -258,3 +258,37 @@
   .place-row--empty { @apply justify-center py-10 text-sm fg-muted; & .ms { @apply ico; } }
 
 }
+
+/* Зміна каси в бічній панелі (app/ShiftNav.jsx): кнопка «Відкрити зміну» або пункт відкритої зміни зі списком дій над ним */
+@layer components {
+  .shift-nav { @apply relative w-full; }
+  .shift-nav__open { @apply w-full justify-start gap-x-3 px-3; & .nav-item__label { @apply min-w-0 flex-1 truncate text-left whitespace-nowrap; } }
+  .shift-nav__btn { @apply w-full gap-x-2; & .nav-item__label { @apply min-w-0 flex-1 truncate text-left whitespace-nowrap; } }
+  /* крапка стану — по центру місця під значок (20px), як значки інших пунктів */
+  .shift-nav__dot { @apply mx-[5px] size-2.5 shrink-0 rounded-full bg-clay-500 ring-4 ring-clay-500/15; }
+  .nav-item.shift-nav__btn--stale { @apply fg-danger hover:text-red-700 dark:hover:text-red-300; & .shift-nav__dot { @apply bg-red-500 ring-red-500/15; } }
+  .shift-nav__chev { @apply ico shrink-0; }
+  .shift-nav__test { @apply badge-base h-5 shrink-0 px-1.5 text-[11px] tone-amber; }
+  .shift-nav__open .shift-nav__test { @apply bg-white/20 text-white inset-ring-white/30; }
+  /* список дій — над кнопкою, на всю ширину панелі */
+  /* ширше за панель (288px) — як будь-який спадний список, лягає поверх сторінки */
+  .shift-nav__menu { @apply absolute bottom-full left-0 z-50 mb-3 grid w-72 gap-1 p-2; }
+  .shift-nav__head { @apply grid gap-1 px-3 pt-2 pb-3; }
+  .shift-nav__cash { @apply mt-2 flex items-baseline justify-between gap-3 rounded-lg inset-box px-3 py-2;
+    & span { @apply text-xs fg-muted; } & b { @apply text-lg font-semibold whitespace-nowrap nums fg; } }
+  .shift-nav__item {
+    @apply flex h-10 w-full cursor-pointer items-center gap-x-3 rounded-lg px-3 text-left text-sm font-medium whitespace-nowrap fg-soft hover-tint focus-ring;
+    & .ms { @apply ico; }
+  }
+  .shift-nav__item--danger { @apply fg-danger; & .ms { @apply fg-danger; } }
+  .shift-nav__item--primary { @apply bg-clay-600 text-white hover:bg-clay-500; & .ms { @apply text-white; } }
+  /* згорнута панель: лише значок; список — праворуч від нього */
+  @variant md {
+    html[data-sidebar="collapsed"] {
+      & .shift-nav { @apply flex justify-center; }
+      & .shift-nav__open { @apply size-10 justify-center p-0; }
+      & .shift-nav__test, & .shift-nav__chev { @apply hidden; }
+      & .shift-nav__menu { @apply top-auto bottom-0 left-full mb-0 ml-3 w-64; }
+    }
+  }
+}
