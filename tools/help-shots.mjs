@@ -89,8 +89,8 @@ async function demoBridge() {
   class DemoBridge extends Bridge {
     info() { return { ...super.info(), device: "KASA-01" }; }
     static async auto(cfg) { return { ...cfg, driver: !cfg.driver || cfg.driver === "auto" ? "privat" : cfg.driver }; }
+    // auto() вище — і для pc_terminal_save / terminal_save: міст викликає this.constructor.auto
     async terminal_test(p) { return super.terminal_test({ cfg: { ...p.cfg, info: fake, driver: p.cfg?.driver === "auto" || !p.cfg?.driver ? "privat" : p.cfg.driver } }); }
-    async terminal_save(p) { return super.terminal_save({ ...p, cfg: { ...p.cfg, driver: !p.cfg?.driver || p.cfg.driver === "auto" ? "privat" : p.cfg.driver } }); }
     async terminal_merchants() { return { ok: true, items: [] }; }
     async probe() { return { ok: true, info: fake, tid: "S1AB0001" }; }
     async terminal_scan() { return { ok: true, networks: ["192.168.1.0/24"], items: [{ host: "192.168.1.50", port: 2000, driver: "privat", bank: "ПриватБанк", info: fake }] }; }
@@ -368,7 +368,7 @@ async function main() {
     await s.click("#category-modal [data-category-save]", 600);
     await s.click("#filters-products .cs-btn", 400);
     await s.click(s.pg.locator("#filters-products .cs-option").filter({ hasText: "Кава й чай" }), 300);
-    await s.pg.locator("#filters-products .field__input[type=number]").first().fill("50");
+    await s.pg.locator("#filters-products .combo__input[type=number]").first().fill("50");
     await s.click("#filters-products [data-filters-apply]", 800);
     await s.point("[data-filter-chips] .filter-chip__x"); await s.shot("cat-4");
     await s.click(s.pg.locator("[data-filter-chips] .btn--text"), 600);
@@ -696,7 +696,28 @@ async function main() {
     await s.click(s.pg.locator("#settings-modal").getByRole("tab", { name: /Друк/ }), 500);
     await s.point(s.pg.locator("#settings-modal label.segmented__option", { hasText: "Одразу на принтер" }).first()); await s.shot("print-4");
     await s.pg.keyboard.press("Escape"); await s.pg.waitForTimeout(300);
-    // каса: «Додати касу» → назва + «Це цей комп'ютер» → одразу термінали
+    // термінали — обладнання ПК, як принтери: «Налаштування» → «Термінали» → «Додати термінал» (автопошук; другий — вручну)
+    await s.click(s.pg.locator(".sidebar").getByRole("button", { name: /Налаштування/ }), 600);
+    await s.click(s.pg.locator("#settings-modal").getByRole("tab", { name: /Термінали/ }), 500);
+    const addTerm = s.pg.locator("#settings-modal").getByRole("button", { name: /Додати термінал/ });
+    await s.point(addTerm); await s.shot("term-1");
+    await s.click(addTerm, 400);
+    await s.click(s.pg.locator("#settings-modal").getByRole("button", { name: /Шукати термінали/ }), 900);
+    await s.click("#settings-modal .pick-list li.pick-row", 900);
+    await s.fill('#settings-modal input[id$="-tname"]', "PAX біля входу");
+    const saveTerm = s.pg.locator("#settings-modal").getByRole("button", { name: /Зберегти термінал/ });
+    await s.point(saveTerm); await s.shot("term-2");
+    await s.click(saveTerm, 1200);
+    await s.click(addTerm, 400);
+    await s.click("#settings-modal .option-box:nth-child(2) .option-box__head", 300);
+    await s.fill('#settings-modal input[id$="-host"]', "192.168.1.51");
+    await s.fill('#settings-modal input[id$="-tname"]', "PAX у залі");
+    await s.click(s.pg.locator("#settings-modal").getByRole("button", { name: /Перевірити зв'язок/ }).first(), 900);
+    await s.point(saveTerm); await s.shot("term-3");
+    await s.click(saveTerm, 1200);
+    await s.point(s.pg.locator("#settings-modal .pref-row").nth(1).getByRole("button", { name: /Змінити/ })); await s.shot("term-4");
+    await s.pg.keyboard.press("Escape"); await s.pg.waitForTimeout(300);
+    // каса: «Додати касу» → назва + «Це цей комп'ютер» → вікно каси: термінали ПК уже ввімкнено, зірочка — основний
     await s.go(`/stores?settings=${sid}&tab=tills`);
     await s.pg.waitForTimeout(600);
     const addTill = s.pg.locator("#store-edit-modal").getByRole("button", { name: /Додати касу/ });
@@ -705,21 +726,7 @@ async function main() {
     await s.fill("#till-name", "Каса біля входу");
     await s.point(s.pg.locator("#till-modal .modal__footer .btn--primary")); await s.shot("tills-2");
     await s.click(s.pg.locator("#till-modal .modal__footer .btn--primary"), 1500);
-    await s.click(s.pg.locator("#till-modal").getByRole("button", { name: /Шукати термінали/ }), 900);
-    await s.click("#till-modal .pick-list li.pick-row", 900);
-    await s.fill('#till-modal input[id$="-tname"]', "PAX біля входу");
-    const saveTerm = s.pg.locator("#till-modal").getByRole("button", { name: /Зберегти термінал/ });
-    await s.point(saveTerm); await s.shot("tills-3");
-    await s.click(saveTerm, 1200);
-    // другий термінал — вручну
-    await s.click(s.pg.locator("#till-modal").getByRole("button", { name: /Додати термінал/ }), 400);
-    await s.click("#till-modal .option-box:nth-child(2) .option-box__head", 300);
-    await s.fill('#till-modal input[id$="-host"]', "192.168.1.51");
-    await s.fill('#till-modal input[id$="-tname"]', "PAX у залі");
-    await s.click(s.pg.locator("#till-modal").getByRole("button", { name: /Перевірити зв'язок/ }).first(), 900);
-    await s.point(s.pg.locator("#till-modal").getByRole("button", { name: /Зберегти термінал/ })); await s.shot("tills-4");
-    await s.click(s.pg.locator("#till-modal").getByRole("button", { name: /Зберегти термінал/ }), 1200);
-    await s.point(s.pg.locator("#till-modal .list-row").nth(1).getByRole("button", { name: /основним/ })); await s.shot("tills-5");
+    await s.point(s.pg.locator("#till-modal .list-row").nth(1).getByRole("button", { name: /основним/ })); await s.shot("tills-3");
     await s.pg.keyboard.press("Escape"); await s.pg.waitForTimeout(300);
     await s.ctx.close();
 
@@ -823,6 +830,22 @@ async function main() {
     // 9. Продаж
     s = await Shots.open(browser);
     await s.ctx.addCookies(cookies);
+    // 9а. Зміна каси — у лівій панелі (ПРРО в тестовому режимі й стан зміни вигадані: у податкову нічого не йде)
+    let shiftState = null;
+    const ctxRoute = async (r) => {
+      const res = await r.fetch(); const j = await res.json();
+      j.prro = { ...(j.prro || {}), mode: "test", testing: true, unfiscal: 0, shift: shiftState };
+      await r.fulfill({ response: res, body: JSON.stringify(j) });
+    };
+    await s.pg.route(`**/api/stores/${sid}/ctx`, ctxRoute);
+    await s.go(`/stores/${sid}`);
+    await s.point(".shift-nav__open"); await s.shot("shift-1");
+    shiftState = { opened: "09:00", opened_by: "Ковальчук О.", cash: 1500, stale: false };
+    await s.pg.evaluate(() => window.dispatchEvent(new Event("ebox:ctx-reload"))); await s.pg.waitForTimeout(800);
+    await s.click(".shift-nav__btn", 500);
+    await s.point(s.pg.locator(".shift-nav__item").first()); await s.shot("shift-2");
+    await s.pg.keyboard.press("Escape"); await s.pg.waitForTimeout(300);
+    await s.pg.unroute(`**/api/stores/${sid}/ctx`, ctxRoute);
     await s.go(`/stores/${sid}`);
     // кошик — вікно: спершу товари (кнопкою з візком у рядку), число на кнопці кошика, потім відкрити його
     const coffee = s.pg.locator("[data-product-id]").filter({ hasText: "Кава мелена" }).locator("[data-add-to-cart]");
@@ -863,7 +886,7 @@ async function main() {
     if (cust) await s.api("POST", `/api/stores/${sid}/customers/${cust.id}`, { phone: "0671234567", name: "Шевченко Ірина", note: "Постійна покупниця", bonus: "84.50" });
     await s.go(`/stores/${sid}/customers`);
     await s.point("[data-customer-new]"); await s.shot("cust-1");
-    await s.click('[data-modal-open="bonus-modal"]', 900);
+    await s.go(`/stores?settings=${sid}&tab=bonus`);
     await s.pg.waitForSelector("#store-edit-modal [data-bonus-enabled]");
     await s.point('#store-edit-modal .modal__footer [type="submit"]'); await s.shot("cust-2");
     await s.pg.keyboard.press("Escape"); await s.pg.waitForTimeout(400);

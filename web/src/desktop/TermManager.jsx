@@ -151,7 +151,7 @@ function TermForm({ prefix, initial, known, onSave, onCancel, title }) {
     if (res && !res.ok) setStatus(say(res.error, false));
   };
   return (
-    <div className="sub-card">
+    <div className="sub-card gap-4">
       <p className="sub-card__title">{title}</p>
       <div className="grid gap-4">
         <TextField ref={nameRef} label={t("ws.term_name")} id={`${prefix}-tname`} maxLength={40} autoComplete="off" placeholder={t("ws.term_name_ph")}
