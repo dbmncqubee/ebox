@@ -1,13 +1,14 @@
 // Звіти: підсумки за період, історія чеків і службових документів ПРРО, пошук чека за номером, повернення.
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { money as fmtMoney, qty as fmtQty } from "../../lib/format.js";
 import { useApp } from "../../app/state.jsx";
 import { useTitle } from "../../app/Layout.jsx";
 import { Toolbar, useStore } from "../../app/StoreLayout.jsx";
-import { Field, Modal } from "../../ui/index.js";
+import { Field, Modal, Segmented } from "../../ui/index.js";
+import { DateFields } from "../products/ProductFilters.jsx";
 import { DataTable, actColumn } from "../../ui/DataTable.jsx";
 import { ReceiptModal } from "../../components/print/Receipt.jsx";
 import { useDesk } from "../../desktop/Desk.jsx";
@@ -123,7 +124,7 @@ export default function Reports() {
         )}
       </div>
       <ReceiptModal url={receipt} storeId={storeId} onClose={() => setReceipt(null)} />
-      {data.can_reports && <FiltersModal open={filters} onClose={() => setFilters(false)} data={data} storeId={storeId} go={go} />}
+      {data.can_reports && <FiltersModal open={filters} onClose={() => setFilters(false)} data={data} go={go} />}
       {data.can_returns && <ReturnModal open={ret} onClose={() => setRet(false)} storeId={storeId} desk={desk}
         onDone={(d) => { setRet(false); toast(d.message, "success"); if (d.warning) toast(d.warning, "error"); setReceipt(d.receipt_url); load(); }} />}
       {data.can_returns && deskModals}
@@ -131,52 +132,35 @@ export default function Reports() {
   );
 }
 
-// Кнопка з датою; системне поле сховане під нею і потрібне лише для календаря
-function DateBtn({ label, value, onChange, min, max, inputRef }) {
-  const [y, m, d] = (value || "").split("-");
-  const open = () => { try { inputRef.current.showPicker(); } catch { inputRef.current.focus(); inputRef.current.click(); } };
+// Фільтри звіту — того ж вигляду, що й фільтри товарів: період або свої дати «з / по», знизу «Скинути» й «Показати».
+// Нічого не застосовується, доки не натиснули «Показати».
+function FiltersModal({ open, onClose, data, go }) {
+  const cur = () => (data.q ? { period: "today", from: "", to: "" }
+    : data.period === "custom" ? { period: "custom", from: data.from || "", to: data.to || "" } : { period: data.period, from: "", to: "" });
+  const [f, setF] = useState(cur);
+  const [was, setWas] = useState(false);
+  if (open !== was) { setWas(open); if (open) setF(cur()); }
+  // період і свої дати — одне з двох: обрали період — дати порожні; ввели дату — період «свій»
+  const pick = (p) => setF({ period: p, from: "", to: "" });
+  const date = (k) => (v) => setF((x) => {
+    const n = { ...x, [k]: v };
+    return n.from || n.to ? { ...n, period: "custom" } : { ...n, period: "today" };
+  });
+  const apply = () => (f.period === "custom" ? go({ period: "custom", from: f.from || f.to, to: f.to || data.today || f.from }) : go({ period: f.period }));
+  const isDefault = f.period === "today";
   return (
-    <span className="date-btn">
-      <button type="button" className="date-btn__face" aria-label={label} onClick={open}>
-        <span className={`date-btn__text${value ? "" : " is-empty"}`}>{value ? `${d}.${m}.${y}` : t("reports.date_ph")}</span>
-        <span className="ms" aria-hidden="true">calendar_today</span>
-      </button>
-      <input ref={inputRef} className="date-btn__native" type="date" min={min} max={max} tabIndex={-1} aria-hidden="true" value={value} onChange={(e) => onChange(e.target.value)} />
-    </span>
-  );
-}
-
-function FiltersModal({ open, onClose, data, storeId, go }) {
-  const custom = data.period === "custom" && !data.q;
-  const [from, setFrom] = useState(custom ? data.from || "" : "");
-  const [to, setTo] = useState(custom ? data.to || "" : "");
-  const fromRef = useRef(null), toRef = useRef(null), toBtn = useRef(null);
-  // Обрали «з» → одразу відкривається календар «по»; звіт застосовується після вибору «по»
-  const onFrom = (v) => {
-    setFrom(v);
-    if (!v) return;
-    if (to && to < v) setTo("");
-    setTimeout(() => { try { toRef.current.showPicker(); } catch { /* браузер не дав відкрити без кліку */ } }, 0);
-  };
-  const onTo = (v) => {
-    setTo(v);
-    if (v) go({ period: "custom", from: from || v, to: v });
-  };
-  return (
-    <Modal open={open} onClose={onClose} id="filters-modal" className="modal--sm" title={t("reports.filters")}
-      headerActions={data.period !== "today" || data.q ? <Link className="btn btn--text" to={`/stores/${storeId}/reports`} onClick={onClose}>{t("reports.filters_reset")}</Link> : null}>
-      <div className="report-filters">
-        <nav className="segmented segmented--links" aria-label={t("reports.period")}>
-          {PERIODS.map((p) => (
-            <Link key={p} className={`segmented__option${p === data.period && !data.q ? " is-active" : ""}`} to={`/stores/${storeId}/reports?period=${p}`} onClick={onClose}><span>{t("period." + p)}</span></Link>
-          ))}
-        </nav>
-        <div className={`date-range${custom ? " is-active" : ""}`} ref={toBtn}>
-          <span className="date-range__label">{t("reports.from")}</span>
-          <DateBtn label={t("reports.from")} value={from} onChange={onFrom} max={data.today} inputRef={fromRef} />
-          <span className="date-range__label">{t("reports.to")}</span>
-          <DateBtn label={t("reports.to")} value={to} onChange={onTo} min={from || undefined} max={data.today} inputRef={toRef} />
-        </div>
+    <Modal open={open} onClose={onClose} id="filters-modal" title={t("reports.filters")}
+      footer={<>
+        <button type="button" className="btn btn--text mr-auto" onClick={() => pick("today")} disabled={isDefault}>
+          <span className="ms">filter_alt_off</span>{t("flt.reset")}</button>
+        <button type="button" className="btn btn--primary" data-filters-apply onClick={apply}>{t("flt.apply")}</button>
+      </>}>
+      <div className="modal__body">
+        <Field label={t("reports.period")}>
+          <Segmented name="report-period" value={f.period} onChange={pick} className="report-period" ariaLabel={t("reports.period")}
+            options={PERIODS.map((p) => ({ value: p, label: t("period." + p) }))} />
+        </Field>
+        <DateFields label={t("reports.dates")} from={f.from} to={f.to} onFrom={date("from")} onTo={date("to")} max={data.today} caps={["reports.from", "reports.to"]} />
       </div>
     </Modal>
   );

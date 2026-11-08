@@ -85,7 +85,7 @@
 
   /* ---------- Кнопка кошика зі стрілкою (робочі столи) ---------- */
   /* на кнопці — «Стіл N», куди йдуть товари */
-  .cart-btn--desk { @apply w-auto gap-x-1 px-2.5 text-gray-600 dark:text-gray-300; }
+  .cart-btn--desk { @apply w-auto gap-x-1 px-2.5 text-clay-600 dark:text-clay-400; }
   .cart-btn__desk { @apply text-sm font-semibold whitespace-nowrap nums; }
   /* кошик і стрілка — одна кнопка з плашкою як у звичайної .btn (біла, тонка рамка; без фірмового кольору),
      всередині дві частини без власних фонів і заокруглень */
@@ -93,10 +93,11 @@
     @apply inline-flex h-10 shrink-0 items-center rounded-xl transition-[background-color,box-shadow,outline-color];
     @apply bg-white shadow-xs outline-1 -outline-offset-1 outline-gray-200 hover:bg-gray-50;
     @apply dark:bg-white/[0.05] dark:shadow-none dark:outline-white/10 dark:hover:bg-white/10;
-    & > .icon-btn, & .cart-split__num { @apply text-gray-700 dark:text-gray-200; }
+    /* візок і «Стіл N» — зеленим, як кнопка «В кошик» у рядку товару */
+    & > .icon-btn, & .cart-split__num { @apply text-clay-600 dark:text-clay-400; }
     &.is-open { @apply nav-active; }
   }
-  .cart-split > .icon-btn { @apply h-10 rounded-none; &:hover { @apply text-gray-700 dark:text-white; } }
+  .cart-split > .icon-btn { @apply h-10 rounded-none; &:hover { @apply text-clay-500 dark:text-clay-300; } }
   /* фон наведення — у всієї групи (як в інших кнопок панелі), у частин — ні */
   .cart-split > .icon-btn, .toolbar-sticky .cart-split > .icon-btn:not(:disabled):hover { background-color: transparent; }
   .toolbar-sticky .cart-split:not(.is-open):hover { @apply bg-gray-50 dark:bg-white/10; }

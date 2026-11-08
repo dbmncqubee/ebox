@@ -154,7 +154,8 @@
     & .ms { @apply shrink-0 text-base text-gray-400; } & > span:last-child { @apply truncate; }
     &.is-on { @apply bg-clay-50 text-clay-700 ring-1 ring-clay-500/30 dark:bg-clay-500/15 dark:text-clay-300; & .ms { @apply text-current; } } }
   /* вікно «Фільтри й сортування»: дві колонки (телефон — одна) */
-  .flt-grid { @apply grid gap-x-4 sm:grid-cols-2; & > * { @apply min-w-0; } }
+  /* дві рівні колонки (.modal__body задає одну — тому з подвійним класом): ціна й дата — по пів ширини */
+  .flt-grid, .modal__body.flt-grid { @apply grid gap-x-4 sm:grid-cols-2; & > * { @apply min-w-0; } }
   .flt-grid__wide { @apply sm:col-span-2; }
   .flt-pair { @apply grid grid-cols-2 gap-2; & .field__input { @apply px-2.5; } }
   /* обрані фільтри товарів — під панеллю */

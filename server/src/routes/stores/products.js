@@ -56,14 +56,14 @@ async function inCategory(networkId, ids, cat) {
   return ids.filter((id) => keep.has(id));
 }
 
-// Фільтри й сортування (вікно «Фільтри» на сторінці товарів): name — назва містить усі слова, ціна продажу в гривнях
-// від / до, дата додавання від / до,
+// Фільтри й сортування (вікно «Фільтри» на сторінці товарів): name — назва містить усі слова, ціна продажу від / до
+// (price_cur=USD — у доларах, рахуємо за курсом магазину; інакше в гривнях), дата додавання від / до,
 // sort = name | price_asc | price_desc | new | old (порожньо — як знайшов пошук: спершу збіги, далі за номером)
 const SORTS = new Set(["name", "price_asc", "price_desc", "new", "old"]);
 const numOr = (v) => { const n = Number(String(v ?? "").replace(",", ".")); return String(v ?? "").trim() !== "" && Number.isFinite(n) ? n : null; };
 const dayOr = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : null);
 async function refine(store, ids, qy) {
-  const pf = numOr(qy.price_from), pt = numOr(qy.price_to), df = dayOr(qy.date_from), dt = dayOr(qy.date_to);
+  let pf = numOr(qy.price_from), pt = numOr(qy.price_to); const df = dayOr(qy.date_from), dt = dayOr(qy.date_to);
   const sort = SORTS.has(qy.sort) ? qy.sort : "";
   const words = String(qy.name || "").toLocaleLowerCase("uk").split(/\s+/).filter(Boolean).slice(0, 10);
   // вкладка «Товари» / «Послуги» (послуга — одиниця «посл»); скан артикула шукає по всіх, щоб послуга знаходилась і з вкладки «Товари»
@@ -71,6 +71,7 @@ async function refine(store, ids, qy) {
   if (!ids.length || (pf === null && pt === null && !df && !dt && !sort && !words.length && !kind)) return ids;
   const keep = new Set(ids);
   const rate = Number(store.rate) || 0;
+  if (qy.price_cur === "USD") { if (pf !== null) pf *= rate; if (pt !== null) pt *= rate; }
   const rows = (await db("products").where({ network_id: store.network_id }).select("id", "name", "sale_price", "sale_currency", "created_at", "unit"))
     .filter((r) => keep.has(r.id) && (!kind || (kind === "services") === (r.unit === "service")))
     .map((r) => ({ id: r.id, name: r.name, price: Number(r.sale_price) * (r.sale_currency === "USD" ? rate : 1), day: kyivDate(parseSql(r.created_at)), at: String(r.created_at) }))

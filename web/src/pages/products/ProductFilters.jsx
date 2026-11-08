@@ -1,11 +1,12 @@
-// Фільтри товарів (кнопка-іконка «Фільтри» на сторінці товарів): категорія, назва, ціна продажу від / до, дата додавання
-// від / до і сортування. Під панеллю — обрані фільтри «чіпами» з хрестиком (прибрати один) і «Скинути все».
+// Фільтри товарів (кнопка-іконка «Фільтри» на сторінці товарів): категорія, назва, ціна продажу від / до (у гривнях
+// чи доларах), дата додавання від / до і сортування. Застосовуються лише кнопкою «Показати». Під панеллю — обрані фільтри «чіпами» з хрестиком (прибрати один) і «Скинути все».
 import { useState } from "react";
 import { t } from "../../lib/i18n.js";
-import { Modal, SelectField, TextField } from "../../ui/index.js";
+import { Modal, Select, SelectField, TextField } from "../../ui/index.js";
+import { CURRENCIES } from "./ProductModal.jsx";
 import { CategoryField } from "../../components/Categories.jsx";
 
-export const NO_FILTERS = { cat: "", name: "", price_from: "", price_to: "", date_from: "", date_to: "", sort: "" };
+export const NO_FILTERS = { cat: "", name: "", price_from: "", price_to: "", price_cur: "UAH", date_from: "", date_to: "", sort: "" };
 const SORTS = ["", "name", "price_asc", "price_desc", "new", "old"];
 const SORT_ICON = { "": "tag", name: "sort_by_alpha", price_asc: "arrow_upward", price_desc: "arrow_downward", new: "schedule", old: "history" };
 const day = (s) => (s ? s.split("-").reverse().join(".") : "");
@@ -31,7 +32,6 @@ export function FiltersModal({ open, value, cats, onApply, onClose }) {
       footer={<>
         <button type="button" className="btn btn--text mr-auto" onClick={() => setF(NO_FILTERS)} disabled={!filterCount(f)}>
           <span className="ms">filter_alt_off</span>{t("flt.reset")}</button>
-        <button type="button" className="btn" onClick={onClose}>{t("btn.cancel")}</button>
         <button type="button" className="btn btn--primary" data-filters-apply onClick={() => onApply(f)}>{t("flt.apply")}</button>
       </>}>
       <div className="modal__body flt-grid">
@@ -44,25 +44,41 @@ export function FiltersModal({ open, value, cats, onApply, onClose }) {
           onChange={set("name")} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onApply(f); } }} />
         <div className="field">
           <span className="field__label">{t("flt.price")}</span>
+          {/* від / до — звичайне поле «ціна + валюта» (як у картці товару); валюта в обох одна: змінили в одному — змінилась і в іншому.
+              Ціни в доларах сервер рахує за курсом магазину */}
           <div className="flt-pair">
-            <TextField type="number" min="0" step="0.01" inputMode="decimal" placeholder={t("flt.from")} aria-label={t("flt.price_from")} value={f.price_from} onChange={set("price_from")} />
-            <TextField type="number" min="0" step="0.01" inputMode="decimal" placeholder={t("flt.to")} aria-label={t("flt.price_to")} value={f.price_to} onChange={set("price_to")} />
-          </div>
-        </div>
-        <div className="field">
-          <span className="field__label">{t("flt.date")}</span>
-          <div className="flt-pair">
-            {/* підпис «від / до» — усередині поля й видно завжди (порожнє поле дати на iPhone не показує нічого) */}
-            {[["date_from", "flt.from", "flt.date_from"], ["date_to", "flt.to", "flt.date_to"]].map(([k, cap, aria]) => (
-              <label key={k} className="price-input flt-date">
-                <span className="flt-date__cap">{t(cap)}</span>
-                <input className="price-input__field" type="date" aria-label={t(aria)} value={f[k]} onChange={(e) => set(k)(e.target.value)} />
-              </label>
+            {[["price_from", "flt.from", "flt.price_from"], ["price_to", "flt.to", "flt.price_to"]].map(([k, ph, aria]) => (
+              <div key={k} className="combo">
+                <input className="combo__input" type="number" min="0" step="0.01" inputMode="decimal" placeholder={t(ph)} aria-label={t(aria)}
+                  value={f[k]} onChange={(e) => set(k)(e.target.value)} />
+                <Select value={f.price_cur || "UAH"} onChange={set("price_cur")} options={CURRENCIES} ariaLabel={t("product.currency")} />
+              </div>
             ))}
           </div>
         </div>
+        <DateFields label={t("flt.date")} from={f.date_from} to={f.date_to} onFrom={set("date_from")} onTo={set("date_to")} />
       </div>
     </Modal>
+  );
+}
+
+const curSym = (c) => (c === "USD" ? "$" : "₴");
+
+// Дати «від / до» у вікнах фільтрів (товари, звіти) — одного вигляду: підпис усередині поля й видно завжди
+// (порожнє поле дати на iPhone не показує нічого)
+export function DateFields({ label, from, to, onFrom, onTo, min, max, caps = ["flt.from", "flt.to"] }) {
+  return (
+    <div className="field">
+      <span className="field__label">{label}</span>
+      <div className="flt-pair">
+        {[[from, onFrom, caps[0], "flt.date_from", min, to || max], [to, onTo, caps[1], "flt.date_to", from || min, max]].map(([v, on, cap, aria, lo, hi]) => (
+          <label key={aria} className="price-input flt-date">
+            <span className="flt-date__cap">{t(cap)}</span>
+            <input className="price-input__field" type="date" aria-label={t(aria)} value={v} min={lo} max={hi} onChange={(e) => on(e.target.value)} />
+          </label>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -73,8 +89,9 @@ export function FilterChips({ value, cats, onChange }) {
   const chips = [];
   if (f.cat) chips.push(["cat", f.cat === "none" ? t("cat.none") : cats.path(f.cat) || t("cat.title"), { cat: "" }]);
   if (f.name?.trim()) chips.push(["name", t("flt.chip_name", { v: f.name.trim() }), { name: "" }]);
-  const range = (k, a, b) => (a && b ? t(`flt.chip_${k}`, { from: a, to: b }) : a ? t(`flt.chip_${k}_from`, { v: a }) : t(`flt.chip_${k}_to`, { v: b }));
-  if (f.price_from || f.price_to) chips.push(["price", range("price", f.price_from, f.price_to), { price_from: "", price_to: "" }]);
+  const cur = curSym(f.price_cur);
+  const range = (k, a, b) => (a && b ? t(`flt.chip_${k}`, { from: a, to: b, cur }) : a ? t(`flt.chip_${k}_from`, { v: a, cur }) : t(`flt.chip_${k}_to`, { v: b, cur }));
+  if (f.price_from || f.price_to) chips.push(["price", range("price", f.price_from, f.price_to), { price_from: "", price_to: "", price_cur: "UAH" }]);
   if (f.date_from || f.date_to) chips.push(["date", range("date", day(f.date_from), day(f.date_to)), { date_from: "", date_to: "" }]);
   if (f.sort) chips.push(["sort", t("flt.sort_" + f.sort), { sort: "" }]);
   if (!chips.length) return null;
