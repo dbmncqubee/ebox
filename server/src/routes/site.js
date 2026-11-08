@@ -94,41 +94,10 @@ downloadRoutes.use("/desktop", (req, res, next) => {
 // немає такого файлу (зокрема старі посилання на збірки, яких більше немає) — 404, а не сторінка сайту
 (req, res, next) => (req.method === "GET" || req.method === "HEAD" ? res.status(404).send("Not found") : next()));
 
-// --- Каталог драйверів принтерів для програми на ПК (desktop/src/printer-drivers.js) ---
-// storage/downloads/printer-drivers/: catalog.json {items: [{name, ids: ["USB\\VID_…&PID_…", "USBPRINT\\…"], file, sha256}]}
-// (або {kind: "vendor", url, referer?, signer?, vendor?, driver?, ids, sha256} — інсталятор лише на сайті виробника)
-// і пакети .zip (папка драйвера з .inf). Додає їх desktop/scripts/printer-driver-pack.mjs — за тим самим токеном публікації.
-const driversDir = () => path.join(config.STORAGE_DIR, "downloads", "printer-drivers");
-const DRIVER_FILE = /^(catalog\.json|[a-z0-9][a-z0-9._-]{0,80}\.zip)$/i;
-downloadRoutes.get("/printer-drivers/catalog.json", (req, res) => {
-  res.set("Cache-Control", "no-store");
-  const f = path.join(driversDir(), "catalog.json");
-  if (!fs.existsSync(f)) return res.json({ items: [] });
-  res.type("json").send(fs.readFileSync(f));
-});
-downloadRoutes.use("/printer-drivers", (req, res, next) => express.static(driversDir(), { index: false, fallthrough: true })(req, res, next),
-  (req, res, next) => (req.method === "GET" || req.method === "HEAD" ? res.status(404).send("Not found") : next()));
-downloadRoutes.put("/printer-drivers/publish/:name", publishAuth, express.raw({ type: () => true, limit: "80mb" }), (req, res) => {
-  const name = req.params.name;
-  if (!DRIVER_FILE.test(name)) return badRequest(res, "Недозволена назва файлу.");
-  if (name === "catalog.json") {
-    let cat;
-    try { cat = JSON.parse(req.body.toString("utf8")); } catch { return badRequest(res, "catalog.json — не JSON."); }
-    // kind: "vendor" — драйвер, який EBox не роздає (ліцензія виробника): лише офіційне https-посилання виробника,
-    // sha256 інсталятора й коди обладнання; програма завантажує його сама з сайту виробника
-    const vendor = (it) => it.kind === "vendor" && /^https:\/\/[^\s]+$/i.test(String(it.url || "")) && !it.file && it.ids.length;
-    const ok = Array.isArray(cat?.items) && cat.items.every((it) => it && /^[0-9a-f]{64}$/i.test(String(it.sha256)) && Array.isArray(it.ids)
-      && (vendor(it) || (typeof it.file === "string" && DRIVER_FILE.test(it.file) && it.file !== "catalog.json"
-        // пакет «драйвер друку» без коду обладнання підбирається за назвою драйвера (модель / ширина стрічки)
-        && (it.ids.length || (it.kind === "spool" && typeof it.driver === "string" && it.driver.trim())))));
-    if (!ok) return badRequest(res, "catalog.json: items[] із file (.zip), sha256 і ids[] (або kind: spool з driver, або kind: vendor з url).");
-  }
-  fs.mkdirSync(driversDir(), { recursive: true });
-  const tmp = path.join(driversDir(), `.${name}.tmp`);
-  fs.writeFileSync(tmp, req.body);
-  fs.renameSync(tmp, path.join(driversDir(), name));       // каталог підміняється цілим, не напівзаписаним
-  res.json({ ok: true, size: req.body.length });
-});
+// --- Драйвери принтерів: сервер їх не зберігає й не роздає — програма на ПК шукає їх сама (Windows, Microsoft, сайти виробників).
+// Старі версії програми питають каталог — віддаємо порожній; колишню папку з пакетами прибираємо під час запуску.
+try { fs.rmSync(path.join(config.STORAGE_DIR, "downloads", "printer-drivers"), { recursive: true, force: true }); } catch { /* немає — і добре */ }
+downloadRoutes.get("/printer-drivers/catalog.json", (req, res) => { res.set("Cache-Control", "no-store"); res.json({ items: [] }); });
 
 // --- Публікація нової версії програми (npm run release у desktop/ або GitHub Actions) ---
 // Файли йдуть частинами по 16 МБ (будь-який хостинг пропустить), потім сервер звіряє latest.yml з інсталятором
