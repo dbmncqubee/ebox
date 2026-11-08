@@ -205,6 +205,7 @@ function PrinterDriversGroup({ onReady }) {
   const jobRow = job && job.step !== "done" && !st.devices.some((d) => d.id === job.id);
   // історія встановлень: з програми й одразу після кожного нового встановлення
   const [history, setHistory] = useState([]);
+  const [histOpen, setHistOpen] = useState(false);     // історія згорнута; клік по заголовку — розгорнути / згорнути
   useEffect(() => {
     if (!pd.history) return undefined;
     pd.history().then((h) => setHistory(Array.isArray(h) ? h : [])).catch(() => {});
@@ -255,9 +256,10 @@ function PrinterDriversGroup({ onReady }) {
         </PrefRow>
       )}
       {history.length > 0 && (
-        <PrefRow icon="inventory_2" title={t("dp.drv_list", { n: history.filter((h) => h.step === "done").length })} sub={t("dp.drv_list_hint")} />
+        <PrefRow icon="inventory_2" title={t("dp.drv_list", { n: history.filter((h) => h.step === "done").length })} sub={t("dp.drv_list_hint")}
+          className={histOpen ? "is-open" : ""} aria-expanded={histOpen} onClick={() => setHistOpen((v) => !v)} />
       )}
-      {history.map((h, i) => (
+      {histOpen && history.map((h, i) => (
         <PrefRow key={`${h.at}-${i}`} icon={DRV_HIST_ICON[h.step] || "info"} tone={h.step === "error" ? "danger" : undefined}
           className="drv-list__item" title={h.step === "done" ? h.driver || h.printer || h.device : h.device} sub={histSub(h)} />
       ))}
