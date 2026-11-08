@@ -9,7 +9,7 @@ export const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
 // Текст помилки зі stderr PowerShell. З -EncodedCommand він приходить як «#< CLIXML» + XML (там же «Підготовка модулів…»):
 // беремо звичайні рядки, а якщо їх немає — повідомлення з <S S="Error">
-function psError(text) {
+export function psError(text) {
   const s = String(text || "");
   const plain = s.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && l !== "#< CLIXML" && !l.startsWith("<"));
   if (plain.length) return plain[0];

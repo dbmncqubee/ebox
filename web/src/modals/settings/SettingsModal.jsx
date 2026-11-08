@@ -170,6 +170,83 @@ function ThemePane() {
   );
 }
 
+// Принтер без драйвера (desktop/src/printer-drivers.js) — лише за кнопками: «Перевірити» показує підключені принтери без драйвера
+// (і щоразу, як відкрили цей розділ), «Встановити драйвер» шукає й ставить його (каталог EBox, Windows, Microsoft). Сама програма
+// нічого не ставить. onReady — драйвер є, оновити список принтерів.
+// Панель «Встановлені драйвери» — історія того, що встановлювала сама програма (config.json цього ПК): завжди розгорнута;
+// нічого не встановлювали (або стара програма без історії) — панелі немає
+const drvDate = (iso) => new Date(iso).toLocaleString("uk-UA", { dateStyle: "short", timeStyle: "short" });
+const DRV_HIST_ICON = { done: "check_circle", not_found: "search_off", error: "error" };
+const PD_BUSY = ["prepare", "installed", "download", "scan", "catalog", "ms_search", "ms_download", "ms_install", "wu_search", "wu_download", "wu_install", "queue"];
+function PrinterDriversGroup({ onReady }) {
+  const pd = desk.printerDrivers;
+  const [st, setSt] = useState({ devices: [], job: null });
+  const [scanning, setScanning] = useState(false);
+  useEffect(() => {
+    pd.state().then((s) => s && setSt(s));
+    pd.scan().then((s) => s && setSt(s)).catch(() => {});     // відкрили розділ — перевіряємо принтери (без встановлення)
+    return pd.onState((s) => { setSt(s); if (s.job?.step === "done") onReady(); });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const job = st.job;
+  const busy = job && PD_BUSY.includes(job.step);
+  const scan = async () => { setScanning(true); try { const s = await pd.scan(); if (s) setSt(s); } finally { setScanning(false); } };
+  const stepText = (j) => t(`dp.drv_step_${j.step}`, { name: j.printer || j.name, driver: j.driver || "", reason: j.message || "" });
+  // хід останнього встановлення — біля свого принтера; принтер уже з драйвером (зник зі списку) — окремим рядком
+  // «Готово» окремим рядком не показуємо — встановлений драйвер видно в панелі «Встановлені драйвери»
+  const jobRow = job && job.step !== "done" && !st.devices.some((d) => d.id === job.id);
+  // історія встановлень: з програми й одразу після кожного нового встановлення
+  const [history, setHistory] = useState([]);
+  useEffect(() => {
+    if (!pd.history) return undefined;
+    pd.history().then((h) => setHistory(Array.isArray(h) ? h : [])).catch(() => {});
+    return pd.onHistory?.((h) => setHistory(Array.isArray(h) ? h : []));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const histSub = (h) => [drvDate(h.at),
+    h.step === "done" ? [h.printer && t("dp.drv_used_by", { list: h.printer }), h.method && t(`dp.drv_how_${h.method}`)].filter(Boolean).join(" · ")
+      : h.step === "not_found" ? t("dp.drv_hist_not_found", { name: h.device }) : t("dp.drv_hist_error", { reason: h.message || "" }),
+  ].filter(Boolean).join(" · ");
+  return (
+    <PrefGroup sub="drivers" title={t("dp.drv_title")} hint={t("dp.drv_hint")}>
+      {/* «Перевірити» — завжди; під ним — принтери без драйвера, хід встановлення і встановлені драйвери */}
+      <PrefRow icon={st.devices.length ? "manage_search" : "task_alt"} title={st.devices.length ? t("dp.drv_check") : t("dp.drv_none")}>
+        <button type="button" className="btn btn--sm" disabled={scanning || busy} onClick={scan}>
+          {scanning ? <Spinner sm /> : <span className="ms">refresh</span>}{t("dp.drv_scan")}
+        </button>
+      </PrefRow>
+      {st.devices.map((d) => {
+        const mine = job?.id === d.id;
+        return (
+          <PrefRow key={d.id} icon="print_disabled" tone={mine && job.step === "error" ? "danger" : undefined} title={d.name}
+            sub={mine ? stepText(job) : t("dp.drv_missing")}>
+            {mine && busy ? <Spinner sm /> : (
+              <span className="flex gap-2">
+                {mine && job.step === "not_found" && (
+                  <button type="button" className="btn btn--sm" onClick={() => pd.web(d.name)}><span className="ms">travel_explore</span>{t("dp.drv_web")}</button>
+                )}
+                <button type="button" className="btn btn--sm btn--primary" disabled={busy} onClick={() => pd.install(d.id)}>
+                  <span className="ms">download</span>{t("dp.drv_install")}
+                </button>
+              </span>
+            )}
+          </PrefRow>
+        );
+      })}
+      {jobRow && (
+        <PrefRow icon={job.step === "done" ? "check_circle" : busy ? "hourglass_top" : "info"} title={job.printer || job.name} sub={stepText(job)}>
+          {busy ? <Spinner sm /> : undefined}
+        </PrefRow>
+      )}
+      {history.length > 0 && (
+        <PrefRow icon="inventory_2" title={t("dp.drv_list", { n: history.filter((h) => h.step === "done").length })} sub={t("dp.drv_list_hint")} />
+      )}
+      {history.map((h, i) => (
+        <PrefRow key={`${h.at}-${i}`} icon={DRV_HIST_ICON[h.step] || "info"} tone={h.step === "error" ? "danger" : undefined}
+          className="drv-list__item" title={h.step === "done" ? h.driver || h.printer || h.device : h.device} sub={histSub(h)} />
+      ))}
+    </PrefGroup>
+  );
+}
+
 // Друк на цьому пристрої: для чеків і етикеток — вікно друку або одразу на принтер (програма для ПК)
 const KINDS = [["receipt", "receipt_long"], ["label", "label"]];
 function PrintPane() {
@@ -209,7 +286,7 @@ function PrintPane() {
       <p className="note"><span className="ms">info</span><span>{isDesktop ? t("dp.old_app") : t("dp.web_hint")}</span></p>
       {auto}
       <PrefGroup sub="test" title={t("dp.test")} hint={t("dp.test_hint")}>
-        {KINDS.map(([k, icon]) => (
+      {KINDS.map(([k, icon]) => (
           <PrefRow key={k} icon={icon} title={t("dp." + k)}>
             <button type="button" className="btn btn--sm" onClick={() => test(k)}><span className="ms">print</span>{t("dp.test")}</button>
           </PrefRow>
@@ -220,6 +297,7 @@ function PrintPane() {
   );
   return (
     <>
+      {desk?.printerDrivers && <PrinterDriversGroup onReady={() => listPrinters().then(setPrinters)} />}
       {KINDS.map(([k, icon]) => (
         <PrefGroup key={k} sub={k} title={t("dp." + k)}>
           <PrefRow icon={icon} title={t("dp.mode")} sub={t(p[k].mode === "direct" ? "dp.direct_hint" : "dp.dialog_hint")} stack>

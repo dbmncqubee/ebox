@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 import { Config } from "./config.js";
 import { Bridge } from "./bridge.js";
 import { Updater } from "./updater.js";
+import { listDrivers } from "./printer-list.js";
+import { PrinterDrivers, vendorPage } from "./printer-drivers.js";
 import { printHtml, printers } from "./print.js";
 import { setAutostart } from "./autostart.js";
 import { OfflineManager } from "./offline/index.js";
@@ -91,6 +93,28 @@ const offline = new OfflineManager({
   unavailable: "Без зв'язку з сервером це недоступно. Продавати можна; решта — коли зв'язок з'явиться.",
   onStatus: (s, event) => send("desk:offline", { ...s, event }),
 });
+
+// --- Принтер без драйвера (printer-drivers.js): лише за кнопкою в «Налаштування → Друк» — «Перевірити» і «Встановити драйвер».
+// Сама програма нічого не шукає й не ставить. Скрипт із правами адміністратора — лише з папки програми (у app.asar.unpacked)
+const pdScript = path.join(HERE, "printer-drivers.ps1").replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+const pd = new PrinterDrivers({
+  site: () => ORIGIN, scriptPath: pdScript, log,
+  printersNow: async () => (await printers(view?.webContents || win?.webContents)).map((p) => p.name),
+});
+pd.on("state", (s) => {
+  send("desk:pd", s);
+  const j = s.job;
+  if (j && j.step !== pd.lastNotified) {
+    pd.lastNotified = j.step;
+    if (j.step === "done") notify("Принтер готовий", `«${j.printer || j.name}» — драйвер встановлено, принтер є в списку «Налаштування → Друк».`);
+    else if (j.step === "not_found") {
+      const v = vendorPage(pd.devices.find((d) => d.id === j.id) || { name: j.name });
+      notify("Драйвер не знайдено", `Для «${j.name}» драйвера немає ні в каталозі EBox, ні в каталогах Microsoft. Візьміть його на сайті виробника${v.vendor ? ` (${v.vendor})` : ""}: «Налаштування → Друк» → «Знайти на сайті виробника».`);
+    }
+  }
+});
+// історія встановлень — у config.json; сторінка налаштувань показує її одразу
+pd.on("result", (rec) => send("desk:pd:history", config.addDriverHistory(rec)));
 
 // --- рамка вікна в стилі EBox (як у Discord): своя шапка, а кнопки згорнути / розгорнути / закрити — системні Windows
 // (працюють прив'язка до країв, макети Snap, подвійний клік по шапці, Alt+Space). Колір — як тема сайту.
@@ -343,6 +367,19 @@ function ipc() {
   ipcMain.handle("desk:update:status", guardUi(() => updater.status));
   ipcMain.handle("desk:print", guard((html, opts) => printHtml(html, opts && typeof opts === "object" ? opts : {}, { base: siteBase(), log })));
   ipcMain.handle("desk:printers", guardUi(() => printers(view?.webContents || win?.webContents)));
+  // принтери без драйвера — лише на прохання людини: стан, перевірити, встановити, встановлені драйвери, історія, сайт виробника
+  ipcMain.handle("desk:pd:state", guardUi(() => pd.state));
+  ipcMain.handle("desk:pd:scan", guardUi(() => pd.scan()));
+  ipcMain.handle("desk:pd:list", guardUi(() => listDrivers()));
+  ipcMain.handle("desk:pd:history", guardUi(() => config.driverHistory));
+  ipcMain.handle("desk:pd:install", guardUi((id) => pd.install(String(id))));
+  ipcMain.handle("desk:pd:web", guardUi((key) => {
+    const k = String(key || "");
+    const dev = pd.devices.find((d) => d.id === k || d.name === k) || { name: k.slice(0, 120) };
+    const v = vendorPage(dev);
+    log.info("принтери: сторінка драйверів", dev.name, v.vendor || "пошук", v.url);
+    return shell.openExternal(v.url);
+  }));
   // тема сайту (світла / темна) → колір шапки й рамки вікна
   ipcMain.on("desk:theme", (e, dark) => {
     if (!view || e.sender !== view.webContents || !fromSite(e.senderFrame)) return;
@@ -414,3 +451,4 @@ app.whenReady().then(async () => {
   updater.start();
   offline.start();
 });
+app.on("will-quit", () => pd.stop());

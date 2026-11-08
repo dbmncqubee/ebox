@@ -31,6 +31,13 @@ if (ORIGINS.some((o) => bare(o) === bare(location.origin))) {
     call: invoke("desk:call"),
     print: (html, opts) => ipcRenderer.invoke("desk:print", String(html), opts || {}),
     printers: invoke("desk:printers"),
+    // принтер без драйвера — лише за кнопкою: стан {devices, job}, перевірити, встановити, сайт виробника,
+    // встановлені драйвери [{name, mfg, version, printers}] і історія встановлень [{at, device, step, method, driver, printer, message}]
+    printerDrivers: {
+      state: invoke("desk:pd:state"), scan: invoke("desk:pd:scan"), install: invoke("desk:pd:install"), web: invoke("desk:pd:web"),
+      list: invoke("desk:pd:list"), history: invoke("desk:pd:history"),
+      onState: (cb) => listen("desk:pd", cb), onHistory: (cb) => listen("desk:pd:history", cb),
+    },
     // тема сайту → колір шапки вікна програми
     theme: (dark) => ipcRenderer.send("desk:theme", !!dark),
     // офлайн-режим: {online, ready, queue, failed, syncing, error, last_sync}; onStatus — ще й event (синхронізовано тощо)
