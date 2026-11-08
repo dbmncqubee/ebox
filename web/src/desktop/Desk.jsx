@@ -4,16 +4,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api.js";
 import { t } from "../lib/i18n.js";
-import { deskApi, isDesktop } from "../lib/desktop.js";
+import { deskApi, isDesktop, TERMINALS_EVENT } from "../lib/desktop.js";
 import { useApp } from "../app/state.jsx";
 import { EmptyNote, Modal, Setting, Spinner } from "../ui/index.js";
-import { TermManager } from "./TermManager.jsx";
+import { TillTerms } from "./TermManager.jsx";
 import { onReconnect } from "../lib/net.js";
 
 const MSG = { manual: "ws.pay_manual", cancelled: "ws.pay_cancelled", declined: "ws.pay_declined", savedFail: "ws.pay_saved_fail" };
 
 export function useDesk({ storeId, storeName, withChip = true }) {
-  const { toast } = useApp();
+  const { toast, openModal } = useApp();
   const [info, setInfo] = useState(null);
   const [binding, setBinding] = useState(undefined);       // undefined — ще не знаємо; null — ПК не каса
   const [terms, setTerms] = useState([]);
@@ -42,6 +42,13 @@ export function useDesk({ storeId, storeName, withChip = true }) {
       toast(t("ws.unbound_toast"), "error");
     }
   }, [base, storeId, toast]);
+  // термінали ПК змінили в налаштуваннях програми — кошик одразу бачить нові, власник — на сайті
+  useEffect(() => {
+    if (!isDesktop) return undefined;
+    const on = async () => { if (st.current.binding) { st.current.terms = await loadTerms(); ping(); } };
+    window.addEventListener(TERMINALS_EVENT, on);
+    return () => window.removeEventListener(TERMINALS_EVENT, on);
+  }, [loadTerms, ping]);
 
   const openPick = useCallback(async (auto) => {
     const j = await api.get(base);
@@ -161,7 +168,8 @@ export function useDesk({ storeId, storeName, withChip = true }) {
         <div className="modal__body">
           <p className="note"><span className="ms">computer</span><span>{info?.device} · {t("ws.this")}</span></p>
           <Setting title={t("ws.terminals_title")}>
-            {tillOpen && binding && <TermManager prefix="link" storeId={storeId} onChange={async () => { st.current.terms = await loadTerms(); ping(); }} />}
+            {tillOpen && binding && <TillTerms prefix="link" storeId={storeId} onChange={async () => { st.current.terms = await loadTerms(); ping(); }}
+              onManage={() => { setTillOpen(false); openModal("settings", { section: "terminals" }); }} />}
           </Setting>
         </div>
       </Modal>

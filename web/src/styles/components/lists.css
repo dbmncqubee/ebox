@@ -12,7 +12,9 @@
   .list-row__title { @apply flex min-w-0 flex-wrap items-center gap-2 title-sm;
     & > span:first-child { @apply truncate; } }
   .list-row__meta { @apply flex items-center gap-2 text-xs fg-muted; & .ms { @apply text-sm; } }
-  .list-row__actions { @apply flex shrink-0 gap-1; }
+  .list-row__actions { @apply flex shrink-0 items-center gap-1; }
+  /* стан терміналу в рядку налаштувань: точка + текст */
+  .term-meta { @apply inline-flex items-center gap-2; }
   .pick-row {
     @apply relative cursor-pointer transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-clay-600 hover-tint;
     @apply dark:focus-visible:outline-clay-500;

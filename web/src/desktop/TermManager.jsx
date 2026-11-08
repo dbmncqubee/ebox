@@ -1,17 +1,40 @@
-// Банківські термінали каси цього ПК: список, пошук у мережі й на USB, форма терміналу.
+// Банківські термінали ПриватБанку на цьому ПК.
+// PcTerminals — налаштування програми → «Термінали»: термінали комп'ютера (як принтери): додати / змінити / видалити.
+// TillTerminals — вікно каси: які з терміналів ПК використовує ця каса і який основний.
+// TermForm — підключення терміналу (мережа / USB, автопошук, перевірка зв'язку, мерчант).
+// TermManager — старий вигляд (термінали у вікні каси) для програми до 1.0.47; TillTerms сам обирає, що показати.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../lib/i18n.js";
-import { deskApi } from "../lib/desktop.js";
+import { deskApi, hasPcTerminals, terminalsChanged, TERMINALS_EVENT } from "../lib/desktop.js";
 import { useApp } from "../app/state.jsx";
-import { EmptyNote, PasswordField, Segmented, TextField } from "../ui/index.js";
+import { EmptyNote, PrefGroup, PrefRow, Segmented, Switch, TextField } from "../ui/index.js";
 
 const say = (text, ok) => ({ text: text || "", ok });
 export function Status({ s, className = "term-status" }) {
   if (!s?.text) return null;
   return <p className={className + (s.ok === true ? " is-ok" : s.ok === false ? " is-err" : "")}>{s.text}</p>;
 }
-// mono_token — токен API monobank (повернення на картку); програма його не віддає, лише mono_token_set
-const EMPTY_CFG = { name: "", driver: "auto", link: "net", host: "", port: "", com: "", baud: 115200, merchant: "", mono_token: "", mono_token_set: false, mono_clear: false };
+const EMPTY_CFG = { name: "", driver: "auto", link: "net", host: "", port: "", com: "", baud: 115200, merchant: "" };
+// «ПриватБанк · 192.168.1.50:2000» / «ПриватБанк · USB · COM5» / «Демо-термінал»
+const addrOf = (x) => (x.driver === "demo" ? t("ws.term_demo") : `${x.bank ? x.bank + " · " : ""}${x.link === "usb" ? `USB · ${x.com}` : `${x.host}:${x.port}`}`);
+const stateOf = (st) => (st ? (st.ok ? t("ws.online") : t("ws.term_offline")) : t("ws.term_checking"));
+const Dot = ({ st }) => <span className={`dot ${st ? (st.ok ? "dot--on" : "dot--off") : "dot--none"}`}></span>;
+const IconBtn = ({ icon, label, onClick, danger }) => (
+  <button type="button" className={`icon-btn${danger ? " icon-btn--danger" : ""}`} title={label} aria-label={label} onClick={onClick}><span className="ms">{icon}</span></button>
+);
+// стан терміналів ПК: одразу й кожні 5 с, поки блок видно
+function usePcStatus(count, root) {
+  const [statuses, setStatuses] = useState(null);
+  useEffect(() => {
+    if (!count) { setStatuses([]); return undefined; }
+    let alive = true;
+    const load = async () => { const r = await deskApi.pc_terminal_status(); if (alive) setStatuses(r.items); };
+    load();
+    const id = setInterval(() => { if (root.current?.offsetParent && !document.hidden) load(); }, 5000);
+    return () => { alive = false; clearInterval(id); };
+  }, [count, root]);
+  return statuses;
+}
 
 // Знайдений термінал — уся панель натискається
 function FoundRow({ title, meta, picked, onPick }) {
@@ -26,7 +49,7 @@ function FoundRow({ title, meta, picked, onPick }) {
   );
 }
 
-// Форма терміналу: банк не обирають — програма визначає його сама
+// Форма терміналу: банк не обирають — програма перевіряє, що термінал відповідає
 function TermForm({ prefix, initial, known, onSave, onCancel, title }) {
   const [c, setC] = useState(EMPTY_CFG);
   const [mode, setMode] = useState("auto");
@@ -63,9 +86,7 @@ function TermForm({ prefix, initial, known, onSave, onCancel, title }) {
   }, [initial]);
 
   const cfg = (x = cRef.current) => ({ name: x.name.trim(), driver: x.driver, link: x.link, host: String(x.host).trim(), port: Number(x.port) || 0,
-    com: String(x.com).trim(), baud: Number(x.baud) || 115200, merchant: x.merchant,
-    // токен: новий — передаємо; «видалити» — null; порожньо — програма лишає збережений
-    ...(x.mono_clear ? { mono_token: null } : String(x.mono_token || "").trim() ? { mono_token: String(x.mono_token).trim() } : {}) });
+    com: String(x.com).trim(), baud: Number(x.baud) || 115200, merchant: x.merchant });
   // змінили адресу / порт вручну — банк визначиться заново під час перевірки
   const setAddr = (k) => (v) => { setC((x) => ({ ...x, [k]: v, driver: x.driver === "demo" ? "demo" : "auto" })); };
   const showMerchants = (items) => {
@@ -211,18 +232,6 @@ function TermForm({ prefix, initial, known, onSave, onCancel, title }) {
             <p className="field__hint">{t("ws.merchant_hint")}</p>
           </div>
         )}
-        {c.driver === "ssi" && (
-          <div className="grid gap-2">
-            <PasswordField label={t("ws.mono_token")} id={`${prefix}-mono`} autoComplete="off" value={c.mono_token}
-              placeholder={c.mono_token_set && !c.mono_clear ? t("ws.mono_token_saved") : ""}
-              onChange={(v) => setC((x) => ({ ...x, mono_token: v, mono_clear: false }))} />
-            <p className="field__hint">{t("ws.mono_token_hint")}</p>
-            {c.mono_token_set && !c.mono_clear && (
-              <button type="button" className="btn btn--text w-fit" onClick={() => setC((x) => ({ ...x, mono_token: "", mono_clear: true }))}>
-                <span className="ms">key_off</span>{t("ws.mono_token_remove")}</button>
-            )}
-          </div>
-        )}
         <Status s={status} />
       </div>
       <div className="flex justify-end gap-3">
@@ -233,7 +242,7 @@ function TermForm({ prefix, initial, known, onSave, onCancel, title }) {
   );
 }
 
-// Термінали каси цього ПК: список (основний позначено), додати / змінити / видалити, «зробити основним».
+// Старий вигляд (програма до 1.0.47): термінали каси цього ПК — список, додати / змінити / видалити, «зробити основним».
 // Зберігає одразу в програмі; onChange — повідомити сайт (стан для власника) і кошик.
 export function TermManager({ prefix, storeId, onChange, autoAdd }) {
   const { confirm, closeConfirm } = useApp();
@@ -268,9 +277,6 @@ export function TermManager({ prefix, storeId, onChange, autoAdd }) {
     onChange?.();
     return res;
   };
-  const IconBtn = ({ icon, label, onClick, danger }) => (
-    <button type="button" className={`icon-btn${danger ? " icon-btn--danger" : ""}`} title={label} aria-label={label} onClick={onClick}><span className="ms">{icon}</span></button>
-  );
   return (
     <div className="grid gap-3" ref={root}>
       <ul className="pick-list">
@@ -308,3 +314,111 @@ export function TermManager({ prefix, storeId, onChange, autoAdd }) {
 }
 
 // Блок «Цей комп'ютер»: програма, версія, назва ПК
+
+// Налаштування програми → «Термінали»: термінали цього комп'ютера. Каси на ньому лише обирають з цього списку.
+export function PcTerminals() {
+  const { confirm, closeConfirm } = useApp();
+  const [items, setItems] = useState(null);
+  const [edit, setEdit] = useState(null);      // null — закрито; {term} — змінюємо; {term:null} — новий
+  const root = useRef(null);
+  const reload = useCallback(async () => { setItems((await deskApi.pc_terminals()).items); }, []);
+  useEffect(() => { reload(); }, [reload]);
+  const statuses = usePcStatus(items?.length || 0, root);
+  const editingId = edit?.term?.id ?? null;
+  const known = () => (items || []).filter((x) => x.driver !== "demo" && x.id !== editingId);
+  const changed = async () => { await reload(); terminalsChanged(); };
+  const save = async (cfg) => {
+    const res = await deskApi.pc_terminal_save({ ...cfg, id: editingId });
+    if (!res.ok) return res;
+    setEdit(null);
+    await changed();
+    return res;
+  };
+  if (!items) return null;
+  return (
+    <div className="grid gap-6" ref={root}>
+      <PrefGroup sub="terminals" title={t("pt.title")} hint={t("pt.hint")}>
+        {items.map((x) => {
+          const st = statuses?.find((s) => s.id === x.id);
+          const used = x.used_by?.length ? t("pt.used", { list: x.used_by.map((u) => (u.store_name ? `${u.till} (${u.store_name})` : u.till)).join(", ") }) : t("pt.unused");
+          return (
+            <PrefRow key={x.id} icon="contactless" title={x.name}
+              sub={<span className="term-meta"><Dot st={st} /><span>{addrOf(x)} · {stateOf(st)} · {used}</span></span>}>
+              <span className="flex gap-1">
+                <IconBtn icon="edit" label={t("ws.term_edit")} onClick={() => setEdit({ term: x })} />
+                <IconBtn icon="delete" danger label={t("ws.term_delete")} onClick={() => confirm({
+                  title: x.name, text: t("pt.delete_confirm", { name: x.name }), okLabel: t("ws.term_delete"),
+                  onOk: async () => { closeConfirm(); await deskApi.pc_terminal_remove(x.id); if (editingId === x.id) setEdit(null); await changed(); },
+                })} />
+              </span>
+            </PrefRow>
+          );
+        })}
+        {!items.length && <PrefRow icon="info" title={t("pt.none")} sub={t("pt.none_hint")} />}
+      </PrefGroup>
+      {edit ? (
+        <TermForm prefix="pc" initial={edit.term} known={known} title={edit.term ? edit.term.name : t("ws.term_add")} onSave={save} onCancel={() => setEdit(null)} />
+      ) : (
+        <button type="button" className="btn btn--primary w-fit" onClick={() => setEdit({ term: null })}><span className="ms">add</span>{t("ws.term_add")}</button>
+      )}
+    </div>
+  );
+}
+
+// Вікно каси: які термінали цього ПК використовує каса (перемикач) і який основний (★ — на нього йде оплата з кошика).
+// Додають і змінюють термінали в налаштуваннях програми — onManage відкриває їх.
+export function TillTerminals({ storeId, onChange, onManage }) {
+  const [data, setData] = useState(null);
+  const root = useRef(null);
+  const reload = useCallback(async () => setData(await deskApi.till_terminals(storeId)), [storeId]);
+  useEffect(() => {
+    reload();
+    window.addEventListener(TERMINALS_EVENT, reload);
+    return () => window.removeEventListener(TERMINALS_EVENT, reload);
+  }, [reload]);
+  const statuses = usePcStatus(data?.items.length || 0, root);
+  if (!data) return null;
+  const on = data.items.filter((x) => x.on).map((x) => x.id);
+  const set = async (ids, def) => {
+    const r = await deskApi.till_terminals_set(storeId, ids, def);
+    if (r.ok) setData(r);
+    onChange?.();
+  };
+  return (
+    <div className="grid gap-3" ref={root}>
+      {data.items.length ? (
+        <ul className="pick-list">
+          {data.items.map((x) => {
+            const st = statuses?.find((s) => s.id === x.id);
+            return (
+              <li key={x.id} className={`list-row${x.default ? " is-current" : ""}`}>
+                <span className="tile"><span className="ms">contactless</span></span>
+                <div className="list-row__body">
+                  <p className="list-row__title"><span>{x.name}</span>{x.default && <span className="chip chip--accent">{t("ws.term_default")}</span>}</p>
+                  <p className="list-row__meta"><Dot st={st} /><span>{addrOf(x)} · {stateOf(st)}</span></p>
+                </div>
+                <div className="list-row__actions">
+                  {x.on && !x.default && <IconBtn icon="star" label={t("ws.term_make_default")} onClick={() => set(on, x.id)} />}
+                  <Switch checked={x.on} aria-label={t("pt.use")} title={t("pt.use")}
+                    onChange={(v) => set(v ? [...on, x.id] : on.filter((id) => id !== x.id), data.default)} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <EmptyNote box>{t("pt.till_none")}</EmptyNote>}
+      {data.items.length > 0 && <p className="field__hint">{on.length ? t("pt.till_hint") : t("pt.till_off")}</p>}
+      <button type="button" className={`btn w-fit${data.items.length ? "" : " btn--primary"}`} onClick={onManage}>
+        <span className="ms">{data.items.length ? "settings" : "add"}</span>{data.items.length ? t("pt.manage") : t("ws.term_add")}</button>
+    </div>
+  );
+}
+
+// Вікно каси: нова програма — вибір з терміналів ПК, стара — додавання терміналів прямо тут
+export function TillTerms({ prefix, storeId, onChange, autoAdd, onManage }) {
+  const [pc, setPc] = useState(undefined);
+  useEffect(() => { hasPcTerminals().then(setPc); }, []);
+  if (pc === undefined) return null;
+  return pc ? <TillTerminals storeId={storeId} onChange={onChange} onManage={onManage} />
+    : <TermManager prefix={prefix} storeId={storeId} onChange={onChange} autoAdd={autoAdd} />;
+}

@@ -8,7 +8,8 @@ import { useEffect, useRef, useState } from "react";
 import { useSite } from "../../lib/site.js";
 import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
-import { desk, deskOS, isDesktop } from "../../lib/desktop.js";
+import { desk, deskOS, hasPcTerminals, isDesktop, pcTerminalsKnown } from "../../lib/desktop.js";
+import { PcTerminals } from "../../desktop/TermManager.jsx";
 import { applyTheme, useApp } from "../../app/state.jsx";
 import { Avatar, Brand, Modal, PrefGroup, PrefRow, PrefSwitch, Segmented, Select, SideNav, revealSub } from "../../ui/index.js";
 import { SETTINGS_HITS, toHits } from "./search.js";
@@ -21,7 +22,8 @@ import { AccountPane } from "./AccountPane.jsx";
 import { SecurityPane } from "./SecurityPane.jsx";
 import { BillingPane } from "./BillingPane.jsx";
 
-// [ключ, іконка, назва, група, слова для пошуку, для кого: user — увійшли | desk — програма | app — увійшли або програма]
+// [ключ, іконка, назва, група, слова для пошуку, для кого: user — увійшли | desk — програма | deskpc — програма з терміналами ПК
+//  | app — увійшли або програма]
 // На сайті без входу лишається лише «Тема» — вікно тоді без бічних вкладок.
 const SECTIONS = [
   ["account", "person", "settings.profile", "settings.group_user", ["settings.account", "avatar.title", "profile.personal", "profile.login", "auth.email"], "user"],
@@ -31,6 +33,8 @@ const SECTIONS = [
   ["theme", "palette", "settings.look", "settings.group_app", ["settings.theme", "settings.auto", "settings.light", "settings.dark"]],
   ["sound", "volume_up", "settings.sound", "settings.group_app", ["sound.title", "sound.scan", "sound.scan_hint"]],
   ["print", "print", "settings.print", "settings.group_app", ["dp.receipt", "dp.label", "dp.printer", "dp.mode_direct", "dp.auto_receipt"], "app"],
+  // термінали цього ПК — лише в програмі, що вміє їх на рівні ПК (1.0.47+): deskpc
+  ["terminals", "contactless", "settings.terminals", "settings.group_app", ["pt.title", "ws.term_add", "ws.auto_title", "ws.link_usb"], "deskpc"],
   ["system", "computer", "settings.system", "settings.group_app",
     ["desk.start_title", "desk.autostart", "desk.start_hidden", "desk.close_title", "desk.close_ask", "desk.close_tray", "desk.close_quit"], "desk"],
   ["about", "info", "settings.about", "settings.group_app", ["settings.about_updates", "desk.app_title", "desk.auto_update", "desk.upd_check"], "desk"],
@@ -41,7 +45,10 @@ export default function SettingsModal() {
   const req = modal.settings;
   const open = !!req;
   const close = () => closeModal("settings");
-  const sections = SECTIONS.filter((x) => (x[5] === "user" ? !!user : x[5] === "desk" ? isDesktop : x[5] === "app" ? !!user || isDesktop : true));
+  const [pcTerms, setPcTerms] = useState(pcTerminalsKnown);
+  useEffect(() => { hasPcTerminals().then(setPcTerms); }, []);
+  const sections = SECTIONS.filter((x) => (x[5] === "user" ? !!user : x[5] === "desk" ? isDesktop : x[5] === "deskpc" ? isDesktop && pcTerms
+    : x[5] === "app" ? !!user || isDesktop : true));
   const single = sections.length === 1;
   const [section, setSection] = useState(sections[0][0]);
   const jump = useRef(null);                    // блок, до якого прокрутити, щойно розділ покажеться
@@ -53,7 +60,7 @@ export default function SettingsModal() {
     if (!open) return;
     jump.current = req?.sub || null;
     setSection(sections.find((x) => x[0] === req?.section)?.[0] || sections[0][0]);
-  }, [open, req]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, req, pcTerms]); // eslint-disable-line react-hooks/exhaustive-deps  (pcTerms: розділ «Термінали» з'явився)
 
   // новий розділ — з початку або одразу до потрібного блоку (дані підвантажуються, тож пробуємо ще раз згодом)
   useEffect(() => {
@@ -108,6 +115,7 @@ export default function SettingsModal() {
         {show("theme") && <ThemePane />}
         {show("sound") && <SoundPane />}
         {show("print") && <PrintPane />}
+        {show("terminals") && <PcTerminals />}
         {(show("system") || show("about")) && <DesktopPane section={section} openInfo={() => openModal("info", "offer")} />}
       </div>
     </Modal>

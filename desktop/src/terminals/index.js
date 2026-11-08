@@ -3,15 +3,13 @@
 import { TerminalError } from "./transport.js";
 import { money, txResult } from "./common.js";
 import { PrivatJsonTerminal } from "./privat.js";
-import { SsiJsonTerminal } from "./ssi.js";
-import { MonoPosApi } from "./monoapi.js";
-
-export { TerminalError, money, MonoPosApi };
-// Протоколи банків. Новий банк — новий драйвер тут (і порт у PROTOCOLS — для автопошуку).
-export const DRIVERS = ["privat", "ssi", "demo"];
-export const PROTOCOLS = { privat: ["ПриватБанк", 2000], ssi: ["monobank", 3000] };
-export const BANK_NAMES = { privat: "ПриватБанк", ssi: "monobank", demo: "Демо" };
-const CLASSES = { privat: PrivatJsonTerminal, ssi: SsiJsonTerminal };
+export { TerminalError, money };
+// Підтримуються термінали ПриватБанку (JSON-протокол, порт 2000). Новий банк — новий драйвер тут
+// (і порт у PROTOCOLS — для автопошуку).
+export const DRIVERS = ["privat", "demo"];
+export const PROTOCOLS = { privat: ["ПриватБанк", 2000] };
+export const BANK_NAMES = { privat: "ПриватБанк", demo: "Демо" };
+const CLASSES = { privat: PrivatJsonTerminal };
 
 // Демо-термінал без пристрою: схвалює все, крім сум, що закінчуються на ,13 грн (щоб побачити відмову)
 class DemoTerminal {
@@ -37,14 +35,12 @@ const cls = (kind) => {
   return CLASSES[kind];
 };
 
-// Драйвер за налаштуваннями каси: {driver, host, port} або USB {link: "usb", com, baud};
-// monobank (ssi) — ще mono_token для повернень через API банку. opts.mono — налаштування клієнта API (тести).
-export function makeDriver(cfg = {}, opts = {}) {
+// Драйвер за налаштуваннями терміналу: {driver, host, port} або USB {link: "usb", com, baud}
+export function makeDriver(cfg = {}) {
   const kind = cfg.driver || "privat";
   if (kind === "demo") return new DemoTerminal();
   const C = cls(kind);
   const common = { merchant: String(cfg.merchant || "") };
-  if (kind === "ssi") Object.assign(common, { tid: String(cfg.tid || ""), monoToken: String(cfg.mono_token || ""), mono: opts.mono || {} });
   if (cfg.link === "usb") {
     const com = String(cfg.com || "").trim();
     if (!com) throw new TerminalError("Оберіть COM-порт терміналу");
@@ -55,8 +51,8 @@ export function makeDriver(cfg = {}, opts = {}) {
   return new C({ host, port: Number(cfg.port) || PROTOCOLS[kind][1], ...common });
 }
 
-// Сам визначає банк (протокол) терміналу — без вибору вручну.
-// Мережа: порт вказано — пробуємо на ньому кожен протокол; ні — кожен протокол на своєму порту (2000, 3000).
+// Перевіряє, чи відповідає термінал, і визначає протокол — без вибору вручну.
+// Мережа: порт вказано — пробуємо на ньому кожен протокол; ні — кожен протокол на своєму порту (2000).
 // USB: кожен протокол на 115200, потім 9600. → {driver, port|baud, info, bank}; ні з чим не вийшло — TerminalError.
 export async function detect(cfg = {}, connectTimeout = 3) {
   cfg = { ...cfg };

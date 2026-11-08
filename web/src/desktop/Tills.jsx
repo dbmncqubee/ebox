@@ -1,6 +1,6 @@
-// Каси магазину й банківські термінали — лише в програмі EBox для ПК (у браузері цього немає).
-// TermForm — підключення терміналу (мережа / USB, автопошук, перевірка зв'язку, мерчант);
-// TermManager — термінали каси цього ПК; TillsTab — вкладка «Каси» в налаштуваннях магазину.
+// Каси магазину — лише в програмі EBox для ПК (у браузері цього немає).
+// TillsTab — вкладка «Каси» в налаштуваннях магазину; у вікні каси — які термінали цього ПК вона використовує
+// (самі термінали додаються в налаштуваннях програми → «Термінали»).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.js";
 import { t } from "../lib/i18n.js";
@@ -8,7 +8,7 @@ import { deskApi } from "../lib/desktop.js";
 import { useApp } from "../app/state.jsx";
 import { EmptyNote, Modal, Setting, TextField } from "../ui/index.js";
 import { useReconnect } from "../lib/net.js";
-import { TermManager } from "./TermManager.jsx";
+import { TillTerms } from "./TermManager.jsx";
 
 function ThisPcBox() {
   const [info, setInfo] = useState(null);
@@ -89,7 +89,7 @@ export function TillsTab({ storeId, storeName }) {
 
 // Вікно каси: назва + термінали (термінали — лише на комп'ютері саме цієї каси)
 function TillModal({ target, onClose, storeId, storeName, items, base, refresh }) {
-  const { toast, confirm, closeConfirm } = useApp();
+  const { toast, confirm, closeConfirm, openModal } = useApp();
   const [ws, setWs] = useState(null);
   const [name, setName] = useState("");
   const [err, setErr] = useState("");
@@ -119,6 +119,8 @@ function TillModal({ target, onClose, storeId, storeName, items, base, refresh }
     const r = await api.post(`${base}/${b.workstation_id}/ping`, { token: b.token, version: (await deskApi.info()).version, terminal: st });
     if (r.workstation) setWs((w) => ({ ...w, ...r.workstation }));
   };
+  // відкрили вікно цієї каси — термінали могли змінитися в налаштуваннях програми: одразу оновлюємо стан на сайті
+  useEffect(() => { if (open && bound) notify(); }, [open, bound]); // eslint-disable-line react-hooks/exhaustive-deps
   const bindHere = async (w) => {
     const info = await deskApi.info();
     const r = await api.post(`${base}/${w.id}/bind`, { device: info.device, version: info.version });
@@ -187,7 +189,8 @@ function TillModal({ target, onClose, storeId, storeName, items, base, refresh }
         )}
         {!isNew && (
           <Setting title={t("ws.terminals_title")}>
-            {bound ? <TermManager prefix="till" storeId={storeId} onChange={notify} autoAdd={autoAdd} /> : (
+            {bound ? <TillTerms prefix="till" storeId={storeId} onChange={notify} autoAdd={autoAdd}
+              onManage={() => { onClose(); openModal("settings", { section: "terminals" }); }} /> : (
               <div className="grid gap-3">
                 <p className="field__hint">{binding ? t("ws.bound_here", { name: binding.name }) : t("ws.bound_other")}</p>
                 <button type="button" className="btn btn--primary w-fit" onClick={async () => {

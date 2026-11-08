@@ -2,12 +2,10 @@
 // Тут живе те, чого сайт у базі не зберігає: ключі кас, до яких прив'язано цей ПК, і адреси терміналів
 // у локальній мережі магазину. Один ПК = одна каса в кожному магазині, з яким він працює.
 // {
+//   "terminals": [{"id": "a1b2", "name": "PAX біля входу", "driver": "privat",          // термінали цього ПК (як принтери)
+//                  "link": "net", "host": "192.168.1.50", "port": 2000, "tid": "S1AB0001"}],
 //   "stores": {"12": {"workstation_id": 3, "name": "Каса 1", "token": "...", "store_name": "Форсаж",
-//                     "terminals": [{"id": "a1b2", "name": "PAX біля входу", "driver": "privat",
-//                                    "link": "net", "host": "192.168.1.50", "port": 2000, "tid": "S1AB0001"},
-//                                   {"id": "c3d4", "name": "monobank", "driver": "ssi", "link": "net", "host": "192.168.1.51",
-//                                    "port": 3000, "mono_token": "..."}],     // mono_token — API monobank для повернень
-//                     "default_terminal": "a1b2"}},
+//                     "terminal_ids": ["a1b2"], "default_terminal": "a1b2"}},          // якими терміналами ПК користується каса
 //   "settings": {"autoUpdate": true, "closeAction": "ask", "autostart": true, "startHidden": false,
 //                "print": {"receipt": {"mode": "direct", "printer": "XP-58"}, "label": {...}, "doc": {...}, "autoReceipt": false}},
 //   "window": {"width": 1280, "height": 800, "maximized": true}

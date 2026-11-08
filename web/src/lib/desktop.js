@@ -47,7 +47,29 @@ export const deskApi = !desk ? null : {
   pay_cancel: (s) => safe("pay_cancel", { store_id: s }, { ok: false }),
   refund: (s, amount, rrn, terminalId, tid, auth) => safe("refund", {
     store_id: s, amount: String(amount), rrn: rrn || "", terminal_id: terminalId || null, tid: tid || "", auth: auth || "" }, fail),
+  // термінали цього ПК (налаштування програми → «Термінали»); каса лише обирає з них — till_terminals*
+  pc_terminals: () => safe("pc_terminals", {}, { items: [] }),
+  pc_terminal_save: (cfg) => safe("pc_terminal_save", { cfg }, fail),
+  pc_terminal_remove: (id) => safe("pc_terminal_remove", { terminal_id: id }, { items: [] }),
+  pc_terminal_status: () => safe("pc_terminal_status", {}, { items: [] }),
+  till_terminals: (s) => safe("till_terminals", { store_id: s }, noTerms),
+  till_terminals_set: (s, ids, def) => safe("till_terminals_set", { store_id: s, ids, default: def }, fail),
 };
+
+// Програма вміє термінали на рівні ПК (з версії 1.0.47)? Старіша — термінали додаються у вікні каси, як раніше.
+let featuresP = null, features = null;
+export const deskFeatures = () => {
+  if (!deskApi) return Promise.resolve([]);
+  featuresP ||= deskApi.info().then((i) => (features = i?.features || []));
+  return featuresP;
+};
+export const hasPcTerminals = async () => (await deskFeatures()).includes("pc_terminals");
+// уже відомо (без очікування)? true / false; ще не питали — false
+export const pcTerminalsKnown = () => !!features?.includes("pc_terminals");
+deskFeatures();
+// термінали ПК змінилися (додали / видалили в налаштуваннях) — кошик і вікна кас перечитують свої
+export const TERMINALS_EVENT = "ebox:terminals";
+export const terminalsChanged = () => window.dispatchEvent(new Event(TERMINALS_EVENT));
 
 // Тема сайту (світла / темна) → колір шапки й рамки вікна програми
 if (desk?.theme && typeof document !== "undefined") {

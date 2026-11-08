@@ -1,7 +1,7 @@
 {
   "name": "ebox-desktop",
   "productName": "EBox",
-  "version": "1.0.46",
+  "version": "1.0.47",
   "description": "EBox для Windows — облік магазину з підтримкою банківських терміналів",
   "author": "EBox <support@ebox.org.ua>",
   "homepage": "https://ebox.org.ua",
@@ -21,7 +21,7 @@
     "vendor": "node scripts/vendor.mjs",
     "postinstall": "node scripts/vendor.mjs && node src/vendor/server/src/services/prro/patch-jkurwa.js",
     "start": "node scripts/vendor.mjs && electron .",
-    "test": "node scripts/vendor.mjs && node --test test/bridge.test.js test/offline.test.js test/offline-extra.test.js test/printer-forms.test.js test/monobank.test.js",
+    "test": "node scripts/vendor.mjs && node --test test/bridge.test.js test/offline.test.js test/offline-extra.test.js test/printer-forms.test.js",
     "dist:win": "node scripts/vendor.mjs && electron-builder --win nsis --x64 --publish never",
     "upload": "node scripts/publish.mjs win",
     "release": "npm run dist:win && node scripts/publish.mjs win",
