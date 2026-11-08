@@ -6,6 +6,7 @@ import { t } from "../lib/i18n.js";
 import { Brand, Modal, Progress, ResizeHandle } from "../ui/index.js";
 import { isDesktop } from "../lib/desktop.js";
 import { local } from "../lib/storage.js";
+import { NetChip } from "../desktop/OfflineNotice.jsx";
 
 function NavItem({ to, icon, label, title, end, active, count, countTitle, sub = true }) {
   const cls = ({ isActive }) => `nav-item${sub ? " nav-item--sub" : ""}${(active ?? isActive) ? " is-active" : ""}`;
@@ -294,6 +295,8 @@ export function Sidebar({ store, stores, warehouses }) {
         )}
       </nav>
       <div className="sidebar__footer">
+        {/* програма для ПК без зв'язку — значок тут, а не повідомлення поверх сторінки */}
+        {isDesktop && <NetChip />}
         <SubChip />
         <button type="button" className="nav-item" title={t("help.title")} onClick={() => openModal("help")}>
           <span className="ms">help</span><span className="nav-item__label">{t("help.nav")}</span>
