@@ -281,7 +281,12 @@ export default function Products() {
         <div className="ptoolbar">
           {canAdd ? <button type="button" className="btn btn--primary ptoolbar__add" data-modal-open="product-modal" title={t("product.add")}
             onClick={() => setProductModal({ mode: "create" })}><span className="ms">add</span>{t("product.add")}</button> : <span />}
-          <SearchBox inputRef={search} onEnter={onEnter} onEscape={onEscape} onScan={onEnter} className="ptoolbar__search" />
+          {/* пошук і поруч праворуч — вигляд (таблиця / картки), одним блоком по центру панелі */}
+          <div className="ptoolbar__search">
+            <SearchBox inputRef={search} onEnter={onEnter} onEscape={onEscape} onScan={onEnter} className="ptoolbar__find" />
+            <Segmented name="products-view" value={view} onChange={pickView} className="segmented--icons" ariaLabel={t("view.title")}
+              options={[{ value: "table", icon: "table_rows", title: t("view.table"), aria: t("view.table") }, { value: "cards", icon: "grid_view", title: t("view.cards"), aria: t("view.cards") }]} />
+          </div>
           <div className="ptoolbar__end">
             {/* каса цього ПК (програма для ПК): обрати / змінити */}
             {canSell && chip}
@@ -289,8 +294,6 @@ export default function Products() {
             <button type="button" className={`icon-btn filters-btn${filterCount(filters) ? " is-on" : ""}`} data-filters-open
               aria-label={t("flt.title")} title={t("flt.title")} onClick={() => { cats.load(); setFiltersOpen(true); }}>
               <span className="ms">tune</span>{filterCount(filters) > 0 && <span className="filters-btn__badge">{filterCount(filters)}</span>}</button>
-            <Segmented name="products-view" value={view} onChange={pickView} className="segmented--icons" ariaLabel={t("view.title")}
-              options={[{ value: "table", icon: "table_rows", title: t("view.table"), aria: t("view.table") }, { value: "cards", icon: "grid_view", title: t("view.cards"), aria: t("view.cards") }]} />
             {canSell && (() => {
               // кошик — вікно: на кнопці «Стіл N» (куди йдуть товари; саме словом — щоб не плутати з числом товарів) і число рядків на ньому.
               // Відкривається завжди, навіть порожній (там — столи й підказка, як додати товар). Стрілка поруч —
