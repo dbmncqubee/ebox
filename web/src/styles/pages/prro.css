@@ -19,7 +19,7 @@
   .prro-bar__text { @apply flex flex-wrap items-center gap-x-2 gap-y-1; & .ms { @apply text-gray-400; } }
   /* Смуга каси в закріпленій верхній панелі: картка в стилі сайту, один рядок —
      крапка-статус, текст (обрізається), дії праворуч. Тестовий режим — бурштинова рамка й позначка. */
-  .toolbar-sticky--stack { @apply flex-col items-stretch gap-(--gutter); }
+  .toolbar-sticky--stack { @apply flex-col items-stretch gap-3; }
   /* відступ від краю до вмісту — однаковий з усіх боків (8px): і до кнопки праворуч, і до крапки / значка ліворуч */
   .shift-bar { @apply md:flex-nowrap; }
   /* телефон: текст переноситься, кнопки — окремим рядком на всю ширину */
@@ -53,6 +53,6 @@
   .shift-bar--closed .shift-bar__title, .shift-bar--stale .shift-bar__title { @apply text-red-600 dark:text-red-400; }
   .shift-bar--test { @apply outline-2 -outline-offset-2 outline-amber-300 dark:outline-2 dark:outline-amber-400/40; }
   /* під верхньою панеллю — невеликий відступ, без «порожнього поля» над таблицею */
-  .toolbar-sticky + .page-scroll { @apply pt-0; }   /* проміжок під панеллю — уже її нижній відступ (--gutter) */
+  .toolbar-sticky + .page-scroll { @apply max-md:pt-1 md:pt-0; }
   .prro-bar--closed .prro-bar__text .ms { @apply text-red-400; }
 }

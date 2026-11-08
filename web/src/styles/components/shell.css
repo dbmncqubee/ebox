@@ -146,7 +146,7 @@
     /* колір — як у центральної (основної) частини сторінки */
     /* відступ зверху = збоку = знизу = --gutter. Комп'ютер: сторінка гортається ПІД панеллю й обрізається на --gutter нижче кнопок —
        тож закріплена шапка таблиці зупиняється з тим самим проміжком, а не впритул до кнопок */
-    @apply sticky top-0 z-30 flex shrink-0 items-center p-(--gutter);
+    @apply sticky top-0 z-30 flex shrink-0 items-center px-(--gutter) pt-(--gutter) pb-3 md:pb-(--gutter);
     /* телефон: сторінка гортається під панеллю — «матове скло», крізь яке ледь видно вміст */
     @apply bg-gray-100/80 backdrop-blur-md dark:bg-gray-900/80 dark:shadow-none;
     /* комп'ютер: панель — окремий рядок над сторінкою, під неї нічого не заїжджає — прозора, щоб світло фону було суцільним */
@@ -193,12 +193,12 @@
 
   /* Панель сторінки товарів — один рядок: «Додати товар» ліворуч, пошук посередині (до 28rem), праворуч каса (ПК),
      фільтри, вигляд і кошик. Тісно — пошук стискається; нічого не переноситься. */
-  .ptoolbar { @apply grid w-full min-w-0 items-center gap-(--gutter); grid-template-columns: minmax(max-content, 1fr) minmax(0, 34rem) minmax(max-content, 1fr); }
+  .ptoolbar { @apply grid w-full min-w-0 items-center gap-3; grid-template-columns: minmax(max-content, 1fr) minmax(0, 34rem) minmax(max-content, 1fr); }
   .ptoolbar__add { @apply justify-self-start; }
   /* пошук + фільтри + вигляд: поле тягнеться, перемикач — праворуч поруч, по центру висоти */
-  .ptoolbar__search { @apply flex min-w-0 items-center gap-(--gutter); }
+  .ptoolbar__search { @apply flex min-w-0 items-center gap-2; }
   .ptoolbar__find { @apply min-w-0 flex-1; }
-  .ptoolbar__end { @apply flex min-w-0 shrink-0 items-center justify-end gap-(--gutter); & .link-chip { @apply max-w-48; } & > .segmented { @apply shrink-0; } }
+  .ptoolbar__end { @apply flex min-w-0 shrink-0 items-center justify-end gap-2; & .link-chip { @apply max-w-48; } & > .segmented { @apply shrink-0; } }
   /* телефон: пошук — другим рядком на всю ширину */
   @container toolbar (width < 34rem) {
     .ptoolbar { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "add end" "search search"; }
