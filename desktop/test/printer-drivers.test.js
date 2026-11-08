@@ -2,7 +2,7 @@
 // node --test test/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cabFrom, deviceName, matchCatalog, pickInstalledDriver } from "../src/printer-drivers.js";
+import { deviceName, pickInstalledDriver } from "../src/printer-drivers.js";
 
 test("назва: як дає Windows, інакше — модель із коду USBPRINT", () => {
   assert.equal(deviceName({ name: "XP-58", ids: [] }), "XP-58");
@@ -10,20 +10,6 @@ test("назва: як дає Windows, інакше — модель із код
   assert.equal(deviceName({ name: "Unknown device", ids: ["USB\\VID_0483&PID_5743"] }), "Принтер");
 });
 
-test("каталог: код збігається повністю або до межі & / \\", () => {
-  const items = [
-    { name: "POS-58", ids: ["USB\\VID_0483&PID_5743"], file: "pos58.zip" },
-    { name: "Label", ids: ["USBPRINT\\XprinterXP-365B"], file: "label.zip" },
-  ];
-  assert.equal(matchCatalog(items, ["USB\\VID_0483&PID_5743&REV_0200"])?.file, "pos58.zip");
-  assert.equal(matchCatalog(items, ["usb\\vid_0483&pid_5743"])?.file, "pos58.zip", "без різниці у великих / малих літерах");
-  assert.equal(matchCatalog(items, ["USB\\VID_0483&PID_57431"]), null, "інша модель з тим самим початком коду");
-  assert.equal(matchCatalog(items, ["USBPRINT\\XprinterXP-365B\\1&2"])?.file, "label.zip");
-  assert.equal(matchCatalog(items, ["USBPRINT\\XprinterXP-365BX"]), null);
-  assert.equal(matchCatalog(null, ["USB\\VID_0483&PID_5743"]), null);
-});
-
-// Драйвери, як на ПК магазину: системні Windows + встановлені інсталятором виробника (без коду обладнання) + етикетки з кодом
 const DRIVERS = [
   { name: "Microsoft Print To PDF", hw: "" }, { name: "Microsoft IPP Class Driver", hw: "" }, { name: "Universal Print Class Driver", hw: "" },
   { name: "Xprinter XP-365B", hw: "usbprint\\xprinterxp-365b6494" }, { name: "XP-80C", hw: "" },
@@ -47,39 +33,9 @@ test("встановлений драйвер: принтер етикеток �
   assert.equal(pickInstalledDriver(null, DRIVERS), null);
 });
 
-test("каталог: пакет драйвера без коду (знятий з іншого ПК) — за моделлю / шириною, лише своєї платформи", () => {
-  const items = [
-    { name: "Xprinter XP-80C (чековий 80 мм)", driver: "XP-80C", kind: "spool", env: "Windows x64", ids: [], file: "xp80.zip" },
-    { name: "Xprinter XP-365B", ids: ["USBPRINT\\XprinterXP-365B"], file: "label.zip" },
-  ];
-  assert.equal(matchCatalog(items, POS80.ids, POS80, "Windows x64")?.file, "xp80.zip", "POS-80 без драйвера → чековий 80 мм");
-  assert.equal(matchCatalog(items, POS80.ids, POS80, "Windows ARM64"), null, "x64-драйвер ARM-ноутбуку не підходить");
-  assert.equal(matchCatalog(items, POS80.ids, { ...POS80, name: "Printer POS-58" }, "Windows x64"), null, "58 мм — не 80");
-  assert.equal(matchCatalog(items, POS80.ids, null, "Windows x64"), null, "без пристрою — лише за кодом");
-  assert.equal(matchCatalog(items, ["USBPRINT\\XprinterXP-365B6494"], { name: "Xprinter XP-365B" }, "Windows x64")?.file, "label.zip", "код з хвостом 6494 — за моделлю в назві");
-});
-
 test("помилка PowerShell: без «#< CLIXML» і XML — звичайний рядок або текст із <S S=\"Error\">", async () => {
   const { psError } = await import("../src/printer-drivers.js");
   assert.equal(psError('#< CLIXML\r\nНемає файлу програми\r\n<Objs Version="1.1.0.1"><Obj S="progress"></Obj></Objs>'), "Немає файлу програми");
   assert.equal(psError('#< CLIXML\r\n<Objs><S S="Error">Access is denied_x000D__x000A_</S><S S="Error">x</S></Objs>'), "Access is denied");
   assert.equal(psError(""), "");
-});
-
-test("cabFrom: CAB усередині інсталятора — за заголовком MSCF і розміром cbCabinet", () => {
-  const cab = Buffer.alloc(100);
-  cab.write("MSCF", 0, "latin1"); cab.writeUInt32LE(100, 8); cab[24] = 3; cab[25] = 1;
-  const exe = Buffer.concat([Buffer.from("MZ junch MSCF\0\0\0\0 fake", "latin1"), cab, Buffer.from("tail data")]);
-  const got = cabFrom(exe);
-  assert.ok(got); assert.equal(got.length, 100); assert.equal(got.toString("latin1", 0, 4), "MSCF");
-  assert.equal(cabFrom(Buffer.from("no cabinet here")), null);
-});
-
-test("matchCatalog: запис з сайту виробника (kind: vendor) — за кодом пристрою, окрема модель для XP-365B", () => {
-  const items = [
-    { name: "Xprinter XP-365B", kind: "vendor", url: "https://x", driver: "Xprinter XP-D365B", ids: ["USBPRINT\XPRINTERXP-365B6494"], sha256: "a" },
-    { name: "Xprinter Label", kind: "vendor", url: "https://x", ids: ["USBPRINT\XPRINTERXP-D365BA9C6"], sha256: "a" },
-  ];
-  assert.equal(matchCatalog(items, ["USBPRINT\XprinterXP-365B6494"])?.driver, "Xprinter XP-D365B");
-  assert.equal(matchCatalog(items, ["USBPRINT\XprinterXP-D365BA9C6"])?.name, "Xprinter Label");
 });

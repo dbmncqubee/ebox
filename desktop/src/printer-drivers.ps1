@@ -1,9 +1,11 @@
 ﻿# Встановлення драйвера принтера — з правами адміністратора (запускає printer-drivers.js, Windows питає дозвіл один раз).
 # Лежить у папці програми (Program Files — змінити може лише адміністратор), тож підмінити його перед запуском не можна.
-#   -ParamsB64   JSON у base64: { deviceId, name, port, ids, driverName, package, sha256, packageSource, printerDriver, windowsUpdate }
+#   -ParamsB64   JSON у base64: { deviceId, name, port, ids, driverName, package, sha256, packageSource, method, model, printerDriver,
+#                args, signers, windowsUpdate }
 #   -StatusFile  куди писати стан: { step, method?, driver?, printer?, message? } — програма читає його й показує на сторінці
-# Кроки: уже встановлений драйвер цієї моделі (driverName) → Windows ще раз шукає драйвер у себе → пакет із каталогу EBox
-# (перевірка sha256; .inf через pnputil або «драйвер друку» з driver.json через AddPrinterDriverEx) → Windows Update. Готово — коли на порту принтера (port, напр. USB001) є принтер Windows.
+# Кроки: уже встановлений драйвер цієї моделі (driverName) → Windows ще раз шукає драйвер у себе → пакет (каталог Microsoft
+# або сайт виробника: перевірка sha256; .inf через pnputil, Seagull — його DriverWizard, інсталятор виробника — тихо) → Windows Update.
+# Готово — коли на порту принтера (port, напр. USB001) є принтер Windows.
 # Файл — у UTF-8 з BOM: без нього Windows PowerShell 5.1 читає кирилицю як ANSI і скрипт не запускається.
 param([string]$ParamsB64, [string]$StatusFile)
 $ErrorActionPreference = 'Stop'
@@ -24,69 +26,6 @@ function Say([string]$step, [hashtable]$extra = @{}) {
 Log ("пристрій: " + ([string]$P.name) + ", порт: " + ([string]$P.port) + ", драйвер Windows: " + ([string]$P.driverName) + ", пакет: " + [bool]$P.package)
 Log ("коди: " + (@($P.ids) -join ' | '))
 
-# Пакет «драйвер друку» (driver.json, без .inf): драйвер, знятий з ПК, де його поставив інсталятор виробника.
-# Ставимо так само, як інсталятор, — AddPrinterDriverEx (файли копіює сама служба друку). Системні файли Unidrv / PScript
-# у пакет не кладемо — беремо з цієї ж Windows (ntprint), щоб не підмінити їх версією з іншого ПК.
-$SpoolCs = @'
-using System; using System.Runtime.InteropServices;
-public static class EboxSpool {
-  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-  public struct DRIVER_INFO_6 {
-    public uint cVersion; public string pName; public string pEnvironment; public string pDriverPath; public string pDataFile;
-    public string pConfigFile; public string pHelpFile; public IntPtr pDependentFiles; public string pMonitorName;
-    public string pDefaultDataType; public IntPtr pszzPreviousNames; public System.Runtime.InteropServices.ComTypes.FILETIME ftDriverDate;
-    public ulong dwlDriverVersion; public string pszMfgName; public string pszOEMUrl; public string pszHardwareID; public string pszProvider;
-  }
-  [DllImport("winspool.drv", EntryPoint = "AddPrinterDriverExW", CharSet = CharSet.Unicode, SetLastError = true)]
-  static extern bool AddPrinterDriverEx(string pName, uint level, ref DRIVER_INFO_6 info, uint flags);
-  static string N(string s) { return String.IsNullOrEmpty(s) ? null : s; }
-  // 0 — готово, інакше код помилки Windows
-  public static int Add(uint version, string name, string env, string driverPath, string dataFile, string configFile, string helpFile,
-                        string[] deps, string monitor, string dataType, string mfg, string hwid, string provider) {
-    var di = new DRIVER_INFO_6();
-    di.cVersion = version; di.pName = name; di.pEnvironment = env; di.pDriverPath = driverPath; di.pDataFile = dataFile;
-    di.pConfigFile = configFile; di.pHelpFile = N(helpFile); di.pMonitorName = N(monitor); di.pDefaultDataType = N(dataType);
-    di.pszMfgName = N(mfg); di.pszHardwareID = N(hwid); di.pszProvider = N(provider);
-    di.pDependentFiles = (deps != null && deps.Length > 0) ? Marshal.StringToHGlobalUni(String.Join("\0", deps) + "\0\0") : IntPtr.Zero;
-    try {
-      // APD_COPY_NEW_FILES: файли вже в папці драйверів служби друку; вона переносить їх у свою, новіші не замінює старішими
-      return AddPrinterDriverEx(null, 6, ref di, 0x8) ? 0 : Marshal.GetLastWin32Error();
-    } finally { if (di.pDependentFiles != IntPtr.Zero) Marshal.FreeHGlobal(di.pDependentFiles); }
-  }
-}
-'@
-function InstallSpool([string]$dir) {
-  $m = Get-Content -LiteralPath (Join-Path $dir 'driver.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-  $platform = if ($m.env) { [string]$m.env } else { 'Windows x64' }
-  $arch = @{ 'Windows x64' = 'amd64'; 'Windows ARM64' = 'arm64'; 'Windows NT x86' = 'x86' }[$platform]
-  $spool = @{ 'Windows x64' = 'x64'; 'Windows ARM64' = 'arm64'; 'Windows NT x86' = 'W32X86' }[$platform]
-  foreach ($f in @($m.inbox | Where-Object { $_ })) {
-    if (Test-Path -LiteralPath (Join-Path $dir $f)) { continue }
-    $src = Get-ChildItem -Path "$env:windir\System32\DriverStore\FileRepository\ntprint.inf_$($arch)_*\*\$f" -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $src) { $src = Get-Item -LiteralPath "$env:windir\System32\spool\drivers\$spool\3\$f" -ErrorAction SilentlyContinue }
-    if (-not $src) { throw "У Windows немає системного файлу драйверів друку $f" }
-    Copy-Item -LiteralPath $src.FullName -Destination (Join-Path $dir $f)
-    Log ("системний файл: " + $src.FullName)
-  }
-  # як інсталятор виробника: файли — у папку драйверів служби друку (spool\drivers\x64), звідти служба забирає їх у свою «3»
-  $stage = "$env:windir\System32\spool\drivers\$spool"
-  $names = @(Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Name -ne 'driver.json' } | ForEach-Object { $_.Name })
-  foreach ($n in $names) { Copy-Item -LiteralPath (Join-Path $dir $n) -Destination (Join-Path $stage $n) -Force }
-  $full = { param($n) if ($n) { Join-Path $stage ([IO.Path]::GetFileName([string]$n)) } else { '' } }
-  $deps = [string[]]@(@($m.dependentFiles) | Where-Object { $_ } | ForEach-Object { & $full $_ })
-  if (-not ('EboxSpool' -as [type])) { Add-Type -TypeDefinition $SpoolCs }
-  $ver = if ($m.version) { [uint32]$m.version } else { [uint32]3 }
-  try {
-    $code = [EboxSpool]::Add($ver, [string]$m.name, $platform, (& $full $m.driverPath), (& $full $m.dataFile), (& $full $m.configFile),
-      (& $full $m.helpFile), $deps, [string]$m.monitor, [string]$m.dataType, [string]$m.mfg, [string]$m.hw, [string]$m.provider)
-  } finally {
-    # що служба не забрала — прибираємо (лише наші файли з пакета; у підпапки «3» тощо не лізем)
-    foreach ($n in $names) { Remove-Item -LiteralPath (Join-Path $stage $n) -Force -ErrorAction SilentlyContinue }
-  }
-  if ($code -ne 0) { throw ("Windows не встановила драйвер «" + $m.name + "»: " + (New-Object ComponentModel.Win32Exception $code).Message + " ($code)") }
-  Log ("драйвер друку встановлено: " + $m.name)
-  return [string]$m.name
-}
 function DeviceOk {
   $d = Get-CimInstance Win32_PnPEntity | Where-Object { $_.PNPDeviceID -eq $P.deviceId }
   return [bool]($d -and $d.ConfigManagerErrorCode -eq 0)
@@ -160,20 +99,32 @@ try {
   if (Ready) { Finish 'windows' }
 
   if ($P.package) {
-    # пакет із каталогу EBox (.zip) або з каталогу Microsoft Update (.cab, підписаний виробником / Microsoft)
-    # або CAB з інсталятора виробника (packageSource = vendor: завантажено з сайту виробника, перевірено sha256 і підпис)
+    # пакет із каталогу Microsoft Update (.cab) або з сайту виробника (packageSource = vendor; програма вже перевірила підпис
+    # виробника): .cab / .zip з .inf чи драйвером Seagull (method = inf / seagull) або сам інсталятор .exe (method = installer)
     $fromMs = [string]$P.packageSource -eq 'ms_catalog'
-    $fromVendor = [string]$P.packageSource -eq 'vendor'
-    $how = if ($fromMs) { 'ms_catalog' } elseif ($fromVendor) { 'vendor' } else { 'catalog' }
-    Say $(if ($fromMs) { 'ms_install' } elseif ($fromVendor) { 'vendor_install' } else { 'catalog' })
+    $how = if ($fromMs) { 'ms_catalog' } else { 'vendor' }
+    Say $(if ($fromMs) { 'ms_install' } else { 'vendor_install' })
     # копія — у папку, куди пише лише адміністратор; перевіряємо саме її
     $store = Join-Path $env:ProgramData 'EBox\printer-drivers'
     New-Item -ItemType Directory -Force -Path $store | Out-Null
-    $ext = if ([IO.Path]::GetExtension([string]$P.package) -ieq '.cab') { '.cab' } else { '.zip' }
+    $ext = switch ([IO.Path]::GetExtension([string]$P.package).ToLowerInvariant()) { '.cab' { '.cab' } '.exe' { '.exe' } default { '.zip' } }
     $zip = Join-Path $store ('pkg-' + [guid]::NewGuid().ToString('N') + $ext)
     Copy-Item -LiteralPath $P.package -Destination $zip -Force
     $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($hash -ne ([string]$P.sha256).ToLowerInvariant()) { Remove-Item -LiteralPath $zip -Force; throw 'Пакет драйвера пошкоджений (контрольна сума не збігається)' }
+    if ($ext -eq '.exe') {
+      # інсталятор виробника без .inf — у тихому режимі, який він сам підтримує; ще раз перевіряємо підпис виробника
+      $sig = Get-AuthenticodeSignature -LiteralPath $zip
+      $subj = [string]$sig.SignerCertificate.Subject
+      if ($sig.Status -ne 'Valid' -or -not @($P.signers | Where-Object { $_ -and $subj -like "*$_*" }).Count) { Remove-Item -LiteralPath $zip -Force; throw "Інсталятор без підпису виробника ($($sig.Status))" }
+      Log ("інсталятор виробника: " + ($subj -replace ',.*', '') + " " + (@($P.args) -join ' '))
+      $proc = Start-Process -FilePath $zip -ArgumentList @($P.args) -Wait -PassThru
+      Log ("інсталятор: код " + $proc.ExitCode)
+      Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+      Rescan
+      if ((Ready) -or (DeviceOk -and -not $P.port)) { Finish $how }
+      if ($P.port) { Finish $how }   # драйвер з'явився, а принтера ще немає — створить Finish
+    }
     $dir = Join-Path $store $hash.Substring(0, 16)
     if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
     if ($ext -eq '.cab') {
@@ -182,11 +133,23 @@ try {
       if ($LASTEXITCODE -ne 0) { throw "Не вдалося розпакувати драйвер (expand: $LASTEXITCODE)" }
     } else { Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force }
     Remove-Item -LiteralPath $zip -Force
-    if (Test-Path -LiteralPath (Join-Path $dir 'driver.json')) {
-      # драйвер друку без .inf: встановлюємо й одразу створюємо принтер на порту пристрою
-      $drv = InstallSpool $dir
-      if (AddQueue $drv) { Finish 'catalog' $drv }
-      throw "Драйвер «$drv» встановлено, але принтер на порту $($P.port) не з'явився"
+    if ([string]$P.method -eq 'seagull') {
+      # драйвер Seagull: ставить його власний DriverWizard — сертифікат видавця, файли моделей, монітори й сам принтер на порту
+      $dw = Get-ChildItem -LiteralPath $dir -Recurse -Filter 'DriverWizard.exe' | Select-Object -First 1
+      if (-not $dw) { throw 'У драйвері Seagull немає DriverWizard.exe' }
+      $qname = if ($P.name) { [string]$P.name } else { [string]$P.model }
+      if (Get-Printer -Name $qname -ErrorAction SilentlyContinue) { $qname = "$qname ($($P.port))" }
+      $wargs = @('install', ('/name:"' + $qname + '"'), ('/model:"' + [string]$P.model + '"'), ('/port:"' + [string]$P.port + '"'))
+      Log ("DriverWizard " + ($wargs -join ' '))
+      $proc = Start-Process -FilePath $dw.FullName -ArgumentList $wargs -WorkingDirectory $dw.DirectoryName -Wait -PassThru -WindowStyle Hidden
+      Log ("DriverWizard: код " + $proc.ExitCode)
+      Rescan
+      if (Ready) { Finish $how ([string]$P.model) }
+      # DriverWizard лише встановив драйвер — принтер на порт додаємо самі
+      if ($P.port -and (Get-PrinterDriver -Name ([string]$P.model) -ErrorAction SilentlyContinue)) {
+        if (AddQueue ([string]$P.model)) { Finish $how ([string]$P.model) }
+      }
+      throw "DriverWizard не встановив «$($P.model)» (код $($proc.ExitCode))"
     }
     # Windows сама перевіряє підпис драйвера: непідписаний не встановиться
     $out = & pnputil.exe /add-driver (Join-Path $dir '*.inf') /subdirs /install

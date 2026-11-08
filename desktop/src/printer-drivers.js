@@ -1,15 +1,17 @@
 // Принтер без драйвера: «Налаштування → Друк» → «Перевірити» показує підключені принтери, для яких у Windows немає
 // драйвера; «Встановити драйвер» шукає його лише на прохання людини (автоматично нічого не ставиться):
 //   1) драйвер цієї моделі, уже встановлений у Windows (зокрема інсталятором виробника);
-//   2) каталог EBox — перевірені драйвери популярних чекових і етикеткових принтерів (/download/printer-drivers/catalog.json):
-//      модель і коди обладнання зіставляються з сумісністю драйвера, пакет звіряється за sha256;
-//   3) каталог Microsoft Update і Windows Update.
+//   2) каталог Microsoft Update (підписані драйвери виробників);
+//   3) офіційний сайт виробника (vendor-drivers.js): сторінка моделі → пакет драйвера → підпис виробника → встановлення
+//      з усім потрібним (Seagull DriverWizard, .inf або тихий інсталятор виробника);
+//   4) Windows Update. Сервер EBox драйверів не зберігає.
 // Права адміністратора — лише на встановлення: printer-drivers.ps1 з папки програми, Windows питає дозвіл.
 // Кожне встановлення (і невдале) — в історії (config.json), її показує сторінка налаштувань.
 // На інших системах (розробка) нічого не робить.
 import { EventEmitter } from "node:events";
 import { spawn } from "node:child_process";
 import { runPs, q, psError } from "./ps.js";
+import { findVendorDriver, downloadVendor, prepareVendorPackage } from "./vendor-drivers.js";
 export { runPs, q, psError };
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -22,7 +24,7 @@ const IS_WIN = process.platform === "win32";
 //   1) пристрій із помилкою Windows (код ≠ 0): принтер або USB-пристрій класу «принтер» (07);
 //   2) Windows дала USB-принтеру лише загальний драйвер і порт (USB001), але принтера на цьому порту немає —
 //      помилки тут немає, тож шукаємо порт без принтера (так виглядає чековий POS-80 без драйвера в Windows 11).
-// ids — коди пристрою й батьківського USB-пристрою (VID/PID): за ними шукають Windows Update і каталог EBox.
+// ids — коди пристрою й батьківського USB-пристрою (VID/PID): за ними шукають Windows Update, каталог Microsoft і сайти виробників.
 const SCAN_PS = `
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $queues = @(Get-Printer -ErrorAction SilentlyContinue | ForEach-Object { $_.PortName })
@@ -140,37 +142,6 @@ export function rankMsCatalog(rows, dev = null) {
 const HOST_ENV = { AMD64: "Windows x64", ARM64: "Windows ARM64", X86: "Windows NT x86" }[
   String(process.env.PROCESSOR_ARCHITEW6432 || process.env.PROCESSOR_ARCHITECTURE || "").toUpperCase()] || "";
 
-// Пакет каталогу для пристрою:
-//   1) код каталогу збігається з кодом пристрою повністю або до межі «&» / «\»
-//      (USB\VID_0483&PID_5743 підходить для USB\VID_0483&PID_5743&REV_0200, але не для …PID_57431);
-//   2) пакет без коду (драйвер, знятий з іншого ПК) — за моделлю чи шириною стрічки, як pickInstalledDriver (dev — пристрій).
-// Пакети іншої платформи (env) пропускаємо.
-export function matchCatalog(items, ids, dev = null, env = HOST_ENV) {
-  const list = (Array.isArray(items) ? items : []).filter((it) => it && (!it.env || !env || it.env === env));
-  const own = (ids || []).map((x) => String(x).toLowerCase());
-  for (const it of list) {
-    for (const raw of it.ids || []) {
-      const c = String(raw).toLowerCase();
-      if (own.some((x) => x === c || (x.startsWith(c) && "&\\".includes(x[c.length])))) return it;
-    }
-  }
-  if (!dev) return null;
-  const name = pickInstalledDriver(dev, list.map((it) => ({ name: it.driver || it.name, hw: "" })));
-  return name ? list.find((it) => (it.driver || it.name) === name) : null;
-}
-
-// CAB усередині самостійного інсталятора (Seagull та ін.): заголовок «MSCF», розмір — у полі cbCabinet, версія 1.3.
-// Повертає Buffer із CAB або null.
-export function cabFrom(buf) {
-  const sig = Buffer.from("MSCF\0\0\0\0", "latin1");
-  for (let i = buf.indexOf(sig); i >= 0; i = buf.indexOf(sig, i + 1)) {
-    if (i + 36 > buf.length) break;
-    const size = buf.readUInt32LE(i + 8);
-    if (size > 64 && i + size <= buf.length && buf[i + 24] === 3 && buf[i + 25] === 1) return buf.subarray(i, i + size);
-  }
-  return null;
-}
-
 // Системні драйвери Windows — не «драйвер моделі»: їх ніколи не обираємо самі
 const SYSTEM_DRIVER = /^(microsoft|universal print|remote desktop|send to onenote|fax|generic \/ text only)/i;
 // Чековий принтер (ESC/POS): за назвою чи кодом моделі або за USB-контролером, який ставлять у такі принтери
@@ -275,64 +246,6 @@ export class PrinterDrivers extends EventEmitter {
     return this.state;
   }
 
-  async catalog() {
-    try {
-      const r = await fetch(`${this.site()}/download/printer-drivers/catalog.json`, { signal: AbortSignal.timeout(15000), cache: "no-store" });
-      return r.ok ? (await r.json()).items || [] : [];
-    } catch { return []; }
-  }
-
-  // Пакет із каталогу — у тимчасову папку, із перевіркою sha256 (вдруге перевіряє вже скрипт адміністратора)
-  async download(item) {
-    const r = await fetch(`${this.site()}/download/printer-drivers/${encodeURIComponent(item.file)}`, { signal: AbortSignal.timeout(300000) });
-    if (!r.ok) throw new Error(`каталог EBox: ${r.status}`);
-    const buf = Buffer.from(await r.arrayBuffer());
-    const hash = crypto.createHash("sha256").update(buf).digest("hex");
-    if (hash !== String(item.sha256).toLowerCase()) throw new Error("пакет драйвера пошкоджений");
-    const file = path.join(os.tmpdir(), `ebox-driver-${hash.slice(0, 12)}.zip`);
-    fs.writeFileSync(file, buf);
-    return file;
-  }
-
-  // Драйвер, який EBox не зберігає (ліцензія не дозволяє роздавати, напр. Seagull в етикеткових Xprinter): у каталозі
-  // запис kind: "vendor" — офіційне посилання виробника (url, referer), sha256 інсталятора й підписант (signer).
-  // Програма завантажує інсталятор саме з сайту виробника, звіряє sha256 і цифровий підпис, нічого не запускає —
-  // лише дістає з нього CAB із .inf (його ставить printer-drivers.ps1 через pnputil). { file (.cab), sha256 }
-  async vendorPackage(item) {
-    if (!/^https:\/\//i.test(String(item.url || ""))) throw new Error("немає посилання виробника");
-    const r = await fetch(item.url, { headers: { ...UA, ...(item.referer ? { Referer: item.referer } : {}) }, signal: AbortSignal.timeout(900000) });
-    if (!r.ok) throw new Error(`сайт виробника: HTTP ${r.status}`);
-    const buf = Buffer.from(await r.arrayBuffer());
-    const hash = crypto.createHash("sha256").update(buf).digest("hex");
-    if (hash !== String(item.sha256).toLowerCase()) throw new Error("інсталятор на сайті виробника змінився (контрольна сума не та)");
-    const work = fs.mkdtempSync(path.join(os.tmpdir(), "ebox-vendor-"));
-    try {
-      // виробник часто викладає інсталятор у .zip — беремо найбільший .exe з архіву
-      let exe = path.join(work, "setup.exe"), data = buf;
-      if (buf[0] === 0x50 && buf[1] === 0x4b) {
-        const zip = path.join(work, "pkg.zip"), dir = path.join(work, "z");
-        fs.writeFileSync(zip, buf);
-        await runPs(`Expand-Archive -LiteralPath ${q(zip)} -DestinationPath ${q(dir)} -Force`, 300000);
-        const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
-        exe = walk(dir).filter((f) => /\.exe$/i.test(f)).sort((a, b) => fs.statSync(b).size - fs.statSync(a).size)[0];
-        if (!exe) throw new Error("в архіві виробника немає інсталятора");
-        data = fs.readFileSync(exe);
-      } else fs.writeFileSync(exe, buf);
-      if (item.signer) {
-        const s = JSON.parse((await runPs(`$s = Get-AuthenticodeSignature -LiteralPath ${q(exe)}
-[pscustomobject]@{ status = [string]$s.Status; subject = [string]$s.SignerCertificate.Subject } | ConvertTo-Json -Compress`)) || "{}");
-        if (s.status !== "Valid" || !String(s.subject || "").toLowerCase().includes(String(item.signer).toLowerCase()))
-          throw new Error(`підпис інсталятора не той: ${s.status || "?"} ${s.subject || ""}`.trim());
-      }
-      const cab = cabFrom(data);
-      if (!cab) throw new Error("в інсталяторі виробника немає пакета драйвера");
-      const sha256 = crypto.createHash("sha256").update(cab).digest("hex");
-      const file = path.join(os.tmpdir(), `ebox-driver-${sha256.slice(0, 12)}.cab`);
-      fs.writeFileSync(file, cab);
-      return { file, sha256 };
-    } finally { fs.rm(work, { recursive: true, force: true }, () => {}); }
-  }
-
   // Драйвер із каталогу Microsoft Update: { file (.cab), sha256, title } або null. Без прав адміністратора — лише пошук,
   // завантаження й перевірка .inf; ставить уже printer-drivers.ps1. Які пакети вже перевіряли (коди з їхніх .inf) — у кеші,
   // щоб наступного разу не завантажувати знову.
@@ -397,6 +310,25 @@ export class PrinterDrivers extends EventEmitter {
     return null;
   }
 
+  // Драйвер із сайту виробника: { file, sha256, method, model, exact, args?, signers?, source: "vendor" } або null
+  async vendor(dev) {
+    try {
+      this.set({ step: "vendor_search" });
+      const found = await findVendorDriver(dev, this.log);
+      this.log.info("принтери: сайт виробника", dev.name, JSON.stringify(found.map((f) => ({ title: f.title, url: f.url }))));
+      for (const site of found) {
+        this.set({ step: "vendor_download", driver: site.vendor });
+        try {
+          const p = await prepareVendorPackage(await downloadVendor(site), dev, site, this.log);
+          this.log.info("принтери: сайт виробника — пакет", JSON.stringify({ ...p, file: path.basename(p.file) }));
+          return { ...p, source: "vendor" };
+        } catch (e) { this.log.warn("принтери: сайт виробника", site.url, e.message); }
+      }
+    } catch (e) { this.log.warn("принтери: сайт виробника", e.message); }
+    this.set({ driver: "" });
+    return null;
+  }
+
   set(patch) { this.job = { ...this.job, ...patch }; this.changed(); }
 
   async installedDrivers() {
@@ -425,22 +357,17 @@ export class PrinterDrivers extends EventEmitter {
     try {
       // уже встановлений драйвер цієї моделі (зокрема від виробника) — без пошуку в інтернеті
       const driverName = pickInstalledDriver(dev, await this.installedDrivers());
-      const items = driverName ? [] : await this.catalog();
-      const item = driverName ? null : matchCatalog(items, dev.ids, dev);
-      this.log.info("принтери: вибір", dev.name, JSON.stringify({ installed: driverName || "", catalog: item?.name || "", catalogSize: items.length }));
-      if (item?.kind === "vendor") {
-        this.set({ step: "vendor_download", driver: item.vendor || "" });
-        pkg = await this.vendorPackage(item).then((p) => ({ ...p, source: "vendor", printerDriver: item.driver || "" }))
-          .catch((e) => { this.log.warn("принтери: сайт виробника", item.url, e.message); return null; });
-        this.set({ driver: "" });
-      } else if (item) { this.set({ step: "download" }); pkg = await this.download(item).then((file) => ({ file, sha256: item.sha256, source: "catalog" })).catch((e) => { this.log.warn("принтери: каталог", e.message); return null; }); }
-      // немає ні на ПК, ні в каталозі EBox — шукаємо драйвер саме цієї моделі в каталозі Microsoft Update
-      if (!driverName && !pkg) {
+      this.log.info("принтери: вибір", dev.name, JSON.stringify({ installed: driverName || "" }));
+      // немає на ПК — шукаємо драйвер саме цієї моделі в каталозі Microsoft Update
+      if (!driverName) {
         pkg = await this.msCatalog(dev).then((p) => (p ? { ...p, source: "ms_catalog" } : null)).catch((e) => { this.log.warn("принтери: каталог Microsoft", e.message); return null; });
       }
+      // і там немає — на офіційному сайті виробника
+      if (!driverName && !pkg) pkg = await this.vendor(dev);
       const printersBefore = new Set(await this.printersNow());
       const result = await this.elevated({ deviceId: id, name: dev.name, port: dev.port, ids: dev.ids, driverName,
-        package: pkg?.file || null, sha256: pkg?.sha256 || null, packageSource: pkg?.source || "", printerDriver: pkg?.printerDriver || "", windowsUpdate: true });
+        package: pkg?.file || null, sha256: pkg?.sha256 || null, packageSource: pkg?.source || "", method: pkg?.method || "",
+        model: pkg?.model || "", printerDriver: pkg && !pkg.exact ? pkg.model || "" : "", args: pkg?.args || [], signers: pkg?.signers || [], windowsUpdate: true });
       if (result.step === "done") {
         // Windows додає принтер не миттєво: чекаємо, поки програма його побачить
         let printer = result.printer || "";
