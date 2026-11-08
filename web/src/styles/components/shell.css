@@ -155,12 +155,15 @@
   }
   .page-toolbar { @apply flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-3; }
   /* Порядок панелі на всіх сторінках однаковий: головна дія (зелена) → пошук / вкладки → решта дій праворуч */
-  .page-toolbar .search { @apply order-last basis-full; }
+  .page-toolbar > :is(.search, .search-group) { @apply order-last basis-full; }
+  /* пошук із кнопкою фільтрів праворуч поруч — один блок, поле тягнеться */
+  .search-group { @apply flex min-w-0 items-center gap-2; & > .search { @apply min-w-0 flex-1; } & > .icon-btn { @apply shrink-0; } }
   @container toolbar (width >= 26rem) {
     /* Кнопки панелі ніколи не переносяться й не міняють місця — звужується лише поле пошуку (до 6rem) */
-    .page-toolbar:has(> .search) { @apply flex-nowrap; }
-    .page-toolbar .search { @apply order-none max-w-md min-w-24 flex-1 basis-0; }
-    .page-toolbar:has(> .search) .toolbar__end { @apply flex-nowrap; }
+    .page-toolbar:has(> :is(.search, .search-group)) { @apply flex-nowrap; }
+    .page-toolbar > .search { @apply order-none max-w-md min-w-24 flex-1 basis-0; }
+    .page-toolbar > .search-group { @apply order-none max-w-lg min-w-36 flex-1 basis-0; }
+    .page-toolbar:has(> :is(.search, .search-group)) .toolbar__end { @apply flex-nowrap; }
   }
   /* вкладки в панелі на телефоні: окремим рядком на всю ширину, без значків — усі назви влазять */
   @container toolbar (width < 34rem) {
@@ -170,11 +173,11 @@
   /* Широка панель: пошук — рівно по центру (кнопка зліва, дії справа). Бічні колонки рівні, але не вужчі
      за свій вміст — довга кнопка чи перемикач не наїжджають на пошук. */
   @container toolbar (width >= 56rem) {
-    .page-toolbar:has(> .search) {
+    .page-toolbar:has(> :is(.search, .search-group)) {
       display: grid;
       grid-template-columns: minmax(max-content, 1fr) minmax(6rem, 28rem) minmax(max-content, 1fr);
       & > * { grid-row: 1; grid-column: 1; justify-self: start; }
-      & > .search { grid-column: 2; justify-self: stretch; max-width: none; order: 0; }
+      & > :is(.search, .search-group) { grid-column: 2; justify-self: stretch; max-width: none; order: 0; }
       & > .toolbar__end { grid-column: 3; justify-self: end; margin-left: 0; }
     }
     /* вкладки замість пошуку (Запаси: прихід / списання / інвентаризація) — так само рівно по центру */
@@ -191,7 +194,7 @@
      фільтри, вигляд і кошик. Тісно — пошук стискається; нічого не переноситься. */
   .ptoolbar { @apply grid w-full min-w-0 items-center gap-3; grid-template-columns: minmax(max-content, 1fr) minmax(0, 34rem) minmax(max-content, 1fr); }
   .ptoolbar__add { @apply justify-self-start; }
-  /* пошук + вигляд: поле тягнеться, перемикач — праворуч поруч, по центру висоти */
+  /* пошук + фільтри + вигляд: поле тягнеться, перемикач — праворуч поруч, по центру висоти */
   .ptoolbar__search { @apply flex min-w-0 items-center gap-2; & > .segmented { @apply shrink-0; } }
   .ptoolbar__find { @apply min-w-0 flex-1; }
   .ptoolbar__end { @apply flex min-w-0 shrink-0 items-center justify-end gap-2; & .link-chip { @apply max-w-48; } }
