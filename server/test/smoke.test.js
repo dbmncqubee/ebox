@@ -718,6 +718,45 @@ test("каса без зв'язку: зміна й видалення товар
   assert.equal(r.status, 200, JSON.stringify(r.data));
 });
 
+test("каса без зв'язку: категорія, постачальник, клієнт і повернення — тимчасові id стають справжніми, без повторів", async () => {
+  const base = `/api/stores/${store}`;
+  const at = new Date(Date.now() - 300000).toISOString();
+  const phone = "050" + String(Date.now()).slice(-7);
+  const ops = [
+    { uid: "u-x-cat", kind: "category", action: "create", temp_id: "-900", at, body: { name: "Офлайн-категорія", parent_id: null } },
+    { uid: "u-x-sup", kind: "supplier", temp_id: "-901", at, body: { name: "Офлайн-постачальник" } },
+    // товар посилається на категорію й постачальника, створених тут же без зв'язку
+    { uid: "u-x-prod", kind: "product", temp_id: "-902", at, body: { name: "Фільтр офлайн", sale_price: "100", quantity: "3", unit: "pcs", sku: "", category_id: -900, supplier_id: -901 } },
+    { uid: "u-x-cust", kind: "customer", action: "create", temp_id: "-903", at, body: { phone, name: "Офлайн Клієнт" } },
+    { uid: "u-x-cust2", kind: "customer", action: "edit", customer_id: -903, at, body: { phone, name: "Офлайн Клієнтка", note: "з каси" } },
+    { uid: "u-x-sale", kind: "sale", at, offline_number: "О9-77", payment: "cash", total: "200.00",
+      lines: [{ product_id: -902, name: "Фільтр офлайн", sku: "", qty: "2", unit: "pcs", price: "100.00", sum: "200.00" }] },
+    { uid: "u-x-ret", kind: "return", at, sale_uid: "u-x-sale", number: "О9-77", items: [{ idx: 0, qty: "1" }], total: "100.00" },
+  ];
+  let r = await owner.post(`${base}/offline/sync`, { ops });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual(r.data.results.map((x) => x.ok), ops.map(() => true), JSON.stringify(r.data.results));
+  const cat = r.data.cat_ids["-900"], sup = r.data.sup_ids["-901"], prod = r.data.ids["-902"];
+  assert.ok(cat > 0 && sup > 0 && prod > 0 && r.data.cust_ids["-903"] > 0);
+  r = await owner.get(`${base}/products/rows?ids=${prod}`);
+  assert.equal(r.data.rows[0].category_id, cat);
+  assert.equal(r.data.rows[0].qty, "2");                                  // 3 − продано 2 + повернуто 1
+  r = await owner.get(`${base}/customers.json?q=${phone}`);
+  assert.equal(r.data.customers[0].name, "Офлайн Клієнтка");
+  assert.equal(r.data.customers[0].note, "з каси");
+  r = await owner.get(`${base}/returns/lookup?number=${encodeURIComponent("О9-77")}`);
+  assert.equal(r.data.lines[0].available, "1");                           // одну вже повернули
+  // повтор — нічого вдруге; та сама категорія з іншої каси — прив'язується до наявної
+  r = await owner.post(`${base}/offline/sync`, { ops });
+  assert.ok(r.data.results.every((x) => x.ok && x.repeat));
+  r = await owner.post(`${base}/offline/sync`, { ops: [{ uid: "u-x-cat-b", kind: "category", action: "create", temp_id: "-950", at, body: { name: "Офлайн-категорія" } }] });
+  assert.equal(r.data.results[0].ok, true, JSON.stringify(r.data.results));
+  assert.equal(r.data.cat_ids["-950"], cat);
+  // кошти й склад — як були (далі тести рахують каталог): видаляємо товар
+  r = await owner.post(`${base}/products/${prod}/delete`);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+});
+
 test("API магазину: ключ, товари з цінами й залишками, залишки, категорії, помилки, видалення ключа", async () => {
   const base = `/api/stores/${store}`;
   let r = await owner.post(`${base}/api-tokens`, { name: "" });

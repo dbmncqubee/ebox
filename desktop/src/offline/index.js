@@ -37,6 +37,11 @@ export function describeOp(op) {
   if (op.kind === "product") return { ...base, title: `Новий товар «${op.body?.name || "—"}»`, detail: op.body?.sale_price ? `ціна ${op.body.sale_price} ₴` : "" };
   if (op.kind === "edit") return { ...base, title: `Зміна товару «${op.body?.name || op.product_id}»`, detail: op.qty_delta ? `кількість ${op.qty_delta > 0 ? "+" : ""}${op.qty_delta}` : "" };
   if (op.kind === "delete") return { ...base, title: `Видалено товар «${op.name || op.product_id}»`, detail: "" };
+  if (op.kind === "customer") return { ...base, title: op.action === "create" ? `Новий клієнт «${op.body?.name || op.body?.phone || "—"}»`
+    : op.action === "delete" ? `Видалено клієнта «${op.name || op.customer_id}»` : `Зміна клієнта «${op.body?.name || op.body?.phone || op.customer_id}»`, detail: op.body?.phone || "" };
+  if (op.kind === "category") return { ...base, title: op.action === "create" ? `Нова категорія «${op.body?.name}»` : `Зміна категорії «${op.body?.name}»`, detail: "" };
+  if (op.kind === "supplier") return { ...base, title: `Новий постачальник «${op.body?.name}»`, detail: op.body?.phone || "" };
+  if (op.kind === "return") return { ...base, title: `Повернення за чеком ${op.number || ""}`.trim(), detail: `${op.total} ₴ · позицій: ${(op.items || []).length}` };
   if (op.kind === "stock") return { ...base, title: STOCK_KIND[op.body?.kind] || "Документ запасів", detail: `позицій: ${(op.body?.lines || []).length}${op.doc?.row?.total ? ` · ${op.doc.row.total}` : ""}` };
   return { ...base, title: op.kind, detail: "" };
 }
@@ -217,6 +222,10 @@ export class OfflineManager {
       // «Запаси»: журнали документів і постачальники — щоб і без зв'язку було видно, що вже проведено
       if (ctx.can.stock_docs) await Promise.all(["income", "writeoff", "inventory"].map((k) => this.keep(`/api/stores/${id}/stock?kind=${k}`)));
       if (ctx.can.product_add || ctx.can.product_edit) await this.keep(`/api/stores/${id}/suppliers`);
+      // клієнти, чеки за 15 днів (повернення без зв'язку) і звіт за сьогодні — щоб і ці сторінки працювали без зв'язку
+      if (ctx.can.customers) await this.keep(`/api/stores/${id}/customers`);
+      if (ctx.can.returns) await this.keep(`/api/stores/${id}/offline/receipts`);
+      if (ctx.can.reports || ctx.can.returns) await this.keep(`/api/stores/${id}/reports`);
       const rows = await this.get(`/api/stores/${id}/products/rows?all=1&meta=1`, 120000);
       if (rows.status === 200 && rows.json?.ok) {
         const all = [...rows.json.rows];
@@ -361,6 +370,19 @@ export class OfflineManager {
           }
           // тимчасові id товарів → справжні (у ще не відправлених продажах, змінах, видаленнях, документах запасів)
           const real = (v) => map[String(v)] ?? v;
+          // категорії, постачальники, клієнти, створені без зв'язку, — теж на справжні id
+          const cm = r.json.cat_ids || {}, sm = r.json.sup_ids || {}, um = r.json.cust_ids || {};
+          const rr = (m, v) => (v === undefined || v === null || v === "" ? v : m[String(v)] ?? v);
+          for (const o of q.ops) {
+            if (o.body) {
+              if ("category_id" in o.body) o.body.category_id = rr(cm, o.body.category_id);
+              if (Array.isArray(o.body.extra_categories)) o.body.extra_categories = o.body.extra_categories.map((x) => rr(cm, x));
+              if ("supplier_id" in o.body) o.body.supplier_id = rr(sm, o.body.supplier_id);
+              if (o.kind === "category" && o.body.parent_id) o.body.parent_id = rr(cm, o.body.parent_id);
+            }
+            if (o.kind === "category" && o.category_id !== undefined) o.category_id = rr(cm, o.category_id);
+            if (o.kind === "customer" && o.customer_id !== undefined) o.customer_id = rr(um, o.customer_id);
+          }
           for (const o of q.ops) {
             for (const ln of o.lines || []) ln.product_id = real(ln.product_id);
             if (o.product_id !== undefined) o.product_id = real(o.product_id);

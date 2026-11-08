@@ -353,35 +353,37 @@ get("/returns/lookup", async (req, res) => {
   const rc = await findByNumber(store.id, n);
   if (!rc) return sellError(res, "ret.not_found", { number: n });
   if (rc.is_return) return sellError(res, "ret.is_return", { number: rc.shown_number });
+  res.json(await returnLookup(rc));
+});
+// Чек для вікна «Повернення»: рядки, скільки ще можна повернути, строк. Також для каси без зв'язку (offline.js — чеки за 15 днів)
+export async function returnLookup(rc) {
   const rets = await returnsOf(rc.id);
   const done = returnedQty(rets);
   const lines = rc.items.map((it, idx) => {
     const sold = D(it.qty);
     const back = returnedStamps(rets, idx);
-    return { idx, name: it.name, sku: it.sku, unit: unitLabel(it.unit), whole: WHOLE_UNITS.has(it.unit), price: it.price,
+    return { idx, name: it.name, sku: it.sku, product_id: it.product_id ?? null, unit: unitLabel(it.unit), whole: WHOLE_UNITS.has(it.unit), price: it.price,
       sold: num(sold), available: num(sold.minus(done.get(idx) || ZERO)),
       excise: it.excise?.length ? it.excise.filter((s) => !back.has(s)) : null };
   });
   // строк минув — чек знайдено й показано, але товари для повернення вибрати не можна (allowed: false)
-  res.json({ ok: true, id: rc.id, number: rc.shown_number, allowed: kyivToday() <= rc.return_deadline, date: rc.local,
+  return { ok: true, id: rc.id, number: rc.shown_number, allowed: kyivToday() <= rc.return_deadline, date: rc.local,
     deadline: uaDate(rc.return_deadline), payment: t("cart." + rc.payment), payment_code: rc.payment,
-    total: formatMoney(rc.total), lines });
-});
+    total: formatMoney(rc.total), lines };
+}
 
-// Повернення (видатковий чек). {receipt_id, items:[{idx, qty}], dry_run?, workstation?, card_tx?}
-post("stores.return_create", "/returns", async (req, res) => {
-  const user = requireUser(req);
-  const store = await getStore(req, { perm: "returns" });
-  const data = req.body || {};
+// Повернення (видатковий чек) — і з вікна «Повернення», і з черги каси без зв'язку (offline.js).
+// data: {receipt_id, items:[{idx, qty, excise?}], dry_run?, workstation?, card_tx?} → {error} | {dry} | {ok, number, receipt_id, receipt_url, message, warning}
+export async function makeReturn(store, user, data) {
   const sale = Number.isInteger(Number(data.receipt_id)) ? await loadReceipt({ id: Number(data.receipt_id), store_id: store.id }) : null;
-  if (!sale || sale.is_return) return sellError(res, "err.bad_request");
-  if (kyivToday() > sale.return_deadline) return sellError(res, "ret.expired", { deadline: uaDate(sale.return_deadline) });
+  if (!sale || sale.is_return) return { error: t("err.bad_request") };
+  if (kyivToday() > sale.return_deadline) return { error: t("ret.expired", { deadline: uaDate(sale.return_deadline) }) };
   // повернення нефіскального продажу — теж нефіскальне
   let prro = null;
   const ps = await db("prro_settings").where({ store_id: store.id }).first();
   if (ps && ps.mode !== "off" && sale.fiscal_status !== "none") {
     prro = await Prro.load(store, user);
-    try { await prro.checkCanRefund(sale); } catch (e) { if (e instanceof PrroError) return badRequest(res, e.message); throw e; }
+    try { await prro.checkCanRefund(sale); } catch (e) { if (e instanceof PrroError) return { error: e.message }; throw e; }
   }
   const returns = await returnsOf(sale.id);
   const done = returnedQty(returns);
@@ -392,17 +394,17 @@ post("stores.return_create", "/returns", async (req, res) => {
       if (!Number.isInteger(idx) || qty.isNaN()) throw new Error();
       if (qty.gt(0)) wanted.set(idx, (wanted.get(idx) || ZERO).plus(qty));
     }
-  } catch { return sellError(res, "err.bad_request"); }
-  if (!wanted.size) return sellError(res, "ret.nothing");
+  } catch { return { error: t("err.bad_request") }; }
+  if (!wanted.size) return { error: t("ret.nothing") };
 
   const lines = [];
   let total = ZERO;
   for (const [idx, qty] of wanted) {
-    if (idx < 0 || idx >= sale.items.length) return sellError(res, "err.bad_request");
+    if (idx < 0 || idx >= sale.items.length) return { error: t("err.bad_request") };
     const src = sale.items[idx];
     const left = D(src.qty).minus(done.get(idx) || ZERO);
-    if (WHOLE_UNITS.has(src.unit) && !qty.isInteger()) return sellError(res, "err.whole_number");
-    if (qty.gt(left)) return sellError(res, "ret.too_many", { name: src.name, left: num(left) });
+    if (WHOLE_UNITS.has(src.unit) && !qty.isInteger()) return { error: t("err.whole_number") };
+    if (qty.gt(left)) return { error: t("ret.too_many", { name: src.name, left: num(left) }) };
     const price = D(src.price);                         // повертаємо за ціною продажу (зі знижкою)
     const sum = cents(price.times(qty));
     total = total.plus(sum);
@@ -418,7 +420,7 @@ post("stores.return_create", "/returns", async (req, res) => {
       const asked = (data.items.find((x) => Number(x.idx) === idx)?.excise || []).map(normStamp);
       const pick = asked.length ? asked : left.slice(0, qty.toNumber());
       if (pick.length !== qty.toNumber() || pick.some((s) => !left.includes(s)) || new Set(pick).size !== pick.length) {
-        return sellError(res, "excise.err_return", { name: src.name });
+        return { error: t("excise.err_return", { name: src.name }) };
       }
       ln.excise = pick;
     }
@@ -448,9 +450,7 @@ post("stores.return_create", "/returns", async (req, res) => {
   }
   const retMoneyAll = total.minus(revertSpend);
   const cardBack = retPayment === "card" ? retMoneyAll : retPayment === "mixed" ? retMoneyAll.minus(retCashPart) : ZERO;
-  if (data.dry_run) {
-    return res.json({ ok: true, card_amount: cardBack.toFixed(2), rrn: sale.card_rrn || "", tid: sale.card_tid || "", auth: sale.card_auth || "" });
-  }
+  if (data.dry_run) return { dry: { ok: true, card_amount: cardBack.toFixed(2), rrn: sale.card_rrn || "", tid: sale.card_tid || "", auth: sale.card_auth || "" } };
   const wsData = data.workstation || null;
   const ws = wsData ? await checkToken(store, wsData.id, wsData.token) : null;
   const cardTx = data.card_tx || null;
@@ -485,8 +485,15 @@ post("stores.return_create", "/returns", async (req, res) => {
   });
   const warning = await fiscalize(prro, retId, number, user);
   const shown = await shownNumber(retId);
-  res.json({ ok: true, number: shown, receipt_id: retId, receipt_url: receiptUrl(store, retId),
-    message: t("flash.returned", { number: shown, total: formatMoney(total) }), warning });
+  return { ok: true, number: shown, receipt_id: retId, receipt_url: receiptUrl(store, retId),
+    message: t("flash.returned", { number: shown, total: formatMoney(total) }), warning };
+}
+post("stores.return_create", "/returns", async (req, res) => {
+  const user = requireUser(req);
+  const store = await getStore(req, { perm: "returns" });
+  const r = await makeReturn(store, user, req.body || {});
+  if (r.error) return res.status(400).json({ ok: false, error: r.error });
+  res.json(r.dry || r);
 });
 
 // HTML чека (для вікна й друку)

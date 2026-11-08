@@ -98,7 +98,8 @@ export function NetChip() {
 }
 
 const STATUS = { pending: ["schedule", "offline.j_pending"], failed: ["error", "offline.j_failed"], sent: ["cloud_done", "offline.j_sent"] };
-const KIND_ICON = { sale: "receipt_long", product: "add_box", edit: "edit", delete: "delete", stock: "inventory" };
+const KIND_ICON = { sale: "receipt_long", product: "add_box", edit: "edit", delete: "delete", stock: "inventory",
+  customer: "person", category: "category", supplier: "local_shipping", return: "assignment_return" };
 const when = (iso) => { try { return new Date(iso).toLocaleString("uk-UA", { dateStyle: "short", timeStyle: "short" }); } catch { return ""; } };
 function OfflineJournal({ open, onClose, status }) {
   const [list, setList] = useState(null);

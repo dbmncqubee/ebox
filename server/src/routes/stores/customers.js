@@ -69,37 +69,43 @@ async function prepare(store, data, customer = null) {
 }
 const fullName = (n) => withNames({ ...n }).full_name;
 
+// Новий клієнт — і зі сторінки, і з черги каси без зв'язку. → {error} | {id}
+export async function customerCreate(store, user, data) {
+  const p = await prepare(store, data || {});
+  if (p.error) return p;
+  let id;
+  await db.transaction(async (trx) => {
+    id = await insert(trx, "customers", { network_id: store.network_id, ...p.row, bonus_balance: "0", created_at: nowSql() });
+    await activity.log(trx, store.id, user, "customer.add", { phone: formatPhone(p.phone), name: fullName(p.name) || "—" });
+  });
+  return { id };
+}
 post("stores.customer_create", "/customers", async (req, res) => {
   const user = requireUser(req);
   const store = await getStore(req, { perm: "customer_add" });
-  const p = await prepare(store, req.body || {});
-  if (p.error) return badRequest(res, p.error);
-  await db.transaction(async (trx) => {
-    await insert(trx, "customers", { network_id: store.network_id, ...p.row, bonus_balance: "0", created_at: nowSql() });
-    await activity.log(trx, store.id, user, "customer.add", { phone: formatPhone(p.phone), name: fullName(p.name) || "—" });
-  });
+  const r = await customerCreate(store, user, req.body);
+  if (r.error) return badRequest(res, r.error);
   res.json(await payload(store));
 });
 
-post("stores.customer_update", "/customers/:customerId", async (req, res) => {
-  const user = requireUser(req);
-  const store = await getStore(req, { anyOf: ["customer_edit", "bonus_balance"] });
-  let customer = await customerOr404(store, req.params.customerId);
-  const data = req.body || {};
+// Зміна клієнта (дані — з правом «Редагувати клієнтів», бонуси — з правом «Бонуси на рахунку»). → {error} | {}
+export async function customerUpdate(store, user, customerIn, dataIn) {
+  let customer = customerIn;
+  const data = dataIn || {};
   const before = customer.full_name;
   let upd = null, name = null;
   if (store.can(user, "customer_edit")) {
     const p = await prepare(store, data, customer);
-    if (p.error) return badRequest(res, p.error);
+    if (p.error) return p;
     upd = p.row; name = fullName(p.name);
     customer = { ...customer, phone: p.phone };
   }
   let target = null;
   if ("bonus" in data && store.can(user, "bonus_balance")) {
     target = D(String(data.bonus || 0).replace(",", "."));
-    if (target.isNaN()) return badRequest(res, t("err.number"));
+    if (target.isNaN()) return { error: t("err.number") };
     target = cents(target);
-    if (target.lt(0)) return badRequest(res, t("err.not_negative"));
+    if (target.lt(0)) return { error: t("err.not_negative") };
   }
   await db.transaction(async (trx) => {
     if (upd) await trx("customers").where({ id: customer.id }).update(upd);
@@ -112,17 +118,28 @@ post("stores.customer_update", "/customers/:customerId", async (req, res) => {
     }
     await activity.log(trx, store.id, user, "customer.edit", { phone: formatPhone(customer.phone), name: (name ?? customer.full_name) || before || "—" });
   });
+  return {};
+}
+post("stores.customer_update", "/customers/:customerId", async (req, res) => {
+  const user = requireUser(req);
+  const store = await getStore(req, { anyOf: ["customer_edit", "bonus_balance"] });
+  const r = await customerUpdate(store, user, await customerOr404(store, req.params.customerId), req.body);
+  if (r.error) return badRequest(res, r.error);
   res.json(await payload(store));
 });
 
-post("stores.customer_delete", "/customers/:customerId/delete", async (req, res) => {
-  const user = requireUser(req);
-  const store = await getStore(req, { perm: "customer_delete" });
-  const c = await customerOr404(store, req.params.customerId);
+export async function customerDelete(store, user, c) {
   await db.transaction(async (trx) => {
     await activity.log(trx, store.id, user, "customer.delete", { phone: formatPhone(c.phone), name: c.full_name || "—" });
     await trx("customers").where({ id: c.id }).del();
   });
+}
+// клієнт мережі за id (без 404) — для черги без зв'язку
+export const customerOf = async (store, id) => customerFromRow(await db("customers").where({ id: Number(id) || 0, network_id: store.network_id }).first());
+post("stores.customer_delete", "/customers/:customerId/delete", async (req, res) => {
+  const user = requireUser(req);
+  const store = await getStore(req, { perm: "customer_delete" });
+  await customerDelete(store, user, await customerOr404(store, req.params.customerId));
   res.json(await payload(store));
 });
 

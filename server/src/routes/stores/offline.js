@@ -25,6 +25,12 @@ import { receiptTemplate } from "./print.js";
 import { Prro, PrroError, settingsRow } from "../../services/prro/service.js";
 import { vatCode } from "../../../../shared/vat.js";
 import { UNITS } from "../../../../shared/data.js";
+import { makeReturn, returnLookup } from "./sales.js";
+import { receiptFromRow } from "../../lib/receipts.js";
+import { customerCreate, customerUpdate, customerDelete, customerOf } from "./customers.js";
+import { supplierCreate } from "./suppliers.js";
+import { categoryTree, saveCategory } from "../../services/categories.js";
+import { listSuppliers } from "../../lib/suppliers.js";
 
 const { router, get, post } = namedRouter();
 const MAX_OPS = 200;
@@ -38,6 +44,16 @@ function opTime(at) {
 // каса цього ПК (прив'язка програми до магазину) — за її токеном
 const tillOf = (store, src) => (src?.workstation ? checkToken(store, src.workstation.id, src.workstation.token) : null);
 const cashierOf = (op, user) => String(op.cashier || user.short_name).slice(0, 150);
+
+// Чеки продажу за 15 днів (строк повернення — 14) у вигляді вікна «Повернення»: каса без зв'язку знаходить чек за номером
+get("/offline/receipts", async (req, res) => {
+  const store = await getStore(req, { perm: "returns" });
+  const since = new Date(Date.now() - 15 * 864e5).toISOString().slice(0, 19).replace("T", " ");
+  const rows = await db("receipts").where({ store_id: store.id, kind: "sale" }).where("created_at", ">=", since).orderBy("id", "desc").limit(3000);
+  const out = [];
+  for (const r of rows) out.push({ ...(await returnLookup(receiptFromRow(r))), offline_number: r.offline_number || null, eb_number: String(r.number) });
+  res.json({ ok: true, receipts: out });
+});
 
 get("/offline/state", async (req, res) => {
   const user = requireUser(req);
@@ -232,6 +248,70 @@ async function syncSale(store, user, op, ids, prro) {
   return { receipt_id: receiptId, oversold };
 }
 
+// --- клієнти, категорії, постачальники й повернення без зв'язку ---
+const same = (a, b) => String(a || "").trim().toLocaleLowerCase("uk") === String(b || "").trim().toLocaleLowerCase("uk");
+const firstErr = (errors) => { const v = Object.values(errors || {})[0]; return Array.isArray(v) ? v[0] : String(v || ""); };
+async function syncCustomer(store, user, op, maps) {
+  const cid = (raw) => maps.cust.get(String(raw)) ?? Number(raw);
+  if (op.action === "create") {
+    if (!store.can(user, "customer_add")) throw new PrroError(t("err.forbidden"));
+    const r = await customerCreate(store, user, op.body);
+    if (!r.error) return { customer_id: r.id };
+    // той самий телефон уже додали (інша каса чи сайт) — прив'язуємо до наявного клієнта
+    const phone = normalizePhone(op.body?.phone);
+    const twin = phone ? await db("customers").where({ network_id: store.network_id, phone: lookup(phone) }).first("id") : null;
+    if (twin) return { customer_id: twin.id, linked: true };
+    throw new PrroError(r.error);
+  }
+  const c = await customerOf(store, cid(op.customer_id));
+  if (!c) return { customer_id: null, gone: true };            // тим часом видалили
+  if (op.action === "delete") {
+    if (!store.can(user, "customer_delete")) throw new PrroError(t("err.forbidden"));
+    await customerDelete(store, user, c);
+    return { customer_id: c.id };
+  }
+  if (!store.can(user, "customer_edit") && !store.can(user, "bonus_balance")) throw new PrroError(t("err.forbidden"));
+  const r = await customerUpdate(store, user, c, op.body);
+  if (r.error) throw new PrroError(r.error);
+  return { customer_id: c.id };
+}
+async function syncCategory(store, user, op, maps) {
+  if (!store.can(user, "product_add") && !store.can(user, "product_edit")) throw new PrroError(t("err.forbidden"));
+  const id = op.action === "edit" ? maps.cat.get(String(op.category_id)) ?? Number(op.category_id) : null;
+  const parent = op.body?.parent_id ? maps.cat.get(String(op.body.parent_id)) ?? Number(op.body.parent_id) : null;
+  const body = { name: op.body?.name, parent_id: parent };
+  let r;
+  await db.transaction(async (trx) => {
+    r = await saveCategory(store.network_id, body, id, trx);
+    if (r.category) await activity.log(trx, store.id, user, id ? "category.edited" : "category.created", { name: r.category.path });
+  });
+  if (r.category) return { category_id: r.category.id };
+  // така категорія вже є (додали на іншій касі) — нова з каси стає нею
+  if (!id) {
+    const twin = (await categoryTree(store.network_id)).find((c) => (c.parent_id || null) === (parent || null) && same(c.name, body.name));
+    if (twin) return { category_id: twin.id, linked: true };
+  }
+  throw new PrroError(firstErr(r.errors));
+}
+async function syncSupplier(store, user, op) {
+  if (!store.can(user, "product_add") && !store.can(user, "product_edit")) throw new PrroError(t("err.forbidden"));
+  const r = await supplierCreate(store, user, op.body || {});
+  if (r.supplier) return { supplier_id: r.supplier.id };
+  const twin = (await listSuppliers(store.network_id)).find((x) => same(x.name, op.body?.name));
+  if (twin) return { supplier_id: twin.id, linked: true };
+  throw new PrroError(firstErr(r.errors));
+}
+// повернення: чек — серверний (receipt_id) або продаж, зроблений без зв'язку (sale_uid — уже на сервері: offline_ops)
+async function syncReturn(store, user, op) {
+  if (!store.can(user, "returns")) throw new PrroError(t("err.forbidden"));
+  let receiptId = Number(op.receipt_id) || null;
+  if (!receiptId && op.sale_uid) receiptId = (await db("offline_ops").where({ store_id: store.id, uid: String(op.sale_uid) }).first())?.ref_id || null;
+  if (!receiptId) throw new PrroError(t("offline.err_return_sale"));
+  const r = await makeReturn(store, user, { receipt_id: receiptId, items: op.items || [] });
+  if (r.error) throw new PrroError(r.error);
+  return { receipt_id: r.receipt_id };
+}
+
 post("stores.offline_sync", "/offline/sync", async (req, res) => {
   const me = requireUser(req);
   const store = await getStore(req, { perm: "sell" });
@@ -242,6 +322,14 @@ post("stores.offline_sync", "/offline/sync", async (req, res) => {
   const cfg = await settingsRow(store.id);
   const prro = cfg.mode !== "off" ? await Prro.load(store, me) : null;
   const ids = new Map();        // тимчасовий id товару з каси → справжній
+  const maps = { cust: new Map(), cat: new Map(), sup: new Map() };   // те саме для клієнтів, категорій, постачальників
+  const TEMP = { customer: [maps.cust, "customer_id"], category: [maps.cat, "category_id"], supplier: [maps.sup, "supplier_id"] };
+  // посилання в картці товару й документі запасів на категорію / постачальника, створених без зв'язку
+  const ref = (map, v) => (v === undefined || v === null || v === "" ? v : map.get(String(v)) ?? v);
+  const remap = (b) => (!b ? b : { ...b,
+    ...("category_id" in b ? { category_id: ref(maps.cat, b.category_id) } : {}),
+    ...(Array.isArray(b.extra_categories) ? { extra_categories: b.extra_categories.map((x) => ref(maps.cat, x)) } : {}),
+    ...("supplier_id" in b ? { supplier_id: ref(maps.sup, b.supplier_id) } : {}) });
   const results = [];
   let fiscal = false;
   for (const op of ops) {
@@ -250,11 +338,13 @@ post("stores.offline_sync", "/offline/sync", async (req, res) => {
     const done = await db("offline_ops").where({ store_id: store.id, uid }).first();
     if (done) {
       if (op.kind === "product" && op.temp_id) ids.set(String(op.temp_id), done.ref_id);
+      if (TEMP[op.kind] && op.temp_id) TEMP[op.kind][0].set(String(op.temp_id), done.ref_id);
       results.push({ uid, ok: true, repeat: true, ...(op.kind === "product" ? { product_id: done.ref_id } : { receipt_id: done.ref_id }) });
       continue;
     }
     try {
       const user = await sellerOf(store, op, me);
+      if (op.body) op.body = remap(op.body);
       let r;
       if (op.kind === "product") {
         if (!store.can(user, "product_add")) throw new PrroError(t("err.forbidden"));
@@ -271,11 +361,21 @@ post("stores.offline_sync", "/offline/sync", async (req, res) => {
         const p = await productOf(store, ids, op.product_id);
         if (p) await removeProduct(store, user, p);              // уже видалили на іншій касі — нічого не робимо
         r = { product_id: p?.id || null };
+      } else if (op.kind === "customer") {
+        r = await syncCustomer(store, user, op, maps);
+      } else if (op.kind === "category") {
+        r = await syncCategory(store, user, op, maps);
+      } else if (op.kind === "supplier") {
+        r = await syncSupplier(store, user, op);
+      } else if (op.kind === "return") {
+        r = await syncReturn(store, user, op);
       } else if (op.kind === "stock") {
         if (!store.can(user, "stock_" + op.body?.kind)) throw new PrroError(t("err.forbidden"));
         r = await syncStock(store, user, op, ids);
       } else throw new PrroError(t("err.bad_request"));
-      await insert(db, "offline_ops", { store_id: store.id, uid, kind: op.kind, ref_id: r.product_id || r.receipt_id || r.doc_id || null, created_at: nowSql() });
+      if (TEMP[op.kind] && op.temp_id && r[TEMP[op.kind][1]]) TEMP[op.kind][0].set(String(op.temp_id), r[TEMP[op.kind][1]]);
+      await insert(db, "offline_ops", { store_id: store.id, uid, kind: op.kind,
+        ref_id: r.product_id || r.receipt_id || r.doc_id || r.customer_id || r.category_id || r.supplier_id || null, created_at: nowSql() });
       results.push({ uid, ok: true, ...r });
     } catch (e) {
       if (!(e instanceof PrroError) && e?.status === undefined) console.error(new Date().toISOString(), "offline sync", e);
@@ -286,7 +386,8 @@ post("stores.offline_sync", "/offline/sync", async (req, res) => {
   }
   // офлайн-документи — до податкової одразу, не чекаючи наступного чека (відповідь касі — не чекаючи податкової)
   if (fiscal && prro) prro.deliverOffline().catch((e) => console.error(new Date().toISOString(), "offline package", e?.message || e));
-  res.json({ ok: true, results, ids: Object.fromEntries(ids) });
+  res.json({ ok: true, results, ids: Object.fromEntries(ids),
+    cat_ids: Object.fromEntries(maps.cat), sup_ids: Object.fromEntries(maps.sup), cust_ids: Object.fromEntries(maps.cust) });
 });
 
 export default router;

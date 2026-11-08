@@ -20,6 +20,7 @@ import { normalizePhone, fullPhone } from "../vendor/shared/phones.js";
 import { receiptData, checkUrl } from "../vendor/shared/receipt.js";
 import { renderReceipt } from "../vendor/shared/print.js";
 import { kyivNow, whyNot, issue, signWith, docLines, docPayments, receiptDoc } from "./fiscal.js";
+import { OfflineExtra } from "./extra.js";
 
 const PAGE = 50;
 const WEIGHT = new Set(["kg", "g"]);
@@ -43,7 +44,7 @@ function promoOf(f, catalog, rate, today) {
 
 export class OfflineEngine {
   // m — OfflineManager: global(), snap(id), queue(id), saveQueue(id, q), key(id), unavailable
-  constructor(m) { this.m = m; }
+  constructor(m) { this.m = m; this.x = new OfflineExtra(m); }
 
   async handle(method, url, body) {
     const u = new URL(url);
@@ -61,7 +62,14 @@ export class OfflineEngine {
       if (rest === "/products/param-names") return ok({ names: [] });
       // товар, створений без зв'язку, ще без варіантів (картка відкривається без помилки)
       if (/^\/products\/-\d+\/variant$/.test(rest)) return ok({ group: null });
-      if (rest === "/customers/lookup") return ok({ found: false, phone: q.phone || "" });
+      // клієнти, категорії, постачальники, повернення — extra.js (збережене + черга)
+      if (rest === "/customers/lookup") return this.x.customerLookup(id, q.phone);
+      if (rest === "/customers") return this.x.customersPayload(id);
+      if (rest === "/customers.json") return this.x.customersPayload(id, q.q);
+      if (rest === "/categories") return ok({ categories: this.x.categories(id) });
+      if (rest === "/suppliers") return ok({ rows: this.x.suppliers(id) });
+      if (rest === "/returns/lookup") return this.x.returnLookup(id, q.number);
+      if (rest === "/reports") { const r = this.m.cached(`/api/stores/${id}/reports`); if (r) return { status: 200, json: { ...r, offline: true } }; }
       if (rest === "/stock") return this.stockList(id, q);
       const rm = /^\/receipts\/(o-[\w-]+)$/.exec(rest);
       if (rm) return this.receipt(id, rm[1].slice(2));
@@ -74,6 +82,14 @@ export class OfflineEngine {
       if (rest === "/sell") return this.sell(id, body || {});
       if (rest === "/products") return this.addProduct(id, body || {});
       if (rest === "/stock") return this.stockPost(id, body || {});
+      if (rest === "/customers") return this.x.customerSave(id, null, body || {});
+      const cm = /^\/customers\/(-?\d+)(\/delete)?$/.exec(rest);
+      if (cm) return cm[2] ? this.x.customerDelete(id, Number(cm[1])) : this.x.customerSave(id, Number(cm[1]), body || {});
+      if (rest === "/categories") return this.x.categorySave(id, null, body || {});
+      const km = /^\/categories\/(-?\d+)$/.exec(rest);
+      if (km) return this.x.categorySave(id, Number(km[1]), body || {});
+      if (rest === "/suppliers") return this.x.supplierCreate(id, body || {});
+      if (rest === "/returns") return this.x.returnCreate(id, body || {});
       const pm = /^\/products\/(-?\d+)\/(edit|delete)$/.exec(rest);
       if (pm) return pm[2] === "edit" ? this.editProduct(id, Number(pm[1]), body || {}, q) : this.deleteProduct(id, Number(pm[1]));
       if (rest === "/log") return ok({});
@@ -113,6 +129,7 @@ export class OfflineEngine {
         if (rows.has(op.product_id)) rows.set(op.product_id, { ...rows.get(op.product_id), ...op.patch.row });
         if (op.qty_delta) add(op.product_id, Number(op.qty_delta));
       } else if (op.kind === "delete") rows.delete(op.product_id);
+      else if (op.kind === "return") for (const it of op.items || []) if (it.product_id) add(it.product_id, Number(it.qty));   // повернене — назад на склад
     }
     return [...rows.values()].map((r) => {
       if (!qty.has(r.id) || r.is_recipe) return r;
