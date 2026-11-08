@@ -253,9 +253,10 @@ export function Sidebar({ store, stores, warehouses }) {
   const label = collapsed ? t("nav.expand") : t("nav.collapse");
   return (
     <aside className="sidebar">
-      {/* програма для ПК — без логотипа: нагорі лише кнопка «згорнути / розгорнути» на його місці, усе нижче піднімається */}
-      <div className={`sidebar__top${isDesktop ? " sidebar__top--solo" : ""}`}>
-        {!isDesktop && <a className="sidebar__brand" href="/" title={t("nav.home")}><Brand /></a>}
+      <div className="sidebar__top">
+        {isDesktop
+          ? <Link className="sidebar__brand" to="/stores" title={t("nav.stores")}><Brand /></Link>
+          : <a className="sidebar__brand" href="/" title={t("nav.home")}><Brand /></a>}
         <button type="button" className="icon-btn sidebar__toggle" title={label} aria-label={label} onClick={toggle}>
           <span className="ms sidebar__toggle-close">left_panel_close</span>
           <span className="ms sidebar__toggle-open">left_panel_open</span>
