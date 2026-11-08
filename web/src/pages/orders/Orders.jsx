@@ -136,18 +136,25 @@ export default function Orders() {
           </div>
         ))}
         {data && !connected ? (
-          <section className="empty">
+          // ще нічого не підключено: заголовок і три плитки в ряд — Prom, Rozetka, власний сайт (API); кожна веде одразу куди треба
+          <section className="ord-start">
             <span className="empty__icon ms">add_shopping_cart</span>
             <h2 className="empty__title">{t("ord.no_channels")}</h2>
             <p className="empty__text">{t(data.is_owner ? "ord.no_channels_owner" : "ord.no_channels_staff")}</p>
-            {data.is_owner && (
-              <div className="empty__actions">
-                <button type="button" className="btn btn--primary" onClick={() => navigate(`/stores?settings=${storeId}&tab=online`)}>
-                  <span className="ms">add_link</span>{t("ch.connect_markets")}</button>
-                <button type="button" className="btn" data-connect-api onClick={() => navigate(`/stores?settings=${storeId}&tab=api`)}>
-                  <span className="ms">api</span>{t("ord.connect_api")}</button>
-              </div>
-            )}
+            <div className="ord-start__grid">
+              {[["prom", "online", "ch.prom_title", "ch.prom_about"], ["rozetka", "online", "ch.rozetka_title", "ch.rozetka_about"], ["site", "api", "ord.site_title", "ord.site_about"]].map(([kind, tab, title, about]) => (
+                <div key={kind} className="ord-start__card">
+                  <BrandMark kind={kind} />
+                  <b>{t(title)}</b>
+                  <p>{t(about)}</p>
+                  {data.is_owner && (
+                    <button type="button" className={`btn btn--sm${kind === "site" ? "" : " btn--primary"}`} data-connect-api={kind === "site" ? "" : undefined}
+                      onClick={() => navigate(`/stores?settings=${storeId}&tab=${tab}`)}>
+                      <span className="ms">{kind === "site" ? "api" : "add_link"}</span>{t("ord.connect")}</button>
+                  )}
+                </div>
+              ))}
+            </div>
           </section>
         ) : data && (
           <DataTable label={t("ord.title")} rows={data.orders} onOpen={(o) => setOpen(o.id)} rowProps={(o) => ({ "data-order": o.id })}

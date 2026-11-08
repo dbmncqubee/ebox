@@ -9,6 +9,16 @@
   .is-spinning { animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .empty__text { @apply mt-1 mb-5 text-sm fg-muted; }
+  /* замовлень ще нізвідки немає: по центру заголовок, під ним три плитки в ряд (на телефоні — одна під одною) */
+  .ord-start { @apply mx-auto grid max-w-3xl justify-items-center py-10 text-center; }
+  .ord-start .empty__text { @apply max-w-xl; }
+  .ord-start__grid { @apply mt-6 grid w-full grid-cols-1 gap-3 sm:grid-cols-3; }
+  .ord-start__card {
+    @apply grid content-start justify-items-center gap-2 rounded-2xl surface p-5 text-center;
+    & > b { @apply text-base font-semibold fg; }
+    & > p { @apply text-sm fg-muted; }
+    & > .btn { @apply mt-1 w-full; }
+  }
   .ord-filter { @apply mb-4 max-w-full justify-self-start overflow-x-auto; }
   .ord-chips { @apply flex flex-wrap gap-1; }
   .ord-head { @apply flex flex-wrap items-center gap-2; }

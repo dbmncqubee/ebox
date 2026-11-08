@@ -37,7 +37,7 @@
     box-shadow: inset 0 -1px 0 var(--dt-line), inset 0 1px 0 var(--dt-frame), inset 1px 0 0 var(--dt-frame);
     & > .dt-c { @apply truncate py-0; }
   }
-  .dt { --dt-line: var(--color-gray-200); --dt-frame: rgb(15 15 17 / 0.07); --dt-head: 2.5rem; --dt-btn: 2rem; container: dt / inline-size; }
+  .dt { --dt-line: var(--color-gray-200); --dt-frame: rgb(15 15 17 / 0.07); --dt-head: 2.5rem; --dt-btn: 2.5rem; container: dt / inline-size; }   /* кнопки рядка — 40px, як на картках */
   [data-theme=dark] .dt { --dt-line: rgb(255 255 255 / 0.08); --dt-frame: rgb(255 255 255 / 0.08); }
   /* є повзунок: шапка не заходить на його місце, тому лінію під нею до самого краю малює фон картки */
   .dt[data-scroll]:not(.dt--flat) { background-image: linear-gradient(var(--dt-line), var(--dt-line)); background-repeat: no-repeat; background-size: 100% 1px; background-position: 0 calc(var(--dt-head) - 1px); }
@@ -140,7 +140,7 @@
   .dt__row--wrap { grid-template-rows: auto auto; }
   .dt .act-btns { gap: 0.125rem; & .icon-btn { width: var(--dt-btn); height: var(--dt-btn); } }
   @container dt (width < 40rem) {
-    .dt__grid { --dt-btn: 2rem; }
+    .dt__grid { --dt-btn: 2.25rem; }
     .dt-c { @apply px-1.5; }
   }
 
