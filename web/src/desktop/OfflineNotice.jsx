@@ -1,7 +1,7 @@
 // Програма для ПК: каса без зв'язку з сервером (офлайн-режим, desktop/src/offline). Сторінка не перезавантажується —
 // програма сама відповідає на запити, поки сервера немає.
 //   * Повідомлення в кутку з хрестиком. «Без зв'язку» — один раз на кожну втрату зв'язку (поки не закриють або зв'язок
-//     не повернеться); відправка / помилка відправки — на кілька секунд. Відправили — тост «Відправлено N»;
+//     стійко не повернеться; «блимання» — та сама втрата); помилка відправки — на кілька секунд. Відправили — тост «Відправлено N»;
 //     сервер повернувся — сторінки перечитують дані.
 //   * Постійно, поки немає зв'язку або є невідправлені продажі, — значок у лівій панелі (NetChip).
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +12,9 @@ import { useApp } from "../app/state.jsx";
 import { EmptyNote, Modal, PrefGroup, PrefRow, Spinner } from "../ui/index.js";
 
 const SHOW_MS = 6000;
+// Зв'язок «повернувся» лише тоді, коли тримається стільки: програма перевіряє сервер кожні 5 с і без стабільного інтернету
+// стан може «блимати» (сервер на мить відповів — наступна дія знову без зв'язку). Блимання — це та сама втрата зв'язку.
+const RESTORE_MS = 20000;
 
 // Стан зв'язку від програми: { online, queue, failed, syncing, error } або null (не програма для ПК)
 export function useOffline() {
@@ -32,18 +35,30 @@ const stateOf = (s) => (!s ? null : !s.online ? "down" : s.error ? "error" : s.q
 export default function OfflineNotice() {
   const { toast } = useApp();
   const s = useOffline();
-  const was = useRef(true);
-  const [loss, setLoss] = useState(0);            // номер втрати зв'язку: кожна нова — одне нове повідомлення
-  const [shown, setShown] = useState(null);       // який стан зараз показано в кутку
+  const lost = useRef(false);          // триває втрата зв'язку (доки зв'язок стійко не повернувся)
+  const restoreTimer = useRef(null);
+  const reloadedAt = useRef(0);
+  const seen = useRef(new Set());      // що вже показали за цю втрату — удруге не показуємо, хоч би як стан «блимав»
+  const [loss, setLoss] = useState(0); // номер втрати зв'язку: кожна нова — одне нове повідомлення
+  const [shown, setShown] = useState(null);
   const st = stateOf(s);
-  const key = st === "down" ? `down:${loss}` : st === "error" ? `error:${s.error}` : st;
+  // відправку черги видно значком у панелі й тостом «Відправлено N» — окремим вікном у кутку не показуємо
+  const key = st === "down" ? `down:${loss}` : st === "error" ? `error:${s.error}` : null;
 
-  // тости: зв'язок повернувся, черга відправлена
   useEffect(() => {
     if (!s) return;
-    if (!s.online && was.current) setLoss((n) => n + 1);   // зв'язок щойно зник (або програма стартувала без нього)
-    if (s.online && !was.current) { toast(t("offline.back"), "success", 3000, "net-back"); reloadAll(); }
-    was.current = s.online;
+    if (!s.online) {
+      clearTimeout(restoreTimer.current); restoreTimer.current = null;
+      if (!lost.current) { lost.current = true; seen.current.clear(); setLoss((n) => n + 1); }   // нова втрата зв'язку
+    } else if (lost.current && !restoreTimer.current) {
+      // сервер відповідає: дані перечитуємо одразу (не частіше ніж раз на RESTORE_MS), а «Зв'язок відновлено» —
+      // лише коли зв'язок протримався RESTORE_MS; зник раніше — це та сама втрата, без нових повідомлень
+      if (Date.now() - reloadedAt.current > RESTORE_MS) { reloadedAt.current = Date.now(); reloadAll(); }
+      restoreTimer.current = setTimeout(() => {
+        restoreTimer.current = null; lost.current = false;
+        toast(t("offline.back"), "success", 3000, "net-back");
+      }, RESTORE_MS);
+    }
     const ev = s.event;
     if (ev?.kind === "synced") {
       toast(t("offline.synced", { n: ev.n }), "success");
@@ -51,22 +66,24 @@ export default function OfflineNotice() {
       if (ev.oversold?.length) toast(t("offline.oversold", { list: ev.oversold.join(", ") }), "error", 0);
     }
   }, [s, toast]);
+  useEffect(() => () => clearTimeout(restoreTimer.current), []);
 
-  // «Без зв'язку» — один раз на кожну втрату зв'язку: висить, доки не закриють хрестиком або не повернеться зв'язок
-  // (нові продажі в черзі його не повертають). Відправка / помилка — на SHOW_MS після кожної зміни. Далі — значок у панелі.
+  // «Без зв'язку» — один раз на кожну втрату зв'язку: висить, доки не закриють хрестиком або зв'язок не повернеться
+  // (нові дії без зв'язку й «блимання» його не повертають). Помилка відправки — на SHOW_MS, теж один раз. Далі — значок у панелі.
   useEffect(() => {
-    if (!key) { setShown(null); return undefined; }
+    if (!key || seen.current.has(key)) { setShown(null); return undefined; }
+    seen.current.add(key);
     setShown(key);
     if (st === "down") return undefined;
     const timer = setTimeout(() => setShown(null), SHOW_MS);
     return () => clearTimeout(timer);
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!st || shown !== key) return null;
+  if (!key || shown !== key) return null;
   const down = st === "down";
   return (
     <div className="toast notice" role="status" data-offline-notice>
-      <span className="tile"><span className="ms">{down ? "cloud_off" : s.syncing ? "cloud_sync" : "cloud_upload"}</span></span>
+      <span className="tile"><span className="ms">{down ? "cloud_off" : "cloud_upload"}</span></span>
       <div className="notice__body">
         <b>{down ? t("offline.badge") : t("offline.syncing")}</b>
         {down && <p>{t("offline.banner")}</p>}
