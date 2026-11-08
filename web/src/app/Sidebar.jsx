@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useApp } from "./state.jsx";
 import { t } from "../lib/i18n.js";
-import { Brand, Modal, Progress, ResizeHandle } from "../ui/index.js";
+import { Brand, Modal, Progress } from "../ui/index.js";
 import { isDesktop } from "../lib/desktop.js";
 import { local } from "../lib/storage.js";
 import { NetChip } from "../desktop/OfflineNotice.jsx";
@@ -253,7 +253,6 @@ export function Sidebar({ store, stores, warehouses }) {
   const label = collapsed ? t("nav.expand") : t("nav.collapse");
   return (
     <aside className="sidebar">
-      {!collapsed && <ResizeHandle pane="sidebar" label={t("nav.resize")} />}
       <div className="sidebar__top">
         {isDesktop
           ? <Link className="sidebar__brand" to="/stores" title={t("nav.stores")}><Brand /></Link>

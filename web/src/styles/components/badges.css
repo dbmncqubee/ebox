@@ -12,9 +12,10 @@
   .kind-badge, .recipe-badge, .promo-badge, .excise-badge, .weight-badge { @apply ml-2; }
   .bonus-pill { @apply nums; }
   .bonus-pill--zero { @apply bg-transparent font-normal inset-ring-0 dark:bg-transparent fg-muted; }
-  .pay-badge { @apply inline-flex max-w-full min-w-0 items-center gap-x-1.5; & .ms { @apply shrink-0; } & .ms { @apply text-gray-400; } }
+  .pay-badge { @apply inline-flex max-w-full min-w-0 flex-wrap items-center justify-center gap-x-1.5 text-center; & .ms { @apply shrink-0; } & .ms { @apply text-gray-400; } }
   /* журнал чеків, колонка «Операція»: [ТЕСТ] значок назва — в один ряд, по центру висоти рядка */
-  .op-cell { @apply inline-flex items-center gap-x-1.5 whitespace-nowrap; & .ms { @apply text-lg text-gray-400; } & .prro-mode { @apply mr-1; } }
+  /* у своїй колонці по центру; не влазить — переноситься (позначка «ТЕСТ», значок і назва) */
+  .op-cell { @apply inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-center; & .ms { @apply text-lg text-gray-400; } & .prro-mode { @apply mr-1; } }
   .op-cell--return { @apply text-red-600 dark:text-red-400; & .ms { @apply text-red-500; } }
 
   /* ---------- Плашка з іконкою: один розмір і колір для всіх списків, карток і вікон ---------- */

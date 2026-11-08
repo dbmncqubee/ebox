@@ -1,5 +1,4 @@
 // Дрібні спільні частини: аватар, логотип EBox, заголовок сторінки, край панелі для зміни ширини.
-import { PANES, useResizer } from "../lib/resize.js";
 
 export function Avatar({ user, className = "" }) {
   return (
@@ -85,9 +84,3 @@ export const PageHeader = ({ icon, title, children }) => (
   </header>
 );
 
-// Край панелі, за який її тягнуть, щоб змінити ширину (бічна панель, кошик); подвійний клік — як було
-export function ResizeHandle({ pane, label }) {
-  const h = useResizer(pane);
-  return <div className={`resize-handle resize-handle--${PANES[pane].side}`} role="separator" aria-orientation="vertical"
-    aria-label={label} title={label} tabIndex={0} {...h} />;
-}

@@ -1,8 +1,8 @@
 /* Каркас кабінету: бічна панель і дерево магазинів, верхня панель, сторінка; списки магазинів і складів; ширина панелі. */
 @layer components {
   /* ---------- Каркас приложения (Application shells → Sidebar) ---------- */
-  /* Каркас: бічна панель щільно прилягає до країв вікна, без проміжків; її ширину тягнуть за край (lib/resize.js). */
-  .app { @apply grid min-h-dvh grid-cols-1 md:h-dvh md:grid-cols-[min(var(--sidebar-w,--spacing(64)),30vw)_minmax(0,1fr)] md:overflow-hidden xl:grid-cols-[min(var(--sidebar-w,--spacing(66)),30vw)_minmax(0,1fr)];
+  /* Каркас: бічна панель щільно прилягає до країв вікна, без проміжків; ширина — фіксована (16.5rem): довгі назви переносяться. */
+  .app { @apply grid min-h-dvh grid-cols-1 md:h-dvh md:grid-cols-[--spacing(66)_minmax(0,1fr)] md:overflow-hidden;
     background-image: var(--glow-app); background-attachment: fixed;
     /* без анімації ширини: на сотнях товарів кожен кадр анімації — повне перемальовування таблиці */ }
 
@@ -70,7 +70,8 @@
     }
   }
   /* телефон: у нижній панелі лише іконки (підписи — для читалок і в підказці), щоб усі кнопки вміщались */
-  .nav-item__label { @apply max-w-full truncate max-md:sr-only; }
+  /* довга назва на ПК переноситься на наступний рядок (панель фіксованої ширини) */
+  .nav-item__label { @apply max-w-full truncate max-md:sr-only md:whitespace-normal md:break-words; }
   @variant max-md { .sidebar .nav-item { @apply h-12 min-w-11 px-1; } }
   /* стан зв'язку програми для ПК (OfflineNotice.jsx → NetChip): не кнопка — тихий значок над «Допомогою»;
      немає зв'язку — червоний, відправляємо — бурштиновий; число — скільки продажів чекає відправки */
@@ -98,7 +99,7 @@
     @apply hidden min-w-0 items-center gap-x-2 px-2 text-xs/6 font-semibold text-gray-400 md:flex;
     & .ms { @apply size-4 text-base; }
   }
-  .nav-tree__name { @apply truncate; }
+  .nav-tree__name { @apply min-w-0 break-words; }
   .nav-tree__children { @apply contents md:grid md:gap-y-1; }
   /* ---------- Дерево розгорнутої панелі (ПК): Магазини → магазин → розділи → Склади → склад → розділи ----------
      Згорнута панель і телефон дерева не показують — там компактне меню (.sidebar__nav--compact) */
@@ -120,7 +121,7 @@
     @apply flex min-w-0 flex-1 items-center gap-x-2.5 rounded-lg py-1 pr-2.5 pl-1 focus-ring;
     & > .ms { @apply size-5 shrink-0 text-xl; }
   }
-  .tree-row__label { @apply truncate; }
+  .tree-row__label { @apply min-w-0 break-words; }
   /* гілка, в якій ми зараз (магазин, відкритий склад) — виділена текстом */
   .tree-row.is-current { @apply font-semibold fg; & .tree-row__link > .ms { @apply text-gray-700 dark:text-gray-200; } }
   /* відкрита сторінка — як активний пункт меню */
@@ -252,17 +253,4 @@
   .place-row:hover .place-row__chev { @apply fg-muted; }
   .place-row--empty { @apply justify-center py-10 text-sm fg-muted; & .ms { @apply text-lg text-gray-400; } }
 
-  /* ---------- Ширина бічної панелі: тягнути за край (lib/resize.js) ---------- */
-  /* змінні не успадковуються: інакше кожна зміна ширини перераховувала б стилі всіх рядків таблиці */
-@property --sidebar-w { syntax: "*"; inherits: false; }
-  .resize-handle { @apply absolute inset-y-0 z-20 hidden w-2 cursor-col-resize touch-none outline-none;
-    &::after { content: ""; @apply absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-transparent transition-colors delay-150; }
-    &:hover::after, &:focus-visible::after { @apply bg-clay-500/60; }
-    &:active::after { @apply bg-clay-500 delay-0; } }
-  @variant md {
-    .sidebar { @apply relative; }
-    .sidebar > .resize-handle { @apply block; right: -4px; }
-  }
-  /* поки тягнуть: прозорий шар на весь екран — курсор «↔» усюди, текст не виділяється */
-  .resize-shield { @apply fixed inset-0 z-[1000] cursor-col-resize select-none; }
 }

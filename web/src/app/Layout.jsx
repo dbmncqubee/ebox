@@ -1,6 +1,5 @@
 // Кабінет: бічна панель (згортається до іконок, стан — у cookie) і сторінка.
-import { Suspense, useCallback, useEffect, useLayoutEffect, useState } from "react";
-import { applySavedWidths } from "../lib/resize.js";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api.js";
 import { useReconnect } from "../lib/net.js";
 import { Outlet } from "react-router-dom";
@@ -32,7 +31,6 @@ export default function Layout() {
   useEffect(() => {
     if (curId) setStores((l) => l && l.map((s) => (s.id === curId && s.name !== curName ? { ...s, name: curName } : s)));
   }, [curId, curName]);
-  useLayoutEffect(() => { applySavedWidths(); }, []);
   return (
     <div className="app">
       <Sidebar store={store} stores={stores} warehouses={warehouses} />

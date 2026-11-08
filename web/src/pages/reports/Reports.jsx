@@ -30,24 +30,22 @@ const OpCell = ({ r }) => {
   );
 };
 
-// Колонки журналу: чеки й службові документи ПРРО (зміни, Z-звіти, службові внесення). Тісніше — дата, касир і
-// оплата переходять під номер, кількість і знижка ховаються. Операція й номер — не вужчі за свій текст (не налазять на сусідню колонку);
-// вужче 50rem операція — під номером, щоб усе влізло без гортання вбік, оплата обрізається «…»
+// Колонки журналу: чеки й службові документи ПРРО (зміни, Z-звіти, службові внесення). Кожне значення — у своїй колонці
+// по центру; довгий текст переноситься там же. Тісно — ховаються кількість і знижка
 const dash = <span className="fg-muted">—</span>;
 const reportColumns = (open) => [
-  { key: "op", head: t("reports.col_op"), w: "minmax(max-content, 1fr)", hide: 50, into: "num", render: (r) => <OpCell r={r} />, under: (r) => <OpCell r={r} /> },
-  { key: "num", head: t("reports.number"), w: "minmax(max-content, 1fr)", render: (r) => (r.type === "doc"
+  { key: "op", head: t("reports.col_op"), w: "minmax(0, 1.7fr)", render: (r) => <OpCell r={r} /> },
+  { key: "num", head: t("reports.number"), w: "minmax(0, 1.3fr)", render: (r) => (r.type === "doc"
     ? <span className="nums fg-muted">{t("reports.doc_fn", { fn: r.fn })}</span>
     : <>
       <span className="dt-strong nums">{r.number}</span>
       {r.is_return && <span className="dt-sub">{t("reports.for_receipt", { number: r.parent })}</span>}
     </>) },
-  { key: "time", head: t("reports.datetime"), w: "9rem", hide: 40, into: "num", render: (r) => <span className="nums">{r.time}</span> },
-  { key: "cashier", head: t("reports.cashier"), w: "minmax(0, 1fr)", hide: 52, into: "num", render: (r) => r.cashier },
-  { key: "pay", head: t("reports.payment"), w: "minmax(0, 1fr)", hide: 46, into: "num", render: (r) => (r.type === "doc" ? dash
-    : <span className="pay-badge"><span className="ms">{PAY_ICON[r.payment]}</span><span className="truncate">{t("cart." + r.payment)}
-      {r.payment === "mixed" && <> <span className="fg-muted">({r.cash} + {r.card})</span></>}</span></span>),
-    under: (r) => r.type !== "doc" && <span>{t("cart." + r.payment)}</span> },
+  { key: "time", head: t("reports.datetime"), w: "9rem", render: (r) => <span className="nums">{r.time}</span> },
+  { key: "cashier", head: t("reports.cashier"), w: "minmax(0, 1fr)", render: (r) => r.cashier },
+  { key: "pay", head: t("reports.payment"), w: "minmax(0, 1fr)", render: (r) => (r.type === "doc" ? dash
+    : <span className="pay-badge"><span className="ms">{PAY_ICON[r.payment]}</span><span>{t("cart." + r.payment)}
+      {r.payment === "mixed" && <> <span className="fg-muted">({r.cash} + {r.card})</span></>}</span></span>) },
   { key: "items", head: t("reports.items"), w: "5.5rem", end: true, hide: 58, render: (r) => (r.type === "doc" ? dash : r.items) },
   { key: "disc", head: t("reports.discount"), w: "6.5rem", end: true, hide: 62, render: (r) => (r.type === "doc" || !r.discount ? dash : r.discount) },
   { key: "sum", head: t("reports.sum"), w: "8rem", end: true, render: (r) => (r.type === "doc"
