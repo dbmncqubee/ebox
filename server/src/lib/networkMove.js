@@ -40,6 +40,7 @@ export async function moveNetwork(trx, srcId, dstId) {
 
   await trx("warehouses").where({ network_id: srcId }).update({ network_id: dstId });
   await trx("stock_documents").where({ network_id: srcId }).update({ network_id: dstId });
+  await trx("stock_drafts").where({ network_id: srcId }).update({ network_id: dstId });
 
   // постачальники: однакова назва — один постачальник
   const dstSup = new Map((await trx("suppliers").where({ network_id: dstId })).map((s) => [s.name.toLowerCase(), s.id]));

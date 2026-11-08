@@ -15,6 +15,7 @@ import { normalizePhone, formatPhone } from "../../../../shared/phones.js";
 import { loadProducts, isService, SERVICE_STOCK, qtyFor, priceUah, promoPrice, recipeNeeds, takeStock, nextNumber, addQty } from "../../lib/model.js";
 import { removeProduct } from "./products.js";
 import { postStockDoc } from "./stock.js";
+import { ingest, postDraft, dropDraft, draftJson } from "./stockDrafts.js";
 import { customerFromRow, splitName, encName } from "../../lib/customers.js";
 import { needsStamps, isAlcohol } from "../../lib/excise.js";
 import { validateProduct, applyProduct, nextProductNumber, conflictProduct, setStockLevel, refreshRecipes } from "../../lib/productForm.js";
@@ -168,6 +169,33 @@ async function syncStock(store, user, op, ids) {
   const r = await postStockDoc(store, user, body, { offline: true });
   if (r.error || r.errors) throw new PrroError(r.error || Object.values(r.errors)[0][0]);
   return { doc_id: r.id, oversold: r.oversold };
+}
+
+// Спільний незавершений документ «Запасів», у якому працювали без зв'язку: дії пачкою (злиття з розбіжностями —
+// stockDrafts.js), потім «видалити» чи «провести», якщо їх натиснули без зв'язку. Не провівся (розбіжності, документ
+// тим часом змінили) — це не помилка черги: документ лишається незавершеним, а причина — у відповіді (note)
+async function syncDraft(store, user, op, ids) {
+  const ops = (op.ops || []).map((o) => (o && o.id !== undefined ? { ...o, id: ids.get(String(o.id)) ?? o.id } : o));
+  let uid = String(op.draft || "");
+  const out = {};
+  if (ops.length) {
+    const r = await ingest(store, user, uid, { kind: op.dkind, head: op.head, base: op.base, src: op.src, ops }, { offline: true });
+    if (r.error) throw new PrroError(r.error);
+    if (r.draft) uid = r.draft.uid;
+    out.moved = !!r.moved;
+  }
+  if (!out.moved && op.drop) {
+    const r = await dropDraft(store, user, uid, { base: op.base, src: op.src, offline: true });
+    if (r.error) out.note = r.error;
+  }
+  if (!out.moved && op.post) {
+    const r = await postDraft(store, user, uid, { offline: true });
+    if (r.error || r.errors) out.note = r.error || Object.values(r.errors)[0][0];
+    else Object.assign(out, { doc_id: r.id, number: r.number, oversold: r.oversold });
+  }
+  const d = await db("stock_drafts").where({ uid, store_id: store.id }).first();
+  out.draft = d ? await draftJson(store, user, d) : null;
+  return out;
 }
 
 // Продаж без зв'язку: рядки чека — як їх продала каса (і як підписано в офлайн-документі ПРРО), товари — з бази мережі
@@ -369,6 +397,8 @@ post("stores.offline_sync", "/offline/sync", async (req, res) => {
         r = await syncSupplier(store, user, op);
       } else if (op.kind === "return") {
         r = await syncReturn(store, user, op);
+      } else if (op.kind === "draft") {
+        r = await syncDraft(store, user, op, ids);
       } else if (op.kind === "stock") {
         if (!store.can(user, "stock_" + op.body?.kind)) throw new PrroError(t("err.forbidden"));
         r = await syncStock(store, user, op, ids);

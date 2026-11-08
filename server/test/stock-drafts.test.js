@@ -1,0 +1,287 @@
+// Спільні незавершені документи «Запасів»: бачать усі з правом на цей вид документа, наживо; продовжити може будь-хто;
+// робота без зв'язку зливається по товарах, а розбіжності — лише з вибором людини (нічого не губиться й не задвоюється).
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+
+const PORT = 6550 + Math.floor(Math.random() * 250);
+const BASE = `http://127.0.0.1:${PORT}`;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ebox-drafts-"));
+let srv;
+
+class Client {
+  constructor() { this.cookie = ""; }
+  async req(method, url, body) {
+    const headers = { "X-Requested-With": "fetch", Cookie: this.cookie };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const res = await fetch(BASE + url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+    const set = res.headers.get("set-cookie");
+    if (set) this.cookie = set.split(";")[0];
+    return { status: res.status, data: await res.json() };
+  }
+  get(u) { return this.req("GET", u); }
+  post(u, b) { return this.req("POST", u, b ?? {}); }
+}
+
+before(async () => {
+  srv = spawn(process.execPath, ["src/index.js"], {
+    cwd: path.resolve(import.meta.dirname, ".."),
+    env: { ...process.env, PORT: String(PORT), HOST: "127.0.0.1", STORAGE_DIR: tmp, BILLING_ENABLED: "0", SECRET_KEY: "test-secret", DATABASE_URL: "", CHANNEL_SYNC_IN_PROCESS: "0", NP_SYNC_IN_PROCESS: "0" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let log = "";
+  srv.stderr.on("data", (d) => { log += d; });
+  for (let i = 0; i < 100; i++) {
+    try { await fetch(BASE + "/api/me"); return; } catch { await new Promise((r) => setTimeout(r, 100)); }
+  }
+  throw new Error("server did not start: " + log);
+});
+after(async () => {
+  if (srv) { const gone = new Promise((r) => srv.once("exit", r)); srv.kill(); await gone; }
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+
+const owner = new Client(), ivan = new Client(), petro = new Client();
+let base, tea, coffee, sugar;
+let seq = 0;
+const op = (type, extra) => ({ uid: `op-${++seq}`, type, ...extra });
+const send = (who, uid, body) => who.post(`${base}/stock/drafts/${uid}/ops`, body);
+const draft = async (who, uid) => (await who.get(`${base}/stock/drafts/${uid}`)).data.draft;
+const qtyOf = (d, id) => d.state.lines.find((l) => l.id === id)?.qty ?? null;
+const stockOf = async (id) => (await owner.get(`${base}/products/find?doc=1&ids=${id}`)).data.items[0].qty;
+
+test("магазин, товари, учасники з різними правами", async () => {
+  const reg = (c, first, last, username) => c.post("/api/auth/register", { first_name: first, last_name: last, username, email: `${username}@example.com`, password: "password1", password2: "password1" });
+  await reg(owner, "Олена", "Ковальчук", "olena_sd");
+  await reg(ivan, "Іван", "Петренко", "ivan_sd");
+  await reg(petro, "Петро", "Сидоренко", "petro_sd");
+  await owner.post("/api/stores", { name: "Лавка", address: "Лозова" });
+  base = `/api/stores/${(await owner.get("/api/stores")).data.stores[0].id}`;
+  const add = async (name, sku, qty) => (await owner.post(`${base}/products`, { name, sku, sale_price: "100", purchase_price: "40", quantity: qty, unit: "pcs" })).data.id;
+  tea = await add("Чай", "4820000401011", "10");
+  coffee = await add("Кава", "4820000401028", "4");
+  sugar = await add("Цукор", "4820000401035", "20");
+  let r = await owner.post(`${base}/members`, { username: "@ivan_sd" });
+  r = await owner.post(`${base}/members`, { username: "@petro_sd" });
+  const [mi, mp] = ["ivan_sd", "petro_sd"].map((u) => r.data.members.find((m) => !m.owner && JSON.stringify(m).includes(u)) || null);
+  const ms = r.data.members.filter((m) => !m.owner);
+  const iv = mi || ms[0], pe = mp || ms[1];
+  const none = Object.fromEntries(Object.keys(iv.perms).map((k) => [k, false]));
+  await owner.post(`${base}/members/${iv.id}`, { perms: { ...none, sell: true, stock_docs: true, stock_income: true, stock_writeoff: true, stock_inventory: true } });
+  await owner.post(`${base}/members/${pe.id}`, { perms: { ...none, stock_docs: true, stock_writeoff: true } });
+  assert.ok(tea && coffee && sugar);
+});
+
+test("Олена почала прихід — Іван бачить, хто почав і які товари скільки вже додано; Петро без права на прихід — не бачить", async () => {
+  const r = await send(owner, "D1", { kind: "income", src: "A", base: 0, ops: [op("add", { id: tea, d: "1" }), op("add", { id: tea, d: "1" }), op("add", { id: coffee, d: "3" })] });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(qtyOf(r.data.draft, tea), "2");
+  assert.equal(qtyOf(r.data.draft, coffee), "3");
+  const list = (await ivan.get(`${base}/stock/drafts?kind=income`)).data.drafts;
+  const d = list.find((x) => x.uid === "D1");
+  assert.ok(d, "Іван бачить документ");
+  assert.equal(d.author, "Ковальчук О.");
+  assert.equal(d.positions, 2);
+  assert.equal(d.items[tea].name, "Чай");
+  assert.equal(qtyOf(d, coffee), "3");
+  assert.equal((await petro.get(`${base}/stock/drafts?kind=income`)).data.drafts.length, 0);
+  assert.equal((await send(petro, "D1", { src: "P", base: 1, ops: [op("add", { id: tea, d: "1" })] })).status, 403);
+  assert.equal((await petro.get(`${base}/stock/drafts/D1`)).status, 403);
+});
+
+test("наживо: довгий запит Івана прокидається, щойно Олена додала товар", async () => {
+  const v = (await ivan.get(`${base}/stock/drafts-changes`)).data.version;
+  const t0 = Date.now();
+  const pending = ivan.get(`${base}/stock/drafts-changes?since=${v}`);
+  await new Promise((r) => setTimeout(r, 150));
+  await send(owner, "D1", { src: "A", base: 1, ops: [op("add", { id: sugar, d: "1" })] });
+  const r = await pending;
+  assert.notEqual(r.data.version, v);
+  assert.ok(Date.now() - t0 < 3000);
+  assert.ok((await petro.get(`${base}/stock/drafts-changes`)).status === 200, "журнал запасів Петру дозволено");
+  assert.ok((await new Client().get(`${base}/stock/drafts-changes`)).status >= 400, "без входу — ні");
+});
+
+test("Іван продовжує той самий документ; повтор тієї самої дії (відповідь не дійшла) не задвоює", async () => {
+  const one = op("add", { id: tea, d: "1" });
+  let r = await send(ivan, "D1", { src: "B", base: 2, ops: [one] });
+  assert.equal(qtyOf(r.data.draft, tea), "3");
+  r = await send(ivan, "D1", { src: "B", base: 2, ops: [one] });
+  assert.equal(qtyOf(r.data.draft, tea), "3");
+  assert.deepEqual(r.data.draft.people.sort(), ["Ковальчук О.", "Петренко І."].sort());
+});
+
+// обидва бачили версію v документа, потім працювали без зв'язку
+async function fresh(uid, kind = "income", ops = [op("add", { id: sugar, d: "1" })]) {
+  const r = await send(owner, uid, { kind, src: "A", base: 0, ops });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  return r.data.draft.version;
+}
+
+test("без зв'язку однакова кількість від різних людей — питаємо: врахувати один раз чи кожне", async () => {
+  const v = await fresh("D2");
+  let r = await send(owner, "D2", { src: "A", base: v, offline: true, ops: [op("add", { id: tea, d: "5" })] });
+  assert.equal(qtyOf(r.data.draft, tea), "5", "перша пачка — без розбіжності");
+  r = await send(ivan, "D2", { src: "B", base: v, offline: true, ops: [op("add", { id: tea, d: "5" }), op("add", { id: coffee, d: "2" })] });
+  const d = r.data.draft;
+  assert.equal(d.conflicts, 1);
+  const c = d.state.conflicts[0];
+  assert.equal(c.type, "qty");
+  assert.equal(c.same, true);
+  assert.deepEqual([c.a.value, c.b.value], ["5", "5"]);
+  assert.deepEqual([c.a.who, c.b.who], [["Ковальчук О."], ["Петренко І."]]);
+  assert.equal(qtyOf(d, tea), "5", "поки не вибрали — не рахуємо двічі");
+  assert.equal(qtyOf(d, coffee), "2", "товар, якого більше ніхто не змінював, — одразу");
+  // з розбіжністю не проводиться
+  r = await owner.post(`${base}/stock/drafts/D2/post`, { version: d.version });
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /розбіжн/i);
+  // «один раз»
+  r = await send(owner, "D2", { src: "A", base: d.version, ops: [op("resolve", { conflict: c.id, pick: "a" })] });
+  assert.equal(qtyOf(r.data.draft, tea), "5");
+  assert.equal(r.data.draft.conflicts, 0);
+});
+
+test("однакова кількість — «кожне»: рахуємо обидва рази; онлайн-зміни, зроблені, поки чекали вибору, зберігаються", async () => {
+  const v = await fresh("D3");
+  await send(owner, "D3", { src: "A", base: v, offline: true, ops: [op("add", { id: tea, d: "5" })] });
+  let r = await send(ivan, "D3", { src: "B", base: v, offline: true, ops: [op("add", { id: tea, d: "5" })] });
+  const c = r.data.draft.state.conflicts[0];
+  r = await send(owner, "D3", { src: "A", base: r.data.draft.version, ops: [op("add", { id: tea, d: "1" })] });
+  assert.equal(qtyOf(r.data.draft, tea), "6");
+  r = await send(ivan, "D3", { src: "B", base: r.data.draft.version, ops: [op("resolve", { conflict: c.id, pick: "both" })] });
+  assert.equal(qtyOf(r.data.draft, tea), "11", "5 + 5 + 1, доданий онлайн");
+  // повторний вибір (хтось натиснув одночасно) нічого не змінює
+  r = await send(owner, "D3", { src: "A", base: r.data.draft.version, ops: [op("resolve", { conflict: c.id, pick: "a" })] });
+  assert.equal(qtyOf(r.data.draft, tea), "11");
+});
+
+test("різна кількість: обидва варіанти з іменами; залишити одне з двох або врахувати обидва", async () => {
+  const v = await fresh("D4");
+  await send(owner, "D4", { src: "A", base: v, offline: true, ops: [op("add", { id: coffee, d: "2" })] });
+  let r = await send(ivan, "D4", { src: "B", base: v, offline: true, ops: [op("add", { id: coffee, d: "3" })] });
+  const c = r.data.draft.state.conflicts[0];
+  assert.equal(c.same, false);
+  assert.deepEqual({ a: c.a.value, aw: c.a.who, b: c.b.value, bw: c.b.who }, { a: "2", aw: ["Ковальчук О."], b: "3", bw: ["Петренко І."] });
+  assert.equal(qtyOf(r.data.draft, coffee), "2");
+  r = await send(owner, "D4", { src: "A", base: r.data.draft.version, ops: [op("resolve", { conflict: c.id, pick: "b" })] });
+  assert.equal(qtyOf(r.data.draft, coffee), "3", "залишили значення Івана");
+  // ще раз — «обидва»
+  const v2 = r.data.draft.version;
+  await send(owner, "D4", { src: "A", base: v2, offline: true, ops: [op("add", { id: tea, d: "4" })] });
+  r = await send(ivan, "D4", { src: "B", base: v2, offline: true, ops: [op("add", { id: tea, d: "1" })] });
+  const c2 = r.data.draft.state.conflicts[0];
+  r = await send(ivan, "D4", { src: "B", base: r.data.draft.version, ops: [op("resolve", { conflict: c2.id, pick: "both" })] });
+  assert.equal(qtyOf(r.data.draft, tea), "5");
+});
+
+test("без зв'язку один прибрав рядок, інший додав — лише вибір одного з двох", async () => {
+  const v = await fresh("D5", "income", [op("add", { id: tea, d: "2" })]);
+  await send(owner, "D5", { src: "A", base: v, offline: true, ops: [op("del", { id: tea })] });
+  let r = await send(ivan, "D5", { src: "B", base: v, offline: true, ops: [op("add", { id: tea, d: "1" })] });
+  const c = r.data.draft.state.conflicts[0];
+  assert.equal(c.a.value, null);
+  assert.equal(c.b.value, "3");
+  assert.equal(qtyOf(r.data.draft, tea), null);
+  r = await send(owner, "D5", { src: "A", base: r.data.draft.version, ops: [op("resolve", { conflict: c.id, pick: "b" })] });
+  assert.equal(qtyOf(r.data.draft, tea), "3");
+});
+
+test("ціни приходу, змінені без зв'язку обома по-різному, — теж вибір", async () => {
+  const v = await fresh("D6", "income", [op("add", { id: tea, d: "1" })]);
+  await send(owner, "D6", { src: "A", base: v, offline: true, ops: [op("price", { id: tea, buy: "40" })] });
+  let r = await send(ivan, "D6", { src: "B", base: v, offline: true, ops: [op("price", { id: tea, buy: "45" })] });
+  const c = r.data.draft.state.conflicts.find((x) => x.type === "price");
+  assert.ok(c);
+  assert.equal(r.data.draft.state.lines.find((l) => l.id === tea).buy, "40");
+  r = await send(owner, "D6", { src: "A", base: r.data.draft.version, ops: [op("resolve", { conflict: c.id, pick: "b" })] });
+  assert.equal(r.data.draft.state.lines.find((l) => l.id === tea).buy, "45");
+});
+
+test("інвентаризація: двоє порахували по-різному без зв'язку — показуємо обидва числа", async () => {
+  const v = await fresh("D7", "inventory", [op("set", { id: coffee, qty: "4" })]);
+  await send(owner, "D7", { src: "A", base: v, offline: true, ops: [op("set", { id: coffee, qty: "7" })] });
+  let r = await send(ivan, "D7", { src: "B", base: v, offline: true, ops: [op("set", { id: coffee, qty: "9" })] });
+  const c = r.data.draft.state.conflicts[0];
+  assert.deepEqual([c.base, c.a.value, c.b.value, c.same], ["4", "7", "9", false]);
+  r = await send(ivan, "D7", { src: "B", base: r.data.draft.version, ops: [op("resolve", { conflict: c.id, pick: "a" })] });
+  assert.equal(qtyOf(r.data.draft, coffee), "7");
+  r = await owner.post(`${base}/stock/drafts/D7/post`, { version: r.data.draft.version });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(await stockOf(coffee), "7");
+});
+
+test("провести: за старою версією — ні (документ щойно змінили); двоє одночасно — проводить один", async () => {
+  let d = await draft(owner, "D1");
+  const before = Number(await stockOf(tea));
+  let r = await owner.post(`${base}/stock/drafts/D1/post`, { version: d.version - 1 });
+  assert.equal(r.status, 400);
+  assert.equal(r.data.changed, true);
+  assert.equal(r.data.draft.version, d.version, "у відповіді — свіжий стан");
+  const both = await Promise.all([owner.post(`${base}/stock/drafts/D1/post`, { version: d.version }), ivan.post(`${base}/stock/drafts/D1/post`, { version: d.version })]);
+  assert.deepEqual(both.map((x) => x.status).sort(), [200, 400]);
+  assert.equal(Number(await stockOf(tea)), before + 3, "прихід врахований один раз");
+  d = await draft(ivan, "D1");
+  assert.equal(d.status, "posted");
+  assert.ok(!(await ivan.get(`${base}/stock/drafts?kind=income`)).data.drafts.some((x) => x.uid === "D1"));
+});
+
+test("документ провели, поки хтось працював без зв'язку, — його дії стають документом-продовженням, не губляться", async () => {
+  const batch = { src: "B", base: 2, offline: true, ops: [op("add", { id: coffee, d: "6" })] };
+  let r = await send(ivan, "D1", batch);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.moved, true);
+  const cont = r.data.draft;
+  assert.notEqual(cont.uid, "D1");
+  assert.equal(cont.state.note.after, "posted");
+  assert.ok(cont.state.note.number);
+  assert.equal(qtyOf(cont, coffee), "6");
+  assert.equal(cont.status, "open");
+  // повтор тієї самої пачки — той самий документ-продовження, а не ще один
+  r = await send(ivan, "D1", batch);
+  assert.equal(r.data.draft.uid, cont.uid);
+  assert.equal((await owner.get(`${base}/stock/drafts?kind=income`)).data.drafts.filter((x) => x.state.note).length, 1);
+});
+
+test("списання: причина з шапки документа, проведення зменшує залишок; Петро продовжує списання, бо має на нього право", async () => {
+  await send(owner, "W1", { kind: "writeoff", src: "A", base: 0, ops: [op("add", { id: sugar, d: "2" })] });
+  let r = await send(petro, "W1", { src: "P", base: 1, ops: [op("add", { id: sugar, d: "1" }), op("head", { head: { comment: "Пошкоджено" } })] });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const before = Number(await stockOf(sugar));
+  r = await petro.post(`${base}/stock/drafts/W1/post`, { version: r.data.draft.version });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(Number(await stockOf(sugar)), before - 3);
+  const docs = (await owner.get(`${base}/stock?kind=writeoff`)).data.docs;
+  assert.equal(docs[0].comment, "Пошкоджено");
+});
+
+test("каса без зв'язку (черга програми для ПК): дії й «провести» однією операцією; видалити документ, у якому працювали інші, — не видаляє", async () => {
+  const v = await fresh("D8");
+  // інший пристрій тим часом змінив документ онлайн
+  await send(ivan, "D8", { src: "B", base: v, ops: [op("add", { id: coffee, d: "1" })] });
+  let r = await owner.post(`${base}/offline/sync`, { ops: [{ uid: "q-drop", kind: "draft", draft: "D8", dkind: "income", base: v, src: "PC", ops: [], drop: true, at: new Date().toISOString() }] });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.results[0].ok, true);
+  assert.ok(r.data.results[0].note);
+  assert.equal((await draft(owner, "D8")).status, "open");
+  // дії + «провести»: розбіжностей немає — проводиться
+  const v2 = (await draft(owner, "D8")).version;
+  r = await owner.post(`${base}/offline/sync`, { ops: [{ uid: "q-post", kind: "draft", draft: "D8", dkind: "income", base: v2, src: "PC",
+    ops: [op("add", { id: tea, d: "2" })], post: true, at: new Date().toISOString() }] });
+  const res = r.data.results[0];
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.ok(res.number, JSON.stringify(res));
+  assert.equal(res.draft.status, "posted");
+  // з розбіжністю — не проводиться, документ лишається відкритим, черга не зупиняється
+  const v3 = await fresh("D9");
+  await send(ivan, "D9", { src: "B", base: v3, offline: true, ops: [op("add", { id: tea, d: "1" })] });
+  r = await owner.post(`${base}/offline/sync`, { ops: [{ uid: "q-post2", kind: "draft", draft: "D9", dkind: "income", base: v3, src: "PC",
+    ops: [op("add", { id: tea, d: "2" })], post: true, at: new Date().toISOString() }, { uid: "q-after", kind: "draft", draft: "D10", dkind: "income", base: 0, src: "PC", ops: [op("add", { id: tea, d: "1" })] }] });
+  assert.deepEqual(r.data.results.map((x) => x.ok), [true, true]);
+  assert.match(r.data.results[0].note, /розбіжн/i);
+  assert.equal(r.data.results[0].draft.status, "open");
+  assert.equal(r.data.results[0].draft.conflicts, 1);
+});

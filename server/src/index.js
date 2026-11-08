@@ -111,7 +111,8 @@ app.post("/api/settings", async (req, res) => {
 
 // Успішна зміна в магазині — сигнал власним сайтам магазину оновити каталог (lib/changes.js, /api/v1/changes)
 app.use("/api/stores/:storeId", (req, res, next) => {
-  if (req.method !== "GET") res.on("finish", () => { if (res.statusCode < 400) bumpStore(Number(req.params.storeId)).catch(() => {}); });
+  // дії в незавершеному документі «Запасів» каталог не змінюють (зміниться, коли документ проведуть)
+  if (req.method !== "GET" && !/^\/stock\/drafts\/[^/]+\/(ops|drop)$/.test(req.path)) res.on("finish",() => { if (res.statusCode < 400) bumpStore(Number(req.params.storeId)).catch(() => {}); });
   next();
 });
 app.use("/api/warehouses", (req, res, next) => {

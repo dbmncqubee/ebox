@@ -222,6 +222,47 @@ T.stock_documents = (t) => {
   dt(t, "created_at").notNullable();
   t.index(["store_id", "kind"]);
 };
+// Незавершені документи «Запасів» — спільні: їх бачать і продовжують усі, кому дозволено цей вид документа.
+// state_json — поточний стан (shared/stockDraft.js), version — лічильник змін (основа для злиття роботи без зв'язку).
+T.stock_drafts = (t) => {
+  t.increments("id");
+  t.string("uid", 40).notNullable().unique();
+  t.integer("network_id").unsigned().notNullable().references("networks.id").onDelete("CASCADE");
+  t.integer("store_id").unsigned().notNullable().references("stores.id").onDelete("CASCADE");
+  t.string("kind", 12).notNullable();                    // income | writeoff | inventory
+  t.string("status", 10).notNullable();                  // open → posting → posted | dropped
+  t.integer("version").unsigned().notNullable().defaultTo(0);
+  t.text("state_json", "mediumtext").notNullable();
+  t.integer("user_id").unsigned().nullable().references("users.id").onDelete("SET NULL");
+  t.string("author", 120).notNullable().defaultTo("");   // хто почав
+  t.string("closed_by", 120).notNullable().defaultTo("");
+  t.integer("doc_id").unsigned().nullable();
+  dt(t, "created_at").notNullable();
+  dt(t, "updated_at").notNullable();
+  t.index(["store_id", "status"]);
+};
+// Журнал операцій незавершеного документа: хто, що й коли додав. after_json — рядок товару після операції
+// (applied = false — операція чекає вибору в розбіжності). ver — версія документа після операції.
+T.stock_draft_ops = (t) => {
+  t.increments("id");
+  t.integer("store_id").unsigned().notNullable().references("stores.id").onDelete("CASCADE");
+  t.integer("draft_id").unsigned().notNullable().references("stock_drafts.id").onDelete("CASCADE");
+  t.string("uid", 40).notNullable();
+  t.string("src", 40).notNullable().defaultTo("");       // пристрій (браузер / програма для ПК)
+  t.integer("user_id").unsigned().nullable();
+  t.string("author", 120).notNullable().defaultTo("");
+  t.string("type", 10).notNullable();
+  t.integer("product_id").nullable();
+  t.text("data_json").notNullable();
+  t.integer("base").unsigned().notNullable().defaultTo(0);
+  t.integer("ver").unsigned().notNullable().defaultTo(0);
+  t.boolean("offline").notNullable().defaultTo(false);
+  t.boolean("applied").notNullable().defaultTo(true);
+  t.text("after_json").nullable();
+  dt(t, "created_at").notNullable();
+  t.unique(["store_id", "uid"]);
+  t.index(["draft_id", "product_id"]);
+};
 T.stock_document_lines = (t) => {
   t.increments("id");
   t.integer("doc_id").unsigned().notNullable().references("stock_documents.id").onDelete("CASCADE");
@@ -714,6 +755,6 @@ T.print_jobs = (t) => {
   t.index(["workstation_id", "status"]);
 };
 export const ORDER = ["users", "user_sessions", "networks", "stores", "warehouses", "store_warehouses", "categories", "products", "product_categories", "variant_groups", "product_variants",
-  "recipe_items", "stock", "product_photos", "suppliers", "product_supplier_links", "stock_documents", "stock_document_lines", "customers", "workstations", "prro_shifts", "receipts", "bonus_entries",
+  "recipe_items", "stock", "product_photos", "suppliers", "product_supplier_links", "stock_documents", "stock_document_lines", "stock_drafts", "stock_draft_ops", "customers", "workstations", "prro_shifts", "receipts", "bonus_entries",
   "store_members", "activity_log", "prro_settings", "fiscal_docs", "prro_keys", "print_templates", "print_defaults", "subscriptions", "billing_payments",
   "channel_accounts", "category_links", "channel_offers", "channel_exports", "orders", "order_lines", "order_events", "np_settings", "offline_ops", "api_tokens", "print_jobs"];

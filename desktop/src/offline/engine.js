@@ -6,6 +6,7 @@
 //     фіскальний (каса з офлайн-режимом ПРРО) — з офлайн-документом ДПС; чек одразу можна надрукувати;
 //   * новий товар — з тимчасовим id (від'ємним), на сервері стане справжнім; зміна й видалення товару;
 //   * «Запаси»: прихід, списання, інвентаризація (журнал — збережений з сервера плюс проведене без зв'язку);
+//     спільні незавершені документи — останній відомий стан плюс свої дії без зв'язку (drafts.js);
 //   * усе інше — «без зв'язку недоступно».
 // Таблиця товарів без зв'язку — збережений каталог, поверх якого по черзі накладено операції з черги (зміни карток,
 // видалення, продане, документи запасів).
@@ -21,6 +22,7 @@ import { receiptData, checkUrl } from "../vendor/shared/receipt.js";
 import { renderReceipt } from "../vendor/shared/print.js";
 import { kyivNow, whyNot, issue, signWith, docLines, docPayments, receiptDoc } from "./fiscal.js";
 import { OfflineExtra } from "./extra.js";
+import { OfflineDrafts } from "./drafts.js";
 
 const PAGE = 50;
 const WEIGHT = new Set(["kg", "g"]);
@@ -44,7 +46,7 @@ function promoOf(f, catalog, rate, today) {
 
 export class OfflineEngine {
   // m — OfflineManager: global(), snap(id), queue(id), saveQueue(id, q), key(id), unavailable
-  constructor(m) { this.m = m; this.x = new OfflineExtra(m); }
+  constructor(m) { this.m = m; this.x = new OfflineExtra(m); this.d = new OfflineDrafts(m, this); }
 
   async handle(method, url, body) {
     const u = new URL(url);
@@ -71,6 +73,11 @@ export class OfflineEngine {
       if (rest === "/returns/lookup") return this.x.returnLookup(id, q.number);
       if (rest === "/reports") { const r = this.m.cached(`/api/stores/${id}/reports`); if (r) return { status: 200, json: { ...r, offline: true } }; }
       if (rest === "/stock") return this.stockList(id, q);
+      // спільні незавершені документи «Запасів» — drafts.js; живих змін без зв'язку немає (сайт перепитає пізніше)
+      if (rest === "/stock/drafts") return this.d.list(id, q);
+      if (rest === "/stock/drafts-changes") return no(this.m.unavailable);
+      const sd = /^\/stock\/drafts\/([\w-]{1,40})$/.exec(rest);
+      if (sd) return this.d.get(id, sd[1]);
       const rm = /^\/receipts\/(o-[\w-]+)$/.exec(rest);
       if (rm) return this.receipt(id, rm[1].slice(2));
       const dm = /^\/stock\/(o-[\w-]+)$/.exec(rest);
@@ -82,6 +89,8 @@ export class OfflineEngine {
       if (rest === "/sell") return this.sell(id, body || {});
       if (rest === "/products") return this.addProduct(id, body || {});
       if (rest === "/stock") return this.stockPost(id, body || {});
+      const sp = /^\/stock\/drafts\/([\w-]{1,40})\/(ops|post|drop)$/.exec(rest);
+      if (sp) return sp[2] === "ops" ? this.d.ops(id, sp[1], body || {}) : sp[2] === "post" ? this.d.post(id, sp[1]) : this.d.drop(id, sp[1]);
       if (rest === "/customers") return this.x.customerSave(id, null, body || {});
       const cm = /^\/customers\/(-?\d+)(\/delete)?$/.exec(rest);
       if (cm) return cm[2] ? this.x.customerDelete(id, Number(cm[1])) : this.x.customerSave(id, Number(cm[1]), body || {});

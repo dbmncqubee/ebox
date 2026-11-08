@@ -11,7 +11,7 @@ const OUT = path.join(DESKTOP, "src", "vendor");
 const FILES = [
   "server/src/services/prro/xmldocs.js", "server/src/services/prro/signer.js", "server/src/services/prro/patch-jkurwa.js",
   "server/src/lib/money.js",
-  "shared/vat.js", "shared/excise.js", "shared/prro-offline.js", "shared/receipt.js", "shared/print.js", "shared/barcode.js", "shared/fonts.js", "shared/data.js", "shared/phones.js",
+  "shared/vat.js", "shared/excise.js", "shared/stockDraft.js", "shared/prro-offline.js", "shared/receipt.js", "shared/print.js", "shared/barcode.js", "shared/fonts.js", "shared/data.js", "shared/phones.js",
 ];
 
 fs.rmSync(OUT, { recursive: true, force: true });

@@ -15,6 +15,7 @@ import sales from "./sales.js";
 import suppliers from "./suppliers.js";
 import categories from "./categories.js";
 import stock from "./stock.js";
+import stockDrafts from "./stockDrafts.js";
 import customers, { bonusSettings } from "./customers.js";
 import warehouses from "./warehouses.js";
 import members from "./members.js";
@@ -236,5 +237,5 @@ get("/:storeId/barcode/:sku.png", async (req, res) => {
   res.set({ "Content-Type": "image/png", "Cache-Control": "public, max-age=604800" }).send(png);
 });
 
-router.use("/:storeId", products, variants, sales, stock, suppliers, categories, customers, warehouses, members, tables, migrate, workstations, remotePrint, print, scales, excise, productTable, orders, channels, delivery, offline, apiTokens);
+router.use("/:storeId", products, variants, sales, stockDrafts, stock, suppliers, categories, customers, warehouses, members, tables, migrate, workstations, remotePrint, print, scales, excise, productTable, orders, channels, delivery, offline, apiTokens);
 export default router;

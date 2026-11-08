@@ -109,7 +109,7 @@ before(async () => {
   }
   throw new Error("server did not start: " + log);
 });
-after(() => { srv?.kill(); mock?.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+after(async () => { if (srv && srv.exitCode === null) { const gone = new Promise((r) => srv.once("exit", r)); srv.kill(); await gone; } mock?.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
 
 const owner = new Client(), staff = new Client();
 let A, B, P1, P2, acc;

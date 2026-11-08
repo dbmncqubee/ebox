@@ -6,7 +6,7 @@
   .eyebrow__count { @apply badge-base tone-gray nums; }
   /* дані документа: дата · час [· склад], далі постачальник і коментар на всю ширину */
   /* дані документа в один рядок: дата · час · куди/звідки · постачальник; коментар — окремим рядком на всю ширину */
-  .doc-head { @apply flex flex-wrap items-start gap-x-4 gap-y-3; & .field__error:empty { @apply hidden; } & > * { @apply min-w-0; } }
+  .doc-head { @apply flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3; & .field__error:empty { @apply hidden; } & > * { @apply min-w-0; } }
   .doc-head__date { @apply w-40; }
   .doc-head__time { @apply w-32; }
   .doc-head__pick { @apply min-w-52 flex-1; }
@@ -111,7 +111,18 @@
     @apply flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl surface px-4 py-3 outline-2 -outline-offset-2 outline-amber-300 dark:outline-amber-400/40;
     & > .tile > .ms { @apply text-xl text-amber-600 dark:text-amber-400; }
   }
-  .doc-draft__text { @apply grid min-w-0 flex-1 gap-1; & b { @apply font-semibold fg; } & i { @apply text-sm not-italic fg-muted; } }
+  .doc-draft__text { @apply grid min-w-0 flex-1 gap-1; & b { @apply flex flex-wrap items-center gap-2 font-semibold fg; } & i { @apply text-sm not-italic fg-muted; } }
+  /* перші товари спільного документа з кількістю — оновлюються наживо */
+  .doc-draft__lines { @apply text-sm break-words nums fg-soft; }
+  .modal__footer .doc-drop { @apply mr-auto; }
+  /* розбіжності після роботи без зв'язку: товар, обидва варіанти з іменами, кнопки вибору (між кнопками 12 px) */
+  .doc-conflicts { @apply grid gap-3; }
+  .doc-conflict { @apply grid gap-3 row-box rounded-2xl p-4; }
+  .doc-conflict__head { @apply grid gap-1; & b { @apply font-semibold fg; } & span { @apply text-xs nums fg-muted; } }
+  .doc-conflict__sides { @apply grid gap-1 text-sm;
+    & li { @apply flex flex-wrap items-baseline gap-x-2 gap-y-1; } & span { @apply fg-soft; &::after { content: ":"; } } & i { @apply not-italic fg-muted; } & b { @apply font-semibold nums fg; } }
+  .doc-conflict__ask { @apply text-sm fg-muted; }
+  .doc-conflict__picks { @apply flex flex-wrap gap-3; & .btn { @apply max-sm:w-full; } }
   .doc-draft__acts { @apply ml-auto flex shrink-0 gap-2 max-sm:w-full; & .btn { @apply max-sm:flex-1; } }
   /* кількість у рядку документа: − число одиниця + (як у кошику), на всю ширину клітинки */
   .doc-qty { @apply w-full; & .qty-stepper__input { @apply min-w-0 flex-1; } }

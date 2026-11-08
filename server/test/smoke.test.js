@@ -43,7 +43,7 @@ before(async () => {
   }
   throw new Error("server did not start: " + log);
 });
-after(() => { srv?.kill(); fs.rmSync(tmp, { recursive: true, force: true }); });
+after(async () => { if (srv && srv.exitCode === null) { const gone = new Promise((r) => srv.once("exit", r)); srv.kill(); await gone; } fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
 
 const owner = new Client(), cashier = new Client();
 let store, store2, p1, p2, recipe, saleId;

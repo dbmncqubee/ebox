@@ -1,10 +1,13 @@
 // «Запаси»: три вкладки — прихід, списання, інвентаризація. У кожній — журнал документів (перегляд кожного у вікні)
 // і кнопка нового документа: пошук товару як на сторінці товарів (сканер теж), рядки, «Провести».
 // У приході незнайдений товар можна одразу створити.
+// Незавершені документи — спільні: над журналом панель кожного (хто почав, хто працює, що й скільки вже додано),
+// оновлюється наживо («довгий» запит /stock/drafts-changes, як на сторінці замовлень). Продовжити може будь-хто з правом.
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
+import { qty as fmtQty } from "../../lib/format.js";
 import { useApp } from "../../app/state.jsx";
 import { useTitle } from "../../app/Layout.jsx";
 import { Toolbar, useStore } from "../../app/StoreLayout.jsx";
@@ -13,8 +16,10 @@ import { DataTable, actColumn } from "../../ui/DataTable.jsx";
 import { useReconnect } from "../../lib/net.js";
 import { DocEditor, readDraft, dropDraft } from "./DocEditor.jsx";
 import { DocView } from "./DocView.jsx";
+import { newUid, deviceId } from "./useDraft.js";
 
 const KINDS = [["income", "add_box"], ["writeoff", "indeterminate_check_box"], ["inventory", "fact_check"]];
+const PREVIEW = 3;
 
 export default function Stock() {
   const { ctx, storeId } = useStore();
@@ -22,29 +27,70 @@ export default function Stock() {
   const [params, setParams] = useSearchParams();
   const kind = KINDS.some(([k]) => k === params.get("tab")) ? params.get("tab") : "income";
   const [data, setData] = useState(null);
-  const [editor, setEditor] = useState(false);
+  const [editor, setEditor] = useState(null);       // uid документа у вікні
   const [view, setView] = useState(null);           // id документа
-  // незавершений документ цього виду (на цьому пристрої) — панель над журналом; відкриваємо редактор саме з ним
-  const [draft, setDraft] = useState(null);
-  useEffect(() => { if (!editor) setDraft(readDraft(storeId, kind)); }, [storeId, kind, editor]);
-  const dropIt = () => confirm({ title: t("doc.draft_drop"), text: t("doc.draft_drop_confirm"), okLabel: t("doc.draft_drop"), icon: "delete",
-    onOk: () => { closeConfirm(); dropDraft(storeId, kind); setDraft(null); } });
+  const [drafts, setDrafts] = useState(null);       // незавершені документи цього виду (останній відомий стан)
+  const [tick, setTick] = useState(0);              // зміна в незавершених документах (довгий запит)
   useTitle(t("doc.title"), ctx.store.name);
 
   const load = async () => {
     const d = await api.get(api.url(`/api/stores/${storeId}/stock`, { kind }));
     if (d.ok) setData(d); else toast(d.error, "error");
   };
-  useEffect(() => { setData((d) => (d && d.kind === kind ? d : null)); load(); }, [storeId, kind]); // eslint-disable-line
-  useReconnect(load);
+  const loadDrafts = async () => {
+    const d = await api.get(api.url(`/api/stores/${storeId}/stock/drafts`, { kind }));
+    if (d.ok && d.drafts) setDrafts({ kind, list: d.drafts });   // немає зв'язку — лишається останній відомий стан
+  };
+  useEffect(() => { setData((d) => (d && d.kind === kind ? d : null)); load(); loadDrafts(); }, [storeId, kind]); // eslint-disable-line
+  useReconnect(() => { load(); loadDrafts(); });
+  useEffect(() => { if (tick) loadDrafts(); }, [tick]); // eslint-disable-line
+  // інші додали товар, провели чи видалили документ — бачимо одразу; прихована вкладка не запитує
+  useEffect(() => {
+    const stop = new AbortController();
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    (async () => {
+      let since = "";
+      while (!stop.signal.aborted) {
+        if (document.hidden) { await pause(2000); continue; }
+        let d;
+        try { d = await api.get(api.url(`/api/stores/${storeId}/stock/drafts-changes`, { since }), { signal: stop.signal }); } catch { return; }
+        if (stop.signal.aborted) return;
+        if (!d.ok) { await pause(5000); continue; }
+        if (since && d.version !== since) setTick((n) => n + 1);
+        since = d.version;
+      }
+    })();
+    return () => stop.abort();
+  }, [storeId]);
+
+  // чернетка старого зразка (була лише на цьому пристрої) → спільний документ, щоб її бачили й інші
+  useEffect(() => {
+    if (!data?.can[kind]) return;
+    const old = readDraft(storeId, kind);
+    if (!old) return;
+    const ops = [{ uid: newUid(), type: "head", head: old.head || {} },
+      ...old.rows.filter((r) => r.p?.id).map((r) => ({ uid: newUid(), type: "set", id: r.p.id, qty: r.qty,
+        init: { buy: r.buy || "", buyCur: r.buyCur || "UAH", sale: r.sale || "", saleCur: r.saleCur || "UAH" } }))];
+    api.post(`/api/stores/${storeId}/stock/drafts/${newUid()}/ops`, { kind, head: old.head || {}, src: deviceId(), base: 0, ops })
+      .then((r) => { if (r.ok) { dropDraft(storeId, kind); loadDrafts(); } });
+  }, [data, storeId, kind]); // eslint-disable-line
+
+  const dropIt = (d) => confirm({ title: t("doc.draft_drop"), text: t("sd.drop_confirm"), okLabel: t("doc.draft_drop"), icon: "delete",
+    onOk: async () => {
+      closeConfirm();
+      const r = await api.post(`/api/stores/${storeId}/stock/drafts/${d.uid}/drop`);
+      if (!r.ok) toast(r.error, "error");
+      loadDrafts();
+    } });
   const icon = KINDS.find(([k]) => k === kind)[1];
   const manyWh = (data?.warehouses.length || 0) > 1;
+  const list = drafts?.kind === kind ? drafts.list : [];
   return (
     <>
       <Toolbar>
         <div className="page-toolbar">
           {data?.can[kind] && (
-            <button type="button" className="btn btn--primary" data-doc-new onClick={() => setEditor(true)}>
+            <button type="button" className="btn btn--primary" data-doc-new onClick={() => setEditor(newUid())}>
               <span className="ms">{icon}</span>{t("doc.new_" + kind)}</button>
           )}
           <Segmented name="stock-tab" value={kind} onChange={(v) => setParams(v === "income" ? {} : { tab: v })} ariaLabel={t("doc.title")}
@@ -53,17 +99,7 @@ export default function Stock() {
       </Toolbar>
       <div className="page-scroll">
         <h1 className="sr-only">{t("doc.title")}</h1>
-        {draft && !editor && data?.can[kind] && (
-          <div className="doc-draft" data-doc-draft>
-            <span className="tile"><span className="ms">edit_note</span></span>
-            <span className="doc-draft__text"><b>{t("doc.draft_" + kind)}</b>
-              <i>{t("doc.draft_meta", { n: draft.rows.length, time: new Date(draft.at).toLocaleString("uk-UA", { dateStyle: "short", timeStyle: "short" }) })}</i></span>
-            <span className="doc-draft__acts">
-              <button type="button" className="btn btn--ghost" onClick={dropIt}><span className="ms">delete</span>{t("doc.draft_drop")}</button>
-              <button type="button" className="btn btn--primary" onClick={() => setEditor(true)}><span className="ms">play_arrow</span>{t("doc.draft_continue")}</button>
-            </span>
-          </div>
-        )}
+        {data?.can[kind] && list.map((d) => <DraftPanel key={d.uid} d={d} onOpen={() => setEditor(d.uid)} onDrop={() => dropIt(d)} />)}
         {data && (
           <DataTable label={t("doc.title")} rows={data.docs} empty={{ icon, text: t("doc.empty_" + kind) }} columns={[
             { key: "num", head: t("doc.col_number"), w: "4.5rem", render: (d) => <span className="dt-strong">{d.number}</span> },
@@ -88,9 +124,37 @@ export default function Stock() {
           ]} />
         )}
       </div>
-      {data && <DocEditor open={editor} kind={kind} data={data} ctx={ctx} storeId={storeId} draft={draft} onClose={() => setEditor(false)}
-        onSaved={(d) => { toast(d.message, "success"); setEditor(false); load(); }} />}
+      {data && <DocEditor open={!!editor} kind={kind} data={data} ctx={ctx} storeId={storeId} uid={editor} tick={tick}
+        onClose={() => { setEditor(null); loadDrafts(); }} onMoved={(uid) => { setEditor(uid); loadDrafts(); }}
+        onSaved={(d) => { toast(d.message, "success"); setEditor(null); load(); loadDrafts(); }} />}
       <DocView id={view} storeId={storeId} onClose={() => setView(null)} />
     </>
+  );
+}
+
+// Незавершений документ над журналом: хто почав і коли, хто ще працює, перші товари з кількістю, розбіжності
+function DraftPanel({ d, onOpen, onDrop }) {
+  const lines = d.state.lines;
+  const more = lines.length - PREVIEW;
+  return (
+    <div className="doc-draft" data-doc-draft={d.uid}>
+      <span className="tile"><span className="ms">edit_note</span></span>
+      <span className="doc-draft__text">
+        <b>{t("sd.in_work_" + d.kind)}
+          {d.conflicts > 0 && <span className="chip chip--red">{t("sd.conflicts_n", { n: d.conflicts })}</span>}
+          {d.local && <span className="chip">{t("sd.local")}</span>}</b>
+        <i>{t("sd.started", { who: d.author, time: d.started })}{d.people.length > 1 && <> · {t("sd.people", { names: d.people.join(", ") })}</>}</i>
+        {lines.length > 0 && (
+          <span className="doc-draft__lines">
+            {lines.slice(0, PREVIEW).map((l) => `${d.items[l.id]?.name || "…"} — ${fmtQty(l.qty)} ${d.items[l.id]?.unit || ""}`.trim()).join(" · ")}
+            {more > 0 && ` · ${t("sd.more", { n: more })}`}
+          </span>
+        )}
+      </span>
+      <span className="doc-draft__acts">
+        <button type="button" className="btn btn--ghost" onClick={onDrop}><span className="ms">delete</span>{t("doc.draft_drop")}</button>
+        <button type="button" className="btn btn--primary" onClick={onOpen}><span className="ms">play_arrow</span>{t("doc.draft_continue")}</button>
+      </span>
+    </div>
   );
 }

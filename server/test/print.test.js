@@ -16,7 +16,7 @@ before(async () => {
       CHANNEL_SYNC_IN_PROCESS: "0", NP_SYNC_IN_PROCESS: "0" }, stdio: ["ignore", "pipe", "pipe"] });
   for (let i = 0; i < 100; i++) { try { await fetch(BASE + "/api/me"); return; } catch { await new Promise((r) => setTimeout(r, 100)); } }
 });
-after(() => { srv?.kill(); fs.rmSync(tmp, { recursive: true, force: true }); });
+after(async () => { if (srv && srv.exitCode === null) { const gone = new Promise((r) => srv.once("exit", r)); srv.kill(); await gone; } fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
 
 let cookie = "";
 async function req(method, url, body) {

@@ -43,6 +43,8 @@ export function describeOp(op) {
   if (op.kind === "supplier") return { ...base, title: `Новий постачальник «${op.body?.name}»`, detail: op.body?.phone || "" };
   if (op.kind === "return") return { ...base, title: `Повернення за чеком ${op.number || ""}`.trim(), detail: `${op.total} ₴ · позицій: ${(op.items || []).length}` };
   if (op.kind === "stock") return { ...base, title: STOCK_KIND[op.body?.kind] || "Документ запасів", detail: `позицій: ${(op.body?.lines || []).length}${op.doc?.row?.total ? ` · ${op.doc.row.total}` : ""}` };
+  if (op.kind === "draft") return { ...base, title: `${STOCK_KIND[op.dkind] || "Документ запасів"} (спільний)${op.post ? " — провести" : op.drop ? " — видалити" : ""}`,
+    detail: [`дій: ${(op.ops || []).length}`, op.note || ""].filter(Boolean).join(" · ") };
   return { ...base, title: op.kind, detail: "" };
 }
 const JOURNAL_MAX = 200;
@@ -57,7 +59,7 @@ export class OfflineManager {
     this.unavailable = unavailable;
     this.engine = new OfflineEngine(this);
     this.cache = this.disk.read("cache.json", {});
-    this.snaps = new Map(); this.queues = new Map(); this.recents = new Map();
+    this.snaps = new Map(); this.queues = new Map(); this.recents = new Map(); this.drafts = new Map();
     this.online = true; this.syncing = false; this.lastError = ""; this.lastSync = null;
     this.ses = null; this.timer = null; this.refreshedAt = 0; this.stateAt = 0; this.probedAt = 0;
   }
@@ -107,6 +109,31 @@ export class OfflineManager {
     list.unshift({ ...describeOp(op), status: "sent", sent_at: new Date().toISOString() });
     this.disk.write(`journal-${id}.json`, list.slice(0, JOURNAL_MAX));
   }
+  // останній відомий стан спільних незавершених документів «Запасів» (drafts.js)
+  draftCache(id) {
+    if (!this.drafts.has(id)) this.drafts.set(id, this.disk.read(`drafts-${id}.json`, { drafts: [] }));
+    return this.drafts.get(id);
+  }
+  setDrafts(id, list) { const c = { at: new Date().toISOString(), drafts: list }; this.drafts.set(id, c); this.disk.write(`drafts-${id}.json`, c); }
+  // один документ зі свіжої відповіді сервера: відкритий — оновити, проведений чи видалений — прибрати
+  keepDraft(id, d) {
+    if (!d?.uid) return;
+    const rest = this.draftCache(id).drafts.filter((x) => x.uid !== d.uid);
+    this.setDrafts(id, d.status === "open" ? [d, ...rest] : rest);
+  }
+  // сайт прочитав чи змінив незавершений документ, поки зв'язок є, — зберігаємо, що відповів сервер
+  async captureDraft(u, res) {
+    const m = /^\/api\/stores\/(\d+)\/stock\/drafts(?:\/[\w-]+(?:\/(?:ops|post|drop))?)?$/.exec(u.pathname);
+    if (!m || res.status !== 200) return;
+    const data = await res.clone().json().catch(() => null);
+    if (!data?.ok) return;
+    const id = Number(m[1]);
+    if (Array.isArray(data.drafts) && !u.searchParams.get("kind")) this.setDrafts(id, data.drafts);
+    else if (Array.isArray(data.drafts)) {
+      const kind = u.searchParams.get("kind");
+      this.setDrafts(id, [...data.drafts, ...this.draftCache(id).drafts.filter((x) => x.kind !== kind)]);
+    } else if (data.draft) this.keepDraft(id, data.draft);
+  }
   recent(id, uid) { return (this.recents.get(id) || []).find((o) => o.uid === uid) || null; }
   key(id) {
     const buf = this.disk.readBuf(`key-${id}.bin`);
@@ -140,7 +167,10 @@ export class OfflineManager {
       const safe = req.method === "GET" || req.method === "HEAD";
       try {
         const res = await this.ses.fetch(req.clone(), { ...BYPASS, signal: AbortSignal.timeout(u.pathname.startsWith("/api/") ? 15000 : 30000) });
-        if (!(res.status >= 502 && res.status <= 504) || !this.ready()) return res;
+        if (!(res.status >= 502 && res.status <= 504) || !this.ready()) {
+          if (u.pathname.includes("/stock/drafts")) await this.captureDraft(u, res).catch(() => {});
+          return res;
+        }
         this.wentOffline();                                  // сервер (за проксі хостингу) не відповідає — запит не оброблено
       } catch (error) {
         if (!this.ready()) throw { passThrough: true, error };
@@ -249,7 +279,13 @@ export class OfflineManager {
   // правила продажу й ПРРО (частіше: ланцюжок номерів і зміна мають бути свіжими на мить, коли зникне зв'язок)
   async refreshStates() {
     for (const id of this.storeIds()) {
-      if (!this.cache[`/api/stores/${id}/ctx`]?.can?.sell) continue;
+      const sctx = this.cache[`/api/stores/${id}/ctx`];
+      if (!sctx?.can?.sell) continue;
+      // спільні незавершені документи «Запасів» — останній відомий стан на випадок, коли зв'язок зникне
+      if (sctx.can.stock_docs) {
+        const dr = await this.get(`/api/stores/${id}/stock/drafts`);
+        if (dr.status === 200 && dr.json?.ok) this.setDrafts(id, dr.json.drafts || []);
+      }
       const b = this.binding(id);
       const r = await this.get(`/api/stores/${id}/offline/state${b?.token ? `?ws=${b.workstation_id}&token=${encodeURIComponent(b.token)}` : ""}`, 60000);
       if (!(r.status === 200 && r.json?.ok)) continue;
@@ -358,6 +394,12 @@ export class OfflineManager {
               this.logSent(id, op);
               if (op.kind === "product") delete q.temps[op.temp_id];
               if (op.kind === "sale" || op.kind === "stock") this.recents.set(id, [op, ...(this.recents.get(id) || [])].slice(0, 50));
+              // спільний документ: свіжий стан із сервера (після злиття); не провівся / не видалився — причина в журналі
+              if (op.kind === "draft") {
+                if (res.note) { op.note = res.note; this.log.info("офлайн: спільний документ", op.draft, res.note); }
+                if (res.draft) this.keepDraft(id, res.draft);
+                if (res.moved || res.draft?.status !== "open") this.keepDraft(id, { uid: op.draft, status: "closed" });
+              }
               for (const o of res.oversold || []) oversold.push(o.name);
             } else {
               op.tries = (op.tries || 0) + 1; op.error = res.error;
@@ -388,6 +430,7 @@ export class OfflineManager {
             if (o.product_id !== undefined) o.product_id = real(o.product_id);
             for (const l of o.body?.lines || []) l.id = real(l.id);
             for (const l of o.doc?.lines || []) l.id = real(l.id);
+            if (o.kind === "draft") for (const x of o.ops || []) if (x && x.id !== undefined) x.id = real(x.id);
           }
           this.saveQueue(id, q);
           if (stop) return;

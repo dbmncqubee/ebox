@@ -566,6 +566,9 @@ async function main() {
     await s.pg.locator("#doc-modal [data-qty]").first().fill("3");
     await s.point(s.pg.locator("#doc-modal .modal__footer .btn--primary")); await s.shot("stock-3");
     await s.pg.keyboard.press("Escape"); await s.pg.waitForTimeout(400);
+    // спільний незавершений документ — панель над журналом: хто почав, що й скільки вже додано, «Продовжити»
+    await s.go(`/stores/${sid}/stock?tab=inventory`);
+    await s.point(s.pg.locator("[data-doc-draft] .btn--primary").first()); await s.shot("stock-4");
 
     // 3в. Склади
     await s.go("/warehouses");
