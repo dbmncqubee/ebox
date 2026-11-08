@@ -2,7 +2,7 @@
 // node --test test/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deviceName, matchCatalog, pickInstalledDriver } from "../src/printer-drivers.js";
+import { cabFrom, deviceName, matchCatalog, pickInstalledDriver } from "../src/printer-drivers.js";
 
 test("назва: як дає Windows, інакше — модель із коду USBPRINT", () => {
   assert.equal(deviceName({ name: "XP-58", ids: [] }), "XP-58");
@@ -64,4 +64,22 @@ test("помилка PowerShell: без «#< CLIXML» і XML — звичайн�
   assert.equal(psError('#< CLIXML\r\nНемає файлу програми\r\n<Objs Version="1.1.0.1"><Obj S="progress"></Obj></Objs>'), "Немає файлу програми");
   assert.equal(psError('#< CLIXML\r\n<Objs><S S="Error">Access is denied_x000D__x000A_</S><S S="Error">x</S></Objs>'), "Access is denied");
   assert.equal(psError(""), "");
+});
+
+test("cabFrom: CAB усередині інсталятора — за заголовком MSCF і розміром cbCabinet", () => {
+  const cab = Buffer.alloc(100);
+  cab.write("MSCF", 0, "latin1"); cab.writeUInt32LE(100, 8); cab[24] = 3; cab[25] = 1;
+  const exe = Buffer.concat([Buffer.from("MZ junch MSCF\0\0\0\0 fake", "latin1"), cab, Buffer.from("tail data")]);
+  const got = cabFrom(exe);
+  assert.ok(got); assert.equal(got.length, 100); assert.equal(got.toString("latin1", 0, 4), "MSCF");
+  assert.equal(cabFrom(Buffer.from("no cabinet here")), null);
+});
+
+test("matchCatalog: запис з сайту виробника (kind: vendor) — за кодом пристрою, окрема модель для XP-365B", () => {
+  const items = [
+    { name: "Xprinter XP-365B", kind: "vendor", url: "https://x", driver: "Xprinter XP-D365B", ids: ["USBPRINT\XPRINTERXP-365B6494"], sha256: "a" },
+    { name: "Xprinter Label", kind: "vendor", url: "https://x", ids: ["USBPRINT\XPRINTERXP-D365BA9C6"], sha256: "a" },
+  ];
+  assert.equal(matchCatalog(items, ["USBPRINT\XprinterXP-365B6494"])?.driver, "Xprinter XP-D365B");
+  assert.equal(matchCatalog(items, ["USBPRINT\XprinterXP-D365BA9C6"])?.name, "Xprinter Label");
 });

@@ -1,6 +1,6 @@
 ﻿# Встановлення драйвера принтера — з правами адміністратора (запускає printer-drivers.js, Windows питає дозвіл один раз).
 # Лежить у папці програми (Program Files — змінити може лише адміністратор), тож підмінити його перед запуском не можна.
-#   -ParamsB64   JSON у base64: { deviceId, name, port, ids, driverName, package, sha256, windowsUpdate }
+#   -ParamsB64   JSON у base64: { deviceId, name, port, ids, driverName, package, sha256, packageSource, printerDriver, windowsUpdate }
 #   -StatusFile  куди писати стан: { step, method?, driver?, printer?, message? } — програма читає його й показує на сторінці
 # Кроки: уже встановлений драйвер цієї моделі (driverName) → Windows ще раз шукає драйвер у себе → пакет із каталогу EBox
 # (перевірка sha256; .inf через pnputil або «драйвер друку» з driver.json через AddPrinterDriverEx) → Windows Update. Готово — коли на порту принтера (port, напр. USB001) є принтер Windows.
@@ -161,9 +161,11 @@ try {
 
   if ($P.package) {
     # пакет із каталогу EBox (.zip) або з каталогу Microsoft Update (.cab, підписаний виробником / Microsoft)
+    # або CAB з інсталятора виробника (packageSource = vendor: завантажено з сайту виробника, перевірено sha256 і підпис)
     $fromMs = [string]$P.packageSource -eq 'ms_catalog'
-    $how = if ($fromMs) { 'ms_catalog' } else { 'catalog' }
-    Say $(if ($fromMs) { 'ms_install' } else { 'catalog' })
+    $fromVendor = [string]$P.packageSource -eq 'vendor'
+    $how = if ($fromMs) { 'ms_catalog' } elseif ($fromVendor) { 'vendor' } else { 'catalog' }
+    Say $(if ($fromMs) { 'ms_install' } elseif ($fromVendor) { 'vendor_install' } else { 'catalog' })
     # копія — у папку, куди пише лише адміністратор; перевіряємо саме її
     $store = Join-Path $env:ProgramData 'EBox\printer-drivers'
     New-Item -ItemType Directory -Force -Path $store | Out-Null
@@ -191,6 +193,12 @@ try {
     Log ("pnputil (код $LASTEXITCODE): " + (($out | Where-Object { $_ }) -join ' / '))
     Rescan
     if ((Ready) -or (DeviceOk -and -not $P.port)) { Finish $how }
+    # коду цього пристрою в .inf немає (напр. XP-365B у пакеті Xprinter лише як XP-D365B) — драйвер уже у сховищі Windows,
+    # ставимо саму модель із каталогу (printerDriver) і створюємо принтер на порту пристрою
+    if ($P.printerDriver -and $P.port) {
+      try { Add-PrinterDriver -Name ([string]$P.printerDriver) -ErrorAction Stop } catch { Log ("Add-PrinterDriver: " + $_.Exception.Message) }
+      if (AddQueue ([string]$P.printerDriver)) { Finish $how ([string]$P.printerDriver) }
+    }
     if ($P.port) { Finish $how }   # драйвер із пакета встановлено — принтер на порт додасть Finish
   }
 
