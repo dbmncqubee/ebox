@@ -308,10 +308,10 @@ function demoRows() {
   const base = { is_recipe: false, excise: false, qty_positive: true, promo: null, photo_count: 1, cart: {}, form: {}, label: { weighed: false } };
   return [
     { ...base, id: 1, number: 1, sku: "2000000000017", code: "KM-250", uktzed: "0901219000", plu: null, name: t("pcol.demo1"), unit_label: t("unit.pcs"),
-      qty: "26", low: false, min: "5", purchase: m(120), sale: m(189), description: t("pcol.demo1_desc"), category_id: 1, photo: demoPhoto("#a1714f", "#5b3a29"),
+      qty: "26", low: false, min: "5", purchase: m(120), sale: m(189), market: m(199), description: t("pcol.demo1_desc"), category_id: 1, photo: demoPhoto("#a1714f", "#5b3a29"),
       params: [[t("pcol.demo_p1"), "250 г"], [t("pcol.demo_p2"), t("pcol.demo_p2v")]] },
     { ...base, id: 2, number: 2, sku: "2200012000000", code: "", uktzed: "0406902100", plu: 12, name: t("pcol.demo2"), unit_label: t("unit.kg"),
-      qty: "3.5", low: true, min: "5", purchase: m(310), sale: m(420), promo: { badge: "−10%", price: money(378), until: null }, description: t("pcol.demo2_desc"),
+      qty: "3.5", low: true, min: "5", purchase: m(310), sale: m(420), market: m(449), promo: { badge: "−10%", price: money(378), until: null }, description: t("pcol.demo2_desc"),
       category_id: 2, params: [], label: { weighed: true }, photo: demoPhoto("#f2c94c", "#d89b2b") },
     { ...base, id: 3, number: 3, sku: "4820000000031", code: "MW-15", uktzed: "2201101100", plu: null, name: t("pcol.demo3"), unit_label: t("unit.pcs"),
       qty: "48", low: false, min: "12", purchase: m(14), sale: m(22), description: "", category_id: null, params: [], photo: demoPhoto("#9cc9e6", "#4b8cc2") },

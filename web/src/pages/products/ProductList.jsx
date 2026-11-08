@@ -63,7 +63,8 @@ const FIELD = {
     : <p className={kl("product-card__price", c)}>{r.sale.uah}{r.label?.weighed && <span className="fg-muted"> / {r.unit_label}</span>}
       {r.market_promo && <span className="product-card__mpromo">{t("promo.market_line", r.market_promo)}</span>}</p>),
   buy: (r, c) => r.purchase && <p className={kl("product-card__buy", c)}>{t("view.purchase", { price: r.purchase.uah })}</p>,
-  market: (r, c) => r.market && <p className={kl("product-card__buy", c)}>{t("pcol.h_market")}: {r.market.uah}</p>,
+  // увімкнули поле — видно завжди (як колонка таблиці): своя ціна або «як основна»
+  market: (r, c) => <p className={kl("product-card__buy", c)}>{t("pcol.h_market")}: {r.market ? r.market.uah : t("product.market_same_short")}</p>,
   qty: (r, c) => (
     <p className={kl(`product-card__qty${r.low ? " qty-low" : ""}`, c)} title={r.low ? t("product.low_stock", { min: fmtQty(r.min) }) : undefined}>
       {r.service ? t("recipe.kind_service") : r.is_recipe ? t("recipe.can_make", { n: fmtQty(r.qty) }) : <>{r.low && <span className="ms">warning</span>}{t("view.stock", { qty: `${fmtQty(r.qty)} ${r.unit_label}` })}</>}
