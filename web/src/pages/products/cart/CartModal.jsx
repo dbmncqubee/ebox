@@ -240,6 +240,9 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
   useEffect(() => { setTermId((terms.find((x) => x.default) || terms[0])?.id || null); }, [terms.map((x) => x.id).join()]); // eslint-disable-line
   const mixedOk = payment !== "mixed" || (num(mixed) > 0 && num(mixed) < due);
   const cashDiff = payment === "cash" && cash !== "" ? round2(num(cash) - due) : null;
+  // швидкі суми готівки: «Без решти» і найближчі купюри, більші за суму (300 → 500 → 1000)
+  const quickCash = due > 0 ? [...new Set([50, 100, 200, 500, 1000].map((b) => Math.ceil(due / b) * b))].filter((v) => v > due).sort((a, b) => a - b).slice(0, 3) : [];
+  const giveCash = (v) => { setCash(String(v)); cashRef.current?.focus({ preventScroll: true }); };
   const setStamps = (id, list) => setCart(lines.map((x) => (x.id === id ? { ...x, excise: list } : x)));
   const ready = lines.length > 0 && payment !== null && mixedOk && !(cashDiff !== null && cashDiff < 0) && !busy && stampsLeft === 0;
 
@@ -307,9 +310,14 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
   // єдиний стіл спорожнів (продано, очищено) — вікно закривається, кілька столів — лишається (перейти на інший)
   const many = desks.list.length > 1;
   const deskSig = hold ? "" : desks.list.map((d) => `${d.n}:${deskCount(d)}`).join();
+  // + сума чека й скільки кожного товару вже в ньому (каса на телефоні: плашка чека внизу й лічильник на рядку товару)
+  const qtySig = lines.map((l) => `${l.id}:${l.qty}`).join();
   useEffect(() => {
-    if (!hold) onCount?.({ n: lines.length, desk: active, list: desks.list.map((d) => ({ n: d.n, count: deskCount(d) })), busy });
-  }, [lines.length, hold, active, deskSig, busy]); // eslint-disable-line
+    if (hold) return;
+    const qty = {};
+    for (const l of lines) qty[l.id] = (qty[l.id] || 0) + l.qty;
+    onCount?.({ n: lines.length, desk: active, list: desks.list.map((d) => ({ n: d.n, count: deskCount(d) })), busy, total, qty });
+  }, [lines.length, hold, active, deskSig, busy, total, qtySig]); // eslint-disable-line
   // порожній кошик теж відкривається (видно столи й підказку); закривається сам лише коли єдиний стіл щойно спорожнів
   // (продано чи очищено), а не коли його відкрили порожнім
   const hadLines = useRef(lines.length);
@@ -434,7 +442,13 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
               <label className="field__label" htmlFor="cart-cash">{t("cart.given")}</label>
               <input ref={cashRef} className="field__input" id="cart-cash" type="number" min="0" step="0.01" inputMode="decimal" placeholder="0.00"
                 value={cash} onChange={(e) => setCash(e.target.value)} onKeyDown={enter} />
-              <p className={`cart__change${cashDiff !== null && cashDiff < 0 ? " is-short" : ""}`}>
+              {due > 0 && (
+                <div className="cash-quick">
+                  <button type="button" className={`chip-btn${cash !== "" && num(cash) === due ? " is-on" : ""}`} onClick={() => giveCash(due)}>{t("cart.exact")}</button>
+                  {quickCash.map((v) => <button key={v} type="button" className={`chip-btn${num(cash) === v ? " is-on" : ""}`} onClick={() => giveCash(v)}>{money(v)}</button>)}
+                </div>
+              )}
+              <p className={`cart__change${cashDiff > 0 ? " is-big" : ""}${cashDiff !== null && cashDiff < 0 ? " is-short" : ""}`}>
                 {cashDiff !== null && !isNaN(cashDiff) ? t(cashDiff < 0 ? "cart.short" : "cart.change", { value: money(Math.abs(cashDiff)) }) : ""}</p>
             </div>
             {stampsLeft > 0 && <p className="note note--amber note--sm"><span className="ms">qr_code_scanner</span><span>{t("excise.scan_left", { n: stampsLeft })}</span></p>}
