@@ -23,6 +23,8 @@
   .sidebar__toggle { @apply size-11 text-gray-400 hover:text-gray-700 dark:hover:text-white hover-tint;
     & .ms { @apply text-2xl; font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24; } }
   .sidebar__toggle-open { @apply hidden; }
+  /* без логотипа (програма для ПК): кнопка — там, де був логотип */
+  .sidebar__top--solo { @apply justify-start; }
 
   /* Згорнута панель (кнопка біля логотипа): лише іконки, без підписів; підказки — у title */
   html[data-sidebar="collapsed"] {
