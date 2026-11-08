@@ -310,14 +310,10 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
   // єдиний стіл спорожнів (продано, очищено) — вікно закривається, кілька столів — лишається (перейти на інший)
   const many = desks.list.length > 1;
   const deskSig = hold ? "" : desks.list.map((d) => `${d.n}:${deskCount(d)}`).join();
-  // + сума чека й скільки кожного товару вже в ньому (каса на телефоні: плашка чека внизу й лічильник на рядку товару)
-  const qtySig = lines.map((l) => `${l.id}:${l.qty}`).join();
+  // + сума чека — для плашки чека внизу на телефоні
   useEffect(() => {
-    if (hold) return;
-    const qty = {};
-    for (const l of lines) qty[l.id] = (qty[l.id] || 0) + l.qty;
-    onCount?.({ n: lines.length, desk: active, list: desks.list.map((d) => ({ n: d.n, count: deskCount(d) })), busy, total, qty });
-  }, [lines.length, hold, active, deskSig, busy, total, qtySig]); // eslint-disable-line
+    if (!hold) onCount?.({ n: lines.length, desk: active, list: desks.list.map((d) => ({ n: d.n, count: deskCount(d) })), busy, total });
+  }, [lines.length, hold, active, deskSig, busy, total]); // eslint-disable-line
   // порожній кошик теж відкривається (видно столи й підказку); закривається сам лише коли єдиний стіл щойно спорожнів
   // (продано чи очищено), а не коли його відкрили порожнім
   const hadLines = useRef(lines.length);

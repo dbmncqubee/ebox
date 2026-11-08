@@ -280,30 +280,8 @@ export function productColumns({ cols, size = FONT_SIZES.def, canSell, sellLocke
   return list;
 }
 
-// Каса (телефон): великий рядок на весь екран — натиснути = +1 у чек (ваговий — вікно «Вага»). Праворуч — скільки вже в чеку
-// або «+»; закупівлі, артикулу й кнопок керування тут немає — лише те, що потрібно продавцю. memo: перемальовується
-// лише рядок, у якого змінилась кількість у чеку
-const CashRow = memo(function CashRow({ r, inCart, canSell, sellLocked, flash, act }) {
-  const can = canSell && !!r.cart;
-  const off = !can || sellLocked || !r.qty_positive;
-  const stock = r.service ? t("recipe.kind_service") : r.is_recipe ? t("recipe.can_make", { n: fmtQty(r.qty) })
-    : r.qty_positive ? `${fmtQty(r.qty)} ${r.unit_label}` : t("cart.out_of_stock");
-  return (
-    <li>
-      <button type="button" className={`cash-row${inCart ? " is-in" : ""}${flash ? " is-flash" : ""}`} disabled={off} data-product-id={r.id}
-        onClick={() => { navigator.vibrate?.(12); act.current.cart(r); }}>
-        <span className="cash-row__main">
-          <span className="cash-row__name">{r.name}</span>
-          <span className="cash-row__meta"><b>{r.sale.uah}{r.label?.weighed && ` / ${r.unit_label}`}</b><span className={!r.qty_positive ? "is-out" : undefined}>{stock}</span></span>
-        </span>
-        <span className="cash-row__add" aria-hidden="true">{inCart ? fmtQty(inCart) : <span className="ms">add</span>}</span>
-      </button>
-    </li>
-  );
-});
-
 // Список товарів (таблиця або картки). memo: перемальовується лише коли змінились самі товари, вигляд чи колонки
-export const ProductList = memo(function ProductList({ rows, view, look, hasCodes, canSell, sellLocked, canCost, flash, loaded, q, listKey, hasNext, onMore, act, catInfo, catOn, cartQty }) {
+export const ProductList = memo(function ProductList({ rows, view, look, hasCodes, canSell, sellLocked, canCost, flash, loaded, q, listKey, hasNext, onMore, act, catInfo, catOn }) {
   // усі категорії товару: основна першою, далі додаткові
   const catOf = (r) => (catInfo ? [r.category_id, ...(r.extra_categories || [])].map((id) => id && catInfo.get(id)).filter(Boolean) : []);
   const more = <MoreRows hasNext={hasNext} onMore={onMore} count={rows.length} />;
@@ -315,17 +293,6 @@ export const ProductList = memo(function ProductList({ rows, view, look, hasCode
   const empty = { icon: q ? "search_off" : "inventory_2", text: t(q ? "search.nothing" : "product.empty") };
   const cardsBox = useRef(null);
   useTopOn(listKey, cardsBox);
-  if (view === "cash") {
-    return (
-      <div className="product-scroll" ref={cardsBox}>
-        <ul className="cash-list" aria-label={t("nav.products")}>
-          {rows.map((r) => <CashRow key={r.id} r={r} inCart={cartQty?.[r.id] || 0} canSell={canSell} sellLocked={sellLocked} flash={flash === r.id} act={act} />)}
-        </ul>
-        {loaded && !rows.length && <EmptyNote icon={empty.icon} big>{empty.text}</EmptyNote>}
-        {more}
-      </div>
-    );
-  }
   if (view === "cards") {
     const cv = cardsLook(look);
     return (

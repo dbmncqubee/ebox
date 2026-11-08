@@ -5,7 +5,6 @@ import { Navigate, useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { qty as fmtQty, money } from "../../lib/format.js";
-import { usePhone } from "../../lib/phone.js";
 import { useApp } from "../../app/state.jsx";
 import { useTitle } from "../../app/Layout.jsx";
 import { Toolbar, useStore } from "../../app/StoreLayout.jsx";
@@ -64,9 +63,7 @@ export default function Products() {
   const [productModal, setProductModal] = useState(null);     // {mode, row}
   const [label, setLabel] = useState(null);
   // вигляд списку: таблиця або картки з фото (запам'ятовується на цьому комп'ютері)
-  // вигляд: таблиця, картки або «Каса» (великі рядки: натиснути = у чек). Телефон без збереженого вибору — одразу «Каса»
-  const phone = usePhone();
-  const [view, setView] = useState(() => { const v = local.get(VIEW_KEY); return ["table", "cards", "cash"].includes(v) ? v : phone ? "cash" : "table"; });
+  const [view, setView] = useState(() => (local.get(VIEW_KEY) === "cards" ? "cards" : "table"));
   const pickView = (v) => { setView(v); local.set(VIEW_KEY, v); };
   const [kind, setKind] = useState(() => (local.get(KIND_KEY) === "services" ? "services" : "goods"));
   const kindRef = useRef(kind);
@@ -93,7 +90,6 @@ export default function Products() {
 
   const whView = !!meta?.wh_view;
   const canSell = !!ctx.can.sell && !whParam;
-  const listView = view === "cash" && !canSell ? (phone ? "cards" : "table") : view;   // «Каса» — лише тим, хто продає
   const canAdd = !!ctx.can.product_add, canCost = !!ctx.can.see_cost;
   const sellLocked = ctx.prro.mode !== "off" && (!ctx.prro.shift || ctx.prro.shift.stale);
   const prroOn = canSell && ctx.prro.mode !== "off";
@@ -293,9 +289,8 @@ export default function Products() {
             <button type="button" className={`icon-btn filters-btn${filterCount(filters) ? " is-on" : ""}`} data-filters-open
               aria-label={t("flt.title")} title={t("flt.title")} onClick={() => { cats.load(); setFiltersOpen(true); }}>
               <span className="ms">tune</span>{filterCount(filters) > 0 && <span className="filters-btn__badge">{filterCount(filters)}</span>}</button>
-            <Segmented name="products-view" value={listView} onChange={pickView} className="segmented--icons" ariaLabel={t("view.title")}
-              options={[...(canSell ? [{ value: "cash", icon: "point_of_sale", title: t("view.cash"), aria: t("view.cash") }] : []),
-                { value: "table", icon: "table_rows", title: t("view.table"), aria: t("view.table") }, { value: "cards", icon: "grid_view", title: t("view.cards"), aria: t("view.cards") }]} />
+            <Segmented name="products-view" value={view} onChange={pickView} className="segmented--icons" ariaLabel={t("view.title")}
+              options={[{ value: "table", icon: "table_rows", title: t("view.table"), aria: t("view.table") }, { value: "cards", icon: "grid_view", title: t("view.cards"), aria: t("view.cards") }]} />
             {canSell && (() => {
               // кошик — вікно: на кнопці «Стіл N» (куди йдуть товари; саме словом — щоб не плутати з числом товарів) і число рядків на ньому.
               // Відкривається завжди, навіть порожній (там — столи й підказка, як додати товар). Стрілка поруч —
@@ -327,7 +322,7 @@ export default function Products() {
         <FilterChips value={filters} cats={cats} onChange={applyFilters} />
         <h1 className="sr-only">{whView ? wh?.name : `${t("nav.products")} · ${ctx.store.name}`}</h1>
         {/* список — окремий компонент: відкрити/сховати кошик чи інше вікно не перемальовує сотні рядків */}
-        <ProductList rows={rows} view={listView} cartQty={listView === "cash" ? cartInfo.qty : undefined} look={ctx.store.table} hasCodes={!!ctx.store.has_codes} canSell={canSell} catInfo={hasCats ? catInfo : null} catOn={cat} sellLocked={sellLocked} canCost={canCost}
+        <ProductList rows={rows} view={view} look={ctx.store.table} hasCodes={!!ctx.store.has_codes} canSell={canSell} catInfo={hasCats ? catInfo : null} catOn={cat} sellLocked={sellLocked} canCost={canCost}
           flash={flash} loaded={loaded} q={q || (filterCount(filters) ? "1" : "")} listKey={`${kind}|${q}|${JSON.stringify(filters)}`} hasNext={next != null} onMore={loadMore} act={act} />
       </div>
 
