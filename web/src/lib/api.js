@@ -33,8 +33,12 @@ async function request(method, url, body, opts = {}) {
   if (typeof data !== "object" || data === null) data = {};
   if (!("ok" in data)) data.ok = res.ok;
   data.status = res.status;
+  // програма для ПК без зв'язку (до 1.0.49) дописувала до кожного «Збережено» «(без зв'язку — …)»: про відсутність зв'язку
+  // повідомляє одне повідомлення при втраті (OfflineNotice), а не кожна дія
+  if (typeof data.message === "string") data.message = data.message.replace(OFFLINE_NOTE, "");
   return data;
 }
+const OFFLINE_NOTE = /\s*\(без зв['’]язку — [^)]*\)/;
 
 export const api = {
   get: (url, opts) => request("GET", url, undefined, opts),

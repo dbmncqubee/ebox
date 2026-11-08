@@ -120,7 +120,7 @@ export class OfflineExtra {
     this.push(id, op);
     const categories = this.categories(id);
     const category = categories.find((c) => c.id === (op.temp_id ?? catId));
-    return ok({ category, categories, message: `Категорію «${category?.path || name}» збережено (без зв'язку — збережеться на сервері сам)` });
+    return ok({ category, categories, message: `Категорію «${category?.path || name}» збережено` });
   }
 
   // ---------- постачальники ----------
@@ -140,7 +140,7 @@ export class OfflineExtra {
     if (Object.keys(errors).length) return no(Object.values(errors)[0][0], { errors });
     const supplier = { id: tempId(), name, phone: phone || "", email: String(body.email || "").trim().slice(0, 120), note: String(body.note || "").trim().slice(0, 255) };
     this.push(id, { kind: "supplier", temp_id: supplier.id, body: { name, phone: supplier.phone, email: supplier.email, note: supplier.note } });
-    return ok({ supplier, message: `Постачальника «${name}» додано (без зв'язку — збережеться на сервері сам)` });
+    return ok({ supplier, message: `Постачальника «${name}» додано` });
   }
 
   // ---------- повернення ----------

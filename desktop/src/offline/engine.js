@@ -356,7 +356,7 @@ export class OfflineEngine {
     qd.ops.push(op);
     this.m.saveQueue(id, qd);                // черга й ланцюжок номерів ПРРО — одним записом
     const shown = doc ? doc.fiscal_num : op.offline_number;
-    let message = `Продаж №${shown} проведено на ${formatMoney(total)} (без зв'язку — відправиться сам)`;
+    let message = `Продаж №${shown} проведено на ${formatMoney(total)}`;
     if (change && !change.isZero()) message += ` · Решта: ${formatMoney(change)}`;
     this.m.changed();
     return ok({ number: shown, receipt_id: `o-${uid}`, receipt_url: `/api/stores/${id}/receipts/o-${uid}`, message, warning: null });
@@ -438,7 +438,7 @@ export class OfflineEngine {
       body: { ...body, sku: auto ? "" : sku } });
     this.m.saveQueue(id, qd);
     this.m.changed();
-    return ok({ id: tempId, message: "Товар додано (без зв'язку — збережеться на сервері сам)" });
+    return ok({ id: tempId, message: "Товар додано" });
   }
 
   // --- зміна картки товару ---
@@ -474,7 +474,7 @@ export class OfflineEngine {
       body: { ...body, ...(tempSku && sku === tempSku ? { sku: "" } : {}), on_conflict: "" }, qty_delta: delta, patch });
     this.m.saveQueue(id, qd);
     this.m.changed();
-    return ok({ id: pid, message: "Товар збережено (без зв'язку — збережеться на сервері сам)" });
+    return ok({ id: pid, message: "Товар збережено" });
   }
 
   deleteProduct(id, pid) {
@@ -493,7 +493,7 @@ export class OfflineEngine {
       name: this.allRows(id).find((r) => r.id === pid)?.name || "" });   // назва — для журналу «що зроблено без зв'язку»
     this.m.saveQueue(id, qd);
     this.m.changed();
-    return ok({ message: "Товар видалено (без зв'язку — на сервері видалиться сам)" });
+    return ok({ message: "Товар видалено" });
   }
 
   // --- пошук товару (рядки документа «Запасів», склад виробу) ---
@@ -615,6 +615,6 @@ export class OfflineEngine {
       doc: { row, see_cost: seeCost, view, lines } });
     this.m.saveQueue(id, qd);
     this.m.changed();
-    return ok({ id: row.id, number, message: `${STOCK_LABEL[kind]} №${number} проведено (без зв'язку — відправиться сам)` });
+    return ok({ id: row.id, number, message: `${STOCK_LABEL[kind]} №${number} проведено` });
   }
 }
