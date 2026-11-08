@@ -196,9 +196,9 @@
   .ptoolbar { @apply grid w-full min-w-0 items-center gap-3; grid-template-columns: minmax(max-content, 1fr) minmax(0, 34rem) minmax(max-content, 1fr); }
   .ptoolbar__add { @apply justify-self-start; }
   /* пошук + фільтри + вигляд: поле тягнеться, перемикач — праворуч поруч, по центру висоти */
-  .ptoolbar__search { @apply flex min-w-0 items-center gap-2; & > .segmented { @apply shrink-0; } }
+  .ptoolbar__search { @apply flex min-w-0 items-center gap-2; }
   .ptoolbar__find { @apply min-w-0 flex-1; }
-  .ptoolbar__end { @apply flex min-w-0 shrink-0 items-center justify-end gap-2; & .link-chip { @apply max-w-48; } }
+  .ptoolbar__end { @apply flex min-w-0 shrink-0 items-center justify-end gap-2; & .link-chip { @apply max-w-48; } & > .segmented { @apply shrink-0; } }
   /* телефон: пошук — другим рядком на всю ширину */
   @container toolbar (width < 34rem) {
     .ptoolbar { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "add end" "search search"; }
