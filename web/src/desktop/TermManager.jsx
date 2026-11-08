@@ -3,14 +3,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../lib/i18n.js";
 import { deskApi } from "../lib/desktop.js";
 import { useApp } from "../app/state.jsx";
-import { EmptyNote, Segmented, TextField } from "../ui/index.js";
+import { EmptyNote, PasswordField, Segmented, TextField } from "../ui/index.js";
 
 const say = (text, ok) => ({ text: text || "", ok });
 export function Status({ s, className = "term-status" }) {
   if (!s?.text) return null;
   return <p className={className + (s.ok === true ? " is-ok" : s.ok === false ? " is-err" : "")}>{s.text}</p>;
 }
-const EMPTY_CFG = { name: "", driver: "auto", link: "net", host: "", port: "", com: "", baud: 115200, merchant: "" };
+// mono_token — токен API monobank (повернення на картку); програма його не віддає, лише mono_token_set
+const EMPTY_CFG = { name: "", driver: "auto", link: "net", host: "", port: "", com: "", baud: 115200, merchant: "", mono_token: "", mono_token_set: false, mono_clear: false };
 
 // Знайдений термінал — уся панель натискається
 function FoundRow({ title, meta, picked, onPick }) {
@@ -62,7 +63,9 @@ function TermForm({ prefix, initial, known, onSave, onCancel, title }) {
   }, [initial]);
 
   const cfg = (x = cRef.current) => ({ name: x.name.trim(), driver: x.driver, link: x.link, host: String(x.host).trim(), port: Number(x.port) || 0,
-    com: String(x.com).trim(), baud: Number(x.baud) || 115200, merchant: x.merchant });
+    com: String(x.com).trim(), baud: Number(x.baud) || 115200, merchant: x.merchant,
+    // токен: новий — передаємо; «видалити» — null; порожньо — програма лишає збережений
+    ...(x.mono_clear ? { mono_token: null } : String(x.mono_token || "").trim() ? { mono_token: String(x.mono_token).trim() } : {}) });
   // змінили адресу / порт вручну — банк визначиться заново під час перевірки
   const setAddr = (k) => (v) => { setC((x) => ({ ...x, [k]: v, driver: x.driver === "demo" ? "demo" : "auto" })); };
   const showMerchants = (items) => {
@@ -206,6 +209,18 @@ function TermForm({ prefix, initial, known, onSave, onCancel, title }) {
               ))}
             </div>
             <p className="field__hint">{t("ws.merchant_hint")}</p>
+          </div>
+        )}
+        {c.driver === "ssi" && (
+          <div className="grid gap-2">
+            <PasswordField label={t("ws.mono_token")} id={`${prefix}-mono`} autoComplete="off" value={c.mono_token}
+              placeholder={c.mono_token_set && !c.mono_clear ? t("ws.mono_token_saved") : ""}
+              onChange={(v) => setC((x) => ({ ...x, mono_token: v, mono_clear: false }))} />
+            <p className="field__hint">{t("ws.mono_token_hint")}</p>
+            {c.mono_token_set && !c.mono_clear && (
+              <button type="button" className="btn btn--text w-fit" onClick={() => setC((x) => ({ ...x, mono_token: "", mono_clear: true }))}>
+                <span className="ms">key_off</span>{t("ws.mono_token_remove")}</button>
+            )}
           </div>
         )}
         <Status s={status} />

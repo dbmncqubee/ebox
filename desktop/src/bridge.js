@@ -3,7 +3,7 @@
 // тож щойно на терміналі відкрили «Касове суміщення» — він на зв'язку, без жодних дій касира.
 import os from "node:os";
 import crypto from "node:crypto";
-import { BANK_NAMES, DRIVERS, PROTOCOLS, TerminalError, detect, makeDriver } from "./terminals/index.js";
+import { BANK_NAMES, DRIVERS, PROTOCOLS, TerminalError, MonoPosApi, detect, makeDriver } from "./terminals/index.js";
 import * as scanner from "./scan.js";
 
 // Методи, доступні сайту (усе інше — внутрішнє)
@@ -15,8 +15,10 @@ const BAUDS = [9600, 19200, 38400, 57600, 115200];
 const now = () => Date.now();
 
 export class Bridge {
-  constructor(config, version, log = console) {
+  // opts.mono — налаштування клієнта API monobank (адреса, fetch; для тестів)
+  constructor(config, version, log = console, opts = {}) {
     this.cfg = config; this.version = version; this.log = log;
+    this.mono = opts.mono || {};
     this.busy = new Set();          // ключі «магазин:термінал», з якими зараз іде операція
     this.status = new Map();        // ключ → [час, {ok, info, tid}]
     this.running = new Map();       // магазин → драйвер поточної оплати (щоб скасувати)
@@ -74,16 +76,27 @@ export class Bridge {
     }
     return cfg;
   }
-  terminals({ store_id }) {
+  // повні налаштування терміналів (з токеном monobank) — лише для цього процесу
+  all(store_id) {
     const st = this.cfg.store(store_id) || {};
     const items = st.terminals || [];
     let def = st.default_terminal;
     if (!items.some((x) => x.id === def)) def = items[0]?.id ?? null;
     return { items: items.map((x) => ({ ...x, default: x.id === def, bank: BANK_NAMES[x.driver] || "" })), default: def };
   }
+  // для сайту: токен monobank не віддаємо — лише ознаку, що він збережений
+  static pub(x) {
+    if (!x) return x;
+    const { mono_token, ...rest } = x;
+    return x.driver === "ssi" ? { ...rest, mono_token_set: !!mono_token } : rest;
+  }
+  terminals({ store_id }) {
+    const { items, default: def } = this.all(store_id);
+    return { items: items.map(Bridge.pub), default: def };
+  }
   // термінал для операції: обраний у кошику → з тим самим TID, що в чеку продажу → основний
   pick(store_id, terminal_id, tid = "") {
-    const items = this.terminals({ store_id }).items;
+    const items = this.all(store_id).items;
     if (terminal_id) return items.find((x) => x.id === terminal_id) || null;
     if (tid) { const hit = items.find((x) => x.tid === tid); if (hit) return hit; }
     return items.find((x) => x.default) || null;
@@ -104,16 +117,28 @@ export class Bridge {
     try { clean = Bridge.clean(await Bridge.auto(cfg)); } catch (e) { if (e instanceof TerminalError) return { ok: false, error: e.message }; throw e; }
     const items = (st.terminals ||= []);
     let t = cfg.id ? items.find((x) => x.id === cfg.id) : null;
+    // токен monobank (лише для monobank): новий — перевіряємо в банку; порожній — лишаємо збережений; null — видаляємо
+    let monoToken = clean.driver === "ssi" ? t?.mono_token || "" : "";
+    let mono = null;
+    if (clean.driver === "ssi" && cfg.mono_token === null) monoToken = "";
+    else if (clean.driver === "ssi" && String(cfg.mono_token || "").trim()) {
+      monoToken = String(cfg.mono_token).trim().slice(0, 200);
+      try { mono = await new MonoPosApi({ ...this.mono, token: monoToken }).details(); } catch (e) {
+        if (e instanceof TerminalError) return { ok: false, error: `Токен monobank: ${e.message}` };
+        throw e;
+      }
+    }
     if (!t) { t = { id: crypto.randomBytes(4).toString("hex") }; items.push(t); }
-    for (const k of ["host", "port", "link", "com", "baud", "merchant", "tid"]) delete t[k];   // спосіб підключення міг змінитися
+    for (const k of ["host", "port", "link", "com", "baud", "merchant", "tid", "mono_token"]) delete t[k];   // спосіб підключення міг змінитися
     Object.assign(t, clean);
+    if (monoToken) t.mono_token = monoToken;
     const name = String(cfg.name || "").trim().slice(0, 40);
     const bank = BANK_NAMES[clean.driver];
     t.name = name || t.name || (items.length > 1 ? `${bank} ${items.length}` : bank) || `Термінал ${items.length}`;
     if (!items.some((x) => x.id === st.default_terminal)) st.default_terminal = t.id;
     this.cfg.setStore(store_id, st);
     this.status.delete(`${store_id}:${t.id}`);
-    return { ok: true, terminal: t, ...this.terminals({ store_id }) };
+    return { ok: true, terminal: Bridge.pub(t), ...(mono ? { mono } : {}), ...this.terminals({ store_id }) };
   }
   terminal_remove({ store_id, terminal_id }) {
     const st = this.cfg.store(store_id);
@@ -248,7 +273,7 @@ export class Bridge {
     this.busy.add(key);
     let drv = null;
     try {
-      drv = makeDriver(t);
+      drv = makeDriver(t, { mono: this.mono });
       this.running.set(String(store_id), drv);
       let tx;
       try { tx = await op(drv); } catch (e) {
@@ -256,13 +281,15 @@ export class Bridge {
         const moved = !(e instanceof TerminalError) || drv.sent ? null : await this.relocate(store_id, t);
         if (!moved) throw e;
         this.log.info?.(`оплата: повтор за новою адресою (${e.message})`);
-        t = moved; drv = makeDriver(t);
+        t = moved; drv = makeDriver(t, { mono: this.mono });
         this.running.set(String(store_id), drv);
         tx = await op(drv);
       }
-      const prev = this.status.get(key);              // термінал щойно відповів — він на зв'язку
-      this.status.set(key, [now(), { ...(prev ? prev[1] : { info: Bridge.describe(t) }), ok: true, tid: tx.tid || prev?.[1].tid || "" }]);
-      this.remember(store_id, t.id, { tid: tx.tid });   // за TID повернення знайде цей термінал
+      if (tx.via !== "mono_api") {                    // повернення через API банку — термінал у ньому не брав участі
+        const prev = this.status.get(key);            // термінал щойно відповів — він на зв'язку
+        this.status.set(key, [now(), { ...(prev ? prev[1] : { info: Bridge.describe(t) }), ok: true, tid: tx.tid || prev?.[1].tid || "" }]);
+        this.remember(store_id, t.id, { tid: tx.tid }); // за TID повернення знайде цей термінал
+      }
       return { ok: true, tx, terminal: { id: t.id, name: t.name || "" } };
     } catch (e) {
       if (!(e instanceof TerminalError)) { this.log.error?.("оплата", e); e = new TerminalError(String(e.message || e)); }

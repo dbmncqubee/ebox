@@ -4,7 +4,9 @@
 // {
 //   "stores": {"12": {"workstation_id": 3, "name": "Каса 1", "token": "...", "store_name": "Форсаж",
 //                     "terminals": [{"id": "a1b2", "name": "PAX біля входу", "driver": "privat",
-//                                    "link": "net", "host": "192.168.1.50", "port": 2000, "tid": "S1AB0001"}],
+//                                    "link": "net", "host": "192.168.1.50", "port": 2000, "tid": "S1AB0001"},
+//                                   {"id": "c3d4", "name": "monobank", "driver": "ssi", "link": "net", "host": "192.168.1.51",
+//                                    "port": 3000, "mono_token": "..."}],     // mono_token — API monobank для повернень
 //                     "default_terminal": "a1b2"}},
 //   "settings": {"autoUpdate": true, "closeAction": "ask", "autostart": true, "startHidden": false,
 //                "print": {"receipt": {"mode": "direct", "printer": "XP-58"}, "label": {...}, "doc": {...}, "autoReceipt": false}},

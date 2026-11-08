@@ -5,8 +5,11 @@
 // LRC (XOR усіх байтів JSON). Між відповіддю і наступним запитом — пауза щонайменше 0,25 с.
 // Фінансові операції асинхронні: Purchase / Refund одразу відповідають «прийнято», далі GetStatus, доки
 // термінал не повернеться в S00, і підсумок — GetLastResult.
+// Повернення на картку monobank (є токен і RRN продажу) — не через термінал, а через API банку (monoapi.js),
+// як велить документація monobank; без токена — як раніше, Refund на терміналі.
 import { TcpConn, SerialConn, TerminalError, TimeoutError, sleep } from "./transport.js";
 import { money, kopecks, pick, txResult, parseMerchants } from "./common.js";
+import { MonoPosApi } from "./monoapi.js";
 
 const DEFAULT_PORT = 3000;
 const BANK = "monobank";                 // хто зазвичай стоїть за терміналом SSI; уточнюється з bankName
@@ -45,9 +48,12 @@ export function unframe(buf) {
 
 export class SsiJsonTerminal {
   kind = "ssi";
-  constructor({ host = "", port = DEFAULT_PORT, connectTimeout = 4, com = "", baud = 115200, merchant = "" } = {}) {
+  constructor({ host = "", port = DEFAULT_PORT, connectTimeout = 4, com = "", baud = 115200, merchant = "", tid = "", monoToken = "", mono = {} } = {}) {
     Object.assign(this, { host, port: Number(port) || DEFAULT_PORT, connectTimeout, com, baud: Number(baud) || 115200 });
     this.merchant = String(merchant || "").trim();
+    this.tid = String(tid || "");
+    this.monoToken = String(monoToken || "").trim();
+    this.mono = mono || {};                                 // налаштування клієнта API (адреса, fetch — для тестів)
     this.conn = null; this.buf = Buffer.alloc(0); this.last = 0;
     this.sent = false; this.cancelled = false;
   }
@@ -160,10 +166,19 @@ export class SsiJsonTerminal {
     });
   }
   purchase(amount) { return this.tx(PURCHASE, amount); }
-  refund(amount, rrn = "", auth = "") {
+  async refund(amount, rrn = "", auth = "") {
+    if (this.monoToken && rrn) {
+      // через API monobank: термінал не потрібен; sent — запит міг дійти до банку, повторювати на іншій адресі не можна
+      return new MonoPosApi({ ...this.mono, token: this.monoToken }).refund({ amount, rrn, tid: this.tid, onSent: () => { this.sent = true; } });
+    }
     const extra = {};
     if (rrn) extra.rrn = rrn;
     if (auth) extra.authCode = auth;
-    return this.tx(REFUND, amount, extra);
+    try { return await this.tx(REFUND, amount, extra); } catch (e) {
+      if (e instanceof TerminalError && this.sent && !this.monoToken && !this.cancelled) {
+        e.message += ". Повернення на картку monobank проводить через свій API: додайте токен з web.monobank.ua у налаштуваннях терміналу.";
+      }
+      throw e;
+    }
   }
 }

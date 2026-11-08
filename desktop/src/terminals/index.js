@@ -4,8 +4,9 @@ import { TerminalError } from "./transport.js";
 import { money, txResult } from "./common.js";
 import { PrivatJsonTerminal } from "./privat.js";
 import { SsiJsonTerminal } from "./ssi.js";
+import { MonoPosApi } from "./monoapi.js";
 
-export { TerminalError, money };
+export { TerminalError, money, MonoPosApi };
 // Протоколи банків. Новий банк — новий драйвер тут (і порт у PROTOCOLS — для автопошуку).
 export const DRIVERS = ["privat", "ssi", "demo"];
 export const PROTOCOLS = { privat: ["ПриватБанк", 2000], ssi: ["monobank", 3000] };
@@ -36,20 +37,22 @@ const cls = (kind) => {
   return CLASSES[kind];
 };
 
-// Драйвер за налаштуваннями каси: {driver, host, port} або USB {link: "usb", com, baud}
-export function makeDriver(cfg = {}) {
+// Драйвер за налаштуваннями каси: {driver, host, port} або USB {link: "usb", com, baud};
+// monobank (ssi) — ще mono_token для повернень через API банку. opts.mono — налаштування клієнта API (тести).
+export function makeDriver(cfg = {}, opts = {}) {
   const kind = cfg.driver || "privat";
   if (kind === "demo") return new DemoTerminal();
   const C = cls(kind);
-  const merchant = String(cfg.merchant || "");
+  const common = { merchant: String(cfg.merchant || "") };
+  if (kind === "ssi") Object.assign(common, { tid: String(cfg.tid || ""), monoToken: String(cfg.mono_token || ""), mono: opts.mono || {} });
   if (cfg.link === "usb") {
     const com = String(cfg.com || "").trim();
     if (!com) throw new TerminalError("Оберіть COM-порт терміналу");
-    return new C({ com, baud: Number(cfg.baud) || 115200, merchant });
+    return new C({ com, baud: Number(cfg.baud) || 115200, ...common });
   }
   const host = String(cfg.host || "").trim();
   if (!host) throw new TerminalError("Вкажіть IP-адресу терміналу");
-  return new C({ host, port: Number(cfg.port) || PROTOCOLS[kind][1], merchant });
+  return new C({ host, port: Number(cfg.port) || PROTOCOLS[kind][1], ...common });
 }
 
 // Сам визначає банк (протокол) терміналу — без вибору вручну.
