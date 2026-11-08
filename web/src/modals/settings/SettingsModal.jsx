@@ -190,6 +190,15 @@ function PrinterDriversGroup({ onReady }) {
   const job = st.job;
   const busy = job && PD_BUSY.includes(job.step);
   const scan = async () => { setScanning(true); try { const s = await pd.scan(); if (s) setSt(s); } finally { setScanning(false); } };
+  // «Встановити всі» (кілька принтерів без драйвера): програма ставить по одному, решта чекає в черзі — тут позначаємо, хто чекає
+  const [waiting, setWaiting] = useState([]);
+  useEffect(() => { if (job?.id) setWaiting((w) => w.filter((id) => id !== job.id && st.devices.some((d) => d.id === id))); }, [job?.id, st.devices]);
+  const installAll = () => {
+    const ids = st.devices.map((d) => d.id);
+    setWaiting(busy ? ids.filter((id) => id !== job.id) : ids.slice(1));
+    for (const id of ids) pd.install(id);
+  };
+  const install = (id) => { if (busy) setWaiting((w) => (w.includes(id) ? w : [...w, id])); pd.install(id); };
   const stepText = (j) => t(`dp.drv_step_${j.step}`, { name: j.printer || j.name, driver: j.driver || "", reason: j.message || "" });
   // хід останнього встановлення — біля свого принтера; принтер уже з драйвером (зник зі списку) — окремим рядком
   // «Готово» окремим рядком не показуємо — встановлений драйвер видно в панелі «Встановлені драйвери»
@@ -209,21 +218,30 @@ function PrinterDriversGroup({ onReady }) {
     <PrefGroup sub="drivers" title={t("dp.drv_title")} hint={t("dp.drv_hint")}>
       {/* «Перевірити» — завжди; під ним — принтери без драйвера, хід встановлення і встановлені драйвери */}
       <PrefRow icon={st.devices.length ? "manage_search" : "task_alt"} title={st.devices.length ? t("dp.drv_check") : t("dp.drv_none")}>
-        <button type="button" className="btn btn--sm" disabled={scanning || busy} onClick={scan}>
-          {scanning ? <Spinner sm /> : <span className="ms">refresh</span>}{t("dp.drv_scan")}
-        </button>
+        <span className="flex flex-wrap justify-end gap-2">
+          <button type="button" className="btn btn--sm" disabled={scanning || busy} onClick={scan}>
+            {scanning ? <Spinner sm /> : <span className="ms">refresh</span>}{t("dp.drv_scan")}
+          </button>
+          {/* кілька принтерів без драйвера — одна кнопка на всіх */}
+          {st.devices.length > 1 && (
+            <button type="button" className="btn btn--sm btn--primary" disabled={busy || waiting.length > 0} onClick={installAll}>
+              <span className="ms">download</span>{t("dp.drv_install_all", { n: st.devices.length })}
+            </button>
+          )}
+        </span>
       </PrefRow>
       {st.devices.map((d) => {
         const mine = job?.id === d.id;
+        const queued = !mine && waiting.includes(d.id);
         return (
           <PrefRow key={d.id} icon="print_disabled" tone={mine && job.step === "error" ? "danger" : undefined} title={d.name}
-            sub={mine ? stepText(job) : t("dp.drv_missing")}>
-            {mine && busy ? <Spinner sm /> : (
+            sub={mine ? stepText(job) : queued ? t("dp.drv_queued") : t("dp.drv_missing")}>
+            {(mine && busy) || queued ? <Spinner sm /> : (
               <span className="flex gap-2">
                 {mine && job.step === "not_found" && (
                   <button type="button" className="btn btn--sm" onClick={() => pd.web(d.name)}><span className="ms">travel_explore</span>{t("dp.drv_web")}</button>
                 )}
-                <button type="button" className="btn btn--sm btn--primary" disabled={busy} onClick={() => pd.install(d.id)}>
+                <button type="button" className="btn btn--sm btn--primary" disabled={busy} onClick={() => install(d.id)}>
                   <span className="ms">download</span>{t("dp.drv_install")}
                 </button>
               </span>

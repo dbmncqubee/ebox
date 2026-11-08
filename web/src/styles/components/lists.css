@@ -109,7 +109,8 @@
   .pref-row__body { @apply grid min-w-0 flex-1 gap-0.5; }
   .pref-row__title { @apply text-sm/6 font-medium break-words fg; }
   .pref-row__sub { @apply text-xs/5 break-words fg-muted; }
-  .pref-row__suffix { @apply flex shrink-0 items-center gap-2; & > .combo { @apply w-56 max-w-full; } }
+  /* список у рядку (принтер тощо) — ширший, щоб назва на кшталт «Принтер системи за замовчуванням» влазила повністю */
+  .pref-row__suffix { @apply flex shrink-0 items-center gap-2; & > .combo { @apply w-80 max-w-full; } }
   .pref-row__chev { @apply shrink-0 text-xl text-gray-400; }
   .pref-row--stack { @apply flex-wrap; & > .pref-row__suffix { @apply min-w-0 shrink basis-full; & > * { @apply min-w-0 flex-1; } } }
   .pref-row--danger { & .pref-row__title { @apply text-red-600 dark:text-red-400; } & .pref-row__icon { @apply bg-red-50 text-red-500 dark:bg-red-500/10 dark:text-red-400; } }
