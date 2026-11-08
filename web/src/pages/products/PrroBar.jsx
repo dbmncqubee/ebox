@@ -168,7 +168,7 @@ export function PrroTotalsModal({ data, onClose }) {
       <div className="modal__body">
         {d?.error ? <p className="alert mb-0"><span className="ms">error</span><span>{d.error}</span></p> : d && (
           <>
-            {d.testing && <div className="prro-test mb-0"><span className="ms">science</span><span>{t("prro.test_banner_short")}</span></div>}
+            {d.testing && <div className="prro-test"><span className="ms">science</span><span>{t("prro.test_banner_short")}</span></div>}
             <Part title={t("prro.x_sales")} icon="point_of_sale" p={d.totals.Real} />
             <Part title={t("prro.x_returns")} icon="assignment_return" p={d.totals.Ret} />
             <Setting title={t("prro.cash_title")}>

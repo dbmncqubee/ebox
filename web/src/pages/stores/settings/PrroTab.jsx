@@ -108,7 +108,7 @@ export function PrroTab({ storeId, saveRef }) {
   const locked = cfg.shift_open;
   return (
     <div className="grid min-w-0 gap-6" onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); save(); } }}>
-      {cfg.mode === "test" && <div className="prro-test mb-0" role="note"><span className="ms">science</span><span>{t("prro.test_banner_short")}</span></div>}
+      {cfg.mode === "test" && <div className="prro-test" role="note"><span className="ms">science</span><span>{t("prro.test_banner_short")}</span></div>}
       {locked && <p className="note"><span className="ms">lock</span><span>{t("prro.locked_shift_note")}</span></p>}
       {!cfg.has_key && (
         <div className="key-cta">

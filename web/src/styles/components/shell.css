@@ -18,16 +18,17 @@
   /* Верх бічної панелі: логотип (завжди), назва (лише в розгорнутій) і в кінці рядка — «згорнути панель».
      Згорнута панель: логотип, під ним — «розгорнути панель», далі пункти меню */
   /* логотип і «згорнути» — того ж розміру, що й пункти меню (2,75rem), без зсуву: у згорнутій панелі всі в одну колонку */
-  .sidebar__top { @apply hidden h-11 shrink-0 items-center justify-between gap-2 md:flex; }
-  .sidebar__brand { @apply flex h-11 min-w-0 items-center rounded-xl focus-ring; & .brand__mark { @apply size-11; } }
-  .sidebar__toggle { @apply size-11 text-gray-400 hover:text-gray-700 dark:hover:text-white hover-tint;
+  .sidebar__top { @apply hidden h-10 shrink-0 items-center justify-between gap-2 md:flex; }
+  .sidebar__brand { @apply flex h-10 min-w-0 items-center rounded-xl focus-ring; & .brand__mark { @apply size-10; } }
+  .sidebar__toggle { @apply size-10 text-gray-400 hover:text-gray-700 dark:hover:text-white hover-tint;
     & .ms { @apply text-2xl; font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24; } }
   .sidebar__toggle-open { @apply hidden; }
 
   /* Згорнута панель (кнопка біля логотипа): лише іконки, без підписів; підказки — у title */
   html[data-sidebar="collapsed"] {
     @variant md {
-      & .app { grid-template-columns: --spacing(17) minmax(0, 1fr); }
+      /* 40px пункт + 12px з боків + 1px лінія: логотип і пункти на 12px від країв панелі — і згори, і збоку */
+      & .app { grid-template-columns: calc(--spacing(16) + 1px) minmax(0, 1fr); }
       & .sidebar { @apply items-center gap-y-3; }
       /* логотип лишається рівно там, де був у розгорнутій панелі (той самий відступ зліва й згори) — не стрибає;
          під ним — «розгорнути», далі пункти меню: відступи такі самі, як від логотипа до країв панелі (12px) */
@@ -36,7 +37,7 @@
       & .sidebar__toggle-open { @apply inline; }
       & .brand__name, & .nav-item__label, & .nav-tree__name { @apply hidden; }
       & .sidebar__nav, & .sidebar__footer { @apply mx-0 w-full items-center; }
-      & .nav-item { @apply size-11 justify-center gap-0 p-0; }
+      & .nav-item { @apply size-10 justify-center gap-0 p-0; }
       & .nav-item--sub { @apply pl-0; }
       & .nav-item__count { @apply absolute top-0 right-0 ml-0 grid; }
       & .nav-item { @apply relative; }
@@ -65,7 +66,8 @@
     @apply flex h-14 min-w-16 flex-1 shrink-0 cursor-pointer flex-col items-center justify-center gap-y-0.5 px-2 text-xs focus-ring;
     & > .ms { @apply size-6 text-2xl; font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24; }
     @variant md {
-      @apply h-auto min-w-0 flex-none flex-row justify-start gap-x-2.5 px-2.5 py-1.5 text-sm/6 font-medium;
+      /* 40px — як і в згорнутій панелі, і як усі кнопки: пункти не «зменшуються», коли панель розгорнути */
+      @apply h-10 min-w-0 flex-none flex-row justify-start gap-x-3 px-3 py-0 text-sm/5 font-medium;
       & > .ms { @apply size-5 text-[1.25rem]; }
     }
   }
@@ -103,11 +105,11 @@
   .nav-tree__children { @apply contents md:grid md:gap-y-1; }
   /* ---------- Дерево розгорнутої панелі (ПК): Магазини → магазин → розділи → Склади → склад → розділи ----------
      Згорнута панель і телефон дерева не показують — там компактне меню (.sidebar__nav--compact) */
-  .sidebar__tree { @apply hidden md:flex md:min-h-0 md:flex-col md:gap-y-0.5 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain; }
+  .sidebar__tree { @apply hidden md:flex md:min-h-0 md:flex-col md:gap-y-1 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain; }
   @variant md { .sidebar__nav--compact { @apply hidden; } }
-  .tree-branch { @apply grid gap-y-0.5; }
+  .tree-branch { @apply grid gap-y-1; }
   .tree-children {
-    @apply ml-[11px] grid gap-y-0.5 border-l border-gray-200 pl-1 dark:border-white/10;
+    @apply ml-[11px] grid gap-y-1 border-l border-gray-200 pl-1 dark:border-white/10;
   }
   .tree-row { @apply flex min-w-0 items-center pl-1 text-sm/6; }
   .tree-row__chev {
@@ -118,7 +120,7 @@
   }
   .tree-row__chev--leaf { @apply pointer-events-none; }
   .tree-row__link {
-    @apply flex min-w-0 flex-1 items-center gap-x-2.5 rounded-lg py-1 pr-2.5 pl-1 focus-ring;
+    @apply flex min-h-10 min-w-0 flex-1 items-center gap-x-3 rounded-lg py-2 pr-3 pl-1 focus-ring;
     & > .ms { @apply size-5 shrink-0 text-xl; }
   }
   .tree-row__label { @apply min-w-0 break-words; }
@@ -135,7 +137,9 @@
   .main { @apply grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] overflow-x-clip md:h-dvh md:overflow-hidden md:pb-(--gutter); }
   .page-scroll {
     /* overscroll-none — без «желе»: сторінка не пружинить і не розтягується на краях під час прокрутки */
-    @apply row-start-2 p-(--gutter) md:overflow-x-auto md:overflow-y-auto md:overscroll-none;
+    /* блоки сторінки (вкладки, фільтри, смуги, таблиця) — на однаковій відстані --gutter, як і від краю вікна; власних mb у блоків немає */
+    @apply row-start-2 flex flex-col gap-(--gutter) p-(--gutter) md:overflow-x-auto md:overflow-y-auto md:overscroll-none;
+    & > * { @apply shrink-0; }
     /* телефон: під сторінкою — місце для нижньої панелі (її висота 56px) */
     padding-bottom: calc(3.5rem + var(--gutter) + env(safe-area-inset-bottom));
     @variant md { padding-bottom: 0; }
@@ -146,7 +150,7 @@
     /* колір — як у центральної (основної) частини сторінки */
     /* відступ зверху = збоку = знизу = --gutter. Комп'ютер: сторінка гортається ПІД панеллю й обрізається на --gutter нижче кнопок —
        тож закріплена шапка таблиці зупиняється з тим самим проміжком, а не впритул до кнопок */
-    @apply sticky top-0 z-30 flex shrink-0 items-center px-(--gutter) pt-(--gutter) pb-3 md:pb-(--gutter);
+    @apply sticky top-0 z-30 flex shrink-0 items-center p-(--gutter);   /* знизу — той самий --gutter, що й між блоками сторінки (і на телефоні) */
     /* телефон: сторінка гортається під панеллю — «матове скло», крізь яке ледь видно вміст */
     @apply bg-gray-100/80 backdrop-blur-md dark:bg-gray-900/80 dark:shadow-none;
     /* комп'ютер: панель — окремий рядок над сторінкою, під неї нічого не заїжджає — прозора, щоб світло фону було суцільним */
@@ -154,11 +158,11 @@
     /* розкладка панелі залежить від ширини самої панелі (а не вікна): ширша ліва панель — кнопки лишаються в своїй колонці */
     container: toolbar / inline-size;
   }
-  .page-toolbar { @apply flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-3; }
+  .page-toolbar { @apply flex w-full min-w-0 flex-wrap items-center gap-3; }   /* кнопки в ряду й ряди панелі — 12px, як у панелі товарів */
   /* Порядок панелі на всіх сторінках однаковий: головна дія (зелена) → пошук / вкладки → решта дій праворуч */
   .page-toolbar > :is(.search, .search-group) { @apply order-last basis-full; }
   /* пошук із кнопкою фільтрів праворуч поруч — один блок, поле тягнеться */
-  .search-group { @apply flex min-w-0 items-center gap-2; & > .search { @apply min-w-0 flex-1; } & > .icon-btn { @apply shrink-0; } }
+  .search-group { @apply flex min-w-0 items-center gap-3; & > .search { @apply min-w-0 flex-1; } & > .icon-btn { @apply shrink-0; } }
   @container toolbar (width >= 26rem) {
     /* Кнопки панелі ніколи не переносяться й не міняють місця — звужується лише поле пошуку (до 6rem) */
     .page-toolbar:has(> :is(.search, .search-group)) { @apply flex-nowrap; }
@@ -170,7 +174,7 @@
   @container toolbar (width < 34rem) {
     .page-toolbar > .segmented { @apply basis-full auto-cols-fr; & .segmented__option > span { @apply px-2; & .ms { @apply hidden; } } }
   }
-  .toolbar__end { @apply ml-auto flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-end gap-2; & > .segmented { @apply min-w-0 shrink-0; } & > .btn--primary { @apply order-last; } }
+  .toolbar__end { @apply ml-auto flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-end gap-3; & > .segmented { @apply min-w-0 shrink-0; } & > .btn--primary { @apply order-last; } }
   /* Широка панель: пошук — рівно по центру (кнопка зліва, дії справа). Бічні колонки рівні, але не вужчі
      за свій вміст — довга кнопка чи перемикач не наїжджають на пошук. */
   @container toolbar (width >= 56rem) {
@@ -196,9 +200,9 @@
   .ptoolbar { @apply grid w-full min-w-0 items-center gap-3; grid-template-columns: minmax(max-content, 1fr) minmax(0, 34rem) minmax(max-content, 1fr); }
   .ptoolbar__add { @apply justify-self-start; }
   /* пошук + фільтри + вигляд: поле тягнеться, перемикач — праворуч поруч, по центру висоти */
-  .ptoolbar__search { @apply flex min-w-0 items-center gap-2; }
+  .ptoolbar__search { @apply flex min-w-0 items-center gap-3; }
   .ptoolbar__find { @apply min-w-0 flex-1; }
-  .ptoolbar__end { @apply flex min-w-0 shrink-0 items-center justify-end gap-2; & .link-chip { @apply max-w-48; } & > .segmented { @apply shrink-0; } }
+  .ptoolbar__end { @apply flex min-w-0 shrink-0 items-center justify-end gap-3; & .link-chip { @apply max-w-48; } & > .segmented { @apply shrink-0; } }
   /* телефон: пошук — другим рядком на всю ширину */
   @container toolbar (width < 34rem) {
     .ptoolbar { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "add end" "search search"; }
@@ -206,7 +210,7 @@
   }
 
   /* Заголовок сторінки — лише привітання на сторінці «Магазини» (інші сторінки починаються одразу з таблиці) */
-  .page-header { @apply mb-(--gutter) flex min-w-0 items-center gap-4; & > .tile { @apply max-sm:hidden; } }
+  .page-header { @apply flex min-w-0 items-center gap-4; & > .tile { @apply max-sm:hidden; } }
   .page-header__title { @apply text-2xl/8 font-bold tracking-tight sm:truncate sm:text-[1.75rem]/9 fg; }
   .page-header__sub { @apply mt-2 text-sm/6 fg-muted; }
 

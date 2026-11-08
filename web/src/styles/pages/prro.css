@@ -3,7 +3,7 @@
   /* ---------- Каса (ПРРО) ---------- */
   /* Смуга тестового режиму: «стрічка огородження» — її неможливо сплутати з робочою касою */
   .prro-test {
-    @apply mb-6 flex items-center gap-x-3 rounded-xl p-4 text-sm font-semibold text-amber-950;
+    @apply flex items-center gap-x-3 rounded-xl p-4 text-sm font-semibold text-amber-950;
     background: repeating-linear-gradient(-45deg, var(--color-amber-300) 0 14px, var(--color-amber-400) 14px 28px);
     & .ms { @apply text-amber-900; }
     & span:last-child { @apply font-normal; }
@@ -14,12 +14,12 @@
     @apply flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 surface p-2 text-sm fg-soft;
     & form { @apply contents; }
   }
-  .prro-bar { @apply mb-4 justify-between; }
+  .prro-bar { @apply justify-between; }
   .prro-bar--closed { @apply bg-red-50 text-red-800 shadow-none outline-1 -outline-offset-1 outline-red-200 dark:bg-red-500/10 dark:text-red-200 dark:outline-red-500/25; }
   .prro-bar__text { @apply flex flex-wrap items-center gap-x-2 gap-y-1; & .ms { @apply text-gray-400; } }
   /* Смуга каси в закріпленій верхній панелі: картка в стилі сайту, один рядок —
      крапка-статус, текст (обрізається), дії праворуч. Тестовий режим — бурштинова рамка й позначка. */
-  .toolbar-sticky--stack { @apply flex-col items-stretch gap-3; }
+  .toolbar-sticky--stack { @apply flex-col items-stretch gap-(--gutter); }   /* рядки панелі — на тій самій відстані, що й блоки сторінки */
   /* відступ від краю до вмісту — однаковий з усіх боків (8px): і до кнопки праворуч, і до крапки / значка ліворуч */
   .shift-bar { @apply md:flex-nowrap; }
   /* телефон: текст переноситься, кнопки — окремим рядком на всю ширину */
@@ -53,6 +53,6 @@
   .shift-bar--closed .shift-bar__title, .shift-bar--stale .shift-bar__title { @apply fg-danger; }
   .shift-bar--test { @apply outline-2 -outline-offset-2 outline-amber-300 dark:outline-2 dark:outline-amber-400/40; }
   /* під верхньою панеллю — невеликий відступ, без «порожнього поля» над таблицею */
-  .toolbar-sticky + .page-scroll { @apply max-md:pt-1 md:pt-0; }
+  .toolbar-sticky + .page-scroll { @apply pt-0; }   /* проміжок під панеллю — її нижній --gutter */
   .prro-bar--closed .prro-bar__text .ms { @apply text-red-400; }
 }

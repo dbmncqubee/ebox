@@ -19,7 +19,7 @@
     & > p { @apply text-sm fg-muted; }
     & > .btn { @apply mt-1 w-full; }
   }
-  .ord-filter { @apply mb-4 max-w-full justify-self-start overflow-x-auto; }
+  .ord-filter { @apply max-w-full justify-self-start overflow-x-auto; }
   .ord-chips { @apply flex flex-wrap gap-1; }
   .ord-head { @apply flex flex-wrap items-center gap-2; }
   .ord-total { @apply flex flex-wrap justify-end gap-x-6 gap-y-1 text-sm fg-muted; & b { @apply ml-1 font-semibold nums fg; } & > :last-child b { @apply text-base; } }

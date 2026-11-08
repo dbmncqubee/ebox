@@ -36,7 +36,7 @@ export default function Warehouses() {
       <div className="page-scroll">
         <h1 className="sr-only">{t("wh.title")}</h1>
         {groups.map(([n, list]) => (
-          <section key={n?.id || "all"} className="grid gap-3 not-first:mt-8">
+          <section key={n?.id || "all"} className="grid gap-3">
             {n && <h2 className="eyebrow">{t("wh.network", { name: n.name })}</h2>}
             <PlaceList query={find} items={list.map((w) => ({
               id: w.id, to: `/warehouses/${w.id}`, icon: "warehouse", name: w.name,
