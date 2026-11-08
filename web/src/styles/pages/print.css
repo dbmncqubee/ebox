@@ -15,7 +15,7 @@
   .modal--designer { @apply max-w-[90rem]; & > .modal__panel { @apply h-[calc(100dvh-2rem)]; } }
   .modal--designer-rc { @apply max-w-6xl; }
   .modal--designer > .modal__panel > .modal__footer { @apply flex-nowrap; }
-  .lbd__hint { @apply mr-auto flex min-w-0 items-center gap-1.5 text-xs max-lg:hidden fg-muted; & .ms { @apply ico-sm; } }
+  .lbd__hint { @apply mr-auto flex min-w-0 items-center gap-2 text-xs max-lg:hidden fg-muted; & .ms { @apply ico-sm; } }
   .lbd {
     @apply grid min-h-0 flex-1 grid-cols-1 outline-none md:grid-cols-[14rem_minmax(0,1fr)_18rem] xl:grid-cols-[16rem_minmax(0,1fr)_20rem];
   }
@@ -25,7 +25,7 @@
   }
   .lbd__side { @apply md:border-r edge; & .side-nav__group { @apply px-1 pt-2 first:pt-0; } }
   .lbd__props { @apply gap-5 md:border-l edge; }
-  .lbd__add, .lbd__digits { @apply grid grid-cols-2 gap-1.5; }
+  .lbd__add, .lbd__digits { @apply grid grid-cols-2 gap-2; }
   .lbd__add-btn {
     @apply flex min-w-0 cursor-pointer flex-col items-center gap-1 row-box px-1.5 py-2.5 text-center text-xs font-medium text-gray-700 transition-colors;
     @apply hover:text-clay-700 hover:outline-clay-500/50;
@@ -85,11 +85,11 @@
   /* стрічка 58/80 — вузька колонка за вмістом, роздільник (3 варіанти) — решта ширини */
   .rcd .rcd__width { @apply flex flex-wrap items-center gap-3; & .segmented { @apply w-auto; } }
   .rcd__width-own { @apply w-28; & .price-input__field { @apply w-0 flex-1; } }
-  .lbd__presets { @apply flex flex-wrap gap-1.5; }
+  .lbd__presets { @apply flex flex-wrap gap-2; }
   .lbd__toggles { @apply flex flex-wrap gap-1; }
   /* вибір цифр штрихкоду: 4 картки з мініатюрою */
   .lbd__digit {
-    @apply grid cursor-pointer justify-items-center gap-1.5 row-box px-2 py-2.5 text-xs font-medium text-gray-700 transition-colors;
+    @apply grid cursor-pointer justify-items-center gap-2 row-box px-2 py-2.5 text-xs font-medium text-gray-700 transition-colors;
     @apply hover:outline-clay-500/50 dark:text-gray-200;
     &.is-on { @apply picked text-clay-700 dark:text-clay-300; }
   }
@@ -125,7 +125,7 @@
     & [data-b]:hover { outline: 1px dashed var(--accent-400); outline-offset: 1.5mm; }
   }
   .rcd__logo { @apply flex flex-wrap items-center gap-4; & img { @apply h-12 w-auto max-w-40 rounded-lg bg-white object-contain p-1 outline-1 -outline-offset-1 outline-gray-200; } }
-  .rcd__blocks { @apply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5; }
+  .rcd__blocks { @apply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2; }
   .rcd__block { @apply row-box transition-colors; }
   .rcd__block.is-open { @apply outline-clay-500/40 dark:outline-clay-500/40; }
   .rcd__block-row { @apply flex items-center gap-1 py-1 pr-1 pl-3; }

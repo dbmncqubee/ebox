@@ -21,7 +21,7 @@
   .cart-line__remove { @apply self-start; }
   /* акцизні марки рядка кошика: лічильник, поле сканера, марки «таблетками» з × */
   .stamp-box { @apply col-span-full grid gap-2; }
-  .stamp-box__list { @apply flex flex-wrap gap-1.5; & .chip { @apply max-w-full pr-1 nums; } }
+  .stamp-box__list { @apply flex flex-wrap gap-2; & .chip { @apply max-w-full pr-1 nums; } }
   .stamp-box__del { @apply -my-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full hover-tint focus-ring; & .ms { @apply text-sm; } }
   .cart-line__bottom { @apply col-span-full flex flex-wrap items-center justify-between gap-3; }
   .cart-line__price { @apply flex items-center gap-x-2; }
@@ -43,11 +43,11 @@
     scrollbar-width: none; &::-webkit-scrollbar { display: none; }
   }
   .desks__tab {
-    @apply flex shrink-0 items-center rounded-lg transition-colors;
+    @apply flex shrink-0 items-center rounded transition-colors;   /* 4px усередині рамки 8px */
     &.is-active { @apply bg-white shadow-sm dark:bg-gray-700 dark:shadow-none; }
   }
   .desks__pick {
-    @apply flex h-8 cursor-pointer items-center gap-x-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors focus-ring fg-muted;
+    @apply flex h-8 cursor-pointer items-center gap-x-2 rounded px-3 text-sm font-medium whitespace-nowrap transition-colors focus-ring fg-muted;
     @apply hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:text-white;
     .is-active > & { @apply fg; & > .ms { @apply fg-accent; } }
     & > .ms { @apply -ml-0.5 text-lg; }

@@ -28,7 +28,7 @@
   .theme-pick__win--light:has(+ .theme-pick__win--dark) { clip-path: polygon(0 0, 63% 0, 39% 100%, 0 100%); }
   .theme-pick__win--light + .theme-pick__win--dark { clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%); }
   .theme-pick__accent { @apply absolute top-[62%] right-[30%] left-[34%] z-10 h-[18%] rounded-md bg-clay-500; }
-  .theme-pick__name { @apply inline-flex items-center justify-center gap-1.5 text-sm font-medium fg-soft; & .ms { @apply ico; } }
+  .theme-pick__name { @apply inline-flex items-center justify-center gap-2 text-sm font-medium fg-soft; & .ms { @apply ico; } }
   .theme-pick__item:has(input:checked) .theme-pick__name { @apply font-semibold fg; & .ms { @apply fg-accent; } }
 
   /* ---------- «Про програму»: картка з логотипом, версією і кнопкою оновлення ---------- */
@@ -37,7 +37,7 @@
     & .brand { @apply text-xl; } & .brand__mark { @apply size-14; } & .btn { @apply mt-2; }
   }
   .about__version { @apply text-sm font-medium nums fg; }
-  .about__status { @apply flex max-w-md items-start justify-center gap-1.5 text-sm fg-muted;
+  .about__status { @apply flex max-w-md items-start justify-center gap-2 text-sm fg-muted;
     & .ms { @apply mt-0.5 text-base text-green-600 dark:text-green-400; }
     &.is-new .ms { @apply text-amber-600 dark:text-amber-300; } }
   .about__copy { @apply text-center text-xs text-gray-400 dark:text-gray-500; }

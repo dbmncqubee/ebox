@@ -103,7 +103,7 @@
   .dt-sub--promo { @apply fg-danger; }
   /* акція: позначка «−10%» і нова ціна, стара — закреслена під нею */
   .dt-promo { @apply grid font-semibold fg; justify-items: inherit; & s { @apply font-normal; } }
-  .dt-promo__old { @apply inline-flex items-center gap-1.5 text-xs font-normal fg-muted; & .promo-badge { @apply ml-0; } }
+  .dt-promo__old { @apply inline-flex items-center gap-2 text-xs font-normal fg-muted; & .promo-badge { @apply ml-0; } }
   /* залишок нижче мінімуму — червоним, з позначкою (таблиця й картка товару) */
   .qty-low { @apply font-semibold text-red-600 dark:text-red-400; & .ms { @apply mr-0.5 align-[-3px] text-base; } }
   /* дані схованих колонок — рядочком під вмістом клітинки */
@@ -160,7 +160,7 @@
   .flt-pair { @apply grid grid-cols-2 gap-x-4 gap-y-2; & .field__input { @apply px-2.5; } }
   /* обрані фільтри товарів — під панеллю */
   .filter-chips { @apply mb-3 flex flex-wrap items-center gap-2; }
-  .filter-chip { @apply inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-lg bg-clay-50 pr-1 pl-2.5 text-sm font-medium text-clay-800
+  .filter-chip { @apply inline-flex h-8 max-w-full min-w-0 items-center gap-2 rounded-lg bg-clay-50 pr-1 pl-2.5 text-sm font-medium text-clay-800
       border border-clay-500/25 dark:bg-clay-500/15 dark:text-clay-200;
     & > .ms { @apply shrink-0 text-base; } }
   .filter-chip__text { @apply truncate; }

@@ -38,7 +38,7 @@
   .ch-card__title { @apply grid min-w-0 flex-1; & b { @apply title-sm; } }
   .ch-card__btns, .ch-actions { @apply flex flex-wrap gap-2; }
   .ch-actions { @apply justify-end; & .btn--danger { @apply mr-auto; } }
-  .ch-list { @apply grid gap-1.5 text-sm; & li { @apply flex items-start gap-2; } & .ms { @apply ico-accent; } }
+  .ch-list { @apply grid gap-2 text-sm; & li { @apply flex items-start gap-2; } & .ms { @apply ico-accent; } }
   .ch-stores { @apply grid gap-1;
     & li { @apply flex min-h-10 items-center gap-2 rounded-xl px-3 py-1 inset-box; }
     & li.is-off { @apply opacity-60; }
@@ -47,7 +47,7 @@
 
   /* мініатюра фото товару в рядку таблиці */
   .thumb { @apply grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-white hairline; & img { @apply size-full object-cover; } & .ms { @apply text-gray-400; } }
-  .offer__link { @apply flex min-w-0 items-start gap-x-1.5 text-sm text-green-700 dark:text-green-400;
+  .offer__link { @apply flex min-w-0 items-start gap-x-2 text-sm text-green-700 dark:text-green-400;
     & .ms { @apply text-base; } & i { @apply not-italic text-xs fg-muted; } }
   .offer__link--none { @apply text-amber-700 dark:text-amber-300; }
   .offer__find { @apply mt-1 flex items-center gap-2; & > .search { @apply min-w-0 flex-1; } }
@@ -77,7 +77,7 @@
   /* ціна для майданчика: основна чи додаткова */
   .exp-price .segmented { @apply w-auto; }
   .exp-target__select { @apply w-60 min-w-0 max-sm:w-auto max-sm:flex-1; }
-  .offers-check { @apply flex items-center gap-1.5 text-sm fg-muted; }
+  .offers-check { @apply flex items-center gap-2 text-sm fg-muted; }
   .exp-foot { @apply flex w-full flex-wrap items-center justify-end gap-2; }
   .exp-foot__info { @apply mr-auto text-sm fg-soft nums; }
   /* списки категорій у панелях — за шириною найдовшої назви */

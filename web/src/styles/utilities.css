@@ -33,7 +33,7 @@
 }
 /* Бейдж — один розмір і форма для всіх позначок (статуси, ролі…) */
 @utility badge-base {
-  @apply inline-flex h-6 shrink-0 items-center gap-x-1 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap inset-ring;
+  @apply inline-flex h-6 shrink-0 items-center gap-x-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap inset-ring;
   & .ms { @apply size-4 text-base; }
 }
 /* Кольори позначок і плашок-іконок: однакові в усьому EBox */

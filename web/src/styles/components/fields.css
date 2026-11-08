@@ -6,7 +6,7 @@
   .actions { @apply flex justify-end gap-x-3; }
 
   /* колонка не ширша за поле: довгий текст усередині (шлях категорії) обрізається, а не розтягує поле й список */
-  .field { @apply grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-1.5; }
+  .field { @apply grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2; }
   /* поле з підказками (ui/Select.jsx, Suggest) */
   .suggest { @apply relative block w-full min-w-0; }
   /* підпис поля — один і у формах, і в конструкторах етикетки й чека */
@@ -16,7 +16,7 @@
   .field--invalid .field__hint { @apply hidden; }
 
   .field__input {
-    @apply block h-10 w-full min-w-0 rounded-xl px-3.5 input-outline input-text;
+    @apply block h-10 w-full min-w-0 rounded-xl px-4 input-outline input-text;
     @apply focus:input-focus;
     &[type="number"] { appearance: textfield; }
     /* файл: кнопка «Виберіть файл» — з однаковим відступом 4px зверху, знизу й ліворуч, по центру висоти */
@@ -54,7 +54,7 @@
     @apply focus:outline-none;
     & option { @apply bg-white dark:bg-gray-800 fg; }
   }
-  .combo__action { @apply mr-1 h-8 rounded-lg px-2.5; }
+  .combo__action { @apply mr-1 h-8 rounded px-3; }
 
   /* Випадний список у стилі сайту */
   .cs-native { @apply pointer-events-none absolute size-px opacity-0; }
@@ -97,7 +97,7 @@
     & > div { @apply grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 px-3 py-2 odd:bg-gray-50 dark:odd:bg-white/[0.03]; }
     & > .product-params__head { @apply block bg-gray-100 font-semibold fg dark:bg-white/[0.07]; }
     & dt { @apply fg-muted; } & dd { @apply fg; } }
-  .params { @apply grid gap-1.5; & > .field__label { @apply mb-0.5; } }
+  .params { @apply grid gap-2; & > .field__label { @apply mb-0.5; } }
   /* пошук угорі довгого списку — окремо від переліку, лишається на місці, коли гортаєте */
   .cs-search { @apply flex shrink-0 items-center gap-2 border-b px-3 edge;
     & .ms { @apply ico; }
@@ -131,7 +131,7 @@
   /* Телефон: +38 — незмінна частина того самого поля */
   /* +38 і цифри — один рядок: той самий шрифт, та сама базова лінія, той самий колір
      (порожнє поле — обидва кольору підказки, введено номер — обидва кольору тексту) */
-  .phone-field__code { @apply shrink-0 pr-1 pl-3.5 text-base select-none sm:text-sm/6 nums fg; align-self: baseline; }
+  .phone-field__code { @apply shrink-0 pr-1 pl-4 text-base select-none sm:text-sm/6 nums fg; align-self: baseline; }
   .phone-field__input { @apply w-0 flex-1 pr-1 nums; align-self: baseline; }
   .phone-field:has(> .phone-field__input:placeholder-shown) > .phone-field__code { @apply text-gray-400 dark:text-gray-500; }
   .phone-field__clear { @apply mr-1; }
@@ -147,7 +147,7 @@
   /* число й одиниця (₴, мм, кг) — один рядок: той самий розмір і базова лінія; одиниця — сірим */
   .price-input__field { @apply w-24 pr-1 pl-3 text-right nums; align-self: baseline; }
   .price-input__suffix { @apply text-base sm:text-sm/6 fg-muted; align-self: baseline; }
-  .price-input--block { @apply flex w-full; & .price-input__field { @apply w-0 flex-1 pl-3.5 text-left; } & .price-input__suffix { @apply pr-3.5; } }
+  .price-input--block { @apply flex w-full; & .price-input__field { @apply w-0 flex-1 pl-4 text-left; } & .price-input__suffix { @apply pr-3.5; } }
 
   /* Количество − / + */
   .qty-stepper { @apply inline-flex; }
@@ -161,13 +161,13 @@
   .qty-stepper__input { @apply w-14 text-center nums; }
   .qty-stepper__unit { @apply pr-1 text-xs fg-muted; }
   /* вага з етикетки ваг: без − / +, лише показ */
-  .qty-stepper--fixed { @apply gap-1.5 px-3; & > .ms { @apply text-base text-amber-600 dark:text-amber-400; } }
+  .qty-stepper--fixed { @apply gap-2 px-3; & > .ms { @apply text-base text-amber-600 dark:text-amber-400; } }
   .qty-stepper__value { @apply text-base sm:text-sm/6 nums fg; }
   .qty-stepper--btn { @apply cursor-pointer hover-tint; }
   /* вікно «Вага» в кошику: велике поле й сума */
   .weigh { @apply grid gap-4; }
   .weigh__input { @apply h-16; & .price-input__field { @apply text-3xl font-semibold; } & .price-input__suffix { @apply text-xl; } }
-  .weigh__sum { @apply grid gap-1.5 inset-box p-4 text-sm; & > div { @apply flex justify-between gap-3; } & dt { @apply fg-muted; } & dd { @apply nums fg; } & b { @apply text-lg; } }
+  .weigh__sum { @apply grid gap-2 inset-box p-4 text-sm; & > div { @apply flex justify-between gap-3; } & dt { @apply fg-muted; } & dd { @apply nums fg; } & b { @apply text-lg; } }
   .qty-stepper--block {
     @apply flex w-full;
     & .qty-stepper__input { @apply w-0 flex-1; }
@@ -236,7 +236,7 @@
     @apply relative cursor-pointer;
     & input { @apply input-cover; }
     & > span {
-      @apply flex h-8 items-center justify-center gap-x-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap;
+      @apply flex h-8 items-center justify-center gap-x-2 rounded px-3 text-sm font-medium whitespace-nowrap;   /* 4px = 8px рамки − 4px відступу */
       @apply transition-colors hover:text-gray-900 dark:hover:text-white fg-muted;
     }
     & input:checked + span, &.is-active > span {
@@ -265,7 +265,7 @@
   /* Повідомлення (Feedback → Alerts): одна форма, різні кольори. note — довідка (синя),
      alert — помилка (червона); --accent / --amber / --gray — інші тони; --sm — компактне */
   .note, .alert {
-    @apply flex items-start gap-x-3 rounded-xl bg-gray-50 p-3.5 text-sm text-gray-700 outline-1 -outline-offset-1 outline-gray-200;
+    @apply flex items-start gap-x-3 rounded-xl bg-gray-50 p-4 text-sm text-gray-700 outline-1 -outline-offset-1 outline-gray-200;
     @apply dark:bg-white/[0.04] dark:text-gray-200 dark:outline-white/[0.08];
     & > .ms { @apply mt-0.5 shrink-0 text-clay-600 dark:text-clay-400; }
   }

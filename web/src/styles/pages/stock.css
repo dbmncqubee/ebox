@@ -43,10 +43,10 @@
   .product-grid--contain .product-card__photo { @apply bg-gray-50 dark:bg-white/[0.03]; & img { @apply object-contain p-2; } }
   .product-card__photo--none { @apply cursor-default; & > .ms { @apply text-5xl text-gray-300 dark:text-gray-600; } }
   .product-card__count { @apply absolute right-2 bottom-2 flex items-center gap-1 rounded-lg bg-black/55 px-2 py-0.5 text-xs text-white; & > .ms { @apply text-sm; } }
-  .product-card__body { @apply grid flex-1 content-start gap-1.5 p-3.5 pb-2; font-size: var(--card-size, 14px); line-height: 1.43; }
+  .product-card__body { @apply grid flex-1 content-start gap-2 p-3.5 pb-2; font-size: var(--card-size, 14px); line-height: 1.43; }
   .product-card__name { @apply font-semibold break-words fg; }   /* назва завжди повна — картка росте */
   .product-card__cat { @apply -mt-0.5; }
-  .product-card__sku { @apply flex flex-wrap items-center gap-x-1.5 gap-y-1 nums fg-muted; font-size: 0.86em; }
+  .product-card__sku { @apply flex flex-wrap items-center gap-x-2 gap-y-1 nums fg-muted; font-size: 0.86em; }
   .product-card__dot { @apply text-gray-300 dark:text-gray-600; }
   .product-card__desc { @apply line-clamp-2 break-words fg-muted; font-size: 0.86em; }
   .product-card__price { @apply mt-1 font-semibold nums fg; font-size: 1.29em; line-height: 1.4; & s { @apply ml-1 font-normal; font-size: 0.78em; } }
@@ -63,7 +63,7 @@
   .product-card .al-r { @apply justify-end text-right; }
   /* кнопки дій: 8px з усіх боків */
   .product-card__actions { @apply flex justify-end border-t border-gray-950/5 p-2 dark:border-white/10; }
-  .uktzed-name { @apply flex items-start gap-1.5 text-sm fg-soft; & > .ms { @apply mt-0.5 text-base text-green-600 dark:text-green-400; } & b { @apply font-semibold fg; } }
+  .uktzed-name { @apply flex items-start gap-2 text-sm fg-soft; & > .ms { @apply mt-0.5 text-base text-green-600 dark:text-green-400; } & b { @apply font-semibold fg; } }
   .uktzed-name--warn > .ms { @apply text-amber-600 dark:text-amber-400; }
   .uktzed-name--bad { @apply fg-danger; & > .ms { @apply fg-danger; } }
   /* «+ Обрати з класифікатора» — маленька кнопка-посилання під полем коду */
@@ -79,7 +79,7 @@
   .doc-result--new { @apply justify-start gap-2 text-clay-700 dark:text-clay-300; & > .ms { @apply text-xl text-clay-600 dark:text-clay-400; } }
   /* перегляд: шапка документа й рядки */
   .doc-meta { @apply grid gap-3 inset-box p-4 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))];
-    & dt { @apply flex items-center gap-1.5 text-xs fg-muted; & .ms { @apply ico-sm; } }
+    & dt { @apply flex items-center gap-2 text-xs fg-muted; & .ms { @apply ico-sm; } }
     & dd { @apply mt-0.5 text-sm font-medium break-words fg; } }
   .doc-immutable { @apply flex items-center gap-2 text-xs fg-muted; & .ms { @apply text-base; } }
   /* звичайні кнопки у верхній панелі лежать на сірому фоні — роблимо їх білими, щоб їх було видно */
@@ -93,7 +93,7 @@
   .rows-more { @apply flex justify-center py-6; }
   /* Виріб (техкарта) у вікні товару й у таблиці */
   .recipe { &[hidden] { @apply hidden; } }
-  .recipe__qty { @apply flex items-center justify-center gap-1.5 text-sm fg-muted;
+  .recipe__qty { @apply flex items-center justify-center gap-2 text-sm fg-muted;
     & .field__input { @apply min-w-0 text-center; } & span { @apply w-8 shrink-0; } }
   /* щойно збережений рядок таблиці коротко підсвічується */
   @keyframes row-flash { from { background: color-mix(in oklab, var(--color-clay-500) 18%, transparent); } }

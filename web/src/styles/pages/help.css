@@ -15,12 +15,12 @@
     @apply grid size-14 shrink-0 place-items-center rounded-full bg-white text-clay-600 shadow-sm dark:bg-gray-800 dark:text-clay-400;
     & .ms { @apply text-3xl; }
   }
-  .help__hero-text { @apply grid min-w-0 gap-1.5; }
+  .help__hero-text { @apply grid min-w-0 gap-2; }
   .help__of { @apply text-xs font-semibold tracking-wide text-clay-700 uppercase dark:text-clay-300; }
   .help__hero .help__head { @apply text-xl/7 font-semibold text-balance fg; }
   .help__intro { @apply text-sm/6 fg-soft; }
   /* кроки групи — крапки: пройдені зелені, поточний — довша «таблетка» */
-  .help__orbit { @apply flex flex-wrap items-center gap-1.5 sm:col-start-2; }
+  .help__orbit { @apply flex flex-wrap items-center gap-2 sm:col-start-2; }
   .help__moon {
     @apply block h-2 w-2 cursor-pointer rounded-full bg-gray-300 transition-all hover:bg-gray-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-600 dark:bg-white/20;
     &.is-done { @apply bg-clay-400; }

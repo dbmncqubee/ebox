@@ -174,7 +174,7 @@
   /* ---------- Повноекранна галерея (modal--gallery) ---------- */
   .gallery-panel { @apply flex flex-col; }
   .gallery-panel__footer { @apply justify-start dark:bg-gray-900; & .btn--danger { @apply mr-0; } }
-  .gallery-panel__uploading { @apply flex items-center gap-x-1.5 text-sm fg-muted; }
+  .gallery-panel__uploading { @apply flex items-center gap-x-2 text-sm fg-muted; }
 
   .gallery {
     @apply flex min-h-0 flex-1 flex-col;
