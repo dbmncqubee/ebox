@@ -4,17 +4,17 @@
   .chip--blue { @apply badge-base tone-blue; }
   .chip--amber { @apply badge-base tone-amber; }
   /* лічильник у вкладці / кнопці */
-  .seg-count { @apply ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-gray-200/80 px-1.5 text-[11px] font-semibold not-italic nums text-gray-700 dark:bg-white/10 dark:text-gray-200; }
+  .seg-count { @apply ml-2 inline-grid h-5 min-w-5 place-items-center rounded-full bg-gray-200/80 px-1 text-[11px] font-semibold not-italic nums text-gray-700 dark:bg-white/10 dark:text-gray-200; }
   .seg-count--warn { @apply bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300; }
   .is-spinning { animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .empty__text { @apply mt-1 mb-5 text-sm fg-muted; }
+  .empty__text { @apply mt-1 mb-6 text-sm fg-muted; }
   /* замовлень ще нізвідки немає: по центру заголовок, під ним три плитки в ряд (на телефоні — одна під одною) */
-  .ord-start { @apply mx-auto grid max-w-3xl justify-items-center py-10 text-center; }
+  .ord-start { @apply mx-auto grid max-w-3xl justify-items-center py-12 text-center; }
   .ord-start .empty__text { @apply max-w-xl; }
   .ord-start__grid { @apply mt-6 grid w-full grid-cols-1 gap-3 sm:grid-cols-3; }
   .ord-start__card {
-    @apply grid content-start justify-items-center gap-2 rounded-2xl surface p-5 text-center;
+    @apply grid content-start justify-items-center gap-2 rounded-2xl surface p-6 text-center;
     & > b { @apply text-base font-semibold fg; }
     & > p { @apply text-sm fg-muted; }
     & > .btn { @apply mt-1 w-full; }
@@ -31,7 +31,7 @@
   .ord-history__person { @apply text-amber-800 dark:text-amber-200; }
   .ord-history__bonus { @apply fg-success; }
 
-  .ch-card { @apply grid gap-4 rounded-2xl p-4 hairline sm:p-5; }
+  .ch-card { @apply grid gap-4 rounded-2xl p-4 hairline sm:p-6; }
   .ch-card--new { @apply bg-clay-50/40 dark:bg-clay-500/5; }
   .ch-card__head { @apply flex items-center gap-3; }
   .ch-card__logo { @apply grid size-10 shrink-0 place-items-center rounded-xl bg-[#7b2bf9] text-lg font-bold text-white; }
@@ -43,7 +43,7 @@
     & li { @apply flex min-h-10 items-center gap-2 rounded-xl px-3 py-1 inset-box; }
     & li.is-off { @apply opacity-60; }
     & .check { @apply flex-1 items-center; } & .check input { @apply mt-0; } }
-  .ch-stores__btns { @apply flex gap-0.5; }
+  .ch-stores__btns { @apply flex gap-1; }
 
   /* мініатюра фото товару в рядку таблиці */
   .thumb { @apply grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-white hairline; & img { @apply size-full object-cover; } & .ms { @apply text-gray-400; } }
@@ -86,7 +86,7 @@
   .exp-job { @apply grid gap-3 rounded-xl hairline p-4; &.exp-job--running { @apply ring-1 ring-blue-500/30; } }
   .exp-job__head { @apply flex items-center gap-2; & b { @apply text-sm font-semibold fg; } }
   .exp-job__steps { @apply grid gap-2; }
-  .exp-step { @apply flex items-start gap-2.5 text-sm fg-muted;
+  .exp-step { @apply flex items-start gap-3 text-sm fg-muted;
     & > .ms { @apply mt-px text-lg text-gray-300 dark:text-gray-600; }
     & b { @apply font-medium; } & i { @apply ml-2 not-italic text-xs fg-muted; }
     &.is-running { @apply fg; & > .ms { @apply text-blue-500; } }
@@ -97,7 +97,7 @@
 
   /* ---------- Нова пошта ---------- */
   .np-logo { @apply bg-[#da291c] text-sm tracking-tight; }
-  .np-logo--sm { @apply size-9 rounded-lg text-xs; }
+  .np-logo--sm { @apply size-10 rounded-lg text-xs; }
   /* логотип-файл з public/brands: без кольорового фону, картинка вписана в той самий квадрат */
   .ch-card__logo.brand-mark { @apply overflow-hidden bg-transparent p-0 ring-1 ring-gray-950/5 dark:ring-white/10; & img { @apply size-full object-contain; } }
   .ch-card__logo.site-logo { @apply bg-clay-600; & .ms { @apply text-lg; } }
@@ -123,5 +123,5 @@
   .ch-back { @apply -ml-2 justify-self-start; }
   .ch-list--intro { @apply inset-box p-4; }
 
-  .ord-src { @apply inline-flex items-center gap-2.5 text-left; & .ch-card__logo { @apply size-7 rounded-md text-xs; } }
+  .ord-src { @apply inline-flex items-center gap-3 text-left; & .ch-card__logo { @apply size-8 rounded-lg text-xs; } }
 }

@@ -8,7 +8,7 @@
     @apply flex w-full min-w-0 items-center gap-3 row-box p-3 text-left;
   }
   .list-row.is-current { @apply picked; }
-  .list-row__body, .pick-row__body, .sub-chip__body { @apply grid min-w-0 flex-1 gap-0.5; }
+  .list-row__body, .pick-row__body, .sub-chip__body { @apply grid min-w-0 flex-1 gap-1; }
   .list-row__title { @apply flex min-w-0 flex-wrap items-center gap-2 title-sm;
     & > span:first-child { @apply truncate; } }
   .list-row__meta { @apply flex items-center gap-2 text-xs fg-muted; & .ms { @apply text-sm; } }
@@ -106,7 +106,7 @@
     @apply grid size-10 shrink-0 place-items-center rounded-lg bg-gray-100 text-gray-500 dark:bg-white/[0.06] dark:text-gray-300;
     & .ms { @apply text-xl; }
   }
-  .pref-row__body { @apply grid min-w-0 flex-1 gap-0.5; }
+  .pref-row__body { @apply grid min-w-0 flex-1 gap-1; }
   .pref-row__title { @apply text-sm/6 font-medium break-words fg; }
   .pref-row__sub { @apply text-xs/5 break-words fg-muted; }
   /* список у рядку (принтер тощо) — ширший, щоб назва на кшталт «Принтер системи за замовчуванням» влазила повністю */
@@ -116,7 +116,7 @@
   .pref-row--danger { & .pref-row__title { @apply fg-danger; } & .pref-row__icon { @apply bg-red-50 text-red-500 dark:bg-red-500/10 dark:text-red-400; } }
   .pref-row--note { @apply min-h-0 items-start gap-x-3 bg-gray-50 dark:bg-white/[0.03]; & > .ms { @apply mt-0.5 text-lg text-clay-600 dark:text-clay-400; } }
   /* панель-заклик угорі вкладки (перенести дані, конструктор вигляду): світло-зелена, як промо-блоки LiqPay */
-  .key-cta--hero { @apply bg-clay-50 p-5 dark:bg-clay-500/10; & .tile { @apply bg-white dark:bg-clay-500/15; } }
+  .key-cta--hero { @apply bg-clay-50 p-6 dark:bg-clay-500/10; & .tile { @apply bg-white dark:bg-clay-500/15; } }
   /* розгорнутий список (історія драйверів): стрілка вниз */
   .pref-row--link.is-open > .pref-row__chev { @apply rotate-90; }
   .pref-row__chev { @apply transition-transform duration-150; }

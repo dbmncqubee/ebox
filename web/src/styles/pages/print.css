@@ -1,7 +1,7 @@
 /* Друк: етикетки, конструктор етикеток і чека, шаблони. */
 @layer components {
   /* ---------- Друк етикетки ---------- */
-  .label-pm { @apply grid grid-cols-1 items-start gap-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]; }
+  .label-pm { @apply grid grid-cols-1 items-start gap-(--pad) md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]; }
   .label-pm__stage { @apply grid h-56 place-items-center overflow-hidden inset-box md:sticky md:top-0 md:h-72; }
   .label-pm__scaler { @apply overflow-hidden rounded-xl shadow-lg; }
   .label-pm__settings { @apply grid gap-6; }
@@ -24,18 +24,18 @@
     @apply grid min-h-0 auto-rows-max grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto overscroll-contain bg-gray-50 p-(--pad) dark:bg-white/[0.03];
   }
   .lbd__side { @apply md:border-r edge; & .side-nav__group { @apply px-1 pt-2 first:pt-0; } }
-  .lbd__props { @apply gap-5 md:border-l edge; }
+  .lbd__props { @apply gap-6 md:border-l edge; }
   .lbd__add, .lbd__digits { @apply grid grid-cols-2 gap-2; }
   .lbd__add-btn {
-    @apply flex min-w-0 cursor-pointer flex-col items-center gap-1 row-box px-1.5 py-2.5 text-center text-xs font-medium text-gray-700 transition-colors;
+    @apply flex min-w-0 cursor-pointer flex-col items-center gap-1 row-box px-2 py-3 text-center text-xs font-medium text-gray-700 transition-colors;
     @apply hover:text-clay-700 hover:outline-clay-500/50;
     @apply dark:text-gray-200 dark:hover:text-clay-300;
     & .ms { @apply text-xl text-gray-400; } &:hover .ms { @apply fg-accent; }
     & span:last-child { @apply leading-tight; }
   }
-  .lbd__layers { @apply grid gap-0.5; }
+  .lbd__layers { @apply grid gap-1; }
   .lbd__layer {
-    @apply flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-gray-700 transition-colors;
+    @apply flex min-h-10 w-full min-w-0 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors;
     @apply dark:text-gray-300 hover-tint;
     & .ms { @apply ico; }
     &[aria-pressed="true"] { @apply nav-active; }
@@ -48,11 +48,11 @@
     @apply flex shrink-0 items-center gap-1 overflow-x-auto border-b bg-white/80 px-3 py-2 backdrop-blur-sm dark:bg-gray-800/80 edge;
     scrollbar-width: none; &::-webkit-scrollbar { display: none; }
   }
-  .lbd__tool-group { @apply flex shrink-0 items-center gap-0.5; }
+  .lbd__tool-group { @apply flex shrink-0 items-center gap-1; }
   .lbd__tool-sep { @apply mx-1 h-5 w-px shrink-0 bg-gray-200 dark:bg-white/10; }
   /* «Автовирівнювання» — позначка праворуч; вузьке полотно — лише значок (підказка — у title) */
   .lbd__auto-chip { @apply ml-auto badge-base tone-accent; & .ms { @apply text-sm; } }
-  @container lbd-center (width < 34rem) { .lbd__auto-chip { @apply px-1.5 text-[0px]; & .ms { @apply text-sm; } } .lbd__zoom-val { @apply min-w-10; } }
+  @container lbd-center (width < 34rem) { .lbd__auto-chip { @apply px-2 text-[0px]; & .ms { @apply text-sm; } } .lbd__zoom-val { @apply min-w-10; } }
   /* полотно: сіра підкладка в крапку, етикетка посередині */
   .lbd__stage { @apply relative grid min-h-0 flex-1 place-items-center overflow-auto p-12 designer-canvas; }
   .lbd__paper-wrap { @apply relative shrink-0 overflow-visible bg-white shadow-xl shadow-gray-900/15 ring-1 ring-black/5; }
@@ -89,7 +89,7 @@
   .lbd__toggles { @apply flex flex-wrap gap-1; }
   /* вибір цифр штрихкоду: 4 картки з мініатюрою */
   .lbd__digit {
-    @apply grid cursor-pointer justify-items-center gap-2 row-box px-2 py-2.5 text-xs font-medium text-gray-700 transition-colors;
+    @apply grid cursor-pointer justify-items-center gap-2 row-box px-2 py-3 text-xs font-medium text-gray-700 transition-colors;
     @apply hover:outline-clay-500/50 dark:text-gray-200;
     &.is-on { @apply picked text-clay-700 dark:text-clay-300; }
   }
@@ -131,7 +131,7 @@
   .rcd__block-row { @apply flex items-center gap-1 py-1 pr-1 pl-3; }
   .rcd__block-icon { @apply mr-1 text-lg text-gray-400; }
   .rcd__block-name {
-    @apply flex min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden py-1 text-left text-sm font-medium whitespace-nowrap disabled:cursor-default fg;
+    @apply flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden text-left text-sm font-medium whitespace-nowrap disabled:cursor-default fg;
   }
   .rcd__block-text { @apply min-w-0 truncate text-xs font-normal fg-muted; }
   .rcd__chev { @apply ico; }

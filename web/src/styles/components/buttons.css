@@ -58,7 +58,7 @@
   /* Лічильник на кнопці (кошик) */
   .filters-btn { @apply relative; &.is-on { @apply text-clay-700 dark:text-clay-400; } }
   .cart-btn__badge, .badge, .filters-btn__badge {
-    @apply pointer-events-none absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full px-1.5;
+    @apply pointer-events-none absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full px-1;
     @apply bg-clay-600 text-xs/5 font-medium text-white nums ring-2 ring-white;
     @apply dark:bg-clay-500 dark:ring-gray-900;
   }

@@ -21,7 +21,7 @@
   .text-strong { @apply text-sm font-medium fg; }
 
   /* ---------- Бренд ---------- */
-  .brand { @apply inline-flex items-center gap-x-2.5 text-base font-semibold fg; }
+  .brand { @apply inline-flex items-center gap-x-3 text-base font-semibold fg; }
   .brand__mark { @apply size-8 shrink-0 text-clay-500; }
   .brand__name { @apply truncate; }
 

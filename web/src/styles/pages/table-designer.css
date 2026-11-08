@@ -5,7 +5,7 @@
   .modal--designer-tb { @apply max-w-[96rem]; }
   .tld { @apply grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] outline-none; }
   .tld__preview {
-    @apply flex max-h-[44dvh] min-h-0 min-w-0 flex-col gap-3 overflow-auto overscroll-contain border-b px-(--pad) py-5 edge designer-canvas;
+    @apply flex max-h-[44dvh] min-h-0 min-w-0 flex-col gap-3 overflow-auto overscroll-contain border-b px-(--pad) py-6 edge designer-canvas;
   }
   .tld__preview-head { @apply flex flex-wrap items-center gap-x-4 gap-y-2; & .segmented { @apply w-auto; } & .lbd__sub { @apply min-w-48 flex-1; } }
   .tld__body { @apply grid min-h-0 min-w-0 grid-cols-1 md:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]; min-inline-size: 0; }
@@ -23,13 +23,13 @@
   /* формат картки: мініатюри пропорцій 4:3, 1:1, 3:4, 16:9, без фото */
   .card-formats { @apply grid grid-cols-5 gap-2; }
   .card-format {
-    @apply relative grid cursor-pointer justify-items-center gap-2 rounded-xl bg-gray-100 px-1 pt-2.5 pb-2 transition-colors hover:bg-gray-200/70 dark:bg-white/[0.06] dark:hover:bg-white/10;
+    @apply relative grid cursor-pointer justify-items-center gap-2 rounded-xl bg-gray-100 px-1 pt-3 pb-2 transition-colors hover:bg-gray-200/70 dark:bg-white/[0.06] dark:hover:bg-white/10;
     & input { @apply input-cover; }
     &:has(input:checked) { @apply picked; }
     &:has(input:focus-visible) { @apply outline-2 outline-offset-2 outline-clay-600; }
   }
   .card-format__pic { @apply grid h-9 w-10 place-items-center;
-    & i { @apply block rounded-[4px] bg-gray-400/70 dark:bg-gray-500; }
+    & i { @apply block rounded bg-gray-400/70 dark:bg-gray-500; }
     & .ms { @apply text-2xl text-gray-400; } }
   .card-format:has(input:checked) .card-format__pic i { @apply bg-clay-500; }
   .card-format__name { @apply text-xs font-semibold nums fg-soft; }
@@ -37,27 +37,27 @@
   .tld__paper { @apply shrink-0 overflow-x-auto border-y edge bg-white dark:bg-gray-800;
     & .dt { @apply mx-auto max-h-none rounded-none border-0; }
     & .dt__head { @apply rounded-none bg-white dark:bg-gray-800; }
-    & .dt__row { @apply min-h-13; } }
+    & .dt__row { @apply min-h-12; } }
 
   /* колонки й поля карток */
   .colcfg__presets { @apply flex flex-wrap gap-2; }
   .colcfg { @apply boxed; }
   /* рядок: ⠿ | перемикач із назвою | стрілки; другим рядочком під назвою — B / I і вирівнювання.
      Широка колонка (ПК): усе в один рядок — назва ліворуч, інструменти праворуч */
-  .colcfg__row { @apply grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 bg-white py-1.5 pr-2 pl-1 transition-shadow dark:bg-transparent;
+  .colcfg__row { @apply grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 bg-white py-2 pr-2 pl-1 transition-shadow dark:bg-transparent;
     &.is-drag { @apply relative z-10 rounded-xl bg-white shadow-lg outline-2 -outline-offset-2 outline-clay-500 dark:bg-gray-800; }
     &.is-off .colcfg__name { @apply fg-muted; }
     &.is-off .colcfg__tools { @apply opacity-50; } }
   .tld__cols { container-type: inline-size; }
-  .colcfg__grip { @apply grid size-9 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-gray-400 focus-ring hover-tint;
+  .colcfg__grip { @apply grid size-10 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-gray-400 focus-ring hover-tint;
     &:active { @apply cursor-grabbing; } &:disabled { @apply cursor-default opacity-50; } }
   .colcfg__switch.switch { @apply min-w-0 flex-1 py-1; }
   .colcfg__text { @apply grid min-w-0; }
   .colcfg__name { @apply text-sm/6 font-medium fg; }
   .colcfg__hint { @apply text-xs font-normal fg-muted; }
-  .colcfg__tools { @apply col-start-2 col-end-4 -mt-0.5 flex items-center gap-0.5 pb-1 pl-14; & .icon-btn { @apply size-8; } }
-  .colcfg__sep { @apply mx-1.5 h-5 w-px bg-gray-200 dark:bg-white/10; }
-  .colcfg__move { @apply flex shrink-0 gap-0.5; & .icon-btn { @apply size-8; } }
+  .colcfg__tools { @apply col-start-2 col-end-4 flex items-center gap-1 pb-1 pl-14; & .icon-btn { @apply size-8; } }
+  .colcfg__sep { @apply mx-2 h-5 w-px bg-gray-200 dark:bg-white/10; }
+  .colcfg__move { @apply flex shrink-0 gap-1; & .icon-btn { @apply size-8; } }
   /* широка колонка (ПК): B / I і вирівнювання — у тому самому рядку, перед стрілками */
   @container (width >= 40rem) {
     .colcfg__row { grid-template-columns: auto minmax(0, 1fr) auto auto; }

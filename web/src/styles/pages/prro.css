@@ -23,7 +23,7 @@
   /* відступ від краю до вмісту — однаковий з усіх боків (8px): і до кнопки праворуч, і до крапки / значка ліворуч */
   .shift-bar { @apply md:flex-nowrap; }
   /* телефон: текст переноситься, кнопки — окремим рядком на всю ширину */
-  .shift-bar__status { @apply flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 max-md:basis-full; }
+  .shift-bar__status { @apply flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 max-md:basis-full; }
   .shift-bar__dot { @apply ml-1 size-2.5 shrink-0 rounded-full bg-clay-500 ring-4 ring-clay-500/15; }   /* ml-1: зовнішній край світіння (ring 4px) — рівно на 8px від краю */
   .shift-bar__title { @apply min-w-0 font-semibold fg md:shrink-0; }
   .shift-bar__sub { @apply hidden min-w-0 truncate lg:block fg-muted; }

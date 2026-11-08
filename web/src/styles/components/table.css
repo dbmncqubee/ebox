@@ -7,7 +7,7 @@
   /* показник: значок — у плашці */
   .stat.card { @apply relative grid content-start gap-y-3 overflow-hidden rounded-none p-(--pad) shadow-none outline-none; }
   .stat__label { @apply flex items-center gap-x-3 truncate text-sm font-medium fg-muted;
-    & .ms { @apply size-8 rounded-lg bg-clay-50 p-1.5 text-clay-600 dark:bg-clay-500/10 dark:text-clay-400; box-sizing: border-box; } }
+    & .ms { @apply size-8 rounded-lg bg-clay-50 p-2 text-clay-600 dark:bg-clay-500/10 dark:text-clay-400; box-sizing: border-box; } }
   .stat__value { @apply truncate text-2xl font-semibold tracking-tight nums sm:text-3xl fg; }
   /* головний показник (виторг) — зелена клітинка: білий текст */
   .stat.card.stat--accent { @apply bg-clay-600 dark:bg-clay-700;
@@ -67,7 +67,7 @@
   .page-scroll > .dt:not(.dt--flat):not([data-scroll]) .dt__head { @apply rounded-none; box-shadow: inset 0 -1px 0 var(--dt-line); }
   .dt__row {
     /* без анімації кольору: під час прокрутки наведення перебігає рядками; contain — зміна рядка не перераховує решту сторінки */
-    @apply min-h-13 border-b edge hover:bg-gray-50 dark:hover:bg-white/[0.03];
+    @apply min-h-12 border-b edge hover:bg-gray-50 dark:hover:bg-white/[0.03];
     contain: layout style;
     &:last-child { @apply border-b-0; }
     &.is-flash { animation: row-flash 1.6s ease-out; }
@@ -86,7 +86,7 @@
     & .dt-c:first-child { @apply pl-3; } & .dt-c:nth-last-child(1 of :not(.dt-c--wrap)) { @apply pr-3; } }
   .dt__row--click { @apply cursor-pointer outline-none; &:focus-visible { @apply bg-clay-50/60 dark:bg-clay-500/10; } }
   /* клітинка: відступи всередині (між колонками проміжку немає — схована колонка не лишає дірки) */
-  .dt-c { @apply min-w-0 px-2.5 py-2 fg-soft; & strong { @apply font-semibold fg; } }
+  .dt-c { @apply min-w-0 px-3 py-2 fg-soft; & strong { @apply font-semibold fg; } }
   :is(.dt__head, .dt__row) > .dt-c:first-child { @apply pl-(--pad); }
   :is(.dt__head, .dt__row) > .dt-c:nth-last-child(1 of :not(.dt-c--wrap)) { @apply pr-(--pad); }
   .dt-c--end { @apply grid justify-items-end text-right nums whitespace-nowrap; }
@@ -110,7 +110,7 @@
   .dt-moved { @apply mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs fg-muted; .dt-c--end > & { @apply justify-end; } .dt-c--center > & { @apply justify-center; }
     & > [class$="-badge"] { @apply m-0; } }
   /* таблиця товарів: мініатюра фото (натиснути — галерея); довгий текст (опис, характеристики) — до двох рядків */
-  .dt-c--photo { @apply grid items-center; & .thumb { @apply size-9 dark:bg-white/5; } }
+  .dt-c--photo { @apply grid items-center; & .thumb { @apply size-10 dark:bg-white/5; } }
   .thumb--btn { @apply cursor-pointer transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2; }
   .dt-clamp { @apply line-clamp-2 text-sm break-words fg-muted; }
   .dt-under { @apply max-w-full truncate; }
@@ -139,17 +139,17 @@
   .dt__head .dt-c--acthead { padding-left: 0.625rem; padding-right: var(--pad); }
   .dt-c--wrap { grid-column: var(--dt-wrap) / -1; @apply -mt-2 justify-start pt-0 pl-[calc(var(--pad)-0.5rem)]; }
   .dt__row--wrap { grid-template-rows: auto auto; }
-  .dt .act-btns { gap: 0.125rem; & .icon-btn { width: var(--dt-btn); height: var(--dt-btn); } }
+  .dt .act-btns { gap: 0.25rem; & .icon-btn { width: var(--dt-btn); height: var(--dt-btn); } }
   @container dt (width < 40rem) {
     .dt__grid { --dt-btn: 2.25rem; }
-    .dt-c { @apply px-1.5; }
+    .dt-c { @apply px-2; }
   }
 
   /* ряд кнопок-іконок (таблиці, картка товару): однакові кнопки, однаковий проміжок */
-  .act-btns { @apply flex items-center justify-end gap-0.5; }
+  .act-btns { @apply flex items-center justify-end gap-1; }
 
   /* категорія товару: натиснути — лише товари цієї категорії */
-  .cat-chip { @apply inline-flex h-7 max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-lg bg-gray-100 px-2 text-xs font-medium fg-soft transition-colors
+  .cat-chip { @apply inline-flex h-6 max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-lg bg-gray-100 px-2 text-xs font-medium fg-soft transition-colors
       hover:bg-clay-50 hover:text-clay-700 dark:bg-white/5 dark:hover:bg-clay-500/15 dark:hover:text-clay-300;
     & .ms { @apply shrink-0 text-base text-gray-400; } & > span:last-child { @apply truncate; }
     &.is-on { @apply bg-clay-50 text-clay-700 ring-1 ring-clay-500/30 dark:bg-clay-500/15 dark:text-clay-300; & .ms { @apply text-current; } } }
@@ -157,15 +157,15 @@
   /* дві рівні колонки (.modal__body задає одну — тому з подвійним класом): ціна й дата — по пів ширини */
   .flt-grid, .modal__body.flt-grid { @apply grid gap-x-4 sm:grid-cols-2; & > * { @apply min-w-0; } }
   .flt-grid__wide { @apply sm:col-span-2; }
-  .flt-pair { @apply grid grid-cols-2 gap-x-4 gap-y-2; & .field__input { @apply px-2.5; } }
+  .flt-pair { @apply grid grid-cols-2 gap-x-4 gap-y-2; & .field__input { @apply px-3; } }
   /* обрані фільтри товарів — під панеллю */
   .filter-chips { @apply flex flex-wrap items-center gap-2; }
-  .filter-chip { @apply inline-flex h-8 max-w-full min-w-0 items-center gap-2 rounded-lg bg-clay-50 pr-1 pl-2.5 text-sm font-medium text-clay-800
+  .filter-chip { @apply inline-flex h-8 max-w-full min-w-0 items-center gap-2 rounded-lg bg-clay-50 pr-1 pl-3 text-sm font-medium text-clay-800
       border border-clay-500/25 dark:bg-clay-500/15 dark:text-clay-200;
     & > .ms { @apply shrink-0 text-base; } }
   .filter-chip__text { @apply truncate; }
-  .filter-chip__x { @apply grid size-6 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-clay-600/15; & .ms { @apply text-base; } }
-  .cat-chip--sm { @apply h-6 px-1.5; & .ms { @apply text-sm; } }
+  .filter-chip__x { @apply grid size-6 shrink-0 cursor-pointer place-items-center rounded hover:bg-clay-600/15; & .ms { @apply text-base; } }
+  .cat-chip--sm { @apply h-5 px-1; & .ms { @apply text-sm; } }
   /* усі категорії товару (основна + додаткові) — рядком з переносом */
   .cat-chips { @apply inline-flex max-w-full min-w-0 flex-wrap gap-1; }
   /* колонка «Категорія»: плашка завширшки з назву, текст по центру; кілька — строго одна під одною за вирівнюванням колонки; рядок стає вищим */

@@ -23,7 +23,7 @@
   /* підказка коду УКТЗЕД: код, під ним назва (у два рядки) */
   /* схема вагової етикетки: префікс · код товару · вага / сума · контрольна цифра */
   .wb-parts { @apply grid grid-cols-[auto_1fr_1fr_auto] gap-2; }
-  .wb-part { @apply grid justify-items-center gap-0.5 rounded-xl px-3 py-2.5 inset-ring; & b { @apply text-lg font-semibold tracking-widest nums sm:text-xl; } & span { @apply text-center text-xs; } }
+  .wb-part { @apply grid justify-items-center gap-1 rounded-xl px-3 py-3 inset-ring; & b { @apply text-lg font-semibold tracking-widest nums sm:text-xl; } & span { @apply text-center text-xs; } }
   /* Товари карткою: фото, поля (порядок і які — налаштування магазину → «Вигляд товарів» → «Картки»), кнопки.
      Звідти ж змінні: --card-ratio (формат картки — пропорції фото), --card-size (текст),
      --card-font (шрифт). Розміри тексту — в em від --card-size: усе більшає й меншає разом */
@@ -43,7 +43,7 @@
   .product-grid--contain .product-card__photo { @apply bg-gray-50 dark:bg-white/[0.03]; & img { @apply object-contain p-2; } }
   .product-card__photo--none { @apply cursor-default; & > .ms { @apply text-5xl text-gray-300 dark:text-gray-600; } }
   .product-card__count { @apply absolute right-2 bottom-2 flex items-center gap-1 rounded-lg bg-black/55 px-2 py-0.5 text-xs text-white; & > .ms { @apply text-sm; } }
-  .product-card__body { @apply grid flex-1 content-start gap-2 p-3.5 pb-2; font-size: var(--card-size, 14px); line-height: 1.43; }
+  .product-card__body { @apply grid flex-1 content-start gap-2 p-4 pb-2; font-size: var(--card-size, 14px); line-height: 1.43; }
   .product-card__name { @apply font-semibold break-words fg; }   /* назва завжди повна — картка росте */
   .product-card__cat { @apply -mt-0.5; }
   .product-card__sku { @apply flex flex-wrap items-center gap-x-2 gap-y-1 nums fg-muted; font-size: 0.86em; }
@@ -67,13 +67,13 @@
   .uktzed-name--warn > .ms { @apply text-amber-600 dark:text-amber-400; }
   .uktzed-name--bad { @apply fg-danger; & > .ms { @apply fg-danger; } }
   /* «+ Обрати з класифікатора» — маленька кнопка-посилання під полем коду */
-  .uktzed-pick { @apply h-auto justify-self-start px-1.5 py-0.5 text-sm; & > .ms { @apply text-base; } }
+  .uktzed-pick { @apply h-auto justify-self-start px-2 py-1 text-sm; & > .ms { @apply text-base; } }
   /* вікно класифікатора: дерево групи → позиції → підгрупи → коди */
   .uktzed-picker { @apply grid gap-3; }
   .uktzed-tree { @apply grid max-h-[60vh] content-start overflow-y-auto text-sm; }
-  .uktzed-tree__kids { @apply grid pl-5; }
-  .uktzed-tree__node { @apply flex w-full cursor-pointer items-start gap-1 rounded-lg px-1.5 py-2 text-left fg hover-tint; & > .ms { @apply text-xl text-gray-400; } }
-  .uktzed-tree__code { @apply grid w-full cursor-pointer grid-cols-[7.5rem_1fr] items-start gap-3 rounded-lg px-2 py-1.5 text-left fg-soft hover-tint;
+  .uktzed-tree__kids { @apply grid pl-6; }
+  .uktzed-tree__node { @apply flex w-full cursor-pointer items-start gap-1 rounded-lg px-2 py-2 text-left fg hover-tint; & > .ms { @apply text-xl text-gray-400; } }
+  .uktzed-tree__code { @apply grid w-full cursor-pointer grid-cols-[7.5rem_1fr] items-start gap-3 rounded-lg px-2 py-2 text-left fg-soft hover-tint;
     & b { @apply font-medium nums fg; }
     &.is-active { @apply bg-clay-50 inset-ring inset-ring-clay-600/30 dark:bg-clay-500/10; } }
   .doc-result--new { @apply justify-start gap-2 text-clay-700 dark:text-clay-300; & > .ms { @apply text-xl text-clay-600 dark:text-clay-400; } }
@@ -111,7 +111,7 @@
     @apply flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl surface px-4 py-3 outline-2 -outline-offset-2 outline-amber-300 dark:outline-amber-400/40;
     & > .tile > .ms { @apply text-xl text-amber-600 dark:text-amber-400; }
   }
-  .doc-draft__text { @apply grid min-w-0 flex-1 gap-0.5; & b { @apply font-semibold fg; } & i { @apply text-sm not-italic fg-muted; } }
+  .doc-draft__text { @apply grid min-w-0 flex-1 gap-1; & b { @apply font-semibold fg; } & i { @apply text-sm not-italic fg-muted; } }
   .doc-draft__acts { @apply ml-auto flex shrink-0 gap-2 max-sm:w-full; & .btn { @apply max-sm:flex-1; } }
   /* кількість у рядку документа: − число одиниця + (як у кошику), на всю ширину клітинки */
   .doc-qty { @apply w-full; & .qty-stepper__input { @apply min-w-0 flex-1; } }

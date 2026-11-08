@@ -69,7 +69,7 @@
   /* у верхньому шарі (lib/toplayer.js) — без стандартної рамки й кольорів popover */
   :is(.cs-menu, .doc-results)[popover] { border: 0; color: inherit; overflow-y: auto; }
   .cs-menu {
-    @apply absolute top-full right-0 z-30 mt-1 grid min-w-40 gap-0.5 overflow-y-auto overscroll-contain popover p-1;
+    @apply absolute top-full right-0 z-30 mt-1 grid min-w-40 gap-1 overflow-y-auto overscroll-contain popover p-1;
     @apply text-base sm:text-sm;
     max-height: var(--cs-max, --spacing(60));
     animation: pop-in .1s ease-out;
@@ -79,7 +79,7 @@
   .cs-placeholder { @apply truncate fg-muted; }
   /* гортається лише сам перелік: поле пошуку над ним стоїть окремо, рядки під нього не заїжджають; доріжка повзунка — до краю меню */
   .cs-menu:has(> .cs-list), .cs-menu[popover]:has(> .cs-list) { @apply flex flex-col gap-0 overflow-hidden p-0; }
-  .cs-list { @apply grid min-h-0 flex-1 content-start gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain p-1; }
+  .cs-list { @apply grid min-h-0 flex-1 content-start gap-1 overflow-x-hidden overflow-y-auto overscroll-contain p-1; }
   /* у списку з кнопками дій місце під кнопку є в кожному рядку — числа й кнопки стоять одна під одною */
   .cs-act-space { @apply hidden; }
   .cs-list--acts .cs-act-space { @apply -my-1 -mr-2 block size-8 shrink-0; }
@@ -109,7 +109,7 @@
   .cs-sub { @apply shrink-0 text-xs font-normal not-italic fg-muted; }
   .cs-menu--up { @apply top-auto bottom-full mt-0 mb-1; }
   .cs-option {
-    @apply relative flex cursor-pointer items-center justify-between gap-x-3 rounded-lg py-1.5 pr-2.5 pl-2.5 select-none fg;
+    @apply relative flex cursor-pointer items-center justify-between gap-x-3 rounded-lg px-3 py-2 select-none fg;
     & .cs-check { @apply text-lg text-clay-600 opacity-0 dark:text-clay-400; }
     &[aria-selected="true"] { @apply font-medium; }
     &[aria-selected="true"] .cs-check { @apply opacity-100; }
@@ -147,7 +147,7 @@
   /* число й одиниця (₴, мм, кг) — один рядок: той самий розмір і базова лінія; одиниця — сірим */
   .price-input__field { @apply w-24 pr-1 pl-3 text-right nums; align-self: baseline; }
   .price-input__suffix { @apply text-base sm:text-sm/6 fg-muted; align-self: baseline; }
-  .price-input--block { @apply flex w-full; & .price-input__field { @apply w-0 flex-1 pl-4 text-left; } & .price-input__suffix { @apply pr-3.5; } }
+  .price-input--block { @apply flex w-full; & .price-input__field { @apply w-0 flex-1 pl-4 text-left; } & .price-input__suffix { @apply pr-4; } }
 
   /* Количество − / + */
   .qty-stepper { @apply inline-flex; }
@@ -181,7 +181,7 @@
   /* Флажок (Forms → Checkboxes) */
   .check { @apply inline-flex cursor-pointer items-start gap-x-3 text-sm/6; }
   .check input, .ret-line__check {
-    @apply mt-1 size-4 shrink-0 cursor-pointer appearance-none rounded-sm border border-gray-300 bg-white focus-ring;
+    @apply mt-1 size-4 shrink-0 cursor-pointer appearance-none rounded border border-gray-300 bg-white focus-ring;
     @apply checked:border-clay-600 checked:bg-clay-600;
     @apply disabled:cursor-not-allowed disabled:border-gray-300 disabled:bg-gray-100;
     @apply dark:border-white/15 dark:bg-white/5 dark:checked:border-clay-500 dark:checked:bg-clay-500;
@@ -260,7 +260,7 @@
   .setting__label { @apply float-left w-full p-0; }
   .set-section__hint { @apply text-sm fg-muted; }
   .setting__label--split { @apply justify-between; }
-  .set-section > header { @apply grid gap-0.5; }
+  .set-section > header { @apply grid gap-1; }
 
   /* Повідомлення (Feedback → Alerts): одна форма, різні кольори. note — довідка (синя),
      alert — помилка (червона); --accent / --amber / --gray — інші тони; --sm — компактне */

@@ -1,6 +1,6 @@
 /* Налаштування магазину → «API»: ключі й довідка (ApiTab.jsx). */
 @layer components {
-  .api-tab { @apply grid gap-5; }
+  .api-tab { @apply grid gap-6; }
   .api-tab__switch { @apply justify-self-start; }
   .api-tab__note { @apply flex items-start gap-2 text-sm fg-muted; & .ms { @apply ico-accent; } }
 
@@ -20,21 +20,21 @@
   .api-code { @apply relative min-w-0 overflow-hidden rounded-xl bg-gray-900 dark:bg-black/40 dark:ring-1 dark:ring-white/10;
     & pre { @apply m-0 max-h-96 overflow-auto py-3 pr-12 pl-4 font-mono text-[13px]/6 whitespace-pre text-gray-100; }
     & code { @apply font-mono; } }
-  .api-code__lang { @apply block border-b border-white/10 px-4 py-1.5 text-[11px] font-semibold tracking-wide text-gray-400 uppercase; }
-  .api-code__tools { @apply absolute right-1.5 bottom-1.5 flex gap-0.5;
+  .api-code__lang { @apply block border-b border-white/10 px-4 py-2 text-[11px] font-semibold tracking-wide text-gray-400 uppercase; }
+  .api-code__tools { @apply absolute right-2 bottom-2 flex gap-1;
     & .icon-btn { @apply text-gray-400 hover:bg-white/10 hover:text-white; } }
   /* довідка */
-  .api-doc { @apply grid gap-5 text-sm/6 fg-soft;
-    & code:not(pre code) { @apply rounded-md bg-gray-100 px-1.5 py-0.5 font-mono text-[12.5px] text-gray-800 dark:bg-white/10 dark:text-gray-100; } }
+  .api-doc { @apply grid gap-6 text-sm/6 fg-soft;
+    & code:not(pre code) { @apply rounded bg-gray-100 px-1 py-0.5 font-mono text-[12.5px] text-gray-800 dark:bg-white/10 dark:text-gray-100; } }
   .api-doc__h { @apply mt-2 text-base font-semibold fg; }
   .api-doc__intro { @apply grid gap-3; }
-  .api-steps { @apply grid gap-2.5; & li { @apply flex items-start gap-3; } & b { @apply fg; } }
+  .api-steps { @apply grid gap-3; & li { @apply flex items-start gap-3; } & b { @apply fg; } }
   .api-steps__n { @apply grid size-6 shrink-0 place-items-center rounded-full bg-clay-50 text-xs font-semibold nums text-clay-700 dark:bg-clay-500/15 dark:text-clay-300; }
   .api-kv { @apply grid gap-x-6 gap-y-3 sm:grid-cols-[9rem_minmax(0,1fr)];
     & dt { @apply font-semibold fg; } & dd { @apply min-w-0; } }
-  .api-ep { @apply grid gap-3 rounded-2xl p-4 hairline sm:p-5; scroll-margin-top: 1rem; }
+  .api-ep { @apply grid gap-3 rounded-2xl p-4 hairline sm:p-6; scroll-margin-top: 1rem; }
   .api-ep__head { @apply flex flex-wrap items-center gap-2; }
-  .api-ep__method { @apply rounded-md bg-green-100 px-2 py-0.5 font-mono text-xs font-bold text-green-800 dark:bg-green-500/15 dark:text-green-300; }
+  .api-ep__method { @apply rounded bg-green-100 px-2 py-0.5 font-mono text-xs font-bold text-green-800 dark:bg-green-500/15 dark:text-green-300; }
   .api-ep .api-ep__path { @apply bg-transparent p-0 text-sm font-semibold fg; }
   .api-ep__title { @apply title-sm text-base; }
   .api-ep__resp { & summary { @apply flex cursor-pointer list-none items-center gap-2 font-medium fg; &::-webkit-details-marker { display: none; }

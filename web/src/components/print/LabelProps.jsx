@@ -59,7 +59,7 @@ export function LabelProps({ tpl, change }) {
       <Group title={t("font.title")}>
         <FontSelect value={tpl.font} onChange={(v) => change((n) => { n.font = v; })} />
       </Group>
-      <div className="grid gap-1.5">
+      <div className="grid gap-2">
         <Switch checked={tpl.auto} onChange={(v) => change((n) => { n.auto = v; })}>{t("lbd.auto")}</Switch>
         <p className="lbd__sub">{t("lbd.auto_hint")}</p>
       </div>
@@ -83,7 +83,7 @@ export function ElementProps({ el, changeEl, onDup, onDel, onUp, onDown }) {
     <>
       <div className="lbd__props-head">
         <p className="lbd__props-title"><span className="ms">{LABEL_TYPES[el.type].icon}</span>{t("lbd.t." + el.type)}</p>
-        <div className="flex gap-0.5">
+        <div className="flex gap-1">
           <button type="button" className="icon-btn" title={t("lbd.forward")} aria-label={t("lbd.forward")} onClick={onUp}><span className="ms">flip_to_front</span></button>
           <button type="button" className="icon-btn" title={t("lbd.backward")} aria-label={t("lbd.backward")} onClick={onDown}><span className="ms">flip_to_back</span></button>
           <button type="button" className="icon-btn" title={t("lbd.dup")} aria-label={t("lbd.dup")} onClick={onDup}><span className="ms">content_copy</span></button>

@@ -17,7 +17,7 @@
   /* постійне повідомлення в кутку: іконка, текст, кнопки під ним, × у куті; саме не зникає
      (вибір при завантаженні таблиці; у програмі для ПК — «Оновлення завантажено») */
   .notice {
-    @apply relative items-start gap-x-3 pr-11 font-normal;
+    @apply relative items-start gap-x-3 pr-12 font-normal;
     & > .tile > .ms { @apply size-auto text-xl text-clay-600 dark:text-clay-400; }
   }
   .notice__body { @apply grid min-w-0 gap-1; & b { @apply font-semibold fg; } & p { @apply text-sm/5 fg-muted; } }

@@ -63,7 +63,7 @@
   .nav-item.is-active, .side-nav__item[aria-selected="true"], .tree-row.is-active { @apply nav-active; }
   .tree-row.is-active .tree-row__link > .ms { @apply fg-accent; }
   .nav-item {
-    @apply flex h-14 min-w-16 flex-1 shrink-0 cursor-pointer flex-col items-center justify-center gap-y-0.5 px-2 text-xs focus-ring;
+    @apply flex h-14 min-w-16 flex-1 shrink-0 cursor-pointer flex-col items-center justify-center gap-y-1 px-2 text-xs focus-ring;
     & > .ms { @apply size-6 text-2xl; font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24; }
     @variant md {
       /* 40px — як і в згорнутій панелі, і як усі кнопки: пункти не «зменшуються», коли панель розгорнути */
@@ -74,7 +74,7 @@
   /* телефон: у нижній панелі лише іконки (підписи — для читалок і в підказці), щоб усі кнопки вміщались */
   /* довга назва на ПК переноситься на наступний рядок (панель фіксованої ширини) */
   .nav-item__label { @apply max-w-full truncate max-md:sr-only md:whitespace-normal md:break-words; }
-  @variant max-md { .sidebar .nav-item { @apply h-12 min-w-11 px-1; } }
+  @variant max-md { .sidebar .nav-item { @apply h-12 min-w-10 px-1; } }
   /* стан зв'язку програми для ПК (OfflineNotice.jsx → NetChip): не кнопка — тихий значок над «Допомогою»;
      немає зв'язку — червоний, відправляємо — бурштиновий; число — скільки продажів чекає відправки */
   .net-chip { @apply w-full; }
@@ -91,12 +91,12 @@
   /* Підпункт дерева магазину: на десктопі — невеликий відступ ліворуч */
   @variant md { .nav-item--sub { @apply pl-4; } }
   /* лічильник: той самий кружечок у панелі (розгорнутій і згорнутій) і на вкладках кошика */
-  .nav-item__count, .tree-row__count { @apply ml-auto h-5 min-w-5 shrink-0 place-items-center rounded-full bg-clay-600 px-1.5 text-xs/5 font-medium text-white nums dark:bg-clay-500; }
+  .nav-item__count, .tree-row__count { @apply ml-auto h-5 min-w-5 shrink-0 place-items-center rounded-full bg-clay-600 px-1 text-xs/5 font-medium text-white nums dark:bg-clay-500; }
   .nav-item__count { @apply hidden md:grid; }
   .tree-row__count { @apply grid; }
 
   /* Дерево: Магазини → магазин → розділи магазину */
-  .nav-tree { @apply contents md:mt-5 md:grid md:gap-y-3; }
+  .nav-tree { @apply contents md:mt-3 md:grid md:gap-y-3; }
   .nav-tree__node {
     @apply hidden min-w-0 items-center gap-x-2 px-2 text-xs/6 font-semibold text-gray-400 md:flex;
     & .ms { @apply size-4 text-base; }
@@ -248,7 +248,7 @@
     &::after { content: ""; @apply absolute inset-0; }
   }
   .place-row__meta {
-    @apply flex min-w-0 flex-wrap gap-x-4 gap-y-0.5 text-sm fg-muted;
+    @apply flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-sm fg-muted;
     & > span { @apply flex min-w-0 items-center gap-2; & > span:last-child { @apply truncate; } }
     & .ms { @apply ico-sm; }
   }
@@ -265,10 +265,10 @@
   .shift-nav__open { @apply w-full justify-start gap-x-3 px-3; & .nav-item__label { @apply min-w-0 flex-1 truncate text-left whitespace-nowrap; } }
   .shift-nav__btn { @apply w-full gap-x-2; & .nav-item__label { @apply min-w-0 flex-1 truncate text-left whitespace-nowrap; } }
   /* крапка стану — по центру місця під значок (20px), як значки інших пунктів */
-  .shift-nav__dot { @apply mx-[5px] size-2.5 shrink-0 rounded-full bg-clay-500 ring-4 ring-clay-500/15; }
+  .shift-nav__dot { @apply mx-1 size-3 shrink-0 rounded-full bg-clay-500 ring-4 ring-clay-500/15; }
   .nav-item.shift-nav__btn--stale { @apply fg-danger hover:text-red-700 dark:hover:text-red-300; & .shift-nav__dot { @apply bg-red-500 ring-red-500/15; } }
   .shift-nav__chev { @apply ico shrink-0; }
-  .shift-nav__test { @apply badge-base h-5 shrink-0 px-1.5 text-[11px] tone-amber; }
+  .shift-nav__test { @apply badge-base h-5 shrink-0 px-1 text-[11px] tone-amber; }
   .shift-nav__open .shift-nav__test { @apply bg-white/20 text-white inset-ring-white/30; }
   /* список дій — над кнопкою, на всю ширину панелі */
   /* ширше за панель (288px) — як будь-який спадний список, лягає поверх сторінки */

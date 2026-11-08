@@ -48,7 +48,7 @@
     & > span { @apply block h-full rounded-full bg-clay-500; transition: width .25s linear; } }
   .progress--sm { @apply h-1.5; }
   .sub-state { @apply flex-nowrap items-start text-sm fg-soft; & > div { @apply min-w-0 flex-1; }
-    & p + p { @apply mt-1.5; } }
+    & p + p { @apply mt-2; } }
   .sub-state__head { @apply mb-1 section-title; }
   .sub-plan { @apply flex flex-wrap items-center gap-x-4 gap-y-2 row-box rounded-2xl p-4;
     &.is-current { @apply picked; } }
@@ -68,7 +68,7 @@
   .mig-drop { @apply flex cursor-pointer flex-col items-center gap-3 inset-box p-(--pad) text-center outline-2 -outline-offset-2 outline-dashed outline-transparent transition-colors sm:flex-row sm:text-left;
     &:hover, &.is-over { @apply outline-clay-500/50 bg-clay-50/50 dark:bg-clay-500/5; }
     &:has(input:focus-visible) { @apply outline-solid outline-clay-600; } }
-  .mig-drop__text { @apply grid min-w-0 flex-1 gap-0.5; & b { @apply title-sm; } & i { @apply text-sm not-italic fg-muted; } }
+  .mig-drop__text { @apply grid min-w-0 flex-1 gap-1; & b { @apply title-sm; } & i { @apply text-sm not-italic fg-muted; } }
   .mig-sum { @apply flex items-center gap-3 inset-box p-4; }
   .mig-sum__body { @apply grid min-w-0 flex-1 gap-1; }
   .mig-sum__stats { @apply flex flex-wrap items-center gap-2 text-sm fg-muted; & b { @apply fg; } }
@@ -98,7 +98,7 @@
   .info-doc__meta { @apply mt-1 mb-4 text-xs fg-muted; }
   .info-details { @apply mt-4 grid grid-cols-[minmax(0,10rem)_1fr] gap-x-4 gap-y-3;
     & dt { @apply fg-muted; } & dd { @apply font-medium fg; } }
-  .liqpay-mark { @apply inline-flex items-center rounded-md bg-[#7ab72b] px-2 py-0.5 text-xs font-bold tracking-wide text-white; }
+  .liqpay-mark { @apply inline-flex items-center rounded-lg bg-[#7ab72b] px-2 py-0.5 text-xs font-bold tracking-wide text-white; }
   .info-liqpay { @apply mb-2; }
   .land-footer__pay { @apply inline-flex items-center; }
   .land-footer__docs { @apply flex flex-wrap gap-x-4 gap-y-1; }

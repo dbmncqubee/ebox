@@ -58,7 +58,7 @@
   /* вікно товару — як інші вікна з розділами (1024px): кнопки виду товару (5 варіантів) влазять повністю */
   .modal--side.modal--product > .modal__panel { @apply h-[min(--spacing(180),calc(100dvh-2rem))]; }
   .product-tab { @apply grid min-w-0 content-start gap-6; &[hidden] { @apply hidden; } & > [hidden] { @apply hidden; } }
-  .product-tab--groups { @apply gap-8; }
+  .product-tab--groups { @apply gap-(--pad); }
   /* назва розділу вже в шапці вікна — той самий підпис над єдиним блоком розділу не повторюємо */
   .product-tab > .params > .field__label, .product-tab > .recipe > .setting__label { @apply sr-only; }
   .modal__main { @apply flex min-h-0 min-w-0 flex-1 flex-col max-md:contents;
@@ -86,12 +86,12 @@
   .modal--help .side-nav__label { @apply line-clamp-2; }
   /* знахідка всередині вкладки (пошук): рядок під вкладкою, з відступом */
   .side-nav__hit {
-    @apply flex shrink-0 cursor-pointer items-center gap-x-2 rounded-lg py-1.5 pr-3 pl-6 text-left text-sm transition-colors md:w-full fg-muted;
+    @apply flex shrink-0 cursor-pointer min-h-10 items-center gap-x-2 rounded-lg py-2 pr-3 pl-6 text-left text-sm transition-colors md:w-full fg-muted;
     @apply hover:text-gray-900 dark:hover:text-white hover-tint;
     & .ms { @apply ico-sm; }
   }
   /* блок, до якого привів пошук, — коротко підсвічується */
-  .is-found { @apply rounded-sm; animation: found-flash 1.8s ease-out; }
+  .is-found { @apply rounded; animation: found-flash 1.8s ease-out; }
   @keyframes found-flash { 0%, 40% {
     background: color-mix(in oklab, var(--color-clay-500) 9%, transparent);
     box-shadow: 0 0 0 12px color-mix(in oklab, var(--color-clay-500) 9%, transparent), 0 0 0 13px color-mix(in oklab, var(--color-clay-500) 35%, transparent); } }
@@ -102,7 +102,7 @@
     & > .ms { @apply text-red-500 dark:text-red-400; } &:hover > .ms { @apply text-red-600 dark:text-red-300; } }
   /* картка користувача вгорі панелі: фото, ПІБ, під ним логін */
   .side-user {
-    @apply flex w-full cursor-pointer items-center gap-3 rounded-xl p-1.5 text-left transition-colors max-md:hidden;
+    @apply flex w-full cursor-pointer items-center gap-3 rounded-xl p-2 text-left transition-colors max-md:hidden;
     @apply focus-visible:-outline-offset-2 hover-tint;
   }
   .side-user__body { @apply grid min-w-0; }
@@ -112,7 +112,8 @@
   /* Вміст розділу налаштувань: блоки з заголовком, розділені тонкою лінією */
   .set-loading { @apply grid place-items-center py-10; }
   /* розділ налаштувань — групи одна під одною з однаковим простором (GTK PreferencesPage: 24–32px) */
-  .set-body, .modal--side .tabs__panel { @apply gap-8; }
+  /* між групами у вікні — той самий відступ, що від краю вікна (--pad: 24 / 16 px) */
+  .set-body, .modal--side .tabs__panel { @apply gap-(--pad); }
 
   .side-nav__num {
     @apply -my-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-gray-900/[0.06] text-xs font-semibold nums fg-soft;

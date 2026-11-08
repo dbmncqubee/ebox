@@ -17,7 +17,7 @@
           --field: #fff; --btn: #fff; --btn-h: #fafafa; --panel: #fafafa;
           --accent: #64a01f; --accent-h: #7ab72b; --accent-soft: #f3f9ea; --danger: #dc2626; --danger-h: #b91c1c; --danger-soft: #fef2f2;
           --bar: #e4e4e7; --hover: rgb(23 25 29 / .06); --track: #d4d4d8;
-          --pad: 24px; --r-sm: 8px; --r: 10px; --r-panel: 12px; }
+          --pad: 24px; --r-sm: 8px; --r: 8px; --r-panel: 12px; }
   :root[data-theme="dark"] {
     --bg: #0f0f11; --card: #18181b; --text: #fff; --muted: #a1a1aa; --soft-text: #d4d4d8; --line: rgb(255 255 255 / .1);
     --field: rgb(255 255 255 / .04); --btn: rgb(255 255 255 / .05); --btn-h: rgb(255 255 255 / .1); --panel: rgb(255 255 255 / .04);
@@ -29,7 +29,7 @@
 
   /* шапка вікна — лінією від вмісту; логотип на тому самому --pad від краю, що й вміст */
   .head { display: flex; align-items: center; height: 48px; flex: none; border-bottom: 1px solid var(--line); -webkit-app-region: drag; }
-  .head .brand { display: flex; align-items: center; gap: 10px; padding: 0 var(--pad); font-weight: 600; flex: 1; min-width: 0; }
+  .head .brand { display: flex; align-items: center; gap: 12px; padding: 0 var(--pad); font-weight: 600; flex: 1; min-width: 0; }
   .head .brand small { font-weight: 500; color: var(--muted); font-size: 13px; }
   .head .brand small::before { content: "·"; margin-right: 8px; }
   .wbtn { width: 46px; height: 48px; border: 0; background: transparent; color: var(--text); display: grid; place-items: center; -webkit-app-region: no-drag; }
@@ -55,7 +55,7 @@
   .center p { max-width: 420px; }
 
   /* кнопки — як .btn / .btn--primary / .btn--danger на сайті */
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 16px; border: 0; border-radius: var(--r);
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border: 0; border-radius: var(--r);
          background: var(--btn); color: var(--text); font: inherit; font-weight: 500; white-space: nowrap; transition: background .15s;
          box-shadow: inset 0 0 0 1px var(--line); }
   .btn:hover { background: var(--btn-h); }

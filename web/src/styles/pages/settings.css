@@ -4,7 +4,7 @@
   .theme-pick { @apply grid grid-cols-3 gap-3 max-sm:gap-2; }
   /* обрана тема — зелений контур навколо всієї картки (мініатюра + назва); у самої мініатюри рамки немає */
   .theme-pick__item {
-    @apply relative grid cursor-pointer gap-2.5 rounded-2xl p-2 pb-3 text-center outline-2 outline-transparent transition-colors hover-tint;
+    @apply relative grid cursor-pointer gap-3 rounded-2xl p-2 pb-3 text-center outline-2 outline-transparent transition-colors hover-tint;
     & input { @apply input-cover; }
     &:has(input:checked) { @apply outline-clay-500; }
     &:has(input:focus-visible) { @apply outline-offset-2; }

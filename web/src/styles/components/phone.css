@@ -16,14 +16,14 @@
     -webkit-tap-highlight-color: transparent;
   }
   .mnav__icon {
-    @apply relative grid size-11 place-items-center rounded-xl text-gray-400 transition-colors hover-tint;
+    @apply relative grid size-10 place-items-center rounded-xl text-gray-400 transition-colors hover-tint;
     & > .ms { @apply text-2xl; font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24; }
     .is-active > & { @apply nav-active; }
     .mnav__item:focus-visible > & { @apply outline-2 outline-offset-2 outline-clay-600 dark:outline-clay-500; }
   }
   .mnav__label { @apply sr-only; }
   /* лічильник — той самий кружечок, що в бічній панелі */
-  .mnav__count { @apply absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-clay-600 px-1.5 text-xs/5 font-medium text-white nums ring-2 ring-white dark:bg-clay-500 dark:ring-gray-800; }
+  .mnav__count { @apply absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-clay-600 px-1 text-xs/5 font-medium text-white nums ring-2 ring-white dark:bg-clay-500 dark:ring-gray-800; }
 
   /* меню «Меню»: решта розділів, магазини, склади, допомога, налаштування — рядками 48px */
   .mnav-sheet .modal__scroll { @apply gap-3; }
@@ -84,7 +84,7 @@
     &.dt--flat .dt__row.dt__row--card { @apply px-3; }
     & .dt__row--card .dt-c { @apply p-0; }
     & .dt__row--card > .dt-c--act { @apply col-start-2 -mr-2 -mb-1 flex max-w-44 justify-end; --dt-btn: 2.5rem; }
-    & .dt__row--card > .dt-c--act .act-btns { @apply flex-wrap gap-0.5; }
+    & .dt__row--card > .dt-c--act .act-btns { @apply flex-wrap gap-1; }
     & .dt__row--card > .dt-c--act > :is(.btn, .icon-btn) { @apply ml-auto; }
   }
   .dt-card__head { @apply flex min-w-0 items-center gap-3;
@@ -212,7 +212,7 @@
   .modal__side--pick { @apply gap-2 py-2; }
   /* кнопка — як поле зі списком (Select): біла з тонкою рамкою, 40px, rounded-xl */
   .side-pick {
-    @apply flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium fg input-outline focus-ring;
+    @apply flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-sm font-medium fg input-outline focus-ring;
     -webkit-tap-highlight-color: transparent;
     & > .ms:first-child { @apply text-[1.25rem] text-gray-400; }
   }
