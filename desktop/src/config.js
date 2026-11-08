@@ -55,14 +55,6 @@ export class Config {
     fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), "utf8");
     fs.renameSync(tmp, this.path);                 // атомарно: файл не буде напівзаписаним
   }
-  // Що програма встановлювала з драйверів принтерів на цьому ПК: новіші — першими, не більше 50
-  // історія встановлення драйверів принтерів: [{ at, device, step: done | not_found | error, method, driver, printer, message }]
-  get driverHistory() { return Array.isArray(this.data.driverHistory) ? structuredClone(this.data.driverHistory) : []; }
-  addDriverHistory(rec) {
-    this.data.driverHistory = [rec, ...this.driverHistory].slice(0, 50);
-    this.save();
-    return this.driverHistory;
-  }
   store(id) { return this.data.stores[String(parseInt(id, 10))] || null; }
   setStore(id, value) {
     const key = String(parseInt(id, 10));

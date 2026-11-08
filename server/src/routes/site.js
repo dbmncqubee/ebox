@@ -94,11 +94,6 @@ downloadRoutes.use("/desktop", (req, res, next) => {
 // немає такого файлу (зокрема старі посилання на збірки, яких більше немає) — 404, а не сторінка сайту
 (req, res, next) => (req.method === "GET" || req.method === "HEAD" ? res.status(404).send("Not found") : next()));
 
-// --- Драйвери принтерів: сервер їх не зберігає й не роздає — програма на ПК шукає їх сама (Windows, Microsoft, сайти виробників).
-// Старі версії програми питають каталог — віддаємо порожній; колишню папку з пакетами прибираємо під час запуску.
-try { fs.rmSync(path.join(config.STORAGE_DIR, "downloads", "printer-drivers"), { recursive: true, force: true }); } catch { /* немає — і добре */ }
-downloadRoutes.get("/printer-drivers/catalog.json", (req, res) => { res.set("Cache-Control", "no-store"); res.json({ items: [] }); });
-
 // --- Публікація нової версії програми (npm run release у desktop/ або GitHub Actions) ---
 // Файли йдуть частинами по 16 МБ (будь-який хостинг пропустить), потім сервер звіряє latest.yml з інсталятором
 // (розмір і sha512) і лише тоді підміняє версію. Доступ — за токеном DESKTOP_UPLOAD_TOKEN (не задано — вимкнено).

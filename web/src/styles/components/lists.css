@@ -117,11 +117,9 @@
   .pref-row--note { @apply min-h-0 items-start gap-x-3 bg-gray-50 dark:bg-white/[0.03]; & > .ms { @apply mt-0.5 text-lg text-clay-600 dark:text-clay-400; } }
   /* панель-заклик угорі вкладки (перенести дані, конструктор вигляду): світло-зелена, як промо-блоки LiqPay */
   .key-cta--hero { @apply bg-clay-50 p-5 dark:bg-clay-500/10; & .tile { @apply bg-white dark:bg-clay-500/15; } }
-  /* історія встановлених драйверів — частина того ж блоку: трохи затінені, менші рядки, з відступом під значком */
   /* розгорнутий список (історія драйверів): стрілка вниз */
   .pref-row--link.is-open > .pref-row__chev { @apply rotate-90; }
   .pref-row__chev { @apply transition-transform duration-150; }
-  .drv-list__item { @apply min-h-12 bg-gray-50 py-2.5 pl-8 dark:bg-white/[0.03]; & .pref-row__icon { @apply size-8; & .ms { @apply text-lg; } } }
   .pref-row--accent .pref-row__icon { @apply bg-clay-50 text-clay-600 dark:bg-clay-500/15 dark:text-clay-300; }
   @variant max-sm { .pref-row:not(.pref-row--switch) { @apply flex-wrap; } .pref-row:not(.pref-row--switch) > .pref-row__suffix { @apply basis-full justify-end; } }
 
