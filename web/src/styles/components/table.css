@@ -157,7 +157,7 @@
   /* дві рівні колонки (.modal__body задає одну — тому з подвійним класом): ціна й дата — по пів ширини */
   .flt-grid, .modal__body.flt-grid { @apply grid gap-x-4 sm:grid-cols-2; & > * { @apply min-w-0; } }
   .flt-grid__wide { @apply sm:col-span-2; }
-  .flt-pair { @apply grid grid-cols-2 gap-2; & .field__input { @apply px-2.5; } }
+  .flt-pair { @apply grid grid-cols-2 gap-x-4 gap-y-2; & .field__input { @apply px-2.5; } }
   /* обрані фільтри товарів — під панеллю */
   .filter-chips { @apply mb-3 flex flex-wrap items-center gap-2; }
   .filter-chip { @apply inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-lg bg-clay-50 pr-1 pl-2.5 text-sm font-medium text-clay-800

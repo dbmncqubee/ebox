@@ -42,7 +42,8 @@ export function FiltersModal({ open, value, cats, onApply, onClose }) {
           options={SORTS.map((s) => ({ value: s, icon: SORT_ICON[s], label: t("flt.sort_" + (s || "default")) }))} />
         <TextField label={t("flt.name")} placeholder={t("flt.name_hint")} value={f.name} maxLength={200} autoComplete="off" fieldClass="flt-grid__wide"
           onChange={set("name")} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onApply(f); } }} />
-        <div className="field">
+        {/* ціна й дата — кожна окремим рядком на всю ширину: два поля поруч з тим самим відступом, що й між колонками */}
+        <div className="field flt-grid__wide">
           <span className="field__label">{t("flt.price")}</span>
           {/* від / до — звичайне поле «ціна + валюта» (як у картці товару); валюта в обох одна: змінили в одному — змінилась і в іншому.
               Ціни в доларах сервер рахує за курсом магазину */}
@@ -56,7 +57,7 @@ export function FiltersModal({ open, value, cats, onApply, onClose }) {
             ))}
           </div>
         </div>
-        <DateFields label={t("flt.date")} from={f.date_from} to={f.date_to} onFrom={set("date_from")} onTo={set("date_to")} />
+        <DateFields className="flt-grid__wide" label={t("flt.date")} from={f.date_from} to={f.date_to} onFrom={set("date_from")} onTo={set("date_to")} />
       </div>
     </Modal>
   );
@@ -66,9 +67,9 @@ const curSym = (c) => (c === "USD" ? "$" : "₴");
 
 // Дати «від / до» у вікнах фільтрів (товари, звіти) — одного вигляду: підпис усередині поля й видно завжди
 // (порожнє поле дати на iPhone не показує нічого)
-export function DateFields({ label, from, to, onFrom, onTo, min, max, caps = ["flt.from", "flt.to"] }) {
+export function DateFields({ className = "", label, from, to, onFrom, onTo, min, max, caps = ["flt.from", "flt.to"] }) {
   return (
-    <div className="field">
+    <div className={`field ${className}`}>
       <span className="field__label">{label}</span>
       <div className="flt-pair">
         {[[from, onFrom, caps[0], "flt.date_from", min, to || max], [to, onTo, caps[1], "flt.date_to", from || min, max]].map(([v, on, cap, aria, lo, hi]) => (
