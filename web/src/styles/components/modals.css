@@ -88,7 +88,7 @@
   .side-nav__hit {
     @apply flex shrink-0 cursor-pointer items-center gap-x-2 rounded-lg py-1.5 pr-3 pl-6 text-left text-sm transition-colors md:w-full fg-muted;
     @apply hover:text-gray-900 dark:hover:text-white hover-tint;
-    & .ms { @apply text-base text-gray-400; }
+    & .ms { @apply ico-sm; }
   }
   /* блок, до якого привів пошук, — коротко підсвічується */
   .is-found { @apply rounded-sm; animation: found-flash 1.8s ease-out; }

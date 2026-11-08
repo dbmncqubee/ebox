@@ -24,7 +24,7 @@
   .card-formats { @apply grid grid-cols-5 gap-2; }
   .card-format {
     @apply relative grid cursor-pointer justify-items-center gap-1.5 rounded-xl bg-gray-100 px-1 pt-2.5 pb-2 transition-colors hover:bg-gray-200/70 dark:bg-white/[0.06] dark:hover:bg-white/10;
-    & input { @apply absolute inset-0 m-0 cursor-pointer opacity-0; }
+    & input { @apply input-cover; }
     &:has(input:checked) { @apply picked; }
     &:has(input:focus-visible) { @apply outline-2 outline-offset-2 outline-clay-600; }
   }

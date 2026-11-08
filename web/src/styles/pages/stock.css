@@ -17,8 +17,8 @@
   .doc-items__foot .doc-total { @apply mr-0; }
   :is(.combo, .price-input):has(input:disabled) { @apply opacity-60; }
   /* більше / менше (прихід, нестача, різниця) — зеленим / червоним, де б не стояло */
-  .is-plus { @apply text-green-700 dark:text-green-400; }
-  .is-minus { @apply text-red-600 dark:text-red-400; }
+  .is-plus { @apply fg-success; }
+  .is-minus { @apply fg-danger; }
   .doc-total { @apply mr-auto flex items-baseline gap-x-3 text-sm nums fg-muted; & b { @apply text-base font-semibold fg; } }
   /* підказка коду УКТЗЕД: код, під ним назва (у два рядки) */
   /* схема вагової етикетки: префікс · код товару · вага / сума · контрольна цифра */
@@ -65,7 +65,7 @@
   .product-card__actions { @apply flex justify-end border-t border-gray-950/5 p-2 dark:border-white/10; }
   .uktzed-name { @apply flex items-start gap-1.5 text-sm fg-soft; & > .ms { @apply mt-0.5 text-base text-green-600 dark:text-green-400; } & b { @apply font-semibold fg; } }
   .uktzed-name--warn > .ms { @apply text-amber-600 dark:text-amber-400; }
-  .uktzed-name--bad { @apply text-red-600 dark:text-red-400; & > .ms { @apply text-red-600 dark:text-red-400; } }
+  .uktzed-name--bad { @apply fg-danger; & > .ms { @apply fg-danger; } }
   /* «+ Обрати з класифікатора» — маленька кнопка-посилання під полем коду */
   .uktzed-pick { @apply h-auto justify-self-start px-1.5 py-0.5 text-sm; & > .ms { @apply text-base; } }
   /* вікно класифікатора: дерево групи → позиції → підгрупи → коди */
@@ -79,7 +79,7 @@
   .doc-result--new { @apply justify-start gap-2 text-clay-700 dark:text-clay-300; & > .ms { @apply text-xl text-clay-600 dark:text-clay-400; } }
   /* перегляд: шапка документа й рядки */
   .doc-meta { @apply grid gap-3 inset-box p-4 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))];
-    & dt { @apply flex items-center gap-1.5 text-xs fg-muted; & .ms { @apply text-base text-gray-400; } }
+    & dt { @apply flex items-center gap-1.5 text-xs fg-muted; & .ms { @apply ico-sm; } }
     & dd { @apply mt-0.5 text-sm font-medium break-words fg; } }
   .doc-immutable { @apply flex items-center gap-2 text-xs fg-muted; & .ms { @apply text-base; } }
   /* звичайні кнопки у верхній панелі лежать на сірому фоні — роблимо їх білими, щоб їх було видно */

@@ -38,19 +38,19 @@
     & .shift-bar__title { @apply truncate text-xs font-medium fg-muted; }
     & .shift-bar__cash { @apply truncate text-base; }
   }
-  .shift-bar--compact.shift-bar--stale .shift-bar__title { @apply text-red-600 dark:text-red-400; }
+  .shift-bar--compact.shift-bar--stale .shift-bar__title { @apply fg-danger; }
   .shift-bar__menu { @apply ml-auto shrink-0; }
   .shift-menu { @apply grid gap-2; }
   .shift-menu__cash { @apply mb-1 flex items-baseline justify-between rounded-xl bg-gray-50 px-4 py-3 dark:bg-white/[0.04]; & span { @apply text-sm fg-muted; } & b { @apply text-2xl font-semibold nums fg; } }
   .shift-menu__btn {
     @apply flex h-14 w-full cursor-pointer items-center gap-3 rounded-xl px-4 text-left text-base font-medium surface fg hover-tint focus-ring;
     & .ms { @apply text-2xl text-gray-500 dark:text-gray-400; }
-    &.is-danger { @apply text-red-600 dark:text-red-400; & .ms { @apply text-red-500; } }
+    &.is-danger { @apply fg-danger; & .ms { @apply text-red-500; } }
     &.is-primary { @apply bg-clay-600 text-white hover:bg-clay-700 dark:bg-clay-600; & .ms { @apply text-white; } }
   }
   .shift-bar__actions { @apply ml-auto flex shrink-0 flex-wrap gap-2 max-md:ml-0 max-md:w-full max-md:[&>.btn]:flex-1; }
   .shift-bar--closed .shift-bar__dot, .shift-bar--stale .shift-bar__dot { @apply bg-red-500 ring-red-500/15; }
-  .shift-bar--closed .shift-bar__title, .shift-bar--stale .shift-bar__title { @apply text-red-600 dark:text-red-400; }
+  .shift-bar--closed .shift-bar__title, .shift-bar--stale .shift-bar__title { @apply fg-danger; }
   .shift-bar--test { @apply outline-2 -outline-offset-2 outline-amber-300 dark:outline-2 dark:outline-amber-400/40; }
   /* під верхньою панеллю — невеликий відступ, без «порожнього поля» над таблицею */
   .toolbar-sticky + .page-scroll { @apply max-md:pt-1 md:pt-0; }

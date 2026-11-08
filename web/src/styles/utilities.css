@@ -76,6 +76,15 @@
 @utility fg { @apply text-gray-900 dark:text-white; }                 /* основний текст */
 @utility fg-soft { @apply text-gray-600 dark:text-gray-300; }         /* текст абзаців */
 @utility fg-muted { @apply text-gray-500 dark:text-gray-400; }        /* підписи, другорядне */
+
+/* ролі, що повторювались у стилях вручну (одне визначення замість копій) */
+@utility fg-accent { @apply text-clay-600 dark:text-clay-400; }      /* акцентний текст / іконка */
+@utility fg-danger { @apply text-red-600 dark:text-red-400; }        /* помилка, мінус, «не вдалося» */
+@utility fg-success { @apply text-green-700 dark:text-green-400; }   /* успіх, плюс, «надіслано» */
+@utility ico { @apply text-lg text-gray-400; }                       /* сіра іконка в рядку / підписі (18px) */
+@utility ico-sm { @apply text-base text-gray-400; }                  /* сіра іконка 16px */
+@utility ico-accent { @apply text-lg fg-accent; }                    /* акцентна іконка 18px */
+@utility input-cover { @apply absolute inset-0 m-0 cursor-pointer opacity-0; }   /* прихований input поверх картки-вибору */
 @utility title-sm { @apply text-sm font-semibold fg; }                /* назва рядка, картки, блоку */
 @utility hover-tint { @apply hover:bg-gray-900/[0.06] dark:hover:bg-white/5; }   /* наведення на рядок / пункт */
 @utility hairline { @apply outline-1 -outline-offset-1 outline-gray-200 dark:outline-white/10; }   /* тонка рамка картки */

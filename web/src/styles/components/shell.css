@@ -60,7 +60,7 @@
   :is(.nav-item, .side-nav__item, .tree-row__link) > .ms { @apply text-gray-400; }
   :is(.nav-item, .side-nav__item):hover > .ms, .tree-row:hover .tree-row__link > .ms { @apply text-gray-700 dark:text-white; }
   .nav-item.is-active, .side-nav__item[aria-selected="true"], .tree-row.is-active { @apply nav-active; }
-  .tree-row.is-active .tree-row__link > .ms { @apply text-clay-600 dark:text-clay-400; }
+  .tree-row.is-active .tree-row__link > .ms { @apply fg-accent; }
   .nav-item {
     @apply flex h-14 min-w-16 flex-1 shrink-0 cursor-pointer flex-col items-center justify-center gap-y-0.5 px-2 text-xs focus-ring;
     & > .ms { @apply size-6 text-2xl; font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24; }
@@ -79,8 +79,8 @@
   /* журнал «Без зв'язку»: стан операції праворуч — чекає (бурштиновий), не прийнято (червоний), відправлено (зелений) */
   .oj-status { @apply inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap; & .ms { @apply text-base; } }
   .oj-status--pending { @apply text-amber-700 dark:text-amber-300; }
-  .oj-status--failed { @apply text-red-600 dark:text-red-400; }
-  .oj-status--sent { @apply text-green-700 dark:text-green-400; }
+  .oj-status--failed { @apply fg-danger; }
+  .oj-status--sent { @apply fg-success; }
   .net-chip--down { @apply text-red-600 hover:text-red-600 dark:text-red-400 dark:hover:text-red-400; & > .ms { @apply text-red-500!; } }
   .net-chip--sync, .net-chip--error { @apply text-amber-700 hover:text-amber-700 dark:text-amber-300 dark:hover:text-amber-300; & > .ms { @apply text-amber-500!; } }
   .net-chip__count { @apply grid; }
@@ -224,7 +224,7 @@
   .empty--sm { @apply py-8; & .empty__title { @apply font-normal fg-muted; } }
   /* короткий напис «нічого немає / нічого не знайдено» у списку */
   /* порожній список / пошук без результатів (EmptyNote) — один на всю програму; big — посередині таблиці чи сітки карток */
-  .empty-note { @apply flex items-center gap-2 px-3 py-2 text-sm fg-muted; & .ms { @apply text-lg text-gray-400; } }
+  .empty-note { @apply flex items-center gap-2 px-3 py-2 text-sm fg-muted; & .ms { @apply ico; } }
   /* посередині таблиці: значок у плашці (як кнопки — квадрат із заокругленням) над текстом */
   .empty-note--big { @apply flex-col justify-center gap-3 py-12 text-center;
     & > .ms { @apply grid size-12 place-items-center rounded-xl bg-clay-50 text-2xl text-clay-600 dark:bg-clay-500/10 dark:text-clay-400; } }
@@ -246,11 +246,11 @@
   .place-row__meta {
     @apply flex min-w-0 flex-wrap gap-x-4 gap-y-0.5 text-sm fg-muted;
     & > span { @apply flex min-w-0 items-center gap-1.5; & > span:last-child { @apply truncate; } }
-    & .ms { @apply text-base text-gray-400; }
+    & .ms { @apply ico-sm; }
   }
   .place-row__side { @apply relative z-10 flex shrink-0 items-center gap-2; & .role-badge { @apply max-sm:hidden; } }
   .place-row__chev { @apply pointer-events-none text-xl text-gray-300 dark:text-gray-600; }
   .place-row:hover .place-row__chev { @apply fg-muted; }
-  .place-row--empty { @apply justify-center py-10 text-sm fg-muted; & .ms { @apply text-lg text-gray-400; } }
+  .place-row--empty { @apply justify-center py-10 text-sm fg-muted; & .ms { @apply ico; } }
 
 }

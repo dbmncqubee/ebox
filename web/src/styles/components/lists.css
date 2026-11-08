@@ -16,7 +16,7 @@
   .pick-row {
     @apply relative cursor-pointer transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-clay-600 hover-tint;
     @apply dark:focus-visible:outline-clay-500;
-    & input { @apply absolute inset-0 m-0 cursor-pointer opacity-0; }
+    & input { @apply input-cover; }
     &:has(input:focus-visible) { @apply outline-2 -outline-offset-2 outline-clay-600; }
     &:has(input:checked), &.is-picked, &.is-current { @apply picked; }
   }
@@ -27,7 +27,7 @@
   .pick-row:has(input:checked) .pick-row__check, .pick-row.is-picked .pick-row__check,
   .pick-row.is-current .pick-row__check { @apply visible; }
   .pick-row__chev { @apply shrink-0 text-gray-400; }
-  .pick-row--compact { & > .ms:first-of-type { @apply text-lg text-gray-400; } }
+  .pick-row--compact { & > .ms:first-of-type { @apply ico; } }
   /* крапка стану: на зв'язку / не відповідає / немає */
   .dot { @apply inline-block size-2 shrink-0 rounded-full bg-gray-300 dark:bg-gray-600; }
   .dot--on { @apply bg-green-500; }
@@ -49,7 +49,7 @@
     &:checked { @apply border-clay-600 dark:border-clay-400; }
     &:checked::after { content: ""; @apply absolute inset-[3px] rounded-full bg-clay-600 dark:bg-clay-400; } }
   .term-status { @apply text-sm empty:hidden fg-soft;
-    &.is-ok { @apply text-green-700 dark:text-green-400; } &.is-err { @apply text-red-600 dark:text-red-400; } }
+    &.is-ok { @apply fg-success; } &.is-err { @apply fg-danger; } }
 
   /* Очікування (оплата на терміналі, LiqPay): спінер, підпис, сума */
   .spinner { @apply inline-block size-8 shrink-0 rounded-full border-3 border-gray-200 border-t-clay-600 dark:border-white/10 dark:border-t-clay-500;
@@ -75,7 +75,7 @@
   .place-row__body { @apply grid min-w-0 flex-1 gap-1; }
   /* Кнопка «каса цього комп'ютера» у верхній панелі сторінки товарів */
   .link-chip { @apply gap-2 px-3;
-    & > .ms { @apply text-clay-600 dark:text-clay-400; }
+    & > .ms { @apply fg-accent; }
     &[hidden] { @apply hidden; }
     &.is-none { @apply bg-amber-50 text-amber-800 dark:bg-amber-400/10 dark:text-amber-200; & > .ms { @apply text-amber-600; } } }
   .link-chip__term { @apply inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-clay-50 text-clay-700 dark:bg-clay-500/15 dark:text-clay-300;
@@ -113,7 +113,7 @@
   .pref-row__suffix { @apply flex shrink-0 items-center gap-2; & > .combo { @apply w-80 max-w-full; } }
   .pref-row__chev { @apply shrink-0 text-xl text-gray-400; }
   .pref-row--stack { @apply flex-wrap; & > .pref-row__suffix { @apply min-w-0 shrink basis-full; & > * { @apply min-w-0 flex-1; } } }
-  .pref-row--danger { & .pref-row__title { @apply text-red-600 dark:text-red-400; } & .pref-row__icon { @apply bg-red-50 text-red-500 dark:bg-red-500/10 dark:text-red-400; } }
+  .pref-row--danger { & .pref-row__title { @apply fg-danger; } & .pref-row__icon { @apply bg-red-50 text-red-500 dark:bg-red-500/10 dark:text-red-400; } }
   .pref-row--note { @apply min-h-0 items-start gap-x-3 bg-gray-50 dark:bg-white/[0.03]; & > .ms { @apply mt-0.5 text-lg text-clay-600 dark:text-clay-400; } }
   /* панель-заклик угорі вкладки (перенести дані, конструктор вигляду): світло-зелена, як промо-блоки LiqPay */
   .key-cta--hero { @apply bg-clay-50 p-5 dark:bg-clay-500/10; & .tile { @apply bg-white dark:bg-clay-500/15; } }

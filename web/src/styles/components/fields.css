@@ -100,7 +100,7 @@
   .params { @apply grid gap-1.5; & > .field__label { @apply mb-0.5; } }
   /* пошук угорі довгого списку — окремо від переліку, лишається на місці, коли гортаєте */
   .cs-search { @apply flex shrink-0 items-center gap-2 border-b px-3 edge;
-    & .ms { @apply text-lg text-gray-400; }
+    & .ms { @apply ico; }
     & input { @apply h-10 min-w-0 flex-1 bg-transparent text-base outline-none sm:text-sm fg placeholder:text-gray-400; } }
   .cs-empty { @apply px-3 py-2 text-sm fg-muted; }
   /* дерево (категорії): підпункт — з відступом і тонкою лінією рівня */
@@ -234,7 +234,7 @@
   }
   .segmented__option {
     @apply relative cursor-pointer;
-    & input { @apply absolute inset-0 m-0 cursor-pointer opacity-0; }
+    & input { @apply input-cover; }
     & > span {
       @apply flex h-8 items-center justify-center gap-x-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap;
       @apply transition-colors hover:text-gray-900 dark:hover:text-white fg-muted;

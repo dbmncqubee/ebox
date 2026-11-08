@@ -19,7 +19,7 @@
   .land-nav__brand { @apply shrink-0; }
   .land-nav__links { @apply hidden min-w-0 flex-1 items-center gap-x-4 text-sm font-medium lg:flex xl:gap-x-6 fg-soft;
     & a { @apply relative whitespace-nowrap transition-colors; }
-    & a:hover, & a.is-active { @apply text-clay-600 dark:text-clay-400; }
+    & a:hover, & a.is-active { @apply fg-accent; }
     /* поточний розділ — акцентний колір і смужка під пунктом, як у вкладках програми */
     & a::after { @apply absolute inset-x-0 -bottom-[21px] h-0.5 scale-x-0 rounded-full bg-clay-600 transition-transform content-[''] dark:bg-clay-400; }
     & a.is-active::after { @apply scale-x-100; } }
@@ -32,7 +32,7 @@
   .land-hero { @apply py-14 sm:py-20; & .land-preview { @apply sm:mb-20; } }
   .land-hero__grid { @apply grid items-center gap-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]; }
   .land-hero__title { @apply text-4xl/tight font-bold tracking-tight text-balance sm:text-5xl/tight; }
-  .land-accent { @apply text-clay-600 dark:text-clay-400; }
+  .land-accent { @apply fg-accent; }
   .land-hero__lead { @apply mt-5 max-w-xl text-lg/8 fg-soft; }
   .land-hero__cta { @apply mt-8 flex flex-wrap gap-3; }
   .land-hero__note { @apply mt-4 flex items-center gap-x-1.5 text-sm fg-muted; & .ms { @apply text-base text-green-600 dark:text-green-400; } }
@@ -85,7 +85,7 @@
   .land-more { @apply mt-(--gutter) flex flex-wrap items-center gap-2; }
   .land-more__label { @apply mr-1 text-sm font-semibold fg; }
   .land-more__item { @apply inline-flex h-10 items-center gap-2 surface rounded-xl px-3 text-sm font-medium fg-soft;
-    & .ms { @apply text-lg text-clay-600 dark:text-clay-400; } }
+    & .ms { @apply ico-accent; } }
 
   .land-checks { @apply mt-6 grid gap-3 text-sm/6; & li { @apply flex gap-x-2.5; } & .ms { @apply mt-0.5 text-lg text-clay-600 dark:text-clay-400; } }
   .bill-plan .land-checks { @apply mt-0; & li.is-off { @apply fg-muted; & .ms { @apply text-gray-300 dark:text-gray-600; } } }
@@ -164,7 +164,7 @@
   .mini-desks {
     @apply flex items-center justify-self-center gap-0.5 rounded-lg bg-gray-200/70 p-0.5 dark:bg-gray-950;
     & > span { @apply flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-medium fg-muted; & > .ms { @apply text-sm; } }
-    & > .is-on { @apply bg-white shadow-sm fg dark:bg-gray-700; & > .ms { @apply text-clay-600 dark:text-clay-400; } }
+    & > .is-on { @apply bg-white shadow-sm fg dark:bg-gray-700; & > .ms { @apply fg-accent; } }
     & i { @apply grid h-4 min-w-4 place-items-center rounded-full bg-clay-600 px-1 text-[10px] leading-none font-medium text-white not-italic nums dark:bg-clay-500; }
     & > .mini-desks__add { @apply px-1.5; }
   }
@@ -201,7 +201,7 @@
 
   /* ---------- Головна: новинка, «Що нового», «Продажі онлайн» ---------- */
   .land-new { @apply mb-6 flex w-fit max-w-full items-center gap-2 rounded-xl bg-white/80 py-2 pr-3 pl-2.5 text-sm font-medium fg shadow-xs ring-1 ring-gray-950/5 transition hover:ring-clay-500/40 dark:bg-white/5 dark:ring-white/10;
-    & > .ms:first-child { @apply text-lg text-clay-600 dark:text-clay-400; } & > .ms:last-child { @apply text-base text-gray-400; } }
+    & > .ms:first-child { @apply ico-accent; } & > .ms:last-child { @apply ico-sm; } }
   .land-online__brands { @apply mb-4 flex flex-wrap gap-2; }
   .land-online__brand { @apply inline-flex items-center gap-2 rounded-xl bg-white py-1 pr-3 pl-1 text-sm font-semibold fg ring-1 ring-gray-950/5 dark:bg-white/5 dark:ring-white/10;
     & .ch-card__logo { @apply size-7 rounded-lg text-xs; } }

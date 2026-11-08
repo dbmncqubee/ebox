@@ -29,7 +29,7 @@
   @variant max-sm { .ord-history li { @apply grid-cols-1 gap-0; } }
   /* кольори — як у «Оберіть касу» і мітки «Виконане» */
   .ord-history__person { @apply text-amber-800 dark:text-amber-200; }
-  .ord-history__bonus { @apply text-green-700 dark:text-green-400; }
+  .ord-history__bonus { @apply fg-success; }
 
   .ch-card { @apply grid gap-4 rounded-2xl p-4 hairline sm:p-5; }
   .ch-card--new { @apply bg-clay-50/40 dark:bg-clay-500/5; }
@@ -38,7 +38,7 @@
   .ch-card__title { @apply grid min-w-0 flex-1; & b { @apply title-sm; } }
   .ch-card__btns, .ch-actions { @apply flex flex-wrap gap-2; }
   .ch-actions { @apply justify-end; & .btn--danger { @apply mr-auto; } }
-  .ch-list { @apply grid gap-1.5 text-sm; & li { @apply flex items-start gap-2; } & .ms { @apply text-lg text-clay-600 dark:text-clay-400; } }
+  .ch-list { @apply grid gap-1.5 text-sm; & li { @apply flex items-start gap-2; } & .ms { @apply ico-accent; } }
   .ch-stores { @apply grid gap-1;
     & li { @apply flex min-h-10 items-center gap-2 rounded-xl px-3 py-1 inset-box; }
     & li.is-off { @apply opacity-60; }
@@ -60,7 +60,7 @@
   .exp-tabs ~ .exp-sticky { top: 3.25rem; }
   .exp-raw { @apply text-sm fg-soft;
     & summary { @apply flex cursor-pointer list-none items-center gap-2; &::-webkit-details-marker { display: none; }
-      & .ms { @apply text-base text-gray-400; } & .ms:last-child { @apply transition-transform; } & i { @apply not-italic fg-muted; } }
+      & .ms { @apply ico-sm; } & .ms:last-child { @apply transition-transform; } & i { @apply not-italic fg-muted; } }
     &[open] summary .ms:last-child { @apply rotate-180; }
     & pre { @apply mt-2 max-h-64 overflow-auto rounded-lg inset-box p-3 text-xs whitespace-pre-wrap break-all; } }
   /* пошук, «Вибрати всі» й «Видалити з Prom» прилипають угорі вікна, поки гортаєте список */
@@ -113,7 +113,7 @@
   .np-form { @apply grid gap-1; }
   .np-dims { @apply grid grid-cols-2 gap-x-4 sm:grid-cols-4; }
   .np-sender { @apply grid gap-1 border-t pt-4 edge first-of-type:border-t-0 first-of-type:pt-0; }
-  .np-sender__name { @apply flex items-center gap-2 title-sm; & .ms { @apply text-lg text-gray-400; } }
+  .np-sender__name { @apply flex items-center gap-2 title-sm; & .ms { @apply ico; } }
   .np-pick { @apply relative; }
   .ord-np { @apply mt-1 flex; }
 

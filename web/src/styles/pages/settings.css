@@ -5,7 +5,7 @@
   /* обрана тема — зелений контур навколо всієї картки (мініатюра + назва); у самої мініатюри рамки немає */
   .theme-pick__item {
     @apply relative grid cursor-pointer gap-2.5 rounded-2xl p-2 pb-3 text-center outline-2 outline-transparent transition-colors hover-tint;
-    & input { @apply absolute inset-0 m-0 cursor-pointer opacity-0; }
+    & input { @apply input-cover; }
     &:has(input:checked) { @apply outline-clay-500; }
     &:has(input:focus-visible) { @apply outline-offset-2; }
   }
@@ -28,8 +28,8 @@
   .theme-pick__win--light:has(+ .theme-pick__win--dark) { clip-path: polygon(0 0, 63% 0, 39% 100%, 0 100%); }
   .theme-pick__win--light + .theme-pick__win--dark { clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%); }
   .theme-pick__accent { @apply absolute top-[62%] right-[30%] left-[34%] z-10 h-[18%] rounded-md bg-clay-500; }
-  .theme-pick__name { @apply inline-flex items-center justify-center gap-1.5 text-sm font-medium fg-soft; & .ms { @apply text-lg text-gray-400; } }
-  .theme-pick__item:has(input:checked) .theme-pick__name { @apply font-semibold fg; & .ms { @apply text-clay-600 dark:text-clay-400; } }
+  .theme-pick__name { @apply inline-flex items-center justify-center gap-1.5 text-sm font-medium fg-soft; & .ms { @apply ico; } }
+  .theme-pick__item:has(input:checked) .theme-pick__name { @apply font-semibold fg; & .ms { @apply fg-accent; } }
 
   /* ---------- «Про програму»: картка з логотипом, версією і кнопкою оновлення ---------- */
   .about {

@@ -24,6 +24,7 @@ const LATER = {
 };
 const Landing = lazy(LATER.landing), Stock = lazy(LATER.stock), Customers = lazy(LATER.customers), Reports = lazy(LATER.reports);
 const Orders = lazy(LATER.orders), Warehouses = lazy(LATER.warehouses);
+const Design = lazy(() => import("../pages/design/Design.jsx"));   // /design — живий довідник дизайну, без входу
 const SettingsModal = lazy(LATER.settings), HelpModal = lazy(LATER.help), InfoModal = lazy(LATER.info);
 function usePrefetch(on) {
   useEffect(() => {
@@ -87,6 +88,7 @@ export default function App() {
         <Route path="/" element={me ? home : null} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/design" element={<Design />} />
         <Route element={<Private><Layout /></Private>}>
           <Route path="/stores" element={<Stores />} />
           <Route path="/profile" element={<ProfileRedirect />} />

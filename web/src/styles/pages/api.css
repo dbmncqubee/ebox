@@ -2,7 +2,7 @@
 @layer components {
   .api-tab { @apply grid gap-5; }
   .api-tab__switch { @apply justify-self-start; }
-  .api-tab__note { @apply flex items-start gap-2 text-sm fg-muted; & .ms { @apply text-lg text-clay-600 dark:text-clay-400; } }
+  .api-tab__note { @apply flex items-start gap-2 text-sm fg-muted; & .ms { @apply ico-accent; } }
 
   /* щойно створений ключ: показується один раз */
 
@@ -10,7 +10,7 @@
   /* ключ — картка: назва, сам ключ (крапками) з кнопками «Скопіювати», «Показати», «Видалити» в один ряд, дати */
   .api-keys { @apply grid gap-3; }
   .api-key { @apply grid gap-3 rounded-2xl bg-clay-50/60 p-4 hairline dark:bg-clay-500/5; animation: pop-in .15s ease-out; }
-  .api-key__head { @apply flex min-w-0 items-center gap-2 title-sm; & .ms { @apply text-lg text-clay-600 dark:text-clay-400; } & b { @apply break-words; } }
+  .api-key__head { @apply flex min-w-0 items-center gap-2 title-sm; & .ms { @apply ico-accent; } & b { @apply break-words; } }
   .api-key__meta { @apply grid gap-1 text-xs/5 fg-muted; }
   .api-key__old { @apply flex items-start gap-2 text-sm text-amber-800 dark:text-amber-300; & .ms { @apply text-lg; } }
   .api-key__value { & pre { @apply py-3 pr-28 whitespace-nowrap; } & .api-code__tools { @apply top-1/2 bottom-auto -translate-y-1/2; } }
@@ -38,7 +38,7 @@
   .api-ep .api-ep__path { @apply bg-transparent p-0 text-sm font-semibold fg; }
   .api-ep__title { @apply title-sm text-base; }
   .api-ep__resp { & summary { @apply flex cursor-pointer list-none items-center gap-2 font-medium fg; &::-webkit-details-marker { display: none; }
-      & .ms { @apply text-lg text-gray-400; } & .ms:last-child { @apply ml-auto transition-transform; } }
+      & .ms { @apply ico; } & .ms:last-child { @apply ml-auto transition-transform; } }
     &[open] summary .ms:last-child { @apply rotate-180; }
     &[open] summary { @apply mb-3; } }
 }

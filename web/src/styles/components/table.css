@@ -73,7 +73,7 @@
     &.is-flash { animation: row-flash 1.6s ease-out; }
     &.is-empty > :not(.dt-c--act) { @apply opacity-50; }
     &.is-service { @apply bg-gray-50/60 dark:bg-white/[0.03]; }
-    &.is-return strong { @apply text-red-600 dark:text-red-400; }
+    &.is-return strong { @apply fg-danger; }
     &.is-error { @apply bg-red-50/70 dark:bg-red-500/10; }
     &.is-picked { @apply bg-clay-50/60 hover:bg-clay-50 dark:bg-clay-500/10 dark:hover:bg-clay-500/15; }
   }
@@ -100,7 +100,7 @@
   /* другий рядочок клітинки: дата під номером, телефон під іменем, «закуп. …» під ціною */
   .dt-sub { @apply block text-xs font-normal fg-muted; }
   /* акція лише на додаткову ціну (майданчики) — рядочком під ціною */
-  .dt-sub--promo { @apply text-red-600 dark:text-red-400; }
+  .dt-sub--promo { @apply fg-danger; }
   /* акція: позначка «−10%» і нова ціна, стара — закреслена під нею */
   .dt-promo { @apply grid font-semibold fg; justify-items: inherit; & s { @apply font-normal; } }
   .dt-promo__old { @apply inline-flex items-center gap-1.5 text-xs font-normal fg-muted; & .promo-badge { @apply ml-0; } }

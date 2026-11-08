@@ -41,7 +41,7 @@
     &.is-soon, &.sub-chip--active { @apply bg-amber-50 outline-amber-300 dark:bg-amber-400/10 dark:outline-amber-400/30;
       & > .ms { @apply text-amber-600 dark:text-amber-300; } }
     &.sub-chip--grace, &.sub-chip--expired { @apply bg-red-50 outline-red-200 dark:bg-red-500/10 dark:outline-red-400/30;
-      & > .ms { @apply text-red-600 dark:text-red-400; } } }
+      & > .ms { @apply fg-danger; } } }
   html[data-sidebar="collapsed"] .sub-chip { @apply justify-center px-0; & .sub-chip__body { @apply hidden; } }
   /* Смуга прогресу: одна на весь EBox (і у вікні встановлення програми — той самий вигляд) */
   .progress { @apply block h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10;
@@ -78,7 +78,7 @@
     &[open] summary .ms:last-child { @apply rotate-180; }
     & ul { @apply grid max-h-48 gap-1 overflow-y-auto pb-3; } }
   /* списки у вікні: склади з файлу, таблиці, знайдені на ПК (у програмі) */
-  .mig-list { @apply grid gap-2; & li { @apply flex flex-wrap items-center gap-2 row-box px-3 py-2 text-sm fg; } & li > .ms { @apply text-lg text-gray-400; } & .chip { @apply ml-auto; } }
+  .mig-list { @apply grid gap-2; & li { @apply flex flex-wrap items-center gap-2 row-box px-3 py-2 text-sm fg; } & li > .ms { @apply ico; } & .chip { @apply ml-auto; } }
   /* Вікно «Готівка в касі»: вкладки «Внесення / Видача», сума, швидкі суми, одна кнопка */
   .cash-tabs { @apply w-full; }
   .cash-hint { @apply -mt-3 text-xs fg-muted; }

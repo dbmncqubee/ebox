@@ -15,7 +15,7 @@
   .modal--designer { @apply max-w-[90rem]; & > .modal__panel { @apply h-[calc(100dvh-2rem)]; } }
   .modal--designer-rc { @apply max-w-6xl; }
   .modal--designer > .modal__panel > .modal__footer { @apply flex-nowrap; }
-  .lbd__hint { @apply mr-auto flex min-w-0 items-center gap-1.5 text-xs max-lg:hidden fg-muted; & .ms { @apply text-base text-gray-400; } }
+  .lbd__hint { @apply mr-auto flex min-w-0 items-center gap-1.5 text-xs max-lg:hidden fg-muted; & .ms { @apply ico-sm; } }
   .lbd {
     @apply grid min-h-0 flex-1 grid-cols-1 outline-none md:grid-cols-[14rem_minmax(0,1fr)_18rem] xl:grid-cols-[16rem_minmax(0,1fr)_20rem];
   }
@@ -30,14 +30,14 @@
     @apply flex min-w-0 cursor-pointer flex-col items-center gap-1 row-box px-1.5 py-2.5 text-center text-xs font-medium text-gray-700 transition-colors;
     @apply hover:text-clay-700 hover:outline-clay-500/50;
     @apply dark:text-gray-200 dark:hover:text-clay-300;
-    & .ms { @apply text-xl text-gray-400; } &:hover .ms { @apply text-clay-600 dark:text-clay-400; }
+    & .ms { @apply text-xl text-gray-400; } &:hover .ms { @apply fg-accent; }
     & span:last-child { @apply leading-tight; }
   }
   .lbd__layers { @apply grid gap-0.5; }
   .lbd__layer {
     @apply flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-gray-700 transition-colors;
     @apply dark:text-gray-300 hover-tint;
-    & .ms { @apply text-lg text-gray-400; }
+    & .ms { @apply ico; }
     &[aria-pressed="true"] { @apply nav-active; }
   }
   .lbd__layer-name { @apply shrink-0; }
@@ -78,7 +78,7 @@
   .lbd__zoom-val { @apply h-8 min-w-12 cursor-pointer rounded-lg px-1 text-center text-xs font-medium nums hover:bg-gray-900/[0.06] dark:hover:bg-white/10 fg-soft; }
   /* властивості */
   .lbd__props-head { @apply flex items-center justify-between gap-2; }
-  .lbd__props-title { @apply flex items-center gap-2 title-sm; & .ms { @apply text-clay-600 dark:text-clay-400; } }
+  .lbd__props-title { @apply flex items-center gap-2 title-sm; & .ms { @apply fg-accent; } }
   .lbd__group { @apply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2; min-inline-size: 0; }
   .lbd__legend { @apply mb-2; }
   .lbd__pair { @apply grid grid-cols-2 gap-3; }
@@ -134,7 +134,7 @@
     @apply flex min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden py-1 text-left text-sm font-medium whitespace-nowrap disabled:cursor-default fg;
   }
   .rcd__block-text { @apply min-w-0 truncate text-xs font-normal fg-muted; }
-  .rcd__chev { @apply text-lg text-gray-400; }
+  .rcd__chev { @apply ico; }
   /* замок — у тій самій колонці й того самого розміру, що кнопки */
   .rcd__slot { @apply flex size-10 shrink-0 items-center justify-center text-gray-400 dark:text-gray-500; & .ms { @apply text-lg; } }
   .rcd__block-body { @apply grid gap-3 px-3 pt-1 pb-3; }
