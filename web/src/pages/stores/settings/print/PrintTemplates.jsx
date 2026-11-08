@@ -33,7 +33,7 @@ export function PrintTab({ storeId, storeName }) {
     const sample = labelData(weighed ? SAMPLE_WEIGHED : SAMPLE_PRODUCT, storeName);
     return (
       <PrefGroup sub={sub} title={t(title)} hint={t(hint)}
-        suffix={<button type="button" className="btn btn--sm" data-new-label={sub} onClick={() => setDesigner({ template: null, weighed })}>
+        suffix={<button type="button" className="btn" data-new-label={sub} onClick={() => setDesigner({ template: null, weighed })}>
           <span className="ms">add</span>{t("print.new_label")}</button>}>
         {!own.length && (
           <div className="pref-row pref-row--note"><span className="ms">info</span><span className="pref-row__sub">{t(empty)}</span></div>
@@ -54,7 +54,7 @@ export function PrintTab({ storeId, storeName }) {
               )}
               {l.id && <button type="button" className="icon-btn icon-btn--sm" title={t("print.duplicate")} aria-label={t("print.duplicate")} onClick={() => copy(l, weighed)}><span className="ms">content_copy</span></button>}
               {l.id && <button type="button" className="icon-btn icon-btn--sm icon-btn--danger" title={t("print.delete")} aria-label={t("print.delete")} onClick={() => del(l)}><span className="ms">delete</span></button>}
-              <button type="button" className="btn btn--sm" onClick={() => setDesigner({ template: l.id ? l : null, weighed })}><span className="ms">edit</span>{t("print.edit")}</button>
+              <button type="button" className="btn" onClick={() => setDesigner({ template: l.id ? l : null, weighed })}><span className="ms">edit</span>{t("print.edit")}</button>
             </span>
           </div>
         ))}
@@ -69,7 +69,7 @@ export function PrintTab({ storeId, storeName }) {
 
       <PrefGroup sub="receipt" title={t("print.receipt")} hint={t("print.receipt_hint")}>
         <PrefRow icon="receipt_long" title={data.receipt ? t("print.receipt_custom") : t("print.receipt_std")} sub={t("print.paper", { n: data.receipt?.width || 58 })}>
-          <button type="button" className="btn btn--sm" onClick={() => setReceiptOpen(true)}><span className="ms">tune</span>{t("print.receipt_edit")}</button>
+          <button type="button" className="btn" onClick={() => setReceiptOpen(true)}><span className="ms">tune</span>{t("print.receipt_edit")}</button>
         </PrefRow>
       </PrefGroup>
 

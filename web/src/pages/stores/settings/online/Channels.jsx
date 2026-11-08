@@ -173,7 +173,7 @@ export function ChannelsTab({ storeId, initialView = null }) {
       <p className="set-section__hint">{t(d.is_chain ? "ch.intro_chain" : "ch.intro", { network: d.network })}</p>
       {d.plan_ok === false && (
         <div className="note note--action"><span className="ms">workspace_premium</span><div>{t("bill.limit_feature_online")}</div>
-          <button type="button" className="btn btn--primary btn--sm" onClick={() => openModal("sub")}>{t("bill.plans")}</button></div>
+          <button type="button" className="btn btn--primary" onClick={() => openModal("sub")}>{t("bill.plans")}</button></div>
       )}
       {!d.accounts.length && !npd?.connected && (
         <ul className="ch-list ch-list--intro">

@@ -148,7 +148,7 @@ export default function Orders() {
                   <b>{t(title)}</b>
                   <p>{t(about)}</p>
                   {data.is_owner && (
-                    <button type="button" className={`btn btn--sm${kind === "site" ? "" : " btn--primary"}`} data-connect-api={kind === "site" ? "" : undefined}
+                    <button type="button" className={`btn${kind === "site" ? "" : " btn--primary"}`} data-connect-api={kind === "site" ? "" : undefined}
                       onClick={() => navigate(`/stores?settings=${storeId}&tab=${tab}`)}>
                       <span className="ms">{kind === "site" ? "api" : "add_link"}</span>{t("ord.connect")}</button>
                   )}

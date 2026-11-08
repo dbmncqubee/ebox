@@ -53,8 +53,8 @@ export function TablesTab({ storeId }) {
   // рядок таблиці: значок · назва й пояснення · «Вивантажити» / «Завантажити»
   const Row = ({ icon, title, hint, exp, imp, meta, sub }) => (
     <PrefRow icon={icon} title={<>{title}{meta && <span className="chip ml-2">{meta}</span>}</>} sub={hint} data-sub={sub}>
-      {exp && <a className="btn btn--sm" href={exp} download><span className="ms">download</span>{t("tables.download")}</a>}
-      {imp && <button type="button" className="btn btn--sm" onClick={() => pick(imp)}><span className="ms">upload_file</span>{t("tables.upload")}</button>}
+      {exp && <a className="btn" href={exp} download><span className="ms">download</span>{t("tables.download")}</a>}
+      {imp && <button type="button" className="btn" onClick={() => pick(imp)}><span className="ms">upload_file</span>{t("tables.upload")}</button>}
     </PrefRow>
   );
   if (!d) return error ? <p className="field__error">{error}</p> : null;

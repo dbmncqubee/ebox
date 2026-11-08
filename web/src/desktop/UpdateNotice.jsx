@@ -50,11 +50,11 @@ export default function UpdateNotice() {
         {st === "downloading" && <span className="notice__bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>}
         {u.error && !busy && <p className="notice__err">{u.error}</p>}
         {st === "available" && (
-          <button type="button" className="btn btn--primary btn--sm justify-self-start mt-2" data-update-download onClick={download}>
+          <button type="button" className="btn btn--primary justify-self-start mt-2" data-update-download onClick={download}>
             <span className="ms">download</span>{t("desk.upd_get")}</button>
         )}
         {st === "ready" && (
-          <button type="button" className="btn btn--primary btn--sm justify-self-start mt-2" data-update-install onClick={() => desk.update.install()}>
+          <button type="button" className="btn btn--primary justify-self-start mt-2" data-update-install onClick={() => desk.update.install()}>
             <span className="ms">restart_alt</span>{t("desk.upd_install")}</button>
         )}
       </div>

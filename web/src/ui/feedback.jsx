@@ -55,7 +55,7 @@ function Notice({ n, hide }) {
         {n.actions?.length > 0 && (
           <div className="notice__actions">
             {n.actions.map((a) => (
-              <button key={a.label} type="button" className={`btn btn--sm${a.primary ? " btn--primary" : ""}`} data-act={a.id} onClick={() => run(a)}>
+              <button key={a.label} type="button" className={`btn${a.primary ? " btn--primary" : ""}`} data-act={a.id} onClick={() => run(a)}>
                 {a.icon && <span className="ms">{a.icon}</span>}{a.label}</button>
             ))}
           </div>

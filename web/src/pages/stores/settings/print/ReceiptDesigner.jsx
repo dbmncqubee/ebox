@@ -251,10 +251,10 @@ export default function ReceiptDesigner({ open, storeId, shop, template, onClose
                 })}
               </ul>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className="btn btn--sm" onClick={() => addBlock("text")}><span className="ms">add</span>{t("rcd.add_text")}</button>
-                <button type="button" className="btn btn--sm" onClick={() => addBlock("divider")}><span className="ms">add</span>{t("rcd.add_line")}</button>
+                <button type="button" className="btn" onClick={() => addBlock("text")}><span className="ms">add</span>{t("rcd.add_text")}</button>
+                <button type="button" className="btn" onClick={() => addBlock("divider")}><span className="ms">add</span>{t("rcd.add_line")}</button>
                 {missing.map((type) => (
-                  <button key={type} type="button" className="btn btn--sm" onClick={() => change((n) => restoreBlock(n, type))}><span className="ms">add</span>{t("rcd.add." + type)}</button>
+                  <button key={type} type="button" className="btn" onClick={() => change((n) => restoreBlock(n, type))}><span className="ms">add</span>{t("rcd.add." + type)}</button>
                 ))}
               </div>
             </fieldset>

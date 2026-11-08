@@ -124,8 +124,8 @@ function SoundPane() {
         onChange={(v) => { setOn(v); setSoundOn(v); if (v) { unlockSound(); beep(false); } }} />
       <PrefRow icon="graphic_eq" title={t("sound.test")} sub={t("sound.test_hint")}>
         <span className="flex gap-2">
-          <button type="button" className="btn btn--sm" disabled={!on} onClick={() => { unlockSound(); beep(true); }}><span className="ms">check_circle</span>{t("sound.test_ok")}</button>
-          <button type="button" className="btn btn--sm" disabled={!on} onClick={() => { unlockSound(); beep(false); }}><span className="ms">error</span>{t("sound.test_fail")}</button>
+          <button type="button" className="btn" disabled={!on} onClick={() => { unlockSound(); beep(true); }}><span className="ms">check_circle</span>{t("sound.test_ok")}</button>
+          <button type="button" className="btn" disabled={!on} onClick={() => { unlockSound(); beep(false); }}><span className="ms">error</span>{t("sound.test_fail")}</button>
         </span>
       </PrefRow>
     </PrefGroup>
@@ -220,12 +220,12 @@ function PrinterDriversGroup({ onReady }) {
       {/* «Перевірити» — завжди; під ним — принтери без драйвера, хід встановлення і встановлені драйвери */}
       <PrefRow icon={st.devices.length ? "manage_search" : "task_alt"} title={st.devices.length ? t("dp.drv_check") : t("dp.drv_none")}>
         <span className="flex flex-wrap justify-end gap-2">
-          <button type="button" className="btn btn--sm" disabled={scanning || busy} onClick={scan}>
+          <button type="button" className="btn" disabled={scanning || busy} onClick={scan}>
             {scanning ? <Spinner sm /> : <span className="ms">refresh</span>}{t("dp.drv_scan")}
           </button>
           {/* кілька принтерів без драйвера — одна кнопка на всіх */}
           {st.devices.length > 1 && (
-            <button type="button" className="btn btn--sm btn--primary" disabled={busy || waiting.length > 0} onClick={installAll}>
+            <button type="button" className="btn btn--primary" disabled={busy || waiting.length > 0} onClick={installAll}>
               <span className="ms">download</span>{t("dp.drv_install_all", { n: st.devices.length })}
             </button>
           )}
@@ -240,9 +240,9 @@ function PrinterDriversGroup({ onReady }) {
             {(mine && busy) || queued ? <Spinner sm /> : (
               <span className="flex gap-2">
                 {mine && job.step === "not_found" && (
-                  <button type="button" className="btn btn--sm" onClick={() => pd.web(d.name)}><span className="ms">travel_explore</span>{t("dp.drv_web")}</button>
+                  <button type="button" className="btn" onClick={() => pd.web(d.name)}><span className="ms">travel_explore</span>{t("dp.drv_web")}</button>
                 )}
-                <button type="button" className="btn btn--sm btn--primary" disabled={busy} onClick={() => install(d.id)}>
+                <button type="button" className="btn btn--primary" disabled={busy} onClick={() => install(d.id)}>
                   <span className="ms">download</span>{t("dp.drv_install")}
                 </button>
               </span>
@@ -308,7 +308,7 @@ function PrintPane() {
       <PrefGroup sub="test" title={t("dp.test")} hint={t("dp.test_hint")}>
       {KINDS.map(([k, icon]) => (
           <PrefRow key={k} icon={icon} title={t("dp." + k)}>
-            <button type="button" className="btn btn--sm" onClick={() => test(k)}><span className="ms">print</span>{t("dp.test")}</button>
+            <button type="button" className="btn" onClick={() => test(k)}><span className="ms">print</span>{t("dp.test")}</button>
           </PrefRow>
         ))}
       </PrefGroup>
@@ -330,7 +330,7 @@ function PrintPane() {
             </PrefRow>
           )}
           <PrefRow icon="science" title={t("dp.test")} sub={t("dp.test_hint")}>
-            <button type="button" className="btn btn--sm" onClick={() => test(k)}><span className="ms">print</span>{t("dp.test")}</button>
+            <button type="button" className="btn" onClick={() => test(k)}><span className="ms">print</span>{t("dp.test")}</button>
           </PrefRow>
         </PrefGroup>
       ))}

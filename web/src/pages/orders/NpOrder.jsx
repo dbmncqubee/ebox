@@ -62,10 +62,10 @@ export function NpSection({ np, order, storeId, mode, form, setForm, onChanged }
           {np.point && <div className="np-box__wide"><dt>{t("np.to")}</dt><dd>{[np.point.city, np.point.wh].filter(Boolean).join(", ")}</dd></div>}
         </dl>
         <div className="np-box__btns">
-          <a className="btn btn--sm" href={`${base}/ttn.pdf?form=label`} target="_blank" rel="noopener"><span className="ms">print</span>{t("np.print_label")}</a>
-          <a className="btn btn--sm" href={`${base}/ttn.pdf?form=a4`} target="_blank" rel="noopener"><span className="ms">description</span>{t("np.print_a4")}</a>
-          <button type="button" className="btn btn--sm" onClick={track}><span className="ms">refresh</span>{t("np.track")}</button>
-          {np.ttn.can_delete && <button type="button" className="btn btn--sm btn--text np-box__del" onClick={remove}><span className="ms">delete</span>{t("np.ttn_delete")}</button>}
+          <a className="btn" href={`${base}/ttn.pdf?form=label`} target="_blank" rel="noopener"><span className="ms">print</span>{t("np.print_label")}</a>
+          <a className="btn" href={`${base}/ttn.pdf?form=a4`} target="_blank" rel="noopener"><span className="ms">description</span>{t("np.print_a4")}</a>
+          <button type="button" className="btn" onClick={track}><span className="ms">refresh</span>{t("np.track")}</button>
+          {np.ttn.can_delete && <button type="button" className="btn btn--text np-box__del" onClick={remove}><span className="ms">delete</span>{t("np.ttn_delete")}</button>}
         </div>
       </section>
     );
@@ -79,7 +79,7 @@ export function NpSection({ np, order, storeId, mode, form, setForm, onChanged }
           <NpStage stage={np.tracked.stage} text={np.tracked.status} />
         </header>
         <p className="text-sm fg-soft">{np.tracked.status || t("np.not_tracked_yet")}{np.tracked.eta && ` · ${t("np.eta")}: ${np.tracked.eta}`}</p>
-        <div className="np-box__btns"><button type="button" className="btn btn--sm" onClick={track}><span className="ms">refresh</span>{t("np.track")}</button></div>
+        <div className="np-box__btns"><button type="button" className="btn" onClick={track}><span className="ms">refresh</span>{t("np.track")}</button></div>
       </section>
     );
   }
@@ -91,7 +91,7 @@ export function NpSection({ np, order, storeId, mode, form, setForm, onChanged }
         <BrandMark kind="novaposhta" sm />
         <div className="np-box__ttn"><b>{t(mode !== "ttn" ? "np.no_ttn" : order.status === "new" ? "np.accept_title" : "np.new_ttn")}</b>
           <span className="fg-muted text-sm">{cur?.wh ? `${cur.city}, ${cur.wh}` : t("np.point_unknown")}</span></div>
-        {!editPoint && <button type="button" className="btn btn--sm" onClick={() => setEditPoint(true)}><span className="ms">edit_location_alt</span>{t("np.point_change")}</button>}
+        {!editPoint && <button type="button" className="btn" onClick={() => setEditPoint(true)}><span className="ms">edit_location_alt</span>{t("np.point_change")}</button>}
       </header>
       {np.error && <div className="alert"><span className="ms">error</span><div>{t("np.auto_failed", { error: np.error })}</div></div>}
       {!np.sender_ready && <div className="note"><span className="ms">info</span><div>{t(np.is_owner ? "np.sender_missing_owner" : "np.sender_missing")}</div></div>}

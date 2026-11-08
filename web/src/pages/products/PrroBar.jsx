@@ -41,7 +41,7 @@ export function ShiftBar({ ctx, onChanged, onReceipt, onCash, onTotals }) {
               {cash && <span className="shift-bar__cash">{t("prro.in_drawer", { value: cash })}</span>}
             </span>
           </span>
-          {canShift && <button className="btn btn--sm shift-bar__menu" type="button" disabled={busy} onClick={() => setMenu(true)}><span className="ms">tune</span>{t("prro.shift_word")}</button>}
+          {canShift && <button className="btn shift-bar__menu" type="button" disabled={busy} onClick={() => setMenu(true)}><span className="ms">tune</span>{t("prro.shift_word")}</button>}
         </div>
         <Modal open={menu} onClose={() => setMenu(false)} id="shift-menu" className="modal--sm" title={t("prro.shift_word")}
           sub={t("prro.bar_open", { time: sh.opened, name: sh.opened_by || "—" })}>
