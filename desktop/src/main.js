@@ -28,6 +28,11 @@ const TRAY_ICON = path.join(HERE, "..", "assets", "tray.png");
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 app.setAppUserModelId("ua.org.ebox.desktop");
+// Каса працює й тоді, коли вікно не на передньому плані чи згорнуте в трей: Chromium не пригальмовує сторінку
+// (таймери, черга без зв'язку, хід оновлення) і не знижує її пріоритет
+app.commandLine.appendSwitch("disable-renderer-backgrounding");
+app.commandLine.appendSwitch("disable-background-timer-throttling");
+app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 
 // --- журнал: ebox.log у папці налаштувань (надішліть його в підтримку, якщо щось не працює) ---
 const logFile = path.join(app.getPath("userData"), "ebox.log");

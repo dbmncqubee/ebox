@@ -10,9 +10,11 @@
 // Стан (для вікна оновлення, «Налаштувань» сайту й сторінки без зв'язку):
 //   { state: idle | checking | none | available | downloading | ready | installing | error,
 //     version, current, percent, transferred, total, speed, error }
-import { app, net, powerMonitor } from "electron";
+import { app, powerMonitor, powerSaveBlocker } from "electron";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import https from "node:https";
+import http from "node:http";
 import path from "node:path";
 import { openSetupWindow } from "./setup/window.js";
 import { runElevated, IS_WIN } from "./setup/system.js";
@@ -31,6 +33,32 @@ const newer = (a, b) => {
   for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
   return false;
 };
+// Запит саме з Node (а не net.fetch Chromium): коли вікно EBox не на передньому плані чи згорнуте в трей, Windows і Chromium
+// знижують пріоритет мережевого процесу Chromium (режим ефективності) — завантаження ледве йшло, доки людина не відкриє вікно.
+// Головний процес Node цього не зазнає. Переадресації — до 5; timeout — без жодного байта стільки мс.
+function get(url, { timeout = 30000, redirects = 5 } = {}) {
+  return new Promise((resolve, reject) => {
+    const lib = url.startsWith("https:") ? https : http;
+    const req = lib.get(url, { headers: { "User-Agent": `EBox/${app.getVersion()}`, "Cache-Control": "no-cache" } }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && redirects > 0) {
+        res.resume();
+        resolve(get(new URL(res.headers.location, url).href, { timeout, redirects: redirects - 1 }));
+        return;
+      }
+      resolve(res);
+    });
+    req.setTimeout(timeout, () => req.destroy(new Error("timeout")));
+    req.on("error", reject);
+  });
+}
+async function getText(url) {
+  const res = await get(url, { timeout: 20000 });
+  let body = "";
+  res.setEncoding("utf8");
+  for await (const c of res) body += c;
+  return { status: res.statusCode, body };
+}
+
 // latest.yml → { version, path, sha512, size }
 function parseLatest(yml) {
   const one = (re) => re.exec(yml)?.[1]?.trim().replace(/^['"]|['"]$/g, "");
@@ -88,12 +116,13 @@ export class Updater {
     this.lastCheck = Date.now();
     this.set({ state: "checking", error: "" });
     try {
-      const r = await net.fetch(`${this.feed}${FEED}?t=${Date.now()}`, { bypassCustomProtocolHandlers: true, cache: "no-store", signal: AbortSignal.timeout(20000) });
-      if (!r.ok) throw new Error(r.status === 404 ? "На сайті ще немає програми для Windows" : `Сайт відповів ${r.status}`);
-      const info = parseLatest(await r.text());
+      const r = await getText(`${this.feed}${FEED}?t=${Date.now()}`);
+      if (r.status !== 200) throw new Error(r.status === 404 ? "На сайті ще немає програми для Windows" : `Сайт відповів ${r.status}`);
+      const info = parseLatest(r.body);
       this.info = info;
       if (!newer(info.version, app.getVersion())) { this.set({ state: "none", version: info.version }); return this.status; }
       if (this.status.state === "ready" && this.status.version === info.version) return this.status;
+      this.log.info("оновлення: є нова версія", info.version, manual ? "(перевірка вручну)" : "(у фоні)");
       this.set({ state: "available", version: info.version, total: info.size, transferred: 0, percent: 0 });
       if (this.config.settings.autoUpdate) await this.download(info);
     } catch (e) {
@@ -105,7 +134,7 @@ export class Updater {
   }
   why(e) {
     const m = String(e?.message || e);
-    if (/ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION|ERR_NETWORK|ERR_TIMED_OUT|timeout|aborted/i.test(m)) return "Немає зв'язку з сайтом EBox. Перевірте інтернет і спробуйте ще раз.";
+    if (/ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION|ERR_NETWORK|ERR_TIMED_OUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|socket hang up|timeout|aborted/i.test(m)) return "Немає зв'язку з сайтом EBox. Перевірте інтернет і спробуйте ще раз.";
     return m.split("\n")[0].slice(0, 200);
   }
 
@@ -117,16 +146,19 @@ export class Updater {
     for (const f of fs.readdirSync(this.dir)) fs.rmSync(path.join(this.dir, f), { force: true, recursive: true });
     const part = file + ".part";
     this.set({ state: "downloading", version: info.version, percent: 0, transferred: 0, total: info.size, speed: 0, error: "" });
-    // повз офлайн-режим програми (offline/): він перехоплює запити до сайту
-    const r = await net.fetch(`${this.feed}${encodeURIComponent(info.path)}`, { bypassCustomProtocolHandlers: true, cache: "no-store" });
-    if (!r.ok || !r.body) throw new Error(`Не вдалося завантажити оновлення (${r.status})`);
-    const total = parseInt(r.headers.get("content-length"), 10) || info.size || 0;
+    // Node, не Chromium: і повз офлайн-режим програми (offline/), і без пригальмовування, коли вікно у фоні чи в треї
+    const r = await get(`${this.feed}${encodeURIComponent(info.path)}`, { timeout: 60000 });
+    if (r.statusCode !== 200) { r.resume(); throw new Error(`Не вдалося завантажити оновлення (${r.statusCode})`); }
+    const total = parseInt(r.headers["content-length"], 10) || info.size || 0;
     const out = fs.createWriteStream(part);
     const hash = crypto.createHash("sha512");
-    let got = 0, last = 0, lastGot = 0, speed = 0;
+    let got = 0, last = 0, lastGot = 0, speed = 0, quarter = 0;
     const started = Date.now();
+    // поки завантажується — Windows не присипляє програму й ПК (інакше в треї завантаження завмирає)
+    const blocker = powerSaveBlocker.start("prevent-app-suspension");
+    this.log.info("оновлення: завантажуємо", info.version, `${MB(total)} МБ`);
     try {
-      for await (const chunk of r.body) {
+      for await (const chunk of r) {
         const buf = Buffer.from(chunk);
         hash.update(buf);
         got += buf.length;
@@ -137,10 +169,13 @@ export class Updater {
           speed = speed ? speed * 0.7 + inst * 0.3 : inst;            // згладжена швидкість
           last = now; lastGot = got;
           this.set({ transferred: got, total, percent: total ? (got / total) * 100 : 0, speed: now - started > 600 ? speed : 0 });
+          // у журнал — кожні 25 %: видно, чи завантаження не стоїть, коли вікно у фоні
+          if (total && Math.floor((got / total) * 4) > quarter) { quarter = Math.floor((got / total) * 4); this.log.info("оновлення:", `${quarter * 25}%`, `${Math.round((now - started) / 1000)} с`); }
         }
       }
       await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
     } catch (e) { out.destroy(); fs.rmSync(part, { force: true }); throw e; }
+    finally { powerSaveBlocker.stop(blocker); }
     if (hash.digest("base64") !== info.sha512) { fs.rmSync(part, { force: true }); throw new Error("Файл оновлення пошкоджено під час завантаження — спробуйте ще раз"); }
     fs.renameSync(part, file);
     this.log.info("оновлення завантажено", info.version, `${MB(got)} МБ`);
