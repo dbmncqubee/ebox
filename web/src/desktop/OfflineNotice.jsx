@@ -87,7 +87,9 @@ export function NetChip() {
       {st && (
         <button type="button" className={`nav-item net-chip net-chip--${st}`} title={title} data-net-chip onClick={() => setOpen(true)}>
           <span className={`ms${st === "sync" ? " is-spinning" : ""}`}>{st === "down" ? "cloud_off" : st === "error" ? "sync_problem" : "cloud_sync"}</span>
-          <span className="nav-item__label">{label}{s.queue > 0 && <i className="net-chip__n">{s.queue}</i>}</span>
+          <span className="nav-item__label">{label}</span>
+          {/* скільки операцій чекає відправки — і в згорнутій панелі (кружок у куті значка) */}
+          {s.queue > 0 && <span className="nav-item__count net-chip__count" title={t("offline.queue", { n: s.queue })}>{s.queue > 99 ? "99+" : s.queue}</span>}
         </button>
       )}
       <OfflineJournal open={open} onClose={() => setOpen(false)} status={s} />

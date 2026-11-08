@@ -143,16 +143,21 @@ test("видалення товару без зв'язку; новий това�
   assert.deepEqual(r.json.rows.map((x) => x.id), [1]);
   r = await call(engine, "POST", "/api/stores/1/sell", { payment: "cash", items: [{ id: 2, qty: 1 }] });
   assert.equal(r.json.ok, false);
-  // новий товар: зміна — в його ж операції створення, видалення без продажів — прибирає його з черги зовсім
+  // новий товар: кожна зміна — окремою операцією в черзі (видно в журналі й лічильнику; сервер у тій самій пачці
+  // спершу створить товар); артикул, виданий касою, не надсилається. Видалення без продажів — прибирає все з черги
   r = await call(engine, "POST", "/api/stores/1/products", { name: "Печиво", sale_price: "35", quantity: "10", unit: "pcs" });
   const id = r.json.id;
   r = await call(engine, "GET", `/api/stores/1/products/rows?ids=${id}`);
   r = await call(engine, "POST", `/api/stores/1/products/${id}/edit`, { ...r.json.rows[0].form, sale_price: "40", quantity: "12" });
   assert.equal(r.json.ok, true, r.json.error);
-  assert.equal(q().ops.length, 2);
-  assert.equal(q().ops[1].body.sale_price, "40");
-  assert.equal(q().ops[1].body.quantity, "12");
-  assert.equal(q().ops[1].body.sku, "");
+  assert.equal(q().ops.length, 3);
+  assert.equal(q().ops[2].kind, "edit");
+  assert.equal(q().ops[2].product_id, id);
+  assert.equal(q().ops[2].body.sale_price, "40");
+  assert.equal(q().ops[2].qty_delta, 2);
+  assert.equal(q().ops[2].body.sku, "");
+  r = await call(engine, "GET", `/api/stores/1/products/rows?ids=${id}`);
+  assert.equal(r.json.rows[0].qty, "12");
   r = await call(engine, "POST", `/api/stores/1/products/${id}/delete`);
   assert.equal(r.json.ok, true, r.json.error);
   assert.equal(q().ops.length, 1);

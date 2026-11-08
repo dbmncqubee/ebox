@@ -59,6 +59,8 @@ export class OfflineEngine {
       if (rest === "/products/cart") return this.cart(id, q);
       if (rest === "/products/find") return this.find(id, q);
       if (rest === "/products/param-names") return ok({ names: [] });
+      // товар, створений без зв'язку, ще без варіантів (картка відкривається без помилки)
+      if (/^\/products\/-\d+\/variant$/.test(rest)) return ok({ group: null });
       if (rest === "/customers/lookup") return ok({ found: false, phone: q.phone || "" });
       if (rest === "/stock") return this.stockList(id, q);
       const rm = /^\/receipts\/(o-[\w-]+)$/.exec(rest);
@@ -438,18 +440,12 @@ export class OfflineEngine {
     const delta = body.quantity !== undefined && String(body.quantity).trim() !== "" ? n3(n3(body.quantity) - Number(row.qty)) : 0;
     const patch = this.cardPatch(id, row, body);
     const qd = this.m.queue(id);
-    const create = pid < 0 ? qd.ops.find((o) => o.kind === "product" && Number(o.temp_id) === pid) : null;
-    if (create && qd.temps?.[pid]) {
-      // товар створено без зв'язку й ще не відправлено — просто оновлюємо його картку в черзі
-      const t = qd.temps[pid];
-      qd.temps[pid] = { ...t, ...patch.row, qty: String(n3(Number(t.qty) + delta)), _sale: { ...t._sale, ...patch.sale } };
-      // артикул, який видала каса (наступний за порядком), лишається «порожнім» — сервер видасть свій
-      create.body = { ...create.body, ...body, sku: sku && sku !== t.sku ? sku : create.body.sku,
-        quantity: String(n3(n3(create.body.quantity) + delta)), on_conflict: "" };
-    } else {
-      qd.ops.push({ uid: crypto.randomUUID(), kind: "edit", at: new Date().toISOString(), user_id: st.user.id, product_id: pid, wh: q.wh || null,
-        body: { ...body, on_conflict: "" }, qty_delta: delta, patch });
-    }
+    // кожна зміна — окремою операцією в черзі (видно в журналі й у лічильнику), навіть для товару, створеного без зв'язку:
+    // сервер у тій самій пачці спершу створить товар, потім застосує зміну (тимчасовий id → справжній).
+    // Артикул, який видала каса новому товару, не надсилаємо — сервер дасть свій
+    const tempSku = pid < 0 ? qd.temps?.[pid]?.sku : null;
+    qd.ops.push({ uid: crypto.randomUUID(), kind: "edit", at: new Date().toISOString(), user_id: st.user.id, product_id: pid, wh: q.wh || null,
+      body: { ...body, ...(tempSku && sku === tempSku ? { sku: "" } : {}), on_conflict: "" }, qty_delta: delta, patch });
     this.m.saveQueue(id, qd);
     this.m.changed();
     return ok({ id: pid, message: "Товар збережено (без зв'язку — збережеться на сервері сам)" });
