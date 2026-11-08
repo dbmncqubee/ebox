@@ -71,6 +71,15 @@
   .side-nav {
     @apply -mx-1 flex min-h-0 min-w-0 flex-1 gap-3 overflow-x-auto px-1 md:mx-0 md:grid md:content-start md:gap-3 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain md:px-0;
     scrollbar-width: none; &::-webkit-scrollbar { display: none; }
+    /* ПК: розділів більше, ніж влазить, — акуратний повзунок праворуч, у правому відступі панелі біля лінії.
+       Місце під нього завжди є (gutter stable): пункти не стрибають; повзунок видно лише коли є що гортати */
+    @variant md {
+      @apply -mr-3; scrollbar-gutter: stable; scrollbar-width: auto;
+      @supports not selector(::-webkit-scrollbar) { scrollbar-width: thin; scrollbar-color: var(--sb) transparent; }
+      &::-webkit-scrollbar { display: block; width: 12px; }
+      &::-webkit-scrollbar-track:vertical { margin-block: 4px; }
+      &::-webkit-scrollbar-thumb { border-width: 3px; }
+    }
   }
   .side-nav__group {
     @apply px-3 pt-4 pb-1 eyebrow max-md:hidden;
