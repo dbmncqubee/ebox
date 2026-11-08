@@ -2,7 +2,7 @@
 // Є камера (телефон, планшет, ПК з вебкамерою) — ще й кнопка камери: штрихкод зчитується камерою (onScan), вікно сканує, поки його не закриють.
 import { useEffect, useState } from "react";
 import { t } from "../lib/i18n.js";
-import { unlockSound } from "../lib/beep.js";
+import { beep, unlockSound } from "../lib/beep.js";
 import { SearchInput } from "../ui/index.js";
 import { CameraScanner, useHasCamera } from "./CameraScanner.jsx";
 
@@ -31,7 +31,11 @@ export function SearchBox({ inputRef, onEnter, onEscape, onScan, placeholder = t
     <>
       <SearchInput className={className} inputRef={inputRef} placeholder={placeholder}
         onKeyDown={(e) => {
-          if (e.key === "Enter") { e.preventDefault(); const v = e.currentTarget.value.trim(); e.currentTarget.value = ""; onEnter(v); }
+          if (e.key === "Enter") {
+            e.preventDefault(); const v = e.currentTarget.value.trim(); e.currentTarget.value = "";
+            // сканер (чи введений код): товару немає / немає в наявності — сигнал (onEnter → { ok: false, alert: true })
+            Promise.resolve(onEnter(v)).then((r) => { if (r && !r.ok && r.alert) beep(false); }).catch(() => {});
+          }
           else if (e.key === "Escape") { if (onEscape(e.currentTarget.value)) { e.stopPropagation(); e.currentTarget.value = ""; } }
         }}
         end={canCamera && (

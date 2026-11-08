@@ -107,7 +107,13 @@ export default function StoreSettings({ open, store, tab: initialTab = "main", n
       sub={store?.name} ro={ro} as="form" panelProps={{ onSubmit: submit, noValidate: true }}
       side={
         <SideNav label={t("store.edit")} value={tab} onChange={(key, sub) => { setTab(key); revealSub("#store-edit-modal", sub); }}
-          items={TABS.map(([key, icon, label, , group]) => ({ key, icon, label: t(label), group: t(group), hits: toHits(STORE_HITS[key], isDesktop) }))} />
+          items={TABS.map(([key, icon, label, , group]) => ({ key, icon, label: t(label), group: t(group), hits: toHits(STORE_HITS[key], isDesktop) }))}
+          // видалення магазину — унизу списку вкладок, як «Вийти» в налаштуваннях (а не кнопкою всередині вкладки)
+          foot={store && (
+            <button type="button" className="side-nav__item side-nav__item--danger" data-delete-store title={t("store.delete_hint")} onClick={deleteStore}>
+              <span className="ms">delete</span><span className="side-nav__label">{t("store.delete")}</span>
+            </button>
+          )} />
       }
       footer={hideFooter ? null : (
         <button type="submit" className="btn btn--primary" disabled={busy}><span className="ms">check</span>{t("btn.save_short")}</button>
@@ -121,11 +127,6 @@ export default function StoreSettings({ open, store, tab: initialTab = "main", n
             </PrefGroup>
             <PrefGroup sub="network" title={t("store.network")} boxed={false}>
               <NetworkPick store={store} nets={nets} f={f} bind={bind} onSelect={onSelect} />
-            </PrefGroup>
-            <PrefGroup sub="danger" title={t("store.danger")}>
-              <PrefRow icon="delete" tone="danger" title={t("store.delete")} sub={t("store.delete_hint")}>
-                <button type="button" className="btn btn--danger btn--sm" data-delete-store onClick={deleteStore}>{t("store.delete_short")}</button>
-              </PrefRow>
             </PrefGroup>
           </div>
           <div className="tabs__panel" role="tabpanel" hidden={tab !== "currency"}>

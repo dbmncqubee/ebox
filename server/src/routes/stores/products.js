@@ -66,11 +66,13 @@ async function refine(store, ids, qy) {
   const pf = numOr(qy.price_from), pt = numOr(qy.price_to), df = dayOr(qy.date_from), dt = dayOr(qy.date_to);
   const sort = SORTS.has(qy.sort) ? qy.sort : "";
   const words = String(qy.name || "").toLocaleLowerCase("uk").split(/\s+/).filter(Boolean).slice(0, 10);
-  if (!ids.length || (pf === null && pt === null && !df && !dt && !sort && !words.length)) return ids;
+  // вкладка «Товари» / «Послуги» (послуга — одиниця «посл»); скан артикула шукає по всіх, щоб послуга знаходилась і з вкладки «Товари»
+  const kind = !qy.scan && (qy.kind === "goods" || qy.kind === "services") ? qy.kind : "";
+  if (!ids.length || (pf === null && pt === null && !df && !dt && !sort && !words.length && !kind)) return ids;
   const keep = new Set(ids);
   const rate = Number(store.rate) || 0;
-  const rows = (await db("products").where({ network_id: store.network_id }).select("id", "name", "sale_price", "sale_currency", "created_at"))
-    .filter((r) => keep.has(r.id))
+  const rows = (await db("products").where({ network_id: store.network_id }).select("id", "name", "sale_price", "sale_currency", "created_at", "unit"))
+    .filter((r) => keep.has(r.id) && (!kind || (kind === "services") === (r.unit === "service")))
     .map((r) => ({ id: r.id, name: r.name, price: Number(r.sale_price) * (r.sale_currency === "USD" ? rate : 1), day: kyivDate(parseSql(r.created_at)), at: String(r.created_at) }))
     .filter((r) => (pf === null || r.price >= pf) && (pt === null || r.price <= pt) && (!df || r.day >= df) && (!dt || r.day <= dt)
       && (!words.length || ((n) => words.every((w) => n.includes(w)))(String(r.name || "").toLocaleLowerCase("uk"))));

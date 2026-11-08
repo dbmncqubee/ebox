@@ -21,6 +21,7 @@ import members from "./members.js";
 import tables from "./tables.js";
 import migrate from "./migrate.js";
 import workstations from "./workstations.js";
+import remotePrint from "./remoteprint.js";
 import print from "./print.js";
 import scales from "./scales.js";
 import excise from "./excise.js";
@@ -223,5 +224,5 @@ get("/:storeId/barcode/:sku.png", async (req, res) => {
   res.set({ "Content-Type": "image/png", "Cache-Control": "public, max-age=604800" }).send(png);
 });
 
-router.use("/:storeId", products, variants, sales, stock, suppliers, categories, customers, warehouses, members, tables, migrate, workstations, print, scales, excise, productTable, orders, channels, delivery, offline, apiTokens);
+router.use("/:storeId", products, variants, sales, stock, suppliers, categories, customers, warehouses, members, tables, migrate, workstations, remotePrint, print, scales, excise, productTable, orders, channels, delivery, offline, apiTokens);
 export default router;

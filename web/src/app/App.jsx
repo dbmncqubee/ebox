@@ -13,6 +13,7 @@ import { isDesktop } from "../lib/desktop.js";
 import CloseAsk from "../desktop/CloseAsk.jsx";
 import UpdateNotice from "../desktop/UpdateNotice.jsx";
 import OfflineNotice from "../desktop/OfflineNotice.jsx";
+import { RemotePrintUI } from "../components/print/RemotePrint.jsx";
 
 // Частини, які потрібні не одразу, — окремими файлами: перший екран (магазини, товари, каса) вантажиться швидше,
 // решта підтягується у фоні, щойно сторінка відкрилась (перехід на «Запаси» чи «Звіти» — без очікування).
@@ -111,6 +112,7 @@ export default function App() {
       <Once when={modal.info}><InfoModal /></Once>
       {me?.user && <SubModal />}
       {me?.user && <LiqPayModal />}
+      {me?.user && !isDesktop && <RemotePrintUI />}
       <ConfirmModal />
       {isDesktop && <CloseAsk />}
       <Toasts>{isDesktop && <><OfflineNotice /><UpdateNotice /></>}</Toasts>

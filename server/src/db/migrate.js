@@ -110,6 +110,7 @@ async function assignPlu() {
 // Означення колонки береться з опису таблиці T — виконуємо його, пропускаючи все, крім цієї колонки.
 const ADDED = {
   categories: ["source"],
+  workstations: ["printers", "public_ip", "print_seen"],
   api_tokens: ["token_enc"],
   products: ["uktzed", "excise", "plu", "category_id", "params", "code", "market_price", "market_currency", "promo_scope", "vat"],
   networks: ["named"],

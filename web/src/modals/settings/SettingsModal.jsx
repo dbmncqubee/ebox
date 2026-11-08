@@ -12,7 +12,8 @@ import { desk, deskOS, isDesktop } from "../../lib/desktop.js";
 import { applyTheme, useApp } from "../../app/state.jsx";
 import { Avatar, Brand, Modal, PrefGroup, PrefRow, PrefSwitch, Segmented, Select, SideNav, Spinner, revealSub } from "../../ui/index.js";
 import { SETTINGS_HITS, toHits } from "./search.js";
-import { canDirect, getPrintPrefs, lastReceiptWidth, listPrinters, printDoc, printReceipt, setPrintPrefs } from "../../lib/print.js";
+import { beep, setSoundOn, soundOn, unlockSound } from "../../lib/beep.js";
+import { canDirect, getPrintPrefs, lastReceiptWidth, listPrinters, printDoc, printReceipt, setPrintPrefs, setShareOn, shareOn } from "../../lib/print.js";
 import { labelsPageHtml, labelData, SAMPLE_PRODUCT } from "../../lib/label.js";
 import { defaultLabel, esc, receiptCss, defaultReceipt } from "@shared/print.js";
 import { KepPane, useProfile } from "./AccountSettings.jsx";
@@ -28,6 +29,7 @@ const SECTIONS = [
   ["kep", "key", "profile.tab_kep", "settings.group_user", ["profile.kep_title"], "user"],
   ["billing", "credit_card", "settings.billing", "settings.group_user", ["bill.current", "bill.method", "bill.plans", "bill.history", "bill.add_card"], "user"],
   ["theme", "palette", "settings.look", "settings.group_app", ["settings.theme", "settings.auto", "settings.light", "settings.dark"]],
+  ["sound", "volume_up", "settings.sound", "settings.group_app", ["sound.title", "sound.scan", "sound.scan_hint"]],
   ["print", "print", "settings.print", "settings.group_app", ["dp.receipt", "dp.label", "dp.printer", "dp.mode_direct", "dp.auto_receipt"], "app"],
   ["system", "computer", "settings.system", "settings.group_app",
     ["desk.start_title", "desk.autostart", "desk.start_hidden", "desk.close_title", "desk.close_ask", "desk.close_tray", "desk.close_quit"], "desk"],
@@ -104,10 +106,29 @@ export default function SettingsModal() {
         {show("kep") && <KepPane kep={profile?.kep} onSaved={reloadProfile} />}
         {show("billing") && <BillingPane />}
         {show("theme") && <ThemePane />}
+        {show("sound") && <SoundPane />}
         {show("print") && <PrintPane />}
         {(show("system") || show("about")) && <DesktopPane section={section} openInfo={() => openModal("info", "offer")} />}
       </div>
     </Modal>
+  );
+}
+
+// Звук сканера: товар не знайдено чи його немає в наявності — низький сигнал, сканер камерою — ще й «знайдено».
+// Налаштування цього пристрою (телефон / ПК), не облікового запису: на касі звук потрібен, удома — ні
+function SoundPane() {
+  const [on, setOn] = useState(soundOn);
+  return (
+    <PrefGroup sub="scan" title={t("sound.title")} hint={t("sound.hint")}>
+      <PrefSwitch icon="volume_up" title={t("sound.scan")} sub={t("sound.scan_hint")} checked={on}
+        onChange={(v) => { setOn(v); setSoundOn(v); if (v) { unlockSound(); beep(false); } }} />
+      <PrefRow icon="graphic_eq" title={t("sound.test")} sub={t("sound.test_hint")}>
+        <span className="flex gap-2">
+          <button type="button" className="btn btn--sm" disabled={!on} onClick={() => { unlockSound(); beep(true); }}><span className="ms">check_circle</span>{t("sound.test_ok")}</button>
+          <button type="button" className="btn btn--sm" disabled={!on} onClick={() => { unlockSound(); beep(false); }}><span className="ms">error</span>{t("sound.test_fail")}</button>
+        </span>
+      </PrefRow>
+    </PrefGroup>
   );
 }
 
@@ -234,7 +255,9 @@ function PrintPane() {
   const { toast } = useApp();
   const [p, setP] = useState(null);
   const [printers, setPrinters] = useState([]);
+  const [share, setShare] = useState(shareOn);
   useEffect(() => { getPrintPrefs().then(setP); listPrinters().then(setPrinters); }, []);
+  // етикетка догори дриґом — перевернути на 180° (цей пристрій)
   if (!p) return null;
   const set = async (patch) => setP(await setPrintPrefs(patch));
   const test = async (kind) => {
@@ -294,6 +317,12 @@ function PrintPane() {
         </PrefGroup>
       ))}
       {auto}
+      {/* друк з телефонів і ноутбуків на принтерах цього ПК */}
+      <PrefGroup sub="share" title={t("rp.share_title")} hint={t("rp.share_hint")}>
+        <PrefSwitch icon="print_connect" title={t("rp.share")} checked={share} onChange={(v) => { setShare(v); setShareOn(v); }}
+          sub={!KINDS.some(([k]) => p[k].mode === "direct" && p[k].printer) ? t("rp.share_none") : t("rp.share_list", {
+            list: KINDS.filter(([k]) => p[k].mode === "direct" && p[k].printer).map(([k]) => `${t("dp." + k)}: ${p[k].printer}`).join(" · ") })} />
+      </PrefGroup>
       {templates}
     </>
   );

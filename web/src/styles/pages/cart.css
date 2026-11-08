@@ -107,6 +107,8 @@
   .cart-split__num, .cart-split__badge { @apply sm:hidden; }
   .cart-split__num { @apply text-xs font-semibold whitespace-nowrap nums text-gray-600 dark:text-gray-300; }
   /* на телефоні сусідні кнопки трохи щільніше, щоб усе влізло в рядок */
+  /* вкладки «Товари / Послуги» над списком — на всю ширину, підписи по центру (як вкладки в «Замовленнях») */
+  .pkind { @apply mb-4 w-auto shrink-0 self-stretch; }
   .ptoolbar:has(.cart-split) { @apply max-sm:gap-x-2; & .ptoolbar__end { @apply max-sm:gap-1; } }
   .desk-menu > .desk-menu__open { @apply sm:hidden; &:disabled { @apply cursor-not-allowed opacity-50 hover:bg-transparent; } }
   /* лічильник — на самому візку, щоб не налазив на «Стіл N» */

@@ -5,6 +5,7 @@ import { api } from "../lib/api.js";
 import { useReconnect } from "../lib/net.js";
 import { Outlet } from "react-router-dom";
 import { MobileNav, Sidebar } from "./Sidebar.jsx";
+import { RemotePrintHost } from "../components/print/RemotePrint.jsx";
 
 export const useTitle = (...parts) => {
   useEffect(() => { document.title = [...parts.filter(Boolean), "EBox"].join(" | "); }, [parts.join("|")]); // eslint-disable-line
@@ -36,6 +37,8 @@ export default function Layout() {
     <div className="app">
       <Sidebar store={store} stores={stores} warehouses={warehouses} />
       <MobileNav store={store} stores={stores} warehouses={warehouses} />
+      {/* програма для ПК: віддає принтери каси телефонам і друкує їхні завдання */}
+      <RemotePrintHost stores={stores} />
       <main className="main">
         {/* сторінка ще вантажиться (окремий файл) — бічна панель на місці */}
         <Suspense fallback={null}><Outlet context={{ setStore, setStores, warehouses, reloadWarehouses }} /></Suspense>

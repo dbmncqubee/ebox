@@ -5,6 +5,7 @@ import { api } from "../lib/api.js";
 import { t } from "../lib/i18n.js";
 import { useApp } from "./state.jsx";
 import { useReconnect } from "../lib/net.js";
+import { setPrintStore } from "../lib/remotePrint.js";
 
 export const useStore = () => useOutletContext();
 
@@ -69,6 +70,9 @@ export default function StoreLayout({ via, wh }) {
   useEffect(() => { setCtx(null); reload(); return () => setStore(null); }, [storeId]); // eslint-disable-line
   useReconnect(reload);             // зв'язок повернувся — магазин, склади, права, ПРРО — свіжі
 
+  // друк на принтерах кас (телефон / ноутбук) — для відкритого магазину і з його правами
+  useEffect(() => { if (ctx && !via) setPrintStore({ id: Number(storeId), can: ctx.can }); }, [ctx, storeId, via]);
+  useEffect(() => () => setPrintStore(null), [storeId]);
   const ro = isReadonly(storeId);
   useEffect(() => {
     document.documentElement.classList.toggle("is-readonly", ro);

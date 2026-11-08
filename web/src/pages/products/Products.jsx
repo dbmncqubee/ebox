@@ -28,6 +28,7 @@ import { CameraScanner, useHasCamera } from "../../components/CameraScanner.jsx"
 import { unlockSound } from "../../lib/beep.js";
 
 const VIEW_KEY = "ebox:products-view";
+const KIND_KEY = "ebox:products-kind";   // вкладка «Товари» / «Послуги» (послуга — одиниця «посл»)
 
 // чи можна зараз продавати алкоголь (час — київський; вікно може переходити через північ)
 function alcoholNow(alc) {
@@ -35,6 +36,11 @@ function alcoholNow(alc) {
   const now = new Intl.DateTimeFormat("uk-UA", { timeZone: "Europe/Kyiv", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
   return alc.from < alc.to ? now >= alc.from && now < alc.to : now >= alc.from || now < alc.to;
 }
+
+// схоже на штрихкод / артикул (без пробілів, щонайменше 4 цифри) — не знайшли такого: сигнал «не знайдено»;
+// звичайний пошук за назвою («масло мотул») — без сигналу
+const digits = (v) => (v.match(/\d/g) || []).length;
+const codeLike = (v) => !/\s/.test(v) && digits(v) >= 4;
 
 const toCart = (c) => ({ ...c, price: parseFloat(c.price), stock: parseFloat(c.stock) });
 
@@ -59,6 +65,8 @@ export default function Products() {
   // вигляд списку: таблиця або картки з фото (запам'ятовується на цьому комп'ютері)
   const [view, setView] = useState(() => (local.get(VIEW_KEY) === "cards" ? "cards" : "table"));
   const pickView = (v) => { setView(v); local.set(VIEW_KEY, v); };
+  const [kind, setKind] = useState(() => (local.get(KIND_KEY) === "services" ? "services" : "goods"));
+  const kindRef = useRef(kind);
   const [gallery, setGallery] = useState(null);
   const [info, setInfo] = useState(null);
   // кошик — вікно; кнопка з візком показує, скільки в ньому рядків (порожній — не відкривається)
@@ -96,7 +104,7 @@ export default function Products() {
     list.forEach((r) => { if (r.cart) { catalog.set(r.id, toCart(r.cart)); changed = true; } });
     if (changed) setCatalogVersion((v) => v + 1);
   }, [catalog]);
-  const rowsUrl = (extra) => api.url(`/api/stores/${storeId}/products/rows`, { wh: whParam, ...filtersRef.current, ...extra });
+  const rowsUrl = (extra) => api.url(`/api/stores/${storeId}/products/rows`, { wh: whParam, kind: kindRef.current, ...filtersRef.current, ...extra });
 
   const load = useCallback(async (reset, extra = {}, query = qRef.current) => {
     if (!reset && (loading.current || nextRef.current == null)) return null;
@@ -146,6 +154,7 @@ export default function Products() {
     setQ(""); qRef.current = ""; setFilters(NO_FILTERS); filtersRef.current = NO_FILTERS; setRows([]); setLoaded(false);
     load(true, { meta: 1 }, ""); cats.load();
   }, [storeId, whParam]); // eslint-disable-line
+  const pickKind = (v) => { setKind(v); kindRef.current = v; local.set(KIND_KEY, v); setRows([]); setLoaded(false); load(true); };
   const applyFilters = (f) => { setFilters(f); filtersRef.current = f; setFiltersOpen(false); load(true); };
   useReconnect(() => refreshLoaded({ meta: 1 }));   // зв'язок повернувся — свіжі товари й залишки (з тим самим пошуком і на тому самому місці)
   const loadMore = useCallback(() => load(false), [load]);
@@ -164,12 +173,12 @@ export default function Products() {
     const j = await load(true, value ? { scan: 1 } : {}, value);
     // етикетка ваг — одразу в кошик з вагою (окремим рядком)
     if (j?.scale) {
-      if (j.scale.error) { toast(j.scale.error, "error"); return { ok: false, text: j.scale.error }; }
+      if (j.scale.error) { toast(j.scale.error, "error"); return { ok: false, alert: true, text: j.scale.error }; }
       const r = j.rows.find((x) => x.id === j.scale.id);
-      if (!r) return { ok: false, text: t("scan.not_found", { code: value }) };
+      if (!r) return { ok: false, alert: true, text: t("scan.not_found", { code: value }) };
       if (!canSell) return { ok: true, text: t("scan.found", { name: r.name }) };
-      if (sellLocked) { toast(t("prro.bar_closed"), "error"); return { ok: false, text: t("prro.bar_closed") }; }
-      if (!r.qty_positive) { toast(t("cart.out_of_stock"), "error"); return { ok: false, text: `${r.name}: ${t("cart.out_of_stock")}` }; }
+      if (sellLocked) { toast(t("prro.bar_closed"), "error"); return { ok: false, alert: true, text: t("prro.bar_closed") }; }
+      if (!r.qty_positive) { toast(`${r.name}: ${t("cart.out_of_stock")}`, "error"); return { ok: false, alert: true, text: `${r.name}: ${t("cart.out_of_stock")}` }; }
       if (cart.current?.addLabel(j.scale)) {
         const text = t("scale.added", { name: j.scale.name, qty: fmtQty(j.scale.qty), unit: j.scale.unit });
         toast(text, "success", 2000);
@@ -181,19 +190,23 @@ export default function Products() {
     // (марка — щонайменше 8 символів з цифрами: «АААВ123456» чи цифри штрихкоду; помилка в назві товару маркою не стане)
     if (j && !j.sku_id && !j.rows.length && /\d/.test(value) && value.replace(/\s/g, "").length >= 8 && cart.current?.stampsLeft > 0) {
       const res = cart.current.addStamp(value);
-      if (res?.error) { toast(res.error, "error"); return { ok: false, text: res.error }; }
+      if (res?.error) { toast(res.error, "error"); return { ok: false, alert: true, text: res.error }; }
       if (res) {
         toast(t("excise.stamp_added", res), res.have >= res.need ? "success" : "info", 2500);
         setQ(""); qRef.current = ""; load(true, {}, "");
         return { ok: true, text: t("excise.stamp_added", res) };
       }
-      return { ok: false, text: t("scan.not_found", { code: value }) };
+      return { ok: false, alert: true, text: t("scan.not_found", { code: value }) };
     }
     // штрихкод (точний збіг артикула) — товар одразу в кошик; ваговий — через вікно «Вага»
     const id = j?.sku_id ?? null;
     const r = id ? j.rows.find((x) => x.id === id) : null;
     if (r) return addToCart(r);
-    return { ok: false, text: t("scan.not_found", { code: value }) };
+    // код не знайдено: повідомлення й (у SearchBox / сканері камерою) — низький сигнал
+    // (повний штрихкод — від 8 цифр — без точного збігу; коротший код — лише коли не знайшлося взагалі нічого)
+    const missing = codeLike(value) && (!j?.rows?.length || digits(value) >= 8);
+    if (missing) toast(t("scan.not_found", { code: value }), "error");
+    return { ok: false, alert: missing, text: t("scan.not_found", { code: value }) };
   };
   const onEscape = (value) => {
     if (!value && !qRef.current) return false;
@@ -205,7 +218,7 @@ export default function Products() {
   // → { ok, text } (для сканера камерою); без права продавати — товар лише знайдено
   const addToCart = (r) => {
     if (!canSell) return { ok: true, text: t("scan.found", { name: r.name }) };
-    const fail = (text) => { toast(text, "error"); return { ok: false, text }; };
+    const fail = (text) => { toast(text, "error"); return { ok: false, alert: true, text }; };
     if (sellLocked) return fail(t("prro.bar_closed"));
     if (!r.qty_positive) return fail(`${r.name}: ${t("cart.out_of_stock")}`);
     // алкоголь — лише в дозволені години (налаштування магазину → «Податки»)
@@ -302,11 +315,14 @@ export default function Products() {
       <div className="page-scroll">
         {prroOn && <UnfiscalBar ctx={ctx} onChanged={reload} />}
         {/* без заголовка: де ми — видно в бічній панелі, таблиця починається одразу під панеллю кнопок */}
+        {/* як вкладки в «Замовленнях»: товари чи послуги */}
+        <Segmented name="products-kind" value={kind} onChange={pickKind} ariaLabel={t("pkind.title")} className="pkind"
+          options={[{ value: "goods", icon: "inventory_2", label: t("pkind.goods") }, { value: "services", icon: "handyman", label: t("pkind.services") }]} />
         <FilterChips value={filters} cats={cats} onChange={applyFilters} />
         <h1 className="sr-only">{whView ? wh?.name : `${t("nav.products")} · ${ctx.store.name}`}</h1>
         {/* список — окремий компонент: відкрити/сховати кошик чи інше вікно не перемальовує сотні рядків */}
         <ProductList rows={rows} view={view} look={ctx.store.table} hasCodes={!!ctx.store.has_codes} canSell={canSell} catInfo={hasCats ? catInfo : null} catOn={cat} sellLocked={sellLocked} canCost={canCost}
-          flash={flash} loaded={loaded} q={q || (filterCount(filters) ? "1" : "")} listKey={`${q}|${JSON.stringify(filters)}`} hasNext={next != null} onMore={loadMore} act={act} />
+          flash={flash} loaded={loaded} q={q || (filterCount(filters) ? "1" : "")} listKey={`${kind}|${q}|${JSON.stringify(filters)}`} hasNext={next != null} onMore={loadMore} act={act} />
       </div>
 
       {/* телефон: каса однією рукою — сканер і кошик плаваючими кнопками над нижньою панеллю */}
@@ -317,9 +333,9 @@ export default function Products() {
               onClick={() => { unlockSound(); setCamera(true); }}><span className="ms">barcode_scanner</span></button>
           )}
           <button type="button" className="sell-dock__btn sell-dock__btn--cart" data-modal-open="cart-modal" disabled={sellLocked}
-            aria-label={sellLocked ? t("prro.bar_closed") : t("cart.show_desk", { n: cartInfo.desk })} onClick={() => setCartOpen(true)}>
-            <span className="ms">shopping_cart</span><span>{t("desk.word")} {cartInfo.desk}</span>
-            {cartInfo.n > 0 && <span className="sell-dock__count" data-cart-badge>{cartInfo.n > 99 ? "99+" : cartInfo.n}</span>}
+            aria-label={sellLocked ? t("prro.bar_closed") : t("cart.show_desk", { n: cartInfo.desk })} title={t("cart.show_desk", { n: cartInfo.desk })} onClick={() => setCartOpen(true)}>
+            <span className="ms">shopping_cart</span>
+            {cartInfo.n > 0 && <span className="cart-btn__badge" data-cart-badge>{cartInfo.n > 99 ? "99+" : cartInfo.n}</span>}
           </button>
         </div>
       )}

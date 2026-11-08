@@ -14,7 +14,7 @@ const ICONS = {
   sale: "point_of_sale", "ws.create": "add_to_queue", "ws.delete": "remove_from_queue",
   "ws.bind": "computer", "ws.unbind": "desktop_access_disabled", return: "assignment_return",
   "member.add": "person_add", "member.perms": "admin_panel_settings", "member.remove": "person_remove",
-  "label.print": "print", "receipt.print": "receipt_long", "print.template": "label", "print.receipt": "receipt",
+  "label.print": "print", "receipt.print": "receipt_long", "print.remote": "print_connect", "print.template": "label", "print.receipt": "receipt",
   "store.joined": "hub", "store.left": "hub",
   "product.replace": "sync_alt", "product.sku_moved": "tag",
   "warehouse.add": "warehouse", "warehouse.edit": "warehouse", "warehouse.delete": "warehouse",

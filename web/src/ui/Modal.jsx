@@ -5,6 +5,8 @@ import { t } from "../lib/i18n.js";
 import { norm } from "../lib/format.js";
 import { useApp, reduceMotion } from "../app/state.jsx";
 import { SearchInput } from "./fields.jsx";
+import { usePhone } from "../lib/phone.js";
+import { EmptyNote } from "./feedback.jsx";
 
 // --- Поки відкрите вікно, сторінка за ним не прокручується (на телефоні — уся сторінка) ---
 const scroller = () => document.querySelector(".page-scroll") || document.scrollingElement;
@@ -112,11 +114,16 @@ export function Modal({ open, onClose, id, className = "", title, titleId, sub, 
 // done — пройдений крок (номер замінюється галочкою).
 // hits: [{ label, sub, keywords }] — що є всередині вкладки: пошук знаходить і їх, показує під вкладкою,
 //   клік — onChange(key, sub): відкрити вкладку й прокрутити до блоку data-sub (revealSub).
-// head / foot — блок угорі (картка користувача) і внизу (вихід). На телефоні — рядок «таблеток» під шапкою.
+// head / foot — блок угорі (картка користувача) і внизу (вихід).
+// Телефон: замість рядка вкладок, який треба гортати вбік, — одна кнопка «поточна вкладка ▾» (з номером «3 / 13»);
+// натиснули — знизу виїжджає список усіх вкладок з групами й пошуком, а в самому низу — foot («Вийти», «Видалити магазин»).
+// 3 вкладки й менше — «таблетки» в рядок, як були.
 // кожне слово запиту має бути в тексті (порядок не важливий): «етик конс» знайде «Конструктор етикеток»
 const hasAll = (words, text) => { const s = norm(text); return words.every((w) => s.includes(w)); };
 export function SideNav({ items, value, onChange, label, head, foot, search = true }) {
   const [q, setQ] = useState("");
+  const phone = usePhone();
+  const [pick, setPick] = useState(false);
   const list = useRef(null);
   const words = norm(q.trim()).split(/\s+/).filter(Boolean);
   const shown = !words.length ? items : items.map((it) => {
@@ -148,6 +155,48 @@ export function SideNav({ items, value, onChange, label, head, foot, search = tr
   };
   const roving = shown.some((x) => x.key === value) ? value : shown[0]?.key;
   let group;
+  if (phone && items.length > 3) {
+    const at = Math.max(0, items.findIndex((it) => it.key === value));
+    const cur = items[at] || {};
+    const choose = (key, sub) => { setPick(false); setQ(""); onChange(key, sub); };
+    const mark = (it) => (it.num != null ? <span className="side-nav__num">{it.done ? <span className="ms">check</span> : it.num}</span> : <span className="ms">{it.icon}</span>);
+    let g2;
+    return (
+      <aside className="modal__side modal__side--pick">
+        <button type="button" className="side-pick" aria-haspopup="dialog" aria-expanded={pick} onClick={() => setPick(true)}>
+          {mark(cur)}
+          <span className="side-pick__label">{cur.label}</span>
+          <span className="side-pick__count">{at + 1} / {items.length}</span>
+          <span className="ms side-pick__chev">expand_more</span>
+        </button>
+        <Modal open={pick} onClose={() => { setPick(false); setQ(""); }} className="modal--sheet side-sheet" title={label}>
+          {search && <SearchInput placeholder={t("side.search")} value={q} onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { e.preventDefault(); choose(shown[0].key, shown[0].found?.[0]?.sub); } }} />}
+          <div className="side-sheet__list" role="list">
+            {shown.map((it) => {
+              const g = it.group;
+              const headEl = g && g !== g2 ? <p key={`g-${g}`} className="side-sheet__group">{g}</p> : null;
+              g2 = g;
+              return [headEl,
+                <button key={it.key} type="button" className={`side-sheet__item${it.key === value ? " is-active" : ""}`} aria-current={it.key === value ? "true" : undefined}
+                  onClick={() => choose(it.key)}>
+                  {mark(it)}<span className="side-sheet__label">{it.label}</span>
+                  {it.key === value && <span className="ms side-sheet__check">check</span>}
+                </button>,
+                ...(it.found || []).map((h) => (
+                  <button key={`${it.key}-${h.label}`} type="button" className="side-sheet__item side-sheet__item--hit" onClick={() => choose(it.key, h.sub)}>
+                    <span className="ms">subdirectory_arrow_right</span><span className="side-sheet__label">{h.label}</span>
+                  </button>
+                ))];
+            })}
+            {!shown.length && <EmptyNote icon="search_off">{t("search.nothing")}</EmptyNote>}
+          </div>
+          {/* «Вийти», «Видалити магазин» — у самому низу списку вкладок, окремо від них */}
+          {foot && <div className="side-sheet__foot" onClickCapture={() => setPick(false)}>{foot}</div>}
+        </Modal>
+      </aside>
+    );
+  }
   return (
     <aside className="modal__side">
       {head}

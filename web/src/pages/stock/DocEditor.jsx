@@ -9,6 +9,7 @@ import { DataTable, ItemCell, actColumn } from "../../ui/DataTable.jsx";
 import { ProductModal, CURRENCIES } from "../products/ProductModal.jsx";
 import { useSuppliers } from "./SupplierModal.jsx";
 import { useProductFind, FindResults } from "../../components/ProductFind.jsx";
+import { beep } from "../../lib/beep.js";
 
 const fix = (n) => String(Math.round(n * 1000) / 1000);
 // ---------- Новий документ (як у Checkbox: дані документа зверху, під ними поле пошуку, далі рядки товарів) ----------
@@ -191,7 +192,11 @@ function RowSearch({ storeId, whId, value, autofocus, canCreate, onChange, onPic
     const exact = list.find((p) => p.sku === v);
     if (exact) pick(exact, true);
     else if (list.length) pick(list[fresh ? active : 0], true);
-    else if (canCreate) create();
+    else {
+      // відскановано штрихкод, а такого товару немає — низький сигнал (вимикається в «Налаштування» → «Звук»)
+      if (/^d{4,}$/.test(v)) beep(false);
+      if (canCreate) create();
+    }
   };
   const isCode = /^\d{4,}$/.test(value.trim());
   return (

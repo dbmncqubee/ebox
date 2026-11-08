@@ -78,10 +78,12 @@ export default function LabelModal({ target, onClose, storeId, shop, scale }) {
     const n = clamp(parseInt(copies, 10) || 1, 1, 999);
     api.post(`/api/stores/${storeId}/log`, { action: "label.print", params: { name: hasW ? `${product.name} — ${weight.replace(".", ",")} ${product.unit}` : product.name, copies: n } });
     await fontReady(tpl.font);       // текст підганяється під розмір справжнім шрифтом
-    const r = await printDoc("label", labelsPageHtml(tpl, item, n), { ...labelPageSize(tpl), dir: tpl.dir });
-    if (!r.ok) toast(t("print.failed", { reason: r.error || "" }), "error");
-    else if (hasW) { setWeight(""); setCopies("1"); }        // наступний пакет — одразу нова вага
-    focusCopies();
+    const r = await printDoc("label", labelsPageHtml(tpl, item, n), { ...labelPageSize(tpl), dir: tpl.dir, copies: n, title: product.name });
+    // надіслали на друк (Enter чи кнопка) — вікно закривається само; помилка — лишаємось, щоб спробувати ще раз
+    if (!r.ok) { toast(t("print.failed", { reason: r.error || "" }), "error"); focusCopies(); return; }
+    if (r.cancelled) { focusCopies(); return; }              // закрили вибір принтера — нічого не друкували
+    if (hasW) { setWeight(""); setCopies("1"); }
+    onClose();
   };
   const onKey = (e) => {
     if (e.key !== "Enter" || e.target.closest("button")) return;

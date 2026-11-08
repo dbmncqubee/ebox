@@ -52,8 +52,13 @@ export function FiltersModal({ open, value, cats, onApply, onClose }) {
         <div className="field">
           <span className="field__label">{t("flt.date")}</span>
           <div className="flt-pair">
-            <TextField type="date" aria-label={t("flt.date_from")} value={f.date_from} onChange={set("date_from")} />
-            <TextField type="date" aria-label={t("flt.date_to")} value={f.date_to} onChange={set("date_to")} />
+            {/* підпис «від / до» — усередині поля й видно завжди (порожнє поле дати на iPhone не показує нічого) */}
+            {[["date_from", "flt.from", "flt.date_from"], ["date_to", "flt.to", "flt.date_to"]].map(([k, cap, aria]) => (
+              <label key={k} className="price-input flt-date">
+                <span className="flt-date__cap">{t(cap)}</span>
+                <input className="price-input__field" type="date" aria-label={t(aria)} value={f[k]} onChange={(e) => set(k)(e.target.value)} />
+              </label>
+            ))}
           </div>
         </div>
       </div>

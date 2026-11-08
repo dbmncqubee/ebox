@@ -263,6 +263,11 @@ T.workstations = (t) => {
   dt(t, "bound_at").nullable();
   dt(t, "last_seen").nullable();
   dt(t, "created_at").notNullable();
+  // друк з телефонів / ноутбуків через цю касу: принтери, які ПК віддає ({receipt, label} → {name, label}; null — не віддає),
+  // зовнішній IP (та сама мережа = той самий IP) і коли ПК востаннє забирав завдання
+  t.text("printers").nullable();
+  t.string("public_ip", 64).nullable();
+  dt(t, "print_seen").nullable();
   t.index("store_id");
 };
 T.prro_shifts = (t) => {
@@ -691,7 +696,24 @@ T.order_events = (t) => {
 };
 
 // Порядок має значення (зовнішні ключі)
+// Завдання друку з телефона / ноутбука на принтер каси (ПК з програмою EBox у тій самій мережі)
+T.print_jobs = (t) => {
+  t.increments("id");
+  t.integer("store_id").unsigned().notNullable().references("stores.id").onDelete("CASCADE");
+  t.integer("workstation_id").unsigned().notNullable().references("workstations.id").onDelete("CASCADE");
+  t.integer("user_id").unsigned().nullable();
+  t.string("kind", 10).notNullable();                 // receipt | label
+  t.string("printer", 200).notNullable();
+  t.string("title", 200).notNullable();
+  t.text("html", "mediumtext").notNullable();
+  t.text("opts").notNullable();                       // {width, height, dir, copies}
+  t.string("status", 12).notNullable();               // queued → printing → done | error
+  t.string("error", 300).nullable();
+  dt(t, "created_at").notNullable();
+  dt(t, "done_at").nullable();
+  t.index(["workstation_id", "status"]);
+};
 export const ORDER = ["users", "user_sessions", "networks", "stores", "warehouses", "store_warehouses", "categories", "products", "product_categories", "variant_groups", "product_variants",
   "recipe_items", "stock", "product_photos", "suppliers", "product_supplier_links", "stock_documents", "stock_document_lines", "customers", "workstations", "prro_shifts", "receipts", "bonus_entries",
   "store_members", "activity_log", "prro_settings", "fiscal_docs", "prro_keys", "print_templates", "print_defaults", "subscriptions", "billing_payments",
-  "channel_accounts", "category_links", "channel_offers", "channel_exports", "orders", "order_lines", "order_events", "np_settings", "offline_ops", "api_tokens"];
+  "channel_accounts", "category_links", "channel_offers", "channel_exports", "orders", "order_lines", "order_events", "np_settings", "offline_ops", "api_tokens", "print_jobs"];

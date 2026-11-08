@@ -1,0 +1,89 @@
+// Друк на принтерах кас (lib/remotePrint.js):
+//  RemotePrintUI — на телефоні / ноутбуці: вікно «На якому принтері друкувати?» (коли кас із принтером кілька) і повідомлення;
+//  RemotePrintHost — у програмі для ПК: віддає принтери цієї каси й друкує завдання, що надходять з телефонів.
+import { useEffect, useRef, useState } from "react";
+import { api } from "../../lib/api.js";
+import { t } from "../../lib/i18n.js";
+import { desk, deskApi, isDesktop } from "../../lib/desktop.js";
+import { getPrintPrefs, listPrinters, shareOn } from "../../lib/print.js";
+import { expand, registerRemoteUI } from "../../lib/remotePrint.js";
+import { useApp } from "../../app/state.jsx";
+import { Modal } from "../../ui/index.js";
+
+export function RemotePrintUI() {
+  const { toast } = useApp();
+  const [ask, setAsk] = useState(null);             // { kind, items, sel, resolve }
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  useEffect(() => registerRemoteUI({
+    pick: (kind, items, last) => new Promise((resolve) => {
+      const sel = items.find((p) => `${p.ws_id}|${p.printer}` === last) || items[0];
+      setAsk({ kind, items, sel, resolve });
+    }),
+    toast: (...a) => toastRef.current(...a),
+  }), []);
+  const done = (v) => { ask?.resolve(v); setAsk(null); };
+  const icon = ask?.kind === "label" ? "label" : "receipt_long";
+  return (
+    <Modal open={!!ask} onClose={() => done(undefined)} id="remote-print-modal" className="modal--sm" title={t(ask?.kind === "label" ? "rp.pick_label" : "rp.pick_receipt")}
+      footer={<>
+        <button type="button" className="btn btn--text" onClick={() => done(null)}><span className="ms">open_in_browser</span>{t("rp.browser")}</button>
+        <button type="button" className="btn btn--primary" data-autofocus onClick={() => done(ask.sel)}><span className="ms">print</span>{t("label.print_btn")}</button>
+      </>}>
+      {ask && (
+        <div className="pick-list" role="radiogroup" aria-label={t("rp.pick_receipt")}>
+          {ask.items.map((p) => (
+            <label key={`${p.ws_id}|${p.printer}`} className="pick-row">
+              <input type="radio" name="rp-printer" checked={p === ask.sel} onChange={() => setAsk((a) => ({ ...a, sel: p }))} />
+              <span className="ms">{icon}</span>
+              <span className="pick-row__body"><b>{p.label}</b><i>{p.ws_name}</i></span>
+              <span className="ms pick-row__check" aria-hidden="true">check_circle</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+// Програма для ПК: для кожного магазину, де цей ПК — каса, раз на 3 с — «ось мої принтери, є завдання?»;
+// друкує завдання без вікна на тому принтері, що вибрав телефон, і повідомляє результат.
+// Віддавати принтери не можна / вимкнено — раз на 30 с, щоб телефони перестали їх бачити.
+export function RemotePrintHost({ stores }) {
+  const ids = (stores || []).map((s) => s.id).join();
+  useEffect(() => {
+    if (!isDesktop || !desk?.print || !ids) return undefined;
+    let alive = true, timer = 0, names = { at: 0, list: [] };
+    const tick = async () => {
+      let on = false;
+      try {
+        if (Date.now() - names.at > 60000) names = { at: Date.now(), list: await listPrinters() };
+        const prefs = await getPrintPrefs();
+        const pr = (k) => (prefs[k]?.mode === "direct" && prefs[k].printer
+          ? { name: prefs[k].printer, label: names.list.find((p) => p.name === prefs[k].printer)?.label || prefs[k].printer } : null);
+        const printers = { receipt: pr("receipt"), label: pr("label") };
+        on = shareOn() && !!(printers.receipt || printers.label);
+        for (const id of ids.split(",")) {
+          const b = await deskApi.binding(id);
+          if (!b || !alive) continue;
+          const base = `/api/stores/${id}/workstations/${b.workstation_id}`;
+          const r = await api.post(`${base}/print-poll`, { token: b.token, share: on, printers }).catch(() => null);
+          for (const job of r?.jobs || []) {
+            const o = job.opts || {};
+            let res;
+            // етикетка догори дриґом на цьому принтері — перевертає каса (налаштування її принтера)
+            const page = expand(job.html, o.copies);
+            try { res = await desk.print(page, { width: o.width, height: o.height, dir: o.dir, silent: true, printer: job.printer }); }
+            catch (e) { res = { ok: false, error: e.message }; }
+            const ok = !(res && typeof res === "object" && "ok" in res) || res.ok;
+            await api.post(`${base}/print-jobs/${job.id}/done`, { token: b.token, ok, error: res?.error || "" }).catch(() => {});
+          }
+        }
+      } catch { /* немає зв'язку — спробуємо наступного разу */ }
+      if (alive) timer = setTimeout(tick, on ? 3000 : 30000);
+    };
+    tick();
+    return () => { alive = false; clearTimeout(timer); };
+  }, [ids]);
+  return null;
+}

@@ -1,5 +1,10 @@
 // Звуки сканера: удача — короткий подвійний високий сигнал, невдача — низький «бззз». Без файлів (Web Audio).
 // unlockSound() — викликати з натискання (кнопка «камера»): iPhone дозволяє звук лише після дії людини.
+// Звук можна вимкнути: «Налаштування» → «Звук» (на цьому пристрої, localStorage); вібрація на телефоні лишається.
+import { local } from "./storage.js";
+const KEY = "ebox:scan-sound";
+export const soundOn = () => local.get(KEY) !== "0";
+export const setSoundOn = (on) => local.set(KEY, on ? null : "0");
 let ctx = null;
 export function unlockSound() {
   try {
@@ -23,8 +28,8 @@ function tone(freq, start, dur, type = "sine", gain = 0.22) {
 }
 
 export function beep(ok) {
-  if (!ctx) unlockSound();
-  if (ctx) {
+  if (soundOn() && !ctx) unlockSound();
+  if (soundOn() && ctx) {
     if (ok) { tone(1568, 0, 0.07); tone(2093, 0.085, 0.09); }
     else { tone(196, 0, 0.16, "square", 0.12); tone(156, 0.2, 0.22, "square", 0.12); }
   }

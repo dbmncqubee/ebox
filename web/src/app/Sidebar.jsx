@@ -148,7 +148,7 @@ function SidebarTree({ store, stores, warehouses }) {
 }
 
 // ---------- Телефон: нижня панель (до 4 головних розділів + «Меню») і меню знизу з рештою ----------
-// Підписи під значками — завжди: працівники з телефона мають бачити, куди натискають.
+// Пункти — квадратні кнопки-значки без підпису (підпис — у title і для читалок), як у згорнутій бічній панелі.
 function TabItem({ to, icon, label, active, count, onClick }) {
   const inner = (
     <>
@@ -158,8 +158,8 @@ function TabItem({ to, icon, label, active, count, onClick }) {
   );
   const cls = `mnav__item${active ? " is-active" : ""}`;
   return to
-    ? <Link to={to} className={cls} aria-current={active ? "page" : undefined}>{inner}</Link>
-    : <button type="button" className={cls} aria-expanded={active} onClick={onClick}>{inner}</button>;
+    ? <Link to={to} className={cls} title={label} aria-current={active ? "page" : undefined}>{inner}</Link>
+    : <button type="button" className={cls} title={label} aria-expanded={active} onClick={onClick}>{inner}</button>;
 }
 function SheetItem({ to, icon, label, active, count, onClick, sub }) {
   const body = (
@@ -187,7 +187,7 @@ export function MobileNav({ store, stores, warehouses }) {
   const whs = warehouses?.warehouses || [];
   const hasWh = !!warehouses?.networks?.length;
   const sections = store ? [
-    { key: "products", to: base, icon: "inventory_2", label: t("nav.products"), on: path === base, show: true },
+    { key: "products", to: base, icon: "inventory_2", label: t("nav.products_short"), on: path === base, show: true },
     { key: "orders", to: `${base}/orders`, icon: "shopping_cart_checkout", label: t("nav.orders"), on: path === `${base}/orders`, show: can.orders, count: store.orders_new },
     { key: "customers", to: `${base}/customers`, icon: "group", label: t("nav.customers"), on: path === `${base}/customers`, show: can.customers },
     { key: "reports", to: `${base}/reports`, icon: "receipt_long", label: t("nav.reports"), on: path === `${base}/reports`, show: can.reports || can.returns },

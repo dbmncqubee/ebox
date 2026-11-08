@@ -141,6 +141,8 @@
   .rcd__size { @apply flex min-w-48 flex-1 items-center gap-2 text-xs fg-muted; & input { @apply min-w-0 flex-1 accent-clay-600; } }
 
   /* Превью чека */
-  .receipt-stage { @apply flex max-h-[min(62vh,--spacing(160))] justify-center overflow-auto overscroll-contain inset-box p-6; }
-  .receipt-paper { @apply h-fit shadow-lg; zoom: 1.3; }
+  /* вбік не гортається: ширину стрічки підганяє Receipt.jsx (zoom), гортається лише вгору-вниз */
+  .receipt-stage { @apply flex max-h-[min(62vh,--spacing(160))] justify-center overflow-x-hidden overflow-y-auto overscroll-contain inset-box p-6; }
+  /* стрічка — рівно посередині превʼю (m-auto у flex: і коли вона нижча, і коли вища за вікно — не обрізається) */
+  .receipt-paper { @apply m-auto h-fit shrink-0 shadow-lg; zoom: 1.3; }
 }

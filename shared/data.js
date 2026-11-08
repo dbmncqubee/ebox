@@ -13,6 +13,8 @@ export const PERM_GROUPS = [
   ["prro", ["shift", "service_cash", "fiscal_choice"]],
   // каси магазину: прив'язка комп'ютера з програмою EBox, банківські термінали
   ["tills", ["till_bind", "tills_manage"]],
+  // друк з телефона / ноутбука на принтерах кас (ПК з програмою EBox у тій самій мережі)
+  ["print", ["print_remote"]],
   // замовлення з майданчиків (Prom…): перегляд і обробка замовлень свого магазину
   ["orders", ["orders"]],
 ];
@@ -34,10 +36,10 @@ export const PERM_DEPENDS = {
 
 // Готові шаблони: [ключ, іконка, дії]
 export const PERM_PRESETS = [
-  ["cashier", "point_of_sale", ["sell", "bonus_spend", "shift", "till_bind"]],
+  ["cashier", "point_of_sale", ["sell", "bonus_spend", "shift", "till_bind", "print_remote"]],
   ["senior_cashier", "badge", ["sell", "sell_discount", "bonus_spend", "returns", "reports", "shift", "service_cash",
-    "customers", "customer_add", "customer_edit", "till_bind"]],
-  ["merchandiser", "inventory", ["product_add", "product_edit", "product_delete", "see_cost", "product_export", "product_import", "warehouses",
+    "customers", "customer_add", "customer_edit", "till_bind", "print_remote"]],
+  ["merchandiser", "inventory", ["print_remote", "product_add", "product_edit", "product_delete", "see_cost", "product_export", "product_import", "warehouses",
     "stock_docs", "stock_income", "stock_writeoff", "stock_inventory"]],
   ["accountant", "calculate", ["see_cost", "product_export", "reports", "customers", "warehouses", "stock_docs"]],
   ["online", "local_shipping", ["orders", "sell", "returns", "stock_docs", "stock_writeoff"]],

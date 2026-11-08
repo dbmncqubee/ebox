@@ -4,6 +4,7 @@
 // Сторінка збирається рівно під свій розмір (@page), тож у вікні друку лишається обрати принтер.
 import { desk } from "./desktop.js";
 import { local } from "./storage.js";
+import { remotePrint } from "./remotePrint.js";
 
 export const canDirect = !!desk?.printers;               // програма вміє друкувати без вікна й знає принтери
 const KEY = "ebox:print";
@@ -22,18 +23,30 @@ export async function setPrintPrefs(patch) {
   local.setJson(KEY, next);
   return next;
 }
+// перемикач «Перевернути етикетку» прибрано: напрямок задає лише шаблон («Напрямок друку»); старе збережене — стираємо
+local.set("ebox:label-flip-printers", null); local.set("ebox:label-flip", null);
 export const listPrinters = () => (canDirect ? desk.printers().catch(() => []) : Promise.resolve([]));
 
-// kind — receipt | label; size — {width, height} у мм (height не задано — за вмістом). → Promise<{ok, error?}>
+// kind — receipt | label; size — {width, height, dir, copies, title} у мм (height не задано — за вмістом). → Promise<{ok, error?}>
+// Телефон / ноутбук без програми: є принтер каси в цій мережі (право «print_remote») — друкуємо на ньому, інакше вікно браузера
 export async function printDoc(kind, html, size = {}) {
   const p = (await getPrintPrefs())[kind] || {};
   if (desk?.print) {
+    const { title: _t, copies: _c, ...opts } = size;
     const direct = canDirect && p.mode === "direct";
-    const r = await desk.print(html, { ...size, silent: direct, printer: direct ? p.printer : "" });
+    const r = await desk.print(html, { ...opts, silent: direct, printer: direct ? p.printer : "" });
     return r && typeof r === "object" && "ok" in r ? r : { ok: true };
   }
+  const remote = await remotePrint(kind, html, size).catch(() => null);
+  if (remote) return remote;
   return browserPrint(html);
 }
+
+// ПК-каса віддає свої принтери (чеків і етикеток, обрані вище в режимі «одразу на принтер») телефонам і ноутбукам
+// у тій самій мережі — налаштування цього ПК
+const SHARE = "ebox:print-share";
+export const shareOn = () => local.get(SHARE) !== "0";
+export const setShareOn = (on) => local.set(SHARE, on ? null : "0");
 
 function browserPrint(html) {
   return new Promise((resolve) => {
@@ -63,8 +76,8 @@ const receiptWidth = (html) => Number(/data-width="([\d.]+)"/.exec(html)?.[1]) |
 const RW = "ebox:receipt-width";
 export const lastReceiptWidth = () => Number(local.json(RW, 58)) || 58;
 export const rememberReceiptWidth = (w) => { if (Number(w) > 0) local.setJson(RW, Number(w)); };
-export const printReceipt = (html) => {
+export const printReceipt = (html, title) => {
   const w = receiptWidth(html);
   rememberReceiptWidth(w);
-  return printDoc("receipt", pageHtml(html, `@page{size:${w}mm auto;margin:0}`), { width: w });
+  return printDoc("receipt", pageHtml(html, `@page{size:${w}mm auto;margin:0}`), { width: w, title });
 };
