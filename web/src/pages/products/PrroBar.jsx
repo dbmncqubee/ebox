@@ -1,5 +1,7 @@
 // Каса над таблицею товарів: смуга зміни (відкрити / готівка / X-звіт / закрити), невідправлені чеки, вікна каси.
 import { useState } from "react";
+import { money } from "../../lib/format.js";
+import { usePhone } from "../../lib/phone.js";
 import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { useApp } from "../../app/state.jsx";
@@ -12,6 +14,8 @@ export function ShiftBar({ ctx, onChanged, onReceipt, onCash, onTotals }) {
   const base = `/api/stores/${ctx.store.id}/prro`;
   const state = sh && !sh.stale ? "open" : sh ? "stale" : "closed";
   const canShift = ctx.can.shift, canCash = ctx.can.service_cash;
+  const phone = usePhone();
+  const [menu, setMenu] = useState(false);          // телефон: дії зміни — вікном знизу
   // запит до податкової може йти кілька секунд — не даємо натиснути двічі
   const act = async (path) => {
     setBusy(true);
@@ -21,6 +25,37 @@ export function ShiftBar({ ctx, onChanged, onReceipt, onCash, onTotals }) {
     onChanged?.();
     if (d.doc_url) onReceipt?.(d.doc_url);
   };
+  const closeShift = () => confirm({ title: t("prro.close_shift"), text: t("prro.close_confirm"), okLabel: t("prro.close_shift"), icon: "lock",
+    onOk: () => { closeConfirm(); act("shift/close"); } });
+  const cash = sh && sh.cash != null ? money(sh.cash) : null;
+  // Телефон, зміна відкрита: один рядок «Зміна відкрита · у касі N ₴» і кнопка «Зміна» → вікно з великими діями
+  if (phone && sh) {
+    const run = (fn) => () => { setMenu(false); fn(); };
+    return (
+      <>
+        <div className={`shift-bar shift-bar--compact shift-bar--${state}${p.testing ? " shift-bar--test" : ""}`}>
+          <span className="shift-bar__status">
+            <span className="shift-bar__dot" aria-hidden="true"></span>
+            <span className="shift-bar__lines">
+              <span className="shift-bar__title">{state === "stale" ? t("prro.stale") : t("prro.bar_open_short")}</span>
+              {cash && <span className="shift-bar__cash">{t("prro.in_drawer", { value: cash })}</span>}
+            </span>
+          </span>
+          {canShift && <button className="btn btn--sm shift-bar__menu" type="button" disabled={busy} onClick={() => setMenu(true)}><span className="ms">tune</span>{t("prro.shift_word")}</button>}
+        </div>
+        <Modal open={menu} onClose={() => setMenu(false)} id="shift-menu" className="modal--sm" title={t("prro.shift_word")}
+          sub={t("prro.bar_open", { time: sh.opened, name: sh.opened_by || "—" })}>
+          <div className="shift-menu">
+            {cash && <p className="shift-menu__cash"><span>{t("prro.in_drawer_title")}</span><b>{cash}</b></p>}
+            {p.testing && <p className="shift-bar__test"><span className="ms">science</span>{t("prro.test_label")}</p>}
+            {canCash && !sh.stale && <button type="button" className="shift-menu__btn" onClick={run(onCash)}><span className="ms">payments</span>{t("prro.cash_menu")}</button>}
+            <button type="button" className="shift-menu__btn" onClick={run(onTotals)}><span className="ms">summarize</span>{t("prro.x_report")}</button>
+            <button type="button" className={`shift-menu__btn${sh.stale ? " is-primary" : " is-danger"}`} onClick={run(closeShift)}><span className="ms">lock</span>{t("prro.close_shift")}</button>
+          </div>
+        </Modal>
+      </>
+    );
+  }
   return (
     <div className={`shift-bar shift-bar--${state}${p.testing ? " shift-bar--test" : ""}`}>
       <span className="shift-bar__status">
@@ -28,6 +63,7 @@ export function ShiftBar({ ctx, onChanged, onReceipt, onCash, onTotals }) {
         <span className="shift-bar__title">
           {state === "closed" ? t("prro.bar_closed") : state === "stale" ? t("prro.stale") : t("prro.bar_open", { time: sh.opened, name: sh.opened_by || "—" })}
         </span>
+        {cash && <span className="shift-bar__cash">{t("prro.in_drawer", { value: cash })}</span>}
         {state !== "closed" && sh.signer_name && <span className="shift-bar__sub" title={t("prro.bar_signer", { name: sh.signer_name })}>{t("prro.bar_signer", { name: sh.signer_name })}</span>}
         {p.testing && <span className="shift-bar__test" title={t("prro.test_banner_short")}><span className="ms">science</span>{t("prro.test_label")}</span>}
       </span>
@@ -40,8 +76,7 @@ export function ShiftBar({ ctx, onChanged, onReceipt, onCash, onTotals }) {
               {canCash && !sh.stale && <button className="btn" type="button" data-modal-open="prro-cash-modal" onClick={onCash}><span className="ms">payments</span>{t("prro.cash_btn")}</button>}
               <button className="btn" type="button" onClick={onTotals}><span className="ms">summarize</span>{t("prro.x_report")}</button>
               <button className={`btn ${sh.stale ? "btn--primary" : "btn--ghost"}`} type="button" disabled={busy}
-                onClick={() => confirm({ title: t("prro.close_shift"), text: t("prro.close_confirm"), okLabel: t("prro.close_shift"), icon: "lock",
-                  onOk: () => { closeConfirm(); act("shift/close"); } })}><span className="ms">lock</span>{t("prro.close_shift")}</button>
+                onClick={closeShift}><span className="ms">lock</span>{t("prro.close_shift")}</button>
             </>
           )}
         </span>

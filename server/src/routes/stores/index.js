@@ -3,7 +3,7 @@ import { db, insert, nowSql, bool } from "../../db.js";
 import { namedRouter, getStore, requireUser, fail, invalid, formErrors, textRule } from "../../lib/http.js";
 import { t } from "../../lib/i18n.js";
 import { Store, userStores } from "../../lib/model.js";
-import { D, num } from "../../lib/money.js";
+import { D, ZERO, num } from "../../lib/money.js";
 import { nbuRate } from "../../lib/currency.js";
 import { kyiv, kyivDate, kyivToday } from "../../lib/time.js";
 import { buildPng } from "../../lib/barcode.js";
@@ -191,12 +191,24 @@ get("/:storeId/ctx", async (req, res) => {
   const can = store.canMap(user);
   const prro = await db("prro_settings").where({ store_id: store.id }).first();
   let prroInfo = { mode: prro?.mode || "off" };
+  // готівка в касі за зміну: службові внесення − видачі + продажі готівкою (змішана — її готівкова частина) − повернення готівкою
+  const drawerCash = async (sh) => {
+    let cash = ZERO;
+    for (const d of await db("fiscal_docs").where({ shift_id: sh.id }).whereIn("kind", ["cash_in", "cash_out"]).whereNot("status", "error").select("kind", "amount")) {
+      cash = d.kind === "cash_in" ? cash.plus(D(d.amount || 0)) : cash.minus(D(d.amount || 0));
+    }
+    for (const r of await db("receipts").where({ store_id: store.id }).where("created_at", ">=", sh.opened_at).whereIn("payment", ["cash", "mixed"]).select("kind", "payment", "total", "cash_part")) {
+      const part = D(r.payment === "cash" ? r.total : r.cash_part || 0);
+      cash = r.kind === "return" ? cash.minus(part) : cash.plus(part);
+    }
+    return num(cash);
+  };
   if (prro && prro.mode !== "off") {
     const sh = prro.shift_id ? await db("prro_shifts").where({ id: prro.shift_id }).first() : null;
     const unfiscal = Number((await db("receipts").where({ store_id: store.id }).whereIn("fiscal_status", ["pending", "error"]).count({ n: "id" }).first()).n);
     prroInfo = { mode: prro.mode, testing: prro.mode === "test", unfiscal,
       shift: sh && { opened: kyiv(sh.opened_at, "%H:%M"), opened_by: sh.opened_by, signer_name: sh.signer_name,
-        stale: kyivDate(sh.opened_at) !== kyivToday() } };
+        stale: kyivDate(sh.opened_at) !== kyivToday(), cash: await drawerCash(sh) } };
   }
   // замовлення з майданчиків, що чекають на магазин (лічильник у меню)
   const ordersNew = can.orders ? Number((await db("orders").where({ store_id: store.id, status: "new" }).count({ n: "id" }).first()).n) : 0;

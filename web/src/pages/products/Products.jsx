@@ -273,6 +273,7 @@ export default function Products() {
     setJustSold(true);
     setReceipt(url);
     refreshLoaded();               // залишки змінилися; таблиця лишається на місці
+    if (prroOn) reload();          // «у касі» в смузі зміни — з цим продажем
   };
 
   const wh = meta?.wh;
