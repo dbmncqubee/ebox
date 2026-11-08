@@ -12,7 +12,7 @@ import { t } from "../../lib/i18n.js";
 import { D, ZERO, cents, num, sql2 } from "../../lib/money.js";
 import { enc, lookup } from "../../lib/crypto.js";
 import { normalizePhone, formatPhone } from "../../../../shared/phones.js";
-import { loadProducts, qtyFor, priceUah, promoPrice, recipeNeeds, takeStock, nextNumber, addQty } from "../../lib/model.js";
+import { loadProducts, isService, SERVICE_STOCK, qtyFor, priceUah, promoPrice, recipeNeeds, takeStock, nextNumber, addQty } from "../../lib/model.js";
 import { removeProduct } from "./products.js";
 import { postStockDoc } from "./stock.js";
 import { customerFromRow, splitName, encName } from "../../lib/customers.js";
@@ -53,7 +53,7 @@ get("/offline/state", async (req, res) => {
   for (const p of await loadProducts(db, { network_id: store.network_id })) {
     const promo = promoPrice(p, store);
     sale[p.id] = { number: p.number, sku: p.sku, name: p.name, unit: p.unit, catalog: priceUah(p, store).toFixed(2), promo: promo ? promo.toFixed(2) : null,
-      stock: num(qtyFor(p, store)), uktzed: p.uktzed || "", rexcise: !!(p.uktzed && rex), vat: vat ? vatCode(p.vat, store.vat_rate) : "",
+      stock: num(isService(p) ? SERVICE_STOCK : qtyFor(p, store)), uktzed: p.uktzed || "", rexcise: !!(p.uktzed && rex), vat: vat ? vatCode(p.vat, store.vat_rate) : "",
       stamps: !!(p.excise && needsStamps(p.uktzed)), alcohol: isAlcohol(p.uktzed), recipe: p.is_recipe ? recipeNeeds(p, 1).map(([c, n]) => [c.id, num(n)]) : null,
       bonus: { mode: p.bonus_mode, value: num(p.bonus_value), when: p.bonus_when },
       // ціни картки — для документів «Запасів» без зв'язку (закупівля — лише тому, хто бачить собівартість)
@@ -198,7 +198,7 @@ async function syncSale(store, user, op, ids, prro) {
     // продане — віднімаємо (виріб — його інгредієнтами); залишок може піти в мінус — це розбіжність
     const need = new Map();
     for (const l of lines) {
-      for (const [comp, n] of l.p.is_recipe ? recipeNeeds(l.p, l.qty) : [[l.p, l.qty]]) need.set(comp.id, [comp, (need.get(comp.id)?.[1] || ZERO).plus(n)]);
+      for (const [comp, n] of l.p.is_recipe ? recipeNeeds(l.p, l.qty) : [[l.p, l.qty]]) if (!isService(comp)) need.set(comp.id, [comp, (need.get(comp.id)?.[1] || ZERO).plus(n)]);
     }
     for (const [comp, n] of need.values()) {
       const [fresh] = await loadProducts(trx, [comp.id]);

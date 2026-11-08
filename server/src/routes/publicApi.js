@@ -27,7 +27,7 @@ import { networkHas } from "../services/billing/access.js";
 import { normalizePhone } from "../../../shared/phones.js";
 
 const router = express.Router();
-export const LIMITS = { per_minute: 300, page: 100, page_max: 500, stock_max: 5000, ids_max: 500 };
+const LIMITS = { per_minute: 300, page: 100, page_max: 500, stock_max: 5000, ids_max: 500 };
 const SITE = () => config.PUBLIC_URL.replace(/\/+$/, "");
 
 const fail = (res, status, code, message, extra = {}) => res.status(status).json({ ok: false, error: { code, message, ...extra } });

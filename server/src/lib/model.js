@@ -224,7 +224,10 @@ function canMake(p, store) {
   }
   return n === null ? ZERO : Decimal.max(n, 0);
 }
-export const available = (p, store) => (p.is_recipe ? canMake(p, store) : qtyFor(p, store));
+// послуга (одиниця «посл») — без складу: продається без залишку, нічого не списується
+export const isService = (p) => p.unit === "service" && !p.is_recipe;
+export const SERVICE_STOCK = D(999999);
+export const available = (p, store) => (p.is_recipe ? canMake(p, store) : isService(p) ? SERVICE_STOCK : qtyFor(p, store));
 export const recipeNeeds = (p, qty) => p.recipe_items.filter((it) => !D(it.qty).isZero()).map((it) => [it.component, D(it.qty).times(D(qty))]);
 function recipeJson(p, store, seeCost = true) {
   return p.recipe_items.map((it) => {
@@ -252,7 +255,7 @@ export const priceOf = (p, store, kind) => (kind === "market" && hasMarket(p)
 export const priceUah = (p, store) => priceOf(p, store, "main");
 // На яку ціну акція (promo_scope): додаткова ціна така сама, як основна — лише both (обидві); окрема додаткова — main (лише
 // основна, магазин) чи market (лише додаткова, майданчики): одна акційна ціна на дві різні ціни не має сенсу.
-export const promoScope = (p) => (!hasMarket(p) ? "both" : p.promo_scope === "market" ? "market" : "main");
+const promoScope = (p) => (!hasMarket(p) ? "both" : p.promo_scope === "market" ? "market" : "main");
 export function promoPrice(p, store, kind = "main") {
   if (!promoActive(p)) return null;
   const scope = promoScope(p);
@@ -341,13 +344,13 @@ export function productRow(p, store, user, wh, whView) {
   else {
     qty = whView ? qtyAt(p, wh.id) : qtyFor(p, store);
     min = whView ? minAt(p, wh.id) : minFor(p, store);
-    low = qty.lte(min);
+    low = !isService(p) && qty.lte(min);
   }
   const money = (amount, cur) => ({ uah: formatMoney(toUah(amount, cur, store.rate)), orig: cur !== "UAH" ? formatMoney(amount, cur) : null });
   const promo = promoPrice(p, store);
   const row = {
     id: p.id, number: p.number, sku: p.sku, code: p.code || "", uktzed: p.uktzed || "", plu: p.plu ? Number(p.plu) : null, name: p.name, is_recipe: p.is_recipe, excise: !!p.excise, unit: p.unit, unit_label: unitLabel(p.unit),
-    qty: num(qty), qty_positive: qty.gt(0), low, min: min !== null ? num(min) : null,
+    qty: num(qty), qty_positive: isService(p) || qty.gt(0), service: isService(p), low, min: min !== null ? num(min) : null,
     purchase: canCost ? money(p.purchase_price, p.purchase_currency) : null,
     // основна ціна (за нею продає магазин); додаткова (для майданчиків) — окремо
     sale: money(p.sale_price, p.sale_currency),

@@ -12,7 +12,7 @@ const HR = '<div class="rcpt__hr"></div>';
 const bigRow = (a, b) => `<div class="rcpt__row rcpt__b" style="font-size:13px"><span>${a}</span><span>${b}</span></div>`;
 
 // QR перевірки чека в Електронному кабінеті ДПС (Положення № 13)
-export async function qrSvg(url) {
+async function qrSvg(url) {
   const svg = await QRCode.toString(url, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
   return svg.slice(svg.indexOf("<svg")).replace("<svg ", '<svg style="width:28mm;height:28mm" ');
 }

@@ -12,7 +12,7 @@ const GONE_MS = 1000;        // стільки коду не має бути в 
 const PAUSE_MS = 700;        // після зчитування — коротка пауза, щоб людина встигла перевести камеру
 
 // Камера доступна: є getUserMedia (лише на https / localhost) — телефон, планшет або ПК з вебкамерою
-export const cameraScanAvailable = () => typeof window !== "undefined" && !!navigator.mediaDevices?.getUserMedia && window.isSecureContext;
+const cameraScanAvailable = () => typeof window !== "undefined" && !!navigator.mediaDevices?.getUserMedia && window.isSecureContext;
 // Чи є в пристрою камера: список пристроїв без дозволу дає тип (videoinput), хоч і без назв. Підключили / відключили
 // вебкамеру — кнопка з'являється / зникає сама. Телефон, який список не віддає, — кнопку показуємо (камера в нього є).
 export function useHasCamera() {

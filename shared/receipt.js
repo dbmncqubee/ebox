@@ -5,7 +5,7 @@ import { D, ZERO, uaNum, uaQty } from "../server/src/lib/money.js";
 import { receiptTaxes, lineLetters } from "./vat.js";
 
 // Платіжна система — за першими цифрами маски картки (термінал віддає маску на кшталт 4441********1234)
-export function paySystem(pan) {
+function paySystem(pan) {
   const d = String(pan || "").replace(/\D/g, "");
   if (/^4/.test(d)) return "VISA";
   if (/^(5[1-5]|2[2-7])/.test(d)) return "MASTERCARD";

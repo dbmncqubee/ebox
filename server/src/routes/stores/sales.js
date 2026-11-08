@@ -6,7 +6,7 @@ import { D, ZERO, cents, num, formatMoney, sql2, Decimal } from "../../lib/money
 import { enc, lookup } from "../../lib/crypto.js";
 import { kyiv, kyivToday, addDays } from "../../lib/time.js";
 import { normalizePhone, formatPhone } from "../../../../shared/phones.js";
-import { loadProducts, qtyFor, priceUah, promoPrice, recipeNeeds, takeStock, addQty, nextNumber } from "../../lib/model.js";
+import { loadProducts, isService, qtyFor, priceUah, promoPrice, recipeNeeds, takeStock, addQty, nextNumber } from "../../lib/model.js";
 import { customerFromRow, splitName, encName } from "../../lib/customers.js";
 import { receiptFromRow, loadReceipt, findByNumber, returnsOf, returnedQty } from "../../lib/receipts.js";
 import { normStamp, validStamp, stampsInUse, isAlcohol, needsStamps, alcoholAllowed } from "../../lib/excise.js";
@@ -104,7 +104,7 @@ post("stores.sell", "/sell", async (req, res) => {
     if (!p) return sellError(res, "err.product_missing");
     if (qty.lte(0)) return sellError(res, "err.bad_request");
     if (WHOLE_UNITS.has(p.unit) && !qty.isInteger()) return sellError(res, "err.whole_number");
-    if (!p.is_recipe) {
+    if (isService(p)) { /* послуга — без складу */ } else if (!p.is_recipe) {
       const stock = qtyFor(p, store);
       if (qty.gt(stock)) return sellError(res, "err.not_enough", { name: p.name, available: avail(stock, p.unit) });
     } else if (!p.recipe_items.length) return sellError(res, "recipe.err_empty_sale", { name: p.name });
@@ -162,6 +162,7 @@ post("stores.sell", "/sell", async (req, res) => {
   for (const [pid, qty] of wanted) {
     const p = products.get(pid);
     for (const [comp, n] of p.is_recipe ? recipeNeeds(p, qty) : [[p, qty]]) {
+      if (isService(comp)) continue;          // послуга — без складу
       need.set(comp.id, [comp, (need.get(comp.id)?.[1] || ZERO).plus(n)]);
       if (p.is_recipe && !usedIn.has(comp.id)) usedIn.set(comp.id, p.name);
     }

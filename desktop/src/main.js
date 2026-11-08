@@ -11,9 +11,7 @@ import { fileURLToPath } from "node:url";
 import { Config } from "./config.js";
 import { Bridge } from "./bridge.js";
 import { Updater } from "./updater.js";
-import { listDrivers } from "./printer-list.js";
 import { printHtml, printers } from "./print.js";
-import { PrinterDrivers, vendorPage } from "./printer-drivers.js";
 import { setAutostart } from "./autostart.js";
 import { OfflineManager } from "./offline/index.js";
 import { BYPASS } from "./offline/http.js";
@@ -92,36 +90,6 @@ const offline = new OfflineManager({
   dir: path.join(app.getPath("userData"), "offline"), origin: () => ORIGIN, isSite: (u) => sameSite(u), binding: (id) => config.store(id), log,
   unavailable: "Без зв'язку з сервером це недоступно. Продавати можна; решта — коли зв'язок з'явиться.",
   onStatus: (s, event) => send("desk:offline", { ...s, event }),
-});
-
-// --- Принтер без драйвера: програма сама знаходить драйвер і встановлює (printer-drivers.js) ---
-// Скрипт із правами адміністратора — лише з папки програми (asar його не віддає PowerShell: він у app.asar.unpacked)
-const pdScript = path.join(HERE, "printer-drivers.ps1").replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
-const pd = new PrinterDrivers({
-  site: () => ORIGIN, scriptPath: pdScript, log,
-  printersNow: async () => (await printers(view?.webContents || win?.webContents)).map((p) => p.name),
-});
-const pdAsked = new Set();   // кому вже пропонували драйвер у цьому сеансі; відключили — забуваємо, підключили знову — знову
-pd.on("state", (s) => {
-  send("desk:pd", s);
-  for (const id of pdAsked) if (!s.devices.some((d) => d.id === id)) pdAsked.delete(id);
-  const j = s.job;
-  if (j && j.step !== pd.lastNotified) {
-    pd.lastNotified = j.step;
-    if (j.step === "done") notify("Принтер готовий", `«${j.printer || j.name}» — драйвер встановлено, принтер є в списку «Налаштування → Друк».`);
-    else if (j.step === "not_found") {
-      const v = vendorPage(pd.devices.find((d) => d.id === j.id) || { name: j.name });
-      notify("Драйвер не знайдено", `Для «${j.name}» драйвера немає ні в Windows, ні в каталогах Microsoft. Візьміть його на сайті виробника${v.vendor ? ` (${v.vendor})` : ""}: «Налаштування → Друк» → «Знайти на сайті виробника». Після встановлення EBox сам додасть принтер.`);
-    }
-  }
-});
-// історія встановлень — у config.json; сторінка налаштувань показує її одразу
-pd.on("result", (rec) => send("desk:pd:history", config.addDriverHistory(rec)));
-pd.on("found", (d) => {
-  if (!config.settings.autoDrivers || pdAsked.has(d.id)) return;
-  pdAsked.add(d.id);
-  notify("Підключено принтер без драйвера", `«${d.name}» — EBox шукає й встановлює драйвер. Windows попросить дозвіл.`);
-  pd.install(d.id);
 });
 
 // --- рамка вікна в стилі EBox (як у Discord): своя шапка, а кнопки згорнути / розгорнути / закрити — системні Windows
@@ -375,20 +343,6 @@ function ipc() {
   ipcMain.handle("desk:update:status", guardUi(() => updater.status));
   ipcMain.handle("desk:print", guard((html, opts) => printHtml(html, opts && typeof opts === "object" ? opts : {}, { base: siteBase(), log })));
   ipcMain.handle("desk:printers", guardUi(() => printers(view?.webContents || win?.webContents)));
-  // принтери без драйвера: стан, перевірити зараз, встановити драйвер, пошук на сайті виробника (останній варіант)
-  ipcMain.handle("desk:pd:state", guardUi(() => pd.state));
-  ipcMain.handle("desk:pd:scan", guardUi(() => pd.scan()));
-  ipcMain.handle("desk:pd:list", guardUi(() => listDrivers()));
-  ipcMain.handle("desk:pd:history", guardUi(() => config.driverHistory));
-  ipcMain.handle("desk:pd:install", guardUi((id) => { pdAsked.add(String(id)); return pd.install(String(id)); }));
-  // офіційна сторінка драйверів виробника (сайт передає id або назву пристрою)
-  ipcMain.handle("desk:pd:web", guardUi((key) => {
-    const k = String(key || "");
-    const dev = pd.devices.find((d) => d.id === k || d.name === k) || { name: k.slice(0, 120) };
-    const v = vendorPage(dev);
-    log.info("принтери: сторінка драйверів", dev.name, v.vendor || "пошук", v.url);
-    return shell.openExternal(v.url);
-  }));
   // тема сайту (світла / темна) → колір шапки й рамки вікна
   ipcMain.on("desk:theme", (e, dark) => {
     if (!view || e.sender !== view.webContents || !fromSite(e.senderFrame)) return;
@@ -458,6 +412,4 @@ app.whenReady().then(async () => {
   bridge.startWatch();
   updater.start();
   offline.start();
-  pd.start();
 });
-app.on("will-quit", () => pd.stop());

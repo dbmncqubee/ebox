@@ -19,7 +19,7 @@ const MAX_HTML = 1_500_000;
 // Зовнішній IP запиту (за проксі Railway — X-Real-IP / X-Forwarded-For, як у сеансах)
 const clientIp = (req) => String(req.get("x-real-ip") || req.ip || "").replace(/^::ffff:/, "").slice(0, 64);
 // Та сама мережа: IPv4 — той самий зовнішній адрес (NAT роутера), IPv6 — та сама підмережа /64
-export function sameNet(a, b) {
+function sameNet(a, b) {
   if (!a || !b) return false;
   if (a === b) return true;
   if (!a.includes(":") || !b.includes(":")) return false;

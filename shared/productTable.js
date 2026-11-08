@@ -34,7 +34,7 @@ export const COL_PRESETS = {
 };
 // колонка: [ключ, увімкнено, жирний, курсив, вирівнювання l / c / r]. Шаблон — порядок і ввімкнені за замовчуванням;
 // жирний, курсив і вирівнювання колонок (cur — поточний список) лишаються, як були
-export const ALIGNS = ["l", "c", "r"];
+const ALIGNS = ["l", "c", "r"];
 export const presetCols = (name, cur = []) => PRODUCT_COLS.map((c) => {
   const was = cur.find(([k]) => k === c.key);
   return [c.key, !!(c.fixed || COL_PRESETS[name].includes(c.key)), !!was?.[2], !!was?.[3], was?.[4] || "c"];
@@ -71,8 +71,7 @@ function normalizeList(raw, defs, align = "c") {
   });
   return out;
 }
-export const normalizeCols = (raw) => normalizeList(raw, PRODUCT_COLS);
-export const sameCols = (a, b) => JSON.stringify(normalizeCols(a)) === JSON.stringify(normalizeCols(b));
+const normalizeCols = (raw) => normalizeList(raw, PRODUCT_COLS);
 
 export const FONT_SIZES = { min: 12, max: 20, def: 14 };
 
@@ -86,10 +85,10 @@ export const CARD_FIELDS = [
 ];
 export const CARD_INLINE = new Set(["sku", "code", "num", "uktzed", "plu", "unit"]);
 export const CARD_PHOTOS = ["4/3", "1/1", "3/4", "16/9", "none"];
-export const CARD_WIDTH = { min: 10, max: 24, def: 15 };
+const CARD_WIDTH = { min: 10, max: 24, def: 15 };
 export const defaultCards = () => ({ fields: normalizeList(null, CARD_FIELDS, "l"), width: CARD_WIDTH.def, photo: "4/3", fit: "cover", size: FONT_SIZES.def });
 const num = (v, lo, hi, def, step = 1) => { const n = Math.round(Number(v) / step) * step; return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def; };
-export function normalizeCards(v) {
+function normalizeCards(v) {
   if (!v || typeof v !== "object") return defaultCards();
   return {
     fields: normalizeList(v.fields, CARD_FIELDS, "l"),

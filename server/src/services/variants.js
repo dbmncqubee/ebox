@@ -27,7 +27,7 @@ export class VariantError extends Error {
 }
 
 // Властивості з форми → {options} або {error: ключ тексту}. Значення без повторів, порожні рядки пропускаємо.
-export function parseOptions(raw) {
+function parseOptions(raw) {
   let list = raw;
   try { if (typeof list === "string") list = JSON.parse(list); } catch { return { error: "err.bad_request" }; }
   if (!Array.isArray(list) || !list.length) return { error: "variant.err_no_options" };
@@ -59,8 +59,8 @@ export const valsKey = (vals) => JSON.stringify(vals.map((v) => String(v).toLoca
 
 // Усі поєднання значень: [[Чорний, S], [Чорний, M], …]
 export const combos = (options) => options.reduce((acc, o) => acc.flatMap((a) => o.values.map((v) => [...a, v])), [[]]);
-export const comboCount = (options) => options.reduce((n, o) => n * o.values.length, 1);
-export const variantName = (groupName, vals) => [groupName, ...vals].join(" ").slice(0, 200);
+const comboCount = (options) => options.reduce((n, o) => n * o.values.length, 1);
+const variantName = (groupName, vals) => [groupName, ...vals].join(" ").slice(0, 200);
 
 export async function groupOf(trx, networkId, id) {
   return trx("variant_groups").where({ network_id: networkId, id: Number(id) || 0 }).first();

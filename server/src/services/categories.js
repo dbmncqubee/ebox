@@ -48,17 +48,6 @@ export function whereInCategories(q, cats, col = "products") {
   return q.where((w) => w.whereIn(`${col}.category_id`, cats)
     .orWhereIn(`${col}.id`, db("product_categories").whereIn("category_id", cats).select("product_id")));
 }
-// Додаткові категорії товарів: Map(product_id → [category_id, …]) у порядку, як їх додали
-export async function extraCategories(ids, trx = db) {
-  const out = new Map();
-  for (let i = 0; i < ids.length; i += 1000) {
-    for (const r of await trx("product_categories").whereIn("product_id", ids.slice(i, i + 1000)).orderBy("position").orderBy("id").select("product_id", "category_id")) {
-      if (!out.has(r.product_id)) out.set(r.product_id, []);
-      out.get(r.product_id).push(r.category_id);
-    }
-  }
-  return out;
-}
 export async function setExtraCategories(trx, productId, ids) {
   await trx("product_categories").where({ product_id: productId }).del();
   let position = 0;

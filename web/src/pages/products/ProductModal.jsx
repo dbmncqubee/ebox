@@ -24,9 +24,9 @@ export const CURRENCIES = [{ value: "UAH", label: "₴ UAH" }, { value: "USD", l
 const UNIT_OPTIONS = UNITS.map((u) => ({ value: u, label: unitLabel(u) }));
 const WHOLE_OPTIONS = UNIT_OPTIONS.filter((o) => WHOLE_UNITS.has(o.value));    // підакцизний — лише поштучно
 const WEIGHT_OPTIONS = UNIT_OPTIONS.filter((o) => WEIGHT_UNITS.has(o.value));   // ваговий — кг або г
-const PLAIN_OPTIONS = UNIT_OPTIONS.filter((o) => !WEIGHT_UNITS.has(o.value));   // звичайний товар — без кг і г (для них «Ваговий»)
+const PLAIN_OPTIONS = UNIT_OPTIONS.filter((o) => !WEIGHT_UNITS.has(o.value) && o.value !== "service");   // звичайний товар — без кг і г («Ваговий») і без «посл» («Послуга»)
 // «Що це»: товар, ваговий (кг / г — етикетка з вагою, вікно «Вага» в кошику), підакцизний (алкоголь, тютюн — з марками) або виріб
-const KINDS = [["product", "inventory_2", "recipe.kind_product"], ["weighed", "scale", "weigh.kind"], ["excise", "approval", "excise.kind"], ["recipe", "blender", "recipe.kind_recipe"]];
+const KINDS = [["product", "inventory_2", "recipe.kind_product"], ["service", "handyman", "recipe.kind_service"], ["weighed", "scale", "weigh.kind"], ["excise", "approval", "excise.kind"], ["recipe", "blender", "recipe.kind_recipe"]];
 const EMPTY = { sku: "", code: "", name: "", purchase_price: "", purchase_currency: "UAH", sale_price: "", sale_currency: "UAH",
   market_same: true, market_price: "", market_currency: "UAH", quantity: "0", unit: "pcs",
   min_stock: "1", description: "", bonus_mode: "inherit", bonus_value: "0", bonus_when: "always", promo_mode: "none", promo_value: "0", promo_scope: "both",
@@ -93,14 +93,17 @@ export function ProductModal({ open, mode, row, ctx, nextSku, nextPlu, wh, prese
   };
   const isRecipe = f.kind === "recipe";
   // ваговий — це звичайний товар з одиницею кг або г (окремого поля в базі немає)
-  const view = isRecipe ? "recipe" : f.excise ? "excise" : WEIGHT_UNITS.has(f.unit) ? "weighed" : "product";
+  // послуга — одиниця «посл»: без складу (залишку й мінімуму немає, продається завжди)
+  const view = isRecipe ? "recipe" : f.excise ? "excise" : WEIGHT_UNITS.has(f.unit) ? "weighed" : f.unit === "service" ? "service" : "product";
   const pickKind = (k) => {
-    if (k === "recipe" && tab === "variants") setTab("main");    // у виробу варіантів немає
+    if ((k === "recipe" && tab === "variants") || (k === "service" && tab === "stock")) setTab("main");    // у виробу варіантів, у послуги складу немає
     setF((x) => ({
       ...x, kind: k === "recipe" ? "recipe" : "product", excise: k === "excise",
       ...(k === "recipe" ? { purchase_currency: "UAH" } : {}),
       ...(k === "excise" && !WHOLE_UNITS.has(x.unit) ? { unit: "pcs" } : {}),
       ...(k === "weighed" && !WEIGHT_UNITS.has(x.unit) ? { unit: "kg" } : {}),
+      ...(k === "service" ? { unit: "service", quantity: "0" } : {}),
+      ...((k === "product" || k === "excise" || k === "weighed") && x.unit === "service" ? { unit: k === "weighed" ? "kg" : "pcs" } : {}),
       ...(k === "product" && WEIGHT_UNITS.has(x.unit) ? { unit: "pcs" } : {}),
     }));
   };
@@ -156,7 +159,7 @@ export function ProductModal({ open, mode, row, ctx, nextSku, nextPlu, wh, prese
   const tabs = [
     { key: "main", icon: "info", label: t("product.tab_main") },
     { key: "price", icon: "payments", label: t("product.tab_price") },
-    { key: "stock", icon: isRecipe ? "blender" : "inventory_2", label: t(isRecipe ? "product.tab_recipe" : "product.tab_stock") },
+    ...(view === "service" ? [] : [{ key: "stock", icon: isRecipe ? "blender" : "inventory_2", label: t(isRecipe ? "product.tab_recipe" : "product.tab_stock") }]),
     { key: "params", icon: "list_alt", label: t("product.tab_params") },
     ...(isRecipe ? [] : [{ key: "variants", icon: "style", label: t("variant.title") + (variantCount ? ` · ${variantCount}` : "") }]),
     { key: "extra", icon: "loyalty", label: t("product.tab_extra") },

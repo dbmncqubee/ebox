@@ -9,7 +9,6 @@
 // Офіційний приклад ДПС: «179625192271939,20082020,142338,10,4000002411,10,cdd68bb1…» → 4758 (див. server/test).
 
 export const OFFLINE_MAX_SESSION_MIN = 36 * 60;      // одна офлайн-сесія — не довше 36 год
-export const OFFLINE_MAX_MONTH_MIN = 168 * 60;       // за календарний місяць — не більше 168 год
 
 const TABLE = (() => {
   const t = new Uint32Array(256);
@@ -38,9 +37,9 @@ export function controlNumber(str) {
   const rev = (((crc & 0xff) << 24) | (((crc >>> 8) & 0xff) << 16) | (((crc >>> 16) & 0xff) << 8) | (crc >>> 24)) >>> 0;
   return rev % 10000 || 1;
 }
-export const offlineFiscalNum = (sessionId, num, control) => `${sessionId}.${num}.${control}`;
+const offlineFiscalNum = (sessionId, num, control) => `${sessionId}.${num}.${control}`;
 // номер у сесії, з якого документ містить PREVDOCHASH
-export const needsPrevHash = (num) => Number(num) > 2;
+const needsPrevHash = (num) => Number(num) > 2;
 
 // Фіскальний номер офлайн-документа одразу з полів заголовка
 export function offlineNumber(f) {

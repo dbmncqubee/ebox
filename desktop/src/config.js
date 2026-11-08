@@ -16,8 +16,7 @@ import path from "node:path";
 // Друк: для кожного виду (чек, етикетка, документ А4) — системне вікно (dialog) або одразу на принтер (direct)
 const PRINT_KINDS = ["receipt", "label", "doc"];
 const defaultPrint = () => ({ receipt: { mode: "dialog", printer: "" }, label: { mode: "dialog", printer: "" }, doc: { mode: "dialog", printer: "" }, autoReceipt: false });
-// autoDrivers — підключили принтер без драйвера: програма сама шукає й встановлює драйвер (printer-drivers.js)
-const DEFAULT_SETTINGS = { autoUpdate: true, closeAction: "ask", autostart: true, startHidden: false, autoDrivers: true, print: defaultPrint() };
+const DEFAULT_SETTINGS = { autoUpdate: true, closeAction: "ask", autostart: true, startHidden: false, print: defaultPrint() };
 const CLOSE = ["ask", "tray", "quit"];
 function cleanPrint(cur, patch) {
   const out = { ...defaultPrint(), ...(cur || {}) };
@@ -45,7 +44,7 @@ export class Config {
   setSettings(patch = {}) {
     const st = this.data.settings;
     if (CLOSE.includes(patch.closeAction)) st.closeAction = patch.closeAction;
-    for (const k of ["autoUpdate", "autostart", "startHidden", "autoDrivers"]) if (typeof patch[k] === "boolean") st[k] = patch[k];
+    for (const k of ["autoUpdate", "autostart", "startHidden"]) if (typeof patch[k] === "boolean") st[k] = patch[k];
     if (patch.print && typeof patch.print === "object") st.print = cleanPrint(st.print, patch.print);
     this.save();
     return this.settings;
@@ -57,13 +56,6 @@ export class Config {
     fs.renameSync(tmp, this.path);                 // атомарно: файл не буде напівзаписаним
   }
   // Що програма встановлювала з драйверів принтерів на цьому ПК: новіші — першими, не більше 50
-  // [{ at, device, step: done | not_found | error, method, driver, printer, message }]
-  get driverHistory() { return Array.isArray(this.data.driverHistory) ? structuredClone(this.data.driverHistory) : []; }
-  addDriverHistory(rec) {
-    this.data.driverHistory = [rec, ...this.driverHistory].slice(0, 50);
-    this.save();
-    return this.driverHistory;
-  }
   store(id) { return this.data.stores[String(parseInt(id, 10))] || null; }
   setStore(id, value) {
     const key = String(parseInt(id, 10));

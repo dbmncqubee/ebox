@@ -65,7 +65,7 @@ const FIELD = {
   market: (r, c) => r.market && <p className={kl("product-card__buy", c)}>{t("pcol.h_market")}: {r.market.uah}</p>,
   qty: (r, c) => (
     <p className={kl(`product-card__qty${r.low ? " qty-low" : ""}`, c)} title={r.low ? t("product.low_stock", { min: fmtQty(r.min) }) : undefined}>
-      {r.is_recipe ? t("recipe.can_make", { n: fmtQty(r.qty) }) : <>{r.low && <span className="ms">warning</span>}{t("view.stock", { qty: `${fmtQty(r.qty)} ${r.unit_label}` })}</>}
+      {r.service ? t("recipe.kind_service") : r.is_recipe ? t("recipe.can_make", { n: fmtQty(r.qty) }) : <>{r.low && <span className="ms">warning</span>}{t("view.stock", { qty: `${fmtQty(r.qty)} ${r.unit_label}` })}</>}
     </p>),
   min: (r, c) => r.min != null && <p className={kl("product-card__buy", c)}>{t("pcol.min_under", { value: `${fmtQty(r.min)} ${r.unit_label}` })}</p>,
 };
@@ -243,7 +243,7 @@ export function productColumns({ cols, size = FONT_SIZES.def, canSell, sellLocke
     // додаткова ціна: своя — сума; немає — «як основна»; тісно — під ціною продажу
     market: { head: t("pcol.h_market"), into: "sale", render: (r) => (r.market ? <Money m={r.market} /> : <span className="fg-muted">{t("product.market_same_short")}</span>),
       under: (r) => r.market && <span title={t("product.market_price")}>{t("pcol.h_market")}: {r.market.uah}</span> },
-    qty: { head: t("product.quantity"), render: (r) => (r.is_recipe
+    qty: { head: t("product.quantity"), render: (r) => (r.service ? <span className="fg-muted">{t("recipe.kind_service")}</span> : r.is_recipe
       ? <span title={t("recipe.can_make_hint")}>{t("recipe.can_make", { n: fmtQty(r.qty) })}</span>
       : <>
         <span className={r.low ? "qty-low" : undefined} title={r.low ? t("product.low_stock", { min: fmtQty(r.min) }) : undefined}>

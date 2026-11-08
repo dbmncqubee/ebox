@@ -4,7 +4,7 @@
 // саме цього принтера (Print Schema: PrintCapabilities — формати й розміри, власний розмір, орієнтації, область друку)
 // і ставимо для цього користувача (без прав адміністратора) формат під документ. Назви форматів і моделі принтерів
 // не важливі: усе — з розмірів у мікронах. Немає потрібного в драйвері — квиток не чіпаємо, друк іде як є.
-import { runPs, q } from "./printer-drivers.js";
+import { runPs, q } from "./ps.js";
 
 const PSF = "http://schemas.microsoft.com/windows/2003/08/printing/printschemaframework";
 const PSK = "http://schemas.microsoft.com/windows/2003/08/printing/printschemakeywords";

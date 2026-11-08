@@ -218,7 +218,7 @@ export async function track({ networkId = null, ids = null, force = false } = {}
 }
 
 // День отримання від Нової пошти: «21.12.2026 11:53:47» або «2026-12-21 11:53:47»; немає — сьогодні (стан перевіряємо що 20 хвилин)
-export function receivedDay(raw) {
+function receivedDay(raw) {
   const s = String(raw || "");
   const de = /^(\d{2})\.(\d{2})\.(\d{4})/.exec(s), iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
   const day = de ? `${de[3]}-${de[2]}-${de[1]}` : iso ? iso[0] : "";

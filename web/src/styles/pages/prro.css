@@ -20,13 +20,15 @@
   /* Смуга каси в закріпленій верхній панелі: картка в стилі сайту, один рядок —
      крапка-статус, текст (обрізається), дії праворуч. Тестовий режим — бурштинова рамка й позначка. */
   .toolbar-sticky--stack { @apply flex-col items-stretch gap-3; }
-  .shift-bar { @apply md:flex-nowrap; }
-  .shift-bar__status { @apply flex min-w-0 flex-1 items-center gap-x-2.5; }
+  /* кнопки праворуч — з тим самим відступом від краю, що згори й знизу (8px) */
+  .shift-bar { @apply md:flex-nowrap; &:has(.shift-bar__actions) { @apply pr-2; } }
+  /* телефон: текст переноситься, кнопки — окремим рядком на всю ширину */
+  .shift-bar__status { @apply flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 max-md:basis-full; }
   .shift-bar__dot { @apply size-2.5 shrink-0 rounded-full bg-clay-500 ring-4 ring-clay-500/15; }
-  .shift-bar__title { @apply shrink-0 font-semibold fg; }
+  .shift-bar__title { @apply min-w-0 font-semibold fg md:shrink-0; }
   .shift-bar__sub { @apply hidden min-w-0 truncate lg:block fg-muted; }
   .shift-bar__test { @apply ml-1; }
-  .shift-bar__actions { @apply ml-auto flex shrink-0 flex-wrap gap-2; }
+  .shift-bar__actions { @apply ml-auto flex shrink-0 flex-wrap gap-2 max-md:ml-0 max-md:w-full max-md:[&>.btn]:flex-1; }
   .shift-bar--closed .shift-bar__dot, .shift-bar--stale .shift-bar__dot { @apply bg-red-500 ring-red-500/15; }
   .shift-bar--closed .shift-bar__title, .shift-bar--stale .shift-bar__title { @apply text-red-600 dark:text-red-400; }
   .shift-bar--test { @apply outline-2 -outline-offset-2 outline-amber-300 dark:outline-2 dark:outline-amber-400/40; }

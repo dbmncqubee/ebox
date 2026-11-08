@@ -9,9 +9,6 @@
 //   eboxDesktop.update.check() / .download() / .install() / .onStatus(cb) → відписка
 //     check — лише перевірити; download — завантажити (вікно оновлення з прогресом); install — оновити й перезапустити
 //   eboxDesktop.print(html) → Promise
-//   eboxDesktop.printerDrivers.state() / .scan() → Promise<{ devices: [{id, name}], job }>; .install(id); .web(name);
-//     .onState(cb) → відписка. job: { id, name, step, method?, printer?, message? }, step — prepare | download | scan | catalog |
-//     wu_search | wu_download | wu_install | queue | done | not_found | cancelled | error
 //   eboxDesktop.onCloseAsk(cb) → відписка; eboxDesktop.closeAnswer("tray" | "quit", remember) — хрестик вікна
 export const desk = typeof window !== "undefined" && window.eboxDesktop ? window.eboxDesktop : null;
 export const isDesktop = !!desk;
