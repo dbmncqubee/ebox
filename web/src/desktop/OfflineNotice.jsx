@@ -1,7 +1,8 @@
 // Програма для ПК: каса без зв'язку з сервером (офлайн-режим, desktop/src/offline). Сторінка не перезавантажується —
 // програма сама відповідає на запити, поки сервера немає.
-//   * Повідомлення в кутку — коротко, саме зникає за кілька секунд; знову — лише коли стан змінився
-//     (зв'язок зник, відправка не вдалася). Відправили — тост «Відправлено N»; сервер повернувся — сторінки перечитують дані.
+//   * Повідомлення в кутку з хрестиком. «Без зв'язку» — один раз на кожну втрату зв'язку (поки не закриють або зв'язок
+//     не повернеться); відправка / помилка відправки — на кілька секунд. Відправили — тост «Відправлено N»;
+//     сервер повернувся — сторінки перечитують дані.
 //   * Постійно, поки немає зв'язку або є невідправлені продажі, — значок у лівій панелі (NetChip).
 import { useEffect, useRef, useState } from "react";
 import { t } from "../lib/i18n.js";
@@ -32,13 +33,15 @@ export default function OfflineNotice() {
   const { toast } = useApp();
   const s = useOffline();
   const was = useRef(true);
+  const [loss, setLoss] = useState(0);            // номер втрати зв'язку: кожна нова — одне нове повідомлення
   const [shown, setShown] = useState(null);       // який стан зараз показано в кутку
   const st = stateOf(s);
-  const key = st === "error" ? `error:${s.error}` : st;
+  const key = st === "down" ? `down:${loss}` : st === "error" ? `error:${s.error}` : st;
 
   // тости: зв'язок повернувся, черга відправлена
   useEffect(() => {
     if (!s) return;
+    if (!s.online && was.current) setLoss((n) => n + 1);   // зв'язок щойно зник (або програма стартувала без нього)
     if (s.online && !was.current) { toast(t("offline.back"), "success", 3000, "net-back"); reloadAll(); }
     was.current = s.online;
     const ev = s.event;
@@ -49,13 +52,15 @@ export default function OfflineNotice() {
     }
   }, [s, toast]);
 
-  // повідомлення — на SHOW_MS після кожної зміни стану, далі лише значок у панелі
+  // «Без зв'язку» — один раз на кожну втрату зв'язку: висить, доки не закриють хрестиком або не повернеться зв'язок
+  // (нові продажі в черзі його не повертають). Відправка / помилка — на SHOW_MS після кожної зміни. Далі — значок у панелі.
   useEffect(() => {
     if (!key) { setShown(null); return undefined; }
     setShown(key);
+    if (st === "down") return undefined;
     const timer = setTimeout(() => setShown(null), SHOW_MS);
     return () => clearTimeout(timer);
-  }, [key]);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!st || shown !== key) return null;
   const down = st === "down";
@@ -68,6 +73,8 @@ export default function OfflineNotice() {
         {s.queue > 0 && <p>{t("offline.queue", { n: s.queue })}</p>}
         {st === "error" && <p className="notice__err">{t("offline.sync_error", { error: s.error })}</p>}
       </div>
+      <button type="button" className="icon-btn icon-btn--sm notice__x" title={t("btn.close")} aria-label={t("btn.close")} data-offline-close
+        onClick={() => setShown(null)}><span className="ms">close</span></button>
     </div>
   );
 }

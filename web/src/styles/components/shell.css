@@ -43,7 +43,8 @@
       & .nav-item { @apply relative; }
       & .nav-tree { @apply w-full justify-items-center; }
       & .nav-tree__node { @apply hidden; }              /* назву/іконку магазину в згорнутій панелі не показуємо */
-      & .nav-tree { @apply mt-3 border-t border-gray-200 pt-3 dark:border-white/10; }
+      /* лінія між «Магазини» і розділами магазину: зверху й знизу — 12px, як між кнопками (зверху — сам проміжок списку) */
+      & .nav-tree { @apply mt-0 border-t border-gray-200 pt-3 dark:border-white/10; }
       & .nav-tree__children { @apply justify-items-center pl-0; }
       /* замість дерева — компактне меню значками */
       & .sidebar__tree { @apply hidden; }
