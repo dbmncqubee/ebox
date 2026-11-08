@@ -122,7 +122,7 @@ try {
       Log ("інсталятор: код " + $proc.ExitCode)
       Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
       Rescan
-      if ((Ready) -or (DeviceOk -and -not $P.port)) { Finish $how }
+      if ((Ready) -or ((DeviceOk) -and -not $P.port)) { Finish $how }
       if ($P.port) { Finish $how }   # драйвер з'явився, а принтера ще немає — створить Finish
     }
     $dir = Join-Path $store $hash.Substring(0, 16)
@@ -155,7 +155,7 @@ try {
     $out = & pnputil.exe /add-driver (Join-Path $dir '*.inf') /subdirs /install
     Log ("pnputil (код $LASTEXITCODE): " + (($out | Where-Object { $_ }) -join ' / '))
     Rescan
-    if ((Ready) -or (DeviceOk -and -not $P.port)) { Finish $how }
+    if ((Ready) -or ((DeviceOk) -and -not $P.port)) { Finish $how }
     # коду цього пристрою в .inf немає (напр. XP-365B у пакеті Xprinter лише як XP-D365B) — драйвер уже у сховищі Windows,
     # ставимо саму модель із каталогу (printerDriver) і створюємо принтер на порту пристрою
     if ($P.printerDriver -and $P.port) {
