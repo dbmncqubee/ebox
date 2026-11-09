@@ -30,8 +30,11 @@ get("/stock", async (req, res) => {
   const docs = await db("stock_documents").where({ store_id: store.id, kind }).orderBy("created_at", "desc").orderBy("id", "desc").limit(500);
   const counts = new Map((docs.length ? await db("stock_document_lines").whereIn("doc_id", docs.map((d) => d.id)).select("doc_id").count({ n: "id" }).groupBy("doc_id") : [])
     .map((r) => [r.doc_id, Number(r.n)]));
+  // постачальники останніх приходів — для вибору одним дотиком на телефоні
+  const recentSup = kind === "income" ? [...new Set((await db("stock_documents").where({ store_id: store.id, kind: "income" }).whereNotNull("supplier_id")
+    .orderBy("created_at", "desc").limit(40).select("supplier_id")).map((r) => r.supplier_id))].slice(0, 4) : [];
   res.json({
-    ok: true, kind, docs: docs.map((d) => docJson(store, d, { positions: counts.get(d.id) || 0 })),
+    ok: true, kind, recent_suppliers: recentSup, docs: docs.map((d) => docJson(store, d, { positions: counts.get(d.id) || 0 })),
     can: Object.fromEntries(KINDS.map((k) => [k, store.can(user, PERM[k])])), see_cost: store.can(user, "see_cost"),
     warehouses: store.warehouses.map((w) => ({ id: w.id, name: w.name, is_store: w.is_store })), rate: store.rate.toFixed(2),
   });

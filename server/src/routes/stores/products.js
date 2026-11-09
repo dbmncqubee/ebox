@@ -168,7 +168,7 @@ get("/products/find", async (req, res) => {
 export async function findItems(store, user, list, wh = null) {
   const seeCost = store.can(user, "see_cost");
   return (await productsByIds(db, store, list)).filter((p) => !p.is_recipe).map((p) => ({
-    id: p.id, name: p.name, sku: p.sku, unit: unitLabel(p.unit), whole: WHOLE_UNITS.has(p.unit), unit_code: p.unit,
+    id: p.id, name: p.name, sku: p.sku, code: p.code || "", unit: unitLabel(p.unit), whole: WHOLE_UNITS.has(p.unit), unit_code: p.unit,
     qty: num(wh ? qtyAt(p, wh.id) : qtyFor(p, store)),
     cost: seeCost ? toUah(p.purchase_price, p.purchase_currency, store.rate).toFixed(2) : null,
     ...(wh ? { buy: seeCost ? { price: D(p.purchase_price).toFixed(2), currency: p.purchase_currency } : null,

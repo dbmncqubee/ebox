@@ -44,7 +44,8 @@ async function makeDetector() {
   return new BarcodeDetector({ formats: FORMATS });
 }
 
-export function CameraScanner({ open, onClose, onCode }) {
+// children — під результатом (документ «Запасів»: останні скани, «Скасувати», «Готово»)
+export function CameraScanner({ open, onClose, onCode, children }) {
   const video = useRef(null);
   const [state, setState] = useState("starting");   // starting | scanning | error
   const [error, setError] = useState("");
@@ -134,6 +135,7 @@ export function CameraScanner({ open, onClose, onCode }) {
           {result ? <><span className="ms">{result.ok ? "check_circle" : "error"}</span><span>{result.text || result.code}</span></>
             : <span>{t("scan.hint")}</span>}
         </p>
+        {children}
       </div>
     </Modal>
   );

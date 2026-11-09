@@ -113,3 +113,16 @@ test("розбіжність, відома з останнього стану, �
     assert.deepEqual(q().ops.at(-1).ops.map((o) => o.type), ["resolve"]);
   } finally { shared.state.conflicts = []; }
 });
+
+test("інвентаризація без зв'язку: що ще не пораховано — зі збереженого каталогу; «вважати нулем» — лише на сервері", async () => {
+  const { engine, q } = manager();
+  await call(engine, "POST", "/api/stores/1/stock/drafts/I1/ops", { kind: "inventory", src: "PC", base: 0, ops: [{ uid: "i1", type: "set", id: 1, qty: "4" }] });
+  let r = await call(engine, "GET", "/api/stores/1/stock/drafts/I1/uncounted");
+  assert.deepEqual([r.json.total, r.json.counted, r.json.left], [2, 1, 1]);
+  assert.deepEqual(r.json.items.map((p) => p.id), [2]);
+  r = await call(engine, "POST", "/api/stores/1/stock/drafts/I1/post", { rest: "zero" });
+  assert.equal(r.json.ok, false, "документ знає лише ця каса — обнулити непораховане без сервера не можна");
+  r = await call(engine, "POST", "/api/stores/1/stock/drafts/I1/post", {});
+  assert.equal(r.json.ok, true, r.json.error);
+  assert.deepEqual(q().ops.map((o) => o.kind), ["stock"]);
+});

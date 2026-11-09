@@ -19,6 +19,7 @@ import * as changes from "../../lib/changes.js";
 import * as activity from "../../lib/activity.js";
 import { postStockDoc } from "./stock.js";
 import { findItems } from "./products.js";
+import { categoryTree, withDescendants, whereInCategories } from "../../services/categories.js";
 import { emptyState, applyOp, clone, lineOf, cleanHead, QTY_OPS, num, fix, resolveConflict as resolve } from "../../../../shared/stockDraft.js";
 
 const { router, get, post } = namedRouter();
@@ -34,6 +35,26 @@ export const canKind = (store, user, kind) => KINDS.includes(kind) && store.can(
 const uniq = (a) => [...new Set(a.filter(Boolean))];
 const prices = (l) => Object.fromEntries(PRICE_KEYS.map((k) => [k, l?.[k] ?? ""]));
 const samePrices = (a, b) => PRICE_KEYS.every((k) => String(a[k] ?? "") === String(b[k] ?? ""));
+const MAX_LINES = 1000;
+
+// Що рахує інвентаризація: товари категорії (з підкатегоріями) або всі; без виробів і послуг (у них немає залишку)
+async function scopeIds(store, st) {
+  let q = db("products").where({ network_id: store.network_id, is_recipe: false }).whereNot("unit", "service");
+  const cat = Number(st.head.scope) || 0;
+  if (cat) q = whereInCategories(q, [...withDescendants(await categoryTree(store.network_id), cat)]);
+  return (await q.orderBy("name").orderBy("id").select("id")).map((r) => r.id);
+}
+// Непораховані товари охоплення, у яких на складі документа щось є (їх «вважати нулем» змінить залишок)
+async function restWithStock(store, st) {
+  const have = new Set(st.lines.map((l) => l.id));
+  const wh = store.warehouse(Number(st.head.wh) || null);
+  const ids = (await scopeIds(store, st)).filter((id) => !have.has(id));
+  const out = [];
+  for (let i = 0; i < ids.length; i += 500) {
+    out.push(...(await db("stock").whereIn("product_id", ids.slice(i, i + 500)).where({ warehouse_id: wh.id }).whereNot("quantity", 0).select("product_id")).map((r) => r.product_id));
+  }
+  return out;
+}
 
 function cleanOp(o) {
   if (!o || typeof o !== "object") return null;
@@ -191,7 +212,8 @@ export async function ingest(store, user, uid, body, { offline = false } = {}) {
 
 // Провести: стан документа → звичайний документ «Запасів» (postStockDoc). version — версія, яку людина бачила:
 // документ тим часом змінили — не проводимо, показуємо свіжий. Двоє натиснули одночасно — проведе один.
-export async function postDraft(store, user, uid, { version = null, offline = false } = {}) {
+// rest (інвентаризація): "zero" — непораховані товари охоплення, що є на складі, вважати нулем; інакше — лишити як є
+export async function postDraft(store, user, uid, { version = null, offline = false, rest = "" } = {}) {
   const d = await db("stock_drafts").where({ uid: String(uid || ""), store_id: store.id }).first();
   if (!d) return { error: t("sd.err_missing") };
   if (!canKind(store, user, d.kind)) return { error: t("err.forbidden"), status: 403 };
@@ -200,11 +222,14 @@ export async function postDraft(store, user, uid, { version = null, offline = fa
   const st = JSON.parse(d.state_json);
   if (st.conflicts.length) return { error: t("sd.err_conflicts"), draft: d };
   if (version !== null && version !== undefined && Number(version) !== d.version) return { error: t("sd.err_changed"), changed: true, draft: d };
+  const zero = d.kind === "inventory" && rest === "zero" ? await restWithStock(store, st) : [];
+  if (st.lines.length + zero.length > MAX_LINES) return { error: t("sd.err_too_many", { n: MAX_LINES }), draft: d };
   const claimed = await db("stock_drafts").where({ id: d.id, status: "open", version: d.version }).update({ status: "posting" });
   if (!claimed) return { error: t("sd.err_changed"), changed: true, draft: await db("stock_drafts").where({ id: d.id }).first() };
   const h = st.head;
   const body = { kind: d.kind, warehouse_id: h.wh, supplier_id: h.supplier || null, comment: h.comment, date: h.date || undefined, time: h.date ? h.time || undefined : undefined,
-    lines: st.lines.map((l) => ({ id: l.id, qty: l.qty, buy_price: l.buy, buy_currency: l.buyCur, sale_price: l.sale, sale_currency: l.saleCur })) };
+    lines: [...st.lines.map((l) => ({ id: l.id, qty: l.qty, buy_price: l.buy, buy_currency: l.buyCur, sale_price: l.sale, sale_currency: l.saleCur })),
+      ...zero.map((id) => ({ id, qty: "0" }))] };
   let r;
   try { r = await postStockDoc(store, user, body, { offline }); }
   catch (e) { await db("stock_drafts").where({ id: d.id }).update({ status: "open" }); throw e; }
@@ -243,7 +268,10 @@ export async function draftJson(store, user, d) {
   const ids = uniq([...st.lines.map((l) => l.id), ...st.conflicts.map((c) => c.product)]);
   const items = ids.length && wh ? await findItems(store, user, ids, wh) : [];
   const doc = d.doc_id ? await db("stock_documents").where({ id: d.doc_id }).first("number") : null;
-  return { uid: d.uid, kind: d.kind, status: d.status === "posting" ? "open" : d.status, version: d.version, author: d.author,
+  // останні додавання — щоб інші бачили «Ковальчук О. додала Цукор +3»
+  const recent = (await db("stock_draft_ops").where({ draft_id: d.id, applied: true }).whereIn("type", ["add", "set"]).orderBy("id", "desc").limit(5)
+    .select("id", "src", "author", "type", "product_id", "data_json")).map((r) => { const o = JSON.parse(r.data_json); return { id: r.id, src: r.src, who: r.author, type: r.type, product: r.product_id, d: o.d ?? null, qty: o.qty ?? null }; });
+  return { recent, uid: d.uid, kind: d.kind, status: d.status === "posting" ? "open" : d.status, version: d.version, author: d.author,
     started: kyiv(d.created_at), at: parseSql(d.updated_at)?.toISOString() || null, people: uniq([d.author, ...st.lines.flatMap((l) => l.who || [])]),
     state: st, items: Object.fromEntries(items.map((p) => [p.id, p])), positions: st.lines.length,
     total_qty: fix(st.lines.reduce((a, l) => a + num(l.qty), 0)), conflicts: st.conflicts.length, closed_by: d.closed_by, number: doc?.number || null };
@@ -293,11 +321,42 @@ post("stores.stock_draft", "/stock/drafts/:uid/ops", async (req, res) => {
 post("stores.stock_doc", "/stock/drafts/:uid/post", async (req, res) => {
   const user = requireUser(req);
   const store = await getStore(req, { perm: "stock_docs" });
-  const r = await postDraft(store, user, req.params.uid, { version: req.body?.version });
+  const r = await postDraft(store, user, req.params.uid, { version: req.body?.version, rest: req.body?.rest === "zero" ? "zero" : "" });
   const draft = r.draft ? await draftJson(store, user, r.draft) : null;
   if (r.errors) return res.status(400).json({ ok: false, errors: r.errors, draft });
   if (r.error) return res.status(r.status || 400).json({ ok: false, error: r.error, changed: !!r.changed, draft, ...(r.line !== undefined ? { line: r.line } : {}) });
   res.json({ ok: true, id: r.id, number: r.number, message: r.message, draft });
+});
+
+// Інвентаризація: що ще не пораховано (порціями по 50) і скільки всього в охопленні
+get("/stock/drafts/:uid/uncounted", async (req, res) => {
+  const user = requireUser(req);
+  const store = await getStore(req, { perm: "stock_docs" });
+  const d = await db("stock_drafts").where({ uid: String(req.params.uid), store_id: store.id }).first();
+  if (!d) return res.status(404).json({ ok: false, missing: true });
+  if (!canKind(store, user, d.kind)) fail(403, t("err.forbidden"));
+  const st = JSON.parse(d.state_json);
+  const ids = await scopeIds(store, st);
+  const have = new Set(st.lines.map((l) => l.id));
+  const left = ids.filter((id) => !have.has(id));
+  const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
+  const items = await findItems(store, user, left.slice(offset, offset + 50), store.warehouse(Number(st.head.wh) || null));
+  res.json({ ok: true, total: ids.length, counted: ids.length - left.length, left: left.length, items, next: offset + 50 < left.length ? offset + 50 : null });
+});
+
+// Невідомий штрихкод під час документа: «це наявний товар» — записати код у картку (поле «Код товару»)
+post("stores.product_edit", "/stock/attach-code", async (req, res) => {
+  requireUser(req);
+  const store = await getStore(req, { perm: "product_edit" });
+  const code = String(req.body?.code || "").trim();
+  if (!code || code.length > 64 || /[\u0000-\u001f]/.test(code)) return badRequest(res, t("err.bad_request"));
+  const p = await db("products").where({ id: Number(req.body?.product_id), network_id: store.network_id }).first();
+  if (!p) return badRequest(res, t("err.product_missing"));
+  const twin = await db("products").where({ network_id: store.network_id }).where((q) => q.where("sku", code).orWhere("code", code)).whereNot("id", p.id).first("name");
+  if (twin) return badRequest(res, t("product.err_code_taken", { code, name: twin.name }));
+  if (p.code && p.code !== code && !req.body?.replace) return res.status(409).json({ ok: false, has_code: p.code, error: t("sd.err_has_code", { code: p.code }) });
+  await db("products").where({ id: p.id }).update({ code });
+  res.json({ ok: true });
 });
 
 post("stores.stock_draft", "/stock/drafts/:uid/drop", async (req, res) => {

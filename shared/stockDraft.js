@@ -13,7 +13,7 @@
 //   resolve {conflict, pick} — вибір у розбіжності після роботи без зв'язку (pick: a | b | both)
 
 export const QTY_OPS = new Set(["add", "set", "del"]);
-export const HEAD_KEYS = ["date", "time", "wh", "supplier", "comment"];
+export const HEAD_KEYS = ["date", "time", "wh", "supplier", "comment", "scope", "blind"];   // scope — категорія інвентаризації, blind — «наосліп»
 const PRICE_KEYS = ["buy", "buyCur", "sale", "saleCur"];
 
 export const num = (v) => { const n = Number(String(v ?? "").trim().replace(",", ".")); return Number.isFinite(n) ? n : 0; };
@@ -21,7 +21,7 @@ export const fix = (n) => String(Math.round(n * 1000) / 1000);
 const str = (v, max = 32) => String(v ?? "").trim().slice(0, max);
 const cur = (v) => (v === "USD" ? "USD" : "UAH");
 
-export const emptyState = (head = {}) => ({ head: { date: "", time: "", wh: "", supplier: "", comment: "", ...cleanHead(head) }, lines: [], conflicts: [], note: null });
+export const emptyState = (head = {}) => ({ head: { date: "", time: "", wh: "", supplier: "", comment: "", scope: "", blind: "", ...cleanHead(head) }, lines: [], conflicts: [], note: null });
 export function cleanHead(h = {}) {
   const out = {};
   for (const k of HEAD_KEYS) if (h[k] !== undefined && h[k] !== null) out[k] = str(h[k], k === "comment" ? 255 : 32);

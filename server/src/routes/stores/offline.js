@@ -189,7 +189,7 @@ async function syncDraft(store, user, op, ids) {
     if (r.error) out.note = r.error;
   }
   if (!out.moved && op.post) {
-    const r = await postDraft(store, user, uid, { offline: true });
+    const r = await postDraft(store, user, uid, { offline: true, rest: op.rest === "zero" ? "zero" : "" });
     if (r.error || r.errors) out.note = r.error || Object.values(r.errors)[0][0];
     else Object.assign(out, { doc_id: r.id, number: r.number, oversold: r.oversold });
   }

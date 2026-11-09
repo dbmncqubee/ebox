@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 
-const PORT = 6550 + Math.floor(Math.random() * 250);
+const PORT = 7700 + Math.floor(Math.random() * 250);      // свій діапазон: інші тести займають 5600–7600
 const BASE = `http://127.0.0.1:${PORT}`;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ebox-drafts-"));
 let srv;
@@ -284,4 +284,53 @@ test("каса без зв'язку (черга програми для ПК): �
   assert.match(r.data.results[0].note, /розбіжн/i);
   assert.equal(r.data.results[0].draft.status, "open");
   assert.equal(r.data.results[0].draft.conflicts, 1);
+});
+
+test("інвентаризація категорії: скільки всього, що ще не пораховано; непораховане «вважати нулем» — лише за вибором", async () => {
+  const cat = (await owner.post(`${base}/categories`, { name: "Напої" })).data.category.id;
+  const add = async (name, sku, qty) => (await owner.post(`${base}/products`, { name, sku, sale_price: "30", purchase_price: "10", quantity: qty, unit: "pcs", category_id: String(cat) })).data.id;
+  const water = await add("Вода 1,5 л", "4820000601011", "5"), juice = await add("Сік 1 л", "4820000601028", "3"), cola = await add("Кола 0,5 л", "4820000601035", "0");
+  let r = await send(owner, "INV1", { kind: "inventory", src: "A", base: 0, ops: [op("head", { head: { scope: String(cat), blind: "1" } }), op("set", { id: water, qty: "4" })] });
+  assert.equal(r.data.draft.state.head.blind, "1");
+  r = await owner.get(`${base}/stock/drafts/INV1/uncounted`);
+  assert.deepEqual([r.data.total, r.data.counted, r.data.left], [3, 1, 2]);
+  assert.deepEqual(r.data.items.map((p) => p.name).sort(), ["Кола 0,5 л", "Сік 1 л"]);
+  assert.equal((await petro.get(`${base}/stock/drafts/INV1/uncounted`)).status, 403);
+  // «вважати нулем»: непорахований сік обнуляється, порахована вода — як порахували
+  const v = (await draft(owner, "INV1")).version;
+  r = await owner.post(`${base}/stock/drafts/INV1/post`, { version: v, rest: "zero" });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(await stockOf(water), "4");
+  assert.equal(await stockOf(juice), "0", "непорахований сік — нуль");
+  assert.equal(await stockOf(cola), "0");
+  const doc = (await owner.get(`${base}/stock/${r.data.id}`)).data.doc;
+  assert.equal(doc.lines.length, 2, "кола й так 0 — у документ не потрапила");
+  // ще раз, без «нулем»: непораховане лишається
+  await owner.post(`${base}/stock/drafts/INV2/ops`, { kind: "inventory", src: "A", base: 0, ops: [op("head", { head: { scope: String(cat) } }), op("set", { id: water, qty: "6" })] });
+  await owner.post(`${base}/products/${juice}/edit`, { ...(await owner.get(`${base}/products/rows?ids=${juice}`)).data.rows[0].form, quantity: "2" });
+  r = await owner.post(`${base}/stock/drafts/INV2/post`, {});
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(await stockOf(juice), "2");
+});
+
+test("невідомий штрихкод: записати його як код наявного товару; зайнятий код — ні; свій код замінюємо лише з підтвердженням", async () => {
+  let r = await owner.post(`${base}/stock/attach-code`, { product_id: tea, code: "2000000000017" });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  r = await owner.get(`${base}/products/find?doc=1&q=2000000000017`);
+  assert.equal(r.data.items[0].id, tea);
+  assert.equal(r.data.items[0].code, "2000000000017");
+  assert.equal((await owner.post(`${base}/stock/attach-code`, { product_id: coffee, code: "2000000000017" })).status, 400);
+  assert.equal((await owner.post(`${base}/stock/attach-code`, { product_id: coffee, code: "4820000401011" })).status, 400, "чужий артикул");
+  r = await owner.post(`${base}/stock/attach-code`, { product_id: tea, code: "2000000000024" });
+  assert.equal(r.status, 409);
+  assert.equal(r.data.has_code, "2000000000017");
+  assert.equal((await owner.post(`${base}/stock/attach-code`, { product_id: tea, code: "2000000000024", replace: true })).status, 200);
+  assert.equal((await petro.post(`${base}/stock/attach-code`, { product_id: tea, code: "2000000000031" })).status, 403, "без права змінювати товари");
+});
+
+test("останні додавання в документі — щоб інші бачили, хто що щойно додав", async () => {
+  await send(owner, "R1", { kind: "income", src: "A", base: 0, ops: [op("add", { id: tea, d: "1" })] });
+  const r = await send(ivan, "R1", { src: "B", base: 1, ops: [op("add", { id: coffee, d: "3" })] });
+  const last = r.data.draft.recent[0];
+  assert.deepEqual({ who: last.who, src: last.src, product: last.product, d: last.d }, { who: "Петренко І.", src: "B", product: coffee, d: "3" });
 });

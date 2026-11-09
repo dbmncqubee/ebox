@@ -126,4 +126,114 @@
   .doc-draft__acts { @apply ml-auto flex shrink-0 gap-2 max-sm:w-full; & .btn { @apply max-sm:flex-1; } }
   /* кількість у рядку документа: − число одиниця + (як у кошику), на всю ширину клітинки */
   .doc-qty { @apply w-full; & .qty-stepper__input { @apply min-w-0 flex-1; } }
+
+  /* ---------- Документ «Запасів» на телефоні (pages/stock/PhoneDoc.jsx) ----------
+     Під одну руку: шапка з назвою й «наживо», зверху закріплене поле скану, знизу — підсумок і «Далі».
+     Кнопки й «чіпи» — заокруглені прямокутники (8 px, у полі — 4 px), натискання не менше 48 px; кругле — лише аватарки й точка «наживо». */
+  .pdoc > .modal__panel { @apply relative bg-gray-50 dark:bg-gray-900; }
+  .pdoc__bar { @apply flex h-14 shrink-0 items-center gap-1 border-b bg-white px-2 edge dark:bg-gray-800; }
+  .pdoc__title { @apply grid min-w-0 flex-1 px-1;
+    & b { @apply truncate text-base/6 font-semibold fg; }
+    & i { @apply flex items-center gap-1 truncate text-xs not-italic fg-muted; } }
+  .pdoc__dot { @apply size-2 shrink-0 rounded-full bg-clay-500; }
+  .pdoc__offline { @apply flex shrink-0 items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-800 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-200;
+    & .ms { @apply text-lg; } }
+  .pdoc__scroll { @apply gap-3 p-4; scrollbar-gutter: auto; }
+  .pdoc .modal__footer { @apply px-4 pt-3; }
+  .pdoc__foot { @apply flex w-full items-center gap-3; }
+  .pdoc__sum { @apply grid min-w-0 flex-1; & b { @apply truncate text-lg font-bold nums fg; } & i { @apply truncate text-xs not-italic fg-muted; } }
+  .pdoc__foot > .pdoc__next { @apply h-12 flex-none px-5 text-base font-semibold; }
+  /* дані документа рядком «чіпів» (дата, склад, постачальник) — торкнулись, відкрилась панель */
+  .pdoc__chips { @apply -mx-4 flex gap-2 overflow-x-auto px-4; scrollbar-width: none; }
+  .pdoc-chips-wrap { @apply flex flex-wrap gap-2; }
+  .pdoc-chip { @apply inline-flex h-10 max-w-full shrink-0 cursor-pointer items-center gap-1 truncate rounded-lg bg-white px-3 text-sm font-medium fg-soft outline-1 -outline-offset-1 outline-gray-200 hover-tint dark:bg-white/5 dark:outline-white/10;
+    & .ms { @apply text-lg fg-muted; }
+    &.is-on { @apply bg-clay-50 text-clay-700 outline-2 -outline-offset-2 outline-clay-500 dark:bg-clay-500/10 dark:text-clay-300; & .ms { @apply text-clay-600 dark:text-clay-400; } }
+    &.is-need { @apply bg-red-50 text-red-700 outline-red-200 dark:bg-red-500/10 dark:text-red-300 dark:outline-red-500/30; & .ms { @apply text-red-500; } }
+    &:disabled { @apply cursor-default opacity-50; } }
+  .pdoc__chips .pdoc-chip { @apply h-8; }
+  .pdoc-reasons { @apply grid gap-2; }
+  /* прогрес інвентаризації */
+  .pdoc__prog { @apply grid gap-2; & > div { @apply flex items-baseline justify-between gap-3; } & b { @apply font-semibold fg; } & span { @apply text-xs fg-muted; } }
+  .pdoc__track { @apply block h-2 overflow-hidden rounded bg-gray-200 dark:bg-white/10; & i { @apply block h-full rounded bg-clay-500 transition-[width]; } }
+  /* поле скану: 56 px, закріплене зверху; камера — велика зелена кнопка в полі */
+  .pdoc-scan { @apply sticky -top-4 z-10 -mx-4 -my-1 bg-gray-50 px-4 py-1 dark:bg-gray-900; }
+  .pdoc-scan__box { @apply h-14 rounded-xl pr-1; & .search__input { @apply text-base; } }
+  .pdoc-scan__cam { @apply grid size-12 shrink-0 cursor-pointer place-items-center rounded-lg bg-clay-600 text-white hover:bg-clay-700 dark:bg-clay-500; & .ms { @apply text-2xl; } }
+  /* щойно відсканований товар */
+  .pdoc-last { @apply grid gap-3 rounded-xl bg-white p-4 outline-2 -outline-offset-2 outline-clay-500/30 dark:bg-gray-800; }
+  .pdoc-last__top { @apply flex cursor-pointer items-start gap-3 text-left;
+    & > span:first-child { @apply grid min-w-0 flex-1 gap-1; } & b { @apply text-base font-semibold fg; } & i { @apply text-xs not-italic nums fg-muted; } }
+  .pdoc-step { @apply flex items-center gap-3; }
+  .pdoc-step__b { @apply grid size-14 shrink-0 cursor-pointer place-items-center rounded-xl bg-gray-100 fg hover:bg-gray-200 disabled:cursor-default disabled:opacity-40 dark:bg-white/10;
+    & .ms { @apply text-3xl; } }
+  .pdoc-step__v { @apply flex h-14 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl outline-1 -outline-offset-1 outline-gray-200 dark:outline-white/10;
+    & b { @apply text-2xl font-bold nums fg; } & span { @apply fg-muted; } }
+  .pdoc-last__undo { @apply flex items-center justify-between gap-3 text-xs fg-muted; & .btn { @apply -my-1 -mr-2; } }
+  .pdoc__conf { @apply w-full cursor-pointer items-center text-left; & > span:nth-child(2) { @apply flex-1; } }
+  .pdoc-seg { @apply w-full; & .segmented__option { @apply flex-1; } }
+  .pdoc__n { @apply ml-1 text-xs font-semibold nums fg-muted; }
+  /* рядки: 64 px, назва, підпис, кількість праворуч; торкнулись — панель рядка */
+  .pdoc__list { @apply boxed edges dark:bg-gray-800; }
+  .pdoc-row { @apply flex min-h-16 w-full cursor-pointer items-center gap-3 py-2 pr-3 pl-4 text-left hover-tint disabled:cursor-default;
+    &.is-last { @apply bg-clay-50 dark:bg-clay-500/10; }
+    &.is-static { @apply cursor-default hover:bg-transparent; }
+    & > .ms { @apply text-xl fg-muted; } }
+  .pdoc-row__n { @apply grid min-w-0 flex-1 gap-0.5; & b { @apply truncate font-medium fg; } & i { @apply truncate text-xs not-italic nums fg-muted; } }
+  .pdoc-row--more { @apply justify-center text-sm font-medium text-clay-700 dark:text-clay-300; }
+  .pdoc-qty { @apply inline-flex h-9 min-w-16 shrink-0 items-center justify-center gap-1 rounded-lg bg-gray-100 px-3 font-semibold nums fg dark:bg-white/10;
+    & small { @apply text-xs font-normal fg-muted; }
+    &.is-empty { @apply bg-transparent font-normal fg-muted outline-1 -outline-offset-1 outline-dashed outline-gray-300 dark:outline-white/20; } }
+  .is-conflict .pdoc-qty { @apply bg-amber-50 text-amber-800 outline-1 -outline-offset-1 outline-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:outline-amber-400/30; }
+  .pdoc-warn { @apply font-medium text-amber-700 dark:text-amber-300; }
+  /* хто щойно додав (інші) — коротко над нижньою панеллю */
+  .pdoc__peer { @apply pointer-events-none absolute inset-x-4 z-20 flex items-center gap-3 surface px-3 py-2 text-sm fg-soft shadow-lg;
+    bottom: calc(5.5rem + env(safe-area-inset-bottom)); & b { @apply font-semibold fg; } }
+  .pdoc-av { @apply grid size-6 shrink-0 place-items-center rounded-full text-[10px] font-semibold text-white;
+    &.a1 { @apply bg-violet-600; } &.a2 { @apply bg-cyan-600; } &.a3 { @apply bg-pink-600; } &.a4 { @apply bg-orange-600; } }
+  .doc-draft__avs { @apply mr-2 inline-flex align-middle; & .pdoc-av { @apply relative ring-2 ring-white dark:ring-gray-800; } & .pdoc-av + .pdoc-av { @apply -ml-2; } }
+  /* камера: останні скани й «Скасувати» під відео */
+  .pdoc-cam { @apply grid gap-3 border-t p-4 edge; & ul { @apply grid gap-2 text-sm; } & li { @apply flex justify-between gap-3 fg-soft; } & b { @apply nums fg; } }
+  .pdoc-cam__acts { @apply flex gap-3; & .btn { @apply h-12 flex-1; } }
+  /* панелі знизу */
+  .pdoc-sheet .modal__footer .pdoc-sheet__drop { @apply flex-none; }
+  .pdoc-form { @apply grid gap-4; & > div > .field__label { @apply mb-2 block; } }
+  .pdoc-form__select { @apply mt-2; }
+  .pdoc-form__2 { @apply grid grid-cols-2 gap-3; }
+  .pdoc-form__text { @apply text-sm fg-soft; }
+  .pdoc-form__sw { @apply flex items-center gap-4 row-box p-4; & > span { @apply grid min-w-0 flex-1 gap-1; } & b { @apply text-sm font-medium fg; } & i { @apply text-xs not-italic fg-muted; } }
+  /* панель рядка: поля (кількість / ціни) і своя цифрова клавіатура */
+  .pdoc-pad { @apply grid gap-3; }
+  .pdoc-pad__fields { @apply grid auto-cols-fr grid-flow-col gap-2; }
+  .pdoc-pad__field { @apply grid min-w-0 cursor-pointer gap-1 rounded-xl bg-white px-3 py-2 text-left outline-1 -outline-offset-1 outline-gray-200 dark:bg-white/5 dark:outline-white/10;
+    & i { @apply text-xs not-italic fg-muted; } & b { @apply truncate text-xl font-bold nums fg; } & small { @apply ml-1 text-xs font-normal fg-muted; }
+    &.is-active { @apply outline-2 -outline-offset-2 outline-clay-500 ring-3 ring-clay-500/15; } }
+  .pdoc-pad__display { @apply flex h-16 items-center justify-end gap-2 rounded-xl px-4 outline-2 -outline-offset-2 outline-clay-500;
+    & b { @apply text-3xl font-bold nums fg; } & span { @apply fg-muted; } }
+  .pdoc-keys { @apply grid grid-cols-4 gap-2;
+    & button { @apply grid h-13 cursor-pointer place-items-center rounded-lg bg-gray-100 text-xl font-medium fg hover:bg-gray-200 disabled:cursor-default disabled:opacity-40 dark:bg-white/10; }
+    & .is-quick { @apply bg-clay-50 text-base font-semibold text-clay-700 dark:bg-clay-500/10 dark:text-clay-300; }
+    & .is-ok { @apply bg-clay-600 text-base font-semibold text-white hover:bg-clay-700 dark:bg-clay-500; } }
+  /* невідомий штрихкод */
+  .pdoc-bad { @apply grid gap-1 rounded-xl bg-red-50 p-4 outline-1 -outline-offset-1 outline-red-200 dark:bg-red-500/10 dark:outline-red-500/25;
+    & i { @apply text-sm not-italic text-red-700 dark:text-red-300; } & b { @apply text-xl font-bold tracking-wide nums fg; } }
+  .pdoc-opts { @apply grid gap-2; }
+  .pdoc-opt { @apply flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl bg-white px-4 py-2 text-left font-medium fg outline-1 -outline-offset-1 outline-gray-200 hover-tint disabled:cursor-default disabled:opacity-50 dark:bg-white/5 dark:outline-white/10;
+    & > .ms { @apply fg-muted; }
+    &.is-primary { @apply bg-clay-600 text-white outline-0 hover:bg-clay-700 dark:bg-clay-500; & > .ms { @apply text-white; } } }
+  .pdoc-opt--split { @apply justify-between; & > span { @apply grid gap-0.5; } & i { @apply text-xs font-normal not-italic fg-muted; } & b { @apply text-lg font-bold nums; } }
+  .pdoc-sides { @apply grid gap-2 rounded-xl bg-amber-50 p-4 text-sm outline-1 -outline-offset-1 outline-amber-200 dark:bg-amber-400/10 dark:outline-amber-400/25;
+    & li { @apply flex items-center gap-2; } & li > span:not(.pdoc-av) { @apply min-w-0 flex-1 fg; } & i { @apply text-xs not-italic fg-muted; } & b { @apply font-bold nums fg; } }
+  .pdoc-stats { @apply grid grid-cols-2 gap-3;
+    & > div { @apply grid gap-1 rounded-xl bg-white px-4 py-3 outline-1 -outline-offset-1 outline-gray-200 dark:bg-white/5 dark:outline-white/10; }
+    & i { @apply text-xs not-italic fg-muted; } & b { @apply text-xl font-bold nums fg; } & small { @apply text-xs font-semibold nums; }
+    & .is-minus { @apply fg-danger; } & .is-plus { @apply fg-success; } }
+  /* «Новий …» — над нижньою панеллю розділів, під великим пальцем; список не ховається під ним */
+  .stock-newbar { @apply fixed inset-x-0 z-30 px-(--gutter) sm:hidden; bottom: calc(3.5rem + 0.5rem + env(safe-area-inset-bottom));
+    & .btn { @apply h-12 text-base font-semibold shadow-lg shadow-gray-900/15; } }
+  @variant max-sm {
+    .page-scroll:has(~ .stock-newbar) { padding-bottom: calc(3.5rem + 4.5rem + var(--gutter) + env(safe-area-inset-bottom)); }
+    .doc-draft { @apply grid gap-3 p-4; & > .tile { @apply hidden; } }
+    .doc-draft__acts { @apply grid grid-cols-[auto_1fr] gap-3; & .btn { @apply h-12; } }
+  }
 }

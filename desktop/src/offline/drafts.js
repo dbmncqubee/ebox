@@ -59,6 +59,26 @@ export class OfflineDrafts {
     return d ? ok({ draft: d }) : { status: 404, json: { ok: false, missing: true, offline: true } };
   }
 
+  // інвентаризація без зв'язку: охоплення (категорія з підкатегоріями) і що ще не пораховано — зі збереженого каталогу
+  uncounted(id, uid, q) {
+    const d = this.json(id, uid);
+    if (!d) return { status: 404, json: { ok: false, missing: true, offline: true } };
+    const cat = Number(d.state.head.scope) || 0;
+    let keep = null;
+    if (cat) {
+      keep = new Set([cat]);
+      for (const c of this.e.x.categories(id)) if (c.parent_id && keep.has(c.parent_id)) keep.add(c.id);
+    }
+    const rows = this.e.allRows(id).filter((r) => !r.is_recipe && r.unit !== "service" && (!keep || keep.has(r.category_id)))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), "uk"));
+    const have = new Set(d.state.lines.map((l) => l.id));
+    const left = rows.filter((r) => !have.has(r.id));
+    const offset = Math.max(0, Math.floor(Number(q.offset) || 0));
+    const page = left.slice(offset, offset + 50).map((r) => r.id);
+    const items = page.length ? this.e.find(id, { doc: "1", ids: page.join(",") }).json.items || [] : [];
+    return ok({ total: rows.length, counted: rows.length - left.length, left: left.length, items, next: offset + 50 < left.length ? offset + 50 : null });
+  }
+
   // запис документа в черзі (один на документ): нові дії — в кінець черги (усе, від чого вони залежать, — раніше)
   touch(id, uid, kind, body = {}) {
     const qd = this.m.queue(id);
@@ -87,12 +107,15 @@ export class OfflineDrafts {
     return ok({ moved: false, draft: this.json(id, uid) });
   }
 
-  post(id, uid) {
+  // rest "zero" — непораховане вважати нулем (інвентаризація; на сервері, після злиття)
+  post(id, uid, body = {}) {
     const d = this.json(id, uid);
     if (!d) return no("Документ не знайдено — оновіть сторінку");
     if (!this.can(id, d.kind)) return no("Недостатньо прав для цієї дії");
     if (d.state.conflicts.length) return no("Спершу вирішіть розбіжності — вони з'явились після роботи без зв'язку");
     const h = d.state.head;
+    const zero = d.kind === "inventory" && body.rest === "zero";
+    if (d.local && zero) return no("«Вважати, що їх 0» без зв'язку недоступне: залиште непораховане як є або проведіть, коли буде зв'язок");
     if (d.local) {
       // документ знає лише ця каса — звичайний документ без зв'язку (той самий шлях, що й раніше)
       const r = this.e.stockPost(id, { kind: d.kind, warehouse_id: h.wh, supplier_id: h.supplier || null, comment: h.comment, date: h.date || undefined, time: h.date ? h.time : undefined,
@@ -109,6 +132,7 @@ export class OfflineDrafts {
     if (!d.state.lines.length) return no("Додайте хоча б один товар");
     const { qd, e } = this.touch(id, uid, d.kind);
     e.post = true;
+    if (zero) e.rest = "zero";
     this.m.saveQueue(id, qd);
     this.m.changed();
     return ok({ id: null, number: null, draft: { ...d, status: "open" },

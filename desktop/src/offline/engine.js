@@ -78,6 +78,8 @@ export class OfflineEngine {
       if (rest === "/stock/drafts-changes") return no(this.m.unavailable);
       const sd = /^\/stock\/drafts\/([\w-]{1,40})$/.exec(rest);
       if (sd) return this.d.get(id, sd[1]);
+      const su = /^\/stock\/drafts\/([\w-]{1,40})\/uncounted$/.exec(rest);
+      if (su) return this.d.uncounted(id, su[1], q);
       const rm = /^\/receipts\/(o-[\w-]+)$/.exec(rest);
       if (rm) return this.receipt(id, rm[1].slice(2));
       const dm = /^\/stock\/(o-[\w-]+)$/.exec(rest);
@@ -90,7 +92,7 @@ export class OfflineEngine {
       if (rest === "/products") return this.addProduct(id, body || {});
       if (rest === "/stock") return this.stockPost(id, body || {});
       const sp = /^\/stock\/drafts\/([\w-]{1,40})\/(ops|post|drop)$/.exec(rest);
-      if (sp) return sp[2] === "ops" ? this.d.ops(id, sp[1], body || {}) : sp[2] === "post" ? this.d.post(id, sp[1]) : this.d.drop(id, sp[1]);
+      if (sp) return sp[2] === "ops" ? this.d.ops(id, sp[1], body || {}) : sp[2] === "post" ? this.d.post(id, sp[1], body || {}) : this.d.drop(id, sp[1]);
       if (rest === "/customers") return this.x.customerSave(id, null, body || {});
       const cm = /^\/customers\/(-?\d+)(\/delete)?$/.exec(rest);
       if (cm) return cm[2] ? this.x.customerDelete(id, Number(cm[1])) : this.x.customerSave(id, Number(cm[1]), body || {});

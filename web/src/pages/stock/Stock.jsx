@@ -16,6 +16,8 @@ import { DataTable, actColumn } from "../../ui/DataTable.jsx";
 import { useReconnect } from "../../lib/net.js";
 import { DocEditor, readDraft, dropDraft } from "./DocEditor.jsx";
 import { DocView } from "./DocView.jsx";
+import { PhoneDoc } from "./PhoneDoc.jsx";
+import { usePhone } from "../../lib/phone.js";
 import { newUid, deviceId } from "./useDraft.js";
 
 const KINDS = [["income", "add_box"], ["writeoff", "indeterminate_check_box"], ["inventory", "fact_check"]];
@@ -32,6 +34,7 @@ export default function Stock() {
   const [drafts, setDrafts] = useState(null);       // незавершені документи цього виду (останній відомий стан)
   const [tick, setTick] = useState(0);              // зміна в незавершених документах (довгий запит)
   useTitle(t("doc.title"), ctx.store.name);
+  const phone = usePhone();          // телефон: документ — PhoneDoc (скан під пальцем), «Новий …» — внизу над панеллю розділів
 
   const load = async () => {
     const d = await api.get(api.url(`/api/stores/${storeId}/stock`, { kind }));
@@ -89,7 +92,7 @@ export default function Stock() {
     <>
       <Toolbar>
         <div className="page-toolbar">
-          {data?.can[kind] && (
+          {data?.can[kind] && !phone && (
             <button type="button" className="btn btn--primary" data-doc-new onClick={() => setEditor(newUid())}>
               <span className="ms">{icon}</span>{t("doc.new_" + kind)}</button>
           )}
@@ -100,6 +103,7 @@ export default function Stock() {
       <div className="page-scroll">
         <h1 className="sr-only">{t("doc.title")}</h1>
         {data?.can[kind] && list.map((d) => <DraftPanel key={d.uid} d={d} onOpen={() => setEditor(d.uid)} onDrop={() => dropIt(d)} />)}
+        {phone && data?.can[kind] && list.length > 0 && <h2 className="eyebrow">{t("sd.posted_docs")}<span className="eyebrow__count">{data.docs.length}</span></h2>}
         {data && (
           <DataTable label={t("doc.title")} rows={data.docs} empty={{ icon, text: t("doc.empty_" + kind) }} columns={[
             { key: "num", head: t("doc.col_number"), w: "4.5rem", render: (d) => <span className="dt-strong">{d.number}</span> },
@@ -124,7 +128,15 @@ export default function Stock() {
           ]} />
         )}
       </div>
-      {data && <DocEditor open={!!editor} kind={kind} data={data} ctx={ctx} storeId={storeId} uid={editor} tick={tick}
+      {phone && data?.can[kind] && (
+        <div className="stock-newbar">
+          <button type="button" className="btn btn--primary btn--block" data-doc-new onClick={() => setEditor(newUid())}><span className="ms">add</span>{t("doc.new_" + kind)}</button>
+        </div>
+      )}
+      {data && phone && <PhoneDoc open={!!editor} kind={kind} data={data} ctx={ctx} storeId={storeId} uid={editor} tick={tick}
+        onClose={() => { setEditor(null); loadDrafts(); }} onMoved={(uid) => { setEditor(uid); loadDrafts(); }}
+        onSaved={(d) => { toast(d.message, "success"); setEditor(null); load(); loadDrafts(); }} />}
+      {data && !phone && <DocEditor open={!!editor} kind={kind} data={data} ctx={ctx} storeId={storeId} uid={editor} tick={tick}
         onClose={() => { setEditor(null); loadDrafts(); }} onMoved={(uid) => { setEditor(uid); loadDrafts(); }}
         onSaved={(d) => { toast(d.message, "success"); setEditor(null); load(); loadDrafts(); }} />}
       <DocView id={view} storeId={storeId} onClose={() => setView(null)} />
@@ -143,7 +155,8 @@ function DraftPanel({ d, onOpen, onDrop }) {
         <b>{t("sd.in_work_" + d.kind)}
           {d.conflicts > 0 && <span className="chip chip--red">{t("sd.conflicts_n", { n: d.conflicts })}</span>}
           {d.local && <span className="chip">{t("sd.local")}</span>}</b>
-        <i>{t("sd.started", { who: d.author, time: d.started })}{d.people.length > 1 && <> · {t("sd.people", { names: d.people.join(", ") })}</>}</i>
+        <i><span className="doc-draft__avs" aria-hidden="true">{d.people.slice(0, 3).map((p, i) => <span key={p} className={`pdoc-av a${(i % 4) + 1}`} style={{ zIndex: 3 - i }}>{p.split(" ").map((w) => w[0]).join("").slice(0, 2)}</span>)}</span>
+          {t("sd.started", { who: d.author, time: d.started })}{d.people.length > 1 && <> · {t("sd.people", { names: d.people.join(", ") })}</>}</i>
         {lines.length > 0 && (
           <span className="doc-draft__lines">
             {lines.slice(0, PREVIEW).map((l) => `${d.items[l.id]?.name || "…"} — ${fmtQty(l.qty)} ${d.items[l.id]?.unit || ""}`.trim()).join(" · ")}

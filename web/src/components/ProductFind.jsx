@@ -47,7 +47,8 @@ export function useProductFind(fetchList) {
 
 // Рядки знайденого: назва, артикул і залишок; children — додаткові рядки (нічого не знайдено, створити товар).
 // Список — у верхньому шарі (поверх таблиць і вікон); onLost — закрити, коли сторінку гортають
-export function FindResults({ found, active, onPick, onLost, children }) {
+// hideQty — без залишку (інвентаризація «наосліп»)
+export function FindResults({ found, active, onPick, onLost, children, hideQty = false }) {
   const list = useRef(null);
   // рівно під полем пошуку й тієї самої ширини
   useTopLayer(list, () => list.current?.parentElement?.querySelector(":scope > .search"), true, onLost, [found.length], 288);
@@ -55,7 +56,7 @@ export function FindResults({ found, active, onPick, onLost, children }) {
     <ul ref={list} className="doc-results">
       {found.map((p, i) => (
         <li key={p.id}><button type="button" className={`doc-result${i === active ? " is-active" : ""}`} onClick={() => onPick(p)}>
-          <span><b>{p.name}</b><br /><i>{p.sku}</i></span><i>{fmtQty(p.qty)} {p.unit}</i></button></li>
+          <span><b>{p.name}</b><br /><i>{p.sku}</i></span>{!hideQty && <i>{fmtQty(p.qty)} {p.unit}</i>}</button></li>
       ))}
       {children}
     </ul>

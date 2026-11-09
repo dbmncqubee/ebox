@@ -23,10 +23,10 @@ export const draftKey = (storeId, kind) => `ebox:doc-draft:${storeId}:${kind}`;
 export const readDraft = (storeId, kind) => { const d = local.json(draftKey(storeId, kind), null); return d && Array.isArray(d.rows) && d.rows.length ? d : null; };
 export const dropDraft = (storeId, kind) => local.set(draftKey(storeId, kind), null);
 
-const fix = (n) => String(Math.round(n * 1000) / 1000);
+export const fix = (n) => String(Math.round(n * 1000) / 1000);
 const pad = (n) => String(n).padStart(2, "0");
-const nowParts = () => { const d = new Date(); return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }; };
-const initOf = (p) => ({ buy: p.buy ? p.buy.price : "", buyCur: p.buy ? p.buy.currency : "UAH", sale: p.sale ? p.sale.price : "", saleCur: p.sale ? p.sale.currency : "UAH" });
+export const nowParts = () => { const d = new Date(); return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }; };
+export const initOf = (p) => ({ buy: p.buy ? p.buy.price : "", buyCur: p.buy ? p.buy.currency : "UAH", sale: p.sale ? p.sale.price : "", saleCur: p.sale ? p.sale.currency : "UAH" });
 
 export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, onSaved, onMoved }) {
   const { toast, confirm, closeConfirm } = useApp();
@@ -38,6 +38,7 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
   const d = useDraft({ storeId, kind, uid, open, tick, head0, onMoved, onError: (e) => e && toast(e, "error") });
   const { view, items, server } = d;
   const head = view.head, now = nowParts();
+  const blind = inventory && head.blind === "1";      // інвентаризація «наосліп»: облік не видно, доки рахують
   const closed = !!server && server.status !== "open";
   // без зв'язку: у браузері — запити не дійшли; у програмі для ПК — відповіла сама програма (останній відомий стан)
   const away = d.offline || !!server?.offline, unsent = d.pending + (server?.pending || 0);
@@ -183,8 +184,8 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
                 rowProps={(r) => ({ "data-row": r.key, className: rowErr === r.key ? "is-error" : "" })} columns={[
                   { key: "item", head: cols[0][0], w: "minmax(0, 1fr)", render: (r) => {
                     const diff = num(r.qty) - num(r.p.qty);
-                    return <ItemCell name={r.p.name} sub={<>{t("doc.meta_sku", { sku: r.p.sku })} · {t(inventory ? "doc.meta_book" : "doc.meta_now", { qty: fmtQty(r.p.qty), unit: r.p.unit })}
-                      {inventory && r.qty !== "" && <b className={`font-medium${diff < 0 ? " is-minus" : diff > 0 ? " is-plus" : ""}`}> · {t("doc.meta_diff", { qty: (diff > 0 ? "+" : "") + fmtQty(diff) })}</b>}
+                    return <ItemCell name={r.p.name} sub={<>{t("doc.meta_sku", { sku: r.p.sku })}{!blind && <> · {t(inventory ? "doc.meta_book" : "doc.meta_now", { qty: fmtQty(r.p.qty), unit: r.p.unit })}</>}
+                      {inventory && !blind && r.qty !== "" && <b className={`font-medium${diff < 0 ? " is-minus" : diff > 0 ? " is-plus" : ""}`}> · {t("doc.meta_diff", { qty: (diff > 0 ? "+" : "") + fmtQty(diff) })}</b>}
                       {many && r.who?.length > 0 && <> · {r.who.join(", ")}</>}</>} />;
                   } },
                   { key: "qty", head: cols[1][0], w: "11rem", render: (r) => (
@@ -207,7 +208,7 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
                 ]} />
             )}
             {!rows.length && <EmptyNote icon="barcode_scanner" box>{t("doc.no_lines")}</EmptyNote>}
-            {rows.length > 0 && seeCost && (
+            {rows.length > 0 && seeCost && !blind && (
               <div className="doc-items__foot">
                 <span className="doc-total">{t("doc.total")}
                   <b className={inventory && total < 0 ? "is-minus" : inventory && total > 0 ? "is-plus" : ""}>{inventory && total > 0 ? "+" : ""}{fmtMoney(total)}</b></span>
@@ -280,7 +281,7 @@ function RowSearch({ storeId, whId, value, autofocus, canCreate, onChange, onPic
   // камера: точний артикул → +1 у документ (вікно сканує далі, поки його не закриють)
   const onCamera = async (code) => {
     const list = (await api.get(api.url(`/api/stores/${storeId}/products/find`, { doc: 1, wh: whId, q: code }))).items || [];
-    const p = list.find((x) => x.sku === code);
+    const p = list.find((x) => x.sku === code || x.code === code);
     if (!p) return { ok: false, text: t("doc.scan_unknown", { code }) };
     onPick(p, true);
     return { ok: true, text: t("doc.scan_added", { name: p.name }) };
@@ -295,7 +296,7 @@ function RowSearch({ storeId, whId, value, autofocus, canCreate, onChange, onPic
     const v = value.trim();
     if (!v) return;
     const { list, fresh } = await listNow(v);
-    const exact = list.find((p) => p.sku === v);
+    const exact = list.find((p) => p.sku === v || p.code === v);
     if (exact) pick(exact, true);
     else if (list.length) pick(list[fresh ? active : 0], true);
     else {
