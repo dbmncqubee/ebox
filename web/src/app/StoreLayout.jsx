@@ -6,6 +6,9 @@ import { t } from "../lib/i18n.js";
 import { useApp } from "./state.jsx";
 import { useReconnect } from "../lib/net.js";
 import { setPrintStore } from "../lib/remotePrint.js";
+import { openSections } from "../lib/phone.js";
+import { Modal } from "../ui/index.js";
+import { CashDock } from "./CashDock.jsx";
 
 export const useStore = () => useOutletContext();
 
@@ -59,6 +62,7 @@ export default function StoreLayout({ via, wh }) {
   const { isReadonly, isOwnStore, openModal, toast } = useApp();
   const [ctx, setCtx] = useState(null);
   const [error, setError] = useState(null);
+  const [cartDock, setCartDock] = useState(null);     // чек сторінки товарів для каси внизу (CashDock)
 
   const reload = useCallback(async () => {
     const d = await api.get(`/api/stores/${storeId}/ctx`);
@@ -94,7 +98,9 @@ export default function StoreLayout({ via, wh }) {
   return (
     <>
       <BillingBanner ctx={ctx} />
-      <Suspense fallback={null}><Outlet context={{ ctx, reload, ro, storeId: Number(storeId), wh: wh || null }} /></Suspense>
+      <Suspense fallback={null}><Outlet context={{ ctx, reload, ro, storeId: Number(storeId), wh: wh || null, setCartDock }} /></Suspense>
+      {/* телефон: каса внизу на кожній сторінці магазину (склад — без каси) */}
+      {!wh && <CashDock ctx={ctx} cart={cartDock} reload={reload} />}
     </>
   );
 }
@@ -111,11 +117,13 @@ export function WarehouseLayout() {
 
 // Закріплена верхня панель сторінки; її висота → --toolbar-h (на телефоні таблиця займає рівно екран під нею).
 // title / sub — назва розділу й магазин. ПК: лише для читалок (де ми — видно в бічній панелі).
-// Телефон (бічної панелі немає) — одна шапка на всіх сторінках (phone.css → «Шапка сторінки»):
-//   [Назва розділу / магазин ............ значки · зелена «+»]
-//   [пошук на всю ширину (камера в полі артикула)       ⚙]
+// Телефон (до 768px, бічної панелі немає) — одна шапка на всіх сторінках (phone.css → «Шапка сторінки»):
+//   [▦ розділи] [Назва розділу / магазин ......... значки · ⋯ · зелена «+»]
+//   [пошук на всю ширину: сканер і фільтри — всередині поля]
 //   [вкладки на всю ширину]
-export function Toolbar({ children, className = "", stack, title, sub }) {
+// more — вміст вікна «⋯» (рідше потрібне: вигляд списку тощо); на ПК ці керування стоять у панелі як були.
+export function Toolbar({ children, className = "", stack, title, sub, more }) {
+  const [moreOpen, setMoreOpen] = useState(false);
   const ref = useRef(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -128,8 +136,17 @@ export function Toolbar({ children, className = "", stack, title, sub }) {
   }, []);
   return (
     <div ref={ref} className={`toolbar-sticky${stack ? " toolbar-sticky--stack" : ""}${children ? "" : " toolbar-sticky--bare"} ${className}`}>
-      {title && <div className="appbar"><h1 className="appbar__title">{title}</h1>{sub && <p className="appbar__sub">{sub}</p>}</div>}
+      {title && (
+        <div className="appbar">
+          <button type="button" className="icon-btn appbar__nav" aria-label={t("nav.menu")} title={t("nav.menu")} onClick={openSections}>
+            <span className="ms">apps</span></button>
+          <div className="appbar__text"><h1 className="appbar__title">{title}</h1>{sub && <p className="appbar__sub">{sub}</p>}</div>
+          {more && <button type="button" className="icon-btn appbar__more" aria-label={t("nav.more")} title={t("nav.more")} onClick={() => setMoreOpen(true)}>
+            <span className="ms">more_horiz</span></button>}
+        </div>
+      )}
       {children}
+      {more && <Modal open={moreOpen} onClose={() => setMoreOpen(false)} className="modal--sheet" title={title}><div className="pref-group">{more}</div></Modal>}
     </div>
   );
 }

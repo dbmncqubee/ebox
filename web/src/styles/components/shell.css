@@ -141,8 +141,8 @@
     /* блоки сторінки (вкладки, фільтри, смуги, таблиця) — на однаковій відстані --gutter, як і від краю вікна; власних mb у блоків немає */
     @apply row-start-2 flex flex-col gap-(--gutter) p-(--gutter) md:overflow-x-auto md:overflow-y-auto md:overscroll-none;
     & > * { @apply shrink-0; }
-    /* телефон: під сторінкою — місце для нижньої панелі (її висота 56px) */
-    padding-bottom: calc(3.5rem + var(--gutter) + env(safe-area-inset-bottom));
+    /* телефон: знизу — безпечна зона екрана (каса внизу додає свою висоту — phone.css) */
+    padding-bottom: calc(var(--gutter) + env(safe-area-inset-bottom));
     @variant md { padding-bottom: 0; }
   }
 

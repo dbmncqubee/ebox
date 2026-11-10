@@ -2,30 +2,24 @@
    Межі: нижня панель — до md (768px, як і раніше), картки й повноекранні вікна — до sm (640px, lib/phone.js).
    Кольори, кнопки й поля — ті самі компоненти, що на ПК; тут лише інша розкладка. */
 @layer components {
-  /* ---------- Нижня панель (app/Sidebar.jsx → MobileNav) ---------- */
-  /* бічна панель на телефоні не показується — її місце займає .mnav */
+  /* ---------- Розділи на телефоні (app/Sidebar.jsx → MobileNav) ----------
+     Бічної панелі до md немає; нижніх кнопок розділів теж — низ екрана віддано касі (CashDock).
+     Розділи — кнопкою ліворуч від назви сторінки: вікно знизу з плитками під великий палець. */
   @variant max-md { .sidebar { @apply hidden; } }
-  .mnav {
-    @apply fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col border-t bg-white edge md:hidden dark:bg-gray-800;   /* суцільна: під нею нічого не просвічує */
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  /* пункт — квадратна кнопка-значок 44px без підпису (підпис — у title і для читалок), як пункти згорнутої бічної панелі:
-     заокруглення rounded-xl, обраний — nav-active (зелена підкладка й значок) */
-  .mnav__item {
-    @apply flex h-14 min-w-0 cursor-pointer items-center justify-center focus-visible:outline-none;
+  /* плитки розділів: 3 в ряд, 72px, значок над підписом; поточний — nav-active; лічильник — у куті */
+  .nav-tiles { @apply grid grid-cols-3 gap-2; }
+  .nav-tiles--row { @apply grid-cols-2; }
+  .nav-tile {
+    @apply relative flex min-h-18 min-w-0 cursor-pointer flex-col items-start justify-between gap-2 rounded-xl p-3 text-left text-sm font-medium fg surface hover-tint focus-ring;
     -webkit-tap-highlight-color: transparent;
+    & > .ms { @apply text-2xl text-gray-500 dark:text-gray-400; }
+    &.is-active { @apply nav-active; & > .ms { @apply fg-accent; } }
   }
-  .mnav__icon {
-    @apply relative grid size-10 place-items-center rounded-xl text-gray-400 transition-colors hover-tint;
-    & > .ms { @apply text-2xl; font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24; }
-    .is-active > & { @apply nav-active; }
-    .mnav__item:focus-visible > & { @apply outline-2 outline-offset-2 outline-clay-600 dark:outline-clay-500; }
-  }
-  .mnav__label { @apply sr-only; }
-  /* лічильник — той самий кружечок, що в бічній панелі */
-  .mnav__count { @apply absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-clay-600 px-1 text-xs/5 font-medium text-white nums ring-2 ring-white dark:bg-clay-500 dark:ring-gray-800; }
+  .nav-tile--row { @apply min-h-12 flex-row items-center justify-start gap-3; & > .ms { @apply text-[1.375rem]; } }
+  .nav-tile__label { @apply w-full truncate; }
+  .nav-tile__count { @apply absolute top-2 right-2 grid h-5 min-w-5 place-items-center rounded-full bg-clay-600 px-1 text-xs/5 font-medium text-white nums dark:bg-clay-500; }
 
-  /* меню «Меню»: решта розділів, магазини, склади, допомога, налаштування — рядками 48px */
+  /* у вікні розділів: магазин (змінити) — рядком 48px, список магазинів розгортається під ним */
   .mnav-sheet .modal__scroll { @apply gap-3; }
   .mnav-sheet .sub-chip { @apply w-full; }
   .mnav-sheet__group { @apply boxed; }
@@ -112,22 +106,30 @@
   .dt-card__fields > .dt-c:has(> :is(.combo, .price-input, input, select)) { @apply col-span-full; }
   .dt.dt--cards .dt-card__fields > .dt-c--photo { @apply hidden; }
 
-  /* ---------- Каса однією рукою (сторінка товарів, pages/products/SellBar.jsx) ----------
-     Як «Charge» у POS-програмах і нижня панель дій iOS / Material: одна суцільна панель над нижньою панеллю розділів
-     (разом — один білий блок унизу, без прозорості: під нею нічого не просвічує), висота кнопок 48px (ціль під палець ≥ 44–48).
-     Ліворуч — сканер камерою, праворуч на всю ширину — ОДНА головна дія, яка завжди каже, що робити зараз.
+  /* ---------- Каса внизу на кожній сторінці магазину (app/CashDock.jsx) ----------
+     Як «Charge» у POS-програмах і нижня панель дій iOS / Material: одна суцільна панель у самому низу екрана
+     (без прозорості), кнопки 48px (ціль під палець ≥ 44–48). Ліворуч — «Зміна · у касі» (вікно дій зміни),
+     праворуч на всю ширину — ОДНА головна дія, яка завжди каже, що робити зараз.
      Вимкненої напівпрозорої кнопки немає: замість неї — дія («Відкрити зміну») або пояснення (немає права). */
   .sell-bar {
-    @apply fixed inset-x-0 z-40 flex items-center gap-2 border-t bg-white px-(--gutter) py-2 edge md:hidden dark:bg-gray-800;   /* до md — разом із панеллю розділів */
-    bottom: calc(3.5rem + env(safe-area-inset-bottom));
+    @apply fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t bg-white px-(--gutter) pt-2 edge md:hidden dark:bg-gray-800;
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
   }
-  .sell-bar__scan, .sell-bar__main {
+  .sell-bar__shift, .sell-bar__main {
     @apply relative flex h-12 items-center rounded-xl transition-colors focus-ring;
     -webkit-tap-highlight-color: transparent;
     & > .ms:first-child { @apply shrink-0 text-2xl; }
   }
-  /* другорядні — «тональні» (сіра заливка без рамки), головна — зелена */
-  .sell-bar__scan { @apply w-12 shrink-0 cursor-pointer justify-center bg-gray-100 text-gray-700 active:bg-gray-200 dark:bg-white/10 dark:text-gray-100 dark:active:bg-white/15; }
+  /* «Зміна · у касі 1 250 ₴» — тональна кнопка; крапка: зелена — відкрита, червона — не сьогоднішня, бурштинова — тестовий режим */
+  .sell-bar__shift {
+    @apply max-w-32 shrink-0 cursor-pointer flex-col items-start justify-center bg-gray-100 px-3 text-left fg active:bg-gray-200 dark:bg-white/10 dark:active:bg-white/15;
+    & small { @apply flex items-center gap-1.5 text-xs/4 fg-muted; }
+    & b { @apply max-w-full truncate text-sm/5 font-semibold nums; }
+  }
+  .sell-bar__dot { @apply size-2 shrink-0 rounded-full bg-clay-500; }
+  .sell-bar__shift.is-test .sell-bar__dot { @apply bg-amber-500; }
+  .sell-bar__test { @apply text-xs/4 font-semibold not-italic text-amber-700 dark:text-amber-300; }
+  .sell-bar__shift.is-stale { & .sell-bar__dot { @apply bg-red-500; } & small { @apply fg-danger; } }
   .sell-bar__main {
     @apply min-w-0 flex-1 cursor-pointer gap-3 bg-gray-100 px-4 text-left fg active:bg-gray-200 dark:bg-white/10 dark:active:bg-white/15;
     & > .ms:first-child { @apply text-gray-500 dark:text-gray-400; }
@@ -146,14 +148,11 @@
   }
   .sell-bar__go { @apply flex shrink-0 items-center text-sm font-semibold; & .ms { @apply -mr-1 text-xl; } }
   @variant max-md {
-    /* панель каси й панель розділів — один блок: лінія лише над ним */
-    .app:has(.sell-bar) > .mnav { border-top-color: transparent; }
     /* кошик — у панелі каси знизу; угорі його не дублюємо (столи перемикаються у вікні кошика) */
     .main:has(.sell-bar) .ptoolbar .cart-split { @apply hidden; }
-    /* під панеллю — місце, щоб вона не закривала останній рядок: 56 (розділи) + 64 (каса) */
-    .page-scroll:has(~ .sell-bar) { padding-bottom: calc(7.5rem + var(--gutter) + env(safe-area-inset-bottom)); }
+    /* під панеллю каси (64px) — місце, щоб вона не закривала останній рядок */
+    .page-scroll:has(~ .sell-bar) { padding-bottom: calc(4rem + var(--gutter) + env(safe-area-inset-bottom)); }
   }
-  /* на телефоні кошик відкривається плаваючою кнопкою — у панелі лишається лише перемикач столів */
 
   /* Кошик на телефоні: усе гортається одним списком, а сума й «Оплатити» — завжди внизу екрана */
   @variant max-md {
@@ -276,10 +275,10 @@
 }
 
 /* ---------- Шапка сторінки на телефоні — одна на всі розділи (app/StoreLayout.jsx → Toolbar title / sub) ----------
-   Бічної панелі на телефоні немає, тож кожна сторінка починається однаково (як Material 3 top app bar / iOS):
-     1-й ряд: назва розділу (20px) і магазин під нею (12px) · праворуч значки (вигляд, оновити) і головна дія —
+   До 768px бічної панелі немає, тож кожна сторінка починається однаково (як Material 3 top app bar / iOS):
+     1-й ряд: [▦ розділи] назва розділу (20px) і магазин під нею (12px) · праворуч значки, «⋯» і головна дія —
               зелена квадратна кнопка 40×40 лише зі значком («+», «Повернення»): завжди в правому верхньому куті;
-     2-й ряд: пошук на всю ширину (у полі артикула — кнопка камери) і поруч фільтри;
+     2-й ряд: пошук на всю ширину — сканер камерою й фільтри всередині поля;
      3-й ряд: вкладки на всю ширину.
    Ряди панелі (.page-toolbar, .ptoolbar, .toolbar__end) на телефоні «розчиняються» (display: contents) —
    їхні елементи стають в одну сітку шапки, тож порядок однаковий на кожній сторінці, хоч би як їх написано в JSX.
@@ -289,10 +288,21 @@
   .appbar__title { @apply truncate text-xl/6 font-semibold tracking-tight fg; }
   .appbar__sub { @apply truncate text-xs/4 fg-muted; }
   /* лише назва (нічого шукати й додавати) — на ПК панелі немає зовсім */
-  .toolbar-sticky--bare { @apply sm:sr-only; }
+  .toolbar-sticky--bare { @apply md:sr-only; }
+  .appbar__nav, .appbar__more { @apply hidden; }
 
-  @variant max-sm {
-    .appbar { @apply not-sr-only order-0 grid min-w-0 flex-1 basis-0; }
+  @variant max-md {
+    .appbar { @apply not-sr-only order-0 flex min-w-0 flex-1 basis-0 items-center gap-3; }
+    .appbar__text { @apply grid min-w-0 flex-1; }
+    /* розділи — квадратна кнопка з тонкою рамкою (як поле), «⋯» — звичайна кнопка-значок */
+    .appbar__nav { @apply inline-flex shrink-0 bg-white text-gray-700 outline-1 -outline-offset-1 outline-gray-200 dark:bg-white/5 dark:text-gray-200 dark:outline-white/10; }
+    .appbar__more { @apply inline-flex shrink-0; }
+    /* вигляд товарів (таблиця / картки) — у вікні «⋯», не в шапці */
+    .ptoolbar__end > .segmented--icons { @apply hidden; }
+    /* фільтри — всередині поля пошуку праворуч (поле на всю ширину) */
+    :is(.ptoolbar__search, .search-group) { @apply relative;
+      & > .search { @apply pr-10; }
+      & > .icon-btn { @apply absolute top-0 right-0; } }
     .toolbar-sticky, .toolbar-sticky.toolbar-sticky--stack { @apply flex-row flex-wrap items-center gap-3; }
     .toolbar-sticky :is(.page-toolbar, .ptoolbar, .toolbar__end, .ptoolbar__end) { display: contents; }
     /* порожні місця, що тримають колонки сітки на ПК, — геть */

@@ -8,8 +8,7 @@ import { qty as fmtQty } from "../../lib/format.js";
 import { useApp } from "../../app/state.jsx";
 import { useTitle } from "../../app/Layout.jsx";
 import { Toolbar, useStore } from "../../app/StoreLayout.jsx";
-import { ShiftBar, UnfiscalBar, PrroCashModal, PrroTotalsModal } from "./PrroBar.jsx";
-import { useNarrow } from "../../lib/phone.js";
+import { UnfiscalBar } from "./PrroBar.jsx";
 import { ProductModal } from "./ProductModal.jsx";
 import { PhotoGallery } from "./PhotoGallery.jsx";
 import { ProductInfoModal } from "./ProductInfoModal.jsx";
@@ -25,8 +24,6 @@ import { local } from "../../lib/storage.js";
 import { useTypeToSearch, SearchBox } from "../../components/SearchBox.jsx";
 import { DeskSwitch } from "./cart/DeskSwitch.jsx";
 import { ProductList } from "./ProductList.jsx";
-import { CameraScanner, useHasCamera } from "../../components/CameraScanner.jsx";
-import { SellBar } from "./SellBar.jsx";
 
 const VIEW_KEY = "ebox:products-view";
 const KIND_KEY = "ebox:products-kind";   // вкладка «Товари» / «Послуги» (послуга — одиниця «посл»)
@@ -46,7 +43,7 @@ const codeLike = (v) => !/\s/.test(v) && digits(v) >= 4;
 const toCart = (c) => ({ ...c, price: parseFloat(c.price), stock: parseFloat(c.stock) });
 
 export default function Products() {
-  const { ctx, reload, storeId, wh: whInfo } = useStore();
+  const { ctx, reload, storeId, wh: whInfo, setCartDock } = useStore();
   const { user, toast } = useApp();
   const [params, setParams] = useSearchParams();
   // товари складу — /warehouses/:id (склад спільний для мережі); старе посилання ?wh= веде туди ж
@@ -75,11 +72,7 @@ export default function Products() {
   const [cartInfo, setCartInfo] = useState({ n: 0, desk: 1, list: [] });   // рядків на обраному столі, який стіл, усі столи [{ n, count }]
   const [receipt, setReceipt] = useState(null);
   const [justSold, setJustSold] = useState(false);     // чек щойно пробитого продажу — можна друкувати одразу
-  const [cash, setCash] = useState(false);
-  const [totals, setTotals] = useState(null);
   const search = useRef(null), cart = useRef(null);
-  const [camera, setCamera] = useState(false);       // телефон: сканер камерою з плаваючої кнопки внизу
-  const hasCamera = useHasCamera();
   const seq = useRef(0), loading = useRef(false), nextRef = useRef(null), qRef = useRef("");
   // фільтри (вікно «Фільтри»): категорія ("" — усі, «none» — без категорії, номер — з підкатегоріями), ціна, дата, сортування
   const cats = useCategories(storeId);
@@ -93,10 +86,8 @@ export default function Products() {
   const canSell = !!ctx.can.sell && !whParam;
   const canAdd = !!ctx.can.product_add, canCost = !!ctx.can.see_cost;
   const sellLocked = ctx.prro.mode !== "off" && (!ctx.prro.shift || ctx.prro.shift.stale);
+  // зміна: ПК — у бічній панелі (app/ShiftNav.jsx), телефон — у панелі каси внизу (app/CashDock.jsx)
   const prroOn = canSell && ctx.prro.mode !== "off";
-  // ПК: зміна — у бічній панелі (app/ShiftNav.jsx); без бічної панелі (до 768px) — смугою над товарами й «Відкрити зміну» в панелі каси
-  const narrow = useNarrow();
-  const shiftBar = prroOn && narrow;
   const hasCats = cats.list?.length > 0;
   // категорії за номером — для колонки «Категорія» (новий об'єкт лише коли змінився список: рядки не перемальовуються)
   const catInfo = useMemo(() => new Map((cats.list || []).map((c) => [c.id, c])), [cats.list]);
@@ -164,11 +155,15 @@ export default function Products() {
   const loadMore = useCallback(() => load(false), [load]);
   useTypeToSearch(search);
 
-  // після закриття зміни сторінка може відкритися з чеком Z-звіту (?doc=)
+  // після закриття зміни сторінка може відкритися з чеком Z-звіту (?doc=); ?cart=1 — «До оплати» з панелі каси на іншій сторінці
   useEffect(() => {
     const doc = Number(params.get("doc"));
     if (doc) { setReceipt(`/api/stores/${storeId}/prro/docs/${doc}/receipt`); params.delete("doc"); setParams(params, { replace: true }); }
+    if (params.get("cart")) { if (canSell) setCartOpen(true); params.delete("cart"); setParams(params, { replace: true }); }
   }, []); // eslint-disable-line
+  // панель каси внизу (телефон) бере звідси чек: сума, позиції, стіл — і відкриває кошик
+  useEffect(() => { if (canSell) setCartDock?.({ info: cartInfo, open: () => setCartOpen(true) }); }, [cartInfo, canSell]); // eslint-disable-line
+  useEffect(() => () => setCartDock?.(null), []); // eslint-disable-line
 
   // Enter (і сканер): пошук на сервері. Точний артикул (скан штрихкоду) — товар одразу в кошик.
   // → { ok, text }: що вийшло (для сканера камерою — звук удачі / невдачі й підпис)
@@ -280,7 +275,12 @@ export default function Products() {
   if (oldWh) return <Navigate to={`/warehouses/${oldWh}`} replace />;
   return (
     <>
-      <Toolbar stack={shiftBar} title={whView ? wh?.name : t("nav.products_short")} sub={whView ? t("nav.warehouses") : ctx.store.name}>
+      <Toolbar title={whView ? wh?.name : t("nav.products_short")} sub={whView ? t("nav.warehouses") : ctx.store.name}
+        more={/* телефон: «⋯» — вигляд списку (на ПК — перемикач у панелі) */ (
+          <div className="field"><span className="field__label">{t("view.title")}</span>
+            <Segmented name="products-view-m" value={view} onChange={pickView} ariaLabel={t("view.title")}
+              options={[{ value: "table", icon: "table_rows", label: t("view.table") }, { value: "cards", icon: "grid_view", label: t("view.cards") }]} /></div>
+        )}>
         {/* панель товарів — один рядок: «Додати товар» ліворуч, пошук посередині, праворуч каса (ПК) і кошик */}
         <div className="ptoolbar">
           {canAdd ? <button type="button" className="btn btn--primary ptoolbar__add" data-modal-open="product-modal" title={t("product.add")}
@@ -317,8 +317,6 @@ export default function Products() {
             })()}
           </div>
         </div>
-        {shiftBar && <ShiftBar ctx={ctx} onChanged={reload} onReceipt={setReceipt} onCash={() => setCash(true)}
-          onTotals={async () => { const d = await api.get(`/api/stores/${storeId}/prro/totals`); setTotals(d.ok ? d : { error: d.error }); }} />}
       </Toolbar>
 
       <div className="page-scroll">
@@ -333,10 +331,6 @@ export default function Products() {
           flash={flash} loaded={loaded} q={q || (filterCount(filters) ? "1" : "")} listKey={`${kind}|${q}|${JSON.stringify(filters)}`} hasNext={next != null} onMore={loadMore} act={act} />
       </div>
 
-      {/* телефон: панель каси над нижньою панеллю розділів — сканер і одна головна дія під великим пальцем (SellBar) */}
-      {canSell && <SellBar ctx={ctx} info={cartInfo} locked={sellLocked} hasCamera={hasCamera} onCamera={() => setCamera(true)}
-        onCart={() => setCartOpen(true)} onChanged={reload} onReceipt={setReceipt} />}
-      {canSell && hasCamera && <CameraScanner open={camera} onClose={() => setCamera(false)} onCode={onEnter} />}
       {canSell && <CartModal ref={cart} ctx={ctx} user={user} catalog={catalog} catalogVersion={catalogVersion} open={cartOpen && !sellLocked}
         onClose={() => setCartOpen(false)} onSold={onSold} onCount={setCartInfo} desk={desk} />}
       {(canAdd || ctx.can.product_edit) && (
@@ -348,12 +342,6 @@ export default function Products() {
       <PhotoGallery open={!!gallery} onClose={() => setGallery(null)} storeId={storeId} productId={gallery?.photo_from || gallery?.id} name={gallery?.name} edit={false} />
       <ProductInfoModal row={info} onClose={() => setInfo(null)} />
       <ReceiptModal url={receipt} storeId={storeId} autoPrint={justSold} onClose={() => { setReceipt(null); setJustSold(false); }} />
-      {prroOn && (
-        <>
-          <PrroCashModal open={cash} onClose={() => setCash(false)} storeId={storeId} onDone={reload} />
-          <PrroTotalsModal data={totals} onClose={() => setTotals(null)} />
-        </>
-      )}
       {canSell && deskModals}
     </>
   );
