@@ -356,3 +356,15 @@ test("останні додавання в документі — щоб інш�
   const last = r.data.draft.recent[0];
   assert.deepEqual({ who: last.who, src: last.src, product: last.product, d: last.d }, { who: "Петренко І.", src: "B", product: coffee, d: "3" });
 });
+
+test("скан піднімає рядок: щойно відсканований товар — останній у документі (на екрані — угорі); «+» і вписана кількість порядок не змінюють", async () => {
+  const { emptyState, applyOp } = await import("../../shared/stockDraft.js");
+  const s = emptyState();
+  for (const id of [1, 2, 3]) applyOp(s, { type: "add", id, d: "1" });
+  applyOp(s, { type: "add", id: 1, d: "1", top: true });          // скан товару 1
+  assert.deepEqual(s.lines.map((l) => l.id), [2, 3, 1]);
+  assert.equal(s.lines.find((l) => l.id === 1).qty, "2");
+  applyOp(s, { type: "add", id: 2, d: "1" });                     // «+» у рядку
+  applyOp(s, { type: "set", id: 3, qty: "7" });                   // вписали кількість
+  assert.deepEqual(s.lines.map((l) => l.id), [2, 3, 1]);
+});

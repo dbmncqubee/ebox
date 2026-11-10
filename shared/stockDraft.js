@@ -5,7 +5,8 @@
 // Стан: { head: {date, time, wh, supplier, comment}, lines: [{id, qty, buy, buyCur, sale, saleCur, who: [імена]}],
 //         conflicts: [...], note }
 // Операція (від сайту / каси): { uid, type, … }
-//   add   {id, d, init?}   — додати d до кількості (скан, «+», «−» — d від'ємне); рядка немає — з'являється (init — ціни картки)
+//   add   {id, d, init?, top?} — додати d до кількості (скан, «+», «−» — d від'ємне); рядка немає — з'являється (init — ціни картки);
+//                          top — скан: рядок стає останнім (на екрані список — від нового до старого, тож щойно відсканований — угорі)
 //   set   {id, qty, init?} — кількість, як її вписали (інвентаризація: фактично)
 //   del   {id}             — прибрати рядок
 //   price {id, buy?, buyCur?, sale?, saleCur?} — ціни приходу
@@ -47,6 +48,7 @@ export function applyOp(state, op, who = "") {
   if (op.type === "del") { if (l) state.lines = state.lines.filter((x) => x !== l); return id; }
   if (op.type === "add" || op.type === "set") {
     if (!l) { l = newLine(id, op.init); state.lines.push(l); }
+    else if (op.top && state.lines[state.lines.length - 1] !== l) { state.lines = state.lines.filter((x) => x !== l); state.lines.push(l); }
     l.qty = op.type === "add" ? fix(Math.max(0, num(l.qty) + num(op.d))) : str(op.qty, 16);
     touch(l, who);
     return id;

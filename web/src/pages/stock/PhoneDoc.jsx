@@ -106,7 +106,7 @@ export function PhoneDoc({ open, kind, data, ctx, storeId, uid, tick, onClose, o
   };
   const addScan = (p) => {
     const l = lineOf(p.id);
-    act([l ? { type: "add", id: p.id, d: "1" } : { type: "add", id: p.id, d: "1", init: initOf(p) }], [p]);
+    act([l ? { type: "add", id: p.id, d: "1", top: true } : { type: "add", id: p.id, d: "1", init: initOf(p) }], [p]);
     setLast({ id: p.id, at: Date.now() });
   };
   const scan = async (code, fromCamera = false) => {

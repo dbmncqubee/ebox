@@ -51,6 +51,8 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
   useEffect(() => { if (open) { setQ(""); setErrors({}); setRowErr(null); } }, [open, uid]);
 
   const rows = view.lines.map((l) => ({ ...l, key: l.id, p: items[l.id] || { id: l.id, name: "…", sku: "", qty: 0, unit: "", cost: null } }));
+  // на екрані — від нового до старого: щойно доданий чи відсканований товар (скан піднімає рядок — top) угорі
+  const newestFirst = [...rows].reverse();
   const setH = (k) => (v) => d.act([{ type: "head", head: { [k]: v?.target ? v.target.value : v } }]);
   const sup = useSuppliers(storeId, "doc-supplier-modal", setH("supplier"));
   useEffect(() => {
@@ -59,13 +61,13 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
   const focus = (id) => setTimeout(() => box.current?.querySelector(`[data-row="${id}"] [data-qty]`)?.select(), 0);
   const focusFind = () => setTimeout(() => box.current?.querySelector("[data-find]")?.focus(), 0);
   const change = (ops, prods) => { d.act(ops, prods); setRowErr(null); };
-  // товар із пошуку: уже є в документі — у приході й списанні +1 (повторний скан), інакше новий рядок унизу.
+  // товар із пошуку: уже є в документі — у приході й списанні +1 (повторний скан; скан піднімає рядок угорі), інакше новий рядок угорі.
   // Скан (Enter) лишає курсор у пошуку — можна сканувати далі; клік мишею — курсор у кількість.
   const pick = (prod, scan) => {
     setQ("");
     if (view.lines.some((l) => l.id === prod.id)) {
       // повторний скан: +1 (у списанні — ще одна одиниця на списання); інвентаризація — рахуємо сканом
-      if (!inventory || scan) change([{ type: "add", id: prod.id, d: "1" }], [prod]);
+      if (!inventory || scan) change([{ type: "add", id: prod.id, d: "1", ...(scan ? { top: true } : {}) }], [prod]);
       if (scan) focusFind(); else focus(prod.id);
       return;
     }
@@ -180,7 +182,7 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
           <h3 className="section-title">{t("doc.items")}{rows.length > 0 && <span className="eyebrow__count">{rows.length}</span>}</h3>
           <div className="doc-items">
             {rows.length > 0 && (
-              <DataTable flat label={t("doc.items")} rows={rows} rowKey={(r) => r.key}
+              <DataTable flat label={t("doc.items")} rows={newestFirst} rowKey={(r) => r.key}
                 rowProps={(r) => ({ "data-row": r.key, className: rowErr === r.key ? "is-error" : "" })} columns={[
                   { key: "item", head: cols[0][0], w: "minmax(0, 1fr)", render: (r) => {
                     const diff = num(r.qty) - num(r.p.qty);

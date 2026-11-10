@@ -69,7 +69,7 @@ function cleanOp(o) {
   }
   out.id = Number(o.id);
   if (!Number.isInteger(out.id) || out.id <= 0) return null;
-  if (type === "add") out.d = fix(num(o.d));
+  if (type === "add") { out.d = fix(num(o.d)); if (o.top) out.top = true; }
   if (type === "set") out.qty = String(o.qty ?? "").trim().slice(0, 16);
   if (type === "price") for (const k of PRICE_KEYS) if (o[k] !== undefined && o[k] !== null) out[k] = String(o[k]).slice(0, 32);
   if ((type === "add" || type === "set") && o.init && typeof o.init === "object") out.init = prices(o.init);
