@@ -13,9 +13,9 @@
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   /* шкала скруглень (DESIGN.md, розділ 3): менші кути, як у сучасних інтерфейсів */
-  --radius-xl: 0.5rem;      /* кнопки, поля, рядки — 8px (як LiqPay і Notion) */
-  --radius-2xl: 0.75rem;
-  --radius-3xl: 1rem;
+  --radius-xl: 0.75rem;     /* все, що натискається: кнопки, поля, пункти меню — 12px */
+  --radius-2xl: 1rem;       /* картки, списки-коробки, панелі — 16px */
+  --radius-3xl: 1.25rem;    /* вікна — 20px */
 }
 
 /* Нейтральна палітра, акцент, радіус і тінь карток — зі спільних токенів.

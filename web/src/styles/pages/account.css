@@ -46,7 +46,7 @@
       & > .ms { @apply text-amber-600 dark:text-amber-300; } }
     &.sub-chip--grace, &.sub-chip--expired { @apply bg-red-50 outline-red-200 dark:bg-red-500/10 dark:outline-red-400/30;
       & > .ms { @apply fg-danger; } } }
-  html[data-sidebar="collapsed"] .sub-chip { @apply justify-center px-0; & .sub-chip__body { @apply hidden; } }
+  html:is([data-sidebar="collapsed"], [data-rail]) .sub-chip { @apply justify-center px-0; & .sub-chip__body { @apply hidden; } }
   /* Смуга прогресу: одна на весь EBox (і у вікні встановлення програми — той самий вигляд) */
   .progress { @apply block h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10;
     & > span { @apply block h-full rounded-full bg-clay-500; transition: width .25s linear; } }

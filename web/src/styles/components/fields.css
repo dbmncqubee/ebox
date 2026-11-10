@@ -54,7 +54,7 @@
     @apply focus:outline-none;
     & option { @apply bg-white dark:bg-gray-800 fg; }
   }
-  .combo__action { @apply mr-1 h-10 rounded px-3; }
+  .combo__action { @apply mr-1 h-10 rounded-lg px-3; }
 
   /* Випадний список у стилі сайту */
   .cs-native { @apply pointer-events-none absolute size-px opacity-0; }
@@ -249,7 +249,7 @@
     @apply relative cursor-pointer;
     & input { @apply input-cover; }
     & > span {
-      @apply flex h-10 items-center justify-center gap-x-2 rounded px-3 text-sm font-medium whitespace-nowrap;   /* S — 40 у доріжці 48; радіус 4px = 8px рамки − 4px відступу */
+      @apply flex h-10 items-center justify-center gap-x-2 rounded-lg px-3 text-base font-medium whitespace-nowrap;   /* 40 у доріжці 48; радіус 8 = 12 рамки − 4 відступу; текст 16, як у кнопках */
       @apply transition-colors hover:text-gray-900 dark:hover:text-white fg-muted;
     }
     /* видно 40px (як у Material), а натискається вся доріжка — 48px, з відступами доріжки */

@@ -65,7 +65,7 @@
     & > :not(.modal__header) { @apply max-md:order-2; } }
   .modal__side {
     @apply flex min-h-0 shrink-0 gap-3 border-b px-(--pad) py-3 max-md:order-1 max-md:items-center md:flex-col edge;
-    @apply md:w-56 md:border-r md:border-b-0 md:bg-gray-50 md:p-3 md:dark:bg-white/[0.02];
+    @apply md:w-64 md:border-r md:border-b-0 md:bg-gray-50 md:p-3 md:dark:bg-white/[0.02];
   }
   .side-nav__search { @apply shrink-0 max-md:hidden; }
   .side-nav {
@@ -86,7 +86,7 @@
     &:first-child { @apply pt-1; }
   }
   .side-nav__item {
-    @apply flex min-h-11 shrink-0 cursor-pointer items-center gap-x-3 rounded-lg px-3 py-2 text-left text-sm/5 whitespace-nowrap focus-visible:-outline-offset-2 md:w-full md:whitespace-normal;   /* M — 44px, як пункти бічної панелі */
+    @apply flex min-h-12 shrink-0 cursor-pointer items-center gap-x-3 rounded-xl px-3 py-2 text-left text-base/6 whitespace-nowrap focus-visible:-outline-offset-2 md:w-full md:whitespace-normal;   /* 48px і текст 16, як пункти бічної панелі */
     & > .ms { @apply text-2xl; }
     &[aria-selected="true"] .side-nav__num { @apply bg-clay-500 text-white; }
   }
@@ -95,7 +95,7 @@
   .modal--help .side-nav__label { @apply line-clamp-2; }
   /* знахідка всередині вкладки (пошук): рядок під вкладкою, з відступом */
   .side-nav__hit {
-    @apply flex shrink-0 cursor-pointer min-h-10 items-center gap-x-2 rounded-lg py-2 pr-3 pl-6 text-left text-sm transition-colors md:w-full fg-muted;
+    @apply flex shrink-0 cursor-pointer min-h-12 items-center gap-x-2 rounded-xl py-2 pr-3 pl-6 text-left text-sm transition-colors md:w-full fg-muted;
     @apply hover:text-gray-900 dark:hover:text-white hover-tint;
     & .ms { @apply ico-sm; }
   }
@@ -106,7 +106,7 @@
     box-shadow: 0 0 0 12px color-mix(in oklab, var(--color-clay-500) 9%, transparent), 0 0 0 13px color-mix(in oklab, var(--color-clay-500) 35%, transparent); } }
   .side-nav__foot { @apply shrink-0 md:mt-auto md:border-t md:border-gray-200 md:pt-3 md:dark:border-white/10;
     /* телефон: «Вийти» — іконкою в кінці рядка вкладок */
-    @variant max-md { & .side-nav__item { @apply size-11 justify-center p-0; } & .side-nav__label { @apply sr-only; } } }
+    @variant max-md { & .side-nav__item { @apply size-12 justify-center p-0; } & .side-nav__label { @apply sr-only; } } }
   .side-nav__item--danger { @apply text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-500/10 dark:hover:text-red-300;
     & > .ms { @apply text-red-500 dark:text-red-400; } &:hover > .ms { @apply text-red-600 dark:text-red-300; } }
   /* картка користувача вгорі панелі: фото, ПІБ, під ним логін */
@@ -203,7 +203,7 @@
     & img { @apply max-h-full max-w-full object-contain select-none; }
   }
   .gallery__nav {
-    @apply absolute top-1/2 z-10 flex size-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-xl bg-white fg shadow-sm outline-1 -outline-offset-1 outline-gray-200 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay-500/50 dark:bg-gray-800 dark:outline-white/10 dark:hover:bg-gray-700;
+    @apply absolute top-1/2 z-10 flex size-12 -translate-y-1/2 cursor-pointer items-center justify-center rounded-xl bg-white fg shadow-sm outline-1 -outline-offset-1 outline-gray-200 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay-500/50 dark:bg-gray-800 dark:outline-white/10 dark:hover:bg-gray-700;
     & .ms { @apply text-2xl; }
 
     &[hidden] { @apply hidden; }

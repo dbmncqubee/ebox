@@ -134,7 +134,7 @@
      Під одну руку: шапка з назвою й «наживо», зверху закріплене поле скану, знизу — підсумок і «Далі».
      Кнопки й «чіпи» — заокруглені прямокутники (8 px, у полі — 4 px), натискання не менше 48 px; кругле — лише аватарки й точка «наживо». */
   .pdoc > .modal__panel { @apply relative bg-gray-50 dark:bg-gray-900; }
-  .pdoc__bar { @apply flex h-14 shrink-0 items-center gap-1 border-b bg-white px-2 edge dark:bg-gray-800; }
+  .pdoc__bar { @apply flex h-16 shrink-0 items-center gap-1 border-b bg-white px-2 edge dark:bg-gray-800; }
   .pdoc__title { @apply grid min-w-0 flex-1 px-1;
     & b { @apply truncate text-base/6 font-semibold fg; }
     & i { @apply flex items-center gap-1 truncate text-xs not-italic fg-muted; } }
@@ -149,28 +149,28 @@
   /* дані документа рядком «чіпів» (дата, склад, постачальник) — торкнулись, відкрилась панель */
   .pdoc__chips { @apply -mx-4 flex gap-2 overflow-x-auto px-4; scrollbar-width: none; }
   .pdoc-chips-wrap { @apply flex flex-wrap gap-2; }
-  .pdoc-chip { @apply inline-flex h-10 max-w-full shrink-0 cursor-pointer items-center gap-1 truncate rounded-lg bg-white px-3 text-sm font-medium fg-soft outline-1 -outline-offset-1 outline-gray-200 hover-tint dark:bg-white/5 dark:outline-white/10;
+  .pdoc-chip { @apply inline-flex h-12 max-w-full shrink-0 cursor-pointer items-center gap-1 truncate rounded-xl bg-white px-4 text-base font-medium fg-soft outline-1 -outline-offset-1 outline-gray-200 hover-tint dark:bg-white/5 dark:outline-white/10;
     & .ms { @apply text-lg fg-muted; }
     &.is-on { @apply bg-clay-50 text-clay-700 outline-2 -outline-offset-2 outline-clay-500 dark:bg-clay-500/10 dark:text-clay-300; & .ms { @apply text-clay-600 dark:text-clay-400; } }
     &.is-need { @apply bg-red-50 text-red-700 outline-red-200 dark:bg-red-500/10 dark:text-red-300 dark:outline-red-500/30; & .ms { @apply text-red-500; } }
     &:disabled { @apply cursor-default opacity-50; } }
-  .pdoc__chips .pdoc-chip { @apply h-10; }
+  .pdoc__chips .pdoc-chip { @apply h-12; }
   .pdoc-reasons { @apply grid gap-2; }
   /* прогрес інвентаризації */
   .pdoc__prog { @apply grid gap-2; & > div { @apply flex items-baseline justify-between gap-3; } & b { @apply font-semibold fg; } & span { @apply text-xs fg-muted; } }
   .pdoc__track { @apply block h-2 overflow-hidden rounded bg-gray-200 dark:bg-white/10; & i { @apply block h-full rounded bg-clay-500 transition-[width]; } }
   /* поле скану: 56 px, закріплене зверху; камера — велика зелена кнопка в полі */
   .pdoc-scan { @apply sticky -top-4 z-10 -mx-4 -my-1 bg-gray-50 px-4 py-1 dark:bg-gray-900; }
-  .pdoc-scan__box { @apply h-14 rounded-xl pr-1; & .search__input { @apply text-base; } }
+  .pdoc-scan__box { @apply h-12 rounded-xl pr-1; & .search__input { @apply text-base; } }
   .pdoc-scan__cam { @apply grid size-12 shrink-0 cursor-pointer place-items-center rounded-lg bg-clay-600 text-white hover:bg-clay-700 dark:bg-clay-500; & .ms { @apply text-2xl; } }
   /* щойно відсканований товар */
   .pdoc-last { @apply grid gap-3 rounded-xl bg-white p-4 outline-2 -outline-offset-2 outline-clay-500/30 dark:bg-gray-800; }
   .pdoc-last__top { @apply flex cursor-pointer items-start gap-3 text-left;
     & > span:first-child { @apply grid min-w-0 flex-1 gap-1; } & b { @apply text-base font-semibold fg; } & i { @apply text-xs not-italic nums fg-muted; } }
   .pdoc-step { @apply flex items-center gap-3; }
-  .pdoc-step__b { @apply grid size-14 shrink-0 cursor-pointer place-items-center rounded-xl bg-gray-100 fg hover:bg-gray-200 disabled:cursor-default disabled:opacity-40 dark:bg-white/10;
+  .pdoc-step__b { @apply grid size-12 shrink-0 cursor-pointer place-items-center rounded-xl bg-gray-100 fg hover:bg-gray-200 disabled:cursor-default disabled:opacity-40 dark:bg-white/10;
     & .ms { @apply text-3xl; } }
-  .pdoc-step__v { @apply flex h-14 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl outline-1 -outline-offset-1 outline-gray-200 dark:outline-white/10;
+  .pdoc-step__v { @apply flex h-12 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl outline-1 -outline-offset-1 outline-gray-200 dark:outline-white/10;
     & b { @apply text-2xl font-bold nums fg; } & span { @apply fg-muted; } }
   .pdoc-last__undo { @apply flex items-center justify-between gap-3 text-xs fg-muted; & .btn { @apply -my-1 -mr-2; } }
   .pdoc__conf { @apply w-full cursor-pointer items-center text-left; & > span:nth-child(2) { @apply flex-1; } }
@@ -184,7 +184,7 @@
     & > .ms { @apply text-xl fg-muted; } }
   .pdoc-row__n { @apply grid min-w-0 flex-1 gap-0.5; & b { @apply truncate font-medium fg; } & i { @apply truncate text-xs not-italic nums fg-muted; } }
   .pdoc-row--more { @apply justify-center text-sm font-medium text-clay-700 dark:text-clay-300; }
-  .pdoc-qty { @apply inline-flex h-10 min-w-16 shrink-0 items-center justify-center gap-1 rounded-lg bg-gray-100 px-3 font-semibold nums fg dark:bg-white/10;
+  .pdoc-qty { @apply inline-flex h-12 min-w-16 shrink-0 items-center justify-center gap-1 rounded-xl bg-gray-100 px-3 font-semibold nums fg dark:bg-white/10;
     & small { @apply text-xs font-normal fg-muted; }
     &.is-empty { @apply bg-transparent font-normal fg-muted outline-1 -outline-offset-1 outline-dashed outline-gray-300 dark:outline-white/20; } }
   .is-conflict .pdoc-qty { @apply bg-amber-50 text-amber-800 outline-1 -outline-offset-1 outline-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:outline-amber-400/30; }

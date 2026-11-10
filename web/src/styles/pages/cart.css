@@ -43,11 +43,11 @@
     scrollbar-width: none; &::-webkit-scrollbar { display: none; }
   }
   .desks__tab {
-    @apply flex shrink-0 items-center rounded transition-colors;   /* 4px усередині рамки 8px */
+    @apply flex shrink-0 items-center rounded-lg transition-colors;   /* 8px усередині рамки 12px */
     &.is-active { @apply bg-white shadow-sm dark:bg-gray-700 dark:shadow-none; }
   }
   .desks__pick {
-    @apply flex h-10 cursor-pointer items-center gap-x-2 rounded px-3 text-sm font-medium whitespace-nowrap transition-colors focus-ring fg-muted;
+    @apply flex h-10 cursor-pointer items-center gap-x-2 rounded-lg px-3 text-base font-medium whitespace-nowrap transition-colors focus-ring fg-muted;
     @apply hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:text-white;
     .is-active > & { @apply fg; & > .ms { @apply fg-accent; } }
     & > .ms { @apply -ml-0.5 text-lg; }

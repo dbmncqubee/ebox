@@ -2,7 +2,7 @@
 <html lang="uk" data-theme="light" data-theme-pref="auto">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>EBox</title>
   <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/img/favicon-32.png" type="image/png" sizes="32x32">
@@ -17,6 +17,10 @@
       d.dataset.themePref = pref;
       d.dataset.theme = pref === "auto" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : pref;
       if (s && s[1] === "collapsed") d.dataset.sidebar = "collapsed";
+      // планшет (768–1023px): бічна панель — смуга значків 48px (DESIGN.md, розділ 3.2)
+      var rail = matchMedia("(min-width: 48rem) and (max-width: 63.99rem)");
+      var setRail = function () { if (rail.matches) d.dataset.rail = ""; else delete d.dataset.rail; };
+      setRail(); if (rail.addEventListener) rail.addEventListener("change", setRail);
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">

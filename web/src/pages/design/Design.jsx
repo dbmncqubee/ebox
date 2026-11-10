@@ -6,7 +6,7 @@ import { Brand, Empty, EmptyNote, PrefGroup, PrefRow, PrefSwitch, Progress, Segm
 
 const SPACE = [4, 8, 12, 16, 24, 32, 48, 64];
 // значення заокруглень не пишемо руками — показуємо те, що реально дає CSS (RadiusTile читає computed style)
-const RADII = [["rounded-lg", "мале керування, бейдж, пункт меню"], ["rounded-xl", "кнопка, поле, рядок, підказка"], ["rounded-2xl", "панель у картці, список-коробка"], ["rounded-(--radius-card)", "картка"], ["rounded-3xl", "вікно"]];
+const RADII = [["rounded-lg", "вкладене: кнопка в полі, варіант сегментів, бейдж"], ["rounded-xl", "усе, що натискається: кнопка, поле, пункт меню"], ["rounded-2xl", "панель у картці, список-коробка"], ["rounded-(--radius-card)", "картка"], ["rounded-3xl", "вікно"]];
 function RadiusTile({ cls, what }) {
   const [px, setPx] = useState("");
   return (
@@ -62,7 +62,7 @@ export default function Design() {
         <div className="card dsg__card">{TYPE.map(([l, c, s]) => <div key={c} className="dsg__type"><span className={c}>{l}</span><Spec>{c} · {s}</Spec></div>)}</div>
       </Section>
 
-      <Section id="buttons" title="Кнопки" hint="Одна шкала на всіх пристроях: кнопка 48px, кнопка-іконка 44px. Одна головна (зелена) на вікно чи панель — остання праворуч. Кнопка-іконка — з title й aria-label.">
+      <Section id="buttons" title="Кнопки" hint="Одна висота на всіх пристроях: усе, що натискається, — 48px, радіус 12px, текст 16px. Одна головна (зелена) на вікно чи панель — остання праворуч. Кнопка-іконка — з title й aria-label.">
         <div className="dsg__row">
           <button type="button" className="btn btn--primary"><span className="ms">add</span>Головна дія</button>
           <button type="button" className="btn"><span className="ms">print</span>Звичайна</button>
@@ -72,7 +72,7 @@ export default function Design() {
           <button type="button" className="icon-btn" title="Редагувати" aria-label="Редагувати"><span className="ms">edit</span></button>
           <button type="button" className="icon-btn icon-btn--danger" title="Видалити" aria-label="Видалити"><span className="ms">delete</span></button>
         </div>
-        <p className="dsg__hint">Малі 40px — лише всередині поля та в чіпах: <button type="button" className="icon-btn icon-btn--sm" aria-label="Копіювати" title="Копіювати"><span className="ms">content_copy</span></button> <span className="chip">чіп</span></p>
+        <p className="dsg__hint">40px — лише всередині поля чи рядка тексту: <button type="button" className="icon-btn icon-btn--sm" aria-label="Копіювати" title="Копіювати"><span className="ms">content_copy</span></button> <span className="chip">чіп</span></p>
       </Section>
 
       <Section id="fields" title="Поля" hint="Підпис над полем, підказка й помилка — під ним. Висота 48px, текст 16px — на ПК, планшеті й телефоні однаково.">
@@ -118,11 +118,13 @@ export default function Design() {
         </div>
       </Section>
 
-      <Section id="layout" title="Розкладка" hint="Панель сторінки: головна дія ліворуч · пошук по центру · решта праворуч. Відступ від краю вікна — 16px телефон / 24px; усередині картки — 16 / 24px.">
+      <Section id="layout" title="Розкладка" hint="Панель сторінки: головна дія ліворуч · пошук по центру · решта праворуч. Відступ від краю вікна — 16px телефон / 24px; усередині картки — 16 / 24px. Телефон < 768 — шапка й каса внизу; планшет 768–1023 — бічна панель смугою значків, пошук другим рядом; ПК ≥ 1024 — повна бічна панель 288px.">
         <pre className="dsg__pre">{`┌ бічна ┐ ┌ [Головна дія]      [   Пошук   ] [фільтри]      [вигляд] [каса] [кошик] ┐
 │ панель│ │ смуга зміни: ● стан · текст                                [Дія]       │
 │       │ │ таблиця / картки — своя прокрутка, шапка закріплена                    │
 └───────┘ └────────────────────────────────────────────────────────────────────────┘
+Планшет (768–1023px): смуга значків 72px · [Головна дія] … [вигляд] [кошик]
+                     [ Пошук на всю ширину ]
 Телефон (<768px): [▦] Назва розділу / магазин     [⋯] [+]
                   [ Пошук на всю ширину   сканер фільтри ]
                   [ вкладки на всю ширину ]
