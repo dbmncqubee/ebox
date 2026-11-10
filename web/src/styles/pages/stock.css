@@ -228,11 +228,7 @@
     & > div { @apply grid gap-1 rounded-xl bg-white px-4 py-3 outline-1 -outline-offset-1 outline-gray-200 dark:bg-white/5 dark:outline-white/10; }
     & i { @apply text-xs not-italic fg-muted; } & b { @apply text-xl font-bold nums fg; } & small { @apply text-xs font-semibold nums; }
     & .is-minus { @apply fg-danger; } & .is-plus { @apply fg-success; } }
-  /* «Новий …» — над нижньою панеллю розділів, під великим пальцем; список не ховається під ним */
-  .stock-newbar { @apply fixed inset-x-0 z-30 px-(--gutter) sm:hidden; bottom: calc(3.5rem + 0.5rem + env(safe-area-inset-bottom));
-    & .btn { @apply h-12 text-base font-semibold shadow-lg shadow-gray-900/15; } }
   @variant max-sm {
-    .page-scroll:has(~ .stock-newbar) { padding-bottom: calc(3.5rem + 4.5rem + var(--gutter) + env(safe-area-inset-bottom)); }
     .doc-draft { @apply grid gap-3 p-4; & > .tile { @apply hidden; } }
     .doc-draft__acts { @apply grid grid-cols-[auto_1fr] gap-3; & .btn { @apply h-12; } }
   }

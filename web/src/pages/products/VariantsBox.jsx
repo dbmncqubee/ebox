@@ -5,6 +5,7 @@ import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { useApp } from "../../app/state.jsx";
 import { Switch, TextField } from "../../ui/index.js";
+import { ScanButton } from "../../components/CameraScanner.jsx";
 
 const MAX_OPTIONS = 3;
 const NEW_OPTION = { name: "", text: "", photos: false, price: false };
@@ -77,9 +78,9 @@ export function VariantsBox({ storeId, productId, wh, quantity, productName, val
       onChange={(e) => setQty(vals, e.target.value)} />
   );
 
-  const findProducts = async () => {
+  const findProducts = async (q = link.q) => {
     setLinkError("");
-    const j = await api.get(api.url(`/api/stores/${storeId}/products/find`, { q: link.q }));
+    const j = await api.get(api.url(`/api/stores/${storeId}/products/find`, { q }));
     const inGroup = new Set(v.items.map((x) => x.product_id));
     setLink((l) => ({ ...l, found: j.ok ? j.items.filter((x) => !inGroup.has(x.id)) : [], picked: null }));
   };
@@ -148,8 +149,9 @@ export function VariantsBox({ storeId, productId, wh, quantity, productName, val
         <>
           <div className="variant-link">
             <div className="variant-link__row">
-              <TextField label={t("variant.link")} value={link.q} placeholder={t("variant.link_ph")} onChange={(x) => setLink((l) => ({ ...l, q: x }))} />
-              <button type="button" className="btn" disabled={!link.q.trim()} onClick={findProducts}><span className="ms">search</span>{t("variant.link_find")}</button>
+              <TextField label={t("variant.link")} value={link.q} placeholder={t("variant.link_ph")} onChange={(x) => setLink((l) => ({ ...l, q: x }))}
+                end={<ScanButton onCode={(c) => { setLink((l) => ({ ...l, q: c })); findProducts(c); }} />} />
+              <button type="button" className="btn" disabled={!link.q.trim()} onClick={() => findProducts()}><span className="ms">search</span>{t("variant.link_find")}</button>
             </div>
             {link.found && !link.found.length && <p className="field__hint">{t("variant.link_none")}</p>}
             {link.found && !link.picked && link.found.length > 0 && (

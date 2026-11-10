@@ -90,18 +90,18 @@ export default function Stock() {
   const list = drafts?.kind === kind ? drafts.list : [];
   return (
     <>
-      <Toolbar>
+      <Toolbar title={t("doc.title")} sub={ctx.store.name}>
         <div className="page-toolbar">
-          {data?.can[kind] && !phone && (
-            <button type="button" className="btn btn--primary" data-doc-new onClick={() => setEditor(newUid())}>
-              <span className="ms">{icon}</span>{t("doc.new_" + kind)}</button>
+          {/* телефон: зелений «+» у шапці, як на всіх сторінках */}
+          {data?.can[kind] && (
+            <button type="button" className="btn btn--primary" data-doc-new title={t("doc.new_" + kind)} onClick={() => setEditor(newUid())}>
+              <span className="ms">{phone ? "add" : icon}</span>{t("doc.new_" + kind)}</button>
           )}
           <Segmented name="stock-tab" value={kind} onChange={(v) => setParams(v === "income" ? {} : { tab: v })} ariaLabel={t("doc.title")}
             options={KINDS.map(([k, ic]) => ({ value: k, icon: ic, label: t("doc.tab_" + k) }))} />
         </div>
       </Toolbar>
       <div className="page-scroll">
-        <h1 className="sr-only">{t("doc.title")}</h1>
         {data?.can[kind] && list.map((d) => <DraftPanel key={d.uid} d={d} onOpen={() => setEditor(d.uid)} onDrop={() => dropIt(d)} />)}
         {phone && data?.can[kind] && list.length > 0 && <h2 className="eyebrow">{t("sd.posted_docs")}<span className="eyebrow__count">{data.docs.length}</span></h2>}
         {data && (
@@ -128,11 +128,6 @@ export default function Stock() {
           ]} />
         )}
       </div>
-      {phone && data?.can[kind] && (
-        <div className="stock-newbar">
-          <button type="button" className="btn btn--primary btn--block" data-doc-new onClick={() => setEditor(newUid())}><span className="ms">add</span>{t("doc.new_" + kind)}</button>
-        </div>
-      )}
       {data && phone && <PhoneDoc open={!!editor} kind={kind} data={data} ctx={ctx} storeId={storeId} uid={editor} tick={tick}
         onClose={() => { setEditor(null); loadDrafts(); }} onMoved={(uid) => { setEditor(uid); loadDrafts(); }}
         onSaved={(d) => { toast(d.message, "success"); setEditor(null); load(); loadDrafts(); }} />}

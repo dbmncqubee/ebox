@@ -5,13 +5,14 @@ import { money as fmtMoney } from "../../lib/format.js";
 import { EmptyNote, SearchInput, Setting } from "../../ui/index.js";
 import { DataTable, ItemCell, actColumn } from "../../ui/DataTable.jsx";
 import { useProductFind, FindResults } from "../../components/ProductFind.jsx";
+import { ScanButton } from "../../components/CameraScanner.jsx";
 
 // Склад виробу: інгредієнти з кількістю на 1 виріб. Біля кожного — його вартість; їх сума сама йде в «Ціну закупівлі»,
 // ціну продажу людина вписує сама.
 // Кількість зберігається в одиниці інгредієнта; кг і л зручніше вводити в грамах і мілілітрах.
 export function RecipeBox({ storeId, items, setItems, seeCost, setF, error }) {
   const [q, setQ] = useState("");
-  const { found, active, box, findLater, close, listNow, navKey } = useProductFind(async (text) =>
+  const { found, active, box, find, findLater, close, listNow, navKey } = useProductFind(async (text) =>
     ((await api.get(api.url(`/api/stores/${storeId}/products/find`, { ingredients: 1, q: text }))).items || [])
       .filter((p) => !items.some((it) => it.id === p.id)));
   const scale = (u) => (u === "kg" ? { f: 1000, label: unitLabel("g") } : u === "l" ? { f: 1000, label: unitLabel("ml") } : null);
@@ -38,7 +39,14 @@ export function RecipeBox({ storeId, items, setItems, seeCost, setF, error }) {
       <p className="field__hint">{t("recipe.hint")}</p>
       <div className="doc-find">
         <SearchInput placeholder={t("recipe.add_ph")}
-          value={q} onKeyDown={onKey} onChange={(e) => { setQ(e.target.value); findLater(e.target.value); }} />
+          value={q} onKeyDown={onKey} onChange={(e) => { setQ(e.target.value); findLater(e.target.value); }}
+          end={<ScanButton onCode={async (c) => {
+            // камера: один знайдений товар — одразу інгредієнтом; кілька — список під полем, як після введення
+            setQ(c);
+            const l = await find(c);
+            if (l.length === 1) { add(l[0]); return { ok: true, text: t("scan.added", { name: l[0].name }) }; }
+            return l.length ? { ok: true, text: c } : { ok: false, text: t("scan.not_found", { code: c }) };
+          }} />} />
         {found && (
           <FindResults found={found} active={active} onLost={close} onPick={add}>
             {!found.length && <EmptyNote as="li">{t("recipe.none_found")}</EmptyNote>}

@@ -16,7 +16,7 @@ import { Modal, SelectField, Switch, EmptyNote, Segmented } from "../../ui/index
 import { ProductModal } from "../products/ProductModal.jsx";
 import { useSuppliers } from "./SupplierModal.jsx";
 import { useProductFind, FindResults } from "../../components/ProductFind.jsx";
-import { CameraScanner, useHasCamera } from "../../components/CameraScanner.jsx";
+import { CameraScanner, ScanButton, useHasCamera } from "../../components/CameraScanner.jsx";
 import { beep, unlockSound } from "../../lib/beep.js";
 import { useWedge } from "../../lib/wedge.js";
 import { conflictOptions } from "@shared/stockDraft.js";
@@ -362,7 +362,7 @@ function ScanBar({ storeId, whId, blind, hasCamera, inventory, onScan, onPick, o
           onChange={(e) => { setQ(e.target.value); findLater(e.target.value); }} />
         {hasCamera && (
           <button type="button" className="pdoc-scan__cam" aria-label={t("scan.camera")} title={t("scan.camera")} onClick={onCamera}>
-            <span className="ms">photo_camera</span></button>
+            <span className="ms">barcode_scanner</span></button>
         )}
       </div>
       {found && (
@@ -620,6 +620,7 @@ function UnknownSheet({ code, storeId, whId, canCreate, canAttach, onClose, onCr
             <div className="search pdoc-scan__box">
               <span className="ms search__icon" aria-hidden="true">search</span>
               <input className="search__input" type="text" autoFocus autoComplete="off" placeholder={t("sd.unknown_find_ph")} value={q} onChange={(e) => setQ(e.target.value)} />
+              <ScanButton onCode={(c) => setQ(c)} />
             </div>
             <div className="pdoc__list">
               {list.map((p) => (

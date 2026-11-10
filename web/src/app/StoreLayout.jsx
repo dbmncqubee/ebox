@@ -109,8 +109,13 @@ export function WarehouseLayout() {
   return <StoreLayout key={w.id} via={w.via} wh={w} />;
 }
 
-// Закріплена верхня панель сторінки; її висота → --toolbar-h (на телефоні таблиця займає рівно екран під нею)
-export function Toolbar({ children, className = "", stack }) {
+// Закріплена верхня панель сторінки; її висота → --toolbar-h (на телефоні таблиця займає рівно екран під нею).
+// title / sub — назва розділу й магазин. ПК: лише для читалок (де ми — видно в бічній панелі).
+// Телефон (бічної панелі немає) — одна шапка на всіх сторінках (phone.css → «Шапка сторінки»):
+//   [Назва розділу / магазин ............ значки · зелена «+»]
+//   [пошук на всю ширину (камера в полі артикула)       ⚙]
+//   [вкладки на всю ширину]
+export function Toolbar({ children, className = "", stack, title, sub }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -121,5 +126,10 @@ export function Toolbar({ children, className = "", stack }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  return <div ref={ref} className={`toolbar-sticky${stack ? " toolbar-sticky--stack" : ""} ${className}`}>{children}</div>;
+  return (
+    <div ref={ref} className={`toolbar-sticky${stack ? " toolbar-sticky--stack" : ""}${children ? "" : " toolbar-sticky--bare"} ${className}`}>
+      {title && <div className="appbar"><h1 className="appbar__title">{title}</h1>{sub && <p className="appbar__sub">{sub}</p>}</div>}
+      {children}
+    </div>
+  );
 }

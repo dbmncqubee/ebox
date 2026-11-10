@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { t } from "../../../lib/i18n.js";
 import { money, num, round2, qty as fmtQty } from "../../../lib/format.js";
 import { useApp } from "../../../app/state.jsx";
+import { ScanButton } from "../../../components/CameraScanner.jsx";
 
 // 2200012012347 → «22 00012 01234 7»
 const fmtLabel = (c) => (c.length === 13 ? `${c.slice(0, 2)} ${c.slice(2, 7)} ${c.slice(7, 12)} ${c[12]}` : c);
@@ -70,12 +71,15 @@ function StampBox({ stamps, need, onChange }) {
   const { toast } = useApp();
   const [v, setV] = useState("");
   const done = stamps.length >= need;
-  const take = () => {
-    const s = normStamp(v);
-    if (!s) return;
-    if (s.length < 4 || s.length > 64) { toast(t("excise.err_stamp_short"), "error"); return; }
-    if (stamps.includes(s)) { toast(t("excise.err_dup", { stamp: s }), "error"); setV(""); return; }
+  // марка зі сканера в полі (Enter) чи з камери телефона (fromCamera — помилка підписом у вікні камери, а не повідомленням)
+  const take = (raw = v, fromCamera = false) => {
+    const s = normStamp(raw);
+    if (!s) return null;
+    const fail = (text) => { if (!fromCamera) toast(text, "error"); return { ok: false, text }; };
+    if (s.length < 4 || s.length > 64) return fail(t("excise.err_stamp_short"));
+    if (stamps.includes(s)) { setV(""); return fail(t("excise.err_dup", { stamp: s })); }
     onChange([...stamps, s]); setV("");
+    return { ok: true, text: s };
   };
   return (
     <div className="stamp-box">
@@ -85,6 +89,8 @@ function StampBox({ stamps, need, onChange }) {
           <span className="ms search__icon">qr_code_scanner</span>
           <input className="search__input" autoComplete="off" spellCheck={false} placeholder={t("excise.scan_ph")} aria-label={t("excise.scan_ph")}
             value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); take(); } }} />
+          {/* телефон: марок кілька (за кількістю) — камера сканує далі, доки не закриють */}
+          <ScanButton once={false} onCode={(c) => take(c, true)} />
         </div>
       )}
       {!!stamps.length && (

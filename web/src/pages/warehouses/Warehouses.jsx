@@ -25,16 +25,15 @@ export default function Warehouses() {
     : multi ? nets.map((n) => [n, data.warehouses.filter((w) => w.network_id === n.id)]).filter(([, l]) => l.length) : [[null, data.warehouses]];
   return (
     <>
-      {(manageable.length > 0 || data.warehouses.length > 3) && (
-        <Toolbar>
+      <Toolbar title={t("wh.title")}>
+        {(manageable.length > 0 || data.warehouses.length > 3) && (
           <div className="page-toolbar">
-            {manageable.length > 0 && <button type="button" className="btn btn--primary" data-wh-new onClick={() => setEdit({ w: null })}><span className="ms">add</span>{t("wh.add")}</button>}
+            {manageable.length > 0 && <button type="button" className="btn btn--primary" data-wh-new title={t("wh.add")} onClick={() => setEdit({ w: null })}><span className="ms">add</span>{t("wh.add")}</button>}
             {data.warehouses.length > 3 && <ListSearch value={find} onChange={setFind} placeholder={t("wh.search")} />}
           </div>
-        </Toolbar>
-      )}
+        )}
+      </Toolbar>
       <div className="page-scroll">
-        <h1 className="sr-only">{t("wh.title")}</h1>
         {groups.map(([n, list]) => (
           <section key={n?.id || "all"} className="grid gap-3">
             {n && <h2 className="eyebrow">{t("wh.network", { name: n.name })}</h2>}

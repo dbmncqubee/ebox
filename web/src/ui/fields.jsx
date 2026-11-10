@@ -17,14 +17,16 @@ export function Field({ label, error, hint, children, className = "", htmlFor })
     </div>
   );
 }
-// Текстове поле з підписом і помилкою (як макрос forms.field); suggest — підказки під полем
-export function TextField({ label, error, hint, id, value, onChange, type = "text", className = "", fieldClass = "", suggest, ...rest }) {
+// Текстове поле з підписом і помилкою (як макрос forms.field); suggest — підказки під полем;
+// end — кнопка всередині поля праворуч (поля артикула: <ScanButton> — сканувати камерою, лише телефон і планшет)
+export function TextField({ label, error, hint, id, value, onChange, type = "text", className = "", fieldClass = "", suggest, end, ...rest }) {
   const fid = useFieldId(id);
+  const input = suggest
+    ? <Suggest className={`field__input ${className}`} id={fid} type={type} value={value} onChange={onChange} options={suggest} {...rest} />
+    : <input className={`field__input ${className}`} id={fid} type={type} value={value ?? ""} onChange={(e) => onChange?.(e.target.value)} {...rest} />;
   return (
     <Field label={label} error={error} hint={hint} htmlFor={fid} className={fieldClass}>
-      {suggest
-        ? <Suggest className={`field__input ${className}`} id={fid} type={type} value={value} onChange={onChange} options={suggest} {...rest} />
-        : <input className={`field__input ${className}`} id={fid} type={type} value={value ?? ""} onChange={(e) => onChange?.(e.target.value)} {...rest} />}
+      {end ? <div className="field-end">{input}{end}</div> : input}
     </Field>
   );
 }

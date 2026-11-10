@@ -1,31 +1,43 @@
-// Сканер штрихкодів камерою телефона: вікно не закривається після зчитування — сканує далі, поки людина сама не закриє.
+// Сканер штрихкодів камерою телефона: вікно не закривається після зчитування — сканує далі, поки людина сама не закриє
+// (поле артикула — once: одне значення, вікно закривається саме).
 // Кожен код — у onCode(code) → { ok, text }: звук удачі / невдачі й підпис унизу. Той самий код удруге —
 // лише коли він зник із кадру хоч на секунду (відвели камеру й навели знову): поки камера на ньому, товар не додається знову.
 // Розпізнавання: вбудований BarcodeDetector (Chrome на Android), інакше ZXing (WebAssembly з нашого ж сайту — iPhone).
-import { useEffect, useRef, useState } from "react";
+// Камера — лише на телефоні й планшеті; на ПК (браузер чи програма) її немає ніде — там сканер штрихкодів.
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../lib/i18n.js";
-import { beep } from "../lib/beep.js";
+import { beep, unlockSound } from "../lib/beep.js";
+import { isDesktop } from "../lib/desktop.js";
 import { Modal } from "../ui/index.js";
 
 const FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "code_93", "codabar", "itf", "qr_code", "data_matrix"];
 const GONE_MS = 1000;        // стільки коду не має бути в кадрі, щоб той самий код зчитався знову
 const PAUSE_MS = 700;        // після зчитування — коротка пауза, щоб людина встигла перевести камеру
 
-// Камера доступна: є getUserMedia (лише на https / localhost) — телефон, планшет або ПК з вебкамерою
-const cameraScanAvailable = () => typeof window !== "undefined" && !!navigator.mediaDevices?.getUserMedia && window.isSecureContext;
-// Чи є в пристрою камера: список пристроїв без дозволу дає тип (videoinput), хоч і без назв. Підключили / відключили
-// вебкамеру — кнопка з'являється / зникає сама. Телефон, який список не віддає, — кнопку показуємо (камера в нього є).
-export function useHasCamera() {
-  const [has, setHas] = useState(() => cameraScanAvailable() && !!window.matchMedia?.("(pointer: coarse)").matches);
-  useEffect(() => {
-    if (!cameraScanAvailable()) return undefined;
-    const md = navigator.mediaDevices;
-    const check = () => md.enumerateDevices?.().then((l) => setHas((l || []).some((d) => d.kind === "videoinput") || !!window.matchMedia?.("(pointer: coarse)").matches)).catch(() => {});
-    check();
-    md.addEventListener?.("devicechange", check);
-    return () => md.removeEventListener?.("devicechange", check);
-  }, []);
-  return has;
+// Камера сканує лише на телефоні й планшеті: основний вказівник — палець (pointer: coarse) і наведення немає (hover: none).
+// ПК — і з вебкамерою, і ноутбук із сенсорним екраном, і програма для ПК — кнопки камери не має ніде.
+// getUserMedia є лише на https / localhost.
+const cameraScanAvailable = () => typeof window !== "undefined" && !isDesktop && !!navigator.mediaDevices?.getUserMedia && window.isSecureContext;
+const touchMq = typeof window !== "undefined" ? window.matchMedia?.("(pointer: coarse) and (hover: none)") : null;
+const subscribe = (cb) => { touchMq?.addEventListener?.("change", cb); return () => touchMq?.removeEventListener?.("change", cb); };
+const canScanNow = () => cameraScanAvailable() && !!touchMq?.matches;
+export const useHasCamera = () => useSyncExternalStore(subscribe, canScanNow, () => false);
+
+// Кнопка «Сканувати камерою» всередині поля артикула чи пошуку товару (TextField end / SearchInput end).
+// На ПК не малюється зовсім. onCode(code) → { ok, text } або нічого (тоді підпис — сам код).
+// once (за замовчуванням) — поле приймає одне значення: зчитали — вікно закрилося; once={false} — сканує далі.
+export function ScanButton({ onCode, once = true, className = "" }) {
+  const has = useHasCamera();
+  const [open, setOpen] = useState(false);
+  if (!has) return null;
+  return (
+    <>
+      <button type="button" className={`icon-btn field-scan ${className}`} aria-label={t("scan.camera")} title={t("scan.camera")}
+        onClick={() => { unlockSound(); setOpen(true); }}><span className="ms">barcode_scanner</span></button>
+      <CameraScanner open={open} once={once} onClose={() => setOpen(false)}
+        onCode={async (code) => (await onCode(code)) || { ok: true, text: code }} />
+    </>
+  );
 }
 
 async function makeDetector() {
@@ -45,7 +57,8 @@ async function makeDetector() {
 }
 
 // children — під результатом (документ «Запасів»: останні скани, «Скасувати», «Готово»)
-export function CameraScanner({ open, onClose, onCode, children }) {
+// once — після першого вдалого зчитування вікно закривається саме (поле артикула: одне значення)
+export function CameraScanner({ open, onClose, onCode, once = false, children }) {
   const video = useRef(null);
   const [state, setState] = useState("starting");   // starting | scanning | error
   const [error, setError] = useState("");
@@ -54,6 +67,8 @@ export function CameraScanner({ open, onClose, onCode, children }) {
   const stream = useRef(null);
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -93,6 +108,8 @@ export function CameraScanner({ open, onClose, onCode, children }) {
                 setResult({ ok, code, text: r?.text || "" });
                 clearTimeout(resultTimer);
                 resultTimer = setTimeout(() => alive && setResult(null), 2500);
+                // одне значення: мить показуємо «зчитано» — і вікно закривається, далі камера не сканує
+                if (once && ok) { setTimeout(() => alive && onCloseRef.current?.(), 450); return; }
                 setTimeout(() => { busy = false; last.at = Date.now(); }, PAUSE_MS);
               }
             } catch { /* кадр не прочитався — наступний */ }
@@ -109,7 +126,7 @@ export function CameraScanner({ open, onClose, onCode, children }) {
       }
     })();
     return () => { alive = false; clearTimeout(timer); clearTimeout(resultTimer); stop(); };
-  }, [open]);
+  }, [open, once]);
 
   const toggleTorch = async () => {
     const track = stream.current?.getVideoTracks()[0];
@@ -133,7 +150,7 @@ export function CameraScanner({ open, onClose, onCode, children }) {
         </div>
         <p className={`scan__result${result ? (result.ok ? " is-ok" : " is-fail") : ""}`} role="status" aria-live="polite">
           {result ? <><span className="ms">{result.ok ? "check_circle" : "error"}</span><span>{result.text || result.code}</span></>
-            : <span>{t("scan.hint")}</span>}
+            : <span>{t(once ? "scan.hint_once" : "scan.hint")}</span>}
         </p>
         {children}
       </div>

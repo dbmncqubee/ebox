@@ -280,7 +280,7 @@ export default function Products() {
   if (oldWh) return <Navigate to={`/warehouses/${oldWh}`} replace />;
   return (
     <>
-      <Toolbar stack={shiftBar}>
+      <Toolbar stack={shiftBar} title={whView ? wh?.name : t("nav.products_short")} sub={whView ? t("nav.warehouses") : ctx.store.name}>
         {/* панель товарів — один рядок: «Додати товар» ліворуч, пошук посередині, праворуч каса (ПК) і кошик */}
         <div className="ptoolbar">
           {canAdd ? <button type="button" className="btn btn--primary ptoolbar__add" data-modal-open="product-modal" title={t("product.add")}
@@ -328,7 +328,6 @@ export default function Products() {
         <Segmented name="products-kind" value={kind} onChange={pickKind} ariaLabel={t("pkind.title")} className="pkind"
           options={[{ value: "goods", icon: "inventory_2", label: t("pkind.goods") }, { value: "services", icon: "handyman", label: t("pkind.services") }]} />
         <FilterChips value={filters} cats={cats} onChange={applyFilters} />
-        <h1 className="sr-only">{whView ? wh?.name : `${t("nav.products")} · ${ctx.store.name}`}</h1>
         {/* список — окремий компонент: відкрити/сховати кошик чи інше вікно не перемальовує сотні рядків */}
         <ProductList rows={rows} view={view} look={ctx.store.table} hasCodes={!!ctx.store.has_codes} canSell={canSell} catInfo={hasCats ? catInfo : null} catOn={cat} sellLocked={sellLocked} canCost={canCost}
           flash={flash} loaded={loaded} q={q || (filterCount(filters) ? "1" : "")} listKey={`${kind}|${q}|${JSON.stringify(filters)}`} hasNext={next != null} onMore={loadMore} act={act} />

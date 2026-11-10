@@ -19,6 +19,7 @@ import { local } from "../../lib/storage.js";
 import { useForm } from "../../lib/form.js";
 import { RecipeBox } from "./RecipeBox.jsx";
 import { PhotoGallery } from "./PhotoGallery.jsx";
+import { ScanButton } from "../../components/CameraScanner.jsx";
 
 export const CURRENCIES = [{ value: "UAH", label: "₴ UAH" }, { value: "USD", label: "$ USD" }];
 const UNIT_OPTIONS = UNITS.map((u) => ({ value: u, label: unitLabel(u) }));
@@ -191,8 +192,11 @@ export function ProductModal({ open, mode, row, ctx, nextSku, nextPlu, wh, prese
           </div>
           {/* артикул (штрихкод) і свій код товару (необов'язковий: таблиці, Prom і Rozetka) — поруч */}
           <div className="row">
-            <TextField label={t("product.sku")} autoComplete="off" inputMode="numeric" {...bind("sku")} />
-            <TextField label={t("product.code")} autoComplete="off" maxLength={64} placeholder={t("product.code_ph")} {...bind("code")} data-product-code />
+            {/* телефон і планшет: кнопка камери в полі — штрихкод з упаковки одразу в поле */}
+            <TextField label={t("product.sku")} autoComplete="off" inputMode="numeric" {...bind("sku")}
+              end={<ScanButton onCode={(c) => bind("sku").onChange(c)} />} />
+            <TextField label={t("product.code")} autoComplete="off" maxLength={64} placeholder={t("product.code_ph")} {...bind("code")} data-product-code
+              end={<ScanButton onCode={(c) => bind("code").onChange(c)} />} />
           </div>
           {view === "excise" && (
             <div className="stack">

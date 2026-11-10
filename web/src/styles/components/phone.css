@@ -77,13 +77,18 @@
   }
   .dt.dt--cards {
     & .dt__grid { min-width: 0; }
-    /* картка: угорі [фото] назва на всю ширину; нижче — поля, а праворуч від них — кнопки (не окремим рядком) */
-    & .dt__row.dt__row--card { @apply grid min-h-0 items-end gap-x-3 gap-y-2 px-(--pad) py-3; grid-template-columns: minmax(0, 1fr) auto; }
+    /* картка — однаково в усіх списках: угорі [фото] назва; нижче — поля на всю ширину (артикул, телефон, суми не рвуться);
+       кнопки дій — останнім рядком праворуч, під великим пальцем */
+    & .dt__row.dt__row--card { @apply grid min-h-0 gap-y-2 px-(--pad) py-3; grid-template-columns: minmax(0, 1fr); }
     & .dt__row--card > .dt-card__head { @apply col-span-full; }
     & .dt__row--card > .dt-card__fields { @apply col-start-1; }
     &.dt--flat .dt__row.dt__row--card { @apply px-3; }
     & .dt__row--card .dt-c { @apply p-0; }
-    & .dt__row--card > .dt-c--act { @apply col-start-2 -mr-2 -mb-1 flex max-w-44 justify-end; --dt-btn: 2.5rem; }
+    & .dt__row--card > .dt-c--act { @apply col-start-1 -mr-2 -mb-1 flex justify-end; --dt-btn: 2.5rem; }
+    /* одна кнопка (редагувати, переглянути) — праворуч від полів, без окремого рядка */
+    & .dt__row--card:has(> .dt-c--act):not(:has(> .dt-c--act :is(.btn, .icon-btn) ~ :is(.btn, .icon-btn))) {
+      @apply items-end gap-x-3; grid-template-columns: minmax(0, 1fr) auto;
+      & > .dt-c--act { @apply col-start-2; } }
     & .dt__row--card > .dt-c--act .act-btns { @apply flex-wrap gap-1; }
     & .dt__row--card > .dt-c--act > :is(.btn, .icon-btn) { @apply ml-auto; }
   }
@@ -93,7 +98,8 @@
     & > .dt-c--photo .thumb { @apply size-10; }
     & .dt-moved { @apply justify-start; } }
   /* поля — сіткою «підпис над значенням», скільки влізе в ряд */
-  .dt-card__fields { @apply grid gap-x-3 gap-y-2; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  /* колонка не вужча за 13-значний штрихкод (7rem): на телефоні — дві колонки, ширше — три й більше */
+  .dt-card__fields { @apply grid gap-x-3 gap-y-2; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
     /* justify-items: normal — у блочному контейнері «start» стискав би рядок до вмісту, і довгий артикул вилазив на сусіда */
     & > .dt-c { @apply min-w-0 text-left whitespace-normal; display: block; justify-items: normal; overflow-wrap: anywhere; }
     & > .dt-c > .dt-moved { @apply justify-start; }
@@ -200,9 +206,7 @@
   @variant max-sm {
     /* перемикачі (Прихід / Списання, Готівка / Картка, вид товару) — вищі під палець; значкові в панелі — як кнопки поруч (40px) */
     .segmented:not(.segmented--icons) .segmented__option > span { @apply h-10; }
-    /* камера в полі пошуку — на всю висоту поля */
-    .search__camera.icon-btn--sm { @apply -mr-1 size-10; }
-    .main:has(.sell-bar) :is(.ptoolbar .search__camera, .ptoolbar .cart-split) { @apply hidden; }
+    .main:has(.sell-bar) .ptoolbar .cart-split { @apply hidden; }
   }
 }
 
@@ -255,4 +259,43 @@
 @layer components {
   /* телефон: дата з підписом не влазить у пів ширини (рік ховався під значком календаря) — «від» і «до» одне під одним */
   @variant max-sm { .flt-pair:has(> .flt-date) { @apply grid-cols-1; } }
+}
+
+/* ---------- Шапка сторінки на телефоні — одна на всі розділи (app/StoreLayout.jsx → Toolbar title / sub) ----------
+   Бічної панелі на телефоні немає, тож кожна сторінка починається однаково (як Material 3 top app bar / iOS):
+     1-й ряд: назва розділу (20px) і магазин під нею (12px) · праворуч значки (вигляд, оновити) і головна дія —
+              зелена квадратна кнопка 40×40 лише зі значком («+», «Повернення»): завжди в правому верхньому куті;
+     2-й ряд: пошук на всю ширину (у полі артикула — кнопка камери) і поруч фільтри;
+     3-й ряд: вкладки на всю ширину.
+   Ряди панелі (.page-toolbar, .ptoolbar, .toolbar__end) на телефоні «розчиняються» (display: contents) —
+   їхні елементи стають в одну сітку шапки, тож порядок однаковий на кожній сторінці, хоч би як їх написано в JSX.
+   ПК: назва — лише для читалок (.appbar — sr-only), панель — як і була. */
+@layer components {
+  .appbar { @apply sr-only; }
+  .appbar__title { @apply truncate text-xl/6 font-semibold tracking-tight fg; }
+  .appbar__sub { @apply truncate text-xs/4 fg-muted; }
+  /* лише назва (нічого шукати й додавати) — на ПК панелі немає зовсім */
+  .toolbar-sticky--bare { @apply sm:sr-only; }
+
+  @variant max-sm {
+    .appbar { @apply not-sr-only order-0 grid min-w-0 flex-1 basis-0; }
+    .toolbar-sticky, .toolbar-sticky.toolbar-sticky--stack { @apply flex-row flex-wrap items-center gap-3; }
+    .toolbar-sticky :is(.page-toolbar, .ptoolbar, .toolbar__end, .ptoolbar__end) { display: contents; }
+    /* порожні місця, що тримають колонки сітки на ПК, — геть */
+    .ptoolbar > span:empty { @apply hidden; }
+    /* значки (вигляд, оновити, кошик) — у ряду з назвою, перед головною дією */
+    :is(.page-toolbar, .ptoolbar, .toolbar__end, .ptoolbar__end) > :is(.icon-btn, .segmented--icons, .cart-split, .link-chip) { @apply order-1 shrink-0; }
+    /* головна дія — зелений квадрат 40×40 зі значком у правому верхньому куті; підпис — у title й для читалок */
+    :is(.page-toolbar, .ptoolbar, .toolbar__end) > .btn--primary { @apply order-2 w-10 shrink-0 gap-0 px-0 text-[0px];
+      & .ms { @apply m-0 text-2xl; } }
+    /* пошук (з фільтрами поруч) — другим рядом на всю ширину */
+    :is(.page-toolbar, .ptoolbar) > :is(.search, .search-group, .ptoolbar__search) { @apply order-3 max-w-none basis-full; }
+    /* вкладки й перемикачі з підписами — третім рядом, порівну на всю ширину */
+    :is(.page-toolbar, .toolbar__end) > .segmented:not(.segmented--icons) { @apply order-4 grid basis-full; grid-auto-columns: minmax(0, 1fr);
+      & .segmented__option > span { @apply px-1; } }
+    /* смуга зміни (ПРРО) — останнім рядом шапки */
+    .toolbar-sticky > :is(.shift-bar, .prro-bar) { @apply order-5 basis-full; }
+    /* «Привіт, …» на сторінці магазинів — на телефоні це вже каже шапка */
+    .page-header { @apply hidden; }
+  }
 }

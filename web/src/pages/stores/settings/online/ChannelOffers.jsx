@@ -11,6 +11,7 @@ import { EmptyNote, SearchInput, Spinner } from "../../../../ui/index.js";
 import { DataTable, ItemCell, actColumn } from "../../../../ui/DataTable.jsx";
 import { CategorySelect } from "../../../../components/Categories.jsx";
 import { useProductFind, FindResults } from "../../../../components/ProductFind.jsx";
+import { ScanButton } from "../../../../components/CameraScanner.jsx";
 
 // Колонки вкладки «Товари Prom / Rozetka»: галочка (Prom; у шапці — «вибрати всі»), товар (фото, назва, артикул і номер),
 // група, ціна й залишок на майданчику, товар EBox (зіставлення; тут же — пошук іншого), кнопки. Тісніше — група й
@@ -155,7 +156,7 @@ export function OffersPanel({ account, storeId, cats, onCounts, onJob, busy }) {
               </div>
             </div>
           )}
-          <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("ch.offers_search")} />
+          <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("ch.offers_search")} end={<ScanButton onCode={(c) => setQ(c)} />} />
         </div>
         {/* дії з вибраними — лише коли щось вибрано */}
         {cats && picked > 0 && (
@@ -190,9 +191,16 @@ export function OffersPanel({ account, storeId, cats, onCounts, onJob, busy }) {
 
 function ProductPick({ storeId, initial, onPick, onCancel }) {
   const [v, setV] = useState("");
-  const { found, active, box, findLater, close, listNow, navKey } = useProductFind(async (text) =>
+  const { found, active, box, find, findLater, close, listNow, navKey } = useProductFind(async (text) =>
     (await api.get(api.url(`/api/stores/${storeId}/products/find`, { q: text }))).items || []);
   const pick = (p) => { close(); onPick(p); };
+  // камера: один товар з цим штрихкодом — одразу привʼязуємо; кілька — список під полем
+  const onScan = async (c) => {
+    setV(c);
+    const l = await find(c);
+    if (l.length === 1) { pick(l[0]); return { ok: true, text: t("scan.found", { name: l[0].name }) }; }
+    return l.length ? { ok: true, text: c } : { ok: false, text: t("scan.not_found", { code: c }) };
+  };
   return (
     <div className="doc-find offer__find" ref={box}>
       <div className="search">
@@ -207,6 +215,7 @@ function ProductPick({ storeId, initial, onPick, onCancel }) {
             const { list, fresh } = await listNow(v);
             if (list.length) pick(list[fresh ? active : 0]);
           }} />
+        <ScanButton onCode={onScan} />
       </div>
       <button type="button" className="icon-btn" title={t("btn.cancel")} aria-label={t("btn.cancel")} onClick={onCancel}><span className="ms">close</span></button>
       {found && <FindResults found={found} active={active} onLost={close} onPick={pick}>{!found.length && <EmptyNote as="li">{t("search.nothing")}</EmptyNote>}</FindResults>}

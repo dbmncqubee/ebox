@@ -142,6 +142,15 @@
   .search__icon { @apply pointer-events-none ml-3 text-gray-400; }
   .search__input { @apply w-0 flex-1 truncate pr-3 pl-2; &::-webkit-search-cancel-button { appearance: none; } }   /* вузьке поле — підказка обрізається «…» */
 
+  /* Сканувати камерою (ScanButton) — у кожному полі артикула й пошуку товару, лише телефон і планшет (на ПК кнопки немає).
+     40×40 на всю висоту поля, впритул до правого краю — велика ціль під палець; значок сірий, як лупа */
+  .field-scan, .search__camera { @apply shrink-0 text-gray-500 dark:text-gray-400; }
+  .search > :is(.field-scan, .search__camera) { @apply size-10; }
+  .field-end { @apply relative;
+    & > .field__input { @apply w-full; }
+    &:has(> .field-scan) > .field__input { @apply pr-10; }
+    & > .field-scan { @apply absolute top-0 right-0; } }
+
   /* Цена в строке кошика */
   .price-input { @apply cursor-text pr-3; }
   /* число й одиниця (₴, мм, кг) — один рядок: той самий розмір і базова лінія; одиниця — сірим */

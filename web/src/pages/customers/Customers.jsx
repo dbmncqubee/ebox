@@ -42,18 +42,17 @@ export default function Customers() {
   const place = new Map(items.map((c, i) => [c.id, i + 1]));       // № рядка
   return (
     <>
-      <Toolbar>
+      <Toolbar title={t("nav.customers")} sub={ctx.store.name}>
         <div className="page-toolbar">
-          {can.add && <button type="button" className="btn btn--primary" data-customer-new onClick={() => setEdit({ c: null })}><span className="ms">person_add</span>{t("customers.add")}</button>}
+          {can.add && <button type="button" className="btn btn--primary" data-customer-new title={t("customers.add")} onClick={() => setEdit({ c: null })}><span className="ms">person_add</span>{t("customers.add")}</button>}
           <SearchInput placeholder={t("customers.search")}
             onInput={(e) => { const v = e.currentTarget.value; clearTimeout(timer.current); timer.current = setTimeout(() => load(v), 200); }} />
         </div>
       </Toolbar>
       <div className="page-scroll">
-        <h1 className="sr-only">{t("customers.title")}</h1>
         <DataTable label={t("customers.title")} rows={items} empty={query.current ? { icon: "search_off", text: t("customers.nothing") } : { icon: "group", text: t("customers.empty") }} columns={[
           { key: "num", head: t("product.id"), w: "3.25rem", hide: 40, cardHide: true, render: (c) => <span className="nums fg-muted">{place.get(c.id)}</span> },
-          { key: "phone", head: t("customers.phone"), w: "10rem", hide: 34, into: "name", render: (c) => <span className="dt-strong">+38 {c.phone_text}</span>,
+          { key: "phone", head: t("customers.phone"), w: "10rem", hide: 34, into: "name", render: (c) => <span className="dt-strong nums whitespace-nowrap">+38 {c.phone_text}</span>,
             under: (c) => <span className="nums">+38 {c.phone_text}</span> },
           { key: "name", head: t("customers.name"), w: "minmax(0, 1fr)",
             render: (c) => <span className={c.name ? "dt-name" : "fg-muted"}>{c.name || t("customers.unnamed")}</span> },

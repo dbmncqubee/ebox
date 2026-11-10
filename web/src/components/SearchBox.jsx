@@ -1,10 +1,10 @@
 // Пошук зі сканером: поле з лупою (Enter — знайти / додати, Esc — очистити) і набір «мимо» полів — одразу в пошук.
-// Є камера (телефон, планшет, ПК з вебкамерою) — ще й кнопка камери: штрихкод зчитується камерою (onScan), вікно сканує, поки його не закриють.
-import { useEffect, useState } from "react";
+// Телефон і планшет — ще й кнопка камери: штрихкод зчитується камерою (onScan), вікно сканує, поки його не закриють. На ПК камери немає.
+import { useEffect } from "react";
 import { t } from "../lib/i18n.js";
-import { beep, unlockSound } from "../lib/beep.js";
+import { beep } from "../lib/beep.js";
 import { SearchInput } from "../ui/index.js";
-import { CameraScanner, useHasCamera } from "./CameraScanner.jsx";
+import { ScanButton } from "./CameraScanner.jsx";
 
 // Літера/цифра, набрана «мимо» полів, іде в пошук (зручно й для сканера)
 export function useTypeToSearch(inputRef) {
@@ -24,9 +24,6 @@ export function useTypeToSearch(inputRef) {
 
 // onScan(code) → Promise<{ ok, text }> — код із камери; без onScan кнопки камери немає
 export function SearchBox({ inputRef, onEnter, onEscape, onScan, placeholder = t("search.placeholder"), className = "" }) {
-  const [camera, setCamera] = useState(false);
-  const hasCamera = useHasCamera();
-  const canCamera = !!onScan && hasCamera;
   return (
     <>
       <SearchInput className={className} inputRef={inputRef} placeholder={placeholder}
@@ -38,11 +35,7 @@ export function SearchBox({ inputRef, onEnter, onEscape, onScan, placeholder = t
           }
           else if (e.key === "Escape") { if (onEscape(e.currentTarget.value)) { e.stopPropagation(); e.currentTarget.value = ""; } }
         }}
-        end={canCamera && (
-          <button type="button" className="icon-btn icon-btn--sm search__camera" aria-label={t("scan.camera")} title={t("scan.camera")}
-            onClick={() => { unlockSound(); setCamera(true); }}><span className="ms">barcode_scanner</span></button>
-        )} />
-      {canCamera && <CameraScanner open={camera} onClose={() => setCamera(false)} onCode={onScan} />}
+        end={onScan && <ScanButton once={false} onCode={onScan} />} />
     </>
   );
 }

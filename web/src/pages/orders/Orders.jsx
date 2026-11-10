@@ -107,8 +107,9 @@ export default function Orders() {
   const connected = !!data && (data.channels.length > 0 || data.has_api || count("all") > 0);
   return (
     <>
-      {(connected || data?.is_chain) && <Toolbar>
-        <div className="page-toolbar">
+      {/* шапка є завжди (на телефоні — назва розділу); пошук і перемикачі — коли є звідки брати замовлення */}
+      <Toolbar title={t("ord.title")} sub={ctx.store.name}>
+        {(connected || data?.is_chain) && <div className="page-toolbar">
           {connected && <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("ord.search_ph")} />}
           <div className="toolbar__end">
             {data?.is_chain && (
@@ -120,10 +121,9 @@ export default function Orders() {
                 <span className={`ms${syncing ? " is-spinning" : ""}`}>sync</span></button>
             )}
           </div>
-        </div>
-      </Toolbar>}
+        </div>}
+      </Toolbar>
       <div className="page-scroll">
-        <h1 className="sr-only">{t("ord.title")}</h1>
         {connected && (
           <Segmented name="ord-filter" value={filter} onChange={(v) => setParam("st", v, "open")} ariaLabel={t("ord.title")} className="ord-filter"
             options={FILTERS.map(([k, ic]) => ({ value: k, icon: ic, title: t("ord.f." + k),

@@ -78,9 +78,9 @@ export default function Stores() {
   const ms = me?.billing;
   return (
     <>
-      <Toolbar>
+      <Toolbar title={t("nav.stores")} sub={data?.stores.length ? t("stores.pick") : null}>
         <div className="page-toolbar">
-          <button type="button" className="btn btn--primary" onClick={() => setCreateOpen(true)}><span className="ms">add</span>{t("nav.create_store")}</button>
+          <button type="button" className="btn btn--primary" title={t("nav.create_store")} onClick={() => setCreateOpen(true)}><span className="ms">add</span>{t("nav.create_store")}</button>
           {data?.stores.length > 3 && <ListSearch value={find} onChange={setFind} placeholder={t("stores.search")} />}
         </div>
       </Toolbar>

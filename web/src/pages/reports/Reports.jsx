@@ -89,9 +89,9 @@ export default function Reports() {
   ];
   return (
     <>
-      <Toolbar>
+      <Toolbar title={t("nav.reports")} sub={ctx.store.name}>
         <div className="page-toolbar page-toolbar--wrap">
-          {data.can_returns && <button type="button" className="btn btn--primary" data-modal-open="return-modal" onClick={() => setRet(true)}><span className="ms">assignment_return</span>{t("ret.button")}</button>}
+          {data.can_returns && <button type="button" className="btn btn--primary" data-modal-open="return-modal" title={t("ret.button")} onClick={() => setRet(true)}><span className="ms">assignment_return</span>{t("ret.button")}</button>}
           {data.can_reports && (
             <>
               {/* пошук і фільтри поруч праворуч — одним блоком */}
@@ -105,7 +105,6 @@ export default function Reports() {
         </div>
       </Toolbar>
       <div className="page-scroll">
-        <h1 className="sr-only">{t("reports.title")}</h1>
         {data.can_reports && (
           <>
             <section className="stats">

@@ -14,6 +14,7 @@ import { Modal, SearchInput, Segmented, Spinner } from "../../../../ui/index.js"
 import { DataTable, ItemCell } from "../../../../ui/DataTable.jsx";
 import { CategorySelect, useCategories } from "../../../../components/Categories.jsx";
 import { OffersPanel } from "./ChannelOffers.jsx";
+import { ScanButton } from "../../../../components/CameraScanner.jsx";
 
 const RESULT = ["total", "created", "updated", "with_errors_count"];
 const pretty = (raw) => { try { return JSON.stringify(JSON.parse(raw), null, 2); } catch { return String(raw); } };
@@ -241,7 +242,7 @@ export function ProductsModal({ account, storeId, network, onClose }) {
                 <Segmented name="exp-price" value={kind} onChange={pickKind} ariaLabel={t("price.channel")}
                   options={[{ value: "main", label: t("price.kind_main") }, { value: "market", label: t("price.kind_market") }]} />
               </div>
-              <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("ch.exp_search")} />
+              <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("ch.exp_search")} end={<ScanButton onCode={(c) => setQ(c)} />} />
             </div>
           </div>
           {cats.modal}
