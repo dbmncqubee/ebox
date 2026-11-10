@@ -245,6 +245,21 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
   const giveCash = (v) => { setCash(String(v)); cashRef.current?.focus({ preventScroll: true }); };
   const setStamps = (id, list) => setCart(lines.map((x) => (x.id === id ? { ...x, excise: list } : x)));
   const ready = lines.length > 0 && payment !== null && mixedOk && !(cashDiff !== null && cashDiff < 0) && !busy && stampsLeft === 0;
+  // чого бракує для оплати: «Оплатити» не блідне (вимкнена кнопка не каже, що робити) — натиснули, і вона пояснює й показує поле
+  const missing = stampsLeft > 0 ? [t("pay.need_stamps", { n: stampsLeft }), ".stamp-box"]
+    : payment === null ? [t("pay.need_method"), ".cart__foot > .segmented"]
+    : !mixedOk ? [t("cart.mixed_err"), "#cart-mixed"]
+    : cashDiff !== null && cashDiff < 0 ? [t("pay.need_cash"), "#cart-cash"] : null;
+  const [nudge, setNudge] = useState(false);
+  const tryPay = () => {
+    if (ready) { checkout(); return; }
+    if (!missing) return;
+    toast(missing[0], "error");
+    const el = document.querySelector(`#cart-modal ${missing[1]}`);
+    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (el?.matches("input")) el.focus({ preventScroll: true });
+    setNudge(true); setTimeout(() => setNudge(false), 1200);
+  };
 
   const checkout = async () => {
     if (!ready) return;
@@ -400,7 +415,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
               <div className="cart__row" hidden={!(earn > 0)}><span>{t("cart.bonus_will_earn", { value: money(earn) })}</span></div>
               <div className="cart__row cart__row--due" hidden={spend <= 0}><span>{t("cart.to_pay")}</span><strong>{money(due)}</strong></div>
             </div>
-            <Segmented name="payment" value={payment} onChange={choosePay} ariaLabel={t("cart.payment")}
+            <Segmented name="payment" value={payment} onChange={choosePay} ariaLabel={t("cart.payment")} className={nudge && payment === null ? "is-nudge" : ""}
               options={[["cash", "payments", "cart.cash"], ["card", "credit_card", "cart.card"], ["mixed", "call_split", "cart.mixed_short"]]
                 .map(([value, icon, lab]) => ({ value, icon, label: t(lab) }))} />
             {/* у каси кілька терміналів — касир обирає, на який піде оплата (основний обрано одразу) */}
@@ -449,7 +464,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
             </div>
             {stampsLeft > 0 && <p className="note note--amber note--sm"><span className="ms">qr_code_scanner</span><span>{t("excise.scan_left", { n: stampsLeft })}</span></p>}
             {/* телефон: сума й «Оплатити» — закріплені внизу екрана (палець дістає без прокрутки) */}
-            <div className="cart__pay"><button type="button" className="btn btn--primary btn--block" disabled={!ready} onClick={checkout}><span className="ms">check_circle</span>{t("cart.pay")}<span className="cart__pay-sum">{money(due)}</span></button></div>
+            <div className="cart__pay"><button type="button" className="btn btn--primary btn--block" disabled={!lines.length || busy} aria-busy={busy || undefined} onClick={tryPay}><span className="ms">check_circle</span>{t("cart.pay")}<span className="cart__pay-sum">{money(due)}</span></button></div>
           </footer>
         </div>
       </Modal>

@@ -147,3 +147,19 @@
   /* список товарів: смуга прокрутки — у проміжку між колонками, подалі від хрестиків «прибрати» */
   .modal--cart .cart__items { @apply max-md:max-h-none md:-mr-3 md:pr-3; }
 }
+
+/* ---------- Кошик на телефоні: цілі під палець ---------- */
+@layer components {
+  /* «Оплатити» натиснули без способу оплати — перемикач коротко підсвічується (кнопка підказала повідомленням) */
+  .segmented.is-nudge { @apply ring-3 ring-clay-500/40; animation: nudge .4s ease-in-out 2; }
+  @keyframes nudge { 50% { transform: translateX(4px); } }
+  @media (prefers-reduced-motion: reduce) { .segmented.is-nudge { animation: none; } }
+  @variant max-md {
+    /* − / + кількості: 44 × 48, значок 24px і темніший — видно, що це кнопки */
+    .qty-stepper__btn { @apply text-gray-600 dark:text-gray-300; & .ms { @apply text-2xl; } }
+    /* столи: 40px у доріжці 48, «+» новий стіл — 40, хрестик столу — 32 */
+    .desks__pick { @apply h-10; }
+    .desks__add { @apply size-10; }
+    .desks__del { @apply size-8; }
+  }
+}

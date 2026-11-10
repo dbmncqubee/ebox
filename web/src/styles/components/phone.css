@@ -78,12 +78,12 @@
     & .dt__row--card > .dt-card__fields { @apply col-start-1; }
     &.dt--flat .dt__row.dt__row--card { @apply px-3; }
     & .dt__row--card .dt-c { @apply p-0; }
-    & .dt__row--card > .dt-c--act { @apply col-start-1 -mr-2 -mb-1 flex justify-end; --dt-btn: 2.5rem; }
+    & .dt__row--card > .dt-c--act { @apply col-start-1 -mr-2 -mb-1 flex justify-end; --dt-btn: 2.75rem; }
     /* одна кнопка (редагувати, переглянути) — праворуч від полів, без окремого рядка */
     & .dt__row--card:has(> .dt-c--act):not(:has(> .dt-c--act :is(.btn, .icon-btn) ~ :is(.btn, .icon-btn))) {
       @apply items-end gap-x-3; grid-template-columns: minmax(0, 1fr) auto;
       & > .dt-c--act { @apply col-start-2; } }
-    & .dt__row--card > .dt-c--act .act-btns { @apply flex-wrap gap-1; }
+    & .dt__row--card > .dt-c--act .act-btns { @apply flex-wrap; gap: 0.5rem; }   /* 8px між цілями (Material) */
     & .dt__row--card > .dt-c--act > :is(.btn, .icon-btn) { @apply ml-auto; }
   }
   .dt-card__head { @apply flex min-w-0 items-center gap-3;
@@ -147,6 +147,8 @@
     & i { @apply truncate text-xs/4 not-italic opacity-85; }
   }
   .sell-bar__go { @apply flex shrink-0 items-center text-sm font-semibold; & .ms { @apply -mr-1 text-xl; } }
+  /* сума чека — праворуч, 18px, табличні цифри: найважливіше на панелі, не обрізається */
+  .sell-bar__sum { @apply flex shrink-0 items-center text-lg font-semibold whitespace-nowrap nums; & .ms { @apply -mr-1 text-xl; } }
   @variant max-md {
     /* кошик — у панелі каси знизу; угорі його не дублюємо (столи перемикаються у вікні кошика) */
     .main:has(.sell-bar) .ptoolbar .cart-split { @apply hidden; }
@@ -218,8 +220,6 @@
 }
 @layer components {
   @variant max-sm {
-    /* перемикачі (Прихід / Списання, Готівка / Картка, вид товару) — вищі під палець; значкові в панелі — як кнопки поруч (40px) */
-    .segmented:not(.segmented--icons) .segmented__option > span { @apply h-10; }
   }
 }
 
@@ -295,23 +295,24 @@
     .appbar { @apply not-sr-only order-0 flex min-w-0 flex-1 basis-0 items-center gap-3; }
     .appbar__text { @apply grid min-w-0 flex-1; }
     /* розділи — квадратна кнопка з тонкою рамкою (як поле), «⋯» — звичайна кнопка-значок */
-    .appbar__nav { @apply inline-flex shrink-0 bg-white text-gray-700 outline-1 -outline-offset-1 outline-gray-200 dark:bg-white/5 dark:text-gray-200 dark:outline-white/10; }
-    .appbar__more { @apply inline-flex shrink-0; }
+    .appbar__nav { @apply inline-flex size-12 shrink-0 bg-white text-gray-700 outline-1 -outline-offset-1 outline-gray-200 dark:bg-white/5 dark:text-gray-200 dark:outline-white/10; }
+    .appbar__more { @apply inline-flex size-12 shrink-0 text-gray-600 dark:text-gray-300; }
     /* вигляд товарів (таблиця / картки) — у вікні «⋯», не в шапці */
     .ptoolbar__end > .segmented--icons { @apply hidden; }
     /* фільтри — всередині поля пошуку праворуч (поле на всю ширину) */
     :is(.ptoolbar__search, .search-group) { @apply relative;
-      & > .search { @apply pr-10; }
-      & > .icon-btn { @apply absolute top-0 right-0; } }
+      & > .search { @apply pr-12; }
+      & > .icon-btn { @apply absolute top-0 right-0 size-12; } }
     .toolbar-sticky, .toolbar-sticky.toolbar-sticky--stack { @apply flex-row flex-wrap items-center gap-3; }
     .toolbar-sticky :is(.page-toolbar, .ptoolbar, .toolbar__end, .ptoolbar__end) { display: contents; }
     /* порожні місця, що тримають колонки сітки на ПК, — геть */
     .ptoolbar > span:empty { @apply hidden; }
     /* значки (вигляд, оновити, кошик) — у ряду з назвою, перед головною дією */
     :is(.page-toolbar, .ptoolbar, .toolbar__end, .ptoolbar__end) > :is(.icon-btn, .segmented--icons, .cart-split, .link-chip) { @apply order-1 shrink-0; }
+    :is(.page-toolbar, .ptoolbar, .toolbar__end, .ptoolbar__end) > .icon-btn { @apply size-12; }
     /* головна дія — зелений квадрат 40×40 зі значком у правому верхньому куті; підпис — у title й для читалок */
-    :is(.page-toolbar, .ptoolbar, .toolbar__end) > .btn--primary { @apply order-2 w-10 shrink-0 gap-0 px-0 text-[0px];
-      & .ms { @apply m-0 text-2xl; } }
+    :is(.page-toolbar, .ptoolbar, .toolbar__end) > .btn--primary { @apply order-2 size-12 shrink-0 gap-0 px-0 text-[0px];
+      & .ms { @apply m-0 text-[1.75rem]; } }
     /* пошук (з фільтрами поруч) — другим рядом на всю ширину */
     :is(.page-toolbar, .ptoolbar) > :is(.search, .search-group, .ptoolbar__search) { @apply order-3 max-w-none basis-full; }
     /* вкладки й перемикачі з підписами — третім рядом, порівну на всю ширину */

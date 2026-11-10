@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { t } from "../lib/i18n.js";
 import { beep } from "../lib/beep.js";
 import { SearchInput } from "../ui/index.js";
+import { usePhone } from "../lib/phone.js";
 import { ScanButton } from "./CameraScanner.jsx";
 
 // Літера/цифра, набрана «мимо» полів, іде в пошук (зручно й для сканера)
@@ -23,7 +24,10 @@ export function useTypeToSearch(inputRef) {
 }
 
 // onScan(code) → Promise<{ ok, text }> — код із камери; без onScan кнопки камери немає
-export function SearchBox({ inputRef, onEnter, onEscape, onScan, placeholder = t("search.placeholder"), className = "" }) {
+// телефон: коротка підказка — поряд сканер і фільтри, довга обрізалася б «…»
+export function SearchBox({ inputRef, onEnter, onEscape, onScan, placeholder, className = "" }) {
+  const phone = usePhone();
+  placeholder ??= t(phone ? "search.placeholder_short" : "search.placeholder");
   return (
     <>
       <SearchInput className={className} inputRef={inputRef} placeholder={placeholder}

@@ -20,11 +20,13 @@ import { PrroCashModal, PrroTotalsModal, useShiftActions } from "../pages/produc
 import { ReceiptModal } from "../components/print/Receipt.jsx";
 
 // головна кнопка панелі: значок · назва й підпис · «До оплати ›»; під час запиту до податкової крутиться значок, кнопка не блідне
-function Main({ tone = "", icon, title, sub, go, busy, ...rest }) {
+// sum — сума праворуч великим шрифтом (не обрізається ніколи — обрізається підпис ліворуч)
+function Main({ tone = "", icon, title, sub, go, sum, busy, ...rest }) {
   return (
     <button type="button" className={`sell-bar__main${tone ? " is-" + tone : ""}`} disabled={busy} aria-busy={busy || undefined} {...rest}>
-      <span className={`ms${busy ? " is-spinning" : ""}`}>{busy ? "progress_activity" : icon}</span>
+      {(icon || busy) && <span className={`ms${busy ? " is-spinning" : ""}`}>{busy ? "progress_activity" : icon}</span>}
       <span className="sell-bar__info"><b>{title}</b>{sub && <i>{sub}</i>}</span>
+      {sum && <span className="sell-bar__sum">{sum}<span className="ms">chevron_right</span></span>}
       {go && <span className="sell-bar__go">{go}<span className="ms">chevron_right</span></span>}
     </button>
   );
@@ -71,7 +73,7 @@ export function CashDock({ ctx, cart, reload }) {
   } else if (cart) {
     const info = cart.info;
     main = info.n > 0
-      ? <Main tone="primary" icon="shopping_cart" title={money(info.total || 0)} data-modal-open="cart-modal" onClick={toCart} go={t("cash.to_pay")}
+      ? <Main tone="primary" title={t("cash.to_pay")} data-modal-open="cart-modal" onClick={toCart} sum={money(info.total || 0)}
           sub={`${t("cash.lines", { n: info.n })}${info.list.length > 1 ? ` · ${t("desk.word")} ${info.desk}` : ""}`} aria-label={t("cart.show_desk", { n: info.desk })} />
       : <Main icon="shopping_cart" title={t("sell.empty_title")} sub={t("sell.empty_hint")} data-modal-open="cart-modal" onClick={toCart}
           aria-label={t("cart.show_desk", { n: info.desk })} />;

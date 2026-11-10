@@ -16,7 +16,7 @@
   .field--invalid .field__hint { @apply hidden; }
 
   .field__input {
-    @apply block h-10 w-full min-w-0 rounded-xl px-4 input-outline input-text;
+    @apply block h-10 w-full min-w-0 rounded-xl px-4 input-outline input-text max-md:h-12;   /* телефон: 48px, текст 16px (iOS не збільшує сторінку) */
     @apply focus:input-focus;
     &[type="number"] { appearance: textfield; }
     /* файл: кнопка «Виберіть файл» — з однаковим відступом 4px зверху, знизу й ліворуч, по центру висоти */
@@ -37,7 +37,7 @@
 
   /* Складені поля (ціна + валюта): заливка на обгортці, фокус — на всій групі */
   .combo, .phone-field, .search, .price-input, .qty-stepper, .date-range {
-    @apply flex h-10 min-w-0 items-center rounded-xl input-outline;
+    @apply flex h-10 min-w-0 items-center rounded-xl input-outline max-md:h-12;
     @apply focus-within:input-focus;
   }
   /* поле без власного фону всередині групи */
@@ -54,7 +54,7 @@
     @apply focus:outline-none;
     & option { @apply bg-white dark:bg-gray-800 fg; }
   }
-  .combo__action { @apply mr-1 h-8 rounded px-3; }
+  .combo__action { @apply mr-1 h-8 rounded px-3 max-md:h-10; }
 
   /* Випадний список у стилі сайту */
   .cs-native { @apply pointer-events-none absolute size-px opacity-0; }
@@ -109,7 +109,7 @@
   .cs-sub { @apply shrink-0 text-xs font-normal not-italic fg-muted; }
   .cs-menu--up { @apply top-auto bottom-full mt-0 mb-1; }
   .cs-option {
-    @apply relative flex cursor-pointer items-center justify-between gap-x-3 rounded-lg px-3 py-2 select-none fg;
+    @apply relative flex cursor-pointer items-center justify-between gap-x-3 rounded-lg px-3 py-2 select-none fg max-md:min-h-12;
     & .cs-check { @apply text-lg text-clay-600 opacity-0 dark:text-clay-400; }
     &[aria-selected="true"] { @apply font-medium; }
     &[aria-selected="true"] .cs-check { @apply opacity-100; }
@@ -145,11 +145,16 @@
   /* Сканувати камерою (ScanButton) — у кожному полі артикула й пошуку товару, лише телефон і планшет (на ПК кнопки немає).
      40×40 на всю висоту поля, впритул до правого краю — велика ціль під палець; значок сірий, як лупа */
   .field-scan, .search__camera { @apply shrink-0 text-gray-500 dark:text-gray-400; }
-  .search > :is(.field-scan, .search__camera) { @apply size-10; }
+  .search > :is(.field-scan, .search__camera) { @apply size-10 max-md:size-12; }
   .field-end { @apply relative;
     & > .field__input { @apply w-full; }
-    &:has(> .field-scan) > .field__input { @apply pr-10; }
-    & > .field-scan { @apply absolute top-0 right-0; } }
+    &:has(> .field-scan) > .field__input { @apply pr-10 max-md:pr-12; }
+    & > .field-scan { @apply absolute top-0 right-0 max-md:size-12; } }
+  /* телефон: камера — головний спосіб знайти товар, тож значок зелений і 24px; лупа — 24px */
+  @variant max-md {
+    .field-scan, .search__camera { @apply fg-accent; & > .ms { @apply text-2xl; } }
+    .search__icon { @apply ml-4 text-2xl; }
+  }
 
   /* Цена в строке кошика */
   .price-input { @apply cursor-text pr-3; }
@@ -161,7 +166,7 @@
   /* Количество − / + */
   .qty-stepper { @apply inline-flex; }
   .qty-stepper__btn {
-    @apply flex h-full w-8 cursor-pointer items-center justify-center text-gray-400 hover:text-gray-600 hover-tint;
+    @apply flex h-full w-8 cursor-pointer items-center justify-center text-gray-400 hover:text-gray-600 hover-tint max-md:w-11;
     @apply focus-visible:bg-gray-900/[0.04] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40;
     @apply dark:hover:text-white dark:focus-visible:bg-white/5;
     &:first-child { @apply rounded-l-xl; }
@@ -190,7 +195,7 @@
   /* Флажок (Forms → Checkboxes) */
   .check { @apply inline-flex cursor-pointer items-start gap-x-3 text-sm/6; }
   .check input, .ret-line__check {
-    @apply mt-1 size-4 shrink-0 cursor-pointer appearance-none rounded border border-gray-300 bg-white focus-ring;
+    @apply mt-1 size-4 shrink-0 cursor-pointer appearance-none rounded border border-gray-300 bg-white focus-ring max-md:mt-0.5 max-md:size-5;
     @apply checked:border-clay-600 checked:bg-clay-600;
     @apply disabled:cursor-not-allowed disabled:border-gray-300 disabled:bg-gray-100;
     @apply dark:border-white/15 dark:bg-white/5 dark:checked:border-clay-500 dark:checked:bg-clay-500;
@@ -245,9 +250,11 @@
     @apply relative cursor-pointer;
     & input { @apply input-cover; }
     & > span {
-      @apply flex h-8 items-center justify-center gap-x-2 rounded px-3 text-sm font-medium whitespace-nowrap;   /* 4px = 8px рамки − 4px відступу */
+      @apply flex h-8 items-center justify-center gap-x-2 rounded px-3 text-sm font-medium whitespace-nowrap max-md:h-10;   /* 4px = 8px рамки − 4px відступу; телефон — 40 у доріжці 48 */
       @apply transition-colors hover:text-gray-900 dark:hover:text-white fg-muted;
     }
+    /* телефон: видно 40px (як у Material), а натискається вся доріжка — 48px, з відступами доріжки */
+    @variant max-md { &::before { content: ""; @apply absolute -inset-y-1 inset-x-0; } }
     & input:checked + span, &.is-active > span {
       @apply bg-white shadow-xs dark:bg-white/[0.12] dark:shadow-none fg;
     }
