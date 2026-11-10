@@ -2,7 +2,7 @@
 @layer components {
   /* ---------- Каркас приложения (Application shells → Sidebar) ---------- */
   /* Каркас: бічна панель щільно прилягає до країв вікна, без проміжків; ширина — фіксована (16.5rem): довгі назви переносяться. */
-  .app { @apply grid min-h-dvh grid-cols-1 md:h-dvh md:grid-cols-[--spacing(72)_minmax(0,1fr)] md:overflow-hidden;
+  .app { @apply grid min-h-dvh grid-cols-1 md:h-dvh md:grid-cols-[calc(--spacing(78)+1px)_minmax(0,1fr)] md:overflow-hidden;
     background-image: var(--glow-app); background-attachment: fixed;
     /* без анімації ширини: на сотнях товарів кожен кадр анімації — повне перемальовування таблиці */ }
 

@@ -67,11 +67,15 @@
       & > .btn { @apply min-w-0 flex-1 basis-auto; }
       & > .btn--danger { @apply mr-0; }
     }
-    /* кнопки форми в кінці вкладки (Профіль, Пароль) — так само закріплені внизу екрана */
+    /* кнопки форми в кінці вкладки (Профіль, Пароль) — закріплені внизу екрана, як підвал вікна товару (.modal__footer):
+       суцільний фон до самого краю, лінія зверху. Нижній відступ вікна = --pad + смужка «додому» — панель опускаємо рівно на
+       стільки ж (bottom і margin), інакше під нею лишалася щілина, крізь яку просвічували поля */
     .modal .modal__scroll .actions {
-      @apply sticky z-10 -mx-(--pad) -mb-(--pad) border-t bg-gray-100 px-(--pad) pt-3 edge dark:bg-gray-900;
-      bottom: calc(-1 * var(--pad));   /* липка позиція рахується від внутрішнього відступу вікна — опускаємо до самого низу */
-      padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+      --act-b: calc(var(--pad) + env(safe-area-inset-bottom));
+      @apply sticky z-10 -mx-(--pad) border-t bg-gray-100 px-(--pad) pt-3 edge dark:bg-gray-900;
+      bottom: calc(-1 * var(--act-b));
+      margin-bottom: calc(-1 * var(--act-b));
+      padding-bottom: var(--act-b);
       & > .btn { @apply flex-1; }
     }
   }
