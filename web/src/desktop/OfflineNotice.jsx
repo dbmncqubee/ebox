@@ -9,7 +9,7 @@ import { t } from "../lib/i18n.js";
 import { desk } from "../lib/desktop.js";
 import { reloadAll } from "../lib/net.js";
 import { useApp } from "../app/state.jsx";
-import { Modal, PrefGroup, PrefRow, Spinner } from "../ui/index.js";
+import { Modal, PrefGroup, PrefRow, Segmented, Spinner } from "../ui/index.js";
 
 // після втрати зв'язку дані перечитуємо не частіше ніж раз на стільки: без стабільного інтернету стан може «блимати»
 const RELOAD_MS = 20000;
@@ -83,14 +83,18 @@ const KIND_ICON = { sale: "receipt_long", product: "add_box", edit: "edit", dele
 const when = (iso) => { try { return iso ? new Date(iso).toLocaleString("uk-UA", { dateStyle: "short", timeStyle: "short" }) : ""; } catch { return ""; } };
 const byNewest = (k) => (a, b) => String(b[k] || b.at).localeCompare(String(a[k] || a.at));
 
-// Вікно «Синхронізація»: стан зв'язку, далі групи — не прийнято сервером (якщо є), у черзі, синхронізовано з базою.
-// Однаково і без зв'язку, і коли він є: черга й відправлене видно завжди.
+// Вікно «Синхронізація» (широке, сталої висоти): стан зв'язку, під ним дві вкладки —
+//   «У черзі» — не прийнято сервером (якщо є, зверху) і те, що ще чекає відправки;
+//   «Синхронізовано» — що вже в базі на сервері.
+// Відкривається на черзі, якщо в ній щось є, інакше — на синхронізованому.
 function OfflineJournal({ open, onClose, status }) {
   const [list, setList] = useState(null);
+  const [tab, setTab] = useState(null);
   const off = desk?.offline;
   useEffect(() => {
     if (!open) return;
     setList(null);
+    setTab(null);
     (off?.journal ? off.journal() : Promise.resolve(null)).then((l) => setList(Array.isArray(l) ? l : [])).catch(() => setList([]));
   }, [open, off, status?.online, status?.queue, status?.syncing]);
 
@@ -111,20 +115,28 @@ function OfflineJournal({ open, onClose, status }) {
     );
   };
   const online = !status || status.online;
+  const waiting = failed.length + pending.length;
+  const shown = tab || (waiting ? "queue" : "sent");
   const head = !online ? t("offline.banner") : status?.syncing ? t("offline.syncing") : t("offline.j_online");
 
   return (
-    <Modal open={open} onClose={onClose} id="offline-journal" title={t("offline.j_title")} sub={head}>
+    <Modal open={open} onClose={onClose} id="offline-journal" className="modal--journal" title={t("offline.j_title")} sub={head}>
       {list === null ? <Spinner /> : !off?.journal ? <p className="fg-muted">{t("offline.j_old")}</p> : (
         <>
-          <p className="fg-muted" data-oj-summary>{t("offline.j_summary", { q: pending.length, s: sent.length })}{failed.length ? ` · ${t("offline.j_failed_n", { n: failed.length })}` : ""}</p>
-          {failed.length > 0 && <PrefGroup title={t("offline.j_failed_t", { n: failed.length })} data-oj="failed">{failed.map(row)}</PrefGroup>}
-          <PrefGroup title={t("offline.j_queue_t", { n: pending.length })} hint={!online ? t("offline.j_queue_hint") : undefined} data-oj="pending">
-            {pending.length ? pending.map(row) : <PrefRow icon="done_all" title={t("offline.j_queue_empty")} />}
-          </PrefGroup>
-          <PrefGroup title={t("offline.j_sent_t", { n: sent.length })} hint={t("offline.j_sent_hint")} data-oj="sent">
-            {sent.length ? sent.map(row) : <PrefRow icon="history" title={t("offline.j_sent_empty")} />}
-          </PrefGroup>
+          <Segmented name="oj-tab" className="oj-tabs" ariaLabel={t("offline.j_title")} value={shown} onChange={setTab} options={[
+            { value: "queue", icon: failed.length ? "sync_problem" : "schedule", label: t("offline.j_tab_queue", { n: waiting }) },
+            { value: "sent", icon: "cloud_done", label: t("offline.j_tab_sent", { n: sent.length }) },
+          ]} />
+          {shown === "queue" ? <>
+            {failed.length > 0 && <PrefGroup title={t("offline.j_failed_t", { n: failed.length })} data-oj="failed">{failed.map(row)}</PrefGroup>}
+            <PrefGroup title={t("offline.j_queue_t", { n: pending.length })} hint={!online ? t("offline.j_queue_hint") : undefined} data-oj="pending">
+              {pending.length ? pending.map(row) : <PrefRow icon="done_all" title={t("offline.j_queue_empty")} />}
+            </PrefGroup>
+          </> : (
+            <PrefGroup title={t("offline.j_sent_t", { n: sent.length })} hint={t("offline.j_sent_hint")} data-oj="sent">
+              {sent.length ? sent.map(row) : <PrefRow icon="history" title={t("offline.j_sent_empty")} />}
+            </PrefGroup>
+          )}
         </>
       )}
     </Modal>

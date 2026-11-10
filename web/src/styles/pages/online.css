@@ -53,7 +53,7 @@
   .offer__find { @apply mt-1 flex items-center gap-2; & > .search { @apply min-w-0 flex-1; } }
   /* вигрузка товарів на Prom */
   /* вкладки вікна Prom / Rozetka — по центру й завжди видно: прилипають угорі вікна, під ними — рядок пошуку */
-  .exp-tabs { @apply sticky z-10 grid justify-items-center bg-white pb-3 dark:bg-gray-800;
+  .exp-tabs { @apply sticky z-10 grid justify-items-center bg-gray-100 pb-3 dark:bg-gray-900;
     top: calc(var(--pad) * -1); margin-top: calc(var(--pad) * -1); padding-top: var(--pad); margin-bottom: -0.75rem;
     margin-inline: calc(1px - var(--pad)); padding-inline: calc(var(--pad) - 1px); }
   /* рядок пошуку під вкладками: висота смуги вкладок = --pad зверху + 2,5rem + 0,75rem знизу */
@@ -65,7 +65,7 @@
     & pre { @apply mt-2 max-h-64 overflow-auto rounded-lg inset-box p-3 text-xs whitespace-pre-wrap break-all; } }
   /* пошук, «Вибрати всі» й «Видалити з Prom» прилипають угорі вікна, поки гортаєте список */
   /* на 1px вужча за вікно: рамка вікна (outline) малюється під липкою смугою — інакше в рядку з пошуком її не видно */
-  .exp-sticky { @apply sticky z-10 -my-3 grid grid-cols-[minmax(0,1fr)] gap-3 bg-white py-3 dark:bg-gray-800; top: calc(var(--pad) * -1);
+  .exp-sticky { @apply sticky z-10 -my-3 grid grid-cols-[minmax(0,1fr)] gap-3 bg-gray-100 py-3 dark:bg-gray-900; top: calc(var(--pad) * -1);
     margin-inline: calc(1px - var(--pad)); padding-inline: calc(var(--pad) - 1px); }
   .exp-list__head { @apply flex flex-wrap items-center justify-between gap-3 px-3; & .check { @apply items-center font-medium fg; } & .check input { @apply mt-0; } }
   /* праворуч у рядку «Вибрати всі»: «У категорію [список] ↻» / «Перенести в [список] 🗑» — однаково в обох вкладках */

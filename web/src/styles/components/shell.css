@@ -12,7 +12,7 @@
     padding-bottom: calc(--spacing(1) + env(safe-area-inset-bottom));
     scrollbar-width: none;
     @variant md {
-      @apply static inset-auto h-dvh flex-col gap-y-3 overflow-visible border-t-0 border-r p-3;
+      @apply static inset-auto h-dvh flex-col gap-y-3 overflow-visible border-t-0 bg-transparent p-3 dark:bg-transparent;
     }
   }
   /* Верх бічної панелі: логотип (завжди), назва (лише в розгорнутій) і в кінці рядка — «згорнути панель».
@@ -53,6 +53,38 @@
       & .sidebar__nav--compact { @apply flex; }
     }
   }
+  /* ---------- Вибір місця: магазин чи склад (Sidebar.jsx → PlaceSwitch / PlaceMenu) — один на всіх пристроях ----------
+     ПК: картка 64 угорі панелі (значок 48, назва 16, підпис «Магазин · адреса» 14), під нею — розділи місця.
+     Згорнута панель і планшет: лише значок 48. Список — спливає (fixed) під карткою / праворуч від значка;
+     у меню телефона — розгортається під рядком (.place-menu--inline). Групи «Магазини» і «Склади», понад 6 — пошук. */
+  .sidebar__places { @apply md:overflow-visible; }
+  .sidebar__sections { @apply flex min-h-0 flex-col gap-y-3 overflow-x-hidden overflow-y-auto overscroll-contain; scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+  .place-switch { @apply relative shrink-0; }
+  .place-switch__btn {
+    @apply flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-2xl p-2 pr-3 text-left surface transition-colors focus-ring hover:bg-gray-50 dark:hover:bg-white/5;
+    & > .tile { @apply size-12; & .ms { @apply text-2xl; } }
+    &.is-open { @apply outline-2 -outline-offset-2 outline-clay-500; }
+  }
+  .place-switch__text { @apply grid min-w-0 flex-1; & b { @apply truncate text-base/6 font-semibold fg; } & small { @apply truncate text-sm/5 fg-muted; } }
+  .place-switch__chev.ms { @apply shrink-0 text-xl text-gray-400; }
+  .place-switch--compact .place-switch__btn { @apply size-12 min-h-0 justify-center p-0 shadow-none outline-none hover:bg-transparent dark:bg-transparent;
+    background: transparent;
+    & .place-switch__text, & .place-switch__chev { @apply hidden; } &.is-open > .tile { @apply outline-2 outline-clay-500; } }
+  .place-menu { @apply flex min-h-0 flex-col gap-1; }
+  .place-menu.popover { @apply fixed z-50 w-80 p-2; }
+  .place-menu__search { @apply shrink-0; }
+  .place-menu__list { @apply grid min-h-0 flex-1 content-start gap-1 overflow-y-auto overscroll-contain; }
+  .place-menu__group { @apply px-3 pt-3 pb-1 eyebrow first:pt-1; }
+  .place-menu__item {
+    @apply flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-1 text-left text-base font-medium fg hover-tint focus-visible:-outline-offset-2;
+    & > .ms:first-child { @apply shrink-0 text-2xl text-gray-400; }
+    &.is-active { @apply nav-active; & > .ms:first-child { @apply fg-accent; } }
+  }
+  .place-menu__label { @apply grid min-w-0 flex-1; & > :first-child, & { @apply truncate; } & small { @apply truncate text-xs font-normal fg-muted; } }
+  .place-menu__check.ms { @apply shrink-0 text-xl fg-accent; }
+  .place-menu__none { @apply px-3 py-2 text-sm fg-muted; }
+  .place-menu--inline { @apply border-t p-2 edge; & .place-menu__list { @apply max-h-[min(24rem,45dvh)]; } }
+
   /* у вузькій панелі місця під повзунок немає: гортається колесом, вбік не гортається взагалі */
   .sidebar__nav { @apply contents md:flex md:min-h-0 md:flex-col md:justify-start md:gap-y-3 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain; scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
   .sidebar__footer {
@@ -63,7 +95,7 @@
   .nav-item, .side-nav__item, .tree-row { @apply rounded-xl font-medium transition-colors fg-soft hover-tint hover:text-gray-900 dark:hover:text-white; }
   :is(.nav-item, .side-nav__item, .tree-row__link) > .ms { @apply text-gray-400; }
   :is(.nav-item, .side-nav__item):hover > .ms, .tree-row:hover .tree-row__link > .ms { @apply text-gray-700 dark:text-white; }
-  .nav-item.is-active, .side-nav__item[aria-selected="true"], .tree-row.is-active { @apply nav-active; }
+  .nav-item.is-active, .side-nav__item[aria-selected="true"], .tree-row.is-active { @apply nav-current; }
   .tree-row.is-active .tree-row__link > .ms { @apply fg-accent; }
   .nav-item {
     @apply flex h-14 min-w-16 flex-1 shrink-0 cursor-pointer flex-col items-center justify-center gap-y-1 px-2 text-xs focus-ring;

@@ -47,24 +47,9 @@
   /* повзунка немає: шапка на всю ширину й сама малює рамку праворуч */
   .dt:not([data-scroll], .dt--flat) .dt__head { @apply rounded-tr-(--radius-card); box-shadow: inset 0 -1px 0 var(--dt-line), inset 0 1px 0 var(--dt-frame), inset 1px 0 0 var(--dt-frame), inset -1px 0 0 var(--dt-frame); }
   .dt__head[hidden] { @apply hidden; }
-  /* Таблиця сторінки — на всю центральну панель: без рамки, заокруглень і відступів, лише лінія згори під панеллю кнопок.
-     Решта блоків сторінки над нею (показники, фільтри, зміна каси) зберігають відступ. Таблиці у вікнах і картки — як були */
-  .page-scroll:has(> .dt:not(.dt--flat)) { @apply px-0 pt-0;
-    & > :not(.dt, .stats) { @apply mx-(--gutter); } }
-  .main:has(> .page-scroll > .dt:not(.dt--flat)), .main:has(.place-list) { @apply md:pb-0; }
-  /* списки магазинів і складів — так само на всю панель; заголовки й смуги над ними зберігають відступ */
-  .page-scroll:has(.place-list) { @apply px-0 pt-0;
-    & > :not(section, .place-list) { @apply mx-(--gutter); }
-    & > section > .eyebrow { @apply px-(--gutter); } }
-  .place-list.card { @apply rounded-none border-y edge shadow-none outline-none; }
-  /* верхня лінія — рамка самої таблиці: шапка не заходить на місце повзунка, і лінія на шапці обривалася б перед ним */
-  .page-scroll > .dt:not(.dt--flat) { @apply rounded-none shadow-none outline-none md:grow; border-top: 1px solid var(--dt-line);
-    &::-webkit-scrollbar-track:vertical { margin-bottom: 0; }
-    &::-webkit-scrollbar-track:horizontal { margin-inline: 0; }
-    /* таблиця не впирається в рамку, тож і під останнім рядком — лінія */
-    & .dt__row:last-child { @apply border-b; }
-    & .dt__head { @apply rounded-none; box-shadow: inset 0 -1px 0 var(--dt-line); } }
-  .page-scroll > .dt:not(.dt--flat):not([data-scroll]) .dt__head { @apply rounded-none; box-shadow: inset 0 -1px 0 var(--dt-line); }
+  /* Таблиця сторінки, списки магазинів і складів (варіант «М'який») — біла картка на сірому фоні з відступом --gutter
+     від країв, заокруглення 16; таблиця тягнеться до низу сторінки й гортається у своїй картці. */
+  .page-scroll > .dt:not(.dt--flat) { @apply md:grow; }
   .dt__row {
     /* без анімації кольору: під час прокрутки наведення перебігає рядками; contain — зміна рядка не перераховує решту сторінки */
     @apply min-h-14 border-b edge hover:bg-gray-50 dark:hover:bg-white/[0.03];

@@ -18,7 +18,7 @@
 }
 /* Поверхня картки: біла, тонка рамка й ледь помітна тінь; у темній — лише тонка світла рамка */
 @utility surface {
-  @apply rounded-(--radius-card) bg-white shadow-(--shadow-soft) outline-1 -outline-offset-1 outline-gray-900/[0.07];
+  @apply rounded-(--radius-card) bg-white shadow-(--shadow-soft) outline-1 -outline-offset-1 outline-gray-900/[0.04];
   @apply dark:bg-gray-800 dark:shadow-none dark:outline-white/[0.08];
 }
 /* Випадний список / меню */
@@ -96,6 +96,12 @@
 @utility nav-active {
   @apply bg-clay-500/[0.12] font-medium text-clay-700 dark:bg-clay-500/15 dark:text-clay-300;
   & > .ms { @apply text-clay-600 dark:text-clay-400; }
+}
+/* поточний розділ у навігації (бічна панель, вкладки вікна, меню телефона) — суцільна зелена плашка, білий текст і значок */
+@utility nav-current {
+  @apply bg-clay-600 font-medium text-white hover:bg-clay-700 hover:text-white dark:bg-clay-600 dark:text-white dark:hover:bg-clay-500 dark:hover:text-white;
+  & .ms { @apply text-white!; }
+  & :is(.nav-item__count, .tree-row__count, .nav-tile__count, .mnav-sheet__count) { @apply bg-white text-clay-700!; }
 }
 /* Числа в колонках не «пляшут» */
 @utility nums {

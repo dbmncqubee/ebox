@@ -13,13 +13,16 @@
   .modal--sm { @apply max-w-sm; }
   .modal--wide { @apply max-w-2xl; }
   .modal--xl { @apply max-w-5xl; }
+  /* Синхронізація з сервером (desktop/OfflineNotice.jsx): широке, сталої висоти — вкладки «У черзі» / «Синхронізовано» не стрибають */
+  .modal--journal { @apply max-w-3xl; & > .modal__panel { @apply h-[min(--spacing(180),calc(100dvh-2rem))]; } }
+  .oj-tabs { @apply grid w-full shrink-0; grid-auto-columns: minmax(0, 1fr); }
   [data-theme=dark] .modal::backdrop { @apply bg-gray-950/70; }
   /* лише телефон: на комп'ютері сторінка під вікном і так не гортається, а зміна overflow перераховувала б усю таблицю при кожному відкритті вікна */
   @variant max-md { html:has(dialog.modal[open]) .page-scroll { @apply overflow-hidden; } }
 
   .modal__panel {
-    @apply flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-3xl bg-white text-left shadow-xl shadow-gray-900/15 outline-1 -outline-offset-1 outline-gray-900/[0.07];
-    @apply dark:bg-gray-800 dark:shadow-black/50 dark:outline-white/10;
+    @apply flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-3xl bg-gray-100 text-left shadow-xl shadow-gray-900/15 outline-1 -outline-offset-1 outline-gray-900/[0.07];
+    @apply dark:bg-gray-900 dark:shadow-black/50 dark:outline-white/10;
   }
   /* Фіксована висота: product-modal, xlsx-conflict-modal (внутрішня прокрутка через JS) */
   /* Товар: ширший і вищий за звичайний fixed-modal */
@@ -65,7 +68,7 @@
     & > :not(.modal__header) { @apply max-md:order-2; } }
   .modal__side {
     @apply flex min-h-0 shrink-0 gap-3 border-b px-(--pad) py-3 max-md:order-1 max-md:items-center md:flex-col edge;
-    @apply md:w-64 md:border-r md:border-b-0 md:bg-gray-50 md:p-3 md:dark:bg-white/[0.02];
+    @apply md:w-64 md:border-r md:border-b-0 md:bg-white md:p-3 md:dark:bg-gray-800;
   }
   .side-nav__search { @apply shrink-0 max-md:hidden; }
   .side-nav {
@@ -178,7 +181,7 @@
     @media (hover: hover) and (pointer: fine) { scrollbar-gutter: stable; padding-right: calc(var(--pad) - 14px); }
   }
   .modal__footer {
-    @apply flex shrink-0 flex-wrap items-center justify-end gap-3 border-t bg-white p-(--pad) dark:bg-gray-800 edge;
+    @apply flex shrink-0 flex-wrap items-center justify-end gap-3 border-t bg-gray-100 p-(--pad) dark:bg-gray-900 edge;
   }
   /* Кнопка «Фото» у footer — невеликий лівий відступ від «Зберегти» */
   .modal__footer-photos { @apply mr-1; }
