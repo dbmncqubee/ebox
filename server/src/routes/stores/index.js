@@ -26,8 +26,6 @@ import remotePrint from "./remoteprint.js";
 import print from "./print.js";
 import scales from "./scales.js";
 import excise from "./excise.js";
-import discounts from "./discounts.js";
-import { discountPolicy, policyBrief } from "../../lib/discount.js";
 import productTable from "./productTable.js";
 import orders from "./orders.js";
 import channels from "./channels.js";
@@ -226,8 +224,6 @@ get("/:storeId/ctx", async (req, res) => {
       has_codes: !!(await db("products").where({ network_id: store.network_id }).whereNot("code", "").first("id")) },
     network: { id: store.network.id, name: store.network.name, is_chain: store.isChain, bonus: bonusSettings(store.network) },
     is_owner: store.isOwner(user), can,
-    // межі ручної знижки цієї людини: % на товар, ₴ на чек, чи можна «Знижка на чек»; null — без меж
-    discount: policyBrief(await discountPolicy(store, user)),
     warehouses: store.warehouses.map(whJson), net_warehouses: store.netWarehouses.map(whJson),
     prro: prroInfo, billing: await storeState(store, user),
   });
@@ -241,5 +237,5 @@ get("/:storeId/barcode/:sku.png", async (req, res) => {
   res.set({ "Content-Type": "image/png", "Cache-Control": "public, max-age=604800" }).send(png);
 });
 
-router.use("/:storeId", products, variants, sales, stockDrafts, stock, suppliers, categories, customers, warehouses, members, tables, migrate, workstations, remotePrint, print, scales, excise, discounts, productTable, orders, channels, delivery, offline, apiTokens);
+router.use("/:storeId", products, variants, sales, stockDrafts, stock, suppliers, categories, customers, warehouses, members, tables, migrate, workstations, remotePrint, print, scales, excise, productTable, orders, channels, delivery, offline, apiTokens);
 export default router;

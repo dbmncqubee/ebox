@@ -33,7 +33,6 @@ import { supplierCreate } from "./suppliers.js";
 import { categoryTree, saveCategory } from "../../services/categories.js";
 import { listSuppliers } from "../../lib/suppliers.js";
 import { offlineTillId } from "../../lib/offlineTill.js";
-import { discountPolicy, minUnitPrice, policyBrief } from "../../lib/discount.js";
 
 const { router, get, post } = namedRouter();
 const MAX_OPS = 200;
@@ -69,16 +68,12 @@ get("/offline/state", async (req, res) => {
   const vat = bool(store.vat_payer), rex = bool(store.retail_excise);
   const seeCost = store.can(user, "see_cost");
   const sale = {};
-  const policy = await discountPolicy(store, user);
   for (const p of await loadProducts(db, { network_id: store.network_id })) {
     const promo = promoPrice(p, store);
-    const dm = minUnitPrice(policy, p, store);
     sale[p.id] = { number: p.number, sku: p.sku, name: p.name, unit: p.unit, catalog: priceUah(p, store).toFixed(2), promo: promo ? promo.toFixed(2) : null,
       stock: num(isService(p) ? SERVICE_STOCK : qtyFor(p, store)), uktzed: p.uktzed || "", rexcise: !!(p.uktzed && rex), vat: vat ? vatCode(p.vat, store.vat_rate) : "",
       stamps: !!(p.excise && needsStamps(p.uktzed)), alcohol: isAlcohol(p.uktzed), recipe: p.is_recipe ? recipeNeeds(p, 1).map(([c, n]) => [c.id, num(n)]) : null,
       bonus: { mode: p.bonus_mode, value: num(p.bonus_value), when: p.bonus_when },
-      // межа знижки: найменша ціна одиниці для цієї людини (null — без меж)
-      min: dm ? dm.min.toFixed(2) : null,
       // ціни картки — для документів «Запасів» без зв'язку (закупівля — лише тому, хто бачить собівартість)
       prices: { buy: seeCost ? { price: D(p.purchase_price).toFixed(2), currency: p.purchase_currency } : null,
         sale: { price: D(p.sale_price).toFixed(2), currency: p.sale_currency } } };
@@ -98,7 +93,7 @@ get("/offline/state", async (req, res) => {
       "stock_inventory"].map((k) => [k, store.can(user, k)]).concat([["discount", store.can(user, "sell_discount")]])),
     prro: { mode: cfg.mode, offline_till: offTill, lease,
       fp: cfg.mode !== "off" ? { org_name: cfg.org_name, point_name: cfg.point_name, point_addr: cfg.point_addr, tin: cfg.tin, ipn: cfg.ipn, fiscal_num: cfg.fiscal_num } : null },
-    template: await receiptTemplate(store.id), sale, discount: policyBrief(policy),
+    template: await receiptTemplate(store.id), sale,
     units: Object.fromEntries(UNITS.map((u) => [u, t("unit." + u)])),
   });
 });

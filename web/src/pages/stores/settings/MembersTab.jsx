@@ -7,7 +7,6 @@ import { Avatar, Modal, Setting } from "../../../ui/index.js";
 import { PERM_GROUPS, PERM_PRESETS, PERM_DEPENDS } from "@shared/data.js";
 import { isDesktop } from "../../../lib/desktop.js";
 import { useReconnect } from "../../../lib/net.js";
-import { MemberDiscount, DISC_DEFAULT } from "./MemberDiscount.jsx";
 
 // ---------- Учасники: власник першим (його не змінити), права — у вікні учасника ----------
 export function MembersTab({ storeId, ro }) {
@@ -16,14 +15,11 @@ export function MembersTab({ storeId, ro }) {
   const [login, setLogin] = useState("");
   const [error, setError] = useState("");
   const [edit, setEdit] = useState(null);
-  const [cats, setCats] = useState([]);           // категорії мережі — для межі знижки «крім / лише»
-  const [discDef, setDiscDef] = useState(null);   // межа знижки за замовчуванням (налаштування «Знижки»)
   const base = `/api/stores/${storeId}/members`;
-  const take = (d) => { setMembers(d.members); if (d.cats) setCats(d.cats); setDiscDef(d.disc_default ?? null); };
   useEffect(() => {
-    api.get(base).then((d) => (d.ok ? take(d) : setError(d.error || "")));
+    api.get(base).then((d) => (d.ok ? setMembers(d.members) : setError(d.error || "")));
   }, [base]);
-  useReconnect(() => api.get(base).then((d) => { if (d.ok) { take(d); setError(""); } }));
+  useReconnect(() => api.get(base).then((d) => { if (d.ok) { setMembers(d.members); setError(""); } }));
   const add = async () => {
     const username = login.trim().replace(/^@/, "");
     setError("");
@@ -59,8 +55,7 @@ export function MembersTab({ storeId, ro }) {
         {members.map((m) => (
           <li key={m.id ?? "owner"} className="member">
             <Avatar user={{ avatar_url: m.avatar, initials: m.initials }} className="avatar--md" />
-            <div className="member__info"><span className="member__name">{m.name}</span><span className="member__email">{m.handle || ""}</span>
-              {m.disc_summary && <span className="member__disc"><span className="ms">sell</span>{t("mdisc.summary", { s: m.disc_summary })}</span>}</div>
+            <div className="member__info"><span className="member__name">{m.name}</span><span className="member__email">{m.handle || ""}</span></div>
             <div className="member__actions">
               {m.owner ? (
                 <span className="role-badge"><span className="ms">workspace_premium</span><span>{t("members.owner")}</span></span>
@@ -74,23 +69,22 @@ export function MembersTab({ storeId, ro }) {
           </li>
         ))}
       </ul>
-      <MemberModal member={edit} ro={ro} cats={cats} discDef={discDef} onClose={() => setEdit(null)}
-        onSave={async (perms, discount) => {
-          const d = await api.post(`${base}/${edit.id}`, { perms, discount });
+      <MemberModal member={edit} ro={ro} onClose={() => setEdit(null)}
+        onSave={async (perms) => {
+          const d = await api.post(`${base}/${edit.id}`, { perms });
           if (!d.ok) return d.error || t("cart.network");
-          take(d); setEdit(null); return null;
+          setMembers(d.members); setEdit(null); return null;
         }} />
     </>
   );
 }
 
 // Вікно учасника: шаблони прав + окремі дії (дія без свого розділу не має сенсу)
-function MemberModal({ member, ro, cats, discDef, onClose, onSave }) {
+function MemberModal({ member, ro, onClose, onSave }) {
   const [perms, setPerms] = useState({});
-  const [disc, setDisc] = useState(DISC_DEFAULT);
   const [error, setError] = useState("");
   const [last, setLast] = useState(null);
-  if (member && member !== last) { setLast(member); setPerms({ ...member.perms }); setDisc({ ...DISC_DEFAULT, ...(member.discount || {}) }); setError(""); }
+  if (member && member !== last) { setLast(member); setPerms({ ...member.perms }); setError(""); }
   const m = member || last;
   const toggle = (key, on) => {
     const next = { ...perms, [key]: on };
@@ -101,7 +95,7 @@ function MemberModal({ member, ro, cats, discDef, onClose, onSave }) {
   const onKeys = new Set(Object.keys(perms).filter((k) => perms[k]));
   const presetOn = (keys) => keys.length === onKeys.size && keys.every((k) => onKeys.has(k));
   const applyPreset = (keys) => setPerms(Object.fromEntries(Object.keys(perms).map((k) => [k, keys.includes(k)])));
-  const save = async () => { const err = await onSave(perms, disc); if (err) setError(err); };
+  const save = async () => { const err = await onSave(perms); if (err) setError(err); };
   return (
     <Modal open={!!member} onClose={onClose} id="member-modal" title={t("members.edit")} ro={ro}
       footer={<button type="button" className="btn btn--primary" data-member-save data-autofocus onClick={save}>{t("btn.save_short")}</button>}>
@@ -126,15 +120,11 @@ function MemberModal({ member, ro, cats, discDef, onClose, onSave }) {
               <Setting key={group} title={t("permgroup." + group)}>
                 <div className="perm-list">
                   {keys.map((key) => (
-                    <div key={key} className="perm-wrap">
-                      <label className="perm switch">
-                        <span className="perm__text"><span className="perm__title">{t("perm." + key)}</span></span>
-                        <input type="checkbox" checked={!!perms[key]} onChange={(e) => toggle(key, e.target.checked)} />
-                        <span className="switch__track"></span>
-                      </label>
-                      {/* «Знижка в кошику» увімкнено — під нею межа знижки цієї людини й окремі дозволи */}
-                      {key === "sell_discount" && perms.sell_discount && <MemberDiscount value={disc} onChange={setDisc} cats={cats} def={discDef} />}
-                    </div>
+                    <label key={key} className="perm switch">
+                      <span className="perm__text"><span className="perm__title">{t("perm." + key)}</span></span>
+                      <input type="checkbox" checked={!!perms[key]} onChange={(e) => toggle(key, e.target.checked)} />
+                      <span className="switch__track"></span>
+                    </label>
                   ))}
                 </div>
               </Setting>

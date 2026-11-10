@@ -279,7 +279,7 @@ export class OfflineEngine {
     if (!wanted.size) return no("Кошик порожній");
     const left = new Map(this.allRows(id).map((r) => [r.id, Number(r.qty)]));
     const lines = [];
-    let total = ZERO, manual = ZERO;
+    let total = ZERO;
     const hm = kyivNow().hm;
     for (const [pid, qty] of wanted) {
       const p = info(pid);
@@ -292,9 +292,6 @@ export class OfflineEngine {
       if (price.isNaN() || price.lt(0)) return no("Некоректні дані — оновіть сторінку");
       if (price.gt(catalog)) return no(`Ціна «${p.name}» не може бути вищою за основну`);
       if (price.lt(allowed) && !st.can.discount) return no("Недостатньо прав для цієї дії");
-      // межі знижок (налаштування «Знижки»): найменша ціна одиниці для цієї людини
-      if (price.lt(allowed) && p.min && price.lt(D(p.min))) return no(`«${p.name}»: знижка понад дозволену — ціна не нижче ${formatMoney(D(p.min))}`);
-      if (price.lt(allowed)) manual = manual.plus(allowed.minus(price).times(qty));
       // години продажу алкоголю — як alcoholAllowed на сервері
       const alc = st.store.alc;
       if (p.alcohol && alc && alc.from !== alc.to && !(alc.from < alc.to ? hm >= alc.from && hm < alc.to : hm >= alc.from || hm < alc.to)) {
@@ -314,7 +311,6 @@ export class OfflineEngine {
       }
       lines.push(row);
     }
-    if (st.discount?.check != null && cents(manual).gt(D(st.discount.check))) return no(`Знижка на чек — не більше ${formatMoney(D(st.discount.check))}`);
     const all = lines.flatMap((l) => l.excise || []);
     const dup = all.find((s, i) => all.indexOf(s) !== i);
     if (dup) return no(`Марку ${dup} відскановано двічі`);

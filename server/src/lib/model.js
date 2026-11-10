@@ -77,7 +77,6 @@ export class Store {
     s.members = members.map((m) => ({
       id: m.id, user_id: m.user_id, prro_key_id: m.prro_key_id, created_at: m.created_at,
       perms: normalizePerms(JSON.parse(m.perms_json || "{}")),
-      discount_json: m.discount_json || null,
       user: userFromRow(users.find((u) => u.id === m.user_id)),
     }));
     s.owner = await getUser(row.owner_id, trx);

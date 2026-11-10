@@ -19,7 +19,6 @@ import { receiptTemplate } from "./print.js";
 import { Prro, PrroError } from "../../services/prro/service.js";
 import { WHOLE_UNITS } from "../../../../shared/data.js";
 import { vatCode } from "../../../../shared/vat.js";
-import { discountPolicy, minUnitPrice } from "../../lib/discount.js";
 
 const { router, get, post } = namedRouter();
 const sellError = (res, key, params, extra = {}) => res.status(400).json({ ok: false, error: t(key, params), ...extra });
@@ -100,9 +99,6 @@ post("stores.sell", "/sell", async (req, res) => {
   const products = new Map((await loadProducts(db, [...wanted.keys()])).filter((p) => p.network_id === store.network_id).map((p) => [p.id, p]));
   const lines = [], bonusLines = [];
   let total = ZERO;
-  // межі ручної знижки цієї людини (налаштування «Знижки» й права учасника); null — без меж
-  const policy = custom.size ? await discountPolicy(store, user) : null;
-  let manual = ZERO;
   for (const [pid, qty] of wanted) {
     const p = products.get(pid);
     if (!p) return sellError(res, "err.product_missing");
@@ -119,11 +115,6 @@ post("stores.sell", "/sell", async (req, res) => {
     if (price.gt(catalog)) return sellError(res, "err.price_above", { name: p.name });
     // акційна ціна — без особливого права; нижче за неї (ручна знижка) — лише з правом «Знижки»
     if (price.lt(allowed) && !store.can(user, "sell_discount")) return sellError(res, "err.forbidden");
-    if (price.lt(allowed) && policy) {
-      const m = minUnitPrice(policy, p, store);
-      if (m && price.lt(m.min)) return sellError(res, m.why === "none" ? "disc.err_none" : "disc.err_min", { name: p.name, min: formatMoney(m.min) });
-      manual = manual.plus(allowed.minus(price).times(qty));
-    }
     // алкоголь — лише в дозволені години (налаштування магазину → «Податки»)
     if (isAlcohol(p.uktzed) && !alcoholAllowed(store, kyiv(new Date(), "%H:%M"))) {
       return sellError(res, "excise.err_alc_hours", { from: store.alc_from, to: store.alc_to });
@@ -154,7 +145,6 @@ post("stores.sell", "/sell", async (req, res) => {
     lines.push(row);
     bonusLines.push({ product: p, sum, qty });
   }
-  if (policy && policy.check !== null && cents(manual).gt(D(policy.check))) return sellError(res, "disc.err_check", { max: formatMoney(D(policy.check)) });
 
   // Вагові етикетки: кожна — один раз, код ваг — того самого товару
   const labelErr = checkLabels(store, [...labels].flatMap(([pid, list]) => list.map((label) => ({ product: products.get(pid), label }))));

@@ -15,7 +15,6 @@ import { useNarrow } from "../../../lib/phone.js";
 import { local } from "../../../lib/storage.js";
 import { CartLine, normStamp } from "./CartLine.jsx";
 import { WeightModal } from "./WeightModal.jsx";
-import { DiscountModal } from "./DiscountModal.jsx";
 
 export const MAX_DESKS = 6;
 // { active: номер столу, list: [{ n: 1…6, cart: [рядки] }] }; був лише один кошик (старий ключ) — він стає столом 1
@@ -39,9 +38,6 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
   const storeId = ctx.store.id;
   const OLD_KEY = `ebox-lite:cart:u${user.id}:s${storeId}`, KEY = `ebox-lite:desks:u${user.id}:s${storeId}`;
   const canDiscount = !!ctx.can.sell_discount, canBonusSpend = !!ctx.can.bonus_spend;
-  // межі знижок цієї людини: ₴ на чек і чи можна «Знижка на чек / категорію» (null — без меж)
-  const discLimits = ctx.discount || null;
-  const [discOpen, setDiscOpen] = useState(false);
   const bonusCfg = ctx.network.bonus;
   const fiscalChoice = ctx.prro.mode !== "off" && ctx.can.fiscal_choice;
   const [desks, setDesks] = useState(() => loadDesks(KEY, OLD_KEY));
@@ -95,9 +91,6 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
   const regular = (p) => (p.base_price != null ? parseFloat(p.base_price) : p.price);
   const total = round2(lines.reduce((s, l) => s + linePrice(l) * l.qty, 0));
   const discount = round2(lines.reduce((s, l) => s + Math.max(0, regular(catalog.get(l.id)) - linePrice(l)) * l.qty, 0));
-  // ручна частина знижки (нижче звичайної / акційної ціни) — проти межі «на один чек»
-  const manual = round2(lines.reduce((s, l) => s + Math.max(0, catalog.get(l.id).price - linePrice(l)) * l.qty, 0));
-  const capOver = discLimits?.check != null && manual > discLimits.check + 0.005;
   const balance = customer ? parseFloat(customer.bonus) || 0 : 0;
   const spend = round2(Math.min(Math.max(num(bonusSpend), 0), Math.min(balance, total)));
   const due = round2(total - spend);
@@ -249,10 +242,9 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
   const mixedOk = payment !== "mixed" || (num(mixed) > 0 && num(mixed) < due);
   const cashDiff = payment === "cash" && cash !== "" ? round2(num(cash) - due) : null;
   const setStamps = (id, list) => setCart(lines.map((x) => (x.id === id ? { ...x, excise: list } : x)));
-  const ready = lines.length > 0 && payment !== null && mixedOk && !(cashDiff !== null && cashDiff < 0) && !busy && stampsLeft === 0 && !capOver;
+  const ready = lines.length > 0 && payment !== null && mixedOk && !(cashDiff !== null && cashDiff < 0) && !busy && stampsLeft === 0;
   // чого бракує для оплати: «Оплатити» не блідне (вимкнена кнопка не каже, що робити) — натиснули, і вона пояснює й показує поле
-  const missing = capOver ? [t("disc.err_check", { max: money(discLimits.check) }), ".cart__foot"]
-    : stampsLeft > 0 ? [t("pay.need_stamps", { n: stampsLeft }), ".stamp-box"]
+  const missing = stampsLeft > 0 ? [t("pay.need_stamps", { n: stampsLeft }), ".stamp-box"]
     : payment === null ? [t("pay.need_method"), ".cart__foot > .segmented"]
     : !mixedOk ? [t("cart.mixed_err"), "#cart-mixed"]
     : cashDiff !== null && cashDiff < 0 ? [t("pay.need_cash"), "#cart-cash"] : null;
@@ -392,11 +384,6 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
                 <button type="button" className="btn" onClick={onClose}><span className="ms">inventory_2</span>{t("desk.to_products")}</button>
               </div>
             )}
-            <DiscountModal open={discOpen} onClose={() => setDiscOpen(false)}
-              lines={lines.map((l) => { const p = catalog.get(l.id); return { key: lineKey(l), id: l.id, qty: l.qty, price: linePrice(l), allowed: p.price, regular: regular(p),
-                min: p.disc_min != null ? parseFloat(p.disc_min) : 0, cat: p.cat || null, catName: p.cat_name || "" }; })}
-              onApply={(prices) => setCart(lines.map((x) => { const k = lineKey(x); if (!prices.has(k)) return x; const v = prices.get(k); const { price: _old, ...rest } = x;
-                return v === null || Math.abs(v - catalog.get(x.id).price) < 0.005 ? rest : { ...x, price: v }; }))} />
             <ul className="cart__lines">
               {lines.map((l) => <CartLine key={lineKey(l)} l={l} p={catalog.get(l.id)} price={linePrice(l)} regular={regular(catalog.get(l.id))} max={left(l.id)} canDiscount={canDiscount}
                 onQty={(q) => setQty(lineKey(l), q)} onStamps={(list) => setStamps(l.id, list)} onWeigh={() => openWeigh(l.id, lineKey(l))}
@@ -404,11 +391,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
             </ul>
           </div>
           <footer className="cart__foot" hidden={!lines.length}>
-            <div className="cart__row" hidden={discount <= 0}><span>{t("cart.discount")}</span>
-              <span className={capOver ? "fg-danger" : ""}>−{money(discount)}{discLimits?.check != null ? ` · ${t("disc.cap_of", { max: money(discLimits.check) })}` : ""}</span></div>
-            {canDiscount && (discLimits?.whole ?? true) && (
-              <button type="button" className="btn cart__disc-btn" onClick={() => setDiscOpen(true)}><span className="ms">sell</span>{t("disc.cart_btn")}</button>
-            )}
+            <div className="cart__row" hidden={discount <= 0}><span>{t("cart.discount")}</span><span>−{money(discount)}</span></div>
             <div className="cart__total"><span>{t("cart.total")}</span><strong>{money(total)}</strong></div>
             <div className="cart__customer">
               <PhoneField label={t("cart.phone")} id="cart-phone" error={phoneErr} value={phone} onChange={onPhone} onClear={digits.length ? clearPhone : null} />
