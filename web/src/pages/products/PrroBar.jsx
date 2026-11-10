@@ -1,21 +1,17 @@
 // Каса над таблицею товарів: смуга зміни (відкрити / готівка / X-звіт / закрити), невідправлені чеки, вікна каси.
 import { useState } from "react";
 import { money } from "../../lib/format.js";
-import { usePhone } from "../../lib/phone.js";
+import { useNarrow, usePhone } from "../../lib/phone.js";
 import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { useApp } from "../../app/state.jsx";
 import { Field, Modal, Segmented, Setting } from "../../ui/index.js";
 
-export function ShiftBar({ ctx, onChanged, onReceipt, onCash, onTotals }) {
+// Відкрити / закрити зміну — спільне для смуги зміни й нижньої панелі каси на телефоні (SellBar)
+export function useShiftActions(ctx, onChanged, onReceipt) {
   const { toast, withBusy, confirm, closeConfirm } = useApp();
   const [busy, setBusy] = useState(false);
-  const p = ctx.prro, sh = p.shift;
   const base = `/api/stores/${ctx.store.id}/prro`;
-  const state = sh && !sh.stale ? "open" : sh ? "stale" : "closed";
-  const canShift = ctx.can.shift, canCash = ctx.can.service_cash;
-  const phone = usePhone();
-  const [menu, setMenu] = useState(false);          // телефон: дії зміни — вікном знизу
   // запит до податкової може йти кілька секунд — не даємо натиснути двічі
   const act = async (path) => {
     setBusy(true);
@@ -25,9 +21,22 @@ export function ShiftBar({ ctx, onChanged, onReceipt, onCash, onTotals }) {
     onChanged?.();
     if (d.doc_url) onReceipt?.(d.doc_url);
   };
+  const openShift = () => act("shift/open");
   const closeShift = () => confirm({ title: t("prro.close_shift"), text: t("prro.close_confirm"), okLabel: t("prro.close_shift"), icon: "lock",
     onOk: () => { closeConfirm(); act("shift/close"); } });
+  return { busy, act, openShift, closeShift };
+}
+
+export function ShiftBar({ ctx, onChanged, onReceipt, onCash, onTotals }) {
+  const { busy, act, closeShift } = useShiftActions(ctx, onChanged, onReceipt);
+  const p = ctx.prro, sh = p.shift;
+  const state = sh && !sh.stale ? "open" : sh ? "stale" : "closed";
+  const canShift = ctx.can.shift, canCash = ctx.can.service_cash;
+  const phone = usePhone(), narrow = useNarrow();
+  const [menu, setMenu] = useState(false);          // телефон: дії зміни — вікном знизу
   const cash = sh && sh.cash != null ? money(sh.cash) : null;
+  // Без бічної панелі, зміни немає: смуги вгорі немає — «Відкрити зміну» стоїть унизу, у панелі каси під пальцем (SellBar)
+  if (narrow && !sh) return null;
   // Телефон, зміна відкрита: один рядок «Зміна відкрита · у касі N ₴» і кнопка «Зміна» → вікно з великими діями
   if (phone && sh) {
     const run = (fn) => () => { setMenu(false); fn(); };

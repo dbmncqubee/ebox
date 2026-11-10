@@ -4,12 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
-import { qty as fmtQty, money } from "../../lib/format.js";
+import { qty as fmtQty } from "../../lib/format.js";
 import { useApp } from "../../app/state.jsx";
 import { useTitle } from "../../app/Layout.jsx";
 import { Toolbar, useStore } from "../../app/StoreLayout.jsx";
 import { ShiftBar, UnfiscalBar, PrroCashModal, PrroTotalsModal } from "./PrroBar.jsx";
-import { usePhone } from "../../lib/phone.js";
+import { useNarrow } from "../../lib/phone.js";
 import { ProductModal } from "./ProductModal.jsx";
 import { PhotoGallery } from "./PhotoGallery.jsx";
 import { ProductInfoModal } from "./ProductInfoModal.jsx";
@@ -26,7 +26,7 @@ import { useTypeToSearch, SearchBox } from "../../components/SearchBox.jsx";
 import { DeskSwitch } from "./cart/DeskSwitch.jsx";
 import { ProductList } from "./ProductList.jsx";
 import { CameraScanner, useHasCamera } from "../../components/CameraScanner.jsx";
-import { unlockSound } from "../../lib/beep.js";
+import { SellBar } from "./SellBar.jsx";
 
 const VIEW_KEY = "ebox:products-view";
 const KIND_KEY = "ebox:products-kind";   // вкладка «Товари» / «Послуги» (послуга — одиниця «посл»)
@@ -94,9 +94,9 @@ export default function Products() {
   const canAdd = !!ctx.can.product_add, canCost = !!ctx.can.see_cost;
   const sellLocked = ctx.prro.mode !== "off" && (!ctx.prro.shift || ctx.prro.shift.stale);
   const prroOn = canSell && ctx.prro.mode !== "off";
-  // ПК: зміна — у бічній панелі (app/ShiftNav.jsx); телефон (бічної панелі немає) — смугою над товарами
-  const phone = usePhone();
-  const shiftBar = prroOn && phone;
+  // ПК: зміна — у бічній панелі (app/ShiftNav.jsx); без бічної панелі (до 768px) — смугою над товарами й «Відкрити зміну» в панелі каси
+  const narrow = useNarrow();
+  const shiftBar = prroOn && narrow;
   const hasCats = cats.list?.length > 0;
   // категорії за номером — для колонки «Категорія» (новий об'єкт лише коли змінився список: рядки не перемальовуються)
   const catInfo = useMemo(() => new Map((cats.list || []).map((c) => [c.id, c])), [cats.list]);
@@ -333,23 +333,9 @@ export default function Products() {
           flash={flash} loaded={loaded} q={q || (filterCount(filters) ? "1" : "")} listKey={`${kind}|${q}|${JSON.stringify(filters)}`} hasNext={next != null} onMore={loadMore} act={act} />
       </div>
 
-      {/* телефон: плашка чека над нижньою панеллю — сканер ліворуч, «N поз. · сума · До оплати» на всю ширину (великим пальцем) */}
-      {canSell && (
-        <div className="sell-bar">
-          {hasCamera && (
-            <button type="button" className="sell-bar__scan" aria-label={t("scan.camera")} title={t("scan.camera")}
-              onClick={() => { unlockSound(); setCamera(true); }}><span className="ms">barcode_scanner</span></button>
-          )}
-          <button type="button" className={`sell-bar__cart${cartInfo.n ? " is-full" : ""}`} data-modal-open="cart-modal" disabled={sellLocked}
-            aria-label={sellLocked ? t("prro.bar_closed") : t("cart.show_desk", { n: cartInfo.desk })} onClick={() => setCartOpen(true)}>
-            <span className="ms">shopping_cart</span>
-            {cartInfo.n > 0
-              ? <><span className="sell-bar__info"><b>{money(cartInfo.total || 0)}</b><i>{t("cash.lines", { n: cartInfo.n })}{cartInfo.list.length > 1 ? ` · ${t("desk.word")} ${cartInfo.desk}` : ""}</i></span>
-                <span className="sell-bar__go">{t("cash.to_pay")}<span className="ms">chevron_right</span></span></>
-              : <span className="sell-bar__info"><i>{sellLocked ? t("prro.bar_closed") : t("cash.empty")}</i></span>}
-          </button>
-        </div>
-      )}
+      {/* телефон: панель каси над нижньою панеллю розділів — сканер і одна головна дія під великим пальцем (SellBar) */}
+      {canSell && <SellBar ctx={ctx} info={cartInfo} locked={sellLocked} hasCamera={hasCamera} onCamera={() => setCamera(true)}
+        onCart={() => setCartOpen(true)} onChanged={reload} onReceipt={setReceipt} />}
       {canSell && hasCamera && <CameraScanner open={camera} onClose={() => setCamera(false)} onCode={onEnter} />}
       {canSell && <CartModal ref={cart} ctx={ctx} user={user} catalog={catalog} catalogVersion={catalogVersion} open={cartOpen && !sellLocked}
         onClose={() => setCartOpen(false)} onSold={onSold} onCount={setCartInfo} desk={desk} />}

@@ -6,7 +6,7 @@
   /* бічна панель на телефоні не показується — її місце займає .mnav */
   @variant max-md { .sidebar { @apply hidden; } }
   .mnav {
-    @apply fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col border-t bg-white/95 backdrop-blur-md edge md:hidden dark:bg-gray-800/95;
+    @apply fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col border-t bg-white edge md:hidden dark:bg-gray-800;   /* суцільна: під нею нічого не просвічує */
     padding-bottom: env(safe-area-inset-bottom);
   }
   /* пункт — квадратна кнопка-значок 44px без підпису (підпис — у title і для читалок), як пункти згорнутої бічної панелі:
@@ -112,32 +112,47 @@
   .dt-card__fields > .dt-c:has(> :is(.combo, .price-input, input, select)) { @apply col-span-full; }
   .dt.dt--cards .dt-card__fields > .dt-c--photo { @apply hidden; }
 
-  /* ---------- Каса однією рукою (сторінка товарів) ---------- */
-  /* Плашка чека над нижньою панеллю (каса однією рукою): сканер камерою ліворуч і кнопка чека на всю ширину —
-     сума, скільки позицій і «До оплати». Порожній чек — тиха світла плашка, з товарами — зелена */
+  /* ---------- Каса однією рукою (сторінка товарів, pages/products/SellBar.jsx) ----------
+     Як «Charge» у POS-програмах і нижня панель дій iOS / Material: одна суцільна панель над нижньою панеллю розділів
+     (разом — один білий блок унизу, без прозорості: під нею нічого не просвічує), висота кнопок 48px (ціль під палець ≥ 44–48).
+     Ліворуч — сканер камерою, праворуч на всю ширину — ОДНА головна дія, яка завжди каже, що робити зараз.
+     Вимкненої напівпрозорої кнопки немає: замість неї — дія («Відкрити зміну») або пояснення (немає права). */
   .sell-bar {
-    @apply fixed inset-x-0 z-30 flex items-stretch gap-2 px-(--gutter) sm:hidden;
-    bottom: calc(3.5rem + 0.5rem + env(safe-area-inset-bottom));
+    @apply fixed inset-x-0 z-40 flex items-center gap-2 border-t bg-white px-(--gutter) py-2 edge md:hidden dark:bg-gray-800;   /* до md — разом із панеллю розділів */
+    bottom: calc(3.5rem + env(safe-area-inset-bottom));
   }
-  .sell-bar__scan, .sell-bar__cart {
-    @apply relative flex h-14 cursor-pointer items-center rounded-2xl shadow-lg shadow-gray-900/15 outline-1 -outline-offset-1 outline-gray-200 focus-ring;
-    @apply dark:shadow-black/40 dark:outline-white/10 disabled:cursor-not-allowed disabled:opacity-60;
+  .sell-bar__scan, .sell-bar__main {
+    @apply relative flex h-12 items-center rounded-xl transition-colors focus-ring;
     -webkit-tap-highlight-color: transparent;
+    & > .ms:first-child { @apply shrink-0 text-2xl; }
   }
-  .sell-bar__scan { @apply w-14 shrink-0 justify-center bg-white text-gray-700 active:bg-gray-50 dark:bg-gray-800 dark:text-gray-200; & .ms { @apply text-2xl; } }
-  .sell-bar__cart {
-    @apply min-w-0 flex-1 gap-3 bg-white px-4 text-left fg active:bg-gray-50 dark:bg-gray-800;
-    & > .ms { @apply shrink-0 text-2xl text-gray-400; }
-    &.is-full { @apply bg-clay-600 text-white outline-transparent active:bg-clay-700 dark:bg-clay-600 dark:outline-transparent; & > .ms { @apply text-white; } }
+  /* другорядні — «тональні» (сіра заливка без рамки), головна — зелена */
+  .sell-bar__scan { @apply w-12 shrink-0 cursor-pointer justify-center bg-gray-100 text-gray-700 active:bg-gray-200 dark:bg-white/10 dark:text-gray-100 dark:active:bg-white/15; }
+  .sell-bar__main {
+    @apply min-w-0 flex-1 cursor-pointer gap-3 bg-gray-100 px-4 text-left fg active:bg-gray-200 dark:bg-white/10 dark:active:bg-white/15;
+    & > .ms:first-child { @apply text-gray-500 dark:text-gray-400; }
+    &.is-primary { @apply bg-clay-600 text-white active:bg-clay-700 dark:bg-clay-600 dark:active:bg-clay-700; & .ms { @apply text-white; } }
+    &.is-danger { @apply bg-red-600 text-white active:bg-red-700 dark:bg-red-600; & .ms { @apply text-white; } }
+    /* пояснення, а не кнопка: світло-червона плашка, текст повної яскравості */
+    &.is-note { @apply cursor-default bg-red-50 text-red-900 active:bg-red-50 dark:bg-red-500/15 dark:text-red-100 dark:active:bg-red-500/15;
+      & > .ms:first-child { @apply text-red-600 dark:text-red-300; } }
+    /* іде запит до податкової — кнопка лишається такою ж яскравою, лише крутиться значок */
+    &:disabled { @apply cursor-wait; }
   }
   .sell-bar__info {
-    @apply grid min-w-0 flex-1 leading-tight;
-    & b { @apply truncate text-lg font-semibold nums; }
-    & i { @apply truncate text-sm not-italic opacity-80; }
+    @apply grid min-w-0 flex-1;
+    & b { @apply truncate text-base/5 font-semibold nums; }
+    & i { @apply truncate text-xs/4 not-italic opacity-85; }
   }
-  .sell-bar__go { @apply flex shrink-0 items-center text-base font-semibold; & .ms { @apply -mr-1 text-2xl; } }
-  /* під плашкою — місце, щоб вона не закривала останній рядок */
-  @variant max-sm { .page-scroll:has(~ .sell-bar) { padding-bottom: calc(8rem + var(--gutter) + env(safe-area-inset-bottom)); } }
+  .sell-bar__go { @apply flex shrink-0 items-center text-sm font-semibold; & .ms { @apply -mr-1 text-xl; } }
+  @variant max-md {
+    /* панель каси й панель розділів — один блок: лінія лише над ним */
+    .app:has(.sell-bar) > .mnav { border-top-color: transparent; }
+    /* кошик — у панелі каси знизу; угорі його не дублюємо (столи перемикаються у вікні кошика) */
+    .main:has(.sell-bar) .ptoolbar .cart-split { @apply hidden; }
+    /* під панеллю — місце, щоб вона не закривала останній рядок: 56 (розділи) + 64 (каса) */
+    .page-scroll:has(~ .sell-bar) { padding-bottom: calc(7.5rem + var(--gutter) + env(safe-area-inset-bottom)); }
+  }
   /* на телефоні кошик відкривається плаваючою кнопкою — у панелі лишається лише перемикач столів */
 
   /* Кошик на телефоні: усе гортається одним списком, а сума й «Оплатити» — завжди внизу екрана */
@@ -206,7 +221,6 @@
   @variant max-sm {
     /* перемикачі (Прихід / Списання, Готівка / Картка, вид товару) — вищі під палець; значкові в панелі — як кнопки поруч (40px) */
     .segmented:not(.segmented--icons) .segmented__option > span { @apply h-10; }
-    .main:has(.sell-bar) .ptoolbar .cart-split { @apply hidden; }
   }
 }
 
