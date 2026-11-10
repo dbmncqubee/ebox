@@ -220,3 +220,11 @@
     & img { @apply size-full object-cover; }
   }
 }
+
+@layer components {
+  /* «До оплати» у вікні камери (сторінка товарів): та сама кнопка, що в касі внизу, — під результатом скану,
+     над безпечною зоною екрана (смуга результату тоді її не займає) */
+  .scan-pay { @apply flex shrink-0 border-t px-(--pad) pt-3 edge; padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    & > .sell-bar__main { @apply flex-1; } }
+  .scan:has(> .scan-pay) > .scan__result { padding-bottom: 0.75rem; }
+}

@@ -25,7 +25,8 @@ export function useTypeToSearch(inputRef) {
 
 // onScan(code) → Promise<{ ok, text }> — код із камери; без onScan кнопки камери немає
 // телефон: коротка підказка — поряд сканер і фільтри, довга обрізалася б «…»
-export function SearchBox({ inputRef, onEnter, onEscape, onScan, placeholder, className = "" }) {
+// scanExtra(close) — під результатом у вікні камери (кнопка «До оплати»)
+export function SearchBox({ inputRef, onEnter, onEscape, onScan, scanExtra, placeholder, className = "" }) {
   const phone = usePhone();
   placeholder ??= t(phone ? "search.placeholder_short" : "search.placeholder");
   return (
@@ -39,7 +40,7 @@ export function SearchBox({ inputRef, onEnter, onEscape, onScan, placeholder, cl
           }
           else if (e.key === "Escape") { if (onEscape(e.currentTarget.value)) { e.stopPropagation(); e.currentTarget.value = ""; } }
         }}
-        end={onScan && <ScanButton once={false} onCode={onScan} />} />
+        end={onScan && <ScanButton once={false} onCode={onScan} extra={scanExtra} />} />
     </>
   );
 }

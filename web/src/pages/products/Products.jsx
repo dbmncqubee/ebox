@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
-import { qty as fmtQty } from "../../lib/format.js";
+import { qty as fmtQty, money } from "../../lib/format.js";
 import { useApp } from "../../app/state.jsx";
 import { useTitle } from "../../app/Layout.jsx";
 import { Toolbar, useStore } from "../../app/StoreLayout.jsx";
@@ -287,7 +287,16 @@ export default function Products() {
             onClick={() => setProductModal({ mode: "create" })}><span className="ms">add</span>{t("product.add")}</button> : <span />}
           {/* пошук і поруч фільтри — одним блоком по центру панелі */}
           <div className="ptoolbar__search">
-            <SearchBox inputRef={search} onEnter={onEnter} onEscape={onEscape} onScan={onEnter} className="ptoolbar__find" />
+            <SearchBox inputRef={search} onEnter={onEnter} onEscape={onEscape} onScan={onEnter} className="ptoolbar__find"
+              scanExtra={canSell && !sellLocked && cartInfo.n > 0 ? (close) => (
+                // сканер камерою: у чеку вже є товари — «До оплати» прямо звідси (закриває камеру й відкриває кошик)
+                <div className="scan-pay">
+                  <button type="button" className="sell-bar__main is-primary" data-modal-open="cart-modal" onClick={() => { close(); setCartOpen(true); }}>
+                    <span className="sell-bar__info"><b>{t("cash.to_pay")}</b><i>{t("cash.lines", { n: cartInfo.n })}{cartInfo.list.length > 1 ? ` · ${t("desk.word")} ${cartInfo.desk}` : ""}</i></span>
+                    <span className="sell-bar__sum">{money(cartInfo.total || 0)}<span className="ms">chevron_right</span></span>
+                  </button>
+                </div>
+              ) : undefined} />
             {/* фільтри й сортування: категорія, назва, ціна, дата додавання */}
             <button type="button" className={`icon-btn filters-btn${filterCount(filters) ? " is-on" : ""}`} data-filters-open
               aria-label={t("flt.title")} title={t("flt.title")} onClick={() => { cats.load(); setFiltersOpen(true); }}>

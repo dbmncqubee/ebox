@@ -26,7 +26,8 @@ export const useHasCamera = () => useSyncExternalStore(subscribe, canScanNow, ()
 // Кнопка «Сканувати камерою» всередині поля артикула чи пошуку товару (TextField end / SearchInput end).
 // На ПК не малюється зовсім. onCode(code) → { ok, text } або нічого (тоді підпис — сам код).
 // once (за замовчуванням) — поле приймає одне значення: зчитали — вікно закрилося; once={false} — сканує далі.
-export function ScanButton({ onCode, once = true, className = "" }) {
+// extra(close) — що показати під результатом у вікні камери (сторінка товарів: «До оплати» — одразу в кошик)
+export function ScanButton({ onCode, once = true, className = "", extra }) {
   const has = useHasCamera();
   const [open, setOpen] = useState(false);
   if (!has) return null;
@@ -35,7 +36,9 @@ export function ScanButton({ onCode, once = true, className = "" }) {
       <button type="button" className={`icon-btn field-scan ${className}`} aria-label={t("scan.camera")} title={t("scan.camera")}
         onClick={() => { unlockSound(); setOpen(true); }}><span className="ms">barcode_scanner</span></button>
       <CameraScanner open={open} once={once} onClose={() => setOpen(false)}
-        onCode={async (code) => (await onCode(code)) || { ok: true, text: code }} />
+        onCode={async (code) => (await onCode(code)) || { ok: true, text: code }}>
+        {extra?.(() => setOpen(false))}
+      </CameraScanner>
     </>
   );
 }
