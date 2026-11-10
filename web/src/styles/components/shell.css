@@ -18,17 +18,17 @@
   /* Верх бічної панелі: логотип (завжди), назва (лише в розгорнутій) і в кінці рядка — «згорнути панель».
      Згорнута панель: логотип, під ним — «розгорнути панель», далі пункти меню */
   /* логотип і «згорнути» — того ж розміру, що й пункти меню (2,75rem), без зсуву: у згорнутій панелі всі в одну колонку */
-  .sidebar__top { @apply hidden h-10 shrink-0 items-center justify-between gap-2 md:flex; }
-  .sidebar__brand { @apply flex h-10 min-w-0 items-center rounded-xl focus-ring; & .brand__mark { @apply size-10; } }
-  .sidebar__toggle { @apply size-10 text-gray-400 hover:text-gray-700 dark:hover:text-white hover-tint;
+  .sidebar__top { @apply hidden h-11 shrink-0 items-center justify-between gap-2 md:flex; }
+  .sidebar__brand { @apply flex h-11 min-w-0 items-center rounded-xl focus-ring; & .brand__mark { @apply size-10; } }
+  .sidebar__toggle { @apply size-11 text-gray-400 hover:text-gray-700 dark:hover:text-white hover-tint;
     & .ms { @apply text-2xl; font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24; } }
   .sidebar__toggle-open { @apply hidden; }
 
   /* Згорнута панель (кнопка біля логотипа): лише іконки, без підписів; підказки — у title */
   html[data-sidebar="collapsed"] {
     @variant md {
-      /* 40px пункт + 12px з боків + 1px лінія: логотип і пункти на 12px від країв панелі — і згори, і збоку */
-      & .app { grid-template-columns: calc(--spacing(16) + 1px) minmax(0, 1fr); }
+      /* 44px пункт + 12px з боків + 1px лінія: логотип і пункти на 12px від країв панелі — і згори, і збоку */
+      & .app { grid-template-columns: calc(--spacing(17) + 1px) minmax(0, 1fr); }
       & .sidebar { @apply items-center gap-y-3; }
       /* логотип лишається рівно там, де був у розгорнутій панелі (той самий відступ зліва й згори) — не стрибає;
          під ним — «розгорнути», далі пункти меню: відступи такі самі, як від логотипа до країв панелі (12px) */
@@ -37,7 +37,7 @@
       & .sidebar__toggle-open { @apply inline; }
       & .brand__name, & .nav-item__label, & .nav-tree__name { @apply hidden; }
       & .sidebar__nav, & .sidebar__footer { @apply mx-0 w-full items-center; }
-      & .nav-item { @apply size-10 justify-center gap-0 p-0; }
+      & .nav-item { @apply size-11 justify-center gap-0 p-0; }
       & .nav-item--sub { @apply pl-0; }
       & .nav-item__count { @apply absolute top-0 right-0 ml-0 grid; }
       & .nav-item { @apply relative; }
@@ -67,9 +67,9 @@
     @apply flex h-14 min-w-16 flex-1 shrink-0 cursor-pointer flex-col items-center justify-center gap-y-1 px-2 text-xs focus-ring;
     & > .ms { @apply size-6 text-2xl; font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24; }
     @variant md {
-      /* 40px — як і в згорнутій панелі, і як усі кнопки: пункти не «зменшуються», коли панель розгорнути */
-      @apply h-10 min-w-0 flex-none flex-row justify-start gap-x-3 px-3 py-0 text-sm/5 font-medium;
-      & > .ms { @apply size-5 text-[1.25rem]; }
+      /* M — 44px, як і в згорнутій панелі й пункти меню на телефоні: пункти не «зменшуються», коли панель розгорнути */
+      @apply h-11 min-w-0 flex-none flex-row justify-start gap-x-3 px-3 py-0 text-sm/5 font-medium;
+      & > .ms { @apply size-6 text-2xl; }
     }
   }
   /* телефон: у нижній панелі лише іконки (підписи — для читалок і в підказці), щоб усі кнопки вміщались */
@@ -121,8 +121,8 @@
   }
   .tree-row__chev--leaf { @apply pointer-events-none; }
   .tree-row__link {
-    @apply flex min-h-10 min-w-0 flex-1 items-center gap-x-3 rounded-lg py-2 pr-3 pl-1 focus-ring;
-    & > .ms { @apply size-5 shrink-0 text-xl; }
+    @apply flex min-h-11 min-w-0 flex-1 items-center gap-x-3 rounded-lg py-2 pr-3 pl-1 focus-ring;
+    & > .ms { @apply size-6 shrink-0 text-2xl; }
   }
   .tree-row__label { @apply min-w-0 break-words; }
   /* гілка, в якій ми зараз (магазин, відкритий склад) — виділена текстом */
@@ -278,7 +278,7 @@
   .shift-nav__cash { @apply mt-2 flex items-baseline justify-between gap-3 rounded-lg inset-box px-3 py-2;
     & span { @apply text-xs fg-muted; } & b { @apply text-lg font-semibold whitespace-nowrap nums fg; } }
   .shift-nav__item {
-    @apply flex h-10 w-full cursor-pointer items-center gap-x-3 rounded-lg px-3 text-left text-sm font-medium whitespace-nowrap fg-soft hover-tint focus-ring;
+    @apply flex h-11 w-full cursor-pointer items-center gap-x-3 rounded-lg px-3 text-left text-sm font-medium whitespace-nowrap fg-soft hover-tint focus-ring;
     & .ms { @apply ico; }
   }
   .shift-nav__item--danger { @apply fg-danger; & .ms { @apply fg-danger; } }
@@ -287,7 +287,7 @@
   @variant md {
     html[data-sidebar="collapsed"] {
       & .shift-nav { @apply flex justify-center; }
-      & .shift-nav__open { @apply size-10 justify-center p-0; }
+      & .shift-nav__open { @apply size-11 justify-center p-0; }
       & .shift-nav__test, & .shift-nav__chev { @apply hidden; }
       & .shift-nav__menu { @apply top-auto bottom-0 left-full mb-0 ml-3 w-64; }
     }

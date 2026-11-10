@@ -34,8 +34,8 @@
   .cart__row--due { @apply text-base font-medium fg; & strong { @apply font-medium fg; } }
   .cart__total { @apply flex items-center justify-between gap-x-3 text-base font-medium fg; & strong { @apply font-medium nums; } }
   .cart__change { @apply text-sm font-medium text-green-600 empty:hidden dark:text-green-400; &.is-short { @apply fg-danger; } &.is-big { @apply text-xl font-semibold nums; } }
-  /* швидкі суми готівки під «Отримано»: на телефоні — більші, щоб влучати пальцем */
-  .cash-quick { @apply mt-2 flex flex-wrap gap-2; & .chip-btn { @apply max-md:h-10 max-md:px-4 max-md:text-base; } }
+  /* швидкі суми готівки під «Отримано» — чіпи S 40px */
+  .cash-quick { @apply mt-2 flex flex-wrap gap-2; & .chip-btn { @apply px-4 text-base; } }
   .cart__customer { @apply grid gap-4 border-t pt-4 edge; }
   /* Робочі столи кошика: рядок «таблеток» по центру над колонками, «+» — у тій самій плашці */
   .desks {
@@ -47,7 +47,7 @@
     &.is-active { @apply bg-white shadow-sm dark:bg-gray-700 dark:shadow-none; }
   }
   .desks__pick {
-    @apply flex h-8 cursor-pointer items-center gap-x-2 rounded px-3 text-sm font-medium whitespace-nowrap transition-colors focus-ring fg-muted;
+    @apply flex h-10 cursor-pointer items-center gap-x-2 rounded px-3 text-sm font-medium whitespace-nowrap transition-colors focus-ring fg-muted;
     @apply hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:text-white;
     .is-active > & { @apply fg; & > .ms { @apply fg-accent; } }
     & > .ms { @apply -ml-0.5 text-lg; }
@@ -64,7 +64,7 @@
     & .ms { @apply text-base; }
   }
   .desks__add {
-    @apply grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-gray-500 transition-colors focus-ring;
+    @apply grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-gray-500 transition-colors focus-ring;
     @apply hover:bg-white hover:text-clay-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-gray-500;
     @apply dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-clay-400;
     & .ms { @apply text-xl; }
@@ -90,14 +90,14 @@
   /* кошик і стрілка — одна кнопка з плашкою як у звичайної .btn (біла, тонка рамка; без фірмового кольору),
      всередині дві частини без власних фонів і заокруглень */
   .cart-split {
-    @apply inline-flex h-10 shrink-0 items-center rounded-xl transition-[background-color,box-shadow,outline-color];
+    @apply inline-flex h-12 shrink-0 items-center rounded-xl transition-[background-color,box-shadow,outline-color];
     @apply bg-white shadow-xs outline-1 -outline-offset-1 outline-gray-200 hover:bg-gray-50;
     @apply dark:bg-white/[0.05] dark:shadow-none dark:outline-white/10 dark:hover:bg-white/10;
     /* візок і «Стіл N» — зеленим, як кнопка «В кошик» у рядку товару */
     & > .icon-btn, & .cart-split__num { @apply fg-accent; }
     &.is-open { @apply nav-active; }
   }
-  .cart-split > .icon-btn { @apply h-10 rounded-none; &:hover { @apply text-clay-500 dark:text-clay-300; } }
+  .cart-split > .icon-btn { @apply h-12 rounded-none; &:hover { @apply text-clay-500 dark:text-clay-300; } }
   /* фон наведення — у всієї групи (як в інших кнопок панелі), у частин — ні */
   .cart-split > .icon-btn, .toolbar-sticky .cart-split > .icon-btn:not(:disabled):hover { background-color: transparent; }
   .toolbar-sticky .cart-split:not(.is-open):hover { @apply bg-gray-50 dark:bg-white/10; }
@@ -148,18 +148,10 @@
   .modal--cart .cart__items { @apply max-md:max-h-none md:-mr-3 md:pr-3; }
 }
 
-/* ---------- Кошик на телефоні: цілі під палець ---------- */
+/* ---------- Кошик: підказка «Оплатити» ---------- */
 @layer components {
   /* «Оплатити» натиснули без способу оплати — перемикач коротко підсвічується (кнопка підказала повідомленням) */
   .segmented.is-nudge { @apply ring-3 ring-clay-500/40; animation: nudge .4s ease-in-out 2; }
   @keyframes nudge { 50% { transform: translateX(4px); } }
   @media (prefers-reduced-motion: reduce) { .segmented.is-nudge { animation: none; } }
-  @variant max-md {
-    /* − / + кількості: 44 × 48, значок 24px і темніший — видно, що це кнопки */
-    .qty-stepper__btn { @apply text-gray-600 dark:text-gray-300; & .ms { @apply text-2xl; } }
-    /* столи: 40px у доріжці 48, «+» новий стіл — 40, хрестик столу — 32 */
-    .desks__pick { @apply h-10; }
-    .desks__add { @apply size-10; }
-    .desks__del { @apply size-8; }
-  }
 }

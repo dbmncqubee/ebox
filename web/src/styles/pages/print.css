@@ -35,7 +35,7 @@
   }
   .lbd__layers { @apply grid gap-1; }
   .lbd__layer {
-    @apply flex min-h-10 w-full min-w-0 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors;
+    @apply flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors;
     @apply dark:text-gray-300 hover-tint;
     & .ms { @apply ico; }
     &[aria-pressed="true"] { @apply nav-active; }
@@ -52,7 +52,7 @@
   .lbd__tool-sep { @apply mx-1 h-5 w-px shrink-0 bg-gray-200 dark:bg-white/10; }
   /* «Автовирівнювання» — позначка праворуч; вузьке полотно — лише значок (підказка — у title) */
   .lbd__auto-chip { @apply ml-auto badge-base tone-accent; & .ms { @apply text-sm; } }
-  @container lbd-center (width < 34rem) { .lbd__auto-chip { @apply px-2 text-[0px]; & .ms { @apply text-sm; } } .lbd__zoom-val { @apply min-w-10; } }
+  @container lbd-center (width < 46rem) { .lbd__auto-chip { @apply px-2 text-[0px]; & .ms { @apply text-sm; } } .lbd__zoom-val { @apply min-w-10; } }
   /* полотно: сіра підкладка в крапку, етикетка посередині */
   .lbd__stage { @apply relative grid min-h-0 flex-1 place-items-center overflow-auto p-12 designer-canvas; }
   .lbd__paper-wrap { @apply relative shrink-0 overflow-visible bg-white shadow-xl shadow-gray-900/15 ring-1 ring-black/5; }
@@ -75,7 +75,7 @@
   .lbd__guide--v { top: -2000px; bottom: -2000px; width: 1px; }
   .lbd__guide--h { left: -2000px; right: -2000px; height: 1px; }
   .lbd__stage:has(.lbd__guide) { @apply overflow-hidden; }
-  .lbd__zoom-val { @apply h-8 min-w-12 cursor-pointer rounded-lg px-1 text-center text-xs font-medium nums hover:bg-gray-900/[0.06] dark:hover:bg-white/10 fg-soft; }
+  .lbd__zoom-val { @apply h-10 min-w-12 cursor-pointer rounded-lg px-1 text-center text-xs font-medium nums hover:bg-gray-900/[0.06] dark:hover:bg-white/10 fg-soft; }
   /* властивості */
   .lbd__props-head { @apply flex items-center justify-between gap-2; }
   .lbd__props-title { @apply flex items-center gap-2 title-sm; & .ms { @apply fg-accent; } }
@@ -131,7 +131,7 @@
   .rcd__block-row { @apply flex items-center gap-1 py-1 pr-1 pl-3; }
   .rcd__block-icon { @apply mr-1 text-lg text-gray-400; }
   .rcd__block-name {
-    @apply flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden text-left text-sm font-medium whitespace-nowrap disabled:cursor-default fg;
+    @apply flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden text-left text-sm font-medium whitespace-nowrap disabled:cursor-default fg;
   }
   .rcd__block-text { @apply min-w-0 truncate text-xs font-normal fg-muted; }
   .rcd__chev { @apply ico; }

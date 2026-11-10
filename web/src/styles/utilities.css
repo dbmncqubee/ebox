@@ -13,7 +13,7 @@
 }
 /* Текст у полі */
 @utility input-text {
-  @apply text-base text-gray-900 placeholder:text-gray-400 sm:text-sm/6;
+  @apply text-base/6 text-gray-900 placeholder:text-gray-400;   /* 16px на всіх пристроях (і iOS не збільшує сторінку) */
   @apply dark:text-white dark:placeholder:text-gray-500;
 }
 /* Поверхня картки: біла, тонка рамка й ледь помітна тінь; у темній — лише тонка світла рамка */

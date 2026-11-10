@@ -40,7 +40,7 @@
   .ch-actions { @apply justify-end; & .btn--danger { @apply mr-auto; } }
   .ch-list { @apply grid gap-2 text-sm; & li { @apply flex items-start gap-2; } & .ms { @apply ico-accent; } }
   .ch-stores { @apply grid gap-1;
-    & li { @apply flex min-h-10 items-center gap-2 rounded-xl px-3 py-1 inset-box; }
+    & li { @apply flex min-h-11 items-center gap-2 rounded-xl px-3 py-1 inset-box; }
     & li.is-off { @apply opacity-60; }
     & .check { @apply flex-1 items-center; } & .check input { @apply mt-0; } }
   .ch-stores__btns { @apply flex gap-1; }

@@ -6,15 +6,16 @@
      .chip-btn — та сама мала кнопка (готові суми, розміри етикетки, змінні тексту); .is-on — обрана. */
   /* Звичайна кнопка: біла, тонка рамка й ледь помітна тінь — однакова на білій картці й на сірому фоні */
   .btn, .chip-btn, .link-chip {
-    /* телефон (до 768px): 48px і текст 16px — ціль під палець (Material 48dp, Apple 44pt) */
-    @apply inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-x-2 rounded-xl px-4 text-sm font-medium fg max-md:h-12 max-md:px-5 max-md:text-base;
+    /* L — 48px і текст 16px на всіх пристроях (ціль під палець: Material 48dp, Apple 44pt) */
+    @apply inline-flex h-12 shrink-0 cursor-pointer items-center justify-center gap-x-2 rounded-xl px-5 text-base font-medium fg;
     @apply whitespace-nowrap transition-[background-color,color,box-shadow,outline-color] focus-ring;
     @apply bg-white shadow-xs outline-1 -outline-offset-1 outline-gray-200 hover:bg-gray-50 active:bg-gray-100;
     @apply dark:bg-white/[0.05] dark:shadow-none dark:outline-white/10 dark:hover:bg-white/10 dark:active:bg-white/15;
     @apply disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white dark:disabled:hover:bg-white/[0.05];
-    & .ms { @apply -ml-0.5 text-[1.25rem] max-md:text-2xl; }
+    & .ms { @apply -ml-0.5 text-2xl; }
   }
-  .btn--sm, .chip-btn { @apply h-8 gap-x-1 rounded-lg px-3 nums max-md:h-10 max-md:text-sm; & .ms { @apply text-lg; } }
+  /* S — 40px: мала кнопка, чіп (суми, розміри) */
+  .btn--sm, .chip-btn { @apply h-10 gap-x-1 rounded-lg px-3 text-sm nums; & .ms { @apply text-xl; } }
   .chip-btn.is-on { @apply nav-active outline-1 -outline-offset-1 outline-clay-500/50 hover:bg-clay-100 dark:hover:bg-clay-500/20; }
   /* Головна дія: фірмовий зелений, рівна заливка */
   .btn--primary {
@@ -38,14 +39,14 @@
 
   /* Кнопка-иконка */
   .icon-btn {
-    /* телефон: 44px (Apple 44pt), значок 24px */
-    @apply relative inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors focus-ring max-md:size-11;
+    /* M — 44px (Apple 44pt) на всіх пристроях */
+    @apply relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors focus-ring;
     @apply text-gray-400 hover:bg-gray-900/[0.06] hover:text-gray-600;
     @apply dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white;
     @apply disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-gray-400;
   }
   /* мала кнопка-іконка 32px: всередині поля 40px (відступ 4px), у рядку таблиці */
-  .field-btn, .icon-btn--sm { @apply size-8 rounded max-md:size-10; }   /* усередині поля 40px з відступом 4px: 8 − 4 = 4px; телефон — 40 у полі 48 */
+  .field-btn, .icon-btn--sm { @apply size-10 rounded; }   /* S — 40px усередині поля 48 з відступом 4px; радіус 8 − 4 = 4px */
   .icon-btn--accent:not(:disabled) {
     @apply text-clay-600 hover:bg-clay-50 hover:text-clay-500;
     @apply dark:text-clay-400 dark:hover:bg-clay-500/10 dark:hover:text-clay-300;

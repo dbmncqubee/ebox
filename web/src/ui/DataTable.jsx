@@ -31,7 +31,7 @@ import { usePhone } from "../lib/phone.js";
 
 // Колонка кнопок рядка (n кнопок-іконок): ширина — рівно під кнопки, тож колонка однакова в усіх рядках і таблицях
 export const actColumn = (n, render, extra = {}) => ({ key: "act", head: t("table.actions"), end: true, cls: "dt-c--act",
-  w: `calc(${n} * var(--dt-btn) + ${Math.max(0, n - 1)} * 0.125rem + 0.625rem + var(--pad))`, render, ...extra, sr: undefined });
+  w: `calc(${n} * var(--dt-btn) + ${Math.max(0, n - 1)} * 0.5rem + 0.625rem + var(--pad))`, render, ...extra, sr: undefined });
 
 // Клітинка «товар»: [мініатюра] назва (до двох рядків, повна — у підказці), під нею сірим — артикул чи інше.
 // thumb: адреса фото, "" — сіра заглушка, undefined — без мініатюри. Одна на всі таблиці.

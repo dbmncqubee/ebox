@@ -62,7 +62,7 @@ export default function Design() {
         <div className="card dsg__card">{TYPE.map(([l, c, s]) => <div key={c} className="dsg__type"><span className={c}>{l}</span><Spec>{c} · {s}</Spec></div>)}</div>
       </Section>
 
-      <Section id="buttons" title="Кнопки" hint="Висота 40px скрізь. Одна головна (зелена) на вікно чи панель — остання праворуч. Кнопка-іконка — з title й aria-label.">
+      <Section id="buttons" title="Кнопки" hint="Одна шкала на всіх пристроях: кнопка 48px, кнопка-іконка 44px. Одна головна (зелена) на вікно чи панель — остання праворуч. Кнопка-іконка — з title й aria-label.">
         <div className="dsg__row">
           <button type="button" className="btn btn--primary"><span className="ms">add</span>Головна дія</button>
           <button type="button" className="btn"><span className="ms">print</span>Звичайна</button>
@@ -72,10 +72,10 @@ export default function Design() {
           <button type="button" className="icon-btn" title="Редагувати" aria-label="Редагувати"><span className="ms">edit</span></button>
           <button type="button" className="icon-btn icon-btn--danger" title="Видалити" aria-label="Видалити"><span className="ms">delete</span></button>
         </div>
-        <p className="dsg__hint">Малі 32px — лише всередині поля та в чіпах: <button type="button" className="icon-btn icon-btn--sm" aria-label="Копіювати" title="Копіювати"><span className="ms">content_copy</span></button> <span className="chip">чіп</span></p>
+        <p className="dsg__hint">Малі 40px — лише всередині поля та в чіпах: <button type="button" className="icon-btn icon-btn--sm" aria-label="Копіювати" title="Копіювати"><span className="ms">content_copy</span></button> <span className="chip">чіп</span></p>
       </Section>
 
-      <Section id="fields" title="Поля" hint="Підпис над полем, підказка й помилка — під ним. Висота 40px.">
+      <Section id="fields" title="Поля" hint="Підпис над полем, підказка й помилка — під ним. Висота 48px, текст 16px — на ПК, планшеті й телефоні однаково.">
         <div className="dsg__grid dsg__grid--form">
           <TextField label="Назва" value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="Наприклад, Олива 5W-30" hint="Підказка під полем" />
           <TextField label="Ціна" value="" onChange={() => {}} error="Вкажіть ціну" />
@@ -123,9 +123,10 @@ export default function Design() {
 │ панель│ │ смуга зміни: ● стан · текст                                [Дія]       │
 │       │ │ таблиця / картки — своя прокрутка, шапка закріплена                    │
 └───────┘ └────────────────────────────────────────────────────────────────────────┘
-Телефон (<640px): [+]                  [вигляд] [кошик]
-                  [ Пошук на всю ширину      ] [фільтри]
-                  … нижня панель розділів, кнопка «До оплати» над нею`}</pre>
+Телефон (<768px): [▦] Назва розділу / магазин     [⋯] [+]
+                  [ Пошук на всю ширину   сканер фільтри ]
+                  [ вкладки на всю ширину ]
+                  … каса внизу: [Зміна · у касі] [До оплати · сума]`}</pre>
       </Section>
     </div>
   );

@@ -151,7 +151,7 @@
     &.is-on { @apply bg-clay-50 text-clay-700 outline-2 -outline-offset-2 outline-clay-500 dark:bg-clay-500/10 dark:text-clay-300; & .ms { @apply text-clay-600 dark:text-clay-400; } }
     &.is-need { @apply bg-red-50 text-red-700 outline-red-200 dark:bg-red-500/10 dark:text-red-300 dark:outline-red-500/30; & .ms { @apply text-red-500; } }
     &:disabled { @apply cursor-default opacity-50; } }
-  .pdoc__chips .pdoc-chip { @apply h-8; }
+  .pdoc__chips .pdoc-chip { @apply h-10; }
   .pdoc-reasons { @apply grid gap-2; }
   /* прогрес інвентаризації */
   .pdoc__prog { @apply grid gap-2; & > div { @apply flex items-baseline justify-between gap-3; } & b { @apply font-semibold fg; } & span { @apply text-xs fg-muted; } }
@@ -181,7 +181,7 @@
     & > .ms { @apply text-xl fg-muted; } }
   .pdoc-row__n { @apply grid min-w-0 flex-1 gap-0.5; & b { @apply truncate font-medium fg; } & i { @apply truncate text-xs not-italic nums fg-muted; } }
   .pdoc-row--more { @apply justify-center text-sm font-medium text-clay-700 dark:text-clay-300; }
-  .pdoc-qty { @apply inline-flex h-9 min-w-16 shrink-0 items-center justify-center gap-1 rounded-lg bg-gray-100 px-3 font-semibold nums fg dark:bg-white/10;
+  .pdoc-qty { @apply inline-flex h-10 min-w-16 shrink-0 items-center justify-center gap-1 rounded-lg bg-gray-100 px-3 font-semibold nums fg dark:bg-white/10;
     & small { @apply text-xs font-normal fg-muted; }
     &.is-empty { @apply bg-transparent font-normal fg-muted outline-1 -outline-offset-1 outline-dashed outline-gray-300 dark:outline-white/20; } }
   .is-conflict .pdoc-qty { @apply bg-amber-50 text-amber-800 outline-1 -outline-offset-1 outline-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:outline-amber-400/30; }

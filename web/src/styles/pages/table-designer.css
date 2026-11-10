@@ -49,15 +49,15 @@
     &.is-off .colcfg__name { @apply fg-muted; }
     &.is-off .colcfg__tools { @apply opacity-50; } }
   .tld__cols { container-type: inline-size; }
-  .colcfg__grip { @apply grid size-10 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-gray-400 focus-ring hover-tint;
+  .colcfg__grip { @apply grid size-11 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-gray-400 focus-ring hover-tint;
     &:active { @apply cursor-grabbing; } &:disabled { @apply cursor-default opacity-50; } }
   .colcfg__switch.switch { @apply min-w-0 flex-1 py-1; }
   .colcfg__text { @apply grid min-w-0; }
   .colcfg__name { @apply text-sm/6 font-medium fg; }
   .colcfg__hint { @apply text-xs font-normal fg-muted; }
-  .colcfg__tools { @apply col-start-2 col-end-4 flex items-center gap-1 pb-1 pl-14; & .icon-btn { @apply size-8; } }
+  .colcfg__tools { @apply col-start-2 col-end-4 flex items-center gap-1 pb-1 pl-14; & .icon-btn { @apply size-10; } }
   .colcfg__sep { @apply mx-2 h-5 w-px bg-gray-200 dark:bg-white/10; }
-  .colcfg__move { @apply flex shrink-0 gap-1; & .icon-btn { @apply size-8; } }
+  .colcfg__move { @apply flex shrink-0 gap-1; & .icon-btn { @apply size-10; } }
   /* широка колонка (ПК): B / I і вирівнювання — у тому самому рядку, перед стрілками */
   @container (width >= 40rem) {
     .colcfg__row { grid-template-columns: auto minmax(0, 1fr) auto auto; }
