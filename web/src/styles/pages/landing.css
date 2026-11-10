@@ -27,7 +27,7 @@
   /* 1024–1279 px: посилання меню є, а «Спробувати безкоштовно» — лише в першому екрані (шапка не вилазить за край) */
   @variant lg { @variant max-xl { .land-nav__actions .btn--primary { @apply hidden; } } }
   .land-hide-sm { @apply hidden sm:inline-flex; }
-  .land-btn-lg { @apply h-11 px-5 text-base; }
+  .land-btn-lg { @apply h-12 px-5 text-base; }
 
   .land-hero { @apply py-14 sm:py-20; & .land-preview { @apply sm:mb-20; } }
   .land-hero__grid { @apply grid items-center gap-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]; }

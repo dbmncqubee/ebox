@@ -2,7 +2,8 @@
 // Вікно замовлення: покупець, доставка, товари (і чи вистачає їх у магазині), історія; дії — прийняти, відправити (ТТН),
 // виконано, скасувати з причиною, передати іншому магазину, повернути товар на склад.
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
+import { openPlaceSettings } from "../../app/PlaceSettings.jsx";
 import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { money, phoneIntl } from "../../lib/format.js";
@@ -46,7 +47,6 @@ const orderColumns = (net) => [
 export default function Orders() {
   const { ctx, storeId, reload } = useStore();
   const { toast } = useApp();
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const filter = FILTERS.some(([k]) => k === params.get("st")) ? params.get("st") : "open";
   const scope = params.get("scope") === "network" ? "network" : "store";
@@ -132,7 +132,7 @@ export default function Orders() {
         {broken.map((c) => (
           <div key={c.id} className="alert"><span className="ms">sync_problem</span>
             <div>{t("ord.channel_error", { name: c.name })} {c.error}
-              {data.is_owner && <> <button type="button" className="btn btn--text btn--sm" onClick={() => navigate(`/stores?settings=${storeId}&tab=online`)}>{t("ord.open_settings")}</button></>}</div>
+              {data.is_owner && <> <button type="button" className="btn btn--text btn--sm" onClick={() => openPlaceSettings({ store: storeId, tab: "online" })}>{t("ord.open_settings")}</button></>}</div>
           </div>
         ))}
         {data && !connected ? (
@@ -149,7 +149,7 @@ export default function Orders() {
                   <p>{t(about)}</p>
                   {data.is_owner && (
                     <button type="button" className={`btn${kind === "site" ? "" : " btn--primary"}`} data-connect-api={kind === "site" ? "" : undefined}
-                      onClick={() => navigate(`/stores?settings=${storeId}&tab=${tab}`)}>
+                      onClick={() => openPlaceSettings({ store: storeId, tab })}>
                       <span className="ms">{kind === "site" ? "api" : "add_link"}</span>{t("ord.connect")}</button>
                   )}
                 </div>

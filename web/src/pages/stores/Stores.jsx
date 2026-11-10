@@ -66,6 +66,7 @@ export default function Stores() {
     return d;
   }, [setStores]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { window.addEventListener("ebox:ctx-reload", load); return () => window.removeEventListener("ebox:ctx-reload", load); }, [load]);
   useReconnect(load);               // зв'язок повернувся — свіжі дані
   // ?settings=<id>&tab=<ключ> — одразу відкрити налаштування магазину на потрібній вкладці
   useEffect(() => {

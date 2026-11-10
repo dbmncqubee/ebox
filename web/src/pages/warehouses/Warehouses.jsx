@@ -60,7 +60,7 @@ export default function Warehouses() {
 }
 
 // Вікно складу — як налаштування магазину: вкладки ліворуч. «Склад» (назва, адреса) і «Магазини» — картки магазинів мережі, клік підключає / відключає.
-function WarehouseModal({ target, onClose, networks, onChanged }) {
+export function WarehouseModal({ target, onClose, networks, onChanged }) {
   const { confirm, closeConfirm, toast } = useApp();
   const [netId, setNetId] = useState(null);
   const [tab, setTab] = useState("main");

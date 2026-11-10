@@ -149,7 +149,7 @@
       border border-clay-500/25 dark:bg-clay-500/15 dark:text-clay-200;
     & > .ms { @apply shrink-0 text-base; } }
   .filter-chip__text { @apply truncate; }
-  .filter-chip__x { @apply grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-clay-600/15; & .ms { @apply text-base; } }
+  .filter-chip__x { @apply -mr-2 grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-clay-600/15; & .ms { @apply text-base; } }
   .cat-chip--sm { @apply h-5 px-1; & .ms { @apply text-sm; } }
   /* усі категорії товару (основна + додаткові) — рядком з переносом */
   .cat-chips { @apply inline-flex max-w-full min-w-0 flex-wrap gap-1; }

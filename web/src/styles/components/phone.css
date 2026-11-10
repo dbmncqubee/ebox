@@ -22,7 +22,9 @@
   .nav-tile__count { @apply absolute top-2 right-2 grid h-5 min-w-5 place-items-center rounded-full bg-clay-600 px-1 text-xs/5 font-medium text-white nums dark:bg-clay-500; }
 
   /* у вікні розділів: магазин (змінити) — рядком 48px, список магазинів розгортається під ним */
-  .mnav-sheet .modal__scroll { @apply gap-3; }
+  /* меню на весь екран: угорі — місце й розділи, «Допомога» і «Налаштування» — внизу екрана, під великим пальцем */
+  .mnav-sheet .modal__scroll { @apply flex flex-col gap-3; }
+  .mnav-sheet .nav-tiles--row { @apply mt-auto; }
   .mnav-sheet .sub-chip { @apply w-full; }
   .mnav-sheet__group { @apply boxed; }
   .mnav-sheet__item {
@@ -45,34 +47,20 @@
   @variant max-md {
     .app { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
   }
-  @variant max-sm {
-    dialog.modal:not(.modal--sheet, .modal--sm) > .modal__panel { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
-    dialog.modal:is(.modal--sheet, .modal--sm) > .modal__panel { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  @variant max-lg {
+    dialog.modal > .modal__panel { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
   }
 
-  /* ---------- Вікна на телефоні: на весь екран, кнопки дій — закріплені внизу ---------- */
-  @variant max-sm {
-    dialog.modal:not(.modal--sheet, .modal--sm) {
+  /* ---------- Вікна на телефоні й планшеті (до 1024px): УСІ на весь екран — налаштування, меню, фільтри,
+     підтвердження; кнопки дій закріплені внизу. Кутів і рамок немає — нічого не зрізають заокруглені кути екрана ---------- */
+  @variant max-lg {
+    dialog.modal {
       @apply m-0 h-dvh max-h-none w-screen max-w-none;
       &[open] { animation: page-in .2s cubic-bezier(.2, .8, .2, 1); }
       & > .modal__panel { @apply h-dvh! max-h-none! rounded-none outline-none; }
     }
-    /* маленькі вікна (підтвердження) і меню — знизу екрана на всю ширину, під великий палець.
-       Нижні кути вікна заокруглені так само, як кути самого екрана (--screen-r, lib/screen.js): там, де сторінка
-       доходить до низу екрана, рамка йде по його заокругленню й лишається видимою; над панеллю браузера — прямі кути */
-    dialog.modal:is(.modal--sheet, .modal--sm) {
-      @apply mx-0 mt-auto mb-0 w-screen max-w-none;
-      &[open] { animation: sheet-in .24s cubic-bezier(.2, .8, .2, 1); }
-      &.is-closing { animation: sheet-out .16s ease-in forwards; }
-      /* рамка — справжня border (не outline): іде точно по заокругленню кутів у будь-якому браузері й не ховається під шапкою */
-      & > .modal__panel {
-        @apply max-h-[calc(100dvh-2.5rem)] border border-gray-900/10 outline-none dark:border-white/15;
-        border-bottom-left-radius: var(--screen-r, 0px);
-        border-bottom-right-radius: var(--screen-r, 0px);
-      }
-      & .modal__scroll { padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom)); }
-    }
-    dialog.modal:is(.modal--sheet, .modal--sm):has(.modal__footer) .modal__scroll { padding-bottom: var(--pad); }
+    /* вміст без кнопок унизу — відступ над смужкою «додому» */
+    dialog.modal:not(:has(.modal__footer)) .modal__scroll { padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom)); }
     .modal__footer {
       padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom));
       /* кнопки — на всю ширину рядка: головна праворуч, під великим пальцем */

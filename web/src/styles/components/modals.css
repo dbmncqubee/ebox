@@ -139,13 +139,12 @@
   .modal--gallery > .modal__panel { @apply h-dvh max-h-dvh rounded-none outline-none dark:bg-gray-900; }
 
   /* Сканер штрихкодів камерою (components/CameraScanner.jsx): на телефоні — на весь екран; відео, рамка, підпис результату */
-  .scan-modal { @apply max-w-lg max-sm:m-0 max-sm:max-w-none max-sm:w-screen; }
-  .scan-modal > .modal__panel { @apply max-sm:h-dvh max-sm:max-h-dvh max-sm:rounded-none; }
+  .scan-modal { @apply max-w-lg; }   /* до 1024px — на весь екран, як усі вікна (phone.css) */
   /* вміст — колонка на всю висоту (а не сітка .modal__scroll): відео займає все місце між шапкою й підписом */
   /* без місця під повзунок (воно є в усіх вікнах для миші): тут прокрутки немає, а смуга праворуч робила відео вужчим за вікно */
   .scan-modal .modal__scroll { @apply flex flex-col overflow-hidden p-0; scrollbar-gutter: auto; }
   .scan { @apply flex min-h-0 flex-1 flex-col; }
-  .scan__view { @apply relative aspect-[3/4] w-full overflow-hidden bg-black max-sm:aspect-auto max-sm:min-h-0 max-sm:flex-1; }
+  .scan__view { @apply relative aspect-[3/4] w-full overflow-hidden bg-black max-lg:aspect-auto max-lg:min-h-0 max-lg:flex-1; }
   .scan__video { @apply absolute inset-0 size-full object-cover; }
   .scan__frame {
     @apply pointer-events-none absolute top-1/2 left-1/2 h-[38%] w-[78%] -translate-1/2 rounded-2xl;
