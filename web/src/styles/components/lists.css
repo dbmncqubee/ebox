@@ -76,8 +76,8 @@
   .lbd__sub, .land-preview__store, .sub-state__note, .sub-plan__desc { @apply text-xs fg-muted; }
   .place-row__body { @apply grid min-w-0 flex-1 gap-1; }
   /* Кнопка «каса цього комп'ютера» у верхній панелі сторінки товарів */
-  .link-chip { @apply gap-2 px-3;
-    & > .ms { @apply fg-accent; }
+  /* та сама .btn (спокій, наведення, натискання — як «Завантажити фото»); «не обрано» — бурштиновий значок і текст */
+  .link-chip { @apply gap-2;
     &[hidden] { @apply hidden; }
     &.is-none { @apply text-amber-700 dark:text-amber-300; & > .ms { @apply text-amber-600 dark:text-amber-400; } } }
   .link-chip__term { @apply inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-clay-50 text-clay-700 dark:bg-clay-500/15 dark:text-clay-300;

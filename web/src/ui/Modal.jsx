@@ -8,29 +8,29 @@ import { SearchInput } from "./fields.jsx";
 import { usePhone } from "../lib/phone.js";
 import { EmptyNote } from "./feedback.jsx";
 
-// --- Поки відкрите вікно, сторінка за ним не прокручується (на телефоні — уся сторінка) ---
-const scroller = () => document.querySelector(".page-scroll") || document.scrollingElement;
+// --- Поки відкрите вікно, сторінка за ним не прокручується ---
+// Гортатися може і вся сторінка (телефон, планшет — документ), і .page-scroll (ПК) — блокуємо обидва, що з них гортається.
+// Документ — через position: fixed у body (iOS не зважає на overflow: hidden у html), позицію відновлюємо після закриття.
+const docScrolls = () => document.scrollingElement.scrollHeight > window.innerHeight + 1;
 function lockScroll() {
-  const el = scroller();
-  if (!el || el.dataset?.scrollLock) return;
-  if (el === document.scrollingElement) {
-    if (document.body.dataset.scrollLock) return;
-    document.body.dataset.scrollLock = String(window.scrollY);
-    document.body.style.cssText += `position:fixed;top:${-window.scrollY}px;left:0;right:0;width:100%`;
-  } else {
+  const el = document.querySelector(".page-scroll");
+  if (el && !el.dataset.scrollLock && el.scrollHeight > el.clientHeight) {
     el.dataset.scrollLock = String(el.scrollTop);
     el.style.overflowY = "hidden";
   }
+  if (document.body.dataset.scrollLock || !docScrolls()) return;
+  const y = window.scrollY;
+  document.body.dataset.scrollLock = String(y);
+  Object.assign(document.body.style, { position: "fixed", top: `${-y}px`, left: "0", right: "0", width: "100%" });
 }
 function unlockScroll() {
   if (document.querySelector("dialog.modal[open]")) return;
-  const el = scroller();
-  if (el && el !== document.scrollingElement && el.dataset.scrollLock) {
+  const el = document.querySelector(".page-scroll[data-scroll-lock]");
+  if (el) {
     const y = Number(el.dataset.scrollLock);
     delete el.dataset.scrollLock;
     el.style.removeProperty("overflow-y");
     el.scrollTop = y;
-    return;
   }
   if (!document.body.dataset.scrollLock) return;
   const y = Number(document.body.dataset.scrollLock);

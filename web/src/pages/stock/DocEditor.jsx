@@ -319,7 +319,7 @@ function RowSearch({ storeId, whId, value, autofocus, canCreate, onChange, onPic
           onChange={(e) => { onChange(e.target.value); findLater(e.target.value); }} />
         {hasCamera && (
           <button type="button" className="icon-btn icon-btn--sm search__camera" aria-label={t("scan.camera")} title={t("scan.camera")}
-            onClick={() => { unlockSound(); setCamera(true); }}><span className="ms">barcode_scanner</span></button>
+            onClick={() => { unlockSound(); setCamera(true); }}><span className="ms">photo_camera</span></button>
         )}
       </div>
       {hasCamera && <CameraScanner open={camera} repeat onClose={() => setCamera(false)} onCode={onCamera} />}

@@ -85,11 +85,9 @@
     & dt { @apply flex items-center gap-2 text-xs fg-muted; & .ms { @apply ico-sm; } }
     & dd { @apply mt-0.5 text-sm font-medium break-words fg; } }
   .doc-immutable { @apply flex items-center gap-2 text-xs fg-muted; & .ms { @apply text-base; } }
-  /* звичайні кнопки у верхній панелі лежать на сірому фоні — роблимо їх білими, щоб їх було видно */
-  .toolbar-sticky :is(.btn, .link-chip:not(.is-none)):not(.btn--primary, .btn--text, .btn--danger) { @apply bg-white shadow-xs hover:bg-gray-50 dark:bg-white/10 dark:shadow-none dark:hover:bg-white/15; }
   /* кнопки-іконки на сірому фоні сторінки (кошик, бонуси…): при наведенні — темніша сіра плашка,
      як у кнопки «Редагувати магазин» на білій картці */
-  .toolbar-sticky .icon-btn:not(:disabled, .is-active, .icon-btn--danger):hover {
+  .toolbar-sticky .icon-btn:not(:disabled, .is-active, .icon-btn--danger, .field-btn, .field-scan, .search__camera, .filters-btn, .cart-btn, .cart-split__more):hover {
     @apply bg-gray-200 text-gray-700 dark:bg-white/10 dark:text-white;
   }
   .combo__input[readonly] { @apply cursor-default fg-muted; }
@@ -159,10 +157,10 @@
   /* прогрес інвентаризації */
   .pdoc__prog { @apply grid gap-2; & > div { @apply flex items-baseline justify-between gap-3; } & b { @apply font-semibold fg; } & span { @apply text-xs fg-muted; } }
   .pdoc__track { @apply block h-2 overflow-hidden rounded bg-gray-200 dark:bg-white/10; & i { @apply block h-full rounded bg-clay-500 transition-[width]; } }
-  /* поле скану: 56 px, закріплене зверху; камера — велика зелена кнопка в полі */
+  /* поле скану: 48 px, закріплене зверху; камера — зелений значок 48 у полі праворуч (без фону, як усі кнопки в полях) */
   .pdoc-scan { @apply sticky -top-4 z-10 -mx-4 -my-1 bg-gray-50 px-4 py-1 dark:bg-gray-900; }
-  .pdoc-scan__box { @apply h-12 rounded-xl pr-1; & .search__input { @apply text-base; } }
-  .pdoc-scan__cam { @apply grid size-12 shrink-0 cursor-pointer place-items-center rounded-lg bg-clay-600 text-white hover:bg-clay-700 dark:bg-clay-500; & .ms { @apply text-2xl; } }
+  .pdoc-scan__box { @apply h-12 rounded-xl pr-0; & .search__input { @apply text-base; } }
+  .pdoc-scan__cam { @apply grid size-12 shrink-0 cursor-pointer place-items-center rounded-xl fg-accent focus-ring; & .ms { @apply text-2xl; } }
   /* щойно відсканований товар */
   .pdoc-last { @apply grid gap-3 rounded-xl bg-white p-4 outline-2 -outline-offset-2 outline-clay-500/30 dark:bg-gray-800; }
   .pdoc-last__top { @apply flex cursor-pointer items-start gap-3 text-left;

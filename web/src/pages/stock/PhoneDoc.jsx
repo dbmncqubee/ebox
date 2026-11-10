@@ -362,7 +362,7 @@ function ScanBar({ storeId, whId, blind, hasCamera, inventory, onScan, onPick, o
           onChange={(e) => { setQ(e.target.value); findLater(e.target.value); }} />
         {hasCamera && (
           <button type="button" className="pdoc-scan__cam" aria-label={t("scan.camera")} title={t("scan.camera")} onClick={onCamera}>
-            <span className="ms">barcode_scanner</span></button>
+            <span className="ms">photo_camera</span></button>
         )}
       </div>
       {found && (

@@ -47,6 +47,13 @@
   }
   /* мала кнопка-іконка 32px: всередині поля 40px (відступ 4px), у рядку таблиці */
   .field-btn, .icon-btn--sm { @apply size-10 rounded-lg; }   /* S — 40px лише всередині поля 48 чи рядка тексту; радіус 12 − 4 = 8px */
+  /* Кнопки, вбудовані в поле (око пароля, очистити, камера, фільтри, дія списку): без фону ніколи —
+     при наведенні лише значок стає фірмовим (сірий → зелений; зелена камера — темніше зелена). ! — перебити фони панелей */
+  :is(.field-btn, .field-scan, .search__camera, .filters-btn, .combo__action, .pdoc-scan__cam) {
+    @apply bg-transparent! shadow-none! hover:bg-transparent! active:bg-transparent! dark:bg-transparent! dark:hover:bg-transparent!;
+    @apply transition-colors hover:text-clay-600 dark:hover:text-clay-400;
+  }
+  :is(.field-scan, .search__camera, .pdoc-scan__cam, .filters-btn.is-on):not(:disabled) { @apply hover:text-clay-700 dark:hover:text-clay-300; }
   .icon-btn--accent:not(:disabled) {
     @apply text-clay-600 hover:bg-clay-50 hover:text-clay-500;
     @apply dark:text-clay-400 dark:hover:bg-clay-500/10 dark:hover:text-clay-300;

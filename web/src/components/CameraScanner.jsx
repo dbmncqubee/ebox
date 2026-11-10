@@ -51,7 +51,7 @@ export function ScanButton({ onCode, once = true, className = "", extra }) {
   return (
     <>
       <button type="button" className={`icon-btn field-scan ${className}`} aria-label={t("scan.camera")} title={t("scan.camera")}
-        onClick={() => { unlockSound(); setOpen(true); }}><span className="ms">barcode_scanner</span></button>
+        onClick={() => { unlockSound(); setOpen(true); }}><span className="ms">photo_camera</span></button>
       <CameraScanner open={open} once={once} onClose={() => setOpen(false)}
         onCode={async (code) => (await onCode(code)) || { ok: true, text: code }}>
         {extra?.(() => setOpen(false))}
