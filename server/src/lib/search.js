@@ -61,9 +61,13 @@ export async function findIds(networkId, q, trx = db) {
   return out;
 }
 
+// той самий штрихкод: UPC-A (12 цифр) = EAN-13 з нулем попереду — камера чи сканер можуть віддати будь-який із двох
+const upcTwin = (v) => (/^\d{12}$/.test(v) ? `0${v}` : /^0\d{12}$/.test(v) ? v.slice(1) : null);
+
 export async function skuMatch(networkId, q, trx = db) {
   const variants = new Set([q, ...LAYOUTS.map((m) => swap(String(q).toLowerCase(), m))]
     .map((v) => norm(v).replace(/ /g, "")).filter(Boolean));
+  for (const v of [...variants]) { const twin = upcTwin(v); if (twin) variants.add(twin); }
   if (!variants.size) return null;
   for (const r of await index(networkId, trx)) if (r.sku && variants.has(r.sku)) return r.id;
   // код товару (свій), набраний чи відсканований повністю

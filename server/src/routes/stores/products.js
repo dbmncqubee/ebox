@@ -160,7 +160,11 @@ get("/products/find", async (req, res) => {
   const doc = !!req.query.doc;
   const store = await getStore(req, { anyOf: doc ? ["stock_income", "stock_writeoff", "stock_inventory"] : ["product_add", "product_edit"] });
   const wh = doc ? whOf(store, req) : null;
-  const list = req.query.ids ? parseIds(req.query.ids, 200) : (await findIds(store.network_id, String(req.query.q || ""))).slice(0, 20);
+  const q = String(req.query.q || "");
+  let list = req.query.ids ? parseIds(req.query.ids, 200) : (await findIds(store.network_id, q)).slice(0, 20);
+  // точний артикул чи код (і той самий штрихкод як UPC-A / EAN-13 з нулем попереду) — завжди першим
+  const exact = !req.query.ids && q.trim() ? await skuMatch(store.network_id, q.trim()) : null;
+  if (exact) list = [exact, ...list.filter((id) => id !== exact)].slice(0, 20);
   const items = await findItems(store, user, list, wh);
   res.json({ ok: true, items });
 });

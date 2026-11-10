@@ -16,7 +16,7 @@ import { Modal, SelectField, Switch, EmptyNote, Segmented } from "../../ui/index
 import { ProductModal } from "../products/ProductModal.jsx";
 import { useSuppliers } from "./SupplierModal.jsx";
 import { useProductFind, FindResults } from "../../components/ProductFind.jsx";
-import { CameraScanner, ScanButton, useHasCamera } from "../../components/CameraScanner.jsx";
+import { CameraScanner, ScanButton, sameCode, useHasCamera } from "../../components/CameraScanner.jsx";
 import { beep, unlockSound } from "../../lib/beep.js";
 import { useWedge } from "../../lib/wedge.js";
 import { conflictOptions } from "@shared/stockDraft.js";
@@ -102,7 +102,7 @@ export function PhoneDoc({ open, kind, data, ctx, storeId, uid, tick, onClose, o
   // скан (поле, сканер, камера): точний артикул чи код → +1; невідомий — панель «що робити»
   const lookup = async (code) => {
     const r = await api.get(api.url(`/api/stores/${storeId}/products/find`, { doc: 1, wh: head.wh, q: code }));
-    return (r.items || []).find((p) => p.sku === code || p.code === code) || null;
+    return (r.items || []).find((p) => sameCode(p.sku, code) || sameCode(p.code, code)) || null;
   };
   const addScan = (p) => {
     const l = lineOf(p.id);
@@ -350,7 +350,7 @@ function ScanBar({ storeId, whId, blind, hasCamera, inventory, onScan, onPick, o
     const v = q.trim();
     if (!v) return;
     const { list, fresh } = await listNow(v);
-    if (list.some((p) => p.sku === v || p.code === v) || /^\d{4,}$/.test(v)) { close(); setQ(""); onScan(v); e.target.blur(); return; }
+    if (list.some((p) => sameCode(p.sku, v) || sameCode(p.code, v)) || /^\d{4,}$/.test(v)) { close(); setQ(""); onScan(v); e.target.blur(); return; }
     if (list.length) pick(list[fresh ? active : 0]);
   };
   return (

@@ -14,7 +14,7 @@ import { useSuppliers } from "./SupplierModal.jsx";
 import { useProductFind, FindResults } from "../../components/ProductFind.jsx";
 import { beep, unlockSound } from "../../lib/beep.js";
 import { local } from "../../lib/storage.js";
-import { CameraScanner, useHasCamera } from "../../components/CameraScanner.jsx";
+import { CameraScanner, sameCode, useHasCamera } from "../../components/CameraScanner.jsx";
 import { conflictOptions } from "@shared/stockDraft.js";
 import { useDraft } from "./useDraft.js";
 
@@ -281,7 +281,7 @@ function RowSearch({ storeId, whId, value, autofocus, canCreate, onChange, onPic
   // камера: точний артикул → +1 у документ (вікно сканує далі, поки його не закриють)
   const onCamera = async (code) => {
     const list = (await api.get(api.url(`/api/stores/${storeId}/products/find`, { doc: 1, wh: whId, q: code }))).items || [];
-    const p = list.find((x) => x.sku === code || x.code === code);
+    const p = list.find((x) => sameCode(x.sku, code) || sameCode(x.code, code));
     if (!p) return { ok: false, text: t("doc.scan_unknown", { code }) };
     onPick(p, true);
     return { ok: true, text: t("doc.scan_added", { name: p.name }) };
@@ -296,7 +296,7 @@ function RowSearch({ storeId, whId, value, autofocus, canCreate, onChange, onPic
     const v = value.trim();
     if (!v) return;
     const { list, fresh } = await listNow(v);
-    const exact = list.find((p) => p.sku === v || p.code === v);
+    const exact = list.find((p) => sameCode(p.sku, v) || sameCode(p.code, v));
     if (exact) pick(exact, true);
     else if (list.length) pick(list[fresh ? active : 0], true);
     else {

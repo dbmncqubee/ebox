@@ -214,6 +214,28 @@ test("інвентаризація: двоє порахували по-різн�
   assert.equal(await stockOf(coffee), "7");
 });
 
+test("інвентаризація: розбіжність — лише між пристроями, які справді рахували товар", async () => {
+  const v = await fresh("D7a", "inventory", [op("set", { id: sugar, qty: "1" })]);
+  // ноутбук лише відкрив товар (рядок «0», якого не було) — телефон без зв'язку порахував 5: без питань, 5
+  await send(owner, "D7a", { src: "laptop", base: v, offline: true, ops: [op("set", { id: coffee, qty: "0" })] });
+  let r = await send(ivan, "D7a", { src: "phone", base: v, offline: true, ops: [op("add", { id: coffee, d: "5" })] });
+  assert.equal(r.data.draft.conflicts, 0, JSON.stringify(r.data.draft.state.conflicts));
+  assert.equal(qtyOf(r.data.draft, coffee), "5");
+  // навпаки: телефон уже порахував 5, ноутбук без зв'язку лише завів порожній рядок — 5 лишається
+  r = await send(owner, "D7a", { src: "laptop", base: r.data.draft.version, offline: true, ops: [op("set", { id: tea, qty: "0" })] });
+  const v2 = r.data.draft.version;
+  await send(ivan, "D7a", { src: "phone", base: v2, ops: [op("set", { id: tea, qty: "5" })] });
+  r = await send(owner, "D7a", { src: "laptop", base: v2, offline: true, ops: [op("set", { id: tea, qty: "0" })] });
+  assert.equal(r.data.draft.conflicts, 0);
+  assert.equal(qtyOf(r.data.draft, tea), "5");
+  // ноутбук додав і прибрав (+1, −1) — це теж не підрахунок
+  const v3 = r.data.draft.version;
+  await send(owner, "D7a", { src: "laptop", base: v3, ops: [op("add", { id: coffee, d: "1" }), op("add", { id: coffee, d: "-1" })] });
+  r = await send(ivan, "D7a", { src: "phone", base: v3, offline: true, ops: [op("add", { id: coffee, d: "2" })] });
+  assert.equal(r.data.draft.conflicts, 0);
+  assert.equal(qtyOf(r.data.draft, coffee), "7");
+});
+
 test("провести: за старою версією — ні (документ щойно змінили); двоє одночасно — проводить один", async () => {
   let d = await draft(owner, "D1");
   const before = Number(await stockOf(tea));

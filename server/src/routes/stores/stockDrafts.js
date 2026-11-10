@@ -107,8 +107,12 @@ async function mergeOffline(trx, d, st, ops, { src, base, who, ver, ev }) {
         const cur = lineOf(st, pid), bLine = lineOf(sim, pid);
         const baseVal = baseLine ? baseLine.qty : null, aVal = cur ? cur.qty : null, bVal = bLine ? bLine.qty : null;
         const da = aVal === null ? null : fix(num(aVal) - num(baseVal)), db_ = bVal === null ? null : fix(num(bVal) - num(baseVal));
-        if (aVal === null && bVal === null) hold(qtyOps);                       // обидва прибрали рядок — згода
-        else if (bVal !== null && baseVal !== null && num(db_) === 0) hold(qtyOps);   // пачка нічого не змінила в кількості
+        // розбіжність — лише між тими, хто справді рахував цей товар: кількість стала іншою, ніж була на base.
+        // Порожній рядок «0», якого до base не було (відкрили товар і нічого не порахували), — не підрахунок.
+        const counted = (v) => (v === null ? baseVal !== null : baseVal === null ? num(v) !== 0 : num(v) !== num(baseVal));
+        if (!counted(bVal)) hold(qtyOps);                                       // пачка нічого не змінила — лишається як є
+        else if (!counted(aVal)) applyAll(qtyOps);                              // інші пристрої цей товар не рахували — без питань
+        else if (aVal === null && bVal === null) hold(qtyOps);                  // обидва прибрали рядок — згода
         else {
           const c = { id: `c${d.id}.${ver}.${pid}`, type: "qty", product: pid, base: baseVal === null ? "0" : baseVal,
             a: { who: uniq(othQty.map((r) => r.author)), value: aVal, delta: da, line: cur ? { ...cur, who: undefined } : null },
