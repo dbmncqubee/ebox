@@ -42,6 +42,8 @@ T.networks = (t) => {
   money(t, "bonus_value").notNullable().defaultTo(0);
   money(t, "bonus_min_total").notNullable().defaultTo(0);
   money(t, "bonus_max").notNullable().defaultTo(0);
+  // межі ручної знижки (lib/discount.js): за замовчуванням, «не дешевше закупівлі», категорії; null — без меж
+  t.text("discount_json").nullable();
   t.index("owner_id");
 };
 T.stores = (t) => {
@@ -387,6 +389,8 @@ T.store_members = (t) => {
   t.text("perms_json").notNullable();
   dt(t, "created_at").notNullable();
   t.string("prro_key_id", 80).nullable();
+  // своя межа знижки людини (lib/discount.js → memberDiscount); null — як за замовчуванням
+  t.text("discount_json").nullable();
   t.unique(["store_id", "user_id"]);
 };
 T.activity_log = (t) => {

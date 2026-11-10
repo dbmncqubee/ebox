@@ -999,3 +999,50 @@ test("програма для ПК: публікація й завантажен
   await fetch(BASE + "/download/desktop/publish/start", { method: "POST", headers: auth });
   assert.equal((await fetch(BASE + "/download/desktop/publish/file/evil.sh?offset=0", { method: "PUT", headers: auth, body: "x" })).status, 400);
 });
+
+test("межі знижок: людина, категорія, закупівля, чек", async () => {
+  const base = `/api/stores/${store}`;
+  let r = await owner.post(`${base}/categories`, { name: "Шоломи" });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const cat = (await owner.get(`${base}/categories`)).data.categories.find((c) => c.name === "Шоломи").id;
+  r = await owner.post(`${base}/products`, { name: "Шолом LS2", purchase_price: "800", sale_price: "1000", quantity: "10", unit: "pcs", category_id: String(cat) });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const helmet = r.data.id;
+  r = await owner.post(`${base}/products`, { name: "Олива 1 л", purchase_price: "95", sale_price: "100", quantity: "10", unit: "pcs" });
+  const oil = r.data.id;
+  // Олена: продаж і знижка, своя межа 10% і 150 ₴ на чек
+  const m = (await owner.get(`${base}/members`)).data.members.find((x) => !x.owner);
+  r = await owner.post(`${base}/members/${m.id}`, { perms: { ...m.perms, sell: true, sell_discount: true },
+    discount: { mode: "own", pct: 10, check: 150, whole: true, promo: true, below: false, cats: "all", ids: [] } });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.match(r.data.members.find((x) => !x.owner).disc_summary, /до 10%/);
+  // мережа: «Шоломи» — не більше 5%, не дешевше закупівлі
+  r = await owner.post(`${base}/discounts`, { pct: 5, check: null, floor: true, cats: { [cat]: { mode: "max", pct: 5 } } });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const sell = (items) => cashier.post(`${base}/sell`, { payment: "card", items, dry_run: true });
+  r = await sell([{ id: helmet, qty: 1, price: "940" }]);                     // 6% > 5% категорії
+  assert.equal(r.status, 400); assert.match(r.data.error, /не нижче 950/);
+  r = await sell([{ id: helmet, qty: 1, price: "950" }]);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  r = await sell([{ id: helmet, qty: 4, price: "950" }]);                     // 4 × 50 = 200 ₴ > 150 ₴ на чек
+  assert.equal(r.status, 400); assert.match(r.data.error, /не більше 150/);
+  r = await sell([{ id: oil, qty: 1, price: "94" }]);                         // 10% можна, але закупівля 95
+  assert.equal(r.status, 400); assert.match(r.data.error, /не нижче 95/);
+  // категорія «без знижки»
+  await owner.post(`${base}/discounts`, { pct: 5, check: null, floor: true, cats: { [cat]: { mode: "none" } } });
+  r = await sell([{ id: helmet, qty: 1, price: "999" }]);
+  assert.equal(r.status, 400); assert.match(r.data.error, /знижку давати не можна/);
+  r = await sell([{ id: helmet, qty: 1 }]);                                   // за звичайною ціною — завжди
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  // кошик бачить найменшу ціну; власник — без меж
+  r = await cashier.get(`${base}/products/cart?ids=${oil}`);
+  assert.equal(r.data.items[0].disc_min, "95.00");
+  r = await owner.post(`${base}/sell`, { payment: "card", items: [{ id: helmet, qty: 1, price: "500" }], dry_run: true });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal((await owner.get(`${base}/ctx`)).data.discount, null);
+  // прибрати межі — як було
+  await owner.post(`${base}/discounts`, { pct: null, check: null, floor: false, cats: {} });
+  await owner.post(`${base}/members/${m.id}`, { perms: { ...m.perms, sell: true, sell_discount: true }, discount: { mode: "default" } });
+  r = await sell([{ id: oil, qty: 1, price: "50" }]);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+});

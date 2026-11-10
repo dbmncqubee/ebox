@@ -6,16 +6,27 @@ import { Store, userFromRow } from "../../lib/model.js";
 import * as activity from "../../lib/activity.js";
 import { normalizeUsername } from "../auth.js";
 import { PERMISSIONS, normalizePerms } from "../../../../shared/data.js";
+import { memberDiscount, netDiscount, discountSummary } from "../../lib/discount.js";
+import { categoryTree } from "../../services/categories.js";
 
 const { router, get, post } = namedRouter();
 
 const memberJson = (user, member = null) => ({
   id: member ? member.id : null, owner: !member, name: user.full_name, handle: user.handle, initials: user.initials,
   avatar: user.avatar_url, perms: member ? member.perms : Object.fromEntries(Object.keys(PERMISSIONS).map((k) => [k, true])),
+  discount: member ? memberDiscount(member.discount_json) : null,
 });
 async function payload(storeId) {
   const store = await Store.load(storeId);
-  return { ok: true, members: [memberJson(store.owner), ...store.members.filter((m) => m.user).map((m) => memberJson(m.user, m))] };
+  const tree = await categoryTree(store.network_id);
+  const names = new Map(tree.map((c) => [c.id, c.name]));
+  const net = netDiscount(store.network);
+  const list = store.members.filter((m) => m.user).map((m) => {
+    const j = memberJson(m.user, m);
+    return { ...j, disc_summary: m.perms.sell_discount ? discountSummary(j.discount, net, names) : "" };
+  });
+  // категорії — для вибору «крім / лише» у межі знижки; net — межа за замовчуванням (підпис «Як за замовчуванням · 5%»)
+  return { ok: true, members: [memberJson(store.owner), ...list], cats: tree.map((c) => ({ id: c.id, name: c.name, path: c.path })), disc_default: net.pct };
 }
 const memberOr404 = (store, id) => {
   const m = store.members.find((x) => x.id === Number(id));
@@ -51,11 +62,18 @@ post("stores.member_update", "/members/:memberId", async (req, res) => {
   const m = memberOr404(store, req.params.memberId);
   const old = m.perms;
   const now = normalizePerms(req.body?.perms || {});
+  const discBefore = memberDiscount(m.discount_json);
+  const discNow = req.body?.discount !== undefined ? memberDiscount(req.body.discount) : discBefore;
+  const discChanged = JSON.stringify(discBefore) !== JSON.stringify(discNow);
   const on = Object.keys(now).filter((k) => now[k] && !old[k]);
   const off = Object.keys(now).filter((k) => old[k] && !now[k]);
   await db.transaction(async (trx) => {
-    await trx("store_members").where({ id: m.id }).update({ perms_json: JSON.stringify(now) });
+    await trx("store_members").where({ id: m.id }).update({ perms_json: JSON.stringify(now), discount_json: JSON.stringify(discNow) });
     if (on.length || off.length) await activity.log(trx, store.id, user, "member.perms", { name: m.user.full_name, perms_on: on, perms_off: off });
+    if (discChanged) {
+      const names = new Map((await categoryTree(store.network_id, trx)).map((c) => [c.id, c.name]));
+      await activity.log(trx, store.id, user, "member.discount", { name: m.user.full_name, state: discountSummary(discNow, netDiscount(store.network), names) });
+    }
   });
   res.json(await payload(store.id));
 });

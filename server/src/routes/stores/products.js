@@ -19,6 +19,13 @@ import { WHOLE_UNITS } from "../../../../shared/data.js";
 import { categoryTree, withDescendants, whereInCategories } from "../../services/categories.js";
 import { paramsOf } from "../../lib/params.js";
 import { parseVariantBody, saveVariants, VariantError } from "../../services/variants.js";
+import { discountPolicy, minUnitPrice } from "../../lib/discount.js";
+// кошик: найменша ціна одиниці, за яку ця людина може продати (межі знижок), і категорії — для «знижки на категорію»
+const cartMin = (cart, p, store, policy) => {
+  const m = minUnitPrice(policy, p, store);
+  return { ...cart, disc_min: m ? m.min.toFixed(2) : null, disc_why: m ? m.why : null, cat: p.category_id || null, cat_name: p.category_name || "" };
+};
+const withMin = (row, p, store, policy) => (row.cart ? { ...row, cart: cartMin(row.cart, p, store, policy) } : row);
 
 const { router, get, post, del } = namedRouter();
 // Помилка блоку «Варіанти»: показуємо під ним, картка не зберігається (транзакція відкотилась)
@@ -113,7 +120,8 @@ get("/products/rows", async (req, res) => {
     if (offset + page < total) next = offset + page;
   }
   const products = await productsByIds(db, store, chunk);
-  const out = { ok: true, rows: products.map((p) => productRow(p, store, user, wh, whView(req))), next, total };
+  const policy = await discountPolicy(store, user);
+  const out = { ok: true, rows: products.map((p) => withMin(productRow(p, store, user, wh, whView(req)), p, store, policy)), next, total };
   if (req.query.scan && q0) out.sku_id = skuId;
   if (scale) out.scale = scale;
   if (req.query.meta) {
@@ -149,9 +157,11 @@ get("/products/param-names", async (req, res) => {
 
 // Дані для кошика про товари, яких ще немає на сторінці
 get("/products/cart", async (req, res) => {
+  const user = requireUser(req);
   const store = await getStore(req, { perm: "sell" });
   const list = await productsByIds(db, store, parseIds(req.query.ids, 200));
-  res.json({ ok: true, items: list.map((p) => cartData(p, store)) });
+  const policy = await discountPolicy(store, user);
+  res.json({ ok: true, items: list.map((p) => cartMin(cartData(p, store), p, store, policy)) });
 });
 
 // Пошук товарів: склад виробу (інгредієнти) або рядки документа «Запасів» (?doc=1&wh= — залишок складу й ціни картки)

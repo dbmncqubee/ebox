@@ -27,6 +27,28 @@
   .cart-line__price { @apply flex items-center gap-x-2; }
   .cart-line__base { @apply text-xs whitespace-nowrap line-through nums fg-muted; &[hidden] { @apply hidden; } }
   .cart-line__sum { @apply ml-auto text-sm font-medium nums fg; }
+  /* знижка рядка: число й перемикач «% / ₴» усередині поля (як валюта в полі ціни) */
+  .cart-line__disc { @apply flex items-center; & .price-input { @apply pr-1; } & .price-input__field { @apply w-16; } }
+  .price-input__unit { @apply grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-base font-medium fg-muted hover:text-gray-900 dark:hover:text-white; }
+  /* межа знижки під рядком: «Можна до 10% — ціна не нижче …» / «На цей товар знижку давати не можна» */
+  .cart-line__limit { @apply col-span-full -mt-1 flex items-center gap-1.5 text-xs fg-muted; & .ms { @apply text-base; } }
+  .cart__disc-btn { @apply w-full; }
+  /* межа знижки учасника (MemberDiscount.jsx) — під перемикачем «Знижка в кошику» у вікні прав */
+  .mdisc { @apply mx-3 mb-3 grid gap-3 rounded-xl inset-box p-3; }
+  .mdisc__label { @apply text-sm font-semibold fg-soft; }
+  .mdisc__grid { @apply grid gap-3 sm:grid-cols-2; }
+  .mdisc__rows { @apply rounded-xl surface; }
+  .mdisc__cats { @apply flex flex-wrap items-center gap-2; }
+  .mdisc__add { @apply min-w-56 flex-1; }
+  .mdisc__rows .perm.switch { @apply px-3; }
+  /* «Знижки» в налаштуваннях магазину (DiscountTab.jsx) */
+  .dtab__num { @apply w-28; & .price-input__field { @apply w-0 flex-1; } }
+  .dtab__rule { @apply flex items-center gap-2; }
+  .dtab__mode { @apply w-40; }
+  .dtab__add { @apply w-full; }
+  .segmented--fill { @apply grid w-full; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .perm__sub { @apply mt-0.5 block text-xs font-normal fg-muted; }
+  .member__disc { @apply mt-0.5 flex items-center gap-1 text-xs fg-muted; & .ms { @apply text-sm; } }
   .cart__row {
     @apply flex justify-between gap-x-3 text-sm text-gray-600 nums dark:text-gray-400;
     & > span:last-child { @apply font-medium text-green-600 dark:text-green-400; }

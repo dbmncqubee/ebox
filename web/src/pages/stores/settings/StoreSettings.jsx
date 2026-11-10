@@ -19,6 +19,7 @@ import { LogsTab } from "./LogsTab.jsx";
 import { ScalesTab } from "./ScalesTab.jsx";
 import { ExciseTab } from "./ExciseTab.jsx";
 import { BonusTab } from "./BonusTab.jsx";
+import { DiscountTab } from "./DiscountTab.jsx";
 import { ApiTab } from "./ApiTab.jsx";
 
 // [ключ, іконка, назва, без кнопки «Зберегти», група]. Групи — як сторінки налаштувань GNOME:
@@ -32,6 +33,7 @@ const TABS = [
   ["scales", "scale", "scale.tab", false, "store.group_sales"],
   ["excise", "percent", "excise.tab", false, "store.group_sales"],
   ["bonus", "loyalty", "bonus.tab", false, "store.group_sales"],
+  ["discount", "sell", "dtab.tab", false, "store.group_sales"],
   ["print", "print", "print.tab", true, "store.group_look"],
   ["look", "view_column", "store.tab_look", true, "store.group_look"],
   ["online", "shopping_cart_checkout", "ch.tab", true, "store.group_online"],
@@ -48,7 +50,7 @@ export default function StoreSettings({ open, store, tab: initialTab = "main", n
   const { f, setF, set, setErrors, bind } = useForm({});
   const [busy, setBusy] = useState(false);
   const { nets, setNets, onSelect, modal } = useNetworks(set("network_id"));
-  const prroSave = useRef(null), scalesSave = useRef(null), exciseSave = useRef(null), bonusSave = useRef(null);
+  const prroSave = useRef(null), scalesSave = useRef(null), exciseSave = useRef(null), bonusSave = useRef(null), discountSave = useRef(null);
   useEffect(() => {
     if (!open || !store) return;
     setTab(initialTab === "np" ? "online" : initialTab || "main");   // «Нова пошта» — у вкладці «Продажі онлайн»
@@ -66,6 +68,7 @@ export default function StoreSettings({ open, store, tab: initialTab = "main", n
     if (tab === "scales") { scalesSave.current?.(); return; }
     if (tab === "excise") { exciseSave.current?.(); return; }
     if (tab === "bonus") { bonusSave.current?.(); return; }
+    if (tab === "discount") { discountSave.current?.(); return; }
     // перехід в іншу мережу переносить каталог — спершу питаємо
     const curNet = store.is_chain ? String(store.network_id) : "";
     if (f.network_id && f.network_id !== curNet) {
@@ -161,6 +164,9 @@ export default function StoreSettings({ open, store, tab: initialTab = "main", n
           </div>
           <div className="tabs__panel" role="tabpanel" hidden={tab !== "bonus"}>
             {tab === "bonus" && <BonusTab storeId={store.id} saveRef={bonusSave} />}
+          </div>
+          <div className="tabs__panel" role="tabpanel" hidden={tab !== "discount"}>
+            {tab === "discount" && <DiscountTab storeId={store.id} saveRef={discountSave} onMembers={() => setTab("members")} />}
           </div>
           <div className="tabs__panel set-body" role="tabpanel" hidden={tab !== "print"}>
             {tab === "print" && <PrintTab storeId={store.id} storeName={store.name} />}
