@@ -48,7 +48,7 @@ export function PrroTab({ storeId, saveRef }) {
     setS(d);
     setFn(d.cfg.fiscal_num); setMode(d.cfg.mode); setShared(d.cfg.shared_key); setConfirmWord("");
     setAutoClose(d.cfg.auto_close); setAutoAt(d.cfg.auto_close_at);
-    setOffTill(d.offline?.ws_id ? String(d.offline.ws_id) : "");
+    setOffTill(d.offline?.ws_id ? String(d.offline.ws_id) : String(d.offline?.tills?.[0]?.id || ""));
     setLinks(Object.fromEntries(d.cashiers.map((c) => [c.user_id, c.op?.id || ""])));
     if (d.cfg.has_key) loadRegisters(d.cfg);
   }, [base, loadRegisters]);
@@ -82,8 +82,8 @@ export function PrroTab({ storeId, saveRef }) {
         if (!r.ok) { showError(r.error); return; }
         done.push(r.message);
       }
-      if (s.offline && offTill !== (s.offline.ws_id ? String(s.offline.ws_id) : "")) {
-        const r = await api.post(`${base}/offline-till`, { ws_id: offTill || null });
+      if (s.offline && offTill && offTill !== (s.offline.ws_id ? String(s.offline.ws_id) : "")) {
+        const r = await api.post(`${base}/offline-till`, { ws_id: offTill });
         if (!r.ok) { showError(r.error); return; }
         done.push(r.message);
       }
@@ -206,13 +206,13 @@ export function PrroTab({ storeId, saveRef }) {
           <p className="field__hint">{t("prro.auto_close_hint")}</p>
         </Setting>
       )}
-      {/* офлайн-режим ПРРО: одна каса на ПРРО (номери офлайн-сесії йдуть одним ланцюжком) */}
+      {/* офлайн-режим ПРРО: одна каса на ПРРО (номери офлайн-сесії йдуть одним ланцюжком); вимкнути не можна — без зв'язку чеки лише фіскальні */}
       {cfg.fiscal_num && mode !== "off" && s.offline && (
         <Setting title={t("offline.prro_title")} data-sub="offline">
           {!s.offline.tills.length ? <p className="field__hint">{t("offline.prro_no_tills")}</p> : (
             <div className="combo combo--single">
               <Select full value={offTill} onChange={setOffTill} ariaLabel={t("offline.prro_till")}
-                options={[{ value: "", label: t("offline.prro_none") }, ...s.offline.tills.map((w) => ({ value: String(w.id), label: w.name }))]} />
+                options={s.offline.tills.map((w) => ({ value: String(w.id), label: w.name }))} />
             </div>
           )}
           {!s.offline.supported && offTill && <p className="note note--amber note--sm"><span className="ms">cloud_off</span><span>{t("offline.prro_unsupported")}</span></p>}

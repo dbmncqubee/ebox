@@ -32,6 +32,7 @@ import { customerCreate, customerUpdate, customerDelete, customerOf } from "./cu
 import { supplierCreate } from "./suppliers.js";
 import { categoryTree, saveCategory } from "../../services/categories.js";
 import { listSuppliers } from "../../lib/suppliers.js";
+import { offlineTillId } from "../../lib/offlineTill.js";
 
 const { router, get, post } = namedRouter();
 const MAX_OPS = 200;
@@ -79,7 +80,8 @@ get("/offline/state", async (req, res) => {
   }
   const cfg = await settingsRow(store.id);
   let lease = null;
-  if (ws && cfg.mode !== "off" && cfg.offline_ws_id === ws.id) {
+  const offTill = await offlineTillId(cfg, store.id);
+  if (ws && cfg.mode !== "off" && offTill === ws.id) {
     try { lease = await (await Prro.load(store, user)).offlineLease(); }
     catch (e) { if (!(e instanceof PrroError)) throw e; }
   }
@@ -89,7 +91,7 @@ get("/offline/state", async (req, res) => {
     store: { name: store.name, address: store.address, alc: bool(store.alc_limit) ? { from: store.alc_from, to: store.alc_to } : null },
     can: Object.fromEntries(["sell", "product_add", "product_edit", "product_delete", "fiscal_choice", "see_cost", "stock_docs", "stock_income", "stock_writeoff",
       "stock_inventory"].map((k) => [k, store.can(user, k)]).concat([["discount", store.can(user, "sell_discount")]])),
-    prro: { mode: cfg.mode, offline_till: cfg.offline_ws_id || null, lease,
+    prro: { mode: cfg.mode, offline_till: offTill, lease,
       fp: cfg.mode !== "off" ? { org_name: cfg.org_name, point_name: cfg.point_name, point_addr: cfg.point_addr, tin: cfg.tin, ipn: cfg.ipn, fiscal_num: cfg.fiscal_num } : null },
     template: await receiptTemplate(store.id), sale,
     units: Object.fromEntries(UNITS.map((u) => [u, t("unit." + u)])),

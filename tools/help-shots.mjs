@@ -582,7 +582,12 @@ async function main() {
     await s.point(s.pg.locator("#warehouse-modal .modal__footer .btn--primary")); await s.shot("wh-3");
     await s.click("#warehouse-modal .modal__footer .btn--primary", 900);
     await s.click(s.pg.locator(".place-row__name").filter({ hasText: "Центральний склад" }), 900);
-    await s.point(s.pg.locator(".sidebar__tree .tree-row.is-active")); await s.shot("wh-4");
+    await s.point(s.pg.locator(".sidebar__places .place-switch__btn")); await s.shot("wh-4");
+    // вибір місця: картка вгорі лівої панелі → список «Магазини» / «Склади», галочка й шестерня налаштувань
+    await s.go(`/stores/${sid}`);
+    await s.click(".sidebar__places .place-switch__btn", 500);
+    await s.point(s.pg.locator(".place-menu__gear").first()); await s.shot("place-1");
+    await s.pg.keyboard.press("Escape"); await s.pg.waitForTimeout(300);
 
     // 4. Касири
     await s.go("/stores");
@@ -842,7 +847,7 @@ async function main() {
     };
     await s.pg.route(`**/api/stores/${sid}/ctx`, ctxRoute);
     await s.go(`/stores/${sid}`);
-    await s.point(".shift-nav__open"); await s.shot("shift-1");
+    await s.point(".shift-nav__btn--closed"); await s.shot("shift-1");
     shiftState = { opened: "09:00", opened_by: "Ковальчук О.", cash: 1500, stale: false };
     await s.pg.evaluate(() => window.dispatchEvent(new Event("ebox:ctx-reload"))); await s.pg.waitForTimeout(800);
     await s.click(".shift-nav__btn", 500);

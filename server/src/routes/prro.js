@@ -12,6 +12,7 @@ import { prroDocHtml } from "../views/docs.js";
 import { receiptTemplate } from "./stores/print.js";
 import { Prro, PrroError, NeedCertError, settingsRow, operatorsOf, operatorOf, linkMember, MODES } from "../services/prro/service.js";
 import { keyRow, rowInfo, saveUserKey, inspectKey, probe } from "../services/prro/keys.js";
+import { offlineTillId } from "../lib/offlineTill.js";
 
 const LIVE_CONFIRM = "УВІМКНУТИ";
 const MAX_KEY_SIZE = 200 * 1024;
@@ -185,24 +186,25 @@ get("/settings", async (req, res) => {
     op_labels: operatorLabels(cfg, rows), owner_key: !!ownerKey,
     can_live: !!(ready && ["test", "live"].includes(cfg.mode) && await tested(store)),
     // офлайн-режим: яка каса (ПК з програмою) видає фіскальні чеки без зв'язку; supported — податкова дала дані офлайн-сесії
-    offline: { ws_id: cfg.offline_ws_id || null, supported: !!(cfg.offline_session_id && cfg.offline_seed),
+    offline: { ws_id: await offlineTillId(cfg, store.id), supported: !!(cfg.offline_session_id && cfg.offline_seed),
       tills: (await db("workstations").where({ store_id: store.id }).orderBy("id").select("id", "name")).map((w) => ({ id: w.id, name: w.name })) },
   });
 });
 
-// Каса, якій дозволено фіскальні чеки без зв'язку (одна на ПРРО: у офлайн-сесії номери йдуть одним ланцюжком)
+// Каса, що видає фіскальні чеки без зв'язку (одна на ПРРО: у офлайн-сесії номери йдуть одним ланцюжком). Вимкнути не можна —
+// без зв'язку з ДПС чеки лише фіскальні в офлайн-режимі (lib/offlineTill.js)
 post("prro.offline_till", "/offline-till", async (req, res) => {
   const user = requireUser(req);
   const store = await getStore(req, { owner: true });
   const cfg = await settingsRow(store.id);
   const id = req.body?.ws_id ? Number(req.body.ws_id) : null;
   const ws = id ? await db("workstations").where({ id, store_id: store.id }).first() : null;
-  if (id && !ws) return err(res, t("err.bad_request"));
+  if (!ws) return err(res, t("err.bad_request"));
   if ((await db("fiscal_docs").where({ store_id: store.id, status: "offline" }).first("id"))) return err(res, t("offline.till_busy"));
-  if ((cfg.offline_ws_id || null) === (ws?.id || null)) return ok(res, t("prro.saved"));
-  await db("prro_settings").where({ id: cfg.id }).update({ offline_ws_id: ws?.id || null, updated_at: nowSql() });
-  await activity.log(db, store.id, user, "prro.offline_till", { name: ws?.name || "—" });
-  ok(res, ws ? t("offline.till_saved", { name: ws.name }) : t("offline.till_off"));
+  if ((cfg.offline_ws_id || null) === ws.id) return ok(res, t("prro.saved"));
+  await db("prro_settings").where({ id: cfg.id }).update({ offline_ws_id: ws.id, updated_at: nowSql() });
+  await activity.log(db, store.id, user, "prro.offline_till", { name: ws.name });
+  ok(res, t("offline.till_saved", { name: ws.name }));
 });
 
 // Каси (ПРРО), доступні завантаженому ключу
