@@ -11,6 +11,7 @@ import { money, num, phoneDigits, phoneText, round2 } from "../../../lib/format.
 import { useApp } from "../../../app/state.jsx";
 import { Field, Modal, PhoneField, Segmented, TextField } from "../../../ui/index.js";
 import { isDesktop } from "../../../lib/desktop.js";
+import { useNarrow } from "../../../lib/phone.js";
 import { local } from "../../../lib/storage.js";
 import { CartLine, normStamp } from "./CartLine.jsx";
 import { WeightModal } from "./WeightModal.jsx";
@@ -337,13 +338,19 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
     hadLines.current = lines.length;
   }, [open, hold, lines.length, many]); // eslint-disable-line
   const known = !!customer;
+  // вузький екран: «Оплатити» — окрема панель унизу вікна (завжди видна, нічого не закриває); ширше — під оплатою праворуч
+  const narrow = useNarrow();
+  const payBtn = (
+    <button type="button" className="btn btn--primary btn--block cart__pay-btn" disabled={!lines.length || busy} aria-busy={busy || undefined} onClick={tryPay}>
+      <span className="ms">check_circle</span>{t("cart.pay")}<span className="cart__pay-sum">{money(due)}</span></button>
+  );
   const showBonus = canBonusSpend && known && bonusCfg.enabled && balance > 0;
   return (
     <>
       <CartBadge bump={bump} />
       <WeightModal target={weigh && catalog.get(weigh.id) ? { p: catalog.get(weigh.id), qty: weigh.key ? lines.find((l) => lineKey(l) === weigh.key)?.qty : null } : null}
         onClose={() => setWeigh(null)} onDone={onWeighed} />
-      <Modal open={open && !hold} onClose={onClose} id="cart-modal" className="modal--cart cart"
+      <Modal open={open && !hold} onClose={onClose} id="cart-modal" className="modal--cart cart" footer={narrow && lines.length > 0 ? payBtn : null} footerClass="cart__dock"
         title={<>{t("cart.title")} <span className="chip nums">{lines.length}</span></>}
         headerActions={<button type="button" className="btn btn--text" disabled={!lines.length || busy} onClick={clearDesk}>{t("cart.clear")}</button>}>
         {/* робочі столи — по центру між шапкою й колонками; «+» — ще один стіл (до 6) */}
@@ -415,6 +422,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
               <div className="cart__row" hidden={!(earn > 0)}><span>{t("cart.bonus_will_earn", { value: money(earn) })}</span></div>
               <div className="cart__row cart__row--due" hidden={spend <= 0}><span>{t("cart.to_pay")}</span><strong>{money(due)}</strong></div>
             </div>
+            <p className="cart__label" id="cart-pay-label">{t("cart.payment")}</p>
             <Segmented name="payment" value={payment} onChange={choosePay} ariaLabel={t("cart.payment")} className={nudge && payment === null ? "is-nudge" : ""}
               options={[["cash", "payments", "cart.cash"], ["card", "credit_card", "cart.card"], ["mixed", "call_split", "cart.mixed_short"]]
                 .map(([value, icon, lab]) => ({ value, icon, label: t(lab) }))} />
@@ -463,8 +471,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
                 {cashDiff !== null && !isNaN(cashDiff) ? t(cashDiff < 0 ? "cart.short" : "cart.change", { value: money(Math.abs(cashDiff)) }) : ""}</p>
             </div>
             {stampsLeft > 0 && <p className="note note--amber note--sm"><span className="ms">qr_code_scanner</span><span>{t("excise.scan_left", { n: stampsLeft })}</span></p>}
-            {/* телефон: сума й «Оплатити» — закріплені внизу екрана (палець дістає без прокрутки) */}
-            <div className="cart__pay"><button type="button" className="btn btn--primary btn--block" disabled={!lines.length || busy} aria-busy={busy || undefined} onClick={tryPay}><span className="ms">check_circle</span>{t("cart.pay")}<span className="cart__pay-sum">{money(due)}</span></button></div>
+            {!narrow && <div className="cart__pay">{payBtn}</div>}
           </footer>
         </div>
       </Modal>

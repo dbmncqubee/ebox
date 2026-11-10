@@ -12,6 +12,7 @@
   .doc-head__pick { @apply min-w-52 flex-1; }
   .doc-head__wide { @apply basis-full; }
   .doc-find { @apply relative; }
+  .doc-find__label { @apply mb-1.5; }
   .doc-items { @apply grid gap-3; }
   .doc-items__foot { @apply flex flex-wrap items-center justify-end gap-3 border-t pt-3 edge; }
   .doc-items__foot .doc-total { @apply mr-0; }

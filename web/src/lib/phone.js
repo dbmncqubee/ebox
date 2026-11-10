@@ -6,6 +6,10 @@ const mq = typeof window !== "undefined" ? window.matchMedia?.("(max-width: 639.
 const subscribe = (cb) => { mq?.addEventListener?.("change", cb); return () => mq?.removeEventListener?.("change", cb); };
 const isPhone = () => !!mq?.matches;
 export const usePhone = () => useSyncExternalStore(subscribe, isPhone, () => false);
+// вузько (до 768px, «md» у Tailwind): кошик — однією колонкою, «Оплатити» — панеллю внизу вікна
+const mqNarrow = typeof window !== "undefined" ? window.matchMedia?.("(max-width: 767.98px)") : null;
+const subNarrow = (cb) => { mqNarrow?.addEventListener?.("change", cb); return () => mqNarrow?.removeEventListener?.("change", cb); };
+export const useNarrow = () => useSyncExternalStore(subNarrow, () => !!mqNarrow?.matches, () => false);
 
 // кнопка розділів у шапці сторінки (StoreLayout → Toolbar) відкриває вікно розділів (Sidebar.jsx → MobileNav)
 export const SECTIONS_EVENT = "ebox:sections";

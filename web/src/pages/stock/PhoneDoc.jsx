@@ -313,7 +313,7 @@ export function PhoneDoc({ open, kind, data, ctx, storeId, uid, tick, onClose, o
           onClose={() => setSheet(null)} onPost={submit} />
       )}
       {hasCamera && (
-        <CameraScanner open={camera} onClose={() => setCamera(false)} onCode={(code) => scan(code, true)}>
+        <CameraScanner open={camera} repeat onClose={() => setCamera(false)} onCode={(code) => scan(code, true)}>
           {camLog.length > 0 && (
             <div className="pdoc-cam">
               <ul>{camLog.map((x, i) => <li key={i}><span>{x.name}</span><b>+1 → {fmtQty(x.qty)} {x.unit}</b></li>)}</ul>

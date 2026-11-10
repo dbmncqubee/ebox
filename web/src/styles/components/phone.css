@@ -156,21 +156,34 @@
     .page-scroll:has(~ .sell-bar) { padding-bottom: calc(4rem + var(--gutter) + env(safe-area-inset-bottom)); }
   }
 
-  /* Кошик на телефоні: усе гортається одним списком, а сума й «Оплатити» — завжди внизу екрана */
+  /* Кошик на телефоні (як у POS-програмах — Square, Loyverse, Poster): одна стрічка, що гортається — товари, разом,
+     покупець, спосіб оплати великими плитками, готівка; «Оплатити · сума» — окрема панель унизу вікна (CartModal → footer),
+     завжди видна й нічого не закриває */
   @variant max-md {
-    .modal--cart .cart__items, .modal--cart .cart__foot { @apply overflow-visible; }
-    /* вікно на весь екран: чек і оплата заповнюють висоту, «Оплатити» — завжди в самому низу, навіть коли товарів мало */
-    .modal--cart .cart__grid { @apply flex flex-1 flex-col; }
-    .modal--cart .cart__foot { @apply flex flex-1 flex-col; }
-    .modal--cart .cart__pay { @apply mt-auto; }
-    /* способи оплати — великі плитки */
-    .modal--cart .cart__foot > .segmented .segmented__option > span { @apply h-12 text-base; }
-    .modal--cart .cart__pay {
-      @apply sticky bottom-0 z-10 -mx-(--pad) -mb-(--pad) border-t bg-white px-(--pad) pt-3 edge dark:bg-gray-800;
-      padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom));
-    }
-    /* поле, до якого гортає фокус (Отримано, телефон), не ховається під закріпленою кнопкою */
-    .modal--cart > .modal__panel > .modal__scroll { @apply pb-(--pad); scroll-padding-bottom: 6rem; }
+    /* не стискаються під висоту екрана (інакше товари налазили на оплату, а способи оплати сплющувались до смужки) — гортається вікно */
+    .modal--cart .cart__items, .modal--cart .cart__foot, .modal--cart .cart__foot > * { @apply shrink-0 overflow-visible; }
+    .modal--cart .cart__grid { @apply flex flex-col gap-0; }
+    .modal--cart .cart__foot { @apply flex flex-col gap-4 pt-5; }
+    /* рядок товару — щільніше: назва з хрестиком, під нею кількість, ціна й сума */
+    .modal--cart .cart-line { @apply gap-y-2 py-3; }
+    .modal--cart .cart-line__remove { @apply -mt-2 -mr-2; }
+    /* кількість · ціна · сума — в один ряд (поля нижчі й вужчі, палець усе одно влучає — 44px) */
+    .modal--cart .cart-line__bottom { @apply gap-2; }
+    .modal--cart .cart-line :is(.qty-stepper, .price-input) { @apply h-11; }
+    .modal--cart .cart-line .qty-stepper__btn { @apply w-10; }
+    .modal--cart .cart-line .qty-stepper__input { @apply w-9; }
+    .modal--cart .cart-line .price-input { @apply pr-2; & .price-input__field { @apply w-20 pl-2; } }
+    .modal--cart .cart-line__sum { @apply text-base font-semibold; }
+    /* «Разом» — головне число чека */
+    .modal--cart .cart__total { @apply text-lg font-semibold; & strong { @apply text-xl font-semibold; } }
+    /* способи оплати — три великі плитки: значок над підписом */
+    .modal--cart .cart__foot > .segmented { @apply gap-1.5 p-1.5; }
+    .modal--cart .cart__foot > .segmented .segmented__option > span { @apply h-16 flex-col gap-1 px-1 text-sm; & .ms { @apply text-2xl; } }
+    .modal--cart .cart__dock > .btn { @apply h-14 text-base; }
+    /* швидкі суми готівки — рівною сіткою 2 × 2 на всю ширину */
+    .modal--cart .cash-quick { @apply grid grid-cols-2; & .chip-btn { @apply h-12 w-full justify-center; } }
+    /* поле, до якого гортає фокус (Отримано, телефон), не ховається під краєм */
+    .modal--cart > .modal__panel > .modal__scroll { @apply pb-(--pad); scroll-padding-bottom: 1.5rem; }
   }
   .cart__pay-sum { @apply ml-auto nums md:hidden; }
 }

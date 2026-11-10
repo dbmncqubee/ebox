@@ -37,6 +37,8 @@
   /* швидкі суми готівки під «Отримано» — чіпи S 40px */
   .cash-quick { @apply mt-2 flex flex-wrap gap-2; & .chip-btn { @apply px-4 text-base; } }
   .cart__customer { @apply grid gap-4 border-t pt-4 edge; }
+  /* підпис над способами оплати — як підпис поля */
+  .cart__label { @apply -mb-2 text-sm/6 font-medium fg-soft; }
   /* Робочі столи кошика: рядок «таблеток» по центру над колонками, «+» — у тій самій плашці */
   .desks {
     @apply mx-auto flex max-w-full shrink-0 items-center gap-1 overflow-x-auto rounded-xl bg-gray-200/70 p-1 dark:bg-gray-950;

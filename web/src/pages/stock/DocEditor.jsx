@@ -207,7 +207,7 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
                   ), { sr: t("doc.remove_line") }),
                 ]} />
             )}
-            {!rows.length && <EmptyNote icon="barcode_scanner" box>{t("doc.no_lines")}</EmptyNote>}
+            {!rows.length && <EmptyNote icon="inventory_2" box>{t("doc.no_lines")}</EmptyNote>}
             {rows.length > 0 && seeCost && !blind && (
               <div className="doc-items__foot">
                 <span className="doc-total">{t("doc.total")}
@@ -308,9 +308,11 @@ function RowSearch({ storeId, whId, value, autofocus, canCreate, onChange, onPic
   const isCode = /^\d{4,}$/.test(value.trim());
   return (
     <div className="doc-find" ref={box}>
+      {/* підпис над полем — як «Дата», «Коментар»; значок — лупа (сканер на ПК просто «друкує» код у поле, окремого значка не треба) */}
+      <label className="field__label doc-find__label" htmlFor="doc-find">{t("doc.find_label")}</label>
       <div className="search">
-        <span className="ms search__icon" aria-hidden="true">{hasCamera ? "search" : "barcode_scanner"}</span>
-        <input className="search__input" data-find data-autofocus={autofocus || undefined} type="text" autoComplete="off" spellCheck="false" placeholder={t("doc.find_ph")} aria-label={t("doc.col_item")}
+        <span className="ms search__icon" aria-hidden="true">search</span>
+        <input className="search__input" id="doc-find" data-find data-autofocus={autofocus || undefined} type="text" autoComplete="off" spellCheck="false" placeholder={t("doc.find_ph")}
           value={value} onKeyDown={onKey}
           onChange={(e) => { onChange(e.target.value); findLater(e.target.value); }} />
         {hasCamera && (
@@ -318,7 +320,7 @@ function RowSearch({ storeId, whId, value, autofocus, canCreate, onChange, onPic
             onClick={() => { unlockSound(); setCamera(true); }}><span className="ms">barcode_scanner</span></button>
         )}
       </div>
-      {hasCamera && <CameraScanner open={camera} onClose={() => setCamera(false)} onCode={onCamera} />}
+      {hasCamera && <CameraScanner open={camera} repeat onClose={() => setCamera(false)} onCode={onCamera} />}
       {found && (
         <FindResults found={found} active={active} onLost={close} onPick={(p) => pick(p, false)}>
           {!found.length && !canCreate && <EmptyNote as="li">{t("search.nothing")}</EmptyNote>}
