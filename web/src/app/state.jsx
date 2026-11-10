@@ -96,7 +96,7 @@ export function AppProvider({ children }) {
   const [netOk, setNetOk] = useState(true);
   useEffect(() => {
     let shown = false, timer = null;
-    // програма для ПК з касою без зв'язку: про зв'язок повідомляє вона сама (OfflineNotice) — тут не дублюємо
+    // програма для ПК з касою без зв'язку: про зв'язок каже лише кнопка в панелі (NetChip) — повідомлень немає
     const deskOff = typeof window !== "undefined" && !!window.eboxDesktop?.offline;
     const offChange = onNetChange((ok) => {
       setNetOk(ok);
