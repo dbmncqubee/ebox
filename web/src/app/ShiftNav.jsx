@@ -49,23 +49,22 @@ export function ShiftNav({ store }) {
   const closeShift = () => { setOpen(false); confirm({ title: t("prro.close_shift"), text: t("prro.close_confirm"), okLabel: t("prro.close_shift"), icon: "lock",
     onOk: () => { closeConfirm(); act("shift/close"); } }); };
   const xReport = async () => { setOpen(false); const d = await api.get(`${base}/totals`); setTotals(d.ok ? d : { error: d.error }); };
-  const test = p.testing && <span className="shift-nav__test" title={t("prro.test_banner_short")}>{t("prro.test_short")}</span>;
 
   return (
     <div className="shift-nav" ref={box}>
       {state === "closed" ? (
         can.shift && (
-          <button type="button" className="btn btn--primary shift-nav__open" data-ro-hide disabled={busy} title={t("prro.open_shift")} onClick={() => act("shift/open")}>
-            <span className="ms">lock_open</span><span className="nav-item__label">{t("prro.open_shift")}</span>{test}
+          <button type="button" className="nav-item shift-nav__btn shift-nav__btn--closed" data-ro-hide disabled={busy}
+            title={p.testing ? `${t("prro.open_shift")} · ${t("prro.test_banner_short")}` : t("prro.open_shift")} onClick={() => act("shift/open")}>
+            <span className="shift-nav__dot" aria-hidden="true"></span><span className="nav-item__label">{t("prro.open_shift")}</span>
           </button>
         )
       ) : (
         <>
           <button type="button" className={`nav-item shift-nav__btn shift-nav__btn--${state}${open ? " is-open" : ""}${p.testing ? " is-test" : ""}`} aria-haspopup="menu" aria-expanded={open}
-            disabled={busy} title={state === "stale" ? t("prro.stale") : t("prro.bar_open", { time: sh.opened, name: sh.opened_by || "—" })} onClick={() => setOpen(!open)}>
+            disabled={busy} title={(state === "stale" ? t("prro.stale") : t("prro.bar_open", { time: sh.opened, name: sh.opened_by || "—" })) + (p.testing ? ` · ${t("prro.test_banner_short")}` : "")} onClick={() => setOpen(!open)}>
             <span className="shift-nav__dot" aria-hidden="true"></span>
             <span className="nav-item__label">{state === "stale" ? t("prro.stale_short") : t("prro.bar_open_short")}</span>
-            {test}
             <span className="ms shift-nav__chev">{open ? "expand_more" : "expand_less"}</span>
           </button>
           {open && (
@@ -73,8 +72,12 @@ export function ShiftNav({ store }) {
               <div className="shift-nav__head">
                 <b className="title-sm">{state === "stale" ? t("prro.stale") : t("prro.bar_open_short")}</b>
                 <span className="text-xs fg-muted">{t("prro.bar_open", { time: sh.opened, name: sh.opened_by || "—" })}</span>
-                {drawer && <span className="shift-nav__cash"><span>{t("prro.in_drawer_title")}</span><b>{drawer}</b></span>}
               </div>
+              {drawer && (
+                <div className="shift-nav__cash">
+                  <span className="ms">account_balance_wallet</span><span className="shift-nav__cash-label">{t("prro.in_drawer_title")}</span><b>{drawer}</b>
+                </div>
+              )}
               {can.service_cash && state === "open" && (
                 <button type="button" role="menuitem" className="shift-nav__item" data-modal-open="prro-cash-modal" onClick={() => { setOpen(false); setCash(true); }}>
                   <span className="ms">payments</span>{t("prro.cash_menu")}

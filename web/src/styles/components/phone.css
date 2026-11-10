@@ -67,17 +67,18 @@
       & > .btn { @apply min-w-0 flex-1 basis-auto; }
       & > .btn--danger { @apply mr-0; }
     }
-    /* кнопки форми в кінці вкладки (Профіль, Пароль) — закріплені внизу екрана, як підвал вікна товару (.modal__footer):
-       суцільний фон до самого краю, лінія зверху. Нижній відступ вікна = --pad + смужка «додому» — панель опускаємо рівно на
-       стільки ж (bottom і margin), інакше під нею лишалася щілина, крізь яку просвічували поля */
+    /* кнопки форми в кінці вкладки (Профіль, Пароль) — нерухомий підвал унизу екрана, як у вікні товару (.modal__footer):
+       під час прокрутки не рухається взагалі, фон суцільний до самого краю, лінія зверху. Планшет — праворуч від вкладок (256) */
     .modal .modal__scroll .actions {
-      --act-b: calc(var(--pad) + env(safe-area-inset-bottom));
-      @apply sticky z-10 -mx-(--pad) border-t bg-gray-100 px-(--pad) pt-3 edge dark:bg-gray-900;
-      bottom: calc(-1 * var(--act-b));
-      margin-bottom: calc(-1 * var(--act-b));
-      padding-bottom: var(--act-b);
+      @apply fixed inset-x-0 bottom-0 z-20 border-t bg-gray-100 pt-3 edge dark:bg-gray-900;
+      padding-left: calc(var(--pad) + env(safe-area-inset-left));
+      padding-right: calc(var(--pad) + env(safe-area-inset-right));
+      padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom));
       & > .btn { @apply flex-1; }
+      @variant md { .modal--side & { left: 16rem; } }
     }
+    /* вміст не ховається під підвалом: знизу місце на його висоту (12 + 48 + --pad + смужка «додому») і ще --pad */
+    dialog.modal .modal__scroll:has(.actions) { padding-bottom: calc(3.75rem + 2 * var(--pad) + env(safe-area-inset-bottom)); }
   }
   @keyframes sheet-in { from { transform: translateY(100%); } }
   @keyframes sheet-out { to { transform: translateY(100%); } }
@@ -288,7 +289,7 @@
 
 @layer components {
   /* чек на телефоні: превʼю без власної прокрутки й вужчих полів — гортається все вікно, лише вгору-вниз */
-  @variant max-sm { .receipt-stage { @apply max-h-none overflow-visible p-3; } }
+  @variant max-sm { .receipt-stage { @apply p-3; } }
 }
 
 @layer components {

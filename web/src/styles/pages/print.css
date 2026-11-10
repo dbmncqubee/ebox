@@ -142,7 +142,8 @@
 
   /* Превью чека */
   /* вбік не гортається: ширину стрічки підганяє Receipt.jsx (zoom), гортається лише вгору-вниз */
-  .receipt-stage { @apply flex max-h-[min(62vh,--spacing(160))] justify-center overflow-x-hidden overflow-y-auto overscroll-contain inset-box p-6; }
+  /* чек — без власної прокрутки: гортається все вікно, повзунок — біля правого краю вікна, а не всередині чека */
+  .receipt-stage { @apply flex justify-center inset-box p-6; }
   /* стрічка — рівно посередині превʼю (m-auto у flex: і коли вона нижча, і коли вища за вікно — не обрізається) */
   .receipt-paper { @apply m-auto h-fit shrink-0 shadow-lg; zoom: 1.3; }
 }

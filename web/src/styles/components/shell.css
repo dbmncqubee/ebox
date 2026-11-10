@@ -313,23 +313,27 @@
 /* Зміна каси в бічній панелі (app/ShiftNav.jsx): кнопка «Відкрити зміну» або пункт відкритої зміни зі списком дій над ним */
 @layer components {
   .shift-nav { @apply relative w-full; }
-  .shift-nav__open { @apply w-full justify-start gap-x-3 px-3; & .nav-item__label { @apply min-w-0 flex-1 truncate text-left whitespace-nowrap; } }
-  .shift-nav__btn { @apply w-full gap-x-2; & .nav-item__label { @apply min-w-0 flex-1 truncate text-left whitespace-nowrap; } }
+  .shift-nav__btn { @apply w-full gap-x-3; & .nav-item__label { @apply min-w-0 flex-1 truncate text-left whitespace-nowrap; } }
   /* пункт відкритої зміни — такий самий, як «Допомога» й «Налаштування» (сірий текст, сірий фон при наведенні);
      відкритий список — той самий сірий фон, без зеленої плашки */
   .nav-item.shift-nav__btn.is-open { @apply bg-gray-900/[0.06] text-gray-900 dark:bg-white/5 dark:text-white; }
-  /* крапка стану — по центру місця під значок (20px), як значки інших пунктів: зелена — бойовий режим, бурштинова — тестовий */
-  .shift-nav__dot { @apply mx-1 size-3 shrink-0 rounded-full bg-clay-500 ring-4 ring-clay-500/15; }
+  /* крапка стану — по центру місця під значок (20px), як значки інших пунктів: зміни немає — червона;
+     відкрита — зелена (бойовий режим) або бурштинова (тестовий); таблички «ТЕСТ» немає — режим у підказці */
+  .shift-nav__dot { @apply mx-1.5 size-3 shrink-0 rounded-full bg-clay-500 ring-4 ring-clay-500/15; }
   .shift-nav__btn.is-test .shift-nav__dot { @apply bg-amber-500 ring-amber-500/20; }
+  .shift-nav__btn--closed .shift-nav__dot { @apply bg-red-500 ring-red-500/15; }
   .nav-item.shift-nav__btn--stale { @apply fg-danger hover:text-red-700 dark:hover:text-red-300; & .shift-nav__dot { @apply bg-red-500 ring-red-500/15; } }
   .shift-nav__chev { @apply ico shrink-0; }
-  .shift-nav__test { @apply badge-base h-5 shrink-0 px-1 text-[11px] tone-amber; }
-  .shift-nav__open .shift-nav__test { @apply bg-white/20 text-white inset-ring-white/30; }
   /* список дій — над кнопкою, рівно її ширини (розгорнута панель); у згорнутій — праворуч від значка, 288px */
   .shift-nav__menu { @apply absolute bottom-full left-0 z-50 mb-3 grid w-full gap-1 p-2; }
-  .shift-nav__head { @apply grid gap-1 px-3 pt-2 pb-3; }
-  .shift-nav__cash { @apply mt-2 flex items-baseline justify-between gap-3 rounded-xl inset-box px-3 py-2;
-    & span { @apply text-xs fg-muted; } & b { @apply text-lg font-semibold whitespace-nowrap nums fg; } }
+  .shift-nav__head { @apply grid gap-1 px-3 pt-2 pb-1; }
+  /* готівка в касі — рядок 48 у ритмі пунктів: значок, підпис, сума праворуч; лінія під ним відділяє дії */
+  .shift-nav__cash {
+    @apply mb-1 flex h-12 items-center gap-x-3 border-b px-3 pb-1 edge;
+    & > .ms { @apply ico; }
+    & b { @apply ml-auto text-base font-semibold whitespace-nowrap nums fg; }
+  }
+  .shift-nav__cash-label { @apply min-w-0 truncate text-base fg-soft; }
   .shift-nav__item {
     @apply flex h-12 w-full cursor-pointer items-center gap-x-3 rounded-xl px-3 text-left text-base font-medium whitespace-nowrap fg-soft hover-tint focus-ring;
     & .ms { @apply ico; }
@@ -340,8 +344,7 @@
   @variant md {
     html:is([data-sidebar="collapsed"], [data-rail]) {
       & .shift-nav { @apply flex justify-center; }
-      & .shift-nav__open { @apply size-12 justify-center p-0; }
-      & .shift-nav__test, & .shift-nav__chev { @apply hidden; }
+      & .shift-nav__chev { @apply hidden; }
       & .shift-nav__menu { @apply top-auto bottom-0 left-full mb-0 ml-3 w-72; }
     }
   }
