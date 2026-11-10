@@ -85,6 +85,9 @@
   }
   .place-menu__label { @apply grid min-w-0 flex-1; & > :first-child, & { @apply truncate; } & small { @apply truncate text-xs font-normal fg-muted; } }
   .place-menu__check.ms { @apply shrink-0 text-xl fg-accent; }
+  /* рядок із шестернею «Налаштувати»: шестерня 40 усередині рядка 48 праворуч, галочка — лівіше від неї */
+  .place-menu__row { @apply relative; & > .place-menu__item { @apply pr-12; } }
+  .place-menu__gear { @apply absolute top-1 right-1 size-10 rounded-lg focus-visible:-outline-offset-2; & .ms { @apply text-xl; } }
   .place-menu__none { @apply px-3 py-2 text-sm fg-muted; }
   .place-menu--inline { @apply border-t p-2 edge; & .place-menu__list { @apply max-h-[min(24rem,45dvh)]; } }
 
@@ -201,6 +204,10 @@
   .page-toolbar > :is(.search, .search-group) { @apply order-last basis-full; }
   /* пошук із кнопкою фільтрів праворуч поруч — один блок, поле тягнеться */
   .search-group { @apply flex min-w-0 items-center gap-3; & > .search { @apply min-w-0 flex-1; } & > .icon-btn { @apply shrink-0; } }
+  /* фільтри — значок 48 усередині поля пошуку праворуч, на всіх пристроях однаково (як на телефоні) */
+  :is(.ptoolbar__search, .search-group):has(> .filters-btn) { @apply relative;
+    & > .search { @apply pr-12; }
+    & > .filters-btn { @apply absolute top-0 right-0 size-12; } }
   @container toolbar (width >= 26rem) {
     /* Кнопки панелі ніколи не переносяться й не міняють місця — звужується лише поле пошуку (до 6rem) */
     .page-toolbar:has(> :is(.search, .search-group)) { @apply flex-nowrap; }

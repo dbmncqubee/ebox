@@ -292,7 +292,7 @@ export default function Products() {
                   </button>
                 </div>
               ) : undefined} />
-            {/* фільтри й сортування: категорія, назва, ціна, дата додавання */}
+            {/* фільтри й сортування: категорія, назва, ціна, дата додавання — значком усередині поля пошуку (усі пристрої) */}
             <button type="button" className={`icon-btn filters-btn${filterCount(filters) ? " is-on" : ""}`} data-filters-open
               aria-label={t("flt.title")} title={t("flt.title")} onClick={() => { cats.load(); setFiltersOpen(true); }}>
               <span className="ms">tune</span>{filterCount(filters) > 0 && <span className="filters-btn__badge">{filterCount(filters)}</span>}</button>

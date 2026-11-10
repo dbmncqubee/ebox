@@ -1,8 +1,8 @@
 // Склади — спільні для мережі магазинів, тож це окремий розділ кабінету (як «Магазини»): кожен склад — один раз.
 // До складу можна підключити кілька магазинів мережі, а в магазину може бути кілька складів (основний — той, з якого продають).
 // Зміни йдуть через магазин тієї ж мережі (via), де в користувача є право керувати складами.
-import { useOutletContext } from "react-router-dom";
-import { useState } from "react";
+import { useOutletContext, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
 import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { useApp } from "../../app/state.jsx";
@@ -15,7 +15,15 @@ export default function Warehouses() {
   const { warehouses: data, reloadWarehouses } = useOutletContext();
   const [edit, setEdit] = useState(null);
   const [find, setFind] = useState("");
+  const [q, setQ] = useSearchParams();
   useTitle(t("wh.title"));
+  useEffect(() => {
+    if (!data || !q.get("edit")) return;
+    const w = data.warehouses.find((x) => String(x.id) === q.get("edit") && x.manage_via);
+    if (w) setEdit({ w });
+    q.delete("edit");
+    setQ(q, { replace: true });
+  }, [data, q]); // eslint-disable-line
   if (!data) return null;
   const nets = data.networks;
   const manageable = nets.filter((n) => n.manage_via);

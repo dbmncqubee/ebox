@@ -62,7 +62,7 @@ export default function Stores() {
   useTitle(t("nav.stores"));
   const load = useCallback(async () => {
     const d = await api.get("/api/stores");
-    if (d.ok) { setData(d); setStores?.(d.stores.map((s) => ({ id: s.id, name: s.name }))); }   // і дерево в бічній панелі
+    if (d.ok) { setData(d); setStores?.(d.stores.map((s) => ({ id: s.id, name: s.name, owner: !!s.is_owner }))); }   // і дерево в бічній панелі
     return d;
   }, [setStores]);
   useEffect(() => { load(); }, [load]);
@@ -74,7 +74,7 @@ export default function Stores() {
     if (st) setEdit({ store: st, tab: q.get("tab") || "main" });
     q.delete("settings"); q.delete("tab");
     setQ(q, { replace: true });
-  }, [data]); // eslint-disable-line
+  }, [data, q]); // eslint-disable-line
   const ms = me?.billing;
   return (
     <>

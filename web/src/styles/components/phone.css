@@ -329,10 +329,6 @@
     .appbar__more { @apply inline-flex size-12 shrink-0 text-gray-600 dark:text-gray-300; }
     /* вигляд товарів (таблиця / картки) — прямо в шапці, двома кнопками-значками (без підписів) */
     .ptoolbar__end > .segmented--icons { @apply h-12 p-1; & .segmented__option > span { @apply h-10 w-10 px-0; & .ms { @apply text-[1.375rem]; } } }
-    /* фільтри — всередині поля пошуку праворуч (поле на всю ширину) */
-    :is(.ptoolbar__search, .search-group) { @apply relative;
-      & > .search { @apply pr-12; }
-      & > .icon-btn { @apply absolute top-0 right-0 size-12; } }
     .toolbar-sticky, .toolbar-sticky.toolbar-sticky--stack { @apply flex-row flex-wrap items-center gap-3; }
     .toolbar-sticky :is(.page-toolbar, .ptoolbar, .toolbar__end, .ptoolbar__end) { display: contents; }
     /* порожні місця, що тримають колонки сітки на ПК, — геть */

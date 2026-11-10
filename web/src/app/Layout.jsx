@@ -16,7 +16,7 @@ export default function Layout() {
   const [warehouses, setWarehouses] = useState(null);   // склади всіх мереж: {networks, warehouses}
   const loadStores = useCallback(async () => {
     const d = await api.get("/api/stores");
-    if (d.ok) setStores(d.stores.map((s) => ({ id: s.id, name: s.name })));
+    if (d.ok) setStores(d.stores.map((s) => ({ id: s.id, name: s.name, owner: !!s.is_owner })));
   }, []);
   const reloadWarehouses = useCallback(async () => {
     const d = await api.get("/api/warehouses");

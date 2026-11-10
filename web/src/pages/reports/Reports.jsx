@@ -94,10 +94,10 @@ export default function Reports() {
           {data.can_returns && <button type="button" className="btn btn--primary" data-modal-open="return-modal" title={t("ret.button")} onClick={() => setRet(true)}><span className="ms">assignment_return</span>{t("ret.button")}</button>}
           {data.can_reports && (
             <>
-              {/* пошук і фільтри поруч праворуч — одним блоком */}
+              {/* пошук, фільтри — значком усередині поля праворуч */}
               <div className="search-group">
                 <SearchBox inputRef={search} placeholder={t("reports.search")} onEnter={onEnter} onEscape={() => false} />
-                <button type="button" className={`icon-btn${period === "custom" || (period !== "today" && !q) ? " is-active" : ""}`}
+                <button type="button" className={`icon-btn filters-btn${period === "custom" || (period !== "today" && !q) ? " is-on" : ""}`}
                   aria-label={t("reports.filters")} title={t("reports.filters")} onClick={() => setFilters(true)}><span className="ms">tune</span></button>
               </div>
             </>

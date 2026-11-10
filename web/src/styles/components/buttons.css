@@ -59,7 +59,9 @@
   }
 
   /* Лічильник на кнопці (кошик) */
-  .filters-btn { @apply relative; &.is-on { @apply text-clay-700 dark:text-clay-400; } }
+  /* «Фільтри» — значок усередині поля пошуку праворуч (shell.css), однаково на телефоні, планшеті й ПК;
+     діють фільтри — значок зелений і лічильник у куті */
+  .filters-btn { @apply relative text-gray-500 dark:text-gray-400; & > .ms { @apply text-2xl; } &.is-on { @apply fg-accent; } & > .filters-btn__badge { @apply top-0.5 right-0.5; } }
   .cart-btn__badge, .badge, .filters-btn__badge {
     @apply pointer-events-none absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full px-1;
     @apply bg-clay-600 text-xs/5 font-medium text-white nums ring-2 ring-white;

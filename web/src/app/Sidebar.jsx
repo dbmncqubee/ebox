@@ -1,6 +1,6 @@
 // Бічна панель кабінету: перемикач магазину чи складу, розділи відкритого місця, підписка, допомога, налаштування.
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useApp } from "./state.jsx";
 import { t } from "../lib/i18n.js";
 import { Brand, Modal, Progress } from "../ui/index.js";
@@ -62,7 +62,7 @@ function usePlaces({ store, stores, warehouses }) {
   const manyNets = (warehouses?.networks?.length || 0) > 1;
   const curWh = !cur && whId ? whs.find((w) => w.id === whId) || null : null;
   const shops = [...(stores || [])];
-  if (cur && !shops.some((x) => x.id === cur.id)) shops.unshift({ id: cur.id, name: cur.name });
+  if (cur && !shops.some((x) => x.id === cur.id)) shops.unshift({ id: cur.id, name: cur.name, owner: !!store?.is_owner });
   const title = cur?.name || curWh?.name || t("nav.pick_place");
   const sub = cur ? [t("nav.place_store"), cur.address].filter(Boolean).join(" · ")
     : curWh ? [t("nav.place_wh"), manyNets ? curWh.network_name : curWh.address].filter(Boolean).join(" · ")
@@ -70,13 +70,23 @@ function usePlaces({ store, stores, warehouses }) {
   return { path, cur, curWh, shops, whs, hasWh, manyNets, title, sub, icon: curWh ? "warehouse" : "storefront" };
 }
 
-function PlaceMenuItem({ to, icon, label, sub, active, onGo }) {
-  return (
+// рядок списку: перехід у місце; праворуч — галочка (де ми зараз) і шестерня «Налаштувати» (якщо є право)
+function PlaceMenuItem({ to, icon, label, sub, active, onGo, settings, settingsLabel }) {
+  const nav = useNavigate();
+  const item = (
     <Link to={to} className={`place-menu__item${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined} onClick={onGo}>
       <span className="ms">{icon}</span>
       <span className="place-menu__label">{label}{sub && <small>{sub}</small>}</span>
       {active && <span className="ms place-menu__check">check</span>}
     </Link>
+  );
+  if (!settings) return item;
+  return (
+    <div className="place-menu__row">
+      {item}
+      <button type="button" className="icon-btn place-menu__gear" title={settingsLabel} aria-label={`${settingsLabel}: ${label}`}
+        onClick={() => { onGo?.(); nav(settings); }}><span className="ms">settings</span></button>
+    </div>
   );
 }
 
@@ -99,13 +109,15 @@ function PlaceMenu({ places, onGo, autoFocus }) {
       )}
       <div className="place-menu__list">
         <p className="place-menu__group">{t("nav.stores")}</p>
-        {shopItems.map((x) => <PlaceMenuItem key={`s${x.id}`} to={`/stores/${x.id}`} icon="store" label={x.name} sub={x.address} active={cur?.id === x.id} onGo={onGo} />)}
+        {shopItems.map((x) => <PlaceMenuItem key={`s${x.id}`} to={`/stores/${x.id}`} icon="store" label={x.name} sub={x.address} active={cur?.id === x.id} onGo={onGo}
+          settings={x.owner ? `/stores?settings=${x.id}` : null} settingsLabel={t("nav.store_settings")} />)}
         {!shopItems.length && <p className="place-menu__none">{t("search.nothing")}</p>}
         <PlaceMenuItem to="/stores" icon="storefront" label={t("nav.all_stores")} active={path === "/stores"} onGo={onGo} />
         {hasWh && <>
           <p className="place-menu__group">{t("nav.warehouses")}</p>
           {whItems.map((w) => <PlaceMenuItem key={`w${w.id}`} to={`/warehouses/${w.id}`} icon="warehouse" label={w.name}
-            sub={manyNets ? w.network_name : w.address} active={curWh?.id === w.id} onGo={onGo} />)}
+            sub={manyNets ? w.network_name : w.address} active={curWh?.id === w.id} onGo={onGo}
+            settings={w.manage_via ? `/warehouses?edit=${w.id}` : null} settingsLabel={t("nav.wh_settings")} />)}
           {!whItems.length && <p className="place-menu__none">{t("search.nothing")}</p>}
           <PlaceMenuItem to="/warehouses" icon="warehouse" label={t("nav.all_warehouses")} active={path === "/warehouses"} onGo={onGo} />
         </>}

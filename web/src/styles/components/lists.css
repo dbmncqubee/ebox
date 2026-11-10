@@ -79,7 +79,7 @@
   .link-chip { @apply gap-2 px-3;
     & > .ms { @apply fg-accent; }
     &[hidden] { @apply hidden; }
-    &.is-none { @apply bg-amber-50 text-amber-800 dark:bg-amber-400/10 dark:text-amber-200; & > .ms { @apply text-amber-600; } } }
+    &.is-none { @apply text-amber-700 dark:text-amber-300; & > .ms { @apply text-amber-600 dark:text-amber-400; } } }
   .link-chip__term { @apply inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-clay-50 text-clay-700 dark:bg-clay-500/15 dark:text-clay-300;
     & .ms { @apply text-base; }
     &[hidden] { @apply hidden; }

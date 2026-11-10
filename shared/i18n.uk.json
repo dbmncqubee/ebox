@@ -307,6 +307,8 @@
 "nav.pick_place": "Оберіть магазин або склад",
 "nav.switch_place": "Змінити магазин або склад",
 "nav.find_place": "Знайти магазин або склад",
+"nav.store_settings": "Налаштувати магазин",
+"nav.wh_settings": "Налаштувати склад",
 "nav.place_store": "Магазин",
 "nav.place_wh": "Склад",
 "sell.empty_hint": "Скануйте або додайте зі списку",
