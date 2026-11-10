@@ -174,11 +174,48 @@ function SheetItem({ to, icon, label, sub, active, onClick }) {
   );
 }
 
+// Вибір магазину чи складу в меню телефона: рядок «де ми зараз ▾»; розгорнуто — список, що гортається сам (скільки б їх не було),
+// понад 6 — ще й пошук угорі; унизу — «Усі магазини» / «Усі склади»
+const SEARCH_FROM = 7;
+function PlacePicker({ open, onToggle, icon, itemIcon, title, hint, search, items, all, onGo }) {
+  const [q, setQ] = useState("");
+  useEffect(() => { if (!open) setQ(""); }, [open]);
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const list = words.length ? items.filter((x) => { const s = `${x.name} ${x.sub}`.toLowerCase(); return words.every((w) => s.includes(w)); }) : items;
+  return (
+    <div className="mnav-sheet__group">
+      <button type="button" className="mnav-sheet__item" aria-expanded={open} onClick={onToggle}>
+        <span className="ms">{icon}</span>
+        <span className="mnav-sheet__label">{title}<small>{hint}</small></span>
+        <span className="ms mnav-sheet__chev">{open ? "expand_less" : "expand_more"}</span>
+      </button>
+      {open && (
+        <>
+          {items.length >= SEARCH_FROM && (
+            <div className="mnav-sheet__search">
+              <div className="search">
+                <span className="ms search__icon" aria-hidden="true">search</span>
+                <input className="search__input" type="search" inputMode="search" enterKeyHint="search" autoComplete="off" spellCheck="false"
+                  placeholder={search} aria-label={search} value={q} onChange={(e) => setQ(e.target.value)} />
+              </div>
+            </div>
+          )}
+          <div className="mnav-sheet__list">
+            {list.map((x) => <SheetItem key={x.id} to={x.to} icon={itemIcon} label={x.name} sub={x.sub} active={x.on} onClick={onGo} />)}
+            {!list.length && <p className="mnav-sheet__none">{t("search.nothing")}</p>}
+          </div>
+          <SheetItem to={all.to} icon={icon} label={all.label} active={all.on} onClick={onGo} />
+        </>
+      )}
+    </div>
+  );
+}
+
 export function MobileNav({ store, stores, warehouses }) {
   const { openModal } = useApp();
   const loc = useLocation();
   const [open, setOpen] = useState(false);
-  const [pick, setPick] = useState(null);           // список магазинів і складів розгорнуто (null — як заведено: див. listOpen)
+  const [pick, setPick] = useState(null);           // який список розгорнуто: "stores" / "wh" / "" (null — як заведено, див. shown)
   useEffect(() => {
     const on = () => { setPick(null); setOpen(true); };
     window.addEventListener(SECTIONS_EVENT, on);
@@ -202,37 +239,26 @@ export function MobileNav({ store, stores, warehouses }) {
     { key: "stores", to: "/stores", icon: "storefront", label: t("nav.stores"), on: path === "/stores", show: true },
     { key: "wh", to: "/warehouses", icon: "warehouse", label: t("nav.warehouses"), on: path.startsWith("/warehouses"), show: hasWh },
   ];
-  // угорі — де ми зараз (магазин / склад); розгорнути — будь-який магазин і будь-який склад, з будь-якої сторінки
+  // два окремі пункти: «Магазин» (будь-який магазин) і «Склад» (будь-який склад) — з будь-якої сторінки; відкритий один за раз
   const whList = hasWh ? warehouses.warehouses || [] : [];
   const curWh = !store && whId ? whList.find((w) => w.id === whId) : null;
-  const here = store ? { icon: "storefront", name: store.store.name } : curWh ? { icon: "warehouse", name: curWh.name } : null;
-  const listOpen = pick ?? !here;                   // ні магазину, ні складу (сторінка «Магазини») — список одразу розгорнутий
+  // за замовчуванням відкрито список тієї сторінки-переліку, де ми є («Магазини» / «Склади»), інакше — нічого
+  const shown = pick ?? (path === "/stores" ? "stores" : path === "/warehouses" ? "wh" : "");
+  const toggle = (key) => setPick(shown === key ? "" : key);
   const go = (fn) => () => { close(); fn(); };
   return (
     <Modal open={open} onClose={close} className="modal--sheet mnav-sheet" title={t("nav.menu")}>
       <SubChip />
-      <div className="mnav-sheet__group">
-        <button type="button" className="mnav-sheet__item" aria-expanded={listOpen} onClick={() => setPick(!listOpen)}>
-          <span className="ms">{here?.icon || "storefront"}</span>
-          <span className="mnav-sheet__label">{here?.name || t("nav.pick_place")}<small>{t(hasWh ? "nav.switch_place" : "nav.switch_store")}</small></span>
-          <span className="ms mnav-sheet__chev">{listOpen ? "expand_less" : "expand_more"}</span>
-        </button>
-        {listOpen && (
-          <>
-            {hasWh && <p className="mnav-sheet__head">{t("nav.stores")}</p>}
-            {(stores || []).map((s) => <SheetItem key={s.id} to={`/stores/${s.id}`} icon="store" label={s.name} active={store?.store.id === s.id} onClick={close} />)}
-            <SheetItem to="/stores" icon="storefront" label={t("nav.all_stores")} active={path === "/stores"} onClick={close} />
-            {hasWh && (
-              <>
-                <p className="mnav-sheet__head">{t("nav.warehouses")}</p>
-                {whList.map((w) => <SheetItem key={w.id} to={`/warehouses/${w.id}`} icon="warehouse" label={w.name} active={curWh?.id === w.id} onClick={close}
-                  sub={warehouses.networks.length > 1 ? w.network_name : ""} />)}
-                <SheetItem to="/warehouses" icon="warehouse" label={t("nav.all_warehouses")} active={path === "/warehouses"} onClick={close} />
-              </>
-            )}
-          </>
-        )}
-      </div>
+      <PlacePicker open={shown === "stores"} onToggle={() => toggle("stores")} icon="storefront" itemIcon="store"
+        title={store?.store.name || t("nav.pick_store")} hint={t("nav.switch_store")} search={t("nav.find_store")}
+        items={(stores || []).map((s) => ({ id: s.id, to: `/stores/${s.id}`, name: s.name, sub: s.address || "", on: store?.store.id === s.id }))}
+        all={{ to: "/stores", label: t("nav.all_stores"), on: path === "/stores" }} onGo={close} />
+      {hasWh && (
+        <PlacePicker open={shown === "wh"} onToggle={() => toggle("wh")} icon="warehouse" itemIcon="warehouse"
+          title={curWh?.name || t("nav.pick_warehouse")} hint={t("nav.switch_warehouse")} search={t("nav.find_warehouse")}
+          items={whList.map((w) => ({ id: w.id, to: `/warehouses/${w.id}`, name: w.name, sub: warehouses.networks.length > 1 ? w.network_name : w.address || "", on: curWh?.id === w.id }))}
+          all={{ to: "/warehouses", label: t("nav.all_warehouses"), on: path === "/warehouses" }} onGo={close} />
+      )}
       <div className="nav-tiles">
         {tiles.filter((x) => x.show).map((x) => <Tile key={x.key} to={x.to} icon={x.icon} label={x.label} active={x.on || (x.key === "wh" && !!whId && !store)} count={x.count} onClick={close} />)}
       </div>

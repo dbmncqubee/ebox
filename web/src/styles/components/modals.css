@@ -169,9 +169,11 @@
   .modal__title, .help__head { @apply text-base/6 font-semibold tracking-tight fg; }
   .modal__sub { @apply mt-0.5 text-sm fg-muted; }
   .modal__body, .tabs__panel, .ret-form { @apply grid min-w-0 grid-cols-1 gap-6; }
-  /* область прокрутки вікна (Modal у ui/Modal.jsx): усе між шапкою й кнопками */
+  /* область прокрутки вікна (Modal у ui/Modal.jsx): усе між шапкою й кнопками.
+     Рядки — на всю висоту вмісту (auto-rows-max): інакше блок у рамці (overflow: hidden — список товарів документа, таблиця)
+     стискався під висоту екрана й обрізався, а не гортався разом з вікном */
   .modal__scroll {
-    @apply grid min-h-0 flex-1 grid-cols-1 content-start gap-6 overflow-x-hidden overflow-y-auto overscroll-contain p-(--pad);
+    @apply grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start gap-6 overflow-x-hidden overflow-y-auto overscroll-contain p-(--pad);
     /* миша: місце під повзунок є завжди й входить у правий відступ — поля не стрибають між вкладками й стоять рівно над кнопками вікна */
     @media (hover: hover) and (pointer: fine) { scrollbar-gutter: stable; padding-right: calc(var(--pad) - 14px); }
   }

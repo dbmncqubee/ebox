@@ -38,7 +38,7 @@ router.get("/", async (req, res) => {
   const list = [...warehouses.values()].map((w) => {
     const net = nets.get(w.network_id);
     return { ...w, network_name: net.name, via: net.via, manage_via: net.manage_via };
-  }).sort((a, b) => a.name.localeCompare(b.name, "uk"));
+  }).sort((a, b) => a.name.localeCompare(b.name, "uk", { numeric: true }));
   res.json({ ok: true, networks: [...nets.values()], warehouses: list });
 });
 
