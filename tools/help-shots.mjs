@@ -597,6 +597,27 @@ async function main() {
     await s.point("[data-member-add]"); await s.shot("staff-1");
     await s.click("[data-member-add]", 1000);
     await s.point(s.pg.locator("#store-edit-modal").getByRole("button", { name: /Змінити|Права|Редагувати/ }).first()); await s.shot("staff-2");
+    // знижки: права Андрія → «Знижка в кошику» → своя межа 10%, 300 ₴ на чек
+    await s.click(s.pg.locator("#store-edit-modal").getByRole("button", { name: /Змінити|Права|Редагувати/ }).first(), 800);
+    const discSw = s.pg.locator("#member-modal .perm").filter({ hasText: "Знижка в кошику" }).locator("input");
+    if (!(await discSw.isChecked())) { await discSw.check({ force: true }); await s.pg.waitForTimeout(300); }
+    await s.click(s.pg.locator("#member-modal .mdisc .segmented__option").filter({ hasText: "Своя" }), 300);
+    await s.fill(s.pg.locator("#member-modal .mdisc__grid input").nth(0), "10");
+    await s.fill(s.pg.locator("#member-modal .mdisc__grid input").nth(1), "300");
+    await s.pg.locator("#member-modal .mdisc").scrollIntoViewIfNeeded();
+    await s.point(s.pg.locator("#member-modal .mdisc__grid input").nth(0)); await s.shot("disc-2");
+    await s.click("#member-modal [data-member-save]", 900);
+    // налаштування «Знижки»: 5% за замовчуванням, не дешевше закупівлі, «Мелена кава» — не більше 3%
+    await s.click(s.pg.locator("#store-edit-modal [data-tab='discount']"), 900);
+    await s.fill(s.pg.locator("#store-edit-modal .dtab__num input").first(), "5");
+    await s.pg.locator("#store-edit-modal .pref-row").filter({ hasText: "Не продавати дешевше закупівлі" }).click();
+    await s.click(s.pg.locator("#store-edit-modal .dtab__add .cs-btn"), 400);
+    await s.click(s.pg.locator("dialog[open] .cs-option").filter({ hasText: "Мелена кава" }).first(), 400);
+    await s.click(s.pg.locator("#store-edit-modal .dtab__mode .cs-btn").first(), 300);
+    await s.click(s.pg.locator("dialog[open] .cs-option").filter({ hasText: "Не більше" }).first(), 300);
+    await s.fill(s.pg.locator("#store-edit-modal .dtab__rule .dtab__num input").first(), "3");
+    await s.point(s.pg.locator("#store-edit-modal .modal__footer .btn--primary")); await s.shot("disc-1");
+    await s.click("#store-edit-modal .modal__footer .btn--primary", 900);
     // журнал дій: налаштування магазину → «Журнал»
     await s.click(s.pg.locator("#store-edit-modal [data-tab='logs']"), 900);
     await s.point(s.pg.locator("#store-edit-modal .log").nth(1)); await s.shot("log-1");
@@ -883,6 +904,18 @@ async function main() {
     await s.openCart();
     await s.click(s.pg.locator("#cart-modal").getByRole("button", { name: "Очистити" }), 300);
     await s.click('#cart-modal .desks__tab:has([data-desk="2"]) .desks__del', 300);
+    await s.click(s.pg.locator("#cart-modal").getByRole("button", { name: "Очистити" }), 400);
+    await s.pg.keyboard.press("Escape"); await s.pg.waitForTimeout(400);
+    // знижка в кошику: у рядку — % чи ₴; кнопка «Знижка» — на весь чек або категорію
+    await s.click(coffee, 400); await s.click(milk, 400);
+    await s.openCart();
+    await s.fill(s.pg.locator("#cart-modal [data-disc-for]").first(), "10");
+    await s.point(s.pg.locator("#cart-modal [data-disc-for]").first()); await s.shot("disc-3");
+    await s.click("#cart-modal .cart__disc-btn", 600);
+    await s.click(s.pg.locator("#cart-discount-modal .segmented__option").filter({ hasText: "Сума" }), 300);
+    await s.fill("#cart-discount-modal .price-input__field", "20");
+    await s.point("#cart-discount-modal .modal__footer .btn--primary"); await s.shot("disc-4");
+    await s.pg.keyboard.press("Escape"); await s.pg.waitForTimeout(400);
     await s.click(s.pg.locator("#cart-modal").getByRole("button", { name: "Очистити" }), 400);
 
     // 10. Клієнти й бонуси: клієнтка з бонусами (через API), бонусна програма, телефон у кошику
