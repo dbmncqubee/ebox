@@ -58,6 +58,9 @@
      Згорнута панель і планшет: лише значок 48. Список — спливає (fixed) під карткою / праворуч від значка;
      у меню телефона — розгортається під рядком (.place-menu--inline). Групи «Магазини» і «Склади», понад 6 — пошук. */
   .sidebar__places { @apply md:overflow-visible; }
+  /* панель і її списки гортаються (overflow) — рамка фокусу всередині кнопки, інакше її обрізає край панелі */
+  .sidebar :focus-visible { outline-offset: -2px; }
+  .place-switch__btn.is-open { @apply -outline-offset-2; }
   .sidebar__sections { @apply flex min-h-0 flex-col gap-y-3 overflow-x-hidden overflow-y-auto overscroll-contain; scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
   .place-switch { @apply relative shrink-0; }
   .place-switch__btn {
@@ -69,7 +72,7 @@
   .place-switch__chev.ms { @apply shrink-0 text-xl text-gray-400; }
   .place-switch--compact .place-switch__btn { @apply size-12 min-h-0 justify-center p-0 shadow-none outline-none hover:bg-transparent dark:bg-transparent;
     background: transparent;
-    & .place-switch__text, & .place-switch__chev { @apply hidden; } &.is-open > .tile { @apply outline-2 outline-clay-500; } }
+    & .place-switch__text, & .place-switch__chev { @apply hidden; } &.is-open > .tile { @apply outline-2 -outline-offset-2 outline-clay-500; } }
   .place-menu { @apply flex min-h-0 flex-col gap-1; }
   .place-menu.popover { @apply fixed z-50 w-80 p-2; }
   .place-menu__search { @apply shrink-0; }
