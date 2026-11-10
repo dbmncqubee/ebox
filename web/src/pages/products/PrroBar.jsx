@@ -76,9 +76,6 @@ export function PrroCashModal({ open, onClose, storeId, onDone }) {
               value={amount} onChange={(e) => setAmount(e.target.value)} />
             <span className="cash-amount__cur">₴</span>
           </div>
-          <div className="cash-quick">
-            {[100, 200, 500, 1000].map((v) => <button key={v} type="button" className="chip-btn" onClick={() => setAmount(String(v))}>{v} ₴</button>)}
-          </div>
         </Field>
         <button className="btn btn--primary btn--block" type="submit" disabled={busy}><span className="ms">{k.icon}</span><span>{k.label}</span></button>
       </div>

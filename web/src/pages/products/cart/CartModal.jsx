@@ -241,9 +241,6 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
   useEffect(() => { setTermId((terms.find((x) => x.default) || terms[0])?.id || null); }, [terms.map((x) => x.id).join()]); // eslint-disable-line
   const mixedOk = payment !== "mixed" || (num(mixed) > 0 && num(mixed) < due);
   const cashDiff = payment === "cash" && cash !== "" ? round2(num(cash) - due) : null;
-  // швидкі суми готівки: «Без решти» і найближчі купюри, більші за суму (300 → 500 → 1000)
-  const quickCash = due > 0 ? [...new Set([50, 100, 200, 500, 1000].map((b) => Math.ceil(due / b) * b))].filter((v) => v > due).sort((a, b) => a - b).slice(0, 3) : [];
-  const giveCash = (v) => { setCash(String(v)); cashRef.current?.focus({ preventScroll: true }); };
   const setStamps = (id, list) => setCart(lines.map((x) => (x.id === id ? { ...x, excise: list } : x)));
   const ready = lines.length > 0 && payment !== null && mixedOk && !(cashDiff !== null && cashDiff < 0) && !busy && stampsLeft === 0;
   // чого бракує для оплати: «Оплатити» не блідне (вимкнена кнопка не каже, що робити) — натиснули, і вона пояснює й показує поле
@@ -461,12 +458,6 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
               <label className="field__label" htmlFor="cart-cash">{t("cart.given")}</label>
               <input ref={cashRef} className="field__input" id="cart-cash" type="number" min="0" step="0.01" inputMode="decimal" placeholder="0.00"
                 value={cash} onChange={(e) => setCash(e.target.value)} onKeyDown={enter} />
-              {due > 0 && (
-                <div className="cash-quick">
-                  <button type="button" className={`chip-btn${cash !== "" && num(cash) === due ? " is-on" : ""}`} onClick={() => giveCash(due)}>{t("cart.exact")}</button>
-                  {quickCash.map((v) => <button key={v} type="button" className={`chip-btn${num(cash) === v ? " is-on" : ""}`} onClick={() => giveCash(v)}>{money(v)}</button>)}
-                </div>
-              )}
               <p className={`cart__change${cashDiff > 0 ? " is-big" : ""}${cashDiff !== null && cashDiff < 0 ? " is-short" : ""}`}>
                 {cashDiff !== null && !isNaN(cashDiff) ? t(cashDiff < 0 ? "cart.short" : "cart.change", { value: money(Math.abs(cashDiff)) }) : ""}</p>
             </div>

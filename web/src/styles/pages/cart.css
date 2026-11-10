@@ -34,8 +34,6 @@
   .cart__row--due { @apply text-base font-medium fg; & strong { @apply font-medium fg; } }
   .cart__total { @apply flex items-center justify-between gap-x-3 text-base font-medium fg; & strong { @apply font-medium nums; } }
   .cart__change { @apply text-sm font-medium text-green-600 empty:hidden dark:text-green-400; &.is-short { @apply fg-danger; } &.is-big { @apply text-xl font-semibold nums; } }
-  /* швидкі суми готівки під «Отримано» — чіпи S 40px */
-  .cash-quick { @apply mt-2 flex flex-wrap gap-2; & .chip-btn { @apply px-4 text-base; } }
   .cart__customer { @apply grid gap-4 border-t pt-4 edge; }
   /* підпис над способами оплати — як підпис поля */
   .cart__label { @apply -mb-2 text-sm/6 font-medium fg-soft; }

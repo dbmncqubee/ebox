@@ -165,10 +165,11 @@ function Tile({ to, icon, label, active, count, onClick, wide }) {
   return to ? <Link to={to} className={cls} aria-current={active ? "page" : undefined} onClick={onClick}>{body}</Link>
     : <button type="button" className={cls} onClick={onClick}>{body}</button>;
 }
-function SheetItem({ to, icon, label, active, onClick }) {
+function SheetItem({ to, icon, label, sub, active, onClick }) {
   return (
     <Link to={to} className={`mnav-sheet__item${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined} onClick={onClick}>
-      <span className="ms">{icon}</span><span className="mnav-sheet__label">{label}</span><span className="ms mnav-sheet__chev">chevron_right</span>
+      <span className="ms">{icon}</span><span className="mnav-sheet__label">{label}{sub && <small>{sub}</small>}</span>
+      <span className="ms mnav-sheet__chev">{active ? "check" : "chevron_right"}</span>
     </Link>
   );
 }
@@ -177,9 +178,9 @@ export function MobileNav({ store, stores, warehouses }) {
   const { openModal } = useApp();
   const loc = useLocation();
   const [open, setOpen] = useState(false);
-  const [pick, setPick] = useState(false);          // список магазинів розгорнуто
+  const [pick, setPick] = useState(null);           // список магазинів і складів розгорнуто (null — як заведено: див. listOpen)
   useEffect(() => {
-    const on = () => { setPick(false); setOpen(true); };
+    const on = () => { setPick(null); setOpen(true); };
     window.addEventListener(SECTIONS_EVENT, on);
     return () => window.removeEventListener(SECTIONS_EVENT, on);
   }, []);
@@ -201,22 +202,37 @@ export function MobileNav({ store, stores, warehouses }) {
     { key: "stores", to: "/stores", icon: "storefront", label: t("nav.stores"), on: path === "/stores", show: true },
     { key: "wh", to: "/warehouses", icon: "warehouse", label: t("nav.warehouses"), on: path.startsWith("/warehouses"), show: hasWh },
   ];
-  const others = store ? (stores || []).filter((s) => s.id !== store.store.id) : [];
+  // угорі — де ми зараз (магазин / склад); розгорнути — будь-який магазин і будь-який склад, з будь-якої сторінки
+  const whList = hasWh ? warehouses.warehouses || [] : [];
+  const curWh = !store && whId ? whList.find((w) => w.id === whId) : null;
+  const here = store ? { icon: "storefront", name: store.store.name } : curWh ? { icon: "warehouse", name: curWh.name } : null;
+  const listOpen = pick ?? !here;                   // ні магазину, ні складу (сторінка «Магазини») — список одразу розгорнутий
   const go = (fn) => () => { close(); fn(); };
   return (
     <Modal open={open} onClose={close} className="modal--sheet mnav-sheet" title={t("nav.menu")}>
       <SubChip />
-      {store && (
-        <div className="mnav-sheet__group">
-          <button type="button" className="mnav-sheet__item" aria-expanded={pick} onClick={() => setPick(!pick)}>
-            <span className="ms">storefront</span>
-            <span className="mnav-sheet__label">{store.store.name}<small>{t("nav.switch_store")}</small></span>
-            <span className="ms mnav-sheet__chev">{pick ? "expand_less" : "expand_more"}</span>
-          </button>
-          {pick && others.map((s) => <SheetItem key={s.id} to={`/stores/${s.id}`} icon="store" label={s.name} onClick={close} />)}
-          {pick && <SheetItem to="/stores" icon="storefront" label={t("nav.all_stores")} onClick={close} />}
-        </div>
-      )}
+      <div className="mnav-sheet__group">
+        <button type="button" className="mnav-sheet__item" aria-expanded={listOpen} onClick={() => setPick(!listOpen)}>
+          <span className="ms">{here?.icon || "storefront"}</span>
+          <span className="mnav-sheet__label">{here?.name || t("nav.pick_place")}<small>{t(hasWh ? "nav.switch_place" : "nav.switch_store")}</small></span>
+          <span className="ms mnav-sheet__chev">{listOpen ? "expand_less" : "expand_more"}</span>
+        </button>
+        {listOpen && (
+          <>
+            {hasWh && <p className="mnav-sheet__head">{t("nav.stores")}</p>}
+            {(stores || []).map((s) => <SheetItem key={s.id} to={`/stores/${s.id}`} icon="store" label={s.name} active={store?.store.id === s.id} onClick={close} />)}
+            <SheetItem to="/stores" icon="storefront" label={t("nav.all_stores")} active={path === "/stores"} onClick={close} />
+            {hasWh && (
+              <>
+                <p className="mnav-sheet__head">{t("nav.warehouses")}</p>
+                {whList.map((w) => <SheetItem key={w.id} to={`/warehouses/${w.id}`} icon="warehouse" label={w.name} active={curWh?.id === w.id} onClick={close}
+                  sub={warehouses.networks.length > 1 ? w.network_name : ""} />)}
+                <SheetItem to="/warehouses" icon="warehouse" label={t("nav.all_warehouses")} active={path === "/warehouses"} onClick={close} />
+              </>
+            )}
+          </>
+        )}
+      </div>
       <div className="nav-tiles">
         {tiles.filter((x) => x.show).map((x) => <Tile key={x.key} to={x.to} icon={x.icon} label={x.label} active={x.on || (x.key === "wh" && !!whId && !store)} count={x.count} onClick={close} />)}
       </div>

@@ -79,12 +79,11 @@
     & ul { @apply grid max-h-48 gap-1 overflow-y-auto pb-3; } }
   /* списки у вікні: склади з файлу, таблиці, знайдені на ПК (у програмі) */
   .mig-list { @apply grid gap-2; & li { @apply flex flex-wrap items-center gap-2 row-box px-3 py-2 text-sm fg; } & li > .ms { @apply ico; } & .chip { @apply ml-auto; } }
-  /* Вікно «Готівка в касі»: вкладки «Внесення / Видача», сума, швидкі суми, одна кнопка */
+  /* Вікно «Готівка в касі»: вкладки «Внесення / Видача», сума (лише вручну), одна кнопка */
   .cash-tabs { @apply w-full; }
   .cash-hint { @apply -mt-3 text-xs fg-muted; }
   .cash-amount { & .price-input__field { @apply w-full min-w-0 flex-1 text-left; } }
   .cash-amount__cur { @apply text-gray-400; }
-  .cash-quick { @apply mt-2 flex flex-wrap gap-2; }
   /* Розділ «Інформація»: картки на головній, вікно з документами, згода під тарифами */
   .land-footer__link { @apply cursor-pointer text-sm hover:text-gray-900 dark:hover:text-white fg-muted; }
   .info-doc {
