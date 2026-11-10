@@ -9,6 +9,9 @@
 
   /* ---------- Налаштування → Підписка й платежі ---------- */
   .bill-current, .bill-card-slot { @apply flex flex-wrap items-center gap-4; }
+  /* «Підключити картку»: на телефоні — квадратна кнопка 48 × 48 лише зі значком, у ряд із написом «Картку не підключено» */
+  .bill-add { @apply max-sm:size-12 max-sm:shrink-0 max-sm:justify-center max-sm:px-0; & .ms { @apply max-sm:m-0 max-sm:text-2xl; } }
+  .bill-add__label { @apply max-sm:sr-only; }
   .bill-price { @apply text-3xl font-bold tracking-tight fg; }
   /* тарифи — на всю ширину блоку, порівну (2 тарифи — дві половини). Без центрування «посередині»:
      воно ставило картки на пів пікселя, і під час прокрутки текст і рамки «желейно» тремтіли */
@@ -21,7 +24,8 @@
   .bill-brand--prostir { background: #0a6b3d; @apply text-[10px] not-italic; }
 
   /* вибір періоду: компактний, відступ від краю до «таблетки» — 4px з усіх боків */
-  .bill-period { @apply w-auto; }
+  /* періоди оплати: на телефоні — сіткою 2 × 2 (в один ряд не влазять), ширше — в рядок */
+  .bill-period { @apply w-auto max-sm:w-full max-sm:grid-flow-row max-sm:grid-cols-2; }
   /* Без оплаченої підписки — лише перегляд: ховаємо все, що змінює дані (StoreLayout.jsx) */
   html.is-readonly :is([data-modal-open="product-modal"], [data-modal-open="cart-modal"],
     [data-modal-open="bonus-modal"], [data-modal-open="return-modal"], [data-modal-open="prro-cash-modal"],

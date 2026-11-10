@@ -269,7 +269,9 @@
   /* Розділ вікна: заголовок, підказка, поля. Два записи одного компонента — <fieldset class="setting"> з <legend>
      і <section class="set-section"> з <h3> — виглядають однаково: заголовок 16px, між розділами — лінія */
   /* Вигляд — як група налаштувань GTK (.pref-group): підпис 14px напівжирний, пояснення, далі вміст; між групами — простір, без ліній */
-  .setting, .set-section { @apply grid min-w-0 content-start gap-3; }
+  /* одна колонка на всю ширину й не ширше (grid-cols-1 = minmax(0, 1fr)): широкий вміст (перемикач «1 / 3 / 6 / 12 міс») гортається
+     всередині себе, а не роздуває розділ за край екрана */
+  .setting, .set-section { @apply grid min-w-0 grid-cols-1 content-start gap-3; }
   .setting__label, .set-section__title { @apply flex min-w-0 items-center gap-x-2 text-sm/6 font-semibold fg; }
   /* float робить <legend> звичайним рядком сітки (а не «вписаним у рамку»): той самий gap і лінія над розділом */
   .setting__label { @apply float-left w-full p-0; }

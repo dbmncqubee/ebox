@@ -228,17 +228,14 @@ export function MobileNav({ store, stores, warehouses }) {
   const whId = whFromPath(path);
   const hasWh = !!warehouses?.networks?.length;
   const close = () => setOpen(false);
+  // плитки — лише розділи магазину; магазини й склади — у пунктах «Магазин» / «Склад» угорі (окремих плиток для них немає)
   const tiles = store ? [
     { key: "products", to: base, icon: "inventory_2", label: t("nav.products_short"), on: path === base, show: true },
     { key: "orders", to: `${base}/orders`, icon: "shopping_cart_checkout", label: t("nav.orders"), on: path === `${base}/orders`, show: can.orders, count: store.orders_new },
     { key: "stock", to: `${base}/stock`, icon: "inventory", label: t("nav.stock"), on: path === `${base}/stock`, show: can.stock_docs },
     { key: "customers", to: `${base}/customers`, icon: "group", label: t("nav.customers"), on: path === `${base}/customers`, show: can.customers },
     { key: "reports", to: `${base}/reports`, icon: "receipt_long", label: t("nav.reports"), on: path === `${base}/reports`, show: can.reports || can.returns },
-    { key: "wh", to: "/warehouses", icon: "warehouse", label: t("nav.warehouses"), on: false, show: hasWh },
-  ] : [
-    { key: "stores", to: "/stores", icon: "storefront", label: t("nav.stores"), on: path === "/stores", show: true },
-    { key: "wh", to: "/warehouses", icon: "warehouse", label: t("nav.warehouses"), on: path.startsWith("/warehouses"), show: hasWh },
-  ];
+  ].filter((x) => x.show) : [];
   // два окремі пункти: «Магазин» (будь-який магазин) і «Склад» (будь-який склад) — з будь-якої сторінки; відкритий один за раз
   const whList = hasWh ? warehouses.warehouses || [] : [];
   const curWh = !store && whId ? whList.find((w) => w.id === whId) : null;
@@ -259,9 +256,11 @@ export function MobileNav({ store, stores, warehouses }) {
           items={whList.map((w) => ({ id: w.id, to: `/warehouses/${w.id}`, name: w.name, sub: warehouses.networks.length > 1 ? w.network_name : w.address || "", on: curWh?.id === w.id }))}
           all={{ to: "/warehouses", label: t("nav.all_warehouses"), on: path === "/warehouses" }} onGo={close} />
       )}
-      <div className="nav-tiles">
-        {tiles.filter((x) => x.show).map((x) => <Tile key={x.key} to={x.to} icon={x.icon} label={x.label} active={x.on || (x.key === "wh" && !!whId && !store)} count={x.count} onClick={close} />)}
-      </div>
+      {tiles.length > 0 && (
+        <div className="nav-tiles">
+          {tiles.map((x) => <Tile key={x.key} to={x.to} icon={x.icon} label={x.label} active={x.on} count={x.count} onClick={close} />)}
+        </div>
+      )}
       <div className="nav-tiles nav-tiles--row">
         <Tile wide icon="help" label={t("help.nav")} onClick={go(() => openModal("help"))} />
         <Tile wide icon="settings" label={t("nav.settings")} onClick={go(() => openModal("settings"))} />

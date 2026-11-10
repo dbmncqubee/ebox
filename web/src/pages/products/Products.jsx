@@ -275,12 +275,7 @@ export default function Products() {
   if (oldWh) return <Navigate to={`/warehouses/${oldWh}`} replace />;
   return (
     <>
-      <Toolbar title={whView ? wh?.name : t("nav.products_short")} sub={whView ? t("nav.warehouses") : ctx.store.name}
-        more={/* телефон: «⋯» — вигляд списку (на ПК — перемикач у панелі) */ (
-          <div className="field"><span className="field__label">{t("view.title")}</span>
-            <Segmented name="products-view-m" value={view} onChange={pickView} ariaLabel={t("view.title")}
-              options={[{ value: "table", icon: "table_rows", label: t("view.table") }, { value: "cards", icon: "grid_view", label: t("view.cards") }]} /></div>
-        )}>
+      <Toolbar title={whView ? wh?.name : t("nav.products_short")} sub={whView ? t("nav.warehouses") : ctx.store.name}>
         {/* панель товарів — один рядок: «Додати товар» ліворуч, пошук посередині, праворуч каса (ПК) і кошик */}
         <div className="ptoolbar">
           {canAdd ? <button type="button" className="btn btn--primary ptoolbar__add" data-modal-open="product-modal" title={t("product.add")}
@@ -303,7 +298,7 @@ export default function Products() {
               <span className="ms">tune</span>{filterCount(filters) > 0 && <span className="filters-btn__badge">{filterCount(filters)}</span>}</button>
           </div>
           <div className="ptoolbar__end">
-            {/* вигляд товарів (таблиця / картки) — ліворуч від каси */}
+            {/* вигляд товарів (таблиця / картки) — ліворуч від каси; на телефоні — у шапці поруч із назвою, лише значки */}
             <Segmented name="products-view" value={view} onChange={pickView} className="segmented--icons" ariaLabel={t("view.title")}
               options={[{ value: "table", icon: "table_rows", title: t("view.table"), aria: t("view.table") }, { value: "cards", icon: "grid_view", title: t("view.cards"), aria: t("view.cards") }]} />
             {/* каса цього ПК (програма для ПК): обрати / змінити */}

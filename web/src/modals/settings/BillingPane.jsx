@@ -111,8 +111,10 @@ export function BillingPane() {
             <>
               <span className="tile"><span className="ms">add_card</span></span>
               <div className="min-w-0 flex-1"><p className="text-strong">{t("bill.no_card")}</p></div>
-              <button type="button" className="btn btn--primary" disabled={!b.card_on} title={b.card_on ? undefined : t("bill.not_ready")} onClick={() => lp.bind()}>
-                <span className="ms">add_card</span>{t("bill.add_card")}</button>
+              {/* телефон: лише значок (квадратна кнопка), підпис — у title і для читалок */}
+              <button type="button" className="btn btn--primary bill-add" disabled={!b.card_on} aria-label={t("bill.add_card")}
+                title={b.card_on ? t("bill.add_card") : t("bill.not_ready")} onClick={() => lp.bind()}>
+                <span className="ms">add_card</span><span className="bill-add__label">{t("bill.add_card")}</span></button>
             </>
           )}
         </div>
