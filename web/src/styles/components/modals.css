@@ -166,10 +166,11 @@
   /* той самий товар зчитано кілька разів поспіль — «×3» зеленою плашкою, щоразу коротко «підстрибує» */
   .scan__times { @apply shrink-0 rounded bg-green-600 px-1.5 text-sm/6 font-semibold text-white dark:bg-green-500; animation: bump .3s ease-out; }
 
+  /* шапка вікна — 64px (DESIGN.md 3.1): назва — на --pad від лівого краю; кнопки 48 праворуч — рівно на 8px від верху, низу
+     й правого краю (64 − 48 = 16 → по 8), тож хрестик стоїть у куті з однаковим відступом з усіх боків */
   .modal__header {
-    @apply flex shrink-0 items-center justify-between gap-x-4 border-b p-(--pad) edge;
+    @apply flex min-h-16 shrink-0 items-center justify-between gap-x-4 border-b pt-2 pr-2 pb-[calc(0.5rem-1px)] pl-(--pad) edge;   /* низ: 7 + лінія 1 = 8 */
   }
-  .modal__header .icon-btn { @apply -my-2 -mr-2; }   /* кнопка 40px не роздуває шапку: хрестик — рівно на --pad від країв */
   .modal__header-actions { @apply flex items-center gap-x-2; }
   .modal__title, .help__head { @apply text-base/6 font-semibold tracking-tight fg; }
   .modal__sub { @apply mt-0.5 text-sm fg-muted; }
@@ -180,7 +181,7 @@
   .modal__scroll {
     @apply grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start gap-6 overflow-x-hidden overflow-y-auto overscroll-contain p-(--pad);
     /* миша: місце під повзунок є завжди й входить у правий відступ — поля не стрибають між вкладками й стоять рівно над кнопками вікна */
-    @media (hover: hover) and (pointer: fine) { scrollbar-gutter: stable; padding-right: calc(var(--pad) - 14px); }
+    @media (hover: hover) and (pointer: fine) { scrollbar-gutter: stable; padding-right: calc(var(--pad) - 12px); }
   }
   .modal__footer {
     @apply flex shrink-0 flex-wrap items-center justify-end gap-3 border-t bg-gray-100 p-(--pad) dark:bg-gray-900 edge;
