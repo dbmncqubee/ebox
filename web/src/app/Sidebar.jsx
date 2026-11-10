@@ -155,9 +155,9 @@ function PlaceSwitch({ places, compact }) {
   );
 }
 
-// розділи відкритого місця: магазин — товари, замовлення, запаси, клієнти, звіти; склад — товари; ніде — «Магазини» / «Склади»
+// розділи відкритого місця: магазин — товари, замовлення, запаси, клієнти, звіти; склад — товари; ніде — нічого
 function placeSections(places, store) {
-  const { cur, curWh, hasWh } = places;
+  const { cur, curWh } = places;
   const can = store?.can || {};
   const base = cur ? `/stores/${cur.id}` : "";
   if (cur) return [
@@ -168,8 +168,8 @@ function placeSections(places, store) {
     { key: "reports", to: `${base}/reports`, icon: "receipt_long", label: t("nav.reports"), show: can.reports || can.returns },
   ].filter((x) => x.show);
   if (curWh) return [{ key: "wh", to: `/warehouses/${curWh.id}`, icon: "inventory_2", label: t("nav.products"), short: t("nav.products_short"), end: true }];
-  return [{ key: "stores", to: "/stores", icon: "storefront", label: t("nav.stores"), end: true },
-    ...(hasWh ? [{ key: "whs", to: "/warehouses", icon: "warehouse", label: t("nav.warehouses"), end: true }] : [])];
+  // місце не обрано — окремих кнопок «Магазини» / «Склади» немає: вибір лише через перемикач місця (PlaceSwitch / PlacePicker)
+  return [];
 }
 
 // ---------- Телефон (до 768px): вікно розділів ----------
