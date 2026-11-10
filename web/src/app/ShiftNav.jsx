@@ -61,7 +61,7 @@ export function ShiftNav({ store }) {
         )
       ) : (
         <>
-          <button type="button" className={`nav-item shift-nav__btn shift-nav__btn--${state}${open ? " is-active" : ""}`} aria-haspopup="menu" aria-expanded={open}
+          <button type="button" className={`nav-item shift-nav__btn shift-nav__btn--${state}${open ? " is-open" : ""}${p.testing ? " is-test" : ""}`} aria-haspopup="menu" aria-expanded={open}
             disabled={busy} title={state === "stale" ? t("prro.stale") : t("prro.bar_open", { time: sh.opened, name: sh.opened_by || "—" })} onClick={() => setOpen(!open)}>
             <span className="shift-nav__dot" aria-hidden="true"></span>
             <span className="nav-item__label">{state === "stale" ? t("prro.stale_short") : t("prro.bar_open_short")}</span>
