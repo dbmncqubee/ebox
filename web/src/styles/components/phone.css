@@ -131,10 +131,10 @@
      праворуч на всю ширину — ОДНА головна дія, яка завжди каже, що робити зараз.
      Вимкненої напівпрозорої кнопки немає: замість неї — дія («Відкрити зміну») або пояснення (немає права). */
   .sell-bar {
-    @apply fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t bg-white pt-3 edge md:hidden dark:bg-gray-800;
-    /* від країв — не менше 16px збоку й 12px знизу навіть без «безпечної зони»: кнопка не заходить на заокруглений кут екрана */
+    /* відступ від країв до кнопок — однаковий з усіх боків (--gutter, як у підвалу вікна), плюс безпечні зони екрана */
+    @apply fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t bg-white pt-(--gutter) edge md:hidden dark:bg-gray-800;
     padding-left: calc(var(--gutter) + env(safe-area-inset-left)); padding-right: calc(var(--gutter) + env(safe-area-inset-right));
-    padding-bottom: max(0.75rem, calc(0.5rem + env(safe-area-inset-bottom)));
+    padding-bottom: calc(var(--gutter) + env(safe-area-inset-bottom));
   }
   .sell-bar__shift, .sell-bar__main {
     @apply relative flex h-12 items-center rounded-xl transition-colors focus-ring;
@@ -174,7 +174,7 @@
     /* кошик — у панелі каси знизу; угорі його не дублюємо (столи перемикаються у вікні кошика) */
     .main:has(.sell-bar) .ptoolbar .cart-split { @apply hidden; }
     /* під панеллю каси (72px) — місце, щоб вона не закривала останній рядок */
-    .page-scroll:has(~ .sell-bar) { padding-bottom: calc(4.5rem + var(--gutter) + env(safe-area-inset-bottom)); }
+    .page-scroll:has(~ .sell-bar) { padding-bottom: calc(3rem + 3 * var(--gutter) + 1px + env(safe-area-inset-bottom)); }   /* каса (48 + 2 × --gutter + лінія) і ще --gutter */
   }
 
   /* Кошик на телефоні (як у POS-програмах — Square, Loyverse, Poster): одна стрічка, що гортається — товари, разом,

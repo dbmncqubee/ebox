@@ -166,10 +166,10 @@
   /* той самий товар зчитано кілька разів поспіль — «×3» зеленою плашкою, щоразу коротко «підстрибує» */
   .scan__times { @apply shrink-0 rounded bg-green-600 px-1.5 text-sm/6 font-semibold text-white dark:bg-green-500; animation: bump .3s ease-out; }
 
-  /* шапка вікна — 64px (DESIGN.md 3.1): назва — на --pad від лівого краю; кнопки 48 праворуч — рівно на 8px від верху, низу
-     й правого краю (64 − 48 = 16 → по 8), тож хрестик стоїть у куті з однаковим відступом з усіх боків */
+  /* шапка вікна — такої ж висоти й з тими ж відступами, що й підвал (.modal__footer): кнопки 48 — на --pad від верху, низу
+     й краю (ПК 12, телефон 16), назва — на --pad зліва. Висота = 48 + 2 × --pad, як у підвалу */
   .modal__header {
-    @apply flex min-h-16 shrink-0 items-center justify-between gap-x-4 border-b pt-2 pr-2 pb-[calc(0.5rem-1px)] pl-(--pad) edge;   /* низ: 7 + лінія 1 = 8 */
+    @apply flex min-h-[calc(3rem+2*var(--pad)+1px)] shrink-0 items-center justify-between gap-x-4 border-b p-(--pad) edge;
   }
   .modal__header-actions { @apply flex items-center gap-x-2; }
   .modal__title, .help__head { @apply text-base/6 font-semibold tracking-tight fg; }

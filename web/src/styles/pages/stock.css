@@ -132,7 +132,8 @@
      Під одну руку: шапка з назвою й «наживо», зверху закріплене поле скану, знизу — підсумок і «Далі».
      Кнопки й «чіпи» — заокруглені прямокутники (8 px, у полі — 4 px), натискання не менше 48 px; кругле — лише аватарки й точка «наживо». */
   .pdoc > .modal__panel { @apply relative bg-gray-50 dark:bg-gray-900; }
-  .pdoc__bar { @apply flex h-16 shrink-0 items-center gap-1 border-b bg-white px-2 edge dark:bg-gray-800; }
+  /* шапка документа на телефоні — як шапка вікна: кнопки 48 на --pad від країв, між ними 12 */
+  .pdoc__bar { @apply flex shrink-0 items-center gap-3 border-b bg-white p-(--pad) edge dark:bg-gray-800; }
   .pdoc__title { @apply grid min-w-0 flex-1 px-1;
     & b { @apply truncate text-base/6 font-semibold fg; }
     & i { @apply flex items-center gap-1 truncate text-xs not-italic fg-muted; } }
