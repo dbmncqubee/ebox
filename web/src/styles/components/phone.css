@@ -17,9 +17,7 @@
   }
   .nav-tile--row { @apply min-h-12 flex-row items-center justify-start gap-3; & > .ms { @apply text-2xl; } }
   .nav-tile__label { @apply w-full truncate; }
-  /* вікно меню «пливе» з відступом 8px — плитки трохи щільніші, щоб «Замовлення» і «Налаштування» вміщалися повністю;
-     вузькі телефони (до 380px) — ще й підпис 13px */
-  .mnav-sheet .nav-tile { @apply px-2.5; }
+  /* вузькі телефони (до 380px): плитки щільніші й підпис 13px — «Замовлення», «Налаштування» вміщаються повністю */
   @media (width < 23.75rem) { .mnav-sheet .nav-tiles { @apply gap-1.5; } .mnav-sheet .nav-tile { @apply px-2; } .mnav-sheet .nav-tile--row { @apply gap-2; } .mnav-sheet .nav-tile__label { @apply text-[0.8125rem]; } }
   .nav-tile__count { @apply absolute top-2 right-2 grid h-5 min-w-5 place-items-center rounded-full bg-clay-600 px-1 text-xs/5 font-medium text-white nums dark:bg-clay-500; }
 
@@ -49,6 +47,7 @@
   }
   @variant max-sm {
     dialog.modal:not(.modal--sheet, .modal--sm) > .modal__panel { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+    dialog.modal:is(.modal--sheet, .modal--sm) > .modal__panel { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
   }
 
   /* ---------- Вікна на телефоні: на весь екран, кнопки дій — закріплені внизу ---------- */
@@ -58,23 +57,22 @@
       &[open] { animation: page-in .2s cubic-bezier(.2, .8, .2, 1); }
       & > .modal__panel { @apply h-dvh! max-h-none! rounded-none outline-none; }
     }
-    /* маленькі вікна (підтвердження) і меню — знизу екрана, під великий палець. Вікно «пливе»: 8px від боків
-       і 8px від низу (або над смужкою «додому») — заокруглені кути екрана телефона не зрізають ні вікно, ні його рамку;
-       усі чотири кути заокруглені, рамка — по всьому краю */
+    /* маленькі вікна (підтвердження) і меню — знизу екрана на всю ширину, під великий палець.
+       Нижні кути вікна заокруглені так само, як кути самого екрана (--screen-r, lib/screen.js): там, де сторінка
+       доходить до низу екрана, рамка йде по його заокругленню й лишається видимою; над панеллю браузера — прямі кути */
     dialog.modal:is(.modal--sheet, .modal--sm) {
-      @apply mt-auto max-h-none w-auto max-w-none;
-      margin-left: max(0.5rem, env(safe-area-inset-left));
-      margin-right: max(0.5rem, env(safe-area-inset-right));
-      margin-bottom: max(0.5rem, env(safe-area-inset-bottom));
+      @apply mx-0 mt-auto mb-0 w-screen max-w-none;
       &[open] { animation: sheet-in .24s cubic-bezier(.2, .8, .2, 1); }
       &.is-closing { animation: sheet-out .16s ease-in forwards; }
       /* рамка — справжня border (не outline): іде точно по заокругленню кутів у будь-якому браузері й не ховається під шапкою */
       & > .modal__panel {
-        @apply border border-gray-900/10 outline-none dark:border-white/15;
-        max-height: calc(100dvh - 2.5rem - env(safe-area-inset-top) - max(0.5rem, env(safe-area-inset-bottom)));
+        @apply max-h-[calc(100dvh-2.5rem)] border border-gray-900/10 outline-none dark:border-white/15;
+        border-bottom-left-radius: var(--screen-r, 0px);
+        border-bottom-right-radius: var(--screen-r, 0px);
       }
-      & .modal__footer { padding-bottom: var(--pad); }
+      & .modal__scroll { padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom)); }
     }
+    dialog.modal:is(.modal--sheet, .modal--sm):has(.modal__footer) .modal__scroll { padding-bottom: var(--pad); }
     .modal__footer {
       padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom));
       /* кнопки — на всю ширину рядка: головна праворуч, під великим пальцем */
@@ -302,9 +300,13 @@
 }
 
 @layer components {
-  /* поле дати: на iPhone рідне поле не стискається (свій min-width) і має свій вигляд — вилазило за край екрана */
-  input[type="date"] { @apply min-w-0 appearance-none; }
-  input[type="date"]::-webkit-date-and-time-value { @apply text-left; }
+  /* поля дати й часу: на iPhone рідне поле не стискається (свій min-width — вилазило за край вікна чи сусідню колонку),
+     значення стоїть по центру ширини й «плаває» по висоті. Вирівнюємо як звичайне поле: ліворуч, рівно посередині висоти */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) { @apply max-w-full min-w-0 appearance-none; }
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"])::-webkit-date-and-time-value { @apply m-0 text-left; min-height: 1.5em; line-height: 1.5; }
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"])::-webkit-datetime-edit { @apply p-0; line-height: 1.5; }
+  /* дві колонки «Дата / Час» (документи запасів на телефоні) — поле не ширше за свою колонку */
+  .pdoc-form__2 > * { @apply min-w-0; }
   /* фільтр «Дата додавання»: «від / до» сірим усередині поля, дата — решта ширини (як поля ціни поруч) */
   .flt-date { @apply w-full pl-3; }
   .flt-date__cap { @apply shrink-0 text-base/6 fg-muted; }

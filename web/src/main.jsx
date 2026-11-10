@@ -4,6 +4,7 @@ import "./styles/index.css";
 import App from "./app/App.jsx";
 import { AppProvider } from "./app/state.jsx";
 import { initFocusMode } from "./lib/focus.js";
+import { initScreenCorners } from "./lib/screen.js";
 
 createRoot(document.getElementById("root")).render(
   <BrowserRouter>
@@ -14,3 +15,4 @@ createRoot(document.getElementById("root")).render(
 );
 
 initFocusMode();
+initScreenCorners();

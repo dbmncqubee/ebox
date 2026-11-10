@@ -47,13 +47,14 @@
   }
   /* мала кнопка-іконка 32px: всередині поля 40px (відступ 4px), у рядку таблиці */
   .field-btn, .icon-btn--sm { @apply size-10 rounded-lg; }   /* S — 40px лише всередині поля 48 чи рядка тексту; радіус 12 − 4 = 8px */
-  /* Кнопки, вбудовані в поле (око пароля, очистити, камера, фільтри, дія списку): без фону ніколи —
-     при наведенні лише значок стає фірмовим (сірий → зелений; зелена камера — темніше зелена). ! — перебити фони панелей */
+  /* Кнопки, вбудовані в поле (око пароля, очистити, камера, фільтри, дія списку): без фону ніколи. ! — перебити фони панелей.
+     Сірі (око, очистити, фільтри) — як стрілка вибору валюти (.cs-btn): приглушені, при наведенні — основного кольору
+     (темна тема — світлішають, світла — темнішають). Зелена камера — темніше / світліше зелена */
   :is(.field-btn, .field-scan, .search__camera, .filters-btn, .combo__action, .pdoc-scan__cam) {
-    @apply bg-transparent! shadow-none! hover:bg-transparent! active:bg-transparent! dark:bg-transparent! dark:hover:bg-transparent!;
-    @apply transition-colors hover:text-clay-600 dark:hover:text-clay-400;
+    @apply bg-transparent! shadow-none! hover:bg-transparent! active:bg-transparent! dark:bg-transparent! dark:hover:bg-transparent! transition-colors;
   }
-  :is(.field-scan, .search__camera, .pdoc-scan__cam, .filters-btn.is-on):not(:disabled) { @apply hover:text-clay-700 dark:hover:text-clay-300; }
+  :is(.field-btn, .filters-btn):not(:disabled) { @apply fg-muted hover:text-gray-900 dark:hover:text-white; }
+  :is(.field-scan, .search__camera, .pdoc-scan__cam):not(:disabled) { @apply hover:text-clay-700 dark:hover:text-clay-300; }
   .icon-btn--accent:not(:disabled) {
     @apply text-clay-600 hover:bg-clay-50 hover:text-clay-500;
     @apply dark:text-clay-400 dark:hover:bg-clay-500/10 dark:hover:text-clay-300;
@@ -67,8 +68,8 @@
 
   /* Лічильник на кнопці (кошик) */
   /* «Фільтри» — значок усередині поля пошуку праворуч (shell.css), однаково на телефоні, планшеті й ПК;
-     діють фільтри — значок зелений і лічильник у куті */
-  .filters-btn { @apply relative text-gray-500 dark:text-gray-400; & > .ms { @apply text-2xl; } &.is-on { @apply fg-accent; } & > .filters-btn__badge { @apply top-0.5 right-0.5; } }
+     діють фільтри — значок основного кольору й лічильник у куті */
+  .filters-btn { @apply relative; & > .ms { @apply text-2xl; } &.is-on:not(:disabled) { @apply fg; } & > .filters-btn__badge { @apply top-0.5 right-0.5; } }
   .cart-btn__badge, .badge, .filters-btn__badge {
     @apply pointer-events-none absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full px-1;
     @apply bg-clay-600 text-xs/5 font-medium text-white nums ring-2 ring-white;
