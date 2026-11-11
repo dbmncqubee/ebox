@@ -155,7 +155,7 @@ export function RemotePrintHost({ stores }) {
         if (!!tills.length !== hosted) { hosted = !!tills.length; setPrintHost(hosted ? queue : null); }
         for (const { b, base } of tills) {
           if (!alive) break;
-          const r = await api.post(`${base}/print-poll`, { token: b.token, share: on, printers }).catch(() => null);
+          const r = await api.post(`${base}/print-poll`, { token: b.token, share: on, off: !shareOn(), printers }).catch(() => null);
           waiting += (r?.waiting || 0) + (r?.jobs?.length || 0);
           held += r?.held || 0;
           took += r?.jobs?.length || 0;

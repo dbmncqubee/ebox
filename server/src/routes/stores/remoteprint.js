@@ -77,7 +77,9 @@ async function available(store, req, kind) {
   const items = list.map((w) => ({ ws_id: w.id, ws_name: w.store_id === store.id ? w.name : `${w.name} · ${stores.get(w.store_id)}`,
     store_id: w.store_id, printer: parse(w.printers)[kind].name, label: parse(w.printers)[kind].label, far, ask: asks(w.printers, kind) }));
   // чому порожньо — щоб телефон пояснив, а не мовчки відкривав друк браузера
-  const reason = items.length ? "" : !rows.length ? "none" : rows.some((w) => age(w) < ALIVE_MS) ? "no_share" : "no_till";
+  // каса з вимкненим «Приймати друк» (printers.off) — для інших пристроїв її немає зовсім: ні в списку, ні в поясненнях
+  const tills = rows.filter((w) => !parse(w.printers)?.off);
+  const reason = items.length ? "" : !tills.length ? "none" : tills.some((w) => age(w) < ALIVE_MS) ? "no_share" : "no_till";
   return { items, reason };
 }
 
@@ -199,7 +201,8 @@ post("stores.print_poll", "/workstations/:wsId/print-poll", async (req, res) => 
   if (!ws) return res.status(409).json({ ok: false, error: t("ws.not_bound"), unbound: true });
   const p = req.body?.printers || {};
   const printers = req.body?.share ? { receipt: cleanPrinter(p.receipt), label: cleanPrinter(p.label) } : null;
-  const shared = printers && (printers.receipt || printers.label) ? JSON.stringify(printers) : null;
+  // «Приймати друк» вимкнено на ПК (off: true) — інакше null: увімкнено, але принтера «одразу на принтер» не вибрано
+  const shared = printers && (printers.receipt || printers.label) ? JSON.stringify(printers) : req.body?.off ? JSON.stringify({ off: true }) : null;
   // види, які каса друкує сама (без підтвердження)
   const auto = KINDS.filter((k) => !printers?.[k]?.ask);
   await db("workstations").where({ id: ws.id }).update({ printers: shared, public_ip: clientIp(req), print_seen: nowSql(), last_seen: nowSql() });

@@ -45,6 +45,8 @@ export async function printDoc(kind, html, size = {}) {
       if (!list.length || list.some((x) => x.name === p.printer)) return deskPrint(p.printer);
       missing = p.printer;
     }
+    // «Приймати друк з інших пристроїв» вимкнено — цей ПК не друкує й на інших касах: одразу вікно друку Windows
+    if (!shareOn()) return deskPrint("");
     const r = await routePrint(kind, html, size, { missing }).catch(() => ({ local: true }));
     return r.local ? deskPrint("") : r;
   }

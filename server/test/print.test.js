@@ -188,6 +188,11 @@ test("каса з підтвердженням: accept / reject, exclude сво�
   const q = Object.fromEntries(r.items.map((x) => [x.id, x]));
   assert.deepEqual([q[j1].state, q[j2].state, q[j2].hold], ["done", "rejected", false]);
   assert.equal((await ipReq("POST", `${base}/print-jobs/${j2}/accept`, { token })).ok, false, "відхилене вже не надрукувати");
+  // «Приймати друк» вимкнено — каси немає в списку
+  await ipReq("POST", `${base}/print-poll`, { token, share: false, off: true, printers: {} });
+  r = await ipReq("GET", `/api/stores/${A}/remote-printers?kind=label`);
+  assert.ok(!r.items.some((x) => x.ws_id === wsId), "вимкнена каса не в списку");
+  await poll();
   // чеки на цій касі — одразу: каса забирає сама
   r = await ipReq("GET", `/api/stores/${A}/remote-printers?kind=receipt`);
   assert.equal(r.items.find((x) => x.ws_id === wsId).ask, false);

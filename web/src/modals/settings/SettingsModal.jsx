@@ -269,8 +269,8 @@ function PrintPane() {
           і куди друкує сам, коли питає «Куди друкувати?» (запам'ятоване — скинути) */}
       <PrefGroup sub="share" title={t("rp.share_title")} hint={t("rp.share_hint")}>
         <PrefSwitch icon="print_connect" title={t("rp.share")} checked={share} onChange={(v) => { setShare(v); setShareOn(v); }}
-          sub={!KINDS.some(([k]) => p[k].mode === "direct" && p[k].printer) ? t("rp.share_none") : undefined} />
-        {KINDS.map(([k, icon]) => {
+          sub={!share ? t("rp.share_off") : !KINDS.some(([k]) => p[k].mode === "direct" && p[k].printer) ? t("rp.share_none") : undefined} />
+        {share && KINDS.map(([k, icon]) => {
           const shared = p[k].mode === "direct" && p[k].printer;
           const accepts = share && shared;
           return (
