@@ -204,18 +204,11 @@
   .pdoc-form__2 { @apply grid grid-cols-2 gap-3; }
   .pdoc-form__text { @apply text-sm fg-soft; }
   .pdoc-form__sw { @apply flex items-center gap-4 row-box p-4; & > span { @apply grid min-w-0 flex-1 gap-1; } & b { @apply text-sm font-medium fg; } & i { @apply text-xs not-italic fg-muted; } }
-  /* панель рядка: поля (кількість / ціни) і своя цифрова клавіатура */
-  .pdoc-pad { @apply grid gap-3; }
-  .pdoc-pad__fields { @apply grid auto-cols-fr grid-flow-col gap-2; }
-  .pdoc-pad__field { @apply grid min-w-0 cursor-pointer gap-1 rounded-xl bg-white px-3 py-2 text-left outline-1 -outline-offset-1 outline-gray-200 dark:bg-white/5 dark:outline-white/10;
-    & i { @apply text-xs not-italic fg-muted; } & b { @apply truncate text-xl font-bold nums fg; } & small { @apply ml-1 text-xs font-normal fg-muted; }
-    &.is-active { @apply outline-2 -outline-offset-2 outline-clay-500 ring-3 ring-clay-500/15; } }
-  .pdoc-pad__display { @apply flex h-16 items-center justify-end gap-2 rounded-xl px-4 outline-2 -outline-offset-2 outline-clay-500;
-    & b { @apply text-3xl font-bold nums fg; } & span { @apply fg-muted; } }
-  .pdoc-keys { @apply grid grid-cols-4 gap-2;
-    & button { @apply grid h-13 cursor-pointer place-items-center rounded-lg bg-gray-100 text-xl font-medium fg hover:bg-gray-200 disabled:cursor-default disabled:opacity-40 dark:bg-white/10; }
-    & .is-quick { @apply bg-clay-50 text-base font-semibold text-clay-700 dark:bg-clay-500/10 dark:text-clay-300; }
-    & .is-ok { @apply bg-clay-600 text-base font-semibold text-white hover:bg-clay-700 dark:bg-clay-500; } }
+  /* панель рядка: поля кількості й цін — системна цифрова клавіатура телефона; одиниця — праворуч у полі */
+  .pdoc-pad { @apply grid gap-4; }
+  .pdoc-pad__input { @apply text-xl font-semibold nums; }
+  .pdoc-pad__unit { @apply pointer-events-none absolute top-0 right-0 flex h-12 items-center px-4 text-sm fg-muted; }
+  .field-end:has(> .pdoc-pad__unit) > .field__input { @apply pr-14; }
   /* невідомий штрихкод */
   .pdoc-bad { @apply grid gap-1 rounded-xl bg-red-50 p-4 outline-1 -outline-offset-1 outline-red-200 dark:bg-red-500/10 dark:outline-red-500/25;
     & i { @apply text-sm not-italic text-red-700 dark:text-red-300; } & b { @apply text-xl font-bold tracking-wide nums fg; } }

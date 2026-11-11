@@ -12,7 +12,7 @@ import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { money as fmtMoney, qty as fmtQty, num } from "../../lib/format.js";
 import { useApp } from "../../app/state.jsx";
-import { Modal, SelectField, Switch, EmptyNote, Segmented } from "../../ui/index.js";
+import { Modal, SelectField, Switch, EmptyNote, Segmented, TextField } from "../../ui/index.js";
 import { ProductModal } from "../products/ProductModal.jsx";
 import { useSuppliers } from "./SupplierModal.jsx";
 import { useProductFind, FindResults } from "../../components/ProductFind.jsx";
@@ -514,27 +514,24 @@ function HeadSheet({ start, kind, head, data, storeId, sup, recent, focus, serve
   );
 }
 
-// Рядок товару: велика кількість і своя цифрова клавіатура (кома для вагового, швидкі +1 / +5 / +10), ціни приходу —
-// те саме поле вводу (торкнулись ціни — клавіатура пише в неї). Інвентаризація нового товару — «скільки є».
+// Рядок товару: поле кількості (і ціни приходу) — системна цифрова клавіатура телефона, без своїх кнопок.
+// Кома — для вагового товару (кома чи крапка — однаково). «Далі» на клавіатурі — наступне поле, на останньому — «Готово».
+// Інвентаризація нового товару — «скільки є».
 function LineSheet({ p, line, kind, blind, seeCost, canPrice, closed, onClose, onDone }) {
   const income = kind === "income", inventory = kind === "inventory";
   const fields = [["qty", t(inventory ? "doc.col_fact" : "doc.col_qty")], ...(income && seeCost ? [["buy", t("sd.buy")]] : []), ...(income && canPrice ? [["sale", t("sd.sale")]] : [])];
   const init = { qty: line ? String(line.qty) : inventory ? "" : "1", buy: line?.buy ?? p.buy?.price ?? "", sale: line?.sale ?? p.sale?.price ?? "" };
   const [v, setV] = useState(init);
-  const [act, setAct] = useState("qty");
-  const [fresh, setFresh] = useState(true);            // перше натискання замінює значення (як виділений текст)
   const whole = !!p.whole;
-  const type = (k) => {
-    setV((x) => {
-      let s = fresh ? "" : String(x[act] ?? "");
-      if (k === "back") s = s.slice(0, -1);
-      else if (k === ",") { if (!(act === "qty" && whole) && !s.includes(".")) s = (s || "0") + "."; }
-      else if (s.length < 10) s = s === "0" ? k : s + k;
-      return { ...x, [act]: s };
-    });
-    setFresh(false);
+  const refs = useRef([]);
+  // лише цифри й одна кома (крапка); штучний товар — без коми
+  const clean = (s, k) => {
+    let x = String(s).replace(",", ".").replace(/[^\d.]/g, "");
+    if (k === "qty" && whole) x = x.replace(/\./g, "");
+    const i = x.indexOf(".");
+    if (i >= 0) x = x.slice(0, i + 1) + x.slice(i + 1).replace(/\./g, "");
+    return x.slice(0, 12);
   };
-  const plus = (n) => { setV((x) => ({ ...x, qty: fix(num(x.qty) + n) })); setAct("qty"); setFresh(false); };
   const done = () => {
     const ops = [];
     const q = String(v.qty).replace(/\.$/, "");
@@ -551,35 +548,22 @@ function LineSheet({ p, line, kind, blind, seeCost, canPrice, closed, onClose, o
     }
     onDone(ops);
   };
-  const show = (k) => { const s = String(v[k] ?? ""); return s === "" ? "0" : s.replace(".", ","); };
   return (
     <Modal open onClose={onClose} className="modal--sheet pdoc-sheet pdoc-line" title={p.name}
+      footer={<button type="button" className="btn btn--primary btn--block" disabled={closed} onClick={done}>{t("sd.done")}</button>}
       sub={[p.sku, !blind && p.qty !== undefined ? t(inventory ? "doc.meta_book" : "doc.meta_now", { qty: fmtQty(p.qty), unit: p.unit }) : ""].filter(Boolean).join(" · ")}
       headerActions={line && !closed ? <button type="button" className="icon-btn icon-btn--danger" aria-label={t("doc.remove_line")} title={t("doc.remove_line")}
         onClick={() => onDone([{ type: "del", id: p.id }])}><span className="ms">delete</span></button> : null}>
       <div className="pdoc-pad">
-        {fields.length > 1 ? (
-          <div className="pdoc-pad__fields">
-            {fields.map(([k, label]) => (
-              <button key={k} type="button" className={`pdoc-pad__field${act === k ? " is-active" : ""}`} onClick={() => { setAct(k); setFresh(true); }}>
-                <i>{label}</i><b>{show(k)}<small>{k === "qty" ? p.unit : "₴"}</small></b></button>
-            ))}
-          </div>
-        ) : (
-          <div className="pdoc-pad__display"><b>{show("qty")}</b><span>{p.unit}</span></div>
-        )}
-        <div className="pdoc-keys">
-          {["1", "2", "3"].map((k) => <button key={k} type="button" onClick={() => type(k)}>{k}</button>)}
-          <button type="button" className="is-quick" onClick={() => plus(1)}>+1</button>
-          {["4", "5", "6"].map((k) => <button key={k} type="button" onClick={() => type(k)}>{k}</button>)}
-          <button type="button" className="is-quick" onClick={() => plus(5)}>+5</button>
-          {["7", "8", "9"].map((k) => <button key={k} type="button" onClick={() => type(k)}>{k}</button>)}
-          <button type="button" className="is-quick" onClick={() => plus(10)}>+10</button>
-          <button type="button" disabled={act === "qty" && whole} onClick={() => type(",")}>,</button>
-          <button type="button" onClick={() => type("0")}>0</button>
-          <button type="button" aria-label={t("sd.backspace")} onClick={() => type("back")}><span className="ms">backspace</span></button>
-          <button type="button" className="is-ok" disabled={closed} onClick={done}>{t("sd.done")}</button>
-        </div>
+        {fields.map(([k, label], i) => (
+          <TextField key={k} label={label} ref={(el) => { refs.current[i] = el; }} className="pdoc-pad__input"
+            type="text" inputMode={k === "qty" && whole ? "numeric" : "decimal"} enterKeyHint={i < fields.length - 1 ? "next" : "done"}
+            autoComplete="off" autoFocus={i === 0} placeholder="0" disabled={closed}
+            value={String(v[k] ?? "").replace(".", ",")} onChange={(s) => setV((x) => ({ ...x, [k]: clean(s, k) }))}
+            onFocus={(e) => e.target.select()}
+            onKeyDown={(e) => { if (e.key !== "Enter") return; e.preventDefault(); if (i < fields.length - 1) refs.current[i + 1]?.focus(); else done(); }}
+            end={<span className="pdoc-pad__unit">{k === "qty" ? p.unit : "₴"}</span>} />
+        ))}
       </div>
     </Modal>
   );
