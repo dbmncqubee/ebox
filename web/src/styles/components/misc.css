@@ -4,11 +4,6 @@
   body.is-busy { @apply cursor-progress; }
   .shake { animation: shake .3s ease-in-out; }
 
-  /* Обраний пункт навігації — ще й смужка акценту ліворуч (видно здалеку, яка сторінка відкрита) */
-  @variant md {
-    .sidebar :is(.nav-item.is-active, .tree-row.is-active) { @apply relative;
-      &::before { content: ""; @apply absolute top-1/2 left-0 h-5 w-1 -translate-y-1/2 rounded-r-full bg-clay-500 dark:bg-clay-400; } }
-  }
   /* Сторінка з'являється м'яко: заголовок, потім вміст — ледь помітний підйом */
   .page-scroll > * { animation: page-in .28s cubic-bezier(.2,.8,.2,1) backwards; }
   .page-scroll > :nth-child(2) { animation-delay: .04s; }
