@@ -36,7 +36,8 @@
   /* доріжка не заходить під шапку таблиці й на заокруглені кути */
   /* у заокругленому (вікно, картка, меню) доріжка коротша на радіус — повзунок не лізе на кут.
      Лише прості селектори класу: складні (:where(…) * перед ::-webkit-scrollbar-*) Chromium ігнорує */
-  .modal__scroll::-webkit-scrollbar-track:vertical { margin-top: 0.5rem; margin-bottom: var(--r-modal); }
+  /* під шапкою вікна край прямий — доріжка від самого верху; знизу — заокруглення вікна, доріжка коротша на радіус */
+  .modal__scroll::-webkit-scrollbar-track:vertical, .oj-list::-webkit-scrollbar-track:vertical { margin-top: 0; margin-bottom: var(--r-modal); }
   .modal__side::-webkit-scrollbar-track:vertical, .side-nav::-webkit-scrollbar-track:vertical,
   .place-menu__list::-webkit-scrollbar-track:vertical, .mnav-sheet__list::-webkit-scrollbar-track:vertical,
   .ret__lines::-webkit-scrollbar-track:vertical, .members::-webkit-scrollbar-track:vertical,
@@ -44,7 +45,7 @@
   .lbd__props::-webkit-scrollbar-track:vertical, .rcd__settings::-webkit-scrollbar-track:vertical, .tld__preview::-webkit-scrollbar-track:vertical,
   .tld__settings::-webkit-scrollbar-track:vertical, .tld__cols::-webkit-scrollbar-track:vertical { margin-block: 0.5rem; }
   /* колонки кошика доходять до низу вікна — доріжка коротша на радіус вікна */
-  .cart__items::-webkit-scrollbar-track:vertical, .cart__foot::-webkit-scrollbar-track:vertical { margin-top: 0.5rem; margin-bottom: var(--r-modal); }
+  .cart__items::-webkit-scrollbar-track:vertical, .cart__foot::-webkit-scrollbar-track:vertical { margin-top: 0; margin-bottom: var(--r-modal); }
   .modal__scroll::-webkit-scrollbar-track:horizontal { margin-inline: var(--r-modal); }
   .dt::-webkit-scrollbar-track:vertical { margin-top: var(--dt-head); margin-bottom: var(--radius-card); }
   .dt--nohead::-webkit-scrollbar-track:vertical { margin-top: var(--radius-card); }

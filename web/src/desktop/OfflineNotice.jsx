@@ -126,10 +126,10 @@ function OfflineJournal({ open, onClose, status }) {
   const head = !online ? t("offline.banner") : status?.syncing ? t("offline.syncing") : t("offline.j_online");
 
   return (
-    <Modal open={open} onClose={onClose} id="offline-journal" className="modal--journal" title={t("offline.j_title")} sub={head}>
-      {list === null ? <Spinner /> : !off?.journal ? <p className="fg-muted">{t("offline.j_old")}</p> : (
-        <>
-          {/* як на сторінці товарів: пошук угорі, під ним вкладки на всю ширину; прилипають під заголовком вікна */}
+    <Modal open={open} onClose={onClose} id="offline-journal" className="modal--journal" title={t("offline.j_title")} sub={head} selfScroll>
+      {list === null ? <div className="oj-list"><Spinner /></div> : !off?.journal ? <div className="oj-list"><p className="fg-muted">{t("offline.j_old")}</p></div> : (
+        <div className="oj">
+          {/* як на сторінці товарів: пошук угорі, під ним вкладки на всю ширину; стоять на місці — гортається лише список під ними */}
           <div className="oj-head">
             <div className="search">
               <span className="ms search__icon" aria-hidden="true">search</span>
@@ -141,6 +141,7 @@ function OfflineJournal({ open, onClose, status }) {
               { value: "sent", icon: "cloud_done", label: t("offline.j_tab_sent", { n: sent.length }) },
             ]} />
           </div>
+          <div className="oj-list">
           {shown === "queue" ? <>
             {failed.length > 0 && <PrefGroup title={t("offline.j_failed_t", { n: failed.length })} data-oj="failed">{failed.map(row)}</PrefGroup>}
             <PrefGroup title={t("offline.j_queue_t", { n: pending.length })} hint={!online ? t("offline.j_queue_hint") : undefined} data-oj="pending">
@@ -151,7 +152,8 @@ function OfflineJournal({ open, onClose, status }) {
               {sent.length ? sent.map(row) : <PrefRow icon="history" title={t("offline.j_sent_empty")} />}
             </PrefGroup>
           )}
-        </>
+          </div>
+        </div>
       )}
     </Modal>
   );

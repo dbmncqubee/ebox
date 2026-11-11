@@ -336,7 +336,7 @@ export function PcTerminals() {
   };
   if (!items) return null;
   return (
-    <div className="grid gap-6" ref={root}>
+    <div className="grid gap-3" ref={root}>
       <PrefGroup sub="terminals" title={t("pt.title")} hint={t("pt.hint")}>
         {items.map((x) => {
           const st = statuses?.find((s) => s.id === x.id);

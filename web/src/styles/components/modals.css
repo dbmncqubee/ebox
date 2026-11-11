@@ -16,16 +16,13 @@
   /* Синхронізація з сервером (desktop/OfflineNotice.jsx) і «Черга друку»: широке, сталої висоти — вкладки не стрибають */
   .modal--journal { @apply max-w-3xl; & > .modal__panel { @apply h-[min(--spacing(180),calc(100dvh-2rem))]; } }
   .oj-tabs { @apply grid w-full shrink-0; grid-auto-columns: minmax(0, 1fr); }
-  /* шапка списку вгорі вікна («Синхронізація»: пошук і вкладки; «Черга друку»: вкладки) не їде зі списком — прилипає під заголовком.
-     Фон — колір самого вікна; над і під шапкою — смуги того ж кольору заввишки з відступ (::before / ::after): список ховається під ними.
-     Перемикач усередині — звичайний, зі своєю світлішою підкладкою */
-  .modal__scroll:has(> .oj-head) { background-color: inherit; }
-  .oj-head {
-    @apply sticky top-0 z-10 grid gap-(--pad);
-    background-color: inherit;
-    &::before, &::after { content: ""; position: absolute; inset-inline: 0; height: var(--pad); background-color: inherit; }
-    &::before { bottom: 100%; }
-    &::after { top: 100%; }
+  /* Вікна-журнали («Синхронізація», «Черга друку»): шапка списку (пошук, вкладки) стоїть на місці, а список гортається у своїй
+     області під нею — нічого не просвічує під шапкою. Праворуч у списку — місце під повзунок, тож краї шапки й списку рівні */
+  .oj { @apply flex min-h-0 flex-1 flex-col; }
+  .oj-head { @apply grid shrink-0 gap-(--pad) p-(--pad) pb-0; }
+  .oj-list {
+    @apply grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start gap-6 overflow-x-hidden overflow-y-auto overscroll-contain p-(--pad);
+    @media (hover: hover) and (pointer: fine) { scrollbar-gutter: stable; padding-right: calc(var(--pad) - 0.75rem); }
   }
   [data-theme=dark] .modal::backdrop { @apply bg-gray-950/70; }
   /* лише телефон: на комп'ютері сторінка під вікном і так не гортається, а зміна overflow перераховувала б усю таблицю при кожному відкритті вікна */
@@ -97,7 +94,6 @@
       @supports not selector(::-webkit-scrollbar) { scrollbar-width: thin; scrollbar-color: var(--sb) transparent; }
       &::-webkit-scrollbar { display: block; width: 0.75rem; }
       &::-webkit-scrollbar-track:vertical { margin-block: 4px; }
-      &::-webkit-scrollbar-thumb { border-width: 3px; }
     }
   }
   .side-nav__group {

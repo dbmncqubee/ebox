@@ -130,7 +130,8 @@ export function PrintQueue() {
   const list = data ? (shown === "till" ? data.till : data.mine) : null;
   return (
     <Modal open={open} onClose={() => setOpen(false)} id="print-queue-modal" className="modal--journal" title={t("pq.title")}
-      sub={t(shown === "till" ? "pq.sub_till" : "pq.sub_mine")}>
+      sub={t(shown === "till" ? "pq.sub_till" : "pq.sub_mine")} selfScroll>
+      <div className="oj">
       {host && (
         <div className="oj-head">
           <Segmented name="pq-tab" className="oj-tabs" ariaLabel={t("pq.title")} value={shown} onChange={setTab} options={[
@@ -139,9 +140,12 @@ export function PrintQueue() {
           ]} />
         </div>
       )}
-      {list === null ? <Empty icon="hourglass_empty" title={t("pq.loading")} sm />
-        : !list.length ? <Empty icon="print" title={t(shown === "till" ? "pq.empty_till" : "pq.empty_mine")} sm />
-          : <JobList items={list} till={shown === "till"} act={act} />}
+      <div className="oj-list">
+        {list === null ? <Empty icon="hourglass_empty" title={t("pq.loading")} sm />
+          : !list.length ? <Empty icon="print" title={t(shown === "till" ? "pq.empty_till" : "pq.empty_mine")} sm />
+            : <JobList items={list} till={shown === "till"} act={act} />}
+      </div>
+      </div>
     </Modal>
   );
 }
