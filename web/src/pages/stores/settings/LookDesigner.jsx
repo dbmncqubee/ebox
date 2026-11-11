@@ -219,7 +219,7 @@ function TablePreview({ tb, cols }) {
   const avail = useWidth(box);
   const cats = useCats();
   const columns = productColumns({ cols, size: tb.size, canSell: true, sellLocked: false, canCost: true, hasCats: true, hasCode: true,
-    catOf: (r) => [cats.get(r.category_id)].filter(Boolean), catOn: null, act: NOOP, slots: { info: true, photo: true, cart: true, edit: true }, fit: false });
+    catOf: (r) => [cats.get(r.category_id)].filter(Boolean), catOn: null, act: NOOP, slots: { info: true, photo: true, cart: true, edit: true } });
   // ширина прикладу — та сама найменша ширина, що в справжньої таблиці
   const min = columns.minWidth;
   const look = tableLook(tb);

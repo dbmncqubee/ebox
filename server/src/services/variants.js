@@ -11,7 +11,7 @@ import { setProductSupplier } from "../lib/suppliers.js";
 import { donorIds } from "../lib/variantPhotos.js";
 import { WHOLE_UNITS } from "../../../shared/data.js";
 
-export const MAX_OPTIONS = 3, MAX_VALUES = 50, MAX_COMBOS = 300;
+const MAX_OPTIONS = 3, MAX_VALUES = 50, MAX_COMBOS = 300;
 const NAME_MAX = 60, VALUE_MAX = 60;
 
 // Спільне для всіх варіантів моделі; ціни — лише для варіантів із тим самим значенням властивості, від якої залежить ціна
@@ -58,7 +58,7 @@ export const valsOf = (row) => (typeof row.vals === "string" ? JSON.parse(row.va
 export const valsKey = (vals) => JSON.stringify(vals.map((v) => String(v).toLocaleLowerCase("uk")));
 
 // Усі поєднання значень: [[Чорний, S], [Чорний, M], …]
-export const combos = (options) => options.reduce((acc, o) => acc.flatMap((a) => o.values.map((v) => [...a, v])), [[]]);
+const combos = (options) => options.reduce((acc, o) => acc.flatMap((a) => o.values.map((v) => [...a, v])), [[]]);
 const comboCount = (options) => options.reduce((n, o) => n * o.values.length, 1);
 const variantName = (groupName, vals) => [groupName, ...vals].join(" ").slice(0, 200);
 

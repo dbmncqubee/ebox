@@ -19,7 +19,7 @@ import { conflictOptions } from "@shared/stockDraft.js";
 import { useDraft } from "./useDraft.js";
 
 // Чернетки старого зразка (до спільних документів жили лише на цьому пристрої) — Stock.jsx переносить їх у спільні
-export const draftKey = (storeId, kind) => `ebox:doc-draft:${storeId}:${kind}`;
+const draftKey = (storeId, kind) => `ebox:doc-draft:${storeId}:${kind}`;
 export const readDraft = (storeId, kind) => { const d = local.json(draftKey(storeId, kind), null); return d && Array.isArray(d.rows) && d.rows.length ? d : null; };
 export const dropDraft = (storeId, kind) => local.set(draftKey(storeId, kind), null);
 

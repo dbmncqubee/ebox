@@ -24,7 +24,7 @@ const MAX_ROWS = 50000, MAX_COLS = 80, HEAD_SCAN = 60;
 // Короткі синоніми (до 3 літер) збігаються лише повністю, довші — і як початок чи частина заголовка.
 // not — слова, з якими колонка точно не це поле («Сумма» — не ціна й не кількість);
 // weak — запасні назви: беруться, лише якщо кращої колонки немає («Наявність» у Prom — це «+/−», а не кількість).
-export const KINDS = {
+const KINDS = {
   products: [
     { f: "name", req: true, syn: ["номенклатура", "найменування", "наименование", "назва", "назва товару", "наименование товара", "найменування товару",
       "товар", "товари", "товары", "номенклатура.наименование", "повне найменування", "полное наименование", "найменування номенклатури",
@@ -373,7 +373,7 @@ function customerRow(row, r, get, has, out) {
   if (TOTAL_RE.test(full || last)) { out.skipped.totals++; return; }
   // у 1С в одній клітинці буває кілька телефонів: «067 123 45 67, (044) 222-33-44» — беремо перший мобільний / справжній
   const rawPhone = String(get(row, "phone") ?? "");
-  const phone = rawPhone.split(/[,;\/\n]|\s{2,}/).map(normalizePhone).find(Boolean) || normalizePhone(rawPhone);
+  const phone = rawPhone.split(/[,;/\n]|\s{2,}/).map(normalizePhone).find(Boolean) || normalizePhone(rawPhone);
   if (!phone) {
     if (!full && !last && !rawPhone.trim()) { out.skipped.empty++; return; }
     out.skipped.no_phone++; return;

@@ -3,7 +3,7 @@
 import { TerminalError } from "./transport.js";
 import { money, txResult } from "./common.js";
 import { PrivatJsonTerminal } from "./privat.js";
-export { TerminalError, money };
+export { TerminalError };
 // Підтримуються термінали ПриватБанку (JSON-протокол, порт 2000). Новий банк — новий драйвер тут
 // (і порт у PROTOCOLS — для автопошуку).
 export const DRIVERS = ["privat", "demo"];

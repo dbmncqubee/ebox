@@ -21,7 +21,7 @@ import { beep, unlockSound } from "../../lib/beep.js";
 import { useWedge } from "../../lib/wedge.js";
 import { conflictOptions } from "@shared/stockDraft.js";
 import { useDraft } from "./useDraft.js";
-import { fix, nowParts, initOf } from "./DocEditor.jsx";
+import { nowParts, initOf } from "./DocEditor.jsx";
 
 const REASONS = ["sd.reason_expired", "sd.reason_broken", "sd.reason_defect", "sd.reason_own"];
 const qtyText = (v, unit) => `${fmtQty(v)} ${unit || ""}`.trim();

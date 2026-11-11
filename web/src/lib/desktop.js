@@ -58,7 +58,7 @@ export const deskApi = !desk ? null : {
 
 // Програма вміє термінали на рівні ПК (з версії 1.0.47)? Старіша — термінали додаються у вікні каси, як раніше.
 let featuresP = null, features = null;
-export const deskFeatures = () => {
+const deskFeatures = () => {
   if (!deskApi) return Promise.resolve([]);
   featuresP ||= deskApi.info().then((i) => (features = i?.features || []));
   return featuresP;

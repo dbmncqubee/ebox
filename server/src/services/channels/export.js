@@ -42,7 +42,7 @@ const BUSY_RE = /одночасн|одновремен|concurrent|simultaneous|a
 const MAX_RUN = 3 * 3600 * 1000;                                           // імпорт довше — вважаємо невдалим
 export const LOST = () => Number(process.env.EXPORT_LOST_MS ?? 30 * 60000);   // товар так і не з'явився на Prom після імпорту
 const MAX_PICTURES = 10;
-export const offerId = (productId) => `EB${productId}`;
+const offerId = (productId) => `EB${productId}`;
 // Товар майданчика створив EBox: позначка ebox (з'явився на Prom після нашої відправки) або id «EB…» з файлу товарів
 export const isMine = (o) => !!Number(o.ebox) || (!!o.product_id && o.external_id === offerId(o.product_id));
 export const canExport = (kind) => !!adapter(kind).canExport;

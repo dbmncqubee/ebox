@@ -13,7 +13,7 @@ import { useApp } from "./state.jsx";
 import { Avatar, Modal, PasswordField, TextField } from "../ui/index.js";
 import { useForm } from "../lib/form.js";
 
-export const profileName = (u) => [u?.last_name, u?.first_name].filter(Boolean).join(" ") || u?.full_name || u?.email || "";
+const profileName = (u) => [u?.last_name, u?.first_name].filter(Boolean).join(" ") || u?.full_name || u?.email || "";
 
 export function ProfileMenu() {
   const { me, confirm, closeConfirm, toast } = useApp();

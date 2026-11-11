@@ -15,7 +15,7 @@ import { ReceiptModal } from "../components/print/Receipt.jsx";
 import { OpenShiftModal, autoTill } from "./OpenShift.jsx";
 import { shiftAway } from "../lib/device.js";
 
-export const reloadStoreCtx = () => window.dispatchEvent(new Event("ebox:ctx-reload"));
+const reloadStoreCtx = () => window.dispatchEvent(new Event("ebox:ctx-reload"));
 
 export function ShiftButton({ store, className = "" }) {
   const { toast, withBusy, confirm, closeConfirm } = useApp();

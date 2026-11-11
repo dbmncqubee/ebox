@@ -140,7 +140,7 @@ export function DataTable({ label, columns, rows, rowKey = (r) => r.id, rowProps
 }
 
 // key змінився (новий пошук, фільтр) — те, що гортається довкола el, — на початок
-export function useTopOn(key, el) {
+function useTopOn(key, el) {
   const was = useRef(key);
   useLayoutEffect(() => {
     if (was.current === key) return;

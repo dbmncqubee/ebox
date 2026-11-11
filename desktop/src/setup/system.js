@@ -11,7 +11,7 @@ export const IS_WIN = process.platform === "win32";
 const APP_ID = "ua.org.ebox.desktop";
 export const PRODUCT = "EBox";
 export const EXE = "EBox.exe";
-export const SITE = "https://ebox.org.ua";
+const SITE = "https://ebox.org.ua";
 const UNINSTALL = "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
 const UNINSTALL_ROOTS = [UNINSTALL, "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
   "HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall"];
@@ -21,7 +21,7 @@ export const startMenuLink = () => path.join(process.env.ProgramData || "C:\\Pro
 export const desktopLink = () => path.join(process.env.PUBLIC || "C:\\Users\\Public", "Desktop", `${PRODUCT}.lnk`);
 
 // рядок для PowerShell у одинарних лапках
-export const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
+const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
 // Скрипт PowerShell — через тимчасовий файл (UTF-8 з BOM, щоб шляхи кирилицею не зіпсувались)
 function ps(script, { timeout = 60000 } = {}) {

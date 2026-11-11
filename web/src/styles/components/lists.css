@@ -28,7 +28,6 @@
   .pick-row__check { @apply invisible shrink-0 text-xl text-clay-600 dark:text-clay-400; }
   /* недоступний варіант (каса без каси ПРРО) — блідий, не обирається */
   .pick-row.is-off { @apply cursor-not-allowed opacity-50 hover:bg-transparent; }
-  .list-row__reg { @apply w-64 max-w-full shrink-0 max-sm:w-full; }
   .pick-row:has(input:checked) .pick-row__check, .pick-row.is-picked .pick-row__check,
   .pick-row.is-current .pick-row__check { @apply visible; }
   .pick-row__chev { @apply shrink-0 text-gray-400; }
@@ -40,9 +39,6 @@
   /* «Налаштування → Друк → Друк між пристроями»: рядок чеків / етикеток — як приймати й куди друкує цей ПК */
   .rp-kind__body { @apply grid min-w-0 gap-1.5; }
   .rp-kind__hint { @apply text-xs fg-muted; }
-  .rp-kind__target { @apply flex min-h-12 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl inset-box px-3 py-2 text-sm fg-muted;
-    & > .ms { @apply text-base; } & b { @apply font-medium fg; } & .btn { @apply ml-auto; } }
-  .rp-kind__target-text { @apply min-w-0 flex-1; }
   /* «Черга друку»: зараз (у черзі / друкується) і за добу; рядок — що, звідки / куди, стан */
   .pq { @apply grid gap-4; }
   .pq__group { @apply grid gap-2; }
@@ -83,7 +79,7 @@
     animation: spin .8s linear infinite; }
   .spinner--sm { @apply size-4 border-2; }
   .wait { @apply flex flex-col items-center gap-2 py-8 text-center; &[hidden] { @apply hidden; } & .spinner { @apply mb-2; } }
-  .wait__title, .member-card__name, .bill-plan__name { @apply text-base font-semibold fg; }
+  .wait__title, .bill-plan__name { @apply text-base font-semibold fg; }
   .wait__amount { @apply text-3xl font-bold fg; }
   .wait__msg { @apply text-sm font-medium text-clay-700 empty:hidden dark:text-clay-400; }
   .wait .btn { @apply mt-2; }
@@ -97,7 +93,7 @@
   .link-box__body, .key-cta__body { @apply grid min-w-48 flex-1 gap-1; }
   .link-box__title, .key-cta__title, .sub-card__title { @apply break-words title-sm; }
   /* другорядний текст: пояснення під назвою, підказки, лічильники */
-  .link-box__text, .key-cta__text, .wait__hint, .confirm__text, .wh-modal__count, .date-range__label { @apply text-sm fg-muted; }
+  .link-box__text, .key-cta__text, .wait__hint, .confirm__text, .wh-modal__count { @apply text-sm fg-muted; }
   .lbd__sub, .land-preview__store, .sub-state__note, .sub-plan__desc { @apply text-xs fg-muted; }
   .place-row__body { @apply grid min-w-0 flex-1 gap-1; }
   /* Кнопка «каса цього комп'ютера» у верхній панелі сторінки товарів */

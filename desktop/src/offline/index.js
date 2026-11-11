@@ -31,7 +31,7 @@ const NOT_SENT = /ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|NAME_RESOLUTION_F
 // Журнал «що зроблено без зв'язку» (вікно зі значка в лівій панелі): операція → що й коли, коротко
 const PAY = { cash: "готівка", card: "картка", mixed: "змішана" };
 const STOCK_KIND = { income: "Прихід", writeoff: "Списання", inventory: "Інвентаризація" };
-export function describeOp(op) {
+function describeOp(op) {
   const base = { uid: op.uid, at: op.at, kind: op.kind };
   if (op.kind === "sale") return { ...base, title: `Продаж ${op.offline_number || ""}`.trim(), detail: `${op.total} ₴ · ${PAY[op.payment] || op.payment || ""} · позицій: ${(op.lines || []).length}` };
   if (op.kind === "product") return { ...base, title: `Новий товар «${op.body?.name || "—"}»`, detail: op.body?.sale_price ? `ціна ${op.body.sale_price} ₴` : "" };

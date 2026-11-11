@@ -9,7 +9,7 @@ export const UKTZED_DICT = JSON.parse(fs.readFileSync(new URL("../../../shared/u
 
 // Формат ДПС (check01.xsd, DGUKTZED): 10, 8, 6 або 4 цифри, або «00» + 3 цифри
 const UKTZED_RE = /^(\d{10}|\d{8}|\d{6}|\d{4}|00\d{3})$/;
-export const normUktzed = (v) => String(v ?? "").replace(/[\s.\-]/g, "");
+export const normUktzed = (v) => String(v ?? "").replace(/[\s.-]/g, "");
 export const validUktzed = (v) => UKTZED_RE.test(v) && !/^0+$/.test(v);
 
 // Марка: серія й номер (або вміст QR / DataMatrix з неї). Без пробілів, великими літерами; до 64 символів (як у XML ПРРО).

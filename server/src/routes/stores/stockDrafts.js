@@ -31,7 +31,7 @@ const MAX_OPS = 2000;
 const isMysql = db.client.config.client === "mysql2";
 const busKey = (storeId) => `sd${storeId}`;
 const nameOf = (user) => user?.short_name || user?.handle || "";
-export const canKind = (store, user, kind) => KINDS.includes(kind) && store.can(user, "stock_docs") && store.can(user, PERM[kind]);
+const canKind = (store, user, kind) => KINDS.includes(kind) && store.can(user, "stock_docs") && store.can(user, PERM[kind]);
 const uniq = (a) => [...new Set(a.filter(Boolean))];
 const prices = (l) => Object.fromEntries(PRICE_KEYS.map((k) => [k, l?.[k] ?? ""]));
 const samePrices = (a, b) => PRICE_KEYS.every((k) => String(a[k] ?? "") === String(b[k] ?? ""));

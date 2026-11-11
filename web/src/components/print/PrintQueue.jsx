@@ -10,7 +10,7 @@ import { cancelMine, hostQueue, isPrintHost, myQueue, queueState, retryMine, sub
 import { useApp } from "../../app/state.jsx";
 import { Empty, Modal, Segmented } from "../../ui/index.js";
 
-export const OPEN_QUEUE = "ebox:print-queue";
+const OPEN_QUEUE = "ebox:print-queue";
 export const openPrintQueue = () => window.dispatchEvent(new Event(OPEN_QUEUE));
 
 // { shown, count }: кнопку видно, коли цей ПК — каса, або відкрито магазин із правом друку на касах

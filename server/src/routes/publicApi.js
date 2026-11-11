@@ -17,13 +17,12 @@ import { photoUrl } from "../lib/photos.js";
 import { categoryTree, withDescendants, whereInCategories } from "../services/categories.js";
 import { reservedIn } from "../services/channels/orders.js";
 import { variantsOf, photoDonors } from "../services/variants.js";
-import { enabled as billingEnabled, storeActive } from "../services/billing/access.js";
+import { enabled as billingEnabled, storeActive, networkHas } from "../services/billing/access.js";
 import { hashToken } from "./stores/apiTokens.js";
 import * as site from "../services/siteOrders.js";
 import * as changes from "../lib/changes.js";
 import { npSettings, npClient } from "../services/delivery/ttn.js";
 import { NpError } from "../services/delivery/novaposhta.js";
-import { networkHas } from "../services/billing/access.js";
 import { normalizePhone } from "../../../shared/phones.js";
 
 const router = express.Router();

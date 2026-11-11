@@ -38,17 +38,12 @@
       & .sidebar__top { @apply h-auto flex-col items-center gap-3 self-stretch; }
       & .sidebar__toggle-close { @apply hidden; }
       & .sidebar__toggle-open { @apply inline; }
-      & .brand__name, & .nav-item__label, & .nav-tree__name, & .profile__chev { @apply hidden; }
+      & .brand__name, & .nav-item__label, & .profile__chev { @apply hidden; }
       & .sidebar__nav, & .sidebar__footer { @apply mx-0 w-full items-center; }
       & .nav-item { @apply size-12 justify-center gap-0 p-0; }
       & .nav-item--sub { @apply pl-0; }
       & .nav-item__count { @apply absolute top-0 right-0 ml-0 grid; }
       & .nav-item { @apply relative; }
-      & .nav-tree { @apply w-full justify-items-center; }
-      & .nav-tree__node { @apply hidden; }              /* назву/іконку магазину в згорнутій панелі не показуємо */
-      /* лінія між «Магазини» і розділами магазину: зверху й знизу — 12px, як між кнопками (зверху — сам проміжок списку) */
-      & .nav-tree { @apply mt-0 border-t border-gray-200 pt-3 dark:border-white/10; }
-      & .nav-tree__children { @apply justify-items-center pl-0; }
       /* замість дерева — компактне меню значками */
       & .sidebar__tree { @apply hidden; }
       & .sidebar__nav--compact { @apply flex; }
@@ -121,11 +116,10 @@
   .profile-menu__text { @apply grid min-w-0 flex-1 leading-tight; & b { @apply truncate text-sm font-medium fg; } & small { @apply truncate text-xs fg-muted; } }
 
   /* Пункти навігації — однакові в бічній панелі, дереві й вкладках вікна: колір, наведення, обраний */
-  .nav-item, .side-nav__item, .tree-row { @apply rounded-xl font-medium transition-colors fg-soft hover-tint hover:text-gray-900 dark:hover:text-white; }
-  :is(.nav-item, .side-nav__item, .tree-row__link) > .ms { @apply text-gray-400; }
-  :is(.nav-item, .side-nav__item):hover > .ms, .tree-row:hover .tree-row__link > .ms { @apply text-gray-700 dark:text-white; }
-  .nav-item.is-active, .side-nav__item[aria-selected="true"], .tree-row.is-active { @apply nav-current; }
-  .tree-row.is-active .tree-row__link > .ms { @apply fg-accent; }
+  .nav-item, .side-nav__item { @apply rounded-xl font-medium transition-colors fg-soft hover-tint hover:text-gray-900 dark:hover:text-white; }
+  :is(.nav-item, .side-nav__item) > .ms { @apply text-gray-400; }
+  :is(.nav-item, .side-nav__item):hover > .ms { @apply text-gray-700 dark:text-white; }
+  .nav-item.is-active, .side-nav__item[aria-selected="true"] { @apply nav-current; }
   .nav-item {
     @apply flex h-14 min-w-16 flex-1 shrink-0 cursor-pointer flex-col items-center justify-center gap-y-1 px-2 text-xs focus-ring;
     & > .ms { @apply size-6 text-2xl; font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24; }
@@ -152,41 +146,13 @@
   /* Підпункт дерева магазину: на десктопі — невеликий відступ ліворуч */
   @variant md { .nav-item--sub { @apply pl-4; } }
   /* лічильник: той самий кружечок у панелі (розгорнутій і згорнутій) і на вкладках кошика */
-  .nav-item__count, .tree-row__count { @apply ml-auto h-5 min-w-5 shrink-0 place-items-center rounded-full bg-clay-600 px-1 text-xs/5 font-medium text-white nums dark:bg-clay-500; }
+  .nav-item__count { @apply ml-auto h-5 min-w-5 shrink-0 place-items-center rounded-full bg-clay-600 px-1 text-xs/5 font-medium text-white nums dark:bg-clay-500; }
   .nav-item__count { @apply hidden md:grid; }
-  .tree-row__count { @apply grid; }
 
-  /* Дерево: Магазини → магазин → розділи магазину */
-  .nav-tree { @apply contents md:mt-3 md:grid md:gap-y-3; }
-  .nav-tree__node {
-    @apply hidden min-w-0 items-center gap-x-2 px-2 text-xs/6 font-semibold text-gray-400 md:flex;
-    & .ms { @apply size-4 text-base; }
-  }
-  .nav-tree__name { @apply min-w-0 break-words; }
-  .nav-tree__children { @apply contents md:grid md:gap-y-3; }
   /* ---------- Дерево розгорнутої панелі (ПК): Магазини → магазин → розділи → Склади → склад → розділи ----------
      Згорнута панель і телефон дерева не показують — там компактне меню (.sidebar__nav--compact) */
   .sidebar__tree { @apply hidden md:flex md:min-h-0 md:flex-col md:gap-y-3 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain; }
   @variant md { .sidebar__nav--compact { @apply hidden; } }
-  .tree-branch { @apply grid gap-y-3; }
-  .tree-children {
-    @apply ml-[11px] grid gap-y-3 border-l border-gray-200 pl-1 dark:border-white/10;
-  }
-  .tree-row { @apply flex min-w-0 items-center pl-1 text-base/6; }
-  .tree-row__chev {
-    @apply flex size-6 shrink-0 items-center justify-center rounded-lg text-gray-400 focus-ring;
-    & .ms { @apply text-lg transition-transform duration-150; }
-    &:hover { @apply text-gray-700 dark:text-white; }
-    &.is-open .ms { @apply rotate-90; }
-  }
-  .tree-row__chev--leaf { @apply pointer-events-none; }
-  .tree-row__link {
-    @apply flex min-h-12 min-w-0 flex-1 items-center gap-x-3 rounded-xl py-2 pr-3 pl-1 focus-ring;
-    & > .ms { @apply size-6 shrink-0 text-2xl; }
-  }
-  .tree-row__label { @apply min-w-0 break-words; }
-  /* гілка, в якій ми зараз (магазин, відкритий склад) — виділена текстом */
-  .tree-row.is-current { @apply font-semibold fg; & .tree-row__link > .ms { @apply text-gray-700 dark:text-gray-200; } }
   /* відкрита сторінка — як активний пункт меню */
 
 
@@ -306,7 +272,6 @@
   /* значок порожнього стану — у плашці акценту, як на головній */
   .empty__icon { @apply grid size-16 place-items-center rounded-2xl bg-clay-50 text-4xl text-clay-600 dark:bg-clay-500/10 dark:text-clay-400; font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 40; }
   .empty__title { @apply mt-2 title-sm; }
-  .empty__actions { @apply mt-4 flex flex-wrap justify-center gap-2; }
   .empty--sm { @apply py-8; & .empty__title { @apply font-normal fg-muted; } }
   /* короткий напис «нічого немає / нічого не знайдено» у списку */
   /* порожній список / пошук без результатів (EmptyNote) — один на всю програму; big — посередині таблиці чи сітки карток */

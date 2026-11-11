@@ -36,7 +36,6 @@ export function useFont(names) {
   }, [key]);
   return ready === key;
 }
-export { fontStack };
 
 // клас і змінні CSS таблиці товарів за налаштуванням { font, size } (жирний / курсив — у кожної колонки свій)
 export const tableLook = (look) => {

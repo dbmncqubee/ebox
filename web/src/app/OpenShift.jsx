@@ -15,7 +15,7 @@ import { local } from "../lib/storage.js";
 
 export const WS_BOUND_EVENT = "ebox:ws-bound";
 const lastKey = (id) => `ebox:shift-till:${id}`;
-export const rememberTill = (storeId, wsId) => { if (wsId) local.set(lastKey(storeId), String(wsId)); };
+const rememberTill = (storeId, wsId) => { if (wsId) local.set(lastKey(storeId), String(wsId)); };
 // зайнята: ця каса — інший комп'ютер, і він на зв'язку (лише для програми на ПК: вона стає цією касою)
 const busyTill = (w, mine) => isDesktop && w.bound && w.id !== mine?.workstation_id && w.online;
 

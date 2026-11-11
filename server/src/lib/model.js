@@ -130,7 +130,7 @@ export async function loadProducts(trx, where) {
 }
 // Залишки, склад виробу, фото й постачальник — кожне одним запитом і словником за товаром (а не пошуком по всіх рядках
 // для кожного товару: на 10 000 товарів це була секунда процесора)
-export async function hydrate(trx, rows) {
+async function hydrate(trx, rows) {
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
   const stocks = groupBy(await inChunks(ids, (c) => trx("stock").whereIn("product_id", c)));

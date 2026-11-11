@@ -39,7 +39,7 @@
   /* Кнопка, що відкрила вікно (ui/Modal.jsx → data-opener), підсвічена, поки вікно відкрите: як при наведенні — під тему,
      без акцентного кольору. Головна й небезпечна кнопки не змінюються */
   .btn[data-opener]:not(.btn--primary, .btn--danger, .btn--text) { @apply bg-gray-100 dark:bg-white/10; }
-  :is(.nav-item, .nav-tile, .icon-btn, .tree-row, .side-nav__item, .place-switch__btn, .mnav-sheet__item)[data-opener] {
+  :is(.nav-item, .nav-tile, .icon-btn, .side-nav__item, .place-switch__btn, .mnav-sheet__item)[data-opener] {
     @apply bg-gray-900/[0.06] text-gray-900 dark:bg-white/[0.08] dark:text-white;
     & > .ms { @apply text-gray-700 dark:text-white; }
   }

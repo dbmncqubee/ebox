@@ -9,7 +9,7 @@ import { BANK_NAMES, DRIVERS, PROTOCOLS, TerminalError, detect, makeDriver } fro
 import * as scanner from "./scan.js";
 
 // Методи, доступні сайту (усе інше — внутрішнє)
-export const PUBLIC = ["info", "binding", "bind", "unbind",
+const PUBLIC = ["info", "binding", "bind", "unbind",
   // термінали цього ПК (налаштування програми → «Термінали»)
   "pc_terminals", "pc_terminal_save", "pc_terminal_remove", "pc_terminal_status",
   // вибір терміналів касою
@@ -19,7 +19,7 @@ export const PUBLIC = ["info", "binding", "bind", "unbind",
   "terminal_test", "terminal_scan", "terminal_scan_usb", "terminal_com_ports", "terminal_merchants",
   "pay", "pay_cancel", "refund"];
 // що вміє ця версія програми — сайт за цим обирає, де показувати термінали
-export const FEATURES = ["pc_terminals"];
+const FEATURES = ["pc_terminals"];
 const WATCH_OFF = 5000, WATCH_ON = 30000, RELOCATE_EVERY = 60000;   // мс
 const BAUDS = [9600, 19200, 38400, 57600, 115200];
 const KEYS = ["driver", "link", "host", "port", "com", "baud", "merchant", "tid"];

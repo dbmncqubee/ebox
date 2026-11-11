@@ -40,7 +40,7 @@ export const LABEL_TYPES = {
   box:       { icon: "crop_square",      w: 30, h: 15, stroke: 0.3, radius: 0 },
 };
 export const BARCODE_DIGITS = ["off", "below", "stretch", "inside"];
-export const CODE_PRE = ["", "text", "#"];
+const CODE_PRE = ["", "text", "#"];
 // Змінні для власного тексту: {name}, {price}…
 export const LABEL_VARS = ["name", "price", "old_price", "promo_to", "sku", "code", "plu", "uktzed", "shop", "category", "supplier", "unit", "date", "weight", "total", "description", "params"];
 

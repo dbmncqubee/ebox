@@ -1,6 +1,6 @@
 // Налаштування магазину → «Каси й ПРРО»: ключ КЕП (у профілі) → каси магазину (до кожної — каса ПРРО з податкової) → касири →
 // режим, автозакриття зміни.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../../../lib/api.js";
 import { t } from "../../../lib/i18n.js";
 import { useApp } from "../../../app/state.jsx";
@@ -9,12 +9,6 @@ import KeyBlock from "../../../components/KeyBlock.jsx";
 import { TillsTab } from "../../../desktop/Tills.jsx";
 
 // ---------- ПРРО: ключ КЕП (у профілі) → каса зі списку податкової → касири → режим ----------
-const nice = (v) => {
-  const s = String(v || "");
-  if (s !== s.toUpperCase()) return s;
-  const small = new Set(["область", "район", "м.", "вул.", "буд.", "обл.", "р-н", "с.", "смт", "пров.", "просп.", "кв."]);
-  return s.toLowerCase().replace(/[^\s,]+/g, (w) => (small.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)));
-};
 export function PrroTab({ storeId, storeName, saveRef }) {
   const { toast, withBusy, openModal } = useApp();
   const [s, setS] = useState(null);                  // налаштування з сервера
@@ -29,7 +23,7 @@ export function PrroTab({ storeId, storeName, saveRef }) {
   const [openKey, setOpenKey] = useState(null);
   const base = `/api/stores/${storeId}/prro`;
 
-  const loadRegisters = useCallback(async (cfg) => {
+  const loadRegisters = useCallback(async () => {
     setRegs("loading");
     const d = await api.get(`${base}/registers`);
     setRegs(d.ok ? d : { error: d.error });
@@ -41,7 +35,7 @@ export function PrroTab({ storeId, storeName, saveRef }) {
     setMode(d.cfg.mode); setShared(d.cfg.shared_key); setConfirmWord("");
     setAutoClose(d.cfg.auto_close); setAutoAt(d.cfg.auto_close_at);
     setLinks(Object.fromEntries(d.cashiers.map((c) => [c.user_id, c.op?.id || ""])));
-    if (d.cfg.has_key) loadRegisters(d.cfg);
+    if (d.cfg.has_key) loadRegisters();
   }, [base, loadRegisters]);
   useEffect(() => { load(); }, [load]);
 
@@ -103,7 +97,7 @@ export function PrroTab({ storeId, storeName, saveRef }) {
       )}
       {/* каси магазину: спершу каса («Каса 1»), до неї — каса ПРРО з податкової (ФН); касир перед зміною лише обирає касу */}
       <Setting title={t("shift.tills_title")} data-sub="register"
-        aside={cfg.has_key && <button className="btn btn--text" type="button" onClick={() => loadRegisters(cfg)}>{t("prro.reload_registers")}</button>}>
+        aside={cfg.has_key && <button className="btn btn--text" type="button" onClick={() => loadRegisters()}>{t("prro.reload_registers")}</button>}>
         {regs === "loading" && <p className="field__hint">{t("prro.registers_loading")}</p>}
         {regs?.error && <p className="alert mb-0"><span className="ms">error</span><span>{regs.error}</span></p>}
         <TillsTab storeId={storeId} storeName={storeName} regs={cfg.has_key ? (regs?.items ? regs : { items: [] }) : null}

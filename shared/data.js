@@ -16,7 +16,7 @@ export const PERM_TREE = [
   // каси (комп'ютер — каса, керування касами) і друк з телефона на принтерах кас — без окремої сторінки
   ["tills", "print", null, ["till_bind", "tills_manage", "print_remote"]],
 ];
-export const PERM_GROUPS = PERM_TREE.map(([group, , page, keys]) => [group, page ? [page, ...keys] : keys]);
+const PERM_GROUPS = PERM_TREE.map(([group, , page, keys]) => [group, page ? [page, ...keys] : keys]);
 
 // ключ → увімкнено для нового учасника
 export const PERMISSIONS = Object.fromEntries(

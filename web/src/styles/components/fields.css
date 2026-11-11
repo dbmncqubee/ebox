@@ -37,7 +37,7 @@
   }
 
   /* Складені поля (ціна + валюта): заливка на обгортці, фокус — на всій групі */
-  .combo, .phone-field, .search, .price-input, .qty-stepper, .date-range {
+  .combo, .phone-field, .search, .price-input, .qty-stepper {
     @apply flex h-12 min-w-0 items-center rounded-xl input-outline;
     @apply focus-within:input-focus;
   }
@@ -265,7 +265,6 @@
   }
   /* лише значки: кожен варіант — квадрат 40 у доріжці 48 (висота доріжки = висота кнопок) */
   .segmented--icons { @apply inline-grid h-12; & .segmented__option > span { @apply w-10 px-0; } }
-  .segmented--links { @apply inline-grid; }
   /* багато варіантів (вид товару): на телефоні — сіткою 2 × 2, ширше — в один рядок */
   .segmented--wrap { @apply grid-flow-row grid-cols-2 sm:grid-flow-col sm:grid-cols-none; }
 

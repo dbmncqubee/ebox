@@ -5,7 +5,6 @@ import { useApp } from "./state.jsx";
 import { t } from "../lib/i18n.js";
 import { Brand, Modal, Progress } from "../ui/index.js";
 import { isDesktop } from "../lib/desktop.js";
-import { local } from "../lib/storage.js";
 import { NetChip } from "../desktop/OfflineNotice.jsx";
 import { ProfileMenu } from "./ProfileMenu.jsx";
 import { SECTIONS_EVENT } from "../lib/phone.js";

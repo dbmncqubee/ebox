@@ -18,7 +18,7 @@ import { postStockDoc } from "./stock.js";
 import { ingest, postDraft, dropDraft, draftJson } from "./stockDrafts.js";
 import { customerFromRow, splitName, encName } from "../../lib/customers.js";
 import { needsStamps, isAlcohol } from "../../lib/excise.js";
-import { validateProduct, applyProduct, nextProductNumber, conflictProduct, setStockLevel, refreshRecipes } from "../../lib/productForm.js";
+import { validateProduct, applyProduct, nextProductNumber, setStockLevel, refreshRecipes } from "../../lib/productForm.js";
 import * as bonuses from "../../lib/bonus.js";
 import * as activity from "../../lib/activity.js";
 import { checkToken } from "./workstations.js";

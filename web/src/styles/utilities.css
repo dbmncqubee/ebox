@@ -107,7 +107,7 @@
 @utility nav-current {
   @apply bg-clay-600 font-medium text-white hover:bg-clay-700 hover:text-white dark:bg-clay-600 dark:text-white dark:hover:bg-clay-500 dark:hover:text-white;
   & .ms { @apply text-white!; }
-  & :is(.nav-item__count, .tree-row__count, .nav-tile__count, .mnav-sheet__count) { @apply bg-white text-clay-700!; }
+  & :is(.nav-item__count, .nav-tile__count) { @apply bg-white text-clay-700!; }
 }
 /* Числа в колонках не «пляшут» */
 @utility nums {

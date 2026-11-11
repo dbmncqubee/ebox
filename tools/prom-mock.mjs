@@ -89,9 +89,9 @@ async function runImport(state, url, rewrite, updated = null) {
   for (const o of offers) { const g = groups.get(o.cat); o.groupRef = g ? { id: g.id, name: g.name } : null; }
   // state.later — як справжній Prom: імпорт «готово», а нові товари з'являються пізніше (state.flush())
   if (state.later) { state.pending = offers; state.pendingFields = updated; return { status: "SUCCESS", total: offers.length, created: 0, updated: 0, not_changed: 0, with_errors_count: 0, errors: [] }; }
-  return applyOffers(state, offers, local, updated);
+  return applyOffers(state, offers, local);
 }
-function applyOffers(state, offers, local = (u) => u, updated = null) {
+function applyOffers(state, offers, local = (u) => u) {
   let created = 0, changed = 0;
   for (const o of offers) {
     const fields = { name: o.name, sku: o.sku, price: o.price === null ? null : Number(o.price), presence: o.available ? "available" : "not_available",
@@ -117,7 +117,7 @@ export function startPromMock({ port = 0, token = DEMO_TOKEN, products = demoPro
   groups = [{ id: 500, name: "Коренева група", root: true }, { id: 501, name: "Чай і кава", parent_group_id: 500 },
     { id: 502, name: "Мед і солодощі", parent_group_id: 500 }, { id: 503, name: "Подарункові набори", parent_group_id: 500 }] } = {}) {
   const state = { products, orders, calls: [], imports: [], groups };
-  state.flush = () => { const o = state.pending || []; state.pending = null; return applyOffers(state, o, (u) => (rewrite ? String(u).replace(rewrite[0], rewrite[1]) : u), state.pendingFields); };
+  state.flush = () => { const o = state.pending || []; state.pending = null; return applyOffers(state, o, (u) => (rewrite ? String(u).replace(rewrite[0], rewrite[1]) : u)); };
   const page = (list, q) => {
     let out = [...list].sort((a, b) => b.id - a.id);
     if (q.get("last_id")) out = out.filter((x) => x.id <= Number(q.get("last_id")));

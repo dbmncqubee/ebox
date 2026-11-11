@@ -10,7 +10,7 @@ import { useApp } from "../app/state.jsx";
 import { EmptyNote, PrefGroup, PrefRow, Segmented, Switch, TextField } from "../ui/index.js";
 
 const say = (text, ok) => ({ text: text || "", ok });
-export function Status({ s, className = "term-status" }) {
+function Status({ s, className = "term-status" }) {
   if (!s?.text) return null;
   return <p className={className + (s.ok === true ? " is-ok" : s.ok === false ? " is-err" : "")}>{s.text}</p>;
 }
@@ -244,7 +244,7 @@ function TermForm({ prefix, initial, known, onSave, onCancel, title }) {
 
 // Старий вигляд (програма до 1.0.47): термінали каси цього ПК — список, додати / змінити / видалити, «зробити основним».
 // Зберігає одразу в програмі; onChange — повідомити сайт (стан для власника) і кошик.
-export function TermManager({ prefix, storeId, onChange, autoAdd }) {
+function TermManager({ prefix, storeId, onChange, autoAdd }) {
   const { confirm, closeConfirm } = useApp();
   const [items, setItems] = useState([]);
   const [statuses, setStatuses] = useState(null);
@@ -367,7 +367,7 @@ export function PcTerminals() {
 
 // Вікно каси: які термінали цього ПК використовує каса (перемикач) і який основний (★ — на нього йде оплата з кошика).
 // Додають і змінюють термінали в налаштуваннях програми — onManage відкриває їх.
-export function TillTerminals({ storeId, onChange, onManage }) {
+function TillTerminals({ storeId, onChange, onManage }) {
   const [data, setData] = useState(null);
   const root = useRef(null);
   const reload = useCallback(async () => setData(await deskApi.till_terminals(storeId)), [storeId]);

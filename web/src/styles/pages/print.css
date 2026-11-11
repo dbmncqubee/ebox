@@ -6,7 +6,6 @@
   .label-pm__scaler { @apply overflow-hidden rounded-xl shadow-lg; }
   .label-pm__settings { @apply grid gap-6; }
   /* Рядок у налаштуваннях (шаблони друку, таблиці Excel, принтер): значок чи мініатюра, назва з позначкою, підпис, кнопки */
-  .set-row { @apply flex-wrap gap-y-2 sm:flex-nowrap; & > .tile { @apply shrink-0; } }
   .set-row__thumb { @apply relative grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-white hairline; }
   .set-row__mini { @apply pointer-events-none absolute shrink-0 origin-center; }
   /* маленька кнопка-«таблетка» (готові розміри, змінні тексту) */

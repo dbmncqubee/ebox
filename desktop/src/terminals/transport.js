@@ -119,4 +119,3 @@ export async function comPorts() {
   } catch { return []; }
 }
 
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -36,7 +36,7 @@ export function verify(data, sign) {
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   });
 }
-export async function request(params) {
+async function request(params) {
   const [data, sign] = encode(params);
   let res;
   try {

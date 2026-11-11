@@ -11,7 +11,6 @@ export function money(value) {
   if (s.startsWith("-") || kop <= 0n) throw new TerminalError("Сума має бути більшою за нуль");
   return `${kop / 100n}.${String(kop % 100n).padStart(2, "0")}`;
 }
-export const kopecks = (amount) => money(amount).replace(".", "").replace(/^0+(?=\d)/, "");
 
 // Підсумок операції на терміналі (те, що потрапляє в чек і потрібне для повернення)
 export const txResult = ({ amount, rrn = "", auth = "", pan = "", tid = "", bank = "" }) => ({ amount, rrn, auth, pan, tid, bank });

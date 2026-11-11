@@ -13,7 +13,7 @@ const intToIp = (n) => [24, 16, 8, 0].map((s) => (n >>> s) & 255).join(".");
 const isPrivate = (ip) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
 
 // [{ip, cidr, hosts:[...]}] — мережі цього ПК (з масками адаптерів)
-export function networks() {
+function networks() {
   const out = new Map();
   for (const list of Object.values(os.networkInterfaces())) {
     for (const a of list || []) {

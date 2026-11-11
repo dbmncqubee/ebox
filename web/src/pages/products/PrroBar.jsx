@@ -90,7 +90,7 @@ export function PrroTotalsModal({ data, onClose }) {
   const d = data || last;
   const m2 = (v) => `${Number(v || 0).toFixed(2)} грн`;
   const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : "");
-  const Part = ({ title, icon, p }) => (
+  const Part = ({ title, p }) => (
     <Setting title={title}>
       {p?.OrdersCount ? (
         <dl className="prro-kv">
@@ -107,8 +107,8 @@ export function PrroTotalsModal({ data, onClose }) {
         {d?.error ? <p className="alert mb-0"><span className="ms">error</span><span>{d.error}</span></p> : d && (
           <>
             {d.testing && <div className="prro-test"><span className="ms">science</span><span>{t("prro.test_banner_short")}</span></div>}
-            <Part title={t("prro.x_sales")} icon="point_of_sale" p={d.totals.Real} />
-            <Part title={t("prro.x_returns")} icon="assignment_return" p={d.totals.Ret} />
+            <Part title={t("prro.x_sales")} p={d.totals.Real} />
+            <Part title={t("prro.x_returns")} p={d.totals.Ret} />
             <Setting title={t("prro.cash_title")}>
               <dl className="prro-kv">
                 <dt>{t("prro.cash_in")}</dt><dd>{m2(d.totals.ServiceInput)}</dd>

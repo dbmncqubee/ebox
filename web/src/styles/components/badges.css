@@ -4,12 +4,12 @@
   .chip, .role-badge--member, .prro-status--sent { @apply badge-base tone-gray; }
   .chip--accent, .role-badge, .recipe-badge { @apply badge-base tone-accent; }
   .chip--green, .bonus-pill, .session__current, .prro-status--done { @apply badge-base tone-green; }
-  .chip--red, .kind-badge, .promo-badge, .prro-status--error, .prro-status--unknown { @apply badge-base tone-red; }
+  .chip--red, .promo-badge, .prro-status--error, .prro-status--unknown { @apply badge-base tone-red; }
   .prro-mode--test, .excise-badge, .shift-bar__test, .chip--amber { @apply badge-base tone-amber; }
   .weight-badge { @apply badge-base tone-blue; }
   .sub-plan__tag { @apply ml-1 badge-base tone-accent; }
   .role-badge { @apply justify-self-start; }
-  .kind-badge, .recipe-badge, .promo-badge, .excise-badge, .weight-badge { @apply ml-2; }
+  .recipe-badge, .promo-badge, .excise-badge, .weight-badge { @apply ml-2; }
   .bonus-pill { @apply nums; }
   .bonus-pill--zero { @apply bg-transparent font-normal inset-ring-0 dark:bg-transparent fg-muted; }
   .pay-badge { @apply inline-flex max-w-full min-w-0 flex-wrap items-center justify-center gap-x-2 text-center; & .ms { @apply shrink-0; } & .ms { @apply text-gray-400; } }

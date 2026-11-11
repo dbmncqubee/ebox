@@ -25,7 +25,7 @@ export const OPEN = ["new", "accepted"];
 export const SYSTEM = { id: null, short_name: "EBox" };          // дії, зроблені синхронізацією (у журналі — «EBox»)
 // 14 днів на повернення — від дня отримання, не враховуючи його самого (пошта затрималась чи покупець забрав пізніше — термін не згорає).
 // Посилку Нової пошти з ТТН дату ставить стан посилки (delivery/ttn.js), усе інше отримане — день «Виконано»
-export const RETURN_DAYS = 14;
+const RETURN_DAYS = 14;
 export const returnUntil = (o) => (o.received_on ? addDays(o.received_on, RETURN_DAYS) : null);
 const receivedNow = (o) => (o.received_on || (o.delivery_provider === "nova_poshta" && o.ttn) ? {} : { received_on: kyivToday() });
 export { sourceName };
@@ -104,7 +104,7 @@ async function recheckShort(trx, order) {
 
 // ---------- товари майданчика ↔ товари EBox ----------
 // Зіставлення: external_id або артикул (sku) майданчика = артикул товару EBox, а якщо такого немає — його код товару
-export async function autoMatch(trx, networkId, offer) {
+async function autoMatch(trx, networkId, offer) {
   // товар, який вигрузив сам EBox: id у файлі товарів — «EB» + номер товару EBox
   const own = /^EB(\d+)$/.exec(String(offer.external_id || "").trim());
   if (own) {

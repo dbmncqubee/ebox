@@ -7,7 +7,7 @@ import { t } from "../../lib/i18n.js";
 import { D, sql2 } from "../../lib/money.js";
 import * as activity from "../../lib/activity.js";
 import { kyivToday } from "../../lib/time.js";
-import { NovaPoshta, NpError, npPhone, npDate, npStage, parsePoint, splitFio } from "./novaposhta.js";
+import { NovaPoshta, npPhone, npDate, npStage, parsePoint, splitFio } from "./novaposhta.js";
 import * as ord from "../channels/orders.js";
 import { networkHas } from "../billing/access.js";
 
@@ -282,4 +282,3 @@ export async function npJson(order, isOwner) {
     can_create: !order.ttn && ["new", "accepted"].includes(order.status) && !!order.store_id,
   };
 }
-export { NpError };

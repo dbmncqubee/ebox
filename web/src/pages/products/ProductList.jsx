@@ -90,7 +90,7 @@ const btnsW = (n) => n * 2 + Math.max(0, n - 1) * 0.125 + 0.625 + 1.5;
 const dash = <span className="fg-muted">—</span>;
 const paramsText = (r, sep = " · ") => (r.params || []).map(([k, v]) => `${k}: ${v}`).join(sep);
 
-export function productColumns({ cols, size = FONT_SIZES.def, canSell, sellLocked, canCost, hasCats, hasCode, catOf, catOn, act, slots, fit = true, buttons = true, cartOnly = false, sellNegative = false }) {
+export function productColumns({ cols, size = FONT_SIZES.def, canSell, sellLocked, canCost, hasCats, hasCode, catOf, catOn, act, slots, buttons = true, cartOnly = false, sellNegative = false }) {
   const k1 = size / FONT_SIZES.def;      // ширини колонок — у тій самій пропорції, що й текст (фото й кнопки — ні)
   const wOf = (k) => (k === "photo" ? W.photo : Math.round((k === "sale" && !canCost ? 7 : W[k]) * k1 * 100) / 100);
   const until = (r) => (r.promo?.until ? r.promo.until.split("-").reverse().join(".") : null);

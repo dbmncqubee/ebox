@@ -36,7 +36,7 @@ const nextName = (items) => {
 // Налаштування магазину → «Каси»: каси і їхній стан; вікно каси — назва й термінали
 // regs — каси ПРРО ключа ({items, bound}) або null (ключа немає / ПРРО вимкнено): тоді вибору каси ПРРО немає
 export function TillsTab({ storeId, storeName, regs = null, owner = false, locked = false, onChanged, heading = true }) {
-  const { confirm, closeConfirm, toast } = useApp();
+  const { confirm, closeConfirm } = useApp();
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
   const [till, setTill] = useState(null);     // {ws} | {ws:null} — нова

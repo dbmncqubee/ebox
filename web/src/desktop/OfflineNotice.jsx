@@ -14,7 +14,7 @@ import { Modal, PrefGroup, PrefRow, Segmented, Spinner } from "../ui/index.js";
 // після втрати зв'язку дані перечитуємо не частіше ніж раз на стільки: без стабільного інтернету стан може «блимати»
 const RELOAD_MS = 20000;
 // Стан зв'язку від програми: { online, queue, failed, syncing, error } або null (не програма для ПК)
-export function useOffline() {
+function useOffline() {
   const off = desk?.offline;
   const [s, setS] = useState(null);
   useEffect(() => {

@@ -12,7 +12,7 @@ const WORDS = { 1: "1 місяць", 3: "3 місяці", 6: "6 місяців",
 export const BillingError = liqpay.LiqPayError;
 export class SetupError extends Error {}
 
-export const plan = (id) => PLANS.find((p) => p.id === id && p.price) || null;
+const plan = (id) => PLANS.find((p) => p.id === id && p.price) || null;
 const callbackUrl = () => config.PUBLIC_URL + "/billing/liqpay/callback";
 const ref = () => "EBX-" + token(9).replace(/[^A-Za-z0-9]/g, "").slice(0, 12).toUpperCase();
 
