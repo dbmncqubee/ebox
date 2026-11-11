@@ -2,7 +2,9 @@
 //  1. Програма EBox на ПК (каса цього магазину) раз на кілька секунд стукає сюди (print-poll): каже, які принтери чеків
 //     і етикеток вона віддає, і забирає завдання друку для себе. Зовнішній IP запиту запам'ятовуємо.
 //  2. Телефон (право «print_remote») бачить принтери кас, що на зв'язку й у тій самій мережі (той самий зовнішній IP;
-//     IPv6 — та сама підмережа /64). Принтери чеків і етикеток — окремо.
+//     IPv6 — та сама підмережа /64). Принтери чеків і етикеток — окремо. Жодної в цій мережі (VPN, iCloud Private Relay,
+//     мобільний інтернет на телефоні) — віддаємо каси магазину з інших мереж з позначкою far: телефон спершу питає.
+//     Немає жодної — reason: no_till (ПК не на зв'язку) чи no_share (на зв'язку, але принтер цього виду не віддає).
 //  3. Телефон надсилає сторінку друку (print-jobs) і чекає, поки каса скаже «надруковано» чи помилку. Кожне надсилання — у журнал.
 import { db, insert, nowSql, parseSql } from "../../db.js";
 import { namedRouter, getStore, requireUser, badRequest, fail } from "../../lib/http.js";
@@ -13,6 +15,7 @@ import { checkToken } from "./workstations.js";
 const { router, get, post } = namedRouter();
 const KINDS = ["receipt", "label"];
 const ONLINE_MS = 20000;          // каса забирає завдання раз на ~3 с; 20 с тиші — вважаємо, що її немає
+const ALIVE_MS = 75000;           // каса, що нічого не віддає, стукає раз на 30 с — так бачимо, що ПК хоча б на зв'язку
 const QUEUE_MS = 3 * 60000;       // завдання, яке каса не забрала за 3 хв, — помилка (ПК вимкнули)
 const MAX_HTML = 1_500_000;
 
@@ -34,14 +37,18 @@ function sameNet(a, b) {
 const parse = (s) => { try { return JSON.parse(s || "null"); } catch { return null; } };
 const cleanPrinter = (p) => (p && typeof p === "object" && p.name ? { name: String(p.name).slice(0, 200), label: String(p.label || p.name).slice(0, 200) } : null);
 
-// Каси магазину, що зараз віддають принтер цього виду й у тій самій мережі, що й запит
+// Каси магазину, що зараз віддають принтер цього виду: спершу ті, що в мережі запиту; немає таких — з інших мереж (far)
 async function available(store, req, kind) {
   const ip = clientIp(req);
-  const rows = await db("workstations").where({ store_id: store.id }).whereNotNull("token_hash").whereNotNull("printers").orderBy("id");
-  return rows.filter((w) => {
-    const seen = parseSql(w.print_seen);
-    return seen && Date.now() - seen.getTime() < ONLINE_MS && sameNet(ip, w.public_ip) && parse(w.printers)?.[kind];
-  }).map((w) => ({ ws_id: w.id, ws_name: w.name, printer: parse(w.printers)[kind].name, label: parse(w.printers)[kind].label }));
+  const rows = await db("workstations").where({ store_id: store.id }).whereNotNull("token_hash").orderBy("id");
+  const age = (w) => { const seen = parseSql(w.print_seen); return seen ? Date.now() - seen.getTime() : Infinity; };
+  const sharing = rows.filter((w) => age(w) < ONLINE_MS && parse(w.printers)?.[kind]);
+  const near = sharing.filter((w) => sameNet(ip, w.public_ip));
+  const far = !near.length;
+  const items = (far ? sharing : near).map((w) => ({ ws_id: w.id, ws_name: w.name, printer: parse(w.printers)[kind].name, label: parse(w.printers)[kind].label, far }));
+  // чому порожньо — щоб телефон пояснив, а не мовчки відкривав друк браузера
+  const reason = items.length ? "" : !rows.length ? "none" : rows.some((w) => age(w) < ALIVE_MS) ? "no_share" : "no_till";
+  return { items, reason };
 }
 
 // --- Телефон / ноутбук ---
@@ -49,7 +56,7 @@ get("/remote-printers", async (req, res) => {
   const store = await getStore(req);
   const kind = KINDS.includes(req.query.kind) ? req.query.kind : "receipt";
   if (!store.can(req.user, "print_remote")) return res.json({ ok: true, items: [], allowed: false });
-  res.json({ ok: true, items: await available(store, req, kind), allowed: true });
+  res.json({ ok: true, ...(await available(store, req, kind)), allowed: true });
 });
 
 post("stores.print_job_create", "/print-jobs", async (req, res) => {
@@ -60,7 +67,7 @@ post("stores.print_job_create", "/print-jobs", async (req, res) => {
   const html = String(b.html || "");
   if (!kind || !html) return badRequest(res);
   if (html.length > MAX_HTML) return badRequest(res, t("err.too_long"));
-  const ws = (await available(store, req, kind)).find((w) => w.ws_id === Number(b.workstation_id));
+  const ws = (await available(store, req, kind)).items.find((w) => w.ws_id === Number(b.workstation_id));
   if (!ws) return badRequest(res, t("rp.gone"));
   const o = b.opts || {};
   const opts = { width: Number(o.width) || undefined, height: Number(o.height) || undefined, dir: Number(o.dir) || 0,

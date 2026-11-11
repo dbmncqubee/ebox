@@ -157,6 +157,13 @@ export function ElementProps({ el, changeEl, onDup, onDel, onUp, onDown }) {
         </>
       )}
 
+      {el.type === "code" && (
+        <Group title={t("lbd.code_pre")}>
+          <Segmented name="lbd-pre" value={el.pre || ""} onChange={(v) => set({ pre: v })} className="w-full"
+            options={[{ value: "", label: t("lbd.pre_none") }, { value: "text", label: t("lbd.pre_text") }, { value: "#", label: "#123" }]} />
+        </Group>
+      )}
+
       {(el.type === "price" || el.type === "old_price") && (
         <Group title={t("lbd.currency")}>
           <Segmented name="lbd-cur" value={el.cur} onChange={(v) => set({ cur: v })} className="w-full"

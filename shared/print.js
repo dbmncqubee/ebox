@@ -40,6 +40,7 @@ export const LABEL_TYPES = {
   box:       { icon: "crop_square",      w: 30, h: 15, stroke: 0.3, radius: 0 },
 };
 export const BARCODE_DIGITS = ["off", "below", "stretch", "inside"];
+export const CODE_PRE = ["", "text", "#"];
 // Змінні для власного тексту: {name}, {price}…
 export const LABEL_VARS = ["name", "price", "old_price", "promo_to", "sku", "code", "plu", "uktzed", "shop", "category", "supplier", "unit", "date", "weight", "total", "description", "params"];
 
@@ -83,6 +84,8 @@ function normalizeElement(e, tpl) {
   }
   if (type === "text") el.text = str(e.text ?? d.text, 300);
   if (type === "price" || type === "old_price" || type === "total") el.cur = pick(e.cur, ["₴", "грн", ""], "₴");
+  // перед кодом товару: "" — лише код, "text" — «Код: KV-250», "#" — «#KV-250»
+  if (type === "code") el.pre = pick(e.pre, CODE_PRE, "");
   // цифри артикула: off — без, below — під штрихкодом, stretch — під ним на всю ширину смуг, inside — у штрихкоді (як EAN на банках)
   if (type === "barcode") el.digits = e.digits === false ? "off" : e.digits === true || e.digits === undefined ? "below" : pick(e.digits, BARCODE_DIGITS, "below");
   if (type === "line" || type === "box") el.stroke = r2(clamp(e.stroke, 0.1, 5, 0.3));
@@ -149,7 +152,7 @@ function labelText(el, p) {
   const s = (v) => String(v ?? "");
   const vars = {
     name: s(p.name), sku: s(p.sku), shop: s(p.shop), unit: s(p.unit), date: s(p.date),
-    code: s(p.code), plu: s(p.plu), uktzed: s(p.uktzed), category: s(p.category), supplier: s(p.supplier),
+    code: s(p.code) && el.pre === "text" ? `Код: ${s(p.code)}` : s(p.code) && el.pre === "#" ? `#${s(p.code)}` : s(p.code), plu: s(p.plu), uktzed: s(p.uktzed), category: s(p.category), supplier: s(p.supplier),
     description: s(p.description).trim(),
     params: Array.isArray(p.params) ? p.params.filter((r) => r?.[0] && r?.[1]).map(([k, v]) => `${k}: ${v}`).join("\n") : s(p.params),
     promo_to: s(p.promo_to),

@@ -77,3 +77,38 @@ test("етикетка, створена в одному магазині мер
   assert.deepEqual(b.labels.map((l) => [l.id, l.is_default]), [[lb, true]]);
   assert.equal((await req("GET", `/api/stores/${A}/print`)).data.labels.find((l) => l.id === la), undefined);
 });
+
+// Друк з телефона на принтері каси: каса в тій самій мережі — одразу; в іншій (VPN, мобільний інтернет) — з позначкою far;
+// немає жодної, що віддає принтер, — причина (no_share / no_till), щоб телефон пояснив, а не мовчав
+test("друк з телефона: каса в іншій мережі — far, не віддає принтер — no_share, завдання доходить до каси", async () => {
+  const A = (await req("GET", "/api/stores")).data.stores.find((s) => s.name === "Магазин А").id;
+  const base = `/api/stores/${A}`;
+  const ipReq = async (method, url, body, ip) => {
+    const res = await fetch(BASE + url, { method, headers: { "X-Requested-With": "fetch", "Content-Type": "application/json", Cookie: cookie, "X-Real-IP": ip }, body: body ? JSON.stringify(body) : undefined });
+    return res.json();
+  };
+  let r = await ipReq("GET", `${base}/remote-printers?kind=label`, null, "10.0.0.1");
+  assert.deepEqual([r.items.length, r.reason], [0, "none"], "кас немає — телефон друкує через браузер, як раніше");
+  r = await req("POST", `${base}/workstations`, { name: "Каса 1" });
+  const wsId = r.data.created.id;
+  r = await req("POST", `${base}/workstations/${wsId}/bind`, { device: "ПК тест" });
+  const token = r.data.token;
+  r = await ipReq("GET", `${base}/remote-printers?kind=label`, null, "10.0.0.1");
+  assert.equal(r.reason, "no_till", "каса є, але ПК не на зв'язку");
+  // ПК стукає, але віддає лише принтер чеків
+  await ipReq("POST", `${base}/workstations/${wsId}/print-poll`, { token, share: true, printers: { receipt: { name: "XP-58" } } }, "10.0.0.1");
+  r = await ipReq("GET", `${base}/remote-printers?kind=label`, null, "10.0.0.1");
+  assert.deepEqual([r.items.length, r.reason], [0, "no_share"]);
+  // віддає й етикетки; телефон — в іншій мережі
+  await ipReq("POST", `${base}/workstations/${wsId}/print-poll`, { token, share: true, printers: { receipt: { name: "XP-58" }, label: { name: "Xprinter 365B" } } }, "10.0.0.1");
+  r = await ipReq("GET", `${base}/remote-printers?kind=label`, null, "77.1.2.3");
+  assert.equal(r.items.length, 1);
+  assert.equal(r.items[0].far, true);
+  r = await ipReq("GET", `${base}/remote-printers?kind=label`, null, "10.0.0.1");
+  assert.equal(r.items[0].far, false);
+  r = await ipReq("POST", `${base}/print-jobs`, { workstation_id: wsId, kind: "label", html: "<html><body>x</body></html>", opts: { width: 58, height: 40 } }, "77.1.2.3");
+  assert.equal(r.ok, true, "з іншої мережі теж можна");
+  r = await ipReq("POST", `${base}/workstations/${wsId}/print-poll`, { token, share: true, printers: { label: { name: "Xprinter 365B" } } }, "10.0.0.1");
+  assert.equal(r.jobs.length, 1);
+  assert.equal(r.jobs[0].printer, "Xprinter 365B");
+});

@@ -1,5 +1,6 @@
 // Друк на принтерах кас (lib/remotePrint.js):
-//  RemotePrintUI — на телефоні / ноутбуці: вікно «На якому принтері друкувати?» (коли кас із принтером кілька) і повідомлення;
+//  RemotePrintUI — на телефоні / ноутбуці: вікно «На якому принтері друкувати?» (кас із принтером кілька чи каса в іншій мережі),
+//    пояснення, чому принтера немає (reason), і повідомлення;
 //  RemotePrintHost — у програмі для ПК: віддає принтери цієї каси й друкує завдання, що надходять з телефонів.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api.js";
@@ -12,26 +13,35 @@ import { Modal } from "../../ui/index.js";
 
 export function RemotePrintUI() {
   const { toast } = useApp();
-  const [ask, setAsk] = useState(null);             // { kind, items, sel, resolve }
+  const [ask, setAsk] = useState(null);             // { kind, items, sel, reason, resolve }
   const toastRef = useRef(toast);
   toastRef.current = toast;
   useEffect(() => registerRemoteUI({
-    pick: (kind, items, last) => new Promise((resolve) => {
+    pick: (kind, items, last, reason) => new Promise((resolve) => {
       const sel = items.find((p) => `${p.ws_id}|${p.printer}` === last) || items[0];
-      setAsk({ kind, items, sel, resolve });
+      setAsk({ kind, items, sel, reason, resolve });
     }),
     toast: (...a) => toastRef.current(...a),
   }), []);
   const done = (v) => { ask?.resolve(v); setAsk(null); };
   const icon = ask?.kind === "label" ? "label" : "receipt_long";
+  const lbl = ask?.kind === "label";
+  const empty = !!ask && !ask.items.length;
   return (
-    <Modal open={!!ask} onClose={() => done(undefined)} id="remote-print-modal" className="modal--sm" title={t(ask?.kind === "label" ? "rp.pick_label" : "rp.pick_receipt")}
+    <Modal open={!!ask} onClose={() => done(undefined)} id="remote-print-modal" className="modal--sm"
+      title={empty ? t(lbl ? "rp.none_label" : "rp.none_receipt") : t(lbl ? "rp.pick_label" : "rp.pick_receipt")}
       footer={<>
         <button type="button" className="btn btn--text" onClick={() => done(null)}><span className="ms">open_in_browser</span>{t("rp.browser")}</button>
-        <button type="button" className="btn btn--primary" data-autofocus onClick={() => done(ask.sel)}><span className="ms">print</span>{t("label.print_btn")}</button>
+        {empty
+          ? <button type="button" className="btn btn--primary" data-autofocus onClick={() => done(undefined)}>{t("btn.close")}</button>
+          : <button type="button" className="btn btn--primary" data-autofocus onClick={() => done(ask.sel)}><span className="ms">print</span>{t("label.print_btn")}</button>}
       </>}>
-      {ask && (
-        <div className="pick-list" role="radiogroup" aria-label={t("rp.pick_receipt")}>
+      {/* принтера немає — чому і що зробити на ПК */}
+      {empty && <p className="rp-why">{ask.reason === "no_share" ? t(lbl ? "rp.no_share_label" : "rp.no_share_receipt") : t("rp.no_till")}</p>}
+      {/* каса в іншій мережі, ніж телефон: друкувати можна, але спершу питаємо */}
+      {ask?.items[0]?.far && <p className="rp-why">{t("rp.far")}</p>}
+      {ask && !empty && (
+        <div className="pick-list" role="radiogroup" aria-label={t(lbl ? "rp.pick_label" : "rp.pick_receipt")}>
           {ask.items.map((p) => (
             <label key={`${p.ws_id}|${p.printer}`} className="pick-row">
               <input type="radio" name="rp-printer" checked={p === ask.sel} onChange={() => setAsk((a) => ({ ...a, sel: p }))} />

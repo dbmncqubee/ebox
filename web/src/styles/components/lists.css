@@ -29,6 +29,8 @@
   .pick-row:has(input:checked) .pick-row__check, .pick-row.is-picked .pick-row__check,
   .pick-row.is-current .pick-row__check { @apply visible; }
   .pick-row__chev { @apply shrink-0 text-gray-400; }
+  /* вікно друку на касі: чому принтера немає / каса в іншій мережі */
+  .rp-why { @apply text-sm fg-muted; & + .pick-list { @apply mt-3; } }
   .pick-row--compact { & > .ms:first-of-type { @apply ico; } }
   /* крапка стану: на зв'язку / не відповідає / немає */
   .dot { @apply inline-block size-2 shrink-0 rounded-full bg-gray-300 dark:bg-gray-600; }

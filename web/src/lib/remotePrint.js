@@ -1,7 +1,8 @@
 // Друк з телефона / ноутбука на принтерах кас (server/src/routes/stores/remoteprint.js).
 // Браузер не бачить принтерів, підключених до ПК магазину, — тому сторінку друку відправляємо касі (ПК з програмою EBox
 // у тій самій мережі), а та друкує її на своєму принтері чеків чи етикеток. Принтер один — одразу на нього;
-// кілька — вікно вибору (RemotePrintUI); жодного — звичайне вікно друку браузера.
+// кілька або каса в іншій мережі — вікно вибору (RemotePrintUI); у магазині немає кас — звичайне вікно друку браузера;
+// каси є, але жодна зараз не віддає принтер — вікно з поясненням, чому (телефон сам вікно друку часто не показує).
 import { api } from "./api.js";
 import { t } from "./i18n.js";
 import { local } from "./storage.js";
@@ -36,11 +37,15 @@ export async function remotePrint(kind, html, size = {}) {
   if (!store?.id || !store.can?.print_remote) return null;
   const j = await api.get(api.url(`/api/stores/${store.id}/remote-printers`, { kind })).catch(() => null);
   const items = j?.ok ? j.items : [];
-  if (!items.length) return null;
+  if (!items.length) {
+    if (!ui || !j?.ok || !j.reason || j.reason === "none") return null;
+    const v = await ui.pick(kind, [], null, j.reason);
+    return v === null ? null : { ok: true, cancelled: true };
+  }
   let pick = items[0];
-  if (items.length > 1) {
+  if (items.length > 1 || items[0].far) {
     if (!ui) return null;
-    pick = await ui.pick(kind, items, local.get(`${LAST}:${kind}`));
+    pick = await ui.pick(kind, items, local.get(`${LAST}:${kind}`), "");
     if (pick === undefined) return { ok: true, cancelled: true };     // закрили вікно — нічого не друкуємо
     if (pick === null) return null;                                    // «Через браузер»
   }

@@ -76,8 +76,8 @@ export default function StoreLayout({ via, wh }) {
   // зміну відкрили / закрили з бічної панелі (ShiftNav) — магазин перечитуємо: кошик, смуга й кнопка — у новому стані
   useEffect(() => { const on = () => reload(); window.addEventListener("ebox:ctx-reload", on); return () => window.removeEventListener("ebox:ctx-reload", on); }, [reload]);
 
-  // друк на принтерах кас (телефон / ноутбук) — для відкритого магазину і з його правами
-  useEffect(() => { if (ctx && !via) setPrintStore({ id: Number(storeId), can: ctx.can }); }, [ctx, storeId, via]);
+  // друк на принтерах кас (телефон / ноутбук) — для відкритого магазину і з його правами (склад — через магазин via)
+  useEffect(() => { if (ctx) setPrintStore({ id: Number(storeId), can: ctx.can }); }, [ctx, storeId, via]);
   useEffect(() => () => setPrintStore(null), [storeId]);
   const ro = isReadonly(storeId);
   useEffect(() => {
