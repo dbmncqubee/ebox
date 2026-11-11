@@ -4,7 +4,7 @@
 //   EBox.exe                   відкрити вікно (якщо програма вже працює — показати її вікно)
 //   EBox.exe --hidden          так програму запускає система при вході: лише трей, без вікна
 //   змінна EBOX_URL     інша адреса сайту (розробка: http://127.0.0.1:5000)
-import { app, BrowserWindow, WebContentsView, Menu, Notification, Tray, ipcMain, nativeImage, nativeTheme, net, shell, session } from "electron";
+import { app, BrowserWindow, WebContentsView, Menu, Notification, Tray, ipcMain, nativeImage, nativeTheme, net, shell, session, powerSaveBlocker } from "electron";
 import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -154,6 +154,8 @@ function createWindow(show) {
   view = new WebContentsView({
     webPreferences: {
       preload: path.join(HERE, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false,
+      // програма в треї (вікно сховане) — каса мусить і далі забирати друк з телефонів і синхронізуватися без гальмування таймерів
+      backgroundThrottling: false,
       additionalArguments: [`--ebox-origins=${SITES.join(",")}`, `--ebox-version=${app.getVersion()}`],
     },
   });
@@ -349,6 +351,15 @@ function ipc() {
   ipcMain.handle("desk:update:status", guardUi(() => updater.status));
   ipcMain.handle("desk:print", guard((html, opts) => printHtml(html, opts && typeof opts === "object" ? opts : {}, { base: siteBase(), log })));
   ipcMain.handle("desk:printers", guardUi(() => printers(view?.webContents || win?.webContents)));
+  // Каса віддає принтери телефонам: ноутбук із «сучасним режимом очікування» засинав від простою й вимикав мережу —
+  // телефони не могли друкувати. Поки сайт каже «приймаю друк», Windows не переводить ПК у сон від простою
+  // (екран гасне як звичайно; закрита кришка чи кнопка живлення — сон, як і раніше).
+  let awakeId = -1;
+  ipcMain.on("desk:awake", (e, on) => {
+    if (!fromSite(e.senderFrame)) return;
+    if (on && awakeId < 0) { awakeId = powerSaveBlocker.start("prevent-app-suspension"); log.info("друк з телефонів: ПК не засинає від простою"); }
+    if (!on && awakeId >= 0) { powerSaveBlocker.stop(awakeId); awakeId = -1; log.info("друк з телефонів вимкнено: ПК може засинати"); }
+  });
   // тема сайту (світла / темна) → колір шапки й рамки вікна
   ipcMain.on("desk:theme", (e, dark) => {
     if (!view || e.sender !== view.webContents || !fromSite(e.senderFrame)) return;

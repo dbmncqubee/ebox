@@ -56,6 +56,24 @@ export function RemotePrintUI() {
   );
 }
 
+// Будильник у Worker. Програма для ПК живе в треї з прихованим вікном, а Chromium у прихованій сторінці пригальмовує
+// setTimeout до разу на хвилину — каса «зникала» для телефонів (на зв'язку — лише ті, що стукали за 20 с).
+// Таймери Worker так не гальмуються; не вдалося створити Worker — звичайний setTimeout.
+function alarm(fn) {
+  let w = null, timer = 0;
+  try {
+    const src = "let t=0;onmessage=(e)=>{clearTimeout(t);if(e.data>0)t=setTimeout(()=>postMessage(0),e.data)}";
+    const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+    w = new Worker(url);
+    URL.revokeObjectURL(url);
+    w.onmessage = () => fn();
+  } catch { w = null; }
+  return {
+    after: (ms) => (w ? w.postMessage(ms) : (timer = setTimeout(fn, ms))),
+    stop: () => { clearTimeout(timer); w?.terminate(); },
+  };
+}
+
 // Програма для ПК: для кожного магазину, де цей ПК — каса, раз на 3 с — «ось мої принтери, є завдання?»;
 // друкує завдання без вікна на тому принтері, що вибрав телефон, і повідомляє результат.
 // Віддавати принтери не можна / вимкнено — раз на 30 с, щоб телефони перестали їх бачити.
@@ -63,7 +81,7 @@ export function RemotePrintHost({ stores }) {
   const ids = (stores || []).map((s) => s.id).join();
   useEffect(() => {
     if (!isDesktop || !desk?.print || !ids) return undefined;
-    let alive = true, timer = 0, names = { at: 0, list: [] };
+    let alive = true, awake = null, names = { at: 0, list: [] };
     const tick = async () => {
       let on = false;
       try {
@@ -73,6 +91,8 @@ export function RemotePrintHost({ stores }) {
           ? { name: prefs[k].printer, label: names.list.find((p) => p.name === prefs[k].printer)?.label || prefs[k].printer } : null);
         const printers = { receipt: pr("receipt"), label: pr("label") };
         on = shareOn() && !!(printers.receipt || printers.label);
+        // приймаємо друк — ПК не засинає від простою (програма 1.0.51+); інакше телефон друкує в нікуди
+        if (on !== awake) { awake = on; desk.awake?.(on); }
         for (const id of ids.split(",")) {
           const b = await deskApi.binding(id);
           if (!b || !alive) continue;
@@ -90,10 +110,11 @@ export function RemotePrintHost({ stores }) {
           }
         }
       } catch { /* немає зв'язку — спробуємо наступного разу */ }
-      if (alive) timer = setTimeout(tick, on ? 3000 : 30000);
+      if (alive) clock.after(on ? 3000 : 30000);
     };
+    const clock = alarm(tick);
     tick();
-    return () => { alive = false; clearTimeout(timer); };
+    return () => { alive = false; clock.stop(); desk.awake?.(false); };
   }, [ids]);
   return null;
 }

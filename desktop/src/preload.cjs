@@ -31,6 +31,8 @@ if (ORIGINS.some((o) => bare(o) === bare(location.origin))) {
     call: invoke("desk:call"),
     print: (html, opts) => ipcRenderer.invoke("desk:print", String(html), opts || {}),
     printers: invoke("desk:printers"),
+    // каса приймає друк з телефонів — ПК не засинає сам від простою (екран гасне як звичайно)
+    awake: (on) => ipcRenderer.send("desk:awake", !!on),
     // тема сайту → колір шапки вікна програми
     theme: (dark) => ipcRenderer.send("desk:theme", !!dark),
     // офлайн-режим: {online, ready, queue, failed, syncing, error, last_sync}; onStatus — ще й event (синхронізовано тощо)

@@ -14,7 +14,7 @@ import { checkToken } from "./workstations.js";
 
 const { router, get, post } = namedRouter();
 const KINDS = ["receipt", "label"];
-const ONLINE_MS = 20000;          // каса забирає завдання раз на ~3 с; 20 с тиші — вважаємо, що її немає
+const ONLINE_MS = 30000;          // каса забирає завдання раз на ~3 с; 30 с тиші — вважаємо, що її немає
 const ALIVE_MS = 75000;           // каса, що нічого не віддає, стукає раз на 30 с — так бачимо, що ПК хоча б на зв'язку
 const QUEUE_MS = 3 * 60000;       // завдання, яке каса не забрала за 3 хв, — помилка (ПК вимкнули)
 const MAX_HTML = 1_500_000;
