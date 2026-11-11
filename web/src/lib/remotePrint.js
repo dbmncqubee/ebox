@@ -1,8 +1,10 @@
-// Друк з телефона / ноутбука на принтерах кас (server/src/routes/stores/remoteprint.js).
-// Браузер не бачить принтерів, підключених до ПК магазину, — тому сторінку друку відправляємо касі (ПК з програмою EBox
-// у тій самій мережі), а та друкує її на своєму принтері чеків чи етикеток. Принтер один — одразу на нього;
-// кілька або каса в іншій мережі — вікно вибору (RemotePrintUI); у магазині немає кас — звичайне вікно друку браузера;
-// каси є, але жодна зараз не віддає принтер — вікно з поясненням, чому (телефон сам вікно друку часто не показує).
+// Друк на принтерах кас (server/src/routes/stores/remoteprint.js). Браузер (телефон, планшет, ноутбук) не бачить принтерів,
+// підключених до ПК магазину, — тому сторінку друку можна відправити касі (ПК з програмою EBox), і та надрукує її
+// на своєму принтері чеків чи етикеток. Програма для ПК теж може надсилати на інші каси.
+// Куди друкувати (routePrint): є каси з принтером цього виду — вікно вибору (RemotePrintUI): «цей пристрій» (вікно друку
+// браузера / Windows) або принтер каси; «Запам'ятати» — далі без питань (змінити — «Налаштування → Друк»).
+// Кас у магазинах немає — одразу на цьому пристрої; каси є, але принтер не віддають — вибір з поясненням чому;
+// на ПК вибраний принтер не підключений — вибір: вікно друку Windows або принтер іншої каси.
 import { api } from "./api.js";
 import { t } from "./i18n.js";
 import { local } from "./storage.js";
@@ -26,6 +28,7 @@ export const subscribeQueue = (f) => { subs.add(f); return () => subs.delete(f);
 // каса (RemotePrintHost): { list() → завдання для цієї каси з усіх її магазинів, кожне з cancel() }
 let host = null;
 export const setPrintHost = (h) => { host = h; emit({ host: !!h, ...(h ? {} : { till: 0 }) }); };
+export const isPrintHost = () => !!host;
 export const setTillWaiting = (n) => emit({ till: n });
 export const hostQueue = () => (host ? host.list() : Promise.resolve([]));
 // мої завдання (з цього облікового запису) — через відкритий магазин
@@ -39,7 +42,7 @@ export async function myQueue() {
 export const cancelMine = (id) => api.post(`/api/stores/${store?.id}/print-jobs/${id}/cancel`, {}).then((r) => { if (r?.ok) track(id, false); return r; });
 export async function retryMine(job) {
   const r = await api.post(`/api/stores/${store?.id}/print-jobs/${job.id}/retry`, {}).catch(() => null);
-  if (r?.ok) follow(store.id, job.id, { label: job.printer, ws_name: job.till });
+  if (r?.ok) follow(store.id, job.id, { label: job.printer, ws_name: job.till, ask: job.hold });
   return r || { ok: false, error: t("cart.network") };
 }
 // вікно вибору й повідомлення (компонент RemotePrintUI реєструє себе тут)
@@ -47,8 +50,13 @@ let ui = null;
 export const registerRemoteUI = (u) => { ui = u; return () => { if (ui === u) ui = null; }; };
 
 const LAST = "ebox:remote-printer";
-const keyOf = (p) => `${p.ws_id}|${p.printer}`;
+export const keyOf = (p) => `${p.ws_id}|${p.printer}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Запам'ятований вибір на цьому пристрої (для чеків і етикеток окремо): { key: "local" | "ws|принтер", label }; немає — питати
+const TARGET = "ebox:print-target";
+export const printTarget = (kind) => local.json(`${TARGET}:${kind}`, null);
+export const setPrintTarget = (kind, v) => (v ? local.setJson(`${TARGET}:${kind}`, v) : local.set(`${TARGET}:${kind}`, null));
 
 // Етикетка в N копіях — та сама сторінка N разів: відправляємо одну, каса повторить її сама (менше даних)
 function squeeze(html, copies) {
@@ -64,44 +72,61 @@ export function expand(html, copies) {
   return n < 2 ? html : html.replace(/<body>([\s\S]*)<\/body>/, (_, body) => `<body>${body.repeat(n)}</body>`);
 }
 
-// → null — друкувати як звичайно (браузер); інакше { ok, error?, remote, cancelled? }
-export async function remotePrint(kind, html, size = {}) {
-  if (!store?.id || !store.can?.print_remote) return null;
-  const j = await api.get(api.url(`/api/stores/${store.id}/remote-printers`, { kind })).catch(() => null);
-  const items = j?.ok ? j.items : [];
-  if (!items.length) {
-    if (!ui || !j?.ok || !j.reason || j.reason === "none") return null;
-    const v = await ui.pick(kind, [], null, j.reason);
-    return v === null ? null : { ok: true, cancelled: true };
+// Куди друкувати. missing — на ПК вибраний принтер не підключений.
+// → { local: true } — друкувати на цьому пристрої (вікно друку браузера / Windows); інакше { ok, error?, remote?, cancelled? }
+export async function routePrint(kind, html, size = {}, { missing = "" } = {}) {
+  const LOCAL = { local: true };
+  const can = !!(store?.id && store.can?.print_remote);
+  let items = [], reason = "";
+  if (can) {
+    const exclude = host?.wsIds ? (await host.wsIds().catch(() => [])).join() : "";
+    const j = await api.get(api.url(`/api/stores/${store.id}/remote-printers`, { kind, exclude })).catch(() => null);
+    items = j?.ok ? j.items : [];
+    reason = j?.ok ? j.reason || "" : "";
   }
-  let pick = items[0];
-  if (items.length > 1 || items[0].far) {
-    if (!ui) return null;
-    pick = await ui.pick(kind, items, local.get(`${LAST}:${kind}`), "");
-    if (pick === undefined) return { ok: true, cancelled: true };     // закрили вікно — нічого не друкуємо
-    if (pick === null) return null;                                    // «Через браузер»
+  const saved = printTarget(kind);
+  const savedHit = saved && saved.key !== "local" ? items.find((p) => keyOf(p) === saved.key) : null;
+  if (!missing) {
+    if (saved?.key === "local") return LOCAL;
+    if (savedHit) return send(kind, html, size, savedHit);
+    // жодної каси в магазинах — друкуємо тут, як завжди
+    if (!items.length && (!reason || reason === "none")) return LOCAL;
   }
+  if (!ui) return LOCAL;
+  const last = saved?.key || local.get(`${LAST}:${kind}`) || "";
+  const choice = await ui.pick({ kind, items, last, reason: items.length ? "" : reason, missing,
+    gone: saved && saved.key !== "local" && !savedHit ? saved.label : "" });
+  if (!choice) return { ok: true, cancelled: true };                 // закрили вікно — нічого не друкуємо
+  const tgt = choice.target;
+  if (choice.remember) setPrintTarget(kind, tgt === "local" ? { key: "local", label: "" } : { key: keyOf(tgt), label: `${tgt.label} · ${tgt.ws_name}` });
+  if (tgt === "local") return LOCAL;
+  return send(kind, html, size, tgt);
+}
+
+async function send(kind, html, size, pick) {
   local.set(`${LAST}:${kind}`, keyOf(pick));
   const sq = squeeze(html, size.copies);
   const { title, copies: _c, ...opts } = size;
   const r = await api.post(`/api/stores/${store.id}/print-jobs`, { workstation_id: pick.ws_id, kind, html: sq.html, title,
     opts: { ...opts, copies: sq.copies } }).catch(() => null);
   if (!r?.ok) return { ok: false, error: r?.error || t("cart.network") };
-  ui?.toast(t("rp.sent", { printer: pick.label, till: pick.ws_name }), "info", 2500);
+  ui?.toast(t(pick.ask ? "rp.sent_ask" : "rp.sent", { printer: pick.label, till: pick.ws_name }), "info", 3000);
   follow(store.id, r.id, pick);
   return { ok: true, remote: true };
 }
 
-// Результат — повідомленням, коли каса надрукує (кнопка друку не чекає); доки чекаємо — лічильник на «Черзі друку»
+// Результат — повідомленням, коли каса надрукує (кнопка друку не чекає); доки чекаємо — лічильник на «Черзі друку».
+// Каса з підтвердженням — чекаємо до 30 хв (людина на касі натисне «Друкувати»)
 function follow(sid, id, pick) {
   track(id, true);
   (async () => {
     try {
-      for (let i = 0; i < 130; i++) {          // ~3 хв: стільки сервер чекає, поки каса забере завдання
-        await sleep(1500);
+      const until = Date.now() + (pick.ask ? 31 : 3.5) * 60000;
+      while (Date.now() < until) {
+        await sleep(pick.ask ? 3000 : 1500);
         const s = await api.get(`/api/stores/${sid}/print-jobs/${id}`).catch(() => null);
         if (s?.state === "done") { ui?.toast(t("rp.done", { printer: pick.label, till: pick.ws_name }), "success", 2500); return; }
-        if (s?.state === "error") { ui?.toast(t("print.failed", { reason: s.error || "" }), "error"); return; }
+        if (s?.state === "error" || s?.state === "rejected") { ui?.toast(t("print.failed", { reason: s.error || "" }), "error"); return; }
         if (s?.state === "cancelled") return;
       }
       ui?.toast(t("print.failed", { reason: t("rp.timeout") }), "error");

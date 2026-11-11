@@ -19,8 +19,10 @@
   [data-theme=dark] .modal::backdrop { @apply bg-gray-950/70; }
   /* лише телефон: на комп'ютері сторінка під вікном і так не гортається, а зміна overflow перераховувала б усю таблицю при кожному відкритті вікна */
   @variant max-md { html:has(dialog.modal[open]) .page-scroll { @apply overflow-hidden; } }
-  /* прокрутка у вікні впирається в край — не перескакує на сторінку за вікном */
-  dialog.modal, dialog.modal * { overscroll-behavior: contain; }
+  /* прокрутка у вікні впирається в край — не перескакує на сторінку за вікном. Лише саме вікно й справжні області прокрутки
+     (.modal__scroll, списки — у них overscroll-contain свій): з правилом на всі елементи (dialog.modal *) тачпад «застрягав»
+     над будь-яким блоком з overflow: hidden (картки, обрізаний текст) — гортав лише повзунок */
+  dialog.modal { overscroll-behavior: contain; }
   html:has(dialog.modal[open]) { overscroll-behavior: none; }
 
   .modal__panel {

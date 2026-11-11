@@ -14,7 +14,8 @@ import { applyTheme, useApp } from "../../app/state.jsx";
 import { Avatar, Brand, Modal, PrefGroup, PrefRow, PrefSwitch, Segmented, Select, SideNav, revealSub } from "../../ui/index.js";
 import { SETTINGS_HITS, toHits } from "./search.js";
 import { beep, setSoundOn, soundOn, unlockSound } from "../../lib/beep.js";
-import { canDirect, getPrintPrefs, lastReceiptWidth, listPrinters, printDoc, printReceipt, setPrintPrefs, setShareOn, shareOn } from "../../lib/print.js";
+import { canDirect, getPrintPrefs, lastReceiptWidth, listPrinters, printDoc, printReceipt, setPrintPrefs, setShareAsk, setShareOn, shareAsk, shareOn } from "../../lib/print.js";
+import { printTarget, setPrintTarget } from "../../lib/remotePrint.js";
 import { labelsPageHtml, labelData, SAMPLE_PRODUCT } from "../../lib/label.js";
 import { defaultLabel, esc, receiptCss, defaultReceipt } from "@shared/print.js";
 import { KepPane, useProfile } from "./AccountSettings.jsx";
@@ -185,6 +186,8 @@ function PrintPane() {
   const [p, setP] = useState(null);
   const [printers, setPrinters] = useState([]);
   const [share, setShare] = useState(shareOn);
+  const [ask, setAsk] = useState(shareAsk);
+  const [targets, setTargets] = useState(() => Object.fromEntries(KINDS.map(([k]) => [k, printTarget(k)])));
   useEffect(() => { getPrintPrefs().then(setP); listPrinters().then(setPrinters); }, []);
   // етикетка догори дриґом — перевернути на 180° (цей пристрій)
   if (!p) return null;
@@ -206,6 +209,20 @@ function PrintPane() {
       <PrefSwitch icon="bolt" title={t("dp.auto_receipt")} sub={canDirect ? undefined : t("dp.auto_receipt_web")} checked={p.autoReceipt} onChange={(v) => set({ autoReceipt: v })} />
     </PrefGroup>
   );
+  // «Куди друкувати» з вікна вибору (принтер каси чи цей пристрій) — запам'ятоване на цьому пристрої; «Питати» — скинути
+  const where = (
+    <PrefGroup sub="target" title={t("rp.target_title")} hint={t("rp.target_hint")}>
+      {KINDS.map(([k, icon]) => {
+        const v = targets[k];
+        return (
+          <PrefRow key={k} icon={icon} title={t("dp." + k)} sub={!v ? t("rp.target_ask") : v.key === "local" ? t(isDesktop ? "rp.local_pc" : "rp.local_web") : v.label}>
+            {v && <button type="button" className="btn" onClick={() => { setPrintTarget(k, null); setTargets((x) => ({ ...x, [k]: null })); }}>
+              <span className="ms">restart_alt</span>{t("rp.target_reset")}</button>}
+          </PrefRow>
+        );
+      })}
+    </PrefGroup>
+  );
   const templates = (
     <PrefGroup sub="templates">
       <PrefRow icon="design_services" title={t("dp.templates_title")} sub={t("dp.templates_hint")} />
@@ -223,6 +240,7 @@ function PrintPane() {
           </PrefRow>
         ))}
       </PrefGroup>
+      {where}
       {templates}
     </>
   );
@@ -250,7 +268,15 @@ function PrintPane() {
         <PrefSwitch icon="print_connect" title={t("rp.share")} checked={share} onChange={(v) => { setShare(v); setShareOn(v); }}
           sub={!KINDS.some(([k]) => p[k].mode === "direct" && p[k].printer) ? t("rp.share_none") : t("rp.share_list", {
             list: KINDS.filter(([k]) => p[k].mode === "direct" && p[k].printer).map(([k]) => `${t("dp." + k)}: ${p[k].printer}`).join(" · ") })} />
+        {/* одразу чи з підтвердженням: людина на цьому ПК натискає «Друкувати» в «Черзі друку» */}
+        {share && (
+          <PrefRow icon="how_to_reg" title={t("rp.ask_title")} sub={t(ask ? "rp.ask_on_hint" : "rp.ask_off_hint")} stack>
+            <Segmented name="rp-ask" ariaLabel={t("rp.ask_title")} value={ask ? "ask" : "auto"} onChange={(v) => { setAsk(v === "ask"); setShareAsk(v === "ask"); }}
+              options={[{ value: "auto", icon: "bolt", label: t("rp.ask_auto") }, { value: "ask", icon: "how_to_reg", label: t("rp.ask_manual") }]} />
+          </PrefRow>
+        )}
       </PrefGroup>
+      {where}
       {templates}
     </>
   );

@@ -115,7 +115,7 @@ export default function App() {
       <Once when={modal.info}><InfoModal /></Once>
       {me?.user && <SubModal />}
       {me?.user && <LiqPayModal />}
-      {me?.user && !isDesktop && <RemotePrintUI />}
+      {me?.user && <RemotePrintUI />}
       {me?.user && <PrintQueue />}
       <ConfirmModal />
       {isDesktop && <CloseAsk />}

@@ -30,7 +30,10 @@
   .pick-row.is-current .pick-row__check { @apply visible; }
   .pick-row__chev { @apply shrink-0 text-gray-400; }
   /* вікно друку на касі: чому принтера немає / каса в іншій мережі */
-  .rp-why { @apply text-sm fg-muted; & + .pick-list { @apply mt-3; } }
+  /* «Куди друкувати?»: чому питаємо (іконка + текст), список «цей пристрій / принтери кас», «Запам'ятати» */
+  .rp-pick { @apply grid gap-4; }
+  .rp-why { @apply flex items-start gap-2 text-sm fg-muted; & > .ms { @apply mt-0.5 shrink-0 text-base; } }
+  .rp-why--warn { @apply text-amber-700 dark:text-amber-300; }
   /* «Черга друку»: зараз (у черзі / друкується) і за добу; рядок — що, звідки / куди, стан */
   .pq { @apply grid gap-4; }
   .pq__group { @apply grid gap-2; }

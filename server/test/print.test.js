@@ -154,3 +154,38 @@ test("друк з телефона: каса іншого магазину, че
   r = await ipReq("GET", `/api/stores/${A}/print-queue`);
   assert.equal(r.items.find((x) => x.id === j1).state, "done");
 });
+
+// Каса з підтвердженням: завдання не забирає сама — людина на касі «Друкувати» (accept) чи «Відхилити»; свої каси ПК не бачить (exclude)
+test("каса з підтвердженням: accept / reject, exclude своїх кас", async () => {
+  const stores = (await req("GET", "/api/stores")).data.stores;
+  const A = stores.find((s) => s.name === "Магазин А").id;
+  const ipReq = async (method, url, body, ip = "10.0.0.7") => {
+    const res = await fetch(BASE + url, { method, headers: { "X-Requested-With": "fetch", "Content-Type": "application/json", Cookie: cookie, "X-Real-IP": ip }, body: body ? JSON.stringify(body) : undefined });
+    return res.json();
+  };
+  const wsId = (await req("POST", `/api/stores/${A}/workstations`, { name: "Каса Пит" })).data.created.id;
+  const token = (await req("POST", `/api/stores/${A}/workstations/${wsId}/bind`, { device: "ПК" })).data.token;
+  const base = `/api/stores/${A}/workstations/${wsId}`;
+  const poll = () => ipReq("POST", `${base}/print-poll`, { token, share: true, ask: true, printers: { label: { name: "Godex" } } });
+  await poll();
+  let r = await ipReq("GET", `/api/stores/${A}/remote-printers?kind=label`);
+  const it = r.items.find((x) => x.ws_id === wsId);
+  assert.equal(it.ask, true);
+  r = await ipReq("GET", `/api/stores/${A}/remote-printers?kind=label&exclude=${wsId}`);
+  assert.ok(!r.items.some((x) => x.ws_id === wsId), "свою касу ПК не пропонує");
+  const send = (title) => ipReq("POST", `/api/stores/${A}/print-jobs`, { workstation_id: wsId, kind: "label", html: "<html><body>y</body></html>", title });
+  const j1 = (await send("Кава")).id, j2 = (await send("Чай")).id;
+  r = await poll();
+  assert.deepEqual([r.jobs.length, r.waiting], [0, 2], "з підтвердженням каса нічого не забирає сама");
+  r = await ipReq("GET", `/api/stores/${A}/print-queue`);
+  assert.equal(r.items.find((x) => x.id === j1).hold, true);
+  r = await ipReq("POST", `${base}/print-jobs/${j1}/accept`, { token });
+  assert.equal(r.job.html, "<html><body>y</body></html>");
+  await ipReq("POST", `${base}/print-jobs/${j1}/done`, { token, ok: true });
+  r = await ipReq("POST", `${base}/print-jobs/${j2}/reject`, { token });
+  assert.equal(r.ok, true);
+  r = await ipReq("POST", `${base}/print-queue`, { token });
+  const q = Object.fromEntries(r.items.map((x) => [x.id, x]));
+  assert.deepEqual([q[j1].state, q[j2].state, q[j2].hold], ["done", "rejected", false]);
+  assert.equal((await ipReq("POST", `${base}/print-jobs/${j2}/accept`, { token })).ok, false, "відхилене вже не надрукувати");
+});

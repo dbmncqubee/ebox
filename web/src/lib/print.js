@@ -4,7 +4,7 @@
 // Сторінка збирається рівно під свій розмір (@page), тож у вікні друку лишається обрати принтер.
 import { desk } from "./desktop.js";
 import { local } from "./storage.js";
-import { remotePrint } from "./remotePrint.js";
+import { routePrint } from "./remotePrint.js";
 
 export const canDirect = !!desk?.printers;               // програма вміє друкувати без вікна й знає принтери
 const KEY = "ebox:print";
@@ -27,19 +27,29 @@ export async function setPrintPrefs(patch) {
 local.set("ebox:label-flip-printers", null); local.set("ebox:label-flip", null);
 export const listPrinters = () => (canDirect ? desk.printers().catch(() => []) : Promise.resolve([]));
 
-// kind — receipt | label; size — {width, height, dir, copies, title} у мм (height не задано — за вмістом). → Promise<{ok, error?}>
-// Телефон / ноутбук без програми: є принтер каси в цій мережі (право «print_remote») — друкуємо на ньому, інакше вікно браузера
+// kind — receipt | label; size — {width, height, dir, copies, title} у мм (height не задано — за вмістом). → Promise<{ok, error?, cancelled?}>
+// Програма для ПК, «одразу на принтер» і принтер підключений — друкуємо на ньому без питань. Інакше (вікно друку, принтер
+// не підключений, сайт у браузері, телефон, планшет) — routePrint: на цьому пристрої чи на принтері іншої каси (право «print_remote»)
 export async function printDoc(kind, html, size = {}) {
   const p = (await getPrintPrefs())[kind] || {};
+  const { title: _t, copies: _c, ...opts } = size;
   if (desk?.print) {
-    const { title: _t, copies: _c, ...opts } = size;
-    const direct = canDirect && p.mode === "direct";
-    const r = await desk.print(html, { ...opts, silent: direct, printer: direct ? p.printer : "" });
-    return r && typeof r === "object" && "ok" in r ? r : { ok: true };
+    const deskPrint = async (printer) => {
+      const r = await desk.print(html, { ...opts, silent: !!printer, printer: printer || "" });
+      return r && typeof r === "object" && "ok" in r ? r : { ok: true };
+    };
+    let missing = "";
+    if (canDirect && p.mode === "direct" && p.printer) {
+      const list = await listPrinters();
+      // список не прочитався — пробуємо як є; принтера немає (вимкнений, відключений) — питаємо, куди друкувати
+      if (!list.length || list.some((x) => x.name === p.printer)) return deskPrint(p.printer);
+      missing = p.printer;
+    }
+    const r = await routePrint(kind, html, size, { missing }).catch(() => ({ local: true }));
+    return r.local ? deskPrint("") : r;
   }
-  const remote = await remotePrint(kind, html, size).catch(() => null);
-  if (remote) return remote;
-  return browserPrint(html);
+  const r = await routePrint(kind, html, size).catch(() => ({ local: true }));
+  return r.local ? browserPrint(html) : r;
 }
 
 // ПК-каса віддає свої принтери (чеків і етикеток, обрані вище в режимі «одразу на принтер») телефонам і ноутбукам
@@ -47,6 +57,10 @@ export async function printDoc(kind, html, size = {}) {
 const SHARE = "ebox:print-share";
 export const shareOn = () => local.get(SHARE) !== "0";
 export const setShareOn = (on) => local.set(SHARE, on ? null : "0");
+// Приймати друк: одразу (за замовчуванням) чи з підтвердженням — людина на цьому ПК натискає «Друкувати» в «Черзі друку»
+const ASK = "ebox:print-share-ask";
+export const shareAsk = () => local.get(ASK) === "1";
+export const setShareAsk = (on) => local.set(ASK, on ? "1" : null);
 
 function browserPrint(html) {
   return new Promise((resolve) => {
