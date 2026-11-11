@@ -49,6 +49,7 @@ get("/", async (req, res) => {
       id: st.id, name: st.name, address: st.address, created: kyiv(st.created_at, "%d.%m.%Y"),
       is_owner: st.isOwner(user), owner_short: st.owner.short_name, network_name: st.network.name, is_chain: st.isChain || bool(st.network.named),
       network_id: st.network_id, net_stores: st.netStores.length, last_store: st.netStores.length === 1, usd_rate_mode: st.usd_rate_mode,
+      sell_negative: bool(st.sell_negative),
       usd_rate_manual: st.usd_rate_manual ? num(st.usd_rate_manual) : "",
     });
   }
@@ -149,6 +150,7 @@ post("stores.edit", "/:storeId/edit", async (req, res) => {
   if (Object.keys(errors).length) return invalid(res, errors);
   const before = activity.storeSnapshot(store, store.network.name);
   const upd = { name: f.name, address: f.address, usd_rate_mode: f.usd_rate_mode };
+  if ("sell_negative" in b) upd.sell_negative = b.sell_negative === true || b.sell_negative === "1" || b.sell_negative === 1;
   if (manual) upd.usd_rate_manual = manual.toFixed(4);
   let moved = null;
   await db.transaction(async (trx) => {
@@ -219,6 +221,7 @@ get("/:storeId/ctx", async (req, res) => {
     ok: true, orders_new: ordersNew,
     store: { id: store.id, name: store.name, address: store.address, owner_id: store.owner_id, rate: store.rate.toFixed(4),
       usd_rate_mode: store.usd_rate_mode, usd_rate_manual: store.usd_rate_manual ? num(store.usd_rate_manual) : "", scale_on: bool(store.scale_on), scale: scaleCfg(store),
+      sell_negative: bool(store.sell_negative),
       alc: bool(store.alc_limit) ? { from: store.alc_from, to: store.alc_to } : null,
       // платник ПДВ: ставка магазину (у вікні товару — «Як у магазині (ПДВ 20%)»); не платник — null
       vat: bool(store.vat_payer) ? store.vat_rate : null, table: normalizeTable(store.product_cols),

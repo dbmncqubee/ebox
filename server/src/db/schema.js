@@ -45,6 +45,8 @@ T.networks = (t) => {
   t.index("owner_id");
 };
 T.stores = (t) => {
+  // продавати товар, якого немає на залишку (прийшов, але ще не оприбуткований): залишок іде в мінус, інвентаризація вирівняє
+  t.boolean("sell_negative").notNullable().defaultTo(false);
   t.increments("id");
   t.integer("owner_id").unsigned().notNullable().references("users.id").onDelete("CASCADE");
   t.integer("network_id").unsigned().notNullable().references("networks.id").onDelete("CASCADE");

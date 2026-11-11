@@ -2,7 +2,7 @@
 import multer from "multer";
 import path from "node:path";
 import fs from "node:fs";
-import { db, insert, nowSql, parseSql } from "../../db.js";
+import { db, insert, nowSql, parseSql, bool } from "../../db.js";
 import { kyivDate } from "../../lib/time.js";
 import { namedRouter, getStore, requireUser, fail, ids as parseIds, invalid } from "../../lib/http.js";
 import { t, unitLabel } from "../../lib/i18n.js";
@@ -115,7 +115,8 @@ get("/products/rows", async (req, res) => {
     const q = String(req.query.q || "").trim().slice(0, 200);
     const offset = Math.max(Number(req.query.offset) || 0, 0);
     let all = await refine(store, await inCategory(store.network_id, await findIds(store.network_id, q), String(req.query.cat || "")), req.query);
-    if (req.query.instock && !req.query.scan) all = await inStock(store, all);
+    // «Продаж» — лише те, що є; «Продавати без залишку» — усі товари
+    if (req.query.instock && !req.query.scan && !bool(store.sell_negative)) all = await inStock(store, all);
     total = all.length;
     // all=1 — увесь каталог одним списком: його зберігає програма для ПК, щоб продавати без зв'язку
     const page = req.query.all ? OFFLINE_ROWS : PRODUCT_PAGE;

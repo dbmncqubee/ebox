@@ -185,7 +185,7 @@ export default function Products({ mode = "catalog" }) {
       const r = j.rows.find((x) => x.id === j.scale.id);
       if (!r) return { ok: false, alert: true, text: t("scan.not_found", { code: value }) };
       if (!canSell) return { ok: true, text: t("scan.found", { name: r.name }) };
-      if (!r.qty_positive) { toast(`${r.name}: ${t("cart.out_of_stock")}`, "error"); return { ok: false, alert: true, text: `${r.name}: ${t("cart.out_of_stock")}` }; }
+      if (!r.qty_positive && !ctx.store.sell_negative) { toast(`${r.name}: ${t("cart.out_of_stock")}`, "error"); return { ok: false, alert: true, text: `${r.name}: ${t("cart.out_of_stock")}` }; }
       if (cart.current?.addLabel(j.scale)) {
         const text = t("scale.added", { name: j.scale.name, qty: fmtQty(j.scale.qty), unit: j.scale.unit });
         toast(text, "success", 2000);
@@ -226,7 +226,7 @@ export default function Products({ mode = "catalog" }) {
   const addToCart = (r) => {
     if (!canSell) return { ok: true, text: t("scan.found", { name: r.name }) };
     const fail = (text) => { toast(text, "error"); return { ok: false, alert: true, text }; };
-    if (!r.qty_positive) return fail(`${r.name}: ${t("cart.out_of_stock")}`);
+    if (!r.qty_positive && !ctx.store.sell_negative) return fail(`${r.name}: ${t("cart.out_of_stock")}`);
     // алкоголь — лише в дозволені години (налаштування магазину → «Податки»)
     if (r.cart?.alcohol && !alcoholNow(ctx.store.alc)) return fail(t("excise.err_alc_hours", ctx.store.alc));
     // ваговий товар без етикетки — вікно «Вага»; штучний — +1
@@ -340,7 +340,7 @@ export default function Products({ mode = "catalog" }) {
           options={[{ value: "goods", icon: "inventory_2", label: t("pkind.goods") }, { value: "services", icon: "handyman", label: t("pkind.services") }]} />
         <FilterChips value={filters} cats={cats} onChange={applyFilters} />
         {/* список — окремий компонент: відкрити/сховати кошик чи інше вікно не перемальовує сотні рядків */}
-        <ProductList rows={rows} look={ctx.store.table} hasCodes={!!ctx.store.has_codes} canSell={canSell} catInfo={hasCats ? catInfo : null} catOn={cat} sellLocked={false} canCost={canCost}
+        <ProductList rows={rows} look={ctx.store.table} sellNegative={!!ctx.store.sell_negative} hasCodes={!!ctx.store.has_codes} canSell={canSell} catInfo={hasCats ? catInfo : null} catOn={cat} sellLocked={false} canCost={canCost}
           flash={flash} loaded={loaded} q={q || (filterCount(filters) ? "1" : "")} listKey={`${kind}|${q}|${JSON.stringify(filters)}`} hasNext={next != null} onMore={loadMore} act={act}
           sale={sale} />
       </div>

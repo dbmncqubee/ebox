@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../../../lib/api.js";
 import { t } from "../../../lib/i18n.js";
 import { useApp } from "../../../app/state.jsx";
-import { Modal, PrefGroup, PrefRow, Segmented, SelectField, SideNav, TextField, revealSub } from "../../../ui/index.js";
+import { Modal, PrefGroup, PrefRow, Segmented, SelectField, SideNav, TextField, revealSub, Switch } from "../../../ui/index.js";
 import { STORE_HITS, toHits } from "../../../modals/settings/search.js";
 import { isDesktop } from "../../../lib/desktop.js";
 import { PrintTab } from "./print/PrintTemplates.jsx";
@@ -53,7 +53,7 @@ export default function StoreSettings({ open, store, tab: initialTab = "main", n
     setErrors({});
     setNets(networks);
     setF({ name: store.name, address: store.address || "", network_name: store.network_name || "",
-      network_id: store.is_chain ? String(store.network_id) : "", usd_rate_mode: store.usd_rate_mode || "nbu",
+      network_id: store.is_chain ? String(store.network_id) : "", usd_rate_mode: store.usd_rate_mode || "nbu", sell_negative: !!store.sell_negative,
       usd_rate_manual: store.usd_rate_manual ? String(parseFloat(store.usd_rate_manual)) : "" });
   }, [open, store, initialTab]); // eslint-disable-line react-hooks/exhaustive-deps
   const ro = !!store && isReadonly(store.id);
@@ -125,6 +125,12 @@ export default function StoreSettings({ open, store, tab: initialTab = "main", n
             </PrefGroup>
             <PrefGroup sub="network" title={t("store.network")} boxed={false}>
               <NetworkPick store={store} nets={nets} f={f} bind={bind} onSelect={onSelect} />
+            </PrefGroup>
+            {/* товар прийшов, але ще не оприбуткований — продати можна, залишок іде в мінус (інвентаризація вирівняє) */}
+            <PrefGroup sub="negative" title={t("store.group_sale")}>
+              <PrefRow icon="remove_shopping_cart" title={t("store.sell_negative")} sub={t("store.sell_negative_hint")}>
+                <Switch checked={!!f.sell_negative} onChange={(v) => set("sell_negative")(v)} aria-label={t("store.sell_negative")} />
+              </PrefRow>
             </PrefGroup>
           </div>
           <div className="tabs__panel" role="tabpanel" hidden={tab !== "currency"}>

@@ -109,7 +109,8 @@ post("stores.sell", "/sell", async (req, res) => {
     if (WHOLE_UNITS.has(p.unit) && !qty.isInteger()) return sellError(res, "err.whole_number");
     if (isService(p)) { /* послуга — без складу */ } else if (!p.is_recipe) {
       const stock = qtyFor(p, store);
-      if (qty.gt(stock)) return sellError(res, "err.not_enough", { name: p.name, available: avail(stock, p.unit) });
+      // «Продавати без залишку» (налаштування магазину) — залишок іде в мінус
+      if (qty.gt(stock) && !bool(store.sell_negative)) return sellError(res, "err.not_enough", { name: p.name, available: avail(stock, p.unit) });
     } else if (!p.recipe_items.length) return sellError(res, "recipe.err_empty_sale", { name: p.name });
     const catalog = priceUah(p, store);
     const promo = promoPrice(p, store);
@@ -173,7 +174,7 @@ post("stores.sell", "/sell", async (req, res) => {
   for (const [cid, [comp, n]] of need) {
     if (!usedIn.has(cid)) continue;
     const stock = qtyFor(comp, store);
-    if (n.gt(stock)) return sellError(res, "recipe.err_not_enough", { name: comp.name, item: usedIn.get(cid), available: avail(stock, comp.unit) });
+    if (n.gt(stock) && !bool(store.sell_negative)) return sellError(res, "recipe.err_not_enough", { name: comp.name, item: usedIn.get(cid), available: avail(stock, comp.unit) });
   }
 
   // --- покупець і бонуси ---

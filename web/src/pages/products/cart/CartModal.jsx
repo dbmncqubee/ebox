@@ -73,7 +73,10 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
     });
   }, []); // eslint-disable-line
   // звіряємо кошик з каталогом: зниклі товари прибираємо, кількість — не більше залишку
-  const keep = (c) => c.filter((l) => catalog.has(l.id) && catalog.get(l.id).stock > 0).map((l) => ({ ...l, qty: Math.min(l.qty, catalog.get(l.id).stock) }));
+  // «Продавати без залишку» — у кошику лишається все, кількість не обмежена залишком (залишок піде в мінус)
+  const sellNeg = !!ctx.store.sell_negative;
+  const keep = (c) => (sellNeg ? c.filter((l) => catalog.has(l.id))
+    : c.filter((l) => catalog.has(l.id) && catalog.get(l.id).stock > 0).map((l) => ({ ...l, qty: Math.min(l.qty, catalog.get(l.id).stock) })));
   const lines = useMemo(() => (hold ? [] : keep(cart)), [cart, hold, catalogVersion]); // eslint-disable-line
   useEffect(() => {
     if (hold) return;
@@ -148,7 +151,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
     desks.list.forEach((d) => { if (d.n !== active) d.cart.forEach((l) => m.set(l.id, (m.get(l.id) || 0) + l.qty)); });
     return m;
   }, [desks.list, active]);
-  const left = useCallback((id) => Math.max(0, catalog.get(id).stock - (others.get(id) || 0)), [catalog, others]);
+  const left = useCallback((id) => (sellNeg ? Infinity : Math.max(0, catalog.get(id).stock - (others.get(id) || 0))), [catalog, others, sellNeg]);
 
   // підакцизні: марка на кожну одиницю — інакше оплату не пропускаємо
   const stampsLeft = lines.reduce((s, l) => s + (catalog.get(l.id).excise ? Math.max(0, l.qty - (l.excise?.length || 0)) : 0), 0);
