@@ -36,8 +36,7 @@ get("/print", async (req, res) => {
     const { rows, def } = await labelsOf(db, store, kind);
     out[key] = rows.map((r) => labelRow(r, store, def));
   }
-  const receipt = await db("print_templates").where({ store_id: store.id, kind: "receipt" }).first();
-  res.json({ ok: true, can_edit: store.isOwner(user), is_chain: store.isChain, ...out, receipt: receiptRow(receipt) });
+  res.json({ ok: true, can_edit: store.isOwner(user), is_chain: store.isChain, ...out, receipt: await receiptTemplate(store.id) });
 });
 
 // Етикетки двох видів: label — цінники, weight — вагові етикетки (вага, ціна за кг, сума, штрихкод з вагою),

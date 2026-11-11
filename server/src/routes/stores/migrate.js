@@ -10,7 +10,6 @@ import { sql2, formatMoney, num, uaNum } from "../../lib/money.js";
 import { upsertCustomer } from "../../lib/customers.js";
 import { lookup } from "../../lib/crypto.js";
 import { formatPhone } from "../../../../shared/phones.js";
-import { loadProducts } from "../../lib/model.js";
 import * as activity from "../../lib/activity.js";
 import { refreshRecipes, nextPlu, insertProduct, setStockLevel } from "../../lib/productForm.js";
 import { supplierName, setProductSupplier } from "../../lib/suppliers.js";
@@ -99,7 +98,8 @@ async function previewPayload(token, e, store, user, sel) {
   };
   let exists;
   if (e.kind === "products") {
-    const catalog = await loadProducts(db, { network_id: store.network_id });
+    // для «вже є» потрібні лише артикул і назва — без повного завантаження каталогу
+    const catalog = await db("products").where({ network_id: store.network_id }).select("sku", "name");
     const bySku = new Set(catalog.map((p) => p.sku)), byName = new Set(catalog.map((p) => nameKey(p.name)));
     exists = (it) => (it.sku && bySku.has(it.sku)) || byName.has(nameKey(it.name));
     const seeCost = store.can(user, "see_cost");

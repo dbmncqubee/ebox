@@ -288,8 +288,7 @@ get("/stock/drafts", async (req, res) => {
   const store = await getStore(req, { perm: "stock_docs" });
   const kinds = KINDS.filter((k) => canKind(store, user, k) && (!req.query.kind || req.query.kind === k));
   const rows = kinds.length ? await db("stock_drafts").where({ store_id: store.id }).whereIn("status", ["open", "posting"]).whereIn("kind", kinds).orderBy("updated_at", "desc").limit(100) : [];
-  const drafts = [];
-  for (const d of rows) drafts.push(await draftJson(store, user, d));
+  const drafts = await Promise.all(rows.map((d) => draftJson(store, user, d)));   // лише читання, без транзакції — разом
   res.json({ ok: true, drafts, version: changes.version(busKey(store.id)) });
 });
 

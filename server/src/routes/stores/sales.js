@@ -319,10 +319,9 @@ get("/reports", async (req, res) => {
     docs = (await dq.where("created_at", "<", addDays(to, 2)).orderBy("id"))
       .filter((d) => { const day = kyiv(d.created_at, "%Y-%m-%d"); return (!from || day >= from) && day <= to; });
   }
-  const shifts = new Map();
-  for (const d of docs.filter((x) => x.kind === "z" && x.shift_id)) {
-    if (!shifts.has(d.shift_id)) shifts.set(d.shift_id, await db("prro_shifts").where({ id: d.shift_id }).first());
-  }
+  // зміни Z-звітів — одним запитом
+  const zShifts = [...new Set(docs.filter((x) => x.kind === "z" && x.shift_id).map((d) => d.shift_id))];
+  const shifts = new Map((zShifts.length ? await db("prro_shifts").whereIn("id", zShifts) : []).map((s) => [s.id, s]));
   const parents = new Map();
   const pids = [...new Set(rets.map((r) => r.parent_id).filter(Boolean))];
   if (pids.length) for (const p of await db("receipts").whereIn("id", pids)) parents.set(p.id, receiptFromRow(p).shown_number);
@@ -360,8 +359,9 @@ get("/returns/lookup", async (req, res) => {
   res.json(await returnLookup(rc));
 });
 // Чек для вікна «Повернення»: рядки, скільки ще можна повернути, строк. Також для каси без зв'язку (offline.js — чеки за 15 днів)
-export async function returnLookup(rc) {
-  const rets = await returnsOf(rc.id);
+// rets — повернення цього чека, якщо їх уже прочитали (каса без зв'язку бере їх одним запитом на всі чеки)
+export async function returnLookup(rc, rets = null) {
+  rets ??= await returnsOf(rc.id);
   const done = returnedQty(rets);
   const lines = rc.items.map((it, idx) => {
     const sold = D(it.qty);
@@ -444,16 +444,15 @@ export async function makeReturn(store, user, data) {
   }
   // Змішана оплата: спершу готівкою (до сплаченого готівкою мінус уже повернене), решта — на картку
   let retPayment = sale.payment, retCashPart = null;
+  const retMoney = total.minus(revertSpend);
   if (sale.payment === "mixed") {
-    const retMoney = total.minus(revertSpend);
     const cashLeft = D(sale.cash_part).minus(returns.reduce((a, r) => a.plus(r.cash_amount), ZERO));
     const cashBack = Decimal.min(Decimal.max(cashLeft, 0), Decimal.max(retMoney, 0));
     if (cashBack.lte(0)) retPayment = "card";
     else if (cashBack.gte(retMoney)) retPayment = "cash";
     else retCashPart = cashBack;
   }
-  const retMoneyAll = total.minus(revertSpend);
-  const cardBack = retPayment === "card" ? retMoneyAll : retPayment === "mixed" ? retMoneyAll.minus(retCashPart) : ZERO;
+  const cardBack = retPayment === "card" ? retMoney : retPayment === "mixed" ? retMoney.minus(retCashPart) : ZERO;
   if (data.dry_run) return { dry: { ok: true, card_amount: cardBack.toFixed(2), rrn: sale.card_rrn || "", tid: sale.card_tid || "", auth: sale.card_auth || "" } };
   const wsData = data.workstation || null;
   const ws = wsData ? await checkToken(store, wsData.id, wsData.token) : null;
@@ -461,15 +460,11 @@ export async function makeReturn(store, user, data) {
   checkCardTx(cardTx, cardBack);
   let retId, number;
   await db.transaction(async (trx) => {
-    // товар належної якості повертається на основний склад; виріб — своїми інгредієнтами
-    for (const ln of lines) {
-      const parts = ln.recipe ? ln.recipe.map((c) => [c.product_id, D(c.qty).times(D(ln.qty))]) : [[ln.product_id, D(ln.qty)]];
-      for (const [pid, n] of parts) {
-        if (!pid) continue;
-        const p = await trx("products").where({ id: pid, network_id: store.network_id }).first("id");
-        if (p) await addQty(trx, p.id, store.primaryWarehouse.id, n);
-      }
-    }
+    // товар належної якості повертається на основний склад; виріб — своїми інгредієнтами. Які товари ще є — одним запитом
+    const parts = lines.map((ln) => (ln.recipe ? ln.recipe.map((c) => [c.product_id, D(c.qty).times(D(ln.qty))]) : [[ln.product_id, D(ln.qty)]]));
+    const pids = [...new Set(parts.flat().map(([pid]) => Number(pid)).filter(Boolean))];
+    const alive = new Set(pids.length ? await trx("products").whereIn("id", pids).where({ network_id: store.network_id }).pluck("id") : []);
+    for (const lineParts of parts) for (const [pid, n] of lineParts) if (pid && alive.has(Number(pid))) await addQty(trx, Number(pid), store.primaryWarehouse.id, n);
     number = await nextNumber(trx, "receipts", { store_id: store.id });
     const row = {
       store_id: store.id, number, user_id: user.id, kind: "return", parent_id: sale.id, payment: retPayment,

@@ -2,7 +2,6 @@
 import { db, bool } from "../../db.js";
 import { namedRouter, getStore, requireUser, invalid } from "../../lib/http.js";
 import { t } from "../../lib/i18n.js";
-import { loadProducts } from "../../lib/model.js";
 import * as activity from "../../lib/activity.js";
 import { scaleCfg, PREFIX_RE, WEIGHT_UNITS } from "../../../../shared/scale.js";
 
@@ -10,7 +9,9 @@ const { router, get, post } = namedRouter();
 
 // вагові товари мережі з кодом ваг (щоб попередити, якщо код не вміщається у формат)
 async function pluProducts(store) {
-  const list = await loadProducts(db, { network_id: store.network_id });
+  // лише код ваг, одиниця й «виріб» — без повного завантаження каталогу
+  const list = (await db("products").where({ network_id: store.network_id }).select("plu", "unit", "is_recipe"))
+    .map((r) => ({ plu: r.plu ? Number(r.plu) : null, unit: r.unit, is_recipe: bool(r.is_recipe) }));
   return list.filter((p) => p.plu && WEIGHT_UNITS.has(p.unit) && !p.is_recipe).sort((a, b) => a.plu - b.plu);
 }
 

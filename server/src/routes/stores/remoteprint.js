@@ -15,7 +15,7 @@ import { db, insert, nowSql, parseSql } from "../../db.js";
 import { namedRouter, getStore, requireUser, badRequest, fail } from "../../lib/http.js";
 import { t } from "../../lib/i18n.js";
 import * as activity from "../../lib/activity.js";
-import { Store, userStores, getUser } from "../../lib/model.js";
+import { Store, userStores, userFromRow } from "../../lib/model.js";
 import { checkToken } from "./workstations.js";
 
 const { router, get, post } = namedRouter();
@@ -52,8 +52,7 @@ const iso = (s) => parseSql(s)?.toISOString() || null;
 // Магазини користувача, де він може друкувати на касах: id → назва
 async function printStores(user) {
   const out = new Map();
-  for (const row of await userStores(user)) {
-    const st = await Store.load(row.id);
+  for (const st of await Promise.all((await userStores(user)).map((row) => Store.load(row.id)))) {
     if (st?.can(user, "print_remote")) out.set(st.id, st.name);
   }
   return out;
@@ -99,8 +98,9 @@ async function queueRows(jobs) {
   const wsRows = await db("workstations").whereIn("id", [...new Set(jobs.map((j) => j.workstation_id))]).select("id", "name", "device_name", "printers");
   const ws = new Map(wsRows.map((w) => [w.id, deviceName(w)]));
   const pr = new Map(wsRows.map((w) => [w.id, w.printers]));
-  const users = new Map();
-  for (const id of new Set(jobs.map((j) => j.user_id).filter(Boolean))) users.set(id, (await getUser(id))?.short_name || "");
+  // автори завдань — одним запитом
+  const uids = [...new Set(jobs.map((j) => j.user_id).filter(Boolean))];
+  const users = new Map((uids.length ? await db("users").whereIn("id", uids) : []).map((r) => [r.id, userFromRow(r)?.short_name || ""]));
   const waiting = jobs.filter((j) => j.status === "queued");
   return jobs.map((j) => ({
     id: j.id, kind: j.kind, title: j.title, printer: j.printer, till: ws.get(j.workstation_id) || "", from: users.get(j.user_id) || "",

@@ -66,9 +66,13 @@ get("/orders", async (req, res) => {
   let rows = (await q).map((o) => ord.orderJson(o, { stores: store.netStores }));
   // ім'я й телефон зашифровані — шукаємо після розшифрування
   if (qtext) rows = rows.filter((o) => [o.remote_id, o.customer.name, o.customer.phone, o.delivery.ttn].join(" ").toLowerCase().includes(qtext)).slice(0, 300);
-  const firstLines = rows.length ? await db("order_lines").whereIn("order_id", rows.map((o) => o.id)).orderBy("id").select("order_id", "name", "qty", "image") : [];
+  const byOrder = new Map();
+  for (const l of rows.length ? await db("order_lines").whereIn("order_id", rows.map((o) => o.id)).orderBy("id").select("order_id", "name", "qty", "image") : []) {
+    if (!byOrder.has(l.order_id)) byOrder.set(l.order_id, []);
+    byOrder.get(l.order_id).push(l);
+  }
   for (const o of rows) {
-    const ls = firstLines.filter((l) => l.order_id === o.id);
+    const ls = byOrder.get(o.id) || [];
     o.summary = ls.map((l) => `${l.name} × ${num(l.qty)}`).join(", ");
     o.image = ls.find((l) => l.image)?.image || "";
     o.positions = ls.length;
@@ -106,7 +110,7 @@ get("/orders/:orderId", async (req, res) => {
     }),
     events: events.map((e) => ({ kind: e.kind, time: kyiv(e.created_at), user: e.user_name, params: JSON.parse(e.params_json || "{}") })),
   }), stores: store.netStores.filter((s) => vis.ids.includes(s.id)).map((s) => ({ id: s.id, name: s.name })),
-  reasons: ord.reasonsOf(o), carriers: PROM_CARRIERS, np: await npTtn.npJson(await db("orders").where({ id: o.id }).first(), store.isOwner(user)) });
+  reasons: ord.reasonsOf(o), carriers: PROM_CARRIERS, np: await npTtn.npJson(o, store.isOwner(user)) });
 });
 
 // Дії: accept | cancel | ship | complete | assign | return

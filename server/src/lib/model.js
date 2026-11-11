@@ -265,7 +265,6 @@ export function promoPrice(p, store, kind = "main") {
     : toUah(p.promo_value, cur, store.rate);
   return price.gte(0) && price.lt(base) ? price : null;
 }
-const sellPrice = (p, store) => promoPrice(p, store) ?? priceUah(p, store);
 function promoBadge(p, store, kind = "main") {
   const promo = promoPrice(p, store, kind);
   if (promo === null) return "";

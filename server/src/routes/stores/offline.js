@@ -1,8 +1,9 @@
 // Каса без зв'язку (програма для ПК): дані для роботи офлайн і прийом того, що каса зробила без сервера.
-//   GET  /offline/state  — ціни й правила продажу кожного товару, шаблон чека, реквізити ПРРО; касі, якій власник
-//                          дозволив фіскальні чеки без зв'язку, — ще й ланцюжок номерів, офлайн-сесія ДПС і ключ зміни
-//   POST /offline/sync   — операції з каси по черзі: нові товари, зміни й видалення товарів, документи «Запасів»
-//                          (прихід, списання, інвентаризація), продажі (з офлайн-документами ПРРО). Кожна має uid —
+//   GET  /offline/state  — ціни й правила продажу кожного товару, шаблон чека, реквізити ПРРО; касі, що видає фіскальні
+//                          чеки без зв'язку (де відкрито зміну, інакше — перша каса магазину), — ще й ланцюжок номерів,
+//                          офлайн-сесія ДПС і ключ зміни
+//   POST /offline/sync   — операції з каси по черзі: товари (нові, зміни, видалення), клієнти, категорії, постачальники,
+//                          документи «Запасів», продажі (з офлайн-документами ПРРО), повернення. Кожна має uid —
 //                          повтор (обірвався зв'язок під час синхронізації) не виконується вдруге
 // Залишки: каса надсилає не «скільки лишилось», а що продано, — сервер сам віднімає продане всіма касами. Якщо
 // без зв'язку продали більше, ніж було (кілька кас), залишок іде в мінус, а в журнал пишеться розбіжність.
@@ -52,8 +53,14 @@ get("/offline/receipts", async (req, res) => {
   const store = await getStore(req, { perm: "returns" });
   const since = new Date(Date.now() - 15 * 864e5).toISOString().slice(0, 19).replace("T", " ");
   const rows = await db("receipts").where({ store_id: store.id, kind: "sale" }).where("created_at", ">=", since).orderBy("id", "desc").limit(3000);
+  // повернення всіх цих чеків — одним запитом (а не окремим на кожен із до 3000 чеків)
+  const rets = new Map();
+  for (const c of rows.length ? await db("receipts").whereIn("parent_id", rows.map((r) => r.id)).where({ kind: "return" }).orderBy("id") : []) {
+    if (!rets.has(c.parent_id)) rets.set(c.parent_id, []);
+    rets.get(c.parent_id).push(receiptFromRow(c));
+  }
   const out = [];
-  for (const r of rows) out.push({ ...(await returnLookup(receiptFromRow(r))), offline_number: r.offline_number || null, eb_number: String(r.number) });
+  for (const r of rows) out.push({ ...(await returnLookup(receiptFromRow(r), rets.get(r.id) || [])), offline_number: r.offline_number || null, eb_number: String(r.number) });
   res.json({ ok: true, receipts: out });
 });
 
@@ -61,7 +68,7 @@ get("/offline/state", async (req, res) => {
   const user = requireUser(req);
   const store = await getStore(req, { perm: "sell" });
   // каса цього ПК — не обов'язково: без зв'язку продають у будь-якому магазині, де людина може продавати;
-  // фіскальні чеки без зв'язку — лише каса, яку обрав власник
+  // фіскальні чеки без зв'язку — лише одна каса: де відкрито зміну (інакше перша каса магазину)
   const ws = req.query.ws ? await tillOf(store, { workstation: { id: req.query.ws, token: req.query.token } }) : null;
   if (req.query.ws && !ws) return badRequest(res, t("offline.err_till"));
   // правила продажу кожного товару — ті самі, що в /sell: ціна каталогу й акційна, ПДВ, акциз, склад виробу
@@ -116,10 +123,7 @@ async function syncProduct(store, user, op) {
   }
   const number = await nextProductNumber(db, store.network_id);
   const v = await validateProduct(db, { ...body, on_conflict: "" }, { store, number, seeCost: store.can(user, "see_cost") });
-  if (v.errors) {
-    const first = Object.values(v.errors)[0];
-    throw new PrroError(t("offline.err_product", { name: body.name || "—", error: Array.isArray(first) ? first[0] : String(first || "") }));
-  }
+  if (v.errors) throw formError(body, v);
   const { f, recipe } = v;
   let id;
   await db.transaction(async (trx) => {
@@ -203,9 +207,13 @@ async function syncDraft(store, user, op, ids) {
 // Продаж без зв'язку: рядки чека — як їх продала каса (і як підписано в офлайн-документі ПРРО), товари — з бази мережі
 async function syncSale(store, user, op, ids, prro) {
   const lines = [];
+  // товари рядків — одним запитом (лише товари цієї мережі)
+  const pidOf = (ln) => ids.get(String(ln.product_id)) ?? Number(ln.product_id);
+  const want = [...new Set((op.lines || []).map(pidOf).filter((pid) => Number.isInteger(pid)))];
+  const byId = new Map((want.length ? await loadProducts(db, want) : []).filter((p) => p.network_id === store.network_id).map((p) => [p.id, p]));
   for (const ln of op.lines || []) {
-    const pid = ids.get(String(ln.product_id)) ?? Number(ln.product_id);
-    const p = Number.isInteger(pid) ? (await loadProducts(db, { id: pid, network_id: store.network_id }))[0] : null;
+    const pid = pidOf(ln);
+    const p = Number.isInteger(pid) ? byId.get(pid) || null : null;
     if (!p) throw new PrroError(t("offline.err_missing", { name: ln.name || "—" }));
     const qty = D(String(ln.qty)), price = cents(D(String(ln.price)));
     if (qty.isNaN() || qty.lte(0) || price.isNaN() || price.lt(0)) throw new PrroError(t("err.bad_request"));
@@ -246,15 +254,16 @@ async function syncSale(store, user, op, ids, prro) {
     for (const l of lines) {
       for (const [comp, n] of l.p.is_recipe ? recipeNeeds(l.p, l.qty) : [[l.p, l.qty]]) if (!isService(comp)) need.set(comp.id, [comp, (need.get(comp.id)?.[1] || ZERO).plus(n)]);
     }
+    const freshById = new Map((need.size ? await loadProducts(trx, [...need.keys()]) : []).map((p) => [p.id, p]));
     for (const [comp, n] of need.values()) {
-      const [fresh] = await loadProducts(trx, [comp.id]);
+      const fresh = freshById.get(comp.id);
       const before = qtyFor(fresh, store);
       await takeStock(trx, fresh, store, n);
       if (before.minus(n).lt(0)) oversold.push({ name: fresh.name, sold: num(n), had: num(before) });
     }
     number = await nextNumber(trx, "receipts", { store_id: store.id });
     const row = {
-      store_id: store.id, number, user_id: user.id, cashier: String(op.cashier || user.short_name).slice(0, 150), payment,
+      store_id: store.id, number, user_id: user.id, cashier: cashierOf(op, user), payment,
       fiscal_status: fiscalDocs.length ? "offline" : "none", total: sql2(total), cash_given: cashGiven && sql2(cashGiven), change: change && sql2(change),
       cash_part: cashPart && sql2(cashPart), bonus_earned: sql2(earned), bonus_spent: "0", items_json: JSON.stringify(lines.map((l) => l.row)), kind: "sale",
       created_at: opTime(op.at), offline_uid: String(op.uid), offline_number: fiscalDocs.length ? null : String(op.offline_number || "").slice(0, 24) || null,

@@ -6,7 +6,7 @@
 import { db, insert, nowSql, bool } from "../../db.js";
 import iconv from "iconv-lite";
 import { D, ZERO, cents } from "../../lib/money.js";
-import { t, unitLabel } from "../../lib/i18n.js";
+import { unitLabel } from "../../lib/i18n.js";
 import { kyiv, kyivDate, kyivToday } from "../../lib/time.js";
 import { normalizePerms, PERMISSIONS } from "../../../../shared/data.js";
 import { receiptFromRow } from "../../lib/receipts.js";

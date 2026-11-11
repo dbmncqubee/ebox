@@ -10,9 +10,7 @@ const router = express.Router();
 
 // Магазини користувача (свої й ті, де він учасник) — з правами
 async function myStores(user) {
-  const out = [];
-  for (const { id } of await userStores(user)) { const s = await Store.load(id); if (s) out.push(s); }
-  return out;
+  return (await Promise.all((await userStores(user)).map(({ id }) => Store.load(id)))).filter(Boolean);
 }
 
 router.get("/", async (req, res) => {

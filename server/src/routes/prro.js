@@ -12,7 +12,6 @@ import { prroDocHtml } from "../views/docs.js";
 import { receiptTemplate } from "./stores/print.js";
 import { Prro, PrroError, NeedCertError, settingsRow, operatorsOf, operatorOf, linkMember, MODES, liveFns } from "../services/prro/service.js";
 import { keyRow, rowInfo, saveUserKey, inspectKey, probe } from "../services/prro/keys.js";
-import { offlineTillId } from "../lib/offlineTill.js";
 import { deviceOf, shiftAway } from "../lib/device.js";
 
 const LIVE_CONFIRM = "УВІМКНУТИ";
@@ -23,16 +22,15 @@ const keyFiles = upload.fields([{ name: "key", maxCount: 1 }, { name: "certs", m
 
 const { router, get, post } = namedRouter();
 const ok = (res, message, extra = {}) => res.json({ ok: true, message, ...extra });
-const err = (res, error, status = 400, extra = {}) => res.status(status).json({ ok: false, error, ...extra });
 // Дія ПРРО: помилку показати повідомленням, а не 500
 async function run(res, fn) {
   try { return await fn(); }
-  catch (e) { if (e instanceof PrroError) return err(res, e.message); throw e; }
+  catch (e) { if (e instanceof PrroError) return badRequest(res, e.message); throw e; }
 }
 // Помилка ключа КЕП (файл, пароль, сертифікат) — повідомленням, з ознакою «потрібен сертифікат»
 async function runKey(res, fn) {
   try { return await fn(); }
-  catch (e) { if (e instanceof PrroError) return err(res, e.message, 400, { need_cert: e instanceof NeedCertError }); throw e; }
+  catch (e) { if (e instanceof PrroError) return badRequest(res, e.message, { need_cert: e instanceof NeedCertError }); throw e; }
 }
 // За замовчуванням — власник або право «Зміна»
 const shiftStore = (req) => getStore(req, { perm: "shift" });
@@ -123,7 +121,7 @@ post("prro.cash", "/cash", async (req, res) => {
   const store = await getStore(req, { perm: "service_cash" });
   const cashIn = req.body?.kind === "in";
   const amount = cents(D(String(req.body?.amount || "").trim()));
-  if (amount.isNaN() || !String(req.body?.amount || "").trim()) return err(res, t("prro.bad_amount"));
+  if (amount.isNaN() || !String(req.body?.amount || "").trim()) return badRequest(res, t("prro.bad_amount"));
   await run(res, async () => {
     const p = await Prro.load(store, user);
     if (shiftAway(await p.shift(), req)) throw new PrroError(t("prro.shift_away_err"));
@@ -155,7 +153,7 @@ post("prro.retry_all", "/retry-all", async (req, res) => {
   for (const rc of await prro.pendingReceipts()) {
     try { await prro.retry(rc.id, user.short_name); sent++; }
     catch (e) {
-      if (e instanceof PrroError) return err(res, t("prro.not_fiscalized", { number: rc.number, error: e.message }));
+      if (e instanceof PrroError) return badRequest(res, t("prro.not_fiscalized", { number: rc.number, error: e.message }));
       throw e;
     }
   }
@@ -216,26 +214,7 @@ get("/settings", async (req, res) => {
       avatar: c.user.avatar_url, owner: c.owner, has_key: !!c.key, key_ok: c.key_ok, op: c.op ? { id: c.op.id, chief: !!c.op.chief } : null })),
     op_labels: operatorLabels(cfg, rows), owner_key: !!ownerKey,
     can_live: !!(ready && ["test", "live"].includes(cfg.mode) && await tested(store)),
-    // офлайн-режим: яка каса (ПК з програмою) видає фіскальні чеки без зв'язку; supported — податкова дала дані офлайн-сесії
-    offline: { ws_id: await offlineTillId(cfg, store.id), supported: !!(cfg.offline_session_id && cfg.offline_seed),
-      tills: (await db("workstations").where({ store_id: store.id }).orderBy("id").select("id", "name")).map((w) => ({ id: w.id, name: w.name })) },
   });
-});
-
-// Каса, що видає фіскальні чеки без зв'язку (одна на ПРРО: у офлайн-сесії номери йдуть одним ланцюжком). Вимкнути не можна —
-// без зв'язку з ДПС чеки лише фіскальні в офлайн-режимі (lib/offlineTill.js)
-post("prro.offline_till", "/offline-till", async (req, res) => {
-  const user = requireUser(req);
-  const store = await getStore(req, { owner: true });
-  const cfg = await settingsRow(store.id);
-  const id = req.body?.ws_id ? Number(req.body.ws_id) : null;
-  const ws = id ? await db("workstations").where({ id, store_id: store.id }).first() : null;
-  if (!ws) return err(res, t("err.bad_request"));
-  if ((await db("fiscal_docs").where({ store_id: store.id, status: "offline" }).first("id"))) return err(res, t("offline.till_busy"));
-  if ((cfg.offline_ws_id || null) === ws.id) return ok(res, t("prro.saved"));
-  await db("prro_settings").where({ id: cfg.id }).update({ offline_ws_id: ws.id, updated_at: nowSql() });
-  await activity.log(db, store.id, user, "prro.offline_till", { name: ws.name });
-  ok(res, t("offline.till_saved", { name: ws.name }));
 });
 
 // Каси (ПРРО), доступні завантаженому ключу
@@ -246,17 +225,6 @@ get("/registers", async (req, res) => {
   const bound = Object.fromEntries((await db("workstations").where({ store_id: store.id }).whereNotNull("fiscal_num").select("id", "name", "fiscal_num"))
     .map((w) => [w.fiscal_num, { ws_id: w.id, name: w.name }]));
   await run(res, async () => res.json({ ok: true, items: await prro.registers(), current: prro.cfg.fiscal_num, bound }));
-});
-
-post("prro.register", "/register", async (req, res) => {
-  const user = requireUser(req);
-  const store = await getStore(req, { owner: true });
-  const fn = String(req.body?.fiscal_num || "").trim();
-  if (!/^\d+$/.test(fn)) return err(res, t("prro.pick_register"));
-  await run(res, async () => {
-    await (await Prro.load(store, user)).selectRegister(fn);
-    ok(res, t("prro.register_saved", { fn }));
-  });
 });
 
 // Оновити список касирів з податкової
@@ -284,7 +252,7 @@ post("prro.link", "/link", async (req, res) => {
     return ok(res, t(op ? "prro.linked" : "prro.unlinked", { name: user.full_name }));
   }
   const m = store.members.find((x) => x.user_id === uid);
-  if (!m) return err(res, t("prro.no_member"));
+  if (!m) return badRequest(res, t("prro.no_member"));
   const op = await linkMember(db, m, keyId || null, cfg);
   await activity.log(db, store.id, user, "prro.link", { name: m.user.full_name, op: op?.name || "—" });
   ok(res, t(op ? "prro.linked" : "prro.unlinked", { name: m.user.full_name }));
@@ -306,8 +274,8 @@ post("prro.member_key", "/member-key/:userId", keyFiles, async (req, res) => {
   const user = requireUser(req);
   const store = await getStore(req, { owner: true });
   const m = store.members.find((x) => x.user_id === Number(req.params.userId));
-  if (!m) return err(res, t("prro.no_member"));
-  if (await openShiftWithKey(m.user_id)) return err(res, t("prro.key_in_use"));
+  if (!m) return badRequest(res, t("prro.no_member"));
+  if (await openShiftWithKey(m.user_id)) return badRequest(res, t("prro.key_in_use"));
   await runKey(res, async () => {
     const k = keyData(req);
     const info = await saveUserKey(m.user_id, k.key, k.password, k.certs);
@@ -323,11 +291,11 @@ get("/access/:userId", async (req, res) => {
   const user = requireUser(req);
   const store = await getStore(req, { owner: true });
   const uid = Number(req.params.userId);
-  if (uid !== store.owner_id && !store.members.some((m) => m.user_id === uid)) return err(res, t("prro.no_key"));
+  if (uid !== store.owner_id && !store.members.some((m) => m.user_id === uid)) return badRequest(res, t("prro.no_key"));
   const pk = await keyRow(uid);
-  if (!pk) return err(res, t("prro.no_key"));
+  if (!pk) return badRequest(res, t("prro.no_key"));
   const prro = await Prro.load(store, user);
-  if (!prro.cfg.fiscal_num) return err(res, t("prro.pick_register"));
+  if (!prro.cfg.fiscal_num) return badRequest(res, t("prro.pick_register"));
   await run(res, async () => {
     const has = await prro.checkAccess(pk);
     res.json({ ok: true, access: has, message: t(has ? "prro.access_ok" : "prro.access_no", { fn: prro.cfg.fiscal_num }) });
@@ -348,7 +316,7 @@ post("prro.auto_close", "/auto-close", async (req, res) => {
   const cfg = await settingsRow(store.id);
   const on = bool(req.body?.auto_close);
   const at = String(req.body?.auto_close_at || "").trim();
-  if (!TIME_RE.test(at)) return err(res, t("prro.auto_close_bad_time"));
+  if (!TIME_RE.test(at)) return badRequest(res, t("prro.auto_close_bad_time"));
   if (on === bool(cfg.auto_close) && at === cfg.auto_close_at) return ok(res, t("prro.saved"));
   await db("prro_settings").where({ id: cfg.id }).update({ auto_close: on, auto_close_at: at, updated_at: nowSql() });
   await activity.log(db, store.id, user, "prro.auto_close", { state: t(on ? "prro.auto_close_on" : "prro.auto_close_off", { time: at }) });
@@ -369,13 +337,13 @@ post("prro.mode", "/mode", async (req, res) => {
   const cfg = prro.cfg;
   const mode = req.body?.mode;
   if (!MODES.includes(mode) || mode === cfg.mode) return ok(res, t("prro.saved"));
-  if (cfg.shift_id) return err(res, t("prro.locked_shift"));
-  if ((await prro.pendingReceipts()).length) return err(res, t("prro.locked_pending"));
-  if (mode !== "off" && !(await prro.ready())) return err(res, t("prro.not_ready"));
+  if (cfg.shift_id) return badRequest(res, t("prro.locked_shift"));
+  if ((await prro.pendingReceipts()).length) return badRequest(res, t("prro.locked_pending"));
+  if (mode !== "off" && !(await prro.ready())) return badRequest(res, t("prro.not_ready"));
   const upd = { mode };
   if (mode === "live") {
-    if (cfg.mode !== "test" || !(await tested(store))) return err(res, t("prro.need_test"));
-    if (String(req.body?.confirm || "").trim().toUpperCase() !== LIVE_CONFIRM) return err(res, t("prro.need_confirm", { word: LIVE_CONFIRM }));
+    if (cfg.mode !== "test" || !(await tested(store))) return badRequest(res, t("prro.need_test"));
+    if (String(req.body?.confirm || "").trim().toUpperCase() !== LIVE_CONFIRM) return badRequest(res, t("prro.need_confirm", { word: LIVE_CONFIRM }));
     upd.live_since = nowSql();
     upd.live_fns = JSON.stringify([...new Set([...liveFns(cfg), String(cfg.fiscal_num)])]);
   }
@@ -417,7 +385,7 @@ keyRoutes.post("/my-key/check", keyFiles, async (req, res) => {
 
 keyRoutes.post("/my-key", keyFiles, async (req, res) => {
   const user = requireUser(req);
-  if (await openShiftWithKey(user.id)) return err(res, t("prro.key_in_use"));
+  if (await openShiftWithKey(user.id)) return badRequest(res, t("prro.key_in_use"));
   await runKey(res, async () => {
     const k = keyData(req);
     const info = await saveUserKey(user.id, k.key, k.password, k.certs);
@@ -427,7 +395,7 @@ keyRoutes.post("/my-key", keyFiles, async (req, res) => {
 
 keyRoutes.post("/my-key/delete", async (req, res) => {
   const user = requireUser(req);
-  if (await openShiftWithKey(user.id)) return err(res, t("prro.key_in_use"));
+  if (await openShiftWithKey(user.id)) return badRequest(res, t("prro.key_in_use"));
   await db("prro_keys").where({ user_id: user.id }).del();
   ok(res, t("prro.key_deleted"));
 });

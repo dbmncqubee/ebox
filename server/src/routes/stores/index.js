@@ -43,8 +43,8 @@ const { router, get, post } = namedRouter();
 get("/", async (req, res) => {
   const user = requireUser(req);
   const out = [];
-  for (const s of await userStores(user)) {
-    const st = await Store.load(s.id);
+  // магазини — разом (кожен — кілька запитів), порядок той самий
+  for (const st of await Promise.all((await userStores(user)).map((s) => Store.load(s.id)))) {
     out.push({
       id: st.id, name: st.name, address: st.address, created: kyiv(st.created_at, "%d.%m.%Y"),
       is_owner: st.isOwner(user), owner_short: st.owner.short_name, network_name: st.network.name, is_chain: st.isChain || bool(st.network.named),
