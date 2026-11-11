@@ -51,14 +51,6 @@ export function TillsTab({ storeId, storeName, regs = null, owner = false, locke
   useEffect(() => { call(base); }, [base, call]);
   useReconnect(() => call(base));
   const items = data?.items || [];
-  // каса ПРРО до каси: лише вільні (не підключені до інших кас) і своя
-  const regOptions = (w) => [{ value: "", label: t("shift.reg_pick_none") },
-    ...(regs?.items || []).filter((r) => !items.some((x) => x.id !== w.id && x.fiscal_num === r.fiscal_num))
-      .map((r) => ({ value: r.fiscal_num, label: `ФН ${r.fiscal_num}${r.name ? " · " + r.name : ""}` }))];
-  const setReg = async (w, fn) => {
-    const r = await call(`${base}/${w.id}/register`, { fiscal_num: fn });
-    if (r) { toast(r.message, "success"); onChanged?.(); }
-  };
   return (
     <>
       <p className="field__hint">{regs ? t("shift.tills_hint") : t("ws.hint")}</p>
@@ -76,13 +68,8 @@ export function TillsTab({ storeId, storeName, regs = null, owner = false, locke
               <p className="list-row__title">{w.name}</p>
               <p className="list-row__meta"><span className={`dot ${w.bound ? (w.online ? "dot--on" : "dot--off") : "dot--none"}`}></span><span>{tillState(w)}</span></p>
               <p className="list-row__meta"><span className="ms">contactless</span><span>{w.terminal || t("ws.no_terminal")}</span></p>
-              {regs && !owner && <p className="list-row__meta"><span className="ms">receipt_long</span><span>{w.fiscal_num ? `ФН ${w.fiscal_num}` : t("shift.reg_none_short")}</span></p>}
+              {regs && <p className="list-row__meta"><span className="ms">receipt_long</span><span>{w.fiscal_num ? `ФН ${w.fiscal_num}` : t("shift.reg_none_short")}</span></p>}
             </div>
-            {regs && owner && (
-              <div className="list-row__reg">
-                <Select value={w.fiscal_num || ""} disabled={locked} ariaLabel={t("shift.reg_pick")} options={regOptions(w)} onChange={(v) => setReg(w, v)} />
-              </div>
-            )}
             {data.can_manage && (
               <div className="list-row__actions">
                 <button type="button" className="icon-btn" title={t("ws.rename")} aria-label={t("ws.rename")} onClick={() => setTill({ ws: w })}><span className="ms">edit</span></button>
@@ -97,16 +84,19 @@ export function TillsTab({ storeId, storeName, regs = null, owner = false, locke
         ))}
       </ul>
       <p className="field__error">{err}</p>
-      <TillModal target={till} onClose={() => setTill(null)} storeId={storeId} storeName={storeName} items={items} base={base} refresh={(r) => (r ? setData(r) : call(base))} />
+      <TillModal target={till} onClose={() => setTill(null)} storeId={storeId} storeName={storeName} items={items} base={base} refresh={(r) => (r ? setData(r) : call(base))}
+        regs={regs} owner={owner} locked={locked} onChanged={onChanged} />
     </>
   );
 }
 
-// Вікно каси: назва + термінали (термінали — лише на комп'ютері саме цієї каси)
-function TillModal({ target, onClose, storeId, storeName, items, base, refresh }) {
+// Вікно каси: назва, каса ПРРО з податкової (ФН; лише вільні — не підключені до інших кас) і термінали
+// (термінали — лише на комп'ютері саме цієї каси)
+function TillModal({ target, onClose, storeId, storeName, items, base, refresh, regs, owner, locked, onChanged }) {
   const { toast, confirm, closeConfirm, openModal } = useApp();
   const [ws, setWs] = useState(null);
   const [name, setName] = useState("");
+  const [fn, setFn] = useState("");
   const [err, setErr] = useState("");
   const [binding, setBinding] = useState(undefined);
   const [bindNew, setBindNew] = useState(false);
@@ -121,6 +111,7 @@ function TillModal({ target, onClose, storeId, storeName, items, base, refresh }
     if (!target) return;
     setWs(target.ws); setErr(""); setAutoAdd(false);
     setName(target.ws ? target.ws.name : nextName(items));
+    setFn(target.ws?.fiscal_num || "");
     if (isDesktop) deskApi.binding(storeId).then((b) => { setBinding(b); setBindNew(!b); });   // цей ПК ще не каса — одразу робимо його новою
     else { setBinding(null); setBindNew(false); }
     if (!target.ws) setTimeout(() => { nameRef.current?.focus(); nameRef.current?.select(); }, 50);
@@ -147,6 +138,17 @@ function TillModal({ target, onClose, storeId, storeName, items, base, refresh }
     } catch (e) { setErr(e.message); return null; }
     return r.workstation;
   };
+  // каса ПРРО: лише вільні (не підключені до інших кас) і своя
+  const regOptions = [{ value: "", label: t("shift.reg_pick_none") },
+    ...(regs?.items || []).filter((r) => !items.some((x) => x.id !== ws?.id && x.fiscal_num === r.fiscal_num))
+      .map((r) => ({ value: r.fiscal_num, label: `ФН ${r.fiscal_num}${r.name ? " · " + r.name : ""}` }))];
+  const saveReg = async (w) => {
+    if (!regs || !owner || (fn || "") === (w.fiscal_num || "")) return true;
+    const r = await api.post(`${base}/${w.id}/register`, { fiscal_num: fn });
+    if (!r.ok) { setErr(r.error || t("cart.network")); return false; }
+    refresh(r); onChanged?.();
+    return true;
+  };
   const save = async () => {
     setErr("");
     const nm = name.trim();
@@ -157,6 +159,7 @@ function TillModal({ target, onClose, storeId, storeName, items, base, refresh }
         if (!r.ok) { setErr(r.error || t("cart.network")); return; }
         refresh(r);
         let w = r.created;
+        if (!(await saveReg(w))) { setWs(w); return; }
         if (bindNew) {
           const bw = await bindHere(w);
           setWs(bw ? { ...w, ...bw } : w);
@@ -176,6 +179,7 @@ function TillModal({ target, onClose, storeId, storeName, items, base, refresh }
       if (!r.ok) { setErr(r.error || t("cart.network")); return; }
       if (bound) await deskApi.bind(storeId, { ...binding, name: nm }).catch(() => {});
     }
+    if (!(await saveReg(ws))) return;
     if (bound) await notify();
     onClose();
     toast(t("ws.saved"), "success");
@@ -195,6 +199,15 @@ function TillModal({ target, onClose, storeId, storeName, items, base, refresh }
       <div className="modal__body">
         <TextField ref={nameRef} label={t("ws.name_label")} id="till-name" maxLength={60} autoComplete="off" value={name} hint={!isNew && stateText}
           onChange={setName} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} />
+        {regs && (
+          <div className="field">
+            <span className="field__label">{t("shift.reg_pick")}</span>
+            <div className="combo combo--single">
+              <Select full value={fn} onChange={setFn} disabled={!owner || locked} ariaLabel={t("shift.reg_pick")} options={regOptions} />
+            </div>
+            <p className="field__hint">{owner ? t("shift.reg_pick_hint") : t("shift.reg_owner_only")}</p>
+          </div>
+        )}
         {isNew && isDesktop && binding !== undefined && (
           <label className="perm switch">
             <span className="perm__text"><span className="perm__title">{t("ws.bind_new")}</span>

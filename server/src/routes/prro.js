@@ -59,6 +59,8 @@ post("prro.shift_open", "/shift/open", async (req, res) => {
       const p0 = await Prro.load(store, user);
       if (p0.cfg.fiscal_num !== ws.fiscal_num) await p0.selectRegister(ws.fiscal_num);
     }
+    // без зв'язку з податковою фіскальні чеки видає та каса, на якій відкрито зміну (окремо не налаштовується)
+    if (ws) await db("prro_settings").where({ store_id: store.id }).update({ offline_ws_id: ws.id, updated_at: nowSql() });
     const sh = await (await Prro.load(store, user)).openShift(user.short_name, deviceOf(req));
     await activity.log(db, store.id, user, "prro.shift_open", { testing: bool(sh.testing) });
     ok(res, t("prro.shift_opened") + (bool(sh.testing) ? " · " + t("prro.test_mark") : ""));

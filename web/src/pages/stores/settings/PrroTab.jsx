@@ -25,7 +25,6 @@ export function PrroTab({ storeId, storeName, saveRef }) {
   const [confirmWord, setConfirmWord] = useState("");
   const [autoClose, setAutoClose] = useState(false);
   const [autoAt, setAutoAt] = useState("23:50");
-  const [offTill, setOffTill] = useState("");         // каса, що видає фіскальні чеки без зв'язку
   const [error, setError] = useState("");
   const [openKey, setOpenKey] = useState(null);
   const base = `/api/stores/${storeId}/prro`;
@@ -41,7 +40,6 @@ export function PrroTab({ storeId, storeName, saveRef }) {
     setS(d);
     setMode(d.cfg.mode); setShared(d.cfg.shared_key); setConfirmWord("");
     setAutoClose(d.cfg.auto_close); setAutoAt(d.cfg.auto_close_at);
-    setOffTill(d.offline?.ws_id ? String(d.offline.ws_id) : String(d.offline?.tills?.[0]?.id || ""));
     setLinks(Object.fromEntries(d.cashiers.map((c) => [c.user_id, c.op?.id || ""])));
     if (d.cfg.has_key) loadRegisters(d.cfg);
   }, [base, loadRegisters]);
@@ -67,11 +65,6 @@ export function PrroTab({ storeId, storeName, saveRef }) {
       }
       if (autoClose !== s.cfg.auto_close || autoAt !== s.cfg.auto_close_at) {
         const r = await api.post(`${base}/auto-close`, { auto_close: autoClose, auto_close_at: autoAt });
-        if (!r.ok) { showError(r.error); return; }
-        done.push(r.message);
-      }
-      if (s.offline && offTill && offTill !== (s.offline.ws_id ? String(s.offline.ws_id) : "")) {
-        const r = await api.post(`${base}/offline-till`, { ws_id: offTill });
         if (!r.ok) { showError(r.error); return; }
         done.push(r.message);
       }
@@ -181,19 +174,6 @@ export function PrroTab({ storeId, storeName, saveRef }) {
             <TextField label={t("prro.auto_close_time")} id="prro-auto-at" fieldClass="w-40" type="time" step="60" required value={autoAt} onChange={setAutoAt} />
           )}
           <p className="field__hint">{t("prro.auto_close_hint")}</p>
-        </Setting>
-      )}
-      {/* офлайн-режим ПРРО: одна каса на ПРРО (номери офлайн-сесії йдуть одним ланцюжком); вимкнути не можна — без зв'язку чеки лише фіскальні */}
-      {cfg.fiscal_num && mode !== "off" && s.offline && (
-        <Setting title={t("offline.prro_title")} data-sub="offline">
-          {!s.offline.tills.length ? <p className="field__hint">{t("offline.prro_no_tills")}</p> : (
-            <div className="combo combo--single">
-              <Select full value={offTill} onChange={setOffTill} ariaLabel={t("offline.prro_till")}
-                options={s.offline.tills.map((w) => ({ value: String(w.id), label: w.name }))} />
-            </div>
-          )}
-          {!s.offline.supported && offTill && <p className="note note--amber note--sm"><span className="ms">cloud_off</span><span>{t("offline.prro_unsupported")}</span></p>}
-          <p className="field__hint">{t("offline.prro_hint")} {t("offline.prro_key_note")}</p>
         </Setting>
       )}
       <p className="field__error">{error}</p>

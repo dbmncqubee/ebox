@@ -406,10 +406,13 @@ export function TillTerminals({ storeId, onChange, onManage }) {
             );
           })}
         </ul>
-      ) : <EmptyNote box>{t("pt.till_none")}</EmptyNote>}
+      ) : (
+        <div className="pref-list">
+          <PrefRow icon="contactless" title={t("pt.none_title")} sub={t("pt.none_sub")} onClick={onManage} />
+        </div>
+      )}
       {data.items.length > 0 && <p className="field__hint">{on.length ? t("pt.till_hint") : t("pt.till_off")}</p>}
-      <button type="button" className={`btn w-fit${data.items.length ? "" : " btn--primary"}`} onClick={onManage}>
-        <span className="ms">{data.items.length ? "settings" : "add"}</span>{data.items.length ? t("pt.manage") : t("ws.term_add")}</button>
+      {data.items.length > 0 && <button type="button" className="btn w-fit" onClick={onManage}><span className="ms">settings</span>{t("pt.manage")}</button>}
     </div>
   );
 }
