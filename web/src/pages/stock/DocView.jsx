@@ -17,6 +17,13 @@ function viewColumns(k, seeCost) {
     { key: "buy", head: t("doc.col_buy"), w: "7.5rem", end: true, hide: 40, into: "item", render: (l) => l.buy || "—", under: (l) => l.buy && <span>{t("doc.col_buy")}: {l.buy}</span> },
     { key: "sale", head: t("doc.col_sale"), w: "7.5rem", end: true, hide: 46, into: "item", render: (l) => l.sale || "—", under: (l) => l.sale && <span>{t("doc.col_sale")}: {l.sale}</span> },
     after, ...sum];
+  if (k === "transfer") return [item,
+    { key: "qty", head: t("doc.col_moved"), w: "6.5rem", end: true, render: (l) => `${l.qty} ${l.unit}` },
+    { key: "from", head: t("doc.col_from_left"), w: "8rem", end: true, hide: 34, into: "item", render: (l) => `${l.before} → ${l.after}`,
+      under: (l) => <span>{t("doc.col_from_left")}: {l.before} → {l.after}</span> },
+    { key: "to", head: t("doc.col_to_left"), w: "8rem", end: true, hide: 40, into: "item", render: (l) => (l.to_before != null ? `${l.to_before} → ${l.to_after}` : "—"),
+      under: (l) => l.to_before != null && <span>{t("doc.col_to_left")}: {l.to_before} → {l.to_after}</span> },
+    ...sum];
   if (k === "writeoff") return [item,
     { key: "qty", head: t("doc.col_off"), w: "6.5rem", end: true, render: (l) => <span className="is-minus font-medium">−{l.qty} {l.unit}</span> }, after, ...sum];
   return [item,
@@ -38,6 +45,7 @@ export function DocView({ id, storeId, onClose }) {
   const k = doc?.kind;
   const meta = doc ? [
     ["schedule", t("doc.col_date"), doc.time], ["person", t("doc.col_author"), doc.author || "—"], [doc.is_store ? "storefront" : "warehouse", t("doc.place_" + k), doc.warehouse ? `${doc.warehouse} · ${t(doc.is_store ? "doc.place_store" : "doc.place_wh")}` : "—"],
+    ...(k === "transfer" ? [["move_down", t("doc.place_to"), doc.to_warehouse || "—"]] : []),
     ...(k === "income" ? [["handshake", t("doc.supplier"), doc.supplier || "—"]] : []),
     ...(doc.comment ? [["notes", t(k === "writeoff" ? "doc.reason" : "doc.comment"), doc.comment]] : []),
   ] : [];
@@ -45,7 +53,7 @@ export function DocView({ id, storeId, onClose }) {
     <Modal open={!!id} onClose={onClose} id="doc-view-modal" className="modal--doc"
       title={doc ? t("doc.view_title_" + k, { n: doc.number }) : t("doc.view")}
       footer={doc && doc.see_cost ? <span className="doc-total">{t("doc.positions", { n: doc.lines.length })}
-        <b className={doc.total_sign < 0 ? "is-minus" : doc.total_sign > 0 && k !== "income" ? "is-plus" : ""}>{doc.total}</b></span> : null}>
+        <b className={doc.total_sign < 0 ? "is-minus" : doc.total_sign > 0 && k !== "income" && k !== "transfer" ? "is-plus" : ""}>{doc.total}</b></span> : null}>
       {doc && (
         <div className="modal__body">
           <dl className="doc-meta">

@@ -32,7 +32,7 @@
   .dt__grid { @apply text-base; }
   .dt__head, .dt__row { @apply grid items-center; grid-template-columns: var(--dt-cols); }
   .dt__head {
-    @apply sticky top-0 z-10 rounded-tl-[calc(var(--radius-card)-1px)] bg-white text-sm font-medium fg-muted dark:bg-gray-800;
+    @apply sticky top-0 z-10 bg-white text-sm font-medium fg-muted dark:bg-gray-800;
     /* рамка картки — справжня межа (border) таблиці: її не перекриває ні шапка, ні рядки під час прокрутки; шапка малює лише лінію знизу */
     height: var(--dt-head);
     box-shadow: inset 0 -1px 0 var(--dt-line);
@@ -44,11 +44,10 @@
   .dt[data-scroll]:not(.dt--flat) { background-image: linear-gradient(var(--dt-line), var(--dt-line)); background-repeat: no-repeat; background-size: 100% 1px; background-position: 0 calc(var(--dt-head) - 1px); }
   .dt--nohead[data-scroll] { background-image: none; }
   /* прокрутка окремим шаром: браузер не перемальовує таблицю на кожен кадр */
-  .dt:not(.dt--flat) { will-change: scroll-position; padding-bottom: var(--dt-tail, 0px); }   /* --dt-tail — DataTable: у кінці верхній рядок цілий під шапкою */
+  .dt:not(.dt--flat) { will-change: scroll-position; }
   /* таблицю прогорнули — під шапкою тінь: рядки йдуть ПІД неї, а не проглядають крізь неї */
   .dt[data-scrolled] > * > .dt__head, .dt[data-scrolled] .dt__head { box-shadow: inset 0 -1px 0 var(--dt-line), 0 6px 10px -6px rgb(0 0 0 / 0.35); }
-  /* повзунка немає: шапка на всю ширину й сама малює рамку праворуч */
-  .dt:not([data-scroll], .dt--flat) .dt__head { @apply rounded-tr-[calc(var(--radius-card)-1px)]; }
+  /* шапка без власного заокруглення: кути обрізає сама картка — під ними нічого не проглядає */
   /* рамка таблиці-картки — border, а не обведення всередину: під час прокрутки рядки не заїжджають на неї */
   .dt.card { @apply outline-0; border: 1px solid var(--dt-frame); }
   .dt__head[hidden] { @apply hidden; }

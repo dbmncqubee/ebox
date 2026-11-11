@@ -187,3 +187,7 @@
     .doc-draft__acts { @apply grid grid-cols-[auto_1fr] gap-3; & .btn { @apply h-12; } }
   }
 }
+/* вкладки видів документа під панеллю (прихід, переміщення, списання, інвентаризація): на вузькому екрані гортаються вбік */
+@layer components {
+  .stock-kinds { @apply max-w-full justify-self-start overflow-x-auto; }
+}

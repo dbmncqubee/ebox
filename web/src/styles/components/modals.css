@@ -124,9 +124,9 @@
     /* телефон: «Вийти» — іконкою в кінці рядка вкладок */
     @variant max-md { & .side-nav__item { @apply size-12 justify-center p-0; } & .side-nav__label { @apply sr-only; } } }
   /* «Вийти», «Видалити»: червоний текст; наведення — червоний фон, текст і значок білі (так само в усіх меню) */
-  .side-nav__item--danger { @apply text-red-600 dark:text-red-400;
-    & > .ms { @apply text-red-500 dark:text-red-400; }
-    &:hover { @apply bg-red-600 text-white dark:bg-red-600 dark:text-white; & > .ms { @apply text-white dark:text-white; } } }
+  .side-nav__item--danger { @apply text-[#d32f2f] dark:text-[#ef5350];
+    & > .ms { @apply text-[#d32f2f] dark:text-[#ef5350]; }
+    &:hover { @apply bg-[#d32f2f] text-white dark:bg-[#c62828] dark:text-white; & > .ms { @apply text-white dark:text-white; } } }
   /* картка користувача вгорі панелі: фото, ПІБ, під ним логін */
   .side-user {
     @apply flex w-full cursor-pointer items-center gap-3 rounded-xl p-2 text-left transition-colors max-md:hidden;

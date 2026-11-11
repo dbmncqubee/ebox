@@ -23,8 +23,8 @@ import { categoryTree, withDescendants, whereInCategories } from "../../services
 import { emptyState, applyOp, clone, lineOf, cleanHead, QTY_OPS, num, fix, resolveConflict as resolve } from "../../../../shared/stockDraft.js";
 
 const { router, get, post } = namedRouter();
-const KINDS = ["income", "writeoff", "inventory"];
-const PERM = { income: "stock_income", writeoff: "stock_writeoff", inventory: "stock_inventory" };
+const KINDS = ["income", "transfer", "writeoff", "inventory"];
+const PERM = { income: "stock_income", transfer: "stock_transfer", writeoff: "stock_writeoff", inventory: "stock_inventory" };
 const TYPES = new Set(["add", "set", "del", "price", "head", "resolve"]);
 const PRICE_KEYS = ["buy", "buyCur", "sale", "saleCur"];
 const MAX_OPS = 2000;
@@ -231,7 +231,7 @@ export async function postDraft(store, user, uid, { version = null, offline = fa
   const claimed = await db("stock_drafts").where({ id: d.id, status: "open", version: d.version }).update({ status: "posting" });
   if (!claimed) return { error: t("sd.err_changed"), changed: true, draft: await db("stock_drafts").where({ id: d.id }).first() };
   const h = st.head;
-  const body = { kind: d.kind, warehouse_id: h.wh, supplier_id: h.supplier || null, comment: h.comment, date: h.date || undefined, time: h.date ? h.time || undefined : undefined,
+  const body = { kind: d.kind, warehouse_id: h.wh, to_warehouse_id: h.to || null, supplier_id: h.supplier || null, comment: h.comment, date: h.date || undefined, time: h.date ? h.time || undefined : undefined,
     lines: [...st.lines.map((l) => ({ id: l.id, qty: l.qty, buy_price: l.buy, buy_currency: l.buyCur, sale_price: l.sale, sale_currency: l.saleCur })),
       ...zero.map((id) => ({ id, qty: "0" }))] };
   let r;

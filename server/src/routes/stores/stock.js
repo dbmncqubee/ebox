@@ -1,4 +1,4 @@
-// «Запаси»: прихід, списання, інвентаризація. Документ проводиться одразу (залишок змінюється) і далі лише переглядається.
+// «Запаси»: прихід, переміщення між складами, списання, інвентаризація. Документ проводиться одразу (залишок змінюється) і далі лише переглядається.
 import { db, insert, nowSql } from "../../db.js";
 import { namedRouter, getStore, requireUser, fail, badRequest, invalid } from "../../lib/http.js";
 import { t, unitLabel } from "../../lib/i18n.js";
@@ -11,14 +11,14 @@ import * as activity from "../../lib/activity.js";
 import { WHOLE_UNITS } from "../../../../shared/data.js";
 
 const { router, get, post } = namedRouter();
-const KINDS = ["income", "writeoff", "inventory"];
-const PERM = { income: "stock_income", writeoff: "stock_writeoff", inventory: "stock_inventory" };
+const KINDS = ["income", "transfer", "writeoff", "inventory"];
+const PERM = { income: "stock_income", transfer: "stock_transfer", writeoff: "stock_writeoff", inventory: "stock_inventory" };
 const CUR = (c) => (c === "USD" ? "USD" : "UAH");
 const sign = (d) => (d.isZero() ? 0 : d.gt(0) ? 1 : -1);
 
 function docJson(store, d, extra = {}) {
   return { id: d.id, kind: d.kind, number: d.number, time: kyiv(d.created_at), date: kyiv(d.created_at, "%d.%m.%Y"), clock: kyiv(d.created_at, "%H:%M"),
-    warehouse: d.warehouse_name, is_store: !!store.netWarehouses.find((w) => w.id === d.warehouse_id)?.is_store, supplier: d.supplier_name, comment: d.comment, author: d.author,
+    warehouse: d.warehouse_name, to_warehouse: d.to_warehouse_name || "", is_store: !!store.netWarehouses.find((w) => w.id === d.warehouse_id)?.is_store, supplier: d.supplier_name, comment: d.comment, author: d.author,
     total: formatMoney(D(d.total)), total_sign: sign(D(d.total)), ...extra };
 }
 
@@ -51,6 +51,7 @@ get("/stock/:docId", async (req, res) => {
   res.json({ ok: true, doc: docJson(store, d, { see_cost: seeCost, lines: lines.map((l) => {
     const qty = D(l.qty), diff = D(l.after).minus(D(l.before));
     return { name: l.name, sku: l.sku, unit: unitLabel(l.unit), qty: qtyUk(qty), before: qtyUk(l.before), after: qtyUk(l.after),
+      to_before: l.to_before != null ? qtyUk(l.to_before) : null, to_after: l.to_after != null ? qtyUk(l.to_after) : null,
       diff: (diff.gt(0) ? "+" : "") + qtyUk(diff), diff_sign: sign(diff),
       buy: seeCost && l.buy_price != null ? formatMoney(D(l.buy_price), l.buy_currency) : null,
       sale: l.sale_price != null ? formatMoney(D(l.sale_price), l.sale_currency) : null,
@@ -58,7 +59,8 @@ get("/stock/:docId", async (req, res) => {
   }) }) });
 });
 
-// Провести документ. lines: income [{id, qty, buy_price, buy_currency, sale_price, sale_currency}], writeoff [{id, qty}], inventory [{id, qty}] (фактично)
+// Провести документ. lines: income [{id, qty, buy_price, buy_currency, sale_price, sale_currency}], writeoff / transfer [{id, qty}],
+// inventory [{id, qty}] (фактично). Переміщення: warehouse_id — звідки, to_warehouse_id — куди (інший склад цього магазину)
 post("stores.stock_doc", "/stock", async (req, res) => {
   const user = requireUser(req);
   const body = req.body || {};
@@ -80,6 +82,8 @@ export async function postStockDoc(store, user, body, { offline = false } = {}) 
   const seeCost = store.can(user, "see_cost"), canPrice = store.can(user, "product_edit");
   const wh = store.warehouses.find((w) => String(w.id) === String(body.warehouse_id)) || store.primaryWarehouse;
   if (!wh) return { error: t("err.bad_request") };
+  const to = kind === "transfer" ? store.warehouses.find((w) => String(w.id) === String(body.to_warehouse_id)) || null : null;
+  if (kind === "transfer" && (!to || to.id === wh.id)) return { errors: { to: [t("doc.err_to")] } };
   const comment = String(body.comment || "").trim().slice(0, 255);
   if (kind === "writeoff" && !comment) return { errors: { comment: [t("doc.err_reason")] } };
   // дата й час документа (за Києвом) — можна вказати минулі, наприклад дату накладної; майбутні — ні
@@ -124,7 +128,8 @@ export async function postStockDoc(store, user, body, { offline = false } = {}) 
   try { await db.transaction(async (trx) => {
     const number = await nextNumber(trx, "stock_documents", { store_id: store.id, kind });
     const id = await insert(trx, "stock_documents", { network_id: store.network_id, store_id: store.id, warehouse_id: wh.id, warehouse_name: wh.name,
-      kind, number, supplier_id: supplier?.id || null, supplier_name: supplier?.name || "", comment, total: "0", user_id: user.id,
+      kind, number, supplier_id: supplier?.id || null, supplier_name: supplier?.name || "", comment,
+      to_warehouse_id: to?.id || null, to_warehouse_name: to?.name || "", total: "0", user_id: user.id,
       author: user.short_name || user.handle || "", created_at: nowSql(when) });
     let total = ZERO;
     for (const l of lines) {
@@ -133,7 +138,7 @@ export async function postStockDoc(store, user, body, { offline = false } = {}) 
       const before = D(row.quantity);
       let after;
       if (kind === "income") after = before.plus(l.qty);
-      else if (kind === "writeoff") {
+      else if (kind === "writeoff" || kind === "transfer") {
         if (l.qty.gt(before)) {
           if (!offline) throw Object.assign(new Error(), { userError: `${p.name}: ${t("doc.err_not_enough", { qty: qtyUk(before), unit: unitLabel(p.unit) })}` });
           oversold.push({ name: p.name, sold: num(l.qty), had: num(before) });
@@ -141,6 +146,13 @@ export async function postStockDoc(store, user, body, { offline = false } = {}) 
         after = before.minus(l.qty);
       } else after = l.qty;
       await setQty(trx, row.id, after);
+      // переміщення: що зняли зі складу «звідки» — додається на склад «куди»
+      let toBefore = null, toAfter = null;
+      if (kind === "transfer") {
+        const row2 = await stockRow(trx, p.id, to.id);
+        toBefore = D(row2.quantity); toAfter = toBefore.plus(l.qty);
+        await setQty(trx, row2.id, toAfter);
+      }
       // ціни картки: прихід записує нові ціни закупівлі й продажу (якщо їх указали)
       const patch = {};
       if (kind === "income") {
@@ -155,12 +167,13 @@ export async function postStockDoc(store, user, body, { offline = false } = {}) 
       total = total.plus(costUah.times(amount));
       await insert(trx, "stock_document_lines", { doc_id: id, product_id: p.id, sku: p.sku, name: p.name, unit: p.unit,
         qty: l.qty.toFixed(3), before: before.toFixed(3), after: after.toFixed(3),
+        to_before: toBefore ? toBefore.toFixed(3) : null, to_after: toAfter ? toAfter.toFixed(3) : null,
         buy_price: kind === "income" && l.buy ? sql2(l.buy) : null, buy_currency: kind === "income" && l.buy ? l.buyCur : null,
         sale_price: kind === "income" && l.sale ? sql2(l.sale) : null, sale_currency: kind === "income" && l.sale ? l.saleCur : null,
         cost_uah: sql2(costUah) });
     }
     await trx("stock_documents").where({ id }).update({ total: sql2(kind === "writeoff" ? total.negated() : total) });
-    await activity.log(trx, store.id, user, "stock." + kind, { number, count: lines.length, warehouse: wh.name });
+    await activity.log(trx, store.id, user, "stock." + kind, { number, count: lines.length, warehouse: wh.name, ...(to ? { to: to.name } : {}) });
     for (const o of oversold) await activity.log(trx, store.id, user, "offline.oversold", o);
     doc = { id, number };
   }); } catch (e) { if (e.userError) return { error: e.userError }; throw e; }

@@ -1,4 +1,4 @@
-// Запаси → документ (прихід, списання, інвентаризація). Документ спільний: щойно в ньому з'явився перший товар, його
+// Запаси → документ (прихід, переміщення, списання, інвентаризація). Документ спільний: щойно в ньому з'явився перший товар, його
 // бачать усі, кому дозволено цей вид документа (хто почав, хто ще працює, що й скільки додано — наживо), і будь-хто з
 // них може продовжити й провести. Без зв'язку — видно останній відомий стан, дії чекають на пристрої (useDraft.js).
 // Розбіжності після роботи без зв'язку — блок над рядками: для кожного товару обидва варіанти й вибір.
@@ -32,9 +32,11 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
   const { toast, confirm, closeConfirm } = useApp();
   const seeCost = data.see_cost, canPrice = !!ctx.can.product_edit;
   const rate = parseFloat(data.rate) || 0;
-  const income = kind === "income", writeoff = kind === "writeoff", inventory = kind === "inventory";
+  const income = kind === "income", writeoff = kind === "writeoff", inventory = kind === "inventory", transfer = kind === "transfer";
   const canSup = !!(ctx.can.product_add || ctx.can.product_edit);
-  const head0 = useMemo(() => ({ wh: String(data.warehouses[0]?.id || "") }), [data.warehouses]);
+  // переміщення: звідки — перший склад, куди — другий (змінити можна в шапці)
+  const head0 = useMemo(() => ({ wh: String(data.warehouses[0]?.id || ""), ...(kind === "transfer" ? { to: String(data.warehouses[1]?.id || "") } : {}) }),
+    [data.warehouses, kind]);
   const d = useDraft({ storeId, kind, uid, open, tick, head0, onMoved, onError: (e) => e && toast(e, "error") });
   const { view, items, server } = d;
   const head = view.head, now = nowParts();
@@ -76,7 +78,7 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
   };
   const uah = (v, cur) => num(v) * (cur === "USD" ? rate : 1);
   const cost = (r) => num(r.p?.cost);
-  const rowSum = (r) => (income ? num(r.qty) * uah(r.buy, r.buyCur) : writeoff ? num(r.qty) * cost(r) : (num(r.qty) - num(r.p.qty)) * cost(r));
+  const rowSum = (r) => (income ? num(r.qty) * uah(r.buy, r.buyCur) : writeoff || transfer ? num(r.qty) * cost(r) : (num(r.qty) - num(r.p.qty)) * cost(r));
   const total = rows.reduce((a, r) => a + rowSum(r), 0);
   const many = (server?.people.length || 0) > 1;
 
@@ -150,13 +152,22 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
               <input className="field__input" id="doc-time" type="time" value={head.time || now.time}
                 onChange={(e) => d.act([{ type: "head", head: { time: e.target.value, date: head.date || now.date } }])} />
             </div>
-            {data.warehouses.length > 1 && (
+            {(data.warehouses.length > 1 || transfer) && (
               <div className="doc-head__pick">
                 {/* склад — лише в порожньому документі: від нього залежать залишки в усіх рядках */}
                 <SelectField label={t("doc.place_" + kind)} value={head.wh} onChange={setH("wh")} disabled={closed || rows.length > 0}
                   hint={rows.length > 0 ? t("sd.wh_locked") : undefined}
                   options={data.warehouses.map((w) => ({ value: String(w.id), label: w.name, icon: w.is_store ? "storefront" : "warehouse",
                     sub: t(w.is_store ? "doc.place_store" : "doc.place_wh") }))} />
+              </div>
+            )}
+            {transfer && (
+              <div className="doc-head__pick">
+                {/* куди — будь-який інший склад магазину; змінити можна й коли товари вже додано */}
+                <SelectField label={t("doc.place_to")} value={head.to === head.wh ? "" : head.to || ""} onChange={setH("to")} disabled={closed}
+                  error={errors.to?.[0]}
+                  options={data.warehouses.filter((w) => String(w.id) !== String(head.wh)).map((w) => ({ value: String(w.id), label: w.name,
+                    icon: w.is_store ? "storefront" : "warehouse", sub: t(w.is_store ? "doc.place_store" : "doc.place_wh") }))} />
               </div>
             )}
             {income && sup.list && (

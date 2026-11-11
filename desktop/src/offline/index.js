@@ -267,7 +267,7 @@ export class OfflineManager {
       if (!ctx?.can?.sell) continue;                         // тут людина не продає — без зв'язку цей магазин не потрібен
       await Promise.all(["categories", "print", "workstations"].map((k) => this.keep(`/api/stores/${id}/${k}`)));
       // «Запаси»: журнали документів і постачальники — щоб і без зв'язку було видно, що вже проведено
-      if (ctx.can.stock_docs) await Promise.all(["income", "writeoff", "inventory"].map((k) => this.keep(`/api/stores/${id}/stock?kind=${k}`)));
+      if (ctx.can.stock_docs) await Promise.all(["income", "transfer", "writeoff", "inventory"].map((k) => this.keep(`/api/stores/${id}/stock?kind=${k}`)));
       if (ctx.can.product_add || ctx.can.product_edit) await this.keep(`/api/stores/${id}/suppliers`);
       // клієнти, чеки за 15 днів (повернення без зв'язку) і звіт за сьогодні — щоб і ці сторінки працювали без зв'язку
       if (ctx.can.customers) await this.keep(`/api/stores/${id}/customers`);

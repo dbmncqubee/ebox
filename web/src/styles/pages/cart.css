@@ -192,7 +192,8 @@
   /* стіл — випадним списком у шапці чека (поруч із «Кошик»): обрати, новий, видалити */
   .desk-pick { @apply relative; }
   /* як кнопка профілю: без фону, наведення — легка підсвітка; ⇕ праворуч — це список */
-  .desk-pick__btn { @apply -ml-2 h-10 gap-x-2 rounded-lg bg-transparent px-2 text-base font-semibold fg hover-tint dark:bg-transparent; &.is-open { @apply bg-gray-900/[0.06] dark:bg-white/5; } & > .ms:first-child { @apply ico fg-accent; } }
+  /* як пункт лівої панелі: 48px, без обведення, у межах відступу шапки */
+  .desk-pick__btn { @apply h-12 gap-x-3 rounded-xl bg-transparent px-3 text-base font-semibold outline-0 fg hover-tint dark:bg-transparent; &.is-open { @apply bg-gray-900/[0.06] dark:bg-white/5; } & > .ms:first-child { @apply ico fg-accent; } }
   .desk-pick__chev { @apply ico fg-muted; }
   .desk-pick__menu { @apply absolute top-full left-0 z-50 mt-2 grid w-64 font-normal; }
   .desk-pick__row { @apply relative flex items-center; &.is-current > .desk-pick__item { @apply nav-active; } }
@@ -202,8 +203,8 @@
   }
   .desk-pick__add { @apply border-t pr-4 edge fg-accent; & > .ms { @apply fg-accent; } }
   /* видалити стіл — кнопка в рядку без власного фону: підсвічується весь рядок */
-  .desk-pick__row > .desk-pick__del { @apply absolute right-2 bg-transparent text-gray-400 dark:bg-transparent dark:text-gray-500; }
-  .desk-pick__row > .desk-pick__del:hover { @apply bg-transparent text-red-600 dark:bg-transparent dark:text-red-400; }
+  .desk-pick__row > .desk-pick__del { @apply absolute right-1 bg-transparent text-gray-400 dark:bg-transparent dark:text-gray-500; }
+  .desk-pick__row > .desk-pick__del:hover { @apply bg-transparent text-[#d32f2f] dark:bg-transparent dark:text-[#ef5350]; }
   .desk-pick__row:hover > .desk-pick__item:not(.is-current *) { @apply bg-gray-900/[0.06] dark:bg-white/5; }
 
 }

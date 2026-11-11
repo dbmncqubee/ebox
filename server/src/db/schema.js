@@ -213,7 +213,9 @@ T.stock_documents = (t) => {
   t.integer("store_id").unsigned().notNullable().references("stores.id").onDelete("CASCADE");
   t.integer("warehouse_id").unsigned().nullable().references("warehouses.id").onDelete("SET NULL");
   t.string("warehouse_name", 120).notNullable().defaultTo("");
-  t.string("kind", 12).notNullable();                    // income | writeoff | inventory
+  t.string("kind", 12).notNullable();                    // income | transfer | writeoff | inventory
+  t.integer("to_warehouse_id").unsigned().nullable();      // переміщення: куди (звідки — warehouse_id)
+  t.string("to_warehouse_name", 120).notNullable().defaultTo("");
   t.integer("number").unsigned().notNullable();
   t.integer("supplier_id").unsigned().nullable().references("suppliers.id").onDelete("SET NULL");
   t.string("supplier_name", 120).notNullable().defaultTo("");
@@ -275,6 +277,8 @@ T.stock_document_lines = (t) => {
   t.decimal("qty", 14, 3).notNullable().defaultTo(0);      // прихід — надійшло, списання — списано, інвентаризація — фактично
   t.decimal("before", 14, 3).notNullable().defaultTo(0);
   t.decimal("after", 14, 3).notNullable().defaultTo(0);
+  t.decimal("to_before", 14, 3).nullable();                // переміщення: залишок на складі «куди» до й після
+  t.decimal("to_after", 14, 3).nullable();
   t.decimal("buy_price", 14, 2).nullable();
   t.string("buy_currency", 3).nullable();
   t.decimal("sale_price", 14, 2).nullable();

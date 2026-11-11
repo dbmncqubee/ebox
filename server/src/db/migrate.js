@@ -116,6 +116,8 @@ const ADDED = {
   networks: ["named"],
   stores: ["sell_negative", "retail_excise", "alc_limit", "alc_from", "alc_to", "scale_on", "scale_prefix", "product_cols", "vat_payer", "vat_rate"],
   prro_shifts: ["device_id", "device_name"],
+  stock_documents: ["to_warehouse_id", "to_warehouse_name"],
+  stock_document_lines: ["to_before", "to_after"],
   prro_settings: ["live_fns", "auto_close", "auto_close_at", "offline_ws_id", "offline_session_id", "offline_seed", "offline_next"],
   receipts: ["offline_uid", "offline_number", "fiscal_offline"],
   fiscal_docs: ["signed", "offline"],

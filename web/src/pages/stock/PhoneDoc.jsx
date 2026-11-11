@@ -32,8 +32,9 @@ const avClass = (name, people) => AV[Math.max(0, people.indexOf(name)) % AV.leng
 export function PhoneDoc({ open, kind, data, ctx, storeId, uid, tick, onClose, onSaved, onMoved }) {
   const { toast, confirm, closeConfirm } = useApp();
   const seeCost = data.see_cost, canPrice = !!ctx.can.product_edit;
-  const income = kind === "income", writeoff = kind === "writeoff", inventory = kind === "inventory";
-  const head0 = useMemo(() => ({ wh: String(data.warehouses[0]?.id || "") }), [data.warehouses]);
+  const income = kind === "income", writeoff = kind === "writeoff", inventory = kind === "inventory", transfer = kind === "transfer";
+  const head0 = useMemo(() => ({ wh: String(data.warehouses[0]?.id || ""), ...(kind === "transfer" ? { to: String(data.warehouses[1]?.id || "") } : {}) }),
+    [data.warehouses, kind]);
   const d = useDraft({ storeId, kind, uid, open, tick, head0, onMoved, onError: (e) => e && toast(e, "error") });
   const { view, items, server } = d;
   const head = view.head;
@@ -137,7 +138,7 @@ export function PhoneDoc({ open, kind, data, ctx, storeId, uid, tick, onClose, o
 
   // підсумки
   const uah = (v, cur) => num(v) * (cur === "USD" ? rate : 1);
-  const lineSum = (l) => { const p = prodOf(l.id); return income ? num(l.qty) * uah(l.buy, l.buyCur) : writeoff ? num(l.qty) * num(p.cost) : (num(l.qty) - num(p.qty)) * num(p.cost); };
+  const lineSum = (l) => { const p = prodOf(l.id); return income ? num(l.qty) * uah(l.buy, l.buyCur) : writeoff || transfer ? num(l.qty) * num(p.cost) : (num(l.qty) - num(p.qty)) * num(p.cost); };
   const total = view.lines.reduce((a, l) => a + lineSum(l), 0);
   const totalQty = view.lines.reduce((a, l) => a + num(l.qty), 0);
 
@@ -170,6 +171,7 @@ export function PhoneDoc({ open, kind, data, ctx, storeId, uid, tick, onClose, o
   useEffect(() => { if (open && income) sup.load(); }, [open, income, storeId]); // eslint-disable-line
   const supName = sup.list?.find((s) => String(s.id) === String(head.supplier))?.name || "";
   const wh = data.warehouses.find((w) => String(w.id) === String(head.wh));
+  const whTo = transfer ? data.warehouses.find((w) => String(w.id) === String(head.to) && String(w.id) !== String(head.wh)) : null;
   const title = t("doc.tab_" + kind) + (income && supName ? ` · ${supName}` : "");
   const conflicts = view.conflicts;
   const counted = inventory ? (unc ? unc.counted : view.lines.length) : 0;
@@ -216,7 +218,8 @@ export function PhoneDoc({ open, kind, data, ctx, storeId, uid, tick, onClose, o
             <div className="pdoc__chips">
               <button type="button" className="pdoc-chip" onClick={() => setSheet({ type: "head" })}><span className="ms">event</span>
                 {head.date ? `${head.date.slice(8)}.${head.date.slice(5, 7)}, ${head.time}` : t("sd.today")}</button>
-              {data.warehouses.length > 1 && <button type="button" className="pdoc-chip" onClick={() => setSheet({ type: "head" })}><span className="ms">{wh?.is_store ? "storefront" : "warehouse"}</span>{wh?.name}</button>}
+              {transfer ? <button type="button" className="pdoc-chip" onClick={() => setSheet({ type: "head" })}><span className="ms">swap_horiz</span>{wh?.name} → {whTo?.name || t("doc.place_to")}</button>
+                : data.warehouses.length > 1 && <button type="button" className="pdoc-chip" onClick={() => setSheet({ type: "head" })}><span className="ms">{wh?.is_store ? "storefront" : "warehouse"}</span>{wh?.name}</button>}
               {income && <button type="button" className="pdoc-chip" onClick={() => setSheet({ type: "head" })}><span className="ms">local_shipping</span>{supName || t("sd.no_supplier")}</button>}
               {inventory && blind && <button type="button" className="pdoc-chip" onClick={() => setSheet({ type: "head" })}><span className="ms">visibility_off</span>{t("sd.blind_short")}</button>}
               {head.comment && <button type="button" className="pdoc-chip" onClick={() => setSheet({ type: "head" })}><span className="ms">notes</span>{head.comment}</button>}
@@ -416,7 +419,7 @@ function ReasonChips({ value, onPick, onOther }) {
 // Панель «Новий …» (на початку) і «Дані документа» (кнопка вгорі): постачальник з недавніх одним дотиком, склад, дата,
 // коментар / причина; інвентаризація — що рахуємо (категорія) і «наосліп»
 function HeadSheet({ start, kind, head, data, storeId, sup, recent, focus, server, closed, onApply, onCancel, onDrop }) {
-  const income = kind === "income", writeoff = kind === "writeoff", inventory = kind === "inventory";
+  const income = kind === "income", writeoff = kind === "writeoff", inventory = kind === "inventory", transfer = kind === "transfer";
   const now = nowParts();
   const [h, setH] = useState(() => ({ ...head, date: head.date || now.date, time: head.time || now.time, blind: start && inventory ? "1" : head.blind }));
   const [cats, setCats] = useState(null);
@@ -476,6 +479,20 @@ function HeadSheet({ start, kind, head, data, storeId, sup, recent, focus, serve
               })}
             </div>
             {!start && (server?.state?.lines?.length || 0) > 0 && <p className="field__hint">{t("sd.wh_locked")}</p>}
+          </div>
+        )}
+        {transfer && (
+          <div>
+            <span className="field__label">{t("doc.place_to")}</span>
+            <div className="pdoc-chips-wrap">
+              {data.warehouses.filter((w) => String(w.id) !== String(h.wh)).map((w) => {
+                const on = String(h.to) === String(w.id);
+                return (
+                  <button key={w.id} type="button" className={`pdoc-chip${on ? " is-on" : ""}`} onClick={() => set("to")(String(w.id))}>
+                    <span className="ms">{on ? "check" : w.is_store ? "storefront" : "warehouse"}</span>{w.name}</button>
+                );
+              })}
+            </div>
           </div>
         )}
         {inventory && (

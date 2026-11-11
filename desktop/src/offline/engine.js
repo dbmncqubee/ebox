@@ -534,12 +534,13 @@ export class OfflineEngine {
   }
   stockList(id, q) {
     const st = this.m.snap(id)?.state;
-    const kind = ["income", "writeoff", "inventory"].includes(q.kind) ? q.kind : "income";
+    const kind = ["income", "transfer", "writeoff", "inventory"].includes(q.kind) ? q.kind : "income";
     const base = this.m.cached(`/api/stores/${id}/stock?kind=${kind}`);
     if (!st && !base) return no(this.m.unavailable);
     const mine = this.m.queue(id).ops.filter((o) => o.kind === "stock" && o.body.kind === kind).reverse().map((o) => o.doc.row);
     const out = base ? { ...base } : { ok: true, kind, docs: [], see_cost: !!st.can.see_cost, warehouses: this.warehouses(id), rate: this.rate(id).toFixed(2) };
-    out.can = { income: !!st?.can.stock_income, writeoff: !!st?.can.stock_writeoff, inventory: !!st?.can.stock_inventory };
+    // переміщення без зв'язку не проводиться (залишки двох складів) — лише журнал
+    out.can = { income: !!st?.can.stock_income, transfer: false, writeoff: !!st?.can.stock_writeoff, inventory: !!st?.can.stock_inventory };
     out.docs = [...mine, ...(base?.docs || [])];
     return { status: 200, json: out };
   }
