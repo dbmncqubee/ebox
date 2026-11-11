@@ -6,6 +6,7 @@ import { kyiv } from "../lib/time.js";
 import { fiscalTime } from "../lib/receipts.js";
 import { esc, renderReceipt, receiptCss, normalizeReceipt, receiptRow as row } from "../../../shared/print.js";
 import { receiptData, checkUrl } from "../../../shared/receipt.js";
+import { fontLink } from "../../../shared/fonts.js";
 
 const c = (text, cls = "", style = "") => `<div class="rcpt__c${cls ? " " + cls : ""}"${style ? ` style="${style}"` : ""}>${text}</div>`;
 const HR = '<div class="rcpt__hr"></div>';
@@ -43,11 +44,12 @@ function part(title, p) {
   } else o.push(row("Кількість чеків", "0"), row("Разом", "0.00", "rcpt__b"));
   return o.join("");
 }
-// tpl — шаблон чека магазину: службові документи друкуються на тій самій стрічці й тим самим шрифтом
+// tpl — шаблон чека магазину: службові документи (Z-звіт, відкриття зміни, внесення / видача) — на тій самій стрічці,
+// тим самим шрифтом і розміром, що й чек продажу (шрифт Google підключаємо так само, як у renderReceipt)
 export function prroDocHtml(store, doc, fp, shift, tpl) {
   const title = (SHORT[doc.kind] || "Документ") + (doc.fiscal_num ? ` №${doc.fiscal_num}` : "");
   const paper = normalizeReceipt(tpl || {});
-  const o = [`<div class="rcpt" data-number="${esc(doc.fiscal_num || doc.local_num)}" data-title="${esc(title)}" data-width="${paper.width}"><style>${receiptCss(paper)}</style>`];
+  const o = [`<div class="rcpt" data-number="${esc(doc.fiscal_num || doc.local_num)}" data-title="${esc(title)}" data-width="${paper.width}">${fontLink(paper.family)}<style>${receiptCss(paper)}</style>`];
   if (doc.testing) o.push(c("ТЕСТОВИЙ ДОКУМЕНТ<br>НЕ ФІСКАЛЬНИЙ", "rcpt__b", "border:2px solid #000;padding:1mm;margin-bottom:1.5mm"));
   o.push(`<div class="rcpt__brand">${esc(store.name)}</div>`);
   if (fp) {
