@@ -11,13 +11,12 @@ import { t } from "../../lib/i18n.js";
 import { qty as fmtQty } from "../../lib/format.js";
 import { useApp } from "../../app/state.jsx";
 import { useTitle } from "../../app/Layout.jsx";
-import { Toolbar, useStore } from "../../app/StoreLayout.jsx";
+import { Toolbar, useStore, reloadStoreCtx } from "../../app/StoreLayout.jsx";
 import { SearchInput, Segmented } from "../../ui/index.js";
 import { DataTable, actColumn } from "../../ui/DataTable.jsx";
 import { useReconnect } from "../../lib/net.js";
 import { DocEditor, readDraft, dropDraft } from "./DocEditor.jsx";
 import { DocView, TransferChip, transferState } from "./DocView.jsx";
-import { reloadStoreCtx } from "../../app/StoreLayout.jsx";
 import { PhoneDoc } from "./PhoneDoc.jsx";
 import { usePhone } from "../../lib/phone.js";
 import { newUid, deviceId } from "./useDraft.js";
@@ -161,8 +160,8 @@ export default function Stock() {
               const main = kind === "income" ? d.supplier : d.comment;
               return <><span className={main ? "dt-name" : "fg-muted"}>{main || "—"}</span>{kind === "income" && d.comment && <span className="dt-sub">{d.comment}</span>}</>;
             } },
-            { key: "author", head: t("doc.col_author"), w: "minmax(0, 1fr)", hide: 44, into: "who", render: (d) => d.author || "—" },
-            { key: "pos", head: t("doc.col_positions"), w: "6rem", end: true, hide: 36, render: (d) => d.positions },
+            { key: "author", head: t("doc.col_author"), w: "minmax(0, 1fr)", hide: 44, into: "who", cardHide: true, render: (d) => d.author || "—" },
+            { key: "pos", head: t("doc.col_positions"), w: "6rem", end: true, hide: 36, cardHide: true, render: (d) => d.positions },
             // переміщення: стан праворуч (як оплата в чеках)
             ...(transfer ? [{ key: "st", head: t("doc.col_status"), w: "9.5rem", end: true, render: (d) => <TransferChip d={d} /> }] : []),
             ...(data.see_cost ? [{ key: "sum", head: t("doc.col_sum"), w: "8rem", end: true, hide: transfer ? 48 : undefined,

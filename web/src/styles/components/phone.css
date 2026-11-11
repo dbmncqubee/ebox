@@ -333,6 +333,9 @@
     /* головна дія — зелений квадрат 40×40 зі значком у правому верхньому куті; підпис — у title й для читалок */
     :is(.page-toolbar, .ptoolbar, .toolbar__end) > .btn--primary { @apply order-2 size-12 shrink-0 gap-0 px-0 text-[0px];
       & .ms { @apply m-0 text-[1.75rem]; } }
+    /* друга дія (напр. «Запросити товар») — такий самий квадрат зі значком, сірий, перед головною; підпис — у title */
+    :is(.page-toolbar, .ptoolbar, .toolbar__end, .ptoolbar__end) > .btn:not(.btn--primary) { @apply order-1 size-12 shrink-0 gap-0 px-0 text-[0px];
+      & .ms { @apply m-0 text-[1.75rem]; } }
     /* пошук (з фільтрами поруч) — другим рядом на всю ширину */
     :is(.page-toolbar, .ptoolbar) > :is(.search, .search-group, .ptoolbar__search) { @apply order-3 max-w-none basis-full; }
     /* вкладки й перемикачі з підписами — третім рядом, порівну на всю ширину */
