@@ -2,53 +2,46 @@
 
 // --- Права учасників магазину. Власнику доступно все. ---
 // Групи дій у порядку, в якому вони показані у вікні учасника: [ключ групи, дії]
-export const PERM_GROUPS = [
-  ["sales", ["sell", "sell_discount", "bonus_spend", "returns"]],
-  ["products", ["product_add", "product_edit", "product_delete", "see_cost", "product_export", "product_import"]],
-  ["reports", ["reports"]],
-  ["customers", ["customers", "customer_add", "customer_edit", "customer_delete", "bonus_balance", "bonuses"]],
-  ["warehouses", ["warehouses", "warehouse_manage"]],
-  // залишки: журнал документів і право проводити кожен вид
-  ["stock", ["stock_docs", "stock_income", "stock_writeoff", "stock_inventory"]],
-  ["prro", ["shift", "service_cash", "fiscal_choice"]],
-  // каси магазину: прив'язка комп'ютера з програмою EBox, банківські термінали
-  ["tills", ["till_bind", "tills_manage"]],
-  // друк з телефона / ноутбука на принтерах кас (ПК з програмою EBox у тій самій мережі)
-  ["print", ["print_remote"]],
-  // замовлення з майданчиків (Prom…): перегляд і обробка замовлень свого магазину
-  ["orders", ["orders"]],
+// Права учасника — за сторінками EBox: сторінка (головний перемикач) і дії на ній. Вимкнули сторінку — вона зникає в учасника,
+// а всі її дії вимикаються. [група, значок, право сторінки (null — дії без окремої сторінки), [дії]]
+export const PERM_TREE = [
+  ["sales", "point_of_sale", "sell", ["sell_discount", "bonus_spend", "fiscal_choice", "returns"]],
+  ["shift", "lock_open", "shift", ["service_cash"]],
+  ["products", "inventory_2", "products", ["product_add", "product_edit", "product_delete", "see_cost", "product_export", "product_import"]],
+  ["orders", "shopping_cart_checkout", "orders", []],
+  ["stock", "inventory", "stock_docs", ["stock_income", "stock_writeoff", "stock_inventory"]],
+  ["customers", "group", "customers", ["customer_add", "customer_edit", "customer_delete", "bonus_balance", "bonuses"]],
+  ["reports", "receipt_long", "reports", []],
+  ["warehouses", "warehouse", "warehouses", ["warehouse_manage"]],
+  // каси (комп'ютер — каса, керування касами) і друк з телефона на принтерах кас — без окремої сторінки
+  ["tills", "print", null, ["till_bind", "tills_manage", "print_remote"]],
 ];
+export const PERM_GROUPS = PERM_TREE.map(([group, , page, keys]) => [group, page ? [page, ...keys] : keys]);
 
 // ключ → увімкнено для нового учасника
 export const PERMISSIONS = Object.fromEntries(
-  PERM_GROUPS.flatMap(([, keys]) => keys).map((k) => [k, ["sell", "bonus_spend", "till_bind"].includes(k)]));
+  PERM_GROUPS.flatMap(([, keys]) => keys).map((k) => [k, ["sell", "bonus_spend", "till_bind", "products"].includes(k)]));
 
-// Дія має сенс лише разом із «батьківською»
-export const PERM_DEPENDS = {
-  sell_discount: "sell", bonus_spend: "sell",
-  customer_add: "customers", customer_edit: "customers", customer_delete: "customers",
-  bonus_balance: "customers", bonuses: "customers",
-  warehouse_manage: "warehouses",
-  stock_income: "stock_docs", stock_writeoff: "stock_docs", stock_inventory: "stock_docs",
-  service_cash: "shift",
-  fiscal_choice: "sell",
-};
+// Дія має сенс лише разом зі своєю сторінкою
+export const PERM_DEPENDS = Object.fromEntries(PERM_TREE.flatMap(([, , page, keys]) => (page ? keys.map((k) => [k, page]) : [])));
 
 // Готові шаблони: [ключ, іконка, дії]
 export const PERM_PRESETS = [
-  ["cashier", "point_of_sale", ["sell", "bonus_spend", "shift", "till_bind", "print_remote"]],
-  ["senior_cashier", "badge", ["sell", "sell_discount", "bonus_spend", "returns", "reports", "shift", "service_cash",
+  ["cashier", "point_of_sale", ["sell", "bonus_spend", "shift", "products", "till_bind", "print_remote"]],
+  ["senior_cashier", "badge", ["sell", "sell_discount", "bonus_spend", "returns", "reports", "shift", "service_cash", "products",
     "customers", "customer_add", "customer_edit", "till_bind", "print_remote"]],
-  ["merchandiser", "inventory", ["print_remote", "product_add", "product_edit", "product_delete", "see_cost", "product_export", "product_import", "warehouses",
+  ["merchandiser", "inventory", ["print_remote", "products", "product_add", "product_edit", "product_delete", "see_cost", "product_export", "product_import", "warehouses",
     "stock_docs", "stock_income", "stock_writeoff", "stock_inventory"]],
-  ["accountant", "calculate", ["see_cost", "product_export", "reports", "customers", "warehouses", "stock_docs"]],
-  ["online", "local_shipping", ["orders", "sell", "returns", "stock_docs", "stock_writeoff"]],
+  ["accountant", "calculate", ["products", "see_cost", "product_export", "reports", "customers", "warehouses", "stock_docs"]],
+  ["online", "local_shipping", ["orders", "sell", "returns", "products", "stock_docs", "stock_writeoff"]],
   ["manager", "manage_accounts", Object.keys(PERMISSIONS)],
 ];
 
-// Лише відомі ключі; дія без свого розділу вимикається
+// Лише відомі ключі; дія без своєї сторінки вимикається. Збережене до появи права «Товари й послуги» (сторінку тоді бачили всі) —
+// сторінка лишається ввімкненою
 export function normalizePerms(perms = {}) {
-  const out = Object.fromEntries(Object.keys(PERMISSIONS).map((k) => [k, !!perms[k]]));
+  const src = perms && !("products" in perms) ? { ...perms, products: true } : perms;
+  const out = Object.fromEntries(Object.keys(PERMISSIONS).map((k) => [k, !!src[k]]));
   for (const [key, parent] of Object.entries(PERM_DEPENDS)) if (!out[parent]) out[key] = false;
   return out;
 }

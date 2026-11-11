@@ -28,10 +28,11 @@
   @variant md {
     .page-scroll:has(> .dt) { @apply flex flex-col; & > * { @apply shrink-0; } & > .dt { @apply min-h-0 shrink; } }
   }
-  .dt__grid { @apply text-sm; }
+  /* текст таблиць — як звичайний текст сторінки (16 на телефоні, 14 на ПК), шапка й другі рядочки — 14 / 12: читабельно на будь-якому пристрої */
+  .dt__grid { @apply text-base; }
   .dt__head, .dt__row { @apply grid items-center; grid-template-columns: var(--dt-cols); }
   .dt__head {
-    @apply sticky top-0 z-10 rounded-tl-(--radius-card) bg-white text-xs font-medium fg-muted dark:bg-gray-800;
+    @apply sticky top-0 z-10 rounded-tl-(--radius-card) bg-white text-sm font-medium fg-muted dark:bg-gray-800;
     /* шапка закриває рамку картки, тому малює її сама (верх і лівий бік; праворуч — доріжка повзунка), а знизу — лінію */
     height: var(--dt-head);
     box-shadow: inset 0 -1px 0 var(--dt-line), inset 0 1px 0 var(--dt-frame), inset 1px 0 0 var(--dt-frame);
@@ -88,7 +89,7 @@
   .dt-name { @apply font-medium break-words fg; }   /* назва завжди повна, без «…»: довга — переноситься, рядок росте */
   .dt-strong { @apply font-medium nums fg; }
   /* другий рядочок клітинки: дата під номером, телефон під іменем, «закуп. …» під ціною */
-  .dt-sub { @apply block text-xs font-normal fg-muted; }
+  .dt-sub { @apply block text-sm font-normal fg-muted; }
   /* акція лише на додаткову ціну (майданчики) — рядочком під ціною */
   .dt-sub--promo { @apply fg-danger; }
   /* акція: позначка «−10%» і нова ціна, стара — закреслена під нею */

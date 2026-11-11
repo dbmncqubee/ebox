@@ -164,3 +164,11 @@
   .avatar-edit__actions { @apply flex flex-wrap items-center gap-2; & label.btn { @apply cursor-pointer; &:has(input:focus-visible) { @apply outline-2 outline-offset-2 outline-clay-600; } } }
   .avatar-edit__error { @apply basis-full empty:hidden; }
 }
+
+/* Вікно прав учасника (pages/stores/settings/MembersTab.jsx): шаблони кнопками; сторінка — блок, дії — під нею з відступом */
+@layer components {
+  .perm-presets { @apply flex flex-wrap gap-2; }
+  /* дія — з відступом під назвою сторінки (на рівні тексту, а не значка) */
+  .perm-kid { @apply min-h-12; padding-left: calc(0.75rem + 2.5rem + 1rem); & .pref-row__title { @apply font-normal fg-soft; } }
+  .perm-kid.is-off { @apply opacity-50; }
+}

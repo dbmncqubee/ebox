@@ -280,6 +280,8 @@ export default function Products({ mode = "catalog" }) {
 
   const wh = meta?.wh;
   if (oldWh) return <Navigate to={`/warehouses/${oldWh}`} replace />;
+  // без права «Товари й послуги» сторінки каталогу немає — на «Продаж» (склад — як і раніше)
+  if (!sale && !whView && !whParam && ctx.can.products === false) return <Navigate to={`/stores/${storeId}/${ctx.can.sell ? "sale" : "reports"}`} replace />;
   return (
     <>
       <Toolbar title={whView ? wh?.name : sale ? t("nav.sale") : t("nav.products_short")} sub={whView ? t("nav.warehouses") : ctx.store.name}>

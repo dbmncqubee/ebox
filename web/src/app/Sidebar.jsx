@@ -176,7 +176,7 @@ function placeSections(places, store) {
   if (cur) return [
     // «Продаж» — окремо від каталогу: товари в наявності плитками й чек (pages/products/Products.jsx, mode="sale")
     { key: "sale", to: `${base}/sale`, icon: "point_of_sale", label: t("nav.sale"), short: t("nav.sale"), show: can.sell },
-    { key: "products", to: base, icon: "inventory_2", label: t("nav.products"), short: t("nav.products_short"), end: true, show: true },
+    { key: "products", to: base, icon: "inventory_2", label: t("nav.products"), short: t("nav.products_short"), end: true, show: can.products !== false },
     { key: "orders", to: `${base}/orders`, icon: "shopping_cart_checkout", label: t("nav.orders"), show: can.orders, count: store.orders_new },
     { key: "stock", to: `${base}/stock`, icon: "inventory", label: t("nav.stock"), show: can.stock_docs },
     { key: "customers", to: `${base}/customers`, icon: "group", label: t("nav.customers"), show: can.customers },

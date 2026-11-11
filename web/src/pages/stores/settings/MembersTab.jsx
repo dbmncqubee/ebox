@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { api } from "../../../lib/api.js";
 import { t } from "../../../lib/i18n.js";
 import { useApp } from "../../../app/state.jsx";
-import { Avatar, Modal, Setting } from "../../../ui/index.js";
-import { PERM_GROUPS, PERM_PRESETS, PERM_DEPENDS } from "@shared/data.js";
+import { Avatar, Modal, Setting, PrefRow, Switch } from "../../../ui/index.js";
+import { PERM_TREE, PERM_PRESETS, PERM_DEPENDS } from "@shared/data.js";
 import { useReconnect } from "../../../lib/net.js";
 
 // ---------- Учасники: власник першим (його не змінити), права — у вікні учасника ----------
@@ -78,7 +78,8 @@ export function MembersTab({ storeId, ro }) {
   );
 }
 
-// Вікно учасника: шаблони прав + окремі дії (дія без свого розділу не має сенсу)
+// Вікно учасника (широке, як налаштування): шаблони прав, далі — сторінки EBox. Кожна сторінка — блок: угорі її головний
+// перемикач (є сторінка в учасника чи ні), під ним із відступом — дії на ній. Вимкнули сторінку — дії вимкнені й бліді
 function MemberModal({ member, ro, onClose, onSave }) {
   const [perms, setPerms] = useState({});
   const [error, setError] = useState("");
@@ -96,17 +97,13 @@ function MemberModal({ member, ro, onClose, onSave }) {
   const applyPreset = (keys) => setPerms(Object.fromEntries(Object.keys(perms).map((k) => [k, keys.includes(k)])));
   const save = async () => { const err = await onSave(perms); if (err) setError(err); };
   return (
-    <Modal open={!!member} onClose={onClose} id="member-modal" title={t("members.edit")} ro={ro}
+    <Modal open={!!member} onClose={onClose} id="member-modal" className="modal--wide-lg" title={m ? m.name : t("members.edit")} sub={m?.handle || undefined} ro={ro}
       footer={<button type="button" className="btn btn--primary" data-member-save data-autofocus onClick={save}>{t("btn.save_short")}</button>}>
       {m && (
         <>
           <div className="modal__body">
-            <div className="member-card">
-              <Avatar user={{ avatar_url: m.avatar, initials: m.initials }} />
-              <div><p className="member-card__name">{m.name}</p><p className="fg-muted">{m.handle || ""}</p></div>
-            </div>
             <Setting title={t("members.presets")}>
-              <div className="flex flex-wrap gap-2">
+              <div className="perm-presets">
                 {PERM_PRESETS.map(([key, icon, keys]) => (
                   <button key={key} type="button" className={`btn${presetOn(keys) ? " btn--primary" : ""}`} aria-pressed={presetOn(keys)}
                     onClick={() => applyPreset(keys)}><span className="ms">{icon}</span>{t("preset." + key)}</button>
@@ -115,19 +112,23 @@ function MemberModal({ member, ro, onClose, onSave }) {
                   <span className="ms">block</span>{t("preset.none")}</button>
               </div>
             </Setting>
-            {PERM_GROUPS.map(([group, keys]) => (
-              <Setting key={group} title={t("permgroup." + group)}>
-                <div className="perm-list">
+            {PERM_TREE.map(([group, icon, page, keys]) => {
+              const pageOn = !page || !!perms[page];
+              return (
+                <div key={group} className="pref-list perm-block" data-perm-group={group}>
+                  {page ? (
+                    <PrefRow icon={icon} title={t("permgroup." + group)} sub={t("perm." + page)}>
+                      <Switch checked={!!perms[page]} onChange={(v) => toggle(page, v)} aria-label={t("permgroup." + group)} />
+                    </PrefRow>
+                  ) : <PrefRow icon={icon} title={t("permgroup." + group)} />}
                   {keys.map((key) => (
-                    <label key={key} className="perm switch">
-                      <span className="perm__text"><span className="perm__title">{t("perm." + key)}</span></span>
-                      <input type="checkbox" checked={!!perms[key]} onChange={(e) => toggle(key, e.target.checked)} />
-                      <span className="switch__track"></span>
-                    </label>
+                    <PrefRow key={key} className={`perm-kid${pageOn ? "" : " is-off"}`} title={t("perm." + key)}>
+                      <Switch checked={!!perms[key]} disabled={!pageOn} onChange={(v) => toggle(key, v)} aria-label={t("perm." + key)} />
+                    </PrefRow>
                   ))}
                 </div>
-              </Setting>
-            ))}
+              );
+            })}
           </div>
           <p className="field__error">{error}</p>
         </>
