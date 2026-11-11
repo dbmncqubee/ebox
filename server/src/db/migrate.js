@@ -110,13 +110,13 @@ async function assignPlu() {
 // Означення колонки береться з опису таблиці T — виконуємо його, пропускаючи все, крім цієї колонки.
 const ADDED = {
   categories: ["source"],
-  workstations: ["printers", "public_ip", "print_seen"],
+  workstations: ["printers", "public_ip", "print_seen", "fiscal_num"],
   api_tokens: ["token_enc"],
   products: ["uktzed", "excise", "plu", "category_id", "params", "code", "market_price", "market_currency", "promo_scope", "vat"],
   networks: ["named"],
   stores: ["retail_excise", "alc_limit", "alc_from", "alc_to", "scale_on", "scale_prefix", "product_cols", "vat_payer", "vat_rate"],
   prro_shifts: ["device_id", "device_name"],
-  prro_settings: ["auto_close", "auto_close_at", "offline_ws_id", "offline_session_id", "offline_seed", "offline_next"],
+  prro_settings: ["live_fns", "auto_close", "auto_close_at", "offline_ws_id", "offline_session_id", "offline_seed", "offline_next"],
   receipts: ["offline_uid", "offline_number", "fiscal_offline"],
   fiscal_docs: ["signed", "offline"],
   channel_offers: ["ebox", "group_name", "group_id"],

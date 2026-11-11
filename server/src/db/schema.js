@@ -307,6 +307,8 @@ T.workstations = (t) => {
   // друк з телефонів / ноутбуків через цю касу: принтери, які ПК віддає ({receipt, label} → {name, label}; null — не віддає),
   // зовнішній IP (та сама мережа = той самий IP) і коли ПК востаннє забирав завдання
   t.text("printers").nullable();
+  // каса ПРРО (фіскальний номер з податкової), підключена до цієї каси власником; одна каса ПРРО — лише в одній касі
+  t.string("fiscal_num", 20).nullable();
   t.string("public_ip", 64).nullable();
   dt(t, "print_seen").nullable();
   t.index("store_id");
@@ -420,6 +422,8 @@ T.prro_settings = (t) => {
   t.text("last_check_json").nullable();
   dt(t, "live_since").nullable();
   t.boolean("shared_key").notNullable().defaultTo(true);
+  // каси ПРРО, що вже пройшли тестовий режим і працювали в бойовому: перемикання на них (інша каса магазину) лишає бойовий
+  t.text("live_fns").nullable();
   t.boolean("auto_close").notNullable().defaultTo(false);          // автозакриття зміни (Z-звіт) щодня о auto_close_at за Києвом
   t.string("auto_close_at", 5).notNullable().defaultTo("23:50");
   t.text("operators_json").nullable();

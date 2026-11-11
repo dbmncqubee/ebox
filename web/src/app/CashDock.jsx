@@ -130,7 +130,7 @@ export function CashDock({ ctx, cart, reload }) {
       {prroOn && <PrroCashModal open={cash} onClose={() => setCash(false)} storeId={id} onDone={reload} />}
       {prroOn && <PrroTotalsModal data={totals} onClose={() => setTotals(null)} />}
       <ReceiptModal url={receipt} storeId={id} onClose={() => setReceipt(null)} />
-      <OpenShiftModal open={opening} store={ctx} onClose={() => setOpening(false)} onOpen={() => { setOpening(false); openShift(); }} />
+      <OpenShiftModal open={opening} store={ctx} onClose={() => setOpening(false)} onOpen={(wsId) => { setOpening(false); openShift(wsId); }} />
     </>
   );
 }

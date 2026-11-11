@@ -7,7 +7,6 @@ import { useApp } from "../../../app/state.jsx";
 import { Modal, PrefGroup, PrefRow, Segmented, SelectField, SideNav, TextField, revealSub } from "../../../ui/index.js";
 import { STORE_HITS, toHits } from "../../../modals/settings/search.js";
 import { isDesktop } from "../../../lib/desktop.js";
-import { TillsTab } from "../../../desktop/Tills.jsx";
 import { PrintTab } from "./print/PrintTemplates.jsx";
 import { networkOptions, useNetworks } from "../NetworkModal.jsx";
 import { ChannelsTab } from "./online/Channels.jsx";
@@ -27,8 +26,7 @@ const TABS = [
   ["main", "tune", "store.tab_main", false, "store.group_store"],
   ["currency", "currency_exchange", "store.tab_currency", false, "store.group_store"],
   ["members", "group", "store.tab_members", true, "store.group_store"],
-  ["prro", "receipt_long", "store.tab_prro", false, "store.group_sales"],
-  ...(isDesktop ? [["tills", "point_of_sale", "ws.tab", true, "store.group_sales"]] : []),
+  ["prro", "point_of_sale", "store.tab_tills_prro", false, "store.group_sales"],
   ["scales", "scale", "scale.tab", false, "store.group_sales"],
   ["excise", "percent", "excise.tab", false, "store.group_sales"],
   ["bonus", "loyalty", "bonus.tab", false, "store.group_sales"],
@@ -146,13 +144,8 @@ export default function StoreSettings({ open, store, tab: initialTab = "main", n
             {tab === "members" && <MembersTab storeId={store.id} ro={ro} />}
           </div>
           <div className="tabs__panel" role="tabpanel" hidden={tab !== "prro"}>
-            {tab === "prro" && <PrroTab storeId={store.id} saveRef={prroSave} />}
+            {tab === "prro" && <PrroTab storeId={store.id} storeName={store.name} saveRef={prroSave} />}
           </div>
-          {isDesktop && (
-            <div className="tabs__panel" role="tabpanel" hidden={tab !== "tills"}>
-              {tab === "tills" && <TillsTab storeId={store.id} storeName={store.name} />}
-            </div>
-          )}
           <div className="tabs__panel" role="tabpanel" hidden={tab !== "scales"}>
             {tab === "scales" && <ScalesTab storeId={store.id} saveRef={scalesSave} onSaved={onSaved} />}
           </div>

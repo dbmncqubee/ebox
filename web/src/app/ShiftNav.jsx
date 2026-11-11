@@ -42,9 +42,9 @@ export function ShiftButton({ store, className = "" }) {
   const drawer = sh && sh.cash != null ? money(sh.cash) : null;
 
   // запит до податкової — кілька секунд: двічі не натиснути
-  const act = async (path) => {
+  const act = async (path, body) => {
     setOpen(false); setBusy(true);
-    const d = await withBusy(() => api.post(`${base}/${path}`));
+    const d = await withBusy(() => api.post(`${base}/${path}`, body));
     setBusy(false);
     toast(d.ok ? d.message : d.error, d.ok ? "success" : "error");
     reloadStoreCtx();
@@ -108,7 +108,7 @@ export function ShiftButton({ store, className = "" }) {
           )}
         </>
       )}
-      <OpenShiftModal open={opening} store={store} onClose={() => setOpening(false)} onOpen={() => { setOpening(false); act("shift/open"); }} />
+      <OpenShiftModal open={opening} store={store} onClose={() => setOpening(false)} onOpen={(wsId) => { setOpening(false); act("shift/open", { ws_id: wsId }); }} />
       <PrroCashModal open={cash} onClose={() => setCash(false)} storeId={id} onDone={reloadStoreCtx} />
       <PrroTotalsModal data={totals} onClose={() => setTotals(null)} />
       <ReceiptModal url={receipt} storeId={id} onClose={() => setReceipt(null)} />

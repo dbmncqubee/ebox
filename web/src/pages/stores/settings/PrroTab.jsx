@@ -1,10 +1,12 @@
-// Налаштування магазину → «ПРРО»: ключ КЕП (у профілі) → каса зі списку податкової → касири → режим, автозакриття зміни.
+// Налаштування магазину → «Каси й ПРРО»: ключ КЕП (у профілі) → каси магазину (до кожної — каса ПРРО з податкової) → касири →
+// режим, автозакриття зміни.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../../lib/api.js";
 import { t } from "../../../lib/i18n.js";
 import { useApp } from "../../../app/state.jsx";
 import { Avatar, Segmented, Select, Setting, Switch, TextField } from "../../../ui/index.js";
 import KeyBlock from "../../../components/KeyBlock.jsx";
+import { TillsTab } from "../../../desktop/Tills.jsx";
 
 // ---------- ПРРО: ключ КЕП (у профілі) → каса зі списку податкової → касири → режим ----------
 const nice = (v) => {
@@ -13,11 +15,10 @@ const nice = (v) => {
   const small = new Set(["область", "район", "м.", "вул.", "буд.", "обл.", "р-н", "с.", "смт", "пров.", "просп.", "кв."]);
   return s.toLowerCase().replace(/[^\s,]+/g, (w) => (small.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)));
 };
-export function PrroTab({ storeId, saveRef }) {
+export function PrroTab({ storeId, storeName, saveRef }) {
   const { toast, withBusy, openModal } = useApp();
   const [s, setS] = useState(null);                  // налаштування з сервера
   const [regs, setRegs] = useState(null);            // {items, current} | {error} | "loading"
-  const [fn, setFn] = useState("");
   const [links, setLinks] = useState({});            // user_id → key_id
   const [shared, setShared] = useState(true);
   const [mode, setMode] = useState("off");
@@ -27,26 +28,18 @@ export function PrroTab({ storeId, saveRef }) {
   const [offTill, setOffTill] = useState("");         // каса, що видає фіскальні чеки без зв'язку
   const [error, setError] = useState("");
   const [openKey, setOpenKey] = useState(null);
-  const auto = useRef(false);
   const base = `/api/stores/${storeId}/prro`;
 
   const loadRegisters = useCallback(async (cfg) => {
     setRegs("loading");
     const d = await api.get(`${base}/registers`);
-    if (!d.ok) { setRegs({ error: d.error }); return; }
-    setRegs(d);
-    // одна каса і ще не обрана — підключаємо її самі (як у Приваті)
-    if (d.items.length === 1 && !d.current && !cfg.shift_open && !auto.current) {
-      auto.current = true;
-      const r = await api.post(`${base}/register`, { fiscal_num: d.items[0].fiscal_num });
-      if (r.ok) { toast(r.message, "success"); load(); } else showError(r.error);
-    }
+    setRegs(d.ok ? d : { error: d.error });
   }, [base]); // eslint-disable-line
   const load = useCallback(async () => {
     const d = await api.get(`${base}/settings`);
     if (!d.ok) { setError(d.error || t("cart.network")); return; }
     setS(d);
-    setFn(d.cfg.fiscal_num); setMode(d.cfg.mode); setShared(d.cfg.shared_key); setConfirmWord("");
+    setMode(d.cfg.mode); setShared(d.cfg.shared_key); setConfirmWord("");
     setAutoClose(d.cfg.auto_close); setAutoAt(d.cfg.auto_close_at);
     setOffTill(d.offline?.ws_id ? String(d.offline.ws_id) : String(d.offline?.tills?.[0]?.id || ""));
     setLinks(Object.fromEntries(d.cashiers.map((c) => [c.user_id, c.op?.id || ""])));
@@ -70,11 +63,6 @@ export function PrroTab({ storeId, saveRef }) {
       if (s.cfg.fiscal_num && shared !== s.cfg.shared_key) {
         const r = await api.post(`${base}/shared`, { shared_key: shared ? "1" : "0" });
         if (!r.ok) { showError(r.error); return; }
-        done.push(r.message);
-      }
-      if (fn && fn !== s.cfg.fiscal_num) {
-        const r = await api.post(`${base}/register`, { fiscal_num: fn });
-        if (!r.ok) { await load(); showError(r.error); return; }
         done.push(r.message);
       }
       if (autoClose !== s.cfg.auto_close || autoAt !== s.cfg.auto_close_at) {
@@ -120,26 +108,15 @@ export function PrroTab({ storeId, saveRef }) {
           <button type="button" className="btn key-cta__btn" onClick={() => openModal("settings", { section: "kep" })}><span className="ms">upload</span>{t("prro.open_profile_key")}</button>
         </div>
       )}
-      {cfg.has_key && (
-        <Setting title={t("prro.step_register")} data-sub="register" aside={<button className="btn btn--text" type="button" onClick={() => loadRegisters(cfg)}>{t("prro.reload_registers")}</button>}>
-          <div className="pick-list">
-            {regs === "loading" && <p className="field__hint">{t("prro.registers_loading")}</p>}
-            {regs?.error && <p className="alert mb-0"><span className="ms">error</span><span>{regs.error}</span></p>}
-            {regs?.items?.map((it) => (
-              <label key={it.fiscal_num} className="pick-row">
-                <input type="radio" name="prro_fn" className="sr-only" value={it.fiscal_num} checked={fn === it.fiscal_num} disabled={locked}
-                  onChange={() => setFn(it.fiscal_num)} />
-                <span className="tile"><span className="ms">point_of_sale</span></span>
-                <span className="pick-row__body"><b>{[it.name, it.point_name].filter(Boolean).map(nice).join(" · ")}</b>
-                  <i><span className="ms">location_on</span><span>{[nice(it.org_name), nice(it.point_addr)].filter(Boolean).join(", ")}</span></i>
-                  <i><span className="ms">receipt_long</span><span>ФН {it.fiscal_num}</span></i></span>
-                <span className="ms pick-row__check">check_circle</span>
-              </label>
-            ))}
-          </div>
-          {cfg.check_fail && <p className="alert mb-0"><span className="ms">error</span><span>{t("prro.check_fail_at", { time: cfg.check_fail.time })} {cfg.check_fail.error}</span></p>}
-        </Setting>
-      )}
+      {/* каси магазину: спершу каса («Каса 1»), до неї — каса ПРРО з податкової (ФН); касир перед зміною лише обирає касу */}
+      <Setting title={t("shift.tills_title")} data-sub="register"
+        aside={cfg.has_key && <button className="btn btn--text" type="button" onClick={() => loadRegisters(cfg)}>{t("prro.reload_registers")}</button>}>
+        {regs === "loading" && <p className="field__hint">{t("prro.registers_loading")}</p>}
+        {regs?.error && <p className="alert mb-0"><span className="ms">error</span><span>{regs.error}</span></p>}
+        <TillsTab storeId={storeId} storeName={storeName} regs={cfg.has_key ? (regs?.items ? regs : { items: [] }) : null}
+          owner={!!regs?.items} locked={locked} onChanged={load} heading={false} />
+        {cfg.check_fail && <p className="alert mb-0"><span className="ms">error</span><span>{t("prro.check_fail_at", { time: cfg.check_fail.time })} {cfg.check_fail.error}</span></p>}
+      </Setting>
       {cfg.fiscal_num && (
         <Setting title={t("prro.cashiers")} data-sub="cashiers" aside={<button className="btn btn--text" type="button" onClick={refreshOps}>{t("prro.operators_refresh")}</button>}>
           <ul className="grid gap-3">

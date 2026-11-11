@@ -23,7 +23,7 @@ const ICONS = {
   "supplier.created": "handshake",
   "category.created": "create_new_folder", "category.edited": "folder", "category.deleted": "folder_delete",
   "stock.income": "add_box", "stock.writeoff": "indeterminate_check_box", "stock.inventory": "fact_check", "stock.draft_drop": "delete",
-  "prro.shift_open": "lock_open", "prro.shift_close": "lock", "prro.shift_moved": "move_down", "prro.cash_in": "add_card",
+  "prro.shift_open": "lock_open", "prro.shift_close": "lock", "prro.shift_moved": "move_down", "ws.register": "receipt_long", "prro.cash_in": "add_card",
   "prro.cash_out": "credit_card_off", "prro.key": "key", "prro.key_deleted": "key_off", "prro.mode": "receipt",
   "prro.link": "badge", "prro.member_key": "key",
   "scale.settings": "scale", "excise.settings": "approval", "products.columns": "view_column",

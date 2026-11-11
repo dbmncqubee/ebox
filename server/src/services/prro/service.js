@@ -15,6 +15,9 @@ import * as xml from "./xmldocs.js";
 import { FsClient, FsError } from "./fs.js";
 import { PrroError, NeedCertError, keyRow, rowInfo, keyMaterial } from "./keys.js";
 
+// каси ПРРО магазину, що вже працювали в бойовому режимі (prro_settings.live_fns)
+export const liveFns = (cfg) => { try { const v = JSON.parse(cfg?.live_fns || "[]"); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
+
 export { PrroError, NeedCertError };
 export const MODES = ["off", "test", "live"];
 
@@ -215,7 +218,10 @@ export class Prro {
     const upd = {};
     if (reg.fiscal_num !== this.cfg.fiscal_num) {
       upd.fiscal_num = reg.fiscal_num; upd.last_check_ok = false;
-      if (this.cfg.mode === "live") upd.mode = "test";        // інша каса — знову через тестовий режим
+      // інша каса — знову через тестовий режим, якщо вона ще не працювала в бойовому (каси магазину по черзі — без цього)
+      if (this.cfg.mode === "live" && !liveFns(this.cfg).includes(reg.fiscal_num)) upd.mode = "test";
+      // каса, з якої йдемо, працювала в бойовому — запам'ятати (повернутися на неї — без тестового)
+      if (this.cfg.mode === "live" && this.cfg.fiscal_num) upd.live_fns = JSON.stringify([...new Set([...liveFns(this.cfg), String(this.cfg.fiscal_num)])]);
     }
     Object.assign(upd, { org_name: reg.org_name || this.cfg.org_name, tin: reg.tin.slice(0, 10) || this.cfg.tin,
       point_name: reg.point_name || this.cfg.point_name, point_addr: reg.point_addr || this.cfg.point_addr });

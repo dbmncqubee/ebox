@@ -5,7 +5,6 @@ import { t } from "../../../lib/i18n.js";
 import { useApp } from "../../../app/state.jsx";
 import { Avatar, Modal, Setting } from "../../../ui/index.js";
 import { PERM_GROUPS, PERM_PRESETS, PERM_DEPENDS } from "@shared/data.js";
-import { isDesktop } from "../../../lib/desktop.js";
 import { useReconnect } from "../../../lib/net.js";
 
 // ---------- Учасники: власник першим (його не змінити), права — у вікні учасника ----------
@@ -116,7 +115,7 @@ function MemberModal({ member, ro, onClose, onSave }) {
                   <span className="ms">block</span>{t("preset.none")}</button>
               </div>
             </Setting>
-            {PERM_GROUPS.filter(([group]) => isDesktop || group !== "tills").map(([group, keys]) => (
+            {PERM_GROUPS.map(([group, keys]) => (
               <Setting key={group} title={t("permgroup." + group)}>
                 <div className="perm-list">
                   {keys.map((key) => (

@@ -10,7 +10,7 @@ import { kyiv, TIME_RE } from "../lib/time.js";
 import * as activity from "../lib/activity.js";
 import { prroDocHtml } from "../views/docs.js";
 import { receiptTemplate } from "./stores/print.js";
-import { Prro, PrroError, NeedCertError, settingsRow, operatorsOf, operatorOf, linkMember, MODES } from "../services/prro/service.js";
+import { Prro, PrroError, NeedCertError, settingsRow, operatorsOf, operatorOf, linkMember, MODES, liveFns } from "../services/prro/service.js";
 import { keyRow, rowInfo, saveUserKey, inspectKey, probe } from "../services/prro/keys.js";
 import { offlineTillId } from "../lib/offlineTill.js";
 import { deviceOf, shiftAway } from "../lib/device.js";
@@ -49,6 +49,16 @@ post("prro.shift_open", "/shift/open", async (req, res) => {
   const user = requireUser(req);
   const store = await shiftStore(req);
   await run(res, async () => {
+    // каса, яку обрав касир: підключена до неї каса ПРРО — для цієї зміни. Каси без ПРРО (а в магазині є з ПРРО) — ні
+    const wsId = Number(req.body?.ws_id) || null;
+    const ws = wsId ? await db("workstations").where({ id: wsId, store_id: store.id }).first() : null;
+    if (wsId && !ws) throw new PrroError(t("err.bad_request"));
+    const anyFn = await db("workstations").where({ store_id: store.id }).whereNotNull("fiscal_num").first("id");
+    if (anyFn && !ws?.fiscal_num) throw new PrroError(t("shift.till_no_reg", { name: ws?.name || "—" }));
+    if (ws?.fiscal_num) {
+      const p0 = await Prro.load(store, user);
+      if (p0.cfg.fiscal_num !== ws.fiscal_num) await p0.selectRegister(ws.fiscal_num);
+    }
     const sh = await (await Prro.load(store, user)).openShift(user.short_name, deviceOf(req));
     await activity.log(db, store.id, user, "prro.shift_open", { testing: bool(sh.testing) });
     ok(res, t("prro.shift_opened") + (bool(sh.testing) ? " · " + t("prro.test_mark") : ""));
@@ -231,7 +241,9 @@ get("/registers", async (req, res) => {
   const user = requireUser(req);
   const store = await getStore(req, { owner: true });
   const prro = await Prro.load(store, user);
-  await run(res, async () => res.json({ ok: true, items: await prro.registers(), current: prro.cfg.fiscal_num }));
+  const bound = Object.fromEntries((await db("workstations").where({ store_id: store.id }).whereNotNull("fiscal_num").select("id", "name", "fiscal_num"))
+    .map((w) => [w.fiscal_num, { ws_id: w.id, name: w.name }]));
+  await run(res, async () => res.json({ ok: true, items: await prro.registers(), current: prro.cfg.fiscal_num, bound }));
 });
 
 post("prro.register", "/register", async (req, res) => {
@@ -363,6 +375,7 @@ post("prro.mode", "/mode", async (req, res) => {
     if (cfg.mode !== "test" || !(await tested(store))) return err(res, t("prro.need_test"));
     if (String(req.body?.confirm || "").trim().toUpperCase() !== LIVE_CONFIRM) return err(res, t("prro.need_confirm", { word: LIVE_CONFIRM }));
     upd.live_since = nowSql();
+    upd.live_fns = JSON.stringify([...new Set([...liveFns(cfg), String(cfg.fiscal_num)])]);
   }
   await prro.save(upd);
   await activity.log(db, store.id, user, "prro.mode", { mode: t("prro.mode_" + mode) });

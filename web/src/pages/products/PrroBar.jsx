@@ -12,15 +12,15 @@ export function useShiftActions(ctx, onChanged, onReceipt) {
   const [busy, setBusy] = useState(false);
   const base = `/api/stores/${ctx.store.id}/prro`;
   // запит до податкової може йти кілька секунд — не даємо натиснути двічі
-  const act = async (path) => {
+  const act = async (path, body) => {
     setBusy(true);
-    const d = await withBusy(() => api.post(`${base}/${path}`));
+    const d = await withBusy(() => api.post(`${base}/${path}`, body));
     setBusy(false);
     toast(d.ok ? d.message : d.error, d.ok ? "success" : "error");
     onChanged?.();
     if (d.doc_url) onReceipt?.(d.doc_url);
   };
-  const openShift = () => act("shift/open");
+  const openShift = (wsId) => act("shift/open", wsId ? { ws_id: wsId } : undefined);
   const closeShift = () => confirm({ title: t("prro.close_shift"), text: t("prro.close_confirm"), okLabel: t("prro.close_shift"), icon: "lock",
     onOk: () => { closeConfirm(); act("shift/close"); } });
   return { busy, act, openShift, closeShift };

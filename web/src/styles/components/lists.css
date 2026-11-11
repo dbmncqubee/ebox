@@ -26,6 +26,9 @@
   .pick-row__body i { @apply flex items-start gap-x-1 text-sm break-words not-italic empty:hidden fg-muted;
     & .ms { @apply mt-0.5 size-4 text-base; } }
   .pick-row__check { @apply invisible shrink-0 text-xl text-clay-600 dark:text-clay-400; }
+  /* недоступний варіант (каса без каси ПРРО) — блідий, не обирається */
+  .pick-row.is-off { @apply cursor-not-allowed opacity-50 hover:bg-transparent; }
+  .list-row__reg { @apply w-64 max-w-full shrink-0 max-sm:w-full; }
   .pick-row:has(input:checked) .pick-row__check, .pick-row.is-picked .pick-row__check,
   .pick-row.is-current .pick-row__check { @apply visible; }
   .pick-row__chev { @apply shrink-0 text-gray-400; }

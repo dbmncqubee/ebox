@@ -9,13 +9,14 @@ import { t } from "../../lib/i18n.js";
 import { token as newToken, sha256hex, safeEqual } from "../../lib/crypto.js";
 import { kyiv } from "../../lib/time.js";
 import * as activity from "../../lib/activity.js";
+import { Prro, PrroError } from "../../services/prro/service.js";
 
 const { router, get, post } = namedRouter();
 const MAX_WORKSTATIONS = 20;
 
 function wsJson(w) {
   const seen = parseSql(w.last_seen);
-  return { id: w.id, name: w.name, bound: !!w.token_hash, device: w.device_name || "", terminal: w.terminal_info || "",
+  return { id: w.id, name: w.name, fiscal_num: w.fiscal_num || "", bound: !!w.token_hash, device: w.device_name || "", terminal: w.terminal_info || "",
     terminal_ok: bool(w.terminal_ok), online: !!seen && Date.now() - seen.getTime() < 3 * 60000,
     last_seen: seen ? kyiv(seen, "%d.%m.%Y %H:%M") : "" };
 }
@@ -57,6 +58,31 @@ post("stores.workstation_create", "/workstations", async (req, res) => {
     await activity.log(trx, store.id, user, "ws.create", { name });
   });
   await list(res, store, user, { created: await wsById(id) });
+});
+
+// Підключити до каси касу ПРРО з податкової (або відключити — порожній номер). Одна каса ПРРО — лише в одній касі (у всіх магазинах)
+post("stores.workstation_register", "/workstations/:wsId/register", async (req, res) => {
+  const user = requireUser(req);
+  const store = await getStore(req, { owner: true });
+  const ws = await wsOr404(store, req.params.wsId);
+  const fn = String(req.body?.fiscal_num || "").trim();
+  if (fn) {
+    if (!/^\d+$/.test(fn)) return badRequest(res, t("prro.pick_register"));
+    const taken = await db("workstations").where({ fiscal_num: fn }).whereNot({ id: ws.id }).first();
+    if (taken) return badRequest(res, t("shift.reg_taken", { name: taken.name }));
+    let prro;
+    try {
+      prro = await Prro.load(store, user);
+      if (!(await prro.registers()).some((r) => r.fiscal_num === fn)) return badRequest(res, t("shift.reg_unknown"));
+    } catch (e) { if (e instanceof PrroError) return badRequest(res, e.message); throw e; }
+    // перша підключена каса ПРРО — одразу каса магазину (реквізити, касири, режим)
+    if (!prro.cfg.fiscal_num && !prro.cfg.shift_id) {
+      try { await prro.selectRegister(fn); } catch (e) { if (e instanceof PrroError) return badRequest(res, e.message); throw e; }
+    }
+  }
+  await db("workstations").where({ id: ws.id }).update({ fiscal_num: fn || null });
+  await activity.log(db, store.id, user, "ws.register", { name: ws.name, fn: fn || "—" });
+  await list(res, store, user, { message: fn ? t("shift.reg_linked", { name: ws.name, fn }) : t("shift.reg_unlinked", { name: ws.name }) });
 });
 
 post("stores.workstation_rename", "/workstations/:wsId/rename", async (req, res) => {

@@ -1,12 +1,12 @@
-// Каси магазину — лише в програмі EBox для ПК (у браузері цього немає).
-// TillsTab — вкладка «Каси» в налаштуваннях магазину; у вікні каси — які термінали цього ПК вона використовує
-// (самі термінали додаються в налаштуваннях програми → «Термінали»).
+// Каси магазину (налаштування магазину → «Каси й ПРРО»): «Каса 1», «Каса 2»… Касири не прив'язані до кас — перед
+// відкриттям зміни лише обирають касу. До кожної каси власник підключає касу ПРРО з податкової (ФН); підключена каса ПРРО
+// зникає зі списку для інших кас. У програмі для ПК — ще «цей комп'ютер» і термінали каси (вікно каси).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.js";
 import { t } from "../lib/i18n.js";
-import { deskApi } from "../lib/desktop.js";
+import { deskApi, isDesktop } from "../lib/desktop.js";
 import { useApp } from "../app/state.jsx";
-import { EmptyNote, Modal, Setting, TextField } from "../ui/index.js";
+import { EmptyNote, Modal, Select, Setting, TextField } from "../ui/index.js";
 import { useReconnect } from "../lib/net.js";
 import { TillTerms } from "./TermManager.jsx";
 
@@ -34,8 +34,9 @@ const nextName = (items) => {
 };
 
 // Налаштування магазину → «Каси»: каси і їхній стан; вікно каси — назва й термінали
-export function TillsTab({ storeId, storeName }) {
-  const { confirm, closeConfirm } = useApp();
+// regs — каси ПРРО ключа ({items, bound}) або null (ключа немає / ПРРО вимкнено): тоді вибору каси ПРРО немає
+export function TillsTab({ storeId, storeName, regs = null, owner = false, locked = false, onChanged, heading = true }) {
+  const { confirm, closeConfirm, toast } = useApp();
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
   const [till, setTill] = useState(null);     // {ws} | {ws:null} — нова
@@ -50,12 +51,20 @@ export function TillsTab({ storeId, storeName }) {
   useEffect(() => { call(base); }, [base, call]);
   useReconnect(() => call(base));
   const items = data?.items || [];
+  // каса ПРРО до каси: лише вільні (не підключені до інших кас) і своя
+  const regOptions = (w) => [{ value: "", label: t("shift.reg_pick_none") },
+    ...(regs?.items || []).filter((r) => !items.some((x) => x.id !== w.id && x.fiscal_num === r.fiscal_num))
+      .map((r) => ({ value: r.fiscal_num, label: `ФН ${r.fiscal_num}${r.name ? " · " + r.name : ""}` }))];
+  const setReg = async (w, fn) => {
+    const r = await call(`${base}/${w.id}/register`, { fiscal_num: fn });
+    if (r) { toast(r.message, "success"); onChanged?.(); }
+  };
   return (
     <>
-      <p className="field__hint">{t("ws.hint")}</p>
-      <ThisPcBox />
-      <div className="flex items-center justify-between gap-3" data-sub="tills">
-        <h3 className="section-title">{t("ws.tills_title")}</h3>
+      <p className="field__hint">{regs ? t("shift.tills_hint") : t("ws.hint")}</p>
+      {isDesktop && <ThisPcBox />}
+      <div className={`flex items-center gap-3 ${heading ? "justify-between" : "justify-end"}`} data-sub="tills">
+        {heading && <h3 className="section-title">{t("ws.tills_title")}</h3>}
         {data?.can_manage && <button type="button" className="btn btn--primary" onClick={() => setTill({ ws: null })}><span className="ms">add</span>{t("ws.add")}</button>}
       </div>
       <ul className="pick-list">
@@ -67,7 +76,13 @@ export function TillsTab({ storeId, storeName }) {
               <p className="list-row__title">{w.name}</p>
               <p className="list-row__meta"><span className={`dot ${w.bound ? (w.online ? "dot--on" : "dot--off") : "dot--none"}`}></span><span>{tillState(w)}</span></p>
               <p className="list-row__meta"><span className="ms">contactless</span><span>{w.terminal || t("ws.no_terminal")}</span></p>
+              {regs && !owner && <p className="list-row__meta"><span className="ms">receipt_long</span><span>{w.fiscal_num ? `ФН ${w.fiscal_num}` : t("shift.reg_none_short")}</span></p>}
             </div>
+            {regs && owner && (
+              <div className="list-row__reg">
+                <Select value={w.fiscal_num || ""} disabled={locked} ariaLabel={t("shift.reg_pick")} options={regOptions(w)} onChange={(v) => setReg(w, v)} />
+              </div>
+            )}
             {data.can_manage && (
               <div className="list-row__actions">
                 <button type="button" className="icon-btn" title={t("ws.rename")} aria-label={t("ws.rename")} onClick={() => setTill({ ws: w })}><span className="ms">edit</span></button>
@@ -106,7 +121,8 @@ function TillModal({ target, onClose, storeId, storeName, items, base, refresh }
     if (!target) return;
     setWs(target.ws); setErr(""); setAutoAdd(false);
     setName(target.ws ? target.ws.name : nextName(items));
-    deskApi.binding(storeId).then((b) => { setBinding(b); setBindNew(!b); });   // цей ПК ще не каса — одразу робимо його новою
+    if (isDesktop) deskApi.binding(storeId).then((b) => { setBinding(b); setBindNew(!b); });   // цей ПК ще не каса — одразу робимо його новою
+    else { setBinding(null); setBindNew(false); }
     if (!target.ws) setTimeout(() => { nameRef.current?.focus(); nameRef.current?.select(); }, 50);
   }, [target]); // eslint-disable-line
 
@@ -179,7 +195,7 @@ function TillModal({ target, onClose, storeId, storeName, items, base, refresh }
       <div className="modal__body">
         <TextField ref={nameRef} label={t("ws.name_label")} id="till-name" maxLength={60} autoComplete="off" value={name} hint={!isNew && stateText}
           onChange={setName} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} />
-        {isNew && binding !== undefined && (
+        {isNew && isDesktop && binding !== undefined && (
           <label className="perm switch">
             <span className="perm__text"><span className="perm__title">{t("ws.bind_new")}</span>
               <span className="perm__hint">{binding ? t("ws.bind_new_rebind", { name: binding.name }) : t("ws.bind_new_hint")}</span></span>
@@ -187,7 +203,7 @@ function TillModal({ target, onClose, storeId, storeName, items, base, refresh }
             <span className="switch__track"></span>
           </label>
         )}
-        {!isNew && (
+        {!isNew && isDesktop && (
           <Setting title={t("ws.terminals_title")}>
             {bound ? <TillTerms prefix="till" storeId={storeId} onChange={notify} autoAdd={autoAdd}
               onManage={() => { onClose(); openModal("settings", { section: "terminals" }); }} /> : (
