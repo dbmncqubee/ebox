@@ -25,7 +25,7 @@
 }
 
 /* Нейтральна палітра, акцент, радіус і тінь карток — зі спільних токенів.
-   gray замінює стандартну палітру Tailwind; clay — акцентний зелений (500 — бренд, 600 — кнопки). */
+   gray замінює стандартну палітру Tailwind; clay — акцентний зелений (500 — бренд, 600 — кнопки); green = clay. */
 @theme inline {
   --color-gray-50: var(--gray-50);
   --color-gray-100: var(--gray-100);
@@ -50,4 +50,17 @@
   --color-clay-800: var(--accent-800);
   --color-clay-900: var(--accent-900);
   --color-clay-950: var(--accent-950);
+  /* «успіх» (надіслано, надруковано, на зв'язку, плюс) — тим самим фірмовим зеленим: стандартний green Tailwind
+     у темній темі неоново-м'ятний і сперечався з акцентом */
+  --color-green-50: var(--accent-50);
+  --color-green-100: var(--accent-100);
+  --color-green-200: var(--accent-200);
+  --color-green-300: var(--accent-300);
+  --color-green-400: var(--accent-400);
+  --color-green-500: var(--accent-500);
+  --color-green-600: var(--accent-600);
+  --color-green-700: var(--accent-700);
+  --color-green-800: var(--accent-800);
+  --color-green-900: var(--accent-900);
+  --color-green-950: var(--accent-950);
 }
