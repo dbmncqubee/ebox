@@ -96,8 +96,10 @@ export default function Products({ mode = "catalog" }) {
   const hasCats = cats.list?.length > 0;
   // категорії за номером — для колонки «Категорія» (новий об'єкт лише коли змінився список: рядки не перемальовуються)
   const catInfo = useMemo(() => new Map((cats.list || []).map((c) => [c.id, c])), [cats.list]);
-  // каса цього ПК обирається у вікні «Відкрити зміну» (app/OpenShift.jsx) — окремої кнопки й запитання при відкритті сторінки немає
-  const { desk, modals: deskModals } = useDesk({ storeId, storeName: ctx.store.name, withChip: false });
+  // каса цього ПК (програма для ПК): касири міняються касами (1, 2…) — вибір перед відкриттям зміни (app/OpenShift.jsx);
+  // магазин без ПРРО (змін немає) — кнопка каси в панелі й запитання «Яка це каса?», коли ПК ще не каса. Назви кас —
+  // налаштування магазину → «Каси» (власник або учасник із правом «Каси»)
+  const { desk, chip, modals: deskModals } = useDesk({ storeId, storeName: ctx.store.name, withChip: canSell && ctx.prro.mode === "off" });
   useTitle(meta?.wh_view ? meta.wh.name : ctx.store.name);
 
   const register = useCallback((list) => {
@@ -308,6 +310,7 @@ export default function Products({ mode = "catalog" }) {
           <div className="ptoolbar__end">
             {/* «Продаж»: зміна каси — праворуч від пошуку (відкрити — з вибором каси / меню відкритої); телефон — у смузі каси внизу */}
             {canSell && <span className="ptoolbar__shift max-md:hidden"><ShiftButton store={ctx} /></span>}
+            {canSell && chip}
             {canSell && !wide && (() => {
               // кошик — вікно: на кнопці «Стіл N» (куди йдуть товари; саме словом — щоб не плутати з числом товарів) і число рядків на ньому.
               // Відкривається завжди, навіть порожній (там — столи й підказка, як додати товар). Стрілка поруч —
