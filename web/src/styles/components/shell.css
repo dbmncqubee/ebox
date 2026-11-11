@@ -366,6 +366,7 @@
     @apply flex h-12 w-full cursor-pointer items-center gap-x-3 rounded-none px-4 text-left text-base font-medium whitespace-nowrap fg-soft hover-tint focus-visible:-outline-offset-2;
     & .ms { @apply ico; }
   }
-  .shift-nav__item--danger { @apply fg-danger; & .ms { @apply fg-danger; } }
+  .shift-nav__item--danger { @apply fg-danger; & .ms { @apply fg-danger; }
+    &:hover { @apply bg-red-600 text-white dark:bg-red-600 dark:text-white; & .ms { @apply text-white dark:text-white; } } }
   .shift-nav__item--primary { @apply bg-clay-600 text-white hover:bg-clay-500; & .ms { @apply text-white; } }
 }
