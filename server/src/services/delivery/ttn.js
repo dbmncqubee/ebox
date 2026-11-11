@@ -195,7 +195,7 @@ export async function track({ networkId = null, ids = null, force = false } = {}
   if (!force) q = q.where((w) => w.whereNull("np_checked_at").orWhere("np_checked_at", "<", nowSql(new Date(Date.now() - TRACK_EVERY))));
   const rows = await q.limit(1000);
   const byNet = new Map();
-  for (const o of rows) byNet.set(o.network_id, [...(byNet.get(o.network_id) || []), o]);
+  for (const o of rows) { if (!byNet.has(o.network_id)) byNet.set(o.network_id, []); byNet.get(o.network_id).push(o); }
   let changed = 0;
   for (const [net, orders] of byNet) {
     const s = await npSettings(net);

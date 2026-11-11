@@ -28,9 +28,6 @@ async function sentByUs(trx, acc, productId) {
   return !!r;
 }
 const AWAIT_EVERY = Number(process.env.EXPORT_AWAIT_MS ?? 5 * 60 * 1000);   // поки відправлених товарів ще немає серед товарів Prom — дивимось частіше
-// full — увесь список товарів Prom. Лише змінені після минулого разу (last_modified_from) Prom віддає не всі: товари,
-// створені чи оновлені імпортом файлу, у такому списку можуть не з'явитись — тож після імпорту, поки чекаємо нові
-// товари, і раз на кілька годин забираємо увесь список.
 // однакові значення з бази й з майданчика: ціна й кількість — як числа (500 і "500.00"), так/ні — як 1/0, решта — текстом
 const NUMERIC = new Set(["price", "quantity", "pushed_qty", "pushed_price"]);
 const same = (key, a, b) => {
@@ -40,6 +37,9 @@ const same = (key, a, b) => {
   return String(a) === String(b);
 };
 
+// full — увесь список товарів Prom. Лише змінені після минулого разу (last_modified_from) Prom віддає не всі: товари,
+// створені чи оновлені імпортом файлу, у такому списку можуть не з'явитись — тож після імпорту, поки чекаємо нові
+// товари, і раз на кілька годин забираємо увесь список.
 export async function pullProducts(acc, api, { full: wantFull = false } = {}) {
   const started = new Date();
   const full = wantFull || !acc.products_at;
@@ -136,7 +136,7 @@ export async function pushOffers(acc, api) {
     const stock = acc.manage || off, prices = acc.manage && !off;
     if (!stock) continue;
     const want = {}, upd = {};
-    if (stock && qty !== null && (offer.pushed_qty === null || !D(offer.pushed_qty).eq(qty))) {
+    if (qty !== null && (offer.pushed_qty === null || !D(offer.pushed_qty).eq(qty))) {
       want.qty = qty;
       Object.assign(upd, { pushed_qty: sql3(qty), quantity: sql3(qty) });
     }

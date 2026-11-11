@@ -749,9 +749,7 @@ T.order_events = (t) => {
   t.index("order_id");
 };
 
-// Порядок має значення (зовнішні ключі)
-// Завдання друку з телефона / ноутбука на принтер каси (ПК з програмою EBox у тій самій мережі)
-// Кошик користувача в магазині — спільний для всіх його пристроїв (routes/stores/cartSync.js): усі столи, версія для зміни без конфліктів
+// Кошик користувача в магазині — спільний для всіх його пристроїв (routes/stores/cartSync.js): усі кошики, версія для зміни без конфліктів
 T.user_carts = (t) => {
   t.increments("id");
   t.integer("store_id").unsigned().notNullable().references("stores.id").onDelete("CASCADE");
@@ -761,6 +759,7 @@ T.user_carts = (t) => {
   dt(t, "updated_at").notNullable();
   t.unique(["store_id", "user_id"]);
 };
+// Завдання друку з телефона / ноутбука на принтер каси (ПК з програмою EBox у тій самій мережі)
 T.print_jobs = (t) => {
   t.increments("id");
   t.integer("store_id").unsigned().notNullable().references("stores.id").onDelete("CASCADE");
@@ -777,6 +776,7 @@ T.print_jobs = (t) => {
   dt(t, "done_at").nullable();
   t.index(["workstation_id", "status"]);
 };
+// Порядок має значення (зовнішні ключі)
 export const ORDER = ["users", "user_sessions", "networks", "stores", "warehouses", "store_warehouses", "categories", "products", "product_categories", "variant_groups", "product_variants",
   "recipe_items", "stock", "product_photos", "suppliers", "product_supplier_links", "stock_documents", "stock_document_lines", "stock_drafts", "stock_draft_ops", "customers", "workstations", "prro_shifts", "receipts", "bonus_entries",
   "store_members", "activity_log", "prro_settings", "fiscal_docs", "prro_keys", "print_templates", "print_defaults", "subscriptions", "billing_payments",

@@ -3,6 +3,7 @@
 // або sha1 (v3). Віджет Checkout вбудовується в НАШЕ вікно (mode: embed): дані картки до нас не потрапляють.
 import crypto from "node:crypto";
 import { config } from "../../config.js";
+import { safeEqual } from "../../lib/crypto.js";
 
 export const SUCCESS = new Set(["success", "sandbox"]);
 export const FAILURE = new Set(["failure", "error", "reversed"]);
@@ -31,10 +32,7 @@ export function decode(data) {
 }
 export function verify(data, sign) {
   if (!data || !sign || !ready()) return false;
-  return [7, 3].some((v) => {
-    const a = Buffer.from(signature(data, v)), b = Buffer.from(String(sign));
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
-  });
+  return [7, 3].some((v) => safeEqual(signature(data, v), sign));
 }
 async function request(params) {
   const [data, sign] = encode(params);

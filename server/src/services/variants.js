@@ -100,12 +100,14 @@ async function cloneVariant(trx, store, user, wh, source, group, vals) {
 }
 
 // Спільні поля товару — на всю модель. Ціни — лише варіантам із тим самим значенням властивості, від якої залежить ціна.
-async function spread(trx, group, options, product, links) {
+async function spread(trx, options, product, links) {
   const mine = links.find((l) => l.product_id === product.id);
   const priceAxes = options.map((o, i) => (o.price ? i : -1)).filter((i) => i >= 0);
   const others = links.filter((l) => l.product_id !== product.id);
+  const mineVals = priceAxes.length && others.length ? valsOf(mine) : [];     // значення моделі — один раз, а не на кожен варіант
   for (const l of others) {
-    const samePrice = priceAxes.every((i) => same(valsOf(l)[i], valsOf(mine)[i]));
+    const vals = valsOf(l);
+    const samePrice = priceAxes.every((i) => same(vals[i], mineVals[i]));
     const upd = {};
     for (const k of SHARED_FIELDS) upd[k] = product[k];
     if (samePrice) for (const k of PRICE_FIELDS) upd[k] = product[k];
@@ -159,7 +161,7 @@ export async function saveVariants(trx, { store, user, wh, productId, variant })
     links = await trx("product_variants").where({ group_id: group.id }).orderBy("id");
   }
   const [fresh] = await loadProducts(trx, [productId]);
-  await spread(trx, group, options, fresh, links);
+  await spread(trx, options, fresh, links);
   if (!variant) return;
   const byKey = new Map(links.map((l) => [valsKey(valsOf(l)), l.product_id]));
   const whole = WHOLE_UNITS.has(fresh.unit);

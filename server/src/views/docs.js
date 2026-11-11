@@ -1,7 +1,7 @@
 // Паперові документи (HTML-фрагменти для вікна й друку): чек і службовий документ ПРРО.
 // Завжди українською — цього вимагає закон / документ підписують на місці.
 import QRCode from "qrcode";
-import { t } from "../lib/i18n.js";
+import { unitLabel } from "../lib/i18n.js";
 import { kyiv } from "../lib/time.js";
 import { fiscalTime } from "../lib/receipts.js";
 import { esc, renderReceipt, receiptCss, normalizeReceipt, receiptRow as row } from "../../../shared/print.js";
@@ -25,7 +25,7 @@ export async function receiptHtml(store, rc, fp, parent, tpl) {
   const when = rc.fiscal ? await fiscalTime(rc)
     : { date: kyiv(rc.created_at, "%d.%m.%Y"), time: kyiv(rc.created_at, "%H:%M:%S") };
   const qr = rc.fiscal && !rc.fiscal_testing ? await qrSvg(checkUrl(rc, when)) : null;
-  return renderReceipt(receiptData(store, rc, fp, parent, { unit: (u) => t("unit." + u), when, qr }), tpl);
+  return renderReceipt(receiptData(store, rc, fp, parent, { unit: unitLabel, when, qr }), tpl);
 }
 
 // Службовий документ ПРРО: відкриття зміни, Z-звіт, внесення / видача

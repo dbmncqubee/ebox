@@ -3,7 +3,7 @@
 // Працює в цьому ж процесі сервера (окремий cron не потрібен); вимкнути: AUTO_CLOSE_IN_PROCESS=0.
 import { db, parseSql } from "../../db.js";
 import { Store } from "../../lib/model.js";
-import { kyiv, kyivToUtc, addDays, TIME_RE } from "../../lib/time.js";
+import { kyivDate, kyivToUtc, addDays, TIME_RE } from "../../lib/time.js";
 import * as activity from "../../lib/activity.js";
 import { Prro, PrroError } from "./service.js";
 
@@ -17,7 +17,7 @@ export function isDue(at, openedAt, now = new Date()) {
   if (!TIME_RE.test(at || "")) return false;
   const opened = openedAt instanceof Date ? openedAt : parseSql(openedAt);
   if (!opened || isNaN(opened)) return false;
-  const today = kyiv(now, "%Y-%m-%d");
+  const today = kyivDate(now);
   return [today, addDays(today, -1)].some((day) => {
     const m = kyivToUtc(day, at);
     return m && m <= now && opened < m;

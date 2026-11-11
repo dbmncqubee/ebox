@@ -81,18 +81,19 @@ function daysLeft(sub) {
   return Math.max(Math.ceil((end - new Date()) / 86400000), 0);
 }
 
-// Магазини власника, що працюють у межах тарифу (решта — лише перегляд)
-export async function workingStoreIds(ownerId, trx = db) {
+// Магазини власника, що працюють у межах тарифу (решта — лише перегляд). sub — підписка власника, якщо її вже прочитали
+export async function workingStoreIds(ownerId, trx = db, sub = undefined) {
   const stores = await trx("stores").select("id", "billing_paused").where({ owner_id: ownerId }).orderBy("id");
-  const lim = limits(await subscription(ownerId, trx)).stores;
+  const lim = limits(sub === undefined ? await subscription(ownerId, trx) : sub).stores;
   if (lim === null || stores.length <= lim) return new Set(stores.map((s) => s.id));
   const ordered = [...stores].sort((a, b) => (bool(a.billing_paused) - bool(b.billing_paused)) || a.id - b.id);
   return new Set(ordered.slice(0, lim).map((s) => s.id));
 }
 export async function storeActive(store, trx = db) {
   if (!enabled()) return true;
-  if (!store || !isActive(await subscription(store.owner_id, trx))) return false;
-  return (await workingStoreIds(store.owner_id, trx)).has(store.id);
+  if (!store) return false;
+  const sub = await subscription(store.owner_id, trx);
+  return isActive(sub) && (await workingStoreIds(store.owner_id, trx, sub)).has(store.id);
 }
 const subPublic = (sub) => sub && ({
   plan_id: sub.plan_id, status: sub.status, auto_renew: sub.auto_renew, months: sub.months, trial_used: sub.trial_used, stores: sub.stores ?? null,
@@ -102,7 +103,7 @@ const subPublic = (sub) => sub && ({
 export async function storeState(store, user, trx = db) {
   const sub = await subscription(store.owner_id, trx);
   const subOk = isActive(sub);
-  const active = await storeActive(store, trx);
+  const active = !enabled() || (subOk && (await workingStoreIds(store.owner_id, trx, sub)).has(store.id));
   return { enabled: enabled(), active, sub: subPublic(sub), days_left: daysLeft(sub), state: state(sub), features: limits(sub).features,
     paused: subOk && !active, is_owner: !!user && store.owner_id === user.id, setup: needsSetup(sub) };
 }
@@ -127,7 +128,16 @@ export function cardLast(sub) {
 export async function readonlyStoreIds(user, trx = db) {
   if (!enabled() || !user) return [];
   const out = [];
-  for (const s of (await userStores(user, trx)).sort((a, b) => a.id - b.id)) if (!(await storeActive(s, trx))) out.push(s.id);
+  const working = new Map();      // власник → магазини, що працюють (у кількох магазинів часто той самий власник)
+  for (const s of (await userStores(user, trx)).sort((a, b) => a.id - b.id)) {
+    let set = working.get(s.owner_id);
+    if (!set) {
+      const sub = await subscription(s.owner_id, trx);
+      set = isActive(sub) ? await workingStoreIds(s.owner_id, trx, sub) : new Set();
+      working.set(s.owner_id, set);
+    }
+    if (!set.has(s.id)) out.push(s.id);
+  }
   return out;
 }
 
@@ -151,7 +161,7 @@ export async function guard(name, user, storeId, trx = db) {
   if (!store) return null;
   const sub = await subscription(store.owner_id, trx);
   const owner = store.owner_id === user.id;
-  if (isActive(sub) && !(await storeActive(store, trx)) && !ALLOWED_WHEN_EXPIRED.has(name)) {
+  if (isActive(sub) && !(await workingStoreIds(store.owner_id, trx, sub)).has(store.id) && !ALLOWED_WHEN_EXPIRED.has(name)) {
     return deny(t(owner ? "bill.store_paused" : "bill.blocked_staff"));
   }
   if (!isActive(sub)) {

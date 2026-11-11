@@ -132,11 +132,11 @@ async function offerFor(trx, acc, line) {
 }
 // Зіставили товар вручну — відкриті замовлення з ним отримують товар і перевіряють залишок
 export async function applyOfferMatch(trx, acc, offer) {
-  const orders = await trx("orders").where({ account_id: acc.id }).whereIn("status", OPEN).select("id");
+  const orders = await trx("orders").where({ account_id: acc.id }).whereIn("status", OPEN);
   if (!orders.length) return;
   await trx("order_lines").whereIn("order_id", orders.map((o) => o.id)).where({ remote_product_id: offer.remote_id })
     .update({ product_id: offer.product_id });
-  for (const o of await trx("orders").whereIn("id", orders.map((x) => x.id))) await recheckShort(trx, o);
+  for (const o of orders) await recheckShort(trx, o);
 }
 
 // ---------- історія ----------

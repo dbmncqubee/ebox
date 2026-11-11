@@ -195,7 +195,9 @@ export async function orderJson(o) {
   if (!["done", "canceled"].includes(o.status) && !o.bonus_customer_id) {
     const net = await db("networks").where({ id: o.network_id }).first();
     if (net?.bonus_enabled) {
-      const prods = new Map((await loadProducts(db, lines.filter((l) => l.product_id).map((l) => l.product_id))).map((p) => [p.id, p]));
+      // для бонусів потрібні лише правила товару (bonus_*) — без повного завантаження товарів
+      const ids = lines.filter((l) => l.product_id).map((l) => l.product_id);
+      const prods = new Map((ids.length ? await db("products").whereIn("id", ids).select("id", "bonus_mode", "bonus_value", "bonus_when") : []).map((p) => [p.id, p]));
       expected = bonuses.compute(net, lines.map((l) => ({ product: prods.get(l.product_id) || null, sum: l.sum, qty: l.qty })), goods(o));
     }
   }

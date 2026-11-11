@@ -68,7 +68,6 @@ export class Store {
       .map((w) => ({ ...w, is_store: bool(w.is_store) }));
     s.netStores = await trx("stores").select("id", "name", "address", "created_at").where({ network_id: row.network_id }).orderBy("created_at").orderBy("id");
     const links = await trx("store_warehouses").whereIn("warehouse_id", s.netWarehouses.map((w) => w.id));
-    s.links = links;
     for (const w of s.netWarehouses) w.store_ids = links.filter((l) => l.warehouse_id === w.id).map((l) => l.store_id);
     const mine = new Set(links.filter((l) => l.store_id === row.id).map((l) => l.warehouse_id));
     s.warehouses = s.netWarehouses.filter((w) => mine.has(w.id));
@@ -85,7 +84,6 @@ export class Store {
   }
   get warehouseIds() { return this.warehouses.map((w) => w.id); }
   get primaryWarehouse() { return this.warehouses.find((w) => w.is_store) || this.warehouses[0] || null; }
-  get extraWarehouses() { return this.warehouses.filter((w) => !w.is_store); }
   get isChain() { return this.netStores.length > 1; }
   warehouse(whId) {
     return this.netWarehouses.find((w) => w.id === Number(whId)) || this.primaryWarehouse;
@@ -136,12 +134,11 @@ async function hydrate(trx, rows) {
   const stocks = groupBy(await inChunks(ids, (c) => trx("stock").whereIn("product_id", c)));
   const recipeRows = await inChunks(ids, (c) => trx("recipe_items").whereIn("product_id", c).orderBy("position").orderBy("id"));
   const recipe = groupBy(recipeRows);
-  const photos = new Map((await inChunks(ids, (c) => trx("product_photos").select("product_id").count({ n: "id" }).whereIn("product_id", c).groupBy("product_id")))
-    .map((x) => [x.product_id, Number(x.n)]));
-  // перше фото товару — для вигляду «Картки»
-  const firstPhoto = new Map();
+  // фото товару — одним запитом: скільки їх і перше (мініатюра в таблиці)
+  const photos = new Map(), firstPhoto = new Map();
   for (const ph of await inChunks(ids, (c) => trx("product_photos").whereIn("product_id", c).orderBy("order").orderBy("id").select("product_id", "filename"))) {
     if (!firstPhoto.has(ph.product_id)) firstPhoto.set(ph.product_id, ph.filename);
+    photos.set(ph.product_id, (photos.get(ph.product_id) || 0) + 1);
   }
   // варіант без своїх фото показує фото моделі (див. lib/variantPhotos.js): id товару → {від кого, файл, скільки фото}
   const inherited = new Map();
@@ -294,16 +291,17 @@ export function cartData(p, store) {
   };
 }
 function labelData(p, store) {
+  const promo = promoPrice(p, store);
   return {
     id: p.id, name: p.name, sku: p.sku, unit: unitLabel(p.unit), unit_key: p.unit,
     // ваговий товар: ціна за кг (г) і код на вагах — для етикетки з вагою
     weighed: WEIGHT_UNITS.has(p.unit) && !p.is_recipe, plu: p.plu || null,
-    price: sellPrice(p, store).toFixed(2),
-    old_price: promoPrice(p, store) !== null ? priceUah(p, store).toFixed(2) : null,
+    price: (promo ?? priceUah(p, store)).toFixed(2),
+    old_price: promo !== null ? priceUah(p, store).toFixed(2) : null,
     // решта даних товару — для будь-якого елемента етикетки (порожнє поле на етикетці не друкується)
     code: p.code || "", uktzed: p.uktzed || "", description: (p.description || "").trim(),
     category: p.category_name || "", supplier: p.supplier?.name || "", params: paramsOf(p),
-    promo_to: promoPrice(p, store) !== null && p.promo_to ? day(p.promo_to).split("-").reverse().join(".") : "",
+    promo_to: promo !== null && p.promo_to ? day(p.promo_to).split("-").reverse().join(".") : "",
     bc: `/api/stores/${store.id}/barcode/${encodeURIComponent(p.sku)}.png`,
     modules: barcodeModules(p.sku),
   };
@@ -348,6 +346,8 @@ export function productRow(p, store, user, wh, whView) {
   }
   const money = (amount, cur) => ({ uah: formatMoney(toUah(amount, cur, store.rate)), orig: cur !== "UAH" ? formatMoney(amount, cur) : null });
   const promo = promoPrice(p, store);
+  // акція лише на додаткову ціну (майданчики): у магазині її немає — показуємо рядочком під ціною
+  const marketPromo = promoScope(p) === "market" ? promoPrice(p, store, "market") : null;
   const row = {
     id: p.id, number: p.number, sku: p.sku, code: p.code || "", uktzed: p.uktzed || "", plu: p.plu ? Number(p.plu) : null, name: p.name, is_recipe: p.is_recipe, excise: !!p.excise, unit: p.unit, unit_label: unitLabel(p.unit),
     qty: num(qty), qty_positive: isService(p) || qty.gt(0), service: isService(p), low, min: min !== null ? num(min) : null,
@@ -355,9 +355,7 @@ export function productRow(p, store, user, wh, whView) {
     // основна ціна (за нею продає магазин); додаткова (для майданчиків) — окремо
     sale: money(p.sale_price, p.sale_currency),
     market: hasMarket(p) ? money(p.market_price, p.market_currency) : null,
-    // акція лише на додаткову ціну (майданчики): у магазині її немає — показуємо рядочком під ціною
-    market_promo: promoScope(p) === "market" && promoPrice(p, store, "market") !== null
-      ? { price: formatMoney(promoPrice(p, store, "market")), badge: promoBadge(p, store, "market") } : null,
+    market_promo: marketPromo !== null ? { price: formatMoney(marketPromo), badge: promoBadge(p, store, "market") } : null,
     promo: promo !== null ? { price: formatMoney(promo), badge: promoBadge(p, store), until: day(p.promo_to) } : null,
     description: (p.description || "").trim() ? p.description : "",
     photo_count: p.photo_count, photo: p.photo, photo_from: p.photo_from || null, category_id: p.category_id || null, extra_categories: p.extra_categories || [], params: paramsOf(p),

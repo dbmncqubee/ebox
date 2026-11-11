@@ -75,10 +75,10 @@ app.use((req, res, next) => {
 
 app.use(loadUser);
 
-// Захист від підробки запитів: зміни даних — лише з нашої сторінки (заголовок X-Requested-With чужий сайт не надішле).
-// Публічне API (/api/v1) — за ключем у заголовку, а не cookie: підробка запиту там неможлива, перевірка не потрібна.
 // збірка сайту (час створення index.html): змінилась після оновлення — відкриті сторінки перезавантажуються самі (web/src/lib/build.js)
 const BUILD = (() => { try { return String(Math.round(fs.statSync(path.join(config.PUBLIC_DIR, "index.html")).mtimeMs)); } catch { return ""; } })();
+// Захист від підробки запитів: зміни даних — лише з нашої сторінки (заголовок X-Requested-With чужий сайт не надішле).
+// Публічне API (/api/v1) — за ключем у заголовку, а не cookie: підробка запиту там неможлива, перевірка не потрібна.
 app.use("/api", (req, res, next) => {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method) || req.path.startsWith("/v1/")) return next();
   if (req.get("x-requested-with") !== "fetch") return res.status(403).json({ ok: false, error: t("err.forbidden") });
@@ -99,9 +99,9 @@ app.use("/api/auth", authRoutes);
 app.get("/api/me", async (req, res) => {
   if (!req.user) return res.json({ ok: true, user: null, theme: THEMES.includes(req.cookies.theme) ? req.cookies.theme : "auto" });
   const u = req.user;
-  const ro = await readonlyStoreIds(u);
-  const owned = (await db("stores").where({ owner_id: u.id }).select("id")).map((s) => s.id);
-  res.json({ ok: true, user: publicUser(u), theme: u.theme, billing: await myState(u), readonly: ro, owned });
+  // незалежні запити — разом
+  const [ro, owned, billing] = await Promise.all([readonlyStoreIds(u), db("stores").where({ owner_id: u.id }).select("id"), myState(u)]);
+  res.json({ ok: true, user: publicUser(u), theme: u.theme, billing, readonly: ro, owned: owned.map((s) => s.id) });
 });
 
 app.post("/api/settings", async (req, res) => {

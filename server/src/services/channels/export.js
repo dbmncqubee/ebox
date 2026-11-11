@@ -331,7 +331,6 @@ export async function catalogRows(acc, productIds) {
   const products = await loadProducts(db, productIds);
   const order = new Map(productIds.map((id, i) => [id, i]));
   products.sort((a, b) => order.get(a.id) - order.get(b.id));
-  const rows = new Map((await db("channel_exports").where({ account_id: acc.id }).whereIn("product_id", productIds.length ? productIds : [0])).map((r) => [r.product_id, r]));
   const items = new Map((await exportItems(acc, db, { onlyIds: productIds })).map((it) => [it.product.id, it]));
   const offers = new Map();
   for (const o of await db("channel_offers").where({ account_id: acc.id, gone: false }).whereIn("product_id", productIds.length ? productIds : [0])) {
@@ -342,7 +341,7 @@ export async function catalogRows(acc, productIds) {
   // останній імпорт завершився понад LOST тому, і зараз нічого не імпортується — чого Prom не створив, того вже не буде
   const lost = !acc.import_id && !!acc.import_done_at && Date.now() - parseSql(acc.import_done_at) > LOST();
   return products.map((p) => {
-    const r = rows.get(p.id), it = items.get(p.id), o = offers.get(p.id);
+    const it = items.get(p.id), r = it?.row, o = offers.get(p.id);
     const { qty, price } = qtyPrice(ctx, p);
     // стан на Prom: sent — уже на Prom; processing — відправлено, Prom ще створює; queued — чекає відправлення;
     // missing — імпорт давно завершився, а товару на Prom немає (Prom його не створив — причина у відповіді Prom);

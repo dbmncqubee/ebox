@@ -123,7 +123,6 @@ export class Prom {
       .filter((g) => g.name);
   }
 
-  // Видалити товари (status = deleted). Чого Prom не видалив — приховуємо: «немає в наявності», залишок 0.
   // Чи є товар на Prom насправді (не видалений): 404 або «deleted» — немає
   async exists(id) {
     try {
@@ -135,6 +134,7 @@ export class Prom {
       throw e;
     }
   }
+  // Видалити товари (status = deleted). Чого Prom не видалив — приховуємо: «немає в наявності», залишок 0.
   async deleteProducts(ids) {
     const all = ids.map(String);
     let failed = all;

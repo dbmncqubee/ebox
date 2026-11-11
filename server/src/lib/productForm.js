@@ -9,10 +9,10 @@ import { UNITS, WHOLE_UNITS, DEFAULT_UNIT } from "../../../shared/data.js";
 import { normUktzed, validUktzed, exciseLookup, needsStamps, UKTZED_DICT } from "./excise.js";
 import { WEIGHT_UNITS, MAX_PLU, scaleCfg } from "../../../shared/scale.js";
 import { categoryIdOf, setExtraCategories } from "../services/categories.js";
-
-const MAX_EXTRA_CATEGORIES = 10;
 import { parseParams } from "./params.js";
 import { VAT_RATES } from "../../../shared/vat.js";
+
+const MAX_EXTRA_CATEGORIES = 10;
 
 export const skuFor = (number) => String(config.SKU_BASE + BigInt(number));
 

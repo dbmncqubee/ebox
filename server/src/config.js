@@ -22,7 +22,6 @@ const env = (k, d = "") => (process.env[k] ?? "") || d;
 const flag = (k, d) => (process.env[k] ?? d) === "1";
 
 export const config = {
-  APP_NAME: env("APP_NAME", "EBox"),
   PORT: Number(env("PORT", "5000")),
   HOST: env("HOST", "0.0.0.0"),
   SECRET_KEY: env("SECRET_KEY", "dev-change-me"),

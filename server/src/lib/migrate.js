@@ -248,7 +248,7 @@ const numbering = (row) => {
 };
 
 // ---------------- Дані з таблиці ----------------
-// → { items, skipped: {groups, totals, no_phone, dup}, errors: [{row, error}], warnings: {unit} }
+// → { items, skipped: {groups, totals, no_phone, dup, empty}, errors: [{row, error}], warnings: {unit, barcode, uktzed} }
 export function extract(rows, header, map, kind) {
   const out = { items: [], skipped: { groups: 0, totals: 0, no_phone: 0, dup: 0, empty: 0 }, errors: [], warnings: { unit: 0, barcode: 0, uktzed: 0 } };
   const has = (f) => map[f] !== undefined && map[f] !== null && map[f] !== "";

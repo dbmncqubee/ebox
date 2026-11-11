@@ -6,7 +6,7 @@
 import { db, insert, nowSql, bool } from "../../db.js";
 import iconv from "iconv-lite";
 import { D, ZERO, cents } from "../../lib/money.js";
-import { t } from "../../lib/i18n.js";
+import { t, unitLabel } from "../../lib/i18n.js";
 import { kyiv, kyivDate, kyivToday } from "../../lib/time.js";
 import { normalizePerms, PERMISSIONS } from "../../../../shared/data.js";
 import { receiptFromRow } from "../../lib/receipts.js";
@@ -463,7 +463,7 @@ export class Prro {
       const price = withDiscounts ? D(it.original_price || it.price) : D(it.price);
       // знижка = вартість до знижки − фактична сума рядка (точно до копійки)
       const discount = cents(price.times(qty)).minus(D(it.sum));
-      return { code: it.sku || String(it.product_id ?? ""), name: it.name, unit: t("unit." + (it.unit || "pcs")), qty, price,
+      return { code: it.sku || String(it.product_id ?? ""), name: it.name, unit: unitLabel(it.unit || "pcs"), qty, price,
         discount: discount.gt(0) ? discount : ZERO, uktzed: it.uktzed || "", excise: it.excise || [], rexcise: !!it.rexcise, vat: it.vat || "" };
     });
   }

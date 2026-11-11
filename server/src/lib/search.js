@@ -69,8 +69,9 @@ export async function skuMatch(networkId, q, trx = db) {
     .map((v) => norm(v).replace(/ /g, "")).filter(Boolean));
   for (const v of [...variants]) { const twin = upcTwin(v); if (twin) variants.add(twin); }
   if (!variants.size) return null;
-  for (const r of await index(networkId, trx)) if (r.sku && variants.has(r.sku)) return r.id;
+  const rows = await index(networkId, trx);
+  for (const r of rows) if (r.sku && variants.has(r.sku)) return r.id;
   // код товару (свій), набраний чи відсканований повністю
-  for (const r of await index(networkId, trx)) if (r.code && variants.has(r.code)) return r.id;
+  for (const r of rows) if (r.code && variants.has(r.code)) return r.id;
   return null;
 }
