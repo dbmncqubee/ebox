@@ -5,7 +5,6 @@
 // Робочі столи: до 6 кошиків одночасно (кілька покупців — у кожного свій стіл). «+» угорі вікна — новий стіл;
 // товари зі сторінки йдуть на обраний стіл; після продажу стіл лишається, лише порожніє.
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { api } from "../../../lib/api.js";
 import { t } from "../../../lib/i18n.js";
 import { money, num, phoneDigits, phoneText, round2 } from "../../../lib/format.js";
@@ -34,8 +33,8 @@ const lineKey = (l) => (l.label ? `${l.id}:${l.label}` : l.wkey ? `${l.id}:${l.w
 
 // catalog — Map(id → дані товару для кошика) зі сторінки; desk — каса цього ПК (лише програма для ПК)
 // onCount(n) — скільки рядків у кошику (кнопка з візком: число, порожній — не відкривається)
-const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVersion, open, onClose, onSold, onCount, desk, inline = false, payLocked = false, desksTarget = null }, ref) {
-  const { toast } = useApp();
+const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVersion, open, onClose, onSold, onCount, desk, inline = false, payLocked = false }, ref) {
+  const { toast, confirm, closeConfirm } = useApp();
   const storeId = ctx.store.id;
   const OLD_KEY = `ebox-lite:cart:u${user.id}:s${storeId}`, KEY = `ebox-lite:desks:u${user.id}:s${storeId}`;
   const canDiscount = !!ctx.can.sell_discount, canBonusSpend = !!ctx.can.bonus_spend;
@@ -425,10 +424,14 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
       <WeightModal target={weigh && catalog.get(weigh.id) ? { p: catalog.get(weigh.id), qty: weigh.key ? lines.find((l) => lineKey(l) === weigh.key)?.qty : null } : null}
         onClose={() => setWeigh(null)} onDone={onWeighed} />
       <Modal inline={inline} open={inline || (open && !hold)} onClose={onClose} id="cart-modal" className={`modal--cart cart${inline ? " cart--inline" : ""}`} footer={narrow && lines.length > 0 ? payBtn : null} footerClass="cart__dock"
-        title={<>{t("cart.title")} <span className="chip nums">{lines.length}</span></>}
+        title={<>{t("cart.title")} <span className="chip nums">{lines.length}</span>
+          {inline && <DeskMenu list={desks.list.map((d) => ({ n: d.n, count: deskCount(d) }))} active={active} busy={busy}
+            onPick={goDesk} onAdd={addDesk} canAdd={desks.list.length < MAX_DESKS}
+            onDrop={(n, cnt) => (cnt ? confirm({ title: t("desk.remove"), text: t("desk.remove_full", { n, count: cnt }), okLabel: t("desk.remove"), icon: "delete",
+              onOk: () => { closeConfirm(); dropDesk(n); } }) : dropDesk(n))} />}</>}
         headerActions={<button type="button" className="btn btn--text" disabled={!lines.length || busy} onClick={clearDesk}>{t("cart.clear")}</button>}>
-        {/* робочі столи — по центру між шапкою й колонками; «+» — ще один стіл (до 6). «Продаж» на ПК — у верхній панелі над чеком */}
-        {(() => { const bar = (
+        {/* робочі столи — по центру між шапкою й колонками; «+» — ще один стіл (до 6). «Продаж» на ПК — випадним списком у шапці */}
+        {!inline && (
         <div className="desks" role="group" aria-label={t("desk.bar")}>
           {desks.list.map((d) => {
             const on = d.n === active, cnt = deskCount(d);
@@ -452,7 +455,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
               <span className="ms">add</span></button>
           )}
         </div>
-        ); return desksTarget ? createPortal(bar, desksTarget) : bar; })()}
+        )}
         <div className="cart__grid">
           <div className="cart__items">
             {!lines.length && (
@@ -559,4 +562,50 @@ function CartBadge({ bump }) {
     el.classList.remove("is-bump"); void el.offsetWidth; el.classList.add("is-bump");
   }, [bump]);
   return null;
+}
+
+// Стіл — випадним списком у шапці чека (ПК, «Продаж»): поточний на кнопці; у списку — усі столи з кількістю позицій,
+// «×» — видалити стіл (з товарами — з підтвердженням; останній не видаляється), унизу — «Новий стіл»
+function DeskMenu({ list, active, busy, canAdd, onPick, onAdd, onDrop }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const out = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", out); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", out); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const cur = list.find((d) => d.n === active);
+  const many = list.length > 1;
+  return (
+    <span className="desk-pick" ref={box}>
+      <button type="button" className={`btn desk-pick__btn${open ? " is-open" : ""}`} aria-haspopup="menu" aria-expanded={open} disabled={busy}
+        title={t("desk.pick")} onClick={() => setOpen(!open)}>
+        <span className="ms">{cur?.count ? "shopping_basket" : "person"}</span>{t("desk.word")} {active}
+        <span className="ms desk-pick__chev">{open ? "expand_less" : "expand_more"}</span>
+      </button>
+      {open && (
+        <span className="desk-pick__menu popover" role="menu" aria-label={t("desk.bar")}>
+          {list.map((d) => (
+            <span key={d.n} className={`desk-pick__row${d.n === active ? " is-current" : ""}`}>
+              <button type="button" role="menuitemradio" aria-checked={d.n === active} className="desk-pick__item" data-desk={d.n}
+                onClick={() => { setOpen(false); onPick(d.n); }}>
+                <span className="ms">{d.count ? "shopping_basket" : "person"}</span>{t("desk.word")} {d.n}
+                {d.count > 0 && <span className="desks__count">{d.count}</span>}
+              </button>
+              {many && (
+                <button type="button" className="icon-btn desk-pick__del" title={t("desk.remove")} aria-label={`${t("desk.remove")} ${d.n}`}
+                  onClick={() => { setOpen(false); onDrop(d.n, d.count); }}><span className="ms">close</span></button>
+              )}
+            </span>
+          ))}
+          {canAdd && (
+            <button type="button" role="menuitem" className="desk-pick__item desk-pick__add" data-desk-add onClick={() => { setOpen(false); onAdd(); }}>
+              <span className="ms">add</span>{t("desk.new")}</button>
+          )}
+        </span>
+      )}
+    </span>
+  );
 }

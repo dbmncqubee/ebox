@@ -169,9 +169,9 @@
     grid-template-rows: auto auto minmax(0, 1fr);
     @variant xl { grid-template-columns: minmax(0, 1fr) minmax(0, 32rem); }
     & > .billing-bar { grid-column: 1 / -1; grid-row: 1; }
-    & > .toolbar-sticky { grid-column: 1 / -1; grid-row: 2; }
+    & > .toolbar-sticky { grid-column: 1; grid-row: 2; }
     & > .sale > .page-scroll { grid-column: 1; grid-row: 3; min-height: 0; }
-    & > .sale > .modal-inline { grid-column: 2; grid-row: 3; padding-top: 0; }
+    & > .sale > .modal-inline { grid-column: 2; grid-row: 2 / 4; }
     /* таблиця гортається сама (у своїй картці), сторінці гортатися нічим */
     & > .sale > .page-scroll { overflow: hidden; }
   }
@@ -189,7 +189,20 @@
   /* «Оплатити» — частина чека (без окремої панелі), прилипає до низу колонки, коли чек довгий */
   .cart--inline .cart__pay { @apply sticky bottom-0 z-10 -mx-(--pad) -mb-(--pad) px-(--pad) pt-2 pb-(--pad); background-color: inherit; }
   .cart--inline .desks { @apply mx-0; }
-  /* столи у верхній панелі «Продажу» — над чеком, на його ширину */
-  .ptoolbar__desks { @apply flex min-w-0 items-center; grid-area: desks; & > .desks { @apply mx-0 w-full; } }
+  /* стіл — випадним списком у шапці чека (поруч із «Кошик»): обрати, новий, видалити */
+  .desk-pick { @apply relative; }
+  .desk-pick__btn { @apply h-9 gap-x-1.5 rounded-lg px-2.5 text-sm font-medium; &.is-open { @apply bg-gray-100 dark:bg-white/10; } & > .ms:first-child { @apply text-lg fg-accent; } }
+  .desk-pick__chev { @apply text-lg fg-muted; }
+  .desk-pick__menu { @apply absolute top-full left-0 z-50 mt-2 grid w-64 font-normal; }
+  .desk-pick__row { @apply relative flex items-center; &.is-current > .desk-pick__item { @apply nav-active; } }
+  .desk-pick__item {
+    @apply flex h-12 min-w-0 flex-1 cursor-pointer items-center gap-x-3 px-4 pr-12 text-left text-base fg hover-tint focus-visible:-outline-offset-2;
+    & > .ms { @apply ico; } & > .desks__count { @apply ml-auto; }
+  }
+  .desk-pick__add { @apply border-t pr-4 edge fg-accent; & > .ms { @apply fg-accent; } }
+  /* видалити стіл — кнопка в рядку без власного фону: підсвічується весь рядок */
+  .desk-pick__row > .desk-pick__del { @apply absolute right-2 bg-transparent text-gray-400 dark:bg-transparent dark:text-gray-500; }
+  .desk-pick__row > .desk-pick__del:hover { @apply bg-transparent text-red-600 dark:bg-transparent dark:text-red-400; }
+  .desk-pick__row:hover > .desk-pick__item:not(.is-current *) { @apply bg-gray-900/[0.06] dark:bg-white/5; }
 
 }
