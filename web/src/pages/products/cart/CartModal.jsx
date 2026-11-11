@@ -33,7 +33,7 @@ const lineKey = (l) => (l.label ? `${l.id}:${l.label}` : l.wkey ? `${l.id}:${l.w
 
 // catalog — Map(id → дані товару для кошика) зі сторінки; desk — каса цього ПК (лише програма для ПК)
 // onCount(n) — скільки рядків у кошику (кнопка з візком: число, порожній — не відкривається)
-const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVersion, open, onClose, onSold, onCount, desk, inline = false }, ref) {
+const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVersion, open, onClose, onSold, onCount, desk, inline = false, payLocked = false }, ref) {
   const { toast } = useApp();
   const storeId = ctx.store.id;
   const OLD_KEY = `ebox-lite:cart:u${user.id}:s${storeId}`, KEY = `ebox-lite:desks:u${user.id}:s${storeId}`;
@@ -250,6 +250,8 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
     : cashDiff !== null && cashDiff < 0 ? [t("pay.need_cash"), "#cart-cash"] : null;
   const [nudge, setNudge] = useState(false);
   const tryPay = () => {
+    // зміну не відкрито (чи вона на іншому пристрої) — товари в чеку лишаються, провести продаж не можна
+    if (payLocked) { toast(t("cart.pay_locked"), "error"); return; }
     if (ready) { checkout(); return; }
     if (!missing) return;
     toast(missing[0], "error");
@@ -339,8 +341,9 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
   // кошик праворуч на «Продажі» (inline) — завжди видно; «Оплатити» внизу колонки
   const narrow = useNarrow() && !inline;
   const payBtn = (
-    <button type="button" className="btn btn--primary btn--block cart__pay-btn" disabled={!lines.length || busy} aria-busy={busy || undefined} onClick={tryPay}>
-      <span className="ms">check_circle</span>{t("cart.pay")}<span className="cart__pay-sum">{money(due)}</span></button>
+    <button type="button" className="btn btn--primary btn--block cart__pay-btn" disabled={!lines.length || busy || payLocked} aria-busy={busy || undefined}
+      title={payLocked ? t("cart.pay_locked") : undefined} onClick={tryPay}>
+      <span className="ms">{payLocked ? "lock" : "check_circle"}</span>{t(payLocked ? "cart.pay_locked_btn" : "cart.pay")}<span className="cart__pay-sum">{money(due)}</span></button>
   );
   const showBonus = canBonusSpend && known && bonusCfg.enabled && balance > 0;
   return (

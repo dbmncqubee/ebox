@@ -89,7 +89,7 @@ export default function Products({ mode = "catalog" }) {
   // кошик — лише на «Продажі»; у каталозі товар у чек не додають (кнопки з візком у рядку немає)
   const canSell = sale && !!ctx.can.sell && !whParam;
   const canAdd = !!ctx.can.product_add, canCost = !!ctx.can.see_cost;
-  // без зміни, зміна понад добу або відкрита на іншому пристрої — продавати не можна
+  // без зміни, зміна понад добу або відкрита на іншому пристрої — провести продаж не можна (товари в чек додавати можна)
   const sellLocked = ctx.prro.mode !== "off" && (!ctx.prro.shift || ctx.prro.shift.stale || shiftAway(ctx.prro.shift));
   // зміна: ПК — у бічній панелі (app/ShiftNav.jsx), телефон — у панелі каси внизу (app/CashDock.jsx)
   const prroOn = canSell && ctx.prro.mode !== "off";
@@ -184,7 +184,6 @@ export default function Products({ mode = "catalog" }) {
       const r = j.rows.find((x) => x.id === j.scale.id);
       if (!r) return { ok: false, alert: true, text: t("scan.not_found", { code: value }) };
       if (!canSell) return { ok: true, text: t("scan.found", { name: r.name }) };
-      if (sellLocked) { toast(t("prro.bar_closed"), "error"); return { ok: false, alert: true, text: t("prro.bar_closed") }; }
       if (!r.qty_positive) { toast(`${r.name}: ${t("cart.out_of_stock")}`, "error"); return { ok: false, alert: true, text: `${r.name}: ${t("cart.out_of_stock")}` }; }
       if (cart.current?.addLabel(j.scale)) {
         const text = t("scale.added", { name: j.scale.name, qty: fmtQty(j.scale.qty), unit: j.scale.unit });
@@ -226,7 +225,6 @@ export default function Products({ mode = "catalog" }) {
   const addToCart = (r) => {
     if (!canSell) return { ok: true, text: t("scan.found", { name: r.name }) };
     const fail = (text) => { toast(text, "error"); return { ok: false, alert: true, text }; };
-    if (sellLocked) return fail(t("prro.bar_closed"));
     if (!r.qty_positive) return fail(`${r.name}: ${t("cart.out_of_stock")}`);
     // алкоголь — лише в дозволені години (налаштування магазину → «Податки»)
     if (r.cart?.alcohol && !alcoholNow(ctx.store.alc)) return fail(t("excise.err_alc_hours", ctx.store.alc));
@@ -293,7 +291,7 @@ export default function Products({ mode = "catalog" }) {
           {/* пошук і поруч фільтри — одним блоком по центру панелі */}
           <div className="ptoolbar__search">
             <SearchBox inputRef={search} onEnter={onEnter} onEscape={onEscape} onScan={onEnter} className="ptoolbar__find"
-              scanExtra={canSell && !sellLocked && cartInfo.n > 0 ? (close) => (
+              scanExtra={canSell && cartInfo.n > 0 ? (close) => (
                 // сканер камерою: у чеку вже є товари — «До оплати» прямо звідси (закриває камеру й відкриває кошик)
                 <div className="scan-pay">
                   <button type="button" className="sell-bar__main is-primary" data-modal-open="cart-modal" onClick={() => { close(); setCartOpen(true); }}>
@@ -316,16 +314,16 @@ export default function Products({ mode = "catalog" }) {
               // Відкривається завжди, навіть порожній (там — столи й підказка, як додати товар). Стрілка поруч —
               // список столів: вибрати інший, не відкриваючи кошик, або «Новий стіл»
               const { n, desk: dn } = cartInfo;
-              const why = sellLocked ? t("prro.bar_closed") : t("cart.show_desk", { n: dn });
+              const why = t("cart.show_desk", { n: dn });
               const btn = (
-                <button type="button" className="icon-btn cart-btn cart-btn--desk" data-modal-open="cart-modal" disabled={sellLocked}
+                <button type="button" className="icon-btn cart-btn cart-btn--desk" data-modal-open="cart-modal"
                   aria-label={why} title={why} onClick={() => setCartOpen(true)}>
                   <span className="ms">shopping_cart</span>
                   <span className="cart-btn__desk" aria-hidden="true">{t("desk.word")} {dn}</span>
                   {n > 0 && <span className="cart-btn__badge" data-cart-badge>{n > 99 ? "99+" : n}</span>}
                 </button>
               );
-              return <DeskSwitch info={cartInfo} disabled={sellLocked} canOpen onOpen={() => setCartOpen(true)} onPick={(x) => cart.current?.goDesk(x)} onAdd={() => cart.current?.addDesk()}>{btn}</DeskSwitch>;
+              return <DeskSwitch info={cartInfo} canOpen onOpen={() => setCartOpen(true)} onPick={(x) => cart.current?.goDesk(x)} onAdd={() => cart.current?.addDesk()}>{btn}</DeskSwitch>;
             })()}
           </div>
         </div>
@@ -340,12 +338,12 @@ export default function Products({ mode = "catalog" }) {
           options={[{ value: "goods", icon: "inventory_2", label: t("pkind.goods") }, { value: "services", icon: "handyman", label: t("pkind.services") }]} />
         <FilterChips value={filters} cats={cats} onChange={applyFilters} />
         {/* список — окремий компонент: відкрити/сховати кошик чи інше вікно не перемальовує сотні рядків */}
-        <ProductList rows={rows} look={ctx.store.table} hasCodes={!!ctx.store.has_codes} canSell={canSell} catInfo={hasCats ? catInfo : null} catOn={cat} sellLocked={sellLocked} canCost={canCost}
+        <ProductList rows={rows} look={ctx.store.table} hasCodes={!!ctx.store.has_codes} canSell={canSell} catInfo={hasCats ? catInfo : null} catOn={cat} sellLocked={false} canCost={canCost}
           flash={flash} loaded={loaded} q={q || (filterCount(filters) ? "1" : "")} listKey={`${kind}|${q}|${JSON.stringify(filters)}`} hasNext={next != null} onMore={loadMore} act={act}
           sale={sale} />
       </div>
       {/* чек: на ПК — колонкою праворуч (завжди видно), на телефоні й планшеті — вікном (смуга каси внизу) */}
-      {canSell && <CartModal ref={cart} ctx={ctx} user={user} catalog={catalog} catalogVersion={catalogVersion} open={cartOpen && !sellLocked} inline={wide}
+      {canSell && <CartModal ref={cart} ctx={ctx} user={user} catalog={catalog} catalogVersion={catalogVersion} open={cartOpen} inline={wide} payLocked={sellLocked}
         onClose={() => setCartOpen(false)} onSold={onSold} onCount={setCartInfo} desk={desk} />}
       </div>
       {(canAdd || ctx.can.product_edit) && (
