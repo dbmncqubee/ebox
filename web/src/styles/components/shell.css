@@ -91,6 +91,11 @@
   /* рядок із шестернею «Налаштувати»: шестерня 40 усередині рядка 48 праворуч */
   .place-menu__row { @apply relative; & > .place-menu__item { @apply pr-12; } }
   .place-menu__gear { @apply absolute top-1 right-1 size-10 rounded-lg focus-visible:-outline-offset-2; & .ms { @apply text-xl; } }
+  /* кнопка в рядку списку — без власного фону: наведення на неї підсвічує весь рядок (як наведення на сам рядок),
+     сама кнопка лише міняє колір значка */
+  .place-menu__row > .place-menu__gear { @apply bg-transparent text-gray-400 dark:bg-transparent dark:text-gray-500; }
+  .place-menu__row > .place-menu__gear:hover { @apply bg-transparent text-gray-900 dark:bg-transparent dark:text-white; }
+  .place-menu__row:hover > .place-menu__item:not(.is-active) { @apply bg-gray-900/[0.06] dark:bg-white/5; }
   .place-menu__none { @apply px-3 py-2 text-sm fg-muted; }
   .place-menu--inline { @apply border-t p-2 edge; & .place-menu__list { @apply max-h-[min(24rem,45dvh)]; } }
 
