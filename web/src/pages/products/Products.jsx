@@ -107,7 +107,7 @@ export default function Products({ mode = "catalog" }) {
     list.forEach((r) => { if (r.cart) { catalog.set(r.id, toCart(r.cart)); changed = true; } });
     if (changed) setCatalogVersion((v) => v + 1);
   }, [catalog]);
-  const rowsUrl = (extra) => api.url(`/api/stores/${storeId}/products/rows`, { wh: whParam, kind: kindRef.current, ...(sale ? { instock: 1 } : {}), ...filtersRef.current, ...extra });
+  const rowsUrl = (extra) => api.url(`/api/stores/${storeId}/products/rows`, { wh: whParam, kind: whParam ? "goods" : kindRef.current, ...(sale ? { instock: 1 } : {}), ...filtersRef.current, ...extra });
 
   const load = useCallback(async (reset, extra = {}, query = qRef.current) => {
     if (!reset && (loading.current || nextRef.current == null)) return null;
@@ -335,9 +335,9 @@ export default function Products({ mode = "catalog" }) {
       <div className="page-scroll">
         {prroOn && <UnfiscalBar ctx={ctx} onChanged={reload} />}
         {/* без заголовка: де ми — видно в бічній панелі, таблиця починається одразу під панеллю кнопок */}
-        {/* як вкладки в «Замовленнях»: товари чи послуги */}
-        <Segmented name="products-kind" value={kind} onChange={pickKind} ariaLabel={t("pkind.title")} className="pkind"
-          options={[{ value: "goods", icon: "inventory_2", label: t("pkind.goods") }, { value: "services", icon: "handyman", label: t("pkind.services") }]} />
+        {/* як вкладки в «Замовленнях»: товари чи послуги. Склад — лише товари (послуг на складі не буває) */}
+        {!whParam && <Segmented name="products-kind" value={kind} onChange={pickKind} ariaLabel={t("pkind.title")} className="pkind"
+          options={[{ value: "goods", icon: "inventory_2", label: t("pkind.goods") }, { value: "services", icon: "handyman", label: t("pkind.services") }]} />}
         <FilterChips value={filters} cats={cats} onChange={applyFilters} />
         {/* список — окремий компонент: відкрити/сховати кошик чи інше вікно не перемальовує сотні рядків */}
         <ProductList rows={rows} look={ctx.store.table} sellNegative={!!ctx.store.sell_negative} hasCodes={!!ctx.store.has_codes} canSell={canSell} catInfo={hasCats ? catInfo : null} catOn={cat} sellLocked={false} canCost={canCost}

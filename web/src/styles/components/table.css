@@ -2,10 +2,10 @@
 @layer components {
   /* ---------- Статистика (Data display → Stats) ---------- */
   /* на телефоні — по два в ряд, щоб підсумки дня було видно одним екраном */
-  /* картка з тим самим заокругленням, що й таблиця під нею: клітинки — впритул, кути заокруглює лише сама картка */
-  .stats { @apply grid grid-cols-2 gap-px overflow-hidden rounded-(--radius-card) bg-gray-200/80 lg:grid-cols-4 dark:bg-white/[0.08]; }
+  /* кожен показник — окрема картка із заокругленням, як таблиця під ними; між картками — звичайний відступ (--pad) */
+  .stats { @apply grid grid-cols-2 gap-(--pad) lg:grid-cols-4; }
   /* показник: значок — у плашці */
-  .stat.card { @apply relative grid content-start gap-y-3 overflow-hidden rounded-none p-(--pad) shadow-none outline-none; }
+  .stat.card { @apply relative grid content-start gap-y-3 overflow-hidden rounded-(--radius-card) p-(--pad) shadow-none; }
   .stat__label { @apply flex items-center gap-x-3 truncate text-sm font-medium fg-muted;
     & .ms { @apply size-8 rounded-lg bg-clay-50 p-2 text-clay-600 dark:bg-clay-500/10 dark:text-clay-400; box-sizing: border-box; } }
   .stat__value { @apply truncate text-2xl font-semibold tracking-tight nums sm:text-3xl fg; }
@@ -32,21 +32,25 @@
   .dt__grid { @apply text-base; }
   .dt__head, .dt__row { @apply grid items-center; grid-template-columns: var(--dt-cols); }
   .dt__head {
-    @apply sticky top-0 z-10 bg-white text-sm font-medium fg-muted dark:bg-gray-800;
+    @apply sticky top-0 z-10 text-sm font-medium fg-muted; background-color: var(--dt-head-bg);
     /* рамка картки — справжня межа (border) таблиці: її не перекриває ні шапка, ні рядки під час прокрутки; шапка малює лише лінію знизу */
     height: var(--dt-head);
     box-shadow: inset 0 -1px 0 var(--dt-line);
     & > .dt-c { @apply truncate py-0; }
   }
-  .dt { --dt-line: var(--color-gray-200); --dt-frame: rgb(15 15 17 / 0.07); --dt-head: 3rem; --dt-btn: 3rem; container: dt / inline-size; }   /* шапка 48, кнопки рядка 48 — як усі кнопки; рядок від 56 */
-  [data-theme=dark] .dt { --dt-line: rgb(255 255 255 / 0.08); --dt-frame: rgb(255 255 255 / 0.08); }
+  .dt { --dt-head-bg: var(--color-white); --dt-line: var(--color-gray-200); --dt-frame: rgb(15 15 17 / 0.07); --dt-head: 3rem; --dt-btn: 3rem; container: dt / inline-size; }   /* шапка 48, кнопки рядка 48 — як усі кнопки; рядок від 56 */
+  [data-theme=dark] .dt { --dt-head-bg: var(--color-gray-800); --dt-line: rgb(255 255 255 / 0.08); --dt-frame: rgb(255 255 255 / 0.08); }
   /* є повзунок: шапка не заходить на його місце, тому лінію під нею до самого краю малює фон картки */
-  .dt[data-scroll]:not(.dt--flat) { background-image: linear-gradient(var(--dt-line), var(--dt-line)); background-repeat: no-repeat; background-size: 100% 1px; background-position: 0 calc(var(--dt-head) - 1px); }
+  .dt[data-scroll]:not(.dt--flat) { background-image: linear-gradient(var(--dt-line), var(--dt-line)), linear-gradient(var(--dt-head-bg), var(--dt-head-bg));
+    background-repeat: no-repeat; background-size: 100% 1px, 100% var(--dt-head); background-position: 0 calc(var(--dt-head) - 1px), 0 0; }
   .dt--nohead[data-scroll] { background-image: none; }
   /* прокрутка окремим шаром: браузер не перемальовує таблицю на кожен кадр */
   .dt:not(.dt--flat) { will-change: scroll-position; }
   /* таблицю прогорнули — під шапкою тінь: рядки йдуть ПІД неї, а не проглядають крізь неї */
-  .dt[data-scrolled] > * > .dt__head, .dt[data-scrolled] .dt__head { box-shadow: inset 0 -1px 0 var(--dt-line), 0 6px 10px -6px rgb(0 0 0 / 0.35); }
+  /* шапка таблиці-картки — суцільна до самої рамки: фон шапки ще на 2px угору й убоки (тінями без розмиття; їх обрізає картка), щоб
+     при дробовому масштабі екрана (125 %, 150 %) між рамкою й шапкою не лишалось щілини, крізь яку видно рядки */
+  .dt:not(.dt--flat) .dt__head { box-shadow: inset 0 -1px 0 var(--dt-line), 0 -2px 0 var(--dt-head-bg), -2px 0 0 var(--dt-head-bg), 2px 0 0 var(--dt-head-bg); }
+  .dt[data-scrolled]:not(.dt--flat) .dt__head { box-shadow: inset 0 -1px 0 var(--dt-line), 0 -2px 0 var(--dt-head-bg), -2px 0 0 var(--dt-head-bg), 2px 0 0 var(--dt-head-bg), 0 6px 10px -6px rgb(0 0 0 / 0.35); }
   /* шапка без власного заокруглення: кути обрізає сама картка — під ними нічого не проглядає */
   /* рамка таблиці-картки — border, а не обведення всередину: під час прокрутки рядки не заїжджають на неї */
   .dt.card { @apply outline-0; border: 1px solid var(--dt-frame); }

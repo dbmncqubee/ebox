@@ -100,7 +100,7 @@ export async function postStockDoc(store, user, body, { offline = false } = {}) 
   const raw = Array.isArray(body.lines) ? body.lines.slice(0, 1000) : [];
   if (!raw.length) return { error: t("doc.err_empty") };
   const ids = [...new Set(raw.map((l) => Number(l.id)))];
-  const products = new Map((await loadProducts(db, ids)).filter((p) => p.network_id === store.network_id && !p.is_recipe).map((p) => [p.id, p]));
+  const products = new Map((await loadProducts(db, ids)).filter((p) => p.network_id === store.network_id && !p.is_recipe && p.unit !== "service").map((p) => [p.id, p]));
   const lines = [];
   const dec = (v) => { const s = String(v ?? "").trim().replace(",", "."); return s === "" ? null : /^\d+(\.\d+)?$/.test(s) ? D(s) : D(NaN); };
   for (const [i, l] of raw.entries()) {

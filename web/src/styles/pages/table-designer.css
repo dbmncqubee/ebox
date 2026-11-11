@@ -15,8 +15,9 @@
   .tld__range-label { @apply shrink-0 text-sm fg-soft; }
   .tld__range-val { @apply w-14; }
   .tld__zoom { @apply flex items-center gap-1 text-xs fg-muted; & .ms { @apply text-base; } }
-  /* таблиця — як на сторінці «Товари»: без заокруглень і рамки, лінії згори й знизу; багато колонок — гортається вбік */
-  .tld__paper { @apply shrink-0 overflow-x-auto border-y edge bg-white dark:bg-gray-800;
+  /* таблиця — як на сторінці «Товари»: картка із заокругленими кутами й рамкою; багато колонок — гортається вбік */
+  .tld__paper { @apply shrink-0 overflow-x-auto rounded-(--radius-card) border bg-white dark:bg-gray-800; border-color: rgb(15 15 17 / 0.07);
+    [data-theme=dark] & { border-color: rgb(255 255 255 / 0.08); }
     & .dt { @apply mx-auto max-h-none rounded-none border-0; }
     & .dt__head { @apply rounded-none bg-white dark:bg-gray-800; }
     & .dt__row { @apply min-h-12; } }

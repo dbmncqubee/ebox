@@ -169,7 +169,7 @@ get("/products/cart", async (req, res) => {
 get("/products/find", async (req, res) => {
   const user = requireUser(req);
   const doc = !!req.query.doc;
-  const store = await getStore(req, { anyOf: doc ? ["stock_income", "stock_writeoff", "stock_inventory"] : ["product_add", "product_edit"] });
+  const store = await getStore(req, { anyOf: doc ? ["stock_income", "stock_transfer", "stock_writeoff", "stock_inventory"] : ["product_add", "product_edit"] });
   const wh = doc ? whOf(store, req) : null;
   const q = String(req.query.q || "");
   let list = req.query.ids ? parseIds(req.query.ids, 200) : (await findIds(store.network_id, q)).slice(0, 20);
@@ -179,10 +179,11 @@ get("/products/find", async (req, res) => {
   const items = await findItems(store, user, list, wh);
   res.json({ ok: true, items });
 });
-// Товари для пошуку й рядків документа (wh — склад документа: його залишок і ціни картки; без wh — залишок магазину)
+// Товари для пошуку й рядків документа (wh — склад документа: його залишок і ціни картки; без wh — залишок магазину).
+// Документ складу — лише товари: послуг (одиниця «посл») на складі не буває
 export async function findItems(store, user, list, wh = null) {
   const seeCost = store.can(user, "see_cost");
-  return (await productsByIds(db, store, list)).filter((p) => !p.is_recipe).map((p) => ({
+  return (await productsByIds(db, store, list)).filter((p) => !p.is_recipe && !(wh && p.unit === "service")).map((p) => ({
     id: p.id, name: p.name, sku: p.sku, code: p.code || "", unit: unitLabel(p.unit), whole: WHOLE_UNITS.has(p.unit), unit_code: p.unit,
     qty: num(wh ? qtyAt(p, wh.id) : qtyFor(p, store)),
     cost: seeCost ? toUah(p.purchase_price, p.purchase_currency, store.rate).toFixed(2) : null,
