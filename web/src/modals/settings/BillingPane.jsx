@@ -173,10 +173,11 @@ export function BillingPane() {
               <li key={pm.reference} className="log">
                 <span className="tile tile--sm"><span className="ms">{pm.kind === "renewal" ? "autorenew" : "credit_card"}</span></span>
                 <div className="log__body">
-                  <p className="log__text">{pm.kind === "verify" ? t("bill.verify_row") : planName(pm.plan_id)}{pm.stores ? ` (${t("bill.stores_x", { n: pm.stores })})` : ""} · {pm.amount} ₴
-                    <span className={`prro-status prro-status--${pm.status === "success" ? "done" : ["failure", "expired"].includes(pm.status) ? "error" : "sent"} ml-1`}>{t("bill.st_" + pm.status)}</span></p>
+                  <p className="log__text">{pm.kind === "verify" ? t("bill.verify_row") : planName(pm.plan_id)}{pm.stores ? ` (${t("bill.stores_x", { n: pm.stores })})` : ""} · {pm.amount} ₴</p>
                   <p className="log__meta">{pm.time} · {pm.reference}{pm.failure ? ` · ${pm.failure}` : ""}</p>
                 </div>
+                {/* стан платежу — позначкою праворуч, по центру рядка */}
+                <span className={`prro-status prro-status--${pm.status === "success" ? "done" : ["failure", "expired"].includes(pm.status) ? "error" : "sent"} log__status`}>{t("bill.st_" + pm.status)}</span>
               </li>
             ))}
           </ul>

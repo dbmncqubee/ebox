@@ -186,7 +186,8 @@
   /* заголовок із позначкою («Кошик 2») — позначка рівно по центру тексту */
   .modal__title:has(> .chip, > [class*="badge"]) { @apply flex items-center gap-x-2; }
   .modal__sub { @apply mt-0.5 text-sm fg-muted; }
-  .modal__body, .tabs__panel, .ret-form { @apply grid min-w-0 grid-cols-1 gap-6; }
+  /* блоки вікна й вкладок — через той самий відступ, що й від країв (--pad) */
+  .modal__body, .tabs__panel, .ret-form { @apply grid min-w-0 grid-cols-1 gap-(--pad); }
   /* область прокрутки вікна (Modal у ui/Modal.jsx): усе між шапкою й кнопками.
      Рядки — на всю висоту вмісту (auto-rows-max): інакше блок у рамці (overflow: hidden — список товарів документа, таблиця)
      стискався під висоту екрана й обрізався, а не гортався разом з вікном */
