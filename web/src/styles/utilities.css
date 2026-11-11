@@ -34,8 +34,11 @@
   @apply dark:focus-visible:outline-clay-500;
 }
 /* Бейдж — один розмір і форма для всіх позначок (статуси, ролі…) */
+/* позначка поруч із текстом (заголовок, назва, рядок) — по центру висоти тексту, а не по його нижній лінії:
+   у рядку тексту — vertical-align, у flex-рядку — align-self */
 @utility badge-base {
-  @apply inline-flex h-6 shrink-0 items-center gap-x-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap inset-ring;
+  @apply inline-flex h-6 shrink-0 items-center gap-x-1 self-center rounded-lg px-2 text-xs font-medium whitespace-nowrap inset-ring;
+  vertical-align: middle;
   & .ms { @apply size-4 text-base; }
 }
 /* Кольори позначок і плашок-іконок: однакові в усьому EBox */

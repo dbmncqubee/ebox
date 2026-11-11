@@ -131,6 +131,7 @@
   }
   .pref-row__body { @apply grid min-w-0 flex-1 gap-1; }
   .pref-row__title { @apply text-sm/6 font-medium break-words fg; }
+  .pref-row__title:has(> .chip, > [class*="badge"]) { @apply flex flex-wrap items-center gap-x-2; & > .chip { @apply ml-0; } }
   .pref-row__sub { @apply text-xs/5 break-words fg-muted; }
   /* список у рядку (принтер тощо) — ширший, щоб назва на кшталт «Принтер системи за замовчуванням» влазила повністю */
   .pref-row__suffix { @apply flex shrink-0 items-center gap-2; & > .combo { @apply w-80 max-w-full; } }
