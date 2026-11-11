@@ -59,6 +59,8 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
   const [hold, setHold] = useState(true);       // поки дані «невидимих» товарів вантажаться — кошик не перезаписуємо
   const [bump, setBump] = useState(0);
   const cashRef = useRef(null), mixRef = useRef(null), lookupTimer = useRef(null);
+  const busyRef = useRef(false);
+  busyRef.current = busy;                         // під час оплати кошик з інших пристроїв не підміняємо
 
   // Товари кошика, чиїх рядків ще немає на сторінці, — дані з сервера (а не викидаємо з кошика)
   useEffect(() => {
@@ -77,6 +79,68 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
     local.setJson(KEY, { active, list: desks.list.map((d) => ({ n: d.n, cart: keep(d.cart) })) });
     local.set(OLD_KEY, null);
   }, [desks, hold, catalogVersion, KEY]); // eslint-disable-line
+
+  // Кошик — один на всіх пристроях цього користувача (сервер: routes/stores/cartSync.js): додали товар на телефоні — він
+  // одразу в кошику на ПК, де й оплачують (картка — через термінал каси). Свою зміну надсилаємо за 0,3 с; чужу забираємо
+  // раз на 2,5 с (і щойно сторінку знову видно). Обидва пристрої змінили одночасно — лишається та, що встигла першою.
+  const syncRef = useRef({ version: 0, sent: "", ready: false, pending: false, timer: null });
+  const syncUrl = `/api/stores/${storeId}/cart-sync`;
+  const snapshot = (D) => JSON.stringify({ active: D.active, list: D.list.map((d) => ({ n: d.n, cart: d.cart })) });
+  const adopt = useCallback(async (data) => {
+    const list = Array.isArray(data?.list) ? data.list.filter((d) => d && Number.isInteger(d.n) && Array.isArray(d.cart)) : null;
+    if (!list) return;
+    const ids = [...new Set(list.flatMap((d) => d.cart.map((l) => l.id)))].filter((id) => !catalog.has(id));
+    if (ids.length) {
+      const d = await api.get(`/api/stores/${storeId}/products/cart?ids=${ids.join(",")}`);
+      (d.items || []).forEach((it) => catalog.set(it.id, { ...it, price: parseFloat(it.price), stock: parseFloat(it.stock) }));
+    }
+    const next = list.length ? { active: list.some((d) => d.n === data.active) ? data.active : list[0].n, list } : { active: 1, list: [{ n: 1, cart: [] }] };
+    syncRef.current.sent = snapshot(next);         // це вже на сервері — назад не надсилаємо
+    setDesks(next);
+  }, [catalog, storeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const push = useCallback(async (payload) => {
+    const s = syncRef.current;
+    s.pending = true;
+    const r = await api.post(syncUrl, { data: JSON.parse(payload), version: s.version });
+    s.pending = false;
+    if (r.ok) { s.version = r.version; s.sent = payload; }
+    else if (r.conflict) { s.version = r.version; if (r.data) await adopt(r.data); }
+  }, [syncUrl, adopt]);
+  // своя зміна → на сервер
+  useEffect(() => {
+    const s = syncRef.current;
+    if (hold || !s.ready) return undefined;
+    const payload = snapshot(desks);
+    if (payload === s.sent) return undefined;
+    s.pending = true;
+    clearTimeout(s.timer);
+    s.timer = setTimeout(() => push(payload), 300);
+    return undefined;
+  }, [desks, hold, push]); // eslint-disable-line react-hooks/exhaustive-deps
+  // чужа зміна (інший пристрій) → сюди; уперше — що на сервері (немає — надсилаємо свій кошик)
+  useEffect(() => {
+    if (hold) return undefined;
+    let stop = false;
+    const tick = async () => {
+      const s = syncRef.current;
+      if (stop || document.hidden || s.pending || busyRef.current) return;
+      const r = await api.get(syncUrl);
+      if (stop || !r.ok || s.pending) return;
+      if (!s.ready) {
+        s.ready = true;
+        s.version = r.version || 0;
+        if (r.version && r.data) await adopt(r.data);
+        else setDesks((D) => ({ ...D }));             // сервер порожній — наш кошик піде туди
+        return;
+      }
+      if (r.version > s.version) { s.version = r.version; if (r.data) await adopt(r.data); }
+    };
+    tick();
+    const id = setInterval(tick, 2500);
+    const onShow = () => { if (!document.hidden) tick(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => { stop = true; clearInterval(id); document.removeEventListener("visibilitychange", onShow); };
+  }, [hold, syncUrl, adopt]);
   // скільки кожного товару вже лежить на інших столах — разом не більше залишку
   const others = useMemo(() => {
     const m = new Map();

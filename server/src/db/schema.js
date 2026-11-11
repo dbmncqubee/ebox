@@ -745,6 +745,16 @@ T.order_events = (t) => {
 
 // Порядок має значення (зовнішні ключі)
 // Завдання друку з телефона / ноутбука на принтер каси (ПК з програмою EBox у тій самій мережі)
+// Кошик користувача в магазині — спільний для всіх його пристроїв (routes/stores/cartSync.js): усі столи, версія для зміни без конфліктів
+T.user_carts = (t) => {
+  t.increments("id");
+  t.integer("store_id").unsigned().notNullable().references("stores.id").onDelete("CASCADE");
+  t.integer("user_id").unsigned().notNullable().references("users.id").onDelete("CASCADE");
+  t.text("data").notNullable();
+  t.integer("version").notNullable().defaultTo(1);
+  dt(t, "updated_at").notNullable();
+  t.unique(["store_id", "user_id"]);
+};
 T.print_jobs = (t) => {
   t.increments("id");
   t.integer("store_id").unsigned().notNullable().references("stores.id").onDelete("CASCADE");
@@ -764,4 +774,4 @@ T.print_jobs = (t) => {
 export const ORDER = ["users", "user_sessions", "networks", "stores", "warehouses", "store_warehouses", "categories", "products", "product_categories", "variant_groups", "product_variants",
   "recipe_items", "stock", "product_photos", "suppliers", "product_supplier_links", "stock_documents", "stock_document_lines", "stock_drafts", "stock_draft_ops", "customers", "workstations", "prro_shifts", "receipts", "bonus_entries",
   "store_members", "activity_log", "prro_settings", "fiscal_docs", "prro_keys", "print_templates", "print_defaults", "subscriptions", "billing_payments",
-  "channel_accounts", "category_links", "channel_offers", "channel_exports", "orders", "order_lines", "order_events", "np_settings", "offline_ops", "api_tokens", "print_jobs"];
+  "channel_accounts", "category_links", "channel_offers", "channel_exports", "orders", "order_lines", "order_events", "np_settings", "offline_ops", "api_tokens", "print_jobs", "user_carts"];
