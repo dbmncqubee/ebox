@@ -37,38 +37,8 @@
   .cart__customer { @apply grid gap-4 border-t pt-4 edge; }
   /* підпис над способами оплати — як підпис поля */
   .cart__label { @apply -mb-2 text-sm/6 font-medium fg-soft; }
-  /* Робочі столи кошика: рядок «таблеток» по центру над колонками, «+» — у тій самій плашці */
-  .desks {
-    @apply mx-auto flex max-w-full shrink-0 items-center gap-1 overflow-x-auto rounded-xl bg-gray-900/[0.05] p-1 dark:bg-white/[0.06];
-    scrollbar-width: none; &::-webkit-scrollbar { display: none; }
-  }
-  .desks__tab {
-    @apply flex shrink-0 items-center rounded-lg transition-colors;   /* 8px усередині рамки 12px */
-    &.is-active { @apply bg-white shadow-xs dark:bg-white/[0.12] dark:shadow-none; }
-  }
-  .desks__pick {
-    @apply flex h-10 cursor-pointer items-center gap-x-2 rounded-lg px-3 text-base font-medium whitespace-nowrap transition-colors focus-ring fg-muted;
-    @apply hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:text-white;
-    .is-active > & { @apply fg; & > .ms { @apply fg-accent; } }
-    & > .ms { @apply -ml-0.5 text-lg; }
-    .desks__tab:has(.desks__del) > & { @apply pr-2; }
-    @apply max-sm:gap-x-1 max-sm:px-2;
-  }
-  /* на телефоні — лише значок і номер, щоб усі 6 столів і «+» влізли в рядок */
-  .desks__word { @apply max-sm:hidden; }
-  .desks__tab:not(.is-active) > .desks__del { @apply max-sm:hidden; }
-  .desks__tab:not(.is-active) > .desks__pick { @apply max-sm:pr-2; }
+  /* число позицій кошика — зелений кружок (список кошиків у шапці) */
   .desks__count { @apply grid h-5 min-w-5 place-items-center rounded-full bg-clay-600 px-1 text-xs/5 font-medium text-white nums dark:bg-clay-500; }
-  .desks__del {
-    @apply mr-1 grid size-6 cursor-pointer place-items-center rounded text-gray-400 transition-colors hover-tint focus-ring hover:text-gray-700 dark:hover:text-white;
-    & .ms { @apply text-base; }
-  }
-  .desks__add {
-    @apply grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-gray-500 transition-colors focus-ring;
-    @apply hover:bg-white hover:text-clay-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-gray-500;
-    @apply dark:text-gray-400 dark:hover:bg-white/[0.12] dark:hover:text-clay-400;
-    & .ms { @apply text-xl; }
-  }
   .cart__empty { @apply self-center; }
   .customer-card__info { @apply grid min-w-0; }
   .customer-card__name { @apply truncate text-sm font-medium fg; }
@@ -187,7 +157,6 @@
   .cart--inline .cart__foot { @apply border-t pt-4 md:border-l-0 md:pl-0; background-color: inherit; }
   /* «Оплатити» — частина чека (без окремої панелі), прилипає до низу колонки, коли чек довгий */
   .cart--inline .cart__pay { @apply sticky bottom-0 z-10 -mx-(--pad) -mb-(--pad) px-(--pad) pt-2 pb-(--pad); background-color: inherit; }
-  .cart--inline .desks { @apply mx-0; }
   /* стіл — випадним списком у шапці чека (поруч із «Кошик»): обрати, новий, видалити */
   .desk-pick { @apply relative; }
   /* як кнопка профілю: без фону, наведення — легка підсвітка; ⇕ праворуч — це список */

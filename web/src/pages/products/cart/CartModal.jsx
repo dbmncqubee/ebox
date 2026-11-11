@@ -425,38 +425,13 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
       <WeightModal target={weigh && catalog.get(weigh.id) ? { p: catalog.get(weigh.id), qty: weigh.key ? lines.find((l) => lineKey(l) === weigh.key)?.qty : null } : null}
         onClose={() => setWeigh(null)} onDone={onWeighed} />
       <Modal inline={inline} open={inline || (open && !hold)} onClose={onClose} id="cart-modal" className={`modal--cart cart${inline ? " cart--inline" : ""}`} footer={narrow && lines.length > 0 ? payBtn : null} footerClass="cart__dock"
-        title={!inline ? t("cart.title") : <>
+        // кошик — випадним списком у шапці (як на ПК, так і на телефоні): обрати, «Новий кошик», видалити
+        title={<>
           <DeskMenu list={desks.list.map((d) => ({ n: d.n, count: deskCount(d) }))} active={active} busy={busy}
             onPick={goDesk} onAdd={addDesk} canAdd={desks.list.length < MAX_DESKS}
             onDrop={(n, cnt) => (cnt ? confirm({ title: t("desk.remove"), text: t("desk.remove_full", { n, count: cnt }), okLabel: t("desk.remove"), icon: "delete",
               onOk: () => { closeConfirm(); dropDesk(n); } }) : dropDesk(n))} /></>}
         headerActions={<button type="button" className="btn btn--text" disabled={!lines.length || busy} onClick={clearDesk}>{t("cart.clear")}</button>}>
-        {/* кошики — по центру між шапкою й колонками; «+» — ще один кошик (до 6). «Продаж» на ПК — випадним списком у шапці */}
-        {!inline && (
-        <div className="desks" role="group" aria-label={t("desk.bar")}>
-          {desks.list.map((d) => {
-            const on = d.n === active, cnt = deskCount(d);
-            return (
-              <div key={d.n} className={`desks__tab${on ? " is-active" : ""}`}>
-                <button type="button" aria-pressed={on} className="desks__pick" data-desk={d.n} disabled={busy && !on} onClick={() => goDesk(d.n)}
-                  title={cnt ? t("desk.title_n", { n: d.n, count: cnt }) : t("desk.title_empty", { n: d.n })}>
-                  <span className="ms">{cnt ? "shopping_basket" : "person"}</span><span><span className="desks__word">{t("desk.word")} </span>{d.n}</span>
-                  {cnt > 0 && <span className="desks__count">{cnt}</span>}
-                </button>
-                {!cnt && many && (
-                  <button type="button" className="desks__del" disabled={busy} title={t("desk.remove")} aria-label={t("desk.remove")} onClick={() => dropDesk(d.n)}>
-                    <span className="ms">close</span></button>
-                )}
-              </div>
-            );
-          })}
-          {/* досягли максимуму — кнопки «+» немає зовсім */}
-          {desks.list.length < MAX_DESKS && (
-            <button type="button" className="desks__add" data-desk-add disabled={busy} onClick={addDesk} title={t("desk.add")} aria-label={t("desk.add")}>
-              <span className="ms">add</span></button>
-          )}
-        </div>
-        )}
         <div className="cart__grid">
           <div className="cart__items">
             {!lines.length && (

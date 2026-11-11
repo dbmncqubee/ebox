@@ -37,7 +37,6 @@
       & .brand__name, & .nav-item__label, & .profile__chev { @apply hidden; }
       & .sidebar__nav, & .sidebar__footer { @apply mx-0 w-full items-center; }
       & .nav-item { @apply relative size-12 justify-center gap-0 p-0; }
-      & .nav-item--sub { @apply pl-0; }
       & .nav-item__count { @apply absolute top-0 right-0 ml-0 grid; }
       /* замість дерева — компактне меню значками */
       & .sidebar__tree { @apply hidden; }
@@ -63,17 +62,17 @@
   .place-switch__btn.is-idle { & .nav-item__label, & > .ms:first-child { @apply fg-muted; } }
   .place-switch--compact .place-switch__btn { @apply size-12 justify-center gap-0 p-0; & .nav-item__label, & .place-switch__chev { @apply hidden; } }
   .place-menu { @apply flex min-h-0 flex-col gap-1; }
-  .place-menu.popover { @apply fixed z-50 w-80 gap-0 p-0;
+  .place-menu.popover { @apply fixed z-50 w-80; }
+  /* список — впритул, як у випадних списках полів: пункти на всю ширину, без заокруглень і відступів (і на ПК, і в меню
+     телефона, де він розгортається всередині своєї кнопки) */
+  :is(.place-menu.popover, .place-menu--inline) { @apply gap-0 p-0;
     /* пошук — шапкою списку (як у випадних списках полів): без власної рамки, лінія знизу */
     & > .place-menu__search { @apply shrink-0 rounded-none border-b edge; background: transparent; outline: 0; box-shadow: none; }
     & .place-menu__list { @apply gap-0; }
     & .place-menu__item { @apply rounded-none px-4; }
-    & .place-menu__group { @apply mt-1 px-4; }
     & .place-menu__gear { @apply right-2; } }
   .place-menu__search { @apply shrink-0; }
   .place-menu__list { @apply grid min-h-0 flex-1 content-start gap-1 overflow-y-auto overscroll-contain; }
-  /* назва групи («Магазини», «Склади») — половина висоти пункту, текст по центру */
-  .place-menu__group { @apply flex h-6 items-center px-3 eyebrow; & ~ .place-menu__group { @apply mt-2; } }
   .place-menu__item {
     @apply flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-1 text-left text-base font-medium fg hover-tint focus-visible:-outline-offset-2;
     & > .ms:first-child { @apply shrink-0 text-2xl text-gray-400; }
@@ -89,7 +88,7 @@
   .place-menu__row > .place-menu__gear:hover { @apply bg-transparent text-gray-900 dark:bg-transparent dark:text-white; }
   .place-menu__row:hover > .place-menu__item:not(.is-active) { @apply bg-gray-900/[0.06] dark:bg-white/5; }
   .place-menu__none { @apply px-3 py-2 text-sm fg-muted; }
-  .place-menu--inline { @apply border-t p-2 edge; & .place-menu__list { @apply max-h-[min(24rem,45dvh)]; } }
+  .place-menu--inline { @apply border-t edge; & .place-menu__list { @apply max-h-[min(24rem,45dvh)]; } }
 
   /* у вузькій панелі місця під повзунок немає: гортається колесом, вбік не гортається взагалі */
   .sidebar__nav { @apply contents md:flex md:min-h-0 md:flex-col md:justify-start md:gap-y-3 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain; scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
@@ -138,7 +137,6 @@
   .net-chip--down .net-chip__count { @apply bg-red-600 dark:bg-red-500; }
   :is(.net-chip--sync, .net-chip--error) .net-chip__count { @apply bg-amber-500 dark:bg-amber-500; }
   /* Підпункт дерева магазину: на десктопі — невеликий відступ ліворуч */
-  @variant md { .nav-item--sub { @apply pl-4; } }
   /* лічильник: той самий кружечок у панелі (розгорнутій і згорнутій) і на вкладках кошика */
   .nav-item__count { @apply ml-auto h-5 min-w-5 shrink-0 place-items-center rounded-full bg-clay-600 px-1 text-xs/5 font-medium text-white nums dark:bg-clay-500; }
   .nav-item__count { @apply hidden md:grid; }
