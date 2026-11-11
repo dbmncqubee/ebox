@@ -77,7 +77,7 @@ export function DataTable({ label, columns, rows, rowKey = (r) => r.id, rowProps
   useLayoutEffect(() => {
     const el = wrap.current;
     if (!el) return undefined;
-    const on = () => el.toggleAttribute("data-scrolled", el.scrollTop > 0);
+    const on = () => { const v = el.scrollTop > 0; if (v !== el.hasAttribute("data-scrolled")) el.toggleAttribute("data-scrolled", v); };
     on();
     el.addEventListener("scroll", on, { passive: true });
     return () => el.removeEventListener("scroll", on);

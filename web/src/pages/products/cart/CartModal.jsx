@@ -424,11 +424,11 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
       <WeightModal target={weigh && catalog.get(weigh.id) ? { p: catalog.get(weigh.id), qty: weigh.key ? lines.find((l) => lineKey(l) === weigh.key)?.qty : null } : null}
         onClose={() => setWeigh(null)} onDone={onWeighed} />
       <Modal inline={inline} open={inline || (open && !hold)} onClose={onClose} id="cart-modal" className={`modal--cart cart${inline ? " cart--inline" : ""}`} footer={narrow && lines.length > 0 ? payBtn : null} footerClass="cart__dock"
-        title={<>{t("cart.title")} <span className="chip nums">{lines.length}</span>
-          {inline && <DeskMenu list={desks.list.map((d) => ({ n: d.n, count: deskCount(d) }))} active={active} busy={busy}
+        title={!inline ? <>{t("cart.title")} <span className="chip nums">{lines.length}</span></> : <>
+          <DeskMenu list={desks.list.map((d) => ({ n: d.n, count: deskCount(d) }))} active={active} busy={busy}
             onPick={goDesk} onAdd={addDesk} canAdd={desks.list.length < MAX_DESKS}
             onDrop={(n, cnt) => (cnt ? confirm({ title: t("desk.remove"), text: t("desk.remove_full", { n, count: cnt }), okLabel: t("desk.remove"), icon: "delete",
-              onOk: () => { closeConfirm(); dropDesk(n); } }) : dropDesk(n))} />}</>}
+              onOk: () => { closeConfirm(); dropDesk(n); } }) : dropDesk(n))} /></>}
         headerActions={<button type="button" className="btn btn--text" disabled={!lines.length || busy} onClick={clearDesk}>{t("cart.clear")}</button>}>
         {/* робочі столи — по центру між шапкою й колонками; «+» — ще один стіл (до 6). «Продаж» на ПК — випадним списком у шапці */}
         {!inline && (
@@ -564,8 +564,8 @@ function CartBadge({ bump }) {
   return null;
 }
 
-// Стіл — випадним списком у шапці чека (ПК, «Продаж»): поточний на кнопці; у списку — усі столи з кількістю позицій,
-// «×» — видалити стіл (з товарами — з підтвердженням; останній не видаляється), унизу — «Новий стіл»
+// Кошики — випадним списком замість заголовка чека (ПК, «Продаж»): кнопка «Кошик N ⇕» (як кнопка профілю); у списку — усі кошики
+// з кількістю позицій, «×» — видалити (з товарами — з підтвердженням; останній не видаляється), унизу — «Новий кошик»
 function DeskMenu({ list, active, busy, canAdd, onPick, onAdd, onDrop }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
@@ -582,8 +582,8 @@ function DeskMenu({ list, active, busy, canAdd, onPick, onAdd, onDrop }) {
     <span className="desk-pick" ref={box}>
       <button type="button" className={`btn desk-pick__btn${open ? " is-open" : ""}`} aria-haspopup="menu" aria-expanded={open} disabled={busy}
         title={t("desk.pick")} onClick={() => setOpen(!open)}>
-        <span className="ms">{cur?.count ? "shopping_basket" : "person"}</span>{t("desk.word")} {active}
-        <span className="ms desk-pick__chev">{open ? "expand_less" : "expand_more"}</span>
+        <span className="ms">shopping_cart</span>{t("desk.word")} {active}<span className="chip nums">{cur?.count || 0}</span>
+        <span className="ms desk-pick__chev">unfold_more</span>
       </button>
       {open && (
         <span className="desk-pick__menu popover" role="menu" aria-label={t("desk.bar")}>
@@ -591,7 +591,7 @@ function DeskMenu({ list, active, busy, canAdd, onPick, onAdd, onDrop }) {
             <span key={d.n} className={`desk-pick__row${d.n === active ? " is-current" : ""}`}>
               <button type="button" role="menuitemradio" aria-checked={d.n === active} className="desk-pick__item" data-desk={d.n}
                 onClick={() => { setOpen(false); onPick(d.n); }}>
-                <span className="ms">{d.count ? "shopping_basket" : "person"}</span>{t("desk.word")} {d.n}
+                <span className="ms">shopping_cart</span>{t("desk.word")} {d.n}
                 {d.count > 0 && <span className="desks__count">{d.count}</span>}
               </button>
               {many && (
