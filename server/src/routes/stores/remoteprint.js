@@ -72,10 +72,18 @@ async function available(store, req, kind) {
   const sharing = rows.filter((w) => age(w) < ONLINE_MS && parse(w.printers)?.[kind]);
   const near = sharing.filter((w) => sameNet(ip, w.public_ip));
   const far = !near.length;
-  // каса відкритого магазину — першою
+  // ПК відкритого магазину — першим. Показуємо сам пристрій (ім'я комп'ютера), а не касу: це запит на ПК з принтером.
+  // Один ПК, прив'язаний до кас кількох магазинів, — один рядок (той самий комп'ютер, мережа й принтер)
   const list = (far ? sharing : near).sort((a, b) => (a.store_id === store.id ? 0 : 1) - (b.store_id === store.id ? 0 : 1));
-  const items = list.map((w) => ({ ws_id: w.id, ws_name: w.store_id === store.id ? w.name : `${w.name} · ${stores.get(w.store_id)}`,
-    store_id: w.store_id, printer: parse(w.printers)[kind].name, label: parse(w.printers)[kind].label, far, ask: asks(w.printers, kind) }));
+  const seen = new Set();
+  const items = [];
+  for (const w of list) {
+    const pr = parse(w.printers)[kind];
+    const key = `${w.device_name || "#" + w.id}|${w.public_ip}|${pr.name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push({ ws_id: w.id, ws_name: deviceName(w), store_id: w.store_id, printer: pr.name, label: pr.label, far, ask: asks(w.printers, kind) });
+  }
   // чому порожньо — щоб телефон пояснив, а не мовчки відкривав друк браузера
   // каса з вимкненим «Приймати друк» (printers.off) — для інших пристроїв її немає зовсім: ні в списку, ні в поясненнях
   const tills = rows.filter((w) => !parse(w.printers)?.off);
@@ -83,10 +91,13 @@ async function available(store, req, kind) {
   return { items, reason };
 }
 
-// Рядок черги: що, на якому принтері, від кого, стан і місце в черзі
+// ПК, як його бачать інші пристрої: ім'я комп'ютера (з програми EBox), інакше — назва каси
+const deviceName = (w) => w.device_name || w.name;
+
+// Рядок черги: що, на якому принтері (й ПК), від кого, стан і місце в черзі
 async function queueRows(jobs) {
-  const wsRows = await db("workstations").whereIn("id", [...new Set(jobs.map((j) => j.workstation_id))]).select("id", "name", "printers");
-  const ws = new Map(wsRows.map((w) => [w.id, w.name]));
+  const wsRows = await db("workstations").whereIn("id", [...new Set(jobs.map((j) => j.workstation_id))]).select("id", "name", "device_name", "printers");
+  const ws = new Map(wsRows.map((w) => [w.id, deviceName(w)]));
   const pr = new Map(wsRows.map((w) => [w.id, w.printers]));
   const users = new Map();
   for (const id of new Set(jobs.map((j) => j.user_id).filter(Boolean))) users.set(id, (await getUser(id))?.short_name || "");

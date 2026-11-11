@@ -129,13 +129,13 @@ test("друк з телефона: каса іншого магазину, че
   r = await ipReq("GET", `/api/stores/${A}/remote-printers?kind=label`);
   const item = r.items.find((x) => x.ws_id === wsId);
   assert.ok(item, "каса іншого магазину видна з магазину А");
-  assert.match(item.ws_name, /Каса Ц · Окремий/);
+  assert.equal(item.ws_name, "ПК", "у списку — сам комп'ютер (ім'я з програми), а не каса");
   assert.equal(item.far, false);
   const send = (title) => ipReq("POST", `/api/stores/${A}/print-jobs`, { workstation_id: wsId, kind: "label", html: "<html><body>x</body></html>", title, opts: { copies: 2 } });
   const j1 = (await send("Кава")).id, j2 = (await send("Чай")).id;
   r = await ipReq("GET", `/api/stores/${A}/print-queue`);
   const q = Object.fromEntries(r.items.map((x) => [x.id, x]));
-  assert.deepEqual([q[j1].place, q[j2].place, q[j1].till, q[j1].copies], [1, 2, "Каса Ц", 2]);
+  assert.deepEqual([q[j1].place, q[j2].place, q[j1].till, q[j1].copies], [1, 2, "ПК", 2]);
   // скасувати друге; перше забирає каса й повідомляє про помилку → можна надіслати ще раз
   assert.equal((await ipReq("POST", `/api/stores/${A}/print-jobs/${j2}/cancel`, {})).ok, true);
   r = await poll();
