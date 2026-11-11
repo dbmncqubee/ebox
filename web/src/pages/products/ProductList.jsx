@@ -25,10 +25,12 @@ function Badges({ r }) {
 // кнопки товару: опис, фото, у кошик, змінити, етикетка. Притиснуті праворуч: кнопки, якої в товару немає, просто немає —
 // решта займає її місце
 
-function Actions({ r, canSell, sellLocked, onCart, onEdit, onLabel, onPhotos, onInfo, photos = true }) {
+function Actions({ r, canSell, sellLocked, onCart, onEdit, onLabel, onPhotos, onInfo, photos = true, cartOnly = false }) {
   const empty = !r.qty_positive;
   const info = r.description || r.params?.length > 0;
   const why = sellLocked ? t("prro.bar_closed") : empty ? t("cart.out_of_stock") : t("cart.add");
+  // «Продаж»: лише «У кошик» — таблиця поруч із чеком вміщується без прокрутки вбік
+  if (cartOnly) return <div className="act-btns">{canSell && r.cart && <button type="button" className="icon-btn icon-btn--accent" data-add-to-cart disabled={sellLocked || empty} title={why} aria-label={why} onClick={onCart}><span className="ms">add_shopping_cart</span></button>}</div>;
   return (
     <div className="act-btns">
       {info && <button type="button" className="icon-btn" aria-label={t("product.info")} title={t("product.info")} onClick={onInfo}><span className="ms">info</span></button>}
@@ -88,12 +90,12 @@ const btnsW = (n) => n * 2 + Math.max(0, n - 1) * 0.125 + 0.625 + 1.5;
 const dash = <span className="fg-muted">—</span>;
 const paramsText = (r, sep = " · ") => (r.params || []).map(([k, v]) => `${k}: ${v}`).join(sep);
 
-export function productColumns({ cols, size = FONT_SIZES.def, canSell, sellLocked, canCost, hasCats, hasCode, catOf, catOn, act, slots, fit = true, buttons = true }) {
+export function productColumns({ cols, size = FONT_SIZES.def, canSell, sellLocked, canCost, hasCats, hasCode, catOf, catOn, act, slots, fit = true, buttons = true, cartOnly = false }) {
   const k1 = size / FONT_SIZES.def;      // ширини колонок — у тій самій пропорції, що й текст (фото й кнопки — ні)
   const wOf = (k) => (k === "photo" ? W.photo : Math.round((k === "sale" && !canCost ? 7 : W[k]) * k1 * 100) / 100);
   const until = (r) => (r.promo?.until ? r.promo.until.split("-").reverse().join(".") : null);
   const chip = (r, small) => <CatChips cats={catOf(r)} catOn={catOn} act={act} small={small} />;
-  const nBtns = 1 + Object.values(slots).filter(Boolean).length;
+  const nBtns = cartOnly ? 1 : 1 + Object.values(slots).filter(Boolean).length;
   const ALL = {
     photo: { head: null, sr: t("pcol.photo"), cls: "dt-c--photo", render: (r) => (r.photo
       ? <button type="button" className="thumb thumb--btn" onClick={() => act.current.photos(r)} aria-label={t("photo.view")} title={t("photo.view")}><img {...photoProps(r.photo)} alt="" loading="lazy" decoding="async" /></button>
@@ -155,7 +157,7 @@ export function productColumns({ cols, size = FONT_SIZES.def, canSell, sellLocke
       w: scaled(wOf(k)) }));
   if (buttons) list.push(actColumn(nBtns, (r) => {
     const { onCart, onEdit, onLabel, onPhotos, onInfo } = handlers(act, r);
-    return <Actions r={r} canSell={canSell} sellLocked={sellLocked} onCart={onCart} onEdit={onEdit} onLabel={onLabel} onPhotos={onPhotos} onInfo={onInfo} />;
+    return <Actions r={r} canSell={canSell} sellLocked={sellLocked} onCart={onCart} onEdit={onEdit} onLabel={onLabel} onPhotos={onPhotos} onInfo={onInfo} cartOnly={cartOnly} />;
   }, { sr: t("product.edit") }));
   // мінімальна ширина таблиці (rem, при масштабі 1): назва + усі колонки + кнопки + відступи країв
   list.minWidth = Math.round((NAME_MIN * k1 + keys.reduce((s, x) => s + wOf(x), 0) + (buttons ? btnsW(nBtns) : 0) + 3) * 100) / 100;
@@ -179,7 +181,7 @@ export const ProductList = memo(function ProductList({ rows, look, hasCodes, can
   const { className, style } = tableLook(look);
   // «Продаж» — свій набір колонок (налаштування магазину → «Вигляд товарів» → «Продаж»): за замовчуванням артикул, код, назва, ціна, залишок
   const cols = sale ? look?.sale_cols || defaultSaleCols() : look?.cols;
-  const columns = productColumns({ cols, size: look?.size, canSell, sellLocked, canCost, hasCats: !!catInfo, hasCode, catOf, catOn, act, slots });
+  const columns = productColumns({ cols, size: look?.size, canSell, sellLocked, canCost, hasCats: !!catInfo, hasCode, catOf, catOn, act, slots, cartOnly: !!sale });
   return (
     <DataTable label={t("nav.products")} data-products-table ownAlign virtual estimate={60} rows={rows} scrollKey={listKey} className={className} style={style}
       columns={columns} minWidth={columns.minWidth} shrink={0.85}

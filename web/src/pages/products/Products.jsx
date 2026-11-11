@@ -99,6 +99,7 @@ export default function Products({ mode = "catalog" }) {
   // каса цього ПК (програма для ПК): касири міняються касами (1, 2…) — вибір перед відкриттям зміни (app/OpenShift.jsx);
   // магазин без ПРРО (змін немає) — кнопка каси в панелі й запитання «Яка це каса?», коли ПК ще не каса. Назви кас —
   // налаштування магазину → «Каси» (власник або учасник із правом «Каси»)
+  const [desksEl, setDesksEl] = useState(null);        // «Продаж» на ПК: столи кошика — у верхній панелі над чеком
   const { desk, chip, modals: deskModals } = useDesk({ storeId, storeName: ctx.store.name, withChip: canSell && ctx.prro.mode === "off" });
   useTitle(meta?.wh_view ? meta.wh.name : ctx.store.name);
 
@@ -326,6 +327,7 @@ export default function Products({ mode = "catalog" }) {
               return <DeskSwitch info={cartInfo} canOpen onOpen={() => setCartOpen(true)} onPick={(x) => cart.current?.goDesk(x)} onAdd={() => cart.current?.addDesk()}>{btn}</DeskSwitch>;
             })()}
           </div>
+          {sale && canSell && wide && <div className="ptoolbar__desks" ref={setDesksEl} />}
         </div>
       </Toolbar>
 
@@ -343,7 +345,7 @@ export default function Products({ mode = "catalog" }) {
           sale={sale} />
       </div>
       {/* чек: на ПК — колонкою праворуч (завжди видно), на телефоні й планшеті — вікном (смуга каси внизу) */}
-      {canSell && <CartModal ref={cart} ctx={ctx} user={user} catalog={catalog} catalogVersion={catalogVersion} open={cartOpen} inline={wide} payLocked={sellLocked}
+      {canSell && <CartModal ref={cart} ctx={ctx} user={user} catalog={catalog} catalogVersion={catalogVersion} open={cartOpen} inline={wide} payLocked={sellLocked} desksTarget={sale && wide ? desksEl : null}
         onClose={() => setCartOpen(false)} onSold={onSold} onCount={setCartInfo} desk={desk} />}
       </div>
       {(canAdd || ctx.can.product_edit) && (

@@ -283,8 +283,10 @@
   }
 
   /* «Продаж» на ПК (панель лише над товарами, чек праворуч на всю висоту): один рядок — пошук по центру, зміна праворуч від нього */
+  /* панель — на всю ширину: пошук по центру над товарами, зміна праворуч від нього, столи кошика — над чеком (його ширина) */
   @container toolbar (width >= 34rem) {
-    .main:has(> .sale) .ptoolbar { grid-template-columns: minmax(0, 1fr) minmax(0, 40rem) minmax(max-content, 1fr); grid-template-areas: ". search end"; }
+    .main:has(> .sale) .ptoolbar { grid-template-columns: minmax(0, 1fr) minmax(0, 40rem) minmax(max-content, 1fr) calc(28rem - var(--gutter)); grid-template-areas: ". search end desks"; }
+    @media (width >= 80rem) { .main:has(> .sale) .ptoolbar { grid-template-columns: minmax(0, 1fr) minmax(0, 40rem) minmax(max-content, 1fr) calc(32rem - var(--gutter)); } }
     .main:has(> .sale) :is(.ptoolbar__search) { grid-area: search; }
     .main:has(> .sale) .ptoolbar__end { grid-area: end; }
     .main:has(> .sale) .ptoolbar > span:empty { display: none; }

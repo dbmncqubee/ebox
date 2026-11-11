@@ -5,6 +5,7 @@
 // Робочі столи: до 6 кошиків одночасно (кілька покупців — у кожного свій стіл). «+» угорі вікна — новий стіл;
 // товари зі сторінки йдуть на обраний стіл; після продажу стіл лишається, лише порожніє.
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../../../lib/api.js";
 import { t } from "../../../lib/i18n.js";
 import { money, num, phoneDigits, phoneText, round2 } from "../../../lib/format.js";
@@ -33,7 +34,7 @@ const lineKey = (l) => (l.label ? `${l.id}:${l.label}` : l.wkey ? `${l.id}:${l.w
 
 // catalog — Map(id → дані товару для кошика) зі сторінки; desk — каса цього ПК (лише програма для ПК)
 // onCount(n) — скільки рядків у кошику (кнопка з візком: число, порожній — не відкривається)
-const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVersion, open, onClose, onSold, onCount, desk, inline = false, payLocked = false }, ref) {
+const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVersion, open, onClose, onSold, onCount, desk, inline = false, payLocked = false, desksTarget = null }, ref) {
   const { toast } = useApp();
   const storeId = ctx.store.id;
   const OLD_KEY = `ebox-lite:cart:u${user.id}:s${storeId}`, KEY = `ebox-lite:desks:u${user.id}:s${storeId}`;
@@ -418,7 +419,8 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
       <Modal inline={inline} open={inline || (open && !hold)} onClose={onClose} id="cart-modal" className={`modal--cart cart${inline ? " cart--inline" : ""}`} footer={narrow && lines.length > 0 ? payBtn : null} footerClass="cart__dock"
         title={<>{t("cart.title")} <span className="chip nums">{lines.length}</span></>}
         headerActions={<button type="button" className="btn btn--text" disabled={!lines.length || busy} onClick={clearDesk}>{t("cart.clear")}</button>}>
-        {/* робочі столи — по центру між шапкою й колонками; «+» — ще один стіл (до 6) */}
+        {/* робочі столи — по центру між шапкою й колонками; «+» — ще один стіл (до 6). «Продаж» на ПК — у верхній панелі над чеком */}
+        {(() => { const bar = (
         <div className="desks" role="group" aria-label={t("desk.bar")}>
           {desks.list.map((d) => {
             const on = d.n === active, cnt = deskCount(d);
@@ -442,6 +444,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
               <span className="ms">add</span></button>
           )}
         </div>
+        ); return desksTarget ? createPortal(bar, desksTarget) : bar; })()}
         <div className="cart__grid">
           <div className="cart__items">
             {!lines.length && (
