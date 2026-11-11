@@ -1,5 +1,5 @@
-// Вигляд товарів магазину: таблиця (колонки й порядок, жирний і курсив колонок, розмір тексту), картки (поля, розмір,
-// фото, текст) і спільний шрифт — налаштування магазину → «Таблиці» → «Вигляд товарів».
+// Вигляд товарів магазину: таблиці «Товари» і «Продаж» (колонки й порядок, жирний, курсив, вирівнювання), спільні шрифт
+// і розмір тексту — налаштування магазину → «Таблиці» → «Вигляд товарів».
 import { db } from "../../db.js";
 import { namedRouter, getStore, requireUser } from "../../lib/http.js";
 import { t } from "../../lib/i18n.js";
@@ -20,10 +20,10 @@ post("product_table.save", "/product-table", async (req, res) => {
   const next = normalizeTable(req.body);
   if (sameTable(store.product_cols, next)) return res.json({ ok: true, message: t("pcol.saved") });
   await db("stores").where({ id: store.id }).update({ product_cols: JSON.stringify(next) });
+  // колонки: «Назва (жирний, курсив)»; далі колонки «Продажу», шрифт і розмір
+  const names = (cols) => cols.filter(([, on]) => on).map(([k, , b, i]) => t(`pcol.${k}`) + (b || i ? ` (${[b && t("lbd.bold"), i && t("lbd.italic")].filter(Boolean).join(", ").toLowerCase()})` : "")).join(", ");
   await activity.log(db, store.id, user, "products.columns", {
-    // колонки: «Назва (жирний, курсив)»; далі шрифт і розмір
-    state: [next.cols.filter(([, on]) => on).map(([k, , b, i]) => t(`pcol.${k}`) + (b || i ? ` (${[b && t("lbd.bold"), i && t("lbd.italic")].filter(Boolean).join(", ").toLowerCase()})` : "")).join(", "),
-      t("pcol.log_font", { font: next.font, size: next.size })].join("; "),
+    state: [names(next.cols), `${t("pcol.tab_sale")}: ${names(next.sale_cols)}`, t("pcol.log_font", { font: next.font, size: next.size })].join("; "),
   });
   res.json({ ok: true, message: t("pcol.saved") });
 });

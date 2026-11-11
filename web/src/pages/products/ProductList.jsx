@@ -5,7 +5,7 @@ import { qty as fmtQty } from "../../lib/format.js";
 import { photoProps } from "../../lib/photos.js";
 import { Spinner } from "../../ui/index.js";
 import { DataTable, actColumn } from "../../ui/DataTable.jsx";
-import { FONT_SIZES, defaultCols, presetCols } from "@shared/productTable.js";
+import { FONT_SIZES, defaultCols, defaultSaleCols } from "@shared/productTable.js";
 import { tableLook } from "../../lib/fonts.js";
 
 function Money({ m }) {
@@ -177,8 +177,8 @@ export const ProductList = memo(function ProductList({ rows, look, hasCodes, can
   // тисячі товарів — малюємо лише рядки на екрані. Колонка кнопок — завширшки під ті кнопки, що є хоч в одному рядку;
   // вигляд (шрифт, розмір, жирний) — змінні CSS на картці таблиці: рядки через це не перемальовуються
   const { className, style } = tableLook(look);
-  // «Продаж» — колонка поруч із чеком: лише артикул, назва, ціна й залишок (жирний / курсив / вирівнювання — як у магазині)
-  const cols = sale ? presetCols("short", look?.cols || defaultCols()) : look?.cols;
+  // «Продаж» — свій набір колонок (налаштування магазину → «Вигляд товарів» → «Продаж»): за замовчуванням артикул, код, назва, ціна, залишок
+  const cols = sale ? look?.sale_cols || defaultSaleCols() : look?.cols;
   const columns = productColumns({ cols, size: look?.size, canSell, sellLocked, canCost, hasCats: !!catInfo, hasCode, catOf, catOn, act, slots });
   return (
     <DataTable label={t("nav.products")} data-products-table ownAlign virtual estimate={60} rows={rows} scrollKey={listKey} className={className} style={style}

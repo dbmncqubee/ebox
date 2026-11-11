@@ -120,7 +120,8 @@ export function LookTab({ storeId }) {
       </div>
       <PrefGroup sub="now" title={t("pcol.now")}>
         <PrefRow icon="font_download" title={t("font.title")} sub={tb.font} />
-        <PrefRow icon="table_rows" title={t("pcol.tab_table")} sub={t("pcol.now_table", { size: tb.size, n: shown, total: tb.cols.length })} />
+        <PrefRow icon="table_rows" title={t("pcol.tab_products")} sub={t("pcol.now_table", { size: tb.size, n: shown, total: tb.cols.length })} />
+        <PrefRow icon="point_of_sale" title={t("pcol.tab_sale")} sub={t("pcol.now_sale", { n: (tb.sale_cols || []).filter((x) => x[1]).length, total: (tb.sale_cols || []).length })} />
       </PrefGroup>
       {!d.can_edit && <p className="note"><span className="ms">lock</span><span>{t("pcol.ro")}</span></p>}
       <Once when={open}><Suspense fallback={null}><LookDesigner open={open} storeId={storeId} onClose={() => setOpen(false)} onSaved={load} /></Suspense></Once>

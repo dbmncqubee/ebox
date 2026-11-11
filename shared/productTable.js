@@ -31,6 +31,8 @@ export const COL_PRESETS = {
   short: ["sku", "name", "sale", "qty"],
   stock: ["num", "sku", "code", "name", "unit", "qty", "min"],
   full: KEYS,
+  // «Продаж» за замовчуванням: артикул, код, назва, ціна, залишок
+  sale: ["sku", "code", "name", "sale", "qty"],
 };
 // колонка: [ключ, увімкнено, жирний, курсив, вирівнювання l / c / r]. Шаблон — порядок і ввімкнені за замовчуванням;
 // жирний, курсив і вирівнювання колонок (cur — поточний список) лишаються, як були
@@ -75,9 +77,11 @@ const normalizeCols = (raw) => normalizeList(raw, PRODUCT_COLS);
 
 export const FONT_SIZES = { min: 12, max: 20, def: 14 };
 
-// Усе налаштування вигляду товарів: { cols, font, size } — колонки, шрифт і розмір тексту таблиці.
+// Усе налаштування вигляду товарів: { cols, sale_cols, font, size } — колонки таблиці «Товари», колонки таблиці «Продаж»
+// (для продавця: колонка поруч із чеком — свій набір), спільні шрифт і розмір тексту.
 // Старе збережене — лише список колонок (масив) — теж читається; колишнє налаштування карток (cards) відкидається.
-export const defaultTable = () => ({ cols: defaultCols(), font: "Inter", size: FONT_SIZES.def });
+export const defaultSaleCols = () => presetCols("sale");
+export const defaultTable = () => ({ cols: defaultCols(), sale_cols: defaultSaleCols(), font: "Inter", size: FONT_SIZES.def });
 export function normalizeTable(raw) {
   let v = raw;
   if (typeof v === "string") { try { v = JSON.parse(v); } catch { v = null; } }
@@ -86,6 +90,7 @@ export function normalizeTable(raw) {
   const size = Math.round(Number(v.size));
   return {
     cols: normalizeCols(v.cols),
+    sale_cols: v.sale_cols ? normalizeCols(v.sale_cols) : defaultSaleCols(),
     font: isFont(v.font) ? v.font : "Inter",
     size: Number.isFinite(size) ? Math.min(FONT_SIZES.max, Math.max(FONT_SIZES.min, size)) : FONT_SIZES.def,
   };

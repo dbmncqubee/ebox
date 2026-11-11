@@ -1,5 +1,6 @@
 // Вікно «Вигляд товарів» (налаштування магазину → «Таблиці» → «Налаштувати»), як конструктори чека й етикеток.
-// Товари показуються лише таблицею («Товари» і «Продаж»): шрифт, розмір тексту, шаблони, колонки (увімкнути; B / I — жирний
+// Товари показуються лише таблицею. Дві вкладки — чию таблицю налаштовуємо: «Товари» (каталог) і «Продаж» (для продавця,
+// поруч із чеком — свій набір колонок). Шрифт і розмір тексту — спільні. Шаблони, колонки (увімкнути; B / I — жирний
 // і курсив; вирівнювання; порядок — перетягнути за ⠿, стрілки, клавіші ↑ ↓ на ⠿); угорі — приклад з усіма ввімкненими
 // колонками (не вміщаються — приклад зменшується).
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -10,7 +11,7 @@ import { scrollerOf } from "../../../lib/virtual.js";
 import { tableLook } from "../../../lib/fonts.js";
 import { FontSelect } from "../../../components/FontSelect.jsx";
 import { useApp } from "../../../app/state.jsx";
-import { Modal, Switch } from "../../../ui/index.js";
+import { Modal, Segmented, Switch } from "../../../ui/index.js";
 import { DataTable } from "../../../ui/DataTable.jsx";
 import { productColumns } from "../../products/ProductList.jsx";
 import { PRODUCT_COLS, COL_PRESETS, FONT_SIZES, defaultTable, isPreset, presetCols } from "@shared/productTable.js";
@@ -21,10 +22,11 @@ export default function LookDesigner({ open, storeId, onClose, onSaved }) {
   const base = `/api/stores/${storeId}/product-table`;
   const [tb, setTb] = useState(null);           // { cols, font, size }
   const [canEdit, setCanEdit] = useState(false);
+  const [tab, setTab] = useState("cols");        // "cols" — «Товари», "sale_cols" — «Продаж»
   const dirty = useRef(false);
   useEffect(() => {
     if (!open) return;
-    setTb(null); dirty.current = false;
+    setTb(null); setTab("cols"); dirty.current = false;
     api.get(base).then((x) => { if (x.ok) { setTb(x.table); setCanEdit(!!x.can_edit); } });
   }, [open, base]);
   const change = (fn) => { dirty.current = true; setTb((cur) => ({ ...cur, ...fn(cur) })); };
@@ -32,13 +34,13 @@ export default function LookDesigner({ open, storeId, onClose, onSaved }) {
     if (!dirty.current) { onClose(); return; }
     confirm({ title: t("lbd.unsaved"), text: t("lbd.unsaved_text"), okLabel: t("lbd.discard"), icon: "close", onOk() { closeConfirm(); onClose(); } });
   };
-  // «Як за замовчуванням»: колонки й розмір тексту; шрифт лишається
+  // «Як за замовчуванням»: колонки відкритої вкладки й розмір тексту; шрифт лишається
   const reset = () => confirm({
     title: t("pcol.reset_table_title"), text: t("pcol.reset_table_text"), okLabel: t("pcol.reset"), icon: "restart_alt",
     onOk() {
       closeConfirm();
       const d = defaultTable();
-      change(() => ({ cols: d.cols, size: d.size }));
+      change(() => ({ [tab]: d[tab], size: d.size }));
     } });
   const save = async () => {
     const r = await withBusy(() => api.post(base, tb));
@@ -72,9 +74,11 @@ export default function LookDesigner({ open, storeId, onClose, onSaved }) {
           {/* угорі — приклад у справжньому масштабі (широка таблиця гортається вбік) */}
           <section className="tld__preview" aria-label={t("pcol.preview")}>
             <div className="tld__preview-head">
-              <p className="lbd__sub">{t("pcol.preview_hint")}</p>
+              <Segmented name="look-tab" value={tab} onChange={setTab} ariaLabel={t("pcol.title")}
+                options={[{ value: "cols", icon: "inventory_2", label: t("pcol.tab_products") }, { value: "sale_cols", icon: "point_of_sale", label: t("pcol.tab_sale") }]} />
+              <p className="lbd__sub">{t(tab === "sale_cols" ? "pcol.preview_sale_hint" : "pcol.preview_hint")}</p>
             </div>
-            <TablePreview tb={tb} />
+            <TablePreview tb={tb} cols={tb[tab]} />
           </section>
           {/* знизу — загальне (шрифт, розмір, шаблони) ліворуч і колонки / поля праворуч */}
           <fieldset className="tld__body" disabled={ro}>
@@ -92,8 +96,8 @@ export default function LookDesigner({ open, storeId, onClose, onSaved }) {
               <legend className="lbd__legend">{t("pcol.presets")}</legend>
               <div className="colcfg__presets">
                 {Object.keys(COL_PRESETS).map((name) => (
-                  <button key={name} type="button" className={`chip-btn${isPreset(tb.cols, name) ? " is-on" : ""}`} data-col-preset={name}
-                    onClick={() => change((cur) => ({ cols: presetCols(name, cur.cols) }))}>{t(`pcol.preset_${name}`)}</button>
+                  <button key={name} type="button" className={`chip-btn${isPreset(tb[tab], name) ? " is-on" : ""}`} data-col-preset={name}
+                    onClick={() => change((cur) => ({ [tab]: presetCols(name, cur[tab]) }))}>{t(`pcol.preset_${name}`)}</button>
                 ))}
               </div>
             </fieldset>
@@ -102,7 +106,7 @@ export default function LookDesigner({ open, storeId, onClose, onSaved }) {
             <fieldset className="lbd__group">
               <legend className="lbd__legend">{t("pcol.list")}</legend>
               <p className="lbd__sub">{t("pcol.list_hint")}</p>
-              <FieldList items={tb.cols} defs={PRODUCT_COLS} ro={ro} onChange={(fn) => change((cur) => ({ cols: fn(cur.cols) }))}
+              <FieldList items={tb[tab]} defs={PRODUCT_COLS} ro={ro} onChange={(fn) => change((cur) => ({ [tab]: fn(cur[tab]) }))}
                 hints={["photo", "code", "name", "cat", "plu", "buy", "qty"]} />
             </fieldset>
           </div>
@@ -209,12 +213,12 @@ function useWidth(ref) {
 
 // Таблиця: три вигадані товари, УСІ ввімкнені колонки й кнопки дій — як на сторінці «Товари». Не вміщається — зменшується, щоб було видно всю
 // (як папір у конструкторі чека), але не дрібніше за 30 %
-function TablePreview({ tb }) {
+function TablePreview({ tb, cols }) {
   const rows = useMemo(() => demoRows(), []);
   const box = useRef(null);
   const avail = useWidth(box);
   const cats = useCats();
-  const columns = productColumns({ cols: tb.cols, size: tb.size, canSell: true, sellLocked: false, canCost: true, hasCats: true, hasCode: true,
+  const columns = productColumns({ cols, size: tb.size, canSell: true, sellLocked: false, canCost: true, hasCats: true, hasCode: true,
     catOf: (r) => [cats.get(r.category_id)].filter(Boolean), catOn: null, act: NOOP, slots: { info: true, photo: true, cart: true, edit: true }, fit: false });
   // ширина прикладу — та сама найменша ширина, що в справжньої таблиці
   const min = columns.minWidth;
@@ -228,7 +232,7 @@ function TablePreview({ tb }) {
       <div className="tld__paper" ref={box} data-cols-preview>
         <DataTable flat ownAlign cards={false} label={t("pcol.preview")} columns={columns} rows={rows} className={look.className}
           style={{ ...look.style, width: zoom < 1 ? `${min}rem` : undefined, minWidth: `${min}rem`, zoom }}
-          sig={() => `${tb.font}|${tb.size}|${JSON.stringify(tb.cols)}`} />
+          sig={() => `${tb.font}|${tb.size}|${JSON.stringify(cols)}`} />
       </div>
     </>
   );
