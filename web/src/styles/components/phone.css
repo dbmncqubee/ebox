@@ -356,3 +356,27 @@
     .page-header { @apply hidden; }
   }
 }
+
+/* ---------- Телефон: вкладки розділів унизу (app/MobileTabs.jsx) ---------- */
+@layer components {
+  /* 64px + безпечна зона; значок 24 і підпис 12; обрана — фірмовий зелений. Кнопки розділів у шапці не потрібні — є «Ще» */
+  .mtabs {
+    @apply fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col border-t bg-white edge md:hidden dark:bg-gray-950;
+    padding-bottom: env(safe-area-inset-bottom); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
+  }
+  .mtabs__item {
+    @apply flex h-16 cursor-pointer flex-col items-center justify-center gap-1 text-xs font-medium text-gray-500 focus-ring dark:text-gray-400;
+    -webkit-tap-highlight-color: transparent;
+    & > .ms { @apply text-2xl; }
+    &.is-active { @apply fg-accent; }
+  }
+  .mtabs__label { @apply max-w-full truncate px-1; }
+  @variant max-md {
+    .main:has(.mtabs) .appbar__nav { @apply hidden; }
+    /* смуга каси — над вкладками */
+    .main:has(.mtabs) .sell-bar { bottom: calc(4rem + 1px + env(safe-area-inset-bottom)); padding-bottom: var(--gutter); }
+    /* під вкладками (і смугою каси) — місце, щоб вони не закривали останній рядок */
+    .main:has(.mtabs) .page-scroll { padding-bottom: calc(4rem + var(--gutter) + env(safe-area-inset-bottom)); }
+    .main:has(.mtabs) .page-scroll:has(~ .sell-bar) { padding-bottom: calc(4rem + 3rem + 3 * var(--gutter) + 2px + env(safe-area-inset-bottom)); }
+  }
+}

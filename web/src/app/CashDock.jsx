@@ -55,7 +55,7 @@ export function CashDock({ ctx, cart, reload }) {
   const locked = prroOn && (!sh || sh.stale);
   const canShift = ctx.can.shift;
   const drawer = sh && sh.cash != null ? money(sh.cash) : null;
-  const toCart = () => (cart ? cart.open() : navigate(`${base}?cart=1`));
+  const toCart = () => (cart ? cart.open() : navigate(`${base}/sale?cart=1`));
 
   let main;
   if (locked && !canShift) {
@@ -80,7 +80,7 @@ export function CashDock({ ctx, cart, reload }) {
   } else {
     main = stored > 0
       ? <Main tone="primary" icon="shopping_cart" title={t("cash.lines", { n: stored })} sub={t("sell.open_cart")} go={t("cash.to_pay")} onClick={toCart} />
-      : <Main icon="shopping_cart" title={t("sell.empty_title")} sub={t("sell.go_products")} onClick={() => navigate(base)} />;
+      : <Main icon="shopping_cart" title={t("sell.empty_title")} sub={t("sell.go_products")} onClick={() => navigate(`${base}/sale`)} />;
   }
 
   const xReport = async () => { setMenu(false); const d = await api.get(`/api/stores/${id}/prro/totals`); setTotals(d.ok ? d : { error: d.error }); };

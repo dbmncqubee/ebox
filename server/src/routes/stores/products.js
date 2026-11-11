@@ -86,7 +86,16 @@ async function refine(store, ids, qy) {
   return rows.sort(by).map((r) => r.id);
 }
 
-// Порція рядків таблиці: ?q= пошук, ?cat= категорія, фільтри (refine), ?offset=, ?ids=1,2, ?scan=1 (точний збіг артикула → sku_id)
+// Лише те, що можна продати зараз (сторінка «Продаж»): є залишок на складах магазину, або послуга чи техкарта (без складу)
+async function inStock(store, ids) {
+  if (!ids.length) return ids;
+  const have = new Set((await db("stock").whereIn("warehouse_id", store.warehouseIds).where("quantity", ">", 0).distinct("product_id")).map((r) => r.product_id));
+  const free = new Set((await db("products").where({ network_id: store.network_id }).where((q) => q.where("unit", "service").orWhere("is_recipe", true)).select("id")).map((r) => r.id));
+  return ids.filter((id) => have.has(id) || free.has(id));
+}
+
+// Порція рядків таблиці: ?q= пошук, ?cat= категорія, фільтри (refine), ?offset=, ?ids=1,2, ?scan=1 (точний збіг артикула → sku_id),
+// ?instock=1 — лише в наявності (сторінка «Продаж»; скан шукає серед усіх — щоб сказати «немає в наявності», а не «не знайдено»)
 get("/products/rows", async (req, res) => {
   const user = requireUser(req);
   const store = await getStore(req);
@@ -105,7 +114,8 @@ get("/products/rows", async (req, res) => {
   } else {
     const q = String(req.query.q || "").trim().slice(0, 200);
     const offset = Math.max(Number(req.query.offset) || 0, 0);
-    const all = await refine(store, await inCategory(store.network_id, await findIds(store.network_id, q), String(req.query.cat || "")), req.query);
+    let all = await refine(store, await inCategory(store.network_id, await findIds(store.network_id, q), String(req.query.cat || "")), req.query);
+    if (req.query.instock && !req.query.scan) all = await inStock(store, all);
     total = all.length;
     // all=1 — увесь каталог одним списком: його зберігає програма для ПК, щоб продавати без зв'язку
     const page = req.query.all ? OFFLINE_ROWS : PRODUCT_PAGE;

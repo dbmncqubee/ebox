@@ -8,6 +8,7 @@ import { qty as fmtQty, money } from "../../lib/format.js";
 import { useApp } from "../../app/state.jsx";
 import { useTitle } from "../../app/Layout.jsx";
 import { Toolbar, useStore } from "../../app/StoreLayout.jsx";
+import { useWide } from "../../lib/phone.js";
 import { UnfiscalBar } from "./PrroBar.jsx";
 import { ProductModal } from "./ProductModal.jsx";
 import { PhotoGallery } from "./PhotoGallery.jsx";
@@ -42,7 +43,11 @@ const codeLike = (v) => !/\s/.test(v) && digits(v) >= 4;
 
 const toCart = (c) => ({ ...c, price: parseFloat(c.price), stock: parseFloat(c.stock) });
 
-export default function Products() {
+// mode: "catalog" — «Товари»: каталог (таблиця чи картки, додати / змінити товар, етикетки), без кошика;
+//       "sale" — «Продаж»: лише те, що в наявності, плитками; сканер одразу в чек; чек — колонкою праворуч (ПК), вікном (телефон, планшет)
+export default function Products({ mode = "catalog" }) {
+  const sale = mode === "sale";
+  const wide = useWide();
   const { ctx, reload, storeId, wh: whInfo, setCartDock } = useStore();
   const { user, toast } = useApp();
   const [params, setParams] = useSearchParams();
@@ -61,7 +66,8 @@ export default function Products() {
   const [productModal, setProductModal] = useState(null);     // {mode, row}
   const [label, setLabel] = useState(null);
   // вигляд списку: таблиця або картки з фото (запам'ятовується на цьому комп'ютері)
-  const [view, setView] = useState(() => (local.get(VIEW_KEY) === "cards" ? "cards" : "table"));
+  const [viewPref, setView] = useState(() => (local.get(VIEW_KEY) === "cards" ? "cards" : "table"));
+  const view = sale ? "cards" : viewPref;
   const pickView = (v) => { setView(v); local.set(VIEW_KEY, v); };
   const [kind, setKind] = useState(() => (local.get(KIND_KEY) === "services" ? "services" : "goods"));
   const kindRef = useRef(kind);
@@ -83,7 +89,8 @@ export default function Products() {
   nextRef.current = next; qRef.current = q;
 
   const whView = !!meta?.wh_view;
-  const canSell = !!ctx.can.sell && !whParam;
+  // кошик — лише на «Продажі»; у каталозі товар у чек не додають (кнопки з візком у рядку немає)
+  const canSell = sale && !!ctx.can.sell && !whParam;
   const canAdd = !!ctx.can.product_add, canCost = !!ctx.can.see_cost;
   const sellLocked = ctx.prro.mode !== "off" && (!ctx.prro.shift || ctx.prro.shift.stale);
   // зміна: ПК — у бічній панелі (app/ShiftNav.jsx), телефон — у панелі каси внизу (app/CashDock.jsx)
@@ -99,7 +106,7 @@ export default function Products() {
     list.forEach((r) => { if (r.cart) { catalog.set(r.id, toCart(r.cart)); changed = true; } });
     if (changed) setCatalogVersion((v) => v + 1);
   }, [catalog]);
-  const rowsUrl = (extra) => api.url(`/api/stores/${storeId}/products/rows`, { wh: whParam, kind: kindRef.current, ...filtersRef.current, ...extra });
+  const rowsUrl = (extra) => api.url(`/api/stores/${storeId}/products/rows`, { wh: whParam, kind: kindRef.current, ...(sale ? { instock: 1 } : {}), ...filtersRef.current, ...extra });
 
   const load = useCallback(async (reset, extra = {}, query = qRef.current) => {
     if (!reset && (loading.current || nextRef.current == null)) return null;
@@ -148,7 +155,7 @@ export default function Products() {
   useEffect(() => {
     setQ(""); qRef.current = ""; setFilters(NO_FILTERS); filtersRef.current = NO_FILTERS; setRows([]); setLoaded(false);
     load(true, { meta: 1 }, ""); cats.load();
-  }, [storeId, whParam]); // eslint-disable-line
+  }, [storeId, whParam, mode]); // eslint-disable-line
   const pickKind = (v) => { setKind(v); kindRef.current = v; local.set(KIND_KEY, v); setRows([]); setLoaded(false); load(true); };
   const applyFilters = (f) => { setFilters(f); filtersRef.current = f; setFiltersOpen(false); load(true); };
   useReconnect(() => refreshLoaded({ meta: 1 }));   // зв'язок повернувся — свіжі товари й залишки (з тим самим пошуком і на тому самому місці)
@@ -275,10 +282,10 @@ export default function Products() {
   if (oldWh) return <Navigate to={`/warehouses/${oldWh}`} replace />;
   return (
     <>
-      <Toolbar title={whView ? wh?.name : t("nav.products_short")} sub={whView ? t("nav.warehouses") : ctx.store.name}>
+      <Toolbar title={whView ? wh?.name : sale ? t("nav.sale") : t("nav.products_short")} sub={whView ? t("nav.warehouses") : ctx.store.name}>
         {/* панель товарів — один рядок: «Додати товар» ліворуч, пошук посередині, праворуч каса (ПК) і кошик */}
         <div className="ptoolbar">
-          {canAdd ? <button type="button" className="btn btn--primary ptoolbar__add" data-modal-open="product-modal" title={t("product.add")}
+          {canAdd && !sale ? <button type="button" className="btn btn--primary ptoolbar__add" data-modal-open="product-modal" title={t("product.add")}
             onClick={() => setProductModal({ mode: "create" })}><span className="ms">add</span>{t("product.add")}</button> : <span />}
           {/* пошук і поруч фільтри — одним блоком по центру панелі */}
           <div className="ptoolbar__search">
@@ -299,11 +306,11 @@ export default function Products() {
           </div>
           <div className="ptoolbar__end">
             {/* вигляд товарів (таблиця / картки) — ліворуч від каси; на телефоні — у шапці поруч із назвою, лише значки */}
-            <Segmented name="products-view" value={view} onChange={pickView} className="segmented--icons" ariaLabel={t("view.title")}
-              options={[{ value: "table", icon: "table_rows", title: t("view.table"), aria: t("view.table") }, { value: "cards", icon: "grid_view", title: t("view.cards"), aria: t("view.cards") }]} />
+            {!sale && <Segmented name="products-view" value={view} onChange={pickView} className="segmented--icons" ariaLabel={t("view.title")}
+              options={[{ value: "table", icon: "table_rows", title: t("view.table"), aria: t("view.table") }, { value: "cards", icon: "grid_view", title: t("view.cards"), aria: t("view.cards") }]} />}
             {/* каса цього ПК (програма для ПК): обрати / змінити */}
             {canSell && chip}
-            {canSell && (() => {
+            {canSell && !wide && (() => {
               // кошик — вікно: на кнопці «Стіл N» (куди йдуть товари; саме словом — щоб не плутати з числом товарів) і число рядків на ньому.
               // Відкривається завжди, навіть порожній (там — столи й підказка, як додати товар). Стрілка поруч —
               // список столів: вибрати інший, не відкриваючи кошик, або «Новий стіл»
@@ -323,6 +330,7 @@ export default function Products() {
         </div>
       </Toolbar>
 
+      <div className={sale && wide ? "sale" : "sale-off"}>
       <div className="page-scroll">
         {prroOn && <UnfiscalBar ctx={ctx} onChanged={reload} />}
         {/* без заголовка: де ми — видно в бічній панелі, таблиця починається одразу під панеллю кнопок */}
@@ -332,11 +340,13 @@ export default function Products() {
         <FilterChips value={filters} cats={cats} onChange={applyFilters} />
         {/* список — окремий компонент: відкрити/сховати кошик чи інше вікно не перемальовує сотні рядків */}
         <ProductList rows={rows} view={view} look={ctx.store.table} hasCodes={!!ctx.store.has_codes} canSell={canSell} catInfo={hasCats ? catInfo : null} catOn={cat} sellLocked={sellLocked} canCost={canCost}
-          flash={flash} loaded={loaded} q={q || (filterCount(filters) ? "1" : "")} listKey={`${kind}|${q}|${JSON.stringify(filters)}`} hasNext={next != null} onMore={loadMore} act={act} />
+          flash={flash} loaded={loaded} q={q || (filterCount(filters) ? "1" : "")} listKey={`${kind}|${q}|${JSON.stringify(filters)}`} hasNext={next != null} onMore={loadMore} act={act}
+          sale={sale} />
       </div>
-
-      {canSell && <CartModal ref={cart} ctx={ctx} user={user} catalog={catalog} catalogVersion={catalogVersion} open={cartOpen && !sellLocked}
+      {/* чек: на ПК — колонкою праворуч (завжди видно), на телефоні й планшеті — вікном (смуга каси внизу) */}
+      {canSell && <CartModal ref={cart} ctx={ctx} user={user} catalog={catalog} catalogVersion={catalogVersion} open={cartOpen && !sellLocked} inline={wide}
         onClose={() => setCartOpen(false)} onSold={onSold} onCount={setCartInfo} desk={desk} />}
+      </div>
       {(canAdd || ctx.can.product_edit) && (
         <ProductModal open={!!productModal} mode={productModal?.mode || "create"} row={productModal?.row} ctx={ctx} nextSku={meta?.next_sku} nextPlu={meta?.next_plu}
           wh={whParam} preset={cat && cat !== "none" ? { category_id: cat } : undefined} onClose={() => setProductModal(null)} onSaved={(id, p, del, many) => onSaved(id ?? productModal?.row?.id, p, del, many)} />

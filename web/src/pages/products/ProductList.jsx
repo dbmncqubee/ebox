@@ -284,7 +284,25 @@ export function productColumns({ cols, size = FONT_SIZES.def, canSell, sellLocke
 }
 
 // Список товарів (таблиця або картки). memo: перемальовується лише коли змінились самі товари, вигляд чи колонки
-export const ProductList = memo(function ProductList({ rows, view, look, hasCodes, canSell, sellLocked, canCost, flash, loaded, q, listKey, hasNext, onMore, act, catInfo, catOn }) {
+// Плитка «Продажу»: назва, ціна, залишок; натиснути — у чек (ваговий — вікно «Вага»). Лише те, що є в наявності (сервер)
+const SaleTile = memo(function SaleTile({ r, sellLocked, flash, act }) {
+  const weighed = r.label?.weighed;
+  return (
+    <button type="button" data-product-id={r.id} className={`sale-tile${flash ? " is-flash" : ""}`} disabled={sellLocked || !r.cart}
+      onClick={() => act.current.cart(r)} title={r.name}>
+      <span className="sale-tile__top">
+        <span className="sale-tile__name">{r.name}</span>
+        {weighed && <span className="sale-tile__tag">{r.unit_label}</span>}
+      </span>
+      <span className="sale-tile__foot">
+        <b className="sale-tile__price">{r.promo ? r.promo.price : r.sale.uah}{weighed && <span className="fg-muted"> / {r.unit_label}</span>}</b>
+        <span className={`sale-tile__qty${r.low ? " is-low" : ""}`}>{r.service ? t("recipe.kind_service") : r.is_recipe ? "" : `${fmtQty(r.qty)} ${r.unit_label}`}</span>
+      </span>
+    </button>
+  );
+}, (a, b) => a.r === b.r && a.sellLocked === b.sellLocked && a.flash === b.flash);
+
+export const ProductList = memo(function ProductList({ rows, view, look, hasCodes, canSell, sellLocked, canCost, flash, loaded, q, listKey, hasNext, onMore, act, catInfo, catOn, sale }) {
   // усі категорії товару: основна першою, далі додаткові
   const catOf = (r) => (catInfo ? [r.category_id, ...(r.extra_categories || [])].map((id) => id && catInfo.get(id)).filter(Boolean) : []);
   const more = <MoreRows hasNext={hasNext} onMore={onMore} count={rows.length} />;
@@ -296,6 +314,18 @@ export const ProductList = memo(function ProductList({ rows, view, look, hasCode
   const empty = { icon: q ? "search_off" : "inventory_2", text: t(q ? "search.nothing" : "product.empty") };
   const cardsBox = useRef(null);
   useTopOn(listKey, cardsBox);
+  // «Продаж»: плитки в сітці на всю ширину колонки товарів
+  if (sale) {
+    return (
+      <div className="product-scroll" ref={cardsBox}>
+        <div className="sale-grid">
+          {rows.map((r) => <SaleTile key={r.id} r={r} sellLocked={sellLocked} flash={flash === r.id} act={act} />)}
+        </div>
+        {loaded && !rows.length && <EmptyNote icon={q ? "search_off" : "inventory_2"} big>{t(q ? "search.nothing" : "sale.empty")}</EmptyNote>}
+        {more}
+      </div>
+    );
+  }
   if (view === "cards") {
     const cv = cardsLook(look);
     return (

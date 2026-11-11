@@ -1,12 +1,13 @@
 // Сторінки магазину: «контекст» магазину (права, меню, каса, підписка) і стан «лише перегляд» без оплати.
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Navigate, Outlet, useOutletContext, useParams } from "react-router-dom";
+import { Navigate, Outlet, useOutletContext, useParams, useLocation } from "react-router-dom";
 import { api } from "../lib/api.js";
 import { t } from "../lib/i18n.js";
 import { useApp } from "./state.jsx";
 import { useReconnect } from "../lib/net.js";
 import { setPrintStore } from "../lib/remotePrint.js";
 import { openSections } from "../lib/phone.js";
+import { MobileTabs } from "./MobileTabs.jsx";
 import { Modal } from "../ui/index.js";
 import { CashDock } from "./CashDock.jsx";
 
@@ -63,6 +64,7 @@ export default function StoreLayout({ via, wh }) {
   const [ctx, setCtx] = useState(null);
   const [error, setError] = useState(null);
   const [cartDock, setCartDock] = useState(null);     // чек сторінки товарів для каси внизу (CashDock)
+  const loc = useLocation();
 
   const reload = useCallback(async () => {
     const d = await api.get(`/api/stores/${storeId}/ctx`);
@@ -95,12 +97,14 @@ export default function StoreLayout({ via, wh }) {
 
   if (error) return <div className="page-scroll"><section className="empty"><span className="empty__icon ms">error</span><h2 className="empty__title">{error}</h2></section></div>;
   if (!ctx) return null;
+  const onSale = loc.pathname.split("/").filter(Boolean).pop() === "sale";
   return (
     <>
       <BillingBanner ctx={ctx} />
       <Suspense fallback={null}><Outlet context={{ ctx, reload, ro, storeId: Number(storeId), wh: wh || null, setCartDock }} /></Suspense>
-      {/* телефон: каса внизу на кожній сторінці магазину (склад — без каси) */}
-      {!wh && <CashDock ctx={ctx} cart={cartDock} reload={reload} />}
+      {/* телефон: смуга каси (зміна, «До оплати») — на «Продажі», над вкладками розділів; вкладки — на кожній сторінці магазину */}
+      {!wh && onSale && <CashDock ctx={ctx} cart={cartDock} reload={reload} />}
+      {!wh && <MobileTabs ctx={ctx} />}
     </>
   );
 }

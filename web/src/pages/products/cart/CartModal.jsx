@@ -33,7 +33,7 @@ const lineKey = (l) => (l.label ? `${l.id}:${l.label}` : l.wkey ? `${l.id}:${l.w
 
 // catalog — Map(id → дані товару для кошика) зі сторінки; desk — каса цього ПК (лише програма для ПК)
 // onCount(n) — скільки рядків у кошику (кнопка з візком: число, порожній — не відкривається)
-const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVersion, open, onClose, onSold, onCount, desk }, ref) {
+const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVersion, open, onClose, onSold, onCount, desk, inline = false }, ref) {
   const { toast } = useApp();
   const storeId = ctx.store.id;
   const OLD_KEY = `ebox-lite:cart:u${user.id}:s${storeId}`, KEY = `ebox-lite:desks:u${user.id}:s${storeId}`;
@@ -331,12 +331,13 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
   // (продано чи очищено), а не коли його відкрили порожнім
   const hadLines = useRef(lines.length);
   useEffect(() => {
-    if (open && !hold && !lines.length && hadLines.current > 0 && !many) onClose();
+    if (!inline && open && !hold && !lines.length && hadLines.current > 0 && !many) onClose();
     hadLines.current = lines.length;
   }, [open, hold, lines.length, many]); // eslint-disable-line
   const known = !!customer;
   // вузький екран: «Оплатити» — окрема панель унизу вікна (завжди видна, нічого не закриває); ширше — під оплатою праворуч
-  const narrow = useNarrow();
+  // кошик праворуч на «Продажі» (inline) — завжди видно; «Оплатити» внизу колонки
+  const narrow = useNarrow() && !inline;
   const payBtn = (
     <button type="button" className="btn btn--primary btn--block cart__pay-btn" disabled={!lines.length || busy} aria-busy={busy || undefined} onClick={tryPay}>
       <span className="ms">check_circle</span>{t("cart.pay")}<span className="cart__pay-sum">{money(due)}</span></button>
@@ -347,7 +348,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
       <CartBadge bump={bump} />
       <WeightModal target={weigh && catalog.get(weigh.id) ? { p: catalog.get(weigh.id), qty: weigh.key ? lines.find((l) => lineKey(l) === weigh.key)?.qty : null } : null}
         onClose={() => setWeigh(null)} onDone={onWeighed} />
-      <Modal open={open && !hold} onClose={onClose} id="cart-modal" className="modal--cart cart" footer={narrow && lines.length > 0 ? payBtn : null} footerClass="cart__dock"
+      <Modal inline={inline} open={inline || (open && !hold)} onClose={onClose} id="cart-modal" className={`modal--cart cart${inline ? " cart--inline" : ""}`} footer={(narrow || inline) && lines.length > 0 ? payBtn : null} footerClass="cart__dock"
         title={<>{t("cart.title")} <span className="chip nums">{lines.length}</span></>}
         headerActions={<button type="button" className="btn btn--text" disabled={!lines.length || busy} onClick={clearDesk}>{t("cart.clear")}</button>}>
         {/* робочі столи — по центру між шапкою й колонками; «+» — ще один стіл (до 6) */}
@@ -381,7 +382,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
                 <span className="empty__icon ms">add_shopping_cart</span>
                 <p className="empty__title">{t("desk.empty", { n: active })}</p>
                 <p className="empty__text">{t("desk.empty_hint")}</p>
-                <button type="button" className="btn" onClick={onClose}><span className="ms">inventory_2</span>{t("desk.to_products")}</button>
+                {!inline && <button type="button" className="btn" onClick={onClose}><span className="ms">inventory_2</span>{t("desk.to_products")}</button>}
               </div>
             )}
             <ul className="cart__lines">
@@ -462,7 +463,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
                 {cashDiff !== null && !isNaN(cashDiff) ? t(cashDiff < 0 ? "cart.short" : "cart.change", { value: money(Math.abs(cashDiff)) }) : ""}</p>
             </div>
             {stampsLeft > 0 && <p className="note note--amber note--sm"><span className="ms">qr_code_scanner</span><span>{t("excise.scan_left", { n: stampsLeft })}</span></p>}
-            {!narrow && <div className="cart__pay">{payBtn}</div>}
+            {!narrow && !inline && <div className="cart__pay">{payBtn}</div>}
           </footer>
         </div>
       </Modal>

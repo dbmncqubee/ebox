@@ -38,7 +38,8 @@
       & .sidebar__top { @apply h-auto flex-col items-center gap-3 self-stretch; }
       & .sidebar__toggle-close { @apply hidden; }
       & .sidebar__toggle-open { @apply inline; }
-      & .brand__name, & .nav-item__label, & .nav-tree__name { @apply hidden; }
+      & .brand__name, & .nav-item__label, & .nav-tree__name, & .side-user__name, & .side-user__gear { @apply hidden; }
+      & .side-user__me { @apply size-12 flex-none justify-center p-0; }
       & .sidebar__nav, & .sidebar__footer { @apply mx-0 w-full items-center; }
       & .nav-item { @apply size-12 justify-center gap-0 p-0; }
       & .nav-item--sub { @apply pl-0; }
@@ -97,6 +98,15 @@
   .sidebar__footer {
     @apply contents md:mt-auto md:flex md:flex-col md:gap-y-3 md:border-t md:pt-3 md:edge;
   }
+  /* хто працює (низ бічної панелі): аватар + прізвище й ім'я (відкриває налаштування), шестерня без тексту праворуч.
+     Згорнута панель і планшет — лише аватар (налаштування в title) */
+  .side-user { @apply hidden md:flex md:items-center md:gap-1; }
+  .side-user__me {
+    @apply flex h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-base font-medium fg-soft hover-tint focus-ring;
+  }
+  .side-user__ava { @apply size-8 shrink-0 text-xs; }
+  .side-user__name { @apply truncate; }
+  .side-user__gear { @apply text-gray-500 dark:text-gray-400; }
 
   /* Пункти навігації — однакові в бічній панелі, дереві й вкладках вікна: колір, наведення, обраний */
   .nav-item, .side-nav__item, .tree-row { @apply rounded-xl font-medium transition-colors fg-soft hover-tint hover:text-gray-900 dark:hover:text-white; }

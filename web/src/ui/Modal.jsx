@@ -65,7 +65,7 @@ function unmarkOpener(el) {
 
 // Вікна, які без підписки можна лише переглядати (поля заблоковано, кнопки збереження сховано)
 export function Modal({ open, onClose, id, className = "", title, titleId, sub, headerActions, footer, footerClass = "",
-  children, as: Panel = "div", panelClass = "", panelProps = {}, selfScroll = false, ro = false, noEsc = false, onShown, header, side }) {
+  children, as: Panel = "div", panelClass = "", panelProps = {}, selfScroll = false, ro = false, noEsc = false, onShown, header, side, inline = false }) {
   const ref = useRef(null);
   const opener = useRef(null);
   const [mounted, setMounted] = useState(open);
@@ -108,12 +108,13 @@ export function Modal({ open, onClose, id, className = "", title, titleId, sub, 
     return () => els.forEach((el) => { el.disabled = false; });
   }, [ro, open]);
 
-  if (!mounted) return null;
+  if (!mounted && !inline) return null;
   // Esc закриває лише верхнє вікно: подія вкладеного вікна «спливає» в React-дереві до батьківського — її ігноруємо
   const onCancel = (e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); if (!noEsc) onClose?.(); };
   const hid = titleId || (id ? id + "-title" : undefined);
   const h2 = <h2 className="modal__title" id={hid}>{title}</h2>;
-  const close = <CloseBtn onClick={onClose} />;
+  // inline — те саме вікно, вбудоване в сторінку (кошик праворуч на «Продажі»): без затемнення й без хрестика
+  const close = inline ? null : <CloseBtn onClick={onClose} />;
   const main = (
     <>
       {header !== undefined ? header : (
@@ -125,6 +126,11 @@ export function Modal({ open, onClose, id, className = "", title, titleId, sub, 
       {selfScroll ? children : <div className="modal__scroll">{children}</div>}
       {footer && <footer className={`modal__footer ${footerClass}`}>{footer}</footer>}
     </>
+  );
+  if (inline) return (
+    <section id={id} className={`modal-inline ${className}`} aria-labelledby={hid}>
+      <Panel className={`modal__panel ${panelClass}`} {...panelProps}>{main}</Panel>
+    </section>
   );
   // side — бічна панель вкладок (<SideNav>): зліва пошук і вкладки, справа шапка, вміст і кнопки
   return (

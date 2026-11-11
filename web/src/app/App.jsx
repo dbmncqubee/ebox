@@ -95,6 +95,8 @@ export default function App() {
           <Route path="/profile" element={<ProfileRedirect />} />
           <Route path="/stores/:storeId" element={<StoreLayout />}>
             <Route index element={<Products />} />
+            {/* продаж: товари в наявності плитками й чек — окремо від каталогу «Товари» */}
+            <Route path="sale" element={<Products mode="sale" />} />
             <Route path="stock" element={<Stock />} />
             <Route path="customers" element={<Customers />} />
             <Route path="reports" element={<Reports />} />

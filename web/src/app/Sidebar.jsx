@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useApp } from "./state.jsx";
 import { t } from "../lib/i18n.js";
-import { Brand, Modal, Progress } from "../ui/index.js";
+import { Avatar, Brand, Modal, Progress } from "../ui/index.js";
 import { isDesktop } from "../lib/desktop.js";
 import { local } from "../lib/storage.js";
 import { NetChip } from "../desktop/OfflineNotice.jsx";
@@ -175,6 +175,8 @@ function placeSections(places, store) {
   const can = store?.can || {};
   const base = cur ? `/stores/${cur.id}` : "";
   if (cur) return [
+    // «Продаж» — окремо від каталогу: товари в наявності плитками й чек (pages/products/Products.jsx, mode="sale")
+    { key: "sale", to: `${base}/sale`, icon: "point_of_sale", label: t("nav.sale"), short: t("nav.sale"), show: can.sell },
     { key: "products", to: base, icon: "inventory_2", label: t("nav.products"), short: t("nav.products_short"), end: true, show: true },
     { key: "orders", to: `${base}/orders`, icon: "shopping_cart_checkout", label: t("nav.orders"), show: can.orders, count: store.orders_new },
     { key: "stock", to: `${base}/stock`, icon: "inventory", label: t("nav.stock"), show: can.stock_docs },
@@ -254,7 +256,7 @@ export function MobileNav({ store, stores, warehouses }) {
 }
 
 export function Sidebar({ store, stores, warehouses }) {
-  const { openModal } = useApp();
+  const { me, openModal } = useApp();
   const [collapsed, setCollapsed] = useState(document.documentElement.dataset.sidebar === "collapsed");
   const toggle = () => {
     const next = !collapsed;
@@ -304,10 +306,16 @@ export function Sidebar({ store, stores, warehouses }) {
         <button type="button" className="nav-item" title={t("help.title")} onClick={() => openModal("help")}>
           <span className="ms">help</span><span className="nav-item__label">{t("help.nav")}</span>
         </button>
-        {/* профіль, пароль, підписка, тема, вихід — усе у вікні «Налаштування» (як у Discord) */}
-        <button type="button" className="nav-item" title={t("nav.settings")} onClick={() => openModal("settings")}>
-          <span className="ms">settings</span><span className="nav-item__label">{t("nav.settings")}</span>
-        </button>
+        {/* хто працює: аватар, прізвище й ім'я — профіль; шестерня праворуч — «Налаштування» (профіль, пароль, підписка, тема, друк…) */}
+        <div className="side-user">
+          <button type="button" className="side-user__me" title={me?.user?.full_name || t("nav.settings")} onClick={() => openModal("settings")}>
+            <Avatar user={me?.user} className="side-user__ava" />
+            <span className="side-user__name">{[me?.user?.last_name, me?.user?.first_name].filter(Boolean).join(" ") || me?.user?.full_name}</span>
+          </button>
+          <button type="button" className="icon-btn side-user__gear" aria-label={t("nav.settings")} title={t("nav.settings")} onClick={() => openModal("settings")}>
+            <span className="ms">settings</span>
+          </button>
+        </div>
       </div>
     </aside>
   );
