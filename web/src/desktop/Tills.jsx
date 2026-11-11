@@ -73,7 +73,6 @@ export function TillsTab({ storeId, storeName, regs = null, owner = false, locke
             {data.can_manage && (
               <div className="list-row__actions">
                 <button type="button" className="icon-btn" title={t("ws.rename")} aria-label={t("ws.rename")} onClick={() => setTill({ ws: w })}><span className="ms">edit</span></button>
-                {w.bound && <button type="button" className="icon-btn" title={t("ws.unbind")} aria-label={t("ws.unbind")} onClick={() => call(`${base}/${w.id}/unbind`, {})}><span className="ms">link_off</span></button>}
                 <button type="button" className="icon-btn icon-btn--danger" title={t("ws.delete")} aria-label={t("ws.delete")} onClick={() => confirm({
                   title: w.name, text: t("ws.delete_confirm", { name: w.name }), okLabel: t("ws.delete"),
                   onOk: () => { closeConfirm(); call(`${base}/${w.id}/delete`, {}); },

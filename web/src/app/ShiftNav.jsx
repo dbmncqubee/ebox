@@ -12,7 +12,7 @@ import { money } from "../lib/format.js";
 import { useApp } from "./state.jsx";
 import { PrroCashModal, PrroTotalsModal } from "../pages/products/PrroBar.jsx";
 import { ReceiptModal } from "../components/print/Receipt.jsx";
-import { OpenShiftModal } from "./OpenShift.jsx";
+import { OpenShiftModal, autoTill } from "./OpenShift.jsx";
 import { shiftAway } from "../lib/device.js";
 
 export const reloadStoreCtx = () => window.dispatchEvent(new Event("ebox:ctx-reload"));
@@ -50,6 +50,13 @@ export function ShiftButton({ store, className = "" }) {
     reloadStoreCtx();
     if (d.doc_url) setReceipt(d.doc_url);
   };
+  // каса визначається сама (ПК — своя, телефон — остання); інакше — вікно вибору
+  const startOpen = async () => {
+    setBusy(true);
+    const a = await autoTill(store);
+    setBusy(false);
+    if (a) act("shift/open", a.wsId ? { ws_id: a.wsId } : undefined); else setOpening(true);
+  };
   const closeShift = () => { setOpen(false); confirm({ title: t("prro.close_shift"), text: t("prro.close_confirm"), okLabel: t("prro.close_shift"), icon: "lock",
     onOk: () => { closeConfirm(); act("shift/close"); } }); };
   // зміну відкрито на іншому пристрої: та сама зміна продовжується тут, без закриття (одна каса ПРРО — одночасно лише на одному пристрої)
@@ -70,7 +77,7 @@ export function ShiftButton({ store, className = "" }) {
       ) : state === "closed" ? (
         can.shift ? (
           <button type="button" className="btn btn--primary" data-ro-hide disabled={busy} title={p.testing ? t("prro.test_banner_short") : t("prro.bar_closed")}
-            onClick={() => setOpening(true)}>
+            onClick={startOpen}>
             <span className="ms">lock_open</span>{t("prro.open_shift")}
           </button>
         ) : <span />

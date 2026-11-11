@@ -129,13 +129,7 @@ export function useDesk({ storeId, storeName, withChip = true }) {
     if (!r.ok) { setPick((p) => ({ ...p, error: r.error || t("cart.network") })); return; }
     await bindTo(r.created);
   };
-  const unbind = async () => {
-    if (!binding) return;
-    await api.post(`${base}/${binding.workstation_id}/unbind`, { token: binding.token });
-    await deskApi.unbind(storeId);
-    setBinding(null); setTerms([]); setTermOk(null);
-    setTillOpen(false);
-  };
+
 
   // оплата / повернення на терміналі: вікно очікування, Esc не закриває (оплата вже на терміналі)
   const onTerminal = useCallback(async (title, amount, run) => {
@@ -176,7 +170,6 @@ export function useDesk({ storeId, storeName, withChip = true }) {
       <Modal open={tillOpen && !!binding} onClose={() => setTillOpen(false)} id="link-till-modal" className="modal--wide-lg" title={binding?.name}
         footer={(
           <>
-            <button type="button" className="btn btn--text mr-auto" onClick={unbind}><span className="ms">link_off</span>{t("ws.unbind")}</button>
             <button type="button" className="btn btn--primary" onClick={() => setTillOpen(false)}>{t("ws.done")}</button>
           </>
         )}>

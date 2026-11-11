@@ -18,7 +18,7 @@ import { useApp } from "./state.jsx";
 import { Modal } from "../ui/index.js";
 import { PrroCashModal, PrroTotalsModal, useShiftActions } from "../pages/products/PrroBar.jsx";
 import { ReceiptModal } from "../components/print/Receipt.jsx";
-import { OpenShiftModal } from "./OpenShift.jsx";
+import { OpenShiftModal, autoTill } from "./OpenShift.jsx";
 import { shiftAway } from "../lib/device.js";
 
 // головна кнопка панелі: значок · назва й підпис · «До оплати ›»; під час запиту до податкової крутиться значок, кнопка не блідне
@@ -61,6 +61,11 @@ export function CashDock({ ctx, cart, reload }) {
   const drawer = sh && sh.cash != null ? money(sh.cash) : null;
   const toCart = () => (cart ? cart.open() : navigate(`${base}/sale?cart=1`));
 
+  // каса визначається сама (телефон — та, що обирали востаннє); інакше — вікно вибору
+  const startOpen = async () => {
+    const a = await autoTill(ctx);
+    if (a) openShift(a.wsId); else setOpening(true);
+  };
   let main;
   // зміну відкрито на іншому пристрої: та сама зміна продовжується тут, без закриття
   const moveHere = () => confirm({ title: t("prro.shift_move_title"), okLabel: t("prro.shift_move"), icon: "move_down", primary: true,
@@ -87,7 +92,7 @@ export function CashDock({ ctx, cart, reload }) {
   } else if (locked && sh) {
     main = <Main busy={busy} tone="danger" icon="lock" title={t("prro.close_shift")} sub={t("sell.stale_hint")} onClick={closeShift} />;
   } else if (locked) {
-    main = <Main busy={busy} tone="primary" icon="lock_open" title={t("prro.open_shift")} sub={t("sell.closed_hint")} onClick={() => setOpening(true)} data-ro-hide />;
+    main = <Main busy={busy} tone="primary" icon="lock_open" title={t("prro.open_shift")} sub={t("sell.closed_hint")} onClick={startOpen} data-ro-hide />;
   } else if (cart) {
     const info = cart.info;
     main = info.n > 0

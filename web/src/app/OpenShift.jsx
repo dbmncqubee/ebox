@@ -3,14 +3,36 @@
 //   Каса з касою ПРРО — зміна відкривається на її касі ПРРО (ФН під назвою). Каса без каси ПРРО в магазині, де інші
 //   каси її мають, — недоступна (пояснення під назвою).
 //   Програма для ПК — комп'ютер стає обраною касою (принтери, термінал); обрана раніше — вже позначена.
+// Вікно з'являється лише коли касу не визначити самому (autoTill): уперше на цьому пристрої, каса зайнята іншим ПК чи
+// без каси ПРРО. Зайнята каса (інший ПК на зв'язку) — недоступна, пропонуємо іншу.
 // onOpen(wsId) — відкрити зміну на обраній касі.
 import { useEffect, useState } from "react";
 import { api } from "../lib/api.js";
 import { t } from "../lib/i18n.js";
 import { deskApi, isDesktop } from "../lib/desktop.js";
 import { Modal, Spinner } from "../ui/index.js";
+import { local } from "../lib/storage.js";
 
 export const WS_BOUND_EVENT = "ebox:ws-bound";
+const lastKey = (id) => `ebox:shift-till:${id}`;
+export const rememberTill = (storeId, wsId) => { if (wsId) local.set(lastKey(storeId), String(wsId)); };
+// зайнята: ця каса — інший комп'ютер, і він на зв'язку (лише для програми на ПК: вона стає цією касою)
+const busyTill = (w, mine) => isDesktop && w.bound && w.id !== mine?.workstation_id && w.online;
+
+// Яку касу взяти без запитання: { wsId } — відкривати одразу; null — показати вікно вибору.
+// Кас немає зовсім — відкриваємо як раніше (каса ПРРО магазину)
+export async function autoTill(store) {
+  const id = store?.store?.id;
+  const fiscal = store?.prro?.mode && store.prro.mode !== "off";
+  const j = await api.get(`/api/stores/${id}/workstations`);
+  if (!j.ok) return null;
+  const items = j.items || [];
+  if (!items.length) return { wsId: null };
+  const mine = isDesktop ? await deskApi.binding(id).catch(() => null) : null;
+  const want = isDesktop ? mine?.workstation_id : Number(local.get(lastKey(id))) || null;
+  const w = items.find((x) => x.id === want);
+  return w && usableTill(w, items, fiscal) && !busyTill(w, mine) ? { wsId: w.id } : null;
+}
 
 export function OpenShiftModal({ open, store, onClose, onOpen }) {
   const id = store?.store?.id;
@@ -31,8 +53,8 @@ export function OpenShiftModal({ open, store, onClose, onOpen }) {
       const items = j.ok ? j.items : [];
       setMine(b);
       setTills(j.ok ? { items, error: "" } : { items: [], error: j.error || t("cart.network") });
-      // наперед: каса цього ПК; інакше — єдина доступна
-      const usable = items.filter((w) => usableTill(w, items, fiscal));
+      // наперед: каса цього ПК; інакше — єдина доступна (не зайнята)
+      const usable = items.filter((w) => usableTill(w, items, fiscal) && !busyTill(w, b));
       setTill(b && usable.some((w) => w.id === b.workstation_id) ? b.workstation_id : usable.length === 1 ? usable[0].id : null);
     })();
   }, [open, id]); // eslint-disable-line
@@ -58,6 +80,7 @@ export function OpenShiftModal({ open, store, onClose, onOpen }) {
       setBusy(false); setError(String(err?.message || err)); return;
     }
     setBusy(false);
+    rememberTill(id, till);
     onOpen(till);
   };
 
@@ -72,15 +95,16 @@ export function OpenShiftModal({ open, store, onClose, onOpen }) {
           {!tills ? <Spinner /> : (
             <div className="pick-list">
               {items.map((w) => {
-                const usable = usableTill(w, items, fiscal);
-                const sub = !usable ? t("shift.reg_none_short") : w.fiscal_num ? `ФН ${w.fiscal_num}` : "";
+                const busyW = busyTill(w, mine);
+                const usable = usableTill(w, items, fiscal) && !busyW;
+                const sub = busyW ? t("shift.till_busy", { device: w.device || "ПК" }) : !usableTill(w, items, fiscal) ? t("shift.reg_none_short") : w.fiscal_num ? `ФН ${w.fiscal_num}` : "";
                 return (
                   <label key={w.id} className={`pick-row${usable ? "" : " is-off"}`}>
                     <input type="radio" name="shift-till" checked={till === w.id} disabled={!usable} onChange={() => setTill(w.id)} />
                     <span className="tile"><span className="ms">point_of_sale</span></span>
                     <span className="pick-row__body"><b>{w.name}</b>
                       {(sub || w.id === mine?.workstation_id) && (
-                        <i><span className="ms">{w.id === mine?.workstation_id ? "computer" : "receipt_long"}</span>
+                        <i><span className="ms">{w.id === mine?.workstation_id ? "computer" : busyW ? "lock" : "receipt_long"}</span>
                           <span>{[w.id === mine?.workstation_id && t("shift.till_this"), sub].filter(Boolean).join(" · ")}</span></i>
                       )}</span>
                     <span className="ms pick-row__check">check_circle</span>
