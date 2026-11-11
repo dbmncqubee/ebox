@@ -77,6 +77,8 @@ export function NetChip() {
   );
 }
 
+// стан запису — позначкою (як «Надруковано» в черзі друку): чекає — бурштинова, помилка — червона, відправлено — зелена
+const OJ_TONE = { pending: "chip--amber", failed: "chip--red", sent: "chip--green" };
 const STATUS = { pending: ["schedule", "offline.j_pending"], failed: ["error", "offline.j_failed"], sent: ["cloud_done", "offline.j_sent"] };
 const KIND_ICON = { sale: "receipt_long", product: "add_box", edit: "edit", delete: "delete", stock: "inventory",
   customer: "person", category: "category", supplier: "local_shipping", return: "assignment_return" };
@@ -114,7 +116,7 @@ function OfflineJournal({ open, onClose, status }) {
       it.status === "sent" && it.sent_at ? t("offline.j_sent_at", { when: when(it.sent_at) }) : "", it.error].filter(Boolean).join(" · ");
     return (
       <PrefRow key={`${it.uid}-${it.status}`} icon={KIND_ICON[it.kind] || "history"} tone={it.status === "failed" ? "danger" : undefined} title={it.title} sub={sub}>
-        <span className={`oj-status oj-status--${it.status}`}><span className="ms">{icon}</span>{t(word)}</span>
+        <span className={`chip ${OJ_TONE[it.status] || ""} oj-status`}><span className="ms">{icon}</span>{t(word)}</span>
       </PrefRow>
     );
   };

@@ -43,9 +43,10 @@ function JobRow({ job, till, act }) {
       <div className="list-row__body">
         <div className="list-row__title"><span>{name}</span>{job.copies > 1 && <span className="fg-muted">×{job.copies}</span>}</div>
         <div className="list-row__meta">{[...where, hhmm(job.created)].filter(Boolean).join(" · ")}</div>
-        <span className={`${st.cls} pq-row__state`}><span className="ms" aria-hidden="true">{st.icon}</span>{label}</span>
         {(job.state === "error" || job.state === "rejected") && job.error && <p className="pq-row__err">{job.error}</p>}
       </div>
+      {/* стан — позначкою праворуч, по центру рядка */}
+      <span className={`${st.cls} pq-row__state`}><span className="ms" aria-hidden="true">{st.icon}</span>{label}</span>
       <div className="list-row__actions">
         {/* каса з підтвердженням: людина на касі вирішує, друкувати чи ні */}
         {till && job.hold && (

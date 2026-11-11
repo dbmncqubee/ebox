@@ -47,9 +47,10 @@
   .pq { @apply grid gap-4; }
   .pq__group { @apply grid gap-2; }
   .pq__head { @apply text-xs font-medium tracking-wide uppercase fg-muted; }
-  .pq-row { @apply items-start; }
-  .pq-row__icon { @apply ico mt-0.5 shrink-0 fg-muted; }
-  .pq-row__state { @apply mt-1 justify-self-start gap-1; & .ms { @apply text-sm; } }
+  .pq-row { @apply items-center; }
+  .pq-row__icon { @apply ico shrink-0 fg-muted; }
+  /* стан (позначка) — праворуч, по центру рядка */
+  .pq-row__state { @apply shrink-0 gap-1; & .ms { @apply text-base; } }
   .pq-row__err { @apply text-xs break-words fg-danger; }
   .pq-row[data-state=done], .pq-row[data-state=cancelled] { & .list-row__title { @apply fg-muted; } }
   .pq-row .list-row__actions { @apply self-center; }
