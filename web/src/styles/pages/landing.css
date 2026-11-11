@@ -162,7 +162,7 @@
   .mini-total { @apply flex items-center justify-between gap-2 border-t pt-2 text-sm edge; & b { @apply font-semibold nums fg; } }
   .mini-total--sub { @apply border-t-0 pt-0 text-xs fg-muted; & b { @apply font-medium; } }
   .mini-desks {
-    @apply flex items-center justify-self-center gap-0.5 rounded-lg bg-gray-200/70 p-0.5 dark:bg-gray-950;
+    @apply flex items-center justify-self-center gap-0.5 rounded-lg bg-gray-900/[0.05] p-0.5 dark:bg-white/[0.06];
     & > span { @apply flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-medium fg-muted; & > .ms { @apply text-sm; } }
     & > .is-on { @apply bg-white shadow-sm fg dark:bg-gray-700; & > .ms { @apply fg-accent; } }
     & i { @apply grid h-4 min-w-4 place-items-center rounded-full bg-clay-600 px-1 text-[10px] leading-none font-medium text-white not-italic nums dark:bg-clay-500; }

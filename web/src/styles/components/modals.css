@@ -98,7 +98,7 @@
     @variant md {
       @apply -mr-3; scrollbar-gutter: stable; scrollbar-width: auto;
       @supports not selector(::-webkit-scrollbar) { scrollbar-width: thin; scrollbar-color: var(--sb) transparent; }
-      &::-webkit-scrollbar { display: block; width: 12px; }
+      &::-webkit-scrollbar { display: block; width: 0.75rem; }
       &::-webkit-scrollbar-track:vertical { margin-block: 4px; }
       &::-webkit-scrollbar-thumb { border-width: 3px; }
     }

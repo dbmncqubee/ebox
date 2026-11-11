@@ -69,7 +69,7 @@
   /* у верхньому шарі (lib/toplayer.js) — без стандартної рамки й кольорів popover */
   :is(.cs-menu, .doc-results)[popover] { border: 0; color: inherit; overflow-y: auto; }
   .cs-menu {
-    @apply absolute top-full right-0 z-30 mt-1 grid min-w-40 gap-1 overflow-y-auto overscroll-contain popover p-1;
+    @apply absolute top-full right-0 z-30 mt-1 grid min-w-40 gap-0 overflow-y-auto overscroll-contain popover p-0;
     @apply text-base;
     max-height: var(--cs-max, --spacing(60));
     animation: pop-in .1s ease-out;
@@ -79,7 +79,7 @@
   .cs-placeholder { @apply truncate fg-muted; }
   /* гортається лише сам перелік: поле пошуку над ним стоїть окремо, рядки під нього не заїжджають; доріжка повзунка — до краю меню */
   .cs-menu:has(> .cs-list), .cs-menu[popover]:has(> .cs-list) { @apply flex flex-col gap-0 overflow-hidden p-0; }
-  .cs-list { @apply grid min-h-0 flex-1 content-start gap-1 overflow-x-hidden overflow-y-auto overscroll-contain p-1; }
+  .cs-list { @apply grid min-h-0 flex-1 content-start gap-0 overflow-x-hidden overflow-y-auto overscroll-contain p-0; }
   /* у списку з кнопками дій місце під кнопку є в кожному рядку — числа й кнопки стоять одна під одною */
   .cs-act-space { @apply hidden; }
   .cs-list--acts .cs-act-space { @apply -my-1 -mr-2 block size-8 shrink-0; }
@@ -99,17 +99,17 @@
     & dt { @apply fg-muted; } & dd { @apply fg; } }
   .params { @apply grid gap-2; & > .field__label { @apply mb-0.5; } }
   /* пошук угорі довгого списку — окремо від переліку, лишається на місці, коли гортаєте */
-  .cs-search { @apply flex shrink-0 items-center gap-2 border-b px-3 edge;
+  .cs-search { @apply flex shrink-0 items-center gap-2 border-b px-4 edge;
     & .ms { @apply ico; }
     & input { @apply h-12 min-w-0 flex-1 bg-transparent text-base outline-none fg placeholder:text-gray-400; } }
-  .cs-empty { @apply px-3 py-2 text-sm fg-muted; }
+  .cs-empty { @apply px-4 py-3 text-sm fg-muted; }
   /* дерево (категорії): підпункт — з відступом і тонкою лінією рівня */
-  .cs-option.cs-option--sub { padding-left: calc(0.75rem + var(--depth) * 1.25rem); }
+  .cs-option.cs-option--sub { padding-left: calc(1rem + var(--depth) * 1.25rem); }
   .cs-icon { @apply shrink-0 text-lg text-gray-400 dark:text-gray-500; }
   .cs-sub { @apply shrink-0 text-xs font-normal not-italic fg-muted; }
   .cs-menu--up { @apply top-auto bottom-full mt-0 mb-1; }
   .cs-option {
-    @apply relative flex min-h-12 cursor-pointer items-center justify-between gap-x-3 rounded-lg px-3 py-2 select-none fg;
+    @apply relative flex min-h-12 cursor-pointer items-center justify-between gap-x-3 rounded-none px-4 py-2 select-none fg;
     & .cs-check { @apply text-lg text-clay-600 opacity-0 dark:text-clay-400; }
     &[aria-selected="true"] { @apply font-medium; }
     &[aria-selected="true"] .cs-check { @apply opacity-100; }
@@ -261,7 +261,8 @@
     /* недоступний варіант: блідий, без наведення */
     &:has(input:disabled) { @apply cursor-not-allowed; & input { @apply cursor-not-allowed; } & > span { @apply opacity-40 hover:text-gray-500 dark:hover:text-gray-400; } }
   }
-  .segmented--icons { @apply inline-grid; & .segmented__option > span { @apply px-2; } }
+  /* лише значки: кожен варіант — квадрат 40 у доріжці 48 (висота доріжки = висота кнопок) */
+  .segmented--icons { @apply inline-grid h-12; & .segmented__option > span { @apply w-10 px-0; } }
   .segmented--links { @apply inline-grid; }
   /* багато варіантів (вид товару): на телефоні — сіткою 2 × 2, ширше — в один рядок */
   .segmented--wrap { @apply grid-flow-row grid-cols-2 sm:grid-flow-col sm:grid-cols-none; }

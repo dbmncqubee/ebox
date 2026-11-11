@@ -22,8 +22,10 @@
   @apply dark:bg-gray-800 dark:shadow-none dark:outline-white/[0.08];
 }
 /* Випадний список / меню */
+/* випадний список: пункти — впритул до країв і один до одного; кути заокруглює лише сам список (overflow обрізає
+   підсвітку першого й останнього пункту по його краю) */
 @utility popover {
-  @apply rounded-xl bg-white p-1 shadow-lg shadow-gray-900/10 outline-1 outline-gray-200;
+  @apply overflow-hidden rounded-xl bg-white p-0 shadow-lg shadow-gray-900/10 outline-1 outline-gray-200;
   @apply dark:bg-gray-800 dark:shadow-black/40 dark:-outline-offset-1 dark:outline-white/10;
 }
 /* Рамка фокусу для кнопок */

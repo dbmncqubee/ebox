@@ -2,8 +2,8 @@
 @layer components {
   /* ---------- Статистика (Data display → Stats) ---------- */
   /* на телефоні — по два в ряд, щоб підсумки дня було видно одним екраном */
-  /* показники — суцільною смугою на всю панель: без окремих карток, між клітинками — тонка лінія (проміжок 1px на її кольорі) */
-  .stats { @apply grid grid-cols-2 gap-px border-t edge bg-gray-200/80 lg:grid-cols-4 dark:bg-white/[0.08]; }
+  /* картка з тим самим заокругленням, що й таблиця під нею: клітинки — впритул, кути заокруглює лише сама картка */
+  .stats { @apply grid grid-cols-2 gap-px overflow-hidden rounded-(--radius-card) bg-gray-200/80 lg:grid-cols-4 dark:bg-white/[0.08]; }
   /* показник: значок — у плашці */
   .stat.card { @apply relative grid content-start gap-y-3 overflow-hidden rounded-none p-(--pad) shadow-none outline-none; }
   .stat__label { @apply flex items-center gap-x-3 truncate text-sm font-medium fg-muted;

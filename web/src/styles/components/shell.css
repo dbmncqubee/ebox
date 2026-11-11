@@ -64,18 +64,20 @@
   .place-switch__btn.is-open { @apply -outline-offset-2; }
   .sidebar__sections { @apply flex min-h-0 flex-col gap-y-3 overflow-x-hidden overflow-y-auto overscroll-contain; scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
   .place-switch { @apply relative shrink-0; }
-  .place-switch__btn {
-    @apply flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-2xl p-2 pr-3 text-left surface transition-colors focus-ring hover:bg-gray-50 dark:hover:bg-white/5;
-    & > .tile { @apply size-12; & .ms { @apply text-2xl; } }
-    &.is-open { @apply outline-2 -outline-offset-2 outline-clay-500; }
-  }
-  .place-switch__text { @apply grid min-w-0 flex-1; & b { @apply truncate text-base/6 font-semibold fg; } & small { @apply truncate text-sm/5 fg-muted; } }
-  .place-switch__chev.ms { @apply shrink-0 text-xl text-gray-400; }
-  .place-switch--compact .place-switch__btn { @apply size-12 min-h-0 justify-center p-0 shadow-none outline-none hover:bg-transparent dark:bg-transparent;
-    background: transparent;
-    & .place-switch__text, & .place-switch__chev { @apply hidden; } &.is-open > .tile { @apply outline-2 -outline-offset-2 outline-clay-500; } }
+  /* перемикач місця — такий самий пункт, як профіль унизу панелі: значок магазину (чи складу), назва, ⇕ праворуч — це список;
+     без картки й адреси. Згорнута панель — лише значок */
+  .place-switch__btn { @apply w-full gap-x-3; & .nav-item__label { @apply min-w-0 flex-1 truncate text-left whitespace-nowrap; } }
+  .nav-item.place-switch__btn.is-open { @apply bg-gray-900/[0.06] text-gray-900 dark:bg-white/5 dark:text-white; }
+  .place-switch__chev.ms { @apply ico shrink-0; }
+  .place-switch--compact .place-switch__btn { @apply size-12 justify-center gap-0 p-0; & .nav-item__label, & .place-switch__chev { @apply hidden; } }
   .place-menu { @apply flex min-h-0 flex-col gap-1; }
-  .place-menu.popover { @apply fixed z-50 w-80 p-2; }
+  .place-menu.popover { @apply fixed z-50 w-80 gap-0 p-0;
+    /* пошук — шапкою списку (як у випадних списках полів): без власної рамки, лінія знизу */
+    & > .place-menu__search { @apply shrink-0 rounded-none border-b edge; background: transparent; outline: 0; box-shadow: none; }
+    & .place-menu__list { @apply gap-0; }
+    & .place-menu__item { @apply rounded-none px-4; }
+    & .place-menu__group { @apply px-4; }
+    & .place-menu__gear { @apply right-2; } }
   .place-menu__search { @apply shrink-0; }
   .place-menu__list { @apply grid min-h-0 flex-1 content-start gap-1 overflow-y-auto overscroll-contain; }
   .place-menu__group { @apply px-3 pt-3 pb-1 eyebrow first:pt-1; }
@@ -104,10 +106,10 @@
   .nav-item.profile__btn.is-open { @apply bg-gray-900/[0.06] text-gray-900 dark:bg-white/5 dark:text-white; }
   .profile__ava { @apply -mx-0.5 size-6 text-[0.625rem]; }
   .profile__chev { @apply ico shrink-0; }
-  .profile-menu.popover { @apply fixed z-50 grid w-72 content-start gap-1 overflow-y-auto overscroll-contain p-2; max-height: calc(100dvh - 2rem); }
-  .profile-menu__list { @apply grid gap-1 border-y py-1 edge; }
+  .profile-menu.popover { @apply fixed z-50 grid w-72 content-start gap-0 overflow-y-auto overscroll-contain p-0; max-height: calc(100dvh - 2rem); }
+  .profile-menu__list { @apply grid gap-0 border-y edge; }
   .profile-menu__acc {
-    @apply flex h-14 w-full cursor-pointer items-center gap-x-3 rounded-xl px-3 text-left hover-tint focus-ring;
+    @apply flex h-14 w-full cursor-pointer items-center gap-x-3 rounded-none px-4 text-left hover-tint focus-visible:-outline-offset-2;
     &.is-current { @apply bg-gray-900/[0.04] dark:bg-white/[0.04]; }
   }
   .profile-menu__ava { @apply size-8 text-xs; }
@@ -260,7 +262,7 @@
   /* Панель сторінки товарів — один рядок: «Додати товар» ліворуч, пошук посередині (до 28rem), праворуч каса (ПК),
      фільтри, вигляд і кошик. Тісно — пошук стискається; нічого не переноситься. */
   .ptoolbar { @apply grid w-full min-w-0 items-center gap-3; grid-template-columns: minmax(max-content, 1fr) minmax(0, 34rem) minmax(max-content, 1fr); }
-  .ptoolbar__add { @apply justify-self-start; }
+  .ptoolbar__add, .ptoolbar__start { @apply justify-self-start; }
   /* пошук + фільтри + вигляд: поле тягнеться, перемикач — праворуч поруч, по центру висоти */
   .ptoolbar__search { @apply flex min-w-0 items-center gap-3; }
   .ptoolbar__find { @apply min-w-0 flex-1; }
@@ -326,28 +328,29 @@
 
 }
 
-/* Зміна каси на «Продажі» (app/ShiftNav.jsx → ShiftBar): картка над чеком — крапка стану, «Зміна відкрита» / хто й коли,
-   праворуч «Каса ▾» (список дій під нею) або зелена «Відкрити зміну». Пункти списку (shift-nav__*) — ті самі, що в меню профілю */
+/* Зміна каси на «Продажі» (app/ShiftNav.jsx → ShiftButton): кнопка в панелі ліворуч від пошуку — «● Зміна · 09:12 ▾»
+   (список дій під нею) або зелена «Відкрити зміну». Пункти списку (shift-nav__*) — ті самі, що в меню профілю */
 @layer components {
-  .shift-bar { @apply relative flex min-h-16 shrink-0 items-center gap-x-3 rounded-2xl py-2 pr-2 pl-4 surface; }
-  .shift-bar__text { @apply grid min-w-0 flex-1 leading-tight; & b { @apply truncate text-sm font-semibold fg; } & small { @apply truncate text-xs fg-muted; } }
-  .shift-bar--stale .shift-bar__text b { @apply fg-danger; }
-  .shift-bar__btn { @apply shrink-0; &.is-open { @apply bg-gray-100 dark:bg-white/10; } }
-  .shift-bar__chev { @apply ico -mr-1; }
-  .shift-bar__menu { @apply absolute top-full right-0 z-50 mt-2 grid w-72 gap-1 p-2; }
+  .shift-btn { @apply relative shrink-0 justify-self-start; }
+  .shift-btn__btn { @apply gap-x-3; &.is-open { @apply bg-gray-100 dark:bg-white/10; } }
+  .shift-btn__btn.is-stale { @apply fg-danger; }
+  .shift-btn__chev { @apply ico -mr-1; }
+  .shift-btn__menu { @apply absolute top-full left-0 z-50 mt-2 grid w-80; }
+  /* шапка списку: стан зміни, хто й коли відкрив */
+  .shift-btn__head { @apply grid gap-0.5 border-b px-4 py-3 edge; & b { @apply text-sm font-semibold fg; } & small { @apply text-xs fg-muted; } }
   /* крапка стану: зміни немає (або понад добу) — червона; відкрита — зелена (бойовий режим) або бурштинова (тестовий) */
   .shift-nav__dot { @apply mx-1 size-3 shrink-0 rounded-full bg-clay-500 ring-4 ring-clay-500/15; }
-  .shift-bar.is-test .shift-nav__dot { @apply bg-amber-500 ring-amber-500/20; }
-  :is(.shift-bar--closed, .shift-bar--stale) .shift-nav__dot { @apply bg-red-500 ring-red-500/15; }
+  .shift-btn.is-test .shift-nav__dot { @apply bg-amber-500 ring-amber-500/20; }
+  .shift-btn--stale .shift-nav__dot { @apply bg-red-500 ring-red-500/15; }
   /* готівка в касі — рядок 48 у ритмі пунктів: значок, підпис, сума праворуч; лінія під ним відділяє дії */
   .shift-nav__cash {
-    @apply mb-1 flex h-12 items-center gap-x-3 border-b px-3 pb-1 edge;
+    @apply flex h-12 items-center gap-x-3 border-b px-4 edge;
     & > .ms { @apply ico; }
     & b { @apply ml-auto text-base font-semibold whitespace-nowrap nums fg; }
   }
   .shift-nav__cash-label { @apply min-w-0 truncate text-base fg-soft; }
   .shift-nav__item {
-    @apply flex h-12 w-full cursor-pointer items-center gap-x-3 rounded-xl px-3 text-left text-base font-medium whitespace-nowrap fg-soft hover-tint focus-ring;
+    @apply flex h-12 w-full cursor-pointer items-center gap-x-3 rounded-none px-4 text-left text-base font-medium whitespace-nowrap fg-soft hover-tint focus-visible:-outline-offset-2;
     & .ms { @apply ico; }
   }
   .shift-nav__item--danger { @apply fg-danger; & .ms { @apply fg-danger; } }

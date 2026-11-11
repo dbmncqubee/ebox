@@ -39,12 +39,12 @@
   .cart__label { @apply -mb-2 text-sm/6 font-medium fg-soft; }
   /* Робочі столи кошика: рядок «таблеток» по центру над колонками, «+» — у тій самій плашці */
   .desks {
-    @apply mx-auto flex max-w-full shrink-0 items-center gap-1 overflow-x-auto rounded-xl bg-gray-200/70 p-1 dark:bg-gray-950;
+    @apply mx-auto flex max-w-full shrink-0 items-center gap-1 overflow-x-auto rounded-xl bg-gray-900/[0.05] p-1 dark:bg-white/[0.06];
     scrollbar-width: none; &::-webkit-scrollbar { display: none; }
   }
   .desks__tab {
     @apply flex shrink-0 items-center rounded-lg transition-colors;   /* 8px усередині рамки 12px */
-    &.is-active { @apply bg-white shadow-sm dark:bg-gray-700 dark:shadow-none; }
+    &.is-active { @apply bg-white shadow-xs dark:bg-white/[0.12] dark:shadow-none; }
   }
   .desks__pick {
     @apply flex h-10 cursor-pointer items-center gap-x-2 rounded-lg px-3 text-base font-medium whitespace-nowrap transition-colors focus-ring fg-muted;
@@ -66,7 +66,7 @@
   .desks__add {
     @apply grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-gray-500 transition-colors focus-ring;
     @apply hover:bg-white hover:text-clay-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-gray-500;
-    @apply dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-clay-400;
+    @apply dark:text-gray-400 dark:hover:bg-white/[0.12] dark:hover:text-clay-400;
     & .ms { @apply text-xl; }
   }
   .cart__empty { @apply self-center; }
@@ -162,14 +162,21 @@
      Вужче — колонки немає (.sale-off: сторінка як звичайно), чек — вікном і смугою каси внизу */
   .sale-off { display: contents; }
   .sale {
-    /* між плитками й чеком — завжди --gutter (є прокрутка чи ні): повзунок — усередині списку плиток, поля сторінки праворуч немає */
+    /* між плитками й чеком — завжди --gutter, є прокрутка чи ні. Миша: місце під повзунок плиток є завжди (scrollbar-gutter)
+       і входить у цей проміжок; вкладки «Товари / Послуги» й смуги над плитками — на ту саму ширину, що й плитки.
+       Сенсорний екран — повзунок поверх плиток, проміжок — --gutter */
     @apply row-start-2 grid min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,24rem)] gap-x-(--gutter) pr-(--gutter) xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)];
     & > .page-scroll { @apply row-start-1 min-h-0 pr-0; }
     & .product-scroll { @apply mr-0 pr-0; }
+    @media (hover: hover) and (pointer: fine) {
+      column-gap: max(0px, calc(var(--gutter) - 0.75rem));
+      & .product-scroll { scrollbar-gutter: stable; }
+      & > .page-scroll > :not(.product-scroll) { margin-right: 0.75rem; }
+      /* плитки гортаються самі (product-scroll), сторінці гортатися нічим — без зайвої смуги збоку */
+      & > .page-scroll { overflow: hidden; }
+    }
   }
-  /* колонка праворуч: зміна каси (ShiftBar) і під нею чек — з тими самими проміжками, що й між плитками й чеком */
-  .sale__side { @apply flex min-h-0 flex-col gap-3 pt-(--gutter); }
-  .modal-inline { @apply flex min-h-0 flex-1 flex-col; }
+  .modal-inline { @apply flex min-h-0 flex-col pt-(--gutter); }
   .modal-inline > .modal__panel { @apply flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl surface; }
   /* у колонці — одна колонка: товари чека зверху (гортаються), підсумок і оплата — під ними */
   .modal-inline.modal--cart > .modal__panel { height: auto; }

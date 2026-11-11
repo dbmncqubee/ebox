@@ -1,25 +1,25 @@
 // Профіль — у самому низу бічної панелі (ПК, планшет): аватар і прізвище з ім'ям; згорнута панель — лише аватар.
 // Натиснути — список над кнопкою (у згорнутій — праворуч від неї):
-//   «Додати профіль» — вхід ще одним обліковим записом у цьому браузері (/login?add=1);
+//   «Додати профіль» — вікно входу ще одним обліковим записом у цьому браузері;
 //   нижче — усі профілі цього браузера: поточний з галочкою, інший — перейти на нього;
 //   у самому низу — «Вийти» з поточного профілю (є інші — далі працюємо наступним, ні — сторінка входу).
 // Профілі зберігає сервер (routes/auth.js: ebox_accounts); після переходу сторінка завантажується наново — магазини,
 // права й каса вже іншого користувача.
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api.js";
 import { t } from "../lib/i18n.js";
 import { isDesktop } from "../lib/desktop.js";
 import { useApp } from "./state.jsx";
-import { Avatar } from "../ui/index.js";
+import { Avatar, Modal, PasswordField, TextField } from "../ui/index.js";
+import { useForm } from "../lib/form.js";
 
 export const profileName = (u) => [u?.last_name, u?.first_name].filter(Boolean).join(" ") || u?.full_name || u?.email || "";
 
 export function ProfileMenu() {
   const { me, confirm, closeConfirm, toast } = useApp();
   const user = me?.user;
-  const nav = useNavigate();
   const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [pos, setPos] = useState(null);
   const [list, setList] = useState(null);
   const ref = useRef(null);
@@ -49,7 +49,7 @@ export function ProfileMenu() {
   const accounts = list?.length ? list : [{ ...user, current: true }];
   const others = accounts.filter((a) => !a.current);
 
-  const add = () => { setOpen(false); nav("/login?add=1"); };
+  const add = () => { setOpen(false); setAdding(true); };
   const go = async (id) => {
     setOpen(false);
     const d = await api.post("/api/auth/switch", { id });
@@ -97,6 +97,36 @@ export function ProfileMenu() {
           </button>
         </div>
       )}
+      <AddProfileModal open={adding} onClose={() => setAdding(false)} />
     </div>
+  );
+}
+
+// Вікно «Додати профіль»: пошта й пароль ще одного облікового запису. Увійшли — сторінка наново вже з новим профілем
+// (магазини, права й каса — іншого користувача); попередній лишається в списку профілів
+function AddProfileModal({ open, onClose }) {
+  const { f, setF, setErrors, bind } = useForm({ email: "", password: "" });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) { setF({ email: "", password: "" }); setBusy(false); setError(""); setErrors({}); } }, [open]); // eslint-disable-line
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true); setErrors({}); setError("");
+    const d = await api.post("/api/auth/login", f);
+    if (d.ok) { location.href = "/stores"; return; }
+    setBusy(false);
+    setErrors(d.errors || {});
+    setError(d.error || "");
+  };
+  return (
+    <Modal open={open} onClose={onClose} id="add-profile-modal" className="modal--sm" title={t("auth.add_title")} sub={t("auth.add_sub")}
+      as="form" panelProps={{ onSubmit: submit, noValidate: true }}
+      footer={<button type="submit" className="btn btn--primary btn--block" disabled={busy}><span className="ms">person_add</span>{t("auth.add_btn")}</button>}>
+      <div className="modal__body stack">
+        {error && <div className="alert" role="alert"><span className="ms">error</span>{error}</div>}
+        <TextField label={t("auth.email")} type="email" autoComplete="email" autoFocus {...bind("email")} />
+        <PasswordField label={t("auth.password")} autoComplete="current-password" {...bind("password")} />
+      </div>
+    </Modal>
   );
 }

@@ -109,7 +109,7 @@
     & button { @apply cursor-pointer text-clay-600 underline-offset-2 hover:underline dark:text-clay-400; } }
   /* Пошук товару з випадним списком (інгредієнти виробу, рядки документа) */
   .doc-results { @apply popover absolute inset-x-0 top-full z-20 mt-1 max-h-72 min-w-72 overflow-y-auto; }
-  .doc-result { @apply flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm hover-tint;
+  .doc-result { @apply flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-none px-4 py-2 text-left text-sm hover-tint;
     &.is-active { @apply bg-gray-100 dark:bg-white/5; }
     & b { @apply font-medium fg; } & i { @apply text-xs not-italic fg-muted; } }
 }

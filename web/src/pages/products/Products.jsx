@@ -10,7 +10,7 @@ import { useTitle } from "../../app/Layout.jsx";
 import { Toolbar, useStore } from "../../app/StoreLayout.jsx";
 import { useWide } from "../../lib/phone.js";
 import { UnfiscalBar } from "./PrroBar.jsx";
-import { ShiftBar } from "../../app/ShiftNav.jsx";
+import { ShiftButton } from "../../app/ShiftNav.jsx";
 import { ProductModal } from "./ProductModal.jsx";
 import { PhotoGallery } from "./PhotoGallery.jsx";
 import { ProductInfoModal } from "./ProductInfoModal.jsx";
@@ -286,8 +286,10 @@ export default function Products({ mode = "catalog" }) {
       <Toolbar title={whView ? wh?.name : sale ? t("nav.sale") : t("nav.products_short")} sub={whView ? t("nav.warehouses") : ctx.store.name}>
         {/* панель товарів — один рядок: «Додати товар» ліворуч, пошук посередині, праворуч каса (ПК) і кошик */}
         <div className="ptoolbar">
+          {/* ліворуч: «Товари» — «Додати товар»; «Продаж» — зміна каси (відкрити / меню відкритої); телефон — зміна в смузі каси внизу */}
           {canAdd && !sale ? <button type="button" className="btn btn--primary ptoolbar__add" data-modal-open="product-modal" title={t("product.add")}
-            onClick={() => setProductModal({ mode: "create" })}><span className="ms">add</span>{t("product.add")}</button> : <span />}
+            onClick={() => setProductModal({ mode: "create" })}><span className="ms">add</span>{t("product.add")}</button>
+            : sale && canSell ? <span className="ptoolbar__start max-md:hidden"><ShiftButton store={ctx} /></span> : <span />}
           {/* пошук і поруч фільтри — одним блоком по центру панелі */}
           <div className="ptoolbar__search">
             <SearchBox inputRef={search} onEnter={onEnter} onEscape={onEscape} onScan={onEnter} className="ptoolbar__find"
@@ -334,7 +336,6 @@ export default function Products({ mode = "catalog" }) {
       <div className={sale && wide ? "sale" : "sale-off"}>
       <div className="page-scroll">
         {prroOn && <UnfiscalBar ctx={ctx} onChanged={reload} />}
-        {sale && !wide && <ShiftBar store={ctx} className="max-md:hidden" />}
         {/* без заголовка: де ми — видно в бічній панелі, таблиця починається одразу під панеллю кнопок */}
         {/* як вкладки в «Замовленнях»: товари чи послуги */}
         <Segmented name="products-kind" value={kind} onChange={pickKind} ariaLabel={t("pkind.title")} className="pkind"
@@ -346,13 +347,7 @@ export default function Products({ mode = "catalog" }) {
           sale={sale} />
       </div>
       {/* чек: на ПК — колонкою праворуч (завжди видно), на телефоні й планшеті — вікном (смуга каси внизу) */}
-      {sale && wide ? (
-        <div className="sale__side">
-          <ShiftBar store={ctx} />
-          {canSell && <CartModal ref={cart} ctx={ctx} user={user} catalog={catalog} catalogVersion={catalogVersion} open inline
-            onClose={() => setCartOpen(false)} onSold={onSold} onCount={setCartInfo} desk={desk} />}
-        </div>
-      ) : canSell && <CartModal ref={cart} ctx={ctx} user={user} catalog={catalog} catalogVersion={catalogVersion} open={cartOpen && !sellLocked}
+      {canSell && <CartModal ref={cart} ctx={ctx} user={user} catalog={catalog} catalogVersion={catalogVersion} open={cartOpen && !sellLocked} inline={wide}
         onClose={() => setCartOpen(false)} onSold={onSold} onCount={setCartInfo} desk={desk} />}
       </div>
       {(canAdd || ctx.can.product_edit) && (

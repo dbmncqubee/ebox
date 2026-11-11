@@ -69,7 +69,7 @@ function usePlaces({ store, stores, warehouses }) {
   const sub = cur ? [t("nav.place_store"), cur.address].filter(Boolean).join(" · ")
     : curWh ? [t("nav.place_wh"), manyNets ? curWh.network_name : curWh.address].filter(Boolean).join(" · ")
     : path === "/warehouses" ? t("nav.all_warehouses") : t("nav.all_stores");
-  return { path, cur, curWh, shops, whs, hasWh, manyNets, title, sub, icon: curWh ? "warehouse" : "storefront" };
+  return { path, cur, curWh, shops, whs, hasWh, manyNets, title, sub, icon: curWh ? "warehouse" : "store" };
 }
 
 // рядок списку: перехід у місце; праворуч — галочка (де ми зараз) і шестерня «Налаштувати» (якщо є право):
@@ -152,11 +152,11 @@ function PlaceSwitch({ places, compact }) {
   }, [open]);
   return (
     <div className={`place-switch${compact ? " place-switch--compact" : ""}`} ref={ref}>
-      <button type="button" ref={btn} className={`place-switch__btn${open ? " is-open" : ""}`} aria-expanded={open} aria-haspopup="dialog"
-        title={compact ? `${places.title} — ${t("nav.switch_place")}` : t("nav.switch_place")} aria-label={compact ? t("nav.switch_place") : undefined}
+      <button type="button" ref={btn} className={`nav-item place-switch__btn${open ? " is-open" : ""}`} aria-expanded={open} aria-haspopup="dialog"
+        title={`${places.title} — ${t("nav.switch_place")}`} aria-label={compact ? t("nav.switch_place") : undefined}
         onClick={toggle}>
-        <span className="tile"><span className="ms">{places.icon}</span></span>
-        <span className="place-switch__text"><b>{places.title}</b><small>{places.sub}</small></span>
+        <span className="ms">{places.icon}</span>
+        <span className="nav-item__label">{places.title}</span>
         <span className="ms place-switch__chev">unfold_more</span>
       </button>
       {open && pos && (
