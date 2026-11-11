@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
-import { money as fmtMoney, qty as fmtQty } from "../../lib/format.js";
+import { money as fmtMoney, qty as fmtQty, num } from "../../lib/format.js";
 import { useApp } from "../../app/state.jsx";
 import { useTitle } from "../../app/Layout.jsx";
 import { Toolbar, useStore } from "../../app/StoreLayout.jsx";
@@ -251,7 +251,7 @@ function ReturnModal({ open, onClose, storeId, desk, onDone }) {
                       <button type="button" className="qty-stepper__btn" title={t("qty.less")} aria-label={t("qty.less")} disabled={!can} onClick={() => { const v = clamp(l, q - 1); setLine(l, { qty: String(v), on: v > 0 }); }}><span className="ms">remove</span></button>
                       <input className="qty-stepper__input" aria-label={t("qty.field")} type="number" min="0" inputMode="decimal" step={l.whole ? "1" : "0.001"} disabled={!can} value={p.qty}
                         onChange={(e) => setLine(l, { qty: e.target.value })}
-                        onBlur={(e) => { const v = clamp(l, parseFloat(e.target.value.replace(",", ".")) || 0); setLine(l, { qty: String(v), on: v > 0 }); }} />
+                        onBlur={(e) => { const v = clamp(l, num(e.target.value)); setLine(l, { qty: String(v), on: v > 0 }); }} />
                       <span className="qty-stepper__unit">{l.unit}</span>
                       <button type="button" className="qty-stepper__btn" title={t("qty.more")} aria-label={t("qty.more")} disabled={!can} onClick={() => { const v = clamp(l, q + 1); setLine(l, { qty: String(v), on: v > 0 }); }}><span className="ms">add</span></button>
                     </div>

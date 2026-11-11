@@ -44,7 +44,7 @@ const codeLike = (v) => !/\s/.test(v) && digits(v) >= 4;
 
 const toCart = (c) => ({ ...c, price: parseFloat(c.price), stock: parseFloat(c.stock) });
 
-// mode: "catalog" — «Товари»: каталог (таблиця чи картки, додати / змінити товар, етикетки), без кошика;
+// mode: "catalog" — «Товари»: каталог (таблиця, додати / змінити товар, етикетки), без кошика;
 //       "sale" — «Продаж»: лише те, що в наявності, таблицею; сканер одразу в чек; чек — колонкою праворуч (ПК), вікном (телефон, планшет)
 export default function Products({ mode = "catalog" }) {
   const sale = mode === "sale";
@@ -70,9 +70,9 @@ export default function Products({ mode = "catalog" }) {
   const kindRef = useRef(kind);
   const [gallery, setGallery] = useState(null);
   const [info, setInfo] = useState(null);
-  // кошик — вікно; кнопка з візком показує, скільки в ньому рядків (порожній — не відкривається)
+  // кошик — вікно; кнопка з візком показує, скільки в ньому рядків (відкривається й порожній)
   const [cartOpen, setCartOpen] = useState(false);
-  const [cartInfo, setCartInfo] = useState({ n: 0, desk: 1, list: [] });   // рядків на обраному столі, який стіл, усі столи [{ n, count }]
+  const [cartInfo, setCartInfo] = useState({ n: 0, desk: 1, list: [] });   // рядків в обраному кошику, який кошик, усі кошики [{ n, count }]
   const [receipt, setReceipt] = useState(null);
   const [justSold, setJustSold] = useState(false);     // чек щойно пробитого продажу — можна друкувати одразу
   const search = useRef(null), cart = useRef(null);
@@ -98,7 +98,7 @@ export default function Products({ mode = "catalog" }) {
   const catInfo = useMemo(() => new Map((cats.list || []).map((c) => [c.id, c])), [cats.list]);
   // каса цього ПК (програма для ПК): касири міняються касами (1, 2…) — вибір перед відкриттям зміни (app/OpenShift.jsx);
   // магазин без ПРРО (змін немає) — кнопка каси в панелі й запитання «Яка це каса?», коли ПК ще не каса. Назви кас —
-  // налаштування магазину → «Каси» (власник або учасник із правом «Каси»)
+  // налаштування магазину → «Каси й ПРРО» (власник або учасник із правом «Каси»)
   const { desk, chip, modals: deskModals } = useDesk({ storeId, storeName: ctx.store.name, withChip: canSell && ctx.prro.mode === "off" });
   useTitle(meta?.wh_view ? meta.wh.name : ctx.store.name);
 
@@ -169,7 +169,7 @@ export default function Products({ mode = "catalog" }) {
     if (doc) { setReceipt(`/api/stores/${storeId}/prro/docs/${doc}/receipt`); params.delete("doc"); setParams(params, { replace: true }); }
     if (params.get("cart")) { if (canSell) setCartOpen(true); params.delete("cart"); setParams(params, { replace: true }); }
   }, []); // eslint-disable-line
-  // панель каси внизу (телефон) бере звідси чек: сума, позиції, стіл — і відкриває кошик
+  // панель каси внизу (телефон) бере звідси чек: сума, позиції, кошик — і відкриває кошик
   useEffect(() => { if (canSell) setCartDock?.({ info: cartInfo, open: () => setCartOpen(true) }); }, [cartInfo, canSell]); // eslint-disable-line
   useEffect(() => () => setCartDock?.(null), []); // eslint-disable-line
 
@@ -312,9 +312,9 @@ export default function Products({ mode = "catalog" }) {
             {canSell && <span className="ptoolbar__shift max-md:hidden"><ShiftButton store={ctx} /></span>}
             {canSell && chip}
             {canSell && !wide && (() => {
-              // кошик — вікно: на кнопці «Стіл N» (куди йдуть товари; саме словом — щоб не плутати з числом товарів) і число рядків на ньому.
-              // Відкривається завжди, навіть порожній (там — столи й підказка, як додати товар). Стрілка поруч —
-              // список столів: вибрати інший, не відкриваючи кошик, або «Новий стіл»
+              // кошик — вікно: на кнопці «Кошик N» (куди йдуть товари; саме словом — щоб не плутати з числом товарів) і число рядків у ньому.
+              // Відкривається завжди, навіть порожній (там — кошики й підказка, як додати товар). Стрілка поруч —
+              // список кошиків: вибрати інший, не відкриваючи вікно, або «Новий кошик»
               const { n, desk: dn } = cartInfo;
               const why = t("cart.show_desk", { n: dn });
               const btn = (
@@ -325,7 +325,7 @@ export default function Products({ mode = "catalog" }) {
                   {n > 0 && <span className="cart-btn__badge" data-cart-badge>{n > 99 ? "99+" : n}</span>}
                 </button>
               );
-              return <DeskSwitch info={cartInfo} canOpen onOpen={() => setCartOpen(true)} onPick={(x) => cart.current?.goDesk(x)} onAdd={() => cart.current?.addDesk()}>{btn}</DeskSwitch>;
+              return <DeskSwitch info={cartInfo} onOpen={() => setCartOpen(true)} onPick={(x) => cart.current?.goDesk(x)} onAdd={() => cart.current?.addDesk()}>{btn}</DeskSwitch>;
             })()}
           </div>
         </div>
@@ -340,7 +340,7 @@ export default function Products({ mode = "catalog" }) {
           options={[{ value: "goods", icon: "inventory_2", label: t("pkind.goods") }, { value: "services", icon: "handyman", label: t("pkind.services") }]} />}
         <FilterChips value={filters} cats={cats} onChange={applyFilters} />
         {/* список — окремий компонент: відкрити/сховати кошик чи інше вікно не перемальовує сотні рядків */}
-        <ProductList rows={rows} look={ctx.store.table} sellNegative={!!ctx.store.sell_negative} hasCodes={!!ctx.store.has_codes} canSell={canSell} catInfo={hasCats ? catInfo : null} catOn={cat} sellLocked={false} canCost={canCost}
+        <ProductList rows={rows} look={ctx.store.table} sellNegative={!!ctx.store.sell_negative} hasCodes={!!ctx.store.has_codes} canSell={canSell} catInfo={hasCats ? catInfo : null} catOn={cat} canCost={canCost}
           flash={flash} loaded={loaded} q={q || (filterCount(filters) ? "1" : "")} listKey={`${kind}|${q}|${JSON.stringify(filters)}`} hasNext={next != null} onMore={loadMore} act={act}
           sale={sale} />
       </div>

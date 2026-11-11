@@ -1,4 +1,5 @@
-// Налаштування магазину (лише власник): основне, валюти, учасники, ПРРО, каси (програма для ПК), таблиці (і вигляд товарів), журнал.
+// Налаштування магазину (лише власник): вкладки — TABS нижче (основне, валюти, учасники, каси й ПРРО, ваги, податки, бонуси,
+// друк, вигляд товарів, продажі онлайн, API, імпорт і експорт, журнал).
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../../lib/api.js";
@@ -90,7 +91,7 @@ export default function StoreSettings({ open, store, tab: initialTab = "main", n
   };
   const deleteStore = () => confirm({
     title: t("store.delete_title"), okLabel: t("store.delete"),
-    text: (store.last_store ? t("store.delete_last") : t("store.delete_confirm")).replace("{name}", store.name),
+    text: t(store.last_store ? "store.delete_last" : "store.delete_confirm", { name: store.name }),
     async onOk() {
       const d = await withBusy(() => api.post(`/api/stores/${store.id}/delete`));
       closeConfirm();

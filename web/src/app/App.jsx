@@ -4,7 +4,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-
 import { useApp } from "./state.jsx";
 import { ConfirmModal, Once, Toasts } from "../ui/index.js";
 import Layout from "./Layout.jsx";
-import StoreLayout, { WarehouseLayout } from "./StoreLayout.jsx";
+import StoreLayout, { StoreHome, WarehouseLayout } from "./StoreLayout.jsx";
 import { Login, Register } from "../pages/auth/Auth.jsx";
 import Stores, { loadStoreSettings } from "../pages/stores/Stores.jsx";
 import Products from "../pages/products/Products.jsx";
@@ -94,9 +94,10 @@ export default function App() {
           <Route path="/stores" element={<Stores />} />
           <Route path="/profile" element={<ProfileRedirect />} />
           <Route path="/stores/:storeId" element={<StoreLayout />}>
-            <Route index element={<Products />} />
-            {/* продаж: товари в наявності плитками й чек — окремо від каталогу «Товари» */}
+            {/* головна магазину — «Продаж» (товари в наявності й чек); каталог «Товари й послуги» — окремо */}
+            <Route index element={<StoreHome />} />
             <Route path="sale" element={<Products mode="sale" />} />
+            <Route path="products" element={<Products />} />
             <Route path="stock" element={<Stock />} />
             <Route path="customers" element={<Customers />} />
             <Route path="reports" element={<Reports />} />

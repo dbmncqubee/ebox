@@ -1,5 +1,5 @@
 // Запит до сервера EBox від імені людини, що увійшла у вікні програми (cookie сеансу того самого вікна), повз
-// перехоплення офлайн-режиму (index.js). → {status, json, buf}; status 0 — сервер недоступний (немає інтернету, таймаут)
+// перехоплення офлайн-режиму (index.js). → {status, json}; status 0 — сервер недоступний (немає інтернету, таймаут)
 export const BYPASS = { bypassCustomProtocolHandlers: true };
 
 export async function request(ses, method, url, body, timeoutMs = 20000) {
@@ -11,7 +11,7 @@ export async function request(ses, method, url, body, timeoutMs = 20000) {
     const type = res.headers.get("content-type") || "";
     let json = null;
     if (type.includes("json")) { try { json = JSON.parse(buf.toString("utf8")); } catch { json = null; } }
-    return { status: res.status, json, buf, type };
+    return { status: res.status, json };
   } catch { return { status: 0 }; }
 }
 // сервер відповідає (не мережева помилка й не «шлюз недоступний»)

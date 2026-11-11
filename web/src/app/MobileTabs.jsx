@@ -11,7 +11,7 @@ export function MobileTabs({ ctx }) {
   const base = `/stores/${ctx.store.id}`;
   const tabs = [
     can.sell && { to: `${base}/sale`, icon: "point_of_sale", label: t("nav.sale") },
-    can.products !== false && { to: base, icon: "inventory_2", label: t("nav.products_short"), end: true },
+    can.products !== false && { to: `${base}/products`, icon: "inventory_2", label: t("nav.products_short") },
     can.stock_docs && { to: `${base}/stock`, icon: "inventory", label: t("nav.stock") },
     (can.reports || can.returns) && { to: `${base}/reports`, icon: "receipt_long", label: t("nav.reports") },
   ].filter(Boolean);

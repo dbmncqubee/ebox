@@ -8,7 +8,7 @@
        install   — інсталятор: папка, ярлики → копіювання з прогресом → «Готово»
        update    — встановлення оновлення (EBox закрито, файли замінюються) → EBox відкривається знову
        uninstall — видалення з ПК
-       download  — вікно оновлення в самій програмі: перевірка → завантаження (МБ, швидкість, %) → «Встановити зараз» -->
+       download  — вікно оновлення в самій програмі: перевірка → завантаження (МБ, швидкість, %) → «Перезапустити й оновити» -->
 <link rel="stylesheet" href="../base.css">
 <style>
   /* Кольори, розміри й відступи — ті самі, що в EBox (shared/design/tokens.css, DESIGN.md):
@@ -249,7 +249,7 @@
       $("p-num").textContent = Math.floor(pct);
       $("p-bar").classList.toggle("busy", !!s.busy);
       $("p-fill").style.width = pct + "%";
-      $("p-left").innerHTML = s.total ? `${s.verb || "Встановлено"} <b>${MB(s.done || 0)}</b> з ${MB(s.total)} МБ` : (s.left || "");
+      $("p-left").innerHTML = s.total ? `${s.verb || "Встановлено"} <b>${MB(s.done || 0)}</b> з ${MB(s.total)} МБ` : "";
       $("p-right").textContent = s.speed ? `${MB(s.speed)} МБ/с${eta((s.total - s.done) / s.speed) ? " · " + eta((s.total - s.done) / s.speed) : ""}`
         : s.files ? `${s.files.done.toLocaleString("uk-UA")} з ${s.files.total.toLocaleString("uk-UA")} файлів` : "";
       $("p-file").textContent = s.file || "";
@@ -259,7 +259,7 @@
         const cls = i < s.step ? "done" : i === s.step ? "now" : "";
         return `<div class="step ${cls}"><span class="dot">${i < s.step ? ICON.check : ""}</span><span title="${label}">${label}</span></div>`;
       }).join("");
-      btn($("b-second"), s.cancel ? "Скасувати" : "");
+      btn($("b-second"), "");
       btn($("b-main"), "");
     }
 

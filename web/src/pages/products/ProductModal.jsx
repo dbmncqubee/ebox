@@ -38,7 +38,7 @@ const FIELD_TAB = { purchase_price: "price", sale_price: "price", market_price: 
   quantity: "stock", min_stock: "stock", unit: "stock", plu: "stock", recipe: "stock", params: "params", variant_options: "variants",
   bonus_mode: "extra", bonus_value: "extra", bonus_when: "extra", promo_mode: "extra", promo_value: "extra", promo_scope: "extra", promo_from: "extra", promo_to: "extra" };
 
-// mode: "create" | "edit"; product — рядок таблиці (row.form) для редагування
+// mode: "create" | "edit"; row — рядок таблиці (row.form — поля картки) для редагування
 // preset — початкові поля нового товару (наприклад, назва чи штрихкод із пошуку в приході)
 export function ProductModal({ open, mode, row, ctx, nextSku, nextPlu, wh, preset, onClose, onSaved }) {
   const scaleOn = !!ctx.store.scale_on;
@@ -147,7 +147,7 @@ export function ProductModal({ open, mode, row, ctx, nextSku, nextPlu, wh, prese
     } else if (d.error) toast(d.error, "error");
   };
   const del = () => confirm({
-    title: t("product.delete_title"), okLabel: t("product.delete"), text: t("product.delete_confirm").replace("{name}", row.name),
+    title: t("product.delete_title"), okLabel: t("product.delete"), text: t("product.delete_confirm", { name: row.name }),
     async onOk() {
       const d = await withBusy(() => api.post(`/api/stores/${storeId}/products/${row.id}/delete`));
       closeConfirm();
@@ -227,7 +227,7 @@ export function ProductModal({ open, mode, row, ctx, nextSku, nextPlu, wh, prese
             )}
             {cats.modal}
           </div>
-          {/* постачальник (не обов'язково): кошик замовлення ділиться за ним на окремі замовлення */}
+          {/* постачальник (не обов'язково) */}
           <div hidden={isRecipe} data-product-supplier>
             <SelectField label={t("product.supplier")} value={f.supplier_id} error={err("supplier_id")}
               onChange={sup.onSelect} options={sup.options} />
@@ -335,16 +335,18 @@ export function ProductModal({ open, mode, row, ctx, nextSku, nextPlu, wh, prese
     </>
   );
 }
+
+// Артикул зайнятий: замінити / інший / залишити
 function SkuConflictModal({ info, onClose, onChoice }) {
   const [last, setLast] = useState(null);
   if (info && info !== last) setLast(info);
   const c = info || last || {};
-  const rows = [["replace", "sync_alt", t("sku.replace"), t("sku.replace_hint")], ["other", "tag", t("sku.other"), t("sku.other_hint").replace("{sku}", c.suggest || "")],
+  const rows = [["replace", "sync_alt", t("sku.replace"), t("sku.replace_hint")], ["other", "tag", t("sku.other"), t("sku.other_hint", { sku: c.suggest || "" })],
     ["keep", "do_not_disturb_on", t("sku.keep"), t("sku.keep_hint")]];
   return (
     <Modal open={!!info} onClose={onClose} id="sku-conflict-modal" title={t("sku.conflict_title")}>
       <div className="modal__body">
-        <p className="field__hint">{t("sku.conflict_text").replace("{sku}", c.sku || "")}</p>
+        <p className="field__hint">{t("sku.conflict_text", { sku: c.sku || "" })}</p>
         <div className="sub-card">
           <span className="field__hint">{t("sku.existing")}</span>
           <span className="sub-card__title">{c.name}</span>

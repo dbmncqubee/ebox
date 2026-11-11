@@ -27,7 +27,7 @@ const BARS = [38, 52, 44, 70, 61, 88, 76];
 export const MINIS = {
   sale: () => (
     <div className="mini-card">
-      {/* столи кошика — як у вікні кошика: обраний білий, число позицій зеленим кружком */}
+      {/* кошики — як у вікні кошика: обраний білий, число позицій зеленим кружком */}
       <div className="mini-desks">
         <span className="is-on"><span className="ms">shopping_basket</span>Стіл 1<i>1</i></span>
         <span><span className="ms">shopping_basket</span>Стіл 2<i>3</i></span>

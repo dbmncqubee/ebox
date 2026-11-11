@@ -413,7 +413,7 @@ export class OfflineEngine {
     const rows = this.allRows(id);
     if (sku && !auto && rows.some((r) => r.sku === sku)) return no(`Артикул ${sku} уже є в каталозі`, { errors: { sku: [`Артикул ${sku} уже є в каталозі`] } });
     const tempId = -(Date.now() % 1e9) - Object.keys(qd.temps).length;
-    const rate = Number(this.m.cached(`/api/stores/${id}/ctx`)?.store?.rate || 0);
+    const rate = this.rate(id);
     const uah = cents(body.sale_currency === "USD" ? price.times(rate) : price);
     const unit = String(body.unit || "pcs"), qty = n3(String(body.quantity ?? "0").replace(",", "."));
     const unitLabel = st.units?.[unit] || unit;
@@ -483,7 +483,8 @@ export class OfflineEngine {
     const st = this.m.snap(id)?.state;
     if (!st) return no(this.m.unavailable);
     if (!st.can.product_delete) return no("Недостатньо прав для цієї дії");
-    if (!this.allRows(id).some((r) => r.id === pid)) return no("Товар не знайдено — оновіть сторінку");
+    const row = this.allRows(id).find((r) => r.id === pid);
+    if (!row) return no("Товар не знайдено — оновіть сторінку");
     const qd = this.m.queue(id);
     const used = (o) => (o.lines || []).some((l) => Number(l.product_id) === pid) || (o.doc?.lines || []).some((l) => l.id === pid);
     const create = pid < 0 ? qd.ops.find((o) => o.kind === "product" && Number(o.temp_id) === pid) : null;
@@ -492,7 +493,7 @@ export class OfflineEngine {
       qd.ops = qd.ops.filter((o) => o !== create && !(o.kind === "edit" && o.product_id === pid));
       delete qd.temps[pid];
     } else qd.ops.push({ uid: crypto.randomUUID(), kind: "delete", at: new Date().toISOString(), user_id: st.user.id, product_id: pid,
-      name: this.allRows(id).find((r) => r.id === pid)?.name || "" });   // назва — для журналу «що зроблено без зв'язку»
+      name: row.name || "" });   // назва — для журналу «що зроблено без зв'язку»
     this.m.saveQueue(id, qd);
     this.m.changed();
     return ok({ message: "Товар видалено" });

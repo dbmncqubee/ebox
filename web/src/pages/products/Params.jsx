@@ -137,31 +137,29 @@ export function ParamsEditor({ storeId, category, value, onChange, error, reload
   return (
     <div className={`field params${error ? " field--invalid" : ""}`} data-product-params>
       <span className="field__label">{t("param.title")}</span>
-      {rows.length > 0 && (
-        <ul className="params__list" ref={listRef}>
-          {rows.map((r, i) => (isHead(r) ? (
-            <li key={i} data-param-row className={`params__section${dragged(i) ? " is-drag" : ""}`}>
-              {grip(i)}
-              <Suggest type="text" value={r.section} maxLength={120} placeholder={t("param.section_ph")} aria-label={t("param.section")}
-                options={sections} onChange={(v) => put(rows.map((x, j) => (j === i ? { section: v } : x)))} />
-              <button type="button" className="icon-btn" title={t("param.add_in_section")} aria-label={t("param.add_in_section")} data-param-add-in
-                onClick={() => insert(endOf(i), ["", ""])}><span className="ms">add</span></button>
-              <button type="button" className="icon-btn" title={t("param.remove_section")} aria-label={t("param.remove_section")}
-                onClick={() => put([...rows.slice(0, i), ...rows.slice(endOf(i))])}><span className="ms">close</span></button>
-            </li>
-          ) : (
-            <li key={i} data-param-row className={`params__row${dragged(i) ? " is-drag" : ""}`}>
-              {grip(i)}
-              <Suggest type="text" value={r[0]} maxLength={120} placeholder={t("param.name")} aria-label={t("param.name")}
-                options={namesFor(i).map((h) => h.name)} onChange={(v) => setCell(i, 0, v)} />
-              <Suggest type="text" value={r[1]} maxLength={500} placeholder={t("param.value")} aria-label={t("param.value")}
-                options={valuesOf(r[0])} onChange={(v) => setCell(i, 1, v)} />
-              <button type="button" className="icon-btn" title={t("param.remove")} aria-label={t("param.remove")} onClick={() => put(rows.filter((_, j) => j !== i))}>
-                <span className="ms">close</span></button>
-            </li>
-          )))}
-        </ul>
-      )}
+      <ul className="params__list" ref={listRef}>
+        {rows.map((r, i) => (isHead(r) ? (
+          <li key={i} data-param-row className={`params__section${dragged(i) ? " is-drag" : ""}`}>
+            {grip(i)}
+            <Suggest type="text" value={r.section} maxLength={120} placeholder={t("param.section_ph")} aria-label={t("param.section")}
+              options={sections} onChange={(v) => put(rows.map((x, j) => (j === i ? { section: v } : x)))} />
+            <button type="button" className="icon-btn" title={t("param.add_in_section")} aria-label={t("param.add_in_section")} data-param-add-in
+              onClick={() => insert(endOf(i), ["", ""])}><span className="ms">add</span></button>
+            <button type="button" className="icon-btn" title={t("param.remove_section")} aria-label={t("param.remove_section")}
+              onClick={() => put([...rows.slice(0, i), ...rows.slice(endOf(i))])}><span className="ms">close</span></button>
+          </li>
+        ) : (
+          <li key={i} data-param-row className={`params__row${dragged(i) ? " is-drag" : ""}`}>
+            {grip(i)}
+            <Suggest type="text" value={r[0]} maxLength={120} placeholder={t("param.name")} aria-label={t("param.name")}
+              options={namesFor(i).map((h) => h.name)} onChange={(v) => setCell(i, 0, v)} />
+            <Suggest type="text" value={r[1]} maxLength={500} placeholder={t("param.value")} aria-label={t("param.value")}
+              options={valuesOf(r[0])} onChange={(v) => setCell(i, 1, v)} />
+            <button type="button" className="icon-btn" title={t("param.remove")} aria-label={t("param.remove")} onClick={() => put(rows.filter((_, j) => j !== i))}>
+              <span className="ms">close</span></button>
+          </li>
+        )))}
+      </ul>
       <div className="params__actions">
         <button type="button" className="btn btn--text" onClick={addSection} data-param-section-add>
           <span className="ms">segment</span>{t("param.add_section")}</button>

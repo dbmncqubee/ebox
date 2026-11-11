@@ -12,12 +12,12 @@ import { networkOptions, useNetworks } from "./NetworkModal.jsx";
 import { useReconnect } from "../../lib/net.js";
 import { useForm } from "../../lib/form.js";
 
-// Мережа — не обов'язково: не чіпали — окремий магазин. У списку — мережі власника, окремі магазини (приєднатися до них)
-// і «Створити мережу» — вікно з назвою; нова мережа одразу обирається.
 // налаштування магазину — великий файл: вантажиться, коли вікно вперше відкрили (або у фоні після входу)
 export const loadStoreSettings = () => import("./settings/StoreSettings.jsx");
 const StoreSettings = lazy(loadStoreSettings);
 
+// Новий магазин. Мережа — не обов'язково: не чіпали — окремий магазин. У списку — мережі власника, окремі магазини
+// (приєднатися до них) і «Створити мережу» — вікно з назвою; нова мережа одразу обирається.
 function StoreModal({ open, onClose, networks, onDone }) {
   const { toast } = useApp();
   const { f, setF, set, setErrors, bind } = useForm({ name: "", address: "", network_id: "" });

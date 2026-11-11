@@ -77,7 +77,7 @@ export default function Design() {
 
       <Section id="fields" title="Поля" hint="Підпис над полем, підказка й помилка — під ним. Висота 48px, текст 16px — на ПК, планшеті й телефоні однаково.">
         <div className="dsg__grid dsg__grid--form">
-          <TextField label="Назва" value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="Наприклад, Олива 5W-30" hint="Підказка під полем" />
+          <TextField label="Назва" value={txt} onChange={setTxt} placeholder="Наприклад, Олива 5W-30" hint="Підказка під полем" />
           <TextField label="Ціна" value="" onChange={() => {}} error="Вкажіть ціну" />
           <div className="field"><span className="field__label">Пошук</span><SearchInput placeholder="Пошук за назвою або артикулом" /></div>
           <div className="field"><span className="field__label">Вибір</span><Select value={sel} onChange={setSel} full ariaLabel="Вибір" options={[{ value: "a", label: "Перший варіант" }, { value: "b", label: "Другий варіант" }]} /></div>

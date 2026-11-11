@@ -15,11 +15,11 @@ import { num, round2, money } from "../../lib/format.js";
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-// target = {product, copies} | null. Ваговий товар (кг, г): поле «Вага» — етикетка з вагою, ціною за кг, сумою
-// і штрихкодом, у якому зашито товар і вагу (як на вагах у Сільпо чи АТБ); касир сканує її — у кошику вже вага й сума.
 // конструктор етикетки — окремим файлом, коли його вперше відкрили
 const LabelDesigner = lazy(() => import("../../components/print/LabelDesigner.jsx"));
 
+// target = {product, copies} | null. Ваговий товар (кг, г): поле «Вага» — етикетка з вагою, ціною за кг, сумою
+// і штрихкодом, у якому зашито товар і вагу (як на вагах у Сільпо чи АТБ); касир сканує її — у кошику вже вага й сума.
 export default function LabelModal({ target, onClose, storeId, shop, scale }) {
   const { toast, isOwnStore } = useApp();
   const [data] = usePrintTemplates(storeId, !!target);

@@ -9,9 +9,9 @@ const missing = new Set();
 // замовлення з власного сайту магазину (через API): логотипа-файлу немає, це не бренд, а значок сайту
 const sources = (kind) => kind === "site" ? [] : [`/brands/${kind}.png`, `/brands/${kind}.svg`].filter((src) => !missing.has(src));
 
-export function BrandMark({ kind, sm = false, className = "" }) {
+export function BrandMark({ kind, sm = false }) {
   const [list, setList] = useState(() => sources(kind));
-  const size = `${sm ? " np-logo--sm" : ""} ${className}`;
+  const size = sm ? " np-logo--sm" : "";
   if (list.length) {
     return (
       <span className={`ch-card__logo brand-mark${size}`} aria-hidden="true">

@@ -1,6 +1,6 @@
 // Конструктор чека: стрічка 58 / 80 мм, шрифт (випадним списком) і його розмір, поля, роздільник, логотип; блоки — увімкнути, змінити порядок,
 // вирівнювання, розмір, свої тексти. Праворуч — живе превью тим самим кодом, що друкує сервер (shared/print.js).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../../../lib/i18n.js";
 import { useApp } from "../../../../app/state.jsx";
 import { Modal, Segmented, Switch } from "../../../../ui/index.js";
@@ -91,9 +91,10 @@ export default function ReceiptDesigner({ open, storeId, shop, template, onClose
   }, [paperW, open]);
   useEffect(() => {
     if (!open) return;
-    setTpl(strip(normalizeReceipt(template || defaultReceipt())));
+    const n = normalizeReceipt(template || defaultReceipt());
+    setTpl(strip(n));
     setOpenBlock(null); setPane("blocks");
-    setOwnWidth(![58, 80].includes(normalizeReceipt(template || defaultReceipt()).width));
+    setOwnWidth(![58, 80].includes(n.width));
     dirty.current = false;
   }, [open, template, dirty]);
   const change = (fn) => setTpl((cur) => { const n = structuredClone(cur); fn(n); dirty.current = true; return normalizeReceipt(n); });
@@ -125,7 +126,8 @@ export default function ReceiptDesigner({ open, storeId, shop, template, onClose
   const reset = () => confirm({ title: t("rcd.reset_title"), text: t("rcd.reset_text"), okLabel: t("rcd.reset"), icon: "restart_alt",
     onOk() { closeConfirm(); setTpl(strip(defaultReceipt())); setOwnWidth(false); dirty.current = true; } });
 
-  const sample = { ...SAMPLE_RECEIPT, brand: shop || SAMPLE_RECEIPT.brand };
+  // превью — лише коли змінився шаблон чи назва магазину (не на кожну зміну масштабу чи відкритого блоку)
+  const html = useMemo(() => (tpl ? renderReceipt({ ...SAMPLE_RECEIPT, brand: shop || SAMPLE_RECEIPT.brand }, tpl, { mark: true }) : ""), [tpl, shop]);
   return (
     <Modal open={open} onClose={tryClose} id="receipt-designer" className="modal--designer modal--designer-rc" title={t("rcd.title")}
       sub={tpl ? t("print.paper", { n: tpl.width }) : ""} selfScroll
@@ -265,7 +267,7 @@ export default function ReceiptDesigner({ open, storeId, shop, template, onClose
             <p className="lbd__sub">{t("rcd.preview")}</p>
             {/* обраний блок підсвічено в превью */}
             {openBlock && <style>{`.rcd__preview [data-b="${CSS.escape(openBlock)}"]{outline:2px solid var(--accent-500);outline-offset:1.5mm;border-radius:1mm}`}</style>}
-            <div className="receipt-paper" style={{ zoom: fit }} onClick={pickFromPreview} dangerouslySetInnerHTML={{ __html: renderReceipt(sample, tpl, { mark: true }) }} />
+            <div className="receipt-paper" style={{ zoom: fit }} onClick={pickFromPreview} dangerouslySetInnerHTML={{ __html: html }} />
           </section>
         </div>
       )}

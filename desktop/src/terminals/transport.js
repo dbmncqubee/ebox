@@ -7,8 +7,7 @@ export class TerminalError extends Error {}
 export class TimeoutError extends Error {}
 
 class Conn {
-  constructor(label) {
-    this.label = label;
+  constructor() {
     this.chunks = [];
     this.waiter = null;
     this.ended = false;
@@ -39,16 +38,16 @@ class Conn {
 }
 
 export class TcpConn extends Conn {
-  constructor(host, port, connectTimeout, hint = "і на ньому відкрито «Касове суміщення»") {
-    super(`${host}:${port}`);
-    this.host = host; this.port = port; this.connectTimeout = connectTimeout; this.hint = hint;
+  constructor(host, port, connectTimeout) {
+    super();
+    this.host = host; this.port = port; this.connectTimeout = connectTimeout;
   }
   open() {
     return new Promise((resolve, reject) => {
       const sock = net.createConnection({ host: this.host, port: this.port });
       const fail = () => {
         sock.destroy();
-        reject(new TerminalError(`Термінал ${this.host}:${this.port} не відповідає. Перевірте, що він увімкнений, у тій самій мережі ${this.hint}.`));
+        reject(new TerminalError(`Термінал ${this.host}:${this.port} не відповідає. Перевірте, що він увімкнений, у тій самій мережі і на ньому відкрито «Касове суміщення».`));
       };
       const timer = setTimeout(fail, this.connectTimeout * 1000);
       sock.once("connect", () => {
@@ -78,7 +77,7 @@ async function serialModule() {
 
 export class SerialConn extends Conn {
   constructor(com, baud, connectTimeout) {
-    super(com);
+    super();
     this.com = com; this.baud = Number(baud) || 115200; this.connectTimeout = connectTimeout;
   }
   async open() {

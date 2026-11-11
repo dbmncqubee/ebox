@@ -13,7 +13,7 @@ const ROLL = 1000000;   // формат від 1 м завдовжки — ру�
 // --- мінімальний розбір XML (простори імен — за URI, префікси в різних драйверів різні)
 const unesc = (s) => s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, (m, e) => (
   { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" }[e.toLowerCase()] ?? String.fromCodePoint(e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10))));
-function parseXml(s) {
+export function parseXml(s) {
   const root = { children: [], ns: {} };
   const stack = [root];
   const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[([\s\S]*?)\]\]>|<!(?:[^>"']|"[^"]*"|'[^']*')*>|<\/[^>]*>|<([^\s/>]+)((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)/g;
@@ -56,7 +56,7 @@ const num = (el) => { const n = Number(val(el)); return Number.isFinite(n) ? n :
 const sizeOf = (o, kw) => num(named(o, "ScoredProperty", kw) || named(o, "Property", kw));
 
 // Модель принтера з PrintCapabilities (+ поточний квиток користувача)
-function capsModel(capsXml, ticketXml) {
+export function capsModel(capsXml, ticketXml) {
   const caps = parseXml(capsXml);
   const media = deep(caps, "Feature", "PageMediaSize");
   const opts = kids(media, "Option").map((o) => {
@@ -84,7 +84,7 @@ function capsModel(capsXml, ticketXml) {
   return { opts, custom, orients, imageable, cur };
 }
 // ширина області друку (мкм) з PrintCapabilities для поточного квитка; 0 — драйвер не каже
-function imageableWidth(caps) {
+export function imageableWidth(caps) {
   const root = typeof caps === "string" ? parseXml(caps) : caps;
   const p = deep(root, "Property", "PageImageableSize");
   if (!p) return 0;
@@ -95,7 +95,7 @@ function imageableWidth(caps) {
 // Папір і ширина друку (мм). Основне — розмір формату (мкм); назва — лише підказка, якщо в ній є ширина паперу:
 // «80(72.1) x 3276 mm», «80mm Roll», «Roll Paper 3.15in» (формат часто задано шириною друку, а не паперу)
 const mm = (um) => Math.round(um / 100) / 10;
-function formWidths(o) {
+export function formWidths(o) {
   const w = mm(o.w), lb = String(o.label || "");
   const d = (s) => Number(String(s).replace(",", "."));
   const p = /^\s*(\d+(?:[.,]\d+)?)\s*\(\s*(\d+(?:[.,]\d+)?)\s*\)/.exec(lb);
@@ -112,7 +112,7 @@ function formWidths(o) {
 // Орієнтація: стандартна назва (psk:Portrait), а якщо драйвер називає по-своєму (Seagull: «psk:Книжная») —
 // за стандартним порядком варіантів (книжна, альбомна, книжна зворотна, альбомна зворотна). Немає функції — null.
 const ORIENTS = ["Portrait", "Landscape", "ReversePortrait", "ReverseLandscape"];
-function orientName(orients = [], key) {
+export function orientName(orients = [], key) {
   const list = [].concat(orients || []).filter(Boolean).map((o) => (typeof o === "string" ? { name: o, uri: PSK, local: o.split(":").pop(), key: `${PSK}|${o.split(":").pop()}` } : o));
   const std = list.find((o) => o.uri === PSK && o.local === key);
   if (std) return std;
@@ -123,7 +123,7 @@ function orientName(orients = [], key) {
 // Вибір формату драйвера. size: { width, height? } мм (без height — чек на рулоні). Сторінка вже повернута як треба
 // (напрямок етикетки — у самій сторінці), тож драйверу — книжна; альбомна — лише коли формат є тільки повернутий (H×W).
 // → { key, name, uri, local, w, h (мкм), custom?, keep, printable (мм), landscape, orient } або null (не чіпати)
-function pickForm(model, size) {
+export function pickForm(model, size) {
   const { opts = [], cur, custom, orients } = model || {};
   const W = Number(size?.width) || 0, H = Number(size?.height) || 0;
   if (!W) return null;
@@ -151,7 +151,7 @@ function pickForm(model, size) {
       if (customOpt) return done({ ...asCustom(cw, chh), printable: mm(cw) });
     }
     pick = pick || rolls.sort((a, b) => b.printable - a.printable)[0];
-    return pick ? done({ ...pick, printable: pick.printable }) : null;
+    return pick ? done(pick) : null;
   }
   // етикетка: точний формат W×H → власний розмір драйвера → «USER» (розмір іде в завданні) → формат H×W альбомною
   const exact = fixed.find((o) => near(o, W, H));
@@ -165,7 +165,7 @@ function pickForm(model, size) {
 }
 
 // Квиток-дельта для драйвера (PageMediaSize + PageOrientation). Префікси — свої, простори імен — як у драйвера.
-function ticketDelta(f) {
+export function ticketDelta(f) {
   const ns = new Map([[PSF, "psf"], [PSK, "psk"]]);
   const pre = (uri) => { if (!ns.has(uri)) ns.set(uri, `n${ns.size}`); return ns.get(uri); };
   const esc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));

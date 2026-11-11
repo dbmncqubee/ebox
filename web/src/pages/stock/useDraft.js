@@ -58,14 +58,15 @@ export function useDraft({ storeId, kind, uid, open, tick, head0, onMoved, onErr
     const { storeId: s, kind: k, uid: u, pend: p, head0: h } = ref.current;
     if (sending.current || !u || !p.ops.length) return;
     const batch = p.ops.slice(0, 2000);
-    sending.current = new Set(batch.map((o) => o.uid));
+    const sent = new Set(batch.map((o) => o.uid));
+    sending.current = sent;
     const r = await api.post(`/api/stores/${s}/stock/drafts/${u}/ops`,
       { kind: k, head: h, src, base: p.base ?? latest.current?.version ?? 0, offline: !!p.failed, ops: batch });
     sending.current = null;
     if (u !== ref.current.uid) return;
     const cur = ref.current.pend;
     if (notSent(r)) { setP({ ...cur, failed: true }); setOffline(true); return; }
-    const rest = cur.ops.filter((o) => !batch.some((b) => b.uid === o.uid));
+    const rest = cur.ops.filter((o) => !sent.has(o.uid));
     if (r.ok && r.moved && r.draft) {
       // документ тим часом провели чи видалили — наші дії стали документом-продовженням: далі працюємо в ньому
       savePend(s, u, { ops: [] });
@@ -136,5 +137,5 @@ export function useDraft({ storeId, kind, uid, open, tick, head0, onMoved, onErr
   const view = useMemo(() => withPending(server?.state || emptyState(head0 || {}), pend.ops, ""), [server, pend, head0]);
   const items = useMemo(() => ({ ...known, ...(server?.items || {}) }), [known, server]);
   const version = () => latest.current?.version ?? null;
-  return { server, view, items, pending: pend.ops.length, offline, act, settle, load, takeServer, version, src };
+  return { server, view, items, pending: pend.ops.length, offline, act, settle, takeServer, version, src };
 }

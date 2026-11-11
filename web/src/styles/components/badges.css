@@ -12,7 +12,7 @@
   .recipe-badge, .promo-badge, .excise-badge, .weight-badge { @apply ml-2; }
   .bonus-pill { @apply nums; }
   .bonus-pill--zero { @apply bg-transparent font-normal inset-ring-0 dark:bg-transparent fg-muted; }
-  .pay-badge { @apply inline-flex max-w-full min-w-0 flex-wrap items-center justify-center gap-x-2 text-center; & .ms { @apply shrink-0; } & .ms { @apply text-gray-400; } }
+  .pay-badge { @apply inline-flex max-w-full min-w-0 flex-wrap items-center justify-center gap-x-2 text-center; & .ms { @apply shrink-0 text-gray-400; } }
   /* журнал чеків, колонка «Операція»: [ТЕСТ] значок назва — в один ряд, по центру висоти рядка */
   /* у своїй колонці по центру; не влазить — переноситься (позначка «ТЕСТ», значок і назва) */
   .op-cell { @apply inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center; & .ms { @apply ico; } & .prro-mode { @apply mr-1; } }

@@ -6,7 +6,6 @@ import { useApp } from "../../../app/state.jsx";
 import { SelectField, Setting, Switch } from "../../../ui/index.js";
 import { PREFIX_RE, SCALE_PREFIXES, MAX_PLU, scaleCfg, sampleCode } from "@shared/scale.js";
 
-// ---------- Ваги: розпізнавання етикеток з вагою (префікс — як у вагах; у штрихкоді лише вага) ----------
 export function ScalesTab({ storeId, saveRef, onSaved }) {
   const { toast, withBusy } = useApp();
   const base = `/api/stores/${storeId}`;

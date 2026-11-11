@@ -71,6 +71,11 @@ deskFeatures();
 export const TERMINALS_EVENT = "ebox:terminals";
 export const terminalsChanged = () => window.dispatchEvent(new Event(TERMINALS_EVENT));
 
+// Оновлення програми (повідомлення в кутку й «Налаштування → Про програму»): розмір у МБ («12,3»)
+// і «Завантажити» (стара програма без download — лише перевірити)
+export const updMb = (b) => ((b || 0) / 1048576).toLocaleString("uk-UA", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+export const updDownload = () => (desk.update.download ? desk.update.download() : desk.update.check());
+
 // Тема сайту (світла / темна) → колір шапки й рамки вікна програми
 if (desk?.theme && typeof document !== "undefined") {
   const root = document.documentElement;

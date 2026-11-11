@@ -1,4 +1,4 @@
-// Вікно «Вигляд товарів» (налаштування магазину → «Таблиці» → «Налаштувати»), як конструктори чека й етикеток.
+// Вікно «Вигляд товарів» (налаштування магазину → «Вигляд товарів» → «Налаштувати»), як конструктори чека й етикеток.
 // Товари показуються лише таблицею. Дві вкладки — чию таблицю налаштовуємо: «Товари» (каталог) і «Продаж» (для продавця,
 // поруч із чеком — свій набір колонок). Шрифт і розмір тексту — спільні. Шаблони, колонки (увімкнути; B / I — жирний
 // і курсив; вирівнювання; порядок — перетягнути за ⠿, стрілки, клавіші ↑ ↓ на ⠿); угорі — приклад з усіма ввімкненими
@@ -106,7 +106,7 @@ export default function LookDesigner({ open, storeId, onClose, onSaved }) {
             <fieldset className="lbd__group">
               <legend className="lbd__legend">{t("pcol.list")}</legend>
               <p className="lbd__sub">{t("pcol.list_hint")}</p>
-              <FieldList items={tb[tab]} defs={PRODUCT_COLS} ro={ro} onChange={(fn) => change((cur) => ({ [tab]: fn(cur[tab]) }))}
+              <FieldList items={tb[tab]} ro={ro} onChange={(fn) => change((cur) => ({ [tab]: fn(cur[tab]) }))}
                 hints={["photo", "code", "name", "cat", "plu", "buy", "qty"]} />
             </fieldset>
           </div>
@@ -122,10 +122,10 @@ export default function LookDesigner({ open, storeId, onClose, onSaved }) {
 // у DOM — і ручка втрачала б захоплення вказівника
 const STYLES = [[2, "bold", "format_bold"], [3, "italic", "format_italic"]];
 const ALIGN_BTNS = [["l", "format_align_left", "pcol.align_l"], ["c", "format_align_center", "pcol.align_c"], ["r", "format_align_right", "pcol.align_r"]];
-function FieldList({ items, defs, ro, onChange, hints = [], hintPrefix = "pcol.hint_" }) {
+function FieldList({ items, ro, onChange, hints = [] }) {
   const listRef = useRef(null);
   const [drag, setDrag] = useState(null);
-  const fixed = new Set(defs.filter((d) => d.fixed).map((d) => d.key));
+  const fixed = new Set(PRODUCT_COLS.filter((d) => d.fixed).map((d) => d.key));
   const shift = (key, by) => onChange((cur) => {
     const from = cur.findIndex(([k]) => k === key), to = from + by;
     return to < 0 || to >= cur.length ? cur : move(cur, from, to);
@@ -167,7 +167,7 @@ function FieldList({ items, defs, ro, onChange, hints = [], hintPrefix = "pcol.h
           <Switch checked={on} onChange={(v) => toggle(k, v)} disabled={fixed.has(k)} className="colcfg__switch">
             <span className="colcfg__text">
               <span className="colcfg__name">{t(`pcol.${k}`)}</span>
-              {hints.includes(k) && <span className="colcfg__hint">{t(`${hintPrefix}${k}`)}</span>}
+              {hints.includes(k) && <span className="colcfg__hint">{t(`pcol.hint_${k}`)}</span>}
             </span>
           </Switch>
           <span className="colcfg__move">
@@ -196,7 +196,7 @@ function FieldList({ items, defs, ro, onChange, hints = [], hintPrefix = "pcol.h
   );
 }
 
-// ---------- приклади праворуч ----------
+// ---------- приклад угорі ----------
 const NOOP = { current: { cart() {}, edit() {}, label() {}, photos() {}, info() {}, cat() {} } };
 const useCats = () => useMemo(() => new Map([[1, { id: 1, name: t("pcol.demo_cat1"), path: t("pcol.demo_cat1") }], [2, { id: 2, name: t("pcol.demo_cat2"), path: t("pcol.demo_cat2") }]]), []);
 function useWidth(ref) {
@@ -211,14 +211,14 @@ function useWidth(ref) {
   return w;
 }
 
-// Таблиця: три вигадані товари, УСІ ввімкнені колонки й кнопки дій — як на сторінці «Товари». Не вміщається — зменшується, щоб було видно всю
-// (як папір у конструкторі чека), але не дрібніше за 30 %
+// Таблиця: три вигадані товари, УСІ ввімкнені колонки й кнопки дій — як на сторінці «Товари». Не вміщається — зменшується,
+// але не дрібніше за 75 %; далі — прокрутка вбік
 function TablePreview({ tb, cols }) {
   const rows = useMemo(() => demoRows(), []);
   const box = useRef(null);
   const avail = useWidth(box);
   const cats = useCats();
-  const columns = productColumns({ cols, size: tb.size, canSell: true, sellLocked: false, canCost: true, hasCats: true, hasCode: true,
+  const columns = productColumns({ cols, size: tb.size, canSell: true, canCost: true, hasCats: true, hasCode: true,
     catOf: (r) => [cats.get(r.category_id)].filter(Boolean), catOn: null, act: NOOP, slots: { info: true, photo: true, cart: true, edit: true } });
   // ширина прикладу — та сама найменша ширина, що в справжньої таблиці
   const min = columns.minWidth;

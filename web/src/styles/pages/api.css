@@ -4,8 +4,6 @@
   .api-tab__switch { @apply justify-self-start; }
   .api-tab__note { @apply flex items-start gap-2 text-sm fg-muted; & .ms { @apply ico-accent; } }
 
-  /* щойно створений ключ: показується один раз */
-
   /* список ключів */
   /* ключ — картка: назва, сам ключ (крапками) з кнопками «Скопіювати», «Показати», «Видалити» в один ряд, дати */
   .api-keys { @apply grid gap-3; }

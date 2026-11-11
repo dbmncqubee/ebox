@@ -39,7 +39,7 @@ const logFile = path.join(app.getPath("userData"), "ebox.log");
 function write(level, args) {
   const line = `${new Date().toISOString()} ${level} ${args.map((a) => (a instanceof Error ? a.stack : typeof a === "string" ? a : JSON.stringify(a))).join(" ")}\n`;
   try {
-    if (fs.existsSync(logFile) && fs.statSync(logFile).size > 1_000_000) fs.renameSync(logFile, logFile + ".1");
+    if (fs.statSync(logFile, { throwIfNoEntry: false })?.size > 1_000_000) fs.renameSync(logFile, logFile + ".1");
     fs.appendFileSync(logFile, line);
   } catch { /* журнал — не головне */ }
   if (!app.isPackaged) process.stdout.write(line);
@@ -126,7 +126,7 @@ function layout() {
 
 function applyAutostart() {
   if (!app.isPackaged) return;
-  setAutostart(config.settings, log);
+  setAutostart(config.settings);
 }
 // Підказка біля значка: «бульбашка» трею (інакше — звичайне сповіщення системи)
 function notify(title, content) {
@@ -150,7 +150,7 @@ function createWindow(show) {
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
   // шапка вікна — локальна сторінка; під нею — сам сайт (окремий вміст, тож сайт про шапку нічого не знає)
-  win.loadFile(path.join(HERE, "titlebar.html"), { query: { theme: themeName(), version: app.getVersion() } });
+  win.loadFile(path.join(HERE, "titlebar.html"), { query: { theme: themeName() } });
   view = new WebContentsView({
     webPreferences: {
       preload: path.join(HERE, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false,

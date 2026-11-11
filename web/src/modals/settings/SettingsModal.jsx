@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSite } from "../../lib/site.js";
 import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
-import { desk, deskOS, hasPcTerminals, isDesktop, pcTerminalsKnown } from "../../lib/desktop.js";
+import { desk, deskOS, hasPcTerminals, isDesktop, pcTerminalsKnown, updDownload, updMb } from "../../lib/desktop.js";
 import { PcTerminals } from "../../desktop/TermManager.jsx";
 import { applyTheme, useApp } from "../../app/state.jsx";
 import { Avatar, Brand, Modal, PrefGroup, PrefRow, PrefSwitch, Segmented, Select, SideNav, revealSub } from "../../ui/index.js";
@@ -330,10 +330,9 @@ function PrintPane() {
 }
 
 // Стан оновлення: idle | checking | none | available | downloading | ready | installing | error
-const mb = (b) => ((b || 0) / 1048576).toLocaleString("uk-UA", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const UPD_TEXT = {
   checking: () => t("desk.upd_checking"), none: () => t("desk.upd_none"), available: (u) => t("desk.upd_available", { v: u.version }),
-  downloading: (u) => t("desk.upd_downloading", { v: u.version, p: Math.floor(u.percent || 0), done: mb(u.transferred), total: mb(u.total) }),
+  downloading: (u) => t("desk.upd_downloading", { v: u.version, p: Math.floor(u.percent || 0), done: updMb(u.transferred), total: updMb(u.total) }),
   ready: (u) => t("desk.upd_ready", { v: u.version }), installing: () => t("desk.upd_installing"), error: (u) => t("desk.upd_error", { reason: u.error || "" }),
 };
 
@@ -372,10 +371,9 @@ function DesktopPane({ section, openInfo }) {
   // кнопка під версією: перевірити → завантажити (якщо автооновлення вимкнено) → показати хід → оновити й перезапустити
   const st = upd?.state;
   const fresh = st === "ready" || st === "available";
-  const download = () => (desk.update.download ? desk.update.download() : desk.update.check());
   const action = st === "ready" ? { icon: "restart_alt", label: t("desk.upd_install"), primary: true, run: () => desk.update.install() }
-    : st === "available" ? { icon: "download", label: t("desk.upd_get"), primary: true, run: download }
-    : st === "downloading" ? { icon: "download", label: t("desk.upd_show"), run: download }
+    : st === "available" ? { icon: "download", label: t("desk.upd_get"), primary: true, run: updDownload }
+    : st === "downloading" ? { icon: "download", label: t("desk.upd_show"), run: updDownload }
     : { icon: "refresh", label: t("desk.upd_check"), run: () => desk.update.check() };
   const web = site?.legal?.site || location.host;
   const mail = site?.support_email;

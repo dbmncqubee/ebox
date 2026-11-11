@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../../lib/api.js";
 import { t } from "../../../lib/i18n.js";
-import { money } from "../../../lib/format.js";
+import { money, num } from "../../../lib/format.js";
 import { useApp } from "../../../app/state.jsx";
 import { PrefGroup, PrefSwitch, Segmented, TextField } from "../../../ui/index.js";
 
@@ -12,10 +12,9 @@ const EXAMPLE_SUM = 1000;
 
 // скільки бонусів дасть чек на EXAMPLE_SUM: так само, як рахує сервер (lib/bonus.js), для товарів без власного правила
 function exampleBonus(f) {
-  const n = (v) => parseFloat(String(v ?? "").replace(",", ".")) || 0;
-  if (n(f.min_total) > 0 && EXAMPLE_SUM < n(f.min_total)) return 0;
-  const earned = f.mode === "percent" ? (EXAMPLE_SUM * n(f.value)) / 100 : n(f.value);
-  return n(f.max) > 0 ? Math.min(earned, n(f.max)) : earned;
+  if (num(f.min_total) > 0 && EXAMPLE_SUM < num(f.min_total)) return 0;
+  const earned = f.mode === "percent" ? (EXAMPLE_SUM * num(f.value)) / 100 : num(f.value);
+  return num(f.max) > 0 ? Math.min(earned, num(f.max)) : earned;
 }
 
 export function BonusTab({ storeId, saveRef, onSaved, initial }) {

@@ -3,7 +3,7 @@
 import { TerminalError } from "./transport.js";
 import { money, txResult } from "./common.js";
 import { PrivatJsonTerminal } from "./privat.js";
-export { TerminalError };
+export { TerminalError, money };
 // Підтримуються термінали ПриватБанку (JSON-протокол, порт 2000). Новий банк — новий драйвер тут
 // (і порт у PROTOCOLS — для автопошуку).
 export const DRIVERS = ["privat", "demo"];
@@ -13,7 +13,6 @@ const CLASSES = { privat: PrivatJsonTerminal };
 
 // Демо-термінал без пристрою: схвалює все, крім сум, що закінчуються на ,13 грн (щоб побачити відмову)
 class DemoTerminal {
-  kind = "demo";
   sent = true;
   async ping() { return "Демо-термінал (без справжньої оплати)"; }
   async merchants() { return []; }

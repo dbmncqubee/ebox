@@ -64,8 +64,8 @@ function unmarkOpener(el) {
 }
 
 // Вікна, які без підписки можна лише переглядати (поля заблоковано, кнопки збереження сховано)
-export function Modal({ open, onClose, id, className = "", title, titleId, sub, headerActions, footer, footerClass = "",
-  children, as: Panel = "div", panelClass = "", panelProps = {}, selfScroll = false, ro = false, noEsc = false, onShown, header, side, inline = false }) {
+export function Modal({ open, onClose, id, className = "", title, sub, headerActions, footer, footerClass = "",
+  children, as: Panel = "div", panelClass = "", panelProps = {}, selfScroll = false, ro = false, noEsc = false, header, side, inline = false }) {
   const ref = useRef(null);
   const opener = useRef(null);
   const [mounted, setMounted] = useState(open);
@@ -81,7 +81,6 @@ export function Modal({ open, onClose, id, className = "", title, titleId, sub, 
       opener.current = markOpener(d);
       // фокус — у потрібне поле, інакше на саме вікно (а не на першу кнопку — щоб без зайвої рамки фокусу)
       (d.querySelector("[data-autofocus]") || d.querySelector(".field__input:not([readonly]):not([disabled])") || d).focus({ preventScroll: true });
-      onShown?.(d);
     } else if (!open && d.open) {
       unmarkOpener(opener.current); opener.current = null;
       const finish = () => { d.classList.remove("is-closing"); if (d.open) d.close(); unlockScroll(); };
@@ -111,7 +110,7 @@ export function Modal({ open, onClose, id, className = "", title, titleId, sub, 
   if (!mounted && !inline) return null;
   // Esc закриває лише верхнє вікно: подія вкладеного вікна «спливає» в React-дереві до батьківського — її ігноруємо
   const onCancel = (e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); if (!noEsc) onClose?.(); };
-  const hid = titleId || (id ? id + "-title" : undefined);
+  const hid = id ? id + "-title" : undefined;
   const h2 = <h2 className="modal__title" id={hid}>{title}</h2>;
   // inline — те саме вікно, вбудоване в сторінку (кошик праворуч на «Продажі»): без затемнення й без хрестика
   const close = inline ? null : <CloseBtn onClick={onClose} />;

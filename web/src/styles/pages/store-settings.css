@@ -19,8 +19,6 @@
   .log__text { @apply text-sm break-words fg; }
   .log__meta { @apply mt-0.5 text-xs nums fg-muted; }
 
-  /* та сама картка як вибір (радіо всередині) — наприклад, вибір каси ПРРО */
-
   /* вікно складу: вкладки «Склад» / «Магазини»; магазин — картка, клік підключає чи відключає */
   .modal--wh { @apply max-w-3xl; & > .modal__panel--side { @apply h-[min(--spacing(132),calc(100dvh-2rem))]; } }
   .wh-modal { @apply min-h-80 content-start; }

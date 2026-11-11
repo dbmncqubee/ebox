@@ -35,11 +35,14 @@ export function receiptData(store, rc, fp, parent, { unit, when, qr }) {
   // без ПРРО чи ще не відправлений — номер у EBox (або надрукований на офлайн-чеку каси)
   if (!rc.fiscal) d.info.push(["Чек №", rc.shown_number, " "]);
   if (rc.is_return && parent) d.info.push(["До чека продажу №", parent.shown_number, " "], ["від", parent.local, "rcpt__sub"]);
-  d.items = rc.items.map((it) => ({
-    name: it.name, sku: it.sku, uktzed: it.uktzed || "", excise: it.excise || [],
-    line: `${uaQty(it.qty)} ${unit(it.unit)} × ${uaNum(it.price)}`, sum: `${uaNum(it.sum)}${lineLetters(it) ? " " + lineLetters(it) : ""}`,
-    discount: it.discount && !D(it.discount).isZero() ? [`Знижка (ціна ${uaNum(it.original_price)})`, "−" + uaNum(it.discount)] : null,
-  }));
+  d.items = rc.items.map((it) => {
+    const letters = lineLetters(it);
+    return {
+      name: it.name, sku: it.sku, uktzed: it.uktzed || "", excise: it.excise || [],
+      line: `${uaQty(it.qty)} ${unit(it.unit)} × ${uaNum(it.price)}`, sum: `${uaNum(it.sum)}${letters ? " " + letters : ""}`,
+      discount: it.discount && !D(it.discount).isZero() ? [`Знижка (ціна ${uaNum(it.original_price)})`, "−" + uaNum(it.discount)] : null,
+    };
+  });
   d.totals = [];
   if (discount.gt(0)) d.totals.push(["ЗНИЖКА", uaNum(discount)]);
   d.totals.push([rc.is_return ? "СУМА ПОВЕРНЕННЯ" : "СУМА", `${rc.is_return ? "−" : ""}${uaNum(rc.total)} грн`, "rcpt__total"]);

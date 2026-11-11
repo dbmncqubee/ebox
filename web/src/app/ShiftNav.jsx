@@ -14,10 +14,9 @@ import { PrroCashModal, PrroTotalsModal } from "../pages/products/PrroBar.jsx";
 import { ReceiptModal } from "../components/print/Receipt.jsx";
 import { OpenShiftModal, autoTill } from "./OpenShift.jsx";
 import { shiftAway } from "../lib/device.js";
+import { reloadStoreCtx } from "./StoreLayout.jsx";
 
-const reloadStoreCtx = () => window.dispatchEvent(new Event("ebox:ctx-reload"));
-
-export function ShiftButton({ store, className = "" }) {
+export function ShiftButton({ store }) {
   const { toast, withBusy, confirm, closeConfirm } = useApp();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -66,7 +65,7 @@ export function ShiftButton({ store, className = "" }) {
   const xReport = async () => { setOpen(false); const d = await api.get(`${base}/totals`); setTotals(d.ok ? d : { error: d.error }); };
 
   return (
-    <div className={`shift-btn shift-btn--${state}${p.testing ? " is-test" : ""} ${className}`} ref={box}>
+    <div className={`shift-btn shift-btn--${state}${p.testing ? " is-test" : ""}`} ref={box}>
       {state === "away" ? (
         can.shift ? (
           <button type="button" className="btn btn--primary" data-ro-hide disabled={busy} title={t("prro.shift_away_sub", { device: sh.device_name || t("prro.other_device"), time: sh.opened, name: sh.opened_by || "—" })}

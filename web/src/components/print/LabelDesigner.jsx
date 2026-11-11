@@ -34,7 +34,7 @@ export default function LabelDesigner({ target, storeId, shop, onClose, onSaved 
   const stage = useRef(null), paper = useRef(null), root = useRef(null);
   // у прикладі — і вага з сумою, щоб елементи «Вага» й «Сума» було видно (на звичайному цінник вони порожні й зникають)
   const base = target?.sample || (target?.weighed ? SAMPLE_WEIGHED : SAMPLE_PRODUCT);
-  const sample = { ...labelData(base, shop), ...(base.weight ? {} : { weight: 1.234, total: Math.round(1.234 * (parseFloat(base.price) || 0) * 100) / 100 }) };
+  const sample = { ...labelData(base, shop), ...(base.weight ? {} : { weight: 1.234, total: r2(1.234 * (parseFloat(base.price) || 0)) }) };
   const z = zoom || fitZoom;
 
   useEffect(() => {

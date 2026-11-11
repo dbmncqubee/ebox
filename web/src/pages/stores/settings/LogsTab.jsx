@@ -4,7 +4,6 @@ import { api } from "../../../lib/api.js";
 import { t } from "../../../lib/i18n.js";
 import { EmptyNote, SearchInput } from "../../../ui/index.js";
 
-// ---------- Журнал: нові зверху, наступна порція — коли прокрутка доходить до кінця ----------
 export function LogsTab({ storeId }) {
   const [entries, setEntries] = useState(null);
   const [q, setQ] = useState("");

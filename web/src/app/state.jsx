@@ -93,13 +93,11 @@ export function AppProvider({ children }) {
   }, [me?.user, leave]);
 
   // Зв'язок із сервером: зник — постійне повідомлення; повернувся — оновлюємо дані (кожна сторінка — свої, див. useReconnect)
-  const [netOk, setNetOk] = useState(true);
   useEffect(() => {
     let shown = false, timer = null;
     // програма для ПК з касою без зв'язку: про зв'язок каже лише кнопка в панелі (NetChip) — повідомлень немає
     const deskOff = typeof window !== "undefined" && !!window.eboxDesktop?.offline;
     const offChange = onNetChange((ok) => {
-      setNetOk(ok);
       clearTimeout(timer);
       if (deskOff) return;
       if (!ok) {
@@ -122,12 +120,12 @@ export function AppProvider({ children }) {
   }, []);
 
   const value = useMemo(() => ({
-    me, user: me?.user || null, loadMe, toast, notice, netOk, hideToast, toasts, withBusy,
+    me, user: me?.user || null, loadMe, toast, notice, hideToast, toasts, withBusy,
     confirm: (opts) => setConfirm(opts), closeConfirm: () => setConfirm(null), confirmState,
     modal, openModal: (name, val = true) => setModal((m) => ({ ...m, [name]: val })), closeModal: (name) => setModal((m) => ({ ...m, [name]: false })),
     isReadonly: (storeId) => (me?.readonly || []).includes(Number(storeId)),
     isOwnStore: (storeId) => (me?.owned || []).includes(Number(storeId)),
-  }), [me, loadMe, toast, notice, netOk, hideToast, toasts, withBusy, confirmState, modal]);
+  }), [me, loadMe, toast, notice, hideToast, toasts, withBusy, confirmState, modal]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

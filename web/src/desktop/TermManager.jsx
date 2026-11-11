@@ -10,9 +10,9 @@ import { useApp } from "../app/state.jsx";
 import { EmptyNote, PrefGroup, PrefRow, Segmented, Switch, TextField } from "../ui/index.js";
 
 const say = (text, ok) => ({ text: text || "", ok });
-function Status({ s, className = "term-status" }) {
+function Status({ s }) {
   if (!s?.text) return null;
-  return <p className={className + (s.ok === true ? " is-ok" : s.ok === false ? " is-err" : "")}>{s.text}</p>;
+  return <p className={"term-status" + (s.ok === true ? " is-ok" : s.ok === false ? " is-err" : "")}>{s.text}</p>;
 }
 const EMPTY_CFG = { name: "", driver: "auto", link: "net", host: "", port: "", com: "", baud: 115200, merchant: "" };
 // «ПриватБанк · 192.168.1.50:2000» / «ПриватБанк · USB · COM5» / «Демо-термінал»
@@ -282,14 +282,12 @@ function TermManager({ prefix, storeId, onChange, autoAdd }) {
       <ul className="pick-list">
         {items.map((x) => {
           const st = statuses?.find((s) => s.id === x.id);
-          const addr = x.driver === "demo" ? t("ws.term_demo") : `${x.bank ? x.bank + " · " : ""}${x.link === "usb" ? `USB · ${x.com}` : `${x.host}:${x.port}`}`;
           return (
             <li key={x.id} className={`list-row${x.default ? " is-current" : ""}`}>
               <span className="tile"><span className="ms">contactless</span></span>
               <div className="list-row__body">
                 <p className="list-row__title"><span>{x.name}</span>{x.default && <span className="chip chip--accent">{t("ws.term_default")}</span>}</p>
-                <p className="list-row__meta"><span className={`dot ${st ? (st.ok ? "dot--on" : "dot--off") : "dot--none"}`}></span>
-                  <span>{addr} · {st ? (st.ok ? t("ws.online") : t("ws.term_offline")) : t("ws.term_checking")}</span></p>
+                <p className="list-row__meta"><Dot st={st} /><span>{addrOf(x)} · {stateOf(st)}</span></p>
               </div>
               <div className="list-row__actions">
                 {!x.default && <IconBtn icon="star" label={t("ws.term_make_default")} onClick={async () => { setItems((await deskApi.terminal_set_default(storeId, x.id)).items); onChange?.(); }} />}
@@ -312,8 +310,6 @@ function TermManager({ prefix, storeId, onChange, autoAdd }) {
     </div>
   );
 }
-
-// Блок «Цей комп'ютер»: програма, версія, назва ПК
 
 // Налаштування програми → «Термінали»: термінали цього комп'ютера. Каси на ньому лише обирають з цього списку.
 export function PcTerminals() {

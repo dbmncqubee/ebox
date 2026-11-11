@@ -135,7 +135,7 @@
   .pref-row__sub { @apply text-xs/5 break-words fg-muted; }
   /* список у рядку (принтер тощо) — ширший, щоб назва на кшталт «Принтер системи за замовчуванням» влазила повністю */
   .pref-row__suffix { @apply flex shrink-0 items-center gap-2; & > .combo { @apply w-80 max-w-full; } }
-  .pref-row__chev { @apply shrink-0 text-xl text-gray-400; }
+  .pref-row__chev { @apply shrink-0 text-xl text-gray-400 transition-transform duration-150; }
   .pref-row--stack { @apply flex-wrap; & > .pref-row__suffix { @apply min-w-0 shrink basis-full; & > * { @apply min-w-0 flex-1; } } }
   .pref-row--danger { & .pref-row__title { @apply fg-danger; } & .pref-row__icon { @apply bg-red-50 text-red-500 dark:bg-red-500/10 dark:text-red-400; } }
   .pref-row--note { @apply min-h-0 items-start gap-x-3 bg-gray-50 dark:bg-white/[0.03]; & > .ms { @apply mt-0.5 text-lg text-clay-600 dark:text-clay-400; } }
@@ -143,7 +143,6 @@
   .key-cta--hero { @apply bg-clay-50 p-6 dark:bg-clay-500/10; & .tile { @apply bg-white dark:bg-clay-500/15; } }
   /* розгорнутий список (історія драйверів): стрілка вниз */
   .pref-row--link.is-open > .pref-row__chev { @apply rotate-90; }
-  .pref-row__chev { @apply transition-transform duration-150; }
   .pref-row--accent .pref-row__icon { @apply bg-clay-50 text-clay-600 dark:bg-clay-500/15 dark:text-clay-300; }
   @variant max-sm { .pref-row:not(.pref-row--switch) { @apply flex-wrap; } .pref-row:not(.pref-row--switch) > .pref-row__suffix { @apply basis-full justify-end; } }
 

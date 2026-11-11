@@ -25,11 +25,12 @@ const cents = (v) => Math.round(Number(v) * 100);
 export function receiptTaxes(items, checkDiscount = 0) {
   const amounts = items.map((it) => cents(it.amount));
   const total = amounts.reduce((a, b) => a + b, 0);
-  let rest = Math.min(cents(checkDiscount), total);
+  const disc = cents(checkDiscount);
+  let rest = Math.min(disc, total);
   // частка знижки на чек — пропорційно; остача копійок — на останній рядок
   const net = amounts.map((a, i) => {
     if (!total || !rest) return a;
-    const share = i === amounts.length - 1 ? rest : Math.min(rest, Math.round((cents(checkDiscount) * a) / total));
+    const share = i === amounts.length - 1 ? rest : Math.min(rest, Math.round((disc * a) / total));
     rest -= share;
     return a - share;
   });

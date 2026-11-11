@@ -27,7 +27,7 @@ function setOnline(next) {
   const now = Date.now();
   if (now - lastReconnect < 2000) return;
   lastReconnect = now;
-  setTimeout(() => reconnectSubs.forEach((cb) => { try { cb(); } catch { /* див. вище */ } }), 0);
+  setTimeout(reloadAll, 0);
 }
 
 // з api.js: відповідь сервера отримано / запит не дійшов
@@ -54,7 +54,7 @@ if (hasWindow) {
 }
 
 // Програма для ПК: сервер знову відповідає після роботи без зв'язку — сторінки перечитують дані (залишки вже з сервера)
-export const reloadAll = () => reconnectSubs.forEach((cb) => { try { cb(); } catch { /* див. вище */ } });
+export const reloadAll = () => reconnectSubs.forEach((cb) => { try { cb(); } catch { /* слухач не повинен ламати інших */ } });
 
 // Сторінка перечитує свої дані, коли зв'язок повернувся. fn — завжди найсвіжіша (без зайвих підписок).
 export function useReconnect(fn) {

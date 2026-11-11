@@ -11,7 +11,7 @@ import { ProductsModal } from "./ChannelExport.jsx";
 import { BrandMark } from "../../../../components/BrandMark.jsx";
 
 const EMPTY = { name: "", token: "", username: "", password: "", route_mode: "fixed", store_id: "", store_ids: [], manage: true, bonus: false, price_kind: "market", enabled: true };
-// значок майданчика: логотип з web/public/brands, якщо його поклали, інакше літера
+
 export function ChannelsTab({ storeId, initialView = null }) {
   const { toast, confirm, closeConfirm, withBusy, openModal } = useApp();
   const base = `/api/stores/${storeId}/channels`;

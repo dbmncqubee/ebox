@@ -23,7 +23,7 @@ const draftKey = (storeId, kind) => `ebox:doc-draft:${storeId}:${kind}`;
 export const readDraft = (storeId, kind) => { const d = local.json(draftKey(storeId, kind), null); return d && Array.isArray(d.rows) && d.rows.length ? d : null; };
 export const dropDraft = (storeId, kind) => local.set(draftKey(storeId, kind), null);
 
-export const fix = (n) => String(Math.round(n * 1000) / 1000);
+const fix = (n) => String(Math.round(n * 1000) / 1000);
 const pad = (n) => String(n).padStart(2, "0");
 export const nowParts = () => { const d = new Date(); return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }; };
 export const initOf = (p) => ({ buy: p.buy ? p.buy.price : "", buyCur: p.buy ? p.buy.currency : "UAH", sale: p.sale ? p.sale.price : "", saleCur: p.sale ? p.sale.currency : "UAH" });
@@ -105,7 +105,7 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
       closeConfirm();
       const r = await api.post(`/api/stores/${storeId}/stock/drafts/${uid}/drop`);
       if (!r.ok) { toast(r.error, "error"); return; }
-      onClose(true);
+      onClose();
     } });
   const cols = [[t("doc.col_item")], [t(inventory ? "doc.col_fact" : "doc.col_qty")]];
   const money = (r, field, cur, label) => (
@@ -120,10 +120,10 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
     : t("sd.new_hint");
   return (
     <>
-      <Modal open={open} onClose={() => onClose(false)} id="doc-modal" className="modal--doc" title={t((server ? "sd.title_" : "doc.new_") + kind)} sub={sub}
+      <Modal open={open} onClose={() => onClose()} id="doc-modal" className="modal--doc" title={t((server ? "sd.title_" : "doc.new_") + kind)} sub={sub}
         footer={<>
           {server && !closed && <button type="button" className="btn btn--ghost doc-drop" onClick={drop}><span className="ms">delete</span>{t("doc.draft_drop")}</button>}
-          {closed ? <button type="button" className="btn" onClick={() => onClose(false)}>{t("sd.close")}</button>
+          {closed ? <button type="button" className="btn" onClick={() => onClose()}>{t("sd.close")}</button>
             : <button type="button" className="btn btn--primary" disabled={busy || !rows.length || view.conflicts.length > 0} onClick={submit}>
               <span className="ms">check_circle</span>{t("doc.post_" + kind)}</button>}
         </>}>
@@ -351,5 +351,3 @@ function RowSearch({ storeId, whId, value, autofocus, canCreate, onChange, onPic
     </div>
   );
 }
-
-// ---------- Перегляд проведеного документа ----------

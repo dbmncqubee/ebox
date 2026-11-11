@@ -5,7 +5,7 @@ import { t } from "../lib/i18n.js";
 import { EmptyNote, Field } from "../ui/index.js";
 
 // Поле пошуку зі списком: fetch(q) → [{key, label, sub}]; onPick(item). Порожній запит теж шукає, якщо allowEmpty.
-function SearchPick({ label, value, placeholder, fetch: fetchList, onPick, allowEmpty = false, disabled, minChars = 2, icon = "search", error }) {
+function SearchPick({ label, value, placeholder, fetch: fetchList, onPick, allowEmpty = false, disabled, icon = "search" }) {
   const [q, setQ] = useState(null);                 // null — показуємо обране значення
   const [list, setList] = useState(null);
   const [active, setActive] = useState(0);
@@ -13,7 +13,7 @@ function SearchPick({ label, value, placeholder, fetch: fetchList, onPick, allow
   const seq = useRef(0), timer = useRef(null), box = useRef(null);
   const run = (text) => {
     clearTimeout(timer.current);
-    if (!allowEmpty && text.trim().length < minChars) { setList(null); return; }
+    if (!allowEmpty && text.trim().length < 2) { setList(null); return; }
     timer.current = setTimeout(async () => {
       const my = ++seq.current;
       setBusy(true);
@@ -35,7 +35,7 @@ function SearchPick({ label, value, placeholder, fetch: fetchList, onPick, allow
     else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setList(null); setQ(null); }
   };
   return (
-    <Field label={label} error={error}>
+    <Field label={label}>
       <div className="doc-find np-pick" ref={box}>
         <div className="search">
           <span className={`ms search__icon${busy ? " is-spinning" : ""}`} aria-hidden="true">{busy ? "progress_activity" : icon}</span>

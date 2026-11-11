@@ -48,7 +48,7 @@ export function openSetupWindow({ theme, width = 640, height = 500, icon, title 
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   win.loadFile(path.join(HERE, "setup.html"), { query: { theme: pick() } });
   return {
-    win, send, repaint,
+    win, send,
     close() { if (!win.isDestroyed()) { win.forceClose = true; win.close(); } },
   };
 }

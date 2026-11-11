@@ -10,10 +10,10 @@ export default function KeyBlock({ info, locked, saveUrl = "/api/prro/my-key", o
   const { toast, withBusy, confirm, closeConfirm } = useApp();
   const ns = useId();
   const fileRef = useRef(null), certRef = useRef(null);
-  const [probe, setProbe] = useState(null);       // {who, has_certs}
+  const [probe, setProbe] = useState(null);       // {who}
   const [needCert, setNeedCert] = useState(false);
   const [password, setPassword] = useState("");
-  const [result, setResult] = useState(null);     // {ok, text}
+  const [result, setResult] = useState(null);     // {text} — помилка збереження чи видалення
   const [busy, setBusy] = useState(false);
 
   // одразу після вибору файлу: що за ключ (банк, податкова…) і чи потрібен окремий сертифікат
@@ -40,7 +40,7 @@ export default function KeyBlock({ info, locked, saveUrl = "/api/prro/my-key", o
     const res = await withBusy(() => api.post(saveUrl, fd));
     setBusy(false);
     if (!res.ok) {
-      setResult({ ok: false, text: res.error });
+      setResult({ text: res.error });
       if (res.need_cert) { setNeedCert(true); setTimeout(() => certRef.current?.focus(), 0); }
       return;
     }
@@ -54,7 +54,7 @@ export default function KeyBlock({ info, locked, saveUrl = "/api/prro/my-key", o
     async onOk() {
       const res = await withBusy(() => api.post("/api/prro/my-key/delete"));
       closeConfirm();
-      if (!res.ok) { setResult({ ok: false, text: res.error }); return; }
+      if (!res.ok) { setResult({ text: res.error }); return; }
       toast(res.message, "success");
       onSaved?.();
     },
@@ -93,7 +93,7 @@ export default function KeyBlock({ info, locked, saveUrl = "/api/prro/my-key", o
             </div>
           </Field>
           {result && (
-            <div><p className={result.ok ? "note" : "alert mb-0"}><span className="ms">{result.ok ? "check_circle" : "error"}</span><span>{result.text}</span></p></div>
+            <div><p className="alert mb-0"><span className="ms">error</span><span>{result.text}</span></p></div>
           )}
         </>
       )}

@@ -8,7 +8,6 @@ import { Avatar, Segmented, Select, Setting, Switch, TextField } from "../../../
 import KeyBlock from "../../../components/KeyBlock.jsx";
 import { TillsTab } from "../../../desktop/Tills.jsx";
 
-// ---------- ПРРО: ключ КЕП (у профілі) → каса зі списку податкової → касири → режим ----------
 export function PrroTab({ storeId, storeName, saveRef }) {
   const { toast, withBusy, openModal } = useApp();
   const [s, setS] = useState(null);                  // налаштування з сервера
@@ -101,7 +100,7 @@ export function PrroTab({ storeId, storeName, saveRef }) {
         {regs === "loading" && <p className="field__hint">{t("prro.registers_loading")}</p>}
         {regs?.error && <p className="alert mb-0"><span className="ms">error</span><span>{regs.error}</span></p>}
         <TillsTab storeId={storeId} storeName={storeName} regs={cfg.has_key ? (regs?.items ? regs : { items: [] }) : null}
-          owner={!!regs?.items} locked={locked} onChanged={load} heading={false} />
+          owner={!!regs?.items} locked={locked} onChanged={load} />
         {cfg.check_fail && <p className="alert mb-0"><span className="ms">error</span><span>{t("prro.check_fail_at", { time: cfg.check_fail.time })} {cfg.check_fail.error}</span></p>}
       </Setting>
       {cfg.fiscal_num && (

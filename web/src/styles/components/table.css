@@ -73,9 +73,9 @@
   /* у вікні (рядки документа, техкарта): без власної прокрутки, тонка рамка, шапка — сіра смужка */
   /* рамка — border, не outline: outline малюється поверх липких панелей і шапки, і бокові лінії вилазили над ними */
   .dt--flat { @apply max-h-none overflow-visible rounded-2xl border border-gray-200 dark:border-white/10;
-    --dt-head: 3rem; & .dt__head { @apply static rounded-t-2xl bg-gray-50 dark:bg-white/5; box-shadow: inset 0 -1px 0 var(--dt-line); }
+    & .dt__head { @apply static rounded-t-2xl bg-gray-50 dark:bg-white/5; box-shadow: inset 0 -1px 0 var(--dt-line); }
     & .dt__row:last-child { @apply rounded-b-2xl; }
-    & .dt__row { @apply min-h-14 hover:bg-gray-50/70 dark:hover:bg-white/[0.03]; }
+    & .dt__row { @apply hover:bg-gray-50/70 dark:hover:bg-white/[0.03]; }
     & .dt-c:first-child { @apply pl-3; } & .dt-c:nth-last-child(1 of :not(.dt-c--wrap)) { @apply pr-3; } }
   .dt__row--click { @apply cursor-pointer outline-none; &:focus-visible { @apply bg-clay-50/60 dark:bg-clay-500/10; } }
   /* клітинка: відступи всередині (між колонками проміжку немає — схована колонка не лишає дірки) */
@@ -138,7 +138,6 @@
   .dt__row--wrap { grid-template-rows: auto auto; }
   .dt .act-btns { gap: 0.5rem; & .icon-btn { width: var(--dt-btn); height: var(--dt-btn); } }   /* 8px між цілями (Material) */
   @container dt (width < 40rem) {
-    .dt__grid { --dt-btn: 3rem; }
     .dt-c { @apply px-2; }
   }
 
@@ -146,7 +145,7 @@
   .act-btns { @apply flex items-center justify-end gap-1; }
 
   /* категорія товару: натиснути — лише товари цієї категорії */
-  .cat-chip { @apply inline-flex h-6 max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-lg bg-gray-100 px-2 text-xs font-medium fg-soft transition-colors
+  .cat-chip { @apply inline-flex h-6 max-w-full min-w-0 cursor-pointer items-center justify-center gap-1 rounded-lg bg-gray-100 px-2 text-xs font-medium fg-soft transition-colors
       hover:bg-clay-50 hover:text-clay-700 dark:bg-white/5 dark:hover:bg-clay-500/15 dark:hover:text-clay-300;
     & .ms { @apply shrink-0 text-base text-gray-400; } & > span:last-child { @apply truncate; }
     &.is-on { @apply bg-clay-50 text-clay-700 ring-1 ring-clay-500/30 dark:bg-clay-500/15 dark:text-clay-300; & .ms { @apply text-current; } } }
@@ -167,6 +166,5 @@
   .cat-chips { @apply inline-flex max-w-full min-w-0 flex-wrap gap-1; }
   /* колонка «Категорія»: плашка завширшки з назву, текст по центру; кілька — строго одна під одною за вирівнюванням колонки; рядок стає вищим */
   [data-col="cat"] .cat-chips { @apply grid; justify-items: inherit; }
-  .cat-chip { @apply justify-center; }
   .cat-chip--none { @apply cursor-default bg-transparent px-0 fg-muted hover:bg-transparent dark:bg-transparent; }
 }

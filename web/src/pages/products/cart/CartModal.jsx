@@ -1,9 +1,10 @@
 // Кошик (каса) — вікно поверх сторінки товарів: товари ліворуч, праворуч покупець і бонуси, оплата (готівка / картка /
-// змішана), чек. Відкривається кнопкою з візком у панелі (порожній кошик не відкривається); товари додаються й при
+// змішана), чек. Відкривається кнопкою з візком у панелі (і порожній); товари додаються й при
 // закритому вікні — кнопкою в рядку чи сканером, число на візку показує, скільки їх.
-// Свій кошик у кожного користувача в кожному магазині (localStorage). Ціни й залишки сервер перевіряє сам.
-// Робочі столи: до 6 кошиків одночасно (кілька покупців — у кожного свій стіл). «+» угорі вікна — новий стіл;
-// товари зі сторінки йдуть на обраний стіл; після продажу стіл лишається, лише порожніє.
+// Свої кошики в кожного користувача в кожному магазині (localStorage і синхронізація між пристроями через сервер).
+// Ціни й залишки сервер перевіряє сам.
+// До 6 кошиків одночасно (кілька покупців — у кожного свій кошик). «+» угорі вікна — новий кошик;
+// товари зі сторінки йдуть в обраний кошик; після продажу кошик лишається, лише порожніє.
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { api } from "../../../lib/api.js";
 import { t } from "../../../lib/i18n.js";
@@ -17,7 +18,7 @@ import { CartLine, normStamp } from "./CartLine.jsx";
 import { WeightModal } from "./WeightModal.jsx";
 
 export const MAX_DESKS = 6;
-// { active: номер столу, list: [{ n: 1…6, cart: [рядки] }] }; був лише один кошик (старий ключ) — він стає столом 1
+// { active: номер кошика, list: [{ n: 1…6, cart: [рядки] }] }; був лише один кошик (старий ключ) — він стає кошиком 1
 const loadDesks = (key, oldKey) => {
   const d = local.json(key, null);
   const list = Array.isArray(d?.list) ? d.list.filter((x) => x && x.n >= 1 && x.n <= MAX_DESKS && Array.isArray(x.cart)).slice(0, MAX_DESKS) : [];
@@ -25,14 +26,14 @@ const loadDesks = (key, oldKey) => {
   const old = local.json(oldKey, []);
   return { active: 1, list: [{ n: 1, cart: Array.isArray(old) ? old : [] }] };
 };
-// стан покупця й оплати столу — кожен стіл пам'ятає свій, поки вікно відкрите
+// стан покупця й оплати кошика — кожен кошик пам'ятає свій, поки вікно відкрите
 const FRESH = { phone: "", customer: null, custName: "", phoneErr: "", bonusSpend: "", payment: null, cash: "", mixed: "", fiscal: true };
 // рядок кошика: товар (id) або вагова етикетка цього товару (кожна етикетка — окремий рядок з вагою з ваг)
 // зважений без етикетки — теж окремий рядок (wkey): кожне зважування — своя вага
 const lineKey = (l) => (l.label ? `${l.id}:${l.label}` : l.wkey ? `${l.id}:${l.wkey}` : String(l.id));
 
 // catalog — Map(id → дані товару для кошика) зі сторінки; desk — каса цього ПК (лише програма для ПК)
-// onCount(n) — скільки рядків у кошику (кнопка з візком: число, порожній — не відкривається)
+// onCount({ n, desk, list, busy, total }) — рядків в обраному кошику, який кошик, усі кошики, оплата триває, сума (кнопка з візком, каса внизу)
 const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVersion, open, onClose, onSold, onCount, desk, inline = false, payLocked = false }, ref) {
   const { toast, confirm, closeConfirm } = useApp();
   const storeId = ctx.store.id;
@@ -43,7 +44,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
   const [desks, setDesks] = useState(() => loadDesks(KEY, OLD_KEY));
   const active = desks.active;
   const cart = useMemo(() => desks.list.find((d) => d.n === active)?.cart || [], [desks, active]);
-  // зміна кошика — завжди обраного столу
+  // зміна кошика — завжди обраного
   const setCart = useCallback((v) => setDesks((D) => ({ ...D, list: D.list.map((d) => (d.n === D.active ? { ...d, cart: typeof v === "function" ? v(d.cart) : v } : d)) })), []);
   const [payment, setPayment] = useState(null);
   const [cash, setCash] = useState("");
@@ -149,7 +150,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
     })();
     return () => { stop = true; ctrl.abort(); };
   }, [hold, syncUrl, adopt]);
-  // скільки кожного товару вже лежить на інших столах — разом не більше залишку
+  // скільки кожного товару вже лежить в інших кошиках — разом не більше залишку
   const others = useMemo(() => {
     const m = new Map();
     desks.list.forEach((d) => { if (d.n !== active) d.cart.forEach((l) => m.set(l.id, (m.get(l.id) || 0) + l.qty)); });
@@ -249,11 +250,11 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
     setCart(lines.map((l) => (l === line ? { ...l, excise: list } : l)));
     return { name: catalog.get(line.id).name, have: list.length, need: line.qty };
   }, [lines, catalog, setCart]);
-  // goDesk / addDesk — для списку столів біля кнопки кошика на сторінці (оголошені нижче, тож через ref)
+  // goDesk / addDesk — для списку кошиків біля кнопки кошика на сторінці (оголошені нижче, тож через ref)
   const deskApi = useRef({});
-  useImperativeHandle(ref, () => ({ add, addLabel, addStamp, stampsLeft, weigh: openWeigh, count: lines.length,
+  useImperativeHandle(ref, () => ({ add, addLabel, addStamp, stampsLeft, weigh: openWeigh,
     goDesk: (n) => deskApi.current.goDesk(n), addDesk: () => deskApi.current.addDesk() }),
-    [add, addLabel, addStamp, stampsLeft, openWeigh, lines.length]);
+    [add, addLabel, addStamp, stampsLeft, openWeigh]);
 
   // Покупець: 10 цифр — шукаємо в базі
   const onPhone = (v) => {
@@ -264,7 +265,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
     const at = active;
     lookupTimer.current = setTimeout(async () => {
       const r = await api.get(`/api/stores/${storeId}/customers/lookup?phone=${d}`);
-      if (activeRef.current !== at) return;        // поки шукали, касир перейшов на інший стіл
+      if (activeRef.current !== at) return;        // поки шукали, касир перейшов на інший кошик
       if (!r.ok) { setPhoneErr(r.error || t("err.phone")); setCustomer(null); }
       else setCustomer(r.found ? r : { id: null, name: "", short_name: "", initials: "+", bonus: "0" });
     }, 250);
@@ -272,7 +273,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
   const clearPhone = () => { setPhone(""); setCustName(""); setCustomer(null); setPhoneErr(""); setBonusSpend(""); };
   useEffect(() => { if (!(canBonusSpend && customer && bonusCfg.enabled && balance > 0)) setBonusSpend(""); }, [customer]); // eslint-disable-line
 
-  // Робочі столи: перейти — покупець і оплата цього столу ховаються, а того — повертаються
+  // Кошики: перейти — покупець і оплата цього кошика ховаються, а того — повертаються
   const activeRef = useRef(active);
   activeRef.current = active;
   const stash = useRef({});
@@ -293,7 +294,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
     park(); restore(FRESH); delete stash.current[n];
     setDesks((D) => ({ active: n, list: [...D.list, { n, cart: [] }].sort((a, b) => a.n - b.n) }));
   };
-  // прибрати можна лише порожній стіл, і не останній
+  // прибрати можна будь-який кошик, крім останнього (з товарами — після підтвердження в DeskMenu)
   const dropDesk = (n) => {
     if (desks.list.length < 2 || busy) return;
     delete stash.current[n];
@@ -304,7 +305,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
       setDesks({ active: next.n, list: rest });
     } else setDesks((D) => ({ ...D, list: D.list.filter((d) => d.n !== n) }));
   };
-  // «Очистити» — стіл лишається, порожніє разом з покупцем і оплатою
+  // «Очистити» — кошик лишається, порожніє разом з покупцем і оплатою
   const clearDesk = () => { setCart([]); restore(FRESH); };
   const deskCount = (d) => (d.n === active ? lines.length : keep(d.cart).length);
   deskApi.current = { goDesk, addDesk };
@@ -375,7 +376,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
         }
       } else data = await sell(body);
       if (data.ok) {
-        // стіл лишається — лише порожніє (наступний покупець — на тому ж столі)
+        // кошик лишається — лише порожніє (наступний покупець — у тому ж кошику)
         setDesks((D) => ({ ...D, list: D.list.map((d) => (d.n === soldAt ? { ...d, cart: [] } : d)) }));
         restore(FRESH);
         onClose();
@@ -393,15 +394,15 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
     setTimeout(() => (v === "cash" ? cashRef.current : v === "mixed" ? mixRef.current : null)?.focus(), 0);
   };
   const enter = (e) => { if (e.key === "Enter") { e.preventDefault(); checkout(); } };
-  // сторінці (кнопка з візком): скільки рядків на обраному столі, який стіл і чи є що відкривати;
-  // єдиний стіл спорожнів (продано, очищено) — вікно закривається, кілька столів — лишається (перейти на інший)
+  // сторінці (кнопка з візком): скільки рядків в обраному кошику, який кошик і всі кошики;
+  // єдиний кошик спорожнів (продано, очищено) — вікно закривається, кілька кошиків — лишається (перейти на інший)
   const many = desks.list.length > 1;
   const deskSig = hold ? "" : desks.list.map((d) => `${d.n}:${deskCount(d)}`).join();
   // + сума чека — для плашки чека внизу на телефоні
   useEffect(() => {
     if (!hold) onCount?.({ n: lines.length, desk: active, list: desks.list.map((d) => ({ n: d.n, count: deskCount(d) })), busy, total });
   }, [lines.length, hold, active, deskSig, busy, total]); // eslint-disable-line
-  // порожній кошик теж відкривається (видно столи й підказку); закривається сам лише коли єдиний стіл щойно спорожнів
+  // порожній кошик теж відкривається (видно кошики й підказку); закривається сам лише коли єдиний кошик щойно спорожнів
   // (продано чи очищено), а не коли його відкрили порожнім
   const hadLines = useRef(lines.length);
   useEffect(() => {
@@ -430,7 +431,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
             onDrop={(n, cnt) => (cnt ? confirm({ title: t("desk.remove"), text: t("desk.remove_full", { n, count: cnt }), okLabel: t("desk.remove"), icon: "delete",
               onOk: () => { closeConfirm(); dropDesk(n); } }) : dropDesk(n))} /></>}
         headerActions={<button type="button" className="btn btn--text" disabled={!lines.length || busy} onClick={clearDesk}>{t("cart.clear")}</button>}>
-        {/* робочі столи — по центру між шапкою й колонками; «+» — ще один стіл (до 6). «Продаж» на ПК — випадним списком у шапці */}
+        {/* кошики — по центру між шапкою й колонками; «+» — ще один кошик (до 6). «Продаж» на ПК — випадним списком у шапці */}
         {!inline && (
         <div className="desks" role="group" aria-label={t("desk.bar")}>
           {desks.list.map((d) => {
@@ -553,7 +554,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
 });
 export default CartModal;
 
-// Лічильник на кнопці кошика = кількість позицій (рядків); рендериться в кнопку через портал-ідентифікатор
+// Лічильник на кнопці кошика = кількість позицій (рядків): нічого не малює, лише «підстрибує» значок [data-cart-badge], коли додали товар
 function CartBadge({ bump }) {
   useEffect(() => {
     if (!bump) return;

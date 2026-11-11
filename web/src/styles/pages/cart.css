@@ -113,9 +113,9 @@
   /* телефон: «Стіл N ⌄» (без візка — інакше рядок не влазить), лічильник — у правому куті кнопки */
   .cart-split__num, .cart-split__badge { @apply sm:hidden; }
   .cart-split__num { @apply text-xs font-semibold whitespace-nowrap nums text-gray-600 dark:text-gray-300; }
-  /* на телефоні сусідні кнопки трохи щільніше, щоб усе влізло в рядок */
   /* вкладки «Товари / Послуги» над списком — на всю ширину, підписи по центру (як вкладки в «Замовленнях») */
   .pkind { @apply w-auto shrink-0 self-stretch; }
+  /* на телефоні сусідні кнопки трохи щільніше, щоб усе влізло в рядок */
   .ptoolbar:has(.cart-split) { @apply max-sm:gap-x-2; & .ptoolbar__end { @apply max-sm:gap-1; } }
   .desk-menu > .desk-menu__open { @apply sm:hidden; &:disabled { @apply cursor-not-allowed opacity-50 hover:bg-transparent; } }
   /* лічильник — на самому візку, щоб не налазив на «Стіл N» */
@@ -153,7 +153,6 @@
   /* «Оплатити» натиснули без способу оплати — перемикач коротко підсвічується (кнопка підказала повідомленням) */
   .segmented.is-nudge { @apply ring-3 ring-clay-500/40; animation: nudge .4s ease-in-out 2; }
   @keyframes nudge { 50% { transform: translateX(4px); } }
-  @media (prefers-reduced-motion: reduce) { .segmented.is-nudge { animation: none; } }
 }
 
 /* ---------- «Продаж» (pages/products/Products.jsx, mode="sale") ---------- */
@@ -182,10 +181,10 @@
   /* одна прокрутка на всю колонку — ні товари, ні оплата не гортаються окремо */
   .cart--inline > .modal__panel > .modal__scroll { @apply flex flex-col gap-4 overflow-y-auto; background-color: inherit; & > * { @apply shrink-0; } }
   /* «Разом / До сплати» і все нижче — внизу колонки чека: товари займають усе вільне місце над ними */
-  .cart--inline .cart__grid { @apply flex grow flex-col gap-4 overflow-visible md:overflow-visible; flex-shrink: 0; background-color: inherit; }
+  .cart--inline .cart__grid { @apply flex grow flex-col gap-4 overflow-visible; flex-shrink: 0; background-color: inherit; }
   .cart--inline .cart__items { @apply grow content-start; }
   .cart--inline :is(.cart__items, .cart__foot) { @apply max-h-none overflow-visible md:mr-0 md:pr-0; }
-  .cart--inline .cart__foot { @apply border-t pt-4 md:border-t md:border-l-0 md:pt-4 md:pl-0; background-color: inherit; }
+  .cart--inline .cart__foot { @apply border-t pt-4 md:border-l-0 md:pl-0; background-color: inherit; }
   /* «Оплатити» — частина чека (без окремої панелі), прилипає до низу колонки, коли чек довгий */
   .cart--inline .cart__pay { @apply sticky bottom-0 z-10 -mx-(--pad) -mb-(--pad) px-(--pad) pt-2 pb-(--pad); background-color: inherit; }
   .cart--inline .desks { @apply mx-0; }

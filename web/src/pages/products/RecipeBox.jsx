@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api.js";
 import { t, unitLabel } from "../../lib/i18n.js";
-import { money as fmtMoney } from "../../lib/format.js";
+import { money as fmtMoney, num } from "../../lib/format.js";
 import { EmptyNote, SearchInput, Setting } from "../../ui/index.js";
 import { DataTable, ItemCell, actColumn } from "../../ui/DataTable.jsx";
 import { useProductFind, FindResults } from "../../components/ProductFind.jsx";
@@ -61,7 +61,7 @@ export function RecipeBox({ storeId, items, setItems, seeCost, setF, error }) {
             const shown = (parseFloat(it.qty) || 0) * (sc ? sc.f : 1);
             return <span className="recipe__qty">
               <RecipeQty value={shown ? String(+shown.toFixed(3)) : ""} label={it.name}
-                onChange={(v) => setItems(items.map((x) => (x === it ? { ...x, qty: String(+((parseFloat(v.replace(",", ".")) || 0) / (sc ? sc.f : 1)).toFixed(6)) } : x)))} />
+                onChange={(v) => setItems(items.map((x) => (x === it ? { ...x, qty: String(+(num(v) / (sc ? sc.f : 1)).toFixed(6)) } : x)))} />
               <span>{sc ? sc.label : it.unit_label}</span>
             </span>;
           } },
@@ -87,5 +87,3 @@ function RecipeQty({ value, label, onChange }) {
     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); e.currentTarget.closest(".recipe")?.querySelector(".search__input")?.focus(); } }}
     onChange={(e) => { setV(e.target.value); onChange(e.target.value); }} />;
 }
-
-// Артикул зайнятий: замінити / інший / залишити

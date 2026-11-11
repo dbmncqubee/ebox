@@ -151,7 +151,7 @@
   }
   /* Повноекранна галерея фотографій */
   .modal--gallery { @apply m-0 max-w-none w-screen; }
-  .modal--gallery > .modal__panel { @apply h-dvh max-h-dvh rounded-none outline-none dark:bg-gray-900; }
+  .modal--gallery > .modal__panel { @apply h-dvh max-h-dvh rounded-none outline-none; }
 
   /* Сканер штрихкодів камерою (components/CameraScanner.jsx): на телефоні — на весь екран; відео, рамка, підпис результату */
   .scan-modal { @apply max-w-lg; }   /* до 1024px — на весь екран, як усі вікна (phone.css) */
@@ -168,7 +168,6 @@
   }
   .scan__line { @apply absolute inset-x-3 top-1/2 h-0.5 rounded-full bg-red-500/80; animation: scan-line 1.6s ease-in-out infinite alternate; }
   @keyframes scan-line { from { transform: translateY(-1.5rem); } to { transform: translateY(1.5rem); } }
-  @media (prefers-reduced-motion: reduce) { .scan__line { animation: none; } }
   .scan__note { @apply absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-sm text-white/90; & .ms { @apply text-3xl; } }
   .scan__note--error { @apply text-red-200; }
   .scan__result {

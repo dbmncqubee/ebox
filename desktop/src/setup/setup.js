@@ -9,7 +9,7 @@
 // столі; запис у «Програми й компоненти». Налаштування (%APPDATA%\EBox) не чіпаємо — каси й термінали лишаються.
 // Старий інсталятор (NSIS, до 1.0.9) теж розуміємо: його запис і ключі прибираємо, а оновлення від старих версій
 // (--updated) проходить як звичайне оновлення.
-import { app, dialog, nativeTheme, Menu } from "electron";
+import { app, dialog, Menu } from "electron";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -329,5 +329,4 @@ export async function runSetup() {
       text: "Буде видалено програму, ярлики й запис у «Програмах». Облік, товари й продажі зберігаються на сайті EBox — з ними нічого не станеться.",
       wipeOption: true, launchOption: false, main: "Видалити", mainKind: "danger", second: "Скасувати", note: `EBox ${VERSION} · ${dir}` });
   } else welcome();
-  nativeTheme.on("updated", () => ui?.repaint());
 }

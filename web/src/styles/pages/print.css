@@ -8,7 +8,6 @@
   /* Рядок у налаштуваннях (шаблони друку, таблиці Excel, принтер): значок чи мініатюра, назва з позначкою, підпис, кнопки */
   .set-row__thumb { @apply relative grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-white hairline; }
   .set-row__mini { @apply pointer-events-none absolute shrink-0 origin-center; }
-  /* маленька кнопка-«таблетка» (готові розміри, змінні тексту) */
 
   /* Конструктори етикетки й чека: велике вікно на всю висоту, колонки гортаються самі */
   .modal--designer { @apply max-w-[90rem]; & > .modal__panel { @apply h-[calc(100dvh-2rem)]; } }

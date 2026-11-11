@@ -22,7 +22,6 @@ const PAY_TIMEOUT = 150, PING_TIMEOUT = 5;
 const enc = (obj) => Buffer.concat([Buffer.from(JSON.stringify(obj), "utf8"), Buffer.from([DELIM])]);
 
 export class PrivatJsonTerminal {
-  kind = "privat";
   constructor({ host = "", port = 2000, connectTimeout = 4, com = "", baud = 115200, merchant = "" } = {}) {
     Object.assign(this, { host, port: Number(port) || 2000, connectTimeout, com, baud: Number(baud) || 115200 });
     this.merchant = String(merchant || "").trim() || "0";

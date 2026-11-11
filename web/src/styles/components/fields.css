@@ -141,20 +141,18 @@
   /* Поиск с иконкой слева */
   .search { @apply relative w-full; }
   .search--inline { @apply w-auto grow-0; }   /* не розтягується на весь рядок — у панелі вкладки */
-  .search__icon { @apply pointer-events-none ml-3 text-gray-400; }
   .search__input { @apply w-0 flex-1 truncate pr-3 pl-2; &::-webkit-search-cancel-button { appearance: none; } }   /* вузьке поле — підказка обрізається «…» */
 
   /* Сканувати камерою (ScanButton) — у кожному полі артикула й пошуку товару, лише телефон і планшет (на ПК кнопки немає).
-     40×40 на всю висоту поля, впритул до правого краю — велика ціль під палець; значок сірий, як лупа */
-  .field-scan, .search__camera { @apply shrink-0 text-gray-500 dark:text-gray-400; }
+     40×40 на всю висоту поля, впритул до правого краю — велика ціль під палець */
   .search > :is(.field-scan, .search__camera) { @apply size-12; }
   .field-end { @apply relative;
     & > .field__input { @apply w-full; }
     &:has(> .field-scan) > .field__input { @apply pr-12; }
     & > .field-scan { @apply absolute top-0 right-0 size-12; } }
   /* камера — головний спосіб знайти товар з телефона, тож значок зелений і 24px; лупа — 24px */
-  .field-scan, .search__camera { @apply fg-accent; & > .ms { @apply text-2xl; } }
-  .search__icon { @apply ml-4 text-2xl; }
+  .field-scan, .search__camera { @apply shrink-0 fg-accent; & > .ms { @apply text-2xl; } }
+  .search__icon { @apply pointer-events-none ml-4 text-2xl text-gray-400; }
 
   /* Цена в строке кошика */
   .price-input { @apply cursor-text pr-3; }

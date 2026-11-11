@@ -49,6 +49,7 @@ export function DocView({ id, storeId, onClose }) {
     ...(k === "income" ? [["handshake", t("doc.supplier"), doc.supplier || "—"]] : []),
     ...(doc.comment ? [["notes", t(k === "writeoff" ? "doc.reason" : "doc.comment"), doc.comment]] : []),
   ] : [];
+  const pos = new Map((doc?.lines || []).map((l, i) => [l, i]));      // № рядка — ключ рядка таблиці
   return (
     <Modal open={!!id} onClose={onClose} id="doc-view-modal" className="modal--doc"
       title={doc ? t("doc.view_title_" + k, { n: doc.number }) : t("doc.view")}
@@ -59,7 +60,7 @@ export function DocView({ id, storeId, onClose }) {
           <dl className="doc-meta">
             {meta.map(([ic, label, v]) => <div key={label}><dt><span className="ms">{ic}</span>{label}</dt><dd>{v}</dd></div>)}
           </dl>
-          <DataTable flat label={t("doc.items")} rows={doc.lines} rowKey={(l) => doc.lines.indexOf(l)} columns={viewColumns(k, doc.see_cost)} />
+          <DataTable flat label={t("doc.items")} rows={doc.lines} rowKey={(l) => pos.get(l)} columns={viewColumns(k, doc.see_cost)} />
           <p className="doc-immutable"><span className="ms">lock</span>{t("doc.immutable")}</p>
         </div>
       )}

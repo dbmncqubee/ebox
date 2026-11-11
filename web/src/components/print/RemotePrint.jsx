@@ -111,7 +111,6 @@ export function RemotePrintHost({ stores }) {
     const printJob = async (base, token, job) => {
       const o = job.opts || {};
       let res;
-      // етикетка догори дриґом на цьому принтері — перевертає каса (налаштування її принтера)
       const page = expand(job.html, o.copies);
       try { res = await desk.print(page, { width: o.width, height: o.height, dir: o.dir, silent: true, printer: job.printer }); }
       catch (e) { res = { ok: false, error: e.message }; }

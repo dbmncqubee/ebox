@@ -13,6 +13,14 @@ import { WS_BOUND_EVENT } from "../app/OpenShift.jsx";
 
 const MSG = { manual: "ws.pay_manual", cancelled: "ws.pay_cancelled", declined: "ws.pay_declined", savedFail: "ws.pay_saved_fail" };
 
+// назва нової каси: «Каса N» — перша вільна (і тут, і в налаштуваннях магазину → Tills.jsx)
+export const nextName = (items) => {
+  const taken = new Set(items.map((x) => x.name.toLowerCase()));
+  let n = items.length + 1;
+  while (taken.has(t("ws.default_name", { n }).toLowerCase())) n++;
+  return t("ws.default_name", { n });
+};
+
 export function useDesk({ storeId, storeName, withChip = true }) {
   const { toast, openModal } = useApp();
   const [info, setInfo] = useState(null);
@@ -209,12 +217,7 @@ function PickModal({ data, storeName, onClose, onPick, onCreate }) {
   const ref = useRef(null);
   if (data && data !== last) {
     setLast(data);
-    if (data.can_manage && data !== last) {
-      const taken = new Set(data.items.map((x) => x.name.toLowerCase()));
-      let n = data.items.length + 1;
-      while (taken.has(t("ws.default_name", { n }).toLowerCase())) n++;
-      setName(t("ws.default_name", { n }));
-    }
+    if (data.can_manage) setName(nextName(data.items));
   }
   const d = data || last || { items: [] };
   useEffect(() => { if (data?.can_manage && !data.items.length) setTimeout(() => { ref.current?.focus(); ref.current?.select(); }, 50); }, [data]);

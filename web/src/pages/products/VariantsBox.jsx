@@ -66,15 +66,16 @@ export function VariantsBox({ storeId, productId, wh, quantity, productName, val
   const ready = options.length > 0 && options.every((o) => o.name && o.values.length);
   const all = ready ? combos(options) : [];
   // новий варіант починається з поточного залишку товару: він стане першим поєднанням
-  const qtyOf = (vals, i) => {
+  const firstKey = all.length ? keyOf(all[0]) : null;
+  const qtyOf = (vals) => {
     const key = keyOf(vals);
     if (v.qty[key] !== undefined) return v.qty[key];
-    return !v.groupId && i === 0 ? String(quantity ?? "0") : "0";
+    return !v.groupId && key === firstKey ? String(quantity ?? "0") : "0";
   };
   const setQty = (vals, val) => set({ qty: { ...v.qty, [keyOf(vals)]: val } });
   const setOption = (i, patch) => set({ options: v.options.map((o, k) => (k === i ? { ...o, ...patch } : o)) });
   const qtyInput = (vals) => (
-    <input className="field__input variant-qty" inputMode="decimal" aria-label={vals.join(" ")} value={qtyOf(vals, all.findIndex((c) => keyOf(c) === keyOf(vals)))}
+    <input className="field__input variant-qty" inputMode="decimal" aria-label={vals.join(" ")} value={qtyOf(vals)}
       onChange={(e) => setQty(vals, e.target.value)} />
   );
 

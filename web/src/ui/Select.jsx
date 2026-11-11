@@ -20,7 +20,7 @@ function menuPlace(field, menu) {
   const up = below < Math.min(menu.scrollHeight, 200) && above > below;
   return { up, max: Math.min(MENU_MAX, Math.max(Math.round(up ? above : below), 120)) };
 }
-export function Select({ value, onChange, options, ariaLabel, full = false, disabled, id, name, placeholder = "", search = false, wideTo }) {
+export function Select({ value, onChange, options, ariaLabel, full = false, disabled, id, placeholder = "", search = false, wideTo }) {
   const [isOpen, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [up, setUp] = useState(false);
@@ -77,7 +77,7 @@ export function Select({ value, onChange, options, ariaLabel, full = false, disa
   };
   return (
     <span ref={wrap} className={`combo__select-wrap${full ? " combo__select-wrap--full" : ""}`}>
-      <select className="combo__select cs-native" tabIndex={-1} value={value ?? ""} name={name} id={id} aria-label={ariaLabel}
+      <select className="combo__select cs-native" tabIndex={-1} value={value ?? ""} id={id} aria-label={ariaLabel}
         onChange={(e) => onChange?.(e.target.value)} disabled={disabled}>
         {options.map((o) => <option key={o.value} value={o.value}>{o.sub ? `${o.label} (${o.sub})` : o.label}</option>)}
       </select>

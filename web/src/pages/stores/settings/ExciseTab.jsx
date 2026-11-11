@@ -6,7 +6,6 @@ import { useApp } from "../../../app/state.jsx";
 import { Setting, SelectField, Switch, TextField } from "../../../ui/index.js";
 import { VAT_RATES, VAT_CODES } from "@shared/vat.js";
 
-// ---------- Податки: ПДВ, роздрібний акцизний податок у чеку, години продажу алкоголю ----------
 export function ExciseTab({ storeId, saveRef, onSaved }) {
   const { toast, withBusy } = useApp();
   const base = `/api/stores/${storeId}/excise`;

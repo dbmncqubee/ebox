@@ -11,10 +11,10 @@ import { SECTIONS_EVENT } from "../lib/phone.js";
 import { openPlaceSettings } from "./PlaceSettings.jsx";
 import { openPrintQueue, usePrintQueue } from "../components/print/PrintQueue.jsx";
 
-function NavItem({ to, icon, label, title, end, active, count, countTitle, sub = true }) {
-  const cls = ({ isActive }) => `nav-item${sub ? " nav-item--sub" : ""}${(active ?? isActive) ? " is-active" : ""}`;
+function NavItem({ to, icon, label, end, count, countTitle }) {
+  const cls = ({ isActive }) => `nav-item${isActive ? " is-active" : ""}`;
   return (
-    <NavLink to={to} end={end} className={cls} title={title || label}>
+    <NavLink to={to} end={end} className={cls} title={label}>
       <span className="ms">{icon}</span><span className="nav-item__label">{label}</span>
       {!!count && <span className="nav-item__count" title={countTitle}>{count}</span>}
     </NavLink>
@@ -175,7 +175,7 @@ function placeSections(places, store) {
   if (cur) return [
     // «Продаж» — окремо від каталогу: товари в наявності плитками й чек (pages/products/Products.jsx, mode="sale")
     { key: "sale", to: `${base}/sale`, icon: "point_of_sale", label: t("nav.sale"), short: t("nav.sale"), show: can.sell },
-    { key: "products", to: base, icon: "inventory_2", label: t("nav.products"), short: t("nav.products_short"), end: true, show: can.products !== false },
+    { key: "products", to: `${base}/products`, icon: "inventory_2", label: t("nav.products"), short: t("nav.products_short"), show: can.products !== false },
     { key: "orders", to: `${base}/orders`, icon: "shopping_cart_checkout", label: t("nav.orders"), show: can.orders, count: store.orders_new },
     { key: "stock", to: `${base}/stock`, icon: "inventory", label: t("nav.stock"), show: can.stock_docs },
     { key: "customers", to: `${base}/customers`, icon: "group", label: t("nav.customers"), show: can.customers },
@@ -190,9 +190,8 @@ function placeSections(places, store) {
 }
 
 // ---------- Телефон (до 768px): вікно розділів ----------
-// Нижніх кнопок розділів немає — низ екрана віддано касі (CashDock). Розділи відкриває квадратна кнопка ліворуч від назви
-// сторінки (Toolbar → openSections): вікно знизу, під великий палець — угорі магазин (змінити), плитки розділів із лічильниками,
-// унизу «Допомога» й «Налаштування».
+// Розділи відкривають «Ще» у вкладках унизу (MobileTabs) і квадратна кнопка ліворуч від назви сторінки (Toolbar → openSections):
+// вікно знизу, під великий палець — угорі магазин (змінити), плитки розділів із лічильниками, унизу «Допомога» й «Налаштування».
 function Tile({ to, icon, label, active, count, onClick, wide, full }) {
   const body = (
     <>
@@ -284,12 +283,12 @@ export function Sidebar({ store, stores, warehouses }) {
       <div className="sidebar__tree sidebar__places">
         <PlaceSwitch places={places} />
         <nav className="sidebar__sections" aria-label={places.title}>
-          {sections.map((x) => <NavItem key={x.key} to={x.to} end={x.end} icon={x.icon} label={x.label} count={x.count} countTitle={t("nav.orders_new")} sub={false} />)}
+          {sections.map((x) => <NavItem key={x.key} to={x.to} end={x.end} icon={x.icon} label={x.label} count={x.count} countTitle={t("nav.orders_new")} />)}
         </nav>
       </div>
       <nav className="sidebar__nav sidebar__nav--compact">
         <PlaceSwitch places={places} compact />
-        {sections.map((x) => <NavItem key={x.key} to={x.to} end={x.end} icon={x.icon} label={x.label} count={x.count} countTitle={t("nav.orders_new")} sub={false} />)}
+        {sections.map((x) => <NavItem key={x.key} to={x.to} end={x.end} icon={x.icon} label={x.label} count={x.count} countTitle={t("nav.orders_new")} />)}
       </nav>
       <div className="sidebar__footer">
         {/* програма для ПК без зв'язку — значок тут, а не повідомлення поверх сторінки */}

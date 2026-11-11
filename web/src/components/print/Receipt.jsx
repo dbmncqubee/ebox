@@ -38,15 +38,17 @@ export function ReceiptModal({ url, storeId, onClose, autoPrint = false }) {
       const box = document.createElement("div");
       box.innerHTML = d.html;
       const r = box.querySelector(".rcpt");
-      setTitle(r?.dataset.title || t("receipt.title").replace("{number}", r?.dataset.number || ""));
+      const ttl = r?.dataset.title || t("receipt.title", { number: r?.dataset.number || "" });
+      setTitle(ttl);
       setTimeout(() => btn.current?.focus(), 50);
-      if (autoPrint) getPrintPrefs().then((p) => { if (p.autoReceipt) print(d.html); });
+      // назва — одразу з чека (стан title тут ще старий)
+      if (autoPrint) getPrintPrefs().then((p) => { if (p.autoReceipt) print(d.html, ttl); });
     });
   }, [url]); // eslint-disable-line
-  const print = async (src = html) => {
+  const print = async (src = html, ttl = title) => {
     const number = /data-number="([^"]*)"/.exec(src)?.[1] || "";
     api.post(`/api/stores/${storeId}/log`, { action: "receipt.print", params: { number } });
-    const r = await printReceipt(src, title);
+    const r = await printReceipt(src, ttl);
     // надіслали на друк — вікно чека закривається само; помилка чи скасований вибір принтера — лишаємось
     if (!r.ok) { toast(t("print.failed", { reason: r.error || "" }), "error"); btn.current?.focus(); return; }
     if (r.cancelled) { btn.current?.focus(); return; }

@@ -11,7 +11,6 @@ import { useSite } from "../../lib/site.js";
 import { useApp } from "../../app/state.jsx";
 import { Brand } from "../../ui/index.js";
 import { DataTable, actColumn } from "../../ui/DataTable.jsx";
-import { useTitle } from "../../app/Layout.jsx";
 import { useSitePage } from "../auth/Auth.jsx";
 import { MINIS } from "./Minis.jsx";
 import { DownloadCard } from "./Download.jsx";
@@ -45,8 +44,7 @@ export default function Landing() {
   const { user, openModal } = useApp();
   const site = useSite();
   useSitePage();
-  useTitle(C.title);
-  useEffect(() => { document.title = C.title; }, []);
+  useEffect(() => { document.title = C.title; }, []);      // назва вкладки — без «| EBox»
   const active = useScrollSpy(C.nav.map(([id]) => id));
   const [months, setMonths] = useState("1");
   const [stores, setStores] = useBusinessStores();

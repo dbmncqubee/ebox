@@ -1,5 +1,5 @@
 // Налаштування магазину → «Імпорт і експорт»: перенесення з інших програм; вивантажити й завантажити товари, склади, клієнтів.
-// → «Вигляд товарів» (LookTab): що налаштовано зараз і конструктор таблиці й карток (окреме вікно).
+// → «Вигляд товарів» (LookTab): що налаштовано зараз і конструктор таблиці (окреме вікно).
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api } from "../../../lib/api.js";
 import { t } from "../../../lib/i18n.js";
@@ -7,10 +7,10 @@ import { useApp } from "../../../app/state.jsx";
 import MigrateModal from "./MigrateModal.jsx";
 import { Once, PrefGroup, PrefRow } from "../../../ui/index.js";
 
-// вікно «Вигляд товарів» (таблиця й картки) — окремим шматком: вантажиться, коли його відкривають
+// вікно «Вигляд товарів» (таблиця товарів і «Продажу») — окремим шматком: вантажиться, коли його відкривають
 const LookDesigner = lazy(() => import("./LookDesigner.jsx"));
 
-// ---------- Таблиці: вивантажити й завантажити товари, склади, клієнтів, таблицю для постачальника ----------
+// ---------- Імпорт і експорт: перенесення з інших програм, вивантажити й завантажити товари, склади, клієнтів ----------
 export function TablesTab({ storeId }) {
   const { toast, notice, hideToast, withBusy } = useApp();
   const [d, setD] = useState(null);
@@ -98,7 +98,7 @@ export function TablesTab({ storeId }) {
   );
 }
 
-// ---------- Вигляд товарів: що зараз налаштовано (таблиця й картки) і кнопка конструктора ----------
+// ---------- Вигляд товарів: що зараз налаштовано (таблиця товарів і «Продажу») і кнопка конструктора ----------
 export function LookTab({ storeId }) {
   const [d, setD] = useState(null);
   const [open, setOpen] = useState(false);

@@ -1,6 +1,6 @@
 // «Перенести з іншої програми» (1С, BAS…): файл → перевірка (що знайшлося, зіставлення колонок, склади) → перенесення.
 // Сервер сам знаходить рядок заголовків і колонки (lib/migrate.js); тут їх видно й можна поправити.
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { api } from "../../../lib/api.js";
 import { t } from "../../../lib/i18n.js";
 import { useApp } from "../../../app/state.jsx";
@@ -9,7 +9,7 @@ import { DataTable } from "../../../ui/DataTable.jsx";
 
 const ACCEPT = ".xlsx,.xlsm,.csv,.txt,.html,.htm,.xls,.mxl,.ods";
 
-export default function MigrateModal({ open, storeId, onClose, onDone }) {
+export default function MigrateModal({ open, storeId, onClose }) {
   const { withBusy } = useApp();
   const base = `/api/stores/${storeId}/migrate`;
   const [kind, setKind] = useState("products");
@@ -18,14 +18,13 @@ export default function MigrateModal({ open, storeId, onClose, onDone }) {
   const [error, setError] = useState("");
   const [done, setDone] = useState(null);
   const [drag, setDrag] = useState(false);
-  const fileRef = useRef(null);
   const [was, setWas] = useState(open);
   if (open !== was) { setWas(open); if (open) { setP(null); setDone(null); setError(""); } }
-  const upload = async (file, as = kind) => {
+  const upload = async (file) => {
     if (!file) return;
     const body = new FormData();
     body.append("file", file);
-    body.append("kind", as);
+    body.append("kind", kind);
     setError("");
     const r = await withBusy(() => api.post(`${base}/file`, body));
     if (!r.ok) { setError(r.error || t("cart.network")); return; }
@@ -44,7 +43,6 @@ export default function MigrateModal({ open, storeId, onClose, onDone }) {
     const r = await withBusy(() => api.post(`${base}/${p.kind}`, { token: p.token, sheet: p.sheet, header: p.header, map: p.map, ...opts }));
     if (!r.ok) { setError(r.error || t("cart.network")); return; }
     setDone(r.message);
-    onDone?.();
   };
 
   const step = done ? "done" : p ? "check" : "file";
@@ -76,7 +74,7 @@ export default function MigrateModal({ open, storeId, onClose, onDone }) {
               <span className="tile tile--lg"><span className="ms">upload_file</span></span>
               <span className="mig-drop__text"><b>{t("mig.drop")}</b><i>{t("mig.formats")}</i></span>
               <span className="btn btn--primary"><span className="ms">folder_open</span>{t("mig.pick_file")}</span>
-              <input ref={fileRef} type="file" accept={ACCEPT} className="sr-only" onChange={(e) => { const f = e.target.files[0]; e.target.value = ""; upload(f); }} />
+              <input type="file" accept={ACCEPT} className="sr-only" onChange={(e) => { const f = e.target.files[0]; e.target.value = ""; upload(f); }} />
             </label>
             {error && <p className="alert"><span className="ms">error</span><span>{error}</span></p>}
             <div className="note note--gray">
@@ -122,6 +120,7 @@ function Check({ p, opts, setOpts, refresh, error }) {
     p.photos > 0 && t("mig.photos", { count: p.photos }),
   ].filter(Boolean);
   const products = p.kind === "products";
+  const pos = new Map(p.sample.map((r, i) => [r, i]));      // № рядка прикладу — ключ рядка таблиці
   return (
     <>
       {/* підсумок: файл і скільки знайшлося */}
@@ -166,7 +165,7 @@ function Check({ p, opts, setOpts, refresh, error }) {
           </details>
         )}
         {p.sample.length ? (
-          <DataTable flat data-mig-preview label={t("mig.preview")} rows={p.sample} rowKey={(r) => p.sample.indexOf(r)} columns={[
+          <DataTable flat data-mig-preview label={t("mig.preview")} rows={p.sample} rowKey={(r) => pos.get(r)} columns={[
             ...(products ? [
               { key: "name", head: t("mig.col_name"), w: "minmax(0, 1fr)", render: (r) => <span className="dt-name">{r.name}</span> },
               { key: "sku", head: t("mig.col_sku"), w: "9rem", hide: 40, into: "name", render: (r) => <span className="nums">{r.sku || "—"}</span> },

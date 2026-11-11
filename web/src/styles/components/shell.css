@@ -6,15 +6,11 @@
     background-image: var(--glow-app); background-attachment: fixed;
     /* без анімації ширини: на сотнях товарів кожен кадр анімації — повне перемальовування таблиці */ }
 
-  /* Телефон: панель унизу на всю ширину, щільно до країв. Комп'ютер: панель зліва на всю висоту вікна, лінією від сторінки. */
+  /* Бічна панель — лише від 768px (на телефоні її немає, phone.css): зліва на всю висоту вікна, лінією від сторінки. */
   .sidebar {
-    @apply fixed inset-x-0 bottom-0 z-40 flex overflow-x-auto border-t bg-white p-1 edge dark:bg-gray-800;
-    padding-bottom: calc(--spacing(1) + env(safe-area-inset-bottom));
+    /* тонка лінія праворуч — межа між бічною панеллю й сторінкою (і в розгорнутій, і в згорнутій панелі) */
+    @apply z-40 flex h-dvh flex-col gap-y-3 border-r p-3 edge;
     scrollbar-width: none;
-    @variant md {
-      /* тонка лінія праворуч — межа між бічною панеллю й сторінкою (і в розгорнутій, і в згорнутій панелі) */
-      @apply static inset-auto h-dvh flex-col gap-y-3 overflow-visible border-t-0 border-r bg-transparent p-3 dark:bg-transparent;
-    }
   }
   /* Верх бічної панелі: логотип (завжди), назва (лише в розгорнутій) і в кінці рядка — «згорнути панель».
      Згорнута панель: логотип, під ним — «розгорнути панель», далі пункти меню */
@@ -40,10 +36,9 @@
       & .sidebar__toggle-open { @apply inline; }
       & .brand__name, & .nav-item__label, & .profile__chev { @apply hidden; }
       & .sidebar__nav, & .sidebar__footer { @apply mx-0 w-full items-center; }
-      & .nav-item { @apply size-12 justify-center gap-0 p-0; }
+      & .nav-item { @apply relative size-12 justify-center gap-0 p-0; }
       & .nav-item--sub { @apply pl-0; }
       & .nav-item__count { @apply absolute top-0 right-0 ml-0 grid; }
-      & .nav-item { @apply relative; }
       /* замість дерева — компактне меню значками */
       & .sidebar__tree { @apply hidden; }
       & .sidebar__nav--compact { @apply flex; }
@@ -126,13 +121,10 @@
     @variant md {
       /* 48px і текст 16 — як кнопки й пункти меню на телефоні: пункти не «зменшуються», коли панель розгорнути */
       @apply h-12 min-w-0 flex-none flex-row justify-start gap-x-3 px-3 py-0 text-base/6 font-medium;
-      & > .ms { @apply size-6 text-2xl; }
     }
   }
-  /* телефон: у нижній панелі лише іконки (підписи — для читалок і в підказці), щоб усі кнопки вміщались */
   /* довга назва на ПК переноситься на наступний рядок (панель фіксованої ширини) */
-  .nav-item__label { @apply max-w-full truncate max-md:sr-only md:whitespace-normal md:break-words; }
-  @variant max-md { .sidebar .nav-item { @apply h-12 min-w-10 px-1; } }
+  .nav-item__label { @apply max-w-full truncate md:whitespace-normal md:break-words; }
   /* стан зв'язку програми для ПК (OfflineNotice.jsx → NetChip): не кнопка — тихий значок над «Допомогою»;
      немає зв'язку — червоний, відправляємо — бурштиновий; число — скільки продажів чекає відправки */
   .net-chip { @apply w-full; }
@@ -153,8 +145,6 @@
      Згорнута панель і телефон дерева не показують — там компактне меню (.sidebar__nav--compact) */
   .sidebar__tree { @apply hidden md:flex md:min-h-0 md:flex-col md:gap-y-3 md:overflow-x-hidden md:overflow-y-auto md:overscroll-contain; }
   @variant md { .sidebar__nav--compact { @apply hidden; } }
-  /* відкрита сторінка — як активний пункт меню */
-
 
   /* Правая часть */
   /* одна колонка minmax(0,1fr): широка таблиця гортається у своїй рамці, а не розпирає сторінку

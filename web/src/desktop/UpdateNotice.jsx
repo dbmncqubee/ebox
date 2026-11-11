@@ -8,13 +8,12 @@
 // оновлення людина дізнається, навіть якщо сховала повідомлення про нову версію. Кнопки є й у «Налаштуваннях» → «Про програму».
 import { useEffect, useState } from "react";
 import { t } from "../lib/i18n.js";
-import { desk } from "../lib/desktop.js";
+import { desk, updDownload, updMb } from "../lib/desktop.js";
 import { local } from "../lib/storage.js";
 
 const KEY = "ebox-lite:upd-notice-closed";
 const SHOWN = new Set(["available", "downloading", "ready", "installing"]);
 const stage = (st) => (st === "ready" || st === "installing" ? "ready" : "new");
-const MB = (b) => ((b || 0) / 1048576).toLocaleString("uk-UA", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export default function UpdateNotice() {
   const [u, setU] = useState(null);
@@ -31,12 +30,11 @@ export default function UpdateNotice() {
   const close = () => { local.set(KEY, id); setClosed(id); };
   const busy = st === "installing";
   const pct = Math.max(0, Math.min(100, Math.round(u.percent || 0)));
-  const download = () => (desk.update.download ? desk.update.download() : desk.update.check());
 
   const view = {
     available: { icon: "new_releases", title: t("desk.upd_new_title", { v: u.version }), text: t("desk.upd_new_text", { cur: u.current || "" }) },
     downloading: { icon: "downloading", title: t("desk.upd_new_title", { v: u.version }),
-      text: u.total ? t("desk.upd_downloading", { v: u.version, p: pct, done: MB(u.transferred), total: MB(u.total) }) : t("desk.upd_dl_short", { v: u.version }) },
+      text: u.total ? t("desk.upd_downloading", { v: u.version, p: pct, done: updMb(u.transferred), total: updMb(u.total) }) : t("desk.upd_dl_short", { v: u.version }) },
     ready: { icon: "system_update", title: t("desk.upd_notice_title", { v: u.version }), text: t("desk.upd_notice_text") },
     installing: { icon: "hourglass_top", title: t("desk.upd_notice_title", { v: u.version }), text: t("desk.upd_installing") },
   }[st];
@@ -50,7 +48,7 @@ export default function UpdateNotice() {
         {st === "downloading" && <span className="notice__bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>}
         {u.error && !busy && <p className="notice__err">{u.error}</p>}
         {st === "available" && (
-          <button type="button" className="btn btn--primary justify-self-start mt-2" data-update-download onClick={download}>
+          <button type="button" className="btn btn--primary justify-self-start mt-2" data-update-download onClick={updDownload}>
             <span className="ms">download</span>{t("desk.upd_get")}</button>
         )}
         {st === "ready" && (

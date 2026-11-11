@@ -7,7 +7,6 @@ import { Avatar, Modal, Setting, PrefRow, Switch } from "../../../ui/index.js";
 import { PERM_TREE, PERM_PRESETS, PERM_DEPENDS } from "@shared/data.js";
 import { useReconnect } from "../../../lib/net.js";
 
-// ---------- Учасники: власник першим (його не змінити), права — у вікні учасника ----------
 export function MembersTab({ storeId, ro }) {
   const { confirm, closeConfirm } = useApp();
   const [members, setMembers] = useState([]);
@@ -28,7 +27,7 @@ export function MembersTab({ storeId, ro }) {
     setMembers(d.members); setLogin("");
   };
   const remove = (m) => confirm({
-    title: t("members.confirm_title"), text: t("members.confirm").replace("{name}", m.name), okLabel: t("btn.delete"), icon: "person_remove",
+    title: t("members.confirm_title"), text: t("members.confirm", { name: m.name }), okLabel: t("btn.delete"), icon: "person_remove",
     async onOk() {
       const d = await api.post(`${base}/${m.id}/delete`);
       if (d.ok) setMembers(d.members); else setError(d.error);

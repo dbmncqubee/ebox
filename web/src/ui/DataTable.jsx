@@ -186,8 +186,7 @@ const Row = memo(function Row({ r, lay, cols, open, props, clickable, measure, i
     );
   }
   return (
-    <div role="row" ref={measure ? measure(id) : undefined} className={`dt__row${clickable ? " dt__row--click" : ""}${lay.wrapped.length ? " dt__row--wrap" : ""}${className ? " " + className : ""}`}
-      tabIndex={clickable ? 0 : undefined} onClick={go} onKeyDown={clickable ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) go(); } : undefined} {...attrs}>
+    <div role="row" className={`dt__row${clickable ? " dt__row--click" : ""}${lay.wrapped.length ? " dt__row--wrap" : ""}${className ? " " + className : ""}`} {...rowAttrs}>
       {lay.shown.filter((k) => byKey[k]).map((k) => cell(byKey[k]))}
       {lay.wrapped.filter((k) => byKey[k]).map((k) => cell(byKey[k], " dt-c--wrap"))}
     </div>

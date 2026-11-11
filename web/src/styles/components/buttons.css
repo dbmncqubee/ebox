@@ -77,10 +77,10 @@
   /* «Фільтри» — значок усередині поля пошуку праворуч (shell.css), однаково на телефоні, планшеті й ПК;
      діють фільтри — значок основного кольору й лічильник у куті */
   .filters-btn { @apply relative; & > .ms { @apply text-2xl; } &.is-on:not(:disabled) { @apply fg; } & > .filters-btn__badge { @apply top-0.5 right-0.5; } }
-  .cart-btn__badge, .badge, .filters-btn__badge {
+  .cart-btn__badge, .filters-btn__badge {
     @apply pointer-events-none absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full px-1;
     @apply bg-clay-600 text-xs/5 font-medium text-white nums ring-2 ring-white;
     @apply dark:bg-clay-500 dark:ring-gray-900;
   }
-  .cart-btn__badge.is-bump, .badge.is-bump { animation: bump .3s ease-out; }
+  .cart-btn__badge.is-bump { animation: bump .3s ease-out; }
 }

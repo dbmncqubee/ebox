@@ -8,10 +8,11 @@ import { useReconnect } from "../lib/net.js";
 import { setPrintStore } from "../lib/remotePrint.js";
 import { openSections } from "../lib/phone.js";
 import { MobileTabs } from "./MobileTabs.jsx";
-import { Modal } from "../ui/index.js";
 import { CashDock } from "./CashDock.jsx";
 
 export const useStore = () => useOutletContext();
+// перечитати магазин відкритої сторінки (зміну відкрили / закрили, налаштування збережено вікном поверх сторінки)
+export const reloadStoreCtx = () => window.dispatchEvent(new Event("ebox:ctx-reload"));
 
 // Кнопки дій, які без оплаченої підписки неактивні: власнику відкривається «Підписка», касиру — пояснення
 const RO_ACTIONS = ['[data-modal-open="product-modal"]', '[data-modal-open="cart-modal"]', '[data-modal-open="bonus-modal"]',
@@ -110,6 +111,12 @@ export default function StoreLayout({ via, wh }) {
 }
 
 // Товари складу: /warehouses/:whId. Склад — спільний для мережі; працюємо через магазин мережі, де є право «Склади».
+// Головна сторінка магазину — «Продаж»; без права продавати — каталог, без нього — звіти
+export function StoreHome() {
+  const { ctx } = useStore();
+  return <Navigate to={ctx.can.sell ? "sale" : ctx.can.products !== false ? "products" : "reports"} replace />;
+}
+
 export function WarehouseLayout() {
   const { whId } = useParams();
   const { warehouses } = useOutletContext();
@@ -125,9 +132,7 @@ export function WarehouseLayout() {
 //   [▦ розділи] [Назва розділу / магазин ......... значки · ⋯ · зелена «+»]
 //   [пошук на всю ширину: сканер і фільтри — всередині поля]
 //   [вкладки на всю ширину]
-// more — вміст вікна «⋯» (рідше потрібне: вигляд списку тощо); на ПК ці керування стоять у панелі як були.
-export function Toolbar({ children, className = "", stack, title, sub, more }) {
-  const [moreOpen, setMoreOpen] = useState(false);
+export function Toolbar({ children, title, sub }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -139,18 +144,15 @@ export function Toolbar({ children, className = "", stack, title, sub, more }) {
     return () => ro.disconnect();
   }, []);
   return (
-    <div ref={ref} className={`toolbar-sticky${stack ? " toolbar-sticky--stack" : ""}${children ? "" : " toolbar-sticky--bare"} ${className}`}>
+    <div ref={ref} className={`toolbar-sticky${children ? "" : " toolbar-sticky--bare"}`}>
       {title && (
         <div className="appbar">
           <button type="button" className="icon-btn appbar__nav" aria-label={t("nav.menu")} title={t("nav.menu")} onClick={openSections}>
             <span className="ms">apps</span></button>
           <div className="appbar__text"><h1 className="appbar__title">{title}</h1>{sub && <p className="appbar__sub">{sub}</p>}</div>
-          {more && <button type="button" className="icon-btn appbar__more" aria-label={t("nav.more")} title={t("nav.more")} onClick={() => setMoreOpen(true)}>
-            <span className="ms">more_horiz</span></button>}
         </div>
       )}
       {children}
-      {more && <Modal open={moreOpen} onClose={() => setMoreOpen(false)} className="modal--sheet" title={title}><div className="pref-group">{more}</div></Modal>}
     </div>
   );
 }

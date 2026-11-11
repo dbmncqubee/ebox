@@ -13,7 +13,6 @@
     font-weight: normal;
     font-style: normal;
     font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 20;
-    -webkit-font-feature-settings: "liga";
     white-space: nowrap;
     direction: ltr;
   }

@@ -30,17 +30,15 @@ export function SearchBox({ inputRef, onEnter, onEscape, onScan, scanExtra, plac
   const phone = usePhone();
   placeholder ??= t(phone ? "search.placeholder_short" : "search.placeholder");
   return (
-    <>
-      <SearchInput className={className} inputRef={inputRef} placeholder={placeholder}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault(); const v = e.currentTarget.value.trim(); e.currentTarget.value = "";
-            // сканер (чи введений код): товару немає / немає в наявності — сигнал (onEnter → { ok: false, alert: true })
-            Promise.resolve(onEnter(v)).then((r) => { if (r && !r.ok && r.alert) beep(false); }).catch(() => {});
-          }
-          else if (e.key === "Escape") { if (onEscape(e.currentTarget.value)) { e.stopPropagation(); e.currentTarget.value = ""; } }
-        }}
-        end={onScan && <ScanButton once={false} onCode={onScan} extra={scanExtra} />} />
-    </>
+    <SearchInput className={className} inputRef={inputRef} placeholder={placeholder}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault(); const v = e.currentTarget.value.trim(); e.currentTarget.value = "";
+          // сканер (чи введений код): товару немає / немає в наявності — сигнал (onEnter → { ok: false, alert: true })
+          Promise.resolve(onEnter(v)).then((r) => { if (r && !r.ok && r.alert) beep(false); }).catch(() => {});
+        }
+        else if (e.key === "Escape") { if (onEscape(e.currentTarget.value)) { e.stopPropagation(); e.currentTarget.value = ""; } }
+      }}
+      end={onScan && <ScanButton once={false} onCode={onScan} extra={scanExtra} />} />
   );
 }

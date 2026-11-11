@@ -53,8 +53,9 @@ function nope() {
 }
 
 export function beep(ok) {
-  if (soundOn() && !ctx) unlockSound();
-  if (soundOn() && ctx) {
+  const on = soundOn();
+  if (on && !ctx) unlockSound();
+  if (on && ctx) {
     if (ok) { tone(1568, 0, 0.07); tone(2093, 0.085, 0.09); }
     else nope();
   }

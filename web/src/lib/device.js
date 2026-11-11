@@ -16,13 +16,16 @@ export function deviceId() {
   return id;
 }
 
+// назва не змінюється за сеанс — рахуємо раз (вона йде з кожним запитом)
+let name = null;
 export function deviceName() {
+  if (name !== null) return name;
   const ua = navigator.userAgent || "";
   const os = /Android/i.test(ua) ? "Android" : /iPhone/i.test(ua) ? "iPhone" : /iPad/i.test(ua) ? "iPad"
     : /Windows/i.test(ua) ? "Windows" : /Mac OS X|Macintosh/i.test(ua) ? "Mac" : /Linux/i.test(ua) ? "Linux" : "";
   const app = isDesktop ? "програма EBox" : /Edg\//.test(ua) ? "Edge" : /OPR\//.test(ua) ? "Opera" : /Firefox\//.test(ua) ? "Firefox"
     : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "браузер";
-  return [os, app].filter(Boolean).join(" · ");
+  return (name = [os, app].filter(Boolean).join(" · "));
 }
 
 // зміну відкрито на іншому пристрої (стара зміна без мітки — ні)

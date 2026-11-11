@@ -75,8 +75,6 @@
     /* вміст не ховається під підвалом: знизу місце на його висоту (12 + 48 + --pad + смужка «додому») і ще --pad */
     dialog.modal .modal__scroll:has(.actions) { padding-bottom: calc(3.75rem + 2 * var(--pad) + env(safe-area-inset-bottom)); }
   }
-  @keyframes sheet-in { from { transform: translateY(100%); } }
-  @keyframes sheet-out { to { transform: translateY(100%); } }
 
   /* ---------- Таблиця-картки (ui/DataTable.jsx, телефон) ---------- */
   /* сторінка гортається вся (а не таблиця у своїй рамці): одна прокрутка, панель кнопок угорі лишається на місці */
@@ -245,10 +243,6 @@
     .ptoolbar__add { @apply w-12 gap-0 px-0 text-[0px]; & .ms { @apply m-0 text-2xl; } }
   }
 }
-@layer components {
-  @variant max-sm {
-  }
-}
 
 /* ---------- Вкладки вікон на телефоні (ui/Modal.jsx → SideNav) ----------
    Під шапкою — одна кнопка «поточна вкладка · 3 / 13 ▾»; натиснули — знизу список усіх вкладок з групами й пошуком. */
@@ -307,7 +301,7 @@
 
 /* ---------- Шапка сторінки на телефоні — одна на всі розділи (app/StoreLayout.jsx → Toolbar title / sub) ----------
    До 768px бічної панелі немає, тож кожна сторінка починається однаково (як Material 3 top app bar / iOS):
-     1-й ряд: [▦ розділи] назва розділу (20px) і магазин під нею (12px) · праворуч значки, «⋯» і головна дія —
+     1-й ряд: [▦ розділи] назва розділу (20px) і магазин під нею (12px) · праворуч значки й головна дія —
               зелена квадратна кнопка 40×40 лише зі значком («+», «Повернення»): завжди в правому верхньому куті;
      2-й ряд: пошук на всю ширину — сканер камерою й фільтри всередині поля;
      3-й ряд: вкладки на всю ширину.
@@ -320,17 +314,16 @@
   .appbar__sub { @apply truncate text-xs/4 fg-muted; }
   /* лише назва (нічого шукати й додавати) — на ПК панелі немає зовсім */
   .toolbar-sticky--bare { @apply md:sr-only; }
-  .appbar__nav, .appbar__more { @apply hidden; }
+  .appbar__nav { @apply hidden; }
 
   @variant max-md {
     .appbar { @apply not-sr-only order-0 flex min-w-0 flex-1 basis-0 items-center gap-3; }
     .appbar__text { @apply grid min-w-0 flex-1; }
-    /* розділи — квадратна кнопка з тонкою рамкою (як поле), «⋯» — звичайна кнопка-значок */
+    /* розділи — квадратна кнопка з тонкою рамкою (як поле) */
     .appbar__nav { @apply inline-flex size-12 shrink-0 bg-white text-gray-700 outline-1 -outline-offset-1 outline-gray-200 dark:bg-white/5 dark:text-gray-200 dark:outline-white/10; }
-    .appbar__more { @apply inline-flex size-12 shrink-0 text-gray-600 dark:text-gray-300; }
     /* вигляд товарів (таблиця / картки) — прямо в шапці, двома кнопками-значками (без підписів) */
     .ptoolbar__end > .segmented--icons { @apply h-12 p-1; & .segmented__option > span { @apply h-10 w-10 px-0; & .ms { @apply text-[1.375rem]; } } }
-    .toolbar-sticky, .toolbar-sticky.toolbar-sticky--stack { @apply flex-row flex-wrap items-center gap-3; }
+    .toolbar-sticky { @apply flex-row flex-wrap items-center gap-3; }
     .toolbar-sticky :is(.page-toolbar, .ptoolbar, .toolbar__end, .ptoolbar__end) { display: contents; }
     /* порожні місця, що тримають колонки сітки на ПК, — геть */
     .ptoolbar > span:empty { @apply hidden; }

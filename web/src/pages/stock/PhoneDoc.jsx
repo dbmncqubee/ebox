@@ -101,7 +101,7 @@ export function PhoneDoc({ open, kind, data, ctx, storeId, uid, tick, onClose, o
 
   const lineOf = (id) => view.lines.find((l) => l.id === id) || null;
   const prodOf = (id) => items[id] || unc?.items.find((p) => p.id === id) || { id, name: "…", sku: "", qty: 0, unit: "", cost: null };
-  const act = (ops, prods) => d.act(ops, prods);
+  const { act } = d;
 
   // скан (поле, сканер, камера): точний артикул чи код → +1; невідомий — панель «що робити»
   const lookup = async (code) => {
@@ -160,14 +160,14 @@ export function PhoneDoc({ open, kind, data, ctx, storeId, uid, tick, onClose, o
   // закрили порожній документ, який ніхто інший не чіпав, — прибираємо його, щоб не висів у «в роботі»
   const leave = () => {
     if (server && server.status === "open" && !view.lines.length && !d.pending && people.length <= 1 && !away) api.post(`/api/stores/${storeId}/stock/drafts/${uid}/drop`);
-    onClose(false);
+    onClose();
   };
   const drop = () => confirm({ title: t("doc.draft_drop"), text: t("sd.drop_confirm"), okLabel: t("doc.draft_drop"), icon: "delete",
     onOk: async () => {
       closeConfirm();
       const r = await api.post(`/api/stores/${storeId}/stock/drafts/${uid}/drop`);
       if (!r.ok) { toast(r.error, "error"); return; }
-      setSheet(null); onClose(true);
+      setSheet(null); onClose();
     } });
 
   const sup = useSuppliers(storeId, "doc-supplier-modal", (v) => act([{ type: "head", head: { supplier: v } }]));
@@ -195,7 +195,7 @@ export function PhoneDoc({ open, kind, data, ctx, storeId, uid, tick, onClose, o
               <span className="ms">tune</span></button>
           </header>
         )}
-        footer={closed ? <button type="button" className="btn btn--block" onClick={() => onClose(false)}>{t("sd.close")}</button> : (
+        footer={closed ? <button type="button" className="btn btn--block" onClick={() => onClose()}>{t("sd.close")}</button> : (
           <div className="pdoc__foot">
             <div className="pdoc__sum">
               {inventory ? <><b>{unc ? `${counted} / ${unc.total}` : counted}</b><i>{t(blind ? "sd.inv_blind_hint" : "sd.inv_counted_hint")}</i></>

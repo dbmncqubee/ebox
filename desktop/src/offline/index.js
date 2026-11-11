@@ -67,13 +67,16 @@ export class OfflineManager {
   // магазини, з якими працюємо без зв'язку: усі, де людина може продавати (зі збереженого списку), і каси цього ПК
   storeIds() {
     const ids = new Set((this.cache["/api/stores"]?.stores || []).map((s) => Number(s.id)));
-    for (const k of Object.keys(this.queuesOnDisk())) ids.add(Number(k));
+    for (const k of [...this.queuesOnDisk()].sort((a, b) => a - b)) ids.add(Number(k));
     return [...ids].filter(Boolean);
   }
+  // магазини з чергою на диску (queue-<id>.json). Ці файли пише лише saveQueue, тож папку читаємо один раз, далі — список у пам'яті
   queuesOnDisk() {
-    const out = {};
-    try { for (const f of fs.readdirSync(this.disk.dir)) { const m = /^queue-(\d+)\.json$/.exec(f); if (m) out[m[1]] = true; } } catch { /* немає */ }
-    return out;
+    if (!this.onDisk) {
+      this.onDisk = new Set();
+      try { for (const f of fs.readdirSync(this.disk.dir)) { const m = /^queue-(\d+)\.json$/.exec(f); if (m) this.onDisk.add(m[1]); } } catch { /* немає */ }
+    }
+    return this.onDisk;
   }
 
   // --- дані для engine.js ---
@@ -90,7 +93,7 @@ export class OfflineManager {
     }
     return this.queues.get(id);
   }
-  saveQueue(id, q) { this.queues.set(id, q); this.disk.write(`queue-${id}.json`, q); }
+  saveQueue(id, q) { this.queues.set(id, q); this.disk.write(`queue-${id}.json`, q); this.queuesOnDisk().add(String(id)); }
   // що зроблено без зв'язку по всіх магазинах ПК: ще в черзі, не прийняті сервером і вже відправлені (останні JOURNAL_MAX)
   journal() {
     const names = new Map((this.cache["/api/stores"]?.stores || []).map((s) => [Number(s.id), s.name]));

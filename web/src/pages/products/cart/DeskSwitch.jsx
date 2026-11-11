@@ -3,10 +3,10 @@ import { t } from "../../../lib/i18n.js";
 import { MAX_DESKS } from "./CartModal.jsx";
 import { useTopLayer } from "../../../lib/toplayer.js";
 
-// Кнопка кошика зі стрілкою: стрілка — список столів поверх усього, обраний — з галочкою, у кожного — скільки
-// позицій; унизу — «Новий стіл», поки їх менше 6 (і коли стіл один — так другий покупець з'являється одним натиском).
-// На телефоні тісно: лишається одна кнопка «Стіл N · стрілка», а «Показати кошик» — перший пункт списку
-export function DeskSwitch({ info, disabled, canOpen, onOpen, onPick, onAdd, children }) {
+// Кнопка кошика зі стрілкою: стрілка — список кошиків поверх усього, обраний — з галочкою, у кожного — скільки
+// позицій; унизу — «Новий кошик», поки їх менше 6 (і коли кошик один — так другий покупець з'являється одним натиском).
+// На телефоні тісно: лишається одна кнопка «Кошик N · стрілка», а «Показати кошик» — перший пункт списку
+export function DeskSwitch({ info, onOpen, onPick, onAdd, children }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef(null), menu = useRef(null);
   useTopLayer(menu, () => wrap.current, open, () => setOpen(false), [info.list.length], 208);
@@ -27,8 +27,8 @@ export function DeskSwitch({ info, disabled, canOpen, onOpen, onPick, onAdd, chi
     const items = [...menu.current.querySelectorAll("button")], i = items.indexOf(document.activeElement);
     items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
   };
-  const off = disabled || info.busy;
-  const list = info.list.length ? info.list : [{ n: 1, count: info.n }];   // кошик ще вантажиться — один стіл
+  const off = info.busy;
+  const list = info.list.length ? info.list : [{ n: 1, count: info.n }];   // кошик ще вантажиться — один кошик
   return (
     <div ref={wrap} className={`cart-split${open ? " is-open" : ""}`}>
       {children}
@@ -38,7 +38,7 @@ export function DeskSwitch({ info, disabled, canOpen, onOpen, onPick, onAdd, chi
         <span className="ms cart-split__arrow">{open ? "expand_less" : "expand_more"}</span>
         {info.n > 0 && <span className="cart-btn__badge cart-split__badge">{info.n > 99 ? "99+" : info.n}</span>}</button>
       <div ref={menu} className="cs-menu desk-menu" role="menu" aria-label={t("desk.pick")} hidden={!open} onKeyDown={moveFocus}>
-        <button type="button" role="menuitem" className="cs-option desk-menu__item desk-menu__open" disabled={!canOpen} onClick={() => pick(onOpen)}>
+        <button type="button" role="menuitem" className="cs-option desk-menu__item desk-menu__open" onClick={() => pick(onOpen)}>
           <span className="cs-option__label"><span className="ms cs-icon">shopping_cart</span><span className="cs-option__text">{t("cart.show")}</span></span>
           {info.n > 0 && <span className="desks__count">{info.n}</span>}
         </button>

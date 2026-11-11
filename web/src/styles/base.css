@@ -38,7 +38,7 @@
      Лише прості селектори класу: складні (:where(…) * перед ::-webkit-scrollbar-*) Chromium ігнорує */
   /* під шапкою вікна край прямий — доріжка від самого верху; знизу — заокруглення вікна, доріжка коротша на радіус */
   .modal__scroll::-webkit-scrollbar-track:vertical, .oj-list::-webkit-scrollbar-track:vertical { margin-top: 0; margin-bottom: var(--r-modal); }
-  .modal__side::-webkit-scrollbar-track:vertical, .side-nav::-webkit-scrollbar-track:vertical,
+  .modal__side::-webkit-scrollbar-track:vertical,
   .place-menu__list::-webkit-scrollbar-track:vertical,
   .ret__lines::-webkit-scrollbar-track:vertical, .members::-webkit-scrollbar-track:vertical,
   .logs::-webkit-scrollbar-track:vertical, .mig-errors ul::-webkit-scrollbar-track:vertical, .lbd__side::-webkit-scrollbar-track:vertical,

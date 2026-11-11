@@ -15,11 +15,15 @@ export const setPrintStore = (s) => { store = s; if (s?.id) local.set(LAST_STORE
 // магазин для «Налаштування → Друк» (шаблони для пробного друку): відкритий, інакше останній відкритий на цьому пристрої
 const LAST_STORE = "ebox:print-last-store";
 export const printStoreId = () => store?.id || Number(local.get(LAST_STORE)) || null;
-// принтери кас для вибору в налаштуваннях (без кас цього ПК); немає магазину чи права — порожньо
-export async function listRemote(kind) {
-  if (!store?.id || !store.can?.print_remote) return [];
+// принтери кас (без кас цього ПК): відповідь сервера { ok, items, reason }; немає магазину чи права (чи зв'язку) — null
+async function fetchRemote(kind) {
+  if (!store?.id || !store.can?.print_remote) return null;
   const exclude = host?.wsIds ? (await host.wsIds().catch(() => [])).join() : "";
-  const j = await api.get(api.url(`/api/stores/${store.id}/remote-printers`, { kind, exclude })).catch(() => null);
+  return api.get(api.url(`/api/stores/${store.id}/remote-printers`, { kind, exclude })).catch(() => null);
+}
+// принтери кас для вибору в налаштуваннях; немає магазину чи права — порожньо
+export async function listRemote(kind) {
+  const j = await fetchRemote(kind);
   return j?.ok ? j.items : [];
 }
 
@@ -86,14 +90,8 @@ export function expand(html, copies) {
 // → { local: true } — друкувати на цьому пристрої (вікно друку браузера / Windows); інакше { ok, error?, remote?, cancelled? }
 export async function routePrint(kind, html, size = {}, { missing = "" } = {}) {
   const LOCAL = { local: true };
-  const can = !!(store?.id && store.can?.print_remote);
-  let items = [], reason = "";
-  if (can) {
-    const exclude = host?.wsIds ? (await host.wsIds().catch(() => [])).join() : "";
-    const j = await api.get(api.url(`/api/stores/${store.id}/remote-printers`, { kind, exclude })).catch(() => null);
-    items = j?.ok ? j.items : [];
-    reason = j?.ok ? j.reason || "" : "";
-  }
+  const j = await fetchRemote(kind);
+  const items = j?.ok ? j.items : [], reason = j?.ok ? j.reason || "" : "";
   const saved = printTarget(kind);
   const savedHit = saved && saved.key !== "local" ? items.find((p) => keyOf(p) === saved.key) : null;
   if (!missing) {

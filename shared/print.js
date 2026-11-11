@@ -134,15 +134,18 @@ export const defaultWeightLabel = (w = 58, h = 40, name = "Вагова етик
   ];
 });
 
+// форматери чисел — створюються один раз (етикеток друкують сотні, у кожній кілька цін)
+const NUM = [0, 2].map((d) => new Intl.NumberFormat("uk-UA", { minimumFractionDigits: d, maximumFractionDigits: 2 }));
+const WEIGHT = [0, 3].map((d) => new Intl.NumberFormat("uk-UA", { minimumFractionDigits: d, maximumFractionDigits: 3 }));
+
 // ціна: «45 ₴», «45,50 ₴»; сума (cents) — завжди з копійками: «55,53 ₴»
 const withCur = (v, cur, cents = false) => {
   const n = parseFloat(v) || 0;
-  return new Intl.NumberFormat("uk-UA", { minimumFractionDigits: cents || !Number.isInteger(n) ? 2 : 0, maximumFractionDigits: 2 }).format(n)
-    + (cur ? " " + cur : "");
+  return NUM[cents || !Number.isInteger(n) ? 1 : 0].format(n) + (cur ? " " + cur : "");
 };
 
 // вага на етикетці: «1,234 кг» (кг — три знаки, г — цілі)
-const fmtWeight = (q, unit) => new Intl.NumberFormat("uk-UA", { minimumFractionDigits: unit === "кг" ? 3 : 0, maximumFractionDigits: 3 }).format(q) + " " + unit;
+const fmtWeight = (q, unit) => WEIGHT[unit === "кг" ? 1 : 0].format(q) + " " + unit;
 
 // Текст елемента для товару p = {name, price, old_price, sku, code, plu, uktzed, shop, category, supplier, unit, date,
 // promo_to, description, params, weighed?, weight?, total?}; чого в товару немає — порожньо (з автовирівнюванням не займає місця)
@@ -212,7 +215,7 @@ export const LABEL_CSS = `.lb{position:relative;overflow:hidden;background:#fff;
 .lb-bars{display:block;flex:1 1 auto;min-height:0;max-width:100%}
 .lb-dig{font-family:"Courier New",monospace;letter-spacing:.05em;line-height:1;text-align:center;white-space:nowrap;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
 .lb-bcw{position:relative;display:flex;flex-direction:column;flex:none;max-width:100%}.lb-bcw>.lb-bars{flex:none}
-.lb-dig--s{justify-content:space-between;letter-spacing:0}.lb-dig--in{position:absolute;bottom:0;align-items:flex-end;line-height:1}`;
+.lb-dig--s{justify-content:space-between;letter-spacing:0}.lb-dig--in{position:absolute;bottom:0}`;
 
 // HTML етикетки (розміри в мм). Шрифт «вписується» пізніше — fitLabel() у браузері.
 export function renderLabel(tpl, p) {
@@ -324,7 +327,7 @@ export const receiptCss = (tpl) => `.rcpt{box-sizing:border-box;width:${tpl.widt
 .rcpt__brand{font-size:1.3em;font-weight:700;overflow-wrap:anywhere;margin-bottom:1mm}
 .rcpt__item{font-weight:700;margin-top:1.2mm;overflow-wrap:anywhere}.rcpt__sub{font-size:.91em}
 .rcpt__total{font-size:1.3em;font-weight:700;margin:1mm 0}.rcpt__title{font-size:1.2em;font-weight:700;text-align:center;margin:1mm 0}
-.rcpt__txt{white-space:pre-line;overflow-wrap:anywhere}.rcpt__logo{display:block;max-width:100%;height:auto;image-rendering:auto}
+.rcpt__txt{white-space:pre-line;overflow-wrap:anywhere}.rcpt__logo{display:block;max-width:100%;height:auto}
 .rcpt__qr svg{display:block;margin:0 auto}`;
 
 // рядок чека «підпис … значення» (значення праворуч)

@@ -7,12 +7,12 @@ import { api } from "../lib/api.js";
 import { Once } from "../ui/index.js";
 import { loadStoreSettings } from "../pages/stores/Stores.jsx";
 import { WarehouseModal } from "../pages/warehouses/Warehouses.jsx";
+import { reloadStoreCtx } from "./StoreLayout.jsx";
 
 const StoreSettings = lazy(loadStoreSettings);
 const EVENT = "ebox:place-settings";
 
 export const openPlaceSettings = (what) => window.dispatchEvent(new CustomEvent(EVENT, { detail: what }));
-const refreshPage = () => window.dispatchEvent(new Event("ebox:ctx-reload"));
 
 export function PlaceSettingsHost({ warehouses, reloadStores, reloadWarehouses }) {
   const [store, setStore] = useState(null);     // { store, tab, nbuRate, networks }
@@ -32,7 +32,7 @@ export function PlaceSettingsHost({ warehouses, reloadStores, reloadWarehouses }
     window.addEventListener(EVENT, on);
     return () => window.removeEventListener(EVENT, on);
   }, [warehouses]);
-  const saved = () => { reloadStores(); reloadWarehouses(); refreshPage(); };
+  const saved = () => { reloadStores(); reloadWarehouses(); reloadStoreCtx(); };
   return (
     <>
       <Once when={!!store}>
@@ -40,7 +40,7 @@ export function PlaceSettingsHost({ warehouses, reloadStores, reloadWarehouses }
           onClose={() => setStore(null)} onSaved={saved} />
       </Once>
       <WarehouseModal target={wh} onClose={() => setWh(null)} networks={(warehouses?.networks || []).filter((n) => n.manage_via)}
-        onChanged={() => { reloadWarehouses(); refreshPage(); }} />
+        onChanged={() => { reloadWarehouses(); reloadStoreCtx(); }} />
     </>
   );
 }

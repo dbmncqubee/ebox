@@ -53,7 +53,6 @@
   .land-section--tint { --land-tint: rgb(255 255 255 / 0.55);
     background: linear-gradient(to bottom, transparent, var(--land-tint) 9rem, var(--land-tint) calc(100% - 9rem), transparent); }
   [data-theme=dark] .land-section--tint { --land-tint: rgb(255 255 255 / 0.02); }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .land-section--tint { --land-tint: rgb(255 255 255 / 0.02); } }
   .land-h2 { @apply text-3xl/tight font-bold tracking-tight text-balance sm:text-4xl/tight; }
   .land-lead { @apply mt-3 max-w-3xl text-lg/8 fg-soft; }
   /* заголовок розділу з дією праворуч (тарифи + перемикач періоду) */

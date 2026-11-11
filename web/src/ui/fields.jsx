@@ -118,9 +118,9 @@ export function Switch({ checked, onChange, children, className = "", ...rest })
   );
 }
 // Сегментований вибір: options = [{value, label, icon, disabled}] (недоступний варіант — блідий, не натискається)
-export function Segmented({ name, value, onChange, options, className = "", ariaLabel, role = "radiogroup" }) {
+export function Segmented({ name, value, onChange, options, className = "", ariaLabel }) {
   return (
-    <div className={`segmented ${className}`} role={role} aria-label={ariaLabel}>
+    <div className={`segmented ${className}`} role="radiogroup" aria-label={ariaLabel}>
       {options.map((o) => (
         <label key={o.value} className="segmented__option" title={o.title}>
           <input type="radio" name={name} value={o.value} checked={String(value) === String(o.value)} onChange={() => onChange?.(o.value)}

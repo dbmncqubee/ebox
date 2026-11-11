@@ -9,6 +9,7 @@ import { useApp } from "../app/state.jsx";
 import { EmptyNote, Modal, Select, Setting, TextField } from "../ui/index.js";
 import { useReconnect } from "../lib/net.js";
 import { TillTerms } from "./TermManager.jsx";
+import { nextName } from "./Desk.jsx";
 
 function ThisPcBox() {
   const [info, setInfo] = useState(null);
@@ -26,16 +27,10 @@ function ThisPcBox() {
 
 const tillState = (w) => (!w.bound ? t("ws.not_bound_short")
   : `${w.device || "ПК"} · ${w.online ? t("ws.online") : t("ws.offline", { time: w.last_seen })}`);
-const nextName = (items) => {
-  const taken = new Set(items.map((x) => x.name.toLowerCase()));
-  let n = items.length + 1;
-  while (taken.has(t("ws.default_name", { n }).toLowerCase())) n++;
-  return t("ws.default_name", { n });
-};
 
 // Налаштування магазину → «Каси»: каси і їхній стан; вікно каси — назва й термінали
 // regs — каси ПРРО ключа ({items, bound}) або null (ключа немає / ПРРО вимкнено): тоді вибору каси ПРРО немає
-export function TillsTab({ storeId, storeName, regs = null, owner = false, locked = false, onChanged, heading = true }) {
+export function TillsTab({ storeId, storeName, regs = null, owner = false, locked = false, onChanged }) {
   const { confirm, closeConfirm } = useApp();
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
@@ -55,8 +50,7 @@ export function TillsTab({ storeId, storeName, regs = null, owner = false, locke
     <>
       <p className="field__hint">{regs ? t("shift.tills_hint") : t("ws.hint")}</p>
       {isDesktop && <ThisPcBox />}
-      <div className={`flex items-center gap-3 ${heading ? "justify-between" : "justify-end"}`} data-sub="tills">
-        {heading && <h3 className="section-title">{t("ws.tills_title")}</h3>}
+      <div className="flex items-center gap-3 justify-end" data-sub="tills">
         {data?.can_manage && <button type="button" className="btn btn--primary" onClick={() => setTill({ ws: null })}><span className="ms">add</span>{t("ws.add")}</button>}
       </div>
       <ul className="pick-list">
