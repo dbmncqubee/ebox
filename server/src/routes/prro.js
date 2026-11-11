@@ -13,6 +13,7 @@ import { receiptTemplate } from "./stores/print.js";
 import { Prro, PrroError, NeedCertError, settingsRow, operatorsOf, operatorOf, linkMember, MODES } from "../services/prro/service.js";
 import { keyRow, rowInfo, saveUserKey, inspectKey, probe } from "../services/prro/keys.js";
 import { offlineTillId } from "../lib/offlineTill.js";
+import { deviceOf, shiftAway } from "../lib/device.js";
 
 const LIVE_CONFIRM = "УВІМКНУТИ";
 const MAX_KEY_SIZE = 200 * 1024;
@@ -48,7 +49,7 @@ post("prro.shift_open", "/shift/open", async (req, res) => {
   const user = requireUser(req);
   const store = await shiftStore(req);
   await run(res, async () => {
-    const sh = await (await Prro.load(store, user)).openShift(user.short_name);
+    const sh = await (await Prro.load(store, user)).openShift(user.short_name, deviceOf(req));
     await activity.log(db, store.id, user, "prro.shift_open", { testing: bool(sh.testing) });
     ok(res, t("prro.shift_opened") + (bool(sh.testing) ? " · " + t("prro.test_mark") : ""));
   });
@@ -63,6 +64,22 @@ post("prro.shift_close", "/shift/close", async (req, res) => {
     // після закриття одразу показуємо чек Z-звіту (як чек після продажу)
     const z = await db("fiscal_docs").where({ shift_id: sh.id, kind: "z", status: "done" }).orderBy("id", "desc").first();
     ok(res, t("prro.shift_closed", { z: sh.z_doc_num || "—" }), { doc_url: z ? `/api/stores/${store.id}/prro/docs/${z.id}/receipt` : null });
+  });
+});
+
+// «Перенести зміну сюди»: зміну відкрито на іншому пристрої — та сама зміна продовжується тут, без закриття (по черзі на ПК
+// і телефоні — одна зміна одного магазину). Попередній пристрій продавати вже не може, доки зміну не перенесуть назад:
+// одна каса ПРРО в один момент працює лише на одному пристрої
+post("prro.shift_transfer", "/shift/transfer", async (req, res) => {
+  const user = requireUser(req);
+  const store = await shiftStore(req);
+  await run(res, async () => {
+    const sh = await (await Prro.load(store, user)).shift();
+    if (!sh) throw new PrroError(t("prro.bar_closed"));
+    const dev = deviceOf(req);
+    await db("prro_shifts").where({ id: sh.id }).update({ device_id: dev.id || null, device_name: dev.name || null });
+    await activity.log(db, store.id, user, "prro.shift_moved", { from: sh.device_name || "—", to: dev.name || "—" });
+    ok(res, t("prro.shift_moved", { from: sh.device_name || t("prro.other_device") }));
   });
 });
 
@@ -96,7 +113,9 @@ post("prro.cash", "/cash", async (req, res) => {
   const amount = cents(D(String(req.body?.amount || "").trim()));
   if (amount.isNaN() || !String(req.body?.amount || "").trim()) return err(res, t("prro.bad_amount"));
   await run(res, async () => {
-    await (await Prro.load(store, user)).cash(cashIn, amount, user.short_name);
+    const p = await Prro.load(store, user);
+    if (shiftAway(await p.shift(), req)) throw new PrroError(t("prro.shift_away_err"));
+    await p.cash(cashIn, amount, user.short_name);
     await activity.log(db, store.id, user, cashIn ? "prro.cash_in" : "prro.cash_out", { total: activity.money(amount) });
     ok(res, t(cashIn ? "prro.cash_done_in" : "prro.cash_done_out", { total: activity.money(amount) }));
   });

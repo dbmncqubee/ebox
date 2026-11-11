@@ -17,6 +17,7 @@ import { checkToken } from "./workstations.js";
 import { receiptHtml } from "../../views/docs.js";
 import { receiptTemplate } from "./print.js";
 import { Prro, PrroError } from "../../services/prro/service.js";
+import { shiftAway } from "../../lib/device.js";
 import { WHOLE_UNITS } from "../../../../shared/data.js";
 import { vatCode } from "../../../../shared/vat.js";
 
@@ -73,6 +74,8 @@ post("stores.sell", "/sell", async (req, res) => {
   if (ps && ps.mode !== "off") {
     prro = await Prro.load(store, user);
     try { await prro.checkCanSell(); } catch (e) { if (e instanceof PrroError) return badRequest(res, e.message); throw e; }
+    // зміну відкрито на іншому пристрої — тут продати не можна, доки її не перенесуть сюди
+    if (shiftAway(await prro.shift(), req)) return badRequest(res, t("prro.shift_away_err"));
     // «Фіскалізувати чек» вимкнути може лише той, кому власник це дозволив
     if (data.fiscal === false && store.can(user, "fiscal_choice")) prro = null;
   }

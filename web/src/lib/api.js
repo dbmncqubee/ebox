@@ -3,6 +3,7 @@
 // Магазин лише для перегляду (без підписки) — зміни не відправляємо (див. readonly у state.jsx).
 import { t } from "./i18n.js";
 import { isGatewayDown, reportFail, reportOk } from "./net.js";
+import { deviceId, deviceName } from "./device.js";
 
 const hooks = { onSessionEnded: null, isBlocked: null, onBlocked: null };
 export const setApiHooks = (h) => Object.assign(hooks, h);
@@ -12,7 +13,8 @@ async function request(method, url, body, opts = {}) {
     hooks.onBlocked?.(url);
     return { ok: false, error: t("bill.readonly_toast"), billing: true, status: 402 };
   }
-  const headers = { "X-Requested-With": "fetch" };
+  // пристрій — у кожному запиті: сервер знає, на якому пристрої відкрито зміну ПРРО (lib/device.js)
+  const headers = { "X-Requested-With": "fetch", "X-EBox-Device": deviceId(), "X-EBox-Device-Name": encodeURIComponent(deviceName()) };
   let payload;
   if (body instanceof FormData) payload = body;
   else if (body !== undefined) { headers["Content-Type"] = "application/json"; payload = JSON.stringify(body); }

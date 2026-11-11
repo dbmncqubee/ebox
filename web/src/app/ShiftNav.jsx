@@ -13,6 +13,7 @@ import { useApp } from "./state.jsx";
 import { PrroCashModal, PrroTotalsModal } from "../pages/products/PrroBar.jsx";
 import { ReceiptModal } from "../components/print/Receipt.jsx";
 import { OpenShiftModal } from "./OpenShift.jsx";
+import { shiftAway } from "../lib/device.js";
 
 export const reloadStoreCtx = () => window.dispatchEvent(new Event("ebox:ctx-reload"));
 
@@ -37,7 +38,7 @@ export function ShiftButton({ store, className = "" }) {
   const p = store?.prro, can = store?.can || {};
   if (!store || !p || p.mode === "off" || !can.sell) return null;
   const sh = p.shift, id = store.store.id, base = `/api/stores/${id}/prro`;
-  const state = sh && !sh.stale ? "open" : sh ? "stale" : "closed";
+  const state = shiftAway(sh) ? "away" : sh && !sh.stale ? "open" : sh ? "stale" : "closed";
   const drawer = sh && sh.cash != null ? money(sh.cash) : null;
 
   // запит до податкової — кілька секунд: двічі не натиснути
@@ -51,11 +52,22 @@ export function ShiftButton({ store, className = "" }) {
   };
   const closeShift = () => { setOpen(false); confirm({ title: t("prro.close_shift"), text: t("prro.close_confirm"), okLabel: t("prro.close_shift"), icon: "lock",
     onOk: () => { closeConfirm(); act("shift/close"); } }); };
+  // зміну відкрито на іншому пристрої: та сама зміна продовжується тут, без закриття (одна каса ПРРО — одночасно лише на одному пристрої)
+  const moveHere = () => { setOpen(false); confirm({ title: t("prro.shift_move_title"), okLabel: t("prro.shift_move"), icon: "move_down", primary: true,
+    text: t("prro.shift_move_text", { device: sh.device_name || t("prro.other_device"), time: sh.opened, name: sh.opened_by || "—" }),
+    onOk: () => { closeConfirm(); act("shift/transfer"); } }); };
   const xReport = async () => { setOpen(false); const d = await api.get(`${base}/totals`); setTotals(d.ok ? d : { error: d.error }); };
 
   return (
     <div className={`shift-btn shift-btn--${state}${p.testing ? " is-test" : ""} ${className}`} ref={box}>
-      {state === "closed" ? (
+      {state === "away" ? (
+        can.shift ? (
+          <button type="button" className="btn btn--primary" data-ro-hide disabled={busy} title={t("prro.shift_away_sub", { device: sh.device_name || t("prro.other_device"), time: sh.opened, name: sh.opened_by || "—" })}
+            onClick={moveHere}>
+            <span className="ms">move_down</span>{t("prro.shift_move")}
+          </button>
+        ) : <span className="btn shift-btn__btn is-stale" title={t("prro.shift_away_err")}><span className="shift-nav__dot" aria-hidden="true"></span>{t("prro.shift_away")}</span>
+      ) : state === "closed" ? (
         can.shift ? (
           <button type="button" className="btn btn--primary" data-ro-hide disabled={busy} title={p.testing ? t("prro.test_banner_short") : t("prro.bar_closed")}
             onClick={() => setOpening(true)}>

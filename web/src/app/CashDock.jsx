@@ -19,6 +19,7 @@ import { Modal } from "../ui/index.js";
 import { PrroCashModal, PrroTotalsModal, useShiftActions } from "../pages/products/PrroBar.jsx";
 import { ReceiptModal } from "../components/print/Receipt.jsx";
 import { OpenShiftModal } from "./OpenShift.jsx";
+import { shiftAway } from "../lib/device.js";
 
 // головна кнопка панелі: значок · назва й підпис · «До оплати ›»; під час запиту до податкової крутиться значок, кнопка не блідне
 // sum — сума праворуч великим шрифтом (не обрізається ніколи — обрізається підпис ліворуч)
@@ -34,7 +35,7 @@ function Main({ tone = "", icon, title, sub, go, sum, busy, ...rest }) {
 }
 
 export function CashDock({ ctx, cart, reload }) {
-  const { user } = useApp();
+  const { user, confirm, closeConfirm } = useApp();
   const loc = useLocation();
   const navigate = useNavigate();
   const [receipt, setReceipt] = useState(null);
@@ -42,7 +43,7 @@ export function CashDock({ ctx, cart, reload }) {
   const [cash, setCash] = useState(false);
   const [totals, setTotals] = useState(null);
   const [opening, setOpening] = useState(false);        // вікно «Відкрити зміну» (вибір каси)
-  const { busy, openShift, closeShift } = useShiftActions(ctx, reload, setReceipt);
+  const { busy, act, openShift, closeShift } = useShiftActions(ctx, reload, setReceipt);
   const id = ctx.store.id, base = `/stores/${id}`;
   // інша сторінка магазину: скільки позицій на обраному столі (кошик зберігається в браузері, CartModal)
   const stored = useMemo(() => {
@@ -54,13 +55,28 @@ export function CashDock({ ctx, cart, reload }) {
 
   const p = ctx.prro, prroOn = p.mode !== "off";
   const sh = prroOn ? p.shift : null;
-  const locked = prroOn && (!sh || sh.stale);
+  const away = prroOn && shiftAway(sh);
+  const locked = prroOn && (!sh || sh.stale || away);
   const canShift = ctx.can.shift;
   const drawer = sh && sh.cash != null ? money(sh.cash) : null;
   const toCart = () => (cart ? cart.open() : navigate(`${base}/sale?cart=1`));
 
   let main;
-  if (locked && !canShift) {
+  // зміну відкрито на іншому пристрої: та сама зміна продовжується тут, без закриття
+  const moveHere = () => confirm({ title: t("prro.shift_move_title"), okLabel: t("prro.shift_move"), icon: "move_down", primary: true,
+    text: t("prro.shift_move_text", { device: sh.device_name || t("prro.other_device"), time: sh.opened, name: sh.opened_by || "—" }),
+    onOk: () => { closeConfirm(); act("shift/transfer"); } });
+  if (away && canShift) {
+    main = <Main busy={busy} tone="primary" icon="move_down" title={t("prro.shift_move")} onClick={moveHere} data-ro-hide
+      sub={t("prro.shift_away_sub", { device: sh.device_name || t("prro.other_device"), time: sh.opened, name: sh.opened_by || "—" })} />;
+  } else if (away) {
+    main = (
+      <div className="sell-bar__main is-note" role="status">
+        <span className="ms">devices</span>
+        <span className="sell-bar__info"><b>{t("prro.shift_away")}</b><i>{t("sell.ask_open")}</i></span>
+      </div>
+    );
+  } else if (locked && !canShift) {
     // відкрити зміну може лише той, кому дозволено: не кнопка, а пояснення
     main = (
       <div className="sell-bar__main is-note" role="status">

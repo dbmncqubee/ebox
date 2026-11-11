@@ -209,6 +209,7 @@ get("/:storeId/ctx", async (req, res) => {
     const unfiscal = Number((await db("receipts").where({ store_id: store.id }).whereIn("fiscal_status", ["pending", "error"]).count({ n: "id" }).first()).n);
     prroInfo = { mode: prro.mode, testing: prro.mode === "test", unfiscal, fiscal_num: prro.fiscal_num || "", point_name: prro.point_name || "",
       shift: sh && { opened: kyiv(sh.opened_at, "%H:%M"), opened_by: sh.opened_by, signer_name: sh.signer_name,
+        device_id: sh.device_id || null, device_name: sh.device_name || null,
         stale: kyivDate(sh.opened_at) !== kyivToday(), cash: await drawerCash(sh) } };
   }
   // замовлення з майданчиків, що чекають на магазин (лічильник у меню)

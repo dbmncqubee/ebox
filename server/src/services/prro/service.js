@@ -356,7 +356,7 @@ export class Prro {
     return !!(sh && !sh.closed_at && kyivDate(sh.opened_at) !== kyivToday());
   }
 
-  async openShift(cashier) {
+  async openShift(cashier, device = null) {
     this.requireEnabled();
     if (this.cfg.shift_id) throw new PrroError("Зміну вже відкрито.");
     await this.seller();
@@ -367,7 +367,8 @@ export class Prro {
     // зміна в базі; open_doc_num — фіскальний номер документа відкриття
     const newShift = async (openDocNum) => {
       const id = await insert(db, "prro_shifts", { store_id: this.store.id, fiscal_num: this.cfg.fiscal_num, testing: testing(this.cfg),
-        opened_at: nowSql(), opened_by: cashier, key_user_id: pk.user_id, signer_name: signerName, open_doc_num: openDocNum });
+        opened_at: nowSql(), opened_by: cashier, key_user_id: pk.user_id, signer_name: signerName, open_doc_num: openDocNum,
+        device_id: device?.id || null, device_name: device?.name || null });
       await this.save({ shift_id: id });
       return id;
     };

@@ -350,7 +350,7 @@
   /* крапка стану: зміни немає (або понад добу) — червона; відкрита — зелена (бойовий режим) або бурштинова (тестовий) */
   .shift-nav__dot { @apply mx-1 size-3 shrink-0 rounded-full bg-clay-500 ring-4 ring-clay-500/15; }
   .shift-btn.is-test .shift-nav__dot { @apply bg-amber-500 ring-amber-500/20; }
-  .shift-btn--stale .shift-nav__dot { @apply bg-red-500 ring-red-500/15; }
+  :is(.shift-btn--stale, .shift-btn--away) .shift-nav__dot { @apply bg-red-500 ring-red-500/15; }
   /* готівка в касі — рядок 48 у ритмі пунктів: значок, підпис, сума праворуч; лінія під ним відділяє дії */
   .shift-nav__cash {
     @apply flex h-12 items-center gap-x-3 border-b px-4 edge;

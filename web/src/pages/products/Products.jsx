@@ -11,6 +11,7 @@ import { Toolbar, useStore } from "../../app/StoreLayout.jsx";
 import { useWide } from "../../lib/phone.js";
 import { UnfiscalBar } from "./PrroBar.jsx";
 import { ShiftButton } from "../../app/ShiftNav.jsx";
+import { shiftAway } from "../../lib/device.js";
 import { ProductModal } from "./ProductModal.jsx";
 import { PhotoGallery } from "./PhotoGallery.jsx";
 import { ProductInfoModal } from "./ProductInfoModal.jsx";
@@ -88,7 +89,8 @@ export default function Products({ mode = "catalog" }) {
   // кошик — лише на «Продажі»; у каталозі товар у чек не додають (кнопки з візком у рядку немає)
   const canSell = sale && !!ctx.can.sell && !whParam;
   const canAdd = !!ctx.can.product_add, canCost = !!ctx.can.see_cost;
-  const sellLocked = ctx.prro.mode !== "off" && (!ctx.prro.shift || ctx.prro.shift.stale);
+  // без зміни, зміна понад добу або відкрита на іншому пристрої — продавати не можна
+  const sellLocked = ctx.prro.mode !== "off" && (!ctx.prro.shift || ctx.prro.shift.stale || shiftAway(ctx.prro.shift));
   // зміна: ПК — у бічній панелі (app/ShiftNav.jsx), телефон — у панелі каси внизу (app/CashDock.jsx)
   const prroOn = canSell && ctx.prro.mode !== "off";
   const hasCats = cats.list?.length > 0;

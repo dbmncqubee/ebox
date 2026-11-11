@@ -325,6 +325,9 @@ T.prro_shifts = (t) => {
   t.string("closed_by", 150).nullable();
   t.string("z_doc_num", 40).nullable();
   t.text("totals_json").nullable();
+  // пристрій, на якому відкрито зміну (lib/device.js): продаж з іншого — лише після «Перенести зміну сюди»
+  t.string("device_id", 64).nullable();
+  t.string("device_name", 120).nullable();
   t.index("store_id");
 };
 T.receipts = (t) => {
