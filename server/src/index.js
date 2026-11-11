@@ -77,6 +77,8 @@ app.use(loadUser);
 
 // Захист від підробки запитів: зміни даних — лише з нашої сторінки (заголовок X-Requested-With чужий сайт не надішле).
 // Публічне API (/api/v1) — за ключем у заголовку, а не cookie: підробка запиту там неможлива, перевірка не потрібна.
+// збірка сайту (час створення index.html): змінилась після оновлення — відкриті сторінки перезавантажуються самі (web/src/lib/build.js)
+const BUILD = (() => { try { return String(Math.round(fs.statSync(path.join(config.PUBLIC_DIR, "index.html")).mtimeMs)); } catch { return ""; } })();
 app.use("/api", (req, res, next) => {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method) || req.path.startsWith("/v1/")) return next();
   if (req.get("x-requested-with") !== "fetch") return res.status(403).json({ ok: false, error: t("err.forbidden") });
@@ -88,6 +90,7 @@ app.use("/api", (req, res, next) => {
     return res.status(401).json({ ok: false, session_ended: true, redirect: "/login?ended=1" });
   }
   res.set("Cache-Control", "no-store");
+  if (BUILD) res.set("X-EBox-Build", BUILD);
   next();
 });
 

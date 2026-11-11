@@ -4,6 +4,7 @@
 import { t } from "./i18n.js";
 import { isGatewayDown, reportFail, reportOk } from "./net.js";
 import { deviceId, deviceName } from "./device.js";
+import { noteBuild } from "./build.js";
 
 const hooks = { onSessionEnded: null, isBlocked: null, onBlocked: null };
 export const setApiHooks = (h) => Object.assign(hooks, h);
@@ -28,6 +29,7 @@ async function request(method, url, body, opts = {}) {
   }
   if (isGatewayDown(res.status)) reportFail(); else reportOk();
   let data = {};
+  noteBuild(res.headers.get("x-ebox-build"));
   const type = res.headers.get("content-type") || "";
   if (type.includes("json")) data = await res.json().catch(() => ({}));
   else if (opts.raw) return res;
