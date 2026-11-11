@@ -22,7 +22,7 @@
 // scrollKey — новий пошук / фільтр: змінився — список гортається на початок (а не лишається десь посередині).
 // Вирівнювання: шапка й клітинки кожної таблиці — по центру колонки; ownAlign — як у колонках (end / align) — лише
 // таблиця товарів, бо там вирівнювання налаштовує магазин.
-import { Fragment, memo, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { scrollerOf, useVirtual } from "../lib/virtual.js";
 import { t } from "../lib/i18n.js";
 import { photoProps } from "../lib/photos.js";
@@ -82,6 +82,60 @@ export function DataTable({ label, columns, rows, rowKey = (r) => r.id, rowProps
     el.addEventListener("scroll", on, { passive: true });
     return () => el.removeEventListener("scroll", on);
   }, []);
+  // Під шапкою не лишається обрізаного рядка: колесо миші гортає плавно рівно на цілі рядки (без scroll-snap — той смикав колесо),
+  // а після тачпада чи перетягування повзунка верхній рядок м'яко дотягується до межі
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el || flat || cards) return undefined;
+    let goal = null, timer = 0;
+    const max = () => el.scrollHeight - el.clientHeight;
+    // межі рядків у координатах прокрутки: рядок стоїть одразу під шапкою
+    const edges = () => {
+      const head = el.querySelector(".dt__head")?.offsetHeight || 0;
+      return [...el.querySelectorAll(".dt__row")].map((r) => r.offsetTop - head);
+    };
+    const go = (to) => {
+      goal = to;
+      clearTimeout(timer);
+      timer = setTimeout(() => { goal = null; }, 600);
+      el.scrollTo({ top: to, behavior: "smooth" });
+    };
+    const wheel = (e) => {
+      if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || max() <= 0) return;
+      const px = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * el.clientHeight : e.deltaY;
+      if (e.deltaMode === 0 && Math.abs(px) < 50) return;            // тачпад — як є, вирівняє scrollend
+      const from = goal ?? el.scrollTop, end = max();
+      if ((px < 0 && from <= 0) || (px > 0 && from >= end - 1)) return;
+      e.preventDefault();
+      const want = from + px;
+      const ahead = edges().filter((y) => (px > 0 ? y > from + 1 : y < from - 1) && y >= 0 && y <= end);
+      const to = ahead.length ? ahead.reduce((a, y) => (Math.abs(y - want) < Math.abs(a - want) ? y : a)) : px > 0 ? end : 0;
+      go(Math.max(0, Math.min(end, to)));
+    };
+    const settle = () => {
+      if (goal != null) { goal = null; return; }
+      const top = el.scrollTop, end = max();
+      if (top <= 0 || top >= end - 1) return;
+      const list = edges();
+      const near = list.reduce((a, y) => (Math.abs(y - top) < Math.abs(a - top) ? y : a), 0);
+      if (Math.abs(near - top) > 1) go(Math.max(0, Math.min(end, near)));
+    };
+    // унизу — запас до межі рядка (менше за рядок), щоб і в самому кінці верхній рядок стояв цілим під шапкою
+    let tail = 0;
+    const fitTail = () => {
+      const end0 = el.scrollHeight - tail - el.clientHeight;
+      const edge = end0 > 0 ? edges().find((y) => y >= end0 - 0.5) : undefined;
+      const next = end0 <= 0 ? 0 : edge == null ? tail : Math.max(0, Math.round(edge - end0));
+      if (next !== tail) { tail = next; el.style.setProperty("--dt-tail", `${tail}px`); }
+    };
+    const ro = new ResizeObserver(fitTail);
+    ro.observe(el);
+    for (const c of el.children) ro.observe(c);
+    const wheelFit = (e) => { fitTail(); wheel(e); };
+    el.addEventListener("wheel", wheelFit, { passive: false });
+    el.addEventListener("scrollend", settle);
+    return () => { ro.disconnect(); el.removeEventListener("wheel", wheelFit); el.removeEventListener("scrollend", settle); clearTimeout(timer); };
+  }, [flat, cards]);
   useLayoutEffect(() => {
     const el = wrap.current;
     if (!el) return undefined;

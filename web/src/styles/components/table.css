@@ -44,7 +44,7 @@
   .dt[data-scroll]:not(.dt--flat) { background-image: linear-gradient(var(--dt-line), var(--dt-line)); background-repeat: no-repeat; background-size: 100% 1px; background-position: 0 calc(var(--dt-head) - 1px); }
   .dt--nohead[data-scroll] { background-image: none; }
   /* прокрутка окремим шаром: браузер не перемальовує таблицю на кожен кадр */
-  .dt:not(.dt--flat) { will-change: scroll-position; }
+  .dt:not(.dt--flat) { will-change: scroll-position; padding-bottom: var(--dt-tail, 0px); }   /* --dt-tail — DataTable: у кінці верхній рядок цілий під шапкою */
   /* таблицю прогорнули — під шапкою тінь: рядки йдуть ПІД неї, а не проглядають крізь неї */
   .dt[data-scrolled] > * > .dt__head, .dt[data-scrolled] .dt__head { box-shadow: inset 0 -1px 0 var(--dt-line), 0 6px 10px -6px rgb(0 0 0 / 0.35); }
   /* повзунка немає: шапка на всю ширину й сама малює рамку праворуч */
