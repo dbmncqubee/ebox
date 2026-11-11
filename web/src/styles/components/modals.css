@@ -16,6 +16,17 @@
   /* Синхронізація з сервером (desktop/OfflineNotice.jsx): широке, сталої висоти — вкладки «У черзі» / «Синхронізовано» не стрибають */
   .modal--journal { @apply max-w-3xl; & > .modal__panel { @apply h-[min(--spacing(180),calc(100dvh-2rem))]; } }
   .oj-tabs { @apply grid w-full shrink-0; grid-auto-columns: minmax(0, 1fr); }
+  /* вкладки вгорі вікна («У черзі / Синхронізовано», «Черга друку») не їдуть зі списком: прилипають під шапкою.
+     Фон — напівпрозорий перемикач поверх кольору вікна, навколо — смуга кольору вікна завширшки з відступ: список ховається під ними */
+  .modal__scroll > .oj-tabs {
+    --panel: var(--color-gray-100);
+    --seg: color-mix(in oklab, var(--color-gray-900) 5%, transparent);
+    /* top: 0 — Chromium отсчитывает от края вмісту (уже під відступом вікна), смуга знизу-зверху закриває відступ */
+    @apply sticky top-0 z-10;
+    background: linear-gradient(var(--seg), var(--seg)), var(--panel);
+    box-shadow: 0 0 0 var(--pad) var(--panel);
+    @variant dark { --panel: var(--color-gray-900); --seg: color-mix(in oklab, var(--color-white) 6%, transparent); }
+  }
   [data-theme=dark] .modal::backdrop { @apply bg-gray-950/70; }
   /* лише телефон: на комп'ютері сторінка під вікном і так не гортається, а зміна overflow перераховувала б усю таблицю при кожному відкритті вікна */
   @variant max-md { html:has(dialog.modal[open]) .page-scroll { @apply overflow-hidden; } }
