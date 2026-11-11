@@ -76,11 +76,12 @@
     & > .place-menu__search { @apply shrink-0 rounded-none border-b edge; background: transparent; outline: 0; box-shadow: none; }
     & .place-menu__list { @apply gap-0; }
     & .place-menu__item { @apply rounded-none px-4; }
-    & .place-menu__group { @apply px-4; }
+    & .place-menu__group { @apply mt-1 px-4; }
     & .place-menu__gear { @apply right-2; } }
   .place-menu__search { @apply shrink-0; }
   .place-menu__list { @apply grid min-h-0 flex-1 content-start gap-1 overflow-y-auto overscroll-contain; }
-  .place-menu__group { @apply px-3 pt-4 pb-1 eyebrow; }
+  /* назва групи («Магазини», «Склади») — половина висоти пункту, текст по центру */
+  .place-menu__group { @apply flex h-6 items-center px-3 eyebrow; & ~ .place-menu__group { @apply mt-2; } }
   .place-menu__item {
     @apply flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-1 text-left text-base font-medium fg hover-tint focus-visible:-outline-offset-2;
     & > .ms:first-child { @apply shrink-0 text-2xl text-gray-400; }

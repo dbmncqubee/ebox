@@ -37,7 +37,8 @@
 /* позначка поруч із текстом (заголовок, назва, рядок) — по центру висоти тексту, а не по його нижній лінії:
    у рядку тексту — vertical-align, у flex-рядку — align-self */
 @utility badge-base {
-  @apply inline-flex h-6 shrink-0 items-center gap-x-1 self-center rounded-lg px-2 text-xs font-medium whitespace-nowrap inset-ring;
+  /* висота — половина кнопки (h-6), текст 14px рівно по центру (leading-none), коротка позначка («0») — квадрат */
+  @apply inline-flex h-6 min-w-6 shrink-0 items-center justify-center gap-x-1 self-center rounded-lg px-2 text-sm leading-none font-medium whitespace-nowrap inset-ring;
   vertical-align: middle;
   & .ms { @apply size-4 text-base; }
 }

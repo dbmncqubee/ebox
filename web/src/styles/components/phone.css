@@ -270,7 +270,7 @@
   .side-pick__chev.ms { @apply shrink-0 text-xl text-gray-500 dark:text-gray-400; }
   .side-sheet .modal__scroll { @apply gap-3; }
   .side-sheet__list { @apply grid gap-3; }
-  .side-sheet__group { @apply px-3 pt-3 pb-1 eyebrow first:pt-0; }
+  .side-sheet__group { @apply mt-3 flex h-6 items-center px-3 eyebrow first:mt-0; }
   .side-sheet__item {
     @apply flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-base font-medium fg-soft hover-tint focus-visible:-outline-offset-2;
     & > .ms:first-child { @apply shrink-0 text-2xl text-gray-400; }
