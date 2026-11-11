@@ -45,8 +45,10 @@
   /* прокрутка окремим шаром: браузер не перемальовує таблицю на кожен кадр */
   .dt:not(.dt--flat) { will-change: scroll-position; }
   /* прокрутка зупиняється рівно на межі рядка (з урахуванням шапки) — під шапкою не лишається напівсхованого рядка */
-  .dt:not(.dt--flat, .dt--cards) { scroll-snap-type: y proximity; scroll-padding-top: var(--dt-head); }
+  .dt:not(.dt--flat, .dt--cards) { scroll-snap-type: y mandatory; scroll-padding-top: var(--dt-head); }
   .dt__row { scroll-snap-align: start; }
+  /* таблицю прогорнули — під шапкою тінь: рядки йдуть ПІД неї, а не проглядають крізь неї */
+  .dt[data-scrolled] > * > .dt__head, .dt[data-scrolled] .dt__head { box-shadow: inset 0 -1px 0 var(--dt-line), 0 6px 10px -6px rgb(0 0 0 / 0.35); }
   /* повзунка немає: шапка на всю ширину й сама малює рамку праворуч */
   .dt:not([data-scroll], .dt--flat) .dt__head { @apply rounded-tr-(--radius-card); box-shadow: inset 0 -1px 0 var(--dt-line), inset 0 1px 0 var(--dt-frame), inset 1px 0 0 var(--dt-frame), inset -1px 0 0 var(--dt-frame); }
   .dt__head[hidden] { @apply hidden; }

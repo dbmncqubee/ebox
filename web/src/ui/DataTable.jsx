@@ -73,6 +73,15 @@ export function DataTable({ label, columns, rows, rowKey = (r) => r.id, rowProps
   // колонки й обробники — через ref: нові функції на кожне перемальовування сторінки не перемальовують сотні рядків
   const cols = useRef(columns), open = useRef(onOpen), props = useRef(rowProps);
   cols.current = columns; open.current = onOpen; props.current = rowProps;
+  // прогорнули — під шапкою тінь (data-scrolled): видно, що рядки йдуть під шапку, а не крізь неї
+  useLayoutEffect(() => {
+    const el = wrap.current;
+    if (!el) return undefined;
+    const on = () => el.toggleAttribute("data-scrolled", el.scrollTop > 0);
+    on();
+    el.addEventListener("scroll", on, { passive: true });
+    return () => el.removeEventListener("scroll", on);
+  }, []);
   useLayoutEffect(() => {
     const el = wrap.current;
     if (!el) return undefined;

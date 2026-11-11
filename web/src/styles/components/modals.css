@@ -21,7 +21,7 @@
   .oj { @apply flex min-h-0 flex-1 flex-col; }
   .oj-head { @apply grid shrink-0 gap-(--pad) p-(--pad) pb-0; }
   .oj-list {
-    @apply grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start gap-6 overflow-x-hidden overflow-y-auto overscroll-contain p-(--pad);
+    @apply grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start gap-(--pad) overflow-x-hidden overflow-y-auto overscroll-contain p-(--pad);   /* між блоками — той самий відступ, що й від країв */
     @media (hover: hover) and (pointer: fine) { scrollbar-gutter: stable; padding-right: calc(var(--pad) - 0.75rem); }
   }
   [data-theme=dark] .modal::backdrop { @apply bg-gray-950/70; }
@@ -191,7 +191,7 @@
      Рядки — на всю висоту вмісту (auto-rows-max): інакше блок у рамці (overflow: hidden — список товарів документа, таблиця)
      стискався під висоту екрана й обрізався, а не гортався разом з вікном */
   .modal__scroll {
-    @apply grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start gap-6 overflow-x-hidden overflow-y-auto overscroll-contain p-(--pad);
+    @apply grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start gap-(--pad) overflow-x-hidden overflow-y-auto overscroll-contain p-(--pad);   /* між блоками — той самий відступ, що й від країв */
     /* миша: місце під повзунок є завжди й входить у правий відступ — поля не стрибають між вкладками й стоять рівно над кнопками вікна */
     @media (hover: hover) and (pointer: fine) { scrollbar-gutter: stable; padding-right: calc(var(--pad) - 0.75rem); }
   }
