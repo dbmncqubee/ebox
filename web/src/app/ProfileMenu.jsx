@@ -88,7 +88,6 @@ export function ProfileMenu() {
                 title={a.current ? t("nav.profile_current") : t("nav.profile_switch")} onClick={a.current ? () => setOpen(false) : () => go(a.id)}>
                 <Avatar user={a} className="profile-menu__ava" />
                 <span className="profile-menu__text"><b>{profileName(a)}</b><small>{a.email || (a.username ? `@${a.username}` : "")}</small></span>
-                {a.current && <span className="ms profile-menu__check">check</span>}
               </button>
             ))}
           </div>

@@ -110,11 +110,10 @@
   .cs-menu--up { @apply top-auto bottom-full mt-0 mb-1; }
   .cs-option {
     @apply relative flex min-h-12 cursor-pointer items-center justify-between gap-x-3 rounded-none px-4 py-2 select-none fg;
-    & .cs-check { @apply text-lg text-clay-600 opacity-0 dark:text-clay-400; }
-    &[aria-selected="true"] { @apply font-medium; }
-    &[aria-selected="true"] .cs-check { @apply opacity-100; }
-    /* пункт під курсором чи стрілками — сіра підсвітка; зелена галочка лише в обраного */
+    /* обраний пункт — акцентний фон (як обраний магазин у списку), без галочки; під курсором чи стрілками — сіра підсвітка */
     &.is-active { @apply bg-gray-100 dark:bg-white/10; }
+    &[aria-selected="true"] { @apply nav-active; & .cs-icon { @apply fg-accent; } }
+    &[aria-selected="true"].is-active { @apply bg-clay-500/[0.18] dark:bg-clay-500/20; }
     /* кнопка дії в рядку (змінити): притиснута до правого краю, галочка обраного — перед нею */
     & .cs-option__label { @apply mr-auto; }
     & .cs-act { @apply -my-1 -mr-2 shrink-0 text-gray-400 opacity-70 hover:bg-gray-950/5 hover:text-gray-700 dark:hover:bg-white/10 dark:hover:text-white; }

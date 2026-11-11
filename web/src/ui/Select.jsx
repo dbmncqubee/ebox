@@ -102,7 +102,6 @@ export function Select({ value, onChange, options, ariaLabel, full = false, disa
             <span className="cs-option__label">{o.icon && <span className="ms cs-icon" aria-hidden="true">{o.icon}</span>}<span className="cs-option__text" style={o.font ? { fontFamily: o.font } : undefined}>{needle && o.title ? o.title : o.label}</span></span>
             {/* число (скільки товарів) — праворуч, перед кнопкою дії: в усіх рядках на одному місці */}
             {o.sub && <i className="cs-sub cs-option__sub">{o.sub}</i>}
-            <span className="ms cs-check" aria-hidden="true">check</span>
             {/* дія над пунктом (змінити, видалити) — кнопка біля самого правого краю рядка, в усіх рядках на одному місці;
                 пункт вона не обирає */}
             {o.action ? (

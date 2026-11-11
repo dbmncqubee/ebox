@@ -79,7 +79,6 @@ function PlaceMenuItem({ to, icon, label, sub, active, onGo, settings, settingsL
     <Link to={to} className={`place-menu__item${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined} onClick={onGo}>
       <span className="ms">{icon}</span>
       <span className="place-menu__label">{label}{sub && <small>{sub}</small>}</span>
-      {active && <span className="ms place-menu__check">check</span>}
     </Link>
   );
   if (!settings) return item;

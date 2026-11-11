@@ -87,8 +87,7 @@
     &.is-active { @apply nav-active; & > .ms:first-child { @apply fg-accent; } }
   }
   .place-menu__label { @apply grid min-w-0 flex-1; & > :first-child, & { @apply truncate; } & small { @apply truncate text-xs font-normal fg-muted; } }
-  .place-menu__check.ms { @apply shrink-0 text-xl fg-accent; }
-  /* рядок із шестернею «Налаштувати»: шестерня 40 усередині рядка 48 праворуч, галочка — лівіше від неї */
+  /* рядок із шестернею «Налаштувати»: шестерня 40 усередині рядка 48 праворуч */
   .place-menu__row { @apply relative; & > .place-menu__item { @apply pr-12; } }
   .place-menu__gear { @apply absolute top-1 right-1 size-10 rounded-lg focus-visible:-outline-offset-2; & .ms { @apply text-xl; } }
   .place-menu__none { @apply px-3 py-2 text-sm fg-muted; }
@@ -110,11 +109,10 @@
   .profile-menu__list { @apply grid gap-0 border-y edge; }
   .profile-menu__acc {
     @apply flex h-12 w-full cursor-pointer items-center gap-x-3 rounded-none px-4 text-left hover-tint focus-visible:-outline-offset-2;
-    &.is-current { @apply bg-gray-900/[0.04] dark:bg-white/[0.04]; }
+    &.is-current { @apply nav-active; & .profile-menu__text b { @apply text-inherit; } }
   }
   .profile-menu__ava { @apply size-7 text-[0.625rem]; }
   .profile-menu__text { @apply grid min-w-0 flex-1 leading-tight; & b { @apply truncate text-sm font-medium fg; } & small { @apply truncate text-xs fg-muted; } }
-  .profile-menu__check { @apply ico shrink-0 fg-accent; }
 
   /* Пункти навігації — однакові в бічній панелі, дереві й вкладках вікна: колір, наведення, обраний */
   .nav-item, .side-nav__item, .tree-row { @apply rounded-xl font-medium transition-colors fg-soft hover-tint hover:text-gray-900 dark:hover:text-white; }
