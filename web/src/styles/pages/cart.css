@@ -161,23 +161,28 @@
   /* ПК (від 1024px): товари зліва, чек — колонкою праворуч на всю висоту (те саме вікно кошика, вбудоване: Modal inline).
      Вужче — колонки немає (.sale-off: сторінка як звичайно), чек — вікном і смугою каси внизу */
   .sale-off { display: contents; }
-  .sale {
-    /* між плитками й чеком — завжди --gutter, є прокрутка чи ні. Миша: місце під повзунок плиток є завжди (scrollbar-gutter)
-       і входить у цей проміжок; вкладки «Товари / Послуги» й смуги над плитками — на ту саму ширину, що й плитки.
-       Сенсорний екран — повзунок поверх плиток, проміжок — --gutter */
-    @apply row-start-2 grid min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,24rem)] gap-x-(--gutter) pr-(--gutter) xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)];
-    & > .page-scroll { @apply row-start-1 min-h-0 pr-0; }
+  /* сітка сторінки (.main) — дві колонки: ліворуч панель (пошук, зміна) і плитки, праворуч чек від верху до низу.
+     Між плитками й чеком — правий відступ сторінки (--gutter), є прокрутка чи ні: миша — місце під повзунок плиток є завжди
+     (scrollbar-gutter) і лежить у цьому ж відступі; плитки стоять рівно під вкладками «Товари / Послуги»; сенсорний екран —
+     повзунок поверх плиток. Рядок 1 — смуга підписки (якщо є), на всю ширину */
+  .sale { @apply contents; }
+  .main:has(> .sale) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 28rem);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    @variant xl { grid-template-columns: minmax(0, 1fr) minmax(0, 32rem); }
+    & > .billing-bar { grid-column: 1 / -1; grid-row: 1; }
+    & > .toolbar-sticky { grid-column: 1; grid-row: 2; }
+    & > .sale > .page-scroll { grid-column: 1; grid-row: 3; min-height: 0; }
+    & > .sale > .modal-inline { grid-column: 2; grid-row: 2 / 4; }
     & .product-scroll { @apply mr-0 pr-0; }
     @media (hover: hover) and (pointer: fine) {
-      column-gap: max(0px, calc(var(--gutter) - 0.75rem));
-      & .product-scroll { scrollbar-gutter: stable; }
-      & > .page-scroll > :not(.product-scroll) { margin-right: 0.75rem; }
+      & .product-scroll { margin-right: calc(-1 * var(--gutter)); padding-right: max(0px, calc(var(--gutter) - 0.75rem)); scrollbar-gutter: stable; }
       /* плитки гортаються самі (product-scroll), сторінці гортатися нічим — без зайвої смуги збоку */
-      & > .page-scroll { overflow: hidden; }
+      & > .sale > .page-scroll { overflow: hidden; }
     }
   }
-  .modal-inline { @apply flex min-h-0 flex-col pt-(--gutter); }
-  .modal-inline > .modal__panel { @apply flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl surface; }
+  .modal-inline { @apply flex min-h-0 flex-col pt-(--gutter) pr-(--gutter); }
+  .modal-inline > .modal__panel { @apply flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl surface; max-height: none; }
   /* у колонці — одна колонка: товари чека зверху (гортаються), підсумок і оплата — під ними */
   .modal-inline.modal--cart > .modal__panel { height: auto; }
   /* одна прокрутка на всю колонку — ні товари, ні оплата не гортаються окремо */

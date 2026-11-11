@@ -99,7 +99,8 @@ export default function Products({ mode = "catalog" }) {
   const hasCats = cats.list?.length > 0;
   // категорії за номером — для колонки «Категорія» (новий об'єкт лише коли змінився список: рядки не перемальовуються)
   const catInfo = useMemo(() => new Map((cats.list || []).map((c) => [c.id, c])), [cats.list]);
-  const { desk, chip, modals: deskModals } = useDesk({ storeId, storeName: ctx.store.name, withChip: canSell });
+  // каса цього ПК обирається у вікні «Відкрити зміну» (app/OpenShift.jsx) — окремої кнопки й запитання при відкритті сторінки немає
+  const { desk, modals: deskModals } = useDesk({ storeId, storeName: ctx.store.name, withChip: false });
   useTitle(meta?.wh_view ? meta.wh.name : ctx.store.name);
 
   const register = useCallback((list) => {
@@ -289,7 +290,7 @@ export default function Products({ mode = "catalog" }) {
           {/* ліворуч: «Товари» — «Додати товар»; «Продаж» — зміна каси (відкрити / меню відкритої); телефон — зміна в смузі каси внизу */}
           {canAdd && !sale ? <button type="button" className="btn btn--primary ptoolbar__add" data-modal-open="product-modal" title={t("product.add")}
             onClick={() => setProductModal({ mode: "create" })}><span className="ms">add</span>{t("product.add")}</button>
-            : sale && canSell ? <span className="ptoolbar__start max-md:hidden"><ShiftButton store={ctx} /></span> : <span />}
+            : <span />}
           {/* пошук і поруч фільтри — одним блоком по центру панелі */}
           <div className="ptoolbar__search">
             <SearchBox inputRef={search} onEnter={onEnter} onEscape={onEscape} onScan={onEnter} className="ptoolbar__find"
@@ -311,8 +312,8 @@ export default function Products({ mode = "catalog" }) {
             {/* вигляд товарів (таблиця / картки) — ліворуч від каси; на телефоні — у шапці поруч із назвою, лише значки */}
             {!sale && <Segmented name="products-view" value={view} onChange={pickView} className="segmented--icons" ariaLabel={t("view.title")}
               options={[{ value: "table", icon: "table_rows", title: t("view.table"), aria: t("view.table") }, { value: "cards", icon: "grid_view", title: t("view.cards"), aria: t("view.cards") }]} />}
-            {/* каса цього ПК (програма для ПК): обрати / змінити */}
-            {canSell && chip}
+            {/* «Продаж»: зміна каси — праворуч від пошуку (відкрити — з вибором каси / меню відкритої); телефон — у смузі каси внизу */}
+            {canSell && <span className="ptoolbar__shift max-md:hidden"><ShiftButton store={ctx} /></span>}
             {canSell && !wide && (() => {
               // кошик — вікно: на кнопці «Стіл N» (куди йдуть товари; саме словом — щоб не плутати з числом товарів) і число рядків на ньому.
               // Відкривається завжди, навіть порожній (там — столи й підказка, як додати товар). Стрілка поруч —

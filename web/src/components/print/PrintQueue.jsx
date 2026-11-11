@@ -131,10 +131,12 @@ export function PrintQueue() {
     <Modal open={open} onClose={() => setOpen(false)} id="print-queue-modal" className="modal--journal" title={t("pq.title")}
       sub={t(shown === "till" ? "pq.sub_till" : "pq.sub_mine")}>
       {host && (
-        <Segmented name="pq-tab" className="oj-tabs" ariaLabel={t("pq.title")} value={shown} onChange={setTab} options={[
-          { value: "till", icon: "print_connect", label: t("pq.tab_till", { n: active(data.till) }) },
-          { value: "mine", icon: "send", label: t("pq.tab_mine", { n: active(data.mine) }) },
-        ]} />
+        <div className="oj-head">
+          <Segmented name="pq-tab" className="oj-tabs" ariaLabel={t("pq.title")} value={shown} onChange={setTab} options={[
+            { value: "till", icon: "print_connect", label: t("pq.tab_till", { n: active(data.till) }) },
+            { value: "mine", icon: "send", label: t("pq.tab_mine", { n: active(data.mine) }) },
+          ]} />
+        </div>
       )}
       {list === null ? <Empty icon="hourglass_empty" title={t("pq.loading")} sm />
         : !list.length ? <Empty icon="print" title={t(shown === "till" ? "pq.empty_till" : "pq.empty_mine")} sm />

@@ -12,6 +12,7 @@ import { money } from "../lib/format.js";
 import { useApp } from "./state.jsx";
 import { PrroCashModal, PrroTotalsModal } from "../pages/products/PrroBar.jsx";
 import { ReceiptModal } from "../components/print/Receipt.jsx";
+import { OpenShiftModal } from "./OpenShift.jsx";
 
 export const reloadStoreCtx = () => window.dispatchEvent(new Event("ebox:ctx-reload"));
 
@@ -22,6 +23,7 @@ export function ShiftButton({ store, className = "" }) {
   const [cash, setCash] = useState(false);
   const [totals, setTotals] = useState(null);
   const [receipt, setReceipt] = useState(null);
+  const [opening, setOpening] = useState(false);       // вікно «Відкрити зміну» (вибір каси)
   const box = useRef(null);
   // список закривається кліком поза ним і Esc
   useEffect(() => {
@@ -56,7 +58,7 @@ export function ShiftButton({ store, className = "" }) {
       {state === "closed" ? (
         can.shift ? (
           <button type="button" className="btn btn--primary" data-ro-hide disabled={busy} title={p.testing ? t("prro.test_banner_short") : t("prro.bar_closed")}
-            onClick={() => act("shift/open")}>
+            onClick={() => setOpening(true)}>
             <span className="ms">lock_open</span>{t("prro.open_shift")}
           </button>
         ) : <span />
@@ -94,6 +96,7 @@ export function ShiftButton({ store, className = "" }) {
           )}
         </>
       )}
+      <OpenShiftModal open={opening} store={store} onClose={() => setOpening(false)} onOpen={() => { setOpening(false); act("shift/open"); }} />
       <PrroCashModal open={cash} onClose={() => setCash(false)} storeId={id} onDone={reloadStoreCtx} />
       <PrroTotalsModal data={totals} onClose={() => setTotals(null)} />
       <ReceiptModal url={receipt} storeId={id} onClose={() => setReceipt(null)} />

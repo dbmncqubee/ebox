@@ -109,7 +109,7 @@
   .cs-sub { @apply shrink-0 text-xs font-normal not-italic fg-muted; }
   .cs-menu--up { @apply top-auto bottom-full mt-0 mb-1; }
   .cs-option {
-    @apply relative flex min-h-12 cursor-pointer items-center justify-between gap-x-3 rounded-none px-4 py-2 select-none fg;
+    @apply relative flex min-h-15 cursor-pointer items-center justify-between gap-x-3 rounded-none px-4 py-2 select-none fg;
     & .cs-check { @apply text-lg text-clay-600 opacity-0 dark:text-clay-400; }
     &[aria-selected="true"] { @apply font-medium; }
     &[aria-selected="true"] .cs-check { @apply opacity-100; }

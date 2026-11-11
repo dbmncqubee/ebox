@@ -18,6 +18,7 @@ import { useApp } from "./state.jsx";
 import { Modal } from "../ui/index.js";
 import { PrroCashModal, PrroTotalsModal, useShiftActions } from "../pages/products/PrroBar.jsx";
 import { ReceiptModal } from "../components/print/Receipt.jsx";
+import { OpenShiftModal } from "./OpenShift.jsx";
 
 // головна кнопка панелі: значок · назва й підпис · «До оплати ›»; під час запиту до податкової крутиться значок, кнопка не блідне
 // sum — сума праворуч великим шрифтом (не обрізається ніколи — обрізається підпис ліворуч)
@@ -40,6 +41,7 @@ export function CashDock({ ctx, cart, reload }) {
   const [menu, setMenu] = useState(false);
   const [cash, setCash] = useState(false);
   const [totals, setTotals] = useState(null);
+  const [opening, setOpening] = useState(false);        // вікно «Відкрити зміну» (вибір каси)
   const { busy, openShift, closeShift } = useShiftActions(ctx, reload, setReceipt);
   const id = ctx.store.id, base = `/stores/${id}`;
   // інша сторінка магазину: скільки позицій на обраному столі (кошик зберігається в браузері, CartModal)
@@ -69,7 +71,7 @@ export function CashDock({ ctx, cart, reload }) {
   } else if (locked && sh) {
     main = <Main busy={busy} tone="danger" icon="lock" title={t("prro.close_shift")} sub={t("sell.stale_hint")} onClick={closeShift} />;
   } else if (locked) {
-    main = <Main busy={busy} tone="primary" icon="lock_open" title={t("prro.open_shift")} sub={t("sell.closed_hint")} onClick={openShift} data-ro-hide />;
+    main = <Main busy={busy} tone="primary" icon="lock_open" title={t("prro.open_shift")} sub={t("sell.closed_hint")} onClick={() => setOpening(true)} data-ro-hide />;
   } else if (cart) {
     const info = cart.info;
     main = info.n > 0
@@ -112,6 +114,7 @@ export function CashDock({ ctx, cart, reload }) {
       {prroOn && <PrroCashModal open={cash} onClose={() => setCash(false)} storeId={id} onDone={reload} />}
       {prroOn && <PrroTotalsModal data={totals} onClose={() => setTotals(null)} />}
       <ReceiptModal url={receipt} storeId={id} onClose={() => setReceipt(null)} />
+      <OpenShiftModal open={opening} store={ctx} onClose={() => setOpening(false)} onOpen={() => { setOpening(false); openShift(); }} />
     </>
   );
 }

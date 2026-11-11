@@ -9,6 +9,7 @@ import { useApp } from "../app/state.jsx";
 import { EmptyNote, Modal, Setting, Spinner } from "../ui/index.js";
 import { TillTerms } from "./TermManager.jsx";
 import { onReconnect } from "../lib/net.js";
+import { WS_BOUND_EVENT } from "../app/OpenShift.jsx";
 
 const MSG = { manual: "ws.pay_manual", cancelled: "ws.pay_cancelled", declined: "ws.pay_declined", savedFail: "ws.pay_saved_fail" };
 
@@ -49,6 +50,20 @@ export function useDesk({ storeId, storeName, withChip = true }) {
     window.addEventListener(TERMINALS_EVENT, on);
     return () => window.removeEventListener(TERMINALS_EVENT, on);
   }, [loadTerms, ping]);
+
+  // касу обрали у вікні «Відкрити зміну» (app/OpenShift.jsx) — перечитуємо прив'язку й термінали
+  useEffect(() => {
+    if (!isDesktop) return undefined;
+    const on = async () => {
+      const b = await deskApi.binding(storeId);
+      st.current.binding = b; setBinding(b);
+      st.current.terms = b ? await loadTerms() : [];
+      if (!b) setTerms([]);
+      ping();
+    };
+    window.addEventListener(WS_BOUND_EVENT, on);
+    return () => window.removeEventListener(WS_BOUND_EVENT, on);
+  }, [storeId, loadTerms, ping]);
 
   const openPick = useCallback(async (auto) => {
     const j = await api.get(base);

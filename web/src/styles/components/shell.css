@@ -80,9 +80,9 @@
     & .place-menu__gear { @apply right-2; } }
   .place-menu__search { @apply shrink-0; }
   .place-menu__list { @apply grid min-h-0 flex-1 content-start gap-1 overflow-y-auto overscroll-contain; }
-  .place-menu__group { @apply px-3 pt-3 pb-1 eyebrow first:pt-1; }
+  .place-menu__group { @apply px-3 pt-4 pb-1 eyebrow; }
   .place-menu__item {
-    @apply flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-1 text-left text-base font-medium fg hover-tint focus-visible:-outline-offset-2;
+    @apply flex min-h-15 w-full items-center gap-3 rounded-xl px-3 py-1 text-left text-base font-medium fg hover-tint focus-visible:-outline-offset-2;
     & > .ms:first-child { @apply shrink-0 text-2xl text-gray-400; }
     &.is-active { @apply nav-active; & > .ms:first-child { @apply fg-accent; } }
   }
@@ -109,7 +109,7 @@
   .profile-menu.popover { @apply fixed z-50 grid w-72 content-start gap-0 overflow-y-auto overscroll-contain p-0; max-height: calc(100dvh - 2rem); }
   .profile-menu__list { @apply grid gap-0 border-y edge; }
   .profile-menu__acc {
-    @apply flex h-14 w-full cursor-pointer items-center gap-x-3 rounded-none px-4 text-left hover-tint focus-visible:-outline-offset-2;
+    @apply flex h-16 w-full cursor-pointer items-center gap-x-3 rounded-none px-4 text-left hover-tint focus-visible:-outline-offset-2;
     &.is-current { @apply bg-gray-900/[0.04] dark:bg-white/[0.04]; }
   }
   .profile-menu__ava { @apply size-8 text-xs; }
@@ -195,6 +195,9 @@
   /* комп'ютер: знизу — постійний проміжок --gutter (як у бічної панелі й кошика): вміст гортається вище за нього,
      а не впирається в край вікна */
   .main { @apply grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] overflow-x-clip md:h-dvh md:overflow-hidden md:pb-(--gutter); }
+  /* ПК: під панеллю сторінки (.toolbar-sticky) — її нижній відступ --gutter; власного верхнього у сторінки тоді немає —
+     між панеллю і вмістом рівно --gutter, як по боках (сторінка гортається під край панелі) */
+  @variant md { .toolbar-sticky ~ .page-scroll, .toolbar-sticky ~ :is(.sale, .sale-off) > .page-scroll { padding-top: 0; } }
   .page-scroll {
     /* overscroll-none — без «желе»: сторінка не пружинить і не розтягується на краях під час прокрутки */
     /* блоки сторінки (вкладки, фільтри, смуги, таблиця) — на однаковій відстані --gutter, як і від краю вікна; власних mb у блоків немає */
@@ -261,8 +264,8 @@
 
   /* Панель сторінки товарів — один рядок: «Додати товар» ліворуч, пошук посередині (до 28rem), праворуч каса (ПК),
      фільтри, вигляд і кошик. Тісно — пошук стискається; нічого не переноситься. */
-  .ptoolbar { @apply grid w-full min-w-0 items-center gap-3; grid-template-columns: minmax(max-content, 1fr) minmax(0, 34rem) minmax(max-content, 1fr); }
-  .ptoolbar__add, .ptoolbar__start { @apply justify-self-start; }
+  .ptoolbar { @apply grid w-full min-w-0 items-center gap-3; grid-template-columns: minmax(max-content, 1fr) minmax(0, 48rem) minmax(max-content, 1fr); }
+  .ptoolbar__add { @apply justify-self-start; }
   /* пошук + фільтри + вигляд: поле тягнеться, перемикач — праворуч поруч, по центру висоти */
   .ptoolbar__search { @apply flex min-w-0 items-center gap-3; }
   .ptoolbar__find { @apply min-w-0 flex-1; }
@@ -276,6 +279,14 @@
   @container toolbar (width < 34rem) {
     .ptoolbar { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "add end" "search search"; }
     .ptoolbar__add { grid-area: add; } .ptoolbar__search { grid-area: search; } .ptoolbar__end { grid-area: end; }
+  }
+
+  /* «Продаж» на ПК (панель лише над товарами, чек праворуч на всю висоту): один рядок — пошук по центру, зміна праворуч від нього */
+  @container toolbar (width >= 34rem) {
+    .main:has(> .sale) .ptoolbar { grid-template-columns: minmax(0, 1fr) minmax(0, 40rem) minmax(max-content, 1fr); grid-template-areas: ". search end"; }
+    .main:has(> .sale) :is(.ptoolbar__search) { grid-area: search; }
+    .main:has(> .sale) .ptoolbar__end { grid-area: end; }
+    .main:has(> .sale) .ptoolbar > span:empty { display: none; }
   }
 
   /* Заголовок сторінки — лише привітання на сторінці «Магазини» (інші сторінки починаються одразу з таблиці) */
@@ -335,22 +346,22 @@
   .shift-btn__btn { @apply gap-x-3; &.is-open { @apply bg-gray-100 dark:bg-white/10; } }
   .shift-btn__btn.is-stale { @apply fg-danger; }
   .shift-btn__chev { @apply ico -mr-1; }
-  .shift-btn__menu { @apply absolute top-full left-0 z-50 mt-2 grid w-80; }
+  .shift-btn__menu { @apply absolute top-full right-0 z-50 mt-2 grid w-80; }
   /* шапка списку: стан зміни, хто й коли відкрив */
-  .shift-btn__head { @apply grid gap-0.5 border-b px-4 py-3 edge; & b { @apply text-sm font-semibold fg; } & small { @apply text-xs fg-muted; } }
+  .shift-btn__head { @apply grid gap-0.5 border-b p-4 edge; & b { @apply text-sm font-semibold fg; } & small { @apply text-xs fg-muted; } }
   /* крапка стану: зміни немає (або понад добу) — червона; відкрита — зелена (бойовий режим) або бурштинова (тестовий) */
   .shift-nav__dot { @apply mx-1 size-3 shrink-0 rounded-full bg-clay-500 ring-4 ring-clay-500/15; }
   .shift-btn.is-test .shift-nav__dot { @apply bg-amber-500 ring-amber-500/20; }
   .shift-btn--stale .shift-nav__dot { @apply bg-red-500 ring-red-500/15; }
   /* готівка в касі — рядок 48 у ритмі пунктів: значок, підпис, сума праворуч; лінія під ним відділяє дії */
   .shift-nav__cash {
-    @apply flex h-12 items-center gap-x-3 border-b px-4 edge;
+    @apply flex h-15 items-center gap-x-3 border-b px-4 edge;
     & > .ms { @apply ico; }
     & b { @apply ml-auto text-base font-semibold whitespace-nowrap nums fg; }
   }
   .shift-nav__cash-label { @apply min-w-0 truncate text-base fg-soft; }
   .shift-nav__item {
-    @apply flex h-12 w-full cursor-pointer items-center gap-x-3 rounded-none px-4 text-left text-base font-medium whitespace-nowrap fg-soft hover-tint focus-visible:-outline-offset-2;
+    @apply flex h-15 w-full cursor-pointer items-center gap-x-3 rounded-none px-4 text-left text-base font-medium whitespace-nowrap fg-soft hover-tint focus-visible:-outline-offset-2;
     & .ms { @apply ico; }
   }
   .shift-nav__item--danger { @apply fg-danger; & .ms { @apply fg-danger; } }

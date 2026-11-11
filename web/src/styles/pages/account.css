@@ -2,7 +2,7 @@
 @layer components {
   /* ---------- Активні сеанси (профіль) ---------- */
   .sessions { @apply boxed; }
-  .session { @apply flex items-center gap-x-4 px-4 py-3; }
+  .session { @apply flex items-center gap-x-4 p-3; }
   .session__name { @apply flex flex-wrap items-center gap-x-2 gap-y-1 text-sm/6 font-semibold break-words fg; }
   .session__meta { @apply text-xs/5 nums fg-muted; }
   .session--card { @apply inset-box p-4 first:pt-4 last:pb-4; }
@@ -109,7 +109,7 @@
     & button { @apply cursor-pointer text-clay-600 underline-offset-2 hover:underline dark:text-clay-400; } }
   /* Пошук товару з випадним списком (інгредієнти виробу, рядки документа) */
   .doc-results { @apply popover absolute inset-x-0 top-full z-20 mt-1 max-h-72 min-w-72 overflow-y-auto; }
-  .doc-result { @apply flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-none px-4 py-2 text-left text-sm hover-tint;
+  .doc-result { @apply flex min-h-15 w-full cursor-pointer items-center justify-between gap-3 rounded-none px-4 py-2 text-left text-sm hover-tint;
     &.is-active { @apply bg-gray-100 dark:bg-white/5; }
     & b { @apply font-medium fg; } & i { @apply text-xs not-italic fg-muted; } }
 }

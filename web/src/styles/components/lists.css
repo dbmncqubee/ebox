@@ -121,7 +121,7 @@
   .pref-group__body { @apply grid min-w-0 gap-3; }
   .pref-list { @apply boxed; &:empty { @apply hidden; } }
   .pref-row {
-    @apply flex min-h-14 w-full min-w-0 items-center gap-x-4 gap-y-3 px-4 py-3 text-left transition-colors;
+    @apply flex min-h-14 w-full min-w-0 items-center gap-x-4 gap-y-3 p-3 text-left transition-colors;   /* відступ однаковий з усіх боків */
     &:is(label, button, a) { @apply cursor-pointer hover-tint focus-visible:-outline-offset-2; }
     &:has(input:disabled) { @apply cursor-not-allowed opacity-60 hover:bg-transparent; }
   }

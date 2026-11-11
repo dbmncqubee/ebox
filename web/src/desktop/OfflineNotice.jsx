@@ -90,17 +90,21 @@ const byNewest = (k) => (a, b) => String(b[k] || b.at).localeCompare(String(a[k]
 function OfflineJournal({ open, onClose, status }) {
   const [list, setList] = useState(null);
   const [tab, setTab] = useState(null);
+  const [q, setQ] = useState("");
   const off = desk?.offline;
   useEffect(() => {
     if (!open) return;
     setList(null);
     setTab(null);
+    setQ("");
     (off?.journal ? off.journal() : Promise.resolve(null)).then((l) => setList(Array.isArray(l) ? l : [])).catch(() => setList([]));
   }, [open, off, status?.online, status?.queue, status?.syncing]);
 
   // усі магазини ПК в одному списку; назва магазину — у підписі рядка, якщо магазинів кілька
   const many = (list?.length || 0) > 1;
-  const all = (list || []).flatMap((g) => g.items.map((it) => ({ ...it, store: g.store })));
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = (it) => !words.length || words.every((w) => [it.title, it.detail, it.store, it.error].filter(Boolean).join(" ").toLowerCase().includes(w));
+  const all = (list || []).flatMap((g) => g.items.map((it) => ({ ...it, store: g.store }))).filter(hit);
   const failed = all.filter((it) => it.status === "failed").sort(byNewest("at"));
   const pending = all.filter((it) => it.status === "pending").sort(byNewest("at"));
   const sent = all.filter((it) => it.status === "sent").sort(byNewest("sent_at"));
@@ -123,10 +127,18 @@ function OfflineJournal({ open, onClose, status }) {
     <Modal open={open} onClose={onClose} id="offline-journal" className="modal--journal" title={t("offline.j_title")} sub={head}>
       {list === null ? <Spinner /> : !off?.journal ? <p className="fg-muted">{t("offline.j_old")}</p> : (
         <>
-          <Segmented name="oj-tab" className="oj-tabs" ariaLabel={t("offline.j_title")} value={shown} onChange={setTab} options={[
-            { value: "queue", icon: failed.length ? "sync_problem" : "schedule", label: t("offline.j_tab_queue", { n: waiting }) },
-            { value: "sent", icon: "cloud_done", label: t("offline.j_tab_sent", { n: sent.length }) },
-          ]} />
+          {/* як на сторінці товарів: пошук угорі, під ним вкладки на всю ширину; прилипають під заголовком вікна */}
+          <div className="oj-head">
+            <div className="search">
+              <span className="ms search__icon" aria-hidden="true">search</span>
+              <input className="search__input" type="search" inputMode="search" enterKeyHint="search" autoComplete="off" spellCheck="false"
+                placeholder={t("offline.j_search")} aria-label={t("offline.j_search")} value={q} onChange={(e) => setQ(e.target.value)} />
+            </div>
+            <Segmented name="oj-tab" className="oj-tabs" ariaLabel={t("offline.j_title")} value={shown} onChange={setTab} options={[
+              { value: "queue", icon: failed.length ? "sync_problem" : "schedule", label: t("offline.j_tab_queue", { n: waiting }) },
+              { value: "sent", icon: "cloud_done", label: t("offline.j_tab_sent", { n: sent.length }) },
+            ]} />
+          </div>
           {shown === "queue" ? <>
             {failed.length > 0 && <PrefGroup title={t("offline.j_failed_t", { n: failed.length })} data-oj="failed">{failed.map(row)}</PrefGroup>}
             <PrefGroup title={t("offline.j_queue_t", { n: pending.length })} hint={!online ? t("offline.j_queue_hint") : undefined} data-oj="pending">

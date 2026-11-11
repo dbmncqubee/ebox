@@ -16,19 +16,16 @@
   /* Синхронізація з сервером (desktop/OfflineNotice.jsx) і «Черга друку»: широке, сталої висоти — вкладки не стрибають */
   .modal--journal { @apply max-w-3xl; & > .modal__panel { @apply h-[min(--spacing(180),calc(100dvh-2rem))]; } }
   .oj-tabs { @apply grid w-full shrink-0; grid-auto-columns: minmax(0, 1fr); }
-  /* вкладки вгорі вікна («У черзі / Синхронізовано», «Черга друку») не їдуть зі списком: прилипають під шапкою.
-     Фон — напівпрозорий перемикач поверх кольору вікна, над і під ним — смуга кольору вікна заввишки з відступ: список ховається під ними */
-  /* фон вкладок і смуги навколо — колір САМОГО вікна (успадковується від панелі), напівпрозорий перемикач — поверх нього;
-     смуга — лише зверху й знизу (::before), збоку вона перекривала б рамку вікна */
-  .modal__scroll:has(> .oj-tabs) { background-color: inherit; }
-  .modal__scroll > .oj-tabs {
-    --seg: color-mix(in oklab, var(--color-gray-900) 5%, transparent);
-    /* top: 0 — Chromium відраховує від краю вмісту (уже під відступом вікна), смуга знизу-зверху закриває відступ */
-    @apply sticky top-0 z-10;
+  /* шапка списку вгорі вікна («Синхронізація»: пошук і вкладки; «Черга друку»: вкладки) не їде зі списком — прилипає під заголовком.
+     Фон — колір самого вікна; над і під шапкою — смуги того ж кольору заввишки з відступ (::before / ::after): список ховається під ними.
+     Перемикач усередині — звичайний, зі своєю світлішою підкладкою */
+  .modal__scroll:has(> .oj-head) { background-color: inherit; }
+  .oj-head {
+    @apply sticky top-0 z-10 grid gap-(--pad);
     background-color: inherit;
-    background-image: linear-gradient(var(--seg), var(--seg));
-    @variant dark { --seg: color-mix(in oklab, var(--color-white) 6%, transparent); }
-    &::before { content: ""; position: absolute; inset: calc(-1 * var(--pad)) 0; z-index: -1; background-color: inherit; }
+    &::before, &::after { content: ""; position: absolute; inset-inline: 0; height: var(--pad); background-color: inherit; }
+    &::before { bottom: 100%; }
+    &::after { top: 100%; }
   }
   [data-theme=dark] .modal::backdrop { @apply bg-gray-950/70; }
   /* лише телефон: на комп'ютері сторінка під вікном і так не гортається, а зміна overflow перераховувала б усю таблицю при кожному відкритті вікна */
