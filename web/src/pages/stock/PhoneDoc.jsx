@@ -29,15 +29,18 @@ const short = (s) => String(s || "").split(" ").map((w) => w[0]).join("").slice(
 const AV = ["a1", "a2", "a3", "a4"];
 const avClass = (name, people) => AV[Math.max(0, people.indexOf(name)) % AV.length];
 
-export function PhoneDoc({ open, kind, data, ctx, storeId, uid, tick, onClose, onSaved, onMoved }) {
+export function PhoneDoc({ open, kind, request = false, data, ctx, storeId, uid, tick, onClose, onSaved, onMoved }) {
   const { toast, confirm, closeConfirm } = useApp();
   const seeCost = data.see_cost, canPrice = !!ctx.can.product_edit;
   const income = kind === "income", writeoff = kind === "writeoff", inventory = kind === "inventory", transfer = kind === "transfer";
   const targets = data.targets || data.warehouses;
+  // переміщення: відправити — зі свого складу; запит — на свій склад з іншого
   const head0 = useMemo(() => {
-    const wh = String(data.warehouses[0]?.id || "");
-    return { wh, ...(kind === "transfer" ? { to: String(targets.find((w) => String(w.id) !== wh)?.id || "") } : {}) };
-  }, [data.warehouses, kind]); // eslint-disable-line react-hooks/exhaustive-deps
+    const mine = String(data.warehouses[0]?.id || "");
+    const other = String(targets.find((w) => String(w.id) !== mine)?.id || "");
+    if (kind !== "transfer") return { wh: mine };
+    return request ? { wh: other, to: mine, req: "1" } : { wh: mine, to: other };
+  }, [data.warehouses, kind, request]); // eslint-disable-line react-hooks/exhaustive-deps
   const d = useDraft({ storeId, kind, uid, open, tick, head0, onMoved, onError: (e) => e && toast(e, "error") });
   const { view, items, server } = d;
   const head = view.head;
@@ -173,9 +176,9 @@ export function PhoneDoc({ open, kind, data, ctx, storeId, uid, tick, onClose, o
   const sup = useSuppliers(storeId, "doc-supplier-modal", (v) => act([{ type: "head", head: { supplier: v } }]));
   useEffect(() => { if (open && income) sup.load(); }, [open, income, storeId]); // eslint-disable-line
   const supName = sup.list?.find((s) => String(s.id) === String(head.supplier))?.name || "";
-  const wh = data.warehouses.find((w) => String(w.id) === String(head.wh));
+  const wh = targets.find((w) => String(w.id) === String(head.wh));
   const whTo = transfer ? targets.find((w) => String(w.id) === String(head.to) && String(w.id) !== String(head.wh)) : null;
-  const title = t("doc.tab_" + kind) + (income && supName ? ` · ${supName}` : "");
+  const title = (transfer && head.req === "1" ? t("doc.new_request") : t("doc.tab_" + kind)) + (income && supName ? ` · ${supName}` : "");
   const conflicts = view.conflicts;
   const counted = inventory ? (unc ? unc.counted : view.lines.length) : 0;
 
@@ -424,6 +427,7 @@ function ReasonChips({ value, onPick, onOther }) {
 function HeadSheet({ start, kind, head, data, storeId, sup, recent, focus, server, closed, onApply, onCancel, onDrop }) {
   const income = kind === "income", writeoff = kind === "writeoff", inventory = kind === "inventory", transfer = kind === "transfer";
   const now = nowParts();
+  const isReq = transfer && head.req === "1";        // запит: «звідки» — інший склад, «куди» — свій
   const [h, setH] = useState(() => ({ ...head, date: head.date || now.date, time: head.time || now.time, blind: start && inventory ? "1" : head.blind }));
   const [cats, setCats] = useState(null);
   const set = (k) => (v) => setH((x) => ({ ...x, [k]: v?.target ? v.target.value : v }));
@@ -447,7 +451,7 @@ function HeadSheet({ start, kind, head, data, storeId, sup, recent, focus, serve
   };
   const reasons = REASONS.map((k) => t(k));
   return (
-    <Modal open onClose={onCancel} className="modal--sheet pdoc-sheet" title={t(start ? "doc.new_" + kind : "sd.doc_data")}
+    <Modal open onClose={onCancel} className="modal--sheet pdoc-sheet" title={t(start ? "doc.new_" + (isReq ? "request" : kind) : "sd.doc_data")}
       footer={<>
         {!start && server && !closed && <button type="button" className="btn btn--ghost pdoc-sheet__drop" onClick={onDrop}><span className="ms">delete</span>{t("doc.draft_drop")}</button>}
         <button type="button" className="btn btn--primary" data-autofocus disabled={closed} onClick={apply}>
@@ -468,11 +472,11 @@ function HeadSheet({ start, kind, head, data, storeId, sup, recent, focus, serve
             <div className="pdoc-form__select"><SelectField value={h.supplier} onChange={(v) => (v === "new" ? sup.onSelect(v) : set("supplier")(v))} options={sup.options} ariaLabel={t("doc.supplier")} /></div>
           </div>
         )}
-        {data.warehouses.length > 1 && (
+        {(data.warehouses.length > 1 || transfer) && (
           <div>
-            <span className="field__label">{t("doc.place_" + kind)}</span>
+            <span className="field__label">{t(transfer ? "doc.place_from" : "doc.place_" + kind)}</span>
             <div className="pdoc-chips-wrap">
-              {data.warehouses.map((w) => {
+              {(isReq ? (data.targets || []).filter((w) => String(w.id) !== String(h.to)) : data.warehouses).map((w) => {
                 const on = String(h.wh) === String(w.id);
                 const locked = !start && (server?.state?.lines?.length || 0) > 0;
                 return (
@@ -488,7 +492,7 @@ function HeadSheet({ start, kind, head, data, storeId, sup, recent, focus, serve
           <div>
             <span className="field__label">{t("doc.place_to")}</span>
             <div className="pdoc-chips-wrap">
-              {(data.targets || data.warehouses).filter((w) => String(w.id) !== String(h.wh)).map((w) => {
+              {(isReq ? data.warehouses : data.targets || data.warehouses).filter((w) => String(w.id) !== String(h.wh)).map((w) => {
                 const on = String(h.to) === String(w.id);
                 return (
                   <button key={w.id} type="button" className={`pdoc-chip${on ? " is-on" : ""}`} onClick={() => set("to")(String(w.id))}>

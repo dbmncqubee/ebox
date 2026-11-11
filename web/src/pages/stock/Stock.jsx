@@ -16,7 +16,8 @@ import { SearchInput, Segmented } from "../../ui/index.js";
 import { DataTable, actColumn } from "../../ui/DataTable.jsx";
 import { useReconnect } from "../../lib/net.js";
 import { DocEditor, readDraft, dropDraft } from "./DocEditor.jsx";
-import { DocView } from "./DocView.jsx";
+import { DocView, TransferChip, transferState } from "./DocView.jsx";
+import { reloadStoreCtx } from "../../app/StoreLayout.jsx";
 import { PhoneDoc } from "./PhoneDoc.jsx";
 import { usePhone } from "../../lib/phone.js";
 import { newUid, deviceId } from "./useDraft.js";
@@ -35,6 +36,8 @@ export default function Stock() {
   const [drafts, setDrafts] = useState(null);       // незавершені документи цього виду (останній відомий стан)
   const [tick, setTick] = useState(0);              // зміна в незавершених документах (довгий запит)
   const [q, setQ] = useState("");                   // пошук у журналі
+  const [req, setReq] = useState(false);            // новий документ переміщення — запит товару (а не «відправити»)
+  const [flt, setFlt] = useState("all");            // переміщення: усі / чекають на вас
   const place = whInfo ? whInfo.name : ctx.store.name;
   useTitle(t("doc.title"), place);
   const phone = usePhone();          // телефон: документ — PhoneDoc (скан під пальцем), «Новий …» — внизу над панеллю розділів
@@ -93,38 +96,58 @@ export default function Stock() {
   const transfer = kind === "transfer";
   const needTwo = transfer && !!data && (data.targets?.length || 0) < 2;   // переміщення — лише коли складів щонайменше два
   const canNew = !!data?.can[kind] && !needTwo;
-  // незавершені — лише ті, що ведуться з цього місця (склади магазину чи цей склад)
+  // незавершені — лише ті, що ведуться з цього місця (склади магазину чи цей склад); запит — з того місця, куди просять
   const here = new Set((data?.warehouses || []).map((w) => String(w.id)));
-  const list = (drafts?.kind === kind ? drafts.list : []).filter((d) => !data || !d.state?.head?.wh || here.has(String(d.state.head.wh)));
+  const list = (drafts?.kind === kind ? drafts.list : []).filter((d) => {
+    const h = d.state?.head || {};
+    return !data || !h.wh || here.has(String(h.req === "1" ? h.to : h.wh));
+  });
+  const waiting = transfer && data ? data.docs.filter((d) => d.waits).length : 0;
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const docs = !data ? [] : !words.length ? data.docs : data.docs.filter((d) => {
-    const hay = [d.number, d.date, d.clock, d.supplier, d.comment, d.author, d.warehouse, d.to_warehouse].join(" ").toLowerCase();
+  const docs = !data ? [] : data.docs.filter((d) => {
+    if (transfer && flt === "wait" && !d.waits) return false;
+    if (!words.length) return true;
+    const hay = [d.number, d.date, d.clock, d.supplier, d.comment, d.author, d.warehouse, d.to_warehouse, d.status ? t("doc.st_" + transferState(d)) : ""].join(" ").toLowerCase();
     return words.every((w) => hay.includes(w));
   });
+  const startNew = (asRequest) => { setReq(asRequest); setEditor(newUid()); };
   return (
     <>
       <Toolbar title={t("doc.title")} sub={place}>
         {/* як панель товарів: «Новий …» ліворуч, пошук по центру; телефон — зелений «+» у шапці, пошук рядком нижче */}
         <div className="ptoolbar">
-          {canNew ? (
-            <button type="button" className="btn btn--primary ptoolbar__add" data-doc-new title={t("doc.new_" + kind)} onClick={() => setEditor(newUid())}>
+          {/* переміщення: «Відправити товар» (зі свого складу) і «Запросити товар» (на свій склад) — обидва ведуть до підтвердження іншою стороною */}
+          {canNew && transfer ? (
+            <button type="button" className="btn btn--primary ptoolbar__add" data-doc-new title={t("doc.btn_send")} onClick={() => startNew(false)}>
+              <span className="ms">local_shipping</span>{t("doc.btn_send")}</button>
+          ) : canNew ? (
+            <button type="button" className="btn btn--primary ptoolbar__add" data-doc-new title={t("doc.new_" + kind)} onClick={() => startNew(false)}>
               <span className="ms">{phone ? "add" : icon}</span>{t("doc.new_" + kind)}</button>
           ) : <span />}
           <div className="ptoolbar__search">
             <SearchInput className="ptoolbar__find" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("doc.search_ph")} />
           </div>
-          <div className="ptoolbar__end" />
+          <div className="ptoolbar__end">
+            {canNew && transfer && <button type="button" className="btn" data-doc-request title={t("doc.btn_request")} onClick={() => startNew(true)}>
+              <span className="ms">move_to_inbox</span>{t("doc.btn_request")}</button>}
+          </div>
         </div>
       </Toolbar>
       <div className="page-scroll">
         {/* вид документа — вкладками під панеллю, як «Товари / Послуги» */}
         <Segmented name="stock-tab" value={kind} onChange={(v) => setParams(v === "income" ? {} : { tab: v })} ariaLabel={t("doc.title")} className="pkind stock-kinds"
           options={KINDS.map(([k, ic]) => ({ value: k, icon: ic, label: t("doc.tab_" + k) }))} />
+        {/* переміщення: усі чи лише ті, що чекають на вас (прийняти / відправити за запитом) */}
+        {transfer && data && (
+          <Segmented name="stock-flt" value={flt} onChange={setFlt} ariaLabel={t("doc.tab_transfer")} className="stock-flt"
+            options={[{ value: "all", icon: "list", label: t("doc.flt_all") }, { value: "wait", icon: "notifications", label: waiting ? `${t("doc.flt_wait")} · ${waiting}` : t("doc.flt_wait") }]} />
+        )}
         {data?.can[kind] && list.map((d) => <DraftPanel key={d.uid} d={d} onOpen={() => setEditor(d.uid)} onDrop={() => dropIt(d)} />)}
         {phone && data?.can[kind] && list.length > 0 && <h2 className="eyebrow">{t("sd.posted_docs")}<span className="eyebrow__count">{data.docs.length}</span></h2>}
         {data && (
           <DataTable label={t("doc.title")} rows={docs} scrollKey={`${kind}|${q}`}
-            empty={{ icon, text: needTwo ? t("doc.transfer_need_two") : words.length ? t("search.nothing") : t("doc.empty_" + kind) }} columns={[
+            empty={{ icon, text: needTwo ? t("doc.transfer_need_two") : words.length || flt === "wait" ? t("search.nothing") : t("doc.empty_" + kind) }}
+            rowProps={(d) => (transfer && d.waits ? { className: "is-waiting" } : {})} columns={[
             { key: "num", head: t("doc.col_number"), w: "4.5rem", render: (d) => <span className="dt-strong">{d.number}</span> },
             // телефон: дата — рядочком під постачальником, щоб його назва не стискалась до нуля
             { key: "date", head: t("doc.col_date"), w: "7.5rem", hide: 32, into: "who", under: (d) => <span className="nums">{d.date} {d.clock}</span>,
@@ -140,7 +163,9 @@ export default function Stock() {
             } },
             { key: "author", head: t("doc.col_author"), w: "minmax(0, 1fr)", hide: 44, into: "who", render: (d) => d.author || "—" },
             { key: "pos", head: t("doc.col_positions"), w: "6rem", end: true, hide: 36, render: (d) => d.positions },
-            ...(data.see_cost ? [{ key: "sum", head: t("doc.col_sum"), w: "8rem", end: true,
+            // переміщення: стан праворуч (як оплата в чеках)
+            ...(transfer ? [{ key: "st", head: t("doc.col_status"), w: "9.5rem", end: true, render: (d) => <TransferChip d={d} /> }] : []),
+            ...(data.see_cost ? [{ key: "sum", head: t("doc.col_sum"), w: "8rem", end: true, hide: transfer ? 48 : undefined,
               render: (d) => <span className={`dt-strong${d.total_sign < 0 ? " is-minus" : d.total_sign > 0 && kind !== "income" && !transfer ? " is-plus" : ""}`}>{d.total}</span> }] : []),
             actColumn(1, (d) => (
               <div className="act-btns"><button type="button" className="icon-btn" data-doc-view title={t("doc.view")} aria-label={t("doc.view")} onClick={() => setView(d.id)}>
@@ -149,13 +174,13 @@ export default function Stock() {
           ]} />
         )}
       </div>
-      {data && phone && <PhoneDoc open={!!editor} kind={kind} data={data} ctx={ctx} storeId={storeId} uid={editor} tick={tick}
+      {data && phone && <PhoneDoc open={!!editor} kind={kind} request={req} data={data} ctx={ctx} storeId={storeId} uid={editor} tick={tick}
         onClose={() => { setEditor(null); loadDrafts(); }} onMoved={(uid) => { setEditor(uid); loadDrafts(); }}
-        onSaved={(d) => { toast(d.message, "success"); setEditor(null); load(); loadDrafts(); }} />}
-      {data && !phone && <DocEditor open={!!editor} kind={kind} data={data} ctx={ctx} storeId={storeId} uid={editor} tick={tick}
+        onSaved={(d) => { toast(d.message, "success"); setEditor(null); load(); loadDrafts(); reloadStoreCtx(); }} />}
+      {data && !phone && <DocEditor open={!!editor} kind={kind} request={req} data={data} ctx={ctx} storeId={storeId} uid={editor} tick={tick}
         onClose={() => { setEditor(null); loadDrafts(); }} onMoved={(uid) => { setEditor(uid); loadDrafts(); }}
-        onSaved={(d) => { toast(d.message, "success"); setEditor(null); load(); loadDrafts(); }} />}
-      <DocView id={view} storeId={storeId} onClose={() => setView(null)} />
+        onSaved={(d) => { toast(d.message, "success"); setEditor(null); load(); loadDrafts(); reloadStoreCtx(); }} />}
+      <DocView id={view} storeId={storeId} onClose={() => setView(null)} onChanged={() => { load(); reloadStoreCtx(); }} />
     </>
   );
 }

@@ -368,3 +368,8 @@
     .main:has(.mtabs) .page-scroll:has(~ .sell-bar) { padding-bottom: calc(4rem + 3rem + 3 * var(--gutter) + 2px + env(safe-area-inset-bottom)); }
   }
 }
+
+/* меню телефона: вибір магазину й вибір складу окремо; не поточний вид місця — приглушений */
+@layer components {
+  .mnav-sheet__item.is-idle .mnav-sheet__label { @apply fg-muted; }
+}

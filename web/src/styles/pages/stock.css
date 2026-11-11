@@ -188,3 +188,8 @@
 @layer components {
   .stock-kinds { @apply max-w-full justify-self-start overflow-x-auto; }
 }
+/* переміщення: фільтр «усі / чекають на вас» під вкладками; рядок, що чекає на вас, — з позначкою кольором ліворуч */
+@layer components {
+  .stock-flt { @apply max-w-full justify-self-start overflow-x-auto; }
+  .dt__row.is-waiting { box-shadow: inset 3px 0 0 var(--color-clay-500); }
+}

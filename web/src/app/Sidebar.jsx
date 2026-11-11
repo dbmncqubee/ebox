@@ -65,10 +65,7 @@ function usePlaces({ store, stores, warehouses }) {
   const shops = [...(stores || [])];
   if (cur && !shops.some((x) => x.id === cur.id)) shops.unshift({ id: cur.id, name: cur.name, owner: !!store?.is_owner });
   const title = cur?.name || curWh?.name || t("nav.pick_place");
-  const sub = cur ? [t("nav.place_store"), cur.address].filter(Boolean).join(" · ")
-    : curWh ? [t("nav.place_wh"), manyNets ? curWh.network_name : curWh.address].filter(Boolean).join(" · ")
-    : path === "/warehouses" ? t("nav.all_warehouses") : t("nav.all_stores");
-  return { path, cur, curWh, shops, whs, hasWh, manyNets, title, sub, icon: curWh ? "warehouse" : "store" };
+  return { path, cur, curWh, shops, whs, hasWh, manyNets, title };
 }
 
 // рядок списку: перехід у місце; праворуч — галочка (де ми зараз) і шестерня «Налаштувати» (якщо є право):
@@ -90,17 +87,18 @@ function PlaceMenuItem({ to, icon, label, sub, active, onGo, settings, settingsL
   );
 }
 
-// сам список: пошук (якщо місць багато), «Магазини», «Склади»
-function PlaceMenu({ places, onGo, autoFocus }) {
-  const { path, cur, curWh, shops, whs, hasWh, manyNets } = places;
+// сам список: магазини (only="shops") або склади (only="whs"); пошук — якщо їх багато
+function PlaceMenu({ places, only, onGo, autoFocus }) {
+  const { path, cur, curWh, shops, whs, manyNets } = places;
   const [q, setQ] = useState("");
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (txt) => !words.length || words.every((w) => txt.toLowerCase().includes(w));
   const shopItems = shops.filter((x) => hit(`${x.name} ${x.address || ""}`));
   const whItems = whs.filter((w) => hit(`${w.name} ${w.network_name || ""} ${w.address || ""}`));
+  const many = (only === "whs" ? whs.length : shops.length) >= PICK_SEARCH_FROM;
   return (
     <>
-      {shops.length + whs.length >= PICK_SEARCH_FROM && (
+      {many && (
         <div className="search place-menu__search">
           <span className="ms search__icon" aria-hidden="true">search</span>
           <input className="search__input" type="search" inputMode="search" enterKeyHint="search" autoFocus={autoFocus} autoComplete="off" spellCheck="false"
@@ -108,26 +106,35 @@ function PlaceMenu({ places, onGo, autoFocus }) {
         </div>
       )}
       <div className="place-menu__list">
-        <p className="place-menu__group">{t("nav.stores")}</p>
-        {shopItems.map((x) => <PlaceMenuItem key={`s${x.id}`} to={`/stores/${x.id}`} icon="store" label={x.name} sub={x.address} active={cur?.id === x.id} onGo={onGo}
-          settings={x.owner ? { store: x.id } : null} settingsLabel={t("nav.store_settings")} />)}
-        {!shopItems.length && <p className="place-menu__none">{t("search.nothing")}</p>}
-        <PlaceMenuItem to="/stores" icon="storefront" label={t("nav.all_stores")} active={path === "/stores"} onGo={onGo} />
-        {hasWh && <>
-          <p className="place-menu__group">{t("nav.warehouses")}</p>
+        {only === "whs" ? <>
           {whItems.map((w) => <PlaceMenuItem key={`w${w.id}`} to={`/warehouses/${w.id}`} icon="warehouse" label={w.name}
             sub={manyNets ? w.network_name : w.address} active={curWh?.id === w.id} onGo={onGo}
             settings={w.manage_via ? { wh: w.id } : null} settingsLabel={t("nav.wh_settings")} />)}
           {!whItems.length && <p className="place-menu__none">{t("search.nothing")}</p>}
           <PlaceMenuItem to="/warehouses" icon="warehouse" label={t("nav.all_warehouses")} active={path === "/warehouses"} onGo={onGo} />
+        </> : <>
+          {shopItems.map((x) => <PlaceMenuItem key={`s${x.id}`} to={`/stores/${x.id}`} icon="store" label={x.name} sub={x.address} active={cur?.id === x.id} onGo={onGo}
+            settings={x.owner ? { store: x.id } : null} settingsLabel={t("nav.store_settings")} />)}
+          {!shopItems.length && <p className="place-menu__none">{t("search.nothing")}</p>}
+          <PlaceMenuItem to="/stores" icon="storefront" label={t("nav.all_stores")} active={path === "/stores"} onGo={onGo} />
         </>}
       </div>
     </>
   );
 }
 
-// перемикач у бічній панелі: картка (ПК) або квадратна кнопка-значок (згорнута панель, планшет)
-function PlaceSwitch({ places, compact }) {
+// Що показує кнопка вибору: магазини — відкритий магазин (або «Магазини»), склади — відкритий склад (або «Склади»);
+// кнопка не поточного виду місця — приглушена (is-idle)
+function switchInfo(places, only) {
+  const whs = only === "whs";
+  const here = whs ? places.curWh : places.cur;
+  return { icon: whs ? "warehouse" : "store", title: here?.name || t(whs ? "nav.warehouses" : "nav.stores"), idle: !here,
+    label: t(whs ? "nav.pick_wh" : "nav.pick_store") };
+}
+
+// перемикач у бічній панелі: картка (ПК) або квадратна кнопка-значок (згорнута панель, планшет). Магазини й склади —
+// дві окремі кнопки (магазини вгорі, склади під ними), кожна зі своїм списком
+function PlaceSwitch({ places, only = "shops", compact }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState(null);
   const ref = useRef(null);
@@ -148,19 +155,20 @@ function PlaceSwitch({ places, compact }) {
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
   }, [open]);
+  const info = switchInfo(places, only);
   return (
     <div className={`place-switch${compact ? " place-switch--compact" : ""}`} ref={ref}>
-      <button type="button" ref={btn} className={`nav-item place-switch__btn${open ? " is-open" : ""}`} aria-expanded={open} aria-haspopup="dialog"
-        title={`${places.title} — ${t("nav.switch_place")}`} aria-label={compact ? t("nav.switch_place") : undefined}
+      <button type="button" ref={btn} className={`nav-item place-switch__btn${open ? " is-open" : ""}${info.idle ? " is-idle" : ""}`} aria-expanded={open} aria-haspopup="dialog"
+        title={`${info.title} — ${info.label}`} aria-label={compact ? info.label : undefined} data-place-switch={only}
         onClick={toggle}>
-        <span className="ms">{places.icon}</span>
-        <span className="nav-item__label">{places.title}</span>
+        <span className="ms">{info.icon}</span>
+        <span className="nav-item__label">{info.title}</span>
         <span className="ms place-switch__chev">unfold_more</span>
       </button>
       {open && pos && (
-        <div className="place-menu popover" role="dialog" aria-label={t("nav.switch_place")}
+        <div className="place-menu popover" role="dialog" aria-label={info.label}
           style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: `calc(100dvh - ${Math.round(pos.top)}px - 1rem)` }}>
-          <PlaceMenu places={places} onGo={() => setOpen(false)} autoFocus />
+          <PlaceMenu places={places} only={only} onGo={() => setOpen(false)} autoFocus />
         </div>
       )}
     </div>
@@ -176,8 +184,8 @@ function placeSections(places, store) {
     // «Продаж» — окремо від каталогу: товари в наявності плитками й чек (pages/products/Products.jsx, mode="sale")
     { key: "sale", to: `${base}/sale`, icon: "point_of_sale", label: t("nav.sale"), short: t("nav.sale"), show: can.sell },
     { key: "products", to: `${base}/products`, icon: "inventory_2", label: t("nav.products"), short: t("nav.products_short"), show: can.products !== false },
-    { key: "orders", to: `${base}/orders`, icon: "shopping_cart_checkout", label: t("nav.orders"), show: can.orders, count: store.orders_new },
-    { key: "stock", to: `${base}/stock`, icon: "inventory", label: t("nav.stock"), show: can.stock_docs },
+    { key: "orders", to: `${base}/orders`, icon: "shopping_cart_checkout", label: t("nav.orders"), show: can.orders, count: store.orders_new, countTitle: t("nav.orders_new") },
+    { key: "stock", to: `${base}/stock`, icon: "inventory", label: t("nav.stock"), show: can.stock_docs, count: store.stock_waiting, countTitle: t("nav.stock_waiting") },
     { key: "customers", to: `${base}/customers`, icon: "group", label: t("nav.customers"), show: can.customers },
     { key: "reports", to: `${base}/reports`, icon: "receipt_long", label: t("nav.reports"), show: can.reports || can.returns },
   ].filter((x) => x.show);
@@ -203,16 +211,17 @@ function Tile({ to, icon, label, active, count, onClick, wide, full }) {
   return to ? <Link to={to} className={cls} aria-current={active ? "page" : undefined} onClick={onClick}>{body}</Link>
     : <button type="button" className={cls} onClick={onClick}>{body}</button>;
 }
-// Вибір місця в меню телефона: рядок «де ми зараз ▾»; розгорнуто — той самий список, що на ПК (Магазини / Склади, пошук)
-function PlacePicker({ places, open, onToggle, onGo }) {
+// Вибір місця в меню телефона: як на ПК — окремо «Магазин ▾» і під ним «Склад ▾»; розгорнуто — той самий список
+function PlacePicker({ places, only, open, onToggle, onGo }) {
+  const info = switchInfo(places, only);
   return (
     <div className="mnav-sheet__group">
-      <button type="button" className="mnav-sheet__item" aria-expanded={open} onClick={onToggle}>
-        <span className="ms">{places.icon}</span>
-        <span className="mnav-sheet__label">{places.title}<small>{places.sub}</small></span>
+      <button type="button" className={`mnav-sheet__item${info.idle ? " is-idle" : ""}`} aria-expanded={open} onClick={onToggle} data-place-switch={only}>
+        <span className="ms">{info.icon}</span>
+        <span className="mnav-sheet__label">{info.title}<small>{t(only === "whs" ? "nav.place_wh" : "nav.place_store")}</small></span>
         <span className="ms mnav-sheet__chev">{open ? "expand_less" : "expand_more"}</span>
       </button>
-      {open && <div className="place-menu place-menu--inline"><PlaceMenu places={places} onGo={onGo} /></div>}
+      {open && <div className="place-menu place-menu--inline"><PlaceMenu places={places} only={only} onGo={onGo} /></div>}
     </div>
   );
 }
@@ -221,7 +230,7 @@ export function MobileNav({ store, stores, warehouses }) {
   const { openModal } = useApp();
   const loc = useLocation();
   const [open, setOpen] = useState(false);
-  const [pick, setPick] = useState(null);           // список місць розгорнуто: true / false (null — як заведено, див. shown)
+  const [pick, setPick] = useState(null);           // який список розгорнуто: "shops" / "whs" / "" (null — як заведено, див. shown)
   useEffect(() => {
     const on = () => { setPick(null); setOpen(true); };
     window.addEventListener(SECTIONS_EVENT, on);
@@ -233,14 +242,16 @@ export function MobileNav({ store, stores, warehouses }) {
   const close = () => setOpen(false);
   // плитки — розділи відкритого місця; магазини й склади — в одному пункті вибору місця вгорі
   const tiles = placeSections(places, store).map((x) => ({ ...x, label: x.short || x.label, on: path === x.to }));
-  // за замовчуванням список місць відкритий на сторінках-переліках («Магазини» / «Склади») і коли місце не обрано
-  const shown = pick ?? (path === "/stores" || path === "/warehouses" || (!places.cur && !places.curWh));
+  // за замовчуванням відкритий список на сторінках-переліках («Магазини» / «Склади») і коли місце не обрано
+  const shown = pick ?? (path === "/warehouses" ? "whs" : path === "/stores" || (!places.cur && !places.curWh) ? "shops" : "");
+  const toggle = (only) => () => setPick(shown === only ? "" : only);
   const go = (fn) => () => { close(); fn(); };
   const pq = usePrintQueue();
   return (
     <Modal open={open} onClose={close} className="modal--sheet mnav-sheet" title={t("nav.menu")}>
       <SubChip />
-      <PlacePicker places={places} open={shown} onToggle={() => setPick(!shown)} onGo={close} />
+      <PlacePicker places={places} only="shops" open={shown === "shops"} onToggle={toggle("shops")} onGo={close} />
+      {places.hasWh && <PlacePicker places={places} only="whs" open={shown === "whs"} onToggle={toggle("whs")} onGo={close} />}
       {tiles.length > 0 && (
         <div className="nav-tiles">
           {tiles.map((x) => <Tile key={x.key} to={x.to} icon={x.icon} label={x.label} active={x.on} count={x.count} onClick={close} />)}
@@ -281,14 +292,16 @@ export function Sidebar({ store, stores, warehouses }) {
       </div>
       {/* розгорнута панель на ПК — картка-перемикач і розділи; згорнута панель і планшет — значок-перемикач і розділи значками */}
       <div className="sidebar__tree sidebar__places">
-        <PlaceSwitch places={places} />
+        <PlaceSwitch places={places} only="shops" />
+        {places.hasWh && <PlaceSwitch places={places} only="whs" />}
         <nav className="sidebar__sections" aria-label={places.title}>
-          {sections.map((x) => <NavItem key={x.key} to={x.to} end={x.end} icon={x.icon} label={x.label} count={x.count} countTitle={t("nav.orders_new")} />)}
+          {sections.map((x) => <NavItem key={x.key} to={x.to} end={x.end} icon={x.icon} label={x.label} count={x.count} countTitle={x.countTitle} />)}
         </nav>
       </div>
       <nav className="sidebar__nav sidebar__nav--compact">
-        <PlaceSwitch places={places} compact />
-        {sections.map((x) => <NavItem key={x.key} to={x.to} end={x.end} icon={x.icon} label={x.label} count={x.count} countTitle={t("nav.orders_new")} />)}
+        <PlaceSwitch places={places} only="shops" compact />
+        {places.hasWh && <PlaceSwitch places={places} only="whs" compact />}
+        {sections.map((x) => <NavItem key={x.key} to={x.to} end={x.end} icon={x.icon} label={x.label} count={x.count} countTitle={x.countTitle} />)}
       </nav>
       <div className="sidebar__footer">
         {/* програма для ПК без зв'язку — значок тут, а не повідомлення поверх сторінки */}

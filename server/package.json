@@ -14,7 +14,7 @@
     "grant-lifetime": "node src/cli.js grant-lifetime",
     "revoke-lifetime": "node src/cli.js revoke-lifetime",
     "billing-renew": "node src/cli.js billing-renew",
-    "test": "node --test test/smoke.test.js test/offline.test.js test/migrate.test.js test/prom.test.js test/np.test.js test/rozetka.test.js test/prom-export.test.js test/print.test.js test/fonts.test.js test/billing.test.js test/orders-live.test.js test/return-term.test.js test/stock-drafts.test.js"
+    "test": "node --test test/smoke.test.js test/offline.test.js test/migrate.test.js test/prom.test.js test/np.test.js test/rozetka.test.js test/prom-export.test.js test/print.test.js test/fonts.test.js test/billing.test.js test/orders-live.test.js test/return-term.test.js test/stock-drafts.test.js test/transfers.test.js"
   },
   "dependencies": {
     "@e965/xlsx": "0.20.3",

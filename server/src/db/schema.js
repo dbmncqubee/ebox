@@ -216,6 +216,14 @@ T.stock_documents = (t) => {
   t.string("kind", 12).notNullable();                    // income | transfer | writeoff | inventory
   t.integer("to_warehouse_id").unsigned().nullable();      // переміщення: куди (звідки — warehouse_id)
   t.string("to_warehouse_name", 120).notNullable().defaultTo("");
+  // переміщення — у два кроки: requested (запит) → transit (відправлено, у дорозі) → received (прийнято); rejected / canceled.
+  // Порожньо — документ проведено одразу (решта видів і давні переміщення)
+  t.string("status", 12).notNullable().defaultTo("");
+  dt(t, "sent_at").nullable();
+  t.string("sent_by", 120).notNullable().defaultTo("");
+  dt(t, "received_at").nullable();
+  t.string("received_by", 120).notNullable().defaultTo("");
+  t.string("reply", 255).notNullable().defaultTo("");      // причина відхилення / скасування
   t.integer("number").unsigned().notNullable();
   t.integer("supplier_id").unsigned().nullable().references("suppliers.id").onDelete("SET NULL");
   t.string("supplier_name", 120).notNullable().defaultTo("");
@@ -279,6 +287,8 @@ T.stock_document_lines = (t) => {
   t.decimal("after", 14, 3).notNullable().defaultTo(0);
   t.decimal("to_before", 14, 3).nullable();                // переміщення: залишок на складі «куди» до й після
   t.decimal("to_after", 14, 3).nullable();
+  t.decimal("req_qty", 14, 3).nullable();                 // переміщення за запитом: скільки просили
+  t.decimal("got_qty", 14, 3).nullable();                 // скільки прийняли (менше відправленого — нестача)
   t.decimal("buy_price", 14, 2).nullable();
   t.string("buy_currency", 3).nullable();
   t.decimal("sale_price", 14, 2).nullable();

@@ -59,6 +59,8 @@
   .place-switch__btn { @apply w-full gap-x-3; & .nav-item__label { @apply min-w-0 flex-1 truncate text-left whitespace-nowrap; } }
   .nav-item.place-switch__btn.is-open { @apply bg-gray-900/[0.06] text-gray-900 dark:bg-white/5 dark:text-white; }
   .place-switch__chev.ms { @apply ico shrink-0; }
+  /* вибір магазину й вибір складу — дві кнопки; та, що не про поточне місце, — приглушена (назва виду замість назви місця) */
+  .place-switch__btn.is-idle { & .nav-item__label, & > .ms:first-child { @apply fg-muted; } }
   .place-switch--compact .place-switch__btn { @apply size-12 justify-center gap-0 p-0; & .nav-item__label, & .place-switch__chev { @apply hidden; } }
   .place-menu { @apply flex min-h-0 flex-col gap-1; }
   .place-menu.popover { @apply fixed z-50 w-80 gap-0 p-0;

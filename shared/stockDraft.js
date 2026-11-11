@@ -14,7 +14,8 @@
 //   resolve {conflict, pick} — вибір у розбіжності після роботи без зв'язку (pick: a | b | both)
 
 export const QTY_OPS = new Set(["add", "set", "del"]);
-export const HEAD_KEYS = ["date", "time", "wh", "to", "supplier", "comment", "scope", "blind"];   // to — переміщення: склад «куди»   // scope — категорія інвентаризації, blind — «наосліп»
+// to — переміщення: склад «куди»; req — «1»: запит товару (склад «звідки» відправить сам); scope — категорія інвентаризації, blind — «наосліп»
+export const HEAD_KEYS = ["date", "time", "wh", "to", "req", "supplier", "comment", "scope", "blind"];
 const PRICE_KEYS = ["buy", "buyCur", "sale", "saleCur"];
 
 export const num = (v) => { const n = Number(String(v ?? "").trim().replace(",", ".")); return Number.isFinite(n) ? n : 0; };

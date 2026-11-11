@@ -14,7 +14,7 @@ import variants from "./variants.js";
 import sales from "./sales.js";
 import suppliers from "./suppliers.js";
 import categories from "./categories.js";
-import stock from "./stock.js";
+import stock, { transfersWaiting } from "./stock.js";
 import stockDrafts from "./stockDrafts.js";
 import customers, { bonusSettings } from "./customers.js";
 import warehouses from "./warehouses.js";
@@ -217,8 +217,10 @@ get("/:storeId/ctx", async (req, res) => {
   }
   // замовлення з майданчиків, що чекають на магазин (лічильник у меню)
   const ordersNew = can.orders ? Number((await db("orders").where({ store_id: store.id, status: "new" }).count({ n: "id" }).first()).n) : 0;
+  // переміщення, що чекають на людину (прийняти / відправити за запитом) — лічильник біля «Запаси»
+  const stockWaiting = can.stock_docs ? await transfersWaiting(store, user) : 0;
   res.json({
-    ok: true, orders_new: ordersNew,
+    ok: true, orders_new: ordersNew, stock_waiting: stockWaiting,
     store: { id: store.id, name: store.name, address: store.address, owner_id: store.owner_id, rate: store.rate.toFixed(4),
       usd_rate_mode: store.usd_rate_mode, usd_rate_manual: store.usd_rate_manual ? num(store.usd_rate_manual) : "", scale_on: bool(store.scale_on), scale: scaleCfg(store),
       sell_negative: bool(store.sell_negative),

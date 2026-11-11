@@ -28,21 +28,25 @@ const pad = (n) => String(n).padStart(2, "0");
 export const nowParts = () => { const d = new Date(); return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }; };
 export const initOf = (p) => ({ buy: p.buy ? p.buy.price : "", buyCur: p.buy ? p.buy.currency : "UAH", sale: p.sale ? p.sale.price : "", saleCur: p.sale ? p.sale.currency : "UAH" });
 
-export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, onSaved, onMoved }) {
+export function DocEditor({ open, kind, request = false, data, ctx, storeId, uid, tick, onClose, onSaved, onMoved }) {
   const { toast, confirm, closeConfirm } = useApp();
   const seeCost = data.see_cost, canPrice = !!ctx.can.product_edit;
   const rate = parseFloat(data.rate) || 0;
   const income = kind === "income", writeoff = kind === "writeoff", inventory = kind === "inventory", transfer = kind === "transfer";
   const canSup = !!(ctx.can.product_add || ctx.can.product_edit);
-  // переміщення: звідки — перший склад, куди — другий (змінити можна в шапці)
+  // переміщення: відправити — звідки свій склад, куди — інший; запит — куди свій склад, звідки — інший (змінити можна в шапці)
   const targets = data.targets || data.warehouses;
   const head0 = useMemo(() => {
-    const wh = String(data.warehouses[0]?.id || "");
-    return { wh, ...(kind === "transfer" ? { to: String(targets.find((w) => String(w.id) !== wh)?.id || "") } : {}) };
-  }, [data.warehouses, kind]); // eslint-disable-line react-hooks/exhaustive-deps
+    const mine = String(data.warehouses[0]?.id || "");
+    const other = String(targets.find((w) => String(w.id) !== mine)?.id || "");
+    if (kind !== "transfer") return { wh: mine };
+    return request ? { wh: other, to: mine, req: "1" } : { wh: mine, to: other };
+  }, [data.warehouses, kind, request]); // eslint-disable-line react-hooks/exhaustive-deps
   const d = useDraft({ storeId, kind, uid, open, tick, head0, onMoved, onError: (e) => e && toast(e, "error") });
   const { view, items, server } = d;
   const head = view.head, now = nowParts();
+  const isReq = transfer && head.req === "1";        // запит товару: склад «звідки» відправить сам
+  const docKind = isReq ? "request" : kind;           // тексти вікна: «Запит товару» / «Нове переміщення» …
   const blind = inventory && head.blind === "1";      // інвентаризація «наосліп»: облік не видно, доки рахують
   const closed = !!server && server.status !== "open";
   // без зв'язку: у браузері — запити не дійшли; у програмі для ПК — відповіла сама програма (останній відомий стан)
@@ -120,12 +124,12 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
     : t("sd.new_hint");
   return (
     <>
-      <Modal open={open} onClose={() => onClose()} id="doc-modal" className="modal--doc" title={t((server ? "sd.title_" : "doc.new_") + kind)} sub={sub}
+      <Modal open={open} onClose={() => onClose()} id="doc-modal" className="modal--doc" title={t((server ? "sd.title_" : "doc.new_") + docKind)} sub={sub}
         footer={<>
           {server && !closed && <button type="button" className="btn btn--ghost doc-drop" onClick={drop}><span className="ms">delete</span>{t("doc.draft_drop")}</button>}
           {closed ? <button type="button" className="btn" onClick={() => onClose()}>{t("sd.close")}</button>
             : <button type="button" className="btn btn--primary" disabled={busy || !rows.length || view.conflicts.length > 0} onClick={submit}>
-              <span className="ms">check_circle</span>{t("doc.post_" + kind)}</button>}
+              <span className="ms">check_circle</span>{t("doc.post_" + docKind)}</button>}
         </>}>
         <div className="modal__body" ref={box}>
           {(away || d.pending > 0) && (
@@ -142,7 +146,7 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
             <p className="note note--amber" data-doc-note><span className="ms">history</span>
               <span>{t(view.note.after === "posted" ? "sd.note_after_posted" : "sd.note_after_dropped", { by: view.note.by || "—", number: view.note.number || "—", who: view.note.who || "—" })}</span></p>
           )}
-          <h3 className="section-title">{t("doc.head_" + kind)}</h3>
+          <h3 className="section-title">{t("doc.head_" + docKind)}</h3>
           <fieldset className="doc-head" disabled={closed}>
             <div className={`field doc-head__date${errors.date ? " field--invalid" : ""}`}>
               <label className="field__label" htmlFor="doc-date">{t("doc.date")}</label>
@@ -158,19 +162,17 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
             {(data.warehouses.length > 1 || transfer) && (
               <div className="doc-head__pick">
                 {/* склад — лише в порожньому документі: від нього залежать залишки в усіх рядках */}
-                <SelectField label={t("doc.place_" + kind)} value={head.wh} onChange={setH("wh")} disabled={closed || rows.length > 0}
+                <SelectField label={t(transfer ? "doc.place_from" : "doc.place_" + kind)} value={head.wh} onChange={setH("wh")} disabled={closed || rows.length > 0}
                   hint={rows.length > 0 ? t("sd.wh_locked") : undefined}
-                  options={data.warehouses.map((w) => ({ value: String(w.id), label: w.name, icon: w.is_store ? "storefront" : "warehouse",
-                    sub: t(w.is_store ? "doc.place_store" : "doc.place_wh") }))} />
+                  options={(isReq ? targets.filter((w) => String(w.id) !== String(head.to)) : data.warehouses).map((w) => ({ value: String(w.id), label: w.name, icon: w.is_store ? "storefront" : "warehouse", sub: t(w.is_store ? "doc.place_store" : "doc.place_wh") }))} />
               </div>
             )}
             {transfer && (
               <div className="doc-head__pick">
-                {/* куди — будь-який інший склад магазину; змінити можна й коли товари вже додано */}
+                {/* куди — інший склад мережі (запит — свій склад); змінити можна й коли товари вже додано */}
                 <SelectField label={t("doc.place_to")} value={head.to === head.wh ? "" : head.to || ""} onChange={setH("to")} disabled={closed}
                   error={errors.to?.[0]}
-                  options={targets.filter((w) => String(w.id) !== String(head.wh)).map((w) => ({ value: String(w.id), label: w.name,
-                    icon: w.is_store ? "storefront" : "warehouse", sub: t(w.is_store ? "doc.place_store" : "doc.place_wh") }))} />
+                  options={(isReq ? data.warehouses : targets).filter((w) => String(w.id) !== String(head.wh)).map((w) => ({ value: String(w.id), label: w.name, icon: w.is_store ? "storefront" : "warehouse", sub: t(w.is_store ? "doc.place_store" : "doc.place_wh") }))} />
               </div>
             )}
             {income && sup.list && (

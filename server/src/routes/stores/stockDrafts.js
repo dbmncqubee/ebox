@@ -231,7 +231,7 @@ export async function postDraft(store, user, uid, { version = null, offline = fa
   const claimed = await db("stock_drafts").where({ id: d.id, status: "open", version: d.version }).update({ status: "posting" });
   if (!claimed) return { error: t("sd.err_changed"), changed: true, draft: await db("stock_drafts").where({ id: d.id }).first() };
   const h = st.head;
-  const body = { kind: d.kind, warehouse_id: h.wh, to_warehouse_id: h.to || null, supplier_id: h.supplier || null, comment: h.comment, date: h.date || undefined, time: h.date ? h.time || undefined : undefined,
+  const body = { kind: d.kind, warehouse_id: h.wh, to_warehouse_id: h.to || null, request: h.req === "1", supplier_id: h.supplier || null, comment: h.comment, date: h.date || undefined, time: h.date ? h.time || undefined : undefined,
     lines: [...st.lines.map((l) => ({ id: l.id, qty: l.qty, buy_price: l.buy, buy_currency: l.buyCur, sale_price: l.sale, sale_currency: l.saleCur })),
       ...zero.map((id) => ({ id, qty: "0" }))] };
   let r;
