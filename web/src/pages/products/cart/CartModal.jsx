@@ -424,7 +424,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
       <WeightModal target={weigh && catalog.get(weigh.id) ? { p: catalog.get(weigh.id), qty: weigh.key ? lines.find((l) => lineKey(l) === weigh.key)?.qty : null } : null}
         onClose={() => setWeigh(null)} onDone={onWeighed} />
       <Modal inline={inline} open={inline || (open && !hold)} onClose={onClose} id="cart-modal" className={`modal--cart cart${inline ? " cart--inline" : ""}`} footer={narrow && lines.length > 0 ? payBtn : null} footerClass="cart__dock"
-        title={!inline ? <>{t("cart.title")} <span className="chip nums">{lines.length}</span></> : <>
+        title={!inline ? t("cart.title") : <>
           <DeskMenu list={desks.list.map((d) => ({ n: d.n, count: deskCount(d) }))} active={active} busy={busy}
             onPick={goDesk} onAdd={addDesk} canAdd={desks.list.length < MAX_DESKS}
             onDrop={(n, cnt) => (cnt ? confirm({ title: t("desk.remove"), text: t("desk.remove_full", { n, count: cnt }), okLabel: t("desk.remove"), icon: "delete",
@@ -576,13 +576,12 @@ function DeskMenu({ list, active, busy, canAdd, onPick, onAdd, onDrop }) {
     document.addEventListener("pointerdown", out); document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("pointerdown", out); document.removeEventListener("keydown", esc); };
   }, [open]);
-  const cur = list.find((d) => d.n === active);
   const many = list.length > 1;
   return (
     <span className="desk-pick" ref={box}>
       <button type="button" className={`btn desk-pick__btn${open ? " is-open" : ""}`} aria-haspopup="menu" aria-expanded={open} disabled={busy}
         title={t("desk.pick")} onClick={() => setOpen(!open)}>
-        <span className="ms">shopping_cart</span>{t("desk.word")} {active}<span className="chip nums">{cur?.count || 0}</span>
+        <span className="ms">shopping_cart</span>{t("desk.word")} {active}
         <span className="ms desk-pick__chev">unfold_more</span>
       </button>
       {open && (
