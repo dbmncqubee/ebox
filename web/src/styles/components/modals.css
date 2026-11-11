@@ -13,7 +13,7 @@
   .modal--sm { @apply max-w-sm; }
   .modal--wide { @apply max-w-2xl; }
   .modal--xl { @apply max-w-5xl; }
-  /* Синхронізація з сервером (desktop/OfflineNotice.jsx): широке, сталої висоти — вкладки «У черзі» / «Синхронізовано» не стрибають */
+  /* Синхронізація з сервером (desktop/OfflineNotice.jsx) і «Черга друку»: широке, сталої висоти — вкладки не стрибають */
   .modal--journal { @apply max-w-3xl; & > .modal__panel { @apply h-[min(--spacing(180),calc(100dvh-2rem))]; } }
   .oj-tabs { @apply grid w-full shrink-0; grid-auto-columns: minmax(0, 1fr); }
   /* вкладки вгорі вікна («У черзі / Синхронізовано», «Черга друку») не їдуть зі списком: прилипають під шапкою.

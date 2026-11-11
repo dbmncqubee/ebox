@@ -128,7 +128,7 @@ export function PrintQueue() {
   const shown = host ? tab || (data.till.length || !data.mine.length ? "till" : "mine") : "mine";
   const list = data ? (shown === "till" ? data.till : data.mine) : null;
   return (
-    <Modal open={open} onClose={() => setOpen(false)} id="print-queue-modal" title={t("pq.title")}
+    <Modal open={open} onClose={() => setOpen(false)} id="print-queue-modal" className="modal--journal" title={t("pq.title")}
       sub={t(shown === "till" ? "pq.sub_till" : "pq.sub_mine")}>
       {host && (
         <Segmented name="pq-tab" className="oj-tabs" ariaLabel={t("pq.title")} value={shown} onChange={setTab} options={[
