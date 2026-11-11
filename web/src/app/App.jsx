@@ -107,6 +107,7 @@ export default function App() {
           <Route path="/warehouses" element={<Warehouses />} />
           <Route path="/warehouses/:whId" element={<WarehouseLayout />}>
             <Route index element={<Products />} />
+            <Route path="stock" element={<Stock />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

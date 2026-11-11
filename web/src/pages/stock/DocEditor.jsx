@@ -35,8 +35,11 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
   const income = kind === "income", writeoff = kind === "writeoff", inventory = kind === "inventory", transfer = kind === "transfer";
   const canSup = !!(ctx.can.product_add || ctx.can.product_edit);
   // переміщення: звідки — перший склад, куди — другий (змінити можна в шапці)
-  const head0 = useMemo(() => ({ wh: String(data.warehouses[0]?.id || ""), ...(kind === "transfer" ? { to: String(data.warehouses[1]?.id || "") } : {}) }),
-    [data.warehouses, kind]);
+  const targets = data.targets || data.warehouses;
+  const head0 = useMemo(() => {
+    const wh = String(data.warehouses[0]?.id || "");
+    return { wh, ...(kind === "transfer" ? { to: String(targets.find((w) => String(w.id) !== wh)?.id || "") } : {}) };
+  }, [data.warehouses, kind]); // eslint-disable-line react-hooks/exhaustive-deps
   const d = useDraft({ storeId, kind, uid, open, tick, head0, onMoved, onError: (e) => e && toast(e, "error") });
   const { view, items, server } = d;
   const head = view.head, now = nowParts();
@@ -166,8 +169,8 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
                 {/* куди — будь-який інший склад магазину; змінити можна й коли товари вже додано */}
                 <SelectField label={t("doc.place_to")} value={head.to === head.wh ? "" : head.to || ""} onChange={setH("to")} disabled={closed}
                   error={errors.to?.[0]}
-                  options={data.warehouses.filter((w) => String(w.id) !== String(head.wh)).map((w) => ({ value: String(w.id), label: w.name,
-                    icon: w.is_store ? "storefront" : "warehouse", sub: t(w.is_store ? "doc.place_store" : "doc.place_wh") }))} />
+                  options={targets.filter((w) => String(w.id) !== String(head.wh)).map((w) => ({ value: String(w.id), label: w.name,
+                    icon: w.is_store ? "storefront" : "warehouse", sub: w.is_store ? w.stores || t("doc.place_store") : t("doc.place_wh") }))} />
               </div>
             )}
             {income && sup.list && (

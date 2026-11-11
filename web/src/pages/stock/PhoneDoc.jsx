@@ -33,8 +33,11 @@ export function PhoneDoc({ open, kind, data, ctx, storeId, uid, tick, onClose, o
   const { toast, confirm, closeConfirm } = useApp();
   const seeCost = data.see_cost, canPrice = !!ctx.can.product_edit;
   const income = kind === "income", writeoff = kind === "writeoff", inventory = kind === "inventory", transfer = kind === "transfer";
-  const head0 = useMemo(() => ({ wh: String(data.warehouses[0]?.id || ""), ...(kind === "transfer" ? { to: String(data.warehouses[1]?.id || "") } : {}) }),
-    [data.warehouses, kind]);
+  const targets = data.targets || data.warehouses;
+  const head0 = useMemo(() => {
+    const wh = String(data.warehouses[0]?.id || "");
+    return { wh, ...(kind === "transfer" ? { to: String(targets.find((w) => String(w.id) !== wh)?.id || "") } : {}) };
+  }, [data.warehouses, kind]); // eslint-disable-line react-hooks/exhaustive-deps
   const d = useDraft({ storeId, kind, uid, open, tick, head0, onMoved, onError: (e) => e && toast(e, "error") });
   const { view, items, server } = d;
   const head = view.head;
@@ -171,7 +174,7 @@ export function PhoneDoc({ open, kind, data, ctx, storeId, uid, tick, onClose, o
   useEffect(() => { if (open && income) sup.load(); }, [open, income, storeId]); // eslint-disable-line
   const supName = sup.list?.find((s) => String(s.id) === String(head.supplier))?.name || "";
   const wh = data.warehouses.find((w) => String(w.id) === String(head.wh));
-  const whTo = transfer ? data.warehouses.find((w) => String(w.id) === String(head.to) && String(w.id) !== String(head.wh)) : null;
+  const whTo = transfer ? targets.find((w) => String(w.id) === String(head.to) && String(w.id) !== String(head.wh)) : null;
   const title = t("doc.tab_" + kind) + (income && supName ? ` · ${supName}` : "");
   const conflicts = view.conflicts;
   const counted = inventory ? (unc ? unc.counted : view.lines.length) : 0;
@@ -485,7 +488,7 @@ function HeadSheet({ start, kind, head, data, storeId, sup, recent, focus, serve
           <div>
             <span className="field__label">{t("doc.place_to")}</span>
             <div className="pdoc-chips-wrap">
-              {data.warehouses.filter((w) => String(w.id) !== String(h.wh)).map((w) => {
+              {(data.targets || data.warehouses).filter((w) => String(w.id) !== String(h.wh)).map((w) => {
                 const on = String(h.to) === String(w.id);
                 return (
                   <button key={w.id} type="button" className={`pdoc-chip${on ? " is-on" : ""}`} onClick={() => set("to")(String(w.id))}>

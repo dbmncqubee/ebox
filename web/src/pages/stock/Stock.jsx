@@ -25,7 +25,7 @@ const KINDS = [["income", "add_box"], ["transfer", "swap_horiz"], ["writeoff", "
 const PREVIEW = 3;
 
 export default function Stock() {
-  const { ctx, storeId } = useStore();
+  const { ctx, storeId, wh: whInfo } = useStore();       // whInfo — сторінка складу мережі (/warehouses/:id/stock)
   const { toast, confirm, closeConfirm } = useApp();
   const [params, setParams] = useSearchParams();
   const kind = KINDS.some(([k]) => k === params.get("tab")) ? params.get("tab") : "income";
@@ -35,11 +35,12 @@ export default function Stock() {
   const [drafts, setDrafts] = useState(null);       // незавершені документи цього виду (останній відомий стан)
   const [tick, setTick] = useState(0);              // зміна в незавершених документах (довгий запит)
   const [q, setQ] = useState("");                   // пошук у журналі
-  useTitle(t("doc.title"), ctx.store.name);
+  const place = whInfo ? whInfo.name : ctx.store.name;
+  useTitle(t("doc.title"), place);
   const phone = usePhone();          // телефон: документ — PhoneDoc (скан під пальцем), «Новий …» — внизу над панеллю розділів
 
   const load = async () => {
-    const d = await api.get(api.url(`/api/stores/${storeId}/stock`, { kind }));
+    const d = await api.get(api.url(`/api/stores/${storeId}/stock`, { kind, wh: whInfo?.id }));
     if (d.ok) setData(d); else toast(d.error, "error");
   };
   const loadDrafts = async () => {
@@ -90,9 +91,11 @@ export default function Stock() {
   const icon = KINDS.find(([k]) => k === kind)[1];
   const manyWh = (data?.warehouses.length || 0) > 1;
   const transfer = kind === "transfer";
-  const needTwo = transfer && !!data && !manyWh;              // переміщення — лише коли складів щонайменше два
+  const needTwo = transfer && !!data && (data.targets?.length || 0) < 2;   // переміщення — лише коли складів щонайменше два
   const canNew = !!data?.can[kind] && !needTwo;
-  const list = drafts?.kind === kind ? drafts.list : [];
+  // незавершені — лише ті, що ведуться з цього місця (склади магазину чи цей склад)
+  const here = new Set((data?.warehouses || []).map((w) => String(w.id)));
+  const list = (drafts?.kind === kind ? drafts.list : []).filter((d) => !data || !d.state?.head?.wh || here.has(String(d.state.head.wh)));
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const docs = !data ? [] : !words.length ? data.docs : data.docs.filter((d) => {
     const hay = [d.number, d.date, d.clock, d.supplier, d.comment, d.author, d.warehouse, d.to_warehouse].join(" ").toLowerCase();
@@ -100,7 +103,7 @@ export default function Stock() {
   });
   return (
     <>
-      <Toolbar title={t("doc.title")} sub={ctx.store.name}>
+      <Toolbar title={t("doc.title")} sub={place}>
         {/* як панель товарів: «Новий …» ліворуч, пошук по центру; телефон — зелений «+» у шапці, пошук рядком нижче */}
         <div className="ptoolbar">
           {canNew ? (

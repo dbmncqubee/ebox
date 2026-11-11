@@ -18,16 +18,25 @@ const sign = (d) => (d.isZero() ? 0 : d.gt(0) ? 1 : -1);
 
 function docJson(store, d, extra = {}) {
   return { id: d.id, kind: d.kind, number: d.number, time: kyiv(d.created_at), date: kyiv(d.created_at, "%d.%m.%Y"), clock: kyiv(d.created_at, "%H:%M"),
-    warehouse: d.warehouse_name, to_warehouse: d.to_warehouse_name || "", is_store: !!store.netWarehouses.find((w) => w.id === d.warehouse_id)?.is_store, supplier: d.supplier_name, comment: d.comment, author: d.author,
+    warehouse: d.warehouse_name, to_warehouse: d.to_warehouse_name || "", to_is_store: !!store.netWarehouses.find((w) => w.id === d.to_warehouse_id)?.is_store, is_store: !!store.netWarehouses.find((w) => w.id === d.warehouse_id)?.is_store, supplier: d.supplier_name, comment: d.comment, author: d.author,
     total: formatMoney(D(d.total)), total_sign: sign(D(d.total)), ...extra };
 }
 
-// Журнал одного виду документів
+// Журнал одного виду документів. Магазин — документи магазину й його складів (і переміщення, що прийшли на них);
+// ?wh= — сторінка складу мережі (/warehouses/:id/stock): документи цього складу, хоч би через який магазин їх провели
 get("/stock", async (req, res) => {
   const user = requireUser(req);
   const store = await getStore(req, { perm: "stock_docs" });
   const kind = KINDS.includes(req.query.kind) ? req.query.kind : "income";
-  const docs = await db("stock_documents").where({ store_id: store.id, kind }).orderBy("created_at", "desc").orderBy("id", "desc").limit(500);
+  const whQ = req.query.wh ? store.netWarehouses.find((w) => w.id === Number(req.query.wh)) : null;
+  if (req.query.wh && !whQ) fail(404, t("err.bad_request"));
+  const mine = whQ ? [whQ.id] : store.warehouseIds;
+  const docs = await db("stock_documents").where({ network_id: store.network_id, kind })
+    .where((q) => {
+      if (!whQ) q.where("store_id", store.id);
+      q.orWhereIn("warehouse_id", mine.length ? mine : [0]).orWhereIn("to_warehouse_id", mine.length ? mine : [0]);
+    })
+    .orderBy("created_at", "desc").orderBy("id", "desc").limit(500);
   const counts = new Map((docs.length ? await db("stock_document_lines").whereIn("doc_id", docs.map((d) => d.id)).select("doc_id").count({ n: "id" }).groupBy("doc_id") : [])
     .map((r) => [r.doc_id, Number(r.n)]));
   // постачальники останніх приходів — для вибору одним дотиком на телефоні
@@ -36,7 +45,9 @@ get("/stock", async (req, res) => {
   res.json({
     ok: true, kind, recent_suppliers: recentSup, docs: docs.map((d) => docJson(store, d, { positions: counts.get(d.id) || 0 })),
     can: Object.fromEntries(KINDS.map((k) => [k, store.can(user, PERM[k])])), see_cost: store.can(user, "see_cost"),
-    warehouses: store.warehouses.map((w) => ({ id: w.id, name: w.name, is_store: w.is_store })), rate: store.rate.toFixed(2),
+    // звідки: склади магазину (або лише цей склад); куди переміщувати — будь-який склад мережі (і склади інших магазинів)
+    warehouses: (whQ ? [whQ] : store.warehouses).map((w) => ({ id: w.id, name: w.name, is_store: w.is_store })), rate: store.rate.toFixed(2),
+    targets: store.netWarehouses.map((w) => ({ id: w.id, name: w.name, is_store: w.is_store, stores: store.whStoreNames(w) })),
   });
 });
 
@@ -80,9 +91,10 @@ export async function postStockDoc(store, user, body, { offline = false } = {}) 
   const kind = KINDS.includes(body.kind) ? body.kind : null;
   if (!kind) return { error: t("err.bad_request") };
   const seeCost = store.can(user, "see_cost"), canPrice = store.can(user, "product_edit");
-  const wh = store.warehouses.find((w) => String(w.id) === String(body.warehouse_id)) || store.primaryWarehouse;
+  // склад документа — склад магазину чи склад мережі (сторінка складу ходить через магазин тієї ж мережі)
+  const wh = store.netWarehouses.find((w) => String(w.id) === String(body.warehouse_id)) || store.primaryWarehouse;
   if (!wh) return { error: t("err.bad_request") };
-  const to = kind === "transfer" ? store.warehouses.find((w) => String(w.id) === String(body.to_warehouse_id)) || null : null;
+  const to = kind === "transfer" ? store.netWarehouses.find((w) => String(w.id) === String(body.to_warehouse_id)) || null : null;
   if (kind === "transfer" && (!to || to.id === wh.id)) return { errors: { to: [t("doc.err_to")] } };
   const comment = String(body.comment || "").trim().slice(0, 255);
   if (kind === "writeoff" && !comment) return { errors: { comment: [t("doc.err_reason")] } };

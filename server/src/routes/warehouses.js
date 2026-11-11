@@ -23,11 +23,13 @@ router.get("/", async (req, res) => {
     if (!store.can(user, "warehouses")) continue;
     let net = nets.get(store.network_id);
     if (!net) {
-      net = { id: store.network_id, name: store.network.name, via: store.id, manage_via: null,
+      net = { id: store.network_id, name: store.network.name, via: store.id, manage_via: null, stock: store.can(user, "stock_docs"),
         stores: store.netStores.map((s) => ({ id: s.id, name: s.name, address: s.address })) };
       nets.set(store.network_id, net);
     }
     if (!net.manage_via && store.can(user, "warehouse_manage")) net.manage_via = store.id;
+    // «Запаси» складу йдуть через той самий магазин-посередник — беремо такий, де є право на документи запасів
+    if (!net.stock && store.can(user, "stock_docs")) { net.via = store.id; net.stock = true; }
     const name = (sid) => store.netStores.find((s) => s.id === sid)?.name || "";
     for (const w of store.netWarehouses) {
       if (w.is_store || warehouses.has(w.id)) continue;
@@ -37,7 +39,7 @@ router.get("/", async (req, res) => {
   }
   const list = [...warehouses.values()].map((w) => {
     const net = nets.get(w.network_id);
-    return { ...w, network_name: net.name, via: net.via, manage_via: net.manage_via };
+    return { ...w, network_name: net.name, via: net.via, manage_via: net.manage_via, stock: !!net.stock };
   }).sort((a, b) => a.name.localeCompare(b.name, "uk", { numeric: true }));
   res.json({ ok: true, networks: [...nets.values()], warehouses: list });
 });

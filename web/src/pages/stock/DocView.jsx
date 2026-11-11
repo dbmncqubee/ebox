@@ -45,7 +45,7 @@ export function DocView({ id, storeId, onClose }) {
   const k = doc?.kind;
   const meta = doc ? [
     ["schedule", t("doc.col_date"), doc.time], ["person", t("doc.col_author"), doc.author || "—"], [doc.is_store ? "storefront" : "warehouse", t("doc.place_" + k), doc.warehouse ? `${doc.warehouse} · ${t(doc.is_store ? "doc.place_store" : "doc.place_wh")}` : "—"],
-    ...(k === "transfer" ? [["move_down", t("doc.place_to"), doc.to_warehouse || "—"]] : []),
+    ...(k === "transfer" ? [[doc.to_is_store ? "storefront" : "warehouse", t("doc.place_to"), doc.to_warehouse ? `${doc.to_warehouse} · ${t(doc.to_is_store ? "doc.place_store" : "doc.place_wh")}` : "—"]] : []),
     ...(k === "income" ? [["handshake", t("doc.supplier"), doc.supplier || "—"]] : []),
     ...(doc.comment ? [["notes", t(k === "writeoff" ? "doc.reason" : "doc.comment"), doc.comment]] : []),
   ] : [];
