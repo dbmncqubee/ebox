@@ -188,7 +188,8 @@ export function ProductModal({ open, mode, row, ctx, nextSku, nextPlu, wh, prese
           <div className="field">
             <span className="field__label">{t("recipe.kind")}</span>
             <Segmented name={`${id}-kind`} value={view} onChange={pickKind} className="segmented--wrap" ariaLabel={t("recipe.kind")}
-              options={KINDS.map(([value, icon, lab]) => ({ value, icon, label: t(lab) }))} />
+              // новий товар для складу (сторінка складу, документ запасів) — без «Послуги»: послуг на складі не буває
+              options={KINDS.filter(([k]) => !(wh && mode === "create" && k === "service")).map(([value, icon, lab]) => ({ value, icon, label: t(lab) }))} />
           </div>
           {/* артикул (штрихкод) і свій код товару (необов'язковий: таблиці, Prom і Rozetka) — поруч */}
           <div className="row">

@@ -126,10 +126,14 @@
   .dt-c > .price-input .price-input__field { @apply w-0 flex-1; }
   .dt-c > .combo { & .combo__input { @apply w-0 flex-1 pr-1; } & .cs-btn { @apply pr-2 pl-1 text-xs; } }
   .dt__row.is-error :is(.price-input, .combo) { @apply outline-red-400; }
-  /* кнопки рядка — праворуч в один ряд; тісно — менші */
+  /* кнопки рядка — праворуч в один ряд. Зліва клітинка без свого відступу: від поля / тексту попередньої колонки до кнопки —
+     той самий --pad, що й від кнопки до краю (інакше проміжок подвійний) */
   .dt-c--act { @apply flex justify-end; }
+  .dt__row:not(.dt__row--card) > .dt-c.dt-c--act { padding-left: 0; }
   /* «Дії» — точно над кнопками: ті самі відступи, що в клітинки кнопок */
-  .dt__head .dt-c--acthead { padding-left: 0.625rem; padding-right: var(--pad); }
+  .dt__head > .dt-c.dt-c--acthead { padding-left: 0; padding-right: var(--pad); }
+  /* кнопка в рядку — без власного фону; «Видалити» при наведенні лише червоніє значком */
+  .dt__row .icon-btn--danger:hover { @apply bg-transparent dark:bg-transparent; }
   .dt-c--wrap { grid-column: var(--dt-wrap) / -1; @apply -mt-2 justify-start pt-0 pl-[calc(var(--pad)-0.5rem)]; }
   .dt__row--wrap { grid-template-rows: auto auto; }
   .dt .act-btns { gap: 0.5rem; & .icon-btn { width: var(--dt-btn); height: var(--dt-btn); } }   /* 8px між цілями (Material) */

@@ -170,7 +170,7 @@ export function DocEditor({ open, kind, data, ctx, storeId, uid, tick, onClose, 
                 <SelectField label={t("doc.place_to")} value={head.to === head.wh ? "" : head.to || ""} onChange={setH("to")} disabled={closed}
                   error={errors.to?.[0]}
                   options={targets.filter((w) => String(w.id) !== String(head.wh)).map((w) => ({ value: String(w.id), label: w.name,
-                    icon: w.is_store ? "storefront" : "warehouse", sub: w.is_store ? w.stores || t("doc.place_store") : t("doc.place_wh") }))} />
+                    icon: w.is_store ? "storefront" : "warehouse", sub: t(w.is_store ? "doc.place_store" : "doc.place_wh") }))} />
               </div>
             )}
             {income && sup.list && (

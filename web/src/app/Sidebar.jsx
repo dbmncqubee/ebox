@@ -182,7 +182,8 @@ function placeSections(places, store) {
     { key: "reports", to: `${base}/reports`, icon: "receipt_long", label: t("nav.reports"), show: can.reports || can.returns },
   ].filter((x) => x.show);
   // склад: його товари й «Запаси» (прихід на склад, переміщення в магазини, списання, інвентаризація)
-  if (curWh) return [{ key: "wh", to: `/warehouses/${curWh.id}`, icon: "inventory_2", label: t("nav.products"), short: t("nav.products_short"), end: true },
+  // на складі послуг не буває — пункт так і зветься «Товари»
+  if (curWh) return [{ key: "wh", to: `/warehouses/${curWh.id}`, icon: "inventory_2", label: t("pkind.goods"), short: t("pkind.goods"), end: true },
     ...(curWh.stock ? [{ key: "wh-stock", to: `/warehouses/${curWh.id}/stock`, icon: "inventory", label: t("nav.stock") }] : [])];
   // місце не обрано — окремих кнопок «Магазини» / «Склади» немає: вибір лише через перемикач місця (PlaceSwitch / PlacePicker)
   return [];

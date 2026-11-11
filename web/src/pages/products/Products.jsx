@@ -287,8 +287,8 @@ export default function Products({ mode = "catalog" }) {
         {/* панель товарів — один рядок: «Додати товар» ліворуч, пошук посередині, праворуч каса (ПК) і кошик */}
         <div className="ptoolbar">
           {/* ліворуч: «Товари» — «Додати товар»; «Продаж» — зміна каси (відкрити / меню відкритої); телефон — зміна в смузі каси внизу */}
-          {canAdd && !sale ? <button type="button" className="btn btn--primary ptoolbar__add" data-modal-open="product-modal" title={t("product.add")}
-            onClick={() => setProductModal({ mode: "create" })}><span className="ms">add</span>{t("product.add")}</button>
+          {canAdd && !sale ? <button type="button" className="btn btn--primary ptoolbar__add" data-modal-open="product-modal" title={t(whParam ? "product.add_goods" : "product.add")}
+            onClick={() => setProductModal({ mode: "create" })}><span className="ms">add</span>{t(whParam ? "product.add_goods" : "product.add")}</button>
             : <span />}
           {/* пошук і поруч фільтри — одним блоком по центру панелі */}
           <div className="ptoolbar__search">
