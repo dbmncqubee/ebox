@@ -20,13 +20,13 @@
      картці: комп'ютер — до низу сторінки (.page-scroll нижче), телефон — заввишки з екран; на картки не розсипається. */
   /* Список, що гортається сам (таблиця, картки товарів): займає місце до низу сторінки, гортається в собі — шапка й
      панель над ним на місці, а смуга прокрутки — біля самого списку (не стрибає до краю сторінки, коли міняєте вигляд) */
-  :is(.dt, .product-scroll) {
+  .dt {
     @apply relative overflow-auto overscroll-contain;
     max-height: calc(100dvh - var(--toolbar-h, 4.5rem) - 5rem - env(safe-area-inset-bottom));
     @variant md { max-height: none; }
   }
   @variant md {
-    .page-scroll:has(> :is(.dt, .product-scroll)) { @apply flex flex-col; & > * { @apply shrink-0; } & > :is(.dt, .product-scroll) { @apply min-h-0 shrink; } }
+    .page-scroll:has(> .dt) { @apply flex flex-col; & > * { @apply shrink-0; } & > .dt { @apply min-h-0 shrink; } }
   }
   .dt__grid { @apply text-sm; }
   .dt__head, .dt__row { @apply grid items-center; grid-template-columns: var(--dt-cols); }
@@ -43,7 +43,7 @@
   .dt[data-scroll]:not(.dt--flat) { background-image: linear-gradient(var(--dt-line), var(--dt-line)); background-repeat: no-repeat; background-size: 100% 1px; background-position: 0 calc(var(--dt-head) - 1px); }
   .dt--nohead[data-scroll] { background-image: none; }
   /* прокрутка окремим шаром: браузер не перемальовує таблицю на кожен кадр */
-  .dt:not(.dt--flat), .product-scroll { will-change: scroll-position; }
+  .dt:not(.dt--flat) { will-change: scroll-position; }
   /* повзунка немає: шапка на всю ширину й сама малює рамку праворуч */
   .dt:not([data-scroll], .dt--flat) .dt__head { @apply rounded-tr-(--radius-card); box-shadow: inset 0 -1px 0 var(--dt-line), inset 0 1px 0 var(--dt-frame), inset 1px 0 0 var(--dt-frame), inset -1px 0 0 var(--dt-frame); }
   .dt__head[hidden] { @apply hidden; }

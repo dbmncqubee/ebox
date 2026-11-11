@@ -82,7 +82,7 @@
   .place-menu__list { @apply grid min-h-0 flex-1 content-start gap-1 overflow-y-auto overscroll-contain; }
   .place-menu__group { @apply px-3 pt-4 pb-1 eyebrow; }
   .place-menu__item {
-    @apply flex min-h-15 w-full items-center gap-3 rounded-xl px-3 py-1 text-left text-base font-medium fg hover-tint focus-visible:-outline-offset-2;
+    @apply flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-1 text-left text-base font-medium fg hover-tint focus-visible:-outline-offset-2;
     & > .ms:first-child { @apply shrink-0 text-2xl text-gray-400; }
     &.is-active { @apply nav-active; & > .ms:first-child { @apply fg-accent; } }
   }
@@ -109,10 +109,10 @@
   .profile-menu.popover { @apply fixed z-50 grid w-72 content-start gap-0 overflow-y-auto overscroll-contain p-0; max-height: calc(100dvh - 2rem); }
   .profile-menu__list { @apply grid gap-0 border-y edge; }
   .profile-menu__acc {
-    @apply flex h-16 w-full cursor-pointer items-center gap-x-3 rounded-none px-4 text-left hover-tint focus-visible:-outline-offset-2;
+    @apply flex h-12 w-full cursor-pointer items-center gap-x-3 rounded-none px-4 text-left hover-tint focus-visible:-outline-offset-2;
     &.is-current { @apply bg-gray-900/[0.04] dark:bg-white/[0.04]; }
   }
-  .profile-menu__ava { @apply size-8 text-xs; }
+  .profile-menu__ava { @apply size-7 text-[0.625rem]; }
   .profile-menu__text { @apply grid min-w-0 flex-1 leading-tight; & b { @apply truncate text-sm font-medium fg; } & small { @apply truncate text-xs fg-muted; } }
   .profile-menu__check { @apply ico shrink-0 fg-accent; }
 
@@ -348,20 +348,20 @@
   .shift-btn__chev { @apply ico -mr-1; }
   .shift-btn__menu { @apply absolute top-full right-0 z-50 mt-2 grid w-80; }
   /* шапка списку: стан зміни, хто й коли відкрив */
-  .shift-btn__head { @apply grid gap-0.5 border-b p-4 edge; & b { @apply text-sm font-semibold fg; } & small { @apply text-xs fg-muted; } }
+  .shift-btn__head { @apply grid gap-0.5 border-b px-4 py-3 edge; & b { @apply text-sm font-semibold fg; } & small { @apply text-xs fg-muted; } }
   /* крапка стану: зміни немає (або понад добу) — червона; відкрита — зелена (бойовий режим) або бурштинова (тестовий) */
   .shift-nav__dot { @apply mx-1 size-3 shrink-0 rounded-full bg-clay-500 ring-4 ring-clay-500/15; }
   .shift-btn.is-test .shift-nav__dot { @apply bg-amber-500 ring-amber-500/20; }
   .shift-btn--stale .shift-nav__dot { @apply bg-red-500 ring-red-500/15; }
   /* готівка в касі — рядок 48 у ритмі пунктів: значок, підпис, сума праворуч; лінія під ним відділяє дії */
   .shift-nav__cash {
-    @apply flex h-15 items-center gap-x-3 border-b px-4 edge;
+    @apply flex h-12 items-center gap-x-3 border-b px-4 edge;
     & > .ms { @apply ico; }
     & b { @apply ml-auto text-base font-semibold whitespace-nowrap nums fg; }
   }
   .shift-nav__cash-label { @apply min-w-0 truncate text-base fg-soft; }
   .shift-nav__item {
-    @apply flex h-15 w-full cursor-pointer items-center gap-x-3 rounded-none px-4 text-left text-base font-medium whitespace-nowrap fg-soft hover-tint focus-visible:-outline-offset-2;
+    @apply flex h-12 w-full cursor-pointer items-center gap-x-3 rounded-none px-4 text-left text-base font-medium whitespace-nowrap fg-soft hover-tint focus-visible:-outline-offset-2;
     & .ms { @apply ico; }
   }
   .shift-nav__item--danger { @apply fg-danger; & .ms { @apply fg-danger; } }

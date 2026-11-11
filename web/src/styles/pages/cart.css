@@ -161,10 +161,8 @@
   /* ПК (від 1024px): товари зліва, чек — колонкою праворуч на всю висоту (те саме вікно кошика, вбудоване: Modal inline).
      Вужче — колонки немає (.sale-off: сторінка як звичайно), чек — вікном і смугою каси внизу */
   .sale-off { display: contents; }
-  /* сітка сторінки (.main) — дві колонки: ліворуч панель (пошук, зміна) і плитки, праворуч чек від верху до низу.
-     Між плитками й чеком — правий відступ сторінки (--gutter), є прокрутка чи ні: миша — місце під повзунок плиток є завжди
-     (scrollbar-gutter) і лежить у цьому ж відступі; плитки стоять рівно під вкладками «Товари / Послуги»; сенсорний екран —
-     повзунок поверх плиток. Рядок 1 — смуга підписки (якщо є), на всю ширину */
+  /* сітка сторінки (.main) — дві колонки: ліворуч панель (пошук, зміна) і таблиця товарів, праворуч чек від верху до низу.
+     Між таблицею й чеком — правий відступ сторінки (--gutter). Рядок 1 — смуга підписки (якщо є), на всю ширину */
   .sale { @apply contents; }
   .main:has(> .sale) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 28rem);
@@ -174,12 +172,8 @@
     & > .toolbar-sticky { grid-column: 1; grid-row: 2; }
     & > .sale > .page-scroll { grid-column: 1; grid-row: 3; min-height: 0; }
     & > .sale > .modal-inline { grid-column: 2; grid-row: 2 / 4; }
-    & .product-scroll { @apply mr-0 pr-0; }
-    @media (hover: hover) and (pointer: fine) {
-      & .product-scroll { margin-right: calc(-1 * var(--gutter)); padding-right: max(0px, calc(var(--gutter) - 0.75rem)); scrollbar-gutter: stable; }
-      /* плитки гортаються самі (product-scroll), сторінці гортатися нічим — без зайвої смуги збоку */
-      & > .sale > .page-scroll { overflow: hidden; }
-    }
+    /* таблиця гортається сама (у своїй картці), сторінці гортатися нічим */
+    & > .sale > .page-scroll { overflow: hidden; }
   }
   .modal-inline { @apply flex min-h-0 flex-col pt-(--gutter) pr-(--gutter); }
   .modal-inline > .modal__panel { @apply flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl surface; max-height: none; }
@@ -196,17 +190,4 @@
   .cart--inline .cart__pay { @apply sticky bottom-0 z-10 -mx-(--pad) -mb-(--pad) px-(--pad) pt-2 pb-(--pad); background-color: inherit; }
   .cart--inline .desks { @apply mx-0; }
 
-  /* плитки товарів у наявності: назва (до 2 рядків), ціна й залишок; натиснути — у чек */
-  .sale-grid { @apply grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(--spacing(44),1fr))]; }
-  .sale-tile {
-    @apply flex min-h-26 cursor-pointer flex-col justify-between gap-2 rounded-2xl surface p-4 text-left transition-colors focus-ring hover-tint;
-    @apply disabled:cursor-not-allowed disabled:opacity-50;
-    &.is-flash { @apply ring-2 ring-clay-500; }
-  }
-  .sale-tile__top { @apply flex items-start gap-2; }
-  .sale-tile__name { @apply line-clamp-2 flex-1 text-base/5 font-semibold break-words fg; }
-  .sale-tile__tag { @apply shrink-0 badge-base tone-blue; }
-  .sale-tile__foot { @apply flex items-baseline justify-between gap-2; }
-  .sale-tile__price { @apply text-base font-bold nums fg; }
-  .sale-tile__qty { @apply truncate text-sm nums fg-muted; &.is-low { @apply fg-danger; } }
 }

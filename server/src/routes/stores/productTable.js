@@ -23,7 +23,7 @@ post("product_table.save", "/product-table", async (req, res) => {
   await activity.log(db, store.id, user, "products.columns", {
     // колонки: «Назва (жирний, курсив)»; далі шрифт і розмір
     state: [next.cols.filter(([, on]) => on).map(([k, , b, i]) => t(`pcol.${k}`) + (b || i ? ` (${[b && t("lbd.bold"), i && t("lbd.italic")].filter(Boolean).join(", ").toLowerCase()})` : "")).join(", "),
-      t("pcol.log_font", { font: next.font, size: next.size }), t("pcol.log_cards", { width: Math.round(next.cards.width * 16), size: next.cards.size })].join("; "),
+      t("pcol.log_font", { font: next.font, size: next.size })].join("; "),
   });
   res.json({ ok: true, message: t("pcol.saved") });
 });

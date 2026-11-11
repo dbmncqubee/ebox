@@ -86,7 +86,7 @@
   /* ---------- Таблиця-картки (ui/DataTable.jsx, телефон) ---------- */
   /* сторінка гортається вся (а не таблиця у своїй рамці): одна прокрутка, панель кнопок угорі лишається на місці */
   @variant max-sm {
-    .page-scroll > :is(.dt, .product-scroll):not(.dt--flat) { @apply max-h-none overflow-visible; will-change: auto; }
+    .page-scroll > .dt:not(.dt--flat) { @apply max-h-none overflow-visible; will-change: auto; }
   }
   .dt.dt--cards {
     & .dt__grid { min-width: 0; }

@@ -86,8 +86,8 @@ export default function Design() {
 
       <Section id="choice" title="Вибір" hint="Сегменти — 2–4 варіанти, що виключають один одного. Перемикач — дія одразу, без «Зберегти».">
         <div className="dsg__row">
-          <Segmented name="dsg-seg" value={seg} onChange={setSeg} ariaLabel="Вигляд" options={[{ value: "table", label: "Таблиця", icon: "table_rows" }, { value: "cards", label: "Картки", icon: "grid_view" }]} />
-          <Segmented name="dsg-seg2" value={seg} onChange={setSeg} className="segmented--icons" ariaLabel="Вигляд" options={[{ value: "table", icon: "table_rows", title: "Таблиця", aria: "Таблиця" }, { value: "cards", icon: "grid_view", title: "Картки", aria: "Картки" }]} />
+          <Segmented name="dsg-seg" value={seg} onChange={setSeg} ariaLabel="Вигляд" options={[{ value: "table", label: "Товари", icon: "inventory_2" }, { value: "cards", label: "Послуги", icon: "handyman" }]} />
+          <Segmented name="dsg-seg2" value={seg} onChange={setSeg} className="segmented--icons" ariaLabel="Вигляд" options={[{ value: "table", icon: "inventory_2", title: "Товари", aria: "Товари" }, { value: "cards", icon: "handyman", title: "Послуги", aria: "Послуги" }]} />
           <Switch checked={on} onChange={setOn}>Перемикач</Switch>
         </div>
       </Section>

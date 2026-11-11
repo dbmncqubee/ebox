@@ -487,14 +487,9 @@ test("вигляд таблиці товарів: колонки, порядок
   assert.ok(!t1.cols.some(([k]) => k === "bogus"));
   assert.ok(t1.cols.some(([k]) => k === "min"), "пропущені колонки дописано");
   assert.deepEqual([t1.font, t1.size], ["Montserrat", 20]);
-  // картки: поля (як колонки), формат фото зі списку; ширина — завжди стандартна; назва — завжди повна (налаштування рядків немає)
-  assert.deepEqual(t1.cards.fields.slice(0, 2).map(([k]) => k), ["name", "sku"], "картки — за замовчуванням");
-  r = await owner.post(`${base}/product-table`, { ...t1, cards: { fields: [["sale", true, true], ["name", false]], width: 99, photo: "1/1", fit: "contain", lines: 7, size: 16 } });
-  const c1 = (await owner.get(`${base}/product-table`)).data.table.cards;
-  assert.deepEqual(c1.fields.filter(([k]) => k === "sale" || k === "name"), [["sale", true, true, false, "l"], ["name", true, false, false, "l"]], "свій порядок, назва — завжди; картки — ліворуч");
-  assert.equal(c1.fields.length, 15, "решта полів дописано");
-  assert.deepEqual([c1.width, c1.photo, c1.fit, c1.size], [15, "1/1", "contain", 16], "ширина картки не налаштовується — завжди стандартна, лише формат");
-  assert.equal(c1.lines, undefined, "старе «рядків назви» відкидається");
+  // карток більше немає: старе налаштування карток не зберігається
+  r = await owner.post(`${base}/product-table`, { ...t1, cards: { photo: "1/1" } });
+  assert.equal((await owner.get(`${base}/product-table`)).data.table.cards, undefined, "картки відкидаються");
   r = await owner.post(`${base}/product-table`, { ...t1, font: "Comic Sans MS", size: 3 });
   r = await owner.get(`${base}/product-table`);
   assert.deepEqual([r.data.table.font, r.data.table.size], ["Inter", 12], "невідомий шрифт — Inter, розмір — не менше 12");

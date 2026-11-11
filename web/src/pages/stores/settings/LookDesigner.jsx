@@ -1,10 +1,7 @@
-// Вікно «Вигляд товарів» (налаштування магазину → «Таблиці» → «Налаштувати»),
-// як конструктори чека й етикеток. Дві вкладки:
-//   «Таблиця» — розмір тексту, шаблони, колонки (увімкнути; B / I — жирний і курсив; вирівнювання; порядок — перетягнути за ⠿,
-//               стрілки, клавіші ↑ ↓ на ⠿); праворуч — приклад: усі ввімкнені колонки (не вміщаються — приклад зменшується);
-//   «Картки»  — розмір тексту, розмір картки, форма фото (і обрізати чи показати цілком), рядків назви, поля й порядок;
-//               праворуч — картки на вигаданих товарах.
-// Шрифт (випадний список) — спільний для таблиці й карток.
+// Вікно «Вигляд товарів» (налаштування магазину → «Таблиці» → «Налаштувати»), як конструктори чека й етикеток.
+// Товари показуються лише таблицею («Товари» і «Продаж»): шрифт, розмір тексту, шаблони, колонки (увімкнути; B / I — жирний
+// і курсив; вирівнювання; порядок — перетягнути за ⠿, стрілки, клавіші ↑ ↓ на ⠿); угорі — приклад з усіма ввімкненими
+// колонками (не вміщаються — приклад зменшується).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../../lib/api.js";
 import { t } from "../../../lib/i18n.js";
@@ -13,41 +10,35 @@ import { scrollerOf } from "../../../lib/virtual.js";
 import { tableLook } from "../../../lib/fonts.js";
 import { FontSelect } from "../../../components/FontSelect.jsx";
 import { useApp } from "../../../app/state.jsx";
-import { Modal, Segmented, Switch } from "../../../ui/index.js";
+import { Modal, Switch } from "../../../ui/index.js";
 import { DataTable } from "../../../ui/DataTable.jsx";
-import { ProductCard, cardsLook, productColumns } from "../../products/ProductList.jsx";
-import { PRODUCT_COLS, CARD_FIELDS, CARD_PHOTOS, COL_PRESETS, FONT_SIZES, defaultTable, isPreset, presetCols } from "@shared/productTable.js";
-
-// мініатюра формату «4/3»: прямокутник цих пропорцій, вписаний у 40 × 32 px
-const ratioBox = (v) => { const [a, b] = v.split("/").map(Number), k = Math.min(40 / a, 32 / b); return { width: a * k, height: b * k }; };
+import { productColumns } from "../../products/ProductList.jsx";
+import { PRODUCT_COLS, COL_PRESETS, FONT_SIZES, defaultTable, isPreset, presetCols } from "@shared/productTable.js";
 const move = (list, from, to) => { const next = list.slice(); const [x] = next.splice(from, 1); next.splice(to, 0, x); return next; };
 
 export default function LookDesigner({ open, storeId, onClose, onSaved }) {
   const { toast, withBusy, confirm, closeConfirm } = useApp();
   const base = `/api/stores/${storeId}/product-table`;
-  const [tb, setTb] = useState(null);           // { cols, font, size, cards }
+  const [tb, setTb] = useState(null);           // { cols, font, size }
   const [canEdit, setCanEdit] = useState(false);
-  const [tab, setTab] = useState("table");
   const dirty = useRef(false);
   useEffect(() => {
     if (!open) return;
-    setTb(null); setTab("table"); dirty.current = false;
+    setTb(null); dirty.current = false;
     api.get(base).then((x) => { if (x.ok) { setTb(x.table); setCanEdit(!!x.can_edit); } });
   }, [open, base]);
   const change = (fn) => { dirty.current = true; setTb((cur) => ({ ...cur, ...fn(cur) })); };
-  const card = (patch) => change((cur) => ({ cards: { ...cur.cards, ...patch } }));
   const tryClose = () => {
     if (!dirty.current) { onClose(); return; }
     confirm({ title: t("lbd.unsaved"), text: t("lbd.unsaved_text"), okLabel: t("lbd.discard"), icon: "close", onOk() { closeConfirm(); onClose(); } });
   };
-  // «Як за замовчуванням» — лише відкрита вкладка: «Таблиця» (колонки й розмір тексту) або «Картки»; шрифт спільний — лишається
+  // «Як за замовчуванням»: колонки й розмір тексту; шрифт лишається
   const reset = () => confirm({
-    title: t(tab === "table" ? "pcol.reset_table_title" : "pcol.reset_cards_title"),
-    text: t(tab === "table" ? "pcol.reset_table_text" : "pcol.reset_cards_text"), okLabel: t("pcol.reset"), icon: "restart_alt",
+    title: t("pcol.reset_table_title"), text: t("pcol.reset_table_text"), okLabel: t("pcol.reset"), icon: "restart_alt",
     onOk() {
       closeConfirm();
       const d = defaultTable();
-      change(() => (tab === "table" ? { cols: d.cols, size: d.size } : { cards: d.cards }));
+      change(() => ({ cols: d.cols, size: d.size }));
     } });
   const save = async () => {
     const r = await withBusy(() => api.post(base, tb));
@@ -58,7 +49,6 @@ export default function LookDesigner({ open, storeId, onClose, onSaved }) {
     onClose();
   };
   const ro = !canEdit;
-  const c = tb?.cards;
   const sizeRange = (value, onChange, data) => (
     <div className="lbd__range">
       <span className="tld__range-label">{t("pcol.size")}</span>
@@ -69,7 +59,7 @@ export default function LookDesigner({ open, storeId, onClose, onSaved }) {
   );
   return (
     <Modal open={open} onClose={tryClose} id="table-designer" className="modal--designer modal--designer-tb" title={t("pcol.title")}
-      sub={tb ? `${tb.font} · ${t("pcol.tab_table")} ${tb.size} px · ${t("pcol.tab_cards")} ${c.size} px` : ""} selfScroll
+      sub={tb ? `${tb.font} · ${tb.size} px` : ""} selfScroll
       footer={(
         <>
           <button type="button" className="btn btn--text mr-auto" onClick={reset} disabled={ro}><span className="ms">restart_alt</span>{t("pcol.reset")}</button>
@@ -80,13 +70,11 @@ export default function LookDesigner({ open, storeId, onClose, onSaved }) {
       {tb && (
         <div className="tld" data-autofocus tabIndex={-1}>
           {/* угорі — приклад у справжньому масштабі (широка таблиця гортається вбік) */}
-          <section className={`tld__preview${tab === "cards" ? " tld__preview--cards" : ""}`} aria-label={t("pcol.preview")}>
+          <section className="tld__preview" aria-label={t("pcol.preview")}>
             <div className="tld__preview-head">
-              <Segmented name="look-tab" value={tab} onChange={setTab} ariaLabel={t("pcol.title")}
-                options={[{ value: "table", icon: "table_rows", label: t("pcol.tab_table") }, { value: "cards", icon: "grid_view", label: t("pcol.tab_cards") }]} />
-              <p className="lbd__sub">{t(tab === "table" ? "pcol.preview_hint" : "pcol.preview_cards_hint")}</p>
+              <p className="lbd__sub">{t("pcol.preview_hint")}</p>
             </div>
-            {tab === "table" ? <TablePreview tb={tb} /> : <CardsPreview tb={tb} />}
+            <TablePreview tb={tb} />
           </section>
           {/* знизу — загальне (шрифт, розмір, шаблони) ліворуч і колонки / поля праворуч */}
           <fieldset className="tld__body" disabled={ro}>
@@ -96,66 +84,27 @@ export default function LookDesigner({ open, storeId, onClose, onSaved }) {
               <FontSelect value={tb.font} onChange={(v) => change(() => ({ font: v }))} />
               <p className="lbd__sub">{t("pcol.font_both")}</p>
             </fieldset>
-            {tab === "table" ? (
-              <>
-                <fieldset className="lbd__group">
-                  <legend className="lbd__legend">{t("pcol.text")}</legend>
-                  {sizeRange(tb.size, (v) => change(() => ({ size: v })), "table")}
-                </fieldset>
-                <fieldset className="lbd__group">
-                  <legend className="lbd__legend">{t("pcol.presets")}</legend>
-                  <div className="colcfg__presets">
-                    {Object.keys(COL_PRESETS).map((name) => (
-                      <button key={name} type="button" className={`chip-btn${isPreset(tb.cols, name) ? " is-on" : ""}`} data-col-preset={name}
-                        onClick={() => change((cur) => ({ cols: presetCols(name, cur.cols) }))}>{t(`pcol.preset_${name}`)}</button>
-                    ))}
-                  </div>
-                </fieldset>
-              </>
-            ) : (
-              <>
-                <fieldset className="lbd__group">
-                  <legend className="lbd__legend">{t("pcol.text")}</legend>
-                  {sizeRange(c.size, (v) => card({ size: v }), "cards")}
-                </fieldset>
-                {/* розмір картки однаковий завжди — обирається лише формат (пропорції фото), як 4:3 */}
-                <fieldset className="lbd__group">
-                  <legend className="lbd__legend">{t("pcol.card_photo")}</legend>
-                  <div className="card-formats" role="radiogroup" aria-label={t("pcol.card_photo")}>
-                    {CARD_PHOTOS.map((v) => (
-                      <label key={v} className="card-format">
-                        <input type="radio" name="card-photo" value={v} checked={c.photo === v} onChange={() => card({ photo: v })} />
-                        <span className="card-format__pic" aria-hidden="true">
-                          {v === "none" ? <span className="ms">hide_image</span> : <i style={ratioBox(v)} />}
-                        </span>
-                        <span className="card-format__name">{v === "none" ? t("pcol.photo_none") : v.replace("/", ":")}</span>
-                      </label>
-                    ))}
-                  </div>
-                  <p className="lbd__sub">{t("pcol.card_format_hint")}</p>
-                  {c.photo !== "none" && (
-                    <Segmented name="card-fit" value={c.fit} onChange={(v) => card({ fit: v })} className="w-full" ariaLabel={t("pcol.card_photo")}
-                      options={[{ value: "cover", icon: "crop", label: t("pcol.fit_cover") }, { value: "contain", icon: "fit_screen", label: t("pcol.fit_contain") }]} />
-                  )}
-                </fieldset>
-              </>
-            )}
+            <fieldset className="lbd__group">
+              <legend className="lbd__legend">{t("pcol.text")}</legend>
+              {sizeRange(tb.size, (v) => change(() => ({ size: v })), "table")}
+            </fieldset>
+            <fieldset className="lbd__group">
+              <legend className="lbd__legend">{t("pcol.presets")}</legend>
+              <div className="colcfg__presets">
+                {Object.keys(COL_PRESETS).map((name) => (
+                  <button key={name} type="button" className={`chip-btn${isPreset(tb.cols, name) ? " is-on" : ""}`} data-col-preset={name}
+                    onClick={() => change((cur) => ({ cols: presetCols(name, cur.cols) }))}>{t(`pcol.preset_${name}`)}</button>
+                ))}
+              </div>
+            </fieldset>
           </div>
           <div className="tld__cols">
-            {tab === "table" ? (
-              <fieldset className="lbd__group">
-                <legend className="lbd__legend">{t("pcol.list")}</legend>
-                <p className="lbd__sub">{t("pcol.list_hint")}</p>
-                <FieldList items={tb.cols} defs={PRODUCT_COLS} ro={ro} onChange={(fn) => change((cur) => ({ cols: fn(cur.cols) }))}
-                  hints={["photo", "code", "name", "cat", "plu", "buy", "qty"]} />
-              </fieldset>
-            ) : (
-              <fieldset className="lbd__group">
-                <legend className="lbd__legend">{t("pcol.card_fields")}</legend>
-                <p className="lbd__sub">{t("pcol.card_fields_hint")}</p>
-                <FieldList items={c.fields} defs={CARD_FIELDS} ro={ro} onChange={(fn) => card({ fields: fn(c.fields) })} hints={["name", "cat", "buy", "sku"]} hintPrefix="pcol.chint_" />
-              </fieldset>
-            )}
+            <fieldset className="lbd__group">
+              <legend className="lbd__legend">{t("pcol.list")}</legend>
+              <p className="lbd__sub">{t("pcol.list_hint")}</p>
+              <FieldList items={tb.cols} defs={PRODUCT_COLS} ro={ro} onChange={(fn) => change((cur) => ({ cols: fn(cur.cols) }))}
+                hints={["photo", "code", "name", "cat", "plu", "buy", "qty"]} />
+            </fieldset>
           </div>
           </fieldset>
         </div>
@@ -282,22 +231,6 @@ function TablePreview({ tb }) {
           sig={() => `${tb.font}|${tb.size}|${JSON.stringify(tb.cols)}`} />
       </div>
     </>
-  );
-}
-
-// Картки: ті самі вигадані товари справжньою сіткою карток (ширина, фото, поля — як буде на сторінці «Товари»)
-function CardsPreview({ tb }) {
-  const rows = useMemo(() => demoRows(), []);
-  const cats = useCats();
-  const cv = cardsLook(tb);
-  return (
-    <div className="tld__cards" data-cards-preview>
-      <section className={cv.className} style={cv.style}>
-        {rows.map((r) => (
-          <ProductCard key={r.id} r={r} canSell sellLocked={false} act={NOOP} cats={[cats.get(r.category_id)].filter(Boolean)} catOn="" fields={cv.fields} photo={cv.photo} />
-        ))}
-      </section>
-    </div>
   );
 }
 

@@ -39,7 +39,7 @@
   .modal__scroll::-webkit-scrollbar-track:vertical { margin-top: 0.5rem; margin-bottom: var(--r-modal); }
   .modal__side::-webkit-scrollbar-track:vertical, .side-nav::-webkit-scrollbar-track:vertical,
   .place-menu__list::-webkit-scrollbar-track:vertical, .mnav-sheet__list::-webkit-scrollbar-track:vertical,
-  .product-scroll::-webkit-scrollbar-track:vertical, .ret__lines::-webkit-scrollbar-track:vertical, .members::-webkit-scrollbar-track:vertical,
+  .ret__lines::-webkit-scrollbar-track:vertical, .members::-webkit-scrollbar-track:vertical,
   .logs::-webkit-scrollbar-track:vertical, .mig-errors ul::-webkit-scrollbar-track:vertical, .lbd__side::-webkit-scrollbar-track:vertical,
   .lbd__props::-webkit-scrollbar-track:vertical, .rcd__settings::-webkit-scrollbar-track:vertical, .tld__preview::-webkit-scrollbar-track:vertical,
   .tld__settings::-webkit-scrollbar-track:vertical, .tld__cols::-webkit-scrollbar-track:vertical { margin-block: 0.5rem; }

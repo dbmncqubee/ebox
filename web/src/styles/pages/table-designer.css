@@ -15,24 +15,6 @@
   .tld__range-label { @apply shrink-0 text-sm fg-soft; }
   .tld__range-val { @apply w-14; }
   .tld__zoom { @apply flex items-center gap-1 text-xs fg-muted; & .ms { @apply text-base; } }
-  /* картки — справжнього розміру, в один ряд (гортаються вбік); вкладка «Картки» дає прикладу більше висоти,
-     щоб кожну картку з усіма увімкненими полями було видно цілком */
-  .tld__preview--cards { @apply max-h-[56dvh]; }
-  .tld__cards { zoom: .85; & .product-card { @apply hover:translate-y-0; }
-    & .product-grid { @apply grid-flow-col grid-cols-none items-start overflow-x-auto pb-2; grid-auto-columns: 14rem; } }
-  /* формат картки: мініатюри пропорцій 4:3, 1:1, 3:4, 16:9, без фото */
-  .card-formats { @apply grid grid-cols-5 gap-2; }
-  .card-format {
-    @apply relative grid cursor-pointer justify-items-center gap-2 rounded-xl bg-gray-100 px-1 pt-3 pb-2 transition-colors hover:bg-gray-200/70 dark:bg-white/[0.06] dark:hover:bg-white/10;
-    & input { @apply input-cover; }
-    &:has(input:checked) { @apply picked; }
-    &:has(input:focus-visible) { @apply outline-2 outline-offset-2 outline-clay-600; }
-  }
-  .card-format__pic { @apply grid h-9 w-10 place-items-center;
-    & i { @apply block rounded bg-gray-400/70 dark:bg-gray-500; }
-    & .ms { @apply text-2xl text-gray-400; } }
-  .card-format:has(input:checked) .card-format__pic i { @apply bg-clay-500; }
-  .card-format__name { @apply text-xs font-semibold nums fg-soft; }
   /* таблиця — як на сторінці «Товари»: без заокруглень і рамки, лінії згори й знизу; багато колонок — гортається вбік */
   .tld__paper { @apply shrink-0 overflow-x-auto border-y edge bg-white dark:bg-gray-800;
     & .dt { @apply mx-auto max-h-none rounded-none border-0; }

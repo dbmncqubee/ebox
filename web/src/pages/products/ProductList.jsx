@@ -1,12 +1,11 @@
-// Список товарів магазину: таблиця або картки (фото, ціни, залишок, кнопки), підвантаження наступних порцій.
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+// Список товарів магазину — таблиця (і на «Товарах», і на «Продажі»): фото, ціни, залишок, кнопки; підвантаження наступних порцій.
+import { memo, useEffect, useMemo, useRef } from "react";
 import { t } from "../../lib/i18n.js";
 import { qty as fmtQty } from "../../lib/format.js";
 import { photoProps } from "../../lib/photos.js";
-import { useVirtual } from "../../lib/virtual.js";
-import { EmptyNote, Spinner } from "../../ui/index.js";
-import { DataTable, actColumn, useTopOn } from "../../ui/DataTable.jsx";
-import { CARD_INLINE, FONT_SIZES, defaultCards, defaultCols } from "@shared/productTable.js";
+import { Spinner } from "../../ui/index.js";
+import { DataTable, actColumn } from "../../ui/DataTable.jsx";
+import { FONT_SIZES, defaultCols, presetCols } from "@shared/productTable.js";
 import { tableLook } from "../../lib/fonts.js";
 
 function Money({ m }) {
@@ -23,8 +22,8 @@ function Badges({ r }) {
     </>
   );
 }
-// кнопки товару — однакові в таблиці й на картці: опис, фото, у кошик, змінити, етикетка. Притиснуті праворуч: кнопки,
-// якої в товару немає, просто немає — решта займає її місце. photos=false — фото показує сама картка.
+// кнопки товару: опис, фото, у кошик, змінити, етикетка. Притиснуті праворуч: кнопки, якої в товару немає, просто немає —
+// решта займає її місце
 
 function Actions({ r, canSell, sellLocked, onCart, onEdit, onLabel, onPhotos, onInfo, photos = true }) {
   const empty = !r.qty_positive;
@@ -43,95 +42,12 @@ function Actions({ r, canSell, sellLocked, onCart, onEdit, onLabel, onPhotos, on
   );
 }
 
-// дії рядка / картки — через ref (act.current): функції щоразу нові, а рядки (memo) не повинні через це перемальовуватися
+// дії рядка — через ref (act.current): функції щоразу нові, а рядки (memo) не повинні через це перемальовуватися
 const handlers = (act, r) => ({ onCart: () => act.current.cart(r), onEdit: () => act.current.edit(r), onLabel: () => act.current.label(r),
   onPhotos: () => act.current.photos(r), onInfo: () => act.current.info(r) });
 
-// Картка товару: фото (натиснути — галерея) і поля в порядку з налаштувань магазину («Вигляд товарів» → «Картки»):
-// назва, артикул / код / УКТЗЕД / PLU (що стоять поруч — одним рядочком через «·»), категорія, опис, ціни, залишок; кнопки.
-// Жирний / курсив поля — класами is-b / is-i. memo: при довантаженні наступної порції решта карток не перемальовується
-const kl = (base, c) => (c ? `${base} ${c}` : base);
-const FIELD = {
-  name: (r, c) => <p className={kl("product-card__name", c)}>{r.name}</p>,
-  sku: (r, c) => r.sku, code: (r, c) => r.code, num: (r, c) => (r.number ? `ID ${r.number}` : ""), uktzed: (r, c) => (r.uktzed ? `${t("pcol.h_uktzed")} ${r.uktzed}` : ""),
-  plu: (r, c) => (r.plu ? `PLU ${r.plu}` : ""), unit: (r, c) => r.unit_label,
-  desc: (r, c) => r.description && <p className={kl("product-card__desc", c)} title={r.description}>{r.description}</p>,
-  params: (r, c) => paramsText(r) && <p className={kl("product-card__desc", c)} title={paramsText(r, "\n")}>{paramsText(r)}</p>,
-  sale: (r, c) => (r.promo
-    // акція: нова ціна, стара закреслена, позначка «−10%» — в один ряд, по центру висоти
-    ? <p className={kl("product-card__price product-card__price--promo", c)}><span>{r.promo.price}</span><s className="fg-muted">{r.sale.uah}</s><span className="promo-badge">{r.promo.badge}</span></p>
-    : <p className={kl("product-card__price", c)}>{r.sale.uah}{r.label?.weighed && <span className="fg-muted"> / {r.unit_label}</span>}
-      {r.market_promo && <span className="product-card__mpromo">{t("promo.market_line", r.market_promo)}</span>}</p>),
-  buy: (r, c) => r.purchase && <p className={kl("product-card__buy", c)}>{t("view.purchase", { price: r.purchase.uah })}</p>,
-  // увімкнули поле — видно завжди (як колонка таблиці): своя ціна або «як основна»
-  market: (r, c) => <p className={kl("product-card__buy", c)}>{t("pcol.h_market")}: {r.market ? r.market.uah : t("product.market_same_short")}</p>,
-  qty: (r, c) => (
-    <p className={kl(`product-card__qty${r.low ? " qty-low" : ""}`, c)} title={r.low ? t("product.low_stock", { min: fmtQty(r.min) }) : undefined}>
-      {r.service ? t("recipe.kind_service") : r.is_recipe ? t("recipe.can_make", { n: fmtQty(r.qty) }) : <>{r.low && <span className="ms">warning</span>}{t("view.stock", { qty: `${fmtQty(r.qty)} ${r.unit_label}` })}</>}
-    </p>),
-  min: (r, c) => r.min != null && <p className={kl("product-card__buy", c)}>{t("pcol.min_under", { value: `${fmtQty(r.min)} ${r.unit_label}` })}</p>,
-};
-const cls = (b, i, a) => [b && "is-b", i && "is-i", a && a !== "l" && `al-${a}`].filter(Boolean).join(" ") || undefined;
-export const ProductCard = memo(function ProductCard({ r, canSell, sellLocked, flash, act, cats = [], catOn, fields, photo = true }) {
-  const { onCart, onEdit, onLabel, onPhotos, onInfo } = handlers(act, r);
-  const empty = !r.qty_positive;
-  // поля по черзі; поруч стоять «рядочкові» (артикул, код…) — один рядочок; позначки (вага, акциз, виріб) — у першому
-  // такому рядочку або під назвою
-  const body = [];
-  let badges = false;
-  const list = (fields || defaultCards().fields).filter(([k, on]) => on && (k !== "buy" || r.purchase));
-  for (let n = 0; n < list.length; n++) {
-    const [k, , b, i, a] = list[n];
-    if (CARD_INLINE.has(k)) {
-      const run = [];
-      while (n < list.length && CARD_INLINE.has(list[n][0])) { const [kk, , bb, ii] = list[n]; const v = FIELD[kk](r); if (v) run.push(<span key={kk} className={cls(bb, ii)}>{v}</span>); n++; }
-      n--;
-      const marks = !badges && (r.is_recipe || r.excise || r.label?.weighed);
-      if (!run.length && !marks) continue;
-      body.push(<p key={`in-${k}`} className={kl("product-card__sku", a && a !== "l" ? `al-${a}` : "")}>{run.flatMap((x, j) => (j ? [<span key={`d${j}`} className="product-card__dot">·</span>, x] : [x]))}{marks && <Badges r={r} />}</p>);
-      badges = true;
-      continue;
-    }
-    if (k === "cat") { if (cats.length) body.push(<p key="cat" className={kl("product-card__cat", cls(b, i, a))}><CatChips cats={cats} catOn={catOn} act={act} /></p>); continue; }
-    const node = FIELD[k]?.(r, cls(b, i, a));
-    if (!node) continue;
-    body.push(<Fragment key={k}>{node}</Fragment>);
-    if (k === "name" && !list.slice(n + 1).some(([kk]) => CARD_INLINE.has(kk)) && (r.is_recipe || r.excise || r.label?.weighed)) {
-      body.push(<p key="badges" className="product-card__sku"><Badges r={r} /></p>);
-      badges = true;
-    }
-  }
-  return (
-    <article data-product-id={r.id} className={["product-card", empty && "is-empty", flash && "is-flash"].filter(Boolean).join(" ")}>
-      {photo && (r.photo
-        ? <button type="button" className="product-card__photo" onClick={onPhotos} aria-label={t("photo.view")} title={t("photo.view")}>
-            <img {...photoProps(r.photo)} alt="" loading="lazy" decoding="async" />
-            {r.photo_count > 1 && <span className="product-card__count"><span className="ms">photo_library</span>{r.photo_count}</span>}
-          </button>
-        : <span className="product-card__photo product-card__photo--none" aria-hidden="true"><span className="ms">{r.is_recipe ? "blender" : "inventory_2"}</span></span>)}
-      <div className="product-card__body">{body}</div>
-      <div className="product-card__actions">
-        <Actions r={r} canSell={canSell} sellLocked={sellLocked} onCart={onCart} onEdit={onEdit} onLabel={onLabel} onPhotos={onPhotos} onInfo={onInfo} photos={!photo || !r.photo} />
-      </div>
-    </article>
-  );
-// категорії порівнюємо за змістом: масив щоразу новий, а картка не має через це перемальовуватися
-}, (a, b) => a.r === b.r && a.canSell === b.canSell && a.sellLocked === b.sellLocked && a.flash === b.flash && a.catOn === b.catOn && a.fields === b.fields && a.photo === b.photo
-  && a.cats?.map((c) => c.path).join() === b.cats?.map((c) => c.path).join());
-// сітка карток: формат (пропорції фото), розмір тексту, шрифт — змінні CSS. Ширина картки — завжди однакова (CSS),
-// у налаштуваннях її не змінюють
-export function cardsLook(look) {
-  const c = look?.cards || defaultCards();
-  return {
-    className: `product-grid${c.fit === "contain" ? " product-grid--contain" : ""}`,
-    style: { "--card-ratio": c.photo === "none" ? "4/3" : c.photo, "--card-size": `${c.size}px`,
-      ...(look?.font && look.font !== "Inter" ? { "--card-font": tableLook(look).style["--dt-font"] } : {}) },
-    photo: c.photo !== "none",
-    fields: c.fields,
-  };
-}
 
-// категорії товару в рядку / на картці (основна, далі додаткові): натиснути — лише товари цієї категорії.
+// категорії товару в рядку (основна, далі додаткові): натиснути — лише товари цієї категорії.
 // catOn — обрана у фільтрі категорія (рядок id): її плашка підсвічена
 function CatChips({ cats, catOn, act, small = false }) {
   if (!cats.length) return small ? null : <span className="cat-chip cat-chip--none">—</span>;
@@ -145,45 +61,8 @@ function CatChips({ cats, catOn, act, small = false }) {
   return chips.length > 1 ? <span className="cat-chips">{chips}</span> : chips[0];
 }
 
-// Картки рядами: на екрані малюємо лише ряди поблизу, тож прокрутка однаково плавна і на десятках, і на тисячах товарів.
-// Ширина картки — як у .product-grid (14rem), на телефоні — дві в ряд
-const CARD_REM = 14;
-// Ряд карток: перемальовується й вимірюється лише коли змінився сам, а не на кожне оновлення списку
-const CardRow = memo(function CardRow({ row, cols, className, style, card, measure }) {
-  const ref = useMemo(() => (measure ? measure(row.id) : undefined), [measure, row.id]);
-  return <section ref={ref} className={`${className} product-grid--row`} style={{ ...style, "--card-cols": cols }}>{row.items.map(card)}</section>;
-});
-function ProductCards({ rows, className, style, card }) {
-  const box = useRef(null);
-  const [cols, setCols] = useState(4);
-  useLayoutEffect(() => {
-    const ro = new ResizeObserver(([e]) => {
-      if (window.innerWidth < 640) return setCols(2);
-      const gap = window.innerWidth >= 768 ? 24 : 16;
-      setCols(Math.max(1, Math.floor((e.contentRect.width + gap) / (CARD_REM * 16 + gap))));
-    });
-    ro.observe(box.current);
-    return () => ro.disconnect();
-  }, []);
-  const chunks = useMemo(() => {
-    const out = [];
-    for (let i = 0; i < rows.length; i += cols) out.push({ id: `${cols}:${rows[i].id}`, items: rows.slice(i, i + cols) });
-    return out;
-  }, [rows, cols]);
-  const v = useVirtual(chunks, { estimate: 440, overscan: 1200, min: 8 });
-  return (
-    <div ref={box}>
-      <div ref={v.anchor}>
-        {v.top > 0 && <div className="virt-gap" aria-hidden="true" style={{ height: v.top }} />}
-        {v.list.map((c) => <CardRow key={c.id} row={c} cols={cols} className={className} style={style} card={card} measure={v.measure} />)}
-        {v.bottom > 0 && <div className="virt-gap" aria-hidden="true" style={{ height: v.bottom }} />}
-      </div>
-    </div>
-  );
-}
-
 // Кінець списку: підходимо до нього (за 2000px, щоб при швидкій прокрутці порція встигала раніше) — наступна порція. Спостерігача створюємо заново після кожної порції
-// і після зміни вигляду (таблиця ↔ картки — новий елемент): якщо кінець усе ще видно, вантажимо далі, а не «крутимо» вічно
+// і після зміни списку: якщо кінець усе ще видно, вантажимо далі, а не «крутимо» вічно
 function MoreRows({ hasNext, onMore, count }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -283,26 +162,9 @@ export function productColumns({ cols, size = FONT_SIZES.def, canSell, sellLocke
   return list;
 }
 
-// Список товарів (таблиця або картки). memo: перемальовується лише коли змінились самі товари, вигляд чи колонки
-// Плитка «Продажу»: назва, ціна, залишок; натиснути — у чек (ваговий — вікно «Вага»). Лише те, що є в наявності (сервер)
-const SaleTile = memo(function SaleTile({ r, sellLocked, flash, act }) {
-  const weighed = r.label?.weighed;
-  return (
-    <button type="button" data-product-id={r.id} className={`sale-tile${flash ? " is-flash" : ""}`} disabled={sellLocked || !r.cart}
-      onClick={() => act.current.cart(r)} title={r.name}>
-      <span className="sale-tile__top">
-        <span className="sale-tile__name">{r.name}</span>
-        {weighed && <span className="sale-tile__tag">{r.unit_label}</span>}
-      </span>
-      <span className="sale-tile__foot">
-        <b className="sale-tile__price">{r.promo ? r.promo.price : r.sale.uah}{weighed && <span className="fg-muted"> / {r.unit_label}</span>}</b>
-        <span className={`sale-tile__qty${r.low ? " is-low" : ""}`}>{r.service ? t("recipe.kind_service") : r.is_recipe ? "" : `${fmtQty(r.qty)} ${r.unit_label}`}</span>
-      </span>
-    </button>
-  );
-}, (a, b) => a.r === b.r && a.sellLocked === b.sellLocked && a.flash === b.flash);
-
-export const ProductList = memo(function ProductList({ rows, view, look, hasCodes, canSell, sellLocked, canCost, flash, loaded, q, listKey, hasNext, onMore, act, catInfo, catOn, sale }) {
+// Список товарів — таблиця. memo: перемальовується лише коли змінились самі товари чи колонки.
+// sale — сторінка «Продаж»: лише те, що в наявності (сервер), кнопка «У кошик» у кожному рядку
+export const ProductList = memo(function ProductList({ rows, look, hasCodes, canSell, sellLocked, canCost, flash, loaded, q, listKey, hasNext, onMore, act, catInfo, catOn, sale }) {
   // усі категорії товару: основна першою, далі додаткові
   const catOf = (r) => (catInfo ? [r.category_id, ...(r.extra_categories || [])].map((id) => id && catInfo.get(id)).filter(Boolean) : []);
   const more = <MoreRows hasNext={hasNext} onMore={onMore} count={rows.length} />;
@@ -311,38 +173,13 @@ export const ProductList = memo(function ProductList({ rows, view, look, hasCode
     cart: canSell && rows.some((r) => r.cart), edit: rows.some((r) => r.form),
   }), [rows, canSell]);
   const hasCode = useMemo(() => hasCodes || rows.some((r) => r.code), [rows, hasCodes]);
-  const empty = { icon: q ? "search_off" : "inventory_2", text: t(q ? "search.nothing" : "product.empty") };
-  const cardsBox = useRef(null);
-  useTopOn(listKey, cardsBox);
-  // «Продаж»: плитки в сітці на всю ширину колонки товарів
-  if (sale) {
-    return (
-      <div className="product-scroll" ref={cardsBox}>
-        <div className="sale-grid">
-          {rows.map((r) => <SaleTile key={r.id} r={r} sellLocked={sellLocked} flash={flash === r.id} act={act} />)}
-        </div>
-        {loaded && !rows.length && <EmptyNote icon={q ? "search_off" : "inventory_2"} big>{t(q ? "search.nothing" : "sale.empty")}</EmptyNote>}
-        {more}
-      </div>
-    );
-  }
-  if (view === "cards") {
-    const cv = cardsLook(look);
-    return (
-      <div className="product-scroll" ref={cardsBox}>
-        <ProductCards rows={rows} className={cv.className} style={cv.style} card={(r) => (
-          <ProductCard key={r.id} r={r} canSell={canSell} sellLocked={sellLocked} flash={flash === r.id} act={act} cats={catOf(r)} catOn={catOn}
-            fields={cv.fields} photo={cv.photo} />
-        )} />
-        {loaded && !rows.length && <EmptyNote icon={empty.icon} big>{empty.text}</EmptyNote>}
-        {more}
-      </div>
-    );
-  }
-  // таблиця: тисячі товарів — малюємо лише рядки на екрані. Колонка кнопок — завширшки під ті кнопки, що є хоч в одному рядку
+  const empty = { icon: q ? "search_off" : "inventory_2", text: t(q ? "search.nothing" : sale ? "sale.empty" : "product.empty") };
+  // тисячі товарів — малюємо лише рядки на екрані. Колонка кнопок — завширшки під ті кнопки, що є хоч в одному рядку;
   // вигляд (шрифт, розмір, жирний) — змінні CSS на картці таблиці: рядки через це не перемальовуються
   const { className, style } = tableLook(look);
-  const columns = productColumns({ cols: look?.cols, size: look?.size, canSell, sellLocked, canCost, hasCats: !!catInfo, hasCode, catOf, catOn, act, slots });
+  // «Продаж» — колонка поруч із чеком: лише артикул, назва, ціна й залишок (жирний / курсив / вирівнювання — як у магазині)
+  const cols = sale ? presetCols("short", look?.cols || defaultCols()) : look?.cols;
+  const columns = productColumns({ cols, size: look?.size, canSell, sellLocked, canCost, hasCats: !!catInfo, hasCode, catOf, catOn, act, slots });
   return (
     <DataTable label={t("nav.products")} data-products-table ownAlign virtual estimate={60} rows={rows} scrollKey={listKey} className={className} style={style}
       columns={columns} minWidth={columns.minWidth} shrink={0.85}

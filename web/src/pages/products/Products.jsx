@@ -27,7 +27,6 @@ import { useTypeToSearch, SearchBox } from "../../components/SearchBox.jsx";
 import { DeskSwitch } from "./cart/DeskSwitch.jsx";
 import { ProductList } from "./ProductList.jsx";
 
-const VIEW_KEY = "ebox:products-view";
 const KIND_KEY = "ebox:products-kind";   // вкладка «Товари» / «Послуги» (послуга — одиниця «посл»)
 
 // чи можна зараз продавати алкоголь (час — київський; вікно може переходити через північ)
@@ -45,7 +44,7 @@ const codeLike = (v) => !/\s/.test(v) && digits(v) >= 4;
 const toCart = (c) => ({ ...c, price: parseFloat(c.price), stock: parseFloat(c.stock) });
 
 // mode: "catalog" — «Товари»: каталог (таблиця чи картки, додати / змінити товар, етикетки), без кошика;
-//       "sale" — «Продаж»: лише те, що в наявності, плитками; сканер одразу в чек; чек — колонкою праворуч (ПК), вікном (телефон, планшет)
+//       "sale" — «Продаж»: лише те, що в наявності, таблицею; сканер одразу в чек; чек — колонкою праворуч (ПК), вікном (телефон, планшет)
 export default function Products({ mode = "catalog" }) {
   const sale = mode === "sale";
   const wide = useWide();
@@ -66,10 +65,6 @@ export default function Products({ mode = "catalog" }) {
   // вікна
   const [productModal, setProductModal] = useState(null);     // {mode, row}
   const [label, setLabel] = useState(null);
-  // вигляд списку: таблиця або картки з фото (запам'ятовується на цьому комп'ютері)
-  const [viewPref, setView] = useState(() => (local.get(VIEW_KEY) === "cards" ? "cards" : "table"));
-  const view = sale ? "cards" : viewPref;
-  const pickView = (v) => { setView(v); local.set(VIEW_KEY, v); };
   const [kind, setKind] = useState(() => (local.get(KIND_KEY) === "services" ? "services" : "goods"));
   const kindRef = useRef(kind);
   const [gallery, setGallery] = useState(null);
@@ -309,9 +304,6 @@ export default function Products({ mode = "catalog" }) {
               <span className="ms">tune</span>{filterCount(filters) > 0 && <span className="filters-btn__badge">{filterCount(filters)}</span>}</button>
           </div>
           <div className="ptoolbar__end">
-            {/* вигляд товарів (таблиця / картки) — ліворуч від каси; на телефоні — у шапці поруч із назвою, лише значки */}
-            {!sale && <Segmented name="products-view" value={view} onChange={pickView} className="segmented--icons" ariaLabel={t("view.title")}
-              options={[{ value: "table", icon: "table_rows", title: t("view.table"), aria: t("view.table") }, { value: "cards", icon: "grid_view", title: t("view.cards"), aria: t("view.cards") }]} />}
             {/* «Продаж»: зміна каси — праворуч від пошуку (відкрити — з вибором каси / меню відкритої); телефон — у смузі каси внизу */}
             {canSell && <span className="ptoolbar__shift max-md:hidden"><ShiftButton store={ctx} /></span>}
             {canSell && !wide && (() => {
@@ -343,7 +335,7 @@ export default function Products({ mode = "catalog" }) {
           options={[{ value: "goods", icon: "inventory_2", label: t("pkind.goods") }, { value: "services", icon: "handyman", label: t("pkind.services") }]} />
         <FilterChips value={filters} cats={cats} onChange={applyFilters} />
         {/* список — окремий компонент: відкрити/сховати кошик чи інше вікно не перемальовує сотні рядків */}
-        <ProductList rows={rows} view={view} look={ctx.store.table} hasCodes={!!ctx.store.has_codes} canSell={canSell} catInfo={hasCats ? catInfo : null} catOn={cat} sellLocked={sellLocked} canCost={canCost}
+        <ProductList rows={rows} look={ctx.store.table} hasCodes={!!ctx.store.has_codes} canSell={canSell} catInfo={hasCats ? catInfo : null} catOn={cat} sellLocked={sellLocked} canCost={canCost}
           flash={flash} loaded={loaded} q={q || (filterCount(filters) ? "1" : "")} listKey={`${kind}|${q}|${JSON.stringify(filters)}`} hasNext={next != null} onMore={loadMore} act={act}
           sale={sale} />
       </div>

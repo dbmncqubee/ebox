@@ -121,7 +121,6 @@ export function LookTab({ storeId }) {
       <PrefGroup sub="now" title={t("pcol.now")}>
         <PrefRow icon="font_download" title={t("font.title")} sub={tb.font} />
         <PrefRow icon="table_rows" title={t("pcol.tab_table")} sub={t("pcol.now_table", { size: tb.size, n: shown, total: tb.cols.length })} />
-        <PrefRow icon="grid_view" title={t("pcol.tab_cards")} sub={t("pcol.now_cards", { size: tb.cards.size, photo: tb.cards.photo === "none" ? t("pcol.photo_none") : tb.cards.photo.replace("/", ":") })} />
       </PrefGroup>
       {!d.can_edit && <p className="note"><span className="ms">lock</span><span>{t("pcol.ro")}</span></p>}
       <Once when={open}><Suspense fallback={null}><LookDesigner open={open} storeId={storeId} onClose={() => setOpen(false)} onSaved={load} /></Suspense></Once>
