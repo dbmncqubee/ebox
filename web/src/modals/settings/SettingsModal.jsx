@@ -15,9 +15,11 @@ import { Avatar, Brand, Modal, PrefGroup, PrefRow, PrefSwitch, Segmented, Select
 import { SETTINGS_HITS, toHits } from "./search.js";
 import { beep, setSoundOn, soundOn, unlockSound } from "../../lib/beep.js";
 import { canDirect, getPrintPrefs, lastReceiptWidth, listPrinters, printDoc, printReceipt, setPrintPrefs, setShareAsk, setShareOn, shareAsk, shareOn } from "../../lib/print.js";
-import { printTarget, setPrintTarget } from "../../lib/remotePrint.js";
-import { labelsPageHtml, labelData, SAMPLE_PRODUCT } from "../../lib/label.js";
+import { keyOf, listRemote, printStoreId, printTarget, setPrintTarget } from "../../lib/remotePrint.js";
+import { labelsPageHtml, labelData, labelPageSize, SAMPLE_PRODUCT } from "../../lib/label.js";
+import { fontReady } from "../../lib/fonts.js";
 import { defaultLabel, esc, receiptCss, defaultReceipt } from "@shared/print.js";
+import { fontLink } from "@shared/fonts.js";
 import { KepPane, useProfile } from "./AccountSettings.jsx";
 import { AccountPane } from "./AccountPane.jsx";
 import { SecurityPane } from "./SecurityPane.jsx";
@@ -179,7 +181,12 @@ function ThemePane() {
   );
 }
 
-// Друк на цьому пристрої: для чеків і етикеток — вікно друку або одразу на принтер (програма для ПК)
+// Друк на цьому пристрої — для чеків і етикеток окремо «Куди друкувати»:
+//   «Питати щоразу» — вікно «Куди друкувати?» (цей пристрій чи принтер каси);
+//   «Вікно друку» — браузера / телефона / Windows, без питань;
+//   «Одразу на принтер» — лише програма для ПК: без вікна на обраний принтер;
+//   принтер каси — одразу туди (програма EBox на ПК магазину).
+// Пробний друк — за шаблонами магазину (розмір і шрифт з конструктора).
 const KINDS = [["receipt", "receipt_long"], ["label", "label"]];
 function PrintPane() {
   const { toast } = useApp();
@@ -188,41 +195,93 @@ function PrintPane() {
   const [share, setShare] = useState(shareOn);
   const [ask, setAsk] = useState(() => Object.fromEntries(KINDS.map(([k]) => [k, shareAsk(k)])));
   const [targets, setTargets] = useState(() => Object.fromEntries(KINDS.map(([k]) => [k, printTarget(k)])));
-  useEffect(() => { getPrintPrefs().then(setP); listPrinters().then(setPrinters); }, []);
-  // етикетка догори дриґом — перевернути на 180° (цей пристрій)
+  const [remote, setRemote] = useState({ receipt: [], label: [] });   // принтери кас для вибору
+  const [tpls, setTpls] = useState(null);                              // шаблони магазину: { receipt, label }
+  useEffect(() => {
+    getPrintPrefs().then(setP); listPrinters().then(setPrinters);
+    Promise.all(KINDS.map(([k]) => listRemote(k).catch(() => []))).then(([receipt, label]) => setRemote({ receipt, label }));
+    const sid = printStoreId();
+    if (sid) api.get(`/api/stores/${sid}/print`).then((d) => {
+      if (!d?.ok) return;
+      const labels = d.labels || [];
+      setTpls({ receipt: d.receipt || null, label: labels.find((x) => x.is_default) || labels[0] || null });
+    }).catch(() => {});
+  }, []);
   if (!p) return null;
   const set = async (patch) => setP(await setPrintPrefs(patch));
+  const receiptTpl = () => ({ ...defaultReceipt(), ...(tpls?.receipt || { width: lastReceiptWidth() }) });
+  const labelTpl = () => tpls?.label || defaultLabel(58, 40);
   const test = async (kind) => {
     let r;
     if (kind === "receipt") {
-      const tpl = { ...defaultReceipt(), width: lastReceiptWidth() };
-      r = await printReceipt(`<div class="rcpt" data-width="${tpl.width}"><style>${receiptCss(tpl)}</style><div class="rcpt__brand rcpt__c">EBox</div>`
-        + `<div class="rcpt__c">${esc(t("dp.test"))}</div><div class="rcpt__hr"></div><div class="rcpt__c">${esc(new Date().toLocaleString("uk-UA"))}</div></div>`);
+      const tpl = receiptTpl();
+      await fontReady(tpl.family);
+      r = await printReceipt(`<div class="rcpt" data-width="${tpl.width}">${fontLink(tpl.family)}<style>${receiptCss(tpl)}</style><div class="rcpt__brand rcpt__c">EBox</div>`
+        + `<div class="rcpt__c">${esc(t("dp.test"))}</div><div class="rcpt__hr"></div><div class="rcpt__c">${esc(new Date().toLocaleString("uk-UA"))}</div></div>`, t("dp.test"));
     } else {
-      r = await printDoc("label", labelsPageHtml(defaultLabel(58, 40), labelData(SAMPLE_PRODUCT, "EBox"), 1), { width: 58, height: 40 });
+      const tpl = labelTpl();
+      await fontReady(tpl.font);
+      r = await printDoc("label", labelsPageHtml(tpl, labelData(SAMPLE_PRODUCT, "EBox"), 1), { ...labelPageSize(tpl), dir: tpl.dir, title: t("dp.test") });
     }
+    if (r.cancelled) return;
     toast(r.ok ? t("dp.test_done") : t("print.failed", { reason: r.error || "" }), r.ok ? "success" : "error");
   };
+  // що буде пробним друком: шаблон магазину і його розмір
+  const testSub = (k) => {
+    if (k === "receipt") { const tpl = receiptTpl(); return t("dp.test_receipt", { w: String(tpl.width).replace(".", ","), font: tpl.family }); }
+    const tpl = labelTpl();
+    return t("dp.test_label", { name: tpl.name, w: String(tpl.w).replace(".", ","), h: String(tpl.h).replace(".", ",") });
+  };
+  // «Куди друкувати»: значення вибору ← налаштування цього пристрою
+  const whereOf = (k) => {
+    if (canDirect && p[k].mode === "direct") return "direct";
+    const v = targets[k];
+    return !v ? "ask" : v.key === "local" ? "local" : "r:" + v.key;
+  };
+  const whereOptions = (k) => {
+    const o = [{ value: "ask", label: t("dp.where_ask") }, { value: "local", label: t(isDesktop ? "dp.where_local_pc" : "dp.where_local_web") }];
+    if (canDirect) o.push({ value: "direct", label: t("dp.where_direct") });
+    for (const r of remote[k]) o.push({ value: "r:" + keyOf(r), label: `${r.label} · ${r.ws_name}` });
+    // запам'ятований принтер каси, якої зараз немає на зв'язку, — теж у списку (щоб було видно, що обрано)
+    const v = targets[k];
+    if (v && v.key !== "local" && !o.some((x) => x.value === "r:" + v.key)) o.push({ value: "r:" + v.key, label: t("dp.where_gone", { printer: v.label }) });
+    return o;
+  };
+  const setWhere = async (k, val) => {
+    let tgt = null;
+    if (val === "local") tgt = { key: "local", label: "" };
+    else if (val.startsWith("r:")) {
+      const key = val.slice(2);
+      const r = remote[k].find((x) => keyOf(x) === key);
+      tgt = { key, label: r ? `${r.label} · ${r.ws_name}` : targets[k]?.label || key };
+    }
+    setPrintTarget(k, tgt); setTargets((x) => ({ ...x, [k]: tgt }));
+    if (canDirect) { const mode = val === "direct" ? "direct" : "dialog"; if (p[k].mode !== mode) await set({ [k]: { ...p[k], mode } }); }
+  };
+  const whereHint = (k) => {
+    const v = whereOf(k);
+    return v === "ask" ? t("dp.where_ask_hint") : v === "local" ? t(isDesktop ? "dp.dialog_hint" : "dp.where_local_web_hint")
+      : v === "direct" ? t("dp.direct_hint") : t("dp.where_remote_hint");
+  };
   const printerOptions = [{ value: "", label: t("dp.printer_default") }, ...printers.map((x) => ({ value: x.name, label: x.label + (x.isDefault ? " ★" : "") }))];
+  const kindGroups = KINDS.map(([k, icon]) => (
+    <PrefGroup key={k} sub={k} title={t("dp." + k)}>
+      <PrefRow icon={icon} title={t("dp.where")} sub={whereHint(k)} stack>
+        <RowSelect label={`${t("dp.where")}: ${t("dp." + k)}`} value={whereOf(k)} onChange={(v) => setWhere(k, v)} options={whereOptions(k)} />
+      </PrefRow>
+      {canDirect && p[k].mode === "direct" && (
+        <PrefRow icon="print" title={t("dp.printer")}>
+          <RowSelect label={t("dp.printer")} value={p[k].printer} onChange={(v) => set({ [k]: { ...p[k], printer: v } })} options={printerOptions} />
+        </PrefRow>
+      )}
+      <PrefRow icon="science" title={t("dp.test")} sub={testSub(k)}>
+        <button type="button" className="btn" onClick={() => test(k)}><span className="ms">print</span>{t("dp.test")}</button>
+      </PrefRow>
+    </PrefGroup>
+  ));
   const auto = (
     <PrefGroup sub="auto" title={t("dp.auto_title")}>
       <PrefSwitch icon="bolt" title={t("dp.auto_receipt")} sub={canDirect ? undefined : t("dp.auto_receipt_web")} checked={p.autoReceipt} onChange={(v) => set({ autoReceipt: v })} />
-    </PrefGroup>
-  );
-  // «Куди друкувати» з вікна вибору (принтер каси чи цей пристрій) — запам'ятоване на цьому пристрої; «Питати» — скинути
-  const targetText = (k) => { const v = targets[k]; return !v ? t("rp.target_ask") : v.key === "local" ? t(isDesktop ? "rp.local_pc" : "rp.local_web") : v.label; };
-  const resetTarget = (k) => { setPrintTarget(k, null); setTargets((x) => ({ ...x, [k]: null })); };
-  const where = (
-    <PrefGroup sub="target" title={t("rp.target_title")} hint={t("rp.target_hint")}>
-      {KINDS.map(([k, icon]) => {
-        const v = targets[k];
-        return (
-          <PrefRow key={k} icon={icon} title={t("dp." + k)} sub={targetText(k)}>
-            {v && <button type="button" className="btn" onClick={() => resetTarget(k)}>
-              <span className="ms">restart_alt</span>{t("rp.target_reset")}</button>}
-          </PrefRow>
-        );
-      })}
     </PrefGroup>
   );
   const templates = (
@@ -230,67 +289,37 @@ function PrintPane() {
       <PrefRow icon="design_services" title={t("dp.templates_title")} sub={t("dp.templates_hint")} />
     </PrefGroup>
   );
-  // сайт у браузері (або стара програма): принтер обирається у вікні друку браузера — тут лише автодрук і пробний друк
+  // сайт у браузері, телефон, планшет (або стара програма): вікно друку цього пристрою чи принтер каси
   if (!canDirect) return (
     <>
       <p className="note"><span className="ms">info</span><span>{isDesktop ? t("dp.old_app") : t("dp.web_hint")}</span></p>
+      {kindGroups}
       {auto}
-      <PrefGroup sub="test" title={t("dp.test")} hint={t("dp.test_hint")}>
-      {KINDS.map(([k, icon]) => (
-          <PrefRow key={k} icon={icon} title={t("dp." + k)}>
-            <button type="button" className="btn" onClick={() => test(k)}><span className="ms">print</span>{t("dp.test")}</button>
-          </PrefRow>
-        ))}
-      </PrefGroup>
-      {where}
       {templates}
     </>
   );
   return (
     <>
-      {KINDS.map(([k, icon]) => (
-        <PrefGroup key={k} sub={k} title={t("dp." + k)}>
-          <PrefRow icon={icon} title={t("dp.mode")} sub={t(p[k].mode === "direct" ? "dp.direct_hint" : "dp.dialog_hint")} stack>
-            <Segmented name={`dp-${k}`} ariaLabel={t("dp." + k)} value={p[k].mode} onChange={(v) => set({ [k]: { ...p[k], mode: v } })}
-              options={[{ value: "dialog", icon: "open_in_new", label: t("dp.mode_dialog") }, { value: "direct", icon: "bolt", label: t("dp.mode_direct") }]} />
-          </PrefRow>
-          {p[k].mode === "direct" && (
-            <PrefRow icon="print" title={t("dp.printer")}>
-              <RowSelect label={t("dp.printer")} value={p[k].printer} onChange={(v) => set({ [k]: { ...p[k], printer: v } })} options={printerOptions} />
-            </PrefRow>
-          )}
-          <PrefRow icon="science" title={t("dp.test")} sub={t("dp.test_hint")}>
-            <button type="button" className="btn" onClick={() => test(k)}><span className="ms">print</span>{t("dp.test")}</button>
-          </PrefRow>
-        </PrefGroup>
-      ))}
+      {kindGroups}
       {auto}
-      {/* друк між пристроями: що цей ПК приймає з інших пристроїв (окремо чеки й етикетки — одразу чи з підтвердженням)
-          і куди друкує сам, коли питає «Куди друкувати?» (запам'ятоване — скинути) */}
+      {/* друк між пристроями: що цей ПК приймає з інших пристроїв — окремо чеки й етикетки, одразу чи з підтвердженням */}
       <PrefGroup sub="share" title={t("rp.share_title")} hint={t("rp.share_hint")}>
         <PrefSwitch icon="print_connect" title={t("rp.share")} checked={share} onChange={(v) => { setShare(v); setShareOn(v); }}
           sub={!share ? t("rp.share_off") : !KINDS.some(([k]) => p[k].mode === "direct" && p[k].printer) ? t("rp.share_none") : undefined} />
         {share && KINDS.map(([k, icon]) => {
-          const shared = p[k].mode === "direct" && p[k].printer;
-          const accepts = share && shared;
+          const accepts = p[k].mode === "direct" && p[k].printer;
           return (
-            <PrefRow key={k} icon={icon} title={t("dp." + k)} stack className="rp-kind"
-              sub={accepts ? t("rp.kind_on", { printer: p[k].printer }) : share ? t("rp.kind_unshared") : t("rp.kind_off")}>
-              <div className="rp-kind__body">
-                {/* одразу чи з підтвердженням: людина на цьому ПК натискає «Друкувати» в «Черзі друку» */}
-                {accepts && (
+            <PrefRow key={k} icon={icon} title={t("dp." + k)} stack={!!accepts} className="rp-kind"
+              sub={accepts ? t("rp.kind_on", { printer: p[k].printer }) : t("rp.kind_unshared")}>
+              {accepts ? (
+                <div className="rp-kind__body">
+                  {/* одразу чи з підтвердженням: людина на цьому ПК натискає «Друкувати» в «Черзі друку» */}
                   <Segmented name={`rp-ask-${k}`} ariaLabel={`${t("rp.ask_title")}: ${t("dp." + k)}`} value={ask[k] ? "ask" : "auto"}
                     onChange={(v) => { setAsk((x) => ({ ...x, [k]: v === "ask" })); setShareAsk(k, v === "ask"); }}
                     options={[{ value: "auto", icon: "bolt", label: t("rp.ask_auto") }, { value: "ask", icon: "how_to_reg", label: t("rp.ask_manual") }]} />
-                )}
-                {accepts && <p className="rp-kind__hint">{t(ask[k] ? "rp.ask_on_hint" : "rp.ask_off_hint")}</p>}
-                {/* куди друкує цей ПК, коли друкувати нема на чому (вікно «Куди друкувати?») */}
-                <div className="rp-kind__target">
-                  <span className="ms" aria-hidden="true">send</span>
-                  <span className="rp-kind__target-text">{t("rp.target_from_here")} <b>{targetText(k)}</b></span>
-                  {targets[k] && <button type="button" className="btn btn--sm" onClick={() => resetTarget(k)}><span className="ms">restart_alt</span>{t("rp.target_reset")}</button>}
+                  <p className="rp-kind__hint">{t(ask[k] ? "rp.ask_on_hint" : "rp.ask_off_hint")}</p>
                 </div>
-              </div>
+              ) : undefined}
             </PrefRow>
           );
         })}

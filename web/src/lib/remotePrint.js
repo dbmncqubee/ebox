@@ -11,7 +11,17 @@ import { local } from "./storage.js";
 
 // магазин, сторінка якого відкрита (StoreLayout): { id, can }
 let store = null;
-export const setPrintStore = (s) => { store = s; emit({ store: !!s?.can?.print_remote }); };
+export const setPrintStore = (s) => { store = s; if (s?.id) local.set(LAST_STORE, String(s.id)); emit({ store: !!s?.can?.print_remote }); };
+// магазин для «Налаштування → Друк» (шаблони для пробного друку): відкритий, інакше останній відкритий на цьому пристрої
+const LAST_STORE = "ebox:print-last-store";
+export const printStoreId = () => store?.id || Number(local.get(LAST_STORE)) || null;
+// принтери кас для вибору в налаштуваннях (без кас цього ПК); немає магазину чи права — порожньо
+export async function listRemote(kind) {
+  if (!store?.id || !store.can?.print_remote) return [];
+  const exclude = host?.wsIds ? (await host.wsIds().catch(() => [])).join() : "";
+  const j = await api.get(api.url(`/api/stores/${store.id}/remote-printers`, { kind, exclude })).catch(() => null);
+  return j?.ok ? j.items : [];
+}
 
 // --- Черга друку: кнопка «Черга друку» (бічна панель, меню телефона) і вікно PrintQueue ---
 // store — на телефоні відкрито магазин із правом друку на касах; host — цей ПК — каса, що приймає друк;
