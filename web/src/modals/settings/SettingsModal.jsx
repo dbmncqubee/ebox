@@ -82,8 +82,8 @@ export default function SettingsModal() {
     title: t("nav.logout_title"), text: t("nav.logout_text"), okLabel: t("nav.logout"), icon: "logout",
     async onOk() {
       closeConfirm();
-      await api.post("/api/auth/logout");
-      location.href = isDesktop ? "/login" : "/";
+      const d = await api.post("/api/auth/logout");
+      location.href = d.switched ? "/stores" : isDesktop ? "/login" : "/";
     },
   });
 

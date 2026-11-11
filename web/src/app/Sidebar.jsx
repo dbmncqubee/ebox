@@ -3,11 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useApp } from "./state.jsx";
 import { t } from "../lib/i18n.js";
-import { Avatar, Brand, Modal, Progress } from "../ui/index.js";
+import { Brand, Modal, Progress } from "../ui/index.js";
 import { isDesktop } from "../lib/desktop.js";
 import { local } from "../lib/storage.js";
 import { NetChip } from "../desktop/OfflineNotice.jsx";
-import { ShiftNav } from "./ShiftNav.jsx";
+import { ProfileMenu } from "./ProfileMenu.jsx";
 import { SECTIONS_EVENT } from "../lib/phone.js";
 import { openPlaceSettings } from "./PlaceSettings.jsx";
 import { openPrintQueue, usePrintQueue } from "../components/print/PrintQueue.jsx";
@@ -256,7 +256,7 @@ export function MobileNav({ store, stores, warehouses }) {
 }
 
 export function Sidebar({ store, stores, warehouses }) {
-  const { me, openModal } = useApp();
+  const { openModal } = useApp();
   const [collapsed, setCollapsed] = useState(document.documentElement.dataset.sidebar === "collapsed");
   const toggle = () => {
     const next = !collapsed;
@@ -293,8 +293,6 @@ export function Sidebar({ store, stores, warehouses }) {
       <div className="sidebar__footer">
         {/* програма для ПК без зв'язку — значок тут, а не повідомлення поверх сторінки */}
         {isDesktop && <NetChip />}
-        {/* зміна каси відкритого магазину: відкрити / меню відкритої зміни — під станом зв'язку, над «Допомогою» */}
-        <ShiftNav store={store} />
         <SubChip />
         {/* черга друку на касах: телефон — свої завдання, ПК-каса — завдання для неї; лічильник — ще не надруковані */}
         {pq.shown && (
@@ -306,16 +304,12 @@ export function Sidebar({ store, stores, warehouses }) {
         <button type="button" className="nav-item" title={t("help.title")} onClick={() => openModal("help")}>
           <span className="ms">help</span><span className="nav-item__label">{t("help.nav")}</span>
         </button>
-        {/* хто працює: аватар, прізвище й ім'я — профіль; шестерня праворуч — «Налаштування» (профіль, пароль, підписка, тема, друк…) */}
-        <div className="side-user">
-          <button type="button" className="side-user__me" title={me?.user?.full_name || t("nav.settings")} onClick={() => openModal("settings")}>
-            <Avatar user={me?.user} className="side-user__ava" />
-            <span className="side-user__name">{[me?.user?.last_name, me?.user?.first_name].filter(Boolean).join(" ") || me?.user?.full_name}</span>
-          </button>
-          <button type="button" className="icon-btn side-user__gear" aria-label={t("nav.settings")} title={t("nav.settings")} onClick={() => openModal("settings")}>
-            <span className="ms">settings</span>
-          </button>
-        </div>
+        {/* профіль, пароль, підписка, тема, друк — усе у вікні «Налаштування» (як у Discord) */}
+        <button type="button" className="nav-item" title={t("nav.settings")} onClick={() => openModal("settings")}>
+          <span className="ms">settings</span><span className="nav-item__label">{t("nav.settings")}</span>
+        </button>
+        {/* у самому низу — профіль: додати ще один, перейти на інший, вийти (app/ProfileMenu.jsx) */}
+        <ProfileMenu />
       </div>
     </aside>
   );

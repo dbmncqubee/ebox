@@ -7,6 +7,29 @@ import { t } from "../lib/i18n.js";
 import { badRequest, invalid, formErrors, textRule, EMAIL_RE } from "../lib/http.js";
 
 const COOKIE = "ebox_session";
+// Кілька профілів в одному браузері (як у Gmail / Discord): ebox_accounts — усі сеанси цього браузера «id:токен,id:токен»,
+// ebox_session — той, яким працюємо зараз. «Додати профіль» — вхід ще одним обліковим записом (список росте),
+// перемкнутися — ebox_session = інший сеанс зі списку; «Вийти» — завершує поточний і переходить на наступний профіль
+const LIST = "ebox_accounts";
+const MAX_ACCOUNTS = 8;
+const ENTRY_RE = /^\d+:[A-Za-z0-9_-]+$/;
+const cookieOpts = (req) => ({ httpOnly: true, sameSite: "lax", secure: req.secure, maxAge: YEARS5, path: "/" });
+// записи списку + поточний сеанс (раніше списку не було — поточний теж у ньому)
+function readList(req) {
+  const out = String(req.cookies?.[LIST] || "").split(",").filter((x) => ENTRY_RE.test(x));
+  const cur = String(req.cookies?.[COOKIE] || "");
+  if (ENTRY_RE.test(cur) && !out.includes(cur)) out.unshift(cur);
+  return out;
+}
+const writeList = (req, res, list) => (list.length ? res.cookie(LIST, list.slice(0, MAX_ACCOUNTS).join(","), cookieOpts(req)) : res.clearCookie(LIST, { path: "/" }));
+// лише живі сеанси (не завершені з іншого пристрою чи в «Безпеці»)
+async function liveList(req) {
+  const list = readList(req);
+  if (!list.length) return [];
+  const rows = await db("user_sessions").whereIn("token", list.map((x) => x.split(":")[1])).select("user_id", "token");
+  const ok = new Set(rows.map((r) => `${r.user_id}:${r.token}`));
+  return list.filter((x) => ok.has(x));
+}
 const YEARS5 = 5 * 365 * 24 * 3600 * 1000;
 const TOUCH_EVERY = 5 * 60 * 1000;
 const USERNAME_RE = /^[a-z][a-z0-9_.]{3,19}$/;
@@ -51,7 +74,13 @@ async function startSession(req, res, user) {
     user_id: user.id, token: tok, user_agent: String(req.get("user-agent") || "").slice(0, 255),
     ip: String(req.get("x-real-ip") || req.ip || "").slice(0, 45), created_at: nowSql(), last_seen: nowSql(),
   });
-  res.cookie(COOKIE, `${user.id}:${tok}`, { httpOnly: true, sameSite: "lax", secure: req.secure, maxAge: YEARS5, path: "/" });
+  const entry = `${user.id}:${tok}`;
+  res.cookie(COOKIE, entry, cookieOpts(req));
+  // той самий обліковий запис уже є в списку — старий сеанс замінюємо новим
+  const list = readList(req);
+  const old = list.filter((x) => x.split(":")[0] === String(user.id)).map((x) => x.split(":")[1]);
+  if (old.length) await db("user_sessions").where({ user_id: user.id }).whereIn("token", old).del();
+  writeList(req, res, [entry, ...list.filter((x) => x.split(":")[0] !== String(user.id))]);
 }
 
 const router = express.Router();
@@ -97,8 +126,37 @@ router.post("/register", async (req, res) => {
 
 router.post("/logout", async (req, res) => {
   if (req.user && req.sessionToken) await db("user_sessions").where({ user_id: req.user.id, token: req.sessionToken }).del();
+  // вихід з поточного профілю: якщо в браузері є інші — працюємо далі першим із них
+  const rest = (await liveList(req)).filter((x) => !(req.user && x.startsWith(`${req.user.id}:`)));
+  writeList(req, res, rest);
+  if (rest.length) {
+    res.cookie(COOKIE, rest[0], cookieOpts(req));
+    return res.json({ ok: true, switched: true, message: t("flash.logged_out") });
+  }
   res.clearCookie(COOKIE, { path: "/" });
   res.json({ ok: true, message: t("flash.logged_out") });
+});
+
+// Профілі цього браузера (меню профілю внизу бічної панелі)
+router.get("/accounts", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const list = await liveList(req);
+  if (list.length !== readList(req).length) writeList(req, res, list);
+  const accounts = [];
+  for (const x of list) {
+    const u = await getUser(Number(x.split(":")[0]));
+    if (u) accounts.push({ ...publicUser(u), current: !!req.user && req.user.id === u.id });
+  }
+  res.json({ ok: true, accounts });
+});
+
+// Перейти на інший профіль цього браузера
+router.post("/switch", async (req, res) => {
+  const id = String(Number(req.body?.id) || "");
+  const entry = (await liveList(req)).find((x) => x.split(":")[0] === id);
+  if (!entry) return badRequest(res, t("err.bad_request"));
+  res.cookie(COOKIE, entry, cookieOpts(req));
+  res.json({ ok: true });
 });
 
 // Сторінка раз на кілька секунд перевіряє, чи сеанс ще живий

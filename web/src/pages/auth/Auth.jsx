@@ -42,21 +42,24 @@ export function Login() {
   const { f, setErrors, bind } = useForm({ email: "", password: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  useTitle(t("auth.login_title"));
-  if (me?.user) return <Navigate to={safeNext(q.get("next"))} replace />;
+  const add = q.get("add") === "1";       // «Додати профіль» (меню профілю): ще один обліковий запис у цьому браузері
+  useTitle(t(add ? "auth.add_title" : "auth.login_title"));
+  if (me?.user && !add) return <Navigate to={safeNext(q.get("next"))} replace />;
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setErrors({}); setError("");
     const d = await api.post("/api/auth/login", f);
     setBusy(false);
+    // новий профіль — сторінка наново: магазини, права й каса вже іншого користувача
+    if (d.ok && add) { location.href = "/stores"; return; }
     if (d.ok) { await loadMe(); nav(safeNext(q.get("next")), { replace: true }); return; }
     setErrors(d.errors || {});
     setError(d.error || "");
   };
   return (
     <AuthLayout>
-      <h1 className="auth__title">{t("auth.login_title")}</h1>
-      <p className="auth__sub">{t("auth.login_sub")}</p>
+      <h1 className="auth__title">{t(add ? "auth.add_title" : "auth.login_title")}</h1>
+      <p className="auth__sub">{t(add ? "auth.add_sub" : "auth.login_sub")}</p>
       {q.get("ended") && (
         <div className="alert alert--session" role="alert">
           <span className="ms">lock</span>
@@ -69,7 +72,8 @@ export function Login() {
         <PasswordField label={t("auth.password")} autoComplete="current-password" {...bind("password")} />
         <button type="submit" className="btn btn--primary btn--block" disabled={busy}>{t("auth.login_btn")}</button>
       </form>
-      <p className="auth__switch">{t("auth.no_account")} <Link to="/register">{t("auth.to_register")}</Link></p>
+      {add && me?.user ? <p className="auth__switch"><Link to="/stores">{t("auth.add_back")}</Link></p>
+        : <p className="auth__switch">{t("auth.no_account")} <Link to="/register">{t("auth.to_register")}</Link></p>}
     </AuthLayout>
   );
 }

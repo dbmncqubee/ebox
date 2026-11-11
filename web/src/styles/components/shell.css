@@ -38,8 +38,7 @@
       & .sidebar__top { @apply h-auto flex-col items-center gap-3 self-stretch; }
       & .sidebar__toggle-close { @apply hidden; }
       & .sidebar__toggle-open { @apply inline; }
-      & .brand__name, & .nav-item__label, & .nav-tree__name, & .side-user__name, & .side-user__gear { @apply hidden; }
-      & .side-user__me { @apply size-12 flex-none justify-center p-0; }
+      & .brand__name, & .nav-item__label, & .nav-tree__name, & .profile__chev { @apply hidden; }
       & .sidebar__nav, & .sidebar__footer { @apply mx-0 w-full items-center; }
       & .nav-item { @apply size-12 justify-center gap-0 p-0; }
       & .nav-item--sub { @apply pl-0; }
@@ -98,15 +97,22 @@
   .sidebar__footer {
     @apply contents md:mt-auto md:flex md:flex-col md:gap-y-3 md:border-t md:pt-3 md:edge;
   }
-  /* хто працює (низ бічної панелі): аватар + прізвище й ім'я (відкриває налаштування), шестерня без тексту праворуч.
-     Згорнута панель і планшет — лише аватар (налаштування в title) */
-  .side-user { @apply hidden md:flex md:items-center md:gap-1; }
-  .side-user__me {
-    @apply flex h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-base font-medium fg-soft hover-tint focus-ring;
+  /* профіль — у самому низу панелі (app/ProfileMenu.jsx): пункт як «Налаштування», замість значка — аватар;
+     згорнута панель — лише аватар. Список — над кнопкою (у згорнутій — праворуч), прив'язаний до вікна */
+  .profile { @apply hidden w-full md:flex md:justify-center; }
+  .profile__btn { @apply w-full gap-x-3; & .nav-item__label { @apply min-w-0 flex-1 truncate text-left whitespace-nowrap; } }
+  .nav-item.profile__btn.is-open { @apply bg-gray-900/[0.06] text-gray-900 dark:bg-white/5 dark:text-white; }
+  .profile__ava { @apply -mx-0.5 size-6 text-[0.625rem]; }
+  .profile__chev { @apply ico shrink-0; }
+  .profile-menu.popover { @apply fixed z-50 grid w-72 content-start gap-1 overflow-y-auto overscroll-contain p-2; max-height: calc(100dvh - 2rem); }
+  .profile-menu__list { @apply grid gap-1 border-y py-1 edge; }
+  .profile-menu__acc {
+    @apply flex h-14 w-full cursor-pointer items-center gap-x-3 rounded-xl px-3 text-left hover-tint focus-ring;
+    &.is-current { @apply bg-gray-900/[0.04] dark:bg-white/[0.04]; }
   }
-  .side-user__ava { @apply size-8 shrink-0 text-xs; }
-  .side-user__name { @apply truncate; }
-  .side-user__gear { @apply text-gray-500 dark:text-gray-400; }
+  .profile-menu__ava { @apply size-8 text-xs; }
+  .profile-menu__text { @apply grid min-w-0 flex-1 leading-tight; & b { @apply truncate text-sm font-medium fg; } & small { @apply truncate text-xs fg-muted; } }
+  .profile-menu__check { @apply ico shrink-0 fg-accent; }
 
   /* Пункти навігації — однакові в бічній панелі, дереві й вкладках вікна: колір, наведення, обраний */
   .nav-item, .side-nav__item, .tree-row { @apply rounded-xl font-medium transition-colors fg-soft hover-tint hover:text-gray-900 dark:hover:text-white; }
@@ -320,23 +326,19 @@
 
 }
 
-/* Зміна каси в бічній панелі (app/ShiftNav.jsx): кнопка «Відкрити зміну» або пункт відкритої зміни зі списком дій над ним */
+/* Зміна каси на «Продажі» (app/ShiftNav.jsx → ShiftBar): картка над чеком — крапка стану, «Зміна відкрита» / хто й коли,
+   праворуч «Каса ▾» (список дій під нею) або зелена «Відкрити зміну». Пункти списку (shift-nav__*) — ті самі, що в меню профілю */
 @layer components {
-  .shift-nav { @apply relative w-full; }
-  .shift-nav__btn { @apply w-full gap-x-3; & .nav-item__label { @apply min-w-0 flex-1 truncate text-left whitespace-nowrap; } }
-  /* пункт відкритої зміни — такий самий, як «Допомога» й «Налаштування» (сірий текст, сірий фон при наведенні);
-     відкритий список — той самий сірий фон, без зеленої плашки */
-  .nav-item.shift-nav__btn.is-open { @apply bg-gray-900/[0.06] text-gray-900 dark:bg-white/5 dark:text-white; }
-  /* крапка стану — по центру місця під значок (20px), як значки інших пунктів: зміни немає — червона;
-     відкрита — зелена (бойовий режим) або бурштинова (тестовий); таблички «ТЕСТ» немає — режим у підказці */
-  .shift-nav__dot { @apply mx-1.5 size-3 shrink-0 rounded-full bg-clay-500 ring-4 ring-clay-500/15; }
-  .shift-nav__btn.is-test .shift-nav__dot { @apply bg-amber-500 ring-amber-500/20; }
-  .shift-nav__btn--closed .shift-nav__dot { @apply bg-red-500 ring-red-500/15; }
-  .nav-item.shift-nav__btn--stale { @apply fg-danger hover:text-red-700 dark:hover:text-red-300; & .shift-nav__dot { @apply bg-red-500 ring-red-500/15; } }
-  .shift-nav__chev { @apply ico shrink-0; }
-  /* список дій — над кнопкою, рівно її ширини (розгорнута панель); у згорнутій — праворуч від значка, 288px */
-  .shift-nav__menu { @apply absolute bottom-full left-0 z-50 mb-3 grid w-full gap-1 p-2; }
-  .shift-nav__head { @apply grid gap-1 px-3 pt-2 pb-1; }
+  .shift-bar { @apply relative flex min-h-16 shrink-0 items-center gap-x-3 rounded-2xl py-2 pr-2 pl-4 surface; }
+  .shift-bar__text { @apply grid min-w-0 flex-1 leading-tight; & b { @apply truncate text-sm font-semibold fg; } & small { @apply truncate text-xs fg-muted; } }
+  .shift-bar--stale .shift-bar__text b { @apply fg-danger; }
+  .shift-bar__btn { @apply shrink-0; &.is-open { @apply bg-gray-100 dark:bg-white/10; } }
+  .shift-bar__chev { @apply ico -mr-1; }
+  .shift-bar__menu { @apply absolute top-full right-0 z-50 mt-2 grid w-72 gap-1 p-2; }
+  /* крапка стану: зміни немає (або понад добу) — червона; відкрита — зелена (бойовий режим) або бурштинова (тестовий) */
+  .shift-nav__dot { @apply mx-1 size-3 shrink-0 rounded-full bg-clay-500 ring-4 ring-clay-500/15; }
+  .shift-bar.is-test .shift-nav__dot { @apply bg-amber-500 ring-amber-500/20; }
+  :is(.shift-bar--closed, .shift-bar--stale) .shift-nav__dot { @apply bg-red-500 ring-red-500/15; }
   /* готівка в касі — рядок 48 у ритмі пунктів: значок, підпис, сума праворуч; лінія під ним відділяє дії */
   .shift-nav__cash {
     @apply mb-1 flex h-12 items-center gap-x-3 border-b px-3 pb-1 edge;
@@ -350,12 +352,4 @@
   }
   .shift-nav__item--danger { @apply fg-danger; & .ms { @apply fg-danger; } }
   .shift-nav__item--primary { @apply bg-clay-600 text-white hover:bg-clay-500; & .ms { @apply text-white; } }
-  /* згорнута панель: лише значок; список — праворуч від нього */
-  @variant md {
-    html:is([data-sidebar="collapsed"], [data-rail]) {
-      & .shift-nav { @apply flex justify-center; }
-      & .shift-nav__chev { @apply hidden; }
-      & .shift-nav__menu { @apply top-auto bottom-0 left-full mb-0 ml-3 w-72; }
-    }
-  }
 }

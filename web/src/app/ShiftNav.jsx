@@ -1,9 +1,10 @@
-// Зміна каси в бічній панелі (ПК): на будь-якій сторінці магазину, над «Допомогою» (вище — лише стан зв'язку програми).
-//   зміни немає — зелена кнопка «Відкрити зміну»;
-//   відкрита — пункт «Зміна відкрита» зі списком: хто й коли відкрив, готівка в касі, внесення / видача, X-звіт, «Закрити зміну»;
+// Зміна каси — на сторінці «Продаж» (ПК, планшет), над чеком: відкривати й закривати зміну там, де продають.
+//   зміни немає — червона крапка, «Зміну не відкрито» і зелена кнопка «Відкрити зміну»;
+//   відкрита — зелена крапка (тестовий режим — бурштинова), хто й коли відкрив, кнопка «Каса ▾» зі списком:
+//   готівка в касі, внесення / видача, підсумки (X-звіт), «Закрити зміну»;
 //   понад 24 год — червоний стан, у списку головна дія — «Закрити зміну».
-// Згорнута панель — лише значок, список відкривається праворуч. Телефон — без бічної панелі: там смуга зміни над товарами (PrroBar.jsx).
-// Після дії — подія ebox:ctx-reload: StoreLayout перечитує магазин (кошик розблоковується, смуга й ця кнопка оновлюються).
+// Телефон — смуга каси внизу «Продажу» (app/CashDock.jsx).
+// Після дії — подія ebox:ctx-reload: StoreLayout перечитує магазин (кошик розблоковується, смуга оновлюється).
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.js";
 import { t } from "../lib/i18n.js";
@@ -14,7 +15,7 @@ import { ReceiptModal } from "../components/print/Receipt.jsx";
 
 export const reloadStoreCtx = () => window.dispatchEvent(new Event("ebox:ctx-reload"));
 
-export function ShiftNav({ store }) {
+export function ShiftBar({ store, className = "" }) {
   const { toast, withBusy, confirm, closeConfirm } = useApp();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -50,29 +51,28 @@ export function ShiftNav({ store }) {
     onOk: () => { closeConfirm(); act("shift/close"); } }); };
   const xReport = async () => { setOpen(false); const d = await api.get(`${base}/totals`); setTotals(d.ok ? d : { error: d.error }); };
 
+  const title = state === "closed" ? t("prro.shift_not_open") : state === "stale" ? t("prro.stale_short") : t("prro.bar_open_short");
+  const sub = state === "closed" ? t("prro.shift_open_hint")
+    : t("prro.bar_open_at", { time: sh.opened, name: sh.opened_by || "—" });
+
   return (
-    <div className="shift-nav" ref={box}>
+    <div className={`shift-bar shift-bar--${state}${p.testing ? " is-test" : ""} ${className}`} ref={box}
+      title={state === "stale" ? t("prro.stale") : p.testing ? t("prro.test_banner_short") : undefined}>
+      <span className="shift-nav__dot" aria-hidden="true"></span>
+      <span className="shift-bar__text"><b>{title}</b><small>{sub}</small></span>
       {state === "closed" ? (
         can.shift && (
-          <button type="button" className="nav-item shift-nav__btn shift-nav__btn--closed" data-ro-hide disabled={busy}
-            title={p.testing ? `${t("prro.open_shift")} · ${t("prro.test_banner_short")}` : t("prro.open_shift")} onClick={() => act("shift/open")}>
-            <span className="shift-nav__dot" aria-hidden="true"></span><span className="nav-item__label">{t("prro.open_shift")}</span>
+          <button type="button" className="btn btn--primary shift-bar__btn" data-ro-hide disabled={busy} onClick={() => act("shift/open")}>
+            <span className="ms">lock_open</span>{t("prro.open_shift")}
           </button>
         )
       ) : (
         <>
-          <button type="button" className={`nav-item shift-nav__btn shift-nav__btn--${state}${open ? " is-open" : ""}${p.testing ? " is-test" : ""}`} aria-haspopup="menu" aria-expanded={open}
-            disabled={busy} title={(state === "stale" ? t("prro.stale") : t("prro.bar_open", { time: sh.opened, name: sh.opened_by || "—" })) + (p.testing ? ` · ${t("prro.test_banner_short")}` : "")} onClick={() => setOpen(!open)}>
-            <span className="shift-nav__dot" aria-hidden="true"></span>
-            <span className="nav-item__label">{state === "stale" ? t("prro.stale_short") : t("prro.bar_open_short")}</span>
-            <span className="ms shift-nav__chev">{open ? "expand_more" : "expand_less"}</span>
+          <button type="button" className={`btn shift-bar__btn${open ? " is-open" : ""}`} aria-haspopup="menu" aria-expanded={open} disabled={busy} onClick={() => setOpen(!open)}>
+            <span className="ms">point_of_sale</span>{t("prro.shift_menu")}<span className="ms shift-bar__chev">{open ? "expand_less" : "expand_more"}</span>
           </button>
           {open && (
-            <div className="shift-nav__menu popover" role="menu">
-              <div className="shift-nav__head">
-                <b className="title-sm">{state === "stale" ? t("prro.stale") : t("prro.bar_open_short")}</b>
-                <span className="text-xs fg-muted">{t("prro.bar_open", { time: sh.opened, name: sh.opened_by || "—" })}</span>
-              </div>
+            <div className="shift-bar__menu popover" role="menu">
               {drawer && (
                 <div className="shift-nav__cash">
                   <span className="ms">account_balance_wallet</span><span className="shift-nav__cash-label">{t("prro.in_drawer_title")}</span><b>{drawer}</b>

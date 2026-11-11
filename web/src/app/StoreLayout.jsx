@@ -75,7 +75,7 @@ export default function StoreLayout({ via, wh }) {
 
   useEffect(() => { setCtx(null); reload(); return () => setStore(null); }, [storeId]); // eslint-disable-line
   useReconnect(reload);             // зв'язок повернувся — магазин, склади, права, ПРРО — свіжі
-  // зміну відкрили / закрили з бічної панелі (ShiftNav) — магазин перечитуємо: кошик, смуга й кнопка — у новому стані
+  // зміну відкрили / закрили на «Продажі» (ShiftBar) — магазин перечитуємо: кошик, смуга й кнопка — у новому стані
   useEffect(() => { const on = () => reload(); window.addEventListener("ebox:ctx-reload", on); return () => window.removeEventListener("ebox:ctx-reload", on); }, [reload]);
 
   // друк на принтерах кас (телефон / ноутбук) — для відкритого магазину і з його правами (склад — через магазин via)

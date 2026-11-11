@@ -162,19 +162,26 @@
      Вужче — колонки немає (.sale-off: сторінка як звичайно), чек — вікном і смугою каси внизу */
   .sale-off { display: contents; }
   .sale {
-    /* між товарами й чеком — правий відступ сторінки (--gutter): у ньому ж і смуга прокрутки плиток */
-    @apply row-start-2 grid min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,24rem)] pr-(--gutter) xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)];
-    & > .page-scroll { @apply row-start-1 min-h-0; }
+    /* між плитками й чеком — завжди --gutter (є прокрутка чи ні): повзунок — усередині списку плиток, поля сторінки праворуч немає */
+    @apply row-start-2 grid min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,24rem)] gap-x-(--gutter) pr-(--gutter) xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)];
+    & > .page-scroll { @apply row-start-1 min-h-0 pr-0; }
+    & .product-scroll { @apply mr-0 pr-0; }
   }
-  .modal-inline { @apply flex min-h-0 flex-col pt-(--gutter); }
+  /* колонка праворуч: зміна каси (ShiftBar) і під нею чек — з тими самими проміжками, що й між плитками й чеком */
+  .sale__side { @apply flex min-h-0 flex-col gap-3 pt-(--gutter); }
+  .modal-inline { @apply flex min-h-0 flex-1 flex-col; }
   .modal-inline > .modal__panel { @apply flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl surface; }
   /* у колонці — одна колонка: товари чека зверху (гортаються), підсумок і оплата — під ними */
   .modal-inline.modal--cart > .modal__panel { height: auto; }
-  .cart--inline .cart__grid { @apply grid-cols-1 grid-rows-[minmax(0,1fr)_auto] gap-4 md:grid-cols-1; }
-  .cart--inline .cart__items { @apply max-h-none md:mr-0 md:pr-0; }
-  .cart--inline .cart__foot { @apply max-h-[60%] border-t pt-4 md:border-t md:border-l-0 md:pt-4 md:pl-0; }
-  /* «Оплатити» — завжди видно внизу колонки чека */
-  .cart--inline .cart__dock { @apply border-t edge; }
+  /* одна прокрутка на всю колонку — ні товари, ні оплата не гортаються окремо */
+  .cart--inline > .modal__panel > .modal__scroll { @apply flex flex-col gap-4 overflow-y-auto; background-color: inherit; & > * { @apply shrink-0; } }
+  /* «Разом / До сплати» і все нижче — внизу колонки чека: товари займають усе вільне місце над ними */
+  .cart--inline .cart__grid { @apply flex grow flex-col gap-4 overflow-visible md:overflow-visible; flex-shrink: 0; background-color: inherit; }
+  .cart--inline .cart__items { @apply grow content-start; }
+  .cart--inline :is(.cart__items, .cart__foot) { @apply max-h-none overflow-visible md:mr-0 md:pr-0; }
+  .cart--inline .cart__foot { @apply border-t pt-4 md:border-t md:border-l-0 md:pt-4 md:pl-0; background-color: inherit; }
+  /* «Оплатити» — частина чека (без окремої панелі), прилипає до низу колонки, коли чек довгий */
+  .cart--inline .cart__pay { @apply sticky bottom-0 z-10 -mx-(--pad) -mb-(--pad) px-(--pad) pt-2 pb-(--pad); background-color: inherit; }
   .cart--inline .desks { @apply mx-0; }
 
   /* плитки товарів у наявності: назва (до 2 рядків), ціна й залишок; натиснути — у чек */

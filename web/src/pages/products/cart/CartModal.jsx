@@ -348,7 +348,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
       <CartBadge bump={bump} />
       <WeightModal target={weigh && catalog.get(weigh.id) ? { p: catalog.get(weigh.id), qty: weigh.key ? lines.find((l) => lineKey(l) === weigh.key)?.qty : null } : null}
         onClose={() => setWeigh(null)} onDone={onWeighed} />
-      <Modal inline={inline} open={inline || (open && !hold)} onClose={onClose} id="cart-modal" className={`modal--cart cart${inline ? " cart--inline" : ""}`} footer={(narrow || inline) && lines.length > 0 ? payBtn : null} footerClass="cart__dock"
+      <Modal inline={inline} open={inline || (open && !hold)} onClose={onClose} id="cart-modal" className={`modal--cart cart${inline ? " cart--inline" : ""}`} footer={narrow && lines.length > 0 ? payBtn : null} footerClass="cart__dock"
         title={<>{t("cart.title")} <span className="chip nums">{lines.length}</span></>}
         headerActions={<button type="button" className="btn btn--text" disabled={!lines.length || busy} onClick={clearDesk}>{t("cart.clear")}</button>}>
         {/* робочі столи — по центру між шапкою й колонками; «+» — ще один стіл (до 6) */}
@@ -463,7 +463,7 @@ const CartModal = forwardRef(function CartModal({ ctx, user, catalog, catalogVer
                 {cashDiff !== null && !isNaN(cashDiff) ? t(cashDiff < 0 ? "cart.short" : "cart.change", { value: money(Math.abs(cashDiff)) }) : ""}</p>
             </div>
             {stampsLeft > 0 && <p className="note note--amber note--sm"><span className="ms">qr_code_scanner</span><span>{t("excise.scan_left", { n: stampsLeft })}</span></p>}
-            {!narrow && !inline && <div className="cart__pay">{payBtn}</div>}
+            {!narrow && <div className="cart__pay">{payBtn}</div>}
           </footer>
         </div>
       </Modal>

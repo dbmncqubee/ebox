@@ -18,15 +18,17 @@
   .oj-tabs { @apply grid w-full shrink-0; grid-auto-columns: minmax(0, 1fr); }
   /* вкладки вгорі вікна («У черзі / Синхронізовано», «Черга друку») не їдуть зі списком: прилипають під шапкою.
      Фон — напівпрозорий перемикач поверх кольору вікна, над і під ним — смуга кольору вікна заввишки з відступ: список ховається під ними */
+  /* фон вкладок і смуги навколо — колір САМОГО вікна (успадковується від панелі), напівпрозорий перемикач — поверх нього;
+     смуга — лише зверху й знизу (::before), збоку вона перекривала б рамку вікна */
+  .modal__scroll:has(> .oj-tabs) { background-color: inherit; }
   .modal__scroll > .oj-tabs {
-    --panel: var(--color-gray-100);
     --seg: color-mix(in oklab, var(--color-gray-900) 5%, transparent);
-    /* top: 0 — Chromium отсчитывает от края вмісту (уже під відступом вікна), смуга знизу-зверху закриває відступ */
+    /* top: 0 — Chromium відраховує від краю вмісту (уже під відступом вікна), смуга знизу-зверху закриває відступ */
     @apply sticky top-0 z-10;
-    background: linear-gradient(var(--seg), var(--seg)), var(--panel);
-    /* смуга лише зверху й знизу: збоку вона перекривала рамку вікна (список і так не ширший за вкладки) */
-    box-shadow: 0 calc(-1 * var(--pad)) 0 0 var(--panel), 0 var(--pad) 0 0 var(--panel);
-    @variant dark { --panel: var(--color-gray-900); --seg: color-mix(in oklab, var(--color-white) 6%, transparent); }
+    background-color: inherit;
+    background-image: linear-gradient(var(--seg), var(--seg));
+    @variant dark { --seg: color-mix(in oklab, var(--color-white) 6%, transparent); }
+    &::before { content: ""; position: absolute; inset: calc(-1 * var(--pad)) 0; z-index: -1; background-color: inherit; }
   }
   [data-theme=dark] .modal::backdrop { @apply bg-gray-950/70; }
   /* лише телефон: на комп'ютері сторінка під вікном і так не гортається, а зміна overflow перераховувала б усю таблицю при кожному відкритті вікна */
@@ -195,7 +197,7 @@
   .modal__scroll {
     @apply grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start gap-6 overflow-x-hidden overflow-y-auto overscroll-contain p-(--pad);
     /* миша: місце під повзунок є завжди й входить у правий відступ — поля не стрибають між вкладками й стоять рівно над кнопками вікна */
-    @media (hover: hover) and (pointer: fine) { scrollbar-gutter: stable; padding-right: calc(var(--pad) - 12px); }
+    @media (hover: hover) and (pointer: fine) { scrollbar-gutter: stable; padding-right: calc(var(--pad) - 0.75rem); }
   }
   .modal__footer {
     @apply flex shrink-0 flex-wrap items-center justify-end gap-3 border-t bg-gray-100 p-(--pad) dark:bg-gray-900 edge;

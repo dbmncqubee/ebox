@@ -34,7 +34,7 @@
   /* ряд сітки у списку товарів (ProductCards): малюємо лише ряди на екрані; нижній відступ — частина ряду, щоб висота вимірювалась разом із ним */
   .product-grid--row { @apply pb-(--gutter); grid-template-columns: repeat(var(--card-cols), minmax(0, 1fr)); }
   /* картки: рамка й тінь не обрізаються об край списку — він трохи заходить у поля сторінки; праворуч у полі — доріжка повзунка (12px), край карток — на рівні панелі */
-  .product-scroll { @apply -mx-1 -mt-1 pt-1 pl-1; margin-right: calc(-1 * var(--gutter)); padding-right: max(0px, calc(var(--gutter) - 12px)); }
+  .product-scroll { @apply -mx-1 -mt-1 pt-1 pl-1; margin-right: calc(-1 * var(--gutter)); padding-right: max(0px, calc(var(--gutter) - 0.75rem)); }
   /* телефон: повзунка збоку немає — поля однакові з обох боків (інакше права картка заходила за край екрана) */
   @variant max-sm { .product-scroll { margin-right: -0.25rem; padding-right: 0.25rem; } }
   .product-card { @apply surface flex flex-col overflow-hidden hover:shadow-md; contain: layout style;

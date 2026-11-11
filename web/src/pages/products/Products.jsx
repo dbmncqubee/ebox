@@ -10,6 +10,7 @@ import { useTitle } from "../../app/Layout.jsx";
 import { Toolbar, useStore } from "../../app/StoreLayout.jsx";
 import { useWide } from "../../lib/phone.js";
 import { UnfiscalBar } from "./PrroBar.jsx";
+import { ShiftBar } from "../../app/ShiftNav.jsx";
 import { ProductModal } from "./ProductModal.jsx";
 import { PhotoGallery } from "./PhotoGallery.jsx";
 import { ProductInfoModal } from "./ProductInfoModal.jsx";
@@ -333,6 +334,7 @@ export default function Products({ mode = "catalog" }) {
       <div className={sale && wide ? "sale" : "sale-off"}>
       <div className="page-scroll">
         {prroOn && <UnfiscalBar ctx={ctx} onChanged={reload} />}
+        {sale && !wide && <ShiftBar store={ctx} className="max-md:hidden" />}
         {/* без заголовка: де ми — видно в бічній панелі, таблиця починається одразу під панеллю кнопок */}
         {/* як вкладки в «Замовленнях»: товари чи послуги */}
         <Segmented name="products-kind" value={kind} onChange={pickKind} ariaLabel={t("pkind.title")} className="pkind"
@@ -344,7 +346,13 @@ export default function Products({ mode = "catalog" }) {
           sale={sale} />
       </div>
       {/* чек: на ПК — колонкою праворуч (завжди видно), на телефоні й планшеті — вікном (смуга каси внизу) */}
-      {canSell && <CartModal ref={cart} ctx={ctx} user={user} catalog={catalog} catalogVersion={catalogVersion} open={cartOpen && !sellLocked} inline={wide}
+      {sale && wide ? (
+        <div className="sale__side">
+          <ShiftBar store={ctx} />
+          {canSell && <CartModal ref={cart} ctx={ctx} user={user} catalog={catalog} catalogVersion={catalogVersion} open inline
+            onClose={() => setCartOpen(false)} onSold={onSold} onCount={setCartInfo} desk={desk} />}
+        </div>
+      ) : canSell && <CartModal ref={cart} ctx={ctx} user={user} catalog={catalog} catalogVersion={catalogVersion} open={cartOpen && !sellLocked}
         onClose={() => setCartOpen(false)} onSold={onSold} onCount={setCartInfo} desk={desk} />}
       </div>
       {(canAdd || ctx.can.product_edit) && (
