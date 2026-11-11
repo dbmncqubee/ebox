@@ -300,7 +300,7 @@ get("/stock/drafts-changes", async (req, res) => {
   const since = String(req.query.since || "");
   let closed = false;
   req.on("close", () => { closed = true; });
-  const v = since ? await changes.waitChange(busKey(store.id), since, 25000) : changes.version(busKey(store.id));
+  const v = since ? await changes.waitChange(busKey(store.id), since, changes.LONG_POLL_MS) : changes.version(busKey(store.id));
   if (!closed) res.json({ ok: true, version: v });
 });
 

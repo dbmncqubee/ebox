@@ -141,23 +141,24 @@ export function RemotePrintHost({ stores }) {
     let seen = 0;     // скільки завдань чекало підтвердження минулого разу — з'явилось нове → «Черга друку» й сповіщення
     let hosted = false;
     const tick = async () => {
-      let on = false, waiting = 0, ask = false;
+      let on = false, waiting = 0, held = 0, took = 0;
       try {
         if (Date.now() - names.at > 60000) names = { at: Date.now(), list: await listPrinters() };
         const prefs = await getPrintPrefs();
         const pr = (k) => (prefs[k]?.mode === "direct" && prefs[k].printer
-          ? { name: prefs[k].printer, label: names.list.find((p) => p.name === prefs[k].printer)?.label || prefs[k].printer } : null);
+          ? { name: prefs[k].printer, label: names.list.find((p) => p.name === prefs[k].printer)?.label || prefs[k].printer, ...(shareAsk(k) ? { ask: true } : {}) } : null);
         const printers = { receipt: pr("receipt"), label: pr("label") };
         on = shareOn() && !!(printers.receipt || printers.label);
-        ask = on && shareAsk();
         // приймаємо друк — ПК не засинає від простою (програма 1.0.51+); інакше телефон друкує в нікуди
         if (on !== awake) { awake = on; desk.awake?.(on); }
         const tills = await bound();
         if (!!tills.length !== hosted) { hosted = !!tills.length; setPrintHost(hosted ? queue : null); }
         for (const { b, base } of tills) {
           if (!alive) break;
-          const r = await api.post(`${base}/print-poll`, { token: b.token, share: on, ask, printers }).catch(() => null);
+          const r = await api.post(`${base}/print-poll`, { token: b.token, share: on, printers }).catch(() => null);
           waiting += (r?.waiting || 0) + (r?.jobs?.length || 0);
+          held += r?.held || 0;
+          took += r?.jobs?.length || 0;
           setTillWaiting(waiting);
           for (const job of r?.jobs || []) {
             await printJob(base, b.token, job);
@@ -165,14 +166,14 @@ export function RemotePrintHost({ stores }) {
           }
         }
         // з підтвердженням: прийшов новий запит — відкрити «Чергу друку» і сповістити (вікно програми може бути в треї)
-        if (ask && waiting > seen) {
+        if (held > seen) {
           openPrintQueue();
-          try { new Notification(t("pq.notify_title"), { body: t("pq.notify_body", { n: waiting }) }); } catch { /* без сповіщень */ }
+          try { new Notification(t("pq.notify_title"), { body: t("pq.notify_body", { n: held }) }); } catch { /* без сповіщень */ }
         }
-        seen = ask ? waiting : 0;
+        seen = held;
       } catch { /* немає зв'язку — спробуємо наступного разу */ }
       // у черзі ще є — одразу за наступним (каса забирає по одному)
-      if (alive) clock.after(on ? (waiting > 0 && !ask ? 300 : 3000) : 30000);
+      if (alive) clock.after(on ? (took > 0 ? 300 : 3000) : 30000);
     };
     const clock = alarm(tick);
     tick();

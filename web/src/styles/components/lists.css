@@ -34,6 +34,12 @@
   .rp-pick { @apply grid gap-4; }
   .rp-why { @apply flex items-start gap-2 text-sm fg-muted; & > .ms { @apply mt-0.5 shrink-0 text-base; } }
   .rp-why--warn { @apply text-amber-700 dark:text-amber-300; }
+  /* «Налаштування → Друк → Друк між пристроями»: рядок чеків / етикеток — як приймати й куди друкує цей ПК */
+  .rp-kind__body { @apply grid min-w-0 gap-2; }
+  .rp-kind__hint { @apply text-xs fg-muted; }
+  .rp-kind__target { @apply flex min-h-12 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl inset-box px-3 py-2 text-sm fg-muted;
+    & > .ms { @apply text-base; } & b { @apply font-medium fg; } & .btn { @apply ml-auto; } }
+  .rp-kind__target-text { @apply min-w-0 flex-1; }
   /* «Черга друку»: зараз (у черзі / друкується) і за добу; рядок — що, звідки / куди, стан */
   .pq { @apply grid gap-4; }
   .pq__group { @apply grid gap-2; }

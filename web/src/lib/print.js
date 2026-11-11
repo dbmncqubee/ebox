@@ -57,10 +57,12 @@ export async function printDoc(kind, html, size = {}) {
 const SHARE = "ebox:print-share";
 export const shareOn = () => local.get(SHARE) !== "0";
 export const setShareOn = (on) => local.set(SHARE, on ? null : "0");
-// Приймати друк: одразу (за замовчуванням) чи з підтвердженням — людина на цьому ПК натискає «Друкувати» в «Черзі друку»
+// Приймати друк — окремо для чеків і етикеток: одразу (за замовчуванням) чи з підтвердженням — людина на цьому ПК
+// натискає «Друкувати» в «Черзі друку». Старе «1» (одне на все) — з підтвердженням для обох
 const ASK = "ebox:print-share-ask";
-export const shareAsk = () => local.get(ASK) === "1";
-export const setShareAsk = (on) => local.set(ASK, on ? "1" : null);
+const askMap = () => { const v = local.get(ASK); return v === "1" ? { receipt: true, label: true } : local.json(ASK, {}) || {}; };
+export const shareAsk = (kind) => !!askMap()[kind];
+export const setShareAsk = (kind, on) => local.setJson(ASK, { ...askMap(), [kind]: !!on });
 
 function browserPrint(html) {
   return new Promise((resolve) => {

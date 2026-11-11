@@ -28,6 +28,9 @@ export async function bumpStore(storeId) {
 }
 
 // Чекає зміни після версії since (не довше ms); повертає поточну версію
+// Довгі запити сторінок (замовлення, спільний документ складу) — не довше LONG_POLL_MS: програма для ПК до 1.0.52 вважала
+// запит до /api/ довший за 15 с обривом зв'язку й щоразу перемикалась у «без зв'язку»
+export const LONG_POLL_MS = 12000;
 export function waitChange(networkId, since, ms) {
   const now = version(networkId);
   if (since !== now) return Promise.resolve(now);

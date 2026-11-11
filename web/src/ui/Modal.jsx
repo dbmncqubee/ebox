@@ -39,10 +39,35 @@ function unlockScroll() {
   window.scrollTo({ top: y, left: 0, behavior: "instant" });
 }
 
+// --- Кнопка, що відкрила вікно, підсвічена, поки вікно відкрите (data-opener; стиль — buttons.css) ---
+// Запам'ятовуємо останню натиснуту кнопку (мишею, пальцем чи Enter): вікно, що відкрилося одразу після неї, — від неї.
+// Вікно відкрилося само (сповіщення, таймер) — нічого не підсвічуємо. Кілька вікон від однієї кнопки — лічильник.
+let lastPress = { el: null, at: 0 };
+if (typeof document !== "undefined") {
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest?.("button, a[href], [role=button], label.btn");
+    if (b) lastPress = { el: b, at: Date.now() };
+  }, true);
+}
+function markOpener(dialog) {
+  const el = lastPress.el;
+  // 3 с — вікно могло довантажуватись (налаштування, допомога); одне натискання — одне вікно
+  if (!el || Date.now() - lastPress.at > 3000 || !el.isConnected || dialog.contains(el)) return null;
+  lastPress = { el: null, at: 0 };
+  el.dataset.opener = String((Number(el.dataset.opener) || 0) + 1);
+  return el;
+}
+function unmarkOpener(el) {
+  if (!el) return;
+  const n = (Number(el.dataset.opener) || 1) - 1;
+  if (n > 0) el.dataset.opener = String(n); else delete el.dataset.opener;
+}
+
 // Вікна, які без підписки можна лише переглядати (поля заблоковано, кнопки збереження сховано)
 export function Modal({ open, onClose, id, className = "", title, titleId, sub, headerActions, footer, footerClass = "",
   children, as: Panel = "div", panelClass = "", panelProps = {}, selfScroll = false, ro = false, noEsc = false, onShown, header, side }) {
   const ref = useRef(null);
+  const opener = useRef(null);
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
 
@@ -53,10 +78,12 @@ export function Modal({ open, onClose, id, className = "", title, titleId, sub, 
       lockScroll();
       d.classList.remove("is-closing");
       d.showModal();
+      opener.current = markOpener(d);
       // фокус — у потрібне поле, інакше на саме вікно (а не на першу кнопку — щоб без зайвої рамки фокусу)
       (d.querySelector("[data-autofocus]") || d.querySelector(".field__input:not([readonly]):not([disabled])") || d).focus({ preventScroll: true });
       onShown?.(d);
     } else if (!open && d.open) {
+      unmarkOpener(opener.current); opener.current = null;
       const finish = () => { d.classList.remove("is-closing"); if (d.open) d.close(); unlockScroll(); };
       if (reduceMotion) finish();
       else {
@@ -69,7 +96,7 @@ export function Modal({ open, onClose, id, className = "", title, titleId, sub, 
     }
   }, [open, mounted]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => () => { const d = ref.current; if (d?.open) d.close(); unlockScroll(); }, []);
+  useEffect(() => () => { const d = ref.current; if (d?.open) d.close(); unlockScroll(); unmarkOpener(opener.current); opener.current = null; }, []);
 
   // «Лише перегляд»: блокуємо поля, поки вікно відкрите
   useEffect(() => {

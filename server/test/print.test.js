@@ -166,7 +166,7 @@ test("каса з підтвердженням: accept / reject, exclude сво�
   const wsId = (await req("POST", `/api/stores/${A}/workstations`, { name: "Каса Пит" })).data.created.id;
   const token = (await req("POST", `/api/stores/${A}/workstations/${wsId}/bind`, { device: "ПК" })).data.token;
   const base = `/api/stores/${A}/workstations/${wsId}`;
-  const poll = () => ipReq("POST", `${base}/print-poll`, { token, share: true, ask: true, printers: { label: { name: "Godex" } } });
+  const poll = () => ipReq("POST", `${base}/print-poll`, { token, share: true, printers: { label: { name: "Godex", ask: true }, receipt: { name: "POS" } } });
   await poll();
   let r = await ipReq("GET", `/api/stores/${A}/remote-printers?kind=label`);
   const it = r.items.find((x) => x.ws_id === wsId);
@@ -188,4 +188,10 @@ test("каса з підтвердженням: accept / reject, exclude сво�
   const q = Object.fromEntries(r.items.map((x) => [x.id, x]));
   assert.deepEqual([q[j1].state, q[j2].state, q[j2].hold], ["done", "rejected", false]);
   assert.equal((await ipReq("POST", `${base}/print-jobs/${j2}/accept`, { token })).ok, false, "відхилене вже не надрукувати");
+  // чеки на цій касі — одразу: каса забирає сама
+  r = await ipReq("GET", `/api/stores/${A}/remote-printers?kind=receipt`);
+  assert.equal(r.items.find((x) => x.ws_id === wsId).ask, false);
+  const j3 = (await ipReq("POST", `/api/stores/${A}/print-jobs`, { workstation_id: wsId, kind: "receipt", html: "<html><body>z</body></html>", title: "Чек" })).id;
+  r = await poll();
+  assert.deepEqual(r.jobs.map((x) => x.id), [j3], "чеки — одразу, етикетки — з підтвердженням");
 });

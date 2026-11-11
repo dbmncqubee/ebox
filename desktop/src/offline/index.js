@@ -165,15 +165,32 @@ export class OfflineManager {
     const u = new URL(req.url);
     if (this.online || !this.ready()) {
       const safe = req.method === "GET" || req.method === "HEAD";
+      // довгі запити сторінок (нові замовлення, спільний документ складу) сервер тримає до ~25 с — їм більше часу
+      const ms = /-changes$/.test(u.pathname) ? 60000 : 30000;
       try {
-        const res = await this.ses.fetch(req.clone(), { ...BYPASS, signal: AbortSignal.timeout(u.pathname.startsWith("/api/") ? 15000 : 30000) });
+        const res = await this.ses.fetch(req.clone(), { ...BYPASS, signal: AbortSignal.timeout(ms) });
         if (!(res.status >= 502 && res.status <= 504) || !this.ready()) {
           if (u.pathname.includes("/stock/drafts")) await this.captureDraft(u, res).catch(() => {});
           return res;
         }
-        this.wentOffline();                                  // сервер (за проксі хостингу) не відповідає — запит не оброблено
+        // 502–504 від проксі хостингу (перезапуск сервера під час оновлення сайту — кілька секунд): «без зв'язку» лише якщо
+        // і окрема перевірка не проходить; інакше віддаємо цю відповідь як є — сторінка спробує ще раз
+        if (await this.probe()) return res;
+        this.wentOffline();
       } catch (error) {
         if (!this.ready()) throw { passThrough: true, error };
+        // Один невдалий запит — ще не обрив: сторінка сама скасувала (перейшли далі), довгий запит, мить перемикання мережі.
+        // Раніше будь-яка така помилка одразу перемикала програму в «без зв'язку» (у журналі — сотні перемикань туди й назад).
+        // сторінка скасувала сама (AbortError; таймаут — TimeoutError) — не обрив
+        if (req.signal?.aborted || error?.name === "AbortError") throw { passThrough: true, error };
+        if (await this.probe()) {
+          // сервер на зв'язку — збій лише цього запиту: читання пробуємо ще раз, зміни не повторюємо (могли дійти)
+          if (safe) {
+            try { return await this.ses.fetch(req.clone(), { ...BYPASS, signal: AbortSignal.timeout(ms) }); }
+            catch (e2) { throw { passThrough: true, error: e2 }; }
+          }
+          throw { passThrough: true, error };
+        }
         this.wentOffline();
         // продаж тощо: якщо невідомо, чи дійшов запит (обрив посеред відповіді, таймаут), — не дублюємо, каса спробує ще раз
         if (!safe && !NOT_SENT.test(String(error?.message || error))) throw { passThrough: true, error };

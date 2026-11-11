@@ -254,7 +254,7 @@ export function MobileNav({ store, stores, warehouses }) {
 }
 
 export function Sidebar({ store, stores, warehouses }) {
-  const { modal, openModal } = useApp();
+  const { openModal } = useApp();
   const [collapsed, setCollapsed] = useState(document.documentElement.dataset.sidebar === "collapsed");
   const toggle = () => {
     const next = !collapsed;
@@ -305,7 +305,7 @@ export function Sidebar({ store, stores, warehouses }) {
           <span className="ms">help</span><span className="nav-item__label">{t("help.nav")}</span>
         </button>
         {/* профіль, пароль, підписка, тема, вихід — усе у вікні «Налаштування» (як у Discord) */}
-        <button type="button" className={`nav-item${modal.settings ? " is-active" : ""}`} title={t("nav.settings")} onClick={() => openModal("settings")}>
+        <button type="button" className="nav-item" title={t("nav.settings")} onClick={() => openModal("settings")}>
           <span className="ms">settings</span><span className="nav-item__label">{t("nav.settings")}</span>
         </button>
       </div>
