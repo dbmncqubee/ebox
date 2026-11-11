@@ -7,7 +7,7 @@ import { api } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { desk, deskApi, isDesktop } from "../../lib/desktop.js";
 import { getPrintPrefs, listPrinters, shareOn } from "../../lib/print.js";
-import { expand, registerRemoteUI } from "../../lib/remotePrint.js";
+import { expand, registerRemoteUI, setPrintHost, setTillWaiting } from "../../lib/remotePrint.js";
 import { useApp } from "../../app/state.jsx";
 import { Modal } from "../../ui/index.js";
 
@@ -82,8 +82,25 @@ export function RemotePrintHost({ stores }) {
   useEffect(() => {
     if (!isDesktop || !desk?.print || !ids) return undefined;
     let alive = true, awake = null, names = { at: 0, list: [] };
+    // каси цього ПК (магазин → прив'язка); є хоч одна — кнопка «Черга друку» показує завдання для неї
+    const bound = async () => {
+      const out = [];
+      for (const id of ids.split(",")) { const b = await deskApi.binding(id); if (b) out.push({ id, b, base: `/api/stores/${id}/workstations/${b.workstation_id}` }); }
+      return out;
+    };
+    const queue = {
+      list: async () => {
+        const out = [];
+        for (const { b, base } of await bound()) {
+          const r = await api.post(`${base}/print-queue`, { token: b.token }).catch(() => null);
+          for (const j of r?.items || []) out.push({ ...j, cancel: () => api.post(`${base}/print-jobs/${j.id}/cancel`, { token: b.token }) });
+        }
+        return out.sort((a, c) => c.id - a.id);
+      },
+    };
+    let hosted = false;
     const tick = async () => {
-      let on = false;
+      let on = false, waiting = 0;
       try {
         if (Date.now() - names.at > 60000) names = { at: Date.now(), list: await listPrinters() };
         const prefs = await getPrintPrefs();
@@ -93,11 +110,13 @@ export function RemotePrintHost({ stores }) {
         on = shareOn() && !!(printers.receipt || printers.label);
         // приймаємо друк — ПК не засинає від простою (програма 1.0.51+); інакше телефон друкує в нікуди
         if (on !== awake) { awake = on; desk.awake?.(on); }
-        for (const id of ids.split(",")) {
-          const b = await deskApi.binding(id);
-          if (!b || !alive) continue;
-          const base = `/api/stores/${id}/workstations/${b.workstation_id}`;
+        const tills = await bound();
+        if (!!tills.length !== hosted) { hosted = !!tills.length; setPrintHost(hosted ? queue : null); }
+        for (const { b, base } of tills) {
+          if (!alive) break;
           const r = await api.post(`${base}/print-poll`, { token: b.token, share: on, printers }).catch(() => null);
+          waiting += (r?.waiting || 0) + (r?.jobs?.length || 0);
+          setTillWaiting(waiting);
           for (const job of r?.jobs || []) {
             const o = job.opts || {};
             let res;
@@ -107,14 +126,16 @@ export function RemotePrintHost({ stores }) {
             catch (e) { res = { ok: false, error: e.message }; }
             const ok = !(res && typeof res === "object" && "ok" in res) || res.ok;
             await api.post(`${base}/print-jobs/${job.id}/done`, { token: b.token, ok, error: res?.error || "" }).catch(() => {});
+            setTillWaiting(--waiting);
           }
         }
       } catch { /* немає зв'язку — спробуємо наступного разу */ }
-      if (alive) clock.after(on ? 3000 : 30000);
+      // у черзі ще є — одразу за наступним (каса забирає по одному)
+      if (alive) clock.after(on ? (waiting > 0 ? 300 : 3000) : 30000);
     };
     const clock = alarm(tick);
     tick();
-    return () => { alive = false; clock.stop(); desk.awake?.(false); };
+    return () => { alive = false; clock.stop(); desk.awake?.(false); setPrintHost(null); };
   }, [ids]);
   return null;
 }

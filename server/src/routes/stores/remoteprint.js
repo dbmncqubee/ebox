@@ -1,15 +1,19 @@
 // Друк з телефона / ноутбука на принтерах кас. Телефон і браузер не бачать принтерів, підключених до ПК, тож:
-//  1. Програма EBox на ПК (каса цього магазину) раз на кілька секунд стукає сюди (print-poll): каже, які принтери чеків
+//  1. Програма EBox на ПК (каса магазину) раз на кілька секунд стукає сюди (print-poll): каже, які принтери чеків
 //     і етикеток вона віддає, і забирає завдання друку для себе. Зовнішній IP запиту запам'ятовуємо.
-//  2. Телефон (право «print_remote») бачить принтери кас, що на зв'язку й у тій самій мережі (той самий зовнішній IP;
+//  2. Телефон (право «print_remote») бачить принтери кас усіх своїх магазинів, де в нього це право (каса може бути
+//     прив'язана до іншого магазину, ніж відкритий на телефоні), що на зв'язку й у тій самій мережі (той самий зовнішній IP;
 //     IPv6 — та сама підмережа /64). Принтери чеків і етикеток — окремо. Жодної в цій мережі (VPN, iCloud Private Relay,
-//     мобільний інтернет на телефоні) — віддаємо каси магазину з інших мереж з позначкою far: телефон спершу питає.
+//     мобільний інтернет на телефоні) — віддаємо каси з інших мереж з позначкою far: телефон спершу питає.
 //     Немає жодної — reason: no_till (ПК не на зв'язку) чи no_share (на зв'язку, але принтер цього виду не віддає).
 //  3. Телефон надсилає сторінку друку (print-jobs) і чекає, поки каса скаже «надруковано» чи помилку. Кожне надсилання — у журнал.
+//  4. Черга друку: телефон бачить свої завдання (print-queue), каса — завдання для себе й від кого вони (workstations/:id/print-queue);
+//     завдання в черзі можна скасувати, а з помилкою — надіслати ще раз.
 import { db, insert, nowSql, parseSql } from "../../db.js";
 import { namedRouter, getStore, requireUser, badRequest, fail } from "../../lib/http.js";
 import { t } from "../../lib/i18n.js";
 import * as activity from "../../lib/activity.js";
+import { Store, userStores, getUser } from "../../lib/model.js";
 import { checkToken } from "./workstations.js";
 
 const { router, get, post } = namedRouter();
@@ -17,6 +21,7 @@ const KINDS = ["receipt", "label"];
 const ONLINE_MS = 30000;          // каса забирає завдання раз на ~3 с; 30 с тиші — вважаємо, що її немає
 const ALIVE_MS = 75000;           // каса, що нічого не віддає, стукає раз на 30 с — так бачимо, що ПК хоча б на зв'язку
 const QUEUE_MS = 3 * 60000;       // завдання, яке каса не забрала за 3 хв, — помилка (ПК вимкнули)
+const SHOW_MS = 24 * 3600000;     // у черзі видно завдання за добу
 const MAX_HTML = 1_500_000;
 
 // Зовнішній IP запиту (за проксі Railway — X-Real-IP / X-Forwarded-For, як у сеансах)
@@ -36,19 +41,60 @@ function sameNet(a, b) {
 }
 const parse = (s) => { try { return JSON.parse(s || "null"); } catch { return null; } };
 const cleanPrinter = (p) => (p && typeof p === "object" && p.name ? { name: String(p.name).slice(0, 200), label: String(p.label || p.name).slice(0, 200) } : null);
+const iso = (s) => parseSql(s)?.toISOString() || null;
 
-// Каси магазину, що зараз віддають принтер цього виду: спершу ті, що в мережі запиту; немає таких — з інших мереж (far)
+// Магазини користувача, де він може друкувати на касах: id → назва
+async function printStores(user) {
+  const out = new Map();
+  for (const row of await userStores(user)) {
+    const st = await Store.load(row.id);
+    if (st?.can(user, "print_remote")) out.set(st.id, st.name);
+  }
+  return out;
+}
+
+// Каси, що зараз віддають принтер цього виду: спершу ті, що в мережі запиту; немає таких — з інших мереж (far).
+// Каси шукаємо в усіх магазинах користувача з правом друку: ПК може бути касою іншого магазину, ніж відкритий на телефоні.
 async function available(store, req, kind) {
   const ip = clientIp(req);
-  const rows = await db("workstations").where({ store_id: store.id }).whereNotNull("token_hash").orderBy("id");
+  const stores = await printStores(req.user);
+  if (!stores.size) return { items: [], reason: "none" };
+  const rows = await db("workstations").whereIn("store_id", [...stores.keys()]).whereNotNull("token_hash").orderBy("id");
   const age = (w) => { const seen = parseSql(w.print_seen); return seen ? Date.now() - seen.getTime() : Infinity; };
   const sharing = rows.filter((w) => age(w) < ONLINE_MS && parse(w.printers)?.[kind]);
   const near = sharing.filter((w) => sameNet(ip, w.public_ip));
   const far = !near.length;
-  const items = (far ? sharing : near).map((w) => ({ ws_id: w.id, ws_name: w.name, printer: parse(w.printers)[kind].name, label: parse(w.printers)[kind].label, far }));
+  // каса відкритого магазину — першою
+  const list = (far ? sharing : near).sort((a, b) => (a.store_id === store.id ? 0 : 1) - (b.store_id === store.id ? 0 : 1));
+  const items = list.map((w) => ({ ws_id: w.id, ws_name: w.store_id === store.id ? w.name : `${w.name} · ${stores.get(w.store_id)}`,
+    store_id: w.store_id, printer: parse(w.printers)[kind].name, label: parse(w.printers)[kind].label, far }));
   // чому порожньо — щоб телефон пояснив, а не мовчки відкривав друк браузера
   const reason = items.length ? "" : !rows.length ? "none" : rows.some((w) => age(w) < ALIVE_MS) ? "no_share" : "no_till";
   return { items, reason };
+}
+
+// Рядок черги: що, на якому принтері, від кого, стан і місце в черзі
+async function queueRows(jobs) {
+  const ws = new Map((await db("workstations").whereIn("id", [...new Set(jobs.map((j) => j.workstation_id))]).select("id", "name")).map((w) => [w.id, w.name]));
+  const users = new Map();
+  for (const id of new Set(jobs.map((j) => j.user_id).filter(Boolean))) users.set(id, (await getUser(id))?.short_name || "");
+  const waiting = jobs.filter((j) => j.status === "queued");
+  return jobs.map((j) => ({
+    id: j.id, kind: j.kind, title: j.title, printer: j.printer, till: ws.get(j.workstation_id) || "", from: users.get(j.user_id) || "",
+    state: j.status, error: j.error || "", copies: parse(j.opts)?.copies || 1, created: iso(j.created_at), done: iso(j.done_at),
+    // місце в черзі цієї каси (1 — наступне); друкується — 0
+    place: j.status === "queued" ? waiting.filter((x) => x.workstation_id === j.workstation_id && x.id <= j.id).length : 0,
+    retry: j.status === "error" && !!j.html,
+  }));
+}
+const recent = (q) => q.where("created_at", ">", nowSql(new Date(Date.now() - SHOW_MS))).orderBy("id", "desc").limit(40);
+// давні незабрані завдання — помилка, щоб ніхто не чекав вічно; забране, але без відповіді (ПК вимкнули посеред друку) — теж
+const ago = (ms) => nowSql(new Date(Date.now() - ms));
+async function expire(where) {
+  await db("print_jobs").where({ ...where, status: "queued" }).where("created_at", "<", ago(QUEUE_MS))
+    .update({ status: "error", error: t("rp.timeout"), done_at: nowSql() });
+  await db("print_jobs").where({ ...where, status: "printing" }).where("created_at", "<", ago(QUEUE_MS + 2 * 60000))
+    .update({ status: "error", error: t("rp.lost"), done_at: nowSql() });
 }
 
 // --- Телефон / ноутбук ---
@@ -75,18 +121,55 @@ post("stores.print_job_create", "/print-jobs", async (req, res) => {
   const title = String(b.title || "").trim().slice(0, 200) || t(`rp.kind_${kind}`);
   let id;
   await db.transaction(async (trx) => {
-    id = await insert(trx, "print_jobs", { store_id: store.id, workstation_id: ws.ws_id, user_id: user.id, kind, printer: ws.printer,
+    // завдання — у магазині каси (його забирає саме вона); у журнал — магазину, звідки надіслали
+    id = await insert(trx, "print_jobs", { store_id: ws.store_id, workstation_id: ws.ws_id, user_id: user.id, kind, printer: ws.printer,
       title, html, opts: JSON.stringify(opts), status: "queued", created_at: nowSql() });
     await activity.log(trx, store.id, user, "print.remote", { kind: t(`rp.kind_${kind}`), name: title, copies: opts.copies, till: ws.ws_name, printer: ws.label });
   });
   res.json({ ok: true, id });
 });
 
+// Завдання, яке бачить користувач: своє, або в магазині, де він власник
+async function ownJob(req) {
+  const job = await db("print_jobs").where({ id: Number(req.params.jobId) }).first();
+  if (!job) fail(404, t("err.bad_request"));
+  if (job.user_id !== req.user.id) {
+    const st = await Store.load(job.store_id);
+    if (!st?.isOwner(req.user)) fail(404, t("err.bad_request"));
+  }
+  return job;
+}
+
 get("/print-jobs/:jobId", async (req, res) => {
-  const store = await getStore(req);
-  const job = await db("print_jobs").where({ id: Number(req.params.jobId), store_id: store.id }).first();
-  if (!job || (job.user_id !== req.user.id && !store.isOwner(req.user))) fail(404, t("err.bad_request"));
+  await getStore(req);
+  const job = await ownJob(req);
   res.json({ ok: true, state: job.status, error: job.error || "" });   // не «status»: api.js кладе туди HTTP-код
+});
+
+// Мої завдання за добу (з усіх магазинів) — вікно «Черга друку» на телефоні
+get("/print-queue", async (req, res) => {
+  const user = requireUser(req);
+  await getStore(req);
+  await expire({ user_id: user.id });
+  const jobs = await recent(db("print_jobs").where({ user_id: user.id }));
+  res.json({ ok: true, items: await queueRows(jobs) });
+});
+
+// Скасувати завдання, яке каса ще не забрала
+post("stores.print_job_cancel", "/print-jobs/:jobId/cancel", async (req, res) => {
+  await getStore(req);
+  const job = await ownJob(req);
+  const n = await db("print_jobs").where({ id: job.id, status: "queued" }).update({ status: "cancelled", html: "", done_at: nowSql() });
+  res.json(n ? { ok: true } : { ok: false, error: t("rp.cant_cancel") });
+});
+
+// Надіслати ще раз завдання з помилкою (на ту саму касу)
+post("stores.print_job_retry", "/print-jobs/:jobId/retry", async (req, res) => {
+  await getStore(req);
+  const job = await ownJob(req);
+  if (job.status !== "error" || !job.html) return badRequest(res, t("rp.cant_retry"));
+  await db("print_jobs").where({ id: job.id }).update({ status: "queued", error: null, done_at: null, created_at: nowSql() });
+  res.json({ ok: true });
 });
 
 // --- Каса (програма EBox на ПК) ---
@@ -99,13 +182,13 @@ post("stores.print_poll", "/workstations/:wsId/print-poll", async (req, res) => 
   const printers = req.body?.share ? { receipt: cleanPrinter(p.receipt), label: cleanPrinter(p.label) } : null;
   const shared = printers && (printers.receipt || printers.label) ? JSON.stringify(printers) : null;
   await db("workstations").where({ id: ws.id }).update({ printers: shared, public_ip: clientIp(req), print_seen: nowSql(), last_seen: nowSql() });
-  // давні незабрані завдання — помилка, щоб телефон не чекав вічно
-  const stale = new Date(Date.now() - QUEUE_MS);
-  await db("print_jobs").where({ workstation_id: ws.id, status: "queued" }).where("created_at", "<", nowSql(stale))
-    .update({ status: "error", error: t("rp.timeout"), done_at: nowSql() });
-  const jobs = await db("print_jobs").where({ workstation_id: ws.id, status: "queued" }).orderBy("id").limit(5);
+  await expire({ workstation_id: ws.id });
+  // по одному: каса друкує по черзі, решта лишається «У черзі · №…» (видно в «Черзі друку»)
+  const jobs = await db("print_jobs").where({ workstation_id: ws.id, status: "queued" }).orderBy("id").limit(1);
   if (jobs.length) await db("print_jobs").whereIn("id", jobs.map((j) => j.id)).andWhere({ status: "queued" }).update({ status: "printing" });
-  res.json({ ok: true, jobs: jobs.map((j) => ({ id: j.id, kind: j.kind, printer: j.printer, title: j.title, html: j.html, opts: parse(j.opts) || {} })) });
+  // скільки ще чекає в черзі цієї каси — лічильник на кнопці «Черга друку»
+  const waiting = Number((await db("print_jobs").where({ workstation_id: ws.id, status: "queued" }).count({ n: "id" }).first()).n) || 0;
+  res.json({ ok: true, waiting, jobs: jobs.map((j) => ({ id: j.id, kind: j.kind, printer: j.printer, title: j.title, html: j.html, opts: parse(j.opts) || {} })) });
 });
 
 post("stores.print_done", "/workstations/:wsId/print-jobs/:jobId/done", async (req, res) => {
@@ -113,9 +196,30 @@ post("stores.print_done", "/workstations/:wsId/print-jobs/:jobId/done", async (r
   const ws = await checkToken(store, req.params.wsId, req.body?.token);
   if (!ws) return res.status(409).json({ ok: false, unbound: true });
   const ok = !!req.body?.ok;
+  // надруковано — сторінка більше не потрібна; помилка — лишаємо, щоб можна було надіслати ще раз
   await db("print_jobs").where({ id: Number(req.params.jobId), workstation_id: ws.id })
-    .update({ status: ok ? "done" : "error", error: ok ? null : String(req.body?.error || t("rp.failed")).slice(0, 300), done_at: nowSql(), html: "" });
+    .update({ status: ok ? "done" : "error", error: ok ? null : String(req.body?.error || t("rp.failed")).slice(0, 300), done_at: nowSql(), ...(ok ? { html: "" } : {}) });
   res.json({ ok: true });
+});
+
+// Черга цієї каси за добу: що, від кого, стан — вікно «Черга друку» на ПК
+// лише читання — без перевірки підписки (назва null)
+post(null, "/workstations/:wsId/print-queue", async (req, res) => {
+  const store = await getStore(req);
+  const ws = await checkToken(store, req.params.wsId, req.body?.token);
+  if (!ws) return res.status(409).json({ ok: false, unbound: true });
+  await expire({ workstation_id: ws.id });
+  res.json({ ok: true, items: await queueRows(await recent(db("print_jobs").where({ workstation_id: ws.id }))) });
+});
+
+// Скасувати завдання з каси (ще не забране)
+post("stores.print_till_cancel", "/workstations/:wsId/print-jobs/:jobId/cancel", async (req, res) => {
+  const store = await getStore(req);
+  const ws = await checkToken(store, req.params.wsId, req.body?.token);
+  if (!ws) return res.status(409).json({ ok: false, unbound: true });
+  const n = await db("print_jobs").where({ id: Number(req.params.jobId), workstation_id: ws.id, status: "queued" })
+    .update({ status: "cancelled", html: "", done_at: nowSql() });
+  res.json(n ? { ok: true } : { ok: false, error: t("rp.cant_cancel") });
 });
 
 export default router;

@@ -10,6 +10,7 @@ import { NetChip } from "../desktop/OfflineNotice.jsx";
 import { ShiftNav } from "./ShiftNav.jsx";
 import { SECTIONS_EVENT } from "../lib/phone.js";
 import { openPlaceSettings } from "./PlaceSettings.jsx";
+import { openPrintQueue, usePrintQueue } from "../components/print/PrintQueue.jsx";
 
 function NavItem({ to, icon, label, title, end, active, count, countTitle, sub = true }) {
   const cls = ({ isActive }) => `nav-item${sub ? " nav-item--sub" : ""}${(active ?? isActive) ? " is-active" : ""}`;
@@ -189,14 +190,14 @@ function placeSections(places, store) {
 // Нижніх кнопок розділів немає — низ екрана віддано касі (CashDock). Розділи відкриває квадратна кнопка ліворуч від назви
 // сторінки (Toolbar → openSections): вікно знизу, під великий палець — угорі магазин (змінити), плитки розділів із лічильниками,
 // унизу «Допомога» й «Налаштування».
-function Tile({ to, icon, label, active, count, onClick, wide }) {
+function Tile({ to, icon, label, active, count, onClick, wide, full }) {
   const body = (
     <>
       <span className="ms">{icon}</span><span className="nav-tile__label">{label}</span>
       {!!count && <span className="nav-tile__count">{count > 99 ? "99+" : count}</span>}
     </>
   );
-  const cls = `nav-tile${wide ? " nav-tile--row" : ""}${active ? " is-active" : ""}`;
+  const cls = `nav-tile${wide ? " nav-tile--row" : ""}${full ? " col-span-full" : ""}${active ? " is-active" : ""}`;
   return to ? <Link to={to} className={cls} aria-current={active ? "page" : undefined} onClick={onClick}>{body}</Link>
     : <button type="button" className={cls} onClick={onClick}>{body}</button>;
 }
@@ -233,6 +234,7 @@ export function MobileNav({ store, stores, warehouses }) {
   // за замовчуванням список місць відкритий на сторінках-переліках («Магазини» / «Склади») і коли місце не обрано
   const shown = pick ?? (path === "/stores" || path === "/warehouses" || (!places.cur && !places.curWh));
   const go = (fn) => () => { close(); fn(); };
+  const pq = usePrintQueue();
   return (
     <Modal open={open} onClose={close} className="modal--sheet mnav-sheet" title={t("nav.menu")}>
       <SubChip />
@@ -243,6 +245,7 @@ export function MobileNav({ store, stores, warehouses }) {
         </div>
       )}
       <div className="nav-tiles nav-tiles--row">
+        {pq.shown && <Tile wide full icon="print" label={t("pq.title")} count={pq.count} onClick={go(openPrintQueue)} />}
         <Tile wide icon="help" label={t("help.nav")} onClick={go(() => openModal("help"))} />
         <Tile wide icon="settings" label={t("nav.settings")} onClick={go(() => openModal("settings"))} />
       </div>
@@ -262,6 +265,7 @@ export function Sidebar({ store, stores, warehouses }) {
   const places = usePlaces({ store, stores, warehouses });
   const sections = placeSections(places, store);
   const label = collapsed ? t("nav.expand") : t("nav.collapse");
+  const pq = usePrintQueue();
   return (
     <aside className="sidebar">
       <div className="sidebar__top">
@@ -290,6 +294,13 @@ export function Sidebar({ store, stores, warehouses }) {
         {/* зміна каси відкритого магазину: відкрити / меню відкритої зміни — під станом зв'язку, над «Допомогою» */}
         <ShiftNav store={store} />
         <SubChip />
+        {/* черга друку на касах: телефон — свої завдання, ПК-каса — завдання для неї; лічильник — ще не надруковані */}
+        {pq.shown && (
+          <button type="button" className="nav-item" title={t("pq.title")} onClick={openPrintQueue}>
+            <span className="ms">print</span><span className="nav-item__label">{t("pq.title")}</span>
+            {!!pq.count && <span className="nav-item__count" title={t("pq.count_title")}>{pq.count}</span>}
+          </button>
+        )}
         <button type="button" className="nav-item" title={t("help.title")} onClick={() => openModal("help")}>
           <span className="ms">help</span><span className="nav-item__label">{t("help.nav")}</span>
         </button>

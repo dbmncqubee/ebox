@@ -31,6 +31,16 @@
   .pick-row__chev { @apply shrink-0 text-gray-400; }
   /* вікно друку на касі: чому принтера немає / каса в іншій мережі */
   .rp-why { @apply text-sm fg-muted; & + .pick-list { @apply mt-3; } }
+  /* «Черга друку»: зараз (у черзі / друкується) і за добу; рядок — що, звідки / куди, стан */
+  .pq { @apply grid gap-4; }
+  .pq__group { @apply grid gap-2; }
+  .pq__head { @apply text-xs font-medium tracking-wide uppercase fg-muted; }
+  .pq-row { @apply items-start; }
+  .pq-row__icon { @apply ico mt-0.5 shrink-0 fg-muted; }
+  .pq-row__state { @apply mt-1 justify-self-start gap-1; & .ms { @apply text-sm; } }
+  .pq-row__err { @apply text-xs break-words fg-danger; }
+  .pq-row[data-state=done], .pq-row[data-state=cancelled] { & .list-row__title { @apply fg-muted; } }
+  .pq-row .list-row__actions { @apply self-center; }
   .pick-row--compact { & > .ms:first-of-type { @apply ico; } }
   /* крапка стану: на зв'язку / не відповідає / немає */
   .dot { @apply inline-block size-2 shrink-0 rounded-full bg-gray-300 dark:bg-gray-600; }

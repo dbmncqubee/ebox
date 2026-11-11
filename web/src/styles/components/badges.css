@@ -5,7 +5,7 @@
   .chip--accent, .role-badge, .recipe-badge { @apply badge-base tone-accent; }
   .chip--green, .bonus-pill, .session__current, .prro-status--done { @apply badge-base tone-green; }
   .chip--red, .kind-badge, .promo-badge, .prro-status--error, .prro-status--unknown { @apply badge-base tone-red; }
-  .prro-mode--test, .excise-badge, .shift-bar__test { @apply badge-base tone-amber; }
+  .prro-mode--test, .excise-badge, .shift-bar__test, .chip--amber { @apply badge-base tone-amber; }
   .weight-badge { @apply badge-base tone-blue; }
   .sub-plan__tag { @apply ml-1 badge-base tone-accent; }
   .role-badge { @apply justify-self-start; }

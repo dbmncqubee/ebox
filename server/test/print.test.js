@@ -112,3 +112,45 @@ test("друк з телефона: каса в іншій мережі — far,
   assert.equal(r.jobs.length, 1);
   assert.equal(r.jobs[0].printer, "Xprinter 365B");
 });
+
+// Каса — в іншому магазині користувача (не відкритому на телефоні): телефон її бачить; черга — у телефона й на касі
+test("друк з телефона: каса іншого магазину, черга з місцем, скасування й повтор", async () => {
+  const stores = (await req("GET", "/api/stores")).data.stores;
+  const A = stores.find((s) => s.name === "Магазин А").id, C = stores.find((s) => s.name === "Окремий").id;
+  const ipReq = async (method, url, body, ip = "10.0.0.5") => {
+    const res = await fetch(BASE + url, { method, headers: { "X-Requested-With": "fetch", "Content-Type": "application/json", Cookie: cookie, "X-Real-IP": ip }, body: body ? JSON.stringify(body) : undefined });
+    return res.json();
+  };
+  let r = await req("POST", `/api/stores/${C}/workstations`, { name: "Каса Ц" });
+  const wsId = r.data.created.id;
+  const token = (await req("POST", `/api/stores/${C}/workstations/${wsId}/bind`, { device: "ПК" })).data.token;
+  const poll = () => ipReq("POST", `/api/stores/${C}/workstations/${wsId}/print-poll`, { token, share: true, printers: { label: { name: "Zebra" } } });
+  await poll();
+  r = await ipReq("GET", `/api/stores/${A}/remote-printers?kind=label`);
+  const item = r.items.find((x) => x.ws_id === wsId);
+  assert.ok(item, "каса іншого магазину видна з магазину А");
+  assert.match(item.ws_name, /Каса Ц · Окремий/);
+  assert.equal(item.far, false);
+  const send = (title) => ipReq("POST", `/api/stores/${A}/print-jobs`, { workstation_id: wsId, kind: "label", html: "<html><body>x</body></html>", title, opts: { copies: 2 } });
+  const j1 = (await send("Кава")).id, j2 = (await send("Чай")).id;
+  r = await ipReq("GET", `/api/stores/${A}/print-queue`);
+  const q = Object.fromEntries(r.items.map((x) => [x.id, x]));
+  assert.deepEqual([q[j1].place, q[j2].place, q[j1].till, q[j1].copies], [1, 2, "Каса Ц", 2]);
+  // скасувати друге; перше забирає каса й повідомляє про помилку → можна надіслати ще раз
+  assert.equal((await ipReq("POST", `/api/stores/${A}/print-jobs/${j2}/cancel`, {})).ok, true);
+  r = await poll();
+  assert.deepEqual(r.jobs.map((x) => x.id), [j1], "скасоване каса не забирає");
+  r = await ipReq("POST", `/api/stores/${A}/print-jobs/${j1}/cancel`, {});
+  assert.equal(r.ok, false, "те, що друкується, не скасувати");
+  await ipReq("POST", `/api/stores/${C}/workstations/${wsId}/print-jobs/${j1}/done`, { token, ok: false, error: "Немає паперу" });
+  r = await ipReq("POST", `/api/stores/${C}/workstations/${wsId}/print-queue`, { token });
+  const t1 = r.items.find((x) => x.id === j1);
+  assert.deepEqual([t1.state, t1.error, t1.from], ["error", "Немає паперу", "Ковальчук О."]);
+  assert.equal(r.items.find((x) => x.id === j2).state, "cancelled");
+  assert.equal((await ipReq("POST", `/api/stores/${A}/print-jobs/${j1}/retry`, {})).ok, true);
+  r = await poll();
+  assert.deepEqual(r.jobs.map((x) => x.id), [j1], "після «Ще раз» каса забирає завдання знову");
+  await ipReq("POST", `/api/stores/${C}/workstations/${wsId}/print-jobs/${j1}/done`, { token, ok: true });
+  r = await ipReq("GET", `/api/stores/${A}/print-queue`);
+  assert.equal(r.items.find((x) => x.id === j1).state, "done");
+});

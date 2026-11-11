@@ -9,7 +9,39 @@ import { local } from "./storage.js";
 
 // магазин, сторінка якого відкрита (StoreLayout): { id, can }
 let store = null;
-export const setPrintStore = (s) => { store = s; };
+export const setPrintStore = (s) => { store = s; emit({ store: !!s?.can?.print_remote }); };
+
+// --- Черга друку: кнопка «Черга друку» (бічна панель, меню телефона) і вікно PrintQueue ---
+// store — на телефоні відкрито магазин із правом друку на касах; host — цей ПК — каса, що приймає друк;
+// mine — скільки надісланих звідси завдань ще не надруковано; till — скільки завдань зараз у черзі цієї каси
+let qs = { store: false, host: false, mine: 0, till: 0 };
+const subs = new Set();
+function emit(patch) {
+  const next = { ...qs, ...patch };
+  if (Object.keys(next).every((k) => next[k] === qs[k])) return;
+  qs = next; subs.forEach((f) => f());
+}
+export const queueState = () => qs;
+export const subscribeQueue = (f) => { subs.add(f); return () => subs.delete(f); };
+// каса (RemotePrintHost): { list() → завдання для цієї каси з усіх її магазинів, кожне з cancel() }
+let host = null;
+export const setPrintHost = (h) => { host = h; emit({ host: !!h, ...(h ? {} : { till: 0 }) }); };
+export const setTillWaiting = (n) => emit({ till: n });
+export const hostQueue = () => (host ? host.list() : Promise.resolve([]));
+// мої завдання (з цього облікового запису) — через відкритий магазин
+const active = new Set();
+const track = (id, on) => { if (on) active.add(id); else active.delete(id); emit({ mine: active.size }); };
+export async function myQueue() {
+  if (!store?.id) return [];
+  const r = await api.get(`/api/stores/${store.id}/print-queue`).catch(() => null);
+  return r?.ok ? r.items : [];
+}
+export const cancelMine = (id) => api.post(`/api/stores/${store?.id}/print-jobs/${id}/cancel`, {}).then((r) => { if (r?.ok) track(id, false); return r; });
+export async function retryMine(job) {
+  const r = await api.post(`/api/stores/${store?.id}/print-jobs/${job.id}/retry`, {}).catch(() => null);
+  if (r?.ok) follow(store.id, job.id, { label: job.printer, ws_name: job.till });
+  return r || { ok: false, error: t("cart.network") };
+}
 // вікно вибору й повідомлення (компонент RemotePrintUI реєструє себе тут)
 let ui = null;
 export const registerRemoteUI = (u) => { ui = u; return () => { if (ui === u) ui = null; }; };
@@ -56,16 +88,23 @@ export async function remotePrint(kind, html, size = {}) {
     opts: { ...opts, copies: sq.copies } }).catch(() => null);
   if (!r?.ok) return { ok: false, error: r?.error || t("cart.network") };
   ui?.toast(t("rp.sent", { printer: pick.label, till: pick.ws_name }), "info", 2500);
-  // результат — повідомленням, коли каса надрукує (кнопка друку не чекає)
-  const sid = store.id;
-  (async () => {
-    for (let i = 0; i < 40; i++) {
-      await sleep(1500);
-      const s = await api.get(`/api/stores/${sid}/print-jobs/${r.id}`).catch(() => null);
-      if (s?.state === "done") { ui?.toast(t("rp.done", { printer: pick.label, till: pick.ws_name }), "success", 2500); return; }
-      if (s?.state === "error") { ui?.toast(t("print.failed", { reason: s.error || "" }), "error"); return; }
-    }
-    ui?.toast(t("print.failed", { reason: t("rp.timeout") }), "error");
-  })();
+  follow(store.id, r.id, pick);
   return { ok: true, remote: true };
+}
+
+// Результат — повідомленням, коли каса надрукує (кнопка друку не чекає); доки чекаємо — лічильник на «Черзі друку»
+function follow(sid, id, pick) {
+  track(id, true);
+  (async () => {
+    try {
+      for (let i = 0; i < 130; i++) {          // ~3 хв: стільки сервер чекає, поки каса забере завдання
+        await sleep(1500);
+        const s = await api.get(`/api/stores/${sid}/print-jobs/${id}`).catch(() => null);
+        if (s?.state === "done") { ui?.toast(t("rp.done", { printer: pick.label, till: pick.ws_name }), "success", 2500); return; }
+        if (s?.state === "error") { ui?.toast(t("print.failed", { reason: s.error || "" }), "error"); return; }
+        if (s?.state === "cancelled") return;
+      }
+      ui?.toast(t("print.failed", { reason: t("rp.timeout") }), "error");
+    } finally { track(id, false); }
+  })();
 }
