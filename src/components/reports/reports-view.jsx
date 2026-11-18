@@ -325,6 +325,9 @@ export function ReportsView({ networks, canDeclare = false, title }) {
   ]
   const dpsLoading = canDeclare && Boolean(ownerNetwork) && loadingSteps.some((s) => s.state === 'loading')
   const declares = canDeclare && (regime?.builds ?? true)
+  // «Історія декларацій» — лише за рік вибраного періоду (рішення власника 2026-11-18), не всі роки
+  const historyYear = range.from.getFullYear()
+  const yearReports = reports.filter((r) => r.declaration?.year === historyYear)
   const selected = reports.find((r) => r.id === selectedId) ?? null
   const ownsSelected = Boolean(selected && networks.find((n) => n.id === selected.networkId)?.access.isOwner)
   // подана декларація (позначена, надіслана з EBox або з кабінету ДПС) — назавжди в історії
@@ -846,7 +849,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
               Ви на загальній системі оподаткування: декларацію про доходи (чи податок на прибуток) і ПДВ EBox не формує — для бухгалтера є документ за період з продажами по касах (кнопка «Документ», Excel).
             </p>
           ) : (
-            <DeclarationYears reports={reports} periods={regime?.periods} onSelect={(id) => {
+            <DeclarationYears year={historyYear} reports={reports} periods={regime?.periods} onSelect={(id) => {
               setDocOpen(false)
               setSelectedId(id)
             }} />
@@ -861,8 +864,8 @@ export function ReportsView({ networks, canDeclare = false, title }) {
             </p>
           )}
           {cabinet.state === 'error' && <p className="text-sm text-muted-foreground">Подані декларації з кабінету ДПС зараз не отримати: {cabinet.message.replace(/[.\s]+$/, '')}.</p>}
-          {reports.length === 0 ? (
-            <EmptyState icon={Landmark} title="Декларацій поки немає" plain />
+          {yearReports.length === 0 ? (
+            <EmptyState icon={Landmark} title={`За ${historyYear} рік декларацій немає`} plain />
           ) : (
             <div className="overflow-hidden surface rounded-2xl">
               <Table>
@@ -876,7 +879,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {reports.map((r) => (
+                  {yearReports.map((r) => (
                     <TableRow
                       key={r.id}
                       tabIndex={0}
@@ -1197,10 +1200,9 @@ function DpsBadge({ dps }) {
  * Огляд року: чотири декларації (I квартал, півріччя, 9 місяців, рік) — що подано, а чого ще немає, і до якого
  * числа подати. Цей рік, а до кінця строку річної — ще й минулий. Подана — натиснути, щоб відкрити.
  */
-function DeclarationYears({ reports, periods, onSelect }) {
-  const now = new Date()
-  const thisYear = now.getFullYear()
-  const years = [thisYear, ...(now < new Date(thisYear, 2, 1) ? [thisYear - 1] : [])]
+/** Плитки декларацій ВИБРАНОГО року (рік періоду сторінки). */
+function DeclarationYears({ year: selectedYear, reports, periods, onSelect }) {
+  const years = [selectedYear]
   return (
     <div className="flex flex-col gap-2">
       {years.map((year) => (
