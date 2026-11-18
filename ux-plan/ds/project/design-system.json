@@ -3,7 +3,7 @@
   "layout": "files",
   "createdOnFiles": {
     "v": 1,
-    "at": "2026-11-18T17:06:08.957Z"
+    "at": "2026-11-18T17:10:55.263Z"
   },
   "title": "EBox",
   "namespace": "EBox",
@@ -114,7 +114,7 @@
   },
   "lastChange": {
     "by": "Claude",
-    "at": "2026-11-18T17:06:08.957Z",
+    "at": "2026-11-18T17:10:55.263Z",
     "via": "Claude Code",
     "note": "Дизайн-система EBox з коду програми (src/index.css, компоненти, DESIGN.md) і скріншотів"
   }

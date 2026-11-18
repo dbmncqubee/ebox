@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ClipboardList, Package, Receipt, Settings2, ShoppingCart } from 'lucide-react'
+import { ClipboardList, Package, Receipt, Settings2, ShoppingCart, Users } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
@@ -16,10 +16,11 @@ import { countAt } from '@/lib/notifications'
 import { can, canAny, canEditLocationIn, canNetwork, soloOf } from '@/lib/networks'
 import { NETWORK_SETTINGS_RULES } from '@/lib/place-settings-context'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
-import { locationProductsPath, locationStockPath, receiptsPath, salePath } from '@/lib/routes'
+import { customersPath, locationProductsPath, locationStockPath, receiptsPath, salePath } from '@/lib/routes'
+import { canSeeCustomers } from '@/lib/customers'
 
 /**
- * Сторінка точки — її розділи папками в ТОМУ Ж порядку, що й у лівій панелі: Каса, Чеки, Товари, Облік.
+ * Сторінка точки — її розділи папками в ТОМУ Ж порядку, що й у лівій панелі: Каса, Чеки, (Покупці — окремий магазин), Товари, Облік.
  * Угорі праворуч — «Налаштування магазину» (складу): точка без мережі — вікно з вкладками мережі (каси, команда…),
  * точка мережі — назва, адреса, пов’язані точки. Власнику — «Почнімо», поки не пройдено шлях до першого чека.
  * Склад (kind 'warehouses') — «Товари» і «Облік».
@@ -69,6 +70,8 @@ export function StoreHomePage({ kind = 'stores' }) {
         <FolderGrid>
           {canSell && <FolderTile key="sale" to={salePath(network.id, item.id)} title="Каса" icon={ShoppingCart} />}
           {canReceipts && <FolderTile key="receipts" to={receiptsPath(network.id, item.id)} title="Чеки" icon={Receipt} />}
+          {/* окремий магазин — його власна база покупців (у магазині мережі — на сторінці мережі) */}
+          {isStore && solo && canSeeCustomers(network) && <FolderTile key="customers" to={customersPath(network.id)} title="Покупці" icon={Users} />}
           {canProducts && <FolderTile key="products" to={locationProductsPath(network.id, kind, item.id)} title="Товари" icon={Package} />}
           {canStock && (
             <FolderTile key="stock" to={locationStockPath(network.id, kind, item.id)} title="Облік" icon={ClipboardList} count={countAt(notes, item.id)} />

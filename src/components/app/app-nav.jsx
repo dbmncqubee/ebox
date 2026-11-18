@@ -21,6 +21,7 @@ import { useNotifications } from '@/hooks/use-notifications'
 import { can, canAny, soloOf } from '@/lib/networks'
 import { countAt } from '@/lib/notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
+import { canSeeCustomers } from '@/lib/customers'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
 import { archivePath, customersPath, journalPath, locationPath, locationProductsPath, locationStockPath, networkPath, networksPath, productsPath, receiptsPath, reportsPagePath, salePath, stockPath } from '@/lib/routes'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
@@ -65,7 +66,7 @@ function useNavContext() {
 }
 
 /** Розділи точки групами (за правилами людини): магазин — «Продажі» (Каса, Чеки) і «Запаси», склад — лише «Запаси» (не «Склад»: так зветься точка). */
-function placeGroups(network, kind, item) {
+function placeGroups(network, kind, item, solo = false) {
   const id = item.id
   const stock = [
     can(network, id, 'productsView') && { to: kind === 'stores' ? productsPath(network.id, id) : locationProductsPath(network.id, kind, id), label: 'Товари', icon: Package },
@@ -76,6 +77,8 @@ function placeGroups(network, kind, item) {
       ? [
           can(network, id, 'sell') && { to: salePath(network.id, id), label: 'Каса', icon: ShoppingCart },
           canAny(network, id, RECEIPT_RULES) && { to: receiptsPath(network.id, id), label: 'Чеки', icon: Receipt },
+          // окремий магазин — його власна база покупців
+          solo && canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users },
         ].filter(Boolean)
       : []
   return [
@@ -99,7 +102,6 @@ function useSections() {
   const top = [
     canSeeReports(networks) && { to: reportsPagePath(), label: 'Звіти', icon: BarChart3, top: true },
     journal && { to: journalPath(), label: 'Журнал', icon: History, top: true, badge: journalUnread },
-    canSeeCustomers(networks) && { to: customersPath(), label: 'Покупці', icon: Users, top: true },
     !staffUser && { to: archivePath(), label: 'Архів', icon: Archive, top: true },
   ].filter(Boolean)
   if (network && place) {
@@ -111,7 +113,7 @@ function useSections() {
       to: locationPath(network.id, place.kind, place.item.id),
       initials: initialsOf(place.item.name),
       kind: place.kind,
-      groups: [{ title: '', items: top }, ...placeGroups(network, place.kind, place.item)],
+      groups: [{ title: '', items: top }, ...placeGroups(network, place.kind, place.item, solo)],
     }
   }
   if (network) {
@@ -125,7 +127,14 @@ function useSections() {
       kind: 'network',
       groups: [
         { title: '', items: top },
-        { title: 'Мережа', items: [{ to: networkPath(network.id), label: 'Огляд мережі', icon: LayoutGrid, end: true }] },
+        {
+          title: 'Мережа',
+          items: [
+            { to: networkPath(network.id), label: 'Огляд мережі', icon: LayoutGrid, end: true },
+            // база покупців — своя в кожної мережі
+            canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users },
+          ].filter(Boolean),
+        },
         { title: 'Магазини', items: places('stores', Store) },
         { title: 'Склади', items: places('warehouses', Warehouse) },
       ].filter((g) => g.items.length),
@@ -153,8 +162,6 @@ function useSections() {
 /** Звіти бачить той, хто має правило «Звіти» хоча б в одному магазині. */
 const canSeeReports = (networks) => networks.some((n) => n.stores.some((s) => can(n, s.id, 'reportsView')))
 
-/** «Покупці» бачить власник і той, хто може шукати покупців хоча б в одному магазині. */
-const canSeeCustomers = (networks) => networks.some((n) => n.access?.isOwner || n.stores.some((s) => can(n, s.id, 'customersView')))
 
 const isCurrent = (pathname, item) => (item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`))
 

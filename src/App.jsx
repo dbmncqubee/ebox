@@ -71,7 +71,7 @@ export default function App() {
           <Route path="/archive" element={<ArchivePage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/journal" element={<JournalPage />} />
-          <Route path="/customers" element={<CustomersPage />} />
+          <Route path="/customers" element={<Navigate to="/" replace />} />
           {/* Налаштування — вікно з лівої панелі; старий адрес веде на головну */}
           <Route path="/settings" element={<Navigate to="/" replace />} />
 
@@ -79,6 +79,8 @@ export default function App() {
           <Route path="/networks" element={<Navigate to="/" replace />} />
           <Route path="/networks/new" element={<Navigate to="/" replace />} />
           <Route path="/networks/:networkId" element={<NetworkPage />} />
+          {/* «Покупці» — свої в кожної мережі чи окремого магазину */}
+          <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
           <Route path="/networks/:networkId/reports" element={<Navigate to="/reports" replace />} />
           {/* Редактирование сети теперь в окнах; старый адрес ведёт на страницу сети */}
           <Route path="/networks/:networkId/edit" element={<Navigate to=".." relative="path" replace />} />

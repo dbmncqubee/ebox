@@ -8,8 +8,8 @@ export const networkPath = (networkId) => `/networks/${networkId}`
 export const reportsPagePath = () => '/reports'
 /** «Журнал» — хто, коли й що зробив (server/journal.js). */
 export const journalPath = () => '/journal'
-/** «Покупці» — покупці мереж, їхні бонуси й покупки. */
-export const customersPath = () => '/customers'
+/** «Покупці» мережі чи окремого магазину (база покупців — своя в кожного бізнесу). */
+export const customersPath = (networkId) => `/networks/${networkId}/customers`
 export const storePath = (networkId, storeId) => `/networks/${networkId}/stores/${storeId}`
 export const warehousePath = (networkId, warehouseId) =>
   `/networks/${networkId}/warehouses/${warehouseId}`

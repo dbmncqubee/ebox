@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
-import { Store, Warehouse } from 'lucide-react'
+import { Store, Users, Warehouse } from 'lucide-react'
 
 import { AddTile, EditTileButton, FolderSection, FolderTile } from '@/components/folder-tile'
 import { NotFound } from '@/components/not-found'
@@ -16,7 +16,8 @@ import { useNotifications } from '@/hooks/use-notifications'
 import { countAt } from '@/lib/notifications'
 import { canCreateIn, canEditLocationIn, soloOf } from '@/lib/networks'
 import { storeCashState } from '@/lib/prro'
-import { locationPath, storePath, warehousePath } from '@/lib/routes'
+import { customersPath, locationPath, storePath, warehousePath } from '@/lib/routes'
+import { canSeeCustomers } from '@/lib/customers'
 
 /**
  * Страница торговой сети: магазины и склады в виде папок.
@@ -64,6 +65,12 @@ export function NetworkPage() {
 
       {/* Розділ → розділ 32px (gap-4) */}
       <div className="flex flex-col gap-4">
+        {/* база покупців — своя в кожної мережі (спільна для всіх її магазинів) */}
+        {canSeeCustomers(network) && (
+          <FolderSection title="Мережа">
+            <FolderTile to={customersPath(network.id)} title="Покупці" description="Бонуси, знижки й покупки" icon={Users} />
+          </FolderSection>
+        )}
         {/* розділ без точок і без права створювати — не показуємо */}
         {(canCreateStores || network.stores.length > 0) && (
         <FolderSection title="Магазини">

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useParams } from 'react-router-dom'
 import { ChevronDown, Download, FileDown, FileSpreadsheet, Loader2, Pencil, Upload, UserPlus, Users } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
@@ -21,28 +21,18 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useCustomers } from '@/hooks/use-customers'
-import { useNetworks } from '@/hooks/use-networks'
+import { useNetwork } from '@/hooks/use-networks'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { formatUah } from '@/lib/currencies'
-import { addCustomer, canEditCustomers, customerDiscountOf, customerName, deleteCustomer, importCustomers, phoneLabel, updateCustomer } from '@/lib/customers'
+import { addCustomer, canEditCustomers, canSeeCustomers, customerDiscountOf, customerName, deleteCustomer, importCustomers, phoneLabel, updateCustomer } from '@/lib/customers'
 import { customerTitle, exportCustomersTemplate, exportCustomersXlsx, parseCustomersFile } from '@/lib/customers-excel'
-import { can, placeName } from '@/lib/networks'
+import { placeName } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { smartMatch } from '@/lib/smart-search'
 import { cn } from '@/lib/utils'
 
-// вибраний бізнес — свій на пристрої
-const NET_KEY = 'ebox.customersNet'
-const readNet = () => {
-  try {
-    return localStorage.getItem(NET_KEY)
-  } catch {
-    return null
-  }
-}
 const pctText = (v) => String(v).replace('.', ',')
 const DAY = 24 * 60 * 60 * 1000
 const PURCHASES_SHOWN = 20
@@ -55,8 +45,6 @@ const FILTERS = [
   { value: 'never', label: 'Без покупок' },
 ]
 
-/** Покупці бачить власник і той, хто може шукати покупців хоча б в одному магазині мережі. */
-const canSeeCustomers = (n) => n.access?.isOwner || n.stores.some((s) => can(n, s.id, 'customersView'))
 
 /**
  * Покупки кожного покупця з чеків (відкриті й закриті зміни): Map(customerId → { count, sum, bonusAccrued, bonusSpent, last, receipts }).
@@ -89,8 +77,9 @@ function usePurchases() {
 
 /**
  * «Покупці» (пункт лівої панелі під «Звіти»): покупці мереж, їхні бонуси й покупки.
- * База покупців — ОКРЕМА в кожного бізнесу (мережі чи окремого магазину; lib/customers networkId), «Усі бізнеси» НЕМАЄ.
- * Рядок інструментів: пошук (ім’я, телефон, примітка) → бізнес (якщо їх кілька; запам’ятовується на пристрої) → «Excel» → «Додати покупця».
+ * Сторінка — В КОЖНІЙ мережі й окремому магазині (/networks/:id/customers; ліва панель: мережа → «Покупці», окремий
+ * магазин → «Продажі» → «Покупці»): база покупців своя в кожного бізнесу (lib/customers networkId).
+ * Рядок інструментів: пошук (ім’я, телефон, примітка) → «Excel» → «Додати покупця».
  * «Пігулки»: Усі · З бонусами · Зі знижкою · Не купували 60 днів · Без покупок.
  * Таблиця: Покупець · Телефон · Знижка · Бонуси · Покупок · Сума покупок · Остання покупка (нові зверху).
  * Рядок відкриває праву панель: бонуси й покупки → дані (зокрема «Знижка покупця») → останні покупки; знизу «Видалити» · «Змінити».
@@ -98,11 +87,12 @@ function usePurchases() {
  * Змінювати (і задавати знижку покупця) — власник і правило магазину «Змінювати й видаляти покупців, задавати їм знижку».
  */
 export function CustomersPage() {
-  const networks = useNetworks()
-  const allowed = useMemo(() => networks.filter(canSeeCustomers), [networks])
+  const { networkId } = useParams()
+  const network = useNetwork(networkId)
+  // список мереж — лише ця (назви магазинів у «Покупках»)
+  const allowed = useMemo(() => (network && canSeeCustomers(network) ? [network] : []), [network])
   const customers = useCustomers()
   const purchases = usePurchases()
-  const [chosenNet, setChosenNet] = useState(readNet)
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(null)
@@ -111,20 +101,9 @@ export function CustomersPage() {
   const fileRef = useRef(null)
 
   useEffect(() => {
-    document.title = 'Покупці — EBox'
-  }, [])
+    document.title = network ? `Покупці · ${placeName(network)} — EBox` : 'Покупці — EBox'
+  }, [network])
 
-  // база покупців — ОКРЕМА в кожного бізнесу (мережі чи окремого магазину): показуємо одну, вибрану
-  const networkId = allowed.some((n) => n.id === chosenNet) ? chosenNet : (allowed[0]?.id ?? null)
-  const setNetworkId = (id) => {
-    setChosenNet(id)
-    setSelectedId(null)
-    try {
-      localStorage.setItem(NET_KEY, id)
-    } catch {
-      // не запам’ятали — наступного разу перший бізнес
-    }
-  }
   const now = Date.now()
   const list = useMemo(() => {
     const rows = customers
@@ -145,8 +124,7 @@ export function CustomersPage() {
   if (!allowed.length) return <Navigate to="/" replace />
 
   const editable = allowed.filter(canEditCustomers)
-  const network = allowed.find((n) => n.id === networkId) ?? null
-  const target = editable.find((n) => n.id === networkId) ?? null
+  const target = editable[0] ?? null
   const selected = list.find((c) => c.id === selectedId) ?? null
   const selectedNet = selected ? allowed.find((n) => n.id === selected.networkId) : null
   const canEdit = selected ? canEditCustomers(selectedNet) : false
@@ -213,20 +191,6 @@ export function CustomersPage() {
       <PageHeader title="Покупці" />
       <div className="flex flex-wrap items-center gap-4">
         <SearchField value={query} onChange={setQuery} placeholder="Ім’я, телефон або примітка" label="Пошук покупця" className="flex min-w-64 flex-1 items-center gap-2" />
-        {allowed.length > 1 && (
-          <Select value={networkId} onValueChange={setNetworkId}>
-            <SelectTrigger aria-label="Бізнес" className="w-60 max-sm:w-full">
-              <SelectValue>{placeName(network)}</SelectValue>
-            </SelectTrigger>
-            <SelectContent position="popper" className="max-h-80">
-              {allowed.map((n) => (
-                <SelectItem key={n.id} value={n.id} className="min-h-10">
-                  {placeName(n)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
         <div className="flex flex-wrap items-center gap-4">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
