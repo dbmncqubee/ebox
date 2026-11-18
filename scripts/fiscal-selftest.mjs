@@ -1,0 +1,151 @@
+// Самоперевірка фіскального модуля (node scripts/fiscal-selftest.mjs):
+// контрольне число на офіційному прикладі ДПС (4758), кодування 1251, XML документів.
+import assert from 'node:assert/strict'
+
+import { controlNumber, crc32, decodeCp1251, dpsCrc32, encodeCp1251 } from '../src/lib/fiscal/codec.js'
+import { checkXml, DOC, kyivStamp, PAY_FORMS, serviceCashXml, serviceDocXml, SUBTYPE, xmlBytes, xmlValue, zReportXml } from '../src/lib/fiscal/xml.js'
+import { parseVat, receiptTaxes, sumTaxes } from '../src/lib/vat.js'
+import { validateDpsXml } from './fiscal-schema.mjs'
+
+// Офіційний приклад зі специфікації: документ 103, ORDERTAXNUM 5008.3.4758
+const sample =
+  '179625192271939,20082020,142338,10,4000002411,10,cdd68bb111f8993f3603f0179341571b35b73a07d5acee9b28fbfb714698e1b3'
+assert.equal(crc32(new TextEncoder().encode(sample)), 0xa6bddbbd) // стандартний CRC32
+assert.equal(dpsCrc32(new TextEncoder().encode(sample)), 3185294758) // як у специфікації (0xbddbbda6)
+assert.equal(
+  controlNumber({
+    seed: '179625192271939',
+    date: '20082020',
+    time: '142338',
+    localNum: 10,
+    registrarFiscal: '4000002411',
+    registrarLocal: 10,
+    prevHash: 'cdd68bb111f8993f3603f0179341571b35b73a07d5acee9b28fbfb714698e1b3',
+  }),
+  4758
+)
+
+// 1251: українські літери туди й назад
+const text = 'Готівка ЄІЇҐ єіїґ «№»'
+assert.equal(decodeCp1251(encodeCp1251(text)), text)
+assert.equal(encodeCp1251('Ї')[0], 0xaf)
+
+// XML документів — за схемами ДПС (порядок елементів, обов’язкові поля, типи)
+const head = {
+  tin: '3012345678',
+  ipn: null,
+  orgName: 'ФОП Тестовий & Син "Каса"',
+  pointName: 'Магазин «Сонце»',
+  pointAddr: 'м. Київ, вул. Сонячна, 27',
+  registrarLocal: 1,
+  registrarFiscal: '4000123456',
+  cashier: 'Іваненко І. І.',
+  testing: true,
+}
+const stamp = kyivStamp(new Date('2026-11-14T10:05:09Z'))
+assert.deepEqual(stamp, { date: '14112026', time: '120509' }) // Київ — UTC+2 узимку
+const docs = {
+  open: serviceDocXml(head, { docType: DOC.OPEN_SHIFT, uid: 'A', ...stamp, localNum: 5 }),
+  begin: serviceDocXml(head, { docType: DOC.OFFLINE_BEGIN, uid: 'B', ...stamp, localNum: 6, offline: { taxNum: '777.1.12' } }),
+  sale: checkXml(head, {
+    docType: DOC.SALE,
+    docSubtype: SUBTYPE.SALE,
+    uid: 'C',
+    ...stamp,
+    localNum: 7,
+    offline: { taxNum: '777.3.4321', prevHash: 'ab'.repeat(32) },
+    total: { sum: 12.6, noRndSum: 12.57, discountSum: 1 },
+    pays: [{ ...PAY_FORMS.cash, sum: 12.6, provided: 20, remains: 7.4 }],
+    rows: [{ code: 'SKU-1', name: 'Мило <дитяче>', unitName: 'шт', amount: 1, price: 13.57, cost: 13.57 }],
+  }),
+  ret: checkXml(head, {
+    docType: DOC.SALE,
+    docSubtype: SUBTYPE.RETURN,
+    uid: 'D',
+    ...stamp,
+    localNum: 8,
+    retNum: '123456',
+    total: { sum: 5 },
+    pays: [{ ...PAY_FORMS.card, sum: 5 }],
+    rows: [{ name: 'Хліб', unitName: 'кг', amount: 0.5, price: 10, cost: 5 }],
+  }),
+  z: zReportXml(head, {
+    uid: 'E',
+    ...stamp,
+    localNum: 9,
+    realiz: { sum: 12.6, count: 1, payForms: [{ code: 0, name: 'Готівка', sum: 12.6 }, { code: 1, name: 'Картка', sum: 0 }] },
+    ret: { sum: 5, count: 1, payForms: [{ code: 1, name: 'Картка', sum: 5 }] },
+  }),
+  zEmpty: zReportXml(head, { uid: 'F', ...stamp, localNum: 10, realiz: null, ret: null }),
+}
+for (const [name, xml] of Object.entries(docs)) {
+  assert.deepEqual(validateDpsXml(xml), [], `${name}: ${xml}`)
+  assert.equal(decodeCp1251(xmlBytes(xml)), xml, `${name}: 1251`)
+}
+assert.match(docs.sale, /<SUM>12\.60<\/SUM><RNDSUM>-0\.03<\/RNDSUM><NORNDSUM>12\.57<\/NORNDSUM>/)
+assert.match(docs.sale, /<ORDERTAXNUM>777\.3\.4321<\/ORDERTAXNUM><OFFLINE>true<\/OFFLINE><PREVDOCHASH>/)
+assert.ok(!docs.begin.includes('TESTING'), '102 — без TESTING')
+assert.match(docs.begin, /<REVOKELASTONLINEDOC>false<\/REVOKELASTONLINEDOC>/)
+assert.equal(xmlValue(docs.sale, 'NAME'), 'Мило <дитяче>')
+// перевірка ловить помилки порядку й типів
+assert.ok(validateDpsXml(docs.open.replace('<UID>A</UID>', '')).length > 0)
+assert.ok(validateDpsXml(docs.sale.replace('<SUM>12.60</SUM>', '<SUM>12.6</SUM>')).length > 0)
+
+// ПДВ: податок усередині ціни, знижка на чек ділиться між ставками пропорційно вартості
+assert.deepEqual(
+  receiptTaxes([{ price: 100, quantity: 1, vat: '20' }]).map((t) => [t.letter, t.turnover, t.sourceSum, t.sum]),
+  [['А', 100, 100, 16.67]] // як в офіційному прикладі «Засоби оплат»
+)
+const taxes = receiptTaxes(
+  [
+    { price: 50, quantity: 2, vat: '20' },
+    { price: 200, quantity: 1, vat: '7' },
+    { price: 10, quantity: 1, vat: 'free' },
+  ],
+  31
+)
+assert.deepEqual(
+  taxes.map((t) => [t.letter, t.turnover, t.sourceSum, t.sum]),
+  [
+    ['А', 100, 90, 15], // 31 × 100/310 = 10 → 90 × 20/120
+    ['Б', 200, 180, 11.78], // 20 → 180 × 7/107
+    ['Д', 10, 9, 0], // решта знижки — останній ставці
+  ]
+)
+assert.equal(parseVat('20%'), '20')
+assert.equal(parseVat('без ПДВ'), 'free')
+assert.equal(parseVat('15'), null)
+const vatSale = checkXml({ ...head, ipn: '301234567890' }, {
+  docType: DOC.SALE,
+  docSubtype: SUBTYPE.SALE,
+  uid: 'G',
+  ...stamp,
+  localNum: 11,
+  total: { sum: 279, discountSum: 31 },
+  pays: [{ ...PAY_FORMS.card, sum: 279 }],
+  rows: [{ name: 'Товар', unitName: 'шт', amount: 2, price: 50, letters: 'А', cost: 100 }],
+  taxes,
+})
+assert.deepEqual(validateDpsXml(vatSale), [], vatSale)
+assert.match(vatSale, /<CHECKTAX><ROW ROWNUM="1"><TYPE>0<\/TYPE><NAME>ПДВ<\/NAME><LETTER>А<\/LETTER><PRC>20\.00<\/PRC><TURNOVER>100\.00<\/TURNOVER><SOURCESUM>90\.00<\/SOURCESUM><SUM>15\.00<\/SUM>/)
+const vatZ = zReportXml(head, { uid: 'H', ...stamp, localNum: 12, realiz: { sum: 279, count: 1, payForms: [{ code: 1, name: 'Картка', sum: 279 }], taxes: sumTaxes([taxes, taxes]) }, ret: null })
+assert.deepEqual(validateDpsXml(vatZ), [], vatZ)
+assert.match(vatZ, /<TAXES><ROW ROWNUM="1"><TYPE>0<\/TYPE><NAME>ПДВ<\/NAME><LETTER>А<\/LETTER><PRC>20\.00<\/PRC><TURNOVER>200\.00<\/TURNOVER><SOURCESUM>180\.00<\/SOURCESUM><SUM>30\.00<\/SUM>/)
+const storno = serviceDocXml(head, { docType: DOC.SALE, docSubtype: SUBTYPE.STORNO, uid: 'I', ...stamp, localNum: 13, stornoNum: '1006' })
+assert.deepEqual(validateDpsXml(storno), [], storno)
+assert.match(storno, /<DOCSUBTYPE>5<\/DOCSUBTYPE>.*<ORDERSTORNUM>1006<\/ORDERSTORNUM>/)
+
+// службове внесення / видача (0/2, 0/4: заголовок + сума) і Z-звіт із ними
+for (const [docSubtype, sum] of [[SUBTYPE.SERVICE_IN, 600.53], [SUBTYPE.SERVICE_OUT, 250.5]]) {
+  const xml = serviceCashXml(head, { docType: DOC.SALE, docSubtype, uid: 'S', ...stamp, localNum: 14, sum })
+  assert.deepEqual(validateDpsXml(xml), [], xml)
+  assert.match(xml, new RegExp(`<DOCSUBTYPE>${docSubtype}</DOCSUBTYPE>.*<CHECKTOTAL><SUM>${sum.toFixed(2).replace('.', '\\.')}</SUM></CHECKTOTAL></CHECK>$`))
+}
+const zService = zReportXml(head, { uid: 'Z', ...stamp, localNum: 15, realiz: null, ret: null, serviceInput: 600.53, serviceOutput: 250.5 })
+assert.deepEqual(validateDpsXml(zService), [], zService)
+assert.match(zService, /<ZREPBODY><SERVICEINPUT>600\.53<\/SERVICEINPUT><SERVICEOUTPUT>250\.50<\/SERVICEOUTPUT><\/ZREPBODY>/)
+
+const extra = process.argv.slice(2)
+for (const file of extra) await import(new URL(file, import.meta.url))
+
+console.log('fiscal self-test: OK')

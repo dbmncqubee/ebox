@@ -1,0 +1,209 @@
+import { useEffect } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { Link, useNavigate } from 'react-router-dom'
+import { AlertCircle, Loader2 } from 'lucide-react'
+
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { AuthCard } from '@/components/auth/auth-card'
+import { AuthLayout } from '@/components/auth/auth-layout'
+import { useAddProfileMode } from '@/hooks/use-add-profile-mode'
+import { FormField } from '@/components/form-field'
+import { PasswordInput } from '@/components/password-input'
+import { TextLink } from '@/components/text-link'
+import { AuthError, register as registerUser } from '@/lib/auth'
+import { registerSchema } from '@/lib/validation'
+
+const DEFAULT_VALUES = {
+  lastName: '',
+  firstName: '',
+  middleName: '',
+  email: '',
+  password: '',
+  confirmPassword: '',
+}
+
+export function RegisterPage() {
+  const navigate = useNavigate()
+  // «Додати профіль»: пользователь уже вошёл и создаёт ещё один аккаунт
+  const addMode = useAddProfileMode()
+
+  useEffect(() => {
+    document.title = 'Реєстрація власника — EBox'
+  }, [])
+
+  const {
+    register,
+    handleSubmit,
+    setError,
+    trigger,
+    getFieldState,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    resolver: zodResolver(registerSchema),
+    defaultValues: DEFAULT_VALUES,
+    mode: 'onTouched',
+  })
+
+  const onSubmit = async (values) => {
+    try {
+      // register() сразу создаёт сессию — пользователь уже вошёл
+      await registerUser(values)
+      navigate('/', { replace: true })
+    } catch (error) {
+      if (error instanceof AuthError && error.field) {
+        setError(error.field, { type: 'server', message: error.message }, { shouldFocus: true })
+      } else {
+        setError('root.server', {
+          type: 'server',
+          message:
+            error instanceof AuthError
+              ? error.message
+              : 'Не вдалося створити акаунт. Спробуйте ще раз.',
+        })
+      }
+    }
+  }
+
+  // Если повтор пароля уже заполняли — перепроверяем его при изменении пароля.
+  const onPasswordChange = () => {
+    if (getFieldState('confirmPassword').isTouched) trigger('confirmPassword')
+  }
+
+  return (
+    <AuthLayout>
+      <AuthCard
+        className="max-w-xl"
+        title="Реєстрація власника бізнесу"
+        footer={
+          <div className="flex flex-col gap-2">
+            <p>
+              Уже маєте акаунт?{' '}
+              <TextLink to={addMode ? '/login?add=1' : '/login'}>Увійти</TextLink>
+            </p>
+            {/* працівники не реєструються: їх додає власник, вони входять за посиланням */}
+            <p className="text-muted-foreground">Працюєте в чужому магазині? Попросіть власника надіслати вам посилання для входу.</p>
+          </div>
+        }
+      >
+        <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+          {errors.root?.server && (
+            <Alert variant="destructive">
+              <AlertCircle aria-hidden="true" />
+              <AlertDescription>{errors.root.server.message}</AlertDescription>
+            </Alert>
+          )}
+
+          {/* Группа «Личные данные»: поле ↔ поле 16px */}
+          <div className="flex flex-col gap-4">
+            <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+              <FormField id="lastName" label="Прізвище" error={errors.lastName?.message}>
+                {(fieldProps) => (
+                  <Input
+                    {...fieldProps}
+                    {...register('lastName')}
+                    autoComplete="family-name"
+                    autoCapitalize="words"
+                    maxLength={50}
+                  />
+                )}
+              </FormField>
+
+              <FormField id="firstName" label="Ім’я" error={errors.firstName?.message}>
+                {(fieldProps) => (
+                  <Input
+                    {...fieldProps}
+                    {...register('firstName')}
+                    autoComplete="given-name"
+                    autoCapitalize="words"
+                    maxLength={50}
+                  />
+                )}
+              </FormField>
+            </div>
+
+            <FormField
+              id="middleName"
+              label="По батькові"
+              optional
+              error={errors.middleName?.message}
+            >
+              {(fieldProps) => (
+                <Input
+                  {...fieldProps}
+                  {...register('middleName')}
+                  autoComplete="additional-name"
+                  autoCapitalize="words"
+                  maxLength={50}
+                />
+              )}
+            </FormField>
+          </div>
+
+          {/* Группа «Данные для входа»: группа ↔ группа 24px (gap-4 у формы) */}
+          <div className="flex flex-col gap-4">
+            <FormField id="email" label="Електронна пошта" error={errors.email?.message}>
+              {(fieldProps) => (
+                <Input
+                  {...fieldProps}
+                  {...register('email')}
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="name@example.com"
+                />
+              )}
+            </FormField>
+
+            <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+              <FormField
+                id="password"
+                label="Пароль"
+                description="Щонайменше 8 символів, літери та цифри"
+                error={errors.password?.message}
+              >
+                {(fieldProps) => (
+                  <PasswordInput
+                    {...fieldProps}
+                    {...register('password', { onChange: onPasswordChange })}
+                    autoComplete="new-password"
+                  />
+                )}
+              </FormField>
+
+              <FormField
+                id="confirmPassword"
+                label="Повторіть пароль"
+                error={errors.confirmPassword?.message}
+              >
+                {(fieldProps) => (
+                  <PasswordInput
+                    {...fieldProps}
+                    {...register('confirmPassword')}
+                    autoComplete="new-password"
+                  />
+                )}
+              </FormField>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-4">
+            <Button type="submit" className="w-full" disabled={isSubmitting}>
+              {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
+              {isSubmitting ? 'Створюємо акаунт…' : 'Зареєструватися'}
+            </Button>
+            {addMode && (
+              <Button asChild variant="secondary" className="w-full">
+                <Link to="/">Скасувати</Link>
+              </Button>
+            )}
+          </div>
+        </form>
+      </AuthCard>
+    </AuthLayout>
+  )
+}

@@ -1,0 +1,154 @@
+/**
+ * Перевірка сервера синхронізації від початку до кінця на ОКРЕМІЙ тестовій базі (ebox_selftest):
+ * створює базу → запускає другий server.js (PORT 8199) → сценарій через HTTP → прибирає базу.
+ * Запуск усередині Railway: railway ssh -s ebox-web -- node scripts/sync-selftest.mjs
+ */
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+
+const base = process.env.DATABASE_URL
+if (!base) throw new Error('немає DATABASE_URL')
+const TEST_DB = 'ebox_selftest'
+const ownDb = Boolean(process.env.SELFTEST_DB_URL)
+const testUrl = process.env.SELFTEST_DB_URL || base.replace(/\/[^/?]+(\?|$)/, `/${TEST_DB}$1`)
+const ssl = /\.railway\.internal|localhost/.test(base) ? false : { rejectUnauthorized: false }
+
+async function admin(sql) {
+  if (ownDb) return // локальна база вже готова (scripts/sync-selftest-local.mjs)
+  const c = new pg.Client({ connectionString: base, ssl })
+  await c.connect()
+  try {
+    await c.query(sql)
+  } finally {
+    await c.end()
+  }
+}
+
+const results = []
+const check = (name, ok, extra = '') => {
+  results.push({ name, ok: Boolean(ok) })
+  console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}${extra ? ` — ${extra}` : ''}`)
+}
+
+const PORT = 8199
+const api = async (path, { token, body, method } = {}) => {
+  const res = await fetch(`http://localhost:${PORT}${path}`, {
+    method: method ?? (body ? 'POST' : 'GET'),
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  return { status: res.status, json: await res.json().catch(() => null) }
+}
+const op = (o) => ({ opId: randomUUID(), ...o })
+const stockOf = (pull, productId, locationId) => pull.stock.find((s) => s.productId === productId && s.locationId === locationId)?.qty
+
+await admin(`DROP DATABASE IF EXISTS ${TEST_DB}`)
+await admin(`CREATE DATABASE ${TEST_DB}`)
+const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(PORT), DATABASE_URL: testUrl }, stdio: ['ignore', 'pipe', 'pipe'] })
+server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`))
+try {
+  for (let i = 0; i < 50; i += 1) {
+    const r = await fetch(`http://localhost:${PORT}/api/health`).catch(() => null)
+    if (r?.ok) break
+    await new Promise((r2) => setTimeout(r2, 200))
+  }
+
+  // реєстрація: власник (з id з пристрою), учасник, сторонній
+  const ownerLegacy = randomUUID()
+  const A = await api('/api/auth/register', {
+    body: { lastName: 'Власник', firstName: 'Тест', email: 'owner@selftest.test', password: 'Passw0rd!', legacyId: ownerLegacy },
+  })
+  check('реєстрація з id пристрою', A.status === 200 && A.json.user.id === ownerLegacy && !('userCode' in A.json.user))
+  const B = await api('/api/auth/register', { body: { lastName: 'Учасник', firstName: 'Тест', email: 'member@selftest.test', password: 'Passw0rd!' } })
+  const C = await api('/api/auth/register', { body: { lastName: 'Сторонній', firstName: 'Тест', email: 'stranger@selftest.test', password: 'Passw0rd!' } })
+  check('повторна пошта — відмова', (await api('/api/auth/register', { body: { lastName: 'x', firstName: 'y', email: 'owner@selftest.test', password: 'Passw0rd!' } })).status === 409)
+  check('вхід з неправильним паролем — відмова', (await api('/api/auth/login', { body: { email: 'owner@selftest.test', password: 'nope1234' } })).status === 401)
+  const A2 = await api('/api/auth/login', { body: { email: 'owner@selftest.test', password: 'Passw0rd!' } })
+  check('вхід', A2.status === 200 && A2.json.token)
+  const a = A.json.token
+  const b = B.json.token
+  const c = C.json.token
+  const aId = A.json.user.id
+  const bId = B.json.user.id
+
+  // власник: мережа, магазин, товар, залишок 10
+  const net = randomUUID()
+  const store = randomUUID()
+  const product = randomUUID()
+  let r = await api('/api/sync/push', {
+    token: a,
+    body: {
+      ops: [
+        op({ type: 'put', collection: 'networks', id: net, data: { id: net, ownerId: aId, memberIds: [], name: 'Тест', stores: [{ id: store, name: 'Магазин' }], warehouses: [] } }),
+        op({ type: 'put', collection: 'products', id: product, data: { id: product, networkId: net, name: 'Стартер', unit: 'pcs' } }),
+        op({ type: 'stock', networkId: net, productId: product, locationId: store, delta: 10 }),
+      ],
+    },
+  })
+  check('власник записав мережу, товар і залишок', r.status === 200 && r.json.applied.length === 3 && r.json.rejected.length === 0, JSON.stringify(r.json?.rejected))
+
+  // сторонній: нічого не бачить і не може писати
+  r = await api('/api/sync', { token: c })
+  check('сторонній не бачить чужу мережу', r.status === 200 && !r.json.records.some((x) => x.id === net) && r.json.stock.length === 0)
+  r = await api('/api/sync/push', { token: c, body: { ops: [op({ type: 'stock', networkId: net, productId: product, locationId: store, delta: -5 }), op({ type: 'put', collection: 'products', id: product, data: { id: product, networkId: net, name: 'зламано' } })] } })
+  check('сторонній не може змінити залишок і товар', r.json.applied.length === 0 && r.json.rejected.length === 2)
+
+  // запрошень за ID більше немає (вид даних «invitations» сервер не приймає)
+  r = await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'invitations', id: randomUUID(), data: { networkId: net, fromUserId: aId, toUserId: bId } })] } })
+  check('запрошення за ID більше не приймаються', r.json.applied.length === 0 && r.json.rejected.length === 1)
+  // учасник сам себе в мережу не додасть
+  r = await api('/api/sync/push', { token: b, body: { ops: [op({ type: 'put', collection: 'networks', id: net, data: { id: net, ownerId: aId, memberIds: [bId], name: 'Тест', stores: [{ id: store, name: 'Магазин' }], warehouses: [] } })] } })
+  check('сторонній не додасть себе в мережу', r.json.applied.length === 0)
+  // власник додає учасника
+  r = await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'networks', id: net, data: { id: net, ownerId: aId, memberIds: [bId], name: 'Тест', stores: [{ id: store, name: 'Магазин' }], warehouses: [] } })] } })
+  check('власник додав учасника', r.json.applied.length === 1, JSON.stringify(r.json?.rejected))
+  r = await api('/api/sync', { token: b })
+  check('учасник бачить мережу, товар і залишок 10', r.json.records.some((x) => x.id === net) && r.json.records.some((x) => x.id === product) && stockOf(r.json, product, store) === 10)
+  check('учасник бачить профіль власника', r.json.users.some((u) => u.id === aId && !u.email))
+
+  // «живий» канал учасника
+  const controller = new AbortController()
+  let changed = 0
+  const sse = fetch(`http://localhost:${PORT}/api/sync/events?token=${b}`, { signal: controller.signal })
+    .then(async (res) => {
+      for await (const chunk of res.body) if (Buffer.from(chunk).toString().includes('event: changed')) changed += 1
+    })
+    .catch(() => {})
+  await new Promise((r2) => setTimeout(r2, 500))
+
+  // два пристрої продають той самий товар офлайн: −1 і −2 → 7; повтор черги не задвоює
+  const sale1 = op({ type: 'stock', networkId: net, productId: product, locationId: store, delta: -1 })
+  const sale2 = op({ type: 'stock', networkId: net, productId: product, locationId: store, delta: -2 })
+  await Promise.all([api('/api/sync/push', { token: a, body: { ops: [sale1] } }), api('/api/sync/push', { token: b, body: { ops: [sale2] } })])
+  await api('/api/sync/push', { token: a, body: { ops: [sale1] } })
+  r = await api('/api/sync', { token: a })
+  check('продажі з двох пристроїв додались, повтор не задвоїв: 7', stockOf(r.json, product, store) === 7, `= ${stockOf(r.json, product, store)}`)
+  await new Promise((r2) => setTimeout(r2, 800))
+  check('«живий» канал повідомив учасника про зміни', changed > 0, `подій: ${changed}`)
+  controller.abort()
+  await sse
+
+  // захист: учасник не може змінити власника чи видалити мережу
+  r = await api('/api/sync/push', { token: b, body: { ops: [op({ type: 'put', collection: 'networks', id: net, data: { id: net, ownerId: bId, memberIds: [bId], name: 'Моя', stores: [], warehouses: [] } }), op({ type: 'delete', collection: 'networks', id: net })] } })
+  check('учасник не змінить власника й не видалить мережу', r.json.applied.length === 0 && r.json.rejected.length === 2)
+
+  // pull «після N» — лише нове
+  const before = (await api('/api/sync', { token: a })).json.next
+  await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'products', id: product, data: { id: product, networkId: net, name: 'Стартер 2' } })] } })
+  r = await api(`/api/sync?since=${before}`, { token: b })
+  check('pull після N повертає лише зміни', r.json.records.length === 1 && r.json.records[0].data.name === 'Стартер 2')
+
+  // сеанси й вихід
+  r = await api('/api/auth/sessions', { token: a })
+  check('список пристроїв власника (2 входи)', r.json.sessions.length === 2)
+  await api('/api/auth/logout', { token: a, body: {} })
+  check('після виходу токен не діє', (await api('/api/me', { token: a })).status === 401)
+} finally {
+  server.kill()
+  await new Promise((r2) => setTimeout(r2, 500))
+  await admin(`DROP DATABASE IF EXISTS ${TEST_DB} WITH (FORCE)`).catch((e) => console.error('drop', e.message))
+}
+const failed = results.filter((x) => !x.ok).length
+console.log(`\n${results.length - failed}/${results.length} перевірок пройдено`)
+process.exit(failed ? 1 : 0)

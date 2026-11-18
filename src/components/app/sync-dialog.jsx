@@ -1,0 +1,223 @@
+import { useState, useSyncExternalStore } from 'react'
+import { ArrowUpDown, Check, Cloud, CloudOff, FileText, Network, Package, Receipt, RefreshCw, ShoppingCart, UserRound } from 'lucide-react'
+
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DOC_TYPES } from '@/lib/stock-docs'
+import { Segmented } from '@/components/segmented'
+import { getDoneSnapshot, getQueueSnapshot, getSyncSnapshot, subscribeSync } from '@/lib/sync'
+import { cn } from '@/lib/utils'
+import { EmptyState } from '@/components/empty-state'
+import { ListBox } from '@/components/list-box'
+
+/*
+ * Вікно «Синхронізація» — з кнопки-хмари в лівій панелі. Сама синхронізація йде у фоні після кожної
+ * дії (кнопкою її не запускають); тут видно, що відбувається:
+ *   ОДНА рамка (16px; як «Хрестик вікна» у «Системі»): хмара 40px (зелена — зв’язок є / червона — немає /
+ *     крутиться — синхронізуємо) → «Зв’язок із сервером є» / «Немає зв’язку…» → «Синхронізовано о 14:05» /
+ *     помилка червоним; під ними через 16px — перемикач на всю ширину «Черга · N» (головна) / «Виконані».
+ *     Рамка ЗАКРІПЛЕНА — прокручується лише список під нею:
+ *     черга — дії, що чекають відправлення, по порядку; відхилена сервером дія ЛИШАЄТЬСЯ тут із
+ *       текстом помилки червоним (повторюється з кожною синхронізацією);
+ *     виконані — що вже на сервері (останні 200, нові згори) з часом відправлення;
+ *   рядок — як рамка стану: 16px з боків, 12px згори й знизу; іконка 40px → що (назва з даних
+ *     пристрою) і час → праворуч зміна залишку (+/−), «відправляється…» або ✓.
+ */
+const listeners = new Set()
+let isOpen = false
+const setOpen = (value) => {
+  isOpen = value
+  listeners.forEach((listener) => listener())
+}
+export const openSyncDialog = () => setOpen(true)
+const subscribe = (listener) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+const timeFormat = new Intl.DateTimeFormat('uk', { hour: '2-digit', minute: '2-digit' })
+const dayTimeFormat = new Intl.DateTimeFormat('uk', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+const qtyFormat = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
+
+const KEYS = {
+  networks: 'ebox.mock.networks',
+  products: 'ebox.mock.products',
+  stockDocs: 'ebox.mock.stockDocs',
+  shifts: 'ebox.mock.shifts',
+  shiftsHistory: 'ebox.mock.shiftsHistory',
+  customers: 'ebox.mock.customers',
+  carts: 'ebox.mock.carts',
+}
+const ICONS = {
+  networks: Network,
+  products: Package,
+  stockDocs: FileText,
+  shifts: Receipt,
+  shiftsHistory: Receipt,
+  customers: UserRound,
+  carts: ShoppingCart,
+}
+const KIND = {
+  networks: 'Мережа',
+  products: 'Товар',
+  stockDocs: 'Документ',
+  shifts: 'Зміна',
+  shiftsHistory: 'Закрита зміна',
+  customers: 'Покупець',
+  carts: 'Кошик',
+}
+
+/** Дані пристрою для назв: колекції за id і назви точок. */
+function readData() {
+  const read = (key) => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? 'null')
+    } catch {
+      return null
+    }
+  }
+  const byId = {}
+  for (const [name, key] of Object.entries(KEYS)) {
+    const value = read(key)
+    byId[name] = new Map(Array.isArray(value) ? value.map((r) => [String(r.id), r]) : Object.entries(value ?? {}))
+  }
+  const places = new Map()
+  for (const n of byId.networks.values()) for (const l of [...(n.stores ?? []), ...(n.warehouses ?? [])]) places.set(l.id, l.name)
+  return { byId, places }
+}
+
+/** Дія черги → { icon, title, detail } зрозумілими словами. */
+function describe(op, { byId, places }) {
+  if (op.type === 'stock') {
+    const product = byId.products.get(op.productId)
+    return {
+      icon: ArrowUpDown,
+      title: `Залишок «${product?.name ?? 'товар'}»`,
+      detail: places.get(op.locationId) ?? '',
+      delta: op.delta,
+    }
+  }
+  const record = byId[op.collection]?.get(String(op.id))
+  const kind = KIND[op.collection] ?? 'Запис'
+  const icon = ICONS[op.collection] ?? FileText
+  if (op.type === 'delete' || !record) return { icon, title: `${kind} — видалення`, detail: '' }
+  let name = ''
+  if (op.collection === 'networks' || op.collection === 'products') name = `«${record.name}»`
+  else if (op.collection === 'stockDocs') name = `${DOC_TYPES[record.type]?.label ?? ''} ${record.number ?? ''}`.trim()
+  else if (op.collection === 'shifts' || op.collection === 'shiftsHistory') name = record.number ? `№ ${record.number}` : ''
+  else if (op.collection === 'customers') name = [record.firstName, record.lastName].filter(Boolean).join(' ')
+  else if (op.collection === 'carts') name = places.get(String(op.id).split(':')[1]?.split('#')[0]) ?? ''
+  return { icon, title: [kind, name].filter(Boolean).join(' '), detail: 'зміни' }
+}
+
+export function SyncDialog() {
+  const open = useSyncExternalStore(subscribe, () => isOpen)
+  const sync = useSyncExternalStore(subscribeSync, getSyncSnapshot, getSyncSnapshot)
+  const queue = useSyncExternalStore(subscribeSync, getQueueSnapshot, getQueueSnapshot)
+  const done = useSyncExternalStore(subscribeSync, getDoneSnapshot, getDoneSnapshot)
+  const [tab, setTab] = useState('queue')
+  // назви з даних пристрою читаємо лише відкритим вікном (закрите нічого не будує)
+  if (!open) return <Dialog open={false} onOpenChange={setOpen} />
+  const data = readData()
+
+  const StatusIcon = sync.syncing ? RefreshCw : sync.online ? Cloud : CloudOff
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      {/* прокручується лише список; рамка стану з перемикачем стоїть на місці */}
+      <DialogContent className="sm:max-w-lg" bodyClassName="overflow-hidden">
+        <DialogHeader>
+          <DialogTitle>Синхронізація</DialogTitle>
+        </DialogHeader>
+
+        {/* одна рамка (як «Хрестик вікна» у «Системі»): стан → під ним перемикач на всю ширину, 16px */}
+        <div className="flex shrink-0 flex-col gap-4 surface rounded-2xl p-4">
+          <div className="flex items-center gap-4">
+            <span
+              className={cn(
+                'flex size-10 shrink-0 items-center justify-center rounded-md',
+                sync.online ? 'bg-primary/15 text-primary' : 'bg-destructive/15 text-destructive'
+              )}
+              aria-hidden="true"
+            >
+              <StatusIcon className={cn('size-5', sync.syncing && 'animate-spin')} />
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-sm font-medium">
+                {sync.syncing ? 'Синхронізуємо…' : sync.online ? 'Зв’язок із сервером є' : 'Немає зв’язку — працюємо без інтернету'}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {sync.lastSyncAt ? `Синхронізовано о ${timeFormat.format(new Date(sync.lastSyncAt))}` : 'Ще не синхронізовано'}
+                {!sync.online && queue.length > 0 && ' · дії відправляться, щойно з’явиться зв’язок'}
+              </span>
+              {sync.error && <span className="text-xs text-destructive">{sync.error}</span>}
+            </div>
+          </div>
+          {/* черга (головна) / виконані */}
+          <Segmented
+            label="Що показати"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'queue', label: queue.length ? `Черга · ${queue.length}` : 'Черга' },
+              { value: 'done', label: 'Виконані' },
+            ]}
+          />
+        </div>
+        <div className="-mx-4 -mb-4 min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          {tab === 'queue' ? (
+            queue.length === 0 ? (
+              <EmptyState icon={Cloud} title="Черга порожня — усе на сервері" />
+            ) : (
+              <OpList ops={queue} data={data} />
+            )
+          ) : done.length === 0 ? (
+            <EmptyState icon={Check} title="Ще нічого не відправлено" />
+          ) : (
+            <OpList ops={done} data={data} done />
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Список дій: рядок як рамка стану (16px / 12px), іконка 40px → що й коли → праворуч результат. */
+function OpList({ ops, data, done = false }) {
+  return (
+    <ListBox as="ul">
+      {ops.map((op) => {
+        const { icon: Icon, title, detail, delta } = describe(op, data)
+        const when = done ? op.doneAt : op.at
+        return (
+          <li key={op.opId} className="flex items-center gap-4 px-4 py-3">
+            <span
+              className={cn(
+                'flex size-10 shrink-0 items-center justify-center rounded-md',
+                op.error ? 'bg-destructive/15 text-destructive' : 'bg-control text-muted-foreground'
+              )}
+              aria-hidden="true"
+            >
+              <Icon className="size-4" />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="truncate text-sm">{title}</span>
+              <span className="truncate text-xs text-muted-foreground tabular-nums">
+                {[detail, when ? dayTimeFormat.format(new Date(when)) : ''].filter(Boolean).join(' · ')}
+              </span>
+              {op.error && <span className="text-xs text-destructive">{op.error}</span>}
+            </span>
+            {op.sending ? (
+              <span className="shrink-0 text-xs text-muted-foreground">відправляється…</span>
+            ) : delta !== undefined ? (
+              <span className={cn('shrink-0 text-sm font-medium tabular-nums', delta < 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400')}>
+                {delta > 0 ? '+' : '−'}
+                {qtyFormat.format(Math.abs(delta))}
+              </span>
+            ) : (
+              done && <Check className="size-4 shrink-0 text-primary" aria-label="Виконано" />
+            )}
+          </li>
+        )
+      })}
+    </ListBox>
+  )
+}

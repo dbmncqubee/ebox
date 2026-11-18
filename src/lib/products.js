@@ -1,0 +1,495 @@
+/**
+ * Мок-сервис товаров торговой сети.
+ *
+ * Товар — один на всю сеть (каталог): артикул, код, название, единица, цены закупки и продажи
+ * (каждая в своей валюте — гривна или валюта сети), фото. Одинаков во всех магазинах и складах;
+ * отличается только КОЛИЧЕСТВО: stock = { [storeId | warehouseId]: количество }.
+ * Цены и количество необязательны: пустое = 0.
+ *
+ * Права: видеть — у кого есть доступ к магазину; добавлять / менять / удалять товар —
+ * владелец сети и участник с доступом «Перегляд і налаштування» к магазину (количество
+ * меняется для этого магазина, карточка товара — общая для сети).
+ *
+ * Страницы обращаются только к функциям из этого файла — потом реализацию можно
+ * заменить на настоящий API. Данные хранятся в localStorage — только для разработки.
+ */
+
+import { eanCheckDigit, productEan } from '@/lib/barcode'
+import { BASE_CURRENCY, parseDecimal } from '@/lib/currencies'
+import {
+  hasRule,
+  getNetworkCurrencies,
+  subscribe as subscribeNetworks,
+} from '@/lib/networks'
+import { PRODUCTS_KEY } from '@/lib/mock-keys'
+import { vatKey } from '@/lib/vat'
+import { delay, newId } from '@/lib/utils'
+import { normalizeRule } from '@/lib/discounts'
+import { UNITS } from '@/lib/units'
+import { isLegacyPhoto, isPhoto, isPhotoRef, storePhoto, storePhotos } from '@/lib/photos'
+
+const DELAY_MS = 400
+
+/** Сколько фото можно добавить к товару. */
+export const MAX_PRODUCT_PHOTOS = 8
+
+/** Единицы измерения: значение → подпись в таблице и в списке (тут ще й перевірка одиниці товару — тому import, а не лише реекспорт). */
+export { UNITS }
+
+export class ProductError extends Error {
+  constructor(message, { code = 'UNKNOWN', field } = {}) {
+    super(message)
+    this.name = 'ProductError'
+    this.code = code
+    this.field = field
+  }
+}
+
+/* ---------- хранилище и подписка ---------- */
+
+function readRaw() {
+  try {
+    return localStorage.getItem(PRODUCTS_KEY)
+  } catch {
+    return null
+  }
+}
+
+/** Старые товары (один магазин: storeId + quantity) → товар сети с остатком в этом магазине. */
+function migrate(product) {
+  if (product.stock) return product
+  const { storeId, quantity, ...rest } = product
+  return { ...rest, stock: storeId ? { [storeId]: Number(quantity) || 0 } : {} }
+}
+
+function readAll() {
+  try {
+    const raw = readRaw()
+    return raw ? JSON.parse(raw).map(migrate) : []
+  } catch {
+    return []
+  }
+}
+
+const listeners = new Set()
+
+function writeAll(products) {
+  try {
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify(products))
+  } catch (error) {
+    if (error?.name === 'QuotaExceededError') {
+      throw new ProductError(
+        'Не вистачає місця для збереження. Зменште кількість фото або видаліть непотрібні товари.',
+        { code: 'STORAGE_FULL' },
+      )
+    }
+    throw new ProductError('Не вдалося зберегти дані. Перевірте налаштування браузера.', {
+      code: 'STORAGE_UNAVAILABLE',
+    })
+  }
+  listeners.forEach((listener) => listener())
+}
+
+/** Подписка на изменения товаров (а также сетей и профиля — от них зависит доступ). */
+export function subscribe(listener) {
+  listeners.add(listener)
+  const unsubscribeNetworks = subscribeNetworks(listener)
+  const onStorage = (event) => {
+    if (event.key === null || event.key === PRODUCTS_KEY) listener()
+  }
+  window.addEventListener('storage', onStorage)
+  return () => {
+    listeners.delete(listener)
+    unsubscribeNetworks()
+    window.removeEventListener('storage', onStorage)
+  }
+}
+
+let cachedRaw = null
+let cachedProducts = []
+
+/** Все товары (фильтр по сети — в хуке). Один и тот же массив, пока данные не изменились. */
+export function getProductsSnapshot() {
+  const raw = readRaw()
+  if (raw !== cachedRaw) {
+    cachedProducts = readAll()
+    cachedRaw = raw
+  }
+  return cachedProducts
+}
+
+/** Количество товара в магазине / на складе (нет записи — 0). */
+export function stockAt(product, locationId) {
+  return Number(product?.stock?.[locationId] ?? 0)
+}
+
+/**
+ * Мінімальний залишок товару в точці (свій у кожного магазину / складу, як і кількість):
+ * product.minStock = { [locationId]: число }; 0 / немає — не задано.
+ */
+export function minStockAt(product, locationId) {
+  return Number(product?.minStock?.[locationId] ?? 0)
+}
+
+/** Мінімальний залишок з форми → product.minStock (порожньо / 0 — прибрати для цієї точки). */
+function withMinStock(current, locationId, raw) {
+  const value = toNumber(raw, 'minStock')
+  const next = { ...(current ?? {}) }
+  if (value > 0) next[locationId] = value
+  else delete next[locationId]
+  return next
+}
+
+/* ---------- операции ---------- */
+
+const FORBIDDEN = () => new ProductError('Немає прав на цю дію', { code: 'FORBIDDEN' })
+
+/** Правило учасника в точці (lib/rules.js): productsAdd / productsEdit / productsDelete. */
+function requireRule(networkId, storeId, rule) {
+  if (!hasRule(networkId, storeId, rule)) throw FORBIDDEN()
+}
+
+/** Число из строки формы: «125,50» → 125.5, пустое → 0. */
+function toNumber(value, field) {
+  const number = parseDecimal(value)
+  if (!Number.isFinite(number) || number < 0) {
+    throw new ProductError('Введіть число не менше нуля', { code: 'INVALID', field })
+  }
+  return number
+}
+
+/** Валюта цены — гривна или одна из валют сети. */
+function toCurrency(networkId, code, field) {
+  const value = code || BASE_CURRENCY
+  if (value === BASE_CURRENCY) return value
+  if (getNetworkCurrencies(networkId).some((c) => c.code === value)) return value
+  throw new ProductError('Цієї валюти вже немає — оберіть іншу', {
+    code: 'UNKNOWN_CURRENCY',
+    field,
+  })
+}
+
+/** Карточка товара (общая для сети) — без количества. */
+function cleanCard(networkId, data) {
+  // фото — «ph:…» (файл, lib/photos.js) або старий data-URL
+  const photos = (data.photos ?? []).filter(isPhoto)
+  if (photos.length > MAX_PRODUCT_PHOTOS) {
+    throw new ProductError(`Не більше ${MAX_PRODUCT_PHOTOS} фото`, { code: 'INVALID', field: 'photos' })
+  }
+  return {
+    sku: data.sku?.trim() ?? '',
+    code: data.code?.trim() ?? '',
+    name: data.name.trim(),
+    unit: UNITS[data.unit] ? data.unit : 'pcs',
+    purchasePrice: toNumber(data.purchasePrice, 'purchasePrice'),
+    purchaseCurrency: toCurrency(networkId, data.purchaseCurrency, 'purchaseCurrency'),
+    salePrice: toNumber(data.salePrice, 'salePrice'),
+    saleCurrency: toCurrency(networkId, data.saleCurrency, 'saleCurrency'),
+    // ставка ПДВ (lib/vat.js) — для чеків платника ПДВ; не задано — 20 %
+    vat: vatKey(data.vat),
+    // група товарів (lib/discounts.js; '' — без групи) і своє правило знижки на касі ('inherit' — як у групи)
+    groupId: typeof data.groupId === 'string' ? data.groupId : '',
+    discount: normalizeRule(data.discount),
+    photos,
+    // номер главного фото; порядок фото не меняется
+    mainPhoto: Math.min(Math.max(0, Math.trunc(Number(data.mainPhoto) || 0)), Math.max(photos.length - 1, 0)),
+  }
+}
+
+/**
+ * Новий артикул, якого ще немає НІДЕ: серед артикулів і кодів усіх товарів усіх мереж
+ * (і серед taken — уже введених у формі значень), і не штрихкод етикетки іншого товару.
+ * 13 цифр — справжній EAN-13: 22 (префікс GS1 для обігу в магазині; 20/21 — авто-штрихкоди
+ * етикеток, lib/barcode) + 10 випадкових + контрольна. Етикетка друкує саме цей номер.
+ */
+export function generateSku(taken = []) {
+  const used = new Set(taken.filter(Boolean).map((v) => String(v).trim().toLocaleLowerCase('uk')))
+  for (const p of getProductsSnapshot()) {
+    if (p.sku) used.add(String(p.sku).trim().toLocaleLowerCase('uk'))
+    if (p.code) used.add(String(p.code).trim().toLocaleLowerCase('uk'))
+    used.add(productEan(p))
+  }
+  const buf = new Uint32Array(2)
+  for (;;) {
+    crypto.getRandomValues(buf)
+    const body = '22' + String(buf[0] % 100_000).padStart(5, '0') + String(buf[1] % 100_000).padStart(5, '0')
+    const sku = body + eanCheckDigit(body)
+    if (!used.has(sku)) return sku
+  }
+}
+
+/** Артикул и код в сети не повторяются (пустые — можно). */
+function assertUnique(products, networkId, product, exceptId) {
+  const same = (field) =>
+    product[field] &&
+    products.some(
+      (p) =>
+        p.networkId === networkId &&
+        p.id !== exceptId &&
+        String(p[field] ?? '').toLocaleLowerCase('uk') === product[field].toLocaleLowerCase('uk'),
+    )
+  if (same('sku')) {
+    throw new ProductError('Товар з таким артикулом уже є', {
+      code: 'SKU_TAKEN',
+      field: 'sku',
+    })
+  }
+  if (same('code')) {
+    throw new ProductError('Товар з таким кодом уже є', {
+      code: 'CODE_TAKEN',
+      field: 'code',
+    })
+  }
+}
+
+/** Добавить товар в каталог сети; количество — для этого магазина. */
+export async function addProduct(networkId, storeId, data) {
+  await delay(DELAY_MS)
+  requireRule(networkId, storeId, 'productsAdd')
+  // нові фото — окремими файлами (у товарі лише «ph:…»)
+  const photos = await storePhotos(data.photos)
+  const all = readAll()
+  const card = cleanCard(networkId, { ...data, photos })
+  assertUnique(all, networkId, card)
+  const created = {
+    id: newId(),
+    networkId,
+    ...card,
+    stock: { [storeId]: toNumber(data.quantity, 'quantity') },
+    minStock: withMinStock({}, storeId, data.minStock),
+    createdAt: new Date().toISOString(),
+  }
+  writeAll([...all, created])
+  return created
+}
+
+/**
+ * Изменить товар (карточка — для всей сети). Количество в магазине — только если передано
+ * (обычно его меняют документы «Облік»: прихід, списання, інвентаризація).
+ */
+export async function updateProduct(productId, storeId, data) {
+  await delay(DELAY_MS)
+  // нові фото — окремими файлами (у товарі лише «ph:…»)
+  if (data.photos !== undefined) data = { ...data, photos: await storePhotos(data.photos) }
+  const all = readAll()
+  const current = all.find((p) => p.id === productId)
+  if (!current) throw new ProductError('Товар не знайдено', { code: 'NOT_FOUND' })
+  requireRule(current.networkId, storeId, 'productsEdit')
+  // не передали групу чи правило знижки — лишаються як були
+  const card = cleanCard(current.networkId, { groupId: current.groupId, discount: current.discount, ...data })
+  assertUnique(all, current.networkId, card, productId)
+  const hasQuantity = data.quantity !== undefined && data.quantity !== null
+  const updated = {
+    ...current,
+    ...card,
+    stock: hasQuantity ? { ...current.stock, [storeId]: toNumber(data.quantity, 'quantity') } : current.stock,
+    // мінімальний залишок — для цієї точки, якщо передано
+    minStock: data.minStock !== undefined ? withMinStock(current.minStock, storeId, data.minStock) : current.minStock,
+  }
+  writeAll(all.map((p) => (p.id === productId ? updated : p)))
+  return updated
+}
+
+/**
+ * Імпорт товарів з Excel (lib/products-excel.js) — одним записом. items:
+ *   [{ row, id?, card: { name, sku, code, unit, purchasePrice?, purchaseCurrency?, salePrice, saleCurrency }, minStock? }]
+ * Існуючий товар — за ID, інакше за артикулом, інакше за кодом (правило «Змінювати товари»);
+ * немає — новий (правило «Додавати товари»). Порожня ціна закупівлі (немає стовпця / немає правила
+ * «Бачити ціну закупівлі») — лишається як була. Фото — лише якщо у файлі є фото товару (card.photos, уже «ph:…»). Кількість — окремо (stock-docs).
+ * → { added: [товар], updated: [товар], errors: [{ row, message }] }
+ */
+export async function importProducts(networkId, storeId, items) {
+  await delay(DELAY_MS)
+  const canAddHere = hasRule(networkId, storeId, 'productsAdd')
+  const canEditHere = hasRule(networkId, storeId, 'productsEdit')
+  let all = readAll()
+  const added = []
+  const updated = []
+  const errors = []
+  const lower = (text) => String(text ?? '').trim().toLocaleLowerCase('uk')
+  for (const item of items) {
+    try {
+      const inNetwork = all.filter((p) => p.networkId === networkId)
+      const current =
+        (item.id && inNetwork.find((p) => p.id === item.id)) ||
+        (item.card.sku && inNetwork.find((p) => lower(p.sku) === lower(item.card.sku))) ||
+        (item.card.code && inNetwork.find((p) => lower(p.code) === lower(item.card.code))) ||
+        null
+      if (current && !canEditHere) throw new ProductError('Немає правила «Змінювати товари»', { code: 'FORBIDDEN' })
+      if (!current && !canAddHere) throw new ProductError('Немає правила «Додавати товари»', { code: 'FORBIDDEN' })
+      const data = {
+        ...item.card,
+        purchasePrice: item.card.purchasePrice ?? (current ? String(current.purchasePrice ?? '') : ''),
+        purchaseCurrency: item.card.purchaseCurrency ?? current?.purchaseCurrency,
+        // немає стовпця «ПДВ» — ставка лишається як була
+        vat: item.card.vat ?? current?.vat,
+        // немає стовпця «Група» — група лишається як була; правило знижки з Excel не змінюється
+        groupId: item.card.groupId ?? current?.groupId ?? '',
+        discount: current?.discount,
+        // фото з Excel (стовпець «Фото», файли в .zip, посилання) — замість старих; немає — як були
+        photos: item.card.photos ?? current?.photos ?? [],
+        mainPhoto: item.card.photos ? 0 : (current?.mainPhoto ?? 0),
+      }
+      const card = cleanCard(networkId, data)
+      assertUnique(all, networkId, card, current?.id)
+      if (current) {
+        const next = {
+          ...current,
+          ...card,
+          minStock: item.minStock !== undefined ? withMinStock(current.minStock, storeId, item.minStock) : current.minStock,
+        }
+        all = all.map((p) => (p.id === current.id ? next : p))
+        updated.push({ row: item.row, product: next })
+      } else {
+        const created = {
+          id: newId(),
+          networkId,
+          ...card,
+          stock: { [storeId]: 0 },
+          minStock: withMinStock({}, storeId, item.minStock),
+          createdAt: new Date().toISOString(),
+        }
+        all = [...all, created]
+        added.push({ row: item.row, product: created })
+      }
+    } catch (err) {
+      errors.push({ row: item.row, message: err?.message || 'Не вдалося зберегти рядок' })
+    }
+  }
+  if (added.length || updated.length) writeAll(all)
+  return { added, updated, errors }
+}
+
+/**
+ * Старі фото (data-URL у записі) товарів цих мереж → окремі файли «ph:…» (lib/photo-migrate.js).
+ * Записує лише товари, де фото справді перейшли у файли; інші зміни товарів за цей час не губляться
+ * (читаємо свіжі дані вже після збереження фото). → кількість переписаних товарів
+ */
+export async function migrateLegacyPhotos(networkIds) {
+  const ids = new Set(networkIds)
+  const legacy = readAll().filter((p) => ids.has(p.networkId) && (p.photos ?? []).some(isLegacyPhoto))
+  if (!legacy.length) return 0
+  const refs = new Map()
+  for (const product of legacy) {
+    for (const photo of product.photos) {
+      if (isLegacyPhoto(photo) && !refs.has(photo)) refs.set(photo, await storePhoto(photo))
+    }
+  }
+  const moved = (photo) => isPhotoRef(refs.get(photo))
+  let changed = 0
+  const next = readAll().map((p) => {
+    if (!ids.has(p.networkId) || !(p.photos ?? []).some(moved)) return p
+    changed++
+    return { ...p, photos: p.photos.map((photo) => (moved(photo) ? refs.get(photo) : photo)) }
+  })
+  if (changed) writeAll(next)
+  return changed
+}
+
+/**
+ * Видалили групу (lib/product-groups): товари з неї — у targetId (батьківська група) або без групи ('' / null).
+ * Права перевіряє той, хто видаляє групу.
+ */
+export function moveProductsToGroup(networkId, groupIds, targetId) {
+  const from = new Set(groupIds)
+  const all = readAll()
+  if (!all.some((p) => p.networkId === networkId && from.has(p.groupId))) return
+  writeAll(all.map((p) => (p.networkId === networkId && from.has(p.groupId) ? { ...p, groupId: targetId ?? '' } : p)))
+}
+
+/**
+ * Дії над кількома товарами одразу (сторінка «Товари», галочки в рядках) — одним записом.
+ * Група — правило «Змінювати товари»; видалення — «Видаляти товари».
+ */
+export async function setProductsGroup(networkId, storeId, ids, groupId) {
+  await delay(DELAY_MS)
+  requireRule(networkId, storeId, 'productsEdit')
+  const set = new Set(ids)
+  writeAll(readAll().map((p) => (p.networkId === networkId && set.has(p.id) ? { ...p, groupId: groupId ?? '' } : p)))
+}
+
+export async function deleteProducts(networkId, storeId, ids) {
+  await delay(DELAY_MS)
+  requireRule(networkId, storeId, 'productsDelete')
+  const set = new Set(ids)
+  writeAll(readAll().filter((p) => !(p.networkId === networkId && set.has(p.id))))
+}
+
+/** Удалить товар из каталога сети (из всех магазинов и складов). */
+export async function deleteProduct(productId, storeId) {
+  await delay(DELAY_MS)
+  const all = readAll()
+  const current = all.find((p) => p.id === productId)
+  if (!current) return
+  requireRule(current.networkId, storeId, 'productsDelete')
+  writeAll(all.filter((p) => p.id !== productId))
+}
+
+/**
+ * Продажа: уменьшить количество проданных товаров в магазине (не ниже нуля).
+ * Вызывает только сервис смен (lib/shifts) — он сам проверяет право продавать.
+ * @param {{ productId: string, quantity: number }[]} lines
+ */
+export function applySale(storeId, lines) {
+  const sold = new Map(lines.map((line) => [line.productId, line.quantity]))
+  writeAll(
+    readAll().map((p) =>
+      sold.has(p.id)
+        ? {
+            ...p,
+            stock: {
+              ...p.stock,
+              [storeId]: Math.max(0, Math.round((stockAt(p, storeId) - sold.get(p.id)) * 1000) / 1000),
+            },
+          }
+        : p,
+    ),
+  )
+}
+
+/**
+ * Повернення: повернути товар на залишок магазину.
+ * Викликає лише сервіс змін (lib/shifts) — він сам перевіряє право і кількість.
+ * @param {{ productId: string, quantity: number }[]} lines
+ */
+export function applyReturn(storeId, lines) {
+  const back = new Map()
+  for (const line of lines) back.set(line.productId, (back.get(line.productId) ?? 0) + line.quantity)
+  writeAll(
+    readAll().map((p) =>
+      back.has(p.id)
+        ? {
+            ...p,
+            stock: {
+              ...p.stock,
+              [storeId]: Math.round((stockAt(p, storeId) + back.get(p.id)) * 1000) / 1000,
+            },
+          }
+        : p,
+    ),
+  )
+}
+
+/**
+ * Документ «Облік» проведено: змінити залишки магазину (і ціну закупівлі з приходу).
+ * Викликає лише сервіс документів (lib/stock-docs) — він сам перевіряє права.
+ * changes: [{ productId, delta? , set?, purchasePrice?, salePrice? }] — delta додає, set ставить залишок.
+ */
+export function applyStockChanges(storeId, changes) {
+  const byId = new Map(changes.map((c) => [c.productId, c]))
+  const round = (value) => Math.max(0, Math.round(value * 1000) / 1000)
+  writeAll(
+    readAll().map((p) => {
+      const change = byId.get(p.id)
+      if (!change) return p
+      const current = stockAt(p, storeId)
+      const next = change.set !== undefined ? round(change.set) : round(current + (change.delta ?? 0))
+      return {
+        ...p,
+        ...(change.purchasePrice !== undefined ? { purchasePrice: change.purchasePrice } : {}),
+        ...(change.salePrice !== undefined ? { salePrice: change.salePrice } : {}),
+        stock: { ...p.stock, [storeId]: next },
+      }
+    }),
+  )
+}

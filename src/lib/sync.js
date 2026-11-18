@@ -1,0 +1,667 @@
+/**
+ * Робота без інтернету й синхронізація з сервером (SYNC.md).
+ *
+ * Усі модулі даних (мережі, товари, документи, зміни, покупці, кошики…) пишуть свої колекції в
+ * localStorage, як і раніше. Тут ми ловимо ці записи (localStorage.setItem для ключів колекцій):
+ *   різниця «було → стало» за id → дії в ЧЕРГУ (ebox.sync.outbox):
+ *     put    { collection, id }            — запис змінився (дані беремо в момент відправлення —
+ *                                            черга не дублює фото, кілька змін одного запису = одна);
+ *     delete { collection, id }            — запис прибрали;
+ *     stock  { networkId, productId, locationId, delta } — залишок товару змінився (+/−);
+ *            рухи одного товару в одній точці поки не відправлені — складаються в один.
+ * Є зв’язок — черга йде на сервер (POST /api/sync/push), далі «що змінилось після N»
+ * (GET /api/sync) → у локальну копію (запис, змінений тут і ще не відправлений, не перезаписуємо;
+ * залишок = сервер + наші ще не відправлені рухи). «Живий» канал (/api/sync/events) — сервер
+ * каже «є зміни». Перший вхід акаунта на пристрої — дані, створені тут до сервера, ідуть на сервер.
+ */
+import { ApiError, apiFetch, apiUrl } from '@/lib/api'
+import { dropAccount, getAccountToken, getAuthSnapshot, rememberUsers, subscribe as subscribeAuth } from '@/lib/auth'
+import { round3 } from '@/lib/utils'
+import { loadPendingPhotos, setPhotoToken, uploadPendingPhotos } from '@/lib/photos'
+
+const COLLECTIONS = [
+  { name: 'networks', key: 'ebox.mock.networks', shape: 'list' },
+  { name: 'products', key: 'ebox.mock.products', shape: 'list', stock: true },
+  { name: 'stockDocs', key: 'ebox.mock.stockDocs', shape: 'list' },
+  { name: 'shifts', key: 'ebox.mock.shifts', shape: 'map' },
+  { name: 'shiftsHistory', key: 'ebox.mock.shiftsHistory', shape: 'list' },
+  { name: 'customers', key: 'ebox.mock.customers', shape: 'list' },
+  { name: 'carts', key: 'ebox.mock.carts', shape: 'map' },
+  { name: 'reports', key: 'ebox.mock.reports', shape: 'list' },
+]
+const BY_KEY = new Map(COLLECTIONS.map((c) => [c.key, c]))
+const BY_NAME = new Map(COLLECTIONS.map((c) => [c.name, c]))
+
+const OUTBOX_KEY = 'ebox.sync.outbox'
+const DONE_KEY = 'ebox.sync.done' // виконані дії (останні 200): для вкладки «Виконані»
+const DONE_LIMIT = 200
+const STOCK_KEY = 'ebox.sync.stock' // залишки із сервера: { "товар|точка": кількість }
+const cursorKey = (userId) => `ebox.sync.cursor.${userId}`
+const scopesKey = (userId) => `ebox.sync.scopes.${userId}`
+const MAX_BATCH_BYTES = 8 * 1024 * 1024
+
+const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
+
+/* ---------- сховище без перехоплення ---------- */
+
+const storage = typeof window !== 'undefined' ? window.localStorage : null
+// справжні setItem / removeItem — запам’ятовуємо ОДИН раз: модуль може виконатися повторно
+// (оновлення під час розробки) — тоді перехоплення не має обгорнутися вдруге (кожна дія двічі)
+const NATIVE = typeof Storage !== 'undefined'
+  ? (globalThis.__eboxStorageNative ??= { set: Storage.prototype.setItem, remove: Storage.prototype.removeItem })
+  : null
+const originalSetItem = NATIVE?.set ?? null
+const rawGet = (key) => {
+  try {
+    return storage.getItem(key)
+  } catch {
+    return null
+  }
+}
+const rawSet = (key, value) => originalSetItem.call(storage, key, value)
+const readJson = (key, fallback) => {
+  try {
+    const raw = rawGet(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+const writeJson = (key, value) => rawSet(key, JSON.stringify(value))
+
+/** Колекція як Map id → запис. */
+function toMap(collection, raw) {
+  let parsed
+  try {
+    parsed = raw ? JSON.parse(raw) : null
+  } catch {
+    parsed = null
+  }
+  const map = new Map()
+  if (collection.shape === 'list') {
+    for (const item of Array.isArray(parsed) ? parsed : []) if (item?.id) map.set(String(item.id), item)
+  } else if (parsed && typeof parsed === 'object') {
+    for (const [id, item] of Object.entries(parsed)) map.set(id, item)
+  }
+  return map
+}
+function fromMap(collection, map) {
+  return collection.shape === 'list' ? [...map.values()] : Object.fromEntries(map)
+}
+
+/** Товар без залишків (залишки — окремо, рухами). */
+const withoutStock = (product) => {
+  if (!product || typeof product !== 'object') return product
+  const { stock: _stock, ...rest } = product
+  return rest
+}
+
+/* ---------- черга ---------- */
+
+const readOutbox = () => readJson(OUTBOX_KEY, [])
+const writeOutbox = (box) => {
+  writeJson(OUTBOX_KEY, box)
+  emitStatus()
+}
+
+function enqueue(userId, ops) {
+  if (!ops.length) return
+  const box = readOutbox()
+  for (const op of ops) {
+    if (op.type === 'put') {
+      // уже в черзі й ще не відправляється — відправимо найсвіжіші дані тим самим кроком
+      if (box.some((o) => !o.sending && o.userId === userId && o.type === 'put' && o.collection === op.collection && o.id === op.id)) continue
+      box.push({ opId: newId(), userId, at: new Date().toISOString(), ...op })
+    } else if (op.type === 'delete') {
+      // ще не відправлений запис прибрали — його «змінився» вже не потрібен
+      for (let i = box.length - 1; i >= 0; i -= 1) {
+        const o = box[i]
+        if (!o.sending && o.type === 'put' && o.collection === op.collection && o.id === op.id) box.splice(i, 1)
+      }
+      box.push({ opId: newId(), userId, at: new Date().toISOString(), ...op })
+    } else if (op.type === 'stock') {
+      // рухи того самого товару в тій самій точці складаються (продажі одного товару — одним рухом)
+      const same = box.find(
+        (o) => !o.sending && o.userId === userId && o.type === 'stock' && o.productId === op.productId && o.locationId === op.locationId
+      )
+      if (same) {
+        same.delta = round3(same.delta + op.delta)
+        same.opId = newId()
+        same.at = new Date().toISOString()
+        if (same.delta === 0) box.splice(box.indexOf(same), 1)
+      } else {
+        box.push({ opId: newId(), userId, at: new Date().toISOString(), ...op })
+      }
+    }
+  }
+  writeOutbox(box)
+  scheduleSync(400)
+}
+
+/** Записи з неперевіреними змінами (їх не перезаписуємо даними сервера). */
+function pendingRecords() {
+  const set = new Set()
+  for (const o of readOutbox()) if (o.type === 'put' || o.type === 'delete') set.add(`${o.collection}|${o.id}`)
+  return set
+}
+
+/** Ще не відправлені рухи залишку: { "товар|точка": сума }. */
+function pendingStock() {
+  const sums = {}
+  for (const o of readOutbox()) {
+    if (o.type !== 'stock') continue
+    const key = `${o.productId}|${o.locationId}`
+    sums[key] = round3((sums[key] ?? 0) + Number(o.delta))
+  }
+  return sums
+}
+
+/* ---------- перехоплення записів модулів ---------- */
+
+let applyingRemote = false
+
+/** Що змінилось у колекції → дії в чергу (від імені активного профілю). */
+function recordWrite(collection, beforeRaw, afterRaw) {
+  const user = getAuthSnapshot().currentUser
+  if (!user || beforeRaw === afterRaw) return
+  const before = toMap(collection, beforeRaw)
+  const after = toMap(collection, afterRaw)
+  const ops = []
+  for (const [id, record] of after) {
+    const old = before.get(id)
+    if (collection.stock) {
+      if (!old || JSON.stringify(withoutStock(old)) !== JSON.stringify(withoutStock(record))) ops.push({ type: 'put', collection: collection.name, id })
+      const locations = new Set([...Object.keys(old?.stock ?? {}), ...Object.keys(record?.stock ?? {})])
+      for (const locationId of locations) {
+        const delta = round3(Number(record?.stock?.[locationId] ?? 0) - Number(old?.stock?.[locationId] ?? 0))
+        if (delta !== 0 && record.networkId) ops.push({ type: 'stock', networkId: record.networkId, productId: id, locationId, delta })
+      }
+    } else if (!old || JSON.stringify(old) !== JSON.stringify(record)) {
+      ops.push({ type: 'put', collection: collection.name, id })
+    }
+  }
+  for (const id of before.keys()) if (!after.has(id)) ops.push({ type: 'delete', collection: collection.name, id })
+  enqueue(user.id, ops)
+}
+
+// перехоплення ставимо один раз; воно завжди кличе поточну версію модуля (globalThis.__eboxSyncHook)
+if (originalSetItem && storage) {
+  globalThis.__eboxSyncHook = {
+    collectionOf: (target, key) => (target === storage && !applyingRemote ? BY_KEY.get(key) : null),
+    read: rawGet,
+    record: recordWrite,
+  }
+  if (!globalThis.__eboxStoragePatched) {
+    globalThis.__eboxStoragePatched = true
+    const native = globalThis.__eboxStorageNative
+    Storage.prototype.setItem = function setItem(key, value) {
+      const hook = globalThis.__eboxSyncHook
+      const collection = hook?.collectionOf(this, key)
+      if (!collection) return native.set.call(this, key, value)
+      const before = hook.read(key)
+      native.set.call(this, key, value)
+      try {
+        hook.record(collection, before, String(value))
+      } catch (err) {
+        console.error('sync: не вдалося записати зміну в чергу', err)
+      }
+    }
+    Storage.prototype.removeItem = function removeItem(key) {
+      const hook = globalThis.__eboxSyncHook
+      const collection = hook?.collectionOf(this, key)
+      const before = collection ? hook.read(key) : null
+      native.remove.call(this, key)
+      if (collection) {
+        try {
+          hook.record(collection, before, null)
+        } catch (err) {
+          console.error('sync: не вдалося записати зміну в чергу', err)
+        }
+      }
+    }
+  }
+}
+
+/** Записати колекцію даними сервера (без черги) і повідомити модулі (як подія storage). */
+function writeRemote(collection, map) {
+  const key = collection.key
+  const value = JSON.stringify(fromMap(collection, map))
+  if (rawGet(key) === value) return
+  applyingRemote = true
+  try {
+    rawSet(key, value)
+  } finally {
+    applyingRemote = false
+  }
+  window.dispatchEvent(new StorageEvent('storage', { key, newValue: value, storageArea: storage }))
+}
+
+/* ---------- стан для кнопки ---------- */
+
+const statusListeners = new Set()
+let status = { online: typeof navigator === 'undefined' ? true : navigator.onLine, syncing: false, lastSyncAt: null, error: '' }
+let statusSnapshot = null
+
+const STATUS_EVENT = 'ebox-sync-status'
+function emitStatus() {
+  statusSnapshot = null
+  statusListeners.forEach((l) => l())
+  // і всім, хто слухає (у т. ч. інша копія модуля після оновлення під час розробки)
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(STATUS_EVENT))
+}
+function setStatus(patch) {
+  status = { ...status, ...patch }
+  emitStatus()
+}
+
+let queueSnapshot = null
+let queueRaw = null
+/**
+ * Черга активного профілю для вікна «Синхронізація»: [{ opId, type, collection, id, at, sending,
+ * networkId, productId, locationId, delta }] — у порядку відправлення.
+ */
+export function getQueueSnapshot() {
+  const user = getAuthSnapshot().currentUser
+  const raw = `${user?.id}|${rawGet(OUTBOX_KEY)}`
+  if (raw !== queueRaw) {
+    queueRaw = raw
+    queueSnapshot = user ? readOutbox().filter((o) => o.userId === user.id) : []
+  }
+  return queueSnapshot
+}
+
+let doneSnapshot = null
+let doneRaw = null
+/** Виконані дії активного профілю (нові — першими): [{ …дія, doneAt }]. */
+export function getDoneSnapshot() {
+  const user = getAuthSnapshot().currentUser
+  const raw = `${user?.id}|${rawGet(DONE_KEY)}`
+  if (raw !== doneRaw) {
+    doneRaw = raw
+    doneSnapshot = user ? readJson(DONE_KEY, []).filter((o) => o.userId === user.id) : []
+  }
+  return doneSnapshot
+}
+
+/** { online, syncing, pending, lastSyncAt, error } — для кнопки синхронізації. */
+export function getSyncSnapshot() {
+  if (!statusSnapshot) {
+    const user = getAuthSnapshot().currentUser
+    const pending = user ? readOutbox().filter((o) => o.userId === user.id).length : 0
+    statusSnapshot = { ...status, pending, signedIn: Boolean(user) }
+  }
+  return statusSnapshot
+}
+export function subscribeSync(listener) {
+  statusListeners.add(listener)
+  const refresh = () => {
+    statusSnapshot = null
+    listener()
+  }
+  const onStorage = (event) => {
+    if (event.key === OUTBOX_KEY || event.key === null) refresh()
+  }
+  window.addEventListener('storage', onStorage)
+  window.addEventListener(STATUS_EVENT, refresh)
+  return () => {
+    statusListeners.delete(listener)
+    window.removeEventListener('storage', onStorage)
+    window.removeEventListener(STATUS_EVENT, refresh)
+  }
+}
+
+/* ---------- відправлення черги ---------- */
+
+/** Дані запису для відправлення (беремо зараз, найсвіжіші). null — запису вже немає. */
+function currentData(collectionName, id) {
+  const collection = BY_NAME.get(collectionName)
+  const record = toMap(collection, rawGet(collection.key)).get(id)
+  if (!record) return null
+  return collection.stock ? withoutStock(record) : record
+}
+
+async function pushFor(userId, token) {
+  // за одну синхронізацію кожну дію відправляємо раз (відхилені лишаються в черзі до наступної)
+  const attempted = new Set()
+  for (;;) {
+    const box = readOutbox()
+    const mine = box.filter((o) => o.userId === userId && !attempted.has(o.opId))
+    if (!mine.length) return
+    // партія до ~8 МБ (фото в записах)
+    const batch = []
+    let bytes = 0
+    for (const o of mine) {
+      let wire
+      if (o.type === 'put') {
+        const data = currentData(o.collection, o.id)
+        wire = data ? { opId: o.opId, type: 'put', collection: o.collection, id: o.id, data } : { opId: o.opId, type: 'delete', collection: o.collection, id: o.id }
+      } else if (o.type === 'delete') {
+        wire = { opId: o.opId, type: 'delete', collection: o.collection, id: o.id }
+      } else {
+        wire = { opId: o.opId, type: 'stock', networkId: o.networkId, productId: o.productId, locationId: o.locationId, delta: o.delta }
+      }
+      const size = JSON.stringify(wire).length
+      if (batch.length && bytes + size > MAX_BATCH_BYTES) break
+      batch.push(wire)
+      bytes += size
+    }
+    const ids = new Set(batch.map((w) => w.opId))
+    ids.forEach((id) => attempted.add(id))
+    writeOutbox(readOutbox().map((o) => (ids.has(o.opId) ? { ...o, sending: true } : o)))
+    let result
+    try {
+      result = await apiFetch('/api/sync/push', { token, body: { ops: batch } })
+    } catch (err) {
+      // не дійшло — дії лишаються в черзі (повтор безпечний: сервер не задвоює)
+      writeOutbox(readOutbox().map((o) => (ids.has(o.opId) ? { ...o, sending: false } : o)))
+      throw err
+    }
+    // виконані — з черги в «Виконані»; відхилені (помилка) — ЛИШАЮТЬСЯ в черзі з текстом помилки
+    const applied = new Set(result.applied)
+    const errors = new Map(result.rejected.map((r) => [r.opId, r.message]))
+    if (errors.size) {
+      console.warn('sync: сервер не прийняв дії', result.rejected)
+      setStatus({ error: result.rejected[0].message })
+    }
+    const current = readOutbox()
+    const now = new Date().toISOString()
+    const finished = current.filter((o) => applied.has(o.opId)).map(({ sending: _s, error: _e, ...o }) => ({ ...o, doneAt: now }))
+    if (finished.length) writeJson(DONE_KEY, [...finished.reverse(), ...readJson(DONE_KEY, [])].slice(0, DONE_LIMIT))
+    writeOutbox(
+      current
+        .filter((o) => !applied.has(o.opId))
+        .map((o) => (ids.has(o.opId) ? { ...o, sending: false, ...(errors.has(o.opId) ? { error: errors.get(o.opId) } : {}) } : o))
+    )
+  }
+}
+
+/* ---------- отримання змін ---------- */
+
+async function pullAll(token, since, scope) {
+  const records = []
+  const stock = []
+  let users = []
+  let scopes = []
+  let cursor = since
+  for (;;) {
+    const query = `/api/sync?since=${cursor}${scope ? `&scope=${encodeURIComponent(scope)}` : ''}`
+    const page = await apiFetch(query, { token })
+    records.push(...page.records)
+    stock.push(...page.stock)
+    users = page.users
+    scopes = page.scopes
+    cursor = page.next
+    if (!page.more) break
+  }
+  return { records, stock, users, scopes, next: cursor }
+}
+
+/** Зміни із сервера → у локальну копію. */
+function applyRemote({ records, stock }, { removedNets = [] } = {}) {
+  const pending = pendingRecords()
+  const byCollection = new Map()
+  for (const r of records) {
+    if (!byCollection.has(r.collection)) byCollection.set(r.collection, [])
+    byCollection.get(r.collection).push(r)
+  }
+  // залишки сервера
+  const serverStock = readJson(STOCK_KEY, {})
+  const touchedProducts = new Set()
+  for (const s of stock) {
+    serverStock[`${s.productId}|${s.locationId}`] = s.qty
+    touchedProducts.add(s.productId)
+  }
+  if (stock.length) writeJson(STOCK_KEY, serverStock)
+
+  for (const collection of COLLECTIONS) {
+    const incoming = byCollection.get(collection.name) ?? []
+    const needsStock = collection.stock && touchedProducts.size
+    if (!incoming.length && !needsStock && !removedNets.length) continue
+    const map = toMap(collection, rawGet(collection.key))
+    for (const r of incoming) {
+      if (pending.has(`${collection.name}|${r.id}`)) continue // наша зміна ще в дорозі — вона й лишиться
+      if (r.deleted) map.delete(r.id)
+      else {
+        map.set(r.id, collection.stock ? { ...r.data, stock: map.get(r.id)?.stock ?? {} } : r.data)
+        if (collection.stock) touchedProducts.add(r.id)
+      }
+    }
+    // людину прибрали з мережі — її дані з пристрою геть (крім ще не відправлених змін)
+    if (removedNets.length) {
+      for (const [id, record] of map) {
+        const net = collection.name === 'networks' ? id : record?.networkId
+        if (net && removedNets.includes(net) && !pending.has(`${collection.name}|${id}`)) map.delete(id)
+      }
+    }
+    if (collection.stock) {
+      const pend = pendingStock()
+      for (const id of touchedProducts) {
+        const product = map.get(id)
+        if (!product) continue
+        const qty = {}
+        for (const [key, value] of Object.entries(serverStock)) {
+          const [productId, locationId] = key.split('|')
+          if (productId === id) qty[locationId] = Number(value)
+        }
+        for (const [key, value] of Object.entries(pend)) {
+          const [productId, locationId] = key.split('|')
+          if (productId === id) qty[locationId] = round3((qty[locationId] ?? 0) + value)
+        }
+        map.set(id, { ...product, stock: qty })
+      }
+    }
+    writeRemote(collection, map)
+  }
+}
+
+/**
+ * Записи, які щойно повернув сервер (каса на сервері: зміни й чеки) → у локальну копію одразу,
+ * без черги (їх пише лише сервер). records — [{ collection, id, data, deleted, seq }].
+ */
+export function applyServerRecords(records) {
+  if (!Array.isArray(records) || !records.length) return
+  applyRemote({ records, stock: [] })
+}
+
+/**
+ * Перший вхід акаунта на цьому пристрої: дані, створені тут до сервера (мережі, де людина власник,
+ * і все, що в них), яких на сервері ще немає, — у чергу. Залишки нових товарів — рухами від нуля.
+ */
+function uploadLocal(userId, serverIds) {
+  const networks = toMap(BY_NAME.get('networks'), rawGet(BY_NAME.get('networks').key))
+  const own = new Set()
+  const ops = []
+  for (const [id, n] of networks) {
+    const access = n?.ownerId === userId || (n?.memberIds ?? []).includes(userId)
+    if (!access) continue
+    own.add(id)
+    if (n.ownerId === userId && !serverIds.has(`networks|${id}`)) ops.push({ type: 'put', collection: 'networks', id })
+  }
+  for (const collection of COLLECTIONS) {
+    if (collection.name === 'networks') continue
+    for (const [id, record] of toMap(collection, rawGet(collection.key))) {
+      if (serverIds.has(`${collection.name}|${id}`)) continue
+      const mine =
+        collection.name === 'carts' ? id.startsWith(`${userId}:`) : own.has(record?.networkId)
+      if (!mine) continue
+      ops.push({ type: 'put', collection: collection.name, id })
+      if (collection.stock) {
+        for (const [locationId, qty] of Object.entries(record?.stock ?? {})) {
+          if (Number(qty)) ops.push({ type: 'stock', networkId: record.networkId, productId: id, locationId, delta: round3(qty) })
+        }
+      }
+    }
+  }
+  enqueue(userId, ops)
+  return ops.length
+}
+
+async function pullFor(userId, token) {
+  const cursor = readJson(cursorKey(userId), null)
+  const first = cursor === null
+  const result = await pullAll(token, first ? 0 : cursor)
+  rememberUsers(result.users)
+  const known = readJson(scopesKey(userId), null) ?? result.scopes
+  const removedNets = known.filter((s) => s.startsWith('net:') && !result.scopes.includes(s)).map((s) => s.slice(4))
+  const addedScopes = first ? [] : result.scopes.filter((s) => !known.includes(s))
+
+  if (first) {
+    // спершу наше (дані, створені тут до сервера) — у чергу, потім дані сервера в копію
+    const serverIds = new Set(result.records.map((r) => `${r.collection}|${r.id}`))
+    uploadLocal(userId, serverIds)
+  }
+  applyRemote(result, { removedNets })
+  // людину додали в мережу — уся мережа з самого початку
+  for (const scope of addedScopes) {
+    const full = await pullAll(token, 0, scope)
+    applyRemote(full)
+  }
+  writeJson(cursorKey(userId), result.next)
+  writeJson(scopesKey(userId), result.scopes)
+}
+
+/* ---------- цикл синхронізації ---------- */
+
+let running = null
+let again = false
+
+/** Синхронізувати зараз: відправити чергу всіх профілів пристрою й отримати зміни активного. */
+export function syncNow() {
+  if (running) {
+    again = true
+    return running
+  }
+  const run = async () => {
+    const { accounts, currentUser } = getAuthSnapshot()
+    if (!currentUser) return
+    setStatus({ syncing: true })
+    try {
+      // спершу фото (lib/photos.js), потім записи: інші пристрої отримають товар уже з доступним фото
+      try {
+        await uploadPendingPhotos()
+      } catch (err) {
+        if (err instanceof ApiError && err.offline) throw err
+      }
+      for (const account of accounts) {
+        const token = getAccountToken(account.id)
+        if (!token) continue
+        try {
+          try {
+            await pushFor(account.id, token)
+          } catch (err) {
+            // працівник поза робочим часом / призупинений — лише перегляд: його дії чекають у черзі, а дані — читаємо
+            if (err?.code !== 'OUT_OF_HOURS' && err?.code !== 'STAFF_PAUSED') throw err
+          }
+          if (account.id === currentUser.id) await pullFor(account.id, token)
+        } catch (err) {
+          // сеанс завершили з іншого пристрою — профіль прибираємо
+          if (err instanceof ApiError && err.status === 401) {
+            dropAccount(account.id)
+            continue
+          }
+          throw err
+        }
+      }
+      setStatus({ online: true, lastSyncAt: new Date().toISOString(), error: status.error && readOutbox().length ? status.error : '' })
+    } catch (err) {
+      if (err instanceof ApiError && err.offline) setStatus({ online: false })
+      else {
+        console.error('sync', err)
+        setStatus({ error: err?.message || 'Не вдалося синхронізувати' })
+      }
+    } finally {
+      setStatus({ syncing: false })
+    }
+  }
+  const locked = typeof navigator !== 'undefined' && navigator.locks ? () => navigator.locks.request('ebox-sync', run) : run
+  running = locked().finally(() => {
+    running = null
+    if (again) {
+      again = false
+      scheduleSync(200)
+    }
+  })
+  return running
+}
+
+let timer = null
+function scheduleSync(ms) {
+  clearTimeout(timer)
+  timer = setTimeout(() => syncNow(), ms)
+}
+
+/* ---------- «живий» канал ---------- */
+
+let events = null
+let eventsUser = null
+let lastEventAt = 0
+const EVENTS_SILENT_MS = 70 * 1000 // сервер пінгує кожні 25 с; тиша довше — канал «завис» (проксі), перепідключаємось
+
+function connectEvents({ force = false } = {}) {
+  const user = getAuthSnapshot().currentUser
+  if (!force && eventsUser === user?.id && events) return
+  events?.close()
+  events = null
+  eventsUser = user?.id ?? null
+  const token = user && getAccountToken(user.id)
+  if (!token || typeof EventSource === 'undefined') return
+  events = new EventSource(apiUrl(`/api/sync/events?token=${encodeURIComponent(token)}`))
+  lastEventAt = Date.now()
+  const alive = () => {
+    lastEventAt = Date.now()
+  }
+  events.addEventListener('open', () => {
+    alive()
+    setStatus({ online: true })
+    scheduleSync(100) // поки каналу не було, могли бути зміни
+  })
+  events.addEventListener('hello', alive)
+  events.addEventListener('ping', alive)
+  events.addEventListener('changed', () => {
+    alive()
+    scheduleSync(150)
+  })
+  events.addEventListener('error', () => {
+    // EventSource сам перепідключиться; поки — «немає зв’язку», якщо й запит не пройде
+    if (!navigator.onLine) setStatus({ online: false })
+  })
+}
+
+let started = false
+/** Запустити синхронізацію (main.jsx): одразу, кожні 30 с, з’явився інтернет, змінився профіль. */
+export function startSync() {
+  if (started || typeof window === 'undefined') return
+  started = true
+  // фото відправляються входом активного профілю (фото однакові для всіх профілів)
+  setPhotoToken(() => {
+    const user = getAuthSnapshot().currentUser
+    return user ? getAccountToken(user.id) : null
+  })
+  loadPendingPhotos()
+  syncNow()
+  connectEvents()
+  // запасний опит (якщо «живий» канал недоступний) і перевірка, що канал не завис
+  setInterval(() => syncNow(), 30 * 1000)
+  setInterval(() => {
+    if (events && Date.now() - lastEventAt > EVENTS_SILENT_MS) connectEvents({ force: true })
+  }, 15 * 1000)
+  // повернулися до вікна / програми — одразу свіжі дані
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      connectEvents()
+      syncNow()
+    }
+  })
+  window.addEventListener('focus', () => scheduleSync(100))
+  window.addEventListener('online', () => {
+    setStatus({ online: true })
+    connectEvents()
+    syncNow()
+  })
+  window.addEventListener('offline', () => setStatus({ online: false }))
+  subscribeAuth(() => {
+    emitStatus()
+    connectEvents()
+    scheduleSync(100)
+  })
+}

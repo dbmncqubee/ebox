@@ -1,0 +1,89 @@
+/**
+ * Подготовка фото профиля: проверка файла, обрезка по центру в квадрат и уменьшение
+ * до 256×256px (JPEG). Так фото весит десятки килобайт и одинаково выглядит в кружке.
+ */
+
+export const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+export const AVATAR_MAX_BYTES = 5 * 1024 * 1024
+const AVATAR_SIZE = 256
+
+export class ImageError extends Error {
+  constructor(message, code) {
+    super(message)
+    this.name = 'ImageError'
+    this.code = code
+  }
+}
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const image = new Image()
+    image.onload = () => {
+      URL.revokeObjectURL(url)
+      resolve(image)
+    }
+    image.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new ImageError('Не вдалося прочитати зображення. Спробуйте інший файл.', 'UNREADABLE'))
+    }
+    image.src = url
+  })
+}
+
+/** Файл → data-URL квадратного JPEG 256×256 (центральная часть фото). */
+export async function fileToAvatarDataUrl(file) {
+  if (!AVATAR_TYPES.includes(file.type)) {
+    throw new ImageError('Підходять лише JPG, PNG, WebP або GIF', 'TYPE')
+  }
+  if (file.size > AVATAR_MAX_BYTES) {
+    throw new ImageError('Файл завеликий — максимум 5 МБ', 'SIZE')
+  }
+
+  const image = await loadImage(file)
+  const side = Math.min(image.naturalWidth, image.naturalHeight)
+  const sx = (image.naturalWidth - side) / 2
+  const sy = (image.naturalHeight - side) / 2
+
+  const canvas = document.createElement('canvas')
+  canvas.width = AVATAR_SIZE
+  canvas.height = AVATAR_SIZE
+  const context = canvas.getContext('2d')
+  // прозрачный PNG не станет чёрным: подкладываем белый фон
+  context.fillStyle = '#ffffff'
+  context.fillRect(0, 0, AVATAR_SIZE, AVATAR_SIZE)
+  context.drawImage(image, sx, sy, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE)
+  return canvas.toDataURL('image/jpeg', 0.85)
+}
+
+/* ---------- фото товару ---------- */
+
+export const PRODUCT_PHOTO_MAX_BYTES = 10 * 1024 * 1024
+const PRODUCT_PHOTO_SIDE = 800
+
+/**
+ * Файл → data-URL JPEG без обрізки: довша сторона — не більше 800px.
+ * Так фото товару важить ~50–120 КБ і поміщається в сховище.
+ */
+export async function fileToProductPhoto(file) {
+  if (!AVATAR_TYPES.includes(file.type)) {
+    throw new ImageError(`«${file.name}»: підходять лише JPG, PNG, WebP або GIF`, 'TYPE')
+  }
+  if (file.size > PRODUCT_PHOTO_MAX_BYTES) {
+    throw new ImageError(`«${file.name}»: файл завеликий — максимум 10 МБ`, 'SIZE')
+  }
+
+  const image = await loadImage(file)
+  const scale = Math.min(1, PRODUCT_PHOTO_SIDE / Math.max(image.naturalWidth, image.naturalHeight))
+  const width = Math.max(1, Math.round(image.naturalWidth * scale))
+  const height = Math.max(1, Math.round(image.naturalHeight * scale))
+
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d')
+  context.fillStyle = '#ffffff' // прозорий PNG не стане чорним
+  context.fillRect(0, 0, width, height)
+  context.drawImage(image, 0, 0, width, height)
+  return canvas.toDataURL('image/jpeg', 0.8)
+}

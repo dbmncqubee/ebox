@@ -1,0 +1,29 @@
+/** Адреса страниц торговых сетей — в одном месте. */
+/** Головна: мережі, магазини й склади (відкривається при запуску). */
+export const networksPath = () => '/'
+/** Архів магазинів і складів. */
+export const archivePath = () => '/archive'
+export const networkPath = (networkId) => `/networks/${networkId}`
+/** «Звіти» — на головній: усі бізнеси людини, декларація ФОП, історія звітів. */
+export const reportsPagePath = () => '/reports'
+export const storePath = (networkId, storeId) => `/networks/${networkId}/stores/${storeId}`
+export const warehousePath = (networkId, warehouseId) =>
+  `/networks/${networkId}/warehouses/${warehouseId}`
+/** Сторінка «Каса» магазину (кошик, зміна, оплата). */
+export const salePath = (networkId, storeId) => `${storePath(networkId, storeId)}/sale`
+/** Сторінка «Товари» магазину (таблиця товарів і панель подробиць). */
+export const productsPath = (networkId, storeId) => `${storePath(networkId, storeId)}/products`
+/** Сторінка «Чеки» магазину (чеки, відкриття й закриття змін, повернення). */
+export const receiptsPath = (networkId, storeId) => `${storePath(networkId, storeId)}/receipts`
+/** Сторінка «Облік» магазину (прихід, списання, інвентаризація); docId — документ (чернетка). */
+export const stockPath = (networkId, storeId, docId) =>
+  `${storePath(networkId, storeId)}/stock${docId ? `/${docId}` : ''}`
+
+/*
+ * Точка мережі будь-якого виду (kind: 'stores' — магазин, 'warehouses' — склад):
+ * її сторінка-папки, «Товари» й «Облік» мають однакову будову адрес.
+ */
+export const locationPath = (networkId, kind, id) => `/networks/${networkId}/${kind}/${id}`
+export const locationProductsPath = (networkId, kind, id) => `${locationPath(networkId, kind, id)}/products`
+export const locationStockPath = (networkId, kind, id, docId) =>
+  `${locationPath(networkId, kind, id)}/stock${docId ? `/${docId}` : ''}`

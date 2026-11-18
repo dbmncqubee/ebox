@@ -1,0 +1,267 @@
+/**
+ * ПРАВИЛА учасників (ролей немає): кожна функція вмикається й вимикається окремо —
+ * для кожної точки (магазину чи складу) свої правила, плюс правила на всю мережу.
+ * Власник мережі має все. За замовчуванням вимкнено все, зокрема й доступ до точки.
+ *
+ * Зберігається: network.memberPermissions[userId] =
+ *   { v: 2, network: { [rule]: true }, locations: { [locationId]: { [rule]: true, cashierId? } } }
+ * Є ключ точки в locations — є доступ (бачить точку); правила всередині — що може там робити.
+ * cashierId (лише магазин) — «Продає від імені»: id касира з network.prro.cashiers (ДПС) або
+ * 'owner' (КЕП власника, ФОП). Чиїм ключем підписуються чеки цього учасника в цьому магазині.
+ * discountLimit (лише магазин, з правилом «Давати знижку») — особистий максимум знижки, % (немає — без обмежень).
+ */
+
+/** «Продає від імені» власника: чеки підписує КЕП власника (ФОП). */
+export const OWNER_CASHIER = 'owner'
+
+/** Групи правил точки. kinds — для яких точок група має сенс. */
+export const LOCATION_RULE_GROUPS = [
+  {
+    key: 'products',
+    label: 'Товари',
+    kinds: ['stores', 'warehouses'],
+    rules: [
+      { key: 'productsView', label: 'Бачити товари й залишки' },
+      { key: 'purchasePrice', label: 'Бачити ціну закупівлі' },
+      { key: 'productsAdd', label: 'Додавати товари' },
+      { key: 'productsEdit', label: 'Змінювати товари (назва, ціни, коди, фото)' },
+      { key: 'productsDelete', label: 'Видаляти товари' },
+      { key: 'labelsPrint', label: 'Друкувати етикетки' },
+    ],
+  },
+  {
+    key: 'sale',
+    label: 'Продаж',
+    kinds: ['stores'],
+    rules: [
+      { key: 'sell', label: 'Продавати (відкривати й закривати свою зміну)' },
+      { key: 'cartRemove', label: 'Прибирати товар з кошика й очищати кошик' },
+      // limit — під перемикачем поле «Максимум, %» (discountLimit точки; порожньо — без обмежень)
+      { key: 'discount', label: 'Давати знижку', limit: true },
+      { key: 'refund', label: 'Оформлювати повернення' },
+      { key: 'closeOthersShift', label: 'Закривати чужу зміну' },
+    ],
+  },
+  {
+    key: 'customers',
+    label: 'Покупці й бонуси',
+    kinds: ['stores'],
+    rules: [
+      { key: 'customersView', label: 'Шукати покупця за телефоном і бачити його бонуси' },
+      { key: 'customersCreate', label: 'Створювати нових покупців' },
+      { key: 'bonusSpend', label: 'Списувати бонуси' },
+    ],
+  },
+  {
+    key: 'stock',
+    label: 'Облік',
+    kinds: ['stores', 'warehouses'],
+    rules: [
+      { key: 'stockView', label: 'Бачити документи й «Рух товару»' },
+      { key: 'receipt', label: 'Прихід' },
+      { key: 'writeoff', label: 'Списання' },
+      { key: 'inventory', label: 'Інвентаризація' },
+      { key: 'stockPost', label: 'Проводити документи (без цього — лише чернетки)' },
+      { key: 'transferSend', label: 'Переміщення: відправляти й схвалювати запити' },
+      { key: 'transferReceive', label: 'Переміщення: приймати' },
+      { key: 'transferRequest', label: 'Просити товар в інших точок' },
+    ],
+  },
+  {
+    key: 'receipts',
+    label: 'Чеки',
+    kinds: ['stores'],
+    rules: [
+      { key: 'reportsOwn', label: 'Бачити свої чеки й зміни' },
+      { key: 'reportsAll', label: 'Бачити всі чеки й зміни' },
+      { key: 'revenue', label: 'Бачити виручку й підсумки змін' },
+      { key: 'reprint', label: 'Друкувати копії чеків і Z-звітів' },
+    ],
+  },
+  {
+    key: 'reports',
+    label: 'Звіти',
+    kinds: ['stores'],
+    rules: [{ key: 'reportsView', label: 'Бачити звіти' }],
+  },
+  {
+    key: 'settings',
+    label: 'Налаштування точки',
+    kinds: ['stores', 'warehouses'],
+    rules: [
+      { key: 'editLocation', label: 'Змінювати назву, адресу й пов’язані точки' },
+      { key: 'deleteLocation', label: 'Видаляти точку' },
+    ],
+  },
+]
+
+/**
+ * «Лише перегляд» (працівник поза робочим часом чи призупинений — lib/networks): з його правил лишаються тільки ці,
+ * усі, що змінюють дані (продаж, товари, облік, налаштування, правила мережі), вимикаються.
+ */
+export const VIEW_RULES = new Set(['productsView', 'purchasePrice', 'customersView', 'stockView', 'reportsOwn', 'reportsAll', 'revenue', 'reportsView'])
+
+/** Лише правила перегляду з правил учасника (normalizeRules). */
+export function viewOnlyRules(rules) {
+  const locations = {}
+  for (const [id, r] of Object.entries(rules.locations)) {
+    locations[id] = Object.fromEntries(Object.entries(r).filter(([k]) => VIEW_RULES.has(k)))
+  }
+  return { v: 2, network: {}, locations }
+}
+
+/** Правила на всю мережу. */
+export const NETWORK_RULES = [
+  { key: 'createStores', label: 'Створювати магазини' },
+  { key: 'createWarehouses', label: 'Створювати склади' },
+  { key: 'members', label: 'Запрошувати учасників і змінювати їхні правила' },
+  { key: 'cash', label: 'Каси й касири ДПС' },
+  { key: 'currencies', label: 'Валюти' },
+  { key: 'bonuses', label: 'Бонусна програма' },
+  { key: 'print', label: 'Шаблони етикеток і чеків' },
+  { key: 'productGroups', label: 'Групи товарів і знижки' },
+]
+
+/** Групи правил для точки цього виду. */
+export const groupsFor = (kind) => LOCATION_RULE_GROUPS.filter((g) => g.kinds.includes(kind))
+
+/** Усі ключі правил для точки цього виду. */
+export const ruleKeysFor = (kind) => groupsFor(kind).flatMap((g) => g.rules.map((r) => r.key))
+
+const NETWORK_KEYS = new Set(NETWORK_RULES.map((r) => r.key))
+const ALL_LOCATION_KEYS = new Set(LOCATION_RULE_GROUPS.flatMap((g) => g.rules.map((r) => r.key)))
+
+/** Правила, що відповідають старим рівням доступу (до переходу на правила). */
+const LEGACY = {
+  view: ['productsView', 'stockView', 'reportsOwn'],
+  edit: [...ALL_LOCATION_KEYS].filter((k) => !['sell', 'cartRemove', 'discount', 'refund', 'closeOthersShift', 'bonusSpend', 'customersCreate'].includes(k)),
+  cashier: ['productsView', 'labelsPrint', 'sell', 'cartRemove', 'refund', 'customersView', 'customersCreate', 'bonusSpend', 'reportsOwn', 'reprint'],
+}
+
+/**
+ * «Продає від імені»: 'owner' або id касира ДПС. Коли каси вже отримано з ДПС — лише касир зі списку
+ * (касира зняли з реєстрації — вибір зникає, програма попросить вибрати знову).
+ */
+function cleanCashierId(value, network) {
+  if (typeof value !== 'string' || !value || value.length > 100) return null
+  if (value === OWNER_CASHIER) return value
+  const prro = network?.prro?.source === 'dps' ? network.prro : null
+  if (prro && !(prro.cashiers ?? []).some((c) => String(c.id) === value)) return null
+  return value
+}
+
+const onKeys = (keys, allowed) => Object.fromEntries(keys.filter((k) => allowed.has(k)).map((k) => [k, true]))
+
+/**
+ * Правила учасника в чистому вигляді. Старий формат ({ stores: { id: 'view' | 'edit' },
+ * warehouses, cashier, createStores, createWarehouses }) переводиться в правила.
+ * network — щоб лишити тільки існуючі точки (необов’язково).
+ */
+export function normalizeRules(raw, network) {
+  const exists = network ? new Set([...network.stores, ...network.warehouses].map((l) => l.id)) : null
+  const keep = (id) => !exists || exists.has(id)
+  const isStore = (id) => !network || network.stores.some((s) => s.id === id)
+  if (raw?.v === 2) {
+    const locations = {}
+    for (const [id, rules] of Object.entries(raw.locations ?? {})) {
+      if (!keep(id) || !rules || typeof rules !== 'object') continue
+      locations[id] = onKeys(Object.keys(rules).filter((k) => rules[k] === true), ALL_LOCATION_KEYS)
+      const cashierId = cleanCashierId(rules.cashierId, network)
+      if (cashierId && isStore(id)) locations[id].cashierId = cashierId
+      const limit = Number(rules.discountLimit)
+      if (locations[id].discount && Number.isFinite(limit) && limit > 0 && limit < 100) locations[id].discountLimit = Math.round(limit * 100) / 100
+    }
+    return {
+      v: 2,
+      network: onKeys(Object.keys(raw.network ?? {}).filter((k) => raw.network[k] === true), NETWORK_KEYS),
+      locations,
+    }
+  }
+  // перехід зі старих рівнів доступу
+  const locations = {}
+  for (const kind of ['stores', 'warehouses']) {
+    for (const [id, level] of Object.entries(raw?.[kind] ?? {})) {
+      if (!keep(id) || !LEGACY[level]) continue
+      locations[id] = { ...(locations[id] ?? {}), ...onKeys(LEGACY[level], ALL_LOCATION_KEYS) }
+    }
+  }
+  for (const [id, on] of Object.entries(raw?.cashier ?? {})) {
+    if (!keep(id) || on !== true) continue
+    locations[id] = { ...(locations[id] ?? {}), ...onKeys(LEGACY.cashier, ALL_LOCATION_KEYS) }
+  }
+  return {
+    v: 2,
+    network: { ...(raw?.createStores ? { createStores: true } : {}), ...(raw?.createWarehouses ? { createWarehouses: true } : {}) },
+    locations,
+  }
+}
+
+/** Усі правила точки цього виду (для нової точки, яку створив сам учасник). */
+export const allRulesFor = (kind) => Object.fromEntries(ruleKeysFor(kind).map((k) => [k, true]))
+
+/** Скільки правил точки ввімкнено: { on, total }. */
+export function ruleCount(rules, kind) {
+  const keys = ruleKeysFor(kind)
+  return { on: keys.filter((k) => rules?.[k]).length, total: keys.length }
+}
+
+/** Розділи точки за правилами учасника (власник бачить усе). */
+export const STOCK_RULES = ['stockView', 'receipt', 'writeoff', 'inventory', 'transferSend', 'transferReceive', 'transferRequest']
+/** Сторінка «Чеки»: будь-яке з цих правил відкриває її. */
+export const RECEIPT_RULES = ['reportsOwn', 'reportsAll', 'revenue', 'reprint', 'refund']
+
+/**
+ * Швидкі набори правил точки. Ролей немає: набір лише проставляє галочки (замінює правила точки),
+ * далі будь-яке правило можна змінити окремо. kinds — для яких точок набір має сенс.
+ */
+export const RULE_PRESETS = [
+  {
+    key: 'seller',
+    label: 'Продавець',
+    kinds: ['stores'],
+    rules: ['productsView', 'labelsPrint', 'sell', 'cartRemove', 'refund', 'customersView', 'customersCreate', 'bonusSpend', 'reportsOwn', 'reprint'],
+  },
+  {
+    key: 'keeper',
+    label: 'Комірник',
+    kinds: ['stores', 'warehouses'],
+    rules: [
+      'productsView', 'purchasePrice', 'productsAdd', 'productsEdit', 'labelsPrint',
+      'stockView', 'receipt', 'writeoff', 'inventory', 'stockPost', 'transferSend', 'transferReceive', 'transferRequest',
+    ],
+  },
+  {
+    key: 'admin',
+    label: 'Адміністратор',
+    kinds: ['stores', 'warehouses'],
+    // усе в точці, крім видалення самої точки
+    rules: [...ALL_LOCATION_KEYS].filter((k) => k !== 'deleteLocation'),
+  },
+  {
+    key: 'accountant',
+    label: 'Бухгалтер',
+    kinds: ['stores', 'warehouses'],
+    rules: ['productsView', 'purchasePrice', 'stockView', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', 'reportsView'],
+  },
+]
+
+/** Набори для точки цього виду. */
+export const presetsFor = (kind) => RULE_PRESETS.filter((p) => p.kinds.includes(kind))
+
+/** Правила набору для точки цього виду: { [rule]: true }. */
+export function presetRules(preset, kind) {
+  const keys = new Set(ruleKeysFor(kind))
+  return Object.fromEntries(preset.rules.filter((k) => keys.has(k)).map((k) => [k, true]))
+}
+
+/** Набір, якому точно відповідають правила точки, або null («свої правила»). */
+export function matchingPreset(rules, kind) {
+  const on = ruleKeysFor(kind).filter((k) => rules?.[k])
+  if (on.length === 0) return null
+  return (
+    presetsFor(kind).find((preset) => {
+      const keys = Object.keys(presetRules(preset, kind))
+      return keys.length === on.length && keys.every((k) => rules?.[k])
+    }) ?? null
+  )
+}

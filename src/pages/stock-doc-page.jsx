@@ -1,0 +1,851 @@
+import { PageHeader } from '@/components/page'
+import { useEffect, useMemo, useState } from 'react'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { productMatchesCode } from '@/lib/barcode'
+import { ArrowLeftRight, Check, PackageOpen, PackagePlus, Plus, Send, Store, Warehouse, X } from 'lucide-react'
+
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { QuantityStepper } from '@/components/quantity-stepper'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
+import { PanelIconButton } from '@/components/panel-icon-button'
+import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
+import { ConfirmDialog } from '@/components/networks/cash-registers'
+import { NotFound } from '@/components/not-found'
+import { PrintLabelDialog } from '@/components/products/print-label-dialog'
+import { ProductDialog } from '@/components/products/product-dialogs'
+import { SidePanel, StoreLayout } from '@/components/store/side-panel'
+import { Segmented } from '@/components/segmented'
+import { SearchField } from '@/components/store/store-header'
+import { useWideScreen } from '@/hooks/use-media-query'
+import { useNetwork } from '@/hooks/use-networks'
+import { useNetworkProducts } from '@/hooks/use-products'
+import { showNotice } from '@/lib/notices'
+import { useStockDocs } from '@/hooks/use-stock-docs'
+import { currencySymbol, formatAmount, kindOf } from '@/lib/currencies'
+import { can, networkLocationsBrief } from '@/lib/networks'
+import { matchesProduct } from '@/lib/product-search'
+import { stockAt, UNITS } from '@/lib/products'
+import { locationStockPath } from '@/lib/routes'
+import { playScanSignal } from '@/lib/scan-sound'
+import { sumByCurrency } from '@/lib/stock-doc-print'
+import {
+  deleteDraft,
+  DOC_TYPES,
+  editorOf,
+  lineFromProduct,
+  postDoc,
+  receiveTransfer,
+  ruleFor,
+  rejectRequest,
+  sendTransfer,
+  submitRequest,
+  transferSide,
+  updateDraft,
+  WRITEOFF_REASONS,
+} from '@/lib/stock-docs'
+import { cn, round3 } from '@/lib/utils'
+import { TABLE_FRAME } from '@/components/table-frame'
+import { DOC_ICONS } from '@/pages/stock-page'
+import { EmptyState, EmptyTableRow } from '@/components/empty-state'
+import { ListBox } from '@/components/list-box'
+
+/** Головна дія документа словами (знахідний відмінок). */
+const POST_LABELS = { receipt: 'Провести прихід', writeoff: 'Провести списання', inventory: 'Провести інвентаризацію' }
+
+const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
+const toNumber = (text) => Number(String(text).trim().replace(',', '.'))
+const fmt = (value) => (value == null ? '' : String(round3(value)).replace('.', ','))
+
+/**
+ * Чернетка документа «Облік» (прихід / списання / інвентаризація) — як «Каса»:
+ * ліворуч товари мережі (пошук, камера, ручний сканер: 1 скан = +1; натиснули рядок — +1),
+ * праворуч на всю висоту документ: шапка (постачальник і № накладної / причина / вид
+ * інвентаризації) → позиції (кількість − N +, для приходу — ціна закупівлі; для інвентаризації —
+ * облік, факт, різниця) → знизу підсумок і «Провести» (з підтвердженням). Чернетка зберігається сама.
+ * Прихід: скан невідомого коду — «Створити товар» з цим кодом. Телефон — нижня смуга документа.
+ * Переміщення — чотири режими (усе — у поточній точці):
+ *   send    — чернетка відправника: «Куди» (пов’язані точки першими) → позиції («є N» тут) → «Відправити»;
+ *   request — чернетка запиту отримувача: «Звідки» → позиції («там є N») → «Надіслати запит»;
+ *   approve — запит у відправника: від кого й коли → позиції (кількість можна змінити) → «Відхилити» / «Відправити»;
+ *   receive — у дорозі до отримувача: звідки, № → «прийнято» (спершу як надіслали; скан = +1) → «Прийняти».
+ */
+export function StockDocPage({ kind = 'stores' }) {
+  const { networkId, itemId, docId } = useParams()
+  const network = useNetwork(networkId)
+  const store = network?.[kind].find((s) => s.id === itemId)
+  const products = useNetworkProducts(networkId)
+  const docs = useStockDocs()
+  const navigate = useNavigate()
+  const wide = useWideScreen()
+  const [query, setQuery] = useState('')
+  const [panelOpen, setPanelOpen] = useState(false)
+  const [error, setError] = useState('')
+  const [unknownCode, setUnknownCode] = useState(null)
+  const [creating, setCreating] = useState(false)
+  const [printFor, setPrintFor] = useState(null)
+  const [posting, setPosting] = useState(false)
+  const [rejecting, setRejecting] = useState(false)
+
+  const doc = docs.find((d) => d.id === docId)
+  useEffect(() => {
+    if (store && doc) document.title = `${doc.status === 'request-draft' ? 'Запит товару' : DOC_TYPES[doc.type].label} · ${store.name} — EBox`
+  }, [store, doc])
+
+  const trimmed = query.trim()
+  const filtered = useMemo(() => products.filter((p) => matchesProduct(p, trimmed)), [products, trimmed])
+
+  if (!network || !store) return <NotFound title={kind === 'stores' ? 'Магазин не знайдено' : 'Склад не знайдено'} />
+  const transfer = doc?.type === 'transfer'
+  if (!doc || (transfer ? transferSide(doc, store.id) === null : doc.storeId !== store.id)) {
+    return <NotFound title="Документ не знайдено" />
+  }
+  // змінювати документ тут не можна (проведений, у дорозі до іншої точки…) — лише перегляд у списку
+  // змінювати тут не можна або немає правила на цю дію — лише перегляд у списку
+  if (editorOf(doc) !== store.id || !can(network, store.id, ruleFor(doc))) {
+    return <Navigate to={`${locationStockPath(network.id, kind, store.id)}?doc=${doc.id}`} replace />
+  }
+
+  const type = DOC_TYPES[doc.type]
+  // режим переміщення: відправити / попросити / схвалити запит / прийняти
+  const mode = transfer ? { draft: 'send', 'request-draft': 'request', requested: 'approve', sent: 'receive' }[doc.status] : null
+  const receiving = mode === 'receive'
+  const inventory = doc.type === 'inventory'
+  const currencies = network.currencies ?? []
+  const byId = new Map(products.map((p) => [p.id, p]))
+
+  const save = (patch) => {
+    setError('')
+    try {
+      updateDraft(doc.id, patch)
+    } catch (err) {
+      setError(err?.message || 'Не вдалося зберегти документ.')
+    }
+  }
+  const setLines = (lines) => save({ lines })
+  const add = (product, step = 1) => {
+    const existing = doc.lines.find((l) => l.productId === product.id)
+    setUnknownCode(null)
+    if (receiving) {
+      if (!existing) {
+        playScanSignal('notFound')
+        setError(`«${product.name}» немає в цьому переміщенні`)
+        return
+      }
+      setLines(
+        doc.lines.map((l) =>
+          l.productId === product.id ? { ...l, received: round3((l.received ?? l.quantity) + step) } : l
+        )
+      )
+      return
+    }
+    setLines(
+      existing
+        ? doc.lines.map((l) => (l.productId === product.id ? { ...l, quantity: round3(l.quantity + step) } : l))
+        : [...doc.lines, lineFromProduct(product, step)]
+    )
+  }
+  const setLine = (productId, patch) => setLines(doc.lines.map((l) => (l.productId === productId ? { ...l, ...patch } : l)))
+  const removeLine = (productId) => setLines(doc.lines.filter((l) => l.productId !== productId))
+
+  /** 1 скан / Enter із точним кодом = +1; невідомий — сигнал (для приходу — «Створити товар»). */
+  const addByCode = (raw, { camera = false } = {}) => {
+    const code = String(raw ?? '').trim()
+    if (!code) return
+    const product = products.find((p) => productMatchesCode(p, code))
+    if (!product) {
+      playScanSignal('notFound')
+      setQuery(code)
+      if (doc.type === 'receipt') setUnknownCode(code)
+      return
+    }
+    add(product)
+    setQuery('')
+    if (camera) playScanSignal('found')
+  }
+
+  const toList = (id) => navigate(`${locationStockPath(network.id, kind, store.id)}?doc=${id}`)
+  const post = async () => {
+    const done =
+      mode === 'request'
+        ? submitRequest(doc.id)
+        : mode === 'receive'
+          ? receiveTransfer(doc.id)
+          : mode
+            ? sendTransfer(doc.id)
+            : postDoc(doc.id)
+    toList(done.id)
+    // сповіщення: що сталося і де тепер цей документ (щоб людина не загубилась)
+    const where = `«Облік» точки «${store.name}»`
+    if (mode === 'request') {
+      showNotice({
+        title: `Запит надіслано в «${done.fromName}»`,
+        text: `Він у ${where} зі статусом «запит надіслано». Коли там відправлять товар — тут з’явиться «прийняти».`,
+      })
+    } else if (mode === 'receive') {
+      showNotice({
+        title: `Товар від «${done.fromName}» прийнято`,
+        text: `Переміщення № ${done.number} — у ${where} зі статусом «прийнято». Залишки оновлено.`,
+      })
+    } else if (mode) {
+      showNotice({
+        title: mode === 'approve' ? `Запит схвалено — товар відправлено в «${done.toName}»` : `Товар відправлено в «${done.toName}»`,
+        text: `Переміщення № ${done.number} — у ${where} зі статусом «в дорозі», доки його не приймуть.`,
+      })
+    } else {
+      showNotice({
+        title: `${DOC_TYPES[done.type].label} № ${done.number} проведено`,
+        text: `Документ у ${where}. Залишки оновлено.`,
+      })
+    }
+  }
+  const reject = async () => {
+    const done = rejectRequest(doc.id)
+    toList(done.id)
+    showNotice({
+      title: `Запит від «${done.toName}» відхилено`,
+      text: `Він у «Облік» точки «${store.name}» зі статусом «відхилено».`,
+    })
+  }
+
+  // підсумки
+  const positions = doc.lines.length
+  const qtyOf = (l) => (receiving ? (l.received ?? l.quantity) : l.quantity) || 0
+  const totalQty = round3(doc.lines.reduce((acc, l) => acc + qtyOf(l), 0))
+  const total = inventory
+    ? null
+    : sumByCurrency(doc.lines.map((l) => ({ amount: l.price != null ? qtyOf(l) * l.price : null, currency: l.currency })), currencies)
+  // прихід / списання / інвентаризація: провести — окреме правило «Проводити документи»
+  const canPost = transfer || can(network, store.id, 'stockPost')
+  const canCreateProduct = can(network, store.id, 'productsAdd')
+  const blocked = inventory
+    ? doc.mode === 'partial' && positions === 0
+    : receiving
+      ? false
+      : !doc.lines.some((l) => l.quantity > 0) || (mode === 'send' && !doc.toId) || (mode === 'request' && !doc.fromId)
+  const actionLabel = { send: 'Відправити', request: 'Надіслати запит', approve: 'Відправити', receive: 'Прийняти' }[mode] ?? 'Провести'
+  const ActionIcon = mode === 'request' || mode === 'send' || mode === 'approve' ? Send : Check
+  const panelTitle =
+    {
+      send: 'Переміщення · чернетка',
+      request: 'Запит товару · чернетка',
+      approve: `Запит від «${doc.toName}»`,
+      receive: `Прийняти від «${doc.fromName}»`,
+    }[mode] ?? `${type.label} · чернетка`
+
+  const panelBody = (
+    <>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {transfer ? (
+        <TransferHeader doc={doc} mode={mode} networkId={network.id} hereId={store.id} onChange={save} />
+      ) : (
+        <DocHeader doc={doc} onChange={save} />
+      )}
+      {doc.lines.length === 0 ? (
+        <EmptyState icon={PackageOpen} title={inventory ? 'Скануйте або оберіть товари' : 'Додайте товари'} />
+      ) : (
+        <ListBox as="ul" aria-label="Позиції документа">
+          {[...doc.lines].reverse().map((line) => (
+            <DocLine
+              key={line.productId}
+              doc={doc}
+              line={line}
+              product={byId.get(line.productId)}
+              store={store}
+              mode={mode}
+              currencies={currencies}
+              canSetPrice={can(network, store.id, 'productsEdit')}
+              onChange={(patch) => setLine(line.productId, patch)}
+              onRemove={() => removeLine(line.productId)}
+            />
+          ))}
+        </ListBox>
+      )}
+    </>
+  )
+
+  const panelFooter = (
+    <>
+      {/* підсумок: рядки «підпис → значення» по центру */}
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-sm text-muted-foreground">Позицій · кількість</span>
+          <span className="text-sm font-medium tabular-nums">
+            {positions} · {amount.format(totalQty)}
+          </span>
+        </div>
+        {total && (
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-sm text-muted-foreground">На суму</span>
+            <span className="text-total leading-none tabular-nums">{total}</span>
+          </div>
+        )}
+      </div>
+      {/* кнопки-іконки праворуч, 16px: «Відхилити» (схвалення запиту) → головна дія
+          («Провести» / «Відправити» / «Прийняти»…); назва — підказкою при наведенні */}
+      {(mode === 'approve' || canPost) && (
+        <div className="flex justify-end gap-4">
+          {mode === 'approve' && (
+            <PanelIconButton label="Відхилити" icon={X} aria-haspopup="dialog" onClick={() => setRejecting(true)} />
+          )}
+          {/* головна дія — кнопкою з текстом на всю ширину (рішення власника 2026-11-17: галочку в куті не помічали) */}
+          {canPost && (
+            <Button type="button" size="xl" className="flex-1" aria-haspopup="dialog" disabled={blocked} onClick={() => setPosting(true)}>
+              <ActionIcon aria-hidden="true" />
+              {mode ? actionLabel : (POST_LABELS[doc.type] ?? actionLabel)}
+            </Button>
+          )}
+        </div>
+      )}
+    </>
+  )
+
+  return (
+    <StoreLayout
+      hasPanel
+      panel={
+        <SidePanel
+          open={wide || panelOpen}
+          onOpenChange={setPanelOpen}
+          title={panelTitle}
+          closable={!wide}
+          actions={
+            (!transfer || mode === 'send' || mode === 'request') && (
+            <ConfirmDeleteButton
+              iconOnly
+              label="Видалити чернетку"
+              title={`Видалити чернетку «${type.label}»?`}
+              description="Документ ще не проведено — залишки не змінювались. Цю дію не можна скасувати."
+              errorMessage="Не вдалося видалити чернетку."
+              onDelete={async () => deleteDraft(doc.id)}
+              onDeleted={() => navigate(locationStockPath(network.id, kind, store.id))}
+            />
+            )
+          }
+          footer={panelFooter}
+        >
+          {panelBody}
+        </SidePanel>
+      }
+    >
+      <PageHeader title={type.label} description={store.name} />
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+        <SearchField
+          value={query}
+          onChange={(value) => {
+            setQuery(value)
+            setUnknownCode(null)
+          }}
+          onEnter={() => addByCode(query)}
+          onScan={(code, { source }) => addByCode(code, { camera: source === 'camera' })}
+        />
+        {/* прихід: новий товар — те саме вікно, що на сторінці «Товари»; на телефоні під пошуком праворуч */}
+        {doc.type === 'receipt' && canCreateProduct && (
+          <div className="flex justify-end sm:ml-auto">
+            <Button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => {
+                setUnknownCode(null)
+                setCreating(true)
+              }}
+            >
+              <Plus aria-hidden="true" />
+              Створити товар
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {/* прихід: невідомий штрихкод — створити товар із цим кодом */}
+      {unknownCode && canCreateProduct && (
+        <Alert>
+          <PackagePlus aria-hidden="true" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-4">
+            <span>Товару з кодом «{unknownCode}» немає</span>
+            <Button type="button" variant="secondary" onClick={() => setCreating(true)}>
+              <Plus aria-hidden="true" />
+              Створити товар
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <PickTable products={filtered} total={products.length} store={store} doc={doc} receiving={receiving} onAdd={(p) => add(p)} />
+
+      {!wide && (
+        <>
+          <div className="h-16" aria-hidden="true" />
+          {/* Нижня смуга «Документ · N поз.»; від краю 16px + «чубчик» телефона */}
+          <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 px-4 pb-3">
+            <Button type="button" className="w-full justify-between" aria-haspopup="dialog" onClick={() => setPanelOpen(true)}>
+              <span className="flex items-center gap-2">
+                {(() => {
+                  const Icon = DOC_ICONS[doc.type]
+                  return <Icon aria-hidden="true" />
+                })()}
+                {type.label}
+              </span>
+              <span className="tabular-nums">{positions} поз.</span>
+            </Button>
+          </div>
+        </>
+      )}
+
+      <ConfirmDialog
+        open={posting}
+        onOpenChange={setPosting}
+        title={
+          mode === 'request'
+            ? `Надіслати запит у «${doc.fromName}»?`
+            : mode === 'receive'
+              ? 'Прийняти переміщення?'
+              : mode
+                ? `Відправити в «${doc.toName}»?`
+                : `Провести «${type.label}»?`
+        }
+        description={
+          mode === 'request'
+            ? 'Залишки не змінюються, доки там не схвалять і не відправлять товар.'
+            : mode === 'receive'
+              ? 'Прийняте додасться до залишку тут; розбіжність з надісланим буде видно в документі.'
+              : mode
+                ? `Товари спишуться із залишку тут і будуть «в дорозі», доки «${doc.toName}» їх не прийме.`
+                : inventory
+            ? doc.mode === 'full'
+              ? 'Залишки всіх товарів тут стануть такими, як пораховано (не пораховані — 0). Проведений документ не змінюється.'
+              : 'Залишки порахованих товарів стануть такими, як пораховано. Проведений документ не змінюється.'
+            : doc.type === 'receipt'
+              ? 'Товари додадуться до залишку, ціни закупівлі й продажу оновляться. Проведений документ не змінюється.'
+              : 'Товари спишуться із залишку. Проведений документ не змінюється.'
+        }
+        confirmLabel={actionLabel}
+        onConfirm={post}
+      />
+      <ConfirmDialog
+        open={rejecting}
+        onOpenChange={setRejecting}
+        title={`Відхилити запит від «${doc.toName}»?`}
+        description="Товар не відправлятиметься; у «Обліку» обох точок запит буде позначено «відхилено»."
+        confirmLabel="Відхилити"
+        onConfirm={reject}
+      />
+
+      <ProductDialog
+        network={network}
+        store={store}
+        open={creating}
+        onOpenChange={setCreating}
+        initialValues={unknownCode ? { code: unknownCode } : undefined}
+        toDocument
+        onPrintLabel={setPrintFor}
+        onSaved={(product, { quantity }) => {
+          // створений товар — одразу в прихід із кількістю з вікна (не вказали — 1)
+          setLines([...doc.lines, lineFromProduct(product, quantity > 0 ? quantity : 1)])
+          setUnknownCode(null)
+          setQuery('')
+        }}
+      />
+      <PrintLabelDialog
+        network={network}
+        store={store}
+        product={printFor}
+        open={Boolean(printFor)}
+        onOpenChange={(value) => !value && setPrintFor(null)}
+      />
+    </StoreLayout>
+  )
+}
+
+/**
+ * Шапка переміщення: відправляємо — «Куди», просимо — «Звідки» (список точок мережі, пов’язані —
+ * першими; це єдиний вибір у документі); схвалюємо / приймаємо — рядки «від кого / звідки».
+ */
+function TransferHeader({ doc, mode, networkId, hereId, onChange }) {
+  const options = useMemo(() => networkLocationsBrief(networkId, hereId), [networkId, hereId])
+  if (mode === 'send' || mode === 'request') {
+    const field = mode === 'send' ? 'toId' : 'fromId'
+    const label = mode === 'send' ? 'Куди' : 'Звідки (у кого просимо)'
+    return (
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="doc-where">{label}</Label>
+        <Select value={doc[field] ?? undefined} onValueChange={(id) => onChange({ [field]: id })}>
+          <SelectTrigger id="doc-where" className="w-full">
+            <SelectValue placeholder="Оберіть точку" />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            {options.map((l) => {
+              const Icon = l.kind === 'stores' ? Store : Warehouse
+              return (
+                <SelectItem key={l.id} value={l.id} className="min-h-10">
+                  <Icon aria-hidden="true" />
+                  {l.name}
+                  {l.linked && <span className="text-xs text-muted-foreground">пов’язаний</span>}
+                </SelectItem>
+              )
+            })}
+          </SelectContent>
+        </Select>
+      </div>
+    )
+  }
+  const at = (iso) => (iso ? new Date(iso).toLocaleString('uk-UA', { dateStyle: 'short', timeStyle: 'short' }) : '')
+  const rows =
+    mode === 'approve'
+      ? [
+          ['Просить', doc.toName],
+          ['Запит', [doc.requestedBy, at(doc.requestedAt)].filter(Boolean).join(' · ')],
+        ]
+      : [
+          ['Звідки', doc.fromName],
+          ['Документ', [doc.number, doc.sentBy, at(doc.sentAt)].filter(Boolean).join(' · ')],
+        ]
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 surface rounded-2xl px-4 py-3 text-sm">
+      {rows.map(([term, value]) => (
+        <div key={term} className="contents">
+          <dt className="text-muted-foreground">{term}</dt>
+          <dd className="flex items-center gap-2 text-right font-medium break-words justify-self-end">
+            {term === 'Звідки' || term === 'Просить' ? <ArrowLeftRight className="size-4 text-muted-foreground" aria-hidden="true" /> : null}
+            {value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** Шапка документа: прихід — постачальник | № накладної; списання — причина; інвентаризація — вид. */
+function DocHeader({ doc, onChange }) {
+  if (doc.type === 'receipt') {
+    return (
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="doc-supplier">Постачальник</Label>
+          <Input
+            id="doc-supplier"
+            value={doc.supplier}
+            onChange={(event) => onChange({ supplier: event.target.value })}
+            maxLength={100}
+            autoComplete="off"
+            className="h-10"
+          />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="doc-invoice">№ накладної</Label>
+          <Input
+            id="doc-invoice"
+            value={doc.invoice}
+            onChange={(event) => onChange({ invoice: event.target.value })}
+            maxLength={40}
+            autoComplete="off"
+            className="h-10"
+          />
+        </div>
+      </div>
+    )
+  }
+  if (doc.type === 'writeoff') {
+    return (
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="doc-reason">Причина</Label>
+        <Select value={doc.reason} onValueChange={(reason) => onChange({ reason })}>
+          <SelectTrigger id="doc-reason" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            {WRITEOFF_REASONS.map((reason) => (
+              <SelectItem key={reason} value={reason}>
+                {reason}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    )
+  }
+  // інвентаризація: вид — сегменти 40px
+  return (
+    <Segmented
+      label="Вид"
+      showLabel
+      options={[
+        { value: 'partial', label: 'Часткова' },
+        { value: 'full', label: 'Повна' },
+      ]}
+      value={doc.mode}
+      onChange={(mode) => onChange({ mode })}
+    />
+  )
+}
+
+/**
+ * Позиція документа: назва → артикул · код → кількість (− поле +, 40px) і для приходу ціна
+ * закупівлі (поле з валютою); для списання — «є N»; для інвентаризації — облік і різниця. ✕ — прибрати.
+ */
+function DocLine({ doc, line, product, store, mode, currencies, canSetPrice = false, onChange, onRemove }) {
+  const unit = UNITS[line.unit]?.short ?? ''
+  const stock = product ? stockAt(product, store.id) : 0
+  // у прийманні змінюємо «прийнято» (спершу як надіслали), інакше — кількість
+  const receiving = mode === 'receive'
+  const value = receiving ? (line.received ?? line.quantity) : line.quantity
+  const diff = round3(line.quantity - stock)
+  const [qtyText, setQtyText] = useState(fmt(value))
+  const [priceText, setPriceText] = useState(fmt(line.price))
+  // прихід: нова ціна продажу (у валюті товару); не задано — як у товару
+  const saleCurrency = product?.saleCurrency || 'UAH'
+  const salePrice = line.salePrice ?? (product ? Number(product.salePrice) || null : null)
+  const [saleText, setSaleText] = useState(fmt(salePrice))
+  const sameCurrency = (line.currency || 'UAH') === saleCurrency
+  const markup = sameCurrency && line.price > 0 && salePrice != null ? Math.round(((salePrice - line.price) / line.price) * 1000) / 10 : null
+  const lineSum = line.price != null ? Math.round(line.price * (Number(line.quantity) || 0) * 100) / 100 : null
+  // зовні змінилось (скан +1) — оновити поле
+  const [lastQty, setLastQty] = useState(value)
+  if (value !== lastQty) {
+    setLastQty(value)
+    setQtyText(fmt(value))
+  }
+  const setQty = (next) => onChange({ [receiving ? 'received' : 'quantity']: round3(Math.max(0, next)) })
+  // для запиту — скільки є в точці «Звідки»
+  const sourceStock = mode === 'request' && doc.fromId && product ? stockAt(product, doc.fromId) : null
+
+  return (
+    <li className="flex flex-col gap-3 px-4 py-3">
+      <div className="flex items-start gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-sm font-medium break-words">{line.name}</span>
+          {(line.sku || line.code) && (
+            <span className="font-mono text-xs break-all text-muted-foreground">
+              {[line.sku, line.code].filter(Boolean).join(' · ')}
+            </span>
+          )}
+        </div>
+        {!receiving && (
+          <Button
+            type="button"
+            variant="quiet"
+            size="icon-sm"
+            className="shrink-0"
+            aria-label={`Прибрати «${line.name}»`}
+            onClick={onRemove}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        {/* кількість: «− N +» одним полем (число можна ввести), одиниця — за полем */}
+        <QuantityStepper
+          label={line.name}
+          unit={unit}
+          input={{
+            value: qtyText,
+            onChange: (event) => {
+              setQtyText(event.target.value)
+              const value = toNumber(event.target.value)
+              if (event.target.value.trim() !== '' && Number.isFinite(value) && value >= 0) setQty(value)
+            },
+            onBlur: () => setQtyText(fmt(line.quantity)),
+            'aria-label':
+              doc.type === 'inventory' ? `Факт «${line.name}»` : receiving ? `Прийнято «${line.name}»` : `Кількість «${line.name}»`,
+          }}
+          decDisabled={value <= 0}
+          onDec={() => setQty(value - 1)}
+          onInc={() => setQty(value + 1)}
+        />
+
+        {/* прихід: сума рядка праворуч; ціни — рядком нижче */}
+        {doc.type === 'receipt' && (
+          <span className="text-sm font-medium tabular-nums">
+            {lineSum != null ? formatAmount(lineSum, line.currency || 'UAH', kindOf(currencies, line.currency)) : '—'}
+          </span>
+        )}
+        {/* переміщення: відправляємо — «є N» тут; просимо — «там є N»; приймаємо — «надіслано N» */}
+        {(mode === 'send' || mode === 'approve') && (
+          <span className="flex flex-col items-end gap-1 text-sm tabular-nums">
+            <span className={cn(line.quantity > stock ? 'text-destructive' : 'text-muted-foreground')}>
+              є {amount.format(stock)} {unit}
+            </span>
+            {mode === 'approve' && line.requested != null && line.requested !== line.quantity && (
+              <span className="text-xs text-muted-foreground">
+                просили {amount.format(line.requested)} {unit}
+              </span>
+            )}
+          </span>
+        )}
+        {mode === 'request' && sourceStock != null && (
+          <span className="text-sm text-muted-foreground tabular-nums">
+            там є {amount.format(sourceStock)} {unit}
+          </span>
+        )}
+        {receiving && (
+          <span
+            className={cn(
+              'text-sm tabular-nums',
+              value !== line.quantity ? 'font-medium text-destructive' : 'text-muted-foreground'
+            )}
+          >
+            надіслано {amount.format(line.quantity)} {unit}
+          </span>
+        )}
+        {doc.type === 'writeoff' && (
+          <span className={cn('text-sm tabular-nums', line.quantity > stock ? 'text-destructive' : 'text-muted-foreground')}>
+            є {amount.format(stock)} {unit}
+          </span>
+        )}
+        {doc.type === 'inventory' && (
+          <span className="flex flex-col items-end gap-1 text-sm tabular-nums">
+            <span className="text-muted-foreground">
+              облік {amount.format(stock)} {unit}
+            </span>
+            <span
+              className={cn(
+                'font-medium',
+                diff < 0 && 'text-destructive',
+                diff > 0 && 'text-emerald-600 dark:text-emerald-400'
+              )}
+            >
+              {diff > 0 ? '+' : diff < 0 ? '−' : ''}
+              {amount.format(Math.abs(diff))} {unit}
+            </span>
+          </span>
+        )}
+      </div>
+
+      {/* прихід: «Закупівля» → «Продаж» (з правилом «Змінювати товари») в один ряд, 12px; під ними — націнка або попередження */}
+      {doc.type === 'receipt' && (
+        <div className="flex flex-col gap-2">
+          <div className={cn('grid gap-3', canSetPrice && 'grid-cols-2')}>
+            <div className="flex min-w-0 flex-col gap-2">
+              <span className="text-xs text-muted-foreground">Закупівля</span>
+              <AddonField>
+                <AddonInput
+                  value={priceText}
+                  onChange={(event) => {
+                    setPriceText(event.target.value)
+                    const value = toNumber(event.target.value)
+                    if (event.target.value.trim() === '') onChange({ price: null })
+                    else if (Number.isFinite(value) && value >= 0) onChange({ price: Math.round(value * 100) / 100 })
+                  }}
+                  onBlur={() => setPriceText(fmt(line.price))}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="0,00"
+                  aria-label={`Ціна закупівлі «${line.name}»`}
+                />
+                <AddonText>{currencySymbol(line.currency || 'UAH', kindOf(currencies, line.currency))}</AddonText>
+              </AddonField>
+            </div>
+            {canSetPrice && (
+              <div className="flex min-w-0 flex-col gap-2">
+                <span className="text-xs text-muted-foreground">Продаж</span>
+                <AddonField>
+                  <AddonInput
+                    value={saleText}
+                    onChange={(event) => {
+                      setSaleText(event.target.value)
+                      const value = toNumber(event.target.value)
+                      if (event.target.value.trim() === '') onChange({ salePrice: null })
+                      else if (Number.isFinite(value) && value >= 0) onChange({ salePrice: Math.round(value * 100) / 100 })
+                    }}
+                    onBlur={() => setSaleText(fmt(salePrice))}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="0,00"
+                    aria-label={`Ціна продажу «${line.name}»`}
+                  />
+                  <AddonText>{currencySymbol(saleCurrency, kindOf(currencies, saleCurrency))}</AddonText>
+                </AddonField>
+              </div>
+            )}
+          </div>
+          {markup != null && (
+            <span className={cn('text-xs tabular-nums', markup < 0 ? 'font-medium text-destructive' : 'text-muted-foreground')}>
+              {markup < 0 ? 'Закупівля дорожча за ціну продажу' : `Націнка ${String(markup).replace('.', ',')}%`}
+            </span>
+          )}
+        </div>
+      )}
+    </li>
+  )
+}
+
+/** Товари мережі для документа: артикул, код, назва, тут, «у документі»; рядок — +1. */
+function PickTable({ products, total, store, doc, receiving = false, onAdd }) {
+  // стовпці, де в жодного товару немає значення, не показуємо (як у «Касі» й «Товарах»)
+  const hasSku = total === 0 || products.some((p) => p.sku)
+  const hasCode = total === 0 || products.some((p) => p.code)
+  const inDoc = new Map(doc.lines.map((l) => [l.productId, receiving ? (l.received ?? l.quantity) : l.quantity]))
+  return (
+    <div className={TABLE_FRAME}>
+      <Table className="[&_td]:px-4 [&_th]:px-4">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Назва</TableHead>
+            {hasSku && <TableHead>Артикул</TableHead>}
+            {hasCode && <TableHead>Код</TableHead>}
+            <TableHead className="text-right">Тут</TableHead>
+            <TableHead className="text-right">{doc.type === 'inventory' ? 'Пораховано' : receiving ? 'Прийнято' : 'У документі'}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {products.length === 0 ? (
+            <EmptyTableRow colSpan={3 + (hasSku ? 1 : 0) + (hasCode ? 1 : 0)} icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'} />
+          ) : (
+            products.map((product) => {
+              const unit = UNITS[product.unit]?.short ?? ''
+              const count = inDoc.get(product.id)
+              return (
+                <TableRow
+                  key={product.id}
+                  tabIndex={0}
+                  aria-label={`Додати «${product.name}» у документ`}
+                  onClick={() => onAdd(product)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      onAdd(product)
+                    }
+                  }}
+                  className="cursor-pointer outline-none focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                >
+                  <TableCell className="min-w-48 font-medium whitespace-normal">{product.name}</TableCell>
+                  {hasSku && <TableCell className="font-mono text-muted-foreground">{product.sku || <span className="font-sans">—</span>}</TableCell>}
+                  {hasCode && <TableCell className="font-mono text-muted-foreground">{product.code || <span className="font-sans">—</span>}</TableCell>}
+                  <TableCell className="text-right tabular-nums">
+                    {amount.format(stockAt(product, store.id))} {unit}
+                  </TableCell>
+                  <TableCell className={cn('text-right tabular-nums', count == null && 'text-muted-foreground')}>
+                    {count == null ? '—' : `${amount.format(count)} ${unit}`}
+                  </TableCell>
+                </TableRow>
+              )
+            })
+          )}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}

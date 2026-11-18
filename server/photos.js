@@ -1,0 +1,241 @@
+/**
+ * Фото товарів — окремими файлами (рішення власника 2026-11-18), а не data-URL у записі товару:
+ * записи легкі, синхронізація швидка, сховище браузера не переповнюється.
+ *
+ *   POST /api/photos          — тіло: байти фото (JPG / PNG / WebP / GIF, до 3 МБ) → { id } (sha256 вмісту).
+ *                               Те саме фото вдруге — той самий id, нічого не дублюється.
+ *   GET  /api/photos/<id>     — фото (без входу: адреса — 64 знаки sha256, вгадати неможливо; кешується назавжди,
+ *                               бо вміст за id не змінюється). Так <img> працює і на сайті, і в програмі для Windows.
+ *   POST /api/photos/fetch    — { url } → байти фото з інтернету (стовпець «Фото» з посиланнями в Excel).
+ *                               Сервер качає сам (браузер не може через CORS); лише http/https і ЛИШЕ публічні
+ *                               адреси (не локальна мережа, не 127.0.0.1, не внутрішні адреси Railway), до 10 МБ, 15 с.
+ * У товарі (lib/photos.js на пристрої) фото — рядок «ph:<id>»; старі data-URL переводяться у файли автоматично.
+ *
+ * Видалення (рішення власника 2026-11-18): видалили товар або прибрали фото з товару — фото, якого більше немає
+ * в ЖОДНОМУ товарі, позначається unused_since (server/sync.js → markUnused) і стирається з сервера через 7 днів
+ * (sweepPhotos — під час запуску й кожні 6 годин). 7 днів — щоб пристрій, який був без інтернету (до 168 год), не
+ * лишився з товаром без фото; знову з’явилося в товарі — позначка знімається (markUsed). Фото, завантажене, але так
+ * і не додане до товару (перервали завантаження з Excel), стирається так само — через 7 днів після завантаження.
+ */
+import { createHash } from 'node:crypto'
+import dns from 'node:dns'
+import http from 'node:http'
+import https from 'node:https'
+import net from 'node:net'
+
+import { ApiError } from './auth.js'
+import { pool } from './db.js'
+
+export const PHOTO_MAX = 3 * 1024 * 1024
+const FETCH_MAX = 10 * 1024 * 1024
+const FETCH_TIMEOUT = 15000
+const ID_RE = /^[0-9a-f]{64}$/
+
+/** Вид зображення за першими байтами (а не за тим, що назвав клієнт). */
+export function imageType(buf) {
+  if (buf.length < 12) return null
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg'
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png'
+  if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'image/webp'
+  if (buf.toString('ascii', 0, 4) === 'GIF8') return 'image/gif'
+  return null
+}
+
+/** Байти тіла запиту (не JSON), не більше max. */
+export function readRaw(req, max = PHOTO_MAX) {
+  return new Promise((resolve, reject) => {
+    let size = 0
+    const chunks = []
+    req.on('data', (chunk) => {
+      size += chunk.length
+      if (size > max) {
+        reject(new ApiError(413, 'Фото завелике — максимум 3 МБ', { code: 'PHOTO_TOO_BIG' }))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('error', reject)
+  })
+}
+
+/** POST /api/photos: зберегти фото → { id }. */
+export async function savePhoto(who, buf) {
+  const mime = imageType(buf)
+  if (!mime) throw new ApiError(400, 'Це не фото: підходять JPG, PNG, WebP або GIF', { code: 'NOT_IMAGE' })
+  const id = createHash('sha256').update(buf).digest('hex')
+  await pool.query(
+    'INSERT INTO photos (id, mime, bytes, size, owner_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING',
+    [id, mime, buf, buf.length, who.user.employer?.id || who.user.id]
+  )
+  return { id }
+}
+
+/** GET /api/photos/<id>: віддати фото (або 404). */
+export async function sendPhoto(res, id, cors) {
+  const { rows } = ID_RE.test(id) ? await pool.query('SELECT mime, bytes FROM photos WHERE id = $1', [id]) : { rows: [] }
+  if (!rows[0]) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...cors })
+    res.end('Фото не знайдено')
+    return
+  }
+  const bytes = Buffer.from(rows[0].bytes)
+  res.writeHead(200, {
+    'Content-Type': rows[0].mime,
+    'Content-Length': bytes.length,
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+    ...cors,
+  })
+  res.end(bytes)
+}
+
+/* ---------- фото за посиланням (Excel) ---------- */
+
+/** Публічна адреса інтернету? (не локальна мережа, не петля, не службові діапазони) */
+export function isPublicAddress(ip) {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number)
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false
+    if (a === 169 && b === 254) return false
+    if (a === 172 && b >= 16 && b <= 31) return false
+    if (a === 192 && b === 168) return false
+    if (a === 100 && b >= 64 && b <= 127) return false // CGNAT
+    if (a === 198 && (b === 18 || b === 19)) return false
+    if (a === 192 && b === 0) return false
+    return true
+  }
+  if (net.isIPv6(ip)) {
+    const low = ip.toLowerCase()
+    if (low === '::' || low === '::1') return false
+    const mapped = low.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)
+    if (mapped) return isPublicAddress(mapped[1])
+    if (/^(fe[89ab]|fc|fd|ff)/.test(low)) return false
+    if (low.startsWith('64:ff9b:') || low.startsWith('2001:db8:')) return false
+    return true
+  }
+  return false
+}
+
+const blocked = () => new ApiError(400, 'Посилання на фото недоступне', { code: 'PHOTO_URL' })
+
+// DNS-перевірка під час самого з’єднання (а не окремо до нього) — підмінити адресу між перевіркою й запитом не вийде
+function safeLookup(hostname, options, callback) {
+  dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
+    if (err) return callback(err)
+    if (!addresses.length || addresses.some((a) => !isPublicAddress(a.address))) return callback(blocked())
+    if (options.all) return callback(null, addresses)
+    callback(null, addresses[0].address, addresses[0].family)
+  })
+}
+
+function getOnce(target) {
+  return new Promise((resolve, reject) => {
+    const lib = target.protocol === 'https:' ? https : http
+    const req = lib.get(
+      target,
+      {
+        lookup: safeLookup,
+        timeout: FETCH_TIMEOUT,
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; EBox)', Accept: 'image/*' },
+      },
+      (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume()
+          return resolve({ redirect: new URL(res.headers.location, target) })
+        }
+        if (res.statusCode !== 200) {
+          res.resume()
+          return reject(new ApiError(400, `Фото за посиланням не відкривається (${res.statusCode})`, { code: 'PHOTO_URL' }))
+        }
+        let size = 0
+        const chunks = []
+        res.on('data', (chunk) => {
+          size += chunk.length
+          if (size > FETCH_MAX) {
+            req.destroy()
+            reject(new ApiError(400, 'Фото за посиланням завелике (більше 10 МБ)', { code: 'PHOTO_URL' }))
+            return
+          }
+          chunks.push(chunk)
+        })
+        res.on('end', () => resolve({ buf: Buffer.concat(chunks) }))
+        res.on('error', reject)
+      }
+    )
+    req.on('timeout', () => req.destroy(new ApiError(400, 'Фото за посиланням не завантажилося вчасно', { code: 'PHOTO_URL' })))
+    req.on('error', (err) => reject(err instanceof ApiError ? err : new ApiError(400, 'Фото за посиланням не відкривається', { code: 'PHOTO_URL' })))
+  })
+}
+
+/** POST /api/photos/fetch { url } → { mime, buf }. */
+export async function fetchPhoto(body) {
+  let target
+  try {
+    target = new URL(String(body?.url ?? '').trim())
+  } catch {
+    throw new ApiError(400, 'Неправильне посилання на фото', { code: 'PHOTO_URL' })
+  }
+  for (let hop = 0; hop < 4; hop++) {
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') throw blocked()
+    if (target.username || target.password) throw blocked()
+    // адреса-число (http://10.0.0.1/…) — DNS не питають, перевіряємо одразу
+    const host = target.hostname.replace(/^\[|\]$/g, '')
+    if (net.isIP(host) && !isPublicAddress(host)) throw blocked()
+    const result = await getOnce(target)
+    if (result.redirect) {
+      target = result.redirect
+      continue
+    }
+    const mime = imageType(result.buf)
+    if (!mime) throw new ApiError(400, 'За посиланням не фото', { code: 'NOT_IMAGE' })
+    return { mime, buf: result.buf }
+  }
+  throw new ApiError(400, 'Забагато переадресацій за посиланням', { code: 'PHOTO_URL' })
+}
+
+/* ---------- видалення непотрібних фото ---------- */
+
+const REF_RE = /^ph:[0-9a-f]{64}$/
+/** «ph:…» зі списку фото товару → id. */
+export const photoIds = (photos) => (Array.isArray(photos) ? photos : []).filter((p) => typeof p === 'string' && REF_RE.test(p)).map((p) => p.slice(3))
+
+/** Фото, які були в старому товарі й немає в новому (null — товар видалено). */
+export function droppedPhotos(oldData, newData) {
+  const keep = new Set(photoIds(newData?.photos))
+  return [...new Set(photoIds(oldData?.photos))].filter((id) => !keep.has(id))
+}
+
+// фото немає в жодному (не видаленому) товарі
+const UNUSED = `NOT EXISTS (SELECT 1 FROM records r WHERE r.collection = 'products' AND NOT r.deleted AND r.data->'photos' ? ('ph:' || photos.id))`
+
+/** У тій самій транзакції, що й зміна товару: фото без жодного товару — «не потрібне з цього часу». */
+export async function markUnused(client, ids) {
+  if (!ids.length) return
+  await client.query(`UPDATE photos SET unused_since = now() WHERE id = ANY($1) AND unused_since IS NULL AND ${UNUSED}`, [ids])
+}
+
+/** Фото знову в товарі — позначку знімаємо. */
+export async function markUsed(client, ids) {
+  if (!ids.length) return
+  await client.query('UPDATE photos SET unused_since = NULL WHERE id = ANY($1) AND unused_since IS NOT NULL', [ids])
+}
+
+/** Стерти фото, яких 7 днів немає в жодному товарі (і ще раз перевірити, що немає). → скільки стерто */
+export async function sweepPhotos(days = 7) {
+  const { rowCount } = await pool.query(
+    `DELETE FROM photos WHERE COALESCE(unused_since, created_at) < now() - make_interval(days => $1) AND ${UNUSED}`,
+    [days]
+  )
+  return rowCount
+}
+
+export function startPhotoSweep() {
+  const run = () =>
+    sweepPhotos()
+      .then((count) => count && console.log(`Фото: стерто ${count} непотрібних`))
+      .catch((err) => console.error('Фото: не вдалося прибрати непотрібні', err))
+  setTimeout(run, 60 * 1000).unref?.()
+  setInterval(run, 6 * 60 * 60 * 1000).unref?.()
+}

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="uk" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>EBox</title>
+    <!--
+      Шапка вікна EBox (замість системної): 36px, тон лівої панелі програми (surface), лінія знизу (raised).
+      Ліворуч — значок EBox 21px → «EBox» → назва сторінки (сірим);
+      праворуч — «Згорнути / Розгорнути / Закрити» по 46×36px (закрити — червоне при наведенні).
+      Уся шапка (крім кнопок) тягне вікно; подвійне натискання розгортає вікно (це робить сама Windows).
+      Тема — як у програмі. Та сама шапка — у вікна встановлення (setup.html).
+    -->
+    <style>
+      :root {
+        --bg: #f5f5f5;
+        --fg: #0a0a0a;
+        --muted: #737373;
+        --border: #e5e5e5;
+        --hover: rgba(0, 0, 0, 0.06);
+        --accent: #65a30d;
+      }
+      :root[data-theme='dark'] {
+        --bg: #171717;
+        --fg: #fafafa;
+        --muted: #a1a1a1;
+        --border: #262626;
+        --hover: rgba(255, 255, 255, 0.08);
+      }
+      * { box-sizing: border-box; margin: 0; }
+      html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); }
+      body {
+        font-family: ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+        font-size: 13px;
+        user-select: none;
+        transition: background-color 0.4s ease, color 0.4s ease;
+      }
+      .bar {
+        height: 36px;
+        display: flex;
+        align-items: center;
+        border-bottom: 1px solid var(--border);
+        -webkit-app-region: drag;
+        transition: border-color 0.4s ease;
+      }
+      /* значок: шапка 36px = 35px + лінія 1px → значок 21px, відступ 7px згори, знизу й зліва */
+      .brand { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 7px; min-width: 0; flex: 1; }
+      /* значок EBox — SVG з першої програми (заливка й заокруглення в самому SVG) */
+      .logo svg { width: 100%; height: 100%; display: block; }
+      .logo {
+        width: 21px; height: 21px; flex: none;
+        display: grid; place-items: center;
+      }
+      .name { font-weight: 600; flex: none; }
+      .page { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+      .page:not(:empty)::before { content: '·'; margin: 0 6px 0 0; }
+      .buttons { display: flex; height: 100%; -webkit-app-region: no-drag; }
+      button {
+        width: 46px; height: 100%; border: 0; background: transparent; color: var(--fg);
+        display: grid; place-items: center; cursor: default; outline: none;
+        transition: background-color 0.15s ease;
+      }
+      button:hover { background: var(--hover); }
+      button:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+      button.close:hover { background: #e81123; color: #fff; }
+      button svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.2; }
+      .restore { display: none; }
+      :root.maximized .maximize { display: none; }
+      :root.maximized .restore { display: block; }
+    </style>
+  </head>
+  <body>
+    <div class="bar" id="bar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#7ab72b"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+        <span class="name">EBox</span>
+        <span class="page" id="page"></span>
+      </div>
+      <div class="buttons">
+        <button type="button" id="min" aria-label="Згорнути">
+          <svg viewBox="0 0 14 14"><path d="M2 7h10" /></svg>
+        </button>
+        <button type="button" id="max" aria-label="Розгорнути">
+          <svg class="maximize" viewBox="0 0 14 14"><rect x="2.5" y="2.5" width="9" height="9" rx="1" /></svg>
+          <svg class="restore" viewBox="0 0 14 14"><rect x="2.5" y="4.5" width="7" height="7" rx="1" /><path d="M4.5 4.5V3.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-1" /></svg>
+        </button>
+        <button type="button" id="close" class="close" aria-label="Закрити">
+          <svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8" /></svg>
+        </button>
+      </div>
+    </div>
+    <script>
+      const root = document.documentElement
+      if (window.matchMedia('(prefers-color-scheme: dark)').matches) root.dataset.theme = 'dark'
+      document.getElementById('min').onclick = () => window.titlebar.minimize()
+      document.getElementById('max').onclick = () => window.titlebar.toggleMaximize()
+      document.getElementById('close').onclick = () => window.titlebar.close()
+      window.titlebar.on('title', (title) => {
+        // «Товари · Магазин 1 — EBox» → «Товари · Магазин 1»
+        const page = String(title || '').replace(/\s*—\s*EBox$/, '').replace(/^EBox$/, '')
+        document.getElementById('page').textContent = page
+        document.title = title || 'EBox'
+      })
+      window.titlebar.on('theme', (theme) => (root.dataset.theme = theme === 'dark' ? 'dark' : 'light'))
+      window.titlebar.on('maximized', (on) => {
+        root.classList.toggle('maximized', Boolean(on))
+        document.getElementById('max').setAttribute('aria-label', on ? 'Відновити' : 'Розгорнути')
+      })
+    </script>
+  </body>
+</html>

@@ -1,0 +1,1216 @@
+/**
+ * EBox для Windows (Electron).
+ *
+ * Три режими одного .exe:
+ *   1) ВСТАНОВЛЕННЯ — запустили файл «EBox-Setup-….exe» (electron-builder portable: розпаковується
+ *      в тимчасову папку й задає PORTABLE_EXECUTABLE_FILE) → своє вікно встановлення в стилі EBox
+ *      (setup.html): копіює програму в %LOCALAPPDATA%\Programs\EBox, ярлики, запис у «Програми та
+ *      компоненти» (HKCU) — без прав адміністратора;
+ *   2) ВИДАЛЕННЯ — EBox.exe --uninstall (з «Програми та компоненти») → те саме вікно в режимі видалення;
+ *   3) ПРОГРАМА — вікно без системної рамки: зверху своя шапка (titlebar.html, 36px, у стилі й темі
+ *      EBox), під нею — сама програма (WebContentsView), тож уся вёрстка по висоті вікна лишається як є.
+ *
+ * Програма вантажиться з app://ebox/ (зібрана dist/): так у неї постійне джерело для localStorage,
+ * а /dps-fs/* іде на фіскальний сервер ДПС (як server.js на сайті — без CORS).
+ * Міст для сторінки (preload.cjs): window.ebox.printers (системні принтери, друк без вікна),
+ * window.ebox.window (тема шапки; «Що робить хрестик?» — питання від програми) і window.ebox.system
+ * (вкладка «Система»: запуск разом з Windows, запуск у треї, що робить хрестик вікна).
+ * Значок у треї — завжди, поки програма працює: «Відкрити EBox» / «Вийти».
+ */
+const terminal = require('./terminal.cjs')
+const { app, BrowserWindow, Menu, Tray, powerMonitor, WebContentsView, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, shell, screen } = require('electron')
+const { execFile, spawn } = require('node:child_process')
+const fs = require('node:fs')
+// копіювання програми — «сирою» файловою системою: інакше Electron бачить app.asar як папку
+const ofs = require('original-fs')
+const path = require('node:path')
+const { pathToFileURL } = require('node:url')
+
+const APP_NAME = 'EBox'
+const TITLEBAR = 36
+const DPS = 'https://fs.tax.gov.ua:8643/fs'
+const DIST = path.join(__dirname, '..', 'dist')
+const COLORS = { dark: '#0a0a0a', light: '#ffffff' }
+
+// журнал запуску для перевірки збірки (EBOX_LOG=файл); без змінної — нічого не пишемо
+const log = (...args) => {
+  if (process.env.EBOX_LOG) fs.appendFileSync(process.env.EBOX_LOG, `${new Date().toISOString()} ${args.join(' ')}\n`)
+}
+process.on('uncaughtException', (err) => log('uncaught', err && err.stack))
+log('start', process.argv.join(' '))
+
+app.setAppUserModelId('app.ebox.desktop')
+// самоперевірка — окрема папка даних (не заважає встановленій EBox і не чіпає її дані)
+if (process.env.EBOX_SELFTEST) app.setPath('userData', path.join(app.getPath('temp'), 'ebox-selftest'))
+
+// app:// — «справжнє» джерело (fetch, localStorage, модулі), до ready
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
+])
+
+const isUninstall = process.argv.includes('--uninstall')
+// запобіжник: EBox, що працює з папки, яку оновлюють, — завжди програма, не оновлювач
+const samePath = (a, b) => Boolean(a && b) && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
+const isSetup =
+  !isUninstall && Boolean(process.env.PORTABLE_EXECUTABLE_FILE) && !samePath(path.dirname(process.execPath), process.env.EBOX_UPDATE_TARGET)
+
+/* ---------- шляхи встановлення ---------- */
+
+// EBOX_INSTALL_DIR — перевірка встановлення в тимчасову папку: тоді без ярликів і без запису в реєстр
+const TEST_INSTALL = Boolean(process.env.EBOX_INSTALL_DIR)
+const INSTALL_DIR = process.env.EBOX_INSTALL_DIR || path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'Programs', APP_NAME)
+const START_MENU_LNK = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', `${APP_NAME}.lnk`)
+const DESKTOP_LNK = path.join(app.getPath('desktop'), `${APP_NAME}.lnk`)
+const UNINSTALL_KEY = `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${APP_NAME}`
+
+const run = (cmd, args) =>
+  new Promise((resolve, reject) => execFile(cmd, args, { windowsHide: true }, (err, out) => (err ? reject(err) : resolve(out))))
+
+/**
+ * Оточення для запуску САМОЇ програми з установника/оновлювача: без їхніх позначок
+ * (PORTABLE_EXECUTABLE_* — «я установник», EBOX_UPDATE* — «я оновлювач»). Інакше щойно встановлена
+ * EBox успадкує їх і знову стане оновлювачем, що чекає, поки закриється… вона сама.
+ */
+function appEnv() {
+  const env = { ...process.env }
+  for (const key of Object.keys(env)) if (/^(PORTABLE_EXECUTABLE_|EBOX_UPDATE)/i.test(key)) delete env[key]
+  return env
+}
+/** Запустити встановлену EBox окремо від установника. */
+function launchApp(exe) {
+  spawn(exe, [], { detached: true, stdio: 'ignore', cwd: path.dirname(exe), env: appEnv() }).unref()
+}
+
+/* ---------- налаштування «Система» (на цьому комп’ютері) ---------- */
+
+const DESKTOP_DEFAULTS = { autoStart: false, startInTray: true, closeAction: 'ask', autoUpdate: true }
+const SETTINGS_FILE = () => path.join(app.getPath('userData'), 'desktop-settings.json')
+function readSettings() {
+  try {
+    return { ...DESKTOP_DEFAULTS, ...JSON.parse(fs.readFileSync(SETTINGS_FILE(), 'utf8')) }
+  } catch {
+    return { ...DESKTOP_DEFAULTS }
+  }
+}
+function writeSettings(next) {
+  fs.mkdirSync(path.dirname(SETTINGS_FILE()), { recursive: true })
+  fs.writeFileSync(SETTINGS_FILE(), JSON.stringify(next, null, 2))
+}
+/** Запуск разом з Windows (лише встановлена програма; у треї — з ключем --tray). */
+function applyLoginItem(settings, exe = process.execPath) {
+  if (!app.isPackaged || process.env.EBOX_SELFTEST) return
+  app.setLoginItemSettings({ openAtLogin: Boolean(settings.autoStart), path: exe, args: settings.startInTray ? ['--tray'] : [] })
+}
+
+ipcMain.handle('system:get', () => readSettings())
+ipcMain.handle('system:set', (_e, patch = {}) => {
+  const next = { ...readSettings() }
+  if (typeof patch.autoStart === 'boolean') next.autoStart = patch.autoStart
+  if (typeof patch.startInTray === 'boolean') next.startInTray = patch.startInTray
+  if (['ask', 'tray', 'quit'].includes(patch.closeAction)) next.closeAction = patch.closeAction
+  if (typeof patch.autoUpdate === 'boolean') {
+    next.autoUpdate = patch.autoUpdate
+    // увімкнули — одразу завантажити знайдене оновлення
+    if (patch.autoUpdate && updateState.status === 'available') downloadUpdate()
+  }
+  writeSettings(next)
+  applyLoginItem(next)
+  return next
+})
+
+/* ---------- оновлення програми ---------- */
+
+/**
+ * Оновлення: сервер EBox віддає /desktop/latest.json { version, file, size, sha512 } і сам установник.
+ * Перевірка — через 15 с після запуску й кожні 4 год (і кнопкою «Перевірити оновлення»).
+ * «Автоматично завантажувати» — нова версія вантажиться у фоні (папка тимчасових файлів), перевіряється
+ * sha512 → стан 'ready' → програма показує сповіщення «Перезапустити». Не перезапустили — оновиться,
+ * коли закриють програму (before-quit запускає тихе оновлення без повторного запуску).
+ * Стан: { status: idle | checking | none | available | downloading | ready | error, version, progress, error, current }.
+ */
+const UPDATE_FEED = process.env.EBOX_UPDATE_FEED || 'https://ebox-web-production.up.railway.app/desktop/'
+let updateState = { status: 'idle', current: app.getVersion() }
+let updateFile = null
+let installOnQuit = false
+
+function setUpdateState(patch) {
+  updateState = { ...updateState, ...patch, current: app.getVersion() }
+  appView?.webContents.send('updates:state', updateState)
+}
+
+const newer = (a, b) => {
+  const pa = String(a).split('.').map(Number)
+  const pb = String(b).split('.').map(Number)
+  for (let i = 0; i < 3; i += 1) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0)
+  return false
+}
+
+let latestInfo = null
+async function checkForUpdates() {
+  if (['checking', 'downloading'].includes(updateState.status)) return updateState
+  // уже завантажено — перевіряємо мовчки: вийшла ще новіша — вантажимо її замість цієї
+  const readyVersion = updateState.status === 'ready' ? updateState.version : ''
+  if (!readyVersion) setUpdateState({ status: 'checking', error: '' })
+  try {
+    const res = await net.fetch(new URL('latest.json', UPDATE_FEED).toString(), { cache: 'no-store' })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const info = await res.json()
+    if (readyVersion && !newer(info?.version || '', readyVersion)) return updateState
+    latestInfo = info
+    if (readyVersion) {
+      installOnQuit = false
+      updateFile = null
+      setUpdateState({ status: 'available' })
+    }
+    if (!latestInfo?.version || !newer(latestInfo.version, app.getVersion())) {
+      setUpdateState({ status: 'none', version: latestInfo?.version || app.getVersion(), checkedAt: new Date().toISOString() })
+      return updateState
+    }
+    setUpdateState({ status: 'available', version: latestInfo.version, size: latestInfo.size, checkedAt: new Date().toISOString() })
+    if (readSettings().autoUpdate) downloadUpdate()
+  } catch {
+    setUpdateState({ status: 'error', error: 'Не вдалося перевірити оновлення — немає зв’язку з сервером' })
+  }
+  return updateState
+}
+
+async function downloadUpdate() {
+  if (!latestInfo || updateState.status === 'downloading' || updateState.status === 'ready') return
+  // своя папка в даних програми (не %TEMP%\ebox-update — там вантажить оновлення стара EBox 1.x)
+  const dir = path.join(app.getPath('userData'), 'updates')
+  const target = path.join(dir, latestInfo.file)
+  setUpdateState({ status: 'downloading', progress: 0, received: 0, size: latestInfo.size || 0 })
+  try {
+    fs.mkdirSync(dir, { recursive: true })
+    // старі завантажені версії — геть
+    for (const name of fs.readdirSync(dir)) if (name !== latestInfo.file) fs.rmSync(path.join(dir, name), { force: true })
+    const res = await net.fetch(new URL(latestInfo.file, UPDATE_FEED).toString())
+    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
+    const total = Number(res.headers.get('content-length')) || latestInfo.size || 0
+    const hash = require('node:crypto').createHash('sha512')
+    const out = fs.createWriteStream(target)
+    // запис на диск не вдався (місце скінчилось, файл тримає антивірус) — це помилка завантаження:
+    // контрольна сума рахується з мережі, тож без цієї перевірки обрізаний файл вважався б готовим
+    let writeError = null
+    out.on('error', (err) => {
+      writeError = err
+    })
+    let received = 0
+    let last = 0
+    for await (const chunk of res.body) {
+      if (writeError) throw writeError
+      out.write(chunk)
+      hash.update(chunk)
+      received += chunk.length
+      const progress = total ? Math.round((received / total) * 100) : 0
+      if (progress !== last) {
+        last = progress
+        setUpdateState({ progress, received, size: total })
+      }
+    }
+    await new Promise((resolve) => (writeError ? resolve() : out.end(resolve)))
+    if (writeError) throw writeError
+    if (fs.statSync(target).size !== received) throw new Error('size')
+    if (latestInfo.sha512 && hash.digest('base64') !== latestInfo.sha512) {
+      fs.rmSync(target, { force: true })
+      throw new Error('checksum')
+    }
+    updateFile = target
+    installOnQuit = true
+    setUpdateState({ status: 'ready', progress: 100 })
+  } catch {
+    try {
+      fs.rmSync(target, { force: true }) // недокачаний файл не лишаємо
+    } catch {
+      // файл зайнятий — прибереться під час наступного завантаження
+    }
+    setUpdateState({ status: 'error', error: 'Не вдалося завантажити оновлення — спробуйте ще раз' })
+  }
+}
+
+/** Запустити установник оновлення (launch — запустити EBox після оновлення) і вийти. */
+function installUpdate(launch) {
+  if (!updateFile || !fs.existsSync(updateFile)) return false
+  installOnQuit = false
+  spawn(updateFile, [], {
+    detached: true,
+    stdio: 'ignore',
+    env: { ...appEnv(), EBOX_UPDATE: '1', EBOX_UPDATE_TARGET: path.dirname(process.execPath), EBOX_UPDATE_LAUNCH: launch ? '1' : '0' },
+  }).unref()
+  return true
+}
+
+ipcMain.handle('updates:get', () => updateState)
+ipcMain.handle('updates:check', () => {
+  checkWebUpdate(true) // і інтерфейс — без установника
+  return checkForUpdates()
+})
+ipcMain.handle('updates:download', () => downloadUpdate())
+ipcMain.handle('updates:install', () => {
+  if (installUpdate(true)) {
+    quitting = true
+    app.quit()
+  }
+})
+
+// не перезапустили зараз — оновлення встановиться, коли закриють програму
+app.on('will-quit', () => {
+  if (installOnQuit && app.isPackaged && !isSetup && !isUninstall) installUpdate(false)
+})
+
+/**
+ * Нова версія — одразу: «живий» канал ${UPDATE_FEED}events (сервер шле версію при підключенні й
+ * щойно вийде нова; новий випуск = перепідключення до нового сервера). Обірвався — знову через 5–60 с.
+ * Запасна перевірка — кожні 30 хв і після сну комп’ютера.
+ */
+function listenUpdateEvents(delay = 5000) {
+  const retry = () => setTimeout(() => listenUpdateEvents(Math.min(delay * 2, 60000)), delay)
+  net
+    .fetch(new URL('events', UPDATE_FEED).toString(), { headers: { Accept: 'text/event-stream' }, cache: 'no-store' })
+    .then(async (res) => {
+      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
+      delay = 5000
+      let buffer = ''
+      for await (const chunk of res.body) {
+        buffer += Buffer.from(chunk).toString('utf8')
+        let end
+        buffer = buffer.replace(/\r\n/g, '\n')
+        while ((end = buffer.indexOf('\n\n')) !== -1) {
+          const block = buffer.slice(0, end)
+          buffer = buffer.slice(end + 2)
+          const data = block.split('\n').find((line) => line.startsWith('data:'))
+          if (!data) continue
+          // новий інтерфейс — без установника
+          if (/^event: web$/m.test(block)) {
+            log('web event', data.slice(5).trim())
+            checkWebUpdate()
+            continue
+          }
+          if (!/^event: version$/m.test(block)) continue
+          const { version } = JSON.parse(data.slice(5))
+          log('update event', version)
+          const known = updateState.status === 'ready' || updateState.status === 'downloading' ? updateState.version : app.getVersion()
+          if (version && newer(version, known)) checkForUpdates()
+        }
+      }
+      throw new Error('closed')
+    })
+    .catch(retry)
+}
+
+function startUpdateChecks() {
+  if (!app.isPackaged && !process.env.EBOX_SELFTEST_EVENTS) return
+  if (process.env.EBOX_SELFTEST && !process.env.EBOX_SELFTEST_EVENTS) return
+  const checkAll = () => {
+    checkForUpdates()
+    checkWebUpdate()
+  }
+  setTimeout(checkAll, 3000)
+  setInterval(checkAll, 30 * 60 * 1000)
+  powerMonitor.on('resume', () => setTimeout(checkAll, 5000))
+  listenUpdateEvents()
+}
+
+/* ---------- оновлення ІНТЕРФЕЙСУ без установника ----------
+ * Програма = «оболонка» (electron/, оновлюється установником) + інтерфейс (dist/, сайт). Інтерфейс
+ * оновлюється окремо: сервер має /desktop/web.json (dist/web-manifest.json: id, shell, файли з sha256);
+ * id не той, що в нас, і shell ≤ нашої (SHELL) → завантажуємо в userData/web/<id> (однакові файли —
+ * копією з того, що вже є, решту — з сайту, кожен із перевіркою sha256; спершу в <id>.part, потім
+ * перейменування) → ОДРАЗУ тихо перезавантажуємо вікно з новим інтерфейсом (без кнопок і сповіщень;
+ * перемикач автозавантаження — лише для установника). Без інтернету — працює те, що є. Програму оновили установником — завантажене прибираємо
+ * (у новій програмі інтерфейс і так свіжий).
+ */
+const SHELL = require('../package.json').desktopShell ?? 1
+const WEB_ROOT = () => path.join(app.getPath('userData'), 'web')
+const WEB_STATE = () => path.join(WEB_ROOT(), 'state.json') // { app, active, pending }
+let webActiveDir = null // звідки зараз віддаємо інтерфейс (null — вбудований dist/)
+let webState = { status: 'idle' } // idle | downloading | ready | error
+let webBusy = false
+
+const readJson = (file) => {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch {
+    return null
+  }
+}
+const sha256 = (data) => require('node:crypto').createHash('sha256').update(data).digest('hex')
+const webManifestOf = (dir) => readJson(path.join(dir, 'web-manifest.json'))
+
+function writeWebState(patch) {
+  fs.mkdirSync(WEB_ROOT(), { recursive: true })
+  fs.writeFileSync(WEB_STATE(), JSON.stringify({ ...(readJson(WEB_STATE()) || {}), ...patch, app: app.getVersion() }))
+}
+
+/** Під час запуску: завантажений інтерфейс (новий → активний), якщо він для цієї версії програми. */
+function initWebBundle() {
+  try {
+    const state = readJson(WEB_STATE())
+    if (!state) return
+    if (state.app !== app.getVersion()) {
+      fs.rmSync(WEB_ROOT(), { recursive: true, force: true })
+      return
+    }
+    const id = state.pending || state.active
+    const dir = id && path.join(WEB_ROOT(), id)
+    if (dir && fs.existsSync(path.join(dir, 'index.html'))) {
+      webActiveDir = dir
+      writeWebState({ active: id, pending: null })
+    }
+    // старі завантажені інтерфейси — геть
+    for (const name of fs.readdirSync(WEB_ROOT())) {
+      if (name !== 'state.json' && name !== id) fs.rmSync(path.join(WEB_ROOT(), name), { recursive: true, force: true })
+    }
+  } catch (err) {
+    log('web init', err.message)
+    webActiveDir = null
+  }
+}
+
+/** Інтерфейс, що зараз працює: { id, builtAt }. */
+const activeWeb = () => {
+  const manifest = webManifestOf(webActiveDir || DIST)
+  return { id: manifest?.id ?? null, builtAt: manifest?.builtAt ?? null }
+}
+
+function setWebState(patch) {
+  webState = { ...webState, ...patch }
+  appView?.webContents.send('web:state', { ...webState, active: activeWeb() })
+}
+
+/** Перевірити й завантажити новий інтерфейс. manual — натиснули «Перевірити оновлення» (ігнорує вимкнене автозавантаження). */
+async function checkWebUpdate(manual = false) {
+  if (webBusy) return
+  webBusy = true
+  try {
+    const res = await net.fetch(new URL('web.json', UPDATE_FEED).toString(), { cache: 'no-store' })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const manifest = await res.json()
+    const pending = readJson(WEB_STATE())?.pending
+    if (!manifest?.id || manifest.id === activeWeb().id || manifest.id === pending) return
+    // інтерфейсу потрібна новіша програма — прийде разом з нею (установником)
+    if ((manifest.shell ?? 1) > SHELL) {
+      log('web needs shell', manifest.shell, 'have', SHELL)
+      return
+    }
+    log('web update', manifest.id)
+    setWebState({ status: 'downloading', id: manifest.id, builtAt: manifest.builtAt })
+    const dir = path.join(WEB_ROOT(), manifest.id)
+    const tmp = `${dir}.part`
+    fs.rmSync(tmp, { recursive: true, force: true })
+    const origin = new URL('/', UPDATE_FEED)
+    const local = [webActiveDir, DIST].filter(Boolean)
+    for (const file of manifest.files) {
+      const parts = String(file.path).split('/')
+      if (parts.some((p) => !p || p === '.' || p === '..')) throw new Error(`bad path ${file.path}`)
+      let data = null
+      // такий самий файл уже є (у вбудованому чи завантаженому інтерфейсі) — копіюємо
+      for (const base of local) {
+        const from = path.join(base, ...parts)
+        if (fs.existsSync(from) && fs.statSync(from).size === file.size) {
+          const buf = fs.readFileSync(from)
+          if (sha256(buf) === file.sha256) {
+            data = buf
+            break
+          }
+        }
+      }
+      if (!data) {
+        const got = await net.fetch(new URL(parts.map(encodeURIComponent).join('/'), origin).toString(), { cache: 'no-store' })
+        if (!got.ok) throw new Error(`HTTP ${got.status} ${file.path}`)
+        data = Buffer.from(await got.arrayBuffer())
+        if (sha256(data) !== file.sha256) throw new Error(`checksum ${file.path}`)
+      }
+      const to = path.join(tmp, ...parts)
+      fs.mkdirSync(path.dirname(to), { recursive: true })
+      fs.writeFileSync(to, data)
+    }
+    fs.writeFileSync(path.join(tmp, 'web-manifest.json'), JSON.stringify(manifest))
+    fs.rmSync(dir, { recursive: true, force: true })
+    fs.renameSync(tmp, dir)
+    writeWebState({ pending: manifest.id })
+    log('web ready', manifest.id)
+    // одразу, без кнопок і сповіщень: тихо перезавантажуємо вікно з новим інтерфейсом
+    // (кошики, чернетки й дані — у сховищі, тож нічого не губиться)
+    applyWebUpdate()
+  } catch (err) {
+    log('web update failed', err.message)
+    if (webState.status === 'downloading') setWebState({ status: 'error' })
+  } finally {
+    webBusy = false
+  }
+}
+
+/** Застосувати завантажений інтерфейс зараз: перезавантажити вікно (за секунду). */
+function applyWebUpdate() {
+  const pending = readJson(WEB_STATE())?.pending
+  const dir = pending && path.join(WEB_ROOT(), pending)
+  if (!dir || !fs.existsSync(path.join(dir, 'index.html'))) return false
+  webActiveDir = dir
+  writeWebState({ active: pending, pending: null })
+  webState = { status: 'idle' }
+  appView?.webContents.reloadIgnoringCache()
+  return true
+}
+
+ipcMain.handle('web:get', () => ({ ...webState, active: activeWeb() }))
+ipcMain.handle('web:apply', () => applyWebUpdate())
+ipcMain.handle('web:download', () => checkWebUpdate(true))
+
+/* ---------- значок у треї ---------- */
+
+let tray = null
+let quitting = false
+app.on('before-quit', () => {
+  quitting = true
+})
+
+function showMainWindow() {
+  if (!mainWindow) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
+function createTray() {
+  // .ico — Windows сам бере потрібний розмір (16/20/24 px залежно від масштабу)
+  tray = new Tray(path.join(__dirname, 'icon.ico'))
+  tray.setToolTip(APP_NAME)
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Відкрити EBox', click: showMainWindow },
+      { type: 'separator' },
+      { label: 'Вийти', click: () => app.quit() },
+    ])
+  )
+  tray.on('click', showMainWindow)
+  tray.on('double-click', showMainWindow)
+}
+
+/* ---------- вікно програми ---------- */
+
+const STATE_FILE = () => path.join(app.getPath('userData'), 'window-state.json')
+function readState() {
+  try {
+    return JSON.parse(fs.readFileSync(STATE_FILE(), 'utf8'))
+  } catch {
+    return {}
+  }
+}
+function saveState(win) {
+  try {
+    const bounds = win.getNormalBounds()
+    fs.writeFileSync(STATE_FILE(), JSON.stringify({ bounds, maximized: win.isMaximized() }))
+  } catch {
+    // не вдалося — наступного разу вікно стандартного розміру
+  }
+}
+
+let mainWindow = null
+let appView = null
+let theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+
+function layoutView() {
+  if (!mainWindow || !appView) return
+  const [width, height] = mainWindow.getContentSize()
+  appView.setBounds({ x: 0, y: TITLEBAR, width, height: Math.max(0, height - TITLEBAR) })
+}
+
+function sendToTitlebar(channel, value) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, value)
+}
+
+function createMainWindow() {
+  const state = readState()
+  const visible = state.bounds && screen.getAllDisplays().some((d) => {
+    const a = d.workArea
+    return state.bounds.x < a.x + a.width && state.bounds.x + state.bounds.width > a.x && state.bounds.y < a.y + a.height && state.bounds.y + state.bounds.height > a.y
+  })
+  mainWindow = new BrowserWindow({
+    ...(visible ? state.bounds : { width: 1366, height: 800 }),
+    minWidth: 360,
+    minHeight: 480,
+    frame: false,
+    show: false,
+    backgroundColor: COLORS[theme],
+    title: APP_NAME,
+    icon: path.join(__dirname, 'icon.ico'),
+    webPreferences: { preload: path.join(__dirname, 'titlebar-preload.cjs'), contextIsolation: true, sandbox: true },
+  })
+  mainWindow.loadFile(path.join(__dirname, 'titlebar.html'))
+
+  appView = new WebContentsView({
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true },
+  })
+  appView.setBackgroundColor(COLORS[theme])
+  mainWindow.contentView.addChildView(appView)
+  layoutView()
+  const devUrl = process.env.EBOX_DEV_URL
+  appView.webContents.loadURL(devUrl || 'app://ebox/index.html')
+
+  // посилання назовні — у браузері системи, не в програмі
+  appView.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/i.test(url)) shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  appView.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith('app://') && !(devUrl && url.startsWith(devUrl))) {
+      event.preventDefault()
+      if (/^https?:/i.test(url)) shell.openExternal(url)
+    }
+  })
+  appView.webContents.on('page-title-updated', (_e, title) => sendToTitlebar('title', title))
+
+  mainWindow.on('resize', layoutView)
+  mainWindow.on('maximize', () => sendToTitlebar('maximized', true))
+  mainWindow.on('unmaximize', () => sendToTitlebar('maximized', false))
+  mainWindow.on('close', (event) => {
+    saveState(mainWindow)
+    if (quitting || process.env.EBOX_SELFTEST) return
+    const action = readSettings().closeAction
+    if (action === 'quit') return app.quit()
+    event.preventDefault()
+    if (action === 'tray') return mainWindow.hide()
+    // «Питати» — вікно в програмі: «Згорнути в трей» / «Закрити програму» (+ «Запам’ятати»)
+    showMainWindow()
+    appView?.webContents.send('window:ask-close')
+  })
+  mainWindow.once('ready-to-show', () => {
+    if (state.maximized) mainWindow.maximize()
+    // запустили разом з Windows «у треї» — вікна не показуємо, лише значок біля годинника
+    if (process.argv.includes('--tray') && !process.env.EBOX_SELFTEST) return
+    mainWindow.show()
+    layoutView()
+    appView.webContents.focus()
+    // самоперевірка збірки (EBOX_SELFTEST=папка): знімки шапки й програми → вихід
+    if (process.env.EBOX_SELFTEST) {
+      setTimeout(async () => {
+        const dir = process.env.EBOX_SELFTEST
+        // + EBOX_SELFTEST_UPDATE: перевірити й завантажити оновлення з EBOX_UPDATE_FEED (без встановлення)
+        if (process.env.EBOX_SELFTEST_UPDATE) {
+          log('update check', JSON.stringify(await checkForUpdates()))
+          for (let i = 0; i < 60 && updateState.status === 'downloading'; i += 1) await new Promise((r) => setTimeout(r, 500))
+          log('update state', JSON.stringify(updateState))
+          installOnQuit = false
+          await new Promise((r) => setTimeout(r, 1500))
+        }
+        // + EBOX_SELFTEST_EVENTS: побути 25 с, щоб «живий» канал оновлень устиг спрацювати
+        if (process.env.EBOX_SELFTEST_EVENTS) {
+          await new Promise((r) => setTimeout(r, 25000))
+          // інтерфейс без установника: завантажився — застосувати й перевірити, що працює новий
+          log('web state', JSON.stringify(webState), 'active', activeWeb().id)
+          if (webState.status === 'ready') {
+            applyWebUpdate()
+            await new Promise((r) => setTimeout(r, 3000))
+            log('web applied', activeWeb().id, await appView.webContents.executeJavaScript('document.title'))
+          }
+        }
+        // + EBOX_SELFTEST_ASK: показати «Закрити EBox?» для знімка
+        if (process.env.EBOX_SELFTEST_ASK) {
+          appView.webContents.send('window:ask-close')
+          await new Promise((r) => setTimeout(r, 800))
+        }
+        fs.writeFileSync(path.join(dir, 'titlebar.png'), (await mainWindow.webContents.capturePage()).toPNG())
+        fs.writeFileSync(path.join(dir, 'app.png'), (await appView.webContents.capturePage()).toPNG())
+        app.quit()
+      }, 4000)
+    }
+  })
+  mainWindow.webContents.on('did-finish-load', () => {
+    sendToTitlebar('theme', theme)
+    sendToTitlebar('maximized', mainWindow.isMaximized())
+  })
+}
+
+/* ---------- шапка вікна й тема ---------- */
+
+ipcMain.on('window:minimize', () => mainWindow?.minimize())
+ipcMain.on('window:toggle-maximize', () => (mainWindow?.isMaximized() ? mainWindow.unmaximize() : mainWindow?.maximize()))
+ipcMain.on('window:close', () => mainWindow?.close())
+// відповідь на «Що робить хрестик?»: tray | quit; remember — запам’ятати в «Система»
+ipcMain.on('window:close-choice', (_e, { action, remember } = {}) => {
+  if (remember && ['tray', 'quit'].includes(action)) writeSettings({ ...readSettings(), closeAction: action })
+  if (action === 'quit') app.quit()
+  else if (action === 'tray') mainWindow?.hide()
+})
+ipcMain.on('window:theme', (_e, value) => {
+  theme = value === 'dark' ? 'dark' : 'light'
+  mainWindow?.setBackgroundColor(COLORS[theme])
+  appView?.setBackgroundColor(COLORS[theme])
+  sendToTitlebar('theme', theme)
+})
+
+/* ---------- принтери ---------- */
+
+ipcMain.handle('printers:list', async () => {
+  const wc = appView?.webContents ?? mainWindow?.webContents
+  if (!wc) return []
+  const list = await wc.getPrintersAsync()
+  return list.map((p) => ({ name: p.name, displayName: p.displayName || p.name, isDefault: Boolean(p.isDefault) }))
+})
+
+// друк сторінки (чеки й етикетки в старих версіях сторінки): розмір сторінки (pageSize, мікрони) і роздільність
+// (dpi) — з чека / етикетки, а НЕ папір, вибраний у системі; орієнтація завжди книжкова
+async function printPage({ html, silent = true, deviceName, pageSize, dpi, copies } = {}) {
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: true } })
+  try {
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(String(html ?? ''))}`)
+    // шрифти Google Fonts — дочекатися, щоб друк не вийшов системним шрифтом
+    await win.webContents.executeJavaScript('document.fonts ? document.fonts.ready.then(() => true) : true', true)
+    await new Promise((resolve, reject) =>
+      win.webContents.print(
+        {
+          silent,
+          deviceName: deviceName || undefined,
+          pageSize: pageSize || undefined,
+          landscape: false,
+          margins: { marginType: 'none' },
+          printBackground: true,
+          ...(Number(copies) > 1 ? { copies: Number(copies) } : {}),
+          // однакова розкладка в тихому друці й у вікні друку (відомо з Electron #39179)
+          ...(Number(dpi) > 0 ? { dpi: { horizontal: Number(dpi), vertical: Number(dpi) } } : {}),
+        },
+        (ok, reason) => (ok ? resolve() : reject(new Error(reason || 'Не вдалося надрукувати')))
+      )
+    )
+  } finally {
+    win.destroy()
+  }
+}
+
+ipcMain.handle('printers:print', (_e, options = {}) => printPage(options))
+
+/* ---------- банківський термінал (electron/terminal.cjs): з’єднання для сторінки ---------- */
+
+ipcMain.handle('terminal:open', (event, request) =>
+  terminal.openLink(request, (channel, payload) => {
+    if (!event.sender.isDestroyed()) event.sender.send(`terminal:${channel}`, payload)
+  })
+)
+ipcMain.handle('terminal:send', (_e, { id, text } = {}) => terminal.sendLink(id, text))
+ipcMain.handle('terminal:close', (_e, id) => terminal.closeLink(id))
+ipcMain.handle('terminal:scan', (_e, request) => terminal.scanLan(request))
+app.on('before-quit', () => terminal.closeAll())
+
+/* ---------- друк етикеток: картинкою точно в розмір ---------- */
+
+// Чому не webContents.print: Chromium передає драйверу свій розмір сторінки лише шириною/довжиною (без
+// DMPAPER_USER), багато драйверів етикеток (Xprinter тощо) його ігнорують і лишають свій папір, а Chromium
+// тоді вміщує сторінку в той папір по центру — етикетка їде вправо-вниз. Тому етикетку малюємо картинкою
+// з роздільністю принтера (точки = точки), а друкуємо через System.Drawing: явний папір розміру етикетки
+// (DMPAPER_USER, або форма драйвера того ж розміру), поля 0, картинка — від фізичного краю паперу
+// (з поправкою на недруковану смугу драйвера HardMargin). Так — на будь-якому принтері з драйвером Windows.
+const LABEL_PS1 = String.raw`param([string]$file, [string]$printer, [double]$width, [double]$height, [int]$copies)
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Drawing
+$img = [System.Drawing.Image]::FromFile($file)
+try {
+  $doc = New-Object System.Drawing.Printing.PrintDocument
+  if ($printer) { $doc.PrinterSettings.PrinterName = $printer }
+  if (-not $doc.PrinterSettings.IsValid) { throw "Принтер «$printer» не знайдено" }
+  $doc.DocumentName = 'EBox — етикетка'
+  $doc.PrintController = New-Object System.Drawing.Printing.StandardPrintController
+  # сотті дюйма (одиниці System.Drawing); форма драйвера — лише якщо збігається до 0,25 мм
+  $w = [int][math]::Round($width / 25.4 * 100)
+  $h = [int][math]::Round($height / 25.4 * 100)
+  $size = $null
+  foreach ($p in $doc.PrinterSettings.PaperSizes) {
+    if ([math]::Abs($p.Width - $w) -le 1 -and [math]::Abs($p.Height - $h) -le 1) { $size = $p; break }
+  }
+  if (-not $size) {
+    $size = New-Object System.Drawing.Printing.PaperSize('EBox', $w, $h)
+    $size.RawKind = 256
+  }
+  $doc.DefaultPageSettings.PaperSize = $size
+  $doc.DefaultPageSettings.Landscape = $false
+  $doc.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins(0, 0, 0, 0)
+  $doc.OriginAtMargins = $false
+  $doc.PrinterSettings.Copies = 1
+  $script:left = [math]::Max(1, $copies)
+  $doc.add_PrintPage({
+    param($sender, $e)
+    $g = $e.Graphics
+    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
+    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::None
+    # початок координат — край друкованої області; картинку ставимо від фізичного краю паперу
+    $x = - $e.PageSettings.HardMarginX
+    $y = - $e.PageSettings.HardMarginY
+    $g.DrawImage($img, (New-Object System.Drawing.RectangleF([single]$x, [single]$y, [single]($width / 25.4 * 100), [single]($height / 25.4 * 100))))
+    $script:left--
+    $e.HasMorePages = $script:left -gt 0
+  })
+  $doc.Print()
+} finally {
+  $img.Dispose()
+}
+`
+
+/** HTML етикетки (одна копія) → картинка з роздільністю принтера, чисто чорно-біла (термодрук без сірого). */
+async function renderLabelImage(html, widthMm, heightMm, dpi) {
+  const width = Math.max(8, Math.round((widthMm / 25.4) * dpi))
+  const height = Math.max(8, Math.round((heightMm / 25.4) * dpi))
+  const win = new BrowserWindow({
+    show: false,
+    width,
+    height,
+    useContentSize: true,
+    frame: false,
+    // 1 CSS-мм = dpi / 25,4 точки: масштаб сторінки dpi / 96
+    webPreferences: { offscreen: true, sandbox: true, javascript: true, zoomFactor: dpi / 96 },
+  })
+  try {
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(String(html ?? ''))}`)
+    win.webContents.setZoomFactor(dpi / 96)
+    await win.webContents.executeJavaScript(
+      `(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))))`,
+      true
+    )
+    // штрихкоди: ширина модуля — ЦІЛЕ число точок (від 2), смуги — рівно на точках. Розтягнутий на ширину
+    // поля код дає 1,4–2,6 точки на модуль: частина смуг виходить в 1 точку, співвідношення ламаються — не читається
+    await win.webContents.executeJavaScript(`(${fitBarcodes.toString()})(${dpi / 96})`, true)
+    let image = await win.webContents.capturePage({ x: 0, y: 0, width, height })
+    const got = image.getSize()
+    if (got.width !== width || got.height !== height) image = image.resize({ width, height, quality: 'best' })
+    // BGRA → чорне / біле за яскравістю (поріг — як у драйверів термопринтерів)
+    const bitmap = Buffer.from(image.toBitmap())
+    for (let i = 0; i < bitmap.length; i += 4) {
+      const a = bitmap[i + 3] / 255
+      const light = (bitmap[i] * 114 + bitmap[i + 1] * 587 + bitmap[i + 2] * 299) / 1000
+      const v = light * a + 255 * (1 - a) < 150 ? 0 : 255
+      bitmap[i] = v
+      bitmap[i + 1] = v
+      bitmap[i + 2] = v
+      bitmap[i + 3] = 255
+    }
+    return nativeImage.createFromBitmap(bitmap, { width, height }).toPNG()
+  } finally {
+    win.destroy()
+  }
+}
+
+/** Виконується на сторінці етикетки: підганяє кожен svg[data-modules] під точки (zoom — точок на CSS-піксель). */
+function fitBarcodes(zoom) {
+  for (const svg of document.querySelectorAll('svg[data-modules]')) {
+    const modules = Number(svg.dataset.modules)
+    const quiet = Number(svg.dataset.quiet) || 0
+    const box = svg.parentElement
+    const style = getComputedStyle(box)
+    // ширина поля без поворотів (getBoundingClientRect дав би повернуту рамку)
+    const dots = (parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) * zoom
+    // задана ширина смуги (мм) — найближче ціле число точок; авто — найширша, що влазить
+    const fixedMm = Number(svg.dataset.moduleMm) || 0
+    let module = fixedMm > 0 ? Math.round((fixedMm / 25.4) * zoom * 96) : Math.floor(dots / modules)
+    // не влазить по 2 точки з повною тихою зоною — тиха зона частково виходить за поле (там і так біле)
+    if (!fixedMm && module < 2 && dots >= 2 * (modules - quiet)) module = 2
+    // задана не влазить навіть без тихої зони — найширша, що влазить (обрізані смуги не прочитаються)
+    if (fixedMm) module = Math.min(module, Math.floor(dots / Math.max(1, modules - 2 * quiet)))
+    module = Math.max(1, module)
+    // щільність: кожна смуга ширша на gain точок (порівну в обидва боки, непарна — праворуч)
+    // не більше за половину модуля без точки (смуга 2 точки — 0, 3–4 — 1, 5–6 — 2): найвужчий проміжок
+    // лишається не вужчим за половину — інакше співвідношення смуг ламаються й код не читається (перевірено ZXing)
+    const gain = Math.max(0, Math.min(3, Math.floor((module - 1) / 2), Number(svg.dataset.gain) || 0))
+    if (gain) {
+      const left = Math.floor(gain / 2)
+      for (const bar of svg.querySelectorAll('g rect')) {
+        bar.setAttribute('x', Number(bar.getAttribute('x')) - left / module)
+        bar.setAttribute('width', Number(bar.getAttribute('width')) + gain / module)
+      }
+    }
+    const size = (module * modules) / zoom
+    svg.style.width = size + 'px'
+    svg.style.maxWidth = 'none'
+    svg.style.alignSelf = 'center'
+    svg.style.marginLeft = svg.style.marginRight = (parseFloat(style.width) - size) / 2 + 'px'
+    // край смуг — на цілу точку: зсуваємо на дробову частину (напрямок залежить від повороту — перевіряємо)
+    const edge = () => {
+      const r = svg.getBoundingClientRect()
+      const horizontal = Math.abs(r.width - size) < Math.abs(r.height - size)
+      return (horizontal ? r.left : r.top) * zoom
+    }
+    const frac = edge() - Math.round(edge())
+    if (Math.abs(frac) > 0.01) {
+      const base = parseFloat(svg.style.marginLeft)
+      svg.style.marginLeft = base - frac / zoom + 'px'
+      svg.style.marginRight = base + frac / zoom + 'px'
+      const after = edge() - Math.round(edge())
+      if (Math.abs(after) > 0.01) {
+        svg.style.marginLeft = base + frac / zoom + 'px'
+        svg.style.marginRight = base - frac / zoom + 'px'
+      }
+    }
+  }
+  return true
+}
+
+// роздільність принтера — з драйвера (у шаблоні її немає): точки картинки = точки головки
+const printerDpiCache = new Map()
+async function printerDpi(deviceName) {
+  const key = deviceName || ''
+  if (printerDpiCache.has(key)) return printerDpiCache.get(key)
+  const script = `$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+$s = New-Object System.Drawing.Printing.PrinterSettings
+if ($args[0]) { $s.PrinterName = $args[0] }
+$best = $s.DefaultPageSettings.PrinterResolution.X
+if ($best -le 0) { foreach ($r in $s.PrinterResolutions) { if ($r.X -gt $best) { $best = $r.X } } }
+$best`
+  const dpi = await new Promise((resolve) =>
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `& { ${script} } '${key.replace(/'/g, "''")}'`],
+      { windowsHide: true, timeout: 20000, encoding: 'utf8' },
+      (error, stdout) => {
+        const value = Number(String(stdout).trim().split(/\s+/).pop())
+        resolve(!error && value >= 100 && value <= 1200 ? value : 203)
+      }
+    )
+  )
+  printerDpiCache.set(key, dpi)
+  return dpi
+}
+
+/** Друк картинки етикетки: PowerShell + System.Drawing (є в кожній Windows). */
+async function printLabelImage(png, { deviceName, width, height, copies }) {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'ebox-label-'))
+  const file = path.join(dir, 'label.png')
+  const script = path.join(dir, 'print.ps1')
+  try {
+    fs.writeFileSync(file, png)
+    // UTF-8 з BOM — щоб Windows PowerShell 5.1 прочитав українські рядки
+    fs.writeFileSync(script, '﻿' + LABEL_PS1, 'utf8')
+    await new Promise((resolve, reject) => {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script,
+          '-file', file, '-printer', deviceName || '', '-width', String(width), '-height', String(height), '-copies', String(copies)],
+        { windowsHide: true, timeout: 60000, encoding: 'utf8' },
+        (error, _stdout, stderr) => (error ? reject(new Error(String(stderr || error.message).trim().split('\n')[0] || 'Не вдалося надрукувати')) : resolve())
+      )
+    })
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+// етикетка: html — ОДНА копія, width × height — мм сторінки (з поворотом), copies — скільки; dpi — з драйвера
+ipcMain.handle('printers:print-label', async (_e, { html, deviceName, width, height, copies = 1 } = {}) => {
+  const w = Number(width)
+  const h = Number(height)
+  const d = process.platform === 'win32' ? await printerDpi(deviceName) : 203
+  const n = Math.max(1, Math.min(999, Math.round(Number(copies) || 1)))
+  if (!(w > 0 && h > 0)) throw new Error('Немає розміру етикетки')
+  if (process.platform === 'win32') {
+    try {
+      const png = await renderLabelImage(html, w, h, d)
+      await printLabelImage(png, { deviceName, width: w, height: h, copies: n })
+      return
+    } catch (error) {
+      // PowerShell заборонено політикою тощо — друкуємо звичайною сторінкою, ніж не друкувати зовсім
+      console.warn('[label] друк картинкою не вдався:', error?.message)
+      if (/не знайдено/.test(String(error?.message))) throw error
+    }
+  }
+  // не Windows (або картинкою не вийшло) — звичайний друк сторінки потрібного розміру
+  await printPage({ html, silent: true, deviceName, pageSize: { width: Math.round(w * 1000), height: Math.round(h * 1000) }, dpi: d, copies: n })
+})
+
+/* ---------- app:// (dist) і /dps-fs (ДПС) ---------- */
+
+function registerAppProtocol() {
+  protocol.handle('app', async (request) => {
+    const url = new URL(request.url)
+    if (url.pathname.startsWith('/dps-fs/')) {
+      const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer()
+      try {
+        return await net.fetch(DPS + url.pathname.slice('/dps-fs'.length) + url.search, {
+          method: request.method,
+          headers: { 'Content-Type': request.headers.get('content-type') ?? 'application/octet-stream' },
+          body,
+        })
+      } catch {
+        return new Response('ДПС не відповідає', { status: 502 })
+      }
+    }
+    // лише файли всередині інтерфейсу: завантаженого (оновлення без установника) або вбудованого dist/
+    const base = webActiveDir || DIST
+    const file = path.normalize(path.join(base, decodeURIComponent(url.pathname)))
+    const inside = file.startsWith(base + path.sep)
+    const target = inside && fs.existsSync(file) && fs.statSync(file).isFile() ? file : path.join(base, 'index.html')
+    return net.fetch(pathToFileURL(target).toString())
+  })
+}
+
+/* ---------- встановлення / видалення ---------- */
+
+let setupWindow = null
+
+/** Встановлена EBox (запис у «Програми та компоненти»): { version, location } або null. */
+async function installedInfo() {
+  if (TEST_INSTALL) return fs.existsSync(path.join(INSTALL_DIR, `${APP_NAME}.exe`)) ? { version: 'тест', location: INSTALL_DIR } : null
+  try {
+    const out = String(await run('reg', ['query', UNINSTALL_KEY]))
+    const value = (name) => (out.match(new RegExp(`${name}\\s+REG_SZ\\s+(.+)`)) || [])[1]?.trim() || ''
+    const location = value('InstallLocation') || INSTALL_DIR
+    return { version: value('DisplayVersion') || '?', location }
+  } catch {
+    return fs.existsSync(path.join(INSTALL_DIR, `${APP_NAME}.exe`)) ? { version: '?', location: INSTALL_DIR } : null
+  }
+}
+
+/** Чи відкрита зараз EBox із цієї папки. */
+async function runningFrom(dir) {
+  try {
+    const out = await run('powershell', [
+      '-NoProfile',
+      '-Command',
+      `@(Get-Process -Name '${APP_NAME}' -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '${dir.replace(/'/g, "''")}\\*' }).Count`,
+    ])
+    return Number(String(out).trim()) > 0
+  } catch {
+    return false
+  }
+}
+
+/** Усі файли папки (для поступу) — «сирою» файловою системою. */
+function listFiles(dir) {
+  const out = []
+  for (const entry of ofs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) out.push(...listFiles(full))
+    else out.push(full)
+  }
+  return out
+}
+
+async function createSetupWindow(mode, updateTarget) {
+  const info = mode === 'install' ? await installedInfo() : null
+  const source = path.dirname(process.execPath)
+  const sizeMb = mode === 'install' ? Math.round(listFiles(source).reduce((acc, f) => acc + ofs.statSync(f).size, 0) / 1048576) : 0
+  setupWindow = new BrowserWindow({
+    // встановлення / видалення — 720×540; тихе оновлення (лише поступ) — 640×400
+    width: mode === 'update' ? 640 : 720,
+    height: mode === 'update' ? 400 : 540,
+    resizable: false,
+    maximizable: false,
+    frame: false,
+    show: false,
+    backgroundColor: COLORS[nativeTheme.shouldUseDarkColors ? 'dark' : 'light'],
+    title: mode === 'uninstall' ? `Видалення ${APP_NAME}` : `Встановлення ${APP_NAME}`,
+    icon: path.join(__dirname, 'icon.ico'),
+    webPreferences: { preload: path.join(__dirname, 'setup-preload.cjs'), contextIsolation: true, sandbox: true },
+  })
+  setupWindow.loadFile(path.join(__dirname, 'setup.html'), {
+    query: {
+      mode,
+      version: app.getVersion(),
+      previous: info?.version ?? '',
+      dir: mode === 'uninstall' ? uninstallDir() : mode === 'update' ? updateTarget : (info?.location ?? INSTALL_DIR),
+      size: String(sizeMb),
+      autoStart: readSettings().autoStart ? '1' : '',
+    },
+  })
+  setupWindow.once('ready-to-show', () => {
+    setupWindow.show()
+    // самоперевірка встановлення (EBOX_SELFTEST=папка разом з EBOX_INSTALL_DIR): знімок → дія → знімок
+    if (process.env.EBOX_SELFTEST && TEST_INSTALL) {
+      const dir = process.env.EBOX_SELFTEST
+      const shot = async (name) => fs.writeFileSync(path.join(dir, name), (await setupWindow.webContents.capturePage()).toPNG())
+      setTimeout(async () => {
+        await shot(`setup-${mode}.png`)
+        // вигляд поступу (тестові числа — справжнє копіювання тут надто швидке для знімка)
+        if (process.env.EBOX_SELFTEST_PROGRESS) {
+          await setupWindow.webContents.executeJavaScript(
+            "startProgress('Встановлюємо EBox ' + version); renderProgress({ step: 'copy', bytes: 160e6, total: 274e6, files: 61, totalFiles: 118, current: 'resources\\app.asar' })"
+          )
+          await new Promise((r) => setTimeout(r, 400))
+          await shot(`setup-${mode}-progress.png`)
+          return app.quit()
+        }
+        await setupWindow.webContents.executeJavaScript("document.getElementById('action').click()")
+        let midShot = false
+        for (let i = 0; i < 120; i += 1) {
+          await new Promise((r) => setTimeout(r, 500))
+          // знімок посеред копіювання (кроки, МБ, файли)
+          if (!midShot && (await setupWindow.webContents.executeJavaScript("document.querySelector('.step.is-active')?.dataset.step === 'copy'"))) {
+            midShot = true
+            await shot(`setup-${mode}-progress.png`)
+          }
+          const done = await setupWindow.webContents.executeJavaScript(
+            "!document.getElementById('done').classList.contains('hidden') || !document.getElementById('error').classList.contains('hidden')"
+          )
+          if (done) break
+        }
+        await shot(`setup-${mode}-done.png`)
+        app.quit()
+      }, 1500)
+    }
+  })
+}
+
+/** Папка, з якої видаляємо: та, де лежить запущена EBox.exe. */
+const uninstallDir = () => (TEST_INSTALL ? INSTALL_DIR : path.dirname(process.execPath))
+
+ipcMain.on('setup:close', () => setupWindow?.close())
+ipcMain.on('setup:minimize', () => setupWindow?.minimize())
+
+/** «Змінити…» — вибрати папку; якщо вибрали батьківську — всередині неї «EBox». */
+ipcMain.handle('setup:choose-dir', async (_e, current) => {
+  const result = await dialog.showOpenDialog(setupWindow, {
+    title: 'Папка встановлення EBox',
+    defaultPath: current || INSTALL_DIR,
+    properties: ['openDirectory', 'createDirectory'],
+  })
+  if (result.canceled || !result.filePaths[0]) return null
+  const picked = result.filePaths[0]
+  return path.basename(picked).toLowerCase() === APP_NAME.toLowerCase() ? picked : path.join(picked, APP_NAME)
+})
+
+ipcMain.handle('setup:install', (event, options = {}) => performInstall(options, (value) => event.sender.send('setup:progress', value)))
+
+/**
+ * Встановити (замінити) програму в папку: файли → запуск разом з Windows → ярлики → «Програми та компоненти».
+ * onProgress({ step: prepare|copy|register|done, bytes, total, files, totalFiles, current }) —
+ * кроки й поступ для вікна. Спільне для вікна встановлення й тихого оновлення.
+ */
+async function performInstall({ desktopShortcut = true, autoStart = false, dir } = {}, onProgress = () => {}) {
+  const target = TEST_INSTALL ? INSTALL_DIR : path.resolve(dir || INSTALL_DIR)
+  const exe = path.join(target, `${APP_NAME}.exe`)
+  const source = path.dirname(process.execPath)
+  if (path.resolve(source).toLowerCase() === target.toLowerCase()) throw new Error('Оберіть іншу папку встановлення')
+  onProgress({ step: 'prepare' })
+  // EBox у цій папці (стара версія чи ця) має бути закрита: інакше файли зайняті
+  if (await runningFrom(target)) throw new Error('EBox зараз відкрита — закрийте її (і в треї) й натисніть ще раз')
+  const files = listFiles(source)
+  const total = files.reduce((acc, f) => acc + ofs.statSync(f).size, 0)
+  const totalFiles = files.length
+  let done = 0
+  let copied = 0
+  onProgress({ step: 'prepare', bytes: 0, total, files: 0, totalFiles })
+  try {
+    // заміна: спершу прибираємо старі файли програми (дані користувача — в іншій папці, їх не чіпаємо)
+    if (ofs.existsSync(path.join(target, `${APP_NAME}.exe`))) {
+      for (const entry of ofs.readdirSync(target)) ofs.rmSync(path.join(target, entry), { recursive: true, force: true })
+    }
+    ofs.mkdirSync(target, { recursive: true })
+    for (const file of files) {
+      const to = path.join(target, path.relative(source, file))
+      ofs.mkdirSync(path.dirname(to), { recursive: true })
+      await ofs.promises.copyFile(file, to)
+      done += ofs.statSync(file).size
+      copied += 1
+      onProgress({ step: 'copy', bytes: done, total, files: copied, totalFiles, current: path.relative(source, file) })
+    }
+  } catch (err) {
+    if (err && (err.code === 'EBUSY' || err.code === 'EPERM')) throw new Error('EBox зараз відкрита — закрийте її (і в треї) й натисніть ще раз')
+    if (err && err.code === 'EACCES') throw new Error('Немає доступу до цієї папки — оберіть іншу')
+    throw new Error('Не вдалося скопіювати файли. Спробуйте ще раз.')
+  }
+  lastInstalledExe = exe
+  onProgress({ step: 'register', bytes: total, total, files: totalFiles, totalFiles })
+  // запуск разом з Windows (у треї) — те саме, що в «Налаштування» → «Система»
+  const settings = { ...readSettings(), autoStart: Boolean(autoStart) }
+  writeSettings(settings)
+  if (TEST_INSTALL) {
+    onProgress({ step: 'done', bytes: total, total, files: totalFiles, totalFiles })
+    return { installDir: target }
+  }
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: Boolean(autoStart), path: exe, args: settings.startInTray ? ['--tray'] : [] })
+  // автозапуск старої EBox 1.x (інакше разом з Windows стартує ще й стара копія)
+  await run('reg', ['delete', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'ua.org.ebox.desktop', '/f']).catch(() => {})
+  const shortcut = { target: exe, cwd: target, icon: exe, iconIndex: 0, appUserModelId: 'app.ebox.desktop', description: APP_NAME }
+  fs.mkdirSync(path.dirname(START_MENU_LNK), { recursive: true })
+  shell.writeShortcutLink(START_MENU_LNK, 'create', shortcut)
+  if (desktopShortcut) shell.writeShortcutLink(DESKTOP_LNK, 'create', shortcut)
+  else if (fs.existsSync(DESKTOP_LNK)) fs.rmSync(DESKTOP_LNK, { force: true })
+  // «Програми та компоненти» → Видалити (для поточного користувача, без адміністратора)
+  const values = [
+    ['DisplayName', 'REG_SZ', APP_NAME],
+    ['DisplayVersion', 'REG_SZ', app.getVersion()],
+    ['Publisher', 'REG_SZ', APP_NAME],
+    ['DisplayIcon', 'REG_SZ', exe],
+    ['InstallLocation', 'REG_SZ', target],
+    ['UninstallString', 'REG_SZ', `"${exe}" --uninstall`],
+    ['NoModify', 'REG_DWORD', '1'],
+    ['NoRepair', 'REG_DWORD', '1'],
+    ['EstimatedSize', 'REG_DWORD', String(Math.round(total / 1024))],
+  ]
+  for (const [name, type, data] of values) {
+    await run('reg', ['add', UNINSTALL_KEY, '/v', name, '/t', type, '/d', data, '/f']).catch(() => {})
+  }
+  onProgress({ step: 'done', bytes: total, total, files: totalFiles, totalFiles })
+  return { installDir: target }
+}
+
+/**
+ * Тихе оновлення (запустила стара EBox: EBOX_UPDATE=1, EBOX_UPDATE_TARGET — її папка,
+ * EBOX_UPDATE_LAUNCH=1 — запустити після оновлення): маленьке вікно «Оновлюємо EBox…» з поступом,
+ * чекаємо, поки стара закриється, ставимо в ту саму папку з тими самими налаштуваннями.
+ */
+async function runSilentUpdate() {
+  const target = process.env.EBOX_UPDATE_TARGET || INSTALL_DIR
+  createSetupWindow('update', target)
+  const send = (channel, value) => setupWindow && !setupWindow.isDestroyed() && setupWindow.webContents.send(channel, value)
+  try {
+    send('setup:progress', { step: 'prepare', waiting: true })
+    for (let i = 0; i < 240 && (await runningFrom(target)); i += 1) await new Promise((r) => setTimeout(r, 500))
+    await performInstall({ dir: target, desktopShortcut: fs.existsSync(DESKTOP_LNK), autoStart: readSettings().autoStart }, (v) => send('setup:progress', v))
+    if (process.env.EBOX_UPDATE_LAUNCH === '1') launchApp(path.join(target, `${APP_NAME}.exe`))
+    send('setup:updated', true)
+    setTimeout(() => app.quit(), 1200)
+  } catch (err) {
+    send('setup:update-error', (err && err.message) || 'Не вдалося оновити')
+  }
+}
+
+let lastInstalledExe = null
+ipcMain.handle('setup:launch', () => {
+  const exe = lastInstalledExe || path.join(INSTALL_DIR, `${APP_NAME}.exe`)
+  launchApp(exe)
+  setTimeout(() => app.quit(), 300)
+})
+
+ipcMain.handle('setup:uninstall', async (_e, { removeData = false } = {}) => {
+  if (TEST_INSTALL) {
+    setTimeout(() => app.quit(), 1500)
+    return true
+  }
+  const dir = uninstallDir()
+  for (const lnk of [START_MENU_LNK, DESKTOP_LNK]) fs.rmSync(lnk, { force: true })
+  await run('reg', ['delete', UNINSTALL_KEY, '/f']).catch(() => {})
+  app.setLoginItemSettings({ openAtLogin: false, path: process.execPath })
+  const userData = app.getPath('userData')
+  // папку програми видаляємо вже після виходу (запущений .exe не можна видалити)
+  const commands = [`ping 127.0.0.1 -n 3 > nul`, `rmdir /s /q "${dir}"`]
+  if (removeData) commands.push(`rmdir /s /q "${userData}"`)
+  spawn('cmd.exe', ['/c', commands.join(' & ')], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
+  setTimeout(() => app.quit(), 1500)
+  return true
+})
+
+/* ---------- запуск ---------- */
+
+if (!isSetup && !isUninstall && !app.requestSingleInstanceLock()) {
+  log('second instance — quit')
+  app.quit()
+} else {
+  // запустили ще раз (ярлик, коли програма в треї) — показати вікно
+  app.on('second-instance', showMainWindow)
+  app.whenReady().then(() => {
+    log('ready', isSetup ? 'setup' : isUninstall ? 'uninstall' : 'app')
+    if (isSetup && process.env.EBOX_UPDATE === '1') return runSilentUpdate()
+    if (isSetup) return createSetupWindow('install')
+    if (isUninstall) return createSetupWindow('uninstall')
+    initWebBundle() // завантажений новіший інтерфейс (оновлення без установника), якщо є
+    registerAppProtocol()
+    createMainWindow()
+    if (!process.env.EBOX_SELFTEST) createTray()
+    applyLoginItem(readSettings())
+    startUpdateChecks()
+  })
+  app.on('window-all-closed', () => {
+    // програма в треї живе й без вікон; виходимо лише в режимах встановлення / видалення
+    if (isSetup || isUninstall || quitting || !tray) app.quit()
+  })
+}

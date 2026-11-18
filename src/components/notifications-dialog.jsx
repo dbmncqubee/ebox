@@ -1,0 +1,263 @@
+import { useState, useSyncExternalStore } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ArrowDownToLine, ArrowUpFromLine, Bell, Check, Download, RefreshCw, RotateCw, Send, UserCheck, X } from 'lucide-react'
+
+import { PanelIconButton } from '@/components/panel-icon-button'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useAccountSettings } from '@/hooks/use-account-settings'
+import { useNotifications } from '@/hooks/use-notifications'
+import { downloadUpdate, installUpdate } from '@/lib/desktop-update'
+import { showNotice } from '@/lib/notices'
+import { locationStockPath } from '@/lib/routes'
+import { answerAccessRequest } from '@/lib/staff'
+import { receiveTransfer, rejectRequest, sendTransfer } from '@/lib/stock-docs'
+import { EmptyState } from '@/components/empty-state'
+
+const ICONS = {
+  approve: ArrowUpFromLine,
+  receive: ArrowDownToLine,
+  'update-ready': RefreshCw,
+  'update-downloading': RefreshCw,
+  'update-available': RefreshCw,
+  'staff-request': UserCheck,
+}
+const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'short', timeStyle: 'short' })
+
+/* Вікно відкривається звідусіль (кнопка «Сповіщення» в лівій панелі) — живе в каркасі програми,
+   а не в панелі, щоб на телефоні не зникати разом із панеллю, що виїжджає. */
+const listeners = new Set()
+let isOpen = false
+const setOpen = (value) => {
+  isOpen = value
+  listeners.forEach((listener) => listener())
+}
+export const openNotifications = () => setOpen(true)
+const subscribe = (listener) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/**
+ * Дії просто зі сповіщення (без відкриття документа):
+ *   approve — «Відхилити» / «Відправити» (запит товару: відправляємо стільки, скільки просили);
+ *   receive — «Прийняти» (усе, що відправили);
+ * Після дії — вікно закривається і ПЕРЕНОСИТЬ туди, де документ тепер: «Облік» цієї точки з ним
+ * праворуч (запрошення прийняли — сторінка мережі; відхилили — лишаємось у вікні); унизу —
+ * сповіщення «що сталося і де це». run → { notice, to }.
+ */
+const docPlace = (n) => `${locationStockPath(n.networkId, n.locationKind, n.locationId)}?doc=${n.docId}`
+const ACTIONS = {
+  // працівник просить дозволу працювати (неробочий час / призупинено): «Відхилити» → «Дозволити»
+  'staff-request': [
+    {
+      key: 'decline',
+      label: 'Відхилити',
+      icon: X,
+      variant: 'secondary',
+      run: async (n) => {
+        await answerAccessRequest(n.staffId, false)
+        return { notice: { title: `Запит від «${n.staffName}» відхилено`, text: 'Працівник лишається в режимі «лише перегляд».' }, to: null }
+      },
+    },
+    {
+      key: 'allow',
+      label: 'Дозволити',
+      icon: Check,
+      run: async (n) => {
+        await answerAccessRequest(n.staffId, true)
+        return {
+          notice: {
+            title: n.requestKind === 'paused' ? `Роботу «${n.staffName}» відновлено` : `«${n.staffName}» може працювати до кінця дня`,
+            text: 'Програма працівника відкриється для роботи сама за кілька секунд.',
+          },
+          to: null,
+        }
+      },
+    },
+  ],
+  // оновлення програми для Windows: готове — «Перезапустити»; доступне (автозавантаження вимкнено) — «Завантажити»
+  'update-ready': [
+    {
+      key: 'restart',
+      label: 'Перезапустити й оновити',
+      icon: RotateCw,
+      run: () => {
+        installUpdate()
+        return { notice: null, to: null }
+      },
+    },
+  ],
+  'update-available': [
+    {
+      key: 'download',
+      label: 'Завантажити',
+      icon: Download,
+      run: () => {
+        downloadUpdate()
+        return { notice: null, to: null }
+      },
+    },
+  ],
+  approve: [
+    {
+      key: 'reject',
+      label: 'Відхилити',
+      icon: X,
+      variant: 'secondary',
+      run: (n) => {
+        const done = rejectRequest(n.docId)
+        return {
+          notice: { title: `Запит від «${done.toName}» відхилено`, text: `Він у «Облік» точки «${done.fromName}» зі статусом «відхилено».` },
+          to: docPlace(n),
+        }
+      },
+    },
+    {
+      key: 'send',
+      label: 'Відправити',
+      icon: Send,
+      run: (n) => {
+        const done = sendTransfer(n.docId)
+        return {
+          notice: {
+            title: `Запит схвалено — товар відправлено в «${done.toName}»`,
+            text: `Переміщення № ${done.number} — у «Облік» точки «${done.fromName}» зі статусом «в дорозі», доки його не приймуть.`,
+          },
+          to: docPlace(n),
+        }
+      },
+    },
+  ],
+  receive: [
+    {
+      key: 'receive',
+      label: 'Прийняти',
+      icon: Check,
+      run: (n) => {
+        const done = receiveTransfer(n.docId)
+        return {
+          notice: {
+            title: `Товар від «${done.fromName}» прийнято`,
+            text: `Переміщення № ${done.number} — у «Облік» точки «${done.toName}» зі статусом «прийнято». Залишки оновлено.`,
+          },
+          to: docPlace(n),
+        }
+      },
+    },
+  ],
+}
+
+/**
+ * Вікно «Сповіщення» — усе, що чекає дії саме цього користувача в усіх мережах, магазинах і
+ * складах, де він є й має на це правило (lib/notifications.js), нові зверху.
+ * Рядок (рамка, через лінію; по боках 16px, зверху/знизу 12px): іконка 40px → що треба зробити
+ * (назва), де це (мережа · точка · дата) і що в документі (позиції · кількість), 4px → кнопки-іконки
+ * 40px праворуч НАВПРОТИ, через 8px, без тексту (назва — підказкою): «Відхилити» з рамкою → головна
+ * дія заповнена. Натиснули на сповіщення (будь-де, крім кнопок) — вікно закривається і відкривається
+ * саме там («Облік» точки з документом праворуч; запрошення — «Торгові мережі»). Помилка — під текстом.
+ * Немає сповіщень — «Сповіщень немає». Список прокручується у вікні.
+ */
+export function NotificationsDialog() {
+  const open = useSyncExternalStore(subscribe, () => isOpen)
+  const list = useNotifications()
+  const navigate = useNavigate()
+  const openAccountSettings = useAccountSettings()
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Сповіщення{list.length > 0 ? ` · ${list.length}` : ''}</DialogTitle>
+        </DialogHeader>
+        {list.length === 0 ? (
+          <EmptyState icon={Bell} title="Сповіщень немає" />
+        ) : (
+          <ul aria-label="Сповіщення" className="flex max-h-[60vh] flex-col divide-y overflow-y-auto surface rounded-2xl">
+            {list.map((n) => (
+              <NotificationRow
+                key={n.id}
+                notification={n}
+                onOpen={() => {
+                  setOpen(false)
+                  // оновлення програми — «Налаштування» → «Про програму»
+                  if (n.settingsTab) openAccountSettings(n.settingsTab)
+                  else if (n.to) navigate(n.to)
+                }}
+                onDone={(to) => {
+                  if (!to) return
+                  setOpen(false)
+                  navigate(to)
+                }}
+              />
+            ))}
+          </ul>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function NotificationRow({ notification: n, onOpen, onDone }) {
+  const Icon = ICONS[n.kind] ?? Bell
+  const [busy, setBusy] = useState(null)
+  const [error, setError] = useState('')
+  const actions = ACTIONS[n.kind] ?? []
+
+  const run = async (action) => {
+    setBusy(action.key)
+    setError('')
+    try {
+      const { notice, to } = await action.run(n)
+      if (notice) showNotice(notice)
+      // переносимо туди, де документ тепер (або сторінка мережі)
+      onDone(to)
+    } catch (err) {
+      setError(err?.message || 'Не вдалося виконати дію. Спробуйте ще раз.')
+      setBusy(null)
+    }
+  }
+
+  return (
+    // увесь рядок — посилання туди, де сповіщення (розтягнута кнопка); дії — іконками праворуч, поверх неї
+    <li className="relative flex flex-col gap-2 px-4 py-3 has-[button[data-open]:hover]:bg-accent/60">
+      <div className="flex items-center gap-4">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary">
+          <Icon className="size-4" aria-hidden="true" />
+        </span>
+        <button
+          type="button"
+          data-open=""
+          onClick={onOpen}
+          className="flex min-w-0 flex-1 flex-col gap-1 text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+        >
+          <span className="text-sm font-medium">{n.title}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {n.place}
+            {n.date ? ` · ${dateFormat.format(new Date(n.date))}` : ''}
+          </span>
+          {n.summary && <span className="text-xs text-muted-foreground">{n.summary}</span>}
+        </button>
+        {actions.length > 0 && (
+          <div className="relative z-10 flex shrink-0 items-center gap-2">
+            {actions.map((action) => (
+              <PanelIconButton
+                key={action.key}
+                label={action.label}
+                icon={action.icon}
+                variant={action.variant ?? 'default'}
+                busy={busy === action.key}
+                disabled={Boolean(busy)}
+                onClick={() => run(action)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="relative z-10 pl-14 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </li>
+  )
+}

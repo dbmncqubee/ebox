@@ -1,0 +1,105 @@
+/**
+ * Штрихкод EAN-13 (без сторонніх бібліотек) — для етикеток товарів: ширини смуг і проміжків у модулях,
+ * малює їх ean13Svg().
+ */
+
+/* ---------- EAN-13 (товари з кодом 482…): 12 цифр + контрольна; 13 — перевіряємо контрольну ---------- */
+
+const EAN_L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011']
+const EAN_G = ['0100111', '0110011', '0011011', '0100001', '0011101', '0111001', '0000101', '0010001', '0001001', '0010111']
+const EAN_R = ['1110010', '1100110', '1101100', '1000010', '1011100', '1001110', '1010000', '1000100', '1001000', '1110100']
+const EAN_PARITY = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL']
+
+/** Контрольна цифра EAN для 12 цифр. */
+export function eanCheckDigit(digits12) {
+  const sum = Array.from(digits12, Number).reduce((acc, d, i) => acc + d * (i % 2 ? 3 : 1), 0)
+  return String((10 - (sum % 10)) % 10)
+}
+
+/** Повний EAN-13 (13 цифр із правильною контрольною) або null, якщо значення не підходить. */
+export function ean13Value(text) {
+  const value = String(text ?? '').trim()
+  if (/^\d{12}$/.test(value)) return value + eanCheckDigit(value)
+  if (/^\d{13}$/.test(value) && eanCheckDigit(value.slice(0, 12)) === value[12]) return value
+  return null
+}
+
+/**
+ * Штрихкод товару для етикетки — ЗАВЖДИ EAN-13 (стандарт в Україні, читає будь-який сканер і телефон):
+ *   1) «Код товару» чи «Артикул» — уже EAN-13 (482…, 12 цифр — з контрольною) → як є;
+ *   2) інакше цифри (до 10) з коду / артикулу → внутрішній 20 + 10 цифр + контрольна (префікси 20–29 GS1 —
+ *      для обігу всередині магазину, так маркують власні товари й ваги);
+ *   3) немає цифр → 21 + 10 цифр зі сталого хешу id товару.
+ * Сканер у програмі шукає товар і за цим значенням (productMatchesCode), тож етикетка завжди знаходить товар.
+ */
+export function productEan(product = {}) {
+  const code = String(product.code ?? '').trim()
+  const sku = String(product.sku ?? '').trim()
+  for (const value of [code, sku]) {
+    const ean = ean13Value(value)
+    if (ean) return ean
+  }
+  for (const value of [code, sku]) {
+    if (/^\d{1,10}$/.test(value)) {
+      const body = '20' + value.padStart(10, '0')
+      return body + eanCheckDigit(body)
+    }
+  }
+  const seed = String(product.id || sku || code || product.name || '0')
+  let a = 0x811c9dc5
+  let b = 5381
+  for (let i = 0; i < seed.length; i += 1) {
+    a = Math.imul(a ^ seed.charCodeAt(i), 0x01000193) >>> 0
+    b = (Math.imul(b, 33) + seed.charCodeAt(i)) >>> 0
+  }
+  const body = '21' + String(a % 100000).padStart(5, '0') + String(b % 100000).padStart(5, '0')
+  return body + eanCheckDigit(body)
+}
+
+/** Відсканований / введений код — цей товар: артикул, «Код товару» або EAN-13 з його етикетки. */
+export function productMatchesCode(product, raw) {
+  const code = String(raw ?? '').trim()
+  if (!code) return false
+  if ((product.sku || '').trim() === code || (product.code || '').trim() === code) return true
+  return /^\d{13}$/.test(code) && productEan(product) === code
+}
+
+/** Ширини модулів EAN-13 (смуга, проміжок, …) з охоронними смугами. */
+function ean13Modules(value) {
+  const bits = ['101']
+  const parity = EAN_PARITY[Number(value[0])]
+  for (let i = 1; i <= 6; i += 1) bits.push((parity[i - 1] === 'L' ? EAN_L : EAN_G)[Number(value[i])])
+  bits.push('01010')
+  for (let i = 7; i <= 12; i += 1) bits.push(EAN_R[Number(value[i])])
+  bits.push('101')
+  const stream = bits.join('')
+  const widths = []
+  let run = 1
+  for (let i = 1; i <= stream.length; i += 1) {
+    if (stream[i] === stream[i - 1]) run += 1
+    else {
+      widths.push(run)
+      run = 1
+    }
+  }
+  return widths // починається зі смуги ('1')
+}
+
+/** SVG із ширин модулів: чорні смуги на білому, «тиха зона» з боків. */
+function modulesSvg(modules, { height, quiet }) {
+  const width = modules.reduce((sum, w) => sum + w, 0) + quiet * 2
+  let x = quiet
+  const bars = []
+  modules.forEach((w, index) => {
+    if (index % 2 === 0) bars.push(`<rect x="${x}" y="0" width="${w}" height="${height}"/>`)
+    x += w
+  })
+  // data-modules / data-quiet — програма для Windows підганяє ширину модуля під ціле число точок принтера
+  return `<svg xmlns="http://www.w3.org/2000/svg" data-modules="${width}" data-quiet="${quiet}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" shape-rendering="crispEdges"><rect width="${width}" height="${height}" fill="#fff"/><g fill="#000">${bars.join('')}</g></svg>`
+}
+
+/** SVG штрихкоду EAN-13 (тиха зона 9 / 7 модулів — округлено до 9 з обох боків); null — не EAN. */
+export function ean13Svg(text, { height = 50 } = {}) {
+  const value = ean13Value(text)
+  return value ? modulesSvg(ean13Modules(value), { height, quiet: 9 }) : null
+}

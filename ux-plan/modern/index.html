@@ -1,0 +1,171 @@
+<title>EBox: варіанти дизайну</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Сторінка-порівняння в стилі самої EBox: ліворуч варіанти, праворуч знімок «до / після» з повзунком */
+  :root {
+    --bg: #ffffff;
+    --surface: #f5f5f5;
+    --raised: #e5e5e5;
+    --fg: #0a0a0a;
+    --muted: #737373;
+    --accent: #65a30d;
+    --accent-fg: #ffffff;
+    --warn: #b45309;
+    --font: "Segoe UI Variable Text", "Segoe UI Variable", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    --display: "Segoe UI Variable Display", "Segoe UI Variable", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #0a0a0a; --surface: #171717; --raised: #262626; --fg: #fafafa; --muted: #a3a3a3; --warn: #fbbf24; color-scheme: dark; }
+  }
+  :root[data-theme="dark"] { --bg: #0a0a0a; --surface: #171717; --raised: #262626; --fg: #fafafa; --muted: #a3a3a3; --warn: #fbbf24; color-scheme: dark; }
+
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--fg); font: 14px/1.45 var(--font); }
+  .wrap { max-width: 1400px; margin: 0 auto; padding-block: 24px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 16px; }
+  h1 { font: 700 28px/1.15 var(--display); letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+  .lead { color: var(--muted); margin: 0; max-width: 70ch; }
+
+  .layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+  .panel { background: var(--surface); border-radius: 16px; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+  .overline { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); padding: 12px 12px 4px; }
+  .opt { all: unset; box-sizing: border-box; display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; cursor: pointer; transition: background-color 150ms; }
+  .opt:hover { background: color-mix(in oklab, var(--raised) 60%, transparent); }
+  .opt:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .opt[aria-pressed="true"] { background: var(--raised); }
+  .num { flex: none; width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: var(--raised); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .opt[aria-pressed="true"] .num { background: var(--accent); color: var(--accent-fg); }
+  .opt b { display: block; font-size: 15px; font-weight: 600; }
+  .opt span.d { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .opt .tag { display: inline-block; margin-top: 6px; font-size: 11px; font-weight: 600; color: var(--warn); }
+
+  .main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .pill { all: unset; box-sizing: border-box; height: 32px; padding: 0 16px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 500; background: var(--surface); cursor: pointer; }
+  .pill[aria-pressed="true"] { background: var(--fg); color: var(--bg); font-weight: 600; }
+  .pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .bar .hint { margin-left: auto; color: var(--muted); font-size: 12px; }
+
+  .card { background: var(--surface); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .card h2 { margin: 0; font: 600 18px/1.3 var(--display); }
+  .card p { margin: 0; color: var(--muted); max-width: 80ch; }
+  .card ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+
+  .compare { position: relative; border-radius: 12px; overflow: hidden; background: #000; aspect-ratio: 1366 / 800; max-width: 100%; user-select: none; touch-action: pan-y; }
+  .compare img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+  .compare .after { clip-path: inset(0 0 0 var(--pos, 50%)); }
+  .compare .line { position: absolute; top: 0; bottom: 0; left: var(--pos, 50%); width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+  .compare .knob { position: absolute; top: 50%; left: var(--pos, 50%); width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 999px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; pointer-events: none; box-shadow: 0 2px 8px rgb(0 0 0 / .35); }
+  .compare .lbl { position: absolute; top: 12px; padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; background: rgb(0 0 0 / .6); color: #fff; pointer-events: none; }
+  .compare .lbl.l { left: 12px; } .compare .lbl.r { right: 12px; }
+  .compare input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; margin: 0; }
+
+  /* демо руху */
+  .motion { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .stage { background: var(--bg); border-radius: 12px; height: 220px; position: relative; display: grid; place-items: center; overflow: hidden; }
+  .stage .btn { all: unset; height: 40px; padding: 0 16px; border-radius: 12px; background: var(--accent); color: var(--accent-fg); font-weight: 600; cursor: pointer; }
+  .stage .btn:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .win { position: absolute; inset: 24px; border-radius: 20px; background: var(--surface); border: 1px solid var(--raised); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .win i { display: block; height: 10px; border-radius: 6px; background: var(--raised); }
+  .win i:first-child { width: 40%; height: 14px; }
+  .stage.now .win { animation: now 200ms ease both; }
+  .stage.new .win { animation: soft 320ms cubic-bezier(.2, .9, .25, 1) both; }
+  @keyframes now { from { opacity: 0; transform: scale(.95); } to { opacity: 1; transform: none; } }
+  @keyframes soft { from { opacity: 0; transform: translateY(10px) scale(.985); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+  @media (prefers-reduced-motion: reduce) { .stage .win { animation: none !important; } }
+  .cap { font-size: 12px; color: var(--muted); }
+</style>
+
+<div class="wrap">
+  <h1>Варіанти: як зробити EBox сучаснішою</h1>
+  <p class="lead">Кожен варіант накладено на справжню програму лише для знімка — у самій програмі нічого не змінено. Перетягніть зелений повзунок: ліворуч — як зараз, праворуч — з варіантом. Напишіть номери, які подобаються, — впроваджу лише їх.</p>
+
+  <div class="layout">
+    <nav class="panel" aria-label="Варіанти">
+      <div class="overline">Варіанти</div>
+      <button class="opt" data-k="air" aria-pressed="true"><span class="num">1</span><span><b>Повітря й заголовки</b><span class="d">Назви розділів 22px замість 18, між розділами 32px. Сторінка легша, легше знайти, де що.</span></span></button>
+      <button class="opt" data-k="icons" aria-pressed="false"><span class="num">2</span><span><b>Тонші значки</b><span class="d">Лінія значків 1,6 замість 2 — як у Windows 11 і macOS. Спокійніше, акуратніше.</span></span></button>
+      <button class="opt" data-k="motion" aria-pressed="false"><span class="num">3</span><span><b>Плавні рухи</b><span class="d">Вікна й панелі з’являються м’яко (легкий підйом). На знімку не видно — є живе демо.</span></span></button>
+      <button class="opt" data-k="soft" aria-pressed="false"><span class="num">4</span><span><b>М’якша темна тема</b><span class="d">Не чисто чорний, а глибокий сірий з ледь холодним відтінком. Менше втомлює очі ввечері.</span><span class="tag">Міняє відтінки палітри</span></span></button>
+      <button class="opt" data-k="emphasis" aria-pressed="false"><span class="num">5</span><span><b>Чіткіша ієрархія</b><span class="d">Другорядний текст тихіший, підсумкові суми щільніші й жирніші — око одразу йде до головного.</span></span></button>
+      <button class="opt" data-k="edge" aria-pressed="false"><span class="num">6</span><span><b>Тонка кромка блоків</b><span class="d">Ледь помітна світла лінія по краю блоків у темній темі — як Linear чи Apple.</span><span class="tag">Суперечить правилу «блоки без рамок»</span></span></button>
+      <div class="overline">Разом</div>
+      <button class="opt" data-k="all" aria-pressed="false"><span class="num">★</span><span><b>Усе разом</b><span class="d">1 + 2 + 4 + 5 + 6 одночасно (3 — рух, на знімку його немає).</span></span></button>
+    </nav>
+
+    <div class="main">
+      <div class="bar" role="group" aria-label="Екран">
+        <button class="pill" data-s="home" aria-pressed="true">Головна</button>
+        <button class="pill" data-s="sale" aria-pressed="false">Каса</button>
+        <button class="pill" data-s="settings" aria-pressed="false">Налаштування</button>
+        <span class="hint" id="hint">1366 × 800, темна тема</span>
+      </div>
+
+      <div id="shots">
+        <div class="compare" id="cmp">
+          <img class="before" id="imgBefore" alt="Як зараз" src="home-0-before.png">
+          <img class="after" id="imgAfter" alt="З варіантом" src="home-air.png">
+          <span class="line"></span><span class="knob">⇆</span>
+          <span class="lbl l">Як зараз</span><span class="lbl r" id="lblAfter">Варіант 1</span>
+          <input type="range" id="pos" min="0" max="100" value="50" aria-label="Повзунок порівняння: як зараз / з варіантом">
+        </div>
+      </div>
+
+      <div class="card" id="motion" hidden>
+        <h2>Плавні рухи — живе демо</h2>
+        <p>Натисніть кнопку в кожному полі: так з’являтиметься вікно. Те саме — для правої панелі, списків і зміни вкладок.</p>
+        <div class="motion">
+          <div><div class="stage now" id="stNow"><button class="btn" data-play="stNow">Відкрити вікно</button></div><div class="cap">Як зараз: поява зі збільшенням 95 → 100%, 200 мс</div></div>
+          <div><div class="stage new" id="stNew"><button class="btn" data-play="stNew">Відкрити вікно</button></div><div class="cap">Варіант: легкий підйом на 10px з розмиттям, 320 мс, плавне гальмування</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 id="infoTitle">1. Повітря й заголовки</h2>
+        <ul id="infoList"></ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const INFO = {
+    air: ['1. Повітря й заголовки', ['Назва розділу («Почнімо», «Сьогодні») — 22px замість 18', 'Між розділами сторінки — 32px замість 16', 'Назва вікна — 20px', 'Кольори, кнопки, розміри елементів — без змін']],
+    icons: ['2. Тонші значки', ['Товщина лінії всіх значків — 1,6 замість 2', 'Розміри значків ті самі', 'Найпомітніше в лівій панелі й на плитках']],
+    motion: ['3. Плавні рухи', ['Вікна, права панель, спливні списки — м’яка поява з легким підйомом', 'Тривалість 250–320 мс, без підстрибувань', 'Для людей із вимкненою анімацією в системі — без руху']],
+    soft: ['4. М’якша темна тема', ['Тло сторінки #121318 замість #0a0a0a, блоки й кнопки на тон світліші з тим самим відтінком', 'Зелений, червоний, жовтий — без змін', 'Світла тема — без змін', 'Міняє відтінки сірого в палітрі — потрібне ваше рішення']],
+    emphasis: ['5. Чіткіша ієрархія', ['Другорядний текст (підписи, описи, сірі значення) — трохи тихіший', 'Підсумкові суми («Разом», «До сплати») — щільніші й жирніші', 'Назви й дані — без змін']],
+    edge: ['6. Тонка кромка блоків', ['Блоки, плитки, таблиці й картки в темній темі — тонка світла лінія 1px по краю (прозорість 7%)', 'Ліва панель і кошик — така сама лінія збоку', 'Світла тема — без змін', 'Суперечить правилу DESIGN.md «блоки без рамок, лише тоном» — лише за вашим рішенням']],
+    all: ['Усе разом', ['Варіанти 1, 2, 4, 5 і 6 одночасно', 'Рух (3) — окремо, див. демо']],
+  }
+  let key = 'air', screen = 'home'
+  const $ = (id) => document.getElementById(id)
+  function render() {
+    const motion = key === 'motion'
+    $('shots').hidden = motion
+    $('motion').hidden = !motion
+    $('imgBefore').src = `${screen}-0-before.png`
+    if (!motion) $('imgAfter').src = `${screen}-${key}.png`
+    $('lblAfter').textContent = key === 'all' ? 'Усе разом' : `Варіант ${Object.keys(INFO).indexOf(key) + 1}`
+    const [title, items] = INFO[key]
+    $('infoTitle').textContent = title
+    $('infoList').innerHTML = items.map((t) => `<li>${t}</li>`).join('')
+    document.querySelectorAll('.opt').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === key)))
+    document.querySelectorAll('.pill').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === screen)))
+  }
+  document.querySelectorAll('.opt').forEach((b) => b.addEventListener('click', () => { key = b.dataset.k; render() }))
+  document.querySelectorAll('.pill').forEach((b) => b.addEventListener('click', () => { screen = b.dataset.s; render() }))
+  $('pos').addEventListener('input', (e) => $('cmp').style.setProperty('--pos', e.target.value + '%'))
+  document.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', () => {
+    const st = $(b.dataset.play)
+    st.querySelector('.win')?.remove()
+    const w = document.createElement('div')
+    w.className = 'win'
+    w.innerHTML = '<i></i><i></i><i style="width:70%"></i><i style="width:55%"></i>'
+    w.addEventListener('click', () => w.remove())
+    st.appendChild(w)
+    setTimeout(() => w.remove(), 1800)
+  }))
+  render()
+</script>

@@ -1,0 +1,491 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { FileText, Loader2, Printer, Undo2 } from 'lucide-react'
+
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { NotFound } from '@/components/not-found'
+import { PageHeader } from '@/components/page'
+import { PanelIconButton } from '@/components/panel-icon-button'
+import { dateFormat, timeFormat } from '@/components/store/receipt-details'
+import { ReceiptPreview, titleOf } from '@/components/store/receipt-dialog'
+import { SidePanel, StoreLayout } from '@/components/store/side-panel'
+import { SearchField } from '@/components/store/store-header'
+import { useNetwork } from '@/hooks/use-networks'
+import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
+import { formatUah } from '@/lib/currencies'
+import { useAuth } from '@/hooks/use-auth'
+import { can, canAny } from '@/lib/networks'
+import { RECEIPT_RULES } from '@/lib/rules'
+import { receiptPlace, unitOfStore } from '@/lib/prro'
+import { printDocument, receiptNoOf } from '@/lib/receipt-print'
+import { salePath, storePath } from '@/lib/routes'
+import { networkEvents, returnsByReceipt, returnState, shiftNumberOf, storeEvents } from '@/lib/shifts'
+import { smartMatch } from '@/lib/smart-search'
+import { cn } from '@/lib/utils'
+import { TABLE_FRAME } from '@/components/table-frame'
+import { Hint } from '@/components/ui/tooltip'
+import { EmptyTableRow } from '@/components/empty-state'
+import { ListBox } from '@/components/list-box'
+import { Pill, PillRow } from '@/components/pill'
+
+const EVENT_LABELS = {
+  open: 'Відкриття зміни',
+  receipt: 'Продаж',
+  return: 'Повернення',
+  close: 'Закриття зміни',
+}
+const SERVICE_LABELS = { in: 'Службове внесення', out: 'Службова видача' }
+const labelOf = (event) => (event.type === 'service' ? SERVICE_LABELS[event.op.type] : EVENT_LABELS[event.type])
+// інші слова, якими шукають подію («z-звіт», «видатковий», «чек»…)
+const EVENT_WORDS = {
+  open: 'зміна відкрито відкрити',
+  receipt: 'чек продаж продано',
+  return: 'чек повернення видатковий повернуто',
+  close: 'зміна закрито закрити z звіт z-звіт',
+  service: 'чек службовий службове внесення видача готівка',
+}
+const hasReceipt = (event) => event.type === 'receipt' || event.type === 'return'
+
+/** Період списку: «Сьогодні» за замовчуванням (рішення власника 2026-11-17). */
+const PERIODS = [
+  { value: 'today', label: 'Сьогодні' },
+  { value: 'yesterday', label: 'Вчора' },
+  { value: 'week', label: '7 днів' },
+  { value: 'month', label: '30 днів' },
+  { value: 'all', label: 'Усі' },
+]
+const KINDS = [
+  { value: 'all', label: 'Усі події' },
+  { value: 'sale', label: 'Продажі' },
+  { value: 'return', label: 'Повернення' },
+  { value: 'cash', label: 'Готівка' },
+  { value: 'card', label: 'Картка' },
+]
+function periodFrom(period) {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  if (period === 'today') return { from: d.getTime(), to: Infinity }
+  if (period === 'yesterday') return { from: d.getTime() - 86400000, to: d.getTime() }
+  if (period === 'week') return { from: d.getTime() - 6 * 86400000, to: Infinity }
+  if (period === 'month') return { from: d.getTime() - 29 * 86400000, to: Infinity }
+  return { from: -Infinity, to: Infinity }
+}
+/** Спосіб оплати чека словами (колонка «Оплата»). */
+function paymentOf(receipt) {
+  if (!receipt) return '—'
+  const cash = receipt.payments?.cash ?? (receipt.method === 'card' ? 0 : receipt.total)
+  const card = receipt.payments?.card ?? (receipt.method === 'card' ? receipt.total : 0)
+  if (cash > 0 && card > 0) return 'Змішана'
+  if (card > 0) return 'Картка'
+  if (cash > 0) return 'Готівка'
+  return receipt.method === 'bonus' ? 'Бонуси' : '—'
+}
+function Pills({ label, options, value, onChange }) {
+  return (
+    <PillRow label={label}>
+      {options.map((o) => (
+        <Pill key={o.value} selected={value === o.value} onClick={() => onChange(o.value)}>
+          {o.label}
+        </Pill>
+      ))}
+    </PillRow>
+  )
+}
+/** Що відкривається праворуч: чек (продаж, повернення), службовий чек або Z-звіт (закриття зміни). */
+const hasDocument = (event) => hasReceipt(event) || event.type === 'close' || event.type === 'service'
+const documentOf = (event) =>
+  event.type === 'close' ? { kind: 'z', shift: event.shift } : event.type === 'service' ? { kind: 'service', op: event.op } : { kind: 'receipt', receipt: event.receipt }
+/** Чек події (продаж, повернення, службовий) — для номера й пошуку. */
+const slipOf = (event) => event.receipt ?? event.op ?? null
+
+/**
+ * Хто саме провів подію (людина, а не касир ДПС): відкрив зміну / закрив (автоматично — «автоматично») / провів чек
+ * продажу (продавець) / оформив повернення / провів службовий чек. Старі записи без імені — касир зміни.
+ */
+function performerOf(event) {
+  const shift = event.shift
+  if (event.type === 'open') return shift.openedByName ?? shift.cashierName
+  if (event.type === 'close') return event.auto || shift.autoClosed ? 'автоматично' : shift.closedByName ?? shift.closedBy ?? shift.openedByName ?? shift.cashierName
+  if (event.type === 'return') return event.receipt.refundedBy ?? event.receipt.sellerName ?? shift.cashierName
+  if (event.type === 'service') return event.op.byName ?? shift.cashierName
+  return event.receipt?.sellerName ?? shift.cashierName
+}
+
+
+/**
+ * «Чеки» магазину: АБСОЛЮТНО всі чеки й події кас — відкриття зміни (без чека), продажі (чеки), повернення
+ * (видаткові чеки, сума з мінусом; і ті, що оформлені за чеками цього магазину в ІНШОМУ магазині мережі — з міткою
+ * магазину), службові внесення й видачі (службові чеки) і закриття зміни (Z-звіт), нові зверху.
+ * Зверху пошук (номер чека, ФН, касир, каса, подія, товар); вибору дати немає.
+ * Колонки: дата, час, подія, каса, «Від імені касира» (чий підпис КЕП), «Хто провів» (людина: відкрив / закрив зміну,
+ * продав, оформив повернення, провів службовий чек; автозакриття — «автоматично»), номер чека, сума.
+ * Натиснули на чек — праворуч сам чек (як надрукований); на закриття зміни — її Z-звіт;
+ * знизу кнопки-іконки праворуч: «Повернення» (лише чек продажу, ще не повернений повністю,
+ * правило «Оформлювати повернення» — вікно повернення одразу з цим чеком) → «Друкувати».
+ * Після повернення — вікно видаткового чека.
+ * Бачать: власник, учасники з налаштуваннями магазину і ті, хто працює тут на касі.
+ */
+export function ReceiptsPage() {
+  const { networkId, itemId } = useParams()
+  const network = useNetwork(networkId)
+  const store = network?.stores.find((s) => s.id === itemId)
+  const openShifts = useShifts()
+  const history = useShiftHistory()
+  const { currentUser } = useAuth()
+  const [query, setQuery] = useState('')
+  // період («Сьогодні» — за замовчуванням) і вид («Продажі», «Повернення», «Готівка», «Картка»)
+  const [period, setPeriod] = useState('today')
+  const [kind, setKind] = useState('all')
+  const navigate = useNavigate()
+  const [selectedId, setSelectedId] = useState(null)
+  const [printing, setPrinting] = useState(false)
+  const [printError, setPrintError] = useState('')
+
+  useEffect(() => {
+    if (store) document.title = `Чеки · ${store.name} — EBox`
+  }, [store])
+
+  // події всієї мережі: повернення — з будь-якого її магазину (кнопка «Повернення» на «Касі»)
+  const allEvents = useMemo(() => (network ? networkEvents(network.id, openShifts, history) : []), [network, openShifts, history])
+  const events = useMemo(() => {
+    if (!store) return []
+    const own = storeEvents(store.id, openShifts, history)
+    // службові чеки (внесення / видача готівки) — теж чеки каси
+    const service = [...Object.values(openShifts), ...history]
+      .filter((shift) => shift.storeId === store.id)
+      .flatMap((shift) => (shift.service ?? []).map((op) => ({ id: op.id, type: 'service', at: op.at, shift, op })))
+    // повернення чеків ЦЬОГО магазину, оформлені в іншому магазині мережі
+    const sales = new Set(own.filter((e) => e.type === 'receipt').map((e) => e.id))
+    const elsewhere = allEvents
+      .filter((e) => e.type === 'return' && e.shift.storeId !== store.id && sales.has(e.receipt.refundOf?.receiptId))
+      .map((e) => ({ ...e, elsewhere: network.stores.find((x) => x.id === e.shift.storeId)?.name ?? 'інший магазин' }))
+    return [...own, ...service, ...elsewhere].sort((a, b) => String(b.at).localeCompare(String(a.at)))
+  }, [network, store, openShifts, history, allEvents])
+  // позначки «повернено» рахуємо по всій мережі
+  const returns = useMemo(() => returnsByReceipt(allEvents), [allEvents])
+
+  if (!network || !store) return <NotFound title="Магазин не знайдено" />
+  if (!canAny(network, store.id, RECEIPT_RULES)) return <Navigate to={storePath(network.id, store.id)} replace />
+  // правила: усі чеки чи лише свої зміни; виручка (Z-звіти й підсумки); копії; повернення
+  const seeAll = can(network, store.id, 'reportsAll')
+  const seeRevenue = can(network, store.id, 'revenue')
+  const canReprint = can(network, store.id, 'reprint')
+  const visible = seeAll ? events : events.filter((event) => event.shift.openedBy === currentUser?.id)
+  // Z-звіт (підсумки зміни) — лише з правилом «Бачити виручку й підсумки змін»
+  const opensDoc = (event) => hasDocument(event) && (event.type !== 'close' || seeRevenue)
+
+  const registrarName = (registrarId, storeId = store.id) =>
+    unitOfStore(network, storeId)?.registrars.find((r) => r.id === registrarId)?.name ?? 'Каса'
+  // «Розумний» пошук (lib/smart-search.js): слова в будь-якому порядку — по всіх даних події
+  const trimmed = query.trim()
+  // пошук — по всіх часах; без пошуку — вибраний період
+  const range = periodFrom(trimmed ? 'all' : period)
+  const inKind = (event) => {
+    if (kind === 'all') return true
+    if (kind === 'sale') return event.type === 'receipt'
+    if (kind === 'return') return event.type === 'return'
+    const pay = hasReceipt(event) ? paymentOf(event.receipt) : null
+    return kind === 'cash' ? pay === 'Готівка' || pay === 'Змішана' : pay === 'Картка' || pay === 'Змішана'
+  }
+  const scoped = visible.filter((event) => {
+    const t = new Date(event.at).getTime()
+    return t >= range.from && t < range.to && inKind(event)
+  })
+  // підсумок вибраного: продажі (кількість і сума), повернення, готівкою й карткою (лише з правилом «Бачити виручку»)
+  const summary = scoped.reduce(
+    (acc, e) => {
+      if (!hasReceipt(e)) return acc
+      const sign = e.type === 'return' ? -1 : 1
+      if (sign > 0) {
+        acc.sales += e.receipt.total
+        acc.count += 1
+      } else acc.returns += e.receipt.total
+      const cash = e.receipt.payments?.cash ?? (e.receipt.method === 'card' ? 0 : e.receipt.total)
+      const card = e.receipt.payments?.card ?? (e.receipt.method === 'card' ? e.receipt.total : 0)
+      acc.cash += sign * cash
+      acc.card += sign * card
+      return acc
+    },
+    { sales: 0, count: 0, returns: 0, cash: 0, card: 0 }
+  )
+  const shown = trimmed
+    ? scoped.filter((event) => {
+        const receipt = event.receipt
+        const slip = slipOf(event)
+        const total = receipt?.total ?? event.op?.amount
+        return smartMatch(trimmed, [
+          labelOf(event),
+          EVENT_WORDS[event.type],
+          event.elsewhere,
+          slip?.number,
+          slip?.fiscalNumber,
+          slip?.localNumber,
+          slip?.controlNumber,
+          receipt?.refundOf?.fiscalNumber,
+          receipt?.refundOf?.number,
+          shiftNumberOf(event.shift),
+          event.shift.number,
+          event.type === 'close' ? event.shift.fiscal?.zFiscalNumber : null,
+          slip?.cashierName ?? event.shift.cashierName,
+          receipt?.sellerName,
+          performerOf(event),
+          registrarName(event.shift.registrarId, event.shift.storeId),
+          (receipt?.lines ?? []).map((line) => [line.name, line.sku, line.code]),
+          receipt?.customer?.name,
+          receipt?.customer?.phone,
+          total != null ? [String(total), Number(total).toFixed(2), Number(total).toFixed(2).replace('.', ',')] : null,
+          receipt?.payments?.cash > 0 ? 'готівка' : null,
+          receipt?.payments?.card > 0 ? 'картка безготівкова' : null,
+          slip?.offline ? 'офлайн' : null,
+          event.at ? dateFormat.format(new Date(event.at)) : null,
+        ])
+      })
+    : scoped
+  const selected = visible.find((e) => e.id === selectedId && opensDoc(e))
+  // «Повернути» з чека продажу (не поверненого повністю, правило «Оформлювати повернення») — на «Касу» з вікном повернення
+  const canReturn =
+    selected?.type === 'receipt' &&
+    can(network, store.id, 'refund') &&
+    can(network, store.id, 'sell') &&
+    returnState(selected.receipt, returns.get(selected.id)?.quantities) !== 'full'
+  const selectedReturns = selected?.type === 'receipt' ? returns.get(selected.id) : null
+  const doc = selected ? documentOf(selected) : null
+  const place = selected ? receiptPlace(network, selected.shift.storeId, selected.shift.registrarId) : null
+
+  const print = async () => {
+    setPrinting(true)
+    setPrintError('')
+    try {
+      await printDocument(doc, place)
+    } catch (err) {
+      setPrintError(err?.message || 'Не вдалося надрукувати. Перевірте принтер.')
+    } finally {
+      setPrinting(false)
+    }
+  }
+
+  return (
+    <StoreLayout
+      hasPanel={Boolean(selected)}
+      panel={
+        <SidePanel
+          open={Boolean(selected)}
+          onOpenChange={(open) => !open && setSelectedId(null)}
+          title={doc ? titleOf(doc) : ''}
+          footer={
+            selected &&
+            (canReprint || canReturn) && (
+              // кнопки-іконки праворуч: «Повернути» (відкриває «Касу» з вікном повернення цього чека) → «Друкувати»
+              <div className="flex justify-end gap-4">
+                {canReturn && (
+                  <PanelIconButton label="Повернути" icon={Undo2} onClick={() => navigate(`${salePath(network.id, store.id)}?return=${selected.id}`)} />
+                )}
+                {canReprint && <PanelIconButton label="Друкувати" icon={Printer} variant="default" busy={printing} onClick={print} />}
+              </div>
+            )
+          }
+        >
+          {selected && (
+            <>
+              {printError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {printError}
+                </p>
+              )}
+              {/* сам чек / Z-звіт — так, як його надруковано; натиснули — на весь екран (знизу праворуч — дії) */}
+              <ReceiptPreview
+                key={selected.id}
+                doc={doc}
+                place={place}
+                actions={
+                  canReprint && (
+                    <>
+                      {canReprint && (
+                        <Hint label="Друкувати">
+                <Button type="button" disabled={printing} onClick={print}>
+                          {printing ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
+                          Друкувати
+                        </Button>
+                </Hint>
+                      )}
+                    </>
+                  )
+                }
+              />
+              {selectedReturns && (
+                // повернення за цим чеком: натиснули — відкрився видатковий чек
+                <section className="flex flex-col gap-2">
+                  <h3 className="text-sm font-medium">Повернення</h3>
+                  <ListBox as="ul">
+                    {selectedReturns.receipts.map((r) => (
+                      <li key={r.id}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedId(r.id)}
+                          className="flex min-h-12 w-full items-center justify-between gap-4 px-4 py-2 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                        >
+                          <span>
+                            №{receiptNoOf(r)} · {dateFormat.format(new Date(r.createdAt))},{' '}
+                            {timeFormat.format(new Date(r.createdAt))}
+                          </span>
+                          <span className="font-medium text-destructive tabular-nums">
+                            −{formatUah(r.total)}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ListBox>
+                </section>
+              )}
+            </>
+          )}
+        </SidePanel>
+      }
+    >
+      <PageHeader title="Чеки" description={store.name} />
+      {/* Пошук (по всіх часах) → період «пігулками» → вид; під ними — підсумок вибраного; 16px */}
+      <div className="flex flex-wrap items-center gap-4">
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          placeholder="Номер чека, касир, каса або товар"
+          label="Пошук у звітах"
+          className="flex min-w-64 flex-1 items-center gap-2"
+        />
+        {!trimmed && <Pills label="Період" options={PERIODS} value={period} onChange={setPeriod} />}
+      </div>
+      <Pills label="Вид" options={KINDS} value={kind} onChange={setKind} />
+      {seeRevenue && summary.count + (summary.returns > 0 ? 1 : 0) > 0 && (
+        <p className="text-sm text-muted-foreground tabular-nums">
+          <span className="font-medium text-foreground">Продажі {formatUah(summary.sales)}</span> · {summary.count} чек.
+          {summary.returns > 0 && <> · повернення −{formatUah(summary.returns)}</>}
+          {' · '}готівка {formatUah(Math.round(summary.cash * 100) / 100)} · картка {formatUah(Math.round(summary.card * 100) / 100)}
+        </p>
+      )}
+      <p role="status" className="sr-only">
+        {trimmed ? `Знайдено подій: ${shown.length}` : ''}
+      </p>
+
+      <div className={TABLE_FRAME}>
+        <Table className="[&_td]:px-4 [&_th]:px-4">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Дата</TableHead>
+              <TableHead>Час</TableHead>
+              <TableHead>Подія</TableHead>
+              <TableHead>Каса</TableHead>
+              <TableHead>Від імені касира</TableHead>
+              <TableHead>Хто провів</TableHead>
+              <TableHead>Номер чека</TableHead>
+              <TableHead>Оплата</TableHead>
+              <TableHead className="text-right">Сума</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {shown.length === 0 ? (
+              <EmptyTableRow
+                colSpan={9}
+                icon={FileText}
+                title={visible.length === 0 ? 'Подій поки немає' : trimmed ? 'Нічого не знайдено' : 'За цей період подій немає'}
+              />
+            ) : (
+              shown.map((event) => {
+                const isReceipt = hasReceipt(event)
+                // службовий чек (внесення / видача готівки)
+                const isService = event.type === 'service'
+                const slip = slipOf(event)
+                // чек і закриття зміни (Z-звіт) відкриваються праворуч
+                const opens = opensDoc(event)
+                const state =
+                  event.type === 'receipt' ? returnState(event.receipt, returns.get(event.id)?.quantities) : null
+                const selectedRow = event.id === selected?.id
+                return (
+                  <TableRow
+                    key={event.id}
+                    tabIndex={opens ? 0 : undefined}
+                    aria-label={
+                      slip
+                        ? `${isService ? labelOf(event) : 'Чек'} №${receiptNoOf(slip)} — показати`
+                        : opens
+                          ? `Z-звіт зміни №${shiftNumberOf(event.shift)} — показати`
+                          : undefined
+                    }
+                    data-state={selectedRow ? 'selected' : undefined}
+                    onClick={opens ? () => setSelectedId(event.id) : undefined}
+                    onKeyDown={
+                      opens
+                        ? (e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              setSelectedId(event.id)
+                            }
+                          }
+                        : undefined
+                    }
+                    className={cn(
+                      opens
+                        ? 'cursor-pointer outline-none focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+                        : 'text-muted-foreground'
+                    )}
+                  >
+                    <TableCell className="tabular-nums">{dateFormat.format(new Date(event.at))}</TableCell>
+                    <TableCell className="tabular-nums">{timeFormat.format(new Date(event.at))}</TableCell>
+                    <TableCell className="whitespace-normal">
+                      {/* подія → позначки (тестовий, автоматично, до чека, повернено), 8px */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={cn(opens && 'font-medium text-foreground')}>
+                          {labelOf(event)}
+                          {!slip && ` №${shiftNumberOf(event.shift)}`}
+                        </span>
+                        {event.type === 'close' && event.auto && <Badge variant="outline">автоматично</Badge>}
+                        {slip && slip.mode !== 'production' && (
+                          <Badge variant="outline">тестовий</Badge>
+                        )}
+                        {event.elsewhere && <Badge variant="secondary">{event.elsewhere}</Badge>}
+                        {event.type === 'return' && event.receipt.refundOf && (
+                          <Badge variant="outline">до чека №{event.receipt.refundOf.fiscalNumber || event.receipt.refundOf.number}</Badge>
+                        )}
+                        {state && (
+                          <Badge variant={state === 'full' ? 'secondary' : 'outline'}>
+                            {state === 'full' ? 'повернено' : 'частково повернено'}
+                          </Badge>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell>{registrarName(event.shift.registrarId, event.shift.storeId)}</TableCell>
+                    <TableCell>{slip?.cashierName ?? event.shift.cashierName}</TableCell>
+                    <TableCell>{performerOf(event)}</TableCell>
+                    <TableCell className="font-mono tabular-nums">
+                      {slip ? receiptNoOf(slip) : '—'}
+                    </TableCell>
+                    <TableCell>{isReceipt ? paymentOf(event.receipt) : '—'}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {event.type === 'return'
+                        ? `−${formatUah(event.receipt.total)}`
+                        : isService
+                        ? `${event.op.type === 'out' ? '−' : ''}${formatUah(event.op.amount)}`
+                        : isReceipt
+                        ? formatUah(event.receipt.total)
+                        : event.type === 'close' && seeRevenue
+                          ? formatUah(event.totals.total)
+                          : '—'}
+                    </TableCell>
+                  </TableRow>
+                )
+              })
+            )}
+          </TableBody>
+        </Table>
+      </div>
+    </StoreLayout>
+  )
+}

@@ -1,0 +1,509 @@
+/**
+ * Товари ↔ Excel (SheetJS, бібліотека вантажиться лише при натисканні — окремий шматок програми).
+ *
+ * Вивантаження (.xlsx), аркуш «Товари», стовпці:
+ *   ID · Артикул · Код товару · Назва · Одиниця · Ціна закупівлі · Валюта закупівлі ·
+ *   Ціна продажу · Валюта продажу · Кількість (тут) · Мінімальний залишок (тут)
+ * Без правила «Бачити ціну закупівлі» — без двох стовпців закупівлі. Валюта — код (UAH, USD…),
+ * одиниця — коротко (шт, кг…). Є фото хоч в одного товару — архів .zip: таблиця + папка «Фото»
+ * (файли «<артикул>.jpg», «<артикул>-2.jpg»…; головне — перше), у таблиці стовпець «Фото» з назвами файлів.
+ *
+ * Завантаження (.xlsx, .xls, .csv, .zip; можна вибрати таблицю разом із фото): перший аркуш, перший рядок —
+ * назви стовпців (порядок і регістр не важливі; зайві стовпці пропускаються; ID можна не заповнювати).
+ * Товар знаходимо за ID → артикулом → кодом; немає — новий. Немає стовпця — це поле не змінюємо.
+ * Фото товару (рішення власника 2026-11-18 — одразу з фото, а не вручную під кожен товар):
+ *   стовпець «Фото» — назви файлів (з .zip або вибраних разом із таблицею) чи посилання http(s), через «;»;
+ *   без стовпця — файли, названі артикулом або кодом («4820…17.jpg», «4820…17-2.jpg», «4820…17 (2).jpg»).
+ *   Лише фото без таблиці — фото до наявних товарів за артикулом / кодом.
+ */
+import { BASE_CURRENCY, catalogCurrency } from '@/lib/currencies'
+import { canNetwork } from '@/lib/networks'
+import { stockAt, minStockAt, UNITS } from '@/lib/products'
+import { parseVat, vatKey } from '@/lib/vat'
+import { ensureGroupPath, groupPath, groupsOf } from '@/lib/discounts'
+import { MAX_PRODUCT_PHOTOS } from '@/lib/products'
+import { photoBlob } from '@/lib/photos'
+import { makeZip, readZip } from '@/lib/zip'
+
+const loadXlsx = () => import('xlsx')
+
+/** Стовпці файлу: key — поле, header — назва в першому рядку, aliases — інші назви при завантаженні. */
+const COLUMNS = [
+  { key: 'id', header: 'ID', aliases: ['id товару'] },
+  { key: 'sku', header: 'Артикул', aliases: ['sku', 'артикул товару'] },
+  { key: 'code', header: 'Код товару', aliases: ['код', 'штрихкод', 'barcode', 'code'] },
+  { key: 'name', header: 'Назва', aliases: ['назва товару', 'name', 'найменування'] },
+  // шлях групи «Напої / Пиво» (lib/discounts); яких груп немає — створюються
+  { key: 'group', header: 'Група', aliases: ['група товарів', 'групи', 'категорія', 'category', 'group'] },
+  { key: 'unit', header: 'Одиниця', aliases: ['одиниця виміру', 'од.', 'unit'] },
+  { key: 'purchasePrice', header: 'Ціна закупівлі', aliases: ['закупівля', 'собівартість', 'purchase price'], purchase: true },
+  { key: 'purchaseCurrency', header: 'Валюта закупівлі', aliases: ['purchase currency'], purchase: true },
+  { key: 'salePrice', header: 'Ціна продажу', aliases: ['ціна', 'price', 'sale price'] },
+  { key: 'saleCurrency', header: 'Валюта продажу', aliases: ['валюта', 'currency', 'sale currency'] },
+  { key: 'quantity', header: 'Кількість', aliases: ['кількість (тут)', 'залишок', 'quantity', 'qty'] },
+  { key: 'minStock', header: 'Мінімальний залишок', aliases: ['мінімальний залишок (тут)', 'мін. залишок', 'min stock'] },
+  // лише для мережі-платника ПДВ (lib/vat.js): 20, 7, 14, 0 або «Без ПДВ»
+  { key: 'vat', header: 'Ставка ПДВ', aliases: ['пдв', 'ставка пдв, %', 'пдв, %', 'vat'], vat: true },
+  // назви файлів фото (з .zip) або посилання, через «;» — головне перше
+  { key: 'photos', header: 'Фото', aliases: ['фото товару', 'зображення', 'картинка', 'картинки', 'image', 'images', 'photo', 'photos', 'picture'], photo: true },
+]
+
+const norm = (text) => String(text ?? '').trim().toLocaleLowerCase('uk').replace(/\s+/g, ' ')
+const headerKey = new Map(COLUMNS.flatMap((c) => [[norm(c.header), c.key], ...c.aliases.map((a) => [norm(a), c.key])]))
+
+const fileDate = () => {
+  const d = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+const safe = (text) => String(text).replace(/[\\/:*?"<>|]+/g, ' ').trim()
+
+const fileStem = (text) => safe(text).replace(/s+/g, ' ').slice(0, 60).trim()
+
+function download(blob, name) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+/**
+ * Вивантажити товари точки (файл зберігається одразу): без фото — .xlsx; з фото — .zip (таблиця + «Фото/»).
+ * → { count, photos, missing } (missing — фото, яких немає ні на пристрої, ні на сервері / немає зв’язку)
+ */
+export async function exportProductsXlsx({ network, store, products, showPurchase, vatPayer = false }) {
+  const XLSX = await loadXlsx()
+  const groups = groupsOf(network)
+  const withPhotos = products.some((p) => p.photos?.length)
+  const columns = COLUMNS.filter((c) => (showPurchase || !c.purchase) && (vatPayer || !c.vat) && (withPhotos || !c.photo))
+  // назви файлів фото: «<артикул | код | назва>.jpg», далі «-2», «-3»…; головне фото — перше
+  const photoFiles = new Map()
+  if (withPhotos) {
+    const used = new Set()
+    for (const p of products) {
+      if (!p.photos?.length) continue
+      let stem = fileStem(p.sku || p.code || p.name) || p.id
+      if (used.has(stem.toLowerCase())) stem = `${stem}-${String(p.id).slice(-6)}`
+      used.add(stem.toLowerCase())
+      const main = Math.min(p.mainPhoto ?? 0, p.photos.length - 1)
+      const ordered = [p.photos[main], ...p.photos.filter((_, i) => i !== main)]
+      photoFiles.set(p.id, ordered.map((ref, i) => ({ ref, name: `${stem}${i ? `-${i + 1}` : ''}.jpg` })))
+    }
+  }
+  const value = (p, key) => {
+    switch (key) {
+      case 'unit':
+        return UNITS[p.unit]?.short ?? p.unit
+      case 'purchasePrice':
+      case 'salePrice':
+        return Number(p[key] ?? 0)
+      case 'purchaseCurrency':
+      case 'saleCurrency':
+        return p[key] || BASE_CURRENCY
+      case 'quantity':
+        return stockAt(p, store.id)
+      case 'minStock':
+        return minStockAt(p, store.id) || ''
+      case 'vat':
+        return vatKey(p.vat) === 'free' ? 'Без ПДВ' : Number(vatKey(p.vat))
+      case 'group':
+        return groupPath(groups, p.groupId)
+      case 'photos':
+        return (photoFiles.get(p.id) ?? []).map((f) => f.name).join('; ')
+      default:
+        return p[key] ?? ''
+    }
+  }
+  const rows = [columns.map((c) => c.header), ...products.map((p) => columns.map((c) => value(p, c.key)))]
+  const sheet = XLSX.utils.aoa_to_sheet(rows)
+  // ширина стовпців — за найдовшим значенням (не менше назви)
+  sheet['!cols'] = columns.map((_, i) => ({
+    wch: Math.min(60, Math.max(8, ...rows.map((r) => String(r[i] ?? '').length + 2))),
+  }))
+  sheet['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length - 1, c: columns.length - 1 } }) }
+  const book = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(book, sheet, 'Товари')
+  const title = `Товари — ${safe(store.name)} — ${fileDate()}`
+  if (!withPhotos) {
+    XLSX.writeFile(book, `${title}.xlsx`, { compression: true })
+    return { count: products.length, photos: 0, missing: 0 }
+  }
+  const files = [{ name: `${title}.xlsx`, data: new Uint8Array(XLSX.write(book, { type: 'array', bookType: 'xlsx', compression: true })) }]
+  let missing = 0
+  for (const list of photoFiles.values()) {
+    for (const { ref, name } of list) {
+      const blob = await photoBlob(ref)
+      if (blob) files.push({ name: `Фото/${name}`, data: new Uint8Array(await blob.arrayBuffer()) })
+      else missing++
+    }
+  }
+  download(makeZip(files), `${title}.zip`)
+  return { count: products.length, photos: files.length - 1, missing }
+}
+
+/**
+ * Шаблон для заповнення: ті самі стовпці, що й у вивантаженні (без ID), і один рядок-приклад.
+ */
+export async function exportTemplateXlsx({ network, showPurchase, vatPayer = false }) {
+  const XLSX = await loadXlsx()
+  const columns = COLUMNS.filter((c) => c.key !== 'id' && (showPurchase || !c.purchase) && (vatPayer || !c.vat))
+  const sample = {
+    sku: '4820000000017',
+    code: '',
+    name: 'Молоко 2,5% 900 г',
+    group: groupsOf(network)[0]?.name ?? 'Молочне',
+    unit: 'шт',
+    purchasePrice: 35,
+    purchaseCurrency: BASE_CURRENCY,
+    salePrice: 46,
+    saleCurrency: BASE_CURRENCY,
+    quantity: 20,
+    minStock: 5,
+    vat: 20,
+    photos: '4820000000017.jpg',
+  }
+  const rows = [columns.map((c) => c.header), columns.map((c) => sample[c.key] ?? '')]
+  const sheet = XLSX.utils.aoa_to_sheet(rows)
+  sheet['!cols'] = columns.map((c) => ({ wch: Math.max(12, c.header.length + 2, String(sample[c.key] ?? '').length + 2) }))
+  const book = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(book, sheet, 'Товари')
+  XLSX.writeFile(book, 'Шаблон товарів EBox.xlsx', { compression: true })
+}
+
+const unitKey = (raw) => {
+  const text = norm(raw)
+  if (!text) return null
+  for (const [key, unit] of Object.entries(UNITS)) {
+    if (text === key || text === norm(unit.short) || text === norm(unit.label) || text === norm(unit.short) + '.') return key
+  }
+  return undefined
+}
+
+// знаки поширених валют → код
+const SIGNS = { $: 'USD', '€': 'EUR', '£': 'GBP', 'ZŁ': 'PLN', '¥': 'JPY', '₿': 'BTC' }
+
+/**
+ * Валюта з клітинки → { code, add }: є в мережі — її код; немає, але є в списку валют (USD, EUR, BTC…) —
+ * код і add: true (додамо в «Валюти» мережі з офіційним курсом). Невідома — undefined; порожньо — null.
+ */
+const currencyCode = (raw, network) => {
+  const text = String(raw ?? '').trim()
+  if (!text) return null
+  const upper = text.toUpperCase()
+  if (['UAH', 'ГРН', '₴', 'ГРН.'].includes(upper)) return { code: BASE_CURRENCY, add: false }
+  const found = (network.currencies ?? []).find((c) => c.code.toUpperCase() === upper || c.symbol === text)
+  if (found) return { code: found.code, add: false }
+  const code = SIGNS[upper] ?? upper
+  return catalogCurrency(code) ? { code, add: true } : undefined
+}
+
+const numberText = (raw) => {
+  if (raw === null || raw === undefined) return ''
+  if (typeof raw === 'number') return String(raw)
+  return String(raw).trim().replace(/\s/g, '').replace(/[₴$€]|грн\.?/gi, '')
+}
+const isNumber = (text) => text === '' || /^\d+([.,]\d+)?$/.test(text)
+
+/* ---------- фото під час завантаження ---------- */
+
+const TABLE_RE = /\.(xlsx|xls|csv)$/i
+const IMAGE_RE = /\.(jpe?g|png|webp|gif)$/i
+const IMAGE_MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' }
+const baseName = (path) => String(path).split(/[\\/]/).pop()
+const stemOf = (name) => name.replace(/\.[^.]+$/, '')
+const isUrl = (text) => /^https?:\/\//i.test(text)
+
+/**
+ * Вибрані файли → { table: File | null, images: Map(назва файлу → { name, load }) }.
+ * .zip розпаковується (фото — лише коли знадобляться); службові файли (__MACOSX, «~$…») пропускаються.
+ */
+async function collectFiles(files) {
+  let table = null
+  const images = new Map()
+  const addImage = (name, load) => {
+    const key = norm(name)
+    if (!images.has(key)) images.set(key, { name, load })
+  }
+  for (const file of files) {
+    if (/\.zip$/i.test(file.name)) {
+      for (const entry of readZip(await file.arrayBuffer())) {
+        const name = baseName(entry.name)
+        if (!name || name.startsWith('.') || name.startsWith('~$') || entry.name.includes('__MACOSX')) continue
+        if (TABLE_RE.test(name)) {
+          if (!table) table = new File([await entry.bytes()], name)
+        } else if (IMAGE_RE.test(name)) {
+          const type = IMAGE_MIME[name.split('.').pop().toLowerCase()]
+          addImage(name, async () => new File([await entry.bytes()], name, { type }))
+        }
+      }
+    } else if (TABLE_RE.test(file.name)) {
+      if (!table) table = file
+    } else if (IMAGE_RE.test(file.name) || file.type.startsWith('image/')) {
+      addImage(file.name, async () => file)
+    }
+  }
+  return { table, images }
+}
+
+/** Фото, названі артикулом / кодом: «K.jpg», «K-2.jpg», «K_2.jpg», «K (2).jpg» → [{ name, load }] (головне перше). */
+function photosByKey(images, keys) {
+  if (!images.size) return []
+  const byStem = new Map()
+  for (const image of images.values()) {
+    const stem = norm(stemOf(image.name))
+    if (!byStem.has(stem)) byStem.set(stem, image)
+  }
+  for (const raw of keys) {
+    const key = norm(raw)
+    if (!key) continue
+    const found = []
+    if (byStem.has(key)) found.push(byStem.get(key))
+    for (let n = 1; n <= MAX_PRODUCT_PHOTOS + 1 && found.length < MAX_PRODUCT_PHOTOS; n++) {
+      const image = byStem.get(`${key}-${n}`) ?? byStem.get(`${key}_${n}`) ?? byStem.get(`${key} (${n})`)
+      if (image && !found.includes(image)) found.push(image)
+    }
+    if (found.length) return found
+  }
+  return []
+}
+
+/** Клітинка «Фото» → { sources, missing }: назви файлів (з розширенням чи без) або посилання, через «;» / новий рядок / кому. */
+function photosFromCell(text, images) {
+  const tokens = String(text)
+    .split(/[;\n]+/)
+    .flatMap((part) => (isUrl(part.trim()) ? [part] : part.split(',')))
+    .map((t) => t.trim())
+    .filter(Boolean)
+  const sources = []
+  const missing = []
+  for (const token of tokens) {
+    if (isUrl(token)) {
+      sources.push({ url: token, name: token })
+      continue
+    }
+    const key = norm(baseName(token))
+    const image = images.get(key) ?? ['jpg', 'jpeg', 'png', 'webp'].map((ext) => images.get(`${key}.${ext}`)).find(Boolean)
+    if (image) sources.push(image)
+    else missing.push(token)
+  }
+  return { sources: sources.slice(0, MAX_PRODUCT_PHOTOS), missing }
+}
+
+/**
+ * Прочитати вибрані файли (таблиця .xlsx / .xls / .csv, архів .zip, фото) →
+ *   { items, errors, warnings, total, newCurrencies, photoCount, tableName, photosOnly? }:
+ *   items    — [{ row, id?, card, quantity?, minStock?, action: 'add' | 'update', name, photoSources? }]
+ *   errors   — [{ row, message }] (рядки з помилкою не завантажуються)
+ *   warnings — [текст] (фото не знайдено — товар завантажиться без нових фото)
+ */
+export async function parseProductsFiles(files, ctx) {
+  const { table, images } = await collectFiles(files)
+  if (!table) {
+    if (!images.size) throw new Error('Не знайдено таблиці (.xlsx, .xls, .csv) чи фото')
+    return photosOnly(images, ctx)
+  }
+  const parsed = await parseProductsFile(table, ctx, images)
+  return { ...parsed, tableName: table.name }
+}
+
+/** Лише фото, без таблиці: до наявних товарів мережі за артикулом / кодом. */
+function photosOnly(images, { network, products }) {
+  const items = []
+  const used = new Set()
+  products
+    .filter((p) => p.networkId === network.id)
+    .forEach((p, index) => {
+      const sources = photosByKey(images, [p.sku, p.code])
+      if (!sources.length) return
+      sources.forEach((s) => used.add(s))
+      items.push({
+        row: index + 1,
+        id: p.id,
+        name: p.name,
+        action: 'update',
+        card: {
+          name: p.name,
+          sku: p.sku ?? '',
+          code: p.code ?? '',
+          unit: p.unit,
+          purchaseCurrency: p.purchaseCurrency,
+          salePrice: String(p.salePrice ?? ''),
+          saleCurrency: p.saleCurrency,
+        },
+        photoSources: sources,
+      })
+    })
+  const unused = [...images.values()].filter((i) => !used.has(i)).map((i) => i.name)
+  return {
+    items,
+    errors: [],
+    warnings: unused.length
+      ? [`Не знайшли товару з таким артикулом чи кодом для ${unused.length} фото: ${unused.slice(0, 10).join(', ')}${unused.length > 10 ? '…' : ''}`]
+      : [],
+    total: images.size,
+    newCurrencies: [],
+    photoCount: items.reduce((sum, i) => sum + i.photoSources.length, 0),
+    photosOnly: true,
+  }
+}
+
+/** .csv → текст: UTF-8 (з позначкою чи без) або Windows-1251 (старий Excel); кирилиця не ламається. */
+async function csvText(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^﻿/, '')
+  } catch {
+    return new TextDecoder('windows-1251').decode(bytes)
+  }
+}
+
+async function parseProductsFile(file, { network, products, showPurchase }, images = new Map()) {
+  const XLSX = await loadXlsx()
+  const book = /\.csv$/i.test(file.name)
+    ? XLSX.read(await csvText(file), { type: 'string' })
+    : XLSX.read(await file.arrayBuffer(), { type: 'array' })
+  const sheet = book.Sheets[book.SheetNames[0]]
+  if (!sheet) throw new Error('У файлі немає аркушів')
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true, blankrows: false })
+  if (rows.length === 0) throw new Error('Файл порожній')
+  const header = rows[0].map((h) => headerKey.get(norm(h)) ?? null)
+  if (!header.includes('name') && !header.includes('id') && !header.includes('sku') && !header.includes('code')) {
+    throw new Error('Не знайдено стовпців «Назва», «Артикул», «Код товару» або «ID» у першому рядку')
+  }
+  const has = (key) => header.includes(key) && (showPurchase || !COLUMNS.find((c) => c.key === key)?.purchase)
+
+  const inNetwork = products.filter((p) => p.networkId === network.id)
+  const lower = (t) => norm(t)
+  const items = []
+  const errors = []
+  const warnings = []
+  // валюти зі списку, яких ще немає в мережі — додамо перед товарами
+  const newCurrencies = new Set()
+  const mayAddCurrency = canNetwork(network, 'currencies')
+  // групи: нових (яких немає в мережі) — лише з правом «Групи товарів і знижки»
+  const mayAddGroups = canNetwork(network, 'productGroups')
+  const groups = groupsOf(network)
+
+  rows.slice(1).forEach((cells, index) => {
+    const row = index + 2 // номер рядка як в Excel
+    const get = (key) => {
+      const i = header.indexOf(key)
+      return i === -1 ? undefined : cells[i]
+    }
+    if (cells.every((c) => String(c ?? '').trim() === '')) return
+    const problems = []
+    const id = String(get('id') ?? '').trim() || null
+    const sku = String(get('sku') ?? '').trim()
+    const code = String(get('code') ?? '').trim()
+    const current =
+      (id && inNetwork.find((p) => p.id === id)) ||
+      (sku && inNetwork.find((p) => lower(p.sku) === lower(sku))) ||
+      (code && inNetwork.find((p) => lower(p.code) === lower(code))) ||
+      null
+    // ID не з EBox (файл з іншої програми, «1», «2»…) — не заважає: шукаємо за артикулом / кодом,
+    // не знайшли — новий товар
+
+    const name = has('name') ? String(get('name') ?? '').trim() : (current?.name ?? '')
+    if (!name) problems.push('немає назви')
+
+    let unit = current?.unit ?? 'pcs'
+    if (has('unit')) {
+      const key = unitKey(get('unit'))
+      if (key === undefined) problems.push(`невідома одиниця «${get('unit')}» (можна: ${Object.values(UNITS).map((u) => u.short).join(', ')})`)
+      else if (key) unit = key
+    }
+
+    const money = (key) => {
+      if (!has(key)) return undefined
+      const text = numberText(get(key))
+      if (!isNumber(text)) problems.push(`«${COLUMNS.find((c) => c.key === key).header}»: не число («${get(key)}»)`)
+      return text
+    }
+    const currency = (key, fallback) => {
+      if (!has(key)) return fallback
+      const found = currencyCode(get(key), network)
+      if (found === undefined) {
+        problems.push(`невідома валюта «${get(key)}» — такої немає в списку валют`)
+        return fallback || BASE_CURRENCY
+      }
+      if (found?.add) {
+        // немає в мережі — додамо сама (потрібне право «Валюти»)
+        if (!mayAddCurrency) problems.push(`валюти ${found.code} немає в мережі, а додавати валюти ви не можете`)
+        else newCurrencies.add(found.code)
+      }
+      return found?.code || fallback || BASE_CURRENCY
+    }
+    const purchasePrice = money('purchasePrice')
+    const salePrice = money('salePrice')
+    // валюти — ДО перевірки помилок (невідома валюта — помилка рядка, а не тихо гривня)
+    const purchaseCurrency = currency('purchaseCurrency', current?.purchaseCurrency)
+    const saleCurrency = currency('saleCurrency', current?.saleCurrency)
+    const quantity = has('quantity') ? numberText(get('quantity')) : undefined
+    if (quantity !== undefined && !isNumber(quantity)) problems.push(`«Кількість»: не число («${get('quantity')}»)`)
+    const minStock = has('minStock') ? numberText(get('minStock')) : undefined
+    if (minStock !== undefined && !isNumber(minStock)) problems.push(`«Мінімальний залишок»: не число («${get('minStock')}»)`)
+    let vat
+    if (has('vat') && String(get('vat') ?? '').trim() !== '') {
+      vat = parseVat(get('vat'))
+      if (!vat) problems.push(`«Ставка ПДВ»: невідома ставка «${get('vat')}» (можна: 20, 7, 14, 0, Без ПДВ)`)
+    }
+
+    // група: порожня клітинка — без групи; немає стовпця — як була
+    const groupText = has('group') ? String(get('group') ?? '').trim() : undefined
+    if (groupText && !mayAddGroups && ensureGroupPath(groups, groupText).created > 0) {
+      problems.push(`групи «${groupText}» немає, а створювати групи ви не можете`)
+    }
+
+    if (problems.length) {
+      errors.push({ row, message: [...new Set(problems)].join('; ') })
+      return
+    }
+
+    // фото: стовпець «Фото» (файли / посилання); порожньо чи немає стовпця — файли, названі артикулом або кодом
+    const photoCell = header.includes('photos') ? String(get('photos') ?? '').trim() : ''
+    let photoSources = []
+    if (photoCell) {
+      const { sources, missing } = photosFromCell(photoCell, images)
+      photoSources = sources
+      if (missing.length) warnings.push(`Рядок ${row}: немає файлу фото ${missing.map((m) => `«${m}»`).join(', ')}`)
+    } else {
+      photoSources = photosByKey(images, [sku, code, current?.sku, current?.code])
+    }
+    items.push({
+      row,
+      id: current?.id ?? null,
+      name,
+      action: current ? 'update' : 'add',
+      card: {
+        name,
+        sku: has('sku') ? sku : (current?.sku ?? ''),
+        code: has('code') ? code : (current?.code ?? ''),
+        unit,
+        purchasePrice: purchasePrice ?? (current ? undefined : ''),
+        purchaseCurrency,
+        salePrice: salePrice ?? (current ? String(current.salePrice ?? '') : ''),
+        saleCurrency,
+        ...(vat ? { vat } : {}),
+        ...(groupText !== undefined ? { groupPath: groupText } : {}),
+      },
+      quantity: quantity === '' ? undefined : quantity,
+      minStock,
+      ...(photoSources.length ? { photoSources } : {}),
+    })
+  })
+
+  // валюта лише з рядків, що завантажаться (рядок з помилкою — не додає валюту)
+  const used = new Set(items.flatMap((i) => [i.card.purchaseCurrency, i.card.saleCurrency]))
+  return {
+    items,
+    errors,
+    warnings,
+    total: rows.length - 1,
+    newCurrencies: [...newCurrencies].filter((code) => used.has(code)),
+    photoCount: items.reduce((sum, i) => sum + (i.photoSources?.length ?? 0), 0),
+  }
+}

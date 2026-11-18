@@ -1,0 +1,374 @@
+import { useMemo, useState } from 'react'
+import { ArrowLeft, Loader2, ReceiptText, Undo2 } from 'lucide-react'
+import { receiptNoOf } from '@/lib/receipt-print'
+
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { dateFormat, lineSum, timeFormat } from '@/components/store/receipt-details'
+import { ShiftBar } from '@/components/store/shift-bar'
+import { SearchField } from '@/components/store/store-header'
+import { QuantityStepper } from '@/components/quantity-stepper'
+import { useAuth } from '@/hooks/use-auth'
+import { useShifts } from '@/hooks/use-shifts'
+import { smartMatch } from '@/lib/smart-search'
+import { formatUah } from '@/lib/currencies'
+import { UNITS } from '@/lib/products'
+import { thisDevice } from '@/lib/auth'
+import { terminalOf, unitOfStore } from '@/lib/prro'
+import { terminalForSale } from '@/lib/terminal'
+import { PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
+import { isMyShift, isServerShift, pickRegistrar, useCashStatus } from '@/lib/cash'
+import { cashRoundingOn, isShiftHere, openShift, refundAmount, roundCash, leftToReturn, refundReceipt, refundSplit, returnsByReceipt, returnState } from '@/lib/shifts'
+import { cn, round2 } from '@/lib/utils'
+import { EmptyState } from '@/components/empty-state'
+import { ListBox } from '@/components/list-box'
+
+const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
+/**
+ * Вікно «Повернення» (кнопка «Повернення» на сторінці «Каса», праворуч від пошуку). Чеки — всієї мережі
+ * (events — networkEvents): повернути можна в будь-якому магазині мережі, чек з іншого магазину — з його назвою.
+ * «Продавець» видаткового чека — той, хто продав (lib/shifts refundReceipt), навіть якщо повертає інший.
+ * Без відкритої зміни цього касира повернення все одно працює: «Відкрити зміну й повернути X» —
+ * зміна відкривається сама на касі для мене (pickRegistrar, без вибору), і на ній видатковий чек.
+ * Лише коли в магазині немає каси — зверху рядок зміни («Немає каси»).
+ * Крок 1 — вибір чека продажу: пошук (номер або фіскальний номер) → список чеків у рамці
+ *   (номер, позначки, дата й час → сума), нові зверху; повністю повернені — сірі й не вибираються.
+ * Крок 2 — повернення за чеком: ← «Інший чек» і номер → позиції (− N +, не більше залишку,
+ *   «Повернути все») → «До повернення» і виплата тим самим способом, що й оплата
+ *   (змішана — спершу на картку) → знизу «Повернути X».
+ * Видатковий чек — на відкритій зміні цього касира, у тому ж режимі каси, що й чек продажу;
+ * товар повертається на залишок магазину. Блоки через 16px.
+ * Каса з терміналом і продаж, оплачений через термінал (є RRN): частина «на картку» спершу повертається
+ * терміналом (вікно useTerminalPay), видатковий чек — з даними повернення. Термінал повернув, а чек не провівся —
+ * повернення пам’ятається (refunded): повтор на картку вдруге не повертає.
+ */
+export function ReturnDialog({ network, store, events, initialSaleId, open, onOpenChange, onDone }) {
+  const shifts = useShifts()
+  const { currentUser } = useAuth()
+  const [saleId, setSaleId] = useState(initialSaleId ?? null)
+  const [query, setQuery] = useState('')
+  const [quantities, setQuantities] = useState({}) // { [lineIndex]: кількість }
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const terminalPay = useTerminalPay()
+  // повернення на картку, проведене терміналом, але ще без видаткового чека: { saleId, amount, info }
+  const [refunded, setRefunded] = useState(null)
+
+  // кожне відкриття — з вибраного в «Чеках» чека (якщо його можна повернути) або зі списку
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setSaleId(initialSaleId ?? null)
+      setQuery('')
+      setQuantities({})
+      setError('')
+    }
+  }
+
+  const sales = useMemo(() => events.filter((e) => e.type === 'receipt'), [events])
+  const returns = useMemo(() => returnsByReceipt(events), [events])
+  // «Розумний» пошук (lib/smart-search.js): номер, фіскальний номер, товари, покупець, сума, дата
+  const trimmed = query.trim()
+  const found = trimmed
+    ? sales.filter(({ receipt, at }) =>
+        smartMatch(trimmed, [
+          receipt.number,
+          receipt.fiscalNumber,
+          receipt.localNumber,
+          receipt.lines.map((l) => [l.name, l.sku, l.code]),
+          receipt.customer?.name,
+          receipt.customer?.phone,
+          [String(receipt.total), Number(receipt.total).toFixed(2), Number(receipt.total).toFixed(2).replace('.', ',')],
+          (at ?? receipt.createdAt) ? dateFormat.format(new Date(at ?? receipt.createdAt)) : null,
+        ])
+      )
+    : sales
+
+  const registrars = (unitOfStore(network, store.id)?.registrars ?? []).filter((r) => !r.closed)
+  const cash = useCashStatus(network.id, store.id, shifts)
+  const myShift = registrars
+    .map((r) => shifts[r.id])
+    .find((s) => isMyShift(s, { userId: currentUser?.id, cashierId: cash.cashier?.cashierId, mineIds: cash.mineIds, legacyHere: !isServerShift(s) && isShiftHere(s) }))
+  // немає моєї зміни — каса для мене: зміну на ній відкриємо самі під час повернення
+  const deviceRegistrar = myShift
+    ? null
+    : pickRegistrar(registrars, shifts, { userId: currentUser?.id, cashierId: cash.cashier?.cashierId, deviceId: thisDevice().id, legacyHere: isShiftHere })
+  const cashMode = myShift?.mode ?? deviceRegistrar?.mode
+
+  const sale = sales.find((e) => e.id === saleId)
+  const returned = sale ? (returns.get(sale.id)?.quantities ?? {}) : {}
+  const chosen = sale
+    ? sale.receipt.lines
+        .map((line, index) => ({ line, index, quantity: quantities[index] ?? 0 }))
+        .filter((l) => l.quantity > 0)
+    : []
+  // чек сплачено частково бонусами — грошима повертаємо пропорційно сплаченому
+  const linesSum = round2(chosen.reduce((acc, l) => acc + lineSum(l.line, l.quantity), 0))
+  const total = sale ? refundAmount(sale.receipt, linesSum) : 0
+  const split = sale && total > 0 ? refundSplit(network.id, sale.receipt, total) : { cash: 0, card: 0 }
+  const modeProblem =
+    sale && cashMode && (sale.receipt.mode === 'production') !== (cashMode === 'production')
+      ? sale.receipt.mode === 'production'
+        ? 'Фіскальний чек повертається лише на касі в бойовому режимі'
+        : 'Тестовий чек повертається лише на касі в тестовому режимі'
+      : ''
+  // позицію вибрано — можна повертати, навіть товар за 0 ₴ (сума 0: видатковий чек без виплати)
+  const blocked = !sale || (!myShift && !deviceRegistrar) || chosen.length === 0 || Boolean(modeProblem) || busy
+
+  const pick = (id) => {
+    setSaleId(id)
+    setQuantities({})
+    setError('')
+  }
+  const setQuantity = (index, value) => {
+    const max = leftToReturn(sale.receipt, returned, index)
+    setQuantities((prev) => ({ ...prev, [index]: Math.min(Math.max(0, value), max) }))
+  }
+  const returnAll = () =>
+    setQuantities(Object.fromEntries(sale.receipt.lines.map((_, i) => [i, leftToReturn(sale.receipt, returned, i)])))
+
+  const submit = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      let registrarId = myShift?.registrarId
+      // зміни ще немає — відкриваємо на касі цього пристрою (касир — той, хто увійшов)
+      if (!registrarId) {
+        const opened = await openShift({ networkId: network.id, storeId: store.id, registrarId: deviceRegistrar.id })
+        registrarId = opened.registrarId
+      }
+      // на картку — через термінал каси, якщо продаж оплачено через термінал (повернення за RRN)
+      const terminal = terminalForSale(terminalOf(network, registrarId)) // у браузері — без термінала
+      let card = refunded && refunded.saleId === sale.id && Math.abs(refunded.amount - split.card) <= 0.001 ? refunded.info : null
+      if (terminal && split.card > 0 && sale.receipt.card?.rrn && !card) {
+        const result = await terminalPay.run(terminal, 'refund', { amount: split.card, rrn: sale.receipt.card.rrn })
+        if (!result) return
+        // термінал не на зв’язку, касир повернув на ньому вручну — видатковий чек без даних картки
+        if (result !== PAID_MANUALLY) {
+          card = result
+          setRefunded({ saleId: sale.id, amount: split.card, info: card })
+        }
+      }
+      const receipt = await refundReceipt({
+        networkId: network.id,
+        storeId: store.id,
+        registrarId,
+        originalId: sale.id,
+        lines: chosen.map((l) => ({ lineIndex: l.index, quantity: l.quantity })),
+        card,
+      })
+      setRefunded(null)
+      onDone(receipt, registrarId)
+    } catch (err) {
+      setError(err?.message || 'Не вдалося провести повернення. Спробуйте ще раз.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{sale ? `Повернення · чек №${receiptNoOf(sale.receipt)}` : 'Повернення'}</DialogTitle>
+        </DialogHeader>
+
+        {/* у магазині немає каси — рядок зміни «Немає каси» */}
+        {!myShift && !deviceRegistrar && (
+          <div className="surface rounded-2xl px-4 py-3">
+            <ShiftBar network={network} store={store} inline />
+          </div>
+        )}
+
+        {!sale ? (
+          <>
+            <SearchField
+              value={query}
+              onChange={setQuery}
+              placeholder="Номер чека або фіскальний номер"
+              label="Пошук чека"
+              inputMode="numeric"
+              className="relative w-full"
+            />
+            <p role="status" className="sr-only">
+              {trimmed ? `Знайдено чеків: ${found.length}` : ''}
+            </p>
+            {found.length === 0 ? (
+              <EmptyState icon={ReceiptText} title={sales.length === 0 ? 'Чеків продажу поки немає' : 'Чек не знайдено'} />
+            ) : (
+              // чек: № → позначки (8px), під ним дата й час → сума праворуч; рядок від 56px
+              <ListBox as="ul" aria-label="Чеки продажу">
+                {found.map(({ id, receipt, shift }) => {
+                  const state = returnState(receipt, returns.get(id)?.quantities)
+                  const otherStore = shift.storeId !== store.id ? storeNameOf(network, shift.storeId) : null
+                  const full = state === 'full'
+                  return (
+                    <li key={id}>
+                      <button
+                        type="button"
+                        disabled={full}
+                        onClick={() => pick(id)}
+                        className="flex min-h-14 w-full items-center gap-4 px-4 py-2 text-left outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default disabled:text-muted-foreground disabled:hover:bg-transparent"
+                      >
+                        <span className="flex min-w-0 flex-1 flex-col gap-1">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-sm font-medium tabular-nums">№{receiptNoOf(receipt)}</span>
+                            {receipt.mode !== 'production' && <Badge variant="outline">тестовий</Badge>}
+                            {otherStore && <Badge variant="secondary">{otherStore}</Badge>}
+                            {state && (
+                              <Badge variant={full ? 'secondary' : 'outline'}>
+                                {full ? 'повернено' : 'частково повернено'}
+                              </Badge>
+                            )}
+                          </span>
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {dateFormat.format(new Date(receipt.createdAt))}, {timeFormat.format(new Date(receipt.createdAt))}
+                          </span>
+                        </span>
+                        <span className="text-sm font-medium tabular-nums">{formatUah(receipt.total)}</span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ListBox>
+            )}
+          </>
+        ) : (
+          <>
+            {/* ← «Інший чек» → дата й час чека праворуч (рядок 40px) */}
+            <div className="flex min-h-10 items-center justify-between gap-4">
+              <Button type="button" variant="secondary" className="-ml-2" onClick={() => pick(null)}>
+                <ArrowLeft aria-hidden="true" />
+                Інший чек
+              </Button>
+              <span className="text-right text-sm text-muted-foreground tabular-nums">
+                {sale.shift.storeId !== store.id && <>{storeNameOf(network, sale.shift.storeId)} · </>}
+                {dateFormat.format(new Date(sale.receipt.createdAt))}, {timeFormat.format(new Date(sale.receipt.createdAt))}
+              </span>
+            </div>
+            <ReturnLines
+              receipt={sale.receipt}
+              returned={returned}
+              quantities={quantities}
+              onQuantity={setQuantity}
+              onAll={returnAll}
+            />
+            {/* До повернення → виплата тим самим способом, що й оплата */}
+            <div className="surface flex flex-col gap-2 rounded-2xl px-4 py-3">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-sm text-muted-foreground">До повернення</span>
+                <span className="text-total leading-none tabular-nums">{formatUah(total)}</span>
+              </div>
+              {split.cash > 0 && (
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-sm text-muted-foreground">Видати готівкою</span>
+                  <span className="text-sm font-medium tabular-nums">{formatUah(roundCash(split.cash, cashRoundingOn(network.id)))}</span>
+                </div>
+              )}
+              {split.card > 0 && (
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-sm text-muted-foreground">Повернути на картку</span>
+                  <span className="text-sm font-medium tabular-nums">{formatUah(split.card)}</span>
+                </div>
+              )}
+            </div>
+            {refunded?.saleId === sale.id && (
+              <p className="text-sm text-muted-foreground">
+                {formatUah(refunded.amount)} уже повернено на картку{refunded.info.rrn ? ` (RRN ${refunded.info.rrn})` : ''}. Проведіть
+                видатковий чек — на картку вдруге не повертатимемо.
+              </p>
+            )}
+            {(modeProblem || error) && (
+              <p role="alert" className="text-sm text-destructive">
+                {modeProblem || error}
+              </p>
+            )}
+          </>
+        )}
+
+        {sale && (
+          <DialogFooter>
+            <Button type="button" className="max-sm:flex-1" disabled={blocked} onClick={submit}>
+              {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Undo2 aria-hidden="true" />}
+              {busy ? 'Проводимо…' : `${myShift ? 'Повернути' : 'Відкрити зміну й повернути'} ${formatUah(total)}`}
+            </Button>
+          </DialogFooter>
+        )}
+        {terminalPay.dialog}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Назва магазину мережі (учасник бачить не всі магазини — тоді «інший магазин»). */
+function storeNameOf(network, storeId) {
+  return network.stores?.find((s) => s.id === storeId)?.name ?? 'інший магазин'
+}
+
+/**
+ * Позиції чека для повернення: назва → артикул → ціна × продано (і скільки вже повернено) →
+ * кількість до повернення (− N +, кнопки 40px; не більше залишку) і сума.
+ * Заголовок «Позиції» → «Повернути все» праворуч. Рядки 12px з лінією, у рамці.
+ */
+function ReturnLines({ receipt, returned, quantities, onQuantity, onAll }) {
+  const anyLeft = receipt.lines.some((_, i) => leftToReturn(receipt, returned, i) > 0)
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex min-h-10 items-center justify-between gap-4">
+        <h3 className="text-sm font-medium">Позиції</h3>
+        {anyLeft && (
+          <Button type="button" variant="secondary" className="-mr-2" onClick={onAll}>
+            Повернути все
+          </Button>
+        )}
+      </div>
+      <ListBox as="ul" aria-label="Позиції чека">
+        {receipt.lines.map((line, index) => {
+          const unit = UNITS[line.unit]?.short ?? ''
+          const left = leftToReturn(receipt, returned, index)
+          const quantity = quantities[index] ?? 0
+          const back = returned[index] ?? 0
+          return (
+            <li key={`${line.productId}-${index}`} className="flex flex-col gap-2 px-4 py-3">
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className={cn('text-sm font-medium break-words', left === 0 && 'text-muted-foreground')}>
+                  {line.name}
+                </span>
+                {line.sku && <span className="font-mono text-xs break-all text-muted-foreground">{line.sku}</span>}
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {formatUah(line.price)} × {amount.format(line.quantity)} {unit}
+                  {back > 0 && <> · повернено {amount.format(back)} {unit}</>}
+                </span>
+              </div>
+              {left > 0 && (
+                <div className="flex items-center justify-between gap-4">
+                  {/* «− N +» одним полем, одиниця — за полем; не більше, ніж продано мінус уже повернуто */}
+                  <QuantityStepper
+                    label={line.name}
+                    text={amount.format(quantity)}
+                    unit={unit}
+                    decDisabled={quantity <= 0}
+                    incDisabled={quantity >= left}
+                    onDec={() => onQuantity(index, quantity - 1)}
+                    onInc={() => onQuantity(index, Math.min(quantity + 1, left))}
+                  />
+                  <span className={cn('text-sm font-semibold tabular-nums', quantity === 0 && 'text-muted-foreground')}>
+                    {formatUah(lineSum(line, quantity))}
+                  </span>
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ListBox>
+    </section>
+  )
+}

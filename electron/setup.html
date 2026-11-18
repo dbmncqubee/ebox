@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>EBox</title>
+    <!--
+      Вікно встановлення, оновлення й видалення EBox — за тими самими правилами, що й програма (DESIGN.md):
+      кольори — тло сторінки / блок (surface) / підвищений тон (raised) / зелений #65A30D; усе, що натискають, — 40px;
+      кнопки й поля — заокруглення 12px, блоки — 16px; відступи 4 · 8 · 12 · 16 · 24; блоки без рамок (відділені тоном).
+      Шапка 36px — як у вікна програми (electron/titlebar.html): значок → «EBox · Встановлення» → «Згорнути / Закрити».
+      Вміст (поле 24px, між блоками 16px): значок 48px → назва вікна 18px і пояснення сірим →
+        «Папка встановлення» — поле 40px: папка → шлях → «Змінити…» усередині праворуч;
+        блок-список: «Ярлик на робочому столі», «Запускати разом з Windows» (+ підпис) — перемикач 40×24 праворуч;
+      низ (без лінії): ліворуч «Версія X · N МБ на диску», праворуч «Скасувати» → «Встановити / Перевстановити / Оновити»
+      (кнопки через 16px, як у вікнах програми).
+      Далі — відсотки 28px → зелена смуга → кроки в блоці → «EBox встановлено» (значок 64px) → «Запустити EBox».
+      Видалення — «Видалити EBox?», «Видалити й дані програми» (вимкнено) → червона «Видалити». Тема — як у системі.
+    -->
+    <style>
+      :root {
+        --bg: #ffffff; --surface: #f5f5f5; --raised: #e5e5e5; --fg: #0a0a0a; --muted: #737373;
+        --accent: #65a30d; --danger: #dc2626; --hover: rgba(0, 0, 0, 0.06);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0a0a0a; --surface: #171717; --raised: #262626; --fg: #fafafa; --muted: #a1a1a1;
+          --danger: #ef4444; --hover: rgba(255, 255, 255, 0.08);
+        }
+      }
+      * { box-sizing: border-box; margin: 0; }
+      html, body { height: 100%; overflow: hidden; }
+      body {
+        background: var(--bg); color: var(--fg); display: flex; flex-direction: column;
+        font-family: ui-sans-serif, system-ui, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.43; user-select: none;
+      }
+
+      /* шапка — та сама, що у вікна програми */
+      .bar { height: 36px; flex: none; display: flex; align-items: center; background: var(--surface); border-bottom: 1px solid var(--raised); -webkit-app-region: drag; }
+      /* значок: шапка 36px = 35px + лінія 1px → значок 21px, відступ 7px згори, знизу й зліва */
+      .bar .brand { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 7px; flex: 1; font-size: 13px; }
+      /* значок EBox — SVG (заливка й заокруглення в самому SVG) */
+      .logo { display: grid; place-items: center; flex: none; }
+      .logo svg { width: 100%; height: 100%; display: block; }
+      .bar .logo { width: 21px; height: 21px; }
+      .bar .name { font-weight: 600; }
+      .bar .page { color: var(--muted); }
+      .bar .page::before { content: '·'; margin-right: 6px; }
+      .bar .buttons { display: flex; height: 100%; -webkit-app-region: no-drag; }
+      .bar button { width: 46px; height: 100%; border: 0; background: transparent; color: var(--fg); display: grid; place-items: center; cursor: default; outline: none; }
+      .bar button:hover { background: var(--hover); }
+      .bar button:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+      .bar button.close:hover { background: #e81123; color: #fff; }
+      .bar button svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.2; }
+
+      main { flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 24px; min-height: 0; }
+      .head { display: flex; align-items: center; gap: 16px; }
+      .head .logo { width: 48px; height: 48px; }
+      .head .titles { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+      .head h1 { font-size: 18px; font-weight: 600; line-height: 1.25; }
+      .head p { color: var(--muted); }
+      .head p:empty { display: none; }
+
+      /* поле: підпис → 8px → поле 40px (тло на тон світліше за сторінку, без рамки) */
+      .field { display: flex; flex-direction: column; gap: 8px; }
+      .field-label { font-weight: 500; line-height: 1; }
+      .dir { display: flex; align-items: center; gap: 8px; height: 40px; padding-left: 12px; overflow: hidden; border-radius: 12px; background: var(--surface); }
+      .dir svg { width: 16px; height: 16px; stroke: var(--muted); fill: none; stroke-width: 1.8; flex: none; }
+      .dir .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* «Змінити…» — частина поля: без свого тла, сірий текст → при наведенні основний */
+      .dir .change { height: 100%; padding: 0 16px; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; outline: none; flex: none; }
+      .dir .change:hover, .dir .change:focus-visible { color: var(--fg); }
+      .dir:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+
+      /* блок-список: рядки 12px / 16px, між ними лінія; перемикач праворуч */
+      .list { display: flex; flex-direction: column; border-radius: 16px; background: var(--surface); overflow: hidden; }
+      .option { display: flex; align-items: center; gap: 16px; padding: 12px 16px; min-height: 48px; cursor: pointer; }
+      .option + .option { border-top: 1px solid var(--raised); }
+      .option .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+      .option b { font-weight: 500; }
+      .option .sub { color: var(--muted); font-size: 12px; }
+
+      /* перемикач — як у програмі: 40×24, кружок 16, поле 4px */
+      .switch { position: relative; width: 40px; height: 24px; flex: none; }
+      .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+      .switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--raised); transition: background-color 0.15s; pointer-events: none; }
+      .switch span::after { content: ''; position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+      .switch input:checked + span { background: var(--accent); }
+      .switch input:checked + span::after { transform: translateX(16px); }
+      .switch input:focus-visible + span { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+
+      /* поступ: відсотки (як підсумкова сума — 28px жирні) → смуга → «Встановлено X з Y МБ» · «N з M файлів» → файл */
+      .progress { display: flex; flex-direction: column; gap: 8px; }
+      .progress .big { font-size: 28px; font-weight: 700; line-height: 1; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
+      .progress .big small { font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--muted); margin-left: 4px; }
+      .progress .track { height: 8px; border-radius: 999px; background: var(--surface); overflow: hidden; }
+      .progress .fill { height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width 0.2s ease; }
+      .progress .text { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+      .progress .text b { color: var(--fg); font-weight: 600; }
+      .progress .current { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 16px; }
+
+      /* кроки внизу, у блоці: ✓ пройдено (зелене коло) / ◌ зараз (крутиться) / ○ далі */
+      .steps { margin-top: auto; display: flex; gap: 8px; padding: 12px 16px; border-radius: 16px; background: var(--surface); }
+      .step { flex: 1; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; min-width: 0; }
+      .step .dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--raised); flex: none; display: grid; place-items: center; }
+      .step .dot svg { width: 12px; height: 12px; stroke: #fff; fill: none; stroke-width: 3; display: none; }
+      .step.is-active { color: var(--fg); font-weight: 600; }
+      .step.is-active .dot { border-color: var(--accent); border-right-color: transparent; animation: spin 0.8s linear infinite; }
+      .step.is-done { color: var(--fg); }
+      .step.is-done .dot { background: var(--accent); border-color: var(--accent); }
+      .step.is-done .dot svg { display: block; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+
+      /* готово — по центру: ✓ у квадраті 64px → назва → пояснення → «Запустити EBox» */
+      .done { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 16px; }
+      .check { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; background: var(--surface); color: var(--accent); flex: none; }
+      .check svg { width: 28px; height: 28px; stroke: currentColor; fill: none; stroke-width: 2.4; }
+      .done .titles { display: flex; flex-direction: column; gap: 4px; }
+      .done h2 { font-size: 18px; font-weight: 600; line-height: 1.25; }
+      .done p { color: var(--muted); max-width: 440px; }
+      .done .list { width: 320px; text-align: left; }
+      .error { color: var(--danger); }
+
+      footer { display: flex; align-items: center; gap: 16px; padding: 16px 24px; flex: none; }
+      footer .info { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      /* кнопка 40px, заокруглення 12px: головна — зелена напівжирна, звичайна — тло на тон світліше за сторінку */
+      .btn {
+        height: 40px; padding: 0 16px; border-radius: 12px; border: 0; font: inherit; font-weight: 600; cursor: pointer; flex: none;
+        background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; gap: 8px; outline: none;
+        transition: filter 0.15s;
+      }
+      .btn:hover { filter: brightness(0.95); }
+      .btn:focus-visible { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+      .btn:disabled { opacity: 0.5; cursor: default; }
+      .btn.secondary { background: var(--surface); color: var(--fg); font-weight: 500; }
+      .btn.danger { background: var(--danger); }
+      @media (prefers-color-scheme: dark) {
+        .btn:hover { filter: brightness(1.25); }
+        .btn.danger:hover, .btn:not(.secondary):hover { filter: brightness(1.1); }
+      }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#7ab72b"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+        <span class="name">EBox</span>
+        <span class="page" id="barPage">Встановлення</span>
+      </div>
+      <div class="buttons">
+        <button type="button" id="min" aria-label="Згорнути"><svg viewBox="0 0 14 14"><path d="M2 7h10" /></svg></button>
+        <button type="button" id="close" class="close" aria-label="Закрити"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8" /></svg></button>
+      </div>
+    </div>
+
+    <main>
+      <div class="head">
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#7ab72b"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+        <div class="titles">
+          <h1 id="heading">Встановлення EBox</h1>
+          <p id="sub"></p>
+        </div>
+      </div>
+
+      <!-- встановлення: папка → перемикачі -->
+      <div class="field" id="options">
+        <div class="field-label">Папка встановлення</div>
+        <div class="dir">
+          <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
+          <span class="path" id="dir"></span>
+          <button type="button" class="change" id="change">Змінити…</button>
+        </div>
+      </div>
+      <div class="list" id="switches">
+        <label class="option" for="desktop">
+          <span class="text"><b>Ярлик на робочому столі</b></span>
+          <span class="switch"><input type="checkbox" id="desktop" checked /><span></span></span>
+        </label>
+        <label class="option" for="autostart">
+          <span class="text"><b>Запускати разом з Windows</b><span class="sub">У треї, щоб каса була на зв’язку</span></span>
+          <span class="switch"><input type="checkbox" id="autostart" checked /><span></span></span>
+        </label>
+      </div>
+
+      <!-- видалення: дані -->
+      <div class="list hidden" id="removeOptions">
+        <label class="option" for="removeData">
+          <span class="text"><b>Видалити й дані програми</b><span class="sub">Мережі, товари й налаштування на цьому комп’ютері</span></span>
+          <span class="switch"><input type="checkbox" id="removeData" /><span></span></span>
+        </label>
+      </div>
+
+      <div class="progress hidden" id="progress">
+        <div class="big" id="big"><span id="percent">0</span><small>%</small></div>
+        <div class="track"><div class="fill" id="fill"></div></div>
+        <div class="text"><span id="progressText">Встановлюємо…</span><span id="filesText"></span></div>
+        <div class="current" id="current"></div>
+      </div>
+
+      <div class="steps hidden" id="steps">
+        <div class="step" data-step="prepare"><span class="dot"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span><span>Підготовка</span></div>
+        <div class="step" data-step="copy"><span class="dot"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span><span>Копіювання</span></div>
+        <div class="step" data-step="register"><span class="dot"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span><span>Реєстрація</span></div>
+        <div class="step" data-step="done"><span class="dot"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span><span>Готово</span></div>
+      </div>
+
+      <div class="done hidden" id="done">
+        <span class="check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
+        <div class="titles">
+          <h2 id="doneTitle">EBox встановлено</h2>
+          <p id="doneText"></p>
+        </div>
+        <!-- після встановлення: «Готово» внизу запускає EBox, якщо ввімкнено -->
+        <div class="list hidden" id="launchOptions">
+          <label class="option" for="launchNow">
+            <span class="text"><b>Запустити EBox</b></span>
+            <span class="switch"><input type="checkbox" id="launchNow" checked /><span></span></span>
+          </label>
+        </div>
+      </div>
+
+      <p class="error hidden" id="error" role="alert"></p>
+    </main>
+
+    <footer>
+      <span class="info" id="info"></span>
+      <button type="button" class="btn secondary" id="cancel">Скасувати</button>
+      <button type="button" class="btn" id="action">Встановити</button>
+    </footer>
+
+    <script>
+      const params = new URLSearchParams(location.search)
+      const mode = ['uninstall', 'update'].includes(params.get('mode')) ? params.get('mode') : 'install'
+      const version = params.get('version') || ''
+      const previous = params.get('previous') || ''
+      const size = Number(params.get('size') || 0)
+      let dir = params.get('dir') || ''
+      const $ = (id) => document.getElementById(id)
+      const show = (id, on) => $(id).classList.toggle('hidden', !on)
+      // без технічного «Error invoking remote method …: Error:» — лише наш текст
+      const clean = (text) => String(text || '').replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+      const setError = (text) => {
+        $('error').textContent = clean(text)
+        show('error', Boolean(text))
+      }
+      const setDir = (value) => {
+        dir = value
+        $('dir').textContent = value
+      }
+
+      // кроки й поступ: { step, bytes, total, files, totalFiles, current, waiting }
+      const ORDER = ['prepare', 'copy', 'register', 'done']
+      const STEP_TEXT = { prepare: 'Готуємо встановлення', copy: 'Копіюємо файли програми', register: 'Реєструємо програму в Windows', done: 'Готово' }
+      const mb = (bytes) => (bytes / 1048576).toFixed(1).replace('.', ',')
+      const renderProgress = (p = {}) => {
+        const index = ORDER.indexOf(p.step)
+        document.querySelectorAll('.step').forEach((el, i) => {
+          el.classList.toggle('is-done', i < index || p.step === 'done')
+          el.classList.toggle('is-active', i === index && p.step !== 'done')
+        })
+        $('sub').textContent = p.waiting ? 'Чекаємо, поки EBox закриється…' : STEP_TEXT[p.step] || ''
+        const percent = p.total ? Math.round((p.bytes / p.total) * 100) : 0
+        $('percent').textContent = percent
+        $('fill').style.width = `${percent}%`
+        $('progressText').innerHTML = p.total ? `Встановлено <b>${mb(p.bytes)}</b> з ${mb(p.total)} МБ` : '&nbsp;'
+        $('filesText').textContent = p.totalFiles ? `${p.files} з ${p.totalFiles} файлів` : ''
+        $('current').textContent = p.current || ''
+      }
+      const startProgress = (heading) => {
+        $('heading').textContent = heading
+        show('options', false)
+        show('switches', false)
+        show('progress', true)
+        show('steps', true)
+        // під час встановлення внизу лише «Версія …» (кнопки повернуться, якщо помилка)
+        show('cancel', false)
+        show('action', false)
+        renderProgress({ step: 'prepare' })
+      }
+      const showDone = (title, text) => {
+        show('progress', false)
+        show('steps', false)
+        document.querySelector('.head').classList.add('hidden')
+        $('doneTitle').textContent = title
+        $('doneText').textContent = text
+        show('done', true)
+      }
+
+      $('min').onclick = () => window.setup.minimize()
+      $('close').onclick = () => window.setup.close()
+      $('cancel').onclick = () => window.setup.close()
+      setDir(dir)
+      let busy = false
+
+      if (mode === 'update') {
+        // тихе оновлення (запустила стара EBox): лише заголовок і поступ, без кнопок
+        document.title = 'Оновлення EBox'
+        $('barPage').textContent = 'Оновлення'
+        document.querySelector('footer').classList.add('hidden')
+        startProgress(`Оновлюємо EBox до ${version}`)
+        renderProgress({ step: 'prepare', waiting: true })
+        window.setup.onProgress(renderProgress)
+        window.setup.onUpdated(() => showDone('EBox оновлено', `Версія ${version}. Налаштування й каси збережено.`))
+        window.setup.onUpdateError((message) => {
+          show('progress', false)
+          show('steps', false)
+          setError(message)
+          document.querySelector('footer').classList.remove('hidden')
+          show('cancel', false)
+          show('action', true)
+          $('action').textContent = 'Закрити'
+          $('action').onclick = () => window.setup.close()
+        })
+      } else if (mode === 'uninstall') {
+        document.title = 'Видалення EBox'
+        $('barPage').textContent = 'Видалення'
+        $('heading').textContent = 'Видалити EBox?'
+        $('sub').textContent = 'Програму буде видалено з цього комп’ютера. Ваші дані залишаться, якщо не позначите нижче.'
+        show('options', false)
+        show('switches', false)
+        show('removeOptions', true)
+        $('info').textContent = `Версія ${version}`
+        $('action').textContent = 'Видалити'
+        $('action').classList.add('danger')
+        $('action').onclick = async () => {
+          if (busy) return
+          busy = true
+          setError('')
+          $('action').disabled = true
+          $('cancel').disabled = true
+          show('removeOptions', false)
+          show('progress', true)
+          show('big', false)
+          $('progressText').textContent = 'Видаляємо…'
+          $('fill').style.width = '100%'
+          try {
+            await window.setup.uninstall({ removeData: $('removeData').checked })
+            showDone('EBox видалено', 'Вікно закриється саме')
+          } catch (err) {
+            busy = false
+            $('action').disabled = false
+            $('cancel').disabled = false
+            show('progress', false)
+            show('removeOptions', true)
+            setError((err && err.message) || 'Не вдалося видалити. Спробуйте ще раз.')
+          }
+        }
+      } else {
+        $('autostart').checked = params.get('autoStart') === '1' || !previous
+        const same = previous && previous === version
+        const update = previous && !same
+        $('heading').textContent = same ? 'Перевстановлення EBox' : update ? 'Оновлення EBox' : 'Встановлення EBox'
+        $('sub').textContent = same
+          ? `Версію ${version} вже встановлено — встановимо її заново. Налаштування й каси збережуться.`
+          : update && previous !== '?'
+            ? `Встановлено версію ${previous} — оновимо до ${version}. Налаштування й каси збережуться.`
+            : update
+              ? `EBox уже встановлено — оновимо до ${version}. Налаштування й каси збережуться.`
+              : 'Програма для торговельних мереж: каса, товари, облік і звіти.'
+        const actionLabel = same ? 'Перевстановити' : update ? 'Оновити' : 'Встановити'
+        $('action').textContent = actionLabel
+        $('info').textContent = `Версія ${version}${size ? ` · ${size} МБ на диску` : ''}`
+        $('change').onclick = async () => {
+          const picked = await window.setup.chooseDir(dir)
+          if (picked) setDir(picked)
+        }
+        window.setup.onProgress(renderProgress)
+        const install = async () => {
+          if (busy) return
+          busy = true
+          setError('')
+          $('action').disabled = true
+          $('cancel').disabled = true
+          startProgress(`${same ? 'Перевстановлюємо' : update ? 'Оновлюємо' : 'Встановлюємо'} EBox ${version}`)
+          try {
+            await window.setup.install({ desktopShortcut: $('desktop').checked, autoStart: $('autostart').checked, dir })
+            showDone(
+              same ? 'EBox перевстановлено' : update ? 'EBox оновлено' : 'EBox встановлено',
+              $('desktop').checked ? 'Програма — в меню «Пуск» і на робочому столі.' : 'Програма — в меню «Пуск».'
+            )
+            $('info').textContent = `Версія ${version} · ${dir}`
+            show('launchOptions', true)
+            show('action', true)
+            show('cancel', false)
+            $('action').disabled = false
+            $('action').textContent = 'Готово'
+            $('action').onclick = () => ($('launchNow').checked ? window.setup.launch() : window.setup.close())
+            busy = false
+          } catch (err) {
+            busy = false
+            $('action').disabled = false
+            $('cancel').disabled = false
+            show('progress', false)
+            show('steps', false)
+            show('cancel', true)
+            show('action', true)
+            $('heading').textContent = same ? 'Перевстановлення EBox' : update ? 'Оновлення EBox' : 'Встановлення EBox'
+            $('sub').textContent = ''
+            show('options', true)
+            show('switches', true)
+            setError((err && err.message) || 'Не вдалося встановити. Спробуйте ще раз.')
+          }
+        }
+        $('action').onclick = install
+      }
+      $('action').focus()
+    </script>
+  </body>
+</html>

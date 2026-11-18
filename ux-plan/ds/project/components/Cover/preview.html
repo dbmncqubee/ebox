@@ -1,0 +1,38 @@
+<!-- @dsCard height=300 -->
+<div class="cv">
+<!-- derivation:
+ blocks: primary (240×168, radius-2xl) · surface (168×120, radius-2xl) · raised (120×72, radius-lg) · brand-mark (96×96, radius-xl) · warning (48×48, radius-lg) — блоки = space-6 (24) кратні
+ arrangement: модульна сітка праворуч від x=480, крок 24 (space-6), один зелений блок два-завширшки — як плитки й кнопки програми
+ pattern row: «geometric, modular, dense UI → tiles cut by the radius tokens» — EBox це щільний POS-інтерфейс з плиток і кнопок 40px
+ steps/radii: space-2 8, space-6 24, size-control 40; radius-lg 12, radius-xl 16, radius-2xl 20 -->
+<svg viewBox="0 0 960 300" width="960" height="300" aria-hidden="true">
+<rect class="g" x="0" y="0" width="960" height="300"/>
+<rect class="b-pri" x="504" y="24" width="240" height="168" rx="20"/>
+<rect class="b-sur" x="768" y="24" width="168" height="120" rx="20"/>
+<rect class="b-ras" x="768" y="168" width="120" height="72" rx="12"/>
+<rect class="b-brand" x="504" y="216" width="96" height="96" rx="16"/>
+<rect class="b-warn" x="912" y="168" width="48" height="48" rx="12"/>
+<g class="t">
+<rect x="624" y="216" width="40" height="40" rx="12"/><rect x="672" y="216" width="40" height="40" rx="12"/><rect x="720" y="216" width="40" height="40" rx="12"/>
+<rect x="624" y="264" width="88" height="40" rx="12"/><rect x="720" y="264" width="40" height="40" rx="12"/><rect x="768" y="264" width="40" height="40" rx="12"/><rect x="816" y="264" width="120" height="40" rx="12"/>
+<rect x="528" y="48" width="40" height="40" rx="12" class="on"/><rect x="576" y="48" width="40" height="40" rx="12" class="on"/>
+<rect x="792" y="48" width="120" height="40" rx="12"/><rect x="792" y="96" width="88" height="24" rx="8"/>
+</g>
+</svg>
+<div class="txt"><div class="name">EBox</div><div class="tag">Каса, товари, облік і звіти для магазинів і мереж</div></div>
+</div>
+<style>
+.cv{position:relative;width:960px;height:300px;background:var(--background);overflow:hidden;font-family:var(--font-display)}
+.cv svg{position:absolute;inset:0}
+.g{fill:var(--background)}
+.b-pri{fill:var(--primary)}
+.b-sur{fill:var(--surface)}
+.b-ras{fill:var(--raised)}
+.b-brand{fill:var(--brand-mark)}
+.b-warn{fill:var(--warning)}
+.t rect{fill:var(--raised)}
+.t rect.on{fill:var(--primary-foreground);opacity:.9}
+.txt{position:absolute;left:48px;bottom:40px;max-width:420px}
+.name{font-size:120px;line-height:.92;font-weight:800;letter-spacing:-0.04em;color:var(--foreground)}
+.tag{margin-top:16px;font-family:var(--font-sans);font-size:14px;color:var(--muted-foreground)}
+</style>

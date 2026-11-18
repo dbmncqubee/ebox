@@ -1,0 +1,216 @@
+// Перевірка КАСИ НА СЕРВЕРІ через HTTP (server/cash.js): локальний сервер EBox + вбудований PostgreSQL (PGlite) +
+// тестова ДПС (scripts/fake-dps.mjs, документи без підпису). Без справжніх ключів і ДПС.
+//   node scripts/server-cash-selftest.mjs
+// Власник і продавець «від імені ФОП» — одна зміна на одній касі з двох «пристроїв»:
+//   продавець відкриває → власник приєднується → 10 чеків одночасно (нумерація без дірок) → ДПС лягла →
+//   чек офлайн → ДПС встала → наступний чек онлайн (офлайн передано) → видача, повернення → закрити (Z) з телефону
+//   власника → зміна в історії; чужий касир на зайнятій касі — відмова.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+
+import { PGlite } from '@electric-sql/pglite'
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
+
+const DPS_PORT = 8797
+const DB_PORT = 55441
+const API_PORT = 8098
+process.env.FAKE_DPS_PORT = String(DPS_PORT)
+await import('./fake-dps.mjs')
+
+const db = await PGlite.create()
+const sockets = new PGLiteSocketServer({ db, port: DB_PORT, host: '127.0.0.1', maxConnections: 30 })
+await sockets.start()
+const server = spawn(process.execPath, ['server.js'], {
+  env: {
+    ...process.env,
+    PORT: String(API_PORT),
+    DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres`,
+    KEP_SECRET: 'selftest-only',
+    DPS_FS_BASE: `http://localhost:${DPS_PORT}/fs`,
+    FISCAL_UNSIGNED_FOR_TEST: '1',
+  },
+  stdio: ['ignore', 'pipe', 'inherit'],
+})
+const stop = async (code) => {
+  server.kill()
+  await sockets.stop().catch(() => {})
+  await db.close().catch(() => {})
+  process.exit(code)
+}
+
+const api = async (token, method, path, body) => {
+  const res = await fetch(`http://localhost:${API_PORT}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw Object.assign(new Error(data.error || res.status), { status: res.status, code: data.code })
+  return data
+}
+const dps = (mode) => fetch(`http://localhost:${DPS_PORT}/__control?mode=${mode}`)
+const ok = (t) => console.log(`✓ ${t}`)
+
+try {
+  for (let i = 0; i < 50; i++) {
+    try {
+      await api(null, 'GET', '/api/health')
+      break
+    } catch {
+      await new Promise((r) => setTimeout(r, 200))
+    }
+  }
+  const owner = await api(null, 'POST', '/api/auth/register', { email: 'owner@test.local', lastName: 'Власник', firstName: 'Олег', password: 'Test-12345' })
+  const seller = await api(null, 'POST', '/api/auth/register', { email: 'seller@test.local', lastName: 'Продавець', firstName: 'Петро', password: 'Test-12345' })
+  const other = await api(null, 'POST', '/api/auth/register', { email: 'other@test.local', lastName: 'Інший', firstName: 'Іван', password: 'Test-12345' })
+  // продавець, прив’язаний до власника як до касира зі списку ДПС (той самий ключ, інший cashierId)
+  const twin = await api(null, 'POST', '/api/auth/register', { email: 'twin@test.local', lastName: 'Другий', firstName: 'Продавець', password: 'Test-12345' })
+  // ключ власника (для тестової ДПС підпис не потрібен — лише запис про ключ і РНОКПП)
+  await api(owner.token, 'POST', '/api/kep', {
+    info: { owner: 'ВЛАСНИК ОЛЕГ ІВАНОВИЧ', taxId: '3012345678', issuer: 'Тест' },
+    material: { data: 'data:application/octet-stream;base64,AAAA', password: 'x', certData: null },
+  })
+  await api(other.token, 'POST', '/api/kep', {
+    info: { owner: 'ІНШИЙ ІВАН ПЕТРОВИЧ', taxId: '2223334445', issuer: 'Тест' },
+    material: { data: 'data:application/octet-stream;base64,AAAA', password: 'x', certData: null },
+  })
+  const networkId = 'net-selftest'
+  const network = {
+    id: networkId,
+    name: 'Магазин',
+    ownerId: owner.user.id,
+    memberIds: [seller.user.id, other.user.id, twin.user.id],
+    stores: [{ id: 's1', name: 'Магазин' }],
+    warehouses: [],
+    memberPermissions: {
+      [seller.user.id]: { v: 2, network: {}, locations: { s1: { sell: true, refund: true, cashierId: 'owner' } } },
+      [other.user.id]: { v: 2, network: {}, locations: { s1: { sell: true, cashierId: 'cashier-2223334445' } } },
+      [twin.user.id]: { v: 2, network: {}, locations: { s1: { sell: true, cashierId: 'cashier-3012345678' } } },
+    },
+    prro: {
+      source: 'dps',
+      subject: { name: 'ФОП Тест', taxId: '3012345678' },
+      cashiers: [
+        { id: 'cashier-2223334445', name: 'Інший І. П.', taxId: '2223334445' },
+        { id: 'cashier-3012345678', name: 'Власник О. І.', taxId: '3012345678' },
+      ],
+      units: [
+        {
+          id: 'go-1',
+          storeId: 's1',
+          name: 'Магазин',
+          address: 'м. Київ',
+          tin: '3012345678',
+          orgName: 'ФОП Тест',
+          registrars: [{ id: 'prro-4000000009', fiscalNumber: '4000000009', localNumber: 1, name: 'Каса 1', mode: 'test' }],
+        },
+      ],
+    },
+  }
+  await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-net-1', type: 'put', collection: 'networks', id: networkId, data: network }] })
+  const base = { networkId, storeId: 's1', registrarId: 'prro-4000000009' }
+
+  // статус: касир продавця — власник (ключ є)
+  const st = await api(seller.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)
+  assert.equal(st.cashier.cashierId, 'owner')
+  assert.equal(st.cashier.hasKey, true)
+  ok(`продавець продає від імені «${st.cashier.name}» (ключ на сервері є)`)
+
+  await dps('online')
+  const opened = await api(seller.token, 'POST', '/api/cash/open', base)
+  assert.equal(opened.joined, false)
+  const joined = await api(owner.token, 'POST', '/api/cash/open', base)
+  assert.equal(joined.joined, true)
+  assert.equal(joined.shift.id, opened.shift.id)
+  ok(`зміну ${opened.shift.fiscal.openFiscalNumber} відкрив продавець, власник приєднався з іншого «пристрою»`)
+
+  // чужий касир на зайнятій касі — відмова
+  await assert.rejects(api(other.token, 'POST', '/api/cash/open', base), (e) => e.code === 'BUSY')
+  ok('касир «Інший» на зайнятій касі — відмова (одна каса — одна зміна)')
+
+  // той самий ключ КЕП (власник як касир ДПС) — це та сама зміна: приєднується й бачить її своєю
+  const twinSt = await api(twin.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)
+  assert.equal(twinSt.registers[0].shift.mine, true)
+  const twinJoin = await api(twin.token, 'POST', '/api/cash/open', base)
+  assert.equal(twinJoin.joined, true)
+  ok('продавець, прив’язаний до власника як до касира ДПС (той самий ключ), продає в цій самій зміні')
+
+  const receipt = (total, n) => ({
+    id: `r-${n}`,
+    type: 'sale',
+    method: 'cash',
+    total,
+    payments: { cash: total, card: 0, received: total, change: 0 },
+    lines: [{ productId: `p${n}`, name: `Товар ${n}`, sku: `S${n}`, unit: 'pcs', quantity: 1, price: total }],
+  })
+  const burst = await Promise.all(
+    Array.from({ length: 10 }, (_, i) => api(i % 2 ? owner.token : seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: receipt(10 + i, i) }))
+  )
+  const numbers = burst.map((b) => b.receipt.number).sort((a, b) => a - b)
+  assert.deepEqual(numbers, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+  assert.ok(burst.every((b) => b.receipt.fiscalNumber && !b.receipt.offline))
+  assert.equal(burst.find((b) => b.receipt.id === 'r-1').receipt.sellerName, 'Власник О.') // продавець — завжди (тут сам власник ключа)
+  assert.equal(burst.find((b) => b.receipt.id === 'r-0').receipt.sellerName, 'Продавець П.') // продавець від імені ФОП
+  ok('10 чеків одночасно з двох «пристроїв»: номери 1–10 без дірок, усі з фіскальними номерами ДПС')
+
+  // повтор того самого чека (відповідь загубилась) — той самий чек, не другий
+  const again = await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: receipt(10, 0) })
+  assert.equal(again.receipt.number, burst.find((b) => b.receipt.id === 'r-0').receipt.number)
+  ok('повтор запиту з тим самим чеком — не дублюється')
+
+  // неправильна арифметика — відмова
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(50, 99), total: 40, payments: { cash: 40, card: 0 } } }), (e) => e.status === 400)
+  ok('чек із сумою, що не збігається з позиціями, — відмова')
+
+  // ДПС лягла → офлайн автоматично; встала → наступний чек онлайн
+  await dps('down')
+  const off = await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: receipt(33.3, 20) })
+  assert.equal(off.receipt.offline, true)
+  ok(`ДПС не відповідає — чек офлайн автоматично: ${off.receipt.fiscalNumber}`)
+  await dps('online')
+  const on = await api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: receipt(5, 21) })
+  assert.equal(on.receipt.offline, false)
+  ok('ДПС знову відповідає — офлайн документи передано, наступний чек онлайн')
+
+  // службова видача й повернення
+  const out = await api(seller.token, 'POST', '/api/cash/service', { ...base, op: { id: 'svc-1', type: 'out', amount: 20 } })
+  assert.ok(out.op.fiscalNumber)
+  const sold = burst.find((b) => b.receipt.id === 'r-3').receipt
+  const ret = await api(seller.token, 'POST', '/api/cash/receipt', {
+    ...base,
+    receipt: {
+      id: 'ret-1',
+      type: 'return',
+      method: 'cash',
+      total: sold.total,
+      payments: { cash: sold.total, card: 0 },
+      lines: [{ ...sold.lines[0], lineIndex: 0 }],
+      refundOf: { receiptId: sold.id, number: sold.number, fiscalNumber: sold.fiscalNumber },
+    },
+  })
+  assert.ok(ret.receipt.fiscalNumber)
+  ok(`службова видача ${out.op.fiscalNumber}, повернення ${ret.receipt.fiscalNumber}`)
+
+  // закрити з «пристрою» власника (той самий касир) — Z і закриття
+  const closed = await api(owner.token, 'POST', '/api/cash/close', base)
+  assert.ok(closed.shift.closedAt && closed.shift.fiscal.zFiscalNumber && closed.shift.fiscal.closeFiscalNumber)
+  assert.ok(closed.shift.closedByName, 'хто закрив зміну — записано')
+  assert.ok(closed.shift.openedByName, 'хто відкрив зміну — записано')
+  assert.ok((closed.shift.service ?? []).every((op) => op.byName), 'хто провів службовий чек — записано')
+  const after = await api(seller.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)
+  assert.equal(after.registers[0].shift, null)
+  const pulled = await api(seller.token, 'GET', '/api/sync?since=0')
+  assert.ok(pulled.records.some((r) => r.collection === 'shiftsHistory' && r.id === closed.shift.id))
+  ok(`зміну закрито: Z-звіт ${closed.shift.fiscal.zFiscalNumber}; історія дійшла до пристрою продавця синхронізацією`)
+
+  // тепер касу вільно відкриває інший касир (свій ключ)
+  const otherShift = await api(other.token, 'POST', '/api/cash/open', base)
+  assert.equal(otherShift.shift.cashierName, 'Інший І. П.')
+  ok('після закриття касу відкрив інший касир — своїм ключем')
+
+  console.log('ГОТОВО: каса на сервері — одна зміна з кількох пристроїв, онлайн і офлайн')
+  await stop(0)
+} catch (error) {
+  console.error('✗', error.message, error.code ?? '')
+  await stop(1)
+}

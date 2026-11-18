@@ -1,0 +1,138 @@
+/**
+ * Документи ДПС із даних EBox (чисті функції — і в програмі, і в касі на сервері):
+ * службові (100/101), чек продажу / повернення, службове внесення / видача, Z-звіт.
+ * ctx — { head } (реквізити каси); кожна функція → prepare({ localNum, uid, date, time }) для рушія.
+ */
+
+import { UNITS } from '../units.js'
+import { receiptTaxes, sumTaxes, VAT_RATES, vatKey } from '../vat.js'
+
+import { checkXml, DOC, money, PAY_FORMS, serviceCashXml, serviceDocXml, SUBTYPE, zReportXml } from './xml.js'
+
+import { FiscalError } from './errors.js'
+
+/** Бойові каси (справжні фіскальні чеки) — увімкнено зі згоди власника (2026-11-14). */
+export const FISCAL_PRODUCTION = true
+
+/** Чи надсилає ця каса документи в ДПС. */
+export const isFiscalMode = (mode) => mode === 'test' || (mode === 'production' && FISCAL_PRODUCTION)
+
+/**
+ * Реквізити каси для документів ДПС з даних мережі (network.prro): ГО (unit), каса (registrar),
+ * режим зміни і касир (ім’я з ключа КЕП). Немає потрібних даних — FiscalError BAD_DATA.
+ */
+export function buildHead(prro, unit, registrar, mode, cashierName) {
+  const head = {
+    tin: String(unit.tin ?? prro?.subject?.taxId ?? '').trim(),
+    ipn: unit.ipn ? String(unit.ipn) : null,
+    orgName: unit.orgName ?? prro?.subject?.name ?? null,
+    pointName: unit.name ?? null,
+    pointAddr: unit.address || null,
+    registrarLocal: Number(registrar.localNumber),
+    registrarFiscal: String(registrar.fiscalNumber ?? '').trim(),
+    cashier: cashierName ?? null,
+    testing: mode !== 'production',
+  }
+  const missing = [
+    !/^\d{5,10}$/.test(head.tin) && 'податковий номер',
+    !head.orgName && 'найменування продавця',
+    !head.pointName && 'назва господарської одиниці',
+    !(head.registrarLocal > 0) && 'локальний номер каси',
+    !/^\d+$/.test(head.registrarFiscal) && 'фіскальний номер каси',
+  ].filter(Boolean)
+  if (missing.length) {
+    throw new FiscalError(`Немає даних каси з ДПС (${missing.join(', ')}). Оновіть каси в налаштуваннях мережі.`, { code: 'BAD_DATA' })
+  }
+  return head
+}
+
+/** Одиниці для чека (лише символи Windows-1251). */
+const UNIT_NAMES = { m2: 'кв.м' }
+
+const round2 = (value) => Math.round(value * 100) / 100
+
+/** Службовий документ (100 відкриття зміни, 101 закриття зміни). */
+export function serviceDocument(ctx, docType) {
+  return (doc) => ({ sum: null, build: (offline) => serviceDocXml(ctx.head, { docType, ...doc, offline }) })
+}
+
+/**
+ * Чек продажу або повернення EBox → документ ДПС.
+ * Сума чека — до сплати (готівка заокруглена до 10 коп.) + знижка бонусами (DISCOUNTSUM).
+ */
+export function checkDocument(ctx, receipt) {
+  const isReturn = receipt.type === 'return'
+  const cash = receipt.payments?.cash ?? (receipt.method === 'card' ? 0 : receipt.total)
+  const card = receipt.payments?.card ?? (receipt.method === 'card' ? receipt.total : 0)
+  const sum = round2(cash + card)
+  const pays = []
+  if (cash > 0) {
+    const received = !isReturn && receipt.payments?.received != null ? receipt.payments.received : null
+    pays.push({ ...PAY_FORMS.cash, sum: cash, ...(received != null ? { provided: received, remains: receipt.payments.change ?? 0 } : {}) })
+  }
+  if (card > 0) pays.push({ ...PAY_FORMS.card, sum: card })
+  const rows = receipt.lines.map((line) => ({
+    code: line.code || line.sku || null,
+    name: line.name,
+    unitName: UNIT_NAMES[line.unit] ?? UNITS[line.unit]?.short ?? null,
+    amount: line.quantity,
+    price: line.price,
+    cost: round2(line.price * line.quantity),
+    letters: receipt.vatPayer ? VAT_RATES[vatKey(line.vat)].letter : null,
+  }))
+  const total = { sum, noRndSum: receipt.total, discountSum: receipt.discount ?? 0 }
+  // платник ПДВ: податки за ставками (ціни з ПДВ, знижка ділиться між ставками)
+  const taxes = receipt.vatPayer ? receiptTaxes(receipt.lines, receipt.discount ?? 0) : []
+  return (doc) => ({
+    sum: money(sum),
+    build: (offline) =>
+      checkXml(ctx.head, {
+        docType: DOC.SALE,
+        docSubtype: isReturn ? SUBTYPE.RETURN : SUBTYPE.SALE,
+        ...doc,
+        offline,
+        retNum: isReturn ? receipt.refundOf?.fiscalNumber : null,
+        total,
+        pays,
+        rows,
+        taxes,
+      }),
+  })
+}
+
+/** Службове внесення (type 'in') / видача ('out') готівки. */
+export function serviceCashDocument(ctx, type, amount) {
+  return (doc) => ({
+    sum: money(amount),
+    build: (offline) =>
+      serviceCashXml(ctx.head, { docType: DOC.SALE, docSubtype: type === 'in' ? SUBTYPE.SERVICE_IN : SUBTYPE.SERVICE_OUT, ...doc, offline, sum: amount }),
+  })
+}
+
+/** Z-звіт зміни: підсумки продажів і повернень за формами оплати. */
+export function zReportDocument(ctx, shift) {
+  const part = (receipts) => {
+    let cash = 0
+    let card = 0
+    for (const r of receipts) {
+      cash += r.payments?.cash ?? (r.method === 'card' ? 0 : r.total)
+      card += r.payments?.card ?? (r.method === 'card' ? r.total : 0)
+    }
+    return {
+      sum: round2(cash + card),
+      count: receipts.length,
+      taxes: sumTaxes(receipts.filter((r) => r.vatPayer).map((r) => receiptTaxes(r.lines, r.discount ?? 0))),
+      payForms: [
+        { ...PAY_FORMS.cash, sum: round2(cash) },
+        { ...PAY_FORMS.card, sum: round2(card) },
+      ],
+    }
+  }
+  const realiz = part(shift.receipts.filter((r) => r.type !== 'return'))
+  const ret = part(shift.receipts.filter((r) => r.type === 'return'))
+  const service = (type) => round2((shift.service ?? []).filter((s) => s.type === type).reduce((acc, s) => acc + s.amount, 0))
+  return (doc) => ({
+    sum: null,
+    build: (offline) => zReportXml(ctx.head, { ...doc, offline, realiz, ret, serviceInput: service('in'), serviceOutput: service('out') }),
+  })
+}

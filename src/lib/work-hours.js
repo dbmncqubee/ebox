@@ -1,0 +1,121 @@
+/**
+ * Робочий час працівників за днями тижня — спільне для програми й сервера (server/staff.js).
+ * network.staffHours / staffAccess[id].hours = { days: [Пн, Вт, Ср, Чт, Пт, Сб, Нд] }, кожен день — { from: "09:00", to: "21:00" } або null (вихідний).
+ * Старий формат { from, to } — однаково щодня. Немає workHours — без обмежень.
+ * Кінець раніше за початок — нічна зміна через північ (до ранку наступного дня).
+ */
+
+export const GRACE_MIN = 30 // запас до початку й після кінця робочого часу
+
+export const DAY_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд']
+export const DAY_FULL = ['Понеділок', 'Вівторок', 'Середа', 'Четвер', 'П’ятниця', 'Субота', 'Неділя']
+// «у понеділок з 09:00»
+const DAY_AT = ['у понеділок', 'у вівторок', 'у середу', 'у четвер', 'у п’ятницю', 'у суботу', 'у неділю']
+
+const TIME_RE = /^(\d{1,2}):(\d{2})$/
+
+export const toMinutes = (hhmm) => {
+  const m = TIME_RE.exec(String(hhmm ?? ''))
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null
+}
+
+const validDay = (day) => (day && toMinutes(day.from) != null && toMinutes(day.to) != null ? { from: day.from, to: day.to } : null)
+
+/** Дні тижня (7, з понеділка) або null — без обмежень. */
+export function daysOf(workHours) {
+  if (!workHours) return null
+  if (Array.isArray(workHours.days)) return Array.from({ length: 7 }, (_, i) => validDay(workHours.days[i]))
+  const one = validDay(workHours)
+  return one ? Array.from({ length: 7 }, () => ({ ...one })) : null
+}
+
+/** Заготовки: щодня або пн–пт (сб, нд — вихідні) з тим самим часом. */
+export function presetDays(kind, time = { from: '09:00', to: '21:00' }) {
+  return Array.from({ length: 7 }, (_, i) => (kind === 'weekdays' && i >= 5 ? null : { from: time.from, to: time.to }))
+}
+
+/** Яка заготовка підходить до днів: 'everyday' | 'weekdays' | 'custom'. */
+export function presetOf(days) {
+  if (!days) return 'custom'
+  const first = days.find(Boolean)
+  if (!first) return 'custom'
+  const same = (d) => d && d.from === first.from && d.to === first.to
+  if (days.every(same)) return 'everyday'
+  if (days.slice(0, 5).every(same) && !days[5] && !days[6]) return 'weekdays'
+  return 'custom'
+}
+
+/** «Пн–Пт 09:00–21:00 · Сб, Нд вихідні» — підряд однакові дні разом. */
+export function hoursSummary(days) {
+  if (!days) return 'Без обмежень'
+  if (!days.some(Boolean)) return 'Усі дні вихідні'
+  const key = (d) => (d ? `${d.from}–${d.to}` : 'вихідні')
+  const runs = []
+  days.forEach((d, i) => {
+    const last = runs[runs.length - 1]
+    if (last && last.key === key(d)) last.end = i
+    else runs.push({ key: key(d), start: i, end: i })
+  })
+  const label = (r) => (r.start === r.end ? DAY_SHORT[r.start] : r.end - r.start === 1 ? `${DAY_SHORT[r.start]}, ${DAY_SHORT[r.end]}` : `${DAY_SHORT[r.start]}–${DAY_SHORT[r.end]}`)
+  if (runs.length === 1) return `Щодня ${runs[0].key === 'вихідні' ? 'вихідні' : runs[0].key}`
+  return runs.map((r) => `${label(r)} ${r.key}`).join(' · ')
+}
+
+/** Відрізок дня в хвилинах від початку цього дня (нічна зміна — кінець > 1440), із запасом. */
+function windowOf(day, grace) {
+  const from = toMinutes(day.from)
+  let to = toMinutes(day.to)
+  if (to <= from) to += 1440
+  return [from - grace, to + grace]
+}
+
+/**
+ * Чи відкрито зараз. weekday — 0 = понеділок … 6 = неділя, minutes — хвилини від півночі (Київ).
+ * Враховує нічну зміну вчорашнього дня й ранній запас завтрашнього.
+ */
+export function isOpenAt(workHours, weekday, minutes, grace = GRACE_MIN) {
+  const days = daysOf(workHours)
+  if (!days) return true
+  for (const [offset, at] of [
+    [0, minutes],
+    [-1, minutes + 1440],
+    [1, minutes - 1440],
+  ]) {
+    const day = days[(weekday + offset + 7) % 7]
+    if (!day) continue
+    const [start, end] = windowOf(day, grace)
+    if (at >= start && at <= end) return true
+  }
+  return false
+}
+
+/** Найближчий початок роботи серед кількох графіків: «з 09:00» / «завтра з 09:00» / «у понеділок з 09:00» або null. */
+export function nextOpening(list, weekday, minutes) {
+  let best = null
+  for (const workHours of list) {
+    const days = daysOf(workHours)
+    if (!days) continue
+    for (let offset = 0; offset < 7; offset += 1) {
+      const d = (weekday + offset) % 7
+      const day = days[d]
+      if (!day) continue
+      const from = toMinutes(day.from)
+      if (offset === 0 && from <= minutes) continue
+      const at = offset * 1440 + from
+      if (!best || at < best.at) best = { at, offset, d, from: day.from }
+      break
+    }
+  }
+  if (!best) return null
+  if (best.offset === 0) return `з ${best.from}`
+  if (best.offset === 1) return `завтра з ${best.from}`
+  return `${DAY_AT[best.d]} з ${best.from}`
+}
+
+/** День тижня (0 = понеділок) і хвилини від півночі в часовому поясі. */
+export function clockIn(timeZone, date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date)
+  const get = (type) => parts.find((p) => p.type === type)?.value
+  const weekday = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(get('weekday'))
+  return { weekday, minutes: Number(get('hour')) * 60 + Number(get('minute')) }
+}

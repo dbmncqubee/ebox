@@ -1,0 +1,10 @@
+# Railway: не вивантажувати (збирається на сервері; тестові дані й паролі — лише локально)
+node_modules
+dist
+release
+.claude
+*.log
+electron
+build
+.backup
+ux-plan

@@ -1,0 +1,531 @@
+/**
+ * КАСА НА СЕРВЕРІ (NETWORKS-PLAN.md, етап 5): сервер EBox — єдиний «пристрій» ПРРО для ДПС, телефони й ПК —
+ * термінали. Зміна = каса + касир («Продає від імені»); живе на сервері, видна й доступна всім пристроям
+ * тих, хто продає від імені цього касира в магазині; переносу немає.
+ *
+ * Термінал рахує чек (ціни, оплата, бонуси — src/lib/shifts.js), сервер:
+ *   перевіряє права й арифметику → номер чека (наскрізний для каси) → документ ДПС (підпис КЕП касира,
+ *   онлайн або автоматично офлайн, server/fiscal/engine.js) → дописує в зміну (колекції shifts /
+ *   shiftsHistory, як і раніше) → усі пристрої отримують зміну через синхронізацію.
+ * Залишки й бонуси пристрій змінює сам після відповіді (як і раніше — окремими записами).
+ *
+ * API (server/api.js): POST /api/cash/open | receipt | service | close, GET /api/cash/status.
+ */
+import { createHash, randomUUID } from 'node:crypto'
+
+import { ApiError, toAccount } from './auth.js'
+import { loadNetwork, pool } from './db.js'
+import { createFiscalEngine, offlineInfo } from './fiscal/engine.js'
+import { materialFromStored, signData } from './fiscal/signer.js'
+import { createPgStore } from './fiscal/store.js'
+import { createTransport } from './fiscal/transport.js'
+import { kepStorageReady, loadKepForSigning } from './kep.js'
+import { readRecords, writeServerRecords } from './sync.js'
+import { buildHead, checkDocument, isFiscalMode, serviceCashDocument, serviceDocument, zReportDocument } from '../src/lib/fiscal/docs.js'
+import { FiscalError } from '../src/lib/fiscal/errors.js'
+import { DOC } from '../src/lib/fiscal/xml.js'
+import { normalizeRules, OWNER_CASHIER } from '../src/lib/rules.js'
+import { formatShortName } from '../src/lib/user-name.js'
+
+const round2 = (v) => Math.round(Number(v) * 100) / 100
+// ім’я людини для чека: «Прізвище І. П.» (запис користувача з бази → профіль)
+const personName = (user) => formatShortName(toAccount(user))
+const roundCash = (v) => Math.round(Math.round(v * 100) / 10) / 10
+
+/* ---------- рушій ---------- */
+
+let engine = null
+function fiscalEngine() {
+  if (!engine) {
+    engine = createFiscalEngine({
+      store: createPgStore(),
+      onEvent: (event) => {
+        console.log('[cash]', event.type, event.registrarId, event.reason ?? event.error ?? '')
+      },
+    })
+    // фоново: каси в офлайні — передати документи, щойно ДПС відповідає
+    setInterval(() => engine.tick().catch(() => {}), 60_000).unref()
+  }
+  return engine
+}
+
+/* ---------- черга дій каси (зміна — один запис, пишемо по одному) ---------- */
+
+const queues = new Map()
+function inQueue(registrarId, action) {
+  const previous = queues.get(registrarId) ?? Promise.resolve()
+  const next = previous.catch(() => {}).then(action)
+  queues.set(registrarId, next)
+  return next
+}
+
+/* ---------- мережа, права, касир ---------- */
+
+
+const isPerson = (network, userId) => network.ownerId === userId || (network.memberIds ?? []).includes(userId)
+const rulesOf = (network, userId) => normalizeRules(network.memberPermissions?.[userId], network)
+
+function hasRule(network, userId, storeId, rule) {
+  if (network.ownerId === userId) return true
+  if (!isPerson(network, userId)) return false
+  return Boolean(rulesOf(network, userId).locations[storeId]?.[rule])
+}
+
+const prroOf = (network) => (network?.prro?.source === 'dps' ? network.prro : null)
+
+function storeRegistrar(network, storeId, registrarId) {
+  const prro = prroOf(network)
+  const unit = prro?.units.find((u) => u.storeId === storeId)
+  const registrar = unit?.registrars.find((r) => r.id === registrarId)
+  if (!unit || !registrar) throw new ApiError(404, 'Касу не знайдено в цьому магазині', { code: 'NO_REGISTRAR' })
+  if (registrar.closed) throw new ApiError(409, 'Касу закрито в ДПС', { code: 'REGISTRAR_CLOSED' })
+  return { prro, unit, registrar }
+}
+
+/** РНОКПП людей мережі з їхніх ключів КЕП на сервері: { [userId]: { taxId, owner, issuer } }. */
+async function keyDirectory(network) {
+  const people = [network.ownerId, ...(network.memberIds ?? [])]
+  const { rows } = await pool.query('SELECT user_id, info FROM kep_keys WHERE user_id = ANY($1)', [people])
+  return Object.fromEntries(rows.map((r) => [r.user_id, r.info ?? {}]))
+}
+
+/** «ПЕТРЕНКО ІВАН ОЛЕКСАНДРОВИЧ» → «Петренко І. О.» */
+function shortKepName(full) {
+  const parts = String(full ?? '').trim().split(/\s+/).filter(Boolean)
+  if (!parts.length) return null
+  const cap = (w) => w.charAt(0).toLocaleUpperCase('uk') + w.slice(1).toLocaleLowerCase('uk')
+  return [cap(parts[0]), parts.slice(1).map((p) => `${p.charAt(0).toLocaleUpperCase('uk')}.`).join(' ')].filter(Boolean).join(' ')
+}
+
+/**
+ * Касир людини в магазині («Продає від імені», як cashierFor у src/lib/prro.js):
+ * власник — 'owner'; учасник — вибраний cashierId, інакше касир ДПС з його РНОКПП.
+ * → { cashierId, signerId (чий ключ КЕП підписує), name (з ключа), hasKey }
+ */
+async function cashierOf(network, userId, storeId) {
+  const directory = await keyDirectory(network)
+  const prro = prroOf(network)
+  let cashierId = null
+  if (network.ownerId === userId) cashierId = OWNER_CASHIER
+  else {
+    const chosen = rulesOf(network, userId).locations[storeId]?.cashierId ?? null
+    const ownTax = directory[userId]?.taxId
+    const own = ownTax ? (prro?.cashiers ?? []).find((c) => String(c.taxId) === String(ownTax)) : null
+    cashierId = chosen ?? (own ? String(own.id) : null)
+  }
+  if (!cashierId) return null
+  let signerId = null
+  if (cashierId === OWNER_CASHIER) signerId = network.ownerId
+  else {
+    const cashier = (prro?.cashiers ?? []).find((c) => String(c.id) === cashierId)
+    if (!cashier) return null
+    signerId = Object.entries(directory).find(([, info]) => cashier.taxId && String(info.taxId) === String(cashier.taxId))?.[0] ?? null
+    if (!signerId) return { cashierId, signerId: null, name: cashier.name ?? null, hasKey: false }
+  }
+  const info = directory[signerId]
+  return { cashierId, signerId, name: shortKepName(info?.owner) ?? null, hasKey: Boolean(info && kepStorageReady) }
+}
+
+/** Людина може продавати в магазині: правило «Продавати» і касир із ключем на сервері. */
+async function requireSeller(network, user, storeId) {
+  if (!isPerson(network, user.id)) throw new ApiError(403, 'Немає доступу до цієї мережі')
+  if (!hasRule(network, user.id, storeId, 'sell')) throw new ApiError(403, 'Ви не продаєте в цьому магазині', { code: 'FORBIDDEN' })
+  const cashier = await cashierOf(network, user.id, storeId)
+  if (!cashier) throw new ApiError(409, 'Не вибрано, від імені якого касира ви продаєте — це налаштовує власник у вікні «Учасник»', { code: 'NO_CASHIER' })
+  if (!cashier.hasKey) {
+    throw new ApiError(409, `Ключ КЕП касира${cashier.name ? ` ${cashier.name}` : ''} не завантажено в EBox — касир має завантажити його в налаштуваннях акаунта`, {
+      code: 'NO_CASHIER_KEY',
+    })
+  }
+  return cashier
+}
+
+/* ---------- реквізити й підпис ---------- */
+
+// перевірки з тестовою ДПС (scripts/server-cash-selftest.mjs): документи без підпису — ЛИШЕ коли ДПС на localhost
+const UNSIGNED_FOR_TEST = process.env.FISCAL_UNSIGNED_FOR_TEST === '1' && /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(process.env.DPS_FS_BASE ?? '')
+
+const serverDeviceId = (registrarId) => createHash('sha256').update(`ebox-server:${registrarId}`).digest('hex')
+
+function contextFor(network, storeId, registrarId, mode, cashier) {
+  if (!isFiscalMode(mode)) return null
+  const { prro, unit, registrar } = storeRegistrar(network, storeId, registrarId)
+  let head
+  try {
+    head = buildHead(prro, unit, registrar, mode, cashier.name)
+  } catch (error) {
+    throw new ApiError(409, error.message, { code: 'BAD_DATA' })
+  }
+  const sign = async (bytes, { timestamp }) => {
+    if (UNSIGNED_FOR_TEST) return bytes
+    const kep = await loadKepForSigning(cashier.signerId)
+    if (!kep) throw new FiscalError('Ключ КЕП касира не знайдено на сервері', { code: 'NO_KEY' })
+    return signData(materialFromStored(kep.material), bytes, { timestamp, issuer: kep.info?.issuer })
+  }
+  return { registrarId, fiscal: head.registrarFiscal, head, transport: createTransport({ sign }) }
+}
+
+/** Помилка ДПС → зрозуміла відповідь терміналу. */
+async function fiscal(action) {
+  try {
+    return await action()
+  } catch (error) {
+    if (error instanceof FiscalError) {
+      const wrapped = new ApiError(error.code === 'REJECTED' ? 422 : 503, error.message, { code: `DPS_${error.code}` })
+      wrapped.dpsCode = error.dpsCode
+      throw wrapped
+    }
+    throw error
+  }
+}
+
+const fiscalFields = (r) => ({ fiscalNumber: r.fiscalNumber, offline: r.offline, controlNumber: r.controlNumber ?? null, localNumber: r.localNum })
+
+/* ---------- зміни (записи синхронізації) ---------- */
+
+async function openShiftOf(registrarId) {
+  const { rows } = await pool.query("SELECT data FROM records WHERE collection = 'shifts' AND id = $1 AND NOT deleted", [registrarId])
+  return rows[0]?.data ?? null
+}
+
+/**
+ * Наскрізні номери каси (внутрішні EBox): наступна зміна (без ДПС) і наступний чек — ОКРЕМО для тестового й
+ * бойового режимів (тестові чеки не зсувають бойову нумерацію). Для людей у фіскальних чеках — номер ДПС.
+ */
+async function counters(registrarId, mode) {
+  const history = await readRecords('shiftsHistory', { registrarId })
+  const open = await openShiftOf(registrarId)
+  const production = mode === 'production'
+  const shifts = [...history.map((r) => r.data), ...(open ? [open] : [])].filter((s) => (s.mode === 'production') === production)
+  const shiftNo = shifts.reduce((m, s) => Math.max(m, Number(s.number) || 0), 0)
+  const receiptNo = shifts.flatMap((s) => [...(s.receipts ?? []), ...(s.service ?? [])]).reduce((m, r) => Math.max(m, Number(r.number) || 0), 0)
+  return { nextShift: shiftNo + 1, nextReceipt: receiptNo + 1 }
+}
+
+const saveShift = (shift, userId) => writeServerRecords([{ collection: 'shifts', id: shift.registrarId, data: shift }], userId)
+
+/* ---------- API ---------- */
+
+/** Чий ключ КЕП підписує чеки зміни (записано при відкритті; старі зміни — за касиром). */
+async function shiftSigner(network, shift) {
+  if (shift.signerId) return shift.signerId
+  try {
+    return (await cashierForShift(network, shift)).signerId
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Той самий касир: той самий cashierId або той самий ключ КЕП. Власник може бути і «Власник (ключ ФОП)», і касиром
+ * зі списку ДПС (його РНОКПП) — підпис однаковий, тож і продавці, прив’язані до будь-якого з них, працюють в одній зміні.
+ */
+async function sameCashier(network, shift, cashier) {
+  if (!shift || !cashier) return false
+  if (shift.cashierId === cashier.cashierId) return true
+  return Boolean(cashier.signerId) && cashier.signerId === (await shiftSigner(network, shift))
+}
+
+/** Хто продає в цій зміні: люди, касир яких — касир зміни (той самий ключ КЕП). */
+async function requireShiftSeller(network, user, storeId, registrarId) {
+  const cashier = await requireSeller(network, user, storeId)
+  const shift = await openShiftOf(registrarId)
+  if (!shift || shift.storeId !== storeId) throw new ApiError(409, 'Спершу відкрийте зміну', { code: 'NO_SHIFT' })
+  if (!(await sameCashier(network, shift, cashier))) {
+    throw new ApiError(409, `На цій касі відкрита зміна касира ${shift.cashierName}`, { code: 'OTHER_CASHIER' })
+  }
+  return { cashier, shift }
+}
+
+/**
+ * POST /api/cash/open { networkId, storeId, registrarId, move? } → { shift, records }
+ * Зміна мого касира вже відкрита — приєднатися (нічого в ДПС). move — перенести касу в ДПС на сервер EBox
+ * (лише явною дією: каса могла працювати в іншій програмі).
+ */
+export async function openShift({ user }, body) {
+  const network = await loadNetwork(body?.networkId)
+  const storeId = String(body?.storeId ?? '')
+  const registrarId = String(body?.registrarId ?? '')
+  const cashier = await requireSeller(network, user, storeId)
+  const { registrar } = storeRegistrar(network, storeId, registrarId)
+  return inQueue(registrarId, async () => {
+    const current = await openShiftOf(registrarId)
+    if (current) {
+      if (await sameCashier(network, current, cashier)) return { shift: current, joined: true, records: [] }
+      throw new ApiError(409, `На цій касі відкрита зміна касира ${current.cashierName}`, { code: 'BUSY' })
+    }
+    const mode = registrar.mode === 'production' ? 'production' : 'test'
+    const ctx = contextFor(network, storeId, registrarId, mode, cashier)
+    let fiscalShift = null
+    if (ctx) {
+      const e = fiscalEngine()
+      const state = await fiscal(() => e.registrarState(ctx))
+      if (state) {
+        const registered = await fiscal(() => e.registerDevice(ctx, serverDeviceId(registrarId), { forced: Boolean(body?.move) }))
+        if (registered && registered !== serverDeviceId(registrarId)) {
+          throw new ApiError(409, 'У ДПС ця каса записана на інший пристрій (інша програма або EBox на пристрої). Якщо там зміну закрито й усі чеки надіслано — перенесіть касу на сервер EBox.', {
+            code: 'DPS_OTHER_DEVICE',
+          })
+        }
+        if (state.ShiftState === 1) {
+          throw new ApiError(409, `У ДПС на цій касі вже відкрита зміна${state.Name ? ` (${state.Name})` : ''}. Закрийте її там, де відкривали.`, { code: 'DPS_SHIFT_OPEN' })
+        }
+      }
+      const result = await fiscal(() => e.register(ctx, serviceDocument(ctx, DOC.OPEN_SHIFT), { financial: false, kind: 'open' }))
+      fiscalShift = { openFiscalNumber: result.fiscalNumber, offline: result.offline, openLocalNumber: result.localNum }
+    }
+    const { nextShift } = await counters(registrarId, mode)
+    const shift = {
+      id: randomUUID(),
+      number: nextShift,
+      registrarId,
+      networkId: network.id,
+      storeId,
+      mode,
+      runtime: 'server',
+      openedAt: new Date().toISOString(),
+      openedBy: user.id,
+      openedByName: personName(user),
+      cashierId: cashier.cashierId,
+      signerId: cashier.signerId,
+      cashierName: cashier.name ?? personName(user),
+      receipts: [],
+      service: [],
+      ...(fiscalShift ? { fiscal: fiscalShift } : {}),
+    }
+    const records = await saveShift(shift, user.id)
+    return { shift, joined: false, records }
+  })
+}
+
+/** Перевірка чека від термінала: позиції, суми, оплата (сервер не довіряє арифметиці пристрою). */
+function checkReceipt(r, shift, network) {
+  if (!r || typeof r !== 'object') throw new ApiError(400, 'Немає чека')
+  if (r.type !== 'sale' && r.type !== 'return') throw new ApiError(400, 'Невідомий вид чека')
+  if (!Array.isArray(r.lines) || !r.lines.length || r.lines.length > 500) throw new ApiError(400, 'Чек без позицій')
+  for (const l of r.lines) {
+    if (!(Number(l.quantity) > 0) || !(Number(l.price) >= 0) || typeof l.name !== 'string' || !l.name.trim()) throw new ApiError(400, 'Неправильна позиція чека')
+    // знижка позиції на касі — від 0 до суми позиції
+    if (l.discount != null && !(Number(l.discount) >= 0 && Number(l.discount) <= round2(l.price * l.quantity) + 0.001)) throw new ApiError(400, 'Неправильна знижка позиції')
+  }
+  const linesSum = round2(r.lines.reduce((acc, l) => acc + l.price * l.quantity, 0))
+  const total = round2(r.total)
+  const discount = round2(r.discount ?? 0)
+  const lineDiscounts = round2(r.lines.reduce((acc, l) => acc + (Number(l.discount) || 0), 0))
+  if (!(total >= 0) || discount < 0) throw new ApiError(400, 'Неправильна сума чека')
+  if (lineDiscounts > discount + 0.001) throw new ApiError(400, 'Знижки позицій більші за знижку чека')
+  if (r.type === 'sale' && Math.abs(round2(linesSum - discount) - total) > 0.001) throw new ApiError(400, 'Сума чека не збігається з позиціями')
+  if (r.type === 'return' && total > linesSum + 0.001) throw new ApiError(400, 'Повернення більше за суму позицій')
+  const cash = round2(r.payments?.cash ?? 0)
+  const card = round2(r.payments?.card ?? 0)
+  if (cash < 0 || card < 0) throw new ApiError(400, 'Неправильна оплата')
+  // готівка заокруглюється до 10 коп. (± 5 коп.), картка — до копійки
+  if (Math.abs(cash + card - total) > (cash > 0 ? 0.05 : 0.001)) throw new ApiError(400, 'Оплата не збігається з сумою чека')
+  // мережа може вимкнути заокруглення готівки (network.rounding.cash === false) — тоді готівка до копійки
+  if (cash > 0 && network?.rounding?.cash !== false && Math.abs(roundCash(cash) - cash) > 0.001) throw new ApiError(400, 'Готівка — кратна 10 коп.')
+  if (r.type === 'return' && shift.fiscal && !r.refundOf?.fiscalNumber) throw new ApiError(409, 'Чек продажу не зареєстровано в ДПС — повернення через ДПС неможливе', { code: 'NO_FISCAL_ORIGINAL' })
+}
+
+/** Чек продажу мережі за id (відкриті й закриті зміни всіх магазинів) — для повернення з будь-якого магазину мережі. */
+async function findSale(networkId, receiptId) {
+  if (typeof receiptId !== 'string' || !receiptId) return null
+  const { rows } = await pool.query(
+    `SELECT data FROM records WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted
+       AND data->>'networkId' = $1 AND data->'receipts' @> $2::jsonb LIMIT 1`,
+    [String(networkId), JSON.stringify([{ id: receiptId }])]
+  )
+  return rows[0]?.data?.receipts?.find((r) => r.id === receiptId && r.type !== 'return') ?? null
+}
+
+/**
+ * POST /api/cash/receipt { networkId, storeId, registrarId, receipt } → { receipt, shift, records }
+ * receipt — від термінала (без номера й фіскальних полів); повтор того самого receipt.id — той самий чек.
+ */
+export async function addReceipt({ user }, body) {
+  const network = await loadNetwork(body?.networkId)
+  const storeId = String(body?.storeId ?? '')
+  const registrarId = String(body?.registrarId ?? '')
+  const draft = body?.receipt
+  if (draft?.type === 'return' && !hasRule(network, user.id, storeId, 'refund')) throw new ApiError(403, 'Немає правила «Оформлювати повернення»', { code: 'FORBIDDEN' })
+  // повернення: «Продавець» — той, хто продав (чек продажу може бути з іншого магазину мережі)
+  const original = draft?.type === 'return' ? await findSale(network.id, draft.refundOf?.receiptId) : null
+  return inQueue(registrarId, async () => {
+    const { cashier, shift } = await requireShiftSeller(network, user, storeId, registrarId)
+    const existing = shift.receipts.find((x) => x.id === draft?.id)
+    if (existing) return { receipt: existing, shift, records: [] } // повтор запиту (відповідь загубилась)
+    checkReceipt(draft, shift, network)
+    const { nextReceipt } = await counters(registrarId, shift.mode)
+    const receipt = {
+      ...draft,
+      id: typeof draft.id === 'string' && draft.id ? draft.id : randomUUID(),
+      number: nextReceipt,
+      fiscalNumber: null,
+      offline: undefined,
+      mode: shift.mode,
+      // «Касир» — офіційний касир зміни (від чийого імені чек у ДПС); «Продавець» — учасник, що провів чек
+      cashierName: shift.cashierName,
+      sellerName: personName(user),
+      sellerId: user.id,
+      ...(original?.sellerName ? { sellerName: original.sellerName, sellerId: original.sellerId ?? undefined } : {}),
+      ...(draft.type === 'return' ? { refundedBy: personName(user), refundedById: user.id } : {}),
+      createdAt: new Date().toISOString(),
+    }
+    const ctx = shift.fiscal ? contextFor(network, storeId, registrarId, shift.mode, cashier) : null
+    if (ctx) {
+      await fiscalEngine().syncOffline(ctx).catch(() => {})
+      const result = await fiscal(() => fiscalEngine().register(ctx, checkDocument(ctx, receipt), { kind: 'check' }))
+      Object.assign(receipt, fiscalFields(result), { createdAt: result.at })
+    }
+    const updated = { ...shift, receipts: [...shift.receipts, receipt] }
+    const records = await saveShift(updated, user.id)
+    return { receipt, shift: updated, records }
+  })
+}
+
+/** POST /api/cash/service { networkId, storeId, registrarId, op: { id, type, amount } } → { op, shift, records } */
+export async function serviceCash({ user }, body) {
+  const network = await loadNetwork(body?.networkId)
+  const storeId = String(body?.storeId ?? '')
+  const registrarId = String(body?.registrarId ?? '')
+  return inQueue(registrarId, async () => {
+    const { cashier, shift } = await requireShiftSeller(network, user, storeId, registrarId)
+    const draft = body?.op ?? {}
+    const existing = (shift.service ?? []).find((x) => x.id === draft.id)
+    if (existing) return { op: existing, shift, records: [] }
+    if (draft.type !== 'in' && draft.type !== 'out') throw new ApiError(400, 'Невідома операція')
+    const amount = round2(draft.amount)
+    if (!(amount > 0)) throw new ApiError(400, 'Введіть суму більше нуля')
+    if (draft.type === 'out') {
+      const cash = shift.receipts.reduce((acc, r) => acc + (r.type === 'return' ? -1 : 1) * (r.payments?.cash ?? (r.method === 'card' ? 0 : r.total)), 0)
+      const service = (shift.service ?? []).reduce((acc, s) => acc + (s.type === 'in' ? s.amount : -s.amount), 0)
+      const inDrawer = round2(cash + service)
+      if (amount > inDrawer) throw new ApiError(409, `У касі лише ${inDrawer.toFixed(2).replace('.', ',')} грн готівки`, { code: 'NOT_ENOUGH_CASH' })
+    }
+    const { nextReceipt } = await counters(registrarId, shift.mode)
+    const op = {
+      id: typeof draft.id === 'string' && draft.id ? draft.id : randomUUID(),
+      type: draft.type,
+      amount,
+      number: nextReceipt,
+      mode: shift.mode,
+      cashierName: shift.cashierName,
+      // хто провів службовий чек (касир — від чийого імені, cashierName)
+      byName: personName(user),
+      byId: user.id,
+      at: new Date().toISOString(),
+      fiscalNumber: null,
+    }
+    const ctx = shift.fiscal ? contextFor(network, storeId, registrarId, shift.mode, cashier) : null
+    if (ctx) {
+      const result = await fiscal(() => fiscalEngine().register(ctx, serviceCashDocument(ctx, op.type, amount), { kind: 'service' }))
+      Object.assign(op, fiscalFields(result), { at: result.at })
+    }
+    const updated = { ...shift, service: [...(shift.service ?? []), op] }
+    const records = await saveShift(updated, user.id)
+    return { op, shift: updated, records }
+  })
+}
+
+/**
+ * POST /api/cash/close { networkId, storeId, registrarId, auto? } → { shift (закрита, з Z-звітом), records }
+ * Закриває той, хто продає від імені касира зміни, або людина з правилом «Закривати чужу зміну».
+ */
+export async function closeShift({ user }, body) {
+  const network = await loadNetwork(body?.networkId)
+  const storeId = String(body?.storeId ?? '')
+  const registrarId = String(body?.registrarId ?? '')
+  return inQueue(registrarId, async () => {
+    const shift = await openShiftOf(registrarId)
+    if (!shift || shift.storeId !== storeId) return { shift: null, records: [] } // уже закрито
+    if (!isPerson(network, user.id)) throw new ApiError(403, 'Немає доступу до цієї мережі')
+    const mine = await cashierOf(network, user.id, storeId)
+    const own = await sameCashier(network, shift, mine)
+    if (!own && !hasRule(network, user.id, storeId, 'closeOthersShift')) {
+      throw new ApiError(403, `Закрити зміну може касир ${shift.cashierName}`, { code: 'FORBIDDEN' })
+    }
+    // підписує касир зміни (його ключ), хоч би хто натиснув «Закрити»
+    let fiscalClose = {}
+    const ctx = shift.fiscal ? contextFor(network, storeId, registrarId, shift.mode, await cashierForShift(network, shift)) : null
+    if (ctx) {
+      const e = fiscalEngine()
+      await e.syncOffline(ctx).catch(() => {})
+      if (!shift.fiscal.zRegistered) {
+        try {
+          const z = await fiscal(() => e.register(ctx, zReportDocument(ctx, shift), { financial: false, kind: 'z' }))
+          fiscalClose = { zRegistered: true, zFiscalNumber: z.fiscalNumber, zOffline: z.offline, zControlNumber: z.controlNumber ?? null }
+        } catch (error) {
+          if (error.dpsCode !== 8) throw error // 8 — Z-звіт уже зареєстровано (попередня спроба)
+          fiscalClose = { zRegistered: true }
+        }
+        await saveShift({ ...shift, fiscal: { ...shift.fiscal, ...fiscalClose } }, user.id)
+      }
+      try {
+        const done = await fiscal(() => e.register(ctx, serviceDocument(ctx, DOC.CLOSE_SHIFT), { financial: false, kind: 'close' }))
+        fiscalClose = { ...fiscalClose, closeFiscalNumber: done.fiscalNumber, closeOffline: done.offline }
+      } catch (error) {
+        if (error.dpsCode !== 5) throw error // 5 — зміну в ДПС уже закрито
+      }
+    }
+    const latest = (await openShiftOf(registrarId)) ?? shift
+    const closed = {
+      ...latest,
+      ...(latest.fiscal ? { fiscal: { ...latest.fiscal, ...fiscalClose } } : {}),
+      closedAt: new Date().toISOString(),
+      autoClosed: Boolean(body?.auto),
+      // хто закрив — завжди (журнал «Чеки»); closedBy — старе поле «закрив не касир зміни»
+      closedByName: personName(user),
+      closedById: user.id,
+      ...(!own ? { closedBy: personName(user) } : {}),
+    }
+    const records = await writeServerRecords(
+      [
+        { collection: 'shiftsHistory', id: closed.id, data: closed },
+        { collection: 'shifts', id: registrarId, data: null },
+      ],
+      user.id
+    )
+    return { shift: closed, records }
+  })
+}
+
+/** Касир зміни (для підпису Z і закриття, навіть якщо закриває інша людина). */
+async function cashierForShift(network, shift) {
+  const directory = await keyDirectory(network)
+  let signerId = null
+  if (shift.cashierId === OWNER_CASHIER) signerId = network.ownerId
+  else {
+    const cashier = (prroOf(network)?.cashiers ?? []).find((c) => String(c.id) === shift.cashierId)
+    signerId = Object.entries(directory).find(([, info]) => cashier?.taxId && String(info.taxId) === String(cashier.taxId))?.[0] ?? null
+  }
+  if (!signerId || !directory[signerId]) throw new ApiError(409, `Ключ КЕП касира ${shift.cashierName} не знайдено в EBox`, { code: 'NO_CASHIER_KEY' })
+  return { cashierId: shift.cashierId, signerId, name: shift.cashierName, hasKey: true }
+}
+
+/**
+ * GET /api/cash/status?networkId&storeId → { cashier: { cashierId, name, hasKey } | null, canSell,
+ *   registers: [{ registrarId, shift: { id, cashierId, cashierName } | null, offline }] }
+ */
+export async function status({ user }, url) {
+  const network = await loadNetwork(url.searchParams.get('networkId'))
+  const storeId = String(url.searchParams.get('storeId') ?? '')
+  if (!isPerson(network, user.id)) throw new ApiError(403, 'Немає доступу до цієї мережі')
+  const cashier = await cashierOf(network, user.id, storeId)
+  const unit = prroOf(network)?.units.find((u) => u.storeId === storeId)
+  const store = createPgStore()
+  const registers = []
+  for (const r of unit?.registrars ?? []) {
+    const shift = await openShiftOf(r.id)
+    const state = await store.loadState(r.id)
+    registers.push({
+      registrarId: r.id,
+      // mine — зміна мого касира (той самий ключ КЕП): можна продавати
+      shift: shift ? { id: shift.id, cashierId: shift.cashierId, cashierName: shift.cashierName, mine: await sameCashier(network, shift, cashier) } : null,
+      offline: offlineInfo(state),
+    })
+  }
+  return {
+    cashier: cashier ? { cashierId: cashier.cashierId, name: cashier.name, hasKey: cashier.hasKey } : null,
+    canSell: hasRule(network, user.id, storeId, 'sell'),
+    registers,
+  }
+}

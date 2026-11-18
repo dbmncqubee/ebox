@@ -1,0 +1,68 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5173",
+        "--strictPort"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "test",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5174",
+        "--strictPort"
+      ],
+      "port": 5174
+    },
+    {
+      "name": "api-local",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/dev-api-local.mjs"
+      ],
+      "port": 8099
+    },
+    {
+      "name": "fiscal-test",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/dev-fiscal.mjs",
+        "5175"
+      ],
+      "port": 5175
+    },
+    {
+      "name": "api-cash",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/dev-api-cash.mjs"
+      ],
+      "port": 8099
+    },
+    {
+      "name": "prod-preview",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "preview",
+        "--port",
+        "4173",
+        "--strictPort"
+      ],
+      "port": 4173
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+import { XIcon } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { useMediaQuery, useWideScreen } from '@/hooks/use-media-query'
+import { cn } from '@/lib/utils'
+import { Hint } from '@/components/ui/tooltip'
+
+/**
+ * Сторінка магазину з правою панеллю (деталі товару, кошик).
+ *
+ * ПК (з lg): займає ВСЮ робочу область — відступи робочої області знімаємо (-m-8),
+ * вміст ліворуч прокручується сам (край → вміст 32px, блоки через 16px), а панель праворуч —
+ * колонка 384px на всю висоту вікна, від самого верху до низу, з лінією зліва.
+ * Без панелі — вміст на всю ширину.
+ * Телефон і планшет: колонка на висоту екрана (пошук і кнопки на місці, таблиця прокручується сама);
+ * панель виїжджає справа на весь екран (SidePanel).
+ */
+export function StoreLayout({ children, panel, hasPanel }) {
+  const wide = useWideScreen()
+  if (!wide) {
+    // телефон і планшет: висота — екран мінус поле зверху (16px) і місце під нижні вкладки (84px); пошук і кнопки
+    // на місці, прокручується таблиця (TABLE_FRAME); вміст вищий — прокручується сама колонка
+    return (
+      <div className="flex h-[calc(100dvh-6.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-4 overflow-y-auto [&>*]:shrink-0">
+        {children}
+        {panel}
+      </div>
+    )
+  }
+  return (
+    <div
+      className={cn(
+        '-m-6 grid h-dvh',
+        hasPanel ? 'grid-cols-[minmax(0,1fr)_24rem]' : 'grid-cols-1'
+      )}
+    >
+      {/* блоки не стискаються (рамка таблиці з overflow-hidden інакше обрізала б рядки) — колонка прокручується */}
+      <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto p-6 [&>*]:shrink-0">{children}</div>
+      {hasPanel && panel}
+    </div>
+  )
+}
+
+/**
+ * Права панель — як вікно: верхня панель 72px (назва + ×) → вміст, що прокручується →
+ * нижня панель з кнопками. Відступи панелей і вмісту — 16px (p-4), блоки вмісту через 24px.
+ * ПК: колонка на всю висоту вікна; планшет вертикально (640–1023px): виїжджає праворуч (до 448px);
+ * телефон: виїжджає ЗНИЗУ майже на весь екран (угорі видно смужку сторінки), зверху — риска-«ручка».
+ * closable — є × (деталі товару); кошик на ПК завжди на місці, тому без ×.
+ * actions — кнопки праворуч від назви (напр. «Очистити» в кошику), перед ×, через 8px.
+ * subheader — рядок під верхньою панеллю, що не прокручується (напр. робочі столи кошика): 16px, лінія знизу.
+ */
+export function SidePanel({ open, onOpenChange, title, closable = true, actions, subheader, footer, children }) {
+  const wide = useWideScreen()
+  const phone = !useMediaQuery('(min-width: 640px)')
+
+  // Назва → дії → ×: кнопки 40px притиснуті до верху (край 16px), назва по центру рядка
+  const header = (
+    <div className="flex min-h-18 shrink-0 items-start gap-2 p-4">
+      <h2 className="min-w-0 flex-1 self-center text-xl leading-tight font-semibold tracking-tight break-words">{title}</h2>
+      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      {(closable || !wide) && (
+        <Hint label="Закрити">
+        <Button
+          type="button"
+          variant="quiet"
+          size="icon"
+          className="shrink-0"
+          aria-label="Закрити"
+          onClick={() => onOpenChange(false)}
+        >
+          <XIcon aria-hidden="true" />
+        </Button>
+        </Hint>
+      )}
+    </div>
+  )
+  const sub = subheader && <div className="shrink-0 px-4 pb-4">{subheader}</div>
+  const body = <div className={cn('flex min-h-28 flex-1 flex-col gap-4 overflow-y-auto p-4', sub && 'pt-0')}>{children}</div>
+  // низ (оплата тощо) не витісняє вміст: вміст — щонайменше 112px, низ, якщо не вміщається, прокручується сам
+  const bottom = footer && <div className="flex min-h-0 shrink flex-col gap-4 overflow-y-auto p-4">{footer}</div>
+
+  if (wide) {
+    if (!open) return null
+    return (
+      <aside
+        aria-label={title}
+        className="surface-host glass-panel flex h-full min-h-0 flex-col text-card-foreground"
+      >
+        {header}
+        {sub}
+        {body}
+        {bottom}
+      </aside>
+    )
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side={phone ? 'bottom' : 'right'}
+        showCloseButton={false}
+        aria-describedby={undefined}
+        // фокус не стрибає на «Закрити» (інакше одразу видно її підказку)
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        className={cn('surface-host gap-0 bg-surface safe-bottom', phone ? 'h-[calc(100dvh-3rem-env(safe-area-inset-top))] rounded-t-window' : 'w-full safe-top sm:max-w-md')}
+      >
+        <SheetTitle className="sr-only">{title}</SheetTitle>
+        {phone && <span aria-hidden="true" className="mx-auto mt-2 -mb-2 h-1 w-10 shrink-0 rounded-full bg-raised" />}
+        {header}
+        {sub}
+        {body}
+        {bottom}
+      </SheetContent>
+    </Sheet>
+  )
+}

@@ -1,0 +1,74 @@
+import { useId } from 'react'
+
+import { cn } from '@/lib/utils'
+
+/*
+ * Перемикач-сегменти — ОДИН вигляд для всіх виборів кнопками (як «Готівка / Картка / Змішана»
+ * у кошику): смуга 40px без рамки (тло на тон світліше за блок, заокруглення 12px), поле 4px з усіх боків;
+ * пункт на всю висоту (32px, заокруглення 8px): іконка (16px) → назва через 8px, 14px, напівжирний, сірий;
+ * наведення — темніший текст; вибраний — тло сторінки й основний колір тексту, БЕЗ тіні (тінь знизу робила
+ * нижнє поле на вигляд іншим); недоступний — напівпрозорий. Рамка фокуса — всередину.
+ */
+export const SEGMENT_ITEM =
+  'flex h-full min-w-0 items-center justify-center gap-2 rounded-sm px-3 text-sm font-medium whitespace-nowrap text-muted-foreground tabular-nums outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0'
+export const SEGMENT_ACTIVE = 'bg-background font-semibold text-foreground'
+
+/**
+ * options — [{ value, label, icon? }]; label — назва групи (видима над перемикачем, якщо
+ * showLabel, інакше лише для читачів екрана); stretch — на всю ширину, пункти порівну
+ * (інакше — за вмістом). Підпис → перемикач 8px.
+ */
+export function Segmented({
+  label,
+  showLabel = false,
+  options,
+  value,
+  onChange,
+  disabled = false,
+  stretch = true,
+  className,
+}) {
+  const id = useId()
+  const group = (
+    <div
+      role="radiogroup"
+      aria-labelledby={`${id}-label`}
+      className={cn(
+        // поле між смугою і пунктом — 4px з УСІХ боків, у пікселях, а не в rem: дробове поле (2px при масштабі
+        // екрана 125 %) округлювалось по-різному зверху й знизу. Смуга 12px = пункт 8px + поле 4px (спільний центр).
+        'bg-control h-10 pointer-coarse:h-11 max-w-full gap-1 rounded-lg p-1',
+        stretch ? 'grid w-full' : 'inline-flex w-fit',
+        !showLabel && className
+      )}
+      style={stretch ? { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` } : undefined}
+    >
+      {options.map((option) => {
+        const Icon = option.icon
+        const active = value === option.value
+        return (
+          <button
+            key={String(option.value)}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            disabled={disabled || option.disabled}
+            onClick={() => onChange(option.value)}
+            className={cn(SEGMENT_ITEM, active && SEGMENT_ACTIVE)}
+          >
+            {Icon && <Icon aria-hidden="true" />}
+            <span className="truncate">{option.label}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+  return (
+    <div className={cn('flex min-w-0 flex-col gap-2', !stretch && 'items-start', showLabel && className)}>
+      {/* підпис — як Label полів (text-sm, рядок 14px): у парі «поле + перемикач» обидва на одному рівні */}
+      <span id={`${id}-label`} className={showLabel ? 'text-sm leading-none font-medium' : 'sr-only'}>
+        {label}
+      </span>
+      {group}
+    </div>
+  )
+}

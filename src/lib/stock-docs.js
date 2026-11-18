@@ -1,0 +1,619 @@
+/**
+ * Документи «Облік» магазину: прихід, списання, інвентаризація.
+ *
+ *   Прихід (ПН-…)        — постачальник, № накладної; рядки: кількість і ціна закупівлі;
+ *                          провели → +до залишку, ціна закупівлі товару оновлюється.
+ *   Списання (СП-…)      — причина; рядки: кількість (не більше залишку); провели → −від залишку.
+ *   Інвентаризація (ІН-…) — повна (не пораховані товари → факт 0) або часткова (лише пораховані);
+ *                          рядки: факт; облік береться в момент проведення (продажі під час
+ *                          перерахунку не дають хибної нестачі); провели → залишок = факт.
+ *
+ *   Переміщення (ПМ-…)   — між будь-якими точками мережі (пов’язані — першими у виборі):
+ *     відправник: чернетка (тут, «Куди») → «Відправити» (−з залишку тут, «в дорозі») →
+ *     отримувач: «Прийняти» (скільки прийшло; +до залишку там) → прийнято;
+ *     ЗАПИТ: отримувач просить товар — чернетка запиту (тут, «Звідки») → «Надіслати запит» →
+ *     у відправника «Запити»: «Відправити» (кількість можна змінити) або «Відхилити».
+ *     Статуси: draft · request-draft · requested · sent · received · rejected.
+ *     Дії відправника — з «Редагуванням» точки «звідки», отримувача — точки «куди».
+ *
+ * Чернетка зберігається сама (можна закрити й продовжити); проведений документ не змінюється —
+ * помилку виправляє новий документ. Номери наскрізні в магазині для кожного типу.
+ * Змінювати можуть ті, хто має «Редагування» магазину, і власник.
+ *
+ * Зберігається: ebox.mock.stockDocs = [{ id, networkId, storeId, type, seq, number, status,
+ *   createdAt, updatedAt, postedAt, authorName, supplier, invoice, reason, mode,
+ *   lines: [{ productId, name, sku, code, unit, quantity, price, currency, expected?, before? }] }]
+ */
+import { getCurrentUser, subscribe as subscribeAuth } from '@/lib/auth'
+import { hasRule, networkLocationsBrief } from '@/lib/networks'
+import { applyStockChanges, getProductsSnapshot, stockAt } from '@/lib/products'
+import { formatShortName } from '@/lib/user-name'
+import { round3 } from '@/lib/utils'
+
+const KEY = 'ebox.mock.stockDocs'
+
+export const DOC_TYPES = {
+  receipt: { label: 'Прихід', prefix: 'ПН', title: 'Прибуткова накладна' },
+  writeoff: { label: 'Списання', prefix: 'СП', title: 'Акт списання' },
+  inventory: { label: 'Інвентаризація', prefix: 'ІН', title: 'Інвентаризаційний опис' },
+  transfer: { label: 'Переміщення', prefix: 'ПМ', title: 'Накладна на переміщення' },
+}
+
+/** Статуси переміщення для списку й шапки (з боку відправника / отримувача). */
+export const TRANSFER_STATUS = {
+  draft: { out: 'чернетка' },
+  'request-draft': { in: 'чернетка запиту' },
+  requested: { out: 'запит', in: 'запит надіслано' },
+  sent: { out: 'в дорозі', in: 'прийняти' },
+  received: { out: 'прийнято', in: 'прийнято' },
+  rejected: { out: 'відхилено', in: 'відхилено' },
+}
+
+export const WRITEOFF_REASONS = [
+  'Брак',
+  'Закінчився термін придатності',
+  'Псування',
+  'Втрата',
+  'Власні потреби',
+]
+
+export class StockDocError extends Error {
+  constructor(message, { code = 'UNKNOWN', field } = {}) {
+    super(message)
+    this.name = 'StockDocError'
+    this.code = code
+    this.field = field
+  }
+}
+
+/* ---------- сховище й підписка ---------- */
+
+function readAll() {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? '[]') ?? []
+  } catch {
+    return []
+  }
+}
+
+const listeners = new Set()
+function writeAll(docs) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(docs))
+  } catch {
+    throw new StockDocError('Не вдалося зберегти документ. Перевірте налаштування браузера.', {
+      code: 'STORAGE_UNAVAILABLE',
+    })
+  }
+  listeners.forEach((listener) => listener())
+}
+
+export function subscribe(listener) {
+  listeners.add(listener)
+  const onStorage = (event) => {
+    if (event.key === null || event.key === KEY) listener()
+  }
+  window.addEventListener('storage', onStorage)
+  const offAuth = subscribeAuth(listener)
+  return () => {
+    listeners.delete(listener)
+    window.removeEventListener('storage', onStorage)
+    offAuth()
+  }
+}
+
+let cachedRaw
+let cached = []
+export function getStockDocsSnapshot() {
+  let raw = null
+  try {
+    raw = localStorage.getItem(KEY)
+  } catch {
+    raw = null
+  }
+  if (raw !== cachedRaw) {
+    cachedRaw = raw
+    cached = readAll()
+  }
+  return cached
+}
+
+/* ---------- права й допоміжне ---------- */
+
+const newId = () =>
+  typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `doc-${Date.now()}-${Math.random()}`
+
+/** Правило учасника в точці (lib/rules.js): receipt, writeoff, inventory, stockPost, transfer*. */
+function requireEdit(networkId, storeId, rule) {
+  const user = getCurrentUser()
+  if (!user) throw new StockDocError('Увійдіть в акаунт', { code: 'UNAUTHORIZED' })
+  if (!hasRule(networkId, storeId, rule)) {
+    throw new StockDocError('Немає правила на цю дію в цій точці', { code: 'FORBIDDEN' })
+  }
+  return user
+}
+
+/** Яке правило потрібне, щоб змінювати документ у його теперішньому стані. */
+export function ruleFor(doc) {
+  if (doc.type !== 'transfer') return doc.type
+  return { draft: 'transferSend', requested: 'transferSend', 'request-draft': 'transferRequest', sent: 'transferReceive' }[doc.status] ?? 'transferSend'
+}
+
+/**
+ * Хто зараз може змінювати документ (id точки): чернетка — її точка; переміщення — відправник
+ * (чернетка, запит на схвалення) чи отримувач (чернетка запиту, приймання); інакше — ніхто.
+ */
+export function editorOf(doc) {
+  if (doc.type !== 'transfer') return doc.status === 'draft' ? doc.storeId : null
+  if (doc.status === 'draft' || doc.status === 'requested') return doc.fromId
+  if (doc.status === 'request-draft' || doc.status === 'sent') return doc.toId
+  return null
+}
+
+function findDraft(all, id) {
+  const doc = all.find((d) => d.id === id)
+  if (!doc) throw new StockDocError('Документ не знайдено', { code: 'NOT_FOUND' })
+  const editor = editorOf(doc)
+  if (!editor) throw new StockDocError('Проведений документ не змінюється', { code: 'POSTED' })
+  requireEdit(doc.networkId, editor, ruleFor(doc))
+  return doc
+}
+
+/** З якого боку переміщення ця точка: 'out' — відправник, 'in' — отримувач, null — не стосується. */
+export function transferSide(doc, locationId) {
+  if (doc.type !== 'transfer') return null
+  if (doc.fromId === locationId && doc.status !== 'request-draft') return 'out'
+  if (doc.toId === locationId && doc.status !== 'draft') return 'in'
+  return null
+}
+
+/** Чи чекає документ дії від цієї точки (схвалити запит / прийняти переміщення). */
+export function needsAction(doc, locationId) {
+  const side = transferSide(doc, locationId)
+  return (side === 'out' && doc.status === 'requested') || (side === 'in' && doc.status === 'sent')
+}
+
+/** Дата документа для списку: остання подія. */
+export const docDate = (d) => d.receivedAt ?? d.sentAt ?? d.requestedAt ?? d.postedAt ?? d.updatedAt
+
+/**
+ * Документи точки, нові зверху; ті, що чекають дії від неї (схвалити запит, прийняти), — першими.
+ * Переміщення видно і відправнику, і отримувачу (чужі чернетки — ні).
+ */
+export function docsOfStore(docs, storeId) {
+  return docs
+    .filter((d) => (d.type === 'transfer' ? transferSide(d, storeId) !== null : d.storeId === storeId))
+    .sort(
+      (a, b) =>
+        Number(needsAction(b, storeId)) - Number(needsAction(a, storeId)) || docDate(b).localeCompare(docDate(a))
+    )
+}
+
+/** Назва точки мережі (знімок у документі — видно навіть тим, хто цієї точки не бачить). */
+function locationName(networkId, id) {
+  if (!id) return ''
+  // без «тут» (null) — щоб знайти й саму поточну точку
+  return networkLocationsBrief(networkId, null).find((l) => l.id === id)?.name ?? ''
+}
+
+/** Рядок документа з товару (знімок назви, артикулу, одиниці, ціни закупівлі). */
+export function lineFromProduct(product, quantity = 1) {
+  return {
+    productId: product.id,
+    name: product.name,
+    sku: product.sku ?? '',
+    code: product.code ?? '',
+    unit: product.unit,
+    quantity,
+    price: product.purchasePrice ?? null,
+    currency: product.purchaseCurrency ?? 'UAH',
+  }
+}
+
+/* ---------- операції ---------- */
+
+/**
+ * Нова чернетка документа type у точці. Переміщення — відправник тут (`fromId`);
+ * запит товару — `createDraft(…, 'transfer', { request: true })`: отримувач тут (`toId`).
+ */
+export function createDraft(networkId, storeId, type, extra = {}) {
+  const user = requireEdit(networkId, storeId, type === 'transfer' ? (extra.request ? 'transferRequest' : 'transferSend') : type)
+  if (!DOC_TYPES[type]) throw new StockDocError('Невідомий тип документа', { code: 'BAD_TYPE' })
+  const now = new Date().toISOString()
+  if (type === 'transfer') {
+    const { request = false } = extra
+    const here = locationName(networkId, storeId)
+    const doc = {
+      id: newId(),
+      networkId,
+      storeId,
+      type,
+      seq: null,
+      number: null,
+      status: request ? 'request-draft' : 'draft',
+      createdAt: now,
+      updatedAt: now,
+      postedAt: null,
+      authorName: formatShortName(user),
+      fromId: request ? null : storeId,
+      fromName: request ? '' : here,
+      toId: request ? storeId : null,
+      toName: request ? here : '',
+      lines: [],
+    }
+    writeAll([...readAll(), doc])
+    return doc
+  }
+  const doc = {
+    id: newId(),
+    networkId,
+    storeId,
+    type,
+    seq: null,
+    number: null,
+    status: 'draft',
+    createdAt: now,
+    updatedAt: now,
+    postedAt: null,
+    authorName: formatShortName(user),
+    supplier: '',
+    invoice: '',
+    reason: type === 'writeoff' ? WRITEOFF_REASONS[0] : '',
+    mode: type === 'inventory' ? 'partial' : null,
+    lines: [],
+    ...extra,
+  }
+  writeAll([...readAll(), doc])
+  return doc
+}
+
+/** Змінити чернетку (поля шапки й/або рядки). Переміщення: «Куди» / «Звідки» — з назвою точки. */
+export function updateDraft(id, patch) {
+  const all = readAll()
+  const doc = findDraft(all, id)
+  const allowed =
+    doc.type !== 'transfer' || doc.status === 'draft' || doc.status === 'request-draft'
+      ? patch
+      : { lines: patch.lines ?? doc.lines } // схвалення / приймання — лише рядки
+  const extra = {}
+  if (doc.type === 'transfer') {
+    if ('toId' in allowed) {
+      if (allowed.toId === doc.fromId) throw new StockDocError('Оберіть іншу точку', { code: 'SAME' })
+      extra.toName = locationName(doc.networkId, allowed.toId)
+    }
+    if ('fromId' in allowed) {
+      if (allowed.fromId === doc.toId) throw new StockDocError('Оберіть іншу точку', { code: 'SAME' })
+      extra.fromName = locationName(doc.networkId, allowed.fromId)
+      extra.storeId = allowed.fromId ?? doc.toId
+    }
+  }
+  const next = { ...doc, ...allowed, ...extra, updatedAt: new Date().toISOString() }
+  writeAll(all.map((d) => (d.id === id ? next : d)))
+  return next
+}
+
+/** Видалити чернетку (і чернетку запиту). */
+export function deleteDraft(id) {
+  const all = readAll()
+  const doc = findDraft(all, id)
+  if (doc.type === 'transfer' && doc.status !== 'draft' && doc.status !== 'request-draft') {
+    throw new StockDocError('Документ уже надіслано', { code: 'SENT' })
+  }
+  writeAll(all.filter((d) => d.id !== id))
+}
+
+/* ---------- переміщення й запити ---------- */
+
+const userName = () => {
+  const user = getCurrentUser()
+  return user ? formatShortName(user) : ''
+}
+
+function findTransfer(all, id, status) {
+  const doc = all.find((d) => d.id === id)
+  if (!doc || doc.type !== 'transfer') throw new StockDocError('Документ не знайдено', { code: 'NOT_FOUND' })
+  if (!status.includes(doc.status)) throw new StockDocError('Документ уже змінено — оновіть сторінку', { code: 'STATE' })
+  return doc
+}
+
+/** Надіслати запит товару (отримувач): точка «Звідки» побачить його в «Запитах». */
+export function submitRequest(id) {
+  const all = readAll()
+  const doc = findTransfer(all, id, ['request-draft'])
+  requireEdit(doc.networkId, doc.toId, 'transferRequest')
+  if (!doc.fromId) throw new StockDocError('Оберіть, у кого просите товар', { code: 'NO_FROM', field: 'fromId' })
+  const lines = doc.lines.filter((l) => l.quantity > 0)
+  if (lines.length === 0) throw new StockDocError('Додайте хоча б один товар', { code: 'EMPTY' })
+  const now = new Date().toISOString()
+  const next = {
+    ...doc,
+    storeId: doc.fromId,
+    status: 'requested',
+    lines: lines.map((l) => ({ ...l, requested: l.quantity })),
+    requestedAt: now,
+    requestedBy: userName(),
+    updatedAt: now,
+  }
+  writeAll(all.map((d) => (d.id === id ? next : d)))
+  return next
+}
+
+/** Відхилити запит (відправник). */
+export function rejectRequest(id, reason = '') {
+  const all = readAll()
+  const doc = findTransfer(all, id, ['requested'])
+  requireEdit(doc.networkId, doc.fromId, 'transferSend')
+  const now = new Date().toISOString()
+  const next = { ...doc, status: 'rejected', rejectedAt: now, rejectedBy: userName(), reason: String(reason).trim().slice(0, 200), updatedAt: now }
+  writeAll(all.map((d) => (d.id === id ? next : d)))
+  return next
+}
+
+/** Відправити (чернетку переміщення або схвалений запит): −з залишку відправника, «в дорозі». */
+export function sendTransfer(id) {
+  const all = readAll()
+  const doc = findTransfer(all, id, ['draft', 'requested'])
+  requireEdit(doc.networkId, doc.fromId, 'transferSend')
+  if (!doc.toId) throw new StockDocError('Оберіть, куди переміщуєте товар', { code: 'NO_TO', field: 'toId' })
+  const products = getProductsSnapshot().filter((p) => p.networkId === doc.networkId)
+  const byId = new Map(products.map((p) => [p.id, p]))
+  const lines = doc.lines
+    .filter((l) => byId.has(l.productId) && l.quantity > 0)
+    .map((l) => ({ ...l, before: stockAt(byId.get(l.productId), doc.fromId) }))
+  if (lines.length === 0) throw new StockDocError('Додайте хоча б один товар', { code: 'EMPTY' })
+  const short = lines.find((l) => l.quantity > l.before)
+  if (short) {
+    throw new StockDocError(`«${short.name}»: тут лише ${short.before}, відправити більше не можна`, { code: 'NOT_ENOUGH' })
+  }
+  // номери переміщень наскрізні по мережі — у точці не буває двох «ПМ-1» (вхідного й вихідного)
+  const seq = all.filter((d) => d.type === 'transfer' && d.networkId === doc.networkId && d.number).length + 1
+  const now = new Date().toISOString()
+  const next = {
+    ...doc,
+    storeId: doc.fromId,
+    status: 'sent',
+    lines,
+    seq,
+    number: `${DOC_TYPES.transfer.prefix}-${seq}`,
+    sentAt: now,
+    sentBy: userName(),
+    postedAt: now,
+    updatedAt: now,
+  }
+  applyStockChanges(doc.fromId, lines.map((l) => ({ productId: l.productId, delta: -l.quantity })))
+  writeAll(all.map((d) => (d.id === id ? next : d)))
+  return next
+}
+
+/**
+ * Прийняти переміщення (отримувач): скільки прийшло насправді — `line.received` (не вказано —
+ * як надіслали); +до залишку отримувача; розбіжність видно в документі.
+ */
+export function receiveTransfer(id) {
+  const all = readAll()
+  const doc = findTransfer(all, id, ['sent'])
+  requireEdit(doc.networkId, doc.toId, 'transferReceive')
+  const lines = doc.lines.map((l) => ({ ...l, received: round3(Math.max(0, l.received ?? l.quantity)) }))
+  const now = new Date().toISOString()
+  const next = { ...doc, status: 'received', lines, receivedAt: now, receivedBy: userName(), updatedAt: now }
+  applyStockChanges(
+    doc.toId,
+    lines.filter((l) => l.received > 0).map((l) => ({ productId: l.productId, delta: l.received }))
+  )
+  writeAll(all.map((d) => (d.id === id ? next : d)))
+  return next
+}
+
+/**
+ * Провести чернетку: змінити залишки, присвоїти номер, зафіксувати облік (для інвентаризації —
+ * облік і факт у момент проведення; для списання — залишок до списання).
+ */
+export function postDoc(id) {
+  const all = readAll()
+  const doc = findDraft(all, id)
+  if (doc.type === 'transfer') return sendTransfer(id)
+  requireEdit(doc.networkId, doc.storeId, 'stockPost')
+  const products = getProductsSnapshot().filter((p) => p.networkId === doc.networkId)
+  const byId = new Map(products.map((p) => [p.id, p]))
+  const lines = doc.lines.filter((l) => byId.has(l.productId))
+
+  if (doc.type !== 'inventory' && !lines.some((l) => l.quantity > 0)) {
+    throw new StockDocError('Додайте хоча б один товар', { code: 'EMPTY' })
+  }
+  if (doc.type === 'inventory' && doc.mode === 'partial' && lines.length === 0) {
+    throw new StockDocError('Порахуйте хоча б один товар', { code: 'EMPTY' })
+  }
+
+  let changes
+  let posted
+  if (doc.type === 'receipt') {
+    const canSetPrice = hasRule(doc.networkId, doc.storeId, 'productsEdit')
+    posted = lines.filter((l) => l.quantity > 0).map((l) => ({ ...l, before: stockAt(byId.get(l.productId), doc.storeId) }))
+    changes = posted.map((l) => ({
+      productId: l.productId,
+      delta: l.quantity,
+      ...(l.price != null ? { purchasePrice: l.price } : {}),
+      // ціна продажу з приходу (поле «Продаж») — лише хто може змінювати товари
+      ...(l.salePrice != null && canSetPrice ? { salePrice: l.salePrice } : {}),
+    }))
+  } else if (doc.type === 'writeoff') {
+    posted = lines.filter((l) => l.quantity > 0).map((l) => ({ ...l, before: stockAt(byId.get(l.productId), doc.storeId) }))
+    const short = posted.find((l) => l.quantity > l.before)
+    if (short) {
+      throw new StockDocError(`«${short.name}»: у магазині лише ${short.before}, списати більше не можна`, {
+        code: 'NOT_ENOUGH',
+      })
+    }
+    changes = posted.map((l) => ({ productId: l.productId, delta: -l.quantity }))
+  } else {
+    // інвентаризація: облік — зараз; повна — не пораховані товари мають факт 0
+    const counted = new Map(lines.map((l) => [l.productId, l]))
+    const scope =
+      doc.mode === 'full'
+        ? products.filter((p) => counted.has(p.id) || stockAt(p, doc.storeId) !== 0)
+        : products.filter((p) => counted.has(p.id))
+    posted = scope.map((p) => {
+      const line = counted.get(p.id) ?? { ...lineFromProduct(p, 0) }
+      return { ...line, quantity: round3(line.quantity), expected: stockAt(p, doc.storeId) }
+    })
+    changes = posted.map((l) => ({ productId: l.productId, set: l.quantity }))
+  }
+
+  const seq = all.filter((d) => d.storeId === doc.storeId && d.type === doc.type && d.status === 'posted').length + 1
+  const now = new Date().toISOString()
+  const done = {
+    ...doc,
+    lines: posted,
+    status: 'posted',
+    seq,
+    number: `${DOC_TYPES[doc.type].prefix}-${seq}`,
+    postedAt: now,
+    updatedAt: now,
+  }
+  applyStockChanges(doc.storeId, changes)
+  writeAll(all.map((d) => (d.id === id ? done : d)))
+  return done
+}
+
+/**
+ * Початковий залишок нового товару (поле «Кількість у магазині» у вікні «Створення товару»):
+ * проведений прихід без зміни залишку (його вже поставило створення товару).
+ */
+export function recordOpeningStock(networkId, storeId, product, quantity) {
+  if (!(quantity > 0)) return null
+  const user = getCurrentUser()
+  const all = readAll()
+  const seq = all.filter((d) => d.storeId === storeId && d.type === 'receipt' && d.status === 'posted').length + 1
+  const now = new Date().toISOString()
+  const doc = {
+    id: newId(),
+    networkId,
+    storeId,
+    type: 'receipt',
+    seq,
+    number: `${DOC_TYPES.receipt.prefix}-${seq}`,
+    status: 'posted',
+    createdAt: now,
+    updatedAt: now,
+    postedAt: now,
+    authorName: user ? formatShortName(user) : '',
+    supplier: 'Початковий залишок',
+    invoice: '',
+    reason: '',
+    mode: null,
+    lines: [{ ...lineFromProduct(product, quantity), before: 0 }],
+  }
+  writeAll([...all, doc])
+  return doc
+}
+
+/**
+ * Кількість змінили в картці товару (поле «Кількість у магазині» у вікні «Редагування товару»):
+ * проведена інвентаризація одного товару — факт = нова кількість, облік = що було. Так зміна
+ * видна в «Русі товару» і в «Обліку», а не з’являється нізвідки.
+ * Правила точки «Інвентаризація» і «Проводити документи». Кількість та сама — нічого не робимо.
+ */
+export function correctStock(networkId, storeId, productId, quantity) {
+  const user = requireEdit(networkId, storeId, 'inventory')
+  requireEdit(networkId, storeId, 'stockPost')
+  const product = getProductsSnapshot().find((p) => p.id === productId)
+  if (!product) throw new StockDocError('Товар не знайдено', { code: 'NOT_FOUND' })
+  const next = round3(Math.max(0, Number(quantity) || 0))
+  const before = stockAt(product, storeId)
+  if (next === before) return null
+  const all = readAll()
+  const seq = all.filter((d) => d.storeId === storeId && d.type === 'inventory' && d.status === 'posted').length + 1
+  const now = new Date().toISOString()
+  const doc = {
+    id: newId(),
+    networkId,
+    storeId,
+    type: 'inventory',
+    seq,
+    number: `${DOC_TYPES.inventory.prefix}-${seq}`,
+    status: 'posted',
+    createdAt: now,
+    updatedAt: now,
+    postedAt: now,
+    authorName: formatShortName(user),
+    supplier: '',
+    invoice: '',
+    reason: 'Зміна кількості в картці товару',
+    mode: 'partial',
+    lines: [{ ...lineFromProduct(product, next), expected: before }],
+  }
+  applyStockChanges(storeId, [{ productId, set: next }])
+  writeAll([...all, doc])
+  return doc
+}
+
+/**
+ * Кількість з імпорту Excel: ОДНА проведена інвентаризація «Імпорт з Excel» на всі товари, у яких
+ * кількість у цій точці відрізняється (факт = з файлу, облік = що було). Правила точки
+ * «Інвентаризація» і «Проводити документи». changes — [{ productId, quantity }]. Нічого не змінилось — null.
+ */
+export function importStock(networkId, storeId, changes) {
+  const user = requireEdit(networkId, storeId, 'inventory')
+  requireEdit(networkId, storeId, 'stockPost')
+  const byId = new Map(getProductsSnapshot().map((p) => [p.id, p]))
+  const lines = changes
+    .map(({ productId, quantity }) => {
+      const product = byId.get(productId)
+      if (!product) return null
+      const next = round3(Math.max(0, Number(quantity) || 0))
+      const before = stockAt(product, storeId)
+      return next === before ? null : { ...lineFromProduct(product, next), expected: before }
+    })
+    .filter(Boolean)
+  if (lines.length === 0) return null
+  const all = readAll()
+  const seq = all.filter((d) => d.storeId === storeId && d.type === 'inventory' && d.status === 'posted').length + 1
+  const now = new Date().toISOString()
+  const doc = {
+    id: newId(),
+    networkId,
+    storeId,
+    type: 'inventory',
+    seq,
+    number: `${DOC_TYPES.inventory.prefix}-${seq}`,
+    status: 'posted',
+    createdAt: now,
+    updatedAt: now,
+    postedAt: now,
+    authorName: formatShortName(user),
+    supplier: '',
+    invoice: '',
+    reason: 'Імпорт з Excel',
+    mode: 'partial',
+    lines,
+  }
+  applyStockChanges(storeId, lines.map((l) => ({ productId: l.productId, set: l.quantity })))
+  writeAll([...all, doc])
+  return doc
+}
+
+/**
+ * Зміна кількості рядка документа (для «Руху товару» і підсумків): + / −; для інвентаризації — різниця;
+ * для переміщення — з боку точки locationId: відправник −надіслано, отримувач +прийнято.
+ */
+export function lineDelta(doc, line, locationId) {
+  if (doc.type === 'transfer') {
+    if (locationId === doc.fromId && (doc.status === 'sent' || doc.status === 'received')) return -line.quantity
+    if (locationId === doc.toId && doc.status === 'received') return line.received ?? line.quantity
+    return 0
+  }
+  if (doc.type === 'receipt') return line.quantity
+  if (doc.type === 'writeoff') return -line.quantity
+  return round3(line.quantity - (line.expected ?? 0))
+}
+
+/** Скасувати надісланий запит (отримувач, поки його не схвалили й не відправили). */
+export function cancelRequest(id) {
+  const all = readAll()
+  const doc = all.find((d) => d.id === id)
+  if (!doc || doc.type !== 'transfer' || doc.status !== 'requested') {
+    throw new StockDocError('Запит уже оброблено — оновіть сторінку', { code: 'STATE' })
+  }
+  requireEdit(doc.networkId, doc.toId, 'transferRequest')
+  writeAll(all.filter((d) => d.id !== id))
+}
