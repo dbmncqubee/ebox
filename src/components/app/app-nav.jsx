@@ -253,7 +253,9 @@ function allPlaces(networks) {
     const own = ['stores', 'warehouses'].flatMap((kind) =>
       network[kind].map((item) => ({ to: locationPath(network.id, kind, item.id), label: item.name, sub: solo ? KIND_LABEL[kind] : `${KIND_LABEL[kind]} · ${network.name}`, kind, initials: initialsOf(item.name), badgeAt: item.id, nested: !solo }))
     )
-    return solo ? own : [{ to: networkPath(network.id), label: network.name, sub: 'Мережа', kind: 'network', end: true }, ...own]
+    // покупці мережі — одразу під мережею, перед її точками (окремий магазин — у його розділах, placeGroups)
+    const customers = !solo && canSeeCustomers(network) ? [{ to: customersPath(network.id), label: 'Покупці', sub: `Покупці · ${network.name}`, icon: Users, kind: 'customers', nested: true }] : []
+    return solo ? own : [{ to: networkPath(network.id), label: network.name, sub: 'Мережа', kind: 'network', end: true }, ...customers, ...own]
   })
 }
 
@@ -378,7 +380,7 @@ function AddPlaceMenu({ onNavigate }) {
 
 /**
  * Панель розділів (256px), зверху вниз: пошук і хмара синхронізації → «Головна», «Звіти», «Архів» (однакові скрізь) →
- * лінія → «Ваші місця» (+ «Створити…»): УСІ мережі, магазини й склади завжди (точки мережі — з відступом під нею);
+ * лінія → «Ваші місця» (+ «Створити…»): УСІ мережі, магазини й склади завжди (під мережею з відступом — «Покупці», потім її точки);
  * розділи (Каса, Чеки, Товари, Облік) розкриваються лише під відкритим магазином чи складом → блок профілю.
  */
 export function SectionPanel({ onNavigate, className }) {
