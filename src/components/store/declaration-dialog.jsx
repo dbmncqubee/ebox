@@ -32,7 +32,7 @@ import {
   unsupportedChars,
 } from '@/lib/declaration'
 import { updateOwnNetwork } from '@/lib/networks'
-import { addReport, getReportsSnapshot } from '@/lib/report-history'
+import { addReport, filedFor, getReportsSnapshot } from '@/lib/report-history'
 import { prroOf } from '@/lib/prro'
 import { storeEvents } from '@/lib/shifts'
 import { round2 } from '@/lib/utils'
@@ -251,6 +251,8 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
   // ДПС віддала не всі Z-звіти — дохід неповний: декларацію не формуємо (подати з неповним доходом — порушення)
   const dpsGaps = dps.state === 'ok' ? dps.data?.errors ?? [] : []
   const ended = new Date() >= range.opensAt
+  // за цей період декларацію вже подано (з EBox чи кабінету) — ще одну «звітну» не формуємо
+  const alreadyFiled = filedFor(reports, { tin: details.tin, year, q })
   const set = (key) => (event) => setDetails((d) => ({ ...d, [key]: event.target.value }))
   const show = (key) => (touched ? problems[key] : undefined)
 
@@ -617,6 +619,11 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
           {q === 4 && <p className="text-sm text-muted-foreground">До річної декларації потрібен Додаток 1 (ЄСВ) — його заповнюють у кабінеті ДПС.</p>}
         </section>
 
+        {alreadyFiled && (
+          <p role="alert" className="text-sm text-destructive">
+            За {range.period.label.toLocaleLowerCase('uk')} {year} декларацію вже подано{alreadyFiled.filedAt ? ` ${dayFmt.format(new Date(alreadyFiled.filedAt))}` : ''}. Ще одна звітна не потрібна — ДПС її не прийме. Виправити подану можна лише уточнюючою декларацією.
+          </p>
+        )}
         {dpsGaps.length > 0 && (
           <div role="alert" className="flex flex-col gap-3 rounded-lg border border-destructive/50 px-4 py-3 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <span className="flex min-w-0 flex-col gap-1 sm:flex-1">
@@ -641,7 +648,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
 
         <DialogFooter>
           {!ended && <span className="text-sm text-muted-foreground">Файл — з {dayFmt.format(range.opensAt)}</span>}
-          <Button type="button" className="max-sm:flex-1" disabled={busy || !ended || dps.state === 'loading' || dpsGaps.length > 0} onClick={save}>
+          <Button type="button" className="max-sm:flex-1" disabled={busy || !ended || dps.state === 'loading' || dpsGaps.length > 0 || Boolean(alreadyFiled)} onClick={save}>
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <FilePlus2 aria-hidden="true" />}
             {busy ? 'Формуємо…' : 'Сформувати'}
           </Button>

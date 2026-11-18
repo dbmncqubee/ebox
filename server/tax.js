@@ -368,6 +368,32 @@ export async function submitReport({ user }, body) {
 
 // декларації платника єдиного податку: ФОП 3 групи F01033…, ФОП 1–2 групи F01034…, юрособа J01033… (без додатків)
 const DECLARATION_FORM = /^[FJ]0103[34]/
+// Додаток 1 «Відомості про суми нарахованого доходу застрахованих осіб та суми нарахованого єдиного внеску»
+const ANNEX1_FORM = /^F013[34]1/
+
+/**
+ * Додаток 1 (ЄСВ) з XML кабінету → { category (R081G1 — код категорії застрахованої особи), kved (HKVED),
+ * months: [{ month, base, rate, sum }], total (R09G4) } — взірець для нового додатка (власні дані платника).
+ */
+export function parseAnnex1Xml(xml) {
+  const months = []
+  for (let m = 1; m <= 12; m++) {
+    const base = tagOf(xml, `R09${m}G2`)
+    const rate = tagOf(xml, `R09${m}G3`)
+    const sum = tagOf(xml, `R09${m}G4`)
+    if (base !== '' || sum !== '') months.push({ month: m, base: num(base), rate: num(rate), sum: num(sum) })
+  }
+  return { category: tagOf(xml, 'R081G1') || null, kved: tagOf(xml, 'HKVED') || null, months, total: num(tagOf(xml, 'R09G4')), year: Number(tagOf(xml, 'PERIOD_YEAR')) || null }
+}
+
+let loggedAnnex = false
+/** Раз на запуск — як ДПС зв’язує декларацію з Додатком 1 (LINKED_DOCS обох; цифри імен файлів приховано). */
+function logAnnexShape(annexXml, mainXml) {
+  if (loggedAnnex) return
+  loggedAnnex = true
+  const linked = (x) => (x?.match(/<LINKED_DOCS[\s\S]*?<\/LINKED_DOCS>/)?.[0] ?? 'немає').replace(/\d{6,}/g, (s) => '#'.repeat(s.length))
+  console.log('[tax] Додаток 1: зразок', JSON.stringify({ annexLinked: linked(annexXml), mainLinked: linked(mainXml), category: tagOf(annexXml, 'R081G1'), rate: tagOf(annexXml, 'R091G3') || tagOf(annexXml, 'R0912G3') }))
+}
 
 const decode1251 = (bytes) => new TextDecoder('windows-1251').decode(bytes)
 
@@ -460,6 +486,7 @@ export async function filedDeclarations({ user }, body) {
 
   const jobs = years.flatMap((y) => Array.from({ length: 12 }, (_, i) => [y, i + 1]))
   const docs = new Map()
+  const annexes = new Map()
   const errors = []
   for (let i = 0; i < jobs.length; i += 8) {
     await Promise.all(
@@ -473,6 +500,8 @@ export async function filedDeclarations({ user }, body) {
             console.log('[tax] reg_doc/list: приклад', JSON.stringify({ keys: Object.keys(d), doc: d.doc, cDoc: d.cDoc ?? d.cdoc, cdocSub: d.cdocSub, cdocVer: d.cdocVer, periodType: d.periodType, flags: d.flags, flagName: d.flagName, dget: d.dget }))
           }
           for (const d of list) {
+            // Додаток 1 (ЄСВ) до декларації ЄП — F01331… (3 група) / F01341… (1–2 група), прив’язаний до неї codRegdocRef
+            if (ANNEX1_FORM.test(docCodeOf(d)) && d.codRegdocRef) annexes.set(String(d.codRegdoc), d)
             if (!DECLARATION_FORM.test(docCodeOf(d)) || d.codRegdocRef) continue // лише сама декларація ЄП, не додатки
             docs.set(String(d.codRegdoc), d)
           }
@@ -500,11 +529,31 @@ export async function filedDeclarations({ user }, body) {
       })
     )
   }
+  // Додатки 1 (ЄСВ) — так само (уже відомі не качаємо): код категорії, КВЕД, база й внесок по місяцях — взірець для нового
+  const annexOf = new Map()
+  const annexList = [...annexes.values()].filter((a) => docs.has(String(a.codRegdocRef)))
+  for (let i = 0; i < annexList.length; i += 6) {
+    await Promise.all(
+      annexList.slice(i, i + 6).map(async (a) => {
+        if (known.has(String(a.codRegdoc))) return
+        try {
+          const xml = decode1251(await cabinetRaw(`reg_doc/doc/${Number(a.periodYear) || ''}/${a.codRegdoc}/xml`, auth))
+          annexOf.set(String(a.codRegdocRef), { id: String(a.codRegdoc), form: docCodeOf(a), ...parseAnnex1Xml(xml) })
+          logAnnexShape(xml, xmlOf.get(String(a.codRegdocRef))?.xml)
+        } catch {
+          // не віддали — без додатка
+        }
+      })
+    )
+  }
   const filed = []
   for (const d of list) {
     const year = Number(d.periodYear) || null
     const declaration = xmlOf.get(String(d.codRegdoc)) ?? null
+    const annex = annexOf.get(String(d.codRegdoc)) ?? null
     filed.push({
+      annex,
+      annexId: [...annexes.values()].find((a) => String(a.codRegdocRef) === String(d.codRegdoc))?.codRegdoc?.toString() ?? null,
       id: String(d.codRegdoc),
       year: declaration?.year ?? year,
       q: declaration?.q ?? PERIOD_Q[Number(d.periodType)] ?? null,

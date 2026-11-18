@@ -94,6 +94,28 @@ export function setSubmission(id, reply) {
 }
 
 /** Чи декларація вже в ДПС (тоді з історії її не прибрати й позначку не зняти). */
+const REJECTED_TEXT = /не\s*прийн|відмов|помилк|не\s*зареєстр/i
+/**
+ * Уже подана й не відхилена ДПС декларація того самого платника за той самий період (рік і квартал), крім except —
+ * або null. Тоді ще одну «звітну» не формуємо й не подаємо: ДПС її не прийме (виправити — лише уточнюючою).
+ */
+export function filedFor(reports, { tin, year, q, except = null }) {
+  const t = String(tin ?? '').trim()
+  return (
+    reports.find(
+      (r) =>
+        r.id !== except &&
+        r.kind === 'declaration' &&
+        !r.declaration?.reference &&
+        r.declaration?.year === year &&
+        r.declaration?.q === q &&
+        (!t || !r.declaration?.details?.tin || String(r.declaration.details.tin).trim() === t) &&
+        (r.dps || r.filedAt || r.submission?.status === 'OK') &&
+        !REJECTED_TEXT.test(r.dps?.status ?? '')
+    ) ?? null
+  )
+}
+
 export const isFiledInDps = (r) => Boolean(r?.dps || r?.source === 'cabinet' || r?.submission?.status === 'OK')
 
 const QUARTER_LABELS = ['I квартал', 'Півріччя', '9 місяців', 'Рік']
@@ -147,7 +169,7 @@ export function mergeCabinetDeclarations(networkId, filed) {
       createdBy: 'Кабінет ДПС',
       totals: { net: lines.R008G3 ?? 0, tax: annual ? Math.round(quarterTax * 100) / 100 : lines.R014G3 ?? 0, levy: annual ? lines.R022G3 ?? 0 : lines.R025G3 ?? 0 },
       declaration: d
-        ? { form: d.form ?? f.form ?? 'F0103309', group: d.group ?? null, reference: Boolean(d.reference), year: f.year, q: f.q, rate: d.rate, type: f.type ?? 0, lines, details: d.details, xml: d.xml, fileName: null }
+        ? { annex: f.annex ?? prev?.annex ?? null, form: d.form ?? f.form ?? 'F0103309', group: d.group ?? null, reference: Boolean(d.reference), year: f.year, q: f.q, rate: d.rate, type: f.type ?? 0, lines, details: d.details, xml: d.xml, fileName: null }
         : { form: f.form ?? null, year: f.year, q: f.q, type: f.type ?? 0, lines: {}, details: { kveds: [] } },
       filedAt: f.filedAt,
       filedBy: 'Кабінет ДПС',

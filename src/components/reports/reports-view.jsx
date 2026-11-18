@@ -24,7 +24,7 @@ import { DECLARATION_TYPES, declarationHtml, dpsIncomeFor, fetchDpsIncome, fetch
 import { regimeOf, saveRegime, savedRegime } from '@/lib/tax-regime'
 import { printA4 } from '@/lib/printers'
 import { receiptPlace, unitOfStore } from '@/lib/prro'
-import { deleteReport, getReportsSnapshot, isFiledInDps, mergeCabinetDeclarations, setSubmission, subscribe as subscribeReports } from '@/lib/report-history'
+import { deleteReport, filedFor, getReportsSnapshot, isFiledInDps, mergeCabinetDeclarations, setSubmission, subscribe as subscribeReports } from '@/lib/report-history'
 import { exportReportXlsx, reportHtml } from '@/lib/report-export'
 import { abcOf, buildReport, fromInputDate, groupsReport, periodRange, previousRange, stockMovement, toInputDate } from '@/lib/reports'
 import { groupPath, groupsOf } from '@/lib/discounts'
@@ -276,7 +276,9 @@ export function ReportsView({ networks, canDeclare = false, title }) {
     let alive = true
     setCabinet({ state: 'loading', message: '' })
     // декларації, XML яких уже є в історії, сервер не качає вдруге (швидше)
-    const known = getReportsSnapshot().filter((r) => r.source === 'cabinet' && r.declaration?.xml && r.dps?.id).map((r) => r.dps.id)
+    const cabinetRecords = getReportsSnapshot().filter((r) => r.source === 'cabinet' && r.declaration?.xml && r.dps?.id)
+    // і Додатки 1 (ЄСВ), які вже є в історії
+    const known = [...cabinetRecords.map((r) => r.dps.id), ...cabinetRecords.map((r) => r.declaration.annex?.id).filter(Boolean)]
     fetchFiledDeclarations(ownerNetwork.id, known)
       .then((filed) => {
         cabinetLoadedAt = Date.now()
@@ -346,7 +348,9 @@ export function ReportsView({ networks, canDeclare = false, title }) {
   const copiesOf = (record) => allReports.filter((r) => groupOf(r) === groupOf(record))
   const submittedAll = (reply) => copiesOf(selected).forEach((r) => setSubmission(r.id, reply))
   // «Подати в ДПС» — лише власник і лише ще не подану (подану з EBox або позначену вручну вдруге не подаємо)
-  const canSubmit = Boolean(selected?.kind === 'declaration' && ownsSelected && !selected.filedAt && !selectedInDps)
+  // і лише якщо за цей період ще немає поданої (інакше вийде друга «звітна», як подали двічі в лютому 2026)
+  const filedSame = selected?.kind === 'declaration' ? filedFor(reports, { tin: selected.declaration?.details?.tin, year: selected.declaration?.year, q: selected.declaration?.q, except: selected.id }) : null
+  const canSubmit = Boolean(selected?.kind === 'declaration' && ownsSelected && !selected.filedAt && !selectedInDps && !filedSame)
   const [submitting, setSubmitting] = useState(false)
   const removeAll = async () => {
     for (const r of copiesOf(selected)) await deleteReport(r.id)
