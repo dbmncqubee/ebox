@@ -1178,7 +1178,17 @@ function DpsSalesTable({ state, rows, total, errors }) {
           </div>
         ))}
       {state.status === 'ok' && errors.length > 0 && (
-        <p className="text-sm text-destructive">Не всі Z-звіти вдалося прочитати з ДПС — сума може бути неповною. Спробуйте відкрити звіт пізніше.</p>
+        <div className="flex flex-col gap-1 text-sm text-destructive">
+          <p>Не всі Z-звіти вдалося прочитати з ДПС — сума може бути неповною. Спробуйте відкрити звіт пізніше.</p>
+          {/* що саме: каса й місяць / зміна і відповідь ДПС — щоб було видно, чого бракує */}
+          <ul className="flex flex-col gap-0.5 text-xs">
+            {errors.slice(0, 5).map((e) => (
+              <li key={e} className="break-words">
+                ПРРО {e}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </Card>
   )

@@ -20,8 +20,20 @@ import { materialFromStored, signData } from './fiscal/signer.js'
 import { loadKepForSigning } from './kep.js'
 
 const BUDGET_MS = 20_000
-// запитів до ДПС одночасно (підпис іде по черзі, а очікування відповідей — разом)
-const LIMIT = 4
+// ДПС НЕ приймає кілька запитів одним ключом одночасно («Наразі триває обробка іншого запиту», лог 2026-11-18) —
+// тому по одному; усі команди одного РНОКПП ідуть однією чергою (lane), навіть із різних запитів до EBox
+const LIMIT = 1
+const BUSY = /обробка іншого запиту/i
+const lanes = new Map()
+/** fn — після всіх попередніх у черзі key. */
+function inLane(key, fn) {
+  const run = (lanes.get(key) ?? Promise.resolve()).catch(() => {}).then(fn)
+  const tail = run.catch(() => {})
+  lanes.set(key, tail)
+  tail.then(() => lanes.get(key) === tail && lanes.delete(key))
+  return run
+}
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Виконати fn для кожного елемента, не більше limit одночасно. */
 async function inParallel(items, limit, fn) {
@@ -34,8 +46,23 @@ async function inParallel(items, limit, fn) {
 const TIMEOUT_MS = 20_000
 
 
+/**
+ * Команда фіскального сервера в черзі ключа (lane — РНОКПП); ДПС відповіла «обробка іншого запиту» (ключ зайнятий,
+ * напр. касою на сервері) — ще до 6 спроб з паузою 0,5…3 с.
+ */
+async function command(material, issuer, body, { raw = false, lane = 'default' } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await inLane(lane, () => commandOnce(material, issuer, body, { raw }))
+    } catch (error) {
+      if (!BUSY.test(error?.message ?? '') || attempt >= 6) throw error
+      await sleep(500 * (attempt + 1))
+    }
+  }
+}
+
 /** Команда фіскального сервера, підписана ключем власника. raw — повернути байти (Z-звіт), інакше JSON. */
-async function command(material, issuer, body, { raw = false } = {}) {
+async function commandOnce(material, issuer, body, { raw = false } = {}) {
   const bytes = new TextEncoder().encode(JSON.stringify({ UID: randomUUID(), ...body }))
   const signed = await signData(material, bytes, { issuer })
   let res
@@ -193,12 +220,14 @@ export async function prroIncome({ user }, body) {
   if (!/^\d{8,10}$/.test(tin)) throw new ApiError(409, 'У ключі КЕП немає РНОКПП', { code: 'NO_TIN' })
   const material = materialFromStored(kep.material)
   const issuer = kep.info?.issuer
+  // усі команди цього платника — однією чергою (ДПС не приймає паралельних запитів одним ключем)
+  const cmd = (b, opts = {}) => command(material, issuer, b, { ...opts, lane: tin })
   const year = Number(body?.year) || new Date().getFullYear()
   const now = new Date()
   const lastMonth = year < now.getFullYear() ? 12 : now.getMonth() + 1
 
   // каси платника
-  const objects = pick(await command(material, issuer, { Command: 'Objects' }), 'TaxObjects') ?? []
+  const objects = pick(await cmd({ Command: 'Objects' }), 'TaxObjects') ?? []
   const registrars = objects.flatMap((o) =>
     (pick(o, 'TransactionsRegistrars') ?? []).map((r) => ({ fiscal: String(pick(r, 'NumFiscal')), name: pick(r, 'Name') ?? `Каса ${pick(r, 'NumLocal') ?? ''}`.trim(), object: pick(o, 'Name') ?? '' }))
   )
@@ -213,20 +242,30 @@ export async function prroIncome({ user }, body) {
   let shiftsTotal = 0
   let shiftsRead = 0
   let outOfTime = false
+  // ДПС була зайнята й після повторів — дані неповні: done = false, пристрій спитає ще раз (дочитаємо)
+  let incomplete = false
+  const failed = (error) => {
+    if (BUSY.test(error?.message ?? '') || error?.code === 'DPS_UNREACHABLE') incomplete = true
+  }
 
   // 1) зміни за рік — по місяцях (і 31 грудня попереднього: така зміна закривається Z-звітом уже в цьому році),
-  //    усі каси й місяці разом, по LIMIT запитів одночасно
+  //    усі каси й місяці по черзі (LIMIT = 1), у межах BUDGET_MS — решту дочитає наступний запит
   const shiftsOf = new Map(registrars.map((r) => [r.fiscal, new Map()]))
   const monthJobs = registrars.flatMap((reg) => Array.from({ length: lastMonth + 1 }, (_, m) => ({ reg, m })))
   await inParallel(monthJobs, LIMIT, async ({ reg, m }) => {
     const ym = `${year}-${m}`
     let list = monthCache.get(`${reg.fiscal}:${ym}`)
     if (!list) {
+      if (Date.now() - started > BUDGET_MS) {
+        outOfTime = true
+        return
+      }
       const { from, to } = monthRange(year, m)
       try {
-        list = pick(await command(material, issuer, { Command: 'Shifts', NumFiscal: Number(reg.fiscal), From: from, To: to }), 'Shifts') ?? []
+        list = pick(await cmd({ Command: 'Shifts', NumFiscal: Number(reg.fiscal), From: from, To: to }), 'Shifts') ?? []
       } catch (error) {
-        // місяць до реєстрації каси тощо — не зупиняємось, беремо наступні
+        // місяць до реєстрації каси тощо — не зупиняємось, беремо наступні; ДПС зайнята — дочитаємо наступним запитом
+        failed(error)
         errors.push(`${reg.fiscal} ${from.slice(0, 7)}: ${error.message}`)
         return
       }
@@ -246,9 +285,9 @@ export async function prroIncome({ user }, body) {
   const openRegs = registrars.filter((reg) => [...shiftsOf.get(reg.fiscal).values()].some((s) => !pick(s, 'Closed')))
   await inParallel(openRegs, LIMIT, async (reg) => {
     try {
-      const state = await command(material, issuer, { Command: 'TransactionsRegistrarState', NumFiscal: Number(reg.fiscal) })
+      const state = await cmd({ Command: 'TransactionsRegistrarState', NumFiscal: Number(reg.fiscal) })
       if (pick(state, 'Testing')) return
-      const totals = pick(await command(material, issuer, { Command: 'LastShiftTotals', NumFiscal: Number(reg.fiscal) }), 'Totals')
+      const totals = pick(await cmd({ Command: 'LastShiftTotals', NumFiscal: Number(reg.fiscal) }), 'Totals')
       const forms = (part) => {
         let cash = 0
         let card = 0
@@ -266,6 +305,7 @@ export async function prroIncome({ user }, body) {
       const b = forms(back)
       open.push({ registrar: reg.fiscal, realiz: money(pick(real, 'Sum')), ret: money(pick(back, 'Sum')), cash: round2(a.cash - b.cash), card: round2(a.card - b.card) })
     } catch (error) {
+      failed(error)
       errors.push(`${reg.fiscal}: ${error.message}`)
     }
   })
@@ -286,7 +326,7 @@ export async function prroIncome({ user }, body) {
       return
     }
     try {
-      const docs = pick(await command(material, issuer, { Command: 'Documents', NumFiscal: Number(reg.fiscal), ShiftId: Number(shiftId) }), 'Documents') ?? []
+      const docs = pick(await cmd({ Command: 'Documents', NumFiscal: Number(reg.fiscal), ShiftId: Number(shiftId) }), 'Documents') ?? []
       const z = docs.find((d) => /^z/i.test(String(pick(d, 'DocClass') ?? '')) && !pick(d, 'Revoked'))
       if (!z) {
         // закрита зміна без Z-звіту в переліку — не кешуємо (могли не розпізнати), покажемо, що прийшло
@@ -294,7 +334,7 @@ export async function prroIncome({ user }, body) {
         logOnce('nozrep', `[tax] prro-income: у зміні ${reg.fiscal}/${shiftId} немає Z-звіту; документи: ${kinds || 'немає'}`)
         throw new Error(`зміна без Z-звіту (${docs.length} док.)`)
       }
-      const raw = await command(material, issuer, { Command: 'ZRep', RegistrarNumFiscal: Number(reg.fiscal), NumFiscal: String(pick(z, 'NumFiscal')) }, { raw: true })
+      const raw = await cmd({ Command: 'ZRep', RegistrarNumFiscal: Number(reg.fiscal), NumFiscal: String(pick(z, 'NumFiscal')) }, { raw: true })
       const parsed = parseZRep(raw)
       if (!parsed) {
         logOnce('badzrep', `[tax] prro-income: Z-звіт не розібрано; ${raw?.length ?? 0} байт, початок: ${printable(raw)}`)
@@ -307,6 +347,7 @@ export async function prroIncome({ user }, body) {
       )
       shiftsRead++
     } catch (error) {
+      failed(error)
       errors.push(`${reg.fiscal}/${shiftId}: ${error.message}`)
     }
   })
@@ -318,7 +359,7 @@ export async function prroIncome({ user }, body) {
     [tin, `${year}-01-01`, `${year + 1}-01-01`]
   )
   return {
-    done: !outOfTime,
+    done: !outOfTime && !incomplete,
     progress: { shifts: shiftsTotal, read: shiftsRead },
     registrars,
     zreps: rows,

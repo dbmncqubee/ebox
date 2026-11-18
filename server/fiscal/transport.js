@@ -15,6 +15,20 @@ import { xmlValue } from '../../src/lib/fiscal/xml.js'
 export const DPS_BASE = process.env.DPS_FS_BASE || 'https://fs.tax.gov.ua:8643/fs'
 const TIMEOUT_MS = 20_000
 
+// ДПС не приймає паралельних запитів одним ключом: «Наразі триває обробка іншого запиту» (напр., звіт читає Z-звіти
+// тим самим ключем). Такий документ ДПС НЕ обробила — надіслати ще раз безпечно: до 6 повторів з паузою 0,5…3 с.
+const BUSY = /обробка іншого запиту/i
+async function retryBusy(fn) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn()
+    } catch (error) {
+      if (!BUSY.test(error?.message ?? '') || attempt >= 6) throw error
+      await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)))
+    }
+  }
+}
+
 export function createTransport({ sign, base = DPS_BASE }) {
   async function post(path, body, contentType) {
     let response
@@ -50,7 +64,8 @@ export function createTransport({ sign, base = DPS_BASE }) {
   const signDocument = (bytes, { offline }) => signBytes(bytes, { timestamp: !offline })
 
   /** Підписаний документ (/doc) → { taxNum, offlineSessionId, offlineSeed, localNum }. */
-  async function sendDocument(signed) {
+  const sendDocument = (signed) => retryBusy(() => sendDocumentOnce(signed))
+  async function sendDocumentOnce(signed) {
     const response = await post('/doc', signed, 'application/octet-stream')
     const bytes = new Uint8Array(await response.arrayBuffer())
     if (!response.ok) {
@@ -72,7 +87,8 @@ export function createTransport({ sign, base = DPS_BASE }) {
   }
 
   /** Команда (/cmd). signed — підписати КЕП без позначки часу. null — немає даних (204). */
-  async function command(body, { signed = true } = {}) {
+  const command = (body, opts) => retryBusy(() => commandOnce(body, opts))
+  async function commandOnce(body, { signed = true } = {}) {
     const bytes = new TextEncoder().encode(JSON.stringify({ UID: randomUUID(), ...body }))
     const payload = signed ? await signBytes(bytes, { timestamp: false }) : bytes
     const response = await post('/cmd?resultAsJson=true', payload, signed ? 'application/octet-stream' : 'application/json')

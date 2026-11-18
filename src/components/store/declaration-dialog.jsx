@@ -248,6 +248,8 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
   // поля — коли чогось бракує, кабінет не відповів або натиснули «Змінити»
   const showFields = cabinet.state !== 'loading' && Object.keys(problems).length > 0
   const numbersOk = Number.isFinite(extraValue) && (!annual || annualOk)
+  // ДПС віддала не всі Z-звіти — дохід неповний: декларацію не формуємо (подати з неповним доходом — порушення)
+  const dpsGaps = dps.state === 'ok' ? dps.data?.errors ?? [] : []
   const ended = new Date() >= range.opensAt
   const set = (key) => (event) => setDetails((d) => ({ ...d, [key]: event.target.value }))
   const show = (key) => (touched ? problems[key] : undefined)
@@ -615,6 +617,22 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
           {q === 4 && <p className="text-sm text-muted-foreground">До річної декларації потрібен Додаток 1 (ЄСВ) — його заповнюють у кабінеті ДПС.</p>}
         </section>
 
+        {dpsGaps.length > 0 && (
+          <div role="alert" className="flex flex-col gap-3 rounded-lg border border-destructive/50 px-4 py-3 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <span className="flex min-w-0 flex-col gap-1 sm:flex-1">
+              <span>ДПС віддала не всі Z-звіти — дохід був би неповним, тому декларацію не формуємо. Спробуйте ще раз.</span>
+              {dpsGaps.slice(0, 3).map((e) => (
+                <span key={e} className="text-xs break-words">
+                  ПРРО {e}
+                </span>
+              ))}
+            </span>
+            <Button type="button" variant="secondary" className="max-sm:w-full" onClick={loadDps}>
+              <RefreshCw aria-hidden="true" />
+              Спробувати ще раз
+            </Button>
+          </div>
+        )}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
@@ -623,7 +641,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
 
         <DialogFooter>
           {!ended && <span className="text-sm text-muted-foreground">Файл — з {dayFmt.format(range.opensAt)}</span>}
-          <Button type="button" className="max-sm:flex-1" disabled={busy || !ended || dps.state === 'loading'} onClick={save}>
+          <Button type="button" className="max-sm:flex-1" disabled={busy || !ended || dps.state === 'loading' || dpsGaps.length > 0} onClick={save}>
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <FilePlus2 aria-hidden="true" />}
             {busy ? 'Формуємо…' : 'Сформувати'}
           </Button>
