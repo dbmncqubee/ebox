@@ -122,8 +122,13 @@ export function mergeCabinetDeclarations(networkId, filed) {
       continue
     }
     const id = `dps-${f.id}`
-    const d = f.declaration
+    // XML уже відомої декларації сервер не качає вдруге (known) — беремо те, що вже є в історії
+    const prev = next.find((r) => r.id === id)?.declaration
+    const d = f.declaration ?? (prev?.xml ? prev : null)
     const lines = d?.lines ?? {}
+    // 1–2 група (F0103407): до сплати — єдиний податок за квартали, військовий збір — рядок 22
+    const annual = d?.form === 'F0103407'
+    const quarterTax = ['02', '03'].flatMap((g) => [1, 2, 3, 4].map((q) => lines[`R${g}G${q}`] ?? 0)).reduce((a, v) => a + v, 0)
     const record = {
       id,
       networkId,
@@ -140,8 +145,10 @@ export function mergeCabinetDeclarations(networkId, filed) {
       createdAt: f.filedAt ?? new Date().toISOString(),
       createdById: null,
       createdBy: 'Кабінет ДПС',
-      totals: { net: lines.R008G3 ?? 0, tax: lines.R014G3 ?? 0, levy: lines.R025G3 ?? 0 },
-      declaration: d ? { year: f.year, q: f.q, rate: d.rate, type: f.type ?? 0, lines, details: d.details, xml: d.xml, fileName: null } : { year: f.year, q: f.q, type: f.type ?? 0, lines: {}, details: { kveds: [] } },
+      totals: { net: lines.R008G3 ?? 0, tax: annual ? Math.round(quarterTax * 100) / 100 : lines.R014G3 ?? 0, levy: annual ? lines.R022G3 ?? 0 : lines.R025G3 ?? 0 },
+      declaration: d
+        ? { form: d.form ?? f.form ?? 'F0103309', group: d.group ?? null, year: f.year, q: f.q, rate: d.rate, type: f.type ?? 0, lines, details: d.details, xml: d.xml, fileName: null }
+        : { form: f.form ?? null, year: f.year, q: f.q, type: f.type ?? 0, lines: {}, details: { kveds: [] } },
       filedAt: f.filedAt,
       filedBy: 'Кабінет ДПС',
       dps,

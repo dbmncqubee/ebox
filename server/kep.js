@@ -102,7 +102,9 @@ export async function kepSave(who, body) {
  */
 async function forgetDpsData(taxIds) {
   const tins = [...new Set(taxIds.map((t) => String(t ?? '').trim()).filter((t) => /^\d{8,10}$/.test(t)))]
-  if (tins.length) await pool.query('DELETE FROM dps_zreps WHERE tin = ANY($1::text[])', [tins])
+  if (!tins.length) return
+  await pool.query('DELETE FROM dps_zreps WHERE tin = ANY($1::text[])', [tins])
+  await pool.query('DELETE FROM dps_shift_months WHERE tin = ANY($1::text[])', [tins])
 }
 
 /** POST /api/kep/delete — видалити ключ акаунта з сервера. */

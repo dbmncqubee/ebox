@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { Banknote, BarChart3, CreditCard, FileSpreadsheet, FileText, Landmark, Loader2, Printer, Send } from 'lucide-react'
+import { Banknote, BarChart3, CircleAlert, CircleCheck, CreditCard, FileSpreadsheet, FileText, Landmark, Loader2, Printer, Send } from 'lucide-react'
 
 import { BarChart, ChartLegend } from '@/components/bar-chart'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
@@ -33,7 +33,7 @@ import { useStockDocs } from '@/hooks/use-stock-docs'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
 import { storeEvents } from '@/lib/shifts'
 import { cn } from '@/lib/utils'
-import { Block, ListBox } from '@/components/list-box'
+import { Block, ListBox, ListRow } from '@/components/list-box'
 
 const money = (v) => (v < 0 ? `−${formatUah(-v)}` : formatUah(Math.abs(v)))
 const qty = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
@@ -191,11 +191,16 @@ export function ReportsView({ networks, canDeclare = false, title }) {
     })
   }, [places, allProducts, events, docs, range])
 
-  // історія — декларації (кожна один раз, хоч і лежить копією в кожній мережі ФОП)
+  // історія — декларації (кожна один раз, хоч і лежить копією в кожній мережі ФОП) і ЛИШЕ платника з поточного ключа КЕП
+  // (замінили ключ на іншу людину — декларації попереднього платника не показуємо; рішення власника 2026-11-18)
+  const kep = useKep()
+  const keyTin = String(kep?.taxId ?? '').trim()
   const seen = new Set()
   const reports = allReports
     .filter((r) => {
       if (r.kind !== 'declaration' || !reportNetworks.some((n) => n.id === r.networkId) || seen.has(groupOf(r))) return false
+      const tin = String(r.declaration?.details?.tin ?? '').trim()
+      if (canDeclare && keyTin && tin && tin !== keyTin) return false
       seen.add(groupOf(r))
       return true
     })
@@ -232,7 +237,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
   const eboxNet = Math.round([...eboxSales.values()].reduce((a, e) => a + e.income, 0) * 100) / 100
   // офіційні продажі всіх кас за Z-звітами ДПС — для «Усі бізнеси» у власника (ключ КЕП власника)
   // ключ КЕП замінили (тут чи на іншому пристрої) — Z-звіти й подані декларації з ДПС беремо заново
-  const kepStamp = useKep()?.uploadedAt ?? null
+  const kepStamp = kep?.uploadedAt ?? null
   syncDpsKey(kepStamp)
   const dpsState = useDpsData(canDeclare && filter === ALL && Boolean(ownerNetwork), ownerNetwork?.id, range.from.getFullYear(), new Date(range.to.getTime() - 1).getFullYear(), kepStamp)
   const dpsView = dpsState.status === 'ok' ? dpsOverview(dpsState.data, range, report.buckets) : null
@@ -241,7 +246,9 @@ export function ReportsView({ networks, canDeclare = false, title }) {
     if (!canDeclare || !ownerNetwork || Date.now() - cabinetLoadedAt < 10 * 60000) return
     let alive = true
     setCabinet({ state: 'loading', message: '' })
-    fetchFiledDeclarations(ownerNetwork.id)
+    // декларації, XML яких уже є в історії, сервер не качає вдруге (швидше)
+    const known = getReportsSnapshot().filter((r) => r.source === 'cabinet' && r.declaration?.xml && r.dps?.id).map((r) => r.dps.id)
+    fetchFiledDeclarations(ownerNetwork.id, known)
       .then((filed) => {
         cabinetLoadedAt = Date.now()
         mergeCabinetDeclarations(ownerNetwork.id, filed)
@@ -255,10 +262,12 @@ export function ReportsView({ networks, canDeclare = false, title }) {
   // хто платник (ФОП 1–2 / 3 група, юрособа, загальна система) — з облікової картки кабінету ДПС ключем власника;
   // від нього — які декларації й строки показуємо і чи EBox її формує (lib/tax-regime.js)
   const [regime, setRegime] = useState(() => (ownerNetwork ? savedRegime(ownerNetwork.id) : null))
+  const [regimeLoading, setRegimeLoading] = useState(false)
   useEffect(() => {
     if (!canDeclare || !ownerNetwork) return
     let alive = true
     setRegime(savedRegime(ownerNetwork.id))
+    setRegimeLoading(true)
     fetchPayerCard(ownerNetwork.id)
       .then((card) => {
         const next = regimeOf(card)
@@ -266,10 +275,26 @@ export function ReportsView({ networks, canDeclare = false, title }) {
         if (alive) setRegime(next)
       })
       .catch(() => {}) // кабінет не відповів — лишається останній відомий тип
+      .finally(() => alive && setRegimeLoading(false))
     return () => {
       alive = false
     }
   }, [canDeclare, ownerNetwork?.id, kepStamp])
+  // дані з ДПС ще йдуть — сторінку не показуємо, лише кроки з поступом (рішення власника 2026-11-18)
+  const loadingSteps = [
+    { key: 'card', label: 'Хто платник — облікова картка в кабінеті ДПС', state: regimeLoading ? 'loading' : 'done' },
+    { key: 'filed', label: 'Подані декларації з кабінету ДПС', state: cabinet.state === 'loading' ? 'loading' : cabinet.state === 'error' ? 'error' : 'done' },
+    ...(dpsState.status === 'idle'
+      ? []
+      : [{
+          key: 'z',
+          label: 'Z-звіти всіх ваших кас з ДПС',
+          note: dpsState.progress?.shifts ? `${dpsState.progress.read} з ${dpsState.progress.shifts} змін` : null,
+          progress: dpsState.progress?.shifts ? dpsState.progress.read / dpsState.progress.shifts : null,
+          state: dpsState.status === 'loading' ? 'loading' : dpsState.status === 'error' ? 'error' : 'done',
+        }]),
+  ]
+  const dpsLoading = canDeclare && Boolean(ownerNetwork) && loadingSteps.some((s) => s.state === 'loading')
   const declares = canDeclare && (regime?.builds ?? true)
   const selected = reports.find((r) => r.id === selectedId) ?? null
   const ownsSelected = Boolean(selected && networks.find((n) => n.id === selected.networkId)?.access.isOwner)
@@ -520,7 +545,11 @@ export function ReportsView({ networks, canDeclare = false, title }) {
         </SidePanel>
       }
     >
-
+      {/* поки беремо дані з ДПС (тип платника, подані декларації, Z-звіти) — замість сторінки лише завантаження з поступом */}
+      {dpsLoading ? (
+        <DpsLoading steps={loadingSteps} />
+      ) : (
+      <>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -532,7 +561,16 @@ export function ReportsView({ networks, canDeclare = false, title }) {
       {dpsView && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatTile title="Виручка" value={money(dpsView.totals.net)} note={`готівка ${money(dpsView.totals.cash)} · картка ${money(dpsView.totals.card)}`} />
+            <StatTile
+              title="Виручка"
+              value={money(dpsView.totals.net)}
+              note={[
+                `готівка ${money(dpsView.totals.cash)}`,
+                `картка ${money(dpsView.totals.card)}`,
+                // інші форми оплати в чеках (переказ на рахунок тощо) — окремо, не в готівці й картці
+                ...(Math.abs(dpsView.totals.net - dpsView.totals.cash - dpsView.totals.card) >= 0.01 ? [`інше ${money(Math.round((dpsView.totals.net - dpsView.totals.cash - dpsView.totals.card) * 100) / 100)}`] : []),
+              ].join(' · ')}
+            />
             <StatTile title="Продажі" value={money(dpsView.totals.sales)} note="усі каси, Z-звіти ДПС" />
             <StatTile title="Повернення" value={money(-dpsView.totals.returns)} note="усі каси, Z-звіти ДПС" />
             <StatTile title="Через EBox" value={money(eboxNet)} note={`інші сервіси ${money(Math.round((dpsView.totals.net - eboxNet) * 100) / 100)}`} />
@@ -841,7 +879,12 @@ export function ReportsView({ networks, canDeclare = false, title }) {
                           {r.createdBy && <span className="text-xs text-muted-foreground">{r.createdBy}</span>}
                         </span>
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">{money(r.totals?.net ?? 0)}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        <span className="flex flex-col gap-1">
+                          <span>{money(r.totals?.net ?? 0)}</span>
+                          {r.declaration?.income?.account > 0 && <span className="text-xs text-muted-foreground">на рахунок {money(r.declaration.income.account)}</span>}
+                        </span>
+                      </TableCell>
                       <TableCell className="text-right tabular-nums">{money((r.totals?.tax ?? 0) + (r.totals?.levy ?? 0))}</TableCell>
                       <TableCell>
                         {r.dps ? (
@@ -863,6 +906,8 @@ export function ReportsView({ networks, canDeclare = false, title }) {
             </div>
           )}
         </Card>
+      )}
+      </>
       )}
 
       {canDeclare && declaring && (
@@ -994,6 +1039,41 @@ function dpsOverview(data, range, reportBuckets) {
           return { ...b, net: r2(v.net), sales: r2(v.sales), returns: r2(v.returns), cash: r2(v.cash), card: r2(v.card), count: null }
         })
   return { totals, buckets }
+}
+
+/**
+ * Завантаження даних ДПС замість сторінки «Звітів»: по центру колонки блок (до 480px) — назва з колесом → кроки
+ * рядками ListRow (значок стану: колесо — іде, зелена галочка — готово, червоний знак — не вдалося; праворуч — «N з M змін»),
+ * під кроком Z-звітів — смужка поступу 4px.
+ */
+function DpsLoading({ steps }) {
+  const ICON = { loading: Loader2, done: CircleCheck, error: CircleAlert }
+  const TONE = { loading: 'default', done: 'success', error: 'danger' }
+  return (
+    <div role="status" aria-live="polite" className="flex flex-1 items-center justify-center py-10">
+      <Block title="Беремо дані з ДПС" className="w-full max-w-120">
+        <ListBox as="ul">
+          {steps.map((s) => (
+            <ListRow
+              key={s.key}
+              as="li"
+              icon={ICON[s.state]}
+              iconTone={TONE[s.state]}
+              className={s.state === 'loading' ? '[&_svg]:animate-spin' : undefined}
+              title={s.label}
+              end={s.note && <span className="text-xs text-muted-foreground tabular-nums">{s.note}</span>}
+            >
+              {s.state === 'loading' && s.progress != null && (
+                <span aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-control">
+                  <span className="block h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round(s.progress * 100)}%` }} />
+                </span>
+              )}
+            </ListRow>
+          ))}
+        </ListBox>
+      </Block>
+    </div>
+  )
 }
 
 /** Таблиця «Продажі за даними ДПС» (стан завантаження, рядки по касах, підсумок для податкової). */

@@ -120,6 +120,14 @@ CREATE INDEX IF NOT EXISTS dps_zreps_tin ON dps_zreps(tin, zdate);
 ALTER TABLE dps_zreps ADD COLUMN IF NOT EXISTS cash numeric;
 ALTER TABLE dps_zreps ADD COLUMN IF NOT EXISTS card numeric;
 ALTER TABLE dps_zreps ADD COLUMN IF NOT EXISTS ver integer NOT NULL DEFAULT 1;
+-- списки змін каси за минулі місяці (усі закриті — більше не зміняться): ym «рік-місяць» (0 — 31 грудня попереднього)
+CREATE TABLE IF NOT EXISTS dps_shift_months (
+  tin       text NOT NULL,
+  registrar text NOT NULL,
+  ym        text NOT NULL,
+  shifts    jsonb NOT NULL,
+  PRIMARY KEY (tin, registrar, ym)
+);
 
 -- запит працівника «дозвольте працювати» (неробочий час / призупинено): один останній на працівника (server/staff.js)
 CREATE TABLE IF NOT EXISTS staff_requests (

@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { Hint } from '@/components/ui/tooltip'
 import { useAuth } from '@/hooks/use-auth'
+import { useKep } from '@/hooks/use-kep'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { formatUah } from '@/lib/currencies'
 import {
@@ -100,10 +101,13 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
 
   // РНОКПП ФОП мережі: з реквізитів декларації або з кас ДПС
   const tinOf = (n) => n.declaration?.tin || prroOf(n)?.subject?.taxId || ''
-  const saved = networks.find((n) => n.declaration)?.declaration ?? {}
+  // реквізити, збережені для ІНШОГО РНОКПП (ключ КЕП замінили на іншу людину), не підставляємо
+  const keyTin = String(useKep()?.taxId ?? '').trim()
+  const savedAny = networks.find((n) => n.declaration)?.declaration ?? {}
+  const saved = keyTin && savedAny.tin && savedAny.tin !== keyTin ? {} : savedAny
   const unit = networks.map((n) => prroOf(n)?.units?.[0]).find(Boolean)
   const [details, setDetails] = useState(() => ({
-    tin: saved.tin ?? networks.map(tinOf).find(Boolean) ?? '',
+    tin: saved.tin ?? (keyTin || networks.map(tinOf).find(Boolean)) ?? '',
     name: saved.name ?? [currentUser?.lastName, currentUser?.firstName, currentUser?.middleName].filter(Boolean).join(' '),
     address: saved.address ?? '',
     stiName: saved.stiName ?? '',
@@ -192,6 +196,15 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
   const dpsNow = dpsIncomeFor(dps.data, range.from, range.to)
   const eboxIncome = round2(byNetwork.reduce((acc, b) => acc + b.income, 0))
   const income = dpsNow ? dpsNow.total : eboxIncome
+  // дохід за способом оплати (рішення власника 2026-11-18: «не все однією купою»): чеки — готівка / картка / інші форми
+  // (Z-звіти ДПС) і оплати на розрахунковий рахунок без чека (поле нижче)
+  const paid = dpsNow
+    ? (() => {
+        const cash = round2(dpsNow.registrars.reduce((a, r) => a + (r.cash ?? 0), 0))
+        const card = round2(dpsNow.registrars.reduce((a, r) => a + (r.card ?? 0), 0))
+        return { cash, card, other: round2(dpsNow.total - cash - card) }
+      })()
+    : null
   const extraValue = parseMoney(extra)
   const total = round2(income + (Number.isFinite(extraValue) ? extraValue : 0))
   // попередня декларація цього року — за даними ПРРО (без іншого доходу); можна виправити вручну
@@ -278,6 +291,8 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
             xml,
             fileName,
             source: dpsNow ? 'dps' : 'ebox',
+            // дохід за способом оплати — для перегляду на A4 і в історії
+            income: { receipts: round2(income), ...(paid ?? {}), account: Number.isFinite(extraValue) ? round2(extraValue) : 0 },
             registrars: dpsNow ? dpsNow.registrars.map((r) => ({ fiscal: r.fiscal, name: r.name, income: r.income })) : [],
             networks: byNetwork.map((b) => ({ name: b.network.name, income: b.income })),
           },
@@ -486,17 +501,49 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                 ))}
             <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
               <span className="flex min-w-0 flex-col gap-1">
-                <span>{dpsNow ? 'Дохід з 1 січня за Z-звітами ДПС' : 'Дохід з 1 січня — продажі через каси EBox'}</span>
+                <span>{dpsNow ? 'Чеки з 1 січня за Z-звітами ДПС' : 'Чеки з 1 січня — продажі через каси EBox'}</span>
                 {dpsNow && <span className="text-xs text-muted-foreground">усі ваші ПРРО, без тестових чеків</span>}
               </span>
               <span className="font-medium tabular-nums">{dps.state === 'loading' ? '…' : money(income)}</span>
             </li>
+            {/* чеки за способом оплати і оплати на рахунок без чека — окремо, не однією сумою */}
+            {paid &&
+              [
+                ['готівка', paid.cash],
+                ['картка', paid.card],
+                ['інші форми в чеках (переказ тощо)', paid.other],
+              ]
+                .filter(([, v]) => Math.abs(v) >= 0.01)
+                .map(([label, v]) => (
+                  <li key={label} className="flex items-center justify-between gap-4 py-3 pr-4 pl-8 text-sm text-muted-foreground">
+                    <span className="min-w-0">{label}</span>
+                    <span className="tabular-nums">{money(v)}</span>
+                  </li>
+                ))}
+            {Number.isFinite(extraValue) && extraValue > 0 && (
+              <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+                <span>На розрахунковий рахунок без чека</span>
+                <span className="font-medium tabular-nums">{money(extraValue)}</span>
+              </li>
+            )}
+            {Number.isFinite(extraValue) && extraValue > 0 && (
+              <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+                <span className="font-medium">Увесь дохід</span>
+                <span className="font-medium tabular-nums">{money(total)}</span>
+              </li>
+            )}
           </ListBox>
           {!dpsNow && included.length === 0 && dps.state !== 'loading' && (
             <p className="text-sm text-destructive">Немає ваших бізнесів із цим РНОКПП — перевірте РНОКПП</p>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField id="decl-extra" label="Інший дохід без чека" optional error={Number.isFinite(extraValue) ? undefined : 'Неправильна сума'}>
+            <FormField
+              id="decl-extra"
+              label="Оплати на розрахунковий рахунок без чека"
+              optional
+              description="Перекази на ваш рахунок, за які чек не пробивали (за випискою банку)"
+              error={Number.isFinite(extraValue) ? undefined : 'Неправильна сума'}
+            >
               {(p) => <Input {...p} value={extra} onChange={(e) => setExtra(e.target.value)} inputMode="decimal" className="h-10" placeholder="0,00" />}
             </FormField>
             {annual ? (
@@ -552,7 +599,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
           {(lines.R0141G3 ?? 0) < 0 && (
             <p role="alert" className="text-sm text-destructive">
               Дохід з початку року менший, ніж у попередній декларації (рядок 13), тому рядок 14.1 від’ємний. Ймовірно, частини доходу немає
-              в EBox (продажі до EBox або без чека) — допишіть його в поле «Інший дохід без чека».
+              в EBox (продажі до EBox або без чека) — допишіть його в поле «Оплати на розрахунковий рахунок без чека».
             </p>
           )}
           {annual && total > incomeLimit(group, year) && (

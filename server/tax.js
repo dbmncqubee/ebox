@@ -445,7 +445,7 @@ let loggedShape = false
  * POST /api/tax/filed { networkId, years? } → { filed: [{ id, year, q, type, filedAt, nreg, status, flags, docName, declaration }] }
  * Усі декларації платника єдиного податку (ФОП 3 групи F01033…, 1–2 групи F01034…, юрособи J01033…), подані за роки (за замовчуванням — цей і минулий),
  * з будь-якої програми, — з Електронного кабінету ДПС ключем власника. Лише читання.
- * Список кабінету вимагає місяць, тож питаємо кожен місяць року (по 4 запити паралельно).
+ * Список кабінету вимагає місяць, тож питаємо кожен місяць року (по 8 запитів одночасно); XML уже відомих (body.known) не качаємо.
  */
 export async function filedDeclarations({ user }, body) {
   const network = await loadNetwork(body?.networkId)
@@ -459,9 +459,9 @@ export async function filedDeclarations({ user }, body) {
   const jobs = years.flatMap((y) => Array.from({ length: 12 }, (_, i) => [y, i + 1]))
   const docs = new Map()
   const errors = []
-  for (let i = 0; i < jobs.length; i += 4) {
+  for (let i = 0; i < jobs.length; i += 8) {
     await Promise.all(
-      jobs.slice(i, i + 4).map(async ([y, m]) => {
+      jobs.slice(i, i + 8).map(async ([y, m]) => {
         try {
           const reply = await cabinetGet(`reg_doc/list?periodYear=${y}&periodMonth=${m}`, auth)
           const list = Array.isArray(reply) ? reply : Array.isArray(reply?.content) ? reply.content : []
@@ -481,16 +481,27 @@ export async function filedDeclarations({ user }, body) {
     )
   }
 
+  // XML поданої декларації не змінюється: ті, що пристрій уже має (known — їхні codRegdoc), не качаємо; решту — по 6 одночасно
+  const known = new Set((Array.isArray(body?.known) ? body.known : []).slice(0, 1000).map(String))
+  const list = [...docs.values()]
+  const xmlOf = new Map()
+  for (let i = 0; i < list.length; i += 6) {
+    await Promise.all(
+      list.slice(i, i + 6).map(async (d) => {
+        if (known.has(String(d.codRegdoc))) return
+        try {
+          const xml = decode1251(await cabinetRaw(`reg_doc/doc/${Number(d.periodYear) || ''}/${d.codRegdoc}/xml`, auth))
+          xmlOf.set(String(d.codRegdoc), { ...parseDeclarationXml(xml), xml })
+        } catch {
+          // XML не віддали — лишаємо те, що є в списку
+        }
+      })
+    )
+  }
   const filed = []
-  for (const d of docs.values()) {
+  for (const d of list) {
     const year = Number(d.periodYear) || null
-    let declaration = null
-    try {
-      const xml = decode1251(await cabinetRaw(`reg_doc/doc/${year}/${d.codRegdoc}/xml`, auth))
-      declaration = { ...parseDeclarationXml(xml), xml }
-    } catch {
-      // XML не віддали — лишаємо те, що є в списку
-    }
+    const declaration = xmlOf.get(String(d.codRegdoc)) ?? null
     filed.push({
       id: String(d.codRegdoc),
       year: declaration?.year ?? year,

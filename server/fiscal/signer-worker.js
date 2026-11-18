@@ -12,8 +12,9 @@
  *               { id, op: 'packReport', material, data, recipient, timestamp, issuer } → { envelope, encCert, signer }
  *               { id, op: 'parseContainer', data } → { receipt, blocks } (без ключа)
  * Відповідь:    { id, ok: true, result } | { id, ok: false, error: { message, code } }
- * Ключ живе в пам'яті лише на час однієї операції (ReadPrivateKeyBinary → дія → ResetPrivateKey).
+ * Ключ відкривається раз і живе в пам'яті потоку до 2 хв після останньої дії тим самим ключем (інший ключ — скидається).
  */
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -206,7 +207,46 @@ const isJks = (b) => b.length > 4 && b[0] === 0xfe && b[1] === 0xed && b[2] === 
 // байти ключа, відкритого зараз (для JKS — сам ключ із запису), і пароль: потрібні Ctx-функціям шифрування
 let openedKey = null
 
-function withKey(eu, { key, password, certificates = [] }, action) {
+// Відкритий ключ ТРИМАЄМО до 2 хв після останньої дії: дані з ДПС — сотні команд поспіль, і кожна заново читала
+// ключ (розбір JKS + пароль — найдовша частина підпису). Інший ключ або 2 хв тиші — ключ скидається.
+const KEEP_MS = 120_000
+let loaded = null // { id, timer }
+const keyId = ({ key, password, certificates = [] }) => {
+  const h = createHash('sha256').update(key).update('\0').update(String(password))
+  for (const c of certificates) h.update('\0').update(c)
+  return h.digest('hex')
+}
+function forgetKey(eu) {
+  if (loaded) clearTimeout(loaded.timer)
+  loaded = null
+  openedKey = null
+  try {
+    eu.ResetPrivateKey()
+  } catch {
+    // уже скинуто
+  }
+}
+
+function withKey(eu, material, action) {
+  const id = keyId(material)
+  if (loaded?.id === id) {
+    clearTimeout(loaded.timer)
+  } else {
+    forgetKey(eu)
+    openKey(eu, material)
+    loaded = { id, timer: null }
+  }
+  try {
+    return action()
+  } finally {
+    if (loaded) {
+      loaded.timer = setTimeout(() => forgetKey(eu), KEEP_MS)
+      loaded.timer.unref?.()
+    }
+  }
+}
+
+function openKey(eu, { key, password, certificates = [] }) {
   openedKey = null
   try {
     for (const cert of certificates) saveCert(eu, cert)
@@ -254,16 +294,6 @@ function withKey(eu, { key, password, certificates = [] }, action) {
     }
   } catch (error) {
     throw error instanceof SignError ? error : wrapError(error, 'Не вдалося прочитати ключ')
-  }
-  try {
-    return action()
-  } finally {
-    openedKey = null
-    try {
-      eu.ResetPrivateKey()
-    } catch {
-      // уже скинуто
-    }
   }
 }
 

@@ -20,6 +20,17 @@ import { materialFromStored, signData } from './fiscal/signer.js'
 import { loadKepForSigning } from './kep.js'
 
 const BUDGET_MS = 20_000
+// запитів до ДПС одночасно (підпис іде по черзі, а очікування відповідей — разом)
+const LIMIT = 4
+
+/** Виконати fn для кожного елемента, не більше limit одночасно. */
+async function inParallel(items, limit, fn) {
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) await fn(items[next++])
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+}
 const TIMEOUT_MS = 20_000
 
 
@@ -194,90 +205,111 @@ export async function prroIncome({ user }, body) {
 
   const { rows: cachedRows } = await pool.query(`SELECT registrar, shift_id FROM dps_zreps WHERE tin = $1 AND ver = ${CACHE_VER}`, [tin])
   const cached = new Set(cachedRows.map((r) => `${r.registrar}:${r.shift_id}`))
+  // списки змін минулих місяців (усі зміни закриті) не змінюються — беремо з dps_shift_months, у ДПС не питаємо
+  const { rows: monthRows } = await pool.query('SELECT registrar, ym, shifts FROM dps_shift_months WHERE tin = $1', [tin])
+  const monthCache = new Map(monthRows.map((r) => [`${r.registrar}:${r.ym}`, r.shifts]))
   const errors = []
   const open = []
   let shiftsTotal = 0
   let shiftsRead = 0
   let outOfTime = false
 
-  for (const reg of registrars) {
-    // зміни за рік — по місяцях (і 31 грудня попереднього: така зміна закривається Z-звітом уже в цьому році)
-    const shifts = new Map()
-    for (let m = 0; m <= lastMonth; m++) {
+  // 1) зміни за рік — по місяцях (і 31 грудня попереднього: така зміна закривається Z-звітом уже в цьому році),
+  //    усі каси й місяці разом, по LIMIT запитів одночасно
+  const shiftsOf = new Map(registrars.map((r) => [r.fiscal, new Map()]))
+  const monthJobs = registrars.flatMap((reg) => Array.from({ length: lastMonth + 1 }, (_, m) => ({ reg, m })))
+  await inParallel(monthJobs, LIMIT, async ({ reg, m }) => {
+    const ym = `${year}-${m}`
+    let list = monthCache.get(`${reg.fiscal}:${ym}`)
+    if (!list) {
       const { from, to } = monthRange(year, m)
       try {
-        const list = pick(await command(material, issuer, { Command: 'Shifts', NumFiscal: Number(reg.fiscal), From: from, To: to }), 'Shifts') ?? []
-        for (const s of list) shifts.set(String(pick(s, 'ShiftId')), s)
+        list = pick(await command(material, issuer, { Command: 'Shifts', NumFiscal: Number(reg.fiscal), From: from, To: to }), 'Shifts') ?? []
       } catch (error) {
         // місяць до реєстрації каси тощо — не зупиняємось, беремо наступні
         errors.push(`${reg.fiscal} ${from.slice(0, 7)}: ${error.message}`)
+        return
+      }
+      // місяць минув (з запасом 3 дні) і всі зміни закриті — список остаточний, запам’ятовуємо
+      const ended = new Date(to).getTime() + 3 * 86400000 < Date.now()
+      if (ended && list.every((s) => pick(s, 'Closed'))) {
+        await pool.query(
+          'INSERT INTO dps_shift_months (tin, registrar, ym, shifts) VALUES ($1, $2, $3, $4) ON CONFLICT (tin, registrar, ym) DO UPDATE SET shifts = EXCLUDED.shifts',
+          [tin, reg.fiscal, ym, JSON.stringify(list)]
+        )
       }
     }
-    for (const [shiftId, s] of shifts) {
-      const closed = Boolean(pick(s, 'Closed'))
-      if (!closed) {
-        // відкрита зміна — підсумки ще без Z-звіту
-        try {
-          const state = await command(material, issuer, { Command: 'TransactionsRegistrarState', NumFiscal: Number(reg.fiscal) })
-          if (!pick(state, 'Testing')) {
-            const totals = pick(await command(material, issuer, { Command: 'LastShiftTotals', NumFiscal: Number(reg.fiscal) }), 'Totals')
-            const forms = (part) => {
-              let cash = 0
-              let card = 0
-              for (const f of pick(part, 'PayForm', 'PayForms') ?? []) {
-                const code = String(pick(f, 'PayFormCode') ?? '')
-                const name = String(pick(f, 'PayFormName') ?? '')
-                if (code === '0' || /готів/i.test(name)) cash += money(pick(f, 'Sum'))
-                else if (code === '1' || /карт|безгот|термінал|еквайр/i.test(name)) card += money(pick(f, 'Sum'))
-              }
-              return { cash, card }
-            }
-            const real = pick(totals, 'Real')
-            const back = pick(totals, 'Ret')
-            const a = forms(real)
-            const b = forms(back)
-            open.push({ registrar: reg.fiscal, realiz: money(pick(real, 'Sum')), ret: money(pick(back, 'Sum')), cash: round2(a.cash - b.cash), card: round2(a.card - b.card) })
-          }
-        } catch (error) {
-          errors.push(`${reg.fiscal}: ${error.message}`)
+    for (const s of list) shiftsOf.get(reg.fiscal).set(String(pick(s, 'ShiftId')), s)
+  })
+
+  // 2) відкрита зміна каси — підсумки ще без Z-звіту (раз на касу)
+  const openRegs = registrars.filter((reg) => [...shiftsOf.get(reg.fiscal).values()].some((s) => !pick(s, 'Closed')))
+  await inParallel(openRegs, LIMIT, async (reg) => {
+    try {
+      const state = await command(material, issuer, { Command: 'TransactionsRegistrarState', NumFiscal: Number(reg.fiscal) })
+      if (pick(state, 'Testing')) return
+      const totals = pick(await command(material, issuer, { Command: 'LastShiftTotals', NumFiscal: Number(reg.fiscal) }), 'Totals')
+      const forms = (part) => {
+        let cash = 0
+        let card = 0
+        for (const f of pick(part, 'PayForm', 'PayForms') ?? []) {
+          const code = String(pick(f, 'PayFormCode') ?? '')
+          const name = String(pick(f, 'PayFormName') ?? '')
+          if (code === '0' || /готів/i.test(name)) cash += money(pick(f, 'Sum'))
+          else if (code === '1' || /карт|безгот|термінал|еквайр/i.test(name)) card += money(pick(f, 'Sum'))
         }
-        continue
+        return { cash, card }
       }
+      const real = pick(totals, 'Real')
+      const back = pick(totals, 'Ret')
+      const a = forms(real)
+      const b = forms(back)
+      open.push({ registrar: reg.fiscal, realiz: money(pick(real, 'Sum')), ret: money(pick(back, 'Sum')), cash: round2(a.cash - b.cash), card: round2(a.card - b.card) })
+    } catch (error) {
+      errors.push(`${reg.fiscal}: ${error.message}`)
+    }
+  })
+
+  // 3) закриті зміни без Z-звіту в кеші — Documents → ZRep, по LIMIT одночасно, у межах BUDGET_MS
+  const shiftJobs = []
+  for (const reg of registrars) {
+    for (const [shiftId, s] of shiftsOf.get(reg.fiscal)) {
+      if (!pick(s, 'Closed')) continue
       shiftsTotal++
-      if (cached.has(`${reg.fiscal}:${shiftId}`)) {
-        shiftsRead++
-        continue
-      }
-      if (Date.now() - started > BUDGET_MS) {
-        outOfTime = true
-        continue
-      }
-      try {
-        const docs = pick(await command(material, issuer, { Command: 'Documents', NumFiscal: Number(reg.fiscal), ShiftId: Number(shiftId) }), 'Documents') ?? []
-        const z = docs.find((d) => /^z/i.test(String(pick(d, 'DocClass') ?? '')) && !pick(d, 'Revoked'))
-        if (!z) {
-          // закрита зміна без Z-звіту в переліку — не кешуємо (могли не розпізнати), покажемо, що прийшло
-          const kinds = [...new Set(docs.map((d) => `${pick(d, 'DocClass')}/${pick(d, 'CheckDocType') ?? ''}`))].join(', ')
-          logOnce('nozrep', `[tax] prro-income: у зміні ${reg.fiscal}/${shiftId} немає Z-звіту; документи: ${kinds || 'немає'}`)
-          throw new Error(`зміна без Z-звіту (${docs.length} док.)`)
-        }
-        const raw = await command(material, issuer, { Command: 'ZRep', RegistrarNumFiscal: Number(reg.fiscal), NumFiscal: String(pick(z, 'NumFiscal')) }, { raw: true })
-        const parsed = parseZRep(raw)
-        if (!parsed) {
-          logOnce('badzrep', `[tax] prro-income: Z-звіт не розібрано; ${raw?.length ?? 0} байт, початок: ${printable(raw)}`)
-          throw new Error('Z-звіт ДПС не розібрано')
-        }
-        await pool.query(
-          `INSERT INTO dps_zreps (registrar, shift_id, tin, znum, zdate, realiz, ret, testing, cash, card, ver) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, ${CACHE_VER})
-           ON CONFLICT (registrar, shift_id) DO UPDATE SET znum = EXCLUDED.znum, zdate = EXCLUDED.zdate, realiz = EXCLUDED.realiz, ret = EXCLUDED.ret, testing = EXCLUDED.testing, cash = EXCLUDED.cash, card = EXCLUDED.card, ver = EXCLUDED.ver, fetched_at = now()`,
-          [reg.fiscal, Number(shiftId), tin, String(pick(z, 'NumFiscal')), parsed.date ?? dayOf(pick(s, 'Closed')), parsed.realiz, parsed.ret, parsed.testing, parsed.cash, parsed.card]
-        )
-        shiftsRead++
-      } catch (error) {
-        errors.push(`${reg.fiscal}/${shiftId}: ${error.message}`)
-      }
+      if (cached.has(`${reg.fiscal}:${shiftId}`)) shiftsRead++
+      else shiftJobs.push({ reg, shiftId, s })
     }
   }
+  await inParallel(shiftJobs, LIMIT, async ({ reg, shiftId, s }) => {
+    if (Date.now() - started > BUDGET_MS) {
+      outOfTime = true
+      return
+    }
+    try {
+      const docs = pick(await command(material, issuer, { Command: 'Documents', NumFiscal: Number(reg.fiscal), ShiftId: Number(shiftId) }), 'Documents') ?? []
+      const z = docs.find((d) => /^z/i.test(String(pick(d, 'DocClass') ?? '')) && !pick(d, 'Revoked'))
+      if (!z) {
+        // закрита зміна без Z-звіту в переліку — не кешуємо (могли не розпізнати), покажемо, що прийшло
+        const kinds = [...new Set(docs.map((d) => `${pick(d, 'DocClass')}/${pick(d, 'CheckDocType') ?? ''}`))].join(', ')
+        logOnce('nozrep', `[tax] prro-income: у зміні ${reg.fiscal}/${shiftId} немає Z-звіту; документи: ${kinds || 'немає'}`)
+        throw new Error(`зміна без Z-звіту (${docs.length} док.)`)
+      }
+      const raw = await command(material, issuer, { Command: 'ZRep', RegistrarNumFiscal: Number(reg.fiscal), NumFiscal: String(pick(z, 'NumFiscal')) }, { raw: true })
+      const parsed = parseZRep(raw)
+      if (!parsed) {
+        logOnce('badzrep', `[tax] prro-income: Z-звіт не розібрано; ${raw?.length ?? 0} байт, початок: ${printable(raw)}`)
+        throw new Error('Z-звіт ДПС не розібрано')
+      }
+      await pool.query(
+        `INSERT INTO dps_zreps (registrar, shift_id, tin, znum, zdate, realiz, ret, testing, cash, card, ver) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, ${CACHE_VER})
+         ON CONFLICT (registrar, shift_id) DO UPDATE SET znum = EXCLUDED.znum, zdate = EXCLUDED.zdate, realiz = EXCLUDED.realiz, ret = EXCLUDED.ret, testing = EXCLUDED.testing, cash = EXCLUDED.cash, card = EXCLUDED.card, ver = EXCLUDED.ver, fetched_at = now()`,
+        [reg.fiscal, Number(shiftId), tin, String(pick(z, 'NumFiscal')), parsed.date ?? dayOf(pick(s, 'Closed')), parsed.realiz, parsed.ret, parsed.testing, parsed.cash, parsed.card]
+      )
+      shiftsRead++
+    } catch (error) {
+      errors.push(`${reg.fiscal}/${shiftId}: ${error.message}`)
+    }
+  })
 
   if (errors.length) console.warn('[tax] prro-income:', errors.length, 'помилок, напр.:', errors.slice(0, 3).join(' | '))
   const { rows } = await pool.query(

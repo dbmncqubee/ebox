@@ -246,6 +246,21 @@ const shortDate = new Intl.DateTimeFormat('uk-UA', { day: '2-digit', month: '2-d
 /** Тип декларації (C_DOC_TYPE): 0 — звітна, 1 — звітна нова, 2 — уточнююча. */
 export const DECLARATION_TYPES = { 0: 'Звітна', 1: 'Звітна нова', 2: 'Уточнююча' }
 
+/** «Дохід за способом оплати» на A4: чеки (готівка / картка / інші форми) і оплати на рахунок без чека; немає даних — нічого. */
+function incomeTable(income) {
+  if (!income) return ''
+  const rows = [
+    ['Чеки (Z-звіти ПРРО)', income.receipts, true],
+    ['— готівка', income.cash],
+    ['— картка', income.card],
+    ['— інші форми оплати в чеках (переказ тощо)', income.other],
+    ['На розрахунковий рахунок без чека', income.account, true],
+    ['Увесь дохід', (income.receipts ?? 0) + (income.account ?? 0), true],
+  ].filter(([, v, always]) => v != null && (always || Math.abs(v) >= 0.01))
+  return `<h2>Дохід за способом оплати</h2>
+  <table><tbody>${rows.map(([label, v, bold]) => `<tr><td${bold ? ' style="font-weight:700"' : ''}>${htmlEsc(label)}</td><td class="r" style="width:35mm">${uah.format(v)}</td></tr>`).join('')}</tbody></table>`
+}
+
 /** Сформована декларація (запис історії звітів) на A4 — для перегляду й друку. */
 export function declarationHtml(record) {
   const d = record.declaration
@@ -287,6 +302,7 @@ export function declarationHtml(record) {
     <tr><th>Податкова (ДПС)</th><td>${htmlEsc(details.stiName)} · код ${htmlEsc(details.stiCode)}</td></tr>
     <tr><th>КВЕД</th><td>${kveds}</td></tr>
   </tbody></table>
+  ${incomeTable(d.income)}
   <h2>Рядки декларації</h2>
   <table><thead><tr><th style="width:14mm">Рядок</th><th style="width:auto">Показник</th><th class="r" style="width:35mm">Сума, грн</th></tr></thead><tbody>${rows}</tbody></table>
   <p class="muted">${fromCabinet ? 'Дані — з кабінету ДПС' : `Сформовано в EBox ${htmlEsc(shortDate.format(new Date(record.createdAt)))}${record.createdBy ? ` · ${htmlEsc(record.createdBy)}` : ''}`}</p>
@@ -361,13 +377,13 @@ export async function submitDeclaration({ networkId, xml, fileName, dryRun = fal
  * Подані декларації ЄП з Електронного кабінету ДПС (будь-якою програмою; ключ КЕП власника, лише читання).
  * → [{ id, year, q, type, filedAt, nreg, status, declaration: { year, q, rate, lines, details, xml } | null }]
  */
-export async function fetchFiledDeclarations(networkId) {
+export async function fetchFiledDeclarations(networkId, known = []) {
   const { apiFetch } = await import('@/lib/api')
   const { getAuthSnapshot, getAccountToken } = await import('@/lib/auth')
   const user = getAuthSnapshot()?.currentUser
   const token = user ? getAccountToken(user.id) : null
   if (!token) throw new Error('Увійдіть в акаунт EBox')
-  const { filed } = await apiFetch('/api/tax/filed', { token, body: { networkId } })
+  const { filed } = await apiFetch('/api/tax/filed', { token, body: { networkId, known } })
   return filed
 }
 
