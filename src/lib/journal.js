@@ -129,3 +129,41 @@ export function useJournalUnread(enabled) {
   const user = getCurrentUser()
   return enabled && snap.userId === user?.id ? snap.count : 0
 }
+
+/* ---------- значок дії (ліворуч від тексту запису) ---------- */
+
+// за початком тексту запису (тексти складає server/journal.js) → значок lucide; перше збігле правило
+const ACTIONS = [
+  [/^Повернення/, 'Undo2'],
+  [/^Чек/, 'BadgePercent'],
+  [/^Знижка покупця/, 'BadgePercent'],
+  [/^Відкрив зміну/, 'LockOpen'],
+  [/^(Закрив зміну|Зміну закрито)/, 'Lock'],
+  [/^Службове внесення/, 'ArrowDownToLine'],
+  [/^Службова видача/, 'ArrowUpFromLine'],
+  [/^Провів прихід/, 'PackagePlus'],
+  [/^Списав/, 'PackageMinus'],
+  [/^Провів інвентаризацію/, 'ClipboardCheck'],
+  [/^(Відправив|Прийняв|Попросив)/, 'Truck'],
+  [/^Відхилив/, 'CircleX'],
+  [/^Ціна/, 'Tag'],
+  [/^Бонуси/, 'Gift'],
+  [/^(Додав учасника|Новий покупець)/, 'UserPlus'],
+  [/^Прибрав учасника/, 'UserMinus'],
+  [/^Змінив правила/, 'ShieldCheck'],
+  [/^Змінив налаштування/, 'Settings'],
+  [/^(Додав|Створив)/, 'Plus'],
+  [/^(Видалив|Прибрав)/, 'Trash2'],
+  [/^(Змінив|Перейменував)/, 'Pencil'],
+]
+
+/**
+ * Значок і колір дії запису: { icon: назва значка lucide, tone: 'warning' | 'success' | 'default' }.
+ * Важливе — жовтим (замість окремого трикутника); створення — зеленим; решта — сірим.
+ */
+export function journalAction(entry) {
+  const text = String(entry?.text ?? '')
+  const icon = ACTIONS.find(([re]) => re.test(text))?.[1] ?? 'History'
+  const tone = entry?.important ? 'warning' : icon === 'Plus' || icon === 'UserPlus' || icon === 'PackagePlus' ? 'success' : 'default'
+  return { icon, tone }
+}

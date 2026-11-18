@@ -1,6 +1,30 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { History, Loader2, TriangleAlert, WifiOff } from 'lucide-react'
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  BadgePercent,
+  CircleX,
+  ClipboardCheck,
+  Gift,
+  History,
+  Loader2,
+  Lock,
+  LockOpen,
+  PackageMinus,
+  PackagePlus,
+  Pencil,
+  Plus,
+  Settings,
+  ShieldCheck,
+  Tag,
+  Trash2,
+  Truck,
+  Undo2,
+  UserMinus,
+  UserPlus,
+  WifiOff,
+} from 'lucide-react'
 
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { PageHeader } from '@/components/page'
@@ -14,7 +38,8 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, Select
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Hint } from '@/components/ui/tooltip'
 import { useNetworks } from '@/hooks/use-networks'
-import { canSeeJournal, fetchJournal, JOURNAL_KINDS, markJournalSeen } from '@/lib/journal'
+import { canSeeJournal, fetchJournal, journalAction, JOURNAL_KINDS, markJournalSeen } from '@/lib/journal'
+import { IconBox } from '@/components/list-box'
 import { smartMatch } from '@/lib/smart-search'
 
 const ALL = 'all'
@@ -26,7 +51,8 @@ const ALL = 'all'
  *
  * Рядок інструментів: пошук (у завантаженому) → «Усі місця» (мережа / магазин / склад) → «Усі люди»;
  * під ним «пігулки» виду: Усе · Важливе · Каса · Ціни · Товари · Облік · Покупці · Налаштування.
- * Таблиця: Коли (дата, під нею час) · Хто · Що (важливе — жовтий знак) · Де; вузько — «хто · де» сірим під текстом. Нові зверху, по 100 → «Показати ще».
+ * Таблиця: Коли (дата, під нею час) · Хто · Що (ліворуч квадрат 40 зі значком дії: створення, видалення, ціна, повернення…;
+ * важливе — жовтий значок) · Де; вузько — «хто · де» сірим під текстом. Нові зверху, по 100 → «Показати ще».
  * Відкрили журнал — лічильник нових важливих на пункті «Журнал» скидається.
  */
 export function JournalPage() {
@@ -188,15 +214,18 @@ export function JournalPage() {
               <TableRow>
                 <TableHead>Коли</TableHead>
                 <TableHead className="@max-[34rem]:hidden">Хто</TableHead>
+                <TableHead className="w-14">
+                  <span className="sr-only">Дія</span>
+                </TableHead>
                 <TableHead className="w-full">Що</TableHead>
                 <TableHead className="@max-[40rem]:hidden">Де</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {status === 'loading' ? (
-                <EmptyTableRow colSpan={4} icon={Loader2} title="Завантажуємо журнал…" />
+                <EmptyTableRow colSpan={5} icon={Loader2} title="Завантажуємо журнал…" />
               ) : shown.length === 0 ? (
-                <EmptyTableRow colSpan={4} icon={History} title={trimmed ? 'Нічого не знайдено' : 'Записів поки немає'} />
+                <EmptyTableRow colSpan={5} icon={History} title={trimmed ? 'Нічого не знайдено' : 'Записів поки немає'} />
               ) : (
                 shown.map((e) => (
                   <TableRow key={e.id}>
@@ -208,13 +237,14 @@ export function JournalPage() {
                       </span>
                     </TableCell>
                     <TableCell className="align-top @max-[34rem]:hidden">{e.userName || '—'}</TableCell>
+                    {/* значок дії — окремим стовпцем ліворуч від «Що» (створення, видалення, ціна, зміна…); важливе — жовтий */}
+                    <TableCell className="w-14">
+                      <span className="flex">
+                        <ActionIcon entry={e} />
+                      </span>
+                    </TableCell>
                     <TableCell className="whitespace-normal">
-                      <span className="flex items-start gap-2">
-                        {e.important && (
-                          <Hint label="Важливе">
-                            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-label="Важливе" />
-                          </Hint>
-                        )}
+                      <span className="flex">
                         <span className="flex min-w-0 flex-col gap-1">
                           <span>{e.text}</span>
                           {/* вузько (телефон): хто · де — під текстом, бо стовпців «Хто» і «Де» немає */}
@@ -250,6 +280,15 @@ export function JournalPage() {
       )}
     </StoreLayout>
   )
+}
+
+const ICONS = { ArrowDownToLine, ArrowUpFromLine, BadgePercent, CircleX, ClipboardCheck, Gift, History, Lock, LockOpen, PackageMinus, PackagePlus, Pencil, Plus, Settings, ShieldCheck, Tag, Trash2, Truck, Undo2, UserMinus, UserPlus }
+
+/** Значок дії запису (lib/journal journalAction): квадрат 40 зі значком; важливе — жовтий, з підказкою «Важливе». */
+function ActionIcon({ entry }) {
+  const { icon, tone } = journalAction(entry)
+  const box = <IconBox icon={ICONS[icon] ?? History} tone={tone} />
+  return entry.important ? <Hint label="Важливе">{box}</Hint> : box
 }
 
 export default JournalPage

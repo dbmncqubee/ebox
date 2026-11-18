@@ -351,19 +351,18 @@ function PriceCell({ value, code = BASE_CURRENCY, currencies, rates, rounding = 
   )
 }
 
-/** Заголовок, що сортує: назва → стрілка (вибраний стовпець — у напрямку сортування). */
-function SortHead({ label, column, sort, onSort, align = 'left', className }) {
+/** Заголовок, що сортує: назва → стрілка праворуч (вибраний стовпець — у напрямку сортування); як усі — по центру. */
+function SortHead({ label, column, sort, onSort, className }) {
   // за назвою від А до Я — звичайний порядок: стрілки немає, ніби сортування не вибрано
   const active = sort.key === column && !(column === 'name' && sort.dir === 1)
   const Icon = !active ? ArrowUpDown : sort.dir > 0 ? ArrowUp : ArrowDown
   return (
-    <TableHead className={cn(align === 'right' ? 'text-right' : 'text-left', className)} aria-sort={active ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}>
+    <TableHead className={className} aria-sort={active ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}>
       <button
         type="button"
         onClick={() => onSort(column)}
         className={cn(
           'inline-flex h-8 items-center gap-1 rounded-md font-medium outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
-          align === 'right' && 'flex-row-reverse',
           active ? 'text-foreground' : 'text-muted-foreground'
         )}
       >
@@ -433,9 +432,9 @@ function ProductsTable({ network, store, products, total, selectedId, onSelect, 
             {showSku && <TableHead className="text-left @max-[44rem]:hidden">Артикул</TableHead>}
             {showCode && <TableHead className="text-left @max-[50rem]:hidden">Код</TableHead>}
             {hasGroups && <TableHead className="text-left @max-[40rem]:hidden">Група</TableHead>}
-            {showPurchase && <SortHead label="Закупівля" column="purchase" sort={sort} onSort={onSort} align="right" className="@max-[34rem]:hidden" />}
-            <SortHead label="Ціна" column="sale" sort={sort} onSort={onSort} align="right" />
-            <SortHead label="Кількість" column="stock" sort={sort} onSort={onSort} align="right" />
+            {showPurchase && <SortHead label="Закупівля" column="purchase" sort={sort} onSort={onSort} className="@max-[34rem]:hidden" />}
+            <SortHead label="Ціна" column="sale" sort={sort} onSort={onSort} />
+            <SortHead label="Кількість" column="stock" sort={sort} onSort={onSort} />
           </TableRow>
         </TableHeader>
         <TableBody>

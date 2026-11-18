@@ -262,8 +262,8 @@ body{margin:0;background:var(--background);color:var(--foreground);font-family:v
 /* Table */
 .e-table{border-radius:var(--radius-2xl);background:var(--surface);border:1px solid var(--edge);overflow:hidden}
 .e-table table{width:100%;border-collapse:collapse;font-size:14px}
-.e-table th{height:40px;padding:0 16px;text-align:left;font-weight:500;color:var(--muted-foreground);border-bottom:1px solid var(--border)}
-.e-table td{height:56px;padding:8px 16px;border-top:1px solid var(--border)}
+.e-table th{height:40px;padding:0 16px;text-align:center;font-weight:500;color:var(--muted-foreground);border-bottom:1px solid var(--border)}
+.e-table td{height:56px;padding:8px 16px;text-align:center;vertical-align:middle;border-top:1px solid var(--border)}
 .e-table tr:first-child td{border-top:0}
 .e-table .r{text-align:right}
 .e-table tbody tr:hover{background:color-mix(in oklab,var(--accent) 60%,transparent)}
@@ -479,7 +479,7 @@ doc(`<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:
 
 comp('Table', 'Дані', 300, `# Table (TABLE_FRAME)
 
-Список, який порівнюють і сортують (Товари, Облік, Чеки, Каса на ПК). Рамка — \`surface\`, \`radius-2xl\`, рамка \`edge\` у темній темі — однакова по ВСЬОМУ краю й на всіх кутах (рамка, не тінь: шапка, що прилипає, її не накриває). Шапка 40px прилипає, текст \`muted-foreground\` 500, лінія \`border\` під нею. Текст ліворуч, числа праворуч \`tabular-nums\`; назва — перший текстовий стовпець; порожній стовпець не показуємо; порожнє значення — «—». Рядок натискається весь (права панель); наведення — \`accent\` 60%.
+Список, який порівнюють і сортують (Товари, Облік, Чеки, Каса на ПК). Рамка — \`surface\`, \`radius-2xl\`, рамка \`edge\` у темній темі — однакова по ВСЬОМУ краю й на всіх кутах (рамка, не тінь: шапка, що прилипає, її не накриває). Шапка 40px прилипає, текст \`muted-foreground\` 500, лінія \`border\` під нею. Шапка й уміст УСІХ таблиць — по центру стовпця й по середині рядка (рішення власника 2026-11-18), числа \`tabular-nums\`; назва — перший текстовий стовпець; порожній стовпець не показуємо; порожнє значення — «—». Рядок натискається весь (права панель); наведення — \`accent\` 60%.
 
 - Вузька рамка (відкрито кошик / панель, телефон) — другорядні стовпці ховаються (артикул < 40rem, код, група, закупівля), головні (назва, ціна, кількість, «У кошик») — ніколи.
 - Сортування — натиск на заголовок: числа більші → менші → звичайний порядок; кнопки «Скинути» немає.
@@ -735,7 +735,7 @@ write('screens.md', `# Екрани
 
 ## Журнал
 
-Хто, коли й що зробив (записи складає сервер). Пошук → «Усі місця» → «Усі люди» → «пігулки» виду (Усе · Важливе · Каса · Ціни · Товари · Облік · Покупці · Налаштування) → таблиця: Коли (дата, під нею час) · Хто · Що (важливе — жовтий знак) · Де. Нові зверху по 100 → «Показати ще».
+Хто, коли й що зробив (записи складає сервер). Пошук → «Усі місця» → «Усі люди» → «пігулки» виду (Усе · Важливе · Каса · Ціни · Товари · Облік · Покупці · Налаштування) → таблиця: Коли (дата, під нею час) · Хто · значок дії (квадрат 40: створення зеленим, видалення, зміна, ціна, повернення…; важливе — жовтим) · Що · Де. Нові зверху по 100 → «Показати ще».
 
 ## Покупці
 

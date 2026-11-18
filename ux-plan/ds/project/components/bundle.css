@@ -99,8 +99,8 @@ body{margin:0;background:var(--background);color:var(--foreground);font-family:v
 /* Table */
 .e-table{border-radius:var(--radius-2xl);background:var(--surface);border:1px solid var(--edge);overflow:hidden}
 .e-table table{width:100%;border-collapse:collapse;font-size:14px}
-.e-table th{height:40px;padding:0 16px;text-align:left;font-weight:500;color:var(--muted-foreground);border-bottom:1px solid var(--border)}
-.e-table td{height:56px;padding:8px 16px;border-top:1px solid var(--border)}
+.e-table th{height:40px;padding:0 16px;text-align:center;font-weight:500;color:var(--muted-foreground);border-bottom:1px solid var(--border)}
+.e-table td{height:56px;padding:8px 16px;text-align:center;vertical-align:middle;border-top:1px solid var(--border)}
 .e-table tr:first-child td{border-top:0}
 .e-table .r{text-align:right}
 .e-table tbody tr:hover{background:color-mix(in oklab,var(--accent) 60%,transparent)}
