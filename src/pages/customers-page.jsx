@@ -29,12 +29,20 @@ import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { formatUah } from '@/lib/currencies'
 import { addCustomer, canEditCustomers, customerDiscountOf, customerName, deleteCustomer, importCustomers, phoneLabel, updateCustomer } from '@/lib/customers'
 import { customerTitle, exportCustomersTemplate, exportCustomersXlsx, parseCustomersFile } from '@/lib/customers-excel'
-import { can } from '@/lib/networks'
+import { can, placeName } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { smartMatch } from '@/lib/smart-search'
 import { cn } from '@/lib/utils'
 
-const ALL = 'all'
+// вибраний бізнес — свій на пристрої
+const NET_KEY = 'ebox.customersNet'
+const readNet = () => {
+  try {
+    return localStorage.getItem(NET_KEY)
+  } catch {
+    return null
+  }
+}
 const pctText = (v) => String(v).replace('.', ',')
 const DAY = 24 * 60 * 60 * 1000
 const PURCHASES_SHOWN = 20
@@ -81,7 +89,8 @@ function usePurchases() {
 
 /**
  * «Покупці» (пункт лівої панелі під «Звіти»): покупці мереж, їхні бонуси й покупки.
- * Рядок інструментів: пошук (ім’я, телефон, примітка) → мережа (якщо їх кілька) → «Excel» → «Додати покупця».
+ * База покупців — ОКРЕМА в кожного бізнесу (мережі чи окремого магазину; lib/customers networkId), «Усі бізнеси» НЕМАЄ.
+ * Рядок інструментів: пошук (ім’я, телефон, примітка) → бізнес (якщо їх кілька; запам’ятовується на пристрої) → «Excel» → «Додати покупця».
  * «Пігулки»: Усі · З бонусами · Зі знижкою · Не купували 60 днів · Без покупок.
  * Таблиця: Покупець · Телефон · Знижка · Бонуси · Покупок · Сума покупок · Остання покупка (нові зверху).
  * Рядок відкриває праву панель: бонуси й покупки → дані (зокрема «Знижка покупця») → останні покупки; знизу «Видалити» · «Змінити».
@@ -93,7 +102,7 @@ export function CustomersPage() {
   const allowed = useMemo(() => networks.filter(canSeeCustomers), [networks])
   const customers = useCustomers()
   const purchases = usePurchases()
-  const [networkId, setNetworkId] = useState(ALL)
+  const [chosenNet, setChosenNet] = useState(readNet)
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(null)
@@ -105,17 +114,24 @@ export function CustomersPage() {
     document.title = 'Покупці — EBox'
   }, [])
 
-  const netIds = useMemo(() => new Set(allowed.map((n) => n.id)), [allowed])
-  const scopeIds = networkId === ALL ? netIds : new Set([networkId])
+  // база покупців — ОКРЕМА в кожного бізнесу (мережі чи окремого магазину): показуємо одну, вибрану
+  const networkId = allowed.some((n) => n.id === chosenNet) ? chosenNet : (allowed[0]?.id ?? null)
+  const setNetworkId = (id) => {
+    setChosenNet(id)
+    setSelectedId(null)
+    try {
+      localStorage.setItem(NET_KEY, id)
+    } catch {
+      // не запам’ятали — наступного разу перший бізнес
+    }
+  }
   const now = Date.now()
   const list = useMemo(() => {
     const rows = customers
-      .filter((c) => scopeIds.has(c.networkId))
+      .filter((c) => c.networkId === networkId)
       .map((c) => ({ ...c, stats: purchases.get(c.id) ?? { count: 0, sum: 0, last: null, receipts: [] } }))
     return rows.sort((a, b) => String(b.stats.last ?? '').localeCompare(String(a.stats.last ?? '')) || customerName(a).localeCompare(customerName(b), 'uk'))
-    // scopeIds — з networkId і netIds
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [customers, purchases, networkId, netIds])
+  }, [customers, purchases, networkId])
 
   const trimmed = query.trim()
   const shown = list.filter((c) => {
@@ -129,7 +145,8 @@ export function CustomersPage() {
   if (!allowed.length) return <Navigate to="/" replace />
 
   const editable = allowed.filter(canEditCustomers)
-  const target = networkId === ALL ? (editable.length === 1 ? editable[0] : null) : editable.find((n) => n.id === networkId)
+  const network = allowed.find((n) => n.id === networkId) ?? null
+  const target = editable.find((n) => n.id === networkId) ?? null
   const selected = list.find((c) => c.id === selectedId) ?? null
   const selectedNet = selected ? allowed.find((n) => n.id === selected.networkId) : null
   const canEdit = selected ? canEditCustomers(selectedNet) : false
@@ -138,8 +155,7 @@ export function CustomersPage() {
   const exportAll = async () => {
     setBusy(true)
     try {
-      const net = networkId === ALL ? null : allowed.find((n) => n.id === networkId)
-      await exportCustomersXlsx(shown, net ? `Покупці ${net.name}` : 'Покупці EBox')
+      await exportCustomersXlsx(shown, `Покупці ${placeName(network)}`)
     } catch {
       showNotice({ title: 'Не вдалося вивантажити', text: 'Спробуйте ще раз.' })
     } finally {
@@ -190,7 +206,7 @@ export function CustomersPage() {
             )
           }
         >
-          {selected && <CustomerDetails customer={selected} network={selectedNet} networks={allowed} />}
+          {selected && <CustomerDetails customer={selected} networks={allowed} />}
         </SidePanel>
       }
     >
@@ -200,15 +216,12 @@ export function CustomersPage() {
         {allowed.length > 1 && (
           <Select value={networkId} onValueChange={setNetworkId}>
             <SelectTrigger aria-label="Бізнес" className="w-60 max-sm:w-full">
-              <SelectValue>{networkId === ALL ? 'Усі бізнеси' : allowed.find((n) => n.id === networkId)?.name}</SelectValue>
+              <SelectValue>{placeName(network)}</SelectValue>
             </SelectTrigger>
             <SelectContent position="popper" className="max-h-80">
-              <SelectItem value={ALL} className="min-h-10">
-                Усі бізнеси
-              </SelectItem>
               {allowed.map((n) => (
                 <SelectItem key={n.id} value={n.id} className="min-h-10">
-                  {n.name}
+                  {placeName(n)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -231,7 +244,7 @@ export function CustomersPage() {
               {editable.length > 0 && (
                 <DropdownMenuItem className="min-h-10" disabled={!target} onSelect={() => fileRef.current?.click()}>
                   <Upload aria-hidden="true" />
-                  {target ? 'Завантажити з Excel' : 'Завантажити — спершу виберіть бізнес'}
+                  Завантажити з Excel
                 </DropdownMenuItem>
               )}
               {editable.length > 0 && (
@@ -331,7 +344,7 @@ export function CustomersPage() {
 }
 
 /** Права панель: бонуси й покупки → дані → останні ручні бонуси → останні покупки. */
-function CustomerDetails({ customer, network, networks }) {
+function CustomerDetails({ customer, networks }) {
   const { stats } = customer
   const storeName = (id) => networks.flatMap((n) => n.stores).find((s) => s.id === id)?.name ?? '—'
   return (
@@ -349,12 +362,6 @@ function CustomerDetails({ customer, network, networks }) {
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted-foreground">Телефон</dt>
         <dd className="tabular-nums">{phoneLabel(customer.phone)}</dd>
-        {networks.length > 1 && (
-          <>
-            <dt className="text-muted-foreground">Бізнес</dt>
-            <dd>{network?.name ?? '—'}</dd>
-          </>
-        )}
         <dt className="text-muted-foreground">Сума покупок</dt>
         <dd className="tabular-nums">{formatUah(stats.sum)}</dd>
         {stats.count > 0 && (
