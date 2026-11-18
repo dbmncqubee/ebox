@@ -20,7 +20,8 @@ import { useKep } from '@/hooks/use-kep'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { formatUah } from '@/lib/currencies'
 import { can } from '@/lib/networks'
-import { DECLARATION_TYPES, declarationHtml, dpsIncomeFor, fetchDpsIncome, fetchFiledDeclarations } from '@/lib/declaration'
+import { DECLARATION_TYPES, declarationHtml, dpsIncomeFor, fetchDpsIncome, fetchFiledDeclarations, fetchPayerCard } from '@/lib/declaration'
+import { regimeOf, saveRegime, savedRegime } from '@/lib/tax-regime'
 import { printA4 } from '@/lib/printers'
 import { receiptPlace, unitOfStore } from '@/lib/prro'
 import { deleteReport, getReportsSnapshot, isFiledInDps, mergeCabinetDeclarations, setSubmission, subscribe as subscribeReports } from '@/lib/report-history'
@@ -251,6 +252,25 @@ export function ReportsView({ networks, canDeclare = false, title }) {
       alive = false
     }
   }, [canDeclare, ownerNetwork?.id, kepStamp])
+  // хто платник (ФОП 1–2 / 3 група, юрособа, загальна система) — з облікової картки кабінету ДПС ключем власника;
+  // від нього — які декларації й строки показуємо і чи EBox її формує (lib/tax-regime.js)
+  const [regime, setRegime] = useState(() => (ownerNetwork ? savedRegime(ownerNetwork.id) : null))
+  useEffect(() => {
+    if (!canDeclare || !ownerNetwork) return
+    let alive = true
+    setRegime(savedRegime(ownerNetwork.id))
+    fetchPayerCard(ownerNetwork.id)
+      .then((card) => {
+        const next = regimeOf(card)
+        saveRegime(ownerNetwork.id, next)
+        if (alive) setRegime(next)
+      })
+      .catch(() => {}) // кабінет не відповів — лишається останній відомий тип
+    return () => {
+      alive = false
+    }
+  }, [canDeclare, ownerNetwork?.id, kepStamp])
+  const declares = canDeclare && (regime?.builds ?? true)
   const selected = reports.find((r) => r.id === selectedId) ?? null
   const ownsSelected = Boolean(selected && networks.find((n) => n.id === selected.networkId)?.access.isOwner)
   // подана декларація (позначена, надіслана з EBox або з кабінету ДПС) — назавжди в історії
@@ -360,7 +380,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
   }
   const actions = (
     <div className="flex shrink-0 items-center gap-2 max-lg:-order-3 sm:max-lg:justify-end max-sm:*:flex-1">
-      {canDeclare && (
+      {declares && (
         <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setDeclaring(true)}>
           <Landmark aria-hidden="true" />
           Декларація
@@ -383,8 +403,72 @@ export function ReportsView({ networks, canDeclare = false, title }) {
     </div>
   )
 
+  const toolbar = (
+    <>
+      {/*
+        Верх сторінки.
+        ПК (від 1024px) — два рядки через 12px НА МІСЦІ, над колонкою, що прокручується (StoreLayout header; тло сторінки, без окремої смуги — прокрутка починається під ними):
+          1) ліворуч фільтри: що показано (усі бізнеси / мережа / магазин; лише коли є з чого вибирати) і вид періоду
+             «пігулками» (PeriodKinds) → праворуч, на тій самій лінії по центру, дії «Декларація», «Документ»;
+          2) сам період — стрічка (PeriodStrip).
+        Телефон і планшет — стовпчиком: список магазинів, кнопки (на телефоні порівну), далі вид періоду і стрічка;
+        закріплені вгорі лише останні два (кожен своїм рядком: «пігулки» — від верху, стрічка — одразу під ними).
+      */}
+      <div className="z-20 flex flex-col gap-3 max-lg:contents">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 max-lg:contents">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 max-lg:contents">
+            {/* видимої назви сторінки немає (вона в лівій панелі) — лише для читачів екрана */}
+            <h1 className="sr-only">{title}</h1>
+            {allPlaces.length > 1 && (
+              <Select value={filter} onValueChange={setFilter}>
+                <SelectTrigger aria-label="Магазини" className="w-60 max-lg:-order-4 max-sm:w-full">
+                  <SelectValue>{filterLabel()}</SelectValue>
+                </SelectTrigger>
+                <SelectContent position="popper" className="max-h-80">
+                  <SelectItem value={ALL} className="min-h-10">
+                    {reportNetworks.length > 1 ? 'Усі бізнеси' : 'Усі магазини'}
+                  </SelectItem>
+                  {reportNetworks.map((n) => {
+                    const own = allPlaces.filter((p) => p.network.id === n.id)
+                    const grouped = reportNetworks.length > 1 && own.length > 1
+                    return (
+                      <SelectGroup key={n.id}>
+                        <SelectSeparator />
+                        {grouped && (
+                          <SelectItem value={`net:${n.id}`} className="min-h-10 font-medium">
+                            {`Мережа «${n.name}»`}
+                          </SelectItem>
+                        )}
+                        {own.map((p) => (
+                          <SelectItem key={p.store.id} value={`store:${p.store.id}`} className={cn('min-h-10', grouped && 'pl-6')}>
+                            {p.store.name}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    )
+                  })}
+                </SelectContent>
+              </Select>
+            )}
+            {/* поля з боків не чіпаємо: сторінка прокручується у своїй рамці, вихід за неї дав би прокрутку вбік;
+                shrink-0: рядок, що прокручується вбік, у стовпчику сторінки інакше стискається по висоті */}
+            <PeriodKinds className="shrink-0 max-lg:sticky max-lg:top-0 max-lg:z-20 max-lg:-order-2 max-lg:-my-2 max-lg:glass-bar max-lg:py-2" value={period} onChange={setPeriod} />
+          </div>
+          {actions}
+        </div>
+        {/* телефон і планшет: стрічка прилипає одразу під «пігулками» (їхня висота 32px, на сенсорному екрані 40px, + поля 2×8px) */}
+        <PeriodStrip
+          className="shrink-0 max-lg:sticky max-lg:top-14 max-lg:z-20 max-lg:-order-1 max-lg:-my-2 max-lg:glass-bar max-lg:py-2 max-lg:pointer-coarse:top-15"
+          value={period}
+          onChange={setPeriod}
+        />
+      </div>
+    </>
+  )
+
   return (
     <StoreLayout
+      header={toolbar}
       hasPanel={Boolean(doc)}
       panel={
         <SidePanel
@@ -437,64 +521,6 @@ export function ReportsView({ networks, canDeclare = false, title }) {
       }
     >
 
-      {/*
-        Верх сторінки.
-        ПК (від 1024px) — два рядки через 12px, закріплені вгорі (вміст іде під них; тло сторінки):
-          1) ліворуч фільтри: що показано (усі бізнеси / мережа / магазин; лише коли є з чого вибирати) і вид періоду
-             «пігулками» (PeriodKinds) → праворуч, на тій самій лінії по центру, дії «Декларація», «Документ»;
-          2) сам період — стрічка (PeriodStrip).
-        Телефон і планшет — стовпчиком: список магазинів, кнопки (на телефоні порівну), далі вид періоду і стрічка;
-        закріплені вгорі лише останні два (кожен своїм рядком: «пігулки» — від верху, стрічка — одразу під ними).
-      */}
-      <div className="z-20 flex flex-col gap-3 glass-bar max-lg:contents lg:sticky lg:-top-6 lg:-mx-6 lg:-mt-6 lg:-mb-4 lg:px-6 lg:pt-6 lg:pb-4">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 max-lg:contents">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 max-lg:contents">
-            {/* видимої назви сторінки немає (вона в лівій панелі) — лише для читачів екрана */}
-            <h1 className="sr-only">{title}</h1>
-            {allPlaces.length > 1 && (
-              <Select value={filter} onValueChange={setFilter}>
-                <SelectTrigger aria-label="Магазини" className="w-60 max-lg:-order-4 max-sm:w-full">
-                  <SelectValue>{filterLabel()}</SelectValue>
-                </SelectTrigger>
-                <SelectContent position="popper" className="max-h-80">
-                  <SelectItem value={ALL} className="min-h-10">
-                    {reportNetworks.length > 1 ? 'Усі бізнеси' : 'Усі магазини'}
-                  </SelectItem>
-                  {reportNetworks.map((n) => {
-                    const own = allPlaces.filter((p) => p.network.id === n.id)
-                    const grouped = reportNetworks.length > 1 && own.length > 1
-                    return (
-                      <SelectGroup key={n.id}>
-                        <SelectSeparator />
-                        {grouped && (
-                          <SelectItem value={`net:${n.id}`} className="min-h-10 font-medium">
-                            {`Мережа «${n.name}»`}
-                          </SelectItem>
-                        )}
-                        {own.map((p) => (
-                          <SelectItem key={p.store.id} value={`store:${p.store.id}`} className={cn('min-h-10', grouped && 'pl-6')}>
-                            {p.store.name}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    )
-                  })}
-                </SelectContent>
-              </Select>
-            )}
-            {/* поля з боків не чіпаємо: сторінка прокручується у своїй рамці, вихід за неї дав би прокрутку вбік;
-                shrink-0: рядок, що прокручується вбік, у стовпчику сторінки інакше стискається по висоті */}
-            <PeriodKinds className="shrink-0 max-lg:sticky max-lg:top-0 max-lg:z-20 max-lg:-order-2 max-lg:-my-2 max-lg:glass-bar max-lg:py-2" value={period} onChange={setPeriod} />
-          </div>
-          {actions}
-        </div>
-        {/* телефон і планшет: стрічка прилипає одразу під «пігулками» (їхня висота 32px, на сенсорному екрані 40px, + поля 2×8px) */}
-        <PeriodStrip
-          className="shrink-0 max-lg:sticky max-lg:top-14 max-lg:z-20 max-lg:-order-1 max-lg:-my-2 max-lg:glass-bar max-lg:py-2 max-lg:pointer-coarse:top-15"
-          value={period}
-          onChange={setPeriod}
-        />
-      </div>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -747,11 +773,20 @@ export function ReportsView({ networks, canDeclare = false, title }) {
       )}
 
       {canDeclare && (
-        <Card title="Історія декларацій">
-          <DeclarationYears reports={reports} onSelect={(id) => {
-            setDocOpen(false)
-            setSelectedId(id)
-          }} />
+        <Card title="Історія декларацій" actions={regime && <span className="text-xs text-muted-foreground">{regime.title}{regime.vat ? ' · платник ПДВ' : ''}</span>}>
+          {regime?.key === 'general' ? (
+            <p className="text-sm text-muted-foreground">
+              Ви на загальній системі оподаткування: декларацію про доходи (чи податок на прибуток) і ПДВ EBox не формує — для бухгалтера є документ за період з продажами по касах (кнопка «Документ», Excel).
+            </p>
+          ) : (
+            <DeclarationYears reports={reports} periods={regime?.periods} onSelect={(id) => {
+              setDocOpen(false)
+              setSelectedId(id)
+            }} />
+          )}
+          {regime && !regime.builds && regime.key !== 'general' && (
+            <p className="text-sm text-muted-foreground">Строки й подані декларації — з кабінету ДПС. Формувати декларацію «{regime.title}» в EBox ще не можна — готуємо.</p>
+          )}
           {cabinet.state === 'loading' && (
             <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />
@@ -1047,7 +1082,7 @@ function DpsBadge({ dps }) {
  * Огляд року: чотири декларації (I квартал, півріччя, 9 місяців, рік) — що подано, а чого ще немає, і до якого
  * числа подати. Цей рік, а до кінця строку річної — ще й минулий. Подана — натиснути, щоб відкрити.
  */
-function DeclarationYears({ reports, onSelect }) {
+function DeclarationYears({ reports, periods, onSelect }) {
   const now = new Date()
   const thisYear = now.getFullYear()
   const years = [thisYear, ...(now < new Date(thisYear, 2, 1) ? [thisYear - 1] : [])]
@@ -1056,7 +1091,7 @@ function DeclarationYears({ reports, onSelect }) {
       {years.map((year) => (
         <div key={year} className="flex flex-col gap-2">
           <span className="text-xs font-medium text-muted-foreground tabular-nums">{year}</span>
-          <DeclarationTiles year={year} reports={reports} canPick={(info) => Boolean(info.shown)} onPick={(info) => onSelect(info.shown.id)} />
+          <DeclarationTiles year={year} reports={reports} periods={periods} canPick={(info) => Boolean(info.shown)} onPick={(info) => onSelect(info.shown.id)} />
         </div>
       ))}
     </div>

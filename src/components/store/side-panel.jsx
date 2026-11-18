@@ -16,13 +16,14 @@ import { Hint } from '@/components/ui/tooltip'
  * Телефон і планшет: колонка на висоту екрана (пошук і кнопки на місці, таблиця прокручується сама);
  * панель виїжджає справа на весь екран (SidePanel).
  */
-export function StoreLayout({ children, panel, hasPanel }) {
+export function StoreLayout({ children, panel, hasPanel, header }) {
   const wide = useWideScreen()
   if (!wide) {
     // телефон і планшет: висота — екран мінус поле зверху (16px) і місце під нижні вкладки (84px); пошук і кнопки
     // на місці, прокручується таблиця (TABLE_FRAME); вміст вищий — прокручується сама колонка
     return (
       <div className="flex h-[calc(100dvh-6.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-4 overflow-y-auto [&>*]:shrink-0">
+        {header}
         {children}
         {panel}
       </div>
@@ -35,8 +36,16 @@ export function StoreLayout({ children, panel, hasPanel }) {
         hasPanel ? 'grid-cols-[minmax(0,1fr)_24rem]' : 'grid-cols-1'
       )}
     >
-      {/* блоки не стискаються (рамка таблиці з overflow-hidden інакше обрізала б рядки) — колонка прокручується */}
-      <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto p-6 [&>*]:shrink-0">{children}</div>
+      {/* блоки не стискаються (рамка таблиці з overflow-hidden інакше обрізала б рядки) — колонка прокручується.
+          header — рядок інструментів на місці (тло сторінки, без окремої смуги): прокрутка починається під ним */}
+      {header ? (
+        <div className="flex min-h-0 min-w-0 flex-col">
+          <div className="shrink-0 px-6 pt-6 pb-4">{header}</div>
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6 [&>*]:shrink-0">{children}</div>
+        </div>
+      ) : (
+        <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto p-6 [&>*]:shrink-0">{children}</div>
+      )}
       {hasPanel && panel}
     </div>
   )

@@ -175,7 +175,10 @@ export function extract(fields, kvedBlock) {
     ...fields.filter((x) => x.group === 6).map((f) => ({ ...f, src: 'card6' })),
     ...fields.filter((x) => x.group !== 16).map((f) => ({ ...f, src: 'any' })),
   ])
-  return { tin, name: cyrillicI(name), address: cyrillicI(address), stiName: cyrillicI(stiName), stiCode: stiCode ? stiCode.padStart(4, '0') : '', group, vatPayer, kveds }
+  // платник єдиного податку: у картці є група 6 («Єдиний податок»: дата, група, ставка); картку прочитали, а її немає —
+  // загальна система; картка порожня — невідомо (null)
+  const singleTax = fields.some((f) => f.group === 6) ? true : fields.length ? false : null
+  return { tin, name: cyrillicI(name), address: cyrillicI(address), stiName: cyrillicI(stiName), stiCode: stiCode ? stiCode.padStart(4, '0') : '', group, vatPayer, singleTax, kveds }
 }
 
 /**
@@ -360,6 +363,9 @@ export async function submitReport({ user }, body) {
 
 /* ---------- подані декларації з кабінету ДПС (лише читання): reg_doc ---------- */
 
+// декларації платника єдиного податку: ФОП 3 групи F01033…, ФОП 1–2 групи F01034…, юрособа J01033… (без додатків)
+const DECLARATION_FORM = /^[FJ]0103[34]/
+
 const decode1251 = (bytes) => new TextDecoder('windows-1251').decode(bytes)
 
 async function cabinetRaw(path, auth) {
@@ -430,7 +436,7 @@ let loggedShape = false
 
 /**
  * POST /api/tax/filed { networkId, years? } → { filed: [{ id, year, q, type, filedAt, nreg, status, flags, docName, declaration }] }
- * Усі декларації платника єдиного податку (F01033…), подані за роки (за замовчуванням — цей і минулий),
+ * Усі декларації платника єдиного податку (ФОП 3 групи F01033…, 1–2 групи F01034…, юрособи J01033…), подані за роки (за замовчуванням — цей і минулий),
  * з будь-якої програми, — з Електронного кабінету ДПС ключем власника. Лише читання.
  * Список кабінету вимагає місяць, тож питаємо кожен місяць року (по 4 запити паралельно).
  */
@@ -458,7 +464,7 @@ export async function filedDeclarations({ user }, body) {
             console.log('[tax] reg_doc/list: приклад', JSON.stringify({ keys: Object.keys(d), doc: d.doc, cDoc: d.cDoc ?? d.cdoc, cdocSub: d.cdocSub, cdocVer: d.cdocVer, periodType: d.periodType, flags: d.flags, flagName: d.flagName, dget: d.dget }))
           }
           for (const d of list) {
-            if (!/^F01033/.test(docCodeOf(d)) || d.codRegdocRef) continue // лише сама декларація ЄП, не додатки
+            if (!DECLARATION_FORM.test(docCodeOf(d)) || d.codRegdocRef) continue // лише сама декларація ЄП, не додатки
             docs.set(String(d.codRegdoc), d)
           }
         } catch (error) {
@@ -486,6 +492,7 @@ export async function filedDeclarations({ user }, body) {
       filedAt: dateOf(d.dget),
       nreg: d.nreg ?? null,
       status: cyrillicI(String(d.flagName ?? '').trim()),
+      form: docCodeOf(d),
       flags: d.flags ?? null,
       docName: d.docName ?? null,
       declaration,

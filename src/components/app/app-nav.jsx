@@ -427,7 +427,16 @@ export function SectionPanel({ onNavigate, className }) {
         </div>
         <SyncButton onNavigate={onNavigate} />
       </div>
-      <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pb-2">
+      {/* «Головна», «Звіти», «Журнал», «Архів» і лінія — на місці; гортається лише те, що під лінією (до блоку профілю) */}
+      {!results && (
+        <div className="flex shrink-0 flex-col gap-1 px-2">
+          {topItems.map((item) => (
+            <SectionLink key={item.to} item={item} pathname={pathname} notes={notes} onNavigate={onNavigate} />
+          ))}
+          <span aria-hidden="true" className="mx-3 mt-2 h-px shrink-0 bg-border" />
+        </div>
+      )}
+      <div className={cn('no-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pb-2 [&>*]:shrink-0', !results && 'pt-1')}>
         {results ? (
           results.length ? (
             results.map((group) => (
@@ -447,10 +456,6 @@ export function SectionPanel({ onNavigate, className }) {
           )
         ) : (
           <>
-            {topItems.map((item) => (
-              <SectionLink key={item.to} item={item} pathname={pathname} notes={notes} onNavigate={onNavigate} />
-            ))}
-            <span aria-hidden="true" className="mx-3 mt-2 h-px shrink-0 bg-border" />
             <div className="flex h-8 shrink-0 items-center justify-between pl-3">
               <div className="type-overline">Ваші місця</div>
               <AddPlaceMenu onNavigate={onNavigate} />

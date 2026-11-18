@@ -19,7 +19,7 @@ export function declarationState(reports, year, period, now = new Date()) {
   const filed = of.find((r) => !isRejected(r)) ?? null
   const rejected = of.find(isRejected) ?? null
   const opens = new Date(year, period.month, 1)
-  const due = new Date(year, period.month, 40) // 40 днів після кінця періоду
+  const due = new Date(year, period.month, period.dueDays ?? 40) // 40 днів після кінця кварталу (1–2 група — 60 після року)
   const state = filed ? 'filed' : rejected ? 'rejected' : now < opens ? 'future' : now > due ? 'late' : 'open'
   const note = {
     filed: `подано ${dayFmt.format(new Date(filed?.filedAt ?? filed?.createdAt ?? now))}`,
@@ -47,8 +47,9 @@ const STATE = {
  * Один вигляд у «Історії декларацій» (подана — натиснути, щоб відкрити) і у вікні декларації (вибір періоду:
  * вибрана — у зеленій рамці; там compact — завжди по дві, на телефоні без значка). Наведення — тон світліше.
  * canPick(info) — чи плитка натискається; onPick(info); selectedQ — вибраний період (вікно декларації).
+ * periods — періоди типу платника (lib/tax-regime.js): ФОП 3 групи / юрособа — чотири, ФОП 1–2 групи — одна «Рік» (строк 60 днів).
  */
-export function DeclarationTiles({ year, reports, selectedQ, canPick = () => true, onPick, compact = false, className }) {
+export function DeclarationTiles({ year, reports, periods = DECLARATION_PERIODS, selectedQ, canPick = () => true, onPick, compact = false, className }) {
   const now = new Date()
   return (
     <div
@@ -56,7 +57,7 @@ export function DeclarationTiles({ year, reports, selectedQ, canPick = () => tru
       aria-label={selectedQ ? `Період декларації, ${year} рік` : undefined}
       className={cn('grid gap-2', compact ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4', className)}
     >
-      {DECLARATION_PERIODS.map((period) => {
+      {periods.map((period) => {
         const info = declarationState(reports, year, period, now)
         const on = selectedQ === period.q
         const { icon: Icon, tone } = STATE[info.state]
