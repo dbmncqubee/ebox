@@ -15,7 +15,8 @@
     "test:sync": "node scripts/sync-selftest-local.mjs",
     "test:photos": "node scripts/photos-selftest-local.mjs",
     "test:journal": "node scripts/journal-selftest-local.mjs",
-    "test:ereceipt": "node scripts/ereceipt-selftest-local.mjs"
+    "test:ereceipt": "node scripts/ereceipt-selftest-local.mjs",
+    "test:bank": "node scripts/bank-selftest-local.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.6",

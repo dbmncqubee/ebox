@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileKey, Info, Lock, LogOut, MonitorCog, Palette, Printer, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
+import { FileKey, Info, Lock, LogOut, MonitorCog, Palette, Printer, ShieldCheck, UserRound, Volume2, Wallet } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { AppearanceTab } from '@/components/account/appearance-tab'
 import { KepTab } from '@/components/account/kep-tab'
+import { BankTab } from '@/components/account/bank-tab'
 import { PrintersTab } from '@/components/account/printers-tab'
 import { ProfileTab } from '@/components/account/profile-tab'
 import { SecurityTab } from '@/components/account/security-tab'
@@ -104,6 +105,16 @@ export function AccountSettingsProvider({ children }) {
                 keywords: ['підпис', 'ключ', 'сертифікат', 'РНОКПП', 'ДПС'],
                 icon: FileKey,
                 content: <KepTab user={user} />,
+              },
+              // банк — виписки для декларації (дохід на рахунок без чека); лише власник
+              !isStaff(user) && {
+                value: 'bank',
+                group: 'Обліковий запис',
+                label: 'Банк',
+                keywords: ['виписка', 'рахунок', 'приват', 'моно', 'ощад', 'токен', 'декларація', 'дохід'],
+                icon: Wallet,
+                description: 'Виписка з розрахункового рахунку — дохід без чека в декларацію',
+                content: <BankTab />,
               },
               // «Мої місця» тут НЕМАЄ (рішення власника 2026-11-18): налаштування магазину / складу / мережі — лише
               // з самого місця («Налаштування магазину» на його сторінці, олівець на «Головній», «Підключити касу» тощо)

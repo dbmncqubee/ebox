@@ -10,6 +10,7 @@ import { hasDb, migrate } from './db.js'
 import * as sync from './sync.js'
 import { proxyTsp } from './tsp.js'
 import { kepDelete, kepEncCert, kepGet, kepInfo, kepSave } from './kep.js'
+import { bankConnect, bankDelete, bankImport, bankIncome, bankLinks, bankRule, bankSync, startBankSync } from './bank.js'
 import * as cash from './cash.js'
 import { filedDeclarations, filingCheck, payerCard, submitReport } from './tax.js'
 import { prroIncome } from './prro-income.js'
@@ -38,6 +39,7 @@ export function startApi() {
     .then(() => {
       console.log('API: база готова')
       startPhotoSweep()
+      startBankSync()
     })
     .catch((err) => {
       console.error('API: не вдалося підготувати базу', err)
@@ -163,6 +165,14 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/tax/prro-income') return send(res, 200, await prroIncome(who, await readBody(req))), true
     if (route === 'POST /api/tax/filed') return send(res, 200, await filedDeclarations(who, await readBody(req))), true
     if (route === 'POST /api/tax/submit') return send(res, 200, await submitReport(who, await readBody(req))), true
+    // виписки банків для декларації (server/bank.js): підключення API, файл, дохід за період
+    if (route === 'GET /api/bank') return send(res, 200, await bankLinks(who)), true
+    if (route === 'POST /api/bank/connect') return send(res, 200, await bankConnect(who, await readBody(req))), true
+    if (route === 'POST /api/bank/delete') return send(res, 200, await bankDelete(who, await readBody(req))), true
+    if (route === 'POST /api/bank/sync') return send(res, 200, await bankSync(who, await readBody(req))), true
+    if (route === 'POST /api/bank/import') return send(res, 200, await bankImport(who, await readBody(req))), true
+    if (route === 'POST /api/bank/income') return send(res, 200, await bankIncome(who, await readBody(req))), true
+    if (route === 'POST /api/bank/rule') return send(res, 200, await bankRule(who, await readBody(req))), true
     throw new ApiError(404, 'Немає такої дії')
   } catch (err) {
     if (err instanceof ApiError) {
