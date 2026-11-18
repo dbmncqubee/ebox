@@ -5,6 +5,7 @@
 import { apiFetch } from '@/lib/api'
 import { getAccountToken, getAuthSnapshot } from '@/lib/auth'
 
+/** Види надходжень (власник може змінити для відправника). */
 export const BANK_KINDS = {
   income: 'Дохід',
   acquiring: 'Еквайринг — уже в чеках ПРРО',
@@ -13,6 +14,8 @@ export const BANK_KINDS = {
   loan: 'Позика / кредит',
   other: 'Не дохід',
 }
+/** Види списань (лише показ). */
+export const BANK_OUT_KINDS = { budget: 'Податки й ЄСВ', expense: 'Витрата' }
 
 function token() {
   const user = getAuthSnapshot()?.currentUser
@@ -43,6 +46,8 @@ const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
 
 /** Дохід на рахунок за [from, to): { connected, totals, income, items, gaps }. tin — свій РНОКПП (свої перекази). */
 export const fetchBankIncome = (from, to, tin) => call('/api/bank/income', { from: day(from), to: day(to), tin })
+/** Виписка за [from, to) — усі операції (надходження й списання) з видом: { connected, totals, income, items, gaps }. */
+export const fetchBankStatement = (from, to, tin) => call('/api/bank/income', { from: day(from), to: day(to), tin, all: true })
 
 /** «UA21 3223 1300 0002 6007 2335 6600 1» → «UA21 … 6600 1» (коротко для рядка). */
 export const shortIban = (iban) => {

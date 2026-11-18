@@ -434,10 +434,14 @@ export async function bankIncome({ user }, body) {
     if (t.currency && t.currency !== 'UAH') continue // валютні надходження — окремо (курс НБУ), поки не рахуємо
     const kind = classify(t, ctx)
     totals[kind] = Math.round((totals[kind] + Math.abs(t.amount)) * 100) / 100
-    if (t.amount > 0) items.push({ key: t.tx_key, at: t.at, amount: t.amount, account: t.account, name: t.counter_name, iban: t.counter_iban, code: t.counter_code, purpose: t.purpose, kind, ruleKey: ruleKeys(t)[0] ?? null })
+    // для декларації — лише надходження; для виписки у «Звітах» (all) — усі операції
+    if (t.amount > 0 || body?.all) items.push({ key: t.tx_key, at: t.at, amount: t.amount, account: t.account, name: t.counter_name, iban: t.counter_iban, code: t.counter_code, purpose: t.purpose, kind, ruleKey: ruleKeys(t)[0] ?? null })
   }
   // «дірки»: рахунки, за які виписка не покриває весь період
-  const end = new Date(Date.parse(to) - 86400000).toISOString().slice(0, 10)
+  // останній день періоду, але не пізніше сьогодні (поточний місяць / рік ще не закінчився — виписки «наперед» не буває)
+  const lastDay = new Date(Date.parse(to) - 86400000).toISOString().slice(0, 10)
+  const today = new Date().toISOString().slice(0, 10)
+  const end = lastDay < today ? lastDay : today
   const gaps = []
   for (const l of links) {
     for (const a of l.info?.accounts ?? []) {

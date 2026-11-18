@@ -34,6 +34,7 @@ import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/produ
 import { storeEvents } from '@/lib/shifts'
 import { cn } from '@/lib/utils'
 import { Block, ListBox, ListRow } from '@/components/list-box'
+import { BankStatement } from '@/components/reports/bank-statement'
 
 const money = (v) => (v < 0 ? `−${formatUah(-v)}` : formatUah(Math.abs(v)))
 const qty = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
@@ -630,6 +631,8 @@ export function ReportsView({ networks, canDeclare = false, title }) {
         </>
       )}
       {dpsState.status !== 'idle' && <DpsSales state={dpsState} range={range} eboxSales={eboxSales} />}
+      {/* виписка ПриватБанку за період — тут; у декларації лише сума (рішення власника 2026-11-19) */}
+      {canDeclare && filter === ALL && Boolean(ownerNetwork) && <BankStatement from={range.from} to={range.to} tin={keyTin} />}
 
       {empty ? (
         dpsState.status === 'idle' ? (

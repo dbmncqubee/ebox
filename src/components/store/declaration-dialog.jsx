@@ -39,8 +39,7 @@ import { storeEvents } from '@/lib/shifts'
 import { cn, round2 } from '@/lib/utils'
 import { ListBox } from '@/components/list-box'
 import { useAccountSettings } from '@/hooks/use-account-settings'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { BANK_KINDS, fetchBankIncome, setBankRule, shortIban, syncBank } from '@/lib/bank'
+import { fetchBankIncome, shortIban, syncBank } from '@/lib/bank'
 
 const money = (v) => (v < 0 ? `−${formatUah(-v)}` : formatUah(Math.abs(v)))
 const dayFmt = new Intl.DateTimeFormat('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -184,7 +183,6 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
 
   // дохід на рахунок без чека — з виписок банків (server/bank.js): API банку або завантажений файл; «дірки» — додати виписку
   const [bank, setBank] = useState({ state: 'idle', data: null, message: '' })
-  const [bankOpen, setBankOpen] = useState(false) // список надходжень
   const [bankSyncing, setBankSyncing] = useState(false)
   const openAccountSettings = useAccountSettings()
   const loadBank = async () => {
@@ -572,24 +570,15 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                   </li>
                 ))}
             {(bankConnected || (Number.isFinite(extraValue) && extraValue > 0)) && (
-              <li className="flex flex-col gap-3 px-4 py-3 text-sm">
-                <span className="flex items-center justify-between gap-4">
-                  <span className="flex min-w-0 flex-col gap-1">
-                    <span>На розрахунковий рахунок без чека</span>
-                    <span className="text-xs text-muted-foreground">
-                      {extra.trim()
-                        ? 'введено вручну'
-                        : `з виписки банку · еквайринг ${money(bank.data.totals.acquiring)}, свої ${money(bank.data.totals.own)} і повернення ${money(bank.data.totals.refund)} — не дохід`}
-                    </span>
+              // у декларації — лише сума; сама виписка й «чим є» — на сторінці «Звіти», блок «Рахунок у банку»
+              <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+                <span className="flex min-w-0 flex-col gap-1">
+                  <span>На розрахунковий рахунок без чека</span>
+                  <span className="text-xs text-muted-foreground">
+                    {extra.trim() ? 'введено вручну' : 'з виписки ПриватБанку · деталі — «Звіти» → «Рахунок у банку»'}
                   </span>
-                  <span className="font-medium tabular-nums">{bank.state === 'loading' ? '…' : money(extraValue)}</span>
                 </span>
-                {bankConnected && bank.data.items.length > 0 && (
-                  <Button type="button" variant="secondary" size="sm" className="self-start" onClick={() => setBankOpen((v) => !v)}>
-                    {bankOpen ? 'Сховати надходження' : `Надходження на рахунок: ${bank.data.items.length}`}
-                  </Button>
-                )}
-                {bankOpen && bankConnected && <BankItems items={bank.data.items} onChange={loadBank} />}
+                <span className="font-medium tabular-nums">{bank.state === 'loading' ? '…' : money(extraValue)}</span>
               </li>
             )}
             {Number.isFinite(extraValue) && extraValue > 0 && (
@@ -801,53 +790,5 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  )
-}
-
-const shortDate = new Intl.DateTimeFormat('uk-UA', { day: '2-digit', month: '2-digit', year: '2-digit' })
-
-/**
- * Надходження на рахунок з виписки: дата → від кого й призначення (сірим) → сума → «чим є» (Select). Змінили — правило
- * для цього відправника назавжди (bank_rules), усі його платежі перераховуються. Доходи першими, далі решта.
- */
-function BankItems({ items, onChange }) {
-  const [busy, setBusy] = useState(null)
-  const sorted = [...items].sort((a, b) => Number(b.kind === 'income') - Number(a.kind === 'income') || String(b.at).localeCompare(String(a.at)))
-  const change = async (item, kind) => {
-    if (!item.ruleKey) return
-    setBusy(item.key)
-    try {
-      await setBankRule(item.ruleKey, kind === 'income' ? 'income' : kind)
-      await onChange()
-    } finally {
-      setBusy(null)
-    }
-  }
-  return (
-    <ul aria-label="Надходження на рахунок" className="flex max-h-80 flex-col divide-y overflow-y-auto rounded-lg bg-control/40">
-      {sorted.map((item) => (
-        <li key={item.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2">
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="truncate">
-              {shortDate.format(new Date(item.at))} · {item.name || 'Без назви'}
-            </span>
-            {item.purpose && <span className="line-clamp-2 text-xs text-muted-foreground">{item.purpose}</span>}
-          </span>
-          <span className="tabular-nums">{money(item.amount)}</span>
-          <Select value={BANK_KINDS[item.kind] ? item.kind : 'other'} onValueChange={(kind) => change(item, kind)} disabled={!item.ruleKey || busy === item.key}>
-            <SelectTrigger aria-label="Чим є цей платіж" className="h-8 w-44">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(BANK_KINDS).map(([value, label]) => (
-                <SelectItem key={value} value={value} className="min-h-9">
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </li>
-      ))}
-    </ul>
   )
 }
