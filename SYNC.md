@@ -17,6 +17,7 @@
 | `stock` | залишок: (product_id, location_id) → qty, network_id, seq — лише рухами (+/−) |
 | `ops` | застосовані дії з черг пристроїв (op_id) — повтор не задвоює |
 | `photos` | фото товарів окремими файлами: id = sha256 вмісту, mime, bytes (bytea), size, owner_id (`server/photos.js`) |
+| (індекс) | `records_shift_receipts` — GIN по `data->'receipts'` змін: електронний чек за `publicId` (`server/ereceipt.js`, `GET /api/public/receipt/<id>` БЕЗ входу; телефону покупця й id людей не віддає) |
 | `journal` | **журнал дій мережі** (`server/journal.js`): network_id, store_id, at, user_id, user_name, kind (products · prices · stock · sale · customers · settings), text, important. Записи складає САМ СЕРВЕР, порівнюючи запис «до» і «після» в push і `writeServerRecords` (тією ж транзакцією) — з пристрою не підробити. Пристроям не синхронізується: читається запитом `GET /api/journal` (власник / правило мережі «Бачити журнал дій»), лічильник нових важливих — `GET /api/journal/unread?after=` |
 
 `seq` — один зростаючий номер змін на весь сервер: пристрій просить «усе після N».

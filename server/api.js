@@ -14,6 +14,7 @@ import * as cash from './cash.js'
 import { filedDeclarations, filingCheck, payerCard, submitReport } from './tax.js'
 import { prroIncome } from './prro-income.js'
 import { listJournal, unreadJournal } from './journal.js'
+import { publicReceiptById } from './ereceipt.js'
 import { fetchPhoto, readRaw, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
 
 const MAX_BODY = 30 * 1024 * 1024 // старі фото товарів у записах (data-URL), поки пристрої не перевели їх у файли
@@ -95,6 +96,8 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/auth/register') return send(res, 200, await auth.register(await readBody(req))), true
     if (route === 'POST /api/auth/login') return send(res, 200, await auth.login(await readBody(req))), true
     if (route === 'GET /api/health') return send(res, 200, { ok: true }), true
+    // електронний чек для покупця — без входу, за секретним publicId (server/ereceipt.js)
+    if (req.method === 'GET' && url.pathname.startsWith('/api/public/receipt/')) return send(res, 200, await publicReceiptById(decodeURIComponent(url.pathname.slice('/api/public/receipt/'.length)))), true
     // фото товару за id (sha256) — без входу, щоб <img> працював (server/photos.js)
     if (req.method === 'GET' && url.pathname.startsWith('/api/photos/')) return await sendPhoto(res, url.pathname.slice('/api/photos/'.length), CORS), true
     // працівник за одноразовим посиланням (без входу): хто запрошує → задати пароль і увійти

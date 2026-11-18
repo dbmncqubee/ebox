@@ -163,6 +163,9 @@ CREATE TABLE IF NOT EXISTS journal (
   important  boolean NOT NULL DEFAULT false
 );
 CREATE INDEX IF NOT EXISTS journal_network ON journal(network_id, id DESC);
+
+-- електронний чек: пошук чека за publicId у змінах (server/ereceipt.js)
+CREATE INDEX IF NOT EXISTS records_shift_receipts ON records USING gin ((data->'receipts') jsonb_path_ops) WHERE collection IN ('shifts', 'shiftsHistory');
 `
 
 export async function migrate() {

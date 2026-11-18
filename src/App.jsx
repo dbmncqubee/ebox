@@ -27,6 +27,7 @@ const PAGE_LOADERS = {
   StockPage: () => import('@/pages/stock-page'),
   StockDocPage: () => import('@/pages/stock-doc-page'),
   JoinPage: () => import('@/pages/join-page'),
+  ReceiptPublicPage: () => import('@/pages/receipt-public-page'),
   RegisterPage: () => import('@/pages/register-page'),
 }
 const page = (name) => lazy(() => PAGE_LOADERS[name]().then((m) => ({ default: m[name] })))
@@ -42,6 +43,7 @@ const ReceiptsPage = page('ReceiptsPage')
 const StockPage = page('StockPage')
 const StockDocPage = page('StockDocPage')
 const JoinPage = page('JoinPage')
+const ReceiptPublicPage = page('ReceiptPublicPage')
 const RegisterPage = page('RegisterPage')
 
 /** Довантажити всі сторінки у фоні (після першого показу програми). */
@@ -127,6 +129,8 @@ export default function App() {
         />
         {/* працівник за одноразовим посиланням від власника: задати пароль і увійти (і на пристрої з іншим профілем) */}
         <Route path="/join" element={<JoinPage />} />
+        {/* електронний чек для покупця — без входу, за секретним посиланням (lib/ereceipt) */}
+        <Route path="/r/:publicId" element={<ReceiptPublicPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>

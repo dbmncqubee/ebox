@@ -18,6 +18,7 @@ import {
   Undo2,
   Trash2,
   X,
+  QrCode,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -60,6 +61,7 @@ import {
   toUah,
 } from '@/lib/currencies'
 import { bonusFor, bonusProgramOf } from '@/lib/bonuses'
+import { EReceiptDialog } from '@/components/store/ereceipt-dialog'
 import { createCustomer, customerDiscountOf, findCustomer, phoneDigits } from '@/lib/customers'
 import { useCustomers } from '@/hooks/use-customers'
 import { can, canSellIn } from '@/lib/networks'
@@ -741,12 +743,13 @@ function SaleTiles({ products, total, store, priceUah, inCart, onAdd, canAdd = t
 /**
  * Щойно проведений чек — у порожньому кошику, поки не почали наступний (перший товар — і його вже немає):
  * зелена галочка → «Чек №… проведено» і сума → «Решта» великим (лише готівка з решти) → «Друкувати» і
- * «Відкрити чек» → перемикач «Друкувати одразу» (запам’ятовується на пристрої).
+ * «Відкрити чек» і «Е-чек» (QR і «надіслати» покупцю) → перемикач «Друкувати одразу» (запам’ятовується на пристрої).
  */
 function LastSale({ sale, onOpen }) {
   const { receipt, place } = sale
   const printSettings = usePrinterSettings()
   const [busy, setBusy] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const change = receipt.payments?.change ?? 0
   const print = async () => {
     setBusy(true)
@@ -782,7 +785,15 @@ function LastSale({ sale, onOpen }) {
           <Receipt aria-hidden="true" />
           Відкрити чек
         </Button>
+        {/* електронний чек: QR для покупця і «надіслати» (Viber, Telegram, пошта, SMS) */}
+        {receipt.publicId && (
+          <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setSharing(true)}>
+            <QrCode aria-hidden="true" />
+            Е-чек
+          </Button>
+        )}
       </div>
+      <EReceiptDialog receipt={receipt} place={place} open={sharing} onOpenChange={setSharing} />
       <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
         <Switch checked={printSettings.receiptOnSale} onCheckedChange={(checked) => savePrinterSettings({ receiptOnSale: checked })} />
         Друкувати одразу

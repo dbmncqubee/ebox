@@ -17,6 +17,8 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('ebox', {
   desktop: true,
+  // відкриває mailto: / viber: / tg: / sms: у застосунках системи (з 0.1.21; електронний чек)
+  openLinks: true,
   printers: {
     list: () => ipcRenderer.invoke('printers:list'),
     print: (options) => ipcRenderer.invoke('printers:print', options),

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { FileText, Loader2, Printer, Undo2 } from 'lucide-react'
+import { FileText, Loader2, Printer, QrCode, Undo2 } from 'lucide-react'
+import { EReceiptDialog } from '@/components/store/ereceipt-dialog'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -148,6 +149,7 @@ export function ReceiptsPage() {
   const navigate = useNavigate()
   const [selectedId, setSelectedId] = useState(null)
   const [printing, setPrinting] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [printError, setPrintError] = useState('')
 
   useEffect(() => {
@@ -259,6 +261,8 @@ export function ReceiptsPage() {
     returnState(selected.receipt, returns.get(selected.id)?.quantities) !== 'full'
   const selectedReturns = selected?.type === 'receipt' ? returns.get(selected.id) : null
   const doc = selected ? documentOf(selected) : null
+  // електронний чек — у чеків із секретним посиланням (нові, з 2026-11-18; lib/ereceipt), з правилом друку копій
+  const shareable = Boolean(selected?.receipt?.publicId) && canReprint
   const place = selected ? receiptPlace(network, selected.shift.storeId, selected.shift.registrarId) : null
 
   const print = async () => {
@@ -283,12 +287,13 @@ export function ReceiptsPage() {
           title={doc ? titleOf(doc) : ''}
           footer={
             selected &&
-            (canReprint || canReturn) && (
-              // кнопки-іконки праворуч: «Повернути» (відкриває «Касу» з вікном повернення цього чека) → «Друкувати»
+            (canReprint || canReturn || shareable) && (
+              // кнопки-іконки праворуч: «Повернути» (відкриває «Касу» з вікном повернення цього чека) → «Е-чек» → «Друкувати»
               <div className="flex justify-end gap-4">
                 {canReturn && (
                   <PanelIconButton label="Повернути" icon={Undo2} onClick={() => navigate(`${salePath(network.id, store.id)}?return=${selected.id}`)} />
                 )}
+                {shareable && <PanelIconButton label="Електронний чек" icon={QrCode} aria-haspopup="dialog" onClick={() => setSharing(true)} />}
                 {canReprint && <PanelIconButton label="Друкувати" icon={Printer} variant="default" busy={printing} onClick={print} />}
               </div>
             )
@@ -486,6 +491,7 @@ export function ReceiptsPage() {
           </TableBody>
         </Table>
       </div>
+      <EReceiptDialog receipt={selected?.receipt} place={place} open={sharing} onOpenChange={setSharing} />
     </StoreLayout>
   )
 }

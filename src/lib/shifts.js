@@ -42,6 +42,7 @@ import { checkDocument, fiscalContext, serviceCashDocument, serviceDocument, zRe
 import { FiscalError } from '@/lib/fiscal/transport'
 import { DOC } from '@/lib/fiscal/xml'
 import { delay } from '@/lib/utils'
+import { newPublicId } from '@/lib/ereceipt'
 
 import { SHIFTS_KEY } from '@/lib/mock-keys'
 const HISTORY_KEY = 'ebox.mock.shiftsHistory'
@@ -500,6 +501,8 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   const number = nextReceiptNumber(registrarId)
   const receipt = {
     id: newId(),
+    // електронний чек: секретний id для посилання / QR покупцю (lib/ereceipt)
+    publicId: newPublicId(),
     type: 'sale',
     number,
     // фіскальний номер видає лише ДПС (каса в ДПС — нижче); без ДПС — не вигадуємо
@@ -820,6 +823,7 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
   else if (!server) await delay(DELAY_MS)
   const receipt = {
     id: newId(),
+    publicId: newPublicId(),
     type: 'return',
     ...(card ? { card } : {}),
     number: nextReceiptNumber(registrarId),

@@ -550,13 +550,14 @@ function createMainWindow() {
 
   // посилання назовні — у браузері системи, не в програмі
   appView.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/i.test(url)) shell.openExternal(url)
+    // посилання й «надіслати» електронний чек: Viber, Telegram, пошта, SMS — у застосунках системи
+    if (/^(https?|mailto|viber|tg|sms):/i.test(url)) shell.openExternal(url)
     return { action: 'deny' }
   })
   appView.webContents.on('will-navigate', (event, url) => {
     if (!url.startsWith('app://') && !(devUrl && url.startsWith(devUrl))) {
       event.preventDefault()
-      if (/^https?:/i.test(url)) shell.openExternal(url)
+      if (/^(https?|mailto|viber|tg|sms):/i.test(url)) shell.openExternal(url)
     }
   })
   appView.webContents.on('page-title-updated', (_e, title) => sendToTitlebar('title', title))
