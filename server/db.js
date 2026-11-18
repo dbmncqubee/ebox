@@ -120,39 +120,11 @@ CREATE INDEX IF NOT EXISTS dps_zreps_tin ON dps_zreps(tin, zdate);
 ALTER TABLE dps_zreps ADD COLUMN IF NOT EXISTS cash numeric;
 ALTER TABLE dps_zreps ADD COLUMN IF NOT EXISTS card numeric;
 ALTER TABLE dps_zreps ADD COLUMN IF NOT EXISTS ver integer NOT NULL DEFAULT 1;
--- виписки банків (server/bank.js): підключення (токен зашифровано), операції без повторів, правила «дохід чи ні»
-CREATE TABLE IF NOT EXISTS bank_links (
-  id         text PRIMARY KEY,
-  user_id    text NOT NULL,
-  bank       text NOT NULL,
-  info       jsonb NOT NULL DEFAULT '{}',
-  secret     text,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  synced_at  timestamptz,
-  sync_error text
-);
-CREATE INDEX IF NOT EXISTS bank_links_user ON bank_links(user_id);
-CREATE TABLE IF NOT EXISTS bank_tx (
-  user_id      text NOT NULL,
-  tx_key       text NOT NULL,
-  link_id      text NOT NULL,
-  account      text NOT NULL,
-  at           timestamptz NOT NULL,
-  amount       numeric NOT NULL,
-  currency     text NOT NULL DEFAULT 'UAH',
-  counter_name text,
-  counter_iban text,
-  counter_code text,
-  purpose      text,
-  PRIMARY KEY (user_id, tx_key)
-);
-CREATE INDEX IF NOT EXISTS bank_tx_user_at ON bank_tx(user_id, at);
-CREATE TABLE IF NOT EXISTS bank_rules (
-  user_id text NOT NULL,
-  match   text NOT NULL,
-  kind    text NOT NULL,
-  PRIMARY KEY (user_id, match)
-);
+-- виписки банків — ВІДКЛАДЕНО (рішення власника 2026-11-19): модуль server/bank.js не підключений; таблиці
+-- з можливими токенами банку прибираємо (створює їх сам модуль — BANK_SCHEMA, коли його знову підключать)
+DROP TABLE IF EXISTS bank_rules;
+DROP TABLE IF EXISTS bank_tx;
+DROP TABLE IF EXISTS bank_links;
 -- списки змін каси за минулі місяці (усі закриті — більше не зміняться): ym «рік-місяць» (0 — 31 грудня попереднього)
 CREATE TABLE IF NOT EXISTS dps_shift_months (
   tin       text NOT NULL,

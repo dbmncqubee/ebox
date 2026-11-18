@@ -50,6 +50,7 @@ const { migrate, pool } = await import('../server/db.js')
 const auth = await import('../server/auth.js')
 const bank = await import('../server/bank.js')
 await migrate()
+await pool.query(bank.BANK_SCHEMA) // модуль відкладений — таблиці створює сам
 
 let failed = 0
 const check = (name, ok, extra) => {

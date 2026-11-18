@@ -1,5 +1,10 @@
 /**
- * Виписки банків для декларації (рішення власника 2026-11-19): дохід на розрахунковий рахунок без чека — САМ.
+ * ВІДКЛАДЕНИЙ МОДУЛЬ (рішення власника 2026-11-19: «прибери з програми й сайту, залиш у git як непідключений модуль»):
+ * ні маршрутів у server/api.js, ні таблиць у server/db.js, ні вкладки «Банк», ні блоку в «Звітах» немає. Щоб повернути:
+ * маршрути /api/bank/* і startBankSync() в api.js, pool.query(BANK_SCHEMA), components/account/bank-tab.jsx у налаштуваннях,
+ * components/reports/bank-statement.jsx у «Звітах», lib/bank.js у вікні декларації (git: c13f5bc, b7350b4). Тест — npm run test:bank.
+ *
+ * Виписки банків для декларації: дохід на розрахунковий рахунок без чека — САМ.
  *
  * Шляхи, від зручного до запасного:
  *   API банку (server/bank-connectors.js: ПриватБанк «Автоклієнт», Монобанк) — токен вставляє власник, сервер тримає
@@ -20,6 +25,42 @@ import * as XLSX from 'xlsx'
 import { ApiError } from './auth.js'
 import { pool } from './db.js'
 import { CONNECTORS } from './bank-connectors.js'
+
+/** Таблиці модуля (у server/db.js їх немає, поки модуль відкладено): pool.query(BANK_SCHEMA) перед першим використанням. */
+export const BANK_SCHEMA = `
+CREATE TABLE IF NOT EXISTS bank_links (
+  id         text PRIMARY KEY,
+  user_id    text NOT NULL,
+  bank       text NOT NULL,
+  info       jsonb NOT NULL DEFAULT '{}',
+  secret     text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  synced_at  timestamptz,
+  sync_error text
+);
+CREATE INDEX IF NOT EXISTS bank_links_user ON bank_links(user_id);
+CREATE TABLE IF NOT EXISTS bank_tx (
+  user_id      text NOT NULL,
+  tx_key       text NOT NULL,
+  link_id      text NOT NULL,
+  account      text NOT NULL,
+  at           timestamptz NOT NULL,
+  amount       numeric NOT NULL,
+  currency     text NOT NULL DEFAULT 'UAH',
+  counter_name text,
+  counter_iban text,
+  counter_code text,
+  purpose      text,
+  PRIMARY KEY (user_id, tx_key)
+);
+CREATE INDEX IF NOT EXISTS bank_tx_user_at ON bank_tx(user_id, at);
+CREATE TABLE IF NOT EXISTS bank_rules (
+  user_id text NOT NULL,
+  match   text NOT NULL,
+  kind    text NOT NULL,
+  PRIMARY KEY (user_id, match)
+);
+`
 
 const SECRET = process.env.KEP_SECRET || ''
 const KEY = SECRET ? createHash('sha256').update(`ebox-bank:${SECRET}`).digest() : null

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CircleCheck, FilePlus2, Loader2, Pencil, Plus, RefreshCw, Wallet, X } from 'lucide-react'
+import { CircleCheck, FilePlus2, Loader2, Pencil, Plus, RefreshCw, X } from 'lucide-react'
 
 import { FormField } from '@/components/form-field'
 import { DeclarationTiles } from '@/components/reports/declaration-tiles'
@@ -36,10 +36,8 @@ import { updateOwnNetwork } from '@/lib/networks'
 import { addReport, filedFor, getReportsSnapshot } from '@/lib/report-history'
 import { prroOf } from '@/lib/prro'
 import { storeEvents } from '@/lib/shifts'
-import { cn, round2 } from '@/lib/utils'
+import { round2 } from '@/lib/utils'
 import { ListBox } from '@/components/list-box'
-import { useAccountSettings } from '@/hooks/use-account-settings'
-import { fetchBankIncome, shortIban, syncBank } from '@/lib/bank'
 
 const money = (v) => (v < 0 ? `−${formatUah(-v)}` : formatUah(Math.abs(v)))
 const dayFmt = new Intl.DateTimeFormat('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -181,22 +179,6 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
     if (open) loadDps()
   }, [open, year])
 
-  // дохід на рахунок без чека — з виписок банків (server/bank.js): API банку або завантажений файл; «дірки» — додати виписку
-  const [bank, setBank] = useState({ state: 'idle', data: null, message: '' })
-  const [bankSyncing, setBankSyncing] = useState(false)
-  const openAccountSettings = useAccountSettings()
-  const loadBank = async () => {
-    setBank((b) => ({ ...b, state: 'loading', message: '' }))
-    try {
-      const r = declarationRange(year, q)
-      setBank({ state: 'ok', data: await fetchBankIncome(r.from, r.to, details.tin.trim()), message: '' })
-    } catch (err) {
-      setBank({ state: 'error', data: null, message: err?.message || 'Не вдалося взяти виписку банку' })
-    }
-  }
-  useEffect(() => {
-    if (open) loadBank()
-  }, [open, year, q])
 
   // мережі цього ФОП: з тим самим РНОКПП (мережа без РНОКПП — лише коли мережа одна)
   const included = useMemo(() => {
@@ -226,10 +208,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
         return { cash, card, other: round2(dpsNow.total - cash - card) }
       })()
     : null
-  // підключено банк — сума з виписки САМА (поле — лише за «Змінити»); не підключено — поле, як досі
-  const bankConnected = bank.state === 'ok' && bank.data?.connected
-  const bankGaps = bankConnected ? bank.data.gaps : []
-  const extraValue = extra.trim() ? parseMoney(extra) : bankConnected ? bank.data.income : 0
+  const extraValue = parseMoney(extra)
   const total = round2(income + (Number.isFinite(extraValue) ? extraValue : 0))
   // попередня декларація цього року — за даними ПРРО (без іншого доходу); можна виправити вручну
   // попередня декларація цього року: подана (з кабінету ДПС — першою) або сформована в EBox, інакше — за чеками
@@ -569,16 +548,10 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                     <span className="tabular-nums">{money(v)}</span>
                   </li>
                 ))}
-            {(bankConnected || (Number.isFinite(extraValue) && extraValue > 0)) && (
-              // у декларації — лише сума; сама виписка й «чим є» — на сторінці «Звіти», блок «Рахунок у банку»
+            {Number.isFinite(extraValue) && extraValue > 0 && (
               <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-                <span className="flex min-w-0 flex-col gap-1">
-                  <span>На розрахунковий рахунок без чека</span>
-                  <span className="text-xs text-muted-foreground">
-                    {extra.trim() ? 'введено вручну' : 'з виписки ПриватБанку · деталі — «Звіти» → «Рахунок у банку»'}
-                  </span>
-                </span>
-                <span className="font-medium tabular-nums">{bank.state === 'loading' ? '…' : money(extraValue)}</span>
+                <span>На розрахунковий рахунок без чека</span>
+                <span className="font-medium tabular-nums">{money(extraValue)}</span>
               </li>
             )}
             {Number.isFinite(extraValue) && extraValue > 0 && (
@@ -591,67 +564,16 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
           {!dpsNow && included.length === 0 && dps.state !== 'loading' && (
             <p className="text-sm text-destructive">Немає ваших бізнесів із цим РНОКПП — перевірте РНОКПП</p>
           )}
-          {/* виписка ПриватБанку неповна (ще береться або банк не відповів) — дохід може бути неповним: оновити */}
-          {bankGaps.length > 0 && (
-            <div role="alert" className="flex flex-col gap-3 rounded-lg border border-destructive/50 px-4 py-3 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-              <span className="flex min-w-0 flex-col gap-1 sm:flex-1">
-                <span>
-                  Виписки за весь період ({dayFmt.format(range.from)} — {dayFmt.format(new Date(range.to.getTime() - 86400000))}) ще немає — дохід на рахунок був би
-                  неповним, тому декларацію не формуємо.
-                </span>
-                {bankGaps.map((g) => (
-                  <span key={g.iban} className="text-xs">
-                    {g.bank} · {shortIban(g.iban)} — {g.from ? `є з ${dayFmt.format(new Date(g.from))} по ${dayFmt.format(new Date(g.to))}` : 'виписку ще беремо'}
-                    {g.error ? ` · ${g.error}` : ''}
-                  </span>
-                ))}
-              </span>
-              <Button
-                type="button"
-                variant="secondary"
-                className="max-sm:w-full"
-                disabled={bankSyncing}
-                onClick={async () => {
-                  setBankSyncing(true)
-                  try {
-                    await syncBank()
-                  } finally {
-                    setBankSyncing(false)
-                    loadBank()
-                  }
-                }}
-              >
-                <RefreshCw className={cn(bankSyncing && 'animate-spin')} aria-hidden="true" />
-                {bankSyncing ? 'Беремо виписку…' : 'Оновити виписку'}
-              </Button>
-            </div>
-          )}
-          {/* ПриватБанк не підключено — поле (у ДПС цих оплат немає) і «Підключити ПриватБанк» (налаштування → «Банк») */}
-          {!bankConnected && (
-            <FormField
-              id="decl-extra"
-              label="Оплати на рахунок без чека"
-              optional
-              description="Перекази на ваш розрахунковий рахунок, за які чек не пробивали. Підключіть ПриватБанк — і ця сума рахуватиметься сама з виписки."
-              error={Number.isFinite(extraValue) ? undefined : 'Неправильна сума'}
-            >
-              {(p) => <Input {...p} value={extra} onChange={(e) => setExtra(e.target.value)} inputMode="decimal" className="h-10" placeholder="0,00" />}
-            </FormField>
-          )}
-          {!bankConnected && bank.state !== 'loading' && (
-            <Button
-              type="button"
-              variant="secondary"
-              className="self-start"
-              onClick={() => {
-                onOpenChange(false)
-                openAccountSettings('bank')
-              }}
-            >
-              <Wallet aria-hidden="true" />
-              Підключити ПриватБанк
-            </Button>
-          )}
+          {/* оплати на рахунок без чека — у ДПС їх немає, тож вписує власник (виписка банку — відкладений модуль server/bank.js) */}
+          <FormField
+            id="decl-extra"
+            label="Оплати на рахунок без чека"
+            optional
+            description="Перекази на ваш розрахунковий рахунок, за які чек не пробивали (за випискою банку)"
+            error={Number.isFinite(extraValue) ? undefined : 'Неправильна сума'}
+          >
+            {(p) => <Input {...p} value={extra} onChange={(e) => setExtra(e.target.value)} inputMode="decimal" className="h-10" placeholder="0,00" />}
+          </FormField>
           {/* ставка, місяці, МЗП — САМІ, рядками з поясненням звідки; поля — лише за «Змінити» (рішення власника 2026-11-19) */}
           <ListBox as="ul" aria-label="Як порахували">
             {(annual
@@ -713,12 +635,6 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                   {(p) => <Input {...p} value={minWageText} onChange={(e) => setMinWageText(e.target.value)} inputMode="decimal" className="h-10" placeholder={String(minWageOf(year))} />}
                 </FormField>
               </>
-            )}
-            {/* банк підключено — суму з виписки можна виправити тут (порожньо — як у виписці) */}
-            {bankConnected && (
-              <FormField id="decl-extra-manual" label="На рахунок без чека" description="Порожньо — як у виписці банку" error={Number.isFinite(extraValue) ? undefined : 'Неправильна сума'}>
-                {(p) => <Input {...p} value={extra} onChange={(e) => setExtra(e.target.value)} inputMode="decimal" className="h-10" placeholder={String(bank.data.income).replace('.', ',')} />}
-              </FormField>
             )}
           </div>
           )}
@@ -783,7 +699,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
 
         <DialogFooter>
           {!ended && <span className="text-sm text-muted-foreground">Файл — з {dayFmt.format(range.opensAt)}</span>}
-          <Button type="button" className="max-sm:flex-1" disabled={busy || !ended || dps.state === 'loading' || dpsGaps.length > 0 || bankGaps.length > 0 || bank.state === 'loading' || Boolean(alreadyFiled)} onClick={save}>
+          <Button type="button" className="max-sm:flex-1" disabled={busy || !ended || dps.state === 'loading' || dpsGaps.length > 0 || Boolean(alreadyFiled)} onClick={save}>
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <FilePlus2 aria-hidden="true" />}
             {busy ? 'Формуємо…' : 'Сформувати'}
           </Button>
