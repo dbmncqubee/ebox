@@ -312,7 +312,7 @@ function PlaceLink({ place, pathname, notes, onNavigate }) {
       end={place.end}
       onClick={onNavigate}
       className={cn(
-        'flex min-h-10 w-full items-center gap-3 rounded-md px-2 py-1 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+        'flex min-h-10 w-full items-center gap-3 rounded-lg px-2 py-1 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
         active ? 'bg-raised' : 'hover:bg-raised/60'
       )}
     >

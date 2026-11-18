@@ -114,11 +114,12 @@
   --radius-sm: calc(var(--radius) - 0.25rem);
   --radius-md: calc(var(--radius) - 0.125rem);
   --radius-lg: var(--radius);
-  /* блоки, панелі, таблиці, картки, плитки — 12px, як кнопки (рішення власника 2026-11-18); вікна — 24 */
+  /* блоки, панелі, таблиці, картки, плитки — 12px, як кнопки (рішення власника 2026-11-18); вікна — 20 */
   --radius-xl: var(--radius);
   --radius-2xl: var(--radius);
   --radius-card: var(--radius);
-  --radius-window: 1.5rem; /* 24 — вікно, шторка, спливний список (пункт 20 + поле 4) */
+  /* 20 — вікно, шторка, календар: кути зі СПІЛЬНИМ ЦЕНТРОМ — кнопка в куті 12 + поле до краю 8 (рішення власника 2026-11-18) */
+  --radius-window: 1.25rem;
   --color-surface: var(--surface);
   --color-raised: var(--raised);
   --color-control: var(--control);

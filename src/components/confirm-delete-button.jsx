@@ -141,7 +141,7 @@ export function ConfirmDeleteButton({
             type="button"
             variant="bare"
             className={cn(
-              'h-10 w-full justify-start gap-2 rounded-md px-2 font-normal text-destructive hover:bg-destructive/10 hover:text-destructive has-[>svg]:px-2 dark:hover:bg-destructive/20',
+              'h-10 w-full justify-start gap-2 rounded-lg px-2 font-normal text-destructive hover:bg-destructive/10 hover:text-destructive has-[>svg]:px-2 dark:hover:bg-destructive/20',
               className
             )}
           >

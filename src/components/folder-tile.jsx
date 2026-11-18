@@ -4,6 +4,7 @@ import { Folder, Pencil, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CountBadge } from '@/components/count-badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/utils'
 
 /**
  * Сітка папок: 1 колонка на телефоні, 2 з sm, 4 з xl; папка ↔ папка 16px (gap-4).
@@ -53,7 +54,8 @@ export function FolderTile({ to, title, description, warning, action, count = 0,
       className={`${TILE} has-[a:hover]:bg-accent has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/50`}
     >
       {/* tone="warning" — значок жовтим (тривога: «Закінчуються N товарів») */}
-      <span className={`${TILE_ICON} group-has-[a:hover]/tile:bg-background${tone === 'warning' ? ' text-amber-600 dark:text-amber-400' : ''}`}>
+      {/* через cn: жовтий ЗАМІНЮЄ сірий TILE_ICON (склеєні рядком обидва кольори — у світлій темі вигравав сірий) */}
+      <span className={cn(TILE_ICON, 'group-has-[a:hover]/tile:bg-background', tone === 'warning' && 'text-amber-600 dark:text-amber-400')}>
         <Icon className="size-6" aria-hidden="true" />
       </span>
 

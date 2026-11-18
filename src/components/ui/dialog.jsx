@@ -191,7 +191,8 @@ function DialogHeader({
 
 /**
  * EBox: нижня панель вікна — кнопки дій. На всю ширину, без лінії, не прокручується;
- * на телефоні — внизу екрана. Край панелі → кнопки 16px з усіх боків (p-4), як у ×.
+ * на телефоні — внизу екрана. Край вікна → кнопки 8px (кут вікна 20 = кнопка 12 + 8: кути зі спільним центром,
+ * рішення власника 2026-11-18); на телефоні вікно на весь екран без заокруглення — 16px.
  */
 /**
  * Нижня панель вікна — ОДИН рядок (DESIGN.md, «Вікна»): головна дія — остання праворуч; split — ще дія ліворуч
@@ -210,7 +211,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex shrink-0 flex-row flex-wrap items-center gap-4 bg-background p-4",
+        "flex shrink-0 flex-row flex-wrap items-center gap-4 bg-background p-4 sm:p-2",
         split ? "justify-between" : "justify-end",
         className
       )}

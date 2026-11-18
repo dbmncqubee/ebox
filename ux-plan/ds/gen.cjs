@@ -113,12 +113,12 @@ const tokens = {
     note: 'Кути зі спільним центром: кут рамки = кут елемента + поле (меню 12 + 4 → 16; сегменти 8 + 4 → 12). Кнопки й поля — НЕ овальні.',
     tokens: [
       { name: 'radius-sm', value: '8px', usage: 'Мітка зі словом (Badge); пункт сегментів.' },
-      { name: 'radius-md', value: '10px', usage: 'Пункт навігації (ліва панель, вкладки налаштувань); квадрат значка 40.' },
-      { name: 'radius-lg', value: '12px', usage: 'Кнопка, кнопка-іконка, поле, список вибору, «пігулка», плитка періоду, «− N +», смуга сегментів, пункт меню.' },
+      { name: 'radius-md', value: '10px', usage: 'Квадрат значка 40.' },
+      { name: 'radius-lg', value: '12px', usage: 'Кнопка, кнопка-іконка, поле, список вибору, «пігулка», плитка періоду, «− N +», смуга сегментів, пункт меню; пункт навігації (ліва панель, вкладки налаштувань) і «Вийти з акаунта».' },
       { name: 'radius-card', value: '12px', usage: 'Усі блоки й панелі заокруглені як кнопки — 12px (рішення власника 2026-11-18). Картка всередині панелі (рядок кошика, документа); кнопка xl 52px.' },
       { name: 'radius-xl', value: '12px', usage: 'Усі блоки й панелі заокруглені як кнопки — 12px (рішення власника 2026-11-18). Спливний список і меню; квадрат значка 48.' },
       { name: 'radius-2xl', value: '12px', usage: 'Усі блоки й панелі заокруглені як кнопки — 12px (рішення власника 2026-11-18). Блок сторінки, плитка, таблиця.' },
-      { name: 'radius-window', value: '24px', usage: 'Вікно, підтвердження, спливна панель, шторка телефона (лише верхні кути).' },
+      { name: 'radius-window', value: '20px', usage: 'Вікно, підтвердження, спливна панель, шторка телефона (лише верхні кути). Кути зі спільним центром: кнопка в куті 12 + поле 8.' },
       { name: 'radius-full', value: '9999px', usage: 'Лише кружки: аватар, лічильник, кружок «У кошик», перемикач (Switch).' },
     ],
   },
@@ -276,12 +276,12 @@ body{margin:0;background:var(--background);color:var(--foreground);font-family:v
 .e-dialog-head{display:flex;align-items:center;gap:16px;min-height:72px;padding:16px 16px 16px 16px}
 .e-dialog-head h2{flex:1;margin:0;font:600 20px/26px var(--font-sans);letter-spacing:-0.025em}
 .e-dialog-body{display:flex;flex-direction:column;gap:16px;padding:0 16px 16px}
-.e-dialog-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:16px;padding:16px}
+.e-dialog-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:16px;padding:8px}
 .e-dialog-foot.split{justify-content:space-between}
 
 /* Navigation */
 .e-sidebar{width:var(--size-sidebar);display:flex;flex-direction:column;gap:4px;padding:8px;background:var(--surface);border-radius:0}
-.e-nav{display:flex;align-items:center;gap:12px;height:var(--size-control);padding:0 12px;border-radius:var(--radius-md);font:500 15px/22px var(--font-sans);color:var(--foreground)}
+.e-nav{display:flex;align-items:center;gap:12px;height:var(--size-control);padding:0 12px;border-radius:var(--radius-lg);font:500 15px/22px var(--font-sans);color:var(--foreground)}
 .e-nav .e-ico{width:18px;height:18px;color:var(--muted-foreground)}
 .e-nav.is-on{background:var(--raised)}
 .e-nav.is-on .e-ico{color:var(--primary)}
@@ -492,7 +492,7 @@ doc(`<div class="e-table"><table><thead><tr><th>Назва</th><th>Артику�
 
 comp('Dialog', 'Вікна', 380, `# Dialog
 
-Вікно (\`src/components/ui/dialog.jsx\`): створити / змінити один об’єкт, коротка дія з полями. Тло \`background\`, рамка \`border\` 1px, \`radius-window\` 24px, тінь \`shadow-lg\`; завіса \`overlay\` + розмиття 8px; поява — \`duration-rise\` (підйом 10px).
+Вікно (\`src/components/ui/dialog.jsx\`): створити / змінити один об’єкт, коротка дія з полями. Тло \`background\`, рамка \`border\` 1px, \`radius-window\` 20px (кнопки нижньої панелі за 8px від краю: 12 + 8 — кути зі спільним центром), тінь \`shadow-lg\`; завіса \`overlay\` + розмиття 8px; поява — \`duration-rise\` (підйом 10px).
 
 - Назва \`text-xl\` (дія іменником: «Створення товару») + × праворуч (\`secondary\`, \`icon\`).
 - Вміст: поле 16, між частинами 16; прокручується лише він.
@@ -509,7 +509,7 @@ comp('Navigation', 'Навігація', 420, `# Navigation (ліва панел
 
 Ліва панель від 1280px — \`size-sidebar\` 256px, тло \`surface\` (напівпрозоре з розмиттям). Порядок: «Пошук» 40px і хмара синхронізації → «Головна», «Звіти», «Журнал» (лічильник нових важливих), «Архів» → лінія → «ВАШІ МІСЦЯ» (\`type-overline\`) і «+» (\`quiet\`) → місця деревом (під відкритим магазином з відступом і лінією ліворуч — Каса, Чеки, Товари, Облік) → внизу «Сповіщення» (лічильник), «Налаштування», профіль (аватар 36, лічильник запитів).
 
-Пункт (\`src/components/nav-item.js\`) — той самий і у вкладках вікна налаштувань: 40px, \`radius-md\` 10, \`text-nav\` 15/500, значок 18 \`muted-foreground\`; наведення — \`raised\` 60%; вибраний — тло \`raised\` і ЗЕЛЕНИЙ значок. Між лінією й назвою групи й між назвою і першим місцем — однаково (≈14px).
+Пункт (\`src/components/nav-item.js\`) — той самий і у вкладках вікна налаштувань: 40px, \`radius-lg\` 12, \`text-nav\` 15/500, значок 18 \`muted-foreground\`; наведення — \`raised\` 60%; вибраний — тло \`raised\` і ЗЕЛЕНИЙ значок. Між лінією й назвою групи й між назвою і першим місцем — однаково (≈14px).
 
 - 1024–1279px — вузька панель \`size-rail\` 88px (значки з підписами \`text-2xs\`).
 - До 1024px — нижні вкладки \`size-tabbar\` 52px (до 4 розділів + «Меню»), угорі сторінки навігації немає ніколи.`,

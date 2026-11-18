@@ -1,6 +1,6 @@
 # Dialog
 
-Вікно (`src/components/ui/dialog.jsx`): створити / змінити один об’єкт, коротка дія з полями. Тло `background`, рамка `border` 1px, `radius-window` 24px, тінь `shadow-lg`; завіса `overlay` + розмиття 8px; поява — `duration-rise` (підйом 10px).
+Вікно (`src/components/ui/dialog.jsx`): створити / змінити один об’єкт, коротка дія з полями. Тло `background`, рамка `border` 1px, `radius-window` 20px (кнопки нижньої панелі за 8px від краю: 12 + 8 — кути зі спільним центром), тінь `shadow-lg`; завіса `overlay` + розмиття 8px; поява — `duration-rise` (підйом 10px).
 
 - Назва `text-xl` (дія іменником: «Створення товару») + × праворуч (`secondary`, `icon`).
 - Вміст: поле 16, між частинами 16; прокручується лише він.

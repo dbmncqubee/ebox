@@ -394,7 +394,8 @@ function CustomRange({ from, to, today, onChange }) {
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onInteractOutside={(event) => rowRef.current?.contains(event.target) && event.preventDefault()}
-        className="flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-4 p-4"
+        // кнопки календаря в кутах — за 8px від краю: кут 20 = кнопка 12 + 8 (спільний центр)
+        className="flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-4 p-2"
       >
         {calendar}
       </PopoverContent>
