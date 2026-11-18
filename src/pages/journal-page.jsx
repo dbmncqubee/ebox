@@ -51,8 +51,8 @@ const ALL = 'all'
  *
  * Рядок інструментів: пошук (у завантаженому) → «Усі місця» (мережа / магазин / склад) → «Усі люди»;
  * під ним «пігулки» виду: Усе · Важливе · Каса · Ціни · Товари · Облік · Покупці · Налаштування.
- * Таблиця: Коли (дата, під нею час) · Хто · Що (ліворуч квадрат 40 зі значком дії: створення, видалення, ціна, повернення…;
- * важливе — жовтий значок) · Де; вузько — «хто · де» сірим під текстом. Нові зверху, по 100 → «Показати ще».
+ * Таблиця: значок дії першим стовпцем (квадрат 40: створення, видалення, ціна, повернення…; важливе — жовтий) ·
+ * Коли (дата, під нею час) · Хто · Що · Де; вузько — «хто · де» сірим під текстом. Нові зверху, по 100 → «Показати ще».
  * Відкрили журнал — лічильник нових важливих на пункті «Журнал» скидається.
  */
 export function JournalPage() {
@@ -212,11 +212,11 @@ export function JournalPage() {
           <Table className="[&_td]:px-4 [&_th]:px-4">
             <TableHeader>
               <TableRow>
-                <TableHead>Коли</TableHead>
-                <TableHead className="@max-[34rem]:hidden">Хто</TableHead>
                 <TableHead className="w-14">
                   <span className="sr-only">Дія</span>
                 </TableHead>
+                <TableHead>Коли</TableHead>
+                <TableHead className="@max-[34rem]:hidden">Хто</TableHead>
                 <TableHead className="w-full">Що</TableHead>
                 <TableHead className="@max-[40rem]:hidden">Де</TableHead>
               </TableRow>
@@ -229,6 +229,12 @@ export function JournalPage() {
               ) : (
                 shown.map((e) => (
                   <TableRow key={e.id}>
+                    {/* значок дії — ПЕРШИЙ стовпець, у самому лівому краї (створення, видалення, ціна, зміна…); важливе — жовтий */}
+                    <TableCell className="w-14">
+                      <span className="flex">
+                        <ActionIcon entry={e} />
+                      </span>
+                    </TableCell>
                     {/* дата, під нею час — сірим */}
                     <TableCell className="align-top tabular-nums">
                       <span className="flex flex-col gap-1">
@@ -237,12 +243,6 @@ export function JournalPage() {
                       </span>
                     </TableCell>
                     <TableCell className="align-top @max-[34rem]:hidden">{e.userName || '—'}</TableCell>
-                    {/* значок дії — окремим стовпцем ліворуч від «Що» (створення, видалення, ціна, зміна…); важливе — жовтий */}
-                    <TableCell className="w-14">
-                      <span className="flex">
-                        <ActionIcon entry={e} />
-                      </span>
-                    </TableCell>
                     <TableCell className="whitespace-normal">
                       <span className="flex">
                         <span className="flex min-w-0 flex-col gap-1">
