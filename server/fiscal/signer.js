@@ -22,9 +22,10 @@ const pending = new Map()
 
 function start() {
   if (worker) return worker
-  worker = new Worker(path.join(here, 'signer-worker.js'))
-  worker.unref()
-  worker.on('message', ({ id, ok, result, error }) => {
+  const w = new Worker(path.join(here, 'signer-worker.js'))
+  worker = w
+  w.unref()
+  w.on('message', ({ id, ok, result, error }) => {
     const job = pending.get(id)
     if (!job) return
     pending.delete(id)
@@ -32,20 +33,44 @@ function start() {
     if (ok) job.resolve(result)
     else job.reject(Object.assign(new Error(error.message), { code: error.code }))
   })
+  // зупинився саме ЦЕЙ потік: відмова лише його операціям (після перезапуску новий потік уже працює)
   const fail = (error) => {
-    for (const job of pending.values()) {
+    for (const [id, job] of pending) {
+      if (job.w !== w) continue
       clearTimeout(job.timer)
+      pending.delete(id)
       job.reject(Object.assign(new Error(`Потік підпису зупинився: ${error?.message ?? error}`), { code: 'SIGNER_DOWN' }))
     }
-    pending.clear()
-    worker = null // наступна операція запустить потік заново
+    if (worker === w) worker = null // наступна операція запустить потік заново
   }
-  worker.on('error', fail)
-  worker.on('exit', (code) => code !== 0 && fail(new Error(`код ${code}`)))
-  return worker
+  w.on('error', fail)
+  w.on('exit', (code) => code !== 0 && fail(new Error(`код ${code}`)))
+  return w
 }
 
-function call(message) {
+// збій самої бібліотеки (не пароль, не позначка часу): бібліотека живе в потоці днями, тисячі підписів — її пам’ять
+// може «засмітитись». Тоді потік перезапускаємо (бібліотека з нуля, ~1 с) і повторюємо операцію один раз;
+// перезапуск — не частіше ніж раз на хвилину. Підпис і перевірка ключа безпечно повторювати.
+const RETRYABLE = new Set(['NO_KEY', 'LIBRARY'])
+let restartedAt = 0
+
+async function call(message) {
+  try {
+    return await callOnce(message)
+  } catch (error) {
+    // потік зупинився (зокрема — перезапуск через іншу операцію): просто ще раз, у новому потоці
+    if (error.code === 'SIGNER_DOWN') return callOnce(message)
+    if (!RETRYABLE.has(error.code) || Date.now() - restartedAt < 60_000) throw error
+    restartedAt = Date.now()
+    console.warn(`[signer] ${message.op}: ${error.message} — перезапускаємо потік підпису й повторюємо`)
+    const old = worker
+    worker = null
+    await old?.terminate().catch(() => {})
+    return callOnce(message)
+  }
+}
+
+function callOnce(message) {
   const w = start()
   const id = nextId++
   return new Promise((resolve, reject) => {
@@ -53,7 +78,7 @@ function call(message) {
       pending.delete(id)
       reject(Object.assign(new Error('Підпис не завершився вчасно'), { code: 'SIGN_TIMEOUT' }))
     }, JOB_TIMEOUT_MS)
-    pending.set(id, { resolve, reject, timer })
+    pending.set(id, { resolve, reject, timer, w })
     w.postMessage({ id, ...message })
   })
 }

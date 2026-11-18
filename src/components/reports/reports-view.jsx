@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Hint } from '@/components/ui/tooltip'
+import { useKep } from '@/hooks/use-kep'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { formatUah } from '@/lib/currencies'
 import { can } from '@/lib/networks'
@@ -229,7 +230,10 @@ export function ReportsView({ networks, canDeclare = false, title }) {
   }, [history, openShifts, range.from.getTime(), range.to.getTime()])
   const eboxNet = Math.round([...eboxSales.values()].reduce((a, e) => a + e.income, 0) * 100) / 100
   // офіційні продажі всіх кас за Z-звітами ДПС — для «Усі бізнеси» у власника (ключ КЕП власника)
-  const dpsState = useDpsData(canDeclare && filter === ALL && Boolean(ownerNetwork), ownerNetwork?.id, range.from.getFullYear(), new Date(range.to.getTime() - 1).getFullYear())
+  // ключ КЕП замінили (тут чи на іншому пристрої) — Z-звіти й подані декларації з ДПС беремо заново
+  const kepStamp = useKep()?.uploadedAt ?? null
+  syncDpsKey(kepStamp)
+  const dpsState = useDpsData(canDeclare && filter === ALL && Boolean(ownerNetwork), ownerNetwork?.id, range.from.getFullYear(), new Date(range.to.getTime() - 1).getFullYear(), kepStamp)
   const dpsView = dpsState.status === 'ok' ? dpsOverview(dpsState.data, range, report.buckets) : null
   const [cabinet, setCabinet] = useState({ state: 'idle', message: '' })
   useEffect(() => {
@@ -246,7 +250,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
     return () => {
       alive = false
     }
-  }, [canDeclare, ownerNetwork?.id])
+  }, [canDeclare, ownerNetwork?.id, kepStamp])
   const selected = reports.find((r) => r.id === selectedId) ?? null
   const ownsSelected = Boolean(selected && networks.find((n) => n.id === selected.networkId)?.access.isOwner)
   // подана декларація (позначена, надіслана з EBox або з кабінету ДПС) — назавжди в історії
@@ -843,6 +847,14 @@ export function ReportsView({ networks, canDeclare = false, title }) {
 let cabinetLoadedAt = 0
 // Z-звіти ДПС за рік (на 10 хв): { [рік]: { data, at } }
 const dpsYears = new Map()
+// ключ КЕП, яким узято дані вище (uploadedAt); ключ замінили / видалили — усе з ДПС беремо заново
+let dpsKeyStamp
+function syncDpsKey(stamp) {
+  if (stamp === dpsKeyStamp) return
+  dpsKeyStamp = stamp
+  dpsYears.clear()
+  cabinetLoadedAt = 0
+}
 
 /**
  * «Продажі за даними ДПС»: офіційні продажі всіх кас ФОП за вибраний період (Z-звіти фіскального сервера ДПС).
@@ -862,7 +874,10 @@ function DpsSales({ state, range, eboxSales }) {
     if (Math.abs(rest.income) >= 0.01 || Math.abs(rest.cash) >= 0.01 || Math.abs(rest.card) >= 0.01) out.push({ key: `${r.fiscal}-other`, reg: r, via: 'інші сервіси', ...rest })
     return out
   })
+  // «Інше» — форми оплати Z-звіту, крім готівки й картки (переказ на рахунок тощо): разом − готівка − картка
+  for (const x of rows) x.other = r2(x.income - x.cash - x.card)
   const total = { cash: r2(rows.reduce((a, x) => a + x.cash, 0)), card: r2(rows.reduce((a, x) => a + x.card, 0)), income: agg?.total ?? 0 }
+  total.other = r2(total.income - total.cash - total.card)
   const errors = state.data?.errors ?? []
   return <DpsSalesTable state={state} rows={rows} total={total} errors={errors} />
 }
@@ -871,7 +886,7 @@ function DpsSales({ state, range, eboxSales }) {
  * Z-звіти ДПС усіх кас ФОП за роки вибраного періоду (кеш на 10 хв): { status: idle|loading|ok|error, progress, data, message }.
  * data — { registrars, zreps, open, errors } (fetchDpsIncome, кілька років — разом).
  */
-function useDpsData(enabled, networkId, firstYear, lastYear) {
+function useDpsData(enabled, networkId, firstYear, lastYear, kepStamp) {
   const [state, setState] = useState({ status: 'idle', progress: null, data: null, message: '' })
   useEffect(() => {
     if (!enabled || !networkId) {
@@ -901,7 +916,7 @@ function useDpsData(enabled, networkId, firstYear, lastYear) {
     return () => {
       alive = false
     }
-  }, [enabled, networkId, firstYear, lastYear])
+  }, [enabled, networkId, firstYear, lastYear, kepStamp])
   return state
 }
 
@@ -947,6 +962,7 @@ function dpsOverview(data, range, reportBuckets) {
 
 /** Таблиця «Продажі за даними ДПС» (стан завантаження, рядки по касах, підсумок для податкової). */
 function DpsSalesTable({ state, rows, total, errors }) {
+  const hasOther = rows.some((x) => Math.abs(x.other) >= 0.01)
   return (
     <Card title="Продажі за даними ДПС" actions={<span className="text-xs text-muted-foreground">усі ваші каси, Z-звіти ДПС</span>}>
       {state.status === 'loading' && (
@@ -967,6 +983,13 @@ function DpsSalesTable({ state, rows, total, errors }) {
                   <TableHead>Каса</TableHead>
                   <TableHead className="text-right">Готівка</TableHead>
                   <TableHead className="text-right">Картка</TableHead>
+                  {hasOther && (
+                    <TableHead className="text-right">
+                      <Hint label="Інші форми оплати в Z-звітах: переказ на рахунок, сертифікат тощо">
+                        <span>Інше</span>
+                      </Hint>
+                    </TableHead>
+                  )}
                   <TableHead className="text-right">Разом</TableHead>
                 </TableRow>
               </TableHeader>
@@ -986,6 +1009,7 @@ function DpsSalesTable({ state, rows, total, errors }) {
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{money(x.cash)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(x.card)}</TableCell>
+                    {hasOther && <TableCell className="text-right tabular-nums">{money(x.other)}</TableCell>}
                     <TableCell className="text-right tabular-nums">{money(x.income)}</TableCell>
                   </TableRow>
                 ))}
@@ -993,6 +1017,7 @@ function DpsSalesTable({ state, rows, total, errors }) {
                   <TableCell className="font-medium whitespace-normal">Разом — дохід для податкової</TableCell>
                   <TableCell className="text-right tabular-nums">{money(total.cash)}</TableCell>
                   <TableCell className="text-right tabular-nums">{money(total.card)}</TableCell>
+                  {hasOther && <TableCell className="text-right tabular-nums">{money(total.other)}</TableCell>}
                   <TableCell className="text-right tabular-nums">{money(total.income)}</TableCell>
                 </TableRow>
               </TableBody>

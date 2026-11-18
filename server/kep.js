@@ -86,17 +86,29 @@ export async function kepSave(who, body) {
   if (material.data.length + String(material.certData ?? '').length + String(material.encCertData ?? '').length > MAX_KEY_CHARS) throw new ApiError(413, 'Завеликий ключ')
   const info = publicOf(body.info)
   const secret = seal(who.user.id, { data: material.data, password: material.password, certData: material.certData ?? null, encCertData: material.encCertData ?? null })
+  const before = await pool.query('SELECT info FROM kep_keys WHERE user_id = $1', [who.user.id])
   await pool.query(
     `INSERT INTO kep_keys (user_id, info, secret, updated_at) VALUES ($1, $2, $3, now())
      ON CONFLICT (user_id) DO UPDATE SET info = EXCLUDED.info, secret = EXCLUDED.secret, updated_at = now()`,
     [who.user.id, info, secret]
   )
+  await forgetDpsData([before.rows[0]?.info?.taxId, info.taxId])
   return { info }
+}
+
+/**
+ * Ключ замінили або видалили — усе, що взято з ДПС старим ключем (Z-звіти кас у dps_zreps), забуваємо:
+ * звіти й декларація беруть дані з ДПС заново вже новим ключем.
+ */
+async function forgetDpsData(taxIds) {
+  const tins = [...new Set(taxIds.map((t) => String(t ?? '').trim()).filter((t) => /^\d{8,10}$/.test(t)))]
+  if (tins.length) await pool.query('DELETE FROM dps_zreps WHERE tin = ANY($1::text[])', [tins])
 }
 
 /** POST /api/kep/delete — видалити ключ акаунта з сервера. */
 export async function kepDelete(who) {
-  await pool.query('DELETE FROM kep_keys WHERE user_id = $1', [who.user.id])
+  const { rows } = await pool.query('DELETE FROM kep_keys WHERE user_id = $1 RETURNING info', [who.user.id])
+  await forgetDpsData([rows[0]?.info?.taxId])
   return { ok: true }
 }
 

@@ -214,11 +214,13 @@ function withKey(eu, { key, password, certificates = [] }, action) {
     if (isJks(key)) {
       let opened = false
       let lastError = null
+      let enumError = null
       for (let index = 0; index < 16 && !opened; index++) {
         let alias
         try {
           alias = eu.EnumJKSPrivateKeys(key, index)
-        } catch {
+        } catch (error) {
+          if (index === 0) enumError = error // жодного ключа не перелічено — причину (код бібліотеки) показуємо
           break
         }
         const entry = eu.GetJKSPrivateKey(key, alias)
@@ -231,7 +233,21 @@ function withKey(eu, { key, password, certificates = [] }, action) {
           lastError = error
         }
       }
-      if (!opened) throw lastError ?? new SignError('У файлі JKS не знайдено ключа', 'NO_KEY')
+      if (!opened && enumError) {
+        // запасний шлях: бібліотека читає контейнер сама
+        try {
+          eu.ReadPrivateKeyBinary(key, password)
+          openedKey = { key, password }
+          opened = true
+        } catch {
+          // і так не відкрився — нижче помилка з кодом бібліотеки
+        }
+      }
+      if (!opened) {
+        if (lastError) throw lastError
+        const detail = enumError ? String(enumError?.message ?? enumError?.GetMessage?.() ?? enumError ?? '').trim() : ''
+        throw new SignError(`У файлі JKS не знайдено ключа${detail ? ` (${detail})` : ''}`, 'NO_KEY')
+      }
     } else {
       eu.ReadPrivateKeyBinary(key, password)
       openedKey = { key, password }
