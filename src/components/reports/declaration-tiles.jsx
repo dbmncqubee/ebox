@@ -20,7 +20,11 @@ export function declarationState(reports, year, period, now = new Date()) {
   const rejected = of.find(isRejected) ?? null
   const opens = new Date(year, period.month, 1)
   const due = new Date(year, period.month, period.dueDays ?? 40) // 40 днів після кінця кварталу (1–2 група — 60 після року)
-  const state = filed ? 'filed' : rejected ? 'rejected' : now < opens ? 'future' : now > due ? 'late' : 'open'
+  // строк у суботу чи неділю — переноситься на понеділок (ст. 49.20 ПКУ; святкові дні тут не враховано)
+  while (due.getDay() === 0 || due.getDay() === 6) due.setDate(due.getDate() + 1)
+  // прострочено — з наступного дня після строку (у сам день строку ще можна подати)
+  const afterDue = new Date(due.getFullYear(), due.getMonth(), due.getDate() + 1)
+  const state = filed ? 'filed' : rejected ? 'rejected' : now < opens ? 'future' : now >= afterDue ? 'late' : 'open'
   const note = {
     filed: `подано ${dayFmt.format(new Date(filed?.filedAt ?? filed?.createdAt ?? now))}`,
     rejected: 'ДПС не прийняла — подайте знову',

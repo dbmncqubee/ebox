@@ -13,6 +13,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { formatUah } from '@/lib/currencies'
 import {
+  annualLines,
   DECLARATION_PERIODS,
   declarationLines,
   declarationRange,
@@ -23,6 +24,10 @@ import {
   prroIncome,
   dpsIncomeFor,
   fetchDpsIncome,
+  incomeLimit,
+  isMonthFlag,
+  maxMonthlyTax,
+  minWageOf,
   unsupportedChars,
 } from '@/lib/declaration'
 import { updateOwnNetwork } from '@/lib/networks'
@@ -81,11 +86,15 @@ function fromLastFiled(tin) {
   }
 }
 
-export function DeclarationDialog({ networks, reports = [], open, onOpenChange, onFormed }) {
+export function DeclarationDialog({ networks, reports = [], regime = null, open, onOpenChange, onFormed }) {
   const { currentUser } = useAuth()
   const openShifts = useShifts()
   const history = useShiftHistory()
-  const start = lastEndedQuarter()
+  // ФОП 1–2 групи — одна річна декларація F0103407 (тип платника — з кабінету ДПС, lib/tax-regime.js); 3 група — F0103309
+  const annual = regime?.key === 'fop12'
+  const group = annual ? (regime.group === '1' ? '1' : '2') : '3'
+  const form = annual ? 'F0103407' : 'F0103309'
+  const start = annual ? { year: new Date().getFullYear() - 1, q: 4 } : lastEndedQuarter()
   const [year, setYear] = useState(start.year)
   const [q, setQ] = useState(start.q)
 
@@ -107,6 +116,11 @@ export function DeclarationDialog({ networks, reports = [], open, onOpenChange, 
   }))
   const [rate, setRate] = useState(saved.rate ?? (unit?.ipn ? 3 : 5))
   const [extra, setExtra] = useState('')
+  // 1–2 група: єдиний податок на місяць (місцева ставка; підказка — найбільша за законом), місяців на групі, МЗП на 1 січня
+  const [monthlyText, setMonthlyText] = useState('')
+  const [monthsText, setMonthsText] = useState('')
+  const [minWageText, setMinWageText] = useState('')
+  const [since, setSince] = useState(null) // з якої дати платник ЄП (кабінет ДПС)
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -132,6 +146,7 @@ export function DeclarationDialog({ networks, reports = [], open, onOpenChange, 
         ...fromLastFiled(card.tin || d.tin),
       }))
       if (card.vatPayer) setRate(3)
+      if (card.singleTaxSince) setSince(card.singleTaxSince)
       setCabinet({ state: 'ok', message: '', group: card.group ?? '', noKved: !card.kveds?.length })
     } catch (err) {
       setCabinet({ state: 'error', message: err?.message || 'Не вдалося отримати дані з кабінету ДПС', group: '' })
@@ -199,12 +214,27 @@ export function DeclarationDialog({ networks, reports = [], open, onOpenChange, 
   const priorNote = q === 1 ? '' : previous
     ? `з декларації за ${DECLARATION_PERIODS[q - 2].label.toLocaleLowerCase('uk')} ${year}${previous.filedAt ? ' (подана)' : ''}`
     : `розраховано за ${dps.data ? 'Z-звітами ДПС' : 'чеками'} за ${DECLARATION_PERIODS[q - 2].label.toLocaleLowerCase('uk')} ${year}`
-  const lines = declarationLines({ income: total, rate, prior12: q > 1 ? prior12 : 0, prior23: q > 1 ? prior23 : 0 })
+  // 1–2 група: порожнє поле — підказка (найбільша ставка, місяці з дати реєстрації платником ЄП, МЗП з закону про бюджет)
+  const sinceYear = since ? Number(since.slice(0, 4)) : null
+  const monthsDefault = sinceYear === year ? 13 - Number(since.slice(5, 7)) : sinceYear > year ? 0 : 12
+  const monthly = monthlyText.trim() ? parseMoney(monthlyText) : saved.monthly ?? maxMonthlyTax(group, year)
+  const months = monthsText.trim() ? Number(monthsText) : monthsDefault
+  const minWage = minWageText.trim() ? parseMoney(minWageText) : minWageOf(year)
+  const monthlyOk = Number.isFinite(monthly) && monthly >= 0
+  const monthsOk = Number.isInteger(months) && months >= 0 && months <= 12
+  const minWageOk = Number.isFinite(minWage) && minWage > 0
+  const annualOk = monthlyOk && monthsOk && minWageOk
+  const lines = annual
+    ? annualLines({ group, income: total, monthly: annualOk ? monthly : 0, months: annualOk ? months : 0, minWage: annualOk ? minWage : 0 })
+    : declarationLines({ income: total, rate, prior12: q > 1 ? prior12 : 0, prior23: q > 1 ? prior23 : 0 })
+  const quarterKey = (k) => `R${group === '1' ? '02' : '03'}G${k}`
+  const taxSum = annual ? round2([1, 2, 3, 4].reduce((a, k) => a + (lines[quarterKey(k)] ?? 0), 0)) : lines.R014G3
+  const levySum = annual ? lines.R022G3 : lines.R025G3
 
   const problems = detailsProblems(details)
   // поля — коли чогось бракує, кабінет не відповів або натиснули «Змінити»
   const showFields = cabinet.state !== 'loading' && Object.keys(problems).length > 0
-  const numbersOk = Number.isFinite(extraValue)
+  const numbersOk = Number.isFinite(extraValue) && (!annual || annualOk)
   const ended = new Date() >= range.opensAt
   const set = (key) => (event) => setDetails((d) => ({ ...d, [key]: event.target.value }))
   const show = (key) => (touched ? problems[key] : undefined)
@@ -213,7 +243,7 @@ export function DeclarationDialog({ networks, reports = [], open, onOpenChange, 
     setTouched(true)
     setError('')
     if (Object.keys(problems).length || !numbersOk) return
-    const { xml, fileName } = declarationXml({ details, year, q, lines })
+    const { xml, fileName } = declarationXml({ details, year, q, lines, form })
     const bad = unsupportedChars(xml)
     if (bad.length) {
       setError(`Знаки, яких немає в кодуванні ДПС: ${bad.join(' ')} — замініть їх`)
@@ -226,7 +256,7 @@ export function DeclarationDialog({ networks, reports = [], open, onOpenChange, 
       const groupId = crypto.randomUUID?.() ?? String(Date.now())
       let first = null
       for (const n of targets) {
-        await updateOwnNetwork(n.id, (x) => ({ ...x, declaration: { ...details, rate } }))
+        await updateOwnNetwork(n.id, (x) => ({ ...x, declaration: { ...details, rate, ...(annual ? { monthly } : {}) } }))
         const record = addReport({
           networkId: n.id,
           groupId,
@@ -235,11 +265,14 @@ export function DeclarationDialog({ networks, reports = [], open, onOpenChange, 
           scopeLabel: targets.length > 1 ? `Усі бізнеси ФОП (${targets.length})` : 'Усі магазини',
           period: { kind: 'declaration', from: range.from.toISOString(), to: range.to.toISOString(), label: `${range.period.label} ${year}`, bucket: 'month' },
           fiscal: true,
-          totals: { net: lines.R008G3, tax: lines.R014G3, levy: lines.R025G3 },
+          totals: { net: lines.R008G3, tax: taxSum, levy: levySum },
           declaration: {
+            form,
+            group,
             year,
             q,
             rate,
+            ...(annual ? { monthly, months, minWage } : {}),
             lines,
             details,
             xml,
@@ -264,7 +297,7 @@ export function DeclarationDialog({ networks, reports = [], open, onOpenChange, 
     <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Декларація ФОП 3 групи</DialogTitle>
+          <DialogTitle>Декларація ФОП {group} групи</DialogTitle>
         </DialogHeader>
 
         {/* період: ‹ рік › і чотири плитки зі станом (подано / подати до… / ще рано) — ті самі, що в «Історії декларацій» */}
@@ -278,7 +311,7 @@ export function DeclarationDialog({ networks, reports = [], open, onOpenChange, 
             onNext={() => setYear((y) => y + 1)}
             nextDisabled={year >= new Date().getFullYear()}
           />
-          <DeclarationTiles year={year} reports={reports} selectedQ={q} onPick={(info) => setQ(info.period.q)} compact />
+          <DeclarationTiles year={year} reports={reports} periods={regime?.periods} selectedQ={q} onPick={(info) => setQ(info.period.q)} compact />
         </section>
 
         <section aria-labelledby="decl-details" className="flex flex-col gap-4">
@@ -303,9 +336,9 @@ export function DeclarationDialog({ networks, reports = [], open, onOpenChange, 
               </Button>
             </div>
           )}
-          {cabinet.group && cabinet.group !== '3' && (
+          {cabinet.group && cabinet.group !== group && !(annual && /^[12]$/.test(cabinet.group)) && (
             <p role="alert" className="text-sm text-destructive">
-              У кабінеті ДПС ви — платник єдиного податку {cabinet.group} групи, а ця декларація (F0103309) — для 3 групи.
+              У кабінеті ДПС ви — платник єдиного податку {cabinet.group} групи, а ця декларація ({form}) — для {group} групи. Відкрийте «Звіти» знову — EBox візьме правильну.
             </p>
           )}
           {showFields ? (
@@ -466,19 +499,45 @@ export function DeclarationDialog({ networks, reports = [], open, onOpenChange, 
             <FormField id="decl-extra" label="Інший дохід без чека" optional error={Number.isFinite(extraValue) ? undefined : 'Неправильна сума'}>
               {(p) => <Input {...p} value={extra} onChange={(e) => setExtra(e.target.value)} inputMode="decimal" className="h-10" placeholder="0,00" />}
             </FormField>
-            <Segmented
-              label="Ставка"
-              showLabel
-              options={[
-                { value: 5, label: '5 % (без ПДВ)' },
-                { value: 3, label: '3 % (платник ПДВ)' },
-              ]}
-              value={rate}
-              onChange={setRate}
-            />
+            {annual ? (
+              <FormField
+                id="decl-monthly"
+                label="Єдиний податок на місяць"
+                description={`Ставка вашої місцевої ради; найбільша — ${money(maxMonthlyTax(group, year))}`}
+                error={monthlyOk ? undefined : 'Неправильна сума'}
+              >
+                {(p) => <Input {...p} value={monthlyText} onChange={(e) => setMonthlyText(e.target.value)} inputMode="decimal" className="h-10" placeholder={String(saved.monthly ?? maxMonthlyTax(group, year)).replace('.', ',')} />}
+              </FormField>
+            ) : (
+              <Segmented
+                label="Ставка"
+                showLabel
+                options={[
+                  { value: 5, label: '5 % (без ПДВ)' },
+                  { value: 3, label: '3 % (платник ПДВ)' },
+                ]}
+                value={rate}
+                onChange={setRate}
+              />
+            )}
+            {annual && (
+              <>
+                <FormField
+                  id="decl-months"
+                  label={`Місяців на ${group} групі у ${year}`}
+                  description={since ? `Платник єдиного податку з ${dayFmt.format(new Date(since))}` : 'Увесь рік — 12'}
+                  error={monthsOk ? undefined : 'Від 0 до 12'}
+                >
+                  {(p) => <Input {...p} value={monthsText} onChange={(e) => setMonthsText(e.target.value)} inputMode="numeric" maxLength={2} className="h-10" placeholder={String(monthsDefault)} />}
+                </FormField>
+                <FormField id="decl-min-wage" label="Мінімальна зарплата на 1 січня" description="Для військового збору: × 10 % × місяці" error={minWageOk ? undefined : 'Неправильна сума'}>
+                  {(p) => <Input {...p} value={minWageText} onChange={(e) => setMinWageText(e.target.value)} inputMode="decimal" className="h-10" placeholder={String(minWageOf(year))} />}
+                </FormField>
+              </>
+            )}
           </div>
           <ListBox as="ul" aria-label="Рядки декларації">
-            {Object.entries(lines).map(([key, value]) => (
+            {Object.entries(lines).filter(([key]) => !isMonthFlag(key)).map(([key, value]) => (
               <li key={key} className="flex items-center gap-4 px-4 py-3 text-sm">
                 <span className="w-10 shrink-0 font-mono text-muted-foreground">{LINE_TITLES[key][0]}</span>
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -494,6 +553,16 @@ export function DeclarationDialog({ networks, reports = [], open, onOpenChange, 
             <p role="alert" className="text-sm text-destructive">
               Дохід з початку року менший, ніж у попередній декларації (рядок 13), тому рядок 14.1 від’ємний. Ймовірно, частини доходу немає
               в EBox (продажі до EBox або без чека) — допишіть його в поле «Інший дохід без чека».
+            </p>
+          )}
+          {annual && total > incomeLimit(group, year) && (
+            <p role="alert" className="text-sm text-destructive">
+              Дохід за рік ({money(total)}) більший за ліміт {group} групи ({money(incomeLimit(group, year))}). Перевищення оподатковується за ставкою 15 %, а з наступного кварталу треба перейти до іншої групи — порадьтеся з бухгалтером.
+            </p>
+          )}
+          {annual && (
+            <p className="text-sm text-muted-foreground">
+              Єдиний податок і військовий збір 1–2 групи — фіксовані на місяць і від доходу не залежать; дохід потрібен, щоб ДПС бачила, що ви в межах ліміту групи.
             </p>
           )}
           {q === 4 && <p className="text-sm text-muted-foreground">До річної декларації потрібен Додаток 1 (ЄСВ) — його заповнюють у кабінеті ДПС.</p>}

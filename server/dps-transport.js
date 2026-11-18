@@ -77,4 +77,4 @@ export function parseTransport(bytes) {
 }
 
 /** Ім'я файлу декларації за стандартом № 729: 4 цифри органу + 10 РНОКПП + F0103309 + 21 цифра + .xml (43 знаки + .xml). */
-export const DECLARATION_FILE = /^(\d{4})(\d{10})(F0103309)(\d{21})\.xml$/i
+export const DECLARATION_FILE = /^(\d{4})(\d{10})(F0103309|F0103407)(\d{21})\.xml$/i

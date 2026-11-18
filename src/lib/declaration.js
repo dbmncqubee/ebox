@@ -1,5 +1,7 @@
 /**
- * Податкова декларація платника єдиного податку — ФОП 3 групи (форма F0103309, C_DOC F01 / 033 / 9,
+ * Податкова декларація платника єдиного податку — ФОП: 3 група — F0103309 (квартальна, C_DOC F01 / 033 / 9);
+ * 1–2 група — F0103407 (річна, F01 / 034 / 7; ті самі рядки + розділи II–III і військовий збір 1–2 групи,
+ * XSD і бланк — tax-xsd/f0103407; annualLines нижче). Обидві — наказ № 578 у ред. № 57 (
  * наказ Мінфіну № 578 у ред. наказу № 57 від 31.01.2025) — XML, який EBox підписує КЕП власника й подає в ДПС
  * (submitDeclaration; кожне подання власник підтверджує сам — DPS-FILING.md).
  * Формат — стандарт № 729: windows-1251, елементи в порядку XSD без пробілів між ними, ім’я файлу 43 знаки.
@@ -63,6 +65,41 @@ export function declarationLines({ income, rate, prior12 = 0, prior23 = 0 }) {
   }
 }
 
+/** Мінімальна зарплата на 1 січня (військовий збір 1–2 групи: × 10 % × місяці) і прожитковий мінімум для працездатних
+ * на 1 січня (єдиний податок 1 групи — до 10 % від нього; 2 групи — до 20 % мінімальної зарплати). Закон про бюджет. */
+export const MIN_WAGE = { 2025: 8000, 2026: 8647 }
+export const LIVING_WAGE = { 2025: 3028, 2026: 3328 }
+const latest = (table, year) => table[year] ?? table[Math.max(...Object.keys(table).map(Number).filter((y) => y <= year))] ?? table[Math.max(...Object.keys(table).map(Number))]
+export const minWageOf = (year) => latest(MIN_WAGE, year)
+/** Ліміт доходу групи за рік (п. 291.4 ПКУ): 1 група — 167 МЗП, 2 група — 834 МЗП, 3 група — 1167 МЗП (на 1 січня). */
+export const incomeLimit = (group, year) => round2(minWageOf(year) * ({ 1: 167, 2: 834, 3: 1167 }[String(group)] ?? 1167))
+/** Найбільша ставка ЄП на місяць (місцева рада може встановити меншу): 1 група — 10 % ПМ, 2 група — 20 % МЗП. */
+export const maxMonthlyTax = (group, year) => round2(String(group) === '1' ? latest(LIVING_WAGE, year) * 0.1 : minWageOf(year) * 0.2)
+
+/**
+ * Рядки річної декларації ФОП 1–2 групи (F0103407).
+ * group — '1' | '2'; income — дохід за рік; monthly — єдиний податок на місяць; months — місяців на групі в році
+ * (останні months місяців: зареєструвались посеред року — з місяця 13 − months); minWage — МЗП на 1 січня.
+ * Розділ II (1 група) / III (2 група): щомісячні авансові внески ЄП по кварталах (R02G1…4 / R03G1…4) і дохід
+ * (рядок 01 / 03); рядок 08 — увесь дохід; VIII: рядок 22 — військовий збір МЗП × 10 % × місяці, R08G1…12 — позначки
+ * місяців, за які сплачено авансом.
+ */
+export function annualLines({ group, income, monthly, months = 12, minWage }) {
+  const m = Math.min(12, Math.max(0, Math.round(Number(months) || 0)))
+  const first = 13 - m // перший місяць на групі
+  const g = String(group) === '1' ? '02' : '03'
+  const out = {}
+  for (let q = 1; q <= 4; q++) {
+    const inQuarter = [1, 2, 3].map((k) => (q - 1) * 3 + k).filter((month) => month >= first).length
+    out[`R${g}G${q}`] = round2(monthly * inQuarter)
+  }
+  out[g === '02' ? 'R001G3' : 'R003G3'] = round2(income)
+  out.R008G3 = round2(income)
+  for (let month = first; month <= 12; month++) out[`R08G${month}`] = 1
+  out.R022G3 = round2(minWage * 0.1 * m)
+  return out
+}
+
 /** Підписи рядків — для перегляду в EBox (той самий список, що йде в XML). */
 export const LINE_TITLES = {
   R005G3: ['05', 'Дохід, оподаткований за ставкою 3 %'],
@@ -77,7 +114,17 @@ export const LINE_TITLES = {
   R023G3: ['23', 'Військовий збір 1 % (08 × 1 %)'],
   R024G3: ['24', 'Військовий збір з попередньої декларації (рядок 23)'],
   R025G3: ['25', 'Військовий збір до сплати'],
+  // 1–2 група (F0103407)
+  ...Object.fromEntries([1, 2, 3, 4].flatMap((q) => [
+    [`R02G${q}`, ['II', `1 група: єдиний податок, ${['I', 'II', 'III', 'IV'][q - 1]} квартал`]],
+    [`R03G${q}`, ['III', `2 група: єдиний податок, ${['I', 'II', 'III', 'IV'][q - 1]} квартал`]],
+  ])),
+  R001G3: ['01', 'Дохід 1 групи за рік'],
+  R003G3: ['03', 'Дохід 2 групи за рік'],
+  R022G3: ['22', 'Військовий збір 1–2 групи (МЗП × 10 % × місяці)'],
 }
+/** Позначки місяців (R08G1…12) — не суми; у переліку рядків не показуємо. */
+export const isMonthFlag = (key) => /^R08G[0-9]+$/.test(key)
 
 /* ---------- реквізити ---------- */
 
@@ -119,8 +166,21 @@ const money = (v) => round2(v).toFixed(2)
  * XML декларації (рядок) та ім’я файлу.
  * details — { tin, name, address, stiName, stiCode, kveds: [{ code, name }], email?, phone?, employees? }
  */
-export function declarationXml({ details, year, q, lines, filled = new Date() }) {
+// порядок рядків — як у XSD (DBody), однаковий для F0103309 і F0103407
+const LINE_ORDER = [
+  'R02G1', 'R02G2', 'R02G3', 'R02G4', 'R001G3', 'R002G3', 'R03G1', 'R03G2', 'R03G3', 'R03G4', 'R003G3', 'R004G3',
+  'R005G3', 'R006G3', 'R007G3', 'R008G3', 'R009G3', 'R010G3', 'R011G3', 'R012G3', 'R013G3', 'R0141G3', 'R0142G3', 'R014G3',
+  ...Array.from({ length: 12 }, (_, i) => `R08G${i + 1}`),
+  'R022G3', 'R023G3', 'R024G3', 'R025G3',
+]
+export const FORMS = {
+  F0103309: { sub: '033', ver: '9' },
+  F0103407: { sub: '034', ver: '7' },
+}
+
+export function declarationXml({ details, year, q, lines, form = 'F0103309', filled = new Date() }) {
   const period = DECLARATION_PERIODS[q - 1]
+  const spec = FORMS[form]
   const sti = String(details.stiCode).padStart(4, '0')
   const cReg = Number(sti.slice(0, 2))
   const cRaj = Number(sti.slice(2))
@@ -131,8 +191,8 @@ export function declarationXml({ details, year, q, lines, filled = new Date() })
   const head = [
     tag('TIN', details.tin),
     tag('C_DOC', 'F01'),
-    tag('C_DOC_SUB', '033'),
-    tag('C_DOC_VER', '9'),
+    tag('C_DOC_SUB', spec.sub),
+    tag('C_DOC_VER', spec.ver),
     tag('C_DOC_TYPE', '0'),
     tag('C_DOC_CNT', '1'),
     tag('C_REG', cReg),
@@ -146,7 +206,6 @@ export function declarationXml({ details, year, q, lines, filled = new Date() })
     tag('SOFTWARE', 'EBox'),
   ].join('')
 
-  const order = ['R005G3', 'R006G3', 'R008G3', 'R010G3', 'R011G3', 'R012G3', 'R013G3', 'R0141G3', 'R014G3', 'R023G3', 'R024G3', 'R025G3']
   const body = [
     tag('HZ', '1'),
     tag(period.flag, '1'),
@@ -160,19 +219,19 @@ export function declarationXml({ details, year, q, lines, filled = new Date() })
     tag('HNACTL', Math.max(0, Math.floor(Number(details.employees) || 0))),
     ...kveds.map((k, i) => tag('T1RXXXXG1S', k.code.trim(), ` ROWNUM="${i + 1}"`)),
     ...kveds.map((k, i) => tag('T1RXXXXG2S', k.name.trim(), ` ROWNUM="${i + 1}"`)),
-    ...order.filter((key) => key in lines).map((key) => tag(key, money(lines[key]))),
+    ...LINE_ORDER.filter((key) => key in lines).map((key) => tag(key, isMonthFlag(key) ? '1' : money(lines[key]))),
     tag('HFILL', fill),
     tag('HBOS', signatureName(details.name.replace(/^ФОП\s+/i, ''))),
   ].join('')
 
   const xml =
     '<?xml version="1.0" encoding="windows-1251"?>' +
-    '<DECLAR xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="F0103309.xsd">' +
+    `<DECLAR xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="${form}.xsd">` +
     `<DECLARHEAD>${head}</DECLARHEAD><DECLARBODY>${body}</DECLARBODY></DECLAR>`
 
-  // ім’я за стандартом № 729: C_REG C_RAJ TIN F01 033 09 STAN TYPE CNT PERIOD_TYPE MONTH YEAR C_STI_ORIG
+  // ім’я за стандартом № 729: C_REG C_RAJ TIN F01 033|034 09|07 STAN TYPE CNT PERIOD_TYPE MONTH YEAR C_STI_ORIG
   const fileName =
-    `${String(cReg).padStart(2, '0')}${String(cRaj).padStart(2, '0')}${details.tin.padStart(10, '0')}F0103309` +
+    `${String(cReg).padStart(2, '0')}${String(cRaj).padStart(2, '0')}${details.tin.padStart(10, '0')}${form}` +
     `1${'00'}${'0000001'}${period.type}${String(period.month).padStart(2, '0')}${year}${sti}.xml`
   return { xml, fileName }
 }
@@ -192,7 +251,9 @@ export function declarationHtml(record) {
   const d = record.declaration
   const details = d.details
   const period = DECLARATION_PERIODS[d.q - 1]
+  const form = d.form ?? 'F0103309'
   const rows = Object.entries(d.lines)
+    .filter(([key]) => LINE_TITLES[key] && !isMonthFlag(key))
     .map(([key, value]) => `<tr><td>${LINE_TITLES[key][0]}</td><td>${htmlEsc(LINE_TITLES[key][1])}</td><td class="r">${uah.format(value)}</td></tr>`)
     .join('')
   const kveds = details.kveds.filter((k) => k.code.trim()).map((k) => `${htmlEsc(k.code)} — ${htmlEsc(k.name)}`).join('<br>')
@@ -203,7 +264,7 @@ export function declarationHtml(record) {
       : 'Сформовано — ще не подано'
   const fromCabinet = record.source === 'cabinet'
   const typeLabel = DECLARATION_TYPES[d.type] ?? ''
-  return `<!doctype html><html lang="uk"><head><meta charset="utf-8"><title>Декларація F0103309 — ${htmlEsc(period.label)} ${d.year}</title>
+  return `<!doctype html><html lang="uk"><head><meta charset="utf-8"><title>Декларація ${form} — ${htmlEsc(period.label)} ${d.year}</title>
 <style>
   @page { size: A4; margin: 15mm; }
   * { box-sizing: border-box; margin: 0; }
@@ -217,8 +278,8 @@ export function declarationHtml(record) {
   th { background: #eee; font-weight: 700; width: 45mm; }
   .r { text-align: right; white-space: nowrap; }
 </style></head><body>
-  <h1>Податкова декларація платника єдиного податку — ФОП 3 групи (F0103309)${typeLabel ? ` · ${typeLabel.toLocaleLowerCase('uk')}` : ''}</h1>
-  <p><b>Період:</b> ${htmlEsc(period.label)} ${d.year} &nbsp;·&nbsp; <b>Ставка:</b> ${d.rate} % &nbsp;·&nbsp; <b>Стан:</b> ${htmlEsc(status)}</p>
+  <h1>Податкова декларація платника єдиного податку — ${form === 'F0103407' ? `ФОП ${d.group ?? '1–2'} групи` : 'ФОП 3 групи'} (${form})${typeLabel ? ` · ${typeLabel.toLocaleLowerCase('uk')}` : ''}</h1>
+  <p><b>Період:</b> ${htmlEsc(period.label)} ${d.year} &nbsp;·&nbsp; ${form === 'F0103407' ? (d.monthly ? `<b>Єдиний податок:</b> ${uah.format(d.monthly)} грн на місяць` : '') : `<b>Ставка:</b> ${d.rate} %`} &nbsp;·&nbsp; <b>Стан:</b> ${htmlEsc(status)}</p>
   <table><tbody>
     <tr><th>Платник</th><td>${htmlEsc(details.name)}</td></tr>
     <tr><th>РНОКПП</th><td>${htmlEsc(details.tin)}</td></tr>

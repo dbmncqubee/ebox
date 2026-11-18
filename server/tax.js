@@ -178,7 +178,10 @@ export function extract(fields, kvedBlock) {
   // платник єдиного податку: у картці є група 6 («Єдиний податок»: дата, група, ставка); картку прочитали, а її немає —
   // загальна система; картка порожня — невідомо (null)
   const singleTax = fields.some((f) => f.group === 6) ? true : fields.length ? false : null
-  return { tin, name: cyrillicI(name), address: cyrillicI(address), stiName: cyrillicI(stiName), stiCode: stiCode ? stiCode.padStart(4, '0') : '', group, vatPayer, singleTax, kveds }
+  // з якої дати платник єдиного податку (група 6, DATA_N «дд.мм.рррр») — місяці на групі в році реєстрації
+  const sinceRaw = find(fields, (f) => f.code === 'DATA_N' || /дата/i.test(f.label), 6)
+  const since = sinceRaw.match(/(\d{2})\.(\d{2})\.(\d{4})/)
+  return { tin, name: cyrillicI(name), address: cyrillicI(address), stiName: cyrillicI(stiName), stiCode: stiCode ? stiCode.padStart(4, '0') : '', group, vatPayer, singleTax, singleTaxSince: since ? `${since[3]}-${since[2]}-${since[1]}` : null, kveds }
 }
 
 /**
@@ -299,8 +302,8 @@ export async function submitReport({ user }, body) {
   const xml = Buffer.from(String(body?.xmlBase64 ?? ''), 'base64')
   if (xml.length < 200 || xml.length > 512 * 1024) throw new ApiError(400, 'Немає файлу декларації', { code: 'BAD_FILE' })
   const text = xml.toString('latin1')
-  if (!/^<\?xml[^>]*windows-1251/i.test(text) || !/<C_DOC>F01<\/C_DOC><C_DOC_SUB>033<\/C_DOC_SUB>/.test(text)) {
-    throw new ApiError(400, 'Це не декларація платника єдиного податку (F0103309)', { code: 'BAD_FILE' })
+  if (!/^<\?xml[^>]*windows-1251/i.test(text) || !/<C_DOC>F01<\/C_DOC><C_DOC_SUB>03[34]<\/C_DOC_SUB>/.test(text)) {
+    throw new ApiError(400, 'Це не декларація платника єдиного податку ФОП (F0103309 або F0103407)', { code: 'BAD_FILE' })
   }
   const xmlTin = text.match(/<TIN>(\d{8,10})<\/TIN>/)?.[1]
 
@@ -395,17 +398,21 @@ const num = (v) => {
 }
 const PERIOD_Q = { 2: 1, 3: 2, 4: 3, 5: 4 } // PERIOD_TYPE → наростаючий квартал (I кв., півріччя, 9 міс., рік)
 
-/** Декларація F0103309 з XML кабінету → { year, q, rate, lines, details, type, state }. */
+/** Декларація ФОП (F0103309 — 3 група, F0103407 — 1–2 група) з XML кабінету → { form, group, year, q, rate, lines, details, type }. */
 export function parseDeclarationXml(xml) {
   const lines = {}
-  for (const key of ['R005G3', 'R006G3', 'R008G3', 'R010G3', 'R011G3', 'R012G3', 'R013G3', 'R0141G3', 'R014G3', 'R023G3', 'R024G3', 'R025G3']) {
+  const quarters = (g) => [1, 2, 3, 4].map((q) => `R${g}G${q}`)
+  for (const key of [...quarters('02'), 'R001G3', ...quarters('03'), 'R003G3', 'R005G3', 'R006G3', 'R008G3', 'R010G3', 'R011G3', 'R012G3', 'R013G3', 'R0141G3', 'R014G3', 'R022G3', 'R023G3', 'R024G3', 'R025G3']) {
     const v = tagOf(xml, key)
     if (v !== '') lines[key] = num(v)
   }
   const codes = [...xml.matchAll(/<T1RXXXXG1S[^>]*ROWNUM="(\d+)"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2].trim()])
   const names = Object.fromEntries([...xml.matchAll(/<T1RXXXXG2S[^>]*ROWNUM="(\d+)"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2].trim()]))
   const sti = pad(tagOf(xml, 'C_STI_ORIG'), 4)
+  const annual = tagOf(xml, 'C_DOC_SUB') === '034'
   return {
+    form: annual ? 'F0103407' : 'F0103309',
+    group: annual ? ('R001G3' in lines || 'R02G1' in lines ? '1' : '2') : '3',
     year: Number(tagOf(xml, 'PERIOD_YEAR')) || null,
     q: PERIOD_Q[Number(tagOf(xml, 'PERIOD_TYPE'))] ?? null,
     rate: 'R005G3' in lines || 'R010G3' in lines ? 3 : 5,

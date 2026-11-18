@@ -452,7 +452,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
             )}
             {/* поля з боків не чіпаємо: сторінка прокручується у своїй рамці, вихід за неї дав би прокрутку вбік;
                 shrink-0: рядок, що прокручується вбік, у стовпчику сторінки інакше стискається по висоті */}
-            <PeriodKinds className="shrink-0 max-lg:sticky max-lg:top-0 max-lg:z-20 max-lg:-order-2 max-lg:-my-2 max-lg:glass-bar max-lg:py-2" value={period} onChange={setPeriod} />
+            <PeriodKinds className="max-lg:shrink-0 lg:min-w-0 max-lg:sticky max-lg:top-0 max-lg:z-20 max-lg:-order-2 max-lg:-my-2 max-lg:glass-bar max-lg:py-2" value={period} onChange={setPeriod} />
           </div>
           {actions}
         </div>
@@ -869,6 +869,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
         <DeclarationDialog
           networks={networks.filter((n) => n.access.isOwner)}
           reports={reports}
+          regime={regime}
           open={declaring}
           onOpenChange={setDeclaring}
           onFormed={(r) => setSelectedId(r.id)}

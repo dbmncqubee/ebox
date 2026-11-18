@@ -11,3 +11,6 @@ ux-plan
 # установник оновлення — ВИКЛАДАТИ (у .gitignore він виключений лише з git): /desktop/EBox-Setup-*.exe
 !updates/
 !updates/*.exe
+
+# схеми й бланки ДПС — лише для розробки, на сервер не викладати
+tax-xsd/
