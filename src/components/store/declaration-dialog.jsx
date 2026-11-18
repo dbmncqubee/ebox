@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CircleCheck, FilePlus2, Loader2, Plus, RefreshCw, X } from 'lucide-react'
+import { CircleCheck, FilePlus2, Loader2, Pencil, Plus, RefreshCw, X } from 'lucide-react'
 
 import { FormField } from '@/components/form-field'
 import { DeclarationTiles } from '@/components/reports/declaration-tiles'
@@ -27,6 +27,7 @@ import {
   fetchDpsIncome,
   incomeLimit,
   isMonthFlag,
+  groupTaxBase,
   maxMonthlyTax,
   minWageOf,
   unsupportedChars,
@@ -125,6 +126,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
   const [monthsText, setMonthsText] = useState('')
   const [minWageText, setMinWageText] = useState('')
   const [since, setSince] = useState(null) // з якої дати платник ЄП (кабінет ДПС)
+  const [editing, setEditing] = useState(false) // «Змінити» — показати поля замість обчислених значень
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -230,7 +232,28 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
   // 1–2 група: порожнє поле — підказка (найбільша ставка, місяці з дати реєстрації платником ЄП, МЗП з закону про бюджет)
   const sinceYear = since ? Number(since.slice(0, 4)) : null
   const monthsDefault = sinceYear === year ? 13 - Number(since.slice(5, 7)) : sinceYear > year ? 0 : 12
-  const monthly = monthlyText.trim() ? parseMoney(monthlyText) : saved.monthly ?? maxMonthlyTax(group, year)
+  // ставка ЄП — САМА (рішення власника 2026-11-19: «навіщо поля, якщо дані є»): відсоток із поданої річної декларації
+  // минулого року (ЄП за квартали ÷ місяці ÷ база того року) × база цього року; немає її — найбільша ставка
+  const prevAnnual = annual
+    ? reports.find(
+        (r) => r.declaration?.form === 'F0103407' && r.declaration?.year === year - 1 && r.dps && !/не\s*прийн|відмов/i.test(r.dps.status ?? '') && (!r.declaration.details?.tin || r.declaration.details.tin === details.tin.trim())
+      )
+    : null
+  const autoRate = (() => {
+    if (!prevAnnual) return null
+    const l = prevAnnual.declaration.lines ?? {}
+    const g = group === '1' ? '02' : '03'
+    const paidPrev = [1, 2, 3, 4].reduce((a, k) => a + (l[`R${g}G${k}`] ?? 0), 0)
+    const monthsPrev = (prevAnnual.declaration.xml?.match(/<R08G\d+>1<\/R08G\d+>/g) ?? []).length || 12
+    if (!paidPrev) return null
+    const pct = Math.round(((paidPrev / monthsPrev) / groupTaxBase(group, year - 1)) * 10000) / 100
+    return pct > 0 && pct <= 20 ? pct : null
+  })()
+  const monthlyAuto = autoRate ? round2((groupTaxBase(group, year) * autoRate) / 100) : maxMonthlyTax(group, year)
+  const monthlySource = autoRate
+    ? `${String(autoRate).replace('.', ',')} % ${group === '1' ? 'прожиткового мінімуму' : 'мінімальної зарплати'} — як у декларації за ${year - 1}`
+    : `найбільша ставка (${group === '1' ? '10 % прожиткового мінімуму' : '20 % мінімальної зарплати'}); у вашої ради може бути менша`
+  const monthly = monthlyText.trim() ? parseMoney(monthlyText) : monthlyAuto
   const months = monthsText.trim() ? Number(monthsText) : monthsDefault
   const minWage = minWageText.trim() ? parseMoney(minWageText) : minWageOf(year)
   const monthlyOk = Number.isFinite(monthly) && monthly >= 0
@@ -540,16 +563,42 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
           {!dpsNow && included.length === 0 && dps.state !== 'loading' && (
             <p className="text-sm text-destructive">Немає ваших бізнесів із цим РНОКПП — перевірте РНОКПП</p>
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField
-              id="decl-extra"
-              label="Оплати на розрахунковий рахунок без чека"
-              optional
-              description="Перекази на ваш рахунок, за які чек не пробивали (за випискою банку)"
-              error={Number.isFinite(extraValue) ? undefined : 'Неправильна сума'}
-            >
-              {(p) => <Input {...p} value={extra} onChange={(e) => setExtra(e.target.value)} inputMode="decimal" className="h-10" placeholder="0,00" />}
-            </FormField>
+          {/* оплати на рахунок без чека — у ДПС їх немає, тож поки поле (з випискою банку — само); на всю ширину */}
+          <FormField
+            id="decl-extra"
+            label="Оплати на рахунок без чека"
+            optional
+            description="Перекази на ваш розрахунковий рахунок, за які чек не пробивали (за випискою банку)"
+            error={Number.isFinite(extraValue) ? undefined : 'Неправильна сума'}
+          >
+            {(p) => <Input {...p} value={extra} onChange={(e) => setExtra(e.target.value)} inputMode="decimal" className="h-10" placeholder="0,00" />}
+          </FormField>
+          {/* ставка, місяці, МЗП — САМІ, рядками з поясненням звідки; поля — лише за «Змінити» (рішення власника 2026-11-19) */}
+          <ListBox as="ul" aria-label="Як порахували">
+            {(annual
+              ? [
+                  ['Єдиний податок на місяць', money(monthly), monthlyText.trim() ? 'змінено вручну' : monthlySource],
+                  [`Місяців на ${group} групі у ${year}`, String(months), monthsText.trim() ? 'змінено вручну' : since ? `платник єдиного податку з ${dayFmt.format(new Date(since))} (кабінет ДПС)` : 'увесь рік'],
+                  ['Мінімальна зарплата на 1 січня', money(minWage), minWageText.trim() ? 'змінено вручну' : `закон про бюджет на ${year} рік; для військового збору × 10 % × місяці`],
+                ]
+              : [['Ставка єдиного податку', `${rate} %`, rate === 3 ? 'платник ПДВ (кабінет ДПС)' : 'не платник ПДВ']]
+            ).map(([label, value, note]) => (
+              <li key={label} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+                <span className="flex min-w-0 flex-col gap-1">
+                  <span>{label}</span>
+                  <span className="text-xs text-muted-foreground">{note}</span>
+                </span>
+                <span className="font-medium tabular-nums">{value}</span>
+              </li>
+            ))}
+          </ListBox>
+          {!editing ? (
+            <Button type="button" variant="secondary" className="self-start" onClick={() => setEditing(true)}>
+              <Pencil aria-hidden="true" />
+              Змінити
+            </Button>
+          ) : (
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             {annual ? (
               <FormField
                 id="decl-monthly"
@@ -557,7 +606,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                 description={`Ставка вашої місцевої ради; найбільша — ${money(maxMonthlyTax(group, year))}`}
                 error={monthlyOk ? undefined : 'Неправильна сума'}
               >
-                {(p) => <Input {...p} value={monthlyText} onChange={(e) => setMonthlyText(e.target.value)} inputMode="decimal" className="h-10" placeholder={String(saved.monthly ?? maxMonthlyTax(group, year)).replace('.', ',')} />}
+                {(p) => <Input {...p} value={monthlyText} onChange={(e) => setMonthlyText(e.target.value)} inputMode="decimal" className="h-10" placeholder={String(monthlyAuto).replace('.', ',')} />}
               </FormField>
             ) : (
               <Segmented
@@ -587,6 +636,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
               </>
             )}
           </div>
+          )}
           <ListBox as="ul" aria-label="Рядки декларації">
             {Object.entries(lines).filter(([key]) => !isMonthFlag(key)).map(([key, value]) => (
               <li key={key} className="flex items-center gap-4 px-4 py-3 text-sm">
