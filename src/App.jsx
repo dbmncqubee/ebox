@@ -16,7 +16,6 @@ import { OutOfHours } from '@/components/out-of-hours'
  */
 const PAGE_LOADERS = {
   ArchivePage: () => import('@/pages/archive-page'),
-  ReportsPage: () => import('@/pages/reports-page'),
   JournalPage: () => import('@/pages/journal-page'),
   CustomersPage: () => import('@/pages/customers-page'),
   NetworkPage: () => import('@/pages/network-page'),
@@ -32,7 +31,6 @@ const PAGE_LOADERS = {
 }
 const page = (name) => lazy(() => PAGE_LOADERS[name]().then((m) => ({ default: m[name] })))
 const ArchivePage = page('ArchivePage')
-const ReportsPage = page('ReportsPage')
 const JournalPage = page('JournalPage')
 const CustomersPage = page('CustomersPage')
 const NetworkPage = page('NetworkPage')
@@ -71,7 +69,8 @@ export default function App() {
         >
           <Route index element={<NetworksPage />} />
           <Route path="/archive" element={<ArchivePage />} />
-          <Route path="/reports" element={<ReportsPage />} />
+          {/* «Звіти» ПРИХОВАНО (рішення власника 2026-11-19): сторінка pages/reports-page.jsx у git, не підключена */}
+          <Route path="/reports" element={<Navigate to="/" replace />} />
           <Route path="/journal" element={<JournalPage />} />
           <Route path="/customers" element={<Navigate to="/" replace />} />
           {/* Налаштування — вікно з лівої панелі; старий адрес веде на головну */}
@@ -83,7 +82,7 @@ export default function App() {
           <Route path="/networks/:networkId" element={<NetworkPage />} />
           {/* «Покупці» — свої в кожної мережі чи окремого магазину */}
           <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
-          <Route path="/networks/:networkId/reports" element={<Navigate to="/reports" replace />} />
+          <Route path="/networks/:networkId/reports" element={<Navigate to="/" replace />} />
           {/* Редактирование сети теперь в окнах; старый адрес ведёт на страницу сети */}
           <Route path="/networks/:networkId/edit" element={<Navigate to=".." relative="path" replace />} />
           <Route
@@ -96,7 +95,7 @@ export default function App() {
           <Route path="/networks/:networkId/stores/:itemId/sale" element={<SalePage />} />
           {/* «Звіти» магазину: чеки, відкриття й закриття змін */}
           <Route path="/networks/:networkId/stores/:itemId/receipts" element={<ReceiptsPage />} />
-          <Route path="/networks/:networkId/stores/:itemId/reports" element={<Navigate to="/reports" replace />} />
+          <Route path="/networks/:networkId/stores/:itemId/reports" element={<Navigate to="/" replace />} />
           {/* «Облік» магазину: прихід, списання, інвентаризація (список і чернетка документа) */}
           <Route path="/networks/:networkId/stores/:itemId/stock" element={<StockPage />} />
           <Route path="/networks/:networkId/stores/:itemId/stock/:docId" element={<StockDocPage />} />

@@ -336,7 +336,7 @@ function LocationPanel({
           )}
 
           <div className="flex flex-col gap-4">
-            {groupsFor(kind).map((group) => (
+            {groupsFor(kind).filter((group) => !group.hidden).map((group) => (
               <RuleGroup key={group.key} title={group.label} rules={group.rules} values={rules} onChange={onChange} />
             ))}
           </div>

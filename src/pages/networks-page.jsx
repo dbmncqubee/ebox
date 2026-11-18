@@ -16,9 +16,9 @@ import { useNetworks } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { countAt, countInNetwork } from '@/lib/notifications'
 import { plural, STORE_FORMS, WAREHOUSE_FORMS } from '@/lib/plural'
-import { can, canEditLocationIn, canNetwork, soloOf } from '@/lib/networks'
+import { canEditLocationIn, canNetwork, soloOf } from '@/lib/networks'
 import { storeCashState } from '@/lib/prro'
-import { archivePath, locationPath, networkPath, reportsPagePath } from '@/lib/routes'
+import { archivePath, locationPath, networkPath } from '@/lib/routes'
 import { useArchive } from '@/hooks/use-archive'
 import { SetupChecklist, StepsBlock } from '@/components/setup-checklist'
 import { TodaySummary } from '@/components/today-summary'
@@ -70,7 +70,6 @@ export function NetworksPage() {
   const editingNetwork = networks.find((n) => n.id === editingId)
   const title = 'Головна'
   const archive = useArchive()
-  const canReports = networks.some((n) => n.stores.some((s) => can(n, s.id, 'reportsView')))
   // «Почнімо» — для першого власного магазину, поки не пройдено шлях до першого чека
   const firstOwn = networks.find((n) => n.access?.isOwner && n.stores.length > 0)
 

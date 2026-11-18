@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { matchPath, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
-import { Archive, BarChart3, Bell, History, Users, Menu, Building2, Check, ChevronsUpDown, ClipboardList, House, LayoutGrid, Package, Plus, Receipt, Search, Settings, ShoppingCart, Store, Warehouse, Lock } from 'lucide-react'
+import { Archive, Bell, History, Users, Menu, Building2, Check, ChevronsUpDown, ClipboardList, House, LayoutGrid, Package, Plus, Receipt, Search, Settings, ShoppingCart, Store, Warehouse, Lock } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { SyncButton } from '@/components/app/sync-button'
@@ -23,7 +23,7 @@ import { countAt } from '@/lib/notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { canSeeCustomers } from '@/lib/customers'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
-import { archivePath, customersPath, journalPath, locationPath, locationProductsPath, locationStockPath, networkPath, networksPath, productsPath, receiptsPath, reportsPagePath, salePath, stockPath } from '@/lib/routes'
+import { archivePath, customersPath, journalPath, locationPath, locationProductsPath, locationStockPath, networkPath, networksPath, productsPath, receiptsPath, salePath, stockPath } from '@/lib/routes'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
 import { cn } from '@/lib/utils'
 import { lockDevice, useLock } from '@/lib/lock'
@@ -100,7 +100,7 @@ function useSections() {
   const journal = networks.some(canSeeJournal)
   const journalUnread = useJournalUnread(journal)
   const top = [
-    canSeeReports(networks) && { to: reportsPagePath(), label: 'Звіти', icon: BarChart3, top: true },
+    // «Звіти» ПРИХОВАНО (рішення власника 2026-11-19): сторінка в git, не підключена (App.jsx — /reports веде на «Головну»)
     journal && { to: journalPath(), label: 'Журнал', icon: History, top: true, badge: journalUnread },
     !staffUser && { to: archivePath(), label: 'Архів', icon: Archive, top: true },
   ].filter(Boolean)
@@ -159,8 +159,6 @@ function useSections() {
   }
 }
 
-/** Звіти бачить той, хто має правило «Звіти» хоча б в одному магазині. */
-const canSeeReports = (networks) => networks.some((n) => n.stores.some((s) => can(n, s.id, 'reportsView')))
 
 
 const isCurrent = (pathname, item) => (item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`))

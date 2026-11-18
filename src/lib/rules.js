@@ -82,6 +82,8 @@ export const LOCATION_RULE_GROUPS = [
   {
     key: 'reports',
     label: 'Звіти',
+    // сторінку «Звіти» приховано (2026-11-19) — правило лишається в даних, у вікні прав не показуємо
+    hidden: true,
     kinds: ['stores'],
     rules: [{ key: 'reportsView', label: 'Бачити звіти' }],
   },
