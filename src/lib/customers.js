@@ -3,8 +3,9 @@
  * час оплати. Бонуси (lib/bonuses.js) накопичуються на покупці: 1 бонус = 1 ₴.
  *
  * Сховище: ebox.mock.customers — [{ id, networkId, phone, firstName, lastName, bonus, createdAt, note?, adjust? }].
- * adjust — остання РУЧНА зміна бонусів (сторінка «Покупці»): { id, amount, note, at, byName } — з неї сервер
- * пише запис у журнал дій (server/journal.js).
+ * discount — ЗНИЖКА ПОКУПЦЯ, % (0,01–100; немає — без знижки): на касі діє сама на всі позиції, щойно введено його
+ * номер, і може бути більшою за обмеження знижок магазину (lib/discounts customerPart). Бонуси вручну не змінюються
+ * (рішення власника 2026-11-18) — лише продажі й повернення.
  * phone — 10 цифр українського номера без «+38»: «0671234567».
  */
 import { getCurrentUser } from '@/lib/auth'
@@ -164,7 +165,7 @@ function requireEdit(networkId) {
   if (!canEditCustomers(network)) throw new CustomerError('Немає правила «Змінювати й видаляти покупців»', { code: 'FORBIDDEN' })
 }
 
-function cleanFields(all, current, { phone, firstName, lastName, note }) {
+function cleanFields(all, current, { phone, firstName, lastName, note, discount }) {
   const digits = phoneDigits(phone)
   if (!isFullPhone(digits)) throw new CustomerError('Введіть номер телефону повністю', { code: 'BAD_PHONE', field: 'phone' })
   const first = String(firstName ?? '').trim().slice(0, 60)
@@ -172,7 +173,9 @@ function cleanFields(all, current, { phone, firstName, lastName, note }) {
   if (all.some((c) => c.id !== current?.id && c.networkId === current.networkId && c.phone === digits)) {
     throw new CustomerError('Покупець із таким номером уже є', { code: 'EXISTS', field: 'phone' })
   }
-  return { phone: digits, firstName: first, lastName: String(lastName ?? '').trim().slice(0, 60), note: String(note ?? '').trim().slice(0, 300) }
+  const pct = String(discount ?? '').trim() === '' ? 0 : Number(String(discount).replace(',', '.'))
+  if (!Number.isFinite(pct) || pct < 0 || pct > 100) throw new CustomerError('Знижка — від 0 до 100%', { code: 'BAD_DISCOUNT', field: 'discount' })
+  return { phone: digits, firstName: first, lastName: String(lastName ?? '').trim().slice(0, 60), note: String(note ?? '').trim().slice(0, 300), discount: Math.round(pct * 100) / 100 }
 }
 
 /** Новий покупець зі сторінки «Покупці» (правило «Змінювати й видаляти покупців»). */
@@ -185,35 +188,13 @@ export function addCustomer(networkId, fields) {
   return customer
 }
 
-/** Змінити ім’я, телефон, примітку. */
+/** Змінити ім’я, телефон, знижку, примітку. */
 export function updateCustomer(customerId, fields) {
   const all = readAll()
   const current = all.find((c) => c.id === customerId)
   if (!current) throw new CustomerError('Покупця не знайдено', { code: 'NOT_FOUND' })
   requireEdit(current.networkId)
   const updated = { ...current, ...cleanFields(all, current, fields) }
-  writeAll(all.map((c) => (c.id === customerId ? updated : c)))
-  return updated
-}
-
-/** Вручну нарахувати (amount > 0) чи списати (amount < 0) бонуси; note — за що. Не менше нуля. */
-export function adjustBonus(customerId, amount, note = '') {
-  const all = readAll()
-  const current = all.find((c) => c.id === customerId)
-  if (!current) throw new CustomerError('Покупця не знайдено', { code: 'NOT_FOUND' })
-  requireEdit(current.networkId)
-  const value = Math.round(Number(String(amount).replace(',', '.')) * 100) / 100
-  if (!Number.isFinite(value) || value === 0) throw new CustomerError('Введіть кількість бонусів', { code: 'BAD_AMOUNT', field: 'amount' })
-  const balance = Math.round(((current.bonus ?? 0) + value) * 100) / 100
-  if (balance < 0) throw new CustomerError(`Можна списати не більше ${String(current.bonus ?? 0).replace('.', ',')}`, { code: 'BAD_AMOUNT', field: 'amount' })
-  const adjust = {
-    id: crypto.randomUUID?.() ?? String(Date.now()),
-    amount: value,
-    note: String(note ?? '').trim().slice(0, 120),
-    at: new Date().toISOString(),
-    byName: formatShortName(getCurrentUser()),
-  }
-  const updated = { ...current, bonus: balance, adjust }
   writeAll(all.map((c) => (c.id === customerId ? updated : c)))
   return updated
 }
@@ -228,8 +209,8 @@ export function deleteCustomer(customerId) {
 }
 
 /**
- * Імпорт із Excel: rows — [{ phone, firstName, lastName, bonus?, note? }]. Новий — за телефоном (з бонусами з файлу),
- * існуючий — оновлюються ім’я й примітка (бонуси не чіпаємо: їх змінюють лише продажі й ручна зміна).
+ * Імпорт із Excel: rows — [{ phone, firstName, lastName, discount?, note? }]. Новий — за телефоном, існуючий — оновлюються
+ * ім’я, знижка й примітка. Бонусів з файлу НЕ беремо (їх дають лише покупки).
  * → { added, updated, errors: [{ row, message }] }
  */
 export function importCustomers(networkId, rows) {
@@ -242,13 +223,12 @@ export function importCustomers(networkId, rows) {
     try {
       const existing = all.find((c) => c.networkId === networkId && c.phone === phoneDigits(row.phone))
       if (existing) {
-        const next = { ...existing, ...cleanFields(all, existing, { ...existing, ...row, note: row.note ?? existing.note }) }
+        const next = { ...existing, ...cleanFields(all, existing, { ...existing, ...row, note: row.note ?? existing.note, discount: row.discount ?? existing.discount }) }
         all = all.map((c) => (c.id === existing.id ? next : c))
         updated++
       } else {
         const clean = cleanFields(all, { networkId }, row)
-        const bonus = Math.max(0, Math.round((Number(String(row.bonus ?? 0).replace(',', '.')) || 0) * 100) / 100)
-        all = [...all, { id: newCustomerId(), networkId, ...clean, bonus, createdAt: new Date().toISOString() }]
+        all = [...all, { id: newCustomerId(), networkId, ...clean, bonus: 0, createdAt: new Date().toISOString() }]
         added++
       }
     } catch (err) {
@@ -257,4 +237,10 @@ export function importCustomers(networkId, rows) {
   })
   if (added || updated) writeAll(all)
   return { added, updated, errors }
+}
+
+/** Знижка покупця, % (0 — немає). */
+export const customerDiscountOf = (customer) => {
+  const v = Number(customer?.discount)
+  return Number.isFinite(v) && v > 0 ? Math.min(100, v) : 0
 }

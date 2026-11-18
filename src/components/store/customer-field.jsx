@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PhoneInput } from '@/components/phone-input'
 import { useCustomers } from '@/hooks/use-customers'
-import { customerName, findCustomer, isFullPhone, phoneDigits, phoneLabel } from '@/lib/customers'
+import { customerDiscountOf, customerName, findCustomer, isFullPhone, phoneDigits, phoneLabel } from '@/lib/customers'
 import { initials } from '@/lib/user-name'
 
 const bonusFormat = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -51,7 +51,10 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="truncate text-sm font-medium">{customerName(customer)}</span>
-            <span className="text-xs text-muted-foreground tabular-nums">{phoneLabel(customer.phone)}</span>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {phoneLabel(customer.phone)}
+              {customerDiscountOf(customer) > 0 && <span className="text-emerald-600 dark:text-emerald-400"> · знижка {String(customerDiscountOf(customer)).replace('.', ',')}%</span>}
+            </span>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">
             <span className="flex items-center gap-1 text-sm font-semibold tabular-nums">

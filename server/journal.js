@@ -7,12 +7,12 @@
  *   товари    — додав, видалив, змінив ціну продажу / закупівлі, назву й інші поля;
  *   облік     — провів прихід, списання, інвентаризацію (нестача / надлишок), переміщення;
  *   каса      — відкрив / закрив зміну, повернення, чек зі знижкою, службове внесення / видача;
- *   покупці   — новий, змінив, видалив, вручну змінив бонуси;
+ *   покупці   — новий, змінив, видалив, знижка покупця;
  *   налаштування — учасники, їхні правила, налаштування мережі.
  * Звичайні чеки без знижки сюди не пишемо — вони на сторінці «Чеки».
  *
  * important — те, про що варто сказати власнику («Журнал» показує лічильник нових): повернення,
- * знижка, видача з каси, видалений товар, списання, нестача в інвентаризації, закрита зміна.
+ * знижка касира, знижка покупця, видача з каси, видалений товар, списання, нестача в інвентаризації, закрита зміна.
  *
  * Таблиця journal (server/db.js). Бачить власник мережі й учасник із правилом мережі «Журнал дій».
  */
@@ -154,10 +154,12 @@ function receiptEvent(r, storeId) {
     const of = r.refundOf?.number ? ` (чек продажу № ${r.refundOf.number})` : ''
     return { kind: 'sale', text: `Повернення${number} на ${money(r.total)}${of}`, storeId, at: r.createdAt, important: true }
   }
-  if (r.type === 'sale' && n2(r.manualDiscount) > 0) {
+  // знижка касира (знижку покупця — customerDiscount — задає власник у «Покупцях», її не пишемо)
+  const cashier = n2(n2(r.manualDiscount) - n2(r.customerDiscount))
+  if (r.type === 'sale' && cashier > 0) {
     const base = n2(r.subtotal) || n2(r.total) + n2(r.discount)
-    const pct = base > 0 ? ` (${Math.round((n2(r.manualDiscount) / base) * 1000) / 10}%)`.replace('.', ',') : ''
-    return { kind: 'sale', text: `Чек${number} на ${money(r.total)} зі знижкою ${money(r.manualDiscount)}${pct}`, storeId, at: r.createdAt, important: true }
+    const pct = base > 0 ? ` (${Math.round((cashier / base) * 1000) / 10}%)`.replace('.', ',') : ''
+    return { kind: 'sale', text: `Чек${number} на ${money(r.total)} зі знижкою ${money(cashier)}${pct}`, storeId, at: r.createdAt, important: true }
   }
   return null
 }
@@ -210,6 +212,10 @@ function customerEvents(old, now) {
       text: `Бонуси «${name(now)}»: ${sign}${qty(a.amount)} → ${qty(now.bonus)}${a.note ? ` (${a.note})` : ''}`,
       important: true,
     })
+  }
+  // знижка покупця (понад правила магазину) — важливе
+  if (n2(old.discount) !== n2(now.discount)) {
+    out.push({ kind: 'customers', text: `Знижка покупця «${name(now)}»: ${qty(old.discount ?? 0)}% → ${qty(now.discount ?? 0)}%`, important: true })
   }
   const changed = ['firstName', 'lastName', 'phone', 'note', 'birthday'].filter((k) => (old[k] ?? '') !== (now[k] ?? ''))
   if (changed.length) out.push({ kind: 'customers', text: `Змінив покупця «${name(now)}»` })

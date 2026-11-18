@@ -49,7 +49,7 @@ export const LOCATION_RULE_GROUPS = [
     rules: [
       { key: 'customersView', label: 'Шукати покупця за телефоном і бачити його бонуси' },
       { key: 'customersCreate', label: 'Створювати нових покупців' },
-      { key: 'customersEdit', label: 'Змінювати й видаляти покупців, вручну змінювати бонуси' },
+      { key: 'customersEdit', label: 'Змінювати й видаляти покупців, задавати їм знижку' },
       { key: 'bonusSpend', label: 'Списувати бонуси' },
     ],
   },

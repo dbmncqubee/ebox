@@ -93,9 +93,14 @@ check('закрита зміна (серверна каса)', all.includes('З�
 // покупці
 const cust = { phone: '0671234567', firstName: 'Анна', bonus: 0 }
 await sync.push(asOwner, { ops: [put('customers', 'cu1', cust)] })
-await sync.push(asOwner, { ops: [put('customers', 'cu1', { ...cust, bonus: 50, adjust: { id: 'a1', amount: 50, note: 'подарунок' } })] })
+await sync.push(asOwner, { ops: [put('customers', 'cu1', { ...cust, discount: 15 })] })
 all = await texts('kind=customers')
-check('ручні бонуси', all.includes('Бонуси «Анна»: +50 → 50 (подарунок)'), all)
+check('знижка покупця', all.includes('Знижка покупця «Анна»: 0% → 15%'), all)
+const buyerSale = { id: 'c9', type: 'sale', number: 9, total: 85, subtotal: 100, discount: 15, manualDiscount: 15, customerDiscount: 15, createdAt: new Date().toISOString() }
+const shift2 = { id: 'sh2', storeId: 's1', cashierName: 'Іра П.', openedAt: new Date().toISOString(), receipts: [], service: [] }
+await sync.push(asOwner, { ops: [put('shifts', 'r2', shift2)] })
+await sync.push(asOwner, { ops: [put('shifts', 'r2', { ...shift2, receipts: [buyerSale] })] })
+check('знижка покупця в чеку — не «знижка касира»', !(await texts('kind=sale')).some((x) => x.includes('№ 9')))
 
 // учасник і правила
 await sync.push(asOwner, { ops: [{ opId: id(), type: 'put', collection: 'networks', id: nid, data: { ...net, memberIds: [member.id] } }] })

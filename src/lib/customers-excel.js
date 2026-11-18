@@ -1,6 +1,7 @@
 /**
  * Покупці в Excel (сторінка «Покупці»): вивантажити список і завантажити свою базу (перехід з іншої програми).
- * Стовпці: Телефон · Ім’я · Прізвище · Бонуси · Примітка (+ при вивантаженні: Покупок · Сума покупок · Остання покупка).
+ * Стовпці: Телефон · Ім’я · Прізвище · Знижка, % · Примітка (+ при вивантаженні: Бонуси · Покупок · Сума покупок · Остання покупка).
+ * Бонуси при завантаженні НЕ беруться — їх дають лише покупки (рішення власника 2026-11-18).
  * Завантаження: заголовки впізнаються без регістру; телефон — будь-який запис («+38 (067) 123-45-67», «0671234567»).
  */
 import { customerName, phoneLabel } from '@/lib/customers'
@@ -12,7 +13,7 @@ const HEADERS = {
   firstName: ['ім’я', "ім'я", 'імя', 'имя', 'first name', 'name'],
   lastName: ['прізвище', 'фамилия', 'last name'],
   fullName: ['піб', 'покупець', 'клієнт', 'фио', 'клиент'],
-  bonus: ['бонуси', 'бонус', 'бали', 'bonus'],
+  discount: ['знижка, %', 'знижка', 'знижка %', 'скидка', 'discount'],
   note: ['примітка', 'коментар', 'note'],
 }
 
@@ -21,12 +22,13 @@ const norm = (v) => String(v ?? '').trim().toLocaleLowerCase('uk').replace(/[ʼ`
 /** Вивантажити: customers — [{ ...покупець, stats: { count, sum, last } }]. */
 export async function exportCustomersXlsx(customers, title = 'Покупці EBox') {
   const XLSX = await loadXlsx()
-  const rows = [['Телефон', 'Ім’я', 'Прізвище', 'Бонуси', 'Покупок', 'Сума покупок', 'Остання покупка', 'Примітка']]
+  const rows = [['Телефон', 'Ім’я', 'Прізвище', 'Знижка, %', 'Бонуси', 'Покупок', 'Сума покупок', 'Остання покупка', 'Примітка']]
   for (const c of customers) {
     rows.push([
       phoneLabel(c.phone),
       c.firstName ?? '',
       c.lastName ?? '',
+      Number(c.discount) > 0 ? Number(c.discount) : '',
       c.bonus ?? 0,
       c.stats?.count ?? 0,
       c.stats?.sum ?? 0,
@@ -35,7 +37,7 @@ export async function exportCustomersXlsx(customers, title = 'Покупці EBo
     ])
   }
   const sheet = XLSX.utils.aoa_to_sheet(rows, { cellDates: true })
-  sheet['!cols'] = [{ wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 16 }, { wch: 30 }]
+  sheet['!cols'] = [{ wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 16 }, { wch: 30 }]
   const book = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(book, sheet, 'Покупці')
   XLSX.writeFile(book, `${title}.xlsx`, { compression: true })
@@ -45,8 +47,8 @@ export async function exportCustomersXlsx(customers, title = 'Покупці EBo
 export async function exportCustomersTemplate() {
   const XLSX = await loadXlsx()
   const sheet = XLSX.utils.aoa_to_sheet([
-    ['Телефон', 'Ім’я', 'Прізвище', 'Бонуси', 'Примітка'],
-    ['067 123 45 67', 'Олена', 'Коваль', 100, 'постійна покупниця'],
+    ['Телефон', 'Ім’я', 'Прізвище', 'Знижка, %', 'Примітка'],
+    ['067 123 45 67', 'Олена', 'Коваль', 5, 'постійна покупниця'],
   ])
   sheet['!cols'] = [{ wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 10 }, { wch: 30 }]
   const book = XLSX.utils.book_new()
@@ -54,7 +56,7 @@ export async function exportCustomersTemplate() {
   XLSX.writeFile(book, 'Шаблон покупців EBox.xlsx', { compression: true })
 }
 
-/** Файл (.xlsx, .xls, .csv) → { rows: [{ row, phone, firstName, lastName, bonus, note }], error? } */
+/** Файл (.xlsx, .xls, .csv) → { rows: [{ row, phone, firstName, lastName, discount, note }], error? } */
 export async function parseCustomersFile(file) {
   const XLSX = await loadXlsx()
   const book = XLSX.read(await file.arrayBuffer(), { type: 'array' })
@@ -80,7 +82,7 @@ export async function parseCustomersFile(file) {
     }
     const row = { row: headerAt + i + 2, phone, firstName }
     if (lastName) row.lastName = lastName
-    if (get('bonus')) row.bonus = get('bonus')
+    if (get('discount')) row.discount = get('discount').replace('%', '').trim()
     if (get('note')) row.note = get('note')
     rows.push(row)
   })

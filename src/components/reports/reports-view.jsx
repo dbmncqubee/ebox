@@ -595,7 +595,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
           </div>
 
           {/* знижки: на касі (за продавцями — хто скільки дав) і бонусами */}
-          {!dpsView && (report.discounts.manual > 0 || report.discounts.bonus > 0) && (
+          {!dpsView && (report.discounts.manual > 0 || report.discounts.customer > 0 || report.discounts.bonus > 0) && (
             <Card title="Знижки">
               <ListBox as="ul">
                 {report.discounts.manual > 0 && (
@@ -611,6 +611,12 @@ export function ReportsView({ networks, canDeclare = false, title }) {
                     <span className="tabular-nums">{money(p.sum)}</span>
                   </li>
                 ))}
+                {report.discounts.customer > 0 && (
+                  <li className="flex items-center gap-4 px-4 py-3 text-sm">
+                    <span className="min-w-0 flex-1 truncate font-medium">Знижки покупців</span>
+                    <span className="font-medium tabular-nums">{money(report.discounts.customer)}</span>
+                  </li>
+                )}
                 {report.discounts.bonus > 0 && (
                   <li className="flex items-center gap-4 px-4 py-3 text-sm">
                     <span className="min-w-0 flex-1 truncate font-medium">Бонусами</span>

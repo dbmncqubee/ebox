@@ -120,7 +120,7 @@ const isProduction = (mode) => mode === 'production'
  *   registrars: [{ id, name, net, count }],
  *   sellers: [{ name, net, sales, count, returns, returnsCount, average }],  // хто провів чеки (людина), за виручкою
  *   (products: ще productId і profit — прибуток позиції, null — немає ціни закупівлі)
- *   discounts: { manual, bonus, sellers: [{ name, sum, count }] },  // знижки продажів: на касі (за продавцями) і бонусами
+ *   discounts: { manual, customer, bonus, sellers: [{ name, sum, count }] },  // знижки: на касі (за продавцями), покупцям, бонусами
  * }
  */
 export function buildReport(events, range, { fiscalOnly = true, registrarName = (id) => id, costOf = () => null } = {}) {
@@ -143,7 +143,7 @@ export function buildReport(events, range, { fiscalOnly = true, registrarName = 
   const products = new Map()
   const taxLists = []
   const byRegistrar = new Map()
-  const discounts = { manual: 0, bonus: 0 }
+  const discounts = { manual: 0, customer: 0, bonus: 0 }
   const bySeller = new Map()
   const sellers = new Map()
   let vatPayer = false
@@ -160,9 +160,13 @@ export function buildReport(events, range, { fiscalOnly = true, registrarName = 
       totals.sales += r.total
       totals.salesCount += 1
       totals.discount += r.discount ?? 0
-      const manual = r.manualDiscount ?? 0
+      // manualDiscount — усі знижки позицій; з них customerDiscount — знижка покупця, решта — касира
+      const all = r.manualDiscount ?? 0
+      const customer = r.customerDiscount ?? 0
+      const manual = all - customer
       discounts.manual += manual
-      discounts.bonus += (r.discount ?? 0) - manual
+      discounts.customer += customer
+      discounts.bonus += (r.discount ?? 0) - all
       if (manual > 0) {
         const name = r.sellerName || r.cashierName || '—'
         const seller = bySeller.get(name) ?? { name, sum: 0, count: 0 }
@@ -303,6 +307,7 @@ export function buildReport(events, range, { fiscalOnly = true, registrarName = 
     registrars: [...byRegistrar.values()].map((r) => ({ ...r, net: round2(r.net) })).sort((a, b) => b.net - a.net),
     discounts: {
       manual: round2(discounts.manual),
+      customer: round2(discounts.customer),
       bonus: round2(discounts.bonus),
       sellers: [...bySeller.values()].map((p) => ({ ...p, sum: round2(p.sum) })).sort((a, b) => b.sum - a.sum),
     },

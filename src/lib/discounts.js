@@ -232,6 +232,17 @@ export function lineCap({ network, product, price, quantity, cost = null, member
   return { cap, gross, blocked: cap > 0 ? '' : gross > 0 ? 'Знижку не можна: нижче ціни закупівлі' : '' }
 }
 
+/**
+ * ЗНИЖКА ПОКУПЦЯ (lib/customers: customer.discount, %): діє сама на кожну позицію, щойно в кошику покупець, і НЕ
+ * обмежується правилами товару / групи / мережі, особистим максимумом чи «не нижче закупівлі» (рішення власника
+ * 2026-11-18: може бути більшою за правила магазину). Знижка касира — понад неї, лише в межах, що лишились (cap − частка покупця).
+ * → ₴ на всю позицію (копійки вниз).
+ */
+export function customerPart(gross, pct) {
+  if (!(pct > 0) || !(gross > 0)) return 0
+  return Math.min(round2(gross), floorCents((gross * Math.min(100, pct)) / 100))
+}
+
 /** Знижка, введена касиром ({ type: 'percent' | 'amount', value }), → ₴ від бази. */
 export function discountAmount(entry, base) {
   if (!entry || !(Number(entry.value) > 0) || !(base > 0)) return 0

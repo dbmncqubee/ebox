@@ -21,8 +21,8 @@
 import { getCurrentUser, thisDevice, subscribe as subscribeAuth } from '@/lib/auth'
 import { cashApi, isServerShift } from '@/lib/cash'
 import { bonusFor, bonusProgramOf } from '@/lib/bonuses'
-import { groupsOf, lineCap, memberLimitOf } from '@/lib/discounts'
-import { changeBonus, customerName, getCustomer } from '@/lib/customers'
+import { customerPart, groupsOf, lineCap, memberLimitOf } from '@/lib/discounts'
+import { changeBonus, customerDiscountOf, customerName, getCustomer } from '@/lib/customers'
 import { releaseKepMaterial } from '@/lib/kep'
 import { canSellAt, getNetworksSnapshot, hasRule, subscribe as subscribeNetworks } from '@/lib/networks'
 import { applyReturn, applySale, getProductsSnapshot } from '@/lib/products'
@@ -437,19 +437,19 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   const subtotal = round(lines.reduce((acc, l) => acc + l.price * l.quantity, 0))
   const network = getNetworksSnapshot().find((n) => n.id === networkId)
 
-  // знижки на касі (позиції): право, межі товару / групи / мережі, особистий максимум
-  const manual = checkLineDiscounts(network, storeId, lines)
+  // покупець: його знижка (сама, понад правила магазину) і бонуси в оплату (знижка)
+  const customer = customerId ? getCustomer(customerId) : null
+  if (customerId && (!customer || customer.networkId !== networkId)) {
+    throw new ShiftError('Покупця не знайдено', { code: 'NO_CUSTOMER' })
+  }
+
+  // знижки на касі (позиції): знижка покупця + знижка касира (право, межі товару / групи / мережі, особистий максимум)
+  const { sum: manual, buyer: buyerDiscount } = checkLineDiscounts(network, storeId, lines, customerDiscountOf(customer))
   lines = lines.map((l) => {
     const d = round(Number(l.discount) || 0)
     const { discount: _d, ...rest } = l
     return d > 0 ? { ...rest, discount: d } : rest
   })
-
-  // покупець: бонуси в оплату (знижка)
-  const customer = customerId ? getCustomer(customerId) : null
-  if (customerId && (!customer || customer.networkId !== networkId)) {
-    throw new ShiftError('Покупця не знайдено', { code: 'NO_CUSTOMER' })
-  }
   const spent = round(Number(bonusPay) || 0)
   if (spent < 0) throw new ShiftError('Неправильна кількість бонусів', { code: 'BAD_BONUS' })
   if (spent > 0 && !customer) throw new ShiftError('Списати бонуси може лише покупець', { code: 'BAD_BONUS' })
@@ -519,7 +519,9 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   if (spent > 0 || manual > 0) {
     receipt.subtotal = subtotal
     receipt.discount = round(manual + spent)
+    // manualDiscount — усі знижки позицій (покупця й касира); customerDiscount — з них знижка покупця
     if (manual > 0) receipt.manualDiscount = manual
+    if (buyerDiscount > 0) receipt.customerDiscount = buyerDiscount
   }
   const bonusDelta = customer ? round(accrued - spent) : 0
   if (customer) {
@@ -541,31 +543,37 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
 }
 
 /**
- * Знижки позицій від каси: не від’ємні, не більші за суму позиції; є — потрібне правило «Давати знижку»
- * і не більше дозволеного (lib/discounts lineCap). → разом знижок, ₴.
+ * Знижки позицій від каси: не від’ємні, не більші за суму позиції. Спершу — знижка покупця (buyerPct, %; без правил і
+ * меж — lib/discounts customerPart), понад неї — знижка касира: потрібне правило «Давати знижку» і не більше дозволеного
+ * (lineCap мінус частка покупця). → { sum: усі знижки, buyer: з них знижка покупця }, ₴.
  */
-function checkLineDiscounts(network, storeId, lines) {
+function checkLineDiscounts(network, storeId, lines, buyerPct = 0) {
   const round = (value) => Math.round(value * 100) / 100
   const groups = groupsOf(network)
   const products = new Map(getProductsSnapshot().map((p) => [p.id, p]))
   const memberLimit = memberLimitOf(network, storeId)
   let sum = 0
+  let buyerSum = 0
   for (const line of lines) {
     const d = round(Number(line.discount) || 0)
     if (d === 0) continue
     const gross = round(line.price * line.quantity)
     if (!(d > 0) || d > gross) throw new ShiftError(`Неправильна знижка на «${line.name}»`, { code: 'BAD_DISCOUNT' })
+    const buyer = Math.min(d, customerPart(gross, buyerPct))
+    buyerSum += buyer
+    sum += d
+    // лише знижка покупця — без правил і меж
+    if (d - buyer < 0.005) continue
     if (!hasRule(network.id, storeId, 'discount')) throw new ShiftError('Немає правила «Давати знижку»', { code: 'FORBIDDEN' })
     const product = products.get(line.productId) ?? { id: line.productId }
     // ціна закупівлі — лише гривнева (валютна без курсу тут невідома: не обмежуємо)
     const cost = product.purchaseCurrency && product.purchaseCurrency !== 'UAH' ? null : Number(product.purchasePrice) > 0 ? Number(product.purchasePrice) : null
     const { cap, blocked } = lineCap({ network, product, price: line.price, quantity: line.quantity, cost, memberLimit, groups })
-    if (d > cap + 0.001) {
+    if (d - buyer > Math.max(0, cap - buyer) + 0.001) {
       throw new ShiftError(blocked ? `«${line.name}»: ${blocked.charAt(0).toLowerCase()}${blocked.slice(1)}` : `Знижка на «${line.name}» більша за дозволену (до ${cap.toFixed(2).replace('.', ',')} ₴)`, { code: 'DISCOUNT_LIMIT' })
     }
-    sum += d
   }
-  return round(sum)
+  return { sum: round(sum), buyer: round(buyerSum) }
 }
 
 /** Дані термінала мають ту саму суму, що й «Карткою» в чеку (інакше чек не проводимо). */

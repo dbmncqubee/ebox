@@ -37,7 +37,7 @@ import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { CustomerField, formatBonus, useCartCustomer } from '@/components/store/customer-field'
 import { useCart, useCartDesks } from '@/hooks/use-cart'
 import { clearCart, setActiveDesk, setCartCustomer, setCartDiscount, setCartLines } from '@/lib/carts'
-import { allocateDiscounts, groupsOf, groupTree, lineCap, memberLimitOf, withDescendants } from '@/lib/discounts'
+import { allocateDiscounts, customerPart, groupsOf, groupTree, lineCap, memberLimitOf, withDescendants } from '@/lib/discounts'
 import { DiscountDialog } from '@/components/store/discount-dialog'
 import { ReceiptDialog } from '@/components/store/receipt-dialog'
 import { ShiftBar } from '@/components/store/shift-bar'
@@ -60,7 +60,8 @@ import {
   toUah,
 } from '@/lib/currencies'
 import { bonusFor, bonusProgramOf } from '@/lib/bonuses'
-import { createCustomer } from '@/lib/customers'
+import { createCustomer, customerDiscountOf, findCustomer, phoneDigits } from '@/lib/customers'
+import { useCustomers } from '@/hooks/use-customers'
 import { can, canSellIn } from '@/lib/networks'
 import { matchesProduct } from '@/lib/product-search'
 import { playScanSignal } from '@/lib/scan-sound'
@@ -148,6 +149,7 @@ export function SalePage() {
 
   const cash = useCashStatus(network?.id, store?.id, shifts)
   const serverOnline = useServerOnline(cash)
+  const customers = useCustomers()
   if (!network || !store) return <NotFound title="Магазин не знайдено" />
   // продавати можуть власник і учасники з позначкою «Каса» в цьому магазині
   if (!canSellIn(network, store.id)) return <Navigate to={storePath(network.id, store.id)} replace />
@@ -186,21 +188,28 @@ export function SalePage() {
       ? toUah(n, resolveRate(currencies, product.purchaseCurrency, rates))
       : n
   }
+  // знижка покупця (його номер у кошику): сама на всі позиції, понад правила магазину (lib/discounts customerPart)
+  const cartBuyer = can(network, store.id, 'customersView') ? findCustomer(customers, network.id, phoneDigits(customerDraft?.phone)) : null
+  const buyerPct = customerDiscountOf(cartBuyer)
   const rawLines = cart
     .map((line) => {
       const product = products.find((p) => p.id === line.productId)
       if (!product) return null
       const price = priceUah(product)
       const limit = lineCap({ network, product, price: price ?? 0, quantity: line.quantity, cost: costUah(product), memberLimit, groups })
-      return { ...line, product, price, entry: line.discount ?? null, gross: limit.gross, cap: canDiscount && price != null ? limit.cap : 0, blocked: limit.blocked }
+      const buyer = price != null ? customerPart(limit.gross, buyerPct) : 0
+      // знижка касира — лише в межах, що лишились після знижки покупця
+      const cap = canDiscount && price != null ? Math.max(0, Math.round((limit.cap - buyer) * 100) / 100) : 0
+      return { ...line, product, price, entry: line.discount ?? null, gross: limit.gross, buyer, cap, blocked: limit.blocked }
     })
     .filter(Boolean)
-  const discountItems = rawLines.map((l) => ({ gross: l.gross, cap: l.cap, discount: l.entry }))
+  const discountItems = rawLines.map((l) => ({ gross: Math.round((l.gross - l.buyer) * 100) / 100, cap: l.cap, discount: l.entry }))
   const alloc = allocateDiscounts(discountItems, cartState.discount)
-  // discount — уся знижка позиції (своя + її частка знижки на чек), ₴
-  const lines = rawLines.map((l, i) => ({ ...l, discount: alloc.lines[i].total, own: alloc.lines[i].own }))
+  // discount — уся знижка позиції (покупця + своя + її частка знижки на чек), ₴
+  const lines = rawLines.map((l, i) => ({ ...l, discount: Math.round((l.buyer + alloc.lines[i].total) * 100) / 100, own: alloc.lines[i].own }))
   const total = Math.round(lines.reduce((acc, l) => acc + (l.price ?? 0) * l.quantity, 0) * 100) / 100
-  const discountTotal = alloc.manual
+  const buyerTotal = Math.round(rawLines.reduce((acc, l) => acc + l.buyer, 0) * 100) / 100
+  const discountTotal = Math.round((alloc.manual + buyerTotal) * 100) / 100
   const count = lines.reduce((acc, l) => acc + l.quantity, 0)
   const setLineDiscount = (productId, entry) =>
     setCart((prev) =>
@@ -298,6 +307,8 @@ export function SalePage() {
       lines={lines}
       total={total}
       discount={discountTotal}
+      buyerDiscount={buyerTotal}
+      buyerPct={buyerPct}
       receiptDiscount={cartState.discount}
       // знижка на чек: є право і хоч одна позиція, де ще можна (або вже задано — щоб прибрати)
       onReceiptDiscount={canDiscount && (alloc.room > 0 || cartState.discount) ? () => setDiscountFor('receipt') : null}
@@ -958,7 +969,7 @@ const PAY_METHODS = [
  * після схвалення банку, з даними оплати. Термінал схвалив, а чек не провівся — оплата пам’ятається (paidCard):
  * повторне «Провести чек» карткою вдруге не списує; можна й «Повернути гроші на картку».
  */
-function CartFooter({ network, store, lines, total, discount = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, costOf: costUah = () => null }) {
+function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, costOf: costUah = () => null }) {
   const cartCustomer = useCartCustomer(network, customerDraft)
   const shifts = useShifts()
   const { currentUser } = useAuth()
@@ -1157,7 +1168,14 @@ function CartFooter({ network, store, lines, total, discount = 0, receiptDiscoun
       </div>
 
       {/* Знижка: «Знижка на чек» (посилання; право «Давати знижку») → сума всіх знижок кошика праворуч */}
-      {(discount > 0 || (onReceiptDiscount && canChoose)) && (
+      {/* знижка покупця (його номер у кошику) — сама, окремим рядком */}
+      {buyerDiscount > 0 && (
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-sm text-muted-foreground">Знижка покупця · {String(buyerPct).replace('.', ',')}%</span>
+          <span className="text-sm font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">−{formatUah(buyerDiscount)}</span>
+        </div>
+      )}
+      {(discount - buyerDiscount > 0.001 || (onReceiptDiscount && canChoose)) && (
         <div className="flex items-center justify-between gap-4">
           {onReceiptDiscount && canChoose ? (
             <Button variant="link" type="button" aria-haspopup="dialog" onClick={onReceiptDiscount}>
@@ -1168,8 +1186,8 @@ function CartFooter({ network, store, lines, total, discount = 0, receiptDiscoun
           ) : (
             <span className="text-sm text-muted-foreground">Знижка</span>
           )}
-          {discount > 0 && (
-            <span className="text-sm font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">−{formatUah(discount)}</span>
+          {discount - buyerDiscount > 0.001 && (
+            <span className="text-sm font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">−{formatUah(Math.round((discount - buyerDiscount) * 100) / 100)}</span>
           )}
         </div>
       )}

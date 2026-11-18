@@ -1,16 +1,16 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { ChevronDown, Download, FileDown, FileSpreadsheet, Gift, Loader2, Pencil, Upload, UserPlus, Users } from 'lucide-react'
+import { ChevronDown, Download, FileDown, FileSpreadsheet, Loader2, Pencil, Upload, UserPlus, Users } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { EmptyTableRow } from '@/components/empty-state'
+import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { FormField } from '@/components/form-field'
 import { ListBox } from '@/components/list-box'
 import { PageHeader } from '@/components/page'
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { PhoneInput } from '@/components/phone-input'
 import { Pill, PillRow } from '@/components/pill'
-import { Segmented } from '@/components/segmented'
 import { formatBonus } from '@/components/store/customer-field'
 import { dateFormat, timeFormat } from '@/components/store/receipt-details'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
@@ -27,7 +27,7 @@ import { useCustomers } from '@/hooks/use-customers'
 import { useNetworks } from '@/hooks/use-networks'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { formatUah } from '@/lib/currencies'
-import { addCustomer, adjustBonus, canEditCustomers, customerName, deleteCustomer, importCustomers, phoneLabel, updateCustomer } from '@/lib/customers'
+import { addCustomer, canEditCustomers, customerDiscountOf, customerName, deleteCustomer, importCustomers, phoneLabel, updateCustomer } from '@/lib/customers'
 import { customerTitle, exportCustomersTemplate, exportCustomersXlsx, parseCustomersFile } from '@/lib/customers-excel'
 import { can } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
@@ -35,12 +35,14 @@ import { smartMatch } from '@/lib/smart-search'
 import { cn } from '@/lib/utils'
 
 const ALL = 'all'
+const pctText = (v) => String(v).replace('.', ',')
 const DAY = 24 * 60 * 60 * 1000
 const PURCHASES_SHOWN = 20
 
 const FILTERS = [
   { value: 'all', label: 'Усі' },
   { value: 'bonus', label: 'З бонусами' },
+  { value: 'discount', label: 'Зі знижкою' },
   { value: 'sleeping', label: 'Не купували 60 днів' },
   { value: 'never', label: 'Без покупок' },
 ]
@@ -80,10 +82,11 @@ function usePurchases() {
 /**
  * «Покупці» (пункт лівої панелі під «Звіти»): покупці мереж, їхні бонуси й покупки.
  * Рядок інструментів: пошук (ім’я, телефон, примітка) → мережа (якщо їх кілька) → «Excel» → «Додати покупця».
- * «Пігулки»: Усі · З бонусами · Не купували 60 днів · Без покупок.
- * Таблиця: Покупець · Телефон · Бонуси · Покупок · Сума покупок · Остання покупка (нові зверху).
- * Рядок відкриває праву панель: бонуси й покупки → дані → останні покупки; знизу «Видалити» · «Бонуси» · «Змінити».
- * Змінювати — власник і правило магазину «Змінювати й видаляти покупців, вручну змінювати бонуси».
+ * «Пігулки»: Усі · З бонусами · Зі знижкою · Не купували 60 днів · Без покупок.
+ * Таблиця: Покупець · Телефон · Знижка · Бонуси · Покупок · Сума покупок · Остання покупка (нові зверху).
+ * Рядок відкриває праву панель: бонуси й покупки → дані (зокрема «Знижка покупця») → останні покупки; знизу «Видалити» · «Змінити».
+ * Бонуси вручну НЕ змінюються (рішення власника 2026-11-18) — лише продажі й повернення.
+ * Змінювати (і задавати знижку покупця) — власник і правило магазину «Змінювати й видаляти покупців, задавати їм знижку».
  */
 export function CustomersPage() {
   const networks = useNetworks()
@@ -94,7 +97,7 @@ export function CustomersPage() {
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(null)
-  const [dialog, setDialog] = useState(null) // { kind: 'edit' | 'add' | 'bonus' | 'import', ... }
+  const [dialog, setDialog] = useState(null) // { kind: 'edit' | 'add' | 'import', ... }
   const [busy, setBusy] = useState(false)
   const fileRef = useRef(null)
 
@@ -117,6 +120,7 @@ export function CustomersPage() {
   const trimmed = query.trim()
   const shown = list.filter((c) => {
     if (filter === 'bonus' && !(c.bonus > 0)) return false
+    if (filter === 'discount' && !customerDiscountOf(c)) return false
     if (filter === 'sleeping' && !(c.stats.last && now - Date.parse(c.stats.last) > 60 * DAY)) return false
     if (filter === 'never' && c.stats.count > 0) return false
     return !trimmed || smartMatch(trimmed, [customerName(c), c.phone, phoneLabel(c.phone), c.note])
@@ -181,7 +185,6 @@ export function CustomersPage() {
                   onDelete={() => deleteCustomer(selected.id)}
                   onDeleted={() => setSelectedId(null)}
                 />
-                <PanelIconButton label="Бонуси" icon={Gift} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'bonus', customer: selected })} />
                 <PanelIconButton label="Змінити" icon={Pencil} variant="default" aria-haspopup="dialog" onClick={() => setDialog({ kind: 'edit', customer: selected })} />
               </div>
             )
@@ -267,6 +270,7 @@ export function CustomersPage() {
             <TableRow>
               <TableHead>Покупець</TableHead>
               <TableHead className="@max-[34rem]:hidden">Телефон</TableHead>
+              <TableHead className="text-right @max-[30rem]:hidden">Знижка</TableHead>
               <TableHead className="text-right">Бонуси</TableHead>
               <TableHead className="text-right @max-[40rem]:hidden">Покупок</TableHead>
               <TableHead className="text-right @max-[48rem]:hidden">Сума покупок</TableHead>
@@ -275,7 +279,7 @@ export function CustomersPage() {
           </TableHeader>
           <TableBody>
             {shown.length === 0 ? (
-              <EmptyTableRow colSpan={6} icon={Users} title={list.length === 0 ? 'Покупців поки немає' : 'Нічого не знайдено'}>
+              <EmptyTableRow colSpan={7} icon={Users} title={list.length === 0 ? 'Покупців поки немає' : 'Нічого не знайдено'}>
                 {list.length === 0 && target && (
                   <Button type="button" variant="secondary" onClick={() => fileRef.current?.click()}>
                     <Upload aria-hidden="true" />
@@ -302,6 +306,7 @@ export function CustomersPage() {
                     </span>
                   </TableCell>
                   <TableCell className="tabular-nums @max-[34rem]:hidden">{phoneLabel(c.phone)}</TableCell>
+                  <TableCell className="text-right tabular-nums @max-[30rem]:hidden">{customerDiscountOf(c) ? `${pctText(customerDiscountOf(c))}%` : '—'}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatBonus(c.bonus)}</TableCell>
                   <TableCell className="text-right tabular-nums @max-[40rem]:hidden">{c.stats.count || '—'}</TableCell>
                   <TableCell className="text-right tabular-nums @max-[48rem]:hidden">{c.stats.count ? formatUah(c.stats.sum) : '—'}</TableCell>
@@ -320,7 +325,6 @@ export function CustomersPage() {
         onOpenChange={(open) => !open && setDialog(null)}
         onSaved={(c) => setSelectedId(c.id)}
       />
-      <BonusDialog open={dialog?.kind === 'bonus'} customer={dialog?.customer} onOpenChange={(open) => !open && setDialog(null)} />
       <ImportDialog data={dialog?.kind === 'import' ? dialog : null} onOpenChange={(open) => !open && setDialog(null)} />
     </StoreLayout>
   )
@@ -367,16 +371,8 @@ function CustomerDetails({ customer, network, networks }) {
             <dd className="break-words">{customer.note}</dd>
           </>
         )}
-        {customer.adjust && (
-          <>
-            <dt className="text-muted-foreground">Бонуси вручну</dt>
-            <dd>
-              {customer.adjust.amount > 0 ? '+' : '−'}
-              {formatBonus(Math.abs(customer.adjust.amount))} · {customer.adjust.byName}, {dateFormat.format(new Date(customer.adjust.at))}
-              {customer.adjust.note ? ` (${customer.adjust.note})` : ''}
-            </dd>
-          </>
-        )}
+        <dt className="text-muted-foreground">Знижка покупця</dt>
+        <dd className="tabular-nums">{customerDiscountOf(customer) ? `${pctText(customerDiscountOf(customer))}% на всі товари` : 'немає'}</dd>
       </dl>
       {stats.receipts.length > 0 && (
         <section className="flex flex-col gap-2">
@@ -410,13 +406,13 @@ function CustomerDetails({ customer, network, networks }) {
 /** Вікно «Новий покупець» / «Зміна покупця»: телефон → ім’я і прізвище → примітка. */
 function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
   const id = useId()
-  const [form, setForm] = useState({ phone: '', firstName: '', lastName: '', note: '' })
+  const [form, setForm] = useState({ phone: '', firstName: '', lastName: '', note: '', discount: '' })
   const [errors, setErrors] = useState({})
   const [wasOpen, setWasOpen] = useState(false)
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      setForm({ phone: customer?.phone ?? '', firstName: customer?.firstName ?? '', lastName: customer?.lastName ?? '', note: customer?.note ?? '' })
+      setForm({ phone: customer?.phone ?? '', firstName: customer?.firstName ?? '', lastName: customer?.lastName ?? '', note: customer?.note ?? '', discount: customerDiscountOf(customer) ? pctText(customerDiscountOf(customer)) : '' })
       setErrors({})
     }
   }
@@ -459,8 +455,22 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
               {(p) => <Input {...p} value={form.lastName} onChange={set('lastName')} autoComplete="off" />}
             </FormField>
           </div>
+          <FormField
+            id={`${id}-discount`}
+            label="Знижка покупця"
+            optional
+            error={errors.discount}
+            description="На всі товари, щойно касир введе номер покупця. Може бути більшою за обмеження знижок магазину."
+          >
+            {(p) => (
+              <AddonField>
+                <AddonInput {...p} inputMode="decimal" value={form.discount} onChange={(e) => setForm((f) => ({ ...f, discount: e.target.value.replace(/[^\d.,]/g, '') }))} autoComplete="off" placeholder="0" />
+                <AddonText>%</AddonText>
+              </AddonField>
+            )}
+          </FormField>
           <FormField id={`${id}-note`} label="Примітка" optional>
-            {(p) => <Input {...p} value={form.note} onChange={set('note')} autoComplete="off" placeholder="Напр. постійна покупниця, знижка 5%" />}
+            {(p) => <Input {...p} value={form.note} onChange={set('note')} autoComplete="off" placeholder="Напр. постійна покупниця" />}
           </FormField>
           {errors.root && (
             <p role="alert" className="text-sm text-destructive">
@@ -471,76 +481,6 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
         <DialogFooter>
           <Button type="submit" form={`${id}-form`}>
             {customer ? 'Зберегти' : 'Додати'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-/** Вікно «Бонуси покупця»: «Нарахувати / Списати» → кількість → за що → новий залишок. */
-function BonusDialog({ open, customer, onOpenChange }) {
-  const id = useId()
-  const [mode, setMode] = useState('add')
-  const [amount, setAmount] = useState('')
-  const [note, setNote] = useState('')
-  const [error, setError] = useState('')
-  const [wasOpen, setWasOpen] = useState(false)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    if (open) {
-      setMode('add')
-      setAmount('')
-      setNote('')
-      setError('')
-    }
-  }
-  const value = Number(String(amount).replace(',', '.')) || 0
-  const balance = Math.round(((customer?.bonus ?? 0) + (mode === 'add' ? value : -value)) * 100) / 100
-
-  const submit = (event) => {
-    event.preventDefault()
-    try {
-      adjustBonus(customer.id, mode === 'add' ? value : -value, note)
-      showNotice({ title: 'Бонуси змінено' })
-      onOpenChange(false)
-    } catch (err) {
-      setError(err.message)
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Бонуси покупця</DialogTitle>
-          <DialogDescription>{customer ? `${customerTitle(customer)}: зараз ${formatBonus(customer.bonus)}. Зміна буде в журналі дій.` : ''}</DialogDescription>
-        </DialogHeader>
-        <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-4">
-          <Segmented
-            label="Що зробити"
-            options={[
-              { value: 'add', label: 'Нарахувати' },
-              { value: 'spend', label: 'Списати' },
-            ]}
-            value={mode}
-            onChange={setMode}
-          />
-          <FormField id={`${id}-amount`} label="Скільки бонусів" error={error}>
-            {(p) => <Input {...p} inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ''))} autoComplete="off" />}
-          </FormField>
-          <FormField id={`${id}-note`} label="За що" optional>
-            {(p) => <Input {...p} value={note} onChange={(e) => setNote(e.target.value)} autoComplete="off" placeholder="Напр. день народження" />}
-          </FormField>
-          {value > 0 && (
-            <p className="text-sm text-muted-foreground tabular-nums">
-              Буде: <span className={cn('font-medium', balance < 0 ? 'text-destructive' : 'text-foreground')}>{formatBonus(balance)}</span>
-            </p>
-          )}
-        </form>
-        <DialogFooter>
-          <Button type="submit" form={`${id}-form`} disabled={!(value > 0)}>
-            {mode === 'add' ? 'Нарахувати' : 'Списати'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -587,8 +527,8 @@ function ImportDialog({ data, onOpenChange }) {
             </>
           ) : (
             <p>
-              Рядків із телефоном: <span className="font-medium tabular-nums">{rows.length}</span>. Нові покупці додадуться з бонусами з файлу, у тих, хто вже є, —
-              оновляться ім’я і примітка.
+              Рядків із телефоном: <span className="font-medium tabular-nums">{rows.length}</span>. Нові покупці додадуться, у тих, хто вже є, — оновляться ім’я, знижка
+              й примітка. Бонуси з файлу не беруться: їх дають лише покупки.
             </p>
           )}
         </div>
