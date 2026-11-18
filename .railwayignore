@@ -8,3 +8,6 @@ electron
 build
 .backup
 ux-plan
+# установник оновлення — ВИКЛАДАТИ (у .gitignore він виключений лише з git): /desktop/EBox-Setup-*.exe
+!updates/
+!updates/*.exe
