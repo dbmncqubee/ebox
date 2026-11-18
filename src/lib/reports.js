@@ -118,6 +118,8 @@ const isProduction = (mode) => mode === 'production'
  *   products: [{ key, name, sku, unit, quantity, sum }],   // продано мінус повернено, за сумою
  *   taxes: [{ key, letter, prc, name, exempt, turnover, sourceSum, sum }] | null,  // лише платник ПДВ
  *   registrars: [{ id, name, net, count }],
+ *   sellers: [{ name, net, sales, count, returns, returnsCount, average }],  // хто провів чеки (людина), за виручкою
+ *   (products: ще productId і profit — прибуток позиції, null — немає ціни закупівлі)
  *   discounts: { manual, bonus, sellers: [{ name, sum, count }] },  // знижки продажів: на касі (за продавцями) і бонусами
  * }
  */
@@ -143,6 +145,7 @@ export function buildReport(events, range, { fiscalOnly = true, registrarName = 
   const byRegistrar = new Map()
   const discounts = { manual: 0, bonus: 0 }
   const bySeller = new Map()
+  const sellers = new Map()
   let vatPayer = false
 
   for (const event of events) {
@@ -174,6 +177,19 @@ export function buildReport(events, range, { fiscalOnly = true, registrarName = 
     totals.cash += cash
     totals.card += card
 
+    // продавці: хто провів чек (людина), для старих чеків — касир зміни
+    const who = r.sellerName || r.cashierName || event.shift.cashierName || '—'
+    const seller = sellers.get(who) ?? { name: who, net: 0, sales: 0, count: 0, returns: 0, returnsCount: 0 }
+    seller.net += sign * r.total
+    if (sign > 0) {
+      seller.sales += r.total
+      seller.count += 1
+    } else {
+      seller.returns += r.total
+      seller.returnsCount += 1
+    }
+    sellers.set(who, seller)
+
     const bucket = bucketOf(event.at)
     if (bucket) {
       if (sign > 0) {
@@ -193,23 +209,25 @@ export function buildReport(events, range, { fiscalOnly = true, registrarName = 
     const nets = (r.lines ?? []).map((l) => (l.price ?? 0) * (l.quantity ?? 0) - (Number(l.discount) || 0))
     const netSum = nets.reduce((a, b) => a + b, 0)
     const k = netSum > 0 ? r.total / netSum : 0
-    ;(r.lines ?? []).forEach((l, i) => {
-      const cost = l.cost ?? costOf(l.productId)
-      if (cost == null) {
-        totals.profitKnown = false
-        return
-      }
-      totals.profit += sign * (nets[i] * k - cost * (l.quantity ?? 0))
-    })
-
-    for (const line of r.lines ?? []) {
+    ;(r.lines ?? []).forEach((line, i) => {
       const key = line.productId ?? `${line.sku ?? ''}|${line.name}`
-      const p = products.get(key) ?? { key, name: line.name, sku: line.sku || line.code || '', unit: UNITS[line.unit]?.short ?? '', quantity: 0, sum: 0 }
+      const p =
+        products.get(key) ??
+        { key, productId: line.productId ?? null, name: line.name, sku: line.sku || line.code || '', unit: UNITS[line.unit]?.short ?? '', quantity: 0, sum: 0, profit: 0, profitKnown: true }
       p.quantity += sign * (line.quantity ?? 0)
       // сума — зі знижкою позиції на касі
       p.sum += sign * ((line.price ?? 0) * (line.quantity ?? 0) - (Number(line.discount) || 0))
+      const cost = line.cost ?? costOf(line.productId)
+      if (cost == null) {
+        totals.profitKnown = false
+        p.profitKnown = false
+      } else {
+        const profit = sign * (nets[i] * k - cost * (line.quantity ?? 0))
+        totals.profit += profit
+        p.profit += profit
+      }
       products.set(key, p)
-    }
+    })
 
     if (r.vatPayer) {
       vatPayer = true
@@ -274,8 +292,11 @@ export function buildReport(events, range, { fiscalOnly = true, registrarName = 
     buckets,
     receipts: receipts.sort((a, b) => String(a.at).localeCompare(String(b.at))),
     zReports,
+    sellers: [...sellers.values()]
+      .map((s) => ({ ...s, net: round2(s.net), sales: round2(s.sales), returns: round2(s.returns), average: s.count ? round2(s.sales / s.count) : 0 }))
+      .sort((a, b) => b.net - a.net),
     products: [...products.values()]
-      .map((p) => ({ ...p, quantity: Math.round(p.quantity * 1000) / 1000, sum: round2(p.sum) }))
+      .map((p) => ({ ...p, quantity: Math.round(p.quantity * 1000) / 1000, sum: round2(p.sum), profit: p.profitKnown ? round2(p.profit) : null }))
       .filter((p) => p.quantity !== 0 || p.sum !== 0)
       .sort((a, b) => b.sum - a.sum),
     taxes: vatPayer ? sumTaxes(taxLists) : null,
@@ -286,4 +307,115 @@ export function buildReport(events, range, { fiscalOnly = true, registrarName = 
       sellers: [...bySeller.values()].map((p) => ({ ...p, sum: round2(p.sum) })).sort((a, b) => b.sum - a.sum),
     },
   }
+}
+
+/* ---------- ABC, групи, рух товару ---------- */
+
+/**
+ * ABC-аналіз товарів за виручкою: A — товари, що дають перші 80% виручки, B — наступні 15%, C — решта (і без виручки).
+ * products — report.products (за сумою від більшої). → Map(key → 'A' | 'B' | 'C')
+ */
+export function abcOf(products) {
+  const total = products.reduce((acc, p) => acc + Math.max(0, p.sum), 0)
+  const out = new Map()
+  let running = 0
+  for (const p of [...products].sort((a, b) => b.sum - a.sum)) {
+    const before = total > 0 ? running / total : 1
+    running += Math.max(0, p.sum)
+    out.set(p.key, p.sum <= 0 || total <= 0 ? 'C' : before < 0.8 ? 'A' : before < 0.95 ? 'B' : 'C')
+  }
+  return out
+}
+
+/**
+ * Продажі за групами товарів: products — report.products; groupOf(productId) → { id, name } | null (поточна група товару).
+ * → [{ id, name, quantity, sum, profit (null — не для всіх відома закупівля), count (товарів), share }] за сумою
+ */
+export function groupsReport(products, groupOf) {
+  const map = new Map()
+  let total = 0
+  for (const p of products) {
+    const g = (p.productId && groupOf(p.productId)) || { id: '', name: 'Без групи' }
+    const row = map.get(g.id) ?? { id: g.id, name: g.name, sum: 0, profit: 0, profitKnown: true, count: 0 }
+    row.sum += p.sum
+    if (p.profit == null) row.profitKnown = false
+    else row.profit += p.profit
+    row.count += 1
+    total += Math.max(0, p.sum)
+    map.set(g.id, row)
+  }
+  return [...map.values()]
+    .map((r) => ({ ...r, sum: round2(r.sum), profit: r.profitKnown ? round2(r.profit) : null, share: total > 0 ? Math.max(0, r.sum) / total : 0 }))
+    .sort((a, b) => b.sum - a.sum)
+}
+
+/**
+ * РУХ ТОВАРУ за період (оборотна відомість) у вибраних точках:
+ *   на початок → прихід (прибуткові накладні) → продано (чеки мінус повернення) → списано → інше (інвентаризація,
+ *   переміщення) → на кінець.
+ * Залишок на кінець = залишок ЗАРАЗ мінус рухи після кінця періоду; на початок = на кінець мінус рухи за період.
+ * products — товари мережі(мереж) з stock; locationIds — точки; events — storeEvents цих точок (чеки);
+ * docs — документи «Облік»; lineDelta(doc, line, locationId) — зміна залишку документом (lib/stock-docs).
+ * → [{ key, name, sku, unit, start, received, sold, written, other, end }] — лише товари з рухом або залишком
+ */
+export function stockMovement({ products, locationIds, events, docs, range, lineDelta }) {
+  const from = range.from.getTime()
+  const to = range.to.getTime()
+  const ids = new Set(locationIds)
+  const rows = new Map()
+  const rowOf = (productId) => {
+    if (!rows.has(productId)) rows.set(productId, { received: 0, sold: 0, written: 0, other: 0, after: 0 })
+    return rows.get(productId)
+  }
+  const add = (productId, at, field, delta) => {
+    if (!productId || !delta) return
+    const t = new Date(at).getTime()
+    if (!Number.isFinite(t) || t < from) {
+      // до початку — уже в «на початок», окремо не рахуємо (крім того, що після кінця)
+      if (t >= to) rowOf(productId).after += delta
+      return
+    }
+    const row = rowOf(productId)
+    if (t >= to) row.after += delta
+    else row[field] += delta
+  }
+  for (const e of events) {
+    if (e.type !== 'receipt' && e.type !== 'return') continue
+    if (!ids.has(e.shift.storeId)) continue
+    const sign = e.type === 'return' ? 1 : -1
+    for (const l of e.receipt.lines ?? []) add(l.productId, e.at, 'sold', sign * (Number(l.quantity) || 0))
+  }
+  for (const doc of docs) {
+    const places = doc.type === 'transfer' ? [doc.fromId, doc.toId] : [doc.storeId]
+    for (const loc of places) {
+      if (!ids.has(loc)) continue
+      if (doc.type !== 'transfer' && doc.status !== 'posted') continue
+      const at = doc.type === 'transfer' ? (loc === doc.fromId ? doc.sentAt : doc.receivedAt) : doc.postedAt
+      const field = doc.type === 'receipt' ? 'received' : doc.type === 'writeoff' ? 'written' : 'other'
+      for (const line of doc.lines ?? []) add(line.productId, at, field, lineDelta(doc, line, loc))
+    }
+  }
+  const r3 = (v) => Math.round(v * 1000) / 1000
+  const out = []
+  for (const p of products) {
+    const now = [...ids].reduce((acc, id) => acc + (Number(p.stock?.[id]) || 0), 0)
+    const m = rows.get(p.id) ?? { received: 0, sold: 0, written: 0, other: 0, after: 0 }
+    const end = r3(now - m.after)
+    const start = r3(end - m.received - m.sold - m.written - m.other)
+    if (!start && !end && !m.received && !m.sold && !m.written && !m.other) continue
+    out.push({
+      key: p.id,
+      name: p.name,
+      sku: p.sku || p.code || '',
+      unit: UNITS[p.unit]?.short ?? '',
+      start,
+      received: r3(m.received),
+      // продано — додатним числом (скільки пішло), written — так само
+      sold: r3(-m.sold),
+      written: r3(-m.written),
+      other: r3(m.other),
+      end,
+    })
+  }
+  return out.sort((a, b) => b.sold - a.sold || a.name.localeCompare(b.name, 'uk'))
 }

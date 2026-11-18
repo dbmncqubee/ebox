@@ -2,11 +2,14 @@
  * Покупці мережі (мок-сервіс): знаходимо за номером телефону в кошику, новий — створюється під
  * час оплати. Бонуси (lib/bonuses.js) накопичуються на покупці: 1 бонус = 1 ₴.
  *
- * Сховище: ebox.mock.customers — [{ id, networkId, phone, firstName, lastName, bonus, createdAt }].
+ * Сховище: ebox.mock.customers — [{ id, networkId, phone, firstName, lastName, bonus, createdAt, note?, adjust? }].
+ * adjust — остання РУЧНА зміна бонусів (сторінка «Покупці»): { id, amount, note, at, byName } — з неї сервер
+ * пише запис у журнал дій (server/journal.js).
  * phone — 10 цифр українського номера без «+38»: «0671234567».
  */
 import { getCurrentUser } from '@/lib/auth'
-import { hasRule } from '@/lib/networks'
+import { can, getNetworksSnapshot, hasRule } from '@/lib/networks'
+import { formatShortName } from '@/lib/user-name'
 
 const KEY = 'ebox.mock.customers'
 
@@ -144,4 +147,114 @@ export function changeBonus(customerId, delta) {
 
 export function getCustomer(customerId) {
   return readAll().find((c) => c.id === customerId) ?? null
+}
+
+/* ---------- сторінка «Покупці» ---------- */
+
+/** Чи може людина змінювати й видаляти покупців мережі та вручну змінювати бонуси (власник / правило в будь-якому магазині). */
+export function canEditCustomers(network) {
+  return Boolean(network?.access?.isOwner || network?.stores?.some((s) => can(network, s.id, 'customersEdit')))
+}
+
+const newCustomerId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
+
+function requireEdit(networkId) {
+  const network = getNetworksSnapshot().find((n) => n.id === networkId)
+  if (!getCurrentUser()) throw new CustomerError('Увійдіть в акаунт', { code: 'UNAUTHORIZED' })
+  if (!canEditCustomers(network)) throw new CustomerError('Немає правила «Змінювати й видаляти покупців»', { code: 'FORBIDDEN' })
+}
+
+function cleanFields(all, current, { phone, firstName, lastName, note }) {
+  const digits = phoneDigits(phone)
+  if (!isFullPhone(digits)) throw new CustomerError('Введіть номер телефону повністю', { code: 'BAD_PHONE', field: 'phone' })
+  const first = String(firstName ?? '').trim().slice(0, 60)
+  if (!first) throw new CustomerError('Введіть ім’я покупця', { code: 'NO_NAME', field: 'firstName' })
+  if (all.some((c) => c.id !== current?.id && c.networkId === current.networkId && c.phone === digits)) {
+    throw new CustomerError('Покупець із таким номером уже є', { code: 'EXISTS', field: 'phone' })
+  }
+  return { phone: digits, firstName: first, lastName: String(lastName ?? '').trim().slice(0, 60), note: String(note ?? '').trim().slice(0, 300) }
+}
+
+/** Новий покупець зі сторінки «Покупці» (правило «Змінювати й видаляти покупців»). */
+export function addCustomer(networkId, fields) {
+  requireEdit(networkId)
+  const all = readAll()
+  const clean = cleanFields(all, { networkId }, fields)
+  const customer = { id: newCustomerId(), networkId, ...clean, bonus: 0, createdAt: new Date().toISOString() }
+  writeAll([...all, customer])
+  return customer
+}
+
+/** Змінити ім’я, телефон, примітку. */
+export function updateCustomer(customerId, fields) {
+  const all = readAll()
+  const current = all.find((c) => c.id === customerId)
+  if (!current) throw new CustomerError('Покупця не знайдено', { code: 'NOT_FOUND' })
+  requireEdit(current.networkId)
+  const updated = { ...current, ...cleanFields(all, current, fields) }
+  writeAll(all.map((c) => (c.id === customerId ? updated : c)))
+  return updated
+}
+
+/** Вручну нарахувати (amount > 0) чи списати (amount < 0) бонуси; note — за що. Не менше нуля. */
+export function adjustBonus(customerId, amount, note = '') {
+  const all = readAll()
+  const current = all.find((c) => c.id === customerId)
+  if (!current) throw new CustomerError('Покупця не знайдено', { code: 'NOT_FOUND' })
+  requireEdit(current.networkId)
+  const value = Math.round(Number(String(amount).replace(',', '.')) * 100) / 100
+  if (!Number.isFinite(value) || value === 0) throw new CustomerError('Введіть кількість бонусів', { code: 'BAD_AMOUNT', field: 'amount' })
+  const balance = Math.round(((current.bonus ?? 0) + value) * 100) / 100
+  if (balance < 0) throw new CustomerError(`Можна списати не більше ${String(current.bonus ?? 0).replace('.', ',')}`, { code: 'BAD_AMOUNT', field: 'amount' })
+  const adjust = {
+    id: crypto.randomUUID?.() ?? String(Date.now()),
+    amount: value,
+    note: String(note ?? '').trim().slice(0, 120),
+    at: new Date().toISOString(),
+    byName: formatShortName(getCurrentUser()),
+  }
+  const updated = { ...current, bonus: balance, adjust }
+  writeAll(all.map((c) => (c.id === customerId ? updated : c)))
+  return updated
+}
+
+/** Видалити покупця (його чеки лишаються — з ім’ям і телефоном на момент продажу). */
+export function deleteCustomer(customerId) {
+  const all = readAll()
+  const current = all.find((c) => c.id === customerId)
+  if (!current) return
+  requireEdit(current.networkId)
+  writeAll(all.filter((c) => c.id !== customerId))
+}
+
+/**
+ * Імпорт із Excel: rows — [{ phone, firstName, lastName, bonus?, note? }]. Новий — за телефоном (з бонусами з файлу),
+ * існуючий — оновлюються ім’я й примітка (бонуси не чіпаємо: їх змінюють лише продажі й ручна зміна).
+ * → { added, updated, errors: [{ row, message }] }
+ */
+export function importCustomers(networkId, rows) {
+  requireEdit(networkId)
+  let all = readAll()
+  const errors = []
+  let added = 0
+  let updated = 0
+  rows.forEach((row, i) => {
+    try {
+      const existing = all.find((c) => c.networkId === networkId && c.phone === phoneDigits(row.phone))
+      if (existing) {
+        const next = { ...existing, ...cleanFields(all, existing, { ...existing, ...row, note: row.note ?? existing.note }) }
+        all = all.map((c) => (c.id === existing.id ? next : c))
+        updated++
+      } else {
+        const clean = cleanFields(all, { networkId }, row)
+        const bonus = Math.max(0, Math.round((Number(String(row.bonus ?? 0).replace(',', '.')) || 0) * 100) / 100)
+        all = [...all, { id: newCustomerId(), networkId, ...clean, bonus, createdAt: new Date().toISOString() }]
+        added++
+      }
+    } catch (err) {
+      errors.push({ row: row.row ?? i + 2, message: err.message })
+    }
+  })
+  if (added || updated) writeAll(all)
+  return { added, updated, errors }
 }

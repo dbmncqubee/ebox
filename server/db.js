@@ -149,6 +149,20 @@ CREATE TABLE IF NOT EXISTS photos (
 -- фото більше немає в жодному товарі (видалили товар / прибрали фото) — з цього часу; стирається через 7 днів
 ALTER TABLE photos ADD COLUMN IF NOT EXISTS unused_since timestamptz;
 CREATE INDEX IF NOT EXISTS records_product_photos ON records USING gin ((data->'photos')) WHERE collection = 'products';
+
+-- журнал дій мережі (server/journal.js): складає сервер зі змін, які зберігає; лише додається
+CREATE TABLE IF NOT EXISTS journal (
+  id         bigserial PRIMARY KEY,
+  network_id text NOT NULL,
+  store_id   text,
+  at         timestamptz NOT NULL DEFAULT now(),
+  user_id    text,
+  user_name  text,
+  kind       text NOT NULL,
+  text       text NOT NULL,
+  important  boolean NOT NULL DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS journal_network ON journal(network_id, id DESC);
 `
 
 export async function migrate() {

@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { matchPath, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
-import { Archive, BarChart3, Bell, Menu, Building2, Check, ChevronsUpDown, ClipboardList, House, LayoutGrid, Package, Plus, Receipt, Search, Settings, ShoppingCart, Store, Warehouse, Lock } from 'lucide-react'
+import { Archive, BarChart3, Bell, History, Users, Menu, Building2, Check, ChevronsUpDown, ClipboardList, House, LayoutGrid, Package, Plus, Receipt, Search, Settings, ShoppingCart, Store, Warehouse, Lock } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { SyncButton } from '@/components/app/sync-button'
@@ -20,8 +20,9 @@ import { useNetworks } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { can, canAny, soloOf } from '@/lib/networks'
 import { countAt } from '@/lib/notifications'
+import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
-import { archivePath, locationPath, locationProductsPath, locationStockPath, networkPath, networksPath, productsPath, receiptsPath, reportsPagePath, salePath, stockPath } from '@/lib/routes'
+import { archivePath, customersPath, journalPath, locationPath, locationProductsPath, locationStockPath, networkPath, networksPath, productsPath, receiptsPath, reportsPagePath, salePath, stockPath } from '@/lib/routes'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
 import { cn } from '@/lib/utils'
 import { lockDevice, useLock } from '@/lib/lock'
@@ -92,8 +93,13 @@ function useSections() {
   const { networks, pathname, network, place } = useNavContext()
   // працівник не має свого бізнесу — архіву (своїх точок) у нього немає
   const staffUser = isStaff(useAuth().currentUser)
+  // журнал дій: власник / правило мережі «Бачити журнал дій»; лічильник — нові важливі записи (lib/journal)
+  const journal = networks.some(canSeeJournal)
+  const journalUnread = useJournalUnread(journal)
   const top = [
     canSeeReports(networks) && { to: reportsPagePath(), label: 'Звіти', icon: BarChart3, top: true },
+    journal && { to: journalPath(), label: 'Журнал', icon: History, top: true, badge: journalUnread },
+    canSeeCustomers(networks) && { to: customersPath(), label: 'Покупці', icon: Users, top: true },
     !staffUser && { to: archivePath(), label: 'Архів', icon: Archive, top: true },
   ].filter(Boolean)
   if (network && place) {
@@ -147,6 +153,9 @@ function useSections() {
 /** Звіти бачить той, хто має правило «Звіти» хоча б в одному магазині. */
 const canSeeReports = (networks) => networks.some((n) => n.stores.some((s) => can(n, s.id, 'reportsView')))
 
+/** «Покупці» бачить власник і той, хто може шукати покупців хоча б в одному магазині. */
+const canSeeCustomers = (networks) => networks.some((n) => n.access?.isOwner || n.stores.some((s) => can(n, s.id, 'customersView')))
+
 const isCurrent = (pathname, item) => (item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`))
 
 /* ---------- панель розділів ---------- */
@@ -160,6 +169,7 @@ function SectionLink({ item, pathname, notes, onNavigate }) {
       <item.icon aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       {item.badgeAt && <CountBadge count={countAt(notes, item.badgeAt)} />}
+      {item.badge > 0 && <CountBadge count={item.badge} />}
     </>
   )
   return (
@@ -594,7 +604,7 @@ export function CompactPanel() {
       <div className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
         {items.map((item) => {
           const active = isCurrent(pathname, item)
-          const count = item.badgeAt ? countAt(notes, item.badgeAt) : 0
+          const count = item.badgeAt ? countAt(notes, item.badgeAt) : (item.badge ?? 0)
           const cls = cn(
             'relative flex h-15 w-18 shrink-0 flex-col items-center justify-center gap-1 rounded-card outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
             active ? 'bg-raised text-foreground' : 'text-muted-foreground hover:bg-raised/60 hover:text-foreground'
@@ -648,7 +658,7 @@ export function MobileTabBar() {
     <nav aria-label="Розділи" className="surface-host glass-panel fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col px-2 pt-1.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
       {items.map((item) => {
         const active = isCurrent(pathname, item)
-        const count = item.badgeAt ? countAt(notes, item.badgeAt) : 0
+        const count = item.badgeAt ? countAt(notes, item.badgeAt) : (item.badge ?? 0)
         return (
           <NavLink key={item.to} to={item.to} end={item.end} className={cn(tab, active ? 'text-primary' : 'text-muted-foreground')}>
             <item.icon className="size-5.5" aria-hidden="true" />

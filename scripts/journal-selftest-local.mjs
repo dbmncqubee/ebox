@@ -1,0 +1,123 @@
+/**
+ * Перевірка журналу дій на ЦЬОМУ комп’ютері (PGlite у пам’яті, Railway не зачіпається):
+ * товари (додав / ціна / видалив / багато за раз), облік, каса (повернення, знижка, видача, закрита зміна),
+ * покупці (ручні бонуси), учасники й правила; доступ — власник і правило «Бачити журнал дій».
+ * Запуск: node scripts/journal-selftest-local.mjs
+ */
+import { PGlite } from '@electric-sql/pglite'
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
+
+const PORT = 55438
+const db = await PGlite.create()
+const server = new PGLiteSocketServer({ db, port: PORT, host: '127.0.0.1', maxConnections: 30 })
+await server.start()
+process.env.DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${PORT}/postgres`
+
+const { migrate, pool } = await import('../server/db.js')
+const auth = await import('../server/auth.js')
+const sync = await import('../server/sync.js')
+const journal = await import('../server/journal.js')
+await migrate()
+
+let failed = 0
+const check = (name, ok, extra) => {
+  if (!ok) failed++
+  console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}${!ok && extra ? ` → ${JSON.stringify(extra)}` : ''}`)
+}
+
+const t = Date.now()
+const owner = (await auth.register({ lastName: 'Власник', firstName: 'Олег', email: `j${t}@t.test`, password: 'Test12345!' })).user
+const member = (await auth.register({ lastName: 'Продавець', firstName: 'Іра', email: `m${t}@t.test`, password: 'Test12345!' })).user
+const asOwner = { user: owner }
+const asMember = { user: member }
+const nid = 'n' + t
+let op = 0
+const id = () => `o${op++}`
+const put = (collection, rid, data) => ({ opId: id(), type: 'put', collection, id: rid, data: { networkId: nid, ...data, id: rid } })
+const del = (collection, rid) => ({ opId: id(), type: 'delete', collection, id: rid })
+const net = { id: nid, ownerId: owner.id, memberIds: [], name: 'Мережа', stores: [{ id: 's1', name: 'Магазин 1' }], warehouses: [] }
+const list = async (who, q = '') => (await journal.listJournal(who, new URL(`http://x/api/journal?${q}`))).entries
+const texts = async (q) => (await list(asOwner, q)).map((e) => e.text)
+
+await sync.push(asOwner, { ops: [{ opId: id(), type: 'put', collection: 'networks', id: nid, data: net }] })
+
+// товари
+await sync.push(asOwner, { ops: [put('products', 'p1', { name: 'Хліб', salePrice: 30, purchasePrice: 20 })] })
+await sync.push(asOwner, { ops: [put('products', 'p1', { name: 'Хліб', salePrice: 32, purchasePrice: 20, sku: 'X1' })] })
+let all = await texts()
+check('додав товар', all.includes('Додав товар «Хліб»'), all)
+check('ціна 30 → 32', all.some((x) => x.startsWith('Ціна «Хліб»: 30,00 ₴ → 32,00 ₴')), all)
+check('змінив артикул', all.includes('Змінив товар «Хліб»: артикул'), all)
+await sync.push(asOwner, { ops: [del('products', 'p1')] })
+const removed = (await list(asOwner)).find((e) => e.text === 'Видалив товар «Хліб»')
+check('видалив товар — важливе', removed?.important === true, removed)
+
+const many = Array.from({ length: 20 }, (_, i) => put('products', `m${i}`, { name: `Товар ${i}`, salePrice: 1 }))
+await sync.push(asOwner, { ops: many })
+all = await texts()
+check('20 товарів за раз — один запис', all.filter((x) => x.startsWith('Додав 20 товарів')).length === 1 && !all.includes('Додав товар «Товар 5»'), all.slice(0, 3))
+
+// облік
+const doc = { type: 'writeoff', storeId: 's1', number: 'СП-1', reason: 'брак', lines: [{ productId: 'm1', quantity: 2, price: 10 }] }
+await sync.push(asOwner, { ops: [put('stockDocs', 'd1', { ...doc, status: 'draft' })] })
+await sync.push(asOwner, { ops: [put('stockDocs', 'd1', { ...doc, status: 'posted', postedAt: new Date().toISOString() })] })
+const inv = { type: 'inventory', storeId: 's1', number: 'ІН-1', status: 'posted', lines: [{ productId: 'm1', quantity: 3, expected: 5, price: 10 }] }
+await sync.push(asOwner, { ops: [put('stockDocs', 'd2', inv)] })
+all = await texts('kind=stock')
+check('списання з причиною', all.includes('Списав СП-1: 1 позиція на 20,00 ₴ (брак)'), all)
+check('інвентаризація: нестача', all.some((x) => x.includes('нестача 2 од. на 20,00 ₴')), all)
+check('чернетка не пишеться', all.length === 2, all)
+
+// каса (зміна від пристрою — як від серверної каси, однаково)
+const shift = { id: 'sh1', storeId: 's1', cashierName: 'Іра П.', openedAt: new Date().toISOString(), receipts: [], service: [] }
+await sync.push(asOwner, { ops: [put('shifts', 'r1', shift)] })
+const sale = { id: 'c1', type: 'sale', number: 1, total: 90, subtotal: 100, discount: 10, manualDiscount: 10, createdAt: new Date().toISOString() }
+const plain = { id: 'c2', type: 'sale', number: 2, total: 50, createdAt: new Date().toISOString() }
+const ret = { id: 'c3', type: 'return', number: 3, total: 50, refundOf: { number: 2 }, createdAt: new Date().toISOString() }
+await sync.push(asOwner, { ops: [put('shifts', 'r1', { ...shift, receipts: [sale, plain, ret], service: [{ id: 'v1', type: 'out', amount: 40, at: new Date().toISOString() }] })] })
+await sync.writeServerRecords(
+  [
+    { collection: 'shiftsHistory', id: 'sh1', data: { ...shift, networkId: nid, receipts: [sale, plain, ret], closedAt: new Date().toISOString() } },
+    { collection: 'shifts', id: 'r1', data: null },
+  ],
+  owner.id
+)
+all = await texts('kind=sale')
+check('відкрив зміну', all.includes('Відкрив зміну (касир Іра П.)'), all)
+check('чек зі знижкою 10%', all.includes('Чек № 1 на 90,00 ₴ зі знижкою 10,00 ₴ (10%)'), all)
+check('звичайний чек не пишеться', !all.some((x) => x.includes('№ 2 на')), all)
+check('повернення', all.includes('Повернення № 3 на 50,00 ₴ (чек продажу № 2)'), all)
+check('видача з каси', all.includes('Службова видача з каси 40,00 ₴'), all)
+check('закрита зміна (серверна каса)', all.includes('Закрив зміну: виручка 90,00 ₴, чеків 2 (касир Іра П.)'), all)
+
+// покупці
+const cust = { phone: '0671234567', firstName: 'Анна', bonus: 0 }
+await sync.push(asOwner, { ops: [put('customers', 'cu1', cust)] })
+await sync.push(asOwner, { ops: [put('customers', 'cu1', { ...cust, bonus: 50, adjust: { id: 'a1', amount: 50, note: 'подарунок' } })] })
+all = await texts('kind=customers')
+check('ручні бонуси', all.includes('Бонуси «Анна»: +50 → 50 (подарунок)'), all)
+
+// учасник і правила
+await sync.push(asOwner, { ops: [{ opId: id(), type: 'put', collection: 'networks', id: nid, data: { ...net, memberIds: [member.id] } }] })
+check('учасник без правила журналу — немає доступу', await journal.listJournal(asMember, new URL(`http://x/api/journal?networkId=${nid}`)).then(() => false, (e) => e.status === 403))
+await sync.push(asOwner, {
+  ops: [{ opId: id(), type: 'put', collection: 'networks', id: nid, data: { ...net, memberIds: [member.id], memberPermissions: { [member.id]: { v: 2, network: { journal: true }, locations: {} } } } }],
+})
+all = await texts('kind=settings')
+check('додав учасника', all.includes('Додав учасника Продавець І.'), all)
+check('змінив правила', all.includes('Змінив правила: Продавець І.'), all)
+const seen = await list(asMember)
+check('з правилом «Бачити журнал дій» — бачить', seen.length > 5)
+check('хто зробив — ім’я', seen.every((e) => e.userName === 'Власник О.'), seen[0])
+
+// непрочитані важливі (не свої)
+const u = await journal.unreadJournal(asMember, new URL('http://x/api/journal/unread?after=0'))
+const own = await journal.unreadJournal(asOwner, new URL('http://x/api/journal/unread?after=0'))
+check('учаснику — нові важливі власника', u.count >= 6 && u.last > 0, u)
+check('власнику свої — не нові', own.count === 0, own)
+
+await pool.end()
+await server.stop()
+await db.close()
+console.log(failed ? `\n${failed} перевірок НЕ пройдено` : '\nУсі перевірки журналу пройдено')
+process.exit(failed ? 1 : 0)

@@ -49,6 +49,7 @@ export const LOCATION_RULE_GROUPS = [
     rules: [
       { key: 'customersView', label: 'Шукати покупця за телефоном і бачити його бонуси' },
       { key: 'customersCreate', label: 'Створювати нових покупців' },
+      { key: 'customersEdit', label: 'Змінювати й видаляти покупців, вручну змінювати бонуси' },
       { key: 'bonusSpend', label: 'Списувати бонуси' },
     ],
   },
@@ -107,7 +108,8 @@ export function viewOnlyRules(rules) {
   for (const [id, r] of Object.entries(rules.locations)) {
     locations[id] = Object.fromEntries(Object.entries(r).filter(([k]) => VIEW_RULES.has(k)))
   }
-  return { v: 2, network: {}, locations }
+  // журнал дій — лише перегляд, лишається
+  return { v: 2, network: rules.network?.journal ? { journal: true } : {}, locations }
 }
 
 /** Правила на всю мережу. */
@@ -120,6 +122,7 @@ export const NETWORK_RULES = [
   { key: 'bonuses', label: 'Бонусна програма' },
   { key: 'print', label: 'Шаблони етикеток і чеків' },
   { key: 'productGroups', label: 'Групи товарів і знижки' },
+  { key: 'journal', label: 'Бачити журнал дій' },
 ]
 
 /** Групи правил для точки цього виду. */

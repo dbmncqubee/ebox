@@ -1,12 +1,12 @@
 import { useId } from 'react'
-import { Gift, UserPlus, X } from 'lucide-react'
+import { Gift, UserPlus } from 'lucide-react'
 
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { PhoneInput } from '@/components/phone-input'
 import { useCustomers } from '@/hooks/use-customers'
-import { customerName, findCustomer, formatPhone, isFullPhone, phoneDigits, phoneLabel } from '@/lib/customers'
+import { customerName, findCustomer, isFullPhone, phoneDigits, phoneLabel } from '@/lib/customers'
 import { initials } from '@/lib/user-name'
-import { cn } from '@/lib/utils'
 
 const bonusFormat = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const formatBonus = (value) => bonusFormat.format(value ?? 0)
@@ -18,16 +18,6 @@ export function useCartCustomer(network, draft) {
   const full = isFullPhone(digits)
   const customer = full ? findCustomer(customers, network.id, digits) : null
   return { digits, full, customer, isNew: full && !customer }
-}
-
-/**
- * Цифри номера з того, що ввели після «+38»: вставили з кодом країни («+380…», «380…») — без нього;
- * номер в Україні після +38 завжди починається з 0 — першою набрали іншу цифру, 0 ставимо самі.
- */
-function parsePhone(text) {
-  let digits = phoneDigits(text)
-  if (digits && !digits.startsWith('0')) digits = `0${digits}`.slice(0, 10)
-  return digits
 }
 
 /**
@@ -48,48 +38,7 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
     <section aria-label="Покупець" className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${id}-phone`}>Номер телефону</Label>
-        {/* поле — рядок flex: «+38» і номер одним шрифтом і розміром, на одній лінії по центру висоти 40px */}
-        <div
-          className={cn(
-            'bg-control flex h-10 pointer-coarse:h-11 items-center rounded-lg transition-[box-shadow] focus-within:ring-2 focus-within:ring-ring',
-            disabled && 'pointer-events-none opacity-50'
-          )}
-        >
-          {/* «+38» — постійна частина поля перед курсором: набір починається з 0 */}
-          <span
-            aria-hidden="true"
-            className={cn(
-              'shrink-0 pr-1.5 pl-3 text-base leading-6 tabular-nums md:text-sm md:leading-5',
-              draft.phone && !disabled ? 'text-foreground' : 'text-muted-foreground'
-            )}
-          >
-            +38
-          </span>
-          <input
-            id={`${id}-phone`}
-            type="tel"
-            inputMode="tel"
-            autoComplete="off"
-            placeholder="067 123 45 67"
-            value={formatPhone(draft.phone)}
-            disabled={disabled}
-            onChange={(event) => onChange({ phone: parsePhone(event.target.value) })}
-            className={cn(
-              'h-full min-w-0 flex-1 bg-transparent p-0 text-base leading-6 tabular-nums outline-none placeholder:text-muted-foreground md:text-sm md:leading-5',
-              !draft.phone && 'pr-3'
-            )}
-          />
-          {draft.phone && !disabled && (
-            <button
-              type="button"
-              aria-label="Очистити номер"
-              onClick={() => onChange({ phone: '', firstName: '', lastName: '' })}
-              className="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <X className="size-4" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+        <PhoneInput id={`${id}-phone`} value={draft.phone} disabled={disabled} onChange={(phone) => onChange({ phone })} onClear={() => onChange({ phone: '', firstName: '', lastName: '' })} />
       </div>
 
       {full && customer && (

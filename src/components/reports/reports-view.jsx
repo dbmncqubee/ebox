@@ -24,7 +24,10 @@ import { printA4 } from '@/lib/printers'
 import { receiptPlace, unitOfStore } from '@/lib/prro'
 import { deleteReport, getReportsSnapshot, isFiledInDps, mergeCabinetDeclarations, setSubmission, subscribe as subscribeReports } from '@/lib/report-history'
 import { exportReportXlsx, reportHtml } from '@/lib/report-export'
-import { buildReport, fromInputDate, periodRange, previousRange, toInputDate } from '@/lib/reports'
+import { abcOf, buildReport, fromInputDate, groupsReport, periodRange, previousRange, stockMovement, toInputDate } from '@/lib/reports'
+import { groupPath, groupsOf } from '@/lib/discounts'
+import { lineDelta } from '@/lib/stock-docs'
+import { useStockDocs } from '@/hooks/use-stock-docs'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
 import { storeEvents } from '@/lib/shifts'
 import { cn } from '@/lib/utils'
@@ -160,6 +163,32 @@ export function ReportsView({ networks, canDeclare = false, title }) {
     return Math.round(sum * 100) / 100
   }, [places, allProducts])
 
+  // ABC за виручкою і продажі за групами товарів (поточна група товару)
+  const abc = useMemo(() => abcOf(report.products), [report.products])
+  const groups = useMemo(() => {
+    const byId = new Map(allProducts.map((p) => [p.id, p]))
+    const nets = new Map(networks.map((n) => [n.id, groupsOf(n)]))
+    if (![...nets.values()].some((g) => g.length)) return null
+    return groupsReport(report.products, (id) => {
+      const p = byId.get(id)
+      const list = p && nets.get(p.networkId)
+      return p?.groupId && list ? { id: `${p.networkId}:${p.groupId}`, name: groupPath(list, p.groupId) || 'Без групи' } : null
+    })
+  }, [report.products, allProducts, networks])
+  // рух товару за період у вибраних магазинах (оборотна відомість)
+  const docs = useStockDocs()
+  const movement = useMemo(() => {
+    const nets = new Set(places.map((p) => p.network.id))
+    return stockMovement({
+      products: allProducts.filter((p) => nets.has(p.networkId)),
+      locationIds: places.map((p) => p.store.id),
+      events,
+      docs,
+      range,
+      lineDelta,
+    })
+  }, [places, allProducts, events, docs, range])
+
   // історія — декларації (кожна один раз, хоч і лежить копією в кожній мережі ФОП)
   const seen = new Set()
   const reports = allReports
@@ -267,10 +296,10 @@ export function ReportsView({ networks, canDeclare = false, title }) {
     return {
       html: reportHtml(report, ctx),
       title: `Звіт · ${range.label}`,
-      report,
+      report: { ...report, movement },
       ctx,
     }
-  }, [selected, docOpen, places, report, range, fiscal])
+  }, [selected, docOpen, places, report, range, fiscal, movement])
 
   const run = async (what, job) => {
     setBusy(what)
@@ -592,17 +621,55 @@ export function ReportsView({ networks, canDeclare = false, title }) {
             </Card>
           )}
 
+          {!dpsView && report.sellers.length > 0 && (
+            <Card title="Продавці">
+              <ReportTable
+                head={['Продавець', 'Чеків', 'Виручка', 'Середній чек', 'Повернення']}
+                align={['left', 'right', 'right', 'right', 'right']}
+                rows={report.sellers.map((s) => [
+                  <span key="n" className="font-medium whitespace-normal">{s.name}</span>,
+                  String(s.count),
+                  money(s.net),
+                  money(s.average),
+                  s.returnsCount ? `${money(-s.returns)} · ${s.returnsCount}` : '—',
+                ])}
+              />
+            </Card>
+          )}
+
+          {!dpsView && groups && (
+            <Card title="Групи товарів">
+              <ReportTable
+                head={['Група', 'Товарів', 'Сума', 'Прибуток', 'Частка']}
+                align={['left', 'right', 'right', 'right', 'right']}
+                rows={groups.map((g) => [
+                  <span key="n" className="font-medium whitespace-normal">{g.name}</span>,
+                  String(g.count),
+                  money(g.sum),
+                  g.profit == null ? '—' : money(g.profit),
+                  `${String(Math.round(g.share * 1000) / 10).replace('.', ',')}%`,
+                ])}
+              />
+            </Card>
+          )}
+
           <Card title="Товари">
             <ReportTable
-              head={['Назва', 'Кількість', 'Сума']}
-              align={['left', 'right', 'right']}
+              head={['Назва', 'ABC', 'Кількість', 'Сума', 'Прибуток']}
+              align={['left', 'left', 'right', 'right', 'right']}
               rows={report.products.slice(0, 50).map((p) => [
                 <span key="n" className="flex min-w-0 flex-col gap-1">
                   <span className="font-medium whitespace-normal">{p.name}</span>
                   {p.sku && <span className="font-mono text-xs text-muted-foreground">{p.sku}</span>}
                 </span>,
+                <Hint key="abc" label={ABC_HINT[abc.get(p.key) ?? 'C']}>
+                  <Badge variant="secondary" className={ABC_TONE[abc.get(p.key) ?? 'C']}>
+                    {abc.get(p.key) ?? 'C'}
+                  </Badge>
+                </Hint>,
                 `${qty.format(p.quantity)} ${p.unit}`,
                 money(p.sum),
+                p.profit == null ? '—' : money(p.profit),
               ])}
               more={report.products.length > 50 ? `Ще ${report.products.length - 50} — у сформованому звіті (Excel)` : ''}
             />
@@ -645,6 +712,28 @@ export function ReportsView({ networks, canDeclare = false, title }) {
             </Card>
           )}
         </>
+      )}
+
+      {!dpsView && movement.length > 0 && (
+        <Card title="Рух товару">
+          <ReportTable
+            head={['Назва', 'На початок', 'Прихід', 'Продано', 'Списано', 'Інше', 'На кінець']}
+            align={['left', 'right', 'right', 'right', 'right', 'right', 'right']}
+            rows={movement.slice(0, 50).map((m) => [
+              <span key="n" className="flex min-w-0 flex-col gap-1">
+                <span className="font-medium whitespace-normal">{m.name}</span>
+                {m.sku && <span className="font-mono text-xs text-muted-foreground">{m.sku}</span>}
+              </span>,
+              qty.format(m.start),
+              m.received ? `+${qty.format(m.received)}` : '—',
+              m.sold ? qty.format(m.sold) : '—',
+              m.written ? qty.format(m.written) : '—',
+              m.other ? `${m.other > 0 ? '+' : '−'}${qty.format(Math.abs(m.other))}` : '—',
+              <span key="e" className="font-medium">{`${qty.format(m.end)} ${m.unit}`}</span>,
+            ])}
+            more={movement.length > 50 ? `Ще ${movement.length - 50} — у сформованому звіті (Excel)` : 'Інше — інвентаризація й переміщення між точками.'}
+          />
+        </Card>
       )}
 
       {canDeclare && (
@@ -993,6 +1082,10 @@ function ShareRow({ icon: Icon, label, value, total, className }) {
 }
 
 /** Таблиця звіту в рамці (шапка 40px, рядки від 40px — як усі таблиці). */
+/** ABC: A — перші 80% виручки, B — наступні 15%, C — решта. */
+const ABC_HINT = { A: 'A — дає основну виручку (перші 80%)', B: 'B — середня виручка (наступні 15%)', C: 'C — мала виручка (останні 5%)' }
+const ABC_TONE = { A: 'text-emerald-600 dark:text-emerald-400', B: '', C: 'text-muted-foreground' }
+
 function ReportTable({ head, align, rows, more }) {
   return (
     <div className="flex flex-col gap-2">

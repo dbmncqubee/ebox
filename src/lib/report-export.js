@@ -7,9 +7,12 @@
  *   «По днях» (або «По місяцях») — виручка за кожен день;
  *   «Z-звіти»    — реєстр Z-звітів із фіскальними номерами (для звірки з ДПС);
  *   «Чеки»       — усі чеки й повернення періоду;
- *   «Товари»     — що продано (мінус повернено) і на яку суму.
+ *   «Товари»     — що продано (мінус повернено), на яку суму, прибуток і ABC;
+ *   «Продавці»   — хто скільки продав (чеків, виручка, середній чек, повернення);
+ *   «Рух товару» — на початок · прихід · продано · списано · інше · на кінець (якщо є report.movement).
  */
 import { formatUah } from '@/lib/currencies'
+import { abcOf } from '@/lib/reports'
 import { escapeHtml } from '@/lib/printers'
 
 const loadXlsx = () => import('xlsx')
@@ -137,8 +140,28 @@ export async function exportReportXlsx(report, ctx) {
   ]
   XLSX.utils.book_append_sheet(book, sheetOf(XLSX, checks, { money: [8, 9, 10, 11], header: 1 }), 'Чеки')
 
-  const goods = [['Артикул', 'Назва', 'Од.', 'Кількість', 'Сума, грн'], ...report.products.map((p) => [p.sku, p.name, p.unit, p.quantity, p.sum])]
-  XLSX.utils.book_append_sheet(book, sheetOf(XLSX, goods, { money: [4], header: 1 }), 'Товари')
+  const abc = abcOf(report.products)
+  const goods = [
+    ['Артикул', 'Назва', 'Од.', 'Кількість', 'Сума, грн', 'Прибуток, грн', 'ABC'],
+    ...report.products.map((p) => [p.sku, p.name, p.unit, p.quantity, p.sum, p.profit ?? '', abc.get(p.key) ?? 'C']),
+  ]
+  XLSX.utils.book_append_sheet(book, sheetOf(XLSX, goods, { money: [4, 5], header: 1 }), 'Товари')
+
+  if (report.sellers?.length) {
+    const people = [
+      ['Продавець', 'Чеків', 'Продажі, грн', 'Повернень', 'Повернення, грн', 'Виручка, грн', 'Середній чек, грн'],
+      ...report.sellers.map((s) => [s.name, s.count, s.sales, s.returnsCount, -s.returns, s.net, s.average]),
+    ]
+    XLSX.utils.book_append_sheet(book, sheetOf(XLSX, people, { money: [2, 4, 5, 6], header: 1 }), 'Продавці')
+  }
+
+  if (report.movement?.length) {
+    const moves = [
+      ['Артикул', 'Назва', 'Од.', 'На початок', 'Прихід', 'Продано', 'Списано', 'Інше (інвентаризація, переміщення)', 'На кінець'],
+      ...report.movement.map((m) => [m.sku, m.name, m.unit, m.start, m.received, m.sold, m.written, m.other, m.end]),
+    ]
+    XLSX.utils.book_append_sheet(book, sheetOf(XLSX, moves, { header: 1 }), 'Рух товару')
+  }
 
   XLSX.writeFile(book, `Звіт — ${safe(ctx.storeName ?? '')} — ${safe(ctx.period)}.xlsx`, { compression: true })
 }

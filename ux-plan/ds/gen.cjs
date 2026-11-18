@@ -328,6 +328,8 @@ const P = {
   house: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   chart: '<path d="M3 3v18h18M18 17V9M13 17V5M8 17v-3"/>',
   archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/>',
+  history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
   store: '<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4M2 7h20"/>',
   bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
   more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
@@ -505,13 +507,13 @@ comp('AlertDialog', 'Вікна', 260, `# AlertDialog
 
 comp('Navigation', 'Навігація', 420, `# Navigation (ліва панель, NAV_ITEM)
 
-Ліва панель від 1280px — \`size-sidebar\` 256px, тло \`surface\` (напівпрозоре з розмиттям). Порядок: «Пошук» 40px і хмара синхронізації → «Головна», «Звіти», «Архів» → лінія → «ВАШІ МІСЦЯ» (\`type-overline\`) і «+» (\`quiet\`) → місця деревом (під відкритим магазином з відступом і лінією ліворуч — Каса, Чеки, Товари, Облік) → внизу «Сповіщення» (лічильник), «Налаштування», профіль (аватар 36, лічильник запитів).
+Ліва панель від 1280px — \`size-sidebar\` 256px, тло \`surface\` (напівпрозоре з розмиттям). Порядок: «Пошук» 40px і хмара синхронізації → «Головна», «Звіти», «Журнал» (лічильник нових важливих), «Покупці», «Архів» → лінія → «ВАШІ МІСЦЯ» (\`type-overline\`) і «+» (\`quiet\`) → місця деревом (під відкритим магазином з відступом і лінією ліворуч — Каса, Чеки, Товари, Облік) → внизу «Сповіщення» (лічильник), «Налаштування», профіль (аватар 36, лічильник запитів).
 
 Пункт (\`src/components/nav-item.js\`) — той самий і у вкладках вікна налаштувань: 40px, \`radius-md\` 10, \`text-nav\` 15/500, значок 18 \`muted-foreground\`; наведення — \`raised\` 60%; вибраний — тло \`raised\` і ЗЕЛЕНИЙ значок. Між лінією й назвою групи й між назвою і першим місцем — однаково (≈14px).
 
 - 1024–1279px — вузька панель \`size-rail\` 88px (значки з підписами \`text-2xs\`).
 - До 1024px — нижні вкладки \`size-tabbar\` 52px (до 4 розділів + «Меню»), угорі сторінки навігації немає ніколи.`,
-`<div style="display:flex;min-height:100%;background:var(--background)"><nav class="e-sidebar"><div class="e-search" style="min-width:0;flex:none">${ic('search')}<input class="e-input" placeholder="Пошук"></div><div class="e-nav">${ic('house')}Головна</div><div class="e-nav">${ic('chart')}Звіти</div><div class="e-nav">${ic('archive')}Архів</div><div class="e-sep"></div><div class="e-row" style="justify-content:space-between;height:32px;padding-left:12px"><span class="e-overline">Ваші місця</span><button class="e-btn e-btn--quiet e-btn--icon-sm" aria-label="Створити">${ic('plus')}</button></div><div class="e-nav" style="height:44px"><span class="e-iconbox" style="width:28px;height:28px;font-size:11px;font-weight:700;border-radius:8px">М1</span><span>Магазин 1</span></div><div style="margin-left:20px;padding-left:8px;border-left:1px solid var(--border);display:flex;flex-direction:column;gap:4px"><div class="e-nav is-on">${ic('cart')}Каса</div><div class="e-nav">${ic('receipt')}Чеки</div><div class="e-nav">${ic('package')}Товари</div><div class="e-nav">${ic('clipboard')}Облік</div></div><div class="e-nav" style="margin-top:12px">${ic('bell')}Сповіщення<span class="e-count" style="margin-left:auto">1</span></div></nav></div>`)
+`<div style="display:flex;min-height:100%;background:var(--background)"><nav class="e-sidebar"><div class="e-search" style="min-width:0;flex:none">${ic('search')}<input class="e-input" placeholder="Пошук"></div><div class="e-nav">${ic('house')}Головна</div><div class="e-nav">${ic('chart')}Звіти</div><div class="e-nav">${ic('history')}Журнал<span class="e-count" style="margin-left:auto">2</span></div><div class="e-nav">${ic('users')}Покупці</div><div class="e-nav">${ic('archive')}Архів</div><div class="e-sep"></div><div class="e-row" style="justify-content:space-between;height:32px;padding-left:12px"><span class="e-overline">Ваші місця</span><button class="e-btn e-btn--quiet e-btn--icon-sm" aria-label="Створити">${ic('plus')}</button></div><div class="e-nav" style="height:44px"><span class="e-iconbox" style="width:28px;height:28px;font-size:11px;font-weight:700;border-radius:8px">М1</span><span>Магазин 1</span></div><div style="margin-left:20px;padding-left:8px;border-left:1px solid var(--border);display:flex;flex-direction:column;gap:4px"><div class="e-nav is-on">${ic('cart')}Каса</div><div class="e-nav">${ic('receipt')}Чеки</div><div class="e-nav">${ic('package')}Товари</div><div class="e-nav">${ic('clipboard')}Облік</div></div><div class="e-nav" style="margin-top:12px">${ic('bell')}Сповіщення<span class="e-count" style="margin-left:auto">1</span></div></nav></div>`)
 
 comp('SidePanel', 'Вікна', 560, `# SidePanel (кошик, картка товару)
 
@@ -609,7 +611,7 @@ EBox — програма для магазинів, складів і мере�
 
 ## Значки
 
-lucide, лінія 1,6, 16px у кнопці й полі, 18 у пункті навігації й квадраті 40, 24 у плитці, 32 у порожньому стані. Та сама річ — той самий значок: Головна \`House\`, мережа \`Building2\`, магазин \`Store\`, склад \`Warehouse\`, Товари \`Package\`, Каса \`ShoppingCart\`, Облік \`ClipboardList\`, Чеки \`Receipt\`, Звіти \`BarChart3\`, Архів \`Archive\`, декларація \`Landmark\`, групи \`FolderTree\`, знижка \`BadgePercent\`, видалити \`Trash2\`, закрити \`X\`, ще дії \`MoreHorizontal\`, налаштування місця \`Settings2\`, пошук \`Search\`, сканер \`ScanBarcode\`, повернення \`Undo2\`, друк \`Printer\`, Excel \`FileSpreadsheet\`. Лого — зелений квадрат 32 (\`brand-mark\`, заокруглення 9) з білою «E» лініями (група Logos).
+lucide, лінія 1,6, 16px у кнопці й полі, 18 у пункті навігації й квадраті 40, 24 у плитці, 32 у порожньому стані. Та сама річ — той самий значок: Головна \`House\`, мережа \`Building2\`, магазин \`Store\`, склад \`Warehouse\`, Товари \`Package\`, Каса \`ShoppingCart\`, Облік \`ClipboardList\`, Чеки \`Receipt\`, Звіти \`BarChart3\`, Журнал \`History\`, Покупці \`Users\`, бонуси \`Gift\`, важливе \`TriangleAlert\` (жовтий), Архів \`Archive\`, декларація \`Landmark\`, групи \`FolderTree\`, знижка \`BadgePercent\`, видалити \`Trash2\`, закрити \`X\`, ще дії \`MoreHorizontal\`, налаштування місця \`Settings2\`, пошук \`Search\`, сканер \`ScanBarcode\`, повернення \`Undo2\`, друк \`Printer\`, Excel \`FileSpreadsheet\`. Лого — зелений квадрат 32 (\`brand-mark\`, заокруглення 9) з білою «E» лініями (група Logos).
 
 ## Стани й рух
 
@@ -729,7 +731,15 @@ write('screens.md', `# Екрани
 
 ![Звіти](${B.reports})
 
-Угорі — «пігулки» виду періоду (День · Тиждень · Місяць · Квартал · Рік · Свій період) навпроти «Декларація» і «Документ»; під ними стрічка періодів (40px, вибраний — зелений, майбутні приглушені; закріплена напівпрозора смуга). Плитки показників по три зі зміною до попереднього періоду (зелене ↑ / червоне ↓).
+Угорі — «пігулки» виду періоду (День · Тиждень · Місяць · Квартал · Рік · Свій період) навпроти «Декларація» і «Документ»; під ними стрічка періодів (40px, вибраний — зелений, майбутні приглушені; закріплена напівпрозора смуга). Плитки показників по три зі зміною до попереднього періоду (зелене ↑ / червоне ↓). Нижче — «Оплата», «Каси», «Знижки», «Продавці», «Групи товарів», «Товари» (з прибутком і ABC: A зелена, B, C сіра), «Реєстр Z-звітів», «Рух товару» (на початок · прихід · продано · списано · інше · на кінець).
+
+## Журнал
+
+Хто, коли й що зробив (записи складає сервер). Пошук → «Усі місця» → «Усі люди» → «пігулки» виду (Усе · Важливе · Каса · Ціни · Товари · Облік · Покупці · Налаштування) → таблиця: Коли (дата, під нею час) · Хто · Що (важливе — жовтий знак) · Де. Нові зверху по 100 → «Показати ще».
+
+## Покупці
+
+Пошук → бізнес → «Excel ⌄» → «Додати покупця» (головна) → «пігулки» Усі · З бонусами · Не купували 60 днів · Без покупок → таблиця: Покупець · Телефон · Бонуси · Покупок · Сума покупок · Остання покупка. Рядок → права панель: плашки «Бонуси» / «Покупок» → дані → «Покупки»; низ — «Видалити», «Бонуси», «Змінити».
 
 ## Налаштування
 

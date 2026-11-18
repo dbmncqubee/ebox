@@ -10,6 +10,7 @@ import pg from 'pg'
 
 import { ApiError, toPublic } from './auth.js'
 import { nextSeq, pool, ssl } from './db.js'
+import { createJournal } from './journal.js'
 import { droppedPhotos, markUnused, markUsed, photoIds } from './photos.js'
 
 const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'reports'])
@@ -114,6 +115,7 @@ export async function push({ user }, body) {
     const rejected = []
     let access = await scopesOf(client, user.id)
     const can = (scope) => access.scopes.includes(scope)
+    const journal = createJournal(user.id)
 
     for (const op of ops) {
       const opId = String(op?.opId ?? '')
@@ -127,7 +129,7 @@ export async function push({ user }, body) {
       }
       await client.query('SAVEPOINT op')
       try {
-        await applyOp(client, user, op, { can, touched })
+        await applyOp(client, user, op, { can, touched, journal })
         await client.query('INSERT INTO ops (op_id, user_id) VALUES ($1, $2)', [opId, user.id])
         await client.query('RELEASE SAVEPOINT op')
         applied.push(opId)
@@ -139,6 +141,7 @@ export async function push({ user }, body) {
         if (!(err instanceof ApiError)) console.error('push op', op?.type, op?.collection, err)
       }
     }
+    await journal.flush(client)
     if (touched.size) {
       await client.query('SELECT pg_notify($1, $2)', ['ebox_changes', JSON.stringify({ instance: INSTANCE, scopes: [...touched] })])
     }
@@ -174,7 +177,7 @@ function markDeleted(client, { collection, id, seq, userId }) {
   ])
 }
 
-async function applyOp(client, user, op, { can, touched }) {
+async function applyOp(client, user, op, { can, touched, journal }) {
   const forbidden = () => new ApiError(403, 'Немає доступу до цієї мережі')
 
   if (op.type === 'stock') {
@@ -207,6 +210,7 @@ async function applyOp(client, user, op, { can, touched }) {
     await markDeleted(client, { collection, id, seq: await nextSeq(client), userId: user.id })
     // фото видаленого товару, яких немає в інших товарах, — стерти з сервера (server/photos.js)
     if (collection === 'products' && !existing.deleted) await markUnused(client, droppedPhotos(existing.data, null))
+    if (!existing.deleted) await journal?.add(client, { collection, networkId: networkIdOf(collection, id, existing.data), old: existing.data, now: null })
     oldScopes.forEach((s) => touched.add(s))
     return
   }
@@ -239,8 +243,12 @@ async function applyOp(client, user, op, { can, touched }) {
     await markUnused(client, droppedPhotos(existing && !existing.deleted ? existing.data : null, data))
     await markUsed(client, photoIds(data.photos))
   }
+  await journal?.add(client, { collection, networkId: networkIdOf(collection, id, data), old: existing && !existing.deleted ? existing.data : null, now: data })
   ;[...scopes, ...oldScopes].forEach((s) => touched.add(s))
 }
+
+/** Мережа запису (для журналу дій); кошики — особисті, у журнал не йдуть. */
+const networkIdOf = (collection, id, data) => (collection === 'networks' ? id : collection === 'carts' ? null : (data?.networkId ?? null))
 
 /* ---------- записи від сервера (каса на сервері) ---------- */
 
@@ -256,8 +264,12 @@ export async function writeServerRecords(entries, userId) {
   try {
     await client.query('BEGIN')
     await client.query('SELECT pg_advisory_xact_lock(4242)')
+    const journal = createJournal(userId)
     for (const { collection, id, data } of entries) {
       const seq = await nextSeq(client)
+      const before = (await client.query('SELECT data, deleted FROM records WHERE collection = $1 AND id = $2', [collection, id])).rows[0]
+      const was = before && !before.deleted ? before.data : null
+      await journal.add(client, { collection, networkId: networkIdOf(collection, id, data ?? was), old: was, now: data ?? null })
       if (data == null) {
         const old = (await client.query('SELECT scopes FROM records WHERE collection = $1 AND id = $2', [collection, id])).rows[0]
         if (!old) continue
@@ -271,6 +283,7 @@ export async function writeServerRecords(entries, userId) {
       scopes.forEach((s) => touched.add(s))
       written.push({ collection, id, data, deleted: false, seq })
     }
+    await journal.flush(client)
     if (touched.size) await client.query('SELECT pg_notify($1, $2)', ['ebox_changes', JSON.stringify({ instance: INSTANCE, scopes: [...touched] })])
     await client.query('COMMIT')
   } catch (err) {

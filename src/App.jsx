@@ -17,6 +17,8 @@ import { OutOfHours } from '@/components/out-of-hours'
 const PAGE_LOADERS = {
   ArchivePage: () => import('@/pages/archive-page'),
   ReportsPage: () => import('@/pages/reports-page'),
+  JournalPage: () => import('@/pages/journal-page'),
+  CustomersPage: () => import('@/pages/customers-page'),
   NetworkPage: () => import('@/pages/network-page'),
   StoreHomePage: () => import('@/pages/store-home-page'),
   StorePage: () => import('@/pages/store-page'),
@@ -30,6 +32,8 @@ const PAGE_LOADERS = {
 const page = (name) => lazy(() => PAGE_LOADERS[name]().then((m) => ({ default: m[name] })))
 const ArchivePage = page('ArchivePage')
 const ReportsPage = page('ReportsPage')
+const JournalPage = page('JournalPage')
+const CustomersPage = page('CustomersPage')
 const NetworkPage = page('NetworkPage')
 const StoreHomePage = page('StoreHomePage')
 const StorePage = page('StorePage')
@@ -66,6 +70,8 @@ export default function App() {
           <Route index element={<NetworksPage />} />
           <Route path="/archive" element={<ArchivePage />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/journal" element={<JournalPage />} />
+          <Route path="/customers" element={<CustomersPage />} />
           {/* Налаштування — вікно з лівої панелі; старий адрес веде на головну */}
           <Route path="/settings" element={<Navigate to="/" replace />} />
 

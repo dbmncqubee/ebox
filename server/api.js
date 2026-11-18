@@ -13,6 +13,7 @@ import { kepDelete, kepEncCert, kepGet, kepInfo, kepSave } from './kep.js'
 import * as cash from './cash.js'
 import { filedDeclarations, filingCheck, payerCard, submitReport } from './tax.js'
 import { prroIncome } from './prro-income.js'
+import { listJournal, unreadJournal } from './journal.js'
 import { fetchPhoto, readRaw, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
 
 const MAX_BODY = 30 * 1024 * 1024 // старі фото товарів у записах (data-URL), поки пристрої не перевели їх у файли
@@ -136,6 +137,9 @@ export async function handleApi(req, res, url) {
       res.end(buf)
       return true
     }
+    // журнал дій мережі (server/journal.js)
+    if (route === 'GET /api/journal') return send(res, 200, await listJournal(who, url)), true
+    if (route === 'GET /api/journal/unread') return send(res, 200, await unreadJournal(who, url)), true
     if (route === 'GET /api/sync') return send(res, 200, await sync.pull(who, url)), true
     if (route === 'POST /api/sync/push') return send(res, 200, await sync.push(who, await readBody(req))), true
     // ключ КЕП акаунта (зашифрований на сервері; файл і пароль — лише власнику)

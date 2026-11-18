@@ -1,0 +1,427 @@
+/**
+ * ЖУРНАЛ ДІЙ мережі: хто, коли й що зробив. Записи складає САМ СЕРВЕР зі змін, які він зберігає
+ * (server/sync.js — дії пристроїв, writeServerRecords — каса на сервері): з пристрою їх не підробити,
+ * і вони однакові для всіх кас, телефонів і ПК.
+ *
+ * Що потрапляє (порівнюємо запис «до» і «після»):
+ *   товари    — додав, видалив, змінив ціну продажу / закупівлі, назву й інші поля;
+ *   облік     — провів прихід, списання, інвентаризацію (нестача / надлишок), переміщення;
+ *   каса      — відкрив / закрив зміну, повернення, чек зі знижкою, службове внесення / видача;
+ *   покупці   — новий, змінив, видалив, вручну змінив бонуси;
+ *   налаштування — учасники, їхні правила, налаштування мережі.
+ * Звичайні чеки без знижки сюди не пишемо — вони на сторінці «Чеки».
+ *
+ * important — те, про що варто сказати власнику («Журнал» показує лічильник нових): повернення,
+ * знижка, видача з каси, видалений товар, списання, нестача в інвентаризації, закрита зміна.
+ *
+ * Таблиця journal (server/db.js). Бачить власник мережі й учасник із правилом мережі «Журнал дій».
+ */
+import { ApiError, toAccount } from './auth.js'
+import { pool } from './db.js'
+import { normalizeRules } from '../src/lib/rules.js'
+import { formatShortName } from '../src/lib/user-name.js'
+
+const DOC_LABEL = { receipt: 'прихід', writeoff: 'списання', inventory: 'інвентаризацію', transfer: 'переміщення' }
+// більше стількох однакових дій з товарами за раз (імпорт з Excel, дія над кількома) — одним записом
+const COLLAPSE = 8
+
+const n2 = (v) => Math.round((Number(v) || 0) * 100) / 100
+const money = (v) => `${n2(v).toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₴`
+const qty = (v) => String(Math.round((Number(v) || 0) * 1000) / 1000).replace('.', ',')
+const quote = (s) => `«${String(s ?? '').trim() || 'без назви'}»`
+const price = (v, currency) => (currency && currency !== 'UAH' ? `${qty(v)} ${currency}` : money(v))
+
+const PRODUCT_FIELDS = {
+  sku: 'артикул',
+  code: 'код',
+  unit: 'одиницю',
+  photos: 'фото',
+  mainPhoto: 'головне фото',
+  groupId: 'групу',
+  discount: 'знижку товару',
+  vat: 'ПДВ',
+  minStock: 'мінімальний залишок',
+  description: 'опис',
+}
+
+const NETWORK_FIELDS = {
+  name: 'назву мережі',
+  currencies: 'валюти',
+  bonusProgram: 'бонусну програму',
+  discountPolicy: 'знижки',
+  productGroups: 'групи товарів',
+  rounding: 'заокруглення',
+  prro: 'каси ДПС',
+  labelTemplates: 'шаблони етикеток',
+  mainLabelTemplate: 'шаблони етикеток',
+  receiptLayout: 'вигляд чека',
+  staffHours: 'робочий час',
+  staffAccess: 'доступ працівників',
+  cashSettings: 'налаштування каси',
+  links: 'пов’язані точки',
+}
+
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+
+/* ---------- що сталося: запис «до» і «після» → [{ kind, text, storeId?, important?, at? }] ---------- */
+
+function productEvents(old, now) {
+  if (!old && now) return [{ kind: 'products', text: `Додав товар ${quote(now.name)}`, group: 'add' }]
+  if (old && !now) return [{ kind: 'products', text: `Видалив товар ${quote(old.name)}`, important: true, group: 'delete' }]
+  const out = []
+  const name = quote(now.name)
+  if (n2(old.salePrice) !== n2(now.salePrice) || (old.saleCurrency ?? 'UAH') !== (now.saleCurrency ?? 'UAH')) {
+    out.push({ kind: 'prices', text: `Ціна ${name}: ${price(old.salePrice, old.saleCurrency)} → ${price(now.salePrice, now.saleCurrency)}`, group: 'price' })
+  }
+  if (n2(old.purchasePrice) !== n2(now.purchasePrice) || (old.purchaseCurrency ?? 'UAH') !== (now.purchaseCurrency ?? 'UAH')) {
+    out.push({
+      kind: 'prices',
+      text: `Ціна закупівлі ${name}: ${price(old.purchasePrice, old.purchaseCurrency)} → ${price(now.purchasePrice, now.purchaseCurrency)}`,
+      group: 'purchase',
+    })
+  }
+  if ((old.name ?? '') !== (now.name ?? '')) out.push({ kind: 'products', text: `Перейменував товар ${quote(old.name)} → ${name}`, group: 'edit' })
+  const fields = [...new Set(Object.entries(PRODUCT_FIELDS).filter(([k]) => !same(old[k], now[k])).map(([, label]) => label))]
+  if (fields.length) out.push({ kind: 'products', text: `Змінив товар ${name}: ${fields.join(', ')}`, group: 'edit' })
+  return out
+}
+
+function docTotal(lines) {
+  return n2((lines ?? []).reduce((acc, l) => acc + (Number(l.quantity) || 0) * (Number(l.price) || 0), 0))
+}
+
+const linesWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'позиція' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'позиції' : 'позицій')
+
+function stockDocEvents(old, now) {
+  if (!now) {
+    if (old && ['draft', 'request-draft'].includes(old.status)) {
+      return [{ kind: 'stock', text: `Видалив чернетку «${old.number ?? DOC_LABEL[old.type] ?? 'документ'}»`, storeId: old.storeId }]
+    }
+    return []
+  }
+  if (old?.status === now.status) return []
+  const lines = now.lines ?? []
+  const count = `${lines.length} ${linesWord(lines.length)}`
+  const number = now.number ? ` ${now.number}` : ''
+  const at = now.postedAt ?? now.updatedAt
+  if (now.status === 'posted') {
+    if (now.type === 'receipt') {
+      const supplier = now.supplier ? ` від «${now.supplier}»` : ''
+      return [{ kind: 'stock', text: `Провів прихід${number}${supplier}: ${count} на ${money(docTotal(lines))}`, storeId: now.storeId, at }]
+    }
+    if (now.type === 'writeoff') {
+      const reason = now.reason ? ` (${now.reason})` : ''
+      return [{ kind: 'stock', text: `Списав${number}: ${count} на ${money(docTotal(lines))}${reason}`, storeId: now.storeId, at, important: true }]
+    }
+    if (now.type === 'inventory') {
+      let short = 0
+      let shortSum = 0
+      let extra = 0
+      for (const l of lines) {
+        const diff = (Number(l.quantity) || 0) - (Number(l.expected) || 0)
+        if (diff < -0.0005) {
+          short += -diff
+          shortSum += -diff * (Number(l.price) || 0)
+        } else if (diff > 0.0005) extra += diff
+      }
+      const parts = [short ? `нестача ${qty(short)} од.${shortSum ? ` на ${money(shortSum)}` : ''}` : '', extra ? `надлишок ${qty(extra)} од.` : ''].filter(Boolean)
+      return [
+        {
+          kind: 'stock',
+          text: `Провів інвентаризацію${number}: ${count}${parts.length ? `, ${parts.join(', ')}` : ', без розбіжностей'}`,
+          storeId: now.storeId,
+          at,
+          important: short > 0,
+        },
+      ]
+    }
+  }
+  if (now.type === 'transfer') {
+    const text = {
+      requested: `Попросив товар${number}: ${count}`,
+      sent: `Відправив переміщення${number}: ${count}`,
+      received: `Прийняв переміщення${number}: ${count}`,
+      rejected: `Відхилив запит${number}${now.reason ? ` (${now.reason})` : ''}`,
+    }[now.status]
+    if (text) return [{ kind: 'stock', text, storeId: now.status === 'received' || now.status === 'requested' ? now.toId : now.fromId, at: now.updatedAt }]
+  }
+  return []
+}
+
+function receiptEvent(r, storeId) {
+  const number = r.number ? ` № ${r.number}` : ''
+  if (r.type === 'return') {
+    const of = r.refundOf?.number ? ` (чек продажу № ${r.refundOf.number})` : ''
+    return { kind: 'sale', text: `Повернення${number} на ${money(r.total)}${of}`, storeId, at: r.createdAt, important: true }
+  }
+  if (r.type === 'sale' && n2(r.manualDiscount) > 0) {
+    const base = n2(r.subtotal) || n2(r.total) + n2(r.discount)
+    const pct = base > 0 ? ` (${Math.round((n2(r.manualDiscount) / base) * 1000) / 10}%)`.replace('.', ',') : ''
+    return { kind: 'sale', text: `Чек${number} на ${money(r.total)} зі знижкою ${money(r.manualDiscount)}${pct}`, storeId, at: r.createdAt, important: true }
+  }
+  return null
+}
+
+function shiftEvents(old, now) {
+  if (!now) return [] // закрита зміна приходить у shiftsHistory
+  const out = []
+  const fresh = !old || old.id !== now.id
+  if (fresh) out.push({ kind: 'sale', text: `Відкрив зміну (касир ${now.cashierName ?? '—'})`, storeId: now.storeId, at: now.openedAt })
+  const seen = new Set(fresh ? [] : (old.receipts ?? []).map((r) => r.id))
+  for (const r of now.receipts ?? []) {
+    if (seen.has(r.id)) continue
+    const e = receiptEvent(r, now.storeId)
+    if (e) out.push(e)
+  }
+  const seenService = new Set(fresh ? [] : (old.service ?? []).map((s) => s.id))
+  for (const s of now.service ?? []) {
+    if (seenService.has(s.id)) continue
+    out.push({
+      kind: 'sale',
+      text: s.type === 'in' ? `Службове внесення ${money(s.amount)}` : `Службова видача з каси ${money(s.amount)}`,
+      storeId: now.storeId,
+      at: s.at,
+      important: s.type === 'out',
+    })
+  }
+  return out
+}
+
+function closedShiftEvents(old, now) {
+  if (old || !now) return []
+  const sign = (r) => (r.type === 'return' ? -1 : 1)
+  const net = (now.receipts ?? []).reduce((acc, r) => acc + sign(r) * (Number(r.total) || 0), 0)
+  const count = (now.receipts ?? []).filter((r) => r.type === 'sale').length
+  const how = now.autoClosed ? 'Зміну закрито автоматично' : 'Закрив зміну'
+  return [{ kind: 'sale', text: `${how}: виручка ${money(net)}, чеків ${count} (касир ${now.cashierName ?? '—'})`, storeId: now.storeId, at: now.closedAt, important: true }]
+}
+
+function customerEvents(old, now) {
+  const name = (c) => [c?.firstName, c?.lastName].filter(Boolean).join(' ') || c?.phone || 'покупець'
+  if (!old && now) return [{ kind: 'customers', text: `Новий покупець «${name(now)}»` }]
+  if (old && !now) return [{ kind: 'customers', text: `Видалив покупця «${name(old)}»`, important: true }]
+  const out = []
+  // ручна зміна бонусів («Покупці»): adjust — остання, з власним id
+  if (now.adjust?.id && now.adjust.id !== old.adjust?.id) {
+    const a = now.adjust
+    const sign = a.amount > 0 ? '+' : ''
+    out.push({
+      kind: 'customers',
+      text: `Бонуси «${name(now)}»: ${sign}${qty(a.amount)} → ${qty(now.bonus)}${a.note ? ` (${a.note})` : ''}`,
+      important: true,
+    })
+  }
+  const changed = ['firstName', 'lastName', 'phone', 'note', 'birthday'].filter((k) => (old[k] ?? '') !== (now[k] ?? ''))
+  if (changed.length) out.push({ kind: 'customers', text: `Змінив покупця «${name(now)}»` })
+  return out
+}
+
+function networkEvents(old, now, names) {
+  if (!old || !now) return []
+  const out = []
+  const person = (id) => names.get(id) ?? 'учасник'
+  const before = new Set(old.memberIds ?? [])
+  const after = new Set(now.memberIds ?? [])
+  for (const id of after) if (!before.has(id)) out.push({ kind: 'settings', text: `Додав учасника ${person(id)}`, important: true })
+  for (const id of before) if (!after.has(id)) out.push({ kind: 'settings', text: `Прибрав учасника ${person(id)}`, important: true })
+  for (const id of after) {
+    if (!before.has(id)) continue
+    const a = normalizeRules(old.memberPermissions?.[id], old)
+    const b = normalizeRules(now.memberPermissions?.[id], now)
+    if (!same(a, b)) out.push({ kind: 'settings', text: `Змінив правила: ${person(id)}`, important: true })
+  }
+  for (const kind of ['stores', 'warehouses']) {
+    const word = kind === 'stores' ? 'магазин' : 'склад'
+    const was = new Map((old[kind] ?? []).map((x) => [x.id, x]))
+    const is = new Map((now[kind] ?? []).map((x) => [x.id, x]))
+    for (const [id, x] of is) {
+      if (!was.has(id)) out.push({ kind: 'settings', text: `Створив ${word} ${quote(x.name)}` })
+      else if ((was.get(id).name ?? '') !== (x.name ?? '')) out.push({ kind: 'settings', text: `Перейменував ${word} ${quote(was.get(id).name)} → ${quote(x.name)}` })
+    }
+    for (const [id, x] of was) if (!is.has(id)) out.push({ kind: 'settings', text: `Прибрав ${word} ${quote(x.name)}`, important: true })
+  }
+  const fields = [...new Set(Object.entries(NETWORK_FIELDS).filter(([k]) => !same(old[k], now[k])).map(([, label]) => label))]
+  if (fields.length) out.push({ kind: 'settings', text: `Змінив налаштування: ${fields.join(', ')}` })
+  return out
+}
+
+/**
+ * Записи журналу для однієї зміненої колекції: old / now — дані «до» і «після» (null — немає / видалено).
+ * names — Map(userId → коротке ім’я) для учасників мережі.
+ */
+export function describe(collection, old, now, names = new Map()) {
+  switch (collection) {
+    case 'products':
+      return productEvents(old, now)
+    case 'stockDocs':
+      return stockDocEvents(old, now)
+    case 'shifts':
+      return shiftEvents(old, now)
+    case 'shiftsHistory':
+      return closedShiftEvents(old, now)
+    case 'customers':
+      return customerEvents(old, now)
+    case 'networks':
+      return networkEvents(old, now, names)
+    default:
+      return []
+  }
+}
+
+/* ---------- запис у базу ---------- */
+
+/** Коротке ім’я людини з бази. */
+async function nameOf(client, userId, cache) {
+  if (!userId) return 'EBox'
+  if (cache.has(userId)) return cache.get(userId)
+  const row = (await client.query('SELECT * FROM users WHERE id = $1', [userId])).rows[0]
+  const name = row ? formatShortName(toAccount(row)) : '—'
+  cache.set(userId, name)
+  return name
+}
+
+/**
+ * Збирач записів однієї транзакції: add(...) для кожної зміни, flush(client) — у базу (тією ж транзакцією).
+ * Багато однакових дій з товарами (імпорт, дія над кількома) — одним записом.
+ */
+export function createJournal(userId) {
+  const items = []
+  const names = new Map()
+  return {
+    async add(client, { collection, networkId, old, now }) {
+      if (!networkId) return
+      let list
+      try {
+        if (collection === 'networks') {
+          const ids = [...new Set([...(old?.memberIds ?? []), ...(now?.memberIds ?? [])])]
+          for (const id of ids) await nameOf(client, id, names)
+        }
+        list = describe(collection, old, now, names)
+      } catch (err) {
+        console.error('journal describe', collection, err)
+        return
+      }
+      for (const e of list) items.push({ ...e, collection, networkId })
+    },
+    async flush(client) {
+      if (!items.length) return
+      const out = []
+      const groups = new Map()
+      for (const e of items) {
+        if (e.collection !== 'products' || !e.group) {
+          out.push(e)
+          continue
+        }
+        const key = `${e.networkId}|${e.group}`
+        if (!groups.has(key)) groups.set(key, [])
+        groups.get(key).push(e)
+      }
+      const WORD = { add: 'Додав', delete: 'Видалив', price: 'Змінив ціну', purchase: 'Змінив ціну закупівлі', edit: 'Змінив' }
+      for (const list of groups.values()) {
+        if (list.length <= COLLAPSE) out.push(...list)
+        else {
+          const first = list[0]
+          out.push({
+            ...first,
+            text: `${WORD[first.group]} ${list.length} товарів (${list.slice(0, 3).map((e) => e.text.match(/«[^»]*»/)?.[0] ?? '').filter(Boolean).join(', ')} …)`,
+          })
+        }
+      }
+      const who = await nameOf(client, userId, names)
+      for (const e of out) {
+        const at = e.at && !Number.isNaN(Date.parse(e.at)) && Date.parse(e.at) <= Date.now() + 60_000 ? new Date(e.at) : new Date()
+        await client.query(
+          `INSERT INTO journal (network_id, store_id, at, user_id, user_name, kind, text, important)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [e.networkId, e.storeId ?? null, at, userId ?? null, who, e.kind, e.text.slice(0, 500), Boolean(e.important)]
+        )
+      }
+      items.length = 0
+    },
+  }
+}
+
+/* ---------- читання ---------- */
+
+/** Мережі, журнал яких людина бачить: власник або правило мережі «Журнал дій». → Map(id → мережа) */
+async function journalNetworks(userId) {
+  const { rows } = await pool.query(
+    `SELECT id, data FROM records WHERE collection = 'networks' AND NOT deleted
+       AND (data->>'ownerId' = $1 OR (data->'memberIds') ? $1)`,
+    [userId]
+  )
+  const out = new Map()
+  for (const r of rows) {
+    const n = r.data
+    if (n.ownerId === userId || normalizeRules(n.memberPermissions?.[userId], n).network.journal) out.set(r.id, n)
+  }
+  return out
+}
+
+/**
+ * GET /api/journal?networkId=&storeId=&kind=&userId=&important=1&from=&to=&before=<id>
+ * → { entries: [{ id, networkId, storeId, at, userId, userName, kind, text, important }], more }
+ * Без networkId — усі мережі, журнал яких людина бачить. Нові зверху, по 100.
+ */
+export async function listJournal({ user }, url) {
+  const p = url.searchParams
+  const nets = await journalNetworks(user.id)
+  const wanted = p.get('networkId') ? [p.get('networkId')].filter((id) => nets.has(id)) : [...nets.keys()]
+  if (p.get('networkId') && !wanted.length) throw new ApiError(403, 'Немає доступу до журналу цієї мережі')
+  if (!wanted.length) return { entries: [], more: false }
+  const params = [wanted]
+  let sql = 'SELECT id, network_id, store_id, at, user_id, user_name, kind, text, important FROM journal WHERE network_id = ANY($1)'
+  const add = (cond, value) => {
+    params.push(value)
+    sql += ` AND ${cond.replace('?', `$${params.length}`)}`
+  }
+  if (p.get('storeId')) add('store_id = ?', p.get('storeId'))
+  if (p.get('kind')) add('kind = ?', p.get('kind'))
+  if (p.get('userId')) add('user_id = ?', p.get('userId'))
+  if (p.get('important') === '1') sql += ' AND important'
+  if (p.get('from') && !Number.isNaN(Date.parse(p.get('from')))) add('at >= ?', new Date(p.get('from')))
+  if (p.get('to') && !Number.isNaN(Date.parse(p.get('to')))) add('at < ?', new Date(p.get('to')))
+  if (Number(p.get('before')) > 0) add('id < ?', Number(p.get('before')))
+  sql += ' ORDER BY id DESC LIMIT 101'
+  const { rows } = await pool.query(sql, params)
+  return {
+    entries: rows.slice(0, 100).map((r) => ({
+      id: Number(r.id),
+      networkId: r.network_id,
+      storeId: r.store_id,
+      at: r.at instanceof Date ? r.at.toISOString() : r.at,
+      userId: r.user_id,
+      userName: r.user_name,
+      kind: r.kind,
+      text: r.text,
+      important: r.important,
+    })),
+    more: rows.length > 100,
+  }
+}
+
+/**
+ * GET /api/journal/unread?after=<id> → { count, last } — скільки ВАЖЛИВИХ записів (не своїх) після after
+ * у мережах, журнал яких людина бачить; last — найновіший id (позначити прочитаним).
+ */
+export async function unreadJournal({ user }, url) {
+  const nets = [...(await journalNetworks(user.id)).keys()]
+  if (!nets.length) return { count: 0, last: 0, allowed: false }
+  const after = Math.max(0, Number(url.searchParams.get('after')) || 0)
+  const { rows } = await pool.query(
+    `SELECT count(*) FILTER (WHERE important AND id > $2 AND user_id IS DISTINCT FROM $3)::int AS count, COALESCE(max(id), 0)::bigint AS last
+     FROM journal WHERE network_id = ANY($1)`,
+    [nets, after, user.id]
+  )
+  // найновіший важливий (не свій) — для спливного повідомлення «Нове в журналі»
+  let latest = null
+  if (rows[0].count > 0) {
+    const top = await pool.query(
+      `SELECT text, user_name FROM journal WHERE network_id = ANY($1) AND important AND id > $2 AND user_id IS DISTINCT FROM $3
+       ORDER BY id DESC LIMIT 1`,
+      [nets, after, user.id]
+    )
+    if (top.rows[0]) latest = { text: top.rows[0].text, userName: top.rows[0].user_name }
+  }
+  return { count: rows[0].count, last: Number(rows[0].last), latest, allowed: true }
+}

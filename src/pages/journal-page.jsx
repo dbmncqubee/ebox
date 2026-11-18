@@ -1,0 +1,255 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Navigate } from 'react-router-dom'
+import { History, Loader2, TriangleAlert, WifiOff } from 'lucide-react'
+
+import { EmptyState, EmptyTableRow } from '@/components/empty-state'
+import { PageHeader } from '@/components/page'
+import { Pill, PillRow } from '@/components/pill'
+import { dateFormat, timeFormat } from '@/components/store/receipt-details'
+import { StoreLayout } from '@/components/store/side-panel'
+import { SearchField } from '@/components/store/store-header'
+import { TABLE_FRAME } from '@/components/table-frame'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Hint } from '@/components/ui/tooltip'
+import { useNetworks } from '@/hooks/use-networks'
+import { canSeeJournal, fetchJournal, JOURNAL_KINDS, markJournalSeen } from '@/lib/journal'
+import { smartMatch } from '@/lib/smart-search'
+
+const ALL = 'all'
+
+/**
+ * «Журнал» (пункт лівої панелі під «Звіти»): хто, коли й що зробив у мережах, журнал яких людина бачить
+ * (власник; учасник — з правилом мережі «Бачити журнал дій»). Записи складає сервер (server/journal.js),
+ * тому журнал — лише з інтернетом.
+ *
+ * Рядок інструментів: пошук (у завантаженому) → «Усі місця» (мережа / магазин / склад) → «Усі люди»;
+ * під ним «пігулки» виду: Усе · Важливе · Каса · Ціни · Товари · Облік · Покупці · Налаштування.
+ * Таблиця: Коли (дата, під нею час) · Хто · Що (важливе — жовтий знак) · Де; вузько — «хто · де» сірим під текстом. Нові зверху, по 100 → «Показати ще».
+ * Відкрили журнал — лічильник нових важливих на пункті «Журнал» скидається.
+ */
+export function JournalPage() {
+  const networks = useNetworks()
+  const allowed = useMemo(() => networks.filter(canSeeJournal), [networks])
+  const [place, setPlace] = useState(ALL)
+  const [person, setPerson] = useState(ALL)
+  const [kind, setKind] = useState('')
+  const [query, setQuery] = useState('')
+  const [entries, setEntries] = useState([])
+  const [people, setPeople] = useState(new Map())
+  const [more, setMore] = useState(false)
+  const [status, setStatus] = useState('loading') // loading · ready · error · more
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    document.title = 'Журнал — EBox'
+  }, [])
+
+  const filter = useMemo(() => {
+    const [type, networkId, storeId] = place.split(':')
+    return {
+      networkId: type === 'net' || type === 'loc' ? networkId : undefined,
+      storeId: type === 'loc' ? storeId : undefined,
+      kind,
+      userId: person === ALL ? undefined : person,
+    }
+  }, [place, person, kind])
+
+  const load = useCallback(
+    async (before) => {
+      setStatus(before ? 'more' : 'loading')
+      setError('')
+      try {
+        const page = await fetchJournal({ ...filter, before })
+        setEntries((list) => (before ? [...list, ...page.entries] : page.entries))
+        setMore(page.more)
+        setPeople((map) => {
+          const next = new Map(map)
+          for (const e of page.entries) if (e.userId && !next.has(e.userId)) next.set(e.userId, e.userName)
+          return next
+        })
+        if (!before && page.entries[0]) markJournalSeen(page.entries[0].id)
+        setStatus('ready')
+      } catch (err) {
+        setError(err?.message || 'Не вдалося завантажити журнал. Спробуйте ще раз.')
+        setStatus(before ? 'ready' : 'error')
+      }
+    },
+    [filter]
+  )
+
+  useEffect(() => {
+    if (allowed.length) load()
+  }, [load, allowed.length])
+
+  const placeName = useMemo(() => {
+    const map = new Map()
+    for (const n of allowed) {
+      for (const s of n.stores) map.set(s.id, s.name)
+      for (const w of n.warehouses) map.set(w.id, w.name)
+    }
+    return (e) => (e.storeId && map.get(e.storeId)) || allowed.find((n) => n.id === e.networkId)?.name || '—'
+  }, [allowed])
+
+  const trimmed = query.trim()
+  const shown = useMemo(
+    () => (trimmed ? entries.filter((e) => smartMatch(trimmed, [e.text, e.userName, placeName(e)])) : entries),
+    [entries, trimmed, placeName]
+  )
+
+  if (!allowed.length) return <Navigate to="/" replace />
+
+  const places = allowed.flatMap((n) => [...n.stores.map((s) => ({ n, item: s })), ...n.warehouses.map((w) => ({ n, item: w }))])
+  const placeLabel = () => {
+    if (place === ALL) return allowed.length > 1 ? 'Усі бізнеси' : 'Усі місця'
+    const [type, networkId, id] = place.split(':')
+    if (type === 'net') return `Мережа «${allowed.find((n) => n.id === networkId)?.name ?? ''}»`
+    return places.find((p) => p.item.id === id)?.item.name ?? 'Місце'
+  }
+
+  return (
+    <StoreLayout>
+      <PageHeader title="Журнал" />
+      <div className="flex flex-wrap items-center gap-4">
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          placeholder="Що, хто або де"
+          label="Пошук у журналі"
+          className="flex min-w-64 flex-1 items-center gap-2"
+        />
+        {places.length > 1 && (
+          <Select value={place} onValueChange={setPlace}>
+            <SelectTrigger aria-label="Місце" className="w-60 max-sm:w-full">
+              <SelectValue>{placeLabel()}</SelectValue>
+            </SelectTrigger>
+            <SelectContent position="popper" className="max-h-80">
+              <SelectItem value={ALL} className="min-h-10">
+                {allowed.length > 1 ? 'Усі бізнеси' : 'Усі місця'}
+              </SelectItem>
+              {allowed.map((n) => {
+                const own = places.filter((p) => p.n.id === n.id)
+                return (
+                  <SelectGroup key={n.id}>
+                    <SelectSeparator />
+                    {allowed.length > 1 && (
+                      <SelectItem value={`net:${n.id}`} className="min-h-10 font-medium">
+                        {`Мережа «${n.name}»`}
+                      </SelectItem>
+                    )}
+                    {own.map(({ item }) => (
+                      <SelectItem key={item.id} value={`loc:${n.id}:${item.id}`} className="min-h-10">
+                        {item.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                )
+              })}
+            </SelectContent>
+          </Select>
+        )}
+        {people.size > 1 && (
+          <Select value={person} onValueChange={setPerson}>
+            <SelectTrigger aria-label="Хто" className="w-52 max-sm:w-full">
+              <SelectValue>{person === ALL ? 'Усі люди' : people.get(person)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent position="popper" className="max-h-80">
+              <SelectItem value={ALL} className="min-h-10">
+                Усі люди
+              </SelectItem>
+              {[...people].map(([id, name]) => (
+                <SelectItem key={id} value={id} className="min-h-10">
+                  {name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </div>
+      <PillRow label="Вид">
+        {JOURNAL_KINDS.map((k) => (
+          <Pill key={k.value} selected={kind === k.value} onClick={() => setKind(k.value)}>
+            {k.label}
+          </Pill>
+        ))}
+      </PillRow>
+
+      {status === 'error' ? (
+        <EmptyState icon={WifiOff} title={error}>
+          <Button variant="secondary" onClick={() => load()}>
+            Спробувати ще раз
+          </Button>
+        </EmptyState>
+      ) : (
+        <div className={TABLE_FRAME}>
+          <Table className="[&_td]:px-4 [&_th]:px-4">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Коли</TableHead>
+                <TableHead className="@max-[34rem]:hidden">Хто</TableHead>
+                <TableHead className="w-full">Що</TableHead>
+                <TableHead className="@max-[40rem]:hidden">Де</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {status === 'loading' ? (
+                <EmptyTableRow colSpan={4} icon={Loader2} title="Завантажуємо журнал…" />
+              ) : shown.length === 0 ? (
+                <EmptyTableRow colSpan={4} icon={History} title={trimmed ? 'Нічого не знайдено' : 'Записів поки немає'} />
+              ) : (
+                shown.map((e) => (
+                  <TableRow key={e.id}>
+                    {/* дата, під нею час — сірим */}
+                    <TableCell className="align-top tabular-nums">
+                      <span className="flex flex-col gap-1">
+                        <span>{dateFormat.format(new Date(e.at))}</span>
+                        <span className="text-xs text-muted-foreground">{timeFormat.format(new Date(e.at))}</span>
+                      </span>
+                    </TableCell>
+                    <TableCell className="align-top @max-[34rem]:hidden">{e.userName || '—'}</TableCell>
+                    <TableCell className="whitespace-normal">
+                      <span className="flex items-start gap-2">
+                        {e.important && (
+                          <Hint label="Важливе">
+                            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-label="Важливе" />
+                          </Hint>
+                        )}
+                        <span className="flex min-w-0 flex-col gap-1">
+                          <span>{e.text}</span>
+                          {/* вузько (телефон): хто · де — під текстом, бо стовпців «Хто» і «Де» немає */}
+                          <span className="text-xs text-muted-foreground @min-[40rem]:hidden">
+                            <span className="@min-[34rem]:hidden">{e.userName || '—'} · </span>
+                            {placeName(e)}
+                          </span>
+                        </span>
+                      </span>
+                    </TableCell>
+                    <TableCell className="align-top @max-[40rem]:hidden">{placeName(e)}</TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      {status !== 'error' && (more || error) && (
+        <div className="flex flex-wrap items-center gap-4">
+          {more && (
+            <Button variant="secondary" disabled={status === 'more'} onClick={() => load(entries[entries.length - 1]?.id)}>
+              {status === 'more' && <Loader2 className="animate-spin" aria-hidden="true" />}
+              Показати ще
+            </Button>
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </StoreLayout>
+  )
+}
+
+export default JournalPage
