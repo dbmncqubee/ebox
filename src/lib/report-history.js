@@ -147,7 +147,7 @@ export function mergeCabinetDeclarations(networkId, filed) {
       createdBy: 'Кабінет ДПС',
       totals: { net: lines.R008G3 ?? 0, tax: annual ? Math.round(quarterTax * 100) / 100 : lines.R014G3 ?? 0, levy: annual ? lines.R022G3 ?? 0 : lines.R025G3 ?? 0 },
       declaration: d
-        ? { form: d.form ?? f.form ?? 'F0103309', group: d.group ?? null, year: f.year, q: f.q, rate: d.rate, type: f.type ?? 0, lines, details: d.details, xml: d.xml, fileName: null }
+        ? { form: d.form ?? f.form ?? 'F0103309', group: d.group ?? null, reference: Boolean(d.reference), year: f.year, q: f.q, rate: d.rate, type: f.type ?? 0, lines, details: d.details, xml: d.xml, fileName: null }
         : { form: f.form ?? null, year: f.year, q: f.q, type: f.type ?? 0, lines: {}, details: { kveds: [] } },
       filedAt: f.filedAt,
       filedBy: 'Кабінет ДПС',

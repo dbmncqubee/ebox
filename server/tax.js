@@ -411,6 +411,8 @@ export function parseDeclarationXml(xml) {
   const sti = pad(tagOf(xml, 'C_STI_ORIG'), 4)
   const annual = tagOf(xml, 'C_DOC_SUB') === '034'
   return {
+    // «Довідково» (HD) — подана, щоб отримати довідку про доходи / для пенсії; звітну не замінює
+    reference: tagOf(xml, 'HD') === '1',
     form: annual ? 'F0103407' : 'F0103309',
     group: annual ? ('R001G3' in lines || 'R02G1' in lines ? '1' : '2') : '3',
     year: Number(tagOf(xml, 'PERIOD_YEAR')) || null,

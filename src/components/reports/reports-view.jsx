@@ -69,6 +69,35 @@ function fiscalFor(places) {
   return registrars.length === 0 || registrars.some((r) => r.mode === 'production')
 }
 
+/**
+ * Однакові подання з кабінету ДПС (той самий РНОКПП, форма, період, тип, «довідкова» і ті самі рядки — декларацію
+ * подали двічі) — одним рядком: лишається остання не відхилена, у неї repeats — скільки ще таких самих подань.
+ * Список уже відсортований (новіші вище).
+ */
+function collapseRepeats(list) {
+  const groups = new Map()
+  const out = []
+  for (const r of list) {
+    const d = r.declaration
+    if (r.source !== 'cabinet' || !d?.lines || !Object.keys(d.lines).length) {
+      out.push(r)
+      continue
+    }
+    const key = JSON.stringify([d.details?.tin, d.form, d.year, d.q, d.type, Boolean(d.reference), d.lines])
+    const g = groups.get(key)
+    if (!g) {
+      const entry = { ...r, repeats: 0 }
+      groups.set(key, entry)
+      out.push(entry)
+    } else {
+      g.repeats++
+      // показуємо прийняту: перша (новіша) не прийнята, а ця — ні → беремо цю
+      if (REJECTED.test(g.dps?.status ?? '') && !REJECTED.test(r.dps?.status ?? '')) Object.assign(g, { ...r, repeats: g.repeats })
+    }
+  }
+  return out
+}
+
 /** Запис історії — один раз (звіт по кількох мережах зберігається копією в кожній: groupId). */
 const groupOf = (r) => r.groupId ?? r.id
 
@@ -196,7 +225,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
   const kep = useKep()
   const keyTin = String(kep?.taxId ?? '').trim()
   const seen = new Set()
-  const reports = allReports
+  const reports = collapseRepeats(allReports
     .filter((r) => {
       if (r.kind !== 'declaration' || !reportNetworks.some((n) => n.id === r.networkId) || seen.has(groupOf(r))) return false
       const tin = String(r.declaration?.details?.tin ?? '').trim()
@@ -209,7 +238,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
         (b.declaration?.year ?? 0) - (a.declaration?.year ?? 0) ||
         (b.declaration?.q ?? 0) - (a.declaration?.q ?? 0) ||
         String(b.filedAt ?? b.createdAt).localeCompare(String(a.filedAt ?? a.createdAt))
-    )
+    ))
 
   // подані декларації з кабінету ДПС — у історію (раз на 10 хв); лише власник, своїм ключем КЕП
   const ownerNetwork = networks.find((n) => n.access.isOwner) ?? null
@@ -870,13 +899,18 @@ export function ReportsView({ networks, canDeclare = false, title }) {
                       <TableCell className="font-medium whitespace-normal tabular-nums">
                         <span className="flex flex-col gap-1">
                           <span>{r.period.label}</span>
-                          {r.declaration?.type > 0 && <span className="text-xs font-normal text-muted-foreground">{DECLARATION_TYPES[r.declaration.type]}</span>}
+                          {(r.declaration?.type > 0 || r.declaration?.reference) && (
+                            <span className="text-xs font-normal text-muted-foreground">
+                              {[r.declaration.type > 0 && DECLARATION_TYPES[r.declaration.type], r.declaration.reference && 'Довідкова'].filter(Boolean).join(' · ')}
+                            </span>
+                          )}
                         </span>
                       </TableCell>
                       <TableCell className="tabular-nums">
                         <span className="flex flex-col gap-1">
                           <span>{dateTime.format(new Date(r.filedAt ?? r.createdAt))}</span>
                           {r.createdBy && <span className="text-xs text-muted-foreground">{r.createdBy}</span>}
+                          {r.repeats > 0 && <span className="text-xs text-muted-foreground">{`подано ще ${r.repeats} раз${r.repeats === 1 ? '' : 'и'} — ті самі цифри`}</span>}
                         </span>
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
