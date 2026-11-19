@@ -2,14 +2,15 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { matchPath, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
-import { Archive, Bell, History, Users, Menu, Building2, Check, ChevronsUpDown, ClipboardList, House, LayoutGrid, Package, Plus, Receipt, Search, Settings, ShoppingCart, Store, Warehouse, Lock } from 'lucide-react'
+import { Archive, Bell, History, Users, Menu, Building2, ChevronsUpDown, ClipboardList, House, LayoutGrid, Package, Plus, Receipt, Search, Settings, ShoppingCart, Store, Warehouse, Lock } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { SyncButton } from '@/components/app/sync-button'
 import { CountBadge } from '@/components/count-badge'
 import { openNotifications } from '@/components/notifications-dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Hint } from '@/components/ui/tooltip'
 import { CreateNetworkDialog } from '@/components/networks/network-select'
 import { useAuth } from '@/hooks/use-auth'
@@ -659,7 +660,7 @@ function LivePlaces({ onNavigate }) {
   )
 }
 
-/** Низ панелі: «Сповіщення» (лічильник), «Налаштування програми», «Заблокувати» (спільний пристрій) → профіль. */
+/** Низ панелі: «Сповіщення» (лічильник), «Налаштування», «Заблокувати» (спільний пристрій) → профіль. */
 function PanelFooter({ onNavigate }) {
   const openAccountSettings = useAccountSettings()
   const notifications = useNotifications().length
@@ -678,7 +679,7 @@ function PanelFooter({ onNavigate }) {
       </button>
       <button type="button" aria-haspopup="dialog" className={row} onClick={run(openAccountSettings)}>
         <Settings aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">Налаштування програми</span>
+        <span className="min-w-0 flex-1 truncate">Налаштування</span>
       </button>
       {canLock && (
         <button type="button" className={row} onClick={run(lockDevice)}>
@@ -778,110 +779,16 @@ export function LivePanel({ onNavigate, className }) {
 
 /* ---------- вузька панель (планшет, малий ноутбук) ---------- */
 
-/**
- * Список місць для перемикача: «Головна» → мережі (огляд і точки) → точки без мережі → «Створити магазин» /
- * «Створити склад» → «Створити мережу». Пункти 40–48px, вибране — зелена галочка.
- */
-function PlacesMenu({ children, onNavigate, side = 'right', align = 'start', contentClassName }) {
-  const { networks, pathname, network: currentNetwork, place: currentPlace } = useNavContext()
-  const openCreate = useCreatePlace()
-  const navigate = useNavigate()
-  const staffUser = isStaff(useAuth().currentUser)
-  const [creatingNetwork, setCreatingNetwork] = useState(false)
-  const row = (network, kind, item) => {
-    const active = currentPlace?.item.id === item.id
-    return (
-      <DropdownMenuItem key={item.id} asChild className="min-h-12 gap-3">
-        <NavLink to={locationPath(network.id, kind, item.id)} onClick={onNavigate}>
-          <PlaceMark kind={kind} initials={initialsOf(item.name)} />
-          <span className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="truncate font-medium">{item.name}</span>
-            <span className="text-xs text-muted-foreground">{KIND_LABEL[kind]}</span>
-          </span>
-          {active && <Check className="text-primary" aria-label="Відкрито" />}
-        </NavLink>
-      </DropdownMenuItem>
-    )
-  }
-  const solos = networks.filter((n) => soloOf(n))
-  const multi = networks.filter((n) => !soloOf(n))
-  return (
-    <>
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent side={side} align={align} className={cn('max-h-[80dvh] w-72 overflow-y-auto', contentClassName)}>
-        <DropdownMenuItem asChild className="min-h-12 gap-3">
-          <NavLink to={networksPath()} end onClick={onNavigate}>
-            <PlaceMark kind="home" className="[&_svg]:text-primary-foreground" />
-            <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="font-medium">Головна</span>
-              <span className="text-xs text-muted-foreground">Усі бізнеси, звіти</span>
-            </span>
-            {pathname === networksPath() && <Check className="text-primary" aria-label="Відкрито" />}
-          </NavLink>
-        </DropdownMenuItem>
-        {multi.map((network) => (
-          <DropdownMenuGroup key={network.id}>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="type-overline">Мережа «{network.name}»</DropdownMenuLabel>
-            <DropdownMenuItem asChild className="min-h-10 gap-3">
-              <NavLink to={networkPath(network.id)} end onClick={onNavigate}>
-                <PlaceMark kind="network" />
-                <span className="flex-1 font-medium">Огляд мережі</span>
-                {currentNetwork?.id === network.id && !currentPlace && <Check className="text-primary" aria-label="Відкрито" />}
-              </NavLink>
-            </DropdownMenuItem>
-            {['stores', 'warehouses'].flatMap((kind) => network[kind].map((item) => row(network, kind, item)))}
-          </DropdownMenuGroup>
-        ))}
-        {solos.length > 0 && (
-          <DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            {multi.length > 0 && <DropdownMenuLabel className="type-overline">Без мережі</DropdownMenuLabel>}
-            {solos.map((network) => {
-              const solo = soloOf(network)
-              return row(network, solo.kind, solo.item)
-            })}
-          </DropdownMenuGroup>
-        )}
-        {!staffUser && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem className="min-h-10 text-primary" onSelect={() => openCreate('stores')}>
-              <Store aria-hidden="true" />
-              Створити магазин
-            </DropdownMenuItem>
-            <DropdownMenuItem className="min-h-10 text-primary" onSelect={() => openCreate('warehouses')}>
-              <Warehouse aria-hidden="true" />
-              Створити склад
-            </DropdownMenuItem>
-            <DropdownMenuItem className="min-h-10 text-primary" onSelect={() => setCreatingNetwork(true)}>
-              <Building2 aria-hidden="true" />
-              Створити мережу
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-    <CreateNetworkDialog
-      open={creatingNetwork}
-      onOpenChange={setCreatingNetwork}
-      onCreated={({ network }) => {
-        onNavigate?.()
-        navigate(networkPath(network.id))
-      }}
-    />
-    </>
-  )
-}
 
 /**
- * Вузька панель (88px) для планшета й малого ноутбука — одна замість двох колонок: кнопка відкритого магазину
- * (натиснули — список бізнесів) → «Звіти», «Архів», далі розділи значками з підписами →
- * сповіщення, налаштування, профіль.
+ * Вузька панель (88px) для планшета й малого ноутбука (1024–1279px; каса там ділить екран із кошиком, тож повна панель
+ * не вміщається): кнопка відкритого місця — натиснули, і поверх екрана виїжджає та сама панель «Живі місця» (дерево
+ * з коренем «Головна», стан під назвами, шестерні; рішення власника 2026-11-19) → «Журнал», «Архів», розділи значками
+ * з підписами → сповіщення, налаштування, профіль.
  */
 export function CompactPanel() {
   const { pathname, title, initials, kind, groups } = useSections()
+  const [placesOpen, setPlacesOpen] = useState(false)
   const networks = useNetworks()
   const notes = useNotifications()
   const openAccountSettings = useAccountSettings()
@@ -890,12 +797,22 @@ export function CompactPanel() {
   const iconButton = 'relative flex size-12 shrink-0 items-center justify-center rounded-card outline-none transition-colors hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring'
   return (
     <nav aria-label="Магазин і розділи" className="surface-host glass-panel flex w-22 shrink-0 flex-col items-center gap-1 px-2 py-3">
-      <PlacesMenu>
-        <button type="button" aria-label={`${title}. Змінити магазин`} className="group flex w-18 shrink-0 flex-col items-center gap-1 rounded-2xl pt-1 pb-1.5 outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-raised">
+      <Sheet open={placesOpen} onOpenChange={setPlacesOpen}>
+        <SheetContent side="left" onOpenAutoFocus={(event) => event.preventDefault()} className="w-76 max-w-[calc(100vw-3rem)] gap-0 bg-surface p-0 [&>button]:hidden">
+          <SheetHeader className="sr-only">
+            <SheetTitle>Місця й розділи</SheetTitle>
+            <SheetDescription>Усі бізнеси, магазини й склади</SheetDescription>
+          </SheetHeader>
+          <div className="safe-top safe-bottom safe-left flex min-h-0 flex-1">
+            <LivePanel onNavigate={() => setPlacesOpen(false)} className="w-auto min-w-0 flex-1" />
+          </div>
+        </SheetContent>
+      </Sheet>
+        <button type="button" aria-haspopup="dialog" aria-expanded={placesOpen} onClick={() => setPlacesOpen(true)} aria-label={`${title}. Усі місця`} className="group flex w-18 shrink-0 flex-col items-center gap-1 rounded-2xl pt-1 pb-1.5 outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-raised">
           <span
             className={cn(
               'relative flex size-12 items-center justify-center rounded-2xl text-nav font-semibold [&_svg]:size-5',
-              kind === 'home' ? 'bg-primary text-primary-foreground' : 'bg-raised group-hover:bg-background group-data-[state=open]:bg-background'
+              kind === 'home' ? 'bg-primary text-primary-foreground' : 'bg-raised group-hover:bg-background group-aria-expanded:bg-background'
             )}
           >
             {kind === 'home' ? <House aria-hidden="true" /> : kind === 'network' ? <Building2 aria-hidden="true" /> : kind === 'warehouses' ? <Warehouse aria-hidden="true" /> : initials}
@@ -905,7 +822,6 @@ export function CompactPanel() {
           </span>
           <span className="w-full truncate px-1 text-center text-2xs leading-tight font-semibold">{title}</span>
         </button>
-      </PlacesMenu>
       <span aria-hidden="true" className="h-0.5 w-10 shrink-0 rounded-full bg-border" />
       <div className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
         {items.map((item) => {

@@ -1,5 +1,5 @@
-import { cloneElement, Fragment, useRef, useState } from 'react'
-import { ChevronRight, Search, Trash2 } from 'lucide-react'
+import { cloneElement, Fragment, Suspense, useRef, useState } from 'react'
+import { ChevronRight, Loader2, Search, Trash2 } from 'lucide-react'
 import { NAV_ITEM, NAV_ITEM_IDLE } from '@/components/nav-item'
 import { IconBox } from '@/components/list-box'
 
@@ -284,7 +284,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pt-2 pb-4 [&:has(+*:not(:empty))]:pb-0.5">
             {contentTabs.map(({ value, content }) => (
               <TabsContent key={value} value={value} className="min-w-0 data-[state=active]:animate-fade">
-                {content}
+                <Suspense fallback={<TabLoading />}>{content}</Suspense>
               </TabsContent>
             ))}
           </div>
@@ -319,5 +319,14 @@ export function TabBadge({ count, label }) {
       <span aria-hidden="true">{count}</span>
       <span className="sr-only">{label ?? count}</span>
     </span>
+  )
+}
+
+/** Поки вкладка вантажиться (уперше): колесо по центру, 40px від верху. */
+function TabLoading() {
+  return (
+    <div className="flex justify-center pt-10" role="status" aria-label="Завантажуємо">
+      <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden="true" />
+    </div>
   )
 }

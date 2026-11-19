@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, KeyRound, Loader2, LogOut, Monitor, Smartphone } from 'lucide-react'
+import { AlertCircle, Bug, CircleCheck, KeyRound, Loader2, LogOut, Monitor, Smartphone } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -17,11 +17,13 @@ import { SetPinDialog } from '@/components/profile-unlock'
 import { changePasswordSchema } from '@/lib/validation'
 import { Hint } from '@/components/ui/tooltip'
 import { IconBox } from '@/components/list-box'
+import { apiFetch } from '@/lib/api'
+import { getAccountToken } from '@/lib/auth'
 
 const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'medium', timeStyle: 'short' })
 
 /**
- * «Безпека»: зміна пароля → лінія → ПІН-код для каси → лінія → пристрої. Розділ → розділ 16px (gap-4).
+ * «Безпека»: зміна пароля → лінія → ПІН-код для каси → лінія → пристрої → лінія → помилки програми. Розділ → розділ 16px (gap-4).
  */
 export function SecurityTab({ user }) {
   return (
@@ -31,6 +33,8 @@ export function SecurityTab({ user }) {
       <PinSection user={user} />
       <Separator />
       <DevicesSection />
+      <Separator />
+      <ErrorsSection user={user} />
     </div>
   )
 }
@@ -307,5 +311,59 @@ function DeviceRow({ session, onSignOut }) {
         </Hint>
       )}
     </li>
+  )
+}
+
+const errorDate = new Intl.DateTimeFormat('uk', { dateStyle: 'short', timeStyle: 'short' })
+const ERROR_KIND = { error: 'Помилка', promise: 'Помилка', render: 'Помилка екрана', csp: 'Безпека сторінки' }
+
+/**
+ * «Помилки програми» — що ламалось на пристроях цього акаунта за 14 днів (звіти lib/error-report.js → сервер):
+ * дата → вид і де (сторінка) → текст. Немає — зелена галочка «Помилок не було». Немає зв’язку — сірий текст.
+ */
+function ErrorsSection({ user }) {
+  const [state, setState] = useState({ status: 'loading', errors: [] })
+  useEffect(() => {
+    let alive = true
+    apiFetch('/api/client-errors', { token: getAccountToken(user.id) }).then(
+      ({ errors }) => alive && setState({ status: 'ready', errors }),
+      () => alive && setState({ status: 'error', errors: [] })
+    )
+    return () => {
+      alive = false
+    }
+  }, [user.id])
+  return (
+    <section aria-labelledby="errors-title" className="flex flex-col gap-2">
+      <SectionHeading id="errors-title" title="Помилки програми" description="Що ламалось на ваших пристроях за 14 днів — EBox надсилає це сам, щоб ми швидко виправили." />
+      {state.status === 'loading' ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          Завантажуємо…
+        </p>
+      ) : state.status === 'error' ? (
+        <p className="text-sm text-muted-foreground">Не вдалося отримати список — перевірте інтернет.</p>
+      ) : state.errors.length === 0 ? (
+        <p className="flex items-center gap-2 text-sm">
+          <CircleCheck className="size-4 text-primary" aria-hidden="true" />
+          Помилок не було
+        </p>
+      ) : (
+        <ul className="flex flex-col divide-y">
+          {state.errors.map((e) => (
+            <li key={e.id} className="flex items-start gap-2 py-3">
+              <IconBox icon={Bug} tone="warning" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="text-sm font-medium break-words">{e.message}</span>
+                <span className="text-xs text-muted-foreground">
+                  {errorDate.format(new Date(e.at))} · {ERROR_KIND[e.kind] ?? 'Помилка'}
+                  {e.url ? ` · ${e.url}` : ''}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }

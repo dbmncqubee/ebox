@@ -597,34 +597,57 @@ let eventsUser = null
 let lastEventAt = 0
 const EVENTS_SILENT_MS = 70 * 1000 // сервер пінгує кожні 25 с; тиша довше — канал «завис» (проксі), перепідключаємось
 
+/**
+ * «Живий» канал: токен входу в адресі НЕ передаємо (адреси осідають у журналах і історії) — спершу одноразовий квиток
+ * на хвилину (POST /api/sync/events-ticket з токеном у заголовку), з ним — EventSource. Квиток одноразовий, тож після
+ * обриву EventSource сам не перепідключиться: закриваємо й за 5 с беремо новий квиток.
+ */
+let eventsGen = 0
+let eventsRetry = null
 function connectEvents({ force = false } = {}) {
   const user = getAuthSnapshot().currentUser
   if (!force && eventsUser === user?.id && events) return
   events?.close()
   events = null
+  clearTimeout(eventsRetry)
   eventsUser = user?.id ?? null
+  const gen = ++eventsGen
   const token = user && getAccountToken(user.id)
   if (!token || typeof EventSource === 'undefined') return
-  events = new EventSource(apiUrl(`/api/sync/events?token=${encodeURIComponent(token)}`))
-  lastEventAt = Date.now()
-  const alive = () => {
-    lastEventAt = Date.now()
+  const retry = (ms) => {
+    clearTimeout(eventsRetry)
+    eventsRetry = setTimeout(() => gen === eventsGen && connectEvents({ force: true }), ms)
   }
-  events.addEventListener('open', () => {
-    alive()
-    setStatus({ online: true })
-    scheduleSync(100) // поки каналу не було, могли бути зміни
-  })
-  events.addEventListener('hello', alive)
-  events.addEventListener('ping', alive)
-  events.addEventListener('changed', () => {
-    alive()
-    scheduleSync(150)
-  })
-  events.addEventListener('error', () => {
-    // EventSource сам перепідключиться; поки — «немає зв’язку», якщо й запит не пройде
-    if (!navigator.onLine) setStatus({ online: false })
-  })
+  apiFetch('/api/sync/events-ticket', { token, method: 'POST', body: {} }).then(
+    ({ ticket }) => {
+      if (gen !== eventsGen) return
+      const source = new EventSource(apiUrl(`/api/sync/events?ticket=${encodeURIComponent(ticket)}`))
+      events = source
+      lastEventAt = Date.now()
+      const alive = () => {
+        lastEventAt = Date.now()
+      }
+      source.addEventListener('open', () => {
+        alive()
+        setStatus({ online: true })
+        scheduleSync(100) // поки каналу не було, могли бути зміни
+      })
+      source.addEventListener('hello', alive)
+      source.addEventListener('ping', alive)
+      source.addEventListener('changed', () => {
+        alive()
+        scheduleSync(150)
+      })
+      source.addEventListener('error', () => {
+        if (!navigator.onLine) setStatus({ online: false })
+        if (gen !== eventsGen) return
+        source.close()
+        if (events === source) events = null
+        retry(5000)
+      })
+    },
+    () => retry(15000) // немає зв’язку чи вхід недійсний — спробуємо пізніше
+  )
 }
 
 let started = false

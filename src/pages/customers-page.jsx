@@ -130,7 +130,6 @@ export function CustomersPage() {
   const selected = list.find((c) => c.id === selectedId) ?? null
   const selectedNet = selected ? allowed.find((n) => n.id === selected.networkId) : null
   const canEdit = selected ? canEditCustomers(selectedNet) : false
-  const totalBonus = shown.reduce((acc, c) => acc + (c.bonus ?? 0), 0)
 
   const exportAll = async () => {
     setBusy(true)
@@ -245,11 +244,6 @@ export function CustomersPage() {
           </Pill>
         ))}
       </PillRow>
-      {shown.length > 0 && (
-        <p className="text-sm text-muted-foreground tabular-nums">
-          <span className="font-medium text-foreground">{shown.length} покуп.</span> · бонусів на рахунках {formatBonus(totalBonus)}
-        </p>
-      )}
 
       <div className={TABLE_FRAME}>
         <Table className="[&_td]:px-4 [&_th]:px-4">

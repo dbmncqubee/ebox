@@ -177,6 +177,20 @@ CREATE TABLE IF NOT EXISTS journal (
 );
 CREATE INDEX IF NOT EXISTS journal_network ON journal(network_id, id DESC);
 
+-- звіти про помилки з пристроїв (server/client-errors.js): зберігаються 30 днів
+CREATE TABLE IF NOT EXISTS client_errors (
+  id       bigserial PRIMARY KEY,
+  at       timestamptz NOT NULL DEFAULT now(),
+  user_id  text,
+  kind     text NOT NULL,
+  message  text NOT NULL,
+  stack    text,
+  url      text,
+  version  text,
+  device   jsonb NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS client_errors_user ON client_errors(user_id, at DESC);
+
 -- електронний чек: пошук чека за publicId у змінах (server/ereceipt.js)
 CREATE INDEX IF NOT EXISTS records_shift_receipts ON records USING gin ((data->'receipts') jsonb_path_ops) WHERE collection IN ('shifts', 'shiftsHistory');
 `

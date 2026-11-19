@@ -4,6 +4,8 @@
  * у заголовку Authorization (не cookie), тож чужий сайт без токена нічого не зробить.
  */
 import * as auth from './auth.js'
+import { clientIp } from './login-guard.js'
+import { listClientErrors, reportClientError, reportCsp } from './client-errors.js'
 import * as staff from './staff.js'
 import { ApiError } from './auth.js'
 import { hasDb, migrate } from './db.js'
@@ -93,8 +95,8 @@ export async function handleApi(req, res, url) {
     await ready
     const route = `${req.method} ${url.pathname}`
     // без входу
-    if (route === 'POST /api/auth/register') return send(res, 200, await auth.register(await readBody(req))), true
-    if (route === 'POST /api/auth/login') return send(res, 200, await auth.login(await readBody(req))), true
+    if (route === 'POST /api/auth/register') return send(res, 200, await auth.register(await readBody(req), clientIp(req))), true
+    if (route === 'POST /api/auth/login') return send(res, 200, await auth.login(await readBody(req), clientIp(req))), true
     if (route === 'GET /api/health') return send(res, 200, { ok: true }), true
     // електронний чек для покупця — без входу, за секретним publicId (server/ereceipt.js)
     if (req.method === 'GET' && url.pathname.startsWith('/api/public/receipt/')) return send(res, 200, await publicReceiptById(decodeURIComponent(url.pathname.slice('/api/public/receipt/'.length)))), true
@@ -104,6 +106,14 @@ export async function handleApi(req, res, url) {
     if (route === 'GET /api/staff/invite') return send(res, 200, await staff.inviteInfo(url.searchParams.get('token'))), true
     if (route === 'POST /api/staff/accept') return send(res, 200, await staff.acceptInvite(await readBody(req))), true
 
+    // звіти про помилки з пристроїв — і до входу (вхід, якщо є, додаємо до звіту)
+    if (route === 'POST /api/client-errors') {
+      const body = await readBody(req)
+      const maybe = req.headers.authorization ? await auth.authenticate(req).catch(() => null) : null
+      return send(res, 200, await reportClientError(req, body, maybe)), true
+    }
+    if (route === 'POST /api/client-errors/csp') return send(res, 200, await reportCsp(req, await readBody(req))), true
+
     const who = await auth.authenticate(req)
     // працівник поза робочим часом / призупинений — ЛИШЕ ПЕРЕГЛЯД: читати (GET) можна, вийти можна, решта — помилка;
     // кожна відповідь каже про це заголовком (програма вимикає все, що змінює дані)
@@ -112,10 +122,13 @@ export async function handleApi(req, res, url) {
       // лише перегляд, але вийти й попросити власника дозволу — можна
       if (req.method !== 'GET' && route !== 'POST /api/auth/logout' && route !== 'POST /api/staff/request') throw who.readOnly
     }
+    // одноразовий квиток для «живого» каналу (токен — лише в заголовку)
+    if (route === 'POST /api/sync/events-ticket') return send(res, 200, auth.issueEventsTicket(req)), true
     if (route === 'GET /api/sync/events') {
       await sync.events(req, res, who)
       return true
     }
+    if (route === 'GET /api/client-errors') return send(res, 200, await listClientErrors(who)), true
     if (route === 'GET /api/me') return send(res, 200, { user: await staff.accountOf(who.user), sessionId: who.sessionId }), true
     // працівники власника («Команда»)
     if (route === 'GET /api/staff') return send(res, 200, await staff.listStaff(who)), true

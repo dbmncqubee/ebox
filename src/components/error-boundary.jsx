@@ -1,5 +1,7 @@
 import { Component } from 'react'
 
+import { reportError } from '@/lib/error-report'
+
 /**
  * Ловит ошибки отрисовки внутри себя, чтобы сломанная часть не гасила весь экран
  * (например, ошибка страницы не убирает левую панель).
@@ -14,6 +16,7 @@ export class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     console.error('Помилка відображення:', error, info?.componentStack)
+    reportError(error, { kind: 'render', extra: info?.componentStack?.split('\n').slice(0, 8).join('\n') })
   }
 
   reset = () => this.setState({ error: null })

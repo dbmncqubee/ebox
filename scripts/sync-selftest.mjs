@@ -110,7 +110,9 @@ try {
   // «живий» канал учасника
   const controller = new AbortController()
   let changed = 0
-  const sse = fetch(`http://localhost:${PORT}/api/sync/events?token=${b}`, { signal: controller.signal })
+  // токен у адресі сервер не приймає — одноразовий квиток (POST /api/sync/events-ticket)
+  const ticket = (await api('/api/sync/events-ticket', { token: b, body: {} })).json.ticket
+  const sse = fetch(`http://localhost:${PORT}/api/sync/events?ticket=${encodeURIComponent(ticket)}`, { signal: controller.signal })
     .then(async (res) => {
       for await (const chunk of res.body) if (Buffer.from(chunk).toString().includes('event: changed')) changed += 1
     })

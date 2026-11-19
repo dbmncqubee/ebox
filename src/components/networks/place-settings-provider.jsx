@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 
-import { NetworkSettingsDialog } from '@/components/networks/network-settings-dialog'
-import { StoreSettingsDialog, WarehouseSettingsDialog } from '@/components/networks/location-dialogs'
+// вікна налаштувань (каси, команда, друк…) — великі: вантажимо, коли людина вперше відкрила налаштування (швидший старт)
+const NetworkSettingsDialog = lazy(() => import('@/components/networks/network-settings-dialog').then((m) => ({ default: m.NetworkSettingsDialog })))
+const StoreSettingsDialog = lazy(() => import('@/components/networks/location-dialogs').then((m) => ({ default: m.StoreSettingsDialog })))
+const WarehouseSettingsDialog = lazy(() => import('@/components/networks/location-dialogs').then((m) => ({ default: m.WarehouseSettingsDialog })))
 import { useNetworks } from '@/hooks/use-networks'
 import { soloOf } from '@/lib/networks'
 import { PlaceSettingsContext, PointSettingsContext } from '@/lib/place-settings-context'
@@ -34,13 +36,20 @@ export function PlaceSettingsProvider({ children }) {
   const item = network && state.itemId && !soloOf(network) ? network[state.kind]?.find((x) => x.id === state.itemId) : null
   const pointKind = item ? state.kind : null
   const close = (value) => !value && setState(null)
+  // поки налаштування жодного разу не відкривали — вікон (і їхнього коду) немає взагалі
+  const [used, setUsed] = useState(false)
+  if (state && !used) setUsed(true)
   return (
     <PlaceSettingsContext.Provider value={open}>
       <PointSettingsContext.Provider value={openPoint}>
         {children}
+        {used && (
+        <Suspense fallback={null}>
         <NetworkSettingsDialog network={network} tab={state?.tab} open={Boolean(network && (!state.itemId || soloOf(network)))} onOpenChange={close} />
         <StoreSettingsDialog network={shownNetwork} item={pointKind === 'stores' ? item : undefined} tab={state?.tab} open={pointKind === 'stores'} onOpenChange={close} />
         <WarehouseSettingsDialog network={shownNetwork} item={pointKind === 'warehouses' ? item : undefined} tab={state?.tab} open={pointKind === 'warehouses'} onOpenChange={close} />
+        </Suspense>
+        )}
       </PointSettingsContext.Provider>
     </PlaceSettingsContext.Provider>
   )

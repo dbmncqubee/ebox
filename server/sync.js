@@ -359,7 +359,7 @@ async function startListening() {
   })
 }
 
-/** GET /api/sync/events?token=… — «є зміни» (пристрій тоді робить pull). */
+/** GET /api/sync/events?ticket=… — «є зміни» (пристрій тоді робить pull); квиток — POST /api/sync/events-ticket. */
 export async function events(req, res, { user }) {
   await startListening().catch((err) => console.error('LISTEN', err.message))
   // до заголовків: якщо база не відповіла — звичайна помилка запиту, а не обірваний потік

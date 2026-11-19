@@ -7,11 +7,13 @@
  *   - решта адрес → index.html (програма з HashRouter, але так надійніше).
  * Порт — з PORT (Railway задає сам), інакше 8080.
  */
-import { createReadStream, existsSync, readFileSync, statSync, watchFile } from 'node:fs'
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync, watchFile } from 'node:fs'
 import { createServer } from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createGzip } from 'node:zlib'
+import { promisify } from 'node:util'
+import { brotliCompress, constants as zlibConstants, createGzip, gzip } from 'node:zlib'
+import { createHash } from 'node:crypto'
 
 import { handleApi, startApi } from './server/api.js'
 
@@ -44,10 +46,49 @@ const TYPES = {
 }
 const COMPRESSIBLE = /^(text\/|application\/(json|javascript|wasm)|image\/svg)/
 
+/** sha256 вбудованих скриптів index.html (тема до показу сторінки) — для CSP без 'unsafe-inline'. */
+function inlineScriptHashes() {
+  try {
+    const html = readFileSync(path.join(root, 'index.html'), 'utf8')
+    return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`)
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Політика вмісту (CSP). Обов’язково — те, що нічого не ламає: сторінку не можна вбудувати в чужий сайт, підмінити
+ * базову адресу, вставити плагін чи відправити форму кудись. Повна політика (лише свої скрипти, свої й перелічені
+ * адреси для запитів) — поки «лише звіт» (Report-Only): порушення приходять у /api/client-errors і в журнал сервера;
+ * коли тиждень без порушень — вмикаємо її обов’язково.
+ */
+const CSP_ENFORCED = "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"
+const CSP_REPORT = [
+  "default-src 'self'",
+  `script-src 'self' 'wasm-unsafe-eval' ${inlineScriptHashes().join(' ')}`.trim(),
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' data: blob:",
+  "connect-src 'self' https://api.coingecko.com https://bank.gov.ua https://fonts.googleapis.com https://fonts.gstatic.com ws://localhost:* ws://127.0.0.1:*",
+  "worker-src 'self' blob:",
+  "frame-ancestors 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "form-action 'self'",
+  'report-uri /api/client-errors/csp',
+].join('; ')
+
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'X-Frame-Options': 'SAMEORIGIN',
+  // лише https протягом року (браузер сам не піде на http, навіть якщо адресу набрали без https)
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  // камера — лише своя сторінка (сканер штрихкодів); мікрофон і геолокація не потрібні
+  'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()',
+  'Content-Security-Policy': CSP_ENFORCED,
+  'Content-Security-Policy-Report-Only': CSP_REPORT,
 }
 
 /** Запит до ДПС: метод, тіло й тип вмісту — як є; відповідь — як є. */
@@ -74,6 +115,47 @@ async function proxyDps(req, res, rest) {
   }
 }
 
+const brotliAsync = promisify(brotliCompress)
+const gzipAsync = promisify(gzip)
+
+/**
+ * Файли збірки (assets/ — з хешем у назві, не змінюються) стискаємо ОДИН раз і тримаємо в пам’яті: brotli (на 15–20 %
+ * менше за gzip) і gzip для старих браузерів. Раніше кожен запит стискав файл заново. Після старту — прогрів усіх.
+ */
+const packed = new Map() // файл → Promise<{ br, gz }>
+function packedOf(file) {
+  let job = packed.get(file)
+  if (!job) {
+    const raw = readFileSync(file)
+    job = Promise.all([
+      brotliAsync(raw, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: raw.length } }),
+      gzipAsync(raw, { level: 9 }),
+    ]).then(([br, gz]) => ({ br, gz }))
+    job.catch(() => packed.delete(file))
+    packed.set(file, job)
+  }
+  return job
+}
+function warmPacked() {
+  const dir = path.join(root, 'assets')
+  if (!existsSync(dir)) return
+  for (const name of readdirSync(dir)) {
+    if (COMPRESSIBLE.test(TYPES[path.extname(name).toLowerCase()] ?? '')) packedOf(path.join(dir, name)).catch(() => {})
+  }
+}
+
+/** Віддати стиснений файл збірки з пам’яті; false — браузер не приймає стиснення. */
+async function sendPacked(req, res, file, headers) {
+  const accept = req.headers['accept-encoding'] ?? ''
+  const useBr = /\bbr\b/.test(accept)
+  if (!useBr && !/\bgzip\b/.test(accept)) return false
+  const { br, gz } = await packedOf(file)
+  const body = useBr ? br : gz
+  res.writeHead(200, { ...headers, 'Content-Encoding': useBr ? 'br' : 'gzip', Vary: 'Accept-Encoding', 'Content-Length': body.length })
+  res.end(req.method === 'HEAD' ? undefined : body)
+  return true
+}
+
 function sendFile(req, res, file) {
   const ext = path.extname(file).toLowerCase()
   const type = TYPES[ext] ?? 'application/octet-stream'
@@ -84,8 +166,23 @@ function sendFile(req, res, file) {
     'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
     ...SECURITY_HEADERS,
   }
-  const gzip = COMPRESSIBLE.test(type) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')
-  if (gzip) {
+  if (immutable && COMPRESSIBLE.test(type)) {
+    sendPacked(req, res, file, headers).then(
+      (done) => {
+        if (done) return
+        res.writeHead(200, { ...headers, 'Content-Length': statSync(file).size })
+        if (req.method === 'HEAD') return res.end()
+        createReadStream(file).pipe(res)
+      },
+      () => {
+        if (!res.headersSent) res.writeHead(500, SECURITY_HEADERS)
+        res.end()
+      }
+    )
+    return
+  }
+  const gzipNow = COMPRESSIBLE.test(type) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')
+  if (gzipNow) {
     res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' })
     if (req.method === 'HEAD') return res.end()
     createReadStream(file).pipe(createGzip()).pipe(res)
@@ -195,4 +292,5 @@ createServer(async (req, res) => {
   sendFile(req, res, file)
 }).listen(PORT, () => {
   console.log(`EBox: http://localhost:${PORT}`)
+  warmPacked()
 })

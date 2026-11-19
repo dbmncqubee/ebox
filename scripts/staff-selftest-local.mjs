@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 
-const DB_PORT = 55433
+const DB_PORT = 55444 // свій порт: 55433 — у локального сервера розробки (dev-api-local)
 const PORT = 8198
 const db = await PGlite.create()
 const dbServer = new PGLiteSocketServer({ db, port: DB_PORT, host: '127.0.0.1', maxConnections: 30 })

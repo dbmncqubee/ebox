@@ -1,12 +1,15 @@
 /**
  * Акаунти й входи. Пароль — scrypt із сіллю (crypto Node, без сторонніх пакетів); токен входу —
- * випадкові 32 байти, у базі лише його sha256. Пристрій надсилає «Authorization: Bearer <токен>».
+ * випадкові 32 байти, у базі лише його sha256. Пристрій надсилає «Authorization: Bearer <токен>» — ЛИШЕ в заголовку
+ * (у адресі токен не приймаємо: адреси осідають у журналах і історії; «живому» каналу — одноразовий квиток).
+ * Підбір пароля обмежено (server/login-guard.js).
  */
 import { randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual, createHash } from 'node:crypto'
 import { promisify } from 'node:util'
 
 import { pool } from './db.js'
 import { accountOf, staffReadOnly } from './staff.js'
+import { assertAllowed, assertCanRegister, recordFailure, recordSuccess } from './login-guard.js'
 
 const scrypt = promisify(scryptCb)
 
@@ -78,7 +81,7 @@ export async function createSession(client, userId, device) {
  * Реєстрація. legacyId / legacyCode — id і ID-код з пристрою (дані, створені до сервера, лишаються
  * дійсними без переписування): беремо, якщо вільні й правильного вигляду.
  */
-export async function register(body) {
+export async function register(body, ip) {
   const email = normalizeEmail(body.email)
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ApiError(400, 'Перевірте пошту', { code: 'BAD_EMAIL', field: 'email' })
   const lastName = clean(body.lastName)
@@ -86,6 +89,7 @@ export async function register(body) {
   if (!lastName) throw new ApiError(400, 'Введіть прізвище', { field: 'lastName' })
   if (!firstName) throw new ApiError(400, 'Введіть ім’я', { field: 'firstName' })
   validatePassword(body.password)
+  assertCanRegister(ip)
 
   const client = await pool.connect()
   try {
@@ -111,30 +115,59 @@ export async function register(body) {
   }
 }
 
-export async function login(body) {
-  const { rows } = await pool.query('SELECT * FROM users WHERE email = $1', [normalizeEmail(body.email)])
+export async function login(body, ip) {
+  const email = normalizeEmail(body.email)
+  // на паузі після кількох помилок — пароль навіть не перевіряємо
+  assertAllowed(email, ip)
+  const { rows } = await pool.query('SELECT * FROM users WHERE email = $1', [email])
   const user = rows[0]
   if (!user || !(await checkPassword(body.password, user.password_hash))) {
+    recordFailure(email, ip)
     throw new ApiError(401, 'Неправильна пошта або пароль', { code: 'INVALID_CREDENTIALS' })
   }
+  recordSuccess(email)
   // працівник: звільнено — входу немає; призупинено чи поза робочим часом — вхід є, але лише перегляд (server/api.js)
   if (user.kind === 'staff' && user.status !== 'active' && user.status !== 'paused') throw new ApiError(403, 'Доступ закрито власником бізнесу', { code: 'STAFF_BLOCKED' })
   const session = await createSession(pool, user.id, body.device)
   return { ...session, user: await accountOf(user) }
 }
 
-/** Хто робить запит (Bearer-токен) → { user, sessionId } або помилка 401. */
+/* ---------- квиток для «живого» каналу (EventSource не вміє заголовків) ---------- */
+
+const TICKET_MS = 60 * 1000
+const tickets = new Map() // квиток → { hash: sha256 токена, until }
+
+/** POST /api/sync/events-ticket (з токеном у заголовку) → одноразовий квиток на хвилину. */
+export function issueEventsTicket(req) {
+  const header = req.headers.authorization ?? ''
+  const token = header.startsWith('Bearer ') ? header.slice(7) : ''
+  if (!token) throw new ApiError(401, 'Увійдіть в акаунт', { code: 'UNAUTHORIZED' })
+  const now = Date.now()
+  for (const [key, value] of tickets) if (value.until <= now) tickets.delete(key)
+  const ticket = randomBytes(24).toString('base64url')
+  tickets.set(ticket, { hash: sha256(token), until: now + TICKET_MS })
+  return { ticket }
+}
+
+/** Хто робить запит → { user, sessionId } або помилка 401. Токен — лише в заголовку; квиток — лише для «живого» каналу. */
 export async function authenticate(req) {
   const header = req.headers.authorization ?? ''
-  const token = header.startsWith('Bearer ') ? header.slice(7) : new URL(req.url, 'http://x').searchParams.get('token')
-  if (!token) throw new ApiError(401, 'Увійдіть в акаунт', { code: 'UNAUTHORIZED' })
+  let tokenHash = header.startsWith('Bearer ') ? sha256(header.slice(7)) : null
+  if (!tokenHash) {
+    const url = new URL(req.url, 'http://x')
+    const ticket = url.pathname === '/api/sync/events' ? url.searchParams.get('ticket') : null
+    const entry = ticket ? tickets.get(ticket) : null
+    if (entry) tickets.delete(ticket) // одноразовий
+    if (entry && entry.until > Date.now()) tokenHash = entry.hash
+  }
+  if (!tokenHash) throw new ApiError(401, 'Увійдіть в акаунт', { code: 'UNAUTHORIZED' })
   // сеанс і людина — одним запитом; «остання активність» пишемо не частіше ніж раз на хвилину (менше записів у базу)
   const { rows } = await pool.query(
     `WITH s AS (SELECT id, user_id, last_active_at FROM sessions WHERE token_hash = $1),
           touch AS (UPDATE sessions SET last_active_at = now()
                     WHERE id = (SELECT id FROM s) AND (SELECT last_active_at FROM s) < now() - interval '1 minute')
      SELECT s.id AS session_id, u.* FROM s LEFT JOIN users u ON u.id = s.user_id`,
-    [sha256(token)]
+    [tokenHash]
   )
   if (!rows[0]) throw new ApiError(401, 'Сеанс завершено — увійдіть знову', { code: 'SESSION_ENDED' })
   const { session_id: sessionId, ...user } = rows[0]
@@ -149,9 +182,14 @@ export async function logout({ sessionId }) {
 }
 
 async function assertPassword(user, password, field = 'password') {
+  // з відкритого сеансу теж не можна підбирати пароль (зміна пошти / пароля) — лічильник за акаунтом
+  const key = `user:${user.id}`
+  assertAllowed(key, null)
   if (!(await checkPassword(password ?? '', user.password_hash))) {
+    recordFailure(key, null)
     throw new ApiError(400, 'Неправильний пароль', { code: 'WRONG_PASSWORD', field })
   }
+  recordSuccess(key)
 }
 
 export async function updateProfile({ user }, body) {

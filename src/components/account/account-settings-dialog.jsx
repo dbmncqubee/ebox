@@ -1,16 +1,20 @@
-import { useCallback, useState } from 'react'
+import { lazy, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { FileKey, Info, Lock, LogOut, MonitorCog, Palette, Printer, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
-import { AppearanceTab } from '@/components/account/appearance-tab'
-import { KepTab } from '@/components/account/kep-tab'
-import { PrintersTab } from '@/components/account/printers-tab'
-import { ProfileTab } from '@/components/account/profile-tab'
-import { SecurityTab } from '@/components/account/security-tab'
-import { SoundTab } from '@/components/account/sound-tab'
-import { isDesktop, SystemTab } from '@/components/account/system-tab'
-import { AboutTab } from '@/components/account/about-tab'
+// вкладки вантажаться, коли їх уперше відкрили (швидший старт програми; components/settings-dialog.jsx — Suspense)
+const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })))
+const AppearanceTab = named(() => import('@/components/account/appearance-tab'), 'AppearanceTab')
+const KepTab = named(() => import('@/components/account/kep-tab'), 'KepTab')
+const PrintersTab = named(() => import('@/components/account/printers-tab'), 'PrintersTab')
+const ProfileTab = named(() => import('@/components/account/profile-tab'), 'ProfileTab')
+const SecurityTab = named(() => import('@/components/account/security-tab'), 'SecurityTab')
+const SoundTab = named(() => import('@/components/account/sound-tab'), 'SoundTab')
+const SystemTab = named(() => import('@/components/account/system-tab'), 'SystemTab')
+const AboutTab = named(() => import('@/components/account/about-tab'), 'AboutTab')
+/** Програма для Windows (є міст window.ebox.system) — як isDesktop у system-tab, без завантаження вкладки. */
+const isDesktop = () => typeof window !== 'undefined' && typeof window.ebox?.system?.get === 'function'
 import { SettingsDialog, SettingsLayout } from '@/components/settings-dialog'
 import { useAuth } from '@/hooks/use-auth'
 import { AccountSettingsContext } from '@/lib/account-settings-context'

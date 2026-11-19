@@ -1,0 +1,67 @@
+/**
+ * Перевірка перед КОЖНОЮ викладкою (рішення власника 2026-11-19): `npm run release:web` спершу запускає цей скрипт
+ * (prerelease:web), і якщо хоч одна перевірка не пройшла — викладка НЕ починається.
+ *   node scripts/release-check.mjs           — усе
+ *   node scripts/release-check.mjs --quick   — без довгих (журнал і працівники чекають кеш по 30 с)
+ * Усе локально: вбудований PostgreSQL у пам’яті й тестова ДПС; Railway, справжня база й ДПС не зачіпаються.
+ */
+import { spawn } from 'node:child_process'
+
+const quick = process.argv.includes('--quick')
+const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx'
+
+const STEPS = [
+  { name: 'Збірка інтерфейсу', cmd: npx, args: ['vite', 'build', '--logLevel', 'error'] },
+  { name: 'Фіскальні документи (контрольні числа, XML)', script: 'scripts/fiscal-selftest.mjs' },
+  { name: 'Каса на сервері: зміна, чеки онлайн і офлайн, Z-звіт', script: 'scripts/server-fiscal-selftest.mjs' },
+  { name: 'Каса через сервер: відкрити → продати → повернути → закрити', script: 'scripts/server-cash-selftest.mjs' },
+  { name: 'Синхронізація між пристроями', script: 'scripts/sync-selftest-local.mjs' },
+  { name: 'Електронний чек', script: 'scripts/ereceipt-selftest-local.mjs' },
+  { name: 'Фото товарів', script: 'scripts/photos-selftest-local.mjs' },
+  { name: 'Захист: вхід, квиток, звіти про помилки, заголовки', script: 'scripts/security-selftest-local.mjs' },
+  { name: 'Журнал дій', script: 'scripts/journal-selftest-local.mjs', long: true },
+  { name: 'Працівники й робочий час', script: 'scripts/staff-selftest-local.mjs', long: true },
+]
+
+function run(step) {
+  return new Promise((resolve) => {
+    const cmd = step.script ? process.execPath : step.cmd
+    const args = step.script ? [step.script] : step.args
+    const child = step.script ? spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] }) : spawn([cmd, ...args].join(' '), { stdio: ['ignore', 'pipe', 'pipe'], shell: true })
+    let output = ''
+    child.stdout.on('data', (d) => (output += d))
+    child.stderr.on('data', (d) => (output += d))
+    const timer = setTimeout(() => {
+      output += '\n(перевищено 6 хв — зупинено)'
+      child.kill()
+    }, 6 * 60 * 1000)
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      resolve({ ok: code === 0, output })
+    })
+  })
+}
+
+const started = Date.now()
+const steps = STEPS.filter((s) => !(quick && s.long))
+let failed = null
+for (const [i, step] of steps.entries()) {
+  const t = Date.now()
+  process.stdout.write(`[${i + 1}/${steps.length}] ${step.name}… `)
+  const { ok, output } = await run(step)
+  console.log(`${ok ? '✓' : '✗'} ${((Date.now() - t) / 1000).toFixed(1)} с`)
+  if (!ok) {
+    failed = step
+    // лише рядки з помилками (і хвіст), щоб одразу було видно, що зламалось
+    const lines = output.split('\n')
+    const bad = lines.filter((l) => /FAIL|Error|error|✗/.test(l)).slice(0, 30)
+    console.log((bad.length ? bad : lines.slice(-30)).join('\n'))
+    break
+  }
+}
+const total = ((Date.now() - started) / 1000).toFixed(0)
+if (failed) {
+  console.log(`\n✗ Викладку зупинено: не пройшла перевірка «${failed.name}» (${total} с). Виправте й запустіть знову.`)
+  process.exit(1)
+}
+console.log(`\n✓ Усі перевірки пройшли (${total} с) — можна викладати.`)
