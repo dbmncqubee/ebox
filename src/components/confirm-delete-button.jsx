@@ -157,7 +157,7 @@ export function ConfirmDeleteButton({
       </AlertDialogTrigger>
       )}
 
-      <AlertDialogContent className="gap-4">
+      <AlertDialogContent className="gap-2">
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{onArchive ? 'Оберіть, що зробити:' : description}</AlertDialogDescription>

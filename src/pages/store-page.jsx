@@ -143,7 +143,7 @@ export function StorePage({ kind = 'stores' }) {
             footer={
               selected && (
                 // усе іконками 40px: «Видалити» ліворуч … «Етикетка» → «Редагувати» праворуч, 16px
-                <div className="flex items-center justify-end gap-4">
+                <div className="flex items-center justify-end gap-2">
                   {canDelete && (
                     <ConfirmDeleteButton
                       iconOnly

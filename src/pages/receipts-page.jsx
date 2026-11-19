@@ -289,7 +289,7 @@ export function ReceiptsPage() {
             selected &&
             (canReprint || canReturn || shareable) && (
               // кнопки-іконки праворуч: «Повернути» (відкриває «Касу» з вікном повернення цього чека) → «Е-чек» → «Друкувати»
-              <div className="flex justify-end gap-4">
+              <div className="flex justify-end gap-2">
                 {canReturn && (
                   <PanelIconButton label="Повернути" icon={Undo2} onClick={() => navigate(`${salePath(network.id, store.id)}?return=${selected.id}`)} />
                 )}

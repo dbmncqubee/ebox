@@ -118,8 +118,8 @@ export function NetworkCurrenciesTab({ network, group = 'fiat', switcher }) {
   const empty = group === 'crypto' && currencies.length === 0
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex min-h-10 flex-wrap items-center justify-between gap-4">
+    <div className="flex flex-col gap-2">
+      <div className="flex min-h-10 flex-wrap items-center justify-between gap-2">
         {switcher}
         <Button type="button" aria-haspopup="dialog" onClick={() => setDialogFor('new')}>
           <Plus aria-hidden="true" />
@@ -184,7 +184,7 @@ export function NetworkCurrenciesTab({ network, group = 'fiat', switcher }) {
 
       {/* Стан офіційних курсів ліворуч → «Оновити курси» праворуч (рядок 40px) */}
       {hasOfficial && (
-        <div className="flex min-h-10 flex-wrap items-center justify-between gap-4">
+        <div className="flex min-h-10 flex-wrap items-center justify-between gap-2">
           <RatesStatus rates={rates} />
           <Button
             type="button"
@@ -235,7 +235,7 @@ function RatesStatus({ rates }) {
  */
 function CurrencyRow({ code, name, line, lineIsError, badge, badgeVariant = 'secondary', actions }) {
   return (
-    <li className="flex items-center gap-4 px-4 py-3">
+    <li className="flex items-center gap-2 px-4 py-3">
       <span
         className="flex h-10 w-14 shrink-0 items-center justify-center truncate rounded-md bg-control px-1 font-mono text-xs font-semibold"
         aria-hidden="true"
@@ -375,7 +375,7 @@ function CurrencyDialog({ group, network, currency, open, onOpenChange }) {
           <DialogTitle>{isNew ? text.addTitle : text.editTitle(titleCode)}</DialogTitle>
         </DialogHeader>
 
-        <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+        <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-2">
           {errors.root?.server && (
             <Alert variant="destructive">
               <AlertCircle aria-hidden="true" />
@@ -412,7 +412,7 @@ function CurrencyDialog({ group, network, currency, open, onOpenChange }) {
           )}
 
           {isCustom && (
-            <div className="grid gap-4 sm:grid-cols-[8rem_1fr] sm:items-start">
+            <div className="grid gap-2 sm:grid-cols-[8rem_1fr] sm:items-start">
               <FormField id={`${formId}-code`} label="Код" error={errors.customCode?.message}>
                 {(fieldProps) => (
                   <Input

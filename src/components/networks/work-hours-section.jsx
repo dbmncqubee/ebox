@@ -33,8 +33,8 @@ export function StaffHoursSection({ network }) {
     }
   }
   return (
-    <div className="surface flex flex-col gap-4 rounded-2xl px-4 py-3">
-      <label className="flex min-h-10 items-center gap-4">
+    <div className="surface flex flex-col gap-2 rounded-2xl px-4 py-3">
+      <label className="flex min-h-10 items-center gap-2">
         <Clock className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="text-sm font-medium">Робочий час працівників</span>
@@ -89,8 +89,8 @@ export function ScheduleEditor({ id, label, days, onChange }) {
       {mode === 'custom' ? (
         <ul className="flex flex-col gap-2">
           {DAY_FULL.map((name, i) => (
-            <li key={name} className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-2">
-              <label className="flex w-36 items-center gap-3">
+            <li key={name} className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-2">
+              <label className="flex w-36 items-center gap-2">
                 <Switch
                   checked={Boolean(days[i])}
                   onCheckedChange={(on) => onChange(days.map((d, j) => (j === i ? (on ? { ...time } : null) : d)))}
@@ -107,7 +107,7 @@ export function ScheduleEditor({ id, label, days, onChange }) {
           ))}
         </ul>
       ) : (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
           <span className="text-sm">{mode === 'weekdays' ? 'Пн–Пт' : 'Щодня'}</span>
           <TimeRange id={id} label={label} value={time} onChange={(v) => onChange(presetDays(mode, v))} />
           {mode === 'weekdays' && <span className="text-sm text-muted-foreground">Сб, Нд — вихідні</span>}

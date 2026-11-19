@@ -59,9 +59,9 @@ export function AboutTab() {
   const busy = checking || update.status === 'checking' || update.status === 'downloading'
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
       <Block>
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-2">
           <AppLogo className="size-14" />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <span className="text-base font-semibold">EBox</span>
@@ -79,11 +79,11 @@ export function AboutTab() {
       </Block>
 
       {settings && (
-        <section aria-labelledby="about-updates" className="flex flex-col gap-4">
+        <section aria-labelledby="about-updates" className="flex flex-col gap-2">
           <h3 id="about-updates" className="text-sm font-medium">
             Оновлення
           </h3>
-          <div className="flex items-center gap-4 surface rounded-2xl px-4 py-3">
+          <div className="flex items-center gap-2 surface rounded-2xl px-4 py-3">
             <IconBox>
               <Download className="size-4" />
             </IconBox>
@@ -101,7 +101,7 @@ export function AboutTab() {
 /** Рядок стану оновлення під карткою (порожньо, поки не перевіряли). */
 function UpdateStatus({ update }) {
   const row = (icon, text, tone = '', action = null) => (
-    <div className="flex flex-wrap items-center gap-4 border-t pt-4">
+    <div className="flex flex-wrap items-center gap-2 border-t pt-4">
       <span className={`flex min-w-0 flex-1 items-center gap-2 text-sm ${tone}`}>
         {icon}
         <span>{text}</span>
@@ -128,7 +128,7 @@ function UpdateStatus({ update }) {
     case 'downloading':
       return (
         <div className="flex flex-col gap-2 border-t pt-4">
-          <div className="flex items-center justify-between gap-4 text-sm">
+          <div className="flex items-center justify-between gap-2 text-sm">
             <span>Завантажуємо версію {update.version}…</span>
             <span className="text-muted-foreground tabular-nums">
               {downloadedText(update)}

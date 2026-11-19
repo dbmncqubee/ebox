@@ -281,7 +281,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
 
         {/* Край → вміст 24px / з sm 32px; кнопки вкладки (DialogFooter) переносяться в нижню панель */}
         <DialogSlots footer={footerSlot}>
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pt-2 pb-4 [&:has(+*:not(:empty))]:pb-0.5">
             {contentTabs.map(({ value, content }) => (
               <TabsContent key={value} value={value} className="min-w-0 data-[state=active]:animate-fade">
                 {content}
@@ -298,7 +298,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
 /** Чиє вікно: квадрат 32px зі значком → назва (14px) і вид сірим (12px); 40px заввишки, як пункт. */
 function PlaceHeading({ place, className }) {
   return (
-    <div className={cn('flex min-h-10 shrink-0 items-center gap-3 px-1', className)}>
+    <div className={cn('flex min-h-10 shrink-0 items-center gap-2 px-1', className)}>
       <IconBox icon={place.icon} className="size-8 rounded-lg [&_svg]:size-4" />
       <span className="flex min-w-0 flex-col">
         <span className="truncate text-sm leading-tight font-medium">{place.name}</span>

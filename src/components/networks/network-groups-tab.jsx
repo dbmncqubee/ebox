@@ -76,7 +76,7 @@ function GroupsManager({ network }) {
               <li key={g.id} className="flex items-center gap-2 py-2 pr-2 transition-colors hover:bg-accent/60" style={{ paddingLeft: `${1 + g.depth * 1.5}rem` }}>
                 <button
                   type="button"
-                  className="flex min-w-0 flex-1 items-center gap-4 rounded-md py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => setEditing({ group: g })}
                 >
                   <IconBox>
@@ -193,7 +193,7 @@ function PolicySection({ network }) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
       {error && (
         <Alert variant="destructive">
           <AlertCircle aria-hidden="true" />
@@ -357,7 +357,7 @@ function GroupForm({ network, groups, tree, group, parentId: initialParent, onDo
 
   return (
     <>
-      <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-4">
+      <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-2">
         {errors.root && (
           <Alert variant="destructive">
             <AlertCircle aria-hidden="true" />

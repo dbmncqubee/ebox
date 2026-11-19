@@ -66,7 +66,7 @@ function DiscountForm({ base, max, current, applied, onApply, onClose }) {
 
   return (
     <>
-      <form id={`${id}-form`} noValidate onSubmit={apply} className="flex flex-col gap-4">
+      <form id={`${id}-form`} noValidate onSubmit={apply} className="flex flex-col gap-2">
         <Segmented
           label="Вид знижки"
           options={TYPES}
@@ -144,7 +144,7 @@ function DiscountForm({ base, max, current, applied, onApply, onClose }) {
 
 function Row({ label, value, strong = false, accent = false }) {
   return (
-    <div className="flex items-center justify-between gap-4">
+    <div className="flex items-center justify-between gap-2">
       <span className="text-sm text-muted-foreground">{label}</span>
       <span
         className={cn(

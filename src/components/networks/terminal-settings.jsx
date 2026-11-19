@@ -27,7 +27,7 @@ export function TerminalLine({ network, registrar, canManage }) {
   const terminal = registrar.terminal ?? null
   const Icon = terminal?.connection === 'usb' ? Usb : CreditCard
   return (
-    <div className="surface flex min-h-12 items-center gap-3 rounded-xl px-3 py-2">
+    <div className="surface flex min-h-12 items-center gap-2 rounded-xl px-3 py-2">
       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className={cn('truncate text-sm font-medium', !terminal && 'text-muted-foreground')}>
@@ -174,7 +174,7 @@ export function TerminalDialog({ network, registrar, open, onOpenChange }) {
           <DialogTitle>Термінал для «{registrar.name}»</DialogTitle>
         </DialogHeader>
 
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           <Button type="button" variant="secondary" className="w-full" disabled={finding || busy} onClick={find}>
             {finding ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ScanSearch aria-hidden="true" />}
             {finding ? 'Шукаємо термінал…' : 'Знайти автоматично'}
@@ -194,7 +194,7 @@ export function TerminalDialog({ network, registrar, open, onOpenChange }) {
 
         {connection === 'network' ? (
           <>
-            <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
+            <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
               <FormField id={`${id}-host`} label="IP-адреса термінала" error={touched ? hostError : ''}>
                 {(fieldProps) => (
                   <Input
@@ -240,8 +240,8 @@ export function TerminalDialog({ network, registrar, open, onOpenChange }) {
           </p>
         )}
 
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
             <Button type="button" variant="secondary" className="shrink-0" disabled={checking || finding || !reachable} onClick={runCheck}>
               {checking ? (
                 <Loader2 className="animate-spin" aria-hidden="true" />
@@ -307,7 +307,7 @@ function FoundTerminals({ search, isPicked, onPick }) {
         : ''
   if (!found.length) {
     return (
-      <div role="status" className="surface flex items-start gap-3 rounded-xl p-3">
+      <div role="status" className="surface flex items-start gap-2 rounded-xl p-3">
         <CircleAlert className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <div className="flex min-w-0 flex-col gap-1 text-sm">
           <span className="font-medium">Термінал не знайдено</span>
@@ -335,7 +335,7 @@ function FoundTerminals({ search, isPicked, onPick }) {
               disabled={Boolean(takenBy)}
               onClick={() => onPick(terminal)}
               className={cn(
-                'flex min-h-12 items-center gap-3 rounded-sm px-3 py-2 text-left font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50',
+                'flex min-h-12 items-center gap-2 rounded-sm px-3 py-2 text-left font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50',
                 picked && SEGMENT_ACTIVE
               )}
             >

@@ -97,7 +97,7 @@ export function NetworkBonusTab({ network }) {
   }
 
   return (
-    <form id={`${id}-form`} noValidate onSubmit={save} className="flex flex-col gap-4">
+    <form id={`${id}-form`} noValidate onSubmit={save} className="flex flex-col gap-2">
       {error && (
         <Alert variant="destructive">
           <AlertCircle aria-hidden="true" />
@@ -116,7 +116,7 @@ export function NetworkBonusTab({ network }) {
         {form.enabled && (
           <>
             {/* Нарахування: тип → значення (з sm у ряд) */}
-            <div className="flex flex-col gap-4 px-4 py-3 sm:flex-row sm:items-end">
+            <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-end">
               <Segmented
                 label="Нарахування"
                 showLabel

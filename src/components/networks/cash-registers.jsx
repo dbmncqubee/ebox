@@ -88,7 +88,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
 
   return (
     <AlertDialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
-      <AlertDialogContent className="gap-4">
+      <AlertDialogContent className="gap-2">
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
@@ -140,8 +140,8 @@ function RegistrarRow({ network, registrar, canManage, terminals = false }) {
   }
 
   return (
-    <li className="flex flex-col gap-4 py-3">
-      <div className="flex items-center gap-4">
+    <li className="flex flex-col gap-2 py-3">
+      <div className="flex items-center gap-2">
         <IconBox>
           <Receipt className="size-4" />
         </IconBox>
@@ -206,7 +206,7 @@ export function StoreCashCard({ network, store, canManage, terminals = false }) 
 
   return (
     <Block aria-label={`Каси магазину «${store.name}»`}>
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-2">
         <IconBox>
           <Store className="size-4" />
         </IconBox>
@@ -265,7 +265,7 @@ function UnboundUnitRow({ network, unit }) {
   const [busy, setBusy] = useState(false)
   const free = network.stores.filter((s) => !unitOfStore(network, s.id))
   return (
-    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
       <div className="flex min-w-0 flex-col gap-1.5">
         <span className="truncate text-sm font-medium">{unit.name}</span>
         <span className="truncate text-xs text-muted-foreground">
@@ -339,10 +339,10 @@ export function NetworkCashTab({ network }) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
       {/* Дії → стан: 16px */}
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap gap-4">
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             type="button"
             variant={prro ? 'secondary' : 'default'}
@@ -374,7 +374,7 @@ export function NetworkCashTab({ network }) {
 
       {prro && (
         <>
-          <section className="flex flex-col gap-4">
+          <section className="flex flex-col gap-2">
             <h3 className="text-sm font-medium">Магазини</h3>
             {network.stores.length === 0 ? (
               <p className="text-sm text-muted-foreground">Магазинів поки немає</p>
@@ -387,7 +387,7 @@ export function NetworkCashTab({ network }) {
           </section>
 
           {unbound.length > 0 && (
-            <section className="flex flex-col gap-4">
+            <section className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">Не прив’язані до магазину</h3>
               <ul className="flex flex-col divide-y">
                 {unbound.map((unit) => (
@@ -440,7 +440,7 @@ function AutoCloseSection({ network }) {
 
   return (
     <Block aria-label="Автозакриття зміни">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex items-center justify-between gap-2">
         <Label htmlFor={switchId} className="cursor-pointer">
           Автозакриття зміни
         </Label>
@@ -452,7 +452,7 @@ function AutoCloseSection({ network }) {
         />
       </div>
       {saved.enabled && (
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-2">
           <Label htmlFor={timeId} className="font-normal text-muted-foreground">
             Час закриття
           </Label>

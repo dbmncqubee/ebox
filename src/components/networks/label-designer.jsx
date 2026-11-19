@@ -348,7 +348,7 @@ export function LabelDesigner({ network, template, open, onOpenChange }) {
           {/* Додати елемент */}
           <section
             aria-label="Елементи етикетки"
-            className="order-2 flex flex-col gap-4 p-4 max-lg:border-b lg:order-1 lg:min-h-0 lg:border-r"
+            className="order-2 flex flex-col gap-2 p-4 max-lg:border-b lg:order-1 lg:min-h-0 lg:border-r"
           >
             <h3 id="designer-palette" className="shrink-0 text-sm font-medium">
               Додати елемент
@@ -372,7 +372,7 @@ export function LabelDesigner({ network, template, open, onOpenChange }) {
           </section>
 
           {/* Властивості */}
-          <div className="order-3 flex flex-col gap-4 p-4 lg:min-h-0 lg:overflow-y-auto lg:border-l">
+          <div className="order-3 flex flex-col gap-2 p-4 lg:min-h-0 lg:overflow-y-auto lg:border-l">
             {error && (
               <Alert variant="destructive">
                 <AlertDescription>{error}</AlertDescription>
@@ -722,7 +722,7 @@ function Canvas({ template: t, context, scale, grid, selectedId, onSelect, onFit
       }}
     >
       {/* етикетка → розмір під нею, 12px */}
-      <div className="flex min-h-full min-w-full flex-col items-center justify-center gap-3 p-8" style={{ width: 'max-content' }}>
+      <div className="flex min-h-full min-w-full flex-col items-center justify-center gap-2 p-8" style={{ width: 'max-content' }}>
         <div className="relative shrink-0 rounded-[0.125rem] shadow-lg ring-1 ring-black/10" style={{ width, height }}>
           <div
             className="absolute top-0 left-0 origin-top-left"
@@ -894,7 +894,7 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
   const page = printPageSize(t)
   return (
     <>
-      <section className="flex flex-col gap-4">
+      <section className="flex flex-col gap-2">
         <h3 className={PANEL_HEADING}>Етикетка</h3>
         <div className="flex flex-col gap-2" data-invalid={nameError ? true : undefined}>
           <Label htmlFor={`${id}-name`} className={cn(nameError && 'text-destructive')}>
@@ -916,7 +916,7 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
             </p>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-2">
           <NumberInput
             id={`${id}-w`}
             label="Ширина"
@@ -939,7 +939,7 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
       <Separator />
 
       {/* Друк на принтері: усе це передається принтеру разом зі сторінкою (а не папір із системи) */}
-      <section className="flex flex-col gap-4">
+      <section className="flex flex-col gap-2">
         <h3 className={PANEL_HEADING}>Друк на принтері</h3>
         {/* Напрямок друку — сегменти 40px; сторінку для 90° / 270° друкуємо боком */}
         <Segmented
@@ -963,7 +963,7 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
       <Separator />
 
       {/* Вигляд: шрифт → автовирівнювання (+ відступи з ним) */}
-      <section className="flex flex-col gap-4">
+      <section className="flex flex-col gap-2">
         <h3 className={PANEL_HEADING}>Вигляд</h3>
         {/* увесь каталог Google Fonts — у вікні «Шрифт» */}
         <FontPicker
@@ -971,14 +971,14 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
           value={{ family: t.font, weights: t.fontWeights }}
           onChange={(font) => onChange({ ...t, font: font.family, fontWeights: font.weights })}
         />
-        <div className="flex min-h-10 items-center justify-between gap-4">
+        <div className="flex min-h-10 items-center justify-between gap-2">
           <Label htmlFor={`${id}-auto`} className="text-sm font-medium">
             Автовирівнювання
           </Label>
           <Switch id={`${id}-auto`} checked={t.auto} onCheckedChange={onToggleAuto} />
         </div>
         {t.auto && (
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-2">
             <NumberInput
               id={`${id}-padding`}
               label="Від краю"
@@ -1102,7 +1102,7 @@ function ElementPanel({ element: el, template, onBack, onChange, onDuplicate, on
       )}
 
       {!flow ? (
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-2">
           {num('x', 'Зліва', 'мм', { min: 0, max: template.width - el.w })}
           {num('y', 'Зверху', 'мм', { min: 0, max: template.height - el.h })}
           {num('w', 'Ширина', 'мм', { min: minSize, max: template.width })}

@@ -16,12 +16,12 @@ export function NoticeHost() {
       {notice && (
         <div
           key={notice.id}
-          className="pointer-events-auto flex w-full items-start gap-4 surface rounded-2xl bg-popover p-4 text-popover-foreground shadow-lg sm:w-96"
+          className="pointer-events-auto flex w-full items-start gap-2 surface rounded-2xl bg-popover p-4 text-popover-foreground shadow-lg sm:w-96"
         >
           <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
             <CircleCheck className="size-5" aria-hidden="true" />
           </span>
-          <div className="flex min-w-0 flex-1 flex-col gap-4 pt-0.5">
+          <div className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
             <div className="flex flex-col gap-1.5">
               <span className="text-sm font-medium">{notice.title}</span>
               {notice.text && <span className="text-sm text-muted-foreground">{notice.text}</span>}

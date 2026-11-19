@@ -25,7 +25,7 @@ const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'medium', timeStyl
  */
 export function SecurityTab({ user }) {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
       <ChangePasswordSection user={user} />
       <Separator />
       <PinSection user={user} />
@@ -91,14 +91,14 @@ function ChangePasswordSection({ user }) {
   }
 
   return (
-    <section aria-labelledby={`${formId}-title`} className="flex flex-col gap-4">
+    <section aria-labelledby={`${formId}-title`} className="flex flex-col gap-2">
       <SectionHeading
         id={`${formId}-title`}
         title="Зміна пароля"
         description="Щонайменше 8 символів, літери та цифри"
       />
 
-      <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+      <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-2">
         {errors.root?.server && (
           <Alert variant="destructive">
             <AlertCircle aria-hidden="true" />
@@ -120,7 +120,7 @@ function ChangePasswordSection({ user }) {
           )}
         </FormField>
 
-        <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+        <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
           <FormField id={`${formId}-new`} label="Новий пароль" error={errors.newPassword?.message}>
             {(fieldProps) => (
               <PasswordInput
@@ -177,7 +177,7 @@ function PinSection({ user }) {
   const [done, setDone] = useState('')
 
   return (
-    <section aria-labelledby={`pin-${user.id}-title`} className="flex flex-col gap-4">
+    <section aria-labelledby={`pin-${user.id}-title`} className="flex flex-col gap-2">
       <SectionHeading
         id={`pin-${user.id}-title`}
         title="ПІН-код"
@@ -217,7 +217,7 @@ function DevicesSection() {
   const [confirming, setConfirming] = useState(null)
 
   return (
-    <section aria-labelledby="devices-title" className="flex flex-col gap-4">
+    <section aria-labelledby="devices-title" className="flex flex-col gap-2">
       <SectionHeading
         id="devices-title"
         title="Пристрої"
@@ -276,7 +276,7 @@ function DevicesSection() {
 function DeviceRow({ session, onSignOut }) {
   const Icon = session.deviceType === 'mobile' ? Smartphone : Monitor
   return (
-    <li className="flex items-center gap-4 py-3">
+    <li className="flex items-center gap-2 py-3">
       <IconBox>
         <Icon className="size-4" aria-hidden="true" />
       </IconBox>

@@ -120,12 +120,17 @@ function DialogContent({
           children
         ) : (
           <DialogSlots header={header} footer={footer}>
-            <div ref={setHeader} className="shrink-0 empty:hidden" />
-            {/* Вміст: край → вміст 16px (p-4), блоки через 24px (gap-4); прокручується лише він */}
+            <div ref={setHeader} className="peer/head shrink-0 empty:hidden" />
+            {/* Вміст: край → вміст 16px; верхня панель → вміст, вміст → нижня панель і всі елементи між собою — 8px;
+                прокручується лише він */}
             <div
               ref={bodyRef}
               data-slot="dialog-body"
-              className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", bodyClassName)}
+              className={cn(
+                "flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto",
+                !/\bp-0\b/.test(bodyClassName ?? "") && "px-4 pt-2 pb-4 peer-empty/head:pt-4 [&:has(+*:not(:empty))]:pb-0.5",
+                bodyClassName
+              )}
             >
               {children}
             </div>
@@ -161,8 +166,8 @@ function DialogCloseIcon({ className }) {
 /**
  * EBox: верхня панель вікна — назва дії і × праворуч (підказок під назвою немає).
  * На всю ширину вікна, без лінії, не прокручується.
- * Край панелі → вміст 16px з усіх боків (p-4); × — 16px від верхнього і правого краю,
- * текст до × не заходить (pr-16 = 16 + 40 + 8). Висота щонайменше 72px (× + 2×16).
+ * Від верхнього й бічних країв 16px, до вмісту — 8px; × — 16px від верхнього і правого краю,
+ * текст до × не заходить (pr-16 = 16 + 40 + 8). Висота щонайменше 56px (16 + ×).
  * showCloseButton={false} — коли × уже є у вікні (вікна налаштувань).
  */
 function DialogHeader({
@@ -178,7 +183,7 @@ function DialogHeader({
     <div
       data-slot="dialog-header"
       className={cn(
-        "relative flex min-h-18 shrink-0 flex-col justify-center gap-1.5 bg-background py-4 pr-16 pl-4 text-left",
+        "relative flex min-h-14 shrink-0 flex-col justify-center gap-1.5 bg-background pt-4 pr-16 pl-4 text-left",
         className
       )}
       {...props}
@@ -211,7 +216,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex shrink-0 flex-row flex-wrap items-center gap-4 bg-background p-4 sm:p-2",
+        "flex shrink-0 flex-row flex-wrap items-center gap-2 bg-background px-4 pt-1.5 pb-4 sm:px-2 sm:pb-2",
         split ? "justify-between" : "justify-end",
         className
       )}

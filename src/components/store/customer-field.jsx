@@ -35,14 +35,14 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
   const { full, customer, isNew } = useCartCustomer(network, draft)
 
   return (
-    <section aria-label="Покупець" className="flex flex-col gap-4">
+    <section aria-label="Покупець" className="flex flex-col gap-2">
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${id}-phone`}>Номер телефону</Label>
         <PhoneInput id={`${id}-phone`} value={draft.phone} disabled={disabled} onChange={(phone) => onChange({ phone })} onClear={() => onChange({ phone: '', firstName: '', lastName: '' })} />
       </div>
 
       {full && customer && (
-        <div className="flex items-center gap-4 surface rounded-2xl px-4 py-3">
+        <div className="flex items-center gap-2 surface rounded-2xl px-4 py-3">
           <span
             className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
             aria-hidden="true"
@@ -69,8 +69,8 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
       {isNew && !canCreate && <p className="text-sm text-muted-foreground">Покупця з таким номером немає</p>}
 
       {isNew && canCreate && (
-        <div className="flex flex-col gap-4 surface rounded-2xl px-4 py-3">
-          <div className="flex min-h-10 items-center justify-between gap-4">
+        <div className="flex flex-col gap-2 surface rounded-2xl px-4 py-3">
+          <div className="flex min-h-10 items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm font-medium">
               <UserPlus className="size-4 text-muted-foreground" aria-hidden="true" />
               Новий покупець

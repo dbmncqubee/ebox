@@ -48,7 +48,7 @@ export function EReceiptDialog({ receipt, place, open, onOpenChange }) {
             {receipt ? `Чек №${receipt.fiscalNumber || receipt.number} на ${formatUah(receipt.total)}. Покупець сканує QR-код телефоном або отримує посилання.` : ''}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2">
           {/* QR — на білому тлі в будь-якій темі (так його читає камера) */}
           <div className="mx-auto size-48 rounded-lg bg-white p-2 [&_svg]:size-full" aria-label="QR-код чека" role="img" dangerouslySetInnerHTML={{ __html: svg }} />
           <div className="flex gap-2">

@@ -34,7 +34,7 @@ const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'medium' })
 export function KepTab({ user }) {
   const key = useKep()
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
       {key && <KeyCard keyInfo={key} />}
       {key?.onServer && <FilingCard key={key.uploadedAt} keyInfo={key} />}
       <KeyForm user={user} replacing={Boolean(key)} />
@@ -56,7 +56,7 @@ function KeyCard({ keyInfo }) {
   ].filter(Boolean)
 
   return (
-    <section aria-label="Ваш ключ КЕП" className="flex items-center gap-4 surface rounded-2xl p-4">
+    <section aria-label="Ваш ключ КЕП" className="flex items-center gap-2 surface rounded-2xl p-4">
       <span
         aria-hidden="true"
         className={cn(
@@ -156,7 +156,7 @@ function FilingCard({ keyInfo }) {
 
   return (
     <Block aria-label="Звітність до ДПС">
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-2">
         <span aria-hidden="true" className={cn('flex size-10 shrink-0 items-center justify-center rounded-md bg-control', ok ? 'text-muted-foreground' : status === 'checking' ? 'text-muted-foreground' : 'text-destructive')}>
           {status === 'checking' ? <Loader2 className="size-4 animate-spin" /> : <Landmark className="size-4" />}
         </span>
@@ -173,7 +173,7 @@ function FilingCard({ keyInfo }) {
         </Hint>
       </div>
       {needsCert && (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2">
           <FormField id="kep-enc-cert" label="Сертифікат шифрування" description="Файл від вашого центру КЕП (часто в назві «шифрування» або «KEP»): .cer, .crt, .der, .pem або .p7b" error={certError}>
             {(fieldProps) => (
               <FilePicker
@@ -305,7 +305,7 @@ function KeyForm({ user, replacing }) {
 
   return (
     <>
-      <form id={formId} noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+      <form id={formId} noValidate onSubmit={onSubmit} className="flex flex-col gap-2">
         {errors.root && (
           <Alert variant="destructive">
             <AlertCircle aria-hidden="true" />

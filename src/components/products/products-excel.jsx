@@ -262,7 +262,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   }
 
   const Row = ({ label, value, tone }) => (
-    <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+    <li className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
       <span className="text-muted-foreground">{label}</span>
       <span className={tone === 'bad' && value > 0 ? 'font-semibold text-destructive tabular-nums' : 'font-semibold tabular-nums'}>{value}</span>
     </li>

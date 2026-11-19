@@ -103,7 +103,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
           </DialogHeader>
 
           {product && (
-            <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+            <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
               {/* перегляд — вибраний шаблон, так, як буде надрукована */}
               <div className="flex min-w-0 items-center justify-center rounded-2xl bg-control p-4">
                 <LabelPreview
@@ -116,7 +116,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                 />
               </div>
 
-              <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
                 {error && (
                   <Alert variant="destructive">
                     <AlertCircle aria-hidden="true" />
@@ -126,7 +126,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
 
                 <section className="flex flex-col gap-2">
                   {/* заголовок → «Змінити шаблон» праворуч (рядок 40px) */}
-                  <div className="flex min-h-10 items-center justify-between gap-4">
+                  <div className="flex min-h-10 items-center justify-between gap-2">
                     <h3 id="print-template" className="text-sm font-medium">
                       Шаблон
                     </h3>
@@ -148,7 +148,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                           aria-checked={active}
                           onClick={() => setTemplateId(t.id)}
                           className={cn(
-                            'flex min-h-14 items-center gap-4 surface rounded-2xl px-4 py-2 text-left transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+                            'flex min-h-14 items-center gap-2 surface rounded-2xl px-4 py-2 text-left transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
                             active && 'border-primary bg-primary/5'
                           )}
                         >

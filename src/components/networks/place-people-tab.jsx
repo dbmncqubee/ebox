@@ -31,10 +31,10 @@ export function PlacePeopleTab({ network, item }) {
   const canChange = canNetwork(network, 'members')
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
       <ListBox as="ul" aria-label="Хто працює в цій точці">
         {people.map(({ person, owner, count }) => (
-          <li key={person.id} className="flex min-h-16 items-center gap-4 px-4 py-3">
+          <li key={person.id} className="flex min-h-16 items-center gap-2 px-4 py-3">
             <UserAvatar user={person} />
             <span className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="truncate text-sm font-medium">{formatShortName(person)}</span>

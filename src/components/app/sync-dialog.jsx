@@ -129,8 +129,8 @@ export function SyncDialog() {
         </DialogHeader>
 
         {/* одна рамка (як «Хрестик вікна» у «Системі»): стан → під ним перемикач на всю ширину, 16px */}
-        <div className="flex shrink-0 flex-col gap-4 surface rounded-2xl p-4">
-          <div className="flex items-center gap-4">
+        <div className="flex shrink-0 flex-col gap-2 surface rounded-2xl p-4">
+          <div className="flex items-center gap-2">
             <span
               className={cn(
                 'flex size-10 shrink-0 items-center justify-center rounded-md',
@@ -188,7 +188,7 @@ function OpList({ ops, data, done = false }) {
         const { icon: Icon, title, detail, delta } = describe(op, data)
         const when = done ? op.doneAt : op.at
         return (
-          <li key={op.opId} className="flex items-center gap-4 px-4 py-3">
+          <li key={op.opId} className="flex items-center gap-2 px-4 py-3">
             <span
               className={cn(
                 'flex size-10 shrink-0 items-center justify-center rounded-md',

@@ -146,7 +146,7 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel }) 
     <AlertDialog open={Boolean(state)}>
       <AlertDialogContent
         onEscapeKeyDown={(event) => event.preventDefault()}
-        className="flex flex-col items-center gap-4 rounded-window p-4 text-center sm:max-w-sm"
+        className="flex flex-col items-center gap-2 rounded-window p-4 text-center sm:max-w-sm"
       >
         <span className={cn('flex size-16 items-center justify-center rounded-window bg-surface', tone)}>
           <Icon className="size-7" aria-hidden="true" />

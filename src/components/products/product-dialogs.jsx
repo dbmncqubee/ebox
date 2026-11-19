@@ -113,7 +113,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
   )
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
       {errors.root?.server && (
         <Alert variant="destructive">
           <AlertCircle aria-hidden="true" />
@@ -121,7 +121,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         </Alert>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+      <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
         {generated('sku', 'Артикул', 'code', 'Згенерувати артикул')}
         {text(
           'code',
@@ -137,7 +137,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
       })}
 
       {/* Ціни — закупівля і продаж в один ряд (з sm), 16px; на телефоні — одна під одною */}
-      <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+      <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
         {/* ціна закупівлі — лише з правилом «Бачити ціну закупівлі» */}
         {showPurchase && (
           <PriceField
@@ -163,7 +163,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
 
       {/* Ставка ПДВ — лише для мережі-платника ПДВ (ГО з ІПН у ДПС); пів рядка з sm, як ціна */}
       {vatPayer && (
-        <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+        <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
           <FormField id={`${formId}-vat`} label="Ставка ПДВ">
             {(fieldProps) => (
               <Controller
@@ -196,7 +196,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
           quantityLocked — без правил «Інвентаризація» й «Проводити документи»: кількість лише видно. */}
       {/* Кількість (з одиницею) → «Мінімальний залишок» праворуч — в один ряд з sm, 16px;
           одиниця мінімального залишку — та сама, що в кількості (сама, без вибору) */}
-      <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+      <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
       <FormField
         id={`${formId}-quantity`}
         label={quantityLabel}
@@ -285,7 +285,7 @@ function GroupAndDiscount({ formId, form, network }) {
   const limited = mode === 'percent' || mode === 'amount'
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+      <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
         <FormField id={`${formId}-group`} label="Група" optional>
           {(fieldProps) => (
             <Controller
@@ -339,7 +339,7 @@ function GroupAndDiscount({ formId, form, network }) {
         </FormField>
       </div>
       {limited && (
-        <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+        <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
           <span className="max-sm:hidden" aria-hidden="true" />
           <FormField id={`${formId}-discount-value`} label="Не більше" error={errors.discountValue?.message}>
             {(fieldProps) => (

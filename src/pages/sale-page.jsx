@@ -762,7 +762,7 @@ function LastSale({ sale, onOpen }) {
     }
   }
   return (
-    <section aria-label="Проведений чек" className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+    <section aria-label="Проведений чек" className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
       <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary">
         <Check className="size-6" />
       </span>
@@ -872,7 +872,7 @@ function CartLines({ lines, currencies, storeId, onQuantity, canRemove = true, c
               </Hint>
             )}
           </div>
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center justify-between gap-2">
             {/* «− N +» одним полем, одиниця — за полем; без правила «Прибирати товар» — не менше 1,
                 не більше, ніж є в магазині */}
             <CartQuantity
@@ -1171,7 +1171,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
 
   return (
     <>
-      <div className="flex items-baseline justify-between gap-4">
+      <div className="flex items-baseline justify-between gap-2">
         <span className="text-sm text-muted-foreground">Разом</span>
         <span className={cn('tabular-nums', spend > 0 || discount > 0 ? 'text-lg font-semibold text-muted-foreground line-through' : 'text-total leading-none')}>
           {formatUah(total)}
@@ -1181,13 +1181,13 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       {/* Знижка: «Знижка на чек» (посилання; право «Давати знижку») → сума всіх знижок кошика праворуч */}
       {/* знижка покупця (його номер у кошику) — сама, окремим рядком */}
       {buyerDiscount > 0 && (
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-sm text-muted-foreground">Знижка покупця · {String(buyerPct).replace('.', ',')}%</span>
           <span className="text-sm font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">−{formatUah(buyerDiscount)}</span>
         </div>
       )}
       {(discount - buyerDiscount > 0.001 || (onReceiptDiscount && canChoose)) && (
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-2">
           {onReceiptDiscount && canChoose ? (
             <Button variant="link" type="button" aria-haspopup="dialog" onClick={onReceiptDiscount}>
               {receiptDiscount
@@ -1217,7 +1217,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       {/* Списання бонусів: «Списати бонуси» → «Використати всі» праворуч; під ними поле (₴) */}
       {canUseBonus && (
         <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center justify-between gap-2">
             <Label htmlFor={`${fieldId}-bonus`}>Списати бонуси</Label>
             <Button variant="link"
               type="button"
@@ -1242,7 +1242,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         </div>
       )}
       {(spend > 0 || discount > 0) && (
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-sm text-muted-foreground">До сплати</span>
           <span className="text-total leading-none tabular-nums">{formatUah(toPay)}</span>
         </div>
@@ -1250,7 +1250,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
 
 
       {willGet > 0 && (
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-sm text-muted-foreground">Бонусів за чек</span>
           <span className="text-sm font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">+{formatBonus(willGet)}</span>
         </div>
@@ -1287,11 +1287,11 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       {/* готівка: заокруглення до 10 коп. → «До сплати» (лише якщо сума не кратна 10 коп.) */}
       {needMethod && method === 'cash' && rounding !== 0 && (
         <>
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-sm text-muted-foreground">Заокруглення</span>
             <span className="text-sm font-medium tabular-nums">{rounding > 0 ? '+' : '−'}{formatUah(Math.abs(rounding))}</span>
           </div>
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-sm text-muted-foreground">До сплати готівкою</span>
             <span className="text-lg font-semibold tabular-nums">{formatUah(cashDue)}</span>
           </div>
@@ -1300,13 +1300,13 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
 
       {/* Решта (готівка) або доплата карткою (змішана) */}
       {needMethod && method === 'cash' && !problem && (
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-sm text-muted-foreground">Решта</span>
           <span className="text-lg font-semibold tabular-nums">{formatUah(change)}</span>
         </div>
       )}
       {needMethod && method === 'mixed' && !problem && (
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-sm text-muted-foreground">Карткою</span>
           <span className="text-lg font-semibold tabular-nums">{formatUah(cardPart)}</span>
         </div>
@@ -1329,7 +1329,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       )}
 
       <Hint label={needMethod ? 'Оплатити' : 'Провести'}>
-        <Button type="button" size="xl" disabled={blocked} onClick={pay}>
+        <Button type="button" disabled={blocked} onClick={pay}>
           {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
           {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : needMethod ? `Оплатити ${formatUah(method === 'cash' ? cashDue : toPay)}` : 'Провести'}
         </Button>

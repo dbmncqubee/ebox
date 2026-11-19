@@ -24,7 +24,7 @@ export function StaffControls({ network, onChanged }) {
   const [adding, setAdding] = useState(false)
   const [link, setLink] = useState(null) // { name, token, expiresAt }
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
       <Button type="button" className="w-full sm:w-auto sm:self-start" aria-haspopup="dialog" onClick={() => setAdding(true)}>
         <UserPlus aria-hidden="true" />
         Додати працівника
@@ -85,8 +85,8 @@ function AddStaffDialog({ network, open, onOpenChange, onCreated }) {
           <DialogTitle>Новий працівник</DialogTitle>
           <DialogDescription>Він отримає посилання, сам придумає пароль і бачитиме лише те, що ви дозволите.</DialogDescription>
         </DialogHeader>
-        <form id="add-staff" noValidate onSubmit={submit} className="flex flex-col gap-4">
-          <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
+        <form id="add-staff" noValidate onSubmit={submit} className="flex flex-col gap-2">
+          <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
             <FormField id="staff-last" label="Прізвище" error={errors.lastName}>
               {(p) => <Input {...p} value={form.lastName} onChange={set('lastName')} autoComplete="off" />}
             </FormField>

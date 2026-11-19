@@ -75,7 +75,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
       {/* Фото: велике 4:3 → 16px (як між усіма блоками панелі) → мініатюри 56px через 8px.
         Без фото — блоку немає зовсім (без заглушки) */}
       {photos.length > 0 && (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2">
           <button
             type="button"
             onClick={() => setViewing(true)}
@@ -122,7 +122,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
       </div>
 
       {/* Дані: назва → значення, рядки через 8px */}
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 text-sm">
         {/* ціна закупівлі — лише з правилом «Бачити ціну закупівлі» */}
         {showPurchase && (
           <>
@@ -263,7 +263,7 @@ function ProductMovements({ store, product }) {
       <h3 className="text-sm font-medium">Рух товару</h3>
       <ListBox as="ul">
         {moves.map((move) => (
-          <li key={move.id} className="flex min-h-10 items-center justify-between gap-4 px-4 py-2">
+          <li key={move.id} className="flex min-h-10 items-center justify-between gap-2 px-4 py-2">
             <span className="flex min-w-0 flex-col gap-1">
               <span className="truncate text-sm">{move.label}</span>
               <span className="text-xs text-muted-foreground tabular-nums">

@@ -85,7 +85,7 @@ export function SubmitDialog({ record, open, onOpenChange, onResult }) {
           <>
             <dl className="flex flex-col divide-y overflow-hidden surface rounded-2xl text-sm">
               {rows.map(([label, value]) => (
-                <div key={label} className="flex gap-4 px-4 py-3">
+                <div key={label} className="flex gap-2 px-4 py-3">
                   <dt className="w-36 shrink-0 text-muted-foreground">{label}</dt>
                   <dd className="min-w-0 flex-1 break-words tabular-nums">{value}</dd>
                 </div>

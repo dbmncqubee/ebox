@@ -169,7 +169,7 @@ export function CustomersPage() {
           footer={
             selected &&
             canEdit && (
-              <div className="flex items-center justify-end gap-4">
+              <div className="flex items-center justify-end gap-2">
                 <ConfirmDeleteButton
                   iconOnly
                   look="panelIcon"
@@ -333,7 +333,7 @@ function CustomerDetails({ customer, networks }) {
           <span className="text-2xl font-semibold tabular-nums">{stats.count}</span>
         </div>
       </div>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 text-sm">
         <dt className="text-muted-foreground">Телефон</dt>
         <dd className="tabular-nums">{phoneLabel(customer.phone)}</dd>
         <dt className="text-muted-foreground">Сума покупок</dt>
@@ -360,7 +360,7 @@ function CustomerDetails({ customer, networks }) {
           <h3 className="text-sm font-medium">Покупки</h3>
           <ListBox as="ul">
             {stats.receipts.slice(0, PURCHASES_SHOWN).map((r) => (
-              <li key={r.id} className="flex min-h-10 items-center justify-between gap-4 px-4 py-2">
+              <li key={r.id} className="flex min-h-10 items-center justify-between gap-2 px-4 py-2">
                 <span className="flex min-w-0 flex-col gap-1">
                   <span className="truncate text-sm">
                     {r.sale ? 'Чек' : 'Повернення'} №{r.number} · {storeName(r.storeId)}
@@ -418,7 +418,7 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
           <DialogTitle>{customer ? 'Зміна покупця' : 'Новий покупець'}</DialogTitle>
           <DialogDescription className="sr-only">Телефон, ім’я і примітка покупця</DialogDescription>
         </DialogHeader>
-        <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-4">
+        <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-2">
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${id}-phone`}>Номер телефону</Label>
             <PhoneInput id={`${id}-phone`} value={form.phone} invalid={Boolean(errors.phone)} onChange={(phone) => setForm((f) => ({ ...f, phone }))} />
@@ -428,7 +428,7 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
               </p>
             )}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
+          <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
             <FormField id={`${id}-first`} label="Ім’я" error={errors.firstName}>
               {(p) => <Input {...p} value={form.firstName} onChange={set('firstName')} autoComplete="off" />}
             </FormField>

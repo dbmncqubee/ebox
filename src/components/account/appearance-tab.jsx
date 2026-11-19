@@ -73,7 +73,7 @@ export function AppearanceTab() {
       <h3 id={`${id}-label`} className="text-sm font-medium">
         Тема
       </h3>
-      <div role="radiogroup" aria-labelledby={`${id}-label`} className="grid grid-cols-3 gap-4">
+      <div role="radiogroup" aria-labelledby={`${id}-label`} className="grid grid-cols-3 gap-2">
         {OPTIONS.map(({ value, label, icon: Icon }) => {
           const active = theme === value
           return (

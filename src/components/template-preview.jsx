@@ -50,7 +50,7 @@ export function TemplatePreview({ template, what, doneText, open, onOpenChange }
         </Button>
       }
     >
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2">
         <p className="max-w-3xl text-sm text-muted-foreground">
           Так має виглядати таблиця. Рядок 1 — назви стовпців, їх не змінюйте. Далі кожен рядок — один {what}. Рядок 2 — приклад: замініть
           його своїми даними. Зайві стовпці можна не заповнювати.
@@ -98,11 +98,11 @@ export function TemplatePreview({ template, what, doneText, open, onOpenChange }
           </table>
         </div>
 
-        <section aria-label="Що писати в стовпцях" className="flex max-w-3xl flex-col gap-4">
+        <section aria-label="Що писати в стовпцях" className="flex max-w-3xl flex-col gap-2">
           <h3 className="text-sm font-medium">Що писати в стовпцях</h3>
           <ListBox as="ul">
             {columns.map((c, i) => (
-              <li key={c.header} className="flex min-h-16 items-center gap-4 px-4 py-3">
+              <li key={c.header} className="flex min-h-16 items-center gap-2 px-4 py-3">
                 <IconBox className="text-sm font-medium">{columnLetter(i)}</IconBox>
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="text-sm font-medium">

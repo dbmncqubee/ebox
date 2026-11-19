@@ -319,8 +319,8 @@ function GeneralTab({ network, onClose }) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
+      <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-2">
         {errors.root?.server && (
           <Alert variant="destructive">
             <AlertCircle aria-hidden="true" />

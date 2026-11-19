@@ -127,7 +127,7 @@ function FontDialog({ open, onOpenChange, value, onPick }) {
         </DialogHeader>
 
         {/* пошук → тип і кирилиця: закріплені */}
-        <div className="flex shrink-0 flex-col gap-4">
+        <div className="flex shrink-0 flex-col gap-2">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
@@ -144,7 +144,7 @@ function FontDialog({ open, onOpenChange, value, onPick }) {
               className="pl-9"
             />
           </div>
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <Select
               value={category}
               onValueChange={(next) => {

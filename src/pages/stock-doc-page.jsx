@@ -289,14 +289,14 @@ export function StockDocPage({ kind = 'stores' }) {
     <>
       {/* підсумок: рядки «підпис → значення» по центру */}
       <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-sm text-muted-foreground">Позицій · кількість</span>
           <span className="text-sm font-medium tabular-nums">
             {positions} · {amount.format(totalQty)}
           </span>
         </div>
         {total && (
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-sm text-muted-foreground">На суму</span>
             <span className="text-total leading-none tabular-nums">{total}</span>
           </div>
@@ -305,7 +305,7 @@ export function StockDocPage({ kind = 'stores' }) {
       {/* кнопки-іконки праворуч, 16px: «Відхилити» (схвалення запиту) → головна дія
           («Провести» / «Відправити» / «Прийняти»…); назва — підказкою при наведенні */}
       {(mode === 'approve' || canPost) && (
-        <div className="flex justify-end gap-4">
+        <div className="flex justify-end gap-2">
           {mode === 'approve' && (
             <PanelIconButton label="Відхилити" icon={X} aria-haspopup="dialog" onClick={() => setRejecting(true)} />
           )}

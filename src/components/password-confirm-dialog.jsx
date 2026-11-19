@@ -73,7 +73,7 @@ export function PasswordConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
 
-        <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+        <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-2">
           {errors.root?.server && (
             <Alert variant="destructive">
               <AlertCircle aria-hidden="true" />

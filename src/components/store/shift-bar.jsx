@@ -400,7 +400,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
   // рядок (вікно «Повернення» та інші місця)
   return (
     <div role="group" aria-label="Зміна" className={cn('flex flex-col gap-2', !inline && 'sm:ml-auto sm:items-end')}>
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center gap-2">
         {/* Стан: крапка → каса · текст → режим каси, через 8px. Моя відкрита зміна і «Відкрити зміну» — усе в
             самій кнопці (рядок лишається лише для чужої зміни, зміни на іншому пристрої й без ключа КЕП) */}
         {!selling && !(keyReady && !shift) && (
@@ -494,7 +494,7 @@ function TerminalButton({ status, onCheck }) {
  */
 function CenterState({ icon: Icon, danger = false, title, text, children }) {
   return (
-    <div role="group" aria-label="Зміна" className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+    <div role="group" aria-label="Зміна" className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
       <span
         aria-hidden="true"
         className={cn('flex size-12 items-center justify-center rounded-full', danger ? 'bg-destructive/15 text-destructive' : 'bg-control text-muted-foreground')}
@@ -554,7 +554,7 @@ function ServiceCashDialog({ type, onOpenChange, shift, onDone, network, store, 
         <DialogHeader>
           <DialogTitle>{isIn ? 'Службове внесення' : 'Службова видача'}</DialogTitle>
         </DialogHeader>
-        <form id="service-cash-form" onSubmit={submit} className="flex flex-col gap-4">
+        <form id="service-cash-form" onSubmit={submit} className="flex flex-col gap-2">
           <FormField
             id={id}
             label="Сума"

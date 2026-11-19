@@ -68,7 +68,7 @@ export function ProductPhotosDialog({ product, open, onOpenChange }) {
       footerClassName="sm:justify-center"
     >
       {count > 0 && (
-        <div className="flex min-h-0 flex-1 items-center gap-4">
+        <div className="flex min-h-0 flex-1 items-center gap-2">
           {count > 1 && (
             <Hint label="Попереднє фото">
               <Button type="button" variant="secondary" size="icon" aria-label="Попереднє фото" onClick={() => go(-1)}>

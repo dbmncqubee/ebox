@@ -52,8 +52,8 @@ export function StoreLayout({ children, panel, hasPanel, header }) {
 }
 
 /**
- * Права панель — як вікно: верхня панель 72px (назва + ×) → вміст, що прокручується →
- * нижня панель з кнопками. Відступи панелей і вмісту — 16px (p-4), блоки вмісту через 24px.
+ * Права панель — як вікно: верхня панель (назва + ×) → вміст, що прокручується →
+ * нижня панель з кнопками. Від країв — 16px, усі елементи між собою — 8px.
  * ПК: колонка на всю висоту вікна; планшет вертикально (640–1023px): виїжджає праворуч (до 448px);
  * телефон: виїжджає ЗНИЗУ майже на весь екран (угорі видно смужку сторінки), зверху — риска-«ручка».
  * closable — є × (деталі товару); кошик на ПК завжди на місці, тому без ×.
@@ -66,7 +66,7 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
 
   // Назва → дії → ×: кнопки 40px притиснуті до верху (край 16px), назва по центру рядка
   const header = (
-    <div className="flex min-h-18 shrink-0 items-start gap-2 p-4">
+    <div className="flex min-h-14 shrink-0 items-start gap-2 px-4 pt-4">
       <h2 className="min-w-0 flex-1 self-center text-xl leading-tight font-semibold tracking-tight break-words">{title}</h2>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       {(closable || !wide) && (
@@ -85,10 +85,11 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
       )}
     </div>
   )
-  const sub = subheader && <div className="shrink-0 px-4 pb-4">{subheader}</div>
-  const body = <div className={cn('flex min-h-28 flex-1 flex-col gap-4 overflow-y-auto p-4', sub && 'pt-0')}>{children}</div>
+  // усі відступи між елементами — 8px (шапка → рядок під нею → вміст → низ); від країв панелі — 16px
+  const sub = subheader && <div className="shrink-0 px-4 pt-2">{subheader}</div>
+  const body = <div className={cn('flex min-h-28 flex-1 flex-col gap-2 overflow-y-auto px-4 pt-2', footer ? 'pb-1' : 'pb-4')}>{children}</div>
   // низ (оплата тощо) не витісняє вміст: вміст — щонайменше 112px, низ, якщо не вміщається, прокручується сам
-  const bottom = footer && <div className="flex min-h-0 shrink flex-col gap-4 overflow-y-auto p-4">{footer}</div>
+  const bottom = footer && <div className="flex min-h-0 shrink flex-col gap-2 overflow-y-auto px-4 pt-1 pb-4">{footer}</div>
 
   if (wide) {
     if (!open) return null

@@ -49,7 +49,7 @@ export function NetworkRoundingTab({ network }) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
       {error && (
         <Alert variant="destructive">
           <AlertCircle aria-hidden="true" />
@@ -59,8 +59,8 @@ export function NetworkRoundingTab({ network }) {
       <ListBox aria-busy={busy || undefined}>
         <SwitchRow id={`${id}-cash`} label="Заокруглювати готівку до 10 коп." checked={rounding.cash} disabled={busy} onChange={(cash) => save({ cash })} />
 
-        <div className="flex flex-col gap-4 px-4 py-3">
-          <div className="flex min-h-10 flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col gap-2 px-4 py-3">
+          <div className="flex min-h-10 flex-wrap items-center justify-between gap-2">
               <Label htmlFor={`${id}-step`}>Ціни в іншій валюті</Label>
               <Select value={String(rounding.priceStep)} disabled={busy} onValueChange={(value) => save({ priceStep: Number(value) })}>
                 <SelectTrigger id={`${id}-step`} className="w-full sm:w-56">

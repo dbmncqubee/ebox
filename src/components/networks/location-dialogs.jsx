@@ -134,7 +134,7 @@ function LocationFields({ formId, config, register, errors }) {
         </Alert>
       )}
 
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
         <FormField id={`${formId}-name`} label={config.nameLabel} error={errors.name?.message}>
           {(fieldProps) => (
             <Input
@@ -259,7 +259,7 @@ export function CreateLocationDialog({ config, network, targets = [], linkTo, op
           <DialogTitle>{config.createTitle}</DialogTitle>
         </DialogHeader>
 
-        <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+        <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-2">
           <LocationFields formId={formId} config={config} register={register} errors={errors} />
 
           {/* «Підключити до» — лише коли вже є до чого (перший магазин чи склад — просто окремо) */}
@@ -442,8 +442,8 @@ export function LocationGeneralTab({ config, network, item, onClose, readOnly = 
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
+      <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-2">
         <fieldset disabled={readOnly} className="contents">
           <LocationFields formId={formId} config={config} register={register} errors={errors} />
         </fieldset>

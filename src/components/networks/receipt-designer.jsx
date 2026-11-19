@@ -208,7 +208,7 @@ export function ReceiptDesigner({ network, open, onOpenChange }) {
         <div className="flex flex-col lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[34rem_minmax(0,1fr)]">
           {/* Чек (на телефоні — першим): тло з крапок, над чеком «Чек / Z-звіт» */}
           <div
-            className="order-1 flex min-w-0 flex-col gap-4 overflow-y-auto p-4 max-lg:max-h-96 max-lg:border-b lg:order-2 lg:min-h-0 lg:border-l"
+            className="order-1 flex min-w-0 flex-col gap-2 overflow-y-auto p-4 max-lg:max-h-96 max-lg:border-b lg:order-2 lg:min-h-0 lg:border-l"
             style={{ backgroundImage: 'radial-gradient(var(--color-border) 1px, transparent 1px)', backgroundSize: '16px 16px' }}
           >
             <div className="flex justify-center">
@@ -249,7 +249,7 @@ export function ReceiptDesigner({ network, open, onOpenChange }) {
                 stretch
               />
             </div>
-            <div ref={listRef} className="flex flex-col gap-4 p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+            <div ref={listRef} className="flex flex-col gap-2 p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               {error && (
                 <Alert variant="destructive">
                   <AlertDescription>{error}</AlertDescription>
@@ -362,7 +362,7 @@ function BlocksTab({ layout, openId, onToggle, onMove, onRemove, onAdd, onUpdate
                 )}
               </div>
               {expanded && (
-                <div className="flex flex-col gap-4 border-t p-4">
+                <div className="flex flex-col gap-2 border-t p-4">
                   <BlockSettings block={block} onChange={(patch) => onUpdate(block.id, patch)} />
                 </div>
               )}
@@ -447,7 +447,7 @@ function BlockSettings({ block, onChange }) {
               />
             </div>
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-2">
             <ChoiceField
               id={`${id}-size`}
               label="Розмір"
@@ -505,7 +505,7 @@ function PaperTab({ layout, onChange }) {
   const [customOpen, setCustomOpen] = useState(custom)
   return (
     <>
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
         <Segments
           label="Ширина стрічки"
           options={[
@@ -552,7 +552,7 @@ function PaperTab({ layout, onChange }) {
         onChange={(font) => onChange({ font: font.family, fontWeights: font.weights })}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-2 sm:grid-cols-2">
         <Slider
           id={`${id}-size`}
           label="Розмір шрифту, px"
@@ -671,7 +671,7 @@ function Slider({ id, label, value, min, max, step, onChange }) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
-      <div className="flex h-10 items-center gap-4">
+      <div className="flex h-10 items-center gap-2">
         <input
           id={id}
           type="range"

@@ -56,7 +56,7 @@ export function FiscalOfflineHost() {
     <>
       <UncertainDialog info={uncertain} onDecide={decide} />
       <AlertDialog open={Boolean(ask)} onOpenChange={(open) => !open && answer(false)}>
-      <AlertDialogContent className="gap-4">
+      <AlertDialogContent className="gap-2">
         <AlertDialogHeader>
           <AlertDialogTitle>ДПС не відповідає. Перейти в офлайн?</AlertDialogTitle>
           <AlertDialogDescription>
@@ -94,7 +94,7 @@ function UncertainDialog({ info, onDecide }) {
     : 'Чек'
   return (
     <AlertDialog open={Boolean(info)} onOpenChange={(open) => !open && onDecide(null)}>
-      <AlertDialogContent className="gap-4">
+      <AlertDialogContent className="gap-2">
         <AlertDialogHeader>
           <AlertDialogTitle>ДПС зареєструвала чек без відповіді</AlertDialogTitle>
           <AlertDialogDescription>
@@ -184,7 +184,7 @@ export function FiscalStatus({ networkId, storeId, registrarId, mode, cashierNam
 
   return (
     <div role="status" className={cn('flex flex-col gap-2', className)}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
         <div className="flex min-h-10 items-center gap-2">
           <Icon className={cn('size-4 shrink-0', tone)} aria-hidden="true" />
           <span className="text-sm">

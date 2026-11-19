@@ -294,8 +294,8 @@ function LocationPanel({
     : item.address || 'Без доступу'
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="surface flex min-h-14 items-center gap-4 rounded-2xl px-4 py-2">
+    <div className="flex flex-col gap-2">
+      <div className="surface flex min-h-14 items-center gap-2 rounded-2xl px-4 py-2">
         <IconBox>
           <Icon className="size-4" aria-hidden="true" />
         </IconBox>
@@ -335,14 +335,14 @@ function LocationPanel({
             </FormField>
           )}
 
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
             {groupsFor(kind).filter((group) => !group.hidden).map((group) => (
               <RuleGroup key={group.key} title={group.label} rules={group.rules} values={rules} onChange={onChange} />
             ))}
           </div>
 
           {(copySources.length > 0 || applyLabel) && (
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               {copySources.length > 0 ? (
                 <Select
                   value=""
@@ -404,7 +404,7 @@ const HOURS_KINDS = [
 function MemberHoursPanel({ network, name, hours, onChange }) {
   const common = daysOf(network.staffHours)
   return (
-    <section className="flex flex-col gap-4" aria-label={`Робочий час: ${name}`}>
+    <section className="flex flex-col gap-2" aria-label={`Робочий час: ${name}`}>
       <Segmented
         label={`Графік: ${name}`}
         options={HOURS_KINDS}
@@ -469,7 +469,7 @@ function PermissionTabs({ label, tabs, value, onChange }) {
 function Presets({ kind, current, onPick }) {
   const presets = presetsFor(kind)
   return (
-    <div role="group" aria-label="Швидкий набір правил" className={cn('grid grid-cols-2 gap-4', presets.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
+    <div role="group" aria-label="Швидкий набір правил" className={cn('grid grid-cols-2 gap-2', presets.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
       {presets.map((p) => {
         const active = current?.key === p.key
         return (
@@ -499,7 +499,7 @@ function LimitField({ id, value, onChange }) {
   const n = Number(text.trim().replace(',', '.'))
   const bad = text.trim() !== '' && !(Number.isFinite(n) && n > 0 && n < 100)
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
       <Label htmlFor={id} className={cn('font-normal text-muted-foreground', bad && 'text-destructive')}>
         Не більше
       </Label>
@@ -545,7 +545,7 @@ function RuleGroup({ title, rules, values = {}, onChange, defaultOpen = false })
   }
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col divide-y overflow-hidden surface rounded-2xl">
-      <div className="flex min-h-12 items-center gap-4 py-1 pr-4 pl-1">
+      <div className="flex min-h-12 items-center gap-2 py-1 pr-4 pl-1">
         <Button
           type="button"
           variant="bare"
@@ -582,7 +582,7 @@ function RuleGroup({ title, rules, values = {}, onChange, defaultOpen = false })
             const on = Boolean(values[rule.key])
             return (
               <li key={rule.key} className="flex flex-col gap-2 px-4 py-2">
-                <div className="flex min-h-10 items-center justify-between gap-4">
+                <div className="flex min-h-10 items-center justify-between gap-2">
                   <Label htmlFor={ruleId} className="min-w-0 cursor-pointer font-normal">
                     {rule.label}
                   </Label>

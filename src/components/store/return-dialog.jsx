@@ -216,7 +216,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
                         type="button"
                         disabled={full}
                         onClick={() => pick(id)}
-                        className="flex min-h-14 w-full items-center gap-4 px-4 py-2 text-left outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default disabled:text-muted-foreground disabled:hover:bg-transparent"
+                        className="flex min-h-14 w-full items-center gap-2 px-4 py-2 text-left outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default disabled:text-muted-foreground disabled:hover:bg-transparent"
                       >
                         <span className="flex min-w-0 flex-1 flex-col gap-1">
                           <span className="flex flex-wrap items-center gap-2">
@@ -244,7 +244,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
         ) : (
           <>
             {/* ← «Інший чек» → дата й час чека праворуч (рядок 40px) */}
-            <div className="flex min-h-10 items-center justify-between gap-4">
+            <div className="flex min-h-10 items-center justify-between gap-2">
               <Button type="button" variant="secondary" className="-ml-2" onClick={() => pick(null)}>
                 <ArrowLeft aria-hidden="true" />
                 Інший чек
@@ -263,18 +263,18 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
             />
             {/* До повернення → виплата тим самим способом, що й оплата */}
             <div className="surface flex flex-col gap-2 rounded-2xl px-4 py-3">
-              <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-sm text-muted-foreground">До повернення</span>
                 <span className="text-total leading-none tabular-nums">{formatUah(total)}</span>
               </div>
               {split.cash > 0 && (
-                <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-sm text-muted-foreground">Видати готівкою</span>
                   <span className="text-sm font-medium tabular-nums">{formatUah(roundCash(split.cash, cashRoundingOn(network.id)))}</span>
                 </div>
               )}
               {split.card > 0 && (
-                <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-sm text-muted-foreground">Повернути на картку</span>
                   <span className="text-sm font-medium tabular-nums">{formatUah(split.card)}</span>
                 </div>
@@ -322,7 +322,7 @@ function ReturnLines({ receipt, returned, quantities, onQuantity, onAll }) {
   const anyLeft = receipt.lines.some((_, i) => leftToReturn(receipt, returned, i) > 0)
   return (
     <section className="flex flex-col gap-2">
-      <div className="flex min-h-10 items-center justify-between gap-4">
+      <div className="flex min-h-10 items-center justify-between gap-2">
         <h3 className="text-sm font-medium">Позиції</h3>
         {anyLeft && (
           <Button type="button" variant="secondary" className="-mr-2" onClick={onAll}>
@@ -349,7 +349,7 @@ function ReturnLines({ receipt, returned, quantities, onQuantity, onAll }) {
                 </span>
               </div>
               {left > 0 && (
-                <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center justify-between gap-2">
                   {/* «− N +» одним полем, одиниця — за полем; не більше, ніж продано мінус уже повернуто */}
                   <QuantityStepper
                     label={line.name}

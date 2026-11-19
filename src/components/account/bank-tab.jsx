@@ -56,7 +56,7 @@ export function BankTab() {
   const apiLinks = links.filter((l) => l.api)
   const privatConnected = apiLinks.some((l) => l.bank === 'privat')
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-2">
       <p className="text-sm text-muted-foreground">
         Перекази на ваш розрахунковий рахунок без чека — це теж дохід, але в ДПС їх немає: їх бачить лише банк. Підключіть ПриватБанк — і EBox
         сам щодня братиме виписку й рахуватиме цей дохід у декларації (еквайринг, свої перекази й повернення не рахує).
@@ -153,7 +153,7 @@ function ConnectForm({ banks, onDone }) {
   }
   return (
     <>
-      <form id="bank-connect" noValidate onSubmit={submit} className="flex flex-col gap-4">
+      <form id="bank-connect" noValidate onSubmit={submit} className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">Підключити {banks.length === 1 ? banks[0].name : 'банк'}</h3>
         {banks.length > 1 && <Segmented label="Банк" options={banks.map((b) => ({ value: b.id, label: b.name }))} value={bank} onChange={setBank} />}
         {help && (

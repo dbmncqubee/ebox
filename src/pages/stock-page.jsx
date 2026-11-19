@@ -204,7 +204,7 @@ export function StockPage({ kind = 'stores' }) {
           footer={
             selected && (
               // кнопки-іконки праворуч, 16px: «Скасувати запит» → «Друкувати»
-              <div className="flex justify-end gap-4">
+              <div className="flex justify-end gap-2">
                 {/* надісланий запит — його можна скасувати, поки не відправили */}
                 {selected.type === 'transfer' && selected.status === 'requested' && transferSide(selected, store.id) === 'in' && rule('transferRequest') && (
                   <PanelIconButton label="Скасувати запит" icon={X} aria-haspopup="dialog" onClick={() => setCancelling(true)} />

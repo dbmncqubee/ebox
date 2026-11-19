@@ -68,12 +68,12 @@ export function ProfileTab({ user, onClose }) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
       <PhotoSection user={user} />
 
       <Separator />
 
-      <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+      <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-2">
         {errors.root?.server && (
           <Alert variant="destructive">
             <AlertCircle aria-hidden="true" />
@@ -81,7 +81,7 @@ export function ProfileTab({ user, onClose }) {
           </Alert>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+        <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
           <FormField id={`${formId}-last`} label="Прізвище" error={errors.lastName?.message}>
             {(fieldProps) => (
               <Input
@@ -203,9 +203,9 @@ function PhotoSection({ user }) {
   return (
     <section
       aria-labelledby={`photo-${user.id}`}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-2"
     >
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center gap-2">
         <UserAvatar user={user} className="size-20 shrink-0" fallbackClassName="text-2xl" />
 
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -215,7 +215,7 @@ function PhotoSection({ user }) {
           <p className="text-sm text-muted-foreground">JPG, PNG, WebP або GIF, до 5 МБ</p>
         </div>
 
-        <div className="flex shrink-0 gap-4 max-sm:basis-full max-sm:[&>button]:flex-1">
+        <div className="flex shrink-0 gap-2 max-sm:basis-full max-sm:[&>button]:flex-1">
           <Button
             type="button"
             variant="secondary"

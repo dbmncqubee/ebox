@@ -20,12 +20,12 @@ export function SoundTab() {
   const [error, setError] = useState('')
 
   return (
-    <section aria-labelledby="sound-scanner" className="flex flex-col gap-4">
+    <section aria-labelledby="sound-scanner" className="flex flex-col gap-2">
       <h3 id="sound-scanner" className="text-sm font-medium">
         Сигнали сканера
       </h3>
       <ListBox>
-        <div className="flex items-center gap-4 px-4 py-3">
+        <div className="flex items-center gap-2 px-4 py-3">
           <RowIcon icon={Volume2} />
           <Label htmlFor="sound-scan" className="min-w-0 flex-1 text-sm font-medium">
             Звук під час сканування
@@ -43,8 +43,8 @@ export function SoundTab() {
             }}
           />
         </div>
-        <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
-          <div className="flex min-w-0 flex-1 items-center gap-4">
+        <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <RowIcon icon={AudioLines} />
             <span className="text-sm font-medium">Перевірити звук</span>
           </div>

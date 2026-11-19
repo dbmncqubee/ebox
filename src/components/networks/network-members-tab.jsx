@@ -30,7 +30,7 @@ export function NetworkMembersTab({ network }) {
   const settingsFor = members.find((m) => m.id === settingsForId)
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
       {isOwner && <StaffControls network={network} onChanged={staff.reload} />}
 
       <Separator />
@@ -83,7 +83,7 @@ export function NetworkMembersTab({ network }) {
 /** Заголовок раздела → список 16px (gap-4); строки списка через линию. */
 function PeopleSection({ title, children }) {
   return (
-    <section className="flex flex-col gap-4">
+    <section className="flex flex-col gap-2">
       <h3 className="text-sm font-medium">{title}</h3>
       <ul className="flex max-h-72 flex-col divide-y overflow-y-auto">{children}</ul>
     </section>
@@ -94,7 +94,7 @@ function PeopleSection({ title, children }) {
 function PersonRow({ person, badge, badgeVariant = 'secondary', action, extra = null }) {
   if (!person) return null
   return (
-    <li className="flex items-center gap-4 py-3">
+    <li className="flex items-center gap-2 py-3">
       <UserAvatar user={person} />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <span className="truncate text-sm font-medium">{formatShortName(person)}</span>
