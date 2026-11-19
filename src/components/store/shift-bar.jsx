@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertCircle, ArrowDownToLine, ArrowUpFromLine, ChevronDown, CreditCard, FileText, Loader2, Lock, Receipt, RefreshCw, WifiOff } from 'lucide-react'
+import { AlertCircle, ArrowDownToLine, ArrowUpFromLine, ChevronDown, CreditCard, FileText, Loader2, Lock, Receipt, RefreshCw, WifiOff } from '@/components/icons'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'

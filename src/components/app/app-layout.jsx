@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { SidebarInset, SidebarProvider, useSidebar } from '@/components/ui/sidebar'
 import { AppSidebar } from '@/components/app/app-sidebar'
-import { MobileTabBar } from '@/components/app/app-nav'
+import { MobileTabBar, PhoneTopBar } from '@/components/app/app-nav'
 import { AccountSettingsProvider } from '@/components/account/account-settings-dialog'
 import { PlaceSettingsProvider } from '@/components/networks/place-settings-provider'
 import { CreatePlaceProvider } from '@/components/networks/create-place-dialog'
@@ -13,6 +13,7 @@ import { PageError } from '@/components/page-error'
 import { useShiftAutoClose } from '@/hooks/use-shift-auto-close'
 import { LockScreen } from '@/components/lock-screen'
 import { useLock } from '@/lib/lock'
+import { useRememberPlace } from '@/lib/current-place'
 
 /**
  * Каркас усіх сторінок, крім входу й реєстрації: навігація (ліворуч на ПК, унизу на телефоні) + вміст.
@@ -31,6 +32,8 @@ function AppShell() {
   const { pathname } = useLocation()
   // зміни закриваються самі в час із налаштування «Автозакриття зміни» мережі (і поки пристрій заблоковано)
   useShiftAutoClose()
+  // «де я»: місце з адреси запамʼятовуємо — на «Головній» і в «Журналі» панель лишається на ньому
+  useRememberPlace()
   const { locked } = useLock()
 
   // Магазин / склад створено — на телефоні ховаємо панель, щоб було видно його сторінку.
@@ -49,9 +52,11 @@ function AppShell() {
         {/* м’яке розмите світло позаду всього (index.css .ambient-light) */}
         <div aria-hidden="true" className="ambient-light" />
         <AppSidebar />
-        <SidebarInset className="safe-top safe-right safe-bottom min-w-0 max-lg:safe-left">
-          {/* край → вміст: 16px на телефоні й планшеті, 24px на ПК; на телефоні внизу — місце під вкладки */}
-          <main className="flex flex-1 flex-col p-4 max-lg:pb-21 lg:p-6">
+        <SidebarInset className="safe-right safe-bottom min-w-0 max-md:safe-left md:safe-top">
+          {/* телефон: угорі «де я» і сповіщення */}
+          <PhoneTopBar />
+          {/* край → вміст: 16px на телефоні, 24px від 768; на телефоні внизу — місце під вкладки */}
+          <main className="flex flex-1 flex-col p-4 max-md:pb-20 md:p-6">
             {/* Ошибка страницы ломает только контент — левая панель остаётся.
               key: при переходе на другую страницу ошибка сбрасывается. */}
             <ErrorBoundary key={pathname} fallback={(reset) => <PageError onRetry={reset} />}>

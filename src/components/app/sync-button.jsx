@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { Cloud, CloudOff, RefreshCw } from 'lucide-react'
+import { Cloud, CloudOff, RefreshCw } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 
 import { Hint } from '@/components/ui/tooltip'

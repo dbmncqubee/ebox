@@ -1,7 +1,7 @@
 import { PageHeader } from '@/components/page'
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeftRight, ClipboardList, Inbox, Loader2, PackageMinus, PackagePlus, Printer, ScanLine, TriangleAlert, X } from 'lucide-react'
+import { ArrowLeftRight, ClipboardList, Inbox, Loader2, PackageMinus, PackagePlus, Printer, ScanLine, TriangleAlert, X } from '@/components/icons'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'

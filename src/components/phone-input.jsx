@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { X } from '@/components/icons'
 
 import { formatPhone, phoneDigits } from '@/lib/customers'
 import { cn } from '@/lib/utils'

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { Archive, ArchiveRestore, Loader2, Store, Warehouse } from 'lucide-react'
+import { Archive, ArchiveRestore, Loader2, Store, Warehouse } from '@/components/icons'
 
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'

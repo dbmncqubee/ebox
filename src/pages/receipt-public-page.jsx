@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Loader2, Printer, ReceiptText } from 'lucide-react'
+import { Loader2, Printer, ReceiptText } from '@/components/icons'
 
 import { EmptyState } from '@/components/empty-state'
 import { ReceiptPaper } from '@/components/store/receipt-dialog'

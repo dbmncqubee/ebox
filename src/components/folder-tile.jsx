@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Folder, Pencil, Plus } from 'lucide-react'
+import { Folder, Pencil, Plus } from '@/components/icons'
 
 import { Button } from '@/components/ui/button'
 import { CountBadge } from '@/components/count-badge'

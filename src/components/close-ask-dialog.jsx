@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Minus, Power } from 'lucide-react'
+import { Minus, Power } from '@/components/icons'
 
 import {
   AlertDialog,

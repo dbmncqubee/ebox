@@ -1,4 +1,4 @@
-import { RotateCw } from 'lucide-react'
+import { RotateCw } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Page, PageHeader } from '@/components/page'
 

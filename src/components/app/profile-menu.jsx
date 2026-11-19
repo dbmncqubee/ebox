@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, ChevronsUpDown, LogOut, UserPlus } from 'lucide-react'
+import { Check, ChevronsUpDown, LogOut, UserPlus, Monitor, UserRound } from '@/components/icons'
 
 import {
   DropdownMenu,
@@ -14,6 +14,7 @@ import {
 import { UserAvatar } from '@/components/user-avatar'
 import { useAuth } from '@/hooks/use-auth'
 import { cn } from '@/lib/utils'
+import { accountPath, devicePath } from '@/lib/routes'
 import { logout, switchAccount } from '@/lib/auth'
 import { formatShortName } from '@/lib/user-name'
 import { PinSwitchDialog } from '@/components/pin-switch-dialog'
@@ -108,6 +109,16 @@ export function ProfileMenu({ compact = false, onNavigate }) {
             align={compact ? 'end' : 'start'}
             avoidCollisions
           >
+            {/* налаштування акаунта й цього пристрою — тут, у профілі (дизайн 2026-11-19: у кожного обʼєкта свої) */}
+            <DropdownMenuItem className="min-h-11" onSelect={() => { closeMobilePanel(); navigate(accountPath()) }}>
+              <UserRound aria-hidden="true" />
+              Мій акаунт
+            </DropdownMenuItem>
+            <DropdownMenuItem className="min-h-11" onSelect={() => { closeMobilePanel(); navigate(devicePath()) }}>
+              <Monitor aria-hidden="true" />
+              Цей пристрій
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
               Профілі
             </DropdownMenuLabel>

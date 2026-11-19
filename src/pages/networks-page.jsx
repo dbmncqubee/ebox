@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
-import { Archive, BarChart3, Building2, Store, Warehouse } from 'lucide-react'
+import { Archive, BarChart3, Building2, Store, Warehouse } from '@/components/icons'
 
 
 import { isStaff } from '@/lib/staff'

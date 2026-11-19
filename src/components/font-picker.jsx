@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Loader2, Search } from 'lucide-react'
+import { Check, ChevronDown, Loader2, Search } from '@/components/icons'
 
 import { Button } from '@/components/ui/button'
 import {

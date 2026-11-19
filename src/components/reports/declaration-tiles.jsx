@@ -1,4 +1,4 @@
-import { CalendarClock, CircleAlert, CircleCheck, Clock } from 'lucide-react'
+import { CalendarClock, CircleAlert, CircleCheck, Clock } from '@/components/icons'
 
 import { DECLARATION_PERIODS } from '@/lib/declaration'
 import { cn } from '@/lib/utils'

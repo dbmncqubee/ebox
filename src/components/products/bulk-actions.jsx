@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { FolderTree, Loader2, Printer, Trash2, X } from 'lucide-react'
+import { FolderTree, Loader2, Printer, Trash2, X } from '@/components/icons'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'

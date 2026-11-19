@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react'
-import { AlertCircle, Folder, FolderTree, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { AlertCircle, Folder, FolderTree, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from '@/components/icons'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'

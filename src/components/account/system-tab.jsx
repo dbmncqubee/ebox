@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CircleHelp, Minus, MonitorUp, Power, X } from 'lucide-react'
+import { CircleHelp, Minus, MonitorUp, Power, X } from '@/components/icons'
 
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'

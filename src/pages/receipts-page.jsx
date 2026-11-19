@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { FileText, Loader2, Printer, QrCode, Undo2 } from 'lucide-react'
+import { FileText, Loader2, Printer, QrCode, Undo2 } from '@/components/icons'
 import { EReceiptDialog } from '@/components/store/ereceipt-dialog'
 
 import { Badge } from '@/components/ui/badge'

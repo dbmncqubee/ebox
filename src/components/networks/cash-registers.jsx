@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { AlertCircle, KeyRound, Loader2, Receipt, RefreshCw, Store } from 'lucide-react'
+import { AlertCircle, KeyRound, Loader2, Receipt, RefreshCw, Store } from '@/components/icons'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {

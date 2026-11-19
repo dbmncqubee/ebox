@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AudioLines, CircleAlert, CircleCheck, Volume2 } from 'lucide-react'
+import { AudioLines, CircleAlert, CircleCheck, Volume2 } from '@/components/icons'
 
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'

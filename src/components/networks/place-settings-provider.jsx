@@ -1,47 +1,52 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 
-import { NetworkSettingsDialog } from '@/components/networks/network-settings-dialog'
-import { StoreSettingsDialog, WarehouseSettingsDialog } from '@/components/networks/location-dialogs'
 import { useNetworks } from '@/hooks/use-networks'
 import { soloOf } from '@/lib/networks'
 import { PlaceSettingsContext, PointSettingsContext } from '@/lib/place-settings-context'
+import { locationSettingsPath, networkSettingsPath } from '@/lib/routes'
 
 /**
- * Одне вікно налаштувань на всю програму — мережі, магазину чи складу: відкрити з будь-якого місця на потрібній вкладці.
- *   usePlaceSettings()(networkId, 'cash')                 — мережа (точка без мережі — її єдине вікно);
- *   usePointSettings()(networkId, 'stores', storeId, tab) — магазин / склад мережі (точка без мережі — те саме єдине вікно).
- * Так шестерня в лівій панелі, кнопки на сторінках, «Підключити касу» й кроки «Почнімо» ведуть одразу туди, де це
- * налаштовується, а вікна переходять одне в одне (магазин → «Мережа «…»», мережа → її точки). Хуки — lib/place-settings-context.
+ * Відкрити налаштування мережі / точки з будь-якого місця на потрібному пункті — це СТОРІНКИ (pages/settings-page.jsx,
+ * дизайн 2026-11-19), не вікна:
+ *   usePlaceSettings()(networkId, 'cash')                 — мережа (точка без мережі — її сторінка налаштувань);
+ *   usePointSettings()(networkId, 'stores', storeId, tab) — магазин / склад.
+ * «Підключити касу», кроки «Почнімо», кнопки на сторінках ведуть одразу туди, де це налаштовується.
  */
 export function PlaceSettingsProvider({ children }) {
   const networks = useNetworks()
-  const [state, setState] = useState(null) // { networkId, kind?, itemId?, tab? }
-  const open = useCallback((networkId, tab) => setState({ networkId, tab: tab ?? undefined }), [])
-  const openPoint = useCallback((networkId, kind, itemId, tab) => setState({ networkId, kind, itemId, tab: tab ?? undefined }), [])
-  // відкрити звідусіль, навіть поза провайдером (вікно «Налаштування» акаунта — вище в дереві)
+  const navigate = useNavigate()
+  const toPoint = useCallback(
+    (network, kind, itemId, tab) => navigate(locationSettingsPath(network.id, kind, itemId, tab)),
+    [navigate]
+  )
+  const open = useCallback(
+    (networkId, tab) => {
+      const network = networks.find((n) => n.id === networkId)
+      if (!network) return
+      const solo = soloOf(network)
+      if (solo) return toPoint(network, solo.kind, solo.item.id, tab)
+      navigate(networkSettingsPath(network.id, tab))
+    },
+    [networks, navigate, toPoint]
+  )
+  const openPoint = useCallback(
+    (networkId, kind, itemId, tab) => {
+      const network = networks.find((n) => n.id === networkId)
+      if (network) toPoint(network, kind, itemId, tab)
+    },
+    [networks, toPoint]
+  )
+  // відкрити звідусіль, навіть поза провайдером
   useEffect(() => {
     opener = open
     return () => {
       if (opener === open) opener = null
     }
   }, [open])
-  const network = state ? networks.find((n) => n.id === state.networkId) : null
-  // поки вікно закривається (анімація), воно ще малює останнє — мережа потрібна й тоді
-  const [lastNetwork, setLastNetwork] = useState(null)
-  if (network && network !== lastNetwork) setLastNetwork(network)
-  const shownNetwork = network ?? lastNetwork
-  // точка мережі — її власне вікно; точка без мережі — вікно «мережі» (там і точка, і спільне)
-  const item = network && state.itemId && !soloOf(network) ? network[state.kind]?.find((x) => x.id === state.itemId) : null
-  const pointKind = item ? state.kind : null
-  const close = (value) => !value && setState(null)
   return (
     <PlaceSettingsContext.Provider value={open}>
-      <PointSettingsContext.Provider value={openPoint}>
-        {children}
-        <NetworkSettingsDialog network={network} tab={state?.tab} open={Boolean(network && (!state.itemId || soloOf(network)))} onOpenChange={close} />
-        <StoreSettingsDialog network={shownNetwork} item={pointKind === 'stores' ? item : undefined} tab={state?.tab} open={pointKind === 'stores'} onOpenChange={close} />
-        <WarehouseSettingsDialog network={shownNetwork} item={pointKind === 'warehouses' ? item : undefined} tab={state?.tab} open={pointKind === 'warehouses'} onOpenChange={close} />
-      </PointSettingsContext.Provider>
+      <PointSettingsContext.Provider value={openPoint}>{children}</PointSettingsContext.Provider>
     </PlaceSettingsContext.Provider>
   )
 }

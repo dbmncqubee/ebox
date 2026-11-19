@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import { TriangleAlert } from 'lucide-react'
+import { TriangleAlert } from '@/components/icons'
 
 import { FolderSection, FolderTile } from '@/components/folder-tile'
 import { can } from '@/lib/networks'

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Loader2, Plus, Store, Warehouse } from 'lucide-react'
+import { Loader2, Plus, Store, Warehouse } from '@/components/icons'
 
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'

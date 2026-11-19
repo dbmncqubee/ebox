@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Clock, Loader2, PauseCircle, UserPlus } from 'lucide-react'
+import { ArrowLeft, Clock, Loader2, PauseCircle, UserPlus } from '@/components/icons'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'

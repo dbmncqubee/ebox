@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { productMatchesCode } from '@/lib/barcode'
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, FileDown, FolderTree, Minus, PackageOpen, Pencil, Plus, Printer, TriangleAlert, Upload } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, FileDown, FolderTree, Minus, PackageOpen, Pencil, Plus, Printer, TriangleAlert, Upload } from '@/components/icons'
 
 import { Button } from '@/components/ui/button'
 import {

@@ -24,7 +24,7 @@ import {
   Wallet,
   X,
   Rows3,
-} from 'lucide-react'
+} from '@/components/icons'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'

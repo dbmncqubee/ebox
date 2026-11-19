@@ -1,7 +1,7 @@
 import * as React from "react"
 
-// до 1024px — висувна ліва панель (телефон і планшет вертикально); далі — панель завжди на місці
-const MOBILE_BREAKPOINT = 1024
+// до 768px — телефон: угорі «де я», унизу вкладки; від 768 — ліва панель (вузька смуга до 1200, далі повна)
+const MOBILE_BREAKPOINT = 768
 
 export function useIsMobile() {
   const [isMobile, setIsMobile] = React.useState(undefined)

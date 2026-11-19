@@ -8,6 +8,9 @@ import { createRoot } from 'react-dom/client'
 import App from '@/App'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { Button } from '@/components/ui/button'
+// шрифти — у програмі (працюють без інтернету): Inter і значки Google Material Symbols Rounded
+import '@fontsource-variable/inter'
+import 'material-symbols/rounded.css'
 import '@/index.css'
 import { applyTheme } from '@/lib/theme'
 

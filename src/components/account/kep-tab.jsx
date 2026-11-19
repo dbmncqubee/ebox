@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, FileUp, Landmark, Loader2, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { AlertCircle, FileUp, Landmark, Loader2, RefreshCw, ShieldAlert, ShieldCheck } from '@/components/icons'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'

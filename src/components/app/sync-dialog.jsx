@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { ArrowUpDown, Check, Cloud, CloudOff, FileText, Network, Package, Receipt, RefreshCw, ShoppingCart, UserRound } from 'lucide-react'
+import { ArrowUpDown, Check, Cloud, CloudOff, FileText, Network, Package, Receipt, RefreshCw, ShoppingCart, UserRound } from '@/components/icons'
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DOC_TYPES } from '@/lib/stock-docs'

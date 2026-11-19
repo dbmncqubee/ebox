@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Users } from 'lucide-react'
+import { Users } from '@/components/icons'
 
 import { ListBox } from '@/components/list-box'
 import { Button } from '@/components/ui/button'

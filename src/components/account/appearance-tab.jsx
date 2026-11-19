@@ -1,5 +1,5 @@
 import { useId, useSyncExternalStore } from 'react'
-import { Moon, Sun, SunMoon } from 'lucide-react'
+import { Moon, Sun, SunMoon } from '@/components/icons'
 
 import { getThemePref, setThemePref, subscribeTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'

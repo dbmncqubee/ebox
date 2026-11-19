@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Check, ChevronRight, Clock, CopyPlus, Loader2, Network, Store, UserMinus, Warehouse } from 'lucide-react'
+import { Check, ChevronRight, Clock, CopyPlus, Loader2, Network, Store, UserMinus, Warehouse } from '@/components/icons'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'

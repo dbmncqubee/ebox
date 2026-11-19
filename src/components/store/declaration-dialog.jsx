@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CircleCheck, FilePlus2, Loader2, Pencil, Plus, RefreshCw, X } from 'lucide-react'
+import { CircleCheck, FilePlus2, Loader2, Pencil, Plus, RefreshCw, X } from '@/components/icons'
 
 import { FormField } from '@/components/form-field'
 import { DeclarationTiles } from '@/components/reports/declaration-tiles'

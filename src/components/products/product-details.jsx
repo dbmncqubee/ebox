@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Store, Warehouse } from 'lucide-react'
+import { Store, Warehouse } from '@/components/icons'
 
 import { ProductPhoto } from '@/components/product-photo'
 import { ProductPhotosDialog } from '@/components/products/product-photos-dialog'

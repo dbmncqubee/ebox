@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { Gift, UserPlus } from 'lucide-react'
+import { Gift, UserPlus } from '@/components/icons'
 
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'

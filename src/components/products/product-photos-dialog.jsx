@@ -1,6 +1,6 @@
 import { ProductPhoto } from '@/components/product-photo'
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from '@/components/icons'
 
 import { FullscreenView } from '@/components/fullscreen-view'
 import { Button } from '@/components/ui/button'

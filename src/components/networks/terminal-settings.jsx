@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { CircleAlert, CircleCheck, CreditCard, Loader2, ScanSearch, Usb, Wifi } from 'lucide-react'
+import { CircleAlert, CircleCheck, CreditCard, Loader2, ScanSearch, Usb, Wifi } from '@/components/icons'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'

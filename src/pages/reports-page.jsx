@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BarChart3 } from 'lucide-react'
+import { BarChart3 } from '@/components/icons'
 
 import { EmptyState } from '@/components/empty-state'
 import { Page, PageHeader } from '@/components/page'

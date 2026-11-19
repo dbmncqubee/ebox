@@ -24,7 +24,7 @@ import {
   UserMinus,
   UserPlus,
   WifiOff,
-} from 'lucide-react'
+} from '@/components/icons'
 
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { PageHeader } from '@/components/page'

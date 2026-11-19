@@ -39,7 +39,7 @@ import {
   WrapText,
   ZoomIn,
   ZoomOut,
-} from 'lucide-react'
+} from '@/components/icons'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'

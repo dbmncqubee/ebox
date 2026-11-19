@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { CircleCheck, Download, Loader2, RefreshCw, RotateCw, TriangleAlert } from 'lucide-react'
+import { CircleCheck, Download, Loader2, RefreshCw, RotateCw, TriangleAlert } from '@/components/icons'
 
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'

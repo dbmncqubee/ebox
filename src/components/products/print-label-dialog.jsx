@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { AlertCircle, CircleCheck, Loader2, Minus, Pencil, Plus, Printer, Star } from 'lucide-react'
+import { AlertCircle, CircleCheck, Loader2, Minus, Pencil, Plus, Printer, Star } from '@/components/icons'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, Bitcoin, Coins, Loader2, Pencil, Plus, RefreshCw } from 'lucide-react'
+import { AlertCircle, Bitcoin, Coins, Loader2, Pencil, Plus, RefreshCw } from '@/components/icons'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'

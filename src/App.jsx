@@ -28,6 +28,8 @@ const PAGE_LOADERS = {
   JoinPage: () => import('@/pages/join-page'),
   ReceiptPublicPage: () => import('@/pages/receipt-public-page'),
   RegisterPage: () => import('@/pages/register-page'),
+  SettingsPage: () => import('@/pages/settings-page'),
+  MorePage: () => import('@/pages/more-page'),
 }
 const page = (name) => lazy(() => PAGE_LOADERS[name]().then((m) => ({ default: m[name] })))
 const ArchivePage = page('ArchivePage')
@@ -43,6 +45,8 @@ const StockDocPage = page('StockDocPage')
 const JoinPage = page('JoinPage')
 const ReceiptPublicPage = page('ReceiptPublicPage')
 const RegisterPage = page('RegisterPage')
+const SettingsPage = page('SettingsPage')
+const MorePage = page('MorePage')
 
 /** Довантажити всі сторінки у фоні (після першого показу програми). */
 function preloadPages() {
@@ -73,8 +77,12 @@ export default function App() {
           <Route path="/reports" element={<Navigate to="/" replace />} />
           <Route path="/journal" element={<JournalPage />} />
           <Route path="/customers" element={<Navigate to="/" replace />} />
-          {/* Налаштування — вікно з лівої панелі; старий адрес веде на головну */}
+          {/* Налаштування — у кожного обʼєкта свої сторінки (дизайн 2026-11-19): акаунт і цей пристрій — з меню профілю */}
           <Route path="/settings" element={<Navigate to="/" replace />} />
+          <Route path="/account/:tab?" element={<SettingsPage key="account" scope="account" />} />
+          <Route path="/device/:tab?" element={<SettingsPage key="device" scope="device" />} />
+          {/* «Ще» на телефоні: решта розділів і налаштування окремими пунктами */}
+          <Route path="/more" element={<MorePage />} />
 
           {/* Торговые сети → магазины и склады. Создание сети — в окне из левой панели. */}
           <Route path="/networks" element={<Navigate to="/" replace />} />
@@ -82,6 +90,10 @@ export default function App() {
           <Route path="/networks/:networkId" element={<NetworkPage />} />
           {/* «Покупці» — свої в кожної мережі чи окремого магазину */}
           <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
+          {/* налаштування мережі (спільне для всіх точок) і точки (лише вона) */}
+          <Route path="/networks/:networkId/settings/:tab?" element={<SettingsPage key="network" scope="network" />} />
+          <Route path="/networks/:networkId/stores/:itemId/settings/:tab?" element={<SettingsPage key="stores" scope="point" kind="stores" />} />
+          <Route path="/networks/:networkId/warehouses/:itemId/settings/:tab?" element={<SettingsPage key="warehouses" scope="point" kind="warehouses" />} />
           <Route path="/networks/:networkId/reports" element={<Navigate to="/" replace />} />
           {/* Редактирование сети теперь в окнах; старый адрес ведёт на страницу сети */}
           <Route path="/networks/:networkId/edit" element={<Navigate to=".." relative="path" replace />} />
