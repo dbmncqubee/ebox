@@ -100,11 +100,15 @@ export function SettingsDialog({ item, open, onOpenChange, children }) {
  *   place?: { icon, name, sub },  // ЧИЄ це вікно (мережа / магазин / склад): угорі списку вкладок — значок, назва, вид
  * }} props
  */
-export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, place }) {
+export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, place, tab: controlledTab, onTabChange, search = true, footer }) {
   // defaultTab — вкладка, з якої відкривати (напр. «Магазини» з вкладки «Касири»)
-  const [tab, setTab] = useState(
+  // tab + onTabChange — вкладкою керує вікно (вікно товару: «Зберегти» з помилкою відкриває вкладку з нею)
+  // search=false — без пошуку (вкладок мало); footer — нижня панель, однакова на всіх вкладках
+  const [innerTab, setInnerTab] = useState(
     tabs.some((t) => t.value === defaultTab && !t.onOpen) ? defaultTab : tabs.find((t) => !t.onOpen).value
   )
+  const tab = controlledTab ?? innerTab
+  const setTab = onTabChange ?? setInnerTab
   const current = tabs.find((t) => t.value === tab && !t.onOpen) ?? tabs.find((t) => !t.onOpen)
   const groups = groupTabs(tabs)
 
@@ -131,7 +135,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
   const [query, setQuery] = useState('')
   // набір у вікні (не в полі вкладки) — одразу в пошук налаштувань
   const searchRef = useRef(null)
-  useTypeToFocus(searchRef)
+  useTypeToFocus(searchRef, search)
   const needle = query.trim().toLocaleLowerCase('uk')
   const found = needle
     ? tabs.filter(({ label, keywords = [] }) =>
@@ -194,7 +198,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
       */}
       <aside className="surface-host hidden min-h-0 shrink-0 flex-col gap-2 bg-surface p-2 sm:flex sm:w-56">
         {place && <PlaceHeading place={place} />}
-        <div className="relative shrink-0">
+        <div className="relative shrink-0" hidden={!search}>
           <Search
             className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
@@ -288,6 +292,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
               </TabsContent>
             ))}
           </div>
+          {footer}
         </DialogSlots>
         <div ref={setFooterSlot} className="shrink-0 empty:hidden" />
       </div>

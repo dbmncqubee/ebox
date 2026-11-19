@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, ImagePlus, Loader2, Star, WandSparkles, X } from 'lucide-react'
+import { AlertCircle, Boxes, Coins, FolderTree, Image as ImageIcon, ImagePlus, Loader2, Package, Star, WandSparkles, X } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -9,11 +9,10 @@ import {
   Dialog,
   DialogContent,
   DialogFooter,
-  DialogHeader,
-  DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { SettingsLayout } from '@/components/settings-dialog'
 import { AddonButton, AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
 import { FormField } from '@/components/form-field'
 import { Block } from '@/components/list-box'
@@ -67,22 +66,12 @@ function handleError(error, setError) {
   }
 }
 
-/** Розділ вікна товару: назва (14px) → панель (Block) з полями; усе через 8px. */
-function FormSection({ title, children }) {
-  return (
-    <section aria-label={title} className="flex flex-col gap-2">
-      <h3 className="text-sm font-medium">{title}</h3>
-      <Block as="div">{children}</Block>
-    </section>
-  )
-}
-
 /**
- * Поля товару — розділами, кожен у своїй панелі (рішення власника 2026-11-19: «не вся інформація на одній панелі»):
- * «Товар» (назва → артикул + код) → «Ціни» (закупівля + продаж, ставка ПДВ) → «Група і знижка» →
- * «Залишок» (кількість з одиницею + мінімальний залишок) → «Фото». Усе через 8px; з sm пари полів — у ряд.
+ * Поля товару однієї вкладки вікна (tab): «main» — назва, артикул, код; «prices» — закупівля + продаж, ставка ПДВ;
+ * «group» — група і знижка; «stock» — кількість з одиницею + мінімальний залишок; «photos» — фото.
+ * Кожна вкладка — одна панель (Block); усе через 8px; з sm пари полів — у ряд.
  */
-function ProductFields({ formId, form, network, currencies, quantityLocked = false, quantityLabel = 'Кількість у магазині', showPurchase = true, vatPayer = false }) {
+function ProductFields({ formId, form, network, currencies, quantityLocked = false, quantityLabel = 'Кількість у магазині', showPurchase = true, vatPayer = false, tab = 'main' }) {
   const rates = useRates()
   const {
     register,
@@ -133,7 +122,8 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         </Alert>
       )}
 
-      <FormSection title="Товар">
+      {tab === 'main' && (
+      <Block as="div">
       {text('name', 'Назва товару', {
         maxLength: 200,
         placeholder: 'Наприклад: Молоко 2,5% 900 г',
@@ -148,9 +138,11 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
           { optional: true },
         )}
       </div>
-      </FormSection>
+      </Block>
+      )}
 
-      <FormSection title="Ціни">
+      {tab === 'prices' && (
+      <Block as="div">
       {/* Ціни — закупівля і продаж в один ряд (з sm); на телефоні — одна під одною */}
       <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
         {/* ціна закупівлі — лише з правилом «Бачити ціну закупівлі» */}
@@ -203,14 +195,17 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
           </FormField>
         </div>
       )}
-      </FormSection>
+      </Block>
+      )}
 
-      <FormSection title="Група і знижка">
-        <GroupAndDiscount formId={formId} form={form} network={network} />
-      </FormSection>
+      {tab === 'group' && (
+        <Block as="div">
+          <GroupAndDiscount formId={formId} form={form} network={network} />
+        </Block>
+      )}
 
-      <FormSection title="Залишок">
-
+      {tab === 'stock' && (
+      <Block as="div">
       {/* Кількість + одиниця — одне поле (одиниця вбудована справа, як валюта в ціні) — і при
           створенні (перший прихід), і при редагуванні (зміна — проведена інвентаризація товару).
           quantityLocked — без правил «Інвентаризація» й «Проводити документи»: кількість лише видно. */}
@@ -251,9 +246,11 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         )}
       </FormField>
       </div>
-      </FormSection>
+      </Block>
+      )}
 
-      <FormSection title="Фото">
+      {tab === 'photos' && (
+      <Block as="div">
       <FormField
         id={`${formId}-photos`}
         label="Фото"
@@ -277,7 +274,8 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
           />
         )}
       </FormField>
-      </FormSection>
+      </Block>
+      )}
     </div>
   )
 }
@@ -603,6 +601,26 @@ function ProductPhotos({ fieldProps, value = [], onChange, main = 0, onMain }) {
 /* ---------- одне вікно: «Новий товар» і редагування товару ---------- */
 
 /**
+ * Вкладки вікна товару (рішення власника 2026-11-19: як у вікнах налаштувань — ліворуч список, праворуч поля):
+ * «Основне» (назва, артикул, код) · «Ціни» · «Група і знижка» · «Залишок» · «Фото» (лічильник). Згодом — «Варіанти».
+ */
+const PRODUCT_TABS = [
+  { value: 'main', label: 'Основне', icon: Package },
+  { value: 'prices', label: 'Ціни', icon: Coins },
+  { value: 'group', label: 'Група і знижка', icon: FolderTree },
+  { value: 'stock', label: 'Залишок', icon: Boxes },
+  { value: 'photos', label: 'Фото', icon: ImageIcon },
+]
+/** Поле форми → вкладка, де воно (для червоної крапки й переходу до помилки). */
+const TAB_OF_FIELD = {
+  name: 'main', sku: 'main', code: 'main',
+  purchasePrice: 'prices', purchaseCurrency: 'prices', salePrice: 'prices', saleCurrency: 'prices', vat: 'prices',
+  groupId: 'group', discountMode: 'group', discountValue: 'group',
+  quantity: 'stock', unit: 'stock', minStock: 'stock',
+  photos: 'photos', mainPhoto: 'photos',
+}
+
+/**
  * Одне й те саме вікно для створення і редагування товару, без вкладок.
  * product — товар, який редагуємо (поля заповнюються його даними); без нього — новий товар.
  * Шапка → поля → нижня панель: 24px (gap-4).
@@ -629,9 +647,14 @@ export function ProductDialog({
   // видалення), заголовок і поля не змінюються
   const [shown, setShown] = useState(product ?? null)
   const [wasOpen, setWasOpen] = useState(open)
+  // вкладка вікна (рішення власника 2026-11-19: не все на одній): «Основне» / «Фото»; кожне відкриття — з «Основне»
+  const [tab, setTab] = useState('main')
   if (open !== wasOpen) {
     setWasOpen(open)
-    if (open) setShown(product ?? null)
+    if (open) {
+      setShown(product ?? null)
+      setTab('main')
+    }
   }
   const isNew = !shown
 
@@ -643,8 +666,15 @@ export function ProductDialog({
     handleSubmit,
     reset,
     setError,
-    formState: { isSubmitting, isDirty },
+    formState: { isSubmitting, isDirty, errors },
   } = form
+  const photoCount = (useWatch({ control: form.control, name: 'photos' }) ?? []).length
+  // помилка в іншій вкладці — червона крапка на її назві; «Зберегти» з помилкою — відкриваємо вкладку з нею
+  const errorTabs = new Set(Object.keys(errors).map((key) => TAB_OF_FIELD[key]).filter(Boolean))
+  const onInvalid = (errs) => {
+    const first = PRODUCT_TABS.find((t) => Object.keys(errs).some((key) => TAB_OF_FIELD[key] === t.value))
+    if (first) setTab(first.value)
+  }
 
   // Кожне відкриття — дані товару або порожня форма
   const openedId = open ? (product?.id ?? 'new') : null
@@ -698,51 +728,69 @@ export function ProductDialog({
     if (getPrinterSettings().labelOnSave) onPrintLabel?.(saved)
   }
 
+  const fieldsProps = {
+    formId,
+    form,
+    network,
+    currencies,
+    quantityLocked: !isNew && !canCorrect,
+    showPurchase,
+    quantityLabel: toDocument ? 'Кількість у приході' : undefined,
+    vatPayer: isVatPayerNetwork(network),
+  }
+  // лічильник фото і червона крапка, якщо у вкладці помилка (крім відкритої)
+  const badgeOf = (value, count = 0) =>
+    count > 0 || (errorTabs.has(value) && tab !== value) ? (
+      <span className="flex shrink-0 items-center gap-1.5">
+        {count > 0 && <span className="inline-grid h-5 min-w-5 place-items-center rounded-full bg-control px-1.5 text-xs text-muted-foreground tabular-nums">{count}</span>}
+        {errorTabs.has(value) && tab !== value && <span aria-label="є помилка" className="size-2 rounded-full bg-destructive" />}
+      </span>
+    ) : null
+  const tabs = PRODUCT_TABS.map((t) => ({
+    ...t,
+    badge: badgeOf(t.value, t.value === 'photos' ? photoCount : 0),
+    content: <ProductFields {...fieldsProps} tab={t.value} />,
+  }))
+
   return (
     <Dialog open={open} onOpenChange={(value) => !isSubmitting && onOpenChange(value)}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{isNew ? 'Створення товару' : 'Редагування товару'}</DialogTitle>
-        </DialogHeader>
-
-        <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)}>
-          <ProductFields
-            formId={formId}
-            form={form}
-            network={network}
-            currencies={currencies}
-            quantityLocked={!isNew && !canCorrect}
-            showPurchase={showPurchase}
-            quantityLabel={toDocument ? 'Кількість у приході' : undefined}
-            vatPayer={isVatPayerNetwork(network)}
+      {/* той самий вигляд, що й вікна налаштувань: ліворуч вкладки, праворуч поля вкладки; на телефоні — список вкладок угорі */}
+      <DialogContent
+        bare
+        showCloseButton
+        className="sm:max-w-3xl"
+        // одразу можна вводити назву (як було до вкладок); на телефоні — без клавіатури, що закриє пів екрана
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          if (window.matchMedia('(min-width: 640px)').matches) document.getElementById(`${formId}-name`)?.focus()
+        }}
+      >
+        <form id={formId} noValidate onSubmit={handleSubmit(onSubmit, onInvalid)} className="contents">
+          <SettingsLayout
+            titlePrefix={isNew ? 'Створення товару: ' : 'Редагування товару: '}
+            place={{ icon: Package, name: isNew ? 'Новий товар' : shown?.name, sub: isNew ? 'Створення товару' : 'Редагування товару' }}
+            tabs={tabs}
+            tab={tab}
+            onTabChange={setTab}
+            search={false}
+            footer={
+              <DialogFooter split>
+                <label htmlFor={`${formId}-print`} className="flex min-h-10 shrink-0 cursor-pointer items-center gap-2 text-sm">
+                  <Switch
+                    id={`${formId}-print`}
+                    checked={printSettings.labelOnSave}
+                    onCheckedChange={(checked) => savePrinterSettings({ labelOnSave: checked })}
+                  />
+                  Друкувати етикетку
+                </label>
+                <Button type="submit" form={formId} className="max-sm:flex-1" disabled={isSubmitting || (!isNew && !isDirty)}>
+                  {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
+                  {isSubmitting ? (isNew ? 'Додаємо…' : 'Зберігаємо…') : isNew ? 'Додати' : 'Зберегти'}
+                </Button>
+              </DialogFooter>
+            }
           />
         </form>
-
-        {/*
-          Перемикач «Друкувати етикетку» ліворуч, «Зберегти» / «Додати» праворуч — в один ряд і на телефоні
-        */}
-        <DialogFooter split>
-          <label
-            htmlFor={`${formId}-print`}
-            className="flex min-h-10 shrink-0 cursor-pointer items-center gap-2 text-sm"
-          >
-            <Switch
-              id={`${formId}-print`}
-              checked={printSettings.labelOnSave}
-              onCheckedChange={(checked) => savePrinterSettings({ labelOnSave: checked })}
-            />
-            Друкувати етикетку
-          </label>
-          <Button
-            type="submit"
-            form={formId}
-            className="max-sm:flex-1"
-            disabled={isSubmitting || (!isNew && !isDirty)}
-          >
-            {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
-            {isSubmitting ? (isNew ? 'Додаємо…' : 'Зберігаємо…') : isNew ? 'Додати' : 'Зберегти'}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
