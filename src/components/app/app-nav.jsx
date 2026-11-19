@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { matchPath, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
@@ -22,7 +22,10 @@ import { can, canAny, soloOf } from '@/lib/networks'
 import { countAt } from '@/lib/notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { canSeeCustomers } from '@/lib/customers'
-import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
+import { getProductsSnapshot, minStockAt, stockAt, subscribe as subscribeProducts } from '@/lib/products'
+import { plural } from '@/lib/plural'
+import { storeCashState } from '@/lib/prro'
+import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { archivePath, customersPath, journalPath, locationPath, locationProductsPath, locationStockPath, networkPath, networksPath, productsPath, receiptsPath, salePath, stockPath } from '@/lib/routes'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
 import { cn } from '@/lib/utils'
@@ -31,13 +34,14 @@ import { isStaff } from '@/lib/staff'
 import { canOpenPlaceSettings, openSettingsOf, usePlaceSettings, usePointSettings } from '@/lib/place-settings-context'
 
 /*
- * Ліва панель EBox (DESIGN.md, «Оболонка»), рішення власника 2026-11-19 — варіант «Смуга місць»:
- *   ПК (від 1280px)      — RailPanel (304px): смуга місць 72px (Головна, Журнал, Архів → мережі «папками» з їхніми
- *                          магазинами й складами → окремі місця → «+» → сповіщення, налаштування, профіль) + колонка
- *                          розділів 232px (назва місця й шестерня → пошук → розділи; поза місцем — «Ваші місця» з назвами);
+ * Ліва панель EBox (DESIGN.md, «Оболонка»), рішення власника 2026-11-19 — «Живі місця»:
+ *   ПК (від 1280px)      — LivePanel (304px): пошук → «Журнал», «Архів» → дерево місць з коренем «Головна»: мережа →
+ *                          її магазини й склади → розділи відкритого місця; під назвою кожного — живий стан («Працює ·
+ *                          12 чеків», «Зміна закрита», «Закінчуються 3 товари», у мережі — виручка за сьогодні); шестерня
+ *                          налаштувань — значком у рядку → сповіщення, налаштування програми, профіль;
  *   планшет (1024–1279)  — CompactPanel (88px: кнопка вибору місця → розділи значками з підписами → дзвіночок,
  *                          налаштування, профіль);
- *   телефон (до 1024)    — та сама RailPanel у висувній панелі.
+ *   телефон (до 1024)    — та сама LivePanel у висувній панелі.
  * onNavigate — закрити висувну панель після переходу (телефон).
  */
 
@@ -345,114 +349,184 @@ function PlaceLink({ place, pathname, notes, onNavigate }) {
   )
 }
 
-/** «+» біля «Ваші місця» (не працівнику): «Створити магазин» / «Створити склад» / «Створити мережу». */
-function AddPlaceMenu({ onNavigate }) {
-  const openCreate = useCreatePlace()
-  const navigate = useNavigate()
+
+/* ---------- «Живі місця» (ПК і висувна панель телефона) ---------- */
+
+const RECEIPT_FORMS = ['чек', 'чеки', 'чеків']
+const LOW_FORMS = ['товар', 'товари', 'товарів']
+const POINT_FORMS = ['точка', 'точки', 'точок']
+const wholeUah = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0 })
+
+/**
+ * Живий стан місць для підпису під назвою (рішення власника 2026-11-19, «Живі місця»):
+ *   магазин — «Працює · 12 чеків» (зелений; відкрита зміна, чеки продажу в ній) → «Закінчуються 3 товари» (жовтий) →
+ *             «Зміна закрита» / «Каса не підключена» (сірий);
+ *   склад   — «Закінчуються 3 товари» (жовтий) або «Склад»;
+ *   мережа  — власнику «Сьогодні 18 400 ₴ · 3 точки» (продажі мінус повернення за сьогодні), працівнику «3 точки».
+ * Зміни й чеки синхронізуються між пристроями (lib/sync), тож стан — спільний для всіх.
+ */
+function useLiveStatus() {
+  const shifts = useShifts()
+  const history = useShiftHistory()
+  const products = useSyncExternalStore(subscribeProducts, getProductsSnapshot)
   const staffUser = isStaff(useAuth().currentUser)
-  const [creatingNetwork, setCreatingNetwork] = useState(false)
-  if (staffUser) return null
+  return useMemo(() => {
+    const open = Object.values(shifts)
+    const dayStart = new Date()
+    dayStart.setHours(0, 0, 0, 0)
+    const today = (iso) => Boolean(iso) && new Date(iso) >= dayStart
+    const lowAt = (networkId, id) =>
+      products.filter((p) => p.networkId === networkId && minStockAt(p, id) > 0 && stockAt(p, id) < minStockAt(p, id)).length
+    const point = (network, kind, item) => {
+      if (kind === 'stores') {
+        const here = open.filter((s) => s.storeId === item.id)
+        if (here.length) {
+          const sold = here.reduce((sum, s) => sum + s.receipts.filter((r) => r.type !== 'return').length, 0)
+          return { tone: 'ok', text: sold ? `Працює · ${plural(sold, RECEIPT_FORMS)}` : 'Зміна відкрита' }
+        }
+      }
+      const low = can(network, item.id, 'productsView') ? lowAt(network.id, item.id) : 0
+      if (low) return { tone: 'warn', text: `${low === 1 ? 'Закінчується' : 'Закінчуються'} ${plural(low, LOW_FORMS)}` }
+      if (kind === 'warehouses') return { tone: 'idle', text: 'Склад' }
+      return { tone: 'idle', text: storeCashState(network, item.id) === 'none' ? 'Каса не підключена' : 'Зміна закрита' }
+    }
+    const net = (network) => {
+      const points = plural(network.stores.length + network.warehouses.length, POINT_FORMS)
+      if (staffUser) return { tone: 'idle', text: points }
+      let sum = 0
+      for (const shift of [...open, ...history]) {
+        if (shift.networkId !== network.id || (shift.closedAt && !today(shift.closedAt))) continue
+        for (const r of shift.receipts) if (today(r.createdAt)) sum += (r.type === 'return' ? -1 : 1) * r.total
+      }
+      return sum > 0 ? { tone: 'money', text: `Сьогодні ${wholeUah.format(Math.round(sum))} ₴ · ${points}` } : { tone: 'idle', text: points }
+    }
+    return { point, net }
+  }, [shifts, history, products, staffUser])
+}
+
+const STATUS_TONE = {
+  ok: 'text-emerald-700 dark:text-emerald-400 [&>i]:bg-primary',
+  warn: 'text-amber-600 dark:text-amber-400 [&>i]:bg-amber-500',
+  money: 'text-foreground tabular-nums [&>i]:bg-primary',
+  idle: 'text-muted-foreground [&>i]:bg-muted-foreground/60',
+}
+
+/**
+ * Вкладений рядок починається праворуч від лінії дерева (як у дереві), а не від краю панелі, і тягнеться до правого краю:
+ * рівень = 30px (лінія — під центром квадрата батька, 22px від його краю, + 8px до дитини).
+ */
+const NEST = 30
+const nest = (level) => ({ paddingLeft: level * NEST })
+
+/** Лінія дерева від квадрата батька до його дітей: центр квадрата 28px = 8 + 14 + 20 на рівень. */
+function TreeKids({ level, children }) {
   return (
-    <>
-      <DropdownMenu>
-        <Hint label="Створити">
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="quiet" size="icon-sm" aria-label="Створити магазин, склад або мережу">
-              <Plus aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-        </Hint>
-        <DropdownMenuContent side="bottom" align="end" className="w-56">
-          <DropdownMenuItem className="min-h-10" onSelect={() => openCreate('stores')}>
-            <Store aria-hidden="true" />
-            Створити магазин
-          </DropdownMenuItem>
-          <DropdownMenuItem className="min-h-10" onSelect={() => openCreate('warehouses')}>
-            <Warehouse aria-hidden="true" />
-            Створити склад
-          </DropdownMenuItem>
-          <DropdownMenuItem className="min-h-10" onSelect={() => setCreatingNetwork(true)}>
-            <Building2 aria-hidden="true" />
-            Створити мережу
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <CreateNetworkDialog
-        open={creatingNetwork}
-        onOpenChange={setCreatingNetwork}
-        onCreated={({ network }) => {
-          onNavigate?.()
-          navigate(networkPath(network.id))
-        }}
-      />
-    </>
+    <div className="relative flex flex-col gap-0.5">
+      <span aria-hidden="true" className="pointer-events-none absolute top-0 bottom-1.5 w-px bg-border" style={{ left: 22 + level * NEST }} />
+      {children}
+    </div>
   )
 }
 
-/* ---------- смуга місць + колонка розділів (ПК і висувна панель телефона) ---------- */
-
-const SQUARE =
-  'relative flex shrink-0 items-center justify-center rounded-card text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-5'
-const SQUARE_IDLE = 'bg-raised/70 text-muted-foreground hover:bg-raised hover:text-foreground'
-const SQUARE_ACTIVE = 'bg-primary text-primary-foreground'
-
 /**
- * Квадрат смуги 48px (у папці мережі — 44px): значок або дві літери; вибраний — зелений; лічильник сповіщень у куті;
- * назва — у підказці праворуч. Правий клік по місцю — його налаштування (як у Discord / Slack).
+ * Рядок місця 56px від свого рівня дерева до правого краю панелі (вкладений — праворуч від лінії дерева): квадрат 28px → назва (напівжирна) і живий
+ * стан з кольоровою крапкою → лічильник сповіщень → шестерня «Налаштування …» поверх рядка праворуч (при наведенні /
+ * фокусі, у відкритого місця й на сенсорних екранах — завжди; лічильник тоді відсувається ліворуч). Правий клік по
+ * рядку — те саме вікно налаштувань.
  */
-function RailSquare({ to, end, label, active, count = 0, small = false, onNavigate, onSettings, children }) {
+function LivePlaceRow({ to, level, kind, initials, name, status, count = 0, open, active, settingsLabel, onSettings, onNavigate }) {
+  const gear = Boolean(onSettings)
   return (
-    <Hint label={label} side="right">
+    <div className="group/row relative" style={nest(level)}>
       <NavLink
         to={to}
-        end={end}
-        aria-label={label}
+        end
         onClick={onNavigate}
         onContextMenu={
-          onSettings
+          gear
             ? (event) => {
                 event.preventDefault()
                 onSettings()
               }
             : undefined
         }
-        className={cn(SQUARE, small ? 'size-11' : 'size-12', active ? SQUARE_ACTIVE : SQUARE_IDLE)}
+        className={cn(
+          'flex min-h-14 w-full items-center gap-3 rounded-lg py-2 pl-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+          gear && count > 0 ? 'pr-19' : 'pr-10',
+          active ? 'bg-raised' : open ? 'bg-raised/55 hover:bg-raised/75' : 'hover:bg-raised/60'
+        )}
       >
-        {children}
-        {count > 0 && <CountBadge count={count} className="absolute -top-1.5 -right-1.5 h-4.5 min-w-4.5 px-1 text-2xs ring-2 ring-sidebar" />}
+        <PlaceMark kind={kind} initials={initials} className="size-7 rounded-lg text-2xs [&_svg]:size-4" />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="truncate text-nav leading-tight font-semibold">{name}</span>
+          <span className={cn('flex min-w-0 items-center gap-1.5 text-xs leading-tight', STATUS_TONE[status.tone])}>
+            <i aria-hidden="true" className="size-1.5 shrink-0 rounded-full" />
+            <span className="truncate">{status.text}</span>
+          </span>
+        </span>
       </NavLink>
-    </Hint>
+      {count > 0 && (
+        <CountBadge
+          count={count}
+          className={cn(
+            'pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 transition-[right]',
+            gear && 'group-hover/row:right-11 group-focus-within/row:right-11 [@media(hover:none)]:right-11',
+            gear && open && 'right-11'
+          )}
+        />
+      )}
+      {gear && (
+        <Hint label={settingsLabel} side="right">
+          <Button
+            type="button"
+            variant="quiet"
+            size="icon-sm"
+            aria-haspopup="dialog"
+            aria-label={`${settingsLabel} «${name}»`}
+            onClick={onSettings}
+            className={cn(
+              'absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 hover:text-foreground [@media(hover:none)]:opacity-100',
+              open && 'opacity-100'
+            )}
+          >
+            <Settings aria-hidden="true" />
+          </Button>
+        </Hint>
+      )}
+    </div>
   )
 }
 
-/** Кнопка смуги 48px (сповіщення, налаштування, блокування). */
-function RailButton({ label, icon: Icon, count = 0, onClick }) {
+/** Рядок розділу 40px від свого рівня дерева до правого краю: значок 18px (по центру квадрата місця) → назва; вибраний — тло raised і зелений значок. */
+function LiveSectionRow({ item, level, pathname, notes, onNavigate }) {
+  const active = isCurrent(pathname, item)
+  const count = item.badgeAt ? countAt(notes, item.badgeAt) : (item.badge ?? 0)
   return (
-    <Hint label={count > 0 ? `${label}: ${count}` : label} side="right">
-      <button type="button" aria-label={count > 0 ? `${label}: ${count}` : label} onClick={onClick} className={cn(SQUARE, 'size-12 text-muted-foreground hover:bg-raised hover:text-foreground')}>
-        <Icon aria-hidden="true" />
-        <CountBadge count={count} dot className="top-2.5 right-2.5 ring-sidebar" />
-      </button>
-    </Hint>
+    <div style={nest(level)}>
+    <NavLink to={item.to} end={item.end} onClick={onNavigate} className={cn(NAV_ITEM, 'pr-3 pl-3.25', active ? NAV_ITEM_ACTIVE : NAV_ITEM_IDLE)}>
+      <item.icon aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      <CountBadge count={count} />
+    </NavLink>
+    </div>
   )
 }
 
-/** «+» у смузі (не працівнику): «Створити магазин» / «Створити склад» / «Створити мережу». */
-function RailAdd({ onNavigate }) {
+/** «Створити місце» — рядок у кінці дерева (не працівнику): меню «Створити магазин» / «склад» / «мережу». */
+function AddPlaceRow({ level = 0, onNavigate }) {
   const openCreate = useCreatePlace()
   const navigate = useNavigate()
   const [creatingNetwork, setCreatingNetwork] = useState(false)
   return (
     <>
       <DropdownMenu>
-        <Hint label="Створити" side="right">
-          <DropdownMenuTrigger asChild>
-            <button type="button" aria-label="Створити магазин, склад або мережу" className={cn(SQUARE, 'size-12 border border-dashed border-border text-muted-foreground hover:bg-raised hover:text-foreground')}>
-              <Plus aria-hidden="true" />
-            </button>
-          </DropdownMenuTrigger>
-        </Hint>
-        <DropdownMenuContent side="right" align="start" className="w-56">
+        <DropdownMenuTrigger asChild>
+          <button type="button" style={{ marginLeft: level * NEST, width: `calc(100% - ${level * NEST}px)` }} className={cn(NAV_ITEM, NAV_ITEM_IDLE, 'text-muted-foreground')}>
+            <Plus aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate">Створити місце</span>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="bottom" align="start" className="w-60">
           <DropdownMenuItem className="min-h-10" onSelect={() => openCreate('stores')}>
             <Store aria-hidden="true" />
             Створити магазин
@@ -480,19 +554,19 @@ function RailAdd({ onNavigate }) {
 }
 
 /**
- * Смуга місць (72px), зверху вниз: «Головна», «Журнал», «Архів» → лінія → кожна мережа «папкою» (огляд мережі, її
- * магазини й склади; підпис — назва мережі) → магазини й склади без мережі → «+» → сповіщення, налаштування,
- * блокування, профіль. Середина прокручується, верх і низ — на місці.
+ * Дерево місць: мережа (рядок зі станом і шестернею; відкрита — її «Огляд мережі» й «Покупці») → її магазини й склади →
+ * у відкритого місця — його розділи; далі місця без мережі; у кінці «Створити…». Працівнику мережі без доступу до її
+ * спільного (покупці, налаштування) рядка мережі немає — його точки йдуть першим рівнем. Одне-єдине місце — розгорнуте
+ * завжди (касиру одразу видно Касу).
  */
-function PlacesRail({ onNavigate }) {
+function LivePlaces({ onNavigate }) {
   const { networks, pathname, network: currentNetwork, place: currentPlace } = useNavContext()
-  const top = useTopItems()
   const notes = useNotifications()
+  const live = useLiveStatus()
   const openPlace = usePlaceSettings()
   const openPoint = usePointSettings()
-  const openAccountSettings = useAccountSettings()
-  const { enabled: canLock } = useLock()
   const staffUser = isStaff(useAuth().currentUser)
+  const total = networks.reduce((n, net) => n + net.stores.length + net.warehouses.length, 0)
   const settingsOf = (network, kind, itemId) =>
     canOpenPlaceSettings(network, kind, itemId)
       ? () => {
@@ -500,84 +574,138 @@ function PlacesRail({ onNavigate }) {
           openSettingsOf(openPlace, openPoint, network, kind, itemId)
         }
       : undefined
-  const point = (network, kind, item, small) => (
-    <RailSquare
-      key={item.id}
-      to={locationPath(network.id, kind, item.id)}
-      label={soloOf(network) ? `${item.name} · ${KIND_LABEL[kind]}` : `${item.name} · ${KIND_LABEL[kind]} · ${network.name}`}
-      active={currentPlace?.item.id === item.id}
-      count={countAt(notes, item.id)}
-      small={small}
-      onNavigate={onNavigate}
-      onSettings={settingsOf(network, kind, item.id)}
-    >
-      {kind === 'warehouses' ? <Warehouse aria-hidden="true" /> : initialsOf(item.name)}
-    </RailSquare>
+  const point = (network, kind, item, level) => {
+    const open = currentPlace?.item.id === item.id || total === 1
+    const to = locationPath(network.id, kind, item.id)
+    const sections = open ? placeGroups(network, kind, item, Boolean(soloOf(network))).flatMap((g) => g.items) : []
+    return (
+      <div key={item.id} className="flex flex-col gap-0.5">
+        <LivePlaceRow
+          to={to}
+          level={level}
+          kind={kind}
+          initials={initialsOf(item.name)}
+          name={item.name}
+          status={live.point(network, kind, item)}
+          count={countAt(notes, item.id)}
+          open={open}
+          active={pathname === to}
+          settingsLabel={kind === 'warehouses' ? 'Налаштування складу' : 'Налаштування магазину'}
+          onSettings={settingsOf(network, kind, item.id)}
+          onNavigate={onNavigate}
+        />
+        {sections.length > 0 && (
+          <TreeKids level={level}>
+            {sections.map((s) => (
+              <LiveSectionRow key={s.to} item={s} level={level + 1} pathname={pathname} notes={notes} onNavigate={onNavigate} />
+            ))}
+          </TreeKids>
+        )}
+      </div>
+    )
+  }
+  // «Головна» — корінь дерева: під нею всі бізнеси (рішення власника 2026-11-19 — «так понятніше»)
+  const home = networksPath()
+  return (
+    <div className="flex flex-col gap-0.5">
+      <LivePlaceRow
+        to={home}
+        level={0}
+        kind="home"
+        name="Головна"
+        status={{ tone: 'idle', text: networks.length ? `Усі бізнеси · ${networks.length}` : 'Почніть звідси' }}
+        open={pathname === home}
+        active={pathname === home}
+        onNavigate={onNavigate}
+      />
+      <TreeKids level={0}>
+      {networks.map((network) => {
+        const solo = soloOf(network)
+        if (solo) return point(network, solo.kind, solo.item, 1)
+        const points = ['stores', 'warehouses'].flatMap((kind) => network[kind].map((item) => [kind, item]))
+        const showNetwork = !staffUser || canSeeCustomers(network) || canOpenPlaceSettings(network)
+        if (!showNetwork) return points.map(([kind, item]) => point(network, kind, item, 1))
+        const open = currentNetwork?.id === network.id && !currentPlace
+        const netSections = [
+          { to: networkPath(network.id), label: 'Огляд мережі', icon: LayoutGrid, end: true },
+          canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users },
+        ].filter(Boolean)
+        return (
+          <div key={network.id} className="flex flex-col gap-0.5">
+            <LivePlaceRow
+              to={networkPath(network.id)}
+              level={1}
+              kind="network"
+              name={network.name}
+              status={live.net(network)}
+              open={open}
+              active={false}
+              settingsLabel="Налаштування мережі"
+              onSettings={settingsOf(network)}
+              onNavigate={onNavigate}
+            />
+            {(open || points.length > 0) && (
+              <TreeKids level={1}>
+                {open && netSections.map((s) => <LiveSectionRow key={s.to} item={s} level={2} pathname={pathname} notes={notes} onNavigate={onNavigate} />)}
+                {points.map(([kind, item]) => point(network, kind, item, 2))}
+              </TreeKids>
+            )}
+          </div>
+        )
+      })}
+      {!staffUser && <AddPlaceRow level={1} onNavigate={onNavigate} />}
+      </TreeKids>
+    </div>
   )
+}
+
+/** Низ панелі: «Сповіщення» (лічильник), «Налаштування програми», «Заблокувати» (спільний пристрій) → профіль. */
+function PanelFooter({ onNavigate }) {
+  const openAccountSettings = useAccountSettings()
+  const notifications = useNotifications().length
+  const { enabled: canLock } = useLock()
+  const row = cn(NAV_ITEM, NAV_ITEM_IDLE)
   const run = (fn) => () => {
     onNavigate?.()
     fn()
   }
   return (
-    <div className="flex w-18 shrink-0 flex-col items-center gap-2 border-r border-sidebar-border py-3">
-      <RailSquare to={networksPath()} end label="Головна" active={pathname === networksPath()} onNavigate={onNavigate}>
-        <House aria-hidden="true" />
-      </RailSquare>
-      {top.map((item) => (
-        <RailSquare key={item.to} to={item.to} label={item.label} active={isCurrent(pathname, item)} count={item.badge} onNavigate={onNavigate}>
-          <item.icon aria-hidden="true" />
-        </RailSquare>
-      ))}
-      <span aria-hidden="true" className="h-px w-8 shrink-0 bg-border" />
-      <div className="no-scrollbar -my-1 flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto py-1">
-        {networks.map((network) => {
-          const solo = soloOf(network)
-          if (solo) return point(network, solo.kind, solo.item, false)
-          return (
-            <div key={network.id} role="group" aria-label={`Мережа «${network.name}»`} className="flex w-15 shrink-0 flex-col items-center gap-1.5 rounded-2xl bg-raised/40 px-1 pt-1 pb-1.5">
-              <RailSquare
-                to={networkPath(network.id)}
-                end
-                label={`Мережа «${network.name}»`}
-                active={currentNetwork?.id === network.id && !currentPlace}
-                small
-                onNavigate={onNavigate}
-                onSettings={settingsOf(network)}
-              >
-                <Building2 aria-hidden="true" />
-              </RailSquare>
-              {['stores', 'warehouses'].flatMap((kind) => network[kind].map((item) => point(network, kind, item, true)))}
-              <span className="w-full truncate px-0.5 text-center text-2xs leading-tight font-semibold text-muted-foreground">{network.name}</span>
-            </div>
-          )
-        })}
-        {!staffUser && <RailAdd onNavigate={onNavigate} />}
+    <div className="flex shrink-0 flex-col gap-1 p-2">
+      <button type="button" aria-haspopup="dialog" className={row} onClick={run(openNotifications)}>
+        <Bell aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">Сповіщення</span>
+        <CountBadge count={notifications} />
+      </button>
+      <button type="button" aria-haspopup="dialog" className={row} onClick={run(openAccountSettings)}>
+        <Settings aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">Налаштування програми</span>
+      </button>
+      {canLock && (
+        <button type="button" className={row} onClick={run(lockDevice)}>
+          <Lock aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate">Заблокувати</span>
+        </button>
+      )}
+      <div className="flex">
+        <ProfileMenu onNavigate={onNavigate} />
       </div>
-      <span aria-hidden="true" className="h-px w-8 shrink-0 bg-border" />
-      <RailButton label="Сповіщення" icon={Bell} count={notes.length} onClick={run(openNotifications)} />
-      <RailButton label="Налаштування" icon={Settings} onClick={run(openAccountSettings)} />
-      {canLock && <RailButton label="Заблокувати" icon={Lock} onClick={run(lockDevice)} />}
-      <ProfileMenu compact onNavigate={onNavigate} />
     </div>
   )
 }
 
 /**
- * Колонка розділів (232px): назва відкритого місця й підпис → шестерня «Налаштування …» (видно завжди) → пошук і хмара
- * синхронізації → розділи місця (Каса, Чеки, Товари, Облік; у точки мережі — ще «Покупці мережі»; у мережі — огляд,
- * покупці, її магазини й склади). Поза місцем («Головна», «Журнал», «Архів») — «Ваші місця»: усі місця з назвами.
+ * Ліва панель ПК і висувна панель телефона — «Живі місця» (304px): пошук і хмара синхронізації → «Журнал»,
+ * «Архів» → лінія → дерево місць з коренем «Головна» зі станом і шестернями (гортається) → лінія → сповіщення, налаштування, профіль.
+ * Набрали в пошуку — замість дерева результати групами («Розділи», «Місця», «Товари»).
  */
-function PlaceColumn({ onNavigate }) {
-  const { networks, pathname, network, place } = useNavContext()
-  const { title, groups } = useSections()
+export function LivePanel({ onNavigate, className }) {
+  const { pathname } = useNavContext()
   const top = useTopItems()
   const notes = useNotifications()
   const navigate = useNavigate()
-  const openPlace = usePlaceSettings()
-  const openPoint = usePointSettings()
   const [query, setQuery] = useState('')
-  const homeItem = { to: networksPath(), label: 'Головна', icon: House, end: true }
-  const results = useNavSearch(query, [homeItem, ...top])
+  // «Головна» — корінь дерева місць; над деревом лишаються «Журнал» і «Архів» (у пошуку «Головна» є)
+  const results = useNavSearch(query, [{ to: networksPath(), label: 'Головна', icon: House, end: true }, ...top])
   const go = (to) => {
     setQuery('')
     onNavigate?.()
@@ -587,47 +715,9 @@ function PlaceColumn({ onNavigate }) {
     setQuery('')
     onNavigate?.()
   }
-
-  // налаштування відкритого місця (мережа, магазин, склад) — якщо людина може їх налаштовувати
-  const target = network ? (place ? [network, place.kind, place.item.id] : [network]) : null
-  const canSettings = Boolean(target && canOpenPlaceSettings(...target))
-  const what = !network ? '' : !place ? 'мережі' : place.kind === 'stores' ? 'магазину' : 'складу'
-  const subtitle = !network ? 'Мережі, магазини й склади' : !place ? 'Мережа' : soloOf(network) ? KIND_LABEL[place.kind] : `${KIND_LABEL[place.kind]} · ${network.name}`
-
-  // розділи місця (без «Журналу» й «Архіву» — вони в смузі); у точки мережі ще «Покупці мережі»
-  const sectionGroups = groups.slice(1)
-  if (network && place && !soloOf(network) && canSeeCustomers(network)) {
-    sectionGroups.push({ title: 'Мережа', items: [{ to: customersPath(network.id), label: 'Покупці мережі', icon: Users }] })
-  }
-
   return (
-    <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex min-h-16 shrink-0 items-center gap-2 px-4 pt-3 pb-1">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-base leading-tight font-semibold">{network ? title : 'Ваші місця'}</span>
-          <span className="truncate text-xs text-muted-foreground">{subtitle}</span>
-        </div>
-        {canSettings && (
-          <Hint label={`Налаштування ${what}`} side="bottom">
-            <Button
-              type="button"
-              variant="quiet"
-              size="icon"
-              aria-haspopup="dialog"
-              aria-label={`Налаштування ${what} «${title}»`}
-              className="shrink-0 text-muted-foreground hover:text-foreground"
-              onClick={() => {
-                onNavigate?.()
-                openSettingsOf(openPlace, openPoint, ...target)
-              }}
-            >
-              <Settings aria-hidden="true" />
-            </Button>
-          </Hint>
-        )}
-        {!network && <AddPlaceMenu onNavigate={onNavigate} />}
-      </div>
-      <div className="flex shrink-0 items-center gap-1 px-2 pb-2">
+    <nav aria-label="Місця й розділи" className={cn('surface-host glass-panel flex w-76 shrink-0 flex-col', className)}>
+      <div className="flex shrink-0 items-center gap-1 p-2">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
@@ -650,7 +740,15 @@ function PlaceColumn({ onNavigate }) {
         </div>
         <SyncButton onNavigate={onNavigate} />
       </div>
-      <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pb-2 [&>*]:shrink-0">
+      {!results && top.length > 0 && (
+        <div className="flex shrink-0 flex-col gap-1 px-2">
+          {top.map((item) => (
+            <SectionLink key={item.to} item={item} pathname={pathname} notes={notes} onNavigate={onNavigate} />
+          ))}
+          <span aria-hidden="true" className="mx-3 mt-1 h-px shrink-0 bg-border" />
+        </div>
+      )}
+      <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2 [&>*]:shrink-0">
         {results ? (
           results.length ? (
             results.map((group) => (
@@ -668,36 +766,12 @@ function PlaceColumn({ onNavigate }) {
           ) : (
             <p className="px-3 py-6 text-center text-sm text-muted-foreground">Нічого не знайдено</p>
           )
-        ) : network ? (
-          sectionGroups.map((group, index) => (
-            <div key={group.title || index} className="flex flex-col gap-1">
-              {group.title && sectionGroups.length > 1 && <div className={GROUP_TITLE}>{group.title}</div>}
-              {group.items.map((item) => (
-                <SectionLink key={item.to} item={item} pathname={pathname} notes={notes} onNavigate={onNavigate} />
-              ))}
-            </div>
-          ))
         ) : (
-          allPlaces(networks).map((p) => (
-            <div key={p.to} className={cn('flex flex-col', p.nested && 'ml-5 border-l border-border pl-2')}>
-              <PlaceLink place={{ ...p, end: true, sub: p.nested ? KIND_LABEL[p.kind] ?? p.sub : p.sub }} pathname={pathname} notes={notes} onNavigate={onNavigate} />
-            </div>
-          ))
+          <LivePlaces onNavigate={onNavigate} />
         )}
       </div>
-    </div>
-  )
-}
-
-/**
- * Ліва панель ПК і висувна панель телефона: смуга місць (72px) + колонка розділів (232px) — разом 304px.
- * Вибрали квадрат місця в смузі — у колонці його назва, шестерня і розділи.
- */
-export function RailPanel({ onNavigate, className }) {
-  return (
-    <nav aria-label="Місця й розділи" className={cn('surface-host glass-panel flex w-76 shrink-0', className)}>
-      <PlacesRail onNavigate={onNavigate} />
-      <PlaceColumn onNavigate={onNavigate} />
+      <span aria-hidden="true" className="mx-5 h-px shrink-0 bg-border" />
+      <PanelFooter onNavigate={onNavigate} />
     </nav>
   )
 }
