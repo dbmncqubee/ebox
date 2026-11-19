@@ -209,7 +209,7 @@ function SourceThumb({ sources, name, onOpen }) {
       type="button"
       onClick={onOpen}
       aria-label={`Фото «${name}» (${sources.length})`}
-      className="relative mx-auto flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative mx-auto flex size-10 cursor-pointer shrink-0 items-center justify-center overflow-hidden rounded-md bg-white outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {url ? <img src={url} alt="" className="size-full object-cover" /> : <ImageIcon className="size-4 text-muted-foreground" aria-hidden="true" />}
       {sources.length > 1 && (

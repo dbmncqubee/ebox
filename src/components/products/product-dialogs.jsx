@@ -567,7 +567,7 @@ function ProductPhotos({ fieldProps, value = [], onChange, main = 0, onMain }) {
               {...fieldProps}
               disabled={busy}
               onClick={() => inputRef.current?.click()}
-              className="flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed p-2 text-center text-sm text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              className="flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed p-2 text-center text-sm text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
             >
               {busy ? (
                 <Loader2 className="size-5 animate-spin" aria-hidden="true" />
