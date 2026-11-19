@@ -121,6 +121,8 @@ const toNumber = (text) => Number(String(text).trim().replace(',', '.'))
 export function LabelDesigner({ network, template, open, onOpenChange }) {
   const isNew = !template
   const [history, setHistory] = useState(() => initialHistory(template))
+  // з чим порівнюємо: змін немає — «Зберегти» недоступна (як скрізь у програмі)
+  const [base, setBase] = useState(() => history.present)
   const [selectedId, setSelectedId] = useState(null)
   const [zoom, setZoom] = useState(null) // null — вписати в полотно
   const [fitZoom, setFitZoom] = useState(1)
@@ -134,7 +136,9 @@ export function LabelDesigner({ network, template, open, onOpenChange }) {
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      setHistory(initialHistory(template))
+      const fresh = initialHistory(template)
+      setHistory(fresh)
+      setBase(fresh.present)
       setSelectedId(null)
       setZoom(null)
       setError('')
@@ -143,6 +147,7 @@ export function LabelDesigner({ network, template, open, onOpenChange }) {
   }
 
   const t = history.present
+  const dirty = isNew || JSON.stringify(t) !== JSON.stringify(base)
 
   // шрифти Google для полотна: шрифт шаблону й цифри штрихкода
   useEffect(() => {
@@ -404,7 +409,7 @@ export function LabelDesigner({ network, template, open, onOpenChange }) {
             <RotateCcw aria-hidden="true" />
             Як за замовчуванням
           </Button>
-          <Button type="button" className="max-sm:flex-1" disabled={busy} onClick={save}>
+          <Button type="button" className="max-sm:flex-1" disabled={busy || !dirty} onClick={save}>
             {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
             {busy ? 'Зберігаємо…' : isNew ? 'Створити' : 'Зберегти'}
           </Button>

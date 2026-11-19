@@ -149,6 +149,9 @@ function sampleDoc(kind, now) {
  */
 export function ReceiptDesigner({ network, open, onOpenChange }) {
   const [layout, setLayout] = useState(() => receiptLayoutOf(network))
+  // з чим порівнюємо: змін немає — «Зберегти» недоступна (як скрізь у програмі)
+  const [base, setBase] = useState(layout)
+  const dirty = JSON.stringify(layout) !== JSON.stringify(base)
   const [tab, setTab] = useState('blocks')
   const [openId, setOpenId] = useState(null)
   const [preview, setPreview] = useState('sale')
@@ -163,7 +166,9 @@ export function ReceiptDesigner({ network, open, onOpenChange }) {
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      setLayout(receiptLayoutOf(network))
+      const fresh = receiptLayoutOf(network)
+      setLayout(fresh)
+      setBase(fresh)
       setTab('blocks')
       setOpenId(null)
       setPreview('sale')
@@ -293,7 +298,7 @@ export function ReceiptDesigner({ network, open, onOpenChange }) {
             <RotateCcw aria-hidden="true" />
             Стандартний чек
           </Button>
-          <Button type="button" className="max-sm:flex-1" disabled={busy} onClick={save}>
+          <Button type="button" className="max-sm:flex-1" disabled={busy || !dirty} onClick={save}>
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
             {busy ? 'Зберігаємо…' : 'Зберегти'}
           </Button>
