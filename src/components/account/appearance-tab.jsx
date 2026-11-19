@@ -1,6 +1,7 @@
 import { useId, useSyncExternalStore } from 'react'
 import { Moon, Sun, SunMoon } from 'lucide-react'
 
+import { Block } from '@/components/list-box'
 import { getThemePref, setThemePref, subscribeTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
@@ -58,7 +59,7 @@ function Preview({ value }) {
 }
 
 /**
- * Вкладка «Вигляд» (налаштування цього пристрою): «Тема» → три КАРТКИ в ряд через 16px
+ * Вкладка «Вигляд» (налаштування цього пристрою): «Тема» → панель (Block, як решта розділів — рішення власника 2026-11-19) → три КАРТКИ в ряд через 8px
  * (і на телефоні): мініатюра екрана в цій темі (16:10) → іконка й назва під нею (40px; на телефоні
  * без іконки — назва по центру, може в 2 рядки):
  * «Як у системі» (світла й темна по діагоналі) / «Світла» / «Темна». Вибрана — зелена рамка 2px.
@@ -73,6 +74,7 @@ export function AppearanceTab() {
       <h3 id={`${id}-label`} className="text-sm font-medium">
         Тема
       </h3>
+      <Block as="div">
       <div role="radiogroup" aria-labelledby={`${id}-label`} className="grid grid-cols-3 gap-2">
         {OPTIONS.map(({ value, label, icon: Icon }) => {
           const active = theme === value
@@ -102,6 +104,7 @@ export function AppearanceTab() {
           )
         })}
       </div>
+      </Block>
     </section>
   )
 }

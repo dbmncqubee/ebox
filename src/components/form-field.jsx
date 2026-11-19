@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
  * children — функция, получающая атрибуты доступности для поля:
  *   {(fieldProps) => <Input {...fieldProps} />}
  */
-export function FormField({ id, label, optional, error, description, className, children }) {
+export function FormField({ id, label, optional, error, description, hideLabel = false, className, children }) {
   const descriptionId = `${id}-description`
   const errorId = `${id}-error`
   const showDescription = Boolean(description) && !error
@@ -20,7 +20,8 @@ export function FormField({ id, label, optional, error, description, className, 
 
   return (
     <div className={cn('flex flex-col gap-2', className)} data-invalid={error ? true : undefined}>
-      <Label htmlFor={id} className={cn(error && 'text-destructive')}>
+      {/* hideLabel — підпис лише для диктора (назва вже стоїть над панеллю, напр. «Фото» у вікні товару) */}
+      <Label htmlFor={id} className={cn(error && 'text-destructive', hideLabel && 'sr-only')}>
         <span>
           {label}
           {optional && (

@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { AddonButton, AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
 import { FormField } from '@/components/form-field'
+import { Block } from '@/components/list-box'
 import { usePrinterSettings } from '@/hooks/use-printers'
 import { useRates } from '@/hooks/use-rates'
 import { getPrinterSettings, savePrinterSettings } from '@/lib/printers'
@@ -66,9 +67,20 @@ function handleError(error, setError) {
   }
 }
 
+/** Розділ вікна товару: назва (14px) → панель (Block) з полями; усе через 8px. */
+function FormSection({ title, children }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-2">
+      <h3 className="text-sm font-medium">{title}</h3>
+      <Block as="div">{children}</Block>
+    </section>
+  )
+}
+
 /**
- * Поля товару. Поле ↔ поле 16px (gap-4); з sm артикул + код у ряд і ціни закупівлі + продажу
- * в ряд (поле + валюта); кількість (поле + одиниця) — на весь рядок. Далі — фото.
+ * Поля товару — розділами, кожен у своїй панелі (рішення власника 2026-11-19: «не вся інформація на одній панелі»):
+ * «Товар» (назва → артикул + код) → «Ціни» (закупівля + продаж, ставка ПДВ) → «Група і знижка» →
+ * «Залишок» (кількість з одиницею + мінімальний залишок) → «Фото». Усе через 8px; з sm пари полів — у ряд.
  */
 function ProductFields({ formId, form, network, currencies, quantityLocked = false, quantityLabel = 'Кількість у магазині', showPurchase = true, vatPayer = false }) {
   const rates = useRates()
@@ -121,6 +133,12 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         </Alert>
       )}
 
+      <FormSection title="Товар">
+      {text('name', 'Назва товару', {
+        maxLength: 200,
+        placeholder: 'Наприклад: Молоко 2,5% 900 г',
+      })}
+
       <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
         {generated('sku', 'Артикул', 'code', 'Згенерувати артикул')}
         {text(
@@ -130,13 +148,10 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
           { optional: true },
         )}
       </div>
+      </FormSection>
 
-      {text('name', 'Назва товару', {
-        maxLength: 200,
-        placeholder: 'Наприклад: Молоко 2,5% 900 г',
-      })}
-
-      {/* Ціни — закупівля і продаж в один ряд (з sm), 16px; на телефоні — одна під одною */}
+      <FormSection title="Ціни">
+      {/* Ціни — закупівля і продаж в один ряд (з sm); на телефоні — одна під одною */}
       <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
         {/* ціна закупівлі — лише з правилом «Бачити ціну закупівлі» */}
         {showPurchase && (
@@ -188,8 +203,13 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
           </FormField>
         </div>
       )}
+      </FormSection>
 
-      <GroupAndDiscount formId={formId} form={form} network={network} />
+      <FormSection title="Група і знижка">
+        <GroupAndDiscount formId={formId} form={form} network={network} />
+      </FormSection>
+
+      <FormSection title="Залишок">
 
       {/* Кількість + одиниця — одне поле (одиниця вбудована справа, як валюта в ціні) — і при
           створенні (перший прихід), і при редагуванні (зміна — проведена інвентаризація товару).
@@ -231,11 +251,13 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         )}
       </FormField>
       </div>
+      </FormSection>
 
+      <FormSection title="Фото">
       <FormField
         id={`${formId}-photos`}
         label="Фото"
-        optional
+        hideLabel
         description={`До ${MAX_PRODUCT_PHOTOS} фото: JPG, PNG, WebP або GIF, до 10 МБ`}
         error={errors.photos?.message}
       >
@@ -255,6 +277,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
           />
         )}
       </FormField>
+      </FormSection>
     </div>
   )
 }

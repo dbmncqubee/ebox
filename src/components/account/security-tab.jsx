@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, Bug, CircleCheck, CloudOff, KeyRound, Loader2, LogOut, Monitor, Smartphone } from 'lucide-react'
+import { AlertCircle, KeyRound, Loader2, LogOut, Monitor, Smartphone } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -15,15 +15,13 @@ import { clearPin, PIN_LENGTH, usePinIds } from '@/lib/pin'
 import { SetPinDialog } from '@/components/profile-unlock'
 import { changePasswordSchema } from '@/lib/validation'
 import { Hint } from '@/components/ui/tooltip'
-import { Block, IconBox, ListBox, ListRow } from '@/components/list-box'
-import { apiFetch } from '@/lib/api'
-import { getAccountToken } from '@/lib/auth'
+import { Block, IconBox, ListBox } from '@/components/list-box'
 
 const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'medium', timeStyle: 'short' })
 
 /**
  * «Безпека» у стилі решти налаштувань (рішення власника 2026-11-19): розділи назвою над панеллю, без ліній між ними —
- * «Пароль» (блок із полями) → «ПІН-код» (рядок) → «Пристрої» (список рядків) → «Помилки програми» (список рядків).
+ * «Пароль» (блок із полями) → «ПІН-код» (рядок) → «Пристрої» (список рядків). Помилки програми тут НЕ показуємо (рішення власника 2026-11-19) — звіти лише йдуть на сервер.
  * Усе через 8px.
  */
 export function SecurityTab({ user }) {
@@ -32,7 +30,6 @@ export function SecurityTab({ user }) {
       <ChangePasswordSection user={user} />
       <PinSection user={user} />
       <DevicesSection />
-      <ErrorsSection user={user} />
     </div>
   )
 }
@@ -302,51 +299,5 @@ function DeviceRow({ session, onSignOut }) {
         </Hint>
       )}
     </li>
-  )
-}
-
-const errorDate = new Intl.DateTimeFormat('uk', { dateStyle: 'short', timeStyle: 'short' })
-const ERROR_KIND = { error: 'Помилка', promise: 'Помилка', render: 'Помилка екрана', csp: 'Безпека сторінки' }
-
-/**
- * «Помилки програми» — що ламалось на пристроях цього акаунта за 14 днів (звіти lib/error-report.js → сервер):
- * дата → вид і де (сторінка) → текст. Немає — зелена галочка «Помилок не було». Немає зв’язку — сірий текст.
- */
-function ErrorsSection({ user }) {
-  const [state, setState] = useState({ status: 'loading', errors: [] })
-  useEffect(() => {
-    let alive = true
-    apiFetch('/api/client-errors', { token: getAccountToken(user.id) }).then(
-      ({ errors }) => alive && setState({ status: 'ready', errors }),
-      () => alive && setState({ status: 'error', errors: [] })
-    )
-    return () => {
-      alive = false
-    }
-  }, [user.id])
-  return (
-    <Section id="errors-title" title="Помилки програми за 14 днів">
-      {/* EBox надсилає звіти сам, щоб ми швидко виправили */}
-      <ListBox as={state.status === 'ready' && state.errors.length ? 'ul' : 'div'}>
-        {state.status === 'loading' ? (
-          <ListRow icon={Loader2} title="Завантажуємо…" className="[&_svg]:animate-spin" />
-        ) : state.status === 'error' ? (
-          <ListRow icon={CloudOff} title="Не вдалося отримати список" description="Перевірте інтернет" />
-        ) : state.errors.length === 0 ? (
-          <ListRow icon={CircleCheck} iconTone="primary" title="Помилок не було" description="EBox сам надсилає звіти про помилки, щоб ми швидко виправили" />
-        ) : (
-          state.errors.map((e) => (
-            <ListRow
-              key={e.id}
-              as="li"
-              icon={Bug}
-              iconTone="warning"
-              title={e.message}
-              description={`${errorDate.format(new Date(e.at))} · ${ERROR_KIND[e.kind] ?? 'Помилка'}${e.url ? ` · ${e.url}` : ''}`}
-            />
-          ))
-        )}
-      </ListBox>
-    </Section>
   )
 }
