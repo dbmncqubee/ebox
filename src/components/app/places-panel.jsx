@@ -1,0 +1,688 @@
+import { useState, useSyncExternalStore } from 'react'
+import { matchPath, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Button } from '@/components/ui/button'
+import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
+import { Archive, Bell, History, Users, Building2, Check, ChevronsUpDown, ClipboardList, House, LayoutGrid, Package, Plus, Receipt, Search, Settings, ShoppingCart, Store, Warehouse, Lock } from '@/components/icons'
+
+import { ProfileMenu } from '@/components/app/profile-menu'
+import { SyncButton } from '@/components/app/sync-button'
+import { CountBadge } from '@/components/count-badge'
+import { openNotifications } from '@/components/notifications-dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
+import { Hint } from '@/components/ui/tooltip'
+import { CreateNetworkDialog } from '@/components/networks/network-select'
+import { useAuth } from '@/hooks/use-auth'
+import { useAccountSettings } from '@/hooks/use-account-settings'
+import { useCreatePlace } from '@/hooks/use-create-place'
+import { useNetworks } from '@/hooks/use-networks'
+import { useNotifications } from '@/hooks/use-notifications'
+import { can, canAny, soloOf } from '@/lib/networks'
+import { countAt } from '@/lib/notifications'
+import { canSeeJournal, useJournalUnread } from '@/lib/journal'
+import { canSeeCustomers } from '@/lib/customers'
+import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
+import { archivePath, customersPath, journalPath, locationPath, locationProductsPath, locationStockPath, networkPath, networksPath, productsPath, receiptsPath, salePath, stockPath } from '@/lib/routes'
+import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
+import { cn } from '@/lib/utils'
+import { lockDevice, useLock } from '@/lib/lock'
+import { isStaff } from '@/lib/staff'
+import { initialsOf } from '@/components/app/app-nav'
+import { canOpenPlaceSettings, openSettingsOf, usePlaceSettings, usePointSettings } from '@/lib/place-settings-context'
+
+/*
+ * Ліва панель EBox для компʼютера й планшета — ЯК БУЛА ДО РЕДИЗАЙНУ (рішення власника 2026-11-19: «сделай вариант как было»):
+ *   компʼютер (від 1280px) — SectionPanel (256px): пошук → «Головна», «Журнал», «Архів» → лінія → «Ваші місця»: усі мережі,
+ *                            магазини й склади (шестерня налаштувань у рядку), розділи — під відкритим місцем → сповіщення,
+ *                            «Налаштування», профіль;
+ *   планшет (768–1279)     — CompactPanel (88px: кнопка вибору місця → розділи значками з підписами → сповіщення, налаштування, профіль).
+ * Телефон (до 768) — верхня смуга й нижні вкладки (components/app/app-nav.jsx).
+ */
+
+const KIND_LABEL = { stores: 'Магазин', warehouses: 'Склад' }
+
+/** Що зараз відкрито: мережа й точка з адреси сторінки. */
+function useNavContext() {
+  const networks = useNetworks()
+  const { pathname } = useLocation()
+  const networkId = matchPath('/networks/:networkId/*', pathname)?.params.networkId
+  const network = networks.find((n) => n.id === networkId) ?? null
+  const loc = matchPath('/networks/:networkId/:kind/:itemId/*', pathname)
+  const kind = KIND_LABEL[loc?.params.kind] ? loc.params.kind : null
+  const item = network && kind ? network[kind].find((x) => x.id === loc.params.itemId) ?? null : null
+  // точка без мережі: сторінка «мережі» — це сторінка самої точки
+  const solo = network ? soloOf(network) : null
+  const place = item ? { kind, item } : solo
+  return { networks, pathname, network, place }
+}
+
+/** Розділи точки групами (за правилами людини): магазин — «Продажі» (Каса, Чеки) і «Запаси», склад — лише «Запаси» (не «Склад»: так зветься точка). */
+function placeGroups(network, kind, item, solo = false) {
+  const id = item.id
+  const stock = [
+    can(network, id, 'productsView') && { to: kind === 'stores' ? productsPath(network.id, id) : locationProductsPath(network.id, kind, id), label: 'Товари', icon: Package },
+    canAny(network, id, STOCK_RULES) && { to: kind === 'stores' ? stockPath(network.id, id) : locationStockPath(network.id, kind, id), label: 'Облік', icon: ClipboardList, badgeAt: id },
+  ].filter(Boolean)
+  const cash =
+    kind === 'stores'
+      ? [
+          can(network, id, 'sell') && { to: salePath(network.id, id), label: 'Каса', icon: ShoppingCart },
+          canAny(network, id, RECEIPT_RULES) && { to: receiptsPath(network.id, id), label: 'Чеки', icon: Receipt },
+          // окремий магазин — його власна база покупців
+          solo && canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users },
+        ].filter(Boolean)
+      : []
+  return [
+    { title: 'Продажі', items: cash },
+    { title: 'Запаси', items: stock },
+  ].filter((g) => g.items.length)
+}
+
+/**
+ * Що показує панель розділів: назва, підпис, посилання назви й групи пунктів. Першою завжди йде група без заголовка
+ * «Звіти» (якщо є право) і «Архів» (не працівнику) — однакова в будь-якому місці (top: true — не йде в нижні вкладки телефона).
+ * Налаштувань місця в панелі немає: олівець на «Головній» / сторінці мережі.
+ */
+function useSections() {
+  const { networks, pathname, network, place } = useNavContext()
+  // працівник не має свого бізнесу — архіву (своїх точок) у нього немає
+  const staffUser = isStaff(useAuth().currentUser)
+  // журнал дій: власник / правило мережі «Бачити журнал дій»; лічильник — нові важливі записи (lib/journal)
+  const journal = networks.some(canSeeJournal)
+  const journalUnread = useJournalUnread(journal)
+  const top = [
+    // «Звіти» ПРИХОВАНО (рішення власника 2026-11-19): сторінка в git, не підключена (App.jsx — /reports веде на «Головну»)
+    journal && { to: journalPath(), label: 'Журнал', icon: History, top: true, badge: journalUnread },
+    !staffUser && { to: archivePath(), label: 'Архів', icon: Archive, top: true },
+  ].filter(Boolean)
+  if (network && place) {
+    const solo = Boolean(soloOf(network))
+    return {
+      pathname,
+      title: place.item.name,
+      subtitle: solo ? KIND_LABEL[place.kind] : network.name,
+      to: locationPath(network.id, place.kind, place.item.id),
+      initials: initialsOf(place.item.name),
+      kind: place.kind,
+      groups: [{ title: '', items: top }, ...placeGroups(network, place.kind, place.item, solo)],
+    }
+  }
+  if (network) {
+    const places = (kind, icon) => network[kind].map((x) => ({ to: locationPath(network.id, kind, x.id), label: x.name, icon, badgeAt: x.id }))
+    return {
+      pathname,
+      title: network.name,
+      subtitle: 'Мережа',
+      to: networkPath(network.id),
+      initials: initialsOf(network.name),
+      kind: 'network',
+      groups: [
+        { title: '', items: top },
+        {
+          title: 'Мережа',
+          items: [
+            { to: networkPath(network.id), label: 'Огляд мережі', icon: LayoutGrid, end: true },
+            // база покупців — своя в кожної мережі
+            canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users },
+          ].filter(Boolean),
+        },
+        { title: 'Магазини', items: places('stores', Store) },
+        { title: 'Склади', items: places('warehouses', Warehouse) },
+      ].filter((g) => g.items.length),
+    }
+  }
+  return {
+    pathname,
+    title: 'Головна',
+    subtitle: 'Усі ваші бізнеси',
+    to: networksPath(),
+    initials: null,
+    kind: 'home',
+    groups: [
+      {
+        title: '',
+        items: [
+          { to: networksPath(), label: 'Усі бізнеси', icon: House, end: true },
+          ...top,
+        ],
+      },
+    ],
+  }
+}
+
+
+
+const isCurrent = (pathname, item) => (item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`))
+
+/* ---------- панель розділів ---------- */
+
+/** Пункт панелі розділів: 40px, заокруглення 10px; вибраний — світліший фон і зелена іконка. */
+function SectionLink({ item, pathname, notes, onNavigate }) {
+  const active = isCurrent(pathname, item)
+  const className = cn(NAV_ITEM, active ? NAV_ITEM_ACTIVE : NAV_ITEM_IDLE)
+  const body = (
+    <>
+      <item.icon aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      {item.badgeAt && <CountBadge count={countAt(notes, item.badgeAt)} />}
+      {item.badge > 0 && <CountBadge count={item.badge} />}
+    </>
+  )
+  return (
+    <NavLink to={item.to} end={item.end} onClick={onNavigate} className={className}>
+      {body}
+    </NavLink>
+  )
+}
+
+/**
+ * Низ панелі: «Сповіщення» і «Налаштування» — рядки як пункти розділів (40px, іконка 18px, лічильник праворуч) →
+ * кнопка профілю як перемикач місця вгорі (аватар 36px → ім’я й підпис → стрілки; підсвітка при наведенні).
+ */
+function ProfileBlock({ onNavigate }) {
+  const openAccountSettings = useAccountSettings()
+  const notifications = useNotifications().length
+  const { enabled: canLock } = useLock()
+  const row = cn(NAV_ITEM, NAV_ITEM_IDLE)
+  const run = (fn) => () => {
+    onNavigate?.()
+    fn()
+  }
+  return (
+    <div className="flex flex-col gap-1 p-2">
+      <button type="button" aria-haspopup="dialog" className={row} onClick={run(openNotifications)}>
+        <Bell className="size-4.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">Сповіщення</span>
+        <CountBadge count={notifications} />
+      </button>
+      <button type="button" aria-haspopup="dialog" className={row} onClick={run(openAccountSettings)}>
+        <Settings className="size-4.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">Налаштування</span>
+      </button>
+      {/* спільний комп’ютер: відійшов — «Хто працює?» (lib/lock) */}
+      {canLock && (
+        <button type="button" className={row} onClick={run(lockDevice)}>
+          <Lock className="size-4.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate">Заблокувати</span>
+        </button>
+      )}
+      <div className="flex">
+        <ProfileMenu onNavigate={onNavigate} />
+      </div>
+    </div>
+  )
+}
+
+/** Квадрат місця 36px: Головна — зелений з домиком, мережа — будинок, магазин — дві літери, склад — іконка. */
+function PlaceMark({ kind, initials, className }) {
+  if (kind === 'home') {
+    return (
+      <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground [&_svg]:size-4.5', className)}>
+        <House />
+      </span>
+    )
+  }
+  return (
+    <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-md bg-raised text-xs font-semibold text-foreground [&_svg]:size-4.5 [&_svg]:text-muted-foreground', className)}>
+      {kind === 'network' ? <Building2 /> : kind === 'warehouses' ? <Warehouse /> : initials}
+    </span>
+  )
+}
+
+/**
+ * Панель розділів (256px): перемикач місця (квадрат 36px → назва й підпис → стрілки; натиснули — список усіх місць і
+ * «Створити…») і стан синхронізації → пункти групами з дрібними заголовками → блок профілю.
+ */
+const GROUP_TITLE = 'px-3 pt-3 pb-1 type-overline'
+
+/** Усі місця людини одним списком (мережі, магазини, склади) — для пошуку і списку на «Головній». */
+function allPlaces(networks) {
+  return networks.flatMap((network) => {
+    const solo = soloOf(network)
+    const own = ['stores', 'warehouses'].flatMap((kind) =>
+      network[kind].map((item) => ({ to: locationPath(network.id, kind, item.id), label: item.name, sub: solo ? KIND_LABEL[kind] : `${KIND_LABEL[kind]} · ${network.name}`, kind, initials: initialsOf(item.name), badgeAt: item.id, nested: !solo, settings: { network, kind, itemId: item.id } }))
+    )
+    // покупці мережі — одразу під мережею, перед її точками (окремий магазин — у його розділах, placeGroups)
+    const customers = !solo && canSeeCustomers(network) ? [{ to: customersPath(network.id), label: 'Покупці', sub: `Покупці · ${network.name}`, icon: Users, kind: 'customers', nested: true }] : []
+    return solo ? own : [{ to: networkPath(network.id), label: network.name, sub: 'Мережа', kind: 'network', end: true, settings: { network } }, ...customers, ...own]
+  })
+}
+
+/**
+ * Пошук угорі панелі: розділи, місця й товари. Порожнє поле — звичайна панель; набрали — замість пунктів результати
+ * групами («Розділи», «Місця», «Товари»), Enter — перший результат, Esc — очистити.
+ */
+function useNavSearch(query, topItems) {
+  const networks = useNetworks()
+  const products = useSyncExternalStore(subscribeProducts, getProductsSnapshot)
+  const words = query.trim().toLocaleLowerCase('uk').split(/\s+/).filter(Boolean)
+  if (!words.length) return null
+  // кожне слово запиту має знайтися хоч в одному полі: «каса садов» → «Каса» магазину «Кав’ярня на Садовій»
+  const hit = (...xs) => {
+    const text = xs.map((x) => String(x ?? '').toLocaleLowerCase('uk')).join(' ')
+    return words.every((w) => text.includes(w))
+  }
+  // розділи ВСІХ місць (не лише відкритого): «Каса», «Чеки», «Товари», «Облік» кожного магазину й складу
+  const placeSections = networks.flatMap((network) =>
+    ['stores', 'warehouses'].flatMap((kind) =>
+      network[kind].flatMap((item) =>
+        placeGroups(network, kind, item)
+          .flatMap((g) => g.items)
+          .map((s) => ({ ...s, sub: soloOf(network) ? item.name : `${item.name} · ${network.name}`, place: item.name, network: network.name }))
+      )
+    )
+  )
+  const sectionHits = [
+    ...topItems.filter((s) => hit(s.label)),
+    ...placeSections.filter((s) => hit(s.label, s.place, s.network)),
+  ].slice(0, 12)
+  const placeHits = allPlaces(networks).filter((p) => hit(p.label, p.sub))
+  const productHits = products
+    .filter((p) => hit(p.name, p.sku, p.code))
+    .slice(0, 8)
+    .map((p) => {
+      const network = networks.find((n) => n.id === p.networkId)
+      // магазин, де товар є; немає ніде — перший магазин мережі
+      const store = network?.stores.find((s) => Number(p.stock?.[s.id]) > 0) ?? network?.stores[0]
+      return network && store && { to: productsPath(network.id, store.id), label: p.name, sub: [p.sku, network.name].filter(Boolean).join(' · '), icon: Package, key: p.id }
+    })
+    .filter(Boolean)
+  return [
+    { title: 'Розділи', items: sectionHits },
+    { title: 'Місця', items: placeHits },
+    { title: 'Товари', items: productHits },
+  ].filter((g) => g.items.length)
+}
+
+/**
+ * Рядок місця: квадрат 28px (дві літери / значок) → назва й підпис → лічильник → шестерня «Налаштування …» (мережа,
+ * магазин, склад — якщо людина може їх налаштовувати). Шестерню видно при наведенні / фокусі, у відкритого місця й на
+ * дотикових екранах завжди; правий клік по рядку — те саме вікно (як у Discord / Slack / Linear).
+ */
+function PlaceLink({ place, pathname, notes, onNavigate }) {
+  const active = isCurrent(pathname, place)
+  const openPlace = usePlaceSettings()
+  const openPoint = usePointSettings()
+  const s = place.settings
+  const canSettings = Boolean(s && canOpenPlaceSettings(s.network, s.kind, s.itemId))
+  const openSettings = () => {
+    onNavigate?.()
+    openSettingsOf(openPlace, openPoint, s.network, s.kind, s.itemId)
+  }
+  const what = !s?.kind ? 'мережі' : s.kind === 'stores' ? 'магазину' : 'складу'
+  const link = (
+    <NavLink
+      to={place.to}
+      end={place.end}
+      onClick={onNavigate}
+      onContextMenu={
+        canSettings
+          ? (event) => {
+              event.preventDefault()
+              openSettings()
+            }
+          : undefined
+      }
+      className={cn(
+        'flex min-h-10 w-full items-center gap-3 rounded-lg px-2 py-1 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+        canSettings && 'pr-10',
+        active ? 'bg-raised' : 'hover:bg-raised/60'
+      )}
+    >
+      {place.icon ? (
+        <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-raised text-muted-foreground [&_svg]:size-4">
+          <place.icon />
+        </span>
+      ) : (
+        <PlaceMark kind={place.kind} initials={place.initials} className="size-7 rounded-lg text-2xs [&_svg]:size-4" />
+      )}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-nav leading-tight font-medium">{place.label}</span>
+        {place.sub && <span className="truncate text-xs text-muted-foreground">{place.sub}</span>}
+      </span>
+      {place.badgeAt && <CountBadge count={countAt(notes, place.badgeAt)} />}
+    </NavLink>
+  )
+  if (!canSettings) return link
+  return (
+    <div className="group/place relative">
+      {link}
+      <Hint label={`Налаштування ${what}`} side="right">
+        <Button
+          type="button"
+          variant="quiet"
+          size="icon-sm"
+          aria-haspopup="dialog"
+          aria-label={`Налаштування ${what} «${place.label}»`}
+          onClick={openSettings}
+          className={cn(
+            'absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground opacity-0 transition-opacity group-hover/place:opacity-100 focus-visible:opacity-100 hover:text-foreground [@media(hover:none)]:opacity-100',
+            active && 'opacity-100'
+          )}
+        >
+          <Settings aria-hidden="true" />
+        </Button>
+      </Hint>
+    </div>
+  )
+}
+
+/** «+» біля «Ваші місця» (не працівнику): «Створити магазин» / «Створити склад» / «Створити мережу». */
+function AddPlaceMenu({ onNavigate }) {
+  const openCreate = useCreatePlace()
+  const navigate = useNavigate()
+  const staffUser = isStaff(useAuth().currentUser)
+  const [creatingNetwork, setCreatingNetwork] = useState(false)
+  if (staffUser) return null
+  return (
+    <>
+      <DropdownMenu>
+        <Hint label="Створити">
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="quiet" size="icon-sm" aria-label="Створити магазин, склад або мережу">
+              <Plus aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+        </Hint>
+        <DropdownMenuContent side="bottom" align="end" className="w-56">
+          <DropdownMenuItem className="min-h-10" onSelect={() => openCreate('stores')}>
+            <Store aria-hidden="true" />
+            Створити магазин
+          </DropdownMenuItem>
+          <DropdownMenuItem className="min-h-10" onSelect={() => openCreate('warehouses')}>
+            <Warehouse aria-hidden="true" />
+            Створити склад
+          </DropdownMenuItem>
+          <DropdownMenuItem className="min-h-10" onSelect={() => setCreatingNetwork(true)}>
+            <Building2 aria-hidden="true" />
+            Створити мережу
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <CreateNetworkDialog
+        open={creatingNetwork}
+        onOpenChange={setCreatingNetwork}
+        onCreated={({ network }) => {
+          onNavigate?.()
+          navigate(networkPath(network.id))
+        }}
+      />
+    </>
+  )
+}
+
+/**
+ * Панель розділів (256px), зверху вниз: пошук і хмара синхронізації → «Головна», «Звіти», «Архів» (однакові скрізь) →
+ * лінія → «Ваші місця» (+ «Створити…»): УСІ мережі, магазини й склади завжди (під мережею з відступом — «Покупці», потім її точки);
+ * розділи (Каса, Чеки, Товари, Облік) розкриваються лише під відкритим магазином чи складом → блок профілю.
+ */
+export function SectionPanel({ onNavigate, className }) {
+  const { pathname, kind, groups, to: placeTo } = useSections()
+  const networks = useNetworks()
+  const notes = useNotifications()
+  const navigate = useNavigate()
+  const [query, setQuery] = useState('')
+  const [top, ...placeGroupsList] = groups
+  const homeItem = { to: networksPath(), label: 'Головна', icon: House, end: true }
+  const topItems = [homeItem, ...top.items.filter((i) => i.to !== networksPath())]
+  const results = useNavSearch(query, topItems)
+  const go = (to) => {
+    setQuery('')
+    onNavigate?.()
+    navigate(to)
+  }
+  const done = () => {
+    setQuery('')
+    onNavigate?.()
+  }
+  return (
+    <nav aria-label="Розділи" className={cn('surface-host glass-panel flex w-64 shrink-0 flex-col', className)}>
+      <div className="flex items-center gap-1 p-2">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setQuery('')
+              if (e.key === 'Enter') {
+                const first = results?.[0]?.items[0]
+                if (first) go(first.to)
+              }
+            }}
+            placeholder="Пошук"
+            aria-label="Пошук розділів, місць і товарів"
+            className="pl-9"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </div>
+        <SyncButton onNavigate={onNavigate} />
+      </div>
+      {/* «Головна», «Звіти», «Журнал», «Архів» і лінія — на місці; гортається лише те, що під лінією (до блоку профілю) */}
+      {!results && (
+        <div className="flex shrink-0 flex-col gap-1 px-2">
+          {topItems.map((item) => (
+            <SectionLink key={item.to} item={item} pathname={pathname} notes={notes} onNavigate={onNavigate} />
+          ))}
+          <span aria-hidden="true" className="mx-3 mt-2 h-px shrink-0 bg-border" />
+        </div>
+      )}
+      <div className={cn('no-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pb-2 [&>*]:shrink-0', !results && 'pt-1')}>
+        {results ? (
+          results.length ? (
+            results.map((group) => (
+              <div key={group.title} className="flex flex-col gap-1">
+                <div className={GROUP_TITLE}>{group.title}</div>
+                {group.items.map((item) =>
+                  item.sub || group.title !== 'Розділи' ? (
+                    <PlaceLink key={item.key ?? item.to} place={item} pathname={pathname} notes={notes} onNavigate={done} />
+                  ) : (
+                    <SectionLink key={item.to} item={item} pathname={pathname} notes={notes} onNavigate={done} />
+                  )
+                )}
+              </div>
+            ))
+          ) : (
+            <p className="px-3 py-6 text-center text-sm text-muted-foreground">Нічого не знайдено</p>
+          )
+        ) : (
+          <>
+            <div className="flex h-8 shrink-0 items-center justify-between pl-3">
+              <div className="type-overline">Ваші місця</div>
+              <AddPlaceMenu onNavigate={onNavigate} />
+            </div>
+            {/* усі місця видно завжди; розділи (Каса, Чеки, Товари, Облік) — лише під відкритим магазином / складом */}
+            {allPlaces(networks).map((place) => {
+              const open = (kind === 'stores' || kind === 'warehouses') && place.to === placeTo
+              return (
+                <div key={place.to} className={cn('flex flex-col gap-1', place.nested && 'ml-5 border-l border-border pl-2')}>
+                  <PlaceLink place={{ ...place, end: true, sub: place.nested ? KIND_LABEL[place.kind] : place.sub }} pathname={pathname} notes={notes} onNavigate={onNavigate} />
+                  {open && (
+                    <div className="ml-5 flex flex-col gap-1 border-l border-border pl-2">
+                      {placeGroupsList.flatMap((g) => g.items).map((item) => (
+                        <SectionLink key={item.to} item={item} pathname={pathname} notes={notes} onNavigate={onNavigate} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </>
+        )}
+      </div>
+      <ProfileBlock onNavigate={onNavigate} />
+    </nav>
+  )
+}
+
+/* ---------- вузька панель (планшет, малий ноутбук) ---------- */
+
+/**
+ * Список місць для перемикача: «Головна» → мережі (огляд і точки) → точки без мережі → «Створити магазин» /
+ * «Створити склад» → «Створити мережу». Пункти 40–48px, вибране — зелена галочка.
+ */
+function PlacesMenu({ children, onNavigate, side = 'right', align = 'start', contentClassName }) {
+  const { networks, pathname, network: currentNetwork, place: currentPlace } = useNavContext()
+  const openCreate = useCreatePlace()
+  const navigate = useNavigate()
+  const staffUser = isStaff(useAuth().currentUser)
+  const [creatingNetwork, setCreatingNetwork] = useState(false)
+  const row = (network, kind, item) => {
+    const active = currentPlace?.item.id === item.id
+    return (
+      <DropdownMenuItem key={item.id} asChild className="min-h-12 gap-3">
+        <NavLink to={locationPath(network.id, kind, item.id)} onClick={onNavigate}>
+          <PlaceMark kind={kind} initials={initialsOf(item.name)} />
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="truncate font-medium">{item.name}</span>
+            <span className="text-xs text-muted-foreground">{KIND_LABEL[kind]}</span>
+          </span>
+          {active && <Check className="text-primary" aria-label="Відкрито" />}
+        </NavLink>
+      </DropdownMenuItem>
+    )
+  }
+  const solos = networks.filter((n) => soloOf(n))
+  const multi = networks.filter((n) => !soloOf(n))
+  return (
+    <>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+      <DropdownMenuContent side={side} align={align} className={cn('max-h-[80dvh] w-72 overflow-y-auto', contentClassName)}>
+        <DropdownMenuItem asChild className="min-h-12 gap-3">
+          <NavLink to={networksPath()} end onClick={onNavigate}>
+            <PlaceMark kind="home" className="[&_svg]:text-primary-foreground" />
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="font-medium">Головна</span>
+              <span className="text-xs text-muted-foreground">Усі бізнеси, звіти</span>
+            </span>
+            {pathname === networksPath() && <Check className="text-primary" aria-label="Відкрито" />}
+          </NavLink>
+        </DropdownMenuItem>
+        {multi.map((network) => (
+          <DropdownMenuGroup key={network.id}>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="type-overline">Мережа «{network.name}»</DropdownMenuLabel>
+            <DropdownMenuItem asChild className="min-h-10 gap-3">
+              <NavLink to={networkPath(network.id)} end onClick={onNavigate}>
+                <PlaceMark kind="network" />
+                <span className="flex-1 font-medium">Огляд мережі</span>
+                {currentNetwork?.id === network.id && !currentPlace && <Check className="text-primary" aria-label="Відкрито" />}
+              </NavLink>
+            </DropdownMenuItem>
+            {['stores', 'warehouses'].flatMap((kind) => network[kind].map((item) => row(network, kind, item)))}
+          </DropdownMenuGroup>
+        ))}
+        {solos.length > 0 && (
+          <DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            {multi.length > 0 && <DropdownMenuLabel className="type-overline">Без мережі</DropdownMenuLabel>}
+            {solos.map((network) => {
+              const solo = soloOf(network)
+              return row(network, solo.kind, solo.item)
+            })}
+          </DropdownMenuGroup>
+        )}
+        {!staffUser && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="min-h-10 text-primary" onSelect={() => openCreate('stores')}>
+              <Store aria-hidden="true" />
+              Створити магазин
+            </DropdownMenuItem>
+            <DropdownMenuItem className="min-h-10 text-primary" onSelect={() => openCreate('warehouses')}>
+              <Warehouse aria-hidden="true" />
+              Створити склад
+            </DropdownMenuItem>
+            <DropdownMenuItem className="min-h-10 text-primary" onSelect={() => setCreatingNetwork(true)}>
+              <Building2 aria-hidden="true" />
+              Створити мережу
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+    <CreateNetworkDialog
+      open={creatingNetwork}
+      onOpenChange={setCreatingNetwork}
+      onCreated={({ network }) => {
+        onNavigate?.()
+        navigate(networkPath(network.id))
+      }}
+    />
+    </>
+  )
+}
+
+/**
+ * Вузька панель (88px) для планшета й малого ноутбука — одна замість двох колонок: кнопка відкритого магазину
+ * (натиснули — список бізнесів) → «Звіти», «Архів», далі розділи значками з підписами →
+ * сповіщення, налаштування, профіль.
+ */
+export function CompactPanel() {
+  const { pathname, title, initials, kind, groups } = useSections()
+  const networks = useNetworks()
+  const notes = useNotifications()
+  const openAccountSettings = useAccountSettings()
+  const notifications = notes.length
+  const items = groups.flatMap((g) => g.items)
+  const iconButton = 'relative flex size-12 shrink-0 items-center justify-center rounded-card outline-none transition-colors hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring'
+  return (
+    <nav aria-label="Магазин і розділи" className="surface-host glass-panel flex w-22 shrink-0 flex-col items-center gap-1 px-2 py-3">
+      <PlacesMenu>
+        <button type="button" aria-label={`${title}. Змінити магазин`} className="group flex w-18 shrink-0 flex-col items-center gap-1 rounded-2xl pt-1 pb-1.5 outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-raised">
+          <span
+            className={cn(
+              'relative flex size-12 items-center justify-center rounded-2xl text-nav font-semibold [&_svg]:size-5',
+              kind === 'home' ? 'bg-primary text-primary-foreground' : 'bg-raised group-hover:bg-background group-data-[state=open]:bg-background'
+            )}
+          >
+            {kind === 'home' ? <House aria-hidden="true" /> : kind === 'network' ? <Building2 aria-hidden="true" /> : kind === 'warehouses' ? <Warehouse aria-hidden="true" /> : initials}
+            <span aria-hidden="true" className="absolute -right-1.5 -bottom-1 flex size-5 items-center justify-center rounded-full bg-surface text-muted-foreground">
+              <ChevronsUpDown className="size-3" />
+            </span>
+          </span>
+          <span className="w-full truncate px-1 text-center text-2xs leading-tight font-semibold">{title}</span>
+        </button>
+      </PlacesMenu>
+      <span aria-hidden="true" className="h-0.5 w-10 shrink-0 rounded-full bg-border" />
+      <div className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
+        {items.map((item) => {
+          const active = isCurrent(pathname, item)
+          const count = item.badgeAt ? countAt(notes, item.badgeAt) : (item.badge ?? 0)
+          const cls = cn(
+            'relative flex h-15 w-18 shrink-0 flex-col items-center justify-center gap-1 rounded-card outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+            active ? 'bg-raised text-foreground' : 'text-muted-foreground hover:bg-raised/60 hover:text-foreground'
+          )
+          const body = (
+            <>
+              <item.icon className={cn('size-5.5', active && 'text-primary')} aria-hidden="true" />
+              <span className="w-full truncate px-1 text-center text-2xs leading-tight font-semibold">{item.label}</span>
+              {count > 0 && <CountBadge count={count} className="absolute top-1 right-2 h-4.5 min-w-4.5 px-1 text-2xs" />}
+            </>
+          )
+          return (
+            <NavLink key={item.to} to={item.to} end={item.end} className={cls}>
+              {body}
+            </NavLink>
+          )
+        })}
+      </div>
+      <Hint label={notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення'} side="right">
+        <button type="button" aria-haspopup="dialog" aria-label={notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення'} className={iconButton} onClick={openNotifications}>
+          <Bell className="size-5" aria-hidden="true" />
+          <CountBadge count={notifications} dot className="top-2.5 right-2.5 ring-surface" />
+        </button>
+      </Hint>
+      <SyncButton compact />
+      <Hint label="Налаштування" side="right">
+        <button type="button" aria-haspopup="dialog" aria-label="Налаштування" className={iconButton} onClick={openAccountSettings}>
+          <Settings className="size-5" aria-hidden="true" />
+        </button>
+      </Hint>
+      <ProfileMenu compact />
+    </nav>
+  )
+}
