@@ -148,8 +148,25 @@ export async function exportProductsXlsx({ network, store, products, showPurchas
 /**
  * Шаблон для заповнення: ті самі стовпці, що й у вивантаженні (без ID), і один рядок-приклад.
  */
-export async function exportTemplateXlsx({ network, showPurchase, vatPayer = false }) {
-  const XLSX = await loadXlsx()
+// що писати в стовпці — у перегляді шаблону (components/template-preview.jsx)
+const HINTS = {
+  sku: 'Ваш код товару. Можна порожньо. Товар із таким артикулом уже є — він оновиться',
+  code: 'Штрихкод з упаковки. Можна порожньо. За ним теж знаходимо товар, що вже є',
+  name: 'Обов’язково. Як товар називатиметься на касі й у чеку',
+  group: 'Можна порожньо. Підгрупа — через «/»: «Напої / Пиво». Нової групи немає — створиться',
+  unit: 'шт, кг, г, л, мл, м, м², уп. Порожньо — шт',
+  purchasePrice: 'Число, за скільки купуєте. Можна порожньо',
+  purchaseCurrency: 'UAH, USD, EUR… Порожньо — гривня',
+  salePrice: 'Число, за скільки продаєте',
+  saleCurrency: 'UAH, USD, EUR… Порожньо — гривня',
+  quantity: 'Скільки є зараз у цьому магазині чи складі. Можна порожньо',
+  minStock: 'Менше цього — товар закінчується. Можна порожньо',
+  vat: '20, 7, 14, 0 або «Без ПДВ»',
+  photos: 'Назва файлу фото з архіву .zip або посилання; кілька — через «;». Можна порожньо',
+}
+
+/** Шаблон товарів (lib/excel-template): стовпці як у вивантаженні, рядок-приклад і підказки. */
+export function productsTemplate({ network, showPurchase, vatPayer = false }) {
   const columns = COLUMNS.filter((c) => c.key !== 'id' && (showPurchase || !c.purchase) && (vatPayer || !c.vat))
   const sample = {
     sku: '4820000000017',
@@ -166,12 +183,12 @@ export async function exportTemplateXlsx({ network, showPurchase, vatPayer = fal
     vat: 20,
     photos: '4820000000017.jpg',
   }
-  const rows = [columns.map((c) => c.header), columns.map((c) => sample[c.key] ?? '')]
-  const sheet = XLSX.utils.aoa_to_sheet(rows)
-  sheet['!cols'] = columns.map((c) => ({ wch: Math.max(12, c.header.length + 2, String(sample[c.key] ?? '').length + 2) }))
-  const book = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(book, sheet, 'Товари')
-  XLSX.writeFile(book, 'Шаблон товарів EBox.xlsx', { compression: true })
+  return {
+    title: 'Шаблон товарів',
+    sheet: 'Товари',
+    fileName: 'Шаблон товарів EBox.xlsx',
+    columns: columns.map((c) => ({ key: c.key, header: c.header, sample: sample[c.key] ?? '', hint: HINTS[c.key] ?? '', required: c.key === 'name' })),
+  }
 }
 
 const unitKey = (raw) => {

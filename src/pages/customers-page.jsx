@@ -27,7 +27,8 @@ import { useNetwork } from '@/hooks/use-networks'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { formatUah } from '@/lib/currencies'
 import { addCustomer, canEditCustomers, canSeeCustomers, customerDiscountOf, customerName, deleteCustomer, importCustomers, phoneLabel, updateCustomer } from '@/lib/customers'
-import { customerTitle, exportCustomersTemplate, exportCustomersXlsx, parseCustomersFile } from '@/lib/customers-excel'
+import { customersTemplate, customerTitle, exportCustomersXlsx, parseCustomersFile } from '@/lib/customers-excel'
+import { TemplatePreview } from '@/components/template-preview'
 import { placeName } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { smartMatch } from '@/lib/smart-search'
@@ -99,6 +100,7 @@ export function CustomersPage() {
   const [dialog, setDialog] = useState(null) // { kind: 'edit' | 'add' | 'import', ... }
   const [busy, setBusy] = useState(false)
   const fileRef = useRef(null)
+  const [templateOpen, setTemplateOpen] = useState(false)
 
   useEffect(() => {
     document.title = network ? `Покупці · ${placeName(network)} — EBox` : 'Покупці — EBox'
@@ -212,7 +214,7 @@ export function CustomersPage() {
                 </DropdownMenuItem>
               )}
               {editable.length > 0 && (
-                <DropdownMenuItem className="min-h-10" onSelect={() => exportCustomersTemplate()}>
+                <DropdownMenuItem className="min-h-10" onSelect={() => setTemplateOpen(true)}>
                   <FileDown aria-hidden="true" />
                   Шаблон для заповнення
                 </DropdownMenuItem>
@@ -220,6 +222,14 @@ export function CustomersPage() {
             </DropdownMenuContent>
           </DropdownMenu>
           <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={pickFile} />
+          {/* шаблон — спершу на весь екран (як має бути), звідти «Завантажити шаблон» */}
+          <TemplatePreview
+            template={customersTemplate()}
+            what="покупець"
+            doneText="Заповніть його в Excel і натисніть «Завантажити з Excel»."
+            open={templateOpen}
+            onOpenChange={setTemplateOpen}
+          />
           {editable.length > 0 && (
             <Button type="button" disabled={!target} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'add', network: target })}>
               <UserPlus aria-hidden="true" />

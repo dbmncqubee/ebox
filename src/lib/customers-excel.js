@@ -43,17 +43,20 @@ export async function exportCustomersXlsx(customers, title = 'Покупці EBo
   XLSX.writeFile(book, `${title}.xlsx`, { compression: true })
 }
 
-/** Шаблон для заповнення. */
-export async function exportCustomersTemplate() {
-  const XLSX = await loadXlsx()
-  const sheet = XLSX.utils.aoa_to_sheet([
-    ['Телефон', 'Ім’я', 'Прізвище', 'Знижка, %', 'Примітка'],
-    ['067 123 45 67', 'Олена', 'Коваль', 5, 'постійна покупниця'],
-  ])
-  sheet['!cols'] = [{ wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 10 }, { wch: 30 }]
-  const book = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(book, sheet, 'Покупці')
-  XLSX.writeFile(book, 'Шаблон покупців EBox.xlsx', { compression: true })
+/** Шаблон для заповнення (lib/excel-template): спершу перегляд на весь екран, звідти — файл. */
+export function customersTemplate() {
+  return {
+    title: 'Шаблон покупців',
+    sheet: 'Покупці',
+    fileName: 'Шаблон покупців EBox.xlsx',
+    columns: [
+      { header: 'Телефон', sample: '067 123 45 67', width: 18, required: true, hint: 'Обов’язково. Будь-який запис: 0671234567, +38 (067) 123-45-67' },
+      { header: 'Ім’я', sample: 'Олена', width: 16, hint: 'Можна порожньо' },
+      { header: 'Прізвище', sample: 'Коваль', width: 18, hint: 'Можна порожньо' },
+      { header: 'Знижка, %', sample: 5, width: 10, hint: 'Число, знижка покупця на касі. Можна порожньо' },
+      { header: 'Примітка', sample: 'постійна покупниця', width: 30, hint: 'Що завгодно для себе. Можна порожньо' },
+    ],
+  }
 }
 
 /** Файл (.xlsx, .xls, .csv) → { rows: [{ row, phone, firstName, lastName, discount, note }], error? } */

@@ -13,7 +13,8 @@ import { addCurrency, can } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { importProducts } from '@/lib/products'
 import { ensureGroups } from '@/lib/product-groups'
-import { exportProductsXlsx, exportTemplateXlsx, parseProductsFiles } from '@/lib/products-excel'
+import { exportProductsXlsx, parseProductsFiles, productsTemplate } from '@/lib/products-excel'
+import { TemplatePreview } from '@/components/template-preview'
 import { fileToProductPhoto } from '@/lib/image'
 import { fetchPhotoByUrl, storePhoto } from '@/lib/photos'
 import { isVatPayerNetwork } from '@/lib/prro'
@@ -98,18 +99,9 @@ export function useProductsExcel({ network, store, products, showPurchase }) {
     }
   }
 
-  // порожній файл із правильними стовпцями і рядком-прикладом (той самий вигляд, що й вивантаження)
-  const onTemplate = async () => {
-    setBusy(true)
-    try {
-      await exportTemplateXlsx({ network, showPurchase, vatPayer: isVatPayerNetwork(network) })
-      showNotice({ title: 'Шаблон завантажено', text: 'Заповніть його в Excel і натисніть «Завантажити з Excel».' })
-    } catch (err) {
-      showNotice({ title: 'Не вдалося створити шаблон', text: err?.message || 'Спробуйте ще раз.' })
-    } finally {
-      setBusy(false)
-    }
-  }
+  // шаблон — спершу на весь екран (як має бути), звідти «Завантажити шаблон» — файл із тими самими стовпцями, що й вивантаження
+  const [templateOpen, setTemplateOpen] = useState(false)
+  const onTemplate = () => setTemplateOpen(true)
 
   // таблиця (.xlsx / .xls / .csv), архів .zip (таблиця + фото) або таблиця разом із фото; лише фото — до наявних товарів
   const onFile = async (event) => {
@@ -141,6 +133,13 @@ export function useProductsExcel({ network, store, products, showPurchase }) {
         tabIndex={-1}
         aria-hidden="true"
         onChange={onFile}
+      />
+      <TemplatePreview
+        template={productsTemplate({ network, showPurchase, vatPayer: isVatPayerNetwork(network) })}
+        what="товар"
+        doneText="Заповніть його в Excel і натисніть «Завантажити з Excel»."
+        open={templateOpen}
+        onOpenChange={setTemplateOpen}
       />
       <ImportDialog
         network={network}
