@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Download, Loader2 } from 'lucide-react'
 
 import { FullscreenView } from '@/components/fullscreen-view'
-import { IconBox, ListBox } from '@/components/list-box'
+import { IconBox } from '@/components/list-box'
 import { Button } from '@/components/ui/button'
 import { columnLetter, writeTemplateXlsx } from '@/lib/excel-template'
 import { showNotice } from '@/lib/notices'
@@ -56,9 +56,10 @@ export function TemplatePreview({ template, what, doneText, open, onOpenChange }
           його своїми даними. Зайві стовпці можна не заповнювати.
         </p>
 
-        {/* аркуш як в Excel: прокручується вбік сам, сторінка — ні */}
+        {/* аркуш як в Excel: на всю ширину (порожнечі праворуч немає — рішення власника 2026-11-19);
+            вузький екран — прокручується вбік сам, сторінка — ні */}
         <div className="max-w-full overflow-x-auto rounded-2xl surface">
-          <table className="border-collapse" aria-label={`Як має виглядати ${template?.sheet ?? 'таблиця'}`}>
+          <table className="w-full border-collapse" aria-label={`Як має виглядати ${template?.sheet ?? 'таблиця'}`}>
             <thead>
               <tr>
                 <th className={cn(EDGE, 'w-10')} aria-hidden="true" />
@@ -98,11 +99,12 @@ export function TemplatePreview({ template, what, doneText, open, onOpenChange }
           </table>
         </div>
 
-        <section aria-label="Що писати в стовпцях" className="flex max-w-3xl flex-col gap-2">
+        {/* стовпці — плитками в кілька колонок (2 з sm, 3 з lg, 4 з 2xl), щоб не було порожнечі праворуч */}
+        <section aria-label="Що писати в стовпцях" className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">Що писати в стовпцях</h3>
-          <ListBox as="ul">
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {columns.map((c, i) => (
-              <li key={c.header} className="flex min-h-14 items-center gap-2 p-2">
+              <li key={c.header} className="surface flex min-h-14 items-start gap-2 rounded-2xl p-2">
                 <IconBox className="text-sm font-medium">{columnLetter(i)}</IconBox>
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="text-sm font-medium">
@@ -113,7 +115,7 @@ export function TemplatePreview({ template, what, doneText, open, onOpenChange }
                 </span>
               </li>
             ))}
-          </ListBox>
+          </ul>
         </section>
       </div>
     </FullscreenView>
