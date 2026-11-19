@@ -206,15 +206,6 @@ export function uploadPendingPhotos() {
   return uploading
 }
 
-/** Скільки фото ще не на сервері. */
-export async function pendingPhotoCount() {
-  try {
-    return (await idb('pending', 'readonly', (s) => s.count())) ?? 0
-  } catch {
-    return 0
-  }
-}
-
 /** Під час запуску: фото з черги видно з пристрою одразу (без запиту до сервера). */
 export async function loadPendingPhotos() {
   try {

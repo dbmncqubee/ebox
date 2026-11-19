@@ -313,16 +313,12 @@ export function ReceiptsPage() {
                 place={place}
                 actions={
                   canReprint && (
-                    <>
-                      {canReprint && (
-                        <Hint label="Друкувати">
-                <Button type="button" disabled={printing} onClick={print}>
-                          {printing ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
-                          Друкувати
-                        </Button>
-                </Hint>
-                      )}
-                    </>
+                    <Hint label="Друкувати">
+                      <Button type="button" disabled={printing} onClick={print}>
+                        {printing ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
+                        Друкувати
+                      </Button>
+                    </Hint>
                   )
                 }
               />

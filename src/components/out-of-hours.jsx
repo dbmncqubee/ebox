@@ -40,8 +40,14 @@ export function OutOfHours() {
   useEffect(() => {
     if (!active) return undefined
     refresh()
-    const timer = setInterval(refresh, 10000)
-    return () => clearInterval(timer)
+    // поки вкладку не видно — не питаємо; повернулись — одразу
+    const timer = setInterval(() => !document.hidden && refresh(), 10000)
+    const visible = () => !document.hidden && refresh()
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', visible)
+    }
   }, [active, refresh, currentUser?.id])
 
   if (!active) return null

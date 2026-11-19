@@ -136,11 +136,15 @@ function packedOf(file) {
   }
   return job
 }
-function warmPacked() {
+/**
+ * Прогрів — ПО ОДНОМУ файлу: стиснення brotli 11 важке, а пул потоків Node (4) спільний із входом (scrypt) і файлами;
+ * усі файли разом займали його на перші хвилини після викладки, і вхід та сторінки гальмували.
+ */
+async function warmPacked() {
   const dir = path.join(root, 'assets')
   if (!existsSync(dir)) return
   for (const name of readdirSync(dir)) {
-    if (COMPRESSIBLE.test(TYPES[path.extname(name).toLowerCase()] ?? '')) packedOf(path.join(dir, name)).catch(() => {})
+    if (COMPRESSIBLE.test(TYPES[path.extname(name).toLowerCase()] ?? '')) await packedOf(path.join(dir, name)).catch(() => {})
   }
 }
 
@@ -292,5 +296,5 @@ createServer(async (req, res) => {
   sendFile(req, res, file)
 }).listen(PORT, () => {
   console.log(`EBox: http://localhost:${PORT}`)
-  warmPacked()
+  warmPacked().catch(() => {})
 })

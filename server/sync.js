@@ -68,13 +68,16 @@ export async function pull({ user }, url) {
   const next = page.length ? Number(page[page.length - 1].seq) : since
 
   const netIds = (only ? [only] : scopes).filter((s) => s.startsWith('net:')).map((s) => s.slice(4))
+  // ще є сторінки записів — залишки лише до останнього запису сторінки (решта прийде з наступною сторінкою);
+  // інакше курсор перескочив би записи, яких пристрій ще не отримав
   const stock = (
     await pool.query(
       `SELECT product_id, location_id, network_id, qty::float8 AS qty, seq FROM stock
-       WHERE network_id = ANY($1) AND seq > $2`,
-      [netIds, since]
+       WHERE network_id = ANY($1) AND seq > $2${more ? ' AND seq <= $3' : ''}`,
+      more ? [netIds, since, next] : [netIds, since]
     )
   ).rows
+  const cursor = stock.reduce((max, s) => Math.max(max, Number(s.seq)), Math.max(next, since))
 
   // люди, яких показують на пристрої: власники й учасники мереж
   const people = new Set([user.id])
@@ -84,7 +87,6 @@ export async function pull({ user }, url) {
   }
   const users = (await pool.query('SELECT * FROM users WHERE id = ANY($1)', [[...people]])).rows.map(toPublic)
 
-
   return {
     scopes,
     records: [
@@ -92,7 +94,7 @@ export async function pull({ user }, url) {
     ],
     stock: stock.map((s) => ({ productId: s.product_id, locationId: s.location_id, networkId: s.network_id, qty: s.qty, seq: Number(s.seq) })),
     users,
-    next: Math.max(next, ...stock.map((s) => Number(s.seq)), since),
+    next: cursor,
     more,
   }
 }
@@ -267,11 +269,12 @@ export async function writeServerRecords(entries, userId) {
     const journal = createJournal(userId)
     for (const { collection, id, data } of entries) {
       const seq = await nextSeq(client)
-      const before = (await client.query('SELECT data, deleted FROM records WHERE collection = $1 AND id = $2', [collection, id])).rows[0]
+      // один запит: дані для журналу й області для видалення
+      const before = (await client.query('SELECT scopes, data, deleted FROM records WHERE collection = $1 AND id = $2', [collection, id])).rows[0]
       const was = before && !before.deleted ? before.data : null
       await journal.add(client, { collection, networkId: networkIdOf(collection, id, data ?? was), old: was, now: data ?? null })
       if (data == null) {
-        const old = (await client.query('SELECT scopes FROM records WHERE collection = $1 AND id = $2', [collection, id])).rows[0]
+        const old = before
         if (!old) continue
         await markDeleted(client, { collection, id, seq, userId })
         old.scopes.forEach((s) => touched.add(s))
@@ -316,10 +319,14 @@ const INSTANCE = randomUUID()
 
 /** Сказати «є зміни» пристроям, яким видно хоч одну з областей. */
 async function notifyListeners(changed) {
+  // одна людина на кількох пристроях — області рахуємо один раз за сповіщення
+  const fresh = new Map()
   for (const l of listeners) {
     // мережі могли змінитися (додали в учасники) — перерахувати
     if (changed.some((s) => s.startsWith('net:') && !l.scopes.has(s))) {
-      l.scopes = new Set((await scopesOf(pool, l.userId).catch(() => ({ scopes: [...l.scopes] }))).scopes)
+      if (!fresh.has(l.userId)) fresh.set(l.userId, scopesOf(pool, l.userId).then((r) => r.scopes, () => null))
+      const scopes = await fresh.get(l.userId)
+      if (scopes) l.scopes = new Set(scopes)
     }
     if (changed.some((s) => l.scopes.has(s))) l.send('changed', {})
   }

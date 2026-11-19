@@ -25,7 +25,6 @@ import { newId, round2 } from '@/lib/utils'
 
 export const DISCOUNT_MODES = ['inherit', 'off', 'percent', 'amount']
 export const INHERIT = Object.freeze({ mode: 'inherit', value: 0 })
-export const DEFAULT_POLICY = Object.freeze({ enabled: true, maxPercent: null, notBelowCost: false })
 
 /** Максимум суми на одиницю (₴) — щоб не ввели нереальне. */
 const MAX_AMOUNT = 1_000_000

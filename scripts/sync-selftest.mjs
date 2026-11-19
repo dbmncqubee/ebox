@@ -141,6 +141,22 @@ try {
   r = await api(`/api/sync?since=${before}`, { token: b })
   check('pull після N повертає лише зміни', r.json.records.length === 1 && r.json.records[0].data.name === 'Стартер 2')
 
+  // кілька сторінок (по 500) + залишок, змінений ПІСЛЯ них: курсор не перескакує записи (помилка до 2026-11-19)
+  const many = Array.from({ length: 620 }, () => randomUUID())
+  r = await api('/api/sync/push', { token: a, body: { ops: many.map((id, i) => op({ type: 'put', collection: 'products', id, data: { id, networkId: net, name: `Товар ${i}` } })) } })
+  await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'stock', networkId: net, productId: product, locationId: store, delta: 1 })] } })
+  const got = new Set()
+  let since = 0
+  let pages = 0
+  for (;;) {
+    const page = (await api(`/api/sync?since=${since}`, { token: b })).json
+    page.records.forEach((x) => got.add(x.id))
+    since = page.next
+    pages += 1
+    if (!page.more || pages > 10) break
+  }
+  check('усі записи з кількох сторінок дійшли (залишок не зсуває курсор)', many.every((id) => got.has(id)) && pages >= 2, `сторінок ${pages}, отримано ${many.filter((id) => got.has(id)).length} з ${many.length}`)
+
   // сеанси й вихід
   r = await api('/api/auth/sessions', { token: a })
   check('список пристроїв власника (2 входи)', r.json.sessions.length === 2)

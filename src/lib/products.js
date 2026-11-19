@@ -75,7 +75,12 @@ const listeners = new Set()
 
 function writeAll(products) {
   try {
-    localStorage.setItem(PRODUCTS_KEY, JSON.stringify(products))
+    const raw = JSON.stringify(products)
+    localStorage.setItem(PRODUCTS_KEY, raw)
+    // те, що щойно записали, — і є новий знімок: не розбираємо весь каталог заново, а незмінені товари
+    // лишаються тими самими об’єктами (рядки таблиці й кеш пошуку не перераховуються)
+    cachedRaw = raw
+    cachedProducts = products
   } catch (error) {
     if (error?.name === 'QuotaExceededError') {
       throw new ProductError(

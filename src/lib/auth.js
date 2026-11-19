@@ -199,7 +199,8 @@ export function getAuthSnapshot() {
 
 /** Токен сервера для профілю (синхронізація). */
 export function getAccountToken(userId) {
-  return readJson(ACCOUNTS_KEY, []).find((a) => a.id === userId)?.token ?? null
+  // зі знімка (розбирається лише після змін) — функцію кличуть на кожну перевірку прав
+  return getAuthSnapshot().accounts.find((a) => a.id === userId)?.token ?? null
 }
 
 /* ---------- профили ---------- */

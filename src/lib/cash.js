@@ -115,10 +115,33 @@ const listeners = new Set()
 const emit = () => listeners.forEach((l) => l())
 const keyOf = (networkId, storeId) => `${getAuthSnapshot().currentUser?.id ?? ''}|${networkId}|${storeId}`
 
-/** Оновити стан (мій касир, ключ касира, зміни кас, офлайн) із сервера. */
-export async function refreshCashStatus(networkId, storeId) {
-  if (!networkId || !storeId) return null
+const inflight = new Map() // key → Promise: кілька частин сторінки каси питають одночасно — запит один
+
+/**
+ * Оновити стан (мій касир, ключ касира, зміни кас, офлайн) із сервера.
+ * maxAge — не питати, якщо відповідь свіжіша (мс): щохвилинне оновлення з кількох місць сторінки — один запит.
+ */
+export function refreshCashStatus(networkId, storeId, { maxAge = 0 } = {}) {
+  if (!networkId || !storeId) return Promise.resolve(null)
   const key = keyOf(networkId, storeId)
+  const fresh = cache.get(key)
+  if (maxAge && fresh && Date.now() - fresh.at < maxAge) return Promise.resolve(fresh)
+  const running = inflight.get(key)
+  if (running) {
+    // запит уже йде, але його могли почати ДО зміни (відкрили зміну) — тоді після нього ще один, свіжий
+    if (!maxAge) running.again = true
+    return running.job
+  }
+  const entry = { again: false, job: null }
+  entry.job = loadCashStatus(networkId, storeId, key).then((result) => {
+    inflight.delete(key)
+    return entry.again ? refreshCashStatus(networkId, storeId) : result
+  })
+  inflight.set(key, entry)
+  return entry.job
+}
+
+async function loadCashStatus(networkId, storeId, key) {
   try {
     const data = await cashApi(`status?networkId=${encodeURIComponent(networkId)}&storeId=${encodeURIComponent(storeId)}`)
     cache.set(key, { data, at: Date.now(), error: null })
@@ -141,19 +164,24 @@ const subscribeCash = (listener) => {
 
 export function useCashStatus(networkId, storeId, shiftsVersion) {
   const entry = useSyncExternalStore(subscribeCash, () => cache.get(keyOf(networkId, storeId)) ?? null)
-  const [tick, setTick] = useState(0)
   useEffect(() => {
     if (!networkId || !storeId) return undefined
     refreshCashStatus(networkId, storeId)
-    const timer = setInterval(() => setTick((t) => t + 1), 60_000)
-    // зв’язок повернувся — одразу перепитати сервер (кошик розблокується без очікування хвилини)
-    const back = () => setTick((t) => t + 1)
+    // щохвилини, поки вкладку видно; кілька місць сторінки з одним магазином — один запит (maxAge)
+    const timer = setInterval(() => {
+      if (!document.hidden) refreshCashStatus(networkId, storeId, { maxAge: 50_000 })
+    }, 60_000)
+    // зв’язок повернувся / вкладку знову видно — одразу перепитати сервер (кошик розблокується без очікування хвилини)
+    const back = () => refreshCashStatus(networkId, storeId)
+    const visible = () => !document.hidden && refreshCashStatus(networkId, storeId, { maxAge: 50_000 })
     window.addEventListener('online', back)
+    document.addEventListener('visibilitychange', visible)
     return () => {
       clearInterval(timer)
       window.removeEventListener('online', back)
+      document.removeEventListener('visibilitychange', visible)
     }
-  }, [networkId, storeId, shiftsVersion, tick])
+  }, [networkId, storeId, shiftsVersion])
   return {
     cashier: entry?.data?.cashier ?? null,
     canSell: entry?.data?.canSell ?? false,

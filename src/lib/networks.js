@@ -90,6 +90,22 @@ function readMap(key) {
 }
 
 const readAll = () => readList(NETWORKS_KEY)
+
+/**
+ * Мережі ЛИШЕ ДЛЯ ЧИТАННЯ: розбираємо, лише коли дані змінились. Перевірка прав (hasRule) іде на кожен рядок
+ * чека, товар і документ — раніше щоразу розбирала всі мережі заново. Змінювати ці об’єкти НЕ можна
+ * (для зміни — readAll(), свіжа копія).
+ */
+let viewRaw = null
+let viewList = []
+function readAllView() {
+  const raw = readRaw(NETWORKS_KEY)
+  if (raw !== viewRaw) {
+    viewList = readAll()
+    viewRaw = raw
+  }
+  return viewList
+}
 const writeAll = (networks) => writeList(NETWORKS_KEY, networks)
 
 function requireUser() {
@@ -219,7 +235,7 @@ export function canCreateIn(network, kind) {
 /** Для сервісів (товари, документи, зміни): правило активного профілю в точці. */
 export function hasRule(networkId, locationId, rule) {
   const userId = getCurrentUser()?.id
-  const network = readAll().find((n) => n.id === networkId)
+  const network = readAllView().find((n) => n.id === networkId)
   if (!userId || !network || !kindOfLocation(network, locationId)) return false
   return hasRuleIn(network, userId, locationId, rule)
 }
@@ -273,7 +289,7 @@ export function defaultNetworkName(network) {
  */
 export function networkLocationsBrief(networkId, hereId) {
   const userId = getCurrentUser()?.id
-  const network = readAll().find((n) => n.id === networkId)
+  const network = readAllView().find((n) => n.id === networkId)
   if (!network || !userId || !isMember(network, userId)) return []
   const linked = new Set(
     (network.links ?? [])
@@ -431,8 +447,9 @@ let cachedNetworks = []
  */
 export function getNetworksSnapshot() {
   const userId = getCurrentUser()?.id ?? null
-  const key = `${userId}|${isReadOnly(userId)}|${readRaw(NETWORKS_KEY)}`
-  if (key !== cachedNetworksKey) {
+  // частини порівнюємо окремо: склеювати весь JSON мереж у ключ на кожен виклик — зайве копіювання
+  const key = [userId, isReadOnly(userId), readRaw(NETWORKS_KEY)]
+  if (!cachedNetworksKey || key.some((part, i) => part !== cachedNetworksKey[i])) {
     cachedNetworks = userId
       ? readAll()
           .filter((n) => isMember(n, userId) && !isArchivedPlace(n))
@@ -998,7 +1015,7 @@ export async function updateMemberPermissions(networkId, userId, permissions) {
 
 /** Валюти мережі (для інших сервісів, наприклад, перевірки валюти ціни товару). */
 export function getNetworkCurrencies(networkId) {
-  return readAll().find((n) => n.id === networkId)?.currencies ?? []
+  return readAllView().find((n) => n.id === networkId)?.currencies ?? []
 }
 
 /**
@@ -1134,7 +1151,7 @@ export async function removeMember(networkId, userId) {
  */
 export function canSellAt(networkId, storeId) {
   const userId = getCurrentUser()?.id
-  const network = readAll().find((n) => n.id === networkId)
+  const network = readAllView().find((n) => n.id === networkId)
   if (!userId || !network || !network.stores.some((s) => s.id === storeId)) return false
   return hasRuleIn(network, userId, storeId, 'sell')
 }

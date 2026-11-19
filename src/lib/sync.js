@@ -160,27 +160,42 @@ function pendingStock() {
 
 let applyingRemote = false
 
+/**
+ * Останній записаний стан кожної колекції: { raw, map, json } (json — запис без залишків рядком). Наступний запис
+ * зазвичай починається саме з нього — тоді «до» не розбираємо й не перетворюємо на рядки вдруге: на великому
+ * каталозі кожен продаж чи +1 у кошику раніше двічі розбирав і двічі серіалізував усі товари.
+ */
+const lastWritten = new Map()
+const recordJson = (collection, record) => JSON.stringify(collection.stock ? withoutStock(record) : record)
+
 /** Що змінилось у колекції → дії в чергу (від імені активного профілю). */
 function recordWrite(collection, beforeRaw, afterRaw) {
   const user = getAuthSnapshot().currentUser
   if (!user || beforeRaw === afterRaw) return
-  const before = toMap(collection, beforeRaw)
+  const cached = lastWritten.get(collection.name)
+  const before = cached?.raw === beforeRaw ? cached.map : toMap(collection, beforeRaw)
+  const beforeJson = cached?.raw === beforeRaw ? cached.json : null
   const after = toMap(collection, afterRaw)
+  const afterJson = new Map()
   const ops = []
   for (const [id, record] of after) {
     const old = before.get(id)
+    const json = recordJson(collection, record)
+    afterJson.set(id, json)
+    const changed = !old || (beforeJson?.get(id) ?? recordJson(collection, old)) !== json
     if (collection.stock) {
-      if (!old || JSON.stringify(withoutStock(old)) !== JSON.stringify(withoutStock(record))) ops.push({ type: 'put', collection: collection.name, id })
+      if (changed) ops.push({ type: 'put', collection: collection.name, id })
       const locations = new Set([...Object.keys(old?.stock ?? {}), ...Object.keys(record?.stock ?? {})])
       for (const locationId of locations) {
         const delta = round3(Number(record?.stock?.[locationId] ?? 0) - Number(old?.stock?.[locationId] ?? 0))
         if (delta !== 0 && record.networkId) ops.push({ type: 'stock', networkId: record.networkId, productId: id, locationId, delta })
       }
-    } else if (!old || JSON.stringify(old) !== JSON.stringify(record)) {
+    } else if (changed) {
       ops.push({ type: 'put', collection: collection.name, id })
     }
   }
   for (const id of before.keys()) if (!after.has(id)) ops.push({ type: 'delete', collection: collection.name, id })
+  lastWritten.set(collection.name, { raw: afterRaw, map: after, json: afterJson })
   enqueue(user.id, ops)
 }
 
@@ -287,7 +302,8 @@ export function getDoneSnapshot() {
 export function getSyncSnapshot() {
   if (!statusSnapshot) {
     const user = getAuthSnapshot().currentUser
-    const pending = user ? readOutbox().filter((o) => o.userId === user.id).length : 0
+    // з уже розібраної черги (getQueueSnapshot розбирає лише коли черга змінилась)
+    const pending = getQueueSnapshot().length
     statusSnapshot = { ...status, pending, signedIn: Boolean(user) }
   }
   return statusSnapshot
@@ -312,10 +328,14 @@ export function subscribeSync(listener) {
 
 /* ---------- відправлення черги ---------- */
 
-/** Дані запису для відправлення (беремо зараз, найсвіжіші). null — запису вже немає. */
-function currentData(collectionName, id) {
+/**
+ * Дані запису для відправлення (беремо зараз, найсвіжіші). null — запису вже немає.
+ * maps — розібрані колекції на одну партію: колекцію розбираємо раз, а не на кожну дію (імпорт 1000 товарів — 1000 розборів).
+ */
+function currentData(collectionName, id, maps) {
   const collection = BY_NAME.get(collectionName)
-  const record = toMap(collection, rawGet(collection.key)).get(id)
+  if (!maps.has(collectionName)) maps.set(collectionName, toMap(collection, rawGet(collection.key)))
+  const record = maps.get(collectionName).get(id)
   if (!record) return null
   return collection.stock ? withoutStock(record) : record
 }
@@ -330,10 +350,11 @@ async function pushFor(userId, token) {
     // партія до ~8 МБ (фото в записах)
     const batch = []
     let bytes = 0
+    const maps = new Map()
     for (const o of mine) {
       let wire
       if (o.type === 'put') {
-        const data = currentData(o.collection, o.id)
+        const data = currentData(o.collection, o.id, maps)
         wire = data ? { opId: o.opId, type: 'put', collection: o.collection, id: o.id, data } : { opId: o.opId, type: 'delete', collection: o.collection, id: o.id }
       } else if (o.type === 'delete') {
         wire = { opId: o.opId, type: 'delete', collection: o.collection, id: o.id }

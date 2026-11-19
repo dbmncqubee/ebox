@@ -193,9 +193,12 @@ export function SalePage() {
   // знижка покупця (його номер у кошику): сама на всі позиції, понад правила магазину (lib/discounts customerPart)
   const cartBuyer = can(network, store.id, 'customersView') ? findCustomer(customers, network.id, phoneDigits(customerDraft?.phone)) : null
   const buyerPct = customerDiscountOf(cartBuyer)
+  // товар за id і кількість у кошику — один прохід, а не пошук по всьому каталогу на кожну позицію й кожен рядок списку
+  const productById = new Map(products.map((p) => [p.id, p]))
+  const cartQty = new Map(cart.map((l) => [l.productId, l.quantity]))
   const rawLines = cart
     .map((line) => {
-      const product = products.find((p) => p.id === line.productId)
+      const product = productById.get(line.productId)
       if (!product) return null
       const price = priceUah(product)
       const limit = lineCap({ network, product, price: price ?? 0, quantity: line.quantity, cost: costUah(product), memberLimit, groups })
@@ -226,10 +229,10 @@ export function SalePage() {
   const discountLine = discountFor && discountFor !== 'receipt' ? lines.find((l) => l.product.id === discountFor) : null
 
   // У кошику — не більше, ніж є в цьому магазині
-  const available = (productId) => stockAt(products.find((p) => p.id === productId), store.id)
+  const available = (productId) => stockAt(productById.get(productId), store.id)
   const add = (productId) => {
     if (!selling) return
-    const have = cart.find((l) => l.productId === productId)?.quantity ?? 0
+    const have = cartQty.get(productId) ?? 0
     if (have + 1 > available(productId)) return
     setCart((prev) =>
       prev.some((l) => l.productId === productId)
@@ -248,7 +251,7 @@ export function SalePage() {
           )
     )
 
-  const inCart = (id) => cart.find((l) => l.productId === id)?.quantity ?? 0
+  const inCart = (id) => cartQty.get(id) ?? 0
 
   /**
    * Сканер штрихкодів (або Enter у пошуку): точний збіг артикулу чи коду — товар у кошик, пошук

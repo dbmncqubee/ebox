@@ -62,6 +62,9 @@ CREATE INDEX IF NOT EXISTS records_seq ON records(seq);
 -- каса: зміни каси (наскрізна нумерація чеків) і чеки мережі (повернення з будь-якого магазину) — без перебору всіх записів
 CREATE INDEX IF NOT EXISTS records_registrar ON records (collection, (data->>'registrarId'));
 CREATE INDEX IF NOT EXISTS records_network ON records (collection, (data->>'networkId'));
+-- мережі людини (власник / учасник) — на кожній синхронізації, «живому» каналі, журналі й запитах працівників
+CREATE INDEX IF NOT EXISTS records_net_owner ON records ((data->>'ownerId')) WHERE collection = 'networks';
+CREATE INDEX IF NOT EXISTS records_net_members ON records USING gin ((data->'memberIds')) WHERE collection = 'networks';
 
 CREATE TABLE IF NOT EXISTS stock (
   product_id  text NOT NULL,

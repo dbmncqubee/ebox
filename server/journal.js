@@ -414,9 +414,10 @@ export async function unreadJournal({ user }, url) {
   const nets = [...(await journalNetworks(user.id)).keys()]
   if (!nets.length) return { count: 0, last: 0, allowed: false }
   const after = Math.max(0, Number(url.searchParams.get('after')) || 0)
+  // лічимо лише нове (id > after — за індексом journal_network), а не весь журнал мережі; найновіший id — окремо (з індексу)
   const { rows } = await pool.query(
-    `SELECT count(*) FILTER (WHERE important AND id > $2 AND user_id IS DISTINCT FROM $3)::int AS count, COALESCE(max(id), 0)::bigint AS last
-     FROM journal WHERE network_id = ANY($1)`,
+    `SELECT (SELECT count(*) FROM journal WHERE network_id = ANY($1) AND id > $2 AND important AND user_id IS DISTINCT FROM $3)::int AS count,
+            (SELECT COALESCE(max(id), 0) FROM journal WHERE network_id = ANY($1))::bigint AS last`,
     [nets, after, user.id]
   )
   // найновіший важливий (не свій) — для спливного повідомлення «Нове в журналі»

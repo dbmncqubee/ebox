@@ -44,9 +44,19 @@ export function useNotifications() {
   const docs = useStockDocs()
   const update = useSyncExternalStore(subscribeUpdate, getUpdateState, getUpdateState)
   const requests = useAccessRequests()
-  return useMemo(() => {
-    const list = buildNotifications(networks, docs)
-    const extra = [updateNotification(update), ...requests.map(requestNotification)].filter(Boolean)
-    return [...extra, ...list]
-  }, [networks, docs, update, requests])
+  return useMemo(() => notificationsOf(networks, docs, update, requests), [networks, docs, update, requests])
+}
+
+/**
+ * Список будуємо ОДИН раз на ті самі дані: хук стоїть у кількох місцях панелі (лічильники, «Сповіщення»),
+ * раніше кожне перебирало всі мережі й документи саме.
+ */
+let memo = null
+function notificationsOf(networks, docs, update, requests) {
+  if (memo && memo.networks === networks && memo.docs === docs && memo.update === update && memo.requests === requests) return memo.result
+  const list = buildNotifications(networks, docs)
+  const extra = [updateNotification(update), ...requests.map(requestNotification)].filter(Boolean)
+  const result = [...extra, ...list]
+  memo = { networks, docs, update, requests, result }
+  return result
 }

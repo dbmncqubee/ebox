@@ -165,7 +165,6 @@ export function StockPage({ kind = 'stores' }) {
   const canWork = (d) => editorOf(d) === store.id && rule(ruleFor(d))
   const selected = listed.find((d) => d.id === selectedId && d.status !== 'draft' && !canWork(d))
   const others = networkLocationsBrief(network.id, store.id)
-  const [cancelling, setCancelling] = [cancelOpen, setCancelOpen]
 
   const create = (type, extra) => {
     setError('')
@@ -207,7 +206,7 @@ export function StockPage({ kind = 'stores' }) {
               <div className="flex justify-end gap-2">
                 {/* надісланий запит — його можна скасувати, поки не відправили */}
                 {selected.type === 'transfer' && selected.status === 'requested' && transferSide(selected, store.id) === 'in' && rule('transferRequest') && (
-                  <PanelIconButton label="Скасувати запит" icon={X} aria-haspopup="dialog" onClick={() => setCancelling(true)} />
+                  <PanelIconButton label="Скасувати запит" icon={X} aria-haspopup="dialog" onClick={() => setCancelOpen(true)} />
                 )}
                 <PanelIconButton label="Друкувати" icon={Printer} variant="default" busy={printing} onClick={print} />
               </div>
@@ -305,8 +304,8 @@ export function StockPage({ kind = 'stores' }) {
       </p>
 
       <ConfirmDialog
-        open={cancelling}
-        onOpenChange={setCancelling}
+        open={cancelOpen}
+        onOpenChange={setCancelOpen}
         title={selected ? `Скасувати запит у «${selected.fromName}»?` : ''}
         description="Запит зникне в обох точках. Залишки не змінювались."
         confirmLabel="Скасувати запит"

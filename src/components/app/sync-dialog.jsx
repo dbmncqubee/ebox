@@ -111,12 +111,17 @@ function describe(op, { byId, places }) {
 
 export function SyncDialog() {
   const open = useSyncExternalStore(subscribe, () => isOpen)
+  const [tab, setTab] = useState('queue') // вкладка пам’ятається між відкриттями
+  // закрите вікно нічого не читає й не підписується на чергу (черга й виконане розбираються лише відкритим)
+  if (!open) return <Dialog open={false} onOpenChange={setOpen} />
+  return <OpenSyncDialog tab={tab} setTab={setTab} />
+}
+
+function OpenSyncDialog({ tab, setTab }) {
+  const open = true
   const sync = useSyncExternalStore(subscribeSync, getSyncSnapshot, getSyncSnapshot)
   const queue = useSyncExternalStore(subscribeSync, getQueueSnapshot, getQueueSnapshot)
   const done = useSyncExternalStore(subscribeSync, getDoneSnapshot, getDoneSnapshot)
-  const [tab, setTab] = useState('queue')
-  // назви з даних пристрою читаємо лише відкритим вікном (закрите нічого не будує)
-  if (!open) return <Dialog open={false} onOpenChange={setOpen} />
   const data = readData()
 
   const StatusIcon = sync.syncing ? RefreshCw : sync.online ? Cloud : CloudOff

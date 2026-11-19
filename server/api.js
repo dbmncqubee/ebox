@@ -20,6 +20,7 @@ import { publicReceiptById } from './ereceipt.js'
 import { fetchPhoto, readRaw, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
 
 const MAX_BODY = 30 * 1024 * 1024 // старі фото товарів у записах (data-URL), поки пристрої не перевели їх у файли
+const SMALL_BODY = 256 * 1024 // запити без входу: реєстрація, вхід, запрошення, звіти про помилки
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -47,13 +48,14 @@ export function startApi() {
     })
 }
 
-function readBody(req) {
+/** Тіло запиту JSON; limit — найбільший розмір (без входу — малий, щоб чужі не вантажили сервер мегабайтами). */
+function readBody(req, limit = MAX_BODY) {
   return new Promise((resolve, reject) => {
     let size = 0
     const chunks = []
     req.on('data', (chunk) => {
       size += chunk.length
-      if (size > MAX_BODY) {
+      if (size > limit) {
         reject(new ApiError(413, 'Забагато даних за раз'))
         req.destroy()
         return
@@ -95,8 +97,8 @@ export async function handleApi(req, res, url) {
     await ready
     const route = `${req.method} ${url.pathname}`
     // без входу
-    if (route === 'POST /api/auth/register') return send(res, 200, await auth.register(await readBody(req), clientIp(req))), true
-    if (route === 'POST /api/auth/login') return send(res, 200, await auth.login(await readBody(req), clientIp(req))), true
+    if (route === 'POST /api/auth/register') return send(res, 200, await auth.register(await readBody(req, SMALL_BODY), clientIp(req))), true
+    if (route === 'POST /api/auth/login') return send(res, 200, await auth.login(await readBody(req, SMALL_BODY), clientIp(req))), true
     if (route === 'GET /api/health') return send(res, 200, { ok: true }), true
     // електронний чек для покупця — без входу, за секретним publicId (server/ereceipt.js)
     if (req.method === 'GET' && url.pathname.startsWith('/api/public/receipt/')) return send(res, 200, await publicReceiptById(decodeURIComponent(url.pathname.slice('/api/public/receipt/'.length)))), true
@@ -104,15 +106,15 @@ export async function handleApi(req, res, url) {
     if (req.method === 'GET' && url.pathname.startsWith('/api/photos/')) return await sendPhoto(res, url.pathname.slice('/api/photos/'.length), CORS), true
     // працівник за одноразовим посиланням (без входу): хто запрошує → задати пароль і увійти
     if (route === 'GET /api/staff/invite') return send(res, 200, await staff.inviteInfo(url.searchParams.get('token'))), true
-    if (route === 'POST /api/staff/accept') return send(res, 200, await staff.acceptInvite(await readBody(req))), true
+    if (route === 'POST /api/staff/accept') return send(res, 200, await staff.acceptInvite(await readBody(req, SMALL_BODY))), true
 
     // звіти про помилки з пристроїв — і до входу (вхід, якщо є, додаємо до звіту)
     if (route === 'POST /api/client-errors') {
-      const body = await readBody(req)
+      const body = await readBody(req, SMALL_BODY)
       const maybe = req.headers.authorization ? await auth.authenticate(req).catch(() => null) : null
       return send(res, 200, await reportClientError(req, body, maybe)), true
     }
-    if (route === 'POST /api/client-errors/csp') return send(res, 200, await reportCsp(req, await readBody(req))), true
+    if (route === 'POST /api/client-errors/csp') return send(res, 200, await reportCsp(req, await readBody(req, SMALL_BODY))), true
 
     const who = await auth.authenticate(req)
     // працівник поза робочим часом / призупинений — ЛИШЕ ПЕРЕГЛЯД: читати (GET) можна, вийти можна, решта — помилка;
