@@ -61,7 +61,7 @@ const ROUND =
   'bg-control flex size-10 shrink-0 items-center justify-center rounded-lg outline-none transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:size-11 dark:hover:brightness-125 [&_svg]:size-4'
 /** «Закрити» (×) — без тла, як усі хрестики вікон: сірий → світлий при наведенні. */
 const CLOSE =
-  'flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11 [&_svg]:size-4'
+  'flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-control hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11 [&_svg]:size-4'
 /** День календаря. */
 const CELL =
   'flex items-center justify-center rounded-lg text-sm font-medium tabular-nums outline-none transition-[filter,background-color] hover:bg-control focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35'

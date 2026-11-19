@@ -146,15 +146,15 @@ function DialogContent({
   )
 }
 
-/** EBox: кнопка «Закрити» (×) 40×40px, без тла (quiet): сіра → світліша при наведенні — без спливної підказки (вона лишала тонку полоску у вікні при відведенні курсора). */
+/** EBox: кнопка «Закрити» (×) 40×40px: у спокої без тла, сіра; при наведенні — тло поля (bg-control) і світлий значок (рішення власника 2026-11-19) — без спливної підказки (вона лишала тонку полоску у вікні при відведенні курсора). */
 function DialogCloseIcon({ className }) {
   return (
     <DialogPrimitive.Close data-slot="dialog-close" asChild>
       <Button
         type="button"
-        variant="quiet"
+        variant="bare"
         size="icon"
-        className={className}
+        className={cn("text-muted-foreground hover:text-foreground", className)}
         aria-label="Закрити"
       >
         <XIcon aria-hidden="true" />

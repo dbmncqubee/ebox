@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * Кількість «− N +» — ОДНА «пігулка» 40px без рамки (тло на тон світліше за блок): − ліворуч, число по центру,
- * + праворуч, кнопки круглі; одиниця («шт», «кг») — ЗА полем праворуч, 8px. На сенсорних екранах — 44px.
+ * + праворуч; при наведенні − / + світлішають тлом, як усі кнопки; одиниця («шт», «кг») — ЗА полем праворуч, 8px. На сенсорних екранах — 44px.
  * label — назва товару (для диктора: «Менше «…»», «Більше «…»»).
  * Число можна вводити (input: { value, onChange, onBlur, 'aria-label' }) або лише показувати (text).
  */
@@ -15,7 +15,7 @@ export function QuantityStepper({ label, text, input, unit, onDec, onInc, decDis
       <div className="flex h-10 w-32 items-stretch overflow-hidden rounded-lg bg-control focus-within:ring-2 focus-within:ring-ring pointer-coarse:h-11 pointer-coarse:w-36">
         <Button
           type="button"
-          variant="bare"
+          variant="secondary"
           size="icon"
           className="h-full shrink-0 rounded-none pointer-coarse:w-11"
           aria-label={`Менше «${label}»`}
@@ -38,7 +38,7 @@ export function QuantityStepper({ label, text, input, unit, onDec, onInc, decDis
         )}
         <Button
           type="button"
-          variant="bare"
+          variant="secondary"
           size="icon"
           className="h-full shrink-0 rounded-none pointer-coarse:w-11"
           aria-label={`Більше «${label}»`}
