@@ -142,7 +142,7 @@ function PrinterSection({ title, printers, printer, onPrinter, onTest }) {
         {title}
       </h3>
       <ListBox>
-        <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 p-2">
           <RowIcon icon={Printer} />
           <Label htmlFor={`${id}-printer`} className="min-w-0 flex-1 text-sm font-medium">
             Принтер
@@ -162,7 +162,7 @@ function PrinterSection({ title, printers, printer, onPrinter, onTest }) {
             </SelectContent>
           </Select>
         </div>
-        <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 p-2">
           <RowIcon icon={FlaskConical} />
           <span className="min-w-0 flex-1 text-sm font-medium">Пробний друк</span>
           <Button type="button" variant="secondary" className="max-sm:w-full" onClick={onTest}>

@@ -65,7 +65,7 @@ function FullReceipt({ doc, place }) {
   const tape = tapeWidth(place) * PX_PER_MM
   const zoom = width > 0 ? Math.max(1, Math.min(MAX_ZOOM, (width - 32) / tape)) : 1
   return (
-    <div ref={ref} className="min-h-0 flex-1 overflow-y-auto bg-muted px-4 py-6">
+    <div ref={ref} className="min-h-0 flex-1 overflow-y-auto bg-muted p-2">
       {width > 0 && (
         <div className="flex justify-center" style={{ zoom }}>
           <ReceiptPaper doc={doc} place={place} plain />

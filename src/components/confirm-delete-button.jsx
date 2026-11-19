@@ -180,7 +180,7 @@ export function ConfirmDeleteButton({
                   setError('')
                 }}
                 className={cn(
-                  'flex items-start gap-2 surface rounded-2xl p-4 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+                  'flex items-start gap-2 surface rounded-2xl p-2 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
                   mode === option.value && (option.value === 'delete' ? 'border-destructive bg-destructive/5' : 'border-primary bg-primary/5')
                 )}
               >

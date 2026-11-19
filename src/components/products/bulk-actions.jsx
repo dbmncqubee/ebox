@@ -25,7 +25,7 @@ export function BulkBar({ network, store, ids, rules, onPrint, onClear }) {
   const [open, setOpen] = useState(null) // 'group' | 'price' | 'delete'
   const count = ids.length
   return (
-    <div role="region" aria-label="Дії з вибраними товарами" className="surface flex flex-wrap items-center gap-2 rounded-2xl py-2 pr-2 pl-4">
+    <div role="region" aria-label="Дії з вибраними товарами" className="surface flex flex-wrap items-center gap-2 rounded-2xl p-2">
       <span className="mr-auto text-sm font-medium tabular-nums">Вибрано {plural(count, PRODUCT_FORMS)}</span>
       {rules.edit && (
         <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setOpen('group')}>

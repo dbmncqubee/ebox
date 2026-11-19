@@ -154,7 +154,7 @@ function Totals({ totals }) {
   return (
     <ListBox as="ul" aria-label="Підсумок виписки">
       {rows.map((r) => (
-        <li key={r.label} className={cn('flex items-center justify-between gap-2 py-3 pr-4 text-sm', r.sub ? 'pl-8 text-muted-foreground' : 'pl-4')}>
+        <li key={r.label} className={cn('flex items-center justify-between gap-2 py-2 pr-2 text-sm', r.sub ? 'pl-8 text-muted-foreground' : 'pl-4')}>
           <span className={cn('min-w-0', r.strong && 'font-medium')}>{r.label}</span>
           <span className={cn('tabular-nums', r.strong && 'font-medium', r.tone)}>{money(r.value ?? 0)}</span>
         </li>

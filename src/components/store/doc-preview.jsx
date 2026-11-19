@@ -64,7 +64,7 @@ export function DocPreview({ html, title, actions }) {
         type="button"
         onClick={() => setFull(true)}
         aria-label={`Відкрити «${title}» на весь екран`}
-        className="flex shrink-0 cursor-pointer justify-center rounded-2xl bg-control p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex shrink-0 cursor-pointer justify-center rounded-2xl bg-control p-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {width > 32 && <Page html={html} title={title} width={width - 32} />}
       </button>
@@ -81,7 +81,7 @@ function FullPage({ html, title }) {
   const ref = useRef(null)
   const width = useWidth(ref)
   return (
-    <div ref={ref} className="min-h-0 flex-1 overflow-y-auto bg-muted p-4">
+    <div ref={ref} className="min-h-0 flex-1 overflow-y-auto bg-muted p-2">
       {width > 32 && (
         <div className="flex justify-center">
           <Page html={html} title={title} width={Math.min(width - 32, A4_PX * MAX_SCALE)} />

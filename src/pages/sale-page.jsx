@@ -708,7 +708,7 @@ function SaleTiles({ products, total, store, priceUah, inCart, onAdd, canAdd = t
               disabled={full}
               aria-label={`Додати «${product.name}» у кошик`}
               onClick={() => onAdd(product.id)}
-              className="group surface flex min-h-18 w-full items-center gap-3 rounded-2xl py-2 pr-3 pl-4 text-left outline-none transition-[filter] focus-visible:ring-2 focus-visible:ring-ring active:brightness-110 disabled:active:brightness-100"
+              className="group surface flex min-h-18 w-full items-center gap-2 rounded-2xl p-2 text-left outline-none transition-[filter] focus-visible:ring-2 focus-visible:ring-ring active:brightness-110 disabled:active:brightness-100"
             >
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className={cn('truncate text-base font-medium', here === 0 && 'text-muted-foreground')}>{product.name}</span>
@@ -815,7 +815,7 @@ function CartLines({ lines, currencies, storeId, onQuantity, canRemove = true, c
   return (
     <ul className="flex flex-col gap-2" aria-label="Товари в кошику">
       {lines.map(({ product, quantity, price, gross, discount, cap, blocked, entry }) => (
-        <li key={product.id} className="surface flex flex-col gap-2 rounded-card p-3">
+        <li key={product.id} className="surface flex flex-col gap-2 rounded-card p-2">
           <div className="flex items-start gap-2">
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="text-sm font-medium break-words">{product.name}</span>

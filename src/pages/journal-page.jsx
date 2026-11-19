@@ -264,7 +264,7 @@ export function JournalPage() {
         </div>
       )}
       {status !== 'error' && (more || error) && (
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-2">
           {more && (
             <Button variant="secondary" disabled={status === 'more'} onClick={() => load(entries[entries.length - 1]?.id)}>
               {status === 'more' && <Loader2 className="animate-spin" aria-hidden="true" />}

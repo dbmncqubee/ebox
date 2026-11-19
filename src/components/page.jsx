@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
  * блоки страницы через 24px (gap-4).
  */
 export function Page({ className, children }) {
-  return <div className={cn('flex w-full max-w-3xl flex-col gap-4', className)}>{children}</div>
+  return <div className={cn('flex w-full max-w-3xl flex-col gap-2', className)}>{children}</div>
 }
 
 /**
@@ -17,7 +17,7 @@ export function Page({ className, children }) {
 export function PageHeader({ title, description, actions, showTitle = false }) {
   if (!showTitle && !actions) return <h1 className="sr-only">{title}</h1>
   return (
-    <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+    <header className="flex flex-wrap items-end justify-between gap-x-2 gap-y-2">
       {showTitle ? (
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="text-total leading-[1.15] break-words">{title}</h1>

@@ -295,7 +295,7 @@ function LocationPanel({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="surface flex min-h-14 items-center gap-2 rounded-2xl px-4 py-2">
+      <div className="surface flex min-h-14 items-center gap-2 rounded-2xl p-2">
         <IconBox>
           <Icon className="size-4" aria-hidden="true" />
         </IconBox>
@@ -545,7 +545,7 @@ function RuleGroup({ title, rules, values = {}, onChange, defaultOpen = false })
   }
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col divide-y overflow-hidden surface rounded-2xl">
-      <div className="flex min-h-12 items-center gap-2 py-1 pr-4 pl-1">
+      <div className="flex min-h-12 items-center gap-2 py-1 pr-2 pl-1">
         <Button
           type="button"
           variant="bare"
@@ -581,7 +581,7 @@ function RuleGroup({ title, rules, values = {}, onChange, defaultOpen = false })
             const ruleId = `${id}-${rule.key}`
             const on = Boolean(values[rule.key])
             return (
-              <li key={rule.key} className="flex flex-col gap-2 px-4 py-2">
+              <li key={rule.key} className="flex flex-col gap-2 p-2">
                 <div className="flex min-h-10 items-center justify-between gap-2">
                   <Label htmlFor={ruleId} className="min-w-0 cursor-pointer font-normal">
                     {rule.label}

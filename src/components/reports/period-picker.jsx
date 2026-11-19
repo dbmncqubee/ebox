@@ -352,7 +352,7 @@ function CustomRange({ from, to, today, onChange }) {
   return (
     <Popover open={!phone && active !== null} onOpenChange={(next) => !next && setActive(null)}>
       <PopoverAnchor asChild>
-        <div ref={rowRef} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <div ref={rowRef} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2">
           {ENDS.map(({ key, label }) => (
             <div key={key} className="flex items-center gap-2">
               <label htmlFor={`${id}-${key}`} className="text-small font-medium text-muted-foreground">
@@ -395,7 +395,7 @@ function CustomRange({ from, to, today, onChange }) {
         onCloseAutoFocus={(event) => event.preventDefault()}
         onInteractOutside={(event) => rowRef.current?.contains(event.target) && event.preventDefault()}
         // кнопки календаря в кутах — за 8px від краю: кут 20 = кнопка 12 + 8 (спільний центр)
-        className="flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-4 p-2"
+        className="flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2 p-2"
       >
         {calendar}
       </PopoverContent>
@@ -410,7 +410,7 @@ function CustomRange({ from, to, today, onChange }) {
             className="surface-host max-h-[calc(100dvh-3rem-env(safe-area-inset-top))] gap-2 overflow-y-auto rounded-t-window bg-surface px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
           >
             <span aria-hidden="true" className="mx-auto h-1 w-10 shrink-0 rounded-full bg-raised" />
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 flex-col gap-1">
                 <SheetTitle className="text-lg font-semibold">{ENDS.find((e) => e.key === (active ?? lastKey)).title}</SheetTitle>
                 <span className="text-small text-muted-foreground tabular-nums">

@@ -318,11 +318,11 @@ function CustomerDetails({ customer, networks }) {
   return (
     <>
       <div className="grid grid-cols-2 gap-2">
-        <div className="surface flex flex-col gap-1.5 rounded-2xl p-4">
+        <div className="surface flex flex-col gap-1.5 rounded-2xl p-2">
           <span className="text-xs text-muted-foreground">Бонуси</span>
           <span className="text-2xl font-semibold tabular-nums">{formatBonus(customer.bonus)}</span>
         </div>
-        <div className="surface flex flex-col gap-1.5 rounded-2xl p-4">
+        <div className="surface flex flex-col gap-1.5 rounded-2xl p-2">
           <span className="text-xs text-muted-foreground">Покупок</span>
           <span className="text-2xl font-semibold tabular-nums">{stats.count}</span>
         </div>
@@ -354,7 +354,7 @@ function CustomerDetails({ customer, networks }) {
           <h3 className="text-sm font-medium">Покупки</h3>
           <ListBox as="ul">
             {stats.receipts.slice(0, PURCHASES_SHOWN).map((r) => (
-              <li key={r.id} className="flex min-h-10 items-center justify-between gap-2 px-4 py-2">
+              <li key={r.id} className="flex min-h-10 items-center justify-between gap-2 p-2">
                 <span className="flex min-w-0 flex-col gap-1">
                   <span className="truncate text-sm">
                     {r.sale ? 'Чек' : 'Повернення'} №{r.number} · {storeName(r.storeId)}

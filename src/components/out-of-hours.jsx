@@ -70,7 +70,7 @@ export function OutOfHours() {
     <div
       role="status"
       aria-live="polite"
-      className="surface fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-2xl py-2 pr-2 pl-4 shadow-lg"
+      className="surface fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-2xl p-2 shadow-lg"
     >
       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <p className="min-w-0 text-sm">

@@ -51,7 +51,7 @@ export function LinkedLocationsTab({ network, kind, item }) {
           {others.map((other) => {
             const id = `link-${item.id}-${other.id}`
             return (
-              <li key={other.id} className="flex items-center gap-2 px-4 py-3">
+              <li key={other.id} className="flex items-center gap-2 p-2">
                 <IconBox>
                   <Icon className="size-4" aria-hidden="true" />
                 </IconBox>

@@ -57,8 +57,8 @@ export function NetworkPage() {
     <Page className="max-w-none">
       <PageHeader title={network.name} />
 
-      {/* Розділ → розділ 32px (gap-4) */}
-      <div className="flex flex-col gap-4">
+      {/* Розділ → розділ 32px (gap-2) */}
+      <div className="flex flex-col gap-2">
         {/* як «Налаштування магазину» на сторінці точки: спільне для всіх точок мережі */}
         {canOpenNetworkSettings(network) && (
           <div className="flex justify-end">

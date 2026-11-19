@@ -304,7 +304,7 @@ function PlaceLink({ place, pathname, notes, onNavigate }) {
           : undefined
       }
       className={cn(
-        'flex min-h-10 w-full items-center gap-3 rounded-lg px-2 py-1 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+        'flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-1 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
         canSettings && 'pr-10',
         active ? 'bg-raised' : 'hover:bg-raised/60'
       )}
@@ -391,7 +391,7 @@ function LivePlaceRow({ to, level, kind, name, count = 0, open, active, settings
             : undefined
         }
         className={cn(
-          'flex h-10 w-full items-center gap-3 rounded-lg pl-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+          'flex h-10 w-full items-center gap-2 rounded-lg pl-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
           gear && count > 0 ? 'pr-19' : 'pr-10',
           active ? 'bg-raised' : open ? 'bg-raised/55 hover:bg-raised/75' : 'hover:bg-raised/60'
         )}

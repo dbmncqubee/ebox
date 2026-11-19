@@ -930,7 +930,7 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
           value={t.rotation}
           onChange={(rotation) => onChange({ ...t, rotation })}
         />
-        <p className="flex items-center gap-2 rounded-lg bg-control px-4 py-3 text-sm">
+        <p className="flex items-center gap-2 rounded-lg bg-control p-2 text-sm">
           <Printer className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span>
             Принтер отримає сторінку{' '}

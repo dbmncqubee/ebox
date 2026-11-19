@@ -36,12 +36,12 @@ export function IconBox({ icon: Icon, tone = 'default', size = 'md', className, 
 }
 
 /**
- * Блок сторінки / вікна: тло surface, 16px заокруглення, поле 16px, усередині — 16px між частинами.
+ * Блок сторінки / вікна: тло surface, 16px заокруглення, поле 8px (як між кнопками — рішення власника 2026-11-19), усередині — 8px між частинами.
  * title — назва блоку (h3, 14px), actions — праворуч від назви (кнопки, примітка).
  */
 export function Block({ title, actions, as: Tag = 'section', className, children, ...props }) {
   return (
-    <Tag aria-label={Tag === 'section' && typeof title === 'string' ? title : undefined} className={cn('surface flex min-w-0 flex-col gap-2 rounded-2xl p-4', className)} {...props}>
+    <Tag aria-label={Tag === 'section' && typeof title === 'string' ? title : undefined} className={cn('surface flex min-w-0 flex-col gap-2 rounded-2xl p-2', className)} {...props}>
       {(title || actions) && (
         <div className="flex min-h-5 flex-wrap items-center justify-between gap-x-2 gap-y-2">
           {title && <h3 className="text-sm font-medium">{title}</h3>}
@@ -63,10 +63,10 @@ export function ListBox({ as: Tag = 'div', className, children, ...props }) {
 }
 
 /**
- * Рядок списку: 16px з боків, 12px зверху й знизу, частини через 16px; щонайменше 64px (значок 40px + поля).
+ * Рядок списку: 8px з усіх боків і між частинами (рішення власника 2026-11-19); щонайменше 56px (значок 40px + поля).
  * icon / iconTone — квадрат ліворуч; title + description — назва (14px) і опис під нею (12px сірий);
  * end — праворуч (перемикач, сума, «⋯», ›). onClick / href через as — рядок натискається весь.
- * children — те, що під рядком (поле, що відкривається перемикачем) — з відступом 16px.
+ * children — те, що під рядком (поле, що відкривається перемикачем) — з відступом 8px.
  */
 export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'div', className, children, ...props }) {
   const interactive = Tag === 'button' || Tag === 'a' || props.onClick
@@ -74,7 +74,7 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
     <Tag
       {...(Tag === 'button' ? { type: 'button' } : {})}
       className={cn(
-        'flex w-full flex-col gap-2 px-4 py-3 text-left',
+        'flex w-full flex-col gap-2 p-2 text-left',
         interactive && 'outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         className
       )}
@@ -95,11 +95,11 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
 
 /**
  * Рядок «назва → перемикач» (налаштування): рядок 40px, натискається назва; description — сірий опис під назвою;
- * children — що відкривається під рядком, коли увімкнено (поле, сегменти) — через 16px.
+ * children — що відкривається під рядком, коли увімкнено (поле, сегменти) — через 8px.
  */
 export function SwitchRow({ id, label, description, checked, onChange, disabled, icon, iconTone, children }) {
   return (
-    <div className="flex flex-col gap-2 px-4 py-3">
+    <div className="flex flex-col gap-2 p-2">
       <div className="flex min-h-10 items-center gap-2">
         {icon && <IconBox icon={icon} tone={iconTone} />}
         <span className="flex min-w-0 flex-1 flex-col gap-1">

@@ -94,7 +94,7 @@ function PeopleSection({ title, children }) {
 function PersonRow({ person, badge, badgeVariant = 'secondary', action, extra = null }) {
   if (!person) return null
   return (
-    <li className="flex items-center gap-2 py-3">
+    <li className="flex items-center gap-2 py-2">
       <UserAvatar user={person} />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <span className="truncate text-sm font-medium">{formatShortName(person)}</span>

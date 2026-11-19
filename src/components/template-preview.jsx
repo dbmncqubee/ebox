@@ -102,7 +102,7 @@ export function TemplatePreview({ template, what, doneText, open, onOpenChange }
           <h3 className="text-sm font-medium">Що писати в стовпцях</h3>
           <ListBox as="ul">
             {columns.map((c, i) => (
-              <li key={c.header} className="flex min-h-16 items-center gap-2 px-4 py-3">
+              <li key={c.header} className="flex min-h-14 items-center gap-2 p-2">
                 <IconBox className="text-sm font-medium">{columnLetter(i)}</IconBox>
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="text-sm font-medium">

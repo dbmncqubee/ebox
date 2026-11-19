@@ -335,7 +335,7 @@ function BlocksTab({ layout, openId, onToggle, onMove, onRemove, onAdd, onUpdate
               data-card={block.id}
               className={cn('surface rounded-2xl transition-colors', openId === block.id && 'border-ring ring-[3px] ring-ring/20')}
             >
-              <div className="flex min-h-14 items-center gap-2 py-2 pr-2 pl-4">
+              <div className="flex min-h-14 items-center gap-2 p-2">
                 <button
                   type="button"
                   aria-expanded={spec.settings ? Boolean(expanded) : undefined}

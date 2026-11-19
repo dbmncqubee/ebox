@@ -133,8 +133,8 @@ export function NetworksPage() {
     <Page className="max-w-none">
       <PageHeader title={title} />
 
-      {/* Розділ → розділ 32px (gap-8): сторінка легша, розділи видно одразу */}
-      <div className="flex flex-col gap-8">
+      {/* Розділ → розділ 32px (gap-2): сторінка легша, розділи видно одразу */}
+      <div className="flex flex-col gap-2">
         {!staff && firstOwn && <SetupChecklist network={firstOwn} store={firstOwn.stores[0]} />}
         {/* «Сьогодні»: виручка кожного магазину і тривоги (рішення власника 2026-11-17: замість плиток «Звіти» й «Архів» —
             вони є в лівій панелі) */}
@@ -192,7 +192,7 @@ function FirstSteps({ staff, onCreateStore, onCreateWarehouse }) {
     { key: 'sale', title: 'Проведіть перший продаж', text: 'Зміна відкриється сама з першим чеком' },
   ]
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 py-8">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-2 py-8">
       <StepsBlock title="Почнімо" progress={`0 з ${steps.length}`} steps={steps} current="store" />
       <p className="text-sm text-muted-foreground">
         Потрібен окремий склад?{' '}

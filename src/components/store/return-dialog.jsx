@@ -183,7 +183,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
 
         {/* у магазині немає каси — рядок зміни «Немає каси» */}
         {!myShift && !deviceRegistrar && (
-          <div className="surface rounded-2xl px-4 py-3">
+          <div className="surface rounded-2xl p-2">
             <ShiftBar network={network} store={store} inline />
           </div>
         )}
@@ -216,7 +216,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
                         type="button"
                         disabled={full}
                         onClick={() => pick(id)}
-                        className="flex min-h-14 w-full items-center gap-2 px-4 py-2 text-left outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default disabled:text-muted-foreground disabled:hover:bg-transparent"
+                        className="flex min-h-14 w-full items-center gap-2 p-2 text-left outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default disabled:text-muted-foreground disabled:hover:bg-transparent"
                       >
                         <span className="flex min-w-0 flex-1 flex-col gap-1">
                           <span className="flex flex-wrap items-center gap-2">
@@ -262,7 +262,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
               onAll={returnAll}
             />
             {/* До повернення → виплата тим самим способом, що й оплата */}
-            <div className="surface flex flex-col gap-2 rounded-2xl px-4 py-3">
+            <div className="surface flex flex-col gap-2 rounded-2xl p-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm text-muted-foreground">До повернення</span>
                 <span className="text-total leading-none tabular-nums">{formatUah(total)}</span>
@@ -337,7 +337,7 @@ function ReturnLines({ receipt, returned, quantities, onQuantity, onAll }) {
           const quantity = quantities[index] ?? 0
           const back = returned[index] ?? 0
           return (
-            <li key={`${line.productId}-${index}`} className="flex flex-col gap-2 px-4 py-3">
+            <li key={`${line.productId}-${index}`} className="flex flex-col gap-2 p-2">
               <div className="flex min-w-0 flex-col gap-1">
                 <span className={cn('text-sm font-medium break-words', left === 0 && 'text-muted-foreground')}>
                   {line.name}

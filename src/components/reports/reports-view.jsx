@@ -475,9 +475,9 @@ export function ReportsView({ networks, canDeclare = false, title }) {
         Телефон і планшет — стовпчиком: список магазинів, кнопки (на телефоні порівну), далі вид періоду і стрічка;
         закріплені вгорі лише останні два (кожен своїм рядком: «пігулки» — від верху, стрічка — одразу під ними).
       */}
-      <div className="z-20 flex flex-col gap-3 max-lg:contents">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 max-lg:contents">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 max-lg:contents">
+      <div className="z-20 flex flex-col gap-2 max-lg:contents">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 max-lg:contents">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 max-lg:contents">
             {/* видимої назви сторінки немає (вона в лівій панелі) — лише для читачів екрана */}
             <h1 className="sr-only">{title}</h1>
             {allPlaces.length > 1 && (
@@ -542,8 +542,8 @@ export function ReportsView({ networks, canDeclare = false, title }) {
           title={doc?.title ?? ''}
           footer={
             doc && (
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex gap-2">
                   {canRemove && (
                     <ConfirmDeleteButton
                       iconOnly
@@ -555,7 +555,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
                     />
                   )}
                 </div>
-                <div className="flex gap-4">
+                <div className="flex gap-2">
                   {selected ? (
                     <>
                       {canSubmit && (
@@ -596,7 +596,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
       {/* «Усі бізнеси» у власника: плитки й графік — офіційні продажі всіх кас за Z-звітами ДПС, далі таблиця по касах */}
       {dpsView && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             <StatTile
               title="Виручка"
               value={money(dpsView.totals.net)}
@@ -638,14 +638,14 @@ export function ReportsView({ networks, canDeclare = false, title }) {
       ) : (
         <>
           {!fiscal && (
-            <p role="status" className="rounded-lg border border-amber-500/50 px-4 py-3 text-sm text-amber-600 dark:text-amber-400">
+            <p role="status" className="rounded-lg border border-amber-500/50 p-2 text-sm text-amber-600 dark:text-amber-400">
               {dpsView ? 'Нижче — каси EBox у тестовому режимі: тестові чеки, не для податкової звітності' : 'Каси в тестовому режимі — звіт за тестовими чеками, не для податкової звітності'}
             </p>
           )}
 
           {!dpsView && (
             <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
             <StatTile title="Виручка" value={money(t.net)} note={`готівка ${money(t.cash)} · картка ${money(t.card)}`} delta={change(t.net, prevReport?.totals.net)} />
             <StatTile
               title="Прибуток"
@@ -680,7 +680,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
             </>
           )}
 
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid gap-2 xl:grid-cols-2">
             <Card title={dpsView ? 'Оплата через EBox' : 'Оплата'}>
               <ShareRow icon={Banknote} label="Готівка" value={t.cash} total={t.cash + t.card} className="bg-primary" />
               <ShareRow icon={CreditCard} label="Картка" value={t.card} total={t.cash + t.card} className="bg-chart-2" />
@@ -688,7 +688,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
             <Card title={dpsView ? 'Каси EBox' : 'Каси'}>
               <ListBox as="ul">
                 {report.registrars.map((r) => (
-                  <li key={r.id} className="flex items-center gap-4 px-4 py-3 text-sm">
+                  <li key={r.id} className="flex items-center gap-2 p-2 text-sm">
                     <span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
                     <span className="text-muted-foreground tabular-nums">{r.count} чек.</span>
                     <span className="font-medium tabular-nums">{money(r.net)}</span>
@@ -703,26 +703,26 @@ export function ReportsView({ networks, canDeclare = false, title }) {
             <Card title="Знижки">
               <ListBox as="ul">
                 {report.discounts.manual > 0 && (
-                  <li className="flex items-center gap-4 px-4 py-3 text-sm">
+                  <li className="flex items-center gap-2 p-2 text-sm">
                     <span className="min-w-0 flex-1 truncate font-medium">На касі</span>
                     <span className="font-medium tabular-nums">{money(report.discounts.manual)}</span>
                   </li>
                 )}
                 {report.discounts.sellers.map((p) => (
-                  <li key={p.name} className="flex items-center gap-4 px-4 py-3 text-sm text-muted-foreground">
+                  <li key={p.name} className="flex items-center gap-2 p-2 text-sm text-muted-foreground">
                     <span className="min-w-0 flex-1 truncate">· {p.name}</span>
                     <span className="text-muted-foreground tabular-nums">{p.count} чек.</span>
                     <span className="tabular-nums">{money(p.sum)}</span>
                   </li>
                 ))}
                 {report.discounts.customer > 0 && (
-                  <li className="flex items-center gap-4 px-4 py-3 text-sm">
+                  <li className="flex items-center gap-2 p-2 text-sm">
                     <span className="min-w-0 flex-1 truncate font-medium">Знижки покупців</span>
                     <span className="font-medium tabular-nums">{money(report.discounts.customer)}</span>
                   </li>
                 )}
                 {report.discounts.bonus > 0 && (
-                  <li className="flex items-center gap-4 px-4 py-3 text-sm">
+                  <li className="flex items-center gap-2 p-2 text-sm">
                     <span className="min-w-0 flex-1 truncate font-medium">Бонусами</span>
                     <span className="font-medium tabular-nums">{money(report.discounts.bonus)}</span>
                   </li>
@@ -1232,7 +1232,7 @@ function DeclarationYears({ year: selectedYear, reports, periods, onSelect }) {
 /** Плитка показника: назва → сума (24px) → примітка; край → вміст 16px, між рядками 6px. */
 function StatTile({ title, value, note, delta }) {
   return (
-    <div className="flex flex-col gap-1.5 surface rounded-2xl p-4">
+    <div className="flex flex-col gap-1.5 surface rounded-2xl p-2">
       <span className="text-sm text-muted-foreground">{title}</span>
       <span className="flex flex-wrap items-baseline gap-2">
         <span className="text-2xl font-semibold tabular-nums">{value}</span>

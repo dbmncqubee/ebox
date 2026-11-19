@@ -54,14 +54,14 @@ export function SystemTab() {
           Запуск
         </h3>
         <ListBox>
-          <div className="flex items-center gap-2 px-4 py-3">
+          <div className="flex items-center gap-2 p-2">
             <RowIcon icon={Power} />
             <Label htmlFor="system-autostart" className="min-w-0 flex-1 text-sm font-medium">
               Запускати разом з Windows
             </Label>
             <Switch id="system-autostart" checked={settings.autoStart} onCheckedChange={(autoStart) => save({ autoStart })} />
           </div>
-          <div className="flex items-center gap-2 px-4 py-3">
+          <div className="flex items-center gap-2 p-2">
             <RowIcon icon={MonitorUp} />
             <Label
               htmlFor="system-tray"

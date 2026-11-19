@@ -102,8 +102,8 @@ export function SetupChecklist({ network, store, className }) {
 /** Розмітка кроків — спільна для «Почнімо» нового власника (ще без магазину) і SetupChecklist. */
 export function StepsBlock({ title, progress, steps, current, onHide, className }) {
   return (
-    <section aria-label={title} className={cn('flex w-full flex-col gap-4', className)}>
-      <div className="flex min-h-10 items-center gap-4">
+    <section aria-label={title} className={cn('flex w-full flex-col gap-2', className)}>
+      <div className="flex min-h-10 items-center gap-2">
         <h2 className="text-section">{title}</h2>
         {progress && <span className="text-sm text-muted-foreground tabular-nums">{progress}</span>}
         {onHide && (
@@ -116,7 +116,7 @@ export function StepsBlock({ title, progress, steps, current, onHide, className 
         {steps.map((step, index) => {
           const isCurrent = step.key === current
           return (
-            <li key={step.key} className="flex min-h-16 flex-wrap items-center gap-4 px-4 py-3">
+            <li key={step.key} className="flex min-h-14 flex-wrap items-center gap-2 p-2">
               <span
                 aria-hidden="true"
                 className={cn(

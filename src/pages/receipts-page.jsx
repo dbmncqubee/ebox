@@ -336,7 +336,7 @@ export function ReceiptsPage() {
                         <button
                           type="button"
                           onClick={() => setSelectedId(r.id)}
-                          className="flex min-h-12 w-full items-center justify-between gap-4 px-4 py-2 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                          className="flex min-h-12 w-full items-center justify-between gap-2 p-2 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                         >
                           <span>
                             №{receiptNoOf(r)} · {dateFormat.format(new Date(r.createdAt))},{' '}

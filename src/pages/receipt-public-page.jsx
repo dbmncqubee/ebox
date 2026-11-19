@@ -36,7 +36,7 @@ export function ReceiptPublicPage() {
 
   return (
     <main className="safe-area flex min-h-dvh flex-col bg-muted">
-      <div className="flex flex-1 flex-col items-center gap-4 px-4 py-8">
+      <div className="flex flex-1 flex-col items-center gap-2 px-4 py-8">
       {state.status === 'loading' && (
         <p role="status" className="flex items-center gap-2 py-16 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" aria-hidden="true" />

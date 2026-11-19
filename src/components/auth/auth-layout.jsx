@@ -6,7 +6,7 @@
 export function AuthLayout({ children }) {
   return (
     <main className="safe-area flex min-h-dvh flex-col">
-      <div className="flex flex-1 items-center justify-center p-4">
+      <div className="flex flex-1 items-center justify-center p-2">
         {children}
       </div>
     </main>

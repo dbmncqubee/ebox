@@ -109,11 +109,11 @@ export function ProductDetails({ network, store, product, showPurchase = true })
 
       {/* Ціна продажу і кількість тут — дві плашки, через 8px */}
       <div className="grid grid-cols-2 gap-2">
-        <div className="surface flex flex-col gap-1.5 rounded-2xl p-4">
+        <div className="surface flex flex-col gap-1.5 rounded-2xl p-2">
           <span className="text-xs text-muted-foreground">Ціна продажу</span>
           <Price value={product.salePrice} code={product.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} big />
         </div>
-        <div className="surface flex flex-col gap-1.5 rounded-2xl p-4">
+        <div className="surface flex flex-col gap-1.5 rounded-2xl p-2">
           <span className="text-xs text-muted-foreground">Тут</span>
           <span className="text-2xl font-semibold tabular-nums">
             {amount.format(stockAt(product, store.id))} {unit}
@@ -182,7 +182,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
             const Icon = location.kind === 'stores' ? Store : Warehouse
             const here = location.id === store.id
             return (
-              <li key={location.id} className="flex min-h-12 items-center gap-2 px-4 py-2">
+              <li key={location.id} className="flex min-h-12 items-center gap-2 p-2">
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate text-sm">
                   {location.name}
@@ -263,7 +263,7 @@ function ProductMovements({ store, product }) {
       <h3 className="text-sm font-medium">Рух товару</h3>
       <ListBox as="ul">
         {moves.map((move) => (
-          <li key={move.id} className="flex min-h-10 items-center justify-between gap-2 px-4 py-2">
+          <li key={move.id} className="flex min-h-10 items-center justify-between gap-2 p-2">
             <span className="flex min-w-0 flex-col gap-1">
               <span className="truncate text-sm">{move.label}</span>
               <span className="text-xs text-muted-foreground tabular-nums">

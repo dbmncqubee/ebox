@@ -56,7 +56,7 @@ function KeyCard({ keyInfo }) {
   ].filter(Boolean)
 
   return (
-    <section aria-label="Ваш ключ КЕП" className="flex items-center gap-2 surface rounded-2xl p-4">
+    <section aria-label="Ваш ключ КЕП" className="flex items-center gap-2 surface rounded-2xl p-2">
       <span
         aria-hidden="true"
         className={cn(

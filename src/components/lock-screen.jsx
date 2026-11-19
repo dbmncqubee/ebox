@@ -44,8 +44,8 @@ function LockScreenBody() {
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="lock-title" className="fixed inset-0 z-50 overflow-y-auto bg-background">
-      <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col gap-6 p-4 sm:p-6">
-        <div className="flex flex-1 flex-col items-center justify-center gap-6 pb-8">
+      <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col gap-2 p-2">
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 pb-8">
           {/* годинник по центру над заголовком (рішення власника) */}
           <div className="flex flex-col items-center gap-1">
             <span className="text-5xl font-semibold tabular-nums">{clockFormat.format(now)}</span>

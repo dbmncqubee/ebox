@@ -276,11 +276,11 @@ function DevicesSection() {
   )
 }
 
-/** Рядок пристрою: іконка → назва й час → дія, через 16px (gap-4), зверху/знизу 12px. */
+/** Рядок пристрою: іконка → назва й час → дія, через 8px, зверху/знизу 8px. */
 function DeviceRow({ session, onSignOut }) {
   const Icon = session.deviceType === 'mobile' ? Smartphone : Monitor
   return (
-    <li className="flex items-center gap-2 py-3">
+    <li className="flex items-center gap-2 py-2">
       <IconBox>
         <Icon className="size-4" aria-hidden="true" />
       </IconBox>
@@ -351,7 +351,7 @@ function ErrorsSection({ user }) {
       ) : (
         <ul className="flex flex-col divide-y">
           {state.errors.map((e) => (
-            <li key={e.id} className="flex items-start gap-2 py-3">
+            <li key={e.id} className="flex items-start gap-2 py-2">
               <IconBox icon={Bug} tone="warning" />
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="text-sm font-medium break-words">{e.message}</span>

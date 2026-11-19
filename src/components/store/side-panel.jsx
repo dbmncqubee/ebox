@@ -9,8 +9,8 @@ import { Hint } from '@/components/ui/tooltip'
 /**
  * Сторінка магазину з правою панеллю (деталі товару, кошик).
  *
- * ПК (з lg): займає ВСЮ робочу область — відступи робочої області знімаємо (-m-8),
- * вміст ліворуч прокручується сам (край → вміст 32px, блоки через 16px), а панель праворуч —
+ * ПК (з lg): займає ВСЮ робочу область — відступи робочої області знімаємо (-m-2),
+ * вміст ліворуч прокручується сам (край → вміст 8px, блоки через 8px), а панель праворуч —
  * колонка 384px на всю висоту вікна, від самого верху до низу, з лінією зліва.
  * Без панелі — вміст на всю ширину.
  * Телефон і планшет: колонка на висоту екрана (пошук і кнопки на місці, таблиця прокручується сама);
@@ -19,10 +19,10 @@ import { Hint } from '@/components/ui/tooltip'
 export function StoreLayout({ children, panel, hasPanel, header }) {
   const wide = useWideScreen()
   if (!wide) {
-    // телефон і планшет: висота — екран мінус поле зверху (16px) і місце під нижні вкладки (84px); пошук і кнопки
+    // телефон і планшет: висота — екран мінус поле зверху (8px) і місце під нижні вкладки (76px); пошук і кнопки
     // на місці, прокручується таблиця (TABLE_FRAME); вміст вищий — прокручується сама колонка
     return (
-      <div className="flex h-[calc(100dvh-6.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-2 overflow-y-auto [&>*]:shrink-0">
+      <div className="flex h-[calc(100dvh-5.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-2 overflow-y-auto [&>*]:shrink-0">
         {header}
         {children}
         {panel}
@@ -32,7 +32,7 @@ export function StoreLayout({ children, panel, hasPanel, header }) {
   return (
     <div
       className={cn(
-        '-m-6 grid h-dvh',
+        '-m-2 grid h-dvh',
         hasPanel ? 'grid-cols-[minmax(0,1fr)_24rem]' : 'grid-cols-1'
       )}
     >
@@ -40,11 +40,11 @@ export function StoreLayout({ children, panel, hasPanel, header }) {
           header — рядок інструментів на місці (тло сторінки, без окремої смуги): прокрутка починається під ним */}
       {header ? (
         <div className="flex min-h-0 min-w-0 flex-col">
-          <div className="shrink-0 px-6 pt-6 pb-2">{header}</div>
-          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-6 pb-6 [&>*]:shrink-0">{children}</div>
+          <div className="shrink-0 px-2 pt-2 pb-2">{header}</div>
+          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2 [&>*]:shrink-0">{children}</div>
         </div>
       ) : (
-        <div className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto p-6 [&>*]:shrink-0">{children}</div>
+        <div className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto p-2 [&>*]:shrink-0">{children}</div>
       )}
       {hasPanel && panel}
     </div>

@@ -262,7 +262,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   }
 
   const Row = ({ label, value, tone }) => (
-    <li className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
+    <li className="flex items-center justify-between gap-2 p-2 text-sm">
       <span className="text-muted-foreground">{label}</span>
       <span className={tone === 'bad' && value > 0 ? 'font-semibold text-destructive tabular-nums' : 'font-semibold tabular-nums'}>{value}</span>
     </li>
@@ -295,7 +295,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
               </p>
             )}
             {errors.length > 0 && (
-              <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto surface rounded-2xl px-4 py-3 text-sm" aria-label="Помилки у файлі">
+              <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto surface rounded-2xl p-2 text-sm" aria-label="Помилки у файлі">
                 {errors.map((e) => (
                   <li key={e.row}>
                     <span className="font-medium">Рядок {e.row}:</span> <span className="text-muted-foreground">{e.message}</span>
@@ -304,7 +304,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
               </ul>
             )}
             {warnings.length > 0 && (
-              <ul className="flex max-h-32 flex-col gap-1 overflow-y-auto surface rounded-2xl px-4 py-3 text-sm text-muted-foreground" aria-label="Фото, яких не знайшли">
+              <ul className="flex max-h-32 flex-col gap-1 overflow-y-auto surface rounded-2xl p-2 text-sm text-muted-foreground" aria-label="Фото, яких не знайшли">
                 {warnings.map((w) => (
                   <li key={w}>{w}</li>
                 ))}

@@ -369,7 +369,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
           )}
           {cabinet.state === 'error' && (
             // кабінет не відповів: збережені реквізити лишаються; немає їх — поля нижче
-            <div role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/50 px-4 py-3 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+            <div role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/50 p-2 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-2">
               <span className="min-w-0 sm:flex-1">
                 {cabinet.message.replace(/[.\s]+$/, '')}.{showFields ? ' Заповніть те, чого бракує, — EBox запам’ятає.' : ' Показано збережені дані.'}
               </span>
@@ -467,7 +467,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                 ['КВЕД', details.kveds.filter((k) => k.code.trim()).map((k) => `${k.code} ${k.name}`).join('; ')],
                 ...(details.employees && details.employees !== '0' ? [['Найманих працівників', details.employees]] : []),
               ].map(([label, value]) => (
-                <div key={label} className="flex gap-2 px-4 py-3">
+                <div key={label} className="flex gap-2 p-2">
                   <dt className="w-36 shrink-0 text-muted-foreground">{label}</dt>
                   <dd className="min-w-0 flex-1 break-words">{value}</dd>
                 </div>
@@ -495,7 +495,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
             </p>
           )}
           {dps.state === 'error' && (
-            <div role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/50 px-4 py-3 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+            <div role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/50 p-2 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-2">
               <span className="min-w-0 sm:flex-1">
                 {dps.message.replace(/[.\s]+$/, '')}. Нижче — лише продажі через каси EBox; дохід з інших кас (термінал банку тощо) не враховано.
               </span>
@@ -509,7 +509,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
             {dpsNow
               ? dpsNow.registrars.length > 1 &&
                 dpsNow.registrars.map((r) => (
-                  <li key={r.fiscal} className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
+                  <li key={r.fiscal} className="flex items-center justify-between gap-2 p-2 text-sm">
                     <span className="flex min-w-0 flex-col gap-1">
                       <span className="truncate">{r.name}</span>
                       <span className="truncate text-xs text-muted-foreground tabular-nums">
@@ -522,12 +522,12 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                 ))
               : byNetwork.length > 1 &&
                 byNetwork.map((b) => (
-                  <li key={b.network.id} className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
+                  <li key={b.network.id} className="flex items-center justify-between gap-2 p-2 text-sm">
                     <span className="min-w-0 truncate">{b.network.name}</span>
                     <span className="tabular-nums">{money(b.income)}</span>
                   </li>
                 ))}
-            <li className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
+            <li className="flex items-center justify-between gap-2 p-2 text-sm">
               <span className="flex min-w-0 flex-col gap-1">
                 <span>{dpsNow ? 'Чеки з 1 січня за Z-звітами ДПС' : 'Чеки з 1 січня — продажі через каси EBox'}</span>
                 {dpsNow && <span className="text-xs text-muted-foreground">усі ваші ПРРО, без тестових чеків</span>}
@@ -543,19 +543,19 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
               ]
                 .filter(([, v]) => Math.abs(v) >= 0.01)
                 .map(([label, v]) => (
-                  <li key={label} className="flex items-center justify-between gap-2 py-3 pr-4 pl-8 text-sm text-muted-foreground">
+                  <li key={label} className="flex items-center justify-between gap-2 py-2 pr-2 pl-8 text-sm text-muted-foreground">
                     <span className="min-w-0">{label}</span>
                     <span className="tabular-nums">{money(v)}</span>
                   </li>
                 ))}
             {Number.isFinite(extraValue) && extraValue > 0 && (
-              <li className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
+              <li className="flex items-center justify-between gap-2 p-2 text-sm">
                 <span>На розрахунковий рахунок без чека</span>
                 <span className="font-medium tabular-nums">{money(extraValue)}</span>
               </li>
             )}
             {Number.isFinite(extraValue) && extraValue > 0 && (
-              <li className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
+              <li className="flex items-center justify-between gap-2 p-2 text-sm">
                 <span className="font-medium">Увесь дохід</span>
                 <span className="font-medium tabular-nums">{money(total)}</span>
               </li>
@@ -584,7 +584,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                 ]
               : [['Ставка єдиного податку', `${rate} %`, rate === 3 ? 'платник ПДВ (кабінет ДПС)' : 'не платник ПДВ']]
             ).map(([label, value, note]) => (
-              <li key={label} className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
+              <li key={label} className="flex items-center justify-between gap-2 p-2 text-sm">
                 <span className="flex min-w-0 flex-col gap-1">
                   <span>{label}</span>
                   <span className="text-xs text-muted-foreground">{note}</span>
@@ -640,7 +640,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
           )}
           <ListBox as="ul" aria-label="Рядки декларації">
             {Object.entries(lines).filter(([key]) => !isMonthFlag(key)).map(([key, value]) => (
-              <li key={key} className="flex items-center gap-2 px-4 py-3 text-sm">
+              <li key={key} className="flex items-center gap-2 p-2 text-sm">
                 <span className="w-10 shrink-0 font-mono text-muted-foreground">{LINE_TITLES[key][0]}</span>
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span>{LINE_TITLES[key][1]}</span>
@@ -676,7 +676,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
           </p>
         )}
         {dpsGaps.length > 0 && (
-          <div role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/50 px-4 py-3 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+          <div role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/50 p-2 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-2">
             <span className="flex min-w-0 flex-col gap-1 sm:flex-1">
               <span>ДПС віддала не всі Z-звіти — дохід був би неповним, тому декларацію не формуємо. Спробуйте ще раз.</span>
               {dpsGaps.slice(0, 3).map((e) => (

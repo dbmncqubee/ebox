@@ -88,7 +88,7 @@ export function RegisterPage() {
           </div>
         }
       >
-        <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+        <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-2">
           {errors.root?.server && (
             <Alert variant="destructive">
               <AlertCircle aria-hidden="true" />
@@ -97,8 +97,8 @@ export function RegisterPage() {
           )}
 
           {/* Группа «Личные данные»: поле ↔ поле 16px */}
-          <div className="flex flex-col gap-4">
-            <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+          <div className="flex flex-col gap-2">
+            <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
               <FormField id="lastName" label="Прізвище" error={errors.lastName?.message}>
                 {(fieldProps) => (
                   <Input
@@ -142,8 +142,8 @@ export function RegisterPage() {
             </FormField>
           </div>
 
-          {/* Группа «Данные для входа»: группа ↔ группа 24px (gap-4 у формы) */}
-          <div className="flex flex-col gap-4">
+          {/* Группа «Данные для входа»: группа ↔ группа 24px (gap-2 у формы) */}
+          <div className="flex flex-col gap-2">
             <FormField id="email" label="Електронна пошта" error={errors.email?.message}>
               {(fieldProps) => (
                 <Input
@@ -159,7 +159,7 @@ export function RegisterPage() {
               )}
             </FormField>
 
-            <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+            <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
               <FormField
                 id="password"
                 label="Пароль"
@@ -191,7 +191,7 @@ export function RegisterPage() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
               {isSubmitting ? 'Створюємо акаунт…' : 'Зареєструватися'}

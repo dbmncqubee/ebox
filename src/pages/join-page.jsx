@@ -70,8 +70,8 @@ export function JoinPage() {
           </Alert>
         )}
         {invite && (
-          <form noValidate onSubmit={submit} className="flex flex-col gap-4">
-            <div className="surface flex items-center gap-3 rounded-2xl p-4">
+          <form noValidate onSubmit={submit} className="flex flex-col gap-2">
+            <div className="surface flex items-center gap-2 rounded-2xl p-2">
               <IconBox tone="primary">
                 <Store className="size-5" aria-hidden="true" />
               </IconBox>

@@ -382,7 +382,7 @@ export function StockDocPage({ kind = 'stores' }) {
       {unknownCode && canCreateProduct && (
         <Alert>
           <PackagePlus aria-hidden="true" />
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-4">
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
             <span>Товару з кодом «{unknownCode}» немає</span>
             <Button type="button" variant="secondary" onClick={() => setCreating(true)}>
               <Plus aria-hidden="true" />
@@ -522,7 +522,7 @@ function TransferHeader({ doc, mode, networkId, hereId, onChange }) {
           ['Документ', [doc.number, doc.sentBy, at(doc.sentAt)].filter(Boolean).join(' · ')],
         ]
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 surface rounded-2xl px-4 py-3 text-sm">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 surface rounded-2xl p-2 text-sm">
       {rows.map(([term, value]) => (
         <div key={term} className="contents">
           <dt className="text-muted-foreground">{term}</dt>
@@ -540,7 +540,7 @@ function TransferHeader({ doc, mode, networkId, hereId, onChange }) {
 function DocHeader({ doc, onChange }) {
   if (doc.type === 'receipt') {
     return (
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-2 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
           <Label htmlFor="doc-supplier">Постачальник</Label>
           <Input
@@ -631,7 +631,7 @@ function DocLine({ doc, line, product, store, mode, currencies, canSetPrice = fa
   const sourceStock = mode === 'request' && doc.fromId && product ? stockAt(product, doc.fromId) : null
 
   return (
-    <li className="flex flex-col gap-3 px-4 py-3">
+    <li className="flex flex-col gap-2 p-2">
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="text-sm font-medium break-words">{line.name}</span>
@@ -655,7 +655,7 @@ function DocLine({ doc, line, product, store, mode, currencies, canSetPrice = fa
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         {/* кількість: «− N +» одним полем (число можна ввести), одиниця — за полем */}
         <QuantityStepper
           label={line.name}
@@ -737,7 +737,7 @@ function DocLine({ doc, line, product, store, mode, currencies, canSetPrice = fa
       {/* прихід: «Закупівля» → «Продаж» (з правилом «Змінювати товари») в один ряд, 12px; під ними — націнка або попередження */}
       {doc.type === 'receipt' && (
         <div className="flex flex-col gap-2">
-          <div className={cn('grid gap-3', canSetPrice && 'grid-cols-2')}>
+          <div className={cn('grid gap-2', canSetPrice && 'grid-cols-2')}>
             <div className="flex min-w-0 flex-col gap-2">
               <span className="text-xs text-muted-foreground">Закупівля</span>
               <AddonField>

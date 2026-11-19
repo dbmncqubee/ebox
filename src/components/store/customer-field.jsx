@@ -42,7 +42,7 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
       </div>
 
       {full && customer && (
-        <div className="flex items-center gap-2 surface rounded-2xl px-4 py-3">
+        <div className="flex items-center gap-2 surface rounded-2xl p-2">
           <span
             className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
             aria-hidden="true"
@@ -69,7 +69,7 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
       {isNew && !canCreate && <p className="text-sm text-muted-foreground">Покупця з таким номером немає</p>}
 
       {isNew && canCreate && (
-        <div className="flex flex-col gap-2 surface rounded-2xl px-4 py-3">
+        <div className="flex flex-col gap-2 surface rounded-2xl p-2">
           <div className="flex min-h-10 items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm font-medium">
               <UserPlus className="size-4 text-muted-foreground" aria-hidden="true" />

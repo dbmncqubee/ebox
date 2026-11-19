@@ -140,7 +140,7 @@ function RegistrarRow({ network, registrar, canManage, terminals = false }) {
   }
 
   return (
-    <li className="flex flex-col gap-2 py-3">
+    <li className="flex flex-col gap-2 py-2">
       <div className="flex items-center gap-2">
         <IconBox>
           <Receipt className="size-4" />
@@ -265,7 +265,7 @@ function UnboundUnitRow({ network, unit }) {
   const [busy, setBusy] = useState(false)
   const free = network.stores.filter((s) => !unitOfStore(network, s.id))
   return (
-    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+    <li className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
       <div className="flex min-w-0 flex-col gap-1.5">
         <span className="truncate text-sm font-medium">{unit.name}</span>
         <span className="truncate text-xs text-muted-foreground">

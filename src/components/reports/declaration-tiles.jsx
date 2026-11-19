@@ -77,7 +77,7 @@ export function DeclarationTiles({ year, reports, periods = DECLARATION_PERIODS,
             </span>
           </>
         )
-        const box = 'surface flex min-h-15 min-w-0 items-center gap-3 rounded-2xl p-3 text-left'
+        const box = 'surface flex min-h-15 min-w-0 items-center gap-2 rounded-2xl p-2 text-left'
         return canPick(info) ? (
           <button
             key={period.q}

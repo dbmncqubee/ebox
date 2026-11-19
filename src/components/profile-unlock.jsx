@@ -54,7 +54,7 @@ export function PinInput({ value, onChange, onComplete, disabled = false, invali
     return () => document.removeEventListener('keydown', onKey)
   }, [disabled])
   return (
-    <div className="relative flex justify-center gap-3">
+    <div className="relative flex justify-center gap-2">
       {Array.from({ length: PIN_LENGTH }, (_, i) => (
         <span
           key={i}
@@ -109,7 +109,7 @@ export function AddPersonTile({ onClick, className = 'w-32' }) {
       type="button"
       onClick={onClick}
       className={cn(
-        'flex flex-col items-center gap-2 rounded-2xl border border-dashed border-muted-foreground/40 px-2 py-3 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+        'flex flex-col items-center gap-2 rounded-2xl border border-dashed border-muted-foreground/40 p-2 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
         className
       )}
     >
@@ -240,8 +240,8 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
       }[step]
 
   return (
-    <div className="flex w-full flex-col items-center gap-6">
-      <div role="radiogroup" aria-label="Хто" className="flex flex-wrap justify-center gap-3">
+    <div className="flex w-full flex-col items-center gap-2">
+      <div role="radiogroup" aria-label="Хто" className="flex flex-wrap justify-center gap-2">
         {accounts.map((a) => {
           const on = a.id === picked
           return (
@@ -252,7 +252,7 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
               aria-checked={on}
               onClick={() => choose(a.id)}
               className={cn(
-                'surface flex min-w-0 flex-col items-center gap-2 rounded-2xl px-2 py-3 outline-none transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring dark:hover:brightness-125',
+                'surface flex min-w-0 flex-col items-center gap-2 rounded-2xl p-2 outline-none transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring dark:hover:brightness-125',
                 tileClassName,
                 on && 'ring-2 ring-primary focus-visible:ring-primary'
               )}
@@ -267,7 +267,7 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
       </div>
 
       {account && (
-        <div className="flex w-full max-w-xs flex-col items-center gap-4">
+        <div className="flex w-full max-w-xs flex-col items-center gap-2">
           {/* неробочий час / пауза працівника — вхід є, але лише перегляд */}
           {offHours && (
             <p className="flex items-center gap-2 text-center text-sm font-medium">
@@ -285,7 +285,7 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
           </p>
 
           {step === 'password' ? (
-            <form onSubmit={submitPassword} className="flex w-full flex-col gap-3">
+            <form onSubmit={submitPassword} className="flex w-full flex-col gap-2">
               <input type="email" autoComplete="username" value={account.email ?? ''} readOnly hidden />
               <PasswordInput
                 autoFocus
@@ -421,7 +421,7 @@ function SetPinSteps({ onDone }) {
     }
   }
   return (
-    <div className="flex flex-col items-center gap-4 py-2">
+    <div className="flex flex-col items-center gap-2 py-2">
       <p role="status" className="text-sm text-muted-foreground">
         {step === 'new' ? 'Введіть новий ПІН-код' : 'Повторіть ПІН-код'}
       </p>
