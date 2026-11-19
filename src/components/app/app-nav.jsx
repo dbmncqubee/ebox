@@ -28,6 +28,7 @@ import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
 import { cn } from '@/lib/utils'
 import { lockDevice, useLock } from '@/lib/lock'
 import { isStaff } from '@/lib/staff'
+import { canOpenPlaceSettings, openSettingsOf, usePlaceSettings, usePointSettings } from '@/lib/place-settings-context'
 
 /*
  * Ліва панель EBox (DESIGN.md, «Оболонка») — ОДНА колонка, без вузької колонки бізнесів:
@@ -249,11 +250,11 @@ function allPlaces(networks) {
   return networks.flatMap((network) => {
     const solo = soloOf(network)
     const own = ['stores', 'warehouses'].flatMap((kind) =>
-      network[kind].map((item) => ({ to: locationPath(network.id, kind, item.id), label: item.name, sub: solo ? KIND_LABEL[kind] : `${KIND_LABEL[kind]} · ${network.name}`, kind, initials: initialsOf(item.name), badgeAt: item.id, nested: !solo }))
+      network[kind].map((item) => ({ to: locationPath(network.id, kind, item.id), label: item.name, sub: solo ? KIND_LABEL[kind] : `${KIND_LABEL[kind]} · ${network.name}`, kind, initials: initialsOf(item.name), badgeAt: item.id, nested: !solo, settings: { network, kind, itemId: item.id } }))
     )
     // покупці мережі — одразу під мережею, перед її точками (окремий магазин — у його розділах, placeGroups)
     const customers = !solo && canSeeCustomers(network) ? [{ to: customersPath(network.id), label: 'Покупці', sub: `Покупці · ${network.name}`, icon: Users, kind: 'customers', nested: true }] : []
-    return solo ? own : [{ to: networkPath(network.id), label: network.name, sub: 'Мережа', kind: 'network', end: true }, ...customers, ...own]
+    return solo ? own : [{ to: networkPath(network.id), label: network.name, sub: 'Мережа', kind: 'network', end: true, settings: { network } }, ...customers, ...own]
   })
 }
 
@@ -303,16 +304,38 @@ function useNavSearch(query, topItems) {
   ].filter((g) => g.items.length)
 }
 
-/** Рядок місця: квадрат 28px (дві літери / значок) → назва й підпис. */
+/**
+ * Рядок місця: квадрат 28px (дві літери / значок) → назва й підпис → лічильник → шестерня «Налаштування …» (мережа,
+ * магазин, склад — якщо людина може їх налаштовувати). Шестерню видно при наведенні / фокусі, у відкритого місця й на
+ * дотикових екранах завжди; правий клік по рядку — те саме вікно (як у Discord / Slack / Linear).
+ */
 function PlaceLink({ place, pathname, notes, onNavigate }) {
   const active = isCurrent(pathname, place)
-  return (
+  const openPlace = usePlaceSettings()
+  const openPoint = usePointSettings()
+  const s = place.settings
+  const canSettings = Boolean(s && canOpenPlaceSettings(s.network, s.kind, s.itemId))
+  const openSettings = () => {
+    onNavigate?.()
+    openSettingsOf(openPlace, openPoint, s.network, s.kind, s.itemId)
+  }
+  const what = !s?.kind ? 'мережі' : s.kind === 'stores' ? 'магазину' : 'складу'
+  const link = (
     <NavLink
       to={place.to}
       end={place.end}
       onClick={onNavigate}
+      onContextMenu={
+        canSettings
+          ? (event) => {
+              event.preventDefault()
+              openSettings()
+            }
+          : undefined
+      }
       className={cn(
         'flex min-h-10 w-full items-center gap-3 rounded-lg px-2 py-1 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+        canSettings && 'pr-10',
         active ? 'bg-raised' : 'hover:bg-raised/60'
       )}
     >
@@ -329,6 +352,28 @@ function PlaceLink({ place, pathname, notes, onNavigate }) {
       </span>
       {place.badgeAt && <CountBadge count={countAt(notes, place.badgeAt)} />}
     </NavLink>
+  )
+  if (!canSettings) return link
+  return (
+    <div className="group/place relative">
+      {link}
+      <Hint label={`Налаштування ${what}`} side="right">
+        <Button
+          type="button"
+          variant="quiet"
+          size="icon-sm"
+          aria-haspopup="dialog"
+          aria-label={`Налаштування ${what} «${place.label}»`}
+          onClick={openSettings}
+          className={cn(
+            'absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground opacity-0 transition-opacity group-hover/place:opacity-100 focus-visible:opacity-100 hover:text-foreground [@media(hover:none)]:opacity-100',
+            active && 'opacity-100'
+          )}
+        >
+          <Settings aria-hidden="true" />
+        </Button>
+      </Hint>
+    </div>
   )
 }
 

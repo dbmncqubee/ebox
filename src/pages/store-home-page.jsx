@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { ClipboardList, Package, Receipt, Settings2, ShoppingCart, Users } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 
@@ -8,13 +8,11 @@ import { NotFound } from '@/components/not-found'
 import { Page, PageHeader } from '@/components/page'
 import { SetupChecklist } from '@/components/setup-checklist'
 import { TodaySummary } from '@/components/today-summary'
-import { StoreSettingsDialog, WarehouseSettingsDialog } from '@/components/networks/location-dialogs'
-import { usePlaceSettings } from '@/components/networks/place-settings-provider'
 import { useNetwork } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { countAt } from '@/lib/notifications'
-import { can, canAny, canEditLocationIn, canNetwork, soloOf } from '@/lib/networks'
-import { NETWORK_SETTINGS_RULES } from '@/lib/place-settings-context'
+import { can, canAny, soloOf } from '@/lib/networks'
+import { canOpenPlaceSettings, openSettingsOf, usePlaceSettings, usePointSettings } from '@/lib/place-settings-context'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
 import { customersPath, locationProductsPath, locationStockPath, receiptsPath, salePath } from '@/lib/routes'
 import { canSeeCustomers } from '@/lib/customers'
@@ -31,7 +29,7 @@ export function StoreHomePage({ kind = 'stores' }) {
   const item = network?.[kind].find((s) => s.id === itemId)
   const notes = useNotifications()
   const openPlace = usePlaceSettings()
-  const [editing, setEditing] = useState(false)
+  const openPoint = usePointSettings()
 
   useEffect(() => {
     if (item) document.title = `${item.name} — EBox`
@@ -47,10 +45,7 @@ export function StoreHomePage({ kind = 'stores' }) {
   const canReceipts = isStore && canAny(network, item.id, RECEIPT_RULES)
   // налаштування: точка без мережі — вікно мережі (як олівець на «Головній»), точка мережі — її власне вікно
   const solo = Boolean(soloOf(network))
-  const canSettings = solo
-    ? network.access?.isOwner || NETWORK_SETTINGS_RULES.some((rule) => canNetwork(network, rule)) || canEditLocationIn(network, kind, item.id)
-    : canEditLocationIn(network, kind, item.id)
-  const SettingsDialog = isStore ? StoreSettingsDialog : WarehouseSettingsDialog
+  const canSettings = canOpenPlaceSettings(network, kind, item.id)
 
   return (
     <Page className="max-w-none">
@@ -58,7 +53,7 @@ export function StoreHomePage({ kind = 'stores' }) {
       <div className="flex flex-col gap-8">
         {canSettings && (
           <div className="flex justify-end">
-            <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => (solo ? openPlace(network.id) : setEditing(true))}>
+            <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => openSettingsOf(openPlace, openPoint, network, kind, item.id)}>
               <Settings2 aria-hidden="true" />
               {isStore ? 'Налаштування магазину' : 'Налаштування складу'}
             </Button>
@@ -78,7 +73,6 @@ export function StoreHomePage({ kind = 'stores' }) {
           )}
         </FolderGrid>
       </div>
-      {!solo && canSettings && <SettingsDialog network={network} item={item} open={editing} onOpenChange={setEditing} />}
     </Page>
   )
 }

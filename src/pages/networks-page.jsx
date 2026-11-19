@@ -7,16 +7,15 @@ import { Archive, BarChart3, Building2, Store, Warehouse } from 'lucide-react'
 import { isStaff } from '@/lib/staff'
 import { AddTile, EditTileButton, FolderGrid, FolderSection, FolderTile } from '@/components/folder-tile'
 import { Page, PageHeader } from '@/components/page'
-import { NetworkSettingsDialog } from '@/components/networks/network-settings-dialog'
 import { CreateNetworkDialog } from '@/components/networks/network-select'
 import { useAuth } from '@/hooks/use-auth'
-import { NETWORK_SETTINGS_RULES } from '@/lib/place-settings-context'
+import { canOpenNetworkSettings, usePlaceSettings } from '@/lib/place-settings-context'
 import { useCreatePlace } from '@/hooks/use-create-place'
 import { useNetworks } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { countAt, countInNetwork } from '@/lib/notifications'
 import { plural, STORE_FORMS, WAREHOUSE_FORMS } from '@/lib/plural'
-import { canEditLocationIn, canNetwork, soloOf } from '@/lib/networks'
+import { canEditLocationIn, soloOf } from '@/lib/networks'
 import { storeCashState } from '@/lib/prro'
 import { archivePath, locationPath, networkPath } from '@/lib/routes'
 import { useArchive } from '@/hooks/use-archive'
@@ -66,8 +65,7 @@ export function NetworksPage() {
   const navigate = useNavigate()
   const [creatingNetwork, setCreatingNetwork] = useState(false)
   // Мережа (чи магазин без мережі), відкрита у вікні налаштувань. Після видалення її немає в списку — вікно закриється саме.
-  const [editingId, setEditingId] = useState(null)
-  const editingNetwork = networks.find((n) => n.id === editingId)
+  const setEditingId = usePlaceSettings()
   const title = 'Головна'
   const archive = useArchive()
   // «Почнімо» — для першого власного магазину, поки не пройдено шлях до першого чека
@@ -81,8 +79,7 @@ export function NetworksPage() {
   const groups = { networks: [], stores: [], warehouses: [] }
   for (const network of networks) groups[soloOf(network)?.kind ?? 'networks'].push(network)
 
-  const canSettingsOf = (network) =>
-    network.ownerId === currentUser?.id || NETWORK_SETTINGS_RULES.some((rule) => canNetwork(network, rule))
+  const canSettingsOf = canOpenNetworkSettings
 
   const placeTile = (network) => {
     const isOwner = network.ownerId === currentUser?.id
@@ -168,12 +165,6 @@ export function NetworksPage() {
         open={creatingNetwork}
         onOpenChange={setCreatingNetwork}
         onCreated={({ network }) => navigate(networkPath(network.id))}
-      />
-
-      <NetworkSettingsDialog
-        network={editingNetwork}
-        open={Boolean(editingNetwork)}
-        onOpenChange={(open) => !open && setEditingId(null)}
       />
     </Page>
   )

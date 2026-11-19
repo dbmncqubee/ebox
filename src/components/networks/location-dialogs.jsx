@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { AlertCircle, Building2, Loader2, Plus, Receipt, Settings2, Store, Warehouse } from 'lucide-react'
+import { AlertCircle, Building2, Loader2, Plus, Receipt, Settings2, Store, Users, Warehouse } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,8 @@ import { SettingsDialog, SettingsLayout } from '@/components/settings-dialog'
 import { StoreCashCard } from '@/components/networks/cash-registers'
 import { LinkedLocationsTab } from '@/components/networks/linked-locations-tab'
 import { NetworkSelectField } from '@/components/networks/network-select'
+import { PlacePeopleTab } from '@/components/networks/place-people-tab'
+import { canOpenNetworkSettings, usePlaceSettings } from '@/lib/place-settings-context'
 import { prroOf } from '@/lib/prro'
 import {
   addLocation,
@@ -318,15 +320,20 @@ export function CreateLocationDialog({ config, network, targets = [], linkTo, op
  * слева вкладка «Загальні» (название, адрес), в самом низу левой панели —
  * красная «Видалити магазин / склад» (с вводом полного названия).
  */
-function LocationSettingsDialog({ config, network, item, open, onOpenChange }) {
+function LocationSettingsDialog({ config, network, item, open, onOpenChange, tab }) {
   const onClose = () => onOpenChange(false)
+  const openPlace = usePlaceSettings()
+  const own = config.kind === 'stores' ? 'Магазин' : 'Склад'
 
   return (
     <SettingsDialog item={item} open={open} onOpenChange={onOpenChange}>
       {(shown) => (
         <SettingsLayout
-          key={shown.id}
+          key={`${shown.id}:${tab ?? ''}`}
+          defaultTab={tab}
           titlePrefix={`${config.settingsTitle} «${shown.name}»: `}
+          // чиє вікно: точка мережі — лише її налаштування; спільне — у вікні мережі (пункт-перехід унизу списку)
+          place={{ icon: config.kind === 'stores' ? Store : Warehouse, name: shown.name, sub: `${own} · ${network.name}` }}
           bottomAction={
             can(network, shown.id, 'deleteLocation') && (
             <ConfirmDeleteButton
@@ -373,6 +380,15 @@ function LocationSettingsDialog({ config, network, item, open, onOpenChange }) {
               icon: config.kind === 'stores' ? Warehouse : Store,
               content: <LinkedLocationsTab key={shown.id} network={network} kind={config.kind} item={shown} />,
             },
+            // хто має правила в цій точці (лише перегляд; змінюють у «Команді» мережі)
+            canNetwork(network, 'members') && {
+              value: 'people',
+              group: own,
+              label: 'Працівники',
+              keywords: ['учасники', 'працівники', 'права', 'доступ', 'команда', 'продавець', 'касир'],
+              icon: Users,
+              content: <PlacePeopleTab network={network} item={shown} />,
+            },
             // У магазину — його каси (господарська одиниця ДПС і каси) з терміналами (лише тут, не в мережі); у складу кас немає
             ...(config.kind === 'stores' && canNetwork(network, 'cash')
               ? [
@@ -390,6 +406,15 @@ function LocationSettingsDialog({ config, network, item, open, onOpenChange }) {
                   },
                 ]
               : []),
+            // спільне для всіх точок (валюти, знижки, бонуси, друк, команда) — перехід у вікно мережі
+            canOpenNetworkSettings(network) && {
+              value: 'network',
+              group: 'Спільне для всіх точок',
+              label: 'Мережа',
+              keywords: ['мережа', 'валюти', 'заокруглення', 'знижки', 'бонуси', 'друк', 'етикетка', 'команда', 'учасники', 'каси', 'ФОП'],
+              icon: Building2,
+              onOpen: () => openPlace(network.id),
+            },
           ].filter(Boolean)}
         />
       )}

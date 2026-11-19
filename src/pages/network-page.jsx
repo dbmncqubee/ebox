@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
-import { Store, Users, Warehouse } from 'lucide-react'
+import { Settings2, Store, Users, Warehouse } from 'lucide-react'
 
+import { Button } from '@/components/ui/button'
 import { AddTile, EditTileButton, FolderSection, FolderTile } from '@/components/folder-tile'
 import { NotFound } from '@/components/not-found'
 import { Page, PageHeader } from '@/components/page'
 import {
   CreateStoreDialog,
   CreateWarehouseDialog,
-  StoreSettingsDialog,
-  WarehouseSettingsDialog,
 } from '@/components/networks/location-dialogs'
+import { canOpenNetworkSettings, usePlaceSettings, usePointSettings } from '@/lib/place-settings-context'
 import { useNetwork } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { countAt } from '@/lib/notifications'
@@ -31,8 +31,9 @@ export function NetworkPage() {
   const notes = useNotifications()
   // Окно создания: 'stores' | 'warehouses' | null
   const [creating, setCreating] = useState(null)
-  // Окно настроек: { kind, id } | null
-  const [editing, setEditing] = useState(null)
+  // налаштування мережі й точок — одне вікно на всю програму (PlaceSettingsProvider)
+  const openPlace = usePlaceSettings()
+  const openPoint = usePointSettings()
 
   useEffect(() => {
     if (network) document.title = `${network.name} — EBox`
@@ -50,21 +51,23 @@ export function NetworkPage() {
   const canCreateWarehouses = canCreateIn(network, 'warehouses')
   const canEdit = (kind, id) => canEditLocationIn(network, kind, id)
 
-  // После удаления элемента его нет в списке — окно настроек закроется само.
-  const editingStore =
-    editing?.kind === 'stores' ? network.stores.find((s) => s.id === editing.id) : undefined
-  const editingWarehouse =
-    editing?.kind === 'warehouses' ? network.warehouses.find((w) => w.id === editing.id) : undefined
-  const closeSettings = (open) => !open && setEditing(null)
   const closeCreate = (open) => !open && setCreating(null)
 
   return (
     <Page className="max-w-none">
-      {/* Перейменування та видалення мережі — у вікні налаштувань на сторінці «Торгові мережі» */}
       <PageHeader title={network.name} />
 
       {/* Розділ → розділ 32px (gap-4) */}
       <div className="flex flex-col gap-4">
+        {/* як «Налаштування магазину» на сторінці точки: спільне для всіх точок мережі */}
+        {canOpenNetworkSettings(network) && (
+          <div className="flex justify-end">
+            <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => openPlace(network.id)}>
+              <Settings2 aria-hidden="true" />
+              Налаштування мережі
+            </Button>
+          </div>
+        )}
         {/* база покупців — своя в кожної мережі (спільна для всіх її магазинів) */}
         {canSeeCustomers(network) && (
           <FolderSection title="Мережа">
@@ -94,7 +97,7 @@ export function NetworkPage() {
                 canEdit('stores', store.id) && (
                   <EditTileButton
                     label={`Редагувати магазин «${store.name}»`}
-                    onClick={() => setEditing({ kind: 'stores', id: store.id })}
+                    onClick={() => openPoint(network.id, 'stores', store.id)}
                   />
                 )
               }
@@ -124,7 +127,7 @@ export function NetworkPage() {
                 canEdit('warehouses', warehouse.id) && (
                   <EditTileButton
                     label={`Редагувати склад «${warehouse.name}»`}
-                    onClick={() => setEditing({ kind: 'warehouses', id: warehouse.id })}
+                    onClick={() => openPoint(network.id, 'warehouses', warehouse.id)}
                   />
                 )
               }
@@ -135,11 +138,7 @@ export function NetworkPage() {
       </div>
 
       {/* Окна создания и настроек — у владельца и у участников с нужными правами */}
-      {(isOwner ||
-        canCreateStores ||
-        canCreateWarehouses ||
-        network.stores.some((s) => canEdit('stores', s.id)) ||
-        network.warehouses.some((w) => canEdit('warehouses', w.id))) && (
+      {(isOwner || canCreateStores || canCreateWarehouses) && (
         <>
           <CreateStoreDialog
             network={network}
@@ -150,18 +149,6 @@ export function NetworkPage() {
             network={network}
             open={creating === 'warehouses'}
             onOpenChange={closeCreate}
-          />
-          <StoreSettingsDialog
-            network={network}
-            item={editingStore}
-            open={Boolean(editingStore)}
-            onOpenChange={closeSettings}
-          />
-          <WarehouseSettingsDialog
-            network={network}
-            item={editingWarehouse}
-            open={Boolean(editingWarehouse)}
-            onOpenChange={closeSettings}
           />
         </>
       )}

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, BadgePercent, CircleDollarSign, Coins, Gift, Loader2, Printer, Receipt, Settings2, Store, Users, Warehouse } from 'lucide-react'
+import { AlertCircle, BadgePercent, Building2, CircleDollarSign, Coins, Gift, Loader2, Printer, Receipt, Settings2, Store, Users, Warehouse } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -24,6 +24,7 @@ import { NetworkPrintTab } from '@/components/networks/network-print-tab'
 import {
   can,
   canNetwork,
+  canEditLocationIn,
   archiveLocation,
   deleteLocation,
   deleteNetwork,
@@ -33,6 +34,7 @@ import {
   soloOf,
 } from '@/lib/networks'
 import { networkNameSchema } from '@/lib/network-schema'
+import { usePointSettings } from '@/lib/place-settings-context'
 import { plural, STORE_FORMS, WAREHOUSE_FORMS } from '@/lib/plural'
 
 /**
@@ -72,11 +74,27 @@ function NetworkSettings({ network, onClose, tab }) {
   if ((network.memberIds?.length ?? 0) > 0) parts.push('учасники')
   const withContents = parts.length > 0 ? `Разом із мережею буде видалено ${parts.join(', ')}. ` : ''
   const tabs = networkTabs(network)
+  const openPoint = usePointSettings()
+  // точки мережі — пункти-переходи у їхні вікна (лише ті, які людина може налаштовувати)
+  const points = ['stores', 'warehouses'].flatMap((kind) =>
+    network[kind]
+      .filter((item) => canEditLocationIn(network, kind, item.id))
+      .map((item) => ({
+        value: `point-${item.id}`,
+        group: 'Магазини й склади',
+        label: item.name,
+        keywords: [kind === 'stores' ? 'магазин' : 'склад', item.address ?? ''],
+        icon: kind === 'stores' ? Store : Warehouse,
+        onOpen: () => openPoint(network.id, kind, item.id),
+      }))
+  )
 
   return (
     <SettingsLayout
       defaultTab={tab}
       titlePrefix={`Налаштування мережі «${network.name}»: `}
+      // чиє вікно: мережа — спільне для всіх її точок; налаштування точки — у її вікні (пункти «Магазини й склади»)
+      place={{ icon: Building2, name: network.name, sub: 'Мережа · усі точки' }}
       // В самом низу левой панели (на телефоне — последний пункт списка вкладок): красная
       bottomAction={
         network.access.isOwner && (
@@ -110,6 +128,7 @@ function NetworkSettings({ network, onClose, tab }) {
         tabs.groups && { ...tabs.groups, group: 'Продажі' },
         tabs.bonuses && { ...tabs.bonuses, group: 'Продажі' },
         tabs.print && { ...tabs.print, group: 'Продажі' },
+        ...points,
       ].filter(Boolean)}
     />
   )
@@ -198,6 +217,7 @@ function SoloSettings({ network, kind, item, onClose, tab }) {
     <SettingsLayout
       defaultTab={tab}
       titlePrefix={`${config.settingsTitle} «${item.name}»: `}
+      place={{ icon: isStore ? Store : Warehouse, name: item.name, sub: own }}
       bottomAction={
         network.access.isOwner ? (
           <ConfirmDeleteButton

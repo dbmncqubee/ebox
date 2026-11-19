@@ -1,6 +1,7 @@
 import { cloneElement, Fragment, useRef, useState } from 'react'
 import { ChevronRight, Search, Trash2 } from 'lucide-react'
 import { NAV_ITEM, NAV_ITEM_IDLE } from '@/components/nav-item'
+import { IconBox } from '@/components/list-box'
 
 import { Input } from '@/components/ui/input'
 import { useTypeToFocus } from '@/hooks/use-type-to-focus'
@@ -95,9 +96,11 @@ export function SettingsDialog({ item, open, onOpenChange, children }) {
  *   // group — назва категорії («Обліковий запис», «Програма»): вкладки однієї групи йдуть підряд,
  *   // над ними — назва великими літерами (і в списку на телефоні)
  *   // keywords — слова для пошуку налаштувань (що є всередині вкладки: «пароль», «ПРРО»…)
+ *   // onOpen — пункт-перехід в інше вікно (стрілка праворуч), не вкладка
+ *   place?: { icon, name, sub },  // ЧИЄ це вікно (мережа / магазин / склад): угорі списку вкладок — значок, назва, вид
  * }} props
  */
-export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab }) {
+export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, place }) {
   // defaultTab — вкладка, з якої відкривати (напр. «Магазини» з вкладки «Касири»)
   const [tab, setTab] = useState(
     tabs.some((t) => t.value === defaultTab && !t.onOpen) ? defaultTab : tabs.find((t) => !t.onOpen).value
@@ -144,7 +147,8 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab }) 
       className="min-h-0 flex-1 flex-col gap-0 sm:min-h-96 sm:flex-row"
     >
       {/* Телефон: лише список розділів (по категоріях) замість лівої панелі; праворуч місце під × */}
-      <div className="surface-host flex shrink-0 items-center bg-surface p-2 pr-14 sm:hidden">
+      <div className={cn('surface-host flex shrink-0 flex-col gap-2 bg-surface p-2 sm:hidden', !place && 'pr-14')}>
+        {place && <PlaceHeading place={place} className="pr-12" />}
         <Select value={tab} onValueChange={onSelectTab}>
           <SelectTrigger
             aria-label="Розділ налаштувань"
@@ -185,9 +189,11 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab }) 
       {/*
         ПК: ліва панель вікна — як головна ліва панель. Згори пошук (закріплений, не прокручується) →
         вкладки по категоріях (назви категорій великими літерами; прокручуються лише вони) → дія внизу
-        (закріплена); 8px. Назви вікна («Налаштування», назва мережі) немає — лише категорії.
+        (закріплена); 8px. Заголовка «Налаштування» немає — лише категорії; у вікна місця (place) над пошуком —
+        чиє воно (значок, назва, «Мережа» / «Магазин · мережа «…»»), щоб вікна мережі й точки не плутати.
       */}
       <aside className="surface-host hidden min-h-0 shrink-0 flex-col gap-2 bg-surface p-2 sm:flex sm:w-56">
+        {place && <PlaceHeading place={place} />}
         <div className="relative shrink-0">
           <Search
             className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground"
@@ -286,6 +292,19 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab }) 
         <div ref={setFooterSlot} className="shrink-0 empty:hidden" />
       </div>
     </Tabs>
+  )
+}
+
+/** Чиє вікно: квадрат 32px зі значком → назва (14px) і вид сірим (12px); 40px заввишки, як пункт. */
+function PlaceHeading({ place, className }) {
+  return (
+    <div className={cn('flex min-h-10 shrink-0 items-center gap-3 px-1', className)}>
+      <IconBox icon={place.icon} className="size-8 rounded-lg [&_svg]:size-4" />
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate text-sm leading-tight font-medium">{place.name}</span>
+        <span className="truncate text-xs text-muted-foreground">{place.sub}</span>
+      </span>
+    </div>
   )
 }
 
