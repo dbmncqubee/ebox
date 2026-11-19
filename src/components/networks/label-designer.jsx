@@ -360,7 +360,7 @@ export function LabelDesigner({ network, template, open, onOpenChange }) {
                   key={type}
                   type="button"
                   onClick={() => addElement(type)}
-                  className="group flex h-10 min-w-0 items-center gap-2 rounded-md bg-control px-2 text-left text-xs transition-colors outline-none hover:border-ring/60 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group flex h-11 min-w-0 items-center gap-2 rounded-md bg-control px-2 text-left text-xs transition-colors outline-none hover:border-ring/60 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <Icon className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" aria-hidden="true" />
                   <span className="truncate">{ELEMENT_TYPES[type].label}</span>
@@ -908,7 +908,7 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
             autoComplete="off"
             aria-invalid={nameError ? true : undefined}
             aria-describedby={nameError ? `${id}-name-error` : undefined}
-            className="h-10"
+            className="h-11"
           />
           {nameError && (
             <p id={`${id}-name-error`} className="text-sm text-destructive">
@@ -1122,7 +1122,7 @@ function ElementPanel({ element: el, template, onBack, onChange, onDuplicate, on
             onChange={(event) => onChange({ text: event.target.value }, `text-${el.id}`)}
             maxLength={120}
             autoComplete="off"
-            className="h-10"
+            className="h-11"
           />
         </div>
       )}
@@ -1136,7 +1136,7 @@ function ElementPanel({ element: el, template, onBack, onChange, onDuplicate, on
             onChange={(event) => onChange({ prefix: event.target.value }, `prefix-${el.id}`)}
             maxLength={20}
             autoComplete="off"
-            className="h-10"
+            className="h-11"
           />
         </div>
       )}

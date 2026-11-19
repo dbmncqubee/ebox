@@ -20,7 +20,7 @@ export function PasswordInput({ className, ...props }) {
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}
-        className={cn('h-10 pr-10', className)}
+        className={cn('h-11 pr-10', className)}
         {...props}
       />
       <Button

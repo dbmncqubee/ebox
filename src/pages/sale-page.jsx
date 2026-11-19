@@ -1153,7 +1153,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
             autoComplete="off"
             placeholder={method === 'cash' ? formatUah(cashDue) : '0,00'}
             aria-invalid={problem ? true : undefined}
-            className="h-10 text-right tabular-nums"
+            className="h-11 text-right tabular-nums"
           />
         </div>
       )}

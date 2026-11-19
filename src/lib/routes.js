@@ -37,9 +37,7 @@ export const locationStockPath = (networkId, kind, id, docId) =>
 export const networkSettingsPath = (networkId, tab) => `/networks/${networkId}/settings${tab ? `/${tab}` : ''}`
 /** Налаштування магазину / складу (лише ця точка; окремий магазин — усе його): …/settings/:tab? */
 export const locationSettingsPath = (networkId, kind, id, tab) => `${locationPath(networkId, kind, id)}/settings${tab ? `/${tab}` : ''}`
-/** Мій акаунт: профіль, безпека, ключ КЕП. */
-export const accountPath = (tab) => `/account${tab ? `/${tab}` : ''}`
-/** Цей пристрій: вигляд, звук, принтери, система, про програму. */
-export const devicePath = (tab) => `/device${tab ? `/${tab}` : ''}`
+/** «Налаштування» програми: обліковий запис і цей пристрій (кнопка внизу лівої панелі). */
+export const appSettingsPath = (tab) => `/settings${tab ? `/${tab}` : ''}`
 /** «Ще» на телефоні: решта розділів і налаштування. */
 export const morePath = () => '/more'

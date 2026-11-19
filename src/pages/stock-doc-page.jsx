@@ -549,7 +549,7 @@ function DocHeader({ doc, onChange }) {
             onChange={(event) => onChange({ supplier: event.target.value })}
             maxLength={100}
             autoComplete="off"
-            className="h-10"
+            className="h-11"
           />
         </div>
         <div className="flex flex-col gap-2">
@@ -560,7 +560,7 @@ function DocHeader({ doc, onChange }) {
             onChange={(event) => onChange({ invoice: event.target.value })}
             maxLength={40}
             autoComplete="off"
-            className="h-10"
+            className="h-11"
           />
         </div>
       </div>

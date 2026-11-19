@@ -443,7 +443,7 @@ function BlockSettings({ block, onChange }) {
                 maxLength={80}
                 onChange={(event) => onChange({ text: event.target.value })}
                 placeholder="Як у магазину"
-                className="h-10"
+                className="h-11"
               />
             </div>
           )}
@@ -671,7 +671,7 @@ function Slider({ id, label, value, min, max, step, onChange }) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
-      <div className="flex h-10 items-center gap-4">
+      <div className="flex h-11 items-center gap-4">
         <input
           id={id}
           type="range"
@@ -680,7 +680,7 @@ function Slider({ id, label, value, min, max, step, onChange }) {
           step={step}
           value={value}
           onChange={(event) => onChange(Number(event.target.value))}
-          className="h-10 min-w-0 flex-1 cursor-pointer accent-primary"
+          className="h-11 min-w-0 flex-1 cursor-pointer accent-primary"
         />
         <span className="w-10 shrink-0 text-right text-sm tabular-nums">{mm(value)}</span>
       </div>

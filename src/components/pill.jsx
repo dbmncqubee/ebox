@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
  * Роль задає той, хто викликає: aria-pressed (перемикач, за замовчуванням) або role="radio" + aria-checked.
  */
 export const PILL =
-  'inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-[filter,background-color,color] duration-150 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:h-11 [&_svg]:size-4 [&_svg]:shrink-0'
+  'inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-[filter,background-color,color] duration-150 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4 [&_svg]:shrink-0'
 export const PILL_ON = 'bg-foreground font-semibold text-background'
 export const PILL_OFF = 'bg-control hover:brightness-95 dark:hover:brightness-125'
 

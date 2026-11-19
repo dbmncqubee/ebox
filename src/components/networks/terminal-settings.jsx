@@ -209,7 +209,7 @@ export function TerminalDialog({ network, registrar, open, onOpenChange }) {
                     autoComplete="off"
                     spellCheck={false}
                     placeholder="192.168.1.50"
-                    className="h-10 font-mono"
+                    className="h-11 font-mono"
                   />
                 )}
               </FormField>
@@ -224,7 +224,7 @@ export function TerminalDialog({ network, registrar, open, onOpenChange }) {
                     }}
                     inputMode="numeric"
                     autoComplete="off"
-                    className="h-10 font-mono"
+                    className="h-11 font-mono"
                   />
                 )}
               </FormField>

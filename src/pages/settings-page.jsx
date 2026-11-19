@@ -1,7 +1,7 @@
 import { Fragment, useEffect } from 'react'
 import { Navigate, NavLink, useParams } from 'react-router-dom'
 
-import { Building2, ChevronLeft, ChevronRight, Monitor, UserRound, Warehouse } from '@/components/icons'
+import { Building2, ChevronLeft, ChevronRight, Settings, Warehouse } from '@/components/icons'
 import { initialsOf } from '@/components/app/app-nav'
 import { NotFound } from '@/components/not-found'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
@@ -11,7 +11,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { useNetworks } from '@/hooks/use-networks'
 import { resolvePlace } from '@/lib/current-place'
 import { canOpenNetworkSettings, canOpenPlaceSettings } from '@/lib/place-settings-context'
-import { accountPath, devicePath, locationSettingsPath, networkSettingsPath } from '@/lib/routes'
+import { appSettingsPath, locationSettingsPath, networkSettingsPath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
 import { cn } from '@/lib/utils'
 
@@ -19,9 +19,9 @@ import { cn } from '@/lib/utils'
  * Налаштування — У КОЖНОГО ОБʼЄКТА СВОЇ (рішення власника 2026-11-19: одне спільне місце — «ужасная идея»):
  *   scope 'point'   — магазин / склад: лише ця точка (окремий магазин без мережі — увесь його бізнес тут);
  *   scope 'network' — мережа: спільне для всіх її точок (+ перехід у налаштування кожної точки);
- *   scope 'account' — мій акаунт: профіль, безпека, ключ КЕП;
- *   scope 'device'  — цей пристрій: вигляд, звук, принтери, система, про програму.
- * Відкриваються від самого обʼєкта: шестерня в картці «де я» й у списку місць, шестерня біля назви мережі, меню профілю.
+ *   scope 'app'     — «Налаштування» програми (кнопка внизу лівої панелі): обліковий запис (профіль, безпека, ключ КЕП) і цей
+ *                     пристрій (вигляд, звук, принтери, система, про програму) — разом, двома групами, як було (рішення власника 2026-11-19).
+ * Відкриваються від самого обʼєкта: шестерня в картці «де я» й у списку місць, шестерня біля назви мережі, «Налаштування» внизу панелі.
  * Будова: угорі — чиє це (квадрат, «Налаштування магазину «…»», підпис) → ліворуч пункти (вибраний — залитий акцентом),
  * праворуч вміст пункту з його кнопками. Телефон: спершу список пунктів, натиснули — вміст із «‹ Назад».
  */
@@ -84,12 +84,15 @@ export function SettingsPage({ scope, kind }) {
                 </NavLink>
                 </Fragment>
               ) : (
-                <NavLink key={item.id} to={view.path(item.id)} aria-current={item.id === tab ? 'page' : undefined} className={cn(NAV_ITEM, item.id === tab ? NAV_ITEM_ACTIVE : NAV_ITEM_IDLE, 'h-12')}>
+                <Fragment key={item.id}>
+                {item.group && item.group !== items[index - 1]?.group && <div className={cn('px-3 pb-1 text-xs font-semibold text-muted-foreground', index > 0 && 'pt-4')}>{item.group}</div>}
+                <NavLink to={view.path(item.id)} aria-current={item.id === tab ? 'page' : undefined} className={cn(NAV_ITEM, item.id === tab ? NAV_ITEM_ACTIVE : NAV_ITEM_IDLE, 'h-12')}>
                   <item.icon aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   {item.alert > 0 && <span className="size-2 rounded-full bg-destructive" aria-label="Потребує уваги" />}
                   {isMobile && <ChevronRight className="text-muted-foreground" aria-hidden="true" />}
                 </NavLink>
+                </Fragment>
               )
             )}
             {view.link && (
@@ -167,14 +170,19 @@ function describe(scope, place, user) {
       link: null,
     }
   }
-  if (scope === 'account') {
-    const me = level('me')
-    if (!me) return null
-    return { key: 'account', title: 'Мій акаунт', sub: user ? `${formatShortName(user)} · ${user.email}` : '', mark: <UserRound />, items: me.items, path: accountPath, link: null }
-  }
-  if (scope === 'device') {
-    const dev = level('dev')
-    return { key: 'device', title: 'Цей пристрій', sub: 'Лише на цьому пристрої — для всіх профілів на ньому', mark: <Monitor />, items: dev.items, path: devicePath, link: null }
+  if (scope === 'app') {
+    // «Налаштування» програми (кнопка внизу лівої панелі, як і раніше): обліковий запис і цей пристрій — разом, двома групами
+    const me = level('me')?.items ?? []
+    const dev = level('dev')?.items ?? []
+    return {
+      key: 'app',
+      title: 'Налаштування',
+      sub: user ? `${formatShortName(user)} · ${user.email}` : '',
+      mark: <Settings />,
+      items: [...me.map((i) => ({ ...i, group: 'Обліковий запис' })), ...dev.map((i) => ({ ...i, group: 'Цей пристрій' }))],
+      path: appSettingsPath,
+      link: null,
+    }
   }
   return null
 }

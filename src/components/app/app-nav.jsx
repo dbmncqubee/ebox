@@ -26,6 +26,7 @@ import { placeSubtitle, placeTitle, resolvePlace, useCurrentPlace } from '@/lib/
 import { canOpenNetworkSettings, canOpenPlaceSettings } from '@/lib/place-settings-context'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
 import {
+  appSettingsPath,
   archivePath,
   customersPath,
   journalPath,
@@ -56,7 +57,7 @@ import { isStaff } from '@/lib/staff'
  *   планшет (768–1199)    — CompactPanel 88px: кнопка місця → ті самі розділи значками з підписами → сповіщення, профіль;
  *   телефон (до 768)      — PhoneTopBar угорі («де я» + сповіщення) і MobileTabBar унизу (4 розділи + «Ще»).
  * «Де я» — ОДИН перемикач місця (lib/current-place): вибрали інше місце — лишаєтесь у тому самому розділі.
- * Налаштування — у кожного обʼєкта свої: шестерня біля місця й мережі, акаунт і пристрій — у меню профілю.
+ * Налаштування — у кожного обʼєкта свої: шестерня біля місця й мережі; «Налаштування» внизу — акаунт і цей пристрій разом.
  * Вибраний пункт — уся кнопка залита акцентом (NAV_ITEM_ACTIVE).
  */
 
@@ -483,7 +484,7 @@ function PlaceCard({ place, pathname, onNavigate }) {
   )
 }
 
-/** Низ панелі: «Сповіщення», «Заблокувати» (спільний компʼютер), профіль (у меню — «Мій акаунт», «Цей пристрій»). */
+/** Низ панелі: «Сповіщення», «Налаштування» (акаунт + цей пристрій), «Заблокувати» (спільний компʼютер), профіль. */
 function ProfileBlock({ onNavigate }) {
   const notifications = useNotifications().length
   const { enabled: canLock } = useLock()
@@ -499,6 +500,11 @@ function ProfileBlock({ onNavigate }) {
         <span className="min-w-0 flex-1 truncate">Сповіщення</span>
         <CountBadge count={notifications} />
       </button>
+      {/* «Налаштування» програми — обліковий запис і цей пристрій разом (як було; рішення власника 2026-11-19) */}
+      <NavLink to={appSettingsPath()} onClick={onNavigate} className={({ isActive }) => cn(NAV_ITEM, isActive ? NAV_ITEM_ACTIVE : NAV_ITEM_IDLE)}>
+        <Settings aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">Налаштування</span>
+      </NavLink>
       {canLock && (
         <button type="button" className={row} onClick={run(lockDevice)}>
           <Lock aria-hidden="true" />
@@ -548,7 +554,7 @@ export function SectionPanel({ onNavigate, className }) {
               }}
               placeholder="Пошук"
               aria-label="Пошук розділів, місць і товарів"
-              className="h-10 bg-transparent pl-10 shadow-[inset_0_0_0_1px_var(--border)]"
+              className="h-11 bg-transparent pl-10 shadow-[inset_0_0_0_1px_var(--border)]"
               autoComplete="off"
               spellCheck={false}
             />
@@ -658,6 +664,11 @@ export function CompactPanel() {
         </button>
       </Hint>
       <SyncButton compact />
+      <Hint label="Налаштування" side="right">
+        <NavLink to={appSettingsPath()} aria-label="Налаштування" className={({ isActive }) => cn(iconButton, isActive && 'bg-action text-white hover:bg-action')}>
+          <Settings className="size-6" aria-hidden="true" />
+        </NavLink>
+      </Hint>
       <ProfileMenu compact />
     </nav>
   )

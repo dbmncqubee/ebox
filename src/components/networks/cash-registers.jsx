@@ -462,7 +462,7 @@ function AutoCloseSection({ network }) {
             value={time}
             disabled={busy}
             onChange={(event) => setTime(event.target.value)}
-            className="h-10 w-32 tabular-nums"
+            className="h-11 w-32 tabular-nums"
           />
         </div>
       )}

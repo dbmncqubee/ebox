@@ -85,7 +85,7 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
               maxLength={60}
               autoComplete="off"
               onChange={(event) => onChange({ firstName: event.target.value })}
-              className="h-10"
+              className="h-11"
             />
           </div>
           <div className="flex flex-col gap-2">
@@ -101,7 +101,7 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
               maxLength={60}
               autoComplete="off"
               onChange={(event) => onChange({ lastName: event.target.value })}
-              className="h-10"
+              className="h-11"
             />
           </div>
         </div>

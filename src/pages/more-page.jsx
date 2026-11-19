@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { NavLink } from 'react-router-dom'
 
-import { Archive, Building2, ChevronRight, History, House, LayoutGrid, Lock, Monitor, Store, UserRound, Users, Warehouse } from '@/components/icons'
+import { Archive, Building2, ChevronRight, History, House, LayoutGrid, Lock, Settings, Store, Users, Warehouse } from '@/components/icons'
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { useAuth } from '@/hooks/use-auth'
 import { canSeeCustomers } from '@/lib/customers'
@@ -9,14 +9,14 @@ import { placeTitle, useCurrentPlace } from '@/lib/current-place'
 import { canSeeJournal } from '@/lib/journal'
 import { lockDevice, useLock } from '@/lib/lock'
 import { canOpenNetworkSettings, canOpenPlaceSettings } from '@/lib/place-settings-context'
-import { accountPath, archivePath, customersPath, devicePath, journalPath, locationPath, locationSettingsPath, networkPath, networkSettingsPath, networksPath } from '@/lib/routes'
+import { appSettingsPath, archivePath, customersPath, journalPath, locationPath, locationSettingsPath, networkPath, networkSettingsPath, networksPath } from '@/lib/routes'
 import { isStaff } from '@/lib/staff'
 import { cn } from '@/lib/utils'
 
 /*
  * «Ще» (телефон, остання нижня вкладка; дизайн 2026-11-19): профіль → плитки решти розділів (Головна, Огляд, Покупці,
- * Журнал, Архів) → «Налаштування» ОКРЕМИМИ пунктами, кожен — свій екран: магазин (лише він), мережа (спільне), мій акаунт,
- * цей пристрій → «Заблокувати» (спільний пристрій).
+ * Журнал, Архів) → «Налаштування» пунктами, кожен — свій екран: магазин (лише він), мережа (спільне), «Налаштування» програми
+ * (акаунт + цей пристрій) → «Заблокувати» (спільний пристрій).
  */
 export function MorePage() {
   const { place, networks } = useCurrentPlace()
@@ -53,8 +53,7 @@ export function MorePage() {
       sub: 'Команда, валюти, знижки, бонуси, друк',
       accent: place.kind === 'network',
     },
-    { to: accountPath(), icon: UserRound, title: 'Мій акаунт', sub: 'Профіль, безпека, ключ КЕП' },
-    { to: devicePath(), icon: Monitor, title: 'Цей пристрій', sub: 'Вигляд, звук, принтери' },
+    { to: appSettingsPath(), icon: Settings, title: 'Налаштування', sub: 'Профіль, безпека, ключ КЕП, вигляд, звук, принтери' },
   ].filter(Boolean)
 
   return (

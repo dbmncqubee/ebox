@@ -298,7 +298,7 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
                   setError('')
                 }}
                 disabled={busy || paused}
-                className="h-10"
+                className="h-11"
               />
               {error && (
                 <p role="alert" className="text-sm text-destructive">

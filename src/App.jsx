@@ -77,10 +77,8 @@ export default function App() {
           <Route path="/reports" element={<Navigate to="/" replace />} />
           <Route path="/journal" element={<JournalPage />} />
           <Route path="/customers" element={<Navigate to="/" replace />} />
-          {/* Налаштування — у кожного обʼєкта свої сторінки (дизайн 2026-11-19): акаунт і цей пристрій — з меню профілю */}
-          <Route path="/settings" element={<Navigate to="/" replace />} />
-          <Route path="/account/:tab?" element={<SettingsPage key="account" scope="account" />} />
-          <Route path="/device/:tab?" element={<SettingsPage key="device" scope="device" />} />
+          {/* Налаштування — у кожного обʼєкта свої сторінки (дизайн 2026-11-19); «Налаштування» програми (акаунт + цей пристрій) — кнопка внизу панелі */}
+          <Route path="/settings/:tab?" element={<SettingsPage key="app" scope="app" />} />
           {/* «Ще» на телефоні: решта розділів і налаштування окремими пунктами */}
           <Route path="/more" element={<MorePage />} />
 
