@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { matchPath, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
@@ -23,10 +23,7 @@ import { can, canAny, soloOf } from '@/lib/networks'
 import { countAt } from '@/lib/notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { canSeeCustomers } from '@/lib/customers'
-import { getProductsSnapshot, minStockAt, stockAt, subscribe as subscribeProducts } from '@/lib/products'
-import { plural } from '@/lib/plural'
-import { storeCashState } from '@/lib/prro'
-import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
+import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
 import { archivePath, customersPath, journalPath, locationPath, locationProductsPath, locationStockPath, networkPath, networksPath, productsPath, receiptsPath, salePath, stockPath } from '@/lib/routes'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
 import { cn } from '@/lib/utils'
@@ -353,65 +350,6 @@ function PlaceLink({ place, pathname, notes, onNavigate }) {
 
 /* ---------- «Живі місця» (ПК і висувна панель телефона) ---------- */
 
-const RECEIPT_FORMS = ['чек', 'чеки', 'чеків']
-const LOW_FORMS = ['товар', 'товари', 'товарів']
-const POINT_FORMS = ['точка', 'точки', 'точок']
-const wholeUah = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0 })
-
-/**
- * Живий стан місць для підпису під назвою (рішення власника 2026-11-19, «Живі місця»):
- *   магазин — «Працює · 12 чеків» (зелений; відкрита зміна, чеки продажу в ній) → «Закінчуються 3 товари» (жовтий) →
- *             «Зміна закрита» / «Каса не підключена» (сірий);
- *   склад   — «Закінчуються 3 товари» (жовтий) або «Склад»;
- *   мережа  — власнику «Сьогодні 18 400 ₴ · 3 точки» (продажі мінус повернення за сьогодні), працівнику «3 точки».
- * Зміни й чеки синхронізуються між пристроями (lib/sync), тож стан — спільний для всіх.
- */
-function useLiveStatus() {
-  const shifts = useShifts()
-  const history = useShiftHistory()
-  const products = useSyncExternalStore(subscribeProducts, getProductsSnapshot)
-  const staffUser = isStaff(useAuth().currentUser)
-  return useMemo(() => {
-    const open = Object.values(shifts)
-    const dayStart = new Date()
-    dayStart.setHours(0, 0, 0, 0)
-    const today = (iso) => Boolean(iso) && new Date(iso) >= dayStart
-    const lowAt = (networkId, id) =>
-      products.filter((p) => p.networkId === networkId && minStockAt(p, id) > 0 && stockAt(p, id) < minStockAt(p, id)).length
-    const point = (network, kind, item) => {
-      if (kind === 'stores') {
-        const here = open.filter((s) => s.storeId === item.id)
-        if (here.length) {
-          const sold = here.reduce((sum, s) => sum + s.receipts.filter((r) => r.type !== 'return').length, 0)
-          return { tone: 'ok', text: sold ? `Працює · ${plural(sold, RECEIPT_FORMS)}` : 'Зміна відкрита' }
-        }
-      }
-      const low = can(network, item.id, 'productsView') ? lowAt(network.id, item.id) : 0
-      if (low) return { tone: 'warn', text: `${low === 1 ? 'Закінчується' : 'Закінчуються'} ${plural(low, LOW_FORMS)}` }
-      if (kind === 'warehouses') return { tone: 'idle', text: 'Склад' }
-      return { tone: 'idle', text: storeCashState(network, item.id) === 'none' ? 'Каса не підключена' : 'Зміна закрита' }
-    }
-    const net = (network) => {
-      const points = plural(network.stores.length + network.warehouses.length, POINT_FORMS)
-      if (staffUser) return { tone: 'idle', text: points }
-      let sum = 0
-      for (const shift of [...open, ...history]) {
-        if (shift.networkId !== network.id || (shift.closedAt && !today(shift.closedAt))) continue
-        for (const r of shift.receipts) if (today(r.createdAt)) sum += (r.type === 'return' ? -1 : 1) * r.total
-      }
-      return sum > 0 ? { tone: 'money', text: `Сьогодні ${wholeUah.format(Math.round(sum))} ₴ · ${points}` } : { tone: 'idle', text: points }
-    }
-    return { point, net }
-  }, [shifts, history, products, staffUser])
-}
-
-const STATUS_TONE = {
-  ok: 'text-emerald-700 dark:text-emerald-400 [&>i]:bg-primary',
-  warn: 'text-amber-600 dark:text-amber-400 [&>i]:bg-amber-500',
-  money: 'text-foreground tabular-nums [&>i]:bg-primary',
-  idle: 'text-muted-foreground [&>i]:bg-muted-foreground/60',
-}
-
 /**
  * Вкладений рядок починається праворуч від лінії дерева (як у дереві), а не від краю панелі, і тягнеться до правого краю:
  * рівень = 30px (лінія — під центром квадрата батька, 22px від його краю, + 8px до дитини).
@@ -430,12 +368,13 @@ function TreeKids({ level, children }) {
 }
 
 /**
- * Рядок місця 56px від свого рівня дерева до правого краю панелі (вкладений — праворуч від лінії дерева): квадрат 28px → назва (напівжирна) і живий
- * стан з кольоровою крапкою → лічильник сповіщень → шестерня «Налаштування …» поверх рядка праворуч (при наведенні /
+ * Рядок місця 40px — як усі кнопки (рішення власника 2026-11-19) — від свого рівня дерева до правого краю панелі
+ * (вкладений — праворуч від лінії дерева): квадрат 28px → назва; що це (мережа, магазин, склад) — видно зі значка, підпису
+ * під назвою НЕМАЄ → лічильник сповіщень → шестерня «Налаштування …» поверх рядка праворуч (при наведенні /
  * фокусі, у відкритого місця й на сенсорних екранах — завжди; лічильник тоді відсувається ліворуч). Правий клік по
  * рядку — те саме вікно налаштувань.
  */
-function LivePlaceRow({ to, level, kind, initials, name, status, count = 0, open, active, settingsLabel, onSettings, onNavigate }) {
+function LivePlaceRow({ to, level, kind, initials, name, count = 0, open, active, settingsLabel, onSettings, onNavigate }) {
   const gear = Boolean(onSettings)
   return (
     <div className="group/row relative" style={nest(level)}>
@@ -452,19 +391,13 @@ function LivePlaceRow({ to, level, kind, initials, name, status, count = 0, open
             : undefined
         }
         className={cn(
-          'flex min-h-14 w-full items-center gap-3 rounded-lg py-2 pl-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+          'flex h-10 w-full items-center gap-3 rounded-lg pl-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
           gear && count > 0 ? 'pr-19' : 'pr-10',
           active ? 'bg-raised' : open ? 'bg-raised/55 hover:bg-raised/75' : 'hover:bg-raised/60'
         )}
       >
         <PlaceMark kind={kind} initials={initials} className="size-7 rounded-lg text-2xs [&_svg]:size-4" />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-nav leading-tight font-semibold">{name}</span>
-          <span className={cn('flex min-w-0 items-center gap-1.5 text-xs leading-tight', STATUS_TONE[status.tone])}>
-            <i aria-hidden="true" className="size-1.5 shrink-0 rounded-full" />
-            <span className="truncate">{status.text}</span>
-          </span>
-        </span>
+        <span className="min-w-0 flex-1 truncate text-nav font-semibold">{name}</span>
       </NavLink>
       {count > 0 && (
         <CountBadge
@@ -563,7 +496,6 @@ function AddPlaceRow({ level = 0, onNavigate }) {
 function LivePlaces({ onNavigate }) {
   const { networks, pathname, network: currentNetwork, place: currentPlace } = useNavContext()
   const notes = useNotifications()
-  const live = useLiveStatus()
   const openPlace = usePlaceSettings()
   const openPoint = usePointSettings()
   const staffUser = isStaff(useAuth().currentUser)
@@ -587,7 +519,6 @@ function LivePlaces({ onNavigate }) {
           kind={kind}
           initials={initialsOf(item.name)}
           name={item.name}
-          status={live.point(network, kind, item)}
           count={countAt(notes, item.id)}
           open={open}
           active={pathname === to}
@@ -614,7 +545,6 @@ function LivePlaces({ onNavigate }) {
         level={0}
         kind="home"
         name="Головна"
-        status={{ tone: 'idle', text: networks.length ? `Усі бізнеси · ${networks.length}` : 'Почніть звідси' }}
         open={pathname === home}
         active={pathname === home}
         onNavigate={onNavigate}
@@ -638,7 +568,6 @@ function LivePlaces({ onNavigate }) {
               level={1}
               kind="network"
               name={network.name}
-              status={live.net(network)}
               open={open}
               active={false}
               settingsLabel="Налаштування мережі"
