@@ -63,9 +63,10 @@ export function AboutTab() {
       <Block>
         <div className="flex flex-wrap items-center gap-2">
           <AppLogo className="size-10" />
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <span className="text-base font-semibold">EBox</span>
-            <span className="text-sm text-muted-foreground tabular-nums">
+          {/* назва й версія — як у рядку списку (14 + 12, разом 40px — по висоті значка й кнопки), щоб поле зверху було тим самим 8px */}
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="text-sm font-medium">EBox</span>
+            <span className="text-xs text-muted-foreground tabular-nums">
               Версія {version}
               {webBuilt && ` · інтерфейс від ${webBuilt}`}
             </span>

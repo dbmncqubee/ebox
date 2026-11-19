@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, Bug, CircleCheck, KeyRound, Loader2, LogOut, Monitor, Smartphone } from 'lucide-react'
+import { AlertCircle, Bug, CircleCheck, CloudOff, KeyRound, Loader2, LogOut, Monitor, Smartphone } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Separator } from '@/components/ui/separator'
 import { FormField } from '@/components/form-field'
 import { PasswordConfirmDialog } from '@/components/password-confirm-dialog'
 import { PasswordInput } from '@/components/password-input'
@@ -16,38 +15,37 @@ import { clearPin, PIN_LENGTH, usePinIds } from '@/lib/pin'
 import { SetPinDialog } from '@/components/profile-unlock'
 import { changePasswordSchema } from '@/lib/validation'
 import { Hint } from '@/components/ui/tooltip'
-import { IconBox } from '@/components/list-box'
+import { Block, IconBox, ListBox, ListRow } from '@/components/list-box'
 import { apiFetch } from '@/lib/api'
 import { getAccountToken } from '@/lib/auth'
 
 const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'medium', timeStyle: 'short' })
 
 /**
- * «Безпека»: зміна пароля → лінія → ПІН-код для каси → лінія → пристрої → лінія → помилки програми. Розділ → розділ 16px (gap-4).
+ * «Безпека» у стилі решти налаштувань (рішення власника 2026-11-19): розділи назвою над панеллю, без ліній між ними —
+ * «Пароль» (блок із полями) → «ПІН-код» (рядок) → «Пристрої» (список рядків) → «Помилки програми» (список рядків).
+ * Усе через 8px.
  */
 export function SecurityTab({ user }) {
   return (
     <div className="flex flex-col gap-2">
       <ChangePasswordSection user={user} />
-      <Separator />
       <PinSection user={user} />
-      <Separator />
       <DevicesSection />
-      <Separator />
       <ErrorsSection user={user} />
     </div>
   )
 }
 
-/** Заголовок розділу: назва → опис 6px (gap-1.5). */
-function SectionHeading({ id, title, description }) {
+/** Розділ: назва (14px) → панель, через 8px — як «Запуск», «Оновлення» в інших вкладках. */
+function Section({ id, title, children }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <section aria-labelledby={id} className="flex flex-col gap-2">
       <h3 id={id} className="text-sm font-medium">
         {title}
       </h3>
-      {description && <p className="text-sm text-muted-foreground">{description}</p>}
-    </div>
+      {children}
+    </section>
   )
 }
 
@@ -95,13 +93,8 @@ function ChangePasswordSection({ user }) {
   }
 
   return (
-    <section aria-labelledby={`${formId}-title`} className="flex flex-col gap-2">
-      <SectionHeading
-        id={`${formId}-title`}
-        title="Зміна пароля"
-        description="Щонайменше 8 символів, літери та цифри"
-      />
-
+    <Section id={`${formId}-title`} title="Пароль">
+      <Block as="div">
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-2">
         {errors.root?.server && (
           <Alert variant="destructive">
@@ -125,7 +118,7 @@ function ChangePasswordSection({ user }) {
         </FormField>
 
         <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
-          <FormField id={`${formId}-new`} label="Новий пароль" error={errors.newPassword?.message}>
+          <FormField id={`${formId}-new`} label="Новий пароль" description="Щонайменше 8 символів, літери та цифри" error={errors.newPassword?.message}>
             {(fieldProps) => (
               <PasswordInput
                 {...fieldProps}
@@ -166,7 +159,8 @@ function ChangePasswordSection({ user }) {
           {done ? 'Пароль змінено.' : ''}
         </p>
       </form>
-    </section>
+      </Block>
+    </Section>
   )
 }
 
@@ -181,23 +175,28 @@ function PinSection({ user }) {
   const [done, setDone] = useState('')
 
   return (
-    <section aria-labelledby={`pin-${user.id}-title`} className="flex flex-col gap-2">
-      <SectionHeading
-        id={`pin-${user.id}-title`}
-        title="ПІН-код"
-        description={`${PIN_LENGTH} цифри — вхід на цьому пристрої замість пароля («Хто працює?», зміна каси)${has ? ' · задано' : ''}.`}
-      />
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => { setEditing(true); setDone('') }}>
-          <KeyRound aria-hidden="true" />
-          {has ? 'Змінити ПІН-код' : 'Задати ПІН-код'}
-        </Button>
-        {has && (
-          <Button type="button" variant="danger" onClick={() => { clearPin(user.id); setDone('ПІН-код прибрано.') }}>
-            Прибрати
-          </Button>
-        )}
-      </div>
+    <Section id={`pin-${user.id}-title`} title="ПІН-код">
+      <ListBox>
+        <div className="flex flex-wrap items-center gap-2 p-2">
+          <IconBox icon={KeyRound} tone={has ? 'primary' : 'default'} />
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="text-sm font-medium">{has ? 'ПІН-код задано' : 'ПІН-код не задано'}</span>
+            <span className="text-xs text-muted-foreground">
+              {PIN_LENGTH} цифри — вхід на цьому пристрої замість пароля («Хто працює?», зміна каси)
+            </span>
+          </span>
+          <div className="flex shrink-0 gap-2 max-sm:basis-full max-sm:[&>button]:flex-1">
+            <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => { setEditing(true); setDone('') }}>
+              {has ? 'Змінити' : 'Задати'}
+            </Button>
+            {has && (
+              <Button type="button" variant="danger" onClick={() => { clearPin(user.id); setDone('ПІН-код прибрано.') }}>
+                Прибрати
+              </Button>
+            )}
+          </div>
+        </div>
+      </ListBox>
       <p role="status" className="text-sm text-muted-foreground empty:hidden">{done}</p>
       <SetPinDialog
         userId={user.id}
@@ -206,7 +205,7 @@ function PinSection({ user }) {
         title={has ? 'Змінити ПІН-код' : 'Задати ПІН-код'}
         onSaved={() => setDone('ПІН-код збережено.')}
       />
-    </section>
+    </Section>
   )
 }
 
@@ -221,14 +220,8 @@ function DevicesSection() {
   const [confirming, setConfirming] = useState(null)
 
   return (
-    <section aria-labelledby="devices-title" className="flex flex-col gap-2">
-      <SectionHeading
-        id="devices-title"
-        title="Пристрої"
-        description={`Пристроїв, на яких виконано вхід у ваш акаунт: ${sessions.length}`}
-      />
-
-      <ul className="flex flex-col divide-y">
+    <Section id="devices-title" title={sessions.length ? `Пристрої з входом у ваш акаунт · ${sessions.length}` : 'Пристрої з входом у ваш акаунт'}>
+      <ListBox as="ul">
         {sessions.map((session) => (
           <DeviceRow
             key={session.id}
@@ -236,7 +229,7 @@ function DevicesSection() {
             onSignOut={() => setConfirming({ kind: 'one', session })}
           />
         ))}
-      </ul>
+      </ListBox>
 
       {others.length > 0 && (
         <Button
@@ -272,19 +265,17 @@ function DevicesSection() {
             : revokeSession(confirming.session.id, password)
         }
       />
-    </section>
+    </Section>
   )
 }
 
-/** Рядок пристрою: іконка → назва й час → дія, через 8px, зверху/знизу 8px. */
+/** Рядок пристрою в ListBox: значок → назва й час → дія, усе через 8px і 8px від країв. */
 function DeviceRow({ session, onSignOut }) {
   const Icon = session.deviceType === 'mobile' ? Smartphone : Monitor
   return (
-    <li className="flex items-center gap-2 py-2">
-      <IconBox>
-        <Icon className="size-4" aria-hidden="true" />
-      </IconBox>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+    <li className="flex items-center gap-2 p-2">
+      <IconBox icon={Icon} tone={session.isCurrent ? 'primary' : 'default'} />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="truncate text-sm font-medium">{session.deviceName}</span>
         <span className="truncate text-xs text-muted-foreground">
           {session.isCurrent
@@ -334,36 +325,28 @@ function ErrorsSection({ user }) {
     }
   }, [user.id])
   return (
-    <section aria-labelledby="errors-title" className="flex flex-col gap-2">
-      <SectionHeading id="errors-title" title="Помилки програми" description="Що ламалось на ваших пристроях за 14 днів — EBox надсилає це сам, щоб ми швидко виправили." />
-      {state.status === 'loading' ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          Завантажуємо…
-        </p>
-      ) : state.status === 'error' ? (
-        <p className="text-sm text-muted-foreground">Не вдалося отримати список — перевірте інтернет.</p>
-      ) : state.errors.length === 0 ? (
-        <p className="flex items-center gap-2 text-sm">
-          <CircleCheck className="size-4 text-primary" aria-hidden="true" />
-          Помилок не було
-        </p>
-      ) : (
-        <ul className="flex flex-col divide-y">
-          {state.errors.map((e) => (
-            <li key={e.id} className="flex items-start gap-2 py-2">
-              <IconBox icon={Bug} tone="warning" />
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="text-sm font-medium break-words">{e.message}</span>
-                <span className="text-xs text-muted-foreground">
-                  {errorDate.format(new Date(e.at))} · {ERROR_KIND[e.kind] ?? 'Помилка'}
-                  {e.url ? ` · ${e.url}` : ''}
-                </span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <Section id="errors-title" title="Помилки програми за 14 днів">
+      {/* EBox надсилає звіти сам, щоб ми швидко виправили */}
+      <ListBox as={state.status === 'ready' && state.errors.length ? 'ul' : 'div'}>
+        {state.status === 'loading' ? (
+          <ListRow icon={Loader2} title="Завантажуємо…" className="[&_svg]:animate-spin" />
+        ) : state.status === 'error' ? (
+          <ListRow icon={CloudOff} title="Не вдалося отримати список" description="Перевірте інтернет" />
+        ) : state.errors.length === 0 ? (
+          <ListRow icon={CircleCheck} iconTone="primary" title="Помилок не було" description="EBox сам надсилає звіти про помилки, щоб ми швидко виправили" />
+        ) : (
+          state.errors.map((e) => (
+            <ListRow
+              key={e.id}
+              as="li"
+              icon={Bug}
+              iconTone="warning"
+              title={e.message}
+              description={`${errorDate.format(new Date(e.at))} · ${ERROR_KIND[e.kind] ?? 'Помилка'}${e.url ? ` · ${e.url}` : ''}`}
+            />
+          ))
+        )}
+      </ListBox>
+    </Section>
   )
 }

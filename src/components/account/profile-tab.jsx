@@ -7,8 +7,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Separator } from '@/components/ui/separator'
 import { FormField } from '@/components/form-field'
+import { Block, ListBox } from '@/components/list-box'
 import { PasswordConfirmDialog } from '@/components/password-confirm-dialog'
 import { UserAvatar } from '@/components/user-avatar'
 import { AuthError, isEmailChange, updateAvatar, updateProfile } from '@/lib/auth'
@@ -16,8 +16,9 @@ import { AVATAR_TYPES, fileToAvatarDataUrl, ImageError } from '@/lib/image'
 import { profileSchema } from '@/lib/validation'
 
 /**
- * «Профіль»: фото → лінія → прізвище, ім’я, по батькові, пошта, ID (лише копіювати) → кнопки.
- * Розділ → розділ 16px (gap-4); поле ↔ поле 16px (gap-4).
+ * «Профіль» у стилі решти налаштувань (рішення власника 2026-11-19): «Фото профілю» — рядок у ListBox
+ * (кружок 40px → підпис → кнопки) → «Особисті дані» — блок із полями (прізвище, ім’я, по батькові, пошта).
+ * Назва розділу → панель, поле ↔ поле, розділ ↔ розділ — 8px.
  * Зміна пошти підтверджується паролем.
  */
 export function ProfileTab({ user, onClose }) {
@@ -71,8 +72,11 @@ export function ProfileTab({ user, onClose }) {
     <div className="flex flex-col gap-2">
       <PhotoSection user={user} />
 
-      <Separator />
-
+      <section aria-labelledby={`${formId}-title`} className="flex flex-col gap-2">
+      <h3 id={`${formId}-title`} className="text-sm font-medium">
+        Особисті дані
+      </h3>
+      <Block as="div">
       <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-2">
         {errors.root?.server && (
           <Alert variant="destructive">
@@ -138,8 +142,9 @@ export function ProfileTab({ user, onClose }) {
             />
           )}
         </FormField>
-
       </form>
+      </Block>
+      </section>
 
       <DialogFooter>
         <Button type="submit" form={formId} disabled={isSubmitting || !isDirty}>
@@ -162,9 +167,9 @@ export function ProfileTab({ user, onClose }) {
 }
 
 /**
- * Фото профілю — один ряд, усе по центру кружка: кружок 80px → назва й підказка (6px) → кнопки
- * праворуч («Завантажити / Змінити фото», «Видалити фото»), через 16px. На телефоні кнопки —
- * рядком нижче, на всю ширину. Помилка — під рядом.
+ * Фото профілю — назва розділу → рядок у ListBox: кружок 40px (як значки в рядках) → підпис і формати → кнопки
+ * праворуч («Завантажити / Змінити фото», «Видалити фото»), усе через 8px. На телефоні кнопки — рядком нижче,
+ * на всю ширину. Помилка — під панеллю.
  * Фото обрізається по центру до квадрата і зменшується до 256×256px.
  */
 function PhotoSection({ user }) {
@@ -205,14 +210,16 @@ function PhotoSection({ user }) {
       aria-labelledby={`photo-${user.id}`}
       className="flex flex-col gap-2"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <UserAvatar user={user} className="size-20 shrink-0" fallbackClassName="text-2xl" />
+      <h3 id={`photo-${user.id}`} className="text-sm font-medium">
+        Фото профілю
+      </h3>
+      <ListBox>
+      <div className="flex flex-wrap items-center gap-2 p-2">
+        <UserAvatar user={user} className="size-10 shrink-0" fallbackClassName="text-sm" />
 
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <h3 id={`photo-${user.id}`} className="text-sm font-medium">
-            Фото профілю
-          </h3>
-          <p className="text-sm text-muted-foreground">JPG, PNG, WebP або GIF, до 5 МБ</p>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-sm font-medium">{hasPhoto ? 'Ваше фото' : 'Фото не додано'}</span>
+          <span className="text-xs text-muted-foreground">JPG, PNG, WebP або GIF, до 5 МБ</span>
         </div>
 
         <div className="flex shrink-0 gap-2 max-sm:basis-full max-sm:[&>button]:flex-1">
@@ -246,6 +253,7 @@ function PhotoSection({ user }) {
           )}
         </div>
       </div>
+      </ListBox>
 
       {error && (
         <p role="alert" className="text-sm text-destructive">
