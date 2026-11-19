@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { AlertCircle, ChevronDown, CopyCheck, Download, FileDown, FileSpreadsheet, Loader2, Replace, SkipForward, Upload } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { AlertCircle, ChevronDown, CopyCheck, Download, FileDown, FileSpreadsheet, Image as ImageIcon, Loader2, Replace, SkipForward, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -21,6 +21,7 @@ import { importStock } from '@/lib/stock-docs'
 import { plural } from '@/lib/plural'
 import { IconBox } from '@/components/list-box'
 import { FullscreenView } from '@/components/fullscreen-view'
+import { ProductPhotosDialog } from '@/components/products/product-photos-dialog'
 import { Segmented } from '@/components/segmented'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -158,6 +159,89 @@ export function useProductsExcel({ network, store, products, showPurchase }) {
   return { busy, canImport, onExport, onTemplate, pickFile: () => inputRef.current?.click(), elements }
 }
 
+/*
+ * Фото з файлу ДО завантаження (архів, вибрані файли, посилання) — у таблиці перевірки мініатюрою, натиснули — на весь екран.
+ * Кожне джерело читаємо один раз (кеш на час вікна): файл — локально, посилання — через наш сервер (/api/photos/fetch).
+ * Адреси blob: звільняємо, коли вікно закрили.
+ */
+const sourceUrls = new WeakMap()
+const createdUrls = new Set()
+function sourceUrl(source) {
+  if (!sourceUrls.has(source)) {
+    const loading = (async () => {
+      const blob = source.url ? await fetchPhotoByUrl(source.url) : await source.load()
+      const url = URL.createObjectURL(blob)
+      createdUrls.add(url)
+      return url
+    })().catch(() => '')
+    sourceUrls.set(source, loading)
+  }
+  return sourceUrls.get(source)
+}
+function releaseSourceUrls() {
+  createdUrls.forEach((url) => URL.revokeObjectURL(url))
+  createdUrls.clear()
+}
+
+/** Мініатюра 40px першого фото рядка (вантажиться, коли рядок видно) і «+N», якщо фото кілька; натиснули — onOpen. */
+function SourceThumb({ sources, name, onOpen }) {
+  const ref = useRef(null)
+  const [url, setUrl] = useState('')
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && setVisible(true), { rootMargin: '200px' })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  useEffect(() => {
+    if (!visible) return
+    let alive = true
+    sourceUrl(sources[0]).then((u) => alive && setUrl(u))
+    return () => {
+      alive = false
+    }
+  }, [visible, sources])
+  return (
+    <button
+      ref={ref}
+      type="button"
+      onClick={onOpen}
+      aria-label={`Фото «${name}» (${sources.length})`}
+      className="relative mx-auto flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {url ? <img src={url} alt="" className="size-full object-cover" /> : <ImageIcon className="size-4 text-muted-foreground" aria-hidden="true" />}
+      {sources.length > 1 && (
+        <span className="absolute right-0 bottom-0 rounded-tl-md bg-black/70 px-1 text-2xs leading-4 font-medium text-white tabular-nums">
+          {sources.length}
+        </span>
+      )}
+    </button>
+  )
+}
+
+/** Усі фото рядка на весь екран (той самий перегляд, що й у товару): спершу читаємо джерела, потім показуємо. */
+function SourcesViewer({ viewing, onClose }) {
+  const [photos, setPhotos] = useState(null)
+  useEffect(() => {
+    if (!viewing) return
+    let alive = true
+    Promise.all(viewing.sources.map(sourceUrl)).then((urls) => alive && setPhotos(urls.filter(Boolean)))
+    return () => {
+      alive = false
+      setPhotos(null)
+    }
+  }, [viewing])
+  return (
+    <ProductPhotosDialog
+      product={viewing && photos ? { name: viewing.name, photos, mainPhoto: 0 } : undefined}
+      open={Boolean(viewing && photos)}
+      onOpenChange={(open) => !open && onClose()}
+    />
+  )
+}
+
 /** Ціна з файлу для таблиці перевірки: «35 ₴», «2,50 USD»; порожньо — «—». */
 const priceText = (value, currency) => {
   if (value === undefined || value === null || String(value).trim() === '') return '—'
@@ -184,13 +268,20 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   // рядок → 'replace' | 'skip' для товарів, що вже є; немає запису — значення за замовчуванням
   const [choices, setChoices] = useState({})
   const [shownPreview, setShownPreview] = useState(preview)
+  // { name, sources } — фото рядка на весь екран
+  const [viewing, setViewing] = useState(null)
   if (preview !== shownPreview) {
     // новий файл — вибір з нуля
     setShownPreview(preview)
     setChoices({})
     setError('')
+    setViewing(null)
   }
   const open = Boolean(preview)
+  // вікно закрили — звільняємо прочитані фото
+  useEffect(() => {
+    if (!open) releaseSourceUrls()
+  }, [open])
   const allItems = preview?.items ?? []
   const errors = preview?.errors ?? []
   const warnings = preview?.warnings ?? []
@@ -320,6 +411,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   )
 
   return (
+    <>
     <FullscreenView
       open={open}
       onOpenChange={(value) => !busy && onOpenChange(value)}
@@ -396,6 +488,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
                 <TableRow>
                   <TableHead>Рядок</TableHead>
                   <TableHead>Що буде</TableHead>
+                  {cols.photos && <TableHead>Фото</TableHead>}
                   <TableHead>Артикул</TableHead>
                   <TableHead>Код</TableHead>
                   <TableHead>Назва</TableHead>
@@ -405,7 +498,6 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
                   <TableHead>Продаж</TableHead>
                   {cols.quantity && <TableHead>Кількість</TableHead>}
                   {cols.minStock && <TableHead>Мін. залишок</TableHead>}
-                  {cols.photos && <TableHead>Фото</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -415,6 +507,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
                       <TableRow key={`e${err.row}`} className="text-muted-foreground">
                         <TableCell className="tabular-nums">{err.row}</TableCell>
                         <TableCell className="font-medium text-destructive">Пропустимо</TableCell>
+                        {cols.photos && <TableCell>—</TableCell>}
                         <TableCell className="font-mono">{dash(err.sku)}</TableCell>
                         <TableCell className="font-mono">{dash(err.code)}</TableCell>
                         <TableCell className="min-w-56 whitespace-normal">
@@ -429,7 +522,6 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
                         <TableCell>—</TableCell>
                         {cols.quantity && <TableCell>—</TableCell>}
                         {cols.minStock && <TableCell>—</TableCell>}
-                        {cols.photos && <TableCell>—</TableCell>}
                       </TableRow>
                     )
                   }
@@ -455,6 +547,15 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
                           />
                         )}
                       </TableCell>
+                      {cols.photos && (
+                        <TableCell>
+                          {item.photoSources?.length ? (
+                            <SourceThumb sources={item.photoSources} name={item.card.name} onOpen={() => setViewing({ name: item.card.name, sources: item.photoSources })} />
+                          ) : (
+                            '—'
+                          )}
+                        </TableCell>
+                      )}
                       <TableCell className="font-mono">{dash(item.card.sku)}</TableCell>
                       <TableCell className="font-mono">{dash(item.card.code)}</TableCell>
                       <TableCell className="min-w-56 whitespace-normal">
@@ -473,7 +574,6 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
                       <TableCell className="tabular-nums">{priceText(item.card.salePrice, item.card.saleCurrency)}</TableCell>
                       {cols.quantity && <TableCell className="tabular-nums">{dash(item.quantity)}</TableCell>}
                       {cols.minStock && <TableCell className="tabular-nums">{dash(item.minStock)}</TableCell>}
-                      {cols.photos && <TableCell className="tabular-nums">{item.photoSources?.length || '—'}</TableCell>}
                     </TableRow>
                   )
                 })}
@@ -483,5 +583,8 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
         </>
       )}
     </FullscreenView>
+    {/* перегляд фото — поруч, а не всередині вікна перевірки: Esc і × закривають лише його */}
+    <SourcesViewer viewing={viewing} onClose={() => setViewing(null)} />
+    </>
   )
 }
