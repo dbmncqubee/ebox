@@ -358,7 +358,7 @@ export function ReceiptsPage() {
     >
       <PageHeader title="Чеки" description={store.name} />
       {/* Пошук (по всіх часах) → період «пігулками» → вид; під ними — підсумок вибраного; 16px */}
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center gap-2">
         <SearchField
           value={query}
           onChange={setQuery}

@@ -80,7 +80,7 @@ export function SearchField({
         type="button"
         variant="secondary"
         size="icon"
-        className="shrink-0"
+        className="shrink-0 pointer-fine:hidden"
         aria-label="Сканувати штрихкод камерою"
         aria-haspopup="dialog"
         onClick={() => setScanning(true)}

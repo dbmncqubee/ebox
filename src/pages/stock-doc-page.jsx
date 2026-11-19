@@ -350,7 +350,7 @@ export function StockDocPage({ kind = 'stores' }) {
       }
     >
       <PageHeader title={type.label} description={store.name} />
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <SearchField
           value={query}
           onChange={(value) => {

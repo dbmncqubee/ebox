@@ -335,7 +335,7 @@ export function SalePage() {
       <PageHeader title="Каса" description={store.name} />
       {/* Пошук → «Повернення» праворуч (правило «Оформлювати повернення»; чек — з будь-якого магазину мережі);
           зміна — у кошику (відкрити — по центру кошика, кнопка відкритої зміни — у його шапці) */}
-      <div className={cn('flex items-center', wide ? 'flex-wrap gap-4' : 'gap-2')}>
+      <div className={cn('flex items-center', wide ? 'flex-wrap gap-2' : 'gap-2')}>
         <SearchField
           value={query}
           onChange={setQuery}

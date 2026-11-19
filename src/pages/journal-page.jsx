@@ -137,7 +137,7 @@ export function JournalPage() {
   return (
     <StoreLayout>
       <PageHeader title="Журнал" />
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center gap-2">
         <SearchField
           value={query}
           onChange={setQuery}

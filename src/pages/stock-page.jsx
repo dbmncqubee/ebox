@@ -234,7 +234,7 @@ export function StockPage({ kind = 'stores' }) {
     >
       <PageHeader title="Облік" description={store.name} />
       {/* Пошук → кнопки документів праворуч; не вміщаються — кнопки рядком під пошуком (не стовпчиком); 16px */}
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center gap-2">
         <SearchField
           value={query}
           onChange={setQuery}

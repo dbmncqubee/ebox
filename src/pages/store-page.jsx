@@ -175,8 +175,8 @@ export function StorePage({ kind = 'stores' }) {
         }
       >
         <PageHeader title="Товари" description={store.name} />
-        {/* Пошук → група → «Закінчується» → кнопки праворуч; не вміщаються — переносяться рядком (пошук не стискається); 16px */}
-        <div className="flex flex-wrap items-center gap-4">
+        {/* Пошук → група → «Закінчується» → кнопки праворуч; не вміщаються — переносяться рядком (пошук не стискається); 8px */}
+        <div className="flex flex-wrap items-center gap-2">
           <SearchField
             value={query}
             onChange={setQuery}
@@ -225,8 +225,8 @@ export function StorePage({ kind = 'stores' }) {
           <p role="status" className="sr-only">
             {trimmed || activeGroup !== 'all' || low ? `Знайдено: ${filtered.length} з ${products.length}` : ''}
           </p>
-          {/* «Excel» (вивантажити / завантажити) → «Додати товар», праворуч від пошуку, 16px */}
-          <div className="ml-auto flex flex-wrap justify-end gap-4 max-sm:w-full max-sm:flex-nowrap max-sm:gap-2">
+          {/* «Excel» (вивантажити / завантажити) → «Додати товар», праворуч від пошуку, 8px */}
+          <div className="ml-auto flex flex-wrap justify-end gap-2 max-sm:w-full max-sm:flex-nowrap">
             {/* «Групи» — правило «Групи товарів і знижки» (власник — завжди) */}
             {canNetwork(network, 'productGroups') && (
               <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setGroupsOpen(true)}>
