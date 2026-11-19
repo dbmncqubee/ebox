@@ -407,7 +407,7 @@ function CustomRange({ from, to, today, onChange }) {
             aria-describedby={undefined}
             onOpenAutoFocus={(event) => event.preventDefault()}
             onCloseAutoFocus={(event) => event.preventDefault()}
-            className="surface-host max-h-[calc(100dvh-3rem-env(safe-area-inset-top))] gap-4 overflow-y-auto rounded-t-window bg-surface px-4 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+            className="surface-host max-h-[calc(100dvh-3rem-env(safe-area-inset-top))] gap-2 overflow-y-auto rounded-t-window bg-surface px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
           >
             <span aria-hidden="true" className="mx-auto h-1 w-10 shrink-0 rounded-full bg-raised" />
             <div className="flex items-center justify-between gap-3">

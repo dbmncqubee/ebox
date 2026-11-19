@@ -339,7 +339,7 @@ export function LabelDesigner({ network, template, open, onOpenChange }) {
           {/* Додати елемент */}
           <section
             aria-label="Елементи етикетки"
-            className="order-2 flex flex-col gap-2 p-4 max-lg:border-b lg:order-1 lg:min-h-0 lg:border-r"
+            className="order-2 flex flex-col gap-2 p-2 max-lg:border-b lg:order-1 lg:min-h-0 lg:border-r"
           >
             <h3 id="designer-palette" className="shrink-0 text-sm font-medium">
               Додати елемент
@@ -363,7 +363,7 @@ export function LabelDesigner({ network, template, open, onOpenChange }) {
           </section>
 
           {/* Властивості */}
-          <div className="order-3 flex flex-col gap-2 p-4 lg:min-h-0 lg:overflow-y-auto lg:border-l">
+          <div className="order-3 flex flex-col gap-2 p-2 lg:min-h-0 lg:overflow-y-auto lg:border-l">
             {error && (
               <Alert variant="destructive">
                 <AlertDescription>{error}</AlertDescription>

@@ -121,14 +121,14 @@ function DialogContent({
         ) : (
           <DialogSlots header={header} footer={footer}>
             <div ref={setHeader} className="peer/head shrink-0 empty:hidden" />
-            {/* Вміст: край → вміст 16px; верхня панель → вміст, вміст → нижня панель і всі елементи між собою — 8px;
+            {/* Вміст: край → вміст 8px (як між кнопками — рішення власника 2026-11-19); верхня панель → вміст, вміст → нижня панель і всі елементи між собою — 8px;
                 прокручується лише він */}
             <div
               ref={bodyRef}
               data-slot="dialog-body"
               className={cn(
                 "flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto",
-                !/\bp-0\b/.test(bodyClassName ?? "") && "px-4 pt-2 pb-4 peer-empty/head:pt-4 [&:has(+*:not(:empty))]:pb-0.5",
+                !/\bp-0\b/.test(bodyClassName ?? "") && "p-2 [&:has(+*:not(:empty))]:pb-0.5",
                 bodyClassName
               )}
             >
@@ -138,8 +138,8 @@ function DialogContent({
           </DialogSlots>
         )}
         {showCloseButton && (
-          // EBox: кнопка-иконка 40×40px (палец), 16px от верхнего и правого края окна.
-          <DialogCloseIcon className="absolute top-4 right-4 z-20" />
+          // EBox: кнопка-иконка 40×40px (палец), 8px от верхнего и правого края окна.
+          <DialogCloseIcon className="absolute top-2 right-2 z-20" />
         )}
       </DialogPrimitive.Content>
     </DialogPortal>
@@ -166,8 +166,8 @@ function DialogCloseIcon({ className }) {
 /**
  * EBox: верхня панель вікна — назва дії і × праворуч (підказок під назвою немає).
  * На всю ширину вікна, без лінії, не прокручується.
- * Від верхнього й бічних країв 16px, до вмісту — 8px; × — 16px від верхнього і правого краю,
- * текст до × не заходить (pr-16 = 16 + 40 + 8). Висота щонайменше 56px (16 + ×).
+ * Від верхнього й бічних країв 8px, до вмісту — 8px; × — 8px від верхнього і правого краю,
+ * текст до × не заходить (pr-14 = 8 + 40 + 8). Висота щонайменше 48px (8 + ×).
  * showCloseButton={false} — коли × уже є у вікні (вікна налаштувань).
  */
 function DialogHeader({
@@ -183,13 +183,13 @@ function DialogHeader({
     <div
       data-slot="dialog-header"
       className={cn(
-        "relative flex min-h-14 shrink-0 flex-col justify-center gap-1.5 bg-background pt-4 pr-16 pl-4 text-left",
+        "relative flex min-h-12 shrink-0 flex-col justify-center gap-1.5 bg-background pt-2 pr-14 pl-2 text-left",
         className
       )}
       {...props}
     >
       {children}
-      {showCloseButton && <DialogCloseIcon className="absolute top-4 right-4" />}
+      {showCloseButton && <DialogCloseIcon className="absolute top-2 right-2" />}
     </div>
   )
 }
@@ -197,7 +197,7 @@ function DialogHeader({
 /**
  * EBox: нижня панель вікна — кнопки дій. На всю ширину, без лінії, не прокручується;
  * на телефоні — внизу екрана. Край вікна → кнопки 8px (кут вікна 20 = кнопка 12 + 8: кути зі спільним центром,
- * рішення власника 2026-11-18); на телефоні вікно на весь екран без заокруглення — 16px.
+ * рішення власника 2026-11-18); на телефоні так само 8px.
  */
 /**
  * Нижня панель вікна — ОДИН рядок (DESIGN.md, «Вікна»): головна дія — остання праворуч; split — ще дія ліворуч
@@ -216,7 +216,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex shrink-0 flex-row flex-wrap items-center gap-2 bg-background px-4 pt-1.5 pb-4 sm:px-2 sm:pb-2",
+        "flex shrink-0 flex-row flex-wrap items-center gap-2 bg-background px-2 pt-1.5 pb-2",
         split ? "justify-between" : "justify-end",
         className
       )}

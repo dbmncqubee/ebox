@@ -279,9 +279,9 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
           </DialogTitle>
         </DialogHeader>
 
-        {/* Край → вміст 24px / з sm 32px; кнопки вкладки (DialogFooter) переносяться в нижню панель */}
+        {/* Край → вміст 8px; кнопки вкладки (DialogFooter) переносяться в нижню панель */}
         <DialogSlots footer={footerSlot}>
-          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pt-2 pb-4 [&:has(+*:not(:empty))]:pb-0.5">
+          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 [&:has(+*:not(:empty))]:pb-0.5">
             {contentTabs.map(({ value, content }) => (
               <TabsContent key={value} value={value} className="min-w-0 data-[state=active]:animate-fade">
                 <Suspense fallback={<TabLoading />}>{content}</Suspense>

@@ -176,7 +176,7 @@ function FontDialog({ open, onOpenChange, value, onPick }) {
 
         <div
           ref={listRef}
-          className="-mx-4 min-h-0 flex-1 overflow-y-auto border-t px-4 pt-2 max-sm:max-h-[60dvh]"
+          className="-mx-2 min-h-0 flex-1 overflow-y-auto border-t px-2 pt-2 max-sm:max-h-[60dvh]"
           onScroll={(event) => {
             const el = event.currentTarget
             if (el.scrollTop + el.clientHeight > el.scrollHeight - 400 && limit < filtered.length) setLimit((n) => n + PAGE)

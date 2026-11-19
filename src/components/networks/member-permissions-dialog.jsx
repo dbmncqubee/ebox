@@ -432,7 +432,7 @@ function MemberHoursPanel({ network, name, hours, onChange }) {
 function PermissionTabs({ label, tabs, value, onChange }) {
   const stretch = tabs.length <= 3
   return (
-    <div className="no-scrollbar -mx-4 shrink-0 overflow-x-auto overflow-y-hidden px-4">
+    <div className="no-scrollbar -mx-2 shrink-0 overflow-x-auto overflow-y-hidden px-2">
       <div
         role="tablist"
         aria-label={label}

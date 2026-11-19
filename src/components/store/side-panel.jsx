@@ -64,9 +64,9 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
   const wide = useWideScreen()
   const phone = !useMediaQuery('(min-width: 640px)')
 
-  // Назва → дії → ×: кнопки 40px притиснуті до верху (край 16px), назва по центру рядка
+  // Назва → дії → ×: кнопки 40px притиснуті до верху (край 8px), назва по центру рядка
   const header = (
-    <div className="flex min-h-14 shrink-0 items-start gap-2 px-4 pt-4">
+    <div className="flex min-h-12 shrink-0 items-start gap-2 px-2 pt-2">
       <h2 className="min-w-0 flex-1 self-center text-xl leading-tight font-semibold tracking-tight break-words">{title}</h2>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       {(closable || !wide) && (
@@ -85,11 +85,11 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
       )}
     </div>
   )
-  // усі відступи між елементами — 8px (шапка → рядок під нею → вміст → низ); від країв панелі — 16px
-  const sub = subheader && <div className="shrink-0 px-4 pt-2">{subheader}</div>
-  const body = <div className={cn('flex min-h-28 flex-1 flex-col gap-2 overflow-y-auto px-4 pt-2', footer ? 'pb-1' : 'pb-4')}>{children}</div>
+  // усі відступи між елементами — 8px (шапка → рядок під нею → вміст → низ); від країв панелі — 8px
+  const sub = subheader && <div className="shrink-0 px-2 pt-2">{subheader}</div>
+  const body = <div className={cn('flex min-h-28 flex-1 flex-col gap-2 overflow-y-auto px-2 pt-2', footer ? 'pb-1' : 'pb-2')}>{children}</div>
   // низ (оплата тощо) не витісняє вміст: вміст — щонайменше 112px, низ, якщо не вміщається, прокручується сам
-  const bottom = footer && <div className="flex min-h-0 shrink flex-col gap-2 overflow-y-auto px-4 pt-1 pb-4">{footer}</div>
+  const bottom = footer && <div className="flex min-h-0 shrink flex-col gap-2 overflow-y-auto px-2 pt-1 pb-2">{footer}</div>
 
   if (wide) {
     if (!open) return null

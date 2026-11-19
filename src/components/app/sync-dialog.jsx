@@ -162,7 +162,7 @@ export function SyncDialog() {
             ]}
           />
         </div>
-        <div className="-mx-4 -mb-4 min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+        <div className="-mx-2 -mb-2 min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {tab === 'queue' ? (
             queue.length === 0 ? (
               <EmptyState icon={Cloud} title="Черга порожня — усе на сервері" />
