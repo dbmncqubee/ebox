@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import {
   ArrowDown,
+  Bold,
   ArrowUp,
   ChevronDown,
   FileText,
@@ -46,13 +47,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { FontPicker } from '@/components/font-picker'
 import { Segmented } from '@/components/segmented'
-import { ChoiceField, NumberInput, SwitchField } from '@/components/networks/label-designer'
+import { NumberInput, TEXT_ALIGNS } from '@/components/networks/label-designer'
+import { SliderField, SwitchLine, ToggleStrip } from '@/components/designer-controls'
 import { ReceiptPaper } from '@/components/store/receipt-dialog'
 import { receiptPlace, unitOfStore } from '@/lib/prro'
 import {
   ADDABLE,
   addBlock,
-  ALIGNS,
   BLOCK_TYPES,
   DEFAULT_RECEIPT_LAYOUT,
   defaultBlocks,
@@ -306,7 +307,7 @@ export function ReceiptDesigner({ network, open, onOpenChange }) {
 
 /**
  * Картки блоків через 8px. Картка: рядок 56px (по боках 16px, праворуч 8px): іконка → назва
- * (і ⌄, якщо є налаштування) … ↑ ↓ ✕ / замок (40px через 4px). Розгорнута — під лінією
+ * (і ⌄, якщо є налаштування) … ↑ ↓ ✕ / замок (40px через 8px). Розгорнута — під лінією
  * налаштування (16px). Відкрита картка підсвічена рамкою.
  */
 function BlocksTab({ layout, openId, onToggle, onMove, onRemove, onAdd, onUpdate }) {
@@ -329,7 +330,7 @@ function BlocksTab({ layout, openId, onToggle, onMove, onRemove, onAdd, onUpdate
               data-card={block.id}
               className={cn('surface rounded-2xl transition-colors', openId === block.id && 'border-ring ring-[3px] ring-ring/20')}
             >
-              <div className="flex min-h-14 items-center gap-1 py-2 pr-2 pl-4">
+              <div className="flex min-h-14 items-center gap-2 py-2 pr-2 pl-4">
                 <button
                   type="button"
                   aria-expanded={spec.settings ? Boolean(expanded) : undefined}
@@ -402,7 +403,7 @@ function blockTitle(block) {
   return BLOCK_TYPES[block.type].label
 }
 
-/** Налаштування блока в розгорнутій картці; поля через 16px. */
+/** Налаштування блока в розгорнутій картці, як у налаштуваннях програми; усе через 8px. */
 function BlockSettings({ block, onChange }) {
   const id = useId()
   switch (block.type) {
@@ -447,46 +448,31 @@ function BlockSettings({ block, onChange }) {
               />
             </div>
           )}
-          <div className="grid gap-2 sm:grid-cols-2">
-            <ChoiceField
-              id={`${id}-size`}
-              label="Розмір"
-              value={block.size}
-              options={TEXT_SIZES}
-              onChange={(size) => onChange({ size })}
-            />
-            <ChoiceField
-              id={`${id}-align`}
-              label="Вирівнювання"
-              value={block.align}
-              options={ALIGNS}
-              onChange={(align) => onChange({ align })}
+          <Segmented label="Розмір" showLabel options={TEXT_SIZES} value={block.size} onChange={(size) => onChange({ size })} />
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+            <Segmented label="Вирівнювання" showLabel iconOnly options={TEXT_ALIGNS} value={block.align} onChange={(align) => onChange({ align })} />
+            <ToggleStrip
+              label="Стиль"
+              stretch={false}
+              items={[{ key: 'bold', label: 'Жирний', icon: Bold, pressed: Boolean(block.bold), onClick: () => onChange({ bold: !block.bold }) }]}
             />
           </div>
-          <SwitchField id={`${id}-bold`} label="Жирний" checked={block.bold} onChange={(bold) => onChange({ bold })} />
         </>
       )
     case 'seller':
       return (
-        <Segments
-          label="Вирівнювання"
-          options={ALIGNS}
-          value={block.align}
-          onChange={(align) => onChange({ align })}
-          stretch
-          showLabel
-        />
+        <Segmented label="Вирівнювання" showLabel iconOnly options={TEXT_ALIGNS} value={block.align} onChange={(align) => onChange({ align })} />
       )
     case 'lines':
       return (
-        <div className="flex flex-col">
-          <SwitchField id={`${id}-sku`} label="Артикул" checked={block.showSku} onChange={(showSku) => onChange({ showSku })} />
-          <SwitchField id={`${id}-code`} label="Код товару" checked={block.showCode} onChange={(showCode) => onChange({ showCode })} />
-          <SwitchField id={`${id}-bold`} label="Назва жирним" checked={block.boldName} onChange={(boldName) => onChange({ boldName })} />
+        <div className="flex flex-col gap-2">
+          <SwitchLine id={`${id}-sku`} label="Артикул" checked={block.showSku} onChange={(showSku) => onChange({ showSku })} />
+          <SwitchLine id={`${id}-code`} label="Код товару" checked={block.showCode} onChange={(showCode) => onChange({ showCode })} />
+          <SwitchLine id={`${id}-bold`} label="Назва жирним" checked={block.boldName} onChange={(boldName) => onChange({ boldName })} />
         </div>
       )
     case 'total':
-      return <SwitchField id={`${id}-big`} label="СУМА великим шрифтом" checked={block.big} onChange={(big) => onChange({ big })} />
+      return <SwitchLine id={`${id}-big`} label="СУМА великим шрифтом" checked={block.big} onChange={(big) => onChange({ big })} />
     default:
       return null
   }
@@ -553,14 +539,14 @@ function PaperTab({ layout, onChange }) {
       />
 
       <div className="grid gap-2 sm:grid-cols-2">
-        <Slider
+        <SliderField
           id={`${id}-size`}
           label="Розмір шрифту, px"
           value={layout.fontSize}
           {...RECEIPT_LIMITS.fontSize}
           onChange={(fontSize) => onChange({ fontSize })}
         />
-        <Slider
+        <SliderField
           id={`${id}-margin`}
           label="Поля збоку, мм"
           value={layout.margin}
@@ -568,7 +554,7 @@ function PaperTab({ layout, onChange }) {
           onChange={(margin) => onChange({ margin })}
         />
       </div>
-      <Slider
+      <SliderField
         id={`${id}-feed`}
         label="Відступ знизу, мм"
         value={layout.feed}
@@ -663,28 +649,6 @@ function IconButton({ label, icon: Icon, onClick, disabled = false }) {
       <Icon aria-hidden="true" />
     </Button>
     </Hint>
-  )
-}
-
-/** Повзунок: підпис → повзунок і значення праворуч (48px), 8px. */
-function Slider({ id, label, value, min, max, step, onChange }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <Label htmlFor={id}>{label}</Label>
-      <div className="flex h-10 items-center gap-2">
-        <input
-          id={id}
-          type="range"
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          onChange={(event) => onChange(Number(event.target.value))}
-          className="h-10 min-w-0 flex-1 cursor-pointer accent-primary"
-        />
-        <span className="w-10 shrink-0 text-right text-sm tabular-nums">{mm(value)}</span>
-      </div>
-    </div>
   )
 }
 

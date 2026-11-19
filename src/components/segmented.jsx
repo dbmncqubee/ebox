@@ -1,5 +1,6 @@
 import { useId } from 'react'
 
+import { Hint } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 /*
@@ -16,7 +17,8 @@ export const SEGMENT_ACTIVE = 'bg-background font-semibold text-foreground'
 /**
  * options — [{ value, label, icon? }]; label — назва групи (видима над перемикачем, якщо
  * showLabel, інакше лише для читачів екрана); stretch — на всю ширину, пункти порівну
- * (інакше — за вмістом). Підпис → перемикач 8px.
+ * (інакше — за вмістом). iconOnly — пункти лише значками (назва — у підказці й для читачів екрана).
+ * Підпис → перемикач 8px.
  */
 export function Segmented({
   label,
@@ -26,6 +28,7 @@ export function Segmented({
   onChange,
   disabled = false,
   stretch = true,
+  iconOnly = false,
   className,
 }) {
   const id = useId()
@@ -45,19 +48,27 @@ export function Segmented({
       {options.map((option) => {
         const Icon = option.icon
         const active = value === option.value
-        return (
+        const item = (
           <button
             key={String(option.value)}
             type="button"
             role="radio"
             aria-checked={active}
+            aria-label={iconOnly ? option.label : undefined}
             disabled={disabled || option.disabled}
             onClick={() => onChange(option.value)}
             className={cn(SEGMENT_ITEM, active && SEGMENT_ACTIVE)}
           >
             {Icon && <Icon aria-hidden="true" />}
-            <span className="truncate">{option.label}</span>
+            {!iconOnly && <span className="truncate">{option.label}</span>}
           </button>
+        )
+        return iconOnly ? (
+          <Hint key={String(option.value)} label={option.label}>
+            {item}
+          </Hint>
+        ) : (
+          item
         )
       })}
     </div>

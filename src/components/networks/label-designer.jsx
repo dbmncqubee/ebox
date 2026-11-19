@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import {
-  AArrowDown,
-  AArrowUp,
   AlignCenter,
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -11,10 +9,11 @@ import {
   AlignRight,
   AlignStartHorizontal,
   AlignStartVertical,
-  ArrowLeft,
   Barcode,
   Binary,
   Bold,
+  CaseUpper,
+  Contrast,
   CalendarDays,
   CaseSensitive,
   ChevronDown,
@@ -36,33 +35,20 @@ import {
   Trash2,
   Type,
   Undo2,
-  WrapText,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
-import { Switch } from '@/components/ui/switch'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
+import { SliderField, ToggleStrip } from '@/components/designer-controls'
 import { FontPicker } from '@/components/font-picker'
+import { ListBox, SwitchRow } from '@/components/list-box'
 import { Segmented } from '@/components/segmented'
 import {
   addLabelTemplate,
@@ -383,7 +369,6 @@ export function LabelDesigner({ network, template, open, onOpenChange }) {
                 key={selected.id}
                 element={selected}
                 template={t}
-                onBack={() => setSelectedId(null)}
                 onChange={(patch, mergeKey) => updateElement(selected.id, patch, mergeKey)}
                 onDuplicate={() => duplicateElement(selected)}
                 onDelete={() => removeElement(selected.id)}
@@ -447,7 +432,7 @@ function initialHistory(template) {
  * Назад / вперед | масштаб (−, %, +, вписати) | сітка | вирівнювання вибраного елемента на етикетці
  * (ліворуч, по центру, праворуч, вгору, посередині, вниз, на всю ширину).
  * Налаштування самого елемента (шрифт тощо) — лише в правій панелі.
- * Кнопки 40px через 4px, групи через лінію; рядок від 56px (відступ 8px), що не вміщається — переноситься.
+ * Кнопки 40px через 4px (з 8px рядок не вміщається на ПК), групи через лінію; рядок від 56px (відступ 8px), що не вміщається — переноситься.
  */
 function Toolbar(props) {
   const { canUndo, canRedo, onUndo, onRedo, zoom, onZoomOut, onZoomIn, onFit, grid, onGrid, element, onAlign } = props
@@ -498,57 +483,48 @@ export function Tool({ label, icon: Icon, onClick, disabled = false, pressed }) 
   )
 }
 
+/** Вирівнювання тексту — сегменти значками (ліворуч / по центру / праворуч). */
+export const TEXT_ALIGNS = [
+  { value: 'left', label: 'Ліворуч', icon: AlignLeft },
+  { value: 'center', label: 'По центру', icon: AlignCenter },
+  { value: 'right', label: 'Праворуч', icon: AlignRight },
+]
+
 /**
- * Шрифт вибраного елемента (права панель, одразу під назвою елемента), у рамці два рядки через 4px:
- * менше → «N pt» → більше (крок 0,5 pt), жирний; для тексту другим рядком ліворуч / по центру /
- * праворуч і перенос рядків; для штрихкода — лише розмір і жирність цифр. Кнопки 40px через 4px.
+ * Шрифт вибраного елемента (права панель, під назвою), як у налаштуваннях програми, блоки через 8px:
+ * «Розмір шрифту, pt» (повзунок + поле, крок 0,5) → «Стиль» (жирний; у тексту ще великими літерами й
+ * білим по чорному) → «Вирівнювання» (сегменти значками). Для штрихкода — розмір і жирність цифр.
  */
 function FontControls({ element, onChange }) {
+  const id = useId()
   const isBarcode = element.type === 'barcode'
   const sizeKey = isBarcode ? 'digitsSize' : 'fontSize'
   const boldKey = isBarcode ? 'digitsBold' : 'bold'
-  const size = element[sizeKey]
-  const setSize = (delta) => {
-    const next = Math.min(LIMITS.font.max, Math.max(LIMITS.font.min, Math.round((size + delta) * 2) / 2))
-    onChange({ [sizeKey]: next }, `${sizeKey}-${element.id}`)
+  const style = [
+    { key: 'bold', label: isBarcode ? 'Жирні цифри' : 'Жирний', icon: Bold, pressed: Boolean(element[boldKey]), onClick: () => onChange({ [boldKey]: !element[boldKey] }) },
+  ]
+  if (!isBarcode) {
+    style.push(
+      { key: 'upper', label: 'Великими літерами', icon: CaseUpper, pressed: Boolean(element.upper), onClick: () => onChange({ upper: !element.upper }) },
+      { key: 'invert', label: 'Білим по чорному', icon: Contrast, pressed: Boolean(element.invert), onClick: () => onChange({ invert: !element.invert }) }
+    )
   }
   return (
-    <div role="toolbar" aria-label={isBarcode ? 'Цифри під штрихкодом' : 'Шрифт'} className="flex flex-col gap-1 surface rounded-2xl p-1">
-      {/* розмір і жирний */}
-      <div className="flex items-center gap-1">
-        <Tool
-          label={isBarcode ? 'Менші цифри' : 'Менший шрифт'}
-          icon={AArrowDown}
-          onClick={() => setSize(-0.5)}
-          disabled={size <= LIMITS.font.min}
-        />
-        <span className="w-14 shrink-0 text-center text-sm tabular-nums" aria-live="polite">
-          {fmt(size)} pt
-          <span className="sr-only">{isBarcode ? ' — розмір цифр' : ' — розмір шрифту'}</span>
-        </span>
-        <Tool
-          label={isBarcode ? 'Більші цифри' : 'Більший шрифт'}
-          icon={AArrowUp}
-          onClick={() => setSize(0.5)}
-          disabled={size >= LIMITS.font.max}
-        />
-        <Tool
-          label={isBarcode ? 'Жирні цифри' : 'Жирний'}
-          icon={Bold}
-          onClick={() => onChange({ [boldKey]: !element[boldKey] })}
-          pressed={element[boldKey]}
-        />
-      </div>
-      {/* вирівнювання тексту і перенос */}
+    <>
+      <SliderField
+        id={`${id}-size`}
+        label={isBarcode ? 'Розмір цифр, pt' : 'Розмір шрифту, pt'}
+        value={element[sizeKey]}
+        min={LIMITS.font.min}
+        max={LIMITS.font.max}
+        step={0.5}
+        onChange={(value) => onChange({ [sizeKey]: value }, `${sizeKey}-${element.id}`)}
+      />
+      <ToggleStrip label="Стиль" items={style} stretch={style.length > 1} />
       {!isBarcode && (
-        <div className="flex items-center gap-1">
-          <Tool label="Текст ліворуч" icon={AlignLeft} onClick={() => onChange({ align: 'left' })} pressed={element.align === 'left'} />
-          <Tool label="Текст по центру" icon={AlignCenter} onClick={() => onChange({ align: 'center' })} pressed={element.align === 'center'} />
-          <Tool label="Текст праворуч" icon={AlignRight} onClick={() => onChange({ align: 'right' })} pressed={element.align === 'right'} />
-          <Tool label="Переносити на кілька рядків" icon={WrapText} onClick={() => onChange({ wrap: !element.wrap })} pressed={element.wrap} />
-        </div>
+        <Segmented label="Вирівнювання" showLabel iconOnly options={TEXT_ALIGNS} value={element.align} onChange={(align) => onChange({ align })} />
       )}
-    </div>
+    </>
   )
 }
 
@@ -828,7 +804,7 @@ function Canvas({ template: t, context, scale, grid, selectedId, onSelect, onFit
 
 /**
  * «Елементи» (ліва панель, під «Додати елемент», видно завжди): у порядку на етикетці.
- * Рядок 40px: іконка → назва (вибраний — підсвічено); при автовирівнюванні ↑ / ↓ (40px) праворуч.
+ * Рядок 40px: іконка → назва (вибраний — підсвічено); при автовирівнюванні ↑ / ↓ (40px) праворуч, усе через 8px.
  */
 function ElementList({ template: t, selectedId, onSelect, onReorder }) {
   const order = t.auto
@@ -850,13 +826,13 @@ function ElementList({ template: t, selectedId, onSelect, onReorder }) {
             const movable = t.auto && el.type !== 'box'
             const active = el.id === selectedId
             return (
-              <li key={el.id} className="flex items-center">
+              <li key={el.id} className="flex items-center gap-2">
                 <button
                   type="button"
                   aria-pressed={active}
                   onClick={() => onSelect(el.id)}
                   className={cn(
-                    'flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+                    'flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
                     active && 'bg-accent font-medium text-accent-foreground'
                   )}
                 >
@@ -971,12 +947,9 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
           value={{ family: t.font, weights: t.fontWeights }}
           onChange={(font) => onChange({ ...t, font: font.family, fontWeights: font.weights })}
         />
-        <div className="flex min-h-10 items-center justify-between gap-2">
-          <Label htmlFor={`${id}-auto`} className="text-sm font-medium">
-            Автовирівнювання
-          </Label>
-          <Switch id={`${id}-auto`} checked={t.auto} onCheckedChange={onToggleAuto} />
-        </div>
+        <ListBox>
+          <SwitchRow id={`${id}-auto`} label="Автовирівнювання" checked={t.auto} onChange={onToggleAuto} />
+        </ListBox>
         {t.auto && (
           <div className="grid grid-cols-2 gap-2">
             <NumberInput
@@ -1004,11 +977,11 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
 }
 
 /**
- * Властивості вибраного елемента (лише тут, у правій панелі): ← назва → копія / видалити;
- * шрифт (розмір, жирний, вирівнювання тексту, перенос); положення й розмір (при автовирівнюванні —
+ * Властивості вибраного елемента (лише тут, у правій панелі): назва → копія / видалити;
+ * шрифт (розмір, стиль, вирівнювання тексту), перенос; положення й розмір (при автовирівнюванні —
  * лише висота штрихкода / товщина лінії); своє для типу (текст, підпис, що кодувати, цифри, товщина).
  */
-function ElementPanel({ element: el, template, onBack, onChange, onDuplicate, onDelete }) {
+function ElementPanel({ element: el, template, onChange, onDuplicate, onDelete }) {
   const id = useId()
   const spec = ELEMENT_TYPES[el.type]
   const flow = isFlow(template, el)
@@ -1025,14 +998,9 @@ function ElementPanel({ element: el, template, onBack, onChange, onDuplicate, on
   const minSize = el.type === 'line' ? 0.2 : 1
   return (
     <>
-      {/* ← до етикетки → назва елемента → копія, видалити */}
-      <div className="flex items-center gap-1">
-        <Hint label="До налаштувань етикетки">
-          <Button type="button" variant="secondary" size="icon" aria-label="До налаштувань етикетки" onClick={onBack}>
-            <ArrowLeft aria-hidden="true" />
-          </Button>
-        </Hint>
-        <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{spec.label}</h3>
+      {/* назва елемента → копія, видалити (до налаштувань етикетки — клік по порожньому місцю полотна) */}
+      <div className="flex min-h-10 items-center gap-2">
+        <h3 className="min-w-0 flex-1 truncate text-base font-semibold">{spec.label}</h3>
         <Hint label="Копіювати">
           <Button type="button" variant="secondary" size="icon" aria-label="Копіювати елемент" onClick={onDuplicate}>
             <Copy aria-hidden="true" />
@@ -1054,28 +1022,18 @@ function ElementPanel({ element: el, template, onBack, onChange, onDuplicate, on
 
       {(spec.text || (el.type === 'barcode' && el.digits)) && <FontControls element={el} onChange={onChange} />}
 
-      {spec.text && (
-        <div className="flex flex-col">
-          <SwitchField id={`${id}-upper`} label="Великими літерами" checked={el.upper} onChange={(upper) => onChange({ upper })} />
-          <SwitchField id={`${id}-invert`} label="Білим по чорному" checked={el.invert} onChange={(invert) => onChange({ invert })} />
-        </div>
-      )}
-
-      {el.type === 'price' && (
-        <div className="flex flex-col">
-          <SwitchField
-            id={`${id}-cents`}
-            label="Копійки дрібніше"
-            checked={el.smallCents}
-            onChange={(smallCents) => onChange({ smallCents })}
-          />
-          <SwitchField
-            id={`${id}-sign`}
-            label="Знак валюти"
-            checked={el.currencySign}
-            onChange={(currencySign) => onChange({ currencySign })}
-          />
-        </div>
+      {(spec.text || el.type === 'price') && (
+        <ListBox>
+          {spec.text && (
+            <SwitchRow id={`${id}-wrap`} label="Переносити на кілька рядків" checked={Boolean(el.wrap)} onChange={(wrap) => onChange({ wrap })} />
+          )}
+          {el.type === 'price' && (
+            <>
+              <SwitchRow id={`${id}-cents`} label="Копійки дрібніше" checked={el.smallCents} onChange={(smallCents) => onChange({ smallCents })} />
+              <SwitchRow id={`${id}-sign`} label="Знак валюти" checked={el.currencySign} onChange={(currencySign) => onChange({ currencySign })} />
+            </>
+          )}
+        </ListBox>
       )}
 
       {/* поворот елемента — лише без автовирівнювання (у потоці елементи завжди прямо) */}
@@ -1148,12 +1106,9 @@ function ElementPanel({ element: el, template, onBack, onChange, onDuplicate, on
           <Segmented label="Ширина смуги" showLabel options={BAR_WIDTHS} value={el.barWidth} onChange={(barWidth) => onChange({ barWidth })} />
           {/* блідий термодрук: смуги ширші на 1–2 точки принтера (видно лише на друку) */}
           <Segmented label="Щільність смуг" showLabel options={BAR_GAINS} value={el.barGain} onChange={(barGain) => onChange({ barGain })} />
-          <SwitchField
-            id={`${id}-digits`}
-            label="Цифри під штрихкодом"
-            checked={el.digits}
-            onChange={(digits) => onChange({ digits })}
-          />
+          <ListBox>
+            <SwitchRow id={`${id}-digits`} label="Цифри під штрихкодом" checked={el.digits} onChange={(digits) => onChange({ digits })} />
+          </ListBox>
         </>
       )}
 
@@ -1210,34 +1165,3 @@ export function NumberInput({ id, label, unit, value, min, max, onChange }) {
     </div>
   )
 }
-
-export function ChoiceField({ id, label, value, options, onChange }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <Label htmlFor={id}>{label}</Label>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent position="popper">
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  )
-}
-
-/** Перемикач → підпис, 8px; рядок 40px (натискається весь). */
-export function SwitchField({ id, label, checked, onChange }) {
-  return (
-    <label htmlFor={id} className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
-      <Switch id={id} checked={checked} onCheckedChange={onChange} />
-      {label}
-    </label>
-  )
-}
-

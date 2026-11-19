@@ -28,7 +28,7 @@ export const TEXT_SIZES = [
   { value: 'small', label: 'Дрібний', factor: 0.85 },
   { value: 'normal', label: 'Звичайний', factor: 1 },
   { value: 'large', label: 'Великий', factor: 1.3 },
-  { value: 'xl', label: 'Дуже великий', factor: 1.6 },
+  { value: 'xl', label: 'Найбільший', factor: 1.6 },
 ]
 /** Ширина логотипа — частка ширини друку, %. */
 export const LOGO_WIDTHS = [40, 60, 80, 100]
