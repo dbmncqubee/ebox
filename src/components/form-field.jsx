@@ -30,23 +30,26 @@ export function FormField({ id, label, optional, error, description, hideLabel =
         </span>
       </Label>
 
-      {children({
-        id,
-        'aria-invalid': error ? true : undefined,
-        'aria-describedby': describedBy,
-      })}
+      {/* поле з підказкою / помилкою — одним блоком: у парі полів (FIELD_PAIR) підписи стоять одним рядком, поля — одним */}
+      <div className="flex min-w-0 flex-col gap-2">
+        {children({
+          id,
+          'aria-invalid': error ? true : undefined,
+          'aria-describedby': describedBy,
+        })}
 
-      {showDescription && (
-        <p id={descriptionId} className="text-sm text-muted-foreground">
-          {description}
-        </p>
-      )}
+        {showDescription && (
+          <p id={descriptionId} className="text-sm text-muted-foreground">
+            {description}
+          </p>
+        )}
 
-      {error && (
-        <p id={errorId} className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+        {error && (
+          <p id={errorId} className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
     </div>
   )
 }

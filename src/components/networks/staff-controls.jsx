@@ -86,7 +86,7 @@ function AddStaffDialog({ network, open, onOpenChange, onCreated }) {
           <DialogDescription>Він отримає посилання, сам придумає пароль і бачитиме лише те, що ви дозволите.</DialogDescription>
         </DialogHeader>
         <form id="add-staff" noValidate onSubmit={submit} className="flex flex-col gap-2">
-          <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
+          <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
             <FormField id="staff-last" label="Прізвище" error={errors.lastName}>
               {(p) => <Input {...p} value={form.lastName} onChange={set('lastName')} autoComplete="off" />}
             </FormField>

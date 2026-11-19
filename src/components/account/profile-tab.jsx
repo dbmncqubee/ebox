@@ -85,7 +85,7 @@ export function ProfileTab({ user, onClose }) {
           </Alert>
         )}
 
-        <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
+        <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
           <FormField id={`${formId}-last`} label="Прізвище" error={errors.lastName?.message}>
             {(fieldProps) => (
               <Input

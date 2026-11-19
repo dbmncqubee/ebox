@@ -114,7 +114,7 @@ function ChangePasswordSection({ user }) {
           )}
         </FormField>
 
-        <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
+        <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
           <FormField id={`${formId}-new`} label="Новий пароль" description="Щонайменше 8 символів, літери та цифри" error={errors.newPassword?.message}>
             {(fieldProps) => (
               <PasswordInput

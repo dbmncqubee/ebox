@@ -98,7 +98,7 @@ export function RegisterPage() {
 
           {/* Группа «Личные данные»: поле ↔ поле 16px */}
           <div className="flex flex-col gap-2">
-            <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
+            <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
               <FormField id="lastName" label="Прізвище" error={errors.lastName?.message}>
                 {(fieldProps) => (
                   <Input
@@ -159,7 +159,7 @@ export function RegisterPage() {
               )}
             </FormField>
 
-            <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
+            <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
               <FormField
                 id="password"
                 label="Пароль"

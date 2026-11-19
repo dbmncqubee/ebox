@@ -422,7 +422,7 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
               </p>
             )}
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
+          <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
             <FormField id={`${id}-first`} label="Ім’я" error={errors.firstName}>
               {(p) => <Input {...p} value={form.firstName} onChange={set('firstName')} autoComplete="off" />}
             </FormField>
