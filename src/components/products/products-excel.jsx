@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react'
-import { AlertCircle, ChevronDown, Download, FileDown, FileSpreadsheet, Loader2, Upload } from 'lucide-react'
+import { AlertCircle, ChevronDown, CopyCheck, Download, FileDown, FileSpreadsheet, Loader2, Replace, SkipForward, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,7 +19,13 @@ import { fetchPhotoByUrl, storePhoto } from '@/lib/photos'
 import { isVatPayerNetwork } from '@/lib/prro'
 import { importStock } from '@/lib/stock-docs'
 import { plural } from '@/lib/plural'
-import { ListBox } from '@/components/list-box'
+import { IconBox } from '@/components/list-box'
+import { FullscreenView } from '@/components/fullscreen-view'
+import { Segmented } from '@/components/segmented'
+import { TABLE_FRAME } from '@/components/table-frame'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { UNITS } from '@/lib/products'
+import { cn } from '@/lib/utils'
 
 const PRODUCT_FORMS = ['товар', 'товари', 'товарів']
 
@@ -153,26 +158,70 @@ export function useProductsExcel({ network, store, products, showPurchase }) {
   return { busy, canImport, onExport, onTemplate, pickFile: () => inputRef.current?.click(), elements }
 }
 
+/** Ціна з файлу для таблиці перевірки: «35 ₴», «2,50 USD»; порожньо — «—». */
+const priceText = (value, currency) => {
+  if (value === undefined || value === null || String(value).trim() === '') return '—'
+  return `${String(value).replace('.', ',')} ${!currency || currency === 'UAH' ? '₴' : currency}`
+}
+const dash = (value) => (value === undefined || value === null || String(value).trim() === '' ? '—' : String(value))
+
 /**
- * Вікно «Завантаження з Excel»: назва файлу → підсумок у рамці (рядки через лінію, 16px / 12px):
- * «Нових товарів» · «Оновити» · «З помилками» → (кількість без прав — попередження) → помилки за
- * рядками Excel («Рядок 5: немає назви»; прокручується). Знизу — «Завантажити N».
- * Після — сповіщення «що сталося і де це» (кількість — документом «Інвентаризація» в «Облік»).
+ * «Завантаження з Excel» — на ВЕСЬ екран (FullscreenView, як шаблон; рішення власника 2026-11-19): спершу видно
+ * ВЕСЬ файл таблицею, нічого ще не збережено.
+ *   підсумок плитками (нових · уже є · з помилками · фото) → якщо є товари, що вже є в мережі (той самий ID, артикул
+ *   чи код), — блок «Товари, які вже є» з вибором для всіх «Пропустити / Замінити» → примітки (кількість без прав,
+ *   фото не знайдено) → таблиця всіх рядків файлу: рядок Excel · «Що буде» · артикул · код · назва · група · одиниця ·
+ *   ціни · кількість · мін. залишок · фото.
+ *   «Що буде»: новий — «Додамо» (зелене); уже є — перемикач «Пропустити / Замінити» для цього рядка (під назвою сірим —
+ *   який товар уже є); помилка (зокрема повтор артикулу в тому ж файлі) — «Пропустимо» червоним і причина під назвою.
+ * За замовчуванням товари, що вже є, ПРОПУСКАЄМО — наявна таблиця товарів не зміниться, поки не вибрали «Замінити».
+ * Нижня панель — «Завантажити N» (нові + вибрані на заміну). Після — сповіщення «що сталося і де це».
  */
 function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
   const [error, setError] = useState('')
+  // рядок → 'replace' | 'skip' для товарів, що вже є; немає запису — значення за замовчуванням
+  const [choices, setChoices] = useState({})
+  const [shownPreview, setShownPreview] = useState(preview)
+  if (preview !== shownPreview) {
+    // новий файл — вибір з нуля
+    setShownPreview(preview)
+    setChoices({})
+    setError('')
+  }
   const open = Boolean(preview)
-  const items = preview?.items ?? []
+  const allItems = preview?.items ?? []
   const errors = preview?.errors ?? []
   const warnings = preview?.warnings ?? []
-  const photoCount = preview?.photoCount ?? 0
-  const adds = items.filter((i) => i.action === 'add').length
-  const updates = items.length - adds
+  const photosOnly = Boolean(preview?.photosOnly)
+  // лише фото до наявних товарів — сам вибір «додати фото», тож за замовчуванням «Замінити»
+  const fallback = photosOnly ? 'replace' : 'skip'
+  const choiceOf = (item) => (item.action === 'add' ? 'add' : (choices[item.row] ?? fallback))
+  const existing = allItems.filter((i) => i.action !== 'add')
+  const replaced = existing.filter((i) => choiceOf(i) === 'replace')
+  const adds = allItems.length - existing.length
+  const items = allItems.filter((i) => choiceOf(i) !== 'skip')
+  const photoCount = items.reduce((sum, i) => sum + (i.photoSources?.length ?? 0), 0)
   const withQuantity = items.filter((i) => i.quantity !== undefined).length
   const canStock = can(network, store.id, 'inventory') && can(network, store.id, 'stockPost')
-  const newCurrencies = preview?.newCurrencies ?? []
+  const usedCurrencies = new Set(items.flatMap((i) => [i.card.purchaseCurrency, i.card.saleCurrency]))
+  const newCurrencies = (preview?.newCurrencies ?? []).filter((code) => usedCurrencies.has(code))
+  const bulk = replaced.length === existing.length ? 'replace' : replaced.length === 0 ? 'skip' : ''
+  const setAll = (value) => setChoices(Object.fromEntries(existing.map((i) => [i.row, value])))
+
+  const rows = [...allItems.map((item) => ({ item })), ...errors.map((err) => ({ err }))].sort(
+    (a, b) => (a.item ?? a.err).row - (b.item ?? b.err).row
+  )
+  // стовпці, яких у файлі немає (порожні в усіх рядках), не показуємо
+  const any = (pick) => allItems.some((i) => pick(i) !== undefined && pick(i) !== null && String(pick(i)).trim() !== '')
+  const cols = {
+    group: any((i) => i.card.groupPath),
+    purchase: any((i) => i.card.purchasePrice),
+    quantity: any((i) => i.quantity),
+    minStock: any((i) => i.minStock),
+    photos: allItems.some((i) => i.photoSources?.length),
+  }
 
   const apply = async () => {
     setBusy(true)
@@ -218,7 +267,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
         setProgress(`Фото 0 з ${tasks.length}…`)
         await Promise.all(Array.from({ length: Math.min(4, tasks.length) }, worker))
       }
-      const ready = grouped.map(({ photoSources: _sources, ...item }, i) => {
+      const ready = grouped.map(({ photoSources: _sources, existing: _existing, ...item }, i) => {
         const photos = refs[i].filter(Boolean)
         return photos.length ? { ...item, card: { ...item.card, photos } } : item
       })
@@ -235,10 +284,12 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
         if (changes.length) doc = importStock(network.id, store.id, changes)
       }
       const failed = result.errors.length
+      const skipped = existing.length - replaced.length
       showNotice({
-        title: `Excel: додано ${result.added.length}, оновлено ${result.updated.length}${failed ? `, не збережено ${failed}` : ''}`,
+        title: `Excel: додано ${result.added.length}, замінено ${result.updated.length}${failed ? `, не збережено ${failed}` : ''}`,
         text: [
           `Товари — у «Товари» точки «${store.name}».`,
+          skipped > 0 && `Пропущено товарів, що вже були: ${skipped}.`,
           savedPhotos > 0 && `Фото: ${savedPhotos}.`,
           photoProblems.length > 0 &&
             `Не завантажилося ${photoProblems.length} фото: ${photoProblems.slice(0, 3).join('; ')}${photoProblems.length > 3 ? '…' : ''}`,
@@ -261,69 +312,176 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
     }
   }
 
-  const Row = ({ label, value, tone }) => (
-    <li className="flex items-center justify-between gap-2 p-2 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <span className={tone === 'bad' && value > 0 ? 'font-semibold text-destructive tabular-nums' : 'font-semibold tabular-nums'}>{value}</span>
-    </li>
+  const Stat = ({ label, value, tone }) => (
+    <div className="surface flex min-w-32 flex-col gap-1 rounded-2xl p-2">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className={cn('text-base font-semibold tabular-nums', tone === 'bad' && value > 0 && 'text-destructive', tone === 'good' && value > 0 && 'text-primary')}>{value}</span>
+    </div>
   )
 
   return (
-    <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Завантаження з Excel</DialogTitle>
-        </DialogHeader>
-        <p className="truncate text-sm text-muted-foreground">{preview?.fileName}</p>
-        {readError ? (
-          <p role="alert" className="flex items-start gap-2 text-sm text-destructive">
-            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            {readError}
-          </p>
-        ) : (
-          <>
-            <ListBox as="ul">
-              {!preview?.photosOnly && <Row label="Нових товарів" value={adds} />}
-              <Row label={preview?.photosOnly ? 'Товарів із новими фото' : 'Оновити'} value={updates} />
-              {photoCount > 0 && <Row label="Фото" value={photoCount} />}
-              {newCurrencies.length > 0 && <Row label="Нові валюти (додамо у «Валюти»)" value={newCurrencies.join(', ')} />}
-              {!preview?.photosOnly && <Row label="З помилками (не завантажаться)" value={errors.length} tone="bad" />}
-            </ListBox>
-            {withQuantity > 0 && !canStock && (
-              <p className="text-sm text-muted-foreground">
-                Кількість із файлу не зміниться — немає правил «Інвентаризація» і «Проводити документи».
-              </p>
-            )}
-            {errors.length > 0 && (
-              <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto surface rounded-2xl p-2 text-sm" aria-label="Помилки у файлі">
-                {errors.map((e) => (
-                  <li key={e.row}>
-                    <span className="font-medium">Рядок {e.row}:</span> <span className="text-muted-foreground">{e.message}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {warnings.length > 0 && (
-              <ul className="flex max-h-32 flex-col gap-1 overflow-y-auto surface rounded-2xl p-2 text-sm text-muted-foreground" aria-label="Фото, яких не знайшли">
-                {warnings.map((w) => (
-                  <li key={w}>{w}</li>
-                ))}
-              </ul>
-            )}
-            {error && (
-              <p role="alert" className="text-sm whitespace-pre-line text-destructive">
-                {error}
-              </p>
-            )}
-          </>
-        )}
-        <DialogFooter>
-          <Button type="button" className="max-sm:flex-1" disabled={busy || items.length === 0 || Boolean(readError)} onClick={apply}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
-            {busy ? progress || 'Завантажуємо…' : `Завантажити ${plural(items.length, PRODUCT_FORMS)}`}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <FullscreenView
+      open={open}
+      onOpenChange={(value) => !busy && onOpenChange(value)}
+      title="Завантаження з Excel"
+      caption={preview?.fileName}
+      bodyClassName="overflow-hidden"
+      footer={
+        <Button type="button" className="max-sm:flex-1" disabled={busy || items.length === 0 || Boolean(readError)} onClick={apply}>
+          {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
+          {busy ? progress || 'Завантажуємо…' : items.length ? `Завантажити ${plural(items.length, PRODUCT_FORMS)}` : 'Нічого завантажувати'}
+        </Button>
+      }
+    >
+      {readError ? (
+        <p role="alert" className="flex items-start gap-2 text-sm text-destructive">
+          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          {readError}
+        </p>
+      ) : (
+        <>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {!photosOnly && <Stat label="Нові товари" value={adds} tone="good" />}
+            <Stat label={photosOnly ? 'Товарів із новими фото' : 'Уже є в товарах'} value={existing.length} />
+            {!photosOnly && <Stat label="З помилками — пропустимо" value={errors.length} tone="bad" />}
+            {photoCount > 0 && <Stat label="Фото" value={photoCount} />}
+            {newCurrencies.length > 0 && <Stat label="Нові валюти" value={newCurrencies.join(', ')} />}
+          </div>
+
+          {existing.length > 0 && (
+            <div className="surface flex shrink-0 flex-wrap items-center gap-2 rounded-2xl p-2">
+              <IconBox icon={CopyCheck} tone="warning" />
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="text-sm font-medium">
+                  {photosOnly ? 'Фото до товарів, які вже є' : `Уже є в товарах: ${existing.length} (той самий артикул, код чи ID)`}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  «Пропустити» — товар лишиться як є. «Замінити» — дані з файлу запишуться в нього. Можна вибрати для кожного рядка в таблиці.
+                </span>
+              </span>
+              <Segmented
+                label="Для всіх товарів, які вже є"
+                stretch={false}
+                className="max-sm:w-full"
+                options={[
+                  { value: 'skip', label: 'Пропустити всі', icon: SkipForward },
+                  { value: 'replace', label: 'Замінити всі', icon: Replace },
+                ]}
+                value={bulk}
+                onChange={setAll}
+                disabled={busy}
+              />
+            </div>
+          )}
+
+          {withQuantity > 0 && !canStock && (
+            <p className="shrink-0 text-sm text-muted-foreground">Кількість із файлу не зміниться — немає правил «Інвентаризація» і «Проводити документи».</p>
+          )}
+          {warnings.length > 0 && (
+            <ul className="flex max-h-24 shrink-0 flex-col gap-1 overflow-y-auto surface rounded-2xl p-2 text-sm text-muted-foreground" aria-label="Фото, яких не знайшли">
+              {warnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          )}
+          {error && (
+            <p role="alert" className="shrink-0 text-sm whitespace-pre-line text-destructive">
+              {error}
+            </p>
+          )}
+
+          <div className={cn(TABLE_FRAME, 'min-h-0 flex-1')}>
+            <Table aria-label="Усі рядки файлу">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Рядок</TableHead>
+                  <TableHead>Що буде</TableHead>
+                  <TableHead>Артикул</TableHead>
+                  <TableHead>Код</TableHead>
+                  <TableHead>Назва</TableHead>
+                  {cols.group && <TableHead>Група</TableHead>}
+                  <TableHead>Од.</TableHead>
+                  {cols.purchase && <TableHead>Закупівля</TableHead>}
+                  <TableHead>Продаж</TableHead>
+                  {cols.quantity && <TableHead>Кількість</TableHead>}
+                  {cols.minStock && <TableHead>Мін. залишок</TableHead>}
+                  {cols.photos && <TableHead>Фото</TableHead>}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map(({ item, err }) => {
+                  if (err) {
+                    return (
+                      <TableRow key={`e${err.row}`} className="text-muted-foreground">
+                        <TableCell className="tabular-nums">{err.row}</TableCell>
+                        <TableCell className="font-medium text-destructive">Пропустимо</TableCell>
+                        <TableCell className="font-mono">{dash(err.sku)}</TableCell>
+                        <TableCell className="font-mono">{dash(err.code)}</TableCell>
+                        <TableCell className="min-w-56 whitespace-normal">
+                          <span className="flex flex-col gap-1">
+                            <span>{dash(err.name)}</span>
+                            <span className="text-xs text-destructive">{err.message}</span>
+                          </span>
+                        </TableCell>
+                        {cols.group && <TableCell>—</TableCell>}
+                        <TableCell>—</TableCell>
+                        {cols.purchase && <TableCell>—</TableCell>}
+                        <TableCell>—</TableCell>
+                        {cols.quantity && <TableCell>—</TableCell>}
+                        {cols.minStock && <TableCell>—</TableCell>}
+                        {cols.photos && <TableCell>—</TableCell>}
+                      </TableRow>
+                    )
+                  }
+                  const choice = choiceOf(item)
+                  const skip = choice === 'skip'
+                  return (
+                    <TableRow key={item.row} className={cn(skip && 'text-muted-foreground')}>
+                      <TableCell className="tabular-nums">{item.row}</TableCell>
+                      <TableCell>
+                        {item.action === 'add' ? (
+                          <span className="font-medium text-primary">Додамо</span>
+                        ) : (
+                          <Segmented
+                            label={`Рядок ${item.row}: товар уже є`}
+                            stretch={false}
+                            options={[
+                              { value: 'skip', label: 'Пропустити' },
+                              { value: 'replace', label: 'Замінити' },
+                            ]}
+                            value={choice}
+                            onChange={(value) => setChoices((prev) => ({ ...prev, [item.row]: value }))}
+                            disabled={busy}
+                          />
+                        )}
+                      </TableCell>
+                      <TableCell className="font-mono">{dash(item.card.sku)}</TableCell>
+                      <TableCell className="font-mono">{dash(item.card.code)}</TableCell>
+                      <TableCell className="min-w-56 whitespace-normal">
+                        <span className="flex flex-col gap-1">
+                          <span className={cn(!skip && 'font-medium text-foreground')}>{item.card.name}</span>
+                          {item.existing && (
+                            <span className="text-xs text-muted-foreground">
+                              Уже є: {item.existing.name} · {priceText(item.existing.salePrice, item.existing.saleCurrency)}
+                            </span>
+                          )}
+                        </span>
+                      </TableCell>
+                      {cols.group && <TableCell>{dash(item.card.groupPath)}</TableCell>}
+                      <TableCell>{UNITS[item.card.unit]?.short ?? '—'}</TableCell>
+                      {cols.purchase && <TableCell className="tabular-nums">{priceText(item.card.purchasePrice, item.card.purchaseCurrency)}</TableCell>}
+                      <TableCell className="tabular-nums">{priceText(item.card.salePrice, item.card.saleCurrency)}</TableCell>
+                      {cols.quantity && <TableCell className="tabular-nums">{dash(item.quantity)}</TableCell>}
+                      {cols.minStock && <TableCell className="tabular-nums">{dash(item.minStock)}</TableCell>}
+                      {cols.photos && <TableCell className="tabular-nums">{item.photoSources?.length || '—'}</TableCell>}
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      )}
+    </FullscreenView>
   )
 }

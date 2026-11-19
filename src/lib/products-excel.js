@@ -313,8 +313,10 @@ function photosFromCell(text, images) {
 /**
  * Прочитати вибрані файли (таблиця .xlsx / .xls / .csv, архів .zip, фото) →
  *   { items, errors, warnings, total, newCurrencies, photoCount, tableName, photosOnly? }:
- *   items    — [{ row, id?, card, quantity?, minStock?, action: 'add' | 'update', name, photoSources? }]
- *   errors   — [{ row, message }] (рядки з помилкою не завантажуються)
+ *   items    — [{ row, id?, card, quantity?, minStock?, action: 'add' | 'update', existing?, name, photoSources? }]
+ *              existing — товар, що вже є (за ID / артикулом / кодом): { name, sku, code, salePrice, saleCurrency }
+ *   errors   — [{ row, message, name?, sku?, code? }] (рядки з помилкою не завантажуються; повтор артикулу чи коду
+ *              в тому ж файлі — теж помилка, щоб не вийшло двох однакових товарів)
  *   warnings — [текст] (фото не знайдено — товар завантажиться без нових фото)
  */
 export async function parseProductsFiles(files, ctx) {
@@ -342,6 +344,7 @@ function photosOnly(images, { network, products }) {
         id: p.id,
         name: p.name,
         action: 'update',
+        existing: { name: p.name, sku: p.sku ?? '', code: p.code ?? '', salePrice: p.salePrice, saleCurrency: p.saleCurrency },
         card: {
           name: p.name,
           sku: p.sku ?? '',
@@ -404,6 +407,8 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
   // групи: нових (яких немає в мережі) — лише з правом «Групи товарів і знижки»
   const mayAddGroups = canNetwork(network, 'productGroups')
   const groups = groupsOf(network)
+  // артикули й коди рядків, що вже завантажаться: повтор у тому ж файлі — помилка рядка (інакше два однакові товари)
+  const seen = new Map()
 
   rows.slice(1).forEach((cells, index) => {
     const row = index + 2 // номер рядка як в Excel
@@ -426,6 +431,10 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
 
     const name = has('name') ? String(get('name') ?? '').trim() : (current?.name ?? '')
     if (!name) problems.push('немає назви')
+    const skuKey = sku && `sku:${lower(sku)}`
+    const codeKey = code && `code:${lower(code)}`
+    if (skuKey && seen.has(skuKey)) problems.push(`такий самий артикул, як у рядку ${seen.get(skuKey)}`)
+    else if (codeKey && seen.has(codeKey)) problems.push(`такий самий код товару, як у рядку ${seen.get(codeKey)}`)
 
     let unit = current?.unit ?? 'pcs'
     if (has('unit')) {
@@ -476,9 +485,12 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
     }
 
     if (problems.length) {
-      errors.push({ row, message: [...new Set(problems)].join('; ') })
+      // name / sku / code — щоб рядок з помилкою було видно в таблиці перевірки
+      errors.push({ row, message: [...new Set(problems)].join('; '), name, sku, code })
       return
     }
+    if (skuKey) seen.set(skuKey, row)
+    if (codeKey) seen.set(codeKey, row)
 
     // фото: стовпець «Фото» (файли / посилання); порожньо чи немає стовпця — файли, названі артикулом або кодом
     const photoCell = header.includes('photos') ? String(get('photos') ?? '').trim() : ''
@@ -495,6 +507,10 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
       id: current?.id ?? null,
       name,
       action: current ? 'update' : 'add',
+      // товар, який уже є (той самий ID, артикул чи код), — у таблиці перевірки: «Замінити» чи «Пропустити»
+      existing: current
+        ? { name: current.name, sku: current.sku ?? '', code: current.code ?? '', salePrice: current.salePrice, saleCurrency: current.saleCurrency }
+        : null,
       card: {
         name,
         sku: has('sku') ? sku : (current?.sku ?? ''),
