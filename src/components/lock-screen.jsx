@@ -31,10 +31,20 @@ function useClock() {
   return now
 }
 
+/** Годинник 48px і дата під ним — над заголовком екрана «Хто працює?» і вікна «Перемкнути профіль». */
+export function LockClock() {
+  const now = useClock()
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <span className="text-5xl font-semibold tabular-nums">{clockFormat.format(now)}</span>
+      <span className="text-sm text-muted-foreground first-letter:uppercase">{dateFormat.format(now)}</span>
+    </div>
+  )
+}
+
 function LockScreenBody() {
   const navigate = useNavigate()
   const { accounts, currentUser } = useAuth()
-  const now = useClock()
 
   const open = (id) => {
     switchAccount(id)
@@ -44,13 +54,12 @@ function LockScreenBody() {
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="lock-title" className="fixed inset-0 z-50 overflow-y-auto bg-background">
+      {/* м’яке розмите світло, як позаду всієї програми (index.css .ambient-light; рішення власника 2026-11-19) */}
+      <div aria-hidden="true" className="ambient-light" />
       <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col gap-2 p-2">
         <div className="flex flex-1 flex-col items-center justify-center gap-2 pb-8">
           {/* годинник по центру над заголовком (рішення власника) */}
-          <div className="flex flex-col items-center gap-1">
-            <span className="text-5xl font-semibold tabular-nums">{clockFormat.format(now)}</span>
-            <span className="text-sm text-muted-foreground first-letter:uppercase">{dateFormat.format(now)}</span>
-          </div>
+          <LockClock />
           <h1 id="lock-title" className="text-xl font-semibold">
             Хто працює?
           </h1>

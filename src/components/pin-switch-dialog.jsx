@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { LockClock } from '@/components/lock-screen'
 import { AddPersonTile, ProfileUnlock } from '@/components/profile-unlock'
 import { useAuth } from '@/hooks/use-auth'
 import { switchAccount } from '@/lib/auth'
@@ -42,8 +43,11 @@ export function PinSwitchDialog({ open, onOpenChange, title, description, presel
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* фокус: поле ПІН-коду / пароля, якщо вже є; інакше саме вікно — не плитка (інакше дві зелені рамки)
           і не × (інакше над ним одразу спливає «Закрити») */}
+      {/* на ВЕСЬ екран, як «Хто працює?» (рішення власника 2026-11-19): годинник → назва → плитки → ПІН-код; × угорі праворуч */}
       <DialogContent
-        className="sm:max-w-md"
+        bare
+        showCloseButton
+        className="overflow-y-auto sm:top-0 sm:left-0 sm:h-dvh sm:max-h-none sm:w-full sm:max-w-none sm:translate-x-0 sm:translate-y-0 sm:rounded-none sm:border-0"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           const content = event.currentTarget
@@ -51,10 +55,12 @@ export function PinSwitchDialog({ open, onOpenChange, title, description, presel
           ;(field ?? content).focus()
         }}
       >
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
-        </DialogHeader>
+        {/* м’яке розмите світло, як позаду програми */}
+        <div aria-hidden="true" className="ambient-light" />
+        <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col items-center justify-center gap-2 p-2 pb-10">
+        <LockClock />
+        <DialogTitle className="text-xl font-semibold">{title}</DialogTitle>
+        {description && <DialogDescription className="text-center">{description}</DialogDescription>}
         <ProfileUnlock
           key={round}
           accounts={accounts}
@@ -75,6 +81,7 @@ export function PinSwitchDialog({ open, onOpenChange, title, description, presel
             />
           }
         />
+        </div>
       </DialogContent>
     </Dialog>
   )
