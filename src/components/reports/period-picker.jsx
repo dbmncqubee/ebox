@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, X } from '@/components/icons'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -54,7 +54,7 @@ const KIND = cn(PILL, PILL_OFF)
 const KIND_ON = PILL_ON
 /** Плитка періоду в стрічці (40px, як кнопки; на сенсорному екрані — 44px, заокруглення 12px): вибрана — зелена, майбутня — приглушена. */
 const CHIP =
-  'bg-control flex h-11 shrink-0 items-center justify-center rounded-lg text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-35 dark:hover:brightness-125'
+  'bg-control flex h-10 shrink-0 items-center justify-center rounded-lg text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-35 pointer-coarse:h-11 dark:hover:brightness-125'
 const CHIP_ON = 'bg-primary font-semibold text-primary-foreground hover:brightness-110 dark:hover:brightness-110'
 /** Кнопка гортання (40px, як кнопки-іконки; на сенсорному екрані — 44px). */
 const ROUND =

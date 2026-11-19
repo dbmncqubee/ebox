@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { CircleAlert, CreditCard, Loader2, TriangleAlert, Undo2 } from '@/components/icons'
+import { CircleAlert, CreditCard, Loader2, TriangleAlert, Undo2 } from 'lucide-react'
 
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, Bitcoin, Coins, Loader2, Pencil, Plus, RefreshCw } from '@/components/icons'
+import { AlertCircle, Bitcoin, Coins, Loader2, Pencil, Plus, RefreshCw } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -237,7 +237,7 @@ function CurrencyRow({ code, name, line, lineIsError, badge, badgeVariant = 'sec
   return (
     <li className="flex items-center gap-4 px-4 py-3">
       <span
-        className="flex h-11 w-14 shrink-0 items-center justify-center truncate rounded-md bg-control px-1 font-mono text-xs font-semibold"
+        className="flex h-10 w-14 shrink-0 items-center justify-center truncate rounded-md bg-control px-1 font-mono text-xs font-semibold"
         aria-hidden="true"
       >
         {code}

@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react'
-import { AlertCircle, Folder, FolderTree, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from '@/components/icons'
+import { AlertCircle, Folder, FolderTree, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -366,7 +366,7 @@ function GroupForm({ network, groups, tree, group, parentId: initialParent, onDo
         )}
         <FormField id={`${id}-name`} label="Назва" error={errors.name}>
           {(fieldProps) => (
-            <Input {...fieldProps} value={name} onChange={(e) => setName(e.target.value)} className="h-11" autoComplete="off" maxLength={100} placeholder="Наприклад: Напої" />
+            <Input {...fieldProps} value={name} onChange={(e) => setName(e.target.value)} className="h-10" autoComplete="off" maxLength={100} placeholder="Наприклад: Напої" />
           )}
         </FormField>
         <FormField id={`${id}-parent`} label="Входить у" error={errors.parentId}>

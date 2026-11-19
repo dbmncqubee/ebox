@@ -36,7 +36,7 @@ export function Segmented({
       className={cn(
         // поле між смугою і пунктом — 4px з УСІХ боків, у пікселях, а не в rem: дробове поле (2px при масштабі
         // екрана 125 %) округлювалось по-різному зверху й знизу. Смуга 12px = пункт 8px + поле 4px (спільний центр).
-        'bg-control h-11 max-w-full gap-1 rounded-lg p-1',
+        'bg-control h-10 pointer-coarse:h-11 max-w-full gap-1 rounded-lg p-1',
         stretch ? 'grid w-full' : 'inline-flex w-fit',
         !showLabel && className
       )}

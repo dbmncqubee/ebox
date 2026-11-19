@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { FlaskConical, Printer } from '@/components/icons'
+import { FlaskConical, Printer } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'

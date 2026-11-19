@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { CircleAlert, CircleCheck, CreditCard, Loader2, ScanSearch, Usb, Wifi } from '@/components/icons'
+import { CircleAlert, CircleCheck, CreditCard, Loader2, ScanSearch, Usb, Wifi } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -209,7 +209,7 @@ export function TerminalDialog({ network, registrar, open, onOpenChange }) {
                     autoComplete="off"
                     spellCheck={false}
                     placeholder="192.168.1.50"
-                    className="h-11 font-mono"
+                    className="h-10 font-mono"
                   />
                 )}
               </FormField>
@@ -224,7 +224,7 @@ export function TerminalDialog({ network, registrar, open, onOpenChange }) {
                     }}
                     inputMode="numeric"
                     autoComplete="off"
-                    className="h-11 font-mono"
+                    className="h-10 font-mono"
                   />
                 )}
               </FormField>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Clock } from '@/components/icons'
+import { Clock } from 'lucide-react'
 
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'

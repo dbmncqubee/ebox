@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { AlertCircle, KeyRound, Loader2, Receipt, RefreshCw, Store } from '@/components/icons'
+import { AlertCircle, KeyRound, Loader2, Receipt, RefreshCw, Store } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -462,7 +462,7 @@ function AutoCloseSection({ network }) {
             value={time}
             disabled={busy}
             onChange={(event) => setTime(event.target.value)}
-            className="h-11 w-32 tabular-nums"
+            className="h-10 w-32 tabular-nums"
           />
         </div>
       )}

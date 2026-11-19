@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { AlertCircle, Building2, Loader2, Plus, Store, Warehouse } from '@/components/icons'
+import { AlertCircle, Building2, Loader2, Plus, Receipt, Settings2, Store, Users, Warehouse } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -16,11 +16,22 @@ import {
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FormField } from '@/components/form-field'
+import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
+import { SettingsDialog, SettingsLayout } from '@/components/settings-dialog'
+import { StoreCashCard } from '@/components/networks/cash-registers'
+import { LinkedLocationsTab } from '@/components/networks/linked-locations-tab'
 import { NetworkSelectField } from '@/components/networks/network-select'
+import { PlacePeopleTab } from '@/components/networks/place-people-tab'
+import { canOpenNetworkSettings, usePlaceSettings } from '@/lib/place-settings-context'
+import { prroOf } from '@/lib/prro'
 import {
   addLocation,
+  archiveLocation,
+  can,
+  canNetwork,
   createPlace,
   defaultNetworkName,
+  deleteLocation,
   needsNetworkName,
   NetworkError,
   placeName,
@@ -81,6 +92,18 @@ export function CreateStoreDialog(props) {
 /** Окно «Новий склад». */
 export function CreateWarehouseDialog(props) {
   return <CreateLocationDialog config={WAREHOUSE} {...props} />
+}
+
+/* ---------- настройки ---------- */
+
+/** Окно «Налаштування магазину»: название, адрес, удаление. */
+export function StoreSettingsDialog(props) {
+  return <LocationSettingsDialog config={STORE} {...props} />
+}
+
+/** Окно «Налаштування складу»: название, адрес, удаление. */
+export function WarehouseSettingsDialog(props) {
+  return <LocationSettingsDialog config={WAREHOUSE} {...props} />
 }
 
 /* ---------- общая разметка ---------- */
@@ -289,6 +312,113 @@ export function CreateLocationDialog({ config, network, targets = [], linkTo, op
         />
       </DialogContent>
     </Dialog>
+  )
+}
+
+/**
+ * Окно настроек магазина / склада — тот же каркас, что у сети:
+ * слева вкладка «Загальні» (название, адрес), в самом низу левой панели —
+ * красная «Видалити магазин / склад» (с вводом полного названия).
+ */
+function LocationSettingsDialog({ config, network, item, open, onOpenChange, tab }) {
+  const onClose = () => onOpenChange(false)
+  const openPlace = usePlaceSettings()
+  const own = config.kind === 'stores' ? 'Магазин' : 'Склад'
+
+  return (
+    <SettingsDialog item={item} open={open} onOpenChange={onOpenChange}>
+      {(shown) => (
+        <SettingsLayout
+          key={`${shown.id}:${tab ?? ''}`}
+          defaultTab={tab}
+          titlePrefix={`${config.settingsTitle} «${shown.name}»: `}
+          // чиє вікно: точка мережі — лише її налаштування; спільне — у вікні мережі (пункт-перехід унизу списку)
+          place={{ icon: config.kind === 'stores' ? Store : Warehouse, name: shown.name, sub: `${own} · ${network.name}` }}
+          bottomAction={
+            can(network, shown.id, 'deleteLocation') && (
+            <ConfirmDeleteButton
+              look="panel"
+              label={config.deleteLabel}
+              title={config.deleteTitle(shown)}
+              description={config.deleteHint}
+              confirmText={shown.name}
+              errorMessage={config.deleteError}
+              onDelete={() => deleteLocation(network.id, config.kind, shown.id)}
+              onArchive={() => archiveLocation(network.id, config.kind, shown.id)}
+              archiveHint={config.archiveHint}
+              onDeleted={onClose}
+            />
+            )
+          }
+          // вкладки — за правилами: «Змінювати назву, адресу й пов’язані точки», каси — правило мережі «Каси»
+          tabs={[
+            // «Загальні» є завжди; без правила «Змінювати…» — лише перегляд
+            {
+              value: 'general',
+              group: config.kind === 'stores' ? 'Магазин' : 'Склад',
+              label: 'Загальні',
+              keywords: ['назва', 'адреса'],
+              icon: Settings2,
+              description: config.generalDescription,
+              content: (
+                <LocationGeneralTab
+                  config={config}
+                  network={network}
+                  item={shown}
+                  onClose={onClose}
+                  readOnly={!can(network, shown.id, 'editLocation')}
+                />
+              ),
+            },
+            // Магазин — «Склади» (які склади його постачають), склад — «Магазини» (кого він постачає):
+            // один і той самий зв’язок, видно з обох боків
+            can(network, shown.id, 'editLocation') && {
+              value: 'links',
+              group: config.kind === 'stores' ? 'Магазин' : 'Склад',
+              label: config.kind === 'stores' ? 'Склади' : 'Магазини',
+              keywords: ['зв’язок', 'постачання', 'переміщення', config.kind === 'stores' ? 'склад' : 'магазин'],
+              icon: config.kind === 'stores' ? Warehouse : Store,
+              content: <LinkedLocationsTab key={shown.id} network={network} kind={config.kind} item={shown} />,
+            },
+            // хто має правила в цій точці (лише перегляд; змінюють у «Команді» мережі)
+            canNetwork(network, 'members') && {
+              value: 'people',
+              group: own,
+              label: 'Працівники',
+              keywords: ['учасники', 'працівники', 'права', 'доступ', 'команда', 'продавець', 'касир'],
+              icon: Users,
+              content: <PlacePeopleTab network={network} item={shown} />,
+            },
+            // У магазину — його каси (господарська одиниця ДПС і каси) з терміналами (лише тут, не в мережі); у складу кас немає
+            ...(config.kind === 'stores' && canNetwork(network, 'cash')
+              ? [
+                  {
+                    value: 'cash',
+                    group: 'Каса',
+                    label: 'Каси й термінали',
+                    keywords: ['ПРРО', 'ДПС', 'господарська одиниця', 'фіскальний', 'термінал', 'еквайринг', 'ПриватБанк', 'картка'],
+                    icon: Receipt,
+                    content: prroOf(network) ? (
+                      <StoreCashCard network={network} store={shown} canManage={canNetwork(network, 'cash')} terminals />
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Каси ще не отримано з ДПС</p>
+                    ),
+                  },
+                ]
+              : []),
+            // спільне для всіх точок (валюти, знижки, бонуси, друк, команда) — перехід у вікно мережі
+            canOpenNetworkSettings(network) && {
+              value: 'network',
+              group: 'Спільне для всіх точок',
+              label: 'Мережа',
+              keywords: ['мережа', 'валюти', 'заокруглення', 'знижки', 'бонуси', 'друк', 'етикетка', 'команда', 'учасники', 'каси', 'ФОП'],
+              icon: Building2,
+              onOpen: () => openPlace(network.id),
+            },
+          ].filter(Boolean)}
+        />
+      )}
+    </SettingsDialog>
   )
 }
 

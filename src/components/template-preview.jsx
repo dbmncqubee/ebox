@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download, Loader2 } from '@/components/icons'
+import { Download, Loader2 } from 'lucide-react'
 
 import { FullscreenView } from '@/components/fullscreen-view'
 import { IconBox, ListBox } from '@/components/list-box'

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import qrcode from 'qrcode-generator'
-import { Check, Clock, Copy, Link2, Loader2, MoreHorizontal, Pause, Play, UserMinus, UserPlus, X } from '@/components/icons'
+import { Check, Clock, Copy, Link2, Loader2, MoreHorizontal, Pause, Play, UserMinus, UserPlus, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Check, ChevronRight, Clock, CopyPlus, Loader2, Network, Store, UserMinus, Warehouse } from '@/components/icons'
+import { Check, ChevronRight, Clock, CopyPlus, Loader2, Network, Store, UserMinus, Warehouse } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -436,7 +436,7 @@ function PermissionTabs({ label, tabs, value, onChange }) {
       <div
         role="tablist"
         aria-label={label}
-        className={cn('bg-control h-11 gap-1 rounded-lg p-1', stretch ? 'grid w-full' : 'inline-flex min-w-full')}
+        className={cn('bg-control h-10 gap-1 rounded-lg p-1', stretch ? 'grid w-full' : 'inline-flex min-w-full')}
         style={stretch ? { gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` } : undefined}
       >
         {tabs.map((t) => {
@@ -549,7 +549,7 @@ function RuleGroup({ title, rules, values = {}, onChange, defaultOpen = false })
         <Button
           type="button"
           variant="bare"
-          className="h-11 min-w-0 flex-1 justify-start gap-2 px-3"
+          className="h-10 min-w-0 flex-1 justify-start gap-2 px-3"
           aria-expanded={open}
           aria-controls={`${id}-rules`}
           onClick={() => setOpen((value) => !value)}

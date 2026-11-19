@@ -15,13 +15,13 @@ import { Slot } from "radix-ui"
  *   link        — дія в рядку тексту
  * size:
  * Форма — прямокутник із заокругленням 12px (rounded-lg), тло суцільне, без прозорості й розмиття (рішення власника 2026-11-18).
- *   default (lg) 44px · sm 36px (у таблиці, панелі інструментів) · xl 56px (головна дія каси: «Оплатити»)
- *   icon (icon-lg) 44×44 · icon-sm 36×36 (дизайн 2026-11-19)
+ *   default (lg) 40px · sm 32px (у картці, поруч із «пігулками») · xl 52px (головна дія екрана: «Оплатити»)
+ *   icon (icon-lg) 40×40 · icon-sm 32×32
  */
 const NEUTRAL = "bg-control hover:brightness-95 active:brightness-90 dark:hover:brightness-125 dark:active:brightness-110"
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg text-[0.9375rem] font-medium whitespace-nowrap transition-[filter,background-color,color] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-2 aria-invalid:ring-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg text-sm font-medium whitespace-nowrap transition-[filter,background-color,color] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-2 aria-invalid:ring-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -37,14 +37,14 @@ const buttonVariants = cva(
         link: "h-auto! px-0! text-action underline-offset-4 hover:underline dark:text-primary",
       },
       size: {
-        default: "h-11 px-4",
-        lg: "h-11 px-4",
-        sm: "h-11 gap-1.5 px-3",
-        xl: "h-14 w-full rounded-card px-6 text-action",
+        default: "h-10 px-4 pointer-coarse:h-11",
+        lg: "h-10 px-4 pointer-coarse:h-11",
+        sm: "h-8 gap-1.5 px-3 pointer-coarse:h-10",
+        xl: "h-13 pointer-coarse:h-14 w-full rounded-card px-6 text-action",
         xs: "h-6 gap-1 rounded-md px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
-        icon: "size-11",
-        "icon-lg": "size-11",
-        "icon-sm": "size-9 relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
+        icon: "size-10 pointer-coarse:size-11",
+        "icon-lg": "size-10 pointer-coarse:size-11",
+        "icon-sm": "size-8 relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
         "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
       },
     },

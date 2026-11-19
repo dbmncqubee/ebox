@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowLeft, Loader2, ReceiptText, Undo2 } from '@/components/icons'
+import { ArrowLeft, Loader2, ReceiptText, Undo2 } from 'lucide-react'
 import { receiptNoOf } from '@/lib/receipt-print'
 
 import { Badge } from '@/components/ui/badge'

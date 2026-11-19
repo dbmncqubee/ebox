@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowDownToLine, ArrowUpFromLine, Bell, Check, Download, RefreshCw, RotateCw, Send, UserCheck, X } from '@/components/icons'
+import { ArrowDownToLine, ArrowUpFromLine, Bell, Check, Download, RefreshCw, RotateCw, Send, UserCheck, X } from 'lucide-react'
 
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'

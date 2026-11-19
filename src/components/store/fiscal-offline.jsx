@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { CloudOff, Loader2, TriangleAlert } from '@/components/icons'
+import { CloudOff, Loader2, TriangleAlert } from 'lucide-react'
 
 import {
   AlertDialog,

@@ -1,4 +1,4 @@
-import { XIcon } from '@/components/icons'
+import { XIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { UserCog } from '@/components/icons'
+import { UserCog } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'

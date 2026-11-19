@@ -31,13 +31,3 @@ export const locationPath = (networkId, kind, id) => `/networks/${networkId}/${k
 export const locationProductsPath = (networkId, kind, id) => `${locationPath(networkId, kind, id)}/products`
 export const locationStockPath = (networkId, kind, id, docId) =>
   `${locationPath(networkId, kind, id)}/stock${docId ? `/${docId}` : ''}`
-
-/* ---------- налаштування: у кожного обʼєкта свої (дизайн 2026-11-19) ---------- */
-/** Налаштування мережі (спільне для всіх її точок): /networks/:id/settings/:tab? */
-export const networkSettingsPath = (networkId, tab) => `/networks/${networkId}/settings${tab ? `/${tab}` : ''}`
-/** Налаштування магазину / складу (лише ця точка; окремий магазин — усе його): …/settings/:tab? */
-export const locationSettingsPath = (networkId, kind, id, tab) => `${locationPath(networkId, kind, id)}/settings${tab ? `/${tab}` : ''}`
-/** «Налаштування» програми: обліковий запис і цей пристрій (кнопка внизу лівої панелі). */
-export const appSettingsPath = (tab) => `/settings${tab ? `/${tab}` : ''}`
-/** «Ще» на телефоні: решта розділів і налаштування. */
-export const morePath = () => '/more'

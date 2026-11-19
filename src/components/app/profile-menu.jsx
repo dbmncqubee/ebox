@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, ChevronsUpDown, LogOut, UserPlus } from '@/components/icons'
+import { Check, ChevronsUpDown, LogOut, UserPlus } from 'lucide-react'
 
 import {
   DropdownMenu,

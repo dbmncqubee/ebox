@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { Banknote, BarChart3, CircleAlert, CircleCheck, CreditCard, FileSpreadsheet, FileText, Landmark, Loader2, Printer, Send } from '@/components/icons'
+import { Banknote, BarChart3, CircleAlert, CircleCheck, CreditCard, FileSpreadsheet, FileText, Landmark, Loader2, Printer, Send } from 'lucide-react'
 
 import { BarChart, ChartLegend } from '@/components/bar-chart'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'

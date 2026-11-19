@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils"
-import { XIcon } from "@/components/icons"
+import { XIcon } from "lucide-react"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
 function Sheet({

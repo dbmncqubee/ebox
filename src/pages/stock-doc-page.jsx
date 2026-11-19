@@ -2,7 +2,7 @@ import { PageHeader } from '@/components/page'
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { productMatchesCode } from '@/lib/barcode'
-import { ArrowLeftRight, Check, PackageOpen, PackagePlus, Plus, Send, Store, Warehouse, X } from '@/components/icons'
+import { ArrowLeftRight, Check, PackageOpen, PackagePlus, Plus, Send, Store, Warehouse, X } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -398,7 +398,7 @@ export function StockDocPage({ kind = 'stores' }) {
         <>
           <div className="h-16" aria-hidden="true" />
           {/* Нижня смуга «Документ · N поз.»; від краю 16px + «чубчик» телефона */}
-          <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-[env(safe-area-inset-bottom)] z-20 px-4 pb-3">
+          <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 px-4 pb-3">
             <Button type="button" className="w-full justify-between" aria-haspopup="dialog" onClick={() => setPanelOpen(true)}>
               <span className="flex items-center gap-2">
                 {(() => {
@@ -549,7 +549,7 @@ function DocHeader({ doc, onChange }) {
             onChange={(event) => onChange({ supplier: event.target.value })}
             maxLength={100}
             autoComplete="off"
-            className="h-11"
+            className="h-10"
           />
         </div>
         <div className="flex flex-col gap-2">
@@ -560,7 +560,7 @@ function DocHeader({ doc, onChange }) {
             onChange={(event) => onChange({ invoice: event.target.value })}
             maxLength={40}
             autoComplete="off"
-            className="h-11"
+            className="h-10"
           />
         </div>
       </div>

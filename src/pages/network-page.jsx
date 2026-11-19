@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
-import { Settings2, Store, Users, Warehouse } from '@/components/icons'
+import { Settings2, Store, Users, Warehouse } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { AddTile, EditTileButton, FolderSection, FolderTile } from '@/components/folder-tile'

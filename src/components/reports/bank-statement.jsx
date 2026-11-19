@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Loader2, RefreshCw, Wallet } from '@/components/icons'
+import { Loader2, RefreshCw, Wallet } from 'lucide-react'
 
 import { Block, ListBox } from '@/components/list-box'
 import { Button } from '@/components/ui/button'

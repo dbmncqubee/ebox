@@ -19,7 +19,7 @@ import {
   Trash2,
   X,
   QrCode,
-} from '@/components/icons'
+} from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -77,9 +77,10 @@ import { roundingOf, roundPrice } from '@/lib/rounding'
 import { autoOpenRegistrar, isMyShift, isServerShift, useCashStatus, useServerOnline } from '@/lib/cash'
 import { thisDevice } from '@/lib/auth'
 import { cn } from '@/lib/utils'
-import { initialsOf } from '@/components/app/app-nav'
 import { Hint } from '@/components/ui/tooltip'
-import { EmptyState } from '@/components/empty-state'
+import { EmptyState, EmptyTableRow } from '@/components/empty-state'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { TABLE_FRAME } from '@/components/table-frame'
 import { Pill, PillRow } from '@/components/pill'
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
@@ -362,7 +363,25 @@ export function SalePage() {
       <p role="status" className="sr-only">
         {trimmed || activeGroup ? `Знайдено: ${filtered.length} з ${products.length}` : ''}
       </p>
-      <SaleTiles products={filtered} total={products.length} store={store} priceUah={priceUah} inCart={inCart} onAdd={add} canAdd={selling} emptyAction={emptyAction} />
+      {!wide && (
+        <SaleTiles products={filtered} total={products.length} store={store} priceUah={priceUah} inCart={inCart} onAdd={add} canAdd={selling} emptyAction={emptyAction} />
+      )}
+      {wide && (
+        <SaleList
+          products={filtered}
+          total={products.length}
+          store={store}
+          currencies={currencies}
+          priceUah={priceUah}
+          inCart={inCart}
+          onAdd={add}
+          canAdd={selling}
+          emptyAction={emptyAction}
+          // стовпці, де в жодного товару немає значення, — не показуємо (лише прочерки)
+          showSku={products.length === 0 || products.some((p) => p.sku)}
+          showCode={products.length === 0 || products.some((p) => p.code)}
+        />
+      )}
     </>
   )
 
@@ -479,7 +498,7 @@ export function SalePage() {
           {/* місце під нижню смугу кошика */}
           <div className="h-18" aria-hidden="true" />
           {/* Нижня смуга «Кошик · N · сума»; від краю 16px + «чубчик» телефона */}
-          <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-[env(safe-area-inset-bottom)] z-20 px-4 pb-3">
+          <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 px-4 pb-3">
             <Button
               type="button"
               className="h-14 w-full justify-between rounded-2xl px-4 text-base shadow-lg"
@@ -555,6 +574,114 @@ function GroupPills({ groups, products, value, onChange }) {
 }
 
 /**
+ * Товари для продажу на ПК — таблиця, як на «Товарах» (TABLE_FRAME: шапка прилипає, рамка прокручується сама):
+ * фото 40px · артикул · код · назва · ціна (у валюті — нижче сірим) · залишок · «+» у кружку 32px
+ * (уже в кошику — зелений кружок із кількістю). Рядок увесь натискається (миша, Enter, пробіл) — додає товар у кошик;
+ * немає залишку чи зміну не відкрито — рядок недоступний, без наведення.
+ */
+function SaleList({ products, total, store, currencies, priceUah, inCart, onAdd, canAdd = true, emptyAction, showSku = true, showCode = true }) {
+  const cols = 5 + (showSku ? 1 : 0) + (showCode ? 1 : 0) + (canAdd ? 1 : 0) - 2
+  return (
+    <div className={TABLE_FRAME}>
+      <Table className="[&_td]:px-4 [&_th]:px-4">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-14"><span className="sr-only">Фото</span></TableHead>
+            <TableHead>Назва</TableHead>
+            {showSku && <TableHead className="@max-[40rem]:hidden">Артикул</TableHead>}
+            {showCode && <TableHead className="@max-[46rem]:hidden">Код</TableHead>}
+            <TableHead className="text-right">Ціна</TableHead>
+            <TableHead className="text-right">Залишок</TableHead>
+            {canAdd && <TableHead className="w-16"><span className="sr-only">У кошик</span></TableHead>}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {products.length === 0 ? (
+            <EmptyTableRow colSpan={cols + 2} icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'}>
+              {total === 0 && emptyAction}
+            </EmptyTableRow>
+          ) : (
+            products.map((product) => {
+              const uah = priceUah(product)
+              const foreign = product.saleCurrency && product.saleCurrency !== BASE_CURRENCY
+              const here = stockAt(product, store.id)
+              const taken = inCart(product.id)
+              // усе, що є тут, уже в кошику (або товару немає), або зміну не відкрито — додати не можна
+              const full = !canAdd || taken >= here
+              const photo = product.photos?.[0]
+              const add = () => !full && onAdd(product.id)
+              return (
+                <TableRow
+                  key={product.id}
+                  tabIndex={full ? undefined : 0}
+                  aria-disabled={full || undefined}
+                  aria-label={`Додати «${product.name}» у кошик`}
+                  onClick={add}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      add()
+                    }
+                  }}
+                  className={cn(
+                    'group outline-none focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                    full ? 'hover:bg-transparent' : 'cursor-pointer'
+                  )}
+                >
+                  <TableCell className="w-14 py-2">
+                    <span
+                      aria-hidden="true"
+                      className="mx-auto flex size-10 items-center justify-center overflow-hidden rounded-md bg-control text-nav font-semibold text-muted-foreground uppercase"
+                    >
+                      {photo ? (
+                        <ProductPhoto src={photo} className="size-full object-cover" loading="lazy" fallback={product.name.trim().charAt(0)} />
+                      ) : (
+                        product.name.trim().charAt(0)
+                      )}
+                    </span>
+                  </TableCell>
+                  <TableCell className={cn('min-w-48 font-medium whitespace-normal', here === 0 && 'text-muted-foreground')}>{product.name}</TableCell>
+                  {showSku && <TableCell className="font-mono text-muted-foreground @max-[40rem]:hidden">{product.sku || <span className="font-sans">—</span>}</TableCell>}
+                  {showCode && <TableCell className="font-mono text-muted-foreground @max-[46rem]:hidden">{product.code || <span className="font-sans">—</span>}</TableCell>}
+                  <TableCell className="text-right tabular-nums">
+                    <span className="flex flex-col items-end gap-1">
+                      <span className="font-semibold">{uah == null ? '—' : formatUah(uah)}</span>
+                      {foreign && (
+                        <span className="text-xs text-muted-foreground">
+                          {formatAmount(product.salePrice, product.saleCurrency, kindOf(currencies, product.saleCurrency))}
+                        </span>
+                      )}
+                    </span>
+                  </TableCell>
+                  <TableCell className={cn('text-right tabular-nums', here === 0 && 'text-muted-foreground')}>
+                    {amount.format(here)} {UNITS[product.unit]?.short ?? ''}
+                  </TableCell>
+                  {canAdd && (
+                    <TableCell className="w-16">
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'mx-auto flex h-8 w-fit min-w-8 items-center justify-center rounded-full px-2 text-sm font-semibold tabular-nums',
+                          // спокійно — лише «+» без тла; наведення на рядок — тло кружка; у кошику — зелений кружок
+                          taken > 0 ? 'bg-primary text-primary-foreground' : full ? 'bg-control text-primary' : 'bg-control text-primary transition-[filter] group-hover:brightness-125 group-focus-visible:brightness-125',
+                          full && taken === 0 && 'opacity-40'
+                        )}
+                      >
+                        {taken > 0 ? amount.format(taken) : <Plus className="size-4" />}
+                      </span>
+                    </TableCell>
+                  )}
+                </TableRow>
+              )
+            })
+          )}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}
+
+/**
  * Товари для продажу на телефоні й планшеті — плитки (телефон — в одну колонку, від 640px — у дві):
  * назва → артикул і залишок; праворуч ціна і «+» (уже в кошику — зелений кружок із кількістю).
  * Плитка від 72px — уся натискається (додає товар у кошик).
@@ -568,7 +695,7 @@ function SaleTiles({ products, total, store, priceUah, inCart, onAdd, canAdd = t
     )
   }
   return (
-    <ul aria-label="Товари" className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 sm:grid-cols-[repeat(3,minmax(0,1fr))] 2xl:grid-cols-[repeat(4,minmax(0,1fr))]">
+    <ul aria-label="Товари" className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
       {products.map((product) => {
         const uah = priceUah(product)
         const here = stockAt(product, store.id)
@@ -581,27 +708,26 @@ function SaleTiles({ products, total, store, priceUah, inCart, onAdd, canAdd = t
               disabled={full}
               aria-label={`Додати «${product.name}» у кошик`}
               onClick={() => onAdd(product.id)}
-              className="relative flex min-h-32 w-full flex-col gap-2 rounded-card bg-surface p-3.5 text-left outline-none transition-[filter] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 disabled:hover:brightness-100 sm:min-h-36"
+              className="group surface flex min-h-18 w-full items-center gap-3 rounded-2xl py-2 pr-3 pl-4 text-left outline-none transition-[filter] focus-visible:ring-2 focus-visible:ring-ring active:brightness-110 disabled:active:brightness-100"
             >
-              {/* фото товару (якщо є) або дві літери назви */}
-              <ProductPhoto
-                src={product.photos?.[0]}
-                className="size-11 rounded-lg object-cover"
-                fallback={
-                  <span aria-hidden="true" className="flex size-11 items-center justify-center rounded-lg bg-raised text-sm font-bold">
-                    {initialsOf(product.name)}
-                  </span>
-                }
-              />
-              <span className="flex-1" />
-              <span className={cn('line-clamp-2 text-nav leading-tight font-semibold', here === 0 && 'text-muted-foreground')}>{product.name}</span>
-              <span className="flex items-baseline justify-between gap-2">
-                <span className="text-nav font-bold tabular-nums">{uah == null ? '—' : formatUah(uah)}</span>
-                <span className="truncate text-xs text-muted-foreground tabular-nums">{`${amount.format(here)} ${UNITS[product.unit]?.short ?? ''}`.trim()}</span>
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className={cn('truncate text-base font-medium', here === 0 && 'text-muted-foreground')}>{product.name}</span>
+                <span className="truncate text-small text-muted-foreground tabular-nums">
+                  {[product.sku, `${amount.format(here)} ${UNITS[product.unit]?.short ?? ''}`.trim()].filter(Boolean).join(' · ')}
+                </span>
               </span>
-              {taken > 0 && (
-                <span aria-label={`У кошику: ${amount.format(taken)}`} className="absolute top-3 right-3 flex h-7 min-w-7 items-center justify-center rounded-full bg-action px-2 text-sm font-bold text-white tabular-nums">
-                  {amount.format(taken)}
+              <span className="shrink-0 text-base font-semibold tabular-nums">{uah == null ? '—' : formatUah(uah)}</span>
+              {canAdd && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full px-2 text-sm font-semibold tabular-nums',
+                    // спокійно — лише «+» без тла; наведення на рядок / плитку — тло кружка; у кошику — зелений кружок
+                        taken > 0 ? 'bg-primary text-primary-foreground' : full ? 'bg-control text-primary' : 'bg-control text-primary transition-[filter] group-hover:brightness-125 group-focus-visible:brightness-125',
+                    full && taken === 0 && 'opacity-40'
+                  )}
+                >
+                  {taken > 0 ? amount.format(taken) : <Plus className="size-4" />}
                 </span>
               )}
             </button>
@@ -1153,7 +1279,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
             autoComplete="off"
             placeholder={method === 'cash' ? formatUah(cashDue) : '0,00'}
             aria-invalid={problem ? true : undefined}
-            className="h-11 text-right tabular-nums"
+            className="h-10 text-right tabular-nums"
           />
         </div>
       )}

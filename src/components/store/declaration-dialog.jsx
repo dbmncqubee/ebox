@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CircleCheck, FilePlus2, Loader2, Pencil, Plus, RefreshCw, X } from '@/components/icons'
+import { CircleCheck, FilePlus2, Loader2, Pencil, Plus, RefreshCw, X } from 'lucide-react'
 
 import { FormField } from '@/components/form-field'
 import { DeclarationTiles } from '@/components/reports/declaration-tiles'
@@ -424,14 +424,14 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                     aria-label={`КВЕД ${i + 1}, код`}
                     value={k.code}
                     onChange={(e) => setDetails((d) => ({ ...d, kveds: d.kveds.map((x, j) => (j === i ? { ...x, code: e.target.value } : x)) }))}
-                    className="h-11 w-24 shrink-0 font-mono"
+                    className="h-10 w-24 shrink-0 font-mono"
                     placeholder="47.11"
                   />
                   <Input
                     aria-label={`КВЕД ${i + 1}, назва`}
                     value={k.name}
                     onChange={(e) => setDetails((d) => ({ ...d, kveds: d.kveds.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) }))}
-                    className="h-11 min-w-0 flex-1"
+                    className="h-10 min-w-0 flex-1"
                     placeholder="Назва виду діяльності"
                   />
                   <Hint label="Прибрати">
@@ -572,7 +572,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
             description="Перекази на ваш розрахунковий рахунок, за які чек не пробивали (за випискою банку)"
             error={Number.isFinite(extraValue) ? undefined : 'Неправильна сума'}
           >
-            {(p) => <Input {...p} value={extra} onChange={(e) => setExtra(e.target.value)} inputMode="decimal" className="h-11" placeholder="0,00" />}
+            {(p) => <Input {...p} value={extra} onChange={(e) => setExtra(e.target.value)} inputMode="decimal" className="h-10" placeholder="0,00" />}
           </FormField>
           {/* ставка, місяці, МЗП — САМІ, рядками з поясненням звідки; поля — лише за «Змінити» (рішення власника 2026-11-19) */}
           <ListBox as="ul" aria-label="Як порахували">
@@ -607,7 +607,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                 description={`Ставка вашої місцевої ради; найбільша — ${money(maxMonthlyTax(group, year))}`}
                 error={monthlyOk ? undefined : 'Неправильна сума'}
               >
-                {(p) => <Input {...p} value={monthlyText} onChange={(e) => setMonthlyText(e.target.value)} inputMode="decimal" className="h-11" placeholder={String(monthlyAuto).replace('.', ',')} />}
+                {(p) => <Input {...p} value={monthlyText} onChange={(e) => setMonthlyText(e.target.value)} inputMode="decimal" className="h-10" placeholder={String(monthlyAuto).replace('.', ',')} />}
               </FormField>
             ) : (
               <Segmented
@@ -629,10 +629,10 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                   description={since ? `Платник єдиного податку з ${dayFmt.format(new Date(since))}` : 'Увесь рік — 12'}
                   error={monthsOk ? undefined : 'Від 0 до 12'}
                 >
-                  {(p) => <Input {...p} value={monthsText} onChange={(e) => setMonthsText(e.target.value)} inputMode="numeric" maxLength={2} className="h-11" placeholder={String(monthsDefault)} />}
+                  {(p) => <Input {...p} value={monthsText} onChange={(e) => setMonthsText(e.target.value)} inputMode="numeric" maxLength={2} className="h-10" placeholder={String(monthsDefault)} />}
                 </FormField>
                 <FormField id="decl-min-wage" label="Мінімальна зарплата на 1 січня" description="Для військового збору: × 10 % × місяці" error={minWageOk ? undefined : 'Неправильна сума'}>
-                  {(p) => <Input {...p} value={minWageText} onChange={(e) => setMinWageText(e.target.value)} inputMode="decimal" className="h-11" placeholder={String(minWageOf(year))} />}
+                  {(p) => <Input {...p} value={minWageText} onChange={(e) => setMinWageText(e.target.value)} inputMode="decimal" className="h-10" placeholder={String(minWageOf(year))} />}
                 </FormField>
               </>
             )}

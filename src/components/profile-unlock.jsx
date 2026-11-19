@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Clock, Loader2, PauseCircle, UserPlus } from '@/components/icons'
+import { ArrowLeft, Clock, Loader2, PauseCircle, UserPlus } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -298,7 +298,7 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
                   setError('')
                 }}
                 disabled={busy || paused}
-                className="h-11"
+                className="h-10"
               />
               {error && (
                 <p role="alert" className="text-sm text-destructive">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Loader2, Search } from '@/components/icons'
+import { Check, ChevronDown, Loader2, Search } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -44,7 +44,7 @@ export function FontPicker({ id, label = 'Шрифт', value, onChange }) {
         type="button"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="bg-control flex h-11 w-full min-w-0 items-center gap-2 rounded-lg px-3 text-left transition-[color,box-shadow] outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
+        className="bg-control flex h-10 w-full min-w-0 items-center gap-2 rounded-lg px-3 text-left transition-[color,box-shadow] outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="min-w-0 flex-1 truncate text-sm" style={{ fontFamily: `'${value?.family}'` }}>
           {value?.family}

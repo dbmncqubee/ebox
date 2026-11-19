@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Building2, Loader2, Plus, Store, Warehouse } from '@/components/icons'
+import { Building2, Loader2, Plus, Store, Warehouse } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -170,7 +170,7 @@ export function CreateNetworkDialog({ network, kind, item, open, onOpenChange, o
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder={item ? undefined : 'Наприклад: Мої магазини'}
-                className="h-11"
+                className="h-10"
                 autoComplete="off"
                 maxLength={100}
               />

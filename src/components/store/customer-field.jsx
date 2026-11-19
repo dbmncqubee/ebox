@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { Gift, UserPlus } from '@/components/icons'
+import { Gift, UserPlus } from 'lucide-react'
 
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -85,7 +85,7 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
               maxLength={60}
               autoComplete="off"
               onChange={(event) => onChange({ firstName: event.target.value })}
-              className="h-11"
+              className="h-10"
             />
           </div>
           <div className="flex flex-col gap-2">
@@ -101,7 +101,7 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
               maxLength={60}
               autoComplete="off"
               onChange={(event) => onChange({ lastName: event.target.value })}
-              className="h-11"
+              className="h-10"
             />
           </div>
         </div>

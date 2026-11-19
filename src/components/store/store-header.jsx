@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ScanBarcode, Search } from '@/components/icons'
+import { ScanBarcode, Search } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -7,7 +7,6 @@ import { BarcodeScannerDialog } from '@/components/store/barcode-scanner-dialog'
 import { useBarcodeScanner } from '@/hooks/use-barcode-scanner'
 import { useTypeToFocus } from '@/hooks/use-type-to-focus'
 import { cn } from '@/lib/utils'
-import { useMediaQuery } from '@/hooks/use-media-query'
 import { Hint } from '@/components/ui/tooltip'
 
 /**
@@ -29,8 +28,6 @@ export function SearchField({
   onScan,
 }) {
   const [scanning, setScanning] = useState(false)
-  // камера — лише на телефонах і планшетах (дотиковий екран); на компʼютері сканер штрихкодів пише прямо в поле (рішення власника 2026-11-19)
-  const touch = useMediaQuery('(pointer: coarse)')
   // набір на клавіатурі (і ручний сканер) — одразу в це поле
   const inputRef = useRef(null)
   useTypeToFocus(inputRef)
@@ -73,7 +70,7 @@ export function SearchField({
       />
     </div>
   )
-  if (!onScan || !touch) return field
+  if (!onScan) return field
 
   return (
     <div className={className ?? 'flex w-full min-w-0 flex-1 items-center gap-2'}>

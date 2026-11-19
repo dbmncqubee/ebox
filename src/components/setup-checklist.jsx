@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check } from '@/components/icons'
+import { Check } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { usePlaceSettings } from '@/components/networks/place-settings-provider'

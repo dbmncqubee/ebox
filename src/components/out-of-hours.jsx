@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Clock, Loader2, PauseCircle, Send } from '@/components/icons'
+import { Clock, Loader2, PauseCircle, Send } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/use-auth'

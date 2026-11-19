@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CameraOff, Loader2 } from '@/components/icons'
+import { CameraOff, Loader2 } from 'lucide-react'
 
 import {
   Dialog,

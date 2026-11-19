@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { CircleCheck, X } from '@/components/icons'
+import { CircleCheck, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { getNotice, hideNotice, subscribeNotices } from '@/lib/notices'

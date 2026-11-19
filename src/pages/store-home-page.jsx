@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { ClipboardList, Package, Receipt, Settings2, ShoppingCart, Users } from '@/components/icons'
+import { ClipboardList, Package, Receipt, Settings2, ShoppingCart, Users } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'

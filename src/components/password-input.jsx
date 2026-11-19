@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Eye, EyeOff } from '@/components/icons'
+import { Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -20,7 +20,7 @@ export function PasswordInput({ className, ...props }) {
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}
-        className={cn('h-11 pr-10', className)}
+        className={cn('h-10 pr-10', className)}
         {...props}
       />
       <Button

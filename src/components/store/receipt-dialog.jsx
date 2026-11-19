@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AlertCircle, Loader2, Printer } from '@/components/icons'
+import { AlertCircle, Loader2, Printer } from 'lucide-react'
 
 import { FullscreenView } from '@/components/fullscreen-view'
 import { Alert, AlertDescription } from '@/components/ui/alert'

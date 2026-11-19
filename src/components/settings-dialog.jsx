@@ -1,5 +1,5 @@
 import { cloneElement, Fragment, useRef, useState } from 'react'
-import { ChevronRight, Search, Trash2 } from '@/components/icons'
+import { ChevronRight, Search, Trash2 } from 'lucide-react'
 import { NAV_ITEM, NAV_ITEM_IDLE } from '@/components/nav-item'
 import { IconBox } from '@/components/list-box'
 
@@ -51,7 +51,7 @@ function groupTabs(tabs) {
 const TAB_ITEM = cn(
   NAV_ITEM,
   NAV_ITEM_IDLE,
-  'flex-none justify-start border-0 shadow-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:text-foreground dark:hover:text-foreground data-[state=active]:bg-action data-[state=active]:text-white dark:data-[state=active]:text-white data-[state=active]:shadow-none data-[state=active]:[&_svg]:text-white dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-action'
+  'flex-none justify-start border-0 shadow-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:text-foreground dark:hover:text-foreground data-[state=active]:bg-raised data-[state=active]:shadow-none data-[state=active]:[&_svg]:text-primary dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-raised'
 )
 
 /**

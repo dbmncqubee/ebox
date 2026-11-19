@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Archive, Loader2, Trash2 } from '@/components/icons'
+import { Archive, Loader2, Trash2 } from 'lucide-react'
 
 import {
   AlertDialog,
@@ -141,7 +141,7 @@ export function ConfirmDeleteButton({
             type="button"
             variant="bare"
             className={cn(
-              'h-11 w-full justify-start gap-2 rounded-lg px-2 font-normal text-destructive hover:bg-destructive/10 hover:text-destructive has-[>svg]:px-2 dark:hover:bg-destructive/20',
+              'h-10 w-full justify-start gap-2 rounded-lg px-2 font-normal text-destructive hover:bg-destructive/10 hover:text-destructive has-[>svg]:px-2 dark:hover:bg-destructive/20',
               className
             )}
           >
@@ -215,7 +215,7 @@ export function ConfirmDeleteButton({
               id={inputId}
               value={typed}
               onChange={(event) => setTyped(event.target.value)}
-              className="h-11"
+              className="h-10"
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}

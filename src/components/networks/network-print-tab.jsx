@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { Copy, Loader2, Pencil, Plus, ReceiptText, Star } from '@/components/icons'
+import { Copy, Loader2, Pencil, Plus, ReceiptText, Star } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
