@@ -151,7 +151,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
       className="min-h-0 flex-1 flex-col gap-0 sm:min-h-96 sm:flex-row"
     >
       {/* Телефон: лише список розділів (по категоріях) замість лівої панелі; праворуч місце під × */}
-      <div className={cn('surface-host flex shrink-0 flex-col gap-2 bg-surface p-2 sm:hidden', !place && 'pr-14')}>
+      <div className={cn('surface-host flex shrink-0 flex-col gap-2 glass-window-side p-2 sm:hidden', !place && 'pr-14')}>
         {place && <PlaceHeading place={place} className="pr-12" />}
         <Select value={tab} onValueChange={onSelectTab}>
           <SelectTrigger
@@ -196,7 +196,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
         (закріплена); 8px. Заголовка «Налаштування» немає — лише категорії; у вікна місця (place) над пошуком —
         чиє воно (значок, назва, «Мережа» / «Магазин · мережа «…»»), щоб вікна мережі й точки не плутати.
       */}
-      <aside className="surface-host hidden min-h-0 shrink-0 flex-col gap-2 bg-surface p-2 sm:flex sm:w-56">
+      <aside className="surface-host hidden min-h-0 shrink-0 flex-col gap-2 glass-window-side p-2 sm:flex sm:w-56">
         {place && <PlaceHeading place={place} />}
         <div className="relative shrink-0" hidden={!search}>
           <Search

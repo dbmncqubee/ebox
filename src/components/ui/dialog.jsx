@@ -26,7 +26,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/50 backdrop-blur-sm data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        "fixed inset-0 z-50 bg-black/40 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
         className
       )}
       {...props}
@@ -105,7 +105,7 @@ function DialogContent({
           // EBox: на телефоні (до 640px) вікно на весь екран (у межах «чубчика» — safe-inset),
           // з sm — по центру, тонка рамка 1px (у ВСІХ вікон, у темній і світлій темі — прохання власника),
           // заокруглення 20px, тінь, не вище за екран мінус 32px. На весь екран (телефон) рамки немає.
-          "fixed z-50 flex w-full flex-col overflow-hidden bg-background shadow-lg duration-200 outline-none sm:border data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-rise max-sm:safe-inset sm:top-[50%] sm:left-[50%] sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-window",
+          "fixed z-50 flex w-full flex-col overflow-hidden glass-window shadow-lg duration-200 outline-none sm:border data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-rise max-sm:safe-inset sm:top-[50%] sm:left-[50%] sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-window",
           className
         )}
         {...props}
@@ -177,7 +177,7 @@ function DialogHeader({
     <div
       data-slot="dialog-header"
       className={cn(
-        "relative flex min-h-12 shrink-0 flex-col justify-center gap-1.5 bg-background pt-2 pr-14 pl-2 text-left",
+        "relative flex min-h-12 shrink-0 flex-col justify-center gap-1.5 pt-2 pr-14 pl-2 text-left",
         className
       )}
       {...props}
@@ -210,7 +210,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex shrink-0 flex-row flex-wrap items-center gap-2 bg-background px-2 pt-1.5 pb-2",
+        "flex shrink-0 flex-row flex-wrap items-center gap-2 px-2 pt-1.5 pb-2",
         split ? "justify-between" : "justify-end",
         className
       )}
