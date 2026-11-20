@@ -512,7 +512,9 @@ function LivePlaces({ onNavigate }) {
         }
       : undefined
   const point = (network, kind, item, level) => {
-    const open = currentPlace?.item.id === item.id || total === 1
+    // розділи точки — лише коли її відкрито; єдина точка розгорнута сама, але тільки окрема (не в мережі):
+    // у мережі вміст магазину не показуємо, поки його не відкрили (рішення власника 2026-11-20)
+    const open = currentPlace?.item.id === item.id || (total === 1 && Boolean(soloOf(network)))
     const to = locationPath(network.id, kind, item.id)
     const sections = open ? placeGroups(network, kind, item, Boolean(soloOf(network))).flatMap((g) => g.items) : []
     return (
