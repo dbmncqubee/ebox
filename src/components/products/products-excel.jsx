@@ -436,7 +436,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   }
 
   const Stat = ({ label, value, tone }) => (
-    <div className="surface flex min-w-32 flex-col gap-1 rounded-2xl p-2">
+    <div className="surface flex min-w-32 flex-col gap-1 rounded-[20px] px-4 py-3">
       <span className="text-xs text-muted-foreground">{label}</span>
       <span className={cn('text-base font-semibold tabular-nums', tone === 'bad' && value > 0 && 'text-destructive', tone === 'good' && value > 0 && 'text-primary')}>{value}</span>
     </div>
@@ -473,7 +473,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
           </div>
 
           {existing.length > 0 && (
-            <div className="surface flex shrink-0 flex-wrap items-center gap-2 rounded-2xl p-2">
+            <div className="surface flex shrink-0 flex-wrap items-center gap-2 rounded-[24px] px-5 py-4">
               <IconBox icon={CopyCheck} tone="warning" />
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="text-sm font-medium">

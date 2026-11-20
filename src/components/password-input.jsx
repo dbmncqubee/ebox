@@ -6,8 +6,8 @@ import { cn } from '@/lib/utils'
 
 /**
  * Поле пароля с кнопкой «показать/скрыть».
- * Кнопка 40×40px прижата к правому краю поля; справа у поля отступ pr-10
- * (ширина кнопки), чтобы текст не заезжал под иконку.
+ * Поле — як усі (32px); кнопка-«око» 32×32 кругла праворуч, значок рівно по центру поля;
+ * справа в поля відступ pr-9, щоб текст не заїжджав під значок.
  */
 export function PasswordInput({ className, ...props }) {
   const [visible, setVisible] = useState(false)
@@ -20,14 +20,14 @@ export function PasswordInput({ className, ...props }) {
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}
-        className={cn('h-10 pr-10', className)}
+        className={cn('pr-9', className)}
         {...props}
       />
       <Button
         type="button"
         variant="bare"
         size="icon"
-        className="absolute inset-y-0 right-0 text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
+        className="absolute top-1/2 right-0 size-8 -translate-y-1/2 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
         aria-label={visible ? 'Сховати пароль' : 'Показати пароль'}
         aria-pressed={visible}
         aria-controls={props.id}

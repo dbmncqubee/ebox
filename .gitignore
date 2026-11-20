@@ -11,3 +11,6 @@ updates/*.blockmap
 .claude/settings.local.json
 .env
 .env.*
+
+# ключ завантаження установника (scripts/upload-desktop.cjs) — лише локально
+.claude/desktop-upload-token

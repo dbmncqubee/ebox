@@ -170,7 +170,6 @@ export function CreateNetworkDialog({ network, kind, item, open, onOpenChange, o
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder={item ? undefined : 'Наприклад: Мої магазини'}
-                className="h-10"
                 autoComplete="off"
                 maxLength={100}
               />

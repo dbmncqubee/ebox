@@ -32,7 +32,7 @@ import { GroupsDialog } from '@/components/networks/network-groups-tab'
 import { locationPath, networkPath, networkProductsPath } from '@/lib/routes'
 import { matchesProduct } from '@/lib/product-search'
 import { playScanSignal } from '@/lib/scan-sound'
-import { deleteProduct, minStockAt, stockAt, UNITS } from '@/lib/products'
+import { deleteProduct, deleteProducts, minStockAt, stockAt, UNITS } from '@/lib/products'
 import { BulkBar } from '@/components/products/bulk-actions'
 import { cn } from '@/lib/utils'
 import { groupPath, groupsOf, groupTree, withDescendants } from '@/lib/discounts'
@@ -179,10 +179,24 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
             title={selectedGroup?.base ?? selected?.name ?? ''}
             footer={
               selectedGroup ? (
-                // товар з варіантами — лише «Редагувати» (вікно всього товару з усіма варіантами)
-                canEdit && (
+                // товар з варіантами — «Видалити» (увесь товар з УСІМА варіантами, рішення власника 2026-11-20) і «Редагувати»
+                // (вікно всього товару з усіма варіантами)
+                (canDelete || canEdit) && (
                   <div className="flex items-center justify-end gap-2">
-                    <PanelIconButton label="Редагувати" icon={Pencil} variant="default" aria-haspopup="dialog" onClick={() => setDialog(true)} />
+                    {canDelete && (
+                      <ConfirmDeleteButton
+                        iconOnly
+                        look="panelIcon"
+                        label="Видалити товар з усіма варіантами"
+                        className="mr-auto"
+                        title={`Видалити «${selectedGroup.base}» з усіма варіантами?`}
+                        description={`Зникнуть усі варіанти цього товару (${variantsWord(selectedGroup.variants.length)}) — з усіх магазинів і складів. Цю дію не можна скасувати.`}
+                        errorMessage="Не вдалося видалити товар. Спробуйте ще раз."
+                        onDelete={() => deleteProducts(network.id, store.id, selectedGroup.variants.map((v) => v.id))}
+                        onDeleted={() => setSelectedGroupId(null)}
+                      />
+                    )}
+                    {canEdit && <PanelIconButton label="Редагувати" icon={Pencil} variant="default" aria-haspopup="dialog" onClick={() => setDialog(true)} />}
                   </div>
                 )
               ) : (
@@ -572,6 +586,13 @@ function ProductsTable({ network, store, products, variantGroups: vGroups = null
  * рядки, що змінилися, а не всі тисячі (рішення власника 2026-11-20: «таблиця лагає»).
  */
 /** Рядок товару з варіантами: ☐ (усі варіанти) · ⌄ назва «N варіантів · Колір, Розмір» · — · — · група · діапазон цін · разом. */
+/** «1 варіант», «3 варіанти», «7 варіантів». */
+function variantsWord(n) {
+  const tail = n % 100
+  const word = tail % 10 === 1 && tail !== 11 ? 'варіант' : tail % 10 >= 2 && tail % 10 <= 4 && (tail < 12 || tail > 14) ? 'варіанти' : 'варіантів'
+  return `${n} ${word}`
+}
+
 const GroupRow = memo(function GroupRow({ rowRef, index, group, found, expanded, selected: isSelected, checkedCount: on, ctx, onSelectGroup, onCheck, setOpen }) {
   const { store, currencies, paths, showSku, showCode, hasGroups, showPurchase, checkable: checked, searching } = ctx
   const all = group.variants

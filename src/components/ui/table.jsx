@@ -70,7 +70,7 @@ function TableHead({
     <th
       data-slot="table-head"
       className={cn(
-        "h-12 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground sm:px-3 [&:has([role=checkbox])]:pr-0",
+        "h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground first:pl-4 last:pr-4 [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}
@@ -86,8 +86,8 @@ function TableCell({
     <td
       data-slot="table-cell"
       className={cn(
-        // EBox: висота рядка — щонайменше 40px, як шапка, поля й кнопки (довший вміст — вищий рядок)
-        "px-2 py-3 align-middle whitespace-nowrap sm:px-3 [&:has([role=checkbox])]:pr-0",
+        // як у shadcn/ui: p-2 (рядок ~40px), крайні клітинки — 16px від заокругленої рамки
+        "p-2 align-middle whitespace-nowrap first:pl-4 last:pr-4 [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}

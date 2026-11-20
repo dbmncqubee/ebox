@@ -235,7 +235,7 @@ function RatesStatus({ rates }) {
  */
 function CurrencyRow({ code, name, line, lineIsError, badge, badgeVariant = 'secondary', actions }) {
   return (
-    <li className="flex items-center gap-2 p-2">
+    <li className="flex items-center gap-2 px-5 py-3">
       <span
         className="flex h-10 w-14 shrink-0 items-center justify-center truncate rounded-md bg-control px-1 font-mono text-xs font-semibold"
         aria-hidden="true"

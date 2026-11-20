@@ -41,7 +41,7 @@ import { useNetworkProducts } from '@/hooks/use-products'
 import { showNotice } from '@/lib/notices'
 import { useStockDocs } from '@/hooks/use-stock-docs'
 import { currencySymbol, formatAmount, kindOf } from '@/lib/currencies'
-import { can, networkLocationsBrief } from '@/lib/networks'
+import { can, canSeeStockAt, networkLocationsBrief } from '@/lib/networks'
 import { matchesProduct } from '@/lib/product-search'
 import { stockAt, UNITS } from '@/lib/products'
 import { locationStockPath } from '@/lib/routes'
@@ -288,6 +288,7 @@ export function StockDocPage({ kind = 'stores' }) {
           {[...doc.lines].reverse().map((line) => (
             <DocLine
               key={line.productId}
+              network={network}
               doc={doc}
               line={line}
               product={byId.get(line.productId)}
@@ -317,7 +318,7 @@ export function StockDocPage({ kind = 'stores' }) {
         {total && (
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm text-muted-foreground">На суму</span>
-            <span className="text-total leading-none tabular-nums">{total}</span>
+            <span className="text-2xl font-semibold tracking-tight leading-none tabular-nums">{total}</span>
           </div>
         )}
       </div>
@@ -563,7 +564,7 @@ function TransferHeader({ doc, mode, networkId, hereId, onChange }) {
           ['Документ', [doc.number, doc.sentBy, at(doc.sentAt)].filter(Boolean).join(' · ')],
         ]
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 surface rounded-2xl p-2 text-sm">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 surface rounded-[24px] px-5 py-4 text-sm">
       {rows.map(([term, value]) => (
         <div key={term} className="contents">
           <dt className="text-muted-foreground">{term}</dt>
@@ -645,7 +646,7 @@ function DocHeader({ doc, onChange }) {
  * Позиція документа: назва → артикул · код → кількість (− поле +, 40px) і для приходу ціна
  * закупівлі (поле з валютою); для списання — «є N»; для інвентаризації — облік і різниця. ✕ — прибрати.
  */
-function DocLine({ doc, line, product, store, mode, currencies, canSetPrice = false, onChange, onRemove }) {
+function DocLine({ network, doc, line, product, store, mode, currencies, canSetPrice = false, onChange, onRemove }) {
   const unit = UNITS[line.unit]?.short ?? ''
   const stock = product ? stockAt(product, store.id) : 0
   // у прийманні змінюємо «прийнято» (спершу як надіслали), інакше — кількість
@@ -668,11 +669,11 @@ function DocLine({ doc, line, product, store, mode, currencies, canSetPrice = fa
     setQtyText(fmt(value))
   }
   const setQty = (next) => onChange({ [receiving ? 'received' : 'quantity']: round3(Math.max(0, next)) })
-  // для запиту — скільки є в точці «Звідки»
-  const sourceStock = mode === 'request' && doc.fromId && product ? stockAt(product, doc.fromId) : null
+  // для запиту — скільки є в точці «Звідки» (якщо учаснику можна бачити її залишки)
+  const sourceStock = mode === 'request' && doc.fromId && product && canSeeStockAt(network, store.id, doc.fromId) ? stockAt(product, doc.fromId) : null
 
   return (
-    <li className="flex flex-col gap-2 p-2">
+    <li className="flex flex-col gap-2 px-5 py-3">
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="text-sm font-medium break-words">{line.name}</span>

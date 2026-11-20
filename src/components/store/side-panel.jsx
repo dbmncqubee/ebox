@@ -75,7 +75,7 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
           type="button"
           variant="secondary"
           size="icon"
-          className="shrink-0"
+          className="shrink-0 rounded-full"
           aria-label="Закрити"
           onClick={() => onOpenChange(false)}
         >

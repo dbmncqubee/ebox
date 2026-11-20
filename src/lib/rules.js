@@ -9,6 +9,8 @@
  * cashierId (лише магазин) — «Продає від імені»: id касира з network.prro.cashiers (ДПС) або
  * 'owner' (КЕП власника, ФОП). Чиїм ключем підписуються чеки цього учасника в цьому магазині.
  * discountLimit (лише магазин, з правилом «Давати знижку») — особистий максимум знижки, % (немає — без обмежень).
+ * stockOthersIds (з правилом «Бачити залишки в інших точках») — у яких саме точках мережі; немає — в усіх
+ * (рішення власника 2026-11-20). Свою точку й точки, де в учасника є «Бачити товари й залишки», видно завжди.
  */
 
 /** «Продає від імені» власника: чеки підписує КЕП власника (ФОП). */
@@ -22,6 +24,8 @@ export const LOCATION_RULE_GROUPS = [
     kinds: ['stores', 'warehouses'],
     rules: [
       { key: 'productsView', label: 'Бачити товари й залишки' },
+      // places — під перемикачем вибір точок мережі (stockOthersIds; нічого не вибрано окремо — усі)
+      { key: 'stockOthers', label: 'Бачити залишки в інших точках мережі', places: true },
       { key: 'purchasePrice', label: 'Бачити ціну закупівлі' },
       { key: 'productsAdd', label: 'Додавати товари' },
       { key: 'productsEdit', label: 'Змінювати товари (назва, ціни, коди, фото)' },
@@ -102,13 +106,13 @@ export const LOCATION_RULE_GROUPS = [
  * «Лише перегляд» (працівник поза робочим часом чи призупинений — lib/networks): з його правил лишаються тільки ці,
  * усі, що змінюють дані (продаж, товари, облік, налаштування, правила мережі), вимикаються.
  */
-export const VIEW_RULES = new Set(['productsView', 'purchasePrice', 'customersView', 'stockView', 'reportsOwn', 'reportsAll', 'revenue', 'reportsView'])
+export const VIEW_RULES = new Set(['productsView', 'stockOthers', 'purchasePrice', 'customersView', 'stockView', 'reportsOwn', 'reportsAll', 'revenue', 'reportsView'])
 
 /** Лише правила перегляду з правил учасника (normalizeRules). */
 export function viewOnlyRules(rules) {
   const locations = {}
   for (const [id, r] of Object.entries(rules.locations)) {
-    locations[id] = Object.fromEntries(Object.entries(r).filter(([k]) => VIEW_RULES.has(k)))
+    locations[id] = Object.fromEntries(Object.entries(r).filter(([k]) => VIEW_RULES.has(k) || (k === 'stockOthersIds' && r.stockOthers)))
   }
   // журнал дій — лише перегляд, лишається
   return { v: 2, network: rules.network?.journal ? { journal: true } : {}, locations }
@@ -175,6 +179,10 @@ export function normalizeRules(raw, network) {
       if (cashierId && isStore(id)) locations[id].cashierId = cashierId
       const limit = Number(rules.discountLimit)
       if (locations[id].discount && Number.isFinite(limit) && limit > 0 && limit < 100) locations[id].discountLimit = Math.round(limit * 100) / 100
+      // «Бачити залишки в інших точках»: лише вибрані точки (ті, що ще є, без самої точки); немає списку — усі
+      if (locations[id].stockOthers && Array.isArray(rules.stockOthersIds)) {
+        locations[id].stockOthersIds = [...new Set(rules.stockOthersIds.map(String))].filter((x) => x !== id && keep(x)).slice(0, 500)
+      }
     }
     return {
       v: 2,
@@ -246,7 +254,7 @@ export const RULE_PRESETS = [
     key: 'accountant',
     label: 'Бухгалтер',
     kinds: ['stores', 'warehouses'],
-    rules: ['productsView', 'purchasePrice', 'stockView', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', 'reportsView'],
+    rules: ['productsView', 'stockOthers', 'purchasePrice', 'stockView', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', 'reportsView'],
   },
 ]
 

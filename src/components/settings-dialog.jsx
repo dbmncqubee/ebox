@@ -304,7 +304,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
 function PlaceHeading({ place, className }) {
   return (
     <div className={cn('flex min-h-10 shrink-0 items-center gap-2 px-1', className)}>
-      <IconBox icon={place.icon} className="size-8 rounded-lg [&_svg]:size-4" />
+      <IconBox icon={place.icon} className="size-4 [&_svg]:size-4" />
       <span className="flex min-w-0 flex-col">
         <span className="truncate text-sm leading-tight font-medium">{place.name}</span>
         <span className="truncate text-xs text-muted-foreground">{place.sub}</span>

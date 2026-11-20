@@ -81,7 +81,7 @@ export function VariantPicker({ group, open, onOpenChange, storeId, priceUah, in
           </div>
         </DialogHeader>
 
-        <div className="surface flex flex-col gap-3 rounded-2xl p-3">
+        <div className="surface flex flex-col gap-3 rounded-[24px] px-5 py-4">
           {group.attributes.map((a) => (
             <div key={a.name} role="radiogroup" aria-label={a.name} className="flex flex-col gap-2">
               <span className="text-sm font-medium">{a.name}</span>
@@ -122,7 +122,7 @@ export function VariantPicker({ group, open, onOpenChange, storeId, priceUah, in
           ))}
         </div>
 
-        <div className="surface flex items-center gap-3 rounded-2xl p-3 tabular-nums">
+        <div className="surface flex items-center gap-3 rounded-[24px] px-5 py-4 tabular-nums">
           {photo && (
             <span aria-hidden="true" className="flex size-14 shrink-0 overflow-hidden rounded-lg bg-white">
               <ProductPhoto src={photo} className="size-full object-contain" />

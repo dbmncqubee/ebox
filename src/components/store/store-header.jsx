@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ScanBarcode, Search, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -15,8 +15,9 @@ import { Hint } from '@/components/ui/tooltip'
  * поле й кнопка разом — до 384px. Набір літер / цифр / символів на сторінці — одразу в це поле.
  *
  * Пошук — лише за Enter (рішення власника 2026-11-20): поки набираєте, список не змінюється (на тисячах товарів
- * не гальмує); Enter — шукаємо набране (onChange), а поле одразу порожнє для наступного запиту. Що шукаємо зараз —
- * плашка праворуч у полі «запит ✕» (натиснути — скинути пошук). value — запит, за яким зараз шукаємо.
+ * не гальмує); Enter — шукаємо набране (onChange), текст лишається в полі. Праворуч у полі — лише «✕» (видно, коли
+ * поле не порожнє): стирає текст і скидає пошук. Плашки «запит ✕» більше немає (рішення власника 2026-11-20).
+ * value — запит, за яким зараз шукаємо.
  */
 export function SearchField({
   value,
@@ -32,9 +33,12 @@ export function SearchField({
   onScan,
 }) {
   const [scanning, setScanning] = useState(false)
-  // те, що набирають зараз (ще не пошук); Enter — стає пошуком, поле порожніє
-  const [draft, setDraft] = useState('')
-  const active = String(value ?? '').trim()
+  // те, що в полі; Enter — стає пошуком (текст лишається)
+  const [draft, setDraft] = useState(() => String(value ?? ''))
+  // пошук скинули чи замінили ззовні (скан, перехід) — поле показує те саме
+  useEffect(() => {
+    setDraft(String(value ?? ''))
+  }, [value])
   // набір на клавіатурі (і ручний сканер) — одразу в це поле
   const inputRef = useRef(null)
   useTypeToFocus(inputRef)
@@ -59,7 +63,7 @@ export function SearchField({
         type="search"
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
-        placeholder={active ? 'Новий пошук — Enter' : `${placeholder} — Enter`}
+        placeholder={`${placeholder} — Enter`}
         aria-label={label}
         inputMode={inputMode}
         enterKeyHint="search"
@@ -67,31 +71,34 @@ export function SearchField({
           if (event.key !== 'Enter') return
           event.preventDefault()
           const text = draft.trim()
-          // порожнє поле + Enter — нічого не робимо (пошук скидає плашка «✕»)
-          if (!text) return
-          setDraft('')
+          // порожнє поле + Enter — показати все
+          if (!text) {
+            if (String(value ?? '').trim()) onChange('')
+            return
+          }
           onChange(text)
           onEnter?.(text)
         }}
-        className={cn('pl-9', active && 'pr-[min(50%,12rem)]')}
+        className={cn('pl-9 [&::-webkit-search-cancel-button]:hidden', draft && 'pr-9')}
         autoComplete="off"
         spellCheck={false}
       />
-      {active && (
-        // за чим шукаємо зараз — натиснули — пошук скинуто
-        <button
+      {draft && (
+        // «✕» — стерти поле й скинути пошук; видно, лише коли в полі щось є
+        <Button
           type="button"
+          variant="bare"
+          size="icon"
           onClick={() => {
-            onChange('')
+            setDraft('')
+            if (String(value ?? '').trim()) onChange('')
             inputRef.current?.focus()
           }}
-          aria-label={`Скинути пошук «${active}»`}
-          title="Скинути пошук"
-          className="absolute top-1/2 right-1.5 flex h-7 max-w-[min(50%,12rem)] -translate-y-1/2 cursor-pointer items-center gap-1 rounded-md bg-(--btn-bg) pr-1.5 pl-2 text-xs font-medium shadow-(--lift) outline-none hover:bg-(--btn-bg-hover) focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label="Очистити пошук"
+          className="absolute top-1/2 right-0 size-8 -translate-y-1/2 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
         >
-          <span className="truncate">{active}</span>
-          <X className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        </button>
+          <X aria-hidden="true" />
+        </Button>
       )}
     </div>
   )

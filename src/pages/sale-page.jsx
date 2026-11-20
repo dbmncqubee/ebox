@@ -748,11 +748,11 @@ function SaleTiles({ products, total, store, priceUah, inCart, onAdd, onPick, ca
               disabled={full}
               aria-label={`Додати «${product.name}» у кошик`}
               onClick={() => onAdd(product.id)}
-              className="group surface flex min-h-18 w-full items-center gap-2 rounded-2xl p-2 text-left outline-none transition-[filter] focus-visible:ring-2 focus-visible:ring-ring active:brightness-110 disabled:active:brightness-100"
+              className="group surface flex min-h-18 w-full items-center gap-2 rounded-[20px] px-4 py-3 text-left outline-none transition-[filter] focus-visible:ring-2 focus-visible:ring-ring active:brightness-110 disabled:active:brightness-100"
             >
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className={cn('truncate text-base font-medium', here === 0 && 'text-muted-foreground')}>{product.name}</span>
-                <span className="truncate text-small text-muted-foreground tabular-nums">
+                <span className="truncate text-xs text-muted-foreground tabular-nums">
                   {[product.sku, `${amount.format(here)} ${UNITS[product.unit]?.short ?? ''}`.trim()].filter(Boolean).join(' · ')}
                 </span>
               </span>
@@ -853,11 +853,11 @@ function VariantGroupTile({ group, store, priceUah, inCart, canAdd, onPick }) {
         aria-haspopup="dialog"
         aria-label={`«${group.base}» — вибрати варіант`}
         onClick={() => onPick(group.groupId)}
-        className="group surface flex min-h-18 w-full items-center gap-2 rounded-2xl p-2 text-left outline-none transition-[filter] focus-visible:ring-2 focus-visible:ring-ring active:brightness-110"
+        className="group surface flex min-h-18 w-full items-center gap-2 rounded-[20px] px-4 py-3 text-left outline-none transition-[filter] focus-visible:ring-2 focus-visible:ring-ring active:brightness-110"
       >
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className={cn('truncate text-base font-medium', here === 0 && 'text-muted-foreground')}>{group.base}</span>
-          <span className="truncate text-small text-muted-foreground tabular-nums">
+          <span className="truncate text-xs text-muted-foreground tabular-nums">
             {all.length} варіантів · {amount.format(here)} {unit}
           </span>
         </span>
@@ -913,7 +913,7 @@ function LastSale({ sale, onOpen }) {
       {change > 0 && (
         <div role="status" className="flex flex-col items-center gap-1">
           <span className="text-sm text-muted-foreground">Решта</span>
-          <span className="text-total leading-none tabular-nums">{formatUah(change)}</span>
+          <span className="text-2xl font-semibold tracking-tight leading-none tabular-nums">{formatUah(change)}</span>
         </div>
       )}
       <div className="flex flex-wrap justify-center gap-2">
@@ -1049,7 +1049,7 @@ function CartLines({ lines, currencies, storeId, onQuantity, canRemove = true, c
     <ul className="flex flex-col gap-2" aria-label="Товари в кошику">
       {items.map((item) =>
         item.groupId ? (
-          <li key={`g-${item.groupId}`} className="surface flex flex-col gap-2 rounded-card p-2">
+          <li key={`g-${item.groupId}`} className="surface flex flex-col gap-2 rounded-[20px] px-4 py-3">
             <span className="px-1 text-sm font-semibold break-words">{item.base}</span>
             <ul className="flex flex-col gap-2" aria-label={`Варіанти «${item.base}»`}>
               {item.lines.map((line) => (
@@ -1060,7 +1060,7 @@ function CartLines({ lines, currencies, storeId, onQuantity, canRemove = true, c
             </ul>
           </li>
         ) : (
-          <li key={item.product.id} className="surface flex flex-col gap-2 rounded-card p-2">
+          <li key={item.product.id} className="surface flex flex-col gap-2 rounded-[20px] px-4 py-3">
             {lineBody(item, item.product.name)}
           </li>
         )
@@ -1346,7 +1346,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     <>
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-sm text-muted-foreground">Разом</span>
-        <span className={cn('tabular-nums', spend > 0 || discount > 0 ? 'text-lg font-semibold text-muted-foreground line-through' : 'text-total leading-none')}>
+        <span className={cn('tabular-nums', spend > 0 || discount > 0 ? 'text-lg font-semibold text-muted-foreground line-through' : 'text-2xl font-semibold tracking-tight leading-none')}>
           {formatUah(total)}
         </span>
       </div>
@@ -1417,7 +1417,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       {(spend > 0 || discount > 0) && (
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm text-muted-foreground">До сплати</span>
-          <span className="text-total leading-none tabular-nums">{formatUah(toPay)}</span>
+          <span className="text-2xl font-semibold tracking-tight leading-none tabular-nums">{formatUah(toPay)}</span>
         </div>
       )}
 

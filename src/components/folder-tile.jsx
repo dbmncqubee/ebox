@@ -37,9 +37,9 @@ export function FolderSection({ title, children }) {
 /* Общий вид плиток: край → содержимое 16px (p-4), иконка → текст → кнопка 16px (gap-4),
    название → описание 6px (gap-1.5), иконка в квадрате 48×48px. */
 const TILE =
-  'surface group/tile relative flex h-full w-full items-center gap-3 rounded-[24px] p-3 text-left text-card-foreground transition-colors hover:bg-accent'
+  'surface group/tile relative flex h-full w-full items-center gap-3 rounded-[24px] px-5 py-4 text-left text-card-foreground transition-colors hover:bg-accent'
 const TILE_ICON =
-  'flex size-12 shrink-0 items-center justify-center rounded-xl bg-control text-muted-foreground'
+  'icon-tile flex size-6 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-6'
 
 /**
  * Плитка-папка: сеть, магазин, склад. Вся плитка — ссылка (растянутая),
@@ -62,7 +62,7 @@ export function FolderTile({ to, title, description, warning, action, count = 0,
       {/* без to — плитка без переходу (напр. точка в архіві) */}
       <Body
         {...(to ? { to } : {})}
-        className={`flex min-w-0 flex-1 flex-col gap-1.5 outline-none${to ? ' after:absolute after:inset-0 after:rounded-2xl' : ''}`}
+        className={`flex min-w-0 flex-1 flex-col gap-1.5 outline-none${to ? ' after:absolute after:inset-0 after:rounded-[24px]' : ''}`}
       >
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate text-sm font-medium">{title}</span>

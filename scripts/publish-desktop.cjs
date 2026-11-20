@@ -1,4 +1,6 @@
 /**
+ * ЗАСТАРІЛО (2026-11-20): установник тепер у базі — npm run upload:desktop (scripts/upload-desktop.cjs).
+ * Цей скрипт лишився лише для запасного шляху «з папки updates/» (server.js, якщо в базі випуску немає).
  * Опублікувати оновлення програми для Windows: release/EBox-Setup-<версія>.exe → updates/ і
  * updates/latest.json { version, file, size, sha512, date }. Старі установники з updates/ прибираємо.
  * Далі `railway up -s ebox-web -c` — і всі встановлені EBox побачать оновлення (/desktop/latest.json).

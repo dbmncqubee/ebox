@@ -134,18 +134,18 @@ function DialogContent({
         )}
         {showCloseButton && (
           // EBox: кнопка-иконка 40×40px (палец), 8px от верхнего и правого края окна.
-          <DialogCloseIcon className="absolute top-4 right-4 z-20" />
+          <DialogCloseIcon className="absolute top-5 right-6 z-20" />
         )}
       </DialogPrimitive.Content>
     </DialogPortal>
   )
 }
 
-/** EBox: кнопка «Закрити» (×) 40×40px — як усі кнопки (secondary: «тон + об’єм», рішення власника 2026-11-20) — без спливної підказки (вона лишала тонку полоску у вікні при відведенні курсора). */
+/** EBox: кнопка «Закрити» (×) — кругла 32px secondary, × по центру, як × правої панелі (рішення власника 2026-11-20) — без спливної підказки (вона лишала тонку полоску у вікні при відведенні курсора). */
 function DialogCloseIcon({ className }) {
   return (
     <DialogPrimitive.Close data-slot="dialog-close" asChild>
-      <Button type="button" variant="ghost" size="icon-sm" className={className} aria-label="Закрити">
+      <Button type="button" variant="secondary" size="icon" className={cn("shrink-0 rounded-full", className)} aria-label="Закрити">
         <XIcon aria-hidden="true" />
       </Button>
     </DialogPrimitive.Close>
@@ -156,7 +156,7 @@ function DialogCloseIcon({ className }) {
  * EBox: верхня панель вікна — назва дії і × праворуч (підказок під назвою немає).
  * На всю ширину вікна, без лінії, не прокручується.
  * Від верхнього й бічних країв 8px, до вмісту — 8px; × — 8px від верхнього і правого краю,
- * текст до × не заходить (pr-14 = 8 + 40 + 8). Висота щонайменше 48px (8 + ×).
+ * текст до × не заходить (pr-16 = 8 + 32 + 24); × — 20px від верху (по центру першого рядка назви), 24 від правого краю.
  * showCloseButton={false} — коли × уже є у вікні (вікна налаштувань).
  */
 function DialogHeader({
@@ -172,13 +172,13 @@ function DialogHeader({
     <div
       data-slot="dialog-header"
       className={cn(
-        "relative flex shrink-0 flex-col gap-2 px-6 pt-6 pr-14 text-left",
+        "relative flex shrink-0 flex-col gap-2 px-6 pt-6 pr-16 text-left",
         className
       )}
       {...props}
     >
       {children}
-      {showCloseButton && <DialogCloseIcon className="absolute top-4 right-4" />}
+      {showCloseButton && <DialogCloseIcon className="absolute top-5 right-6" />}
     </div>
   )
 }

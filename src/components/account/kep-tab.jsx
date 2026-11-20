@@ -53,11 +53,11 @@ function KeyCard({ keyInfo }) {
   ].filter(Boolean)
 
   return (
-    <section aria-label="Ваш ключ КЕП" className="flex items-center gap-2 surface rounded-2xl p-2">
+    <section aria-label="Ваш ключ КЕП" className="flex items-center gap-2 surface rounded-[24px] px-5 py-4">
       <span
         aria-hidden="true"
         className={cn(
-          'flex size-10 shrink-0 items-center justify-center rounded-md bg-control',
+          'icon-tile flex size-5 shrink-0 items-center justify-center',
           expired ? 'text-destructive' : 'text-muted-foreground'
         )}
       >

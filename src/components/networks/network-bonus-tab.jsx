@@ -116,7 +116,7 @@ export function NetworkBonusTab({ network }) {
         {form.enabled && (
           <>
             {/* Нарахування: тип → значення (з sm у ряд) */}
-            <div className="flex flex-col gap-2 p-2 sm:flex-row sm:items-end">
+            <div className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-end">
               <Segmented
                 label="Нарахування"
                 showLabel

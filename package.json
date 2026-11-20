@@ -1,7 +1,7 @@
 {
   "name": "ebox",
   "private": true,
-  "version": "0.1.21",
+  "version": "0.1.22",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "start": "node server.js",
     "electron:dev": "electron .",
     "dist:win": "npm run build && node scripts/patch-portable.cjs && electron scripts/make-splash.cjs && electron-builder --win portable --x64",
-    "release:desktop": "npm run dist:win && node scripts/publish-desktop.cjs",
+    "release:desktop": "npm run dist:win && node scripts/upload-desktop.cjs",
+    "upload:desktop": "node scripts/upload-desktop.cjs",
     "prerelease:web": "node scripts/release-check.mjs",
     "release:web": "railway up -s ebox-web -c",
     "test:sync": "node scripts/sync-selftest-local.mjs",
@@ -20,7 +21,8 @@
     "test:bank": "node scripts/bank-selftest-local.mjs",
     "test": "node scripts/release-check.mjs",
     "test:quick": "node scripts/release-check.mjs --quick",
-    "test:security": "node scripts/security-selftest-local.mjs"
+    "test:security": "node scripts/security-selftest-local.mjs",
+    "test:desktop": "node scripts/desktop-selftest-local.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.0",

@@ -11,7 +11,7 @@ import { BASE_CURRENCY, formatAmount, formatUah, kindOf, resolveRate, toUah } fr
 import { minStockAt, stockAt, UNITS } from '@/lib/products'
 import { storeEvents } from '@/lib/shifts'
 import { DOC_TYPES, lineDelta } from '@/lib/stock-docs'
-import { kindOfLocation, linkedLocations } from '@/lib/networks'
+import { canSeeStockAt, kindOfLocation, linkedLocations } from '@/lib/networks'
 import { roundingOf, roundPrice } from '@/lib/rounding'
 import { isVatPayerNetwork } from '@/lib/prro'
 import { VAT_RATES, vatKey } from '@/lib/vat'
@@ -36,7 +36,7 @@ function Price({ value, code, currencies, rates, big, rounding = null }) {
   const uah = isBase ? null : roundPrice(toUah(value, resolveRate(currencies, code, rates)), rounding)
   return (
     <div className="flex flex-col gap-1">
-      <span className={cn('tabular-nums', big ? 'text-2xl font-semibold' : 'text-sm')}>
+      <span className={cn('tabular-nums', big ? 'text-lg leading-tight font-semibold' : 'text-sm')}>
         {formatAmount(value, code || BASE_CURRENCY, kindOf(currencies, code))}
       </span>
       {!isBase && (
@@ -68,7 +68,10 @@ export function ProductDetails({ network, store, product, showPurchase = true })
   const locations = [
     ...network.stores.map((s) => ({ ...s, kind: 'stores' })),
     ...network.warehouses.map((w) => ({ ...w, kind: 'warehouses' })),
-  ].sort((a, b) => rank(a) - rank(b))
+  ]
+    // чужі точки — лише ті, де учаснику можна бачити залишки (правило «Бачити залишки в інших точках мережі»)
+    .filter((l) => l.id === store.id || canSeeStockAt(network, store.id, l.id))
+    .sort((a, b) => rank(a) - rank(b))
 
   return (
     <>
@@ -109,13 +112,13 @@ export function ProductDetails({ network, store, product, showPurchase = true })
 
       {/* Ціна продажу і кількість тут — дві плашки, через 8px */}
       <div className="grid grid-cols-2 gap-2">
-        <div className="surface flex flex-col gap-1.5 rounded-2xl p-2">
+        <div className="surface flex flex-col gap-1 rounded-[18px] px-4 py-3">
           <span className="text-xs text-muted-foreground">Ціна продажу</span>
           <Price value={product.salePrice} code={product.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} big />
         </div>
-        <div className="surface flex flex-col gap-1.5 rounded-2xl p-2">
+        <div className="surface flex flex-col gap-1 rounded-[18px] px-4 py-3">
           <span className="text-xs text-muted-foreground">Тут</span>
-          <span className="text-2xl font-semibold tabular-nums">
+          <span className="text-lg leading-tight font-semibold tabular-nums">
             {amount.format(stockAt(product, store.id))} {unit}
           </span>
         </div>
@@ -177,12 +180,12 @@ export function ProductDetails({ network, store, product, showPurchase = true })
       {/* Залишки в мережі: назва → кількість; поточна точка — «тут», пов’язані — «склад магазину» / «постачає сюди» */}
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">Залишки</h3>
-        <ListBox as="ul">
+        <ListBox as="ul" className="rounded-[18px]">
           {locations.map((location) => {
             const Icon = location.kind === 'stores' ? Store : Warehouse
             const here = location.id === store.id
             return (
-              <li key={location.id} className="flex min-h-12 items-center gap-2 p-2">
+              <li key={location.id} className="flex min-h-10 items-center gap-2 px-4 py-2">
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate text-sm">
                   {location.name}
@@ -209,7 +212,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
 
 /** Найменше й найбільше: «22,31 $ – 24,25 $» і (не гривня) «≈ 1 000,00 ₴ – 1 090,00 ₴»; різні валюти — «Різна валюта». */
 function PriceRange({ products, field, currencyField, currencies, rates, big, rounding = null }) {
-  const size = cn('tabular-nums', big ? 'text-2xl font-semibold' : 'text-sm')
+  const size = cn('tabular-nums', big ? 'text-lg leading-tight font-semibold' : 'text-sm')
   const list = products.filter((p) => Number(p[field]) > 0)
   if (!list.length) return <span className={size}>—</span>
   const code = list[0][currencyField] || BASE_CURRENCY
@@ -251,19 +254,21 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
   const locations = [
     ...network.stores.map((s) => ({ ...s, kind: 'stores' })),
     ...network.warehouses.map((w) => ({ ...w, kind: 'warehouses' })),
-  ].sort((a, b) => rank(a) - rank(b))
+  ]
+    .filter((l) => l.id === store.id || canSeeStockAt(network, store.id, l.id))
+    .sort((a, b) => rank(a) - rank(b))
   const path = groupPath(groupsOf(network), first?.groupId)
 
   return (
     <>
       <div className="grid grid-cols-2 gap-2">
-        <div className="surface flex flex-col gap-1.5 rounded-2xl p-2">
+        <div className="surface flex flex-col gap-1 rounded-[18px] px-4 py-3">
           <span className="text-xs text-muted-foreground">Ціна продажу</span>
           <PriceRange products={variants} field="salePrice" currencyField="saleCurrency" currencies={currencies} rates={rates} rounding={roundingOf(network)} big />
         </div>
-        <div className="surface flex flex-col gap-1.5 rounded-2xl p-2">
+        <div className="surface flex flex-col gap-1 rounded-[18px] px-4 py-3">
           <span className="text-xs text-muted-foreground">Тут, усі варіанти</span>
-          <span className="text-2xl font-semibold tabular-nums">
+          <span className="text-lg leading-tight font-semibold tabular-nums">
             {amount.format(sum(store.id))} {unit}
           </span>
         </div>
@@ -304,12 +309,12 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
 
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">Залишки, усі варіанти</h3>
-        <ListBox as="ul">
+        <ListBox as="ul" className="rounded-[18px]">
           {locations.map((location) => {
             const Icon = location.kind === 'stores' ? Store : Warehouse
             const here = location.id === store.id
             return (
-              <li key={location.id} className="flex min-h-12 items-center gap-2 p-2">
+              <li key={location.id} className="flex min-h-10 items-center gap-2 px-4 py-2">
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate text-sm">
                   {location.name}
@@ -384,9 +389,9 @@ function ProductMovements({ store, product }) {
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-sm font-medium">Рух товару</h3>
-      <ListBox as="ul">
+      <ListBox as="ul" className="rounded-[18px]">
         {moves.map((move) => (
-          <li key={move.id} className="flex min-h-10 items-center justify-between gap-2 p-2">
+          <li key={move.id} className="flex min-h-10 items-center justify-between gap-2 px-4 py-2">
             <span className="flex min-w-0 flex-col gap-1">
               <span className="truncate text-sm">{move.label}</span>
               <span className="text-xs text-muted-foreground tabular-nums">

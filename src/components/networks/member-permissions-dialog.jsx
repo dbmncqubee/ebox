@@ -52,7 +52,7 @@ function sameRules(a, b) {
     JSON.stringify({
       network: Object.keys(r.network).sort(),
       locations: Object.entries(r.locations)
-        .map(([id, rules]) => [id, Object.keys(withoutCashier(rules)).sort(), rules.cashierId ?? null, rules.discountLimit ?? null])
+        .map(([id, rules]) => [id, Object.keys(withoutCashier(rules)).sort(), rules.cashierId ?? null, rules.discountLimit ?? null, [...(rules.stockOthersIds ?? [])].sort()])
         .sort(([x], [y]) => x.localeCompare(y)),
     })
   return canon(a) === canon(b)
@@ -190,6 +190,7 @@ function MemberEditor({ network, member, defaultTab, staffMember, onClose }) {
               kind={l.kind}
               item={l.item}
               rules={rules}
+              others={locations.filter((o) => o.item.id !== l.item.id)}
               onAccess={(on) => setLocation(l.item.id, on ? {} : undefined)}
               onChange={(next) => setLocation(l.item.id, next)}
               choices={hasCash(l) ? choices : null}
@@ -271,6 +272,7 @@ function LocationPanel({
   kind,
   item,
   rules,
+  others = [],
   onAccess,
   onChange,
   choices,
@@ -295,7 +297,7 @@ function LocationPanel({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="surface flex min-h-14 items-center gap-2 rounded-2xl p-2">
+      <div className="surface flex min-h-14 items-center gap-2 rounded-[24px] px-5 py-4">
         <IconBox>
           <Icon className="size-4" aria-hidden="true" />
         </IconBox>
@@ -337,7 +339,7 @@ function LocationPanel({
 
           <div className="flex flex-col gap-2">
             {groupsFor(kind).filter((group) => !group.hidden).map((group) => (
-              <RuleGroup key={group.key} title={group.label} rules={group.rules} values={rules} onChange={onChange} />
+              <RuleGroup key={group.key} title={group.label} rules={group.rules} values={rules} onChange={onChange} others={others} />
             ))}
           </div>
 
@@ -529,10 +531,63 @@ function LimitField({ id, value, onChange }) {
 }
 
 /**
+ * Вибір точок для «Бачити залишки в інших точках мережі»: «Усі точки» (stockOthersIds немає — і нові точки теж)
+ * або «Лише вибрані» → галочки біля кожного магазину й складу мережі (крім цієї точки).
+ */
+function PlacesPicker({ id, others, value, onChange }) {
+  const picked = Array.isArray(value) ? new Set(value) : null
+  return (
+    <div className="flex flex-col gap-2">
+      <Segmented
+        label="У яких точках"
+        options={[
+          { value: 'all', label: 'Усі точки' },
+          { value: 'some', label: 'Лише вибрані' },
+        ]}
+        value={picked ? 'some' : 'all'}
+        onChange={(mode) => onChange(mode === 'all' ? null : [])}
+      />
+      {picked && (
+        <ul className="flex flex-col gap-1" aria-label="Точки, де видно залишки">
+          {others.map((o) => {
+            const Icon = o.kind === 'stores' ? Store : Warehouse
+            const boxId = `${id}-${o.item.id}`
+            return (
+              <li key={o.item.id}>
+                <label htmlFor={boxId} className="flex min-h-8 cursor-pointer items-center gap-2 rounded-xl px-2 text-sm hover:bg-accent">
+                  <span className="relative flex size-4 shrink-0 items-center justify-center">
+                    <input
+                      id={boxId}
+                      type="checkbox"
+                      checked={picked.has(o.item.id)}
+                      onChange={(event) => {
+                        const next = new Set(picked)
+                        if (event.target.checked) next.add(o.item.id)
+                        else next.delete(o.item.id)
+                        onChange([...next])
+                      }}
+                      className="peer size-4 cursor-pointer appearance-none rounded-[6px] bg-input outline-none transition-shadow dark:bg-input/30 checked:bg-primary focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    />
+                    <Check className="pointer-events-none absolute hidden size-3 stroke-[3] text-primary-foreground peer-checked:block" aria-hidden="true" />
+                  </span>
+                  <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span className="min-w-0 truncate">{o.item.name}</span>
+                </label>
+              </li>
+            )
+          })}
+          {picked.size === 0 && <li className="px-2 text-xs text-muted-foreground">Нічого не вибрано — інших точок не видно</li>}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/**
  * Група правил у рамці: шапка від 48px (стрілка й назва — розгорнути → «N з M» → перемикач «усе в
  * групі»); розгорнута — правила рядками від 40px через лінію, перемикач навпроти.
  */
-function RuleGroup({ title, rules, values = {}, onChange, defaultOpen = false }) {
+function RuleGroup({ title, rules, values = {}, onChange, defaultOpen = false, others = [] }) {
   const id = useId()
   const [open, setOpen] = useState(defaultOpen)
   const on = rules.filter((r) => values[r.key]).length
@@ -541,6 +596,8 @@ function RuleGroup({ title, rules, values = {}, onChange, defaultOpen = false })
     const next = { ...values }
     if (value) next[key] = true
     else delete next[key]
+    // вимкнули «Бачити залишки в інших точках» — вибір точок теж геть
+    if (key === 'stockOthers' && !value) delete next.stockOthersIds
     onChange(next)
   }
   return (
@@ -588,6 +645,20 @@ function RuleGroup({ title, rules, values = {}, onChange, defaultOpen = false })
                   </Label>
                   <Switch id={ruleId} checked={on} onCheckedChange={(value) => set(rule.key, value)} />
                 </div>
+                {/* «Бачити залишки в інших точках мережі»: у яких саме (нічого окремо — усі) */}
+                {rule.places && on && others.length > 0 && (
+                  <PlacesPicker
+                    id={`${ruleId}-places`}
+                    others={others}
+                    value={values.stockOthersIds}
+                    onChange={(ids) => {
+                      const next = { ...values }
+                      if (ids == null) delete next.stockOthersIds
+                      else next.stockOthersIds = ids
+                      onChange(next)
+                    }}
+                  />
+                )}
                 {/* «Давати знижку»: особистий максимум, % (порожньо — без обмежень) */}
                 {rule.limit && on && (
                   <LimitField

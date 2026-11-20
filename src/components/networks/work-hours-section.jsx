@@ -33,7 +33,7 @@ export function StaffHoursSection({ network }) {
     }
   }
   return (
-    <div className="surface flex flex-col gap-2 rounded-2xl p-2">
+    <div className="surface flex flex-col gap-2 rounded-[24px] px-5 py-4">
       <label className="flex min-h-10 items-center gap-2">
         <Clock className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">

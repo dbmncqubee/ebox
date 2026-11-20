@@ -39,7 +39,7 @@ export function AddProductMenu({ onPick, className }) {
           const Icon = kind.icon
           return (
             <DropdownMenuItem key={kind.value} disabled={kind.soon} onSelect={() => onPick(kind.value)} className="items-start gap-3 py-2.5">
-              <span aria-hidden="true" className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-(--btn-bg) shadow-(--lift)">
+              <span aria-hidden="true" className="icon-tile mt-0.5 flex size-4 shrink-0 items-center justify-center">
                 <Icon className="size-4 text-foreground!" />
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">

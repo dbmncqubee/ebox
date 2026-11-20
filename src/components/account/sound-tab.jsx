@@ -25,7 +25,7 @@ export function SoundTab() {
         Сигнали сканера
       </h3>
       <ListBox>
-        <div className="flex items-center gap-2 p-2">
+        <div className="flex items-center gap-2 px-5 py-3">
           <RowIcon icon={Volume2} />
           <Label htmlFor="sound-scan" className="min-w-0 flex-1 text-sm font-medium">
             Звук під час сканування
@@ -43,7 +43,7 @@ export function SoundTab() {
             }}
           />
         </div>
-        <div className="flex flex-col gap-2 p-2 sm:flex-row sm:items-center sm:gap-2">
+        <div className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <RowIcon icon={AudioLines} />
             <span className="text-sm font-medium">Перевірити звук</span>

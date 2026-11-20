@@ -214,7 +214,7 @@ function PhotoSection({ user }) {
         Фото профілю
       </h3>
       <ListBox>
-      <div className="flex flex-wrap items-center gap-2 p-2">
+      <div className="flex flex-wrap items-center gap-2 px-5 py-3">
         <UserAvatar user={user} className="size-10 shrink-0" fallbackClassName="text-sm" />
 
         <div className="flex min-w-0 flex-1 flex-col gap-1">

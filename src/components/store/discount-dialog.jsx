@@ -110,7 +110,7 @@ function DiscountForm({ base, max, current, applied, onApply, onClose }) {
             ))}
           </PillRow>
         )}
-        <div className="surface flex flex-col gap-2 rounded-2xl p-2">
+        <div className="surface flex flex-col gap-2 rounded-[24px] px-5 py-4">
           <Row label="Сума" value={formatUah(base)} />
           <Row label="Знижка" value={got > 0 ? `−${formatUah(got)}` : formatUah(0)} accent={got > 0} />
           <Row label="Разом" value={formatUah(round2(base - got))} strong />

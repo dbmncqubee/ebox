@@ -750,7 +750,7 @@ export function CompactPanel() {
         <button type="button" aria-haspopup="dialog" aria-expanded={placesOpen} onClick={() => setPlacesOpen(true)} aria-label={`${title}. Усі місця`} className="group flex w-18 shrink-0 flex-col items-center gap-1 rounded-2xl pt-1 pb-1.5 outline-none hover:bg-(--btn-bg) focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--btn-bg)">
           <span
             className={cn(
-              'relative flex size-12 items-center justify-center rounded-2xl text-nav font-semibold [&_svg]:size-5',
+              'relative flex size-12 items-center justify-center rounded-2xl text-sm font-semibold [&_svg]:size-5',
               'bg-(--btn-bg) shadow-(--lift) group-hover:bg-(--btn-bg-hover) group-aria-expanded:bg-(--btn-bg-hover)'
             )}
           >

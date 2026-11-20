@@ -27,7 +27,7 @@ export function TerminalLine({ network, registrar, canManage }) {
   const terminal = registrar.terminal ?? null
   const Icon = terminal?.connection === 'usb' ? Usb : CreditCard
   return (
-    <div className="surface flex min-h-12 items-center gap-2 rounded-xl p-2">
+    <div className="surface flex min-h-12 items-center gap-2 rounded-[24px] px-5 py-4">
       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className={cn('truncate text-sm font-medium', !terminal && 'text-muted-foreground')}>
@@ -307,7 +307,7 @@ function FoundTerminals({ search, isPicked, onPick }) {
         : ''
   if (!found.length) {
     return (
-      <div role="status" className="surface flex items-start gap-2 rounded-xl p-2">
+      <div role="status" className="surface flex items-start gap-2 rounded-[24px] px-5 py-4">
         <CircleAlert className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <div className="flex min-w-0 flex-col gap-1 text-sm">
           <span className="font-medium">Термінал не знайдено</span>

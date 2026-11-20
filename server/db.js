@@ -196,6 +196,24 @@ CREATE INDEX IF NOT EXISTS client_errors_user ON client_errors(user_id, at DESC)
 
 -- електронний чек: пошук чека за publicId у змінах (server/ereceipt.js)
 CREATE INDEX IF NOT EXISTS records_shift_receipts ON records USING gin ((data->'receipts') jsonb_path_ops) WHERE collection IN ('shifts', 'shiftsHistory');
+
+-- установник програми для Windows (server/desktop.js): окремо від деплою сайту, шматками по 4 МБ
+CREATE TABLE IF NOT EXISTS desktop_releases (
+  file        text PRIMARY KEY,
+  version     text NOT NULL,
+  size        bigint NOT NULL,
+  sha512      text NOT NULL,
+  chunks      integer NOT NULL,
+  status      text NOT NULL DEFAULT 'uploading',
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz
+);
+CREATE TABLE IF NOT EXISTS desktop_chunks (
+  file text NOT NULL,
+  n    integer NOT NULL,
+  data bytea NOT NULL,
+  PRIMARY KEY (file, n)
+);
 `
 
 export async function migrate() {

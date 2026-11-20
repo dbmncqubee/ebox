@@ -33,7 +33,7 @@ const appCrash = (
   <main className="safe-area flex min-h-dvh items-center justify-center p-4">
     <div className="flex max-w-sm flex-col items-center gap-2 text-center">
       <div className="flex flex-col gap-1.5">
-        <h1 className="text-total leading-[1.15]">Щось пішло не так</h1>
+        <h1 className="text-2xl font-semibold tracking-tight leading-[1.15]">Щось пішло не так</h1>
         <p className="text-sm text-muted-foreground">Оновіть сторінку, щоб продовжити роботу.</p>
       </div>
       <Button type="button" onClick={() => window.location.reload()}>

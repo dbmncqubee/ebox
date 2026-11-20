@@ -3,7 +3,8 @@
  *   - віддає зібрану програму з dist/ (npm run build), стискає gzip, кешує файли з хешем;
  *   - /dps-fs/* → https://fs.tax.gov.ua:8643/fs/* — фіскальний сервер ДПС не дозволяє запити
  *     прямо зі сторінки (немає CORS), тому вони йдуть через цей сервер (як dev-проксі у vite.config.js);
- *   - /desktop/* → папка updates/: оновлення програми для Windows (latest.json і установник);
+ *   - /desktop/* → оновлення програми для Windows: установник і latest.json — з бази (server/desktop.js, завантажує
+ *     scripts/upload-desktop.cjs); поки в базі випуску немає — з папки updates/;
  *   - решта адрес → index.html (програма з HashRouter, але так надійніше).
  * Порт — з PORT (Railway задає сам), інакше 8080.
  */
@@ -16,6 +17,7 @@ import { brotliCompress, constants as zlibConstants, createGzip, gzip } from 'no
 import { createHash } from 'node:crypto'
 
 import { handleApi, startApi } from './server/api.js'
+import { desktopLatest, handleDesktopUpload, loadDesktopLatest, onDesktopRelease, serveDesktopFile } from './server/desktop.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.join(here, 'dist')
@@ -205,6 +207,8 @@ function sendFile(req, res, file) {
  */
 const listeners = new Set()
 const latestVersion = () => {
+  // випуск у базі (server/desktop.js) — головний; папка updates/ — лише поки його немає
+  if (desktopLatest()) return desktopLatest().version
   try {
     return JSON.parse(readFileSync(path.join(updates, 'latest.json'), 'utf8')).version || ''
   } catch {
@@ -232,6 +236,13 @@ const webInfo = (() => {
   }
 })()
 
+// новий установник завантажено (scripts/upload-desktop.cjs) — програми дізнаються одразу, без деплою
+onDesktopRelease((release) => {
+  if (!release || release.version === announced) return
+  announced = release.version
+  for (const send of listeners) send(release.version)
+})
+
 function updateEvents(req, res) {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -254,6 +265,13 @@ function updateEvents(req, res) {
 }
 
 startApi()
+// випуск програми з бази — коли база готова (таблиці створює startApi); не вийшло — спробуємо ще
+;(function loadRelease(attempt = 0) {
+  loadDesktopLatest().then((release) => {
+    if (release) announced = release.version
+    else if (attempt < 20) setTimeout(() => loadRelease(attempt + 1), 3000)
+  })
+})()
 
 createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost')
@@ -270,6 +288,23 @@ createServer(async (req, res) => {
   }
   if (url.pathname.startsWith('/dps-fs/')) {
     return proxyDps(req, res, url.pathname.slice('/dps-fs'.length) + url.search)
+  }
+  if (url.pathname.startsWith('/desktop/upload/')) return handleDesktopUpload(req, res, url, SECURITY_HEADERS)
+  if (url.pathname === '/desktop/latest.json' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const release = await loadDesktopLatest()
+    if (release) {
+      res.writeHead(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', ...SECURITY_HEADERS })
+      return res.end(req.method === 'HEAD' ? undefined : JSON.stringify(release, null, 2))
+    }
+  }
+  if (url.pathname.startsWith('/desktop/') && url.pathname.endsWith('.exe') && (req.method === 'GET' || req.method === 'HEAD')) {
+    try {
+      if (await serveDesktopFile(req, res, decodeURIComponent(url.pathname.slice('/desktop/'.length)), SECURITY_HEADERS)) return
+    } catch (err) {
+      console.error('desktop: не вдалося віддати установник', err.message)
+      res.writeHead(503, SECURITY_HEADERS)
+      return res.end()
+    }
   }
   if (url.pathname.startsWith('/desktop/') && (req.method === 'GET' || req.method === 'HEAD')) {
     const wanted = path.normalize(path.join(updates, decodeURIComponent(url.pathname.slice('/desktop'.length))))

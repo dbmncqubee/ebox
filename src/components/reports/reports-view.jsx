@@ -688,7 +688,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
             <Card title={dpsView ? 'Каси EBox' : 'Каси'}>
               <ListBox as="ul">
                 {report.registrars.map((r) => (
-                  <li key={r.id} className="flex items-center gap-2 p-2 text-sm">
+                  <li key={r.id} className="flex items-center gap-2 px-5 py-3 text-sm">
                     <span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
                     <span className="text-muted-foreground tabular-nums">{r.count} чек.</span>
                     <span className="font-medium tabular-nums">{money(r.net)}</span>
@@ -703,26 +703,26 @@ export function ReportsView({ networks, canDeclare = false, title }) {
             <Card title="Знижки">
               <ListBox as="ul">
                 {report.discounts.manual > 0 && (
-                  <li className="flex items-center gap-2 p-2 text-sm">
+                  <li className="flex items-center gap-2 px-5 py-3 text-sm">
                     <span className="min-w-0 flex-1 truncate font-medium">На касі</span>
                     <span className="font-medium tabular-nums">{money(report.discounts.manual)}</span>
                   </li>
                 )}
                 {report.discounts.sellers.map((p) => (
-                  <li key={p.name} className="flex items-center gap-2 p-2 text-sm text-muted-foreground">
+                  <li key={p.name} className="flex items-center gap-2 px-5 py-3 text-sm text-muted-foreground">
                     <span className="min-w-0 flex-1 truncate">· {p.name}</span>
                     <span className="text-muted-foreground tabular-nums">{p.count} чек.</span>
                     <span className="tabular-nums">{money(p.sum)}</span>
                   </li>
                 ))}
                 {report.discounts.customer > 0 && (
-                  <li className="flex items-center gap-2 p-2 text-sm">
+                  <li className="flex items-center gap-2 px-5 py-3 text-sm">
                     <span className="min-w-0 flex-1 truncate font-medium">Знижки покупців</span>
                     <span className="font-medium tabular-nums">{money(report.discounts.customer)}</span>
                   </li>
                 )}
                 {report.discounts.bonus > 0 && (
-                  <li className="flex items-center gap-2 p-2 text-sm">
+                  <li className="flex items-center gap-2 px-5 py-3 text-sm">
                     <span className="min-w-0 flex-1 truncate font-medium">Бонусами</span>
                     <span className="font-medium tabular-nums">{money(report.discounts.bonus)}</span>
                   </li>
@@ -1232,7 +1232,7 @@ function DeclarationYears({ year: selectedYear, reports, periods, onSelect }) {
 /** Плитка показника: назва → сума (24px) → примітка; край → вміст 16px, між рядками 6px. */
 function StatTile({ title, value, note, delta }) {
   return (
-    <div className="flex flex-col gap-1.5 surface rounded-2xl p-2">
+    <div className="flex flex-col gap-1 surface rounded-[18px] px-4 py-3">
       <span className="text-sm text-muted-foreground">{title}</span>
       <span className="flex flex-wrap items-baseline gap-2">
         <span className="text-2xl font-semibold tabular-nums">{value}</span>

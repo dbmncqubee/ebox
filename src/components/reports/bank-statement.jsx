@@ -193,7 +193,7 @@ function Row({ item, onChange }) {
       <TableCell>
         {incoming ? (
           <Select value={BANK_KINDS[item.kind] ? item.kind : 'other'} onValueChange={change} disabled={!item.ruleKey || busy}>
-            <SelectTrigger aria-label="Чим є цей платіж" className="h-9 w-52">
+            <SelectTrigger aria-label="Чим є цей платіж" className="w-52">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

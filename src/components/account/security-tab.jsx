@@ -174,7 +174,7 @@ function PinSection({ user }) {
   return (
     <Section id={`pin-${user.id}-title`} title="ПІН-код">
       <ListBox>
-        <div className="flex flex-wrap items-center gap-2 p-2">
+        <div className="flex flex-wrap items-center gap-2 px-5 py-3">
           <IconBox icon={KeyRound} tone={has ? 'primary' : 'default'} />
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="text-sm font-medium">{has ? 'ПІН-код задано' : 'ПІН-код не задано'}</span>
@@ -270,7 +270,7 @@ function DevicesSection() {
 function DeviceRow({ session, onSignOut }) {
   const Icon = session.deviceType === 'mobile' ? Smartphone : Monitor
   return (
-    <li className="flex items-center gap-2 p-2">
+    <li className="flex items-center gap-2 px-5 py-3">
       <IconBox icon={Icon} tone={session.isCurrent ? 'primary' : 'default'} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="truncate text-sm font-medium">{session.deviceName}</span>
@@ -289,7 +289,7 @@ function DeviceRow({ session, onSignOut }) {
         <Button
           type="button"
           variant="secondary"
-          className="size-10 shrink-0 px-0 sm:w-auto sm:px-4"
+          className="size-8 shrink-0 px-0 sm:w-auto sm:px-3"
           aria-label={`Вийти з пристрою «${session.deviceName}»`}
           onClick={onSignOut}
         >

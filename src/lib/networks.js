@@ -213,6 +213,20 @@ export function can(network, locationId, rule) {
   return Boolean(network?.access?.isOwner || network?.access?.locations?.[locationId]?.[rule])
 }
 
+/**
+ * Для інтерфейсу: чи видно учаснику залишок точки locationId, коли він працює в точці hereId (lib/rules.js,
+ * «Бачити залишки в інших точках мережі»). Власник — усе; своя точка й точки з «Бачити товари й залишки» — так;
+ * інші — лише з правилом stockOthers у hereId (stockOthersIds — які саме; немає — усі).
+ * hereId не задано (сторінка мережі) — правило будь-якої точки учасника.
+ */
+export function canSeeStockAt(network, hereId, locationId) {
+  if (network?.access?.isOwner) return true
+  const all = network?.access?.locations ?? {}
+  if (all[locationId]?.productsView) return true
+  const sees = (rules) => Boolean(rules?.stockOthers) && (!Array.isArray(rules.stockOthersIds) || rules.stockOthersIds.includes(locationId))
+  return hereId ? sees(all[hereId]) : Object.values(all).some(sees)
+}
+
 /** Для інтерфейсу: чи має хоч одне з правил у точці. */
 export const canAny = (network, locationId, rules) => rules.some((rule) => can(network, locationId, rule))
 

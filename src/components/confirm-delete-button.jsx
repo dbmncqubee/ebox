@@ -39,7 +39,7 @@ export function ConfirmDeleteButton({
   confirmText,
   // Компактная кнопка-иконка 40×40px (например, в строке списка); label — её aria-label.
   iconOnly = false,
-  // 'panel' — як пункт лівої панелі вікна (без рамки, 40px, текст зліва), але червона;
+  // 'panel' — як пункт лівої панелі вікна («пігулка» 32px, як SidebarMenuButton shadcn), але червона;
   // з iconOnly: 'panelIcon' — як кнопки-іконки нижньої панелі правої панелі (рамка, підказка)
   look = 'outline',
   icon: Icon = Trash2,
@@ -141,7 +141,7 @@ export function ConfirmDeleteButton({
             type="button"
             variant="bare"
             className={cn(
-              'h-10 w-full justify-start gap-2 rounded-lg px-2 font-normal text-destructive hover:bg-destructive/10 hover:text-destructive has-[>svg]:px-2 dark:hover:bg-destructive/20',
+              'h-8 w-full justify-start gap-2 rounded-2xl px-2.5 text-sm font-normal text-destructive hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 has-[>svg]:px-2.5 dark:hover:bg-destructive/20 [&_svg]:size-4',
               className
             )}
           >
@@ -180,7 +180,7 @@ export function ConfirmDeleteButton({
                   setError('')
                 }}
                 className={cn(
-                  'flex items-start gap-2 surface rounded-2xl p-2 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+                  'flex items-start gap-2 surface rounded-[20px] px-4 py-3 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
                   mode === option.value && (option.value === 'delete' ? 'border-destructive bg-destructive/5' : 'border-primary bg-primary/5')
                 )}
               >

@@ -16,7 +16,7 @@ const TONES = {
 }
 
 /**
- * Квадрат зі значком: 40px (заокруглення 10px) у рядку, lg — 48px (16px) у плитці; тло поля (bg-control).
+ * Значок БЕЗ тла (рішення власника 2026-11-20, як у shadcn): 18px у рядку, lg — 24px у плитці.
  * tone — колір значка (default сірий, primary зелений, warning жовтий, danger червоний, success зелений стану).
  */
 export function IconBox({ icon: Icon, tone = 'default', size = 'md', className, children }) {
@@ -24,8 +24,8 @@ export function IconBox({ icon: Icon, tone = 'default', size = 'md', className, 
     <span
       aria-hidden="true"
       className={cn(
-        'flex shrink-0 items-center justify-center bg-control',
-        size === 'lg' ? 'size-12 rounded-xl [&_svg]:size-6' : 'size-10 rounded-md [&_svg]:size-4.5',
+        'icon-tile flex shrink-0 items-center justify-center',
+        size === 'lg' ? 'size-6 [&_svg]:size-6' : 'size-5 [&_svg]:size-4.5',
         TONES[tone] ?? TONES.default,
         className
       )}
@@ -63,7 +63,7 @@ export function ListBox({ as: Tag = 'div', className, children, ...props }) {
 }
 
 /**
- * Рядок списку: 8px з усіх боків і між частинами (рішення власника 2026-11-19); щонайменше 56px (значок 40px + поля).
+ * Рядок списку: з боків 20px — як усередині Block (рішення власника 2026-11-20), згори й знизу 12px.
  * icon / iconTone — квадрат ліворуч; title + description — назва (14px) і опис під нею (12px сірий);
  * end — праворуч (перемикач, сума, «⋯», ›). onClick / href через as — рядок натискається весь.
  * children — те, що під рядком (поле, що відкривається перемикачем) — з відступом 8px.
@@ -74,7 +74,7 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
     <Tag
       {...(Tag === 'button' ? { type: 'button' } : {})}
       className={cn(
-        'flex w-full flex-col gap-2 px-4 py-3 text-left',
+        'flex w-full flex-col gap-2 px-5 py-3 text-left',
         interactive && 'outline-none transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50',
         className
       )}

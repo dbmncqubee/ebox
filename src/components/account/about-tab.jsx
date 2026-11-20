@@ -84,7 +84,7 @@ export function AboutTab() {
           <h3 id="about-updates" className="text-sm font-medium">
             Оновлення
           </h3>
-          <div className="flex items-center gap-2 surface rounded-2xl p-2">
+          <div className="flex items-center gap-2 surface rounded-[24px] px-5 py-4">
             <IconBox>
               <Download className="size-4" />
             </IconBox>

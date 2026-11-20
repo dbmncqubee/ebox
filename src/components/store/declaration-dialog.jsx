@@ -424,14 +424,14 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                     aria-label={`КВЕД ${i + 1}, код`}
                     value={k.code}
                     onChange={(e) => setDetails((d) => ({ ...d, kveds: d.kveds.map((x, j) => (j === i ? { ...x, code: e.target.value } : x)) }))}
-                    className="h-10 w-24 shrink-0 font-mono"
+                    className="w-24 shrink-0 font-mono"
                     placeholder="47.11"
                   />
                   <Input
                     aria-label={`КВЕД ${i + 1}, назва`}
                     value={k.name}
                     onChange={(e) => setDetails((d) => ({ ...d, kveds: d.kveds.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) }))}
-                    className="h-10 min-w-0 flex-1"
+                    className="min-w-0 flex-1"
                     placeholder="Назва виду діяльності"
                   />
                   <Hint label="Прибрати">
@@ -467,7 +467,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                 ['КВЕД', details.kveds.filter((k) => k.code.trim()).map((k) => `${k.code} ${k.name}`).join('; ')],
                 ...(details.employees && details.employees !== '0' ? [['Найманих працівників', details.employees]] : []),
               ].map(([label, value]) => (
-                <div key={label} className="flex gap-2 p-2">
+                <div key={label} className="flex gap-2 px-5 py-3">
                   <dt className="w-36 shrink-0 text-muted-foreground">{label}</dt>
                   <dd className="min-w-0 flex-1 break-words">{value}</dd>
                 </div>
@@ -509,7 +509,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
             {dpsNow
               ? dpsNow.registrars.length > 1 &&
                 dpsNow.registrars.map((r) => (
-                  <li key={r.fiscal} className="flex items-center justify-between gap-2 p-2 text-sm">
+                  <li key={r.fiscal} className="flex items-center justify-between gap-2 px-5 py-3 text-sm">
                     <span className="flex min-w-0 flex-col gap-1">
                       <span className="truncate">{r.name}</span>
                       <span className="truncate text-xs text-muted-foreground tabular-nums">
@@ -522,12 +522,12 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                 ))
               : byNetwork.length > 1 &&
                 byNetwork.map((b) => (
-                  <li key={b.network.id} className="flex items-center justify-between gap-2 p-2 text-sm">
+                  <li key={b.network.id} className="flex items-center justify-between gap-2 px-5 py-3 text-sm">
                     <span className="min-w-0 truncate">{b.network.name}</span>
                     <span className="tabular-nums">{money(b.income)}</span>
                   </li>
                 ))}
-            <li className="flex items-center justify-between gap-2 p-2 text-sm">
+            <li className="flex items-center justify-between gap-2 px-5 py-3 text-sm">
               <span className="flex min-w-0 flex-col gap-1">
                 <span>{dpsNow ? 'Чеки з 1 січня за Z-звітами ДПС' : 'Чеки з 1 січня — продажі через каси EBox'}</span>
                 {dpsNow && <span className="text-xs text-muted-foreground">усі ваші ПРРО, без тестових чеків</span>}
@@ -549,13 +549,13 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                   </li>
                 ))}
             {Number.isFinite(extraValue) && extraValue > 0 && (
-              <li className="flex items-center justify-between gap-2 p-2 text-sm">
+              <li className="flex items-center justify-between gap-2 px-5 py-3 text-sm">
                 <span>На розрахунковий рахунок без чека</span>
                 <span className="font-medium tabular-nums">{money(extraValue)}</span>
               </li>
             )}
             {Number.isFinite(extraValue) && extraValue > 0 && (
-              <li className="flex items-center justify-between gap-2 p-2 text-sm">
+              <li className="flex items-center justify-between gap-2 px-5 py-3 text-sm">
                 <span className="font-medium">Увесь дохід</span>
                 <span className="font-medium tabular-nums">{money(total)}</span>
               </li>
@@ -572,7 +572,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
             description="Перекази на ваш розрахунковий рахунок, за які чек не пробивали (за випискою банку)"
             error={Number.isFinite(extraValue) ? undefined : 'Неправильна сума'}
           >
-            {(p) => <Input {...p} value={extra} onChange={(e) => setExtra(e.target.value)} inputMode="decimal" className="h-10" placeholder="0,00" />}
+            {(p) => <Input {...p} value={extra} onChange={(e) => setExtra(e.target.value)} inputMode="decimal"  placeholder="0,00" />}
           </FormField>
           {/* ставка, місяці, МЗП — САМІ, рядками з поясненням звідки; поля — лише за «Змінити» (рішення власника 2026-11-19) */}
           <ListBox as="ul" aria-label="Як порахували">
@@ -584,7 +584,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                 ]
               : [['Ставка єдиного податку', `${rate} %`, rate === 3 ? 'платник ПДВ (кабінет ДПС)' : 'не платник ПДВ']]
             ).map(([label, value, note]) => (
-              <li key={label} className="flex items-center justify-between gap-2 p-2 text-sm">
+              <li key={label} className="flex items-center justify-between gap-2 px-5 py-3 text-sm">
                 <span className="flex min-w-0 flex-col gap-1">
                   <span>{label}</span>
                   <span className="text-xs text-muted-foreground">{note}</span>
@@ -607,7 +607,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                 description={`Ставка вашої місцевої ради; найбільша — ${money(maxMonthlyTax(group, year))}`}
                 error={monthlyOk ? undefined : 'Неправильна сума'}
               >
-                {(p) => <Input {...p} value={monthlyText} onChange={(e) => setMonthlyText(e.target.value)} inputMode="decimal" className="h-10" placeholder={String(monthlyAuto).replace('.', ',')} />}
+                {(p) => <Input {...p} value={monthlyText} onChange={(e) => setMonthlyText(e.target.value)} inputMode="decimal"  placeholder={String(monthlyAuto).replace('.', ',')} />}
               </FormField>
             ) : (
               <Segmented
@@ -629,10 +629,10 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
                   description={since ? `Платник єдиного податку з ${dayFmt.format(new Date(since))}` : 'Увесь рік — 12'}
                   error={monthsOk ? undefined : 'Від 0 до 12'}
                 >
-                  {(p) => <Input {...p} value={monthsText} onChange={(e) => setMonthsText(e.target.value)} inputMode="numeric" maxLength={2} className="h-10" placeholder={String(monthsDefault)} />}
+                  {(p) => <Input {...p} value={monthsText} onChange={(e) => setMonthsText(e.target.value)} inputMode="numeric" maxLength={2}  placeholder={String(monthsDefault)} />}
                 </FormField>
                 <FormField id="decl-min-wage" label="Мінімальна зарплата на 1 січня" description="Для військового збору: × 10 % × місяці" error={minWageOk ? undefined : 'Неправильна сума'}>
-                  {(p) => <Input {...p} value={minWageText} onChange={(e) => setMinWageText(e.target.value)} inputMode="decimal" className="h-10" placeholder={String(minWageOf(year))} />}
+                  {(p) => <Input {...p} value={minWageText} onChange={(e) => setMinWageText(e.target.value)} inputMode="decimal"  placeholder={String(minWageOf(year))} />}
                 </FormField>
               </>
             )}
@@ -640,7 +640,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
           )}
           <ListBox as="ul" aria-label="Рядки декларації">
             {Object.entries(lines).filter(([key]) => !isMonthFlag(key)).map(([key, value]) => (
-              <li key={key} className="flex items-center gap-2 p-2 text-sm">
+              <li key={key} className="flex items-center gap-2 px-5 py-3 text-sm">
                 <span className="w-10 shrink-0 font-mono text-muted-foreground">{LINE_TITLES[key][0]}</span>
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span>{LINE_TITLES[key][1]}</span>

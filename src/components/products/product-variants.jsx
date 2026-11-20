@@ -289,15 +289,15 @@ function AttributeValues({ attribute, onChange }) {
   }
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-    <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-1 rounded-2xl bg-input/50 p-1">
+    <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-1 rounded-2xl bg-input/50 px-1 py-0.5">
       {attribute.values.map((value) => (
-        <span key={value} className="inline-flex h-8 items-center gap-1 rounded-full bg-(--btn-bg) pr-1 pl-3 text-sm font-medium shadow-(--lift)">
+        <span key={value} className="inline-flex h-6 items-center gap-0.5 rounded-full bg-background pr-0.5 pl-2.5 text-sm font-medium shadow-sm dark:bg-input/60">
           {value}
           <Button
             type="button"
             variant="bare"
             size="icon-sm"
-            className="size-6 text-muted-foreground hover:text-foreground"
+            className="size-5 rounded-full text-muted-foreground hover:text-foreground [&_svg]:size-3.5"
             aria-label={`Прибрати «${value}»`}
             onClick={() => onChange({ ...attribute, values: attribute.values.filter((v) => v !== value) })}
           >
@@ -317,7 +317,7 @@ function AttributeValues({ attribute, onChange }) {
         onBlur={add}
         placeholder={attribute.values.length ? 'Ще…' : 'Значення через кому'}
         aria-label={`Нове значення «${attribute.name || 'ознаки'}»`}
-        className="h-8 min-w-32 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
+        className="h-7 min-w-32 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
       />
     </div>
       {quick.length > 0 && (

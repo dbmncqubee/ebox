@@ -8,9 +8,9 @@ electron
 build
 .backup
 ux-plan
-# установник оновлення — ВИКЛАДАТИ (у .gitignore він виключений лише з git): /desktop/EBox-Setup-*.exe
-!updates/
-!updates/*.exe
+# установник НЕ викладаємо з сайтом (110+ МБ — завантаження на Railway зривалося): він у базі,
+# завантажує окремо `npm run upload:desktop` (scripts/upload-desktop.cjs, server/desktop.js)
+updates/*.exe
 
 # схеми й бланки ДПС — лише для розробки, на сервер не викладати
 tax-xsd/

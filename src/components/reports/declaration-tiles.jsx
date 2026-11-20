@@ -67,17 +67,17 @@ export function DeclarationTiles({ year, reports, periods = DECLARATION_PERIODS,
         const { icon: Icon, tone } = STATE[info.state]
         const body = (
           <>
-            <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-md bg-control', tone, compact && 'max-sm:hidden')}>
+            <span aria-hidden="true" className={cn('icon-tile flex size-5 shrink-0 items-center justify-center', tone, compact && 'max-sm:hidden')}>
               <Icon className="size-4.5" />
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="truncate text-nav leading-tight font-semibold">{period.label}</span>
+              <span className="truncate text-sm leading-tight font-semibold">{period.label}</span>
               {/* у вузькій плитці стан переноситься на другий рядок, а не обрізається */}
-              <span className={cn('text-small leading-tight text-pretty tabular-nums', tone)}>{info.note}</span>
+              <span className={cn('text-xs leading-tight text-pretty tabular-nums', tone)}>{info.note}</span>
             </span>
           </>
         )
-        const box = 'surface flex min-h-15 min-w-0 items-center gap-2 rounded-2xl p-2 text-left'
+        const box = 'surface flex min-h-15 min-w-0 items-center gap-2 rounded-[20px] px-4 py-3 text-left'
         return canPick(info) ? (
           <button
             key={period.q}

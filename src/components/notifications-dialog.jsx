@@ -221,7 +221,7 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
     // увесь рядок — посилання туди, де сповіщення (розтягнута кнопка); дії — іконками праворуч, поверх неї
     <li className="relative flex flex-col gap-2 p-2 has-[button[data-open]:hover]:bg-accent/60">
       <div className="flex items-center gap-2">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary">
+        <span className="flex size-5 shrink-0 items-center justify-center text-primary">
           <Icon className="size-4" aria-hidden="true" />
         </span>
         <button

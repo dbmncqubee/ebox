@@ -76,7 +76,7 @@ export function PeriodStepper({ label, what, onPrev, onNext, nextDisabled = fals
       <button type="button" aria-label={`Попередній ${what}`} onClick={onPrev} className={ROUND}>
         <ChevronLeft aria-hidden="true" />
       </button>
-      <span aria-live="polite" className={cn('text-center text-nav font-semibold tabular-nums', labelClassName)}>
+      <span aria-live="polite" className={cn('text-center text-sm font-semibold tabular-nums', labelClassName)}>
         {label}
       </span>
       <button type="button" aria-label={`Наступний ${what}`} disabled={nextDisabled} onClick={onNext} className={ROUND}>
@@ -237,7 +237,7 @@ export function PeriodStrip({ value, onChange, className }) {
           {stepper && (
             <>
               {/* телефон: назва — рядком над стрічкою, стрілки — по її краях */}
-              <span aria-hidden="true" className="text-small leading-5 font-semibold text-muted-foreground tabular-nums sm:hidden">
+              <span aria-hidden="true" className="text-xs leading-5 font-semibold text-muted-foreground tabular-nums sm:hidden">
                 {stepper.label}
               </span>
               <PeriodStepper
@@ -355,7 +355,7 @@ function CustomRange({ from, to, today, onChange }) {
         <div ref={rowRef} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2">
           {ENDS.map(({ key, label }) => (
             <div key={key} className="flex items-center gap-2">
-              <label htmlFor={`${id}-${key}`} className="text-small font-medium text-muted-foreground">
+              <label htmlFor={`${id}-${key}`} className="text-xs font-medium text-muted-foreground">
                 {label}
               </label>
               <Input
@@ -383,7 +383,7 @@ function CustomRange({ from, to, today, onChange }) {
               />
             </div>
           ))}
-          <span role="status" className="text-small text-muted-foreground tabular-nums max-sm:hidden">
+          <span role="status" className="text-xs text-muted-foreground tabular-nums max-sm:hidden">
             {daysLabel(days)}
           </span>
         </div>
@@ -413,7 +413,7 @@ function CustomRange({ from, to, today, onChange }) {
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 flex-col gap-1">
                 <SheetTitle className="text-lg font-semibold">{ENDS.find((e) => e.key === (active ?? lastKey)).title}</SheetTitle>
-                <span className="text-small text-muted-foreground tabular-nums">
+                <span className="text-xs text-muted-foreground tabular-nums">
                   {fieldText(from)} — {fieldText(to)} · {daysLabel(days)}
                 </span>
               </div>
