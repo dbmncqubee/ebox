@@ -198,7 +198,125 @@ function cleanCard(networkId, data) {
     photos,
     // номер главного фото; порядок фото не меняется
     mainPhoto: Math.min(Math.max(0, Math.trunc(Number(data.mainPhoto) || 0)), Math.max(photos.length - 1, 0)),
+    // варіант товару (розмір, колір…) — лише якщо передали: інакше (Excel, документи) позначка лишається як була
+    ...(data.variant !== undefined ? { variant: normalizeVariant(data.variant) } : {}),
   }
+}
+
+/**
+ * Варіант товару (рішення власника 2026-11-20, lib/variants.js): КОЖЕН варіант — звичайний товар зі своїм артикулом,
+ * кодом, ціною закупівлі й продажу (кожна у своїй валюті), фото й залишком — у чеках, обліку й ДПС окремо;
+ * назва — «Футболка базова · Чорний · M». На «Товарах», касі й у приході варіанти показуються разом.
+ * variant = { groupId — спільний для всіх варіантів одного товару, base — назва без ознак,
+ *             options: [{ name: «Колір», value: «Чорний» }, …], ownPhotos — у варіанту свої фото (інакше — спільні),
+ *             attributes: [{ name, values }] — усі ознаки товару в заданому порядку }
+ * або null — звичайний товар.
+ */
+export function normalizeVariant(variant) {
+  if (!variant || typeof variant !== 'object' || !variant.groupId) return null
+  const options = (Array.isArray(variant.options) ? variant.options : [])
+    .map((o) => ({ name: String(o?.name ?? '').trim(), value: String(o?.value ?? '').trim() }))
+    .filter((o) => o.name && o.value)
+  // порядок ознак і значень, як їх задали (S, M, L, XL — а не за абеткою), — однаковий у всіх варіантів товару
+  const attributes = (Array.isArray(variant.attributes) ? variant.attributes : [])
+    .map((a) => ({ name: String(a?.name ?? '').trim(), values: (Array.isArray(a?.values) ? a.values : []).map((v) => String(v).trim()).filter(Boolean) }))
+    .filter((a) => a.name && a.values.length)
+  return { groupId: String(variant.groupId), base: String(variant.base ?? '').trim(), options, ownPhotos: Boolean(variant.ownPhotos), attributes }
+}
+
+/** Назва варіанту: «Футболка базова · Чорний · M». */
+export function variantName(base, options = []) {
+  return [String(base ?? '').trim(), ...options.map((o) => o.value)].filter(Boolean).join(' · ')
+}
+
+/**
+ * Зберегти всі варіанти одного товару ОДНИМ записом (усе або нічого).
+ *   shared — спільне: name (назва без ознак), unit, vat, groupId, discount, minStock, photos + mainPhoto (спільні фото —
+ *            у варіантів без своїх);
+ *   items  — [{ id?, options, sku, code, purchasePrice?, purchaseCurrency?, salePrice, saleCurrency,
+ *              photos? (свої; null — спільні), mainPhoto, quantity? }];
+ *   removeIds — збережені варіанти, які прибрали (правило «Видаляти товари»).
+ * З id — змінити (правило «Змінювати товари»), без — новий (правило «Додавати товари», кількість — у цій точці).
+ * purchasePrice не передали (немає правила «Бачити ціну закупівлі») — ціна закупівлі лишається як була.
+ * → { created: [товар], updated: [товар] }
+ */
+export async function saveVariantGroup(networkId, storeId, { groupId, shared: sharedIn, items, removeIds = [] }) {
+  const { attributes = [], ...shared } = sharedIn
+  await delay(DELAY_MS)
+  if (!items.length) throw new ProductError('Додайте хоча б один варіант', { code: 'INVALID', field: 'variants' })
+  if (removeIds.length) requireRule(networkId, storeId, 'productsDelete')
+  const sharedPhotos = await storePhotos(shared.photos ?? [])
+  const ownPhotos = []
+  for (const item of items) ownPhotos.push(item.photos ? await storePhotos(item.photos) : null)
+  const removed = new Set(removeIds)
+  let all = readAll().filter((p) => !(p.networkId === networkId && removed.has(p.id)))
+  const created = []
+  const updated = []
+  const base = String(shared.name ?? '').trim()
+  items.forEach((item, index) => {
+    const own = ownPhotos[index]
+    const variant = { groupId, base, options: item.options, ownPhotos: Boolean(own), attributes }
+    const data = {
+      ...shared,
+      photos: own ?? sharedPhotos,
+      mainPhoto: own ? item.mainPhoto : shared.mainPhoto,
+      name: variantName(base, item.options),
+      sku: item.sku,
+      code: item.code,
+      salePrice: item.salePrice,
+      saleCurrency: item.saleCurrency,
+      ...(item.purchasePrice !== undefined ? { purchasePrice: item.purchasePrice, purchaseCurrency: item.purchaseCurrency } : {}),
+      variant,
+    }
+    const label = item.options.map((o) => o.value).join(' · ')
+    // помилка варіанту — з його назвою: «Варіант «Чорний · M»: товар з таким артикулом уже є»
+    const fail = (error) => {
+      const text = String(error?.message ?? 'Не вдалося зберегти')
+      throw new ProductError(`Варіант «${label}»: ${text.charAt(0).toLowerCase()}${text.slice(1)}`, { code: error?.code, field: 'variants' })
+    }
+    if (item.id) {
+      const current = all.find((p) => p.id === item.id)
+      if (!current) throw new ProductError(`Варіант «${label}» не знайдено`, { code: 'NOT_FOUND', field: 'variants' })
+      requireRule(current.networkId, storeId, 'productsEdit')
+      let card
+      try {
+        card = cleanCard(networkId, { purchasePrice: String(current.purchasePrice ?? ''), purchaseCurrency: current.purchaseCurrency, ...data })
+        assertUnique(all, networkId, card, current.id)
+      } catch (error) {
+        fail(error)
+      }
+      const next = {
+        ...current,
+        ...card,
+        minStock: shared.minStock !== undefined ? withMinStock(current.minStock, storeId, shared.minStock) : current.minStock,
+      }
+      all = all.map((p) => (p.id === current.id ? next : p))
+      updated.push(next)
+    } else {
+      requireRule(networkId, storeId, 'productsAdd')
+      let card
+      let quantity
+      try {
+        card = cleanCard(networkId, data)
+        assertUnique(all, networkId, card)
+        quantity = toNumber(item.quantity, 'quantity')
+      } catch (error) {
+        fail(error)
+      }
+      const next = {
+        id: newId(),
+        networkId,
+        ...card,
+        stock: { [storeId]: quantity },
+        minStock: withMinStock({}, storeId, shared.minStock),
+        createdAt: new Date().toISOString(),
+      }
+      all = [...all, next]
+      created.push(next)
+    }
+  })
+  writeAll(all)
+  return { created, updated }
 }
 
 /**

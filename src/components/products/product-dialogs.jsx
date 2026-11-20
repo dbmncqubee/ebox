@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, ImagePlus, Loader2, Star, WandSparkles, X } from 'lucide-react'
+import { AlertCircle, Loader2, WandSparkles } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -30,16 +30,20 @@ import {
   resolveRate,
   toUah,
 } from '@/lib/currencies'
-import { fileToProductPhoto, ImageError } from '@/lib/image'
-import { ProductPhoto } from '@/components/product-photo'
+import { ProductPhotos } from '@/components/products/product-photos-field'
 import {
   addProduct,
   generateSku,
+  getProductsSnapshot,
   MAX_PRODUCT_PHOTOS,
   ProductError,
+  saveVariantGroup,
+  stockAt,
   UNITS,
   updateProduct,
 } from '@/lib/products'
+import { emptyVariants, isKept, sharedPhotosOf, variantRows, variantsOf, VariantsPanel } from '@/components/products/product-variants'
+import { newId } from '@/lib/utils'
 import { EMPTY_PRODUCT, formToRule, makeProductSchema, productToForm } from '@/lib/product-schema'
 import { groupsOf, groupTree, inheritedText } from '@/lib/discounts'
 import { can } from '@/lib/networks'
@@ -82,7 +86,7 @@ function FormSection({ title, children }) {
  * «Товар» (назва → артикул + код) → «Ціни» (закупівля + продаж, ставка ПДВ) → «Група і знижка» →
  * «Залишок» (кількість з одиницею + мінімальний залишок) → «Фото». Усе через 8px; з sm пари полів — у ряд.
  */
-function ProductFields({ formId, form, network, currencies, quantityLocked = false, quantityLabel = 'Кількість у магазині', showPurchase = true, vatPayer = false }) {
+function ProductFields({ formId, form, network, currencies, quantityLocked = false, quantityLabel = 'Кількість у магазині', showPurchase = true, vatPayer = false, variants = null, variantsOn = false }) {
   const rates = useRates()
   const {
     register,
@@ -139,7 +143,9 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         placeholder: 'Наприклад: Молоко 2,5% 900 г',
       })}
 
-      <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
+      {/* з варіантами артикул і код — у кожного варіанту свої (розділ «Варіанти») */}
+      {variantsOn && <p className="text-sm text-muted-foreground">Назва без ознак — до неї додасться «· Чорний · M». Артикул і код — у кожного варіанту свої.</p>}
+      <div hidden={variantsOn} className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
         {generated('sku', 'Артикул', 'code', 'Згенерувати артикул')}
         {text(
           'code',
@@ -150,7 +156,15 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
       </div>
       </FormSection>
 
-      <FormSection title="Ціни">
+      {/* «Варіанти» (колір, розмір…) — свій стан у вікні; у товару з приходу розділу немає */}
+      {variants && (
+        <section aria-label="Варіанти" className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">Варіанти</h3>
+          {variants}
+        </section>
+      )}
+
+      <FormSection title={variantsOn ? 'Ціни — для варіантів без своїх' : 'Ціни'}>
       {/* Ціни — закупівля і продаж в один ряд (з sm); на телефоні — одна під одною */}
       <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
         {/* ціна закупівлі — лише з правилом «Бачити ціну закупівлі» */}
@@ -219,8 +233,9 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
       <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
       <FormField
         id={`${formId}-quantity`}
-        label={quantityLabel}
-        optional
+        label={variantsOn ? 'Одиниця виміру' : quantityLabel}
+        optional={!variantsOn}
+        description={variantsOn ? 'Кількість — у кожного варіанту (розділ «Варіанти»)' : undefined}
         error={errors.quantity?.message ?? errors.unit?.message}
       >
         {(fieldProps) => (
@@ -230,8 +245,8 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
               {...register('quantity')}
               inputMode="decimal"
               autoComplete="off"
-              placeholder="0"
-              disabled={quantityLocked}
+              placeholder={variantsOn ? '—' : '0'}
+              disabled={quantityLocked || variantsOn}
             />
             <EmbeddedSelect
               control={control}
@@ -253,7 +268,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
       </div>
       </FormSection>
 
-      <FormSection title="Фото">
+      <FormSection title={variantsOn ? 'Спільні фото — для варіантів без своїх' : 'Фото'}>
       <FormField
         id={`${formId}-photos`}
         label="Фото"
@@ -466,140 +481,6 @@ function PriceField({ formId, form, name, currencyField, label, currencies, rate
   )
 }
 
-/**
- * Фото товару: плитки-квадрати 3 в ряд (з sm — 4), між ними 8px (gap-2).
- * На плитці: «×» (прибрати) і «★» (зробити головним; у головного — зафарбована й не
- * натискається) — кнопки 40px, від краю 4px.
- * Остання плитка — «Додати фото» (кілька файлів за раз).
- */
-function ProductPhotos({ fieldProps, value = [], onChange, main = 0, onMain }) {
-  const inputRef = useRef(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const left = MAX_PRODUCT_PHOTOS - value.length
-
-  const onFiles = async (event) => {
-    const files = Array.from(event.target.files ?? [])
-    event.target.value = '' // можна вибрати ті самі файли ще раз
-    if (files.length === 0) return
-    setError('')
-    setBusy(true)
-    const added = []
-    const problems = []
-    for (const file of files.slice(0, left)) {
-      try {
-        added.push(await fileToProductPhoto(file))
-      } catch (err) {
-        problems.push(
-          err instanceof ImageError ? err.message : `«${file.name}»: не вдалося прочитати файл.`,
-        )
-      }
-    }
-    if (files.length > left) {
-      problems.push(`Можна додати ще лише ${left} фото — решту пропущено.`)
-    }
-    onChange([...value, ...added])
-    setError(problems.join(' '))
-    setBusy(false)
-  }
-
-  // Порядок фото не змінюється: головне — лише позначка (номер), а не перше місце
-  const remove = (index) => {
-    onChange(value.filter((_, i) => i !== index))
-    if (index === main) onMain(0)
-    else if (index < main) onMain(main - 1)
-  }
-  const makeMain = (index) => onMain(index)
-
-  return (
-    <div className="flex flex-col gap-2">
-      <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-        {value.map((src, index) => (
-          <li
-            key={`${index}-${src.length}`}
-            className="relative aspect-square overflow-hidden rounded-md bg-white shadow-(--lift)"
-          >
-            <ProductPhoto
-              src={src}
-              alt={index === main ? 'Головне фото товару' : `Фото товару ${index + 1}`}
-              className="size-full object-cover"
-            />
-            {/* ★ «Зробити головним»: у головного фото зірка зафарбована і не натискається */}
-            <Hint label={index === main ? 'Головне фото' : 'Зробити головним'}>
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon"
-              className={
-                index === main
-                  ? 'pointer-events-none absolute bottom-1 left-1 bg-background/85'
-                  : 'absolute bottom-1 left-1 bg-background/85 hover:bg-background'
-              }
-              aria-label={index === main ? 'Головне фото' : `Зробити фото ${index + 1} головним`}
-              aria-disabled={index === main ? true : undefined}
-              tabIndex={index === main ? -1 : undefined}
-              onClick={index === main ? undefined : () => makeMain(index)}
-            >
-              <Star
-                aria-hidden="true"
-                className={index === main ? 'fill-amber-400 text-amber-400' : undefined}
-              />
-            </Button>
-            </Hint>
-            <Hint label="Прибрати фото">
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon"
-              className="absolute top-1 right-1 bg-background/85 hover:bg-background hover:text-destructive"
-              aria-label={`Прибрати фото ${index + 1}`}
-              onClick={() => remove(index)}
-            >
-              <X aria-hidden="true" />
-            </Button>
-            </Hint>
-          </li>
-        ))}
-        {left > 0 && (
-          <li>
-            <button
-              type="button"
-              {...fieldProps}
-              disabled={busy}
-              onClick={() => inputRef.current?.click()}
-              className="flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-md bg-(--btn-bg) shadow-(--lift) p-2 text-center text-sm text-muted-foreground transition-colors outline-none hover:bg-(--btn-bg-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-            >
-              {busy ? (
-                <Loader2 className="size-5 animate-spin" aria-hidden="true" />
-              ) : (
-                <ImagePlus className="size-5" aria-hidden="true" />
-              )}
-              {busy ? 'Обробляємо…' : 'Додати фото'}
-            </button>
-          </li>
-        )}
-      </ul>
-
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-
-      <input
-        ref={inputRef}
-        type="file"
-        multiple
-        accept="image/jpeg,image/png,image/webp,image/gif"
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={onFiles}
-      />
-    </div>
-  )
-}
-
 /* ---------- одне вікно: «Новий товар» і редагування товару ---------- */
 
 /**
@@ -629,13 +510,23 @@ export function ProductDialog({
   // видалення), заголовок і поля не змінюються
   const [shown, setShown] = useState(product ?? null)
   const [wasOpen, setWasOpen] = useState(open)
+  const currencies = network.currencies ?? []
+  // розділ «Варіанти» — свій стан (не у формі): ознаки й рядки варіантів (components/products/product-variants.jsx)
+  const [variants, setVariantsState] = useState(emptyVariants)
+  const [variantsDirty, setVariantsDirty] = useState(false)
+  const setVariants = (next) => {
+    setVariantsState(next)
+    setVariantsDirty(true)
+  }
   if (open !== wasOpen) {
     setWasOpen(open)
-    if (open) setShown(product ?? null)
+    if (open) {
+      setShown(product ?? null)
+      setVariantsState(product ? variantsOf(product, getProductsSnapshot(), store.id, currencies) : emptyVariants())
+      setVariantsDirty(false)
+    }
   }
   const isNew = !shown
-
-  const currencies = network.currencies ?? []
   const printSettings = usePrinterSettings()
   const formId = `product-${store.id}`
   const form = useProductForm(EMPTY_PRODUCT, currencies)
@@ -650,7 +541,13 @@ export function ProductDialog({
   const openedId = open ? (product?.id ?? 'new') : null
   useEffect(() => {
     if (!openedId) return
-    reset(product ? productToForm(product, currencies, store.id) : { ...EMPTY_PRODUCT, ...initialValues })
+    // варіант — у полі «Назва» назва без ознак («Футболка базова»), у «Фото» — спільні фото (не свої фото варіанту)
+    const shared = product?.variant ? sharedPhotosOf(product, getProductsSnapshot()) : null
+    reset(
+      product
+        ? { ...productToForm(product, currencies, store.id), ...(product.variant?.base ? { name: product.variant.base } : {}), ...(shared ?? {}) }
+        : { ...EMPTY_PRODUCT, ...initialValues }
+    )
     // лише в момент відкриття, щоб зміни інших товарів не скидали введене
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openedId, reset])
@@ -659,9 +556,84 @@ export function ProductDialog({
   // кількість у редагуванні змінює лише той, хто може провести інвентаризацію в цій точці
   const canCorrect = can(network, store.id, 'inventory') && can(network, store.id, 'stockPost')
 
+  const canDelete = can(network, store.id, 'productsDelete')
+
+  /**
+   * Зберегти товар із варіантами: кожен варіант — окремий товар (lib/products saveVariantGroup, одним записом).
+   * Спершу перевірка рядків (числа, однакові артикули / коди між варіантами) — помилка в розділі «Варіанти».
+   * → перший створений / змінений товар або undefined (помилка показана).
+   */
+  const saveVariants = async (values) => {
+    const all = variantRows(variants, shown, store.id, currencies)
+    const list = all.filter((x) => isKept(x.row))
+    const fail = (message) => setVariantsState((v) => ({ ...v, error: message }))
+    if (!list.length) return fail('Додайте значення ознак — потрібен хоча б один варіант')
+    const seen = new Map()
+    const money = /^\d{1,12}([.,]\d{1,8})?$/
+    for (const { key, row } of list) {
+      if (row.price && !money.test(row.price)) return fail(`Варіант «${key}»: ціна — число, наприклад 125,50`)
+      if (row.purchase && !money.test(row.purchase)) return fail(`Варіант «${key}»: закупівля — число, наприклад 80,00`)
+      if (row.qty && !/^\d{1,9}([.,]\d{1,3})?$/.test(row.qty)) return fail(`Варіант «${key}»: кількість — число, наприклад 2`)
+      for (const value of [row.sku, row.code].map((v) => String(v ?? '').trim()).filter(Boolean)) {
+        const k = value.toLocaleLowerCase('uk')
+        if (seen.has(k)) return fail(`Варіанти «${seen.get(k)}» і «${key}» мають однаковий артикул чи код «${value}»`)
+        seen.set(k, key)
+      }
+    }
+    const { quantity: _q, discountMode: _m, discountValue: _v, sku: _s, code: _c, purchasePrice, purchaseCurrency, salePrice, saleCurrency, ...rest } = values
+    // ознаки зі значеннями — у заданому порядку (для показу варіантів на касі, в таблиці й обліку)
+    const attributes = variants.attributes
+      .map((a) => ({ name: a.name.trim(), values: a.values.filter((v) => list.some((x) => x.options.some((o) => o.name === a.name.trim() && o.value === v))) }))
+      .filter((a) => a.name && a.values.length)
+    const shared = { ...rest, discount: formToRule(values), attributes }
+    const removeIds = all.filter((x) => x.row.id && x.row.remove).map((x) => x.row.id)
+    const { created, updated } = await saveVariantGroup(network.id, store.id, {
+      groupId: shown?.variant?.groupId ?? newId(),
+      shared,
+      removeIds,
+      items: list.map(({ options, row }) => ({
+        id: row.id,
+        options,
+        sku: row.sku ?? '',
+        code: row.code ?? '',
+        salePrice: row.price || salePrice,
+        saleCurrency: row.saleCurrency || saleCurrency,
+        // без правила «Бачити ціну закупівлі» — ціна закупівлі кожного варіанту лишається як була
+        ...(showPurchase ? { purchasePrice: row.purchase || purchasePrice, purchaseCurrency: row.purchaseCurrency || purchaseCurrency } : {}),
+        photos: row.photos,
+        mainPhoto: row.mainPhoto ?? 0,
+        quantity: row.id ? '' : row.qty,
+      })),
+    })
+    // нові — початковий залишок проведеним приходом; наявні — змінена кількість — інвентаризацією (як у звичайного товару)
+    for (const p of created) recordOpeningStock(network.id, store.id, p, stockAt(p, store.id))
+    if (canCorrect) {
+      for (const { row } of list) {
+        if (!row.id) continue
+        const p = updated.find((u) => u.id === row.id)
+        const qty = Number(String(row.qty ?? '').replace(',', '.')) || 0
+        if (p && qty !== stockAt(p, store.id)) correctStock(network.id, store.id, p.id, qty)
+      }
+    }
+    return created[0] ?? updated[0]
+  }
+
   const onSubmit = async (values) => {
     let saved
     let quantity = 0
+    if (variants.on && !toDocument) {
+      try {
+        saved = await saveVariants(values)
+      } catch (error) {
+        setVariantsState((v) => ({ ...v, error: error?.message || 'Не вдалося зберегти варіанти. Спробуйте ще раз.' }))
+        return
+      }
+      if (!saved) return
+      close()
+      onSaved?.(saved, { quantity: 0 })
+      if (getPrinterSettings().labelOnSave) onPrintLabel?.(saved)
+      return
+    }
     try {
       if (shown) {
         // кількість — окремо: змінилася — проведена інвентаризація цього товару («Рух товару»)
@@ -700,7 +672,7 @@ export function ProductDialog({
 
   return (
     <Dialog open={open} onOpenChange={(value) => !isSubmitting && onOpenChange(value)}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className={variants.on && !toDocument ? 'sm:max-w-6xl' : 'sm:max-w-2xl'}>
         <DialogHeader>
           <DialogTitle>{isNew ? 'Створення товару' : 'Редагування товару'}</DialogTitle>
         </DialogHeader>
@@ -715,6 +687,23 @@ export function ProductDialog({
             showPurchase={showPurchase}
             quantityLabel={toDocument ? 'Кількість у приході' : undefined}
             vatPayer={isVatPayerNetwork(network)}
+            variantsOn={variants.on && !toDocument}
+            variants={
+              toDocument ? null : (
+                <VariantsPanel
+                  state={variants}
+                  onChange={setVariants}
+                  self={shown}
+                  storeId={store.id}
+                  defaults={form.getValues()}
+                  sharedPhoto={(form.getValues('photos') ?? [])[form.getValues('mainPhoto') ?? 0]}
+                  currencies={currencies}
+                  showPurchase={showPurchase}
+                  canQuantity={canCorrect}
+                  canDelete={canDelete}
+                />
+              )
+            }
           />
         </form>
 
@@ -737,7 +726,7 @@ export function ProductDialog({
             type="submit"
             form={formId}
             className="max-sm:flex-1"
-            disabled={isSubmitting || (!isNew && !isDirty)}
+            disabled={isSubmitting || (!isNew && !isDirty && !variantsDirty)}
           >
             {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
             {isSubmitting ? (isNew ? 'Додаємо…' : 'Зберігаємо…') : isNew ? 'Додати' : 'Зберегти'}

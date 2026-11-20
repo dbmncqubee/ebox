@@ -65,6 +65,8 @@ import { cn, round3 } from '@/lib/utils'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { DOC_ICONS } from '@/pages/stock-page'
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
+import { VariantQtyDialog } from '@/components/store/variant-qty-dialog'
+import { collapseVariants, variantGroups } from '@/lib/variants'
 import { ListBox } from '@/components/list-box'
 
 /** Головна дія документа словами (знахідний відмінок). */
@@ -111,6 +113,9 @@ export function StockDocPage({ kind = 'stores' }) {
 
   const trimmed = query.trim()
   const filtered = useMemo(() => products.filter((p) => matchesProduct(p, trimmed)), [products, trimmed])
+  // варіанти товару (lib/variants): у списку — одним рядком, кількість усіх варіантів — сіткою у вікні (VariantQtyDialog)
+  const vGroups = useMemo(() => variantGroups(products), [products])
+  const [qtyFor, setQtyFor] = useState(null)
 
   if (!network || !store) return <NotFound title={kind === 'stores' ? 'Магазин не знайдено' : 'Склад не знайдено'} />
   const transfer = doc?.type === 'transfer'
@@ -161,6 +166,19 @@ export function StockDocPage({ kind = 'stores' }) {
         ? doc.lines.map((l) => (l.productId === product.id ? { ...l, quantity: round3(l.quantity + step) } : l))
         : [...doc.lines, lineFromProduct(product, step)]
     )
+  }
+  /** Кількості варіантів із сітки: більше нуля — додати / змінити позицію, нуль — прибрати. */
+  const applyVariants = (map) => {
+    let lines = doc.lines
+    for (const [id, qty] of map) {
+      const existing = lines.find((l) => l.productId === id)
+      if (qty > 0) {
+        const product = byId.get(id)
+        if (existing) lines = lines.map((l) => (l.productId === id ? { ...l, quantity: qty } : l))
+        else if (product) lines = [...lines, lineFromProduct(product, qty)]
+      } else if (existing) lines = lines.filter((l) => l.productId !== id)
+    }
+    setLines(lines)
   }
   const setLine = (productId, patch) => setLines(doc.lines.map((l) => (l.productId === productId ? { ...l, ...patch } : l)))
   const removeLine = (productId) => setLines(doc.lines.filter((l) => l.productId !== productId))
@@ -392,7 +410,25 @@ export function StockDocPage({ kind = 'stores' }) {
         </Alert>
       )}
 
-      <PickTable products={filtered} total={products.length} store={store} doc={doc} receiving={receiving} onAdd={(p) => add(p)} />
+      {/* приймання переміщення — без сітки: кожен варіант рядком (приймають те, що надіслали) */}
+      <PickTable
+        products={receiving ? filtered : collapseVariants(filtered, vGroups, { single: Boolean(trimmed) })}
+        total={products.length}
+        store={store}
+        doc={doc}
+        receiving={receiving}
+        onAdd={(p) => add(p)}
+        onPickGroup={setQtyFor}
+      />
+      <VariantQtyDialog
+        group={qtyFor ? vGroups.get(qtyFor) : null}
+        open={Boolean(qtyFor && vGroups.get(qtyFor))}
+        onOpenChange={(open) => !open && setQtyFor(null)}
+        storeId={store.id}
+        current={new Map(doc.lines.map((l) => [l.productId, l.quantity]))}
+        label={inventory ? 'Пораховано' : 'Кількість'}
+        onApply={applyVariants}
+      />
 
       {!wide && (
         <>
@@ -793,7 +829,7 @@ function DocLine({ doc, line, product, store, mode, currencies, canSetPrice = fa
 }
 
 /** Товари мережі для документа: артикул, код, назва, тут, «у документі»; рядок — +1. */
-function PickTable({ products, total, store, doc, receiving = false, onAdd }) {
+function PickTable({ products, total, store, doc, receiving = false, onAdd, onPickGroup }) {
   // стовпці, де в жодного товару немає значення, не показуємо (як у «Касі» й «Товарах»)
   const hasSku = total === 0 || products.some((p) => p.sku)
   const hasCode = total === 0 || products.some((p) => p.code)
@@ -814,7 +850,49 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd }) {
           {products.length === 0 ? (
             <EmptyTableRow colSpan={3 + (hasSku ? 1 : 0) + (hasCode ? 1 : 0)} icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'} />
           ) : (
-            products.map((product) => {
+            products.map((item) => {
+              if (item.group) {
+                const { group } = item
+                const unit = UNITS[group.variants[0]?.unit]?.short ?? ''
+                const here = group.variants.reduce((acc, p) => acc + stockAt(p, store.id), 0)
+                const inThis = group.variants.filter((p) => inDoc.has(p.id))
+                const count = inThis.reduce((acc, p) => acc + (inDoc.get(p.id) || 0), 0)
+                const open = () => onPickGroup(group.groupId)
+                return (
+                  <TableRow
+                    key={`g-${group.groupId}`}
+                    tabIndex={0}
+                    aria-haspopup="dialog"
+                    aria-label={`«${group.base}» — кількість варіантів`}
+                    onClick={open}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        open()
+                      }
+                    }}
+                    className="cursor-pointer outline-none focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                  >
+                    <TableCell className="min-w-48 whitespace-normal">
+                      <span className="flex flex-col gap-0.5">
+                        <span className="font-medium">{group.base}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {group.variants.length} варіантів · {group.attributes.map((a) => a.name).join(', ')}
+                        </span>
+                      </span>
+                    </TableCell>
+                    {hasSku && <TableCell className="text-muted-foreground">—</TableCell>}
+                    {hasCode && <TableCell className="text-muted-foreground">—</TableCell>}
+                    <TableCell className="text-right tabular-nums">
+                      {amount.format(here)} {unit}
+                    </TableCell>
+                    <TableCell className={cn('text-right tabular-nums', !inThis.length && 'text-muted-foreground')}>
+                      {inThis.length ? `${amount.format(count)} ${unit}` : '—'}
+                    </TableCell>
+                  </TableRow>
+                )
+              }
+              const product = item
               const unit = UNITS[product.unit]?.short ?? ''
               const count = inDoc.get(product.id)
               return (

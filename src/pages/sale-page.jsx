@@ -82,6 +82,8 @@ import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { Pill, PillRow } from '@/components/pill'
+import { VariantPicker } from '@/components/store/variant-picker'
+import { collapseVariants, range, variantGroups } from '@/lib/variants'
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
@@ -148,6 +150,11 @@ export function SalePage() {
     const ids = activeGroup ? withDescendants(groupList, activeGroup) : null
     return products.filter((p) => (!ids || ids.has(p.groupId)) && matchesProduct(p, trimmed))
   }, [products, trimmed, groupList, activeGroup])
+  // варіанти товару (lib/variants): у списку — одним рядком / плиткою, вибір — у вікні (VariantPicker);
+  // пошук знайшов лише один варіант товару (напр. за артикулом) — він сам, додається одразу
+  const vGroups = useMemo(() => variantGroups(products), [products])
+  const items = useMemo(() => collapseVariants(filtered, vGroups, { single: Boolean(trimmed) }), [filtered, vGroups, trimmed])
+  const [pickerFor, setPickerFor] = useState(null)
 
   const cash = useCashStatus(network?.id, store?.id, shifts)
   const serverOnline = useServerOnline(cash)
@@ -238,6 +245,18 @@ export function SalePage() {
       prev.some((l) => l.productId === productId)
         ? prev.map((l) => (l.productId === productId ? { ...l, quantity: l.quantity + 1 } : l))
         : [...prev, { productId, quantity: 1 }]
+    )
+  }
+  // кілька штук одразу (вікно вибору варіанту) — не більше, ніж є тут понад кошик
+  const addMany = (productId, quantity) => {
+    if (!selling) return
+    const room = available(productId) - (cartQty.get(productId) ?? 0)
+    const n = Math.min(quantity, room)
+    if (n <= 0) return
+    setCart((prev) =>
+      prev.some((l) => l.productId === productId)
+        ? prev.map((l) => (l.productId === productId ? { ...l, quantity: l.quantity + n } : l))
+        : [...prev, { productId, quantity: n }]
     )
   }
   const setQuantity = (productId, quantity) =>
@@ -367,11 +386,12 @@ export function SalePage() {
         {trimmed || activeGroup ? `Знайдено: ${filtered.length} з ${products.length}` : ''}
       </p>
       {!wide && (
-        <SaleTiles products={filtered} total={products.length} store={store} priceUah={priceUah} inCart={inCart} onAdd={add} canAdd={selling} emptyAction={emptyAction} />
+        <SaleTiles products={items} total={products.length} store={store} priceUah={priceUah} inCart={inCart} onAdd={add} onPick={setPickerFor} canAdd={selling} emptyAction={emptyAction} />
       )}
       {wide && (
         <SaleList
-          products={filtered}
+          products={items}
+          onPick={setPickerFor}
           total={products.length}
           store={store}
           currencies={currencies}
@@ -454,6 +474,16 @@ export function SalePage() {
       }
     >
       {productsArea}
+      <VariantPicker
+        group={pickerFor ? vGroups.get(pickerFor) : null}
+        open={Boolean(pickerFor && vGroups.get(pickerFor))}
+        onOpenChange={(open) => !open && setPickerFor(null)}
+        storeId={store.id}
+        priceUah={priceUah}
+        inCart={inCart}
+        canAdd={selling}
+        onAdd={addMany}
+      />
       <ConfirmDialog
         open={clearing}
         onOpenChange={setClearing}
@@ -582,7 +612,7 @@ function GroupPills({ groups, products, value, onChange }) {
  * (уже в кошику — зелений кружок із кількістю). Рядок увесь натискається (миша, Enter, пробіл) — додає товар у кошик;
  * немає залишку чи зміну не відкрито — рядок недоступний, без наведення.
  */
-function SaleList({ products, total, store, currencies, priceUah, inCart, onAdd, canAdd = true, emptyAction, showSku = true, showCode = true }) {
+function SaleList({ products, total, store, currencies, priceUah, inCart, onAdd, onPick, canAdd = true, emptyAction, showSku = true, showCode = true }) {
   const cols = 5 + (showSku ? 1 : 0) + (showCode ? 1 : 0) + (canAdd ? 1 : 0) - 2
   return (
     <div className={TABLE_FRAME}>
@@ -604,7 +634,9 @@ function SaleList({ products, total, store, currencies, priceUah, inCart, onAdd,
               {total === 0 && emptyAction}
             </EmptyTableRow>
           ) : (
-            products.map((product) => {
+            products.map((item) => {
+              if (item.group) return <VariantGroupRow key={`g-${item.group.groupId}`} group={item.group} store={store} priceUah={priceUah} inCart={inCart} canAdd={canAdd} onPick={onPick} showSku={showSku} showCode={showCode} />
+              const product = item
               const uah = priceUah(product)
               const foreign = product.saleCurrency && product.saleCurrency !== BASE_CURRENCY
               const here = stockAt(product, store.id)
@@ -689,7 +721,7 @@ function SaleList({ products, total, store, currencies, priceUah, inCart, onAdd,
  * назва → артикул і залишок; праворуч ціна і «+» (уже в кошику — зелений кружок із кількістю).
  * Плитка від 72px — уся натискається (додає товар у кошик).
  */
-function SaleTiles({ products, total, store, priceUah, inCart, onAdd, canAdd = true, emptyAction }) {
+function SaleTiles({ products, total, store, priceUah, inCart, onAdd, onPick, canAdd = true, emptyAction }) {
   if (products.length === 0) {
     return (
       <EmptyState icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'}>
@@ -699,7 +731,9 @@ function SaleTiles({ products, total, store, priceUah, inCart, onAdd, canAdd = t
   }
   return (
     <ul aria-label="Товари" className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
-      {products.map((product) => {
+      {products.map((item) => {
+        if (item.group) return <VariantGroupTile key={`g-${item.group.groupId}`} group={item.group} store={store} priceUah={priceUah} inCart={inCart} canAdd={canAdd} onPick={onPick} />
+        const product = item
         const uah = priceUah(product)
         const here = stockAt(product, store.id)
         const taken = inCart(product.id)
@@ -738,6 +772,107 @@ function SaleTiles({ products, total, store, priceUah, inCart, onAdd, canAdd = t
         )
       })}
     </ul>
+  )
+}
+
+/** Товар із варіантами на касі: ціни «від–до» (у гривнях), залишок і скільки в кошику — разом по всіх варіантах. */
+function variantSummary(group, store, priceUah, inCart) {
+  const all = group.variants
+  const prices = range(all.map((p) => priceUah(p)).filter((n) => n != null))
+  const here = all.reduce((acc, p) => acc + stockAt(p, store.id), 0)
+  const taken = all.reduce((acc, p) => acc + inCart(p.id), 0)
+  const price = !prices ? '—' : prices.min === prices.max ? formatUah(prices.min) : `${formatUah(prices.min)} – ${formatUah(prices.max)}`
+  const photoOf = all.find((p) => p.photos?.length)
+  const photo = photoOf ? (photoOf.photos[photoOf.mainPhoto ?? 0] ?? photoOf.photos[0]) : null
+  return { all, price, here, taken, photo, unit: UNITS[all[0]?.unit]?.short ?? '' }
+}
+
+/** Рядок товару з варіантами (ПК): натиснули — вікно вибору варіанту (VariantPicker). */
+function VariantGroupRow({ group, store, priceUah, inCart, canAdd, onPick, showSku, showCode }) {
+  const { all, price, here, taken, photo, unit } = variantSummary(group, store, priceUah, inCart)
+  const open = () => onPick(group.groupId)
+  return (
+    <TableRow
+      tabIndex={0}
+      aria-haspopup="dialog"
+      aria-label={`«${group.base}» — вибрати варіант`}
+      onClick={open}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          open()
+        }
+      }}
+      className="group cursor-pointer outline-none focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
+      <TableCell className="w-14 py-2">
+        <span aria-hidden="true" className="mx-auto flex size-10 items-center justify-center overflow-hidden rounded-md bg-control text-nav font-semibold text-muted-foreground uppercase">
+          {photo ? <ProductPhoto src={photo} className="size-full object-cover" loading="lazy" fallback={group.base.trim().charAt(0)} /> : group.base.trim().charAt(0)}
+        </span>
+      </TableCell>
+      <TableCell className={cn('min-w-48 whitespace-normal', here === 0 && 'text-muted-foreground')}>
+        <span className="flex flex-col gap-0.5">
+          <span className="font-medium">{group.base}</span>
+          <span className="text-xs text-muted-foreground">
+            {all.length} варіантів · {group.attributes.map((a) => a.name).join(', ')}
+          </span>
+        </span>
+      </TableCell>
+      {showSku && <TableCell className="text-muted-foreground @max-[40rem]:hidden">—</TableCell>}
+      {showCode && <TableCell className="text-muted-foreground @max-[46rem]:hidden">—</TableCell>}
+      <TableCell className="text-right font-semibold tabular-nums">{price}</TableCell>
+      <TableCell className={cn('text-right tabular-nums', here === 0 && 'text-muted-foreground')}>
+        {amount.format(here)} {unit}
+      </TableCell>
+      {canAdd && (
+        <TableCell className="w-16">
+          <span
+            aria-hidden="true"
+            className={cn(
+              'mx-auto flex h-8 w-fit min-w-8 items-center justify-center rounded-full px-2 text-sm font-semibold tabular-nums',
+              taken > 0 ? 'bg-primary text-primary-foreground' : 'bg-control text-primary transition-[filter] group-hover:brightness-125 group-focus-visible:brightness-125'
+            )}
+          >
+            {taken > 0 ? amount.format(taken) : <Plus className="size-4" />}
+          </span>
+        </TableCell>
+      )}
+    </TableRow>
+  )
+}
+
+/** Плитка товару з варіантами (телефон, планшет): натиснули — вікно вибору варіанту. */
+function VariantGroupTile({ group, store, priceUah, inCart, canAdd, onPick }) {
+  const { all, price, here, taken, unit } = variantSummary(group, store, priceUah, inCart)
+  return (
+    <li>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={`«${group.base}» — вибрати варіант`}
+        onClick={() => onPick(group.groupId)}
+        className="group surface flex min-h-18 w-full items-center gap-2 rounded-2xl p-2 text-left outline-none transition-[filter] focus-visible:ring-2 focus-visible:ring-ring active:brightness-110"
+      >
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className={cn('truncate text-base font-medium', here === 0 && 'text-muted-foreground')}>{group.base}</span>
+          <span className="truncate text-small text-muted-foreground tabular-nums">
+            {all.length} варіантів · {amount.format(here)} {unit}
+          </span>
+        </span>
+        <span className="shrink-0 text-base font-semibold tabular-nums">{price}</span>
+        {canAdd && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              'flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full px-2 text-sm font-semibold tabular-nums',
+              taken > 0 ? 'bg-primary text-primary-foreground' : 'bg-control text-primary transition-[filter] group-hover:brightness-125 group-focus-visible:brightness-125'
+            )}
+          >
+            {taken > 0 ? amount.format(taken) : <Plus className="size-4" />}
+          </span>
+        )}
+      </button>
+    </li>
   )
 }
 

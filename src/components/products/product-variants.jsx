@@ -1,0 +1,645 @@
+import { Fragment, useState } from 'react'
+import { Check, ChevronDown, ChevronRight, ImagePlus, Minus, Pencil, Plus, Trash2, WandSparkles, X } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
+import { AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
+import { FormField } from '@/components/form-field'
+import { Block } from '@/components/list-box'
+import { Segmented } from '@/components/segmented'
+import { ProductPhoto } from '@/components/product-photo'
+import { ProductPhotos } from '@/components/products/product-photos-field'
+import { Hint } from '@/components/ui/tooltip'
+import { BASE_CURRENCY, currencyChoices, currencySymbol, decimalToField, parseDecimal, priceDecimals, kindOf } from '@/lib/currencies'
+import { generateSku, MAX_PRODUCT_PHOTOS, stockAt } from '@/lib/products'
+import { cn } from '@/lib/utils'
+
+/*
+ * Розділ «Варіанти» вікна товару (рішення власника 2026-11-20, макет 1А «список»): ознаки (до 3: Колір, Розмір…) →
+ * таблиця всіх поєднань, згрупована за першою ознакою (групи згортаються). У КОЖНОГО варіанту свої фото, артикул, код,
+ * ціна закупівлі й продажу (кожна у своїй валюті) і кількість; порожня ціна / валюта — з розділу «Ціни», немає своїх
+ * фото — спільні з розділу «Фото». Кожен варіант зберігається окремим товаром (lib/products saveVariantGroup).
+ * Стан розділу — не у формі (react-hook-form), а тут:
+ *   { on, attributes: [{ name, values }], rows: { [ключ]: рядок }, groupBy, collapsed: [значення], error }
+ *   рядок = { id?, sku, code, purchase, purchaseCurrency, price, saleCurrency, qty, photos (null — спільні), mainPhoto,
+ *            create (false — нове поєднання прибрали), remove (true — збережений варіант буде видалено) }
+ * ключ рядка — значення ознак через «·» («Чорний · M»).
+ */
+
+export const MAX_ATTRIBUTES = 3
+const SEP = ' · '
+
+export const emptyVariants = () => ({
+  on: false,
+  attributes: [
+    { name: 'Колір', values: [] },
+    { name: 'Розмір', values: [] },
+  ],
+  rows: {},
+  groupBy: 0,
+  collapsed: [],
+  error: '',
+})
+
+/** Усі поєднання значень ознак: [[{ name, value }, …], …] (ознака без назви чи значень — пропускається). */
+export function combos(attributes) {
+  const used = attributes.filter((a) => a.name.trim() && a.values.length)
+  if (!used.length) return []
+  return used.reduce(
+    (acc, a) => acc.flatMap((prefix) => a.values.map((value) => [...prefix, { name: a.name.trim(), value }])),
+    [[]]
+  )
+}
+export const keyOf = (options) => options.map((o) => o.value).join(SEP)
+
+const qtyText = (n) => (Number(n) ? String(n).replace('.', ',') : '')
+const priceText = (n, currencies, code) => (Number(n) ? decimalToField(n, priceDecimals(kindOf(currencies, code))) : '')
+
+/** Рядок варіанту з товару (збереженого варіанту або товару, який стає першим варіантом). */
+function rowOf(p, storeId, currencies) {
+  return {
+    id: p.id,
+    sku: p.sku ?? '',
+    code: p.code ?? '',
+    purchase: priceText(p.purchasePrice, currencies, p.purchaseCurrency),
+    purchaseCurrency: p.purchaseCurrency || BASE_CURRENCY,
+    price: priceText(p.salePrice, currencies, p.saleCurrency),
+    saleCurrency: p.saleCurrency || BASE_CURRENCY,
+    qty: qtyText(stockAt(p, storeId)),
+    photos: p.variant?.ownPhotos ? (p.photos ?? []) : null,
+    mainPhoto: p.mainPhoto ?? 0,
+  }
+}
+
+/** Стан розділу з уже збережених варіантів (сестри товару за variant.groupId): ознаки — у порядку першої появи. */
+export function variantsOf(product, products, storeId, currencies = []) {
+  const groupId = product?.variant?.groupId
+  if (!groupId) return emptyVariants()
+  const siblings = products.filter((p) => p.networkId === product.networkId && p.variant?.groupId === groupId)
+  // порядок ознак і значень — збережений (variant.attributes), інакше — як трапляються
+  const attributes = (product.variant.attributes ?? []).map((a) => ({ name: a.name, values: [...a.values] }))
+  const rows = {}
+  for (const p of siblings) {
+    for (const o of p.variant.options) {
+      let a = attributes.find((x) => x.name === o.name)
+      if (!a) attributes.push((a = { name: o.name, values: [] }))
+      if (!a.values.includes(o.value)) a.values.push(o.value)
+    }
+    rows[keyOf(p.variant.options)] = rowOf(p, storeId, currencies)
+  }
+  // поєднання, яких у товару немає (прибрали або видалили раніше), — «не створювати», а не знову як нові
+  for (const options of combos(attributes)) {
+    const key = keyOf(options)
+    if (!rows[key]) rows[key] = { sku: '', code: '', purchase: '', purchaseCurrency: '', price: '', saleCurrency: '', qty: '', photos: null, mainPhoto: 0, create: false }
+  }
+  return { ...emptyVariants(), on: true, attributes: attributes.length ? attributes : emptyVariants().attributes, rows }
+}
+
+/** Спільні фото товару з варіантами — у першого варіанту без своїх фото (немає такого — без спільних). */
+export function sharedPhotosOf(product, products) {
+  const groupId = product?.variant?.groupId
+  if (!groupId) return null
+  const plain = products.find((p) => p.networkId === product.networkId && p.variant?.groupId === groupId && !p.variant.ownPhotos)
+  return plain ? { photos: plain.photos ?? [], mainPhoto: plain.mainPhoto ?? 0 } : { photos: [], mainPhoto: 0 }
+}
+
+/**
+ * Рядки таблиці: [{ options, key, row }]. self — товар, який редагуємо, але він ще не варіант: він стає ПЕРШИМ
+ * варіантом (його id, артикул, ціни й кількість), щоб увімкнення варіантів не створювало дубль.
+ */
+export function variantRows(state, self, storeId, currencies = []) {
+  const list = combos(state.attributes).map((options) => ({ options, key: keyOf(options), row: state.rows[keyOf(options)] }))
+  const taken = list.some((x) => x.row?.id)
+  return list.map((x, index) => {
+    if (x.row) return x
+    if (self && !self.variant && !taken && index === 0) return { ...x, row: rowOf(self, storeId, currencies) }
+    return { ...x, row: { sku: '', code: '', purchase: '', purchaseCurrency: '', price: '', saleCurrency: '', qty: '', photos: null, mainPhoto: 0, create: true } }
+  })
+}
+
+/** Рядок піде в збереження: новий і не прибраний, або збережений і не позначений на видалення. */
+export const isKept = (row) => (row.id ? !row.remove : row.create !== false)
+
+/** Галочка як у таблиці «Товари» (16px, зелена з білою галочкою; «частково» — рисочка), ціль — 40px. */
+function Checkbox({ checked, indeterminate = false, onChange, label }) {
+  return (
+    <label className="relative flex size-10 cursor-pointer items-center justify-center rounded-md">
+      <input
+        type="checkbox"
+        aria-label={label}
+        checked={checked}
+        ref={(el) => {
+          if (el) el.indeterminate = indeterminate
+        }}
+        onChange={(e) => onChange(e.target.checked)}
+        className="peer size-4 cursor-pointer appearance-none rounded-[0.3125rem] bg-(--field-bg) shadow-(--lift) outline-none transition-colors hover:not-checked:not-indeterminate:bg-(--btn-bg-hover) checked:bg-primary indeterminate:bg-primary focus-visible:ring-2 focus-visible:ring-ring"
+      />
+      <Check className="pointer-events-none absolute hidden size-3 stroke-[3] text-primary-foreground peer-checked:block" aria-hidden="true" />
+      <Minus className="pointer-events-none absolute hidden size-3 stroke-[3] text-primary-foreground peer-indeterminate:block" aria-hidden="true" />
+    </label>
+  )
+}
+
+/** Значення ознаки: «пігулки» з × і поле «Додати…» (Enter / кома / вихід із поля — додає). */
+function AttributeValues({ attribute, onChange }) {
+  const [draft, setDraft] = useState('')
+  const add = () => {
+    const values = draft
+      .split(',')
+      .map((v) => v.trim())
+      .filter((v) => v && !attribute.values.includes(v))
+    if (values.length) onChange({ ...attribute, values: [...attribute.values, ...values] })
+    setDraft('')
+  }
+  return (
+    <div className="flex min-h-10 min-w-0 flex-1 flex-wrap items-center gap-1 rounded-lg bg-(--field-bg) p-1 shadow-(--lift)">
+      {attribute.values.map((value) => (
+        <span key={value} className="inline-flex h-8 items-center gap-1 rounded-full bg-(--btn-bg) pr-1 pl-3 text-sm font-medium shadow-(--lift)">
+          {value}
+          <Button
+            type="button"
+            variant="bare"
+            size="icon-sm"
+            className="size-6 text-muted-foreground hover:text-foreground"
+            aria-label={`Прибрати «${value}»`}
+            onClick={() => onChange({ ...attribute, values: attribute.values.filter((v) => v !== value) })}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </span>
+      ))}
+      <input
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ',') {
+            event.preventDefault()
+            add()
+          }
+        }}
+        onBlur={add}
+        placeholder={attribute.values.length ? 'Ще…' : 'Значення через кому'}
+        aria-label={`Нове значення «${attribute.name || 'ознаки'}»`}
+        className="h-8 min-w-32 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
+      />
+    </div>
+  )
+}
+
+/** Ціна + валюта в одному полі (валюта вбудована справа; одна гривня — знак «₴»). */
+function PriceInput({ label, value, currency, placeholder, onValue, onCurrency, currencies, className }) {
+  const choices = currencyChoices(currencies)
+  return (
+    <AddonField className={cn('w-36', className)}>
+      <AddonInput aria-label={label} value={value} inputMode="decimal" autoComplete="off" placeholder={placeholder} onChange={(e) => onValue(e.target.value)} className="text-right" />
+      {choices.length > 1 ? (
+        <AddonSelect
+          value={currency}
+          onValueChange={onCurrency}
+          label={`Валюта: ${label}`}
+          mono
+          options={choices.map((c) => ({ value: c.code, label: c.code, symbol: currencySymbol(c.code, c.kind) }))}
+        />
+      ) : (
+        <AddonText>₴</AddonText>
+      )}
+    </AddonField>
+  )
+}
+
+/** Вікно «Фото варіанту»: свої фото (до 8) або «Як у товару» — спільні з розділу «Фото». */
+function VariantPhotosDialog({ open, onOpenChange, title, row, onChange }) {
+  const own = row?.photos != null
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Фото варіанту «{title}»</DialogTitle>
+        </DialogHeader>
+        <Block as="div">
+          <label className="flex min-h-10 cursor-pointer items-center gap-2">
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-sm font-medium">Свої фото</span>
+              <span className="text-xs text-muted-foreground">Вимкнено — спільні фото товару (розділ «Фото»)</span>
+            </span>
+            <Switch checked={own} onCheckedChange={(on) => onChange(on ? { photos: [], mainPhoto: 0 } : { photos: null, mainPhoto: 0 })} aria-label="Свої фото варіанту" />
+          </label>
+          {own && (
+            <ProductPhotos
+              fieldProps={{ 'aria-label': `Додати фото варіанту «${title}»` }}
+              value={row.photos}
+              onChange={(photos) => onChange({ photos })}
+              main={row.mainPhoto ?? 0}
+              onMain={(mainPhoto) => onChange({ mainPhoto })}
+            />
+          )}
+          {own && <p className="text-xs text-muted-foreground">До {MAX_PRODUCT_PHOTOS} фото: JPG, PNG, WebP або GIF, до 10 МБ</p>}
+        </Block>
+        <DialogFooter>
+          <Button type="button" onClick={() => onOpenChange(false)}>
+            Готово
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Вікно «Змінити вибрані»: ціна продажу й закупівлі (з валютою) — одразу для всіх вибраних варіантів. */
+function BulkDialog({ open, onOpenChange, count, currencies, showPurchase, defaults, onApply }) {
+  const [price, setPrice] = useState('')
+  const [saleCurrency, setSaleCurrency] = useState(defaults.saleCurrency || BASE_CURRENCY)
+  const [purchase, setPurchase] = useState('')
+  const [purchaseCurrency, setPurchaseCurrency] = useState(defaults.purchaseCurrency || BASE_CURRENCY)
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) {
+          setPrice('')
+          setPurchase('')
+        }
+        onOpenChange(next)
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Змінити вибрані · {count}</DialogTitle>
+        </DialogHeader>
+        <Block as="div">
+          <FormField id="bulk-price" label="Ціна продажу" description="Порожньо — не змінювати">
+            {() => <PriceInput label="ціна продажу" value={price} currency={saleCurrency} placeholder="0,00" onValue={setPrice} onCurrency={setSaleCurrency} currencies={currencies} className="w-full" />}
+          </FormField>
+          {showPurchase && (
+            <FormField id="bulk-purchase" label="Ціна закупівлі" description="Порожньо — не змінювати">
+              {() => <PriceInput label="ціна закупівлі" value={purchase} currency={purchaseCurrency} placeholder="0,00" onValue={setPurchase} onCurrency={setPurchaseCurrency} currencies={currencies} className="w-full" />}
+            </FormField>
+          )}
+        </Block>
+        <DialogFooter>
+          <Button
+            type="button"
+            disabled={!price.trim() && !purchase.trim()}
+            onClick={() => {
+              const patch = {}
+              if (price.trim()) Object.assign(patch, { price: price.trim(), saleCurrency })
+              if (purchase.trim()) Object.assign(patch, { purchase: purchase.trim(), purchaseCurrency })
+              onApply(patch)
+              onOpenChange(false)
+            }}
+          >
+            Застосувати
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * Розділ «Варіанти»: «Товар має варіанти» (перемикач) → «Ознаки» (назва → значення «пігулками»; до 3) →
+ * «Варіанти · N»: «Групувати» (перша / друга ознака / без груп) · «Згенерувати артикули» · «Змінити вибрані» →
+ * таблиця: ☐ · фото · варіант · артикул · код · закупівля · ціна · кількість · ×. Прибрані поєднання — рядком під таблицею
+ * («повернути»). locked — варіанти вже збережені: вимкнути режим не можна (прибрати варіант — × у рядку).
+ */
+export function VariantsPanel({ state, onChange, self, storeId, defaults, sharedPhoto, currencies = [], showPurchase = true, canQuantity = true, canDelete = true }) {
+  const set = (patch) => onChange({ ...state, ...patch, error: '' })
+  const [checked, setChecked] = useState(() => new Set())
+  const [photosFor, setPhotosFor] = useState(null)
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const locked = Boolean(self?.variant)
+  const rows = variantRows(state, self, storeId, currencies)
+  const kept = rows.filter((r) => isKept(r.row))
+  const dropped = rows.filter((r) => !isKept(r.row))
+  const setRows = (keys, patch) => {
+    const next = { ...state.rows }
+    for (const key of keys) next[key] = { ...(rows.find((r) => r.key === key)?.row ?? {}), ...patch }
+    set({ rows: next })
+  }
+  const setAttribute = (index, next) => set({ attributes: state.attributes.map((a, i) => (i === index ? next : a)) })
+  const generate = () => {
+    const taken = rows.flatMap((r) => [r.row.sku, r.row.code])
+    const next = { ...state.rows }
+    for (const r of kept) {
+      if (r.row.sku) continue
+      const sku = generateSku(taken)
+      taken.push(sku)
+      next[r.key] = { ...r.row, sku }
+    }
+    set({ rows: next })
+  }
+  const used = state.attributes.filter((a) => a.name.trim() && a.values.length)
+  const groupBy = used.length > 1 && state.groupBy >= 0 && state.groupBy < used.length ? state.groupBy : -1
+  const groups =
+    groupBy < 0
+      ? [{ value: null, items: kept }]
+      : used[groupBy].values.map((value) => ({ value, items: kept.filter((r) => r.options[groupBy]?.value === value) })).filter((g) => g.items.length)
+  const isCollapsed = (value) => value != null && state.collapsed.includes(value)
+  const toggleGroup = (value) => set({ collapsed: isCollapsed(value) ? state.collapsed.filter((v) => v !== value) : [...state.collapsed, value] })
+  const check = (keys, on) =>
+    setChecked((cur) => {
+      const next = new Set(cur)
+      for (const k of keys) {
+        if (on) next.add(k)
+        else next.delete(k)
+      }
+      return next
+    })
+  const checkedKeys = kept.filter((r) => checked.has(r.key)).map((r) => r.key)
+  const photoRow = photosFor ? rows.find((r) => r.key === photosFor) : null
+  const num = (text) => parseDecimal(text)
+  const priceRange = (items) => {
+    const list = items
+      .map((r) => String(r.row.price || defaults.salePrice || '').trim())
+      .filter(Boolean)
+      .map(num)
+      .filter(Number.isFinite)
+    if (!list.length) return '—'
+    const min = Math.min(...list)
+    const max = Math.max(...list)
+    const fmt = (n) => decimalToField(n, 2)
+    return min === max ? fmt(min) : `${fmt(min)}–${fmt(max)}`
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Block as="div">
+        <label className="flex min-h-10 cursor-pointer items-center gap-2">
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="text-sm font-medium">Товар має варіанти</span>
+            <span className="text-xs text-muted-foreground">
+              Колір, розмір, об’єм — у кожного варіанту свої фото, артикул, код, ціни й залишок; у таблиці «Товари» — одним рядком, що розгортається
+            </span>
+          </span>
+          <Switch checked={state.on} disabled={locked} onCheckedChange={(on) => set({ on })} aria-label="Товар має варіанти" />
+        </label>
+      </Block>
+
+      {state.on && (
+        <>
+          <Block as="div">
+            <div className="flex items-center gap-2">
+              <h4 className="flex-1 text-sm font-medium">Ознаки</h4>
+              <span className="text-xs text-muted-foreground">до {MAX_ATTRIBUTES} · з них складаються всі варіанти</span>
+            </div>
+            {state.attributes.map((attribute, index) => (
+              <div key={index} className="flex flex-wrap items-start gap-2">
+                <Input
+                  value={attribute.name}
+                  onChange={(event) => setAttribute(index, { ...attribute, name: event.target.value })}
+                  placeholder="Назва ознаки"
+                  aria-label={`Назва ознаки ${index + 1}`}
+                  className="w-36"
+                />
+                <AttributeValues attribute={attribute} onChange={(next) => setAttribute(index, next)} />
+                {state.attributes.length > 1 && (
+                  <Hint label="Прибрати ознаку">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="icon"
+                      aria-label={`Прибрати ознаку «${attribute.name}»`}
+                      onClick={() => set({ attributes: state.attributes.filter((_, i) => i !== index) })}
+                    >
+                      <X aria-hidden="true" />
+                    </Button>
+                  </Hint>
+                )}
+              </div>
+            ))}
+            {state.attributes.length < MAX_ATTRIBUTES && (
+              <Button type="button" variant="secondary" className="self-start" onClick={() => set({ attributes: [...state.attributes, { name: '', values: [] }] })}>
+                <Plus aria-hidden="true" />
+                Ознака
+              </Button>
+            )}
+          </Block>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-sm font-medium">
+              Варіанти · {kept.length}
+              {dropped.length > 0 && <span className="font-normal text-muted-foreground"> з {rows.length}</span>}
+            </h4>
+            <span className="flex-1" />
+            {used.length > 1 && (
+              <Segmented
+                label="Групувати"
+                stretch={false}
+                value={groupBy}
+                onChange={(value) => set({ groupBy: value, collapsed: [] })}
+                options={[...used.map((a, i) => ({ value: i, label: a.name })), { value: -1, label: 'Без груп' }]}
+              />
+            )}
+            {kept.length > 0 && (
+              <Button type="button" variant="secondary" onClick={generate}>
+                <WandSparkles aria-hidden="true" />
+                Згенерувати артикули
+              </Button>
+            )}
+            {checkedKeys.length > 0 && (
+              <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setBulkOpen(true)}>
+                <Pencil aria-hidden="true" />
+                Змінити вибрані · {checkedKeys.length}
+              </Button>
+            )}
+          </div>
+
+          {rows.length === 0 ? (
+            <Block as="div">
+              <p className="text-sm text-muted-foreground">Додайте значення ознак — варіанти з’являться тут.</p>
+            </Block>
+          ) : (
+            <div className="surface overflow-x-auto rounded-2xl">
+              <table className="w-full border-collapse text-sm tabular-nums">
+                <thead>
+                  <tr className="text-muted-foreground">
+                    <th className="w-12 py-0 pr-0 pl-2">
+                      <Checkbox
+                        label="Вибрати всі варіанти"
+                        checked={kept.length > 0 && checkedKeys.length === kept.length}
+                        indeterminate={checkedKeys.length > 0 && checkedKeys.length < kept.length}
+                        onChange={(on) => check(kept.map((r) => r.key), on)}
+                      />
+                    </th>
+                    <th className="w-12 p-2"><span className="sr-only">Фото</span></th>
+                    <th className="p-2 text-left font-medium">Варіант</th>
+                    <th className="p-2 text-left font-medium">Артикул</th>
+                    <th className="p-2 text-left font-medium">Код</th>
+                    {showPurchase && <th className="p-2 text-right font-medium">Закупівля</th>}
+                    <th className="p-2 text-right font-medium">Ціна</th>
+                    <th className="p-2 text-right font-medium">Кількість</th>
+                    <th className="w-12 p-2"><span className="sr-only">Прибрати</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.map((g) => {
+                    const keys = g.items.map((r) => r.key)
+                    const on = keys.filter((k) => checked.has(k)).length
+                    const closed = isCollapsed(g.value)
+                    const qty = g.items.reduce((acc, r) => acc + (num(r.row.qty) || 0), 0)
+                    return (
+                      <Fragment key={g.value ?? '__all'}>
+                      {g.value != null && (
+                        <tr className="border-t border-border bg-(--btn-bg)">
+                          <td className="py-0 pr-0 pl-2">
+                            <Checkbox label={`Вибрати «${g.value}»`} checked={on === keys.length} indeterminate={on > 0 && on < keys.length} onChange={(v) => check(keys, v)} />
+                          </td>
+                          <td colSpan={4} className="p-1">
+                            <button
+                              type="button"
+                              aria-expanded={!closed}
+                              onClick={() => toggleGroup(g.value)}
+                              className="flex h-10 w-full items-center gap-2 rounded-md px-1 text-left font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              {closed ? <ChevronRight className="size-4" aria-hidden="true" /> : <ChevronDown className="size-4" aria-hidden="true" />}
+                              {g.value}
+                              <span className="font-normal text-muted-foreground">· {g.items.length}</span>
+                            </button>
+                          </td>
+                          {showPurchase && <td />}
+                          <td className="p-2 text-right font-semibold">{priceRange(g.items)}</td>
+                          <td className="p-2 text-right font-semibold">{qty ? String(qty).replace('.', ',') : '—'}</td>
+                          <td />
+                        </tr>
+                      )}
+                      {!closed &&
+                        g.items.map(({ key, row, options }) => {
+                            const label = groupBy < 0 ? key : options.filter((_, i) => i !== groupBy).map((o) => o.value).join(SEP) || key
+                            const photo = row.photos != null ? row.photos[row.mainPhoto ?? 0] : sharedPhoto
+                            return (
+                              <tr key={key} className="border-t border-border">
+                                <td className="py-0 pr-0 pl-2">
+                                  <Checkbox label={`Вибрати «${key}»`} checked={checked.has(key)} onChange={(v) => check([key], v)} />
+                                </td>
+                                <td className="p-1">
+                                  <Hint label={row.photos != null ? 'Свої фото варіанту' : 'Спільні фото — натисніть, щоб додати свої'}>
+                                    <button
+                                      type="button"
+                                      aria-haspopup="dialog"
+                                      aria-label={`Фото варіанту «${key}»`}
+                                      onClick={() => setPhotosFor(key)}
+                                      className={cn(
+                                        'flex size-10 items-center justify-center overflow-hidden rounded-md bg-(--btn-bg) text-muted-foreground shadow-(--lift) outline-none hover:bg-(--btn-bg-hover) focus-visible:ring-2 focus-visible:ring-ring',
+                                        row.photos == null && photo && 'opacity-60'
+                                      )}
+                                    >
+                                      {photo ? <ProductPhoto src={photo} className="size-full object-cover" /> : <ImagePlus className="size-4" aria-hidden="true" />}
+                                    </button>
+                                  </Hint>
+                                </td>
+                                <td className={cn('p-2 text-left font-medium whitespace-nowrap', groupBy >= 0 && 'pl-6')}>{label}</td>
+                                <td className="p-1">
+                                  <Input aria-label={`Артикул «${key}»`} value={row.sku} maxLength={50} spellCheck={false} onChange={(e) => setRows([key], { sku: e.target.value })} className="w-40 font-mono" />
+                                </td>
+                                <td className="p-1">
+                                  <Input aria-label={`Код «${key}»`} value={row.code} maxLength={50} spellCheck={false} inputMode="numeric" onChange={(e) => setRows([key], { code: e.target.value })} className="w-28 font-mono" />
+                                </td>
+                                {showPurchase && (
+                                  <td className="p-1">
+                                    <PriceInput
+                                      label={`закупівля «${key}»`}
+                                      value={row.purchase}
+                                      currency={row.purchaseCurrency || defaults.purchaseCurrency || BASE_CURRENCY}
+                                      placeholder={defaults.purchasePrice || '0,00'}
+                                      onValue={(purchase) => setRows([key], { purchase })}
+                                      onCurrency={(purchaseCurrency) => setRows([key], { purchaseCurrency })}
+                                      currencies={currencies}
+                                      className="ml-auto"
+                                    />
+                                  </td>
+                                )}
+                                <td className="p-1">
+                                  <PriceInput
+                                    label={`ціна «${key}»`}
+                                    value={row.price}
+                                    currency={row.saleCurrency || defaults.saleCurrency || BASE_CURRENCY}
+                                    placeholder={defaults.salePrice || '0,00'}
+                                    onValue={(price) => setRows([key], { price })}
+                                    onCurrency={(saleCurrency) => setRows([key], { saleCurrency })}
+                                    currencies={currencies}
+                                    className="ml-auto"
+                                  />
+                                </td>
+                                <td className="p-1">
+                                  <Input
+                                    aria-label={`Кількість «${key}»`}
+                                    value={row.qty}
+                                    disabled={Boolean(row.id) && !canQuantity}
+                                    inputMode="decimal"
+                                    placeholder="0"
+                                    onChange={(e) => setRows([key], { qty: e.target.value })}
+                                    className="ml-auto w-20 text-right"
+                                  />
+                                </td>
+                                <td className="p-1">
+                                  {(!row.id || canDelete) && (
+                                    <Hint label={row.id ? 'Видалити варіант' : 'Не створювати цей варіант'}>
+                                      <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="icon"
+                                        aria-label={`${row.id ? 'Видалити' : 'Прибрати'} варіант «${key}»`}
+                                        onClick={() => {
+                                          setRows([key], row.id ? { remove: true } : { create: false })
+                                          check([key], false)
+                                        }}
+                                      >
+                                        {row.id ? <Trash2 aria-hidden="true" /> : <X aria-hidden="true" />}
+                                      </Button>
+                                    </Hint>
+                                  )}
+                                </td>
+                              </tr>
+                            )
+                          })}
+                      </Fragment>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {dropped.length > 0 && (
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+              {dropped.some((r) => r.row.id) ? 'Буде видалено або не створено:' : 'Не створювати:'}
+              {dropped.map(({ key, row }) => (
+                <span key={key} className="inline-flex items-center gap-1">
+                  <span className={cn(row.id && 'text-destructive')}>{key}</span>
+                  <Button type="button" variant="link" className="h-auto p-0 text-sm" onClick={() => setRows([key], row.id ? { remove: false } : { create: true })}>
+                    повернути
+                  </Button>
+                </span>
+              ))}
+            </p>
+          )}
+          <p className="text-xs text-muted-foreground">Порожні ціна чи валюта — з розділу «Ціни»; без своїх фото — спільні з розділу «Фото».</p>
+        </>
+      )}
+      {state.error && (
+        <p role="alert" className="text-sm whitespace-pre-line text-destructive">
+          {state.error}
+        </p>
+      )}
+
+      <VariantPhotosDialog
+        open={Boolean(photoRow)}
+        onOpenChange={(open) => !open && setPhotosFor(null)}
+        title={photoRow?.key ?? ''}
+        row={photoRow?.row}
+        onChange={(patch) => photoRow && setRows([photoRow.key], patch)}
+      />
+      <BulkDialog
+        open={bulkOpen}
+        onOpenChange={setBulkOpen}
+        count={checkedKeys.length}
+        currencies={currencies}
+        showPurchase={showPurchase}
+        defaults={defaults}
+        onApply={(patch) => setRows(checkedKeys, patch)}
+      />
+    </div>
+  )
+}
