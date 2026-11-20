@@ -7,18 +7,19 @@ import { Slot } from "radix-ui"
  *
  * variant:
  *   default     — головна дія екрана / вікна (одна): зелена (--action — темніший зелений, білий текст 4,75:1), напівжирна
- *   secondary   — усі інші дії: тло поля (bg-control). outline і ghost — старі назви того самого
- *   danger      — видалити / звільнити / відключити: тло поля, червоний текст
+ *   secondary   — усі інші дії: БЕЗ тла в спокої, тло поля (bg-control) при наведенні. outline і ghost — старі назви того самого
+ *   danger      — видалити / звільнити / відключити: як secondary, червоний текст
  *   destructive — підтвердження видалення у вікні «Видалити …?»: червона
  *   bare        — без тла, лише ВСЕРЕДИНІ елемента з тлом (кнопка в полі, «− / +» лічильника, рядок-перемикач)
  *   quiet       — значок без тла: сірий, при наведенні світлішає («+» біля «Ваші місця»)
  *   link        — дія в рядку тексту
  * size:
- * Форма — прямокутник із заокругленням 12px (rounded-lg), тло суцільне, без прозорості й розмиття (рішення власника 2026-11-18).
+ * Форма — прямокутник із заокругленням 12px (rounded-lg); тло (де є) суцільне, без прозорості й розмиття (рішення власника 2026-11-18).
  *   default (lg) 40px · sm 32px (у картці, поруч із «пігулками») · xl 52px (головна дія екрана: «Оплатити»)
  *   icon (icon-lg) 40×40 · icon-sm 32×32
  */
-const NEUTRAL = "bg-control hover:brightness-95 active:brightness-90 dark:hover:brightness-125 dark:active:brightness-110"
+// без тла в спокої — тло поля (bg-control) лише при наведенні, натисканні й відкритому меню (рішення власника 2026-11-20)
+const NEUTRAL = "hover:bg-control active:bg-control active:brightness-95 data-[state=open]:bg-control dark:active:brightness-110"
 
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg text-sm font-medium whitespace-nowrap transition-[filter,background-color,color] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-2 aria-invalid:ring-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
