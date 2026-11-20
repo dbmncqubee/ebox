@@ -266,7 +266,7 @@
     background-color: color-mix(in oklab, var(--raised) 72%, var(--foreground) 6%);
     --surface-bg: color-mix(in oklab, var(--raised) 72%, var(--foreground) 6%);
   }
-  .glass-window .table-scroll thead {
+  .glass-window .table-scroll th {
     -webkit-backdrop-filter: blur(16px);
     backdrop-filter: blur(16px);
   }
