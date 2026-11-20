@@ -437,7 +437,7 @@ function BlockSettings({ block, onChange }) {
                 value={block.text}
                 onChange={(event) => onChange({ text: event.target.value })}
                 placeholder="Наприклад: Дякуємо за покупку!"
-                className="bg-control/60 min-h-20 w-full min-w-0 resize-y rounded-lg px-3 py-2 text-base transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
+                className="bg-(--field-bg) shadow-(--lift) min-h-20 w-full min-w-0 resize-y rounded-lg px-3 py-2 text-base transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
               />
             </div>
           ) : (

@@ -342,6 +342,23 @@
   --ambient-2: color-mix(in oklab, var(--primary) 9%, transparent);
   --ambient-3: oklch(0.7 0 0 / 0.06);
 }
+/*
+ * Поля й кнопки — «тон + об’єм» (рішення власника 2026-11-20, варіант 3 з макета): без окантовки й акцентного
+ * кольору, але не зливаються з тлом — напівпрозора підкладка (світла тема — біла, темна — біла 6–9 %), світлий
+ * відблиск 1px угорі всередині й м’яка тінь знизу (--lift). Кнопка при наведенні — підкладка щільніша й розмиття.
+ */
+:root {
+  --field-bg: oklch(1 0 0 / 0.85);
+  --btn-bg: oklch(1 0 0 / 0.7);
+  --btn-bg-hover: oklch(1 0 0 / 1);
+  --lift: inset 0 1px 0 oklch(1 0 0 / 1), 0 1px 2px oklch(0 0 0 / 0.08), 0 0 0 0.5px oklch(0 0 0 / 0.04);
+}
+:root[data-theme="dark"] {
+  --field-bg: oklch(1 0 0 / 0.09);
+  --btn-bg: oklch(1 0 0 / 0.06);
+  --btn-bg-hover: oklch(1 0 0 / 0.12);
+  --lift: inset 0 1px 0 oklch(1 0 0 / 0.08), 0 1px 2px oklch(0 0 0 / 0.5);
+}
 :root[data-theme="dark"] {
   --ambient-1: color-mix(in oklab, var(--primary) 24%, transparent);
   --ambient-2: color-mix(in oklab, var(--primary) 15%, transparent);
