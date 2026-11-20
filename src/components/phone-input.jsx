@@ -22,7 +22,7 @@ export function PhoneInput({ id, value, onChange, onClear, disabled = false, inv
   return (
     <div
       className={cn(
-        'bg-control flex h-10 pointer-coarse:h-11 items-center rounded-lg transition-[box-shadow] focus-within:ring-2 focus-within:ring-ring',
+        'border border-foreground/15 bg-control/60 flex h-10 pointer-coarse:h-11 items-center rounded-lg transition-[box-shadow] focus-within:ring-2 focus-within:ring-ring',
         invalid && 'ring-2 ring-destructive/60',
         disabled && 'pointer-events-none opacity-50'
       )}
