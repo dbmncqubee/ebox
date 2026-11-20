@@ -95,7 +95,7 @@ export function BankStatement({ from, to, tin }) {
             <p className="text-sm text-muted-foreground">За цей період операцій на рахунку немає</p>
           ) : (
             <>
-              <div className="overflow-hidden surface rounded-2xl">
+              <div className="overflow-hidden surface rounded-[24px]">
                 <Table>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">

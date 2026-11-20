@@ -8,7 +8,7 @@ function Card({
     <div
       data-slot="card"
       className={cn(
-        "surface flex flex-col gap-6 rounded-2xl py-6 text-card-foreground",
+        "surface flex flex-col gap-6 rounded-[24px] py-6 text-card-foreground",
         className
       )}
       {...props}

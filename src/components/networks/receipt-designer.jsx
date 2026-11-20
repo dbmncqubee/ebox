@@ -333,7 +333,7 @@ function BlocksTab({ layout, openId, onToggle, onMove, onRemove, onAdd, onUpdate
             <li
               key={block.id}
               data-card={block.id}
-              className={cn('surface rounded-2xl transition-colors', openId === block.id && 'border-ring ring-[3px] ring-ring/20')}
+              className={cn('surface rounded-[24px] transition-colors', openId === block.id && 'border-ring ring-[3px] ring-ring/20')}
             >
               <div className="flex min-h-14 items-center gap-2 p-2">
                 <button

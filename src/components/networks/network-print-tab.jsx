@@ -173,7 +173,7 @@ export function NetworkPrintTab({ network }) {
         <h3 id="print-receipts-title" className="flex min-h-10 items-center text-sm font-medium">
           Чеки
         </h3>
-        <div className="@container surface rounded-2xl p-2">
+        <div className="@container surface rounded-[24px] p-2">
           <div className="flex flex-col gap-2 @lg:flex-row @lg:items-center @lg:gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-2">
               {/* значок — білий «папірець» 64×48, як мініатюри етикеток */}

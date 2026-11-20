@@ -2,6 +2,13 @@ import { cn } from "@/lib/utils"
 
 /* shadcn/ui Table 1 в 1 (рішення власника 2026-11-20): шапка ліворуч, клітинки p-2; числа праворуч — класами сторінок. */
 
+/**
+ * EBox (рішення власника 2026-11-20): у ВСІХ таблицях шапка й уміст стовпців — по центру. Перебиває text-left /
+ * text-right клітинок і притиснуті до краю блоки всередині (ціни, кількість, кнопки рядка).
+ */
+export const TABLE_CENTER =
+  "[&_th]:text-center [&_td]:text-center [&_td_.items-end]:items-center [&_td_.items-start]:items-center [&_th_.justify-end]:justify-center [&_th_.justify-start]:justify-center [&_td_.justify-end]:justify-center [&_td_.justify-start]:justify-center [&_th_.ml-auto]:mx-auto [&_td_.ml-auto]:mx-auto"
+
 function Table({
   className,
   ...props
@@ -13,7 +20,7 @@ function Table({
     >
       <table
         data-slot="table"
-        className={cn("w-full caption-bottom text-sm", className)}
+        className={cn(TABLE_CENTER, "w-full caption-bottom text-sm", className)}
         {...props}
       />
     </div>

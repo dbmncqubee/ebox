@@ -631,7 +631,7 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
               </p>
             </Block>
           ) : (
-            <div className="surface overflow-x-auto rounded-2xl">
+            <div className="surface overflow-x-auto rounded-[24px]">
               <table className="w-full border-collapse text-center text-sm tabular-nums [&_td]:align-middle [&_th]:text-center">
                 <thead>
                   <tr className="text-muted-foreground">

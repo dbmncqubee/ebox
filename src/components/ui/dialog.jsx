@@ -59,6 +59,47 @@ function placeIn(slots, key, node) {
   return slots[key] ? createPortal(node, slots[key]) : null
 }
 
+/**
+ * EBox: чи прокручено вміст від верху (top) і чи є ще нижче (bottom) — для лінії під верхньою панеллю й над нижньою
+ * (рішення власника 2026-11-20: вміст не повинен «різатися» під назвою чи кнопками без межі).
+ * Повертає [ref-колбек для елемента, що прокручується, { top, bottom }].
+ */
+function useScrollEdges() {
+  const [el, setEl] = React.useState(null)
+  const [edges, setEdges] = React.useState({ top: false, bottom: false })
+  React.useEffect(() => {
+    if (!el) return
+    const update = () => {
+      const top = el.scrollTop > 1
+      const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 1
+      setEdges((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }))
+    }
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    const resize = new ResizeObserver(update)
+    resize.observe(el)
+    const watchKids = () => {
+      for (const kid of el.children) resize.observe(kid)
+    }
+    watchKids()
+    const mutations = new MutationObserver(() => {
+      watchKids()
+      update()
+    })
+    mutations.observe(el, { childList: true, subtree: true })
+    return () => {
+      el.removeEventListener('scroll', update)
+      resize.disconnect()
+      mutations.disconnect()
+    }
+  }, [el])
+  return [setEl, edges]
+}
+
+/** Лінія під верхньою панеллю / над нижньою — лише коли під нею є прокручений вміст. */
+const EDGE_TOP = "relative z-10 shadow-[0_1px_0_var(--color-border)]"
+const EDGE_BOTTOM = "relative z-10 shadow-[0_-1px_0_var(--color-border)]"
+
 const FOCUSABLE =
   'input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
 
@@ -80,6 +121,14 @@ function DialogContent({
   const [header, setHeader] = React.useState(null)
   const [footer, setFooter] = React.useState(null)
   const bodyRef = React.useRef(null)
+  const [setScroller, edges] = useScrollEdges()
+  const setBody = React.useCallback(
+    (node) => {
+      bodyRef.current = node
+      setScroller(node)
+    },
+    [setScroller]
+  )
 
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -115,21 +164,21 @@ function DialogContent({
           children
         ) : (
           <DialogSlots header={header} footer={footer}>
-            <div ref={setHeader} className="peer/head shrink-0 empty:hidden" />
+            <div ref={setHeader} className={cn("peer/head shrink-0 transition-shadow empty:hidden", edges.top && EDGE_TOP)} />
             {/* Вміст: край → вміст 8px (як між кнопками — рішення власника 2026-11-19); верхня панель → вміст, вміст → нижня панель і всі елементи між собою — 8px;
                 прокручується лише він */}
             <div
-              ref={bodyRef}
+              ref={setBody}
               data-slot="dialog-body"
               className={cn(
                 "flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto",
-                !/\bp-0\b/.test(bodyClassName ?? "") && "p-6",
+                !/\bp-0\b/.test(bodyClassName ?? "") && "p-6 peer-[:not(:empty)]/head:pt-2 [&:has(+*:not(:empty))]:pb-2",
                 bodyClassName
               )}
             >
               {children}
             </div>
-            <div ref={setFooter} className="shrink-0 empty:hidden" />
+            <div ref={setFooter} className={cn("shrink-0 transition-shadow empty:hidden", edges.bottom && EDGE_BOTTOM)} />
           </DialogSlots>
         )}
         {showCloseButton && (
@@ -172,7 +221,8 @@ function DialogHeader({
     <div
       data-slot="dialog-header"
       className={cn(
-        "relative flex shrink-0 flex-col gap-2 px-6 pt-6 pr-16 text-left",
+        // назва — по центру рядка 32px разом із × (обидва на 20px від верху); під панеллю 16px
+        "relative flex min-h-[4.25rem] shrink-0 flex-col justify-center gap-2 px-6 pt-5 pb-4 pr-16 text-left",
         className
       )}
       {...props}
@@ -205,7 +255,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex shrink-0 flex-col-reverse gap-2 px-6 pb-6 sm:flex-row sm:flex-wrap sm:items-center",
+        "flex shrink-0 flex-col-reverse gap-2 px-6 pt-4 pb-6 sm:flex-row sm:flex-wrap sm:items-center",
         split ? "sm:justify-between" : "sm:justify-end",
         className
       )}
@@ -243,6 +293,9 @@ function DialogDescription({
 }
 
 export {
+  useScrollEdges,
+  EDGE_TOP,
+  EDGE_BOTTOM,
   Dialog,
   DialogContent,
   DialogDescription,

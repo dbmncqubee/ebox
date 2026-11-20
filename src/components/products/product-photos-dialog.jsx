@@ -76,7 +76,7 @@ export function ProductPhotosDialog({ product, open, onOpenChange }) {
               </Button>
             </Hint>
           )}
-          <div className="flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden surface rounded-2xl bg-white">
+          <div className="flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden surface rounded-[24px] bg-white">
             <ProductPhoto src={photos[current]} alt={`${shown.name} — фото ${current + 1}`} className="max-h-full max-w-full object-contain" />
           </div>
           {count > 1 && (

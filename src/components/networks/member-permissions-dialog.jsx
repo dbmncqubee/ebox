@@ -601,7 +601,7 @@ function RuleGroup({ title, rules, values = {}, onChange, defaultOpen = false, o
     onChange(next)
   }
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col divide-y overflow-hidden surface rounded-2xl">
+    <section aria-labelledby={`${id}-title`} className="flex flex-col divide-y overflow-hidden surface rounded-[24px]">
       <div className="flex min-h-12 items-center gap-2 py-1 pr-2 pl-1">
         <Button
           type="button"

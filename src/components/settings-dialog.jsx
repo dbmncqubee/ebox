@@ -11,6 +11,9 @@ import {
   DialogHeader,
   DialogSlots,
   DialogTitle,
+  EDGE_BOTTOM,
+  EDGE_TOP,
+  useScrollEdges,
 } from '@/components/ui/dialog'
 import {
   Select,
@@ -117,6 +120,8 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
   const [actionOpen, setActionOpen] = useState(false)
   // місце для нижньої панелі з кнопками вкладки
   const [footerSlot, setFooterSlot] = useState(null)
+  // лінія під назвою / над кнопками — коли вміст прокручено під них
+  const [setScroller, edges] = useScrollEdges()
   const action =
     bottomAction &&
     cloneElement(bottomAction, { open: actionOpen, onOpenChange: setActionOpen })
@@ -276,7 +281,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
 
       {/* Права частина: верхня панель → вміст (прокручується лише він) → нижня панель */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <DialogHeader showCloseButton={false}>
+        <DialogHeader showCloseButton={false} className={cn('transition-shadow', edges.top && EDGE_TOP)}>
           <DialogTitle>
             <span className="sr-only">{titlePrefix}</span>
             {current.label}
@@ -285,7 +290,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
 
         {/* Край → вміст 8px; кнопки вкладки (DialogFooter) переносяться в нижню панель */}
         <DialogSlots footer={footerSlot}>
-          <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pt-4 pb-6 [&:has(+*:not(:empty))]:pb-2">
+          <div ref={setScroller} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pt-2 pb-6 [&:has(+*:not(:empty))]:pb-2">
             {contentTabs.map(({ value, content }) => (
               <TabsContent key={value} value={value} className="min-w-0 data-[state=active]:animate-fade">
                 <Suspense fallback={<TabLoading />}>{content}</Suspense>
@@ -294,7 +299,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
           </div>
           {footer}
         </DialogSlots>
-        <div ref={setFooterSlot} className="shrink-0 empty:hidden" />
+        <div ref={setFooterSlot} className={cn('shrink-0 transition-shadow empty:hidden', edges.bottom && EDGE_BOTTOM)} />
       </div>
     </Tabs>
   )

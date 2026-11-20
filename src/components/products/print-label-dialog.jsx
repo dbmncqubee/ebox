@@ -148,7 +148,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                           aria-checked={active}
                           onClick={() => setTemplateId(t.id)}
                           className={cn(
-                            'flex min-h-14 items-center gap-2 surface rounded-[20px] px-4 py-3 text-left transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+                            'flex min-h-14 items-center gap-2 surface rounded-[24px] px-4 py-3 text-left transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
                             active && 'border-primary bg-primary/5'
                           )}
                         >

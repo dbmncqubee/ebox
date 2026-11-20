@@ -436,7 +436,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   }
 
   const Stat = ({ label, value, tone }) => (
-    <div className="surface flex min-w-32 flex-col gap-1 rounded-[20px] px-4 py-3">
+    <div className="surface flex min-w-32 flex-col gap-1 rounded-[24px] px-4 py-3">
       <span className="text-xs text-muted-foreground">{label}</span>
       <span className={cn('text-base font-semibold tabular-nums', tone === 'bad' && value > 0 && 'text-destructive', tone === 'good' && value > 0 && 'text-primary')}>{value}</span>
     </div>
@@ -502,7 +502,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
             <p className="shrink-0 text-sm text-muted-foreground">Кількість із файлу не зміниться — немає правил «Інвентаризація» і «Проводити документи».</p>
           )}
           {warnings.length > 0 && (
-            <ul className="flex max-h-24 shrink-0 flex-col gap-1 overflow-y-auto surface rounded-2xl p-2 text-sm text-muted-foreground" aria-label="Фото, яких не знайшли">
+            <ul className="flex max-h-24 shrink-0 flex-col gap-1 overflow-y-auto surface rounded-[24px] p-2 text-sm text-muted-foreground" aria-label="Фото, яких не знайшли">
               {warnings.map((w) => (
                 <li key={w}>{w}</li>
               ))}

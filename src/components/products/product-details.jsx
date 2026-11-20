@@ -83,7 +83,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
             type="button"
             onClick={() => setViewing(true)}
             aria-label="Відкрити фото на весь екран"
-            className="cursor-pointer overflow-hidden surface rounded-2xl bg-white outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="cursor-pointer overflow-hidden surface rounded-[24px] bg-white outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ProductPhoto src={photos[current]} alt={product.name} className="aspect-[4/3] w-full object-contain" />
           </button>
@@ -112,11 +112,11 @@ export function ProductDetails({ network, store, product, showPurchase = true })
 
       {/* Ціна продажу і кількість тут — дві плашки, через 8px */}
       <div className="grid grid-cols-2 gap-2">
-        <div className="surface flex flex-col gap-1 rounded-[18px] px-4 py-3">
+        <div className="surface flex flex-col gap-1 rounded-[24px] px-4 py-3">
           <span className="text-xs text-muted-foreground">Ціна продажу</span>
           <Price value={product.salePrice} code={product.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} big />
         </div>
-        <div className="surface flex flex-col gap-1 rounded-[18px] px-4 py-3">
+        <div className="surface flex flex-col gap-1 rounded-[24px] px-4 py-3">
           <span className="text-xs text-muted-foreground">Тут</span>
           <span className="text-lg leading-tight font-semibold tabular-nums">
             {amount.format(stockAt(product, store.id))} {unit}
@@ -180,7 +180,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
       {/* Залишки в мережі: назва → кількість; поточна точка — «тут», пов’язані — «склад магазину» / «постачає сюди» */}
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">Залишки</h3>
-        <ListBox as="ul" className="rounded-[18px]">
+        <ListBox as="ul">
           {locations.map((location) => {
             const Icon = location.kind === 'stores' ? Store : Warehouse
             const here = location.id === store.id
@@ -262,11 +262,11 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
   return (
     <>
       <div className="grid grid-cols-2 gap-2">
-        <div className="surface flex flex-col gap-1 rounded-[18px] px-4 py-3">
+        <div className="surface flex flex-col gap-1 rounded-[24px] px-4 py-3">
           <span className="text-xs text-muted-foreground">Ціна продажу</span>
           <PriceRange products={variants} field="salePrice" currencyField="saleCurrency" currencies={currencies} rates={rates} rounding={roundingOf(network)} big />
         </div>
-        <div className="surface flex flex-col gap-1 rounded-[18px] px-4 py-3">
+        <div className="surface flex flex-col gap-1 rounded-[24px] px-4 py-3">
           <span className="text-xs text-muted-foreground">Тут, усі варіанти</span>
           <span className="text-lg leading-tight font-semibold tabular-nums">
             {amount.format(sum(store.id))} {unit}
@@ -309,7 +309,7 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
 
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">Залишки, усі варіанти</h3>
-        <ListBox as="ul" className="rounded-[18px]">
+        <ListBox as="ul">
           {locations.map((location) => {
             const Icon = location.kind === 'stores' ? Store : Warehouse
             const here = location.id === store.id
@@ -389,7 +389,7 @@ function ProductMovements({ store, product }) {
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-sm font-medium">Рух товару</h3>
-      <ListBox as="ul" className="rounded-[18px]">
+      <ListBox as="ul">
         {moves.map((move) => (
           <li key={move.id} className="flex min-h-10 items-center justify-between gap-2 px-4 py-2">
             <span className="flex min-w-0 flex-col gap-1">

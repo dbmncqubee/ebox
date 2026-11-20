@@ -112,7 +112,7 @@ export function StepsBlock({ title, progress, steps, current, onHide, className 
           </Button>
         )}
       </div>
-      <ol className="surface flex flex-col divide-y overflow-hidden rounded-2xl">
+      <ol className="surface flex flex-col divide-y overflow-hidden rounded-[24px]">
         {steps.map((step, index) => {
           const isCurrent = step.key === current
           return (

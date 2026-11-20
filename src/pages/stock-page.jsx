@@ -278,7 +278,7 @@ export function StockPage({ kind = 'stores' }) {
       </div>
       {/* «Що закінчується»: товари нижче мінімального залишку тут → «Створити прихід» (чернетка з ними, кількість — до мінімуму) */}
       {low.length > 0 && rule('receipt') && (
-        <section aria-label="Що закінчується" className="surface flex flex-wrap items-center gap-2 rounded-2xl p-2">
+        <section aria-label="Що закінчується" className="surface flex flex-wrap items-center gap-2 rounded-[24px] p-2">
           <IconBox tone="warning">
             <TriangleAlert className="size-4" />
           </IconBox>

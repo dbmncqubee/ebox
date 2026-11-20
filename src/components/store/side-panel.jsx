@@ -2,6 +2,7 @@ import { XIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { EDGE_BOTTOM, EDGE_TOP, useScrollEdges } from '@/components/ui/dialog'
 import { useMediaQuery, useWideScreen } from '@/hooks/use-media-query'
 import { cn } from '@/lib/utils'
 import { Hint } from '@/components/ui/tooltip'
@@ -65,8 +66,9 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
   const phone = !useMediaQuery('(min-width: 640px)')
 
   // Назва → дії → ×: кнопки 40px притиснуті до верху (край 8px), назва по центру рядка
+  const [setScroller, edges] = useScrollEdges()
   const header = (
-    <div className="flex min-h-12 shrink-0 items-start gap-2 px-5 pt-5">
+    <div className={cn('flex min-h-12 shrink-0 items-start gap-2 px-5 pt-5 pb-3 transition-shadow', !subheader && edges.top && EDGE_TOP)}>
       <h2 className="min-w-0 flex-1 self-center text-base leading-snug font-medium break-words">{title}</h2>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       {(closable || !wide) && (
@@ -86,10 +88,15 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
     </div>
   )
   // усі відступи між елементами — 8px (шапка → рядок під нею → вміст → низ); від країв панелі — 8px
-  const sub = subheader && <div className="shrink-0 px-5 pt-5">{subheader}</div>
-  const body = <div className={cn('flex min-h-28 flex-1 flex-col gap-5 overflow-y-auto px-5 pt-5', footer ? 'pb-2' : 'pb-5')}>{children}</div>
+  const sub = subheader && <div className={cn('shrink-0 px-5 pt-5 pb-3 transition-shadow', edges.top && EDGE_TOP)}>{subheader}</div>
+  // вміст заходить під назву / кнопки — тонка лінія межі (як у вікнах)
+  const body = (
+    <div ref={setScroller} className={cn('flex min-h-28 flex-1 flex-col gap-5 overflow-y-auto px-5', subheader ? 'pt-2' : 'pt-3', footer ? 'pb-2' : 'pb-5')}>
+      {children}
+    </div>
+  )
   // низ (оплата тощо) не витісняє вміст: вміст — щонайменше 112px, низ, якщо не вміщається, прокручується сам
-  const bottom = footer && <div className="flex min-h-0 shrink flex-col gap-2 overflow-y-auto px-5 pt-3 pb-5">{footer}</div>
+  const bottom = footer && <div className={cn('flex min-h-0 shrink flex-col gap-2 overflow-y-auto px-5 pt-3 pb-5 transition-shadow', edges.bottom && EDGE_BOTTOM)}>{footer}</div>
 
   if (wide) {
     if (!open) return null

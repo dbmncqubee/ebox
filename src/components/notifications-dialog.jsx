@@ -172,7 +172,7 @@ export function NotificationsDialog() {
         {list.length === 0 ? (
           <EmptyState icon={Bell} title="Сповіщень немає" />
         ) : (
-          <ul aria-label="Сповіщення" className="flex max-h-[60vh] flex-col divide-y overflow-y-auto surface rounded-2xl">
+          <ul aria-label="Сповіщення" className="flex max-h-[60vh] flex-col divide-y overflow-y-auto surface rounded-[24px]">
             {list.map((n) => (
               <NotificationRow
                 key={n.id}

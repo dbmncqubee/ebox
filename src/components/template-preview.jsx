@@ -60,7 +60,7 @@ export function TemplatePreview({ template, what, doneText, open, onOpenChange }
 
         {/* аркуш як в Excel: на всю ширину (порожнечі праворуч немає — рішення власника 2026-11-19);
             вузький екран — прокручується вбік сам, сторінка — ні */}
-        <div className="max-w-full overflow-x-auto rounded-2xl surface">
+        <div className="max-w-full overflow-x-auto rounded-[24px] surface">
           <table className="w-full border-collapse" aria-label={`Як має виглядати ${template?.sheet ?? 'таблиця'}`}>
             <thead>
               <tr>
@@ -106,7 +106,7 @@ export function TemplatePreview({ template, what, doneText, open, onOpenChange }
           <h3 className="text-sm font-medium">Що писати в стовпцях</h3>
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {columns.map((c, i) => (
-              <li key={c.header} className="surface flex min-h-14 items-start gap-2 rounded-[20px] px-4 py-3">
+              <li key={c.header} className="surface flex min-h-14 items-start gap-2 rounded-[24px] px-4 py-3">
                 <IconBox className="text-sm font-medium">{columnLetter(i)}</IconBox>
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="text-sm font-medium">

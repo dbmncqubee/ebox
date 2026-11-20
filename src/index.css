@@ -161,13 +161,14 @@
   ::-webkit-scrollbar-corner {
     background: transparent;
   }
+  /* 24px — кут усіх панелей (рішення власника 2026-11-20: одне заокруглення), повзунок у кут не заходить */
   ::-webkit-scrollbar-track:vertical {
-    margin-top: var(--radius);
-    margin-bottom: var(--radius);
+    margin-top: 1.5rem;
+    margin-bottom: 1.5rem;
   }
   ::-webkit-scrollbar-track:horizontal {
-    margin-left: var(--radius);
-    margin-right: var(--radius);
+    margin-left: 1.5rem;
+    margin-right: 1.5rem;
   }
   ::-webkit-scrollbar-button {
     display: none;
@@ -204,10 +205,10 @@
   }
   .table-scroll::-webkit-scrollbar-track:vertical {
     margin-top: 2.5rem;
-    margin-bottom: 1.25rem;
+    margin-bottom: 1.5rem;
   }
   .table-scroll::-webkit-scrollbar-track:horizontal {
-    margin-inline: 1.25rem;
+    margin-inline: 1.5rem;
   }
 }
 

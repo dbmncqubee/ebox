@@ -458,7 +458,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
             </>
           ) : (
             // усе відомо — коротко, без полів
-            <dl className="flex flex-col divide-y overflow-hidden surface rounded-2xl text-sm">
+            <dl className="flex flex-col divide-y overflow-hidden surface rounded-[24px] text-sm">
               {[
                 ['Платник', details.name],
                 ['РНОКПП', details.tin],

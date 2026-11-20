@@ -64,7 +64,7 @@ export function VariantQtyDialog({ group, open, onOpenChange, storeId, current, 
         <DialogHeader>
           <DialogTitle>{group.base}</DialogTitle>
         </DialogHeader>
-        <div className="surface overflow-x-auto rounded-2xl p-2">
+        <div className="surface overflow-x-auto rounded-[24px] p-2">
           {grid ? (
             <table className="mx-auto border-separate border-spacing-2 text-sm tabular-nums">
               <thead>

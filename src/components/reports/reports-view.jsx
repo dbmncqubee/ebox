@@ -871,7 +871,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
           {yearReports.length === 0 ? (
             <EmptyState icon={Landmark} title={`За ${historyYear} рік декларацій немає`} plain />
           ) : (
-            <div className="overflow-hidden surface rounded-2xl">
+            <div className="overflow-hidden surface rounded-[24px]">
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
@@ -1133,7 +1133,7 @@ function DpsSalesTable({ state, rows, total, errors }) {
         (rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">За цей період у ДПС продажів немає</p>
         ) : (
-          <div className="overflow-hidden surface rounded-2xl">
+          <div className="overflow-hidden surface rounded-[24px]">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -1232,7 +1232,7 @@ function DeclarationYears({ year: selectedYear, reports, periods, onSelect }) {
 /** Плитка показника: назва → сума (24px) → примітка; край → вміст 16px, між рядками 6px. */
 function StatTile({ title, value, note, delta }) {
   return (
-    <div className="flex flex-col gap-1 surface rounded-[18px] px-4 py-3">
+    <div className="flex flex-col gap-1 surface rounded-[24px] px-4 py-3">
       <span className="text-sm text-muted-foreground">{title}</span>
       <span className="flex flex-wrap items-baseline gap-2">
         <span className="text-2xl font-semibold tabular-nums">{value}</span>
@@ -1286,7 +1286,7 @@ const ABC_TONE = { A: 'text-emerald-600 dark:text-emerald-400', B: '', C: 'text-
 function ReportTable({ head, align, rows, more }) {
   return (
     <div className="flex flex-col gap-2">
-      <div className="overflow-hidden surface rounded-2xl">
+      <div className="overflow-hidden surface rounded-[24px]">
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
