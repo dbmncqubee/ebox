@@ -92,7 +92,7 @@ export function AddTile({ title, description, onClick }) {
       onClick={onClick}
       className={`${TILE} outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring`}
     >
-      <span className={`${TILE_ICON} group-hover/tile:bg-background`}>
+      <span className={TILE_ICON}>
         <Plus className="size-6" aria-hidden="true" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1.5">

@@ -196,10 +196,9 @@
    */
   /* смужка праворуч від шапки (над смугою прокрутки) — як шапка, з лінією під нею */
   .table-scroll {
-    /* лінія (напівпрозора, як під шапкою) — ПОВЕРХ кольору шапки, щоб відтінок збігався до самого кута */
-    background-image:
-      linear-gradient(to bottom, transparent calc(2.5rem - 1px), var(--color-border) calc(2.5rem - 1px) 2.5rem, transparent 2.5rem),
-      linear-gradient(to bottom, var(--color-card) 2.5rem, transparent 2.5rem);
+    /* лише колір шапки над смугою прокрутки; лінії тут НЕМАЄ — лінія під шапкою, як і між рядками, закінчується
+       перед смугою (окрема лінія на масштабі 125 % округлювалась інакше й давала «сходинку» — 2026-11-20) */
+    background-image: linear-gradient(to bottom, var(--color-card) 2.5rem, transparent 2.5rem);
   }
   /* шапка не підсвічується при наведенні (інакше видно смужку поруч, що лишилась темнішою) */
   .table-scroll thead tr:hover {

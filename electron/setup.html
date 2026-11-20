@@ -91,10 +91,10 @@
       .option .sub { color: var(--muted); font-size: 12px; }
 
       /* перемикач — як у програмі: 40×24, кружок 16, поле 4px */
-      .switch { position: relative; width: 36px; height: 20px; flex: none; }
+      .switch { position: relative; width: 40px; height: 24px; flex: none; }
       .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
       .switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--input); transition: background-color 0.15s; pointer-events: none; }
-      .switch span::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--bg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.1); transition: transform 0.15s ease-out; }
+      .switch span::after { content: ''; position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--bg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.1); transition: transform 0.15s ease-out; }
       .switch input:checked + span { background: var(--primary); }
       @media (prefers-color-scheme: dark) { .switch span::after { background: var(--fg); } .switch input:checked + span::after { background: var(--primary-fg); } }
       .switch input:checked + span::after { transform: translateX(16px); }
