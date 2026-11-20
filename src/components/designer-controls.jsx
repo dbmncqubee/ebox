@@ -4,7 +4,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Hint } from '@/components/ui/tooltip'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
-import { SEGMENT_ACTIVE, SEGMENT_ITEM } from '@/components/segmented'
+import { SEGMENT_ACTIVE, SEGMENT_BAR, SEGMENT_ITEM } from '@/components/segmented'
 import { cn } from '@/lib/utils'
 
 /*
@@ -90,7 +90,7 @@ export function ToggleStrip({ label, items, stretch = true }) {
       <div
         role="toolbar"
         aria-label={label}
-        className={cn('h-10 gap-1 rounded-lg bg-control shadow-(--sunken) p-1 pointer-coarse:h-11', stretch ? 'grid w-full' : 'inline-flex w-fit')}
+        className={cn(SEGMENT_BAR, stretch ? 'grid w-full' : 'inline-flex w-fit')}
         style={stretch ? { gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` } : undefined}
       >
         {items.map(({ key, label: name, icon: Icon, pressed, onClick }) => (

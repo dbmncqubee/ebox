@@ -12,7 +12,5 @@ export const TABLE_FRAME =
   '@container table-scroll min-h-[min(12rem,max-content)] shrink! overflow-auto rounded-[24px] bg-card shadow-sm ring-1 ring-foreground/5 dark:ring-foreground/10 ' +
   '[&_[data-slot=table-container]]:overflow-visible ' +
   '[&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10 ' +
-  // шапка — напівпрозора з розмиттям (рішення власника 2026-11-20): прокручені рядки просвічують під нею;
-  // тло й розмиття — на клітинках (на <thead> браузер розмиття не малює)
-  '[&_th]:bg-card ' +
-  '[&_thead_tr]:border-b-0 [&_th]:shadow-[inset_0_-1px_0_var(--color-border)]'
+  // шапка — тло картки (як рядки), лінія під нею — рамка клітинок шапки (ui/table.jsx), така сама, як між рядками
+  '[&_th]:bg-card'

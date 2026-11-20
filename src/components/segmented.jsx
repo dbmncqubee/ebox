@@ -11,11 +11,13 @@ import { cn } from '@/lib/utils'
  * нижнє поле на вигляд іншим); недоступний — напівпрозорий. Рамка фокуса — всередину.
  */
 export const SEGMENT_ITEM =
-  'relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-full border border-transparent px-2.5 py-1 text-sm font-medium whitespace-nowrap text-foreground/60 tabular-nums transition-all hover:text-foreground dark:hover:text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 dark:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
+  'relative inline-flex h-full flex-1 items-center justify-center gap-1.5 rounded-full border border-transparent px-2.5 py-1 text-sm font-medium whitespace-nowrap text-foreground/60 tabular-nums transition-all hover:text-foreground dark:hover:text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 dark:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
 // вибраний — об’ємний, як кнопка (рішення власника 2026-11-20): щільна підкладка, відблиск і тінь
 export const SEGMENT_ACTIVE = 'bg-background text-foreground dark:bg-input/30 dark:text-foreground'
 // смуга — «втиснута» (тінь усередині згори)
 export const SEGMENT_TRACK = 'bg-muted text-muted-foreground'
+// смуга з полем: 32px, «пігулка», 3px з усіх боків — однакова для всіх перемикачів-сегментів
+export const SEGMENT_BAR = 'h-8 items-center rounded-full p-[3px] bg-muted text-muted-foreground'
 
 /**
  * options — [{ value, label, icon? }]; label — назва групи (видима над перемикачем, якщо
@@ -40,8 +42,8 @@ export function Segmented({
       role="radiogroup"
       aria-labelledby={`${id}-label`}
       className={cn(
-        // поле між смугою і пунктом — 4px з УСІХ боків, у пікселях, а не в rem: дробове поле (2px при масштабі
-        // екрана 125 %) округлювалось по-різному зверху й знизу. Смуга 12px = пункт 8px + поле 4px (спільний центр).
+        // поле між смугою і пунктом — 3px з УСІХ боків (у пікселях: дробове округлювалось по-різному); пункт — на всю висоту (h-full),
+        // тож тло вибраного рівне згори й знизу (рішення власника 2026-11-20). Смуга й пункт — «пігулки» зі спільним центром.
         SEGMENT_TRACK,
         'h-8 max-w-full items-center rounded-full p-[3px]',
         stretch ? 'grid w-full' : 'inline-flex w-fit',

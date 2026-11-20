@@ -34,7 +34,7 @@ export function VirtualSpacer({ height, colSpan }) {
   if (height <= 0) return null
   return (
     <tr aria-hidden="true" style={{ height }} className="hover:bg-transparent">
-      <td colSpan={colSpan} className="p-0" />
+      <td colSpan={colSpan} className="border-0 p-0" />
     </tr>
   )
 }

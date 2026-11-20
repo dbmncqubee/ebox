@@ -1125,6 +1125,9 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
   shell.writeShortcutLink(START_MENU_LNK, 'create', shortcut)
   if (desktopShortcut) shell.writeShortcutLink(DESKTOP_LNK, 'create', shortcut)
   else if (fs.existsSync(DESKTOP_LNK)) fs.rmSync(DESKTOP_LNK, { force: true })
+  // Windows кешує значки (ярлики, панель задач): після встановлення / оновлення оновлюємо кеш, інакше ще довго видно
+  // старий значок (так було з темним значком 0.1.22 — зауваження власника 2026-11-20)
+  await run(path.join(process.env.WINDIR || 'C:\\Windows', 'System32', 'ie4uinit.exe'), ['-show']).catch(() => {})
   // «Програми та компоненти» → Видалити (для поточного користувача, без адміністратора)
   const values = [
     ['DisplayName', 'REG_SZ', APP_NAME],

@@ -17,7 +17,7 @@ import { Switch } from '@/components/ui/switch'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { FormField } from '@/components/form-field'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
-import { Segmented, SEGMENT_ACTIVE, SEGMENT_ITEM } from '@/components/segmented'
+import { Segmented, SEGMENT_ACTIVE, SEGMENT_BAR, SEGMENT_ITEM } from '@/components/segmented'
 import { DEFAULT_TIME, ScheduleEditor } from '@/components/networks/work-hours-section'
 import { useKepDirectory } from '@/hooks/use-kep'
 import {
@@ -438,7 +438,7 @@ function PermissionTabs({ label, tabs, value, onChange }) {
       <div
         role="tablist"
         aria-label={label}
-        className={cn('bg-control shadow-(--sunken) h-10 gap-1 rounded-lg p-1', stretch ? 'grid w-full' : 'inline-flex min-w-full')}
+        className={cn(SEGMENT_BAR, stretch ? 'grid w-full' : 'inline-flex min-w-full')}
         style={stretch ? { gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` } : undefined}
       >
         {tabs.map((t) => {

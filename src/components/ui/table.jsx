@@ -9,6 +9,10 @@ import { cn } from "@/lib/utils"
 export const TABLE_CENTER =
   "[&_th]:text-center [&_td]:text-center [&_td_.items-end]:items-center [&_td_.items-start]:items-center [&_th_.justify-end]:justify-center [&_th_.justify-start]:justify-center [&_td_.justify-end]:justify-center [&_td_.justify-start]:justify-center [&_th_.ml-auto]:mx-auto [&_td_.ml-auto]:mx-auto"
 
+/*
+ * Лінії таблиці — справжні рамки клітинок (border-separate): шапка й рядки однакової товщини на будь-якому масштабі
+ * екрана (тінь 1px на 125% малювалась товщою — зауваження власника 2026-11-20), а прилипла шапка не губить лінію.
+ */
 function Table({
   className,
   ...props
@@ -20,7 +24,7 @@ function Table({
     >
       <table
         data-slot="table"
-        className={cn(TABLE_CENTER, "w-full caption-bottom text-sm", className)}
+        className={cn(TABLE_CENTER, "w-full caption-bottom border-separate border-spacing-0 text-sm", className)}
         {...props}
       />
     </div>
@@ -34,7 +38,7 @@ function TableHeader({
   return (
     <thead
       data-slot="table-header"
-      className={cn("[&_tr]:border-b", className)}
+      className={className}
       {...props}
     />
   )
@@ -47,7 +51,7 @@ function TableBody({
   return (
     <tbody
       data-slot="table-body"
-      className={cn("[&_tr:last-child]:border-0", className)}
+      className={cn("[&_tr:last-child>td]:border-b-0", className)}
       {...props}
     />
   )
@@ -61,7 +65,7 @@ function TableRow({
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
+        "transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
         className
       )}
       {...props}
@@ -77,7 +81,7 @@ function TableHead({
     <th
       data-slot="table-head"
       className={cn(
-        "h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground first:pl-4 last:pr-4 [&:has([role=checkbox])]:pr-0",
+        "h-10 border-b px-2 text-left align-middle font-medium whitespace-nowrap text-foreground first:pl-4 last:pr-4 [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}
@@ -94,7 +98,7 @@ function TableCell({
       data-slot="table-cell"
       className={cn(
         // як у shadcn/ui: p-2 (рядок ~40px), крайні клітинки — 16px від заокругленої рамки
-        "p-2 align-middle whitespace-nowrap first:pl-4 last:pr-4 [&:has([role=checkbox])]:pr-0",
+        "border-b p-2 align-middle whitespace-nowrap first:pl-4 last:pr-4 [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}
