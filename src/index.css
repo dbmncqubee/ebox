@@ -152,9 +152,10 @@
    * як у таблиці «Товари». Задано один раз тут, окремо для блоків нічого не пишемо.
    * Chrome / Electron / Edge — через ::-webkit-scrollbar; Firefox — scrollbar-width.
    */
+  /* смуга 10px, сам повзунок 4px — на 3px від краю (рішення власника 2026-11-20: не притискатися до рамки панелі) */
   ::-webkit-scrollbar {
-    width: 0.25rem;
-    height: 0.25rem;
+    width: 0.625rem;
+    height: 0.625rem;
     background: transparent;
   }
   ::-webkit-scrollbar-track,
@@ -176,11 +177,12 @@
     height: 0;
   }
   ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
     border-radius: 9999px;
-    background: color-mix(in oklch, var(--muted-foreground) 35%, transparent);
+    background: color-mix(in oklch, var(--muted-foreground) 35%, transparent) padding-box;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in oklch, var(--muted-foreground) 60%, transparent);
+    background: color-mix(in oklch, var(--muted-foreground) 60%, transparent) padding-box;
   }
   @supports not selector(::-webkit-scrollbar) {
     * {
