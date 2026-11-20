@@ -54,11 +54,11 @@ const KIND = cn(PILL, PILL_OFF)
 const KIND_ON = PILL_ON
 /** Плитка періоду в стрічці (40px, як кнопки; на сенсорному екрані — 44px, заокруглення 12px): вибрана — зелена, майбутня — приглушена. */
 const CHIP =
-  'flex h-10 shrink-0 items-center justify-center rounded-lg text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-[filter,background-color] border border-transparent hover:border-foreground/15 hover:bg-control/60 hover:backdrop-blur-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-35 pointer-coarse:h-11'
+  'flex h-10 shrink-0 items-center justify-center rounded-lg text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-[filter,background-color] hover:bg-control/60 hover:backdrop-blur-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-35 pointer-coarse:h-11'
 const CHIP_ON = 'bg-primary font-semibold text-primary-foreground hover:brightness-110 dark:hover:brightness-110'
 /** Кнопка гортання (40px, як кнопки-іконки; на сенсорному екрані — 44px). */
 const ROUND =
-  'flex size-10 shrink-0 items-center justify-center rounded-lg outline-none transition-[background-color] border border-transparent hover:border-foreground/15 hover:bg-control/60 hover:backdrop-blur-md focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:size-11 [&_svg]:size-4'
+  'flex size-10 shrink-0 items-center justify-center rounded-lg outline-none transition-[background-color] hover:bg-control/60 hover:backdrop-blur-md focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:size-11 [&_svg]:size-4'
 /** «Закрити» (×) — без тла, як усі хрестики вікон: сірий → світлий при наведенні. */
 const CLOSE =
   'flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-control hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11 [&_svg]:size-4'

@@ -6,8 +6,8 @@ import { Slot } from "radix-ui"
  * ЄДИНА кнопка програми (DESIGN.md, «Кнопки»). Свого вигляду кнопкам у сторінках не пишемо — лише variant і size.
  *
  * variant:
- * УСІ кнопки однакові (рішення власника 2026-11-20): без тла, окантовки й акцентного кольору;
- * при наведенні / натисканні / відкритому меню — тонка окантовка 1px і напівпрозоре тло поля з розмиттям того, що під кнопкою (GLASS).
+ * УСІ кнопки однакові (рішення власника 2026-11-20): без тла, окантовки й акцентного кольору (окантовок немає ніде);
+ * при наведенні / натисканні / відкритому меню — напівпрозоре тло поля з розмиттям того, що під кнопкою (GLASS).
  *   default     — головна дія екрана / вікна (одна): вигляд як у всіх (зеленої головної кнопки більше немає)
  *   secondary   — усі інші дії. outline і ghost — старі назви того самого
  *   danger      — видалити / звільнити / відключити: як усі, червоний текст
@@ -20,9 +20,9 @@ import { Slot } from "radix-ui"
  *   default (lg) 40px · sm 32px (у картці, поруч із «пігулками») · xl 52px (головна дія екрана: «Оплатити»)
  *   icon (icon-lg) 40×40 · icon-sm 32×32
  */
-// у спокої — ні тла, ні окантовки; при наведенні, натисканні й відкритому меню — напівпрозоре тло поля з розмиттям (рішення власника 2026-11-20)
+// без окантовки; у спокої без тла; при наведенні, натисканні й відкритому меню — напівпрозоре тло поля з розмиттям (рішення власника 2026-11-20)
 const GLASS =
-  "border border-transparent hover:border-foreground/15 hover:bg-control/60 hover:backdrop-blur-md active:border-foreground/15 active:bg-control/80 active:backdrop-blur-md data-[state=open]:border-foreground/15 data-[state=open]:bg-control/60 data-[state=open]:backdrop-blur-md"
+  "hover:bg-control/60 hover:backdrop-blur-md active:bg-control/80 active:backdrop-blur-md data-[state=open]:bg-control/60 data-[state=open]:backdrop-blur-md"
 
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg text-sm font-medium whitespace-nowrap transition-[background-color,border-color,color] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-2 aria-invalid:ring-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
