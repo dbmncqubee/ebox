@@ -7,9 +7,9 @@ import { cn } from '@/lib/utils'
  */
 export const PILL =
   'inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-[filter,background-color,color] duration-150 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:h-11 [&_svg]:size-4 [&_svg]:shrink-0'
-export const PILL_ON = 'bg-foreground font-semibold text-background'
-// невибрана — без тла в спокої, тло поля при наведенні (рішення власника 2026-11-20)
-export const PILL_OFF = 'hover:bg-control'
+export const PILL_ON = 'border border-foreground bg-foreground font-semibold text-background'
+// невибрана — як кнопки: без тла, тонка окантовка, при наведенні напівпрозоре тло з розмиттям (рішення власника 2026-11-20)
+export const PILL_OFF = 'border border-foreground/15 hover:bg-control/60 hover:backdrop-blur-md'
 
 export function Pill({ selected = false, tone, className, children, ...props }) {
   return (
