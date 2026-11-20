@@ -224,9 +224,11 @@ export function normalizeVariant(variant) {
   return { groupId: String(variant.groupId), base: String(variant.base ?? '').trim(), options, ownPhotos: Boolean(variant.ownPhotos), attributes }
 }
 
-/** Назва варіанту: «Футболка базова · Чорний · M». */
+/** Назва варіанту (рішення власника 2026-11-20): «ШОЛОМ VIRTUE MD-905 (СИНІЙ МАТОВИЙ S)» — назва й значення ознак у дужках. */
 export function variantName(base, options = []) {
-  return [String(base ?? '').trim(), ...options.map((o) => o.value)].filter(Boolean).join(' · ')
+  const name = String(base ?? '').trim()
+  const values = options.map((o) => String(o.value ?? '').trim()).filter(Boolean)
+  return values.length ? `${name} (${values.join(' ')})` : name
 }
 
 /**
@@ -430,6 +432,19 @@ export async function importProducts(networkId, storeId, items) {
   const updated = []
   const errors = []
   const lower = (text) => String(text ?? '').trim().toLocaleLowerCase('uk')
+  // товари з варіантами з файлу (card.variantInfo): один groupId на «Товар з варіантами» — той, що вже є в мережі
+  // (у знайденого варіанту або товару з такою самою назвою без ознак), інакше новий
+  const groupIdOf = new Map()
+  const variantGroupId = (info, current) => {
+    const key = lower(info.base)
+    if (groupIdOf.has(key)) return groupIdOf.get(key)
+    const existing =
+      current?.variant?.groupId ||
+      all.find((p) => p.networkId === networkId && p.variant && lower(p.variant.base) === key)?.variant.groupId ||
+      newId()
+    groupIdOf.set(key, existing)
+    return existing
+  }
   for (const item of items) {
     try {
       const inNetwork = all.filter((p) => p.networkId === networkId)
@@ -452,6 +467,17 @@ export async function importProducts(networkId, storeId, items) {
         // фото з Excel (стовпець «Фото», файли в .zip, посилання) — замість старих; немає — як були
         photos: item.card.photos ?? current?.photos ?? [],
         mainPhoto: item.card.photos ? 0 : (current?.mainPhoto ?? 0),
+        ...(item.card.variantInfo
+          ? {
+              variant: {
+                groupId: variantGroupId(item.card.variantInfo, current),
+                base: item.card.variantInfo.base,
+                options: item.card.variantInfo.options,
+                attributes: item.card.variantInfo.attributes ?? [],
+                ownPhotos: Boolean(item.card.photos?.length) || Boolean(current?.variant?.ownPhotos),
+              },
+            }
+          : {}),
       }
       const card = cleanCard(networkId, data)
       assertUnique(all, networkId, card, current?.id)
