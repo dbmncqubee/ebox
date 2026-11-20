@@ -82,9 +82,12 @@ function FormSection({ title, children }) {
 }
 
 /**
- * Поля товару — розділами, кожен у своїй панелі (рішення власника 2026-11-19: «не вся інформація на одній панелі»):
- * «Товар» (назва → артикул + код) → «Ціни» (закупівля + продаж, ставка ПДВ) → «Група і знижка» →
- * «Залишок» (кількість з одиницею + мінімальний залишок) → «Фото». Усе через 8px; з sm пари полів — у ряд.
+ * Поля товару — розділами, кожен у своїй панелі (рішення власника 2026-11-19: «не вся інформація на одній панелі»).
+ * Звичайний товар: «Товар» (назва → артикул + код) → «Ціни» (закупівля + продаж, ставка ПДВ) → «Група і знижка» →
+ * «Залишок» (кількість з одиницею + мінімальний залишок) → «Фото».
+ * Товар з варіантами (variantsOn, рішення власника 2026-11-20 — своє вікно): «Товар» (назва без ознак → одиниця +
+ * мінімальний залишок) → «Ознаки» → «Варіанти» (variants) → «Ціни за замовчуванням» → «Група і знижка» → «Спільні фото».
+ * Усе через 8px; з sm пари полів — у ряд.
  */
 function ProductFields({ formId, form, network, currencies, quantityLocked = false, quantityLabel = 'Кількість у магазині', showPurchase = true, vatPayer = false, variants = null, variantsOn = false }) {
   const rates = useRates()
@@ -138,13 +141,48 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
       )}
 
       <FormSection title="Товар">
-      {text('name', 'Назва товару', {
-        maxLength: 200,
-        placeholder: 'Наприклад: Молоко 2,5% 900 г',
-      })}
+      {text(
+        'name',
+        'Назва товару',
+        { maxLength: 200, placeholder: variantsOn ? 'Наприклад: Футболка базова' : 'Наприклад: Молоко 2,5% 900 г' },
+        variantsOn ? { description: 'Без кольору й розміру — їх додадуть варіанти: «Футболка базова · Чорний · M»' } : {}
+      )}
 
-      {/* з варіантами артикул і код — у кожного варіанту свої (розділ «Варіанти») */}
-      {variantsOn && <p className="text-sm text-muted-foreground">Назва без ознак — до неї додасться «· Чорний · M». Артикул і код — у кожного варіанту свої.</p>}
+      {/* товар з варіантами: одиниця й мінімальний залишок — спільні; артикул, код і кількість — у кожного варіанту */}
+      {variantsOn && (
+        <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
+          <FormField id={`${formId}-unit`} label="Одиниця виміру">
+            {(fieldProps) => (
+              <Controller
+                control={control}
+                name="unit"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger id={fieldProps.id} aria-describedby={fieldProps['aria-describedby']} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent position="popper">
+                      {Object.entries(UNITS).map(([value, u]) => (
+                        <SelectItem key={value} value={value} className="min-h-10">
+                          {u.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            )}
+          </FormField>
+          <FormField id={`${formId}-min`} label="Мінімальний залишок" optional description="Для кожного варіанту в цій точці" error={errors.minStock?.message}>
+            {(fieldProps) => (
+              <AddonField>
+                <AddonInput {...fieldProps} {...register('minStock')} inputMode="decimal" autoComplete="off" placeholder="0" />
+                <AddonText>{UNITS[unit]?.short ?? ''}</AddonText>
+              </AddonField>
+            )}
+          </FormField>
+        </div>
+      )}
       <div hidden={variantsOn} className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
         {generated('sku', 'Артикул', 'code', 'Згенерувати артикул')}
         {text(
@@ -156,15 +194,11 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
       </div>
       </FormSection>
 
-      {/* «Варіанти» (колір, розмір…) — свій стан у вікні; у товару з приходу розділу немає */}
-      {variants && (
-        <section aria-label="Варіанти" className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium">Варіанти</h3>
-          {variants}
-        </section>
-      )}
+      {/* «Ознаки» й «Варіанти» (колір, розмір…) — лише у вікні товару з варіантами; свій стан у вікні */}
+      {variantsOn && variants}
 
-      <FormSection title={variantsOn ? 'Ціни — для варіантів без своїх' : 'Ціни'}>
+      <FormSection title={variantsOn ? 'Ціни за замовчуванням' : 'Ціни'}>
+      {variantsOn && <p className="text-xs text-muted-foreground">Для варіантів, у яких ціну чи валюту в таблиці не вказано.</p>}
       {/* Ціни — закупівля і продаж в один ряд (з sm); на телефоні — одна під одною */}
       <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
         {/* ціна закупівлі — лише з правилом «Бачити ціну закупівлі» */}
@@ -223,6 +257,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         <GroupAndDiscount formId={formId} form={form} network={network} />
       </FormSection>
 
+      {!variantsOn && (
       <FormSection title="Залишок">
 
       {/* Кількість + одиниця — одне поле (одиниця вбудована справа, як валюта в ціні) — і при
@@ -233,9 +268,8 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
       <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
       <FormField
         id={`${formId}-quantity`}
-        label={variantsOn ? 'Одиниця виміру' : quantityLabel}
-        optional={!variantsOn}
-        description={variantsOn ? 'Кількість — у кожного варіанту (розділ «Варіанти»)' : undefined}
+        label={quantityLabel}
+        optional
         error={errors.quantity?.message ?? errors.unit?.message}
       >
         {(fieldProps) => (
@@ -245,8 +279,8 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
               {...register('quantity')}
               inputMode="decimal"
               autoComplete="off"
-              placeholder={variantsOn ? '—' : '0'}
-              disabled={quantityLocked || variantsOn}
+              placeholder="0"
+              disabled={quantityLocked}
             />
             <EmbeddedSelect
               control={control}
@@ -267,13 +301,18 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
       </FormField>
       </div>
       </FormSection>
+      )}
 
-      <FormSection title={variantsOn ? 'Спільні фото — для варіантів без своїх' : 'Фото'}>
+      <FormSection title={variantsOn ? 'Спільні фото' : 'Фото'}>
       <FormField
         id={`${formId}-photos`}
         label="Фото"
         hideLabel
-        description={`До ${MAX_PRODUCT_PHOTOS} фото: JPG, PNG, WebP або GIF, до 10 МБ`}
+        description={
+          variantsOn
+            ? `Для варіантів без своїх фото. Фото одного кольору — квадрат у рядку кольору в таблиці. До ${MAX_PRODUCT_PHOTOS} фото, до 10 МБ`
+            : `До ${MAX_PRODUCT_PHOTOS} фото: JPG, PNG, WebP або GIF, до 10 МБ`
+        }
         error={errors.photos?.message}
       >
         {(fieldProps) => (
@@ -505,6 +544,8 @@ export function ProductDialog({
   onSaved,
   toDocument = false,
   showPurchase = true,
+  // вид нового товару (components/products/add-product-menu.jsx): 'plain' | 'variants'; у наявного — за ним самим
+  kind = 'plain',
 }) {
   // Що відкрито — фіксуємо в момент відкриття: поки вікно закривається (зокрема після
   // видалення), заголовок і поля не змінюються
@@ -522,7 +563,8 @@ export function ProductDialog({
     setWasOpen(open)
     if (open) {
       setShown(product ?? null)
-      setVariantsState(product ? variantsOf(product, getProductsSnapshot(), store.id, currencies) : emptyVariants())
+      // вікно товару з варіантами — розділи «Ознаки» й «Варіанти» увімкнені одразу
+      setVariantsState(product ? variantsOf(product, getProductsSnapshot(), store.id, currencies) : { ...emptyVariants(), on: kind === 'variants' && !toDocument })
       setVariantsDirty(false)
     }
   }
@@ -674,7 +716,15 @@ export function ProductDialog({
     <Dialog open={open} onOpenChange={(value) => !isSubmitting && onOpenChange(value)}>
       <DialogContent className={variants.on && !toDocument ? 'sm:max-w-6xl' : 'sm:max-w-2xl'}>
         <DialogHeader>
-          <DialogTitle>{isNew ? 'Створення товару' : 'Редагування товару'}</DialogTitle>
+          <DialogTitle>
+            {variants.on && !toDocument
+              ? isNew
+                ? 'Новий товар з варіантами'
+                : 'Товар з варіантами'
+              : isNew
+                ? 'Новий товар'
+                : 'Редагування товару'}
+          </DialogTitle>
         </DialogHeader>
 
         <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)}>
@@ -691,6 +741,7 @@ export function ProductDialog({
             variants={
               toDocument ? null : (
                 <VariantsPanel
+                  fixed
                   state={variants}
                   onChange={setVariants}
                   self={shown}

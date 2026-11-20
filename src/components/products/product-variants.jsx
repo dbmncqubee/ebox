@@ -143,8 +143,20 @@ function Checkbox({ checked, indeterminate = false, onChange, label }) {
 }
 
 /** Значення ознаки: «пігулки» з × і поле «Додати…» (Enter / кома / вихід із поля — додає). */
+/** Підказки «Швидко додати» для поширених ознак — значення, яких ще немає, одним натисканням. */
+const VALUE_PRESETS = [
+  { match: /розмір|size/i, values: ['XS', 'S', 'M', 'L', 'XL', 'XXL'] },
+  { match: /колір|колiр|color/i, values: ['Чорний', 'Білий', 'Сірий', 'Синій', 'Червоний', 'Зелений', 'Бежевий'] },
+  { match: /об.?єм|об.?ем/i, values: ['250 мл', '330 мл', '500 мл', '1 л', '1,5 л'] },
+  { match: /вага/i, values: ['100 г', '250 г', '500 г', '1 кг'] },
+]
+/** Назви ознак на вибір (поле назви — з підказками, можна ввести свою). */
+const ATTRIBUTE_NAMES = ['Колір', 'Розмір', 'Об’єм', 'Вага', 'Матеріал', 'Смак', 'Довжина']
+
 function AttributeValues({ attribute, onChange }) {
   const [draft, setDraft] = useState('')
+  const preset = VALUE_PRESETS.find((p) => p.match.test(attribute.name))
+  const quick = preset ? preset.values.filter((v) => !attribute.values.includes(v)) : []
   const add = () => {
     const values = draft
       .split(',')
@@ -154,7 +166,8 @@ function AttributeValues({ attribute, onChange }) {
     setDraft('')
   }
   return (
-    <div className="flex min-h-10 min-w-0 flex-1 flex-wrap items-center gap-1 rounded-lg bg-(--field-bg) p-1 shadow-(--lift)">
+    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+    <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-1 rounded-lg bg-(--field-bg) p-1 shadow-(--lift)">
       {attribute.values.map((value) => (
         <span key={value} className="inline-flex h-8 items-center gap-1 rounded-full bg-(--btn-bg) pr-1 pl-3 text-sm font-medium shadow-(--lift)">
           {value}
@@ -185,6 +198,23 @@ function AttributeValues({ attribute, onChange }) {
         className="h-8 min-w-32 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
       />
     </div>
+      {quick.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 pl-1">
+          <span className="mr-1 text-xs text-muted-foreground">Швидко додати:</span>
+          {quick.map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => onChange({ ...attribute, values: [...attribute.values, value] })}
+              className="inline-flex h-7 items-center gap-1 rounded-full bg-(--btn-bg) px-2.5 text-xs font-medium text-muted-foreground shadow-(--lift) outline-none hover:bg-(--btn-bg-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Plus className="size-3" aria-hidden="true" />
+              {value}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -209,14 +239,17 @@ function PriceInput({ label, value, currency, placeholder, onValue, onCurrency, 
   )
 }
 
-/** Вікно «Фото варіанту»: свої фото (до 8) або «Як у товару» — спільні з розділу «Фото». */
-function VariantPhotosDialog({ open, onOpenChange, title, row, onChange }) {
+/**
+ * Вікно фото: одного варіанту або одразу всіх варіантів значення (рядок групи «Чорний» — однакові фото для всіх
+ * його розмірів). Свої фото (до 8) або спільні з розділу «Фото».
+ */
+function VariantPhotosDialog({ open, onOpenChange, title, heading, note, row, onChange }) {
   const own = row?.photos != null
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Фото варіанту «{title}»</DialogTitle>
+          <DialogTitle>{heading}</DialogTitle>
         </DialogHeader>
         <Block as="div">
           <label className="flex min-h-10 cursor-pointer items-center gap-2">
@@ -236,6 +269,7 @@ function VariantPhotosDialog({ open, onOpenChange, title, row, onChange }) {
             />
           )}
           {own && <p className="text-xs text-muted-foreground">До {MAX_PRODUCT_PHOTOS} фото: JPG, PNG, WebP або GIF, до 10 МБ</p>}
+          {note && <p className="text-xs text-muted-foreground">{note}</p>}
         </Block>
         <DialogFooter>
           <Button type="button" onClick={() => onOpenChange(false)}>
@@ -304,7 +338,7 @@ function BulkDialog({ open, onOpenChange, count, currencies, showPurchase, defau
  * таблиця: ☐ · фото · варіант · артикул · код · закупівля · ціна · кількість · ×. Прибрані поєднання — рядком під таблицею
  * («повернути»). locked — варіанти вже збережені: вимкнути режим не можна (прибрати варіант — × у рядку).
  */
-export function VariantsPanel({ state, onChange, self, storeId, defaults, sharedPhoto, currencies = [], showPurchase = true, canQuantity = true, canDelete = true }) {
+export function VariantsPanel({ state, onChange, self, storeId, defaults, sharedPhoto, currencies = [], showPurchase = true, canQuantity = true, canDelete = true, fixed = false }) {
   const set = (patch) => onChange({ ...state, ...patch, error: '' })
   const [checked, setChecked] = useState(() => new Set())
   const [photosFor, setPhotosFor] = useState(null)
@@ -348,7 +382,25 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
       return next
     })
   const checkedKeys = kept.filter((r) => checked.has(r.key)).map((r) => r.key)
-  const photoRow = photosFor ? rows.find((r) => r.key === photosFor) : null
+  // фото: { key } — одного варіанту; { group } — усіх варіантів групи («Чорний» — однакові для всіх розмірів)
+  const photoTarget = (() => {
+    if (!photosFor) return null
+    if (photosFor.group != null) {
+      const g = groups.find((x) => x.value === photosFor.group)
+      if (!g) return null
+      const first = g.items.find((r) => r.row.photos != null) ?? g.items[0]
+      const names = g.items.map((r) => r.options.filter((_, i) => i !== groupBy).map((o) => o.value).join(SEP)).join(', ')
+      return {
+        keys: g.items.map((r) => r.key),
+        row: first?.row,
+        title: g.value,
+        heading: `Фото для всіх «${g.value}»`,
+        note: `Однакові для всіх варіантів «${g.value}» (${names}). Інше фото для одного з них — квадрат у його рядку.`,
+      }
+    }
+    const r = rows.find((x) => x.key === photosFor.key)
+    return r ? { keys: [r.key], row: r.row, title: r.key, heading: `Фото варіанту «${r.key}»` } : null
+  })()
   const num = (text) => parseDecimal(text)
   const priceRange = (items) => {
     const list = items
@@ -365,6 +417,8 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
 
   return (
     <div className="flex flex-col gap-2">
+      {/* окреме вікно «Товар з варіантами» (fixed) — без перемикача: вид товару вибрали в «Додати товар» */}
+      {!fixed && (
       <Block as="div">
         <label className="flex min-h-10 cursor-pointer items-center gap-2">
           <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -376,17 +430,24 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
           <Switch checked={state.on} disabled={locked} onCheckedChange={(on) => set({ on })} aria-label="Товар має варіанти" />
         </label>
       </Block>
+      )}
 
       {state.on && (
         <>
+          <div className="flex items-baseline gap-2">
+            <h3 className="flex-1 text-sm font-medium">Ознаки</h3>
+            <span className="text-xs text-muted-foreground">до {MAX_ATTRIBUTES} · з усіх поєднань значень складаються варіанти</span>
+          </div>
           <Block as="div">
-            <div className="flex items-center gap-2">
-              <h4 className="flex-1 text-sm font-medium">Ознаки</h4>
-              <span className="text-xs text-muted-foreground">до {MAX_ATTRIBUTES} · з них складаються всі варіанти</span>
-            </div>
+            <datalist id="variant-attribute-names">
+              {ATTRIBUTE_NAMES.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
             {state.attributes.map((attribute, index) => (
               <div key={index} className="flex flex-wrap items-start gap-2">
                 <Input
+                  list="variant-attribute-names"
                   value={attribute.name}
                   onChange={(event) => setAttribute(index, { ...attribute, name: event.target.value })}
                   placeholder="Назва ознаки"
@@ -418,10 +479,10 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
           </Block>
 
           <div className="flex flex-wrap items-center gap-2">
-            <h4 className="text-sm font-medium">
+            <h3 className="text-sm font-medium">
               Варіанти · {kept.length}
               {dropped.length > 0 && <span className="font-normal text-muted-foreground"> з {rows.length}</span>}
-            </h4>
+            </h3>
             <span className="flex-1" />
             {used.length > 1 && (
               <Segmented
@@ -448,7 +509,11 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
 
           {rows.length === 0 ? (
             <Block as="div">
-              <p className="text-sm text-muted-foreground">Додайте значення ознак — варіанти з’являться тут.</p>
+              <p className="py-4 text-center text-sm text-muted-foreground">
+                Додайте значення ознак — наприклад, кольори й розміри.
+                <br />
+                Усі поєднання («Чорний · M», «Білий · L»…) з’являться тут — кожне зі своїм артикулом, ціною й залишком.
+              </p>
             </Block>
           ) : (
             <div className="surface overflow-x-auto rounded-2xl">
@@ -486,7 +551,29 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
                           <td className="py-0 pr-0 pl-2">
                             <Checkbox label={`Вибрати «${g.value}»`} checked={on === keys.length} indeterminate={on > 0 && on < keys.length} onChange={(v) => check(keys, v)} />
                           </td>
-                          <td colSpan={4} className="p-1">
+                          <td className="p-1">
+                            {(() => {
+                              const first = g.items.find((r) => r.row.photos != null)
+                              const photo = first ? first.row.photos[first.row.mainPhoto ?? 0] : sharedPhoto
+                              return (
+                                <Hint label={`Фото для всіх «${g.value}»`}>
+                                  <button
+                                    type="button"
+                                    aria-haspopup="dialog"
+                                    aria-label={`Фото для всіх «${g.value}»`}
+                                    onClick={() => setPhotosFor({ group: g.value })}
+                                    className={cn(
+                                      'flex size-10 items-center justify-center overflow-hidden rounded-md bg-(--btn-bg) text-muted-foreground shadow-(--lift) outline-none hover:bg-(--btn-bg-hover) focus-visible:ring-2 focus-visible:ring-ring',
+                                      !first && photo && 'opacity-60'
+                                    )}
+                                  >
+                                    {photo ? <ProductPhoto src={photo} className="size-full object-cover" /> : <ImagePlus className="size-4" aria-hidden="true" />}
+                                  </button>
+                                </Hint>
+                              )
+                            })()}
+                          </td>
+                          <td colSpan={3} className="p-1">
                             <button
                               type="button"
                               aria-expanded={!closed}
@@ -519,7 +606,7 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
                                       type="button"
                                       aria-haspopup="dialog"
                                       aria-label={`Фото варіанту «${key}»`}
-                                      onClick={() => setPhotosFor(key)}
+                                      onClick={() => setPhotosFor({ key })}
                                       className={cn(
                                         'flex size-10 items-center justify-center overflow-hidden rounded-md bg-(--btn-bg) text-muted-foreground shadow-(--lift) outline-none hover:bg-(--btn-bg-hover) focus-visible:ring-2 focus-visible:ring-ring',
                                         row.photos == null && photo && 'opacity-60'
@@ -615,7 +702,11 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
               ))}
             </p>
           )}
-          <p className="text-xs text-muted-foreground">Порожні ціна чи валюта — з розділу «Ціни»; без своїх фото — спільні з розділу «Фото».</p>
+          {rows.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Порожня ціна чи валюта — з «Ціни за замовчуванням» нижче; без своїх фото — «Спільні фото». Фото одного кольору — квадрат у його рядку.
+            </p>
+          )}
         </>
       )}
       {state.error && (
@@ -625,11 +716,13 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
       )}
 
       <VariantPhotosDialog
-        open={Boolean(photoRow)}
+        open={Boolean(photoTarget)}
         onOpenChange={(open) => !open && setPhotosFor(null)}
-        title={photoRow?.key ?? ''}
-        row={photoRow?.row}
-        onChange={(patch) => photoRow && setRows([photoRow.key], patch)}
+        title={photoTarget?.title ?? ''}
+        heading={photoTarget?.heading ?? ''}
+        note={photoTarget?.note}
+        row={photoTarget?.row}
+        onChange={(patch) => photoTarget && setRows(photoTarget.keys, photoTarget.keys.length > 1 ? { photos: photoTarget.row?.photos ?? null, mainPhoto: photoTarget.row?.mainPhoto ?? 0, ...patch } : patch)}
       />
       <BulkDialog
         open={bulkOpen}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { productMatchesCode } from '@/lib/barcode'
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, ChevronRight, FileDown, FolderTree, Minus, PackageOpen, Pencil, Plus, Printer, TriangleAlert, Upload } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, ChevronRight, FileDown, FolderTree, Minus, PackageOpen, Pencil, Printer, TriangleAlert, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -19,6 +19,7 @@ import { PageHeader } from '@/components/page'
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { ProductDetails } from '@/components/products/product-details'
 import { ProductDialog } from '@/components/products/product-dialogs'
+import { AddProductMenu } from '@/components/products/add-product-menu'
 import { PrintLabelDialog } from '@/components/products/print-label-dialog'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SearchField } from '@/components/store/store-header'
@@ -37,7 +38,6 @@ import { cn } from '@/lib/utils'
 import { groupPath, groupsOf, groupTree, withDescendants } from '@/lib/discounts'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TABLE_FRAME } from '@/components/table-frame'
-import { Hint } from '@/components/ui/tooltip'
 import { roundingOf, roundPrice } from '@/lib/rounding'
 import { EmptyTableRow } from '@/components/empty-state'
 import { Pill } from '@/components/pill'
@@ -79,7 +79,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
   const canPurchase = Boolean(network && store && can(network, store.id, 'purchasePrice'))
   const excel = useProductsExcel({ network, store, products, showPurchase: canPurchase })
   const [selectedId, setSelectedId] = useState(null)
-  // вікно товару: 'new' — створення, true — редагування вибраного
+  // вікно товару: 'new:plain' / 'new:variants' — створення товару цього виду (меню «Додати товар»), true — редагування вибраного
   const [dialog, setDialog] = useState(null)
   // товар, для якого відкрито «Друк етикетки» (або кілька — масив, з панелі вибраних)
   const [printFor, setPrintFor] = useState(null)
@@ -141,15 +141,9 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
   // Після видалення товару його немає в списку — панель і вікно закриються самі.
   const selected = products.find((p) => p.id === selectedId)
 
-  const addButton = canAdd && (
-    <Hint label="Додати товар">
-      <Button type="button" aria-haspopup="dialog" className="max-sm:min-w-0 max-sm:flex-1" onClick={() => setDialog('new')}>
-        <Plus aria-hidden="true" />
-        <span className="sm:hidden">Додати</span>
-        <span className="max-sm:hidden">Додати товар</span>
-      </Button>
-    </Hint>
-  )
+  // «Додати товар ⌄» — вибір виду: звичайний / з варіантами / підакцизний (поки «Скоро»); у кожного своє вікно
+  const addButton = canAdd && <AddProductMenu className="max-sm:min-w-0 max-sm:flex-1" onPick={(kind) => setDialog(`new:${kind}`)} />
+  const newKind = typeof dialog === 'string' && dialog.startsWith('new:') ? dialog.slice(4) : null
 
   return (
     <>
@@ -354,8 +348,9 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
         <ProductDialog
           network={network}
           store={store}
-          product={dialog === 'new' ? undefined : selected}
-          open={(dialog === 'new' && canAdd) || (dialog === true && canEdit && Boolean(selected))}
+          product={newKind ? undefined : selected}
+          kind={newKind ?? 'plain'}
+          open={(Boolean(newKind) && canAdd) || (dialog === true && canEdit && Boolean(selected))}
           onOpenChange={(open) => !open && setDialog(null)}
           onPrintLabel={canLabels ? setPrintFor : undefined}
           showPurchase={showPurchase}
