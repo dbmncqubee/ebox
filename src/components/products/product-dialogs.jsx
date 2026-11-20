@@ -546,6 +546,9 @@ export function ProductDialog({
   showPurchase = true,
   // вид нового товару (components/products/add-product-menu.jsx): 'plain' | 'variants'; у наявного — за ним самим
   kind = 'plain',
+  // лише ЦЕЙ варіант товару з варіантами (рішення власника 2026-11-20): звичайне вікно з його власними даними
+  // (назва, артикул, код, ціни, фото, кількість) — інші варіанти й ознаки не змінюються
+  variantOnly = false,
 }) {
   // Що відкрито — фіксуємо в момент відкриття: поки вікно закривається (зокрема після
   // видалення), заголовок і поля не змінюються
@@ -564,7 +567,7 @@ export function ProductDialog({
     if (open) {
       setShown(product ?? null)
       // вікно товару з варіантами — розділи «Ознаки» й «Варіанти» увімкнені одразу
-      setVariantsState(product ? variantsOf(product, getProductsSnapshot(), store.id, currencies) : { ...emptyVariants(), on: kind === 'variants' && !toDocument })
+      setVariantsState(product && !variantOnly ? variantsOf(product, getProductsSnapshot(), store.id, currencies) : { ...emptyVariants(), on: !product && kind === 'variants' && !toDocument })
       setVariantsDirty(false)
     }
   }
@@ -584,9 +587,11 @@ export function ProductDialog({
   useEffect(() => {
     if (!openedId) return
     // варіант — у полі «Назва» назва без ознак («Футболка базова»), у «Фото» — спільні фото (не свої фото варіанту)
-    const shared = product?.variant ? sharedPhotosOf(product, getProductsSnapshot()) : null
+    const shared = product?.variant && !variantOnly ? sharedPhotosOf(product, getProductsSnapshot()) : null
     reset(
-      product
+      product && variantOnly
+        ? productToForm(product, currencies, store.id)
+        : product
         ? {
             // товар з варіантами: «Ціни за замовчуванням» — найчастіші серед варіантів (не ціна саме відкритого варіанту)
             ...productToForm(product.variant ? { ...product, ...variantDefaults(product, getProductsSnapshot()) } : product, currencies, store.id),
@@ -697,6 +702,10 @@ export function ProductDialog({
           card.purchasePrice = shown.purchasePrice == null ? '' : String(shown.purchasePrice)
           card.purchaseCurrency = shown.purchaseCurrency
         }
+        // варіант окремо: змінили фото — тепер у нього свої (спільні фото товару їх не перепишуть)
+        if (variantOnly && shown.variant && JSON.stringify(card.photos ?? []) !== JSON.stringify(shown.photos ?? [])) {
+          card.variant = { ...shown.variant, ownPhotos: true }
+        }
         saved = await updateProduct(shown.id, store.id, card)
         if (canCorrect) {
           correctStock(network.id, store.id, shown.id, Number(String(newQuantity ?? '').replace(',', '.')) || 0)
@@ -734,7 +743,9 @@ export function ProductDialog({
                 : 'Товар з варіантами'
               : isNew
                 ? 'Новий товар'
-                : 'Редагування товару'}
+                : variantOnly
+                  ? 'Редагування варіанту'
+                  : 'Редагування товару'}
           </DialogTitle>
         </DialogHeader>
 

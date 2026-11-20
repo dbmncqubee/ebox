@@ -1,7 +1,7 @@
 import { PageHeader } from '@/components/page'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useShownRows } from '@/hooks/use-shown-rows'
-import { ProductPhoto } from '@/components/product-photo'
+import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { productMatchesCode } from '@/lib/barcode'
 import {
@@ -613,19 +613,21 @@ function GroupPills({ groups, products, value, onChange }) {
 
 /**
  * Товари для продажу на ПК — таблиця, як на «Товарах» (TABLE_FRAME: шапка прилипає, рамка прокручується сама):
- * фото 40px · артикул · код · назва · ціна (у валюті — нижче сірим) · залишок · «+» у кружку 32px
+ * назва · артикул · код · ціна (у валюті — нижче сірим) · залишок · «+» у кружку 32px (фото в рядках немає — рішення
+ * власника 2026-11-20; фото — у вікні вибору варіанту)
  * (уже в кошику — зелений кружок із кількістю). Рядок увесь натискається (миша, Enter, пробіл) — додає товар у кошик;
  * немає залишку чи зміну не відкрито — рядок недоступний, без наведення.
  */
 function SaleList({ products, total, store, currencies, priceUah, inCart, onAdd, onPick, canAdd = true, emptyAction, showSku = true, showCode = true }) {
-  const shown = useShownRows(products.length, products.length + '|' + (products[0]?.id ?? products[0]?.group?.groupId ?? ''))
-  const cols = 5 + (showSku ? 1 : 0) + (showCode ? 1 : 0) + (canAdd ? 1 : 0) - 2
+  // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
+  const frame = useRef(null)
+  const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => (products[i].group ? `g-${products[i].group.groupId}` : products[i].id) })
+  const cols = 3 + (showSku ? 1 : 0) + (showCode ? 1 : 0) + (canAdd ? 1 : 0)
   return (
-    <div className={TABLE_FRAME}>
+    <div ref={frame} className={TABLE_FRAME}>
       <Table className="[&_td]:px-4 [&_th]:px-4">
         <TableHeader>
           <TableRow>
-            <TableHead className="w-14"><span className="sr-only">Фото</span></TableHead>
             <TableHead>Назва</TableHead>
             {showSku && <TableHead className="@max-[40rem]:hidden">Артикул</TableHead>}
             {showCode && <TableHead className="@max-[46rem]:hidden">Код</TableHead>}
@@ -636,13 +638,16 @@ function SaleList({ products, total, store, currencies, priceUah, inCart, onAdd,
         </TableHeader>
         <TableBody>
           {products.length === 0 ? (
-            <EmptyTableRow colSpan={cols + 2} icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'}>
+            <EmptyTableRow colSpan={cols} icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'}>
               {total === 0 && emptyAction}
             </EmptyTableRow>
           ) : (
             <>
-              {products.slice(0, shown.count).map((item) => {
-              if (item.group) return <VariantGroupRow key={`g-${item.group.groupId}`} group={item.group} store={store} priceUah={priceUah} inCart={inCart} canAdd={canAdd} onPick={onPick} showSku={showSku} showCode={showCode} />
+              <VirtualSpacer height={virtual.top} colSpan={cols} />
+              {virtual.rows.map(({ index, key }) => {
+              const item = products[index]
+              const measure = { ref: virtual.virtualizer.measureElement, 'data-index': index }
+              if (item.group) return <VariantGroupRow key={key} measure={measure} group={item.group} store={store} priceUah={priceUah} inCart={inCart} canAdd={canAdd} onPick={onPick} showSku={showSku} showCode={showCode} />
               const product = item
               const uah = priceUah(product)
               const foreign = product.saleCurrency && product.saleCurrency !== BASE_CURRENCY
@@ -650,11 +655,11 @@ function SaleList({ products, total, store, currencies, priceUah, inCart, onAdd,
               const taken = inCart(product.id)
               // усе, що є тут, уже в кошику (або товару немає), або зміну не відкрито — додати не можна
               const full = !canAdd || taken >= here
-              const photo = product.photos?.[0]
               const add = () => !full && onAdd(product.id)
               return (
                 <TableRow
-                  key={product.id}
+                  key={key}
+                  {...measure}
                   tabIndex={full ? undefined : 0}
                   aria-disabled={full || undefined}
                   aria-label={`Додати «${product.name}» у кошик`}
@@ -670,18 +675,6 @@ function SaleList({ products, total, store, currencies, priceUah, inCart, onAdd,
                     full ? 'hover:bg-transparent' : 'cursor-pointer'
                   )}
                 >
-                  <TableCell className="w-14 py-2">
-                    <span
-                      aria-hidden="true"
-                      className="mx-auto flex size-10 items-center justify-center overflow-hidden rounded-md bg-control text-nav font-semibold text-muted-foreground uppercase"
-                    >
-                      {photo ? (
-                        <ProductPhoto src={photo} className="size-full object-cover" loading="lazy" fallback={product.name.trim().charAt(0)} />
-                      ) : (
-                        product.name.trim().charAt(0)
-                      )}
-                    </span>
-                  </TableCell>
                   <TableCell className={cn('min-w-48 font-medium whitespace-normal', here === 0 && 'text-muted-foreground')}>{product.name}</TableCell>
                   {showSku && <TableCell className="font-mono text-muted-foreground @max-[40rem]:hidden">{product.sku || <span className="font-sans">—</span>}</TableCell>}
                   {showCode && <TableCell className="font-mono text-muted-foreground @max-[46rem]:hidden">{product.code || <span className="font-sans">—</span>}</TableCell>}
@@ -716,14 +709,7 @@ function SaleList({ products, total, store, currencies, priceUah, inCart, onAdd,
                 </TableRow>
               )
               })}
-              {shown.count < products.length && (
-                // тисячі товарів — порціями під час прокрутки (hooks/use-shown-rows)
-                <TableRow key={`more-${shown.count}`} ref={shown.sentinel} className="hover:bg-transparent">
-                  <TableCell colSpan={cols + 2} className="py-4 text-center text-sm text-muted-foreground">
-                    Ще {products.length - shown.count}…
-                  </TableCell>
-                </TableRow>
-              )}
+              <VirtualSpacer height={virtual.bottom} colSpan={cols} />
             </>
           )}
         </TableBody>
@@ -804,17 +790,16 @@ function variantSummary(group, store, priceUah, inCart) {
   const here = all.reduce((acc, p) => acc + stockAt(p, store.id), 0)
   const taken = all.reduce((acc, p) => acc + inCart(p.id), 0)
   const price = !prices ? '—' : prices.min === prices.max ? formatUah(prices.min) : `${formatUah(prices.min)} – ${formatUah(prices.max)}`
-  const photoOf = all.find((p) => p.photos?.length)
-  const photo = photoOf ? (photoOf.photos[photoOf.mainPhoto ?? 0] ?? photoOf.photos[0]) : null
-  return { all, price, here, taken, photo, unit: UNITS[all[0]?.unit]?.short ?? '' }
+  return { all, price, here, taken, unit: UNITS[all[0]?.unit]?.short ?? '' }
 }
 
 /** Рядок товару з варіантами (ПК): натиснули — вікно вибору варіанту (VariantPicker). */
-function VariantGroupRow({ group, store, priceUah, inCart, canAdd, onPick, showSku, showCode }) {
-  const { all, price, here, taken, photo, unit } = variantSummary(group, store, priceUah, inCart)
+function VariantGroupRow({ measure, group, store, priceUah, inCart, canAdd, onPick, showSku, showCode }) {
+  const { all, price, here, taken, unit } = variantSummary(group, store, priceUah, inCart)
   const open = () => onPick(group.groupId)
   return (
     <TableRow
+      {...measure}
       tabIndex={0}
       aria-haspopup="dialog"
       aria-label={`«${group.base}» — вибрати варіант`}
@@ -827,11 +812,6 @@ function VariantGroupRow({ group, store, priceUah, inCart, canAdd, onPick, showS
       }}
       className="group cursor-pointer outline-none focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
-      <TableCell className="w-14 py-2">
-        <span aria-hidden="true" className="mx-auto flex size-10 items-center justify-center overflow-hidden rounded-md bg-control text-nav font-semibold text-muted-foreground uppercase">
-          {photo ? <ProductPhoto src={photo} className="size-full object-cover" loading="lazy" fallback={group.base.trim().charAt(0)} /> : group.base.trim().charAt(0)}
-        </span>
-      </TableCell>
       <TableCell className={cn('min-w-48 whitespace-normal', here === 0 && 'text-muted-foreground')}>
         <span className="flex flex-col gap-0.5">
           <span className="font-medium">{group.base}</span>

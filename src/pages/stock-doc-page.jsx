@@ -1,6 +1,6 @@
 import { PageHeader } from '@/components/page'
-import { useEffect, useMemo, useState } from 'react'
-import { useShownRows } from '@/hooks/use-shown-rows'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { productMatchesCode } from '@/lib/barcode'
 import { ArrowLeftRight, Check, PackageOpen, PackagePlus, Plus, Send, Store, Warehouse, X } from 'lucide-react'
@@ -835,13 +835,16 @@ function DocLine({ doc, line, product, store, mode, currencies, canSetPrice = fa
 
 /** Товари мережі для документа: артикул, код, назва, тут, «у документі»; рядок — +1. */
 function PickTable({ products, total, store, doc, receiving = false, onAdd, onPickGroup }) {
-  const shown = useShownRows(products.length, products.length + '|' + (products[0]?.id ?? products[0]?.group?.groupId ?? ''))
+  // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
+  const frame = useRef(null)
+  const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => (products[i].group ? `g-${products[i].group.groupId}` : products[i].id) })
+  const cols = 3 + (total === 0 || products.some((p) => p.sku) ? 1 : 0) + (total === 0 || products.some((p) => p.code) ? 1 : 0)
   // стовпці, де в жодного товару немає значення, не показуємо (як у «Касі» й «Товарах»)
   const hasSku = total === 0 || products.some((p) => p.sku)
   const hasCode = total === 0 || products.some((p) => p.code)
   const inDoc = new Map(doc.lines.map((l) => [l.productId, receiving ? (l.received ?? l.quantity) : l.quantity]))
   return (
-    <div className={TABLE_FRAME}>
+    <div ref={frame} className={TABLE_FRAME}>
       <Table className="[&_td]:px-4 [&_th]:px-4">
         <TableHeader>
           <TableRow>
@@ -857,7 +860,10 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd, onPi
             <EmptyTableRow colSpan={3 + (hasSku ? 1 : 0) + (hasCode ? 1 : 0)} icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'} />
           ) : (
             <>
-              {products.slice(0, shown.count).map((item) => {
+              <VirtualSpacer height={virtual.top} colSpan={cols} />
+              {virtual.rows.map(({ index, key }) => {
+              const item = products[index]
+              const measure = { ref: virtual.virtualizer.measureElement, 'data-index': index }
               if (item.group) {
                 const { group } = item
                 const unit = UNITS[group.variants[0]?.unit]?.short ?? ''
@@ -867,7 +873,8 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd, onPi
                 const open = () => onPickGroup(group.groupId)
                 return (
                   <TableRow
-                    key={`g-${group.groupId}`}
+                    key={key}
+                    {...measure}
                     tabIndex={0}
                     aria-haspopup="dialog"
                     aria-label={`«${group.base}» — кількість варіантів`}
@@ -904,7 +911,8 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd, onPi
               const count = inDoc.get(product.id)
               return (
                 <TableRow
-                  key={product.id}
+                  key={key}
+                  {...measure}
                   tabIndex={0}
                   aria-label={`Додати «${product.name}» у документ`}
                   onClick={() => onAdd(product)}
@@ -928,14 +936,7 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd, onPi
                 </TableRow>
               )
               })}
-              {shown.count < products.length && (
-                // тисячі товарів — порціями під час прокрутки (hooks/use-shown-rows)
-                <TableRow key={`more-${shown.count}`} ref={shown.sentinel} className="hover:bg-transparent">
-                  <TableCell colSpan={3 + (hasSku ? 1 : 0) + (hasCode ? 1 : 0)} className="py-4 text-center text-sm text-muted-foreground">
-                    Ще {products.length - shown.count}…
-                  </TableCell>
-                </TableRow>
-              )}
+              <VirtualSpacer height={virtual.bottom} colSpan={cols} />
             </>
           )}
         </TableBody>

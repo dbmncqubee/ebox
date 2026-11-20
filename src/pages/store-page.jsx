@@ -42,7 +42,7 @@ import { roundingOf, roundPrice } from '@/lib/rounding'
 import { EmptyTableRow } from '@/components/empty-state'
 import { Pill } from '@/components/pill'
 import { collapseVariants, optionLabel, range, variantGroups } from '@/lib/variants'
-import { useShownRows } from '@/hooks/use-shown-rows'
+import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
@@ -51,7 +51,8 @@ const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
  * в цьому магазині. Кнопок у рядках немає: натиснули на товар — праворуч панель із
  * фото, подробицями й залишками в мережі; знизу «Видалити» (іконка), «Етикетка», «Редагувати».
  * Товар з варіантами (рішення власника 2026-11-20): рядок самого товару — панель без фото, лише «Редагувати»
- * (вікно всього товару з усіма варіантами); рядок варіанту — панель з фото, лише «Етикетка» (без «Редагувати» й «Видалити»).
+ * (вікно всього товару з усіма варіантами); рядок варіанту — панель з фото, «Видалити», «Етикетка», «Редагувати» —
+ * лише ЦЕЙ варіант (звичайне вікно з його даними; видаляється тільки він).
  * Блоки через 24px (gap-4); пошук → таблиця 16px (gap-4).
  */
 export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
@@ -154,10 +155,10 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
   // Після видалення товару його немає в списку — панель і вікно закриються самі.
   const selectedGroup = selectedGroupId ? groupsOfVariants.get(selectedGroupId) : undefined
   const selected = selectedGroup ? undefined : products.find((p) => p.id === selectedId)
-  // варіант товару з варіантами — лише показ і етикетка
+  // варіант товару з варіантами — «Редагувати» й «Видалити» лише його (рішення власника 2026-11-20)
   const selectedIsVariant = Boolean(selected?.variant?.groupId && groupsOfVariants.has(selected.variant.groupId))
-  // «Редагувати»: товар з варіантами — вікно всього товару (за будь-яким його варіантом); варіант окремо — ні
-  const editing = dialog === true && canEdit ? (selectedGroup?.variants[0] ?? (selectedIsVariant ? undefined : selected)) : undefined
+  // «Редагувати»: рядок товару з варіантами — вікно всього товару (за будь-яким його варіантом); варіант — лише він
+  const editing = dialog === true && canEdit ? (selectedGroup?.variants[0] ?? selected) : undefined
 
   // «Додати товар ⌄» — вибір виду: звичайний / з варіантами / підакцизний (поки «Скоро»); у кожного своє вікно
   const addButton = canAdd && <AddProductMenu className="max-sm:min-w-0 max-sm:flex-1" onPick={(kind) => setDialog(`new:${kind}`)} />
@@ -188,14 +189,18 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
               selected && (
                 // усе іконками 40px: «Видалити» ліворуч … «Етикетка» → «Редагувати» праворуч, 16px
                 <div className="flex items-center justify-end gap-2">
-                  {canDelete && !selectedIsVariant && (
+                  {canDelete && (
                     <ConfirmDeleteButton
                       iconOnly
                       look="panelIcon"
-                      label="Видалити товар"
+                      label={selectedIsVariant ? 'Видалити варіант' : 'Видалити товар'}
                       className="mr-auto"
-                      title={`Видалити товар «${selected.name}»?`}
-                      description="Товар зникне з усіх магазинів і складів. Цю дію не можна скасувати."
+                      title={selectedIsVariant ? `Видалити варіант «${selected.name}»?` : `Видалити товар «${selected.name}»?`}
+                      description={
+                        selectedIsVariant
+                          ? 'Зникне лише цей варіант (з усіх магазинів і складів), інші варіанти товару лишаться. Цю дію не можна скасувати.'
+                          : 'Товар зникне з усіх магазинів і складів. Цю дію не можна скасувати.'
+                      }
                       errorMessage="Не вдалося видалити товар. Спробуйте ще раз."
                       onDelete={() => deleteProduct(selected.id, store.id)}
                       onDeleted={() => setSelectedId(null)}
@@ -205,8 +210,8 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
                   {canLabels && (
                     <PanelIconButton label="Друкувати етикетку" icon={Printer} aria-haspopup="dialog" onClick={() => setPrintFor(selected)} />
                   )}
-                  {canEdit && !selectedIsVariant && (
-                    <PanelIconButton label="Редагувати" icon={Pencil} variant="default" aria-haspopup="dialog" onClick={() => setDialog(true)} />
+                  {canEdit && (
+                    <PanelIconButton label={selectedIsVariant ? 'Редагувати варіант' : 'Редагувати'} icon={Pencil} variant="default" aria-haspopup="dialog" onClick={() => setDialog(true)} />
                   )}
                 </div>
               ))
@@ -358,6 +363,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
           store={store}
           product={newKind ? undefined : editing}
           kind={newKind ?? 'plain'}
+          variantOnly={!newKind && !selectedGroup && selectedIsVariant}
           open={(Boolean(newKind) && canAdd) || Boolean(editing)}
           onOpenChange={(open) => !open && setDialog(null)}
           onPrintLabel={canLabels ? setPrintFor : undefined}
@@ -456,17 +462,26 @@ function ProductsTable({ network, store, products, variantGroups: vGroups = null
   // явно розгорнуті / згорнуті користувачем (groupId → true / false); інакше — розгорнуто під час пошуку чи з вибраним варіантом
   const [open, setOpen] = useState(() => new Map())
   const items = useMemo(() => (vGroups ? collapseVariants(products, vGroups) : products), [products, vGroups])
-  // тисячі товарів — рядки порціями під час прокрутки (hooks/use-shown-rows); вибраний товар — завжди показаний
-  const selectedIndex = useMemo(
+  // рядки таблиці підряд: товар / товар з варіантами (+ його варіанти, якщо розгорнуто)
+  const rows = useMemo(
     () =>
-      selectedId || selectedGroupId
-        ? items.findIndex((item) => (item.group ? item.group.groupId === selectedGroupId || item.matches.some((p) => p.id === selectedId) : item.id === selectedId))
-        : -1,
-    [items, selectedId, selectedGroupId]
+      items.flatMap((item) => {
+        if (!item.group) return [{ key: item.id, product: item }]
+        const { group, matches } = item
+        const expanded = open.has(group.groupId) ? open.get(group.groupId) : searching || matches.some((p) => p.id === selectedId)
+        return [{ key: `g-${group.groupId}`, group, matches, expanded }, ...(expanded ? matches.map((p) => ({ key: p.id, product: p, nested: true })) : [])]
+      }),
+    [items, open, searching, selectedId]
   )
-  const shown = useShownRows(items.length, resetKey, selectedIndex)
+  // вибраний (сканером) — прокрутити до нього
+  const selectedRow = useMemo(
+    () => (selectedId || selectedGroupId ? rows.findIndex((r) => (r.group ? r.group.groupId === selectedGroupId : r.product.id === selectedId)) : -1),
+    [rows, selectedId, selectedGroupId]
+  )
   // новий пошук / фільтр / сортування — таблиця знову з першого рядка
   const frame = useRef(null)
+  // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
+  const virtual = useVirtualRows({ count: rows.length, scrollRef: frame, keyOf: (i) => rows[i].key, scrollTo: selectedRow })
   useEffect(() => {
     if (frame.current) frame.current.scrollTop = 0
   }, [resetKey])
@@ -515,17 +530,22 @@ function ProductsTable({ network, store, products, variantGroups: vGroups = null
             </EmptyTableRow>
           ) : (
             <>
-              {items.slice(0, shown.count).flatMap((item) => {
-                const row = (p, nested = false) => (
-                  <ProductRow key={p.id} product={p} nested={nested} selected={p.id === selectedId} isChecked={Boolean(checked?.has(p.id))} ctx={ctx} onSelect={onSelect} onCheck={onCheck} />
-                )
-                if (!item.group) return [row(item)]
-                const { group, matches } = item
-                const expanded = open.has(group.groupId) ? open.get(group.groupId) : searching || matches.some((p) => p.id === selectedId)
+              <VirtualSpacer height={virtual.top} colSpan={cols} />
+              {virtual.rows.map(({ index, key }) => {
+                const row = rows[index]
+                const measure = { rowRef: virtual.virtualizer.measureElement, index }
+                if (row.product) {
+                  const p = row.product
+                  return (
+                    <ProductRow key={key} {...measure} product={p} nested={Boolean(row.nested)} selected={p.id === selectedId} isChecked={Boolean(checked?.has(p.id))} ctx={ctx} onSelect={onSelect} onCheck={onCheck} />
+                  )
+                }
+                const { group, matches, expanded } = row
                 const on = checked ? group.variants.reduce((n, p) => n + (checked.has(p.id) ? 1 : 0), 0) : 0
-                return [
+                return (
                   <GroupRow
-                    key={`g-${group.groupId}`}
+                    key={key}
+                    {...measure}
                     group={group}
                     found={matches.length}
                     expanded={expanded}
@@ -535,18 +555,10 @@ function ProductsTable({ network, store, products, variantGroups: vGroups = null
                     onSelectGroup={onSelectGroup}
                     onCheck={onCheck}
                     setOpen={setOpen}
-                  />,
-                  ...(expanded ? matches.map((p) => row(p, true)) : []),
-                ]
+                  />
+                )
               })}
-              {shown.count < items.length && (
-                // ще не показані — підтягнуться, щойно цей рядок наблизиться до екрана
-                <TableRow key={`more-${shown.count}`} ref={shown.sentinel} className="hover:bg-transparent">
-                  <TableCell colSpan={cols} className="py-4 text-center text-sm text-muted-foreground">
-                    Ще {items.length - shown.count}…
-                  </TableCell>
-                </TableRow>
-              )}
+              <VirtualSpacer height={virtual.bottom} colSpan={cols} />
             </>
           )}
         </TableBody>
@@ -560,7 +572,7 @@ function ProductsTable({ network, store, products, variantGroups: vGroups = null
  * рядки, що змінилися, а не всі тисячі (рішення власника 2026-11-20: «таблиця лагає»).
  */
 /** Рядок товару з варіантами: ☐ (усі варіанти) · ⌄ назва «N варіантів · Колір, Розмір» · — · — · група · діапазон цін · разом. */
-const GroupRow = memo(function GroupRow({ group, found, expanded, selected: isSelected, checkedCount: on, ctx, onSelectGroup, onCheck, setOpen }) {
+const GroupRow = memo(function GroupRow({ rowRef, index, group, found, expanded, selected: isSelected, checkedCount: on, ctx, onSelectGroup, onCheck, setOpen }) {
   const { store, currencies, paths, showSku, showCode, hasGroups, showPurchase, checkable: checked, searching } = ctx
   const all = group.variants
   const ids = all.map((p) => p.id)
@@ -581,6 +593,8 @@ const GroupRow = memo(function GroupRow({ group, found, expanded, selected: isSe
   const activate = () => onSelectGroup(group.groupId)
   return (
     <TableRow
+      ref={rowRef}
+      data-index={index}
       tabIndex={0}
       aria-selected={isSelected}
       aria-label={`${group.base} — ${all.length} варіантів, подробиці`}
@@ -638,7 +652,7 @@ const GroupRow = memo(function GroupRow({ group, found, expanded, selected: isSe
   )
 })
 
-const ProductRow = memo(function ProductRow({ product, nested = false, selected, isChecked, ctx, onSelect, onCheck }) {
+const ProductRow = memo(function ProductRow({ rowRef, index, product, nested = false, selected, isChecked, ctx, onSelect, onCheck }) {
   const { network, store, currencies, rates, paths, showSku, showCode, hasGroups, showPurchase, checkable } = ctx
   const here = stockAt(product, store.id)
   const min = minStockAt(product, store.id)
@@ -646,6 +660,8 @@ const ProductRow = memo(function ProductRow({ product, nested = false, selected,
   const unit = UNITS[product.unit]?.short ?? ''
   return (
     <TableRow
+      ref={rowRef}
+      data-index={index}
       // варіант — панель з фото, без «Редагувати» й «Видалити» (рішення власника 2026-11-20): редагують товар з його рядка
       tabIndex={0}
       aria-selected={selected}
