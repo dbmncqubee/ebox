@@ -45,7 +45,7 @@ export function ProductPhotosDialog({ product, open, onOpenChange }) {
             aria-label={`Фото ${i + 1}`}
             aria-current={i === current ? 'true' : undefined}
             className={cn(
-              'block size-14 cursor-pointer overflow-hidden rounded-md border bg-white outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'block size-14 cursor-pointer overflow-hidden rounded-md bg-white shadow-(--lift) outline-none focus-visible:ring-2 focus-visible:ring-ring',
               i === current ? 'ring-2 ring-primary' : 'opacity-70 hover:opacity-100'
             )}
           >

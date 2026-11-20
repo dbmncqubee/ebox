@@ -722,7 +722,7 @@ export function CompactPanel() {
   const openAccountSettings = useAccountSettings()
   const notifications = notes.length
   const items = groups.flatMap((g) => g.items)
-  const iconButton = 'relative flex size-12 shrink-0 items-center justify-center rounded-card outline-none transition-colors hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring'
+  const iconButton = 'relative flex size-12 shrink-0 items-center justify-center rounded-card outline-none transition-colors hover:bg-(--btn-bg) focus-visible:ring-2 focus-visible:ring-ring'
   return (
     <nav aria-label="Магазин і розділи" className="surface-host glass-panel flex w-22 shrink-0 flex-col items-center gap-2 px-2 py-3">
       <Sheet open={placesOpen} onOpenChange={setPlacesOpen}>
@@ -736,11 +736,11 @@ export function CompactPanel() {
           </div>
         </SheetContent>
       </Sheet>
-        <button type="button" aria-haspopup="dialog" aria-expanded={placesOpen} onClick={() => setPlacesOpen(true)} aria-label={`${title}. Усі місця`} className="group flex w-18 shrink-0 flex-col items-center gap-1 rounded-2xl pt-1 pb-1.5 outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-raised">
+        <button type="button" aria-haspopup="dialog" aria-expanded={placesOpen} onClick={() => setPlacesOpen(true)} aria-label={`${title}. Усі місця`} className="group flex w-18 shrink-0 flex-col items-center gap-1 rounded-2xl pt-1 pb-1.5 outline-none hover:bg-(--btn-bg) focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-(--btn-bg)">
           <span
             className={cn(
               'relative flex size-12 items-center justify-center rounded-2xl text-nav font-semibold [&_svg]:size-5',
-              kind === 'home' ? 'bg-primary text-primary-foreground' : 'bg-raised group-hover:bg-background group-aria-expanded:bg-background'
+              kind === 'home' ? 'bg-primary text-primary-foreground' : 'bg-(--btn-bg) shadow-(--lift) group-hover:bg-(--btn-bg-hover) group-aria-expanded:bg-(--btn-bg-hover)'
             )}
           >
             {kind === 'home' ? <House aria-hidden="true" /> : kind === 'network' ? <Building2 aria-hidden="true" /> : kind === 'warehouses' ? <Warehouse aria-hidden="true" /> : <Store aria-hidden="true" />}

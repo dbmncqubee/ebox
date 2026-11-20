@@ -369,7 +369,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
           )}
           {cabinet.state === 'error' && (
             // кабінет не відповів: збережені реквізити лишаються; немає їх — поля нижче
-            <div role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/50 p-2 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+            <div role="alert" className="flex flex-col gap-2 rounded-lg bg-destructive/10 p-2 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-2">
               <span className="min-w-0 sm:flex-1">
                 {cabinet.message.replace(/[.\s]+$/, '')}.{showFields ? ' Заповніть те, чого бракує, — EBox запам’ятає.' : ' Показано збережені дані.'}
               </span>
@@ -495,7 +495,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
             </p>
           )}
           {dps.state === 'error' && (
-            <div role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/50 p-2 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+            <div role="alert" className="flex flex-col gap-2 rounded-lg bg-destructive/10 p-2 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-2">
               <span className="min-w-0 sm:flex-1">
                 {dps.message.replace(/[.\s]+$/, '')}. Нижче — лише продажі через каси EBox; дохід з інших кас (термінал банку тощо) не враховано.
               </span>
@@ -676,7 +676,7 @@ export function DeclarationDialog({ networks, reports = [], regime = null, open,
           </p>
         )}
         {dpsGaps.length > 0 && (
-          <div role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/50 p-2 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+          <div role="alert" className="flex flex-col gap-2 rounded-lg bg-destructive/10 p-2 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-2">
             <span className="flex min-w-0 flex-col gap-1 sm:flex-1">
               <span>ДПС віддала не всі Z-звіти — дохід був би неповним, тому декларацію не формуємо. Спробуйте ще раз.</span>
               {dpsGaps.slice(0, 3).map((e) => (

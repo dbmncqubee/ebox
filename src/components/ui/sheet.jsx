@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils"
 import { XIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
 function Sheet({
@@ -49,7 +50,7 @@ function SheetContent({
       <SheetPrimitive.Content
         data-slot="sheet-content"
         className={cn(
-          "fixed z-50 flex flex-col gap-2 bg-background shadow-lg transition ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:animate-in data-[state=open]:duration-300",
+          "fixed z-50 flex flex-col gap-2 bg-background shadow-(--lift-window) transition ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:animate-in data-[state=open]:duration-300",
           side === "right" &&
             "inset-y-0 right-0 h-full w-3/4 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
           side === "left" &&
@@ -64,9 +65,10 @@ function SheetContent({
       >
         {children}
         {showCloseButton && (
-          <SheetPrimitive.Close className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary">
-            <XIcon className="size-4" />
-            <span className="sr-only">Закрити</span>
+          <SheetPrimitive.Close asChild>
+            <Button type="button" variant="secondary" size="icon" aria-label="Закрити" className="absolute top-2 right-2">
+              <XIcon aria-hidden="true" />
+            </Button>
           </SheetPrimitive.Close>
         )}
       </SheetPrimitive.Content>

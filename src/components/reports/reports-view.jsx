@@ -638,7 +638,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
       ) : (
         <>
           {!fiscal && (
-            <p role="status" className="rounded-lg border border-amber-500/50 p-2 text-sm text-amber-600 dark:text-amber-400">
+            <p role="status" className="rounded-lg bg-amber-500/10 p-2 text-sm text-amber-600 dark:text-amber-400">
               {dpsView ? 'Нижче — каси EBox у тестовому режимі: тестові чеки, не для податкової звітності' : 'Каси в тестовому режимі — звіт за тестовими чеками, не для податкової звітності'}
             </p>
           )}

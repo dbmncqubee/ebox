@@ -73,9 +73,9 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
         <Hint label="Закрити">
         <Button
           type="button"
-          variant="bare"
+          variant="secondary"
           size="icon"
-          className="shrink-0 text-muted-foreground hover:text-foreground"
+          className="shrink-0"
           aria-label="Закрити"
           onClick={() => onOpenChange(false)}
         >

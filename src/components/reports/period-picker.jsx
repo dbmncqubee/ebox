@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { buttonVariants } from '@/components/ui/button'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 
 import { Input } from '@/components/ui/input'
@@ -59,9 +60,8 @@ const CHIP_ON = 'bg-primary font-semibold text-primary-foreground hover:brightne
 /** Кнопка гортання (40px, як кнопки-іконки; на сенсорному екрані — 44px). */
 const ROUND =
   'flex size-10 shrink-0 items-center justify-center rounded-lg outline-none transition-[background-color] bg-(--btn-bg) shadow-(--lift) hover:bg-(--btn-bg-hover) hover:backdrop-blur-md focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:size-11 [&_svg]:size-4'
-/** «Закрити» (×) — без тла, як усі хрестики вікон: сірий → світлий при наведенні. */
-const CLOSE =
-  'flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-control hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11 [&_svg]:size-4'
+/** «Закрити» (×) — як усі кнопки (secondary, рішення власника 2026-11-20). */
+const CLOSE = buttonVariants({ variant: 'secondary', size: 'icon' })
 /** День календаря. */
 const CELL =
   'flex items-center justify-center rounded-lg text-sm font-medium tabular-nums outline-none transition-[filter,background-color] hover:bg-control focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35'

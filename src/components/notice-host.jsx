@@ -16,7 +16,7 @@ export function NoticeHost() {
       {notice && (
         <div
           key={notice.id}
-          className="pointer-events-auto flex w-full items-start gap-2 surface rounded-2xl bg-popover p-2 text-popover-foreground shadow-lg sm:w-96"
+          className="pointer-events-auto flex w-full items-start gap-2 surface-host glass-panel rounded-2xl p-2 text-popover-foreground shadow-(--lift-window) sm:w-96"
         >
           <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
             <CircleCheck className="size-5" aria-hidden="true" />

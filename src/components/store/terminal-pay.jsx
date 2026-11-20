@@ -162,7 +162,7 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel }) 
           </div>
         </AlertDialogDescription>
         {unavailable && view.error?.midway && (
-          <p className="w-full rounded-lg border border-amber-500/50 p-3 text-left text-sm">
+          <p className="w-full rounded-lg bg-amber-500/10 p-2 text-left text-sm">
             Зв’язок обірвався, коли сума вже була на терміналі. Перевірте, чи термінал надрукував чек про{' '}
             {refund ? 'повернення' : 'оплату'}: якщо так — «{refund ? 'Повернути на терміналі вручну' : 'Ввести суму на терміналі вручну'}» (вдруге не проводьте), якщо ні — «Повторити з’єднання».
           </p>

@@ -609,7 +609,7 @@ function LogoField({ layout, onChange }) {
         onChange={pick}
       />
       <div className="flex items-center gap-2">
-        <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-white text-neutral-400">
+        <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white shadow-(--lift) text-neutral-400">
           {layout.logo ? (
             <img src={layout.logo} alt="Логотип" className="max-h-9 max-w-9 object-contain" />
           ) : (

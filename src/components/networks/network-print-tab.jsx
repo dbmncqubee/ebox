@@ -177,7 +177,7 @@ export function NetworkPrintTab({ network }) {
           <div className="flex flex-col gap-2 @lg:flex-row @lg:items-center @lg:gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-2">
               {/* значок — білий «папірець» 64×48, як мініатюри етикеток */}
-              <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-md border bg-white text-neutral-500">
+              <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-md bg-white shadow-(--lift) text-neutral-500">
                 {receiptLayout.logo ? (
                   <img src={receiptLayout.logo} alt="" className="max-h-10 max-w-14 object-contain" />
                 ) : (

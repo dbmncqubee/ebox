@@ -504,7 +504,7 @@ export function SalePage() {
           <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 px-4 pb-3">
             <Button
               type="button"
-              className="h-14 w-full justify-between rounded-2xl px-4 text-base shadow-lg"
+              className="h-14 w-full justify-between rounded-2xl px-4 text-base shadow-(--lift-window)"
               aria-haspopup="dialog"
               onClick={() => setCartOpen(true)}
             >

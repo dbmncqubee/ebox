@@ -109,7 +109,7 @@ export function AddPersonTile({ onClick, className = 'w-32' }) {
       type="button"
       onClick={onClick}
       className={cn(
-        'flex flex-col items-center gap-2 rounded-2xl border border-dashed border-muted-foreground/40 p-2 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+        'flex flex-col items-center gap-2 rounded-2xl bg-(--btn-bg) shadow-(--lift) p-2 text-muted-foreground outline-none transition-colors hover:bg-(--btn-bg-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
         className
       )}
     >

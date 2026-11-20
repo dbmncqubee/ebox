@@ -84,7 +84,7 @@ export function ProfileMenu({ compact = false, onNavigate }) {
             <button
               type="button"
               className={cn(
-                'flex min-w-0 items-center text-left outline-none transition-colors hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-raised',
+                'flex min-w-0 items-center text-left outline-none transition-colors hover:bg-(--btn-bg) focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-raised',
                 // як перемикач місця вгорі панелі: блок 14px, поле 8px, підсвітка при наведенні й відкритому меню
                 compact ? 'size-12 shrink-0 justify-center gap-2 rounded-card' : 'flex-1 gap-2 rounded-card p-2'
               )}
