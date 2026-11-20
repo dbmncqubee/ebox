@@ -42,7 +42,7 @@ import {
   UNITS,
   updateProduct,
 } from '@/lib/products'
-import { emptyVariants, isKept, sharedPhotosOf, variantRows, variantsOf, VariantsPanel } from '@/components/products/product-variants'
+import { emptyVariants, isKept, sharedPhotosOf, variantDefaults, variantRows, variantsOf, VariantsPanel } from '@/components/products/product-variants'
 import { newId } from '@/lib/utils'
 import { EMPTY_PRODUCT, formToRule, makeProductSchema, productToForm } from '@/lib/product-schema'
 import { groupsOf, groupTree, inheritedText } from '@/lib/discounts'
@@ -587,7 +587,12 @@ export function ProductDialog({
     const shared = product?.variant ? sharedPhotosOf(product, getProductsSnapshot()) : null
     reset(
       product
-        ? { ...productToForm(product, currencies, store.id), ...(product.variant?.base ? { name: product.variant.base } : {}), ...(shared ?? {}) }
+        ? {
+            // товар з варіантами: «Ціни за замовчуванням» — найчастіші серед варіантів (не ціна саме відкритого варіанту)
+            ...productToForm(product.variant ? { ...product, ...variantDefaults(product, getProductsSnapshot()) } : product, currencies, store.id),
+            ...(product.variant?.base ? { name: product.variant.base } : {}),
+            ...(shared ?? {}),
+          }
         : { ...EMPTY_PRODUCT, ...initialValues }
     )
     // лише в момент відкриття, щоб зміни інших товарів не скидали введене
@@ -599,6 +604,12 @@ export function ProductDialog({
   const canCorrect = can(network, store.id, 'inventory') && can(network, store.id, 'stockPost')
 
   const canDelete = can(network, store.id, 'productsDelete')
+  // «Ціни за замовчуванням» і «Спільні фото» — одразу в таблиці варіантів (підказки в полях, діапазон у рядку групи),
+  // на кожне введення, а не після збереження
+  const [livePurchase, livePurchaseCurrency, liveSale, liveSaleCurrency, livePhotos, liveMain] = useWatch({
+    control: form.control,
+    name: ['purchasePrice', 'purchaseCurrency', 'salePrice', 'saleCurrency', 'photos', 'mainPhoto'],
+  })
 
   /**
    * Зберегти товар із варіантами: кожен варіант — окремий товар (lib/products saveVariantGroup, одним записом).
@@ -746,8 +757,8 @@ export function ProductDialog({
                   onChange={setVariants}
                   self={shown}
                   storeId={store.id}
-                  defaults={form.getValues()}
-                  sharedPhoto={(form.getValues('photos') ?? [])[form.getValues('mainPhoto') ?? 0]}
+                  defaults={{ purchasePrice: livePurchase, purchaseCurrency: livePurchaseCurrency, salePrice: liveSale, saleCurrency: liveSaleCurrency }}
+                  sharedPhoto={(livePhotos ?? [])[liveMain ?? 0]}
                   currencies={currencies}
                   showPurchase={showPurchase}
                   canQuantity={canCorrect}

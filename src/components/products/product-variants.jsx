@@ -1,9 +1,10 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useId, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronRight, ImagePlus, Minus, Pencil, Plus, Trash2, WandSparkles, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import { AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
 import { FormField } from '@/components/form-field'
@@ -73,11 +74,34 @@ function rowOf(p, storeId, currencies) {
   }
 }
 
+/**
+ * Ціни товару з варіантами «за замовчуванням» — найчастіші серед його варіантів (ціна продажу з валютою, закупівля з валютою).
+ * Варіанти з такою ціною в таблиці «йдуть за» полем «Ціни за замовчуванням» (порожня клітинка з підказкою): змінили
+ * ціну за замовчуванням — одразу змінилась у всіх них. Варіанти з іншою ціною лишаються зі своєю.
+ */
+export function variantDefaults(product, products) {
+  const groupId = product?.variant?.groupId
+  const siblings = groupId ? products.filter((p) => p.networkId === product.networkId && p.variant?.groupId === groupId) : [product]
+  const mode = (price, currency) => {
+    const counts = new Map()
+    for (const p of siblings) {
+      const key = JSON.stringify([Number(p[price]) || 0, p[currency] || BASE_CURRENCY])
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+    const [best] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] ?? [JSON.stringify([0, BASE_CURRENCY])]
+    return JSON.parse(best)
+  }
+  const [salePrice, saleCurrency] = mode('salePrice', 'saleCurrency')
+  const [purchasePrice, purchaseCurrency] = mode('purchasePrice', 'purchaseCurrency')
+  return { salePrice, saleCurrency, purchasePrice, purchaseCurrency }
+}
+
 /** Стан розділу з уже збережених варіантів (сестри товару за variant.groupId): ознаки — у порядку першої появи. */
 export function variantsOf(product, products, storeId, currencies = []) {
   const groupId = product?.variant?.groupId
   if (!groupId) return emptyVariants()
   const siblings = products.filter((p) => p.networkId === product.networkId && p.variant?.groupId === groupId)
+  const defaults = variantDefaults(product, products)
   // порядок ознак і значень — збережений (variant.attributes), інакше — як трапляються
   const attributes = (product.variant.attributes ?? []).map((a) => ({ name: a.name, values: [...a.values] }))
   const rows = {}
@@ -87,7 +111,11 @@ export function variantsOf(product, products, storeId, currencies = []) {
       if (!a) attributes.push((a = { name: o.name, values: [] }))
       if (!a.values.includes(o.value)) a.values.push(o.value)
     }
-    rows[keyOf(p.variant.options)] = rowOf(p, storeId, currencies)
+    const row = rowOf(p, storeId, currencies)
+    // ціна як «за замовчуванням» — порожня клітинка: іде за полем «Ціни за замовчуванням»
+    if ((Number(p.salePrice) || 0) === defaults.salePrice && (p.saleCurrency || BASE_CURRENCY) === defaults.saleCurrency) Object.assign(row, { price: '', saleCurrency: '' })
+    if ((Number(p.purchasePrice) || 0) === defaults.purchasePrice && (p.purchaseCurrency || BASE_CURRENCY) === defaults.purchaseCurrency) Object.assign(row, { purchase: '', purchaseCurrency: '' })
+    rows[keyOf(p.variant.options)] = row
   }
   // поєднання, яких у товару немає (прибрали або видалили раніше), — «не створювати», а не знову як нові
   for (const options of combos(attributes)) {
@@ -152,6 +180,100 @@ const VALUE_PRESETS = [
 ]
 /** Назви ознак на вибір (поле назви — з підказками, можна ввести свою). */
 const ATTRIBUTE_NAMES = ['Колір', 'Розмір', 'Об’єм', 'Вага', 'Матеріал', 'Смак', 'Довжина']
+
+/**
+ * Назва ознаки: поле + список підказок у стилі програми (як випадні списки: скло, пункти 40px, вибраний — об’ємний),
+ * а не системний список браузера. Підказки — ще не використані назви, що містять уведене; ↑ ↓ — вибір, Enter — взяти.
+ */
+function AttributeNameInput({ value, onChange, taken = [], index }) {
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const inputRef = useRef(null)
+  const listId = useId()
+  const query = value.trim().toLocaleLowerCase('uk')
+  const options = ATTRIBUTE_NAMES.filter(
+    (name) => !taken.includes(name) && name !== value && (!query || name.toLocaleLowerCase('uk').includes(query))
+  )
+  const shown = open && options.length > 0
+  const pick = (name) => {
+    onChange(name)
+    setOpen(false)
+  }
+  return (
+    <Popover open={shown} onOpenChange={setOpen}>
+      <PopoverAnchor asChild>
+        <Input
+          ref={inputRef}
+          value={value}
+          role="combobox"
+          aria-expanded={shown}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          autoComplete="off"
+          onFocus={() => {
+            setOpen(true)
+            setActive(0)
+          }}
+          onBlur={() => setOpen(false)}
+          onChange={(event) => {
+            onChange(event.target.value)
+            setOpen(true)
+            setActive(0)
+          }}
+          onKeyDown={(event) => {
+            if (!shown) return
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              const step = event.key === 'ArrowDown' ? 1 : -1
+              setActive((i) => (i + step + options.length) % options.length)
+            } else if (event.key === 'Enter') {
+              event.preventDefault()
+              pick(options[Math.min(active, options.length - 1)])
+            } else if (event.key === 'Escape') {
+              event.preventDefault()
+              event.stopPropagation()
+              setOpen(false)
+            }
+          }}
+          placeholder="Назва ознаки"
+          aria-label={`Назва ознаки ${index + 1}`}
+          className="w-36"
+        />
+      </PopoverAnchor>
+      <PopoverContent
+        align="start"
+        sideOffset={8}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onInteractOutside={(event) => {
+          if (event.target === inputRef.current) event.preventDefault()
+        }}
+        className="w-44 rounded-xl! p-1"
+      >
+        <div id={listId} role="listbox" aria-label="Назви ознак" className="flex flex-col">
+          {options.map((name, i) => (
+            <button
+              key={name}
+              type="button"
+              role="option"
+              aria-selected={i === active}
+              tabIndex={-1}
+              onMouseDown={(event) => event.preventDefault()}
+              onMouseEnter={() => setActive(i)}
+              onClick={() => pick(name)}
+              className={cn(
+                'flex min-h-10 w-full items-center rounded-sm px-3 text-left text-sm outline-none',
+                i === active && 'bg-(--btn-bg-hover) shadow-(--lift)'
+              )}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
 
 function AttributeValues({ attribute, onChange }) {
   const [draft, setDraft] = useState('')
@@ -222,8 +344,8 @@ function AttributeValues({ attribute, onChange }) {
 function PriceInput({ label, value, currency, placeholder, onValue, onCurrency, currencies, className }) {
   const choices = currencyChoices(currencies)
   return (
-    <AddonField className={cn('w-36', className)}>
-      <AddonInput aria-label={label} value={value} inputMode="decimal" autoComplete="off" placeholder={placeholder} onChange={(e) => onValue(e.target.value)} className="text-right" />
+    <AddonField className={cn('w-44', className)}>
+      <AddonInput aria-label={label} value={value} inputMode="decimal" autoComplete="off" placeholder={placeholder} onChange={(e) => onValue(e.target.value)} className={cn("text-center", placeholder && placeholder !== "0,00" && "placeholder:text-foreground/70")} />
       {choices.length > 1 ? (
         <AddonSelect
           value={currency}
@@ -439,20 +561,13 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
             <span className="text-xs text-muted-foreground">до {MAX_ATTRIBUTES} · з усіх поєднань значень складаються варіанти</span>
           </div>
           <Block as="div">
-            <datalist id="variant-attribute-names">
-              {ATTRIBUTE_NAMES.map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
             {state.attributes.map((attribute, index) => (
               <div key={index} className="flex flex-wrap items-start gap-2">
-                <Input
-                  list="variant-attribute-names"
+                <AttributeNameInput
+                  index={index}
                   value={attribute.name}
-                  onChange={(event) => setAttribute(index, { ...attribute, name: event.target.value })}
-                  placeholder="Назва ознаки"
-                  aria-label={`Назва ознаки ${index + 1}`}
-                  className="w-36"
+                  taken={state.attributes.filter((_, i) => i !== index).map((a) => a.name.trim())}
+                  onChange={(name) => setAttribute(index, { ...attribute, name })}
                 />
                 <AttributeValues attribute={attribute} onChange={(next) => setAttribute(index, next)} />
                 {state.attributes.length > 1 && (
@@ -517,10 +632,10 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
             </Block>
           ) : (
             <div className="surface overflow-x-auto rounded-2xl">
-              <table className="w-full border-collapse text-sm tabular-nums">
+              <table className="w-full border-collapse text-center text-sm tabular-nums [&_td]:align-middle [&_th]:text-center">
                 <thead>
                   <tr className="text-muted-foreground">
-                    <th className="w-12 py-0 pr-0 pl-2">
+                    <th className="w-12 py-0 pr-0 pl-2 [&>label]:mx-auto">
                       <Checkbox
                         label="Вибрати всі варіанти"
                         checked={kept.length > 0 && checkedKeys.length === kept.length}
@@ -529,12 +644,12 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
                       />
                     </th>
                     <th className="w-12 p-2"><span className="sr-only">Фото</span></th>
-                    <th className="p-2 text-left font-medium">Варіант</th>
-                    <th className="p-2 text-left font-medium">Артикул</th>
-                    <th className="p-2 text-left font-medium">Код</th>
-                    {showPurchase && <th className="p-2 text-right font-medium">Закупівля</th>}
-                    <th className="p-2 text-right font-medium">Ціна</th>
-                    <th className="p-2 text-right font-medium">Кількість</th>
+                    <th className="p-2 font-medium">Варіант</th>
+                    <th className="p-2 font-medium">Артикул</th>
+                    <th className="p-2 font-medium">Код</th>
+                    {showPurchase && <th className="p-2 font-medium">Закупівля</th>}
+                    <th className="p-2 font-medium">Ціна</th>
+                    <th className="p-2 font-medium">Кількість</th>
                     <th className="w-12 p-2"><span className="sr-only">Прибрати</span></th>
                   </tr>
                 </thead>
@@ -548,7 +663,7 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
                       <Fragment key={g.value ?? '__all'}>
                       {g.value != null && (
                         <tr className="border-t border-border bg-(--btn-bg)">
-                          <td className="py-0 pr-0 pl-2">
+                          <td className="py-0 pr-0 pl-2 [&>label]:mx-auto">
                             <Checkbox label={`Вибрати «${g.value}»`} checked={on === keys.length} indeterminate={on > 0 && on < keys.length} onChange={(v) => check(keys, v)} />
                           </td>
                           <td className="p-1">
@@ -563,7 +678,7 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
                                     aria-label={`Фото для всіх «${g.value}»`}
                                     onClick={() => setPhotosFor({ group: g.value })}
                                     className={cn(
-                                      'flex size-10 items-center justify-center overflow-hidden rounded-md bg-(--btn-bg) text-muted-foreground shadow-(--lift) outline-none hover:bg-(--btn-bg-hover) focus-visible:ring-2 focus-visible:ring-ring',
+                                      'mx-auto flex size-10 items-center justify-center overflow-hidden rounded-md bg-(--btn-bg) text-muted-foreground shadow-(--lift) outline-none hover:bg-(--btn-bg-hover) focus-visible:ring-2 focus-visible:ring-ring',
                                       !first && photo && 'opacity-60'
                                     )}
                                   >
@@ -573,21 +688,23 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
                               )
                             })()}
                           </td>
-                          <td colSpan={3} className="p-1">
+                          <td className="p-1">
                             <button
                               type="button"
                               aria-expanded={!closed}
                               onClick={() => toggleGroup(g.value)}
-                              className="flex h-10 w-full items-center gap-2 rounded-md px-1 text-left font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              className="flex h-10 w-full items-center justify-center gap-2 rounded-md px-1 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                               {closed ? <ChevronRight className="size-4" aria-hidden="true" /> : <ChevronDown className="size-4" aria-hidden="true" />}
                               {g.value}
                               <span className="font-normal text-muted-foreground">· {g.items.length}</span>
                             </button>
                           </td>
+                          <td />
+                          <td />
                           {showPurchase && <td />}
-                          <td className="p-2 text-right font-semibold">{priceRange(g.items)}</td>
-                          <td className="p-2 text-right font-semibold">{qty ? String(qty).replace('.', ',') : '—'}</td>
+                          <td className="p-2 font-semibold">{priceRange(g.items)}</td>
+                          <td className="p-2 font-semibold">{qty ? String(qty).replace('.', ',') : '—'}</td>
                           <td />
                         </tr>
                       )}
@@ -597,7 +714,7 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
                             const photo = row.photos != null ? row.photos[row.mainPhoto ?? 0] : sharedPhoto
                             return (
                               <tr key={key} className="border-t border-border">
-                                <td className="py-0 pr-0 pl-2">
+                                <td className="py-0 pr-0 pl-2 [&>label]:mx-auto">
                                   <Checkbox label={`Вибрати «${key}»`} checked={checked.has(key)} onChange={(v) => check([key], v)} />
                                 </td>
                                 <td className="p-1">
@@ -608,7 +725,7 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
                                       aria-label={`Фото варіанту «${key}»`}
                                       onClick={() => setPhotosFor({ key })}
                                       className={cn(
-                                        'flex size-10 items-center justify-center overflow-hidden rounded-md bg-(--btn-bg) text-muted-foreground shadow-(--lift) outline-none hover:bg-(--btn-bg-hover) focus-visible:ring-2 focus-visible:ring-ring',
+                                        'mx-auto flex size-10 items-center justify-center overflow-hidden rounded-md bg-(--btn-bg) text-muted-foreground shadow-(--lift) outline-none hover:bg-(--btn-bg-hover) focus-visible:ring-2 focus-visible:ring-ring',
                                         row.photos == null && photo && 'opacity-60'
                                       )}
                                     >
@@ -616,12 +733,12 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
                                     </button>
                                   </Hint>
                                 </td>
-                                <td className={cn('p-2 text-left font-medium whitespace-nowrap', groupBy >= 0 && 'pl-6')}>{label}</td>
+                                <td className="p-2 font-medium whitespace-nowrap">{label}</td>
                                 <td className="p-1">
-                                  <Input aria-label={`Артикул «${key}»`} value={row.sku} maxLength={50} spellCheck={false} onChange={(e) => setRows([key], { sku: e.target.value })} className="w-40 font-mono" />
+                                  <Input aria-label={`Артикул «${key}»`} value={row.sku} maxLength={50} spellCheck={false} onChange={(e) => setRows([key], { sku: e.target.value })} className="mx-auto w-40 text-center font-mono" />
                                 </td>
                                 <td className="p-1">
-                                  <Input aria-label={`Код «${key}»`} value={row.code} maxLength={50} spellCheck={false} inputMode="numeric" onChange={(e) => setRows([key], { code: e.target.value })} className="w-28 font-mono" />
+                                  <Input aria-label={`Код «${key}»`} value={row.code} maxLength={50} spellCheck={false} inputMode="numeric" onChange={(e) => setRows([key], { code: e.target.value })} className="mx-auto w-28 text-center font-mono" />
                                 </td>
                                 {showPurchase && (
                                   <td className="p-1">
@@ -633,7 +750,7 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
                                       onValue={(purchase) => setRows([key], { purchase })}
                                       onCurrency={(purchaseCurrency) => setRows([key], { purchaseCurrency })}
                                       currencies={currencies}
-                                      className="ml-auto"
+                                      className="mx-auto"
                                     />
                                   </td>
                                 )}
@@ -657,7 +774,7 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
                                     inputMode="decimal"
                                     placeholder="0"
                                     onChange={(e) => setRows([key], { qty: e.target.value })}
-                                    className="ml-auto w-20 text-right"
+                                    className="mx-auto w-20 text-center"
                                   />
                                 </td>
                                 <td className="p-1">
