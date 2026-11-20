@@ -243,6 +243,24 @@
     --border: color-mix(in oklab, var(--background) 90%, var(--foreground));
     --accent: color-mix(in oklab, var(--background) 92%, var(--foreground));
   }
+  /* У вікні (glass-window) блоки напівпрозорі: тон той самий, крізь блок видно розмите тло вікна.
+     Шапка таблиці, що прилипає, — теж напівпрозора, з розмиттям рядків, що прокручуються під нею. */
+  .glass-window .surface {
+    background-color: color-mix(in oklab, var(--surface) 58%, transparent);
+    --surface-bg: color-mix(in oklab, var(--surface) 58%, transparent);
+  }
+  .glass-window :is(.surface, .surface-host) .surface {
+    background-color: color-mix(in oklab, var(--raised) 58%, transparent);
+    --surface-bg: color-mix(in oklab, var(--raised) 58%, transparent);
+  }
+  .glass-window :is(.surface, .surface-host) .surface .surface {
+    background-color: color-mix(in oklab, var(--background) 58%, transparent);
+    --surface-bg: color-mix(in oklab, var(--background) 58%, transparent);
+  }
+  .glass-window .table-scroll thead {
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
 }
 
 /* Прокрутка без видимої смуги (список розділів у лівій панелі, вкладки) */
@@ -316,7 +334,7 @@
 
 /*
  * «Скло» — лише панелі оболонки, спливні списки й закріплені смуги (кнопки й поля — суцільні: рішення власника
- * 2026-11-18). Вміст (блоки, таблиці, документи) — непрозорий, щоб читалось.
+ * 2026-11-18). Вміст сторінок (блоки, таблиці, документи) — непрозорий, щоб читалось; у вікнах блоки — скло (2026-11-20).
  * Кольори тем ті самі: скло — це той самий --control / --surface з прозорістю, а не новий колір.
  */
 :root {
@@ -337,7 +355,9 @@
   backdrop-filter: blur(28px) saturate(1.6);
 }
 /* Вікно (діалог, підтвердження, вікна налаштувань): напівпрозоре тло сторінки з сильним розмиттям того, що під ним
-   (рішення власника 2026-11-20 — «окна прозрачные и размывают всё, что под ними»); блоки з полями всередині — непрозорі */
+   (рішення власника 2026-11-20 — «окна прозрачные и размывают всё, что под ними»). Блоки (панелі) у вікні — теж
+   скло (рішення власника 2026-11-20): той самий тон surface / raised з прозорістю, крізь них видно розмите тло
+   (див. «.glass-window .surface» нижче). Кнопки й поля — суцільні. */
 @utility glass-window {
   background-color: color-mix(in oklab, var(--background) 68%, transparent);
   -webkit-backdrop-filter: blur(32px) saturate(1.6);
