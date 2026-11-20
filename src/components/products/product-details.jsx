@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Store, Warehouse } from 'lucide-react'
 
 import { ProductPhoto } from '@/components/product-photo'
@@ -203,6 +203,129 @@ export function ProductDetails({ network, store, product, showPurchase = true })
       <ProductMovements store={store} product={product} />
 
       <ProductPhotosDialog product={viewing ? { ...product, mainPhoto: current } : undefined} open={viewing} onOpenChange={setViewing} />
+    </>
+  )
+}
+
+/** Найменше й найбільше: «22,31 $ – 24,25 $» і (не гривня) «≈ 1 000,00 ₴ – 1 090,00 ₴»; різні валюти — «Різна валюта». */
+function PriceRange({ products, field, currencyField, currencies, rates, big, rounding = null }) {
+  const size = cn('tabular-nums', big ? 'text-2xl font-semibold' : 'text-sm')
+  const list = products.filter((p) => Number(p[field]) > 0)
+  if (!list.length) return <span className={size}>—</span>
+  const code = list[0][currencyField] || BASE_CURRENCY
+  if (!list.every((p) => (p[currencyField] || BASE_CURRENCY) === code)) return <span className={size}>Різна валюта</span>
+  const values = list.map((p) => Number(p[field]))
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const fmt = (n) => formatAmount(n, code, kindOf(currencies, code))
+  const isBase = code === BASE_CURRENCY
+  const rate = isBase ? null : resolveRate(currencies, code, rates)
+  const uah = (n) => formatUah(roundPrice(toUah(n, rate), rounding))
+  return (
+    <div className="flex flex-col gap-1">
+      <span className={size}>{min === max ? fmt(min) : `${fmt(min)} – ${fmt(max)}`}</span>
+      {!isBase && (
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {rate == null ? 'курс недоступний' : min === max ? `≈ ${uah(min)}` : `≈ ${uah(min)} – ${uah(max)}`}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Подробиці товару з варіантами в правій панелі (натиснули на рядок самого товару; рішення власника 2026-11-20):
+ * БЕЗ фото (фото — у кожного варіанту) → ціна продажу (від–до) і кількість «Тут» усіх варіантів → закупівля (від–до),
+ * кількість варіантів і значення ознак, одиниця, група, знижка → залишки всіх варіантів разом у кожній точці мережі.
+ */
+export function VariantGroupDetails({ network, store, group, showPurchase = true }) {
+  const rates = useRates()
+  const currencies = network.currencies ?? []
+  const variants = group.variants
+  const first = variants[0]
+  const unit = UNITS[first?.unit]?.short ?? ''
+  const sum = (locationId) => variants.reduce((acc, p) => acc + stockAt(p, locationId), 0)
+  const hereKind = kindOfLocation(network, store.id)
+  const linked = new Set(hereKind ? linkedLocations(network, hereKind, store.id).map((l) => l.id) : [])
+  const rank = (l) => (l.id === store.id ? 0 : linked.has(l.id) ? 1 : 2)
+  const locations = [
+    ...network.stores.map((s) => ({ ...s, kind: 'stores' })),
+    ...network.warehouses.map((w) => ({ ...w, kind: 'warehouses' })),
+  ].sort((a, b) => rank(a) - rank(b))
+  const path = groupPath(groupsOf(network), first?.groupId)
+
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="surface flex flex-col gap-1.5 rounded-2xl p-2">
+          <span className="text-xs text-muted-foreground">Ціна продажу</span>
+          <PriceRange products={variants} field="salePrice" currencyField="saleCurrency" currencies={currencies} rates={rates} rounding={roundingOf(network)} big />
+        </div>
+        <div className="surface flex flex-col gap-1.5 rounded-2xl p-2">
+          <span className="text-xs text-muted-foreground">Тут, усі варіанти</span>
+          <span className="text-2xl font-semibold tabular-nums">
+            {amount.format(sum(store.id))} {unit}
+          </span>
+        </div>
+      </div>
+
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 text-sm">
+        {showPurchase && (
+          <>
+            <dt className="text-muted-foreground">Закупівля</dt>
+            <dd>
+              <PriceRange products={variants} field="purchasePrice" currencyField="purchaseCurrency" currencies={currencies} rates={rates} />
+            </dd>
+          </>
+        )}
+        <dt className="text-muted-foreground">Варіантів</dt>
+        <dd className="tabular-nums">{variants.length}</dd>
+        {group.attributes.map((a) => (
+          <Fragment key={a.name}>
+            <dt className="text-muted-foreground">{a.name}</dt>
+            <dd className="break-words">{a.values.join(', ')}</dd>
+          </Fragment>
+        ))}
+        <dt className="text-muted-foreground">Одиниця</dt>
+        <dd>{UNITS[first?.unit]?.label ?? unit}</dd>
+        {path && (
+          <>
+            <dt className="text-muted-foreground">Група</dt>
+            <dd className="break-words">{path}</dd>
+          </>
+        )}
+        {first && (
+          <>
+            <dt className="text-muted-foreground">Знижка</dt>
+            <dd>{discountText(network, first)}</dd>
+          </>
+        )}
+      </dl>
+
+      <section className="flex flex-col gap-2">
+        <h3 className="text-sm font-medium">Залишки, усі варіанти</h3>
+        <ListBox as="ul">
+          {locations.map((location) => {
+            const Icon = location.kind === 'stores' ? Store : Warehouse
+            const here = location.id === store.id
+            return (
+              <li key={location.id} className="flex min-h-12 items-center gap-2 p-2">
+                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate text-sm">
+                  {location.name}
+                  {here && <span className="text-muted-foreground"> · тут</span>}
+                  {!here && linked.has(location.id) && (
+                    <span className="text-muted-foreground">{hereKind === 'stores' ? ' · склад магазину' : ' · постачаємо'}</span>
+                  )}
+                </span>
+                <span className="shrink-0 text-sm font-medium tabular-nums">
+                  {amount.format(sum(location.id))} {unit}
+                </span>
+              </li>
+            )
+          })}
+        </ListBox>
+      </section>
     </>
   )
 }
