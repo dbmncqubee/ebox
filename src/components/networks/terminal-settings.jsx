@@ -322,7 +322,7 @@ function FoundTerminals({ search, isPicked, onPick }) {
   }
   return (
     <div className="flex flex-col gap-2">
-      <div role="radiogroup" aria-label="Знайдені термінали" className="flex flex-col gap-1 rounded-lg bg-control p-1">
+      <div role="radiogroup" aria-label="Знайдені термінали" className="flex flex-col gap-1 rounded-lg bg-control shadow-(--sunken) p-1">
         {found.map(({ terminal, takenBy }) => {
           const picked = !takenBy && isPicked(terminal)
           const Icon = terminal.connection === 'usb' ? Usb : Wifi

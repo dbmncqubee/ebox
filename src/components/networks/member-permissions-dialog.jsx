@@ -436,7 +436,7 @@ function PermissionTabs({ label, tabs, value, onChange }) {
       <div
         role="tablist"
         aria-label={label}
-        className={cn('bg-control h-10 gap-1 rounded-lg p-1', stretch ? 'grid w-full' : 'inline-flex min-w-full')}
+        className={cn('bg-control shadow-(--sunken) h-10 gap-1 rounded-lg p-1', stretch ? 'grid w-full' : 'inline-flex min-w-full')}
         style={stretch ? { gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` } : undefined}
       >
         {tabs.map((t) => {

@@ -257,6 +257,15 @@
     background-color: color-mix(in oklab, var(--background) 58%, transparent);
     --surface-bg: color-mix(in oklab, var(--background) 58%, transparent);
   }
+  /* темна тема: вікно вже тону surface — блоки в ньому на тон світліші (raised), інакше зливались (2026-11-20) */
+  :root[data-theme="dark"] .glass-window .surface {
+    background-color: color-mix(in oklab, var(--raised) 72%, transparent);
+    --surface-bg: color-mix(in oklab, var(--raised) 72%, transparent);
+  }
+  :root[data-theme="dark"] .glass-window :is(.surface, .surface-host) .surface {
+    background-color: color-mix(in oklab, var(--raised) 72%, var(--foreground) 6%);
+    --surface-bg: color-mix(in oklab, var(--raised) 72%, var(--foreground) 6%);
+  }
   .glass-window .table-scroll thead {
     -webkit-backdrop-filter: blur(16px);
     backdrop-filter: blur(16px);
@@ -355,6 +364,8 @@
   /* блоки, панелі, таблиці й вікна — той самий об’єм, тінь ширша (рішення власника 2026-11-20) */
   --lift-panel: inset 0 1px 0 oklch(1 0 0 / 0.9), 0 1px 2px oklch(0 0 0 / 0.06), 0 4px 12px oklch(0 0 0 / 0.05);
   --lift-window: inset 0 1px 0 oklch(1 0 0 / 0.9), 0 2px 6px oklch(0 0 0 / 0.08), 0 16px 40px oklch(0 0 0 / 0.18);
+  /* смуга перемикача — «втиснута» (тінь усередині згори), вибраний пункт на ній — об’ємний (--lift) */
+  --sunken: inset 0 1px 2px oklch(0 0 0 / 0.1);
 }
 :root[data-theme="dark"] {
   --field-bg: oklch(1 0 0 / 0.09);
@@ -363,6 +374,7 @@
   --lift: inset 0 1px 0 oklch(1 0 0 / 0.08), 0 1px 2px oklch(0 0 0 / 0.5);
   --lift-panel: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 1px 2px oklch(0 0 0 / 0.5), 0 4px 12px oklch(0 0 0 / 0.25);
   --lift-window: inset 0 1px 0 oklch(1 0 0 / 0.08), 0 2px 6px oklch(0 0 0 / 0.4), 0 16px 40px oklch(0 0 0 / 0.5);
+  --sunken: inset 0 1px 2px oklch(0 0 0 / 0.45);
 }
 :root[data-theme="dark"] {
   --ambient-1: color-mix(in oklab, var(--primary) 24%, transparent);
@@ -384,6 +396,10 @@
   background-color: color-mix(in oklab, var(--background) 68%, transparent);
   -webkit-backdrop-filter: blur(32px) saturate(1.6);
   backdrop-filter: blur(32px) saturate(1.6);
+  /* темна тема: вікно на тон світліше за сторінку (surface, не тло сторінки) — інакше зливалось із тлом (2026-11-20) */
+  :root[data-theme="dark"] & {
+    background-color: color-mix(in oklab, var(--surface) 82%, transparent);
+  }
 }
 /* Ліва панель вікна налаштувань — трохи світліша за вікно, теж прозора */
 @utility glass-window-side {

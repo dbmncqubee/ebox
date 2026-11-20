@@ -389,7 +389,7 @@ function Checkbox({ checked, indeterminate = false, onChange, label }) {
           if (el) el.indeterminate = indeterminate
         }}
         onChange={(e) => onChange(e.target.checked)}
-        className="peer size-4 cursor-pointer appearance-none rounded-[0.3125rem] bg-transparent ring-[1.5px] ring-muted-foreground/60 ring-inset outline-none hover:ring-foreground transition-colors checked:bg-primary checked:ring-primary indeterminate:bg-primary indeterminate:ring-primary focus-visible:ring-2 focus-visible:ring-ring"
+        className="peer size-4 cursor-pointer appearance-none rounded-[0.3125rem] bg-(--field-bg) shadow-(--lift) outline-none hover:not-checked:not-indeterminate:bg-(--btn-bg-hover) transition-colors checked:bg-primary indeterminate:bg-primary focus-visible:ring-2 focus-visible:ring-ring"
       />
       <Check className="pointer-events-none absolute hidden size-3 stroke-[3] text-primary-foreground peer-checked:block" aria-hidden="true" />
       <Minus className="pointer-events-none absolute hidden size-3 stroke-[3] text-primary-foreground peer-indeterminate:block" aria-hidden="true" />

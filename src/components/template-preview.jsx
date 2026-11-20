@@ -9,8 +9,10 @@ import { showNotice } from '@/lib/notices'
 import { cn } from '@/lib/utils'
 
 const EMPTY_ROWS = 4
-const CELL = 'h-9 border border-border px-2 text-left text-sm whitespace-nowrap'
-const EDGE = 'h-9 border border-border bg-control px-2 text-center text-xs font-normal text-muted-foreground tabular-nums'
+// аркуш як в Excel (рішення власника 2026-11-20 — «не видно таблицю, ніби просто лист»): клітинки — підкладка поля,
+// заголовки рядків і стовпців — тло поля, сітка — колір тексту 12 % (видно і на напівпрозорому блоці у вікні)
+const CELL = 'h-9 border border-foreground/12 bg-(--field-bg) px-2 text-left text-sm whitespace-nowrap'
+const EDGE = 'h-9 border border-foreground/12 bg-control px-2 text-center text-xs font-normal text-muted-foreground tabular-nums'
 
 /**
  * Шаблон Excel спершу — на весь екран програми (FullscreenView), щоб було видно, ЯК має бути, ще до файлу:

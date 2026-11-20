@@ -28,7 +28,7 @@ import { cn } from '@/lib/utils'
 /*
  * Пункты вкладок оформлены как пункты главной левой панели (SidebarMenuButton):
  * высота 40px, px-2, иконка → текст 8px (gap-2), скругление rounded-lg (12; кут вікна 20 = 12 + поле 8),
- * наведение и активный пункт — тло bg-raised (як у лівій панелі).
+ * наведение — підкладка кнопки, активний пункт — об’ємний, як кнопка (як у лівій панелі, 2026-11-20).
  */
 /** Пункт «Видалити …» у списку вкладок на телефоні — не вкладка, а відкриває підтвердження. */
 const ACTION_ITEM = '__action'
@@ -51,7 +51,7 @@ function groupTabs(tabs) {
 const TAB_ITEM = cn(
   NAV_ITEM,
   NAV_ITEM_IDLE,
-  'flex-none justify-start border-0 shadow-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:text-foreground dark:hover:text-foreground data-[state=active]:bg-raised data-[state=active]:shadow-none data-[state=active]:[&_svg]:text-primary dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-raised'
+  'flex-none justify-start border-0 shadow-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-(--lift) dark:text-foreground dark:hover:text-foreground data-[state=active]:bg-(--btn-bg-hover) data-[state=active]:shadow-(--lift) data-[state=active]:[&_svg]:text-primary dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-(--btn-bg-hover)'
 )
 
 /**

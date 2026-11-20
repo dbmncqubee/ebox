@@ -193,7 +193,7 @@ function SectionLink({ item, pathname, notes, onNavigate }) {
   )
 }
 
-/** Квадрат місця 36px: Головна — зелений з домиком, мережа — будинок, магазин — вітрина, склад — склад (значки замість літер — рішення власника 2026-11-19). */
+/** Знак місця 36px (сірого квадрата під значком немає — рішення власника 2026-11-20): Головна — зелений з домиком, мережа — будинок, магазин — вітрина, склад — склад (значки замість літер — рішення власника 2026-11-19). */
 function PlaceMark({ kind, className }) {
   if (kind === 'home') {
     return (
@@ -203,7 +203,7 @@ function PlaceMark({ kind, className }) {
     )
   }
   return (
-    <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-md bg-raised text-xs font-semibold text-foreground [&_svg]:size-4.5 [&_svg]:text-muted-foreground', className)}>
+    <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-md text-xs font-semibold text-foreground [&_svg]:size-4.5 [&_svg]:text-muted-foreground', className)}>
       {kind === 'network' ? <Building2 /> : kind === 'warehouses' ? <Warehouse /> : <Store />}
     </span>
   )
@@ -306,11 +306,11 @@ function PlaceLink({ place, pathname, notes, onNavigate }) {
       className={cn(
         'flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-1 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
         canSettings && 'pr-10',
-        active ? 'bg-raised' : 'hover:bg-raised/60'
+        active ? 'bg-(--btn-bg-hover) shadow-(--lift)' : 'hover:bg-(--btn-bg)'
       )}
     >
       {place.icon ? (
-        <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-raised text-muted-foreground [&_svg]:size-4">
+        <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground [&_svg]:size-4">
           <place.icon />
         </span>
       ) : (
@@ -393,7 +393,7 @@ function LivePlaceRow({ to, level, kind, name, count = 0, open, active, settings
         className={cn(
           'flex h-10 w-full items-center gap-2 rounded-lg pl-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
           gear && count > 0 ? 'pr-19' : 'pr-10',
-          active ? 'bg-raised' : open ? 'bg-raised/55 hover:bg-raised/75' : 'hover:bg-raised/60'
+          active ? 'bg-(--btn-bg-hover) shadow-(--lift)' : open ? 'bg-(--btn-bg) hover:bg-(--btn-bg-hover)' : 'hover:bg-(--btn-bg)'
         )}
       >
         <PlaceMark kind={kind} className="size-7 rounded-lg text-2xs [&_svg]:size-4" />
@@ -757,7 +757,7 @@ export function CompactPanel() {
           const count = item.badgeAt ? countAt(notes, item.badgeAt) : (item.badge ?? 0)
           const cls = cn(
             'relative flex h-15 w-18 shrink-0 flex-col items-center justify-center gap-1 rounded-card outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-            active ? 'bg-raised text-foreground' : 'text-muted-foreground hover:bg-raised/60 hover:text-foreground'
+            active ? 'bg-(--btn-bg-hover) shadow-(--lift) text-foreground' : 'text-muted-foreground hover:bg-(--btn-bg) hover:text-foreground'
           )
           const body = (
             <>
