@@ -45,7 +45,15 @@ export function VariantPicker({ group, open, onOpenChange, storeId, priceUah, in
   const total = group.variants.reduce((acc, p) => acc + stockAt(p, storeId), 0)
   const unit = UNITS[group.variants[0]?.unit]?.short ?? ''
   const photoOf = (p) => (p?.photos?.length ? (p.photos[p.mainPhoto ?? 0] ?? p.photos[0]) : null)
-  const photo = photoOf(variant) ?? photoOf(group.variants.find((p) => p.photos?.length))
+  const photo = photoOf(variant)
+  /** Фото значення ознаки (колір): з варіанту з цим значенням, з урахуванням решти вибраного. */
+  const photoFor = (name, value) => {
+    const list = group.variants.filter((p) => p.variant.options.some((o) => o.name === name && o.value === value))
+    const best = list.find((p) => p.variant.options.every((o) => o.name === name || picked[o.name] === o.value)) ?? list[0]
+    return photoOf(best) ?? photoOf(list.find((p) => p.photos?.length))
+  }
+  // фото — на кнопках тієї ознаки, де фото у значень різні (колір), а не на кожній (розміри одного кольору — те саме фото)
+  const photoAttr = group.attributes.find((a) => new Set(a.values.map((v) => photoFor(a.name, v)).filter(Boolean)).size > 1)?.name
   const uah = variant ? priceUah(variant) : null
 
   /** Варіанти з цим значенням ознаки, якщо решту вибраного не змінювати. */
@@ -65,15 +73,10 @@ export function VariantPicker({ group, open, onOpenChange, storeId, priceUah, in
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <div className="flex items-center gap-3">
-            <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-control text-lg font-semibold text-muted-foreground uppercase">
-              {photo ? <ProductPhoto src={photo} className="size-full object-cover" fallback={group.base.charAt(0)} /> : group.base.trim().charAt(0)}
-            </span>
-            <span className="flex min-w-0 flex-col gap-1">
-              <DialogTitle>{group.base}</DialogTitle>
-              <span className="text-sm text-muted-foreground tabular-nums">
-                {group.variants.length} варіантів · {amount.format(total)} {unit} у цій точці
-              </span>
+          <div className="flex min-w-0 flex-col gap-1">
+            <DialogTitle>{group.base}</DialogTitle>
+            <span className="text-sm text-muted-foreground tabular-nums">
+              {group.variants.length} варіантів · {amount.format(total)} {unit} у цій точці
             </span>
           </div>
         </DialogHeader>
@@ -82,12 +85,13 @@ export function VariantPicker({ group, open, onOpenChange, storeId, priceUah, in
           {group.attributes.map((a) => (
             <div key={a.name} role="radiogroup" aria-label={a.name} className="flex flex-col gap-2">
               <span className="text-sm font-medium">{a.name}</span>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
+              <div className={cn('grid gap-2', a.name === photoAttr ? 'grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))]')}>
                 {a.values.map((value) => {
                   const list = withValue(a.name, value)
                   const exists = group.variants.some((p) => p.variant.options.some((o) => o.name === a.name && o.value === value))
                   const here = list.reduce((acc, p) => acc + left(p), 0)
                   const on = picked[a.name] === value
+                  const valuePhoto = a.name === photoAttr ? photoFor(a.name, value) : null
                   return (
                     <button
                       key={value}
@@ -101,7 +105,12 @@ export function VariantPicker({ group, open, onOpenChange, storeId, priceUah, in
                         on ? PILL_ON : PILL_OFF
                       )}
                     >
-                      {value}
+                      {a.name === photoAttr && (
+                        <span aria-hidden="true" className="mb-1 flex aspect-square w-full max-w-24 items-center justify-center overflow-hidden rounded-md bg-white">
+                          {valuePhoto ? <ProductPhoto src={valuePhoto} className="size-full object-contain" /> : null}
+                        </span>
+                      )}
+                      <span className="text-center leading-tight">{value}</span>
                       <span className={cn('text-xs font-normal tabular-nums', on ? 'opacity-75' : 'text-muted-foreground')}>
                         {list.length ? (here > 0 ? `${amount.format(here)} ${unit}` : 'немає') : '—'}
                       </span>
@@ -114,6 +123,11 @@ export function VariantPicker({ group, open, onOpenChange, storeId, priceUah, in
         </div>
 
         <div className="surface flex items-center gap-3 rounded-2xl p-3 tabular-nums">
+          {photo && (
+            <span aria-hidden="true" className="flex size-14 shrink-0 overflow-hidden rounded-lg bg-white">
+              <ProductPhoto src={photo} className="size-full object-contain" />
+            </span>
+          )}
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="font-medium">{variant ? optionLabel(variant) : 'Такого варіанту немає'}</span>
             {variant && (

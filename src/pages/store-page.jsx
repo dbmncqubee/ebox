@@ -41,19 +41,7 @@ import { TABLE_FRAME } from '@/components/table-frame'
 import { roundingOf, roundPrice } from '@/lib/rounding'
 import { EmptyTableRow } from '@/components/empty-state'
 import { Pill } from '@/components/pill'
-import { Segmented } from '@/components/segmented'
-import { ProductPhoto } from '@/components/product-photo'
 import { collapseVariants, optionLabel, range, variantGroups } from '@/lib/variants'
-
-/** «Варіанти: Разом / Окремо» на «Товарах» — вибір пам’ятає пристрій. */
-const VARIANTS_VIEW_KEY = 'ebox.productsVariantsView'
-function readVariantsView() {
-  try {
-    return localStorage.getItem(VARIANTS_VIEW_KEY) === 'flat' ? 'flat' : 'grouped'
-  } catch {
-    return 'grouped'
-  }
-}
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
@@ -89,8 +77,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
   const [sort, setSort] = useState({ key: 'name', dir: 1 })
   // галочки в рядках — дії над кількома товарами
   const [checked, setChecked] = useState(() => new Set())
-  // варіанти товару (lib/variants): «Разом» — один рядок, що розгортається; «Окремо» — кожен варіант своїм рядком
-  const [variantsView, setVariantsView] = useState(readVariantsView)
+  // варіанти товару (lib/variants): один рядок, що розгортається (рішення власника 2026-11-20: без «Окремо»)
   const groupsOfVariants = useMemo(() => variantGroups(products), [products])
 
   useEffect(() => {
@@ -237,26 +224,6 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
               Закінчується · {lowCount}
             </Pill>
           )}
-          {/* «Варіанти: Разом / Окремо» — лише коли в мережі є товари з варіантами */}
-          {groupsOfVariants.size > 0 && (
-            <Segmented
-              label="Варіанти"
-              stretch={false}
-              value={variantsView}
-              onChange={(value) => {
-                setVariantsView(value)
-                try {
-                  localStorage.setItem(VARIANTS_VIEW_KEY, value)
-                } catch {
-                  // без сховища — вибір лише до перезавантаження
-                }
-              }}
-              options={[
-                { value: 'grouped', label: 'Разом' },
-                { value: 'flat', label: 'Окремо' },
-              ]}
-            />
-          )}
           <p role="status" className="sr-only">
             {trimmed || activeGroup !== 'all' || low ? `Знайдено: ${filtered.length} з ${products.length}` : ''}
           </p>
@@ -288,7 +255,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
           network={network}
           store={store}
           products={filtered}
-          variantGroups={variantsView === 'grouped' ? groupsOfVariants : null}
+          variantGroups={groupsOfVariants}
           searching={Boolean(trimmed)}
           total={products.length}
           selectedId={selected?.id}
@@ -515,7 +482,6 @@ function ProductsTable({ network, store, products, variantGroups: vGroups = null
       return r.min === r.max ? fmt(r.min) : `${fmt(r.min)} – ${fmt(r.max)}`
     }
     const toggle = () => setOpen((cur) => new Map(cur).set(group.groupId, !expanded))
-    const photo = all.find((p) => p.photos?.length)
     return (
       <TableRow
         key={`g-${group.groupId}`}
@@ -540,11 +506,6 @@ function ProductsTable({ network, store, products, variantGroups: vGroups = null
         <TableCell className="min-w-48 text-left whitespace-normal @max-[34rem]:min-w-28">
           <span className="flex items-center gap-2">
             {expanded ? <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /> : <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
-            {photo && (
-              <span aria-hidden="true" className="flex size-8 shrink-0 overflow-hidden rounded-md bg-control">
-                <ProductPhoto src={photo.photos[photo.mainPhoto ?? 0] ?? photo.photos[0]} className="size-full object-cover" loading="lazy" />
-              </span>
-            )}
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="font-medium">{group.base}</span>
               <span className="text-xs text-muted-foreground">
@@ -600,18 +561,7 @@ function ProductsTable({ network, store, products, variantGroups: vGroups = null
                     </TableCell>
                   )}
                   <TableCell className={cn('min-w-48 text-left font-medium whitespace-normal @max-[34rem]:min-w-28', nested && 'pl-12')}>
-                    {nested ? (
-                      <span className="flex items-center gap-2">
-                        {product.variant?.ownPhotos && product.photos?.length > 0 && (
-                          <span aria-hidden="true" className="flex size-8 shrink-0 overflow-hidden rounded-md bg-control">
-                            <ProductPhoto src={product.photos[product.mainPhoto ?? 0] ?? product.photos[0]} className="size-full object-cover" loading="lazy" />
-                          </span>
-                        )}
-                        {optionLabel(product) || product.name}
-                      </span>
-                    ) : (
-                      product.name
-                    )}
+                    {nested ? optionLabel(product) || product.name : product.name}
                   </TableCell>
                   {showSku && <TableCell className="text-left font-mono text-muted-foreground @max-[44rem]:hidden">{product.sku || <span className="font-sans">—</span>}</TableCell>}
                   {showCode && <TableCell className="text-left font-mono text-muted-foreground @max-[50rem]:hidden">{product.code || <span className="font-sans">—</span>}</TableCell>}

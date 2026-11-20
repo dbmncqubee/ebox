@@ -83,7 +83,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { TABLE_FRAME } from '@/components/table-frame'
 import { Pill, PillRow } from '@/components/pill'
 import { VariantPicker } from '@/components/store/variant-picker'
-import { collapseVariants, range, variantGroups } from '@/lib/variants'
+import { collapseVariants, optionLabel, range, variantGroups } from '@/lib/variants'
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
@@ -942,7 +942,8 @@ function LastSale({ sale, onOpen }) {
 
 /**
  * Рядки кошика — картки (заокруглення 14px, через 8px): назва, артикул і ціна → «прибрати»;
- * нижче кількість (− N +) і сума.
+ * нижче кількість (− N +) і сума. Варіанти одного товару (рішення власника 2026-11-20) — деревом, як у «Товарах»:
+ * одна картка з назвою товару без ознак, у ній під назвою кожен варіант («ЧОРНИЙ · S») зі своєю кількістю й сумою.
  */
 function CartLines({ lines, currencies, storeId, onQuantity, canRemove = true, canDiscount = false, onDiscount }) {
   if (lines.length === 0) {
@@ -950,86 +951,118 @@ function CartLines({ lines, currencies, storeId, onQuantity, canRemove = true, c
       <EmptyState icon={ShoppingCart} title="Кошик порожній" plain />
     )
   }
-  return (
-    <ul className="flex flex-col gap-2" aria-label="Товари в кошику">
-      {lines.map(({ product, quantity, price, gross, discount, cap, blocked, entry }) => (
-        <li key={product.id} className="surface flex flex-col gap-2 rounded-card p-2">
-          <div className="flex items-start gap-2">
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="text-sm font-medium break-words">{product.name}</span>
-              {/* під назвою — спершу артикул, потім ціна */}
-              {product.sku && (
-                <span className="font-mono text-xs break-all text-muted-foreground">{product.sku}</span>
-              )}
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {price == null
-                  ? `курс ${product.saleCurrency} недоступний`
-                  : `${formatUah(price)} × ${amount.format(quantity)} ${UNITS[product.unit]?.short ?? ''}`}
-                {product.saleCurrency && product.saleCurrency !== BASE_CURRENCY && (
-                  <> · {formatAmount(product.salePrice, product.saleCurrency, kindOf(currencies, product.saleCurrency))}</>
-                )}
-              </span>
-              {/* знижка позиції (своя й частка знижки на чек) — зеленим, з відсотком від суми */}
-              {discount > 0 && (
-                <span className="text-xs font-medium text-emerald-600 tabular-nums dark:text-emerald-400">
-                  Знижка −{formatUah(discount)} ({String(Math.round((discount / gross) * 1000) / 10).replace('.', ',')}%)
-                </span>
-              )}
-            </div>
-            {/* «Знижка на позицію»: заборонено — недоступна, причина в підказці */}
-            {canDiscount && price != null && (
-              <Hint label={cap > 0 || entry ? (entry ? 'Змінити знижку' : 'Знижка') : blocked || 'Знижку дати не можна'}>
-                <span tabIndex={cap > 0 || entry ? undefined : 0} className="shrink-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  <Button
-                    type="button"
-                    variant="quiet"
-                    size="icon-sm"
-                    className={cn(entry && 'text-emerald-600 hover:text-emerald-600 dark:text-emerald-400 dark:hover:text-emerald-400')}
-                    aria-haspopup="dialog"
-                    aria-label={`Знижка на «${product.name}»`}
-                    disabled={!(cap > 0 || entry)}
-                    onClick={() => onDiscount(product.id)}
-                  >
-                    <BadgePercent aria-hidden="true" />
-                  </Button>
-                </span>
-              </Hint>
+  // групи варіантів — на місці першого їхнього рядка
+  const items = []
+  const at = new Map()
+  for (const line of lines) {
+    const gid = line.product.variant?.groupId
+    if (!gid) items.push(line)
+    else if (at.has(gid)) items[at.get(gid)].lines.push(line)
+    else {
+      at.set(gid, items.length)
+      items.push({ groupId: gid, base: line.product.variant.base || line.product.name, lines: [line] })
+    }
+  }
+
+  const lineBody = ({ product, quantity, price, gross, discount, cap, blocked, entry }, label) => (
+    <>
+      <div className="flex items-start gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-sm font-medium break-words">{label}</span>
+          {/* під назвою — спершу артикул (чи код), потім ціна */}
+          {(product.sku || (product.variant && product.code)) && (
+            <span className="font-mono text-xs break-all text-muted-foreground">{product.sku || `код ${product.code}`}</span>
+          )}
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {price == null
+              ? `курс ${product.saleCurrency} недоступний`
+              : `${formatUah(price)} × ${amount.format(quantity)} ${UNITS[product.unit]?.short ?? ''}`}
+            {product.saleCurrency && product.saleCurrency !== BASE_CURRENCY && (
+              <> · {formatAmount(product.salePrice, product.saleCurrency, kindOf(currencies, product.saleCurrency))}</>
             )}
-            {canRemove && (
-              <Hint label="Прибрати">
+          </span>
+          {/* знижка позиції (своя й частка знижки на чек) — зеленим, з відсотком від суми */}
+          {discount > 0 && (
+            <span className="text-xs font-medium text-emerald-600 tabular-nums dark:text-emerald-400">
+              Знижка −{formatUah(discount)} ({String(Math.round((discount / gross) * 1000) / 10).replace('.', ',')}%)
+            </span>
+          )}
+        </div>
+        {/* «Знижка на позицію»: заборонено — недоступна, причина в підказці */}
+        {canDiscount && price != null && (
+          <Hint label={cap > 0 || entry ? (entry ? 'Змінити знижку' : 'Знижка') : blocked || 'Знижку дати не можна'}>
+            <span tabIndex={cap > 0 || entry ? undefined : 0} className="shrink-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <Button
                 type="button"
                 variant="quiet"
                 size="icon-sm"
-                className="shrink-0"
-                aria-label={`Прибрати «${product.name}» з кошика`}
-                onClick={() => onQuantity(product.id, 0)}
+                className={cn(entry && 'text-emerald-600 hover:text-emerald-600 dark:text-emerald-400 dark:hover:text-emerald-400')}
+                aria-haspopup="dialog"
+                aria-label={`Знижка на «${product.name}»`}
+                disabled={!(cap > 0 || entry)}
+                onClick={() => onDiscount(product.id)}
               >
-                <X aria-hidden="true" />
+                <BadgePercent aria-hidden="true" />
               </Button>
-              </Hint>
-            )}
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            {/* «− N +» одним полем, одиниця — за полем; без правила «Прибирати товар» — не менше 1,
-                не більше, ніж є в магазині */}
-            <CartQuantity
-              product={product}
-              quantity={quantity}
-              max={stockAt(product, storeId)}
-              canRemove={canRemove}
-              onQuantity={(value) => onQuantity(product.id, value)}
-            />
-            {/* зі знижкою — стара сума закреслена над новою */}
-            <span className="flex flex-col items-end gap-1 tabular-nums">
-              {discount > 0 && <span className="text-xs text-muted-foreground line-through">{formatUah(gross)}</span>}
-              <span className="text-base font-semibold">
-                {price == null ? '—' : formatUah(Math.round((gross - discount) * 100) / 100)}
-              </span>
             </span>
-          </div>
-        </li>
-      ))}
+          </Hint>
+        )}
+        {canRemove && (
+          <Hint label="Прибрати">
+          <Button
+            type="button"
+            variant="quiet"
+            size="icon-sm"
+            className="shrink-0"
+            aria-label={`Прибрати «${product.name}» з кошика`}
+            onClick={() => onQuantity(product.id, 0)}
+          >
+            <X aria-hidden="true" />
+          </Button>
+          </Hint>
+        )}
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        {/* «− N +» одним полем, одиниця — за полем; без правила «Прибирати товар» — не менше 1,
+            не більше, ніж є в магазині */}
+        <CartQuantity
+          product={product}
+          quantity={quantity}
+          max={stockAt(product, storeId)}
+          canRemove={canRemove}
+          onQuantity={(value) => onQuantity(product.id, value)}
+        />
+        {/* зі знижкою — стара сума закреслена над новою */}
+        <span className="flex flex-col items-end gap-1 tabular-nums">
+          {discount > 0 && <span className="text-xs text-muted-foreground line-through">{formatUah(gross)}</span>}
+          <span className="text-base font-semibold">
+            {price == null ? '—' : formatUah(Math.round((gross - discount) * 100) / 100)}
+          </span>
+        </span>
+      </div>
+    </>
+  )
+
+  return (
+    <ul className="flex flex-col gap-2" aria-label="Товари в кошику">
+      {items.map((item) =>
+        item.groupId ? (
+          <li key={`g-${item.groupId}`} className="surface flex flex-col gap-2 rounded-card p-2">
+            <span className="px-1 text-sm font-semibold break-words">{item.base}</span>
+            <ul className="flex flex-col gap-2" aria-label={`Варіанти «${item.base}»`}>
+              {item.lines.map((line) => (
+                <li key={line.product.id} className="flex flex-col gap-2 rounded-lg bg-(--btn-bg) p-2 shadow-(--lift)">
+                  {lineBody(line, optionLabel(line.product) || line.product.name)}
+                </li>
+              ))}
+            </ul>
+          </li>
+        ) : (
+          <li key={item.product.id} className="surface flex flex-col gap-2 rounded-card p-2">
+            {lineBody(item, item.product.name)}
+          </li>
+        )
+      )}
     </ul>
   )
 }
