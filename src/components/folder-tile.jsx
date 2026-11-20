@@ -16,7 +16,7 @@ export function FolderGrid({ children }) {
   // 4 плитки — 2 × 2 або 4 в ряд (без «сироти» 3 + 1)
   const cols = 'sm:grid-cols-2 xl:grid-cols-4'
   return (
-    <ul className={`grid gap-2 ${cols}`}>
+    <ul className={`grid gap-4 ${cols}`}>
       {items.map((child) => (
         <li key={child.key}>{child}</li>
       ))}
@@ -27,8 +27,8 @@ export function FolderGrid({ children }) {
 /** Розділ сторінки з папками (без підказок): заголовок → папки 16px (gap-4). */
 export function FolderSection({ title, children }) {
   return (
-    <section className="flex flex-col gap-2">
-      <h2 className="text-section">{title}</h2>
+    <section className="flex flex-col gap-4">
+      <h2 className="text-xl leading-tight font-semibold tracking-tight">{title}</h2>
       {[children].flat(Infinity).some(Boolean) && <FolderGrid>{children}</FolderGrid>}
     </section>
   )
@@ -37,7 +37,7 @@ export function FolderSection({ title, children }) {
 /* Общий вид плиток: край → содержимое 16px (p-4), иконка → текст → кнопка 16px (gap-4),
    название → описание 6px (gap-1.5), иконка в квадрате 48×48px. */
 const TILE =
-  'surface group/tile relative flex h-full w-full items-center gap-2 rounded-2xl p-2 text-left text-card-foreground transition-[filter] hover:brightness-95 dark:hover:brightness-125'
+  'surface group/tile relative flex h-full w-full items-center gap-3 rounded-[24px] p-3 text-left text-card-foreground transition-colors hover:bg-accent'
 const TILE_ICON =
   'flex size-12 shrink-0 items-center justify-center rounded-xl bg-control text-muted-foreground'
 

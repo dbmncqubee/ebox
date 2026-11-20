@@ -60,8 +60,8 @@ export function PinInput({ value, onChange, onComplete, disabled = false, invali
           key={i}
           aria-hidden="true"
           className={cn(
-            'flex size-12 items-center justify-center rounded-card bg-control transition-shadow',
-            invalid ? 'ring-2 ring-destructive' : focused && !disabled && i === Math.min(value.length, PIN_LENGTH - 1) && 'ring-2 ring-primary',
+            'flex size-12 items-center justify-center rounded-2xl bg-input/50 transition-shadow',
+            invalid ? 'ring-[3px] ring-destructive/40' : focused && !disabled && i === Math.min(value.length, PIN_LENGTH - 1) && 'ring-[3px] ring-ring/50',
             disabled && 'opacity-50'
           )}
         >
@@ -109,7 +109,7 @@ export function AddPersonTile({ onClick, className = 'w-32' }) {
       type="button"
       onClick={onClick}
       className={cn(
-        'flex flex-col items-center gap-2 rounded-2xl bg-(--btn-bg) shadow-(--lift) p-2 text-muted-foreground outline-none transition-colors hover:bg-(--btn-bg-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+        'surface flex flex-col items-center gap-2 rounded-2xl p-3 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50',
         className
       )}
     >
@@ -252,9 +252,9 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
               aria-checked={on}
               onClick={() => choose(a.id)}
               className={cn(
-                'surface flex min-w-0 flex-col items-center gap-2 rounded-2xl p-2 outline-none transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring dark:hover:brightness-125',
+                'surface flex min-w-0 flex-col items-center gap-2 rounded-2xl p-3 outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
                 tileClassName,
-                on && 'ring-2 ring-primary focus-visible:ring-primary'
+                on && 'bg-accent ring-2 ring-primary focus-visible:ring-primary'
               )}
             >
               <UserAvatar user={a} className="size-10" />

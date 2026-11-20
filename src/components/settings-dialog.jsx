@@ -34,7 +34,7 @@ import { cn } from '@/lib/utils'
 const ACTION_ITEM = '__action'
 
 /** Назва групи вкладок над її пунктами («ОБЛІКОВИЙ ЗАПИС», «ПРОГРАМА»): великі літери, сіра, 12px. */
-const GROUP_HEADING = 'px-3 pb-1 type-overline'
+const GROUP_HEADING = 'flex h-8 items-center px-2.5 text-xs font-medium text-muted-foreground'
 
 /** Вкладки по групах (порядок — як у tabs; без group — окрема група без назви). */
 function groupTabs(tabs) {
@@ -163,7 +163,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
           <SelectContent>
             {groups.map((group, index) => (
               <SelectGroup key={group.name ?? `group-${index}`}>
-                {group.name && <SelectLabel className={`${GROUP_HEADING} ${index > 0 ? 'pt-3' : 'pt-1.5'}`}>{group.name}</SelectLabel>}
+                {group.name && <SelectLabel className={`${GROUP_HEADING} ${index > 0 ? 'mt-2' : ''}`}>{group.name}</SelectLabel>}
                 {group.tabs.map(({ value, label, icon: Icon, badge, danger }) => (
                   <SelectItem key={value} value={value}>
                     <Icon aria-hidden="true" className={danger ? 'text-destructive' : undefined} />
@@ -240,7 +240,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
               return (
                 <Fragment key={group.name ?? `group-${index}`}>
                   {group.name && visible && (
-                    <div role="presentation" className={`${GROUP_HEADING} ${index === firstVisible ? 'pt-1' : 'pt-4'}`}>
+                    <div role="presentation" className={`${GROUP_HEADING} ${index === firstVisible ? '' : 'mt-2'}`}>
                       {group.name}
                     </div>
                   )}
@@ -285,7 +285,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
 
         {/* Край → вміст 8px; кнопки вкладки (DialogFooter) переносяться в нижню панель */}
         <DialogSlots footer={footerSlot}>
-          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 [&:has(+*:not(:empty))]:pb-0.5">
+          <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pt-4 pb-6 [&:has(+*:not(:empty))]:pb-2">
             {contentTabs.map(({ value, content }) => (
               <TabsContent key={value} value={value} className="min-w-0 data-[state=active]:animate-fade">
                 <Suspense fallback={<TabLoading />}>{content}</Suspense>

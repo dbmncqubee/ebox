@@ -19,10 +19,10 @@ import { Hint } from '@/components/ui/tooltip'
 export function StoreLayout({ children, panel, hasPanel, header }) {
   const wide = useWideScreen()
   if (!wide) {
-    // телефон і планшет: висота — екран мінус поле зверху (8px) і місце під нижні вкладки (76px); пошук і кнопки
+    // телефон і планшет: висота — екран мінус шапка «де я» (56px) і місце під нижні вкладки (76px); пошук і кнопки
     // на місці, прокручується таблиця (TABLE_FRAME); вміст вищий — прокручується сама колонка
     return (
-      <div className="flex h-[calc(100dvh-5.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-4 overflow-y-auto [&>*]:shrink-0">
+      <div className="flex h-[calc(100dvh-8.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-4 overflow-y-auto [&>*]:shrink-0">
         {header}
         {children}
         {panel}

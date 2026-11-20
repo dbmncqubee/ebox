@@ -1,27 +1,65 @@
 /**
- * Значок EBox (build/icon.png 512×512; electron/icon.png — його копія для вікна): зелений квадрат із
- * заокругленими кутами (#65A30D, як акцент програми) і біла «E». Малює сам Electron.
+ * Значок EBox — тёмний заокруглений квадрат (#171717, як primary у shadcn) з тонким світлим краєм
+ * (видно й на темному тлі) і біла «E» лініями. Той самий малюнок — у public/favicon.svg,
+ * components/app-logo.jsx, electron/setup.html, electron/titlebar.html, scripts/make-splash.cjs.
+ * Робить: build/icon.png (512), electron/icon.png, build/icon.ico + electron/icon.ico + public/favicon.ico
+ * (16…256, PNG усередині), public/apple-touch-icon.png (180, без прозорих кутів — iOS заокруглює сам).
  * Запуск: npx electron scripts/make-icon.cjs
  */
 const { app, BrowserWindow } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 
-const html = (size) => `<!doctype html><html><body style="margin:0;background:transparent">
-<div style="width:${size}px;height:${size}px;border-radius:${size * 0.22}px;background:#65a30d;display:flex;align-items:center;justify-content:center;
-font:700 ${size * 0.62}px 'Segoe UI',system-ui,sans-serif;color:#fff;line-height:1">E</div></body></html>`
+const MARK =
+  '<rect width="32" height="32" rx="9" fill="#171717"/><rect x=".3" y=".3" width="31.4" height="31.4" rx="8.7" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width=".6"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>'
+const TOUCH = '<rect width="32" height="32" fill="#171717"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>'
+const page = (inner, size) =>
+  `<!doctype html><html><body style="margin:0;background:transparent"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="${size}" height="${size}" style="display:block">${inner}</svg></body></html>`
 
+async function render(inner, size) {
+  const win = new BrowserWindow({ width: size, height: size, show: false, transparent: true, frame: false, useContentSize: true, webPreferences: { offscreen: true } })
+  await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page(inner, size))}`)
+  await new Promise((r) => setTimeout(r, 300))
+  const image = await win.webContents.capturePage({ x: 0, y: 0, width: size, height: size })
+  win.destroy()
+  return image.resize({ width: size, height: size, quality: 'best' }).toPNG()
+}
+
+function ico(pngs) {
+  const head = Buffer.alloc(6 + 16 * pngs.length)
+  head.writeUInt16LE(0, 0)
+  head.writeUInt16LE(1, 2)
+  head.writeUInt16LE(pngs.length, 4)
+  let offset = head.length
+  pngs.forEach(([size, png], i) => {
+    const e = 6 + 16 * i
+    head.writeUInt8(size >= 256 ? 0 : size, e)
+    head.writeUInt8(size >= 256 ? 0 : size, e + 1)
+    head.writeUInt16LE(1, e + 4)
+    head.writeUInt16LE(32, e + 6)
+    head.writeUInt32LE(png.length, e + 8)
+    head.writeUInt32LE(offset, e + 12)
+    offset += png.length
+  })
+  return Buffer.concat([head, ...pngs.map(([, png]) => png)])
+}
+
+app.on('window-all-closed', () => {})
 app.whenReady().then(async () => {
   const root = path.join(__dirname, '..')
-  for (const [size, out] of [[512, 'build/icon.png']]) {
-    const win = new BrowserWindow({ width: size, height: size, show: false, transparent: true, frame: false, useContentSize: true, webPreferences: { offscreen: true } })
-    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html(size))}`)
-    await new Promise((r) => setTimeout(r, 300))
-    const image = await win.webContents.capturePage({ x: 0, y: 0, width: size, height: size })
-    fs.mkdirSync(path.join(root, path.dirname(out)), { recursive: true })
-    fs.writeFileSync(path.join(root, out), image.resize({ width: size, height: size }).toPNG())
-    win.destroy()
-    console.log('saved', out)
+  const write = (rel, data) => {
+    fs.writeFileSync(path.join(root, rel), data)
+    console.log('saved', rel)
   }
+  const big = await render(MARK, 512)
+  write('build/icon.png', big)
+  write('electron/icon.png', big)
+  const sizes = []
+  for (const size of [16, 24, 32, 48, 64, 128, 256]) sizes.push([size, await render(MARK, size)])
+  const icon = ico(sizes)
+  write('build/icon.ico', icon)
+  write('electron/icon.ico', icon)
+  write('public/favicon.ico', icon)
+  write('public/apple-touch-icon.png', await render(TOUCH, 180))
   app.quit()
 })

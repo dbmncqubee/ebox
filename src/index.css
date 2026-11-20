@@ -195,15 +195,19 @@
   .table-scroll {
     /* лінія (напівпрозора, як під шапкою) — ПОВЕРХ кольору шапки, щоб відтінок збігався до самого кута */
     background-image:
-      linear-gradient(to bottom, transparent calc(2.5rem - 1px), var(--color-border) calc(2.5rem - 1px) 2.5rem, transparent 2.5rem),
-      linear-gradient(to bottom, var(--surface-bg, var(--color-background)) 2.5rem, transparent 2.5rem);
+      linear-gradient(to bottom, transparent calc(3rem - 1px), var(--color-border) calc(3rem - 1px) 3rem, transparent 3rem),
+      linear-gradient(to bottom, var(--surface-bg, var(--color-background)) 3rem, transparent 3rem);
   }
   /* шапка не підсвічується при наведенні (інакше видно смужку поруч, що лишилась темнішою) */
   .table-scroll thead tr:hover {
     background-color: transparent !important; /* сильніше за hover:bg-* рядка (шар utilities) */
   }
   .table-scroll::-webkit-scrollbar-track:vertical {
-    margin-top: 2.5rem;
+    margin-top: 3rem;
+    margin-bottom: 1.25rem;
+  }
+  .table-scroll::-webkit-scrollbar-track:horizontal {
+    margin-inline: 1.25rem;
   }
 }
 
@@ -616,37 +620,35 @@
 .glass-window-side {
   background-color: var(--sidebar) !important;
 }
-.surface,
-.glass-window .surface,
-:root[data-theme="dark"] .glass-window .surface {
-  background-color: var(--card);
-  --surface-bg: var(--card);
-  --control: var(--muted);
-  border: 0;
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 5%, transparent), 0 1px 3px 0 oklch(0 0 0 / 0.1), 0 1px 2px -1px oklch(0 0 0 / 0.1);
-}
-:root[data-theme="dark"] .surface {
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent), 0 1px 3px 0 oklch(0 0 0 / 0.1);
-}
-:is(.surface, .surface-host) .surface,
-.glass-window :is(.surface, .surface-host) .surface,
-:root[data-theme="dark"] .glass-window :is(.surface, .surface-host) .surface,
-:is(.surface, .surface-host) .surface .surface,
-.glass-window :is(.surface, .surface-host) .surface .surface {
-  background-color: var(--card);
-  --surface-bg: var(--card);
-  --border: oklch(0.922 0 0);
-  --accent: oklch(0.97 0 0);
-  border: 0;
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 5%, transparent), 0 1px 3px 0 oklch(0 0 0 / 0.1), 0 1px 2px -1px oklch(0 0 0 / 0.1);
-}
-:root[data-theme="dark"] .surface {
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent), 0 1px 3px 0 oklch(0 0 0 / 0.1);
-}
-:root[data-theme="dark"] :is(.surface, .surface-host) .surface,
-:root[data-theme="dark"] :is(.surface, .surface-host) .surface .surface {
-  --border: oklch(1 0 0 / 10%);
-  --accent: oklch(0.269 0 0);
+/* картки (.surface) — у шарі components, щоб класи-утиліти (кільце вибору ring-*, тінь) їх перекривали:
+   інакше вибрану плитку «Хто працює?» не було видно (кільце й тінь картки — одна властивість box-shadow) */
+:root { --card-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 5%, transparent), 0 1px 3px 0 oklch(0 0 0 / 0.1), 0 1px 2px -1px oklch(0 0 0 / 0.1); }
+:root[data-theme="dark"] { --card-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent), 0 1px 3px 0 oklch(0 0 0 / 0.1); }
+@layer components {
+  .surface,
+  .glass-window .surface,
+  :root[data-theme="dark"] .glass-window .surface,
+  :is(.surface, .surface-host) .surface,
+  .glass-window :is(.surface, .surface-host) .surface,
+  :root[data-theme="dark"] .glass-window :is(.surface, .surface-host) .surface,
+  :is(.surface, .surface-host) .surface .surface,
+  .glass-window :is(.surface, .surface-host) .surface .surface {
+    background-color: var(--card);
+    --surface-bg: var(--card);
+    --control: var(--muted);
+    border: 0;
+    box-shadow: var(--card-shadow);
+  }
+  :is(.surface, .surface-host) .surface,
+  :is(.surface, .surface-host) .surface .surface {
+    --border: oklch(0.922 0 0);
+    --accent: oklch(0.97 0 0);
+  }
+  :root[data-theme="dark"] :is(.surface, .surface-host) .surface,
+  :root[data-theme="dark"] :is(.surface, .surface-host) .surface .surface {
+    --border: oklch(1 0 0 / 10%);
+    --accent: oklch(0.269 0 0);
+  }
 }
 /* шапка таблиці, що прилипає, — суцільна, як картка; текст — muted-foreground (як TableHead у shadcn) */
 .table-scroll th {

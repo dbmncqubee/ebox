@@ -50,7 +50,7 @@ export function StoreHomePage({ kind = 'stores' }) {
   return (
     <Page className="max-w-none">
       <PageHeader title={item.name} />
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-8">
         {canSettings && (
           <div className="flex justify-end">
             <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => openSettingsOf(openPlace, openPoint, network, kind, item.id)}>

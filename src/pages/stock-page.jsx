@@ -243,7 +243,8 @@ export function StockPage({ kind = 'stores' }) {
         />
         {/* документи — кнопками на виду (рішення власника 2026-11-17), а не меню; лише ті, що можна тут */}
         {(creatable.length > 0 || canTransfer || canRequest) && (
-          <div className="ml-auto flex flex-wrap justify-end gap-2">
+          // телефон: кнопки одним рядком, що гортається вбік, а не трьома рядками праворуч
+          <div className="ml-auto flex flex-wrap justify-end gap-2 max-sm:no-scrollbar max-sm:ml-0 max-sm:w-full max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto">
             {creatable.filter((type) => type !== 'receipt').map((type) => {
               const Icon = DOC_ICONS[type]
               return (
@@ -362,7 +363,7 @@ export function StockPage({ kind = 'stores' }) {
                     <TableCell className="font-mono tabular-nums">{doc.number ?? '—'}</TableCell>
                     <TableCell>
                       {/* іконка → тип → «чернетка», 8px */}
-                      <div className="flex items-center justify-center gap-2">
+                      <div className="flex items-center gap-2">
                         <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
                         <span className="font-medium">{docLabel(doc, side)}</span>
                         {status && <Badge variant={action ? 'default' : 'outline'}>{status}</Badge>}

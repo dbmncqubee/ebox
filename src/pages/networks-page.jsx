@@ -134,7 +134,7 @@ export function NetworksPage() {
       <PageHeader title={title} />
 
       {/* Розділ → розділ 32px (gap-2): сторінка легша, розділи видно одразу */}
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-8">
         {!staff && firstOwn && <SetupChecklist network={firstOwn} store={firstOwn.stores[0]} />}
         {/* «Сьогодні»: виручка кожного магазину і тривоги (рішення власника 2026-11-17: замість плиток «Звіти» й «Архів» —
             вони є в лівій панелі) */}
@@ -178,7 +178,7 @@ function FirstSteps({ staff, onCreateStore, onCreateWarehouse }) {
   if (staff) {
     return (
       <div className="mx-auto flex w-full max-w-lg flex-col items-center gap-2 py-16 text-center">
-        <h2 className="text-section">Доступу ще немає</h2>
+        <h2 className="text-xl leading-tight font-semibold tracking-tight">Доступу ще немає</h2>
         <p className="text-sm text-muted-foreground">Власник ще не дав вам доступ до магазину. Щойно дасть — магазин з’явиться тут.</p>
       </div>
     )

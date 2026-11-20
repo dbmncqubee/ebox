@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { matchPath, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
-import { Archive, Bell, History, Users, Menu, Building2, ChevronsUpDown, ClipboardList, House, Package, Plus, Receipt, Search, Settings, ShoppingCart, Store, Warehouse, Lock } from 'lucide-react'
+import { Archive, Bell, Check, History, Users, Ellipsis, Building2, ChevronsUpDown, ClipboardList, House, Package, Plus, Receipt, Search, Settings, ShoppingCart, Store, Warehouse, Lock } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { SyncButton } from '@/components/app/sync-button'
@@ -39,7 +39,7 @@ import { canOpenPlaceSettings, openSettingsOf, usePlaceSettings, usePointSetting
  *                          налаштувань — значком у рядку → сповіщення, налаштування програми, профіль;
  *   планшет (1024–1279)  — CompactPanel (88px: кнопка вибору місця → розділи значками з підписами → дзвіночок,
  *                          налаштування, профіль);
- *   телефон (до 1024)    — та сама LivePanel у висувній панелі.
+ *   телефон (до 1024)    — бічної панелі немає: шапка «де я» + шторка «Місця», нижні вкладки + «Ще» (кінець файлу).
  * onNavigate — закрити висувну панель після переходу (телефон).
  */
 
@@ -451,7 +451,7 @@ function LiveSectionRow({ item, level, pathname, notes, onNavigate }) {
 }
 
 /** «Створити місце» — рядок у кінці дерева (не працівнику): меню «Створити магазин» / «склад» / «мережу». */
-function AddPlaceRow({ level = 0, onNavigate }) {
+function AddPlaceRow({ level = 0, onNavigate, className }) {
   const openCreate = useCreatePlace()
   const navigate = useNavigate()
   const [creatingNetwork, setCreatingNetwork] = useState(false)
@@ -459,17 +459,17 @@ function AddPlaceRow({ level = 0, onNavigate }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" style={{ marginLeft: level * NEST, width: `calc(100% - ${level * NEST}px)` }} className={cn(NAV_ITEM, NAV_ITEM_IDLE, 'text-muted-foreground')}>
+          <button type="button" style={{ marginLeft: level * NEST, width: `calc(100% - ${level * NEST}px)` }} className={cn(NAV_ITEM, NAV_ITEM_IDLE, 'text-muted-foreground', className)}>
             <Plus aria-hidden="true" />
             <span className="min-w-0 flex-1 truncate">Створити місце</span>
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="bottom" align="start" className="w-60">
-          <DropdownMenuItem onSelect={() => openCreate('stores')}>
+          <DropdownMenuItem onSelect={() => { onNavigate?.(); openCreate('stores') }}>
             <Store aria-hidden="true" />
             Створити магазин
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => openCreate('warehouses')}>
+          <DropdownMenuItem onSelect={() => { onNavigate?.(); openCreate('warehouses') }}>
             <Warehouse aria-hidden="true" />
             Створити склад
           </DropdownMenuItem>
@@ -801,40 +801,349 @@ export function CompactPanel() {
   )
 }
 
-/* ---------- нижні вкладки (до 1024px) ---------- */
+/* ---------- телефон і вертикальний планшет (до 1024px) ---------- */
 
-/**
- * Нижні вкладки телефона й вертикального планшета: до чотирьох розділів відкритого (магазин: Продаж, Чеки,
- * Товари, Облік) і «Меню» — висувна панель з усіма бізнесами, розділами й профілем. Кнопки 52px, підписи 11px;
- * вибрана — зелена. Над смугою жестів телефона — відступ безпечної зони. На ширших екранах не показується.
+/*
+ * Варіант 2 (рішення власника 2026-11-20): бічної панелі на телефоні НЕМАЄ.
+ *   угорі   — MobileTopBar: «де я» (значок, назва місця, мережа) — тап відкриває шторку «Місця»; праворуч синхронізація
+ *             (лише в програмі для ПК) і дзвіночок сповіщень;
+ *   шторка  — PhonePlacesSheet: знизу, «Головна» → мережі (уся мережа, магазини, склади) → окремі місця →
+ *             «Створити місце»; поточне — з галочкою, у кожного — шестерня налаштувань;
+ *   унизу   — MobileTabBar: до 4 розділів відкритого місця (магазин мережі: Каса, Чеки, Облік, Товари) і «Ще» —
+ *             шторка з рештою: пошук, інші розділи, «Журнал», «Архів», сповіщення, налаштування, профіль.
  */
-export function MobileTabBar() {
-  const { isMobile, setOpenMobile } = useSidebar()
-  const { pathname, groups } = useSections()
+
+/** Розділи для нижніх вкладок: розділи точки + спільні розділи її мережі; на «Головній» — «Головна», «Журнал», «Архів». */
+function usePhoneSections() {
+  const { pathname, network, place } = useNavContext()
+  const top = useTopItems()
+  let own = []
+  if (network) {
+    const solo = Boolean(soloOf(network))
+    const shared = solo
+      ? []
+      : [
+          canSeeNetworkProducts(network) && { to: networkProductsPath(network.id), label: 'Товари', icon: Package },
+          canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users },
+        ].filter(Boolean)
+    own = place ? [...placeGroups(network, place.kind, place.item, solo).flatMap((g) => g.items), ...shared] : shared
+  }
+  if (!own.length) own = [{ to: networksPath(), label: 'Головна', icon: House, end: true }, ...top]
+  const tabs = own.slice(0, 4)
+  const taken = new Set(tabs.map((t) => t.to))
+  const more = [...own.slice(4), ...top].filter((item) => !taken.has(item.to))
+  return { pathname, tabs, more }
+}
+
+/** Значок місця для шапки й шторки: Головна — домик, мережа — будинок, магазин — вітрина, склад — склад. */
+function PlaceIcon({ kind, className }) {
+  const Icon = kind === 'home' ? House : kind === 'network' ? Building2 : kind === 'warehouses' ? Warehouse : Store
+  return <Icon aria-hidden="true" className={className} />
+}
+
+/** Шапка телефона: «де я» на всю ширину (тап — шторка «Місця») → синхронізація → сповіщення. */
+export function MobileTopBar() {
+  const { isMobile, openMobile, setOpenMobile } = useSidebar()
+  const { title, subtitle, kind } = useSections()
   const notes = useNotifications()
   if (!isMobile) return null
-  const items = groups.flatMap((g) => g.items).filter((item) => !item.top).slice(0, 4)
-  const tab = 'relative flex h-13 min-w-0 flex-col items-center justify-center gap-1 rounded-xl outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring'
+  const where = kind === 'home' ? 'Усі ваші бізнеси' : subtitle
   return (
-    <nav aria-label="Розділи" className="surface-host glass-panel fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col px-2 pt-1.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
-      {items.map((item) => {
-        const active = isCurrent(pathname, item)
-        const count = item.badgeAt ? countAt(notes, item.badgeAt) : (item.badge ?? 0)
+    <header className="sticky top-0 z-30 flex shrink-0 items-center gap-2 bg-background px-2 py-2">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={openMobile}
+        aria-label={`${title}. Змінити місце`}
+        onClick={() => setOpenMobile(true)}
+        className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-secondary pr-3 pl-1.5 text-left text-secondary-foreground outline-none transition-colors hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-expanded:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]"
+      >
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-background/60">
+          <PlaceIcon kind={kind} className="size-4" />
+        </span>
+        <span className="min-w-0 shrink truncate text-sm font-medium">{title}</span>
+        {where && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{where}</span>}
+        <ChevronsUpDown aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted-foreground" />
+      </button>
+      <SyncButton />
+      <Button type="button" variant="secondary" size="icon-lg" aria-haspopup="dialog" aria-label={notes.length > 0 ? `Сповіщення: ${notes.length}` : 'Сповіщення'} onClick={openNotifications} className="relative rounded-full">
+        <Bell aria-hidden="true" />
+        <CountBadge count={notes.length} dot className="top-2 right-2.5 ring-secondary" />
+      </Button>
+    </header>
+  )
+}
+
+/** Рядок шторки 44px: значок → назва й підпис → лічильник → галочка (поточне) → шестерня налаштувань. */
+const PHONE_ROW = 'flex h-11 w-full min-w-0 items-center gap-3 rounded-[18px] px-3 text-left text-sm outline-hidden transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0'
+const PHONE_LIST = 'flex flex-col rounded-[24px] bg-card p-1 text-card-foreground shadow-sm ring-1 ring-foreground/5 dark:ring-foreground/10'
+const PHONE_LABEL = 'px-3 text-xs font-medium text-muted-foreground'
+
+function PhonePlaceRow({ to, end = true, kind, icon: Icon, label, sub, current, count = 0, settingsLabel, onSettings, onNavigate }) {
+  return (
+    <div className="relative flex items-center">
+      <NavLink to={to} end={end} onClick={onNavigate} aria-current={current ? 'page' : undefined} className={cn(PHONE_ROW, onSettings && 'pr-12', current ? 'bg-accent font-medium text-accent-foreground' : 'hover:bg-accent')}>
+        {Icon ? <Icon aria-hidden="true" /> : <PlaceIcon kind={kind} />}
+        <span className="min-w-0 truncate">{label}</span>
+        {sub && <span className="min-w-0 flex-1 truncate text-right text-xs font-normal text-muted-foreground">{sub}</span>}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          <CountBadge count={count} />
+          {current && <Check aria-label="Зараз тут" />}
+        </span>
+      </NavLink>
+      {onSettings && (
+        <Button type="button" variant="ghost" size="icon" aria-haspopup="dialog" aria-label={`${settingsLabel} «${label}»`} onClick={onSettings} className="absolute right-1.5 rounded-full text-muted-foreground">
+          <Settings aria-hidden="true" />
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** Шторка «Місця» (знизу): «Головна» → кожна мережа своєю групою → окремі місця → «Створити місце». */
+function PhonePlaces({ onNavigate }) {
+  const { networks, pathname, network: currentNetwork, place: currentPlace } = useNavContext()
+  const notes = useNotifications()
+  const openPlace = usePlaceSettings()
+  const openPoint = usePointSettings()
+  const staffUser = isStaff(useAuth().currentUser)
+  const settingsOf = (network, kind, itemId) =>
+    canOpenPlaceSettings(network, kind, itemId)
+      ? () => {
+          onNavigate()
+          openSettingsOf(openPlace, openPoint, network, kind, itemId)
+        }
+      : undefined
+  const pointRow = (network, kind, item, sub) => (
+    <PhonePlaceRow
+      key={item.id}
+      to={locationPath(network.id, kind, item.id)}
+      kind={kind}
+      label={item.name}
+      sub={sub}
+      current={currentPlace?.item.id === item.id}
+      count={countAt(notes, item.id)}
+      settingsLabel={kind === 'warehouses' ? 'Налаштування складу' : 'Налаштування магазину'}
+      onSettings={settingsOf(network, kind, item.id)}
+      onNavigate={onNavigate}
+    />
+  )
+  const solos = networks.filter((n) => soloOf(n))
+  const grouped = networks.filter((n) => !soloOf(n))
+  const home = networksPath()
+  return (
+    <div className="flex flex-col gap-4">
+      <div className={PHONE_LIST}>
+        <PhonePlaceRow to={home} kind="home" label="Головна" sub="усі бізнеси" current={pathname === home} onNavigate={onNavigate} />
+      </div>
+      {grouped.map((network) => {
+        const points = ['stores', 'warehouses'].flatMap((kind) => network[kind].map((item) => [kind, item]))
+        const showNetwork = !staffUser || canSeeCustomers(network) || canOpenPlaceSettings(network)
         return (
-          <NavLink key={item.to} to={item.to} end={item.end} className={cn(tab, active ? 'text-primary' : 'text-muted-foreground')}>
-            <item.icon className="size-5.5" aria-hidden="true" />
-            <span className="w-full truncate px-1 text-center text-2xs leading-tight font-semibold">{item.label}</span>
-            {count > 0 && <CountBadge count={count} className="absolute top-0.5 right-[calc(50%-1.5rem)] h-4.5 min-w-4.5 px-1 text-2xs" />}
-          </NavLink>
+          <div key={network.id} className="flex flex-col gap-2">
+            <div className={PHONE_LABEL}>Мережа «{network.name}»</div>
+            <div className={PHONE_LIST}>
+              {showNetwork && (
+                <PhonePlaceRow
+                  to={networkPath(network.id)}
+                  kind="network"
+                  label="Уся мережа"
+                  current={currentNetwork?.id === network.id && !currentPlace}
+                  settingsLabel="Налаштування мережі"
+                  onSettings={settingsOf(network)}
+                  onNavigate={onNavigate}
+                />
+              )}
+              {points.map(([kind, item]) => pointRow(network, kind, item))}
+            </div>
+          </div>
         )
       })}
-      <button type="button" aria-haspopup="dialog" className={cn(tab, 'text-muted-foreground')} onClick={() => setOpenMobile(true)}>
-        <span className="relative flex">
-          <Menu className="size-5.5" aria-hidden="true" />
-          <CountBadge count={notes.length} dot className="-top-0.5 -right-1 ring-surface" />
-        </span>
-        <span className="text-2xs leading-tight font-semibold">Меню</span>
-      </button>
-    </nav>
+      {solos.length > 0 && (
+        <div className="flex flex-col gap-2">
+          {grouped.length > 0 && <div className={PHONE_LABEL}>Окремі місця</div>}
+          <div className={PHONE_LIST}>
+            {solos.map((network) => {
+              const solo = soloOf(network)
+              return pointRow(network, solo.kind, solo.item, KIND_LABEL[solo.kind].toLocaleLowerCase('uk'))
+            })}
+          </div>
+        </div>
+      )}
+      {!staffUser && (
+        <div className={PHONE_LIST}>
+          <AddPlaceRow onNavigate={onNavigate} className={cn(PHONE_ROW, 'h-11 px-3 [&_svg]:size-4')} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Шторка знизу з «ручкою» — спільна для «Місця» й «Ще». */
+function PhoneSheet({ open, onOpenChange, title, description, children }) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" showCloseButton={false} onOpenAutoFocus={(event) => event.preventDefault()} className="max-h-[85dvh] gap-0 rounded-t-[28px] border-0 p-0 ring-1 ring-foreground/5 dark:ring-foreground/10">
+        <SheetHeader className="sr-only">
+          <SheetTitle>{title}</SheetTitle>
+          <SheetDescription>{description}</SheetDescription>
+        </SheetHeader>
+        <span aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-muted-foreground/30" />
+        <div className="safe-bottom min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-6">{children}</div>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+/** Шторка «Місця» на телефоні — замість бічної панелі (відкривається з шапки; стан — openMobile панелі). */
+export function PhonePlacesSheet() {
+  const { openMobile, setOpenMobile } = useSidebar()
+  return (
+    <PhoneSheet open={openMobile} onOpenChange={setOpenMobile} title="Місця" description="Головна, мережі, магазини й склади">
+        <PhonePlaces onNavigate={() => setOpenMobile(false)} />
+    </PhoneSheet>
+  )
+}
+
+/** Шторка «Ще»: пошук (розділи, місця, товари) → решта розділів → сповіщення, налаштування, блокування → профіль. */
+function PhoneMore({ more, onNavigate }) {
+  const { pathname } = useNavContext()
+  const top = useTopItems()
+  const notes = useNotifications()
+  const navigate = useNavigate()
+  const openAccountSettings = useAccountSettings()
+  const { enabled: canLock } = useLock()
+  const [query, setQuery] = useState('')
+  const results = useNavSearch(query, [{ to: networksPath(), label: 'Головна', icon: House, end: true }, ...top])
+  const run = (fn) => () => {
+    onNavigate()
+    fn()
+  }
+  const row = cn(PHONE_ROW, 'hover:bg-accent')
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <Input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              const first = results?.[0]?.items[0]
+              if (first) {
+                onNavigate()
+                navigate(first.to)
+              }
+            }
+          }}
+          placeholder="Пошук розділів, місць і товарів"
+          aria-label="Пошук розділів, місць і товарів"
+          className="h-10 pl-9"
+          autoComplete="off"
+          spellCheck={false}
+        />
+      </div>
+      {results ? (
+        results.length ? (
+          results.map((group) => (
+            <div key={group.title} className="flex flex-col gap-2">
+              <div className={PHONE_LABEL}>{group.title}</div>
+              <div className={PHONE_LIST}>
+                {group.items.map((item) => (
+                  <PhonePlaceRow key={item.key ?? item.to} to={item.to} end={Boolean(item.end)} kind={item.kind} icon={item.icon} label={item.label} sub={item.sub} current={isCurrent(pathname, item)} onNavigate={onNavigate} />
+                ))}
+              </div>
+            </div>
+          ))
+        ) : (
+          <p className="py-6 text-center text-sm text-muted-foreground">Нічого не знайдено</p>
+        )
+      ) : (
+        <>
+          {more.length > 0 && (
+            <div className={PHONE_LIST}>
+              {more.map((item) => (
+                <PhonePlaceRow
+                  key={item.to}
+                  to={item.to}
+                  end={Boolean(item.end)}
+                  icon={item.icon}
+                  label={item.label}
+                  current={isCurrent(pathname, item)}
+                  count={item.badgeAt ? countAt(notes, item.badgeAt) : (item.badge ?? 0)}
+                  onNavigate={onNavigate}
+                />
+              ))}
+            </div>
+          )}
+          <div className={PHONE_LIST}>
+            <button type="button" aria-haspopup="dialog" className={row} onClick={run(openNotifications)}>
+              <Bell aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate">Сповіщення</span>
+              <CountBadge count={notes.length} />
+            </button>
+            <button type="button" aria-haspopup="dialog" className={row} onClick={run(openAccountSettings)}>
+              <Settings aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate">Налаштування</span>
+            </button>
+            {canLock && (
+              <button type="button" className={row} onClick={run(lockDevice)}>
+                <Lock aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">Заблокувати</span>
+              </button>
+            )}
+          </div>
+          <div className={cn(PHONE_LIST, 'p-2')}>
+            <ProfileMenu onNavigate={onNavigate} />
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Нижні вкладки (до 1024px): до чотирьох розділів відкритого місця і «Ще». Вибрана — «пігулка» під значком і світлий
+ * підпис. Над смугою жестів телефона — відступ безпечної зони. На ширших екранах не показується.
+ */
+export function MobileTabBar() {
+  const { isMobile } = useSidebar()
+  const { pathname, tabs, more } = usePhoneSections()
+  const notes = useNotifications()
+  const [moreOpen, setMoreOpen] = useState(false)
+  if (!isMobile) return null
+  const moreActive = moreOpen || more.some((item) => isCurrent(pathname, item))
+  const moreCount = more.reduce((n, item) => n + (item.badgeAt ? countAt(notes, item.badgeAt) : (item.badge ?? 0)), 0)
+  const tab = 'relative flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl text-2xs leading-tight font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50'
+  const pill = (active) => cn('relative flex size-9 items-center justify-center rounded-full transition-colors [&_svg]:size-5', active && 'bg-accent')
+  return (
+    <>
+      <nav aria-label="Розділи" className="surface-host glass-panel fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col px-2 pt-1.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-1px_0_var(--border)]">
+        {tabs.map((item) => {
+          const active = isCurrent(pathname, item)
+          const count = item.badgeAt ? countAt(notes, item.badgeAt) : (item.badge ?? 0)
+          return (
+            <NavLink key={item.to} to={item.to} end={item.end} className={cn(tab, active ? 'text-foreground' : 'text-muted-foreground')}>
+              <span className={pill(active)}>
+                <item.icon aria-hidden="true" />
+                {count > 0 && <CountBadge count={count} className="absolute -top-1 -right-1 h-4.5 min-w-4.5 px-1 text-2xs" />}
+              </span>
+              <span className="w-full truncate px-1 text-center">{item.label}</span>
+            </NavLink>
+          )
+        })}
+        <button type="button" aria-haspopup="dialog" aria-expanded={moreOpen} className={cn(tab, moreActive ? 'text-foreground' : 'text-muted-foreground')} onClick={() => setMoreOpen(true)}>
+          <span className={pill(moreActive)}>
+            <Ellipsis aria-hidden="true" />
+            <CountBadge count={moreCount} dot className="top-1 right-1 ring-sidebar" />
+          </span>
+          <span>Ще</span>
+        </button>
+      </nav>
+      <PhoneSheet open={moreOpen} onOpenChange={setMoreOpen} title="Ще" description="Пошук, інші розділи, налаштування й профіль">
+        <PhoneMore more={more} onNavigate={() => setMoreOpen(false)} />
+      </PhoneSheet>
+    </>
   )
 }

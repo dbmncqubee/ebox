@@ -40,7 +40,7 @@ export function ArchivePage() {
       {archive.length === 0 ? (
         <EmptyState icon={Archive} title="Архів порожній" />
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-8">
           {stores.length > 0 && <FolderSection title="Магазини">{stores.map((e) => <ArchiveTile key={e.item.id} entry={e} />)}</FolderSection>}
           {warehouses.length > 0 && (
             <FolderSection title="Склади">{warehouses.map((e) => <ArchiveTile key={e.item.id} entry={e} />)}</FolderSection>
