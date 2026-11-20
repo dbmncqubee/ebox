@@ -17,7 +17,7 @@
 import { ApiError, apiFetch, apiUrl } from '@/lib/api'
 import { dropAccount, getAccountToken, getAuthSnapshot, rememberUsers, subscribe as subscribeAuth } from '@/lib/auth'
 import { round3 } from '@/lib/utils'
-import { loadPendingPhotos, setPhotoToken, uploadPendingPhotos } from '@/lib/photos'
+import { cachePhotos, loadPendingPhotos, setPhotoToken, uploadPendingPhotos } from '@/lib/photos'
 
 const COLLECTIONS = [
   { name: 'networks', key: 'ebox.mock.networks', shape: 'list' },
@@ -584,6 +584,8 @@ export function syncNow() {
         }
       }
       setStatus({ online: true, lastSyncAt: new Date().toISOString(), error: status.error && readOutbox().length ? status.error : '' })
+      // офлайн: усі фото всіх товарів усіх мереж — на пристрій (у фоні, не затримує синхронізацію)
+      cachePhotos(readJson('ebox.mock.products', []).flatMap((p) => p?.photos ?? [])).catch(() => {})
     } catch (err) {
       if (err instanceof ApiError && err.offline) setStatus({ online: false })
       else {

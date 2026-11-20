@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { DOC_TYPES } from '@/lib/stock-docs'
 import { Segmented } from '@/components/segmented'
 import { getDoneSnapshot, getQueueSnapshot, getSyncSnapshot, subscribeSync } from '@/lib/sync'
+import { getPhotoCacheSnapshot, subscribePhotoCache } from '@/lib/photos'
 import { cn } from '@/lib/utils'
 import { EmptyState } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
@@ -123,6 +124,8 @@ function OpenSyncDialog({ tab, setTab }) {
   const queue = useSyncExternalStore(subscribeSync, getQueueSnapshot, getQueueSnapshot)
   const done = useSyncExternalStore(subscribeSync, getDoneSnapshot, getDoneSnapshot)
   const data = readData()
+  // офлайн: скільки фото товарів уже на пристрої (lib/photos.js cachePhotos)
+  const photos = useSyncExternalStore(subscribePhotoCache, getPhotoCacheSnapshot, getPhotoCacheSnapshot)
 
   const StatusIcon = sync.syncing ? RefreshCw : sync.online ? Cloud : CloudOff
   return (
@@ -153,6 +156,13 @@ function OpenSyncDialog({ tab, setTab }) {
                 {sync.lastSyncAt ? `Синхронізовано о ${timeFormat.format(new Date(sync.lastSyncAt))}` : 'Ще не синхронізовано'}
                 {!sync.online && queue.length > 0 && ' · дії відправляться, щойно з’явиться зв’язок'}
               </span>
+              {photos.total > 0 && (
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {photos.local >= photos.total
+                    ? `Усі фото товарів на пристрої (${photos.total}) — видно й без інтернету`
+                    : `Фото на пристрої: ${photos.local} з ${photos.total}${photos.loading ? ' — завантажуємо…' : ' — решта завантажиться, щойно буде зв’язок'}`}
+                </span>
+              )}
               {sync.error && <span className="text-xs text-destructive">{sync.error}</span>}
             </div>
           </div>

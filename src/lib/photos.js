@@ -5,6 +5,10 @@
  * На пристрої байти фото лежать в IndexedDB (ebox-photos): нове фото видно одразу й без інтернету, а на сервер
  * воно йде чергою (pending) — ПЕРЕД записами товарів (lib/sync.js → uploadPendingPhotos), щоб інші пристрої
  * отримали товар уже з доступним фото. Показ: <ProductPhoto> (components/product-photo.jsx) → usePhotoSrc.
+ *
+ * Офлайн (рішення власника 2026-11-20: «офлайн — уся база всіх мереж, усі товари й усі фото»): після кожної
+ * синхронізації пристрій сам завантажує в ebox-photos УСІ фото всіх товарів усіх своїх мереж (cachePhotos) і
+ * показує їх звідти — без інтернету фото видно так само. Фото, якого на пристрої ще немає, — з сервера.
  */
 import { useSyncExternalStore } from 'react'
 
@@ -51,7 +55,9 @@ async function idb(store, mode, run) {
 
 /* ---------- адреси для показу ---------- */
 
-const localUrls = new Map() // id → blob: URL (фото з цього пристрою, ще не на сервері або щойно додане)
+const localUrls = new Map() // id → blob: URL (фото з цього пристрою)
+const localIds = new Set() // id фото, байти яких є на пристрої (ebox-photos/blobs)
+const loadingUrls = new Set()
 const listeners = new Set()
 let version = 0
 const emit = () => {
@@ -59,12 +65,36 @@ const emit = () => {
   listeners.forEach((l) => l())
 }
 
-/** Адреса для <img>: data-URL — як є; «ph:…» — з пристрою (якщо є) або з сервера. */
+/** blob: URL фото з пристрою — створюється, коли фото вперше показують (не всі одразу). */
+function ensureLocalUrl(id) {
+  if (localUrls.has(id) || loadingUrls.has(id)) return
+  loadingUrls.add(id)
+  idb('blobs', 'readonly', (s) => s.get(id))
+    .then((blob) => {
+      if (blob) localUrls.set(id, URL.createObjectURL(blob))
+      else localIds.delete(id)
+      emit()
+    })
+    .catch(() => {
+      localIds.delete(id)
+      emit()
+    })
+    .finally(() => loadingUrls.delete(id))
+}
+
+/** Адреса для <img>: data-URL — як є; «ph:…» — з пристрою (є там — завжди звідти, і без інтернету) або з сервера. */
 export function photoSrc(value) {
   if (!value) return ''
   if (!isPhotoRef(value)) return value
   const id = value.slice(PREFIX.length)
-  return localUrls.get(id) ?? `${API_BASE}/api/photos/${id}`
+  const local = localUrls.get(id)
+  if (local) return local
+  if (localIds.has(id)) {
+    // байти на пристрої — мить, поки відкриваємо; з сервера не беремо (без інтернету була б порожнеча)
+    ensureLocalUrl(id)
+    return ''
+  }
+  return `${API_BASE}/api/photos/${id}`
 }
 
 export function usePhotoSrc(value) {
@@ -105,6 +135,7 @@ export async function storePhoto(source) {
     const id = await sha256(await blob.arrayBuffer())
     await idb('blobs', 'readwrite', (s) => s.put(blob, id))
     await idb('pending', 'readwrite', (s) => s.put(true, id))
+    localIds.add(id)
     if (!localUrls.has(id)) {
       localUrls.set(id, URL.createObjectURL(blob))
       emit()
@@ -206,9 +237,11 @@ export function uploadPendingPhotos() {
   return uploading
 }
 
-/** Під час запуску: фото з черги видно з пристрою одразу (без запиту до сервера). */
+/** Під час запуску: фото з черги видно з пристрою одразу (без запиту до сервера); які фото вже є на пристрої. */
 export async function loadPendingPhotos() {
   try {
+    for (const id of (await idb('blobs', 'readonly', (s) => s.getAllKeys())) ?? []) localIds.add(id)
+    emitCache()
     const ids = await idb('pending', 'readonly', (s) => s.getAllKeys())
     for (const id of ids ?? []) {
       if (localUrls.has(id)) continue
@@ -219,6 +252,73 @@ export async function loadPendingPhotos() {
   } catch {
     // немає сховища — фото з сервера
   }
+}
+
+/* ---------- копія всіх фото на пристрої (офлайн) ---------- */
+
+const cacheListeners = new Set()
+let cacheState = { total: 0, local: 0, loading: false, failed: 0 }
+function emitCache(patch = {}) {
+  cacheState = { ...cacheState, ...patch }
+  cacheListeners.forEach((l) => l())
+}
+/** Стан копії фото: { total — фото в товарах, local — уже на пристрої, loading, failed }. */
+export const getPhotoCacheSnapshot = () => cacheState
+export function subscribePhotoCache(listener) {
+  cacheListeners.add(listener)
+  return () => cacheListeners.delete(listener)
+}
+
+let caching = null
+/**
+ * Завантажити на пристрій усі фото з refs («ph:…» товарів усіх мереж), яких тут ще немає; по 4 одночасно.
+ * Немає зв’язку — зупиняємось (продовжимо після наступної синхронізації). Фото, якого немає й на сервері, —
+ * пропускаємо (failed), до наступного запуску.
+ */
+const missingOnServer = new Set()
+export function cachePhotos(refs) {
+  const ids = [...new Set((refs ?? []).filter(isPhotoRef).map((r) => r.slice(PREFIX.length)))]
+  emitCache({ total: ids.length, local: ids.filter((id) => localIds.has(id)).length })
+  if (caching) return caching
+  const queue = ids.filter((id) => !localIds.has(id) && !missingOnServer.has(id))
+  if (!queue.length) return Promise.resolve()
+  caching = (async () => {
+    emitCache({ loading: true })
+    let offline = false
+    const worker = async () => {
+      while (queue.length && !offline) {
+        const id = queue.shift()
+        let res
+        try {
+          res = await fetch(`${API_BASE}/api/photos/${id}`)
+        } catch {
+          offline = true
+          return
+        }
+        if (!res.ok) {
+          if (res.status === 404) missingOnServer.add(id)
+          else if (res.status >= 502) offline = true
+          emitCache({ failed: missingOnServer.size })
+          continue
+        }
+        try {
+          const blob = await res.blob()
+          await idb('blobs', 'readwrite', (s) => s.put(blob, id))
+          localIds.add(id)
+          emitCache({ local: cacheState.local + 1 })
+        } catch {
+          // немає місця / сховища — спробуємо наступного разу
+          offline = true
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: 4 }, worker))
+  })().finally(() => {
+    caching = null
+    emitCache({ loading: false })
+    emit()
+  })
+  return caching
 }
 
 /* ---------- фото за посиланням (стовпець «Фото» в Excel) ---------- */

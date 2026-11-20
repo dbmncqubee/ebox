@@ -69,6 +69,8 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
   const [selectedId, setSelectedId] = useState(null)
   // вікно товару: 'new:plain' / 'new:variants' — створення товару цього виду (меню «Додати товар»), true — редагування вибраного
   const [dialog, setDialog] = useState(null)
+  // товар з варіантами редагується лише з його рядка (рішення власника 2026-11-20): id будь-якого його варіанту
+  const [editGroupOf, setEditGroupOf] = useState(null)
   // товар, для якого відкрито «Друк етикетки» (або кілька — масив, з панелі вибраних)
   const [printFor, setPrintFor] = useState(null)
   // «Закінчується»: лише товари з залишком нижче мінімального (тут)
@@ -261,6 +263,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
           selectedId={selected?.id}
           showPurchase={showPurchase}
           onSelect={setSelectedId}
+          onEditGroup={canEdit ? setEditGroupOf : null}
           groups={groups}
           sort={sort}
           onSort={(key) =>
@@ -315,10 +318,14 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
         <ProductDialog
           network={network}
           store={store}
-          product={newKind ? undefined : selected}
+          product={newKind ? undefined : (products.find((p) => p.id === editGroupOf) ?? selected)}
           kind={newKind ?? 'plain'}
-          open={(Boolean(newKind) && canAdd) || (dialog === true && canEdit && Boolean(selected))}
-          onOpenChange={(open) => !open && setDialog(null)}
+          open={(Boolean(newKind) && canAdd) || (dialog === true && canEdit && Boolean(selected)) || (canEdit && products.some((p) => p.id === editGroupOf))}
+          onOpenChange={(open) => {
+            if (open) return
+            setDialog(null)
+            setEditGroupOf(null)
+          }}
           onPrintLabel={canLabels ? setPrintFor : undefined}
           showPurchase={showPurchase}
         />
@@ -409,7 +416,7 @@ function Checkbox({ checked, indeterminate = false, onChange, label }) {
  * Рядок — кнопка (мишею, Enter / пробіл): панель товару; галочка — вибір для дій над кількома.
  * Комірка: по боках 16px, зверху/знизу 8px. На телефоні таблиця прокручується вбік у рамці.
  */
-function ProductsTable({ network, store, products, variantGroups: vGroups = null, searching = false, total, selectedId, onSelect, showPurchase, emptyActions, groups, sort, onSort, checked, onCheck, showSku = true, showCode = true }) {
+function ProductsTable({ network, store, products, onEditGroup = null, variantGroups: vGroups = null, searching = false, total, selectedId, onSelect, showPurchase, emptyActions, groups, sort, onSort, checked, onCheck, showSku = true, showCode = true }) {
   const rates = useRates()
   // розгорнуті товари з варіантами (groupId); під час пошуку — усі знайдені розгорнуті, як і той, де вибраний варіант
   // явно розгорнуті / згорнуті користувачем (groupId → true / false); інакше — розгорнуто під час пошуку чи з вибраним варіантом
@@ -482,18 +489,21 @@ function ProductsTable({ network, store, products, variantGroups: vGroups = null
       return r.min === r.max ? fmt(r.min) : `${fmt(r.min)} – ${fmt(r.max)}`
     }
     const toggle = () => setOpen((cur) => new Map(cur).set(group.groupId, !expanded))
+    // рядок товару — головний: натиснули — вікно редагування всього товару з усіма варіантами (без права — лише розгорнути);
+    // розгорнути / згорнути варіанти — стрілкою ліворуч
+    const activate = onEditGroup ? () => onEditGroup(all[0].id) : toggle
     return (
       <TableRow
         key={`g-${group.groupId}`}
         tabIndex={0}
-        aria-expanded={expanded}
-        aria-label={`${group.base} — ${all.length} варіантів, ${expanded ? 'згорнути' : 'розгорнути'}`}
-        onClick={toggle}
+        aria-haspopup={onEditGroup ? 'dialog' : undefined}
+        aria-label={onEditGroup ? `${group.base} — ${all.length} варіантів, редагувати` : `${group.base} — ${all.length} варіантів`}
+        onClick={activate}
         onKeyDown={(event) => {
           if (event.target !== event.currentTarget) return
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault()
-            toggle()
+            activate()
           }
         }}
         className="cursor-pointer outline-none focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
@@ -505,7 +515,20 @@ function ProductsTable({ network, store, products, variantGroups: vGroups = null
         )}
         <TableCell className="min-w-48 text-left whitespace-normal @max-[34rem]:min-w-28">
           <span className="flex items-center gap-2">
-            {expanded ? <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /> : <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+            <Button
+              type="button"
+              variant="quiet"
+              size="icon-sm"
+              className="shrink-0"
+              aria-expanded={expanded}
+              aria-label={`${expanded ? 'Згорнути' : 'Розгорнути'} варіанти «${group.base}»`}
+              onClick={(event) => {
+                event.stopPropagation()
+                toggle()
+              }}
+            >
+              {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+            </Button>
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="font-medium">{group.base}</span>
               <span className="text-xs text-muted-foreground">
@@ -537,19 +560,27 @@ function ProductsTable({ network, store, products, variantGroups: vGroups = null
               return (
                 <TableRow
                   key={product.id}
-                  tabIndex={0}
-                  aria-selected={selected}
-                  aria-label={`${product.name} — подробиці`}
+                  // варіант — лише показ (рішення власника 2026-11-20): редагують товар з його рядка, не варіант окремо
+                  tabIndex={nested ? undefined : 0}
+                  aria-selected={nested ? undefined : selected}
+                  aria-label={nested ? undefined : `${product.name} — подробиці`}
                   data-state={selected || checked?.has(product.id) ? 'selected' : undefined}
-                  onClick={() => onSelect(product.id)}
-                  onKeyDown={(event) => {
-                    if (event.target !== event.currentTarget) return
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault()
-                      onSelect(product.id)
-                    }
-                  }}
-                  className={cn('cursor-pointer outline-none focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', nested && 'bg-(--btn-bg)')}
+                  onClick={nested ? undefined : () => onSelect(product.id)}
+                  onKeyDown={
+                    nested
+                      ? undefined
+                      : (event) => {
+                          if (event.target !== event.currentTarget) return
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault()
+                            onSelect(product.id)
+                          }
+                        }
+                  }
+                  className={cn(
+                    'outline-none focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                    nested ? 'bg-(--btn-bg) hover:bg-(--btn-bg)' : 'cursor-pointer'
+                  )}
                 >
                   {checked && (
                     <TableCell className="w-12 py-0 pr-0 pl-2" onClick={(e) => e.stopPropagation()}>
