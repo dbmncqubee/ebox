@@ -17,7 +17,7 @@ export const SEGMENT_ACTIVE = 'bg-background text-foreground dark:bg-input/30 da
 // смуга — «втиснута» (тінь усередині згори)
 export const SEGMENT_TRACK = 'bg-muted text-muted-foreground'
 // смуга з полем: 32px, «пігулка», 3px з усіх боків — однакова для всіх перемикачів-сегментів
-export const SEGMENT_BAR = 'h-10 items-stretch rounded-full p-1 bg-muted text-muted-foreground'
+export const SEGMENT_BAR = 'h-8 items-stretch rounded-full p-1 bg-muted text-muted-foreground'
 
 /**
  * options — [{ value, label, icon? }]; label — назва групи (видима над перемикачем, якщо
@@ -42,10 +42,11 @@ export function Segmented({
       role="radiogroup"
       aria-labelledby={`${id}-label`}
       className={cn(
-        // пункт — 32px, як усі кнопки; смуга довкола на 4px більша з усіх боків (40px; кратне 4 — рівно на масштабі 125 %),
+        // смуга — 32px, як усі поля; пункти всередині — 24px, як «пігулки» значень у полі ознак (рішення власника 2026-11-21),
+        // поле 4px з усіх боків (кратне 4 — рівно на масштабі 125 %),
         // тож тло вибраного рівне згори й знизу (рішення власника 2026-11-20). Смуга й пункт — «пігулки» зі спільним центром.
         SEGMENT_TRACK,
-        'h-10 max-w-full items-stretch rounded-full p-1',
+        'h-8 max-w-full items-stretch rounded-full p-1',
         stretch ? 'grid w-full' : 'inline-flex w-fit',
         !showLabel && className
       )}
