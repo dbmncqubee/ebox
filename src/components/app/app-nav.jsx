@@ -193,18 +193,11 @@ function SectionLink({ item, pathname, notes, onNavigate }) {
   )
 }
 
-/** Знак місця 36px (сірого квадрата під значком немає — рішення власника 2026-11-20): Головна — зелений з домиком, мережа — будинок, магазин — вітрина, склад — склад (значки замість літер — рішення власника 2026-11-19). */
+/** Знак місця 36px (ні сірого, ні зеленого квадрата під значком — рішення власника 2026-11-20): Головна — домик, мережа — будинок, магазин — вітрина, склад — склад (значки замість літер — рішення власника 2026-11-19). */
 function PlaceMark({ kind, className }) {
-  if (kind === 'home') {
-    return (
-      <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground [&_svg]:size-4.5', className)}>
-        <House />
-      </span>
-    )
-  }
   return (
     <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-md text-xs font-semibold text-foreground [&_svg]:size-4.5 [&_svg]:text-muted-foreground', className)}>
-      {kind === 'network' ? <Building2 /> : kind === 'warehouses' ? <Warehouse /> : <Store />}
+      {kind === 'home' ? <House /> : kind === 'network' ? <Building2 /> : kind === 'warehouses' ? <Warehouse /> : <Store />}
     </span>
   )
 }
@@ -556,6 +549,9 @@ function LivePlaces({ onNavigate }) {
         const showNetwork = !staffUser || canSeeCustomers(network) || canOpenPlaceSettings(network)
         if (!showNetwork) return points.map(([kind, item]) => point(network, kind, item, 1))
         const open = currentNetwork?.id === network.id && !currentPlace
+        // розділи мережі («Огляд мережі», «Покупці») видно, поки людина будь-де в цій мережі — і на сторінці мережі,
+        // і в її магазині чи складі (рішення власника 2026-11-20)
+        const inNetwork = currentNetwork?.id === network.id
         const netSections = [
           { to: networkPath(network.id), label: 'Огляд мережі', icon: LayoutGrid, end: true },
           canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users },
@@ -573,9 +569,9 @@ function LivePlaces({ onNavigate }) {
               onSettings={settingsOf(network)}
               onNavigate={onNavigate}
             />
-            {(open || points.length > 0) && (
+            {(inNetwork || points.length > 0) && (
               <TreeKids level={1}>
-                {open && netSections.map((s) => <LiveSectionRow key={s.to} item={s} level={2} pathname={pathname} notes={notes} onNavigate={onNavigate} />)}
+                {inNetwork && netSections.map((s) => <LiveSectionRow key={s.to} item={s} level={2} pathname={pathname} notes={notes} onNavigate={onNavigate} />)}
                 {points.map(([kind, item]) => point(network, kind, item, 2))}
               </TreeKids>
             )}
@@ -740,7 +736,7 @@ export function CompactPanel() {
           <span
             className={cn(
               'relative flex size-12 items-center justify-center rounded-2xl text-nav font-semibold [&_svg]:size-5',
-              kind === 'home' ? 'bg-primary text-primary-foreground' : 'bg-(--btn-bg) shadow-(--lift) group-hover:bg-(--btn-bg-hover) group-aria-expanded:bg-(--btn-bg-hover)'
+              'bg-(--btn-bg) shadow-(--lift) group-hover:bg-(--btn-bg-hover) group-aria-expanded:bg-(--btn-bg-hover)'
             )}
           >
             {kind === 'home' ? <House aria-hidden="true" /> : kind === 'network' ? <Building2 aria-hidden="true" /> : kind === 'warehouses' ? <Warehouse aria-hidden="true" /> : <Store aria-hidden="true" />}
