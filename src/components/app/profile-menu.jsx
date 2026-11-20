@@ -86,7 +86,7 @@ export function ProfileMenu({ compact = false, onNavigate }) {
               className={cn(
                 'flex min-w-0 items-center text-left outline-none transition-colors hover:bg-(--btn-bg) focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-(--btn-bg-hover) data-[state=open]:shadow-(--lift)',
                 // як перемикач місця вгорі панелі: блок 14px, поле 8px, підсвітка при наведенні й відкритому меню
-                compact ? 'size-12 shrink-0 justify-center gap-2 rounded-card' : 'flex-1 gap-2 rounded-card p-2'
+                compact ? 'size-12 shrink-0 justify-center gap-2 rounded-full' : 'flex-1 gap-2 rounded-full p-2'
               )}
               aria-label={`Профіль ${formatShortName(currentUser)} — відкрити меню профілів`}
             >

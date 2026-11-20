@@ -55,7 +55,7 @@ export function FolderTile({ to, title, description, warning, action, count = 0,
     >
       {/* tone="warning" — значок жовтим (тривога: «Закінчуються N товарів») */}
       {/* через cn: жовтий ЗАМІНЮЄ сірий TILE_ICON (склеєні рядком обидва кольори — у світлій темі вигравав сірий) */}
-      <span className={cn(TILE_ICON, 'group-has-[a:hover]/tile:bg-background', tone === 'warning' && 'text-amber-600 dark:text-amber-400')}>
+      <span className={cn(TILE_ICON, tone === 'warning' && 'text-amber-600 dark:text-amber-400')}>
         <Icon className="size-6" aria-hidden="true" />
       </span>
 

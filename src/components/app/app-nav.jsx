@@ -19,7 +19,7 @@ import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useCreatePlace } from '@/hooks/use-create-place'
 import { useNetworks } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
-import { can, canAny, soloOf } from '@/lib/networks'
+import { can, canAny, canCreateIn, soloOf } from '@/lib/networks'
 import { countAt } from '@/lib/notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { canSeeCustomers } from '@/lib/customers'
@@ -352,6 +352,40 @@ function PlaceLink({ place, pathname, notes, onNavigate }) {
 }
 
 
+/**
+ * «Додати точку» всередині мережі (рішення власника 2026-11-21): меню «Магазин» / «Склад» — нова точка одразу в цій мережі.
+ * Лише ті види, які людині можна створювати в мережі (правила «Створювати магазини / склади»).
+ */
+function AddPointRow({ network, level = 0, onNavigate, className }) {
+  const openCreate = useCreatePlace()
+  const kinds = ['stores', 'warehouses'].filter((kind) => canCreateIn(network, kind))
+  if (!kinds.length) return null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" style={level ? { marginLeft: level * NEST, width: `calc(100% - ${level * NEST}px)` } : undefined} className={cn(NAV_ITEM, NAV_ITEM_IDLE, 'text-muted-foreground', className)}>
+          <Plus aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate">Додати точку</span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="bottom" align="start" className="w-52">
+        {kinds.includes('stores') && (
+          <DropdownMenuItem onSelect={() => { onNavigate?.(); openCreate('stores', network.id) }}>
+            <Store aria-hidden="true" />
+            Магазин
+          </DropdownMenuItem>
+        )}
+        {kinds.includes('warehouses') && (
+          <DropdownMenuItem onSelect={() => { onNavigate?.(); openCreate('warehouses', network.id) }}>
+            <Warehouse aria-hidden="true" />
+            Склад
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 /* ---------- «Живі місця» (ПК і висувна панель телефона) ---------- */
 
 /**
@@ -584,10 +618,12 @@ function LivePlaces({ onNavigate }) {
               onSettings={settingsOf(network)}
               onNavigate={onNavigate}
             />
-            {((inNetwork && netSections.length > 0) || points.length > 0) && (
+            {((inNetwork && netSections.length > 0) || points.length > 0 || inNetwork) && (
               <TreeKids level={1}>
                 {inNetwork && netSections.map((s) => <LiveSectionRow key={s.to} item={s} level={2} pathname={pathname} notes={notes} onNavigate={onNavigate} />)}
                 {points.map(([kind, item]) => point(network, kind, item, 2))}
+                {/* у відкритій мережі — створити магазин чи склад одразу в ній */}
+                {inNetwork && <AddPointRow network={network} level={2} onNavigate={onNavigate} />}
               </TreeKids>
             )}
           </div>
@@ -955,6 +991,7 @@ function PhonePlaces({ onNavigate }) {
                 />
               )}
               {points.map(([kind, item]) => pointRow(network, kind, item))}
+              <AddPointRow network={network} onNavigate={onNavigate} className={cn(PHONE_ROW, 'h-11 px-3 [&_svg]:size-4')} />
             </div>
           </div>
         )

@@ -12,14 +12,17 @@ import { locationPath } from '@/lib/routes'
  * (а не в панелі), щоб на телефоні не зникати разом із панеллю, що виїжджає.
  * Магазин створюється окремо (без мережі) або підключається до свого магазину / складу / мережі —
  * тоді друга точка робить мережу (поле «Назва мережі», один раз).
- * Відкрити: const openCreate = useCreatePlace(); openCreate('stores' | 'warehouses').
+ * Відкрити: const openCreate = useCreatePlace(); openCreate('stores' | 'warehouses'[, networkId]) — з networkId точка
+ * одразу йде в цю мережу (рядок «Додати точку» всередині мережі в лівій панелі; рішення власника 2026-11-21).
  */
 export function CreatePlaceProvider({ children, onCreated }) {
   // вид лишається й під час закриття — щоб назва вікна не змінювалась
   const [kind, setKind] = useState('stores')
   const [open, setOpen] = useState(false)
-  const openDialog = useCallback((value) => {
+  const [networkId, setNetworkId] = useState(null)
+  const openDialog = useCallback((value, inNetwork = null) => {
     setKind(value === 'warehouses' ? 'warehouses' : 'stores')
+    setNetworkId(inNetwork)
     setOpen(true)
   }, [])
   const networks = useNetworks()
@@ -33,6 +36,7 @@ export function CreatePlaceProvider({ children, onCreated }) {
       <CreateLocationDialog
         config={kind === 'warehouses' ? WAREHOUSE : STORE}
         targets={targets}
+        network={networkId ? (targets.find((n) => n.id === networkId) ?? undefined) : undefined}
         open={open}
         onOpenChange={setOpen}
         onCreated={(location, network) => {
