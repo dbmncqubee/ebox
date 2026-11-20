@@ -67,7 +67,8 @@ export function StoreHomePage({ kind = 'stores' }) {
           {canReceipts && <FolderTile key="receipts" to={receiptsPath(network.id, item.id)} title="Чеки" icon={Receipt} />}
           {/* окремий магазин — його власна база покупців (у магазині мережі — на сторінці мережі) */}
           {isStore && solo && canSeeCustomers(network) && <FolderTile key="customers" to={customersPath(network.id)} title="Покупці" icon={Users} />}
-          {canProducts && <FolderTile key="products" to={locationProductsPath(network.id, kind, item.id)} title="Товари" icon={Package} />}
+          {/* «Товари» точки мережі — на сторінці мережі (товар один на мережу, рішення власника 2026-11-20); тут — лише в окремого магазину чи складу */}
+          {solo && canProducts && <FolderTile key="products" to={locationProductsPath(network.id, kind, item.id)} title="Товари" icon={Package} />}
           {canStock && (
             <FolderTile key="stock" to={locationStockPath(network.id, kind, item.id)} title="Облік" icon={ClipboardList} count={countAt(notes, item.id)} />
           )}

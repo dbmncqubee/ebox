@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
-import { Settings2, Store, Users, Warehouse } from 'lucide-react'
+import { Package, Settings2, Store, Users, Warehouse } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { AddTile, EditTileButton, FolderSection, FolderTile } from '@/components/folder-tile'
@@ -14,9 +14,9 @@ import { canOpenNetworkSettings, usePlaceSettings, usePointSettings } from '@/li
 import { useNetwork } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { countAt } from '@/lib/notifications'
-import { canCreateIn, canEditLocationIn, soloOf } from '@/lib/networks'
+import { can, canCreateIn, canEditLocationIn, soloOf } from '@/lib/networks'
 import { storeCashState } from '@/lib/prro'
-import { customersPath, locationPath, storePath, warehousePath } from '@/lib/routes'
+import { customersPath, locationPath, networkProductsPath, storePath, warehousePath } from '@/lib/routes'
 import { canSeeCustomers } from '@/lib/customers'
 
 /**
@@ -53,6 +53,8 @@ export function NetworkPage() {
 
   const closeCreate = (open) => !open && setCreating(null)
 
+  // «Товари» мережі — якщо хоч в одній точці можна бачити товари
+  const canNetworkProducts = ['stores', 'warehouses'].some((k) => network[k].some((x) => can(network, x.id, 'productsView')))
   return (
     <Page className="max-w-none">
       <PageHeader title={network.name} />
@@ -68,10 +70,11 @@ export function NetworkPage() {
             </Button>
           </div>
         )}
-        {/* база покупців — своя в кожної мережі (спільна для всіх її магазинів) */}
-        {canSeeCustomers(network) && (
+        {/* спільне для всієї мережі: «Товари» (товар один на мережу, рішення власника 2026-11-20) і база покупців */}
+        {(canNetworkProducts || canSeeCustomers(network)) && (
           <FolderSection title="Мережа">
-            <FolderTile to={customersPath(network.id)} title="Покупці" description="Бонуси, знижки й покупки" icon={Users} />
+            {canNetworkProducts && <FolderTile to={networkProductsPath(network.id)} title="Товари" description="Каталог мережі й залишки в точках" icon={Package} />}
+            {canSeeCustomers(network) && <FolderTile to={customersPath(network.id)} title="Покупці" description="Бонуси, знижки й покупки" icon={Users} />}
           </FolderSection>
         )}
         {/* розділ без точок і без права створювати — не показуємо */}
