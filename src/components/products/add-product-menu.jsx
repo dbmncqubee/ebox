@@ -20,7 +20,8 @@ export const PRODUCT_KINDS = [
 export const kindOfProduct = (product) => (product?.variant ? 'variants' : 'plain')
 
 /**
- * «Додати товар ⌄» → список видів: значок · назва · сірий опис під нею; недоступний вид — напівпрозорий, з позначкою «Скоро».
+ * «Додати товар ⌄» → список видів, як усі меню: значок і назва в один рядок (без описів — рішення власника 2026-11-21);
+ * недоступний вид — напівпрозорий, праворуч «Скоро».
  * Телефон — коротко «Додати» на всю ширину рядка.
  */
 export function AddProductMenu({ onPick, className }) {
@@ -34,21 +35,14 @@ export function AddProductMenu({ onPick, className }) {
           <ChevronDown aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-[min(22rem,calc(100vw-2rem))]">
+      <DropdownMenuContent align="end">
         {PRODUCT_KINDS.map((kind) => {
           const Icon = kind.icon
           return (
-            <DropdownMenuItem key={kind.value} disabled={kind.soon} onSelect={() => onPick(kind.value)} className="items-start gap-3 py-2.5">
-              <span aria-hidden="true" className="icon-tile mt-0.5 flex size-4 shrink-0 items-center justify-center">
-                <Icon className="size-4 text-foreground!" />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="flex items-center gap-2 font-medium">
-                  {kind.label}
-                  {kind.soon && <span className="rounded-full bg-(--btn-bg) px-2 py-0.5 text-xs font-medium text-muted-foreground shadow-(--lift)">Скоро</span>}
-                </span>
-                <span className="text-xs text-muted-foreground">{kind.description}</span>
-              </span>
+            <DropdownMenuItem key={kind.value} disabled={kind.soon} onSelect={() => onPick(kind.value)}>
+              <Icon aria-hidden="true" />
+              {kind.label}
+              {kind.soon && <span className="ml-auto text-xs text-muted-foreground">Скоро</span>}
             </DropdownMenuItem>
           )
         })}
