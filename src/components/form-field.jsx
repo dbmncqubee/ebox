@@ -19,7 +19,7 @@ export function FormField({ id, label, optional, error, description, hideLabel =
     [showDescription && descriptionId, error && errorId].filter(Boolean).join(' ') || undefined
 
   return (
-    <div className={cn('flex flex-col gap-2', className)} data-invalid={error ? true : undefined}>
+    <div className={cn('flex flex-col gap-3', className)} data-invalid={error ? true : undefined}>
       {/* hideLabel — підпис лише для диктора (назва вже стоїть над панеллю, напр. «Фото» у вікні товару) */}
       <Label htmlFor={id} className={cn(error && 'text-destructive', hideLabel && 'sr-only')}>
         <span>

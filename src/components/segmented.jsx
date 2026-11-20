@@ -11,11 +11,11 @@ import { cn } from '@/lib/utils'
  * нижнє поле на вигляд іншим); недоступний — напівпрозорий. Рамка фокуса — всередину.
  */
 export const SEGMENT_ITEM =
-  'flex h-full min-w-0 items-center justify-center gap-2 rounded-sm px-3 text-sm font-medium whitespace-nowrap text-muted-foreground tabular-nums outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0'
+  'relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-[14px] border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap text-foreground/60 tabular-nums transition-all hover:text-foreground dark:hover:text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 dark:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
 // вибраний — об’ємний, як кнопка (рішення власника 2026-11-20): щільна підкладка, відблиск і тінь
-export const SEGMENT_ACTIVE = 'bg-(--btn-bg-hover) shadow-(--lift) font-semibold text-foreground'
+export const SEGMENT_ACTIVE = 'bg-background text-foreground dark:bg-input/30 dark:text-foreground'
 // смуга — «втиснута» (тінь усередині згори)
-export const SEGMENT_TRACK = 'bg-control shadow-(--sunken)'
+export const SEGMENT_TRACK = 'bg-muted text-muted-foreground'
 
 /**
  * options — [{ value, label, icon? }]; label — назва групи (видима над перемикачем, якщо
@@ -43,7 +43,7 @@ export function Segmented({
         // поле між смугою і пунктом — 4px з УСІХ боків, у пікселях, а не в rem: дробове поле (2px при масштабі
         // екрана 125 %) округлювалось по-різному зверху й знизу. Смуга 12px = пункт 8px + поле 4px (спільний центр).
         SEGMENT_TRACK,
-        'h-10 pointer-coarse:h-11 max-w-full gap-1 rounded-lg p-1',
+        'h-8 max-w-full items-center rounded-2xl p-[3px]',
         stretch ? 'grid w-full' : 'inline-flex w-fit',
         !showLabel && className
       )}

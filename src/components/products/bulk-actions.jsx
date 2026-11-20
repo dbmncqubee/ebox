@@ -99,11 +99,11 @@ function GroupDialog({ network, store, ids, open, onOpenChange, onDone }) {
               <SelectValue />
             </SelectTrigger>
             <SelectContent position="popper">
-              <SelectItem value={NO_GROUP} className="min-h-10">
+              <SelectItem value={NO_GROUP}>
                 Без групи
               </SelectItem>
               {tree.map((g) => (
-                <SelectItem key={g.id} value={g.id} className="min-h-10">
+                <SelectItem key={g.id} value={g.id}>
                   <span className="truncate in-data-[slot=select-trigger]:hidden" style={{ paddingLeft: `${g.depth}rem` }}>
                     {g.name}
                   </span>

@@ -539,7 +539,7 @@ function TransferHeader({ doc, mode, networkId, hereId, onChange }) {
             {options.map((l) => {
               const Icon = l.kind === 'stores' ? Store : Warehouse
               return (
-                <SelectItem key={l.id} value={l.id} className="min-h-10">
+                <SelectItem key={l.id} value={l.id}>
                   <Icon aria-hidden="true" />
                   {l.name}
                   {l.linked && <span className="text-xs text-muted-foreground">пов’язаний</span>}
@@ -845,7 +845,7 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd, onPi
   const inDoc = new Map(doc.lines.map((l) => [l.productId, receiving ? (l.received ?? l.quantity) : l.quantity]))
   return (
     <div ref={frame} className={TABLE_FRAME}>
-      <Table className="[&_td]:px-4 [&_th]:px-4">
+      <Table>
         <TableHeader>
           <TableRow>
             <TableHead>Назва</TableHead>

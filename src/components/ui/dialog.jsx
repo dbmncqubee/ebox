@@ -6,6 +6,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
 
+
 function Dialog({
   ...props
 }) {
@@ -26,7 +27,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/40 dark:bg-black/65 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        "fixed inset-0 isolate z-50 bg-black/80 duration-100 supports-backdrop-filter:backdrop-blur-xs data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
         className
       )}
       {...props}
@@ -105,7 +106,7 @@ function DialogContent({
           // EBox: на телефоні (до 640px) вікно на весь екран (у межах «чубчика» — safe-inset),
           // з sm — по центру, тонка рамка 1px (у ВСІХ вікон, у темній і світлій темі — прохання власника),
           // заокруглення 20px, тінь, не вище за екран мінус 32px. На весь екран (телефон) рамки немає.
-          "fixed z-50 flex w-full flex-col overflow-hidden glass-window shadow-(--lift-window) duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-rise max-sm:safe-inset sm:top-[50%] sm:left-[50%] sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-window",
+          "fixed z-50 flex w-full flex-col overflow-hidden bg-popover text-sm text-popover-foreground ring-1 ring-foreground/5 duration-100 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-rise max-sm:safe-inset sm:top-[50%] sm:left-[50%] sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-4xl",
           className
         )}
         {...props}
@@ -121,8 +122,8 @@ function DialogContent({
               ref={bodyRef}
               data-slot="dialog-body"
               className={cn(
-                "flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto",
-                !/\bp-0\b/.test(bodyClassName ?? "") && "p-2 [&:has(+*:not(:empty))]:pb-0.5",
+                "flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto",
+                !/\bp-0\b/.test(bodyClassName ?? "") && "p-6",
                 bodyClassName
               )}
             >
@@ -133,7 +134,7 @@ function DialogContent({
         )}
         {showCloseButton && (
           // EBox: кнопка-иконка 40×40px (палец), 8px от верхнего и правого края окна.
-          <DialogCloseIcon className="absolute top-2 right-2 z-20" />
+          <DialogCloseIcon className="absolute top-4 right-4 z-20" />
         )}
       </DialogPrimitive.Content>
     </DialogPortal>
@@ -144,13 +145,7 @@ function DialogContent({
 function DialogCloseIcon({ className }) {
   return (
     <DialogPrimitive.Close data-slot="dialog-close" asChild>
-      <Button
-        type="button"
-        variant="secondary"
-        size="icon"
-        className={className}
-        aria-label="Закрити"
-      >
+      <Button type="button" variant="ghost" size="icon-sm" className={className} aria-label="Закрити">
         <XIcon aria-hidden="true" />
       </Button>
     </DialogPrimitive.Close>
@@ -177,13 +172,13 @@ function DialogHeader({
     <div
       data-slot="dialog-header"
       className={cn(
-        "relative flex min-h-12 shrink-0 flex-col justify-center gap-1.5 pt-2 pr-14 pl-2 text-left",
+        "relative flex shrink-0 flex-col gap-2 px-6 pt-6 pr-14 text-left",
         className
       )}
       {...props}
     >
       {children}
-      {showCloseButton && <DialogCloseIcon className="absolute top-2 right-2" />}
+      {showCloseButton && <DialogCloseIcon className="absolute top-4 right-4" />}
     </div>
   )
 }
@@ -210,8 +205,8 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex shrink-0 flex-row flex-wrap items-center gap-2 px-2 pt-1.5 pb-2",
-        split ? "justify-between" : "justify-end",
+        "flex shrink-0 flex-col-reverse gap-2 px-6 pb-6 sm:flex-row sm:flex-wrap sm:items-center",
+        split ? "sm:justify-between" : "sm:justify-end",
         className
       )}
       {...props}
@@ -228,7 +223,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-xl leading-tight font-semibold tracking-tight", className)}
+      className={cn("text-base leading-none font-medium", className)}
       {...props}
     />
   )

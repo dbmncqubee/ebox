@@ -486,7 +486,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
                   <SelectValue>{filterLabel()}</SelectValue>
                 </SelectTrigger>
                 <SelectContent position="popper" className="max-h-80">
-                  <SelectItem value={ALL} className="min-h-10">
+                  <SelectItem value={ALL}>
                     {reportNetworks.length > 1 ? 'Усі бізнеси' : 'Усі магазини'}
                   </SelectItem>
                   {reportNetworks.map((n) => {

@@ -163,7 +163,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
                     </SelectTrigger>
                     <SelectContent position="popper">
                       {Object.entries(UNITS).map(([value, u]) => (
-                        <SelectItem key={value} value={value} className="min-h-10">
+                        <SelectItem key={value} value={value}>
                           {u.label}
                         </SelectItem>
                       ))}
@@ -374,11 +374,11 @@ function GroupAndDiscount({ formId, form, network }) {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent position="popper">
-                    <SelectItem value={NO_GROUP} className="min-h-10">
+                    <SelectItem value={NO_GROUP}>
                       Без групи
                     </SelectItem>
                     {tree.map((g) => (
-                      <SelectItem key={g.id} value={g.id} className="min-h-10">
+                      <SelectItem key={g.id} value={g.id}>
                         {/* у списку — з відступом за глибиною; у полі — увесь шлях */}
                         <span className="truncate in-data-[slot=select-trigger]:hidden" style={{ paddingLeft: `${g.depth}rem` }}>
                           {g.name}
@@ -404,7 +404,7 @@ function GroupAndDiscount({ formId, form, network }) {
                   </SelectTrigger>
                   <SelectContent position="popper">
                     {modes.map((m) => (
-                      <SelectItem key={m.value} value={m.value} className="min-h-10">
+                      <SelectItem key={m.value} value={m.value}>
                         {m.label}
                       </SelectItem>
                     ))}

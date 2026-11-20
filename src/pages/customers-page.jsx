@@ -202,18 +202,18 @@ export function CustomersPage() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-56">
-              <DropdownMenuItem className="min-h-10" disabled={!shown.length} onSelect={exportAll}>
+              <DropdownMenuItem disabled={!shown.length} onSelect={exportAll}>
                 <Download aria-hidden="true" />
                 Вивантажити в Excel
               </DropdownMenuItem>
               {editable.length > 0 && (
-                <DropdownMenuItem className="min-h-10" disabled={!target} onSelect={() => fileRef.current?.click()}>
+                <DropdownMenuItem disabled={!target} onSelect={() => fileRef.current?.click()}>
                   <Upload aria-hidden="true" />
                   Завантажити з Excel
                 </DropdownMenuItem>
               )}
               {editable.length > 0 && (
-                <DropdownMenuItem className="min-h-10" onSelect={() => setTemplateOpen(true)}>
+                <DropdownMenuItem onSelect={() => setTemplateOpen(true)}>
                   <FileDown aria-hidden="true" />
                   Шаблон для заповнення
                 </DropdownMenuItem>
@@ -246,7 +246,7 @@ export function CustomersPage() {
       </PillRow>
 
       <div className={TABLE_FRAME}>
-        <Table className="[&_td]:px-4 [&_th]:px-4">
+        <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Покупець</TableHead>

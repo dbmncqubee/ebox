@@ -71,19 +71,19 @@ export function NetworkSelectField({ network, kind, item }) {
             </SelectTrigger>
             <SelectContent>
               {(isSolo || canDrop) && (
-                <SelectItem value={NONE} className="min-h-10">
+                <SelectItem value={NONE}>
                   <Icon aria-hidden="true" />
                   Без мережі
                 </SelectItem>
               )}
               {!isSolo && (
-                <SelectItem value={network.id} className="min-h-10">
+                <SelectItem value={network.id}>
                   <Building2 aria-hidden="true" />
                   {network.name}
                 </SelectItem>
               )}
               <SelectSeparator />
-              <SelectItem value={CREATE} className="min-h-10">
+              <SelectItem value={CREATE}>
                 <Plus aria-hidden="true" />
                 Створити мережу
               </SelectItem>

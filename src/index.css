@@ -71,9 +71,9 @@
  * у компонентах немає — лише ці назви.
  */
 @theme {
-  /* Windows 11 — Segoe UI Variable (сучасний, чіткий на будь-якому масштабі); далі — системні шрифти */
-  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* shadcn/ui 1 в 1 (рішення власника 2026-11-20): шрифт Geist (з кирилицею, @fontsource-variable/geist у main.jsx) */
+  --font-sans: "Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --text-2xs: 0.6875rem; /* 11 — підпис вкладки телефона, заголовок групи меню */
   --text-2xs--line-height: 1rem;
   --text-small: 0.8125rem; /* 13 — «пігулка», підпис під назвою */
@@ -93,15 +93,16 @@
 }
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 0.25rem);
-  --radius-md: calc(var(--radius) - 0.125rem);
+  /* shadcn/ui «Maia» (рішення власника 2026-11-20): шкала радіусів shadcn */
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  /* блоки, панелі, таблиці, картки, плитки — 12px, як кнопки (рішення власника 2026-11-18); вікна — 20 */
-  --radius-xl: var(--radius);
-  --radius-2xl: var(--radius);
-  --radius-card: var(--radius);
-  /* 20 — вікно, шторка, календар: кути зі СПІЛЬНИМ ЦЕНТРОМ — кнопка в куті 12 + поле до краю 8 (рішення власника 2026-11-18) */
-  --radius-window: 1.25rem;
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-card: calc(var(--radius) * 1.8);
+  --radius-window: calc(var(--radius) * 2.6);
   --color-surface: var(--surface);
   --color-raised: var(--raised);
   --color-control: var(--control);
@@ -503,4 +504,151 @@
   input[type="search"]::-webkit-search-cancel-button:hover {
     background-color: var(--foreground);
   }
+}
+
+/* ============================================================================================================
+ * shadcn/ui (стиль new-york, палітра neutral) — рішення власника 2026-11-20: «весь дизайн на shadcn/ui, роби так,
+ * як вимагає цей дизайн». Без скла, розмиття, напівпрозорості й світла позаду. Кольори — офіційні токени shadcn;
+ * головна дія — залита кнопка (primary), інші — з тонкою рамкою (outline); поля — рамка border-input і кільце фокуса;
+ * блоки й таблиці — картки (тло card, рамка border, легка тінь); вікна, меню й панелі — суцільне тло з рамкою.
+ * Цей розділ стоїть ОСТАННІМ і перекриває попередні токени (index.css вище) — розміри й розташування ті самі.
+ * ============================================================================================================ */
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --action: var(--primary);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  /* власні назви EBox → значення shadcn */
+  --surface: var(--card);
+  --raised: var(--muted);
+  --control: var(--muted);
+  --field-bg: var(--muted);
+  --btn-bg: var(--secondary);
+  --btn-bg-hover: color-mix(in oklch, var(--secondary), var(--foreground) 5%);
+  /* без окантовки (власник 2026-11-20) */
+  --lift: none;
+  /* картка: рамка border + shadow-sm */
+  --lift-panel: 0 0 0 1px var(--border), 0 1px 3px 0 oklch(0 0 0 / 0.08), 0 1px 2px -1px oklch(0 0 0 / 0.08);
+  /* вікно, меню: рамка + shadow-lg */
+  --lift-window: 0 0 0 1px var(--border), 0 10px 15px -3px oklch(0 0 0 / 0.1), 0 4px 6px -4px oklch(0 0 0 / 0.1);
+  --sunken: none;
+  --ambient-1: transparent;
+  --ambient-2: transparent;
+  --ambient-3: transparent;
+}
+:root[data-theme="dark"] {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.19 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.19 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --sidebar: oklch(0.19 0 0);
+  --sidebar-primary: oklch(0.922 0 0);
+  --sidebar-primary-foreground: oklch(0.205 0 0);
+  --field-bg: var(--muted);
+  --btn-bg: var(--secondary);
+  --btn-bg-hover: color-mix(in oklch, var(--secondary), var(--foreground) 5%);
+  --lift: none;
+  --lift-panel: 0 0 0 1px var(--border), 0 1px 3px 0 oklch(0 0 0 / 0.3);
+  --lift-window: 0 0 0 1px var(--border), 0 10px 15px -3px oklch(0 0 0 / 0.4), 0 4px 6px -4px oklch(0 0 0 / 0.4);
+}
+/* жодного розмиття й прозорого скла */
+.glass-panel,
+.glass-bar,
+.glass-window,
+.glass-window-side,
+[class~="bg-(--btn-bg)"],
+[class~="bg-(--field-bg)"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.ambient-light {
+  display: none !important;
+}
+/* панелі оболонки, меню, списки — суцільне тло sidebar / popover з рамкою */
+.glass-panel {
+  background-color: var(--sidebar) !important;
+  box-shadow: 0 0 0 1px var(--border);
+}
+:is([data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-slot="popover-content"]).glass-panel {
+  background-color: var(--popover) !important;
+  box-shadow: var(--lift-window);
+}
+.glass-bar {
+  background-color: var(--background) !important;
+}
+/* вікно — тло сторінки, рамка, тінь; блоки в ньому — звичайні картки */
+.glass-window {
+  background-color: var(--background) !important;
+}
+.glass-window-side {
+  background-color: var(--sidebar) !important;
+}
+.surface,
+.glass-window .surface,
+:root[data-theme="dark"] .glass-window .surface {
+  background-color: var(--card);
+  --surface-bg: var(--card);
+  --control: var(--muted);
+  border: 0;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 5%, transparent), 0 1px 3px 0 oklch(0 0 0 / 0.1), 0 1px 2px -1px oklch(0 0 0 / 0.1);
+}
+:root[data-theme="dark"] .surface {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent), 0 1px 3px 0 oklch(0 0 0 / 0.1);
+}
+:is(.surface, .surface-host) .surface,
+.glass-window :is(.surface, .surface-host) .surface,
+:root[data-theme="dark"] .glass-window :is(.surface, .surface-host) .surface,
+:is(.surface, .surface-host) .surface .surface,
+.glass-window :is(.surface, .surface-host) .surface .surface {
+  background-color: var(--card);
+  --surface-bg: var(--card);
+  --border: oklch(0.922 0 0);
+  --accent: oklch(0.97 0 0);
+  border: 0;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 5%, transparent), 0 1px 3px 0 oklch(0 0 0 / 0.1), 0 1px 2px -1px oklch(0 0 0 / 0.1);
+}
+:root[data-theme="dark"] .surface {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent), 0 1px 3px 0 oklch(0 0 0 / 0.1);
+}
+:root[data-theme="dark"] :is(.surface, .surface-host) .surface,
+:root[data-theme="dark"] :is(.surface, .surface-host) .surface .surface {
+  --border: oklch(1 0 0 / 10%);
+  --accent: oklch(0.269 0 0);
+}
+/* шапка таблиці, що прилипає, — суцільна, як картка; текст — muted-foreground (як TableHead у shadcn) */
+.table-scroll th {
+  background-color: var(--card) !important;
 }

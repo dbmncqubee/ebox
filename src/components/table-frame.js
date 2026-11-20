@@ -9,10 +9,10 @@
  * `shrink!` — перебиває `[&>*]:shrink-0` колонки StoreLayout: рамка стискається, а не обрізає рядки.
  */
 export const TABLE_FRAME =
-  '@container surface table-scroll min-h-[min(12rem,max-content)] shrink! overflow-auto rounded-2xl ' +
+  '@container table-scroll min-h-[min(12rem,max-content)] shrink! overflow-auto rounded-[24px] bg-card shadow-sm ring-1 ring-foreground/5 dark:ring-foreground/10 ' +
   '[&_[data-slot=table-container]]:overflow-visible ' +
   '[&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10 ' +
   // шапка — напівпрозора з розмиттям (рішення власника 2026-11-20): прокручені рядки просвічують під нею;
   // тло й розмиття — на клітинках (на <thead> браузер розмиття не малює)
-  '[&_th]:bg-[color-mix(in_oklab,var(--surface-bg,var(--color-background))_55%,transparent)] [&_th]:backdrop-blur-[6px] [&_th]:backdrop-saturate-150 ' +
+  '[&_th]:bg-card ' +
   '[&_thead_tr]:border-b-0 [&_th]:shadow-[inset_0_-1px_0_var(--color-border)]'

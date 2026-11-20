@@ -1,11 +1,6 @@
 import { cn } from "@/lib/utils"
 
-/**
- * Вирівнювання клітинок УСІХ таблиць (рішення власника 2026-11-18): по центру стовпця й по середині рядка.
- * Вміст-рядок (flex) теж по центру: блоки всередині клітинки — по центру, стовпчик (назва → артикул) — по центру.
- */
-const CENTER =
-  "text-center! align-middle! [&>.flex]:justify-center [&>.flex-col]:items-center [&>span.flex]:justify-center [&>div.flex]:justify-center"
+/* shadcn/ui Table 1 в 1 (рішення власника 2026-11-20): шапка ліворуч, клітинки p-2; числа праворуч — класами сторінок. */
 
 function Table({
   className,
@@ -59,7 +54,7 @@ function TableRow({
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors hover:bg-accent/60 has-aria-expanded:bg-accent/60 data-[state=selected]:bg-accent",
+        "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
         className
       )}
       {...props}
@@ -75,11 +70,8 @@ function TableHead({
     <th
       data-slot="table-head"
       className={cn(
-        "h-10 px-2 align-middle font-medium whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-0.5",
-        className,
-        // УСІ таблиці (рішення власника 2026-11-18): шапка й уміст — по центру стовпця, по вертикалі — по середині;
-        // перебиває text-left / text-right / align-top сторінок
-        CENTER
+        "h-12 px-3 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0",
+        className
       )}
       {...props}
     />
@@ -95,9 +87,8 @@ function TableCell({
       data-slot="table-cell"
       className={cn(
         // EBox: висота рядка — щонайменше 40px, як шапка, поля й кнопки (довший вміст — вищий рядок)
-        "h-10 p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-0.5",
-        className,
-        CENTER
+        "p-3 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        className
       )}
       {...props}
     />

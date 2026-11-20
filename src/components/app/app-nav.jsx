@@ -212,7 +212,7 @@ function PlaceMark({ kind, className }) {
  * Панель розділів (256px): перемикач місця (квадрат 36px → назва й підпис → стрілки; натиснули — список усіх місць і
  * «Створити…») і стан синхронізації → пункти групами з дрібними заголовками → блок профілю.
  */
-const GROUP_TITLE = 'px-3 pt-3 pb-1 type-overline'
+const GROUP_TITLE = 'flex h-8 shrink-0 items-center px-2.5 text-xs font-medium text-muted-foreground'
 
 /** Усі місця людини одним списком (мережі, магазини, склади) — для пошуку і списку на «Головній». */
 function allPlaces(networks) {
@@ -308,20 +308,20 @@ function PlaceLink({ place, pathname, notes, onNavigate }) {
           : undefined
       }
       className={cn(
-        'flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-1 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+        'flex min-h-8 w-full items-center gap-2 rounded-2xl px-2.5 py-1.5 text-left text-sm outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-ring',
         canSettings && 'pr-10',
-        active ? 'bg-(--btn-bg-hover) shadow-(--lift)' : 'hover:bg-(--btn-bg)'
+        active ? 'bg-accent font-medium text-accent-foreground' : 'hover:bg-accent hover:text-accent-foreground'
       )}
     >
       {place.icon ? (
-        <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground [&_svg]:size-4">
+        <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-4">
           <place.icon />
         </span>
       ) : (
-        <PlaceMark kind={place.kind} className="size-7 rounded-lg text-2xs [&_svg]:size-4" />
+        <PlaceMark kind={place.kind} className="size-4 rounded-sm text-2xs [&_svg]:size-4" />
       )}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-nav leading-tight font-medium">{place.label}</span>
+        <span className="truncate leading-tight">{place.label}</span>
         {place.sub && <span className="truncate text-xs text-muted-foreground">{place.sub}</span>}
       </span>
       {place.badgeAt && <CountBadge count={countAt(notes, place.badgeAt)} />}
@@ -364,7 +364,7 @@ const nest = (level) => ({ paddingLeft: level * NEST })
 /** Лінія дерева від квадрата батька до його дітей: центр квадрата 28px = 8 + 14 + 20 на рівень. */
 function TreeKids({ level, children }) {
   return (
-    <div className="relative flex flex-col gap-2">
+    <div className="relative flex flex-col gap-1">
       <span aria-hidden="true" className="pointer-events-none absolute top-0 bottom-1.5 w-px bg-border" style={{ left: 22 + level * NEST }} />
       {children}
     </div>
@@ -395,13 +395,13 @@ function LivePlaceRow({ to, level, kind, name, count = 0, open, active, settings
             : undefined
         }
         className={cn(
-          'flex h-10 w-full items-center gap-2 rounded-lg pl-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+          'flex h-8 w-full items-center gap-2 rounded-2xl pl-2.5 text-left text-sm outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-ring',
           gear && count > 0 ? 'pr-19' : 'pr-10',
-          active ? 'bg-(--btn-bg-hover) shadow-(--lift)' : open ? 'bg-(--btn-bg) hover:bg-(--btn-bg-hover)' : 'hover:bg-(--btn-bg)'
+          active ? 'bg-accent font-medium text-accent-foreground' : 'hover:bg-accent hover:text-accent-foreground'
         )}
       >
-        <PlaceMark kind={kind} className="size-7 rounded-lg text-2xs [&_svg]:size-4" />
-        <span className="min-w-0 flex-1 truncate text-nav font-semibold">{name}</span>
+        <PlaceMark kind={kind} className="size-4 rounded-sm text-2xs [&_svg]:size-4" />
+        <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
       </NavLink>
       {count > 0 && (
         <CountBadge
@@ -465,15 +465,15 @@ function AddPlaceRow({ level = 0, onNavigate }) {
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="bottom" align="start" className="w-60">
-          <DropdownMenuItem className="min-h-10" onSelect={() => openCreate('stores')}>
+          <DropdownMenuItem onSelect={() => openCreate('stores')}>
             <Store aria-hidden="true" />
             Створити магазин
           </DropdownMenuItem>
-          <DropdownMenuItem className="min-h-10" onSelect={() => openCreate('warehouses')}>
+          <DropdownMenuItem onSelect={() => openCreate('warehouses')}>
             <Warehouse aria-hidden="true" />
             Створити склад
           </DropdownMenuItem>
-          <DropdownMenuItem className="min-h-10" onSelect={() => setCreatingNetwork(true)}>
+          <DropdownMenuItem onSelect={() => setCreatingNetwork(true)}>
             <Building2 aria-hidden="true" />
             Створити мережу
           </DropdownMenuItem>
@@ -518,7 +518,7 @@ function LivePlaces({ onNavigate }) {
     const to = locationPath(network.id, kind, item.id)
     const sections = open ? placeGroups(network, kind, item, Boolean(soloOf(network))).flatMap((g) => g.items) : []
     return (
-      <div key={item.id} className="flex flex-col gap-2">
+      <div key={item.id} className="flex flex-col gap-1">
         <LivePlaceRow
           to={to}
           level={level}
@@ -544,7 +544,7 @@ function LivePlaces({ onNavigate }) {
   // «Головна» — корінь дерева: під нею всі бізнеси (рішення власника 2026-11-19 — «так понятніше»)
   const home = networksPath()
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1">
       <LivePlaceRow
         to={home}
         level={0}
@@ -572,7 +572,7 @@ function LivePlaces({ onNavigate }) {
         ].filter(Boolean)
         const netTo = networkPath(network.id)
         return (
-          <div key={network.id} className="flex flex-col gap-2">
+          <div key={network.id} className="flex flex-col gap-1">
             <LivePlaceRow
               to={netTo}
               level={1}
@@ -610,7 +610,7 @@ function PanelFooter({ onNavigate }) {
     fn()
   }
   return (
-    <div className="flex shrink-0 flex-col gap-2 p-2">
+    <div className="flex shrink-0 flex-col gap-1 p-2">
       <button type="button" aria-haspopup="dialog" className={row} onClick={run(openNotifications)}>
         <Bell aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">Сповіщення</span>
@@ -681,18 +681,18 @@ export function LivePanel({ onNavigate, className }) {
         <SyncButton onNavigate={onNavigate} />
       </div>
       {!results && top.length > 0 && (
-        <div className="flex shrink-0 flex-col gap-2 px-2">
+        <div className="flex shrink-0 flex-col gap-1 px-2">
           {top.map((item) => (
             <SectionLink key={item.to} item={item} pathname={pathname} notes={notes} onNavigate={onNavigate} />
           ))}
           <span aria-hidden="true" className="mx-3 mt-1 h-px shrink-0 bg-border" />
         </div>
       )}
-      <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 [&>*]:shrink-0">
+      <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2 [&>*]:shrink-0">
         {results ? (
           results.length ? (
             results.map((group) => (
-              <div key={group.title} className="flex flex-col gap-2">
+              <div key={group.title} className="flex flex-col gap-1">
                 <div className={GROUP_TITLE}>{group.title}</div>
                 {group.items.map((item) =>
                   item.sub || group.title !== 'Розділи' ? (

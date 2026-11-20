@@ -22,7 +22,7 @@ export function PhoneInput({ id, value, onChange, onClear, disabled = false, inv
   return (
     <div
       className={cn(
-        'bg-(--field-bg) shadow-(--lift) flex h-10 pointer-coarse:h-11 items-center rounded-lg transition-[box-shadow] focus-within:ring-2 focus-within:ring-ring',
+        'bg-input/50 flex h-8 items-center rounded-2xl transition-[box-shadow] focus-within:ring-[3px] focus-within:ring-ring/50',
         invalid && 'ring-2 ring-destructive/60',
         disabled && 'pointer-events-none opacity-50'
       )}
@@ -54,7 +54,7 @@ export function PhoneInput({ id, value, onChange, onClear, disabled = false, inv
           type="button"
           aria-label="Очистити номер"
           onClick={() => (onClear ? onClear() : onChange(''))}
-          className="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           <X className="size-4" aria-hidden="true" />
         </button>

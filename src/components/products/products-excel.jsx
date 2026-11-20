@@ -52,18 +52,18 @@ export function ProductsExcelButton({ excel }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">
-        <DropdownMenuItem className="min-h-10" onSelect={onExport}>
+        <DropdownMenuItem onSelect={onExport}>
           <Download aria-hidden="true" />
           Вивантажити в Excel
         </DropdownMenuItem>
         {canImport && (
-          <DropdownMenuItem className="min-h-10" onSelect={pickFile}>
+          <DropdownMenuItem onSelect={pickFile}>
             <Upload aria-hidden="true" />
             Завантажити з Excel
           </DropdownMenuItem>
         )}
         {canImport && (
-          <DropdownMenuItem className="min-h-10" onSelect={onTemplate}>
+          <DropdownMenuItem onSelect={onTemplate}>
             <FileDown aria-hidden="true" />
             Шаблон для заповнення
           </DropdownMenuItem>

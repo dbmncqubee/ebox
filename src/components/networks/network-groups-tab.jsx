@@ -376,11 +376,11 @@ function GroupForm({ network, groups, tree, group, parentId: initialParent, onDo
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper">
-                <SelectItem value={NO_PARENT} className="min-h-10">
+                <SelectItem value={NO_PARENT}>
                   Верхній рівень
                 </SelectItem>
                 {parents.map((g) => (
-                  <SelectItem key={g.id} value={g.id} className="min-h-10">
+                  <SelectItem key={g.id} value={g.id}>
                     <span className="truncate in-data-[slot=select-trigger]:hidden" style={{ paddingLeft: `${g.depth}rem` }}>
                       {g.name}
                     </span>

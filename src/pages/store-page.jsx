@@ -251,18 +251,18 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper">
-                <SelectItem value="all" className="min-h-10">
+                <SelectItem value="all">
                   Усі групи
                 </SelectItem>
                 {tree.map((g) => (
-                  <SelectItem key={g.id} value={g.id} className="min-h-10">
+                  <SelectItem key={g.id} value={g.id}>
                     <span className="truncate in-data-[slot=select-trigger]:hidden" style={{ paddingLeft: `${g.depth}rem` }}>
                       {g.name}
                     </span>
                     <span className="hidden truncate in-data-[slot=select-trigger]:inline">{g.path}</span>
                   </SelectItem>
                 ))}
-                <SelectItem value="none" className="min-h-10">
+                <SelectItem value="none">
                   Без групи
                 </SelectItem>
               </SelectContent>
@@ -441,7 +441,7 @@ function Checkbox({ checked, indeterminate = false, onChange, label }) {
           if (el) el.indeterminate = indeterminate
         }}
         onChange={(e) => onChange(e.target.checked)}
-        className="peer size-4 cursor-pointer appearance-none rounded-[0.3125rem] bg-(--field-bg) shadow-(--lift) outline-none hover:not-checked:not-indeterminate:bg-(--btn-bg-hover) transition-colors checked:bg-primary indeterminate:bg-primary focus-visible:ring-2 focus-visible:ring-ring"
+        className="peer size-4 cursor-pointer appearance-none rounded-[6px] bg-input outline-none transition-shadow dark:bg-input/30 checked:border-primary checked:bg-primary indeterminate:border-primary indeterminate:bg-primary focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
       />
       <Check className="pointer-events-none absolute hidden size-3 stroke-[3] text-primary-foreground peer-checked:block" aria-hidden="true" />
       <Minus className="pointer-events-none absolute hidden size-3 stroke-[3] text-primary-foreground peer-indeterminate:block" aria-hidden="true" />
@@ -500,7 +500,7 @@ function ProductsTable({ network, store, products, variantGroups: vGroups = null
 
   return (
     <div ref={frame} className={TABLE_FRAME}>
-      <Table className="[&_td]:px-4 [&_th]:px-4 @max-[34rem]:[&_td]:px-2 @max-[34rem]:[&_th]:px-2">
+      <Table>
         <TableHeader>
           <TableRow>
             {checked && (

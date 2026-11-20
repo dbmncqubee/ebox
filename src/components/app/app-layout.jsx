@@ -51,7 +51,7 @@ function AppShell() {
         <AppSidebar />
         <SidebarInset className="safe-top safe-right safe-bottom min-w-0 max-lg:safe-left">
           {/* край → вміст: 8px з усіх боків, як між кнопками (рішення власника 2026-11-19); на телефоні внизу — місце під вкладки (68px + 8) */}
-          <main className="flex flex-1 flex-col p-2 max-lg:pb-19">
+          <main className="flex flex-1 flex-col p-2 max-lg:pb-19 lg:p-6">
             {/* Ошибка страницы ломает только контент — левая панель остаётся.
               key: при переходе на другую страницу ошибка сбрасывается. */}
             <ErrorBoundary key={pathname} fallback={(reset) => <PageError onRetry={reset} />}>

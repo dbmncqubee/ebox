@@ -162,7 +162,7 @@ function Checkbox({ checked, indeterminate = false, onChange, label }) {
           if (el) el.indeterminate = indeterminate
         }}
         onChange={(e) => onChange(e.target.checked)}
-        className="peer size-4 cursor-pointer appearance-none rounded-[0.3125rem] bg-(--field-bg) shadow-(--lift) outline-none transition-colors hover:not-checked:not-indeterminate:bg-(--btn-bg-hover) checked:bg-primary indeterminate:bg-primary focus-visible:ring-2 focus-visible:ring-ring"
+        className="peer size-4 cursor-pointer appearance-none rounded-[6px] bg-input outline-none transition-shadow dark:bg-input/30 checked:border-primary checked:bg-primary indeterminate:border-primary indeterminate:bg-primary focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
       />
       <Check className="pointer-events-none absolute hidden size-3 stroke-[3] text-primary-foreground peer-checked:block" aria-hidden="true" />
       <Minus className="pointer-events-none absolute hidden size-3 stroke-[3] text-primary-foreground peer-indeterminate:block" aria-hidden="true" />
@@ -289,7 +289,7 @@ function AttributeValues({ attribute, onChange }) {
   }
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-    <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-1 rounded-lg bg-(--field-bg) p-1 shadow-(--lift)">
+    <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-1 rounded-2xl bg-input/50 p-1">
       {attribute.values.map((value) => (
         <span key={value} className="inline-flex h-8 items-center gap-1 rounded-full bg-(--btn-bg) pr-1 pl-3 text-sm font-medium shadow-(--lift)">
           {value}
@@ -693,7 +693,7 @@ export function VariantsPanel({ state, onChange, self, storeId, defaults, shared
                               type="button"
                               aria-expanded={!closed}
                               onClick={() => toggleGroup(g.value)}
-                              className="flex h-10 w-full items-center justify-center gap-2 rounded-md px-1 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              className="flex h-9 w-full items-center gap-2 rounded-md px-1 font-medium whitespace-nowrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                             >
                               {closed ? <ChevronRight className="size-4" aria-hidden="true" /> : <ChevronDown className="size-4" aria-hidden="true" />}
                               {g.value}

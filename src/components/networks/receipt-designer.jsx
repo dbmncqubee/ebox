@@ -387,7 +387,7 @@ function BlocksTab({ layout, openId, onToggle, onMove, onRemove, onAdd, onUpdate
           {addable.map((type) => {
             const Icon = ICONS[type]
             return (
-              <DropdownMenuItem key={type} className="min-h-10" onSelect={() => onAdd(type)}>
+              <DropdownMenuItem key={type} onSelect={() => onAdd(type)}>
                 <Icon aria-hidden="true" />
                 {BLOCK_TYPES[type].label}
               </DropdownMenuItem>
@@ -437,7 +437,7 @@ function BlockSettings({ block, onChange }) {
                 value={block.text}
                 onChange={(event) => onChange({ text: event.target.value })}
                 placeholder="Наприклад: Дякуємо за покупку!"
-                className="bg-(--field-bg) shadow-(--lift) min-h-20 w-full min-w-0 resize-y rounded-lg px-3 py-2 text-base transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
+                className="rounded-2xl bg-input/50 min-h-16 w-full min-w-0 resize-y rounded-lg px-3 py-2 text-base transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
               />
             </div>
           ) : (

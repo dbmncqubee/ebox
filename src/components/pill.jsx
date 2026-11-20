@@ -6,10 +6,10 @@ import { cn } from '@/lib/utils'
  * Роль задає той, хто викликає: aria-pressed (перемикач, за замовчуванням) або role="radio" + aria-checked.
  */
 export const PILL =
-  'inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-[filter,background-color,color] duration-150 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:h-11 [&_svg]:size-4 [&_svg]:shrink-0'
-export const PILL_ON = 'bg-foreground font-semibold text-background'
+  'inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1 rounded-2xl px-3 text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0'
+export const PILL_ON = 'bg-primary text-primary-foreground'
 // невибрана — як кнопки: «тон + об’єм» (--btn-bg, --lift), при наведенні щільніше й з розмиттям (рішення власника 2026-11-20)
-export const PILL_OFF = 'bg-(--btn-bg) shadow-(--lift) hover:bg-(--btn-bg-hover) hover:backdrop-blur-md'
+export const PILL_OFF = 'bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground data-[state=open]:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]'
 
 export function Pill({ selected = false, tone, className, children, ...props }) {
   return (

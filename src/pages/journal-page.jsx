@@ -151,7 +151,7 @@ export function JournalPage() {
               <SelectValue>{placeLabel()}</SelectValue>
             </SelectTrigger>
             <SelectContent position="popper" className="max-h-80">
-              <SelectItem value={ALL} className="min-h-10">
+              <SelectItem value={ALL}>
                 {allowed.length > 1 ? 'Усі бізнеси' : 'Усі місця'}
               </SelectItem>
               {allowed.map((n) => {
@@ -165,7 +165,7 @@ export function JournalPage() {
                       </SelectItem>
                     )}
                     {own.map(({ item }) => (
-                      <SelectItem key={item.id} value={`loc:${n.id}:${item.id}`} className="min-h-10">
+                      <SelectItem key={item.id} value={`loc:${n.id}:${item.id}`}>
                         {item.name}
                       </SelectItem>
                     ))}
@@ -181,11 +181,11 @@ export function JournalPage() {
               <SelectValue>{person === ALL ? 'Усі люди' : people.get(person)}</SelectValue>
             </SelectTrigger>
             <SelectContent position="popper" className="max-h-80">
-              <SelectItem value={ALL} className="min-h-10">
+              <SelectItem value={ALL}>
                 Усі люди
               </SelectItem>
               {[...people].map(([id, name]) => (
-                <SelectItem key={id} value={id} className="min-h-10">
+                <SelectItem key={id} value={id}>
                   {name}
                 </SelectItem>
               ))}
@@ -209,7 +209,7 @@ export function JournalPage() {
         </EmptyState>
       ) : (
         <div className={TABLE_FRAME}>
-          <Table className="[&_td]:px-4 [&_th]:px-4">
+          <Table>
             <TableHeader>
               <TableRow>
                 <TableHead className="w-14">

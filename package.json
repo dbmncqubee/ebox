@@ -23,6 +23,7 @@
     "test:security": "node scripts/security-selftest-local.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "5.3.0",
     "@hookform/resolvers": "^7.0.6",
     "@tanstack/react-virtual": "3.14.26",
     "@zxing/browser": "^0.1.5",

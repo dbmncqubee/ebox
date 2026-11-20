@@ -377,7 +377,7 @@ export function ReceiptsPage() {
       </p>
 
       <div className={TABLE_FRAME}>
-        <Table className="[&_td]:px-4 [&_th]:px-4">
+        <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Дата</TableHead>

@@ -625,7 +625,7 @@ function SaleList({ products, total, store, currencies, priceUah, inCart, onAdd,
   const cols = 3 + (showSku ? 1 : 0) + (showCode ? 1 : 0) + (canAdd ? 1 : 0)
   return (
     <div ref={frame} className={TABLE_FRAME}>
-      <Table className="[&_td]:px-4 [&_th]:px-4">
+      <Table>
         <TableHeader>
           <TableRow>
             <TableHead>Назва</TableHead>

@@ -22,7 +22,7 @@ export function StoreLayout({ children, panel, hasPanel, header }) {
     // телефон і планшет: висота — екран мінус поле зверху (8px) і місце під нижні вкладки (76px); пошук і кнопки
     // на місці, прокручується таблиця (TABLE_FRAME); вміст вищий — прокручується сама колонка
     return (
-      <div className="flex h-[calc(100dvh-5.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-2 overflow-y-auto [&>*]:shrink-0">
+      <div className="flex h-[calc(100dvh-5.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-4 overflow-y-auto [&>*]:shrink-0">
         {header}
         {children}
         {panel}
@@ -32,7 +32,7 @@ export function StoreLayout({ children, panel, hasPanel, header }) {
   return (
     <div
       className={cn(
-        '-m-2 grid h-dvh',
+        '-m-2 grid h-dvh lg:-m-6',
         hasPanel ? 'grid-cols-[minmax(0,1fr)_24rem]' : 'grid-cols-1'
       )}
     >
@@ -40,11 +40,11 @@ export function StoreLayout({ children, panel, hasPanel, header }) {
           header — рядок інструментів на місці (тло сторінки, без окремої смуги): прокрутка починається під ним */}
       {header ? (
         <div className="flex min-h-0 min-w-0 flex-col">
-          <div className="shrink-0 px-2 pt-2 pb-2">{header}</div>
-          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2 [&>*]:shrink-0">{children}</div>
+          <div className="shrink-0 px-6 pt-6 pb-4">{header}</div>
+          <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pb-6 [&>*]:shrink-0">{children}</div>
         </div>
       ) : (
-        <div className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto p-2 [&>*]:shrink-0">{children}</div>
+        <div className="flex min-h-0 min-w-0 flex-col gap-6 overflow-y-auto p-6 [&>*]:shrink-0">{children}</div>
       )}
       {hasPanel && panel}
     </div>
@@ -66,8 +66,8 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
 
   // Назва → дії → ×: кнопки 40px притиснуті до верху (край 8px), назва по центру рядка
   const header = (
-    <div className="flex min-h-12 shrink-0 items-start gap-2 px-2 pt-2">
-      <h2 className="min-w-0 flex-1 self-center text-xl leading-tight font-semibold tracking-tight break-words">{title}</h2>
+    <div className="flex min-h-12 shrink-0 items-start gap-2 px-5 pt-5">
+      <h2 className="min-w-0 flex-1 self-center text-base leading-snug font-medium break-words">{title}</h2>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       {(closable || !wide) && (
         <Hint label="Закрити">
@@ -86,10 +86,10 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
     </div>
   )
   // усі відступи між елементами — 8px (шапка → рядок під нею → вміст → низ); від країв панелі — 8px
-  const sub = subheader && <div className="shrink-0 px-2 pt-2">{subheader}</div>
-  const body = <div className={cn('flex min-h-28 flex-1 flex-col gap-2 overflow-y-auto px-2 pt-2', footer ? 'pb-1' : 'pb-2')}>{children}</div>
+  const sub = subheader && <div className="shrink-0 px-5 pt-5">{subheader}</div>
+  const body = <div className={cn('flex min-h-28 flex-1 flex-col gap-5 overflow-y-auto px-5 pt-5', footer ? 'pb-2' : 'pb-5')}>{children}</div>
   // низ (оплата тощо) не витісняє вміст: вміст — щонайменше 112px, низ, якщо не вміщається, прокручується сам
-  const bottom = footer && <div className="flex min-h-0 shrink flex-col gap-2 overflow-y-auto px-2 pt-1 pb-2">{footer}</div>
+  const bottom = footer && <div className="flex min-h-0 shrink flex-col gap-2 overflow-y-auto px-5 pt-3 pb-5">{footer}</div>
 
   if (wide) {
     if (!open) return null

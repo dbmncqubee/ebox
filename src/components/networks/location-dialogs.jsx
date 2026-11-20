@@ -271,21 +271,21 @@ export function CreateLocationDialog({ config, network, targets = [], linkTo, op
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={SEPARATE} className="min-h-10">
+                    <SelectItem value={SEPARATE}>
                       Без мережі
                     </SelectItem>
                     {targets.map((n) => {
                       const solo = soloOf(n)
                       const Icon = solo ? (solo.kind === 'stores' ? Store : Warehouse) : Building2
                       return (
-                        <SelectItem key={n.id} value={n.id} className="min-h-10">
+                        <SelectItem key={n.id} value={n.id}>
                           <Icon aria-hidden="true" />
                           {placeName(n)}
                         </SelectItem>
                       )
                     })}
                     <SelectSeparator />
-                    <SelectItem value={NEW_NETWORK} className="min-h-10">
+                    <SelectItem value={NEW_NETWORK}>
                       <Plus aria-hidden="true" />
                       Створити мережу
                     </SelectItem>

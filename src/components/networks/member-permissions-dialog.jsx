@@ -324,7 +324,7 @@ function LocationPanel({
                   </SelectTrigger>
                   <SelectContent>
                     {choices.map((c) => (
-                      <SelectItem key={c.value} value={c.value} className="min-h-10">
+                      <SelectItem key={c.value} value={c.value}>
                         <span className="truncate">{c.label}</span>
                         {c.detail && <span className="truncate text-muted-foreground max-sm:in-data-[slot=select-trigger]:hidden">· {c.detail}</span>}
                       </SelectItem>
@@ -361,7 +361,7 @@ function LocationPanel({
                         {copySources
                           .filter((s) => s.group === group)
                           .map((s) => (
-                            <SelectItem key={s.id} value={s.id} className="min-h-10">
+                            <SelectItem key={s.id} value={s.id}>
                               {s.label}
                             </SelectItem>
                           ))}
