@@ -105,7 +105,7 @@ function DialogContent({
           // EBox: на телефоні (до 640px) вікно на весь екран (у межах «чубчика» — safe-inset),
           // з sm — по центру, тонка рамка 1px (у ВСІХ вікон, у темній і світлій темі — прохання власника),
           // заокруглення 20px, тінь, не вище за екран мінус 32px. На весь екран (телефон) рамки немає.
-          "fixed z-50 flex w-full flex-col overflow-hidden glass-window shadow-lg duration-200 outline-none sm:border data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-rise max-sm:safe-inset sm:top-[50%] sm:left-[50%] sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-window",
+          "fixed z-50 flex w-full flex-col overflow-hidden glass-window shadow-(--lift-window) duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-rise max-sm:safe-inset sm:top-[50%] sm:left-[50%] sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-window",
           className
         )}
         {...props}
