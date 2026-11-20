@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { matchPath, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
-import { Archive, Bell, History, Users, Menu, Building2, ChevronsUpDown, ClipboardList, House, LayoutGrid, Package, Plus, Receipt, Search, Settings, ShoppingCart, Store, Warehouse, Lock } from 'lucide-react'
+import { Archive, Bell, History, Users, Menu, Building2, ChevronsUpDown, ClipboardList, House, Package, Plus, Receipt, Search, Settings, ShoppingCart, Store, Warehouse, Lock } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { SyncButton } from '@/components/app/sync-button'
@@ -139,7 +139,7 @@ function useSections() {
         {
           title: 'Мережа',
           items: [
-            { to: networkPath(network.id), label: 'Огляд мережі', icon: LayoutGrid, end: true },
+            // «Огляд мережі» пунктом немає (рішення власника 2026-11-20) — сторінку мережі відкриває кнопка місця вгорі
             // база покупців — своя в кожної мережі
             canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users },
           ].filter(Boolean),
@@ -552,24 +552,23 @@ function LivePlaces({ onNavigate }) {
         // розділи мережі («Огляд мережі», «Покупці») видно, поки людина будь-де в цій мережі — і на сторінці мережі,
         // і в її магазині чи складі (рішення власника 2026-11-20)
         const inNetwork = currentNetwork?.id === network.id
-        const netSections = [
-          { to: networkPath(network.id), label: 'Огляд мережі', icon: LayoutGrid, end: true },
-          canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users },
-        ].filter(Boolean)
+        // «Огляд мережі» окремим пунктом НЕМАЄ (рішення власника 2026-11-20): сторінку мережі відкриває сам рядок мережі
+        const netSections = [canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users }].filter(Boolean)
+        const netTo = networkPath(network.id)
         return (
           <div key={network.id} className="flex flex-col gap-2">
             <LivePlaceRow
-              to={networkPath(network.id)}
+              to={netTo}
               level={1}
               kind="network"
               name={network.name}
               open={open}
-              active={false}
+              active={pathname === netTo}
               settingsLabel="Налаштування мережі"
               onSettings={settingsOf(network)}
               onNavigate={onNavigate}
             />
-            {(inNetwork || points.length > 0) && (
+            {((inNetwork && netSections.length > 0) || points.length > 0) && (
               <TreeKids level={1}>
                 {inNetwork && netSections.map((s) => <LiveSectionRow key={s.to} item={s} level={2} pathname={pathname} notes={notes} onNavigate={onNavigate} />)}
                 {points.map(([kind, item]) => point(network, kind, item, 2))}
