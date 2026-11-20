@@ -1,18 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, FileUp, Landmark, Loader2, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { AlertCircle, FileUp, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
-import { Hint } from '@/components/ui/tooltip'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { FormField } from '@/components/form-field'
 import { PasswordInput } from '@/components/password-input'
 import { useKep } from '@/hooks/use-kep'
 import {
-  addEncryptionCert,
   CERT_EXTENSIONS,
-  checkKeyForFiling,
   deleteKepKey,
   inspectCertFile,
   inspectKeyFile,
@@ -28,6 +25,7 @@ const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'medium' })
 /**
  * «Ключ КЕП»: в акаунта один ключ. Його завантажують один раз разом із паролем.
  * Картка ключа (власник, центр, термін дії, «Видалити» іконкою) → форма заміни, через 24px.
+ * Рядка «Подання звітності до ДПС» немає — звітність прибрано (рішення власника 2026-11-20).
  * Форма завжди на місці: без ключа — «Завантажити ключ», з ключем — «Замінити ключ»
  * (кнопка — у нижній панелі вікна).
  */
@@ -36,7 +34,6 @@ export function KepTab({ user }) {
   return (
     <div className="flex flex-col gap-2">
       {key && <KeyCard keyInfo={key} />}
-      {key?.onServer && <FilingCard key={key.uploadedAt} keyInfo={key} />}
       <KeyForm user={user} replacing={Boolean(key)} />
     </div>
   )
@@ -101,100 +98,6 @@ function KeyCard({ keyInfo }) {
         onDelete={deleteKepKey}
       />
     </section>
-  )
-}
-
-/**
- * «Звітність до ДПС»: чи годиться ключ для подання декларацій прямо з EBox. Перевіряє сервер (є сертифікат
- * шифрування, шифрування «туди й назад» працює) — нічого нікуди не надсилає. Немає сертифіката шифрування —
- * поле, щоб додати його окремим файлом (центр КЕП видає два сертифікати: підпису і шифрування).
- * Будова — як у картки ключа: іконка 40×40px → текст → дія; поле додавання — під ними, через 16px.
- */
-function FilingCard({ keyInfo }) {
-  const [state, setState] = useState({ status: 'checking', result: null, error: '' }) // checking | done | error
-  const [certFile, setCertFile] = useState(null)
-  const [certError, setCertError] = useState('')
-  const [adding, setAdding] = useState(false)
-
-  const check = async () => {
-    setState({ status: 'checking', result: null, error: '' })
-    try {
-      setState({ status: 'done', result: await checkKeyForFiling(), error: '' })
-    } catch (error) {
-      setState({ status: 'error', result: null, error: error.message })
-    }
-  }
-  useEffect(() => {
-    check()
-  }, [keyInfo.encCertFileName])
-
-  const add = async () => {
-    if (!certFile) return setCertError('Оберіть файл сертифіката шифрування')
-    setAdding(true)
-    try {
-      await addEncryptionCert(certFile)
-      setCertFile(null)
-      setCertError('')
-    } catch (error) {
-      setCertError(error.message)
-    } finally {
-      setAdding(false)
-    }
-  }
-
-  const { status, result } = state
-  const ok = status === 'done' && result?.ok
-  const needsCert = status === 'done' && !result?.ok && !result?.encCert
-  const text =
-    status === 'checking'
-      ? 'Перевіряємо ключ…'
-      : status === 'error'
-        ? state.error
-        : ok
-          ? `Ключ підходить: декларації можна подавати прямо з EBox${result.encCert?.validTo ? ` · сертифікат шифрування діє до ${dateFormat.format(new Date(result.encCert.validTo))}` : ''}`
-          : result?.reason
-
-  return (
-    <Block aria-label="Звітність до ДПС">
-      <div className="flex items-center gap-2">
-        <span aria-hidden="true" className={cn('flex size-10 shrink-0 items-center justify-center rounded-md bg-control', ok ? 'text-muted-foreground' : status === 'checking' ? 'text-muted-foreground' : 'text-destructive')}>
-          {status === 'checking' ? <Loader2 className="size-4 animate-spin" /> : <Landmark className="size-4" />}
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span className="text-sm font-medium">Подання звітності до ДПС</span>
-          <span role="status" className={cn('text-xs break-words', ok || status === 'checking' ? 'text-muted-foreground' : 'text-destructive')}>
-            {text}
-          </span>
-        </div>
-        <Hint label="Перевірити ще раз">
-          <Button type="button" variant="secondary" size="icon" aria-label="Перевірити ще раз" disabled={status === 'checking'} onClick={check}>
-            <RefreshCw aria-hidden="true" />
-          </Button>
-        </Hint>
-      </div>
-      {needsCert && (
-        <div className="flex flex-col gap-2">
-          <FormField id="kep-enc-cert" label="Сертифікат шифрування" description="Файл від вашого центру КЕП (часто в назві «шифрування» або «KEP»): .cer, .crt, .der, .pem або .p7b" error={certError}>
-            {(fieldProps) => (
-              <FilePicker
-                fieldProps={fieldProps}
-                file={certFile}
-                disabled={adding}
-                accept={CERT_EXTENSIONS.join(',')}
-                onChange={(file) => {
-                  setCertFile(file)
-                  setCertError('')
-                }}
-              />
-            )}
-          </FormField>
-          <Button type="button" className="self-end max-sm:self-stretch" disabled={adding} onClick={add}>
-            {adding && <Loader2 className="animate-spin" aria-hidden="true" />}
-            {adding ? 'Додаємо…' : 'Додати сертифікат'}
-          </Button>
-        </div>
-      )}
-    </Block>
   )
 }
 

@@ -24,7 +24,7 @@ import { countAt } from '@/lib/notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { canSeeCustomers } from '@/lib/customers'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
-import { archivePath, customersPath, journalPath, locationPath, locationProductsPath, locationStockPath, networkPath, networksPath, productsPath, receiptsPath, salePath, stockPath } from '@/lib/routes'
+import { archivePath, customersPath, journalPath, locationPath, locationProductsPath, locationStockPath, networkPath, networksPath, productsPath, receiptsPath, salePath, stockPath, networkProductsPath } from '@/lib/routes'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
 import { cn } from '@/lib/utils'
 import { lockDevice, useLock } from '@/lib/lock'
@@ -55,6 +55,10 @@ export function initialsOf(name) {
 }
 
 /** Що зараз відкрито: мережа й точка з адреси сторінки. */
+/** «Товари» мережі — якщо хоч в одній точці людині можна бачити товари. */
+const canSeeNetworkProducts = (network) =>
+  ['stores', 'warehouses'].some((kind) => network[kind].some((x) => can(network, x.id, 'productsView')))
+
 function useNavContext() {
   const networks = useNetworks()
   const { pathname } = useLocation()
@@ -73,7 +77,8 @@ function useNavContext() {
 function placeGroups(network, kind, item, solo = false) {
   const id = item.id
   const stock = [
-    can(network, id, 'productsView') && { to: kind === 'stores' ? productsPath(network.id, id) : locationProductsPath(network.id, kind, id), label: 'Товари', icon: Package },
+    // «Товари» точки мережі — у мережі (товар один на мережу, рішення власника 2026-11-20); у точці — лише в окремого магазину
+    solo && can(network, id, 'productsView') && { to: kind === 'stores' ? productsPath(network.id, id) : locationProductsPath(network.id, kind, id), label: 'Товари', icon: Package },
     canAny(network, id, STOCK_RULES) && { to: kind === 'stores' ? stockPath(network.id, id) : locationStockPath(network.id, kind, id), label: 'Облік', icon: ClipboardList, badgeAt: id },
   ].filter(Boolean)
   const cash =
@@ -140,6 +145,7 @@ function useSections() {
           title: 'Мережа',
           items: [
             // «Огляд мережі» пунктом немає (рішення власника 2026-11-20) — сторінку мережі відкриває кнопка місця вгорі
+            canSeeNetworkProducts(network) && { to: networkProductsPath(network.id), label: 'Товари', icon: Package },
             // база покупців — своя в кожної мережі
             canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users },
           ].filter(Boolean),
@@ -239,14 +245,19 @@ function useNavSearch(query, topItems) {
   const placeSections = networks.flatMap((network) =>
     ['stores', 'warehouses'].flatMap((kind) =>
       network[kind].flatMap((item) =>
-        placeGroups(network, kind, item)
+        placeGroups(network, kind, item, Boolean(soloOf(network)))
           .flatMap((g) => g.items)
           .map((s) => ({ ...s, sub: soloOf(network) ? item.name : `${item.name} · ${network.name}`, place: item.name, network: network.name }))
       )
     )
   )
+  // «Товари» мережі (не окремої точки)
+  const networkSections = networks
+    .filter((network) => !soloOf(network) && canSeeNetworkProducts(network))
+    .map((network) => ({ to: networkProductsPath(network.id), label: 'Товари', icon: Package, sub: network.name, place: '', network: network.name }))
   const sectionHits = [
     ...topItems.filter((s) => hit(s.label)),
+    ...networkSections.filter((s) => hit(s.label, s.network)),
     ...placeSections.filter((s) => hit(s.label, s.place, s.network)),
   ].slice(0, 12)
   const placeHits = allPlaces(networks).filter((p) => hit(p.label, p.sub))
@@ -553,7 +564,10 @@ function LivePlaces({ onNavigate }) {
         // і в її магазині чи складі (рішення власника 2026-11-20)
         const inNetwork = currentNetwork?.id === network.id
         // «Огляд мережі» окремим пунктом НЕМАЄ (рішення власника 2026-11-20): сторінку мережі відкриває сам рядок мережі
-        const netSections = [canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users }].filter(Boolean)
+        const netSections = [
+          canSeeNetworkProducts(network) && { to: networkProductsPath(network.id), label: 'Товари', icon: Package },
+          canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users },
+        ].filter(Boolean)
         const netTo = networkPath(network.id)
         return (
           <div key={network.id} className="flex flex-col gap-2">

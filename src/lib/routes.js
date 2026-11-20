@@ -17,6 +17,11 @@ export const warehousePath = (networkId, warehouseId) =>
 export const salePath = (networkId, storeId) => `${storePath(networkId, storeId)}/sale`
 /** Сторінка «Товари» магазину (таблиця товарів і панель подробиць). */
 export const productsPath = (networkId, storeId) => `${storePath(networkId, storeId)}/products`
+/**
+ * «Товари» мережі (рішення власника 2026-11-20): товар один на всю мережу, тож сторінка — у мережі, а не в кожному
+ * магазині; залишок — у вибраній точці (at = 'stores:<id>' | 'warehouses:<id>'). Окремий магазин — свої «Товари» в точці.
+ */
+export const networkProductsPath = (networkId, at) => `/networks/${networkId}/products${at ? `?at=${encodeURIComponent(at)}` : ''}`
 /** Сторінка «Чеки» магазину (чеки, відкриття й закриття змін, повернення). */
 export const receiptsPath = (networkId, storeId) => `${storePath(networkId, storeId)}/receipts`
 /** Сторінка «Облік» магазину (прихід, списання, інвентаризація); docId — документ (чернетка). */

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
+import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { productMatchesCode } from '@/lib/barcode'
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, FileDown, FolderTree, Minus, PackageOpen, Pencil, Plus, Printer, TriangleAlert, Upload } from 'lucide-react'
 
@@ -26,9 +26,9 @@ import { useNetwork } from '@/hooks/use-networks'
 import { useNetworkProducts } from '@/hooks/use-products'
 import { useRates } from '@/hooks/use-rates'
 import { BASE_CURRENCY, formatAmount, formatUah, kindOf, resolveRate, toUah } from '@/lib/currencies'
-import { can, canNetwork } from '@/lib/networks'
+import { can, canNetwork, soloOf } from '@/lib/networks'
 import { GroupsDialog } from '@/components/networks/network-groups-tab'
-import { locationPath } from '@/lib/routes'
+import { locationPath, networkPath, networkProductsPath } from '@/lib/routes'
 import { matchesProduct } from '@/lib/product-search'
 import { playScanSignal } from '@/lib/scan-sound'
 import { deleteProduct, minStockAt, stockAt, UNITS } from '@/lib/products'
@@ -50,8 +50,10 @@ const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
  * фото, подробицями й залишками в мережі; знизу «Видалити» (іконка), «Етикетка», «Редагувати».
  * Блоки через 24px (gap-4); пошук → таблиця 16px (gap-4).
  */
-export function StorePage({ kind = 'stores' }) {
-  const { networkId, itemId } = useParams()
+export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
+  const params = useParams()
+  const networkId = params.networkId
+  const itemId = itemIdProp ?? params.itemId
   const network = useNetwork(networkId)
   const store = network?.[kind].find((s) => s.id === itemId)
   const products = useNetworkProducts(networkId)
@@ -109,6 +111,8 @@ export function StorePage({ kind = 'stores' }) {
   const checkedIds = products.filter((p) => checked.has(p.id)).map((p) => p.id)
 
   if (!network || !store) return <NotFound title={kind === 'stores' ? 'Магазин не знайдено' : 'Склад не знайдено'} />
+  // точка мережі: «Товари» — на сторінці мережі (з цією точкою вибраною); окремий магазин — тут
+  if (!itemIdProp && !soloOf(network)) return <Navigate to={networkProductsPath(network.id, `${kind}:${store.id}`)} replace />
   if (!can(network, store.id, 'productsView')) return <Navigate to={locationPath(network.id, kind, store.id)} replace />
 
   // правила учасника в цій точці (власник — усі)
@@ -175,8 +179,9 @@ export function StorePage({ kind = 'stores' }) {
         }
       >
         <PageHeader title="Товари" description={store.name} />
-        {/* Пошук → група → «Закінчується» → кнопки праворуч; не вміщаються — переносяться рядком (пошук не стискається); 8px */}
+        {/* [точка залишку — у мережі] → пошук → група → «Закінчується» → кнопки праворуч; не вміщаються — переносяться рядком (пошук не стискається); 8px */}
         <div className="flex flex-wrap items-center gap-2">
+          {picker}
           <SearchField
             value={query}
             onChange={setQuery}
@@ -498,4 +503,64 @@ function ProductsTable({ network, store, products, total, selectedId, onSelect, 
       </Table>
     </div>
   )
+}
+
+const AT_KEY = (networkId) => `ebox.productsAt.${networkId}`
+
+/**
+ * «Товари» мережі (рішення власника 2026-11-20): та сама сторінка товарів, але в мережі, а не в магазині. Залишок,
+ * «Закінчується» й правила — у точці, вибраній у списку «Залишок у …» (першим у рядку інструментів); вибір пам’ятає
+ * пристрій. Точки — лише ті, де людині можна бачити товари. Окремий магазин сюди не веде — у нього «Товари» в точці.
+ */
+export function NetworkProductsPage() {
+  const { networkId } = useParams()
+  const network = useNetwork(networkId)
+  const [search, setSearch] = useSearchParams()
+  const places = useMemo(
+    () =>
+      network
+        ? ['stores', 'warehouses'].flatMap((kind) =>
+            network[kind].filter((x) => can(network, x.id, 'productsView')).map((x) => ({ key: `${kind}:${x.id}`, kind, item: x }))
+          )
+        : [],
+    [network]
+  )
+  const [saved, setSaved] = useState(() => {
+    try {
+      return localStorage.getItem(AT_KEY(networkId)) ?? ''
+    } catch {
+      return ''
+    }
+  })
+  if (!network) return <NotFound title="Мережу не знайдено" />
+  const solo = soloOf(network)
+  if (solo) return <Navigate to={`${locationPath(network.id, solo.kind, solo.item.id)}/products`} replace />
+  if (!places.length) return <Navigate to={networkPath(network.id)} replace />
+  const wanted = search.get('at') || saved
+  const current = places.find((p) => p.key === wanted) ?? places[0]
+  const choose = (key) => {
+    setSaved(key)
+    try {
+      localStorage.setItem(AT_KEY(networkId), key)
+    } catch {
+      // без сховища — вибір лише до перезавантаження
+    }
+    if (search.get('at')) setSearch({}, { replace: true })
+  }
+  const picker =
+    places.length > 1 ? (
+      <Select value={current.key} onValueChange={choose}>
+        <SelectTrigger aria-label="Залишок у точці" className="w-full sm:w-56">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper">
+          {places.map((p) => (
+            <SelectItem key={p.key} value={p.key}>
+              {p.item.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    ) : null
+  return <StorePage kind={current.kind} itemId={current.item.id} picker={picker} />
 }

@@ -21,6 +21,7 @@ const PAGE_LOADERS = {
   NetworkPage: () => import('@/pages/network-page'),
   StoreHomePage: () => import('@/pages/store-home-page'),
   StorePage: () => import('@/pages/store-page'),
+  NetworkProductsPage: () => import('@/pages/store-page'),
   SalePage: () => import('@/pages/sale-page'),
   ReceiptsPage: () => import('@/pages/receipts-page'),
   StockPage: () => import('@/pages/stock-page'),
@@ -36,6 +37,7 @@ const CustomersPage = page('CustomersPage')
 const NetworkPage = page('NetworkPage')
 const StoreHomePage = page('StoreHomePage')
 const StorePage = page('StorePage')
+const NetworkProductsPage = page('NetworkProductsPage')
 const SalePage = page('SalePage')
 const ReceiptsPage = page('ReceiptsPage')
 const StockPage = page('StockPage')
@@ -82,6 +84,8 @@ export default function App() {
           <Route path="/networks/:networkId" element={<NetworkPage />} />
           {/* «Покупці» — свої в кожної мережі чи окремого магазину */}
           <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
+          {/* «Товари» мережі — товар один на мережу; залишок у вибраній точці (рішення власника 2026-11-20) */}
+          <Route path="/networks/:networkId/products" element={<NetworkProductsPage />} />
           <Route path="/networks/:networkId/reports" element={<Navigate to="/" replace />} />
           {/* Редактирование сети теперь в окнах; старый адрес ведёт на страницу сети */}
           <Route path="/networks/:networkId/edit" element={<Navigate to=".." relative="path" replace />} />
