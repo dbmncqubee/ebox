@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ScanBarcode, Search } from 'lucide-react'
+import { ScanBarcode, Search, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,6 +13,10 @@ import { Hint } from '@/components/ui/tooltip'
  * Поле пошуку товару: 40px, іконка зліва 12px від краю, до 384px завширшки.
  * onScan — праворуч ВІД поля (не в ньому) кнопка-камера 40×40 з рамкою, через 8px;
  * поле й кнопка разом — до 384px. Набір літер / цифр / символів на сторінці — одразу в це поле.
+ *
+ * Пошук — лише за Enter (рішення власника 2026-11-20): поки набираєте, список не змінюється (на тисячах товарів
+ * не гальмує); Enter — шукаємо набране (onChange), а поле одразу порожнє для наступного запиту. Що шукаємо зараз —
+ * плашка праворуч у полі «запит ✕» (натиснути — скинути пошук). value — запит, за яким зараз шукаємо.
  */
 export function SearchField({
   value,
@@ -28,6 +32,9 @@ export function SearchField({
   onScan,
 }) {
   const [scanning, setScanning] = useState(false)
+  // те, що набирають зараз (ще не пошук); Enter — стає пошуком, поле порожніє
+  const [draft, setDraft] = useState('')
+  const active = String(value ?? '').trim()
   // набір на клавіатурі (і ручний сканер) — одразу в це поле
   const inputRef = useRef(null)
   useTypeToFocus(inputRef)
@@ -35,6 +42,7 @@ export function SearchField({
   useBarcodeScanner(
     inputRef,
     (code) => {
+      setDraft('')
       onChange('')
       onScan?.(code, { source: 'scanner' })
     },
@@ -49,25 +57,42 @@ export function SearchField({
       <Input
         ref={inputRef}
         type="search"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        placeholder={active ? 'Новий пошук — Enter' : `${placeholder} — Enter`}
         aria-label={label}
         inputMode={inputMode}
-        onKeyDown={
-          onEnter
-            ? (event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault()
-                  onEnter()
-                }
-              }
-            : undefined
-        }
-        className="pl-9"
+        enterKeyHint="search"
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return
+          event.preventDefault()
+          const text = draft.trim()
+          // порожнє поле + Enter — нічого не робимо (пошук скидає плашка «✕»)
+          if (!text) return
+          setDraft('')
+          onChange(text)
+          onEnter?.(text)
+        }}
+        className={cn('pl-9', active && 'pr-[min(50%,12rem)]')}
         autoComplete="off"
         spellCheck={false}
       />
+      {active && (
+        // за чим шукаємо зараз — натиснули — пошук скинуто
+        <button
+          type="button"
+          onClick={() => {
+            onChange('')
+            inputRef.current?.focus()
+          }}
+          aria-label={`Скинути пошук «${active}»`}
+          title="Скинути пошук"
+          className="absolute top-1/2 right-1.5 flex h-7 max-w-[min(50%,12rem)] -translate-y-1/2 cursor-pointer items-center gap-1 rounded-md bg-(--btn-bg) pr-1.5 pl-2 text-xs font-medium shadow-(--lift) outline-none hover:bg-(--btn-bg-hover) focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="truncate">{active}</span>
+          <X className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </button>
+      )}
     </div>
   )
   if (!onScan) return field

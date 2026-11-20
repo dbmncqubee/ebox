@@ -38,7 +38,11 @@ const DONE_LIMIT = 200
 const STOCK_KEY = 'ebox.sync.stock' // залишки із сервера: { "товар|точка": кількість }
 const cursorKey = (userId) => `ebox.sync.cursor.${userId}`
 const scopesKey = (userId) => `ebox.sync.scopes.${userId}`
-const MAX_BATCH_BYTES = 8 * 1024 * 1024
+// черга йде на сервер шматками (рішення власника 2026-11-20): до 250 дій і до 2 МБ за раз — кожен шматок сервер
+// зберігає швидко (не тримає довго спільну чергу записів), товари з’являються на сервері поступово, а обрив зв’язку
+// повторює лише один шматок. Сервер приймає до 2000 дій за запит — більші партії раніше чекали наступної синхронізації.
+const MAX_BATCH_BYTES = 2 * 1024 * 1024
+const MAX_BATCH_OPS = 250
 
 const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
 
@@ -347,7 +351,7 @@ async function pushFor(userId, token) {
     const box = readOutbox()
     const mine = box.filter((o) => o.userId === userId && !attempted.has(o.opId))
     if (!mine.length) return
-    // партія до ~8 МБ (фото в записах)
+    // шматок: до MAX_BATCH_OPS дій і до MAX_BATCH_BYTES
     const batch = []
     let bytes = 0
     const maps = new Map()
@@ -362,7 +366,7 @@ async function pushFor(userId, token) {
         wire = { opId: o.opId, type: 'stock', networkId: o.networkId, productId: o.productId, locationId: o.locationId, delta: o.delta }
       }
       const size = JSON.stringify(wire).length
-      if (batch.length && bytes + size > MAX_BATCH_BYTES) break
+      if (batch.length && (bytes + size > MAX_BATCH_BYTES || batch.length >= MAX_BATCH_OPS)) break
       batch.push(wire)
       bytes += size
     }
@@ -557,12 +561,8 @@ export function syncNow() {
     if (!currentUser) return
     setStatus({ syncing: true })
     try {
-      // спершу фото (lib/photos.js), потім записи: інші пристрої отримають товар уже з доступним фото
-      try {
-        await uploadPendingPhotos()
-      } catch (err) {
-        if (err instanceof ApiError && err.offline) throw err
-      }
+      // спершу записи — товар на сервері одразу (рішення власника 2026-11-20); фото (lib/photos.js) — одразу після,
+      // паралельно й у фоні: після завантаження тисяч фото з Excel зміни товарів не чекають, поки підуть усі фото
       for (const account of accounts) {
         const token = getAccountToken(account.id)
         if (!token) continue
@@ -583,6 +583,7 @@ export function syncNow() {
           throw err
         }
       }
+      uploadPendingPhotos().catch(() => {})
       setStatus({ online: true, lastSyncAt: new Date().toISOString(), error: status.error && readOutbox().length ? status.error : '' })
       // офлайн: усі фото всіх товарів усіх мереж — на пристрій (у фоні, не затримує синхронізацію)
       cachePhotos(readJson('ebox.mock.products', []).flatMap((p) => p?.photos ?? [])).catch(() => {})

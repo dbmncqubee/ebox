@@ -1,5 +1,6 @@
 import { PageHeader } from '@/components/page'
 import { useEffect, useId, useMemo, useState } from 'react'
+import { useShownRows } from '@/hooks/use-shown-rows'
 import { ProductPhoto } from '@/components/product-photo'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { productMatchesCode } from '@/lib/barcode'
@@ -290,7 +291,11 @@ export function SalePage() {
     // сканер камерою ще й коротко пищить, коли товар знайдено (ручний сканер пищить сам)
     if (camera) playScanSignal('found')
   }
-  const onScan = () => addByCode(query)
+  // Enter у пошуку: точний збіг коду / артикулу — одразу в кошик; схоже на штрихкод (лише цифри, від 6) — як скан
+  // (не знайдено — сигнал); інакше — просто пошук за набраним, без сигналу
+  const onScan = (text) => {
+    if (products.some((p) => productMatchesCode(p, text)) || /^[0-9]{6,}$/.test(text)) addByCode(text)
+  }
   // товарів ще немає — кнопка на сторінку «Товари» (там додати вручну чи з Excel)
   const emptyAction = can(network, store.id, 'productsAdd') && (
     <Button type="button" asChild>
@@ -613,6 +618,7 @@ function GroupPills({ groups, products, value, onChange }) {
  * немає залишку чи зміну не відкрито — рядок недоступний, без наведення.
  */
 function SaleList({ products, total, store, currencies, priceUah, inCart, onAdd, onPick, canAdd = true, emptyAction, showSku = true, showCode = true }) {
+  const shown = useShownRows(products.length, products.length + '|' + (products[0]?.id ?? products[0]?.group?.groupId ?? ''))
   const cols = 5 + (showSku ? 1 : 0) + (showCode ? 1 : 0) + (canAdd ? 1 : 0) - 2
   return (
     <div className={TABLE_FRAME}>
@@ -634,7 +640,8 @@ function SaleList({ products, total, store, currencies, priceUah, inCart, onAdd,
               {total === 0 && emptyAction}
             </EmptyTableRow>
           ) : (
-            products.map((item) => {
+            <>
+              {products.slice(0, shown.count).map((item) => {
               if (item.group) return <VariantGroupRow key={`g-${item.group.groupId}`} group={item.group} store={store} priceUah={priceUah} inCart={inCart} canAdd={canAdd} onPick={onPick} showSku={showSku} showCode={showCode} />
               const product = item
               const uah = priceUah(product)
@@ -708,7 +715,16 @@ function SaleList({ products, total, store, currencies, priceUah, inCart, onAdd,
                   )}
                 </TableRow>
               )
-            })
+              })}
+              {shown.count < products.length && (
+                // тисячі товарів — порціями під час прокрутки (hooks/use-shown-rows)
+                <TableRow key={`more-${shown.count}`} ref={shown.sentinel} className="hover:bg-transparent">
+                  <TableCell colSpan={cols + 2} className="py-4 text-center text-sm text-muted-foreground">
+                    Ще {products.length - shown.count}…
+                  </TableCell>
+                </TableRow>
+              )}
+            </>
           )}
         </TableBody>
       </Table>
@@ -722,6 +738,7 @@ function SaleList({ products, total, store, currencies, priceUah, inCart, onAdd,
  * Плитка від 72px — уся натискається (додає товар у кошик).
  */
 function SaleTiles({ products, total, store, priceUah, inCart, onAdd, onPick, canAdd = true, emptyAction }) {
+  const shown = useShownRows(products.length, products.length + '|' + (products[0]?.id ?? products[0]?.group?.groupId ?? ''))
   if (products.length === 0) {
     return (
       <EmptyState icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'}>
@@ -731,7 +748,7 @@ function SaleTiles({ products, total, store, priceUah, inCart, onAdd, onPick, ca
   }
   return (
     <ul aria-label="Товари" className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
-      {products.map((item) => {
+      {products.slice(0, shown.count).map((item) => {
         if (item.group) return <VariantGroupTile key={`g-${item.group.groupId}`} group={item.group} store={store} priceUah={priceUah} inCart={inCart} canAdd={canAdd} onPick={onPick} />
         const product = item
         const uah = priceUah(product)
@@ -771,6 +788,11 @@ function SaleTiles({ products, total, store, priceUah, inCart, onAdd, onPick, ca
           </li>
         )
       })}
+      {shown.count < products.length && (
+        <li key={`more-${shown.count}`} ref={shown.sentinel} className="col-span-full py-4 text-center text-sm text-muted-foreground">
+          Ще {products.length - shown.count}…
+        </li>
+      )}
     </ul>
   )
 }

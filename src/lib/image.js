@@ -87,3 +87,79 @@ export async function fileToProductPhoto(file) {
   context.drawImage(image, 0, 0, width, height)
   return canvas.toDataURL('image/jpeg', 0.8)
 }
+
+/* ---------- багато фото одразу (Excel / архів): фонові потоки ---------- */
+
+// готовий JPEG до 800px і до 400 КБ — як є (без перестискання)
+const KEEP_BYTES = 400 * 1024
+let pool = null
+let poolBroken = false
+let nextId = 0
+const waiting = new Map() // id → { resolve, reject }
+
+/** Скільки фото готувати одночасно: стільки фонових потоків, скільки ядер (2–8). */
+export const photoThreads = () => Math.max(2, Math.min(8, (globalThis.navigator?.hardwareConcurrency || 4) - 1))
+
+function workers() {
+  if (pool || poolBroken) return pool
+  try {
+    if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') throw new Error('no workers')
+    pool = Array.from({ length: photoThreads() }, () => {
+      const worker = new Worker(new URL('./photo-worker.js', import.meta.url), { type: 'module' })
+      worker.onmessage = ({ data }) => {
+        const job = waiting.get(data.id)
+        if (!job) return
+        waiting.delete(data.id)
+        worker.busy--
+        if (data.error) job.reject(new ImageError(data.error, 'UNREADABLE'))
+        else job.resolve({ blob: data.blob, hash: data.hash })
+      }
+      worker.onerror = () => {
+        // потік не запустився (старий браузер) — далі все на сторінці
+        poolBroken = true
+        pool = null
+        for (const job of waiting.values()) job.fallback()
+        waiting.clear()
+      }
+      worker.busy = 0
+      return worker
+    })
+  } catch {
+    poolBroken = true
+    pool = null
+  }
+  return pool
+}
+
+async function onPage(file) {
+  const dataUrl = await fileToProductPhoto(file)
+  const blob = await (await fetch(dataUrl)).blob()
+  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
+  return { blob, hash: [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('') }
+}
+
+/**
+ * Файл фото товару → { blob: JPEG до 800px, hash: sha256 } — у фоновому потоці (паралельно на всіх ядрах),
+ * без потоків — на сторінці, як fileToProductPhoto. Для lib/photos storePhoto(blob, hash).
+ */
+export function prepareProductPhoto(file) {
+  if (!AVATAR_TYPES.includes(file.type)) {
+    return Promise.reject(new ImageError(`«${file.name}»: підходять лише JPG, PNG, WebP або GIF`, 'TYPE'))
+  }
+  if (file.size > PRODUCT_PHOTO_MAX_BYTES) {
+    return Promise.reject(new ImageError(`«${file.name}»: файл завеликий — максимум 10 МБ`, 'SIZE'))
+  }
+  const list = workers()
+  if (!list) return onPage(file)
+  return new Promise((resolve, reject) => {
+    const id = ++nextId
+    const worker = list.reduce((a, b) => (b.busy < a.busy ? b : a))
+    worker.busy++
+    waiting.set(id, {
+      resolve,
+      reject: (err) => reject(err.message ? new ImageError(`«${file.name}»: не вдалося прочитати зображення`, 'UNREADABLE') : err),
+      fallback: () => onPage(file).then(resolve, reject),
+    })
+    worker.postMessage({ id, file, side: PRODUCT_PHOTO_SIDE, quality: 0.8, keepBytes: KEEP_BYTES })
+  })
+}

@@ -141,9 +141,13 @@ try {
   r = await api(`/api/sync?since=${before}`, { token: b })
   check('pull після N повертає лише зміни', r.json.records.length === 1 && r.json.records[0].data.name === 'Стартер 2')
 
-  // кілька сторінок (по 500) + залишок, змінений ПІСЛЯ них: курсор не перескакує записи (помилка до 2026-11-19)
-  const many = Array.from({ length: 620 }, () => randomUUID())
-  r = await api('/api/sync/push', { token: a, body: { ops: many.map((id, i) => op({ type: 'put', collection: 'products', id, data: { id, networkId: net, name: `Товар ${i}` } })) } })
+  // кілька сторінок (по 2000) + залишок, змінений ПІСЛЯ них: курсор не перескакує записи (помилка до 2026-11-19)
+  const many = Array.from({ length: 2120 }, () => randomUUID())
+  // шматками по 1000 (сервер приймає до 2000 дій за запит)
+  for (let i = 0; i < many.length; i += 1000) {
+    const part = many.slice(i, i + 1000)
+    r = await api('/api/sync/push', { token: a, body: { ops: part.map((id, k) => op({ type: 'put', collection: 'products', id, data: { id, networkId: net, name: `Товар ${i + k}` } })) } })
+  }
   await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'stock', networkId: net, productId: product, locationId: store, delta: 1 })] } })
   const got = new Set()
   let since = 0

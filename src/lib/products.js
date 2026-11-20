@@ -427,7 +427,7 @@ export async function importProducts(networkId, storeId, items) {
   await delay(DELAY_MS)
   const canAddHere = hasRule(networkId, storeId, 'productsAdd')
   const canEditHere = hasRule(networkId, storeId, 'productsEdit')
-  let all = readAll()
+  const all = readAll()
   const added = []
   const updated = []
   const errors = []
@@ -445,13 +445,42 @@ export async function importProducts(networkId, storeId, items) {
     groupIdOf.set(key, existing)
     return existing
   }
+  // покажчики товарів мережі за id / артикулом / кодом — один раз на весь файл (рішення власника 2026-11-20: тисячі
+  // товарів; раніше кожен рядок перебирав усі товари мережі — на 3000+ це секунди)
+  const at = new Map() // id → позиція в all
+  const byId = new Map()
+  const bySku = new Map()
+  const byCode = new Map()
+  const index = (p) => {
+    byId.set(p.id, p)
+    const sku = lower(p.sku)
+    const code = lower(p.code)
+    if (sku && !bySku.has(sku)) bySku.set(sku, p)
+    if (code && !byCode.has(code)) byCode.set(code, p)
+  }
+  const unindex = (p) => {
+    if (bySku.get(lower(p.sku)) === p) bySku.delete(lower(p.sku))
+    if (byCode.get(lower(p.code)) === p) byCode.delete(lower(p.code))
+  }
+  all.forEach((p, i) => {
+    at.set(p.id, i)
+    if (p.networkId === networkId) index(p)
+  })
+  // те саме, що assertUnique, але за покажчиками
+  const assertFree = (card, exceptId) => {
+    const taken = (map, value) => {
+      const hit = value && map.get(lower(value))
+      return Boolean(hit && hit.id !== exceptId)
+    }
+    if (taken(bySku, card.sku)) throw new ProductError('Товар з таким артикулом уже є', { code: 'SKU_TAKEN', field: 'sku' })
+    if (taken(byCode, card.code)) throw new ProductError('Товар з таким кодом уже є', { code: 'CODE_TAKEN', field: 'code' })
+  }
   for (const item of items) {
     try {
-      const inNetwork = all.filter((p) => p.networkId === networkId)
       const current =
-        (item.id && inNetwork.find((p) => p.id === item.id)) ||
-        (item.card.sku && inNetwork.find((p) => lower(p.sku) === lower(item.card.sku))) ||
-        (item.card.code && inNetwork.find((p) => lower(p.code) === lower(item.card.code))) ||
+        (item.id && byId.get(item.id)) ||
+        (item.card.sku && bySku.get(lower(item.card.sku))) ||
+        (item.card.code && byCode.get(lower(item.card.code))) ||
         null
       if (current && !canEditHere) throw new ProductError('Немає правила «Змінювати товари»', { code: 'FORBIDDEN' })
       if (!current && !canAddHere) throw new ProductError('Немає правила «Додавати товари»', { code: 'FORBIDDEN' })
@@ -480,14 +509,16 @@ export async function importProducts(networkId, storeId, items) {
           : {}),
       }
       const card = cleanCard(networkId, data)
-      assertUnique(all, networkId, card, current?.id)
+      assertFree(card, current?.id)
       if (current) {
         const next = {
           ...current,
           ...card,
           minStock: item.minStock !== undefined ? withMinStock(current.minStock, storeId, item.minStock) : current.minStock,
         }
-        all = all.map((p) => (p.id === current.id ? next : p))
+        all[at.get(current.id)] = next
+        unindex(current)
+        index(next)
         updated.push({ row: item.row, product: next })
       } else {
         const created = {
@@ -498,7 +529,9 @@ export async function importProducts(networkId, storeId, items) {
           minStock: withMinStock({}, storeId, item.minStock),
           createdAt: new Date().toISOString(),
         }
-        all = [...all, created]
+        at.set(created.id, all.length)
+        all.push(created)
+        index(created)
         added.push({ row: item.row, product: created })
       }
     } catch (err) {

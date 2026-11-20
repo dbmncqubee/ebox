@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AlertCircle, ChevronDown, CopyCheck, Download, FileDown, FileSpreadsheet, Image as ImageIcon, Loader2, Replace, SkipForward, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -14,8 +14,8 @@ import { importProducts } from '@/lib/products'
 import { ensureGroups } from '@/lib/product-groups'
 import { exportProductsXlsx, parseProductsFiles, productsTemplate } from '@/lib/products-excel'
 import { TemplatePreview } from '@/components/template-preview'
-import { fileToProductPhoto } from '@/lib/image'
 import { fetchPhotoByUrl, storePhoto } from '@/lib/photos'
+import { photoThreads, prepareProductPhoto } from '@/lib/image'
 import { isVatPayerNetwork } from '@/lib/prro'
 import { importStock } from '@/lib/stock-docs'
 import { plural } from '@/lib/plural'
@@ -261,9 +261,33 @@ const dash = (value) => (value === undefined || value === null || String(value).
  * За замовчуванням товари, що вже є, ПРОПУСКАЄМО — наявна таблиця товарів не зміниться, поки не вибрали «Замінити».
  * Нижня панель — «Завантажити N» (нові + вибрані на заміну). Після — сповіщення «що сталося і де це».
  */
+/**
+ * Напис на кнопці під час завантаження («Фото 120 з 1147…») — окремим маленьким сховищем: оновлюється лише кнопка,
+ * а не вся таблиця рядків файлу (на тисячах рядків перемальовування таблиці гальмувало завантаження фото).
+ */
+function createProgress() {
+  let value = ''
+  const listeners = new Set()
+  return {
+    get: () => value,
+    set: (next) => {
+      value = next
+      listeners.forEach((l) => l())
+    },
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+}
+function ProgressText({ store, fallback }) {
+  return useSyncExternalStore(store.subscribe, store.get) || fallback
+}
+
 function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   const [busy, setBusy] = useState(false)
-  const [progress, setProgress] = useState('')
+  const [progress] = useState(createProgress)
+  const setProgress = progress.set
   const [error, setError] = useState('')
   // рядок → 'replace' | 'skip' для товарів, що вже є; немає запису — значення за замовчуванням
   const [choices, setChoices] = useState({})
@@ -335,28 +359,36 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
         return { ...i, card: { ...card, groupId: path ? (groupIds.get(path) ?? '') : '' } }
       })
       // фото з файлу (архів, вибрані файли, посилання): стиснути, як при додаванні вручну (800px JPEG),
-      // і зберегти окремими файлами «ph:…» (lib/photos.js); по 4 одночасно
+      // і зберегти окремими файлами «ph:…» (lib/photos.js); у фонових потоках на всіх ядрах (lib/image.js),
+      // готові JPEG до 800px — як є; лічильник на екрані — не частіше ніж раз на 200 мс
       const tasks = grouped.flatMap((item, i) => (item.photoSources ?? []).map((source, n) => ({ i, n, source, row: item.row })))
       const refs = grouped.map(() => [])
       const photoProblems = []
       let next = 0
       let done = 0
+      let shownAt = 0
       const worker = async () => {
         while (next < tasks.length) {
           const task = tasks[next++]
           try {
             const file = task.source.url ? urlFile(await fetchPhotoByUrl(task.source.url), task.source.url) : await task.source.load()
-            refs[task.i][task.n] = await storePhoto(await fileToProductPhoto(file))
+            const { blob, hash } = await prepareProductPhoto(file)
+            refs[task.i][task.n] = await storePhoto(blob, hash)
           } catch (err) {
             photoProblems.push(`Рядок ${task.row}: ${err?.message || `не вдалося прочитати фото «${task.source.name}»`}`)
           } finally {
-            setProgress(`Фото ${++done} з ${tasks.length}…`)
+            done++
+            if (done === tasks.length || Date.now() - shownAt > 200) {
+              shownAt = Date.now()
+              setProgress(`Фото ${done} з ${tasks.length}…`)
+            }
           }
         }
       }
       if (tasks.length) {
         setProgress(`Фото 0 з ${tasks.length}…`)
-        await Promise.all(Array.from({ length: Math.min(4, tasks.length) }, worker))
+        // з запасом до потоків: поки одні фото стискаються, інші читаються з архіву й записуються
+        await Promise.all(Array.from({ length: Math.min(photoThreads() * 2, tasks.length) }, worker))
       }
       const ready = grouped.map(({ photoSources: _sources, existing: _existing, ...item }, i) => {
         const photos = refs[i].filter(Boolean)
@@ -421,7 +453,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
       footer={
         <Button type="button" className="max-sm:flex-1" disabled={busy || items.length === 0 || Boolean(readError)} onClick={apply}>
           {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
-          {busy ? progress || 'Завантажуємо…' : items.length ? `Завантажити ${plural(items.length, PRODUCT_FORMS)}` : 'Нічого завантажувати'}
+          {busy ? <ProgressText store={progress} fallback="Завантажуємо…" /> : items.length ? `Завантажити ${plural(items.length, PRODUCT_FORMS)}` : 'Нічого завантажувати'}
         </Button>
       }
     >

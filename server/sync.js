@@ -15,7 +15,8 @@ import { droppedPhotos, markUnused, markUsed, photoIds } from './photos.js'
 
 const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'reports'])
 export const COLLECTIONS = new Set(['networks', 'carts', ...NET_COLLECTIONS])
-const PAGE = 500
+// до 2000 змін за запит: перша синхронізація тисяч товарів — 2–3 запити, а не десяток (кожен запит — ще й дорога до сервера)
+const PAGE = 2000
 const ID_RE = /^[\w:#.-]{1,200}$/
 
 /** Області запису з його даних. */
@@ -119,13 +120,17 @@ export async function push({ user }, body) {
     const can = (scope) => access.scopes.includes(scope)
     const journal = createJournal(user.id)
 
+    // які дії вже виконано раніше (повтор після обриву) — одним запитом на весь шматок, а не по одному
+    const opIds = ops.map((op) => String(op?.opId ?? '')).filter((id) => ID_RE.test(id))
+    const seen = new Set(opIds.length ? (await client.query('SELECT op_id FROM ops WHERE op_id = ANY($1::text[])', [opIds])).rows.map((r) => r.op_id) : [])
+
     for (const op of ops) {
       const opId = String(op?.opId ?? '')
       if (!ID_RE.test(opId)) {
         rejected.push({ opId, message: 'Дія без id' })
         continue
       }
-      if ((await client.query('SELECT 1 FROM ops WHERE op_id = $1', [opId])).rowCount) {
+      if (seen.has(opId)) {
         applied.push(opId)
         continue
       }
@@ -135,6 +140,7 @@ export async function push({ user }, body) {
         await client.query('INSERT INTO ops (op_id, user_id) VALUES ($1, $2)', [opId, user.id])
         await client.query('RELEASE SAVEPOINT op')
         applied.push(opId)
+        seen.add(opId) // та сама дія двічі в шматку — вдруге не виконується
         // змінилися мережі — оновити, що людині доступно (нова мережа)
         if (op.collection === 'networks') access = await scopesOf(client, user.id)
       } catch (err) {
