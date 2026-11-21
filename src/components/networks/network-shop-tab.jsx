@@ -11,7 +11,8 @@ import { FormField } from '@/components/form-field'
 import { Segmented } from '@/components/segmented'
 import { groupPath, groupsOf } from '@/lib/discounts'
 import { getProductsSnapshot, stockAt, subscribe as subscribeProducts } from '@/lib/products'
-import { createShopKey, listShopKeys, placesOf, revokeShopKey, saveShop, shopApiBase, shopOf } from '@/lib/shop'
+import { KEY_RIGHTS, createShopKey, listShopKeys, placesOf, revokeShopKey, saveShop, setShopKeyRights, shopApiBase, shopOf } from '@/lib/shop'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { soloOf } from '@/lib/networks'
 import { cn } from '@/lib/utils'
 
@@ -19,6 +20,8 @@ const PRICE_OPTIONS = [
   { value: 'uah', label: 'У гривнях за курсом мережі' },
   { value: 'currency', label: 'У валюті товару' },
 ]
+const RIGHTS_OPTIONS = Object.entries(KEY_RIGHTS).map(([value, label]) => ({ value, label }))
+
 const SHOW_OPTIONS = [
   { value: 'all', label: 'Усі' },
   { value: 'instock', label: 'Лише в наявності' },
@@ -200,6 +203,31 @@ export function NetworkShopTab({ network }) {
         </Block>
       </Section>
 
+      {!solo && network.stores.length > 1 && (
+        <Section title="Замовлення з сайту" hint="хто збирає нове замовлення">
+          <Block as="div">
+            <FormField id={`${id}-order-store`} label="Магазин">
+              {(fieldProps) => (
+                <Select value={shop.orderStore} disabled={busy} onValueChange={(orderStore) => save({ orderStore })}>
+                  <SelectTrigger {...fieldProps} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">Автоматично — де найбільше товару із замовлення</SelectItem>
+                    {network.stores.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </FormField>
+            <p className="text-xs text-muted-foreground">Замовлення приходять на сторінку «Замовлення» мережі. Магазин можна змінити в самому замовленні.</p>
+          </Block>
+        </Section>
+      )}
+
       <ShopKeys network={network} />
 
       <Section title="Для розробника сайту">
@@ -242,6 +270,29 @@ function KeyField({ item }) {
   )
 }
 
+/** Права ключа: «Лише каталог» ↔ «Каталог, замовлення й бонуси» — одразу, сайт працює з тим самим ключем. */
+function KeyRights({ network, item, onChange }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const change = async (rights) => {
+    setBusy(true)
+    setError('')
+    try {
+      onChange((await setShopKeyRights(network.id, item.id, rights)).item)
+    } catch (err) {
+      setError(err?.message || 'Не вдалося змінити права')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <Segmented label={`Права ключа «${item.name}»`} options={RIGHTS_OPTIONS} value={KEY_RIGHTS[item.rights] ? item.rights : 'catalog'} disabled={busy} onChange={change} />
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </div>
+  )
+}
+
 /** Ключі доступу: список (назва · права · коли створено · востаннє) → «Відкликати»; «Створити ключ» — вікно, ключ показуємо один раз. */
 function ShopKeys({ network }) {
   const [keys, setKeys] = useState(null)
@@ -278,7 +329,7 @@ function ShopKeys({ network }) {
             key={k.id}
             icon={KeyRound}
             title={k.name}
-            description={`Каталог · створено ${dateTime.format(new Date(k.createdAt))} · ${ago(k.lastUsedAt)}`}
+            description={`${KEY_RIGHTS[k.rights] ?? KEY_RIGHTS.catalog} · створено ${dateTime.format(new Date(k.createdAt))} · ${ago(k.lastUsedAt)}`}
             end={
               <span className="flex shrink-0 items-center gap-2">
                 <ConfirmDeleteButton
@@ -294,6 +345,7 @@ function ShopKeys({ network }) {
             }
           >
             <KeyField item={k} />
+            <KeyRights network={network} item={k} onChange={(item) => setKeys((list) => list.map((x) => (x.id === item.id ? item : x)))} />
           </ListRow>
         ))}
         <ListRow as="button" icon={Plus} title="Створити ключ" description="Для сайту, маркетплейсу чи свого застосунку" aria-haspopup="dialog" onClick={() => setCreating(true)} />
@@ -306,6 +358,7 @@ function ShopKeys({ network }) {
 function CreateKeyDialog({ network, open, onOpenChange, onCreated }) {
   const id = useId()
   const [name, setName] = useState('')
+  const [rights, setRights] = useState('catalog+orders')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [created, setCreated] = useState(null)
@@ -324,7 +377,7 @@ function CreateKeyDialog({ network, open, onOpenChange, onCreated }) {
     setBusy(true)
     setError('')
     try {
-      const result = await createShopKey(network.id, name.trim(), 'catalog')
+      const result = await createShopKey(network.id, name.trim(), rights)
       setCreated(result.key)
       onCreated(result.item)
     } catch (err) {
@@ -361,7 +414,10 @@ function CreateKeyDialog({ network, open, onOpenChange, onCreated }) {
             <FormField id={`${id}-name`} label="Назва" error={error}>
               {(fieldProps) => <Input {...fieldProps} value={name} onChange={(e) => setName(e.target.value)} placeholder="Сайт kavarni.com.ua" maxLength={80} autoComplete="off" />}
             </FormField>
-            <p className="text-xs text-muted-foreground">Ключ дає сайту каталог: товари, ціни, залишки й фото. Замовлення й бонуси — наступним етапом.</p>
+            <Segmented label="Права ключа" showLabel options={RIGHTS_OPTIONS} value={rights} onChange={setRights} />
+            <p className="text-xs text-muted-foreground">
+              {rights === 'catalog' ? 'Сайт бачить товари, ціни, залишки й фото.' : 'Сайт бачить каталог, надсилає замовлення (сторінка «Замовлення») і бачить бонуси покупців.'}
+            </p>
             <DialogFooter>
               <Button type="submit" form={`${id}-form`} disabled={busy}>
                 {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
@@ -421,6 +477,27 @@ function ApiDocs() {
                 Сайт тримає свою копію каталогу й показує сторінки з неї — миттєво, без запитів до EBox. Продаж на касі, прихід, нова ціна чи фото
                 з’являються в /changes одразу. Ліміт — 60 запитів за 10 секунд на ключ.
               </p>
+            </Section>
+            <Section title="3. Замовлення — ключ «Каталог, замовлення й бонуси»">
+              <pre className={CODE}>{`POST ${base}/orders
+{ "customer": { "name": "Олена", "phone": "+380671234567" },
+  "lines": [ { "id": "<id товару>", "qty": 2 } ],
+  "delivery": "Нова пошта, Лозова, відділення 1",
+  "comment": "…", "useBonus": true, "externalId": "site-1042" }
+
+→ { "id", "number": 17, "status": "new", "statusText": "Нове", "total": 640,
+    "lines": [ … ], "missing": [ ], "bonus": { "willAccrue": 32 } }
+
+GET ${base}/orders/<id>   → стан: new · accepted · done · cancelled`}</pre>
+              <p className="text-muted-foreground">
+                Ціни бере EBox (як у каталозі), не сайт. Замовлення одразу резервує товар — сайт бачить залишок мінус резерв. Магазин приймає його на
+                сторінці «Замовлення» і продає на касі звичайним чеком (бонуси — за правилами каси). Повтор із тим самим externalId не задвоює.
+              </p>
+            </Section>
+            <Section title="4. Бонуси покупця">
+              <pre className={CODE}>{`GET ${base}/bonus?phone=0671234567
+→ { "program": { "enabled": true, "type": "percent", "percent": 5, … }, "customer": true, "balance": 37.5 }`}</pre>
+              <p className="text-muted-foreground">Показуйте бонуси лише після перевірки номера (код у SMS) — інакше будь-хто побачить чужі. Програма бонусів — і в /catalog → settings.bonus.</p>
             </Section>
             <Section title="Приклад (Node.js)">
               <pre className={CODE}>{`const api = (path) => fetch('${base}' + path, {

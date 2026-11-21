@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { matchPath, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
-import { Archive, Bell, Check, History, Users, Ellipsis, Building2, ChevronsUpDown, ClipboardList, House, Package, Plus, Receipt, Search, Settings, ShoppingCart, Store, Warehouse, Lock } from 'lucide-react'
+import { Archive, Bell, Check, Globe, History, Users, Ellipsis, Building2, ChevronsUpDown, ClipboardList, House, Package, Plus, Receipt, Search, Settings, ShoppingCart, Store, Warehouse, Lock } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { SyncButton } from '@/components/app/sync-button'
@@ -18,13 +18,15 @@ import { useSidebar } from '@/components/ui/sidebar'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useCreatePlace } from '@/hooks/use-create-place'
 import { useNetworks } from '@/hooks/use-networks'
+import { useOrders } from '@/hooks/use-orders'
 import { useNotifications } from '@/hooks/use-notifications'
 import { can, canAny, canCreateIn, soloOf } from '@/lib/networks'
 import { countAt } from '@/lib/notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { canSeeCustomers } from '@/lib/customers'
+import { canSeeOrders, getOrdersSnapshot } from '@/lib/orders'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
-import { archivePath, customersPath, journalPath, locationPath, locationProductsPath, locationStockPath, networkPath, networksPath, productsPath, receiptsPath, salePath, stockPath, networkProductsPath } from '@/lib/routes'
+import { archivePath, customersPath, ordersPath, journalPath, locationPath, locationProductsPath, locationStockPath, networkPath, networksPath, productsPath, receiptsPath, salePath, stockPath, networkProductsPath } from '@/lib/routes'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
 import { cn } from '@/lib/utils'
 import { lockDevice, useLock } from '@/lib/lock'
@@ -46,6 +48,14 @@ import { canOpenPlaceSettings, openSettingsOf, usePlaceSettings, usePointSetting
 const KIND_LABEL = { stores: 'Магазин', warehouses: 'Склад' }
 
 /** Дві літери назви: «Кав’ярня на Садовій» → «КС», «Форсаж» → «ФО». */
+/** «Замовлення» з сайту (API, етап 3): є право й увімкнено інтернет-магазин (або вже є замовлення); лічильник — нові. */
+function ordersItem(network) {
+  if (!canSeeOrders(network)) return null
+  const list = getOrdersSnapshot().filter((o) => o.networkId === network.id)
+  if (!list.length && !network.shop?.enabled) return null
+  return { to: ordersPath(network.id), label: 'Замовлення', icon: Globe, badge: list.filter((o) => o.status === 'new').length }
+}
+
 export function initialsOf(name) {
   const words = String(name ?? '').replace(/[«»"'’ʼ.,()]/g, ' ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w))
   const big = words.filter((w) => w.length > 2)
@@ -61,6 +71,7 @@ const canSeeNetworkProducts = (network) =>
 
 function useNavContext() {
   const networks = useNetworks()
+  useOrders() // лічильник нових замовлень оновлюється сам
   const { pathname } = useLocation()
   const networkId = matchPath('/networks/:networkId/*', pathname)?.params.networkId
   const network = networks.find((n) => n.id === networkId) ?? null
@@ -88,6 +99,7 @@ function placeGroups(network, kind, item, solo = false) {
           canAny(network, id, RECEIPT_RULES) && { to: receiptsPath(network.id, id), label: 'Чеки', icon: Receipt },
           // окремий магазин — його власна база покупців
           solo && canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users },
+          solo && ordersItem(network),
         ].filter(Boolean)
       : []
   return [
@@ -147,7 +159,7 @@ function useSections() {
             // «Огляд мережі» пунктом немає (рішення власника 2026-11-20) — сторінку мережі відкриває кнопка місця вгорі
             canSeeNetworkProducts(network) && { to: networkProductsPath(network.id), label: 'Товари', icon: Package },
             // база покупців — своя в кожної мережі
-            canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users },
+            canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users }, ordersItem(network),
           ].filter(Boolean),
         },
         { title: 'Магазини', items: places('stores', Store) },
@@ -223,7 +235,8 @@ function allPlaces(networks) {
     )
     // покупці мережі — одразу під мережею, перед її точками (окремий магазин — у його розділах, placeGroups)
     const customers = !solo && canSeeCustomers(network) ? [{ to: customersPath(network.id), label: 'Покупці', sub: `Покупці · ${network.name}`, icon: Users, kind: 'customers', nested: true }] : []
-    return solo ? own : [{ to: networkPath(network.id), label: network.name, sub: 'Мережа', kind: 'network', end: true, settings: { network } }, ...customers, ...own]
+    const orders = !solo && ordersItem(network) ? [{ ...ordersItem(network), sub: `Замовлення · ${network.name}`, kind: 'customers', nested: true }] : []
+    return solo ? own : [{ to: networkPath(network.id), label: network.name, sub: 'Мережа', kind: 'network', end: true, settings: { network } }, ...customers, ...orders, ...own]
   })
 }
 
@@ -602,7 +615,7 @@ function LivePlaces({ onNavigate }) {
         // «Огляд мережі» окремим пунктом НЕМАЄ (рішення власника 2026-11-20): сторінку мережі відкриває сам рядок мережі
         const netSections = [
           canSeeNetworkProducts(network) && { to: networkProductsPath(network.id), label: 'Товари', icon: Package },
-          canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users },
+          canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users }, ordersItem(network),
         ].filter(Boolean)
         const netTo = networkPath(network.id)
         return (
@@ -762,6 +775,7 @@ export function LivePanel({ onNavigate, className }) {
  * з підписами → сповіщення, налаштування, профіль.
  */
 export function CompactPanel() {
+  useOrders()
   const { pathname, title, kind, groups } = useSections()
   const [placesOpen, setPlacesOpen] = useState(false)
   const networks = useNetworks()
@@ -860,7 +874,7 @@ function usePhoneSections() {
       ? []
       : [
           canSeeNetworkProducts(network) && { to: networkProductsPath(network.id), label: 'Товари', icon: Package },
-          canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users },
+          canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users }, ordersItem(network),
         ].filter(Boolean)
     own = place ? [...placeGroups(network, place.kind, place.item, solo).flatMap((g) => g.items), ...shared] : shared
   }

@@ -10,6 +10,8 @@ export const reportsPagePath = () => '/reports'
 export const journalPath = () => '/journal'
 /** «Покупці» мережі чи окремого магазину (база покупців — своя в кожного бізнесу). */
 export const customersPath = (networkId) => `/networks/${networkId}/customers`
+/** «Замовлення» з інтернет-магазину мережі (API, етап 3). */
+export const ordersPath = (networkId) => `/networks/${networkId}/orders`
 export const storePath = (networkId, storeId) => `/networks/${networkId}/stores/${storeId}`
 export const warehousePath = (networkId, warehouseId) =>
   `/networks/${networkId}/warehouses/${warehouseId}`

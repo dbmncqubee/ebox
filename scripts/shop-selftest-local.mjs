@@ -1,7 +1,8 @@
 /**
  * Перевірка API інтернет-магазину на ЦЬОМУ комп’ютері (PGlite у пам’яті + server.js на 8299, Railway не зачіпається):
  * ключ (створити / без ключа 401 / відкликати), вимкнено → 403, /catalog (ціни в ₴ і у валюті, залишок «уся мережа» /
- * одна точка, «лише в наявності», групи, фото), /changes (лише змінене, removed, resync після зміни налаштувань).
+ * одна точка, «лише в наявності», групи, фото), /changes (лише змінене, removed, resync після зміни налаштувань);
+ * замовлення (права ключа, ціни з EBox, повтор, резерв, синхронізація в програму, скасування), бонуси за телефоном, журнал.
  * Запуск: node scripts/shop-selftest-local.mjs
  */
 import { spawn } from 'node:child_process'
@@ -113,6 +114,39 @@ try {
   await call('POST', '/api/sync/push', { ops: [put('networks', N, network({ enabled: false }))] }, T)
   check('вимкнено → 403', (await call('GET', '/api/v1/catalog', null, null, KEY)).status === 403)
   await call('POST', '/api/sync/push', { ops: [put('networks', N, network({ enabled: true }))] }, T)
+
+  // ---- замовлення й бонуси (етап 3) ----
+  const order = { customer: { name: 'Олена', phone: '+38 (067) 123-45-67' }, lines: [{ id: 'p1', qty: 2 }, { id: 'nope', qty: 1 }], comment: 'Нова пошта 5', useBonus: true, externalId: 'site-1' }
+  check('ключ «лише каталог» — замовлення 403', (await call('POST', '/api/v1/orders', order, null, KEY)).status === 403)
+  check('сайт бачить, що замовлень немає', (await call('GET', '/api/v1/catalog', null, null, KEY)).json?.settings?.orders === false)
+  const rights = await call('POST', '/api/shop/keys/rights', { networkId: N, id: created.json.item.id, rights: 'catalog+orders' }, T)
+  check('права ключа змінено на «Каталог, замовлення й бонуси»', rights.json?.item?.rights === 'catalog+orders')
+  await call('POST', '/api/sync/push', { ops: [put('networks', N, { ...network({ enabled: true }), bonusProgram: { enabled: true, type: 'percent', percent: 5 } })] }, T)
+  cat = await call('GET', '/api/v1/catalog', null, null, KEY)
+  const cur2 = cat.json.cursor
+  check('сайт бачить бонусну програму й право на замовлення', cat.json.settings.orders === true && cat.json.settings.bonus?.percent === 5)
+  check('без телефону — 400', (await call('POST', '/api/v1/orders', { ...order, customer: { name: 'X', phone: '123' } }, null, KEY)).status === 400)
+  const made = await call('POST', '/api/v1/orders', order, null, KEY)
+  check('замовлення прийнято: № 1, ціна з EBox, невідомий товар окремо', made.status === 200 && made.json.number === 1 && made.json.total === 200 && made.json.missing?.[0] === 'nope' && made.json.status === 'new', JSON.stringify(made.json))
+  check('бонуси за замовлення (5% від 200)', made.json.bonus?.willAccrue === 10)
+  const again = await call('POST', '/api/v1/orders', order, null, KEY)
+  check('повтор з тим самим externalId не задвоює', again.json?.id === made.json.id)
+  ch = await call('GET', `/api/v1/changes?since=${cur2}`, null, null, KEY)
+  check('резерв: сайт бачить 12 − 2 = 10', byId(ch.json?.items ?? [], 'p1')?.stock === 10, JSON.stringify(ch.json))
+  const st = await call('GET', `/api/v1/orders/${made.json.id}`, null, null, KEY)
+  check('стан замовлення', st.json?.statusText === 'Нове')
+  const pulled = (await call('GET', '/api/sync?since=0', null, T)).json
+  const rec = pulled.records.find((r) => r.collection === 'orders')
+  check('замовлення приходить у програму (синхронізація) з магазином «Садова» (там товар)', rec?.data?.customer?.phone === '0671234567' && rec.data.storeId === S1 && rec.data.useBonus === true, JSON.stringify(rec?.data ?? null).slice(0, 300))
+  await call('POST', '/api/sync/push', { ops: [put('orders', rec.id, { ...rec.data, status: 'cancelled' })] }, T)
+  cat = await call('GET', '/api/v1/catalog', null, null, KEY)
+  check('скасовано — резерв знято (12)', byId(cat.json.items, 'p1')?.stock === 12)
+  await call('POST', '/api/sync/push', { ops: [put('customers', 'c1', { id: 'c1', networkId: N, phone: '0671234567', firstName: 'Олена', bonus: 37.5 })] }, T)
+  const bonus = await call('GET', '/api/v1/bonus?phone=0671234567', null, null, KEY)
+  check('бонуси покупця за телефоном', bonus.json?.balance === 37.5 && bonus.json.customer === true)
+  check('незнайомий номер — 0 бонусів', (await call('GET', '/api/v1/bonus?phone=0501112233', null, null, KEY)).json?.balance === 0)
+  const journal = await call('GET', `/api/journal?networkId=${N}`, null, T)
+  check('у журналі — нове й скасоване замовлення', JSON.stringify(journal.json ?? {}).includes('Нове замовлення з сайту № 1') && JSON.stringify(journal.json ?? {}).includes('Скасував замовлення № 1'), JSON.stringify(journal.json ?? {}).slice(0, 300))
 
   await call('POST', '/api/shop/keys/revoke', { networkId: N, id: created.json.item.id }, T)
   check('відкликаний ключ — 401', (await call('GET', '/api/v1/catalog', null, null, KEY)).status === 401)

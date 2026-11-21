@@ -6,9 +6,15 @@
  *   GET  /api/shop/keys?networkId=     — список (без самих ключів: лише «ebx_live_••••7Qk2»)
  *   POST /api/shop/keys                — { networkId, name, rights } → { key (ПОВНИЙ, один раз), item }
  *   POST /api/shop/keys/revoke         — { networkId, id }
+ *   POST /api/shop/keys/rights         — { networkId, id, rights } (змінити права ключа)
  * Публічне API (без входу; заголовок Authorization: Bearer <ключ> або X-Api-Key):
- *   GET /api/v1/catalog                — увесь каталог { network, settings, items, cursor }
- *   GET /api/v1/changes?since=<cursor> — лише змінене після cursor { items, removed, cursor, resync? }
+ *   GET  /api/v1/catalog                — увесь каталог { network, settings, items, cursor }
+ *   GET  /api/v1/changes?since=<cursor> — лише змінене після cursor { items, removed, cursor, resync? }
+ * Ключ із правом «Каталог, замовлення й бонуси» (етап 3, 2026-11-21):
+ *   POST /api/v1/orders                 — замовлення з сайту → запис orders мережі (сторінка «Замовлення» в програмі)
+ *   GET  /api/v1/orders/<id>            — стан замовлення (нове / прийняте / продане / скасоване)
+ *   GET  /api/v1/bonus?phone=           — бонуси покупця за телефоном (сайт показує їх лише після перевірки номера)
+ * Залишок у каталозі — мінус резерв відкритих замовлень (lib/orders-core.js).
  * Сайт тримає свою копію каталогу і питає /changes — у відповідь кілька рядків, без тормозів. У ключі зберігаємо лише sha256.
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
@@ -18,6 +24,9 @@ import { promisify } from 'node:util'
 import { ApiError } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { getRates } from './rates.js'
+import { writeServerRecords } from './sync.js'
+import { bonusFor, normalizeBonusProgram } from '../src/lib/bonus-core.js'
+import { ORDER_STATUSES, orderPhone, orderTotal, pickOrderStore, reservedOf } from '../src/lib/orders-core.js'
 import { resolveRate, toUah } from '../src/lib/currencies.js'
 import { roundingOf, roundPrice } from '../src/lib/rounding-core.js'
 import { normalizeRules } from '../src/lib/rules.js'
@@ -102,6 +111,17 @@ export async function createKey({ user }, body) {
   return { key, item: publicKey(rows[0]) }
 }
 
+/** Змінити права ключа (лише каталог ↔ каталог, замовлення й бонуси) — сайт працює з тим самим ключем. */
+export async function setKeyRights({ user }, body) {
+  const networkId = String(body?.networkId ?? '')
+  await requireShopRight(user, networkId)
+  const rights = KEY_RIGHTS[body?.rights] ? body.rights : null
+  if (!rights) throw new ApiError(400, 'Невідомі права ключа')
+  const { rows } = await pool.query('UPDATE shop_keys SET rights = $1 WHERE id = $2 AND network_id = $3 AND revoked_at IS NULL RETURNING *', [rights, String(body?.id ?? ''), networkId])
+  if (!rows[0]) throw new ApiError(404, 'Ключ не знайдено')
+  return { item: publicKey(rows[0]) }
+}
+
 export async function revokeKey({ user }, body) {
   const networkId = String(body?.networkId ?? '')
   await requireShopRight(user, networkId)
@@ -178,6 +198,7 @@ async function context(req, network) {
   const places = stockPlaceIds(network, shop)
   const groups = groupNames(network)
   const rates = shop.price === 'uah' ? await getRates() : null
+  const reserved = await reservedMap(network.id, places)
   const proto = String(req.headers['x-forwarded-proto'] ?? 'http').split(',')[0]
   const origin = `${proto}://${req.headers['x-forwarded-host'] ?? req.headers.host}`
   return {
@@ -189,14 +210,32 @@ async function context(req, network) {
     rates,
     rounding: roundingOf(network),
     origin,
+    reserved,
   }
+}
+
+/** Відкриті замовлення мережі (резервують товар). */
+async function openOrders(networkId) {
+  const { rows } = await pool.query(
+    "SELECT data FROM records WHERE collection = 'orders' AND scopes && $1 AND NOT deleted AND data->>'status' IN ('new', 'accepted')",
+    [[`net:${networkId}`]]
+  )
+  return rows.map((r) => r.data)
+}
+
+/** Резерв за товарами — лише замовлення, які виконують точки, чий залишок бачить сайт (або ще без точки). */
+async function reservedMap(networkId, places) {
+  const set = new Set(places)
+  return reservedOf((await openOrders(networkId)).filter((o) => !o.storeId || set.has(o.storeId)))
 }
 
 const photoUrl = (ctx, ref) => (typeof ref === 'string' && /^ph:[0-9a-f]{64}$/.test(ref) ? `${ctx.origin}/api/photos/${ref.slice(3)}` : null)
 
 /** Товар для сайту; null — сайту його не показуємо (фільтр «лише в наявності» / «вибрані групи»). */
 function toItem(ctx, p, stockOf) {
-  const stock = Math.round(ctx.places.reduce((sum, id) => sum + (stockOf.get(`${p.id}|${id}`) ?? 0), 0) * 1000) / 1000
+  const onHand = ctx.places.reduce((sum, id) => sum + (stockOf.get(`${p.id}|${id}`) ?? 0), 0)
+  // доступно = залишок мінус резерв відкритих замовлень
+  const stock = Math.round(Math.max(0, onHand - (ctx.reserved?.get(p.id) ?? 0)) * 1000) / 1000
   if (ctx.shop.show === 'instock' && !(stock > 0)) return null
   if (ctx.allowedGroups && !ctx.allowedGroups.has(p.groupId)) return null
   const amount = p.salePrice == null ? null : Number(p.salePrice)
@@ -245,7 +284,7 @@ async function maxSeq(networkId) {
   return Number(rows[0].s)
 }
 
-async function catalog(req, network) {
+async function catalog(req, network, key) {
   const ctx = await context(req, network)
   const cursor = await maxSeq(network.id)
   const { rows } = await pool.query("SELECT data FROM records WHERE collection = 'products' AND scopes && $1 AND NOT deleted", [[`net:${network.id}`]])
@@ -253,18 +292,36 @@ async function catalog(req, network) {
   const items = rows.map((r) => toItem(ctx, r.data, stockOf)).filter(Boolean)
   return {
     network: { id: network.id, name: network.name },
-    settings: settingsOut(ctx),
+    settings: settingsOut(ctx, key),
     items,
     cursor,
   }
 }
 
-function settingsOut(ctx) {
+function settingsOut(ctx, key) {
   const name = (id) => placesOf(ctx.network).find((p) => p.id === id)?.name ?? null
   return {
     stockFrom: ctx.shop.stockFrom === 'all' ? { type: 'network' } : { type: 'place', id: ctx.shop.stockFrom, name: name(ctx.shop.stockFrom) },
     price: ctx.shop.price,
     show: ctx.shop.show,
+    orders: canOrder(key),
+    bonus: bonusOut(ctx.network),
+  }
+}
+
+const canOrder = (key) => key?.rights === 'catalog+orders'
+
+/** Бонусна програма для сайту (1 бонус = 1 ₴): скільки нараховується за покупку. */
+function bonusOut(network) {
+  const p = normalizeBonusProgram(network.bonusProgram ?? {})
+  if (!p.enabled) return { enabled: false }
+  return {
+    enabled: true,
+    type: p.type,
+    percent: p.type === 'percent' ? p.percent : null,
+    amount: p.type === 'fixed' ? p.amount : null,
+    minReceipt: p.minEnabled ? p.minReceipt : null,
+    maxBonus: p.maxEnabled ? p.maxBonus : null,
   }
 }
 
@@ -280,8 +337,11 @@ async function changes(req, network, url) {
     await pool.query("SELECT id, data, deleted FROM records WHERE collection = 'products' AND scopes && $1 AND seq > $2 AND seq <= $3", [[`net:${network.id}`], since, cursor])
   ).rows
   const stockIds = (await pool.query('SELECT DISTINCT product_id FROM stock WHERE network_id = $1 AND seq > $2 AND seq <= $3', [network.id, since, cursor])).rows.map((r) => r.product_id)
+  // замовлення створили, продали чи скасували — змінився резерв його товарів
+  const orderRows = (await pool.query("SELECT data FROM records WHERE collection = 'orders' AND scopes && $1 AND seq > $2 AND seq <= $3", [[`net:${network.id}`], since, cursor])).rows
+  for (const r of orderRows) for (const l of r.data?.lines ?? []) if (l?.productId) stockIds.push(l.productId)
   const known = new Set(changedRecords.map((r) => r.id))
-  const extra = stockIds.filter((id) => !known.has(id))
+  const extra = [...new Set(stockIds)].filter((id) => !known.has(id))
   const extraRecords = extra.length ? (await pool.query("SELECT id, data, deleted FROM records WHERE collection = 'products' AND id = ANY($1)", [extra])).rows : []
   const all = [...changedRecords, ...extraRecords]
   const stockOf = await stockMap(network.id, all.map((r) => r.id))
@@ -298,7 +358,7 @@ async function changes(req, network, url) {
 const PUBLIC_CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Authorization, X-Api-Key, Content-Type',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Max-Age': '86400',
 }
 
@@ -322,10 +382,14 @@ export async function handlePublicShop(req, res, url) {
     return true
   }
   try {
-    if (req.method !== 'GET') throw new ApiError(405, 'Лише GET')
-    const { network } = await authenticateKey(req)
-    if (url.pathname === '/api/v1/catalog') return await sendJson(req, res, 200, await catalog(req, network)), true
+    const { key, network } = await authenticateKey(req)
+    if (req.method === 'POST' && url.pathname === '/api/v1/orders') return await sendJson(req, res, 200, await createOrder(req, network, key, await readJson(req))), true
+    if (req.method !== 'GET') throw new ApiError(405, 'Невідомий запит')
+    if (url.pathname === '/api/v1/catalog') return await sendJson(req, res, 200, await catalog(req, network, key)), true
     if (url.pathname === '/api/v1/changes') return await sendJson(req, res, 200, await changes(req, network, url)), true
+    if (url.pathname === '/api/v1/bonus') return await sendJson(req, res, 200, await bonusOf(network, key, url)), true
+    const m = url.pathname.match(/^\/api\/v1\/orders\/([\w-]{1,80})$/)
+    if (m) return await sendJson(req, res, 200, await orderStatus(network, key, m[1])), true
     throw new ApiError(404, 'Невідома адреса API')
   } catch (err) {
     const status = err instanceof ApiError ? err.status : 500
@@ -334,3 +398,150 @@ export async function handlePublicShop(req, res, url) {
     return true
   }
 }
+
+/* ---------- замовлення й бонуси (етап 3) ---------- */
+
+/** Тіло запиту сайту (JSON, до 64 КБ). */
+function readJson(req, limit = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0
+    const chunks = []
+    req.on('data', (chunk) => {
+      size += chunk.length
+      if (size > limit) {
+        reject(new ApiError(413, 'Забагато даних за раз'))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => {
+      try {
+        resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {})
+      } catch {
+        reject(new ApiError(400, 'Неправильний JSON'))
+      }
+    })
+    req.on('error', reject)
+  })
+}
+
+function requireOrders(key) {
+  if (!canOrder(key)) throw new ApiError(403, 'Ключ лише для каталогу — у програмі змініть права ключа на «Каталог, замовлення й бонуси»')
+}
+
+const clean = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
+
+/** Замовлення для сайту — без внутрішніх даних (хто приймав, id чека). */
+const orderOut = (o) => ({
+  id: o.id,
+  number: o.number,
+  externalId: o.externalId ?? null,
+  status: o.status,
+  statusText: ORDER_STATUSES[o.status] ?? o.status,
+  total: o.total,
+  payment: o.payment ?? null,
+  delivery: o.delivery || null,
+  lines: (o.lines ?? []).map((l) => ({ id: l.productId, name: l.name, qty: l.qty, price: l.price, currency: l.currency })),
+  createdAt: o.createdAt,
+  updatedAt: o.updatedAt,
+})
+
+/**
+ * POST /api/v1/orders { customer: { name, phone }, lines: [{ id, qty }], comment?, delivery?, useBonus?, externalId? }
+ * Ціни — з EBox (не з сайту): та сама ціна, що в каталозі. externalId (номер замовлення на сайті) — повтор запиту не задвоює.
+ */
+async function createOrder(req, network, key, body) {
+  requireOrders(key)
+  const name = clean(body?.customer?.name, 80)
+  const phone = orderPhone(body?.customer?.phone)
+  if (!name) throw new ApiError(400, 'Вкажіть ім’я покупця (customer.name)', { field: 'customer.name' })
+  if (!phone) throw new ApiError(400, 'Вкажіть український номер телефону (customer.phone)', { field: 'customer.phone' })
+  const externalId = body?.externalId == null ? null : clean(body.externalId, 80) || null
+  if (externalId) {
+    const dup = await pool.query(
+      "SELECT data FROM records WHERE collection = 'orders' AND scopes && $1 AND NOT deleted AND data->>'keyId' = $2 AND data->>'externalId' = $3 LIMIT 1",
+      [[`net:${network.id}`], key.id, externalId]
+    )
+    if (dup.rows[0]) return orderOut(dup.rows[0].data)
+  }
+  const wanted = new Map()
+  for (const l of Array.isArray(body?.lines) ? body.lines.slice(0, 200) : []) {
+    const id = String(l?.id ?? '')
+    const qty = Math.round(Number(l?.qty) * 1000) / 1000
+    if (!/^[\w:#.-]{1,200}$/.test(id) || !(qty > 0) || qty > 100000) continue
+    wanted.set(id, Math.round(((wanted.get(id) ?? 0) + qty) * 1000) / 1000)
+  }
+  if (!wanted.size) throw new ApiError(400, 'Немає товарів у замовленні (lines: [{ id, qty }])', { field: 'lines' })
+
+  const ctx = await context(req, network)
+  const { rows } = await pool.query("SELECT data FROM records WHERE collection = 'products' AND scopes && $1 AND NOT deleted AND id = ANY($2)", [
+    [`net:${network.id}`],
+    [...wanted.keys()],
+  ])
+  const allStock = await stockMap(network.id, rows.map((r) => r.data.id))
+  const lines = []
+  const missing = []
+  for (const [id, qty] of wanted) {
+    const p = rows.find((r) => r.data.id === id)?.data
+    const item = p && toItem({ ...ctx, shop: { ...ctx.shop, show: 'all' }, allowedGroups: null }, p, allStock)
+    if (!item) {
+      missing.push(id)
+      continue
+    }
+    lines.push({ productId: id, name: item.name, sku: item.sku, code: item.code, unit: item.unit, qty, price: item.price.amount, currency: item.price.currency })
+  }
+  if (!lines.length) throw new ApiError(400, 'Таких товарів немає в каталозі', { code: 'NOT_FOUND', missing })
+
+  const storeId = pickOrderStore(network, lines, (productId, sid) => allStock.get(`${productId}|${sid}`) ?? 0, ctx.shop.orderStore)
+  const last = await pool.query("SELECT max((data->>'number')::int) AS n FROM records WHERE collection = 'orders' AND scopes && $1", [[`net:${network.id}`]])
+  const now = new Date().toISOString()
+  const order = {
+    id: 'o' + randomBytes(10).toString('hex'),
+    networkId: network.id,
+    number: (Number(last.rows[0]?.n) || 0) + 1,
+    source: 'site',
+    keyId: key.id,
+    keyName: key.name,
+    externalId,
+    status: 'new',
+    customer: { phone, name },
+    comment: clean(body?.comment, 1000),
+    delivery: clean(typeof body?.delivery === 'object' && body.delivery ? Object.values(body.delivery).filter(Boolean).join(', ') : body?.delivery, 300),
+    useBonus: body?.useBonus === true,
+    // оплата: при отриманні (cod) | карткою онлайн (card) — що обрав покупець на сайті
+    payment: ['cod', 'card', 'prepaid'].includes(body?.payment) ? body.payment : null,
+    lines,
+    total: orderTotal(lines.filter((l) => l.currency === 'UAH')),
+    storeId,
+    history: [{ at: now, status: 'new', by: key.name ? `Сайт «${key.name}»` : 'Сайт' }],
+    createdAt: now,
+    updatedAt: now,
+  }
+  await writeServerRecords([{ collection: 'orders', id: order.id, data: order }], null)
+  return { ...orderOut(order), missing, bonus: { willAccrue: bonusFor(network.bonusProgram ?? {}, order.total) } }
+}
+
+/** GET /api/v1/orders/<id> — стан замовлення цього ж ключа / мережі. */
+async function orderStatus(network, key, id) {
+  requireOrders(key)
+  const { rows } = await pool.query("SELECT data FROM records WHERE collection = 'orders' AND id = $1 AND scopes && $2 AND NOT deleted", [id, [`net:${network.id}`]])
+  if (!rows[0]) throw new ApiError(404, 'Замовлення не знайдено')
+  return orderOut(rows[0].data)
+}
+
+/** GET /api/v1/bonus?phone= — бонуси покупця мережі (1 бонус = 1 ₴); покупця ще немає — 0. */
+async function bonusOf(network, key, url) {
+  requireOrders(key)
+  const program = bonusOut(network)
+  const phone = orderPhone(url.searchParams.get('phone'))
+  if (!phone) throw new ApiError(400, 'Вкажіть номер телефону (phone)', { field: 'phone' })
+  const { rows } = await pool.query("SELECT data FROM records WHERE collection = 'customers' AND scopes && $1 AND NOT deleted AND data->>'phone' = $2 LIMIT 1", [
+    [`net:${network.id}`],
+    phone,
+  ])
+  const c = rows[0]?.data
+  return { program, customer: Boolean(c), balance: Math.round((Number(c?.bonus) || 0) * 100) / 100 }
+}
+
+

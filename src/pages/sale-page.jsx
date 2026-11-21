@@ -62,6 +62,8 @@ import {
   toUah,
 } from '@/lib/currencies'
 import { bonusFor, bonusProgramOf } from '@/lib/bonuses'
+import { markOrderSold } from '@/lib/orders'
+import { useOrders } from '@/hooks/use-orders'
 import { EReceiptDialog } from '@/components/store/ereceipt-dialog'
 import { createCustomer, customerDiscountOf, findCustomer, phoneDigits } from '@/lib/customers'
 import { useCustomers } from '@/hooks/use-customers'
@@ -138,6 +140,8 @@ export function SalePage() {
   const { currentUser } = useAuth()
   // покупець у кошику: телефон (+38), для нового — ім’я (теж у кошику профілю)
   const customerDraft = cartState.customer
+  const orders = useOrders()
+  const cartOrder = cartState.orderId ? orders.find((o) => o.id === cartState.orderId) : null
   const setCustomerDraft = (next) => setCartCustomer(itemId, next)
 
   useEffect(() => {
@@ -345,6 +349,14 @@ export function SalePage() {
       onCustomerChange={(patch) => setCustomerDraft((current) => ({ ...current, ...patch }))}
       costOf={costUah}
       onPaid={(receipt, registrarId) => {
+        // кошик зібрано із замовлення з сайту — замовлення продане (з номером чека)
+        if (cartState.orderId) {
+          try {
+            markOrderSold(cartState.orderId, receipt, store.id)
+          } catch {
+            // немає правила — замовлення лишиться прийнятим, продаж уже проведено
+          }
+        }
         clearCart(store.id)
         const place = receiptPlace(network, store.id, registrarId)
         setLastSale({ receipt, place })
@@ -422,7 +434,8 @@ export function SalePage() {
         <SidePanel
           open={wide || cartOpen}
           onOpenChange={setCartOpen}
-          title="Кошик"
+          // кошик зібрано із замовлення з сайту — номер замовлення в назві (після оплати воно стане «Проданим»)
+          title={cartOrder ? `Кошик · замовлення № ${cartOrder.number}` : 'Кошик'}
           closable={false}
           // робочі столи: «Стіл 1 · 3» — скільки одиниць товару на столі; праворуч — «Очистити кошик» (стіл, що відкритий)
           subheader={

@@ -43,6 +43,7 @@ export const LOCATION_RULE_GROUPS = [
       // limit — під перемикачем поле «Максимум, %» (discountLimit точки; порожньо — без обмежень)
       { key: 'discount', label: 'Давати знижку', limit: true },
       { key: 'refund', label: 'Оформлювати повернення' },
+      { key: 'orders', label: 'Обробляти замовлення з сайту (приймати, продавати, скасовувати)' },
       { key: 'closeOthersShift', label: 'Закривати чужу зміну' },
     ],
   },

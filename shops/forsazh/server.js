@@ -10,8 +10,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
-import { cardsIn, catalog, getIndex, startCatalog } from './catalog.js'
-import { cartPage, homePage, layout, listPage, navTree, productPage, store } from './views.js'
+import { cardsIn, catalog, getIndex, sendOrder, startCatalog } from './catalog.js'
+import { cartPage, checkoutPage, homePage, layout, listPage, navTree, productPage, store } from './views.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(here, 'public')
@@ -41,9 +41,10 @@ function send(req, res, status, html, type = 'text/html; charset=utf-8', extra =
 
 const json = (req, res, status, data) => send(req, res, status, JSON.stringify(data), 'application/json; charset=utf-8')
 
-function page(req, res, status, { title, description, body, node = null, q = '' }) {
+/** Сторінка в каркасі; solo — без категорій ліворуч (кошик, оформлення — на всю ширину). */
+function page(req, res, status, { title, description, body, node = null, q = '', solo = false }) {
   const { root } = getIndex()
-  send(req, res, status, layout({ title, description, body, q, nav: navTree(root, node) }))
+  send(req, res, status, layout({ title, description, body, q, nav: solo ? '' : navTree(root, node) }))
 }
 
 function waiting(req, res) {
@@ -92,8 +93,23 @@ createServer(async (req, res) => {
       return createReadStream(file).pipe(res)
     }
     if (p === '/health') return json(req, res, 200, { ok: true, items: catalog().items.size, syncedAt: catalog().syncedAt, error: catalog().error })
-    if (p === '/robots.txt') return send(req, res, 200, 'User-agent: *\nAllow: /\nDisallow: /cart\n', 'text/plain')
+    if (p === '/robots.txt') return send(req, res, 200, 'User-agent: *\nAllow: /\nDisallow: /cart\nDisallow: /checkout\n', 'text/plain')
 
+    // підказки пошуку: /api/suggest?q= → до 6 товарів і 3 категорій, що підходять
+    if (p === '/api/suggest') {
+      const q = String(url.searchParams.get('q') ?? '').trim().slice(0, 100)
+      if (q.length < 2 || !catalog().items.size) return json(req, res, 200, { items: [], cats: [], total: 0 })
+      const idx = getIndex()
+      const found = cardsIn(null, { q })
+      const words = q.toLocaleLowerCase('uk').split(/\s+/).filter(Boolean)
+      const cats = [...idx.bySlug.values()]
+        .filter((n) => words.every((w) => n.name.toLocaleLowerCase('uk').includes(w)))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 3)
+        .map((n) => ({ slug: n.slug, name: n.name, path: n.parent?.path ? n.parent.path : '', count: n.count }))
+      const items = found.slice(0, 6).map((c) => ({ id: c.id, name: c.name, priceMin: c.priceMin, priceMax: c.priceMax, currency: c.currency, photo: c.photo, stock: c.stock, group: c.node?.name ?? '' }))
+      return json(req, res, 200, { items, cats, total: found.length })
+    }
     // товари для кошика: /api/items?ids=a,b
     if (p === '/api/items') {
       const ids = String(url.searchParams.get('ids') ?? '').split(',').filter(Boolean).slice(0, 100)
@@ -103,27 +119,56 @@ createServer(async (req, res) => {
     // замовлення: { name, phone, comment, lines: [{ id, qty }] }
     if (p === '/api/order' && req.method === 'POST') {
       const body = await readBody(req)
-      const name = String(body.name ?? '').trim().slice(0, 80)
+      const firstName = String(body.firstName ?? '').trim().slice(0, 40)
+      const lastName = String(body.lastName ?? '').trim().slice(0, 40)
+      const name = [firstName, lastName].filter(Boolean).join(' ') || String(body.name ?? '').trim().slice(0, 80)
       const phone = String(body.phone ?? '').replace(/[^\d+]/g, '').slice(0, 16)
-      if (!name || phone.replace(/\D/g, '').length < 9) return json(req, res, 400, { error: 'Вкажіть ім’я й телефон' })
+      const digits = phone.replace(/\D/g, '')
+      if (!name) return json(req, res, 400, { error: 'Вкажіть ім’я й прізвище', field: 'firstName' })
+      if (!/^(380|0)\d{9}$/.test(digits.startsWith('380') ? digits : digits.replace(/^8/, ''))) return json(req, res, 400, { error: 'Вкажіть номер телефону повністю: +380 XX XXX XX XX', field: 'phone' })
+      const deliveryType = body.deliveryType === 'pickup' ? 'pickup' : 'np'
+      const city = String(body.city ?? '').trim().slice(0, 60)
+      const branch = String(body.branch ?? '').trim().slice(0, 80)
+      if (deliveryType === 'np' && !city) return json(req, res, 400, { error: 'Вкажіть місто', field: 'city' })
+      if (deliveryType === 'np' && !branch) return json(req, res, 400, { error: 'Вкажіть відділення або поштомат', field: 'branch' })
       const lines = (Array.isArray(body.lines) ? body.lines : [])
         .slice(0, 100)
         .map((l) => ({ item: catalog().items.get(String(l.id)), qty: Math.min(9999, Math.max(1, Math.floor(Number(l.qty) || 1))) }))
         .filter((l) => l.item)
       if (!lines.length) return json(req, res, 400, { error: 'Кошик порожній' })
+      const delivery = deliveryType === 'pickup' ? 'Самовивіз з магазину' : `Нова пошта: ${city}, ${branch}`
+      const payment = 'cod'
+      const comment = String(body.comment ?? '').trim().slice(0, 500)
+      const useBonus = body.useBonus === true || body.useBonus === '1'
+      const localNo = nextOrderNumber()
+      // замовлення — у EBox (сторінка «Замовлення», резерв товару); не вийшло (ключ лише для каталогу, немає зв’язку) — лишаємо в себе
+      let ebox = null
+      let eboxError = null
+      try {
+        ebox = await sendOrder({ customer: { name, phone }, lines: lines.map(({ item, qty }) => ({ id: item.id, qty })), delivery, payment, comment, useBonus, externalId: `site-${localNo}` })
+      } catch (err) {
+        eboxError = err.message
+        console.error('order → EBox:', err.message)
+      }
       const order = {
-        number: nextOrderNumber(),
+        number: ebox?.number ?? localNo,
+        local: localNo,
+        ebox: ebox ? { id: ebox.id, number: ebox.number } : null,
+        eboxError,
         at: new Date().toISOString(),
         name,
         phone,
-        comment: String(body.comment ?? '').trim().slice(0, 500),
+        delivery,
+        payment,
+        comment,
+        useBonus,
         lines: lines.map(({ item, qty }) => ({ id: item.id, name: item.name, sku: item.sku, code: item.code, qty, price: item.price?.amount ?? null, currency: item.price?.currency ?? 'UAH' })),
       }
       order.total = order.lines.reduce((s, l) => s + (l.price ?? 0) * l.qty, 0)
       mkdirSync(DATA_DIR, { recursive: true })
       appendFileSync(path.join(DATA_DIR, 'shop-orders.jsonl'), JSON.stringify(order) + '\n')
-      console.log(`order #${order.number}: ${order.lines.length} поз., ${order.total} UAH`)
-      return json(req, res, 200, { number: order.number, phone: store.phone })
+      console.log(`order #${order.number}${ebox ? ' (EBox)' : ' (лише на сайті)'}: ${order.lines.length} поз., ${order.total} UAH`)
+      return json(req, res, 200, { number: order.number, phone: store.phone, bonus: ebox?.bonus?.willAccrue ?? 0, delivery, total: order.total })
     }
 
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(req, res, 405, 'Method not allowed', 'text/plain')
@@ -135,7 +180,8 @@ createServer(async (req, res) => {
       const inStock = idx.cards.filter((c) => c.stock > 0).slice(0, 24)
       return page(req, res, 200, { body: homePage({ root: idx.root, inStock }) })
     }
-    if (p === '/cart') return page(req, res, 200, { title: 'Кошик', body: cartPage() })
+    if (p === '/cart') return page(req, res, 200, { title: 'Кошик', solo: true, body: cartPage({ bonus: catalog().settings?.bonus }) })
+    if (p === '/checkout') return page(req, res, 200, { title: 'Оформлення замовлення', solo: true, body: checkoutPage({ bonus: catalog().settings?.bonus }) })
     if (p === '/search') {
       const q = String(url.searchParams.get('q') ?? '').trim().slice(0, 100)
       const cards = q ? cardsIn(null, { q }) : []

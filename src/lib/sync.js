@@ -28,6 +28,7 @@ const COLLECTIONS = [
   { name: 'customers', key: 'ebox.mock.customers', shape: 'list' },
   { name: 'carts', key: 'ebox.mock.carts', shape: 'map' },
   { name: 'reports', key: 'ebox.mock.reports', shape: 'list' },
+  { name: 'orders', key: 'ebox.mock.orders', shape: 'list' },
 ]
 const BY_KEY = new Map(COLLECTIONS.map((c) => [c.key, c]))
 const BY_NAME = new Map(COLLECTIONS.map((c) => [c.name, c]))

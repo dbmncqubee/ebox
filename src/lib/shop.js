@@ -28,6 +28,11 @@ export function createShopKey(networkId, name, rights) {
   return apiFetch('/api/shop/keys', { token: token(), body: { networkId, name, rights } })
 }
 
+/** Змінити права ключа ('catalog' | 'catalog+orders') → { item }. */
+export function setShopKeyRights(networkId, id, rights) {
+  return apiFetch('/api/shop/keys/rights', { token: token(), body: { networkId, id, rights } })
+}
+
 export function revokeShopKey(networkId, id) {
   return apiFetch('/api/shop/keys/revoke', { token: token(), body: { networkId, id } })
 }

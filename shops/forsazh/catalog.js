@@ -24,6 +24,19 @@ async function api(route) {
   return json
 }
 
+/** Замовлення в EBox (POST /orders; ключ «Каталог, замовлення й бонуси»). → відповідь EBox або помилка зі status. */
+export async function sendOrder(body) {
+  const res = await fetch(API + '/orders', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(20000),
+  })
+  const json = await res.json().catch(() => null)
+  if (!res.ok) throw Object.assign(new Error(json?.error || `HTTP ${res.status}`), { status: res.status })
+  return json
+}
+
 function save() {
   try {
     mkdirSync(DATA_DIR, { recursive: true })

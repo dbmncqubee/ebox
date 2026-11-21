@@ -11,6 +11,7 @@
  * ключ столу 1 — userId:storeId (той самий, що був до столів), столів 2 і 3 — userId:storeId#2 / #3.
  * lines — [{ productId, quantity, discount? }], customer — { phone, firstName, lastName } (покупець у кошику);
  * discount — знижка на весь чек { type: 'percent' | 'amount', value } (у позиції — своя, у тому ж вигляді; lib/discounts).
+ * orderId — кошик зібрано із замовлення з сайту (lib/orders.js): після оплати замовлення стає «Проданим».
  * Інші вкладки / вікна бачать зміни одразу (подія storage), як і справжній сервер із підпискою.
  */
 import { getCurrentUser } from '@/lib/auth'
@@ -19,7 +20,7 @@ const KEY = 'ebox.mock.carts'
 const DESK_KEY = 'ebox.cartDesk'
 export const DESKS = [1, 2, 3]
 const EMPTY_CUSTOMER = { phone: '', firstName: '', lastName: '' }
-const EMPTY = Object.freeze({ lines: [], customer: EMPTY_CUSTOMER, discount: null })
+const EMPTY = Object.freeze({ lines: [], customer: EMPTY_CUSTOMER, discount: null, orderId: null })
 
 const listeners = new Set()
 const notify = () => listeners.forEach((listener) => listener())
@@ -113,7 +114,7 @@ export function getCartSnapshot(storeId, desk) {
   const hit = cache.get(key)
   if (hit && hit.raw === raw) return hit.value
   const saved = readAll()[key]
-  const value = saved ? { lines: saved.lines ?? [], customer: { ...EMPTY_CUSTOMER, ...saved.customer }, discount: saved.discount ?? null } : EMPTY
+  const value = saved ? { lines: saved.lines ?? [], customer: { ...EMPTY_CUSTOMER, ...saved.customer }, discount: saved.discount ?? null, orderId: saved.orderId ?? null } : EMPTY
   cache.set(key, { raw, value })
   return value
 }
@@ -124,8 +125,11 @@ function update(storeId, change, desk = getActiveDesk(storeId)) {
   const all = readAll()
   const current = getCartSnapshot(storeId, desk)
   const next = { ...current, ...change(current), updatedAt: new Date().toISOString() }
-  // порожній кошик — без знижки на чек
-  if (next.lines.length === 0) next.discount = null
+  // порожній кошик — без знижки на чек і без замовлення
+  if (next.lines.length === 0) {
+    next.discount = null
+    next.orderId = null
+  }
   if (next.lines.length === 0 && !next.customer.phone) delete all[key]
   else all[key] = next
   writeAll(all)
@@ -152,7 +156,19 @@ export function setCartDiscount(storeId, discount) {
 
 /** Очистити кошик столу (за замовчуванням — вибраного), покупця й знижку — після оплати або «Очистити». */
 export function clearCart(storeId, desk) {
-  update(storeId, () => ({ lines: [], customer: EMPTY_CUSTOMER, discount: null }), desk)
+  update(storeId, () => ({ lines: [], customer: EMPTY_CUSTOMER, discount: null, orderId: null }), desk)
+}
+
+/**
+ * Покласти замовлення з сайту в кошик магазину: на вільний стіл (порожній), інакше — вибраний стіл не чіпаємо й
+ * повертаємо null. → номер столу, який тепер вибрано.
+ */
+export function loadOrderToCart(storeId, { lines, customer, orderId }) {
+  const desk = [getActiveDesk(storeId), ...DESKS].find((d) => getCartSnapshot(storeId, d).lines.length === 0)
+  if (!desk) return null
+  update(storeId, () => ({ lines, customer: { ...EMPTY_CUSTOMER, ...customer }, discount: null, orderId }), desk)
+  setActiveDesk(storeId, desk)
+  return desk
 }
 
 let deskCache = { key: null, value: null }

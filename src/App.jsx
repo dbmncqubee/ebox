@@ -18,6 +18,7 @@ const PAGE_LOADERS = {
   ArchivePage: () => import('@/pages/archive-page'),
   JournalPage: () => import('@/pages/journal-page'),
   CustomersPage: () => import('@/pages/customers-page'),
+  OrdersPage: () => import('@/pages/orders-page'),
   NetworkPage: () => import('@/pages/network-page'),
   StoreHomePage: () => import('@/pages/store-home-page'),
   StorePage: () => import('@/pages/store-page'),
@@ -34,6 +35,7 @@ const page = (name) => lazy(() => PAGE_LOADERS[name]().then((m) => ({ default: m
 const ArchivePage = page('ArchivePage')
 const JournalPage = page('JournalPage')
 const CustomersPage = page('CustomersPage')
+const OrdersPage = page('OrdersPage')
 const NetworkPage = page('NetworkPage')
 const StoreHomePage = page('StoreHomePage')
 const StorePage = page('StorePage')
@@ -84,6 +86,7 @@ export default function App() {
           <Route path="/networks/:networkId" element={<NetworkPage />} />
           {/* «Покупці» — свої в кожної мережі чи окремого магазину */}
           <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
+          <Route path="/networks/:networkId/orders" element={<OrdersPage />} />
           {/* «Товари» мережі — товар один на мережу; залишок у вибраній точці (рішення власника 2026-11-20) */}
           <Route path="/networks/:networkId/products" element={<NetworkProductsPage />} />
           <Route path="/networks/:networkId/reports" element={<Navigate to="/" replace />} />

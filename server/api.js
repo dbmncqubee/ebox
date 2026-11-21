@@ -169,6 +169,7 @@ export async function handleApi(req, res, url) {
     if (route === 'GET /api/shop/keys') return send(res, 200, await shop.listKeys(who, url)), true
     if (route === 'POST /api/shop/keys') return send(res, 200, await shop.createKey(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/shop/keys/revoke') return send(res, 200, await shop.revokeKey(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'POST /api/shop/keys/rights') return send(res, 200, await shop.setKeyRights(who, await readBody(req, SMALL_BODY))), true
     if (route === 'GET /api/sync') return send(res, 200, await sync.pull(who, url)), true
     if (route === 'POST /api/sync/push') return send(res, 200, await sync.push(who, await readBody(req))), true
     // ключ КЕП акаунта (зашифрований на сервері; файл і пароль — лише власнику)

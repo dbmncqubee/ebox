@@ -13,7 +13,7 @@ import { nextSeq, pool, ssl } from './db.js'
 import { createJournal } from './journal.js'
 import { droppedPhotos, markUnused, markUsed, photoIds } from './photos.js'
 
-const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'reports'])
+const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'reports', 'orders'])
 export const COLLECTIONS = new Set(['networks', 'carts', ...NET_COLLECTIONS])
 // до 2000 змін за запит: перша синхронізація тисяч товарів — 2–3 запити, а не десяток (кожен запит — ще й дорога до сервера)
 const PAGE = 2000
