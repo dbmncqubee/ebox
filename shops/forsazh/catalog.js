@@ -76,9 +76,14 @@ async function full() {
   console.log(`catalog: ${state.items.size} товарів, cursor ${state.cursor}`)
 }
 
+// після запуску — один раз увесь каталог: оновлені налаштування (бонуси, точка залишків, новий ключ); до того сторінки — з копії на диску
+let fresh = false
 async function tick() {
   try {
-    if (!state.cursor) await full()
+    if (!state.cursor || !fresh) {
+      await full()
+      fresh = true
+    }
     else {
       const ch = await api(`/changes?since=${state.cursor}`)
       if (ch.resync) await full()
