@@ -8,6 +8,8 @@ electron
 build
 .backup
 ux-plan
+# інтернет-магазини власника (окремі проєкти Railway, напр. shops/forsazh)
+shops
 # установник НЕ викладаємо з сайтом (110+ МБ — завантаження на Railway зривалося): він у базі,
 # завантажує окремо `npm run upload:desktop` (scripts/upload-desktop.cjs, server/desktop.js)
 updates/*.exe
