@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, BadgePercent, Building2, CircleDollarSign, Coins, Gift, Loader2, Printer, Receipt, Settings2, Store, Users, Warehouse } from 'lucide-react'
+import { AlertCircle, BadgePercent, Building2, CircleDollarSign, Coins, Gift, Globe, Loader2, Printer, Receipt, Settings2, Store, Users, Warehouse } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,7 @@ import { NetworkBonusTab } from '@/components/networks/network-bonus-tab'
 import { NetworkDiscountsTab } from '@/components/networks/network-groups-tab'
 import { NetworkMembersTab } from '@/components/networks/network-members-tab'
 import { NetworkPrintTab } from '@/components/networks/network-print-tab'
+import { NetworkShopTab } from '@/components/networks/network-shop-tab'
 import {
   can,
   canNetwork,
@@ -128,6 +129,7 @@ function NetworkSettings({ network, onClose, tab }) {
         tabs.groups && { ...tabs.groups, group: 'Продажі' },
         tabs.bonuses && { ...tabs.bonuses, group: 'Продажі' },
         tabs.print && { ...tabs.print, group: 'Продажі' },
+        tabs.shop && { ...tabs.shop, group: 'Продажі' },
         ...points,
       ].filter(Boolean)}
     />
@@ -197,6 +199,14 @@ function networkTabs(network) {
       keywords: ['етикетка', 'шаблон', 'конструктор', 'штрихкод', 'цінник', 'шрифт'],
       icon: Printer,
       content: <NetworkPrintTab network={network} />,
+    },
+    // сайт власника бачить товари за ключем API (server/shop.js, рішення власника 2026-11-21)
+    shop: canNetwork(network, 'shop') && {
+      value: 'shop',
+      label: 'Інтернет-магазин',
+      keywords: ['сайт', 'API', 'ключ', 'інтернет', 'онлайн', 'магазин', 'Prom', 'Rozetka', 'вивантаження', 'залишки на сайті'],
+      icon: Globe,
+      content: <NetworkShopTab network={network} />,
     },
   }
 }
@@ -275,10 +285,12 @@ function SoloSettings({ network, kind, item, onClose, tab }) {
               tabs.groups && { ...tabs.groups, group: 'Продажі' },
               tabs.bonuses && { ...tabs.bonuses, group: 'Продажі' },
               tabs.print && { ...tabs.print, group: 'Продажі' },
+              tabs.shop && { ...tabs.shop, group: 'Продажі' },
             ]
           : [
               tabs.currencies && { ...tabs.currencies, group: 'Товари' },
               tabs.print && { ...tabs.print, group: 'Товари' },
+              tabs.shop && { ...tabs.shop, group: 'Товари' },
             ]),
       ].filter(Boolean)}
     />

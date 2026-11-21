@@ -18,6 +18,7 @@ import { prroIncome } from './prro-income.js'
 import { listJournal, unreadJournal } from './journal.js'
 import { publicReceiptById } from './ereceipt.js'
 import { fetchPhoto, readRaw, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
+import * as shop from './shop.js'
 
 const MAX_BODY = 30 * 1024 * 1024 // старі фото товарів у записах (data-URL), поки пристрої не перевели їх у файли
 const SMALL_BODY = 256 * 1024 // запити без входу: реєстрація, вхід, запрошення, звіти про помилки
@@ -82,6 +83,12 @@ function send(res, status, body) {
 /** Обробити /api/*; true — оброблено. */
 export async function handleApi(req, res, url) {
   if (!url.pathname.startsWith('/api/')) return false
+  // публічне API інтернет-магазину — за ключем мережі, свій CORS (server/shop.js)
+  if (url.pathname.startsWith('/api/v1/')) {
+    if (!ready) return send(res, 503, { error: 'Сервер даних ще не підключено' }), true
+    await ready
+    return shop.handlePublicShop(req, res, url)
+  }
   if (req.method === 'OPTIONS') {
     res.writeHead(204, CORS)
     res.end()
@@ -158,6 +165,10 @@ export async function handleApi(req, res, url) {
     // журнал дій мережі (server/journal.js)
     if (route === 'GET /api/journal') return send(res, 200, await listJournal(who, url)), true
     if (route === 'GET /api/journal/unread') return send(res, 200, await unreadJournal(who, url)), true
+    // ключі API інтернет-магазину (server/shop.js)
+    if (route === 'GET /api/shop/keys') return send(res, 200, await shop.listKeys(who, url)), true
+    if (route === 'POST /api/shop/keys') return send(res, 200, await shop.createKey(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'POST /api/shop/keys/revoke') return send(res, 200, await shop.revokeKey(who, await readBody(req, SMALL_BODY))), true
     if (route === 'GET /api/sync') return send(res, 200, await sync.pull(who, url)), true
     if (route === 'POST /api/sync/push') return send(res, 200, await sync.push(who, await readBody(req))), true
     // ключ КЕП акаунта (зашифрований на сервері; файл і пароль — лише власнику)

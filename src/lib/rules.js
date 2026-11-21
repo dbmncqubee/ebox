@@ -129,6 +129,7 @@ export const NETWORK_RULES = [
   { key: 'print', label: 'Шаблони етикеток і чеків' },
   { key: 'productGroups', label: 'Групи товарів і знижки' },
   { key: 'journal', label: 'Бачити журнал дій' },
+  { key: 'shop', label: 'Інтернет-магазин: ключі API й що бачить сайт' },
 ]
 
 /** Групи правил для точки цього виду. */

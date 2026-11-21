@@ -22,7 +22,8 @@
     "test": "node scripts/release-check.mjs",
     "test:quick": "node scripts/release-check.mjs --quick",
     "test:security": "node scripts/security-selftest-local.mjs",
-    "test:desktop": "node scripts/desktop-selftest-local.mjs"
+    "test:desktop": "node scripts/desktop-selftest-local.mjs",
+    "test:shop": "node scripts/shop-selftest-local.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.0",

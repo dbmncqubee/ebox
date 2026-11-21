@@ -99,7 +99,7 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
  */
 export function SwitchRow({ id, label, description, checked, onChange, disabled, icon, iconTone, children }) {
   return (
-    <div className="flex flex-col gap-2 px-4 py-3">
+    <div className="flex flex-col gap-2 px-5 py-3">
       <div className="flex items-center gap-4">
         {icon && <IconBox icon={icon} tone={iconTone} />}
         <span className="flex min-w-0 flex-1 flex-col gap-1">

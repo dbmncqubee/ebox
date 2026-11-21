@@ -214,6 +214,21 @@ CREATE TABLE IF NOT EXISTS desktop_chunks (
   data bytea NOT NULL,
   PRIMARY KEY (file, n)
 );
+
+-- ключі API інтернет-магазину (server/shop.js): лише sha256 ключа, повний ключ показується один раз
+CREATE TABLE IF NOT EXISTS shop_keys (
+  id           text PRIMARY KEY,
+  network_id   text NOT NULL,
+  name         text NOT NULL,
+  rights       text NOT NULL DEFAULT 'catalog',
+  key_hash     text NOT NULL UNIQUE,
+  hint         text NOT NULL,
+  created_by   text,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  last_used_at timestamptz,
+  revoked_at   timestamptz
+);
+CREATE INDEX IF NOT EXISTS shop_keys_network ON shop_keys(network_id);
 `
 
 export async function migrate() {
