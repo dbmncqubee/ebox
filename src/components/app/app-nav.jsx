@@ -911,7 +911,7 @@ export function MobileTopBar() {
 }
 
 /** Рядок шторки 44px: значок → назва й підпис → лічильник → галочка (поточне) → шестерня налаштувань. */
-const PHONE_ROW = 'flex h-11 w-full min-w-0 items-center gap-3 rounded-[18px] px-3 text-left text-sm outline-hidden transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0'
+const PHONE_ROW = 'flex h-11 w-full min-w-0 items-center gap-3 rounded-[20px] px-3 text-left text-sm outline-hidden transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0'
 const PHONE_LIST = 'flex flex-col rounded-[24px] bg-card p-1 text-card-foreground shadow-sm ring-1 ring-foreground/5 dark:ring-foreground/10'
 const PHONE_LABEL = 'px-3 text-xs font-medium text-muted-foreground'
 
