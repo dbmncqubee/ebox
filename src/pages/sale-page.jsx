@@ -748,7 +748,7 @@ function SaleTiles({ products, total, store, priceUah, inCart, onAdd, onPick, ca
               disabled={full}
               aria-label={`Додати «${product.name}» у кошик`}
               onClick={() => onAdd(product.id)}
-              className="group surface flex min-h-18 w-full items-center gap-2 rounded-[24px] px-4 py-3 text-left outline-none transition-[filter] focus-visible:ring-2 focus-visible:ring-ring active:brightness-110 disabled:active:brightness-100"
+              className="group surface flex min-h-18 w-full items-center gap-2 rounded-[24px] px-5 py-3 text-left outline-none transition-[filter] focus-visible:ring-2 focus-visible:ring-ring active:brightness-110 disabled:active:brightness-100"
             >
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className={cn('truncate text-base font-medium', here === 0 && 'text-muted-foreground')}>{product.name}</span>
@@ -853,7 +853,7 @@ function VariantGroupTile({ group, store, priceUah, inCart, canAdd, onPick }) {
         aria-haspopup="dialog"
         aria-label={`«${group.base}» — вибрати варіант`}
         onClick={() => onPick(group.groupId)}
-        className="group surface flex min-h-18 w-full items-center gap-2 rounded-[24px] px-4 py-3 text-left outline-none transition-[filter] focus-visible:ring-2 focus-visible:ring-ring active:brightness-110"
+        className="group surface flex min-h-18 w-full items-center gap-2 rounded-[24px] px-5 py-3 text-left outline-none transition-[filter] focus-visible:ring-2 focus-visible:ring-ring active:brightness-110"
       >
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className={cn('truncate text-base font-medium', here === 0 && 'text-muted-foreground')}>{group.base}</span>
@@ -1049,7 +1049,7 @@ function CartLines({ lines, currencies, storeId, onQuantity, canRemove = true, c
     <ul className="flex flex-col gap-2" aria-label="Товари в кошику">
       {items.map((item) =>
         item.groupId ? (
-          <li key={`g-${item.groupId}`} className="surface flex flex-col gap-2 rounded-[24px] px-4 py-3">
+          <li key={`g-${item.groupId}`} className="surface flex flex-col gap-2 rounded-[24px] px-5 py-3">
             <span className="px-1 text-sm font-semibold break-words">{item.base}</span>
             <ul className="flex flex-col gap-2" aria-label={`Варіанти «${item.base}»`}>
               {item.lines.map((line) => (
@@ -1060,7 +1060,7 @@ function CartLines({ lines, currencies, storeId, onQuantity, canRemove = true, c
             </ul>
           </li>
         ) : (
-          <li key={item.product.id} className="surface flex flex-col gap-2 rounded-[24px] px-4 py-3">
+          <li key={item.product.id} className="surface flex flex-col gap-2 rounded-[24px] px-5 py-3">
             {lineBody(item, item.product.name)}
           </li>
         )

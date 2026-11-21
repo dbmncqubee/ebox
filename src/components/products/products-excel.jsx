@@ -436,7 +436,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   }
 
   const Stat = ({ label, value, tone }) => (
-    <div className="surface flex min-w-32 flex-col gap-1 rounded-[24px] px-4 py-3">
+    <div className="surface flex min-w-32 flex-col gap-1 rounded-[24px] px-5 py-4">
       <span className="text-xs text-muted-foreground">{label}</span>
       <span className={cn('text-base font-semibold tabular-nums', tone === 'bad' && value > 0 && 'text-destructive', tone === 'good' && value > 0 && 'text-primary')}>{value}</span>
     </div>

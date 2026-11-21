@@ -318,11 +318,11 @@ function CustomerDetails({ customer, networks }) {
   return (
     <>
       <div className="grid grid-cols-2 gap-2">
-        <div className="surface flex flex-col gap-1 rounded-[24px] px-4 py-3">
+        <div className="surface flex flex-col gap-1 rounded-[24px] px-5 py-4">
           <span className="text-xs text-muted-foreground">Бонуси</span>
           <span className="text-2xl font-semibold tabular-nums">{formatBonus(customer.bonus)}</span>
         </div>
-        <div className="surface flex flex-col gap-1 rounded-[24px] px-4 py-3">
+        <div className="surface flex flex-col gap-1 rounded-[24px] px-5 py-4">
           <span className="text-xs text-muted-foreground">Покупок</span>
           <span className="text-2xl font-semibold tabular-nums">{stats.count}</span>
         </div>

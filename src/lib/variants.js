@@ -6,7 +6,10 @@
  */
 
 /** «Чорний · M» — значення ознак варіанту (без назви товару). */
-export const optionLabel = (product) => (product?.variant?.options ?? []).map((o) => o.value).join(' · ')
+/** Значення ознак варіанту — завжди масив (зіпсований запис не валить сторінку). */
+export const optionsOf = (product) => (Array.isArray(product?.variant?.options) ? product.variant.options : [])
+
+export const optionLabel = (product) => optionsOf(product).map((o) => o.value).join(' · ')
 
 /**
  * Групи варіантів серед товарів: Map groupId → { groupId, base, attributes: [{ name, values }], variants }.
@@ -22,12 +25,12 @@ export function variantGroups(products) {
     if (!g) groups.set(v.groupId, (g = { groupId: v.groupId, base: v.base || p.name, attributes: [], variants: [] }))
     g.variants.push(p)
     // збережений порядок ознак і значень (як задали у вікні товару) — першим
-    for (const a of v.attributes ?? []) {
+    for (const a of Array.isArray(v.attributes) ? v.attributes : []) {
       let x = g.attributes.find((y) => y.name === a.name)
       if (!x) g.attributes.push((x = { name: a.name, values: [] }))
-      for (const value of a.values) if (!x.values.includes(value)) x.values.push(value)
+      for (const value of Array.isArray(a.values) ? a.values : []) if (!x.values.includes(value)) x.values.push(value)
     }
-    for (const o of v.options ?? []) {
+    for (const o of optionsOf(p)) {
       let a = g.attributes.find((x) => x.name === o.name)
       if (!a) g.attributes.push((a = { name: o.name, values: [] }))
       if (!a.values.includes(o.value)) a.values.push(o.value)
@@ -36,7 +39,7 @@ export function variantGroups(products) {
   for (const g of groups.values()) {
     const rank = (p) =>
       g.attributes.map((a) => {
-        const value = p.variant.options.find((o) => o.name === a.name)?.value
+        const value = optionsOf(p).find((o) => o.name === a.name)?.value
         return a.values.indexOf(value)
       })
     g.variants.sort((x, y) => {
@@ -81,7 +84,7 @@ export function collapseVariants(list, groups, { single = false } = {}) {
 
 /** Варіант групи з такими значеннями ознак ({ Колір: 'Чорний', Розмір: 'M' }) або undefined. */
 export function findVariant(group, picked) {
-  return group.variants.find((p) => p.variant.options.every((o) => picked[o.name] === o.value))
+  return group.variants.find((p) => optionsOf(p).every((o) => picked[o.name] === o.value))
 }
 
 /** Найменше й найбільше значення: «450–490» або одне число. */

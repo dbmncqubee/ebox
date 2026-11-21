@@ -14,7 +14,7 @@ export function EmptyState({ icon: Icon, title, plain = false, className, childr
     <div
       className={cn(
         'flex flex-col items-center gap-2 text-center whitespace-normal',
-        plain ? 'py-8' : 'surface rounded-[24px] px-4 py-8',
+        plain ? 'py-8' : 'surface rounded-[24px] px-5 py-8',
         className
       )}
     >

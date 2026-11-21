@@ -109,7 +109,7 @@ export function AddPersonTile({ onClick, className = 'w-32' }) {
       type="button"
       onClick={onClick}
       className={cn(
-        'surface flex flex-col items-center gap-2 rounded-[24px] p-3 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        'surface flex flex-col items-center gap-2 rounded-[24px] p-5 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50',
         className
       )}
     >
@@ -252,7 +252,7 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
               aria-checked={on}
               onClick={() => choose(a.id)}
               className={cn(
-                'surface flex min-w-0 flex-col items-center gap-2 rounded-[24px] p-3 outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                'surface flex min-w-0 flex-col items-center gap-2 rounded-[24px] p-5 outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
                 tileClassName,
                 on && 'bg-accent ring-2 ring-primary focus-visible:ring-primary'
               )}

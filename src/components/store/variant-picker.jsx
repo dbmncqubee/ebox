@@ -7,7 +7,7 @@ import { QuantityStepper } from '@/components/quantity-stepper'
 import { PILL_OFF, PILL_ON } from '@/components/pill'
 import { formatUah } from '@/lib/currencies'
 import { stockAt, UNITS } from '@/lib/products'
-import { findVariant, optionLabel } from '@/lib/variants'
+import { findVariant, optionLabel, optionsOf } from '@/lib/variants'
 import { cn } from '@/lib/utils'
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
@@ -15,7 +15,7 @@ const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 /** Перший варіант, який ще можна додати (є залишок понад кошик), — вибраний одразу. */
 function firstPick(group, storeId, inCart) {
   const ok = group.variants.find((p) => stockAt(p, storeId) - inCart(p.id) > 0) ?? group.variants[0]
-  return Object.fromEntries((ok?.variant.options ?? []).map((o) => [o.name, o.value]))
+  return Object.fromEntries(optionsOf(ok).map((o) => [o.name, o.value]))
 }
 
 /**
@@ -48,8 +48,8 @@ export function VariantPicker({ group, open, onOpenChange, storeId, priceUah, in
   const photo = photoOf(variant)
   /** Фото значення ознаки (колір): з варіанту з цим значенням, з урахуванням решти вибраного. */
   const photoFor = (name, value) => {
-    const list = group.variants.filter((p) => p.variant.options.some((o) => o.name === name && o.value === value))
-    const best = list.find((p) => p.variant.options.every((o) => o.name === name || picked[o.name] === o.value)) ?? list[0]
+    const list = group.variants.filter((p) => optionsOf(p).some((o) => o.name === name && o.value === value))
+    const best = list.find((p) => optionsOf(p).every((o) => o.name === name || picked[o.name] === o.value)) ?? list[0]
     return photoOf(best) ?? photoOf(list.find((p) => p.photos?.length))
   }
   // фото — на кнопках тієї ознаки, де фото у значень різні (колір), а не на кожній (розміри одного кольору — те саме фото)
@@ -57,13 +57,13 @@ export function VariantPicker({ group, open, onOpenChange, storeId, priceUah, in
   const uah = variant ? priceUah(variant) : null
 
   /** Варіанти з цим значенням ознаки, якщо решту вибраного не змінювати. */
-  const withValue = (name, value) => group.variants.filter((p) => p.variant.options.every((o) => (o.name === name ? o.value === value : !picked[o.name] || picked[o.name] === o.value)))
+  const withValue = (name, value) => group.variants.filter((p) => optionsOf(p).every((o) => (o.name === name ? o.value === value : !picked[o.name] || picked[o.name] === o.value)))
   const choose = (name, value) => {
     const next = { ...picked, [name]: value }
     // такого поєднання немає — решту ознак підібрати з першого варіанту з цим значенням
     if (!findVariant(group, next)) {
-      const fallback = group.variants.find((p) => p.variant.options.some((o) => o.name === name && o.value === value))
-      if (fallback) Object.assign(next, Object.fromEntries(fallback.variant.options.map((o) => [o.name, o.value])))
+      const fallback = group.variants.find((p) => optionsOf(p).some((o) => o.name === name && o.value === value))
+      if (fallback) Object.assign(next, Object.fromEntries(optionsOf(fallback).map((o) => [o.name, o.value])))
     }
     setPicked(next)
     setQty(1)
@@ -88,7 +88,7 @@ export function VariantPicker({ group, open, onOpenChange, storeId, priceUah, in
               <div className={cn('grid gap-2', a.name === photoAttr ? 'grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))]')}>
                 {a.values.map((value) => {
                   const list = withValue(a.name, value)
-                  const exists = group.variants.some((p) => p.variant.options.some((o) => o.name === a.name && o.value === value))
+                  const exists = group.variants.some((p) => optionsOf(p).some((o) => o.name === a.name && o.value === value))
                   const here = list.reduce((acc, p) => acc + left(p), 0)
                   const on = picked[a.name] === value
                   const valuePhoto = a.name === photoAttr ? photoFor(a.name, value) : null

@@ -27,7 +27,7 @@ import { parseVat, vatKey } from '@/lib/vat'
 import { ensureGroupPath, groupPath, groupsOf } from '@/lib/discounts'
 import { MAX_PRODUCT_PHOTOS } from '@/lib/products'
 import { photoBlob } from '@/lib/photos'
-import { variantGroups } from '@/lib/variants'
+import { variantGroups, optionsOf } from '@/lib/variants'
 import { variantName } from '@/lib/products'
 import { makeZip, readZip } from '@/lib/zip'
 
@@ -147,7 +147,7 @@ export async function exportProductsXlsx({ network, store, products: list, showP
       case 'variantBase':
         return p.variant?.base ?? ''
       default:
-        if (key.startsWith('attr:')) return p.variant?.options.find((o) => o.name === key.slice(5))?.value ?? ''
+        if (key.startsWith('attr:')) return optionsOf(p).find((o) => o.name === key.slice(5))?.value ?? ''
         return p[key] ?? ''
     }
   }

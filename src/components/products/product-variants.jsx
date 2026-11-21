@@ -1,5 +1,6 @@
 import { Fragment, useId, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronRight, ImagePlus, Minus, Pencil, Plus, Trash2, WandSparkles, X } from 'lucide-react'
+import { optionsOf } from '@/lib/variants'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -106,7 +107,7 @@ export function variantsOf(product, products, storeId, currencies = []) {
   const attributes = (product.variant.attributes ?? []).map((a) => ({ name: a.name, values: [...a.values] }))
   const rows = {}
   for (const p of siblings) {
-    for (const o of p.variant.options) {
+    for (const o of optionsOf(p)) {
       let a = attributes.find((x) => x.name === o.name)
       if (!a) attributes.push((a = { name: o.name, values: [] }))
       if (!a.values.includes(o.value)) a.values.push(o.value)
@@ -115,7 +116,7 @@ export function variantsOf(product, products, storeId, currencies = []) {
     // ціна як «за замовчуванням» — порожня клітинка: іде за полем «Ціни за замовчуванням»
     if ((Number(p.salePrice) || 0) === defaults.salePrice && (p.saleCurrency || BASE_CURRENCY) === defaults.saleCurrency) Object.assign(row, { price: '', saleCurrency: '' })
     if ((Number(p.purchasePrice) || 0) === defaults.purchasePrice && (p.purchaseCurrency || BASE_CURRENCY) === defaults.purchaseCurrency) Object.assign(row, { purchase: '', purchaseCurrency: '' })
-    rows[keyOf(p.variant.options)] = row
+    rows[keyOf(optionsOf(p))] = row
   }
   // поєднання, яких у товару немає (прибрали або видалили раніше), — «не створювати», а не знову як нові
   for (const options of combos(attributes)) {

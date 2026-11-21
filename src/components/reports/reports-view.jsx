@@ -1232,7 +1232,7 @@ function DeclarationYears({ year: selectedYear, reports, periods, onSelect }) {
 /** Плитка показника: назва → сума (24px) → примітка; край → вміст 16px, між рядками 6px. */
 function StatTile({ title, value, note, delta }) {
   return (
-    <div className="flex flex-col gap-1 surface rounded-[24px] px-4 py-3">
+    <div className="flex flex-col gap-1 surface rounded-[24px] px-5 py-4">
       <span className="text-sm text-muted-foreground">{title}</span>
       <span className="flex flex-wrap items-baseline gap-2">
         <span className="text-2xl font-semibold tabular-nums">{value}</span>

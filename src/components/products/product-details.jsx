@@ -111,13 +111,13 @@ export function ProductDetails({ network, store, product, showPurchase = true })
       )}
 
       {/* Ціна продажу і кількість тут — дві плашки, через 8px */}
-      <div className="grid grid-cols-2 gap-2">
-        <div className="surface flex flex-col gap-1 rounded-[24px] px-4 py-3">
-          <span className="text-xs text-muted-foreground">Ціна продажу</span>
+      <div className="surface grid grid-cols-2 gap-5 rounded-[24px] p-5">
+        <div className="flex min-w-0 flex-col gap-2">
+          <span className="text-sm text-muted-foreground">Ціна продажу</span>
           <Price value={product.salePrice} code={product.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} big />
         </div>
-        <div className="surface flex flex-col gap-1 rounded-[24px] px-4 py-3">
-          <span className="text-xs text-muted-foreground">Тут</span>
+        <div className="flex min-w-0 flex-col gap-2">
+          <span className="text-sm text-muted-foreground">Тут</span>
           <span className="text-lg leading-tight font-semibold tabular-nums">
             {amount.format(stockAt(product, store.id))} {unit}
           </span>
@@ -125,7 +125,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
       </div>
 
       {/* Дані: назва → значення, рядки через 8px */}
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 text-sm">
+      <dl className="surface grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 rounded-[24px] p-5 text-sm">
         {/* ціна закупівлі — лише з правилом «Бачити ціну закупівлі» */}
         {showPurchase && (
           <>
@@ -185,7 +185,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
             const Icon = location.kind === 'stores' ? Store : Warehouse
             const here = location.id === store.id
             return (
-              <li key={location.id} className="flex min-h-10 items-center gap-2 px-4 py-2">
+              <li key={location.id} className="flex min-h-11 items-center gap-2 px-5 py-2.5">
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate text-sm">
                   {location.name}
@@ -261,20 +261,20 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-2">
-        <div className="surface flex flex-col gap-1 rounded-[24px] px-4 py-3">
-          <span className="text-xs text-muted-foreground">Ціна продажу</span>
+      <div className="surface grid grid-cols-2 gap-5 rounded-[24px] p-5">
+        <div className="flex min-w-0 flex-col gap-2">
+          <span className="text-sm text-muted-foreground">Ціна продажу</span>
           <PriceRange products={variants} field="salePrice" currencyField="saleCurrency" currencies={currencies} rates={rates} rounding={roundingOf(network)} big />
         </div>
-        <div className="surface flex flex-col gap-1 rounded-[24px] px-4 py-3">
-          <span className="text-xs text-muted-foreground">Тут, усі варіанти</span>
+        <div className="flex min-w-0 flex-col gap-2">
+          <span className="text-sm text-muted-foreground">Тут, усі варіанти</span>
           <span className="text-lg leading-tight font-semibold tabular-nums">
             {amount.format(sum(store.id))} {unit}
           </span>
         </div>
       </div>
 
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 text-sm">
+      <dl className="surface grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 rounded-[24px] p-5 text-sm">
         {showPurchase && (
           <>
             <dt className="text-muted-foreground">Закупівля</dt>
@@ -314,7 +314,7 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
             const Icon = location.kind === 'stores' ? Store : Warehouse
             const here = location.id === store.id
             return (
-              <li key={location.id} className="flex min-h-10 items-center gap-2 px-4 py-2">
+              <li key={location.id} className="flex min-h-11 items-center gap-2 px-5 py-2.5">
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate text-sm">
                   {location.name}
@@ -391,7 +391,7 @@ function ProductMovements({ store, product }) {
       <h3 className="text-sm font-medium">Рух товару</h3>
       <ListBox as="ul">
         {moves.map((move) => (
-          <li key={move.id} className="flex min-h-10 items-center justify-between gap-2 px-4 py-2">
+          <li key={move.id} className="flex min-h-11 items-center justify-between gap-2 px-5 py-2.5">
             <span className="flex min-w-0 flex-col gap-1">
               <span className="truncate text-sm">{move.label}</span>
               <span className="text-xs text-muted-foreground tabular-nums">

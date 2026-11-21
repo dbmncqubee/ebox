@@ -137,7 +137,7 @@ function OpenSyncDialog({ tab, setTab }) {
         </DialogHeader>
 
         {/* одна рамка (як «Хрестик вікна» у «Системі»): стан → під ним перемикач на всю ширину, 16px */}
-        <div className="flex shrink-0 flex-col gap-2 surface rounded-[24px] p-4">
+        <div className="flex shrink-0 flex-col gap-2 surface rounded-[24px] p-5">
           <div className="flex items-center gap-2">
             <span
               className={cn(

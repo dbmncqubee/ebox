@@ -183,7 +183,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
 
         {/* у магазині немає каси — рядок зміни «Немає каси» */}
         {!myShift && !deviceRegistrar && (
-          <div className="surface rounded-[24px] p-4">
+          <div className="surface rounded-[24px] p-5">
             <ShiftBar network={network} store={store} inline />
           </div>
         )}
@@ -262,7 +262,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
               onAll={returnAll}
             />
             {/* До повернення → виплата тим самим способом, що й оплата */}
-            <div className="surface flex flex-col gap-2 rounded-[24px] p-4">
+            <div className="surface flex flex-col gap-2 rounded-[24px] p-5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm text-muted-foreground">До повернення</span>
                 <span className="text-2xl font-semibold tracking-tight leading-none tabular-nums">{formatUah(total)}</span>
