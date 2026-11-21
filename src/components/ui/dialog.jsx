@@ -171,7 +171,7 @@ function DialogContent({
               ref={setBody}
               data-slot="dialog-body"
               className={cn(
-                "flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto",
+                "flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0",
                 !/\bp-0\b/.test(bodyClassName ?? "") && "p-6 peer-[:not(:empty)]/head:pt-2 [&:has(+*:not(:empty))]:pb-2",
                 bodyClassName
               )}

@@ -19,7 +19,7 @@ const sockets = new PGLiteSocketServer({ db, port: DB_PORT, host: '127.0.0.1', m
 await sockets.start()
 const server = spawn(process.execPath, ['server.js'], {
   cwd: root,
-  env: { ...process.env, PORT: String(PORT), DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres` },
+  env: { ...process.env, KEP_SECRET: 'selftest-secret-only-for-local-check', PORT: String(PORT), DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres` },
   stdio: ['ignore', 'ignore', 'inherit'],
 })
 let failed = 0
@@ -78,7 +78,8 @@ try {
   const KEY = created.json?.key
   check('ключ створено (повний один раз)', created.status === 200 && /^ebx_live_/.test(KEY ?? ''))
   const listed = await call('GET', `/api/shop/keys?networkId=${N}`, null, T)
-  check('у списку — лише підказка, без ключа', listed.json?.keys?.length === 1 && !JSON.stringify(listed.json).includes(KEY) && listed.json.keys[0].hint.endsWith(KEY.slice(-4)))
+  check('у списку — підказка й повний ключ (його можна подивитись і скопіювати)', listed.json?.keys?.length === 1 && listed.json.keys[0].key === KEY && listed.json.keys[0].hint.endsWith(KEY.slice(-4)))
+  check('чужий без входу ключів не бачить', (await call('GET', `/api/shop/keys?networkId=${N}`)).status === 401)
   check('без ключа — 401', (await call('GET', '/api/v1/catalog')).status === 401)
   check('чужий ключ — 401', (await call('GET', '/api/v1/catalog', null, null, 'ebx_live_wrong')).status === 401)
 

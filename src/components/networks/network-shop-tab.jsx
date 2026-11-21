@@ -1,8 +1,7 @@
 import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react'
-import { AlertCircle, Building2, Check, Code2, Copy, Globe, KeyRound, Loader2, Plus, Store, Warehouse } from 'lucide-react'
+import { AlertCircle, Building2, Check, Code2, Copy, Eye, EyeOff, Globe, KeyRound, Loader2, Plus, Store, Warehouse } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -222,6 +221,27 @@ export function NetworkShopTab({ network }) {
   )
 }
 
+/**
+ * Ключ під назвою: прихований («ebx_live_••••7Qk2»), «Показати» — повністю, «Копіювати» — завжди (рішення власника 2026-11-21).
+ * Ключ, створений до оновлення, сервер запам’ятає з першого ж запиту сайту — до того видно лише підказку.
+ */
+function KeyField({ item }) {
+  const [shown, setShown] = useState(false)
+  if (!item.key) {
+    return <p className="text-xs text-muted-foreground">Повний ключ з’явиться тут після першого запиту сайту з ним ({item.hint})</p>
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Input readOnly value={shown ? item.key : item.hint} aria-label={`Ключ «${item.name}»`} className="min-w-0 flex-1 font-mono text-xs" onFocus={(e) => shown && e.target.select()} />
+      <Button type="button" variant="secondary" className="shrink-0" onClick={() => setShown((v) => !v)} aria-pressed={shown}>
+        {shown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+        {shown ? 'Сховати' : 'Показати'}
+      </Button>
+      <CopyButton text={item.key} />
+    </div>
+  )
+}
+
 /** Ключі доступу: список (назва · права · коли створено · востаннє) → «Відкликати»; «Створити ключ» — вікно, ключ показуємо один раз. */
 function ShopKeys({ network }) {
   const [keys, setKeys] = useState(null)
@@ -261,7 +281,6 @@ function ShopKeys({ network }) {
             description={`Каталог · створено ${dateTime.format(new Date(k.createdAt))} · ${ago(k.lastUsedAt)}`}
             end={
               <span className="flex shrink-0 items-center gap-2">
-                <Badge variant="secondary" className="font-mono max-sm:hidden">{k.hint}</Badge>
                 <ConfirmDeleteButton
                   label="Відкликати"
                   title={`Відкликати ключ «${k.name}»?`}
@@ -273,7 +292,9 @@ function ShopKeys({ network }) {
                 />
               </span>
             }
-          />
+          >
+            <KeyField item={k} />
+          </ListRow>
         ))}
         <ListRow as="button" icon={Plus} title="Створити ключ" description="Для сайту, маркетплейсу чи свого застосунку" aria-haspopup="dialog" onClick={() => setCreating(true)} />
       </ListBox>
@@ -322,12 +343,12 @@ function CreateKeyDialog({ network, open, onOpenChange, onCreated }) {
         {created ? (
           <>
             <Block as="div">
-              <p className="text-sm font-medium">Скопіюйте ключ зараз — повністю його більше не покажемо</p>
+              <p className="text-sm font-medium">Ключ готовий — скопіюйте його в налаштування сайту</p>
               <div className="flex gap-2">
                 <Input readOnly value={created} className="font-mono text-xs" aria-label="Ключ API" onFocus={(e) => e.target.select()} />
                 <CopyButton text={created} variant="default" />
               </div>
-              <p className="text-xs text-muted-foreground">Вставте його в налаштування сайту. Загубили — відкличте цей і створіть новий.</p>
+              <p className="text-xs text-muted-foreground">Його завжди можна подивитись і скопіювати тут, у «Ключі доступу». Потрапив до чужих — відкличте й створіть новий.</p>
             </Block>
             <DialogFooter>
               <Button type="button" onClick={() => close(false)}>

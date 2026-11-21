@@ -11,7 +11,7 @@
  *   GET /api/v1/changes?since=<cursor> — лише змінене після cursor { items, removed, cursor, resync? }
  * Сайт тримає свою копію каталогу і питає /changes — у відповідь кілька рядків, без тормозів. У ключі зберігаємо лише sha256.
  */
-import { createHash, randomBytes } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import { gzip } from 'node:zlib'
 import { promisify } from 'node:util'
 
@@ -26,6 +26,31 @@ import { KEY_RIGHTS, placesOf, shopOf, stockPlaceIds } from '../src/lib/shop-cor
 const gzipAsync = promisify(gzip)
 const PREFIX = 'ebx_live_'
 const sha = (value) => createHash('sha256').update(value).digest('hex')
+
+// ключ можна завжди подивитись і скопіювати в програмі (рішення власника 2026-11-21): зберігаємо його ЗАШИФРОВАНИМ
+// (AES-256-GCM, ключ шифрування — з KEP_SECRET, окрема «сіль» ebox-shop); перевірка запитів — як і раніше, за sha256
+const SECRET = process.env.KEP_SECRET || ''
+const ENC_KEY = SECRET ? createHash('sha256').update(`ebox-shop:${SECRET}`).digest() : null
+function seal(id, value) {
+  if (!ENC_KEY) return null
+  const iv = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', ENC_KEY, iv)
+  cipher.setAAD(Buffer.from(`shop:${id}`))
+  const body = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()])
+  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64')
+}
+function unseal(id, text) {
+  if (!ENC_KEY || !text) return null
+  try {
+    const raw = Buffer.from(text, 'base64')
+    const decipher = createDecipheriv('aes-256-gcm', ENC_KEY, raw.subarray(0, 12))
+    decipher.setAAD(Buffer.from(`shop:${id}`))
+    decipher.setAuthTag(raw.subarray(12, 28))
+    return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8')
+  } catch {
+    return null
+  }
+}
 
 // таблиця shop_keys — у server/db.js (SCHEMA)
 
@@ -46,6 +71,8 @@ const publicKey = (r) => ({
   name: r.name,
   rights: r.rights,
   hint: r.hint,
+  // повний ключ — лише людині з правом «Інтернет-магазин» (цей список так само захищений); старі ключі — після першого запиту сайту
+  key: unseal(r.id, r.key_enc),
   createdAt: r.created_at,
   lastUsedAt: r.last_used_at,
 })
@@ -69,8 +96,8 @@ export async function createKey({ user }, body) {
   const id = 'k' + randomBytes(8).toString('hex')
   const hint = `${PREFIX}••••${key.slice(-4)}`
   const { rows } = await pool.query(
-    'INSERT INTO shop_keys (id, network_id, name, rights, key_hash, hint, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
-    [id, networkId, name, rights, sha(key), hint, user.id]
+    'INSERT INTO shop_keys (id, network_id, name, rights, key_hash, hint, created_by, key_enc) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *',
+    [id, networkId, name, rights, sha(key), hint, user.id, seal(id, key)]
   )
   return { key, item: publicKey(rows[0]) }
 }
@@ -106,6 +133,8 @@ async function authenticateKey(req) {
   const key = rows[0]
   if (!key || key.revoked_at) throw new ApiError(401, 'Ключ недійсний або відкликаний')
   rateLimit(key.id)
+  // ключ, створений до оновлення, — зберегти зашифрованим з першого ж запиту сайту (щоб його можна було подивитись у програмі)
+  if (!key.key_enc && ENC_KEY) pool.query('UPDATE shop_keys SET key_enc = $1 WHERE id = $2 AND key_enc IS NULL', [seal(key.id, raw), key.id]).catch(() => {})
   const network = await loadNetwork(key.network_id).catch(() => null)
   if (!network) throw new ApiError(404, 'Мережу не знайдено')
   if (!shopOf(network).enabled) throw new ApiError(403, 'Інтернет-магазин вимкнено в налаштуваннях мережі')

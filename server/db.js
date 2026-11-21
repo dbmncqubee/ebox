@@ -229,6 +229,7 @@ CREATE TABLE IF NOT EXISTS shop_keys (
   revoked_at   timestamptz
 );
 CREATE INDEX IF NOT EXISTS shop_keys_network ON shop_keys(network_id);
+ALTER TABLE shop_keys ADD COLUMN IF NOT EXISTS key_enc text;
 `
 
 export async function migrate() {

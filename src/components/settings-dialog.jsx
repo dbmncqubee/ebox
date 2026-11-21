@@ -290,7 +290,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
 
         {/* Край → вміст 8px; кнопки вкладки (DialogFooter) переносяться в нижню панель */}
         <DialogSlots footer={footerSlot}>
-          <div ref={setScroller} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pt-2 pb-6 [&:has(+*:not(:empty))]:pb-2">
+          <div ref={setScroller} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0 px-6 pt-2 pb-6 [&:has(+*:not(:empty))]:pb-2">
             {contentTabs.map(({ value, content }) => (
               <TabsContent key={value} value={value} className="min-w-0 data-[state=active]:animate-fade">
                 <Suspense fallback={<TabLoading />}>{content}</Suspense>
