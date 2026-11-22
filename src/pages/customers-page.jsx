@@ -7,6 +7,7 @@ import { EmptyTableRow } from '@/components/empty-state'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { FormField } from '@/components/form-field'
 import { ListBox } from '@/components/list-box'
+import { PANEL_DL, PANEL_HEADING, PANEL_STATS } from '@/components/panel-styles'
 import { PageHeader } from '@/components/page'
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { PhoneInput } from '@/components/phone-input'
@@ -23,6 +24,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useCustomers } from '@/hooks/use-customers'
+import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { useNetwork } from '@/hooks/use-networks'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { formatUah } from '@/lib/currencies'
@@ -123,6 +125,9 @@ export function CustomersPage() {
     return !trimmed || smartMatch(trimmed, [customerName(c), c.phone, phoneLabel(c.phone), c.note])
   })
 
+  // ↑ / ↓ — попередній / наступний покупець (права панель — за ним)
+  const frameRef = useRef(null)
+  useArrowSelect({ ids: shown.map((c) => c.id), selectedId, onSelect: setSelectedId, frameRef })
   if (!allowed.length) return <Navigate to="/" replace />
 
   const editable = allowed.filter(canEditCustomers)
@@ -159,6 +164,7 @@ export function CustomersPage() {
 
   return (
     <StoreLayout
+      overlay
       hasPanel={Boolean(selected)}
       panel={
         <SidePanel
@@ -168,7 +174,7 @@ export function CustomersPage() {
           footer={
             selected &&
             canEdit && (
-              <div className="flex items-center justify-end gap-2">
+              <div className="flex items-center justify-end gap-3">
                 <ConfirmDeleteButton
                   iconOnly
                   look="panelIcon"
@@ -190,9 +196,9 @@ export function CustomersPage() {
       }
     >
       <PageHeader title="Покупці" />
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         <SearchField value={query} onChange={setQuery} placeholder="Ім’я, телефон або примітка" label="Пошук покупця" className="flex min-w-64 flex-1 items-center gap-2" />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="secondary" disabled={busy}>
@@ -245,7 +251,7 @@ export function CustomersPage() {
         ))}
       </PillRow>
 
-      <div className={TABLE_FRAME}>
+      <div ref={frameRef} className={TABLE_FRAME}>
         <Table>
           <TableHeader>
             <TableRow>
@@ -272,6 +278,7 @@ export function CustomersPage() {
               shown.map((c) => (
                 <TableRow
                   key={c.id}
+                  data-row-id={c.id}
                   tabIndex={0}
                   aria-label={`${customerTitle(c)} — показати`}
                   data-state={c.id === selectedId ? 'selected' : undefined}
@@ -317,17 +324,18 @@ function CustomerDetails({ customer, networks }) {
   const storeName = (id) => networks.flatMap((n) => n.stores).find((s) => s.id === id)?.name ?? '—'
   return (
     <>
-      <div className="grid grid-cols-2 gap-2">
-        <div className="surface flex flex-col gap-1 rounded-[24px] px-5 py-4">
-          <span className="text-xs text-muted-foreground">Бонуси</span>
-          <span className="text-2xl font-semibold tabular-nums">{formatBonus(customer.bonus)}</span>
+      {/* стиль сайту (варіант «А»): головні числа в ряд, лінія під ними; дані — рядками з лініями */}
+      <div className={PANEL_STATS}>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[13px] text-muted-foreground">Бонуси</span>
+          <span className="text-2xl leading-none font-semibold tracking-tight tabular-nums">{formatBonus(customer.bonus)}</span>
         </div>
-        <div className="surface flex flex-col gap-1 rounded-[24px] px-5 py-4">
-          <span className="text-xs text-muted-foreground">Покупок</span>
-          <span className="text-2xl font-semibold tabular-nums">{stats.count}</span>
+        <div className="flex flex-col items-end gap-1.5 text-right">
+          <span className="text-[13px] text-muted-foreground">Покупок</span>
+          <span className="text-lg leading-tight font-semibold tabular-nums">{stats.count}</span>
         </div>
       </div>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 text-sm">
+      <dl className={PANEL_DL}>
         <dt className="text-muted-foreground">Телефон</dt>
         <dd className="tabular-nums">{phoneLabel(customer.phone)}</dd>
         <dt className="text-muted-foreground">Сума покупок</dt>
@@ -350,11 +358,11 @@ function CustomerDetails({ customer, networks }) {
         <dd className="tabular-nums">{customerDiscountOf(customer) ? `${pctText(customerDiscountOf(customer))}% на всі товари` : 'немає'}</dd>
       </dl>
       {stats.receipts.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium">Покупки</h3>
+        <section className="flex flex-col gap-3">
+          <h3 className={PANEL_HEADING}>Покупки</h3>
           <ListBox as="ul">
             {stats.receipts.slice(0, PURCHASES_SHOWN).map((r) => (
-              <li key={r.id} className="flex min-h-10 items-center justify-between gap-2 px-4 py-2">
+              <li key={r.id} className="flex min-h-10 items-center justify-between gap-2 px-3 py-2">
                 <span className="flex min-w-0 flex-col gap-1">
                   <span className="truncate text-sm">
                     {r.sale ? 'Чек' : 'Повернення'} №{r.number} · {storeName(r.storeId)}
@@ -412,7 +420,7 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
           <DialogTitle>{customer ? 'Зміна покупця' : 'Новий покупець'}</DialogTitle>
           <DialogDescription className="sr-only">Телефон, ім’я і примітка покупця</DialogDescription>
         </DialogHeader>
-        <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-2">
+        <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-3">
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${id}-phone`}>Номер телефону</Label>
             <PhoneInput id={`${id}-phone`} value={form.phone} invalid={Boolean(errors.phone)} onChange={(phone) => setForm((f) => ({ ...f, phone }))} />
@@ -422,7 +430,7 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
               </p>
             )}
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
+          <div className="grid gap-3 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
             <FormField id={`${id}-first`} label="Ім’я" error={errors.firstName}>
               {(p) => <Input {...p} value={form.firstName} onChange={set('firstName')} autoComplete="off" />}
             </FormField>
@@ -491,7 +499,7 @@ function ImportDialog({ data, onOpenChange }) {
                 Нових: <span className="font-medium tabular-nums">{result.added}</span> · оновлено: <span className="font-medium tabular-nums">{result.updated}</span>
               </p>
               {result.errors.length > 0 && (
-                <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto text-muted-foreground">
+                <ul className="flex max-h-48 flex-col gap-3 overflow-y-auto text-muted-foreground">
                   {result.errors.map((e) => (
                     <li key={e.row}>
                       Рядок {e.row}: {e.message}

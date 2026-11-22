@@ -36,7 +36,7 @@ export function ProductPhotosDialog({ product, open, onOpenChange }) {
   }
 
   const thumbnails = count > 1 && (
-    <ul className="flex flex-wrap justify-center gap-2" aria-label="Усі фото">
+    <ul className="flex flex-wrap justify-center gap-3" aria-label="Усі фото">
       {photos.map((src, i) => (
         <li key={`${i}-${src.length}`}>
           <button
@@ -45,7 +45,7 @@ export function ProductPhotosDialog({ product, open, onOpenChange }) {
             aria-label={`Фото ${i + 1}`}
             aria-current={i === current ? 'true' : undefined}
             className={cn(
-              'block size-14 cursor-pointer overflow-hidden rounded-md bg-white shadow-(--lift) outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'block size-14 cursor-pointer overflow-hidden rounded-md bg-white shadow-gs-border outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
               i === current ? 'ring-2 ring-primary' : 'opacity-70 hover:opacity-100'
             )}
           >
@@ -68,7 +68,7 @@ export function ProductPhotosDialog({ product, open, onOpenChange }) {
       footerClassName="sm:justify-center"
     >
       {count > 0 && (
-        <div className="flex min-h-0 flex-1 items-center gap-2">
+        <div className="flex min-h-0 flex-1 items-center gap-3">
           {count > 1 && (
             <Hint label="Попереднє фото">
               <Button type="button" variant="secondary" size="icon" aria-label="Попереднє фото" onClick={() => go(-1)}>
@@ -76,7 +76,7 @@ export function ProductPhotosDialog({ product, open, onOpenChange }) {
               </Button>
             </Hint>
           )}
-          <div className="flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden surface rounded-[24px] bg-white">
+          <div data-keep-frame="" className="flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden surface rounded-xl bg-white">
             <ProductPhoto src={photos[current]} alt={`${shown.name} — фото ${current + 1}`} className="max-h-full max-w-full object-contain" />
           </div>
           {count > 1 && (

@@ -18,6 +18,7 @@ import { VAT_RATES, vatKey } from '@/lib/vat'
 import { cn } from '@/lib/utils'
 import { effectiveRule, groupPath, groupsOf } from '@/lib/discounts'
 import { ListBox } from '@/components/list-box'
+import { PANEL_DL, PANEL_HEADING, PANEL_STATS } from '@/components/panel-styles'
 import { Hint } from '@/components/ui/tooltip'
 import { groupStockAt, optionLabel, range, valueOf, variantGrid } from '@/lib/variants'
 
@@ -33,12 +34,12 @@ function discountText(network, product) {
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
 /** Ціна у валюті товару + (якщо не гривня) сума в гривнях під нею. */
-function Price({ value, code, currencies, rates, big, rounding = null }) {
+function Price({ value, code, currencies, rates, big, huge = false, rounding = null }) {
   const isBase = !code || code === BASE_CURRENCY
   const uah = isBase ? null : roundPrice(toUah(value, resolveRate(currencies, code, rates)), rounding)
   return (
     <div className="flex flex-col gap-1">
-      <span className={cn('tabular-nums', big ? 'text-lg leading-tight font-semibold' : 'text-sm')}>
+      <span className={cn('tabular-nums', huge ? 'text-2xl leading-none font-semibold tracking-tight' : big ? 'text-lg leading-tight font-semibold' : 'text-sm')}>
         {formatAmount(value, code || BASE_CURRENCY, kindOf(currencies, code))}
       </span>
       {!isBase && (
@@ -108,7 +109,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
             type="button"
             onClick={() => setViewing(true)}
             aria-label="Відкрити фото на весь екран"
-            className="cursor-pointer overflow-hidden surface rounded-xl bg-white outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+            data-keep-frame="" className="cursor-pointer overflow-hidden surface rounded-xl bg-white outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
           >
             <ProductPhoto src={photos[current]} alt={product.name} className="aspect-[4/3] w-full object-contain" />
           </button>
@@ -135,22 +136,22 @@ export function ProductDetails({ network, store, product, showPurchase = true })
         </div>
       )}
 
-      {/* Ціна продажу і кількість тут — дві плашки, через 8px */}
-      <div className="surface grid grid-cols-2 gap-3 rounded-xl p-3">
-        <div className="flex min-w-0 flex-col gap-3">
-          <span className="text-sm text-muted-foreground">Ціна продажу</span>
-          <Price value={product.salePrice} code={product.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} big />
+      {/* Ціна продажу — найбільшим (її шукають першою), «Тут» — праворуч; лінія під ними (стиль сайту, варіант «А») */}
+      <div className={PANEL_STATS}>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <span className="text-[13px] text-muted-foreground">Ціна продажу</span>
+          <Price value={product.salePrice} code={product.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} huge />
         </div>
-        <div className="flex min-w-0 flex-col gap-2">
-          <span className="text-sm text-muted-foreground">Тут</span>
+        <div className="flex min-w-0 flex-col items-end gap-1.5 text-right">
+          <span className="text-[13px] text-muted-foreground">Тут</span>
           <span className="text-lg leading-tight font-semibold tabular-nums">
             {amount.format(stockAt(product, store.id))} {unit}
           </span>
         </div>
       </div>
 
-      {/* Дані: назва → значення, рядки через 8px */}
-      <dl className="surface grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-3 rounded-xl p-3 text-sm">
+      {/* Дані: назва → значення, лінія під кожним рядком */}
+      <dl className={PANEL_DL}>
         {/* ціна закупівлі — лише з правилом «Бачити ціну закупівлі» */}
         {showPurchase && (
           <>
@@ -204,7 +205,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
 
       {/* Залишки в мережі: назва → кількість; поточна точка — «тут», пов’язані — «склад магазину» / «постачає сюди» */}
       <section className="flex flex-col gap-3">
-        <h3 className="text-base font-semibold">Залишки</h3>
+        <h3 className={PANEL_HEADING}>Залишки</h3>
         <ListBox as="ul">
           {locations.map((location) => {
             const Icon = location.kind === 'stores' ? Store : Warehouse
@@ -273,10 +274,11 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
     return n === 0 ? 'zero' : 'ok'
   }
   const toneClass = {
-    ok: 'bg-gs-bg shadow-gs-border font-medium',
-    zero: 'bg-gs-bg shadow-gs-border text-gs-700',
-    low: 'bg-gs-bg shadow-gs-border font-semibold text-amber-600 dark:text-amber-400',
-    na: 'bg-[repeating-linear-gradient(-45deg,transparent_0_5px,var(--gs-alpha-200)_5px_6px)] shadow-[inset_0_0_0_1px_var(--gs-alpha-400)]',
+    // клітинки без рамок (стиль сайту): число на тлі панелі; такого варіанту немає — легке штрихування
+    ok: 'font-medium',
+    zero: 'text-gs-700',
+    low: 'font-semibold text-amber-600 dark:text-amber-400',
+    na: 'bg-[repeating-linear-gradient(-45deg,transparent_0_5px,var(--gs-alpha-200)_5px_6px)]',
   }
   const hereKind = kindOfLocation(network, store.id)
   const linked = new Set(hereKind ? linkedLocations(network, hereKind, store.id).map((l) => l.id) : [])
@@ -295,7 +297,7 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
             type="button"
             onClick={() => setViewing(true)}
             aria-label="Відкрити фото на весь екран"
-            className="cursor-pointer overflow-hidden surface rounded-xl bg-white outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+            data-keep-frame="" className="cursor-pointer overflow-hidden surface rounded-xl bg-white outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
           >
             <ProductPhoto src={current.src} alt={`${group.base} — ${current.value}`} className="aspect-[4/3] w-full object-contain" />
           </button>
@@ -324,13 +326,13 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
         </div>
       )}
 
-      <div className="surface grid grid-cols-2 gap-3 rounded-xl p-3">
-        <div className="flex min-w-0 flex-col gap-3">
-          <span className="text-sm text-muted-foreground">Ціна продажу</span>
-          <span className={cn('leading-tight font-semibold tabular-nums', prices && prices.min !== prices.max ? 'text-base' : 'text-lg')}>{rangeText(prices)}</span>
+      <div className={PANEL_STATS}>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <span className="text-[13px] text-muted-foreground">Ціна продажу</span>
+          <span className={cn('leading-none font-semibold tracking-tight tabular-nums', prices && prices.min !== prices.max ? 'text-xl' : 'text-2xl')}>{rangeText(prices)}</span>
         </div>
-        <div className="flex min-w-0 flex-col gap-3">
-          <span className="text-sm text-muted-foreground">Тут</span>
+        <div className="flex min-w-0 flex-col items-end gap-1.5 text-right">
+          <span className="text-[13px] text-muted-foreground">Тут</span>
           <span className="text-lg leading-tight font-semibold tabular-nums">
             {amount.format(here)} {unit}
           </span>
@@ -338,7 +340,7 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
       </div>
 
       <section className="flex flex-col gap-3">
-        <h3 className="text-base font-semibold">Залишки тут за варіантами</h3>
+        <h3 className={PANEL_HEADING}>Залишки тут за варіантами</h3>
         {grid ? (
           <div className="overflow-x-auto">
             <table className="border-separate border-spacing-1 text-sm">
@@ -395,7 +397,7 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
         <p className="text-xs text-muted-foreground">Жовте — менше мінімального залишку{grid ? ' · заштриховане — такого варіанту немає' : ''}</p>
       </section>
 
-      <dl className="surface grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-3 rounded-xl p-3 text-sm">
+      <dl className={PANEL_DL}>
         <dt className="text-muted-foreground">Варіантів</dt>
         <dd>
           {group.variants.length} · {group.attributes.map((a) => a.name).join(', ')}
@@ -420,7 +422,7 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
 
       {locations.length > 1 && (
         <section className="flex flex-col gap-3">
-          <h3 className="text-base font-semibold">Залишки в мережі</h3>
+          <h3 className={PANEL_HEADING}>Залишки в мережі</h3>
           <ListBox as="ul">
             {locations.map((location) => {
               const Icon = location.kind === 'stores' ? Store : Warehouse
@@ -499,7 +501,7 @@ function ProductMovements({ store, product }) {
   if (moves.length === 0) return null
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="text-base font-semibold">Рух товару</h3>
+      <h3 className={PANEL_HEADING}>Рух товару</h3>
       <ListBox as="ul">
         {moves.map((move) => (
           <li key={move.id} className="flex min-h-11 items-center justify-between gap-2 px-3 py-2.5">

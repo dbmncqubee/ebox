@@ -69,6 +69,7 @@ import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { VariantQtyDialog } from '@/components/store/variant-qty-dialog'
 import { collapseVariants, variantGroups } from '@/lib/variants'
 import { ListBox } from '@/components/list-box'
+import { PANEL_DL } from '@/components/panel-styles'
 
 /** Головна дія документа словами (знахідний відмінок). */
 const POST_LABELS = { receipt: 'Провести прихід', writeoff: 'Провести списання', inventory: 'Провести інвентаризацію' }
@@ -570,7 +571,7 @@ function TransferHeader({ doc, mode, networkId, hereId, onChange }) {
           ['Документ', [doc.number, doc.sentBy, at(doc.sentAt)].filter(Boolean).join(' · ')],
         ]
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 surface rounded-xl p-3 text-sm">
+    <dl className={PANEL_DL}>
       {rows.map(([term, value]) => (
         <div key={term} className="contents">
           <dt className="text-muted-foreground">{term}</dt>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { FileText, Loader2, Printer, QrCode, Undo2 } from 'lucide-react'
 import { EReceiptDialog } from '@/components/store/ereceipt-dialog'
@@ -21,6 +21,7 @@ import { ReceiptPreview, titleOf } from '@/components/store/receipt-dialog'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SearchField } from '@/components/store/store-header'
 import { useNetwork } from '@/hooks/use-networks'
+import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { formatUah } from '@/lib/currencies'
 import { useAuth } from '@/hooks/use-auth'
@@ -36,6 +37,7 @@ import { TABLE_FRAME } from '@/components/table-frame'
 import { Hint } from '@/components/ui/tooltip'
 import { EmptyTableRow } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
+import { PANEL_HEADING } from '@/components/panel-styles'
 import { Pill, PillRow } from '@/components/pill'
 
 const EVENT_LABELS = {
@@ -175,6 +177,10 @@ export function ReceiptsPage() {
   // позначки «повернено» рахуємо по всій мережі
   const returns = useMemo(() => returnsByReceipt(allEvents), [allEvents])
 
+  // ↑ / ↓ — попередній / наступний чек чи Z-звіт (права панель — за ним); список — з цього ж малювання
+  const frameRef = useRef(null)
+  const arrowIds = useRef([])
+  useArrowSelect({ ids: () => arrowIds.current, selectedId, onSelect: setSelectedId, frameRef })
   if (!network || !store) return <NotFound title="Магазин не знайдено" />
   if (!canAny(network, store.id, RECEIPT_RULES)) return <Navigate to={storePath(network.id, store.id)} replace />
   // правила: усі чеки чи лише свої зміни; виручка (Z-звіти й підсумки); копії; повернення
@@ -253,6 +259,7 @@ export function ReceiptsPage() {
       })
     : scoped
   const selected = visible.find((e) => e.id === selectedId && opensDoc(e))
+  arrowIds.current = shown.filter(opensDoc).map((e) => e.id)
   // «Повернути» з чека продажу (не поверненого повністю, правило «Оформлювати повернення») — на «Касу» з вікном повернення
   const canReturn =
     selected?.type === 'receipt' &&
@@ -279,6 +286,7 @@ export function ReceiptsPage() {
 
   return (
     <StoreLayout
+      overlay
       hasPanel={Boolean(selected)}
       panel={
         <SidePanel
@@ -289,7 +297,7 @@ export function ReceiptsPage() {
             selected &&
             (canReprint || canReturn || shareable) && (
               // кнопки-іконки праворуч: «Повернути» (відкриває «Касу» з вікном повернення цього чека) → «Е-чек» → «Друкувати»
-              <div className="flex justify-end gap-2">
+              <div className="flex justify-end gap-3">
                 {canReturn && (
                   <PanelIconButton label="Повернути" icon={Undo2} onClick={() => navigate(`${salePath(network.id, store.id)}?return=${selected.id}`)} />
                 )}
@@ -324,15 +332,15 @@ export function ReceiptsPage() {
               />
               {selectedReturns && (
                 // повернення за цим чеком: натиснули — відкрився видатковий чек
-                <section className="flex flex-col gap-2">
-                  <h3 className="text-sm font-medium">Повернення</h3>
+                <section className="flex flex-col gap-3">
+                  <h3 className={PANEL_HEADING}>Повернення</h3>
                   <ListBox as="ul">
                     {selectedReturns.receipts.map((r) => (
                       <li key={r.id}>
                         <button
                           type="button"
                           onClick={() => setSelectedId(r.id)}
-                          className="flex min-h-12 w-full items-center justify-between gap-2 p-2 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                          className="flex min-h-12 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
                         >
                           <span>
                             №{receiptNoOf(r)} · {dateFormat.format(new Date(r.createdAt))},{' '}
@@ -354,7 +362,7 @@ export function ReceiptsPage() {
     >
       <PageHeader title="Чеки" description={store.name} />
       {/* Пошук (по всіх часах) → період «пігулками» → вид; під ними — підсумок вибраного; 16px */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         <SearchField
           value={query}
           onChange={setQuery}
@@ -376,7 +384,7 @@ export function ReceiptsPage() {
         {trimmed ? `Знайдено подій: ${shown.length}` : ''}
       </p>
 
-      <div className={TABLE_FRAME}>
+      <div ref={frameRef} className={TABLE_FRAME}>
         <Table>
           <TableHeader>
             <TableRow>
@@ -412,6 +420,7 @@ export function ReceiptsPage() {
                 return (
                   <TableRow
                     key={event.id}
+                    data-row-id={event.id}
                     tabIndex={opens ? 0 : undefined}
                     aria-label={
                       slip
@@ -434,7 +443,7 @@ export function ReceiptsPage() {
                     }
                     className={cn(
                       opens
-                        ? 'cursor-pointer outline-none focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+                        ? 'cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue'
                         : 'text-muted-foreground'
                     )}
                   >

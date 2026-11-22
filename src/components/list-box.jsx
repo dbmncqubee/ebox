@@ -41,10 +41,10 @@ export function IconBox({ icon: Icon, tone = 'default', size = 'md', className, 
  */
 export function Block({ title, actions, as: Tag = 'section', className, children, ...props }) {
   return (
-    <Tag aria-label={Tag === 'section' && typeof title === 'string' ? title : undefined} className={cn('flex min-w-0 flex-col gap-5 overflow-hidden rounded-[24px] bg-card px-5 py-5 text-sm text-card-foreground shadow-sm ring-1 ring-foreground/5 dark:ring-foreground/10', className)} {...props}>
+    <Tag data-block="" aria-label={Tag === 'section' && typeof title === 'string' ? title : undefined} className={cn('flex min-w-0 flex-col gap-3 overflow-hidden rounded-xl bg-gs-bg p-3 text-sm text-gs-1000 shadow-gs-border', className)} {...props}>
       {(title || actions) && (
         <div className="flex min-h-5 flex-wrap items-center justify-between gap-x-2 gap-y-2">
-          {title && <h3 className="text-base font-medium">{title}</h3>}
+          {title && <h3 className="text-base font-semibold">{title}</h3>}
           {actions}
         </div>
       )}
@@ -56,7 +56,7 @@ export function Block({ title, actions, as: Tag = 'section', className, children
 /** Список рядків у блоці: лінії між рядками, тло наведення не виходить за заокруглення. */
 export function ListBox({ as: Tag = 'div', className, children, ...props }) {
   return (
-    <Tag className={cn('flex flex-col divide-y overflow-hidden rounded-[24px] bg-card text-card-foreground shadow-sm ring-1 ring-foreground/5 dark:ring-foreground/10', className)} {...props}>
+    <Tag data-list-box="" className={cn('flex flex-col divide-y divide-gs-a400 overflow-hidden rounded-xl bg-gs-bg text-gs-1000 shadow-gs-border', className)} {...props}>
       {children}
     </Tag>
   )
@@ -74,13 +74,13 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
     <Tag
       {...(Tag === 'button' ? { type: 'button' } : {})}
       className={cn(
-        'flex w-full flex-col gap-2 px-5 py-3 text-left',
-        interactive && 'outline-none transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        'flex w-full flex-col gap-3 px-3 py-3 text-left',
+        interactive && 'outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100',
         className
       )}
       {...props}
     >
-      <span className="flex w-full min-w-0 items-center gap-4">
+      <span className="flex w-full min-w-0 items-center gap-3">
         {icon && <IconBox icon={icon} tone={iconTone} />}
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="text-sm font-medium break-words">{title}</span>
@@ -99,8 +99,8 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
  */
 export function SwitchRow({ id, label, description, checked, onChange, disabled, icon, iconTone, children }) {
   return (
-    <div className="flex flex-col gap-2 px-5 py-3">
-      <div className="flex items-center gap-4">
+    <div className="flex flex-col gap-3 px-3 py-3">
+      <div className="flex items-center gap-3">
         {icon && <IconBox icon={icon} tone={iconTone} />}
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <Label htmlFor={id} className="cursor-pointer leading-snug">

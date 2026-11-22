@@ -825,7 +825,7 @@ function SaleTiles({ products, total, store, priceUah, inCart, onAdd, canAdd = t
           const { group, matches } = product
           const here = groupStockAt(group, store.id)
           return (
-            <li key={`g-${group.groupId}`} className="surface flex flex-col gap-1 rounded-xl p-2">
+            <li key={`g-${group.groupId}`} data-keep-frame="" className="surface flex flex-col gap-1 rounded-xl p-2">
               <div className="flex items-baseline justify-between gap-2 px-2 pt-1">
                 <span className={cn('min-w-0 truncate text-base font-medium', here === 0 && 'text-muted-foreground')}>{group.base}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{plural(group.variants.length, VARIANT_FORMS)}</span>

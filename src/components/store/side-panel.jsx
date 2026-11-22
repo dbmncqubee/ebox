@@ -1,29 +1,58 @@
+import { createContext, useContext, useEffect, useRef } from 'react'
 import { XIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
-import { EDGE_BOTTOM, EDGE_TOP, useScrollEdges } from '@/components/ui/dialog'
 import { useMediaQuery, useWideScreen } from '@/hooks/use-media-query'
 import { cn } from '@/lib/utils'
 import { Hint } from '@/components/ui/tooltip'
 
 /**
+ * overlay-режим StoreLayout: права панель виїжджає поверх вмісту (SidePanel читає це з контексту).
+ * Значення — { closeRef }: відкрита панель кладе сюди «закрити», а StoreLayout закриває її, щойно таблицю гортають.
+ */
+const OverlayContext = createContext(null)
+
+/**
  * Сторінка магазину з правою панеллю (деталі товару, кошик).
  *
- * ПК (з lg): займає ВСЮ робочу область — відступи робочої області знімаємо (-m-2),
- * вміст ліворуч прокручується сам (край → вміст 8px, блоки через 8px), а панель праворуч —
- * колонка 384px на всю висоту вікна, від самого верху до низу, з лінією зліва.
- * Без панелі — вміст на всю ширину.
+ * ПК (з lg): займає ВСЮ робочу область — відступи робочої області знімаємо, вміст прокручується сам.
+ *   overlay (деталі: товар, чек, покупець, документ — рішення власника 2026-11-21): вміст ЗАВЖДИ на всю ширину,
+ *     панель 384px виїжджає справа ПОВЕРХ таблиці й нічого не зсуває; закрита — схована за правим краєм.
+ *   без overlay (кошик каси, документ обліку — панель потрібна постійно): колонка 384px праворуч, вміст ліворуч.
  * Телефон і планшет: колонка на висоту екрана (пошук і кнопки на місці, таблиця прокручується сама);
  * панель виїжджає справа на весь екран (SidePanel).
  */
-export function StoreLayout({ children, panel, hasPanel, header }) {
+export function StoreLayout({ children, panel, hasPanel, header, overlay = false }) {
   const wide = useWideScreen()
+  // overlay: гортають таблицю (колесо, палець, смуга прокрутки) — відкрита панель ховається сама (рішення власника
+  // 2026-11-21). Прокрутка, яку робить сама програма (стрілки ↑ / ↓ ведуть до вибраного рядка), панель НЕ ховає:
+  // ховаємо лише прокрутку одразу після дії людини з цією областю.
+  const overlayRef = useRef(null)
+  if (!overlayRef.current) overlayRef.current = { closeRef: { current: null } }
+  const touched = useRef(0)
+  const mark = () => {
+    touched.current = Date.now()
+  }
+  const autoHide = overlay
+    ? {
+        onWheelCapture: mark,
+        onTouchMoveCapture: mark,
+        // смуга прокрутки: натиснули саму область, що прокручується (клік по рядку панель не ховає)
+        onPointerDownCapture: (event) => {
+          const el = event.target
+          if (el instanceof Element && /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) mark()
+        },
+        onScrollCapture: () => {
+          if (Date.now() - touched.current < 500) overlayRef.current.closeRef.current?.()
+        },
+      }
+    : {}
   if (!wide) {
     // телефон і планшет: висота — екран мінус шапка «де я» (56px) і місце під нижні вкладки (76px); пошук і кнопки
     // на місці, прокручується таблиця (TABLE_FRAME); вміст вищий — прокручується сама колонка
     return (
-      <div className="flex h-[calc(100dvh-8.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-4 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0">
+      <div className="flex h-[calc(100dvh-8.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-3 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0">
         {header}
         {children}
         {panel}
@@ -33,21 +62,21 @@ export function StoreLayout({ children, panel, hasPanel, header }) {
   return (
     <div
       className={cn(
-        '-m-2 grid h-dvh lg:-m-6',
-        hasPanel ? 'grid-cols-[minmax(0,1fr)_24rem]' : 'grid-cols-1'
+        '-m-3 grid h-dvh',
+        overlay ? 'relative grid-cols-1 overflow-hidden' : hasPanel ? 'grid-cols-[minmax(0,1fr)_24rem]' : 'grid-cols-1'
       )}
     >
       {/* блоки не стискаються (рамка таблиці з overflow-hidden інакше обрізала б рядки) — колонка прокручується.
           header — рядок інструментів на місці (тло сторінки, без окремої смуги): прокрутка починається під ним */}
       {header ? (
-        <div className="flex min-h-0 min-w-0 flex-col">
-          <div className="shrink-0 px-6 pt-6 pb-4">{header}</div>
-          <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pb-6 [&>*]:shrink-0">{children}</div>
+        <div className="flex min-h-0 min-w-0 flex-col" {...autoHide}>
+          <div className="shrink-0 px-3 pt-3 pb-3">{header}</div>
+          <div className="-mt-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-1 pb-3 [&>*]:shrink-0">{children}</div>
         </div>
       ) : (
-        <div className="flex min-h-0 min-w-0 flex-col gap-6 overflow-y-auto p-6 [&>*]:shrink-0">{children}</div>
+        <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto p-3 [&>*]:shrink-0" {...autoHide}>{children}</div>
       )}
-      {hasPanel && panel}
+      {overlay ? <OverlayContext.Provider value={overlayRef.current}>{panel}</OverlayContext.Provider> : hasPanel && panel}
     </div>
   )
 }
@@ -63,21 +92,38 @@ export function StoreLayout({ children, panel, hasPanel, header }) {
  */
 export function SidePanel({ open, onOpenChange, title, closable = true, actions, subheader, footer, children }) {
   const wide = useWideScreen()
+  const overlayCtx = useContext(OverlayContext)
+  const overlay = Boolean(overlayCtx)
+  // відкрита — StoreLayout може закрити її, коли таблицю гортають
+  const closeRef = overlayCtx?.closeRef
+  const close = useRef(onOpenChange)
+  close.current = onOpenChange
+  useEffect(() => {
+    if (!closeRef || !open) return
+    const fn = () => close.current(false)
+    closeRef.current = fn
+    return () => {
+      if (closeRef.current === fn) closeRef.current = null
+    }
+  }, [closeRef, open])
+  // поки панель виїжджає назад — показує те, що було (а не порожнечу)
+  const last = useRef(null)
+  if (open) last.current = { title, actions, subheader, footer, children }
+  if (overlay && wide && !open && last.current) ({ title, actions, subheader, footer, children } = last.current)
   const phone = !useMediaQuery('(min-width: 640px)')
 
   // Назва → дії → ×: кнопки 40px притиснуті до верху (край 8px), назва по центру рядка
-  const [setScroller, edges] = useScrollEdges()
   const header = (
-    <div className={cn('flex min-h-12 shrink-0 items-start gap-2 px-5 pt-5 pb-3 transition-shadow', !subheader && edges.top && EDGE_TOP)}>
+    <div className="flex shrink-0 items-start gap-3 px-3 pt-3 pb-3">
       <h2 className="min-w-0 flex-1 self-center text-base leading-snug font-medium break-words">{title}</h2>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      {actions && <div className="flex shrink-0 items-center gap-3">{actions}</div>}
       {(closable || !wide) && (
         <Hint label="Закрити">
         <Button
           type="button"
           variant="secondary"
           size="icon"
-          className="shrink-0 rounded-full"
+          className="shrink-0"
           aria-label="Закрити"
           onClick={() => onOpenChange(false)}
         >
@@ -87,23 +133,44 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
       )}
     </div>
   )
-  // усі відступи між елементами — 8px (шапка → рядок під нею → вміст → низ); від країв панелі — 8px
-  const sub = subheader && <div className={cn('shrink-0 px-5 pt-5 pb-3 transition-shadow', edges.top && EDGE_TOP)}>{subheader}</div>
-  // вміст заходить під назву / кнопки — тонка лінія межі (як у вікнах)
+  // усі відступи — 12px: від країв панелі, шапка → вміст, вміст → кнопки внизу (і коли вміст прокручено), кнопки → низ
+  const sub = subheader && <div className="shrink-0 px-3 pb-3">{subheader}</div>
   const body = (
-    <div ref={setScroller} className={cn('flex min-h-28 flex-1 flex-col gap-5 overflow-y-auto px-5 [&>*]:shrink-0', subheader ? 'pt-2' : 'pt-3', footer ? 'pb-2' : 'pb-5')}>
+    // -mt-1 pt-1 (і -mb-1 pb-1 над кнопками): рамка фокуса поля (4px) і лінія першої картки не зрізається краєм прокрутки
+    <div className={cn('-mt-1 flex min-h-28 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-1 [&>*]:shrink-0', footer ? 'pb-1' : 'pb-3')}>
       {children}
     </div>
   )
   // низ (оплата тощо) не витісняє вміст: вміст — щонайменше 112px, низ, якщо не вміщається, прокручується сам
-  const bottom = footer && <div className={cn('flex min-h-0 shrink flex-col gap-2 overflow-y-auto px-5 pt-3 pb-5 transition-shadow', edges.bottom && EDGE_BOTTOM)}>{footer}</div>
+  const bottom = footer && <div className="-mt-1 flex min-h-0 shrink flex-col gap-3 overflow-y-auto px-3 pt-3 pb-3">{footer}</div>
+
+  if (wide && overlay) {
+    return (
+      <aside
+        aria-label={title}
+        aria-hidden={!open || undefined}
+        inert={!open}
+        data-side-panel=""
+        className={cn(
+          'surface-host absolute inset-y-0 right-0 z-30 flex w-96 min-h-0 flex-col border-s border-gs-a400 bg-gs-bg text-card-foreground shadow-gs-drop transition-[translate,visibility] duration-200 ease-out',
+          open ? 'translate-x-0' : 'invisible translate-x-full'
+        )}
+      >
+        {header}
+        {sub}
+        {body}
+        {bottom}
+      </aside>
+    )
+  }
 
   if (wide) {
     if (!open) return null
     return (
       <aside
         aria-label={title}
-        className="surface-host glass-panel flex h-full min-h-0 flex-col text-card-foreground"
+        data-side-panel=""
+        className="surface-host glass-panel flex h-full min-h-0 flex-col border-s border-gs-a400 text-card-foreground"
       >
         {header}
         {sub}
@@ -121,10 +188,11 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
         aria-describedby={undefined}
         // фокус не стрибає на «Закрити» (інакше одразу видно її підказку)
         onOpenAutoFocus={(event) => event.preventDefault()}
+        data-side-panel=""
         className={cn('surface-host gap-0 bg-surface safe-bottom', phone ? 'h-[calc(100dvh-3rem-env(safe-area-inset-top))] rounded-t-window' : 'w-full safe-top sm:max-w-md')}
       >
         <SheetTitle className="sr-only">{title}</SheetTitle>
-        {phone && <span aria-hidden="true" className="mx-auto mt-2 -mb-2 h-1 w-10 shrink-0 rounded-full bg-raised" />}
+        {phone && <span aria-hidden="true" className="mx-auto mt-2 -mb-2 h-1 w-10 shrink-0 rounded-full bg-gs-200" />}
         {header}
         {sub}
         {body}
