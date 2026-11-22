@@ -1,14 +1,12 @@
 import { useId, useRef, useState } from 'react'
-import { ImagePlus, Plus, RotateCcw, Trash2, WandSparkles, X } from 'lucide-react'
+import { ImagePlus, Loader2, Plus, RotateCcw, Trash2, WandSparkles, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
-import { Switch } from '@/components/ui/switch'
 import { AddonButton, AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
 import { ProductPhoto } from '@/components/product-photo'
-import { ProductPhotos } from '@/components/products/product-photos-field'
+import { fileToProductPhoto, ImageError } from '@/lib/image'
 import { Hint } from '@/components/ui/tooltip'
 import { BASE_CURRENCY, currencyChoices, currencySymbol, decimalToField, kindOf, priceDecimals } from '@/lib/currencies'
 import { generateSku, MAX_PRODUCT_PHOTOS, stockAt } from '@/lib/products'
@@ -338,76 +336,46 @@ function PriceInput({ label, value, currency, placeholder, onValue, onCurrency, 
 }
 
 /**
- * Фото варіанту: свої (до 8) або як у товару. Коли характеристик кілька — «Для всіх «Синій»»: однакові фото всім
- * варіантам цього значення першої характеристики (одне фото на колір для всіх розмірів).
- */
-function VariantPhotosDialog({ target, onOpenChange, onApply }) {
-  const [draft, setDraft] = useState(null)
-  const [wasTarget, setWasTarget] = useState(null)
-  if (target !== wasTarget) {
-    setWasTarget(target)
-    if (target) setDraft({ own: target.row.photos != null, photos: target.row.photos ?? [], mainPhoto: target.row.mainPhoto ?? 0, all: Boolean(target.groupValue) })
-  }
-  const open = Boolean(target && draft)
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Фото · {target?.label}</DialogTitle>
-        </DialogHeader>
-        {draft && (
-          <div className="flex flex-col gap-3">
-            <label className="flex min-h-9 cursor-pointer items-center gap-3">
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="text-sm font-medium">Свої фото</span>
-                <span className="text-xs text-muted-foreground">Вимкнено — фото товару (вкладка «Основне»)</span>
-              </span>
-              <Switch checked={draft.own} onCheckedChange={(own) => setDraft((d) => ({ ...d, own }))} aria-label="Свої фото варіанту" />
-            </label>
-            {draft.own && (
-              <>
-                <ProductPhotos
-                  fieldProps={{ 'aria-label': `Додати фото «${target.label}»` }}
-                  value={draft.photos}
-                  onChange={(photos) => setDraft((d) => ({ ...d, photos }))}
-                  main={draft.mainPhoto}
-                  onMain={(mainPhoto) => setDraft((d) => ({ ...d, mainPhoto }))}
-                />
-                <p className="text-xs text-muted-foreground">До {MAX_PRODUCT_PHOTOS} фото: JPG, PNG, WebP або GIF, до 10 МБ</p>
-              </>
-            )}
-            {target.groupValue && (
-              <label className="flex min-h-9 cursor-pointer items-center gap-3 text-sm">
-                <Switch checked={draft.all} onCheckedChange={(all) => setDraft((d) => ({ ...d, all }))} aria-label={`Для всіх «${target.groupValue}»`} />
-                Для всіх «{target.groupValue}» ({target.groupCount})
-              </label>
-            )}
-          </div>
-        )}
-        <DialogFooter>
-          <Button
-            type="button"
-            onClick={() => {
-              onApply(draft.own ? { photos: draft.photos, mainPhoto: draft.mainPhoto } : { photos: null, mainPhoto: 0 }, draft.all)
-              onOpenChange(false)
-            }}
-          >
-            Готово
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-/**
  * Вкладка «Варіанти»: «Характеристики» (назва → значення тегами; до 3) → «Варіанти · N» + «Штрихкоди всім без коду» →
  * таблиця. Прибрані поєднання — рядком під таблицею («Повернути»). defaults — ціни й фото товару з вкладки «Основне»
- * (для сірих підказок).
+ * (для сірих підказок). Фото варіанту — квадрат у рядку: одразу вибір файлів (свої фото лише цього варіанту), × — знову фото товару.
  */
 export function VariantsTab({ state, onChange, self, storeId, defaults, currencies = [], showPurchase = true, canQuantity = true, canDelete = true }) {
   const set = (patch) => onChange({ ...state, ...patch, error: '' })
-  const [photosFor, setPhotosFor] = useState(null)
+  // фото варіанту (рішення власника 2026-11-22): без вікна — квадрат фото одразу відкриває вибір файлів; вибрані фото —
+  // лише цього варіанту; × на квадраті — знову фото товару (вкладка «Основне», однакові для всіх варіантів)
+  const fileRef = useRef(null)
+  const photoKey = useRef(null)
+  const [photoBusy, setPhotoBusy] = useState(null)
+  const [photoError, setPhotoError] = useState('')
+  // поки фото обробляються, стан вкладки міг змінитися — застосовуємо до найсвіжішого
+  const latest = useRef(state)
+  latest.current = state
+  const applyRow = (key, patch) => {
+    const cur = latest.current
+    const row = variantRows(cur, self, storeId, currencies).find((x) => x.key === key)?.row ?? blankRow()
+    onChange({ ...cur, rows: { ...cur.rows, [key]: { ...row, ...patch } }, error: '' })
+  }
+  const onPhotoFiles = async (event) => {
+    const files = Array.from(event.target.files ?? []).slice(0, MAX_PRODUCT_PHOTOS)
+    event.target.value = ''
+    const key = photoKey.current
+    if (!files.length || key == null) return
+    setPhotoError('')
+    setPhotoBusy(key)
+    const photos = []
+    const problems = []
+    for (const file of files) {
+      try {
+        photos.push(await fileToProductPhoto(file))
+      } catch (err) {
+        problems.push(err instanceof ImageError ? err.message : `«${file.name}»: не вдалося прочитати файл.`)
+      }
+    }
+    if (photos.length) applyRow(key, { photos, mainPhoto: 0 })
+    setPhotoError(problems.join(' '))
+    setPhotoBusy(null)
+  }
   const rows = variantRows(state, self, storeId, currencies)
   const kept = rows.filter((x) => isKept(x.row))
   const dropped = rows.filter((x) => !isKept(x.row))
@@ -422,7 +390,6 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
     const name = ATTRIBUTE_NAMES.find((n) => !used.includes(n)) ?? ''
     set({ attributes: [...state.attributes, { name, values: [] }] })
   }
-  const groupName = state.attributes.filter((a) => a.name.trim() && a.values.length).length > 1 ? state.attributes.find((a) => a.name.trim() && a.values.length)?.name.trim() : null
   const codesMissing = kept.filter((x) => !x.row.code.trim()).length
   const fillCodes = () => {
     const taken = kept.flatMap((x) => [x.row.code, x.row.sku]).filter(Boolean)
@@ -515,37 +482,47 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
               <tbody>
                 {kept.map(({ key, options, row }) => {
                   const photo = row.photos ? (row.photos[row.mainPhoto ?? 0] ?? row.photos[0]) : sharedPhoto
-                  const first = options[0]?.value
                   const label = options.map((o) => o.value).join(SEP)
                   return (
                     <tr key={key}>
                       <td className="px-1 py-1">
-                        <Hint label={row.photos ? 'Свої фото' : 'Фото товару — натисніть, щоб дати свої'}>
-                          <button
-                            type="button"
-                            aria-haspopup="dialog"
-                            aria-label={`Фото «${label}»`}
-                            onClick={() =>
-                              setPhotosFor({
-                                key,
-                                row,
-                                label,
-                                groupValue: groupName ? first : null,
-                                groupCount: kept.filter((x) => x.options[0]?.value === first).length,
-                              })
-                            }
-                            className={cn(
-                              'flex size-9 items-center justify-center overflow-hidden rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
-                              photo ? 'bg-white shadow-gs-border' : 'text-gs-700 shadow-[inset_0_0_0_1px_var(--gs-alpha-400)] hover:text-gs-1000'
-                            )}
-                          >
-                            {photo ? (
-                              <ProductPhoto src={photo} className={cn('size-full object-contain', !row.photos && 'opacity-60')} fallback={<ImagePlus className="size-4 text-gs-700" aria-hidden="true" />} />
-                            ) : (
-                              <ImagePlus className="size-4" aria-hidden="true" />
-                            )}
-                          </button>
-                        </Hint>
+                        <div className="relative size-9">
+                          <Hint label={row.photos ? 'Фото цього варіанту — натисніть, щоб замінити' : 'Фото товару — натисніть, щоб дати цьому варіанту своє'}>
+                            <button
+                              type="button"
+                              aria-label={`Фото «${label}»`}
+                              disabled={photoBusy === key}
+                              onClick={() => {
+                                photoKey.current = key
+                                fileRef.current?.click()
+                              }}
+                              className={cn(
+                                'flex size-9 items-center justify-center overflow-hidden rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+                                photo ? 'bg-white shadow-gs-border' : 'text-gs-700 shadow-[inset_0_0_0_1px_var(--gs-alpha-400)] hover:text-gs-1000'
+                              )}
+                            >
+                              {photoBusy === key ? (
+                                <Loader2 className="size-4 animate-spin text-gs-700" aria-hidden="true" />
+                              ) : photo ? (
+                                <ProductPhoto src={photo} className={cn('size-full object-contain', !row.photos && 'opacity-60')} fallback={<ImagePlus className="size-4 text-gs-700" aria-hidden="true" />} />
+                              ) : (
+                                <ImagePlus className="size-4" aria-hidden="true" />
+                              )}
+                            </button>
+                          </Hint>
+                          {row.photos && (
+                            <Hint label="Прибрати фото варіанту — буде фото товару">
+                              <button
+                                type="button"
+                                aria-label={`Прибрати фото «${label}»`}
+                                onClick={() => setRow(key, { photos: null, mainPhoto: 0 })}
+                                className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full bg-gs-1000 text-gs-bg outline-none hover:bg-gs-red focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+                              >
+                                <X className="size-3" aria-hidden="true" />
+                              </button>
+                            </Hint>
+                          )}
+                        </div>
                       </td>
                       <td className="px-1 py-1 font-medium whitespace-nowrap">
                         {label}
@@ -664,10 +641,17 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
             </div>
           )}
           <p className="text-xs text-muted-foreground">
-            Сірим — як у товару (вкладка «Основне»): змінили там — змінилось у всіх. Впишіть своє, щоб змінити лише цей варіант.
+            Сірим — як у товару (вкладка «Основне»): змінили там — змінилось у всіх. Впишіть своє чи дайте своє фото, щоб змінити лише цей варіант.
           </p>
         </section>
       )}
+
+      {photoError && (
+        <p role="alert" className="text-sm text-destructive">
+          {photoError}
+        </p>
+      )}
+      <input ref={fileRef} type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={onPhotoFiles} />
 
       {state.error && (
         <p role="alert" className="text-sm text-destructive">
@@ -675,18 +659,6 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
         </p>
       )}
 
-      <VariantPhotosDialog
-        target={photosFor}
-        onOpenChange={(open) => !open && setPhotosFor(null)}
-        onApply={(patch, all) => {
-          if (!photosFor) return
-          const first = rows.find((x) => x.key === photosFor.key)?.options[0]?.value
-          const targets = all && photosFor.groupValue ? kept.filter((x) => x.options[0]?.value === first) : kept.filter((x) => x.key === photosFor.key)
-          const next = { ...state.rows }
-          for (const x of targets) next[x.key] = { ...x.row, ...patch }
-          set({ rows: next })
-        }}
-      />
     </div>
   )
 }
