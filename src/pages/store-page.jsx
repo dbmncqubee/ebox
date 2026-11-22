@@ -628,6 +628,14 @@ const ProductRow = memo(function ProductRow({ rowRef, index, product, selected, 
       <TableCell className={cn('min-w-48 text-left whitespace-normal @max-[34rem]:min-w-28', label ? 'text-gs-900' : 'font-medium')}>
         {/* варіант — лише значення характеристик («Синій · M»): назва товару — у рядку-заголовку блоку */}
         {label ?? product.name}
+        {/* вузька таблиця (панель праворуч): стовпців «Артикул» / «Штрихкод» немає — вони під назвою */}
+        {(product.sku || product.code) && (
+          <span className={cn('mt-0.5 hidden font-mono text-xs font-normal text-muted-foreground', product.code ? '@max-[50rem]:block' : '@max-[44rem]:block')}>
+            {product.sku && <span className="hidden @max-[44rem]:inline">{product.sku}</span>}
+            {product.sku && product.code && <span className="hidden @max-[44rem]:inline"> · </span>}
+            {product.code}
+          </span>
+        )}
       </TableCell>
       {showSku && <TableCell className="text-left font-mono text-muted-foreground @max-[44rem]:hidden">{product.sku || <span className="font-sans">—</span>}</TableCell>}
       {showCode && <TableCell className="text-left font-mono text-muted-foreground @max-[50rem]:hidden">{product.code || <span className="font-sans">—</span>}</TableCell>}
