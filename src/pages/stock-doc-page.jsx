@@ -114,7 +114,8 @@ export function StockDocPage({ kind = 'stores' }) {
 
   const trimmed = query.trim()
   const filtered = useMemo(() => products.filter((p) => matchesProduct(p, trimmed)), [products, trimmed])
-  // варіанти товару (lib/variants): у списку — одним рядком, кількість усіх варіантів — сіткою у вікні (VariantQtyDialog)
+  // товар з характеристиками (рішення власника 2026-11-22, макет А4): у списку — одним рядком, кількість усіх варіантів —
+  // сіткою «колір × розмір» у вікні (VariantQtyDialog); пошук знайшов один варіант — він звичайним рядком
   const vGroups = useMemo(() => variantGroups(products), [products])
   const [qtyFor, setQtyFor] = useState(null)
 
@@ -325,7 +326,7 @@ export function StockDocPage({ kind = 'stores' }) {
       {/* кнопки-іконки праворуч, 16px: «Відхилити» (схвалення запиту) → головна дія
           («Провести» / «Відправити» / «Прийняти»…); назва — підказкою при наведенні */}
       {(mode === 'approve' || canPost) && (
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-3">
           {mode === 'approve' && (
             <PanelIconButton label="Відхилити" icon={X} aria-haspopup="dialog" onClick={() => setRejecting(true)} />
           )}
@@ -370,7 +371,7 @@ export function StockDocPage({ kind = 'stores' }) {
       }
     >
       <PageHeader title={type.label} description={store.name} />
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <SearchField
           value={query}
           onChange={(value) => {
@@ -418,7 +419,7 @@ export function StockDocPage({ kind = 'stores' }) {
 
       {/* приймання переміщення — без сітки: кожен варіант рядком (приймають те, що надіслали) */}
       <PickTable
-        products={receiving ? filtered : collapseVariants(filtered, vGroups, { single: Boolean(trimmed) })}
+        products={receiving ? filtered : collapseVariants(filtered, vGroups).map((x) => (x.group && trimmed && x.matches.length === 1 && x.group.variants.length > 1 ? x.matches[0] : x))}
         total={products.length}
         store={store}
         doc={doc}
@@ -440,7 +441,7 @@ export function StockDocPage({ kind = 'stores' }) {
         <>
           <div className="h-16" aria-hidden="true" />
           {/* Нижня смуга «Документ · N поз.»; від краю 16px + «чубчик» телефона */}
-          <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 px-4 pb-3">
+          <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 px-3 pb-3">
             <Button type="button" className="w-full justify-between" aria-haspopup="dialog" onClick={() => setPanelOpen(true)}>
               <span className="flex items-center gap-2">
                 {(() => {
@@ -564,7 +565,7 @@ function TransferHeader({ doc, mode, networkId, hereId, onChange }) {
           ['Документ', [doc.number, doc.sentBy, at(doc.sentAt)].filter(Boolean).join(' · ')],
         ]
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 surface rounded-[24px] px-5 py-4 text-sm">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 surface rounded-xl p-3 text-sm">
       {rows.map(([term, value]) => (
         <div key={term} className="contents">
           <dt className="text-muted-foreground">{term}</dt>
@@ -582,7 +583,7 @@ function TransferHeader({ doc, mode, networkId, hereId, onChange }) {
 function DocHeader({ doc, onChange }) {
   if (doc.type === 'receipt') {
     return (
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
           <Label htmlFor="doc-supplier">Постачальник</Label>
           <Input
@@ -591,7 +592,7 @@ function DocHeader({ doc, onChange }) {
             onChange={(event) => onChange({ supplier: event.target.value })}
             maxLength={100}
             autoComplete="off"
-            className="h-10"
+            className="h-9"
           />
         </div>
         <div className="flex flex-col gap-2">
@@ -602,7 +603,7 @@ function DocHeader({ doc, onChange }) {
             onChange={(event) => onChange({ invoice: event.target.value })}
             maxLength={40}
             autoComplete="off"
-            className="h-10"
+            className="h-9"
           />
         </div>
       </div>
@@ -673,7 +674,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
   const sourceStock = mode === 'request' && doc.fromId && product && canSeeStockAt(network, store.id, doc.fromId) ? stockAt(product, doc.fromId) : null
 
   return (
-    <li className="flex flex-col gap-2 px-5 py-3">
+    <li className="flex flex-col gap-3 px-3 py-3">
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="text-sm font-medium break-words">{line.name}</span>
@@ -778,9 +779,9 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
 
       {/* прихід: «Закупівля» → «Продаж» (з правилом «Змінювати товари») в один ряд, 12px; під ними — націнка або попередження */}
       {doc.type === 'receipt' && (
-        <div className="flex flex-col gap-2">
-          <div className={cn('grid gap-2', canSetPrice && 'grid-cols-2')}>
-            <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex flex-col gap-3">
+          <div className={cn('grid gap-3', canSetPrice && 'grid-cols-2')}>
+            <div className="flex min-w-0 flex-col gap-3">
               <span className="text-xs text-muted-foreground">Закупівля</span>
               <AddonField>
                 <AddonInput
@@ -801,7 +802,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
               </AddonField>
             </div>
             {canSetPrice && (
-              <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-3">
                 <span className="text-xs text-muted-foreground">Продаж</span>
                 <AddonField>
                   <AddonInput
@@ -863,14 +864,15 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd, onPi
             <>
               <VirtualSpacer height={virtual.top} colSpan={cols} />
               {virtual.rows.map(({ index, key }) => {
-              const item = products[index]
+              const product = products[index]
               const measure = { ref: virtual.virtualizer.measureElement, 'data-index': index }
-              if (item.group) {
-                const { group } = item
-                const unit = UNITS[group.variants[0]?.unit]?.short ?? ''
+              if (product.group) {
+                // товар з характеристиками — рядок відкриває сітку кількостей усіх варіантів
+                const { group } = product
+                const gUnit = UNITS[group.variants[0]?.unit]?.short ?? ''
                 const here = group.variants.reduce((acc, p) => acc + stockAt(p, store.id), 0)
                 const inThis = group.variants.filter((p) => inDoc.has(p.id))
-                const count = inThis.reduce((acc, p) => acc + (inDoc.get(p.id) || 0), 0)
+                const sum = inThis.reduce((acc, p) => acc + (inDoc.get(p.id) || 0), 0)
                 const open = () => onPickGroup(group.groupId)
                 return (
                   <TableRow
@@ -886,28 +888,25 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd, onPi
                         open()
                       }
                     }}
-                    className="cursor-pointer outline-none focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                    className="cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
                   >
                     <TableCell className="min-w-48 whitespace-normal">
-                      <span className="flex flex-col gap-0.5">
-                        <span className="font-medium">{group.base}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {group.variants.length} варіантів · {group.attributes.map((a) => a.name).join(', ')}
-                        </span>
+                      <span className="font-medium">{group.base}</span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        {group.variants.length} вар. · {group.attributes.map((a) => a.name).join(', ')}
                       </span>
                     </TableCell>
                     {hasSku && <TableCell className="text-muted-foreground">—</TableCell>}
                     {hasCode && <TableCell className="text-muted-foreground">—</TableCell>}
                     <TableCell className="text-right tabular-nums">
-                      {amount.format(here)} {unit}
+                      {amount.format(here)} {gUnit}
                     </TableCell>
                     <TableCell className={cn('text-right tabular-nums', !inThis.length && 'text-muted-foreground')}>
-                      {inThis.length ? `${amount.format(count)} ${unit}` : '—'}
+                      {inThis.length ? `${amount.format(sum)} ${gUnit}` : '—'}
                     </TableCell>
                   </TableRow>
                 )
               }
-              const product = item
               const unit = UNITS[product.unit]?.short ?? ''
               const count = inDoc.get(product.id)
               return (
@@ -923,7 +922,7 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd, onPi
                       onAdd(product)
                     }
                   }}
-                  className="cursor-pointer outline-none focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                  className="cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
                 >
                   <TableCell className="min-w-48 font-medium whitespace-normal">{product.name}</TableCell>
                   {hasSku && <TableCell className="font-mono text-muted-foreground">{product.sku || <span className="font-sans">—</span>}</TableCell>}

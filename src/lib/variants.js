@@ -1,20 +1,24 @@
 /**
- * Варіанти товару (рішення власника 2026-11-20): КОЖЕН варіант — повноцінний товар (свій артикул, код, ціна закупівлі
- * й продажу у своїй валюті, фото, залишок; у чеках, обліку й ДПС — окремо), а на сторінці «Товари», на касі й у приході
- * варіанти одного товару показуються РАЗОМ: один рядок, що розгортається / вікно вибору / сітка кількостей.
- * Зв’язок — product.variant = { groupId, base, options: [{ name, value }], ownPhotos } (lib/products normalizeVariant).
+ * Товар з характеристиками (рішення власника 2026-11-22, варіант «А»): товар і його варіанти (колір, розмір, об’єм…).
+ * Для чеків, залишків, етикеток і ДПС КОЖЕН варіант — окремий запис товару (свій артикул, код, залишок), а на сторінці
+ * «Товари», на касі й у документах обліку варіанти одного товару показуються РАЗОМ: один рядок / вибір у списку / сітка.
+ * Зв’язок — product.variant = { groupId, base, options: [{ name, value }], attributes, own } (lib/products normalizeVariant).
  */
+import { stockAt } from '@/lib/products'
 
-/** «Чорний · M» — значення ознак варіанту (без назви товару). */
-/** Значення ознак варіанту — завжди масив (зіпсований запис не валить сторінку). */
+/** Значення характеристик варіанту — завжди масив (зіпсований запис не валить сторінку). */
 export const optionsOf = (product) => (Array.isArray(product?.variant?.options) ? product.variant.options : [])
 
+/** «Синій · M» — значення характеристик варіанту (без назви товару). */
 export const optionLabel = (product) => optionsOf(product).map((o) => o.value).join(' · ')
+
+/** Назва товару без характеристик: «Шолом Virtue MD-905» (звичайний товар — його назва). */
+export const baseName = (product) => (product?.variant?.base ? product.variant.base : (product?.name ?? ''))
 
 /**
  * Групи варіантів серед товарів: Map groupId → { groupId, base, attributes: [{ name, values }], variants }.
- * Ознаки й значення — у порядку першої появи (так, як їх задали у вікні товару); варіанти — у тому ж порядку
- * (перша ознака, потім друга…), щоб «S, M, L, XL» не ставали за абеткою «L, M, S, XL».
+ * Характеристики й значення — у заданому у вікні товару порядку; варіанти — у тому ж порядку
+ * (перша характеристика, потім друга…), щоб «S, M, L, XL» не ставали за абеткою «L, M, S, XL».
  */
 export function variantGroups(products) {
   const groups = new Map()
@@ -24,7 +28,6 @@ export function variantGroups(products) {
     let g = groups.get(v.groupId)
     if (!g) groups.set(v.groupId, (g = { groupId: v.groupId, base: v.base || p.name, attributes: [], variants: [] }))
     g.variants.push(p)
-    // збережений порядок ознак і значень (як задали у вікні товару) — першим
     for (const a of Array.isArray(v.attributes) ? v.attributes : []) {
       let x = g.attributes.find((y) => y.name === a.name)
       if (!x) g.attributes.push((x = { name: a.name, values: [] }))
@@ -37,6 +40,9 @@ export function variantGroups(products) {
     }
   }
   for (const g of groups.values()) {
+    // значення, яких не має жоден варіант (прибрали), — не показуємо
+    for (const a of g.attributes) a.values = a.values.filter((value) => g.variants.some((p) => optionsOf(p).some((o) => o.name === a.name && o.value === value)))
+    g.attributes = g.attributes.filter((a) => a.values.length)
     const rank = (p) =>
       g.attributes.map((a) => {
         const value = optionsOf(p).find((o) => o.name === a.name)?.value
@@ -55,9 +61,8 @@ export function variantGroups(products) {
 /**
  * Список для показу: товари без варіантів — як є; варіанти одного товару — ОДИН елемент
  * { group, matches } на місці першого з них (matches — ті варіанти групи, що є у list, тобто пройшли пошук і фільтри).
- * single — якщо з групи у list лише один варіант, показати його самого (пошук за артикулом варіанту).
  */
-export function collapseVariants(list, groups, { single = false } = {}) {
+export function collapseVariants(list, groups) {
   const out = []
   const at = new Map()
   for (const p of list) {
@@ -72,24 +77,43 @@ export function collapseVariants(list, groups, { single = false } = {}) {
       out.push({ group: g, matches: [p] })
     }
   }
-  // варіанти всередині — у порядку ознак (Чорний S, M, L…), а не за сортуванням таблиці
   for (const x of out) {
     if (!x.group) continue
     const order = new Map(x.group.variants.map((p, i) => [p.id, i]))
     x.matches.sort((a, b) => order.get(a.id) - order.get(b.id))
   }
-  if (!single) return out
-  return out.map((x) => (x.group && x.matches.length === 1 && x.group.variants.length > 1 ? x.matches[0] : x))
+  return out
 }
 
-/** Варіант групи з такими значеннями ознак ({ Колір: 'Чорний', Розмір: 'M' }) або undefined. */
+/** Варіант групи з такими значеннями ({ Колір: 'Синій', Розмір: 'M' }) або undefined. */
 export function findVariant(group, picked) {
   return group.variants.find((p) => optionsOf(p).every((o) => picked[o.name] === o.value))
 }
 
-/** Найменше й найбільше значення: «450–490» або одне число. */
+/** Найменше й найбільше значення: { min, max } або null. */
 export function range(values) {
   const list = values.filter((v) => Number.isFinite(v))
   if (!list.length) return null
   return { min: Math.min(...list), max: Math.max(...list) }
 }
+
+/** Разом у точці по всіх варіантах групи. */
+export const groupStockAt = (group, locationId) => group.variants.reduce((acc, p) => acc + stockAt(p, locationId), 0)
+
+/**
+ * Сітка залишків (рядки — значення першої характеристики, стовпці — другої), коли характеристик рівно дві:
+ * { rows: [значення], cols: [значення], cell(row, col) → варіант | undefined }; інакше null.
+ */
+export function variantGrid(group) {
+  if (group.attributes.length !== 2) return null
+  const [ra, ca] = group.attributes
+  const map = new Map()
+  for (const p of group.variants) {
+    const o = optionsOf(p)
+    map.set(`${o.find((x) => x.name === ra.name)?.value}\u0000${o.find((x) => x.name === ca.name)?.value}`, p)
+  }
+  return { rowName: ra.name, colName: ca.name, rows: ra.values, cols: ca.values, cell: (r, c) => map.get(`${r}\u0000${c}`) }
+}
+
+/** Значення характеристики name у варіанті. */
+export const valueOf = (product, name) => optionsOf(product).find((o) => o.name === name)?.value

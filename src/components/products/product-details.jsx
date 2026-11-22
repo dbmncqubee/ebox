@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Store, Warehouse } from 'lucide-react'
 
 import { ProductPhoto } from '@/components/product-photo'
@@ -18,6 +18,8 @@ import { VAT_RATES, vatKey } from '@/lib/vat'
 import { cn } from '@/lib/utils'
 import { effectiveRule, groupPath, groupsOf } from '@/lib/discounts'
 import { ListBox } from '@/components/list-box'
+import { Hint } from '@/components/ui/tooltip'
+import { groupStockAt, optionLabel, range, valueOf, variantGrid } from '@/lib/variants'
 
 /** Знижка на касі для товару: «до 5%», «до 10,00 ₴ за од.», «заборонено», «без обмежень». */
 function discountText(network, product) {
@@ -59,7 +61,30 @@ export function ProductDetails({ network, store, product, showPurchase = true })
   const [shownIndex, setShownIndex] = useState(main)
   const [viewing, setViewing] = useState(false)
   const current = photos[shownIndex] ? shownIndex : main
-  const unit = UNITS[product.unit]?.short ?? ''
+  const unit = (UNITS[product.unit] ?? UNITS.pcs).short ?? ''
+  // стрілки ← / → — попереднє / наступне фото цього товару, поки панель відкрита (рішення власника 2026-11-21);
+  // у полях, меню й відкритих вікнах стрілки працюють як завжди; закрита панель (inert) не слухає
+  const photosRef = useRef(null)
+  const flip = useRef(null)
+  flip.current = (step) => setShownIndex((current + step + photos.length) % photos.length)
+  useEffect(() => {
+    if (photos.length < 2) return
+    const onKey = (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      const box = photosRef.current
+      if (!box || box.closest('[inert]')) return
+      const target = event.target
+      if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"], [role="tablist"], [role="radiogroup"], [role="slider"]')) return
+      // відкрите вікно поверх панелі (напр. фото на весь екран) — стрілки його
+      const open = document.querySelectorAll('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"]')
+      if ([...open].some((layer) => !layer.contains(box))) return
+      event.preventDefault()
+      flip.current(event.key === 'ArrowRight' ? 1 : -1)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [photos.length])
 
   // Залишки: спершу ця точка, далі пов’язані з нею (склади магазину / магазини складу), потім інші
   const hereKind = kindOfLocation(network, store.id)
@@ -78,17 +103,17 @@ export function ProductDetails({ network, store, product, showPurchase = true })
       {/* Фото: велике 4:3 → 16px (як між усіма блоками панелі) → мініатюри 56px через 8px.
         Без фото — блоку немає зовсім (без заглушки) */}
       {photos.length > 0 && (
-        <div className="flex flex-col gap-2">
+        <div ref={photosRef} className="flex flex-col gap-3">
           <button
             type="button"
             onClick={() => setViewing(true)}
             aria-label="Відкрити фото на весь екран"
-            className="cursor-pointer overflow-hidden surface rounded-[24px] bg-white outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="cursor-pointer overflow-hidden surface rounded-xl bg-white outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
           >
             <ProductPhoto src={photos[current]} alt={product.name} className="aspect-[4/3] w-full object-contain" />
           </button>
           {photos.length > 1 && (
-            <ul className="flex flex-wrap gap-2" aria-label="Усі фото">
+            <ul className="flex flex-wrap gap-3" aria-label="Усі фото">
               {photos.map((src, index) => (
                 <li key={`${index}-${src.length}`}>
                   <button
@@ -97,7 +122,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
                     aria-label={`Фото ${index + 1}`}
                     aria-current={index === current ? 'true' : undefined}
                     className={cn(
-                      'block size-14 cursor-pointer overflow-hidden rounded-md bg-white shadow-(--lift) outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      'block size-14 cursor-pointer overflow-hidden rounded-md bg-white shadow-gs-border outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
                       index === current ? 'ring-2 ring-primary' : 'opacity-70 hover:opacity-100'
                     )}
                   >
@@ -111,8 +136,8 @@ export function ProductDetails({ network, store, product, showPurchase = true })
       )}
 
       {/* Ціна продажу і кількість тут — дві плашки, через 8px */}
-      <div className="surface grid grid-cols-2 gap-5 rounded-[24px] p-5">
-        <div className="flex min-w-0 flex-col gap-2">
+      <div className="surface grid grid-cols-2 gap-3 rounded-xl p-3">
+        <div className="flex min-w-0 flex-col gap-3">
           <span className="text-sm text-muted-foreground">Ціна продажу</span>
           <Price value={product.salePrice} code={product.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} big />
         </div>
@@ -125,7 +150,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
       </div>
 
       {/* Дані: назва → значення, рядки через 8px */}
-      <dl className="surface grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 rounded-[24px] p-5 text-sm">
+      <dl className="surface grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-3 rounded-xl p-3 text-sm">
         {/* ціна закупівлі — лише з правилом «Бачити ціну закупівлі» */}
         {showPurchase && (
           <>
@@ -148,7 +173,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
           </>
         )}
         <dt className="text-muted-foreground">Одиниця</dt>
-        <dd>{UNITS[product.unit]?.label ?? unit}</dd>
+        <dd>{(UNITS[product.unit] ?? UNITS.pcs).label ?? unit}</dd>
         {groupPath(groupsOf(network), product.groupId) && (
           <>
             <dt className="text-muted-foreground">Група</dt>
@@ -178,14 +203,14 @@ export function ProductDetails({ network, store, product, showPurchase = true })
       </dl>
 
       {/* Залишки в мережі: назва → кількість; поточна точка — «тут», пов’язані — «склад магазину» / «постачає сюди» */}
-      <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-medium">Залишки</h3>
+      <section className="flex flex-col gap-3">
+        <h3 className="text-base font-semibold">Залишки</h3>
         <ListBox as="ul">
           {locations.map((location) => {
             const Icon = location.kind === 'stores' ? Store : Warehouse
             const here = location.id === store.id
             return (
-              <li key={location.id} className="flex min-h-11 items-center gap-2 px-5 py-2.5">
+              <li key={location.id} className="flex min-h-11 items-center gap-2 px-3 py-2.5">
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate text-sm">
                   {location.name}
@@ -210,127 +235,213 @@ export function ProductDetails({ network, store, product, showPurchase = true })
   )
 }
 
-/** Найменше й найбільше: «22,31 $ – 24,25 $» і (не гривня) «≈ 1 000,00 ₴ – 1 090,00 ₴»; різні валюти — «Різна валюта». */
-function PriceRange({ products, field, currencyField, currencies, rates, big, rounding = null }) {
-  const size = cn('tabular-nums', big ? 'text-lg leading-tight font-semibold' : 'text-sm')
-  const list = products.filter((p) => Number(p[field]) > 0)
-  if (!list.length) return <span className={size}>—</span>
-  const code = list[0][currencyField] || BASE_CURRENCY
-  if (!list.every((p) => (p[currencyField] || BASE_CURRENCY) === code)) return <span className={size}>Різна валюта</span>
-  const values = list.map((p) => Number(p[field]))
-  const min = Math.min(...values)
-  const max = Math.max(...values)
-  const fmt = (n) => formatAmount(n, code, kindOf(currencies, code))
-  const isBase = code === BASE_CURRENCY
-  const rate = isBase ? null : resolveRate(currencies, code, rates)
-  const uah = (n) => formatUah(roundPrice(toUah(n, rate), rounding))
-  return (
-    <div className="flex flex-col gap-1">
-      <span className={size}>{min === max ? fmt(min) : `${fmt(min)} – ${fmt(max)}`}</span>
-      {!isBase && (
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {rate == null ? 'курс недоступний' : min === max ? `≈ ${uah(min)}` : `≈ ${uah(min)} – ${uah(max)}`}
-        </span>
-      )}
-    </div>
-  )
-}
-
 /**
- * Подробиці товару з варіантами в правій панелі (натиснули на рядок самого товару; рішення власника 2026-11-20):
- * БЕЗ фото (фото — у кожного варіанту) → ціна продажу (від–до) і кількість «Тут» усіх варіантів → закупівля (від–до),
- * кількість варіантів і значення ознак, одиниця, група, знижка → залишки всіх варіантів разом у кожній точці мережі.
+ * Подробиці товару з характеристиками (рішення власника 2026-11-22, макет А2): фото за значеннями першої характеристики
+ * (колір) → ціна (діапазон) і «Тут» (разом) → залишки тут за варіантами: сіткою «колір × розмір» при двох характеристиках,
+ * інакше списком (жовте — менше мінімуму, заштриховане — такого варіанту немає) → дані → залишки в мережі (разом).
  */
 export function VariantGroupDetails({ network, store, group, showPurchase = true }) {
   const rates = useRates()
   const currencies = network.currencies ?? []
-  const variants = group.variants
-  const first = variants[0]
-  const unit = UNITS[first?.unit]?.short ?? ''
-  const sum = (locationId) => variants.reduce((acc, p) => acc + stockAt(p, locationId), 0)
+  const first = group.variants[0]
+  const unit = (UNITS[first?.unit] ?? UNITS.pcs).short ?? ''
+  const rounding = roundingOf(network)
+  // фото — по одному на значення першої характеристики (у першого варіанту цього значення з фото)
+  const firstAttr = group.attributes[0]
+  const thumbs = (firstAttr?.values ?? [])
+    .map((value) => {
+      const p = group.variants.find((v) => valueOf(v, firstAttr.name) === value && v.photos?.length)
+      return p ? { value, product: p, src: p.photos[Math.min(p.mainPhoto ?? 0, p.photos.length - 1)] } : null
+    })
+    .filter(Boolean)
+  const unique = thumbs.filter((t, i) => thumbs.findIndex((x) => x.src === t.src) === i)
+  const [shown, setShown] = useState(0)
+  const [viewing, setViewing] = useState(false)
+  const current = unique[shown] ?? unique[0]
+
+  const uah = (p) => (p.saleCurrency && p.saleCurrency !== BASE_CURRENCY ? roundPrice(toUah(p.salePrice, resolveRate(currencies, p.saleCurrency, rates)), rounding) : Number(p.salePrice) || 0)
+  const prices = range(group.variants.map(uah))
+  const purchases = range(group.variants.map((p) => (p.purchaseCurrency && p.purchaseCurrency !== BASE_CURRENCY ? toUah(p.purchasePrice, resolveRate(currencies, p.purchaseCurrency, rates)) : Number(p.purchasePrice) || 0)))
+  const rangeText = (r) => (!r ? '—' : r.min === r.max ? formatUah(r.min) : `${formatUah(r.min).replace(/\s?₴$/, '')}–${formatUah(r.max)}`)
+  const here = groupStockAt(group, store.id)
+  const grid = variantGrid(group)
+  const cellTone = (p) => {
+    if (!p) return 'na'
+    const n = stockAt(p, store.id)
+    const min = minStockAt(p, store.id)
+    if (min > 0 && n < min) return 'low'
+    return n === 0 ? 'zero' : 'ok'
+  }
+  const toneClass = {
+    ok: 'bg-gs-bg shadow-gs-border font-medium',
+    zero: 'bg-gs-bg shadow-gs-border text-gs-700',
+    low: 'bg-gs-bg shadow-gs-border font-semibold text-amber-600 dark:text-amber-400',
+    na: 'bg-[repeating-linear-gradient(-45deg,transparent_0_5px,var(--gs-alpha-200)_5px_6px)] shadow-[inset_0_0_0_1px_var(--gs-alpha-400)]',
+  }
   const hereKind = kindOfLocation(network, store.id)
   const linked = new Set(hereKind ? linkedLocations(network, hereKind, store.id).map((l) => l.id) : [])
-  const rank = (l) => (l.id === store.id ? 0 : linked.has(l.id) ? 1 : 2)
   const locations = [
     ...network.stores.map((s) => ({ ...s, kind: 'stores' })),
     ...network.warehouses.map((w) => ({ ...w, kind: 'warehouses' })),
   ]
     .filter((l) => l.id === store.id || canSeeStockAt(network, store.id, l.id))
-    .sort((a, b) => rank(a) - rank(b))
-  const path = groupPath(groupsOf(network), first?.groupId)
+    .sort((a, b) => (a.id === store.id ? 0 : linked.has(a.id) ? 1 : 2) - (b.id === store.id ? 0 : linked.has(b.id) ? 1 : 2))
 
   return (
     <>
-      <div className="surface grid grid-cols-2 gap-5 rounded-[24px] p-5">
-        <div className="flex min-w-0 flex-col gap-2">
-          <span className="text-sm text-muted-foreground">Ціна продажу</span>
-          <PriceRange products={variants} field="salePrice" currencyField="saleCurrency" currencies={currencies} rates={rates} rounding={roundingOf(network)} big />
+      {current && (
+        <div className="flex flex-col gap-3">
+          <button
+            type="button"
+            onClick={() => setViewing(true)}
+            aria-label="Відкрити фото на весь екран"
+            className="cursor-pointer overflow-hidden surface rounded-xl bg-white outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+          >
+            <ProductPhoto src={current.src} alt={`${group.base} — ${current.value}`} className="aspect-[4/3] w-full object-contain" />
+          </button>
+          {unique.length > 1 && (
+            <ul className="flex flex-wrap gap-3" aria-label={`Фото за «${firstAttr.name}»`}>
+              {unique.map((t, index) => (
+                <li key={t.value}>
+                  <Hint label={t.value}>
+                    <button
+                      type="button"
+                      onClick={() => setShown(index)}
+                      aria-label={`Фото «${t.value}»`}
+                      aria-current={t === current ? 'true' : undefined}
+                      className={cn(
+                        'block size-14 cursor-pointer overflow-hidden rounded-md bg-white shadow-gs-border outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+                        t === current ? 'ring-2 ring-primary' : 'opacity-70 hover:opacity-100'
+                      )}
+                    >
+                      <ProductPhoto src={t.src} className="size-full object-cover" loading="lazy" />
+                    </button>
+                  </Hint>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        <div className="flex min-w-0 flex-col gap-2">
-          <span className="text-sm text-muted-foreground">Тут, усі варіанти</span>
+      )}
+
+      <div className="surface grid grid-cols-2 gap-3 rounded-xl p-3">
+        <div className="flex min-w-0 flex-col gap-3">
+          <span className="text-sm text-muted-foreground">Ціна продажу</span>
+          <span className={cn('leading-tight font-semibold tabular-nums', prices && prices.min !== prices.max ? 'text-base' : 'text-lg')}>{rangeText(prices)}</span>
+        </div>
+        <div className="flex min-w-0 flex-col gap-3">
+          <span className="text-sm text-muted-foreground">Тут</span>
           <span className="text-lg leading-tight font-semibold tabular-nums">
-            {amount.format(sum(store.id))} {unit}
+            {amount.format(here)} {unit}
           </span>
         </div>
       </div>
 
-      <dl className="surface grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 rounded-[24px] p-5 text-sm">
+      <section className="flex flex-col gap-3">
+        <h3 className="text-base font-semibold">Залишки тут за варіантами</h3>
+        {grid ? (
+          <div className="overflow-x-auto">
+            <table className="border-separate border-spacing-1 text-sm">
+              <thead>
+                <tr>
+                  <th className="px-1 text-left text-xs font-medium text-gs-900">
+                    {grid.rowName} \ {grid.colName}
+                  </th>
+                  {grid.cols.map((c) => (
+                    <th key={c} className="px-1 text-center text-xs font-medium text-gs-900">
+                      {c}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {grid.rows.map((r) => (
+                  <tr key={r}>
+                    <th className="max-w-28 truncate px-1 pr-2 text-left font-medium">{r}</th>
+                    {grid.cols.map((c) => {
+                      const p = grid.cell(r, c)
+                      const tone = cellTone(p)
+                      return (
+                        <td key={c}>
+                          <span
+                            className={cn('flex h-8 min-w-10 items-center justify-center rounded-md px-1.5 tabular-nums', toneClass[tone])}
+                            aria-label={p ? `${r} ${c}: ${amount.format(stockAt(p, store.id))} ${unit}` : `${r} ${c}: такого варіанту немає`}
+                          >
+                            {p ? amount.format(stockAt(p, store.id)) : ''}
+                          </span>
+                        </td>
+                      )
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <ListBox as="ul">
+            {group.variants.map((p) => {
+              const tone = cellTone(p)
+              return (
+                <li key={p.id} className="flex min-h-10 items-center justify-between gap-2 px-3 py-2">
+                  <span className="min-w-0 truncate text-sm">{optionLabel(p)}</span>
+                  <span className={cn('shrink-0 text-sm tabular-nums', tone === 'low' && 'font-semibold text-amber-600 dark:text-amber-400', tone === 'zero' && 'text-muted-foreground', tone === 'ok' && 'font-medium')}>
+                    {amount.format(stockAt(p, store.id))} {unit}
+                  </span>
+                </li>
+              )
+            })}
+          </ListBox>
+        )}
+        <p className="text-xs text-muted-foreground">Жовте — менше мінімального залишку{grid ? ' · заштриховане — такого варіанту немає' : ''}</p>
+      </section>
+
+      <dl className="surface grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-3 rounded-xl p-3 text-sm">
+        <dt className="text-muted-foreground">Варіантів</dt>
+        <dd>
+          {group.variants.length} · {group.attributes.map((a) => a.name).join(', ')}
+        </dd>
         {showPurchase && (
           <>
             <dt className="text-muted-foreground">Закупівля</dt>
-            <dd>
-              <PriceRange products={variants} field="purchasePrice" currencyField="purchaseCurrency" currencies={currencies} rates={rates} />
-            </dd>
+            <dd className="tabular-nums">{rangeText(purchases)}</dd>
           </>
         )}
-        <dt className="text-muted-foreground">Варіантів</dt>
-        <dd className="tabular-nums">{variants.length}</dd>
-        {group.attributes.map((a) => (
-          <Fragment key={a.name}>
-            <dt className="text-muted-foreground">{a.name}</dt>
-            <dd className="break-words">{a.values.join(', ')}</dd>
-          </Fragment>
-        ))}
         <dt className="text-muted-foreground">Одиниця</dt>
-        <dd>{UNITS[first?.unit]?.label ?? unit}</dd>
-        {path && (
+        <dd>{(UNITS[first?.unit] ?? UNITS.pcs).label ?? unit}</dd>
+        {groupPath(groupsOf(network), first?.groupId) && (
           <>
             <dt className="text-muted-foreground">Група</dt>
-            <dd className="break-words">{path}</dd>
+            <dd className="break-words">{groupPath(groupsOf(network), first.groupId)}</dd>
           </>
         )}
-        {first && (
-          <>
-            <dt className="text-muted-foreground">Знижка</dt>
-            <dd>{discountText(network, first)}</dd>
-          </>
-        )}
+        <dt className="text-muted-foreground">Знижка</dt>
+        <dd>{first ? discountText(network, first) : '—'}</dd>
       </dl>
 
-      <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-medium">Залишки, усі варіанти</h3>
-        <ListBox as="ul">
-          {locations.map((location) => {
-            const Icon = location.kind === 'stores' ? Store : Warehouse
-            const here = location.id === store.id
-            return (
-              <li key={location.id} className="flex min-h-11 items-center gap-2 px-5 py-2.5">
-                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate text-sm">
-                  {location.name}
-                  {here && <span className="text-muted-foreground"> · тут</span>}
-                  {!here && linked.has(location.id) && (
-                    <span className="text-muted-foreground">{hereKind === 'stores' ? ' · склад магазину' : ' · постачаємо'}</span>
-                  )}
-                </span>
-                <span className="shrink-0 text-sm font-medium tabular-nums">
-                  {amount.format(sum(location.id))} {unit}
-                </span>
-              </li>
-            )
-          })}
-        </ListBox>
-      </section>
+      {locations.length > 1 && (
+        <section className="flex flex-col gap-3">
+          <h3 className="text-base font-semibold">Залишки в мережі</h3>
+          <ListBox as="ul">
+            {locations.map((location) => {
+              const Icon = location.kind === 'stores' ? Store : Warehouse
+              return (
+                <li key={location.id} className="flex min-h-11 items-center gap-2 px-3 py-2.5">
+                  <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate text-sm">
+                    {location.name}
+                    {location.id === store.id && <span className="text-muted-foreground"> · тут</span>}
+                  </span>
+                  <span className="shrink-0 text-sm font-medium tabular-nums">
+                    {amount.format(groupStockAt(group, location.id))} {unit}
+                  </span>
+                </li>
+              )
+            })}
+          </ListBox>
+        </section>
+      )}
+
+      <ProductPhotosDialog product={viewing && current ? { ...current.product, name: `${group.base} — ${current.value}` } : undefined} open={viewing} onOpenChange={setViewing} />
     </>
   )
 }
@@ -346,7 +457,7 @@ function ProductMovements({ store, product }) {
   const openShifts = useShifts()
   const history = useShiftHistory()
   const docs = useStockDocs()
-  const unit = UNITS[product.unit]?.short ?? ''
+  const unit = (UNITS[product.unit] ?? UNITS.pcs).short ?? ''
 
   const moves = useMemo(() => {
     const list = []
@@ -387,11 +498,11 @@ function ProductMovements({ store, product }) {
 
   if (moves.length === 0) return null
   return (
-    <section className="flex flex-col gap-2">
-      <h3 className="text-sm font-medium">Рух товару</h3>
+    <section className="flex flex-col gap-3">
+      <h3 className="text-base font-semibold">Рух товару</h3>
       <ListBox as="ul">
         {moves.map((move) => (
-          <li key={move.id} className="flex min-h-11 items-center justify-between gap-2 px-5 py-2.5">
+          <li key={move.id} className="flex min-h-11 items-center justify-between gap-2 px-3 py-2.5">
             <span className="flex min-w-0 flex-col gap-1">
               <span className="truncate text-sm">{move.label}</span>
               <span className="text-xs text-muted-foreground tabular-nums">

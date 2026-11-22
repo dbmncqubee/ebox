@@ -198,33 +198,43 @@ function cleanCard(networkId, data) {
     photos,
     // номер главного фото; порядок фото не меняется
     mainPhoto: Math.min(Math.max(0, Math.trunc(Number(data.mainPhoto) || 0)), Math.max(photos.length - 1, 0)),
-    // варіант товару (розмір, колір…) — лише якщо передали: інакше (Excel, документи) позначка лишається як була
+    // варіант товару (колір, розмір…) — лише якщо передали: інакше (Excel, документи) позначка лишається як була
     ...(data.variant !== undefined ? { variant: normalizeVariant(data.variant) } : {}),
   }
 }
 
 /**
- * Варіант товару (рішення власника 2026-11-20, lib/variants.js): КОЖЕН варіант — звичайний товар зі своїм артикулом,
- * кодом, ціною закупівлі й продажу (кожна у своїй валюті), фото й залишком — у чеках, обліку й ДПС окремо;
- * назва — «Футболка базова · Чорний · M». На «Товарах», касі й у приході варіанти показуються разом.
- * variant = { groupId — спільний для всіх варіантів одного товару, base — назва без ознак,
- *             options: [{ name: «Колір», value: «Чорний» }, …], ownPhotos — у варіанту свої фото (інакше — спільні),
- *             attributes: [{ name, values }] — усі ознаки товару в заданому порядку }
- * або null — звичайний товар.
+ * Товар з характеристиками (рішення власника 2026-11-22, варіант «А»): товар — назва, одиниця, ПДВ, група, знижка,
+ * ціни й фото «за замовчуванням»; варіанти — всередині. Для чеків, залишків, етикеток і ДПС КОЖЕН варіант — окремий
+ * запис товару (свій id, артикул, код, залишок), назва «Шолом Virtue MD-905 (Синій M)».
+ * variant = { groupId — спільний для всіх варіантів товару, base — назва без характеристик,
+ *             options: [{ name: «Колір», value: «Синій» }, …],
+ *             attributes: [{ name, values }] — усі характеристики товару в заданому порядку (S, M, L — не за абеткою),
+ *             own: { sale, purchase, photos } — у варіанту СВОЯ ціна продажу / закупівлі / фото; решта — «як у товару»
+ *                  (змінили ціну чи фото товару — змінилось у всіх варіантах без своїх) }
+ * або null — звичайний товар. ownPhotos — стара позначка (= own.photos).
  */
 export function normalizeVariant(variant) {
   if (!variant || typeof variant !== 'object' || !variant.groupId) return null
   const options = (Array.isArray(variant.options) ? variant.options : [])
     .map((o) => ({ name: String(o?.name ?? '').trim(), value: String(o?.value ?? '').trim() }))
     .filter((o) => o.name && o.value)
-  // порядок ознак і значень, як їх задали (S, M, L, XL — а не за абеткою), — однаковий у всіх варіантів товару
   const attributes = (Array.isArray(variant.attributes) ? variant.attributes : [])
     .map((a) => ({ name: String(a?.name ?? '').trim(), values: (Array.isArray(a?.values) ? a.values : []).map((v) => String(v).trim()).filter(Boolean) }))
     .filter((a) => a.name && a.values.length)
-  return { groupId: String(variant.groupId), base: String(variant.base ?? '').trim(), options, ownPhotos: Boolean(variant.ownPhotos), attributes }
+  const own = variant.own && typeof variant.own === 'object' ? variant.own : {}
+  const photos = Boolean(own.photos ?? variant.ownPhotos)
+  return {
+    groupId: String(variant.groupId),
+    base: String(variant.base ?? '').trim(),
+    options,
+    attributes,
+    own: { sale: Boolean(own.sale), purchase: Boolean(own.purchase), photos },
+    ownPhotos: photos,
+  }
 }
 
-/** Назва варіанту (рішення власника 2026-11-20): «ШОЛОМ VIRTUE MD-905 (СИНІЙ МАТОВИЙ S)» — назва й значення ознак у дужках. */
+/** Назва варіанту (рішення власника 2026-11-20): «Шолом Virtue MD-905 (Синій M)» — назва й значення характеристик у дужках. */
 export function variantName(base, options = []) {
   const name = String(base ?? '').trim()
   const values = options.map((o) => String(o.value ?? '').trim()).filter(Boolean)
@@ -232,17 +242,18 @@ export function variantName(base, options = []) {
 }
 
 /**
- * Зберегти всі варіанти одного товару ОДНИМ записом (усе або нічого).
- *   shared — спільне: name (назва без ознак), unit, vat, groupId, discount, minStock, photos + mainPhoto (спільні фото —
- *            у варіантів без своїх);
- *   items  — [{ id?, options, sku, code, purchasePrice?, purchaseCurrency?, salePrice, saleCurrency,
- *              photos? (свої; null — спільні), mainPhoto, quantity? }];
- *   removeIds — збережені варіанти, які прибрали (правило «Видаляти товари»).
+ * Зберегти товар з характеристиками ОДНИМ записом (усе або нічого).
+ *   shared — товар: name (без характеристик), unit, vat, groupId, discount, minStock, ціни за замовчуванням
+ *            (salePrice/saleCurrency, purchasePrice/purchaseCurrency — немає правила «Бачити ціну закупівлі» — не передають),
+ *            photos + mainPhoto (для варіантів без своїх), attributes;
+ *   items  — [{ id?, options, sku, code, salePrice ('' — як у товару), saleCurrency, purchasePrice?, purchaseCurrency?,
+ *              photos (свої; null — як у товару), mainPhoto, quantity? }];
+ *   removeIds — збережені варіанти, які прибрали (правило «Видаляти товари»);
+ *   plain — лишився один варіант без характеристик: він знову звичайний товар (variant: null, назва — без дужок).
  * З id — змінити (правило «Змінювати товари»), без — новий (правило «Додавати товари», кількість — у цій точці).
- * purchasePrice не передали (немає правила «Бачити ціну закупівлі») — ціна закупівлі лишається як була.
  * → { created: [товар], updated: [товар] }
  */
-export async function saveVariantGroup(networkId, storeId, { groupId, shared: sharedIn, items, removeIds = [] }) {
+export async function saveVariantGroup(networkId, storeId, { groupId, shared: sharedIn, items, removeIds = [], plain = false }) {
   const { attributes = [], ...shared } = sharedIn
   await delay(DELAY_MS)
   if (!items.length) throw new ProductError('Додайте хоча б один варіант', { code: 'INVALID', field: 'variants' })
@@ -255,26 +266,35 @@ export async function saveVariantGroup(networkId, storeId, { groupId, shared: sh
   const created = []
   const updated = []
   const base = String(shared.name ?? '').trim()
+  const filled = (value) => value != null && String(value).trim() !== ''
+  const withPurchase = shared.purchasePrice !== undefined
   items.forEach((item, index) => {
-    const own = ownPhotos[index]
-    const variant = { groupId, base, options: item.options, ownPhotos: Boolean(own), attributes }
+    const photos = ownPhotos[index]
+    const ownSale = filled(item.salePrice)
+    const ownPurchase = withPurchase && filled(item.purchasePrice)
+    const variant = plain ? null : { groupId, base, options: item.options, attributes, own: { sale: ownSale, purchase: ownPurchase, photos: Boolean(photos) } }
     const data = {
       ...shared,
-      photos: own ?? sharedPhotos,
-      mainPhoto: own ? item.mainPhoto : shared.mainPhoto,
-      name: variantName(base, item.options),
+      photos: photos ?? sharedPhotos,
+      mainPhoto: photos ? item.mainPhoto : shared.mainPhoto,
+      name: plain ? base : variantName(base, item.options),
       sku: item.sku,
       code: item.code,
-      salePrice: item.salePrice,
-      saleCurrency: item.saleCurrency,
-      ...(item.purchasePrice !== undefined ? { purchasePrice: item.purchasePrice, purchaseCurrency: item.purchaseCurrency } : {}),
+      salePrice: ownSale ? item.salePrice : shared.salePrice,
+      saleCurrency: ownSale ? item.saleCurrency || shared.saleCurrency : shared.saleCurrency,
+      ...(withPurchase
+        ? {
+            purchasePrice: ownPurchase ? item.purchasePrice : shared.purchasePrice,
+            purchaseCurrency: ownPurchase ? item.purchaseCurrency || shared.purchaseCurrency : shared.purchaseCurrency,
+          }
+        : {}),
       variant,
     }
     const label = item.options.map((o) => o.value).join(' · ')
-    // помилка варіанту — з його назвою: «Варіант «Чорний · M»: товар з таким артикулом уже є»
+    // помилка варіанту — з його назвою: «Варіант «Синій · M»: товар з таким артикулом уже є»
     const fail = (error) => {
       const text = String(error?.message ?? 'Не вдалося зберегти')
-      throw new ProductError(`Варіант «${label}»: ${text.charAt(0).toLowerCase()}${text.slice(1)}`, { code: error?.code, field: 'variants' })
+      throw new ProductError(label ? `Варіант «${label}»: ${text.charAt(0).toLowerCase()}${text.slice(1)}` : text, { code: error?.code, field: 'variants' })
     }
     if (item.id) {
       const current = all.find((p) => p.id === item.id)
@@ -432,8 +452,8 @@ export async function importProducts(networkId, storeId, items) {
   const updated = []
   const errors = []
   const lower = (text) => String(text ?? '').trim().toLocaleLowerCase('uk')
-  // товари з варіантами з файлу (card.variantInfo): один groupId на «Товар з варіантами» — той, що вже є в мережі
-  // (у знайденого варіанту або товару з такою самою назвою без ознак), інакше новий
+  // товари з характеристиками з файлу (card.variantInfo): один groupId на товар — той, що вже є в мережі
+  // (у знайденого варіанту або товару з такою самою назвою без характеристик), інакше новий
   const groupIdOf = new Map()
   const variantGroupId = (info, current) => {
     const key = lower(info.base)
@@ -503,7 +523,13 @@ export async function importProducts(networkId, storeId, items) {
                 base: item.card.variantInfo.base,
                 options: item.card.variantInfo.options,
                 attributes: item.card.variantInfo.attributes ?? [],
-                ownPhotos: Boolean(item.card.photos?.length) || Boolean(current?.variant?.ownPhotos),
+                // ціни з файлу: «своя» — та, що відрізняється від найчастішої в товарі (рахує вікно товару);
+                // фото — свої, якщо є у файлі
+                own: {
+                  sale: false,
+                  purchase: false,
+                  photos: Boolean(item.card.photos?.length) || Boolean(current?.variant?.own?.photos ?? current?.variant?.ownPhotos),
+                },
               },
             }
           : {}),

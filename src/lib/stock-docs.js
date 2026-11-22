@@ -480,7 +480,16 @@ export function postDoc(id) {
  * проведений прихід без зміни залишку (його вже поставило створення товару).
  */
 export function recordOpeningStock(networkId, storeId, product, quantity) {
-  if (!(quantity > 0)) return null
+  return recordOpeningStocks(networkId, storeId, [{ product, quantity }])
+}
+
+/**
+ * Початкові залишки кількох нових товарів ОДНИМ проведеним приходом (товар з характеристиками: усі його варіанти —
+ * один документ, а не по документу на варіант). entries — [{ product, quantity }]; нулі пропускаються.
+ */
+export function recordOpeningStocks(networkId, storeId, entries) {
+  const list = entries.filter((e) => e.quantity > 0)
+  if (!list.length) return null
   const user = getCurrentUser()
   const all = readAll()
   const seq = all.filter((d) => d.storeId === storeId && d.type === 'receipt' && d.status === 'posted').length + 1
@@ -501,7 +510,7 @@ export function recordOpeningStock(networkId, storeId, product, quantity) {
     invoice: '',
     reason: '',
     mode: null,
-    lines: [{ ...lineFromProduct(product, quantity), before: 0 }],
+    lines: list.map(({ product, quantity }) => ({ ...lineFromProduct(product, quantity), before: 0 })),
   }
   writeAll([...all, doc])
   return doc

@@ -13,9 +13,9 @@ const text = (n) => (Number(n) ? String(n).replace('.', ',') : '')
 const round3 = (n) => Math.round(n * 1000) / 1000
 
 /**
- * «Облік»: кількість варіантів товару одразу (рішення власника 2026-11-20, макет «прихід матрицею»). Дві ознаки —
- * сітка (рядки — перша ознака, стовпці — друга, разом по рядку й стовпцю); одна чи три — список. У клітинці — поле
- * кількості в документі й «є N» тут; поєднання, якого немає, — риска. «Готово» — позиції документа: більше нуля —
+ * «Облік»: кількість усіх варіантів товару одразу (рішення власника 2026-11-22, макет А4). Дві характеристики — сітка
+ * (рядки — перша, стовпці — друга, разом по рядку й стовпцю); одна чи три — список. У клітинці — поле кількості
+ * в документі й «є N» тут; поєднання, якого немає, — заштрихована клітинка. «Готово» — позиції документа: більше нуля —
  * додати / змінити, нуль — прибрати.
  * current — Map productId → кількість у документі; onApply(Map productId → кількість).
  */
@@ -40,6 +40,7 @@ export function VariantQtyDialog({ group, open, onOpenChange, storeId, current, 
   const total = round3(group.variants.reduce((acc, p) => acc + num(p.id), 0))
   const grid = group.attributes.length === 2
   const [rowsA, colsA] = group.attributes
+  const cellOf = (rv, cv) => findVariant(group, { [rowsA.name]: rv, [colsA.name]: cv })
 
   const field = (p) => (
     <span className="flex flex-col items-center gap-1">
@@ -50,11 +51,9 @@ export function VariantQtyDialog({ group, open, onOpenChange, storeId, current, 
         autoComplete="off"
         placeholder="0"
         onChange={(e) => setValues((v) => ({ ...v, [p.id]: e.target.value }))}
-        className="w-20 text-center tabular-nums"
+        className="w-16 text-center tabular-nums"
       />
-      <span className="text-xs text-muted-foreground tabular-nums">
-        є {amount.format(stockAt(p, storeId))}
-      </span>
+      <span className="text-xs text-muted-foreground tabular-nums">є {amount.format(stockAt(p, storeId))}</span>
     </span>
   )
 
@@ -64,42 +63,51 @@ export function VariantQtyDialog({ group, open, onOpenChange, storeId, current, 
         <DialogHeader>
           <DialogTitle>{group.base}</DialogTitle>
         </DialogHeader>
-        <div className="surface overflow-x-auto rounded-[24px] p-2">
+        <div className="overflow-x-auto">
           {grid ? (
-            <table className="mx-auto border-separate border-spacing-2 text-sm tabular-nums">
+            <table className="border-separate border-spacing-1 text-sm tabular-nums">
               <thead>
-                <tr className="text-muted-foreground">
-                  <th />
+                <tr className="text-xs text-gs-900">
+                  <th className="px-1 text-left font-medium">
+                    {rowsA.name} \ {colsA.name}
+                  </th>
                   {colsA.values.map((v) => (
-                    <th key={v} className="font-medium">
+                    <th key={v} className="px-1 font-medium">
                       {v}
                     </th>
                   ))}
-                  <th className="font-medium">Разом</th>
+                  <th className="px-1 font-medium">Разом</th>
                 </tr>
               </thead>
               <tbody>
                 {rowsA.values.map((rv) => {
-                  const rowSum = round3(colsA.values.reduce((acc, cv) => acc + num(findVariant(group, { [rowsA.name]: rv, [colsA.name]: cv })?.id), 0))
+                  const rowSum = round3(colsA.values.reduce((acc, cv) => acc + num(cellOf(rv, cv)?.id), 0))
                   return (
                     <tr key={rv}>
-                      <th className="pr-2 text-left font-medium whitespace-nowrap">{rv}</th>
+                      <th className="h-9 pr-3 text-left align-top leading-9 font-medium whitespace-nowrap">{rv}</th>
                       {colsA.values.map((cv) => {
-                        const p = findVariant(group, { [rowsA.name]: rv, [colsA.name]: cv })
+                        const p = cellOf(rv, cv)
                         return (
                           <td key={cv} className="align-top">
-                            {p ? field(p) : <span className="flex h-10 items-center justify-center text-muted-foreground">—</span>}
+                            {p ? (
+                              field(p)
+                            ) : (
+                              <span
+                                aria-label={`${rv} ${cv}: такого варіанту немає`}
+                                className="block h-9 w-16 rounded-md bg-[repeating-linear-gradient(-45deg,transparent_0_5px,var(--gs-alpha-200)_5px_6px)] shadow-[inset_0_0_0_1px_var(--gs-alpha-400)]"
+                              />
+                            )}
                           </td>
                         )
                       })}
-                      <td className={cn('h-10 text-center font-medium', !rowSum && 'text-muted-foreground')}>{amount.format(rowSum)}</td>
+                      <td className={cn('h-9 px-2 text-center align-top leading-9 font-medium', !rowSum && 'text-muted-foreground')}>{amount.format(rowSum)}</td>
                     </tr>
                   )
                 })}
                 <tr>
-                  <th className="pr-2 text-left font-medium text-muted-foreground">Разом</th>
+                  <th className="pr-3 text-left font-medium text-muted-foreground">Разом</th>
                   {colsA.values.map((cv) => {
-                    const colSum = round3(rowsA.values.reduce((acc, rv) => acc + num(findVariant(group, { [rowsA.name]: rv, [colsA.name]: cv })?.id), 0))
+                    const colSum = round3(rowsA.values.reduce((acc, rv) => acc + num(cellOf(rv, cv)?.id), 0))
                     return (
                       <td key={cv} className={cn('text-center font-medium', !colSum && 'text-muted-foreground')}>
                         {amount.format(colSum)}
@@ -113,8 +121,8 @@ export function VariantQtyDialog({ group, open, onOpenChange, storeId, current, 
           ) : (
             <ul className="flex flex-col">
               {group.variants.map((p) => (
-                <li key={p.id} className="flex items-center gap-2 border-t border-border px-2 py-1 first:border-t-0">
-                  <span className="min-w-0 flex-1 font-medium">{optionLabel(p)}</span>
+                <li key={p.id} className="flex items-center gap-3 border-t border-gs-a400 px-1 py-2 first:border-t-0">
+                  <span className="min-w-0 flex-1 text-sm font-medium">{optionLabel(p)}</span>
                   {field(p)}
                 </li>
               ))}

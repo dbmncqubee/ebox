@@ -15,10 +15,10 @@
  *   стовпець «Фото» — назви файлів (з .zip або вибраних разом із таблицею) чи посилання http(s), через «;»;
  *   без стовпця — файли, названі артикулом або кодом («4820…17.jpg», «4820…17-2.jpg», «4820…17 (2).jpg»).
  *   Лише фото без таблиці — фото до наявних товарів за артикулом / кодом.
- * Варіанти товару (рішення власника 2026-11-20, lib/variants.js): стовпець «Товар з варіантами» — назва товару без ознак
- * (однакова в усіх його варіантах), стовпці «Ознака: Колір», «Ознака: Розмір»… — значення ознак варіанту. Кожен рядок —
- * один варіант (свій артикул, код, ціни, фото, кількість); рядки з однаковим «Товар з варіантами» — один товар.
- * Порожній «Товар з варіантами» — звичайний товар. Вивантаження пише ці стовпці, якщо в точці є товари з варіантами.
+ * Товар з характеристиками (рішення власника 2026-11-22, lib/variants.js): стовпець «Товар з варіантами» — назва товару
+ * без характеристик (однакова в усіх варіантах), стовпці «Характеристика: Колір», «Характеристика: Розмір»… (старі файли —
+ * «Ознака: …») — значення варіанту. Кожен рядок — один варіант (свій артикул, код, ціни, фото, кількість); рядки з однаковим
+ * «Товар з варіантами» — один товар. Порожньо — звичайний товар. Вивантаження пише ці стовпці, якщо такі товари є.
  */
 import { BASE_CURRENCY, catalogCurrency } from '@/lib/currencies'
 import { canNetwork } from '@/lib/networks'
@@ -39,8 +39,8 @@ const COLUMNS = [
   { key: 'sku', header: 'Артикул', aliases: ['sku', 'артикул товару'] },
   { key: 'code', header: 'Код товару', aliases: ['код', 'штрихкод', 'barcode', 'code'] },
   { key: 'name', header: 'Назва', aliases: ['назва товару', 'name', 'найменування'] },
-  // товар з варіантами: назва без ознак (однакова в усіх варіантах); ознаки — окремими стовпцями «Ознака: …»
-  { key: 'variantBase', header: 'Товар з варіантами', aliases: ['товар (без ознак)', 'модель', 'варіанти товару'], variant: true },
+  // товар з характеристиками: назва без характеристик (однакова в усіх варіантах); характеристики — стовпцями «Характеристика: …»
+  { key: 'variantBase', header: 'Товар з варіантами', aliases: ['товар (без ознак)', 'товар (без характеристик)', 'модель', 'варіанти товару'], variant: true },
   // шлях групи «Напої / Пиво» (lib/discounts); яких груп немає — створюються
   { key: 'group', header: 'Група', aliases: ['група товарів', 'групи', 'категорія', 'category', 'group'] },
   { key: 'unit', header: 'Одиниця', aliases: ['одиниця виміру', 'од.', 'unit'] },
@@ -58,10 +58,10 @@ const COLUMNS = [
 
 const norm = (text) => String(text ?? '').trim().toLocaleLowerCase('uk').replace(/\s+/g, ' ')
 const headerKey = new Map(COLUMNS.flatMap((c) => [[norm(c.header), c.key], ...c.aliases.map((a) => [norm(a), c.key])]))
-/** Стовпець ознаки варіанту: «Ознака: Колір» → «Колір» (інакше null). */
-const ATTRIBUTE_PREFIX = 'Ознака: '
+/** Стовпець характеристики: «Характеристика: Колір» (або старе «Ознака: Колір») → «Колір» (інакше null). */
+const ATTRIBUTE_PREFIX = 'Характеристика: '
 const attributeOf = (header) => {
-  const m = String(header ?? '').trim().match(/^ознака\s*[:-]\s*(.+)$/i)
+  const m = String(header ?? '').trim().match(/^(?:характеристика|ознака)\s*[:-]\s*(.+)$/i)
   return m ? m[1].trim() : null
 }
 
@@ -94,12 +94,12 @@ export async function exportProductsXlsx({ network, store, products: list, showP
   const XLSX = await loadXlsx()
   const groups = groupsOf(network)
   const withPhotos = products.some((p) => p.photos?.length)
-  // варіанти: «Товар з варіантами» + «Ознака: …» (усі ознаки всіх товарів точки, у заданому порядку)
+  // товари з характеристиками: «Товар з варіантами» + «Характеристика: …» (усі характеристики точки, у заданому порядку)
   const vGroups = variantGroups(products)
   const attributeNames = [...new Set([...vGroups.values()].flatMap((g) => g.attributes.map((a) => a.name)))]
   const base = COLUMNS.filter((c) => (showPurchase || !c.purchase) && (vatPayer || !c.vat) && (withPhotos || !c.photo) && (vGroups.size > 0 || !c.variant))
   const columns = base.flatMap((c) => (c.key === 'variantBase' ? [c, ...attributeNames.map((name) => ({ key: `attr:${name}`, header: `${ATTRIBUTE_PREFIX}${name}` }))] : [c]))
-  // варіанти одного товару — поруч, у порядку ознак (S, M, L…)
+  // варіанти одного товару — поруч, у порядку характеристик (S, M, L…)
   const order = new Map()
   for (const g of vGroups.values()) g.variants.forEach((p, i) => order.set(p.id, i))
   const firstIndex = new Map()
@@ -196,7 +196,7 @@ const HINTS = {
   minStock: 'Менше цього — товар закінчується. Можна порожньо',
   vat: '20, 7, 14, 0 або «Без ПДВ»',
   photos: 'Назва файлу фото з архіву .zip або посилання; кілька — через «;». Можна порожньо',
-  variantBase: 'Для товару з варіантами: назва без кольору й розміру, однакова в усіх варіантах. Звичайний товар — порожньо',
+  variantBase: 'Для товару з характеристиками: назва без кольору й розміру, однакова в усіх варіантах; значення — у стовпцях «Характеристика: …». Звичайний товар — порожньо',
 }
 
 /** Шаблон товарів (lib/excel-template): стовпці як у вивантаженні, рядок-приклад і підказки. */
@@ -464,12 +464,12 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
     // ID не з EBox (файл з іншої програми, «1», «2»…) — не заважає: шукаємо за артикулом / кодом,
     // не знайшли — новий товар
 
-    // варіант товару: «Товар з варіантами» + значення ознак; назва порожня — «Товар (Колір Розмір)»
+    // варіант товару: «Товар з варіантами» + значення характеристик; назва порожня — «Товар (Колір Розмір)»
     const variantBase = has('variantBase') ? String(get('variantBase') ?? '').trim() : ''
     const options = variantBase
       ? attributeColumns.map((c) => ({ name: c.name, value: String(cells[c.i] ?? '').trim() })).filter((o) => o.value)
       : []
-    if (variantBase && !options.length) problems.push('товар з варіантами — заповніть хоч одну ознаку («Ознака: …»)')
+    if (variantBase && !options.length) problems.push('товар з варіантами — заповніть хоч одну характеристику («Характеристика: …»)')
     const variantKey = variantBase && `variant:${lower(variantBase)}|${options.map((o) => lower(o.value)).join('|')}`
     if (variantKey && seen.has(variantKey)) problems.push(`такий самий варіант, як у рядку ${seen.get(variantKey)}`)
     const nameCell = has('name') ? String(get('name') ?? '').trim() : ''
@@ -575,7 +575,7 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
     })
   })
 
-  // ознаки кожного товару з варіантами — у порядку стовпців, значення — як уперше трапились у файлі (S, M, L…)
+  // характеристики кожного товару — у порядку стовпців, значення — як уперше трапились у файлі (S, M, L…)
   const attributesOf = new Map()
   for (const item of items) {
     const info = item.card.variantInfo
