@@ -1,9 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import {
-  ArrowDown,
   Bold,
-  ArrowUp,
   ChevronDown,
+  ChevronUp,
   FileText,
   Gift,
   ImageIcon,
@@ -13,9 +12,8 @@ import {
   Minus,
   Plus,
   QrCode,
+  ReceiptText,
   RotateCcw,
-  Ruler,
-  Save,
   Sigma,
   Store,
   Trash2,
@@ -24,7 +22,6 @@ import {
   UserRound,
   Wallet,
   X,
-  Rows3,
 } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -32,7 +29,6 @@ import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -45,9 +41,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FontPicker } from '@/components/font-picker'
 import { Segmented } from '@/components/segmented'
-import { NumberInput, TEXT_ALIGNS } from '@/components/networks/label-designer'
+import { NumberInput, PANEL_HEADING, TEXT_ALIGNS, Tool, ToolGroup } from '@/components/networks/label-designer'
 import { SliderField, SwitchLine, ToggleStrip } from '@/components/designer-controls'
 import { ReceiptPaper } from '@/components/store/receipt-dialog'
 import { receiptPlace, unitOfStore } from '@/lib/prro'
@@ -68,6 +65,7 @@ import {
   TEXT_SIZES,
   updateReceiptLayout,
 } from '@/lib/receipt-layout'
+import { Block } from '@/components/list-box'
 import { cn } from '@/lib/utils'
 import { Hint } from '@/components/ui/tooltip'
 
@@ -135,25 +133,21 @@ function sampleDoc(kind, now) {
 }
 
 /**
- * Конструктор чека — вікно майже на весь екран.
- * Шапка: «Конструктор чека» → «Стрічка N мм» (сірим під назвою).
- * З lg два стовпці: ліворуч (544px) перемикач «Блоки / Папір і шрифт» (закріплений) і вміст, що
- * прокручується; праворуч — чек як надрукований на тлі з крапок (прокручується сам; над ним
- * «Чек / Z-звіт»). До lg — чек зверху (до 384px), під ним перемикач і вміст.
- * «Блоки»: картки в порядку друку — іконка → назва → ⌄ (налаштування розгортаються в картці) …
- * ↑ ↓ → ✕ (прибрати) або замок (обов’язковий реквізит); «Фіскальні дані» завжди останні.
- * Під списком «Додати блок» (назва магазину, текст, лінія, логотип). Натиснули блок на чеку —
- * відкривається його картка. «Папір і шрифт»: ширина стрічки (58 / 80 / своя), лінія-роздільник,
- * шрифт, розмір шрифту (px) і поля збоку (мм), відступ знизу, логотип.
- * Знизу: «Стандартний чек» ліворуч, «Зберегти» праворуч.
+ * Конструктор чека — вікно майже на весь екран, розкладка як у конструкторі етикеток (рішення власника 2026-11-21:
+ * обидва конструктори — одна продумана програма):
+ *   ліворуч (320px) — «Блоки» в порядку друку: рядки 36px (значок → назва … ↑ ↓ → ✕ або замок обов’язкового реквізиту),
+ *     «Фіскальні дані» завжди останні; під списком «Додати блок»;
+ *   по центру — панель інструментів («Чек / Z-звіт») і чек як надрукований на тлі з крапок (прокручується сам);
+ *     натиснули блок на чеку — він вибраний; натиснули тло — вибір знято;
+ *   праворуч (336px) — налаштування вибраного блока, а без вибору — «Папір», «Шрифт», «Логотип».
+ * Знизу: «Як за замовчуванням» ліворуч, «Зберегти» праворуч. До lg — чек зверху, далі блоки й налаштування.
  */
 export function ReceiptDesigner({ network, open, onOpenChange }) {
   const [layout, setLayout] = useState(() => receiptLayoutOf(network))
   // з чим порівнюємо: змін немає — «Зберегти» недоступна (як скрізь у програмі)
   const [base, setBase] = useState(layout)
   const dirty = JSON.stringify(layout) !== JSON.stringify(base)
-  const [tab, setTab] = useState('blocks')
-  const [openId, setOpenId] = useState(null)
+  const [selectedId, setSelectedId] = useState(null)
   const [preview, setPreview] = useState('sale')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -169,23 +163,27 @@ export function ReceiptDesigner({ network, open, onOpenChange }) {
       const fresh = receiptLayoutOf(network)
       setLayout(fresh)
       setBase(fresh)
-      setTab('blocks')
-      setOpenId(null)
+      setSelectedId(null)
       setPreview('sale')
       setError('')
       setNow(new Date().toISOString())
     }
   }
 
-  // натиснули блок на чеку — його картка розгорнута й видна
+  // вибрали блок на чеку — його рядок у списку видно
   useEffect(() => {
-    if (!openId || tab !== 'blocks') return
-    listRef.current?.querySelector(`[data-card="${openId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [openId, tab])
+    if (!selectedId) return
+    listRef.current?.querySelector(`[data-row="${selectedId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [selectedId])
 
   const change = (patch) => setLayout((current) => normalizeReceiptLayout({ ...current, ...patch }))
   const setBlocks = (blocks) => change({ blocks })
   const updateBlock = (id, patch) => setBlocks(layout.blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)))
+  const removeBlock = (id) => {
+    setBlocks(layout.blocks.filter((b) => b.id !== id))
+    if (selectedId === id) setSelectedId(null)
+  }
+  const selected = layout.blocks.find((b) => b.id === selectedId) ?? null
 
   const save = async () => {
     setBusy(true)
@@ -208,81 +206,88 @@ export function ReceiptDesigner({ network, open, onOpenChange }) {
       >
         <DialogHeader>
           <DialogTitle>Конструктор чека</DialogTitle>
-          <DialogDescription>Стрічка {mm(layout.width)} мм</DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[34rem_minmax(0,1fr)]">
-          {/* Чек (на телефоні — першим): тло з крапок, над чеком «Чек / Z-звіт» */}
-          <div
-            className="order-1 flex min-w-0 flex-col gap-2 overflow-y-auto p-2 max-lg:max-h-96 max-lg:border-b lg:order-2 lg:min-h-0 lg:border-l"
-            style={{ backgroundImage: 'radial-gradient(var(--color-border) 1px, transparent 1px)', backgroundSize: '16px 16px' }}
-          >
-            <div className="flex justify-center">
-              <Segments
+        <div className="flex flex-col lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[20rem_minmax(0,1fr)_21rem]">
+          {/* Чек (на телефоні — першим): панель інструментів → чек на тлі з крапок */}
+          <div className="order-1 flex min-w-0 flex-col max-lg:border-b lg:order-2 lg:min-h-0">
+            <div role="toolbar" aria-label="Інструменти" className="flex shrink-0 flex-wrap items-center gap-3 p-3">
+              <Segmented
                 label="Зразок"
+                stretch={false}
                 options={[
-                  { value: 'sale', label: 'Чек' },
-                  { value: 'z', label: 'Z-звіт' },
+                  { value: 'sale', label: 'Чек', icon: ReceiptText },
+                  { value: 'z', label: 'Z-звіт', icon: FileText },
                 ]}
                 value={preview}
                 onChange={setPreview}
               />
+              <span className="ml-auto text-sm text-muted-foreground tabular-nums">Стрічка {mm(layout.width)} мм</span>
             </div>
-            <ReceiptPaper
-              plain
-              doc={sampleDoc(preview, now)}
-              place={samplePlace(network, layout)}
-              selected={preview === 'sale' ? openId : null}
-              onPick={(id) => {
-                if (id === 'seller' || id === 'fiscal') return // блоки Z-звіту
-                setTab('blocks')
-                setOpenId(id)
+            <div
+              className="min-w-0 overflow-y-auto p-6 max-lg:max-h-96 lg:min-h-0 lg:flex-1"
+              style={{ backgroundImage: 'radial-gradient(var(--color-border) 1px, transparent 1px)', backgroundSize: '16px 16px' }}
+              onPointerDown={(event) => {
+                if (!event.target.closest('[data-block]')) setSelectedId(null)
               }}
-            />
-          </div>
-
-          {/* Ліва панель: перемикач закріплений, вміст прокручується */}
-          <div className="order-2 flex min-w-0 flex-col lg:order-1 lg:min-h-0">
-            <div className="shrink-0 p-2 pb-0">
-              <Segments
-                label="Розділ конструктора"
-                options={[
-                  { value: 'blocks', label: 'Блоки', icon: Rows3 },
-                  { value: 'paper', label: 'Папір і шрифт', icon: FileText },
-                ]}
-                value={tab}
-                onChange={setTab}
-                stretch
+            >
+              <ReceiptPaper
+                plain
+                doc={sampleDoc(preview, now)}
+                place={samplePlace(network, layout)}
+                selected={preview === 'sale' ? selectedId : null}
+                onPick={(id) => {
+                  if (preview !== 'sale') return // у Z-звіті свої блоки
+                  if (layout.blocks.some((b) => b.id === id)) setSelectedId(id)
+                }}
               />
             </div>
-            <div ref={listRef} className="flex flex-col gap-2 p-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-              {error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
-              {tab === 'blocks' ? (
-                <BlocksTab
-                  layout={layout}
-                  openId={openId}
-                  onToggle={(id) => setOpenId((current) => (current === id ? null : id))}
-                  onMove={(id, step) => setBlocks(moveBlock(layout.blocks, id, step))}
-                  onRemove={(id) => {
-                    setBlocks(layout.blocks.filter((b) => b.id !== id))
-                    if (openId === id) setOpenId(null)
-                  }}
-                  onAdd={(type) => {
-                    const blocks = addBlock(layout.blocks, type)
-                    setBlocks(blocks)
-                    const added = blocks.find((b) => !layout.blocks.some((old) => old.id === b.id))
-                    if (added && BLOCK_TYPES[type].settings) setOpenId(added.id)
-                  }}
-                  onUpdate={updateBlock}
-                />
-              ) : (
-                <PaperTab layout={layout} onChange={change} />
-              )}
-            </div>
+          </div>
+
+          {/* Блоки */}
+          <section
+            aria-labelledby="receipt-blocks"
+            className="order-2 flex flex-col gap-3 p-3 max-lg:border-b lg:order-1 lg:min-h-0 lg:border-r"
+          >
+            <h3 id="receipt-blocks" className={cn(PANEL_HEADING, 'shrink-0')}>
+              Блоки
+            </h3>
+            <BlockList
+              ref={listRef}
+              layout={layout}
+              selectedId={selectedId}
+              onSelect={(id) => setSelectedId((current) => (current === id ? null : id))}
+              onMove={(id, step) => setBlocks(moveBlock(layout.blocks, id, step))}
+              onRemove={removeBlock}
+            />
+            <AddBlockButton
+              layout={layout}
+              onAdd={(type) => {
+                const blocks = addBlock(layout.blocks, type)
+                setBlocks(blocks)
+                const added = blocks.find((b) => !layout.blocks.some((old) => old.id === b.id))
+                if (added) setSelectedId(added.id)
+              }}
+            />
+          </section>
+
+          {/* Налаштування: вибраного блока або паперу */}
+          <div className="order-3 flex flex-col gap-3 p-3 lg:min-h-0 lg:overflow-y-auto lg:border-l">
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            {selected ? (
+              <BlockPanel
+                key={selected.id}
+                block={selected}
+                onChange={(patch) => updateBlock(selected.id, patch)}
+                onRemove={() => removeBlock(selected.id)}
+              />
+            ) : (
+              <PaperPanel layout={layout} onChange={change} />
+            )}
           </div>
         </div>
 
@@ -292,14 +297,14 @@ export function ReceiptDesigner({ network, open, onOpenChange }) {
             variant="secondary"
             onClick={() => {
               setLayout(normalizeReceiptLayout({ ...DEFAULT_RECEIPT_LAYOUT, blocks: defaultBlocks() }))
-              setOpenId(null)
+              setSelectedId(null)
             }}
           >
             <RotateCcw aria-hidden="true" />
-            Стандартний чек
+            Як за замовчуванням
           </Button>
           <Button type="button" className="max-sm:flex-1" disabled={busy || !dirty} onClick={save}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
+            {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
             {busy ? 'Зберігаємо…' : 'Зберегти'}
           </Button>
         </DialogFooter>
@@ -311,110 +316,134 @@ export function ReceiptDesigner({ network, open, onOpenChange }) {
 /* ---------- «Блоки» ---------- */
 
 /**
- * Картки блоків через 8px. Картка: рядок 56px (по боках 16px, праворуч 8px): іконка → назва
- * (і ⌄, якщо є налаштування) … ↑ ↓ ✕ / замок (40px через 8px). Розгорнута — під лінією
- * налаштування (16px). Відкрита картка підсвічена рамкою.
+ * Список блоків у порядку друку (як «Елементи» в конструкторі етикеток): рядок 36px — значок → назва (вибраний підсвічено)
+ * → 12px → ↑ ↓ ✕ «Прибрати» (або замок обов’язкового реквізиту) групою через 4px. З lg прокручується лише список.
  */
-function BlocksTab({ layout, openId, onToggle, onMove, onRemove, onAdd, onUpdate }) {
+function BlockList({ ref, layout, selectedId, onSelect, onMove, onRemove }) {
   const blocks = layout.blocks
   const lastMovable = blocks.findIndex((b) => BLOCK_TYPES[b.type].last) - 1
+  return (
+    // поля 4px — для рамки фокуса
+    <ul ref={ref} className="-m-1 flex flex-col gap-3 p-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+      {blocks.map((block, index) => {
+        const spec = BLOCK_TYPES[block.type]
+        const Icon = ICONS[block.type]
+        const active = block.id === selectedId
+        return (
+          <li key={block.id} data-row={block.id} className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-pressed={active}
+              onClick={() => onSelect(block.id)}
+              className={cn(
+                'flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-3 text-left text-sm outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+                active && 'bg-accent font-medium text-accent-foreground'
+              )}
+            >
+              <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="truncate" title={blockTitle(block)}>{blockTitle(block)}</span>
+            </button>
+            <ToolGroup>
+            {!spec.last && (
+              <>
+                <Tool label={`Вище: ${spec.label}`} icon={ChevronUp} disabled={index === 0} onClick={() => onMove(block.id, -1)} />
+                <Tool label={`Нижче: ${spec.label}`} icon={ChevronDown} disabled={index >= lastMovable} onClick={() => onMove(block.id, 1)} />
+              </>
+            )}
+            {spec.required ? (
+              <Hint label="Обов’язковий реквізит — прибрати не можна">
+                <span className="flex size-9 shrink-0 items-center justify-center text-muted-foreground">
+                  <Lock className="size-4" aria-label="Обов’язковий реквізит" />
+                </span>
+              </Hint>
+            ) : (
+              <Tool label={`Прибрати: ${spec.label}`} icon={X} onClick={() => onRemove(block.id)} />
+            )}
+            </ToolGroup>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** «Додати блок» під списком — меню (назва магазину, текст, лінія, логотип; що вже є одне — не пропонуємо). */
+function AddBlockButton({ layout, onAdd }) {
+  const blocks = layout.blocks
   const addable = ADDABLE.filter((type) => {
     if (type === 'logo') return layout.logo && !blocks.some((b) => b.type === 'logo')
     return !(BLOCK_TYPES[type].single && blocks.some((b) => b.type === type))
   })
   return (
-    <>
-      <ul className="flex flex-col gap-2">
-        {blocks.map((block, index) => {
-          const spec = BLOCK_TYPES[block.type]
-          const Icon = ICONS[block.type]
-          const expanded = openId === block.id && spec.settings
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="secondary" disabled={addable.length === 0} className="shrink-0 self-start">
+          <Plus aria-hidden="true" />
+          Додати блок
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-52">
+        {addable.map((type) => {
+          const Icon = ICONS[type]
           return (
-            <li
-              key={block.id}
-              data-card={block.id}
-              className={cn('surface rounded-[24px] transition-colors', openId === block.id && 'border-ring ring-[3px] ring-ring/20')}
-            >
-              <div className="flex min-h-14 items-center gap-2 p-2">
-                <button
-                  type="button"
-                  aria-expanded={spec.settings ? Boolean(expanded) : undefined}
-                  onClick={() => onToggle(block.id)}
-                  className="-my-2 flex min-h-14 min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium outline-none focus-visible:underline"
-                >
-                  <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className="min-w-0 break-words">{blockTitle(block)}</span>
-                  {spec.settings && (
-                    <ChevronDown
-                      className={cn('size-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')}
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-                {!spec.last && (
-                  <>
-                    <IconButton label={`Вище: ${spec.label}`} icon={ArrowUp} disabled={index === 0} onClick={() => onMove(block.id, -1)} />
-                    <IconButton label={`Нижче: ${spec.label}`} icon={ArrowDown} disabled={index >= lastMovable} onClick={() => onMove(block.id, 1)} />
-                  </>
-                )}
-                {spec.required ? (
-                  <Hint label="Обов’язковий реквізит">
-                    <span className="flex size-10 shrink-0 items-center justify-center text-muted-foreground">
-                      <Lock className="size-4" aria-label="Обов’язковий реквізит" />
-                    </span>
-                  </Hint>
-                ) : (
-                  <IconButton label={`Прибрати: ${spec.label}`} icon={X} onClick={() => onRemove(block.id)} />
-                )}
-              </div>
-              {expanded && (
-                <div className="flex flex-col gap-2 border-t p-2">
-                  <BlockSettings block={block} onChange={(patch) => onUpdate(block.id, patch)} />
-                </div>
-              )}
-            </li>
+            <DropdownMenuItem key={type} onSelect={() => onAdd(type)}>
+              <Icon aria-hidden="true" />
+              {BLOCK_TYPES[type].label}
+            </DropdownMenuItem>
           )
         })}
-      </ul>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="secondary" disabled={addable.length === 0} className="self-start">
-            <Plus aria-hidden="true" />
-            Додати блок
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="min-w-52">
-          {addable.map((type) => {
-            const Icon = ICONS[type]
-            return (
-              <DropdownMenuItem key={type} onSelect={() => onAdd(type)}>
-                <Icon aria-hidden="true" />
-                {BLOCK_TYPES[type].label}
-              </DropdownMenuItem>
-            )
-          })}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/**
+ * Права панель вибраного блока (як «Властивості» елемента етикетки): назва → «Прибрати» (якщо не обов’язковий);
+ * налаштування блока в панелі; немає налаштувань — так і пишемо.
+ */
+function BlockPanel({ block, onChange, onRemove }) {
+  const spec = BLOCK_TYPES[block.type]
+  return (
+    <>
+      <div className="flex min-h-9 items-center gap-3">
+        <h3 className="min-w-0 flex-1 truncate text-base font-semibold">{spec.label}</h3>
+        {!spec.required && (
+          <Hint label="Прибрати з чека">
+            <Button type="button" variant="secondary" size="icon" aria-label={`Прибрати: ${spec.label}`} className="text-muted-foreground hover:text-destructive" onClick={onRemove}>
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </Hint>
+        )}
+      </div>
+      {spec.settings ? (
+        <Block as="div">
+          <BlockSettings block={block} onChange={onChange} />
+        </Block>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {spec.required ? 'Обов’язковий реквізит чека: друкується завжди, налаштувань немає.' : 'У цього блока немає налаштувань.'}
+        </p>
+      )}
     </>
   )
 }
 
-/** Назва картки: для тексту — початок самого тексту. */
+/** Назва блока в списку: для тексту — початок самого тексту. */
 function blockTitle(block) {
   if (block.type === 'text' && block.text.trim()) {
     const first = block.text.trim().split('\n')[0]
-    return `Текст: ${first.length > 32 ? `${first.slice(0, 32)}…` : first}`
+    return `Текст: ${first.length > 24 ? `${first.slice(0, 24)}…` : first}`
   }
   return BLOCK_TYPES[block.type].label
 }
 
-/** Налаштування блока в розгорнутій картці, як у налаштуваннях програми; усе через 8px. */
+/** Налаштування блока (права панель), як у налаштуваннях програми; усе через 12px, підпис → поле 8px. */
 function BlockSettings({ block, onChange }) {
   const id = useId()
   switch (block.type) {
     case 'logo':
       return (
-        <Segments
+        <Segmented
           label="Ширина логотипа"
           options={LOGO_WIDTHS.map((w) => ({ value: w, label: `${w}%` }))}
           value={block.width}
@@ -437,7 +466,7 @@ function BlockSettings({ block, onChange }) {
                 value={block.text}
                 onChange={(event) => onChange({ text: event.target.value })}
                 placeholder="Наприклад: Дякуємо за покупку!"
-                className="rounded-2xl bg-input/50 min-h-16 w-full min-w-0 resize-y rounded-lg px-3 py-2 text-base transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
+                className="bg-gs-bg shadow-gs-border min-h-16 w-full min-w-0 resize-y rounded-md px-3 py-2 text-base transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue md:text-sm"
               />
             </div>
           ) : (
@@ -449,12 +478,26 @@ function BlockSettings({ block, onChange }) {
                 maxLength={80}
                 onChange={(event) => onChange({ text: event.target.value })}
                 placeholder="Як у магазину"
-                className="h-10"
+                className="h-9"
               />
             </div>
           )}
-          <Segmented label="Розмір" showLabel options={TEXT_SIZES} value={block.size} onChange={(size) => onChange({ size })} />
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`${id}-size`}>Розмір</Label>
+            <Select value={block.size} onValueChange={(size) => onChange({ size })}>
+              <SelectTrigger id={`${id}-size`} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TEXT_SIZES.map((size) => (
+                  <SelectItem key={size.value} value={size.value}>
+                    {size.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
             <Segmented label="Вирівнювання" showLabel iconOnly options={TEXT_ALIGNS} value={block.align} onChange={(align) => onChange({ align })} />
             <ToggleStrip
               label="Стиль"
@@ -470,9 +513,9 @@ function BlockSettings({ block, onChange }) {
       )
     case 'lines':
       return (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3">
           <SwitchLine id={`${id}-sku`} label="Артикул" checked={block.showSku} onChange={(showSku) => onChange({ showSku })} />
-          <SwitchLine id={`${id}-code`} label="Код товару" checked={block.showCode} onChange={(showCode) => onChange({ showCode })} />
+          <SwitchLine id={`${id}-code`} label="Штрихкод" checked={block.showCode} onChange={(showCode) => onChange({ showCode })} />
           <SwitchLine id={`${id}-bold`} label="Назва жирним" checked={block.boldName} onChange={(boldName) => onChange({ boldName })} />
         </div>
       )
@@ -483,91 +526,66 @@ function BlockSettings({ block, onChange }) {
   }
 }
 
-/* ---------- «Папір і шрифт» ---------- */
+/* ---------- папір, шрифт, логотип ---------- */
 
 /**
- * Розділи через 16px: ширина стрічки (58 мм · 80 мм · Своя → поле «мм») → лінія-роздільник →
- * шрифт (вікно «Шрифт» — увесь каталог Google Fonts) → розмір шрифту (px) | поля збоку
- * (мм) — повзунки зі значенням праворуч, з sm у два стовпці → відступ знизу (мм) → логотип.
+ * Права панель без вибраного блока — розділи через 12px (назва → панель, без ліній):
+ *   Папір — ширина стрічки (58 мм · 80 мм · Своя → поле «мм»), лінія-роздільник, відступ знизу;
+ *   Шрифт — шрифт (вікно «Шрифт» — увесь каталог Google Fonts), розмір (px), поля збоку (мм);
+ *   Логотип — мініатюра → «Завантажити логотип» / «Замінити» → кошик.
  */
-function PaperTab({ layout, onChange }) {
+function PaperPanel({ layout, onChange }) {
   const id = useId()
   const custom = !PAPER_WIDTHS.includes(layout.width)
   const [customOpen, setCustomOpen] = useState(custom)
   return (
     <>
-      <div className="flex flex-col gap-2">
-        <Segments
-          label="Ширина стрічки"
-          options={[
-            ...PAPER_WIDTHS.map((w) => ({ value: String(w), label: `${w} мм` })),
-            { value: 'custom', label: 'Своя', icon: Ruler },
-          ]}
-          value={custom || customOpen ? 'custom' : String(layout.width)}
-          onChange={(value) => {
-            if (value === 'custom') setCustomOpen(true)
-            else {
-              setCustomOpen(false)
-              onChange({ width: Number(value) })
-            }
-          }}
-          showLabel
-        />
-        {(custom || customOpen) && (
-          <div className="sm:max-w-60">
-            <NumberInput
-              id={`${id}-width`}
-              label="Своя ширина"
-              unit="мм"
-              value={layout.width}
-              {...RECEIPT_LIMITS.width}
-              onChange={(width) => onChange({ width })}
-            />
-          </div>
-        )}
-      </div>
+      <section className="flex flex-col gap-3">
+        <h3 className={PANEL_HEADING}>Папір</h3>
+        <Block as="div">
+          <Segmented
+            label="Ширина стрічки"
+            showLabel
+            options={[
+              ...PAPER_WIDTHS.map((w) => ({ value: String(w), label: `${w} мм` })),
+              { value: 'custom', label: 'Своя' },
+            ]}
+            value={custom || customOpen ? 'custom' : String(layout.width)}
+            onChange={(value) => {
+              if (value === 'custom') setCustomOpen(true)
+              else {
+                setCustomOpen(false)
+                onChange({ width: Number(value) })
+              }
+            }}
+          />
+          {(custom || customOpen) && (
+            <NumberInput id={`${id}-width`} label="Своя ширина" unit="мм" value={layout.width} {...RECEIPT_LIMITS.width} onChange={(width) => onChange({ width })} />
+          )}
+          <Segmented label="Лінія-роздільник" showLabel options={SEPARATORS} value={layout.separator} onChange={(separator) => onChange({ separator })} />
+          <SliderField id={`${id}-feed`} label="Відступ знизу, мм" value={layout.feed} {...RECEIPT_LIMITS.feed} onChange={(feed) => onChange({ feed })} />
+        </Block>
+      </section>
 
-      <Segments
-        label="Лінія-роздільник"
-        options={SEPARATORS}
-        value={layout.separator}
-        onChange={(separator) => onChange({ separator })}
-        stretch
-        showLabel
-      />
+      <section className="flex flex-col gap-3">
+        <h3 className={PANEL_HEADING}>Шрифт</h3>
+        <Block as="div">
+          <FontPicker
+            id={`${id}-font`}
+            value={{ family: layout.font, weights: layout.fontWeights }}
+            onChange={(font) => onChange({ font: font.family, fontWeights: font.weights })}
+          />
+          <SliderField id={`${id}-size`} label="Розмір шрифту, px" value={layout.fontSize} {...RECEIPT_LIMITS.fontSize} onChange={(fontSize) => onChange({ fontSize })} />
+          <SliderField id={`${id}-margin`} label="Поля збоку, мм" value={layout.margin} {...RECEIPT_LIMITS.margin} onChange={(margin) => onChange({ margin })} />
+        </Block>
+      </section>
 
-      {/* увесь каталог Google Fonts — у вікні «Шрифт» */}
-      <FontPicker
-        id={`${id}-font`}
-        value={{ family: layout.font, weights: layout.fontWeights }}
-        onChange={(font) => onChange({ font: font.family, fontWeights: font.weights })}
-      />
-
-      <div className="grid gap-2 sm:grid-cols-2">
-        <SliderField
-          id={`${id}-size`}
-          label="Розмір шрифту, px"
-          value={layout.fontSize}
-          {...RECEIPT_LIMITS.fontSize}
-          onChange={(fontSize) => onChange({ fontSize })}
-        />
-        <SliderField
-          id={`${id}-margin`}
-          label="Поля збоку, мм"
-          value={layout.margin}
-          {...RECEIPT_LIMITS.margin}
-          onChange={(margin) => onChange({ margin })}
-        />
-      </div>
-      <SliderField
-        id={`${id}-feed`}
-        label="Відступ знизу, мм"
-        value={layout.feed}
-        {...RECEIPT_LIMITS.feed}
-        onChange={(feed) => onChange({ feed })}
-      />
-
-      <LogoField layout={layout} onChange={onChange} />
+      <section className="flex flex-col gap-3">
+        <h3 className={PANEL_HEADING}>Логотип</h3>
+        <Block as="div">
+          <LogoField layout={layout} onChange={onChange} />
+        </Block>
+      </section>
     </>
   )
 }
@@ -597,8 +615,7 @@ function LogoField({ layout, onChange }) {
     }
   }
   return (
-    <div className="flex flex-col gap-2">
-      <span className="text-sm leading-none font-medium">Логотип</span>
+    <div className="flex flex-col gap-3">
       <input
         ref={inputRef}
         type="file"
@@ -608,10 +625,10 @@ function LogoField({ layout, onChange }) {
         aria-label="Файл логотипа"
         onChange={pick}
       />
-      <div className="flex items-center gap-2">
-        <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white shadow-(--lift) text-neutral-400">
+      <div className="flex items-center gap-3">
+        <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white shadow-gs-border text-neutral-400">
           {layout.logo ? (
-            <img src={layout.logo} alt="Логотип" className="max-h-9 max-w-9 object-contain" />
+            <img src={layout.logo} alt="Логотип" className="max-h-8 max-w-8 object-contain" />
           ) : (
             <ImageIcon className="size-4" aria-hidden="true" />
           )}
@@ -621,11 +638,7 @@ function LogoField({ layout, onChange }) {
           {layout.logo ? 'Замінити' : 'Завантажити логотип'}
         </Button>
         {layout.logo && (
-          <IconButton
-            label="Видалити логотип"
-            icon={Trash2}
-            onClick={() => onChange({ logo: null, blocks: layout.blocks.filter((b) => b.type !== 'logo') })}
-          />
+          <Tool label="Видалити логотип" icon={Trash2} onClick={() => onChange({ logo: null, blocks: layout.blocks.filter((b) => b.type !== 'logo') })} />
         )}
       </div>
       {error && (
@@ -635,29 +648,4 @@ function LogoField({ layout, onChange }) {
       )}
     </div>
   )
-}
-
-/* ---------- дрібні ---------- */
-
-function IconButton({ label, icon: Icon, onClick, disabled = false }) {
-  return (
-    <Hint label={label}>
-    <Button
-      type="button"
-      variant="secondary"
-      size="icon"
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="shrink-0 text-muted-foreground hover:text-foreground"
-    >
-      <Icon aria-hidden="true" />
-    </Button>
-    </Hint>
-  )
-}
-
-/** Спільний перемикач (`Segmented`, як «Спосіб оплати» в кошику); тут за замовчуванням — за вмістом. */
-function Segments({ stretch = false, ...props }) {
-  return <Segmented stretch={stretch} {...props} />
 }

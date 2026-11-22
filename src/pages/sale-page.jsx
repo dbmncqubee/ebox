@@ -617,7 +617,7 @@ function SaleList({ products: items, total, store, currencies, priceUah, inCart,
           <TableRow>
             <TableHead>Назва</TableHead>
             {showSku && <TableHead className="@max-[40rem]:hidden">Артикул</TableHead>}
-            {showCode && <TableHead className="@max-[46rem]:hidden">Код</TableHead>}
+            {showCode && <TableHead className="@max-[46rem]:hidden">Штрихкод</TableHead>}
             <TableHead className="text-right">Ціна</TableHead>
             <TableHead className="text-right">Залишок</TableHead>
             {canAdd && <TableHead className="w-16"><span className="sr-only">У кошик</span></TableHead>}
@@ -951,7 +951,7 @@ function CartLines({ lines, currencies, storeId, onQuantity, canRemove = true, c
           <span className="text-sm font-medium break-words">{label}</span>
           {/* під назвою — спершу артикул (чи код), потім ціна */}
           {product.sku && (
-            <span className="font-mono text-xs break-all text-muted-foreground">{product.sku || `код ${product.code}`}</span>
+            <span className="font-mono text-xs break-all text-muted-foreground">{product.sku || product.code}</span>
           )}
           <span className="text-xs text-muted-foreground tabular-nums">
             {price == null

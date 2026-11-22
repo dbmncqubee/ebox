@@ -85,7 +85,8 @@ export const ELEMENT_TYPES = {
   name: { label: 'Назва товару', text: true, w: null, h: 7, fontSize: 9, bold: true, wrap: true },
   price: { label: 'Ціна', text: true, w: null, h: 7, fontSize: 14, bold: true },
   sku: { label: 'Артикул', text: true, w: 30, h: 4, fontSize: 7, prefix: 'Арт. ' },
-  code: { label: 'Код товару', text: true, w: 34, h: 4, fontSize: 7, prefix: 'Код ' },
+  // штрихкод цифрами (текстом, без смуг); у шаблонах, збережених раніше, лишається їхній підпис («Код »)
+  code: { label: 'Штрихкод цифрами', text: true, w: 34, h: 4, fontSize: 7, prefix: '' },
   barcode: { label: 'Штрихкод', w: null, h: 14 },
   unit: { label: 'Одиниця', text: true, w: 16, h: 4, fontSize: 7, prefix: 'за ' },
   store: { label: 'Магазин', text: true, w: 30, h: 4, fontSize: 7 },

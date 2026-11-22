@@ -408,7 +408,7 @@ export function StockDocPage({ kind = 'stores' }) {
         <Alert>
           <PackagePlus aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            <span>Товару з кодом «{unknownCode}» немає</span>
+            <span>Товару зі штрихкодом «{unknownCode}» немає</span>
             <Button type="button" variant="secondary" onClick={() => setCreating(true)}>
               <Plus aria-hidden="true" />
               Створити товар
@@ -852,7 +852,7 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd, onPi
           <TableRow>
             <TableHead>Назва</TableHead>
             {hasSku && <TableHead>Артикул</TableHead>}
-            {hasCode && <TableHead>Код</TableHead>}
+            {hasCode && <TableHead>Штрихкод</TableHead>}
             <TableHead className="text-right">Тут</TableHead>
             <TableHead className="text-right">{doc.type === 'inventory' ? 'Пораховано' : receiving ? 'Прийнято' : 'У документі'}</TableHead>
           </TableRow>

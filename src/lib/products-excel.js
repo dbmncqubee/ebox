@@ -2,7 +2,7 @@
  * Товари ↔ Excel (SheetJS, бібліотека вантажиться лише при натисканні — окремий шматок програми).
  *
  * Вивантаження (.xlsx), аркуш «Товари», стовпці:
- *   ID · Артикул · Код товару · Назва · Одиниця · Ціна закупівлі · Валюта закупівлі ·
+ *   ID · Артикул · Штрихкод (старі файли — «Код товару») · Назва · Одиниця · Ціна закупівлі · Валюта закупівлі ·
  *   Ціна продажу · Валюта продажу · Кількість (тут) · Мінімальний залишок (тут)
  * Без правила «Бачити ціну закупівлі» — без двох стовпців закупівлі. Валюта — код (UAH, USD…),
  * одиниця — коротко (шт, кг…). Є фото хоч в одного товару — архів .zip: таблиця + папка «Фото»
@@ -37,7 +37,7 @@ const loadXlsx = () => import('xlsx')
 const COLUMNS = [
   { key: 'id', header: 'ID', aliases: ['id товару'] },
   { key: 'sku', header: 'Артикул', aliases: ['sku', 'артикул товару'] },
-  { key: 'code', header: 'Код товару', aliases: ['код', 'штрихкод', 'barcode', 'code'] },
+  { key: 'code', header: 'Штрихкод', aliases: ['код товару', 'код', 'штрих-код', 'штрихкод товару', 'ean', 'barcode', 'code'] },
   { key: 'name', header: 'Назва', aliases: ['назва товару', 'name', 'найменування'] },
   // товар з характеристиками: назва без характеристик (однакова в усіх варіантах); характеристики — стовпцями «Характеристика: …»
   { key: 'variantBase', header: 'Товар з варіантами', aliases: ['товар (без ознак)', 'товар (без характеристик)', 'модель', 'варіанти товару'], variant: true },
@@ -183,7 +183,7 @@ export async function exportProductsXlsx({ network, store, products: list, showP
  */
 // що писати в стовпці — у перегляді шаблону (components/template-preview.jsx)
 const HINTS = {
-  sku: 'Ваш код товару. Можна порожньо. Товар із таким артикулом уже є — він оновиться',
+  sku: 'Ваш внутрішній код товару (літери й цифри). Можна порожньо. Товар із таким артикулом уже є — він оновиться',
   code: 'Штрихкод з упаковки. Можна порожньо. За ним теж знаходимо товар, що вже є',
   name: 'Обов’язково. Як товар називатиметься на касі й у чеку',
   group: 'Можна порожньо. Підгрупа — через «/»: «Напої / Пиво». Нової групи немає — створиться',
@@ -427,7 +427,7 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
   const header = rows[0].map((h) => (attributeOf(h) ? `attr:${attributeOf(h)}` : (headerKey.get(norm(h)) ?? null)))
   const attributeColumns = rows[0].map((h, i) => ({ name: attributeOf(h), i })).filter((c) => c.name)
   if (!header.includes('name') && !header.includes('id') && !header.includes('sku') && !header.includes('code')) {
-    throw new Error('Не знайдено стовпців «Назва», «Артикул», «Код товару» або «ID» у першому рядку')
+    throw new Error('Не знайдено стовпців «Назва», «Артикул», «Штрихкод» або «ID» у першому рядку')
   }
   const has = (key) => header.includes(key) && (showPurchase || !COLUMNS.find((c) => c.key === key)?.purchase)
 
@@ -478,7 +478,7 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
     const skuKey = sku && `sku:${lower(sku)}`
     const codeKey = code && `code:${lower(code)}`
     if (skuKey && seen.has(skuKey)) problems.push(`такий самий артикул, як у рядку ${seen.get(skuKey)}`)
-    else if (codeKey && seen.has(codeKey)) problems.push(`такий самий код товару, як у рядку ${seen.get(codeKey)}`)
+    else if (codeKey && seen.has(codeKey)) problems.push(`такий самий штрихкод, як у рядку ${seen.get(codeKey)}`)
 
     let unit = current?.unit ?? 'pcs'
     if (has('unit')) {

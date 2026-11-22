@@ -492,7 +492,7 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
             {codesMissing > 0 && (
               <Button type="button" variant="secondary" onClick={fillCodes}>
                 <WandSparkles aria-hidden="true" />
-                Штрихкоди всім без коду · {codesMissing}
+                Згенерувати штрихкоди · {codesMissing}
               </Button>
             )}
           </div>

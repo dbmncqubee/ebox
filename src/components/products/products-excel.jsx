@@ -209,7 +209,7 @@ function SourceThumb({ sources, name, onOpen }) {
       type="button"
       onClick={onOpen}
       aria-label={`Фото «${name}» (${sources.length})`}
-      className="relative mx-auto flex size-10 cursor-pointer shrink-0 items-center justify-center overflow-hidden rounded-md bg-white outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative mx-auto flex size-10 cursor-pointer shrink-0 items-center justify-center overflow-hidden rounded-md bg-white outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
     >
       {url ? <img src={url} alt="" className="size-full object-cover" /> : <ImageIcon className="size-4 text-muted-foreground" aria-hidden="true" />}
       {sources.length > 1 && (
@@ -436,7 +436,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   }
 
   const Stat = ({ label, value, tone }) => (
-    <div className="surface flex min-w-32 flex-col gap-1 rounded-[24px] px-5 py-4">
+    <div className="surface flex min-w-32 flex-col gap-1 rounded-xl p-3">
       <span className="text-xs text-muted-foreground">{label}</span>
       <span className={cn('text-base font-semibold tabular-nums', tone === 'bad' && value > 0 && 'text-destructive', tone === 'good' && value > 0 && 'text-primary')}>{value}</span>
     </div>
@@ -464,7 +464,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
         </p>
       ) : (
         <>
-          <div className="flex shrink-0 flex-wrap gap-2">
+          <div className="flex shrink-0 flex-wrap gap-3">
             {!photosOnly && <Stat label="Нові товари" value={adds} tone="good" />}
             <Stat label={photosOnly ? 'Товарів із новими фото' : 'Уже є в товарах'} value={existing.length} />
             {!photosOnly && <Stat label="З помилками — пропустимо" value={errors.length} tone="bad" />}
@@ -473,7 +473,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
           </div>
 
           {existing.length > 0 && (
-            <div className="surface flex shrink-0 flex-wrap items-center gap-2 rounded-[24px] px-5 py-4">
+            <div className="surface flex shrink-0 flex-wrap items-center gap-3 rounded-xl p-3">
               <IconBox icon={CopyCheck} tone="warning" />
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="text-sm font-medium">
@@ -502,7 +502,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
             <p className="shrink-0 text-sm text-muted-foreground">Кількість із файлу не зміниться — немає правил «Інвентаризація» і «Проводити документи».</p>
           )}
           {warnings.length > 0 && (
-            <ul className="flex max-h-24 shrink-0 flex-col gap-1 overflow-y-auto surface rounded-[24px] p-2 text-sm text-muted-foreground" aria-label="Фото, яких не знайшли">
+            <ul className="flex max-h-24 shrink-0 flex-col gap-3 overflow-y-auto surface rounded-xl p-2 text-sm text-muted-foreground" aria-label="Фото, яких не знайшли">
               {warnings.map((w) => (
                 <li key={w}>{w}</li>
               ))}
@@ -522,7 +522,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
                   <TableHead>Що буде</TableHead>
                   {cols.photos && <TableHead>Фото</TableHead>}
                   <TableHead>Артикул</TableHead>
-                  <TableHead>Код</TableHead>
+                  <TableHead>Штрихкод</TableHead>
                   <TableHead>Назва</TableHead>
                   {cols.group && <TableHead>Група</TableHead>}
                   <TableHead>Од.</TableHead>

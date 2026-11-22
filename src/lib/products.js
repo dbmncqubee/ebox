@@ -380,7 +380,7 @@ function assertUnique(products, networkId, product, exceptId) {
     })
   }
   if (same('code')) {
-    throw new ProductError('Товар з таким кодом уже є', {
+    throw new ProductError('Товар з таким штрихкодом уже є', {
       code: 'CODE_TAKEN',
       field: 'code',
     })
@@ -493,7 +493,7 @@ export async function importProducts(networkId, storeId, items) {
       return Boolean(hit && hit.id !== exceptId)
     }
     if (taken(bySku, card.sku)) throw new ProductError('Товар з таким артикулом уже є', { code: 'SKU_TAKEN', field: 'sku' })
-    if (taken(byCode, card.code)) throw new ProductError('Товар з таким кодом уже є', { code: 'CODE_TAKEN', field: 'code' })
+    if (taken(byCode, card.code)) throw new ProductError('Товар з таким штрихкодом уже є', { code: 'CODE_TAKEN', field: 'code' })
   }
   for (const item of items) {
     try {

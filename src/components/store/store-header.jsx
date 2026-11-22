@@ -23,7 +23,7 @@ export function SearchField({
   value,
   onChange,
   className,
-  placeholder = 'Пошук за артикулом, кодом або назвою',
+  placeholder = 'Пошук за назвою, артикулом або штрихкодом',
   label = 'Пошук товару',
   inputMode,
   // Enter у полі (сканер штрихкодів надсилає код і Enter)
@@ -95,7 +95,7 @@ export function SearchField({
             inputRef.current?.focus()
           }}
           aria-label="Очистити пошук"
-          className="absolute top-1/2 right-0 size-8 -translate-y-1/2 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
+          className="absolute top-1/2 right-0 size-8 -translate-y-1/2 rounded-md text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
         >
           <X aria-hidden="true" />
         </Button>
@@ -105,7 +105,7 @@ export function SearchField({
   if (!onScan) return field
 
   return (
-    <div className={className ?? 'flex w-full min-w-0 flex-1 items-center gap-2'}>
+    <div className={className ?? 'flex w-full min-w-0 flex-1 items-center gap-3'}>
       {field}
       <Hint label="Сканувати камерою">
       <Button

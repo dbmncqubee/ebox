@@ -168,7 +168,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
         )}
         {product.code && (
           <>
-            <dt className="text-muted-foreground">Код</dt>
+            <dt className="text-muted-foreground">Штрихкод</dt>
             <dd className="font-mono break-all">{product.code}</dd>
           </>
         )}

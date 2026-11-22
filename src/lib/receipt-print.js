@@ -228,10 +228,10 @@ export function receiptHtml(receipt, place = {}) {
         .map((l) => {
           const unit = escapeHtml(UNITS[l.unit]?.short ?? '')
           const sum = uah(Math.round((l.price ?? 0) * l.quantity * 100) / 100)
-          // артикул (рядок 8) і код товару — як налаштовано в блоці «Товари»
+          // артикул (рядок 8) і штрихкод — як налаштовано в блоці «Товари»
           const ids = [
             b.showSku && l.sku && `Арт. ${escapeHtml(l.sku)}`,
-            b.showCode && l.code && `Код ${escapeHtml(l.code)}`,
+            b.showCode && l.code && `ШК ${escapeHtml(l.code)}`,
           ].filter(Boolean)
           return `<div class="line"><div${b.boldName ? ' class="bold"' : ''}>${escapeHtml(l.name)}</div>${
             ids.length ? `<div class="muted">${ids.join(' · ')}</div>` : ''

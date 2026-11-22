@@ -499,7 +499,7 @@ function ProductsTable({ network, store, products, searching = false, resetKey =
             )}
             <SortHead label="Назва" column="name" sort={sort} onSort={onSort} />
             {showSku && <TableHead className="text-left @max-[44rem]:hidden">Артикул</TableHead>}
-            {showCode && <TableHead className="text-left @max-[50rem]:hidden">Код</TableHead>}
+            {showCode && <TableHead className="text-left @max-[50rem]:hidden">Штрихкод</TableHead>}
             {hasGroups && <TableHead className="text-left @max-[40rem]:hidden">Група</TableHead>}
             {showPurchase && <SortHead label="Закупівля" column="purchase" sort={sort} onSort={onSort} className="@max-[34rem]:hidden" />}
             <SortHead label="Ціна" column="sale" sort={sort} onSort={onSort} />

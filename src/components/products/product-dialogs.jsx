@@ -103,7 +103,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
     </FormField>
   )
 
-  // Артикул + праворуч у полі іконка «Згенерувати» — 13 цифр EAN-13, яких немає НІДЕ
+  // Штрихкод + праворуч у полі іконка «Згенерувати» — 13 цифр EAN-13, яких немає НІДЕ
   // (у жодного товару всіх мереж, і не збігається з сусіднім полем other)
   const generated = (name, label, other, hint, props = {}) => (
     <FormField id={`${formId}-${name}`} label={label} optional error={errors[name]?.message}>
@@ -143,13 +143,15 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
 
       {/* товар з характеристиками: артикул, штрихкод і кількість — у кожного варіанту (вкладка «Варіанти») */}
       <div className={PAIR} hidden={withVariants}>
-        {generated('sku', 'Артикул', 'code', 'Згенерувати артикул')}
+        {/* Артикул — свій код товару в магазині (літери й цифри: «MD905-BL-M»); Штрихкод — цифри з упаковки (EAN-13),
+            його читає сканер і друкує етикетка; немає — «Згенерувати» (рішення власника 2026-11-22: назви як прийнято) */}
         {text(
-          'code',
-          'Код товару',
-          { maxLength: 50, spellCheck: false, inputMode: 'numeric' },
+          'sku',
+          'Артикул',
+          { maxLength: 50, spellCheck: false, placeholder: 'Наприклад: MD905-BL-M' },
           { optional: true },
         )}
+        {generated('code', 'Штрихкод', 'sku', 'Згенерувати штрихкод', { inputMode: 'numeric', placeholder: 'Сканувати або згенерувати' })}
       </div>
 
 
