@@ -657,22 +657,23 @@ function SaleList({ products: items, total, store, currencies, priceUah, inCart,
                 const here = groupStockAt(group, store.id)
                 const prices = range(group.variants.map((p) => priceUah(p)).filter((v) => v != null))
                 return (
-                  <TableRow key={key} {...measure} className={cn('hover:bg-transparent', BLOCK)}>
-                    <TableCell className="min-w-48 whitespace-normal group-hover/row:bg-transparent">
+                  // як на «Товарах»: заголовок блоку — те саме тло й те саме підсвічування при наведенні
+                  <TableRow key={key} {...measure} className={BLOCK}>
+                    <TableCell className="min-w-48 whitespace-normal">
                       <span className="font-medium">{group.base}</span>
                       <span className="mt-0.5 block text-xs text-muted-foreground">
                         {plural(group.variants.length, VARIANT_FORMS)} · {group.attributes.map((a) => a.name).join(', ')}
                       </span>
                     </TableCell>
-                    {showSku && <TableCell className="group-hover/row:bg-transparent @max-[40rem]:hidden" />}
-                    {showCode && <TableCell className="group-hover/row:bg-transparent @max-[46rem]:hidden" />}
-                    <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums group-hover/row:bg-transparent">
+                    {showSku && <TableCell className="@max-[40rem]:hidden" />}
+                    {showCode && <TableCell className="@max-[46rem]:hidden" />}
+                    <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">
                       {!prices ? '—' : prices.min === prices.max ? formatUah(prices.min) : `${formatUah(prices.min).replace(/\s?₴$/, '')}–${formatUah(prices.max)}`}
                     </TableCell>
-                    <TableCell className={cn('text-right tabular-nums group-hover/row:bg-transparent', here === 0 && 'text-muted-foreground')}>
+                    <TableCell className={cn('text-right tabular-nums', here === 0 && 'text-muted-foreground')}>
                       {amount.format(here)} {UNITS[group.variants[0]?.unit]?.short ?? ''}
                     </TableCell>
-                    {canAdd && <TableCell className="w-16 group-hover/row:bg-transparent" />}
+                    {canAdd && <TableCell className="w-16" />}
                   </TableRow>
                 )
               }
