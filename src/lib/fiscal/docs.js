@@ -71,8 +71,11 @@ export function checkDocument(ctx, receipt) {
     pays.push({ ...PAY_FORMS.cash, sum: cash, ...(received != null ? { provided: received, remains: receipt.payments.change ?? 0 } : {}) })
   }
   if (card > 0) pays.push({ ...PAY_FORMS.card, sum: card })
+  // CODE — внутрішній код товару (артикул; немає — штрихкод, як було), BARCODE — штрихкод з упаковки (рішення власника
+  // 2026-11-22: поле «Штрихкод» товару — окремим полем чека; лише цифри EAN / UPC, 8–14 знаків)
   const rows = receipt.lines.map((line) => ({
-    code: line.code || line.sku || null,
+    code: line.sku || line.code || null,
+    barcode: /^\d{8,14}$/.test(String(line.code ?? '').trim()) ? String(line.code).trim() : null,
     name: line.name,
     unitName: UNIT_NAMES[line.unit] ?? UNITS[line.unit]?.short ?? null,
     amount: line.quantity,

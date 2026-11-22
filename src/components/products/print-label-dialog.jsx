@@ -20,6 +20,7 @@ import { canNetwork } from '@/lib/networks'
 import { cn } from '@/lib/utils'
 import { roundingOf } from '@/lib/rounding'
 import { Hint } from '@/components/ui/tooltip'
+import { Segmented } from '@/components/segmented'
 
 const MAX_COPIES = 999
 
@@ -31,7 +32,11 @@ const MAX_COPIES = 999
  * картками 56px через 8px (вибраний — рамка й ✓; основний — ★, вибраний за замовчуванням) →
  * «Копій» (− поле +, 40px). Розділи через 24px. Знизу лише «Друкувати».
  */
-export function PrintLabelDialog({ network, store, product: single, products: many, open, onOpenChange }) {
+/**
+ * quantities — Map id товару → кількість (етикетки після приходу, рішення власника 2026-11-22): тоді «Копій» —
+ * «Скільки прийшло» (кожному товару стільки етикеток, скільки його в документі; за замовчуванням) або «Однаково».
+ */
+export function PrintLabelDialog({ network, store, product: single, products: many, quantities = null, open, onOpenChange }) {
   // кілька товарів (галочки на «Товарах») — перегляд першого, друк — кожного по «Копій»
   const list = many?.length ? many : single ? [single] : []
   const product = list[0] ?? null
@@ -43,6 +48,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
+  const [byQty, setByQty] = useState(true)
   const copiesRef = useRef(null)
 
   // кожне відкриття — основний шаблон і одна копія
@@ -52,13 +58,18 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
     if (open) {
       setTemplateId(main.id)
       setCopies('1')
+      setByQty(true)
       setError('')
     }
   }
 
   const template = templates.find((t) => t.id === templateId) ?? main
   const count = Math.round(Number(copies))
-  const validCopies = Number.isFinite(count) && count >= 1 && count <= MAX_COPIES
+  const perQty = Boolean(quantities) && byQty
+  const validCopies = perQty || (Number.isFinite(count) && count >= 1 && count <= MAX_COPIES)
+  // етикеток товару: за кількістю в документі (дробова — вгору: 1,5 кг → 2) або «Копій»
+  const copiesOf = (item) => (perQty ? Math.min(MAX_COPIES, Math.max(1, Math.ceil(Number(quantities.get(item.id)) || 1))) : count)
+  const totalLabels = list.reduce((acc, item) => acc + copiesOf(item), 0)
   const setCount = (value) => setCopies(String(Math.min(MAX_COPIES, Math.max(1, value))))
   const context = { storeName: store.name }
   const priceText = product ? labelPrice(product, network.currencies ?? [], rates, roundingOf(network)) : ''
@@ -69,7 +80,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
     setError('')
     try {
       for (const item of list) {
-        await printLabel(item, labelPrice(item, network.currencies ?? [], rates, roundingOf(network)), template, context, count)
+        await printLabel(item, labelPrice(item, network.currencies ?? [], rates, roundingOf(network)), template, context, copiesOf(item))
       }
       onOpenChange(false)
     } catch (err) {
@@ -103,9 +114,9 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
           </DialogHeader>
 
           {product && (
-            <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
+            <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
               {/* перегляд — вибраний шаблон, так, як буде надрукована */}
-              <div className="flex min-w-0 items-center justify-center rounded-2xl bg-control p-2">
+              <div className="flex min-w-0 items-center justify-center rounded-xl bg-gs-bg p-2 shadow-gs-border">
                 <LabelPreview
                   template={template}
                   product={product}
@@ -116,7 +127,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                 />
               </div>
 
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-3">
                 {error && (
                   <Alert variant="destructive">
                     <AlertCircle aria-hidden="true" />
@@ -124,7 +135,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                   </Alert>
                 )}
 
-                <section className="flex flex-col gap-2">
+                <section className="flex flex-col gap-3">
                   {/* заголовок → «Змінити шаблон» праворуч (рядок 40px) */}
                   <div className="flex min-h-10 items-center justify-between gap-2">
                     <h3 id="print-template" className="text-sm font-medium">
@@ -137,7 +148,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                       </Button>
                     )}
                   </div>
-                  <div role="radiogroup" aria-labelledby="print-template" className="flex flex-col gap-1">
+                  <div role="radiogroup" aria-labelledby="print-template" className="flex flex-col gap-3">
                     {templates.map((t) => {
                       const active = t.id === template.id
                       return (
@@ -148,7 +159,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                           aria-checked={active}
                           onClick={() => setTemplateId(t.id)}
                           className={cn(
-                            'flex min-h-14 items-center gap-2 surface rounded-[24px] px-5 py-4 text-left transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+                            'flex min-h-14 items-center gap-2 surface rounded-xl p-3 text-left transition-colors outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
                             active && 'border-primary bg-primary/5'
                           )}
                         >
@@ -171,10 +182,31 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                   </div>
                 </section>
 
+                {/* після приходу: «Скільки прийшло» (за документом) або «Однаково» (поле «Копій») */}
+                {quantities && (
+                  <div className="flex flex-col gap-2">
+                    <Segmented
+                      label="Скільки етикеток"
+                      showLabel
+                      options={[
+                        { value: 'qty', label: 'Скільки прийшло' },
+                        { value: 'same', label: 'Однаково' },
+                      ]}
+                      value={byQty ? 'qty' : 'same'}
+                      onChange={(value) => setByQty(value === 'qty')}
+                    />
+                    {byQty && (
+                      <p className="text-sm text-muted-foreground tabular-nums">
+                        Кожному товару — стільки, скільки в документі. Разом етикеток: {totalLabels}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {/* Копій: − поле + — одне ціле 40px */}
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-3" hidden={perQty}>
                   <Label htmlFor="print-copies">Копій</Label>
-                  <div className="bg-input/50 flex h-8 items-stretch overflow-hidden rounded-lg focus-within:ring-2 focus-within:ring-ring has-[[aria-invalid=true]]:border-destructive">
+                  <div className="bg-gs-bg shadow-gs-border flex h-9 items-stretch overflow-hidden rounded-md focus-within:ring-2 focus-within:ring-ring has-[[aria-invalid=true]]:border-destructive">
                     <Button
                       type="button"
                       variant="bare"
@@ -200,7 +232,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                       inputMode="numeric"
                       autoComplete="off"
                       aria-invalid={validCopies ? undefined : true}
-                      className="h-full flex-1 rounded-none border-0 bg-transparent text-center tabular-nums shadow-none focus-visible:ring-0 dark:bg-transparent"
+                      className="h-full flex-1 rounded-none border-0 bg-transparent text-center tabular-nums shadow-none hover:shadow-none focus-visible:shadow-none focus-visible:ring-0 dark:bg-transparent"
                     />
                     <Button
                       type="button"

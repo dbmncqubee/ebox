@@ -56,7 +56,7 @@ const docs = {
     offline: { taxNum: '777.3.4321', prevHash: 'ab'.repeat(32) },
     total: { sum: 12.6, noRndSum: 12.57, discountSum: 1 },
     pays: [{ ...PAY_FORMS.cash, sum: 12.6, provided: 20, remains: 7.4 }],
-    rows: [{ code: 'SKU-1', name: 'Мило <дитяче>', unitName: 'шт', amount: 1, price: 13.57, cost: 13.57 }],
+    rows: [{ code: 'SKU-1', barcode: '4820000011051', name: 'Мило <дитяче>', unitName: 'шт', amount: 1, price: 13.57, cost: 13.57 }],
   }),
   ret: checkXml(head, {
     docType: DOC.SALE,

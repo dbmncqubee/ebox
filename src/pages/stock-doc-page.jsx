@@ -105,6 +105,9 @@ export function StockDocPage({ kind = 'stores' }) {
   const [creating, setCreating] = useState(false)
   const [printFor, setPrintFor] = useState(null)
   const [posting, setPosting] = useState(false)
+  // щойно провели прихід — після переходу до списку відкрити вікно етикеток (сторінка сама переходить, коли документ
+  // перестає бути чернеткою, — тому позначка тут, а не лише в toList)
+  const labelsAfter = useRef(false)
   const [rejecting, setRejecting] = useState(false)
 
   const doc = docs.find((d) => d.id === docId)
@@ -127,7 +130,7 @@ export function StockDocPage({ kind = 'stores' }) {
   // змінювати документ тут не можна (проведений, у дорозі до іншої точки…) — лише перегляд у списку
   // змінювати тут не можна або немає правила на цю дію — лише перегляд у списку
   if (editorOf(doc) !== store.id || !can(network, store.id, ruleFor(doc))) {
-    return <Navigate to={`${locationStockPath(network.id, kind, store.id)}?doc=${doc.id}`} replace />
+    return <Navigate to={`${locationStockPath(network.id, kind, store.id)}?doc=${doc.id}${labelsAfter.current ? '&labels=1' : ''}`} replace />
   }
 
   const type = DOC_TYPES[doc.type]
@@ -201,8 +204,10 @@ export function StockDocPage({ kind = 'stores' }) {
     if (camera) playScanSignal('found')
   }
 
-  const toList = (id) => navigate(`${locationStockPath(network.id, kind, store.id)}?doc=${id}`)
+  // проведений прихід (з правилом «Друкувати етикетки») — у списку одразу вікно етикеток на все, що прийшло
+  const toList = (id, labels = false) => navigate(`${locationStockPath(network.id, kind, store.id)}?doc=${id}${labels ? '&labels=1' : ''}`)
   const post = async () => {
+    labelsAfter.current = !mode && doc.type === 'receipt' && can(network, store.id, 'labelsPrint')
     const done =
       mode === 'request'
         ? submitRequest(doc.id)
@@ -211,7 +216,7 @@ export function StockDocPage({ kind = 'stores' }) {
           : mode
             ? sendTransfer(doc.id)
             : postDoc(doc.id)
-    toList(done.id)
+    toList(done.id, !mode && doc.type === 'receipt' && can(network, store.id, 'labelsPrint'))
     // сповіщення: що сталося і де тепер цей документ (щоб людина не загубилась)
     const where = `«Облік» точки «${store.name}»`
     if (mode === 'request') {

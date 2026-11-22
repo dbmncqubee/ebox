@@ -1,7 +1,8 @@
 import { PageHeader } from '@/components/page'
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeftRight, ClipboardList, Inbox, Loader2, PackageMinus, PackagePlus, Printer, ScanLine, TriangleAlert, X } from 'lucide-react'
+import { ArrowLeftRight, ClipboardList, Inbox, Loader2, PackageMinus, PackagePlus, Printer, ScanLine, Tag, TriangleAlert, X } from 'lucide-react'
+import { PrintLabelDialog } from '@/components/products/print-label-dialog'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -108,15 +109,19 @@ export function StockPage({ kind = 'stores' }) {
   const store = network?.[kind].find((s) => s.id === itemId)
   const allDocs = useStockDocs()
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(() => searchParams.get('doc'))
   // перейшли сюди з ?doc= (сповіщення, щойно проведений документ), коли сторінка вже відкрита
   const docParam = searchParams.get('doc')
-  const [shownParam, setShownParam] = useState(docParam)
-  if (docParam !== shownParam) {
-    setShownParam(docParam)
+  // етикетки після приходу (рішення власника 2026-11-22): щойно провели прихід (?labels=1) — вікно друку відкривається саме
+  const labelsParam = searchParams.get('labels') ? docParam : null
+  const [labelsFor, setLabelsFor] = useState(labelsParam)
+  const [shownParam, setShownParam] = useState(`${docParam}|${labelsParam}`)
+  if (`${docParam}|${labelsParam}` !== shownParam) {
+    setShownParam(`${docParam}|${labelsParam}`)
     if (docParam) setSelectedId(docParam)
+    if (labelsParam) setLabelsFor(labelsParam)
   }
   const [printing, setPrinting] = useState(false)
   const [error, setError] = useState('')
@@ -194,6 +199,7 @@ export function StockPage({ kind = 'stores' }) {
 
   return (
     <StoreLayout
+      overlay
       hasPanel={Boolean(selected)}
       panel={
         <SidePanel
@@ -203,10 +209,14 @@ export function StockPage({ kind = 'stores' }) {
           footer={
             selected && (
               // кнопки-іконки праворуч, 16px: «Скасувати запит» → «Друкувати»
-              <div className="flex justify-end gap-2">
+              <div className="flex justify-end gap-3">
                 {/* надісланий запит — його можна скасувати, поки не відправили */}
                 {selected.type === 'transfer' && selected.status === 'requested' && transferSide(selected, store.id) === 'in' && rule('transferRequest') && (
                   <PanelIconButton label="Скасувати запит" icon={X} aria-haspopup="dialog" onClick={() => setCancelOpen(true)} />
+                )}
+                {/* проведений прихід — етикетки на все, що прийшло (кожному товару — скільки прийшло) */}
+                {selected.type === 'receipt' && selected.status === 'posted' && rule('labelsPrint') && (
+                  <PanelIconButton label="Етикетки на прихід" icon={Tag} aria-haspopup="dialog" onClick={() => setLabelsFor(selected.id)} />
                 )}
                 <PanelIconButton label="Друкувати" icon={Printer} variant="default" busy={printing} onClick={print} />
               </div>
@@ -233,7 +243,7 @@ export function StockPage({ kind = 'stores' }) {
     >
       <PageHeader title="Облік" description={store.name} />
       {/* Пошук → кнопки документів праворуч; не вміщаються — кнопки рядком під пошуком (не стовпчиком); 16px */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         <SearchField
           value={query}
           onChange={setQuery}
@@ -244,7 +254,7 @@ export function StockPage({ kind = 'stores' }) {
         {/* документи — кнопками на виду (рішення власника 2026-11-17), а не меню; лише ті, що можна тут */}
         {(creatable.length > 0 || canTransfer || canRequest) && (
           // телефон: кнопки одним рядком, що гортається вбік, а не трьома рядками праворуч
-          <div className="ml-auto flex flex-wrap justify-end gap-2 max-sm:no-scrollbar max-sm:ml-0 max-sm:w-full max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto">
+          <div className="ml-auto flex flex-wrap justify-end gap-3 max-sm:no-scrollbar max-sm:ml-0 max-sm:w-full max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto">
             {creatable.filter((type) => type !== 'receipt').map((type) => {
               const Icon = DOC_ICONS[type]
               return (
@@ -278,7 +288,7 @@ export function StockPage({ kind = 'stores' }) {
       </div>
       {/* «Що закінчується»: товари нижче мінімального залишку тут → «Створити прихід» (чернетка з ними, кількість — до мінімуму) */}
       {low.length > 0 && rule('receipt') && (
-        <section aria-label="Що закінчується" className="surface flex flex-wrap items-center gap-2 rounded-[24px] p-2">
+        <section aria-label="Що закінчується" className="surface flex flex-wrap items-center gap-3 rounded-xl p-2">
           <IconBox tone="warning">
             <TriangleAlert className="size-4" />
           </IconBox>
@@ -303,6 +313,27 @@ export function StockPage({ kind = 'stores' }) {
       <p role="status" className="sr-only">
         {needle ? `Знайдено документів: ${shown.length}` : ''}
       </p>
+
+      {(() => {
+        // етикетки на проведений прихід: свіжі дані товарів (ціна після приходу), кількість — як у документі
+        const doc = labelsFor ? allDocs.find((d) => d.id === labelsFor && d.type === 'receipt' && d.status === 'posted') : null
+        const items = doc && rule('labelsPrint') ? doc.lines.map((l) => products.find((p) => p.id === l.productId)).filter(Boolean) : []
+        return (
+          <PrintLabelDialog
+            network={network}
+            store={store}
+            products={items}
+            quantities={doc ? new Map(doc.lines.map((l) => [l.productId, l.quantity])) : null}
+            open={items.length > 0}
+            onOpenChange={(open) => {
+              if (open) return
+              setLabelsFor(null)
+              // закрили — щоб після оновлення сторінки вікно не відкривалось знову
+              if (searchParams.get('labels')) setSearchParams({ doc: searchParams.get('doc') ?? '' }, { replace: true })
+            }}
+          />
+        )
+      })()}
 
       <ConfirmDialog
         open={cancelOpen}
@@ -356,7 +387,7 @@ export function StockPage({ kind = 'stores' }) {
                         open(doc)
                       }
                     }}
-                    className="cursor-pointer outline-none focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                    className="cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
                   >
                     <TableCell className="tabular-nums">{dateFormat.format(at)}</TableCell>
                     <TableCell className="tabular-nums">{timeFormat.format(at)}</TableCell>

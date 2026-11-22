@@ -488,6 +488,69 @@ function VariantPhotoCell({ label, row, shared, busy, onPick, onFiles, onChange 
 }
 
 /**
+ * Фото на все значення першої характеристики («Чорний» — для всіх розмірів): квадрат + назва значення. Натискання або
+ * перетягнуті файли — однакові фото всім варіантам цього значення; × — знову фото товару. «різні» — у варіантів значення
+ * свої фото не однакові (кожному дали окремо в таблиці).
+ */
+function ValuePhoto({ item, shared, busy, onPick, onFiles, onClear }) {
+  const [over, setOver] = useState(false)
+  const own = item.photos
+  const photo = own ? own[Math.min(item.main, own.length - 1)] : shared
+  return (
+    <li className="flex flex-col items-center gap-1">
+      <div className="relative">
+        <Hint label={own ? `Фото для всіх «${item.value}» (${item.count}) — натисніть, щоб замінити` : `Дати одне фото всім «${item.value}» (${item.count})`}>
+          <button
+            type="button"
+            aria-label={`Фото для всіх «${item.value}»`}
+            disabled={busy}
+            onClick={onPick}
+            onDragOver={(e) => {
+              if (![...(e.dataTransfer?.types ?? [])].includes('Files')) return
+              e.preventDefault()
+              setOver(true)
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setOver(false)
+              onFiles(e.dataTransfer.files)
+            }}
+            className={cn(
+              'flex size-12 items-center justify-center overflow-hidden rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+              photo ? 'bg-white shadow-gs-border' : 'text-gs-700 shadow-[inset_0_0_0_1px_var(--gs-alpha-400)] hover:text-gs-1000',
+              over && 'outline-2 outline-offset-2 outline-gs-blue'
+            )}
+          >
+            {busy ? (
+              <Loader2 className="size-4 animate-spin text-gs-700" aria-hidden="true" />
+            ) : photo ? (
+              <ProductPhoto src={photo} className={cn('size-full object-contain', !own && 'opacity-50')} fallback={<ImagePlus className="size-4 text-gs-700" aria-hidden="true" />} />
+            ) : (
+              <ImagePlus className="size-4" aria-hidden="true" />
+            )}
+          </button>
+        </Hint>
+        {own && (
+          <Hint label={`Прибрати фото всіх «${item.value}» — буде фото товару`}>
+            <button
+              type="button"
+              aria-label={`Прибрати фото всіх «${item.value}»`}
+              onClick={onClear}
+              className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full bg-gs-1000 text-gs-bg outline-none hover:bg-gs-red focus-visible:outline-2 focus-visible:outline-gs-blue"
+            >
+              <X className="size-3" aria-hidden="true" />
+            </button>
+          </Hint>
+        )}
+      </div>
+      <span className="max-w-20 truncate text-xs font-medium">{item.value}</span>
+      {item.mixed && <span className="-mt-1 text-[10px] text-muted-foreground">різні</span>}
+    </li>
+  )
+}
+
+/**
  * Вкладка «Варіанти»: «Характеристики» (назва → значення тегами; до 3) → «Варіанти · N» + «Штрихкоди всім без коду» →
  * таблиця. Прибрані поєднання — рядком під таблицею («Повернути»). defaults — ціни й фото товару з вкладки «Основне»
  * (для сірих підказок). Фото варіанту — VariantPhotoCell (лічильник, стрічка фото, перетягування файлів).
@@ -536,10 +599,44 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
     setPhotoError(problems.join(' '))
     setPhotoBusy(null)
   }
+  // одне фото на весь колір (рішення власника 2026-11-22): файли — однаковими фото ВСІМ варіантам зі значенням value
+  // першої характеристики (усім розмірам «Чорний»), замість їхніх своїх
+  const setValuePhotos = async (value, list) => {
+    const files = Array.from(list ?? []).filter((f) => /^image\//.test(f.type)).slice(0, MAX_PRODUCT_PHOTOS)
+    if (!files.length) return
+    setPhotoError('')
+    setPhotoBusy(`v:${value}`)
+    const photos = []
+    const problems = []
+    for (const file of files) {
+      try {
+        photos.push(await fileToProductPhoto(file))
+      } catch (err) {
+        problems.push(err instanceof ImageError ? err.message : `«${file.name}»: не вдалося прочитати файл.`)
+      }
+    }
+    if (photos.length) applyValue(value, { photos, mainPhoto: 0 })
+    setPhotoError(problems.join(' '))
+    setPhotoBusy(null)
+  }
+  const applyValue = (value, patch) => {
+    const cur = latest.current
+    const next = { ...cur.rows }
+    for (const x of variantRows(cur, self, storeId, currencies)) {
+      if (isKept(x.row) && x.options[0]?.value === value) next[x.key] = { ...x.row, ...patch }
+    }
+    onChange({ ...cur, rows: next, error: '' })
+  }
   const onPhotoFiles = (event) => {
     const files = Array.from(event.target.files ?? [])
     event.target.value = ''
-    if (photoKey.current != null) addPhotos(photoKey.current, files)
+    const target = photoKey.current
+    if (target && typeof target === 'object') setValuePhotos(target.value, files)
+    else if (target != null) addPhotos(target, files)
+  }
+  const pickValuePhotos = (value) => {
+    photoKey.current = { value }
+    fileRef.current?.click()
   }
   const pickPhotos = (key) => {
     photoKey.current = key
@@ -572,6 +669,20 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
     set({ rows: next })
   }
   const sharedPhoto = defaults.photos?.[defaults.mainPhoto ?? 0] ?? defaults.photos?.[0]
+  // фото за першою характеристикою — коли характеристик дві й більше (колір × розмір)
+  const used = state.attributes.filter((a) => a.name.trim() && a.values.length)
+  const byValue =
+    used.length > 1
+      ? used[0].values
+          .map((value) => {
+            const list = kept.filter((x) => x.options[0]?.value === value)
+            if (!list.length) return null
+            const first = list[0].row.photos
+            const same = list.every((x) => JSON.stringify(x.row.photos ?? null) === JSON.stringify(first ?? null))
+            return { value, count: list.length, photos: same ? first : null, mixed: !same, main: same ? (list[0].row.mainPhoto ?? 0) : 0 }
+          })
+          .filter(Boolean)
+      : []
   const salePlaceholder = defaults.salePrice ? priceText(defaults.salePrice, currencies, defaults.saleCurrency) || defaults.salePrice : '0,00'
   const purchasePlaceholder = defaults.purchasePrice ? priceText(defaults.purchasePrice, currencies, defaults.purchaseCurrency) || defaults.purchasePrice : '0,00'
 
@@ -632,6 +743,26 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
               </Button>
             )}
           </div>
+          {byValue.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <span className="text-xs text-muted-foreground">
+                Фото за «{used[0].name.trim()}» — одне на всі варіанти цього значення. Натисніть або перетягніть файли.
+              </span>
+              <ul className="flex flex-wrap gap-3">
+                {byValue.map((v) => (
+                  <ValuePhoto
+                    key={v.value}
+                    item={v}
+                    shared={sharedPhoto}
+                    busy={photoBusy === `v:${v.value}`}
+                    onPick={() => pickValuePhotos(v.value)}
+                    onFiles={(files) => setValuePhotos(v.value, files)}
+                    onClear={() => applyValue(v.value, { photos: null, mainPhoto: 0 })}
+                  />
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="-mx-1 overflow-x-auto px-1 pb-1">
             <table className="w-full min-w-[46rem] border-separate border-spacing-0 text-sm">
               <thead>
