@@ -140,14 +140,9 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
   const showPurchase = rule('purchasePrice')
   // Після видалення товару його немає в списку — панель і вікно закриються самі.
   // вибрано рядок товару з характеристиками — «g:<groupId>»
-  // (вибрали звичайний товар, а він став товаром з характеристиками — панель його товару)
+  // рядок варіанту — панель цього варіанту (його фото, ціни, залишки); рядок-заголовок товару — панель усього товару
   const selectedOne = products.find((p) => p.id === selectedId)
-  const selectedGroup =
-    typeof selectedId === 'string' && selectedId.startsWith('g:')
-      ? vGroups.get(selectedId.slice(2))
-      : selectedOne?.variant?.groupId
-        ? vGroups.get(selectedOne.variant.groupId)
-        : undefined
+  const selectedGroup = typeof selectedId === 'string' && selectedId.startsWith('g:') ? vGroups.get(selectedId.slice(2)) : undefined
   const selected = selectedGroup ? selectedGroup.variants[0] : selectedOne
   const editing = dialog === true && canEdit ? selected : undefined
   const creating = dialog === 'new' && canAdd
@@ -204,9 +199,9 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
                     <ConfirmDeleteButton
                       iconOnly
                       look="panelIcon"
-                      label="Видалити товар"
+                      label={selected.variant ? 'Видалити варіант' : 'Видалити товар'}
                       className="mr-auto"
-                      title={`Видалити товар «${selected.name}»?`}
+                      title={selected.variant ? `Видалити варіант «${optionLabel(selected)}» товару «${selected.variant.base}»?` : `Видалити товар «${selected.name}»?`}
                       description="Товар зникне з усіх магазинів і складів. Цю дію не можна скасувати."
                       errorMessage="Не вдалося видалити товар. Спробуйте ще раз."
                       onDelete={() => deleteProduct(selected.id, store.id)}
@@ -247,8 +242,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker }) {
               // ручний сканер пищить сам; камера — коротко, коли знайдено
               if (!product) playScanSignal('notFound')
               else if (source === 'camera') playScanSignal('found')
-              // варіант — панель його товару (у рядку видно, який варіант знайдено)
-              if (product) selectProduct(product.variant?.groupId && vGroups.has(product.variant.groupId) ? `g:${product.variant.groupId}` : product.id)
+              if (product) selectProduct(product.id)
             }}
           />
           {/* група (з підгрупами) — лише коли групи є; з sm — 224px */}
@@ -456,14 +450,31 @@ function ProductsTable({ network, store, products, searching = false, resetKey =
   // рядок: товар або { group, matches } — товар з характеристиками (id рядка — «g:<groupId>»)
   const rowId = (x) => (x.group ? `g:${x.group.groupId}` : x.id)
   // вибраний (сканером) — прокрутити до нього
-  const selectedRow = useMemo(() => (selectedId ? products.findIndex((x) => rowId(x) === selectedId) : -1), [products, selectedId])
+  // товар з характеристиками (рішення власника 2026-11-22): рядок-заголовок товару і під ним КОЖЕН варіант своїм рядком —
+  // одним блоком (спільне тло, заокруглені кути); між блоком і сусідами — проміжок 6px
+  const list = useMemo(() => {
+    const out = []
+    products.forEach((x, i) => {
+      if (!x.group) {
+        out.push(x)
+        return
+      }
+      if (out.length) out.push({ spacer: `s-${x.group.groupId}` })
+      out.push(x)
+      x.matches.forEach((v, j) => out.push({ variantRow: v, last: j === x.matches.length - 1 }))
+      if (i < products.length - 1) out.push({ spacer: `e-${x.group.groupId}` })
+    })
+    return out
+  }, [products])
+  const keyOfRow = (x) => (x.spacer ? x.spacer : x.variantRow ? x.variantRow.id : rowId(x))
+  const selectedRow = useMemo(() => (selectedId ? list.findIndex((x) => !x.spacer && keyOfRow(x) === selectedId) : -1), [list, selectedId])
   // новий пошук / фільтр / сортування — таблиця знову з першого рядка
   const frame = useRef(null)
   // ↑ / ↓ — попередній / наступний товар (права панель — за ним)
-  const ids = useMemo(() => products.map(rowId), [products])
+  const ids = useMemo(() => list.filter((x) => !x.spacer).map(keyOfRow), [list])
   useArrowSelect({ ids, selectedId, onSelect, frameRef: frame })
   // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
-  const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => rowId(products[i]), scrollTo: selectedRow })
+  const virtual = useVirtualRows({ count: list.length, scrollRef: frame, keyOf: (i) => keyOfRow(list[i]), scrollTo: selectedRow })
   // усі товари рядків (варіанти — кожен), для галочки «вибрати всі»
   const allIds = useMemo(() => products.flatMap((x) => (x.group ? x.group.variants.map((p) => p.id) : [x.id])), [products])
   useEffect(() => {
@@ -516,8 +527,32 @@ function ProductsTable({ network, store, products, searching = false, resetKey =
             <>
               <VirtualSpacer height={virtual.top} colSpan={cols} />
               {virtual.rows.map(({ index, key }) => {
-                const p = products[index]
+                const p = list[index]
                 const measure = { rowRef: virtual.virtualizer.measureElement, index }
+                if (p.spacer) {
+                  return (
+                    <tr key={key} ref={virtual.virtualizer.measureElement} data-index={index} aria-hidden="true">
+                      <td colSpan={cols} className="h-1.5 p-0" />
+                    </tr>
+                  )
+                }
+                if (p.variantRow) {
+                  const v = p.variantRow
+                  return (
+                    <ProductRow
+                      key={key}
+                      {...measure}
+                      product={v}
+                      label={optionLabel(v)}
+                      edge={p.last ? 'bottom' : 'middle'}
+                      selected={v.id === selectedId}
+                      isChecked={Boolean(checked?.has(v.id))}
+                      ctx={ctx}
+                      onSelect={onSelect}
+                      onCheck={onCheck}
+                    />
+                  )
+                }
                 if (p.group) {
                   const on = p.group.variants.filter((v) => checked?.has(v.id)).length
                   return (
@@ -548,7 +583,15 @@ function ProductsTable({ network, store, products, searching = false, resetKey =
  * Рядки таблиці «Товари» — окремими компонентами (memo): вибрали товар, поставили галочку — перемальовуються лише
  * рядки, що змінилися, а не всі тисячі (рішення власника 2026-11-20: «таблиця лагає»).
  */
-const ProductRow = memo(function ProductRow({ rowRef, index, product, selected, isChecked, ctx, onSelect, onCheck }) {
+/** Тло блоку товару з характеристиками: заголовок — верхні кути, останній варіант — нижні. */
+const BLOCK = '[&>td]:bg-gs-a100'
+const BLOCK_EDGE = {
+  top: '[&>td:first-child]:rounded-tl-lg [&>td:last-child]:rounded-tr-lg',
+  middle: '',
+  bottom: '[&>td:first-child]:rounded-bl-lg [&>td:last-child]:rounded-br-lg',
+}
+
+const ProductRow = memo(function ProductRow({ rowRef, index, product, selected, isChecked, ctx, onSelect, onCheck, label = null, edge = null }) {
   const { network, store, currencies, rates, paths, showSku, showCode, hasGroups, showPurchase, checkable } = ctx
   const here = stockAt(product, store.id)
   const min = minStockAt(product, store.id)
@@ -572,7 +615,9 @@ const ProductRow = memo(function ProductRow({ rowRef, index, product, selected, 
         }
       }}
       className={cn(
-        'cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue'
+        'cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
+        edge && BLOCK,
+        edge && BLOCK_EDGE[edge]
       )}
     >
       {checkable && (
@@ -584,8 +629,9 @@ const ProductRow = memo(function ProductRow({ rowRef, index, product, selected, 
           />
         </TableCell>
       )}
-      <TableCell className={'min-w-48 text-left font-medium whitespace-normal @max-[34rem]:min-w-28'}>
-        {product.name}
+      <TableCell className={cn('min-w-48 text-left whitespace-normal @max-[34rem]:min-w-28', label ? 'text-gs-900' : 'font-medium')}>
+        {/* варіант — лише значення характеристик («Синій · M»): назва товару — у рядку-заголовку блоку */}
+        {label ?? product.name}
       </TableCell>
       {showSku && <TableCell className="text-left font-mono text-muted-foreground @max-[44rem]:hidden">{product.sku || <span className="font-sans">—</span>}</TableCell>}
       {showCode && <TableCell className="text-left font-mono text-muted-foreground @max-[50rem]:hidden">{product.code || <span className="font-sans">—</span>}</TableCell>}
@@ -630,7 +676,7 @@ function RangeCell({ variants, field, currencyField, currencies, rates, classNam
 /**
  * Рядок товару з характеристиками (рішення власника 2026-11-22, макет А2): назва → під нею «12 варіантів · Колір, Розмір»
  * (пошук знайшов не всі — «Знайдено: Синій · M»); ціни — діапазоном; кількість — разом по всіх варіантах тут (жовтим —
- * хоч один варіант нижче мінімуму). Рядок не розгортається: варіанти й залишки за ними — у правій панелі.
+ * хоч один варіант нижче мінімуму). Під ним — кожен варіант своїм рядком, разом одним блоком (рішення власника 2026-11-22).
  * Галочка — усі варіанти товару (дії над кількома: група, ціна, етикетки).
  */
 const GroupRow = memo(function GroupRow({ rowRef, index, item, selected, checkedCount, ctx, onSelect, onCheck }) {
@@ -645,7 +691,6 @@ const GroupRow = memo(function GroupRow({ rowRef, index, item, selected, checked
   }).length
   const unit = UNITS[first.unit]?.short ?? ''
   const partial = searching && matches.length < group.variants.length
-  const one = partial && matches.length === 1 ? matches[0] : null
   const ids = group.variants.map((p) => p.id)
   return (
     <TableRow
@@ -664,7 +709,7 @@ const GroupRow = memo(function GroupRow({ rowRef, index, item, selected, checked
           onSelect(id)
         }
       }}
-      className="cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
+      className={cn('cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue', BLOCK, BLOCK_EDGE.top)}
     >
       {checkable && (
         <TableCell className="w-12 py-0 pr-0 pl-2" onClick={(e) => e.stopPropagation()}>
@@ -680,14 +725,12 @@ const GroupRow = memo(function GroupRow({ rowRef, index, item, selected, checked
         <span className="font-medium">{group.base}</span>
         <span className="mt-0.5 block text-xs text-muted-foreground">
           {partial
-            ? one
-              ? `Знайдено варіант: ${optionLabel(one)}`
-              : `Знайдено ${matches.length} з ${group.variants.length} варіантів`
+            ? `Знайдено ${matches.length} з ${group.variants.length} варіантів`
             : `${plural(group.variants.length, VARIANT_FORMS)} · ${group.attributes.map((a) => a.name).join(', ')}`}
         </span>
       </TableCell>
-      {showSku && <TableCell className="text-left font-mono text-muted-foreground @max-[44rem]:hidden">{one?.sku || <span className="font-sans">—</span>}</TableCell>}
-      {showCode && <TableCell className="text-left font-mono text-muted-foreground @max-[50rem]:hidden">{one?.code || <span className="font-sans">—</span>}</TableCell>}
+      {showSku && <TableCell className="@max-[44rem]:hidden" />}
+      {showCode && <TableCell className="@max-[50rem]:hidden" />}
       {hasGroups && <TableCell className="max-w-56 truncate text-left text-muted-foreground @max-[40rem]:hidden">{paths.get(first.groupId) || '—'}</TableCell>}
       {showPurchase && <RangeCell variants={group.variants} field="purchasePrice" currencyField="purchaseCurrency" currencies={currencies} rates={rates} className="@max-[34rem]:hidden" />}
       <RangeCell variants={group.variants} field="salePrice" currencyField="saleCurrency" currencies={currencies} rates={rates} />
