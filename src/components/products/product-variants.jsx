@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { ImagePlus, Loader2, Plus, RotateCcw, Trash2, WandSparkles, X } from 'lucide-react'
+import { ImagePlus, Loader2, Plus, RotateCcw, Star, Trash2, WandSparkles, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -336,9 +336,161 @@ function PriceInput({ label, value, currency, placeholder, onValue, onCurrency, 
 }
 
 /**
+ * Фото варіанту в рядку таблиці (рішення власника 2026-11-22: без вікон, видно скільки і які):
+ *  • квадрат — головне фото; своїх кілька — «стос» і лічильник «3»; фото товару (своїх немає) — блідо, з позначкою «спільне»;
+ *  • своїх немає — натискання одразу відкриває вибір файлів; є — під квадратом стрічка всіх фото: натиснули фото — головне (★),
+ *    × — прибрати одне, «Ще» — додати, «Як у товару» — прибрати всі свої;
+ *  • фото можна просто ПЕРЕТЯГНУТИ на квадрат (або на стрічку) з провідника — додадуться до фото цього варіанту.
+ */
+function VariantPhotoCell({ label, row, shared, busy, onPick, onFiles, onChange }) {
+  const [open, setOpen] = useState(false)
+  const [over, setOver] = useState(false)
+  const own = row.photos ?? null
+  const count = own?.length ?? 0
+  const main = Math.min(row.mainPhoto ?? 0, Math.max(count - 1, 0))
+  const photo = own ? own[main] : shared
+  const drop = {
+    onDragOver: (e) => {
+      if (![...(e.dataTransfer?.types ?? [])].includes('Files')) return
+      e.preventDefault()
+      setOver(true)
+    },
+    onDragLeave: () => setOver(false),
+    onDrop: (e) => {
+      e.preventDefault()
+      setOver(false)
+      onFiles(e.dataTransfer.files)
+    },
+  }
+  const remove = (i) => {
+    const next = own.filter((_, j) => j !== i)
+    if (!next.length) {
+      onChange({ photos: null, mainPhoto: 0 })
+      setOpen(false)
+      return
+    }
+    onChange({ photos: next, mainPhoto: i === main ? 0 : i < main ? main - 1 : main })
+  }
+  const square = (
+    <button
+      type="button"
+      aria-label={own ? `Фото «${label}»: ${count}` : `Фото «${label}»: як у товару — додати свої`}
+      aria-haspopup={own ? 'dialog' : undefined}
+      disabled={busy}
+      onClick={() => (own ? setOpen((v) => !v) : onPick())}
+      {...drop}
+      className={cn(
+        'relative flex size-9 items-center justify-center rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+        photo ? 'bg-white shadow-gs-border' : 'text-gs-700 shadow-[inset_0_0_0_1px_var(--gs-alpha-400)] hover:text-gs-1000',
+        // «стос»: своїх фото кілька — позаду ще дві картки
+        count > 1 && 'shadow-[0_0_0_1px_var(--gs-alpha-400),3px_3px_0_-1px_var(--gs-bg),3px_3px_0_0_var(--gs-alpha-400),6px_6px_0_-1px_var(--gs-bg),6px_6px_0_0_var(--gs-alpha-400)]',
+        over && 'outline-2 outline-offset-2 outline-gs-blue'
+      )}
+    >
+      <span className="flex size-full items-center justify-center overflow-hidden rounded-md">
+        {busy ? (
+          <Loader2 className="size-4 animate-spin text-gs-700" aria-hidden="true" />
+        ) : photo ? (
+          <ProductPhoto src={photo} className={cn('size-full object-contain', !own && 'opacity-50')} fallback={<ImagePlus className="size-4 text-gs-700" aria-hidden="true" />} />
+        ) : (
+          <ImagePlus className="size-4" aria-hidden="true" />
+        )}
+      </span>
+      {count > 1 && (
+        <span className="absolute -right-1.5 -bottom-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gs-1000 px-1 text-[10px] leading-none font-semibold text-gs-bg tabular-nums">
+          {count}
+        </span>
+      )}
+      {!own && photo && (
+        <span className="absolute inset-x-0 -bottom-1.5 mx-auto w-fit rounded-sm bg-gs-bg px-1 text-[9px] leading-3 text-gs-900 shadow-gs-border">спільне</span>
+      )}
+    </button>
+  )
+  if (!own) {
+    return <Hint label={photo ? 'Фото товару (спільне). Натисніть або перетягніть файли — у варіанту будуть свої' : 'Додати фото варіанту — натисніть або перетягніть файли'}>{square}</Hint>
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Hint label={`Свої фото: ${count} — натисніть, щоб побачити`}>
+        <PopoverAnchor asChild>{square}</PopoverAnchor>
+      </Hint>
+      <PopoverContent align="start" sideOffset={8} className="w-auto max-w-[22rem] p-3" {...drop}>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-sm font-medium">
+              {label} · {count} з {MAX_PRODUCT_PHOTOS}
+            </span>
+            <span className="text-xs text-muted-foreground">натисніть фото — головне</span>
+          </div>
+          <ul className="grid grid-cols-4 gap-2">
+            {own.map((src, i) => (
+              <li key={`${i}-${src.length}`} className="group/ph relative">
+                <button
+                  type="button"
+                  aria-label={i === main ? `Фото ${i + 1} — головне` : `Зробити фото ${i + 1} головним`}
+                  onClick={() => onChange({ mainPhoto: i })}
+                  className={cn(
+                    'block size-16 overflow-hidden rounded-md bg-white outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+                    i === main ? 'ring-2 ring-gs-1000' : 'shadow-gs-border'
+                  )}
+                >
+                  <ProductPhoto src={src} className="size-full object-cover" />
+                </button>
+                {i === main && (
+                  <span className="pointer-events-none absolute bottom-1 left-1 flex size-4 items-center justify-center rounded-full bg-gs-1000 text-gs-bg">
+                    <Star className="size-2.5 fill-current" aria-hidden="true" />
+                  </span>
+                )}
+                <button
+                  type="button"
+                  aria-label={`Прибрати фото ${i + 1}`}
+                  onClick={() => remove(i)}
+                  className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-gs-1000 text-gs-bg opacity-0 outline-none group-hover/ph:opacity-100 hover:bg-gs-red focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-gs-blue pointer-coarse:opacity-100"
+                >
+                  <X className="size-3" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+            {count < MAX_PRODUCT_PHOTOS && (
+              <li>
+                <button
+                  type="button"
+                  onClick={onPick}
+                  disabled={busy}
+                  aria-label="Додати фото"
+                  className="flex size-16 flex-col items-center justify-center gap-1 rounded-md text-xs text-gs-900 shadow-[inset_0_0_0_1px_var(--gs-alpha-400)] outline-none hover:bg-gs-100 hover:text-gs-1000 focus-visible:outline-2 focus-visible:outline-gs-blue"
+                >
+                  {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />}
+                  Ще
+                </button>
+              </li>
+            )}
+          </ul>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs text-muted-foreground">Можна перетягнути файли сюди</span>
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-8 px-2 text-xs"
+              onClick={() => {
+                onChange({ photos: null, mainPhoto: 0 })
+                setOpen(false)
+              }}
+            >
+              <RotateCcw aria-hidden="true" />
+              Як у товару
+            </Button>
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/**
  * Вкладка «Варіанти»: «Характеристики» (назва → значення тегами; до 3) → «Варіанти · N» + «Штрихкоди всім без коду» →
  * таблиця. Прибрані поєднання — рядком під таблицею («Повернути»). defaults — ціни й фото товару з вкладки «Основне»
- * (для сірих підказок). Фото варіанту — квадрат у рядку: одразу вибір файлів (свої фото лише цього варіанту), × — знову фото товару.
+ * (для сірих підказок). Фото варіанту — VariantPhotoCell (лічильник, стрічка фото, перетягування файлів).
  */
 export function VariantsTab({ state, onChange, self, storeId, defaults, currencies = [], showPurchase = true, canQuantity = true, canDelete = true }) {
   const set = (patch) => onChange({ ...state, ...patch, error: '' })
@@ -356,11 +508,15 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
     const row = variantRows(cur, self, storeId, currencies).find((x) => x.key === key)?.row ?? blankRow()
     onChange({ ...cur, rows: { ...cur.rows, [key]: { ...row, ...patch } }, error: '' })
   }
-  const onPhotoFiles = async (event) => {
-    const files = Array.from(event.target.files ?? []).slice(0, MAX_PRODUCT_PHOTOS)
-    event.target.value = ''
-    const key = photoKey.current
-    if (!files.length || key == null) return
+  // файли фото варіанту key: додати до його фото (до 8); у кого своїх ще немає — стають його фото
+  const addPhotos = async (key, list) => {
+    const cur = variantRows(latest.current, self, storeId, currencies).find((x) => x.key === key)?.row
+    const have = cur?.photos ?? []
+    const files = Array.from(list ?? []).filter((f) => /^image\//.test(f.type)).slice(0, Math.max(0, MAX_PRODUCT_PHOTOS - have.length))
+    if (!files.length) {
+      if (list?.length && have.length >= MAX_PRODUCT_PHOTOS) setPhotoError(`У варіанту вже ${MAX_PRODUCT_PHOTOS} фото — більше не можна.`)
+      return
+    }
     setPhotoError('')
     setPhotoBusy(key)
     const photos = []
@@ -372,9 +528,22 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
         problems.push(err instanceof ImageError ? err.message : `«${file.name}»: не вдалося прочитати файл.`)
       }
     }
-    if (photos.length) applyRow(key, { photos, mainPhoto: 0 })
+    if (photos.length) {
+      const now = variantRows(latest.current, self, storeId, currencies).find((x) => x.key === key)?.row
+      const before = now?.photos ?? []
+      applyRow(key, { photos: [...before, ...photos].slice(0, MAX_PRODUCT_PHOTOS), mainPhoto: before.length ? (now.mainPhoto ?? 0) : 0 })
+    }
     setPhotoError(problems.join(' '))
     setPhotoBusy(null)
+  }
+  const onPhotoFiles = (event) => {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    if (photoKey.current != null) addPhotos(photoKey.current, files)
+  }
+  const pickPhotos = (key) => {
+    photoKey.current = key
+    fileRef.current?.click()
   }
   const rows = variantRows(state, self, storeId, currencies)
   const kept = rows.filter((x) => isKept(x.row))
@@ -481,48 +650,19 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
               </thead>
               <tbody>
                 {kept.map(({ key, options, row }) => {
-                  const photo = row.photos ? (row.photos[row.mainPhoto ?? 0] ?? row.photos[0]) : sharedPhoto
                   const label = options.map((o) => o.value).join(SEP)
                   return (
                     <tr key={key}>
                       <td className="px-1 py-1">
-                        <div className="relative size-9">
-                          <Hint label={row.photos ? 'Фото цього варіанту — натисніть, щоб замінити' : 'Фото товару — натисніть, щоб дати цьому варіанту своє'}>
-                            <button
-                              type="button"
-                              aria-label={`Фото «${label}»`}
-                              disabled={photoBusy === key}
-                              onClick={() => {
-                                photoKey.current = key
-                                fileRef.current?.click()
-                              }}
-                              className={cn(
-                                'flex size-9 items-center justify-center overflow-hidden rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
-                                photo ? 'bg-white shadow-gs-border' : 'text-gs-700 shadow-[inset_0_0_0_1px_var(--gs-alpha-400)] hover:text-gs-1000'
-                              )}
-                            >
-                              {photoBusy === key ? (
-                                <Loader2 className="size-4 animate-spin text-gs-700" aria-hidden="true" />
-                              ) : photo ? (
-                                <ProductPhoto src={photo} className={cn('size-full object-contain', !row.photos && 'opacity-60')} fallback={<ImagePlus className="size-4 text-gs-700" aria-hidden="true" />} />
-                              ) : (
-                                <ImagePlus className="size-4" aria-hidden="true" />
-                              )}
-                            </button>
-                          </Hint>
-                          {row.photos && (
-                            <Hint label="Прибрати фото варіанту — буде фото товару">
-                              <button
-                                type="button"
-                                aria-label={`Прибрати фото «${label}»`}
-                                onClick={() => setRow(key, { photos: null, mainPhoto: 0 })}
-                                className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full bg-gs-1000 text-gs-bg outline-none hover:bg-gs-red focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
-                              >
-                                <X className="size-3" aria-hidden="true" />
-                              </button>
-                            </Hint>
-                          )}
-                        </div>
+                        <VariantPhotoCell
+                          label={label}
+                          row={row}
+                          shared={sharedPhoto}
+                          busy={photoBusy === key}
+                          onPick={() => pickPhotos(key)}
+                          onFiles={(files) => addPhotos(key, files)}
+                          onChange={(patch) => setRow(key, patch)}
+                        />
                       </td>
                       <td className="px-1 py-1 font-medium whitespace-nowrap">
                         {label}

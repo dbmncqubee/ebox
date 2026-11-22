@@ -451,7 +451,7 @@ function ProductsTable({ network, store, products, searching = false, resetKey =
   const rowId = (x) => (x.group ? `g:${x.group.groupId}` : x.id)
   // вибраний (сканером) — прокрутити до нього
   // товар з характеристиками (рішення власника 2026-11-22): рядок-заголовок товару і під ним КОЖЕН варіант своїм рядком —
-  // одним блоком (спільне тло, заокруглені кути); між блоком і сусідами — проміжок 6px
+  // одним блоком (спільне тло, без заокруглень); між блоком і сусідами — проміжок 6px
   const list = useMemo(() => {
     const out = []
     products.forEach((x, i) => {
@@ -583,13 +583,9 @@ function ProductsTable({ network, store, products, searching = false, resetKey =
  * Рядки таблиці «Товари» — окремими компонентами (memo): вибрали товар, поставили галочку — перемальовуються лише
  * рядки, що змінилися, а не всі тисячі (рішення власника 2026-11-20: «таблиця лагає»).
  */
-/** Тло блоку товару з характеристиками: заголовок — верхні кути, останній варіант — нижні. */
+/** Тло блоку товару з характеристиками — прямокутне, без заокруглень (рішення власника 2026-11-22). */
 const BLOCK = '[&>td]:bg-gs-a100'
-const BLOCK_EDGE = {
-  top: '[&>td:first-child]:rounded-tl-lg [&>td:last-child]:rounded-tr-lg',
-  middle: '',
-  bottom: '[&>td:first-child]:rounded-bl-lg [&>td:last-child]:rounded-br-lg',
-}
+const BLOCK_EDGE = { top: '', middle: '', bottom: '' }
 
 const ProductRow = memo(function ProductRow({ rowRef, index, product, selected, isChecked, ctx, onSelect, onCheck, label = null, edge = null }) {
   const { network, store, currencies, rates, paths, showSku, showCode, hasGroups, showPurchase, checkable } = ctx
