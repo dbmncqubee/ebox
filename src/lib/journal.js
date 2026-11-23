@@ -158,12 +158,16 @@ const ACTIONS = [
 ]
 
 /**
- * Значок і колір дії запису: { icon: назва значка lucide, tone: 'warning' | 'success' | 'default' }.
- * Важливе — жовтим (замість окремого трикутника); створення — зеленим; решта — сірим.
+ * Значок і колір дії запису: { icon: назва значка lucide, tone: 'warning' | 'success' | 'danger' | 'default' }.
+ * Важливе — жовтим (замість окремого трикутника); створення — зеленим; видалення — червоним
+ * (рішення власника 2026-11-23); налаштування, зміни й решта — сірим.
  */
+const ADD_ICONS = new Set(['Plus', 'UserPlus', 'PackagePlus'])
+const REMOVE_ICONS = new Set(['Trash2', 'UserMinus', 'CircleX'])
+
 export function journalAction(entry) {
   const text = String(entry?.text ?? '')
   const icon = ACTIONS.find(([re]) => re.test(text))?.[1] ?? 'History'
-  const tone = entry?.important ? 'warning' : icon === 'Plus' || icon === 'UserPlus' || icon === 'PackagePlus' ? 'success' : 'default'
+  const tone = entry?.important ? 'warning' : ADD_ICONS.has(icon) ? 'success' : REMOVE_ICONS.has(icon) ? 'danger' : 'default'
   return { icon, tone }
 }
