@@ -466,6 +466,17 @@
 .surface:not(button, a, [data-keep-frame])[class*='divide-y'] > * {
   padding-inline: 0;
 }
+/*
+ * Блок без полів по боках: кнопки, поля й перемикачі стоять урівень з краєм — їхня рамка (тінь 1px), кільце фокуса й
+ * підсвічування не обрізаються. overflow-hidden картці був потрібен лише для заокруглень, тепер — видно все.
+ */
+:is(.surface:not(button, a, [data-keep-frame]), [data-block], [data-list-box]).overflow-hidden {
+  overflow: visible;
+}
+/* список, що прокручується сам (не можна overflow: visible), — поле 4px по боках, щоб рамки й фокус не зрізались */
+:is(.surface:not(button, a, [data-keep-frame]), [data-block], [data-list-box]):is(.overflow-y-auto, .overflow-auto) {
+  padding-inline: 4px;
+}
 /* блок у блоці (таблиця звіту в картці, список у блоці) — одна лінія, а не дві */
 :is(.surface, [data-block]) :is(.surface:not(button, a, [data-keep-frame]), [data-list-box], [data-block]) {
   box-shadow: none;

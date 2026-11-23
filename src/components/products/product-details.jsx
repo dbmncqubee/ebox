@@ -259,6 +259,28 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
   const [shown, setShown] = useState(0)
   const [viewing, setViewing] = useState(false)
   const current = unique[shown] ?? unique[0]
+  // стрілки ← / → — попереднє / наступне фото (як у панелі звичайного товару), поки панель відкрита; у полях, меню
+  // й відкритих вікнах стрілки працюють як завжди; закрита панель (inert) не слухає
+  const photosRef = useRef(null)
+  const flip = useRef(null)
+  flip.current = (step) => setShown((i) => ((unique.indexOf(current) < 0 ? 0 : unique.indexOf(current)) + step + unique.length) % unique.length)
+  useEffect(() => {
+    if (unique.length < 2) return
+    const onKey = (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      const box = photosRef.current
+      if (!box || box.closest('[inert]')) return
+      const target = event.target
+      if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"], [role="tablist"], [role="radiogroup"], [role="slider"]')) return
+      const open = document.querySelectorAll('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"]')
+      if ([...open].some((layer) => !layer.contains(box))) return
+      event.preventDefault()
+      flip.current(event.key === 'ArrowRight' ? 1 : -1)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [unique.length])
 
   const uah = (p) => (p.saleCurrency && p.saleCurrency !== BASE_CURRENCY ? roundPrice(toUah(p.salePrice, resolveRate(currencies, p.saleCurrency, rates)), rounding) : Number(p.salePrice) || 0)
   const prices = range(group.variants.map(uah))
@@ -292,7 +314,7 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
   return (
     <>
       {current && (
-        <div className="flex flex-col gap-3">
+        <div ref={photosRef} className="flex flex-col gap-3">
           <button
             type="button"
             onClick={() => setViewing(true)}

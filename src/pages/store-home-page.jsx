@@ -1,26 +1,22 @@
 import { useEffect } from 'react'
-import { ClipboardList, Package, Receipt, Settings2, ShoppingCart, Users } from 'lucide-react'
+import { ClipboardList, Package, Receipt, ShoppingCart, Users } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 
-import { Button } from '@/components/ui/button'
 import { FolderGrid, FolderTile } from '@/components/folder-tile'
 import { NotFound } from '@/components/not-found'
 import { Page, PageHeader } from '@/components/page'
-import { SetupChecklist } from '@/components/setup-checklist'
 import { TodaySummary } from '@/components/today-summary'
 import { useNetwork } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { countAt } from '@/lib/notifications'
 import { can, canAny, soloOf } from '@/lib/networks'
-import { canOpenPlaceSettings, openSettingsOf, usePlaceSettings, usePointSettings } from '@/lib/place-settings-context'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
 import { customersPath, locationProductsPath, locationStockPath, receiptsPath, salePath } from '@/lib/routes'
 import { canSeeCustomers } from '@/lib/customers'
 
 /**
  * Сторінка точки — її розділи папками в ТОМУ Ж порядку, що й у лівій панелі: Каса, Чеки, (Покупці — окремий магазин), Товари, Облік.
- * Угорі праворуч — «Налаштування магазину» (складу): точка без мережі — вікно з вкладками мережі (каси, команда…),
- * точка мережі — назва, адреса, пов’язані точки. Власнику — «Почнімо», поки не пройдено шлях до першого чека.
+ * Налаштування — лише шестернею в лівій панелі (кнопки на сторінці немає — рішення власника 2026-11-21). Власнику — «Почнімо», поки не пройдено шлях до першого чека.
  * Склад (kind 'warehouses') — «Товари» і «Облік».
  */
 export function StoreHomePage({ kind = 'stores' }) {
@@ -28,8 +24,6 @@ export function StoreHomePage({ kind = 'stores' }) {
   const network = useNetwork(networkId)
   const item = network?.[kind].find((s) => s.id === itemId)
   const notes = useNotifications()
-  const openPlace = usePlaceSettings()
-  const openPoint = usePointSettings()
 
   useEffect(() => {
     if (item) document.title = `${item.name} — EBox`
@@ -43,23 +37,12 @@ export function StoreHomePage({ kind = 'stores' }) {
   const canSell = isStore && can(network, item.id, 'sell')
   const canStock = canAny(network, item.id, STOCK_RULES)
   const canReceipts = isStore && canAny(network, item.id, RECEIPT_RULES)
-  // налаштування: точка без мережі — вікно мережі (як олівець на «Головній»), точка мережі — її власне вікно
   const solo = Boolean(soloOf(network))
-  const canSettings = canOpenPlaceSettings(network, kind, item.id)
 
   return (
     <Page className="max-w-none">
       <PageHeader title={item.name} />
       <div className="flex flex-col gap-8">
-        {canSettings && (
-          <div className="flex justify-end">
-            <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => openSettingsOf(openPlace, openPoint, network, kind, item.id)}>
-              <Settings2 aria-hidden="true" />
-              {isStore ? 'Налаштування магазину' : 'Налаштування складу'}
-            </Button>
-          </div>
-        )}
-        {isStore && <SetupChecklist network={network} store={item} />}
         {/* виручка за сьогодні й тривоги цього магазину */}
         {isStore && <TodaySummary places={[{ network, store: item }]} showName={false} />}
         <FolderGrid>

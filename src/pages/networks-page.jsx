@@ -5,21 +5,19 @@ import { Archive, BarChart3, Building2, Store, Warehouse } from 'lucide-react'
 
 
 import { isStaff } from '@/lib/staff'
-import { AddTile, EditTileButton, FolderGrid, FolderSection, FolderTile } from '@/components/folder-tile'
+import { AddTile, FolderGrid, FolderSection, FolderTile } from '@/components/folder-tile'
 import { Page, PageHeader } from '@/components/page'
 import { CreateNetworkDialog } from '@/components/networks/network-select'
 import { useAuth } from '@/hooks/use-auth'
-import { canOpenNetworkSettings, usePlaceSettings } from '@/lib/place-settings-context'
 import { useCreatePlace } from '@/hooks/use-create-place'
 import { useNetworks } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { countAt, countInNetwork } from '@/lib/notifications'
 import { plural, STORE_FORMS, WAREHOUSE_FORMS } from '@/lib/plural'
-import { canEditLocationIn, soloOf } from '@/lib/networks'
+import { soloOf } from '@/lib/networks'
 import { storeCashState } from '@/lib/prro'
 import { archivePath, locationPath, networkPath } from '@/lib/routes'
 import { useArchive } from '@/hooks/use-archive'
-import { SetupChecklist, StepsBlock } from '@/components/setup-checklist'
 import { TodaySummary } from '@/components/today-summary'
 
 /** Правила мережі, з якими учасник бачить налаштування мережі (лише свої вкладки). */
@@ -52,8 +50,7 @@ function archiveSummary(archive) {
  * «Магазини» («Створити магазин» і магазини без мережі), «Склади» («Створити склад» і склади без мережі).
  * Магазин чи склад без мережі веде одразу на сторінку точки. Вгорі — папки «Звіти» (усі бізнеси, декларація ФОП)
  * і «Архів» (магазини й склади, перенесені в архів).
- * Олівець «Редагувати»: у магазину без мережі — «Налаштування магазину» (з вкладками мережі),
- * у мережі — «Налаштування мережі».
+ * Налаштування місць — лише шестернею в лівій панелі (олівців на плитках немає — рішення власника 2026-11-21).
  */
 export function NetworksPage() {
   const networks = useNetworks()
@@ -64,12 +61,8 @@ export function NetworksPage() {
   const staff = isStaff(useAuth().currentUser)
   const navigate = useNavigate()
   const [creatingNetwork, setCreatingNetwork] = useState(false)
-  // Мережа (чи магазин без мережі), відкрита у вікні налаштувань. Після видалення її немає в списку — вікно закриється саме.
-  const setEditingId = usePlaceSettings()
   const title = 'Головна'
   const archive = useArchive()
-  // «Почнімо» — для першого власного магазину, поки не пройдено шлях до першого чека
-  const firstOwn = networks.find((n) => n.access?.isOwner && n.stores.length > 0)
 
   useEffect(() => {
     document.title = `${title} — EBox`
@@ -78,8 +71,6 @@ export function NetworksPage() {
   // мережі окремо, магазини й склади без мережі — кожні у своєму розділі
   const groups = { networks: [], stores: [], warehouses: [] }
   for (const network of networks) groups[soloOf(network)?.kind ?? 'networks'].push(network)
-
-  const canSettingsOf = canOpenNetworkSettings
 
   const placeTile = (network) => {
     const isOwner = network.ownerId === currentUser?.id
@@ -94,11 +85,6 @@ export function NetworksPage() {
         description={[!isOwner && 'Ви учасник', item.address].filter(Boolean).join(' · ')}
         warning={kind === 'stores' && storeCashState(network, item.id) === 'none' ? 'Немає каси' : null}
         count={countAt(notes, item.id)}
-        action={
-          (canSettingsOf(network) || canEditLocationIn(network, kind, item.id)) && (
-            <EditTileButton label={`Редагувати ${what} «${item.name}»`} onClick={() => setEditingId(network.id)} />
-          )
-        }
       />
     )
   }
@@ -111,11 +97,6 @@ export function NetworksPage() {
       title={network.name}
       count={countInNetwork(notes, network.id)}
       description={summary(network, network.ownerId === currentUser?.id)}
-      action={
-        canSettingsOf(network) && (
-          <EditTileButton label={`Редагувати мережу «${network.name}»`} onClick={() => setEditingId(network.id)} />
-        )
-      }
     />
   )
 
@@ -135,7 +116,6 @@ export function NetworksPage() {
 
       {/* Розділ → розділ 32px (gap-2): сторінка легша, розділи видно одразу */}
       <div className="flex flex-col gap-8">
-        {!staff && firstOwn && <SetupChecklist network={firstOwn} store={firstOwn.stores[0]} />}
         {/* «Сьогодні»: виручка кожного магазину і тривоги (рішення власника 2026-11-17: замість плиток «Звіти» й «Архів» —
             вони є в лівій панелі) */}
         <TodaySummary places={networks.flatMap((network) => network.stores.map((store) => ({ network, store })))} />
@@ -171,8 +151,8 @@ export function NetworksPage() {
 }
 
 /**
- * Перші кроки (ще немає жодного місця), по центру до 512px: «Почнімо» → три кроки рядками в блоці (номер у колі 32px →
- * назва й пояснення → дія лише в першого) → «Потрібен склад? Створити склад». Працівник — «Власник ще не дав доступ».
+ * Ще немає жодного місця: «Створіть перший магазин» і дві кнопки — магазин або склад (покрокових підказок «Почнімо» немає —
+ * рішення власника 2026-11-23). Працівник — «Власник ще не дав доступ».
  */
 function FirstSteps({ staff, onCreateStore, onCreateWarehouse }) {
   if (staff) {
@@ -183,23 +163,20 @@ function FirstSteps({ staff, onCreateStore, onCreateWarehouse }) {
       </div>
     )
   }
-  // ті самі п’ять кроків, що й у SetupChecklist; доступний лише перший
-  const steps = [
-    { key: 'store', title: 'Створіть магазин', text: 'Назва й адреса — і можна працювати', action: { label: 'Створити', icon: Store, onClick: onCreateStore } },
-    { key: 'products', title: 'Додайте товари', text: 'Вручну, сканером або з Excel' },
-    { key: 'kep', title: 'Завантажте ключ КЕП', text: 'Електронний підпис ФОП — для чеків у податковій' },
-    { key: 'cash', title: 'Підключіть касу', text: 'Програмна каса (ПРРО) з податкової для цього магазину' },
-    { key: 'sale', title: 'Проведіть перший продаж', text: 'Зміна відкриється сама з першим чеком' },
-  ]
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-2 py-8">
-      <StepsBlock title="Почнімо" progress={`0 з ${steps.length}`} steps={steps} current="store" />
-      <p className="text-sm text-muted-foreground">
-        Потрібен окремий склад?{' '}
-        <Button variant="link" type="button" onClick={onCreateWarehouse}>
+    <div className="mx-auto flex w-full max-w-lg flex-col items-center gap-3 py-16 text-center">
+      <h2 className="text-xl leading-tight font-semibold tracking-tight">Створіть перший магазин</h2>
+      <p className="text-sm text-muted-foreground">Назва й адреса — і можна працювати. Окремий склад теж можна створити.</p>
+      <div className="flex flex-wrap justify-center gap-3">
+        <Button type="button" onClick={onCreateStore}>
+          <Store aria-hidden="true" />
+          Створити магазин
+        </Button>
+        <Button type="button" variant="secondary" onClick={onCreateWarehouse}>
+          <Warehouse aria-hidden="true" />
           Створити склад
         </Button>
-      </p>
+      </div>
     </div>
   )
 }
