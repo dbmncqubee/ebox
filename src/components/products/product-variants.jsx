@@ -9,7 +9,7 @@ import { ProductPhoto } from '@/components/product-photo'
 import { fileToProductPhoto, ImageError } from '@/lib/image'
 import { Hint } from '@/components/ui/tooltip'
 import { BASE_CURRENCY, currencyChoices, currencySymbol, decimalToField, kindOf, priceDecimals } from '@/lib/currencies'
-import { generateSku, MAX_PRODUCT_PHOTOS, stockAt } from '@/lib/products'
+import { generateSku, MAX_PRODUCT_PHOTOS, minStockAt, stockAt } from '@/lib/products'
 import { optionsOf } from '@/lib/variants'
 import { cn } from '@/lib/utils'
 
@@ -43,7 +43,7 @@ export const hasVariants = (state) => combos(state.attributes).length > 0
 
 const qtyText = (n) => (Number(n) ? String(n).replace('.', ',') : '')
 const priceText = (n, currencies, code) => (Number(n) ? decimalToField(n, priceDecimals(kindOf(currencies, code))) : '')
-const blankRow = (create = true) => ({ sku: '', code: '', purchase: '', purchaseCurrency: '', price: '', saleCurrency: '', qty: '', photos: null, mainPhoto: 0, create })
+const blankRow = (create = true) => ({ sku: '', code: '', purchase: '', purchaseCurrency: '', price: '', saleCurrency: '', qty: '', min: '', photos: null, mainPhoto: 0, create })
 
 /** Варіанти товару (сестри за variant.groupId). */
 const siblingsOf = (product, products) => {
@@ -72,6 +72,19 @@ export function variantDefaults(product, products) {
   return { salePrice, saleCurrency, purchasePrice, purchaseCurrency }
 }
 
+/**
+ * Мінімальний залишок товару в точці (вкладка «Основне») — найчастіший серед варіантів (рішення власника 2026-11-23:
+ * у кожного варіанту може бути свій — у XL і M зазвичай різний; порожньо в таблиці — як у товару).
+ */
+export function variantMinDefault(product, products, storeId) {
+  const counts = new Map()
+  for (const p of siblingsOf(product, products)) {
+    const n = minStockAt(p, storeId)
+    counts.set(n, (counts.get(n) ?? 0) + 1)
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0
+}
+
 /** Фото товару (для варіантів без своїх) — у першого варіанту без своїх фото (немає такого — без фото). */
 export function sharedPhotosOf(product, products) {
   if (!product?.variant?.groupId) return null
@@ -80,7 +93,7 @@ export function sharedPhotosOf(product, products) {
 }
 
 /** Рядок варіанту з товару (збереженого варіанту або товару, який стає першим варіантом). */
-function rowOf(p, storeId, currencies, defaults = null) {
+function rowOf(p, storeId, currencies, defaults = null, minDefault = null) {
   const own = p.variant?.own ?? {}
   const sameSale = defaults && (Number(p.salePrice) || 0) === defaults.salePrice && (p.saleCurrency || BASE_CURRENCY) === defaults.saleCurrency
   const samePurchase = defaults && (Number(p.purchasePrice) || 0) === defaults.purchasePrice && (p.purchaseCurrency || BASE_CURRENCY) === defaults.purchaseCurrency
@@ -96,6 +109,8 @@ function rowOf(p, storeId, currencies, defaults = null) {
     price: ownSale ? priceText(p.salePrice, currencies, p.saleCurrency) : '',
     saleCurrency: ownSale ? p.saleCurrency || BASE_CURRENCY : '',
     qty: qtyText(stockAt(p, storeId)),
+    // свій мінімальний залишок — лише коли відрізняється від товару
+    min: minDefault != null && minStockAt(p, storeId) !== minDefault ? qtyText(minStockAt(p, storeId)) || '0' : '',
     photos: (own.photos ?? p.variant?.ownPhotos) ? (p.photos ?? []) : null,
     mainPhoto: p.mainPhoto ?? 0,
   }
@@ -106,6 +121,7 @@ export function variantsOf(product, products, storeId, currencies = []) {
   if (!product?.variant?.groupId) return emptyVariants()
   const siblings = siblingsOf(product, products)
   const defaults = variantDefaults(product, products)
+  const minDefault = variantMinDefault(product, products, storeId)
   const attributes = (product.variant.attributes ?? []).map((a) => ({ name: a.name, values: [...a.values] }))
   const rows = {}
   for (const p of siblings) {
@@ -114,7 +130,7 @@ export function variantsOf(product, products, storeId, currencies = []) {
       if (!a) attributes.push((a = { name: o.name, values: [] }))
       if (!a.values.includes(o.value)) a.values.push(o.value)
     }
-    rows[keyOf(optionsOf(p))] = rowOf(p, storeId, currencies, defaults)
+    rows[keyOf(optionsOf(p))] = rowOf(p, storeId, currencies, defaults, minDefault)
   }
   // поєднання, яких у товару немає (прибрали раніше), — «не створювати», а не знову як нові
   for (const options of combos(attributes)) {
@@ -135,7 +151,7 @@ export function variantRows(state, self, storeId, currencies = []) {
     if (x.row) return x
     if (self && !self.variant && !taken && index === 0) {
       // ціни — «як у товару» (вони в «Основне»), фото — товару
-      return { ...x, row: { ...rowOf(self, storeId, currencies), price: '', saleCurrency: '', purchase: '', purchaseCurrency: '', photos: null } }
+      return { ...x, row: { ...rowOf(self, storeId, currencies), price: '', saleCurrency: '', purchase: '', purchaseCurrency: '', min: '', photos: null } }
     }
     return { ...x, row: blankRow() }
   })
@@ -764,7 +780,7 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
             </div>
           )}
           <div className="-mx-1 overflow-x-auto px-1 pb-1">
-            <table className="w-full min-w-[46rem] border-separate border-spacing-0 text-sm">
+            <table className="w-full min-w-[52rem] border-separate border-spacing-0 text-sm">
               <thead>
                 <tr className="text-left text-xs text-gs-900">
                   <th className="h-8 border-b border-gs-a400 px-1 font-medium">Фото</th>
@@ -774,6 +790,7 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
                   {showPurchase && <th className="h-8 border-b border-gs-a400 px-1 text-right font-medium">Закупівля</th>}
                   <th className="h-8 border-b border-gs-a400 px-1 text-right font-medium">Ціна</th>
                   <th className="h-8 border-b border-gs-a400 px-1 text-right font-medium">Кількість</th>
+                  <th className="h-8 border-b border-gs-a400 px-1 text-right font-medium">Мін. залишок</th>
                   <th className="h-8 border-b border-gs-a400 px-1">
                     <span className="sr-only">Прибрати</span>
                   </th>
@@ -867,6 +884,20 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
                             placeholder="0"
                             aria-label={`Кількість «${label}»`}
                             className="w-20 text-right tabular-nums"
+                          />
+                        </div>
+                      </td>
+                      <td className="px-1 py-1">
+                        <div className="flex justify-end">
+                          {/* свій мінімальний залишок варіанту; порожньо — сірим той, що в товару (вкладка «Основне») */}
+                          <Input
+                            value={row.min ?? ''}
+                            onChange={(e) => setRow(key, { min: e.target.value })}
+                            inputMode="decimal"
+                            autoComplete="off"
+                            placeholder={defaults.minStock ? String(defaults.minStock) : '0'}
+                            aria-label={`Мінімальний залишок «${label}»`}
+                            className="w-20 text-right font-medium tabular-nums placeholder:font-normal placeholder:text-gs-700"
                           />
                         </div>
                       </td>

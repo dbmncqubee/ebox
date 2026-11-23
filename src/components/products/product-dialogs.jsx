@@ -41,7 +41,7 @@ import {
   UNITS,
   updateProduct,
 } from '@/lib/products'
-import { emptyVariants, hasVariants, isKept, sharedPhotosOf, variantDefaults, variantRows, variantsOf, VariantsTab } from '@/components/products/product-variants'
+import { emptyVariants, hasVariants, isKept, sharedPhotosOf, variantDefaults, variantMinDefault, variantRows, variantsOf, VariantsTab } from '@/components/products/product-variants'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { newId } from '@/lib/utils'
 import { EMPTY_PRODUCT, formToRule, makeProductSchema, productToForm } from '@/lib/product-schema'
@@ -267,7 +267,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         )}
       </FormField>
       )}
-      <FormField id={`${formId}-min`} label="Мінімальний залишок" optional description={withVariants ? 'Для кожного варіанту в цій точці' : undefined} error={errors.minStock?.message}>
+      <FormField id={`${formId}-min`} label="Мінімальний залишок" optional description={withVariants ? 'Для варіантів, де не вписано свого (вкладка «Варіанти»)' : undefined} error={errors.minStock?.message}>
         {(fieldProps) => (
           <AddonField>
             <AddonInput {...fieldProps} {...register('minStock')} inputMode="decimal" autoComplete="off" placeholder="0" />
@@ -564,6 +564,11 @@ export function ProductDialog({
         ? {
             ...productToForm({ ...product, ...variantDefaults(product, all) }, currencies, store.id),
             name: product.variant.base || product.name,
+            // мінімальний залишок товару — найчастіший серед варіантів (свої — у таблиці варіантів)
+            minStock: (() => {
+              const n = variantMinDefault(product, all, store.id)
+              return n ? String(n).replace('.', ',') : ''
+            })(),
             ...(sharedPhotosOf(product, all) ?? {}),
           }
         : product
@@ -580,9 +585,9 @@ export function ProductDialog({
 
   const canDelete = can(network, store.id, 'productsDelete')
   // ціни й фото товару — одразу сірими підказками в таблиці варіантів, на кожне введення
-  const [livePurchase, livePurchaseCurrency, liveSale, liveSaleCurrency, livePhotos, liveMain] = useWatch({
+  const [livePurchase, livePurchaseCurrency, liveSale, liveSaleCurrency, livePhotos, liveMain, liveMin] = useWatch({
     control: form.control,
-    name: ['purchasePrice', 'purchaseCurrency', 'salePrice', 'saleCurrency', 'photos', 'mainPhoto'],
+    name: ['purchasePrice', 'purchaseCurrency', 'salePrice', 'saleCurrency', 'photos', 'mainPhoto', 'minStock'],
   })
 
   /**
@@ -610,6 +615,7 @@ export function ProductDialog({
         if (row.price && !money.test(row.price)) return fail(`Варіант «${key}»: ціна — число, наприклад 125,50`)
         if (row.purchase && !money.test(row.purchase)) return fail(`Варіант «${key}»: закупівля — число, наприклад 80,00`)
         if (row.qty && !/^\d{1,9}([.,]\d{1,3})?$/.test(row.qty)) return fail(`Варіант «${key}»: кількість — число, наприклад 2`)
+        if (row.min && !/^\d{1,9}([.,]\d{1,3})?$/.test(String(row.min).trim())) return fail(`Варіант «${key}»: мінімальний залишок — число, наприклад 3`)
         for (const value of [row.sku, row.code].map((v) => String(v ?? '').trim()).filter(Boolean)) {
           const k = value.toLocaleLowerCase('uk')
           if (seen.has(k)) return fail(`Варіанти «${seen.get(k)}» і «${key}» мають однаковий артикул чи штрихкод «${value}»`)
@@ -639,6 +645,8 @@ export function ProductDialog({
         photos: row.photos,
         mainPhoto: row.mainPhoto ?? 0,
         quantity: row.id ? '' : row.qty,
+        // свій мінімальний залишок (порожньо — як у товару)
+        minStock: String(row.min ?? '').trim(),
       })),
     })
     // нові — початковий залишок проведеним приходом; наявні — змінена кількість — інвентаризацією (як у звичайного товару)
@@ -775,6 +783,7 @@ export function ProductDialog({
                     purchaseCurrency: livePurchaseCurrency,
                     photos: livePhotos,
                     mainPhoto: liveMain,
+                    minStock: liveMin,
                   }}
                   currencies={currencies}
                   showPurchase={showPurchase}

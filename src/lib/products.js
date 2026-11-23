@@ -247,7 +247,7 @@ export function variantName(base, options = []) {
  *            (salePrice/saleCurrency, purchasePrice/purchaseCurrency — немає правила «Бачити ціну закупівлі» — не передають),
  *            photos + mainPhoto (для варіантів без своїх), attributes;
  *   items  — [{ id?, options, sku, code, salePrice ('' — як у товару), saleCurrency, purchasePrice?, purchaseCurrency?,
- *              photos (свої; null — як у товару), mainPhoto, quantity? }];
+ *              photos (свої; null — як у товару), mainPhoto, quantity?, minStock? ('' — як у товару) }];
  *   removeIds — збережені варіанти, які прибрали (правило «Видаляти товари»);
  *   plain — лишився один варіант без характеристик: він знову звичайний товар (variant: null, назва — без дужок).
  * З id — змінити (правило «Змінювати товари»), без — новий (правило «Додавати товари», кількість — у цій точці).
@@ -270,6 +270,8 @@ export async function saveVariantGroup(networkId, storeId, { groupId, shared: sh
   const withPurchase = shared.purchasePrice !== undefined
   items.forEach((item, index) => {
     const photos = ownPhotos[index]
+    // мінімальний залишок варіанту в цій точці: свій або товару
+    const min = filled(item.minStock) ? item.minStock : shared.minStock
     const ownSale = filled(item.salePrice)
     const ownPurchase = withPurchase && filled(item.purchasePrice)
     const variant = plain ? null : { groupId, base, options: item.options, attributes, own: { sale: ownSale, purchase: ownPurchase, photos: Boolean(photos) } }
@@ -310,7 +312,7 @@ export async function saveVariantGroup(networkId, storeId, { groupId, shared: sh
       const next = {
         ...current,
         ...card,
-        minStock: shared.minStock !== undefined ? withMinStock(current.minStock, storeId, shared.minStock) : current.minStock,
+        minStock: min !== undefined ? withMinStock(current.minStock, storeId, min) : current.minStock,
       }
       all = all.map((p) => (p.id === current.id ? next : p))
       updated.push(next)
@@ -330,7 +332,7 @@ export async function saveVariantGroup(networkId, storeId, { groupId, shared: sh
         networkId,
         ...card,
         stock: { [storeId]: quantity },
-        minStock: withMinStock({}, storeId, shared.minStock),
+        minStock: withMinStock({}, storeId, min),
         createdAt: new Date().toISOString(),
       }
       all = [...all, next]
