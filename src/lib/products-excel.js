@@ -72,7 +72,7 @@ const fileDate = () => {
 }
 const safe = (text) => String(text).replace(/[\\/:*?"<>|]+/g, ' ').trim()
 
-const fileStem = (text) => safe(text).replace(/s+/g, ' ').slice(0, 60).trim()
+const fileStem = (text) => safe(text).replace(/\s+/g, ' ').slice(0, 60).trim()
 
 function download(blob, name) {
   const url = URL.createObjectURL(blob)
