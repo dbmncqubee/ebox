@@ -6,7 +6,7 @@
  *   Ціна продажу · Валюта продажу · Кількість (тут) · Мінімальний залишок (тут)
  * Без правила «Бачити ціну закупівлі» — без двох стовпців закупівлі. Валюта — код (UAH, USD…),
  * одиниця — коротко (шт, кг…). Є фото хоч в одного товару — архів .zip: таблиця + папка «Фото»
- * (файли «<артикул>.jpg», «<артикул>-2.jpg»…; головне — перше), у таблиці стовпець «Фото» з назвами файлів.
+ * (файли «<артикул>.webp», «<артикул>-2.webp»…, старі фото — .jpg; головне — перше), у таблиці стовпець «Фото» з назвами файлів.
  *
  * Завантаження (.xlsx, .xls, .csv, .zip; можна вибрати таблицю разом із фото): перший аркуш, перший рядок —
  * назви стовпців (порядок і регістр не важливі; зайві стовпці пропускаються; ID можна не заповнювати).
@@ -110,7 +110,7 @@ export async function exportProductsXlsx({ network, store, products: list, showP
     rank.set(p.id, gid ? firstIndex.get(gid) : i)
   })
   products = [...products].sort((a, b) => rank.get(a.id) - rank.get(b.id) || (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
-  // назви файлів фото: «<артикул | код | назва>.jpg», далі «-2», «-3»…; головне фото — перше
+  // назви файлів фото: «<артикул | код | назва>.webp» (розширення — за видом фото), далі «-2», «-3»…; головне фото — перше
   const photoFiles = new Map()
   if (withPhotos) {
     const used = new Set()
@@ -121,7 +121,12 @@ export async function exportProductsXlsx({ network, store, products: list, showP
       used.add(stem.toLowerCase())
       const main = Math.min(p.mainPhoto ?? 0, p.photos.length - 1)
       const ordered = [p.photos[main], ...p.photos.filter((_, i) => i !== main)]
-      photoFiles.set(p.id, ordered.map((ref, i) => ({ ref, name: `${stem}${i ? `-${i + 1}` : ''}.jpg` })))
+      const list = []
+      for (const [i, ref] of ordered.entries()) {
+        const blob = await photoBlob(ref)
+        list.push({ blob, name: `${stem}${i ? `-${i + 1}` : ''}.${IMAGE_EXT[blob?.type] ?? 'jpg'}` })
+      }
+      photoFiles.set(p.id, list)
     }
   }
   const value = (p, key) => {
@@ -168,8 +173,7 @@ export async function exportProductsXlsx({ network, store, products: list, showP
   const files = [{ name: `${title}.xlsx`, data: new Uint8Array(XLSX.write(book, { type: 'array', bookType: 'xlsx', compression: true })) }]
   let missing = 0
   for (const list of photoFiles.values()) {
-    for (const { ref, name } of list) {
-      const blob = await photoBlob(ref)
+    for (const { blob, name } of list) {
       if (blob) files.push({ name: `Фото/${name}`, data: new Uint8Array(await blob.arrayBuffer()) })
       else missing++
     }
@@ -263,6 +267,7 @@ const isNumber = (text) => text === '' || /^\d+([.,]\d+)?$/.test(text)
 
 const TABLE_RE = /\.(xlsx|xls|csv)$/i
 const IMAGE_RE = /\.(jpe?g|png|webp|gif)$/i
+const IMAGE_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }
 const IMAGE_MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' }
 const baseName = (path) => String(path).split(/[\\/]/).pop()
 const stemOf = (name) => name.replace(/\.[^.]+$/, '')

@@ -1,6 +1,6 @@
 /**
  * Подготовка фото профиля: проверка файла, обрезка по центру в квадрат и уменьшение
- * до 256×256px (JPEG). Так фото весит десятки килобайт и одинаково выглядит в кружке.
+ * до 256×256px (WebP). Так фото весит несколько килобайт и одинаково выглядит в кружке.
  */
 
 export const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
@@ -31,7 +31,16 @@ function loadImage(file) {
   })
 }
 
-/** Файл → data-URL квадратного JPEG 256×256 (центральная часть фото). */
+/**
+ * Полотно → data-URL WebP: за тієї самої якості на третину легший за JPEG (рішення власника 2026-11-24).
+ * Safari не вміє записувати WebP (мовчки дає PNG) — там JPEG.
+ */
+function photoDataUrl(canvas, jpegQuality) {
+  const webp = canvas.toDataURL('image/webp', 0.8)
+  return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', jpegQuality)
+}
+
+/** Файл → data-URL квадратного фото 256×256 (центральная часть фото). */
 export async function fileToAvatarDataUrl(file) {
   if (!AVATAR_TYPES.includes(file.type)) {
     throw new ImageError('Підходять лише JPG, PNG, WebP або GIF', 'TYPE')
@@ -52,8 +61,9 @@ export async function fileToAvatarDataUrl(file) {
   // прозрачный PNG не станет чёрным: подкладываем белый фон
   context.fillStyle = '#ffffff'
   context.fillRect(0, 0, AVATAR_SIZE, AVATAR_SIZE)
+  context.imageSmoothingQuality = 'high'
   context.drawImage(image, sx, sy, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE)
-  return canvas.toDataURL('image/jpeg', 0.85)
+  return photoDataUrl(canvas, 0.85)
 }
 
 /* ---------- фото товару ---------- */
@@ -62,8 +72,8 @@ export const PRODUCT_PHOTO_MAX_BYTES = 10 * 1024 * 1024
 const PRODUCT_PHOTO_SIDE = 800
 
 /**
- * Файл → data-URL JPEG без обрізки: довша сторона — не більше 800px.
- * Так фото товару важить ~50–120 КБ і поміщається в сховище.
+ * Файл → data-URL WebP без обрізки: довша сторона — не більше 800px.
+ * Так фото товару важить ~15–40 КБ.
  */
 export async function fileToProductPhoto(file) {
   if (!AVATAR_TYPES.includes(file.type)) {
@@ -84,14 +94,13 @@ export async function fileToProductPhoto(file) {
   const context = canvas.getContext('2d')
   context.fillStyle = '#ffffff' // прозорий PNG не стане чорним
   context.fillRect(0, 0, width, height)
+  context.imageSmoothingQuality = 'high'
   context.drawImage(image, 0, 0, width, height)
-  return canvas.toDataURL('image/jpeg', 0.8)
+  return photoDataUrl(canvas, 0.8)
 }
 
 /* ---------- багато фото одразу (Excel / архів): фонові потоки ---------- */
 
-// готовий JPEG до 800px і до 400 КБ — як є (без перестискання)
-const KEEP_BYTES = 400 * 1024
 let pool = null
 let poolBroken = false
 let nextId = 0
@@ -139,7 +148,7 @@ async function onPage(file) {
 }
 
 /**
- * Файл фото товару → { blob: JPEG до 800px, hash: sha256 } — у фоновому потоці (паралельно на всіх ядрах),
+ * Файл фото товару → { blob: WebP до 800px, hash: sha256 } — у фоновому потоці (паралельно на всіх ядрах),
  * без потоків — на сторінці, як fileToProductPhoto. Для lib/photos storePhoto(blob, hash).
  */
 export function prepareProductPhoto(file) {
@@ -160,6 +169,6 @@ export function prepareProductPhoto(file) {
       reject: (err) => reject(err.message ? new ImageError(`«${file.name}»: не вдалося прочитати зображення`, 'UNREADABLE') : err),
       fallback: () => onPage(file).then(resolve, reject),
     })
-    worker.postMessage({ id, file, side: PRODUCT_PHOTO_SIDE, quality: 0.8, keepBytes: KEEP_BYTES })
+    worker.postMessage({ id, file, side: PRODUCT_PHOTO_SIDE, quality: 0.8 })
   })
 }

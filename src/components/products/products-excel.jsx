@@ -358,9 +358,9 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
         const { groupPath: path, ...card } = i.card
         return { ...i, card: { ...card, groupId: path ? (groupIds.get(path) ?? '') : '' } }
       })
-      // фото з файлу (архів, вибрані файли, посилання): стиснути, як при додаванні вручну (800px JPEG),
+      // фото з файлу (архів, вибрані файли, посилання): стиснути, як при додаванні вручну (800px WebP),
       // і зберегти окремими файлами «ph:…» (lib/photos.js); у фонових потоках на всіх ядрах (lib/image.js),
-      // готові JPEG до 800px — як є; лічильник на екрані — не частіше ніж раз на 200 мс
+      // готові легкі фото до 800px — як є; лічильник на екрані — не частіше ніж раз на 200 мс
       const tasks = grouped.flatMap((item, i) => (item.photoSources ?? []).map((source, n) => ({ i, n, source, row: item.row })))
       const refs = grouped.map(() => [])
       const photoProblems = []
