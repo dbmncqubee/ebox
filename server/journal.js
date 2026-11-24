@@ -8,6 +8,7 @@
  *   облік     — провів прихід, списання, інвентаризацію (нестача / надлишок), переміщення;
  *   каса      — відкрив / закрив зміну, повернення, чек зі знижкою, службове внесення / видача;
  *   покупці   — новий, змінив, видалив, знижка покупця;
+ *   гроші     — оплата постачальнику, борг, витрати (kind 'money'); замовлення постачальнику — «облік»;
  *   налаштування — учасники, їхні правила, налаштування мережі.
  * Звичайні чеки без знижки сюди не пишемо — вони на сторінці «Чеки».
  *
@@ -104,10 +105,20 @@ function stockDocEvents(old, now) {
   const count = `${lines.length} ${linesWord(lines.length)}`
   const number = now.number ? ` ${now.number}` : ''
   const at = now.postedAt ?? now.updatedAt
+  if (now.type === 'order') {
+    // замовлення постачальнику: надіслане, отримане, скасоване (чернетка — ні)
+    const who = now.supplier ? ` у «${now.supplier}»` : ''
+    const total = `${count} на ${money(docTotal(lines))}`
+    if (now.status === 'ordered') return [{ kind: 'stock', text: `Замовив товар${number}${who}: ${total}`, storeId: now.storeId }]
+    if (now.status === 'done') return [{ kind: 'stock', text: `Замовлення${number}${who} ${now.closedAt && !now.allReceived ? 'закрито' : 'отримано'}`, storeId: now.storeId }]
+    if (now.status === 'cancelled') return [{ kind: 'stock', text: `Скасував замовлення${number}${who}`, storeId: now.storeId }]
+    return []
+  }
   if (now.status === 'posted') {
     if (now.type === 'receipt') {
       const supplier = now.supplier ? ` від «${now.supplier}»` : ''
-      return [{ kind: 'stock', text: `Провів прихід${number}${supplier}: ${count} на ${money(docTotal(lines))}`, storeId: now.storeId, at }]
+      const debt = now.payment && now.payment.mode !== 'paid' ? (now.payment.mode === 'part' ? `, оплачено ${money(now.payment.amount)}, решта — у борг` : ', у борг') : ''
+      return [{ kind: 'stock', text: `Провів прихід${number}${supplier}: ${count} на ${money(docTotal(lines))}${debt}`, storeId: now.storeId, at }]
     }
     if (now.type === 'writeoff') {
       const reason = now.reason ? ` (${now.reason})` : ''
@@ -234,6 +245,32 @@ function orderEvents(old, now) {
   return [{ kind: 'sale', text: `${WORD[now.status] ?? 'Змінив замовлення'} № ${now.number} (${who})`, storeId: now.storeId, important: now.status === 'cancelled' }]
 }
 
+function supplierEvents(old, now) {
+  if (!old && now) return [{ kind: 'stock', text: `Додав постачальника ${quote(now.name)}` }]
+  if (old && !now) return [{ kind: 'stock', text: `Видалив постачальника ${quote(old.name)}`, important: true }]
+  const changed = ['name', 'phone', 'contact', 'taxId', 'note'].some((k) => (old[k] ?? '') !== (now[k] ?? ''))
+  return changed ? [{ kind: 'stock', text: `Змінив постачальника ${quote(now.name)}` }] : []
+}
+
+/** Гроші постачальнику: оплата / борг без приходу. */
+function supplierMoneyEvents(old, now) {
+  const what = (m) => `${price(m.amount, m.currency)}${m.note ? ` (${m.note})` : ''}`
+  if (!old && now) {
+    return [{ kind: 'money', text: now.kind === 'pay' ? `Оплатив постачальнику ${quote(now.supplierName)}: ${what(now)}` : `Додав борг постачальнику ${quote(now.supplierName)}: ${what(now)}`, important: true }]
+  }
+  if (old && !now) return [{ kind: 'money', text: `Видалив ${old.kind === 'pay' ? 'оплату постачальнику' : 'борг постачальнику'} ${quote(old.supplierName)}: ${what(old)}`, important: true }]
+  return []
+}
+
+function expenseEvents(old, now) {
+  const what = (e) => `${quote(e.category)}: ${money(e.amount)}${e.monthly ? ' щомісяця' : ''}`
+  const at = (e) => e.storeId || undefined
+  if (!old && now) return [{ kind: 'money', text: `Додав витрату ${what(now)}`, storeId: at(now) }]
+  if (old && !now) return [{ kind: 'money', text: `Видалив витрату ${what(old)}`, storeId: at(old), important: true }]
+  const changed = ['category', 'amount', 'date', 'monthly', 'until', 'storeId', 'note'].some((k) => !same(old[k], now[k]))
+  return changed ? [{ kind: 'money', text: n2(old.amount) !== n2(now.amount) ? `Змінив витрату ${quote(now.category)}: ${money(old.amount)} → ${money(now.amount)}` : `Змінив витрату ${what(now)}`, storeId: at(now) }] : []
+}
+
 function networkEvents(old, now, names) {
   if (!old || !now) return []
   const out = []
@@ -281,6 +318,12 @@ export function describe(collection, old, now, names = new Map()) {
       return customerEvents(old, now)
     case 'orders':
       return orderEvents(old, now)
+    case 'suppliers':
+      return supplierEvents(old, now)
+    case 'supplierMoney':
+      return supplierMoneyEvents(old, now)
+    case 'expenses':
+      return expenseEvents(old, now)
     case 'networks':
       return networkEvents(old, now, names)
     default:

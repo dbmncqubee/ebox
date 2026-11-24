@@ -129,6 +129,8 @@ export const NETWORK_RULES = [
   { key: 'bonuses', label: 'Бонусна програма' },
   { key: 'print', label: 'Шаблони етикеток і чеків' },
   { key: 'productGroups', label: 'Групи товарів і знижки' },
+  { key: 'suppliers', label: 'Постачальники: картки, борги й оплати' },
+  { key: 'finance', label: 'Фінанси: витрати й чистий прибуток' },
   { key: 'journal', label: 'Бачити журнал дій' },
   { key: 'shop', label: 'Інтернет-магазин: ключі API й що бачить сайт' },
 ]

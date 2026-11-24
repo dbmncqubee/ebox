@@ -31,6 +31,7 @@ import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { ConfirmDialog } from '@/components/networks/cash-registers'
 import { NotFound } from '@/components/not-found'
 import { PrintLabelDialog } from '@/components/products/print-label-dialog'
+import { SupplierField } from '@/components/store/supplier-field'
 import { ProductDialog } from '@/components/products/product-dialogs'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { Segmented } from '@/components/segmented'
@@ -39,6 +40,7 @@ import { useWideScreen } from '@/hooks/use-media-query'
 import { useNetwork } from '@/hooks/use-networks'
 import { useNetworkProducts } from '@/hooks/use-products'
 import { showNotice } from '@/lib/notices'
+import { docSums, lastPaymentMode, PAYMENT_MODES } from '@/lib/suppliers'
 import { useStockDocs } from '@/hooks/use-stock-docs'
 import { currencySymbol, formatAmount, kindOf } from '@/lib/currencies'
 import { can, canSeeStockAt, networkLocationsBrief } from '@/lib/networks'
@@ -72,7 +74,7 @@ import { ListBox } from '@/components/list-box'
 import { PANEL_DL } from '@/components/panel-styles'
 
 /** Головна дія документа словами (знахідний відмінок). */
-const POST_LABELS = { receipt: 'Провести прихід', writeoff: 'Провести списання', inventory: 'Провести інвентаризацію' }
+const POST_LABELS = { receipt: 'Провести прихід', writeoff: 'Провести списання', inventory: 'Провести інвентаризацію', order: 'Замовлено' }
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 const toNumber = (text) => Number(String(text).trim().replace(',', '.'))
@@ -235,6 +237,11 @@ export function StockDocPage({ kind = 'stores' }) {
         title: mode === 'approve' ? `Запит схвалено — товар відправлено в «${done.toName}»` : `Товар відправлено в «${done.toName}»`,
         text: `Переміщення № ${done.number} — у ${where} зі статусом «в дорозі», доки його не приймуть.`,
       })
+    } else if (done.type === 'order') {
+      showNotice({
+        title: `Замовлення № ${done.number} готове`,
+        text: 'Скопіюйте список постачальнику. Приїде товар — відкрийте замовлення й натисніть «Прийняти товар».',
+      })
     } else {
       showNotice({
         title: `${DOC_TYPES[done.type].label} № ${done.number} проведено`,
@@ -259,7 +266,7 @@ export function StockDocPage({ kind = 'stores' }) {
     ? null
     : sumByCurrency(doc.lines.map((l) => ({ amount: l.price != null ? qtyOf(l) * l.price : null, currency: l.currency })), currencies)
   // прихід / списання / інвентаризація: провести — окреме правило «Проводити документи»
-  const canPost = transfer || can(network, store.id, 'stockPost')
+  const canPost = transfer || doc.type === 'order' || can(network, store.id, 'stockPost')
   const canCreateProduct = can(network, store.id, 'productsAdd')
   const blocked = inventory
     ? doc.mode === 'partial' && positions === 0
@@ -286,7 +293,7 @@ export function StockDocPage({ kind = 'stores' }) {
       {transfer ? (
         <TransferHeader doc={doc} mode={mode} networkId={network.id} hereId={store.id} onChange={save} />
       ) : (
-        <DocHeader doc={doc} onChange={save} />
+        <DocHeader doc={doc} network={network} docs={docs} onChange={save} />
       )}
       {doc.lines.length === 0 ? (
         <EmptyState icon={PackageOpen} title={inventory ? 'Скануйте або оберіть товари' : 'Додайте товари'} />
@@ -472,7 +479,9 @@ export function StockDocPage({ kind = 'stores' }) {
               ? 'Прийняти переміщення?'
               : mode
                 ? `Відправити в «${doc.toName}»?`
-                : `Провести «${type.label}»?`
+                : doc.type === 'order'
+                  ? `Замовити${doc.supplier ? ` у «${doc.supplier}»` : ''}?`
+                  : `Провести «${type.label}»?`
         }
         description={
           mode === 'request'
@@ -485,11 +494,13 @@ export function StockDocPage({ kind = 'stores' }) {
             ? doc.mode === 'full'
               ? 'Залишки всіх товарів тут стануть такими, як пораховано (не пораховані — 0). Проведений документ не змінюється.'
               : 'Залишки порахованих товарів стануть такими, як пораховано. Проведений документ не змінюється.'
+            : doc.type === 'order'
+              ? 'Замовлення отримає номер. Залишки не зміняться, доки товар не приймуть приходом.'
             : doc.type === 'receipt'
-              ? 'Товари додадуться до залишку, ціни закупівлі й продажу оновляться. Проведений документ не змінюється.'
+              ? `Товари додадуться до залишку, ціни закупівлі й продажу оновляться.${doc.payment && doc.payment.mode !== 'paid' && doc.supplierId ? ` Борг «${doc.supplier}» збільшиться.` : ''} Проведений документ не змінюється.`
               : 'Товари спишуться із залишку. Проведений документ не змінюється.'
         }
-        confirmLabel={actionLabel}
+        confirmLabel={doc.type === 'order' ? 'Замовлено' : actionLabel}
         onConfirm={post}
       />
       <ConfirmDialog
@@ -586,20 +597,29 @@ function TransferHeader({ doc, mode, networkId, hereId, onChange }) {
 }
 
 /** Шапка документа: прихід — постачальник | № накладної; списання — причина; інвентаризація — вид. */
-function DocHeader({ doc, onChange }) {
+function DocHeader({ doc, network, docs, onChange }) {
+  const pickSupplier = ({ id, name }) =>
+    onChange({
+      supplierId: id,
+      supplier: name,
+      // вибрали постачальника — оплата, як у його останньому приході; прибрали — боргу бути не може
+      ...(doc.type === 'receipt' ? { payment: { mode: id ? lastPaymentMode(docs, doc.networkId, id) : 'paid' } } : {}),
+    })
+  if (doc.type === 'order') {
+    return (
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="doc-supplier">Постачальник</Label>
+        <SupplierField id="doc-supplier" network={network} value={{ id: doc.supplierId ?? null, name: doc.supplier }} onChange={pickSupplier} />
+      </div>
+    )
+  }
   if (doc.type === 'receipt') {
     return (
+      <div className="flex flex-col gap-3">
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2">
           <Label htmlFor="doc-supplier">Постачальник</Label>
-          <Input
-            id="doc-supplier"
-            value={doc.supplier}
-            onChange={(event) => onChange({ supplier: event.target.value })}
-            maxLength={100}
-            autoComplete="off"
-            className="h-9"
-          />
+          <SupplierField id="doc-supplier" network={network} value={{ id: doc.supplierId ?? null, name: doc.supplier }} onChange={pickSupplier} />
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="doc-invoice">№ накладної</Label>
@@ -612,6 +632,9 @@ function DocHeader({ doc, onChange }) {
             className="h-9"
           />
         </div>
+      </div>
+      {/* борг ведеться за карткою постачальника — без неї прихід вважається оплаченим */}
+      {doc.supplierId && <PaymentFields doc={doc} currencies={network.currencies ?? []} onChange={onChange} />}
       </div>
     )
   }
@@ -646,6 +669,43 @@ function DocHeader({ doc, onChange }) {
       value={doc.mode}
       onChange={(mode) => onChange({ mode })}
     />
+  )
+}
+
+/** Оплата приходу: «Оплачено» · «Частково» (сума) · «У борг»; частково — лише коли всі позиції в одній валюті. */
+function PaymentFields({ doc, currencies, onChange }) {
+  const payment = doc.payment ?? { mode: 'paid' }
+  const sums = docSums(doc)
+  const currency = sums.size === 1 ? [...sums.keys()][0] : 'UAH'
+  const total = sums.get(currency) ?? 0
+  const [text, setText] = useState(payment.amount ? fmt(payment.amount) : '')
+  const modes = PAYMENT_MODES.map((m) => (m.value === 'part' ? { ...m, disabled: sums.size > 1 } : m))
+  const rest = Math.round((total - (Number(payment.amount) || 0)) * 100) / 100
+  return (
+    <div className="flex flex-col gap-3">
+      <Segmented label="Оплата" showLabel options={modes} value={payment.mode} onChange={(mode) => onChange({ payment: mode === 'part' ? { mode, amount: Number(payment.amount) || 0, currency } : { mode } })} />
+      {payment.mode === 'part' && (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="doc-paid">Оплачено зараз</Label>
+          <AddonField>
+            <AddonInput
+              id="doc-paid"
+              value={text}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0,00"
+              onChange={(event) => {
+                setText(event.target.value)
+                const value = toNumber(event.target.value)
+                onChange({ payment: { mode: 'part', amount: Number.isFinite(value) && value > 0 ? Math.round(value * 100) / 100 : 0, currency } })
+              }}
+            />
+            <AddonText>{currencySymbol(currency, kindOf(currencies, currency))}</AddonText>
+          </AddonField>
+          <p className="text-sm text-muted-foreground">{rest > 0 ? `Решта в борг: ${formatAmount(rest, currency, kindOf(currencies, currency))}` : 'Оплачено повністю — боргу не буде'}</p>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -725,8 +785,8 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
           onInc={() => setQty(value + 1)}
         />
 
-        {/* прихід: сума рядка праворуч; ціни — рядком нижче */}
-        {doc.type === 'receipt' && (
+        {/* прихід і замовлення: сума рядка праворуч; ціни — рядком нижче */}
+        {(doc.type === 'receipt' || doc.type === 'order') && (
           <span className="text-sm font-medium tabular-nums">
             {lineSum != null ? formatAmount(lineSum, line.currency || 'UAH', kindOf(currencies, line.currency)) : '—'}
           </span>
@@ -784,9 +844,9 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
       </div>
 
       {/* прихід: «Закупівля» → «Продаж» (з правилом «Змінювати товари») в один ряд, 12px; під ними — націнка або попередження */}
-      {doc.type === 'receipt' && (
+      {(doc.type === 'receipt' || doc.type === 'order') && (
         <div className="flex flex-col gap-3">
-          <div className={cn('grid gap-3', canSetPrice && 'grid-cols-2')}>
+          <div className={cn('grid gap-3', canSetPrice && doc.type === 'receipt' && 'grid-cols-2')}>
             <div className="flex min-w-0 flex-col gap-3">
               <span className="text-xs text-muted-foreground">Закупівля</span>
               <AddonField>
@@ -807,7 +867,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
                 <AddonText>{currencySymbol(line.currency || 'UAH', kindOf(currencies, line.currency))}</AddonText>
               </AddonField>
             </div>
-            {canSetPrice && (
+            {canSetPrice && doc.type === 'receipt' && (
               <div className="flex min-w-0 flex-col gap-3">
                 <span className="text-xs text-muted-foreground">Продаж</span>
                 <AddonField>
@@ -830,7 +890,12 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
               </div>
             )}
           </div>
-          {markup != null && (
+          {doc.type === 'order' && (
+            <span className="text-xs text-muted-foreground tabular-nums">
+              Тут є {amount.format(stock)} {unit}
+            </span>
+          )}
+          {markup != null && doc.type === 'receipt' && (
             <span className={cn('text-xs tabular-nums', markup < 0 ? 'font-medium text-destructive' : 'text-muted-foreground')}>
               {markup < 0 ? 'Закупівля дорожча за ціну продажу' : `Націнка ${String(markup).replace('.', ',')}%`}
             </span>

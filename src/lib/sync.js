@@ -28,6 +28,10 @@ const COLLECTIONS = [
   { name: 'customers', key: 'ebox.mock.customers', shape: 'list' },
   { name: 'carts', key: 'ebox.mock.carts', shape: 'map' },
   { name: 'reports', key: 'ebox.mock.reports', shape: 'list' },
+  { name: 'suppliers', key: 'ebox.mock.suppliers', shape: 'list' },
+  // scope — окрема область на сервері (правило мережі): забрали правило — записи з пристрою геть
+  { name: 'supplierMoney', key: 'ebox.mock.supplierMoney', shape: 'list', scope: 'sup' },
+  { name: 'expenses', key: 'ebox.mock.expenses', shape: 'list', scope: 'fin' },
   { name: 'orders', key: 'ebox.mock.orders', shape: 'list' },
 ]
 const BY_KEY = new Map(COLLECTIONS.map((c) => [c.key, c]))
@@ -39,6 +43,10 @@ const DONE_LIMIT = 200
 const STOCK_KEY = 'ebox.sync.stock' // залишки із сервера: { "товар|точка": кількість }
 const cursorKey = (userId) => `ebox.sync.cursor.${userId}`
 const scopesKey = (userId) => `ebox.sync.scopes.${userId}`
+// набір колекцій: старий інтерфейс пропускав записи колекцій, яких ще не знав, а курсор ішов далі — після оновлення
+// програми (інше число) один раз отримуємо все з початку. Додали колекцію — збільшити.
+const SCHEMA = 2
+const schemaKey = (userId) => `ebox.sync.schema.${userId}`
 // черга йде на сервер шматками (рішення власника 2026-11-20): до 250 дій і до 2 МБ за раз — кожен шматок сервер
 // зберігає швидко (не тримає довго спільну чергу записів), товари з’являються на сервері поступово, а обрив зв’язку
 // повторює лише один шматок. Сервер приймає до 2000 дій за запит — більші партії раніше чекали наступної синхронізації.
@@ -423,7 +431,7 @@ async function pullAll(token, since, scope) {
 }
 
 /** Зміни із сервера → у локальну копію. */
-function applyRemote({ records, stock }, { removedNets = [] } = {}) {
+function applyRemote({ records, stock }, { removedNets = [], removedScopes = [] } = {}) {
   const pending = pendingRecords()
   const byCollection = new Map()
   for (const r of records) {
@@ -442,7 +450,8 @@ function applyRemote({ records, stock }, { removedNets = [] } = {}) {
   for (const collection of COLLECTIONS) {
     const incoming = byCollection.get(collection.name) ?? []
     const needsStock = collection.stock && touchedProducts.size
-    if (!incoming.length && !needsStock && !removedNets.length) continue
+    const lostScopes = collection.scope ? removedScopes.filter((s) => s.startsWith(`${collection.scope}:`)) : []
+    if (!incoming.length && !needsStock && !removedNets.length && !lostScopes.length) continue
     const map = toMap(collection, rawGet(collection.key))
     for (const r of incoming) {
       if (pending.has(`${collection.name}|${r.id}`)) continue // наша зміна ще в дорозі — вона й лишиться
@@ -458,6 +467,11 @@ function applyRemote({ records, stock }, { removedNets = [] } = {}) {
         const net = collection.name === 'networks' ? id : record?.networkId
         if (net && removedNets.includes(net) && !pending.has(`${collection.name}|${id}`)) map.delete(id)
       }
+    }
+    // забрали правило мережі («Постачальники», «Фінанси») — ці записи з пристрою геть
+    for (const scope of lostScopes) {
+      const net = scope.slice(collection.scope.length + 1)
+      for (const [id, record] of map) if (record?.networkId === net) map.delete(id)
     }
     if (collection.stock) {
       const pend = pendingStock()
@@ -525,25 +539,27 @@ function uploadLocal(userId, serverIds) {
 async function pullFor(userId, token) {
   const cursor = readJson(cursorKey(userId), null)
   const first = cursor === null
-  const result = await pullAll(token, first ? 0 : cursor)
+  const full = !first && readJson(schemaKey(userId), 1) !== SCHEMA
+  const result = await pullAll(token, first || full ? 0 : cursor)
   rememberUsers(result.users)
   const known = readJson(scopesKey(userId), null) ?? result.scopes
   const removedNets = known.filter((s) => s.startsWith('net:') && !result.scopes.includes(s)).map((s) => s.slice(4))
-  const addedScopes = first ? [] : result.scopes.filter((s) => !known.includes(s))
+  const removedScopes = known.filter((s) => !result.scopes.includes(s))
+  const addedScopes = first || full ? [] : result.scopes.filter((s) => !known.includes(s))
 
   if (first) {
     // спершу наше (дані, створені тут до сервера) — у чергу, потім дані сервера в копію
     const serverIds = new Set(result.records.map((r) => `${r.collection}|${r.id}`))
     uploadLocal(userId, serverIds)
   }
-  applyRemote(result, { removedNets })
+  applyRemote(result, { removedNets, removedScopes })
   // людину додали в мережу — уся мережа з самого початку
   for (const scope of addedScopes) {
-    const full = await pullAll(token, 0, scope)
-    applyRemote(full)
+    applyRemote(await pullAll(token, 0, scope))
   }
   writeJson(cursorKey(userId), result.next)
   writeJson(scopesKey(userId), result.scopes)
+  if (first || full) writeJson(schemaKey(userId), SCHEMA)
 }
 
 /* ---------- цикл синхронізації ---------- */

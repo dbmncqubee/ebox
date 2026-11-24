@@ -16,6 +16,13 @@
  *     Статуси: draft · request-draft · requested · sent · received · rejected.
  *     Дії відправника — з «Редагуванням» точки «звідки», отримувача — точки «куди».
  *
+ *   Замовлення (ЗМ-…)    — постачальнику (рішення власника 2026-11-24): чернетка → «Замовлено» (залишків не змінює) →
+ *     «Прийняти товар» — чернетка приходу з тим, що ще не прийшло (orderId) → провели прихід — у замовленні «прийшло»;
+ *     прийшло все — «отримано», ні — лишається «замовлено» (можна прийняти ще раз або «Закрити»).
+ *     Статуси: draft · ordered · done · cancelled. Правило точки — «Прихід».
+ *
+ * Прихід: supplierId — картка постачальника (lib/suppliers), payment { mode: 'paid' | 'part' | 'debt', amount, currency }.
+ *
  * Чернетка зберігається сама (можна закрити й продовжити); проведений документ не змінюється —
  * помилку виправляє новий документ. Номери наскрізні в магазині для кожного типу.
  * Змінювати можуть ті, хто має «Редагування» магазину, і власник.
@@ -37,6 +44,29 @@ export const DOC_TYPES = {
   writeoff: { label: 'Списання', prefix: 'СП', title: 'Акт списання' },
   inventory: { label: 'Інвентаризація', prefix: 'ІН', title: 'Інвентаризаційний опис' },
   transfer: { label: 'Переміщення', prefix: 'ПМ', title: 'Накладна на переміщення' },
+  order: { label: 'Замовлення', prefix: 'ЗМ', title: 'Замовлення постачальнику' },
+}
+
+/** Статус замовлення для списку. */
+export const ORDER_STATUS = { draft: 'чернетка', ordered: 'замовлено', done: 'отримано', cancelled: 'скасовано' }
+export function orderStatus(doc) {
+  if (doc.status === 'ordered' && doc.lines.some((l) => l.received > 0)) return 'прийшло частково'
+  if (doc.status === 'done' && !doc.allReceived) return 'закрито'
+  return ORDER_STATUS[doc.status] ?? ''
+}
+/** Скільки за рядком замовлення ще має прийти. */
+export const orderRest = (line) => round3(Math.max(0, (line.quantity || 0) - (line.received || 0)))
+/** Уже замовлено й ще не прийшло в точку: Map(productId → кількість). */
+export function onOrderAt(docs, storeId) {
+  const out = new Map()
+  for (const d of docs) {
+    if (d.type !== 'order' || d.status !== 'ordered' || d.storeId !== storeId) continue
+    for (const l of d.lines) {
+      const rest = orderRest(l)
+      if (rest > 0) out.set(l.productId, round3((out.get(l.productId) ?? 0) + rest))
+    }
+  }
+  return out
 }
 
 /** Статуси переміщення для списку й шапки (з боку відправника / отримувача). */
@@ -135,6 +165,7 @@ function requireEdit(networkId, storeId, rule) {
 
 /** Яке правило потрібне, щоб змінювати документ у його теперішньому стані. */
 export function ruleFor(doc) {
+  if (doc.type === 'order') return 'receipt'
   if (doc.type !== 'transfer') return doc.type
   return { draft: 'transferSend', requested: 'transferSend', 'request-draft': 'transferRequest', sent: 'transferReceive' }[doc.status] ?? 'transferSend'
 }
@@ -174,7 +205,7 @@ export function needsAction(doc, locationId) {
 }
 
 /** Дата документа для списку: остання подія. */
-export const docDate = (d) => d.receivedAt ?? d.sentAt ?? d.requestedAt ?? d.postedAt ?? d.updatedAt
+export const docDate = (d) => d.receivedAt ?? d.sentAt ?? d.requestedAt ?? d.postedAt ?? d.closedAt ?? d.orderedAt ?? d.updatedAt
 
 /**
  * Документи точки, нові зверху; ті, що чекають дії від неї (схвалити запит, прийняти), — першими.
@@ -217,7 +248,7 @@ export function lineFromProduct(product, quantity = 1) {
  * запит товару — `createDraft(…, 'transfer', { request: true })`: отримувач тут (`toId`).
  */
 export function createDraft(networkId, storeId, type, extra = {}) {
-  const user = requireEdit(networkId, storeId, type === 'transfer' ? (extra.request ? 'transferRequest' : 'transferSend') : type)
+  const user = requireEdit(networkId, storeId, type === 'transfer' ? (extra.request ? 'transferRequest' : 'transferSend') : type === 'order' ? 'receipt' : type)
   if (!DOC_TYPES[type]) throw new StockDocError('Невідомий тип документа', { code: 'BAD_TYPE' })
   const now = new Date().toISOString()
   if (type === 'transfer') {
@@ -412,6 +443,7 @@ export function postDoc(id) {
   const all = readAll()
   const doc = findDraft(all, id)
   if (doc.type === 'transfer') return sendTransfer(id)
+  if (doc.type === 'order') return submitOrder(id)
   requireEdit(doc.networkId, doc.storeId, 'stockPost')
   const products = getProductsSnapshot().filter((p) => p.networkId === doc.networkId)
   const byId = new Map(products.map((p) => [p.id, p]))
@@ -471,8 +503,66 @@ export function postDoc(id) {
     updatedAt: now,
   }
   applyStockChanges(doc.storeId, changes)
-  writeAll(all.map((d) => (d.id === id ? done : d)))
+  // прихід за замовленням — у замовленні видно, що прийшло
+  const order = done.orderId ? all.find((d) => d.id === done.orderId && d.type === 'order' && d.status === 'ordered') : null
+  const closed = order ? withReceived(order, posted, now) : null
+  writeAll(all.map((d) => (d.id === id ? done : closed && d.id === closed.id ? closed : d)))
   return done
+}
+
+/* ---------- замовлення постачальнику ---------- */
+
+/** Замовлення після приходу: + до «прийшло» в рядках; усе прийшло — отримано. */
+function withReceived(order, receiptLines, now) {
+  const got = new Map()
+  for (const l of receiptLines) got.set(l.productId, (got.get(l.productId) ?? 0) + l.quantity)
+  const lines = order.lines.map((l) => (got.has(l.productId) ? { ...l, received: round3((l.received || 0) + got.get(l.productId)) } : l))
+  const complete = lines.every((l) => orderRest(l) === 0)
+  return { ...order, lines, updatedAt: now, ...(complete ? { status: 'done', allReceived: true, closedAt: now } : {}) }
+}
+
+function findOrder(all, id, status) {
+  const doc = all.find((d) => d.id === id && d.type === 'order')
+  if (!doc) throw new StockDocError('Замовлення не знайдено', { code: 'NOT_FOUND' })
+  if (!status.includes(doc.status)) throw new StockDocError('Замовлення вже змінено — оновіть сторінку', { code: 'STATE' })
+  requireEdit(doc.networkId, doc.storeId, 'receipt')
+  return doc
+}
+
+/** «Замовлено»: номер і дата; залишки не змінюються. */
+export function submitOrder(id) {
+  const all = readAll()
+  const doc = findOrder(all, id, ['draft'])
+  const lines = doc.lines.filter((l) => l.quantity > 0)
+  if (lines.length === 0) throw new StockDocError('Додайте хоча б один товар', { code: 'EMPTY' })
+  const seq = all.filter((d) => d.storeId === doc.storeId && d.type === 'order' && d.number).length + 1
+  const now = new Date().toISOString()
+  const next = { ...doc, lines, status: 'ordered', seq, number: `${DOC_TYPES.order.prefix}-${seq}`, orderedAt: now, updatedAt: now }
+  writeAll(all.map((d) => (d.id === id ? next : d)))
+  return next
+}
+
+/** «Прийняти товар»: чернетка приходу з тим, що ще не прийшло (почату чернетку відкриваємо, а не створюємо другу). */
+export function receiveOrder(id, extra = {}) {
+  const all = readAll()
+  const doc = findOrder(all, id, ['ordered'])
+  const started = all.find((d) => d.type === 'receipt' && d.status === 'draft' && d.orderId === id)
+  if (started) return started
+  const lines = doc.lines
+    .filter((l) => orderRest(l) > 0)
+    .map(({ received: _received, ...l }) => ({ ...l, quantity: round3(l.quantity - (_received || 0)) }))
+  return createDraft(doc.networkId, doc.storeId, 'receipt', { supplier: doc.supplier, supplierId: doc.supplierId ?? null, orderId: doc.id, orderNumber: doc.number, lines, ...extra })
+}
+
+/** Решта не прийде: «Закрити» (щось прийшло) або «Скасувати» (нічого). */
+export function closeOrder(id) {
+  const all = readAll()
+  const doc = findOrder(all, id, ['ordered'])
+  const any = doc.lines.some((l) => l.received > 0)
+  const now = new Date().toISOString()
+  const next = { ...doc, status: any ? 'done' : 'cancelled', allReceived: false, closedAt: now, updatedAt: now }
+  writeAll(all.map((d) => (d.id === id ? next : d)))
+  return next
 }
 
 /**
@@ -611,6 +701,7 @@ export function lineDelta(doc, line, locationId) {
     if (locationId === doc.toId && doc.status === 'received') return line.received ?? line.quantity
     return 0
   }
+  if (doc.type === 'order') return 0
   if (doc.type === 'receipt') return line.quantity
   if (doc.type === 'writeoff') return -line.quantity
   return round3(line.quantity - (line.expected ?? 0))

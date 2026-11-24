@@ -102,6 +102,26 @@ await sync.push(asOwner, { ops: [put('shifts', 'r2', shift2)] })
 await sync.push(asOwner, { ops: [put('shifts', 'r2', { ...shift2, receipts: [buyerSale] })] })
 check('знижка покупця в чеку — не «знижка касира»', !(await texts('kind=sale')).some((x) => x.includes('№ 9')))
 
+// постачальники, борги, витрати, замовлення
+await sync.push(asOwner, { ops: [put('suppliers', 'su1', { name: 'АвтоОпт' })] })
+await sync.push(asOwner, { ops: [put('supplierMoney', 'sm1', { supplierId: 'su1', supplierName: 'АвтоОпт', kind: 'pay', amount: 1500, currency: 'UAH', date: '2026-11-24', note: 'накладна 7' })] })
+await sync.push(asOwner, { ops: [put('expenses', 'ex1', { category: 'Оренда', amount: 9000, date: '2026-11-01', monthly: true })] })
+await sync.push(asOwner, { ops: [put('expenses', 'ex1', { category: 'Оренда', amount: 9500, date: '2026-11-01', monthly: true })] })
+await sync.push(asOwner, { ops: [del('expenses', 'ex1')] })
+all = (await texts('kind=money')).map((x) => x.normalize('NFKC'))
+check('оплата постачальнику', all.includes('Оплатив постачальнику «АвтоОпт»: 1 500,00 ₴ (накладна 7)'), all)
+check('витрата: додав', all.includes('Додав витрату «Оренда»: 9 000,00 ₴ щомісяця'), all)
+check('витрата: змінив суму', all.includes('Змінив витрату «Оренда»: 9 000,00 ₴ → 9 500,00 ₴'), all)
+check('витрата: видалив', all.some((x) => x.startsWith('Видалив витрату «Оренда»')), all)
+const order = { type: 'order', storeId: 's1', supplier: 'АвтоОпт', lines: [{ productId: 'm1', quantity: 2, price: 10 }] }
+await sync.push(asOwner, { ops: [put('stockDocs', 'o1', { ...order, status: 'draft' })] })
+await sync.push(asOwner, { ops: [put('stockDocs', 'o1', { ...order, status: 'ordered', number: 'ЗМ-1' })] })
+await sync.push(asOwner, { ops: [put('stockDocs', 'o1', { ...order, status: 'done', number: 'ЗМ-1', allReceived: true, closedAt: new Date().toISOString() })] })
+await sync.push(asOwner, { ops: [put('stockDocs', 'd9', { type: 'receipt', storeId: 's1', status: 'posted', number: 'ПН-9', supplier: 'АвтоОпт', payment: { mode: 'debt' }, lines: [{ productId: 'm1', quantity: 2, price: 10 }] })] })
+all = await texts('kind=stock')
+check('замовлення: замовив і отримано', all.includes('Замовив товар ЗМ-1 у «АвтоОпт»: 1 позиція на 20,00 ₴') && all.includes('Замовлення ЗМ-1 у «АвтоОпт» отримано'), all)
+check('прихід у борг', all.includes('Провів прихід ПН-9 від «АвтоОпт»: 1 позиція на 20,00 ₴, у борг'), all)
+
 // учасник і правила
 await sync.push(asOwner, { ops: [{ opId: id(), type: 'put', collection: 'networks', id: nid, data: { ...net, memberIds: [member.id] } }] })
 check('учасник без правила журналу — немає доступу', await journal.listJournal(asMember, new URL(`http://x/api/journal?networkId=${nid}`)).then(() => false, (e) => e.status === 403))

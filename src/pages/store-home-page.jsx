@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { ClipboardList, Package, Receipt, ShoppingCart, Users } from 'lucide-react'
+import { ClipboardList, Package, Receipt, ShoppingCart, Truck, Users, Wallet } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 
 import { FolderGrid, FolderTile } from '@/components/folder-tile'
@@ -11,8 +11,10 @@ import { useNotifications } from '@/hooks/use-notifications'
 import { countAt } from '@/lib/notifications'
 import { can, canAny, soloOf } from '@/lib/networks'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
-import { customersPath, locationProductsPath, locationStockPath, receiptsPath, salePath } from '@/lib/routes'
+import { customersPath, financePath, locationProductsPath, locationStockPath, receiptsPath, salePath, suppliersPath } from '@/lib/routes'
 import { canSeeCustomers } from '@/lib/customers'
+import { canFinance } from '@/lib/finance'
+import { canSuppliers } from '@/lib/suppliers'
 
 /**
  * Сторінка точки — її розділи папками в ТОМУ Ж порядку, що й у лівій панелі: Каса, Чеки, (Покупці — окремий магазин), Товари, Облік.
@@ -55,6 +57,9 @@ export function StoreHomePage({ kind = 'stores' }) {
           {canStock && (
             <FolderTile key="stock" to={locationStockPath(network.id, kind, item.id)} title="Облік" icon={ClipboardList} count={countAt(notes, item.id)} />
           )}
+          {/* окрема точка — її власні постачальники й фінанси (у точці мережі — на сторінці мережі) */}
+          {solo && canSuppliers(network) && <FolderTile key="suppliers" to={suppliersPath(network.id)} title="Постачальники" icon={Truck} />}
+          {solo && canFinance(network) && <FolderTile key="finance" to={financePath(network.id)} title="Фінанси" icon={Wallet} />}
         </FolderGrid>
       </div>
     </Page>

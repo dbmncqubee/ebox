@@ -1,0 +1,474 @@
+import { Fragment, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react'
+import { Navigate, useParams } from 'react-router-dom'
+import { CircleAlert, Plus, Repeat, Wallet } from 'lucide-react'
+
+import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
+import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
+import { EmptyTableRow } from '@/components/empty-state'
+import { FormField } from '@/components/form-field'
+import { SwitchRow } from '@/components/list-box'
+import { PageHeader } from '@/components/page'
+import { PANEL_DL, PANEL_HEADING } from '@/components/panel-styles'
+import { Pill, PillRow } from '@/components/pill'
+import { PeriodKinds, PeriodStrip } from '@/components/reports/period-picker'
+import { dateFormat } from '@/components/store/receipt-details'
+import { StoreLayout } from '@/components/store/side-panel'
+import { TABLE_FRAME } from '@/components/table-frame'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Hint } from '@/components/ui/tooltip'
+import { useExpenses } from '@/hooks/use-expenses'
+import { useNetwork } from '@/hooks/use-networks'
+import { useRates } from '@/hooks/use-rates'
+import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
+import { useStockDocs } from '@/hooks/use-stock-docs'
+import { BASE_CURRENCY, formatUah, resolveRate, toUah } from '@/lib/currencies'
+import { addExpense, canFinance, deleteExpense, EXPENSE_CATEGORIES, expensesIn, financeReport, updateExpense } from '@/lib/finance'
+import { placeName, soloOf } from '@/lib/networks'
+import { showNotice } from '@/lib/notices'
+import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
+import { fromInputDate, periodRange, toInputDate } from '@/lib/reports'
+import { networkEvents, storeEvents } from '@/lib/shifts'
+import { cn } from '@/lib/utils'
+
+const ALL = '__all'
+const NETWORK = '__network' // витрата всієї мережі
+const money = (v) => (v < 0 ? `−${formatUah(-v)}` : formatUah(Math.abs(v)))
+const percent = new Intl.NumberFormat('uk-UA', { style: 'percent', maximumFractionDigits: 1 })
+const monthName = new Intl.DateTimeFormat('uk', { month: 'long', year: 'numeric' })
+
+/** Бойові чеки, якщо хоч одна каса бойова (або кас немає); усі каси тестові — тестові (як у звітах). */
+function fiscalOf(network, storeId) {
+  const units = network.prro?.units ?? []
+  const registrars = (storeId ? units.filter((u) => u.storeId === storeId) : units).flatMap((u) => u.registrars ?? []).filter((r) => !r.closed)
+  return registrars.length === 0 || registrars.some((r) => r.mode === 'production')
+}
+
+/**
+ * «Фінанси» мережі чи окремого магазину (правило мережі «Фінанси: витрати й чистий прибуток»):
+ * вид періоду → «Додати витрату» → сам період → точка; чотири головні числа (Виручка · Прибуток з продажів · Витрати ·
+ * Чистий прибуток) → розрахунок рядками й витрати за категоріями → (квартал, рік — по місяцях) → таблиця витрат.
+ * Точка: уся мережа — разом із витратами, що не належать жодній точці; окрема — лише її чеки, списання й витрати.
+ */
+export function FinancePage() {
+  const { networkId } = useParams()
+  const network = useNetwork(networkId)
+  const allExpenses = useExpenses()
+  const openShifts = useShifts()
+  const history = useShiftHistory()
+  const docs = useStockDocs()
+  const rates = useRates()
+  const products = useSyncExternalStore(subscribeProducts, getProductsSnapshot)
+  const [period, setPeriod] = useState(() => {
+    const today = new Date()
+    return { kind: 'month', anchor: today, custom: { from: toInputDate(new Date(today.getFullYear(), today.getMonth(), 1)), to: toInputDate(today) } }
+  })
+  const [place, setPlace] = useState(ALL)
+  const [category, setCategory] = useState('')
+  const [dialog, setDialog] = useState(null) // {} — нова; { expense } — змінити
+
+  useEffect(() => {
+    document.title = network ? `Фінанси · ${placeName(network)} — EBox` : 'Фінанси — EBox'
+  }, [network])
+
+  const { kind, anchor, custom } = period
+  const range = useMemo(() => periodRange(kind, anchor, kind === 'custom' ? { from: fromInputDate(custom.from), to: fromInputDate(custom.to) } : null), [kind, anchor, custom])
+
+  const storeId = place === ALL ? null : place
+  const expenses = useMemo(() => allExpenses.filter((e) => e.networkId === networkId && (!storeId || e.storeId === storeId)), [allExpenses, networkId, storeId])
+  const events = useMemo(() => (storeId ? storeEvents(storeId, openShifts, history) : networkEvents(networkId, openShifts, history)), [networkId, storeId, openShifts, history])
+  const calc = useMemo(() => {
+    if (!network) return null
+    const currencies = network.currencies ?? []
+    const uah = (amount, code) => (code === BASE_CURRENCY ? amount : toUah(amount, resolveRate(currencies, code, rates)))
+    const byId = new Map(products.filter((p) => p.networkId === networkId).map((p) => [p.id, p]))
+    const common = {
+      events,
+      fiscalOnly: fiscalOf(network, storeId),
+      docs: docs.filter((d) => d.networkId === networkId && (!storeId || d.storeId === storeId)),
+      expenses,
+      // чек без собівартості (старий) — за ціною закупівлі зараз
+      costOf: (id) => {
+        const p = byId.get(id)
+        const price = Number(p?.purchasePrice)
+        return price > 0 ? uah(price, p.purchaseCurrency || BASE_CURRENCY) : null
+      },
+      toUah: uah,
+    }
+    return (r) => financeReport({ ...common, range: r })
+  }, [network, networkId, storeId, events, docs, expenses, products, rates])
+  const report = useMemo(() => calc?.(range), [calc, range])
+  // квартал, рік, довгий свій період — по місяцях
+  const months = useMemo(() => {
+    if (!calc || range.bucket !== 'month') return []
+    const out = []
+    for (let d = new Date(range.from.getFullYear(), range.from.getMonth(), 1); d < range.to; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+      const end = new Date(d.getFullYear(), d.getMonth() + 1, 1)
+      const r = { from: d < range.from ? range.from : d, to: end > range.to ? range.to : end }
+      if (r.from > new Date()) break
+      out.push({ key: toInputDate(d), label: monthName.format(d), ...calc(r) })
+    }
+    return out.reverse()
+  }, [calc, range])
+  const rows = useMemo(() => expensesIn(expenses, range), [expenses, range])
+
+  if (!network || !canFinance(network)) return <Navigate to="/" replace />
+  const solo = Boolean(soloOf(network))
+  const points = [...network.stores, ...network.warehouses]
+  const pointName = (id) => points.find((p) => p.id === id)?.name ?? (id ? '—' : 'Уся мережа')
+  const categories = report.byCategory.map((c) => c.name)
+  const picked = categories.includes(category) ? category : ''
+  const shown = picked ? rows.filter((e) => e.category === picked) : rows
+
+  return (
+    <StoreLayout>
+      <PageHeader title="Фінанси" description={placeName(network)} />
+      <div className="flex flex-wrap items-center gap-3">
+        <PeriodKinds value={period} onChange={setPeriod} className="flex-1" />
+        {!solo && (
+          <Select value={place} onValueChange={setPlace}>
+            <SelectTrigger className="w-48 max-sm:w-full" aria-label="Точка">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              <SelectItem value={ALL}>Уся мережа</SelectItem>
+              {points.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        <Button type="button" aria-haspopup="dialog" className="max-sm:w-full" onClick={() => setDialog({})}>
+          <Plus aria-hidden="true" />
+          Додати витрату
+        </Button>
+      </div>
+      <PeriodStrip value={period} onChange={setPeriod} />
+
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-b border-gs-a400 py-5 lg:grid-cols-4">
+        <Stat label="Виручка" value={money(report.revenue)} />
+        <Stat label="Прибуток з продажів" value={money(report.gross)} />
+        <Stat label="Витрати" value={money(report.expenses)} />
+        <Stat
+          label="Чистий прибуток"
+          value={money(report.net)}
+          tone={report.net < 0 ? 'text-destructive' : report.net > 0 ? 'text-emerald-600 dark:text-emerald-400' : ''}
+          note={report.margin != null ? `${percent.format(report.margin).replace('-', '−')} виручки` : ''}
+        />
+      </dl>
+
+      {report.unknown !== 0 && (
+        <p className="flex items-start gap-2 text-sm text-amber-600 dark:text-amber-400">
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>
+            У товарах на {money(report.unknown)} немає ціни закупівлі — їхній прибуток не враховано. Вкажіть ціну закупівлі в картці товару.
+          </span>
+        </p>
+      )}
+
+      <div className="grid gap-x-10 gap-y-6 lg:grid-cols-2">
+        <section className="flex min-w-0 flex-col gap-2">
+          <h2 className={PANEL_HEADING}>Розрахунок</h2>
+          <dl className={cn(PANEL_DL, '[&>dd]:tabular-nums')}>
+            <dt>Продажі</dt>
+            <dd>{money(report.sales)}</dd>
+            {report.returns > 0 && (
+              <>
+                <dt>Повернення</dt>
+                <dd>{money(-report.returns)}</dd>
+              </>
+            )}
+            <dt>Собівартість проданого</dt>
+            <dd>{money(-report.cost)}</dd>
+            {report.unknown !== 0 && (
+              <>
+                <dt>Без ціни закупівлі</dt>
+                <dd>{money(-report.unknown)}</dd>
+              </>
+            )}
+            <dt className="font-medium text-foreground!">Прибуток з продажів</dt>
+            <dd className="font-medium">{money(report.gross)}</dd>
+            {report.writeoffs > 0 && (
+              <>
+                <dt>Списаний товар</dt>
+                <dd>{money(-report.writeoffs)}</dd>
+              </>
+            )}
+            <dt>Витрати</dt>
+            <dd>{money(-report.expenses)}</dd>
+            <dt className="font-medium text-foreground!">Чистий прибуток</dt>
+            <dd className="font-semibold">{money(report.net)}</dd>
+          </dl>
+        </section>
+        <section className="flex min-w-0 flex-col gap-2">
+          <h2 className={PANEL_HEADING}>Витрати за категоріями</h2>
+          {report.byCategory.length === 0 ? (
+            <p className="py-2.5 text-sm text-muted-foreground">За цей період витрат немає</p>
+          ) : (
+            <dl className={cn(PANEL_DL, '[&>dd]:tabular-nums')}>
+              {report.byCategory.map((c) => (
+                <Fragment key={c.name}>
+                  <dt className="break-words">{c.name}</dt>
+                  <dd>
+                    {money(c.sum)} <span className="text-muted-foreground">· {percent.format(c.sum / report.expenses)}</span>
+                  </dd>
+                </Fragment>
+              ))}
+            </dl>
+          )}
+        </section>
+      </div>
+
+      {months.length > 1 && (
+        <section className="flex flex-col gap-2">
+          <h2 className={PANEL_HEADING}>По місяцях</h2>
+          <div className={TABLE_FRAME}>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Місяць</TableHead>
+                  <TableHead className="text-right">Виручка</TableHead>
+                  <TableHead className="text-right @max-[36rem]:hidden">Прибуток з продажів</TableHead>
+                  <TableHead className="text-right @max-[28rem]:hidden">Витрати</TableHead>
+                  <TableHead className="text-right">Чистий прибуток</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {months.map((m) => (
+                  <TableRow key={m.key}>
+                    <TableCell className="font-medium first-letter:uppercase">{m.label}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(m.revenue)}</TableCell>
+                    <TableCell className="text-right tabular-nums @max-[36rem]:hidden">{money(m.gross)}</TableCell>
+                    <TableCell className="text-right tabular-nums @max-[28rem]:hidden">{money(m.expenses)}</TableCell>
+                    <TableCell className={cn('text-right font-medium tabular-nums', m.net < 0 && 'text-destructive')}>{money(m.net)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </section>
+      )}
+
+      <section className="flex flex-col gap-2">
+        <h2 className={PANEL_HEADING}>Витрати</h2>
+        {categories.length > 1 && (
+          <PillRow label="Категорія витрат">
+            <Pill selected={!picked} onClick={() => setCategory('')}>
+              Усі
+            </Pill>
+            {categories.map((c) => (
+              <Pill key={c} selected={picked === c} onClick={() => setCategory(c)}>
+                {c}
+              </Pill>
+            ))}
+          </PillRow>
+        )}
+        <div className={TABLE_FRAME}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Дата</TableHead>
+                <TableHead>Категорія</TableHead>
+                {!solo && <TableHead className="@max-[40rem]:hidden">Точка</TableHead>}
+                <TableHead className="@max-[48rem]:hidden">Примітка</TableHead>
+                <TableHead className="@max-[56rem]:hidden">Додав</TableHead>
+                <TableHead className="text-right">Сума</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.length === 0 ? (
+                <EmptyTableRow colSpan={solo ? 5 : 6} icon={Wallet} title="Витрат за цей період немає" />
+              ) : (
+                shown.map((e) => {
+                  const expense = expenses.find((x) => x.id === e.id)
+                  const open = () => setDialog({ expense })
+                  return (
+                    <TableRow
+                      key={e.key}
+                      tabIndex={0}
+                      aria-haspopup="dialog"
+                      aria-label={`${e.category} ${money(e.amount)} — змінити`}
+                      className="cursor-pointer"
+                      onClick={open}
+                      onKeyDown={(event) => (event.key === 'Enter' || event.key === ' ') && (event.preventDefault(), open())}
+                    >
+                      <TableCell className="tabular-nums">{dateFormat.format(e.at)}</TableCell>
+                      <TableCell className="whitespace-normal">
+                        <span className="flex items-center gap-2 font-medium">
+                          {e.category}
+                          {e.monthly && (
+                            <Hint label="Щомісяця">
+                              <Repeat className="size-3.5 text-muted-foreground" aria-label="Щомісяця" />
+                            </Hint>
+                          )}
+                        </span>
+                      </TableCell>
+                      {!solo && <TableCell className="@max-[40rem]:hidden">{pointName(e.storeId)}</TableCell>}
+                      <TableCell className="whitespace-normal @max-[48rem]:hidden">{e.note || '—'}</TableCell>
+                      <TableCell className="@max-[56rem]:hidden">{e.authorName || '—'}</TableCell>
+                      <TableCell className="text-right font-medium tabular-nums">{money(e.amount)}</TableCell>
+                    </TableRow>
+                  )
+                })
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </section>
+
+      <ExpenseDialog
+        open={Boolean(dialog)}
+        expense={dialog?.expense ?? null}
+        network={network}
+        points={solo ? [] : points}
+        defaultPlace={storeId ?? ''}
+        known={allExpenses.filter((e) => e.networkId === networkId).map((e) => e.category)}
+        onOpenChange={(open) => !open && setDialog(null)}
+      />
+    </StoreLayout>
+  )
+}
+
+/** Головне число: назва сірим → значення → примітка. */
+function Stat({ label, value, note, tone }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
+      <dd className={cn('text-2xl leading-none font-semibold tracking-tight break-words tabular-nums', tone)}>{value}</dd>
+      {note && <dd className="text-xs text-muted-foreground tabular-nums">{note}</dd>}
+    </div>
+  )
+}
+
+/** Вікно витрати: категорія (готова «пігулкою» чи своя) → сума й дата → точка → «Щомісяця» → примітка. */
+function ExpenseDialog({ open, expense, network, points, defaultPlace, known, onOpenChange }) {
+  const id = useId()
+  const [form, setForm] = useState({})
+  const [errors, setErrors] = useState({})
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setForm(
+        expense
+          ? { ...expense, amount: String(expense.amount).replace('.', ',') }
+          : { category: '', amount: '', date: toInputDate(new Date()), monthly: false, until: '', storeId: defaultPlace, note: '' }
+      )
+      setErrors({})
+    }
+  }
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
+  // готові категорії + свої, якими вже користувались
+  const suggestions = [...new Set([...EXPENSE_CATEGORIES.slice(0, -1), ...known, EXPENSE_CATEGORIES.at(-1)])]
+  const submit = (event) => {
+    event.preventDefault()
+    try {
+      if (expense) updateExpense(expense.id, form)
+      else addExpense(network.id, form)
+      showNotice({ title: expense ? 'Збережено' : 'Витрату додано' })
+      onOpenChange(false)
+    } catch (err) {
+      setErrors({ [err.field ?? 'root']: err.message })
+    }
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{expense ? 'Зміна витрати' : 'Нова витрата'}</DialogTitle>
+          <DialogDescription className="sr-only">Категорія, сума й дата витрати</DialogDescription>
+        </DialogHeader>
+        <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-3">
+          <FormField id={`${id}-category`} label="Категорія" error={errors.category}>
+            {(p) => <Input {...p} value={form.category ?? ''} onChange={set('category')} maxLength={60} autoComplete="off" placeholder="Виберіть нижче або введіть свою" />}
+          </FormField>
+          <PillRow label="Категорії" wrap className="gap-1">
+            {suggestions.map((c) => (
+              <Pill key={c} selected={form.category === c} onClick={() => setForm((f) => ({ ...f, category: c }))}>
+                {c}
+              </Pill>
+            ))}
+          </PillRow>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <FormField id={`${id}-amount`} label="Сума" error={errors.amount}>
+              {(p) => (
+                <AddonField>
+                  <AddonInput {...p} inputMode="decimal" value={form.amount ?? ''} onChange={set('amount')} autoComplete="off" placeholder="0,00" />
+                  <AddonText>₴</AddonText>
+                </AddonField>
+              )}
+            </FormField>
+            <FormField id={`${id}-date`} label={form.monthly ? 'Перший раз' : 'Дата'} error={errors.date}>
+              {(p) => <Input {...p} type="date" value={form.date ?? ''} onChange={set('date')} />}
+            </FormField>
+          </div>
+          {points.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`${id}-place`}>Точка</Label>
+              <Select value={form.storeId || NETWORK} onValueChange={(value) => setForm((f) => ({ ...f, storeId: value === NETWORK ? '' : value }))}>
+                <SelectTrigger id={`${id}-place`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  <SelectItem value={NETWORK}>Уся мережа</SelectItem>
+                  {points.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          <div className="-mx-3">
+            <SwitchRow
+              id={`${id}-monthly`}
+              label="Щомісяця"
+              description="Рахується кожного місяця того самого числа"
+              checked={Boolean(form.monthly)}
+              onChange={(monthly) => setForm((f) => ({ ...f, monthly }))}
+            >
+              {form.monthly && (
+                <FormField id={`${id}-until`} label="Останній день" optional error={errors.until} description="Порожньо — без кінця. Змінилася сума — вкажіть тут останній день і додайте нову витрату.">
+                  {(p) => <Input {...p} type="date" value={form.until ?? ''} min={form.date || undefined} onChange={set('until')} />}
+                </FormField>
+              )}
+            </SwitchRow>
+          </div>
+          <FormField id={`${id}-note`} label="Примітка" optional>
+            {(p) => <Input {...p} value={form.note ?? ''} onChange={set('note')} maxLength={200} autoComplete="off" />}
+          </FormField>
+          {errors.root && (
+            <p role="alert" className="text-sm text-destructive">
+              {errors.root}
+            </p>
+          )}
+        </form>
+        <DialogFooter>
+          {expense && (
+            <ConfirmDeleteButton
+              label="Видалити"
+              className="mr-auto"
+              title={`Видалити витрату «${expense.category}»?`}
+              description={expense.monthly ? 'Вона зникне з усіх місяців. Щоб лишити минулі — вкажіть «Останній день».' : 'Чистий прибуток перерахується. Цю дію не можна скасувати.'}
+              errorMessage="Не вдалося видалити витрату. Спробуйте ще раз."
+              onDelete={async () => deleteExpense(expense.id)}
+              onDeleted={() => onOpenChange(false)}
+            />
+          )}
+          <Button type="submit" form={`${id}-form`}>
+            {expense ? 'Зберегти' : 'Додати'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export default FinancePage

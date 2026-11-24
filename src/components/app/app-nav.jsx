@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { matchPath, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
-import { Archive, Bell, Check, Globe, History, Users, Ellipsis, Building2, ChevronsUpDown, ClipboardList, House, Package, Plus, Receipt, Search, Settings, ShoppingCart, Store, Warehouse, Lock } from 'lucide-react'
+import { Archive, Bell, Check, Globe, History, Users, Ellipsis, Building2, ChevronsUpDown, ClipboardList, House, Package, Plus, Receipt, Search, Settings, ShoppingCart, Store, Truck, Wallet, Warehouse, Lock } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { SyncButton } from '@/components/app/sync-button'
@@ -24,9 +24,11 @@ import { can, canAny, canCreateIn, soloOf } from '@/lib/networks'
 import { countAt } from '@/lib/notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { canSeeCustomers } from '@/lib/customers'
+import { canFinance } from '@/lib/finance'
+import { canSuppliers } from '@/lib/suppliers'
 import { canSeeOrders, getOrdersSnapshot } from '@/lib/orders'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
-import { archivePath, customersPath, ordersPath, journalPath, locationPath, locationProductsPath, locationStockPath, networkPath, networksPath, productsPath, receiptsPath, salePath, stockPath, networkProductsPath } from '@/lib/routes'
+import { archivePath, customersPath, financePath, ordersPath, journalPath, locationPath, locationProductsPath, locationStockPath, networkPath, networksPath, productsPath, receiptsPath, salePath, stockPath, suppliersPath, networkProductsPath } from '@/lib/routes'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
 import { cn } from '@/lib/utils'
 import { lockDevice, useLock } from '@/lib/lock'
@@ -69,6 +71,13 @@ export function initialsOf(name) {
 const canSeeNetworkProducts = (network) =>
   ['stores', 'warehouses'].some((kind) => network[kind].some((x) => can(network, x.id, 'productsView')))
 
+/** Гроші мережі чи окремої точки: «Постачальники» і «Фінанси» (правила мережі; у точці мережі — на рівні мережі). */
+const moneySections = (network) =>
+  [
+    canSuppliers(network) && { to: suppliersPath(network.id), label: 'Постачальники', icon: Truck },
+    canFinance(network) && { to: financePath(network.id), label: 'Фінанси', icon: Wallet },
+  ].filter(Boolean)
+
 function useNavContext() {
   const networks = useNetworks()
   useOrders() // лічильник нових замовлень оновлюється сам
@@ -105,6 +114,7 @@ function placeGroups(network, kind, item, solo = false) {
   return [
     { title: 'Продажі', items: cash },
     { title: 'Запаси', items: stock },
+    { title: 'Гроші', items: solo ? moneySections(network) : [] },
   ].filter((g) => g.items.length)
 }
 
@@ -160,6 +170,7 @@ function useSections() {
             canSeeNetworkProducts(network) && { to: networkProductsPath(network.id), label: 'Товари', icon: Package },
             // база покупців — своя в кожної мережі
             canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users }, ordersItem(network),
+            ...moneySections(network),
           ].filter(Boolean),
         },
         { title: 'Магазини', items: places('stores', Store) },
@@ -268,6 +279,9 @@ function useNavSearch(query, topItems) {
   const networkSections = networks
     .filter((network) => !soloOf(network) && canSeeNetworkProducts(network))
     .map((network) => ({ to: networkProductsPath(network.id), label: 'Товари', icon: Package, sub: network.name, place: '', network: network.name }))
+  networkSections.push(
+    ...networks.filter((network) => !soloOf(network)).flatMap((network) => moneySections(network).map((s) => ({ ...s, sub: network.name, place: '', network: network.name })))
+  )
   const sectionHits = [
     ...topItems.filter((s) => hit(s.label)),
     ...networkSections.filter((s) => hit(s.label, s.network)),
@@ -606,7 +620,7 @@ function LivePlaces({ onNavigate }) {
         const solo = soloOf(network)
         if (solo) return point(network, solo.kind, solo.item, 1)
         const points = ['stores', 'warehouses'].flatMap((kind) => network[kind].map((item) => [kind, item]))
-        const showNetwork = !staffUser || canSeeCustomers(network) || canOpenPlaceSettings(network)
+        const showNetwork = !staffUser || canSeeCustomers(network) || moneySections(network).length > 0 || canOpenPlaceSettings(network)
         if (!showNetwork) return points.map(([kind, item]) => point(network, kind, item, 1))
         const open = currentNetwork?.id === network.id && !currentPlace
         // розділи мережі («Огляд мережі», «Покупці») видно, поки людина будь-де в цій мережі — і на сторінці мережі,
@@ -616,6 +630,7 @@ function LivePlaces({ onNavigate }) {
         const netSections = [
           canSeeNetworkProducts(network) && { to: networkProductsPath(network.id), label: 'Товари', icon: Package },
           canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users }, ordersItem(network),
+          ...moneySections(network),
         ].filter(Boolean)
         const netTo = networkPath(network.id)
         return (
@@ -875,6 +890,7 @@ function usePhoneSections() {
       : [
           canSeeNetworkProducts(network) && { to: networkProductsPath(network.id), label: 'Товари', icon: Package },
           canSeeCustomers(network) && { to: customersPath(network.id), label: 'Покупці', icon: Users }, ordersItem(network),
+          ...moneySections(network),
         ].filter(Boolean)
     own = place ? [...placeGroups(network, place.kind, place.item, solo).flatMap((g) => g.items), ...shared] : shared
   }
@@ -988,7 +1004,7 @@ function PhonePlaces({ onNavigate }) {
       </div>
       {grouped.map((network) => {
         const points = ['stores', 'warehouses'].flatMap((kind) => network[kind].map((item) => [kind, item]))
-        const showNetwork = !staffUser || canSeeCustomers(network) || canOpenPlaceSettings(network)
+        const showNetwork = !staffUser || canSeeCustomers(network) || moneySections(network).length > 0 || canOpenPlaceSettings(network)
         return (
           <div key={network.id} className="flex flex-col gap-2">
             <div className={PHONE_LABEL}>Мережа «{network.name}»</div>

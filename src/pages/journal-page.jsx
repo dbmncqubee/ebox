@@ -23,6 +23,7 @@ import {
   Undo2,
   UserMinus,
   UserPlus,
+  Wallet,
   WifiOff,
 } from 'lucide-react'
 
@@ -282,7 +283,7 @@ export function JournalPage() {
   )
 }
 
-const ICONS = { ArrowDownToLine, ArrowUpFromLine, BadgePercent, CircleX, ClipboardCheck, Gift, History, Lock, LockOpen, PackageMinus, PackagePlus, Pencil, Plus, Settings, ShieldCheck, Tag, Trash2, Truck, Undo2, UserMinus, UserPlus }
+const ICONS = { ArrowDownToLine, ArrowUpFromLine, BadgePercent, CircleX, ClipboardCheck, Gift, History, Lock, LockOpen, PackageMinus, PackagePlus, Pencil, Plus, Settings, ShieldCheck, Tag, Trash2, Truck, Undo2, UserMinus, UserPlus, Wallet }
 
 /** Значок дії запису (lib/journal journalAction): квадрат 40 зі значком; важливе — жовтий, з підказкою «Важливе». */
 function ActionIcon({ entry }) {

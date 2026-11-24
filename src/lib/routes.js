@@ -12,6 +12,10 @@ export const journalPath = () => '/journal'
 export const customersPath = (networkId) => `/networks/${networkId}/customers`
 /** «Замовлення» з інтернет-магазину мережі (API, етап 3). */
 export const ordersPath = (networkId) => `/networks/${networkId}/orders`
+/** «Постачальники» мережі чи окремої точки: картки, борги, оплати. */
+export const suppliersPath = (networkId) => `/networks/${networkId}/suppliers`
+/** «Фінанси»: витрати й чистий прибуток. */
+export const financePath = (networkId) => `/networks/${networkId}/finance`
 export const storePath = (networkId, storeId) => `/networks/${networkId}/stores/${storeId}`
 export const warehousePath = (networkId, warehouseId) =>
   `/networks/${networkId}/warehouses/${warehouseId}`

@@ -39,11 +39,13 @@ export function stockDocHtml(doc, ctx = {}) {
   const transfer = doc.type === 'transfer'
   // переміщення: надіслано, а після приймання ще й «прийнято»; запит — «просять»
   const received = transfer && doc.status === 'received'
+  // замовлення: стовпець «Прийшло», щойно щось прийшло
+  const arrived = doc.type === 'order' && doc.lines.some((l) => l.received > 0)
   const head = transfer
     ? `<th>№</th><th>Артикул</th><th>Назва</th><th>Од.</th><th class="r">${doc.number ? 'Надіслано' : 'Просять'}</th>${received ? '<th class="r">Прийнято</th>' : ''}<th class="r">Ціна</th><th class="r">Сума</th>`
     : inventory
     ? '<th>№</th><th>Артикул</th><th>Назва</th><th>Од.</th><th class="r">Облік</th><th class="r">Факт</th><th class="r">Різниця</th><th class="r">Ціна</th><th class="r">Сума різниці</th>'
-    : '<th>№</th><th>Артикул</th><th>Назва</th><th>Од.</th><th class="r">Кількість</th><th class="r">Ціна</th><th class="r">Сума</th>'
+    : '<th>№</th><th>Артикул</th><th>Назва</th><th>Од.</th><th class="r">Кількість</th>' + (arrived ? '<th class="r">Прийшло</th>' : '') + '<th class="r">Ціна</th><th class="r">Сума</th>'
   const rows = doc.lines
     .map((l, i) => {
       const unit = escapeHtml(UNITS[l.unit]?.short ?? '')
@@ -58,7 +60,7 @@ export function stockDocHtml(doc, ctx = {}) {
         return `<tr><td>${i + 1}</td><td>${escapeHtml(l.sku || l.code || '')}</td><td>${escapeHtml(l.name)}</td><td>${unit}</td><td class="r">${qty.format(l.quantity)}</td>${received ? `<td class="r">${qty.format(got)}</td>` : ''}<td class="r">${money(l.price, l.currency, currencies)}</td><td class="r">${money(sumT, l.currency, currencies)}</td></tr>`
       }
       const sum = l.price != null ? round2(l.quantity * l.price) : null
-      return `<tr><td>${i + 1}</td><td>${escapeHtml(l.sku || l.code || '')}</td><td>${escapeHtml(l.name)}</td><td>${unit}</td><td class="r">${qty.format(l.quantity)}</td><td class="r">${money(l.price, l.currency, currencies)}</td><td class="r">${money(sum, l.currency, currencies)}</td></tr>`
+      return `<tr><td>${i + 1}</td><td>${escapeHtml(l.sku || l.code || '')}</td><td>${escapeHtml(l.name)}</td><td>${unit}</td><td class="r">${qty.format(l.quantity)}</td>${arrived ? `<td class="r">${qty.format(l.received ?? 0)}</td>` : ''}<td class="r">${money(l.price, l.currency, currencies)}</td><td class="r">${money(sum, l.currency, currencies)}</td></tr>`
     })
     .join('')
 
@@ -76,6 +78,9 @@ export function stockDocHtml(doc, ctx = {}) {
 
   const details = [
     doc.type === 'receipt' && doc.supplier && `<p><b>Постачальник:</b> ${escapeHtml(doc.supplier)}${doc.invoice ? ` · накладна № ${escapeHtml(doc.invoice)}` : ''}</p>`,
+    doc.type === 'receipt' && doc.orderNumber && `<p><b>За замовленням:</b> ${escapeHtml(doc.orderNumber)}</p>`,
+    doc.type === 'receipt' && doc.payment && `<p><b>Оплата:</b> ${doc.payment.mode === 'paid' ? 'оплачено' : doc.payment.mode === 'part' ? `оплачено ${money(doc.payment.amount, doc.payment.currency, currencies)}, решта — у борг` : 'у борг'}</p>`,
+    doc.type === 'order' && `<p><b>Постачальник:</b> ${escapeHtml(doc.supplier || '—')}</p>`,
     doc.type === 'writeoff' && doc.reason && `<p><b>Причина:</b> ${escapeHtml(doc.reason)}</p>`,
     inventory && `<p><b>Вид:</b> ${doc.mode === 'full' ? 'повна (усі товари)' : 'часткова (лише пораховані)'}</p>`,
     transfer && `<p><b>Звідки:</b> ${escapeHtml(doc.fromName || '—')} &nbsp;→&nbsp; <b>Куди:</b> ${escapeHtml(doc.toName || '—')}</p>`,
@@ -89,7 +94,7 @@ export function stockDocHtml(doc, ctx = {}) {
   const signatures =
     doc.type === 'receipt' || transfer
       ? [transfer ? 'Відпустив' : 'Здав', 'Прийняв']
-      : doc.type === 'writeoff'
+      : doc.type === 'writeoff' || doc.type === 'order'
         ? ['Склав', 'Затвердив']
         : ['Матеріально відповідальна особа', 'Члени комісії']
   const title = transfer && !doc.number ? 'Запит товару' : type.title
@@ -116,7 +121,7 @@ export function stockDocHtml(doc, ctx = {}) {
     <p class="muted">${escapeHtml(ctx.storeName ?? '')}${ctx.address ? `, ${escapeHtml(ctx.address)}` : ''}</p>
   </div>
   <h1>${escapeHtml(title)}${doc.number ? ` № ${escapeHtml(doc.number)}` : transfer ? '' : ' № чернетка'}</h1>
-  <p>від ${dateTime.format(new Date(doc.postedAt ?? doc.updatedAt))} · склав ${escapeHtml(doc.authorName ?? '')}</p>
+  <p>від ${dateTime.format(new Date(doc.postedAt ?? doc.orderedAt ?? doc.updatedAt))} · склав ${escapeHtml(doc.authorName ?? '')}</p>
   ${details}
   <table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>
   ${totals}
@@ -127,4 +132,12 @@ export function stockDocHtml(doc, ctx = {}) {
 /** Надрукувати документ на A4 — принтер «Документи (A4)» з налаштувань «Принтери». */
 export function printStockDoc(doc, ctx) {
   return printA4(stockDocHtml(doc, ctx))
+}
+
+/** Замовлення текстом — надіслати постачальнику в месенджер чи поштою (без цін закупівлі). */
+export function orderText(doc, ctx = {}) {
+  return [
+    `Замовлення ${doc.number ?? ''}${ctx.storeName ? ` · ${ctx.storeName}` : ''}`.trim(),
+    ...doc.lines.map((l, i) => `${i + 1}. ${l.name}${l.sku ? ` (${l.sku})` : ''} — ${qty.format(l.quantity)} ${UNITS[l.unit]?.short ?? ''}`.trim()),
+  ].join('\n')
 }

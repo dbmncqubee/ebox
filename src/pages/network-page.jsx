@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
-import { Package, Settings2, Store, Users, Warehouse } from 'lucide-react'
+import { Package, Settings2, Store, Truck, Users, Wallet, Warehouse } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { AddTile, EditTileButton, FolderSection, FolderTile } from '@/components/folder-tile'
@@ -16,8 +16,10 @@ import { useNotifications } from '@/hooks/use-notifications'
 import { countAt } from '@/lib/notifications'
 import { can, canCreateIn, canEditLocationIn, soloOf } from '@/lib/networks'
 import { storeCashState } from '@/lib/prro'
-import { customersPath, locationPath, networkProductsPath, storePath, warehousePath } from '@/lib/routes'
+import { customersPath, financePath, locationPath, networkProductsPath, storePath, suppliersPath, warehousePath } from '@/lib/routes'
 import { canSeeCustomers } from '@/lib/customers'
+import { canFinance } from '@/lib/finance'
+import { canSuppliers } from '@/lib/suppliers'
 
 /**
  * Страница торговой сети: магазины и склады в виде папок.
@@ -71,10 +73,12 @@ export function NetworkPage() {
           </div>
         )}
         {/* спільне для всієї мережі: «Товари» (товар один на мережу, рішення власника 2026-11-20) і база покупців */}
-        {(canNetworkProducts || canSeeCustomers(network)) && (
+        {(canNetworkProducts || canSeeCustomers(network) || canSuppliers(network) || canFinance(network)) && (
           <FolderSection title="Мережа">
             {canNetworkProducts && <FolderTile to={networkProductsPath(network.id)} title="Товари" description="Каталог мережі й залишки в точках" icon={Package} />}
             {canSeeCustomers(network) && <FolderTile to={customersPath(network.id)} title="Покупці" description="Бонуси, знижки й покупки" icon={Users} />}
+            {canSuppliers(network) && <FolderTile to={suppliersPath(network.id)} title="Постачальники" description="Борги, оплати й приходи" icon={Truck} />}
+            {canFinance(network) && <FolderTile to={financePath(network.id)} title="Фінанси" description="Витрати й чистий прибуток" icon={Wallet} />}
           </FolderSection>
         )}
         {/* розділ без точок і без права створювати — не показуємо */}

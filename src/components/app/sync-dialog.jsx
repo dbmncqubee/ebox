@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { ArrowUpDown, Check, Cloud, CloudOff, FileText, Network, Package, Receipt, RefreshCw, ShoppingCart, UserRound } from 'lucide-react'
+import { ArrowUpDown, Check, Cloud, CloudOff, FileText, Network, Package, Receipt, RefreshCw, ShoppingCart, UserRound, Truck, Wallet } from 'lucide-react'
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DOC_TYPES } from '@/lib/stock-docs'
@@ -46,6 +46,9 @@ const KEYS = {
   shifts: 'ebox.mock.shifts',
   shiftsHistory: 'ebox.mock.shiftsHistory',
   customers: 'ebox.mock.customers',
+  suppliers: 'ebox.mock.suppliers',
+  supplierMoney: 'ebox.mock.supplierMoney',
+  expenses: 'ebox.mock.expenses',
   carts: 'ebox.mock.carts',
 }
 const ICONS = {
@@ -55,6 +58,9 @@ const ICONS = {
   shifts: Receipt,
   shiftsHistory: Receipt,
   customers: UserRound,
+  suppliers: Truck,
+  supplierMoney: Wallet,
+  expenses: Wallet,
   carts: ShoppingCart,
 }
 const KIND = {
@@ -64,6 +70,9 @@ const KIND = {
   shifts: 'Зміна',
   shiftsHistory: 'Закрита зміна',
   customers: 'Покупець',
+  suppliers: 'Постачальник',
+  supplierMoney: 'Оплата постачальнику',
+  expenses: 'Витрата',
   carts: 'Кошик',
 }
 
@@ -105,6 +114,9 @@ function describe(op, { byId, places }) {
   if (op.collection === 'networks' || op.collection === 'products') name = `«${record.name}»`
   else if (op.collection === 'stockDocs') name = `${DOC_TYPES[record.type]?.label ?? ''} ${record.number ?? ''}`.trim()
   else if (op.collection === 'shifts' || op.collection === 'shiftsHistory') name = record.number ? `№ ${record.number}` : ''
+  else if (op.collection === 'suppliers') name = `«${record.name}»`
+  else if (op.collection === 'supplierMoney') name = `«${record.supplierName ?? ''}»`
+  else if (op.collection === 'expenses') name = `«${record.category ?? ''}»`
   else if (op.collection === 'customers') name = [record.firstName, record.lastName].filter(Boolean).join(' ')
   else if (op.collection === 'carts') name = places.get(String(op.id).split(':')[1]?.split('#')[0]) ?? ''
   return { icon, title: [kind, name].filter(Boolean).join(' '), detail: 'зміни' }

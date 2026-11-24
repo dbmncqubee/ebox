@@ -1,7 +1,8 @@
 import { PageHeader } from '@/components/page'
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeftRight, ClipboardList, Inbox, Loader2, PackageMinus, PackagePlus, Printer, ScanLine, Tag, TriangleAlert, X } from 'lucide-react'
+import { ArrowLeftRight, ClipboardList, Copy, Inbox, Loader2, PackageMinus, PackagePlus, Printer, ScanLine, Tag, TriangleAlert, Truck, X } from 'lucide-react'
+import { OrderDialog } from '@/components/store/order-dialog'
 import { PrintLabelDialog } from '@/components/products/print-label-dialog'
 
 import { Badge } from '@/components/ui/badge'
@@ -28,9 +29,11 @@ import { can, canAny, networkLocationsBrief } from '@/lib/networks'
 import { STOCK_RULES } from '@/lib/rules'
 import { receiptPlace } from '@/lib/prro'
 import { locationPath, locationStockPath } from '@/lib/routes'
-import { printStockDoc, stockDocHtml, sumByCurrency } from '@/lib/stock-doc-print'
+import { orderText, printStockDoc, stockDocHtml, sumByCurrency } from '@/lib/stock-doc-print'
+import { lastPaymentMode } from '@/lib/suppliers'
 import {
   cancelRequest,
+  closeOrder,
   createDraft,
   docDate,
   DOC_TYPES,
@@ -39,6 +42,9 @@ import {
   lineDelta,
   lineFromProduct,
   needsAction,
+  onOrderAt,
+  orderStatus,
+  receiveOrder,
   ruleFor,
   TRANSFER_STATUS,
   transferSide,
@@ -60,7 +66,7 @@ const toMinimum = (product, locationId) => {
   return ['pcs', 'pack'].includes(product.unit) ? Math.max(1, Math.ceil(need)) : Math.max(0.001, Math.round(need * 1000) / 1000)
 }
 
-export const DOC_ICONS = { receipt: PackagePlus, writeoff: PackageMinus, inventory: ScanLine, transfer: ArrowLeftRight, request: Inbox }
+export const DOC_ICONS = { receipt: PackagePlus, writeoff: PackageMinus, inventory: ScanLine, transfer: ArrowLeftRight, request: Inbox, order: Truck }
 
 /** Сума документа: прихід / списання — за цінами закупівлі; інвентаризація — нестача й надлишок. */
 export function docTotal(doc, currencies) {
@@ -126,6 +132,8 @@ export function StockPage({ kind = 'stores' }) {
   const [printing, setPrinting] = useState(false)
   const [error, setError] = useState('')
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [orderOpen, setOrderOpen] = useState(false) // «Замовити» те, що закінчується
+  const [closeOpen, setCloseOpen] = useState(false) // «Закрити / скасувати замовлення»
 
   useEffect(() => {
     if (store) document.title = `Облік · ${store.name} — EBox`
@@ -138,6 +146,9 @@ export function StockPage({ kind = 'stores' }) {
     () => (store ? products.filter((p) => minStockAt(p, store.id) > 0 && stockAt(p, store.id) < minStockAt(p, store.id)) : []),
     [products, store]
   )
+  // уже замовлене й ще не прийшло — того, чого з ним вистачить до мінімуму, замовляти не треба
+  const onOrder = useMemo(() => (store ? onOrderAt(allDocs, store.id) : new Map()), [allDocs, store])
+  const toOrder = useMemo(() => low.filter((p) => stockAt(p, store.id) + (onOrder.get(p.id) ?? 0) < minStockAt(p, store.id)), [low, onOrder, store])
   // без правила «Бачити документи» — лише чернетки й те, що чекає дії тут
   const seeAll = network && store ? can(network, store.id, 'stockView') : false
   const listed = seeAll ? docs : docs.filter((d) => d.status === 'draft' || d.status === 'request-draft' || (store && needsAction(d, store.id)))
@@ -186,6 +197,25 @@ export function StockPage({ kind = 'stores' }) {
   const creatable = ['receipt', 'writeoff', 'inventory'].filter(rule)
   const canTransfer = others.length > 0 && rule('transferSend')
   const canRequest = others.length > 0 && rule('transferRequest')
+  const receive = () => {
+    setError('')
+    try {
+      const doc = receiveOrder(selected.id, { payment: { mode: selected.supplierId ? lastPaymentMode(allDocs, network.id, selected.supplierId) : 'paid' } })
+      navigate(locationStockPath(network.id, kind, store.id, doc.id))
+    } catch (err) {
+      setError(err?.message || 'Не вдалося створити прихід. Спробуйте ще раз.')
+    }
+  }
+  const copyOrder = async () => {
+    try {
+      await navigator.clipboard.writeText(orderText(selected, { storeName: store.name }))
+      showNotice({ title: 'Список скопійовано', text: 'Вставте його в месенджер або лист постачальнику.' })
+    } catch {
+      setError('Не вдалося скопіювати. Надрукуйте замовлення.')
+    }
+  }
+  const openOrder = selected?.type === 'order' && selected.status === 'ordered' && rule('receipt')
+  const orderPartly = openOrder && selected.lines.some((l) => l.received > 0)
   const print = async () => {
     setPrinting(true)
     try {
@@ -209,7 +239,7 @@ export function StockPage({ kind = 'stores' }) {
           footer={
             selected && (
               // кнопки-іконки праворуч, 16px: «Скасувати запит» → «Друкувати»
-              <div className="flex justify-end gap-3">
+              <div className="flex flex-wrap justify-end gap-3">
                 {/* надісланий запит — його можна скасувати, поки не відправили */}
                 {selected.type === 'transfer' && selected.status === 'requested' && transferSide(selected, store.id) === 'in' && rule('transferRequest') && (
                   <PanelIconButton label="Скасувати запит" icon={X} aria-haspopup="dialog" onClick={() => setCancelOpen(true)} />
@@ -218,7 +248,15 @@ export function StockPage({ kind = 'stores' }) {
                 {selected.type === 'receipt' && selected.status === 'posted' && rule('labelsPrint') && (
                   <PanelIconButton label="Етикетки на прихід" icon={Tag} aria-haspopup="dialog" onClick={() => setLabelsFor(selected.id)} />
                 )}
-                <PanelIconButton label="Друкувати" icon={Printer} variant="default" busy={printing} onClick={print} />
+                {openOrder && <PanelIconButton label={orderPartly ? 'Закрити замовлення' : 'Скасувати замовлення'} icon={X} aria-haspopup="dialog" onClick={() => setCloseOpen(true)} />}
+                {selected.type === 'order' && <PanelIconButton label="Скопіювати список" icon={Copy} onClick={copyOrder} />}
+                <PanelIconButton label="Друкувати" icon={Printer} variant={openOrder ? 'secondary' : 'default'} busy={printing} onClick={print} />
+                {openOrder && (
+                  <Button type="button" onClick={receive}>
+                    <PackagePlus aria-hidden="true" />
+                    Прийняти товар
+                  </Button>
+                )}
               </div>
             )
           }
@@ -276,6 +314,12 @@ export function StockPage({ kind = 'stores' }) {
                 Запит товару
               </Button>
             )}
+            {creatable.includes('receipt') && (
+              <Button type="button" variant="secondary" onClick={() => create('order')}>
+                <Truck aria-hidden="true" />
+                Замовлення
+              </Button>
+            )}
             {/* головна дія — остання праворуч */}
             {creatable.includes('receipt') && (
               <Button type="button" onClick={() => create('receipt')}>
@@ -297,8 +341,15 @@ export function StockPage({ kind = 'stores' }) {
             <span className="truncate text-xs text-muted-foreground">
               {low.slice(0, 3).map((p) => p.name).join(', ')}
               {low.length > 3 ? ` і ще ${low.length - 3}` : ''}
+              {low.length > toOrder.length ? ` · уже замовлено: ${low.length - toOrder.length}` : ''}
             </span>
           </span>
+          {toOrder.length > 0 && (
+            <Button type="button" variant="secondary" className="max-sm:w-full" aria-haspopup="dialog" onClick={() => setOrderOpen(true)}>
+              <Truck aria-hidden="true" />
+              Замовити
+            </Button>
+          )}
           <Button type="button" variant="secondary" className="max-sm:w-full" onClick={() => create('receipt', { lines: low.map((p) => lineFromProduct(p, toMinimum(p, store.id))) })}>
             <PackagePlus aria-hidden="true" />
             Створити прихід
@@ -349,6 +400,30 @@ export function StockPage({ kind = 'stores' }) {
         }}
       />
 
+      <OrderDialog
+        network={network}
+        store={store}
+        products={toOrder}
+        onOrder={onOrder}
+        open={orderOpen}
+        onOpenChange={setOrderOpen}
+        onCreated={(docs) => {
+          // одне — одразу відкрити; кілька — чернетками у списку
+          if (docs.length === 1) navigate(locationStockPath(network.id, kind, store.id, docs[0].id))
+          else showNotice({ title: `Замовлень створено: ${docs.length}`, text: 'Вони у списку чернетками: перевірте кількість і натисніть «Замовлено».' })
+        }}
+      />
+      <ConfirmDialog
+        open={closeOpen}
+        onOpenChange={setCloseOpen}
+        title={orderPartly ? 'Закрити замовлення?' : 'Скасувати замовлення?'}
+        description={orderPartly ? 'Решта товару вже не очікується. Те, що прийшло, лишається в обліку.' : 'Товар більше не очікується. Залишки не змінювались.'}
+        confirmLabel={orderPartly ? 'Закрити' : 'Скасувати замовлення'}
+        onConfirm={async () => {
+          closeOrder(selected.id)
+        }}
+      />
+
       <div className={TABLE_FRAME}>
         <Table>
           <TableHeader>
@@ -373,7 +448,7 @@ export function StockPage({ kind = 'stores' }) {
                 const at = new Date(docDate(doc))
                 const draft = doc.status === 'draft' || doc.status === 'request-draft'
                 const action = needsAction(doc, store.id)
-                const status = side ? TRANSFER_STATUS[doc.status]?.[side] : draft ? 'чернетка' : null
+                const status = side ? TRANSFER_STATUS[doc.status]?.[side] : doc.type === 'order' ? orderStatus(doc) : draft ? 'чернетка' : null
                 return (
                   <TableRow
                     key={doc.id}
@@ -405,7 +480,7 @@ export function StockPage({ kind = 'stores' }) {
                         ? side === 'out'
                           ? `→ ${doc.toName || '—'}`
                           : `← ${doc.fromName || '—'}`
-                        : doc.type === 'receipt'
+                        : doc.type === 'receipt' || doc.type === 'order'
                         ? doc.supplier || '—'
                         : doc.type === 'writeoff'
                           ? doc.reason || '—'

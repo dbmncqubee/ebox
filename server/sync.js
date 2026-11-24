@@ -12,9 +12,13 @@ import { ApiError, toPublic } from './auth.js'
 import { nextSeq, pool, ssl } from './db.js'
 import { createJournal } from './journal.js'
 import { droppedPhotos, markUnused, markUsed, photoIds } from './photos.js'
+import { normalizeRules } from '../src/lib/rules.js'
 
-const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'reports', 'orders'])
-export const COLLECTIONS = new Set(['networks', 'carts', ...NET_COLLECTIONS])
+const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'reports', 'orders', 'suppliers'])
+// гроші бізнесу — окремою областю мережі: лише власник і учасники з правилом мережі (інші їх не отримують і не змінять)
+const RULE_SCOPES = { sup: 'suppliers', fin: 'finance' } // префікс області → правило мережі (src/lib/rules.js)
+const RULE_COLLECTIONS = { supplierMoney: 'sup', expenses: 'fin' }
+export const COLLECTIONS = new Set(['networks', 'carts', ...NET_COLLECTIONS, ...Object.keys(RULE_COLLECTIONS)])
 // до 2000 змін за запит: перша синхронізація тисяч товарів — 2–3 запити, а не десяток (кожен запит — ще й дорога до сервера)
 const PAGE = 2000
 const ID_RE = /^[\w:#.-]{1,200}$/
@@ -26,6 +30,10 @@ function scopesFor(collection, id, data) {
   if (NET_COLLECTIONS.has(collection)) {
     if (!data?.networkId) throw new ApiError(400, `Запис ${collection} без мережі`)
     return [`net:${data.networkId}`]
+  }
+  if (RULE_COLLECTIONS[collection]) {
+    if (!data?.networkId) throw new ApiError(400, `Запис ${collection} без мережі`)
+    return [`${RULE_COLLECTIONS[collection]}:${data.networkId}`]
   }
   throw new ApiError(400, `Невідомий вид даних: ${collection}`)
 }
@@ -43,7 +51,13 @@ async function networksOf(db, userId) {
 
 async function scopesOf(db, userId) {
   const nets = await networksOf(db, userId)
-  return { nets, scopes: [`user:${userId}`, ...nets.map((n) => `net:${n.id}`)] }
+  const scopes = [`user:${userId}`, ...nets.map((n) => `net:${n.id}`)]
+  for (const n of nets) {
+    const owner = n.data?.ownerId === userId
+    const rules = owner ? null : normalizeRules(n.data?.memberPermissions?.[userId], n.data).network
+    for (const [prefix, rule] of Object.entries(RULE_SCOPES)) if (owner || rules[rule]) scopes.push(`${prefix}:${n.id}`)
+  }
+  return { nets, scopes }
 }
 
 /* ---------- pull ---------- */
@@ -329,7 +343,7 @@ async function notifyListeners(changed) {
   const fresh = new Map()
   for (const l of listeners) {
     // мережі могли змінитися (додали в учасники) — перерахувати
-    if (changed.some((s) => s.startsWith('net:') && !l.scopes.has(s))) {
+    if (changed.some((s) => !s.startsWith('user:') && !l.scopes.has(s))) {
       if (!fresh.has(l.userId)) fresh.set(l.userId, scopesOf(pool, l.userId).then((r) => r.scopes, () => null))
       const scopes = await fresh.get(l.userId)
       if (scopes) l.scopes = new Set(scopes)

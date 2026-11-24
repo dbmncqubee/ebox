@@ -21,6 +21,7 @@ export const JOURNAL_KINDS = [
   { value: 'products', label: 'Товари' },
   { value: 'stock', label: 'Облік' },
   { value: 'customers', label: 'Покупці' },
+  { value: 'money', label: 'Гроші' },
   { value: 'settings', label: 'Налаштування' },
 ]
 
@@ -146,6 +147,8 @@ const ACTIONS = [
   [/^Провів інвентаризацію/, 'ClipboardCheck'],
   [/^(Відправив|Прийняв|Попросив)/, 'Truck'],
   [/^Відхилив/, 'CircleX'],
+  [/^(Оплатив постачальнику|Додав борг|Додав витрату|Змінив витрату)/, 'Wallet'],
+  [/^(Замовив товар|Замовлення)/, 'Truck'],
   [/^Ціна/, 'Tag'],
   [/^Бонуси/, 'Gift'],
   [/^(Додав учасника|Новий покупець)/, 'UserPlus'],

@@ -135,6 +135,42 @@ try {
   r = await api('/api/sync/push', { token: b, body: { ops: [op({ type: 'put', collection: 'networks', id: net, data: { id: net, ownerId: bId, memberIds: [bId], name: 'Моя', stores: [], warehouses: [] } }), op({ type: 'delete', collection: 'networks', id: net })] } })
   check('учасник не змінить власника й не видалить мережу', r.json.applied.length === 0 && r.json.rejected.length === 2)
 
+  // гроші бізнесу (правила мережі «Постачальники», «Фінанси»): учасник без правила їх не отримує й не змінює
+  const netData = (rules) => ({ id: net, ownerId: aId, memberIds: [bId], memberPermissions: { [bId]: { v: 2, network: rules, locations: {} } }, name: 'Тест', stores: [{ id: store, name: 'Магазин' }], warehouses: [] })
+  const exp = randomUUID()
+  const sup = randomUUID()
+  const pay = randomUUID()
+  await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'networks', id: net, data: netData({}) })] } })
+  r = await api('/api/sync/push', {
+    token: a,
+    body: {
+      ops: [
+        op({ type: 'put', collection: 'suppliers', id: sup, data: { id: sup, networkId: net, name: 'Постач' } }),
+        op({ type: 'put', collection: 'supplierMoney', id: pay, data: { id: pay, networkId: net, supplierId: sup, kind: 'pay', amount: 100, currency: 'UAH', date: '2026-11-24' } }),
+        op({ type: 'put', collection: 'expenses', id: exp, data: { id: exp, networkId: net, category: 'Оренда', amount: 5000, date: '2026-11-01' } }),
+      ],
+    },
+  })
+  check('власник записав постачальника, оплату й витрату', r.json.applied.length === 3, JSON.stringify(r.json?.rejected))
+  const seen = (x) => new Set(x.json.records.map((y) => y.id))
+  r = await api('/api/sync', { token: b })
+  check('учасник без правил: картку бачить, грошей — ні', seen(r).has(sup) && !seen(r).has(pay) && !seen(r).has(exp))
+  r = await api('/api/sync/push', { token: b, body: { ops: [op({ type: 'put', collection: 'expenses', id: exp, data: { id: exp, networkId: net, category: 'Оренда', amount: 1, date: '2026-11-01' } }), op({ type: 'delete', collection: 'supplierMoney', id: pay })] } })
+  check('учасник без правил грошей не змінить', r.json.applied.length === 0 && r.json.rejected.length === 2)
+  check('чужа область — відмова', (await api(`/api/sync?since=0&scope=fin:${net}`, { token: b })).status === 403)
+  const cursorB = (await api('/api/sync', { token: b })).json.next
+  await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'networks', id: net, data: netData({ finance: true }) })] } })
+  r = await api(`/api/sync?since=${cursorB}`, { token: b })
+  check('дали «Фінанси» — нова область у переліку', r.json.scopes.includes(`fin:${net}`) && !r.json.scopes.includes(`sup:${net}`), JSON.stringify(r.json.scopes))
+  r = await api(`/api/sync?since=0&scope=fin:${net}`, { token: b })
+  check('за новою областю приходять витрати (і лише вони)', seen(r).has(exp) && !seen(r).has(pay) && r.json.records.length === 1)
+  r = await api('/api/sync/push', { token: b, body: { ops: [op({ type: 'put', collection: 'expenses', id: exp, data: { id: exp, networkId: net, category: 'Оренда', amount: 6000, date: '2026-11-01' } })] } })
+  check('з правилом витрату змінює', r.json.applied.length === 1, JSON.stringify(r.json?.rejected))
+  await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'networks', id: net, data: netData({}) })] } })
+  r = await api('/api/sync', { token: b })
+  check('забрали правило — області й записів більше немає', !r.json.scopes.includes(`fin:${net}`) && !seen(r).has(exp))
+  check('стороння людина нічого не бачить', !seen(await api('/api/sync', { token: c })).has(sup))
+
   // pull «після N» — лише нове
   const before = (await api('/api/sync', { token: a })).json.next
   await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'products', id: product, data: { id: product, networkId: net, name: 'Стартер 2' } })] } })
