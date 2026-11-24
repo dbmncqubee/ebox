@@ -3,13 +3,15 @@
  *
  *   ebox.mock.suppliers     — [{ id, networkId, name, phone, contact, taxId, note, createdAt }] — картки. Бачать усі учасники
  *                             (вибір у приході й замовленні); змінюють — правило мережі «Постачальники».
- *   ebox.mock.supplierMoney — [{ id, networkId, supplierId, supplierName, kind, amount, currency, date, method, note, authorName, createdAt }]
- *       kind 'pay'  — оплата постачальнику (зменшує борг);
+ *   ebox.mock.supplierMoney — [{ id, networkId, supplierId, supplierName, kind, amount, currency, date, method, note, storeId, authorName, createdAt }]
+ *       storeId — за яку точку платили ('' — за всю мережу, не за точкою); kind 'pay'  — оплата постачальнику (зменшує борг);
  *       kind 'debt' — борг без приходу (напр. був до EBox; збільшує).
  *     Область на сервері — sup:<мережа>: гроші доходять лише до пристроїв власника й учасників із правилом «Постачальники».
  *
  * Прихід (lib/stock-docs): supplierId + payment { mode: 'paid' | 'debt' | 'part', amount, currency }.
  *   Борг = проведені приходи «У борг» (частково — мінус оплачене одразу) + «Додати борг» − оплати; за кожною валютою окремо.
+ *   За точкою (рішення власника 2026-11-24): її приходи, її замовлення й оплати з її storeId; оплата без точки зменшує борг
+ *   лише всієї мережі (у точці про неї — примітка loose).
  *   Приходи без payment (до 2026-11-24) вважаємо оплаченими — боргу не роблять, але в історії покупок є.
  *   Старий прихід (лише текст постачальника) належить картці з такою самою назвою.
  */
@@ -17,7 +19,7 @@ import { getCurrentUser } from '@/lib/auth'
 import { createCollection, DataError } from '@/lib/collection'
 import { can, canNetwork, getNetworksSnapshot } from '@/lib/networks'
 import { formatShortName } from '@/lib/user-name'
-import { newId, round2 } from '@/lib/utils'
+import { newId, round2, round3 } from '@/lib/utils'
 
 export const suppliersStore = createCollection('ebox.mock.suppliers')
 export const supplierMoneyStore = createCollection('ebox.mock.supplierMoney')
@@ -111,7 +113,7 @@ export function namesWithoutCard(suppliers, docs, networkId) {
 
 /* ---------- оплати й борги ---------- */
 
-function cleanMoney({ amount, currency, date, method, note }) {
+function cleanMoney({ amount, currency, date, method, note, storeId }) {
   const value = round2(Number(String(amount ?? '').trim().replace(/\s/g, '').replace(',', '.')))
   if (!Number.isFinite(value) || value <= 0) throw new DataError('Введіть суму', { code: 'BAD_AMOUNT', field: 'amount' })
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '')) throw new DataError('Виберіть дату', { code: 'BAD_DATE', field: 'date' })
@@ -121,6 +123,7 @@ function cleanMoney({ amount, currency, date, method, note }) {
     date,
     method: PAY_METHODS.some((m) => m.value === method) ? method : 'cash',
     note: String(note ?? '').trim().slice(0, 200),
+    storeId: String(storeId ?? ''),
   }
 }
 
@@ -180,21 +183,43 @@ const addTo = (map, code, value) => {
 }
 
 /**
- * Рахунки всіх постачальників мережі: Map(supplierId → { debt: Map(код → сума; мінус — переплата), bought: Map, receipts, last, entries }).
- * entries (нові першими): { id, at, type: 'receipt' | 'pay' | 'debt', sums: Map, debt: Map | null, doc? | money? }.
+ * Рахунки всіх постачальників мережі (storeId — лише однієї точки): Map(supplierId → { debt: Map(код → сума; мінус —
+ * переплата), bought: Map, expected: Map (замовлено й ще не прийшло, сума), orders, receipts, last, entries,
+ * byPlace: Map(storeId → борг: Map; '' — без точки), loose: Map (оплати без точки — лише коли storeId) }).
+ * entries (нові першими): { id, at, type: 'receipt' | 'order' | 'pay' | 'debt', sums: Map, debt: Map | null, doc? | money? }.
  */
-export function supplierLedgers(networkId, suppliers, docs, money) {
+export function supplierLedgers(networkId, suppliers, docs, money, storeId = null) {
   const own = suppliers.filter((s) => s.networkId === networkId)
   const byName = new Map(own.map((s) => [nameKey(s.name), s.id]))
-  const out = new Map(own.map((s) => [s.id, { debt: new Map(), bought: new Map(), receipts: 0, last: null, entries: [] }]))
+  const out = new Map(own.map((s) => [s.id, { debt: new Map(), bought: new Map(), expected: new Map(), orders: 0, receipts: 0, last: null, entries: [], byPlace: new Map(), loose: new Map() }]))
+  const atPlace = (ledger, place, code, value) => {
+    if (!ledger.byPlace.has(place)) ledger.byPlace.set(place, new Map())
+    addTo(ledger.byPlace.get(place), code, value)
+  }
   for (const doc of docs) {
-    if (doc.networkId !== networkId || doc.type !== 'receipt' || doc.status !== 'posted') continue
+    const order = doc.type === 'order' && ['ordered', 'done', 'cancelled'].includes(doc.status)
+    if (doc.networkId !== networkId || (!order && (doc.type !== 'receipt' || doc.status !== 'posted'))) continue
+    if (storeId && doc.storeId !== storeId) continue
     const ledger = out.get(doc.supplierId || byName.get(nameKey(doc.supplier)))
     if (!ledger) continue
     const sums = docSums(doc)
+    if (order) {
+      if (doc.status === 'ordered') {
+        ledger.orders += 1
+        for (const l of doc.lines) {
+          const rest = round3(Math.max(0, (l.quantity || 0) - (l.received || 0)))
+          if (l.price != null && rest > 0) addTo(ledger.expected, l.currency || 'UAH', l.price * rest)
+        }
+      }
+      ledger.entries.push({ id: doc.id, at: doc.orderedAt ?? doc.updatedAt, type: 'order', sums, debt: null, doc })
+      continue
+    }
     const debt = docDebt(doc)
     for (const [code, v] of sums) addTo(ledger.bought, code, v)
-    for (const [code, v] of debt) addTo(ledger.debt, code, v)
+    for (const [code, v] of debt) {
+      addTo(ledger.debt, code, v)
+      atPlace(ledger, doc.storeId, code, v)
+    }
     ledger.receipts += 1
     if (!ledger.last || doc.postedAt > ledger.last) ledger.last = doc.postedAt
     ledger.entries.push({ id: doc.id, at: doc.postedAt, type: 'receipt', sums, debt, doc })
@@ -202,12 +227,65 @@ export function supplierLedgers(networkId, suppliers, docs, money) {
   for (const m of money) {
     const ledger = m.networkId === networkId ? out.get(m.supplierId) : null
     if (!ledger) continue
-    addTo(ledger.debt, m.currency || 'UAH', m.kind === 'pay' ? -m.amount : m.amount)
+    const delta = m.kind === 'pay' ? -m.amount : m.amount
+    if (storeId && (m.storeId || '') !== storeId) {
+      if (!m.storeId) addTo(ledger.loose, m.currency || 'UAH', delta)
+      continue
+    }
+    addTo(ledger.debt, m.currency || 'UAH', delta)
+    atPlace(ledger, m.storeId || '', m.currency || 'UAH', delta)
     // дата — вибрана людиною, час — коли записали (порядок записів одного дня)
     ledger.entries.push({ id: m.id, at: `${m.date}T${String(m.createdAt ?? '').slice(11) || '00:00:00.000Z'}`, type: m.kind, sums: new Map([[m.currency || 'UAH', m.amount]]), debt: null, money: m })
   }
   for (const ledger of out.values()) ledger.entries.sort((a, b) => String(b.at).localeCompare(String(a.at)))
   return out
+}
+
+/**
+ * Що беремо в постачальника: [{ productId, name, sku, unit, price, currency, at, times }] — останні ціна й дата приходу,
+ * скільки разів брали; свіжі першими.
+ */
+export function supplierProducts(networkId, supplier, docs, storeId = null) {
+  const out = new Map()
+  for (const doc of docs) {
+    if (doc.networkId !== networkId || doc.type !== 'receipt' || doc.status !== 'posted' || (storeId && doc.storeId !== storeId)) continue
+    if (doc.supplierId ? doc.supplierId !== supplier.id : nameKey(doc.supplier) !== nameKey(supplier.name)) continue
+    for (const l of doc.lines ?? []) {
+      const cur = out.get(l.productId)
+      const times = (cur?.times ?? 0) + 1
+      if (!cur || doc.postedAt > cur.at) out.set(l.productId, { productId: l.productId, name: l.name, sku: l.sku ?? '', unit: l.unit, price: l.price, currency: l.currency || 'UAH', at: doc.postedAt, times })
+      else cur.times = times
+    }
+  }
+  return [...out.values()].sort((a, b) => String(b.at).localeCompare(String(a.at)))
+}
+
+/**
+ * Закупівлі за період: { bought, paid } — Map(код → сума): на скільки прийняли товару й скільки за нього заплатили
+ * (одразу в приходах + оплати постачальникам за період).
+ */
+export function supplierTurnover(networkId, docs, money, range, storeId = null) {
+  const bought = new Map()
+  const paid = new Map()
+  const from = range.from.getTime()
+  const to = range.to.getTime()
+  for (const doc of docs) {
+    if (doc.networkId !== networkId || doc.type !== 'receipt' || doc.status !== 'posted' || doc.supplier === 'Початковий залишок' || (storeId && doc.storeId !== storeId)) continue
+    const t = new Date(doc.postedAt).getTime()
+    if (t < from || t >= to) continue
+    const debt = docDebt(doc)
+    for (const [code, v] of docSums(doc)) {
+      addTo(bought, code, v)
+      addTo(paid, code, v - (debt.get(code) ?? 0))
+    }
+  }
+  for (const m of money) {
+    if (m.networkId !== networkId || m.kind !== 'pay' || (storeId && (m.storeId || '') !== storeId)) continue
+    const [y, mo, d] = m.date.split('-').map(Number)
+    const t = new Date(y, mo - 1, d).getTime()
+    if (t >= from && t < to) addTo(paid, m.currency || 'UAH', m.amount)
+  }
+  return { bought, paid }
 }
 
 /** Оплата останнього приходу від цього постачальника — щоб не вибирати щоразу («Частково» — як «У борг»). */

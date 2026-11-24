@@ -292,7 +292,7 @@ export function StockPage({ kind = 'stores' }) {
         {/* документи — кнопками на виду (рішення власника 2026-11-17), а не меню; лише ті, що можна тут */}
         {(creatable.length > 0 || canTransfer || canRequest) && (
           // телефон: кнопки одним рядком, що гортається вбік, а не трьома рядками праворуч
-          <div className="ml-auto flex flex-wrap justify-end gap-3 max-sm:no-scrollbar max-sm:ml-0 max-sm:w-full max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto">
+          <div className="ml-auto flex flex-wrap justify-end gap-3 max-sm:no-scrollbar max-sm:ml-0 max-sm:w-full max-sm:-m-1 max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto max-sm:p-1">
             {creatable.filter((type) => type !== 'receipt').map((type) => {
               const Icon = DOC_ICONS[type]
               return (

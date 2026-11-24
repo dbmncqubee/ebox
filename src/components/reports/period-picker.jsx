@@ -253,7 +253,7 @@ export function PeriodStrip({ value, onChange, className }) {
           )}
           <div className="flex min-w-0 flex-1 items-center gap-2">
             {stepper && <span className="flex sm:hidden">{prev}</span>}
-            <div ref={stripRef} role="radiogroup" aria-label={`Період: ${range.label}`} className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto [mask-image:linear-gradient(to_right,transparent,black_1rem,black_calc(100%-1rem),transparent)] px-4">
+            <div ref={stripRef} role="radiogroup" aria-label={`Період: ${range.label}`} className="no-scrollbar -my-1 flex min-w-0 flex-1 gap-1 overflow-x-auto py-1 [mask-image:linear-gradient(to_right,transparent,black_1rem,black_calc(100%-1rem),transparent)] px-4">
               {items.map((item) => {
                 const on = sameDay(periodRange(kind, item.anchor).from, range.from)
                 return (

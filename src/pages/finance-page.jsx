@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useParams } from 'react-router-dom'
 import { CircleAlert, Plus, Repeat, Wallet } from 'lucide-react'
 
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
+import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
 import { EmptyTableRow } from '@/components/empty-state'
 import { FormField } from '@/components/form-field'
 import { SwitchRow } from '@/components/list-box'
@@ -26,16 +27,19 @@ import { useNetwork } from '@/hooks/use-networks'
 import { useRates } from '@/hooks/use-rates'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { useStockDocs } from '@/hooks/use-stock-docs'
+import { useSupplierMoney, useSuppliers } from '@/hooks/use-suppliers'
 import { BASE_CURRENCY, formatUah, resolveRate, toUah } from '@/lib/currencies'
 import { addExpense, canFinance, deleteExpense, EXPENSE_CATEGORIES, expensesIn, financeReport, updateExpense } from '@/lib/finance'
 import { placeName, soloOf } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
 import { fromInputDate, periodRange, toInputDate } from '@/lib/reports'
+import { suppliersPath } from '@/lib/routes'
 import { networkEvents, storeEvents } from '@/lib/shifts'
+import { sumByCurrency } from '@/lib/stock-doc-print'
+import { canSuppliers, supplierLedgers, supplierTurnover } from '@/lib/suppliers'
 import { cn } from '@/lib/utils'
 
-const ALL = '__all'
 const NETWORK = '__network' // витрата всієї мережі
 const money = (v) => (v < 0 ? `−${formatUah(-v)}` : formatUah(Math.abs(v)))
 const percent = new Intl.NumberFormat('uk-UA', { style: 'percent', maximumFractionDigits: 1 })
@@ -67,7 +71,9 @@ export function FinancePage() {
     const today = new Date()
     return { kind: 'month', anchor: today, custom: { from: toInputDate(new Date(today.getFullYear(), today.getMonth(), 1)), to: toInputDate(today) } }
   })
-  const [place, setPlace] = useState(ALL)
+  const suppliers = useSuppliers()
+  const supplierMoney = useSupplierMoney()
+  const [place, setPlace] = useState(ALL_PLACES)
   const [category, setCategory] = useState('')
   const [dialog, setDialog] = useState(null) // {} — нова; { expense } — змінити
 
@@ -78,7 +84,8 @@ export function FinancePage() {
   const { kind, anchor, custom } = period
   const range = useMemo(() => periodRange(kind, anchor, kind === 'custom' ? { from: fromInputDate(custom.from), to: fromInputDate(custom.to) } : null), [kind, anchor, custom])
 
-  const storeId = place === ALL ? null : place
+  const points = useMemo(() => (network ? ['stores', 'warehouses'].flatMap((kind) => network[kind].map((item) => ({ key: item.id, kind, item }))) : []), [network])
+  const storeId = points.some((p) => p.key === place) ? place : null
   const expenses = useMemo(() => allExpenses.filter((e) => e.networkId === networkId && (!storeId || e.storeId === storeId)), [allExpenses, networkId, storeId])
   const events = useMemo(() => (storeId ? storeEvents(storeId, openShifts, history) : networkEvents(networkId, openShifts, history)), [networkId, storeId, openShifts, history])
   const calc = useMemo(() => {
@@ -115,11 +122,21 @@ export function FinancePage() {
     return out.reverse()
   }, [calc, range])
   const rows = useMemo(() => expensesIn(expenses, range), [expenses, range])
+  // товар у постачальників: прийняли й заплатили за період, винні зараз (оплати бачить лише правило «Постачальники»)
+  const supply = useMemo(() => {
+    if (!network || !canSuppliers(network)) return null
+    const debt = new Map()
+    for (const ledger of supplierLedgers(networkId, suppliers, docs, supplierMoney, storeId).values()) {
+      for (const [code, v] of ledger.debt) if (v > 0) debt.set(code, (debt.get(code) ?? 0) + v)
+    }
+    return { ...supplierTurnover(networkId, docs, supplierMoney, range, storeId), debt }
+  }, [network, networkId, suppliers, docs, supplierMoney, storeId, range])
 
   if (!network || !canFinance(network)) return <Navigate to="/" replace />
   const solo = Boolean(soloOf(network))
-  const points = [...network.stores, ...network.warehouses]
-  const pointName = (id) => points.find((p) => p.id === id)?.name ?? (id ? '—' : 'Уся мережа')
+  const items = points.map((p) => p.item)
+  const pointName = (id) => items.find((p) => p.id === id)?.name ?? (id ? '—' : 'Уся мережа')
+  const sums = (map) => sumByCurrency([...map].map(([currency, amount]) => ({ currency, amount })), network.currencies ?? [])
   const categories = report.byCategory.map((c) => c.name)
   const picked = categories.includes(category) ? category : ''
   const shown = picked ? rows.filter((e) => e.category === picked) : rows
@@ -129,21 +146,7 @@ export function FinancePage() {
       <PageHeader title="Фінанси" description={placeName(network)} />
       <div className="flex flex-wrap items-center gap-3">
         <PeriodKinds value={period} onChange={setPeriod} className="flex-1" />
-        {!solo && (
-          <Select value={place} onValueChange={setPlace}>
-            <SelectTrigger className="w-48 max-sm:w-full" aria-label="Точка">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper">
-              <SelectItem value={ALL}>Уся мережа</SelectItem>
-              {points.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
+        {!solo && points.length > 1 && <PlaceSelect places={points} value={storeId ?? ALL_PLACES} onChange={setPlace} />}
         <Button type="button" aria-haspopup="dialog" className="max-sm:w-full" onClick={() => setDialog({})}>
           <Plus aria-hidden="true" />
           Додати витрату
@@ -206,6 +209,7 @@ export function FinancePage() {
             <dd className="font-semibold">{money(report.net)}</dd>
           </dl>
         </section>
+        <div className="flex min-w-0 flex-col gap-6">
         <section className="flex min-w-0 flex-col gap-2">
           <h2 className={PANEL_HEADING}>Витрати за категоріями</h2>
           {report.byCategory.length === 0 ? (
@@ -223,6 +227,26 @@ export function FinancePage() {
             </dl>
           )}
         </section>
+        {supply && (supply.bought.size > 0 || supply.paid.size > 0 || supply.debt.size > 0) && (
+          <section className="flex min-w-0 flex-col gap-2">
+            <h2 className={PANEL_HEADING}>Товар у постачальників</h2>
+            <dl className={cn(PANEL_DL, '[&>dd]:tabular-nums')}>
+              <dt>Прийняли за період</dt>
+              <dd>{sums(supply.bought)}</dd>
+              <dt>Заплатили за період</dt>
+              <dd>{sums(supply.paid)}</dd>
+              <dt>Винні зараз</dt>
+              <dd className={cn('font-medium', supply.debt.size > 0 && 'text-destructive')}>{sums(supply.debt)}</dd>
+            </dl>
+            <p className="text-xs text-muted-foreground">
+              На чистий прибуток не впливає: товар рахується, коли його продали.{' '}
+              <Link to={suppliersPath(network.id)} className="underline underline-offset-2 hover:text-foreground">
+                Постачальники
+              </Link>
+            </p>
+          </section>
+        )}
+        </div>
       </div>
 
       {months.length > 1 && (
@@ -326,7 +350,7 @@ export function FinancePage() {
         open={Boolean(dialog)}
         expense={dialog?.expense ?? null}
         network={network}
-        points={solo ? [] : points}
+        points={solo ? [] : items}
         defaultPlace={storeId ?? ''}
         known={allExpenses.filter((e) => e.networkId === networkId).map((e) => e.category)}
         onOpenChange={(open) => !open && setDialog(null)}

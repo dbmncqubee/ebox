@@ -8,6 +8,7 @@ import { EmptyTableRow } from '@/components/empty-state'
 import { FormField } from '@/components/form-field'
 import { IconBox, ListBox } from '@/components/list-box'
 import { ConfirmDialog } from '@/components/networks/cash-registers'
+import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
 import { PageHeader } from '@/components/page'
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { PANEL_DL, PANEL_HEADING, PANEL_STATS } from '@/components/panel-styles'
@@ -20,18 +21,21 @@ import { TABLE_FRAME } from '@/components/table-frame'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { useNetwork } from '@/hooks/use-networks'
 import { useStockDocs } from '@/hooks/use-stock-docs'
 import { useSupplierMoney, useSuppliers } from '@/hooks/use-suppliers'
-import { currencyChoices, currencySymbol, kindOf } from '@/lib/currencies'
-import { kindOfLocation, placeName } from '@/lib/networks'
+import { currencyChoices, currencySymbol, formatAmount, kindOf } from '@/lib/currencies'
+import { kindOfLocation, placeName, soloOf } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { toInputDate } from '@/lib/reports'
 import { locationStockPath } from '@/lib/routes'
 import { smartMatch } from '@/lib/smart-search'
 import { sumByCurrency } from '@/lib/stock-doc-print'
+import { orderStatus } from '@/lib/stock-docs'
 import {
   addSupplierMoney,
   canSuppliers,
@@ -41,15 +45,19 @@ import {
   namesWithoutCard,
   PAY_METHODS,
   supplierLedgers,
+  supplierProducts,
   updateSupplier,
 } from '@/lib/suppliers'
 import { cn } from '@/lib/utils'
 
 const ENTRIES_SHOWN = 30
+const PRODUCTS_SHOWN = 15
+const NO_PLACE = '__network' // оплата за всю мережу, не за точкою
 const FILTERS = [
   { value: 'all', label: 'Усі' },
   { value: 'debt', label: 'Винні ми' },
   { value: 'over', label: 'Переплата' },
+  { value: 'orders', label: 'Очікуємо товар' },
 ]
 const METHOD = Object.fromEntries(PAY_METHODS.map((m) => [m.value, m.label.toLocaleLowerCase('uk')]))
 
@@ -59,14 +67,25 @@ const sums = (map, currencies, sign = 0) =>
     [...map].filter(([, v]) => !sign || v * sign > 0).map(([currency, v]) => ({ amount: sign ? Math.abs(v) : v, currency })),
     currencies
   )
+/** Точка з найбільшим боргом постачальнику ('' — боргів за точками немає). */
+function placeOwing(supplier) {
+  let best = ''
+  let max = 0
+  for (const [id, debt] of supplier?.ledger.byPlace ?? []) {
+    const sum = Math.max(0, ...debt.values())
+    if (id && sum > max) [best, max] = [id, sum]
+  }
+  return best
+}
 const owes = (ledger) => [...ledger.debt.values()].some((v) => v > 0)
 const overpaid = (ledger) => [...ledger.debt.values()].some((v) => v < 0)
 
 /**
  * «Постачальники» мережі чи окремої точки (правило мережі «Постачальники: картки, борги й оплати»):
- * пошук → «Додати постачальника»; «пігулки» Усі · Винні ми · Переплата; над таблицею — скільки винні разом.
- * Таблиця: Постачальник · Телефон · Приходів · Куплено · Останній прихід · Борг. Рядок — права панель: борг і «Оплатити»,
- * дані, історія (приходи, оплати, борги).
+ * у мережі — «Уся мережа» чи точка випадним списком (борг, приходи, замовлення й оплати — окремо за кожною точкою, рішення
+ * власника 2026-11-24); пошук → «Додати постачальника»; «пігулки» Усі · Винні ми · Переплата · Очікуємо товар.
+ * Таблиця: Постачальник · Телефон · Приходів · Куплено · Останній прихід · Замовлено · Борг. Рядок — права панель: борг і
+ * «Оплатити», борг за точками, дані, що беремо (остання ціна), історія (приходи, замовлення, оплати, борги).
  * Борг — приходи «У борг» мінус оплати (lib/suppliers).
  */
 export function SuppliersPage() {
@@ -77,6 +96,7 @@ export function SuppliersPage() {
   const docs = useStockDocs()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
+  const [place, setPlace] = useState(ALL_PLACES)
   const [selectedId, setSelectedId] = useState(null)
   const [dialog, setDialog] = useState(null) // { kind: 'card', supplier? } | { kind: 'money', type, supplier }
 
@@ -85,13 +105,22 @@ export function SuppliersPage() {
   }, [network])
 
   const currencies = network?.currencies ?? []
+  const solo = Boolean(network && soloOf(network))
+  const points = useMemo(
+    () => (network && !solo ? ['stores', 'warehouses'].flatMap((kind) => network[kind].map((item) => ({ key: item.id, kind, item }))) : []),
+    [network, solo]
+  )
+  // точку прибрали — знову вся мережа
+  const storeId = points.some((p) => p.key === place) ? place : null
   const list = useMemo(() => {
-    const ledgers = supplierLedgers(networkId, suppliers, docs, money)
+    const ledgers = supplierLedgers(networkId, suppliers, docs, money, storeId)
     return suppliers
       .filter((s) => s.networkId === networkId)
       .map((s) => ({ ...s, ledger: ledgers.get(s.id) }))
       .sort((a, b) => Number(owes(b.ledger)) - Number(owes(a.ledger)) || String(b.ledger.last ?? '').localeCompare(String(a.ledger.last ?? '')) || a.name.localeCompare(b.name, 'uk'))
-  }, [networkId, suppliers, docs, money])
+  }, [networkId, suppliers, docs, money, storeId])
+  // у точці — лише ті, з ким вона працювала (пошук — по всіх)
+  const worked = (s) => !storeId || s.ledger.entries.length > 0
   const total = useMemo(() => {
     const map = new Map()
     for (const s of list) for (const [code, v] of s.ledger.debt) if (v > 0) map.set(code, (map.get(code) ?? 0) + v)
@@ -103,6 +132,8 @@ export function SuppliersPage() {
   const shown = list.filter((s) => {
     if (filter === 'debt' && !owes(s.ledger)) return false
     if (filter === 'over' && !overpaid(s.ledger)) return false
+    if (filter === 'orders' && !s.ledger.orders) return false
+    if (!needle && !worked(s)) return false
     return !needle || smartMatch(needle, [s.name, s.phone, s.contact, s.taxId, s.note])
   })
   const frameRef = useRef(null)
@@ -157,12 +188,13 @@ export function SuppliersPage() {
             )
           }
         >
-          {selected && <SupplierDetails supplier={selected} network={network} currencies={currencies} />}
+          {selected && <SupplierDetails supplier={selected} network={network} currencies={currencies} points={points} storeId={storeId} docs={docs} onPlace={setPlace} />}
         </SidePanel>
       }
     >
       <PageHeader title="Постачальники" description={placeName(network)} />
       <div className="flex flex-wrap items-center gap-3">
+        {points.length > 1 && <PlaceSelect places={points} value={storeId ?? ALL_PLACES} onChange={setPlace} />}
         <SearchField value={query} onChange={setQuery} placeholder="Назва, телефон або ЄДРПОУ" label="Пошук постачальника" className="flex min-w-64 flex-1 items-center gap-2" />
         <div className="flex flex-wrap items-center gap-3">
           {fromDocs.length > 0 && (
@@ -187,7 +219,7 @@ export function SuppliersPage() {
         </PillRow>
         {total.size > 0 && (
           <span className="flex items-baseline gap-2 text-sm text-muted-foreground">
-            Винні разом
+            {storeId ? 'Винна ця точка' : 'Винні разом'}
             <span className="text-lg font-semibold text-foreground tabular-nums">{sums(total, currencies)}</span>
           </span>
         )}
@@ -201,13 +233,14 @@ export function SuppliersPage() {
               <TableHead className="@max-[40rem]:hidden">Телефон</TableHead>
               <TableHead className="text-right @max-[48rem]:hidden">Приходів</TableHead>
               <TableHead className="text-right @max-[34rem]:hidden">Куплено</TableHead>
-              <TableHead className="@max-[56rem]:hidden">Останній прихід</TableHead>
+              <TableHead className="@max-[58rem]:hidden">Останній прихід</TableHead>
+              <TableHead className="text-right @max-[52rem]:hidden">Замовлено</TableHead>
               <TableHead className="text-right">Борг</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {shown.length === 0 ? (
-              <EmptyTableRow colSpan={6} icon={Truck} title={list.length === 0 ? 'Постачальників поки немає' : 'Нічого не знайдено'} />
+              <EmptyTableRow colSpan={7} icon={Truck} title={list.length === 0 ? 'Постачальників поки немає' : needle || filter !== 'all' ? 'Нічого не знайдено' : 'Ця точка ще нічого не купувала'} />
             ) : (
               shown.map((s) => (
                 <TableRow
@@ -229,7 +262,8 @@ export function SuppliersPage() {
                   <TableCell className="tabular-nums @max-[40rem]:hidden">{s.phone || '—'}</TableCell>
                   <TableCell className="text-right tabular-nums @max-[48rem]:hidden">{s.ledger.receipts || '—'}</TableCell>
                   <TableCell className="text-right tabular-nums @max-[34rem]:hidden">{s.ledger.bought.size ? sums(s.ledger.bought, currencies) : '—'}</TableCell>
-                  <TableCell className="tabular-nums @max-[56rem]:hidden">{s.ledger.last ? dateFormat.format(new Date(s.ledger.last)) : '—'}</TableCell>
+                  <TableCell className="tabular-nums @max-[58rem]:hidden">{s.ledger.last ? dateFormat.format(new Date(s.ledger.last)) : '—'}</TableCell>
+                  <TableCell className="text-right tabular-nums @max-[52rem]:hidden">{s.ledger.orders ? sums(s.ledger.expected, currencies) : '—'}</TableCell>
                   <TableCell className="text-right font-medium tabular-nums">
                     {owes(s.ledger) ? <span className="text-destructive">{sums(s.ledger.debt, currencies, 1)}</span> : overpaid(s.ledger) ? <span className="text-muted-foreground">переплата {sums(s.ledger.debt, currencies, -1)}</span> : '—'}
                   </TableCell>
@@ -252,15 +286,20 @@ export function SuppliersPage() {
         type={dialog?.type ?? 'pay'}
         supplier={dialog?.supplier ?? null}
         network={network}
+        points={points}
+        defaultPlace={storeId}
         onOpenChange={(open) => !open && setDialog(null)}
       />
     </StoreLayout>
   )
 }
 
-/** Права панель: борг → дані → історія (приходи, оплати, борги). */
-function SupplierDetails({ supplier, network, currencies }) {
+/** Права панель: борг → за точками → дані → що беремо → історія (приходи, замовлення, оплати, борги). */
+function SupplierDetails({ supplier, network, currencies, points, storeId, docs, onPlace }) {
   const { ledger } = supplier
+  const products = useMemo(() => supplierProducts(network.id, supplier, docs, storeId), [network.id, supplier, docs, storeId])
+  // борг кожної точки (лише «Уся мережа»); '' — оплати й борги без точки
+  const byPlace = storeId ? [] : [...points.map((p) => [p.key, p.item.name]), ['', 'Без точки']].filter(([id]) => ledger.byPlace.get(id)?.size)
   const navigate = useNavigate()
   const [removing, setRemoving] = useState(null)
   const place = (id) => [...network.stores, ...network.warehouses].find((x) => x.id === id)?.name ?? ''
@@ -289,6 +328,8 @@ function SupplierDetails({ supplier, network, currencies }) {
           ['ЄДРПОУ / РНОКПП', supplier.taxId],
           ['Примітка', supplier.note],
           ['Приходів', ledger.receipts || ''],
+          ['Очікуємо товару', ledger.orders ? sums(ledger.expected, currencies) : ''],
+          ['Оплачено без точки', ledger.loose.size ? `${sums(new Map([...ledger.loose].map(([c, v]) => [c, -v])), currencies)} (тут не враховано)` : ''],
         ]
           .filter(([, v]) => v)
           .map(([term, value]) => (
@@ -298,24 +339,69 @@ function SupplierDetails({ supplier, network, currencies }) {
             </Fragment>
           ))}
       </dl>
+      {byPlace.length > 0 && points.length > 1 && (
+        <section className="flex flex-col gap-3">
+          <h3 className={PANEL_HEADING}>Борг за точками</h3>
+          <ListBox as="ul">
+            {byPlace.map(([id, name]) => {
+              const debt = ledger.byPlace.get(id)
+              const owed = [...debt.values()].some((v) => v > 0)
+              return (
+                <li key={id || NO_PLACE}>
+                  <button
+                    type="button"
+                    disabled={!id}
+                    className="flex min-h-10 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm outline-none enabled:hover:bg-gs-a100 focus-visible:bg-gs-a100"
+                    onClick={() => onPlace(id)}
+                  >
+                    <span className="min-w-0 truncate">{name}</span>
+                    <span className={cn('shrink-0 font-medium tabular-nums', owed && 'text-destructive')}>{owed ? sums(debt, currencies, 1) : `−${sums(debt, currencies, -1)}`}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ListBox>
+        </section>
+      )}
+      {products.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h3 className={PANEL_HEADING}>Що беремо · {products.length}</h3>
+          <ListBox as="ul">
+            {products.slice(0, PRODUCTS_SHOWN).map((p) => (
+              <li key={p.productId} className="flex min-h-11 items-center justify-between gap-3 px-3 py-2">
+                <span className="flex min-w-0 flex-col gap-1">
+                  <span className="truncate text-sm">{p.name}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {[p.sku, dateFormat.format(new Date(p.at)), p.times > 1 ? `разів: ${p.times}` : ''].filter(Boolean).join(' · ')}
+                  </span>
+                </span>
+                <span className="shrink-0 text-sm font-medium tabular-nums">{p.price != null ? formatAmount(p.price, p.currency, kindOf(currencies, p.currency)) : '—'}</span>
+              </li>
+            ))}
+          </ListBox>
+        </section>
+      )}
       {ledger.entries.length > 0 && (
         <section className="flex flex-col gap-3">
           <h3 className={PANEL_HEADING}>Історія</h3>
           <ListBox as="ul">
             {ledger.entries.slice(0, ENTRIES_SHOWN).map((e) => {
-              const receipt = e.type === 'receipt'
-              const title = receipt ? `Прихід ${e.doc.number ?? ''}` : e.type === 'pay' ? 'Оплата' : 'Борг без приходу'
-              const note = receipt
+              const order = e.type === 'order'
+              const receipt = e.type === 'receipt' || order
+              const title = order ? `Замовлення ${e.doc.number ?? ''}` : receipt ? `Прихід ${e.doc.number ?? ''}` : e.type === 'pay' ? 'Оплата' : 'Борг без приходу'
+              const note = order
+                ? [place(e.doc.storeId), orderStatus(e.doc)]
+                : receipt
                 ? [place(e.doc.storeId), e.debt.size ? `у борг ${sums(e.debt, currencies)}` : 'оплачено']
-                : [METHOD[e.type === 'pay' ? e.money.method : ''], e.money.note, e.money.authorName]
+                : [place(e.money.storeId), METHOD[e.type === 'pay' ? e.money.method : ''], e.money.note, e.money.authorName]
               const body = (
                 <>
-                  <IconBox icon={receipt ? PackagePlus : e.type === 'pay' ? Wallet : HandCoins} tone={e.type === 'pay' ? 'success' : 'default'} />
+                  <IconBox icon={order ? Truck : receipt ? PackagePlus : e.type === 'pay' ? Wallet : HandCoins} tone={e.type === 'pay' ? 'success' : order && e.doc.status === 'ordered' ? 'warning' : 'default'} />
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="truncate text-sm">{title}</span>
                     <span className="text-xs text-muted-foreground tabular-nums">{[dateFormat.format(new Date(e.at)), ...note].filter(Boolean).join(' · ')}</span>
                   </span>
-                  <span className={cn('shrink-0 text-sm font-medium tabular-nums', e.type === 'pay' && 'text-emerald-600 dark:text-emerald-400')}>
+                  <span className={cn('shrink-0 text-sm font-medium tabular-nums', e.type === 'pay' && 'text-emerald-600 dark:text-emerald-400', order && 'font-normal text-muted-foreground')}>
                     {e.type === 'pay' ? '−' : ''}
                     {sums(e.sums, currencies)}
                   </span>
@@ -419,20 +505,26 @@ function SupplierDialog({ open, supplier, network, onOpenChange, onSaved }) {
   )
 }
 
-/** Вікно «Оплата постачальнику» / «Борг без приходу»: сума з валютою → дата → чим → примітка. */
-function MoneyDialog({ open, type, supplier, network, onOpenChange }) {
+/** Вікно «Оплата постачальнику» / «Борг без приходу»: точка (у мережі) → сума з валютою → дата → чим → примітка. */
+function MoneyDialog({ open, type, supplier, network, points, defaultPlace, onOpenChange }) {
   const id = useId()
   const pay = type === 'pay'
   const currencies = network.currencies ?? []
   const [form, setForm] = useState({})
   const [errors, setErrors] = useState({})
+  // скільки винна вибрана точка (без точки — уся мережа): сума й валюта для поля
+  const owedAt = (storeId) => {
+    const debt = storeId && supplier ? supplier.ledger.byPlace.get(storeId) : supplier?.ledger.debt
+    const owed = [...(debt ?? [])].find(([, v]) => v > 0)
+    return { amount: pay && owed ? String(owed[1]).replace('.', ',') : '', currency: owed?.[0] ?? 'UAH' }
+  }
   const [wasOpen, setWasOpen] = useState(false)
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      // оплата — одразу весь борг у його валюті (можна змінити)
-      const owed = supplier ? [...supplier.ledger.debt].find(([, v]) => v > 0) : null
-      setForm({ amount: pay && owed ? String(owed[1]).replace('.', ',') : '', currency: owed?.[0] ?? 'UAH', date: toInputDate(new Date()), method: 'cash', note: '' })
+      // оплата — одразу весь борг у його валюті (можна змінити); у мережі — точки з найбільшим боргом
+      const storeId = defaultPlace ?? (pay && points.length > 1 ? placeOwing(supplier) : '')
+      setForm({ ...owedAt(storeId), storeId, date: toInputDate(new Date()), method: 'cash', note: '' })
       setErrors({})
     }
   }
@@ -456,6 +548,30 @@ function MoneyDialog({ open, type, supplier, network, onOpenChange }) {
           <DialogDescription className="sr-only">{pay ? 'Сума, дата і спосіб оплати' : 'Борг, якого немає в приходах'}</DialogDescription>
         </DialogHeader>
         <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-3">
+          {points.length > 1 && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`${id}-place`}>За яку точку</Label>
+              <Select
+                value={form.storeId || NO_PLACE}
+                onValueChange={(value) => {
+                  const storeId = value === NO_PLACE ? '' : value
+                  setForm((f) => ({ ...f, storeId, ...(pay ? owedAt(storeId) : {}) }))
+                }}
+              >
+                <SelectTrigger id={`${id}-place`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  {points.map((p) => (
+                    <SelectItem key={p.key} value={p.key}>
+                      {p.item.name}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={NO_PLACE}>Уся мережа (без точки)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <FormField id={`${id}-amount`} label="Сума" error={errors.amount}>
             {(p) => (
               <AddonField>

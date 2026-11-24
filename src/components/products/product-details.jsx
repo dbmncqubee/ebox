@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Store, Warehouse } from 'lucide-react'
 
 import { ProductPhoto } from '@/components/product-photo'
+import { ProductSupply } from '@/components/products/product-supply'
 import { ProductPhotosDialog } from '@/components/products/product-photos-dialog'
 import { dateFormat, timeFormat } from '@/components/store/receipt-details'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
@@ -15,7 +16,7 @@ import { canSeeStockAt, kindOfLocation, linkedLocations } from '@/lib/networks'
 import { roundingOf, roundPrice } from '@/lib/rounding'
 import { isVatPayerNetwork } from '@/lib/prro'
 import { VAT_RATES, vatKey } from '@/lib/vat'
-import { cn } from '@/lib/utils'
+import { cn, round3 } from '@/lib/utils'
 import { effectiveRule, groupPath, groupsOf } from '@/lib/discounts'
 import { ListBox } from '@/components/list-box'
 import { PANEL_DL, PANEL_HEADING, PANEL_STATS } from '@/components/panel-styles'
@@ -54,7 +55,8 @@ function Price({ value, code, currencies, rates, big, huge = false, rounding = n
  * блоку немає зовсім) → ціна продажу і кількість «Тут» → закупівля, артикул, код, одиниця → залишки
  * в усіх магазинах і складах мережі, які бачить користувач. Блоки через 24px (gap-4).
  */
-export function ProductDetails({ network, store, product, showPurchase = true }) {
+/* places — «Уся мережа» на сторінці «Товари»: «Усього» замість «Тут», без мінімуму й руху (вони — окремої точки). */
+export function ProductDetails({ network, store, places = null, product, showPurchase = true }) {
   const rates = useRates()
   const currencies = network.currencies ?? []
   const photos = product.photos ?? []
@@ -63,6 +65,8 @@ export function ProductDetails({ network, store, product, showPurchase = true })
   const [viewing, setViewing] = useState(false)
   const current = photos[shownIndex] ? shownIndex : main
   const unit = (UNITS[product.unit] ?? UNITS.pcs).short ?? ''
+  const here = places ? round3(places.reduce((acc, x) => acc + stockAt(product, x.item.id), 0)) : stockAt(product, store.id)
+  const supplyOf = useMemo(() => [product], [product])
   // стрілки ← / → — попереднє / наступне фото цього товару, поки панель відкрита (рішення власника 2026-11-21);
   // у полях, меню й відкритих вікнах стрілки працюють як завжди; закрита панель (inert) не слухає
   const photosRef = useRef(null)
@@ -143,9 +147,9 @@ export function ProductDetails({ network, store, product, showPurchase = true })
           <Price value={product.salePrice} code={product.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} huge />
         </div>
         <div className="flex min-w-0 flex-col items-end gap-1.5 text-right">
-          <span className="text-[13px] text-muted-foreground">Тут</span>
+          <span className="text-[13px] text-muted-foreground">{places ? 'Усього' : 'Тут'}</span>
           <span className="text-lg leading-tight font-semibold tabular-nums">
-            {amount.format(stockAt(product, store.id))} {unit}
+            {amount.format(here)} {unit}
           </span>
         </div>
       </div>
@@ -193,7 +197,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
             </dd>
           </>
         )}
-        {minStockAt(product, store.id) > 0 && (
+        {!places && minStockAt(product, store.id) > 0 && (
           <>
             <dt className="text-muted-foreground">Мін. залишок</dt>
             <dd>
@@ -209,14 +213,14 @@ export function ProductDetails({ network, store, product, showPurchase = true })
         <ListBox as="ul">
           {locations.map((location) => {
             const Icon = location.kind === 'stores' ? Store : Warehouse
-            const here = location.id === store.id
+            const here = !places && location.id === store.id
             return (
               <li key={location.id} className="flex min-h-11 items-center gap-2 px-3 py-2.5">
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate text-sm">
                   {location.name}
                   {here && <span className="text-muted-foreground"> · тут</span>}
-                  {!here && linked.has(location.id) && (
+                  {!places && !here && linked.has(location.id) && (
                     <span className="text-muted-foreground">{hereKind === 'stores' ? ' · склад магазину' : ' · постачаємо'}</span>
                   )}
                 </span>
@@ -229,7 +233,9 @@ export function ProductDetails({ network, store, product, showPurchase = true })
         </ListBox>
       </section>
 
-      <ProductMovements store={store} product={product} />
+      <ProductSupply network={network} products={supplyOf} showPurchase={showPurchase} />
+
+      {!places && <ProductMovements store={store} product={product} />}
 
       <ProductPhotosDialog product={viewing ? { ...product, mainPhoto: current } : undefined} open={viewing} onOpenChange={setViewing} />
     </>
@@ -241,7 +247,7 @@ export function ProductDetails({ network, store, product, showPurchase = true })
  * (колір) → ціна (діапазон) і «Тут» (разом) → залишки тут за варіантами: сіткою «колір × розмір» при двох характеристиках,
  * інакше списком (жовте — менше мінімуму, заштриховане — такого варіанту немає) → дані → залишки в мережі (разом).
  */
-export function VariantGroupDetails({ network, store, group, showPurchase = true }) {
+export function VariantGroupDetails({ network, store, places = null, group, showPurchase = true }) {
   const rates = useRates()
   const currencies = network.currencies ?? []
   const first = group.variants[0]
@@ -286,13 +292,14 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
   const prices = range(group.variants.map(uah))
   const purchases = range(group.variants.map((p) => (p.purchaseCurrency && p.purchaseCurrency !== BASE_CURRENCY ? toUah(p.purchasePrice, resolveRate(currencies, p.purchaseCurrency, rates)) : Number(p.purchasePrice) || 0)))
   const rangeText = (r) => (!r ? '—' : r.min === r.max ? formatUah(r.min) : `${formatUah(r.min).replace(/\s?₴$/, '')}–${formatUah(r.max)}`)
-  const here = groupStockAt(group, store.id)
+  const stockOf = (p) => (places ? round3(places.reduce((acc, x) => acc + stockAt(p, x.item.id), 0)) : stockAt(p, store.id))
+  const here = round3(group.variants.reduce((acc, p) => acc + stockOf(p), 0))
   const grid = variantGrid(group)
   const cellTone = (p) => {
     if (!p) return 'na'
-    const n = stockAt(p, store.id)
-    const min = minStockAt(p, store.id)
-    if (min > 0 && n < min) return 'low'
+    const n = stockOf(p)
+    const low = (id) => minStockAt(p, id) > 0 && stockAt(p, id) < minStockAt(p, id)
+    if (places ? places.some((x) => low(x.item.id)) : low(store.id)) return 'low'
     return n === 0 ? 'zero' : 'ok'
   }
   const toneClass = {
@@ -354,7 +361,7 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
           <span className={cn('leading-none font-semibold tracking-tight tabular-nums', prices && prices.min !== prices.max ? 'text-xl' : 'text-2xl')}>{rangeText(prices)}</span>
         </div>
         <div className="flex min-w-0 flex-col items-end gap-1.5 text-right">
-          <span className="text-[13px] text-muted-foreground">Тут</span>
+          <span className="text-[13px] text-muted-foreground">{places ? 'Усього' : 'Тут'}</span>
           <span className="text-lg leading-tight font-semibold tabular-nums">
             {amount.format(here)} {unit}
           </span>
@@ -362,7 +369,7 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
       </div>
 
       <section className="flex flex-col gap-3">
-        <h3 className={PANEL_HEADING}>Залишки тут за варіантами</h3>
+        <h3 className={PANEL_HEADING}>{places ? 'Залишки в мережі за варіантами' : 'Залишки тут за варіантами'}</h3>
         {grid ? (
           <div className="overflow-x-auto">
             <table className="border-separate border-spacing-1 text-sm">
@@ -389,9 +396,9 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
                         <td key={c}>
                           <span
                             className={cn('flex h-8 min-w-10 items-center justify-center rounded-md px-1.5 tabular-nums', toneClass[tone])}
-                            aria-label={p ? `${r} ${c}: ${amount.format(stockAt(p, store.id))} ${unit}` : `${r} ${c}: такого варіанту немає`}
+                            aria-label={p ? `${r} ${c}: ${amount.format(stockOf(p))} ${unit}` : `${r} ${c}: такого варіанту немає`}
                           >
-                            {p ? amount.format(stockAt(p, store.id)) : ''}
+                            {p ? amount.format(stockOf(p)) : ''}
                           </span>
                         </td>
                       )
@@ -409,14 +416,14 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
                 <li key={p.id} className="flex min-h-10 items-center justify-between gap-2 px-3 py-2">
                   <span className="min-w-0 truncate text-sm">{optionLabel(p)}</span>
                   <span className={cn('shrink-0 text-sm tabular-nums', tone === 'low' && 'font-semibold text-amber-600 dark:text-amber-400', tone === 'zero' && 'text-muted-foreground', tone === 'ok' && 'font-medium')}>
-                    {amount.format(stockAt(p, store.id))} {unit}
+                    {amount.format(stockOf(p))} {unit}
                   </span>
                 </li>
               )
             })}
           </ListBox>
         )}
-        <p className="text-xs text-muted-foreground">Жовте — менше мінімального залишку{grid ? ' · заштриховане — такого варіанту немає' : ''}</p>
+        <p className="text-xs text-muted-foreground">Жовте — менше мінімального залишку{places ? ' хоч в одній точці' : ''}{grid ? ' · заштриховане — такого варіанту немає' : ''}</p>
       </section>
 
       <dl className={PANEL_DL}>
@@ -453,7 +460,7 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
                   <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate text-sm">
                     {location.name}
-                    {location.id === store.id && <span className="text-muted-foreground"> · тут</span>}
+                    {!places && location.id === store.id && <span className="text-muted-foreground"> · тут</span>}
                   </span>
                   <span className="shrink-0 text-sm font-medium tabular-nums">
                     {amount.format(groupStockAt(group, location.id))} {unit}
@@ -464,6 +471,8 @@ export function VariantGroupDetails({ network, store, group, showPurchase = true
           </ListBox>
         </section>
       )}
+
+      <ProductSupply network={network} products={group.variants} showPurchase={showPurchase} />
 
       <ProductPhotosDialog product={viewing && current ? { ...current.product, name: `${group.base} — ${current.value}` } : undefined} open={viewing} onOpenChange={setViewing} />
     </>

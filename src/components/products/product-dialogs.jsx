@@ -46,7 +46,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { newId } from '@/lib/utils'
 import { EMPTY_PRODUCT, formToRule, makeProductSchema, productToForm } from '@/lib/product-schema'
 import { groupsOf, groupTree, inheritedText } from '@/lib/discounts'
-import { can } from '@/lib/networks'
+import { can, soloOf } from '@/lib/networks'
 import { isVatPayerNetwork } from '@/lib/prro'
 import { VAT_ORDER, VAT_RATES } from '@/lib/vat'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -800,7 +800,7 @@ export function ProductDialog({
               currencies={currencies}
               quantityLocked={!isNew && !canCorrect}
               showPurchase={showPurchase}
-              quantityLabel={toDocument ? 'Кількість у приході' : undefined}
+              quantityLabel={toDocument ? 'Кількість у приході' : soloOf(network) ? undefined : `Кількість · ${store.name}`}
               vatPayer={isVatPayerNetwork(network)}
             />
           )}
