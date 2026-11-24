@@ -17,6 +17,7 @@
 import { ApiError, apiFetch, apiUrl } from '@/lib/api'
 import { dropAccount, getAccountToken, getAuthSnapshot, rememberUsers, subscribe as subscribeAuth } from '@/lib/auth'
 import { round3 } from '@/lib/utils'
+import { terminalHostId } from '@/lib/terminal'
 import { cachePhotos, loadPendingPhotos, setPhotoToken, uploadPendingPhotos } from '@/lib/photos'
 
 const COLLECTIONS = [
@@ -662,7 +663,9 @@ function connectEvents({ force = false } = {}) {
   apiFetch('/api/sync/events-ticket', { token, method: 'POST', body: {} }).then(
     ({ ticket }) => {
       if (gen !== eventsGen) return
-      const source = new EventSource(apiUrl(`/api/sync/events?ticket=${encodeURIComponent(ticket)}`))
+      // програма для Windows каже, що вміє з’єднатися з терміналом (оплата з телефона, lib/terminal-host.js)
+      const host = terminalHostId()
+      const source = new EventSource(apiUrl(`/api/sync/events?ticket=${encodeURIComponent(ticket)}${host ? `&host=${encodeURIComponent(host)}` : ''}`))
       events = source
       lastEventAt = Date.now()
       const alive = () => {
@@ -675,6 +678,14 @@ function connectEvents({ force = false } = {}) {
       })
       source.addEventListener('hello', alive)
       source.addEventListener('ping', alive)
+      source.addEventListener('terminal', (event) => {
+        alive()
+        try {
+          window.dispatchEvent(new CustomEvent('ebox-terminal', { detail: JSON.parse(event.data) }))
+        } catch {
+          // зіпсоване повідомлення — пропускаємо
+        }
+      })
       source.addEventListener('changed', () => {
         alive()
         scheduleSync(150)

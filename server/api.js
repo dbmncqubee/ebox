@@ -17,10 +17,13 @@ import { filedDeclarations, filingCheck, payerCard, submitReport } from './tax.j
 import { prroIncome } from './prro-income.js'
 import { listJournal, unreadJournal } from './journal.js'
 import { publicReceiptById } from './ereceipt.js'
+import * as terminals from './terminals.js'
 import { fetchPhoto, readRaw, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
 import * as shop from './shop.js'
 
 const MAX_BODY = 30 * 1024 * 1024 // старі фото товарів у записах (data-URL), поки пристрої не перевели їх у файли
+// комп’ютер каси — лише посередник між телефоном і терміналом: працює й тоді, коли на ньому профіль «лише перегляд»
+const TERMINAL_HOST = new Set(['POST /api/terminal/found', 'POST /api/terminal/take', 'POST /api/terminal/stage', 'POST /api/terminal/result'])
 const SMALL_BODY = 256 * 1024 // запити без входу: реєстрація, вхід, запрошення, звіти про помилки
 
 const CORS = {
@@ -129,7 +132,7 @@ export async function handleApi(req, res, url) {
     if (who.readOnly) {
       res.setHeader('X-EBox-Readonly', encodeURIComponent(who.readOnly.message))
       // лише перегляд, але вийти й попросити власника дозволу — можна
-      if (req.method !== 'GET' && route !== 'POST /api/auth/logout' && route !== 'POST /api/staff/request') throw who.readOnly
+      if (req.method !== 'GET' && route !== 'POST /api/auth/logout' && route !== 'POST /api/staff/request' && !TERMINAL_HOST.has(route)) throw who.readOnly
     }
     // одноразовий квиток для «живого» каналу (токен — лише в заголовку)
     if (route === 'POST /api/sync/events-ticket') return send(res, 200, auth.issueEventsTicket(req)), true
@@ -170,6 +173,16 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/shop/keys') return send(res, 200, await shop.createKey(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/shop/keys/revoke') return send(res, 200, await shop.revokeKey(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/shop/keys/rights') return send(res, 200, await shop.setKeyRights(who, await readBody(req, SMALL_BODY))), true
+    // оплата з телефона на термінал каси (server/terminals.js)
+    if (route === 'POST /api/terminal/find') return send(res, 200, await terminals.find(req, who, await readBody(req, SMALL_BODY))), true
+    if (route === 'GET /api/terminal/find') return send(res, 200, await terminals.findResult(who, url)), true
+    if (route === 'POST /api/terminal/pay') return send(res, 200, await terminals.pay(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'GET /api/terminal/job') return send(res, 200, await terminals.job(who, url)), true
+    if (route === 'POST /api/terminal/cancel') return send(res, 200, await terminals.cancel(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'POST /api/terminal/found') return send(res, 200, await terminals.found(req, who, await readBody(req, SMALL_BODY))), true
+    if (route === 'POST /api/terminal/take') return send(res, 200, await terminals.take(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'POST /api/terminal/stage') return send(res, 200, await terminals.stage(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'POST /api/terminal/result') return send(res, 200, await terminals.result(who, await readBody(req, SMALL_BODY))), true
     if (route === 'GET /api/sync') return send(res, 200, await sync.pull(who, url)), true
     if (route === 'POST /api/sync/push') return send(res, 200, await sync.push(who, await readBody(req))), true
     // ключ КЕП акаунта (зашифрований на сервері; файл і пароль — лише власнику)

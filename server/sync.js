@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 
 import { ApiError, toPublic } from './auth.js'
+import { clientIp } from './login-guard.js'
 import { nextSeq, pool, ssl } from './db.js'
 import { createJournal } from './journal.js'
 import { droppedPhotos, markUnused, markUsed, photoIds } from './photos.js'
@@ -332,7 +333,7 @@ export async function readRecords(collection, where = {}) {
 
 /* ---------- «живий» канал ---------- */
 
-const listeners = new Set() // { userId, scopes: Set, send }
+const listeners = new Set() // { userId, scopes: Set, send, hostId? } — hostId: комп’ютер із програмою, що вміє з’єднатися з терміналом
 let listening = null
 // ця копія сервера: свої зміни вона розсилає сама, а з LISTEN бере лише чужі (інших копій)
 const INSTANCE = randomUUID()
@@ -350,6 +351,23 @@ async function notifyListeners(changed) {
     }
     if (changed.some((s) => l.scopes.has(s))) l.send('changed', {})
   }
+}
+
+/** Комп’ютери з терміналами (програма для Windows), яким видно область: [{ hostId }] — кожен один раз (server/terminals.js). */
+export function hostsOf(scope) {
+  const out = new Map()
+  for (const l of listeners) if (l.hostId && l.scopes.has(scope)) out.set(l.hostId, { hostId: l.hostId, userId: l.userId, ip: l.ip })
+  return [...out.values()]
+}
+/** Подія terminal комп’ютеру каси; true — він на зв’язку. */
+export function sendToHost(hostId, data) {
+  let sent = false
+  for (const l of listeners) {
+    if (l.hostId !== hostId) continue
+    l.send('terminal', data)
+    sent = true
+  }
+  return sent
 }
 
 async function startListening() {
@@ -400,7 +418,8 @@ export async function events(req, res, { user }) {
     'Access-Control-Allow-Origin': '*',
   })
   const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
-  const entry = { userId: user.id, scopes, send }
+  const hostId = String(new URL(req.url, 'http://x').searchParams.get('host') ?? '')
+  const entry = { userId: user.id, scopes, send, ...(/^[\w-]{16,64}$/.test(hostId) ? { hostId, ip: clientIp(req) } : {}) }
   listeners.add(entry)
   res.write('retry: 5000\n\n')
   send('hello', {})

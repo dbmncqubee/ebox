@@ -7,9 +7,9 @@
  *     usb     — через драйвер банку genericDriverJsonUSB на комп’ютері, до якого під’єднано термінал
  *               (WebSocket localhost:3000; COM-порт драйвер знаходить сам). Інший комп’ютер — «не відповідає».
  *
- * Термінал — ЛИШЕ в програмі EBox для Windows (рішення власника): з’єднання відкриває вона (window.ebox.terminal,
- * electron/terminal.cjs). У браузері терміналу немає зовсім — ні в налаштуваннях каси, ні під час оплати
- * (оплата карткою там — як без термінала).
+ * З’єднання з терміналом — ЛИШЕ в програмі EBox для Windows (window.ebox.terminal, electron/terminal.cjs). Телефон і
+ * браузер самі з’єднатися не можуть: оплату з них проводить комп’ютер із програмою в тій самій мережі (рішення власника
+ * 2026-11-24; lib/terminal-remote.js, lib/terminal-host.js, server/terminals.js). Налаштування термінала — лише в програмі.
  *
  * Протокол — JSON ПриватБанку: { method, step: 0, params } → відповідь з тим самим method, { params, error,
  * errorDescription }. Повний опис банк видає інтеграторам (SFTP); назви полів узято з відкритих інтеграцій
@@ -25,12 +25,13 @@ const WAIT_MS = { ping: 8000, purchase: 180000, refund: 180000 }
 
 /** Помилка операції: code 'unavailable' (немає зв’язку) | 'declined' (банк / термінал відмовив). */
 export class TerminalError extends Error {
-  constructor(message, { code = 'unavailable', midway = false } = {}) {
+  constructor(message, { code = 'unavailable', midway = false, busy = false } = {}) {
     super(message)
     this.name = 'TerminalError'
     this.code = code
     // зв’язок обірвався ПІСЛЯ того, як суму передано на термінал: оплата могла пройти
     this.midway = midway
+    this.busy = busy // термінал зайнятий іншою операцією
   }
 }
 
@@ -46,7 +47,23 @@ export function terminalLabel(terminal) {
 /** Програма EBox для Windows — термінал є лише в ній (у браузері налаштувань і оплати через термінал немає). */
 export const terminalsHere = () => typeof window !== 'undefined' && Boolean(window.ebox?.desktop)
 
-/** Термінал каси для оплати тут: у програмі — сам термінал, у браузері — null (картка без термінала). */
+const HOST_KEY = 'ebox.terminal.host'
+/** Постійний id цього комп’ютера як посередника між телефонами й терміналом; не програма для Windows — ''. */
+export function terminalHostId() {
+  if (typeof window === 'undefined' || !window.ebox?.terminal) return ''
+  try {
+    let id = localStorage.getItem(HOST_KEY)
+    if (!id) {
+      id = crypto.randomUUID()
+      localStorage.setItem(HOST_KEY, id)
+    }
+    return id
+  } catch {
+    return ''
+  }
+}
+
+/** Термінал каси для оплати тут: у програмі — сам термінал, у браузері — null (там — lib/terminal-remote.js). */
 export const terminalForSale = (terminal) => (terminalsHere() ? terminal ?? null : null)
 
 /** Чи вміє ця програма з’єднуватися з терміналом (міст є з 0.1.18; старіша — «Оновіть програму»). */
@@ -210,7 +227,10 @@ function declineText(message) {
  */
 export function runTerminal(terminal, kind, { amount, rrn, onStage, waitMs } = {}) {
   const moneyOp = kind !== 'ping'
-  if (moneyOp) activeOps++
+  if (moneyOp) {
+    activeOps++
+    activeKeys.add(statusKey(terminal))
+  }
   let link = null
   let sent = false
   let finished = false
@@ -228,6 +248,7 @@ export function runTerminal(terminal, kind, { amount, rrn, onStage, waitMs } = {
     link?.close()
     if (moneyOp) {
       activeOps--
+      activeKeys.delete(statusKey(terminal))
       // оплата / повернення теж кажуть, чи термінал на зв’язку: відповів (навіть відмовою) — так; немає зв’язку — ні
       if (fn === settle.resolve || value?.code === 'declined') setStatus(terminal, { state: 'ok' })
       else if (value?.code === 'unavailable') setStatus(terminal, { state: 'down', message: value.message })
@@ -239,7 +260,7 @@ export function runTerminal(terminal, kind, { amount, rrn, onStage, waitMs } = {
     if (!message || typeof message !== 'object') return
     if (message.method === 'ServiceMessage') {
       const type = text(message.params?.msgType)
-      if (/busy/i.test(type)) finish(settle.reject, unavailable('Термінал зайнятий іншою операцією. Завершіть її на терміналі й повторіть.'))
+      if (/busy/i.test(type)) finish(settle.reject, new TerminalError('Термінал зайнятий іншою операцією. Завершіть її на терміналі й повторіть.', { busy: true }))
       return // інші службові повідомлення (стан термінала) — не відповідь
     }
     if (message.method !== request.method) return
@@ -300,6 +321,9 @@ export function runTerminal(terminal, kind, { amount, rrn, onStage, waitMs } = {
 const STATUS_PING_MS = 6000
 const statuses = new Map() // «host:port» | «usb» → { state: 'checking' | 'ok' | 'down', at, message? }
 const statusListeners = new Set()
+const activeKeys = new Set() // термінали, на яких зараз іде оплата з цього комп’ютера
+/** Чи йде зараз на цьому терміналі оплата з цього комп’ютера. */
+export const terminalBusyHere = (terminal) => activeKeys.has(statusKey(terminal))
 let activeOps = 0 // оплати / повернення, що йдуть зараз: тоді не перевіряємо (термінал зайнятий)
 const statusKey = (terminal) => (terminal?.connection === 'usb' ? 'usb' : `${terminal?.host}:${terminal?.port ?? TERMINAL_PORT.network}`)
 

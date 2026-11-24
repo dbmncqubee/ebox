@@ -1,0 +1,220 @@
+/**
+ * Оплата карткою з телефона чи браузера на термінал каси (рішення власника 2026-11-24): шукаємо термінали кас, до яких зараз
+ * з’єднуються комп’ютери з програмою EBox у тій самій локальній мережі, і передаємо суму одному з них (server/terminals.js; бік комп’ютера —
+ * lib/terminal-host.js). Інтерфейс — як у lib/terminal.js runTerminal: { done, interrupt }, помилки — TerminalError.
+ *
+ * Гроші: id операції дає телефон і пам’ятає його (ebox.terminal.pending) до проведеного чека: сторінку закрили чи зв’язок
+ * обірвався посеред оплати — recoverPending дізнається, чи вона пройшла, і чек проводиться без другого списання.
+ */
+import { apiFetch } from '@/lib/api'
+import { getAccountToken, getCurrentUser } from '@/lib/auth'
+import { TerminalError, terminalsHere } from '@/lib/terminal'
+
+const PENDING_KEY = 'ebox.terminal.pending'
+const PENDING_KEEP_MS = 12 * 60 * 60 * 1000
+const LAST_KEY = 'ebox.terminal.last' // останній вибраний термінал на цьому пристрої (магазин → key)
+const FIND_WAIT_MS = 6000
+const POLL_MS = 800
+const WAIT_MS = 230 * 1000
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function call(path, body, signal) {
+  const user = getCurrentUser()
+  return apiFetch(path, { token: user ? getAccountToken(user.id) : null, signal, ...(body !== undefined ? { body } : {}) })
+}
+/** Пошук не чекає довше: завис зв’язок — як термінала немає. */
+const findSignal = () => AbortSignal.timeout?.(FIND_WAIT_MS)
+
+/**
+ * Термінал для оплати тут через комп’ютер каси: { connection: 'remote', … } або null — у програмі для Windows (там термінал
+ * свій) чи коли в жодної каси мережі термінала немає (картка — як раніше, без термінала).
+ */
+export function remoteTerminalFor(network, store) {
+  if (terminalsHere() || !network || !store) return null
+  const has = (network.prro?.units ?? []).some((u) => (u.registrars ?? []).some((r) => r.terminal && !r.closed))
+  return has ? { connection: 'remote', networkId: network.id, storeId: store.id } : null
+}
+
+export const isRemote = (terminal) => terminal?.connection === 'remote'
+
+/* ---------- пошук ---------- */
+
+const readJson = (key) => {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null')
+  } catch {
+    return null
+  }
+}
+const writeJson = (key, value) => {
+  try {
+    if (value == null) localStorage.removeItem(key)
+    else localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // без сховища — лише на цю сторінку
+  }
+}
+
+export function rememberTerminal(storeId, key) {
+  writeJson(LAST_KEY, { ...(readJson(LAST_KEY) ?? {}), [storeId]: key })
+}
+
+/**
+ * Термінали цієї локальної мережі на зв’язку: { findId, hosts, terminals: [{ key, name, storeName, host, here, state, last }] }
+ * (останній вибраний на цьому пристрої — першим). hosts 0 — у мережі немає комп’ютера з програмою.
+ */
+export async function findRemoteTerminals({ networkId, storeId }) {
+  let started
+  try {
+    started = await call('/api/terminal/find', { networkId, storeId }, findSignal())
+  } catch (err) {
+    throw new TerminalError(err?.message || 'Немає зв’язку з сервером.')
+  }
+  const last = readJson(LAST_KEY)?.[storeId]
+  let terminals = []
+  if (started.hosts > 0) {
+    const until = Date.now() + FIND_WAIT_MS
+    for (;;) {
+      await sleep(500)
+      try {
+        const page = await call(`/api/terminal/find?id=${encodeURIComponent(started.id)}`, undefined, findSignal())
+        terminals = page.terminals
+        if (page.done) break
+      } catch (err) {
+        if (!err?.offline) throw new TerminalError(err?.message || 'Не вдалося знайти термінал.')
+      }
+      if (Date.now() > until) break
+    }
+  }
+  return {
+    findId: started.id,
+    hosts: started.hosts,
+    terminals: terminals.map((t) => ({ ...t, last: t.key === last })).sort((a, b) => Number(b.last) - Number(a.last)),
+  }
+}
+
+/* ---------- оплата ---------- */
+
+const pendingOf = () => {
+  const p = readJson(PENDING_KEY)
+  return p && Date.now() - p.at < PENDING_KEEP_MS ? p : null
+}
+/** Чек проведено (або гроші повернуто) — операцію більше не пам’ятаємо. */
+export function clearPendingPayment() {
+  writeJson(PENDING_KEY, null)
+}
+
+/** Оплата з цього пристрою в цьому магазині, підсумку якої ще не знаємо (або чека ще немає): { id, amount } або null. */
+export function pendingPayment({ networkId, storeId }) {
+  const p = pendingOf()
+  return p && p.networkId === networkId && p.storeId === storeId && p.userId === getCurrentUser()?.id ? p : null
+}
+
+/** Стан завдання: { state, result, lost } або null — сервер про нього не знає; немає зв’язку — кидає. */
+async function jobState(id) {
+  try {
+    return await call(`/api/terminal/job?id=${encodeURIComponent(id)}`)
+  } catch (err) {
+    if (err?.status === 404) return null
+    throw err
+  }
+}
+
+const FINAL = new Set(['approved', 'declined', 'failed', 'expired', 'cancelled'])
+
+/** Підсумок завдання → дані оплати або TerminalError. */
+function settle(job) {
+  if (job.state === 'approved') return job.result?.card ?? {}
+  const error = job.result?.error
+  if (job.state === 'declined') throw new TerminalError(error?.message || 'Термінал відхилив операцію', { code: 'declined' })
+  if (job.state === 'cancelled') throw new TerminalError('Скасовано', { code: 'declined' })
+  if (job.state === 'expired') throw new TerminalError('Комп’ютер каси не відповів. Перевірте, що програма EBox на ньому відкрита.')
+  throw new TerminalError(error?.message || 'Термінал не відповів', { midway: Boolean(error?.midway) })
+}
+
+/** Чекати підсумку завдання id; isCancelled — касир скасував (поки завдання ще не на сервері). */
+async function waitJob(id, onStage) {
+  const until = Date.now() + WAIT_MS
+  for (;;) {
+    let job = null
+    try {
+      job = await jobState(id)
+      if (!job) throw new TerminalError('Запит не дійшов до сервера. Спробуйте ще раз.')
+    } catch (err) {
+      if (err instanceof TerminalError) throw err
+      job = null // зв’язок пропав — питаємо далі: оплата могла пройти
+    }
+    if (job && FINAL.has(job.state)) return settle(job)
+    if (job?.stage) onStage?.(job.stage)
+    if (job?.lost || Date.now() > until) throw new TerminalError('Комп’ютер каси не повідомив результат.', { midway: true })
+    await sleep(POLL_MS)
+  }
+}
+
+/**
+ * Оплата / повернення на вибраному терміналі. target — { findId, key }. resumeId — чекати вже відправлену операцію.
+ * → { id, done, interrupt }.
+ */
+export function runRemote(terminal, target, kind, { amount, rrn, onStage, resumeId } = {}) {
+  const id = resumeId ?? crypto.randomUUID()
+  let cancelled = false
+  const work = async () => {
+    onStage?.('connecting')
+    if (!resumeId) {
+      if (kind === 'purchase') writeJson(PENDING_KEY, { id, networkId: terminal.networkId, storeId: terminal.storeId, amount, at: Date.now(), userId: getCurrentUser()?.id })
+      const body = { id, findId: target.findId, key: target.key, kind, amount, rrn }
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await call('/api/terminal/pay', body)
+          break
+        } catch (err) {
+          // сервер відмовив — завдання немає; немає зв’язку — повторюємо (той самий id другої оплати не зробить)
+          if (!err?.offline && err?.status && err.status < 500) throw new TerminalError(err.message, { busy: err.code === 'BUSY' })
+          if (attempt >= 2) {
+            const job = await jobState(id).catch(() => undefined)
+            if (job) break
+            throw new TerminalError('Немає зв’язку з сервером.', { midway: job === undefined })
+          }
+          await sleep(1000)
+        }
+      }
+      if (cancelled) call('/api/terminal/cancel', { id }).catch(() => {})
+    }
+    return waitJob(id, (stage) => onStage?.(cancelled ? 'cancelling' : stage))
+  }
+  const done = work().then(
+    (card) => card,
+    (err) => {
+      // не пройшла напевно — забуваємо; могла пройти (midway) — пам’ятаємо
+      if (kind === 'purchase' && !err?.midway) clearPendingPayment()
+      throw err
+    }
+  )
+  return {
+    id,
+    done,
+    interrupt: () => {
+      cancelled = true
+      onStage?.('cancelling')
+      call('/api/terminal/cancel', { id }).catch(() => {})
+    },
+  }
+}
+
+/**
+ * Незавершена оплата з цього пристрою в цьому магазині (сторінку закрили, зв’язок обірвався): чекає підсумку.
+ * → { amount, info } — гроші вже списано, чека ще немає; null — нічого (або не пройшла).
+ */
+export async function recoverPending({ networkId, storeId }) {
+  const p = pendingPayment({ networkId, storeId })
+  if (!p) return null
+  try {
+    const info = await waitJob(p.id)
+    // поки чекали, чек уже провели (або гроші повернули) — нічого не нагадуємо
+    return pendingOf()?.id === p.id ? { amount: p.amount, info } : null
+  } catch (err) {
+    if (!err?.midway) clearPendingPayment()
+    return null
+  }
+}

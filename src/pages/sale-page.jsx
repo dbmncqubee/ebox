@@ -73,7 +73,8 @@ import { baseName, collapseVariants, groupStockAt, optionLabel, range, variantGr
 import { plural } from '@/lib/plural'
 import { receiptPlace, terminalOf, unitOfStore } from '@/lib/prro'
 import { terminalForSale } from '@/lib/terminal'
-import { PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
+import { clearPendingPayment, isRemote, pendingPayment, recoverPending, remoteTerminalFor } from '@/lib/terminal-remote'
+import { NOT_PAID, PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
 import { productsPath, storePath } from '@/lib/routes'
 import { isShiftHere, networkEvents, openShift, payReceipt, roundCash } from '@/lib/shifts'
 import { roundingOf, roundPrice } from '@/lib/rounding'
@@ -1149,8 +1150,17 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   // банківський термінал каси: оплата, схвалена банком, але ще без чека — { amount, info }
   const terminalPay = useTerminalPay()
   const [paidCard, setPaidCard] = useState(null)
-  // термінал — лише в програмі для Windows; у браузері картка проходить без нього
-  const terminal = saleRegistrarId ? terminalForSale(terminalOf(network, saleRegistrarId)) : null
+  // програма для Windows — термінал каси; телефон і браузер — термінал каси через комп’ютер у тій самій мережі
+  // (lib/terminal-remote; термінала в локальній мережі немає — картка проходить без нього)
+  const terminal = saleRegistrarId ? (terminalForSale(terminalOf(network, saleRegistrarId)) ?? remoteTerminalFor(network, store)) : null
+  // телефон: оплата пішла на термінал, а сторінку закрили чи зв’язок обірвався — якщо вона пройшла, чек без другого списання
+  useEffect(() => {
+    let alive = true
+    recoverPending({ networkId: network.id, storeId: store.id }).then((found) => alive && found && setPaidCard((current) => current ?? found))
+    return () => {
+      alive = false
+    }
+  }, [network.id, store.id])
   const unknownPrice = lines.some((l) => l.price == null)
 
   const round = (value) => Math.round(value * 100) / 100
@@ -1229,13 +1239,40 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     }
     // термінал (якщо в каси він є): чек проводимо лише зі схваленою оплатою
     let card = paidCard && Math.abs(paidCard.amount - cardAmount) <= 0.001 ? paidCard.info : null
-    if (terminal && cardAmount > 0 && !card) {
+    let manually = false
+    // телефон: минула оплата обірвалась — спершу дізнатися, чи вона пройшла (другого списання не буде)
+    const unfinished = isRemote(terminal) && cardAmount > 0 && !card ? pendingPayment({ networkId: network.id, storeId: store.id }) : null
+    if (unfinished) {
+      const same = Math.abs(unfinished.amount - cardAmount) <= 0.001
+      const result = await terminalPay.run(terminal, 'purchase', { amount: unfinished.amount, resumeId: unfinished.id })
+      if (!result) {
+        setPaying(false)
+        return
+      }
+      if (result === PAID_MANUALLY) {
+        clearPendingPayment()
+        if (!same) {
+          setError(`Минула оплата карткою — ${formatUah(unfinished.amount)}, а зараз до сплати ${formatUah(cardAmount)}. Проведіть її окремим чеком.`)
+          setPaying(false)
+          return
+        }
+        manually = true
+      } else if (result !== NOT_PAID) {
+        setPaidCard({ amount: unfinished.amount, info: result })
+        if (!same) {
+          setPaying(false)
+          return
+        }
+        card = result
+      }
+    }
+    if (terminal && cardAmount > 0 && !card && !manually) {
       const result = await terminalPay.run(terminal, 'purchase', { amount: cardAmount })
       if (!result) {
         setPaying(false)
         return
       }
-      // термінал не на зв’язку, касир провів суму на ньому вручну — чек без даних картки
+      // термінал не на зв’язку (касир провів суму на ньому вручну) або його немає в мережі — чек без даних картки
       if (result !== PAID_MANUALLY) {
         card = result
         setPaidCard({ amount: cardAmount, info: card })
@@ -1274,6 +1311,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       setReceived('')
       setBonusText('')
       setPaidCard(null)
+      clearPendingPayment()
       onPaid(receipt, saleRegistrarId)
     } catch (err) {
       const reason = err?.message || 'Не вдалося провести оплату. Спробуйте ще раз.'
@@ -1293,8 +1331,11 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     setPaying(true)
     setError('')
     try {
-      const back = await terminalPay.run(terminal, 'refund', { amount: paidCard.amount, rrn: paidCard.info.rrn })
-      if (back) setPaidCard(null)
+      const back = await terminalPay.run(terminal, 'refund', { amount: paidCard.amount, rrn: paidCard.info.rrn, ask: true }) // гроші вже списано — без термінала мовчки не закриваємо
+      if (back) {
+        setPaidCard(null)
+        clearPendingPayment()
+      }
     } finally {
       setPaying(false)
     }

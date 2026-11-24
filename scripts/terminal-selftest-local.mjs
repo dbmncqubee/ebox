@@ -1,0 +1,218 @@
+/**
+ * Оплата з телефона на термінал каси (server/terminals.js) на ЦЬОМУ комп’ютері: PGlite у пам’яті, свій server.js, через HTTP.
+ * Railway, справжня база й термінали не зачіпаються. Запуск: node scripts/terminal-selftest-local.mjs
+ * Перевіряє: пошук (та сама мережа / інша / чужий магазин), права, одна операція — одне списання (повтор, двічі взяти,
+ * запізно взяти, скасувати, зайнятий термінал), результат, чужі люди.
+ */
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { PGlite } from '@electric-sql/pglite'
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
+
+const DB_PORT = 55451
+const PORT = 8217
+const db = await PGlite.create()
+const dbServer = new PGLiteSocketServer({ db, port: DB_PORT, host: '127.0.0.1', maxConnections: 30 })
+await dbServer.start()
+const url = `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres`
+
+let failed = 0
+const check = (name, ok, extra) => {
+  if (!ok) failed += 1
+  console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}${!ok && extra !== undefined ? ` → ${JSON.stringify(extra)}` : ''}`)
+}
+const base = `http://localhost:${PORT}`
+const api = async (path, { token, body, ip = '10.0.0.1' } = {}) => {
+  const res = await fetch(`${base}${path}`, {
+    method: body !== undefined ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  return { status: res.status, json: await res.json().catch(() => null) }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+/** Комп’ютер каси: «живий» канал із host; events — отримані події terminal. */
+async function host(token, ip) {
+  const hostId = randomUUID()
+  const { json } = await api('/api/sync/events-ticket', { token, body: {}, ip })
+  const controller = new AbortController()
+  const events = []
+  const res = await fetch(`${base}/api/sync/events?ticket=${json.ticket}&host=${hostId}`, { signal: controller.signal, headers: { 'X-Forwarded-For': ip } })
+  ;(async () => {
+    let buffer = ''
+    for await (const chunk of res.body) {
+      buffer += Buffer.from(chunk).toString()
+      const parts = buffer.split('\n\n')
+      buffer = parts.pop()
+      for (const part of parts) {
+        if (!part.includes('event: terminal')) continue
+        events.push(JSON.parse(part.split('\n').find((l) => l.startsWith('data: ')).slice(6)))
+      }
+    }
+  })().catch(() => {})
+  await sleep(300)
+  const call = (path, body, by = token) => api(path, { token: by, ip, body: { hostId, ...body } })
+  return { hostId, events, call, last: (type) => events.filter((e) => e.type === type).at(-1), close: () => controller.abort() }
+}
+
+const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(PORT), DATABASE_URL: url }, stdio: ['ignore', 'pipe', 'pipe'] })
+server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`))
+try {
+  for (let i = 0; i < 80; i += 1) {
+    const r = await fetch(`${base}/api/health`).catch(() => null)
+    if (r?.ok) break
+    await sleep(250)
+  }
+  const reg = async (name) => (await api('/api/auth/register', { body: { lastName: name, firstName: 'Тест', email: `${randomUUID()}@t.test`, password: 'Passw0rd!' } })).json
+  const owner = await reg('Власник')
+  const seller = await reg('Продавець')
+  const viewer = await reg('Глядач')
+  const stranger = await reg('Сторонній')
+  const net = randomUUID()
+  const term = (n) => ({ connection: 'network', host: `192.168.1.${n}`, port: 2000 })
+  const network = {
+    id: net,
+    ownerId: owner.user.id,
+    memberIds: [seller.user.id, viewer.user.id],
+    memberPermissions: {
+      [seller.user.id]: { v: 2, network: {}, locations: { s1: { sell: true } } },
+      [viewer.user.id]: { v: 2, network: {}, locations: { s1: { productsView: true } } },
+    },
+    name: 'Мережа',
+    stores: [{ id: 's1', name: 'Центр' }, { id: 's2', name: 'Захід' }],
+    warehouses: [],
+    prro: {
+      units: [
+        { id: 'u1', storeId: 's1', registrars: [{ id: 'r1', name: 'Каса 1', terminal: term(10) }, { id: 'r2', name: 'Каса 2', terminal: term(11) }, { id: 'r0', name: 'Без термінала' }] },
+        { id: 'u2', storeId: 's2', registrars: [{ id: 'r3', name: 'Каса 3', terminal: term(12) }, { id: 'r4', name: 'Каса USB', terminal: { connection: 'usb', port: 3000 } }] },
+      ],
+    },
+  }
+  await api('/api/sync/push', { token: owner.token, body: { ops: [{ opId: randomUUID(), type: 'put', collection: 'networks', id: net, data: network }] } })
+  const find = { networkId: net, storeId: 's1' }
+  const LAN = '91.10.10.10'
+
+  // --- пошук ---
+  let r = await api('/api/terminal/find', { token: seller.token, body: find, ip: LAN })
+  check('комп’ютерів немає — hosts 0', r.status === 200 && r.json.configured && r.json.hosts === 0, r)
+  const pc = await host(owner.token, LAN)
+  r = await api('/api/terminal/find', { token: viewer.token, body: find, ip: LAN })
+  check('без правила «Продавати» — відмова', r.status === 403, r)
+  r = await api('/api/terminal/find', { token: stranger.token, body: find, ip: LAN })
+  check('стороння людина — відмова', r.status === 403, r)
+  const search = async (terminals, { phoneIp = LAN, computer = pc } = {}) => {
+    const f = await api('/api/terminal/find', { token: seller.token, body: find, ip: phoneIp })
+    await sleep(200)
+    const ask = computer.last('find')
+    await computer.call('/api/terminal/found', { id: ask.id, name: 'ПК', terminals })
+    return { id: f.json.id, asked: ask.id === f.json.id, ...(await api(`/api/terminal/find?id=${f.json.id}`, { token: seller.token, ip: phoneIp })).json }
+  }
+  let s = await search([{ registrarId: 'r1', state: 'ok' }, { registrarId: 'r2', state: 'busy' }, { registrarId: 'r3', state: 'ok' }, { registrarId: 'nope', state: 'ok' }])
+  check('комп’ютер отримав запит', s.asked)
+  check('та сама мережа: усі термінали, невідома каса — ні', s.done && s.terminals.length === 3, s)
+  check('свій магазин першим; зайнятий позначено', s.terminals[0].here && s.terminals.find((t) => t.name === 'Каса 2').state === 'busy', s.terminals)
+  check('id комп’ютера телефон не отримує', !JSON.stringify(s).includes(pc.hostId))
+  const asked = pc.events.length
+  r = await api('/api/terminal/find', { token: seller.token, body: find, ip: '77.1.1.1' })
+  await sleep(200)
+  check('інша мережа: комп’ютер не питаємо, hosts 0', r.status === 200 && r.json.hosts === 0 && pc.events.length === asked, r)
+  await pc.call('/api/terminal/found', { id: r.json.id, name: 'ПК', terminals: [{ registrarId: 'r1', state: 'ok' }] })
+  r = await api(`/api/terminal/find?id=${r.json.id}`, { token: seller.token, ip: '77.1.1.1' })
+  check('інша мережа: терміналів немає, навіть свого магазину', r.json.done && r.json.terminals.length === 0, r)
+  check('чужий пошук не прочитати', (await api(`/api/terminal/find?id=${s.id}`, { token: owner.token })).status === 404)
+
+  s = await search([{ registrarId: 'r4', state: 'ok' }])
+  check('USB: термінал є, id комп’ютера не видно', s.terminals.length === 1 && s.terminals[0].host === 'ПК' && !JSON.stringify(s).includes(pc.hostId), s.terminals)
+
+  // --- оплата ---
+  const pay = (f, key, extra = {}) => api('/api/terminal/pay', { token: seller.token, ip: LAN, body: { id: randomUUID(), findId: f.id, key, kind: 'purchase', amount: 250.5, ...extra } })
+  const job = async (id, token = seller.token) => (await api(`/api/terminal/job?id=${id}`, { token })).json
+  s = await search([{ registrarId: 'r1', state: 'ok' }, { registrarId: 'r2', state: 'ok' }])
+  const k1 = s.terminals.find((t) => t.name === 'Каса 1').key
+  const k2 = s.terminals.find((t) => t.name === 'Каса 2').key
+  const id1 = randomUUID()
+  r = await pay(s, k1, { id: id1 })
+  check('завдання створено', r.status === 200 && r.json.state === 'queued', r)
+  await sleep(200)
+  check('комп’ютер отримав завдання', pc.last('job')?.id === id1)
+  r = await pay(s, k1, { id: id1 })
+  check('повтор того самого запиту — та сама оплата', r.status === 200 && r.json.id === id1, r)
+  r = await pay(s, k1)
+  check('термінал зайнятий — друга оплата не йде', r.status === 409 && r.json.code === 'BUSY', r)
+  const bad = await api('/api/terminal/take', { token: owner.token, body: { id: id1, hostId: randomUUID() } })
+  check('чужий комп’ютер завдання не візьме', bad.status === 404, bad)
+  r = await pc.call('/api/terminal/take', { id: id1 }, stranger.token)
+  check('стороння людина завдання не візьме', r.status === 403, r)
+  r = await pc.call('/api/terminal/take', { id: id1 })
+  check('взяв: каса, сума, хто', r.status === 200 && r.json.registrarId === 'r1' && r.json.amount === 250.5 && r.json.kind === 'purchase' && /Продавець/.test(r.json.userName), r)
+  check('вдруге не взяти', (await pc.call('/api/terminal/take', { id: id1 })).status === 409)
+  await pc.call('/api/terminal/stage', { id: id1, stage: 'waiting' })
+  check('крок видно телефону', (await job(id1)).stage === 'waiting')
+  check('чужу оплату не побачити', (await api(`/api/terminal/job?id=${id1}`, { token: owner.token })).status === 404)
+  await pc.call('/api/terminal/result', { id: id1, card: { rrn: '123', amount: 250.5 } })
+  let j = await job(id1)
+  check('схвалено — дані картки', j.state === 'approved' && j.result.card.rrn === '123', j)
+  await pc.call('/api/terminal/result', { id: id1, error: { code: 'declined', message: 'ні' } })
+  check('підсумок удруге не змінюється', (await job(id1)).state === 'approved')
+
+  const id2 = randomUUID()
+  await pay(s, k2, { id: id2 })
+  r = await api('/api/terminal/cancel', { token: seller.token, body: { id: id2 } })
+  check('скасували до взяття', r.json.state === 'cancelled', r)
+  check('скасоване не взяти — списання не буде', (await pc.call('/api/terminal/take', { id: id2 })).status === 409)
+
+  const id3 = randomUUID()
+  await pay(s, k2, { id: id3 })
+  await pc.call('/api/terminal/take', { id: id3 })
+  await api('/api/terminal/cancel', { token: seller.token, body: { id: id3 } })
+  await sleep(200)
+  check('скасування на терміналі дійшло до комп’ютера', pc.last('cancel')?.id === id3)
+  await pc.call('/api/terminal/result', { id: id3, error: { code: 'declined', message: 'Скасовано' } })
+  check('відмова', (await job(id3)).state === 'declined')
+
+  const id4 = randomUUID()
+  await pay(s, k2, { id: id4 })
+  await pc.call('/api/terminal/take', { id: id4 })
+  await pc.call('/api/terminal/result', { id: id4, error: { code: 'unavailable', message: 'обрив', midway: true } })
+  j = await job(id4)
+  check('обрив посеред оплати — позначено', j.state === 'failed' && j.result.error.midway === true, j)
+
+  const id5 = randomUUID()
+  await pay(s, k2, { id: id5 })
+  await db.query("UPDATE terminal_jobs SET created_at = now() - interval '11 seconds' WHERE id = $1", [id5])
+  check('запізно — комп’ютер не візьме', (await pc.call('/api/terminal/take', { id: id5 })).status === 409)
+  check('телефон бачить: не відповів', (await job(id5)).state === 'expired')
+
+  const id6 = randomUUID()
+  await pay(s, k2, { id: id6 })
+  await pc.call('/api/terminal/take', { id: id6 })
+  await db.query("UPDATE terminal_jobs SET updated_at = now() - interval '300 seconds' WHERE id = $1", [id6])
+  check('комп’ютер зник — lost', (await job(id6)).lost === true)
+  await pc.call('/api/terminal/result', { id: id6, card: { rrn: '777' } })
+  check('пізній результат усе одно записано', (await job(id6)).state === 'approved')
+
+  check('нульова сума — відмова', (await pay(s, k1, { amount: 0 })).status === 400)
+  check('вигаданий термінал — відмова', (await pay(s, 'x')).status === 404)
+  r = await api('/api/terminal/pay', { token: stranger.token, body: { id: randomUUID(), findId: s.id, key: k1, kind: 'purchase', amount: 5 } })
+  check('чужим пошуком не заплатити', r.status === 404, r)
+
+  // два комп’ютери бачать той самий термінал — у списку один раз
+  const pc2 = await host(owner.token, LAN)
+  const f = (await api('/api/terminal/find', { token: seller.token, body: find, ip: LAN })).json
+  await sleep(200)
+  await pc.call('/api/terminal/found', { id: f.id, terminals: [{ registrarId: 'r1', state: 'ok' }] })
+  let page = (await api(`/api/terminal/find?id=${f.id}`, { token: seller.token, ip: LAN })).json
+  check('ще не всі відповіли', page.done === false && page.terminals.length === 1, page)
+  await pc2.call('/api/terminal/found', { id: f.id, terminals: [{ registrarId: 'r1', state: 'busy' }] })
+  page = (await api(`/api/terminal/find?id=${f.id}`, { token: seller.token, ip: LAN })).json
+  check('той самий термінал — один раз, зайнятий', page.done && page.terminals.length === 1 && page.terminals[0].state === 'busy', page)
+  pc.close()
+  pc2.close()
+} finally {
+  server.kill()
+  await dbServer.stop()
+  await db.close()
+}
+console.log(failed ? `\n${failed} перевірок НЕ пройдено` : '\nУсі перевірки термінала з телефона пройдено')
+process.exit(failed ? 1 : 0)
