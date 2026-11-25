@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { SidebarInset, SidebarProvider, useSidebar } from '@/components/ui/sidebar'
 import { AppSidebar } from '@/components/app/app-sidebar'
-import { MobileTabBar, MobileTopBar } from '@/components/app/app-nav'
+import { MobileTabBar, MobileTopBar } from '@/components/app/app-menu'
 import { AccountSettingsProvider } from '@/components/account/account-settings-dialog'
 import { PlaceSettingsProvider } from '@/components/networks/place-settings-provider'
 import { CreatePlaceProvider } from '@/components/networks/create-place-dialog'
@@ -16,7 +16,7 @@ import { useLock } from '@/lib/lock'
 
 /**
  * Каркас усіх сторінок, крім входу й реєстрації: навігація (ліворуч на ПК, унизу на телефоні) + вміст.
- * Вигляд навігації залежить лише від ширини екрана (components/app/app-nav.jsx).
+ * Вигляд навігації залежить лише від ширини екрана (components/app/app-menu.jsx).
  */
 export function AppLayout() {
   return (

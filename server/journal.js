@@ -59,6 +59,7 @@ const NETWORK_FIELDS = {
   staffHours: 'робочий час',
   staffAccess: 'доступ працівників',
   cashSettings: 'налаштування каси',
+  devices: 'прив’язані комп’ютери',
   links: 'пов’язані точки',
 }
 

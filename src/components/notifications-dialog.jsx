@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowDownToLine, ArrowUpFromLine, Bell, Check, Download, RefreshCw, RotateCw, Send, UserCheck, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Bell, Check, Download, RefreshCw, RotateCw, Send, TriangleAlert, UserCheck, X } from 'lucide-react'
 
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -10,6 +10,7 @@ import { downloadUpdate, installUpdate } from '@/lib/desktop-update'
 import { showNotice } from '@/lib/notices'
 import { locationStockPath } from '@/lib/routes'
 import { answerAccessRequest } from '@/lib/staff'
+import { answerWorkplaceNotice } from '@/lib/workplace'
 import { receiveTransfer, rejectRequest, sendTransfer } from '@/lib/stock-docs'
 import { EmptyState } from '@/components/empty-state'
 
@@ -20,6 +21,8 @@ const ICONS = {
   'update-downloading': RefreshCw,
   'update-available': RefreshCw,
   'staff-request': UserCheck,
+  'workplace-request': UserCheck,
+  'workplace-outside': TriangleAlert,
 }
 const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'short', timeStyle: 'short' })
 
@@ -47,6 +50,40 @@ const subscribe = (listener) => {
  */
 const docPlace = (n) => `${locationStockPath(n.networkId, n.locationKind, n.locationId)}?doc=${n.docId}`
 const ACTIONS = {
+  // працівник просить продавати сьогодні в іншому магазині: «Відхилити» → «Дозволити на сьогодні»
+  'workplace-request': [
+    {
+      key: 'decline',
+      label: 'Відхилити',
+      icon: X,
+      variant: 'secondary',
+      run: async (n) => {
+        await answerWorkplaceNotice(n.noticeId, 'decline')
+        return { notice: { title: `Запит від «${n.staffName}» відхилено`, text: 'Доступ працівника не змінився.' }, to: null }
+      },
+    },
+    {
+      key: 'allow',
+      label: 'Дозволити на сьогодні',
+      icon: Check,
+      run: async (n) => {
+        await answerWorkplaceNotice(n.noticeId, 'allow')
+        return { notice: { title: `«${n.staffName}» може працювати в «${n.store}»`, text: 'До кінця дня. Правила — як у магазині, де продає завжди.' }, to: null }
+      },
+    },
+  ],
+  'workplace-outside': [
+    {
+      key: 'seen',
+      label: 'Зрозуміло',
+      icon: Check,
+      variant: 'secondary',
+      run: async (n) => {
+        await answerWorkplaceNotice(n.noticeId, 'seen')
+        return { notice: null, to: null }
+      },
+    },
+  ],
   // працівник просить дозволу працювати (неробочий час / призупинено): «Відхилити» → «Дозволити»
   'staff-request': [
     {

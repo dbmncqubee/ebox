@@ -21,7 +21,7 @@ import { smartMatch } from '@/lib/smart-search'
 import { formatUah } from '@/lib/currencies'
 import { UNITS } from '@/lib/products'
 import { thisDevice } from '@/lib/auth'
-import { terminalOf, unitOfStore } from '@/lib/prro'
+import { registrarsHere, terminalOf } from '@/lib/prro'
 import { terminalForSale } from '@/lib/terminal'
 import { remoteTerminalFor } from '@/lib/terminal-remote'
 import { PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
@@ -111,7 +111,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
       )
     : sales
 
-  const registrars = (unitOfStore(network, store.id)?.registrars ?? []).filter((r) => !r.closed)
+  const registrars = registrarsHere(network, store.id)
   const cash = useCashStatus(network.id, store.id, shifts)
   const myShift = registrars
     .map((r) => shifts[r.id])

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppLayout } from '@/components/app/app-layout'
+import { BusinessRedirect } from '@/components/app/app-menu'
 import { CloseAskDialog } from '@/components/close-ask-dialog'
 import { NoticeHost } from '@/components/notice-host'
 import { FiscalOfflineHost } from '@/components/store/fiscal-offline'
@@ -21,13 +22,14 @@ const PAGE_LOADERS = {
   SuppliersPage: () => import('@/pages/suppliers-page'),
   FinancePage: () => import('@/pages/finance-page'),
   OrdersPage: () => import('@/pages/orders-page'),
-  NetworkPage: () => import('@/pages/network-page'),
-  StoreHomePage: () => import('@/pages/store-home-page'),
+  PointsPage: () => import('@/pages/points-page'),
   StorePage: () => import('@/pages/store-page'),
   NetworkProductsPage: () => import('@/pages/store-page'),
   SalePage: () => import('@/pages/sale-page'),
   ReceiptsPage: () => import('@/pages/receipts-page'),
+  NetworkReceiptsPage: () => import('@/pages/receipts-page'),
   StockPage: () => import('@/pages/stock-page'),
+  NetworkStockPage: () => import('@/pages/stock-page'),
   StockDocPage: () => import('@/pages/stock-doc-page'),
   JoinPage: () => import('@/pages/join-page'),
   ReceiptPublicPage: () => import('@/pages/receipt-public-page'),
@@ -40,13 +42,14 @@ const CustomersPage = page('CustomersPage')
 const SuppliersPage = page('SuppliersPage')
 const FinancePage = page('FinancePage')
 const OrdersPage = page('OrdersPage')
-const NetworkPage = page('NetworkPage')
-const StoreHomePage = page('StoreHomePage')
+const PointsPage = page('PointsPage')
 const StorePage = page('StorePage')
 const NetworkProductsPage = page('NetworkProductsPage')
 const SalePage = page('SalePage')
 const ReceiptsPage = page('ReceiptsPage')
+const NetworkReceiptsPage = page('NetworkReceiptsPage')
 const StockPage = page('StockPage')
+const NetworkStockPage = page('NetworkStockPage')
 const StockDocPage = page('StockDocPage')
 const JoinPage = page('JoinPage')
 const ReceiptPublicPage = page('ReceiptPublicPage')
@@ -87,7 +90,13 @@ export default function App() {
           {/* Торговые сети → магазины и склады. Создание сети — в окне из левой панели. */}
           <Route path="/networks" element={<Navigate to="/" replace />} />
           <Route path="/networks/new" element={<Navigate to="/" replace />} />
-          <Route path="/networks/:networkId" element={<NetworkPage />} />
+          {/* бізнес — перший розділ його меню (рішення власника 2026-11-25, lib/menu) */}
+          <Route path="/networks/:networkId" element={<BusinessRedirect />} />
+          {/* «Каса» — робоче місце людини або «Де ви сьогодні працюєте?»; «Чеки» й «Облік» — усієї мережі; «Точки» */}
+          <Route path="/networks/:networkId/sale" element={<SalePage />} />
+          <Route path="/networks/:networkId/receipts" element={<NetworkReceiptsPage />} />
+          <Route path="/networks/:networkId/stock" element={<NetworkStockPage />} />
+          <Route path="/networks/:networkId/points" element={<PointsPage />} />
           {/* «Покупці» — свої в кожної мережі чи окремого магазину */}
           <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
           {/* «Постачальники» і «Фінанси» — правила мережі (lib/rules NETWORK_RULES) */}
@@ -99,11 +108,8 @@ export default function App() {
           <Route path="/networks/:networkId/reports" element={<Navigate to="/" replace />} />
           {/* Редактирование сети теперь в окнах; старый адрес ведёт на страницу сети */}
           <Route path="/networks/:networkId/edit" element={<Navigate to=".." relative="path" replace />} />
-          <Route
-            path="/networks/:networkId/stores/:itemId"
-            element={<StoreHomePage />}
-          />
-          {/* Розділи магазину — окремі сторінки (на сторінці магазину вони — папки) */}
+          <Route path="/networks/:networkId/stores/:itemId" element={<BusinessRedirect point="stores" />} />
+          {/* Розділи точки: окремий магазин — тут; точка мережі — на сторінці мережі з цією точкою вибраною */}
           <Route path="/networks/:networkId/stores/:itemId/products" element={<StorePage />} />
           {/* «Каса» магазину: кошик, зміна, оплата (власник і учасники з «Каса») */}
           <Route path="/networks/:networkId/stores/:itemId/sale" element={<SalePage />} />
@@ -114,7 +120,7 @@ export default function App() {
           <Route path="/networks/:networkId/stores/:itemId/stock" element={<StockPage />} />
           <Route path="/networks/:networkId/stores/:itemId/stock/:docId" element={<StockDocPage />} />
           {/* Склад — та сама будова, що в магазину: папки → «Товари» і «Облік» (без продажу й чеків) */}
-          <Route path="/networks/:networkId/warehouses/:itemId" element={<StoreHomePage key="warehouses" kind="warehouses" />} />
+          <Route path="/networks/:networkId/warehouses/:itemId" element={<BusinessRedirect point="warehouses" />} />
           <Route path="/networks/:networkId/warehouses/:itemId/products" element={<StorePage key="warehouses" kind="warehouses" />} />
           <Route path="/networks/:networkId/warehouses/:itemId/stock" element={<StockPage key="warehouses" kind="warehouses" />} />
           <Route

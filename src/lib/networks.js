@@ -27,6 +27,7 @@ import {
   getCurrentUser,
   getPublicProfile,
   subscribe as subscribeAuth,
+  thisDevice,
 } from '@/lib/auth'
 import { BASE_CURRENCY, catalogCurrency, CUSTOM_CODE } from '@/lib/currencies'
 import { PRODUCTS_KEY, SHIFTS_KEY } from '@/lib/mock-keys'
@@ -252,6 +253,14 @@ export function hasRule(networkId, locationId, rule) {
   const network = readAllView().find((n) => n.id === networkId)
   if (!userId || !network || !kindOfLocation(network, locationId)) return false
   return hasRuleIn(network, userId, locationId, rule)
+}
+
+/* ---------- прив’язані комп’ютери (робоче місце, lib/workplace) ---------- */
+
+/** Прив’язка ЦЬОГО пристрою в мережі: { deviceId, name, storeId, registrarId } або null. */
+export function boundHere(network) {
+  const id = thisDevice().id
+  return (network?.devices ?? []).find((d) => d.deviceId === id) ?? null
 }
 
 /* ---------- точка без мережі ---------- */

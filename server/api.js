@@ -18,6 +18,7 @@ import { prroIncome } from './prro-income.js'
 import { listJournal, unreadJournal } from './journal.js'
 import { publicReceiptById } from './ereceipt.js'
 import * as terminals from './terminals.js'
+import * as workplace from './workplace.js'
 import { fetchPhoto, readRaw, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
 import * as shop from './shop.js'
 
@@ -127,6 +128,7 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/client-errors/csp') return send(res, 200, await reportCsp(req, await readBody(req, SMALL_BODY))), true
 
     const who = await auth.authenticate(req)
+    who.ip = clientIp(req) // робоче місце: чи пристрій у мережі магазину (server/workplace.js)
     // працівник поза робочим часом / призупинений — ЛИШЕ ПЕРЕГЛЯД: читати (GET) можна, вийти можна, решта — помилка;
     // кожна відповідь каже про це заголовком (програма вимикає все, що змінює дані)
     if (who.readOnly) {
@@ -183,6 +185,13 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/terminal/take') return send(res, 200, await terminals.take(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/terminal/stage') return send(res, 200, await terminals.stage(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/terminal/result') return send(res, 200, await terminals.result(who, await readBody(req, SMALL_BODY))), true
+    // «Моє робоче місце» (server/workplace.js)
+    if (route === 'GET /api/workplace') return send(res, 200, await workplace.state(who, url)), true
+    if (route === 'POST /api/workplace/start') return send(res, 200, await workplace.start(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'POST /api/workplace/request') return send(res, 200, await workplace.request(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'GET /api/workplace/notices') return send(res, 200, await workplace.notices(who)), true
+    if (route === 'POST /api/workplace/answer') return send(res, 200, await workplace.answer(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'GET /api/workplace/now') return send(res, 200, await workplace.now(who, url)), true
     if (route === 'GET /api/sync') return send(res, 200, await sync.pull(who, url)), true
     if (route === 'POST /api/sync/push') return send(res, 200, await sync.push(who, await readBody(req))), true
     // ключ КЕП акаунта (зашифрований на сервері; файл і пароль — лише власнику)

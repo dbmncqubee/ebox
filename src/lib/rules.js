@@ -5,6 +5,8 @@
  *
  * Зберігається: network.memberPermissions[userId] =
  *   { v: 2, network: { [rule]: true }, locations: { [locationId]: { [rule]: true, cashierId? } } }
+ * outside — робоче місце (server/workplace.js): продає з пристрою не в мережі магазину — 'allow' дозволено, 'deny' заборонено,
+ * немає — зі сповіщенням власнику. until (у точці) — тимчасовий доступ: після цього часу точки в людини немає.
  * Є ключ точки в locations — є доступ (бачить точку); правила всередині — що може там робити.
  * cashierId (лише магазин) — «Продає від імені»: id касира з network.prro.cashiers (ДПС) або
  * 'owner' (КЕП власника, ФОП). Чиїм ключем підписуються чеки цього учасника в цьому магазині.
@@ -178,7 +180,11 @@ export function normalizeRules(raw, network) {
     const locations = {}
     for (const [id, rules] of Object.entries(raw.locations ?? {})) {
       if (!keep(id) || !rules || typeof rules !== 'object') continue
+      // «Дозволити на сьогодні»: час минув — доступу до точки вже немає
+      const until = typeof rules.until === 'string' ? Date.parse(rules.until) : NaN
+      if (until <= Date.now()) continue
       locations[id] = onKeys(Object.keys(rules).filter((k) => rules[k] === true), ALL_LOCATION_KEYS)
+      if (until > Date.now()) locations[id].until = rules.until
       const cashierId = cleanCashierId(rules.cashierId, network)
       if (cashierId && isStore(id)) locations[id].cashierId = cashierId
       const limit = Number(rules.discountLimit)
@@ -192,6 +198,7 @@ export function normalizeRules(raw, network) {
       v: 2,
       network: onKeys(Object.keys(raw.network ?? {}).filter((k) => raw.network[k] === true), NETWORK_KEYS),
       locations,
+      ...(raw.outside === 'allow' || raw.outside === 'deny' ? { outside: raw.outside } : {}),
     }
   }
   // перехід зі старих рівнів доступу

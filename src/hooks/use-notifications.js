@@ -5,6 +5,7 @@ import { useStockDocs } from '@/hooks/use-stock-docs'
 import { downloadedText, formatMb, getUpdateState, subscribeUpdate } from '@/lib/desktop-update'
 import { buildNotifications } from '@/lib/notifications'
 import { useAccessRequests } from '@/lib/staff'
+import { useWorkplaceNotices } from '@/lib/workplace'
 
 /**
  * Оновлення програми для Windows як сповіщення (першим): доступне (автозавантаження вимкнено) /
@@ -38,13 +39,34 @@ function requestNotification(r) {
   }
 }
 
+/** Робоче місце працівника (server/workplace.js): просить доступ на сьогодні або почав роботу не в мережі магазину. */
+function workplaceNotification(n) {
+  const request = n.kind === 'request'
+  return {
+    id: `workplace-${n.id}`,
+    kind: request ? 'workplace-request' : 'workplace-outside',
+    noticeId: n.id,
+    staffName: n.name,
+    store: n.store,
+    networkId: null,
+    locationKind: null,
+    locationId: null,
+    place: `${n.network} · ${n.store}`,
+    date: n.createdAt,
+    to: null,
+    title: request ? `${n.name} просить доступ` : 'Не в мережі магазину',
+    summary: request ? `Продавати сьогодні в «${n.store}»${n.reason ? `: ${n.reason}` : ''}` : `${n.name} — робота в «${n.store}» з пристрою, який не в мережі цього магазину`,
+  }
+}
+
 /** Сповіщення активного профілю (див. lib/notifications.js) — оновлюються самі. */
 export function useNotifications() {
   const networks = useNetworks()
   const docs = useStockDocs()
   const update = useSyncExternalStore(subscribeUpdate, getUpdateState, getUpdateState)
   const requests = useAccessRequests()
-  return useMemo(() => notificationsOf(networks, docs, update, requests), [networks, docs, update, requests])
+  const workplaces = useWorkplaceNotices()
+  return useMemo(() => notificationsOf(networks, docs, update, requests, workplaces), [networks, docs, update, requests, workplaces])
 }
 
 /**
@@ -52,11 +74,11 @@ export function useNotifications() {
  * раніше кожне перебирало всі мережі й документи саме.
  */
 let memo = null
-function notificationsOf(networks, docs, update, requests) {
-  if (memo && memo.networks === networks && memo.docs === docs && memo.update === update && memo.requests === requests) return memo.result
+function notificationsOf(networks, docs, update, requests, workplaces) {
+  if (memo && memo.networks === networks && memo.docs === docs && memo.update === update && memo.requests === requests && memo.workplaces === workplaces) return memo.result
   const list = buildNotifications(networks, docs)
-  const extra = [updateNotification(update), ...requests.map(requestNotification)].filter(Boolean)
+  const extra = [updateNotification(update), ...requests.map(requestNotification), ...workplaces.map(workplaceNotification)].filter(Boolean)
   const result = [...extra, ...list]
-  memo = { networks, docs, update, requests, result }
+  memo = { networks, docs, update, requests, workplaces, result }
   return result
 }

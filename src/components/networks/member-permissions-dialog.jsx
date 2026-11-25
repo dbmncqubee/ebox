@@ -36,11 +36,23 @@ import { daysOf, hoursSummary, presetDays } from '@/lib/work-hours'
 import { cn } from '@/lib/utils'
 import { IconBox } from '@/components/list-box'
 
+/** Продає з пристрою не в мережі магазину (server/workplace.js). */
+const OUTSIDE = [
+  { value: 'allow', label: 'Дозволити' },
+  { value: 'notify', label: 'Зі сповіщенням' },
+  { value: 'deny', label: 'Заборонити' },
+]
+const OUTSIDE_TEXT = {
+  allow: 'Продає з будь-якого місця, без сповіщень.',
+  notify: 'Програма попередить працівника, а ви отримаєте сповіщення.',
+  deny: 'Продавати можна лише в мережі магазину.',
+}
+
 const KIND_LABEL = { stores: 'магазинів', warehouses: 'складів' }
 
-/** Правила точки без «Продає від імені» (воно своє в кожного учасника й магазину). */
+/** Правила точки без «Продає від імені» (воно своє в кожного учасника й магазину) і без строку тимчасового доступу. */
 const withoutCashier = (rules = {}) => {
-  const { cashierId: _cashier, ...rest } = rules
+  const { cashierId: _cashier, until: _until, ...rest } = rules
   return rest
 }
 /** Лишити «Продає від імені» точки, якщо воно було. */
@@ -50,9 +62,10 @@ const keepCashier = (next, rules) => (rules?.cashierId ? { ...next, cashierId: r
 function sameRules(a, b) {
   const canon = (r) =>
     JSON.stringify({
+      outside: r.outside ?? null,
       network: Object.keys(r.network).sort(),
       locations: Object.entries(r.locations)
-        .map(([id, rules]) => [id, Object.keys(withoutCashier(rules)).sort(), rules.cashierId ?? null, rules.discountLimit ?? null, [...(rules.stockOthersIds ?? [])].sort()])
+        .map(([id, rules]) => [id, rules.until ?? null, Object.keys(withoutCashier(rules)).sort(), rules.cashierId ?? null, rules.discountLimit ?? null, [...(rules.stockOthersIds ?? [])].sort()])
         .sort(([x], [y]) => x.localeCompare(y)),
     })
   return canon(a) === canon(b)
@@ -191,6 +204,9 @@ function MemberEditor({ network, member, defaultTab, staffMember, onClose }) {
               item={l.item}
               rules={rules}
               others={locations.filter((o) => o.item.id !== l.item.id)}
+              multi={!solo}
+              outside={draft.outside ?? 'notify'}
+              onOutside={(value) => setDraft(({ outside: _outside, ...prev }) => (value === 'notify' ? prev : { ...prev, outside: value }))}
               onAccess={(on) => setLocation(l.item.id, on ? {} : undefined)}
               onChange={(next) => setLocation(l.item.id, next)}
               choices={hasCash(l) ? choices : null}
@@ -273,6 +289,9 @@ function LocationPanel({
   item,
   rules,
   others = [],
+  multi = false,
+  outside = 'notify',
+  onOutside,
   onAccess,
   onChange,
   choices,
@@ -309,6 +328,24 @@ function LocationPanel({
         <Switch id={`${id}-access`} aria-label={`Доступ: ${item.name}`} checked={access} onCheckedChange={onAccess} />
       </div>
 
+      {/* «Дозволити на сьогодні» зі сповіщення: доступ сам зникне в кінці дня */}
+      {rules?.until && (
+        <div className="surface flex flex-wrap items-center gap-3 rounded-xl p-3">
+          <Clock aria-hidden="true" className="size-4.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 text-sm">Тимчасовий доступ — до кінця дня</span>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              const { until: _until, ...rest } = rules
+              onChange(rest)
+            }}
+          >
+            Лишити назавжди
+          </Button>
+        </div>
+      )}
+
       {access && (
         <>
           <Presets kind={kind} current={preset} onPick={(p) => onChange(keepCashier(presetRules(p, kind), rules))} />
@@ -335,6 +372,14 @@ function LocationPanel({
                 </Select>
               )}
             </FormField>
+          )}
+
+          {/* одне на людину в мережі: видно в кожному магазині, де вона продає */}
+          {multi && kind === 'stores' && rules.sell && (
+            <div className="flex flex-col gap-2">
+              <Segmented showLabel label="Якщо пристрій не в мережі магазину" options={OUTSIDE} value={outside} onChange={onOutside} />
+              <p className="text-xs text-muted-foreground">{OUTSIDE_TEXT[outside]} Мережу магазину задає його прив’язаний комп’ютер («Точки»).</p>
+            </div>
           )}
 
           <div className="flex flex-col gap-2">

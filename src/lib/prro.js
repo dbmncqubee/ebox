@@ -22,7 +22,7 @@
 import { getCurrentUser } from '@/lib/auth'
 import { fetchOperators, fetchTaxObjects } from '@/lib/dps'
 import { getKepSnapshot } from '@/lib/kep'
-import { NetworkError, updateNetworkWithRule, updateOwnNetwork } from '@/lib/networks'
+import { boundHere, NetworkError, updateNetworkWithRule, updateOwnNetwork } from '@/lib/networks'
 import { receiptLayoutOf } from '@/lib/receipt-layout'
 import { OWNER_CASHIER } from '@/lib/rules'
 
@@ -239,6 +239,14 @@ export function linkCashiers(network, directory) {
     const name = cashier.name ?? (userId ? directory[userId]?.owner : null) ?? null
     return { ...cashier, name, userId, isOwner: userId === network.ownerId }
   })
+}
+
+/** Каси магазину для ЦЬОГО пристрою: усі відкриті; комп’ютер прив’язано до однієї («Точки») — лише вона. */
+export function registrarsHere(network, storeId) {
+  const list = openRegistrarsOf(network, storeId)
+  const bound = boundHere(network)
+  const own = bound?.storeId === storeId && bound.registrarId ? list.filter((r) => r.id === bound.registrarId) : []
+  return own.length ? own : list
 }
 
 /** Відкриті каси магазину (є хоч одна — у правах учасника потрібне «Продає від імені»). */

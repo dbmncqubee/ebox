@@ -21,6 +21,7 @@ import { createPgStore } from './fiscal/store.js'
 import { createTransport } from './fiscal/transport.js'
 import { kepStorageReady, loadKepForSigning } from './kep.js'
 import { readRecords, writeServerRecords } from './sync.js'
+import { requireWorkplace } from './workplace.js'
 import { buildHead, checkDocument, isFiscalMode, serviceCashDocument, serviceDocument, zReportDocument } from '../src/lib/fiscal/docs.js'
 import { FiscalError } from '../src/lib/fiscal/errors.js'
 import { DOC } from '../src/lib/fiscal/xml.js'
@@ -242,10 +243,12 @@ async function requireShiftSeller(network, user, storeId, registrarId) {
  * Зміна мого касира вже відкрита — приєднатися (нічого в ДПС). move — перенести касу в ДПС на сервер EBox
  * (лише явною дією: каса могла працювати в іншій програмі).
  */
-export async function openShift({ user }, body) {
+export async function openShift(who, body) {
+  const { user } = who
   const network = await loadNetwork(body?.networkId)
   const storeId = String(body?.storeId ?? '')
   const registrarId = String(body?.registrarId ?? '')
+  await requireWorkplace(who, network, storeId, registrarId)
   const cashier = await requireSeller(network, user, storeId)
   const { registrar } = storeRegistrar(network, storeId, registrarId)
   return inQueue(registrarId, async () => {
@@ -411,11 +414,13 @@ function checkSaleRules(network, user, storeId, draft) {
  * POST /api/cash/receipt { networkId, storeId, registrarId, receipt } → { receipt, shift, records }
  * receipt — від термінала (без номера й фіскальних полів); повтор того самого receipt.id — той самий чек.
  */
-export async function addReceipt({ user }, body) {
+export async function addReceipt(who, body) {
+  const { user } = who
   const network = await loadNetwork(body?.networkId)
   const storeId = String(body?.storeId ?? '')
   const registrarId = String(body?.registrarId ?? '')
   const draft = body?.receipt
+  await requireWorkplace(who, network, storeId, registrarId)
   if (draft?.type === 'return' && !hasRule(network, user.id, storeId, 'refund')) throw new ApiError(403, 'Немає правила «Оформлювати повернення»', { code: 'FORBIDDEN' })
   // повернення: «Продавець» — той, хто продав (чек продажу може бути з іншого магазину мережі)
   const original = draft?.type === 'return' ? await findSale(network.id, draft.refundOf?.receiptId) : null
@@ -455,10 +460,12 @@ export async function addReceipt({ user }, body) {
 }
 
 /** POST /api/cash/service { networkId, storeId, registrarId, op: { id, type, amount } } → { op, shift, records } */
-export async function serviceCash({ user }, body) {
+export async function serviceCash(who, body) {
+  const { user } = who
   const network = await loadNetwork(body?.networkId)
   const storeId = String(body?.storeId ?? '')
   const registrarId = String(body?.registrarId ?? '')
+  await requireWorkplace(who, network, storeId, registrarId)
   return inQueue(registrarId, async () => {
     const { cashier, shift } = await requireShiftSeller(network, user, storeId, registrarId)
     const draft = body?.op ?? {}

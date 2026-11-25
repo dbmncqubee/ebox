@@ -53,6 +53,14 @@
   скільки вже повернуто, рахує сервер по всій мережі.
 - Перевірка: `node scripts/access-selftest-local.mjs` (у `release-check`).
 
+## Робоче місце (2026-11-25, `server/workplace.js`)
+
+Де людина сьогодні продає з пристрою: `workplaces` (людина, пристрій, мережа → магазин, день за Києвом), `store_lans` — зовнішні
+адреси прив’язаних комп’ютерів магазину (14 днів), `workplace_notices` — сповіщення власнику. Прив’язані комп’ютери —
+`network.devices` (правило мережі «Каси»); `memberPermissions[id].outside` — 'allow' / 'deny' (немає — зі сповіщенням);
+`locations[id].until` — доступ на сьогодні. Каса (`server/cash.js`) перед кожною дією кличе `requireWorkplace`.
+Перевірка: `node scripts/workplace-selftest-local.mjs`.
+
 ## Пристрій
 
 - Усі екрани працюють з локальною копією, як і раніше (модулі `src/lib/*`).

@@ -347,7 +347,7 @@ const NETWORK_FIELDS = {
   bonuses: ['bonusProgram'],
   print: ['labelTemplates', 'mainLabelTemplate', 'receiptLayout'],
   productGroups: ['productGroups', 'discountPolicy'],
-  cash: ['prro', 'cashSettings'],
+  cash: ['prro', 'cashSettings', 'devices'], // devices — прив’язані комп’ютери магазинів (server/workplace.js)
 }
 
 const byId = (list) => new Map((list ?? []).map((x) => [x.id, x]))

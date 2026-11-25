@@ -237,6 +237,8 @@ export async function migrate() {
   await pool.query(SCHEMA)
   // оплати з телефона на термінал каси (server/terminals.js імпортує цей файл — тому динамічно)
   await pool.query((await import('./terminals.js')).TERMINAL_SCHEMA)
+  // «Моє робоче місце»
+  await pool.query((await import('./workplace.js')).WORKPLACE_SCHEMA)
 }
 
 export const nextSeq = async (client) => Number((await client.query("SELECT nextval('change_seq') AS v")).rows[0].v)

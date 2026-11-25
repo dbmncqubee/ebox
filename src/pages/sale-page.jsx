@@ -2,7 +2,8 @@ import { PageHeader } from '@/components/page'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useShownRows } from '@/hooks/use-shown-rows'
 import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
-import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { WorkplacePicker } from '@/components/app/workplace'
 import { productMatchesCode } from '@/lib/barcode'
 import {
   BadgePercent,
@@ -71,11 +72,12 @@ import { playScanSignal } from '@/lib/scan-sound'
 import { stockAt, UNITS } from '@/lib/products'
 import { baseName, collapseVariants, groupStockAt, optionLabel, range, variantGroups } from '@/lib/variants'
 import { plural } from '@/lib/plural'
-import { receiptPlace, terminalOf, unitOfStore } from '@/lib/prro'
+import { receiptPlace, registrarsHere, terminalOf } from '@/lib/prro'
 import { terminalForSale } from '@/lib/terminal'
 import { clearPendingPayment, isRemote, pendingPayment, recoverPending, remoteTerminalFor } from '@/lib/terminal-remote'
 import { NOT_PAID, PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
-import { productsPath, storePath } from '@/lib/routes'
+import { networkPath, productsPath, salePath } from '@/lib/routes'
+import { usesWorkplace, useWorkplace } from '@/lib/workplace'
 import { isShiftHere, networkEvents, openShift, payReceipt, roundCash } from '@/lib/shifts'
 import { roundingOf, roundPrice } from '@/lib/rounding'
 import { autoOpenRegistrar, isMyShift, isServerShift, useCashStatus, useServerOnline } from '@/lib/cash'
@@ -98,6 +100,19 @@ const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
  */
 export function SalePage() {
   const { networkId, itemId } = useParams()
+  const network = useNetwork(networkId)
+  const { search } = useLocation()
+  const workplace = useWorkplace(network)
+  if (!network) return <NotFound title="Магазин не знайдено" />
+  // мережа: каса — лише в робочому місці людини (lib/workplace); ще не вибрано — «Де ви сьогодні працюєте?»
+  if (usesWorkplace(network)) {
+    if (!workplace.storeId) return <WorkplacePicker network={network} />
+    if (workplace.storeId !== itemId) return <Navigate to={`${salePath(network.id, workplace.storeId)}${search}`} replace />
+  }
+  return <StoreSale key={itemId} networkId={networkId} itemId={itemId} />
+}
+
+function StoreSale({ networkId, itemId }) {
   const network = useNetwork(networkId)
   const store = network?.stores.find((s) => s.id === itemId)
   const products = useNetworkProducts(networkId)
@@ -165,11 +180,11 @@ export function SalePage() {
   const customers = useCustomers()
   if (!network || !store) return <NotFound title="Магазин не знайдено" />
   // продавати можуть власник і учасники з позначкою «Каса» в цьому магазині
-  if (!canSellIn(network, store.id)) return <Navigate to={storePath(network.id, store.id)} replace />
+  if (!canSellIn(network, store.id)) return <Navigate to={networkPath(network.id)} replace />
 
   // продавати можна лише з моєю відкритою зміною на цьому пристрої (і ключем КЕП); до того кошик порожній —
   // по центру лише «Відкрити зміну» (ShiftBar layout="center")
-  const registrars = (unitOfStore(network, store.id)?.registrars ?? []).filter((r) => !r.closed)
+  const registrars = registrarsHere(network, store.id)
   // моя зміна: серверна — касир зміни = мій касир (з будь-якого пристрою, ключ касира — на сервері);
   // стара (каса на пристрої) — відкрита мною на цьому пристрої й ключ КЕП тут
   // без зв’язку із сервером EBox кошик блокується, як без відкритої зміни (позиції лишаються — з’являться, щойно зв’язок повернеться)
@@ -1118,7 +1133,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   const { currentUser } = useAuth()
   const fieldId = useId()
   // закриті в ДПС каси не показуємо
-  const registrars = (unitOfStore(network, store.id)?.registrars ?? []).filter((r) => !r.closed)
+  const registrars = registrarsHere(network, store.id)
   // моя зміна НА ЦЬОМУ пристрої (зміна в ДПС живе там, де її відкрили)
   const cash = useCashStatus(network.id, store.id, shifts)
   const online = useServerOnline(cash)

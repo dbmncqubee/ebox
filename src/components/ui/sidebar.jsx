@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils"
 
 /*
  * Каркас оболонки: чи вузький екран (до 1024px) і чи відкрите висувне меню телефона.
- * Саму ліву панель малює components/app/app-nav.jsx; тут — лише спільний стан і обгортки.
+ * Саму ліву панель малює components/app/app-menu.jsx; тут — лише спільний стан і обгортки.
  * TooltipProvider — один на всю програму (підказки Hint / Tooltip з’являються одразу).
  */
 const SidebarContext = React.createContext(null)

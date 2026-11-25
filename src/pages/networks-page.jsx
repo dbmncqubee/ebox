@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
+import { NoAccess } from '@/components/app/app-menu'
 import { Button } from '@/components/ui/button'
 import { Archive, BarChart3, Building2, Store, Warehouse } from 'lucide-react'
 
@@ -14,6 +15,8 @@ import { useNetworks } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { countAt, countInNetwork } from '@/lib/notifications'
 import { plural, STORE_FORMS, WAREHOUSE_FORMS } from '@/lib/plural'
+import { landingOf } from '@/lib/menu'
+import { workplaceOf } from '@/lib/workplace'
 import { soloOf } from '@/lib/networks'
 import { storeCashState } from '@/lib/prro'
 import { archivePath, locationPath, networkPath } from '@/lib/routes'
@@ -67,6 +70,12 @@ export function NetworksPage() {
   useEffect(() => {
     document.title = `${title} — EBox`
   }, [title])
+
+  // один-єдиний бізнес — одразу його перший розділ (рішення власника 2026-11-25); розділів немає — «Доступу ще немає»
+  if (networks.length === 1) {
+    const to = landingOf(networks[0], workplaceOf(networks[0]).storeId)
+    return to ? <Navigate to={to} replace /> : <NoAccess />
+  }
 
   // мережі окремо, магазини й склади без мережі — кожні у своєму розділі
   const groups = { networks: [], stores: [], warehouses: [] }

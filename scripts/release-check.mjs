@@ -17,6 +17,7 @@ const STEPS = [
   { name: 'Каса через сервер: відкрити → продати → повернути → закрити', script: 'scripts/server-cash-selftest.mjs' },
   { name: 'Синхронізація між пристроями', script: 'scripts/sync-selftest-local.mjs' },
   { name: 'Захист: права учасників на сервері', script: 'scripts/access-selftest-local.mjs' },
+  { name: 'Робоче місце: магазин, прив’язаний комп’ютер, запит доступу', script: 'scripts/workplace-selftest-local.mjs' },
   { name: 'Електронний чек', script: 'scripts/ereceipt-selftest-local.mjs' },
   { name: 'Фото товарів', script: 'scripts/photos-selftest-local.mjs' },
   { name: 'Захист: вхід, квиток, звіти про помилки, заголовки', script: 'scripts/security-selftest-local.mjs' },

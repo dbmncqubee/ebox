@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
 import { FileText, Loader2, Printer, QrCode, Undo2 } from 'lucide-react'
 import { EReceiptDialog } from '@/components/store/ereceipt-dialog'
 
@@ -22,14 +23,17 @@ import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SearchField } from '@/components/store/store-header'
 import { useNetwork } from '@/hooks/use-networks'
 import { useArrowSelect } from '@/hooks/use-arrow-select'
+import { usePlaceChoice } from '@/hooks/use-place-choice'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { formatUah } from '@/lib/currencies'
 import { useAuth } from '@/hooks/use-auth'
-import { can, canAny } from '@/lib/networks'
+import { placesWith } from '@/lib/menu'
+import { can, canAny, soloOf } from '@/lib/networks'
 import { RECEIPT_RULES } from '@/lib/rules'
 import { receiptPlace, unitOfStore } from '@/lib/prro'
 import { printDocument, receiptNoOf } from '@/lib/receipt-print'
-import { salePath, storePath } from '@/lib/routes'
+import { networkPath, networkReceiptsPath, networkSalePath, salePath } from '@/lib/routes'
+import { useWorkplace } from '@/lib/workplace'
 import { networkEvents, returnsByReceipt, returnState, shiftNumberOf, storeEvents } from '@/lib/shifts'
 import { smartMatch } from '@/lib/smart-search'
 import { cn } from '@/lib/utils'
@@ -125,7 +129,8 @@ function performerOf(event) {
 
 
 /**
- * «Чеки» магазину: АБСОЛЮТНО всі чеки й події кас — відкриття зміни (без чека), продажі (чеки), повернення
+ * «Чеки» — окремого магазину або мережі (рішення власника 2026-11-25): «Уся мережа» чи один магазин випадним списком; уся мережа —
+ * ще стовпець «Точка». Видно: АБСОЛЮТНО всі чеки й події кас — відкриття зміни (без чека), продажі (чеки), повернення
  * (видаткові чеки, сума з мінусом; і ті, що оформлені за чеками цього магазину в ІНШОМУ магазині мережі — з міткою
  * магазину), службові внесення й видачі (службові чеки) і закриття зміни (Z-звіт), нові зверху.
  * Зверху пошук (номер чека, ФН, касир, каса, подія, товар); вибору дати немає.
@@ -141,6 +146,33 @@ export function ReceiptsPage() {
   const { networkId, itemId } = useParams()
   const network = useNetwork(networkId)
   const store = network?.stores.find((s) => s.id === itemId)
+  const stores = useMemo(() => (store ? [store] : []), [store])
+  if (!network || !store) return <NotFound title="Магазин не знайдено" />
+  // магазин мережі: «Чеки» — на сторінці мережі (з цим магазином вибраним)
+  if (!soloOf(network)) return <Navigate to={networkReceiptsPath(network.id, `stores:${store.id}`)} replace />
+  if (!canAny(network, store.id, RECEIPT_RULES)) return <Navigate to={networkPath(network.id)} replace />
+  return <Receipts network={network} stores={stores} />
+}
+
+/** «Чеки» мережі: магазини, де людина має хоч одне правило чеків. */
+export function NetworkReceiptsPage() {
+  const { networkId } = useParams()
+  const network = useNetwork(networkId)
+  const workplace = useWorkplace(network)
+  const places = useMemo(() => placesWith(network, RECEIPT_RULES, ['stores']), [network])
+  // працівнику — його робоче місце, власнику — уся мережа
+  const choice = usePlaceChoice(`ebox.receiptsAt.${networkId}`, places, workplace.storeId && !workplace.owner ? `stores:${workplace.storeId}` : ALL_PLACES)
+  const key = choice.places.map((p) => p.key).join(',')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const stores = useMemo(() => choice.places.map((p) => p.item), [key, network])
+  if (!network) return <NotFound title="Мережу не знайдено" />
+  if (soloOf(network) || !places.length) return <Navigate to={networkPath(network.id)} replace />
+  const picker = places.length > 1 ? <PlaceSelect label="Магазин" places={places} value={choice.value} onChange={choice.choose} /> : null
+  return <Receipts network={network} stores={stores} picker={picker} />
+}
+
+function Receipts({ network, stores, picker = null }) {
+  const many = stores.length > 1
   const openShifts = useShifts()
   const history = useShiftHistory()
   const { currentUser } = useAuth()
@@ -155,25 +187,25 @@ export function ReceiptsPage() {
   const [printError, setPrintError] = useState('')
 
   useEffect(() => {
-    if (store) document.title = `Чеки · ${store.name} — EBox`
-  }, [store])
+    document.title = `Чеки · ${many ? network.name : stores[0].name} — EBox`
+  }, [many, network, stores])
 
   // події всієї мережі: повернення — з будь-якого її магазину (кнопка «Повернення» на «Касі»)
-  const allEvents = useMemo(() => (network ? networkEvents(network.id, openShifts, history) : []), [network, openShifts, history])
+  const allEvents = useMemo(() => networkEvents(network.id, openShifts, history), [network, openShifts, history])
   const events = useMemo(() => {
-    if (!store) return []
-    const own = storeEvents(store.id, openShifts, history)
+    const ids = new Set(stores.map((s) => s.id))
+    const own = stores.flatMap((s) => storeEvents(s.id, openShifts, history))
     // службові чеки (внесення / видача готівки) — теж чеки каси
     const service = [...Object.values(openShifts), ...history]
-      .filter((shift) => shift.storeId === store.id)
+      .filter((shift) => ids.has(shift.storeId))
       .flatMap((shift) => (shift.service ?? []).map((op) => ({ id: op.id, type: 'service', at: op.at, shift, op })))
-    // повернення чеків ЦЬОГО магазину, оформлені в іншому магазині мережі
+    // повернення чеків ЦИХ магазинів, оформлені в іншому магазині мережі
     const sales = new Set(own.filter((e) => e.type === 'receipt').map((e) => e.id))
     const elsewhere = allEvents
-      .filter((e) => e.type === 'return' && e.shift.storeId !== store.id && sales.has(e.receipt.refundOf?.receiptId))
+      .filter((e) => e.type === 'return' && !ids.has(e.shift.storeId) && sales.has(e.receipt.refundOf?.receiptId))
       .map((e) => ({ ...e, elsewhere: network.stores.find((x) => x.id === e.shift.storeId)?.name ?? 'інший магазин' }))
     return [...own, ...service, ...elsewhere].sort((a, b) => String(b.at).localeCompare(String(a.at)))
-  }, [network, store, openShifts, history, allEvents])
+  }, [network, stores, openShifts, history, allEvents])
   // позначки «повернено» рахуємо по всій мережі
   const returns = useMemo(() => returnsByReceipt(allEvents), [allEvents])
 
@@ -181,17 +213,15 @@ export function ReceiptsPage() {
   const frameRef = useRef(null)
   const arrowIds = useRef([])
   useArrowSelect({ ids: () => arrowIds.current, selectedId, onSelect: setSelectedId, frameRef })
-  if (!network || !store) return <NotFound title="Магазин не знайдено" />
-  if (!canAny(network, store.id, RECEIPT_RULES)) return <Navigate to={storePath(network.id, store.id)} replace />
-  // правила: усі чеки чи лише свої зміни; виручка (Z-звіти й підсумки); копії; повернення
-  const seeAll = can(network, store.id, 'reportsAll')
-  const seeRevenue = can(network, store.id, 'revenue')
-  const canReprint = can(network, store.id, 'reprint')
-  const visible = seeAll ? events : events.filter((event) => event.shift.openedBy === currentUser?.id)
+  // правила — магазину події (повернення, оформлене деінде, — магазину чека): усі чеки чи лише свої зміни; виручка; копії
+  const placeOf = (event) => (event.elsewhere ? event.receipt.refundOf?.storeId : event.shift.storeId)
+  const seesRevenue = (event) => can(network, placeOf(event), 'revenue')
+  const visible = events.filter((event) => event.shift.openedBy === currentUser?.id || can(network, placeOf(event), 'reportsAll'))
+  const storeName = (event) => network.stores.find((s) => s.id === event.shift.storeId)?.name ?? '—'
   // Z-звіт (підсумки зміни) — лише з правилом «Бачити виручку й підсумки змін»
-  const opensDoc = (event) => hasDocument(event) && (event.type !== 'close' || seeRevenue)
+  const opensDoc = (event) => hasDocument(event) && (event.type !== 'close' || seesRevenue(event))
 
-  const registrarName = (registrarId, storeId = store.id) =>
+  const registrarName = (registrarId, storeId) =>
     unitOfStore(network, storeId)?.registrars.find((r) => r.id === registrarId)?.name ?? 'Каса'
   // «Розумний» пошук (lib/smart-search.js): слова в будь-якому порядку — по всіх даних події
   const trimmed = query.trim()
@@ -211,7 +241,7 @@ export function ReceiptsPage() {
   // підсумок вибраного: продажі (кількість і сума), повернення, готівкою й карткою (лише з правилом «Бачити виручку»)
   const summary = scoped.reduce(
     (acc, e) => {
-      if (!hasReceipt(e)) return acc
+      if (!hasReceipt(e) || !seesRevenue(e)) return acc
       const sign = e.type === 'return' ? -1 : 1
       if (sign > 0) {
         acc.sales += e.receipt.total
@@ -234,6 +264,7 @@ export function ReceiptsPage() {
           labelOf(event),
           EVENT_WORDS[event.type],
           event.elsewhere,
+          many ? storeName(event) : null,
           slip?.number,
           slip?.fiscalNumber,
           slip?.localNumber,
@@ -263,11 +294,11 @@ export function ReceiptsPage() {
   // «Повернути» з чека продажу (не поверненого повністю, правило «Оформлювати повернення») — на «Касу» з вікном повернення
   const canReturn =
     selected?.type === 'receipt' &&
-    can(network, store.id, 'refund') &&
-    can(network, store.id, 'sell') &&
+    network.stores.some((s) => can(network, s.id, 'refund') && can(network, s.id, 'sell')) &&
     returnState(selected.receipt, returns.get(selected.id)?.quantities) !== 'full'
   const selectedReturns = selected?.type === 'receipt' ? returns.get(selected.id) : null
   const doc = selected ? documentOf(selected) : null
+  const canReprint = Boolean(selected) && can(network, placeOf(selected), 'reprint')
   // електронний чек — у чеків із секретним посиланням (нові, з 2026-11-18; lib/ereceipt), з правилом друку копій
   const shareable = Boolean(selected?.receipt?.publicId) && canReprint
   const place = selected ? receiptPlace(network, selected.shift.storeId, selected.shift.registrarId) : null
@@ -299,7 +330,7 @@ export function ReceiptsPage() {
               // кнопки-іконки праворуч: «Повернути» (відкриває «Касу» з вікном повернення цього чека) → «Е-чек» → «Друкувати»
               <div className="flex justify-end gap-3">
                 {canReturn && (
-                  <PanelIconButton label="Повернути" icon={Undo2} onClick={() => navigate(`${salePath(network.id, store.id)}?return=${selected.id}`)} />
+                  <PanelIconButton label="Повернути" icon={Undo2} onClick={() => navigate(`${soloOf(network) ? salePath(network.id, selected.shift.storeId) : networkSalePath(network.id)}?return=${selected.id}`)} />
                 )}
                 {shareable && <PanelIconButton label="Електронний чек" icon={QrCode} aria-haspopup="dialog" onClick={() => setSharing(true)} />}
                 {canReprint && <PanelIconButton label="Друкувати" icon={Printer} variant="default" busy={printing} onClick={print} />}
@@ -360,9 +391,10 @@ export function ReceiptsPage() {
         </SidePanel>
       }
     >
-      <PageHeader title="Чеки" description={store.name} />
-      {/* Пошук (по всіх часах) → період «пігулками» → вид; під ними — підсумок вибраного; 16px */}
+      <PageHeader title="Чеки" />
+      {/* [мережа — магазин] → пошук (по всіх часах) → період «пігулками» → вид; під ними — підсумок вибраного; 16px */}
       <div className="flex flex-wrap items-center gap-3">
+        {picker}
         <SearchField
           value={query}
           onChange={setQuery}
@@ -373,7 +405,7 @@ export function ReceiptsPage() {
         {!trimmed && <Pills label="Період" options={PERIODS} value={period} onChange={setPeriod} />}
       </div>
       <Pills label="Вид" options={KINDS} value={kind} onChange={setKind} />
-      {seeRevenue && summary.count + (summary.returns > 0 ? 1 : 0) > 0 && (
+      {summary.count + (summary.returns > 0 ? 1 : 0) > 0 && (
         <p className="text-sm text-muted-foreground tabular-nums">
           <span className="font-medium text-foreground">Продажі {formatUah(summary.sales)}</span> · {summary.count} чек.
           {summary.returns > 0 && <> · повернення −{formatUah(summary.returns)}</>}
@@ -391,6 +423,7 @@ export function ReceiptsPage() {
               <TableHead>Дата</TableHead>
               <TableHead>Час</TableHead>
               <TableHead>Подія</TableHead>
+              {many && <TableHead>Точка</TableHead>}
               <TableHead>Каса</TableHead>
               <TableHead>Від імені касира</TableHead>
               <TableHead>Хто провів</TableHead>
@@ -402,7 +435,7 @@ export function ReceiptsPage() {
           <TableBody>
             {shown.length === 0 ? (
               <EmptyTableRow
-                colSpan={9}
+                colSpan={many ? 10 : 9}
                 icon={FileText}
                 title={visible.length === 0 ? 'Подій поки немає' : trimmed ? 'Нічого не знайдено' : 'За цей період подій немає'}
               />
@@ -471,6 +504,7 @@ export function ReceiptsPage() {
                         )}
                       </div>
                     </TableCell>
+                    {many && <TableCell className="font-medium">{storeName(event)}</TableCell>}
                     <TableCell>{registrarName(event.shift.registrarId, event.shift.storeId)}</TableCell>
                     <TableCell>{slip?.cashierName ?? event.shift.cashierName}</TableCell>
                     <TableCell>{performerOf(event)}</TableCell>
@@ -485,7 +519,7 @@ export function ReceiptsPage() {
                         ? `${event.op.type === 'out' ? '−' : ''}${formatUah(event.op.amount)}`
                         : isReceipt
                         ? formatUah(event.receipt.total)
-                        : event.type === 'close' && seeRevenue
+                        : event.type === 'close' && seesRevenue(event)
                           ? formatUah(event.totals.total)
                           : '—'}
                     </TableCell>

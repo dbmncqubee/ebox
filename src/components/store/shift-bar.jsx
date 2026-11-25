@@ -19,7 +19,7 @@ import { thisDevice } from '@/lib/auth'
 import { formatUah } from '@/lib/currencies'
 import { can, canNetwork } from '@/lib/networks'
 import { usePlaceSettings } from '@/components/networks/place-settings-provider'
-import { receiptPlace, REGISTRAR_MODES, terminalOf, unitOfStore } from '@/lib/prro'
+import { receiptPlace, REGISTRAR_MODES, registrarsHere, terminalOf } from '@/lib/prro'
 import { terminalForSale } from '@/lib/terminal'
 import { cashInDrawer, closeShift, isShiftHere, openShift, serviceCash, shiftNumberOf, shiftTotals } from '@/lib/shifts'
 import { isMyShift, isServerShift, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
@@ -55,7 +55,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
   const openAccountSettings = useAccountSettings()
   const openPlaceSettings = usePlaceSettings()
   // закриті в ДПС каси не показуємо
-  const registrars = (unitOfStore(network, store.id)?.registrars ?? []).filter((r) => !r.closed)
+  const registrars = registrarsHere(network, store.id)
   // каса на сервері: мій касир («Продає від імені») і чи є його ключ КЕП на сервері
   const cash = useCashStatus(network.id, store.id, shifts)
   const serverOnline = useServerOnline(cash)

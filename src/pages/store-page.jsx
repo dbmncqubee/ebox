@@ -30,6 +30,7 @@ import { BASE_CURRENCY, formatAmount, formatUah, kindOf, resolveRate, toUah } fr
 import { can, canNetwork, soloOf } from '@/lib/networks'
 import { GroupsDialog } from '@/components/networks/network-groups-tab'
 import { locationPath, networkPath, networkProductsPath } from '@/lib/routes'
+import { useWorkplace } from '@/lib/workplace'
 import { matchesProduct } from '@/lib/product-search'
 import { playScanSignal } from '@/lib/scan-sound'
 import { deleteProduct, deleteProducts, minStockAt, stockAt, UNITS } from '@/lib/products'
@@ -140,7 +141,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
   if (!network || !store) return <NotFound title={kind === 'stores' ? 'Магазин не знайдено' : 'Склад не знайдено'} />
   // точка мережі: «Товари» — на сторінці мережі (з цією точкою вибраною); окремий магазин — тут
   if (!itemIdProp && !soloOf(network)) return <Navigate to={networkProductsPath(network.id, `${kind}:${store.id}`)} replace />
-  if (!can(network, store.id, 'productsView')) return <Navigate to={locationPath(network.id, kind, store.id)} replace />
+  if (!can(network, store.id, 'productsView')) return <Navigate to={networkPath(network.id)} replace />
 
   // правила учасника в цій точці (власник — усі)
   const rule = (key) => can(network, store.id, key)
@@ -806,6 +807,7 @@ export function NetworkProductsPage() {
   const { networkId } = useParams()
   const network = useNetwork(networkId)
   const [search, setSearch] = useSearchParams()
+  const workplace = useWorkplace(network)
   const places = useMemo(
     () =>
       network
@@ -826,7 +828,7 @@ export function NetworkProductsPage() {
   const solo = soloOf(network)
   if (solo) return <Navigate to={`${locationPath(network.id, solo.kind, solo.item.id)}/products`} replace />
   if (!places.length) return <Navigate to={networkPath(network.id)} replace />
-  const wanted = search.get('at') || saved
+  const wanted = search.get('at') || saved || (workplace.storeId ? `stores:${workplace.storeId}` : '')
   const all = wanted === ALL_PLACES && places.length > 1
   // «Уся мережа»: вікна й правила — за точкою, де людині можна найбільше (додавати чи змінювати товари)
   const current = all

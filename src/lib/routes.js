@@ -16,6 +16,15 @@ export const ordersPath = (networkId) => `/networks/${networkId}/orders`
 export const suppliersPath = (networkId) => `/networks/${networkId}/suppliers`
 /** «Фінанси»: витрати й чистий прибуток. */
 export const financePath = (networkId) => `/networks/${networkId}/finance`
+/** «Каса» мережі: робоче місце людини (або вибір — «Де ви сьогодні працюєте?»). */
+export const networkSalePath = (networkId) => `/networks/${networkId}/sale`
+const atQuery = (at) => (at ? `?at=${encodeURIComponent(at)}` : '')
+/** «Чеки» мережі: усі магазини або один (at = 'stores:<id>'). */
+export const networkReceiptsPath = (networkId, at) => `/networks/${networkId}/receipts${atQuery(at)}`
+/** «Облік» мережі: усі точки або одна (at = 'stores:<id>' | 'warehouses:<id>'). */
+export const networkStockPath = (networkId, at) => `/networks/${networkId}/stock${atQuery(at)}`
+/** «Точки» мережі: магазини й склади, хто де працює, прив’язані комп’ютери (at — відкрита точка). */
+export const pointsPath = (networkId, at) => `/networks/${networkId}/points${atQuery(at)}`
 export const storePath = (networkId, storeId) => `/networks/${networkId}/stores/${storeId}`
 export const warehousePath = (networkId, warehouseId) =>
   `/networks/${networkId}/warehouses/${warehouseId}`

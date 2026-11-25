@@ -1,7 +1,10 @@
 import { PageHeader } from '@/components/page'
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeftRight, ClipboardList, Copy, Inbox, Loader2, PackageMinus, PackagePlus, Printer, ScanLine, Tag, TriangleAlert, Truck, X } from 'lucide-react'
+import { ArrowLeftRight, ClipboardList, Copy, Inbox, Loader2, PackageMinus, PackagePlus, Printer, ScanLine, Store, Tag, TriangleAlert, Truck, Warehouse, X } from 'lucide-react'
+import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
+import { Pill, PillRow } from '@/components/pill'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { OrderDialog } from '@/components/store/order-dialog'
 import { PrintLabelDialog } from '@/components/products/print-label-dialog'
 
@@ -22,13 +25,16 @@ import { dateFormat, timeFormat } from '@/components/store/receipt-details'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SearchField } from '@/components/store/store-header'
 import { useNetwork } from '@/hooks/use-networks'
+import { usePlaceChoice } from '@/hooks/use-place-choice'
 import { useStockDocs } from '@/hooks/use-stock-docs'
 import { smartMatch } from '@/lib/smart-search'
 import { showNotice } from '@/lib/notices'
-import { can, canAny, networkLocationsBrief } from '@/lib/networks'
+import { placesWith } from '@/lib/menu'
+import { can, canAny, networkLocationsBrief, soloOf } from '@/lib/networks'
+import { useWorkplace } from '@/lib/workplace'
 import { STOCK_RULES } from '@/lib/rules'
 import { receiptPlace } from '@/lib/prro'
-import { locationPath, locationStockPath } from '@/lib/routes'
+import { locationStockPath, networkPath } from '@/lib/routes'
 import { orderText, printStockDoc, stockDocHtml, sumByCurrency } from '@/lib/stock-doc-print'
 import { lastPaymentMode } from '@/lib/suppliers'
 import {
@@ -103,7 +109,8 @@ export function docContext(network, store) {
 }
 
 /**
- * «Облік» магазину: документи прихід / списання / інвентаризація, нові зверху.
+ * «Облік» — окремої точки або мережі (рішення власника 2026-11-25): «Уся мережа» чи одна точка випадним списком; уся мережа —
+ * ще стовпець «Точка», а новий документ питає, у якій точці. Документи прихід / списання / інвентаризація, нові зверху.
  * Пошук (номер, постачальник, причина, товар) → «Новий документ» праворуч (вибір типу).
  * Таблиця: дата, час, номер, тип, постачальник / причина, позицій, сума, автор; чернетки —
  * позначка «чернетка», натиснули — відкривається редактор; проведений — праворуч сам документ
@@ -112,7 +119,84 @@ export function docContext(network, store) {
 export function StockPage({ kind = 'stores' }) {
   const { networkId, itemId } = useParams()
   const network = useNetwork(networkId)
-  const store = network?.[kind].find((s) => s.id === itemId)
+  const [search] = useSearchParams()
+  const item = network?.[kind].find((s) => s.id === itemId)
+  const points = useMemo(() => (item ? [{ key: `${kind}:${item.id}`, kind, item }] : []), [kind, item])
+  if (!network || !item) return <NotFound title={kind === 'stores' ? 'Магазин не знайдено' : 'Склад не знайдено'} />
+  // точка мережі: «Облік» — на сторінці мережі (з цією точкою вибраною; документ і етикетки з адреси лишаються)
+  if (!soloOf(network)) {
+    const next = new URLSearchParams(search)
+    next.set('at', `${kind}:${item.id}`)
+    return <Navigate to={`/networks/${network.id}/stock?${next}`} replace />
+  }
+  if (!canAny(network, item.id, STOCK_RULES)) return <Navigate to={networkPath(network.id)} replace />
+  return <StockDocs network={network} points={points} />
+}
+
+/** «Облік» мережі: точки, де людина має хоч одне правило обліку. */
+export function NetworkStockPage() {
+  const { networkId } = useParams()
+  const network = useNetwork(networkId)
+  const workplace = useWorkplace(network)
+  const places = useMemo(() => placesWith(network, STOCK_RULES), [network])
+  // працівнику, що продає, — його робоче місце; решті — уся мережа
+  const choice = usePlaceChoice(`ebox.stockAt.${networkId}`, places, workplace.storeId && !workplace.owner ? `stores:${workplace.storeId}` : ALL_PLACES)
+  const key = choice.places.map((p) => p.key).join(',')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const points = useMemo(() => choice.places, [key, network])
+  if (!network) return <NotFound title="Мережу не знайдено" />
+  if (soloOf(network) || !places.length) return <Navigate to={networkPath(network.id)} replace />
+  const picker = places.length > 1 ? <PlaceSelect label="Точка" places={places} value={choice.value} onChange={choice.choose} /> : null
+  return <StockDocs network={network} points={points} picker={picker} onPoint={choice.choose} />
+}
+
+/** Чи документ стосується точки (переміщення — обидві сторони, чужі чернетки — ні). */
+const concerns = (doc, locationId) => (doc.type === 'transfer' ? transferSide(doc, locationId) !== null : doc.storeId === locationId)
+
+/** Фільтр списку «пігулками»; «Чекають на вас» — запити на схвалення й переміщення, які треба прийняти. */
+const FILTERS = [
+  { value: 'all', label: 'Усі' },
+  { value: 'action', label: 'Чекають на вас' },
+  { value: 'receipt', label: 'Приходи' },
+  { value: 'transfer', label: 'Переміщення' },
+  { value: 'writeoff', label: 'Списання' },
+  { value: 'inventory', label: 'Інвентаризації' },
+  { value: 'order', label: 'Замовлення' },
+]
+
+/** Кнопка нового документа: одна точка — одразу; кілька — спершу список точок, де людині можна. */
+function CreateButton({ icon: Icon, label, places, onPick, variant = 'secondary' }) {
+  const button = (
+    <Button type="button" variant={variant} onClick={places.length === 1 ? () => onPick(places[0]) : undefined}>
+      <Icon aria-hidden="true" />
+      {label}
+    </Button>
+  )
+  if (places.length === 0) return null
+  if (places.length === 1) return button
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
+      <DropdownMenuContent side="bottom" align="end" className="max-h-80 w-60 overflow-y-auto">
+        {places.map((p) => {
+          const PlaceIcon = p.kind === 'warehouses' ? Warehouse : Store
+          return (
+            <DropdownMenuItem key={p.key} onSelect={() => onPick(p)}>
+              <PlaceIcon aria-hidden="true" />
+              <span className="min-w-0 truncate">{p.item.name}</span>
+            </DropdownMenuItem>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function StockDocs({ network, points, picker = null, onPoint = null }) {
+  const networkId = network.id
+  const many = points.length > 1
+  // одна вибрана точка — її «Що закінчується» і замовлення; уся мережа — лише скільки де
+  const point = many ? null : points[0]
   const allDocs = useStockDocs()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -135,35 +219,55 @@ export function StockPage({ kind = 'stores' }) {
   const [orderOpen, setOrderOpen] = useState(false) // «Замовити» те, що закінчується
   const [closeOpen, setCloseOpen] = useState(false) // «Закрити / скасувати замовлення»
 
-  useEffect(() => {
-    if (store) document.title = `Облік · ${store.name} — EBox`
-  }, [store])
+  const [filter, setFilter] = useState('all')
 
-  const docs = useMemo(() => (store ? docsOfStore(allDocs, store.id) : []), [allDocs, store])
+  useEffect(() => {
+    document.title = `Облік · ${many ? network.name : points[0].item.name} — EBox`
+  }, [many, network, points])
+
+  // документи вибраних точок; те, що чекає дії тут, — першими (переміщення між двома моїми точками — один раз)
+  const docs = useMemo(() => {
+    if (points.length === 1) return docsOfStore(allDocs, points[0].item.id)
+    const ids = points.map((p) => p.item.id)
+    const waits = (d) => ids.some((id) => needsAction(d, id))
+    return allDocs
+      .filter((d) => ids.some((id) => concerns(d, id)))
+      .sort((a, b) => Number(waits(b)) - Number(waits(a)) || String(docDate(b)).localeCompare(String(docDate(a))))
+  }, [allDocs, points])
   // товари з залишком нижче мінімального тут — для «Що закінчується»
   const products = useNetworkProducts(networkId)
-  const low = useMemo(
-    () => (store ? products.filter((p) => minStockAt(p, store.id) > 0 && stockAt(p, store.id) < minStockAt(p, store.id)) : []),
-    [products, store]
+  const lowAt = (p, id) => minStockAt(p, id) > 0 && stockAt(p, id) < minStockAt(p, id)
+  const low = useMemo(() => (point ? products.filter((p) => lowAt(p, point.item.id)) : []), [products, point])
+  const lowByPoint = useMemo(
+    () => (many ? points.filter((x) => can(network, x.item.id, 'receipt')).map((x) => ({ ...x, count: products.filter((p) => lowAt(p, x.item.id)).length })).filter((x) => x.count > 0) : []),
+    [many, points, products, network]
   )
   // уже замовлене й ще не прийшло — того, чого з ним вистачить до мінімуму, замовляти не треба
-  const onOrder = useMemo(() => (store ? onOrderAt(allDocs, store.id) : new Map()), [allDocs, store])
-  const toOrder = useMemo(() => low.filter((p) => stockAt(p, store.id) + (onOrder.get(p.id) ?? 0) < minStockAt(p, store.id)), [low, onOrder, store])
-  // без правила «Бачити документи» — лише чернетки й те, що чекає дії тут
-  const seeAll = network && store ? can(network, store.id, 'stockView') : false
-  const listed = seeAll ? docs : docs.filter((d) => d.status === 'draft' || d.status === 'request-draft' || (store && needsAction(d, store.id)))
+  const onOrder = useMemo(() => (point ? onOrderAt(allDocs, point.item.id) : new Map()), [allDocs, point])
+  const toOrder = useMemo(() => (point ? low.filter((p) => stockAt(p, point.item.id) + (onOrder.get(p.id) ?? 0) < minStockAt(p, point.item.id)) : []), [low, onOrder, point])
 
-  if (!network || !store) return <NotFound title={kind === 'stores' ? 'Магазин не знайдено' : 'Склад не знайдено'} />
-  if (!canAny(network, store.id, STOCK_RULES)) return <Navigate to={locationPath(network.id, kind, store.id)} replace />
-  const rule = (key) => can(network, store.id, key)
+  const ruleAt = (p, key) => Boolean(p) && can(network, p.item.id, key)
+  // де людина може змінювати документ у його стані (чернетка, запит на схвалення, приймання); ніде — лише перегляд
+  const actorOf = (d) => points.find((p) => editorOf(d) === p.item.id && ruleAt(p, ruleFor(d))) ?? null
+  // чиїми очима показуємо: де чекає дії → де можна працювати → відправник чи точка документа → отримувач
+  const viewOf = (d) =>
+    points.find((p) => needsAction(d, p.item.id)) ?? actorOf(d) ?? points.find((p) => p.item.id === d.storeId && concerns(d, p.item.id)) ?? points.find((p) => concerns(d, p.item.id)) ?? points[0]
+  const waitsHere = (d) => points.some((p) => needsAction(d, p.item.id) && Boolean(actorOf(d)))
+  // без правила «Бачити документи» — лише чернетки й те, що чекає дії тут
+  const listed = docs.filter((d) => points.some((p) => concerns(d, p.item.id) && (ruleAt(p, 'stockView') || d.status === 'draft' || d.status === 'request-draft' || needsAction(d, p.item.id))))
+  const waiting = listed.filter(waitsHere).length
+  const inFilter = (d) => (filter === 'all' ? true : filter === 'action' ? waitsHere(d) : d.type === filter)
 
   const currencies = network.currencies ?? []
   // «Розумний» пошук (lib/smart-search.js): слова в будь-якому порядку — по всіх даних документа
   const needle = query.trim()
+  const scoped = listed.filter(inFilter)
+  const placeText = (d) => (d.type === 'transfer' ? `${d.fromName || '—'} → ${d.toName || '—'}` : (viewOf(d)?.item.name ?? '—'))
   const shown = needle
     ? listed.filter((d) =>
         smartMatch(needle, [
           d.number,
+          many ? placeText(d) : null,
           DOC_TYPES[d.type].label,
           d.supplier,
           d.invoice,
@@ -175,28 +279,43 @@ export function StockPage({ kind = 'stores' }) {
           (d.postedAt ?? d.createdAt) ? dateFormat.format(new Date(d.postedAt ?? d.createdAt)) : null,
         ])
       )
-    : listed
+    : scoped
   // праворуч — документ, який тут лише переглядають (проведений, у дорозі до іншої точки, запит…)
   // змінювати тут можна, коли документ чекає цю точку і в учасника є відповідне правило
-  const canWork = (d) => editorOf(d) === store.id && rule(ruleFor(d))
-  const selected = listed.find((d) => d.id === selectedId && d.status !== 'draft' && !canWork(d))
-  const others = networkLocationsBrief(network.id, store.id)
+  const selected = listed.find((d) => d.id === selectedId && d.status !== 'draft' && !actorOf(d))
+  // точка, у якій показуємо вибраний документ (правила й реквізити — її)
+  const at = selected ? viewOf(selected) : (point ?? points[0])
+  const store = at.item
+  const kind = at.kind
+  const rule = (key) => ruleAt(at, key)
 
-  const create = (type, extra) => {
+  const create = (p, type, extra) => {
     setError('')
     try {
-      const doc = createDraft(network.id, store.id, type, extra)
-      navigate(locationStockPath(network.id, kind, store.id, doc.id))
+      const doc = createDraft(network.id, p.item.id, type, extra)
+      navigate(locationStockPath(network.id, p.kind, p.item.id, doc.id))
     } catch (err) {
       setError(err?.message || 'Не вдалося створити документ. Спробуйте ще раз.')
     }
   }
   // змінювати тут (чернетка, запит на схвалення, приймання) — редактор; інакше — перегляд праворуч
-  const open = (doc) => (canWork(doc) ? navigate(locationStockPath(network.id, kind, store.id, doc.id)) : setSelectedId(doc.id))
-  // що можна створити тут (за правилами)
-  const creatable = ['receipt', 'writeoff', 'inventory'].filter(rule)
-  const canTransfer = others.length > 0 && rule('transferSend')
-  const canRequest = others.length > 0 && rule('transferRequest')
+  const open = (doc) => {
+    const p = actorOf(doc)
+    if (p) navigate(locationStockPath(network.id, p.kind, p.item.id, doc.id))
+    else setSelectedId(doc.id)
+  }
+  // що й де можна створити (за правилами); переміщення — коли в мережі є ще точки
+  const others = networkLocationsBrief(network.id, null).length > 1
+  const canAt = (key) => points.filter((p) => ruleAt(p, key))
+  const creators = [
+    { key: 'writeoff', icon: DOC_ICONS.writeoff, label: DOC_TYPES.writeoff.label, places: canAt('writeoff'), run: (p) => create(p, 'writeoff') },
+    { key: 'inventory', icon: DOC_ICONS.inventory, label: DOC_TYPES.inventory.label, places: canAt('inventory'), run: (p) => create(p, 'inventory') },
+    { key: 'transfer', icon: ArrowLeftRight, label: 'Переміщення', places: others ? canAt('transferSend') : [], run: (p) => create(p, 'transfer') },
+    { key: 'request', icon: Inbox, label: 'Запит товару', places: others ? canAt('transferRequest') : [], run: (p) => create(p, 'transfer', { request: true }) },
+    { key: 'order', icon: Truck, label: 'Замовлення', places: canAt('receipt'), run: (p) => create(p, 'order') },
+    // головна дія — остання праворуч
+    { key: 'receipt', icon: PackagePlus, label: DOC_TYPES.receipt.label, places: canAt('receipt'), run: (p) => create(p, 'receipt'), variant: 'default' },
+  ].filter((c) => c.places.length > 0)
   const receive = () => {
     setError('')
     try {
@@ -279,9 +398,10 @@ export function StockPage({ kind = 'stores' }) {
         </SidePanel>
       }
     >
-      <PageHeader title="Облік" description={store.name} />
-      {/* Пошук → кнопки документів праворуч; не вміщаються — кнопки рядком під пошуком (не стовпчиком); 16px */}
+      <PageHeader title="Облік" />
+      {/* [мережа — точка] → пошук → кнопки документів праворуч; не вміщаються — кнопки рядком під пошуком (не стовпчиком); 16px */}
       <div className="flex flex-wrap items-center gap-3">
+        {picker}
         <SearchField
           value={query}
           onChange={setQuery}
@@ -290,48 +410,39 @@ export function StockPage({ kind = 'stores' }) {
           className="flex min-w-64 flex-1 items-center gap-2"
         />
         {/* документи — кнопками на виду (рішення власника 2026-11-17), а не меню; лише ті, що можна тут */}
-        {(creatable.length > 0 || canTransfer || canRequest) && (
+        {creators.length > 0 && (
           // телефон: кнопки одним рядком, що гортається вбік, а не трьома рядками праворуч
           <div className="ml-auto flex flex-wrap justify-end gap-3 max-sm:no-scrollbar max-sm:ml-0 max-sm:w-full max-sm:-m-1 max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto max-sm:p-1">
-            {creatable.filter((type) => type !== 'receipt').map((type) => {
-              const Icon = DOC_ICONS[type]
-              return (
-                <Button key={type} type="button" variant="secondary" onClick={() => create(type)}>
-                  <Icon aria-hidden="true" />
-                  {DOC_TYPES[type].label}
-                </Button>
-              )
-            })}
-            {canTransfer && (
-              <Button type="button" variant="secondary" onClick={() => create('transfer')}>
-                <ArrowLeftRight aria-hidden="true" />
-                Переміщення
-              </Button>
-            )}
-            {canRequest && (
-              <Button type="button" variant="secondary" onClick={() => create('transfer', { request: true })}>
-                <Inbox aria-hidden="true" />
-                Запит товару
-              </Button>
-            )}
-            {creatable.includes('receipt') && (
-              <Button type="button" variant="secondary" onClick={() => create('order')}>
-                <Truck aria-hidden="true" />
-                Замовлення
-              </Button>
-            )}
-            {/* головна дія — остання праворуч */}
-            {creatable.includes('receipt') && (
-              <Button type="button" onClick={() => create('receipt')}>
-                <PackagePlus aria-hidden="true" />
-                {DOC_TYPES.receipt.label}
-              </Button>
-            )}
+            {creators.map((c) => (
+              <CreateButton key={c.key} icon={c.icon} label={c.label} places={c.places} variant={c.variant} onPick={c.run} />
+            ))}
           </div>
         )}
       </div>
+      <PillRow label="Які документи">
+        {FILTERS.filter((f) => f.value !== 'action' || waiting > 0 || filter === 'action').map((f) => (
+          <Pill key={f.value} selected={filter === f.value} tone={f.value === 'action' ? 'warning' : undefined} onClick={() => setFilter(f.value)}>
+            {f.label}
+            {f.value === 'action' && waiting > 0 ? ` ${waiting}` : ''}
+          </Pill>
+        ))}
+      </PillRow>
+      {/* уся мережа: де що закінчується — натиснули точку, і там «Замовити» та «Створити прихід» */}
+      {lowByPoint.length > 0 && (
+        <section aria-label="Що закінчується" className="surface flex flex-wrap items-center gap-3 rounded-xl p-2">
+          <IconBox tone="warning">
+            <TriangleAlert className="size-4" />
+          </IconBox>
+          <span className="min-w-0 flex-1 text-sm font-medium">Товари закінчуються</span>
+          {lowByPoint.map((x) => (
+            <Button key={x.key} type="button" variant="secondary" onClick={() => onPoint?.(x.key)}>
+              {x.item.name} · {x.count}
+            </Button>
+          ))}
+        </section>
+      )}
       {/* «Що закінчується»: товари нижче мінімального залишку тут → «Створити прихід» (чернетка з ними, кількість — до мінімуму) */}
-      {low.length > 0 && rule('receipt') && (
+      {point && low.length > 0 && ruleAt(point, 'receipt') && (
         <section aria-label="Що закінчується" className="surface flex flex-wrap items-center gap-3 rounded-xl p-2">
           <IconBox tone="warning">
             <TriangleAlert className="size-4" />
@@ -350,7 +461,7 @@ export function StockPage({ kind = 'stores' }) {
               Замовити
             </Button>
           )}
-          <Button type="button" variant="secondary" className="max-sm:w-full" onClick={() => create('receipt', { lines: low.map((p) => lineFromProduct(p, toMinimum(p, store.id))) })}>
+          <Button type="button" variant="secondary" className="max-sm:w-full" onClick={() => create(point, 'receipt', { lines: low.map((p) => lineFromProduct(p, toMinimum(p, point.item.id))) })}>
             <PackagePlus aria-hidden="true" />
             Створити прихід
           </Button>
@@ -368,11 +479,12 @@ export function StockPage({ kind = 'stores' }) {
       {(() => {
         // етикетки на проведений прихід: свіжі дані товарів (ціна після приходу), кількість — як у документі
         const doc = labelsFor ? allDocs.find((d) => d.id === labelsFor && d.type === 'receipt' && d.status === 'posted') : null
-        const items = doc && rule('labelsPrint') ? doc.lines.map((l) => products.find((p) => p.id === l.productId)).filter(Boolean) : []
+        const place = doc ? viewOf(doc) : null
+        const items = doc && ruleAt(place, 'labelsPrint') ? doc.lines.map((l) => products.find((p) => p.id === l.productId)).filter(Boolean) : []
         return (
           <PrintLabelDialog
             network={network}
-            store={store}
+            store={place?.item ?? store}
             products={items}
             quantities={doc ? new Map(doc.lines.map((l) => [l.productId, l.quantity])) : null}
             open={items.length > 0}
@@ -380,7 +492,11 @@ export function StockPage({ kind = 'stores' }) {
               if (open) return
               setLabelsFor(null)
               // закрили — щоб після оновлення сторінки вікно не відкривалось знову
-              if (searchParams.get('labels')) setSearchParams({ doc: searchParams.get('doc') ?? '' }, { replace: true })
+              if (searchParams.get('labels')) {
+                const next = new URLSearchParams(searchParams)
+                next.delete('labels')
+                setSearchParams(next, { replace: true })
+              }
             }}
           />
         )
@@ -400,19 +516,21 @@ export function StockPage({ kind = 'stores' }) {
         }}
       />
 
+      {point && (
       <OrderDialog
         network={network}
-        store={store}
+        store={point.item}
         products={toOrder}
         onOrder={onOrder}
         open={orderOpen}
         onOpenChange={setOrderOpen}
         onCreated={(docs) => {
           // одне — одразу відкрити; кілька — чернетками у списку
-          if (docs.length === 1) navigate(locationStockPath(network.id, kind, store.id, docs[0].id))
+          if (docs.length === 1) navigate(locationStockPath(network.id, point.kind, point.item.id, docs[0].id))
           else showNotice({ title: `Замовлень створено: ${docs.length}`, text: 'Вони у списку чернетками: перевірте кількість і натисніть «Замовлено».' })
         }}
       />
+      )}
       <ConfirmDialog
         open={closeOpen}
         onOpenChange={setCloseOpen}
@@ -432,6 +550,7 @@ export function StockPage({ kind = 'stores' }) {
               <TableHead>Час</TableHead>
               <TableHead>Номер</TableHead>
               <TableHead>Документ</TableHead>
+              {many && <TableHead>Точка</TableHead>}
               <TableHead>Постачальник / причина</TableHead>
               <TableHead className="text-right">Позицій</TableHead>
               <TableHead className="text-right">Сума</TableHead>
@@ -440,14 +559,15 @@ export function StockPage({ kind = 'stores' }) {
           </TableHeader>
           <TableBody>
             {shown.length === 0 ? (
-              <EmptyTableRow colSpan={8} icon={ClipboardList} title={listed.length === 0 ? 'Документів поки немає' : 'Нічого не знайдено'} />
+              <EmptyTableRow colSpan={many ? 9 : 8} icon={ClipboardList} title={listed.length === 0 ? 'Документів поки немає' : 'Нічого не знайдено'} />
             ) : (
               shown.map((doc) => {
-                const side = transferSide(doc, store.id)
+                const here = viewOf(doc).item.id
+                const side = transferSide(doc, here)
                 const Icon = DOC_ICONS[side === 'in' && doc.status !== 'sent' && doc.status !== 'received' ? 'request' : doc.type]
                 const at = new Date(docDate(doc))
                 const draft = doc.status === 'draft' || doc.status === 'request-draft'
-                const action = needsAction(doc, store.id)
+                const action = waitsHere(doc)
                 const status = side ? TRANSFER_STATUS[doc.status]?.[side] : doc.type === 'order' ? orderStatus(doc) : draft ? 'чернетка' : null
                 return (
                   <TableRow
@@ -475,9 +595,12 @@ export function StockPage({ kind = 'stores' }) {
                         {status && <Badge variant={action ? 'default' : 'outline'}>{status}</Badge>}
                       </div>
                     </TableCell>
+                    {many && <TableCell className="font-medium">{placeText(doc)}</TableCell>}
                     <TableCell className={cn('whitespace-normal', !(doc.supplier || doc.reason || side) && 'text-muted-foreground')}>
                       {side
-                        ? side === 'out'
+                        ? many
+                          ? '—'
+                          : side === 'out'
                           ? `→ ${doc.toName || '—'}`
                           : `← ${doc.fromName || '—'}`
                         : doc.type === 'receipt' || doc.type === 'order'
