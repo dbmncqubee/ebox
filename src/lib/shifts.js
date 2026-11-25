@@ -22,7 +22,7 @@ import { getCurrentUser, thisDevice, subscribe as subscribeAuth } from '@/lib/au
 import { cashApi, isServerShift } from '@/lib/cash'
 import { bonusFor, bonusProgramOf } from '@/lib/bonuses'
 import { customerPart, groupsOf, lineCap, memberLimitOf } from '@/lib/discounts'
-import { flushRecord } from '@/lib/sync'
+import { flushRecords, syncNow } from '@/lib/sync'
 import { changeBonus, customerDiscountOf, customerName, getCustomer } from '@/lib/customers'
 import { releaseKepMaterial } from '@/lib/kep'
 import { canSellAt, getNetworksSnapshot, hasRule, subscribe as subscribeNetworks } from '@/lib/networks'
@@ -195,6 +195,40 @@ async function viaServer(action) {
   } catch (error) {
     throw new ShiftError(error.message, { code: error.code })
   }
+}
+
+/** Сервер не прийняв ціну чи знижку (її щойно змінили) — підтягнути свіжі товари й правила, щоб кошик одразу був правильний. */
+function refreshOnRefusal(error) {
+  if (['PRICE', 'PRODUCT', 'DISCOUNT_LIMIT', 'FORBIDDEN', 'BAD_BONUS'].includes(error?.code)) syncNow()?.catch?.(() => {})
+  throw error
+}
+
+/**
+ * Перед оплатою карткою: чи пройде чек із цими цінами, знижками й бонусами (сервер звіряє з картками товарів). → quote для payReceipt:
+ * картку списано — чек пройде, навіть якщо ціну тим часом змінили. Власнику й старій зміні на пристрої не потрібно — null.
+ */
+export async function quoteSale({ networkId, storeId, registrarId, lines, customerId = null, bonusPay = 0 }) {
+  const shift = readJson(SHIFTS_KEY, {})[registrarId]
+  if (!isServerShift(shift)) return null
+  const network = getNetworksSnapshot().find((n) => n.id === networkId)
+  const round = (value) => Math.round(value * 100) / 100
+  const customer = customerId ? getCustomer(customerId) : null
+  const { sum: manual, buyer } = checkLineDiscounts(network, storeId, lines, customerDiscountOf(customer))
+  const spent = round(Number(bonusPay) || 0)
+  const total = round(lines.reduce((acc, l) => acc + l.price * l.quantity, 0) - manual - spent)
+  const receipt = {
+    type: 'sale',
+    total,
+    payments: { cash: 0, card: total },
+    lines,
+    discount: round(manual + spent),
+    manualDiscount: manual,
+    customerDiscount: buyer,
+    ...(customer ? { customer: { id: customer.id }, bonus: { spent } } : {}),
+  }
+  await flushRecords([...lines.map((l) => ['products', l.productId]), ...(customer ? [['customers', customer.id]] : [])]).catch(() => {})
+  const { quote } = await viaServer(() => cashApi('check', { networkId, storeId, registrarId, receipt })).catch(refreshOnRefusal)
+  return quote
 }
 
 /** Реквізити каси для ДПС (null — каса не фіскалізується); помилка даних → ShiftError. */
@@ -419,7 +453,7 @@ function nextReceiptNumber(registrarId, mode = readJson(SHIFTS_KEY, {})[registra
  *   на суму, сплачену грошима.
  *   card — дані оплати з банківського термінала (lib/terminal.js): у чек (receipt.card) і на друк; сума — як «Карткою».
  */
-export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null }) {
+export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, quote = null }) {
   const user = requireSeller(networkId, storeId)
   const shifts = readJson(SHIFTS_KEY, {})
   const shift = shifts[registrarId]
@@ -534,8 +568,8 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   }
   if (server) {
     // каса на сервері: номер, ДПС (онлайн / офлайн), запис у зміну, залишки й бонуси — там; новий покупець — спершу на сервер
-    if (customer) await flushRecord('customers', customer.id).catch(() => {})
-    const saved = await viaServer(() => cashApi('receipt', { networkId, storeId, registrarId, receipt }))
+    await flushRecords([...lines.map((l) => ['products', l.productId]), ...(customer ? [['customers', customer.id]] : [])]).catch(() => {})
+    const saved = await viaServer(() => cashApi('receipt', { networkId, storeId, registrarId, receipt, ...(quote ? { quote } : {}) })).catch(refreshOnRefusal)
     return saved.stock ? saved.receipt : finalizeReceipt(registrarId, storeId, saved.receipt, { bonusDelta, writeShift: false })
   }
   if (ctx) {

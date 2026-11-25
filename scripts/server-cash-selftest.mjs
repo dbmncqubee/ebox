@@ -109,6 +109,9 @@ try {
   }
   await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-net-1', type: 'put', collection: 'networks', id: networkId, data: network }] })
   const base = { networkId, storeId: 's1', registrarId: 'prro-4000000009' }
+  // товари для чеків нижче: ціну сервер звіряє з карткою (server/pricing.js)
+  const cards = [...Array.from({ length: 10 }, (_, i) => [i, 10 + i]), [20, 33.3], [21, 5], [77, 50], [99, 50]]
+  await api(owner.token, 'POST', '/api/sync/push', { ops: cards.map(([i, salePrice]) => ({ opId: `op-card-${i}`, type: 'put', collection: 'products', id: `p${i}`, data: { id: `p${i}`, networkId, name: `Товар ${i}`, unit: 'pcs', salePrice } })) })
 
   // статус: касир продавця — власник (ключ є)
   const st = await api(seller.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)
@@ -261,6 +264,42 @@ try {
   await push(owner.token, put('customers', { id: 'c-new', networkId, phone: '0501112233', firstName: 'Новий', bonus: 0 }))
   assert.equal((await customerNow('c-new')).bonus, 10)
   ok('картка нового покупця прийшла після чека — бонуси за чек не загубились')
+
+  /* ---------- ціни, знижки й собівартість ---------- */
+  const withRules = (locations) => put('networks', { ...network, bonusProgram: { enabled: true, type: 'percent', percent: 10 }, currencies: [{ code: 'TOK', kind: 'custom', name: 'Токен', rateMode: 'manual', manualRate: 40 }], rounding: { priceStep: 10, priceMode: 'up' }, discountPolicy: { enabled: true, maxPercent: 20, notBelowCost: true }, memberPermissions: { ...network.memberPermissions, [seller.user.id]: { v: 2, network: {}, locations: { s1: { ...network.memberPermissions[seller.user.id].locations.s1, ...locations } } } } })
+  await push(owner.token, withRules({}), put('products', { id: 'pa', networkId, name: 'Олива', unit: 'pcs', salePrice: 120, purchasePrice: 70 }), put('products', { id: 'pt', networkId, name: 'Токен-товар', unit: 'pcs', salePrice: 3.1, saleCurrency: 'TOK' }))
+  await assert.rejects(pay(seller, sale('pr-1', 1)), (e) => e.code === 'PRICE' && /120,00/.test(e.message))
+  await assert.rejects(pay(seller, { ...sale('pr-2', 1), lines: [{ ...line(1), productId: 'немає' }] }), (e) => e.code === 'PRODUCT')
+  const at = (rid, quantity, extra = {}) => ({ ...sale(rid, quantity), total: quantity * 120, payments: { cash: quantity * 120, card: 0 }, lines: [line(quantity, { price: 120 })], ...extra })
+  const paidNow = await pay(seller, at('pr-3', 1, { lines: [line(1, { price: 120, cost: 1 })] }))
+  assert.ok(!('cost' in paidNow.receipt.lines[0]) && !JSON.stringify([paidNow.shift, paidNow.records]).includes('"cost"'))
+  const ownerShift = (await api(owner.token, 'GET', '/api/sync?since=0')).records.find((r) => r.collection === 'shifts').data
+  assert.equal(ownerShift.receipts.find((r) => r.id === 'pr-3').lines[0].cost, 70)
+  const sellerShift = (await api(seller.token, 'GET', '/api/sync?since=0')).records.find((r) => r.collection === 'shifts').data
+  assert.ok(sellerShift.receipts.length && !JSON.stringify(sellerShift).includes('"cost"'))
+  ok('ціна не з картки й товар не з каталогу — відмова; собівартість ставить сервер, продавцеві її не видно')
+  const tok = (price) => ({ ...sale('pr-4', 1), total: price, payments: { cash: price, card: 0 }, lines: [{ productId: 'pt', name: 'Токен-товар', unit: 'pcs', quantity: 1, price }] })
+  await assert.rejects(pay(seller, tok(120)), (e) => e.code === 'PRICE')
+  await pay(seller, tok(130)) // 3,1 × 40 = 124 → крок 10 вгору
+  ok('валютна ціна — за курсом і заокругленням мережі')
+  await push(owner.token, withRules({ discount: true, discountLimit: 15 }))
+  const less = (rid, d) => at(rid, 1, { total: 120 - d, subtotal: 120, discount: d, manualDiscount: d, lines: [line(1, { price: 120, discount: d })], payments: { cash: 120 - d, card: 0 } })
+  await assert.rejects(pay(seller, less('pr-5', 20)), (e) => e.code === 'DISCOUNT_LIMIT')
+  await pay(seller, less('pr-6', 18))
+  await push(owner.token, withRules({ discount: true }), put('products', { id: 'pa', networkId, name: 'Олива', unit: 'pcs', salePrice: 120, purchasePrice: 110 }))
+  await assert.rejects(pay(seller, less('pr-7', 18)), (e) => e.code === 'DISCOUNT_LIMIT')
+  await pay(seller, less('pr-8', 10))
+  ok('знижка: особистий максимум 15 %, не нижче закупівлі — вирішує сервер')
+  // картка: згода перед терміналом, ціну змінили, поки покупець прикладав картку — чек проходить; на інше — ні
+  const card = at('pr-9', 1, { payments: { cash: 0, card: 120 }, method: 'card' })
+  const { quote } = await api(seller.token, 'POST', '/api/cash/check', { ...base, receipt: card })
+  await push(owner.token, put('products', { id: 'pa', networkId, name: 'Олива', unit: 'pcs', salePrice: 150, purchasePrice: 110 }))
+  await assert.rejects(pay(seller, card), (e) => e.code === 'PRICE')
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, quote, receipt: at('pr-10', 2, { payments: { cash: 0, card: 240 }, method: 'card' }) }), (e) => e.code === 'PRICE')
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, quote: quote.replace(/^\d+/, (t) => Number(t) + 1), receipt: card }), (e) => e.code === 'PRICE')
+  assert.equal((await api(seller.token, 'POST', '/api/cash/receipt', { ...base, quote, receipt: card })).receipt.total, 120)
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/check', { ...base, receipt: card }), (e) => e.code === 'PRICE')
+  ok('картка: згода сервера перед терміналом діє лише на той самий чек')
 
   // закрити з «пристрою» власника (той самий касир) — Z і закриття
   const closed = await api(owner.token, 'POST', '/api/cash/close', base)

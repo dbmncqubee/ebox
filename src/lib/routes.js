@@ -25,6 +25,10 @@ export const networkReceiptsPath = (networkId, at) => `/networks/${networkId}/re
 export const networkStockPath = (networkId, at) => `/networks/${networkId}/stock${atQuery(at)}`
 /** «Працівники» мережі чи окремої точки: хто де працює, що бачить і може (who — відкрита людина). */
 export const peoplePath = (networkId, who) => `/networks/${networkId}/people${who ? `?who=${encodeURIComponent(who)}` : ''}`
+/** Налаштування мережі: розділ (немає — список; ПК — перший). */
+export const settingsPath = (networkId, section) => `/networks/${networkId}/settings${section ? `/${section}` : ''}`
+/** Налаштування магазину ('stores') / складу ('warehouses') мережі. */
+export const pointSettingsPath = (networkId, kind, itemId) => `/networks/${networkId}/settings/${kind}/${itemId}`
 /** «Точки» мережі: магазини й склади, хто де працює, прив’язані комп’ютери (at — відкрита точка). */
 export const pointsPath = (networkId, at) => `/networks/${networkId}/points${atQuery(at)}`
 export const storePath = (networkId, storeId) => `/networks/${networkId}/stores/${storeId}`

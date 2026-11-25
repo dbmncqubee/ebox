@@ -29,11 +29,12 @@ function placeOf(network, storeId, registrarId) {
   }
 }
 
-/** Чек для покупця: без id людей і без телефону покупця. */
+/** Чек для покупця: без id людей, без телефону покупця й без собівартості. */
 function publicReceipt(r) {
   const { sellerId: _s, refundedById: _r, customer, ...rest } = r
   return {
     ...rest,
+    lines: (rest.lines ?? []).map(({ cost: _c, ...l }) => l),
     ...(customer ? { customer: { name: String(customer.name ?? '').split(' ')[0] } } : {}),
   }
 }

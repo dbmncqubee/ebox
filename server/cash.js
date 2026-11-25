@@ -9,10 +9,11 @@
  *   shiftsHistory, як і раніше) → усі пристрої отримують зміну через синхронізацію.
  * Залишки (server/stock.js) і бонуси покупця змінює теж сервер — у тій самій транзакції, що й чек: пристрій їм не суддя.
  *
- * API (server/api.js): POST /api/cash/open | receipt | find-sale | service | close, GET /api/cash/status.
+ * API (server/api.js): POST /api/cash/open | check | receipt | find-sale | service | close, GET /api/cash/status.
  */
 import { createHash, randomUUID } from 'node:crypto'
 
+import { accessOf, hideCost, receiptWithoutCost } from './access.js'
 import { ApiError, toAccount } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { createFiscalEngine, offlineInfo } from './fiscal/engine.js'
@@ -20,6 +21,7 @@ import { materialFromStored, signData } from './fiscal/signer.js'
 import { createPgStore } from './fiscal/store.js'
 import { createTransport } from './fiscal/transport.js'
 import { kepStorageReady, loadKepForSigning } from './kep.js'
+import { checkPrices, costOf, makeQuote, productsOf, ratesFor, validQuote } from './pricing.js'
 import { currentStock, receiptMoves } from './stock.js'
 import { readRecords, writeServer, writeServerRecords } from './sync.js'
 import { requireWorkplace } from './workplace.js'
@@ -27,6 +29,7 @@ import { buildHead, checkDocument, isFiscalMode, serviceCashDocument, serviceDoc
 import { FiscalError } from '../src/lib/fiscal/errors.js'
 import { DOC } from '../src/lib/fiscal/xml.js'
 import { bonusFor, bonusProgramOf } from '../src/lib/bonus-core.js'
+import { customerPart } from '../src/lib/discounts-core.js'
 import { normalizeRules, OWNER_CASHIER } from '../src/lib/rules.js'
 import { formatShortName } from '../src/lib/user-name.js'
 
@@ -207,6 +210,18 @@ async function counters(registrarId, mode) {
 
 const saveShift = (shift, userId) => writeServerRecords([{ collection: 'shifts', id: shift.registrarId, data: shift }], userId)
 
+/** Відповідь каси очима людини: без собівартості, якщо ціну закупівлі їй не видно. */
+function seenBy(network, user, result) {
+  const access = accessOf(network, user.id)
+  if (access.owner || access.purchase) return result
+  return {
+    ...result,
+    ...(result.shift ? { shift: hideCost(result.shift) } : {}),
+    ...(result.receipt ? { receipt: receiptWithoutCost(result.receipt) } : {}),
+    records: (result.records ?? []).map((r) => (r.data && (r.collection === 'shifts' || r.collection === 'shiftsHistory') ? { ...r, data: hideCost(r.data) } : r)),
+  }
+}
+
 /* ---------- API ---------- */
 
 /** Чий ключ КЕП підписує чеки зміни (записано при відкритті; старі зміни — за касиром). */
@@ -256,7 +271,7 @@ export async function openShift(who, body) {
   return inQueue(registrarId, async () => {
     const current = await openShiftOf(registrarId)
     if (current) {
-      if (await sameCashier(network, current, cashier)) return { shift: current, joined: true, records: [] }
+      if (await sameCashier(network, current, cashier)) return seenBy(network, user, { shift: current, joined: true, records: [] })
       throw new ApiError(409, `На цій касі відкрита зміна касира ${current.cashierName}`, { code: 'BUSY' })
     }
     const mode = registrar.mode === 'production' ? 'production' : 'test'
@@ -410,14 +425,14 @@ async function findCustomer(client, networkId, id) {
 /** Найбільша знижка покупця на чек (його %, без правил касира), ₴ — як lib/discounts customerPart. */
 function buyerLimit(customer, lines) {
   const pct = Math.min(100, Math.max(0, Number(customer?.discount) || 0))
-  return pct ? round2(lines.reduce((acc, l) => acc + Math.floor(Number(((round2(l.price * l.quantity) * pct) / 100 * 100).toFixed(6))) / 100, 0)) : 0
+  return round2(lines.reduce((acc, l) => acc + customerPart(round2(l.price * l.quantity), pct), 0))
 }
 
 /**
  * Покупець і бонуси чека — за даними сервера: продаж — нараховано за програмою мережі, списано не більше, ніж є; повернення — частки
  * від чека продажу. → { customer: { id, name, phone } | null, bonus, delta }.
  */
-function bonusOf(network, draft, original, customer) {
+function bonusOf(network, draft, original, customer, agreed = false) {
   if (draft.type === 'return') {
     if (!original?.customer?.id) return { customer: null, bonus: null, delta: 0 }
     const { share } = returnShare(draft, original)
@@ -427,7 +442,7 @@ function bonusOf(network, draft, original, customer) {
   }
   if (!draft.customer?.id) return { customer: null, bonus: null, delta: 0 }
   const spent = round2(draft.bonus?.spent ?? 0)
-  if (spent > round2(customer?.bonus ?? 0) + 0.001) throw new ApiError(409, 'У покупця менше бонусів', { code: 'BAD_BONUS' })
+  if (!agreed && spent > round2(customer?.bonus ?? 0) + 0.001) throw new ApiError(409, 'У покупця менше бонусів', { code: 'BAD_BONUS' })
   const accrued = bonusFor(bonusProgramOf(network), round2(draft.total))
   const who = customer
     ? { id: draft.customer.id, name: [customer.firstName, customer.lastName].filter(Boolean).join(' ') || String(draft.customer.name ?? ''), phone: customer.phone }
@@ -452,7 +467,7 @@ export async function findSales({ user }, body) {
   const slim = ({ data }, receipts) => ({
     id: data.id, number: data.number, registrarId: data.registrarId, networkId: data.networkId, storeId: data.storeId, mode: data.mode,
     openedAt: data.openedAt, cashierName: data.cashierName, runtime: data.runtime, fiscal: data.fiscal ? { openFiscalNumber: data.fiscal.openFiscalNumber } : undefined,
-    receipts, service: [], partial: true,
+    receipts: receipts.map(receiptWithoutCost), service: [], partial: true,
   })
   const select = (needles) =>
     pool.query(
@@ -484,6 +499,37 @@ function checkSaleRules(network, user, storeId, draft, customer) {
   if (Number(draft.bonus?.spent) > 0 && !hasRule(network, user.id, storeId, 'bonusSpend')) throw new ApiError(403, 'Немає правила «Списувати бонуси»', { code: 'FORBIDDEN' })
 }
 
+const saleLine = ({ cost: claimed, ...line }, cost) => ({ ...line, ...(cost != null ? { cost } : Number(claimed) > 0 ? { cost: round2(claimed) } : {}) })
+const returnLine = ({ cost: _c, ...line }, sold) => ({ ...line, productId: sold.productId ?? line.productId, ...(sold.cost != null ? { cost: sold.cost } : {}) })
+
+/** Продаж не власника: правила «Знижка» й «Списувати бонуси», ціни й межі знижок — за картками товарів. */
+function checkSale(network, user, storeId, draft, customer, products, rates) {
+  checkSaleRules(network, user, storeId, draft, customer)
+  if (network.ownerId === user.id) return
+  const limit = Number(rulesOf(network, user.id).locations[storeId]?.discountLimit)
+  checkPrices({ network, products, rates, lines: draft.lines, memberLimit: limit > 0 ? Math.min(100, limit) : null, buyerPct: Math.min(100, Math.max(0, Number(customer?.discount) || 0)) })
+}
+
+/**
+ * POST /api/cash/check { networkId, storeId, registrarId, receipt } → { quote } — перед оплатою карткою: чек пройде за цими цінами,
+ * знижками й бонусами (2 год). Не пройде — та сама відмова, що дав би чек, але ще до списання з картки.
+ */
+export async function checkReceiptDraft(who, body) {
+  const { user } = who
+  const network = await loadNetwork(body?.networkId)
+  const storeId = String(body?.storeId ?? '')
+  const draft = body?.receipt
+  await requireWorkplace(who, network, storeId, String(body?.registrarId ?? ''))
+  await requireSeller(network, user, storeId)
+  if (draft?.type !== 'sale') throw new ApiError(400, 'Перевіряється лише продаж')
+  checkReceipt(draft, {}, network)
+  const customer = await findCustomer(pool, network.id, draft.customer?.id)
+  const products = await productsOf(network.id, draft.lines)
+  checkSale(network, user, storeId, draft, customer, products, await ratesFor(network, products))
+  bonusOf(network, draft, null, customer)
+  return { quote: makeQuote({ userId: user.id, networkId: network.id, storeId, draft }) }
+}
+
 /**
  * POST /api/cash/receipt { networkId, storeId, registrarId, receipt } → { receipt, shift, records }
  * receipt — від термінала (без номера й фіскальних полів); повтор того самого receipt.id — той самий чек.
@@ -504,13 +550,17 @@ export async function addReceipt(who, body) {
     if (existing) {
       // повтор запиту (відповідь загубилась): залишки й бонуси вже пораховано — віддаємо, що є
       const stock = await currentStock(pool, network.id, receiptMoves(existing, storeId))
-      return { receipt: existing, shift, records: [], stock }
+      return seenBy(network, user, { receipt: existing, shift, records: [], stock })
     }
     checkReceipt(draft, shift, network)
     const customer = await findCustomer(pool, network.id, draft.customer?.id)
-    checkSaleRules(network, user, storeId, draft, customer)
+    // згода, яку дали перед терміналом: картку вже списано — чек проходить за тими цінами
+    const agreed = draft.type === 'sale' && validQuote(body?.quote, { userId: user.id, networkId: network.id, storeId, draft })
+    const products = await productsOf(network.id, draft.lines)
+    const rates = await ratesFor(network, products)
+    if (draft.type === 'sale' && !agreed) checkSale(network, user, storeId, draft, customer, products, rates)
     if (draft.type === 'return') await checkReturn(network, draft, original)
-    const money = bonusOf(network, draft, original, customer)
+    const money = bonusOf(network, draft, original, customer, agreed)
     const { nextReceipt } = await counters(registrarId, shift.mode)
     const receipt = {
       ...draft,
@@ -527,8 +577,8 @@ export async function addReceipt(who, body) {
       ...(draft.type === 'return' ? { refundedBy: personName(user), refundedById: user.id } : {}),
       customer: money.customer ?? undefined,
       bonus: money.bonus ? { ...money.bonus, balance: round2(customer?.bonus ?? 0) } : undefined,
-      // товар повернення — той, що в чеку продажу
-      ...(draft.type === 'return' ? { lines: draft.lines.map((l) => ({ ...l, productId: original.lines[l.lineIndex].productId ?? l.productId })) } : {}),
+      // товар повернення — той, що в чеку продажу; собівартість — з картки товару (повернення — як у продажу)
+      lines: draft.lines.map((l) => (draft.type === 'return' ? returnLine(l, original.lines[l.lineIndex]) : saleLine(l, costOf(network, products.get(String(l.productId ?? '')), rates)))),
       createdAt: new Date().toISOString(),
     }
     const ctx = shift.fiscal ? contextFor(network, storeId, registrarId, shift.mode, cashier) : null
@@ -551,7 +601,7 @@ export async function addReceipt(who, body) {
         return { entries, moves: receiptMoves(receipt, storeId), networkId: network.id }
       },
     })
-    return { receipt, shift: updated, records: written, stock }
+    return seenBy(network, user, { receipt, shift: updated, records: written, stock })
   })
 }
 
@@ -566,7 +616,7 @@ export async function serviceCash(who, body) {
     const { cashier, shift } = await requireShiftSeller(network, user, storeId, registrarId)
     const draft = body?.op ?? {}
     const existing = (shift.service ?? []).find((x) => x.id === draft.id)
-    if (existing) return { op: existing, shift, records: [] }
+    if (existing) return seenBy(network, user, { op: existing, shift, records: [] })
     if (draft.type !== 'in' && draft.type !== 'out') throw new ApiError(400, 'Невідома операція')
     const amount = round2(draft.amount)
     if (!(amount > 0)) throw new ApiError(400, 'Введіть суму більше нуля')
@@ -597,7 +647,7 @@ export async function serviceCash(who, body) {
     }
     const updated = { ...shift, service: [...(shift.service ?? []), op] }
     const records = await saveShift(updated, user.id)
-    return { op, shift: updated, records }
+    return seenBy(network, user, { op, shift: updated, records })
   })
 }
 
@@ -659,7 +709,7 @@ export async function closeShift({ user }, body) {
       ],
       user.id
     )
-    return { shift: closed, records }
+    return seenBy(network, user, { shift: closed, records })
   })
 }
 

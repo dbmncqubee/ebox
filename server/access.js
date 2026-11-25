@@ -126,7 +126,19 @@ const workedIn = (shift, userId) =>
   (shift.receipts ?? []).some((r) => r.sellerId === userId || r.refundedById === userId) ||
   (shift.service ?? []).some((s) => s.byId === userId)
 
+/** Зміна без собівартості в рядках чеків (ціну закупівлі людині не видно); noCost — позначка для спільного пристрою. */
+export function hideCost(shift) {
+  if (!(shift?.receipts ?? []).some((r) => (r.lines ?? []).some((l) => 'cost' in l))) return shift
+  return { ...shift, receipts: shift.receipts.map(receiptWithoutCost), noCost: true }
+}
+export const receiptWithoutCost = (receipt) => ({ ...receipt, lines: (receipt.lines ?? []).map(({ cost: _c, ...l }) => l) })
+
 function viewShift(access, shift, closed) {
+  const seen = shiftFor(access, shift, closed)
+  return seen && !access.purchase ? hideCost(seen) : seen
+}
+
+function shiftFor(access, shift, closed) {
   if (access.allShifts || (!closed && access.openShifts)) return shift
   const store = shift.storeId
   if (access.shiftsAt.has(store) && (!closed || access.shiftsAllAt.has(store) || workedIn(shift, access.userId))) return shift

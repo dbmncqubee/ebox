@@ -58,7 +58,8 @@ const accessKey = (userId) => `ebox.sync.access.${userId}` // { мережа: в
 const ACCOUNTS_SEEN_KEY = 'ebox.sync.accounts' // профілі пристрою під час минулої синхронізації
 // набір колекцій: старий інтерфейс пропускав записи колекцій, яких ще не знав, а курсор ішов далі — після оновлення
 // програми (інше число) один раз отримуємо все з початку. Додали колекцію — збільшити. 3 — права на сервері: зайве з пристрою геть.
-const SCHEMA = 3
+// 4 — собівартість у чеках: з пристроїв тих, кому ціну закупівлі не видно, — геть.
+const SCHEMA = 4
 const schemaKey = (userId) => `ebox.sync.schema.${userId}`
 // черга йде на сервер шматками (рішення власника 2026-11-20): до 250 дій і до 2 МБ за раз — кожен шматок сервер
 // зберігає швидко (не тримає довго спільну чергу записів), товари з’являються на сервері поступово, а обрив зв’язку
@@ -491,11 +492,32 @@ function netsOfOthers(userId) {
   return out
 }
 
+/** Зміна без собівартості + собівартість рядків, відома з копії тут. */
+function withCosts(local, incoming) {
+  const known = new Map((local.receipts ?? []).map((r) => [r.id, r]))
+  let missing = false
+  const receipts = (incoming.receipts ?? []).map((r) => {
+    const was = known.get(r.id)
+    return {
+      ...r,
+      lines: (r.lines ?? []).map((l, i) => {
+        if (was?.lines?.[i] && 'cost' in was.lines[i]) return { ...l, cost: was.lines[i].cost }
+        if (!was) missing = true
+        return l
+      }),
+    }
+  })
+  const { noCost: _n, ...rest } = incoming
+  return { ...rest, receipts, ...(missing ? { noCost: true } : {}) }
+}
+
 /**
  * Запис із прихованими полями (partial) для мережі, яку бачить ще один профіль пристрою: приховане лишаємо з копії тут
  * (повну версію цей профіль отримає власною синхронізацією).
  */
 function keepHidden(name, local, incoming) {
+  // собівартість у чеках приховано — лишаємо відому тут (спільний пристрій, інший профіль її бачить)
+  if (incoming.noCost && local && !incoming.partial) return withCosts(local, incoming)
   if (!incoming.partial || !local) return incoming
   const keep = (record) => {
     if (local.partial) return record
@@ -655,9 +677,10 @@ export function applyServerRecords(records, stock = []) {
   applyRemote({ records: records ?? [], stock: stock ?? [] })
 }
 
-/** Запис, що ще в черзі (новий покупець перед чеком), — на сервер зараз; немає зв’язку — чекає далі. */
-export async function flushRecord(collection, id) {
-  if (pendingRecords().has(`${collection}|${id}`)) await syncNow()
+/** Записи, що ще в черзі (новий покупець чи товар перед чеком), — на сервер зараз; немає зв’язку — чекають далі. keys — [[колекція, id]]. */
+export async function flushRecords(keys) {
+  const pending = pendingRecords()
+  if (keys.some(([collection, id]) => pending.has(`${collection}|${id}`))) await syncNow()
 }
 
 /**

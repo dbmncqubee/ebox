@@ -3,14 +3,13 @@ import { useNavigate } from 'react-router-dom'
 import { Check } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { usePlaceSettings } from '@/components/networks/place-settings-provider'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useAuth } from '@/hooks/use-auth'
 import { useKep } from '@/hooks/use-kep'
 import { useNetworkProducts } from '@/hooks/use-products'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { storeCashState } from '@/lib/prro'
-import { locationProductsPath, salePath } from '@/lib/routes'
+import { locationProductsPath, salePath, settingsPath } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 const HIDDEN_KEY = 'ebox.setupHidden'
@@ -30,7 +29,6 @@ function readHidden() {
 export function useSetupSteps(network, store) {
   const navigate = useNavigate()
   const openAccount = useAccountSettings()
-  const openPlace = usePlaceSettings()
   const kep = useKep()
   const products = useNetworkProducts(network?.id)
   const shifts = useShifts()
@@ -60,7 +58,7 @@ export function useSetupSteps(network, store) {
       title: 'Підключіть касу',
       text: 'Програмна каса (ПРРО) з податкової для цього магазину',
       done: ['ok', 'test'].includes(storeCashState(network, store.id)),
-      action: { label: 'Підключити', onClick: () => openPlace(network.id, 'cash') },
+      action: { label: 'Підключити', onClick: () => navigate(settingsPath(network.id, 'cash')) },
     },
     {
       key: 'sale',

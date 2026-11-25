@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AlertCircle, ArrowDownToLine, ArrowUpFromLine, ChevronDown, CreditCard, FileText, Loader2, Lock, Receipt, RefreshCw, WifiOff } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
@@ -18,7 +19,7 @@ import { useTerminalStatus } from '@/hooks/use-terminal-status'
 import { thisDevice } from '@/lib/auth'
 import { formatUah } from '@/lib/currencies'
 import { can, canNetwork } from '@/lib/networks'
-import { usePlaceSettings } from '@/components/networks/place-settings-provider'
+import { settingsPath } from '@/lib/routes'
 import { receiptPlace, REGISTRAR_MODES, registrarsHere, terminalOf } from '@/lib/prro'
 import { terminalForSale } from '@/lib/terminal'
 import { cashInDrawer, closeShift, isShiftHere, openShift, serviceCash, shiftNumberOf, shiftTotals } from '@/lib/shifts'
@@ -53,7 +54,6 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
   const key = useKep()
   const { currentUser } = useAuth()
   const openAccountSettings = useAccountSettings()
-  const openPlaceSettings = usePlaceSettings()
   // закриті в ДПС каси не показуємо
   const registrars = registrarsHere(network, store.id)
   // каса на сервері: мій касир («Продає від імені») і чи є його ключ КЕП на сервері
@@ -102,8 +102,8 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
           text={canCash ? 'Підключіть програмну касу (ПРРО) з податкової — і можна продавати' : 'Попросіть власника підключити касу (ПРРО) до цього магазину'}
         >
           {canCash && (
-            <Button type="button" aria-haspopup="dialog" onClick={() => openPlaceSettings(network.id, 'cash')}>
-              Підключити касу
+            <Button asChild>
+              <Link to={settingsPath(network.id, 'cash')}>Підключити касу</Link>
             </Button>
           )}
         </CenterState>

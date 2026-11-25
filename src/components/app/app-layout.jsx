@@ -4,7 +4,6 @@ import { SidebarInset, SidebarProvider, useSidebar } from '@/components/ui/sideb
 import { AppSidebar } from '@/components/app/app-sidebar'
 import { MobileTabBar, MobileTopBar } from '@/components/app/app-menu'
 import { AccountSettingsProvider } from '@/components/account/account-settings-dialog'
-import { PlaceSettingsProvider } from '@/components/networks/place-settings-provider'
 import { CreatePlaceProvider } from '@/components/networks/create-place-dialog'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { NotificationsDialog } from '@/components/notifications-dialog'
@@ -45,7 +44,6 @@ function AppShell() {
   return (
     <AccountSettingsProvider>
       <CreatePlaceProvider onCreated={onPlaceCreated}>
-        <PlaceSettingsProvider>
         {/* м’яке розмите світло позаду всього (index.css .ambient-light) */}
         <div aria-hidden="true" className="ambient-light" />
         <AppSidebar />
@@ -69,7 +67,6 @@ function AppShell() {
         <NotificationsDialog />
         {/* вікно «Синхронізація» — з кнопки-хмари: стан і черга дій */}
         <SyncDialog />
-        </PlaceSettingsProvider>
       </CreatePlaceProvider>
     </AccountSettingsProvider>
   )

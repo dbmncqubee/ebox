@@ -32,7 +32,7 @@ const net = {
   id: nid, ownerId: owner.id, memberIds: [], name: 'Мережа', stores: [{ id: 's1', name: 'Магазин 1', address: 'вул. Садова, 1' }], warehouses: [],
   prro: { source: 'dps', units: [{ id: 'u1', storeId: 's1', name: 'Маркет', address: 'вул. Садова, 1', registrars: [{ id: 'reg1', fiscalNumber: '4000000099', name: 'Каса 1' }] }], subject: { name: 'ФОП Тест', taxId: '1234567890' } },
 }
-const sale = { id: 'r1', publicId: 'AbCdEfGhIjKlMnOpQrStUv', type: 'sale', number: 7, total: 25.9, lines: [{ name: 'Хліб', price: 32.37, quantity: 1, discount: 6.47 }], sellerId: owner.id, customer: { id: 'c1', name: 'Анна Коваль', phone: '0671234567' }, createdAt: new Date().toISOString() }
+const sale = { id: 'r1', publicId: 'AbCdEfGhIjKlMnOpQrStUv', type: 'sale', number: 7, total: 25.9, lines: [{ name: 'Хліб', price: 32.37, quantity: 1, discount: 6.47, cost: 11.5 }], sellerId: owner.id, customer: { id: 'c1', name: 'Анна Коваль', phone: '0671234567' }, createdAt: new Date().toISOString() }
 const shift = { id: 'sh1', networkId: nid, storeId: 's1', registrarId: 'reg1', mode: 'test', receipts: [sale], service: [] }
 let op = 0
 await sync.push(who, { ops: [{ opId: `o${op++}`, type: 'put', collection: 'networks', id: nid, data: net }] })
@@ -43,6 +43,7 @@ check('чек знайдено (відкрита зміна)', got.receipt.numbe
 check('реквізити продавця', got.place.subject === 'ФОП Тест' && got.place.fiscalNumber === '4000000099' && got.place.taxLine === 'ІД 1234567890', got.place)
 check('без телефону покупця, лише ім’я', got.receipt.customer?.name === 'Анна' && !('phone' in got.receipt.customer), got.receipt.customer)
 check('без id людей', !('sellerId' in got.receipt))
+check('без собівартості', !JSON.stringify(got).includes('"cost"'))
 check('режим з зміни', got.receipt.mode === 'test')
 
 // зміну закрито — чек у shiftsHistory

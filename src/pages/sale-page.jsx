@@ -81,7 +81,7 @@ import { clearPendingPayment, isRemote, pendingPayment, recoverPending, remoteTe
 import { NOT_PAID, PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
 import { networkPath, productsPath, salePath } from '@/lib/routes'
 import { usesWorkplace, useWorkplace } from '@/lib/workplace'
-import { isShiftHere, networkEvents, openShift, payReceipt, roundCash } from '@/lib/shifts'
+import { isShiftHere, networkEvents, openShift, payReceipt, quoteSale, roundCash } from '@/lib/shifts'
 import { roundingOf, roundPrice } from '@/lib/rounding'
 import { autoOpenRegistrar, isMyShift, isServerShift, useCashStatus, useServerOnline } from '@/lib/cash'
 import { thisDevice } from '@/lib/auth'
@@ -1266,6 +1266,24 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
 
   const blocked = !canChoose || (needMethod && !method) || unknownPrice || paying || Boolean(problem)
 
+  // позиції чека — одні й ті самі для перевірки перед карткою і для самого чека
+  const receiptLines = () =>
+    lines.map(({ product, quantity, price, discount: lineDiscount }) => ({
+      productId: product.id,
+      name: product.name,
+      sku: product.sku ?? '',
+      code: product.code ?? '',
+      quantity,
+      unit: product.unit,
+      price,
+      // собівартість одиниці (₴, ціна закупівлі на момент продажу) — для «Прибутку» у звітах
+      ...(costUah(product) != null ? { cost: Math.round(costUah(product) * 100) / 100 } : {}),
+      // знижка позиції на касі (₴ на всю кількість): своя + частка знижки на чек
+      ...(lineDiscount > 0 ? { discount: lineDiscount } : {}),
+    }))
+  // згода сервера на ці ціни й знижки (перед терміналом) — чек з нею пройде, навіть якщо ціну тим часом змінили
+  const quote = useRef(null)
+
   const pay = async () => {
     setPaying(true)
     setError('')
@@ -1310,6 +1328,16 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       }
     }
     if (terminal && cardAmount > 0 && !card && !manually) {
+      try {
+        quote.current = await quoteSale({ networkId: network.id, storeId: store.id, registrarId: saleRegistrarId, lines: receiptLines(), customerId: cartCustomer.customer?.id ?? null, bonusPay: spend })
+      } catch (err) {
+        // чек не пройде — картку не чіпаємо; свіжі ціни вже підтягуються
+        setError(err?.message || 'Не вдалося перевірити чек. Спробуйте ще раз.')
+        setPaying(false)
+        return
+      }
+    }
+    if (terminal && cardAmount > 0 && !card && !manually) {
       const result = await terminalPay.run(terminal, 'purchase', { amount: cardAmount })
       if (!result) {
         setPaying(false)
@@ -1337,24 +1365,14 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         cash: !needMethod || method === 'card' ? null : (cashNumber ?? cashDue),
         bonusPay: spend,
         card,
-        lines: lines.map(({ product, quantity, price, discount: lineDiscount }) => ({
-          productId: product.id,
-          name: product.name,
-          sku: product.sku ?? '',
-          code: product.code ?? '',
-          quantity,
-          unit: product.unit,
-          price,
-          // собівартість одиниці (₴, ціна закупівлі на момент продажу) — для «Прибутку» у звітах
-          ...(costUah(product) != null ? { cost: Math.round(costUah(product) * 100) / 100 } : {}),
-          // знижка позиції на касі (₴ на всю кількість): своя + частка знижки на чек
-          ...(lineDiscount > 0 ? { discount: lineDiscount } : {}),
-        })),
+        quote: quote.current,
+        lines: receiptLines(),
       })
       setReceived('')
       setBonusText('')
       setPaidCard(null)
       clearPendingPayment()
+      quote.current = null
       onPaid(receipt, saleRegistrarId)
     } catch (err) {
       const reason = err?.message || 'Не вдалося провести оплату. Спробуйте ще раз.'

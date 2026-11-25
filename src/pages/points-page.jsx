@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Navigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { Laptop, MapPin, Monitor, Plus, Settings, Smartphone, Store, Tablet, Warehouse, X } from 'lucide-react'
 
 import { ConfirmDialog } from '@/components/networks/cash-registers'
@@ -25,10 +25,9 @@ import { useNetwork } from '@/hooks/use-networks'
 import { useShifts } from '@/hooks/use-shifts'
 import { thisDevice } from '@/lib/auth'
 import { canSeePoints } from '@/lib/menu'
-import { canCreateIn, canNetwork, kindOfLocation, soloOf } from '@/lib/networks'
+import { canCreateIn, canEditLocationIn, canNetwork, kindOfLocation, soloOf } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
-import { canOpenPlaceSettings, openSettingsOf, usePlaceSettings, usePointSettings } from '@/lib/place-settings-context'
-import { networkPath } from '@/lib/routes'
+import { networkPath, pointSettingsPath } from '@/lib/routes'
 import { smartMatch } from '@/lib/smart-search'
 import { bindThisDevice, fetchWorkingNow, registrarsOf, unbindDevice } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
@@ -50,8 +49,6 @@ export function PointsPage() {
   const [query, setQuery] = useState('')
   const shifts = useShifts()
   const openCreate = useCreatePlace()
-  const openPlace = usePlaceSettings()
-  const openPoint = usePointSettings()
   const [people, setPeople] = useState([])
   const [binding, setBinding] = useState(null) // магазин, до якого прив’язуємо цей комп’ютер
   const [removing, setRemoving] = useState(null) // прив’язка, яку знімаємо
@@ -108,7 +105,7 @@ export function PointsPage() {
   const canBind = canNetwork(network, 'cash')
   const devicesOf = (storeId) => (network.devices ?? []).filter((d) => d.storeId === storeId)
   const here = (network.devices ?? []).find((d) => d.deviceId === thisDevice().id) ?? null
-  const settings = selected && canOpenPlaceSettings(network, selected.kind, selected.item.id)
+  const settings = selected && canEditLocationIn(network, selected.kind, selected.item.id)
   const workers = selected ? workersOf(selected.item.id) : []
   const devices = selected ? devicesOf(selected.item.id) : []
 
@@ -124,8 +121,10 @@ export function PointsPage() {
           actions={
             settings && (
               <Hint label={selected.kind === 'stores' ? 'Налаштування магазину' : 'Налаштування складу'}>
-                <Button type="button" variant="secondary" size="icon" aria-haspopup="dialog" aria-label={selected.kind === 'stores' ? 'Налаштування магазину' : 'Налаштування складу'} onClick={() => openSettingsOf(openPlace, openPoint, network, selected.kind, selected.item.id)}>
-                  <Settings aria-hidden="true" />
+                <Button asChild variant="secondary" size="icon">
+                  <Link to={pointSettingsPath(network.id, selected.kind, selected.item.id)} aria-label={selected.kind === 'stores' ? 'Налаштування магазину' : 'Налаштування складу'}>
+                    <Settings aria-hidden="true" />
+                  </Link>
                 </Button>
               </Hint>
             )

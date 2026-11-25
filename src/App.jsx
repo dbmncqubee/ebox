@@ -24,6 +24,7 @@ const PAGE_LOADERS = {
   OrdersPage: () => import('@/pages/orders-page'),
   PointsPage: () => import('@/pages/points-page'),
   PeoplePage: () => import('@/pages/people-page'),
+  SettingsPage: () => import('@/pages/settings-page'),
   StorePage: () => import('@/pages/store-page'),
   NetworkProductsPage: () => import('@/pages/store-page'),
   SalePage: () => import('@/pages/sale-page'),
@@ -45,6 +46,7 @@ const FinancePage = page('FinancePage')
 const OrdersPage = page('OrdersPage')
 const PointsPage = page('PointsPage')
 const PeoplePage = page('PeoplePage')
+const SettingsPage = page('SettingsPage')
 const StorePage = page('StorePage')
 const NetworkProductsPage = page('NetworkProductsPage')
 const SalePage = page('SalePage')
@@ -100,6 +102,10 @@ export default function App() {
           <Route path="/networks/:networkId/stock" element={<NetworkStockPage />} />
           <Route path="/networks/:networkId/points" element={<PointsPage />} />
           <Route path="/networks/:networkId/people" element={<PeoplePage />} />
+          {/* налаштування мережі, магазинів і складів — сторінками; список розділів — у лівій панелі (рішення власника 2026-11-25) */}
+          <Route path="/networks/:networkId/settings" element={<SettingsPage />} />
+          <Route path="/networks/:networkId/settings/:section" element={<SettingsPage />} />
+          <Route path="/networks/:networkId/settings/:kind/:itemId" element={<SettingsPage />} />
           {/* «Покупці» — свої в кожної мережі чи окремого магазину */}
           <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
           {/* «Постачальники» і «Фінанси» — правила мережі (lib/rules NETWORK_RULES) */}
