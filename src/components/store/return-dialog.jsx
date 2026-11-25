@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowLeft, Loader2, ReceiptText, Undo2 } from 'lucide-react'
+import { ArrowLeft, Loader2, ReceiptText, Search, Undo2 } from 'lucide-react'
 import { receiptNoOf } from '@/lib/receipt-print'
 
 import { Badge } from '@/components/ui/badge'
@@ -26,15 +26,17 @@ import { terminalForSale } from '@/lib/terminal'
 import { remoteTerminalFor } from '@/lib/terminal-remote'
 import { PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
 import { isMyShift, isServerShift, pickRegistrar, useCashStatus } from '@/lib/cash'
-import { cashRoundingOn, isShiftHere, openShift, refundAmount, roundCash, leftToReturn, refundReceipt, refundSplit, returnsByReceipt, returnState } from '@/lib/shifts'
+import { networkLocationsBrief } from '@/lib/networks'
+import { cashRoundingOn, findSaleElsewhere, isShiftHere, openShift, refundAmount, roundCash, leftToReturn, refundReceipt, refundSplit, returnsByReceipt, returnState, storeEvents } from '@/lib/shifts'
 import { cn, round2 } from '@/lib/utils'
 import { EmptyState } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 /**
- * Вікно «Повернення» (кнопка «Повернення» на сторінці «Каса», праворуч від пошуку). Чеки — всієї мережі
- * (events — networkEvents): повернути можна в будь-якому магазині мережі, чек з іншого магазину — з його назвою.
+ * Вікно «Повернення» (кнопка «Повернення» на сторінці «Каса», праворуч від пошуку). Чеки — магазинів, до яких є доступ
+ * (events — networkEvents); чек з іншого магазину мережі знаходимо на сервері за точним номером («Шукати в інших магазинах») —
+ * повернути можна в будь-якому магазині мережі, чек з іншого магазину — з його назвою.
  * «Продавець» видаткового чека — той, хто продав (lib/shifts refundReceipt), навіть якщо повертає інший.
  * Без відкритої зміни цього касира повернення все одно працює: «Відкрити зміну й повернути X» —
  * зміна відкривається сама на касі для мене (pickRegistrar, без вибору), і на ній видатковий чек.
@@ -74,8 +76,24 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
     }
   }
 
-  const sales = useMemo(() => events.filter((e) => e.type === 'receipt'), [events])
-  const returns = useMemo(() => returnsByReceipt(events), [events])
+  // чеки інших магазинів, знайдені на сервері за номером
+  const [elsewhere, setElsewhere] = useState([])
+  const [searching, setSearching] = useState(false)
+  const [searched, setSearched] = useState('') // за цим номером уже шукали й не знайшли
+  const foundEvents = useMemo(() => {
+    const known = new Set(events.map((e) => e.id))
+    return elsewhere.flatMap((s) => storeEvents(s.storeId, {}, [s])).filter((e) => (e.type === 'receipt' || e.type === 'return') && !known.has(e.id))
+  }, [elsewhere, events])
+  const all = useMemo(() => [...foundEvents, ...events], [foundEvents, events])
+  // список — лише магазинів, які людина бачить (на спільному пристрої можуть лежати й чужі), і знайдені за номером
+  const sales = useMemo(() => {
+    const mine = new Set(network.stores.map((s) => s.id))
+    const found = new Set(foundEvents.map((e) => e.id))
+    return all.filter((e) => e.type === 'receipt' && (network.access?.isOwner || mine.has(e.shift.storeId) || found.has(e.id) || e.id === initialSaleId))
+  }, [all, foundEvents, network, initialSaleId])
+  const returns = useMemo(() => returnsByReceipt(all), [all])
+  // у мережі є магазини, чеків яких тут не видно
+  const hiddenStores = !network.access?.isOwner && networkLocationsBrief(network.id, store.id).some((l) => l.kind === 'stores' && !network.stores.some((s) => s.id === l.id))
   // «Розумний» пошук (lib/smart-search.js): номер, фіскальний номер, товари, покупець, сума, дата
   const trimmed = query.trim()
   const found = trimmed
@@ -123,6 +141,22 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
       : ''
   // позицію вибрано — можна повертати, навіть товар за 0 ₴ (сума 0: видатковий чек без виплати)
   const blocked = !sale || (!myShift && !deviceRegistrar) || chosen.length === 0 || Boolean(modeProblem) || busy
+
+  const searchElsewhere = async () => {
+    setSearching(true)
+    setError('')
+    try {
+      const shiftsFound = await findSaleElsewhere(network.id, store.id, trimmed)
+      setElsewhere((prev) => [...prev.filter((s) => !shiftsFound.some((x) => x.id === s.id)), ...shiftsFound])
+      const sale = shiftsFound.flatMap((s) => s.receipts).find((r) => r.type !== 'return')
+      if (sale) pick(sale.id)
+      else setSearched(trimmed)
+    } catch (err) {
+      setError(err?.message || 'Не вдалося знайти чек. Спробуйте ще раз.')
+    } finally {
+      setSearching(false)
+    }
+  }
 
   const pick = (id) => {
     setSaleId(id)
@@ -199,11 +233,16 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
               inputMode="numeric"
               className="relative w-full"
             />
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
             <p role="status" className="sr-only">
               {trimmed ? `Знайдено чеків: ${found.length}` : ''}
             </p>
             {found.length === 0 ? (
-              <EmptyState icon={ReceiptText} title={sales.length === 0 ? 'Чеків продажу поки немає' : 'Чек не знайдено'} />
+              <EmptyState icon={ReceiptText} title={sales.length === 0 && !trimmed ? 'Чеків продажу поки немає' : searched && searched === trimmed ? 'Такого чека в мережі немає' : 'Чек не знайдено'} />
             ) : (
               // чек: № → позначки (8px), під ним дата й час → сума праворуч; рядок від 56px
               <ListBox as="ul" aria-label="Чеки продажу">
@@ -293,6 +332,16 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
               </p>
             )}
           </>
+        )}
+
+        {/* чек з іншого магазину мережі — за точним номером (сервер) */}
+        {!sale && found.length === 0 && trimmed && hiddenStores && searched !== trimmed && (
+          <DialogFooter>
+            <Button type="button" className="max-sm:flex-1" disabled={searching} onClick={searchElsewhere}>
+              {searching ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
+              {searching ? 'Шукаємо…' : 'Шукати в інших магазинах'}
+            </Button>
+          </DialogFooter>
         )}
 
         {sale && (

@@ -1,0 +1,234 @@
+/**
+ * Захист на сервері (server/access.js) на ЦЬОМУ комп’ютері: PGlite у пам’яті, свій server.js, через HTTP — як із чужої програми,
+ * в обхід інтерфейсу. Railway і справжня база не зачіпаються. Запуск: node scripts/access-selftest-local.mjs
+ * Перевіряє: що отримує й що може записати учасник з правилами лише в одній точці; що законні дії проходять (продаж, прихід,
+ * переміщення з обох боків, покупець, назва точки, нова точка); застарілий і неповний запис нічого не стирає.
+ */
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { PGlite } from '@electric-sql/pglite'
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
+
+const DB_PORT = 55461
+const PORT = 8221
+const db = await PGlite.create()
+const dbServer = new PGLiteSocketServer({ db, port: DB_PORT, host: '127.0.0.1', maxConnections: 30 })
+await dbServer.start()
+
+let failed = 0
+let total = 0
+const check = (name, ok, extra) => {
+  total += 1
+  if (!ok) failed += 1
+  console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}${!ok && extra !== undefined ? ` → ${JSON.stringify(extra)}` : ''}`)
+}
+const base = `http://localhost:${PORT}`
+const api = async (path, token, body) => {
+  const res = await fetch(base + path, {
+    method: body !== undefined ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  return res.json().catch(() => null)
+}
+const server = spawn(process.execPath, ['server.js'], {
+  env: { ...process.env, PORT: String(PORT), DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres` },
+  stdio: ['ignore', 'ignore', 'pipe'],
+})
+server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`))
+
+try {
+  for (let i = 0; i < 80; i++) {
+    if ((await fetch(`${base}/api/health`).catch(() => null))?.ok) break
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  const person = async (lastName) => api('/api/auth/register', null, { lastName, firstName: 'Тест', email: `${randomUUID()}@t.test`, password: randomUUID() })
+  const owner = await person('Власник')
+  const seller = await person('Продавець') // лише «Центр»: продаж
+  const keeper = await person('Комірник') // лише «Склад»: облік
+  const admin = await person('Керівник') // правила мережі
+  const guest = await person('Гість') // у мережі, але без правил
+  const id = (p) => p.user.id
+
+  const push = async (p, ...ops) => api('/api/sync/push', p.token, { ops: ops.map((o) => ({ opId: randomUUID(), ...o })) })
+  const put = (collection, data) => ({ type: 'put', collection, id: data.id, data })
+  const pull = async (p, since = 0) => api(`/api/sync?since=${since}`, p.token)
+  const find = (res, collection, recordId) => res.records.find((r) => r.collection === collection && r.id === recordId)?.data ?? null
+  const fails = (r) => r.applied.length === 0 && r.rejected.length > 0 && r.rejected.every((x) => x.code === 'FORBIDDEN')
+  const passes = (r) => r.rejected.length === 0 && r.applied.length > 0
+
+  const SELL = { productsView: true, sell: true, refund: true, customersView: true, customersCreate: true, reportsOwn: true, transferRequest: true, transferReceive: true, stockView: true }
+  const KEEP = { productsView: true, purchasePrice: true, productsAdd: true, productsEdit: true, stockView: true, receipt: true, writeoff: true, inventory: true, stockPost: true, transferSend: true }
+  const permissions = () => ({
+    [id(seller)]: { v: 2, network: {}, locations: { s1: { ...SELL } } },
+    [id(keeper)]: { v: 2, network: {}, locations: { w1: { ...KEEP } } },
+    [id(admin)]: { v: 2, network: { members: true, currencies: true, createStores: true, cash: true }, locations: { s2: { editLocation: true, deleteLocation: true } } },
+    [id(guest)]: { v: 2, network: {}, locations: {} },
+  })
+  const network = {
+    id: 'n1',
+    ownerId: id(owner),
+    memberIds: [seller, keeper, admin, guest].map(id),
+    memberPermissions: permissions(),
+    staffAccess: { [id(seller)]: { hours: 'any' }, [id(keeper)]: { hours: 'any' } },
+    name: 'Мережа',
+    named: true,
+    declaration: { tin: '3012345678' },
+    archive: [{ kind: 'stores', item: { id: 's9', name: 'Старий' }, links: [], unitIds: [], archivedAt: '2026-01-01' }],
+    currencies: [],
+    stores: [{ id: 's1', name: 'Центр', address: 'а1' }, { id: 's2', name: 'Захід', address: 'а2' }],
+    warehouses: [{ id: 'w1', name: 'Склад', address: 'а3' }],
+    links: [{ storeId: 's1', warehouseId: 'w1' }],
+  }
+  const product = { id: 'p1', networkId: 'n1', name: 'Олива', unit: 'pcs', purchasePrice: 400, purchaseCurrency: 'UAH', salePrice: 650, groupId: '', minStock: { s1: 2, w1: 5 }, photos: [] }
+  const line = { productId: 'p1', name: 'Олива', unit: 'pcs', quantity: 3, price: 400, currency: 'UAH' }
+  const now = '2026-11-25T10:00:00.000Z'
+  const doc = (x) => ({ networkId: 'n1', seq: null, number: null, createdAt: now, updatedAt: now, lines: [line], ...x })
+  const shift = (x) => ({ networkId: 'n1', mode: 'test', runtime: 'server', openedAt: now, receipts: [], service: [], ...x })
+
+  check('власник записав усе', passes(await push(
+    owner,
+    put('networks', network),
+    put('products', product),
+    { type: 'stock', networkId: 'n1', productId: 'p1', locationId: 's1', delta: 4 },
+    { type: 'stock', networkId: 'n1', productId: 'p1', locationId: 's2', delta: 7 },
+    { type: 'stock', networkId: 'n1', productId: 'p1', locationId: 'w1', delta: 100 },
+    put('stockDocs', doc({ id: 'd1', storeId: 's1', type: 'receipt', status: 'posted', number: 'ПН-1', seq: 1 })),
+    put('stockDocs', doc({ id: 'd2', storeId: 's2', type: 'receipt', status: 'posted', number: 'ПН-1', seq: 1 })),
+    put('stockDocs', doc({ id: 't1', storeId: 'w1', type: 'transfer', status: 'draft', fromId: 'w1', toId: 's1', fromName: 'Склад', toName: 'Центр' })),
+    put('stockDocs', doc({ id: 't2', storeId: 'w1', type: 'transfer', status: 'sent', fromId: 'w1', toId: 's1', fromName: 'Склад', toName: 'Центр', number: 'ПМ-1', seq: 1 })),
+    put('stockDocs', doc({ id: 't3', storeId: 'w1', type: 'transfer', status: 'sent', fromId: 'w1', toId: 's2', fromName: 'Склад', toName: 'Захід', number: 'ПМ-2', seq: 2 })),
+    put('customers', { id: 'c1', networkId: 'n1', phone: '0671234567', firstName: 'Іра', bonus: 10, discount: 5 }),
+    put('suppliers', { id: 'sup1', networkId: 'n1', name: 'Постач' }),
+    put('expenses', { id: 'e1', networkId: 'n1', amount: 10, category: 'Оренда', date: '2026-11-01' }),
+    put('reports', { id: 'rep1', networkId: 'n1', kind: 'declaration', declaration: { details: { tin: '3012345678' } } })
+  )))
+  check('зміну каси з пристрою не приймаємо навіть від власника', fails(await push(owner, put('shifts', shift({ id: 'shX', registrarId: 'r1', storeId: 's1' })))))
+  // зміни каси пише сервер — кладемо прямо в базу
+  const shifts = [
+    ['shifts', 'r1', shift({ id: 'sh1', registrarId: 'r1', storeId: 's1', openedBy: id(seller), receipts: [{ id: 'a1', type: 'sale', total: 100, sellerId: id(seller), lines: [{ quantity: 1 }] }] })],
+    ['shifts', 'r2', shift({ id: 'sh2', registrarId: 'r2', storeId: 's2', openedBy: id(owner), receipts: [{ id: 'b1', type: 'sale', total: 999, lines: [{ quantity: 1 }] }] })],
+    ['shiftsHistory', 'sh3', shift({ id: 'sh3', registrarId: 'r2', storeId: 's2', openedBy: id(owner), closedAt: now, receipts: [{ id: 'b2', type: 'sale', total: 500, lines: [{ quantity: 1 }] }, { id: 'b3', type: 'return', total: 40, refundOf: { receiptId: 'a0', storeId: 's1' }, lines: [{ lineIndex: 0, quantity: 1 }] }] })],
+  ]
+  for (const [i, [collection, recordId, data]] of shifts.entries()) {
+    await db.query("INSERT INTO records (collection, id, scopes, data, seq) VALUES ($1, $2, '{net:n1}', $3, nextval('change_seq') + $4)", [collection, recordId, JSON.stringify(data), i * 0])
+  }
+
+  /* ---------- що видно ---------- */
+  const mine = await pull(seller)
+  const net = find(mine, 'networks', 'n1')
+  check('продавець: мережа без декларації, архіву й чужих правил', net && !net.declaration && !net.archive && Object.keys(net.memberPermissions).join() === id(seller) && Object.keys(net.staffAccess).join() === id(seller), net)
+  check('продавець: назви точок лишаються (для переміщень)', net.stores.length === 2 && net.warehouses.length === 1)
+  check('продавець: товар без ціни закупівлі, з ціною продажу', find(mine, 'products', 'p1')?.salePrice === 650 && !('purchasePrice' in find(mine, 'products', 'p1')), find(mine, 'products', 'p1'))
+  check('продавець: залишок лише свого магазину', mine.stock.length === 1 && mine.stock[0].locationId === 's1' && mine.stock[0].qty === 4, mine.stock)
+  check('продавець: документи лише свого магазину, чужої чернетки немає', ['d1', 't2'].every((x) => find(mine, 'stockDocs', x)) && !['d2', 't1', 't3'].some((x) => find(mine, 'stockDocs', x)))
+  check('продавець: у документах немає цін закупівлі', find(mine, 'stockDocs', 'd1').lines[0].price === null)
+  check('продавець: зміна свого магазину — цілком, чужого — не видно', find(mine, 'shifts', 'r1')?.receipts.length === 1 && !find(mine, 'shifts', 'r2'))
+  const foreign = find(mine, 'shiftsHistory', 'sh3')
+  check('продавець: з чужої зміни — лише повернення за чеком свого магазину', foreign?.receipts.length === 1 && foreign.receipts[0].id === 'b3' && foreign.partial === true && !foreign.fiscal, foreign)
+  check('продавець: покупців бачить, витрат і декларацій — ні', find(mine, 'customers', 'c1') && !find(mine, 'expenses', 'e1') && !find(mine, 'reports', 'rep1'))
+  const store = await pull(keeper)
+  check('комірник: ціна закупівлі, залишок складу, переміщення зі складу — так', find(store, 'products', 'p1')?.purchasePrice === 400 && store.stock.length === 1 && store.stock[0].locationId === 'w1' && ['t1', 't2', 't3'].every((x) => find(store, 'stockDocs', x)))
+  check('комірник: чеків, змін і покупців — ні', !store.records.some((r) => ['shifts', 'shiftsHistory', 'customers'].includes(r.collection)))
+  const none = await pull(guest)
+  check('гість без правил: лише мережа, без товарів, залишків, чеків', none.records.every((r) => r.collection === 'networks') && none.stock.length === 0, none.records.map((r) => r.collection))
+  const all = await pull(owner)
+  check('власник бачить усе, без позначок', find(all, 'networks', 'n1').declaration && all.stock.length === 3 && find(all, 'shifts', 'r2') && find(all, 'shiftsHistory', 'sh3').receipts.length === 2 && !all.records.some((r) => r.data?.partial) && find(all, 'reports', 'rep1'))
+
+  /* ---------- чого не можна ---------- */
+  check('продавець: чужий документ', fails(await push(seller, put('stockDocs', doc({ id: 'd2', storeId: 's2', type: 'receipt', status: 'posted', supplier: 'ЗМІНЕНО' })))))
+  check('продавець: новий прихід у чужій точці й у своїй (немає правила)', fails(await push(seller, put('stockDocs', doc({ id: 'x1', storeId: 's2', type: 'receipt', status: 'draft' })), put('stockDocs', doc({ id: 'x2', storeId: 's1', type: 'receipt', status: 'draft' })))))
+  check('продавець: чужий документ зробити своїм (інша точка)', fails(await push(seller, put('stockDocs', doc({ id: 't3', storeId: 'w1', type: 'transfer', status: 'received', fromId: 'w1', toId: 's1' })))))
+  check('…переміщення в чужий магазин лишилось, як було', find(await pull(owner), 'stockDocs', 't3').status === 'sent' && find(await pull(owner), 'stockDocs', 't3').number === 'ПМ-2')
+  let r = await push(seller, { type: 'stock', networkId: 'n1', productId: 'p1', locationId: 's2', delta: -5 })
+  check('продавець: залишок чужої точки', fails(r), r)
+  check('продавець: чужу чернетку відправити як свою', fails(await push(seller, put('stockDocs', doc({ id: 't1', storeId: 's1', type: 'transfer', status: 'requested', fromId: 'w1', toId: 's1' })), put('stockDocs', doc({ id: 't1', storeId: 's1', type: 'transfer', status: 'received', fromId: 's2', toId: 's1' })))))
+  check('продавець: ціна товару', fails(await push(seller, put('products', { ...product, salePrice: 1 }))))
+  check('продавець: новий товар, видалення товару', fails(await push(seller, put('products', { ...product, id: 'p9' }), { type: 'delete', collection: 'products', id: 'p1' })))
+  check('продавець: дати собі права', fails(await push(seller, put('networks', { ...network, memberPermissions: { [id(seller)]: { v: 2, network: { finance: true }, locations: { s2: { ...SELL } } } } }))))
+  check('продавець: прав справді не додалось', !(await pull(seller)).scopes.includes('fin:n1'))
+  check('продавець: змінити чи стерти чек', fails(await push(seller, put('shifts', shift({ id: 'sh1', registrarId: 'r1', storeId: 's1', receipts: [] })), { type: 'delete', collection: 'shifts', id: 'r1' }, { type: 'delete', collection: 'shiftsHistory', id: 'sh3' })))
+  check('продавець: видалити й перейменувати покупця, видалити постачальника', fails(await push(seller, { type: 'delete', collection: 'customers', id: 'c1' }, { type: 'delete', collection: 'suppliers', id: 'sup1' })))
+  check('продавець: витрати', fails(await push(seller, put('expenses', { id: 'e2', networkId: 'n1', amount: 1 }))) && !find(await pull(owner), 'expenses', 'e2'))
+  check('гість: нічого', fails(await push(guest, put('products', { ...product, name: 'Х' }), put('stockDocs', doc({ id: 'x3', storeId: 's1', type: 'writeoff', status: 'draft' })), put('customers', { id: 'c9', networkId: 'n1', phone: '0500000000', firstName: 'Х' }), { type: 'stock', networkId: 'n1', productId: 'p1', locationId: 's1', delta: 1 })))
+  check('комірник: свій мінус у чужій точці', fails(await push(keeper, { type: 'stock', networkId: 'n1', productId: 'p1', locationId: 's1', delta: -1 })))
+  check('комірник: проведений документ не змінюється', fails(await push(keeper, put('stockDocs', doc({ id: 't2', storeId: 'w1', type: 'transfer', status: 'draft', fromId: 'w1', toId: 's1' })))))
+  // відмова повертає те, що зараз на сервері (очима людини)
+  r = await push(seller, put('products', { ...product, salePrice: 1 }), { type: 'stock', networkId: 'n1', productId: 'p1', locationId: 's1', delta: 50 }, put('stockDocs', doc({ id: 'nope', storeId: 's2', type: 'writeoff', status: 'draft' })))
+  check('відмова: запис на сервері без прихованого', r.rejected[0].record?.data?.salePrice === 650 && !('purchasePrice' in r.rejected[0].record.data), r.rejected[0])
+  const stockAnswer = await push(guest, { type: 'stock', networkId: 'n1', productId: 'p1', locationId: 's1', delta: 1 })
+  check('відмова: залишку чужої точки у відповіді немає', !stockAnswer.rejected[0].stock)
+  check('відмова: запису, якого немає, — «видалено»', r.rejected.at(-1).record?.deleted === true)
+
+  /* ---------- законні дії ---------- */
+  check('продаж: мінус у своєму магазині', passes(await push(seller, { type: 'stock', networkId: 'n1', productId: 'p1', locationId: 's1', delta: -1 })))
+  check('повернення: плюс у своєму магазині', passes(await push(seller, { type: 'stock', networkId: 'n1', productId: 'p1', locationId: 's1', delta: 1 })))
+  check('бонуси покупця змінюються, решта — ні', passes(await push(seller, put('customers', { id: 'c1', networkId: 'n1', phone: '0999999999', firstName: 'Х', bonus: 25, discount: 90 }))))
+  const customer = find(await pull(owner), 'customers', 'c1')
+  check('…ім’я, телефон і знижка — як були', customer.bonus === 25 && customer.firstName === 'Іра' && customer.phone === '0671234567' && customer.discount === 5, customer)
+  await push(seller, put('customers', { id: 'c2', networkId: 'n1', phone: '0501112233', firstName: 'Новий', bonus: 3, discount: 50 }))
+  check('новий покупець — так, знижка йому — ні', find(await pull(owner), 'customers', 'c2')?.bonus === 3 && !find(await pull(owner), 'customers', 'c2').discount)
+  // прийняти переміщення: пристрій без цін закупівлі їх не стирає
+  const t2 = find(await pull(seller), 'stockDocs', 't2')
+  check('приймання переміщення отримувачем', passes(await push(seller, put('stockDocs', { ...t2, status: 'received', lines: t2.lines.map((l) => ({ ...l, received: 3 })) }), { type: 'stock', networkId: 'n1', productId: 'p1', locationId: 's1', delta: 3 })))
+  const received = find(await pull(owner), 'stockDocs', 't2')
+  check('…ціни в документі лишилися, позначки немає', received.status === 'received' && received.lines[0].price === 400 && !received.partial, received)
+  check('прийняте вдруге не змінюється', fails(await push(seller, put('stockDocs', { ...t2, status: 'sent' }))))
+  check('запит товару зі складу', passes(await push(seller, put('stockDocs', doc({ id: 'q1', storeId: 'w1', type: 'transfer', status: 'requested', fromId: 'w1', toId: 's1', lines: [{ ...line, price: null }] })))))
+  check('…ціну в запит поставив сервер', find(await pull(owner), 'stockDocs', 'q1').lines[0].price === 400)
+  check('…чужу сторону запиту продавець не відправить', fails(await push(seller, put('stockDocs', doc({ id: 'q1', storeId: 'w1', type: 'transfer', status: 'sent', fromId: 'w1', toId: 's1' })))))
+  check('відправка складом: номер зайнятий — наступний', passes(await push(keeper, put('stockDocs', doc({ id: 'q1', storeId: 'w1', type: 'transfer', status: 'sent', fromId: 'w1', toId: 's1', number: 'ПМ-2', seq: 2 })), { type: 'stock', networkId: 'n1', productId: 'p1', locationId: 'w1', delta: -3 })))
+  check('…ПМ-3', find(await pull(owner), 'stockDocs', 'q1').number === 'ПМ-3', find(await pull(owner), 'stockDocs', 'q1').number)
+  check('комірник: прихід зі зміною ціни закупівлі', passes(await push(keeper, put('stockDocs', doc({ id: 'k1', storeId: 'w1', type: 'receipt', status: 'posted', number: 'ПН-1', seq: 1 })), put('products', { ...product, purchasePrice: 420 }), { type: 'stock', networkId: 'n1', productId: 'p1', locationId: 'w1', delta: 3 })))
+  check('комірник: мінімальний залишок лише своєї точки', passes(await push(keeper, put('products', { ...product, purchasePrice: 420, name: 'Олива 5W', minStock: { s1: 99, w1: 8 } }))))
+  const p1 = find(await pull(owner), 'products', 'p1')
+  check('…чужий мінімум не змінився', p1.minStock.s1 === 2 && p1.minStock.w1 === 8 && p1.name === 'Олива 5W' && p1.purchasePrice === 420, p1)
+  check('керівник: валюти й нова точка', passes(await push(admin, put('networks', { ...find(await pull(admin), 'networks', 'n1'), currencies: [{ code: 'USD' }], name: 'Чужа назва', stores: [...network.stores, { id: 's3', name: 'Новий', address: '' }] }))))
+  let n = find(await pull(owner), 'networks', 'n1')
+  check('…валюта й точка є; назва мережі, декларація, архів і чужі правила — як були', n.currencies.length === 1 && n.stores.length === 3 && n.name === 'Мережа' && n.declaration && n.archive.length === 1 && n.memberPermissions[id(seller)].locations.s1.sell && !n.partial, n)
+  check('…у своїй новій точці — усі правила', n.memberPermissions[id(admin)].locations.s3?.sell === true && n.memberPermissions[id(admin)].network.members === true)
+  // «Учасники»: чужі правила — так, свої — ні
+  const seen = find(await pull(admin), 'networks', 'n1')
+  check('керівник бачить правила інших', Boolean(seen.memberPermissions[id(seller)]))
+  await push(admin, put('networks', { ...seen, memberPermissions: { ...seen.memberPermissions, [id(admin)]: { v: 2, network: { finance: true, members: true }, locations: {} }, [id(guest)]: { v: 2, network: {}, locations: { s2: { productsView: true } } } } }))
+  n = find(await pull(owner), 'networks', 'n1')
+  check('…змінив правила гостя, а свої — ні', n.memberPermissions[id(guest)].locations.s2?.productsView === true && !n.memberPermissions[id(admin)].network.finance)
+  // назва точки, видалення точки
+  const before = find(await pull(admin), 'networks', 'n1')
+  await push(admin, put('networks', { ...before, stores: before.stores.map((s) => ({ ...s, name: `${s.name}!` })) }))
+  n = find(await pull(owner), 'networks', 'n1')
+  check('назву змінено лише там, де є правило', n.stores.find((s) => s.id === 's2').name === 'Захід!' && n.stores.find((s) => s.id === 's1').name === 'Центр', n.stores)
+  // застарілий запис без точки її НЕ видаляє
+  await push(admin, put('networks', { ...before, stores: before.stores.filter((s) => s.id === 's1') }))
+  check('застарілий запис без точки її не видаляє', find(await pull(owner), 'networks', 'n1').stores.length === 3)
+  await push(admin, put('networks', { ...before, stores: before.stores.filter((s) => s.id !== 's2'), archive: [{ kind: 'stores', item: { id: 's2', name: 'Захід' }, links: [], unitIds: [], archivedAt: now }] }))
+  n = find(await pull(owner), 'networks', 'n1')
+  check('«В архів» — точка пішла, архів доповнився', n.stores.length === 2 && n.archive.length === 2 && !n.memberPermissions[id(guest)].locations.s2, n.archive)
+  // видалення з мережі не прибирає чужих людей: неповний запис ВЛАСНИКА (зі спільного пристрою) нічого не стирає
+  const halved = find(await pull(seller), 'networks', 'n1')
+  check('неповний запис власника не стирає прихованого', passes(await push(owner, put('networks', { ...halved, name: 'Нова назва' }))))
+  n = find(await pull(owner), 'networks', 'n1')
+  check('…назва нова, решта на місці', n.name === 'Нова назва' && n.declaration && n.archive.length === 2 && n.memberPermissions[id(keeper)] && !n.partial)
+  const half = find(await pull(seller), 'products', 'p1')
+  await push(owner, put('products', { ...half, name: 'Олива 5W-30' }))
+  check('неповний товар від власника не стирає ціни закупівлі', find(await pull(owner), 'products', 'p1').purchasePrice === 420)
+
+  /* ---------- зміна прав ---------- */
+  const old = await pull(seller)
+  n = find(await pull(owner), 'networks', 'n1')
+  await push(owner, put('networks', { ...n, memberPermissions: { ...n.memberPermissions, [id(seller)]: { v: 2, network: {}, locations: { s1: { ...SELL, labelsPrint: true } } } } }))
+  check('дали правило, що нічого не відкриває, — відбиток той самий', (await pull(seller)).access.n1 === old.access.n1)
+  await push(owner, put('networks', { ...n, memberPermissions: { ...n.memberPermissions, [id(seller)]: { v: 2, network: {}, locations: { s1: { ...SELL, stockOthers: true, stockOthersIds: ['w1'] } } } } }))
+  const wide = await pull(seller)
+  check('дали залишки складу — відбиток інший, залишок складу видно', wide.access.n1 !== old.access.n1 && wide.stock.map((s) => s.locationId).sort().join() === 's1,w1', wide.stock)
+  await push(owner, put('networks', { ...n, memberPermissions: { ...n.memberPermissions, [id(seller)]: { v: 2, network: {}, locations: {} } } }))
+  const empty = await pull(seller)
+  check('забрали точку — даних більше немає', empty.stock.length === 0 && empty.records.every((x) => x.collection === 'networks'), empty.records.map((x) => x.collection))
+  check('каса чужого магазину: стан не віддаємо', (await api('/api/cash/status?networkId=n1&storeId=s1', seller.token)).code === 'FORBIDDEN')
+} finally {
+  server.kill()
+  await dbServer.stop().catch(() => {})
+  await db.close().catch(() => {})
+}
+console.log(`\n${total - failed}/${total} перевірок пройдено`)
+process.exit(failed ? 1 : 0)

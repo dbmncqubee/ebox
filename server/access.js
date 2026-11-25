@@ -1,0 +1,529 @@
+/**
+ * ЗАХИСТ НА СЕРВЕРІ (рішення власника 2026-11-25): правила учасника (src/lib/rules.js) діють не лише в інтерфейсі —
+ * сервер віддає пристрою тільки те, що людині дозволено бачити, і приймає тільки те, що дозволено змінювати.
+ * Чисті функції без бази: викликає server/sync.js (pull / push).
+ *
+ * Власник мережі має все. Учасник:
+ *   БАЧИТЬ   мережу — без декларації ФОП, архіву й чужих правил; товари — без ціни закупівлі, якщо вона йому не потрібна;
+ *            залишки — лише своїх точок і тих, що дозволено правилом «Бачити залишки в інших точках»; документи, зміни й
+ *            чеки — лише своїх точок; покупців і постачальників — лише з правилами, де вони потрібні.
+ *   ЗМІНЮЄ   лише свої поля: пристрій надсилає запис ЦІЛКОМ (можливо, вже застарілий), тому дозволені поля беремо з нього,
+ *            решту лишаємо, як на сервері. Не дозволено нічого — FORBIDDEN: дія з черги пристрою зникає, запис там
+ *            повертається до того, що на сервері.
+ * Запис із прихованими полями має partial: true — сервер ніколи не зберігає цю позначку, а з такого запису не стирає
+ * приховане навіть власнику (на спільному пристрої запис міг прийти для іншого профілю).
+ */
+import { createHash } from 'node:crypto'
+
+import { ApiError } from './auth.js'
+import { allRulesFor, normalizeRules, STOCK_RULES } from '../src/lib/rules.js'
+
+/** Товари бачать ті, кому вони для чогось потрібні (сама назва точки в списку товарів не відкриває). */
+const PRODUCT_RULES = ['productsView', 'stockOthers', 'purchasePrice', 'productsAdd', 'productsEdit', 'productsDelete', 'labelsPrint', 'sell', 'refund', 'closeOthersShift', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', 'reportsView', ...STOCK_RULES, 'stockPost']
+const PRODUCT_NET_RULES = ['suppliers', 'finance', 'productGroups', 'currencies', 'print', 'bonuses']
+/** Залишок своєї точки — усім, хто в ній щось робить із товаром (без нього продаж і документи рахували б від нуля). */
+const STOCK_AT_RULES = ['productsView', 'sell', 'refund', 'productsAdd', 'productsEdit', 'labelsPrint', 'stockPost', ...STOCK_RULES]
+/** Хто працює з цінами закупівлі в документах (накладна, акт списання, опис, переміщення) — бачить їх і в товарі. */
+const PURCHASE_RULES = ['purchasePrice', 'receipt', 'writeoff', 'inventory', 'transferSend']
+/** Зміни й чеки точки. */
+const SHIFT_RULES = ['sell', 'refund', 'closeOthersShift', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', 'reportsView', 'stockView', 'customersView', 'deleteLocation']
+/** Закриті зміни — усі; з рештою правил («Продавати», «Бачити свої чеки») — лише ті, де людина працювала. */
+const SHIFT_ALL_RULES = SHIFT_RULES.filter((r) => r !== 'sell' && r !== 'reportsOwn' && r !== 'deleteLocation')
+const CUSTOMER_RULES = ['customersView', 'customersCreate', 'customersEdit', 'bonusSpend', 'refund']
+
+export const forbidden = (message = 'Немає прав на цю дію') => new ApiError(403, message, { code: 'FORBIDDEN' })
+
+const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100
+const sameJson = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+/** Запис без службових позначок (partial — приховано частину; deletedPlaces — які точки видалили): на сервері їх не зберігаємо. */
+export const withoutPartial = (data) => {
+  if (!data || typeof data !== 'object' || (!('partial' in data) && !('deletedPlaces' in data))) return data
+  const { partial: _partial, deletedPlaces: _deleted, ...rest } = data
+  return rest
+}
+
+/* ---------- що дозволено людині в мережі ---------- */
+
+/**
+ * Доступ людини до мережі: { owner, has(точка, правило), any(правило), net(правило), stockAt, docsAt, shiftsAt,
+ * shiftsAllAt (Set точок), allShifts, products, purchase, customers, suppliers, stamp }.
+ * stamp — відбиток того, ЩО ВИДНО: змінився (власник змінив правила, додав точку) — пристрій отримує мережу заново.
+ */
+export function accessOf(network, userId) {
+  if (network.ownerId === userId) return { owner: true, userId, network, stamp: 'owner', has: () => true, hasAny: () => true, any: () => true, net: () => true }
+  const member = (network.memberIds ?? []).includes(userId)
+  const full = { ...network, stores: network.stores ?? [], warehouses: network.warehouses ?? [] }
+  const rules = member ? normalizeRules(network.memberPermissions?.[userId], full) : { network: {}, locations: {} }
+  const places = Object.entries(rules.locations)
+  const has = (locationId, rule) => Boolean(rules.locations[locationId]?.[rule])
+  const hasAny = (locationId, list) => list.some((rule) => has(locationId, rule))
+  const any = (...list) => places.some(([, r]) => list.some((rule) => r[rule]))
+  const net = (rule) => Boolean(rules.network[rule])
+  const at = (list) => new Set(places.filter(([, r]) => list.some((rule) => r[rule])).map(([id]) => id))
+
+  const stockAt = at(STOCK_AT_RULES)
+  const everywhere = [...full.stores, ...full.warehouses].map((l) => l.id)
+  for (const [, r] of places) {
+    if (!r.stockOthers) continue
+    for (const id of Array.isArray(r.stockOthersIds) ? r.stockOthersIds : everywhere) stockAt.add(id)
+  }
+  const access = {
+    owner: false,
+    userId,
+    network,
+    rules,
+    has,
+    hasAny,
+    any,
+    net,
+    stockAt,
+    docsAt: at(STOCK_RULES),
+    shiftsAt: at(SHIFT_RULES),
+    shiftsAllAt: at(SHIFT_ALL_RULES),
+    allShifts: net('finance'),
+    openShifts: net('cash'),
+    products: any(...PRODUCT_RULES) || PRODUCT_NET_RULES.some(net),
+    // «Не нижче ціни закупівлі» з правом на знижку: межа знижки й так каже ціну закупівлі — без неї межу не порахувати
+    purchase: any(...PURCHASE_RULES) || net('finance') || net('suppliers') || (any('discount') && Boolean(network.discountPolicy?.notBelowCost)),
+    customers: any(...CUSTOMER_RULES),
+    suppliers: any('receipt', 'stockView') || net('suppliers') || net('finance'),
+    reportsAt: at(['reportsView']),
+  }
+  const seen = [
+    ...['stockAt', 'docsAt', 'shiftsAt', 'shiftsAllAt', 'reportsAt'].map((key) => [...access[key]].sort()),
+    ...['allShifts', 'openShifts', 'products', 'purchase', 'customers', 'suppliers'].map((key) => Boolean(access[key])),
+    ['suppliers', 'finance', 'members'].map(net),
+  ]
+  access.stamp = createHash('sha256').update(JSON.stringify(seen)).digest('hex').slice(0, 16)
+  return access
+}
+
+/* ---------- читання ---------- */
+
+/** Точки документа, з яких його видно: переміщення — обидві сторони (чернетку — лише той, хто її складає). */
+function docPlaces(doc) {
+  if (doc.type !== 'transfer') return [doc.storeId]
+  if (doc.status === 'draft') return [doc.fromId]
+  if (doc.status === 'request-draft') return [doc.toId]
+  return [doc.fromId, doc.toId]
+}
+
+function seesDoc(access, doc) {
+  if (docPlaces(doc).some((id) => access.docsAt.has(id))) return true
+  if ((doc.type === 'receipt' || doc.type === 'order') && access.net('suppliers')) return true
+  return doc.type === 'writeoff' && access.net('finance')
+}
+
+const workedIn = (shift, userId) =>
+  shift.openedBy === userId ||
+  shift.closedById === userId ||
+  (shift.receipts ?? []).some((r) => r.sellerId === userId || r.refundedById === userId) ||
+  (shift.service ?? []).some((s) => s.byId === userId)
+
+function viewShift(access, shift, closed) {
+  if (access.allShifts || (!closed && access.openShifts)) return shift
+  const store = shift.storeId
+  if (access.shiftsAt.has(store) && (!closed || access.shiftsAllAt.has(store) || workedIn(shift, access.userId))) return shift
+  // чужий магазин: лише повернення за чеками СВОЇХ магазинів (щоб удруге не повернули те саме)
+  const returns = (shift.receipts ?? []).filter((r) => r.type === 'return' && access.shiftsAt.has(r.refundOf?.storeId))
+  if (!returns.length) return null
+  const { id, number, registrarId, networkId, storeId, mode, openedAt, closedAt, cashierName, runtime } = shift
+  return { id, number, registrarId, networkId, storeId, mode, openedAt, ...(closedAt ? { closedAt } : {}), cashierName, runtime, receipts: returns, service: [], partial: true }
+}
+
+function viewNetwork(access, network) {
+  // декларація ФОП, архів і чужі правила — лише власнику; з правилом «Учасники» — і правила інших
+  const { declaration: _d, archive: _a, memberPermissions, staffAccess, ...rest } = network
+  const own = (map) => (map?.[access.userId] ? { [access.userId]: map[access.userId] } : {})
+  return { ...rest, memberPermissions: access.net('members') ? (memberPermissions ?? {}) : own(memberPermissions), staffAccess: own(staffAccess), partial: true }
+}
+
+const seesReport = (access, report) => {
+  if (report.kind !== 'sales') return false
+  const ids = Array.isArray(report.storeIds) ? report.storeIds : (access.network.stores ?? []).map((s) => s.id)
+  return ids.length > 0 && ids.every((id) => access.reportsAt.has(id))
+}
+
+/** Запис таким, яким його видно людині; null — не видно. */
+export function viewRecord(access, collection, data) {
+  if (!data || access.owner) return data
+  switch (collection) {
+    case 'networks':
+      return viewNetwork(access, data)
+    case 'products': {
+      if (!access.products) return null
+      if (access.purchase || !('purchasePrice' in data)) return data
+      const { purchasePrice: _p, ...rest } = data
+      return { ...rest, partial: true }
+    }
+    case 'stockDocs':
+      if (!seesDoc(access, data)) return null
+      if (access.purchase) return data
+      return { ...data, lines: (data.lines ?? []).map((l) => ({ ...l, price: null })), partial: true }
+    case 'shifts':
+      return viewShift(access, data, false)
+    case 'shiftsHistory':
+      return viewShift(access, data, true)
+    case 'customers':
+      return access.customers ? data : null
+    case 'suppliers':
+      return access.suppliers ? data : null
+    case 'reports':
+      return seesReport(access, data) ? data : null
+    default:
+      return data // кошики (свої) і гроші (sup:/fin:) — уже відібрані областю
+  }
+}
+
+export const seesStock = (access, locationId) => access.owner || access.stockAt.has(locationId)
+
+/* ---------- рух залишку ---------- */
+
+/** Чи може людина змінити залишок у точці (знак: мінус — продаж, списання, відправка; плюс — повернення, прихід, приймання). */
+export function guardStock(access, locationId, delta) {
+  if (access.owner) return
+  const { has } = access
+  const posts = has(locationId, 'stockPost')
+  const allowed =
+    (posts && has(locationId, 'inventory')) ||
+    has(locationId, 'deleteLocation') ||
+    (delta < 0
+      ? has(locationId, 'sell') || (posts && has(locationId, 'writeoff')) || has(locationId, 'transferSend')
+      : (has(locationId, 'refund') && has(locationId, 'sell')) || (posts && has(locationId, 'receipt')) || has(locationId, 'transferReceive') || has(locationId, 'productsAdd'))
+  if (!allowed) throw forbidden('Немає прав змінювати залишок у цій точці')
+}
+
+/* ---------- запис ---------- */
+
+function mergeProduct(access, old, data) {
+  const { any, has, net } = access
+  if (!old) {
+    if (!any('productsAdd')) throw forbidden('Немає правила «Додавати товари»')
+    return data
+  }
+  const next = { ...old }
+  let allowed = false
+  if (any('productsEdit')) {
+    allowed = true
+    // мінімальний залишок — лише у своїх точках
+    const minStock = { ...(old.minStock ?? {}) }
+    for (const id of new Set([...Object.keys(old.minStock ?? {}), ...Object.keys(data.minStock ?? {})])) {
+      if (!has(id, 'productsEdit')) continue
+      if (data.minStock?.[id] === undefined) delete minStock[id]
+      else minStock[id] = data.minStock[id]
+    }
+    for (const key of Object.keys(next)) if (!(key in data)) delete next[key]
+    Object.assign(next, data, { id: old.id, networkId: old.networkId })
+    if (old.createdAt !== undefined) next.createdAt = old.createdAt
+    if (old.minStock || data.minStock) next.minStock = minStock
+    // ціни закупівлі не бачить — і не змінює (у записі з пристрою її немає)
+    if (!access.purchase || data.partial) {
+      if ('purchasePrice' in old) next.purchasePrice = old.purchasePrice
+      else delete next.purchasePrice
+      if ('purchaseCurrency' in old) next.purchaseCurrency = old.purchaseCurrency
+    }
+  } else if (access.purchase && !data.partial && places(access).some((id) => has(id, 'receipt') && has(id, 'stockPost'))) {
+    // проведений прихід оновлює ціну закупівлі
+    allowed = true
+    if (data.purchasePrice !== undefined) next.purchasePrice = data.purchasePrice
+  }
+  if (net('productGroups')) {
+    allowed = true
+    if (data.groupId !== undefined) next.groupId = data.groupId
+  }
+  if (!allowed) throw forbidden('Немає правила «Змінювати товари»')
+  return next
+}
+
+const places = (access) => Object.keys(access.rules?.locations ?? {})
+
+/** Яке правило і де потрібне, щоб ПЕРЕВЕСТИ документ у цей стан (і змінювати чернетку). */
+function docStepRule(doc) {
+  if (doc.type === 'transfer') {
+    switch (doc.status) {
+      case 'draft':
+      case 'sent':
+      case 'rejected':
+        return [[doc.fromId, 'transferSend']]
+      case 'request-draft':
+      case 'requested':
+        return [[doc.toId, 'transferRequest']]
+      case 'received':
+        return [[doc.toId, 'transferReceive']]
+      default:
+        return null
+    }
+  }
+  if (doc.type === 'order') return [[doc.storeId, 'receipt']]
+  if (!['receipt', 'writeoff', 'inventory'].includes(doc.type)) return null
+  return [[doc.storeId, doc.type], ...(doc.status === 'posted' ? [[doc.storeId, 'stockPost']] : [])]
+}
+
+/** Хто змінює документ, НЕ міняючи стану: відправник править запит, отримувач — «скільки прийшло», замовлення доповнює прихід. */
+function docEditRule(doc) {
+  if (doc.type === 'transfer' && doc.status === 'requested') return [[doc.fromId, 'transferSend']]
+  if (doc.type === 'transfer' && doc.status === 'sent') return [[doc.toId, 'transferReceive']]
+  if (doc.type === 'order' && doc.status === 'ordered') return [[doc.storeId, 'receipt']]
+  if (['draft', 'request-draft'].includes(doc.status)) return docStepRule(doc)
+  return null // проведений, прийнятий, відхилений, закритий — не змінюється
+}
+
+// стан → з яких станів у нього переходять (новий запис одразу в цьому стані — теж: офлайн кілька кроків приходять одним)
+const DOC_FROM = {
+  sent: ['draft', 'requested', 'request-draft'],
+  received: ['sent', 'draft', 'requested', 'request-draft'],
+  rejected: ['requested'],
+  requested: ['request-draft'],
+  posted: ['draft'],
+  ordered: ['draft'],
+  done: ['ordered', 'draft'],
+  cancelled: ['ordered', 'draft'],
+}
+
+function mergeStockDoc(access, old, data) {
+  const allowed = (list) => Boolean(list) && list.every(([id, rule]) => id && access.has(id, rule))
+  const no = () => forbidden('Немає прав на цей документ')
+  if (!old) {
+    // початковий залишок нового товару — проведений прихід із правом «Додавати товари»
+    const opening = data.type === 'receipt' && data.status === 'posted' && data.supplier === 'Початковий залишок' && access.has(data.storeId, 'productsAdd')
+    if (!opening && !allowed(docStepRule(data))) throw no()
+    if (data.type === 'transfer' && data.status === 'received' && !access.has(data.fromId, 'transferSend')) throw no()
+    return data
+  }
+  if (old.type !== data.type) throw no()
+  // надіслане й проведене вже має свої точки й номер: із запису пристрою їх не беремо (інакше чуже переміщення можна було б
+  // «прийняти», підставивши свою точку) — і права перевіряємо за ними
+  const settled = old.type !== 'transfer' || !['draft', 'request-draft'].includes(old.status)
+  const next = { ...data, id: old.id, networkId: old.networkId }
+  if (settled) for (const key of ['storeId', 'fromId', 'toId', 'fromName', 'toName']) if (key in old) next[key] = old[key]
+  if (old.number) Object.assign(next, { number: old.number, seq: old.seq })
+  data = next
+  if (old.status === data.status) {
+    if (!allowed(docEditRule(old))) {
+      if (sameJson(withoutPartial(old), withoutPartial(data))) return old
+      throw no()
+    }
+    // хто тепер «звідки» / «куди» чернетки — теж має бути його точка
+    if (!allowed(docEditRule({ ...data, status: old.status }))) throw no()
+  } else {
+    if (!(DOC_FROM[data.status] ?? []).includes(old.status)) throw no()
+    // чернетку далі веде лише той, чия вона
+    if (['draft', 'request-draft'].includes(old.status) && !allowed(docEditRule(old))) throw no()
+    if (!allowed(docStepRule(data))) throw no()
+    // прийняти можна лише надіслане (або свою ж чернетку, надіслану офлайн)
+    if (data.type === 'transfer' && data.status === 'received' && old.status !== 'sent' && !access.has(data.fromId, 'transferSend')) throw no()
+  }
+  return data
+}
+
+function mergeCustomer(access, old, data) {
+  const { any } = access
+  const money = any('sell', 'refund')
+  if (!old) {
+    if (!any('customersCreate', 'customersEdit')) throw forbidden('Немає правила «Створювати нових покупців»')
+    // знижку покупцю задає лише той, хто змінює покупців; бонуси — лише продаж
+    const next = { ...data }
+    if (!any('customersEdit')) delete next.discount
+    if (!money) next.bonus = 0
+    return next
+  }
+  if (!any('customersEdit') && !money) throw forbidden('Немає правила «Змінювати й видаляти покупців»')
+  const next = any('customersEdit') ? { ...data, id: old.id, networkId: old.networkId } : { ...old }
+  if (money) next.bonus = round2(data.bonus)
+  else next.bonus = old.bonus ?? 0
+  return next
+}
+
+function mergeSupplier(access, old, data) {
+  if (access.net('suppliers')) return old ? { ...data, networkId: old.networkId } : data
+  // картку з вікна приходу створює й той, хто оформлює прихід
+  if (!old && access.any('receipt')) return data
+  throw forbidden('Немає правила «Постачальники»')
+}
+
+// поля мережі за правилами мережі
+const NETWORK_FIELDS = {
+  currencies: ['currencies', 'rounding'],
+  bonuses: ['bonusProgram'],
+  print: ['labelTemplates', 'mainLabelTemplate', 'receiptLayout'],
+  productGroups: ['productGroups', 'discountPolicy'],
+  cash: ['prro', 'cashSettings'],
+}
+
+const byId = (list) => new Map((list ?? []).map((x) => [x.id, x]))
+
+function mergeNetwork(access, old, data) {
+  const { has, net, userId } = access
+  const next = { ...old, stores: [...(old.stores ?? [])], warehouses: [...(old.warehouses ?? [])] }
+  let allowed = false
+
+  for (const [rule, fields] of Object.entries(NETWORK_FIELDS)) {
+    if (!net(rule)) continue
+    allowed = true
+    for (const key of fields) if (data[key] !== undefined) next[key] = data[key]
+  }
+
+  // правила інших (своїх не змінює ніхто, крім власника) і виключення учасників; додає людей лише власник (server/staff.js)
+  if (net('members')) {
+    allowed = true
+    const mine = old.memberPermissions?.[userId]
+    const kept = new Set(data.memberIds ?? old.memberIds ?? [])
+    next.memberIds = (old.memberIds ?? []).filter((id) => id === userId || kept.has(id))
+    const map = {}
+    for (const id of next.memberIds) {
+      const value = id === userId ? mine : (data.memberPermissions?.[id] ?? old.memberPermissions?.[id])
+      if (value !== undefined) map[id] = value
+    }
+    next.memberPermissions = map
+  }
+
+  // точки: нові (правила «Створювати…»), назва й адреса, видалення чи архів
+  const oldPlaces = new Set([...next.stores, ...next.warehouses].map((l) => l.id))
+  const total = oldPlaces.size
+  const archived = new Set((old.archive ?? []).map((e) => e.item?.id))
+  const added = new Set()
+  const removed = new Set()
+  for (const kind of ['stores', 'warehouses']) {
+    const incoming = byId(data[kind])
+    if (net(kind === 'stores' ? 'createStores' : 'createWarehouses')) {
+      allowed = true
+      for (const [id, item] of incoming) {
+        if (oldPlaces.has(id) || archived.has(id)) continue
+        next[kind].push(item)
+        added.add(id)
+        next.memberPermissions = {
+          ...(next.memberPermissions ?? {}),
+          [userId]: withPlace(next.memberPermissions?.[userId], old, id, allRulesFor(kind)),
+        }
+      }
+    }
+    for (const item of old[kind] ?? []) {
+      const fresh = incoming.get(item.id)
+      if (has(item.id, 'editLocation')) {
+        allowed = true
+        if (fresh) {
+          next[kind] = next[kind].map((x) => (x.id === item.id ? { ...x, name: fresh.name, address: fresh.address } : x))
+          // магазин без мережі: «назва мережі» йде за назвою точки
+          if (old.named === false && total === 1 && fresh.name) next.name = fresh.name
+        }
+      }
+      if (has(item.id, 'deleteLocation')) {
+        allowed = true
+        // точку прибрали навмисно: «В архів» (запис архіву) чи «Видалити» (deletedPlaces); інакше — просто застарілий запис без неї
+        if (!fresh && ((data.archive ?? []).some((e) => e.item?.id === item.id) || (data.deletedPlaces ?? []).includes(item.id))) removed.add(item.id)
+      }
+    }
+  }
+  if (added.size && old.named === false && data.named === true) {
+    next.named = true
+    if (data.name) next.name = data.name
+  }
+  if (removed.size) {
+    for (const kind of ['stores', 'warehouses']) next[kind] = next[kind].filter((l) => !removed.has(l.id))
+    const entries = (data.archive ?? []).filter((e) => removed.has(e.item?.id))
+    if (entries.length) next.archive = [...(old.archive ?? []), ...entries]
+    next.memberPermissions = Object.fromEntries(
+      Object.entries(next.memberPermissions ?? {}).map(([id, raw]) => {
+        if (!raw?.locations) return [id, raw]
+        return [id, { ...raw, locations: Object.fromEntries(Object.entries(raw.locations).filter(([loc]) => !removed.has(loc))) }]
+      })
+    )
+    if (next.prro?.units) next.prro = { ...next.prro, units: next.prro.units.map((u) => (removed.has(u.storeId) ? { ...u, storeId: null } : u)) }
+  }
+
+  // зв’язки «склад постачає магазин»: змінює той, хто налаштовує хоч одну з двох точок
+  const exists = new Set([...next.stores, ...next.warehouses].map((l) => l.id))
+  const mineLink = (l) => [l.storeId, l.warehouseId].some((id) => has(id, 'editLocation') || added.has(id))
+  const alive = (l) => exists.has(l.storeId) && exists.has(l.warehouseId)
+  const links = Array.isArray(data.links) ? data.links : (old.links ?? [])
+  next.links = [...(old.links ?? []).filter((l) => !mineLink(l)), ...links.filter(mineLink)].filter(alive)
+  if (!old.links && !next.links.length) delete next.links
+
+  if (!allowed) throw forbidden('Немає прав змінювати налаштування мережі')
+  return next
+}
+
+/** Правила учасника + усі правила точки, яку він створив. */
+function withPlace(raw, network, id, rules) {
+  const clean = normalizeRules(raw, { ...network, stores: network.stores ?? [], warehouses: network.warehouses ?? [] })
+  const own = raw?.v === 2 ? raw : clean
+  return { ...own, locations: { ...(own.locations ?? {}), [id]: rules } }
+}
+
+/** Приховане, якого в записі з пристрою немає (partial), лишаємо, як на сервері. */
+function restoreHidden(collection, old, data) {
+  if (!data.partial || !old) return data
+  if (collection === 'products') return { ...data, purchasePrice: Number(data.purchasePrice) > 0 ? data.purchasePrice : old.purchasePrice }
+  if (collection === 'networks') {
+    const next = { ...data, memberPermissions: { ...(old.memberPermissions ?? {}), ...(data.memberPermissions ?? {}) }, staffAccess: { ...(old.staffAccess ?? {}), ...(data.staffAccess ?? {}) } }
+    for (const key of ['declaration', 'archive']) if (!(key in data) && key in old) next[key] = old[key]
+    return next
+  }
+  if (collection === 'stockDocs') return { ...data, lines: restorePrices(old.lines, data.lines) }
+  return old // зміна з чужого магазину (лише повернення) — змінювати нічого
+}
+
+/** Рядки документа без ціни закупівлі — ціна з попереднього запису. */
+function restorePrices(oldLines, lines) {
+  const prices = byLine(oldLines)
+  return (lines ?? []).map((l) => (l.price == null && prices.has(l.productId) ? { ...l, price: prices.get(l.productId).price, currency: prices.get(l.productId).currency ?? l.currency } : l))
+}
+const byLine = (lines) => new Map((lines ?? []).filter((l) => l.price != null).map((l) => [l.productId, l]))
+
+/**
+ * Запис від людини → те, що можна зберегти (дозволені поля), або помилка FORBIDDEN.
+ * old — запис на сервері (null — нового ще немає або його видалено).
+ */
+export function guardPut(access, collection, old, data) {
+  // зміни й чеки каси веде сам сервер (server/cash.js): з пристроїв їх не приймаємо ні від кого
+  if ((collection === 'shifts' || collection === 'shiftsHistory') && (old?.runtime === 'server' || data.runtime === 'server')) {
+    throw forbidden('Зміни й чеки каси змінює лише сервер')
+  }
+  if (access.owner) return withoutPartial(restoreHidden(collection, old, data))
+  if (old && old.networkId !== undefined && data.networkId !== old.networkId) throw forbidden()
+  switch (collection) {
+    case 'networks':
+      return withoutPartial(mergeNetwork(access, old, data))
+    case 'products':
+      return withoutPartial(mergeProduct(access, old, data))
+    case 'stockDocs': {
+      const restored = access.purchase ? data : { ...data, lines: restorePrices(old?.lines, data.lines) }
+      return withoutPartial(mergeStockDoc(access, old, restored))
+    }
+    case 'customers':
+      return withoutPartial(mergeCustomer(access, old, data))
+    case 'suppliers':
+      return withoutPartial(mergeSupplier(access, old, data))
+    case 'shifts':
+    case 'shiftsHistory':
+      // старі зміни, відкриті на пристрої (до каси на сервері)
+      if (data.partial || !access.has(data.storeId, 'sell') || (old && old.storeId !== data.storeId)) throw forbidden('Немає прав на касу цього магазину')
+      return data
+    case 'reports':
+      if (!seesReport(access, data) || (old && !seesReport(access, old))) throw forbidden()
+      return data
+    default:
+      return data // кошики (свої) і гроші — за областю
+  }
+}
+
+/** Видалити запис може ця людина? Ні — FORBIDDEN. (Мережу — лише власник: server/sync.js.) */
+export function guardDelete(access, collection, old) {
+  if ((collection === 'shifts' || collection === 'shiftsHistory') && old?.runtime === 'server') throw forbidden('Зміни й чеки каси змінює лише сервер')
+  if (access.owner) return
+  const { any, has, net } = access
+  const ok = {
+    products: () => any('productsDelete'),
+    customers: () => any('customersEdit'),
+    suppliers: () => net('suppliers'),
+    reports: () => seesReport(access, old),
+    shifts: () => has(old.storeId, 'sell'),
+    shiftsHistory: () => false,
+    stockDocs: () => {
+      // чернетку — хто її складає; надісланий запит скасовує той, хто просив
+      const list = old.type === 'transfer' && old.status === 'requested' ? [[old.toId, 'transferRequest']] : ['draft', 'request-draft'].includes(old.status) ? docStepRule(old) : null
+      return Boolean(list) && list.every(([id, rule]) => has(id, rule))
+    },
+  }[collection]
+  if (ok && !ok()) throw forbidden()
+}

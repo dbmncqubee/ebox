@@ -288,16 +288,17 @@ function useNavSearch(query, topItems) {
     ...placeSections.filter((s) => hit(s.label, s.place, s.network)),
   ].slice(0, 12)
   const placeHits = allPlaces(networks).filter((p) => hit(p.label, p.sub))
+  // товари — лише мереж і магазинів, де людина їх бачить
+  const productPlaces = new Map(networks.map((n) => [n.id, { network: n, stores: n.stores.filter((s) => can(n, s.id, 'productsView')) }]))
   const productHits = products
-    .filter((p) => hit(p.name, p.sku, p.code))
+    .filter((p) => productPlaces.get(p.networkId)?.stores.length && hit(p.name, p.sku, p.code))
     .slice(0, 8)
     .map((p) => {
-      const network = networks.find((n) => n.id === p.networkId)
+      const { network, stores } = productPlaces.get(p.networkId)
       // магазин, де товар є; немає ніде — перший магазин мережі
-      const store = network?.stores.find((s) => Number(p.stock?.[s.id]) > 0) ?? network?.stores[0]
-      return network && store && { to: productsPath(network.id, store.id), label: p.name, sub: [p.sku, network.name].filter(Boolean).join(' · '), icon: Package, key: p.id }
+      const store = stores.find((s) => Number(p.stock?.[s.id]) > 0) ?? stores[0]
+      return { to: productsPath(network.id, store.id), label: p.name, sub: [p.sku, network.name].filter(Boolean).join(' · '), icon: Package, key: p.id }
     })
-    .filter(Boolean)
   return [
     { title: 'Розділи', items: sectionHits },
     { title: 'Місця', items: placeHits },

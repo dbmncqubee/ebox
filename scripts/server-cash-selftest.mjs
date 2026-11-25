@@ -191,6 +191,25 @@ try {
   assert.ok(ret.receipt.fiscalNumber)
   ok(`службова видача ${out.op.fiscalNumber}, повернення ${ret.receipt.fiscalNumber}`)
 
+  // повернути ще раз те саме — відмова (скільки повернуто, рахує сервер по всій мережі)
+  await assert.rejects(
+    api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { id: 'ret-2', type: 'return', method: 'cash', total: sold.total, payments: { cash: sold.total, card: 0 }, lines: [{ ...sold.lines[0], lineIndex: 0 }], refundOf: { receiptId: sold.id, number: sold.number, fiscalNumber: sold.fiscalNumber } } }),
+    (e) => e.code === 'TOO_MANY'
+  )
+  ok('повернути той самий товар удруге — відмова')
+  // знижка без правила — відмова; чек з іншого магазину — лише за точним номером і з правилом «Повернення»
+  await assert.rejects(
+    api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(50, 77), total: 40, discount: 10, manualDiscount: 10, lines: [{ ...receipt(50, 77).lines[0], discount: 10 }], payments: { cash: 40, card: 0, received: 40, change: 0 } } }),
+    (e) => e.status === 403
+  )
+  ok('знижка без правила «Давати знижку» — відмова')
+  const hit = await api(seller.token, 'POST', '/api/cash/find-sale', { ...base, query: sold.fiscalNumber })
+  assert.deepEqual(hit.shifts.flatMap((s) => s.receipts.map((r) => r.id)).sort(), ['r-3', 'ret-1'])
+  const miss = await api(seller.token, 'POST', '/api/cash/find-sale', { ...base, query: '1' })
+  assert.equal(miss.shifts.length, 0)
+  await assert.rejects(api(twin.token, 'POST', '/api/cash/find-sale', { ...base, query: sold.fiscalNumber }), (e) => e.code === 'FORBIDDEN')
+  ok('чек для повернення — за точним фіскальним номером (разом із поверненнями), без правила — відмова')
+
   // закрити з «пристрою» власника (той самий касир) — Z і закриття
   const closed = await api(owner.token, 'POST', '/api/cash/close', base)
   assert.ok(closed.shift.closedAt && closed.shift.fiscal.zFiscalNumber && closed.shift.fiscal.closeFiscalNumber)

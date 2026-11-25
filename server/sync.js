@@ -3,11 +3,13 @@
  * рухами, черга дій пристрою (push), зміни для пристрою (pull) і «живий» канал (events).
  *
  * Область запису: `net:<мережа>` (усе мережі) і/або `user:<людина>` (особисте: кошики, запрошення).
- * Людина бачить і змінює записи мереж, де вона власник або учасник (+ свої `user:`).
+ * Людина бачить і змінює записи мереж, де вона власник або учасник (+ свої `user:`), а в них — лише те, що дозволяють
+ * її правила (server/access.js): запис, якого не видно, пристрій не отримує; заборонені зміни не зберігаються.
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 
+import { accessOf, forbidden, guardDelete, guardPut, guardStock, seesStock, viewRecord, withoutPartial } from './access.js'
 import { ApiError, toPublic } from './auth.js'
 import { clientIp } from './login-guard.js'
 import { nextSeq, pool, ssl } from './db.js'
@@ -61,17 +63,40 @@ async function scopesOf(db, userId) {
   return { nets, scopes }
 }
 
+/** Доступ людини до її мереж: (id мережі) → accessOf або null (мережі немає / не її). */
+function accessMap(nets, userId) {
+  const byId = new Map(nets.map((n) => [n.id, n.data]))
+  const cache = new Map()
+  return (id) => {
+    if (!cache.has(id)) cache.set(id, byId.has(id) ? accessOf({ ...byId.get(id), id }, userId) : null)
+    return cache.get(id)
+  }
+}
+
+/** Запис бази таким, яким його видно людині: { collection, id, data, deleted, seq } або null. */
+function forPerson(row, access) {
+  const base = { collection: row.collection, id: row.id, deleted: row.deleted, seq: Number(row.seq) }
+  if (row.deleted) return { ...base, data: null }
+  const net = networkIdOf(row.collection, row.id, row.data)
+  if (!net) return { ...base, data: row.data } // кошик — свій (область user:)
+  const a = access(net)
+  const data = a ? viewRecord(a, row.collection, row.data) : null
+  return data ? { ...base, data } : null
+}
+
 /* ---------- pull ---------- */
 
 /**
- * GET /api/sync?since=N[&scope=net:X] → { scopes, records, stock, users, next, more }.
- * scope — лише ця область і з самого початку (нова мережа на пристрої).
+ * GET /api/sync?since=N[&scope=net:X] → { scopes, access, records, stock, users, next, more }.
+ * scope — лише ця область і з самого початку (нова мережа на пристрої або змінилися права).
+ * access — { мережа: відбиток видимого }: змінився — пристрій отримує цю мережу заново (server/access.js).
  */
 export async function pull({ user }, url) {
   const since = Math.max(0, Number(url.searchParams.get('since')) || 0)
   const only = url.searchParams.get('scope')
   const { nets, scopes } = await scopesOf(pool, user.id)
   if (only && !scopes.includes(only)) throw new ApiError(403, 'Немає доступу до цих даних')
+  const access = accessMap(nets, user.id)
   const wanted = only ? [only] : scopes
 
   const { rows } = await pool.query(
@@ -105,10 +130,9 @@ export async function pull({ user }, url) {
 
   return {
     scopes,
-    records: [
-      ...page.map((r) => ({ collection: r.collection, id: r.id, data: r.deleted ? null : r.data, deleted: r.deleted, seq: Number(r.seq) })),
-    ],
-    stock: stock.map((s) => ({ productId: s.product_id, locationId: s.location_id, networkId: s.network_id, qty: s.qty, seq: Number(s.seq) })),
+    access: Object.fromEntries(nets.map((n) => [n.id, access(n.id).stamp])),
+    records: page.map((r) => forPerson(r, access)).filter(Boolean),
+    stock: stock.filter((s) => seesStock(access(s.network_id), s.location_id)).map((s) => ({ productId: s.product_id, locationId: s.location_id, networkId: s.network_id, qty: s.qty, seq: Number(s.seq) })),
     users,
     next: cursor,
     more,
@@ -118,7 +142,8 @@ export async function pull({ user }, url) {
 /* ---------- push ---------- */
 
 /**
- * POST /api/sync/push { ops } → { applied, rejected: [{ opId, message }] }.
+ * POST /api/sync/push { ops } → { applied, rejected: [{ opId, message, code, record?, stock? }] }.
+ * code FORBIDDEN — немає прав (повторювати марно): record / stock — що зараз на сервері (пристрій повертає своє до цього).
  * Усі дії — однією транзакцією по черзі; повтор (той самий opId) пропускається.
  * Записи пишуться по одному (pg_advisory_xact_lock) — тоді номери змін ідуть строго по порядку.
  */
@@ -131,8 +156,9 @@ export async function push({ user }, body) {
     await client.query('SELECT pg_advisory_xact_lock(4242)')
     const applied = []
     const rejected = []
-    let access = await scopesOf(client, user.id)
-    const can = (scope) => access.scopes.includes(scope)
+    let mine = await scopesOf(client, user.id)
+    let access = accessMap(mine.nets, user.id)
+    const can = (scope) => mine.scopes.includes(scope)
     const journal = createJournal(user.id)
 
     // які дії вже виконано раніше (повтор після обриву) — одним запитом на весь шматок, а не по одному
@@ -151,16 +177,24 @@ export async function push({ user }, body) {
       }
       await client.query('SAVEPOINT op')
       try {
-        await applyOp(client, user, op, { can, touched, journal })
+        await applyOp(client, user, op, { can, access, touched, journal })
         await client.query('INSERT INTO ops (op_id, user_id) VALUES ($1, $2)', [opId, user.id])
         await client.query('RELEASE SAVEPOINT op')
         applied.push(opId)
         seen.add(opId) // та сама дія двічі в шматку — вдруге не виконується
         // змінилися мережі — оновити, що людині доступно (нова мережа)
-        if (op.collection === 'networks') access = await scopesOf(client, user.id)
+        if (op.collection === 'networks') {
+          mine = await scopesOf(client, user.id)
+          access = accessMap(mine.nets, user.id)
+        }
       } catch (err) {
         await client.query('ROLLBACK TO SAVEPOINT op')
-        rejected.push({ opId, message: err instanceof ApiError ? err.message : 'Не вдалося зберегти' })
+        const known = err instanceof ApiError
+        rejected.push({
+          opId,
+          message: known ? err.message : 'Не вдалося зберегти',
+          ...(known && err.code === 'FORBIDDEN' ? { code: err.code, ...(await currentFor(client, op, access, user)) } : {}),
+        })
         if (!(err instanceof ApiError)) console.error('push op', op?.type, op?.collection, err)
       }
     }
@@ -178,6 +212,51 @@ export async function push({ user }, body) {
   } finally {
     client.release()
   }
+}
+
+/** Що зараз на сервері для відхиленої дії (очима цієї людини): { record } або { stock }. */
+async function currentFor(client, op, access, user) {
+  if (op.type === 'stock') {
+    const a = access(op.networkId)
+    if (!a || !seesStock(a, op.locationId)) return {}
+    const row = (await client.query('SELECT qty::float8 AS qty FROM stock WHERE product_id = $1 AND location_id = $2 AND network_id = $3', [String(op.productId), String(op.locationId), String(op.networkId)])).rows[0]
+    return { stock: { productId: op.productId, locationId: op.locationId, networkId: op.networkId, qty: row?.qty ?? 0 } }
+  }
+  const row = (await client.query('SELECT collection, id, scopes, data, deleted, seq FROM records WHERE collection = $1 AND id = $2', [String(op.collection ?? ''), String(op.id ?? '')])).rows[0]
+  const gone = { collection: op.collection, id: op.id, data: null, deleted: true }
+  if (!row) return { record: gone }
+  // чужий кошик, чужа мережа — лише «тут цього немає»
+  if (row.collection === 'carts' && !row.scopes.includes(`user:${user.id}`)) return { record: gone }
+  return { record: forPerson(row, access) ?? gone }
+}
+
+/**
+ * Номер документа, який щойно отримав його на пристрої: пристрій рахує за тими документами, що бачить (учасник — не всі,
+ * а офлайн двоє могли взяти той самий), тому зайнятий номер тут стає наступним вільним.
+ */
+async function uniqueDocNumber(client, id, old, data) {
+  if (!data.number || old?.number) return data
+  const transfer = data.type === 'transfer' // переміщення — наскрізні по мережі, решта — у своїй точці
+  const { rows } = await client.query(
+    `SELECT data->>'number' AS number, (data->>'seq')::int AS seq FROM records
+     WHERE collection = 'stockDocs' AND NOT deleted AND id <> $1 AND data->>'networkId' = $2 AND data->>'type' = $3 AND data->>'number' IS NOT NULL${transfer ? '' : " AND data->>'storeId' = $4"}`,
+    transfer ? [id, data.networkId, data.type] : [id, data.networkId, data.type, data.storeId]
+  )
+  if (!rows.some((r) => r.number === data.number)) return data
+  const seq = rows.reduce((max, r) => Math.max(max, r.seq || 0), 0) + 1
+  return { ...data, seq, number: `${String(data.number).split('-')[0]}-${seq}` }
+}
+
+/** Рядки без ціни закупівлі (людина її не бачить) — ціна з товару: сума списання й накладної рахується правильно. */
+async function fillPrices(client, data) {
+  const missing = (data.lines ?? []).filter((l) => l?.price == null && l?.productId)
+  if (!missing.length) return data
+  const { rows } = await client.query("SELECT id, data->'purchasePrice' AS price, data->>'purchaseCurrency' AS currency FROM records WHERE collection = 'products' AND id = ANY($1) AND data->>'networkId' = $2", [
+    missing.map((l) => String(l.productId)),
+    data.networkId,
+  ])
+  const prices = new Map(rows.filter((r) => r.price != null).map((r) => [r.id, r]))
+  return { ...data, lines: data.lines.map((l) => (l?.price == null && prices.has(l.productId) ? { ...l, price: Number(prices.get(l.productId).price), currency: prices.get(l.productId).currency ?? 'UAH' } : l)) }
 }
 
 /** Записати (створити / замінити) запис. */
@@ -200,14 +279,15 @@ function markDeleted(client, { collection, id, seq, userId }) {
   ])
 }
 
-async function applyOp(client, user, op, { can, touched, journal }) {
-  const forbidden = () => new ApiError(403, 'Немає доступу до цієї мережі')
+async function applyOp(client, user, op, { can, access, touched, journal }) {
+  const noNetwork = () => forbidden('Немає доступу до цієї мережі')
 
   if (op.type === 'stock') {
     const { networkId, productId, locationId } = op
     const delta = Number(op.delta)
     if (!ID_RE.test(productId ?? '') || !ID_RE.test(locationId ?? '') || !Number.isFinite(delta)) throw new ApiError(400, 'Неправильний рух залишку')
-    if (!can(`net:${networkId}`)) throw forbidden()
+    if (!can(`net:${networkId}`)) throw noNetwork()
+    guardStock(access(networkId), locationId, delta)
     const product = await client.query("SELECT scopes FROM records WHERE collection = 'products' AND id = $1", [productId])
     if (!product.rows[0] || !product.rows[0].scopes.includes(`net:${networkId}`)) throw new ApiError(404, 'Товару немає в цій мережі')
     const seq = await nextSeq(client)
@@ -228,8 +308,12 @@ async function applyOp(client, user, op, { can, touched, journal }) {
 
   if (op.type === 'delete') {
     if (!existing) return // нічого видаляти
-    if (!oldScopes.every(can)) throw forbidden()
-    if (collection === 'networks' && existing.data?.ownerId !== user.id) throw new ApiError(403, 'Мережу видаляє лише власник')
+    if (!oldScopes.every(can)) throw noNetwork()
+    if (collection === 'networks' && existing.data?.ownerId !== user.id) throw forbidden('Мережу видаляє лише власник')
+    if (!existing.deleted && collection !== 'networks') {
+      const a = access(networkIdOf(collection, id, existing.data))
+      if (a) guardDelete(a, collection, existing.data)
+    }
     await markDeleted(client, { collection, id, seq: await nextSeq(client), userId: user.id })
     // фото видаленого товару, яких немає в інших товарах, — стерти з сервера (server/photos.js)
     if (collection === 'products' && !existing.deleted) await markUnused(client, droppedPhotos(existing.data, null))
@@ -239,25 +323,36 @@ async function applyOp(client, user, op, { can, touched, journal }) {
   }
 
   if (op.type !== 'put') throw new ApiError(400, 'Невідома дія')
-  const data = op.data
-  if (!data || typeof data !== 'object') throw new ApiError(400, 'Порожній запис')
+  if (!op.data || typeof op.data !== 'object') throw new ApiError(400, 'Порожній запис')
+  let data = op.data
+  const old = existing && !existing.deleted ? existing.data : null
   const scopes = scopesFor(collection, id, data)
 
   if (collection === 'networks') {
     const isNew = !existing || existing.deleted
     if (isNew) {
-      if (data.ownerId !== user.id) throw new ApiError(403, 'Нову мережу створює її власник')
+      if (data.ownerId !== user.id) throw forbidden('Нову мережу створює її власник')
       // працівник власника не може мати своїх мереж і магазинів (server/staff.js)
-      if (user.kind === 'staff') throw new ApiError(403, 'Працівник не може створювати свої мережі й магазини')
+      if (user.kind === 'staff') throw forbidden('Працівник не може створювати свої мережі й магазини')
+      data = withoutPartial(data)
     } else {
       const owner = existing.data?.ownerId
-      if (data.ownerId !== owner) throw new ApiError(403, 'Власника мережі змінити не можна')
-      if (!can(`net:${id}`)) throw forbidden()
+      if (data.ownerId !== owner) throw forbidden('Власника мережі змінити не можна')
+      if (!can(`net:${id}`)) throw noNetwork()
+      data = guardPut(access(id), collection, old, data)
     }
   } else {
     // кошик — лише свій; решта — мережі, доступні людині (і стара, і нова)
-    if (collection === 'carts' && !scopes.includes(`user:${user.id}`)) throw forbidden()
-    if (![...new Set([...scopes, ...oldScopes])].every(can)) throw forbidden()
+    if (collection === 'carts' && !scopes.includes(`user:${user.id}`)) throw noNetwork()
+    if (![...new Set([...scopes, ...oldScopes])].every(can)) throw noNetwork()
+    const a = access(networkIdOf(collection, id, data))
+    if (a) {
+      data = guardPut(a, collection, old, data)
+      if (collection === 'stockDocs') {
+        if (!a.owner && !a.purchase && data.type !== 'receipt' && data.type !== 'order') data = await fillPrices(client, data)
+        data = await uniqueDocNumber(client, id, old, data)
+      }
+    }
   }
 
   await upsertRecord(client, { collection, id, scopes, data, seq: await nextSeq(client), userId: user.id })

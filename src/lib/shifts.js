@@ -707,12 +707,36 @@ export async function serviceCash({ networkId, storeId, registrarId, type, amoun
  * а вже повернене рахуємо з усіх магазинів.
  */
 function networkReceipts(networkId) {
-  return [
+  const list = [
     ...Object.values(readJson(SHIFTS_KEY, {})),
     ...readJson(HISTORY_KEY, []),
   ]
     .filter((s) => s.networkId === networkId)
     .flatMap((shift) => shift.receipts.map((receipt) => ({ receipt, shift })))
+  const known = new Set(list.map((x) => x.receipt.id))
+  for (const shift of foundShifts) {
+    if (shift.networkId !== networkId) continue
+    for (const receipt of shift.receipts) {
+      if (known.has(receipt.id)) continue
+      known.add(receipt.id)
+      list.push({ receipt, shift })
+    }
+  }
+  return list
+}
+
+/*
+ * Чеки інших магазинів мережі продавець не бачить (права на сервері, server/access.js). Для повернення сервер знаходить
+ * чек за точним номером (server/cash.js findSales); знайдене живе лише в пам’яті, поки відкрита програма.
+ */
+let foundShifts = []
+
+/** Знайти на сервері чек продажу з іншого магазину мережі: → [зміна лише з цим чеком і поверненнями за ним]. */
+export async function findSaleElsewhere(networkId, storeId, query) {
+  const { shifts } = await viaServer(() => cashApi('find-sale', { networkId, storeId, query }))
+  const ids = new Set(shifts.flatMap((s) => s.receipts.map((r) => r.id)))
+  foundShifts = [...foundShifts.filter((s) => !s.receipts.some((r) => ids.has(r.id))), ...shifts]
+  return shifts
 }
 
 /** Повернення за чеком продажу в усій мережі (нові зверху). */

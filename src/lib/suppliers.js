@@ -17,6 +17,7 @@
  */
 import { getCurrentUser } from '@/lib/auth'
 import { createCollection, DataError } from '@/lib/collection'
+import { isFullPhone, phoneDigits } from '@/lib/customers'
 import { can, canNetwork, getNetworksSnapshot } from '@/lib/networks'
 import { formatShortName } from '@/lib/user-name'
 import { newId, round2, round3 } from '@/lib/utils'
@@ -63,9 +64,12 @@ function cleanSupplier(networkId, fields, currentId) {
   }
   const taxId = String(fields.taxId ?? '').trim()
   if (taxId && !/^(\d{8}|\d{10})$/.test(taxId)) throw new DataError('ЄДРПОУ — 8 цифр, РНОКПП — 10', { code: 'BAD_TAX', field: 'taxId' })
+  // телефон — як у покупців: 10 цифр без «+38»; необов’язково
+  const phone = phoneDigits(fields.phone)
+  if (phone && !isFullPhone(phone)) throw new DataError('Введіть номер телефону повністю', { code: 'BAD_PHONE', field: 'phone' })
   return {
     name,
-    phone: String(fields.phone ?? '').trim().slice(0, 40),
+    phone,
     contact: String(fields.contact ?? '').trim().slice(0, 100),
     taxId,
     note: String(fields.note ?? '').trim().slice(0, 300),

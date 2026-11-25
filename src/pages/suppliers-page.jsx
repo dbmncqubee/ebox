@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@/components/networks/cash-registers'
 import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
 import { PageHeader } from '@/components/page'
 import { PanelIconButton } from '@/components/panel-icon-button'
+import { PhoneInput } from '@/components/phone-input'
 import { PANEL_DL, PANEL_HEADING, PANEL_STATS } from '@/components/panel-styles'
 import { Pill, PillRow } from '@/components/pill'
 import { Segmented } from '@/components/segmented'
@@ -28,6 +29,7 @@ import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { useNetwork } from '@/hooks/use-networks'
 import { useStockDocs } from '@/hooks/use-stock-docs'
 import { useSupplierMoney, useSuppliers } from '@/hooks/use-suppliers'
+import { isFullPhone, phoneDigits, phoneLabel } from '@/lib/customers'
 import { currencyChoices, currencySymbol, formatAmount, kindOf } from '@/lib/currencies'
 import { kindOfLocation, placeName, soloOf } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
@@ -134,7 +136,7 @@ export function SuppliersPage() {
     if (filter === 'over' && !overpaid(s.ledger)) return false
     if (filter === 'orders' && !s.ledger.orders) return false
     if (!needle && !worked(s)) return false
-    return !needle || smartMatch(needle, [s.name, s.phone, s.contact, s.taxId, s.note])
+    return !needle || smartMatch(needle, [s.name, s.phone, phoneText(s.phone), s.contact, s.taxId, s.note])
   })
   const frameRef = useRef(null)
   useArrowSelect({ ids: shown.map((s) => s.id), selectedId, onSelect: setSelectedId, frameRef })
@@ -256,10 +258,10 @@ export function SuppliersPage() {
                   <TableCell className="whitespace-normal">
                     <span className="flex flex-col gap-1">
                       <span className="font-medium">{s.name}</span>
-                      {s.phone && <span className="text-xs text-muted-foreground tabular-nums @min-[40rem]:hidden">{s.phone}</span>}
+                      {s.phone && <span className="text-xs text-muted-foreground tabular-nums @min-[40rem]:hidden">{phoneText(s.phone)}</span>}
                     </span>
                   </TableCell>
-                  <TableCell className="tabular-nums @max-[40rem]:hidden">{s.phone || '—'}</TableCell>
+                  <TableCell className="tabular-nums @max-[40rem]:hidden">{phoneText(s.phone) || '—'}</TableCell>
                   <TableCell className="text-right tabular-nums @max-[48rem]:hidden">{s.ledger.receipts || '—'}</TableCell>
                   <TableCell className="text-right tabular-nums @max-[34rem]:hidden">{s.ledger.bought.size ? sums(s.ledger.bought, currencies) : '—'}</TableCell>
                   <TableCell className="tabular-nums @max-[58rem]:hidden">{s.ledger.last ? dateFormat.format(new Date(s.ledger.last)) : '—'}</TableCell>
@@ -323,7 +325,7 @@ function SupplierDetails({ supplier, network, currencies, points, storeId, docs,
       </div>
       <dl className={PANEL_DL}>
         {[
-          ['Телефон', supplier.phone],
+          ['Телефон', phoneText(supplier.phone)],
           ['Контакт', supplier.contact],
           ['ЄДРПОУ / РНОКПП', supplier.taxId],
           ['Примітка', supplier.note],
@@ -439,6 +441,9 @@ function SupplierDetails({ supplier, network, currencies, points, storeId, docs,
   )
 }
 
+/** Телефон для показу: «+38 067 123 45 67»; старий неповний — як записано. */
+const phoneText = (phone) => (isFullPhone(phone) ? phoneLabel(phone) : (phone ?? ''))
+
 /** Вікно «Новий постачальник» / «Зміна постачальника». */
 function SupplierDialog({ open, supplier, network, onOpenChange, onSaved }) {
   const id = useId()
@@ -448,7 +453,7 @@ function SupplierDialog({ open, supplier, network, onOpenChange, onSaved }) {
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      setForm({ name: supplier?.name ?? '', phone: supplier?.phone ?? '', contact: supplier?.contact ?? '', taxId: supplier?.taxId ?? '', note: supplier?.note ?? '' })
+      setForm({ name: supplier?.name ?? '', phone: phoneDigits(supplier?.phone), contact: supplier?.contact ?? '', taxId: supplier?.taxId ?? '', note: supplier?.note ?? '' })
       setErrors({})
     }
   }
@@ -476,8 +481,8 @@ function SupplierDialog({ open, supplier, network, onOpenChange, onSaved }) {
             {(p) => <Input {...p} value={form.name ?? ''} onChange={set('name')} maxLength={100} autoComplete="off" />}
           </FormField>
           <div className="grid gap-3 sm:grid-cols-2">
-            <FormField id={`${id}-phone`} label="Телефон" optional>
-              {(p) => <Input {...p} type="tel" value={form.phone ?? ''} onChange={set('phone')} maxLength={40} autoComplete="off" />}
+            <FormField id={`${id}-phone`} label="Телефон" optional error={errors.phone}>
+              {(p) => <PhoneInput {...p} value={form.phone ?? ''} invalid={Boolean(errors.phone)} onChange={(phone) => setForm((f) => ({ ...f, phone }))} />}
             </FormField>
             <FormField id={`${id}-contact`} label="Контакт" optional>
               {(p) => <Input {...p} value={form.contact ?? ''} onChange={set('contact')} maxLength={100} autoComplete="off" placeholder="Ім’я менеджера" />}

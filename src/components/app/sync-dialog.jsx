@@ -240,7 +240,7 @@ function OpList({ ops, data, done = false }) {
                 {qtyFormat.format(Math.abs(delta))}
               </span>
             ) : (
-              done && <Check className="size-4 shrink-0 text-primary" aria-label="Виконано" />
+              done && !op.error && <Check className="size-4 shrink-0 text-primary" aria-label="Виконано" />
             )}
           </li>
         )

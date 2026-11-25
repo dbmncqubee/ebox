@@ -13,10 +13,18 @@
  * (GET /api/sync) → у локальну копію (запис, змінений тут і ще не відправлений, не перезаписуємо;
  * залишок = сервер + наші ще не відправлені рухи). «Живий» канал (/api/sync/events) — сервер
  * каже «є зміни». Перший вхід акаунта на пристрої — дані, створені тут до сервера, ідуть на сервер.
+ *
+ * ПРАВА (server/access.js, рішення власника 2026-11-25): сервер віддає лише те, що людині дозволено бачити, і приймає лише
+ * дозволені зміни. Змінилися права (access — відбиток видимого на мережу) — мережу отримуємо заново, а зайве з пристрою
+ * прибираємо. Сховище спільне для всіх профілів пристрою, тому дані мережі, яку бачить ще один профіль, не прибираємо
+ * (екрани показують кожному лише дозволене), а приховане в записі (partial) лишаємо з повнішої копії. Профіль прибрали
+ * з пристрою — решта отримує свої мережі заново.
  */
 import { ApiError, apiFetch, apiUrl } from '@/lib/api'
 import { dropAccount, getAccountToken, getAuthSnapshot, rememberUsers, subscribe as subscribeAuth } from '@/lib/auth'
 import { round3 } from '@/lib/utils'
+import { showNotice } from '@/lib/notices'
+import { plural } from '@/lib/plural'
 import { terminalHostId } from '@/lib/terminal'
 import { cachePhotos, loadPendingPhotos, setPhotoToken, uploadPendingPhotos } from '@/lib/photos'
 
@@ -44,9 +52,11 @@ const DONE_LIMIT = 200
 const STOCK_KEY = 'ebox.sync.stock' // залишки із сервера: { "товар|точка": кількість }
 const cursorKey = (userId) => `ebox.sync.cursor.${userId}`
 const scopesKey = (userId) => `ebox.sync.scopes.${userId}`
+const accessKey = (userId) => `ebox.sync.access.${userId}` // { мережа: відбиток того, що видно }
+const ACCOUNTS_SEEN_KEY = 'ebox.sync.accounts' // профілі пристрою під час минулої синхронізації
 // набір колекцій: старий інтерфейс пропускав записи колекцій, яких ще не знав, а курсор ішов далі — після оновлення
-// програми (інше число) один раз отримуємо все з початку. Додали колекцію — збільшити.
-const SCHEMA = 2
+// програми (інше число) один раз отримуємо все з початку. Додали колекцію — збільшити. 3 — права на сервері: зайве з пристрою геть.
+const SCHEMA = 3
 const schemaKey = (userId) => `ebox.sync.schema.${userId}`
 // черга йде на сервер шматками (рішення власника 2026-11-20): до 250 дій і до 2 МБ за раз — кожен шматок сервер
 // зберігає швидко (не тримає довго спільну чергу записів), товари з’являються на сервері поступово, а обрив зв’язку
@@ -391,22 +401,32 @@ async function pushFor(userId, token) {
       writeOutbox(readOutbox().map((o) => (ids.has(o.opId) ? { ...o, sending: false } : o)))
       throw err
     }
-    // виконані — з черги в «Виконані»; відхилені (помилка) — ЛИШАЮТЬСЯ в черзі з текстом помилки
+    // виконані — з черги в «Виконані»; немає прав (повторювати марно) — теж туди, з поясненням, а запис тут — як на сервері;
+    // інша помилка — дія ЛИШАЄТЬСЯ в черзі з текстом помилки
     const applied = new Set(result.applied)
-    const errors = new Map(result.rejected.map((r) => [r.opId, r.message]))
-    if (errors.size) {
-      console.warn('sync: сервер не прийняв дії', result.rejected)
-      setStatus({ error: result.rejected[0].message })
-    }
+    const denied = new Map(result.rejected.filter((r) => r.code === 'FORBIDDEN').map((r) => [r.opId, r]))
+    const failed = result.rejected.filter((r) => !denied.has(r.opId))
+    const errors = new Map(failed.map((r) => [r.opId, r.message]))
+    if (result.rejected.length) console.warn('sync: сервер не прийняв дії', result.rejected)
+    if (failed.length) setStatus({ error: failed[0].message })
     const current = readOutbox()
     const now = new Date().toISOString()
-    const finished = current.filter((o) => applied.has(o.opId)).map(({ sending: _s, error: _e, ...o }) => ({ ...o, doneAt: now }))
+    const finished = current
+      .filter((o) => applied.has(o.opId) || denied.has(o.opId))
+      .map(({ sending: _s, error: _e, ...o }) => ({ ...o, doneAt: now, ...(denied.has(o.opId) ? { error: denied.get(o.opId).message } : {}) }))
     if (finished.length) writeJson(DONE_KEY, [...finished.reverse(), ...readJson(DONE_KEY, [])].slice(0, DONE_LIMIT))
     writeOutbox(
       current
-        .filter((o) => !applied.has(o.opId))
+        .filter((o) => !applied.has(o.opId) && !denied.has(o.opId))
         .map((o) => (ids.has(o.opId) ? { ...o, sending: false, ...(errors.has(o.opId) ? { error: errors.get(o.opId) } : {}) } : o))
     )
+    if (denied.size) {
+      const back = [...denied.values()]
+      applyRemote({ records: back.map((r) => r.record).filter(Boolean), stock: back.map((r) => r.stock).filter(Boolean) }, { userId })
+      if (userId === getAuthSnapshot().currentUser?.id) {
+        showNotice({ title: 'Зміну не збережено', text: back.length > 1 ? `Немає прав — скасовано ${plural(back.length, ['дію', 'дії', 'дій'])}. Подробиці — у вікні «Синхронізація»` : back[0].message })
+      }
+    }
   }
 }
 
@@ -417,6 +437,7 @@ async function pullAll(token, since, scope) {
   const stock = []
   let users = []
   let scopes = []
+  let access = null
   let cursor = since
   for (;;) {
     const query = `/api/sync?since=${cursor}${scope ? `&scope=${encodeURIComponent(scope)}` : ''}`
@@ -425,15 +446,63 @@ async function pullAll(token, since, scope) {
     stock.push(...page.stock)
     users = page.users
     scopes = page.scopes
+    access = page.access ?? null
     cursor = page.next
     if (!page.more) break
   }
-  return { records, stock, users, scopes, next: cursor }
+  return { records, stock, users, scopes, access, next: cursor }
 }
 
-/** Зміни із сервера → у локальну копію. */
-function applyRemote({ records, stock }, { removedNets = [], removedScopes = [] } = {}) {
+/** Мережі, дані яких на цьому пристрої потрібні ще одному профілю (не userId): Set(id). */
+function netsOfOthers(userId) {
+  const out = new Set()
+  for (const account of getAuthSnapshot().accounts) {
+    if (account.id === userId || !getAccountToken(account.id)) continue
+    for (const s of readJson(scopesKey(account.id), [])) if (s.startsWith('net:')) out.add(s.slice(4))
+  }
+  return out
+}
+
+/**
+ * Запис із прихованими полями (partial) для мережі, яку бачить ще один профіль пристрою: приховане лишаємо з копії тут
+ * (повну версію цей профіль отримає власною синхронізацією).
+ */
+function keepHidden(name, local, incoming) {
+  if (!incoming.partial || !local) return incoming
+  const keep = (record) => {
+    if (local.partial) return record
+    const { partial: _p, ...full } = record
+    return full
+  }
+  if (name === 'products') return keep('purchasePrice' in local ? { ...incoming, purchasePrice: local.purchasePrice } : incoming)
+  if (name === 'networks') {
+    const { declaration, archive } = local
+    return keep({
+      ...incoming,
+      ...(declaration !== undefined ? { declaration } : {}),
+      ...(archive !== undefined ? { archive } : {}),
+      memberPermissions: { ...local.memberPermissions, ...incoming.memberPermissions },
+      staffAccess: { ...local.staffAccess, ...incoming.staffAccess },
+    })
+  }
+  if (name === 'stockDocs') {
+    const prices = new Map((local.lines ?? []).map((l) => [l.productId, l.price]))
+    return keep({ ...incoming, lines: (incoming.lines ?? []).map((l) => ({ ...l, price: prices.get(l.productId) ?? l.price })) })
+  }
+  // зміна чужого магазину (лише повернення): повна копія тут краща
+  return local.partial ? incoming : local
+}
+
+/**
+ * Зміни із сервера → у локальну копію. userId — чиїми очима (права); replaceNets — мережі отримано цілком: чого в них немає,
+ * того цій людині не видно, — з пристрою геть (якщо мережу не бачить ще один профіль).
+ */
+function applyRemote({ records, stock }, { userId = null, removedNets = [], removedScopes = [], replaceNets = [] } = {}) {
   const pending = pendingRecords()
+  const others = userId ? netsOfOthers(userId) : new Set()
+  const replace = new Set(replaceNets.filter((id) => !others.has(id)))
+  // хто ще бачить мережу — її дані лишаються
+  removedNets = removedNets.filter((id) => !others.has(id))
   const byCollection = new Map()
   for (const r of records) {
     if (!byCollection.has(r.collection)) byCollection.set(r.collection, [])
@@ -442,24 +511,65 @@ function applyRemote({ records, stock }, { removedNets = [], removedScopes = [] 
   // залишки сервера
   const serverStock = readJson(STOCK_KEY, {})
   const touchedProducts = new Set()
+  if (replace.size) {
+    // залишки цих мереж — лише ті, що прийшли: чужі точки більше не видно
+    const products = toMap(BY_NAME.get('products'), rawGet(BY_NAME.get('products').key))
+    for (const key of Object.keys(serverStock)) {
+      const productId = key.slice(0, key.indexOf('|'))
+      if (replace.has(products.get(productId)?.networkId)) {
+        delete serverStock[key]
+        touchedProducts.add(productId)
+      }
+    }
+  }
   for (const s of stock) {
     serverStock[`${s.productId}|${s.locationId}`] = s.qty
     touchedProducts.add(s.productId)
   }
-  if (stock.length) writeJson(STOCK_KEY, serverStock)
+  if (stock.length || replace.size) writeJson(STOCK_KEY, serverStock)
+  // залишки за товарами — один прохід, а не перебір усіх залишків на кожен товар
+  let stockIndex = null
+  const qtyOf = (productId) => {
+    if (!stockIndex) {
+      stockIndex = new Map()
+      const add = (source, plus) => {
+        for (const [key, value] of Object.entries(source)) {
+          const [id, locationId] = key.split('|')
+          if (!touchedProducts.has(id)) continue
+          const qty = stockIndex.get(id) ?? {}
+          qty[locationId] = plus ? round3((qty[locationId] ?? 0) + value) : Number(value)
+          stockIndex.set(id, qty)
+        }
+      }
+      add(serverStock, false)
+      add(pendingStock(), true)
+    }
+    return stockIndex.get(productId) ?? {}
+  }
 
   for (const collection of COLLECTIONS) {
     const incoming = byCollection.get(collection.name) ?? []
     const needsStock = collection.stock && touchedProducts.size
     const lostScopes = collection.scope ? removedScopes.filter((s) => s.startsWith(`${collection.scope}:`)) : []
-    if (!incoming.length && !needsStock && !removedNets.length && !lostScopes.length) continue
+    const clean = replace.size && !collection.scope && collection.name !== 'networks' && collection.name !== 'carts'
+    if (!incoming.length && !needsStock && !removedNets.length && !lostScopes.length && !clean) continue
     const map = toMap(collection, rawGet(collection.key))
     for (const r of incoming) {
       if (pending.has(`${collection.name}|${r.id}`)) continue // наша зміна ще в дорозі — вона й лишиться
       if (r.deleted) map.delete(r.id)
       else {
-        map.set(r.id, collection.stock ? { ...r.data, stock: map.get(r.id)?.stock ?? {} } : r.data)
+        const local = map.get(r.id)
+        const shared = others.has(collection.name === 'networks' ? r.id : r.data?.networkId)
+        const data = shared ? keepHidden(collection.name, local, r.data) : r.data
+        map.set(r.id, collection.stock ? { ...data, stock: local?.stock ?? {} } : data)
         if (collection.stock) touchedProducts.add(r.id)
+      }
+    }
+    // мережу отримано цілком — записів, яких людині більше не видно, тут бути не має
+    if (clean) {
+      const received = new Set(incoming.map((r) => r.id))
+      for (const [id, record] of map) {
+        if (replace.has(record?.networkId) && !received.has(id) && !pending.has(`${collection.name}|${id}`)) map.delete(id)
       }
     }
     // людину прибрали з мережі — її дані з пристрою геть (крім ще не відправлених змін)
@@ -475,20 +585,9 @@ function applyRemote({ records, stock }, { removedNets = [], removedScopes = [] 
       for (const [id, record] of map) if (record?.networkId === net) map.delete(id)
     }
     if (collection.stock) {
-      const pend = pendingStock()
       for (const id of touchedProducts) {
         const product = map.get(id)
-        if (!product) continue
-        const qty = {}
-        for (const [key, value] of Object.entries(serverStock)) {
-          const [productId, locationId] = key.split('|')
-          if (productId === id) qty[locationId] = Number(value)
-        }
-        for (const [key, value] of Object.entries(pend)) {
-          const [productId, locationId] = key.split('|')
-          if (productId === id) qty[locationId] = round3((qty[locationId] ?? 0) + value)
-        }
-        map.set(id, { ...product, stock: qty })
+        if (product) map.set(id, { ...product, stock: qtyOf(id) })
       }
     }
     writeRemote(collection, map)
@@ -505,18 +604,18 @@ export function applyServerRecords(records) {
 }
 
 /**
- * Перший вхід акаунта на цьому пристрої: дані, створені тут до сервера (мережі, де людина власник,
+ * Перший вхід акаунта на цьому пристрої: дані, створені тут до сервера (мережі, де людина ВЛАСНИК,
  * і все, що в них), яких на сервері ще немає, — у чергу. Залишки нових товарів — рухами від нуля.
+ * Мережі, де людина лише учасник, — ні: чого сервер не віддав, того їй і не видно (лишилося від іншого профілю).
  */
 function uploadLocal(userId, serverIds) {
   const networks = toMap(BY_NAME.get('networks'), rawGet(BY_NAME.get('networks').key))
   const own = new Set()
   const ops = []
   for (const [id, n] of networks) {
-    const access = n?.ownerId === userId || (n?.memberIds ?? []).includes(userId)
-    if (!access) continue
+    if (n?.ownerId !== userId) continue
     own.add(id)
-    if (n.ownerId === userId && !serverIds.has(`networks|${id}`)) ops.push({ type: 'put', collection: 'networks', id })
+    if (!serverIds.has(`networks|${id}`)) ops.push({ type: 'put', collection: 'networks', id })
   }
   for (const collection of COLLECTIONS) {
     if (collection.name === 'networks') continue
@@ -537,7 +636,23 @@ function uploadLocal(userId, serverIds) {
   return ops.length
 }
 
+/**
+ * Профіль прибрали з пристрою (вийшли): його курсор і права забуваємо (зайде знову — отримає все спочатку), а решта профілів
+ * отримає свої мережі заново — щоб на пристрої не лишилося того, що бачив лише він.
+ */
+function forgetGoneAccounts() {
+  const now = getAuthSnapshot().accounts.filter((a) => getAccountToken(a.id)).map((a) => a.id)
+  const gone = readJson(ACCOUNTS_SEEN_KEY, []).filter((id) => !now.includes(id))
+  if (gone.length) {
+    const remove = globalThis.__eboxStorageNative?.remove
+    for (const id of gone) for (const key of [cursorKey(id), scopesKey(id), accessKey(id), schemaKey(id)]) remove?.call(storage, key)
+    for (const id of now) if (rawGet(accessKey(id))) writeJson(accessKey(id), {})
+  }
+  if (gone.length || now.some((id) => !readJson(ACCOUNTS_SEEN_KEY, []).includes(id))) writeJson(ACCOUNTS_SEEN_KEY, now)
+}
+
 async function pullFor(userId, token) {
+  forgetGoneAccounts()
   const cursor = readJson(cursorKey(userId), null)
   const first = cursor === null
   const full = !first && readJson(schemaKey(userId), 1) !== SCHEMA
@@ -553,10 +668,23 @@ async function pullFor(userId, token) {
     const serverIds = new Set(result.records.map((r) => `${r.collection}|${r.id}`))
     uploadLocal(userId, serverIds)
   }
-  applyRemote(result, { removedNets, removedScopes })
+  const allNets = result.scopes.filter((s) => s.startsWith('net:')).map((s) => s.slice(4))
+  applyRemote(result, { userId, removedNets, removedScopes, replaceNets: result.access && (first || full) ? allNets : [] })
   // людину додали в мережу — уся мережа з самого початку
   for (const scope of addedScopes) {
-    applyRemote(await pullAll(token, 0, scope))
+    applyRemote(await pullAll(token, 0, scope), { userId, replaceNets: result.access && scope.startsWith('net:') ? [scope.slice(4)] : [] })
+  }
+  // змінилися права людини в мережі — ця мережа заново: що стало видно — прийде, чого вже не видно — з пристрою геть
+  if (result.access) {
+    if (!first && !full) {
+      const before = readJson(accessKey(userId), {})
+      for (const id of allNets) {
+        if (addedScopes.includes(`net:${id}`) || before[id] === result.access[id]) continue
+        const page = await pullAll(token, 0, `net:${id}`)
+        applyRemote(page, { userId, replaceNets: [id] })
+      }
+    }
+    writeJson(accessKey(userId), result.access)
   }
   writeJson(cursorKey(userId), result.next)
   writeJson(scopesKey(userId), result.scopes)

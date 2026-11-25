@@ -9,7 +9,7 @@
  *   shiftsHistory, як і раніше) → усі пристрої отримують зміну через синхронізацію.
  * Залишки й бонуси пристрій змінює сам після відповіді (як і раніше — окремими записами).
  *
- * API (server/api.js): POST /api/cash/open | receipt | service | close, GET /api/cash/status.
+ * API (server/api.js): POST /api/cash/open | receipt | find-sale | service | close, GET /api/cash/status.
  */
 import { createHash, randomUUID } from 'node:crypto'
 
@@ -337,6 +337,76 @@ async function findSale(networkId, receiptId) {
   return rows[0]?.data?.receipts?.find((r) => r.id === receiptId && r.type !== 'return') ?? null
 }
 
+/** Скільки вже повернуто за кожною позицією чека (у всій мережі): Map(lineIndex → кількість). */
+async function returnedOf(networkId, receiptId) {
+  const { rows } = await pool.query(
+    `SELECT r AS receipt FROM records, jsonb_array_elements(data->'receipts') r
+     WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'networkId' = $1
+       AND data->'receipts' @> $2::jsonb AND r->'refundOf'->>'receiptId' = $3`,
+    [String(networkId), JSON.stringify([{ refundOf: { receiptId } }]), receiptId]
+  )
+  const out = new Map()
+  for (const { receipt } of rows) {
+    for (const l of receipt.lines ?? []) out.set(l.lineIndex, (out.get(l.lineIndex) ?? 0) + (Number(l.quantity) || 0))
+  }
+  return out
+}
+
+/** Повертають не більше, ніж продано мінус уже повернуто — у всіх магазинах мережі (термінал бачить не всі). */
+async function checkReturn(network, draft, original) {
+  if (!original) throw new ApiError(404, 'Чек продажу не знайдено в цій мережі', { code: 'NOT_FOUND' })
+  const back = await returnedOf(network.id, original.id)
+  for (const l of draft.lines ?? []) {
+    const sold = original.lines?.[l.lineIndex]
+    if (!sold) throw new ApiError(400, 'Позиції немає в чеку')
+    const left = Math.round(((Number(sold.quantity) || 0) - (back.get(l.lineIndex) ?? 0)) * 1000) / 1000
+    if (Number(l.quantity) > left + 0.0001) throw new ApiError(409, `«${sold.name}»: можна повернути не більше ${left}`, { code: 'TOO_MANY' })
+  }
+}
+
+/**
+ * POST /api/cash/find-sale { networkId, storeId, query } → { shifts } — чек продажу з ІНШОГО магазину мережі для повернення
+ * (правило «Оформлювати повернення» тут): список чеків чужих магазинів продавець не бачить, а чек покупця знаходить за точним
+ * номером — фіскальним (ДПС), з QR / посилання електронного чека або звичайним, якщо чек не фіскальний.
+ * shifts — як зміни, але лише з цим чеком і поверненнями за ним.
+ */
+export async function findSales({ user }, body) {
+  const network = await loadNetwork(body?.networkId)
+  const storeId = String(body?.storeId ?? '')
+  if (!hasRule(network, user.id, storeId, 'refund') || !hasRule(network, user.id, storeId, 'sell')) throw new ApiError(403, 'Немає правила «Оформлювати повернення»', { code: 'FORBIDDEN' })
+  const raw = String(body?.query ?? '').trim()
+  const query = /\/r\/([\w-]{8,64})/.exec(raw)?.[1] ?? raw.replace(/^№\s*/, '')
+  if (!query || query.length > 100) return { shifts: [] }
+  const wanted = [[{ fiscalNumber: query }], [{ publicId: query }], ...(/^\d{1,9}$/.test(query) ? [[{ number: Number(query) }]] : [])]
+  const slim = ({ data }, receipts) => ({
+    id: data.id, number: data.number, registrarId: data.registrarId, networkId: data.networkId, storeId: data.storeId, mode: data.mode,
+    openedAt: data.openedAt, cashierName: data.cashierName, runtime: data.runtime, fiscal: data.fiscal ? { openFiscalNumber: data.fiscal.openFiscalNumber } : undefined,
+    receipts, service: [], partial: true,
+  })
+  const select = (needles) =>
+    pool.query(
+      `SELECT data FROM records WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'networkId' = $1
+         AND (${needles.map((_, i) => `data->'receipts' @> $${i + 2}::jsonb`).join(' OR ')}) ORDER BY seq DESC LIMIT 30`,
+      [network.id, ...needles.map((n) => JSON.stringify(n))]
+    )
+  const isWanted = (r) => r.type !== 'return' && (r.fiscalNumber ? String(r.fiscalNumber) === query || r.publicId === query : r.publicId === query || String(r.number) === query)
+  const found = (await select(wanted)).rows.map((row) => slim(row, (row.data.receipts ?? []).filter(isWanted))).filter((s) => s.receipts.length)
+  const ids = found.flatMap((s) => s.receipts.map((r) => r.id)).slice(0, 20)
+  if (!ids.length) return { shifts: [] }
+  const returns = (await select(ids.map((id) => [{ refundOf: { receiptId: id } }]))).rows
+    .map((row) => slim(row, (row.data.receipts ?? []).filter((r) => r.type === 'return' && ids.includes(r.refundOf?.receiptId))))
+    .filter((s) => s.receipts.length)
+  return { shifts: [...found, ...returns] }
+}
+
+/** Знижка касира й списання бонусів — лише з правилами магазину (термінал перевіряє теж, але сервер йому не довіряє). */
+function checkSaleRules(network, user, storeId, draft) {
+  if (draft?.type !== 'sale' || network.ownerId === user.id) return
+  const own = round2((Number(draft.manualDiscount) || 0) - (Number(draft.customerDiscount) || 0))
+  if (own > 0.005 && !hasRule(network, user.id, storeId, 'discount')) throw new ApiError(403, 'Немає правила «Давати знижку»', { code: 'FORBIDDEN' })
+  if (Number(draft.bonus?.spent) > 0 && !hasRule(network, user.id, storeId, 'bonusSpend')) throw new ApiError(403, 'Немає правила «Списувати бонуси»', { code: 'FORBIDDEN' })
+}
+
 /**
  * POST /api/cash/receipt { networkId, storeId, registrarId, receipt } → { receipt, shift, records }
  * receipt — від термінала (без номера й фіскальних полів); повтор того самого receipt.id — той самий чек.
@@ -354,6 +424,8 @@ export async function addReceipt({ user }, body) {
     const existing = shift.receipts.find((x) => x.id === draft?.id)
     if (existing) return { receipt: existing, shift, records: [] } // повтор запиту (відповідь загубилась)
     checkReceipt(draft, shift, network)
+    checkSaleRules(network, user, storeId, draft)
+    if (draft.type === 'return') await checkReturn(network, draft, original)
     const { nextReceipt } = await counters(registrarId, shift.mode)
     const receipt = {
       ...draft,
@@ -509,6 +581,11 @@ export async function status({ user }, url) {
   const network = await loadNetwork(url.searchParams.get('networkId'))
   const storeId = String(url.searchParams.get('storeId') ?? '')
   if (!isPerson(network, user.id)) throw new ApiError(403, 'Немає доступу до цієї мережі')
+  // стан кас магазину — тим, хто має доступ до цього магазину (або до кас мережі)
+  if (network.ownerId !== user.id) {
+    const rules = rulesOf(network, user.id)
+    if (!rules.locations[storeId] && !rules.network.cash) throw new ApiError(403, 'Немає доступу до цього магазину', { code: 'FORBIDDEN' })
+  }
   const cashier = await cashierOf(network, user.id, storeId)
   const unit = prroOf(network)?.units.find((u) => u.storeId === storeId)
   const store = createPgStore()

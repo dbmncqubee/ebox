@@ -989,6 +989,8 @@ export async function deleteLocation(networkId, kind, locationId) {
     memberPermissions,
     // зв’язки з цією точкою зникають разом із нею
     links: (network.links ?? []).filter((l) => l.storeId !== locationId && l.warehouseId !== locationId),
+    // серверу: точку видалили навмисно (server/access.js; там не зберігається)
+    deletedPlaces: [locationId],
   }
   // господарська одиниця ДПС магазину лишається, але вже без прив’язки
   if (kind === 'stores' && network.prro) {

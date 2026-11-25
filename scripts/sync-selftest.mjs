@@ -100,8 +100,13 @@ try {
   // учасник сам себе в мережу не додасть
   r = await api('/api/sync/push', { token: b, body: { ops: [op({ type: 'put', collection: 'networks', id: net, data: { id: net, ownerId: aId, memberIds: [bId], name: 'Тест', stores: [{ id: store, name: 'Магазин' }], warehouses: [] } })] } })
   check('сторонній не додасть себе в мережу', r.json.applied.length === 0)
-  // власник додає учасника
-  r = await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'networks', id: net, data: { id: net, ownerId: aId, memberIds: [bId], name: 'Тест', stores: [{ id: store, name: 'Магазин' }], warehouses: [] } })] } })
+  // власник додає учасника: без правил він не отримує нічого, крім самої мережі (server/access.js), з правилами — своє
+  const RULES = { productsView: true, sell: true, receipt: true }
+  const member = (locations) => ({ id: net, ownerId: aId, memberIds: [bId], memberPermissions: { [bId]: { v: 2, network: {}, locations } }, name: 'Тест', stores: [{ id: store, name: 'Магазин' }], warehouses: [] })
+  await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'networks', id: net, data: member({}) })] } })
+  r = await api('/api/sync', { token: b })
+  check('учасник без правил: лише мережа', r.json.records.length === 1 && r.json.records[0].id === net && r.json.stock.length === 0)
+  r = await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'networks', id: net, data: member({ [store]: RULES }) })] } })
   check('власник додав учасника', r.json.applied.length === 1, JSON.stringify(r.json?.rejected))
   r = await api('/api/sync', { token: b })
   check('учасник бачить мережу, товар і залишок 10', r.json.records.some((x) => x.id === net) && r.json.records.some((x) => x.id === product) && stockOf(r.json, product, store) === 10)
@@ -136,7 +141,7 @@ try {
   check('учасник не змінить власника й не видалить мережу', r.json.applied.length === 0 && r.json.rejected.length === 2)
 
   // гроші бізнесу (правила мережі «Постачальники», «Фінанси»): учасник без правила їх не отримує й не змінює
-  const netData = (rules) => ({ id: net, ownerId: aId, memberIds: [bId], memberPermissions: { [bId]: { v: 2, network: rules, locations: {} } }, name: 'Тест', stores: [{ id: store, name: 'Магазин' }], warehouses: [] })
+  const netData = (rules) => ({ id: net, ownerId: aId, memberIds: [bId], memberPermissions: { [bId]: { v: 2, network: rules, locations: { [store]: RULES } } }, name: 'Тест', stores: [{ id: store, name: 'Магазин' }], warehouses: [] })
   const exp = randomUUID()
   const sup = randomUUID()
   const pay = randomUUID()
