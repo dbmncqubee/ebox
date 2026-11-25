@@ -76,7 +76,7 @@ export async function cashApi(path, body) {
   if (!token) throw new CashError('Увійдіть в акаунт EBox — каса працює через сервер', { code: 'UNAUTHORIZED' })
   try {
     const data = await apiFetch(`/api/cash/${path}`, { token, ...(body !== undefined ? { body } : {}) })
-    if (data?.records?.length) applyServerRecords(data.records)
+    if (data?.records?.length || data?.stock?.length) applyServerRecords(data.records, data.stock)
     return data
   } catch (error) {
     if (error?.code === 'OFFLINE') {

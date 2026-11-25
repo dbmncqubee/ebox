@@ -82,7 +82,7 @@ try {
       ops: [
         op({ type: 'put', collection: 'networks', id: net, data: { id: net, ownerId: aId, memberIds: [], name: 'Тест', stores: [{ id: store, name: 'Магазин' }], warehouses: [] } }),
         op({ type: 'put', collection: 'products', id: product, data: { id: product, networkId: net, name: 'Стартер', unit: 'pcs' } }),
-        op({ type: 'stock', networkId: net, productId: product, locationId: store, delta: 10 }),
+        op({ type: 'stock', v: 2, networkId: net, productId: product, locationId: store, delta: 10 }),
       ],
     },
   })
@@ -124,13 +124,13 @@ try {
     .catch(() => {})
   await new Promise((r2) => setTimeout(r2, 500))
 
-  // два пристрої продають той самий товар офлайн: −1 і −2 → 7; повтор черги не задвоює
-  const sale1 = op({ type: 'stock', networkId: net, productId: product, locationId: store, delta: -1 })
-  const sale2 = op({ type: 'stock', networkId: net, productId: product, locationId: store, delta: -2 })
-  await Promise.all([api('/api/sync/push', { token: a, body: { ops: [sale1] } }), api('/api/sync/push', { token: b, body: { ops: [sale2] } })])
+  // два пристрої власника переносять залишок того самого товару: −1 і −2 → 7; повтор черги не задвоює; рух учасника не діє
+  const sale1 = op({ type: 'stock', v: 2, networkId: net, productId: product, locationId: store, delta: -1 })
+  const sale2 = op({ type: 'stock', v: 2, networkId: net, productId: product, locationId: store, delta: -2 })
+  await Promise.all([api('/api/sync/push', { token: a, body: { ops: [sale1] } }), api('/api/sync/push', { token: a, body: { ops: [sale2] } }), api('/api/sync/push', { token: b, body: { ops: [op({ type: 'stock', v: 2, networkId: net, productId: product, locationId: store, delta: -3 })] } })])
   await api('/api/sync/push', { token: a, body: { ops: [sale1] } })
   r = await api('/api/sync', { token: a })
-  check('продажі з двох пристроїв додались, повтор не задвоїв: 7', stockOf(r.json, product, store) === 7, `= ${stockOf(r.json, product, store)}`)
+  check('рухи з двох пристроїв додались, повтор не задвоїв: 7', stockOf(r.json, product, store) === 7, `= ${stockOf(r.json, product, store)}`)
   await new Promise((r2) => setTimeout(r2, 800))
   check('«живий» канал повідомив учасника про зміни', changed > 0, `подій: ${changed}`)
   controller.abort()
@@ -189,7 +189,7 @@ try {
     const part = many.slice(i, i + 1000)
     r = await api('/api/sync/push', { token: a, body: { ops: part.map((id, k) => op({ type: 'put', collection: 'products', id, data: { id, networkId: net, name: `Товар ${i + k}` } })) } })
   }
-  await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'stock', networkId: net, productId: product, locationId: store, delta: 1 })] } })
+  await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'stock', v: 2, networkId: net, productId: product, locationId: store, delta: 1 })] } })
   const got = new Set()
   let since = 0
   let pages = 0

@@ -22,6 +22,7 @@ import { getCurrentUser, thisDevice, subscribe as subscribeAuth } from '@/lib/au
 import { cashApi, isServerShift } from '@/lib/cash'
 import { bonusFor, bonusProgramOf } from '@/lib/bonuses'
 import { customerPart, groupsOf, lineCap, memberLimitOf } from '@/lib/discounts'
+import { flushRecord } from '@/lib/sync'
 import { changeBonus, customerDiscountOf, customerName, getCustomer } from '@/lib/customers'
 import { releaseKepMaterial } from '@/lib/kep'
 import { canSellAt, getNetworksSnapshot, hasRule, subscribe as subscribeNetworks } from '@/lib/networks'
@@ -532,9 +533,10 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
     receipt.bonus = { accrued, spent, balance: customer.bonus ?? 0 }
   }
   if (server) {
-    // каса на сервері: номер, ДПС (онлайн / офлайн) і запис у зміну — там; тут — бонуси й залишки
+    // каса на сервері: номер, ДПС (онлайн / офлайн), запис у зміну, залишки й бонуси — там; новий покупець — спершу на сервер
+    if (customer) await flushRecord('customers', customer.id).catch(() => {})
     const saved = await viaServer(() => cashApi('receipt', { networkId, storeId, registrarId, receipt }))
-    return finalizeReceipt(registrarId, storeId, saved.receipt, { bonusDelta, writeShift: false })
+    return saved.stock ? saved.receipt : finalizeReceipt(registrarId, storeId, saved.receipt, { bonusDelta, writeShift: false })
   }
   if (ctx) {
     // чек — у ДПС (онлайн або офлайн); відмова ДПС — продажу немає
@@ -897,7 +899,7 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
   }
   if (server) {
     const saved = await viaServer(() => cashApi('receipt', { networkId, storeId, registrarId, receipt }))
-    return finalizeReceipt(registrarId, storeId, saved.receipt, { bonusDelta, writeShift: false })
+    return saved.stock ? saved.receipt : finalizeReceipt(registrarId, storeId, saved.receipt, { bonusDelta, writeShift: false })
   }
   if (ctx) {
     // видатковий чек — у ДПС (онлайн або офлайн); відмова ДПС — повернення немає (і бонуси не змінюються)

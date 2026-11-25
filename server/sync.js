@@ -9,12 +9,13 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 
-import { accessOf, forbidden, guardDelete, guardPut, guardStock, seesHave, seesStock, viewRecord, withoutPartial } from './access.js'
+import { accessOf, forbidden, guardDelete, guardPut, isOpening, seesHave, seesStock, viewRecord, withoutPartial } from './access.js'
 import { ApiError, toPublic } from './auth.js'
 import { clientIp } from './login-guard.js'
 import { nextSeq, pool, ssl } from './db.js'
 import { createJournal } from './journal.js'
 import { droppedPhotos, markUnused, markUsed, photoIds } from './photos.js'
+import { applyMoves, currentStock, docMoves } from './stock.js'
 import { normalizeRules } from '../src/lib/rules.js'
 
 const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'reports', 'orders', 'suppliers'])
@@ -144,7 +145,9 @@ export async function pull({ user }, url) {
 /* ---------- push ---------- */
 
 /**
- * POST /api/sync/push { ops } → { applied, rejected: [{ opId, message, code, record?, stock? }] }.
+ * POST /api/sync/push { ops } → { applied, rejected: [{ opId, message, code, record?, stock? }], stock }.
+ * Рухи залишку з пристроїв не діють — залишки рахує сервер за чеками й документами (server/stock.js); stock — справжні залишки там, де
+ * пристрій надіслав рух, а документа чи чека до нього в цьому запиті немає.
  * code FORBIDDEN — немає прав (повторювати марно): record / stock — що зараз на сервері (пристрій повертає своє до цього).
  * Усі дії — однією транзакцією по черзі; повтор (той самий opId) пропускається.
  * Записи пишуться по одному (pg_advisory_xact_lock) — тоді номери змін ідуть строго по порядку.
@@ -162,6 +165,8 @@ export async function push({ user }, body) {
     let access = accessMap(mine.nets, user.id)
     const can = (scope) => mine.scopes.includes(scope)
     const journal = createJournal(user.id)
+    const moved = new Set() // що змінили документи цього запиту: "товар|точка"
+    const ignored = new Map() // рухи з пристрою, які не діють: "товар|точка" → { networkId, productId, locationId }
 
     // які дії вже виконано раніше (повтор після обриву) — одним запитом на весь шматок, а не по одному
     const opIds = ops.map((op) => String(op?.opId ?? '')).filter((id) => ID_RE.test(id))
@@ -179,7 +184,7 @@ export async function push({ user }, body) {
       }
       await client.query('SAVEPOINT op')
       try {
-        await applyOp(client, user, op, { can, access, touched, journal })
+        await applyOp(client, user, op, { can, access, touched, journal, moved, ignored })
         await client.query('INSERT INTO ops (op_id, user_id) VALUES ($1, $2)', [opId, user.id])
         await client.query('RELEASE SAVEPOINT op')
         applied.push(opId)
@@ -201,13 +206,16 @@ export async function push({ user }, body) {
       }
     }
     await journal.flush(client)
+    const stock = []
+    const unmatched = [...ignored.entries()].filter(([key, x]) => !moved.has(key) && access(x.networkId) && seesStock(access(x.networkId), x.locationId)).map(([, x]) => x)
+    for (const networkId of new Set(unmatched.map((x) => x.networkId))) stock.push(...(await currentStock(client, networkId, unmatched.filter((x) => x.networkId === networkId))))
     if (touched.size) {
       await client.query('SELECT pg_notify($1, $2)', ['ebox_changes', JSON.stringify({ instance: INSTANCE, scopes: [...touched] })])
     }
     await client.query('COMMIT')
     // свої пристрої — одразу після збереження (інші копії сервера дізнаються через LISTEN)
     if (touched.size) notifyListeners([...touched])
-    return { applied, rejected }
+    return { applied, rejected, stock }
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {})
     throw err
@@ -261,6 +269,25 @@ async function fillPrices(client, data) {
   return { ...data, lines: data.lines.map((l) => (l?.price == null && prices.has(l.productId) ? { ...l, price: Number(prices.get(l.productId).price), currency: prices.get(l.productId).currency ?? 'UAH' } : l)) }
 }
 
+/** «Початковий залишок» (правило «Додавати товари») — лише для нового товару: рухів залишку в нього ще не було. */
+async function checkOpening(client, data) {
+  const ids = (data.lines ?? []).map((l) => String(l?.productId ?? ''))
+  const { rows } = await client.query('SELECT 1 FROM stock WHERE product_id = ANY($1) AND network_id = $2 LIMIT 1', [ids, data.networkId])
+  if (rows.length) throw forbidden('«Початковий залишок» — лише для нового товару')
+}
+
+/** Бонуси покупця, якого каса вже записала в чек, а його картка прийшла щойно: за чеками відкритих змін. null — чеків немає. */
+async function earnedBonus(client, networkId, customerId) {
+  const { rows } = await client.query(
+    `SELECT r->>'type' AS type, r->'bonus' AS bonus FROM records, jsonb_array_elements(data->'receipts') r
+     WHERE collection = 'shifts' AND NOT deleted AND data->>'networkId' = $1 AND r->'customer'->>'id' = $2`,
+    [networkId, customerId]
+  )
+  if (!rows.length) return null
+  const sum = rows.reduce((acc, { type, bonus }) => acc + (type === 'return' ? (Number(bonus?.restored) || 0) - (Number(bonus?.withdrawn) || 0) : (Number(bonus?.accrued) || 0) - (Number(bonus?.spent) || 0)), 0)
+  return Math.max(0, Math.round(sum * 100) / 100)
+}
+
 /** Записати (створити / замінити) запис. */
 function upsertRecord(client, { collection, id, scopes, data, seq, userId }) {
   return client.query(
@@ -281,7 +308,7 @@ function markDeleted(client, { collection, id, seq, userId }) {
   ])
 }
 
-async function applyOp(client, user, op, { can, access, touched, journal }) {
+async function applyOp(client, user, op, { can, access, touched, journal, moved, ignored }) {
   const noNetwork = () => forbidden('Немає доступу до цієї мережі')
 
   if (op.type === 'stock') {
@@ -289,15 +316,13 @@ async function applyOp(client, user, op, { can, access, touched, journal }) {
     const delta = Number(op.delta)
     if (!ID_RE.test(productId ?? '') || !ID_RE.test(locationId ?? '') || !Number.isFinite(delta)) throw new ApiError(400, 'Неправильний рух залишку')
     if (!can(`net:${networkId}`)) throw noNetwork()
-    guardStock(access(networkId), locationId, delta)
-    const product = await client.query("SELECT scopes FROM records WHERE collection = 'products' AND id = $1", [productId])
-    if (!product.rows[0] || !product.rows[0].scopes.includes(`net:${networkId}`)) throw new ApiError(404, 'Товару немає в цій мережі')
-    const seq = await nextSeq(client)
-    await client.query(
-      `INSERT INTO stock (product_id, location_id, network_id, qty, seq) VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (product_id, location_id) DO UPDATE SET qty = stock.qty + EXCLUDED.qty, seq = EXCLUDED.seq`,
-      [productId, locationId, networkId, delta, seq]
-    )
+    const a = access(networkId)
+    // v: 2 — власник переносить залишок без документа; решта рухів — лише для вигляду на пристрої
+    if (!(op.v === 2 && a?.owner)) {
+      ignored.set(`${productId}|${locationId}`, { networkId, productId, locationId })
+      return
+    }
+    await applyMoves(client, networkId, [{ productId, locationId, delta }], await nextSeq(client))
     touched.add(`net:${networkId}`)
     return
   }
@@ -350,7 +375,9 @@ async function applyOp(client, user, op, { can, access, touched, journal }) {
     const a = access(networkIdOf(collection, id, data))
     if (a) {
       data = guardPut(a, collection, old, data)
+      if (collection === 'customers' && !old) data = { ...data, bonus: (await earnedBonus(client, data.networkId, id)) ?? (a.owner ? Number(data.bonus) || 0 : 0) }
       if (collection === 'stockDocs') {
+        if (!old && isOpening(a, data)) await checkOpening(client, data)
         if (!a.owner && !a.purchase && data.type !== 'receipt' && data.type !== 'order') data = await fillPrices(client, data)
         data = await uniqueDocNumber(client, id, old, data)
       }
@@ -358,6 +385,14 @@ async function applyOp(client, user, op, { can, access, touched, journal }) {
   }
 
   await upsertRecord(client, { collection, id, scopes, data, seq: await nextSeq(client), userId: user.id })
+  // документ став проведеним / надісланим / прийнятим — залишки змінює сервер (history — давні документи власника під час першого входу)
+  if (collection === 'stockDocs' && !(op.history && access(data.networkId)?.owner)) {
+    const moves = docMoves(old, data)
+    if (moves.length) {
+      await applyMoves(client, data.networkId, moves, await nextSeq(client))
+      for (const m of moves) moved.add(`${m.productId}|${m.locationId}`)
+    }
+  }
   if (collection === 'products') {
     // прибрали фото з товару — стерти, якщо його немає в інших; фото знову в товарі — не стирати
     await markUnused(client, droppedPhotos(existing && !existing.deleted ? existing.data : null, data))
@@ -378,14 +413,24 @@ const networkIdOf = (collection, id, data) => (collection === 'networks' ? id : 
  * → [{ collection, id, data, deleted, seq }] — для відповіді пристрою (застосувати одразу, без очікування pull).
  */
 export async function writeServerRecords(entries, userId) {
+  return (await writeServer(entries, userId)).written
+}
+
+/**
+ * Те саме з рухами залишку (чек): within(client) — у транзакції, до запису → { entries, moves, networkId } (покупець з новими бонусами,
+ * рухи товару). → { written, stock }.
+ */
+export async function writeServer(entries, userId, { within } = {}) {
   const touched = new Set()
   const written = []
+  const stock = []
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
     await client.query('SELECT pg_advisory_xact_lock(4242)')
     const journal = createJournal(userId)
-    for (const { collection, id, data } of entries) {
+    const extra = (await within?.(client)) ?? {}
+    for (const { collection, id, data } of [...entries, ...(extra.entries ?? [])]) {
       const seq = await nextSeq(client)
       // один запит: дані для журналу й області для видалення
       const before = (await client.query('SELECT scopes, data, deleted FROM records WHERE collection = $1 AND id = $2', [collection, id])).rows[0]
@@ -404,6 +449,10 @@ export async function writeServerRecords(entries, userId) {
       scopes.forEach((s) => touched.add(s))
       written.push({ collection, id, data, deleted: false, seq })
     }
+    if (extra.moves?.length) {
+      stock.push(...(await applyMoves(client, extra.networkId, extra.moves, await nextSeq(client))))
+      touched.add(`net:${extra.networkId}`)
+    }
     await journal.flush(client)
     if (touched.size) await client.query('SELECT pg_notify($1, $2)', ['ebox_changes', JSON.stringify({ instance: INSTANCE, scopes: [...touched] })])
     await client.query('COMMIT')
@@ -414,7 +463,7 @@ export async function writeServerRecords(entries, userId) {
     client.release()
   }
   if (touched.size) notifyListeners([...touched])
-  return written
+  return { written, stock }
 }
 
 /** Записи колекції мережі (для каси на сервері: зміни, історія змін) — без перевірки прав (сервер сам). */

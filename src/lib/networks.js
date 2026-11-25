@@ -32,6 +32,7 @@ import {
 import { BASE_CURRENCY, catalogCurrency, CUSTOM_CODE } from '@/lib/currencies'
 import { PRODUCTS_KEY, SHIFTS_KEY } from '@/lib/mock-keys'
 import { grantedRules, allRulesFor, normalizeRules, viewOnlyRules } from '@/lib/rules'
+import { moveStock } from '@/lib/stock-move'
 import { plural } from '@/lib/plural'
 import { daysOf } from '@/lib/work-hours'
 import { delay, newId } from '@/lib/utils'
@@ -442,7 +443,7 @@ function removeStockOf(locationId) {
       const { [locationId]: _removed, ...stock } = p.stock
       return { ...p, stock }
     })
-  writeList(PRODUCTS_KEY, next)
+  moveStock(() => writeList(PRODUCTS_KEY, next))
 }
 
 /* ---------- подписка (для React) ---------- */
@@ -657,7 +658,8 @@ export async function createNetworkFor(networkId, kind, locationId, name) {
       copies.push({ ...p, id: newId(), networkId: network.id })
     } else left.push(p)
   }
-  if (copies.length) writeList(PRODUCTS_KEY, [...left, ...copies])
+  // залишки переходять без документа — рухи діють на сервері (lib/stock-move)
+  if (copies.length) moveStock(() => writeList(PRODUCTS_KEY, [...left, ...copies]))
   return { network, moved: true }
 }
 

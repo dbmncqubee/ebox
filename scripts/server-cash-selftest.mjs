@@ -210,6 +210,58 @@ try {
   await assert.rejects(api(twin.token, 'POST', '/api/cash/find-sale', { ...base, query: sold.fiscalNumber }), (e) => e.code === 'FORBIDDEN')
   ok('чек для повернення — за точним фіскальним номером (разом із поверненнями), без правила — відмова')
 
+  /* ---------- залишки й бонуси рахує сервер ---------- */
+  let n = 0
+  const push = (token, ...ops) => api(token, 'POST', '/api/sync/push', { ops: ops.map((o) => ({ opId: `op-sb-${(n += 1)}`, ...o })) })
+  const put = (collection, data) => ({ type: 'put', collection, id: data.id, data })
+  await push(
+    owner.token,
+    put('networks', { ...network, bonusProgram: { enabled: true, type: 'percent', percent: 10 } }),
+    put('products', { id: 'pa', networkId, name: 'Олива', unit: 'pcs', salePrice: 100 }),
+    put('customers', { id: 'c1', networkId, phone: '0671112233', firstName: 'Іра', bonus: 20, discount: 5 }),
+    { type: 'stock', v: 2, networkId, productId: 'pa', locationId: 's1', delta: 10 }
+  )
+  const stockNow = async () => (await api(owner.token, 'GET', '/api/sync?since=0')).stock.find((s) => s.productId === 'pa' && s.locationId === 's1').qty
+  const customerNow = async (cid) => (await api(owner.token, 'GET', '/api/sync?since=0')).records.find((r) => r.collection === 'customers' && r.id === cid)?.data
+  const line = (quantity, extra = {}) => ({ productId: 'pa', name: 'Олива', unit: 'pcs', quantity, price: 100, ...extra })
+  const sale = (rid, quantity, extra = {}) => ({ id: rid, type: 'sale', method: 'cash', total: quantity * 100, payments: { cash: extra.total ?? quantity * 100, card: 0 }, lines: [line(quantity)], ...extra })
+  const pay = (who, receiptDraft) => api(who.token, 'POST', '/api/cash/receipt', { ...base, receipt: receiptDraft })
+  const first = await pay(seller, sale('sb-1', 2))
+  assert.equal(first.stock.find((s) => s.productId === 'pa').qty, 8)
+  assert.equal((await pay(seller, sale('sb-1', 2))).stock[0].qty, 8) // повтор запиту — вдруге не списує
+  await push(seller.token, { type: 'stock', networkId, productId: 'pa', locationId: 's1', delta: -2 }, { type: 'stock', v: 2, networkId, productId: 'pa', locationId: 's1', delta: 500 })
+  assert.equal(await stockNow(), 8)
+  ok('продаж: залишок списав сервер (один раз), рух із пристрою продавця не діє')
+  const back = { id: 'sb-r1', type: 'return', method: 'cash', total: 100, payments: { cash: 100, card: 0 }, lines: [{ ...line(1), productId: 'інший', lineIndex: 0 }], refundOf: { receiptId: 'sb-1', number: first.receipt.number, fiscalNumber: first.receipt.fiscalNumber } }
+  await assert.rejects(pay(seller, { ...back, lines: [{ ...back.lines[0], price: 150 }], total: 150, payments: { cash: 150, card: 0 } }), (e) => e.status === 400)
+  assert.equal((await pay(seller, back)).stock.find((s) => s.productId === 'pa').qty, 9) // товар — з чека продажу, а не з пристрою
+  ok('повернення: +1 на залишок товару з чека; інша ціна — відмова')
+  const who = { id: 'c1', name: 'Іра', phone: '0671112233' }
+  const earned = await pay(seller, sale('sb-2', 1, { customer: who, bonus: { accrued: 999, spent: 0, balance: 5000 } }))
+  assert.deepEqual([earned.receipt.bonus.accrued, earned.receipt.bonus.balance, earned.records.find((r) => r.collection === 'customers').data.bonus], [10, 30, 30])
+  await push(seller.token, put('customers', { id: 'c1', networkId, phone: '0671112233', firstName: 'Іра', bonus: 9999 }))
+  assert.equal((await customerNow('c1')).bonus, 30)
+  ok('бонуси: нарахував сервер за програмою мережі; дописати їх собі з пристрою не можна')
+  const spend = (rid, spent, quantity = 1) => sale(rid, quantity, { total: quantity * 100 - spent, subtotal: quantity * 100, discount: spent, customer: who, bonus: { accrued: 0, spent } })
+  await assert.rejects(pay(seller, spend('sb-3', 20)), (e) => e.status === 403)
+  await assert.rejects(pay(owner, spend('sb-4', 50)), (e) => e.code === 'BAD_BONUS')
+  await assert.rejects(pay(seller, sale('sb-5', 1, { total: 50, subtotal: 100, discount: 50 })), (e) => e.status === 400)
+  await assert.rejects(pay(seller, sale('sb-6', 1, { total: 50, subtotal: 100, discount: 50, manualDiscount: 50, customerDiscount: 50, customer: who, lines: [line(1, { discount: 50 })] })), (e) => e.status === 403)
+  const own = await pay(seller, sale('sb-7', 1, { total: 95, subtotal: 100, discount: 5, manualDiscount: 5, customerDiscount: 5, customer: who, lines: [line(1, { discount: 5 })] }))
+  assert.equal(own.receipt.bonus.balance, 39.5)
+  ok('без правила — ні списати бонуси, ні вигадана знижка; знижка покупця — лише його відсоток')
+  const spentSale = await pay(owner, spend('sb-8', 20))
+  assert.deepEqual([spentSale.receipt.bonus.accrued, spentSale.receipt.bonus.balance], [8, 27.5])
+  const refund = (total) => ({ id: 'sb-r2', type: 'return', method: 'cash', total, payments: { cash: total, card: 0 }, lines: [{ ...line(1), lineIndex: 0 }], refundOf: { receiptId: 'sb-8', number: spentSale.receipt.number, fiscalNumber: spentSale.receipt.fiscalNumber } })
+  await assert.rejects(pay(seller, refund(100)), (e) => e.status === 400)
+  const refunded = await pay(seller, { ...refund(80), discount: 20, subtotal: 100 })
+  assert.deepEqual([refunded.receipt.bonus.withdrawn, refunded.receipt.bonus.restored, refunded.receipt.bonus.balance], [8, 20, 39.5])
+  ok('повернення оплаченого бонусами: грошей — скільки заплатили, бонуси назад порахував сервер')
+  await pay(seller, sale('sb-9', 1, { customer: { id: 'c-new', name: 'Новий', phone: '0501112233' } }))
+  await push(owner.token, put('customers', { id: 'c-new', networkId, phone: '0501112233', firstName: 'Новий', bonus: 0 }))
+  assert.equal((await customerNow('c-new')).bonus, 10)
+  ok('картка нового покупця прийшла після чека — бонуси за чек не загубились')
+
   // закрити з «пристрою» власника (той самий касир) — Z і закриття
   const closed = await api(owner.token, 'POST', '/api/cash/close', base)
   assert.ok(closed.shift.closedAt && closed.shift.fiscal.zFiscalNumber && closed.shift.fiscal.closeFiscalNumber)

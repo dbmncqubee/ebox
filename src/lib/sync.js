@@ -21,6 +21,7 @@
  * з пристрою — решта отримує свої мережі заново.
  */
 import { ApiError, apiFetch, apiUrl } from '@/lib/api'
+import { movingStock } from '@/lib/stock-move'
 import { dropAccount, getAccountToken, getAuthSnapshot, rememberUsers, subscribe as subscribeAuth } from '@/lib/auth'
 import { round3 } from '@/lib/utils'
 import { showNotice } from '@/lib/notices'
@@ -147,7 +148,7 @@ function enqueue(userId, ops) {
     } else if (op.type === 'stock') {
       // рухи того самого товару в тій самій точці складаються (продажі одного товару — одним рухом)
       const same = box.find(
-        (o) => !o.sending && o.userId === userId && o.type === 'stock' && o.productId === op.productId && o.locationId === op.locationId
+        (o) => !o.sending && o.userId === userId && o.type === 'stock' && o.productId === op.productId && o.locationId === op.locationId && o.v === op.v
       )
       if (same) {
         same.delta = round3(same.delta + op.delta)
@@ -174,7 +175,8 @@ function pendingRecords() {
 function pendingStock() {
   const sums = {}
   for (const o of readOutbox()) {
-    if (o.type !== 'stock') continue
+    // done — документ уже на сервері: його рух прийде із залишком
+    if (o.type !== 'stock' || o.done) continue
     const key = `${o.productId}|${o.locationId}`
     sums[key] = round3((sums[key] ?? 0) + Number(o.delta))
   }
@@ -213,7 +215,7 @@ function recordWrite(collection, beforeRaw, afterRaw) {
       const locations = new Set([...Object.keys(old?.stock ?? {}), ...Object.keys(record?.stock ?? {})])
       for (const locationId of locations) {
         const delta = round3(Number(record?.stock?.[locationId] ?? 0) - Number(old?.stock?.[locationId] ?? 0))
-        if (delta !== 0 && record.networkId) ops.push({ type: 'stock', networkId: record.networkId, productId: id, locationId, delta })
+        if (delta !== 0 && record.networkId) ops.push({ type: 'stock', networkId: record.networkId, productId: id, locationId, delta, ...(movingStock() ? { v: 2 } : {}) })
       }
     } else if (changed) {
       ops.push({ type: 'put', collection: collection.name, id })
@@ -365,13 +367,33 @@ function currentData(collectionName, id, maps) {
   return collection.stock ? withoutStock(record) : record
 }
 
+/** Рух залишку за чеком чи документом: лише для вигляду тут — на сервер іде сам документ, залишок рахує сервер (server/stock.js). */
+const isLocalMove = (o) => o.type === 'stock' && !o.v
+
+/** Усе, що було в черзі, вже на сервері — рухи залишку, які їх супроводжували, далі не рахуємо (прийдуть із сервера). */
+function settleMoves(userId, ids) {
+  const box = readOutbox()
+  if (!ids.size || box.some((o) => o.userId === userId && !isLocalMove(o))) return
+  writeOutbox(box.map((o) => (ids.has(o.opId) ? { ...o, done: true } : o)))
+}
+
+/** Після отримання змін: рухи, що вже враховані сервером, — з черги геть; залишок цих товарів — як на сервері. */
+function dropSettledMoves(userId) {
+  const box = readOutbox()
+  const gone = box.filter((o) => o.userId === userId && o.done)
+  if (!gone.length) return
+  writeOutbox(box.filter((o) => !gone.includes(o)))
+  applyRemote({ records: [], stock: [] }, { userId, touch: gone.map((o) => o.productId) })
+}
+
 async function pushFor(userId, token) {
+  const moves = new Set(readOutbox().filter((o) => o.userId === userId && isLocalMove(o)).map((o) => o.opId))
   // за одну синхронізацію кожну дію відправляємо раз (відхилені лишаються в черзі до наступної)
   const attempted = new Set()
   for (;;) {
     const box = readOutbox()
-    const mine = box.filter((o) => o.userId === userId && !attempted.has(o.opId))
-    if (!mine.length) return
+    const mine = box.filter((o) => o.userId === userId && !attempted.has(o.opId) && !isLocalMove(o))
+    if (!mine.length) break
     // шматок: до MAX_BATCH_OPS дій і до MAX_BATCH_BYTES
     const batch = []
     let bytes = 0
@@ -380,11 +402,11 @@ async function pushFor(userId, token) {
       let wire
       if (o.type === 'put') {
         const data = currentData(o.collection, o.id, maps)
-        wire = data ? { opId: o.opId, type: 'put', collection: o.collection, id: o.id, data } : { opId: o.opId, type: 'delete', collection: o.collection, id: o.id }
+        wire = data ? { opId: o.opId, type: 'put', collection: o.collection, id: o.id, data, ...(o.history ? { history: true } : {}) } : { opId: o.opId, type: 'delete', collection: o.collection, id: o.id }
       } else if (o.type === 'delete') {
         wire = { opId: o.opId, type: 'delete', collection: o.collection, id: o.id }
       } else {
-        wire = { opId: o.opId, type: 'stock', networkId: o.networkId, productId: o.productId, locationId: o.locationId, delta: o.delta }
+        wire = { opId: o.opId, type: 'stock', networkId: o.networkId, productId: o.productId, locationId: o.locationId, delta: o.delta, ...(o.v ? { v: o.v } : {}) }
       }
       const size = JSON.stringify(wire).length
       if (batch.length && (bytes + size > MAX_BATCH_BYTES || batch.length >= MAX_BATCH_OPS)) break
@@ -421,6 +443,8 @@ async function pushFor(userId, token) {
         .filter((o) => !applied.has(o.opId) && !denied.has(o.opId))
         .map((o) => (ids.has(o.opId) ? { ...o, sending: false, ...(errors.has(o.opId) ? { error: errors.get(o.opId) } : {}) } : o))
     )
+    // рух без документа чи чека на сервері не діє — справжній залишок
+    if (result.stock?.length) applyRemote({ records: [], stock: result.stock }, { userId })
     if (denied.size) {
       const back = [...denied.values()]
       applyRemote({ records: back.map((r) => r.record).filter(Boolean), stock: back.map((r) => r.stock).filter(Boolean) }, { userId })
@@ -429,6 +453,7 @@ async function pushFor(userId, token) {
       }
     }
   }
+  settleMoves(userId, moves)
 }
 
 /* ---------- отримання змін ---------- */
@@ -506,7 +531,7 @@ function keepHidden(name, local, incoming) {
  * Зміни із сервера → у локальну копію. userId — чиїми очима (права); replaceNets — мережі отримано цілком: чого в них немає,
  * того цій людині не видно, — з пристрою геть (якщо мережу не бачить ще один профіль).
  */
-function applyRemote({ records, stock, have = [] }, { userId = null, removedNets = [], removedScopes = [], replaceNets = [] } = {}) {
+function applyRemote({ records, stock, have = [] }, { userId = null, touch = [], removedNets = [], removedScopes = [], replaceNets = [] } = {}) {
   const pending = pendingRecords()
   const others = userId ? netsOfOthers(userId) : new Set()
   const replace = new Set(replaceNets.filter((id) => !others.has(id)))
@@ -519,7 +544,7 @@ function applyRemote({ records, stock, have = [] }, { userId = null, removedNets
   }
   // залишки сервера
   const serverStock = readJson(STOCK_KEY, {})
-  const touchedProducts = new Set()
+  const touchedProducts = new Set(touch)
   if (replace.size) {
     // залишки цих мереж — лише ті, що прийшли: чужі точки більше не видно
     const products = toMap(BY_NAME.get('products'), rawGet(BY_NAME.get('products').key))
@@ -623,11 +648,16 @@ function applyHave(have, gone) {
 
 /**
  * Записи, які щойно повернув сервер (каса на сервері: зміни й чеки) → у локальну копію одразу,
- * без черги (їх пише лише сервер). records — [{ collection, id, data, deleted, seq }].
+ * без черги (їх пише лише сервер). records — [{ collection, id, data, deleted, seq }]; stock — нові залишки (чек).
  */
-export function applyServerRecords(records) {
-  if (!Array.isArray(records) || !records.length) return
-  applyRemote({ records, stock: [] })
+export function applyServerRecords(records, stock = []) {
+  if (!records?.length && !stock?.length) return
+  applyRemote({ records: records ?? [], stock: stock ?? [] })
+}
+
+/** Запис, що ще в черзі (новий покупець перед чеком), — на сервер зараз; немає зв’язку — чекає далі. */
+export async function flushRecord(collection, id) {
+  if (pendingRecords().has(`${collection}|${id}`)) await syncNow()
 }
 
 /**
@@ -651,10 +681,10 @@ function uploadLocal(userId, serverIds) {
       const mine =
         collection.name === 'carts' ? id.startsWith(`${userId}:`) : own.has(record?.networkId)
       if (!mine) continue
-      ops.push({ type: 'put', collection: collection.name, id })
+      ops.push({ type: 'put', collection: collection.name, id, history: true })
       if (collection.stock) {
         for (const [locationId, qty] of Object.entries(record?.stock ?? {})) {
-          if (Number(qty)) ops.push({ type: 'stock', networkId: record.networkId, productId: id, locationId, delta: round3(qty) })
+          if (Number(qty)) ops.push({ type: 'stock', networkId: record.networkId, productId: id, locationId, delta: round3(qty), v: 2 })
         }
       }
     }
@@ -746,7 +776,10 @@ export function syncNow() {
             // працівник поза робочим часом / призупинений — лише перегляд: його дії чекають у черзі, а дані — читаємо
             if (err?.code !== 'OUT_OF_HOURS' && err?.code !== 'STAFF_PAUSED') throw err
           }
-          if (account.id === currentUser.id) await pullFor(account.id, token)
+          if (account.id === currentUser.id) {
+            await pullFor(account.id, token)
+            dropSettledMoves(account.id)
+          }
         } catch (err) {
           // сеанс завершили з іншого пристрою — профіль прибираємо
           if (err instanceof ApiError && err.status === 401) {

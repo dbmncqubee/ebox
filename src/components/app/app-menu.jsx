@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { matchPath, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, MapPinOff, Package, Plus, Search, Settings, Store, UserCog, Warehouse, Wifi } from 'lucide-react'
+import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, MapPinOff, Package, Plus, Search, Settings, SlidersHorizontal, Store, Warehouse, Wifi } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { SyncButton } from '@/components/app/sync-button'
@@ -38,12 +38,12 @@ import { cn } from '@/lib/utils'
  * і продавець бачать ту саму панель, лише без того, чого їм не дозволено. Розділи належать мережі, а не точці; точки — на сторінці
  * «Точки», люди — «Працівники», а «Каса» — у робочому місці людини.
  *   ПК (від 1280px)      — LivePanel 304px: пошук і хмара → плитка «бізнес · де я працюю» → «Каса» головною кнопкою → розділи
- *                          групами через лінію → профіль, сповіщення, блокування, налаштування одним рядком;
+ *                          групами через лінію → профіль, сповіщення, блокування, свої налаштування одним рядком;
  *   планшет (1024–1279)  — CompactPanel 88px: кнопка місця (відкриває ту саму панель) → розділи значками з підписами;
  *   телефон (до 1024)    — шапка «де працюю» → шторка (робоче місце, бізнеси) і нижні вкладки + «Ще».
  */
 
-const isCurrent = (pathname, item) => (item.match ? item.match(pathname) : item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`))
+const isCurrent = (pathname, item) => (!item.to ? false : item.match ? item.match(pathname) : item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`))
 
 const BUSINESS_FORMS = ['мережа', 'мережі', 'мереж']
 
@@ -76,7 +76,17 @@ function useBusiness() {
   const home = pathname === networksPath() && networks.length > 1
   const network = home ? null : (networks.find((n) => n.id === (known ?? last)) ?? networks[0] ?? null)
   const workplace = useWorkplace(network)
-  return { networks, pathname, network, workplace, groups: menuOf(network, workplace.storeId) }
+  const settings = useBusinessSettings(network)
+  const staff = isStaff(currentUser)
+  // «Архів» і «Налаштування мережі» — останніми пунктами керування (шестерня внизу — лише свої налаштування; рішення власника 2026-11-25)
+  const tail = [
+    !staff && { key: 'archive', to: archivePath(), label: 'Архів', icon: Archive },
+    settings && { key: 'settings', label: 'Налаштування мережі', short: 'Мережа', icon: SlidersHorizontal, onSelect: settings },
+  ].filter(Boolean)
+  const menu = menuOf(network, workplace.storeId)
+  const manage = { key: 'manage', items: [...(menu.find((g) => g.key === 'manage')?.items ?? []), ...tail] }
+  const groups = [...menu.filter((g) => g.key !== 'manage'), ...(manage.items.length ? [manage] : [])]
+  return { networks, pathname, network, workplace, groups }
 }
 
 /** Лічильники пунктів: «Облік» — що чекає дії в мережі, «Журнал» — нові важливі записи. */
@@ -91,8 +101,6 @@ function BusinessIcon({ network, className }) {
   const Icon = !network ? House : !solo ? Building2 : solo.kind === 'warehouses' ? Warehouse : Store
   return <Icon aria-hidden="true" className={className} />
 }
-
-const settingsLabelOf = () => 'Налаштування мережі'
 
 /** Відкрити налаштування бізнесу або null (немає прав). */
 function useBusinessSettings(network, onNavigate) {
@@ -185,6 +193,23 @@ const GROUP_TITLE = 'flex h-8 shrink-0 items-center px-3 text-xs font-medium tex
 
 function MenuLink({ item, pathname, count = 0, onNavigate }) {
   const active = isCurrent(pathname, item)
+  // пункт, що відкриває вікно («Налаштування мережі»), а не сторінку
+  if (item.onSelect) {
+    return (
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => {
+          onNavigate?.()
+          item.onSelect()
+        }}
+        className={cn(NAV_ITEM, NAV_ITEM_IDLE)}
+      >
+        <item.icon aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      </button>
+    )
+  }
   return (
     <NavLink to={item.to} end={item.end} aria-current={active ? 'page' : undefined} onClick={onNavigate} className={cn(NAV_ITEM, active ? NAV_ITEM_ACTIVE : NAV_ITEM_IDLE)}>
       <item.icon aria-hidden="true" />
@@ -208,9 +233,9 @@ function PrimaryLink({ item, pathname, onNavigate }) {
 }
 
 /** Розділи групами через лінію; порожньої групи немає. */
-function MenuGroups({ groups, pathname, badge, onNavigate }) {
+function MenuGroups({ groups, pathname, badge, onNavigate, line = false }) {
   return groups.map((group, i) => (
-    <div key={group.key} className={cn('flex flex-col gap-1', i > 0 && 'border-t border-gs-a400 pt-3')}>
+    <div key={group.key} className={cn('flex flex-col gap-1', (i > 0 || line) && 'border-t border-gs-a400 pt-3')}>
       {group.items.map((item) => (
         <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} onNavigate={onNavigate} />
       ))}
@@ -373,58 +398,24 @@ function PlaceTile({ networks, network, onNavigate }) {
   )
 }
 
-/**
- * Шестерня внизу: власнику й тим, хто налаштовує мережу, — список («Налаштування мережі», «Архів», «Мої налаштування»); решті — одразу свої.
- */
-function SettingsButton({ network, onNavigate, className }) {
+/** Шестерня внизу — лише налаштування самої людини (рішення власника 2026-11-25). */
+function SettingsButton({ onNavigate, className }) {
   const openAccountSettings = useAccountSettings()
-  const business = useBusinessSettings(network, onNavigate)
-  const navigate = useNavigate()
-  const staff = isStaff(useAuth().currentUser)
-  const mine = () => {
-    onNavigate?.()
-    openAccountSettings()
-  }
-  if (!business && staff) {
-    return (
-      <Hint label="Налаштування" side="right">
-        <button type="button" aria-haspopup="dialog" aria-label="Налаштування" className={className} onClick={mine}>
-          <Settings aria-hidden="true" />
-        </button>
-      </Hint>
-    )
-  }
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button type="button" aria-label="Налаштування" className={className}>
-          <Settings aria-hidden="true" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="end" className="w-60">
-        {business && (
-          <DropdownMenuItem onSelect={business}>
-            <Settings aria-hidden="true" />
-            {settingsLabelOf()}
-          </DropdownMenuItem>
-        )}
-        {!staff && (
-          <DropdownMenuItem
-            onSelect={() => {
-              onNavigate?.()
-              navigate(archivePath())
-            }}
-          >
-            <Archive aria-hidden="true" />
-            Архів
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem onSelect={mine}>
-          <UserCog aria-hidden="true" />
-          Мої налаштування
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Hint label="Мої налаштування" side="top">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-label="Мої налаштування"
+        className={className}
+        onClick={() => {
+          onNavigate?.()
+          openAccountSettings()
+        }}
+      >
+        <Settings aria-hidden="true" />
+      </button>
+    </Hint>
   )
 }
 
@@ -459,7 +450,7 @@ function PanelFooter({ network, onNavigate }) {
           </button>
         </Hint>
       )}
-      <SettingsButton network={network} onNavigate={onNavigate} className={icon} />
+      <SettingsButton onNavigate={onNavigate} className={icon} />
     </div>
   )
 }
@@ -535,10 +526,11 @@ export function LivePanel({ onNavigate, className }) {
       <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-0.5 pb-3 [&>*]:shrink-0">
         {results ? (
           <SearchResults results={results} pathname={pathname} onNavigate={done} />
-        ) : network ? (
-          <MenuGroups groups={rest} pathname={pathname} badge={badge} onNavigate={onNavigate} />
         ) : (
-          <HomeMenu networks={networks} pathname={pathname} onNavigate={onNavigate} />
+          <>
+            {!network && <HomeMenu networks={networks} pathname={pathname} onNavigate={onNavigate} />}
+            <MenuGroups groups={rest} pathname={pathname} badge={badge} onNavigate={onNavigate} line={!network} />
+          </>
         )}
       </div>
       <PanelFooter network={network} onNavigate={onNavigate} />
@@ -608,6 +600,21 @@ export function CompactPanel() {
             {group.items.map((item) => {
               const active = isCurrent(pathname, item)
               const count = badge(item)
+              if (item.onSelect) {
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-label={item.label}
+                    onClick={item.onSelect}
+                    className="relative flex h-12 w-18 shrink-0 flex-col items-center justify-center gap-1 rounded-card text-gs-900 outline-none transition-colors hover:text-gs-1000 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
+                  >
+                    <item.icon className="size-5" aria-hidden="true" />
+                    <span className="w-full truncate px-1 text-center text-2xs leading-tight font-semibold">{item.short ?? item.label}</span>
+                  </button>
+                )
+              }
               return (
                 <NavLink
                   key={item.key}
@@ -634,7 +641,7 @@ export function CompactPanel() {
         </button>
       </Hint>
       <SyncButton compact />
-      <SettingsButton network={network} className={iconButton} />
+      <SettingsButton className={iconButton} />
       <ProfileMenu compact />
     </nav>
   )
@@ -725,7 +732,6 @@ function PhonePlaces({ onNavigate }) {
   const { networks, pathname, network } = useBusiness()
   const notes = useNotifications()
   const staff = isStaff(useAuth().currentUser)
-  const settings = useBusinessSettings(network, onNavigate)
   const { create, dialog } = useCreateNetwork(onNavigate)
   return (
     <div className="flex flex-col gap-3">
@@ -746,14 +752,8 @@ function PhonePlaces({ onNavigate }) {
           </div>
         </>
       )}
-      {(settings || !staff) && (
+      {!staff && (
         <div className={PHONE_LIST}>
-          {settings && (
-            <button type="button" aria-haspopup="dialog" className={PHONE_ROW} onClick={settings}>
-              <Settings aria-hidden="true" />
-              {settingsLabelOf()}
-            </button>
-          )}
           {!staff && (
             <button type="button" aria-haspopup="dialog" className={cn(PHONE_ROW, 'text-muted-foreground')} onClick={create}>
               <Plus aria-hidden="true" />
@@ -769,7 +769,6 @@ function PhonePlaces({ onNavigate }) {
 
 /** Шторка «Ще»: пошук → решта розділів → сповіщення, налаштування, блокування → профіль. */
 function PhoneMore({ more, badge, pathname, onNavigate }) {
-  const staff = isStaff(useAuth().currentUser)
   const notes = useNotifications()
   const navigate = useNavigate()
   const openAccountSettings = useAccountSettings()
@@ -802,9 +801,16 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
         <>
           {more.map((group) => (
             <div key={group.key} className={PHONE_LIST}>
-              {group.items.map((item) => (
-                <PhoneLink key={item.key} to={item.to} icon={<item.icon aria-hidden="true" />} label={item.label} current={isCurrent(pathname, item)} count={badge(item)} onNavigate={onNavigate} />
-              ))}
+              {group.items.map((item) =>
+                item.onSelect ? (
+                  <button key={item.key} type="button" aria-haspopup="dialog" className={PHONE_ROW} onClick={run(item.onSelect)}>
+                    <item.icon aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  </button>
+                ) : (
+                  <PhoneLink key={item.key} to={item.to} icon={<item.icon aria-hidden="true" />} label={item.label} current={isCurrent(pathname, item)} count={badge(item)} onNavigate={onNavigate} />
+                )
+              )}
             </div>
           ))}
           <div className={PHONE_LIST}>
@@ -819,7 +825,6 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
                 <span className="min-w-0 flex-1 truncate">Заблокувати</span>
               </button>
             )}
-            {!staff && <PhoneLink to={archivePath()} icon={<Archive aria-hidden="true" />} label="Архів" current={pathname === archivePath()} onNavigate={onNavigate} />}
             <button type="button" aria-haspopup="dialog" className={PHONE_ROW} onClick={run(openAccountSettings)}>
               <Settings aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate">Налаштування</span>
@@ -842,8 +847,9 @@ export function MobileTabBar() {
   const [moreOpen, setMoreOpen] = useState(false)
   if (!isMobile) return null
   const items = groups.flatMap((g) => g.items)
-  const tabs = items.length ? items.slice(0, 4) : [{ key: 'home', to: networksPath(), label: 'Головна', icon: House, end: true }]
-  const moreItems = items.slice(4)
+  const pages = items.filter((x) => !x.onSelect && x.key !== 'archive')
+  const tabs = pages.length ? pages.slice(0, 4) : [{ key: 'home', to: networksPath(), label: 'Головна', icon: House, end: true }]
+  const moreItems = items.filter((x) => !tabs.includes(x))
   const more = groups.map((g) => ({ ...g, items: g.items.filter((x) => moreItems.includes(x)) })).filter((g) => g.items.length)
   const moreActive = moreOpen || moreItems.some((item) => isCurrent(pathname, item))
   const moreCount = moreItems.reduce((n, item) => n + badge(item), 0)

@@ -188,22 +188,6 @@ export const seesStock = (access, locationId) => access.owner || access.stockAt.
 /** Лише «є / немає»: кількості цій людині не віддаємо. */
 export const seesHave = (access, locationId) => !access.owner && access.haveAt.has(locationId)
 
-/* ---------- рух залишку ---------- */
-
-/** Чи може людина змінити залишок у точці (знак: мінус — продаж, списання, відправка; плюс — повернення, прихід, приймання). */
-export function guardStock(access, locationId, delta) {
-  if (access.owner) return
-  const { has } = access
-  const posts = has(locationId, 'stockPost')
-  const allowed =
-    (posts && has(locationId, 'inventory')) ||
-    has(locationId, 'deleteLocation') ||
-    (delta < 0
-      ? has(locationId, 'sell') || (posts && has(locationId, 'writeoff')) || has(locationId, 'transferSend')
-      : (has(locationId, 'refund') && has(locationId, 'sell')) || (posts && has(locationId, 'receipt')) || has(locationId, 'transferReceive') || has(locationId, 'productsAdd'))
-  if (!allowed) throw forbidden('Немає прав змінювати залишок у цій точці')
-}
-
 /* ---------- запис ---------- */
 
 function mergeProduct(access, old, data) {
@@ -291,12 +275,28 @@ const DOC_FROM = {
   cancelled: ['ordered', 'draft'],
 }
 
+/** «Початковий залишок» нового товару — проведений прихід лише з правилом «Додавати товари» (без «Прихід» і «Проводити»). */
+export const isOpening = (access, data) =>
+  !access.owner && data.type === 'receipt' && data.status === 'posted' && data.supplier === 'Початковий залишок' && !(access.has(data.storeId, 'receipt') && access.has(data.storeId, 'stockPost'))
+
+/** Надіслане переміщення: товар і кількість — як надіслали; отримувач каже лише, скільки прийшло (не більше — без правила на прихід). */
+function receivedLines(access, old, data) {
+  const free = access.has(old.toId, 'receipt') && access.has(old.toId, 'stockPost')
+  const answer = new Map((data.lines ?? []).map((l) => [l?.productId, l?.received]))
+  return (old.lines ?? []).map((l) => {
+    const value = Number(answer.get(l.productId))
+    if (answer.get(l.productId) == null || !Number.isFinite(value)) return l
+    const got = Math.max(0, Math.round(value * 1000) / 1000)
+    return { ...l, received: free ? got : Math.min(got, Number(l.quantity) || 0) }
+  })
+}
+
 function mergeStockDoc(access, old, data) {
   const allowed = (list) => Boolean(list) && list.every(([id, rule]) => id && access.has(id, rule))
   const no = () => forbidden('Немає прав на цей документ')
   if (!old) {
     // початковий залишок нового товару — проведений прихід із правом «Додавати товари»
-    const opening = data.type === 'receipt' && data.status === 'posted' && data.supplier === 'Початковий залишок' && access.has(data.storeId, 'productsAdd')
+    const opening = data.type === 'receipt' && data.status === 'posted' && data.supplier === 'Початковий залишок' && access.has(data.storeId, 'productsAdd') // і товар — новий (server/sync.js)
     if (!opening && !allowed(docStepRule(data))) throw no()
     if (data.type === 'transfer' && data.status === 'received' && !access.has(data.fromId, 'transferSend')) throw no()
     return data
@@ -308,6 +308,7 @@ function mergeStockDoc(access, old, data) {
   const next = { ...data, id: old.id, networkId: old.networkId }
   if (settled) for (const key of ['storeId', 'fromId', 'toId', 'fromName', 'toName']) if (key in old) next[key] = old[key]
   if (old.number) Object.assign(next, { number: old.number, seq: old.seq })
+  if (old.type === 'transfer' && old.status === 'sent') next.lines = receivedLines(access, old, data)
   data = next
   if (old.status === data.status) {
     if (!allowed(docEditRule(old))) {
@@ -329,20 +330,20 @@ function mergeStockDoc(access, old, data) {
 
 function mergeCustomer(access, old, data) {
   const { any } = access
-  const money = any('sell', 'refund')
+  // бонуси змінює лише сервер — за чеками (server/cash.js)
   if (!old) {
     if (!any('customersCreate', 'customersEdit')) throw forbidden('Немає правила «Створювати нових покупців»')
-    // знижку покупцю задає лише той, хто змінює покупців; бонуси — лише продаж
-    const next = { ...data }
+    // знижку покупцю задає лише той, хто змінює покупців
+    const next = { ...data, bonus: 0 }
     if (!any('customersEdit')) delete next.discount
-    if (!money) next.bonus = 0
     return next
   }
-  if (!any('customersEdit') && !money) throw forbidden('Немає правила «Змінювати й видаляти покупців»')
-  const next = any('customersEdit') ? { ...data, id: old.id, networkId: old.networkId } : { ...old }
-  if (money) next.bonus = round2(data.bonus)
-  else next.bonus = old.bonus ?? 0
-  return next
+  if (!any('customersEdit')) {
+    // стара програма після чека надсилає лише нові бонуси — їх уже порахував сервер
+    if (any('sell', 'refund')) return old
+    throw forbidden('Немає правила «Змінювати й видаляти покупців»')
+  }
+  return { ...data, id: old.id, networkId: old.networkId, bonus: old.bonus ?? 0 }
 }
 
 function mergeSupplier(access, old, data) {
@@ -506,6 +507,8 @@ export function guardPut(access, collection, old, data) {
   if ((collection === 'shifts' || collection === 'shiftsHistory') && (old?.runtime === 'server' || data.runtime === 'server')) {
     throw forbidden('Зміни й чеки каси змінює лише сервер')
   }
+  // бонуси покупця рахує лише сервер (server/cash.js) — і застарілий запис власника їх не стирає
+  if (collection === 'customers' && old && access.owner) data = { ...data, bonus: old.bonus ?? 0 }
   if (access.owner) return withoutPartial(restoreHidden(collection, old, data))
   if (old && old.networkId !== undefined && data.networkId !== old.networkId) throw forbidden()
   switch (collection) {
@@ -524,8 +527,8 @@ export function guardPut(access, collection, old, data) {
       return withoutPartial(mergeSupplier(access, old, data))
     case 'shifts':
     case 'shiftsHistory':
-      // старі зміни, відкриті на пристрої (до каси на сервері)
-      if (data.partial || !access.has(data.storeId, 'sell') || (old && old.storeId !== data.storeId)) throw forbidden('Немає прав на касу цього магазину')
+      // старі зміни, відкриті на пристрої (до каси на сервері): нових пристрій не створює
+      if ((!old && collection === 'shifts') || data.partial || !access.has(data.storeId, 'sell') || (old && old.storeId !== data.storeId)) throw forbidden('Немає прав на касу цього магазину')
       return data
     case 'reports':
       if (!seesReport(access, data) || (old && !seesReport(access, old))) throw forbidden()
