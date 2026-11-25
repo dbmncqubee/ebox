@@ -51,7 +51,7 @@ export function PointsPage() {
 
   return (
     <StoreLayout>
-      <SettingsHeader network={network} title="Магазини й склади" />
+      <SettingsHeader network={network} title="Магазини й склади" text="Натисніть магазин чи склад, щоб змінити адресу, каси чи комп’ютери." />
       <div className="flex flex-wrap items-center gap-3">
         <SearchField value={query} onChange={setQuery} placeholder="Назва або адреса" label="Пошук магазинів і складів" className="flex min-w-64 flex-1 items-center gap-2" />
         {creatable.length > 0 && (

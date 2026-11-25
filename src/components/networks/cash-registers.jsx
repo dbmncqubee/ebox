@@ -222,7 +222,7 @@ export function StoreCashCard({ network, store, canManage, terminals = false }) 
       </div>
 
       {canManage ? (
-        <FormField id={fieldId} label="Господарська одиниця ДПС">
+        <FormField id={fieldId} label="Цей магазин у кабінеті податкової">
           {(fieldProps) => (
             <Select value={unit?.id ?? NO_UNIT} onValueChange={onBind} disabled={busy}>
               <SelectTrigger {...fieldProps} className="w-full">
@@ -370,12 +370,13 @@ export function NetworkCashTab({ network }) {
         )}
       </div>
 
-      <AutoCloseSection network={network} />
-
       {prro && (
         <>
           <section className="flex flex-col gap-2">
-            <h3 className="text-sm font-medium">Магазини</h3>
+            <div className="flex flex-col gap-1">
+              <h3 className="text-sm font-medium">Магазини</h3>
+              <p className="text-sm text-muted-foreground">Тестова каса — щоб навчитися: її чеки не йдуть у податкову. Увімкніть перемикач — каса стане бойовою.</p>
+            </div>
             {network.stores.length === 0 ? (
               <p className="text-sm text-muted-foreground">Магазинів поки немає</p>
             ) : (
@@ -398,6 +399,8 @@ export function NetworkCashTab({ network }) {
           )}
         </>
       )}
+
+      <AutoCloseSection network={network} />
     </div>
   )
 }
@@ -441,8 +444,9 @@ function AutoCloseSection({ network }) {
   return (
     <Block aria-label="Автозакриття зміни">
       <div className="flex items-center justify-between gap-2">
-        <Label htmlFor={switchId} className="cursor-pointer">
-          Автозакриття зміни
+        <Label htmlFor={switchId} className="flex cursor-pointer flex-col items-start gap-1">
+          Закривати зміну автоматично
+          <span className="text-xs font-normal text-muted-foreground">Якщо касир забув, програма сама закриє зміну в цей час — на всіх касах.</span>
         </Label>
         <Switch
           id={switchId}

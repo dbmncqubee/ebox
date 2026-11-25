@@ -201,12 +201,13 @@ function PolicySection({ network }) {
         </Alert>
       )}
       <ListBox aria-busy={busy || undefined}>
-        <SwitchRow id={`${id}-on`} label="Знижки на касі" checked={policy.enabled} disabled={busy} onChange={(enabled) => save({ enabled })} />
+        <SwitchRow id={`${id}-on`} label="Знижки на касі" description="Продавець може зменшити ціну в чеку. Кому можна — у «Працівниках»." checked={policy.enabled} disabled={busy} onChange={(enabled) => save({ enabled })} />
         {policy.enabled && (
           <>
             <SwitchRow
               id={`${id}-max`}
               label="Максимальна знижка"
+              description="Більшої програма не дозволить."
               checked={policy.maxPercent != null}
               disabled={busy}
               onChange={(on) => {
@@ -243,6 +244,7 @@ function PolicySection({ network }) {
             <SwitchRow
               id={`${id}-cost`}
               label="Не нижче ціни закупівлі"
+              description="Щоб не продати собі в збиток."
               checked={policy.notBelowCost}
               disabled={busy}
               onChange={(notBelowCost) => save({ notBelowCost })}

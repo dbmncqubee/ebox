@@ -15,12 +15,12 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/form-field'
-import { NetworkSelectField } from '@/components/networks/network-select'
 import {
   addLocation,
   defaultNetworkName,
   needsNetworkName,
   NetworkError,
+  soloOf,
   updateLocation,
 } from '@/lib/networks'
 import { storeSchema, warehouseSchema } from '@/lib/network-schema'
@@ -226,44 +226,47 @@ export function CreateLocationDialog({ config, network, linkTo, open, onOpenChan
 }
 
 /** «Загальні»: назва та адреса → «Мережа» (лише власник) → кнопки, через 16px (gap-4). */
-export function LocationGeneralTab({ config, network, item, onClose, readOnly = false }) {
+export function LocationGeneralTab({ config, network, item, readOnly = false }) {
   const formId = `${config.kind}-settings-${item.id}`
   const {
     register,
     handleSubmit,
     setError,
-    formState: { errors, isSubmitting, isDirty },
-  } = useLocationForm(config.schema, { name: item.name, address: item.address ?? '' })
+    formState: { errors, dirtyFields },
+  } = useForm({
+    resolver: zodResolver(config.schema),
+    // змінили на іншому пристрої — поля оновляться, крім тих, де саме пишуть
+    values: { name: item.name, address: item.address ?? '' },
+    resetOptions: { keepDirtyValues: true },
+    mode: 'onTouched',
+    shouldFocusError: false,
+  })
 
-  const onSubmit = async (values) => {
+  const save = handleSubmit(async (values) => {
+    if (values.name === item.name && values.address === (item.address ?? '')) return
     try {
       await updateLocation(network.id, config.kind, item.id, values)
-      onClose()
     } catch (error) {
       handleSaveError(error, setError)
     }
-  }
+  })
 
   return (
-    <div className="flex flex-col gap-2">
-      <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-2">
-        <fieldset disabled={readOnly} className="contents">
-          <LocationFields formId={formId} config={config} register={register} errors={errors} />
-        </fieldset>
-      </form>
-
-      {/* у мережі кілька точок: власник може винести цю в нову мережу */}
-      {network.access?.isOwner && <NetworkSelectField network={network} kind={config.kind} item={item} />}
-
-      {!readOnly && (
-        <DialogButtons
-          formId={formId}
-          isSubmitting={isSubmitting}
-          disabled={!isDirty}
-          label="Зберегти"
-          busyLabel="Зберігаємо…"
-        />
-      )}
-    </div>
+    <form
+      id={formId}
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault()
+        e.target.contains(document.activeElement) && document.activeElement.blur()
+      }}
+      // вийшли з поля (або Enter) — збережено; кнопки немає
+      onBlur={() => (dirtyFields.name || dirtyFields.address) && save()}
+    >
+      <fieldset disabled={readOnly} className="contents">
+        <LocationFields formId={formId} config={config} register={register} errors={errors} />
+      </fieldset>
+      {/* без кнопки Enter усе одно надсилає форму з двома полями */}
+      <button type="submit" className="hidden" tabIndex={-1} aria-hidden="true" />
+    </form>
   )
 }

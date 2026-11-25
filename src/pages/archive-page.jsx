@@ -44,7 +44,7 @@ export function ArchivePage() {
 
   return (
     <Page className="max-w-none">
-      {network ? <SettingsHeader network={network} title="Архів" /> : <PageHeader title="Архів" />}
+      {network ? <SettingsHeader network={network} title="Архів" text="Закриті магазини й склади: можна відновити з усіма залишками й чеками." /> : <PageHeader title="Архів" />}
       {archive.length === 0 ? (
         <EmptyState icon={Archive} title="Архів порожній" />
       ) : (

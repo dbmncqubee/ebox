@@ -57,7 +57,7 @@ export function NetworkRoundingTab({ network }) {
         </Alert>
       )}
       <ListBox aria-busy={busy || undefined}>
-        <SwitchRow id={`${id}-cash`} label="Заокруглювати готівку до 10 коп." checked={rounding.cash} disabled={busy} onChange={(cash) => save({ cash })} />
+        <SwitchRow id={`${id}-cash`} label="Заокруглювати готівку до 10 коп." description="Монет 1, 2 і 5 копійок уже немає в обігу." checked={rounding.cash} disabled={busy} onChange={(cash) => save({ cash })} />
 
         <div className="flex flex-col gap-2 px-5 py-3">
           <div className="flex min-h-10 flex-wrap items-center justify-between gap-2">

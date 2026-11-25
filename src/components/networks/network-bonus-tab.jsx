@@ -1,9 +1,7 @@
 import { useId, useState } from 'react'
-import { AlertCircle, Loader2 } from 'lucide-react'
+import { AlertCircle } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
-import { DialogFooter } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
@@ -23,7 +21,7 @@ const toNumber = (text) => Number(String(text).trim().replace(/\s/g, '').replace
  *     «Відсоток» (%) або «Бонусів за чек» (₴) — з sm у ряд;
  *   «Мінімальна сума чека» → перемикач навпроти; увімкнено — поле (₴) під назвою;
  *   «Максимум бонусів за чек» (лише для відсотка) → перемикач; увімкнено — поле (₴).
- * Знизу «Зберегти» праворуч (активна, коли є зміни).
+ * Кнопки «Зберегти» немає: перемикач і вид — одразу, число — коли вийшли з поля (Enter).
  */
 export function NetworkBonusTab({ network }) {
   const id = useId()
@@ -40,18 +38,20 @@ export function NetworkBonusTab({ network }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = (patch) => {
-    setForm((current) => ({ ...current, ...patch }))
+    const next = { ...form, ...patch }
+    setForm(next)
     setErrors((current) => {
       const next = { ...current }
       for (const key of Object.keys(patch)) delete next[key]
       return next
     })
+    return next
   }
 
-  const dirty = JSON.stringify(form) !== JSON.stringify(initial())
   const isPercent = form.type === 'percent'
 
-  const validate = () => {
+  const validate = (form) => {
+    const isPercent = form.type === 'percent'
     const next = {}
     const check = (key, limits, message) => {
       const n = toNumber(form[key])
@@ -67,9 +67,10 @@ export function NetworkBonusTab({ network }) {
     return Object.keys(next).length === 0
   }
 
-  const save = async (event) => {
-    event.preventDefault()
-    if (!validate()) return
+  // перемикач чи вид — одразу; число — коли вийшли з поля
+  const save = async (form) => {
+    if (!validate(form) || JSON.stringify(form) === JSON.stringify(initial())) return
+    const isPercent = form.type === 'percent'
     setBusy(true)
     setError('')
     try {
@@ -97,7 +98,7 @@ export function NetworkBonusTab({ network }) {
   }
 
   return (
-    <form id={`${id}-form`} noValidate onSubmit={save} className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2">
       {error && (
         <Alert variant="destructive">
           <AlertCircle aria-hidden="true" />
@@ -110,7 +111,8 @@ export function NetworkBonusTab({ network }) {
           id={`${id}-enabled`}
           label="Бонусна програма"
           checked={form.enabled}
-          onChange={(enabled) => set({ enabled })}
+          disabled={busy}
+          onChange={(enabled) => save(set({ enabled }))}
         />
 
         {form.enabled && (
@@ -122,7 +124,7 @@ export function NetworkBonusTab({ network }) {
                 showLabel
                 options={BONUS_TYPES}
                 value={form.type}
-                onChange={(type) => set({ type })}
+                onChange={(type) => save(set({ type }))}
                 className="flex-1"
               />
               {isPercent ? (
@@ -133,6 +135,7 @@ export function NetworkBonusTab({ network }) {
                   value={form.percent}
                   error={errors.percent}
                   onChange={(percent) => set({ percent })}
+                  onDone={() => save(form)}
                 />
               ) : (
                 <AmountField
@@ -142,6 +145,7 @@ export function NetworkBonusTab({ network }) {
                   value={form.amount}
                   error={errors.amount}
                   onChange={(amount) => set({ amount })}
+                  onDone={() => save(form)}
                 />
               )}
             </div>
@@ -150,7 +154,9 @@ export function NetworkBonusTab({ network }) {
               id={`${id}-min`}
               label="Мінімальна сума чека"
               checked={form.minEnabled}
-              onChange={(minEnabled) => set({ minEnabled })}
+              description="За менший чек бонусів не буде."
+              disabled={busy}
+              onChange={(minEnabled) => save(set({ minEnabled }))}
             >
               {form.minEnabled && (
                 <AmountField
@@ -160,6 +166,7 @@ export function NetworkBonusTab({ network }) {
                   value={form.minReceipt}
                   error={errors.minReceipt}
                   onChange={(minReceipt) => set({ minReceipt })}
+                  onDone={() => save(form)}
                 />
               )}
             </SwitchRow>
@@ -169,7 +176,9 @@ export function NetworkBonusTab({ network }) {
                 id={`${id}-max`}
                 label="Максимум бонусів за чек"
                 checked={form.maxEnabled}
-                onChange={(maxEnabled) => set({ maxEnabled })}
+                description="Більше за один чек не нарахуємо."
+                disabled={busy}
+                onChange={(maxEnabled) => save(set({ maxEnabled }))}
               >
                 {form.maxEnabled && (
                   <AmountField
@@ -179,6 +188,7 @@ export function NetworkBonusTab({ network }) {
                     value={form.maxBonus}
                     error={errors.maxBonus}
                     onChange={(maxBonus) => set({ maxBonus })}
+                    onDone={() => save(form)}
                   />
                 )}
               </SwitchRow>
@@ -187,20 +197,13 @@ export function NetworkBonusTab({ network }) {
         )}
       </ListBox>
 
-      {/* нижня панель вікна (поза формою) — кнопка пов’язана з формою через form */}
-      <DialogFooter>
-        <Button type="submit" form={`${id}-form`} disabled={busy || !dirty}>
-          {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-          {busy ? 'Зберігаємо…' : 'Зберегти'}
-        </Button>
-      </DialogFooter>
-    </form>
+    </div>
   )
 }
 
 
 /** Поле суми: підпис → поле 40px з одиницею праворуч (блок 84px) → помилка, 8px; з sm 224px. */
-function AmountField({ id, label, unit, value, error, onChange }) {
+function AmountField({ id, label, unit, value, error, onChange, onDone }) {
   return (
     <div className="flex min-w-0 flex-col gap-2 sm:w-56">
       <Label htmlFor={id} className={cn(error && 'text-destructive')}>
@@ -215,6 +218,8 @@ function AmountField({ id, label, unit, value, error, onChange }) {
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
           onChange={(event) => onChange(event.target.value)}
+          onBlur={onDone}
+          onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
         />
         <AddonText>{unit}</AddonText>
       </AddonField>

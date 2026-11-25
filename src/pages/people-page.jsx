@@ -153,7 +153,7 @@ export function PeoplePage() {
         </SidePanel>
       }
     >
-      <SettingsHeader network={network} title="Працівники" />
+      <SettingsHeader network={network} title="Працівники" text="Натисніть людину, щоб побачити її меню й змінити, що їй можна." />
       <div className="flex flex-wrap items-center gap-3">
         <SearchField value={query} onChange={setQuery} placeholder="Ім’я, пошта, магазин або розділ" label="Пошук працівників" className="flex min-w-64 flex-1 items-center gap-2" />
         {isOwner && <AddStaffButton network={network} onChanged={staff.reload} />}

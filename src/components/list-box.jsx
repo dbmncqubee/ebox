@@ -1,4 +1,3 @@
-import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 
@@ -94,22 +93,21 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
 }
 
 /**
- * Рядок «назва → перемикач» (налаштування): рядок 40px, натискається назва; description — сірий опис під назвою;
+ * Рядок «назва → перемикач» (налаштування): натискається весь рядок (наведення підсвічує його — видно, який перемикач чий навіть на
+ * широкому екрані); description — сірий опис під назвою;
  * children — що відкривається під рядком, коли увімкнено (поле, сегменти) — через 8px.
  */
 export function SwitchRow({ id, label, description, checked, onChange, disabled, icon, iconTone, children }) {
   return (
     <div className="flex flex-col gap-3 px-3 py-3">
-      <div className="flex items-center gap-3">
+      <label htmlFor={id} className={cn('-mx-2 -my-1 flex min-h-11 items-center gap-3 rounded-md px-2 py-1 transition-colors', disabled ? 'cursor-default' : 'cursor-pointer hover:bg-gs-a100')}>
         {icon && <IconBox icon={icon} tone={iconTone} />}
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <Label htmlFor={id} className="cursor-pointer leading-snug">
-            {label}
-          </Label>
+          <span className="text-sm leading-snug font-medium">{label}</span>
           {description && <span className="text-xs text-muted-foreground">{description}</span>}
         </span>
         <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
-      </div>
+      </label>
       {children}
     </div>
   )

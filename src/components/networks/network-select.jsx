@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Building2, Loader2, Plus, Store, Warehouse } from 'lucide-react'
+import { Building2, Loader2, Store, Warehouse } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -12,45 +12,23 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FormField } from '@/components/form-field'
 import { Segmented } from '@/components/segmented'
-import { createNetwork, createNetworkFor, locationTotal, NetworkError } from '@/lib/networks'
+import { createNetwork, createNetworkFor, NetworkError } from '@/lib/networks'
 import { locationPath } from '@/lib/routes'
 
-const CREATE = '__create'
-
 /**
- * Поле «Мережа» у «Загальних» точки (лише власник, у мережі кілька точок): її мережа і, після лінії, «Винести в нову мережу» —
- * тоді одразу сторінка точки в новій мережі.
+ * «Винести в нову мережу» на сторінці точки (лише власник, у мережі кілька точок): точка стає окремим бізнесом — одразу її сторінка там.
  */
-export function NetworkSelectField({ network, kind, item }) {
+export function MoveToNewNetwork({ network, kind, item }) {
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
-  if (locationTotal(network) < 2) return null
   return (
-    <>
-      <FormField id={`network-of-${item.id}`} label="Мережа">
-        {(fieldProps) => (
-          <Select value={network.id} onValueChange={(next) => next === CREATE && setCreating(true)}>
-            <SelectTrigger {...fieldProps} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={network.id}>
-                <Building2 aria-hidden="true" />
-                {network.name}
-              </SelectItem>
-              <SelectSeparator />
-              <SelectItem value={CREATE}>
-                <Plus aria-hidden="true" />
-                Винести в нову мережу
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        )}
-      </FormField>
-
+    <div className="flex">
+      <Button type="button" variant="secondary" className="max-sm:w-full" aria-haspopup="dialog" onClick={() => setCreating(true)}>
+        <Building2 aria-hidden="true" />
+        Винести в нову мережу
+      </Button>
       <CreateNetworkDialog
         network={network}
         kind={kind}
@@ -61,7 +39,7 @@ export function NetworkSelectField({ network, kind, item }) {
           if (moved) navigate(locationPath(created.id, kind, item.id))
         }}
       />
-    </>
+    </div>
   )
 }
 

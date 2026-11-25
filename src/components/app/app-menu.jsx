@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { matchPath, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Archive, ArrowLeft, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, MapPinOff, Package, Plus, Search, Settings, SlidersHorizontal, Store, Warehouse, Wifi } from 'lucide-react'
+import { Archive, ArrowLeft, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, LayoutGrid, Lock, MapPinOff, Package, Plus, Search, Settings, SlidersHorizontal, Store, Warehouse, Wifi } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { SyncButton } from '@/components/app/sync-button'
@@ -184,7 +184,7 @@ function useMenuSearch(query) {
     })
   return [
     { title: 'Розділи', items: sections.filter((s) => hit(s.label, s.sub)).slice(0, 12) },
-    { title: 'Налаштування мережі', items: settings.filter((s) => hit(s.label, s.hint, s.sub, 'налаштування мережі')).slice(0, 12) },
+    { title: 'Налаштування мережі', items: settings.filter((s) => hit(s.label, s.hint, s.words, s.sub, 'налаштування мережі')).slice(0, 12) },
     { title: 'Точки', items: points.filter((p) => hit(p.label, p.sub)) },
     { title: 'Товари', items: productHits },
   ].filter((g) => g.items.length)
@@ -487,9 +487,10 @@ let beforeSettings = null
  * групами (lib/settings-menu).
  */
 function SettingsNav({ network, pathname, badge }) {
-  return settingsMenuOf(network).map((group) => (
-    <div key={group.title} role="group" aria-label={group.title} className="flex flex-col gap-1">
-      <div className={GROUP_TITLE}>{group.title}</div>
+  const home = { key: 'home', to: settingsPath(network.id), label: 'Усі налаштування', icon: LayoutGrid, match: (p) => p === settingsPath(network.id) }
+  return [{ key: 'home', items: [home] }, ...settingsMenuOf(network)].map((group) => (
+    <div key={group.title ?? group.key} role="group" aria-label={group.title} className="flex flex-col gap-1">
+      {group.title && <div className={GROUP_TITLE}>{group.title}</div>}
       {group.items.map((item) => (
         <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} />
       ))}

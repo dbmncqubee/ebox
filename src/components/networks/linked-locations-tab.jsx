@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import { Loader2, Plus, Store, Warehouse } from 'lucide-react'
+import { Plus, Store, Warehouse } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { DialogFooter } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { CreateLocationDialog, STORE, WAREHOUSE } from '@/components/networks/location-dialogs'
 import { can, canCreateIn, linkedLocations, setLinkedLocations } from '@/lib/networks'
@@ -12,7 +11,7 @@ import { IconBox, ListBox } from '@/components/list-box'
 /**
  * Вкладка «Склади» магазину / «Магазини» складу: які склади постачають цей магазин
  * (і навпаки — це один і той самий зв’язок, видно з обох боків; багато до багатьох).
- * Рамка з рядками через лінію: іконка 40px → назва й адреса → перемикач навпроти; знизу «Зберегти».
+ * Рамка з рядками через лінію: іконка 40px → назва й адреса → перемикач навпроти; зберігається одразу.
  * «Створити склад / магазин» — новий одразу пов’язаний з цим; друга точка робить мережу
  * «Кілька точок».
  * Без права «Редагування» точки — лише перегляд (перемикачі недоступні).
@@ -21,20 +20,19 @@ export function LinkedLocationsTab({ network, kind, item }) {
   const otherKind = kind === 'stores' ? 'warehouses' : 'stores'
   const others = network[otherKind]
   const initial = linkedLocations(network, kind, item.id).map((l) => l.id)
-  const [chosen, setChosen] = useState(() => new Set(initial))
+  const chosen = new Set(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
   const canEdit = can(network, item.id, 'editLocation')
   const canCreate = canEdit && canCreateIn(network, otherKind)
-  const dirty = initial.length !== chosen.size || initial.some((id) => !chosen.has(id))
   const Icon = otherKind === 'stores' ? Store : Warehouse
 
-  const save = async () => {
+  const toggle = async (otherId, on) => {
     setBusy(true)
     setError('')
     try {
-      await setLinkedLocations(network.id, kind, item.id, [...chosen])
+      await setLinkedLocations(network.id, kind, item.id, on ? [...initial, otherId] : initial.filter((x) => x !== otherId))
     } catch (err) {
       setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
     } finally {
@@ -63,14 +61,7 @@ export function LinkedLocationsTab({ network, kind, item }) {
                   id={id}
                   checked={chosen.has(other.id)}
                   disabled={!canEdit || busy}
-                  onCheckedChange={(on) =>
-                    setChosen((current) => {
-                      const next = new Set(current)
-                      if (on) next.add(other.id)
-                      else next.delete(other.id)
-                      return next
-                    })
-                  }
+                  onCheckedChange={(on) => toggle(other.id, on)}
                 />
               </li>
             )
@@ -88,15 +79,6 @@ export function LinkedLocationsTab({ network, kind, item }) {
           {otherKind === 'warehouses' ? 'Створити склад' : 'Створити магазин'}
         </Button>
       )}
-      {canEdit && others.length > 0 && (
-        <DialogFooter>
-          <Button type="button" disabled={busy || !dirty} onClick={save}>
-            {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-            {busy ? 'Зберігаємо…' : 'Зберегти'}
-          </Button>
-        </DialogFooter>
-      )}
-
       {canCreate && (
         <CreateLocationDialog
           config={otherKind === 'warehouses' ? WAREHOUSE : STORE}
@@ -104,8 +86,6 @@ export function LinkedLocationsTab({ network, kind, item }) {
           linkTo={item.id}
           open={creating}
           onOpenChange={setCreating}
-          // новий зв’язок уже збережено — показуємо його ввімкненим
-          onCreated={(location) => setChosen((current) => new Set([...current, location.id]))}
         />
       )}
     </div>

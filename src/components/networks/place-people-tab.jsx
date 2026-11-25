@@ -5,16 +5,13 @@ import { useNavigate } from 'react-router-dom'
 import { ListBox } from '@/components/list-box'
 import { Button } from '@/components/ui/button'
 import { UserAvatar } from '@/components/user-avatar'
-import { canNetwork, getNetworkPeople, normalizePermissions } from '@/lib/networks'
-import { plural } from '@/lib/plural'
+import { canNetwork, getNetworkPeople, isTrusted, normalizePermissions } from '@/lib/networks'
 import { peoplePath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
 
-const RULE_FORMS = ['правило', 'правила', 'правил']
-
 /**
  * Вкладка «Працівники» у вікні магазину / складу мережі: власник і учасники, що мають хоч одне правило в ЦІЙ
- * точці (скільки правил — сірим праворуч). Лише перегляд: права змінюються на сторінці «Працівники» — кнопка
+ * точці (хто він — сірим праворуч). Лише перегляд: права змінюються на сторінці «Працівники» — кнопка
  * відкриває її (з правилом «Працівники»).
  */
 export function PlacePeopleTab({ network, item, onClose }) {
@@ -34,14 +31,14 @@ export function PlacePeopleTab({ network, item, onClose }) {
   return (
     <div className="flex flex-col gap-2">
       <ListBox as="ul" aria-label="Хто працює в цій точці">
-        {people.map(({ person, owner, count }) => (
+        {people.map(({ person, owner }) => (
           <li key={person.id} className="flex min-h-14 items-center gap-2 px-5 py-3">
             <UserAvatar user={person} />
             <span className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="truncate text-sm font-medium">{formatShortName(person)}</span>
               <span className="truncate text-xs text-muted-foreground">{person.email}</span>
             </span>
-            <span className="shrink-0 text-xs text-muted-foreground">{owner ? 'Власник' : plural(count, RULE_FORMS)}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{owner ? 'Власник' : isTrusted(network, person.id) ? 'Довірений' : 'Працівник'}</span>
           </li>
         ))}
       </ListBox>

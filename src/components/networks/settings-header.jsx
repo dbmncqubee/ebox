@@ -7,13 +7,13 @@ import { settingsPath } from '@/lib/routes'
 import { settingsMenuOf } from '@/lib/settings-menu'
 
 /**
- * Верх сторінки налаштувань: назва 24/600. Над нею «‹ …»: parent ({ to, label }) — на рівень вище (магазин → «Магазини й склади»);
- * без parent — «‹ Налаштування мережі» на телефоні й планшеті (на ПК список завжди ліворуч). actions — кнопки праворуч.
+ * Верх сторінки налаштувань: назва 24/600 → одне речення, для чого сторінка (text). Над назвою «‹ …»: parent ({ to, label }) — на
+ * рівень вище (магазин → «Магазини й склади»); без parent — «‹ Усі налаштування» на телефоні й планшеті (на ПК список завжди ліворуч).
  */
-export function SettingsHeader({ network, title, parent = null, actions = null }) {
+export function SettingsHeader({ network, title, text = '', parent = null }) {
   const roomy = useMediaQuery('(min-width: 1280px)')
   const many = settingsMenuOf(network).flatMap((g) => g.items).length > 1
-  const back = parent ?? (!roomy && many ? { to: settingsPath(network.id), label: 'Налаштування мережі' } : null)
+  const back = parent ?? (!roomy && many ? { to: settingsPath(network.id), label: 'Усі налаштування' } : null)
   return (
     <header className="flex flex-col gap-1">
       {back && (
@@ -24,10 +24,10 @@ export function SettingsHeader({ network, title, parent = null, actions = null }
           </Link>
         </Button>
       )}
-      <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
-        <h1 className="min-w-0 truncate text-2xl leading-tight font-semibold tracking-tight">{title}</h1>
-        {actions}
-      </div>
+      <h1 className="flex min-h-9 min-w-0 items-center text-2xl leading-tight font-semibold tracking-tight">
+        <span className="truncate">{title}</span>
+      </h1>
+      {text && <p className="text-sm text-muted-foreground">{text}</p>}
     </header>
   )
 }

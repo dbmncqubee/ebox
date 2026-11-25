@@ -34,12 +34,12 @@ export function StaffHoursSection({ network }) {
   }
   return (
     <div className="flex flex-col gap-2">
-      <label className="flex min-h-10 items-center gap-2">
+      <label className="-mx-2 flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-gs-a100">
         <Clock className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="text-sm font-medium">Робочий час працівників</span>
+          <span className="text-sm font-medium">Обмежити робочий час</span>
           <span className="text-xs text-muted-foreground">
-            {days ? hoursSummary(days) : 'Без обмежень'} · свій графік працівнику — у його налаштуваннях
+            {days ? hoursSummary(days) : 'Зараз працівники можуть працювати будь-коли'} · свій графік людині — «Працівники», «Що бачить і може»
           </span>
         </span>
         <Switch
