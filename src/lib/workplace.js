@@ -97,7 +97,7 @@ export async function requestAccess(networkId, storeId, reason) {
   await refreshWorkplace(networkId)
 }
 
-/** Хто сьогодні де працює (сторінка «Точки») → [{ userId, name, storeId, startedAt, device, inside }]. */
+/** Хто сьогодні де працює («Магазини й склади») → [{ userId, name, storeId, startedAt, device, inside }]. */
 export const fetchWorkingNow = (networkId) => call(`/api/workplace/now?networkId=${encodeURIComponent(networkId)}`).then((r) => r.people)
 
 /* ---------- прив’язані комп’ютери ---------- */

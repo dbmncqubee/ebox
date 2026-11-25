@@ -2,12 +2,13 @@
 /** Головна: мережі, магазини й склади (відкривається при запуску). */
 export const networksPath = () => '/'
 /** Архів магазинів і складів. */
-export const archivePath = () => '/archive'
+/** «Архів»: у налаштуваннях мережі; без мережі («Усі мережі») — спільний. */
+export const archivePath = (networkId) => (networkId ? `/networks/${networkId}/settings/archive` : '/archive')
 export const networkPath = (networkId) => `/networks/${networkId}`
 /** «Звіти» — на головній: усі бізнеси людини, декларація ФОП, історія звітів. */
 export const reportsPagePath = () => '/reports'
 /** «Журнал» — хто, коли й що зробив (server/journal.js). */
-export const journalPath = () => '/journal'
+export const journalPath = (networkId) => (networkId ? `/networks/${networkId}/settings/journal` : '/journal')
 /** «Покупці» мережі чи окремого магазину (база покупців — своя в кожного бізнесу). */
 export const customersPath = (networkId) => `/networks/${networkId}/customers`
 /** «Замовлення» з інтернет-магазину мережі (API, етап 3). */
@@ -24,13 +25,13 @@ export const networkReceiptsPath = (networkId, at) => `/networks/${networkId}/re
 /** «Облік» мережі: усі точки або одна (at = 'stores:<id>' | 'warehouses:<id>'). */
 export const networkStockPath = (networkId, at) => `/networks/${networkId}/stock${atQuery(at)}`
 /** «Працівники» мережі чи окремої точки: хто де працює, що бачить і може (who — відкрита людина). */
-export const peoplePath = (networkId, who) => `/networks/${networkId}/people${who ? `?who=${encodeURIComponent(who)}` : ''}`
+export const peoplePath = (networkId, who) => `/networks/${networkId}/settings/people${who ? `?who=${encodeURIComponent(who)}` : ''}`
 /** Налаштування мережі: розділ (немає — список; ПК — перший). */
 export const settingsPath = (networkId, section) => `/networks/${networkId}/settings${section ? `/${section}` : ''}`
 /** Налаштування магазину ('stores') / складу ('warehouses') мережі. */
 export const pointSettingsPath = (networkId, kind, itemId) => `/networks/${networkId}/settings/${kind}/${itemId}`
-/** «Точки» мережі: магазини й склади, хто де працює, прив’язані комп’ютери (at — відкрита точка). */
-export const pointsPath = (networkId, at) => `/networks/${networkId}/points${atQuery(at)}`
+/** «Магазини й склади» мережі: хто де працює, прив’язані комп’ютери (at — відкрита точка). */
+export const pointsPath = (networkId) => `/networks/${networkId}/settings/points`
 export const storePath = (networkId, storeId) => `/networks/${networkId}/stores/${storeId}`
 export const warehousePath = (networkId, warehouseId) =>
   `/networks/${networkId}/warehouses/${warehouseId}`

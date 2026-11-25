@@ -1,18 +1,17 @@
 /**
  * Меню бізнесу (рішення власника 2026-11-25): розділи — у мережі, а не в кожній її точці. «Каса» — у робочому місці людини
- * (lib/workplace), «Чеки», «Товари» й «Облік» — уся мережа з вибором точки, «Точки» — магазини й склади та хто де працює.
- * Окремий магазин чи склад (мережа з однієї точки) — те саме меню без «Точок» і без вибору точки.
+ * (lib/workplace), «Чеки», «Товари» й «Облік» — уся мережа з вибором точки.
+ * Окремий магазин чи склад (мережа з однієї точки) — те саме меню без вибору точки.
  */
-import { ClipboardList, Contact, History, MapPin, Package, Receipt, ShoppingCart, Truck, Users, Wallet } from 'lucide-react'
+import { ClipboardList, Package, Receipt, ShoppingCart, Truck, Users, Wallet } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
 
 import { canSeeCustomers } from '@/lib/customers'
 import { canFinance } from '@/lib/finance'
-import { canSeeJournal } from '@/lib/journal'
 import { canAny, canCreateIn, canEditLocationIn, canNetwork, soloOf } from '@/lib/networks'
 import {
-  customersPath, financePath, journalPath, locationProductsPath, locationStockPath, networkProductsPath, networkReceiptsPath, networkSalePath, networkStockPath,
-  peoplePath, pointsPath, receiptsPath, salePath, suppliersPath,
+  customersPath, financePath, locationProductsPath, locationStockPath, networkProductsPath, networkReceiptsPath, networkSalePath, networkStockPath,
+  receiptsPath, salePath, suppliersPath,
 } from '@/lib/routes'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
 import { canSuppliers } from '@/lib/suppliers'
@@ -27,7 +26,7 @@ export const placesWith = (network, rules, kinds = KINDS) =>
 /** «Працівники» — власник і довірені (правило мережі «Працівники»). */
 export const canSeePeople = (network) => Boolean(network && canNetwork(network, 'members'))
 
-/** «Точки» бачить той, хто їх налаштовує, створює чи веде каси мережі. */
+/** «Магазини й склади» бачить той, хто їх налаштовує, створює чи веде каси мережі. */
 export const canSeePoints = (network) =>
   Boolean(
     network &&
@@ -38,7 +37,7 @@ export const canSeePoints = (network) =>
 const at = (pattern) => (pathname) => Boolean(matchPath({ path: pattern, end: false }, pathname))
 
 /**
- * Меню мережі чи окремої точки групами: [{ key, items: [{ key, to, label, icon, match(pathname), primary, badge: 'network' | 'journal' | null }] }].
+ * Меню мережі чи окремої точки групами: [{ key, items: [{ key, to, label, icon, match(pathname), primary, badge: 'network' | null }] }]. Керування (точки, люди, каси, журнал, архів) — у «Налаштуваннях мережі» (lib/settings-menu).
  * Одне для всіх (рішення власника 2026-11-25, варіант «А»): чого людині не дозволено — того в меню немає. primary — «Каса», головна кнопка.
  * saleStoreId — робоче місце людини (немає — сторінка вибору).
  */
@@ -85,25 +84,19 @@ export function menuOf(network, saleStoreId = null) {
     canSuppliers(network) && { key: 'suppliers', to: suppliersPath(id), label: 'Постачальники', icon: Truck },
     canFinance(network) && { key: 'finance', to: financePath(id), label: 'Фінанси', icon: Wallet },
   ])
-  const manage = own([
-    canSeePoints(network) && { key: 'points', to: pointsPath(id), label: 'Точки', icon: MapPin },
-    canSeePeople(network) && { key: 'people', to: peoplePath(id), label: 'Працівники', icon: Contact },
-    canSeeJournal(network) && { key: 'journal', to: journalPath(), label: 'Журнал', icon: History, badge: 'journal' },
-  ])
   const fill = (items) => items.map((x) => ({ match: (p) => p === x.to || p.startsWith(`${x.to}/`), ...x }))
   return [
     { key: 'main', items: fill(main) },
     { key: 'money', items: fill(money) },
-    { key: 'manage', items: fill(manage) },
   ].filter((g) => g.items.length)
 }
 
 /**
  * Куди відкрити бізнес: перший розділ меню (працівнику — «Каса»); власнику, який ще не вибрав робоче місце, — наступний («Чеки»),
- * щоб не питати щоразу, де він працює; без «Журналу» — він спільний. null — розділів немає.
+ * щоб не питати щоразу, де він працює. null — розділів немає.
  */
 export function landingOf(network, saleStoreId = null) {
-  const items = menuOf(network, saleStoreId).flatMap((g) => g.items).filter((x) => x.key !== 'journal')
+  const items = menuOf(network, saleStoreId).flatMap((g) => g.items)
   const ask = network?.access?.isOwner && !soloOf(network) && !saleStoreId
   return ((ask && items.find((x) => x.key !== 'sale')) || items[0])?.to ?? null
 }

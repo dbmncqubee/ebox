@@ -1,22 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
-import { Clock, Contact, SlidersHorizontal } from 'lucide-react'
+import { Contact, SlidersHorizontal } from 'lucide-react'
 
 import { EmptyTableRow } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
 import { MemberPermissionsDialog } from '@/components/networks/member-permissions-dialog'
 import { menuLabels, MenuPreview } from '@/components/networks/menu-preview'
 import { AddStaffButton, StaffActions } from '@/components/networks/staff-controls'
-import { StaffHoursSection } from '@/components/networks/work-hours-section'
+import { SettingsHeader } from '@/components/networks/settings-header'
 import { NotFound } from '@/components/not-found'
-import { PageHeader } from '@/components/page'
 import { PANEL_HEADING } from '@/components/panel-styles'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SearchField } from '@/components/store/store-header'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { UserAvatar } from '@/components/user-avatar'
 import { useArrowSelect } from '@/hooks/use-arrow-select'
@@ -44,7 +42,6 @@ export function PeoplePage() {
   const [search, setSearch] = useSearchParams()
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState(null) // людина, чиє вікно «Що бачить і може» відкрито
-  const [hoursOpen, setHoursOpen] = useState(false)
   const isOwner = Boolean(network?.access?.isOwner)
   const staff = useStaff(isOwner)
   const requests = useAccessRequests()
@@ -156,18 +153,10 @@ export function PeoplePage() {
         </SidePanel>
       }
     >
-      <PageHeader title="Працівники" />
+      <SettingsHeader network={network} title="Працівники" />
       <div className="flex flex-wrap items-center gap-3">
         <SearchField value={query} onChange={setQuery} placeholder="Ім’я, пошта, магазин або розділ" label="Пошук працівників" className="flex min-w-64 flex-1 items-center gap-2" />
-        {isOwner && (
-          <>
-            <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setHoursOpen(true)}>
-              <Clock aria-hidden="true" />
-              Робочий час
-            </Button>
-            <AddStaffButton network={network} onChanged={staff.reload} />
-          </>
-        )}
+        {isOwner && <AddStaffButton network={network} onChanged={staff.reload} />}
       </div>
       {isOwner && staff.error && (
         <p role="alert" className="text-sm text-destructive">
@@ -238,14 +227,6 @@ export function PeoplePage() {
         staffMember={Boolean(editing && staffById.get(editing.id))}
         onOpenChange={(open) => !open && setEditing(null)}
       />
-      <Dialog open={hoursOpen} onOpenChange={setHoursOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Робочий час</DialogTitle>
-          </DialogHeader>
-          <StaffHoursSection network={network} />
-        </DialogContent>
-      </Dialog>
     </StoreLayout>
   )
 }

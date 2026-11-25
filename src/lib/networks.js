@@ -529,7 +529,7 @@ function assertUniqueName(all, ownerId, name, exceptId, field = 'name') {
 /**
  * «Створити мережу» (рішення власника 2026-11-25): мережа є завжди, а що в ній — вирішує власник.
  * type 'stores' / 'warehouses' — «Один магазин» / «Один склад»: точка створюється одразу (point: { name?, address? }; без назви — як у
- * мережі); 'many' — «Кілька точок»: магазини й склади додаються на сторінці «Точки».
+ * мережі); 'many' — «Кілька точок»: магазини й склади додаються на сторінці «Магазини й склади».
  * @returns {Promise<object>} мережа
  */
 export async function createNetwork(name, { type = 'many', point = {} } = {}) {

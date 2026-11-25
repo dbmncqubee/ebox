@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useParams } from 'react-router-dom'
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
+import { SettingsHeader } from '@/components/networks/settings-header'
 import { PageHeader } from '@/components/page'
 import { Pill, PillRow } from '@/components/pill'
 import { dateFormat, timeFormat } from '@/components/store/receipt-details'
@@ -41,6 +42,7 @@ import { Hint } from '@/components/ui/tooltip'
 import { useNetworks } from '@/hooks/use-networks'
 import { canSeeJournal, fetchJournal, journalAction, JOURNAL_KINDS, markJournalSeen } from '@/lib/journal'
 import { IconBox } from '@/components/list-box'
+import { settingsPath } from '@/lib/routes'
 import { smartMatch } from '@/lib/smart-search'
 
 const ALL = 'all'
@@ -59,7 +61,10 @@ const ALL = 'all'
 export function JournalPage() {
   const networks = useNetworks()
   const allowed = useMemo(() => networks.filter(canSeeJournal), [networks])
-  const [place, setPlace] = useState(ALL)
+  // у налаштуваннях мережі — одразу її записи
+  const { networkId } = useParams()
+  const network = networks.find((n) => n.id === networkId) ?? null
+  const [place, setPlace] = useState(network && allowed.length > 1 ? `net:${network.id}` : ALL)
   const [person, setPerson] = useState(ALL)
   const [kind, setKind] = useState('')
   const [query, setQuery] = useState('')
@@ -126,6 +131,7 @@ export function JournalPage() {
   )
 
   if (!allowed.length) return <Navigate to="/" replace />
+  if (network && !canSeeJournal(network)) return <Navigate to={settingsPath(network.id)} replace />
 
   const places = allowed.flatMap((n) => [...n.stores.map((s) => ({ n, item: s })), ...n.warehouses.map((w) => ({ n, item: w }))])
   const placeLabel = () => {
@@ -137,7 +143,7 @@ export function JournalPage() {
 
   return (
     <StoreLayout>
-      <PageHeader title="Журнал" />
+      {network ? <SettingsHeader network={network} title="Журнал" /> : <PageHeader title="Журнал" />}
       <div className="flex flex-wrap items-center gap-2">
         <SearchField
           value={query}

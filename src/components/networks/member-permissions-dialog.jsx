@@ -334,7 +334,7 @@ function MemberEditor({ network, member, defaultTab, staffMember, onClose }) {
                               value={draft.outside ?? 'notify'}
                               onChange={(value) => setDraft(({ outside: _outside, ...prev }) => (value === 'notify' ? prev : { ...prev, outside: value }))}
                             />
-                            <p className="text-xs text-muted-foreground">{OUTSIDE_TEXT[draft.outside ?? 'notify']} Мережу магазину задає його прив’язаний комп’ютер («Точки»).</p>
+                            <p className="text-xs text-muted-foreground">{OUTSIDE_TEXT[draft.outside ?? 'notify']} Мережу магазину задає його прив’язаний комп’ютер (налаштування мережі, «Магазини й склади»).</p>
                           </div>
                         )}
                       </>
@@ -463,8 +463,8 @@ function MemberHoursPanel({ network, name, hours, onChange }) {
           {hours.kind === 'any'
             ? 'Може працювати будь-коли — загальний графік на нього не діє.'
             : common
-              ? `Як у всіх працівників: ${hoursSummary(common)}. Змінити загальний графік — «Працівники» → «Робочий час».`
-              : 'Загальний графік не задано — працює без обмежень. Задати його можна: «Працівники» → «Робочий час».'}
+              ? `Як у всіх працівників: ${hoursSummary(common)}. Змінити загальний графік — «Налаштування мережі» → «Робочий час».`
+              : 'Загальний графік не задано — працює без обмежень. Задати його можна: «Налаштування мережі» → «Робочий час».'}
         </p>
       )}
       <p className="text-xs text-muted-foreground">Поза графіком (із запасом 30 хв) працівник не може працювати: програма блокується, а його профіль не відкривається до початку робочого часу.</p>

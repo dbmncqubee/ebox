@@ -107,7 +107,8 @@ function LocationFields({ formId, config, register, errors }) {
         </Alert>
       )}
 
-      <div className="flex flex-col gap-2">
+      {/* широка сторінка налаштувань — в ряд (контейнер блока); у вікні — одне під одним */}
+      <div className="grid gap-2 @min-[36rem]:grid-cols-2">
         <FormField id={`${formId}-name`} label={config.nameLabel} error={errors.name?.message}>
           {(fieldProps) => (
             <Input

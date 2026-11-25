@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useParams } from 'react-router-dom'
 import { Archive, ArchiveRestore, Loader2, Store, Warehouse } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { FolderSection, FolderTile } from '@/components/folder-tile'
+import { SettingsHeader } from '@/components/networks/settings-header'
 import { Page, PageHeader } from '@/components/page'
 import { deleteArchivedLocation, NetworkError, restoreLocation } from '@/lib/networks'
 import { useArchive } from '@/hooks/use-archive'
+import { useNetwork } from '@/hooks/use-networks'
 import { EmptyState } from '@/components/empty-state'
 import { useAuth } from '@/hooks/use-auth'
+import { settingsPath } from '@/lib/routes'
 import { isStaff } from '@/lib/staff'
 
 const dateFormat = new Intl.DateTimeFormat('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -21,7 +24,11 @@ const dateFormat = new Intl.DateTimeFormat('uk-UA', { day: '2-digit', month: '2-
  * «Видалити назавжди» (з вводом назви). Порожній архів — один рядок тексту.
  */
 export function ArchivePage() {
-  const archive = useArchive()
+  const { networkId } = useParams()
+  const network = useNetwork(networkId)
+  const all = useArchive()
+  // у налаштуваннях мережі — лише її точки
+  const archive = network ? all.filter((e) => e.network.id === network.id) : all
   const { currentUser } = useAuth()
 
   useEffect(() => {
@@ -30,13 +37,14 @@ export function ArchivePage() {
 
   // працівник не має свого бізнесу — архіву немає
   if (isStaff(currentUser)) return <Navigate to="/" replace />
+  if (network && !network.access?.isOwner) return <Navigate to={settingsPath(network.id)} replace />
 
   const stores = archive.filter((e) => e.kind === 'stores')
   const warehouses = archive.filter((e) => e.kind === 'warehouses')
 
   return (
     <Page className="max-w-none">
-      <PageHeader title="Архів" />
+      {network ? <SettingsHeader network={network} title="Архів" /> : <PageHeader title="Архів" />}
       {archive.length === 0 ? (
         <EmptyState icon={Archive} title="Архів порожній" />
       ) : (

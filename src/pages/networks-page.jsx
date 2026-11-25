@@ -14,11 +14,11 @@ import { useNetworks } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { countInNetwork } from '@/lib/notifications'
 import { plural, STORE_FORMS, WAREHOUSE_FORMS } from '@/lib/plural'
-import { landingOf } from '@/lib/menu'
 import { workplaceOf } from '@/lib/workplace'
 import { soloOf } from '@/lib/networks'
 import { storeCashState } from '@/lib/prro'
 import { networkPath } from '@/lib/routes'
+import { homeOf } from '@/lib/settings-menu'
 import { TodaySummary } from '@/components/today-summary'
 
 function summary(network, isOwner) {
@@ -53,7 +53,7 @@ export function NetworksPage() {
 
   // один-єдиний бізнес — одразу його перший розділ (рішення власника 2026-11-25); розділів немає — «Доступу ще немає»
   if (networks.length === 1) {
-    const to = landingOf(networks[0], workplaceOf(networks[0]).storeId)
+    const to = homeOf(networks[0], workplaceOf(networks[0]).storeId)
     return to ? <Navigate to={to} replace /> : <NoAccess />
   }
 

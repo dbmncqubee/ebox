@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppLayout } from '@/components/app/app-layout'
-import { BusinessRedirect } from '@/components/app/app-menu'
+import { BusinessRedirect, OldSettingsRedirect } from '@/components/app/app-menu'
 import { CloseAskDialog } from '@/components/close-ask-dialog'
 import { NoticeHost } from '@/components/notice-host'
 import { FiscalOfflineHost } from '@/components/store/fiscal-offline'
@@ -100,10 +100,15 @@ export default function App() {
           <Route path="/networks/:networkId/sale" element={<SalePage />} />
           <Route path="/networks/:networkId/receipts" element={<NetworkReceiptsPage />} />
           <Route path="/networks/:networkId/stock" element={<NetworkStockPage />} />
-          <Route path="/networks/:networkId/points" element={<PointsPage />} />
-          <Route path="/networks/:networkId/people" element={<PeoplePage />} />
+          {/* старі адреси — до 2026-11-25 точки й працівники були в головному меню */}
+          <Route path="/networks/:networkId/points" element={<OldSettingsRedirect section="points" />} />
+          <Route path="/networks/:networkId/people" element={<OldSettingsRedirect section="people" />} />
           {/* налаштування мережі, магазинів і складів — сторінками; список розділів — у лівій панелі (рішення власника 2026-11-25) */}
           <Route path="/networks/:networkId/settings" element={<SettingsPage />} />
+          <Route path="/networks/:networkId/settings/points" element={<PointsPage />} />
+          <Route path="/networks/:networkId/settings/people" element={<PeoplePage />} />
+          <Route path="/networks/:networkId/settings/journal" element={<JournalPage />} />
+          <Route path="/networks/:networkId/settings/archive" element={<ArchivePage />} />
           <Route path="/networks/:networkId/settings/:section" element={<SettingsPage />} />
           <Route path="/networks/:networkId/settings/:kind/:itemId" element={<SettingsPage />} />
           {/* «Покупці» — свої в кожної мережі чи окремого магазину */}

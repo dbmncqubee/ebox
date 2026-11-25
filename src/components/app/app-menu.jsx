@@ -18,18 +18,17 @@ import { useSidebar } from '@/components/ui/sidebar'
 import { Hint } from '@/components/ui/tooltip'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useAuth } from '@/hooks/use-auth'
-import { useCreatePlace } from '@/hooks/use-create-place'
 import { useNetwork, useNetworks } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { lockDevice, useLock } from '@/lib/lock'
-import { canSeePeople, canSeePoints, landingOf, menuOf } from '@/lib/menu'
+import { canSeePeople, canSeePoints, menuOf } from '@/lib/menu'
 import { can, placeName, soloOf } from '@/lib/networks'
 import { countInNetwork } from '@/lib/notifications'
 import { plural } from '@/lib/plural'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
-import { archivePath, locationProductsPath, networkPath, networkProductsPath, networksPath, pointsPath, salePath, settingsPath } from '@/lib/routes'
-import { settingsMenuOf } from '@/lib/settings-menu'
+import { archivePath, locationProductsPath, networkPath, networkProductsPath, networksPath, pointSettingsPath, salePath, settingsPath } from '@/lib/routes'
+import { homeOf, settingsMenuOf } from '@/lib/settings-menu'
 import { isStaff } from '@/lib/staff'
 import { usesWorkplace, useWorkplace, workplaceLabel, workplaceOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
@@ -37,7 +36,7 @@ import { cn } from '@/lib/utils'
 /*
  * Меню EBox (DESIGN.md, «Оболонка»), рішення власника 2026-11-25 — ОДНЕ меню для всіх, варіант «А» (lib/menu): власник, довірений
  * і продавець бачать ту саму панель, лише без того, чого їм не дозволено. Розділи належать мережі, а не точці; точки — на сторінці
- * «Точки», люди — «Працівники», а «Каса» — у робочому місці людини.
+ * «Магазини й склади», люди — «Працівники» (обидві — в налаштуваннях мережі), а «Каса» — у робочому місці людини.
  *   ПК (від 1280px)      — LivePanel 304px: пошук і хмара → плитка «бізнес · де я працюю» → «Каса» головною кнопкою → розділи
  *                          групами через лінію → профіль, сповіщення, блокування, свої налаштування одним рядком;
  *   планшет (1024–1279)  — CompactPanel 88px: кнопка місця (відкриває ту саму панель) → розділи значками з підписами;
@@ -78,22 +77,29 @@ function useBusiness() {
   const network = home ? null : (networks.find((n) => n.id === (known ?? last)) ?? networks[0] ?? null)
   const workplace = useWorkplace(network)
   const staff = isStaff(currentUser)
-  // «Архів» і «Налаштування мережі» — останніми пунктами керування (шестерня внизу — лише свої налаштування; рішення власника 2026-11-25)
-  const tail = [
-    !staff && (!network || networks.some((n) => n.access?.isOwner)) && { key: 'archive', to: archivePath(), label: 'Архів', icon: Archive },
-    network && settingsMenuOf(network).length > 0 && { key: 'settings', to: settingsPath(network.id), label: 'Налаштування мережі', short: 'Мережа', icon: SlidersHorizontal, match: (p) => p.startsWith(settingsPath(network.id)) },
-  ].filter(Boolean)
-  const menu = menuOf(network, workplace.storeId)
-  const manage = { key: 'manage', items: [...(menu.find((g) => g.key === 'manage')?.items ?? []), ...tail] }
-  const groups = [...menu.filter((g) => g.key !== 'manage'), ...(manage.items.length ? [manage] : [])]
+  // «Налаштування мережі» — останнім, унизу панелі (як у Shopify); усередині лише одна сторінка — одразу вона. «Усі мережі» — «Архів».
+  const settings = settingsMenuOf(network).flatMap((g) => g.items)
+  const tail = !network
+    ? [networks.some((n) => n.access?.isOwner) && !staff && { key: 'archive', to: archivePath(), label: 'Архів', icon: Archive }].filter(Boolean)
+    : settings.length === 1
+      ? settings
+      : settings.length
+        ? [{ key: 'settings', to: settingsPath(network.id), label: 'Налаштування мережі', short: 'Мережа', icon: SlidersHorizontal, badge: 'settings', warn: settings.reduce((n, x) => n + (x.warn ?? 0), 0), journal: settings.some((x) => x.key === 'journal'), match: (p) => p.startsWith(settingsPath(network.id)) }]
+        : []
+  const groups = [...menuOf(network, workplace.storeId), ...(tail.length ? [{ key: 'settings', items: tail }] : [])]
   return { networks, pathname, network, workplace, groups }
 }
 
-/** Лічильники пунктів: «Облік» — що чекає дії в мережі, «Журнал» — нові важливі записи. */
+/** Лічильники пунктів: «Облік» — що чекає дії в мережі, «Журнал» — нові важливі записи, «Налаштування мережі» — вони ж і магазини без каси. */
 function useBadges(networks, network) {
   const notes = useNotifications()
   const unread = useJournalUnread(networks.some(canSeeJournal))
-  return (item) => (item.badge === 'journal' ? unread : item.badge === 'network' && network ? countInNetwork(notes, network.id) : 0)
+  return (item) => {
+    if (item.badge === 'journal') return unread
+    if (item.badge === 'settings') return item.warn + (item.journal ? unread : 0)
+    if (item.badge === 'network' && network) return countInNetwork(notes, network.id)
+    return item.warn ?? 0
+  }
 }
 
 function BusinessIcon({ network, className }) {
@@ -107,10 +113,17 @@ export function BusinessRedirect({ point = null }) {
   const { networkId, itemId } = useParams()
   const network = useNetwork(networkId)
   if (!network) return <NotFound title="Мережу не знайдено" />
-  // точка мережі — «Точки» з нею; окремий магазин чи склад — перший розділ
-  if (point && !soloOf(network) && network[point].some((x) => x.id === itemId) && canSeePoints(network)) return <Navigate to={pointsPath(network.id, `${point}:${itemId}`)} replace />
-  const to = landingOf(network, workplaceOf(network).storeId)
+  // точка мережі — її сторінка налаштувань; окремий магазин чи склад — перший розділ
+  if (point && !soloOf(network) && network[point].some((x) => x.id === itemId) && canSeePoints(network)) return <Navigate to={pointSettingsPath(network.id, point, itemId)} replace />
+  const to = homeOf(network, workplaceOf(network).storeId)
   return to ? <Navigate to={to} replace /> : <NoAccess />
+}
+
+/** Стара адреса «Точок» і «Працівників» — тепер вони в налаштуваннях мережі. */
+export function OldSettingsRedirect({ section }) {
+  const { networkId } = useParams()
+  const { search } = useLocation()
+  return <Navigate to={`${settingsPath(networkId, section)}${search}`} replace />
 }
 
 /** Розділів немає: власник ще не дав правил. */
@@ -132,7 +145,6 @@ export function NoAccess() {
 function useMenuSearch(query) {
   const networks = useNetworks()
   const products = useSyncExternalStore(subscribeProducts, getProductsSnapshot)
-  const staff = isStaff(useAuth().currentUser)
   const words = query.trim().toLocaleLowerCase('uk').split(/\s+/).filter(Boolean)
   if (!words.length) return null
   const hit = (...xs) => {
@@ -140,13 +152,11 @@ function useMenuSearch(query) {
     return words.every((w) => text.includes(w))
   }
   const many = networks.length > 1
-  const sections = networks.flatMap((network, i) =>
+  const sections = networks.flatMap((network) =>
     menuOf(network, workplaceOf(network).storeId)
       .flatMap((g) => g.items)
-      .filter((item) => item.key !== 'journal' || i === 0)
-      .map((item) => ({ key: `${network.id}:${item.key}`, to: item.to, label: item.label, icon: item.icon, sub: many && item.key !== 'journal' ? placeName(network) : '', match: () => false }))
+      .map((item) => ({ key: `${network.id}:${item.key}`, to: item.to, label: item.label, icon: item.icon, sub: many ? placeName(network) : '', match: () => false }))
   )
-  if (!staff && (!networks.length || networks.some((n) => n.access?.isOwner))) sections.push({ key: 'archive', to: archivePath(), label: 'Архів', icon: Archive, sub: '' })
   const settings = networks.flatMap((network) =>
     settingsMenuOf(network)
       .flatMap((g) => g.items)
@@ -156,7 +166,7 @@ function useMenuSearch(query) {
     soloOf(network) || !canSeePoints(network)
       ? []
       : ['stores', 'warehouses'].flatMap((kind) =>
-          network[kind].map((item) => ({ key: item.id, to: pointsPath(network.id, `${kind}:${item.id}`), label: item.name, sub: network.name, icon: kind === 'stores' ? Store : Warehouse, match: () => false }))
+          network[kind].map((item) => ({ key: item.id, to: pointSettingsPath(network.id, kind, item.id), label: item.name, sub: network.name, icon: kind === 'stores' ? Store : Warehouse, match: () => false }))
         )
   )
   // товари — лише мереж і точок, де людина їх бачить
@@ -174,7 +184,7 @@ function useMenuSearch(query) {
     })
   return [
     { title: 'Розділи', items: sections.filter((s) => hit(s.label, s.sub)).slice(0, 12) },
-    { title: 'Налаштування мережі', items: settings.filter((s) => hit(s.label, s.sub, 'налаштування мережі')).slice(0, 12) },
+    { title: 'Налаштування мережі', items: settings.filter((s) => hit(s.label, s.hint, s.sub, 'налаштування мережі')).slice(0, 12) },
     { title: 'Точки', items: points.filter((p) => hit(p.label, p.sub)) },
     { title: 'Товари', items: productHits },
   ].filter((g) => g.items.length)
@@ -220,10 +230,11 @@ function MenuGroups({ groups, pathname, badge, onNavigate, line = false }) {
   ))
 }
 
-/** «Каса» окремо, решта — групами (порожні відкидаємо). */
+/** «Каса» окремо, «Налаштування мережі» — внизу панелі, решта — групами (порожні відкидаємо). */
 function splitGroups(groups) {
   const primary = groups.flatMap((g) => g.items).find((x) => x.primary) ?? null
-  return { primary, rest: groups.map((g) => ({ ...g, items: g.items.filter((x) => !x.primary) })).filter((g) => g.items.length) }
+  const rest = groups.map((g) => ({ ...g, items: g.items.filter((x) => !x.primary) })).filter((g) => g.items.length)
+  return { primary, rest: rest.filter((g) => g.key !== 'settings'), bottom: rest.filter((g) => g.key === 'settings') }
 }
 
 /** «Створити мережу» (не працівнику) і її вікно: що в мережі — вирішує власник. */
@@ -473,21 +484,14 @@ let beforeSettings = null
 
 /**
  * Панель налаштувань мережі (ПК; рішення власника 2026-11-25): на місці плитки й розділів — «Назад» і список налаштувань
- * групами (lib/settings-menu); магазини й склади — тут же, з «Додати магазин» / «Додати склад».
+ * групами (lib/settings-menu).
  */
-function SettingsNav({ network, pathname }) {
-  const openCreate = useCreatePlace()
+function SettingsNav({ network, pathname, badge }) {
   return settingsMenuOf(network).map((group) => (
     <div key={group.title} role="group" aria-label={group.title} className="flex flex-col gap-1">
       <div className={GROUP_TITLE}>{group.title}</div>
       {group.items.map((item) => (
-        <MenuLink key={item.key} item={item} pathname={pathname} count={item.warn} />
-      ))}
-      {group.add?.map((kind) => (
-        <button key={kind} type="button" aria-haspopup="dialog" onClick={() => openCreate(kind, network.id)} className={cn(NAV_ITEM, NAV_ITEM_IDLE)}>
-          <Plus aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate">{kind === 'stores' ? 'Додати магазин' : 'Додати склад'}</span>
-        </button>
+        <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} />
       ))}
     </div>
   ))
@@ -517,9 +521,9 @@ export function LivePanel({ onNavigate, className }) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const results = useMenuSearch(query)
-  const { primary, rest } = splitGroups(groups)
+  const { primary, rest, bottom } = splitGroups(groups)
   // висувна панель планшета — завжди звичайне меню: там список налаштувань — сама сторінка
-  const settings = !onNavigate && network && pathname.startsWith(settingsPath(network.id))
+  const settings = !onNavigate && network && pathname.startsWith(settingsPath(network.id)) && bottom[0]?.items[0]?.key === 'settings'
   useEffect(() => {
     if (!settings) beforeSettings = pathname + search
   }, [settings, pathname, search])
@@ -552,7 +556,7 @@ export function LivePanel({ onNavigate, className }) {
         {results ? (
           <SearchResults results={results} pathname={pathname} onNavigate={done} />
         ) : settings ? (
-          <SettingsNav network={network} pathname={pathname} />
+          <SettingsNav network={network} pathname={pathname} badge={badge} />
         ) : (
           <>
             {!network && <HomeMenu networks={networks} pathname={pathname} onNavigate={onNavigate} />}
@@ -560,6 +564,13 @@ export function LivePanel({ onNavigate, className }) {
           </>
         )}
       </div>
+      {!results && !settings && bottom.length > 0 && (
+        <div className="flex shrink-0 flex-col gap-1 px-3 pb-2">
+          {bottom[0].items.map((item) => (
+            <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} onNavigate={onNavigate} />
+          ))}
+        </div>
+      )}
       <PanelFooter network={network} onNavigate={onNavigate} />
     </nav>
   )
