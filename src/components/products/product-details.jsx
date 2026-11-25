@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Store, Warehouse } from 'lucide-react'
 
 import { ProductPhoto } from '@/components/product-photo'
 import { ProductSupply } from '@/components/products/product-supply'
+import { StockPlaces } from '@/components/products/stock-elsewhere'
 import { ProductPhotosDialog } from '@/components/products/product-photos-dialog'
 import { dateFormat, timeFormat } from '@/components/store/receipt-details'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
@@ -12,7 +12,6 @@ import { BASE_CURRENCY, formatAmount, formatUah, kindOf, resolveRate, toUah } fr
 import { minStockAt, stockAt, UNITS } from '@/lib/products'
 import { storeEvents } from '@/lib/shifts'
 import { DOC_TYPES, lineDelta } from '@/lib/stock-docs'
-import { canSeeStockAt, kindOfLocation, linkedLocations } from '@/lib/networks'
 import { roundingOf, roundPrice } from '@/lib/rounding'
 import { isVatPayerNetwork } from '@/lib/prro'
 import { VAT_RATES, vatKey } from '@/lib/vat'
@@ -21,7 +20,7 @@ import { effectiveRule, groupPath, groupsOf } from '@/lib/discounts'
 import { ListBox } from '@/components/list-box'
 import { PANEL_DL, PANEL_HEADING, PANEL_STATS } from '@/components/panel-styles'
 import { Hint } from '@/components/ui/tooltip'
-import { groupStockAt, optionLabel, range, valueOf, variantGrid } from '@/lib/variants'
+import { optionLabel, range, valueOf, variantGrid } from '@/lib/variants'
 
 /** Знижка на касі для товару: «до 5%», «до 10,00 ₴ за од.», «заборонено», «без обмежень». */
 function discountText(network, product) {
@@ -90,18 +89,6 @@ export function ProductDetails({ network, store, places = null, product, showPur
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [photos.length])
-
-  // Залишки: спершу ця точка, далі пов’язані з нею (склади магазину / магазини складу), потім інші
-  const hereKind = kindOfLocation(network, store.id)
-  const linked = new Set(hereKind ? linkedLocations(network, hereKind, store.id).map((l) => l.id) : [])
-  const rank = (l) => (l.id === store.id ? 0 : linked.has(l.id) ? 1 : 2)
-  const locations = [
-    ...network.stores.map((s) => ({ ...s, kind: 'stores' })),
-    ...network.warehouses.map((w) => ({ ...w, kind: 'warehouses' })),
-  ]
-    // чужі точки — лише ті, де учаснику можна бачити залишки (правило «Бачити залишки в інших точках мережі»)
-    .filter((l) => l.id === store.id || canSeeStockAt(network, store.id, l.id))
-    .sort((a, b) => rank(a) - rank(b))
 
   return (
     <>
@@ -207,31 +194,8 @@ export function ProductDetails({ network, store, places = null, product, showPur
         )}
       </dl>
 
-      {/* Залишки в мережі: назва → кількість; поточна точка — «тут», пов’язані — «склад магазину» / «постачає сюди» */}
-      <section className="flex flex-col gap-3">
-        <h3 className={PANEL_HEADING}>Залишки</h3>
-        <ListBox as="ul">
-          {locations.map((location) => {
-            const Icon = location.kind === 'stores' ? Store : Warehouse
-            const here = !places && location.id === store.id
-            return (
-              <li key={location.id} className="flex min-h-11 items-center gap-2 px-3 py-2.5">
-                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate text-sm">
-                  {location.name}
-                  {here && <span className="text-muted-foreground"> · тут</span>}
-                  {!places && !here && linked.has(location.id) && (
-                    <span className="text-muted-foreground">{hereKind === 'stores' ? ' · склад магазину' : ' · постачаємо'}</span>
-                  )}
-                </span>
-                <span className="shrink-0 text-sm font-medium tabular-nums">
-                  {amount.format(stockAt(product, location.id))} {unit}
-                </span>
-              </li>
-            )
-          })}
-        </ListBox>
-      </section>
+      {/* Залишки по точках: кількість або «є / немає», працівнику — «Попросити» (рішення власника 2026-11-25) */}
+      <StockPlaces network={network} store={store} places={places} products={supplyOf} unit={unit} />
 
       <ProductSupply network={network} products={supplyOf} showPurchase={showPurchase} />
 
@@ -309,15 +273,6 @@ export function VariantGroupDetails({ network, store, places = null, group, show
     low: 'font-semibold text-amber-600 dark:text-amber-400',
     na: 'bg-[repeating-linear-gradient(-45deg,transparent_0_5px,var(--gs-alpha-200)_5px_6px)]',
   }
-  const hereKind = kindOfLocation(network, store.id)
-  const linked = new Set(hereKind ? linkedLocations(network, hereKind, store.id).map((l) => l.id) : [])
-  const locations = [
-    ...network.stores.map((s) => ({ ...s, kind: 'stores' })),
-    ...network.warehouses.map((w) => ({ ...w, kind: 'warehouses' })),
-  ]
-    .filter((l) => l.id === store.id || canSeeStockAt(network, store.id, l.id))
-    .sort((a, b) => (a.id === store.id ? 0 : linked.has(a.id) ? 1 : 2) - (b.id === store.id ? 0 : linked.has(b.id) ? 1 : 2))
-
   return (
     <>
       {current && (
@@ -449,28 +404,7 @@ export function VariantGroupDetails({ network, store, places = null, group, show
         <dd>{first ? discountText(network, first) : '—'}</dd>
       </dl>
 
-      {locations.length > 1 && (
-        <section className="flex flex-col gap-3">
-          <h3 className={PANEL_HEADING}>Залишки в мережі</h3>
-          <ListBox as="ul">
-            {locations.map((location) => {
-              const Icon = location.kind === 'stores' ? Store : Warehouse
-              return (
-                <li key={location.id} className="flex min-h-11 items-center gap-2 px-3 py-2.5">
-                  <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate text-sm">
-                    {location.name}
-                    {!places && location.id === store.id && <span className="text-muted-foreground"> · тут</span>}
-                  </span>
-                  <span className="shrink-0 text-sm font-medium tabular-nums">
-                    {amount.format(groupStockAt(group, location.id))} {unit}
-                  </span>
-                </li>
-              )
-            })}
-          </ListBox>
-        </section>
-      )}
+      <StockPlaces network={network} store={store} places={places} products={group.variants} unit={unit} />
 
       <ProductSupply network={network} products={group.variants} showPurchase={showPurchase} />
 

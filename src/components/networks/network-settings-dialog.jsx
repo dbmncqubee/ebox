@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/form-field'
+import { Segmented } from '@/components/segmented'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { CountBadge } from '@/components/count-badge'
 import { SettingsDialog, SettingsLayout } from '@/components/settings-dialog'
@@ -30,8 +31,10 @@ import {
   deleteLocation,
   deleteNetwork,
   kindOfLocation,
+  locationTotal,
   NetworkError,
   renameNetwork,
+  setNetworkMode,
   soloOf,
 } from '@/lib/networks'
 import { networkNameSchema } from '@/lib/network-schema'
@@ -63,8 +66,8 @@ export function NetworkSettingsDialog({ network, open, onOpenChange, tab }) {
 }
 
 function NetworkSettings({ network, onClose, tab }) {
-  // магазин / склад без мережі — «Налаштування магазину» (вид фіксуємо на час відкриття вікна:
-  // підключили склад з вкладки «Склади» — вікно лишається тим самим, мережа з’явиться при наступному)
+  // «Один магазин» / «Один склад» — одне вікно на мережу й точку (вид фіксуємо на час відкриття вікна:
+  // додали склад з вкладки «Склади» — вікно лишається тим самим, нове — при наступному відкритті)
   const [soloId] = useState(() => soloOf(network)?.item.id ?? null)
   const soloKind = soloId ? kindOfLocation(network, soloId) : null
   const soloItem = soloKind ? network[soloKind].find((l) => l.id === soloId) : null
@@ -118,7 +121,7 @@ function NetworkSettings({ network, onClose, tab }) {
           value: 'general',
           group: 'Мережа',
           label: 'Загальні',
-          keywords: ['назва', 'мережа', 'перейменувати'],
+          keywords: ['назва', 'мережа', 'перейменувати', 'вид', 'кілька точок', 'один магазин'],
           icon: Settings2,
           description: 'Назва мережі',
           content: <GeneralTab network={network} onClose={onClose} />,
@@ -216,9 +219,8 @@ function useNetworkTabs(network, onClose) {
 }
 
 /**
- * «Налаштування магазину» (складу) без мережі — одне вікно замість двох: вкладки точки
- * («Загальні», «Склади» / «Магазини») і мережі («Учасники», «Каси», «Валюти», «Бонуси», «Друк»),
- * без слова «мережа». Унизу — «Видалити магазин» (власник: разом з усім, що в ньому).
+ * Мережа «Один магазин» / «Один склад» — одне вікно на все: «Мережа» (назва й вид, працівники) → сама точка → каси, продажі.
+ * Унизу — «Видалити мережу» (власник: разом з усім, що в ній).
  */
 function SoloSettings({ network, kind, item, onClose, tab }) {
   const config = kind === 'stores' ? STORE : WAREHOUSE
@@ -230,17 +232,17 @@ function SoloSettings({ network, kind, item, onClose, tab }) {
   return (
     <SettingsLayout
       defaultTab={tab}
-      titlePrefix={`${config.settingsTitle} «${item.name}»: `}
-      place={{ icon: isStore ? Store : Warehouse, name: item.name, sub: own }}
+      titlePrefix={`Налаштування мережі «${network.name}»: `}
+      place={{ icon: isStore ? Store : Warehouse, name: network.name, sub: isStore ? 'Мережа · один магазин' : 'Мережа · один склад' }}
       bottomAction={
         network.access.isOwner ? (
           <ConfirmDeleteButton
             look="panel"
-            label={config.deleteLabel}
-            title={config.deleteTitle(item)}
-            description={`${own} буде видалено разом із товарами, залишками, учасниками й налаштуваннями. Цю дію не можна скасувати.`}
-            confirmText={item.name}
-            errorMessage={config.deleteError}
+            label="Видалити мережу"
+            title={`Видалити мережу «${network.name}»?`}
+            description={`${own} «${item.name}» буде видалено разом із товарами, залишками, працівниками й налаштуваннями. Цю дію не можна скасувати.`}
+            confirmText={network.name}
+            errorMessage="Не вдалося видалити мережу. Спробуйте ще раз."
             onDelete={() => deleteNetwork(network.id)}
             onArchive={() => archiveLocation(network.id, kind, item.id)}
             archiveHint={config.archiveHint}
@@ -264,12 +266,21 @@ function SoloSettings({ network, kind, item, onClose, tab }) {
         )
       }
       tabs={[
+        network.access.isOwner && {
+          value: 'network',
+          group: 'Мережа',
+          label: 'Загальні',
+          keywords: ['назва', 'мережа', 'вид', 'кілька точок', 'один магазин', 'один склад'],
+          icon: Settings2,
+          content: <GeneralTab network={network} onClose={onClose} />,
+        },
+        tabs.members && { ...tabs.members, group: 'Мережа' },
         {
           value: 'general',
           group: own,
-          label: 'Загальні',
+          label: own,
           keywords: ['назва', 'адреса'],
-          icon: Settings2,
+          icon: isStore ? Store : Warehouse,
           content: <LocationGeneralTab config={config} network={network} item={item} onClose={onClose} readOnly={!canEdit} />,
         },
         canEdit && {
@@ -280,7 +291,6 @@ function SoloSettings({ network, kind, item, onClose, tab }) {
           icon: isStore ? Warehouse : Store,
           content: <LinkedLocationsTab network={network} kind={kind} item={item} />,
         },
-        tabs.members && { ...tabs.members, group: own },
         ...(isStore
           ? [
               tabs.cash && { ...tabs.cash, group: 'Каса й оплата' },
@@ -301,7 +311,7 @@ function SoloSettings({ network, kind, item, onClose, tab }) {
   )
 }
 
-/** «Загальні»: назва → кнопки, через 24px (gap-4). */
+/** «Загальні» мережі (власник): назва → «Вид» (одна точка — «Один магазин» / «Один склад» чи «Кілька точок») → «Зберегти». */
 function GeneralTab({ network, onClose }) {
   const formId = `network-settings-${network.id}`
   const {
@@ -315,9 +325,15 @@ function GeneralTab({ network, onClose }) {
     mode: 'onTouched',
   })
 
+  // вид вирішує власник, доки точка одна
+  const only = locationTotal(network) === 1 ? (network.stores.length ? 'stores' : 'warehouses') : null
+  const [many, setMany] = useState(!soloOf(network))
+  const modeDirty = Boolean(only) && many !== !soloOf(network)
+
   const onSubmit = async ({ name }) => {
     try {
-      await renameNetwork(network.id, name)
+      if (isDirty) await renameNetwork(network.id, name)
+      if (modeDirty) await setNetworkMode(network.id, many)
       onClose()
     } catch (error) {
       if (error instanceof NetworkError && error.field === 'name') {
@@ -354,10 +370,27 @@ function GeneralTab({ network, onClose }) {
             />
           )}
         </FormField>
+        {only && (
+          <div className="flex flex-col gap-2">
+            <Segmented
+              showLabel
+              label="Вид"
+              options={[
+                { value: 'one', label: only === 'stores' ? 'Один магазин' : 'Один склад', icon: only === 'stores' ? Store : Warehouse },
+                { value: 'many', label: 'Кілька точок', icon: Building2 },
+              ]}
+              value={many ? 'many' : 'one'}
+              onChange={(value) => setMany(value === 'many')}
+            />
+            <p className="text-xs text-muted-foreground">
+              {many ? 'З’явиться сторінка «Точки»: там додають магазини й склади, а продавці вибирають робоче місце.' : 'Без вибору точок: усе меню — одразу про цю точку.'}
+            </p>
+          </div>
+        )}
       </form>
 
       <DialogFooter>
-        <Button type="submit" form={formId} disabled={isSubmitting || !isDirty}>
+        <Button type="submit" form={formId} disabled={isSubmitting || (!isDirty && !modeDirty)}>
           {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
           {isSubmitting ? 'Зберігаємо…' : 'Зберегти'}
         </Button>

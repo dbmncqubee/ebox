@@ -218,17 +218,22 @@ export function can(network, locationId, rule) {
 }
 
 /**
- * Для інтерфейсу: чи видно учаснику залишок точки locationId, коли він працює в точці hereId (lib/rules.js,
+ * Для інтерфейсу: що видно учаснику про залишок точки locationId, коли він працює в точці hereId (lib/rules.js,
  * «Бачити залишки в інших точках мережі»). Власник — усе; своя точка й точки з «Бачити товари й залишки» — так;
  * інші — лише з правилом stockOthers у hereId (stockOthersIds — які саме; немає — усі).
  * hereId не задано (сторінка мережі) — правило будь-якої точки учасника.
+ * → 'qty' — кількість, 'have' — лише «є / немає» (stockOthersMode), null — нічого.
  */
-export function canSeeStockAt(network, hereId, locationId) {
-  if (network?.access?.isOwner) return true
+export function stockSight(network, hereId, locationId) {
+  if (network?.access?.isOwner || canNetwork(network, 'networkStock')) return 'qty'
   const all = network?.access?.locations ?? {}
-  if (all[locationId]?.productsView) return true
-  const sees = (rules) => Boolean(rules?.stockOthers) && (!Array.isArray(rules.stockOthersIds) || rules.stockOthersIds.includes(locationId))
-  return hereId ? sees(all[hereId]) : Object.values(all).some(sees)
+  if (all[locationId]?.productsView) return 'qty'
+  const modes = (hereId ? [all[hereId]] : Object.values(all))
+    .filter((rules) => rules?.stockOthers && (!Array.isArray(rules.stockOthersIds) || rules.stockOthersIds.includes(locationId)))
+    .map((rules) => (rules.stockOthersMode === 'have' ? 'have' : 'qty'))
+  // кількість видно завдяки іншій своїй точці — сервер віддає її, а «є / немає» для цієї не приходить
+  if (modes.includes('have') && hereId && stockSight(network, null, locationId) === 'qty') return 'qty'
+  return modes.includes('qty') ? 'qty' : (modes[0] ?? null)
 }
 
 /** Для інтерфейсу: чи має хоч одне з правил у точці. */
@@ -282,18 +287,20 @@ export function locationTotal(network) {
   return network.locationCount ?? (network.stores?.length ?? 0) + (network.warehouses?.length ?? 0)
 }
 
-/** Мережа з однієї точки — «просто магазин / склад»: { kind, item } або null (це мережа). */
+/**
+ * Мережа «Один магазин» / «Один склад» (так вибрав власник; рішення 2026-11-25 — мережа є завжди, а яка вона, вирішує він):
+ * { kind, item } або null — «Кілька точок» (asNetwork: true — навіть якщо точка поки одна).
+ */
 export function soloOf(network) {
-  // «Створили мережу» з налаштувань точки — це мережа й з однією точкою
   if (network?.asNetwork || locationTotal(network) !== 1) return null
   if (network.stores.length === 1) return { kind: 'stores', item: network.stores[0] }
   if (network.warehouses.length === 1) return { kind: 'warehouses', item: network.warehouses[0] }
   return null
 }
 
-/** Назва для інтерфейсу: точка без мережі — назва точки, інакше назва мережі. */
+/** Назва для інтерфейсу — завжди назва мережі. */
 export function placeName(network) {
-  return soloOf(network)?.item.name ?? network?.name ?? ''
+  return network?.name ?? ''
 }
 
 /** Мережі ще не дали назву: друга точка — запитати назву (за замовчуванням «Мережа {назва}»). */
@@ -519,51 +526,19 @@ function assertUniqueName(all, ownerId, name, exceptId, field = 'name') {
 }
 
 /**
- * Створити магазин чи склад без мережі («Створити магазин» / «Створити склад»). Усередині — мережа
- * з однієї точки (named: false), у інтерфейсі — просто магазин / склад.
- * options.networkName — «Створити мережу» у вікні створення: одразу мережа з цією точкою
- * (як «Створити мережу» в налаштуваннях точки: named: true, asNetwork: true).
- * @param {{ networkName?: string }} [options]
- * @returns {Promise<{ network, location }>}
- */
-export async function createPlace(kind, data, options = {}) {
-  await delay(NETWORK_DELAY_MS)
-  const user = requireUser()
-  const all = readAll()
-  const [location] = cleanLocations([data])
-  const networkName = options.networkName?.trim().slice(0, 100)
-  if (options.networkName !== undefined) {
-    if (!networkName) throw new NetworkError('Вкажіть назву мережі', { code: 'REQUIRED', field: 'networkName' })
-    assertUniqueName(all, user.id, networkName, undefined, 'networkName')
-  }
-  const network = {
-    id: newId(),
-    ownerId: user.id,
-    memberIds: [],
-    currencies: [],
-    name: networkName || location.name,
-    named: Boolean(networkName),
-    ...(networkName ? { asNetwork: true } : {}),
-    stores: kind === 'stores' ? [location] : [],
-    warehouses: kind === 'warehouses' ? [location] : [],
-    createdAt: new Date().toISOString(),
-  }
-  writeAll([...all, network])
-  return { network, location }
-}
-
-/**
- * «Створити мережу» на сторінці мереж: порожня мережа з назвою (named, asNetwork) — магазини й склади
- * додаються вже на її сторінці.
+ * «Створити мережу» (рішення власника 2026-11-25): мережа є завжди, а що в ній — вирішує власник.
+ * type 'stores' / 'warehouses' — «Один магазин» / «Один склад»: точка створюється одразу (point: { name?, address? }; без назви — як у
+ * мережі); 'many' — «Кілька точок»: магазини й склади додаються на сторінці «Точки».
  * @returns {Promise<object>} мережа
  */
-export async function createNetwork(name) {
+export async function createNetwork(name, { type = 'many', point = {} } = {}) {
   await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const trimmed = (name ?? '').trim().slice(0, 100)
   if (!trimmed) throw new NetworkError('Вкажіть назву мережі', { code: 'REQUIRED', field: 'name' })
   assertUniqueName(all, user.id, trimmed)
+  const one = type === 'stores' || type === 'warehouses' ? cleanLocations([{ name: point.name?.trim() || trimmed, address: point.address ?? '' }]) : []
   const network = {
     id: newId(),
     ownerId: user.id,
@@ -571,13 +546,26 @@ export async function createNetwork(name) {
     currencies: [],
     name: trimmed,
     named: true,
-    asNetwork: true,
-    stores: [],
-    warehouses: [],
+    ...(one.length ? {} : { asNetwork: true }),
+    stores: type === 'stores' ? one : [],
+    warehouses: type === 'warehouses' ? one : [],
     createdAt: new Date().toISOString(),
   }
   writeAll([...all, network])
   return network
+}
+
+/** «Вид» мережі з однією точкою (лише власник): many — «Кілька точок», інакше «Один магазин» / «Один склад». */
+export async function setNetworkMode(networkId, many) {
+  await delay(NETWORK_DELAY_MS)
+  const user = requireUser()
+  const all = readAll()
+  const current = findOwnNetwork(all, user.id, networkId)
+  const { asNetwork: _as, ...rest } = current
+  if (!many && locationTotal(current) !== 1) throw new NetworkError('У мережі кілька точок', { code: 'NOT_SOLO' })
+  const updated = { ...rest, named: true, ...(many ? { asNetwork: true } : {}) }
+  writeAll(all.map((n) => (n.id === current.id ? updated : n)))
+  return updated
 }
 
 /** Переименовать сеть (только владелец). Магазины и склады не меняются. */
@@ -596,13 +584,10 @@ export async function renameNetwork(id, name) {
 }
 
 /**
- * «Створити мережу» з налаштувань магазину / складу (лише власник):
- *   точка без мережі — її мережа просто отримує назву (дані не рухаються) і лишається мережею
- *     навіть з однією точкою (asNetwork: true);
- *   точка в мережі з іншими точками — виноситься в нову мережу: товари з її залишками копіюються
- *     в каталог нової мережі (залишок переходить разом), налаштування мережі (валюти, бонуси, друк)
- *     копіюються; правила учасників і зв’язки з цією точкою зникають; історія змін, чеків і
- *     накладних лишається в старій мережі. Магазин з касами ДПС чи відкритою зміною не виноситься.
+ * «Винести в нову мережу» з налаштувань точки (лише власник, у мережі кілька точок): точка стає «Один магазин» / «Один склад» у новій
+ *   мережі: товари з її залишками копіюються в каталог нової мережі (залишок переходить разом), налаштування мережі (валюти, бонуси,
+ *   друк) копіюються; правила учасників і зв’язки з цією точкою зникають; історія змін, чеків і накладних лишається в старій мережі.
+ *   Магазин з касами ДПС чи відкритою зміною не виноситься.
  * @returns {Promise<{ network, moved: boolean }>} мережа, де тепер точка
  */
 export async function createNetworkFor(networkId, kind, locationId, name) {
@@ -615,13 +600,7 @@ export async function createNetworkFor(networkId, kind, locationId, name) {
   const trimmed = (name ?? '').trim().slice(0, 100)
   if (!trimmed) throw new NetworkError('Вкажіть назву мережі', { code: 'REQUIRED', field: 'name' })
 
-  // точка без мережі — назвати її мережу
-  if (locationTotal(current) === 1) {
-    assertUniqueName(all, user.id, trimmed, current.id)
-    const updated = { ...current, name: trimmed, named: true, asNetwork: true }
-    writeAll(all.map((n) => (n.id === current.id ? updated : n)))
-    return { network: updated, moved: false }
-  }
+  if (locationTotal(current) < 2) throw new NetworkError('У мережі лише ця точка', { code: 'NOT_MANY' })
 
   assertUniqueName(all, user.id, trimmed)
   if (kind === 'stores' && current.prro?.units?.some((u) => u.storeId === locationId)) {
@@ -644,7 +623,6 @@ export async function createNetworkFor(networkId, kind, locationId, name) {
     memberIds: [],
     name: trimmed,
     named: true,
-    asNetwork: true,
     stores: kind === 'stores' ? [location] : [],
     warehouses: kind === 'warehouses' ? [location] : [],
     createdAt: new Date().toISOString(),
@@ -681,18 +659,6 @@ export async function createNetworkFor(networkId, kind, locationId, name) {
   }
   if (copies.length) writeList(PRODUCTS_KEY, [...left, ...copies])
   return { network, moved: true }
-}
-
-/** Точку, якій «Створили мережу», знову показувати без мережі (лише власник, у мережі одна точка). */
-export async function dropNetworkOf(networkId) {
-  await delay(NETWORK_DELAY_MS)
-  const user = requireUser()
-  const all = readAll()
-  const current = findOwnNetwork(all, user.id, networkId)
-  if (locationTotal(current) !== 1) throw new NetworkError('У мережі кілька точок', { code: 'NOT_SOLO' })
-  const { asNetwork: _as, ...rest } = current
-  writeAll(all.map((n) => (n.id === current.id ? rest : n)))
-  return rest
 }
 
 /**
@@ -786,6 +752,8 @@ export async function addLocation(networkId, kind, data, options = {}) {
     updated.name = name
     updated.named = true
   }
+  // друга точка — тепер «Кілька точок» (і лишається, доки власник не змінить «Вид»)
+  if (isOwner && locationTotal(current) >= 1) updated.asNetwork = true
   // зв’язок «склад постачає магазин» з точкою іншого виду
   const otherKind = kind === 'stores' ? 'warehouses' : 'stores'
   if (options.linkTo && current[otherKind].some((item) => item.id === options.linkTo)) {
@@ -907,6 +875,8 @@ export async function archiveLocation(networkId, kind, locationId) {
   )
   const updated = {
     ...network,
+    // лишилась одна точка — вид («Кілька точок») сам не змінюється
+    ...(network.ownerId === user.id && locationTotal(network) > 1 ? { asNetwork: true } : {}),
     [kind]: network[kind].filter((l) => l.id !== locationId),
     memberPermissions,
     links: (network.links ?? []).filter((l) => !isLink(l)),
@@ -997,6 +967,8 @@ export async function deleteLocation(networkId, kind, locationId) {
   )
   const updated = {
     ...network,
+    // лишилась одна точка — вид («Кілька точок») сам не змінюється
+    ...(network.ownerId === user.id && locationTotal(network) > 1 ? { asNetwork: true } : {}),
     [kind]: network[kind].filter((item) => item.id !== locationId),
     memberPermissions,
     // зв’язки з цією точкою зникають разом із нею

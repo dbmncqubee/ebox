@@ -13,6 +13,7 @@ import {
   Loader2,
   Check,
   PackageOpen,
+  Inbox,
   Plus,
   Printer,
   Receipt,
@@ -51,6 +52,7 @@ import { useKep } from '@/hooks/use-kep'
 import { useWideScreen } from '@/hooks/use-media-query'
 import { useNetwork } from '@/hooks/use-networks'
 import { useNetworkProducts } from '@/hooks/use-products'
+import { useElsewhere } from '@/hooks/use-elsewhere'
 import { useRates } from '@/hooks/use-rates'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import {
@@ -64,6 +66,7 @@ import {
 } from '@/lib/currencies'
 import { bonusFor, bonusProgramOf } from '@/lib/bonuses'
 import { EReceiptDialog } from '@/components/store/ereceipt-dialog'
+import { RequestStockDialog } from '@/components/products/stock-elsewhere'
 import { createCustomer, customerDiscountOf, findCustomer, phoneDigits } from '@/lib/customers'
 import { useCustomers } from '@/hooks/use-customers'
 import { can, canSellIn } from '@/lib/networks'
@@ -254,6 +257,9 @@ function StoreSale({ networkId, itemId }) {
   if (lastSale && lines.length > 0) setLastSale(null)
   const discountLine = discountFor && discountFor !== 'receipt' ? lines.find((l) => l.product.id === discountFor) : null
 
+  // немає тут — видно, де є, і можна попросити (правила «Бачити залишки в інших точках», «Просити товар в інших точок»)
+  const elsewhere = useElsewhere(network, store.id)
+  const [asking, setAsking] = useState(null) // { product, points }
   // У кошику — не більше, ніж є в цьому магазині
   const available = (productId) => stockAt(productById.get(productId), store.id)
   const add = (productId, n = 1) => {
@@ -397,7 +403,7 @@ function StoreSale({ networkId, itemId }) {
         {trimmed || activeGroup ? `Знайдено: ${filtered.length} з ${products.length}` : ''}
       </p>
       {!wide && (
-        <SaleTiles products={items} total={products.length} store={store} priceUah={priceUah} inCart={inCart} onAdd={add} canAdd={selling} emptyAction={emptyAction} />
+        <SaleTiles products={items} total={products.length} store={store} priceUah={priceUah} inCart={inCart} onAdd={add} canAdd={selling} emptyAction={emptyAction} elsewhere={elsewhere} onAsk={setAsking} />
       )}
       {wide && (
         <SaleList
@@ -410,11 +416,14 @@ function StoreSale({ networkId, itemId }) {
           onAdd={add}
           canAdd={selling}
           emptyAction={emptyAction}
+          elsewhere={elsewhere}
+          onAsk={setAsking}
           // стовпці, де в жодного товару немає значення, — не показуємо (лише прочерки)
           showSku={products.length === 0 || products.some((p) => p.sku)}
           showCode={products.length === 0 || products.some((p) => p.code)}
         />
       )}
+      <RequestStockDialog network={network} store={store} points={asking?.points ?? []} products={asking ? [asking.product] : []} open={Boolean(asking)} onClose={() => setAsking(null)} />
     </>
   )
 
@@ -607,6 +616,18 @@ function GroupPills({ groups, products, value, onChange }) {
   )
 }
 
+/** Товару немає тут: де він є ({ points, ask — у кого можна попросити, note — підпис під назвою }) або null. */
+function whereElse(elsewhere, product, here) {
+  if (here > 0) return null
+  const points = elsewhere.points.filter((p) => elsewhere.has(product, p))
+  if (!points.length) return null
+  const asked = points.filter((p) => elsewhere.asked(product, p))
+  return {
+    ask: points.filter((p) => elsewhere.canAsk(p) && !elsewhere.asked(product, p)),
+    note: asked.length ? `Запит надіслано в «${asked.map((p) => p.name).join('», «')}»` : `Є: ${points.map((p) => p.name).join(', ')}`,
+  }
+}
+
 /**
  * Товари для продажу на ПК — таблиця, як на «Товарах» (TABLE_FRAME: шапка прилипає, рамка прокручується сама):
  * назва · артикул · код · ціна (у валюті — нижче сірим) · залишок · «+» у кружку 32px (фото в рядках немає — рішення
@@ -614,7 +635,7 @@ function GroupPills({ groups, products, value, onChange }) {
  * (уже в кошику — зелений кружок із кількістю). Рядок увесь натискається (миша, Enter, пробіл) — додає товар у кошик;
  * немає залишку чи зміну не відкрито — рядок недоступний, без наведення.
  */
-function SaleList({ products: items, total, store, currencies, priceUah, inCart, onAdd, canAdd = true, emptyAction, showSku = true, showCode = true }) {
+function SaleList({ products: items, total, store, currencies, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk, showSku = true, showCode = true }) {
   // товар з характеристиками (рішення власника 2026-11-22) — як на «Товарах»: рядок-заголовок товару і під ним КОЖЕН
   // варіант своїм рядком (натискання — +1 у кошик, як звичайний товар), разом одним блоком на спільному тлі
   const products = useMemo(() => {
@@ -701,14 +722,17 @@ function SaleList({ products: items, total, store, currencies, priceUah, inCart,
               const taken = inCart(product.id)
               // усе, що є тут, уже в кошику (або товару немає), або зміну не відкрито — додати не можна
               const full = !canAdd || taken >= here
-              const add = () => !full && onAdd(product.id)
+              // немає тут, а є в іншій точці — натискання просить товар там
+              const other = whereElse(elsewhere, product, here)
+              const ask = taken === 0 && other?.ask.length ? other.ask : null
+              const add = () => (ask ? onAsk({ product, points: ask }) : !full && onAdd(product.id))
               return (
                 <TableRow
                   key={key}
                   {...measure}
-                  tabIndex={full ? undefined : 0}
-                  aria-disabled={full || undefined}
-                  aria-label={`Додати «${product.name}» у кошик`}
+                  tabIndex={full && !ask ? undefined : 0}
+                  aria-disabled={(full && !ask) || undefined}
+                  aria-label={ask ? `Попросити «${product.name}» в іншій точці` : `Додати «${product.name}» у кошик`}
                   onClick={add}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' || event.key === ' ') {
@@ -718,7 +742,7 @@ function SaleList({ products: items, total, store, currencies, priceUah, inCart,
                   }}
                   className={cn(
                     'group outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
-                    full ? 'hover:bg-transparent' : 'cursor-pointer',
+                    full && !ask ? 'hover:bg-transparent' : 'cursor-pointer',
                     isVariant && BLOCK
                   )}
                 >
@@ -733,6 +757,7 @@ function SaleList({ products: items, total, store, currencies, priceUah, inCart,
                         {product.code}
                       </span>
                     )}
+                    {other && <span className="mt-0.5 block text-xs font-normal text-emerald-600 dark:text-emerald-400">{other.note}</span>}
                   </TableCell>
                   {showSku && <TableCell className="font-mono text-muted-foreground @max-[40rem]:hidden">{product.sku || <span className="font-sans">—</span>}</TableCell>}
                   {showCode && <TableCell className="font-mono text-muted-foreground @max-[46rem]:hidden">{product.code || <span className="font-sans">—</span>}</TableCell>}
@@ -757,10 +782,10 @@ function SaleList({ products: items, total, store, currencies, priceUah, inCart,
                           'ml-auto flex h-9 w-fit min-w-9 items-center justify-center rounded-md px-2 text-sm font-medium tabular-nums',
                           // спокійно — лише «+» без тла; наведення на рядок — тло кружка; у кошику — кружок із кількістю
                           taken > 0 ? 'bg-gs-1000 text-gs-bg' : full ? 'text-gs-900' : 'text-gs-900 transition-colors group-hover:bg-gs-a200 group-hover:text-gs-1000 group-focus-visible:bg-gs-a200',
-                          full && taken === 0 && 'opacity-40'
+                          full && taken === 0 && !ask && 'opacity-40'
                         )}
                       >
-                        {taken > 0 ? amount.format(taken) : <Plus className="size-4" />}
+                        {taken > 0 ? amount.format(taken) : ask ? <Inbox className="size-4" /> : <Plus className="size-4" />}
                       </span>
                     </TableCell>
                   )}
@@ -781,17 +806,19 @@ const BLOCK = '[&>td]:bg-gs-a100'
 const VARIANT_FORMS = ['варіант', 'варіанти', 'варіантів']
 
 /** Плитка товару (телефон / планшет): назва → артикул і залишок; праворуч ціна і «+» (у кошику — кружок із кількістю). */
-function SaleTile({ product, label = null, store, priceUah, inCart, onAdd, canAdd, inBlock = false }) {
+function SaleTile({ product, label = null, store, priceUah, inCart, onAdd, canAdd, elsewhere, onAsk, inBlock = false }) {
   const uah = priceUah(product)
   const here = stockAt(product, store.id)
   const taken = inCart(product.id)
   const full = !canAdd || taken >= here
+  const other = whereElse(elsewhere, product, here)
+  const ask = taken === 0 && other?.ask.length ? other.ask : null
   return (
     <button
       type="button"
-      disabled={full}
-      aria-label={`Додати «${product.name}» у кошик`}
-      onClick={() => onAdd(product.id)}
+      disabled={full && !ask}
+      aria-label={ask ? `Попросити «${product.name}» в іншій точці` : `Додати «${product.name}» у кошик`}
+      onClick={() => (ask ? onAsk({ product, points: ask }) : onAdd(product.id))}
       className={cn(
         'group flex w-full items-center gap-2 text-left outline-none transition-[filter] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue active:brightness-110 disabled:active:brightness-100',
         inBlock ? 'min-h-14 rounded-md px-2 py-2 hover:bg-gs-a100' : 'surface min-h-18 rounded-xl px-3 py-3'
@@ -802,6 +829,7 @@ function SaleTile({ product, label = null, store, priceUah, inCart, onAdd, canAd
         <span className="truncate text-xs text-muted-foreground tabular-nums">
           {[product.sku, `${amount.format(here)} ${UNITS[product.unit]?.short ?? ''}`.trim()].filter(Boolean).join(' · ')}
         </span>
+        {other && <span className="truncate text-xs text-emerald-600 dark:text-emerald-400">{other.note}</span>}
       </span>
       <span className="shrink-0 text-base font-semibold tabular-nums">{uah == null ? '—' : formatUah(uah)}</span>
       {canAdd && (
@@ -810,10 +838,10 @@ function SaleTile({ product, label = null, store, priceUah, inCart, onAdd, canAd
           className={cn(
             'flex h-9 min-w-9 shrink-0 items-center justify-center rounded-md px-2 text-sm font-medium tabular-nums',
             taken > 0 ? 'bg-gs-1000 text-gs-bg' : full ? 'text-gs-900' : 'text-gs-900 transition-colors group-hover:bg-gs-a200 group-hover:text-gs-1000 group-focus-visible:bg-gs-a200',
-            full && taken === 0 && 'opacity-40'
+            full && taken === 0 && !ask && 'opacity-40'
           )}
         >
-          {taken > 0 ? amount.format(taken) : <Plus className="size-4" />}
+          {taken > 0 ? amount.format(taken) : ask ? <Inbox className="size-4" /> : <Plus className="size-4" />}
         </span>
       )}
     </button>
@@ -825,7 +853,7 @@ function SaleTile({ product, label = null, store, priceUah, inCart, onAdd, canAd
  * Плитка від 72px — уся натискається (додає товар у кошик). Товар з характеристиками — одна картка: назва товару, під нею
  * кожен варіант своїм рядком (натискання — +1 у кошик), як на «Товарах».
  */
-function SaleTiles({ products, total, store, priceUah, inCart, onAdd, canAdd = true, emptyAction }) {
+function SaleTiles({ products, total, store, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk }) {
   const shown = useShownRows(products.length, products.length + '|' + (products[0]?.id ?? products[0]?.group?.groupId ?? ''))
   if (products.length === 0) {
     return (
@@ -834,7 +862,7 @@ function SaleTiles({ products, total, store, priceUah, inCart, onAdd, canAdd = t
       </EmptyState>
     )
   }
-  const tile = { store, priceUah, inCart, onAdd, canAdd }
+  const tile = { store, priceUah, inCart, onAdd, canAdd, elsewhere, onAsk }
   return (
     <ul aria-label="Товари" className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
       {products.slice(0, shown.count).map((product) => {

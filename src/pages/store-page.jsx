@@ -27,7 +27,7 @@ import { useNetwork } from '@/hooks/use-networks'
 import { useNetworkProducts } from '@/hooks/use-products'
 import { useRates } from '@/hooks/use-rates'
 import { BASE_CURRENCY, formatAmount, formatUah, kindOf, resolveRate, toUah } from '@/lib/currencies'
-import { can, canNetwork, soloOf } from '@/lib/networks'
+import { can, canNetwork, networkLocationsBrief, soloOf } from '@/lib/networks'
 import { GroupsDialog } from '@/components/networks/network-groups-tab'
 import { locationPath, networkPath, networkProductsPath } from '@/lib/routes'
 import { useWorkplace } from '@/lib/workplace'
@@ -801,7 +801,7 @@ const AT_KEY = (networkId) => `ebox.productsAt.${networkId}`
 /**
  * «Товари» мережі (рішення власника 2026-11-20): та сама сторінка товарів, але в мережі, а не в магазині. Залишок,
  * «Закінчується» й правила — у точці, вибраній у списку перед пошуком; «Уся мережа» — залишок кожної точки своїм
- * стовпцем і «Усього» (рішення власника 2026-11-24). Вибір пам’ятає пристрій. Точки — лише ті, де людині можна бачити товари. Окремий магазин сюди не веде — у нього «Товари» в точці.
+ * стовпцем і «Усього» (рішення власника 2026-11-24; з 2026-11-25 — окреме правило мережі «Залишки всієї мережі»). Вибір пам’ятає пристрій. Точки — лише ті, де людині можна бачити товари. Окремий магазин сюди не веде — у нього «Товари» в точці.
  */
 export function NetworkProductsPage() {
   const { networkId } = useParams()
@@ -817,6 +817,8 @@ export function NetworkProductsPage() {
         : [],
     [network]
   )
+  // таблиця мережі — усі точки, і ті, де людина не працює
+  const everyPlace = useMemo(() => (network ? networkLocationsBrief(network.id, null).map((x) => ({ key: `${x.kind}:${x.id}`, kind: x.kind, item: { id: x.id, name: x.name } })) : []), [network])
   const [saved, setSaved] = useState(() => {
     try {
       return localStorage.getItem(AT_KEY(networkId)) ?? ''
@@ -829,7 +831,8 @@ export function NetworkProductsPage() {
   if (solo) return <Navigate to={`${locationPath(network.id, solo.kind, solo.item.id)}/products`} replace />
   if (!places.length) return <Navigate to={networkPath(network.id)} replace />
   const wanted = search.get('at') || saved || (workplace.storeId ? `stores:${workplace.storeId}` : '')
-  const all = wanted === ALL_PLACES && places.length > 1
+  const whole = canNetwork(network, 'networkStock')
+  const all = wanted === ALL_PLACES && whole
   // «Уся мережа»: вікна й правила — за точкою, де людині можна найбільше (додавати чи змінювати товари)
   const current = all
     ? (places.find((p) => can(network, p.item.id, 'productsAdd') && can(network, p.item.id, 'productsEdit')) ?? places[0])
@@ -844,6 +847,6 @@ export function NetworkProductsPage() {
     if (search.get('at')) setSearch({}, { replace: true })
   }
   const picker =
-    places.length > 1 ? <PlaceSelect label="Залишок у точці" places={places} value={all ? ALL_PLACES : current.key} onChange={choose} /> : null
-  return <StorePage kind={current.kind} itemId={current.item.id} picker={picker} places={all ? places : null} />
+    places.length > 1 || whole ? <PlaceSelect label="Залишок у точці" places={places} all={whole} value={all ? ALL_PLACES : current.key} onChange={choose} /> : null
+  return <StorePage kind={current.kind} itemId={current.item.id} picker={picker} places={all ? everyPlace : null} />
 }

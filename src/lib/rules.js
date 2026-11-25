@@ -11,6 +11,7 @@
  * cashierId (лише магазин) — «Продає від імені»: id касира з network.prro.cashiers (ДПС) або
  * 'owner' (КЕП власника, ФОП). Чиїм ключем підписуються чеки цього учасника в цьому магазині.
  * discountLimit (лише магазин, з правилом «Давати знижку») — особистий максимум знижки, % (немає — без обмежень).
+ * stockOthersMode 'have' (з тим самим правилом) — лише «є / немає», без кількості (сервер числа не віддає); немає — кількість.
  * stockOthersIds (з правилом «Бачити залишки в інших точках») — у яких саме точках мережі; немає — в усіх
  * (рішення власника 2026-11-20). Свою точку й точки, де в учасника є «Бачити товари й залишки», видно завжди.
  */
@@ -115,10 +116,11 @@ export const VIEW_RULES = new Set(['productsView', 'stockOthers', 'purchasePrice
 export function viewOnlyRules(rules) {
   const locations = {}
   for (const [id, r] of Object.entries(rules.locations)) {
-    locations[id] = Object.fromEntries(Object.entries(r).filter(([k]) => VIEW_RULES.has(k) || (k === 'stockOthersIds' && r.stockOthers)))
+    locations[id] = Object.fromEntries(Object.entries(r).filter(([k]) => VIEW_RULES.has(k) || ((k === 'stockOthersIds' || k === 'stockOthersMode') && r.stockOthers)))
   }
-  // журнал дій — лише перегляд, лишається
-  return { v: 2, network: rules.network?.journal ? { journal: true } : {}, locations }
+  // журнал дій і таблиця «Уся мережа» — лише перегляд, лишаються
+  const network = Object.fromEntries(['journal', 'networkStock'].filter((k) => rules.network?.[k]).map((k) => [k, true]))
+  return { v: 2, network, locations }
 }
 
 /** Правила на всю мережу. */
@@ -134,6 +136,7 @@ export const NETWORK_RULES = [
   { key: 'productGroups', label: 'Групи товарів і знижки' },
   { key: 'suppliers', label: 'Постачальники: картки, борги й оплати' },
   { key: 'finance', label: 'Фінанси: витрати й чистий прибуток' },
+  { key: 'networkStock', label: 'Таблиця «Уся мережа»: залишки всіх точок' },
   { key: 'journal', label: 'Бачити журнал дій' },
   { key: 'shop', label: 'Інтернет-магазин: ключі API й що бачить сайт' },
 ]
@@ -151,6 +154,7 @@ export const LOCATION_SECTIONS = [
   { key: 'place', group: 'Точка', label: 'Налаштування точки', kinds: ['stores', 'warehouses'], rules: ['editLocation', 'deleteLocation'], start: ['editLocation'] },
 ]
 export const NETWORK_SECTIONS = [
+  { key: 'networkStock', group: 'Товар', label: 'Залишки всієї мережі', rules: ['networkStock'], start: ['networkStock'] },
   { key: 'suppliers', group: 'Гроші', label: 'Постачальники', rules: ['suppliers'], start: ['suppliers'] },
   { key: 'finance', group: 'Гроші', label: 'Фінанси', rules: ['finance'], start: ['finance'] },
   { key: 'points', group: 'Керування', label: 'Нові точки', rules: ['createStores', 'createWarehouses'], start: ['createStores', 'createWarehouses'] },
@@ -166,7 +170,7 @@ export const RULE_SHORT = {
   productsView: 'перегляд', stockOthers: 'інші точки', purchasePrice: 'ціна закупівлі', productsAdd: 'додавати', productsEdit: 'змінювати', productsDelete: 'видаляти', labelsPrint: 'етикетки',
   stockView: 'перегляд', receipt: 'прихід', writeoff: 'списання', inventory: 'інвентаризація', stockPost: 'проводити', transferSend: 'відправляти', transferReceive: 'приймати', transferRequest: 'просити товар',
   editLocation: 'назва й адреса', deleteLocation: 'видаляти',
-  suppliers: 'картки, борги й оплати', finance: 'витрати й прибуток', createStores: 'магазини', createWarehouses: 'склади',
+  networkStock: 'таблиця «Уся мережа» в «Товарах»', suppliers: 'картки, борги й оплати', finance: 'витрати й прибуток', createStores: 'магазини', createWarehouses: 'склади',
   members: 'давати свої правила іншим', journal: 'хто що зробив', cash: 'каси', currencies: 'валюти', bonuses: 'бонуси', print: 'друк', productGroups: 'групи й знижки',
 }
 const RULE_BY_KEY = new Map([...LOCATION_RULE_GROUPS.flatMap((g) => g.rules), ...NETWORK_RULES].map((r) => [r.key, r]))
@@ -227,7 +231,9 @@ export function normalizeRules(raw, network) {
       if (cashierId && isStore(id)) locations[id].cashierId = cashierId
       const limit = Number(rules.discountLimit)
       if (locations[id].discount && Number.isFinite(limit) && limit > 0 && limit < 100) locations[id].discountLimit = Math.round(limit * 100) / 100
-      // «Бачити залишки в інших точках»: лише вибрані точки (ті, що ще є, без самої точки); немає списку — усі
+      // «Бачити залишки в інших точках»: лише «є / немає» чи кількість
+      if (locations[id].stockOthers && rules.stockOthersMode === 'have') locations[id].stockOthersMode = 'have'
+      // …лише вибрані точки (ті, що ще є, без самої точки); немає списку — усі
       if (locations[id].stockOthers && Array.isArray(rules.stockOthersIds)) {
         locations[id].stockOthersIds = [...new Set(rules.stockOthersIds.map(String))].filter((x) => x !== id && keep(x)).slice(0, 500)
       }
@@ -301,6 +307,10 @@ export function grantedRules({ before, after, mine }) {
       const allowed = free ? null : new Set([...own.stockOthersIds, ...(was?.stockOthers ? was.stockOthersIds : [])])
       const ids = allowed ? (Array.isArray(list) ? list.filter((x) => allowed.has(x)) : [...allowed]) : list
       if (Array.isArray(ids)) rules.stockOthersIds = ids
+      // сам бачить лише «є / немає» — кількості не дасть (якщо її вже дав власник — лишаємо)
+      const asked = own.stockOthers && want ? want.stockOthersMode : was?.stockOthersMode
+      const had = was?.stockOthers && was.stockOthersMode !== 'have'
+      if (asked === 'have' || (own.stockOthers && own.stockOthersMode === 'have' && !had)) rules.stockOthersMode = 'have'
     }
     // свій доступ тимчасовий — і дати можна лише до того часу
     const until = was && !was.until ? want?.until : earliest(want ? want.until : was?.until, own.until)

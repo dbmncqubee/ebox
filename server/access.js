@@ -20,7 +20,7 @@ import { allRulesFor, grantedRules, normalizeRules, STOCK_RULES } from '../src/l
 
 /** Товари бачать ті, кому вони для чогось потрібні (сама назва точки в списку товарів не відкриває). */
 const PRODUCT_RULES = ['productsView', 'stockOthers', 'purchasePrice', 'productsAdd', 'productsEdit', 'productsDelete', 'labelsPrint', 'sell', 'refund', 'closeOthersShift', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', 'reportsView', ...STOCK_RULES, 'stockPost']
-const PRODUCT_NET_RULES = ['suppliers', 'finance', 'productGroups', 'currencies', 'print', 'bonuses']
+const PRODUCT_NET_RULES = ['networkStock', 'suppliers', 'finance', 'productGroups', 'currencies', 'print', 'bonuses']
 /** Залишок своєї точки — усім, хто в ній щось робить із товаром (без нього продаж і документи рахували б від нуля). */
 const STOCK_AT_RULES = ['productsView', 'sell', 'refund', 'productsAdd', 'productsEdit', 'labelsPrint', 'stockPost', ...STOCK_RULES]
 /** Хто працює з цінами закупівлі в документах (накладна, акт списання, опис, переміщення) — бачить їх і в товарі. */
@@ -45,7 +45,7 @@ export const withoutPartial = (data) => {
 /* ---------- що дозволено людині в мережі ---------- */
 
 /**
- * Доступ людини до мережі: { owner, has(точка, правило), any(правило), net(правило), stockAt, docsAt, shiftsAt,
+ * Доступ людини до мережі: { owner, has(точка, правило), any(правило), net(правило), stockAt, haveAt (лише «є / немає»), docsAt, shiftsAt,
  * shiftsAllAt (Set точок), allShifts, products, purchase, customers, suppliers, stamp }.
  * stamp — відбиток того, ЩО ВИДНО: змінився (власник змінив правила, додав точку) — пристрій отримує мережу заново.
  */
@@ -63,10 +63,14 @@ export function accessOf(network, userId) {
 
   const stockAt = at(STOCK_AT_RULES)
   const everywhere = [...full.stores, ...full.warehouses].map((l) => l.id)
+  const haveAt = new Set()
   for (const [, r] of places) {
     if (!r.stockOthers) continue
-    for (const id of Array.isArray(r.stockOthersIds) ? r.stockOthersIds : everywhere) stockAt.add(id)
+    for (const id of Array.isArray(r.stockOthersIds) ? r.stockOthersIds : everywhere) (r.stockOthersMode === 'have' ? haveAt : stockAt).add(id)
   }
+  // таблиця «Уся мережа» — кількість у кожній точці
+  if (net('networkStock')) for (const id of everywhere) stockAt.add(id)
+  for (const id of stockAt) haveAt.delete(id)
   const access = {
     owner: false,
     userId,
@@ -77,6 +81,7 @@ export function accessOf(network, userId) {
     any,
     net,
     stockAt,
+    haveAt,
     docsAt: at(STOCK_RULES),
     shiftsAt: at(SHIFT_RULES),
     shiftsAllAt: at(SHIFT_ALL_RULES),
@@ -93,6 +98,7 @@ export function accessOf(network, userId) {
     ...['stockAt', 'docsAt', 'shiftsAt', 'shiftsAllAt', 'reportsAt'].map((key) => [...access[key]].sort()),
     ...['allShifts', 'openShifts', 'products', 'purchase', 'customers', 'suppliers'].map((key) => Boolean(access[key])),
     ['suppliers', 'finance', 'members'].map(net),
+    ...(haveAt.size ? [[...haveAt].sort()] : []),
   ]
   access.stamp = createHash('sha256').update(JSON.stringify(seen)).digest('hex').slice(0, 16)
   return access
@@ -158,8 +164,11 @@ export function viewRecord(access, collection, data) {
     }
     case 'stockDocs':
       if (!seesDoc(access, data)) return null
-      if (access.purchase) return data
-      return { ...data, lines: (data.lines ?? []).map((l) => ({ ...l, price: null })), partial: true }
+      // скільки було в точці, що відправляла (before), — лише тому, хто бачить її залишки
+      const hideBefore = data.type === 'transfer' && !access.stockAt.has(data.fromId) && (data.lines ?? []).some((l) => 'before' in l)
+      if (access.purchase && !hideBefore) return data
+      const line = ({ before, ...l }) => ({ ...l, ...(before !== undefined && !hideBefore ? { before } : {}), ...(access.purchase ? {} : { price: null }) })
+      return { ...data, lines: (data.lines ?? []).map(line), partial: true }
     case 'shifts':
       return viewShift(access, data, false)
     case 'shiftsHistory':
@@ -176,6 +185,8 @@ export function viewRecord(access, collection, data) {
 }
 
 export const seesStock = (access, locationId) => access.owner || access.stockAt.has(locationId)
+/** Лише «є / немає»: кількості цій людині не віддаємо. */
+export const seesHave = (access, locationId) => !access.owner && access.haveAt.has(locationId)
 
 /* ---------- рух залишку ---------- */
 
@@ -465,7 +476,7 @@ function restoreHidden(collection, old, data) {
     for (const key of ['declaration', 'archive']) if (!(key in data) && key in old) next[key] = old[key]
     return next
   }
-  if (collection === 'stockDocs') return { ...data, lines: restorePrices(old.lines, data.lines) }
+  if (collection === 'stockDocs') return { ...data, lines: restoreBefore(old.lines, restorePrices(old.lines, data.lines)) }
   return old // зміна з чужого магазину (лише повернення) — змінювати нічого
 }
 
@@ -473,6 +484,16 @@ function restoreHidden(collection, old, data) {
 function restorePrices(oldLines, lines) {
   const prices = byLine(oldLines)
   return (lines ?? []).map((l) => (l.price == null && prices.has(l.productId) ? { ...l, price: prices.get(l.productId).price, currency: prices.get(l.productId).currency ?? l.currency } : l))
+}
+/** Рядки без прихованого before — з попереднього запису (порядок полів той самий: незмінений документ лишається незміненим). */
+function restoreBefore(oldLines, lines) {
+  const known = new Map((oldLines ?? []).filter((l) => 'before' in l).map((l) => [l.productId, l]))
+  return (lines ?? []).map((l) => {
+    const was = known.get(l.productId)
+    if (!was || 'before' in l) return l
+    const next = { ...l, before: was.before }
+    return Object.fromEntries([...Object.keys(was).filter((k) => k in next), ...Object.keys(next).filter((k) => !(k in was))].map((k) => [k, next[k]]))
+  })
 }
 const byLine = (lines) => new Map((lines ?? []).filter((l) => l.price != null).map((l) => [l.productId, l]))
 
@@ -493,7 +514,8 @@ export function guardPut(access, collection, old, data) {
     case 'products':
       return withoutPartial(mergeProduct(access, old, data))
     case 'stockDocs': {
-      const restored = access.purchase ? data : { ...data, lines: restorePrices(old?.lines, data.lines) }
+      const prices = access.purchase ? data.lines : restorePrices(old?.lines, data.lines)
+      const restored = { ...data, lines: restoreBefore(old?.lines, prices) }
       return withoutPartial(mergeStockDoc(access, old, restored))
     }
     case 'customers':

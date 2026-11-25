@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 
-import { accessOf, forbidden, guardDelete, guardPut, guardStock, seesStock, viewRecord, withoutPartial } from './access.js'
+import { accessOf, forbidden, guardDelete, guardPut, guardStock, seesHave, seesStock, viewRecord, withoutPartial } from './access.js'
 import { ApiError, toPublic } from './auth.js'
 import { clientIp } from './login-guard.js'
 import { nextSeq, pool, ssl } from './db.js'
@@ -87,7 +87,8 @@ function forPerson(row, access) {
 /* ---------- pull ---------- */
 
 /**
- * GET /api/sync?since=N[&scope=net:X] → { scopes, access, records, stock, users, next, more }.
+ * GET /api/sync?since=N[&scope=net:X] → { scopes, access, records, stock, have, users, next, more }.
+ * have — залишки точок, де людині видно лише «є / немає»: [{ productId, locationId, networkId, have }] (без кількості).
  * scope — лише ця область і з самого початку (нова мережа на пристрої або змінилися права).
  * access — { мережа: відбиток видимого }: змінився — пристрій отримує цю мережу заново (server/access.js).
  */
@@ -133,6 +134,7 @@ export async function pull({ user }, url) {
     access: Object.fromEntries(nets.map((n) => [n.id, access(n.id).stamp])),
     records: page.map((r) => forPerson(r, access)).filter(Boolean),
     stock: stock.filter((s) => seesStock(access(s.network_id), s.location_id)).map((s) => ({ productId: s.product_id, locationId: s.location_id, networkId: s.network_id, qty: s.qty, seq: Number(s.seq) })),
+    have: stock.filter((s) => seesHave(access(s.network_id), s.location_id)).map((s) => ({ productId: s.product_id, locationId: s.location_id, networkId: s.network_id, have: Number(s.qty) > 0 })),
     users,
     next: cursor,
     more,

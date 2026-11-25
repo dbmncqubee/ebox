@@ -33,11 +33,11 @@ export function MenuPreview({ network, rules }) {
   const Icon = !solo ? Building2 : solo.kind === 'warehouses' ? Warehouse : Store
   const sub = solo ? solo.item.address || (solo.kind === 'stores' ? 'Магазин' : 'Склад') : stores.length === 1 ? stores[0].name : stores.length > 1 ? 'Магазин вибирає щодня' : 'Мережа'
   return (
-    <div aria-hidden="true" className="flex min-h-72 flex-col gap-3 overflow-hidden rounded-lg bg-background p-3 shadow-gs-border">
+    <div aria-hidden="true" className="flex flex-col gap-3 overflow-hidden rounded-lg bg-background p-3 shadow-gs-border">
       <span className="flex min-h-14 items-center gap-3 rounded-md bg-gs-bg px-3 py-2 shadow-gs-border">
         <Icon className="size-4 shrink-0 text-muted-foreground" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-sm font-medium">{solo ? solo.item.name : placeName(network)}</span>
+          <span className="truncate text-sm font-medium">{placeName(network)}</span>
           <span className="truncate text-xs text-muted-foreground">{sub}</span>
         </span>
         {stores.length === 1 && !solo && <Lock className="size-4 shrink-0 text-muted-foreground" />}

@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/page'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { productMatchesCode } from '@/lib/barcode'
@@ -43,7 +43,8 @@ import { showNotice } from '@/lib/notices'
 import { docSums, lastPaymentMode, PAYMENT_MODES } from '@/lib/suppliers'
 import { useStockDocs } from '@/hooks/use-stock-docs'
 import { currencySymbol, formatAmount, kindOf } from '@/lib/currencies'
-import { can, canSeeStockAt, networkLocationsBrief } from '@/lib/networks'
+import { can, networkLocationsBrief, stockSight } from '@/lib/networks'
+import { getHaveSnapshot, haveAt, subscribeHave } from '@/lib/stock-have'
 import { matchesProduct } from '@/lib/product-search'
 import { stockAt, UNITS } from '@/lib/products'
 import { locationStockPath } from '@/lib/routes'
@@ -737,7 +738,10 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
   }
   const setQty = (next) => onChange({ [receiving ? 'received' : 'quantity']: round3(Math.max(0, next)) })
   // для запиту — скільки є в точці «Звідки» (якщо учаснику можна бачити її залишки)
-  const sourceStock = mode === 'request' && doc.fromId && product && canSeeStockAt(network, store.id, doc.fromId) ? stockAt(product, doc.fromId) : null
+  const sight = mode === 'request' && doc.fromId && product ? stockSight(network, store.id, doc.fromId) : null
+  const sourceStock = sight === 'qty' ? stockAt(product, doc.fromId) : null
+  const have = useSyncExternalStore(subscribeHave, getHaveSnapshot)
+  const sourceHas = sight === 'have' ? haveAt(have, network.id, product.id, doc.fromId) : null
 
   return (
     <li className="flex flex-col gap-3 px-3 py-3">
@@ -809,6 +813,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
             там є {amount.format(sourceStock)} {unit}
           </span>
         )}
+        {sourceHas != null && <span className="text-sm text-muted-foreground">{sourceHas ? 'там є' : 'там немає'}</span>}
         {receiving && (
           <span
             className={cn(

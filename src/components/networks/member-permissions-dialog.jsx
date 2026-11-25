@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import {
-  Ban, Check, ChevronRight, ClipboardList, Clock, Contact, CopyPlus, History, KeyRound, Loader2, MapPin, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, UserMinus, Users, Wallet, Warehouse,
+  Ban, Boxes, Check, ChevronRight, ClipboardList, Clock, Contact, CopyPlus, History, KeyRound, Loader2, MapPin, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, UserMinus, Users, Wallet, Warehouse,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -52,10 +52,17 @@ const OUTSIDE_TEXT = {
   deny: 'Продавати можна лише в мережі магазину.',
 }
 
+/** Що видно про залишки інших точок (stockOthers, stockOthersMode). */
+const SIGHTS = [
+  { value: 'no', label: 'Не бачить' },
+  { value: 'have', label: 'Є чи немає' },
+  { value: 'qty', label: 'Кількість' },
+]
+
 const KIND_LABEL = { stores: 'магазинів', warehouses: 'складів' }
 const SECTION_ICONS = {
   sale: ShoppingCart, receipts: Receipt, customers: Users, products: Package, stock: ClipboardList, place: Settings2,
-  suppliers: Truck, finance: Wallet, points: MapPin, people: Contact, journal: History, settings: Settings,
+  networkStock: Boxes, suppliers: Truck, finance: Wallet, points: MapPin, people: Contact, journal: History, settings: Settings,
 }
 /** Розділи → [{ group, sections }] за порядком. */
 const byGroup = (sections) => [...new Set(sections.map((x) => x.group))].map((group) => ({ group, sections: sections.filter((x) => x.group === group) }))
@@ -77,7 +84,7 @@ function sameRules(a, b) {
       outside: r.outside ?? null,
       network: Object.keys(r.network).sort(),
       locations: Object.entries(r.locations)
-        .map(([id, rules]) => [id, rules.until ?? null, Object.keys(withoutCashier(rules)).sort(), rules.cashierId ?? null, rules.discountLimit ?? null, [...(rules.stockOthersIds ?? [])].sort()])
+        .map(([id, rules]) => [id, rules.until ?? null, Object.keys(withoutCashier(rules)).sort(), rules.cashierId ?? null, rules.discountLimit ?? null, rules.stockOthersMode ?? null, [...(rules.stockOthersIds ?? [])].sort()])
         .sort(([x], [y]) => x.localeCompare(y)),
     })
   return canon(a) === canon(b)
@@ -586,7 +593,7 @@ function PlacesPicker({ id, others, value, onChange }) {
 
 /** Підпис увімкненого розділу: «продаж, повернення, знижка до 10 %» (до трьох, далі — «ще N»). */
 function summaryOf(section, values) {
-  const on = section.rules.filter((key) => values[key]).map((key) => (key === 'discount' && values.discountLimit ? `знижка до ${String(values.discountLimit).replace('.', ',')} %` : RULE_SHORT[key]))
+  const on = section.rules.filter((key) => values[key]).map((key) => (key === 'discount' && values.discountLimit ? `знижка до ${String(values.discountLimit).replace('.', ',')} %` : key === 'stockOthers' && values.stockOthersMode === 'have' ? 'є чи немає в інших' : RULE_SHORT[key]))
   const text = on.length > 4 ? `${on.slice(0, 3).join(', ')} і ще ${on.length - 3}` : on.join(', ')
   return text ? text[0].toUpperCase() + text.slice(1) : ''
 }
@@ -624,7 +631,10 @@ function SectionRow({ section, values, canGive, onChange, others, extra, alert }
       const start = section.start.filter((key) => givable.includes(key))
       for (const key of start.length ? start : givable) next[key] = true
     } else for (const key of givable) delete next[key]
-    if (!next.stockOthers) delete next.stockOthersIds
+    if (!next.stockOthers) {
+      delete next.stockOthersIds
+      delete next.stockOthersMode
+    }
     if (!next.discount) delete next.discountLimit
     onChange(next)
   }
@@ -633,7 +643,10 @@ function SectionRow({ section, values, canGive, onChange, others, extra, alert }
     if (value) next[key] = true
     else delete next[key]
     // вимкнули «Бачити залишки в інших точках» — вибір точок теж геть
-    if (key === 'stockOthers' && !value) delete next.stockOthersIds
+    if (key === 'stockOthers' && !value) {
+      delete next.stockOthersIds
+      delete next.stockOthersMode
+    }
     if (key === 'discount' && !value) delete next.discountLimit
     onChange(next)
   }
@@ -662,12 +675,33 @@ function SectionRow({ section, values, canGive, onChange, others, extra, alert }
               const active = Boolean(values[rule.key])
               return (
                 <li key={rule.key} className="flex flex-col gap-3 py-1">
-                  <div className="flex min-h-9 items-center justify-between gap-3">
-                    <Label htmlFor={ruleId} className="min-w-0 cursor-pointer font-normal">
-                      {rule.label}
-                    </Label>
-                    <Switch id={ruleId} checked={active} disabled={!canGive(rule.key)} onCheckedChange={(value) => set(rule.key, value)} />
-                  </div>
+                  {rule.places ? (
+                    <Segmented
+                      showLabel
+                      label="Залишки в інших точках"
+                      options={SIGHTS}
+                      value={!active ? 'no' : values.stockOthersMode === 'have' ? 'have' : 'qty'}
+                      onChange={(sight) => {
+                        if (!canGive(rule.key)) return
+                        const { stockOthersMode: _mode, ...rest } = values
+                        if (sight === 'no') {
+                          delete rest.stockOthers
+                          delete rest.stockOthersIds
+                        } else {
+                          rest.stockOthers = true
+                          if (sight === 'have') rest.stockOthersMode = 'have'
+                        }
+                        onChange(rest)
+                      }}
+                    />
+                  ) : (
+                    <div className="flex min-h-9 items-center justify-between gap-3">
+                      <Label htmlFor={ruleId} className="min-w-0 cursor-pointer font-normal">
+                        {rule.label}
+                      </Label>
+                      <Switch id={ruleId} checked={active} disabled={!canGive(rule.key)} onCheckedChange={(value) => set(rule.key, value)} />
+                    </div>
+                  )}
                   {/* «Бачити залишки в інших точках мережі»: у яких саме (нічого окремо — усі) */}
                   {rule.places && active && others.length > 0 && (
                     <PlacesPicker

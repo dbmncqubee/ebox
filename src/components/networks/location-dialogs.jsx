@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { AlertCircle, Building2, Loader2, Plus, Receipt, Settings2, Store, Users, Warehouse } from 'lucide-react'
+import { AlertCircle, Building2, Loader2, Receipt, Settings2, Store, Users, Warehouse } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -14,7 +14,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FormField } from '@/components/form-field'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { SettingsDialog, SettingsLayout } from '@/components/settings-dialog'
@@ -29,12 +28,10 @@ import {
   archiveLocation,
   can,
   canNetwork,
-  createPlace,
   defaultNetworkName,
   deleteLocation,
   needsNetworkName,
   NetworkError,
-  placeName,
   soloOf,
   updateLocation,
 } from '@/lib/networks'
@@ -179,32 +176,19 @@ function DialogButtons({ formId, isSubmitting, disabled, label, busyLabel }) {
   )
 }
 
-const SEPARATE = '__separate'
-const NEW_NETWORK = '__new-network'
-
 /**
  * Окно создания магазина / склада. Шапка → поля → кнопки: 16px (gap-4).
- *   network — створити в цій мережі (сторінка мережі, «Склади» магазину); linkTo — одразу зв’язати
- *     з цією точкою іншого виду;
- *   без network («Створити магазин / склад» з лівої панелі чи сторінки «Магазини») — поле «Підключити до»:
- *     окремо (магазин без мережі), до свого магазину / складу / мережі (targets), останнім пунктом
- *     після лінії «Створити мережу» — нова мережа з цією точкою (поле «Назва мережі»).
- * Друга точка в «просто магазині» робить його мережею — тоді ж поле «Назва мережі»
- * (за замовчуванням «Мережа {назва}»), один раз.
+ *   network — мережа, у якій створюємо (точка завжди в мережі; рішення власника 2026-11-25); linkTo — одразу зв’язати з цією точкою
+ *     іншого виду. Стара мережа без власної назви отримує її тут (поле «Назва мережі», один раз).
  * onCreated(location, network)
  */
-export function CreateLocationDialog({ config, network, targets = [], linkTo, open, onOpenChange, onCreated }) {
+export function CreateLocationDialog({ config, network, linkTo, open, onOpenChange, onCreated }) {
   const formId = `create-${config.kind}-form`
-  const [target, setTarget] = useState(SEPARATE)
-  const chosen = network ?? targets.find((n) => n.id === target) ?? null
-  const newNetwork = !network && target === NEW_NETWORK
-  const askName = newNetwork || needsNetworkName(chosen)
+  const askName = needsNetworkName(network)
   const {
     register,
     handleSubmit,
     setError,
-    setValue,
-    getValues,
     reset,
     formState: { errors, isSubmitting },
   } = useLocationForm(config.createSchema, { name: '', address: '', networkName: '' })
@@ -213,38 +197,20 @@ export function CreateLocationDialog({ config, network, targets = [], linkTo, op
   useEffect(() => {
     if (open) {
       reset({ name: '', address: '', networkName: network ? defaultNetworkName(network) : '' })
-      setTarget(SEPARATE)
     }
   }, [open, reset, network])
 
-  const onTarget = (value) => {
-    setTarget(value)
-    const next = targets.find((n) => n.id === value)
-    const name = getValues('name').trim()
-    setValue('networkName', next ? defaultNetworkName(next) : value === NEW_NETWORK && name ? `Мережа ${name}`.slice(0, 100) : '')
-  }
-
   const onSubmit = async ({ networkName, ...values }) => {
     try {
-      if (!chosen) {
-        const created = await createPlace(
-          config.kind,
-          values,
-          newNetwork ? { networkName: networkName || `Мережа ${values.name}` } : undefined
-        )
-        onOpenChange(false)
-        onCreated?.(created.location, created.network)
-        return
-      }
-      // до «просто магазину» іншого виду — одразу зв’язок «склад постачає магазин»
-      const solo = soloOf(chosen)
+      // до «Один магазин» / «Один склад» іншого виду — одразу зв’язок «склад постачає магазин»
+      const solo = soloOf(network)
       const autoLink = linkTo ?? (solo && solo.kind !== config.kind ? solo.item.id : undefined)
-      const location = await addLocation(chosen.id, config.kind, values, {
+      const location = await addLocation(network.id, config.kind, values, {
         networkName: askName ? networkName : undefined,
         linkTo: autoLink,
       })
       onOpenChange(false)
-      onCreated?.(location, chosen)
+      onCreated?.(location, network)
     } catch (error) {
       if (error instanceof NetworkError && error.field === 'networkName') {
         setError('networkName', { type: 'server', message: error.message }, { shouldFocus: true })
@@ -261,39 +227,6 @@ export function CreateLocationDialog({ config, network, targets = [], linkTo, op
 
         <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-2">
           <LocationFields formId={formId} config={config} register={register} errors={errors} />
-
-          {/* «Підключити до» — лише коли вже є до чого (перший магазин чи склад — просто окремо) */}
-          {!network && targets.length > 0 && (
-            <FormField id={`${formId}-target`} label="Підключити до">
-              {(fieldProps) => (
-                <Select value={target} onValueChange={onTarget}>
-                  <SelectTrigger {...fieldProps} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={SEPARATE}>
-                      Без мережі
-                    </SelectItem>
-                    {targets.map((n) => {
-                      const solo = soloOf(n)
-                      const Icon = solo ? (solo.kind === 'stores' ? Store : Warehouse) : Building2
-                      return (
-                        <SelectItem key={n.id} value={n.id}>
-                          <Icon aria-hidden="true" />
-                          {placeName(n)}
-                        </SelectItem>
-                      )
-                    })}
-                    <SelectSeparator />
-                    <SelectItem value={NEW_NETWORK}>
-                      <Plus aria-hidden="true" />
-                      Створити мережу
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              )}
-            </FormField>
-          )}
 
           {askName && (
             <FormField id={`${formId}-network-name`} label="Назва мережі" error={errors.networkName?.message}>
@@ -449,7 +382,7 @@ export function LocationGeneralTab({ config, network, item, onClose, readOnly = 
         </fieldset>
       </form>
 
-      {/* мережу точки змінює лише власник: «Без мережі» / мережа / «Створити мережу» — одразу, без «Зберегти» */}
+      {/* у мережі кілька точок: власник може винести цю в нову мережу */}
       {network.access?.isOwner && <NetworkSelectField network={network} kind={config.kind} item={item} />}
 
       {!readOnly && (

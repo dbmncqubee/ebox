@@ -369,6 +369,29 @@ export function submitRequest(id) {
   return next
 }
 
+/**
+ * «Попросити» одним натисканням (панель товару, «Каса»): запит одного товару в точки fromId — одразу надісланий.
+ * Не вдалося — чернетки не лишається.
+ */
+export function requestStock(networkId, storeId, fromId, product, quantity) {
+  const draft = createDraft(networkId, storeId, 'transfer', { request: true })
+  try {
+    updateDraft(draft.id, { fromId, lines: [lineFromProduct(product, quantity)] })
+    return submitRequest(draft.id)
+  } catch (err) {
+    try {
+      deleteDraft(draft.id)
+    } catch {
+      // чернетка лишиться в «Обліку»
+    }
+    throw err
+  }
+}
+
+/** Надіслані й ще не розглянуті запити точки storeId: Set("звідки|товар"). */
+export const openRequests = (docs, storeId) =>
+  new Set(docs.filter((d) => d.type === 'transfer' && d.toId === storeId && d.status === 'requested').flatMap((d) => d.lines.map((l) => `${d.fromId}|${l.productId}`)))
+
 /** Відхилити запит (відправник). */
 export function rejectRequest(id, reason = '') {
   const all = readAll()

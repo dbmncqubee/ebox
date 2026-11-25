@@ -14,78 +14,37 @@ import {
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FormField } from '@/components/form-field'
-import {
-  createNetwork,
-  createNetworkFor,
-  dropNetworkOf,
-  locationTotal,
-  NetworkError,
-  soloOf,
-} from '@/lib/networks'
+import { Segmented } from '@/components/segmented'
+import { createNetwork, createNetworkFor, locationTotal, NetworkError } from '@/lib/networks'
 import { locationPath } from '@/lib/routes'
 
-const NONE = '__none'
 const CREATE = '__create'
 
 /**
- * Поле «Мережа» у «Загальних» магазину / складу (лише власник): випадний список 40px —
- * поточна мережа (точка без мережі — «Без мережі»), останнім пунктом після лінії «Створити мережу»
- * (вікно з назвою). Мережа з однієї точки, створена тут, — ще й «Без мережі», щоб повернути як було.
- * Магазин у мережі з іншими точками виноситься в нову мережу — тоді одразу його сторінка в ній.
+ * Поле «Мережа» у «Загальних» точки (лише власник, у мережі кілька точок): її мережа і, після лінії, «Винести в нову мережу» —
+ * тоді одразу сторінка точки в новій мережі.
  */
 export function NetworkSelectField({ network, kind, item }) {
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const id = `network-of-${item.id}`
-  const isSolo = Boolean(soloOf(network))
-  const value = isSolo ? NONE : network.id
-  const canDrop = !isSolo && locationTotal(network) === 1
-  const Icon = kind === 'stores' ? Store : Warehouse
-
-  const onChange = async (next) => {
-    if (next === CREATE) {
-      setCreating(true)
-      return
-    }
-    if (next !== NONE || !canDrop) return
-    setBusy(true)
-    setError('')
-    try {
-      await dropNetworkOf(network.id)
-    } catch (err) {
-      setError(err instanceof NetworkError ? err.message : 'Не вдалося зберегти. Спробуйте ще раз.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
+  if (locationTotal(network) < 2) return null
   return (
     <>
-      <FormField id={id} label="Мережа" error={error}>
+      <FormField id={`network-of-${item.id}`} label="Мережа">
         {(fieldProps) => (
-          <Select value={value} onValueChange={onChange} disabled={busy}>
+          <Select value={network.id} onValueChange={(next) => next === CREATE && setCreating(true)}>
             <SelectTrigger {...fieldProps} className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {(isSolo || canDrop) && (
-                <SelectItem value={NONE}>
-                  <Icon aria-hidden="true" />
-                  Без мережі
-                </SelectItem>
-              )}
-              {!isSolo && (
-                <SelectItem value={network.id}>
-                  <Building2 aria-hidden="true" />
-                  {network.name}
-                </SelectItem>
-              )}
+              <SelectItem value={network.id}>
+                <Building2 aria-hidden="true" />
+                {network.name}
+              </SelectItem>
               <SelectSeparator />
               <SelectItem value={CREATE}>
                 <Plus aria-hidden="true" />
-                Створити мережу
+                Винести в нову мережу
               </SelectItem>
             </SelectContent>
           </Select>
@@ -106,23 +65,38 @@ export function NetworkSelectField({ network, kind, item }) {
   )
 }
 
+/** Що в мережі — вирішує власник (рішення 2026-11-25); змінити можна в «Налаштуваннях мережі». */
+const TYPES = [
+  { value: 'stores', label: 'Один магазин', icon: Store },
+  { value: 'warehouses', label: 'Один склад', icon: Warehouse },
+  { value: 'many', label: 'Кілька точок', icon: Building2 },
+]
+const TYPE_TEXT = {
+  stores: 'Магазин створиться одразу. Стане більше — у налаштуваннях мережі виберіть «Кілька точок».',
+  warehouses: 'Склад створиться одразу. Стане більше — у налаштуваннях мережі виберіть «Кілька точок».',
+  many: 'Магазини й склади додасте на сторінці «Точки».',
+}
+
 /**
- * Вікно «Створення мережі» до 448px: пояснення → «Назва мережі» → «Створити». Шапка → поле → кнопки: 16px.
- *   item — мережа для цієї точки (за замовчуванням «Мережа {назва}»), onCreated({ network, moved });
- *   без item — порожня мережа (сторінка мереж), onCreated({ network }).
+ * Вікно «Створити мережу» до 512px: «Назва мережі» → «Що в мережі» (один магазин / один склад / кілька точок) → для однієї точки — її
+ * назва (порожньо — як у мережі) й адреса → «Створити». onCreated({ network }).
+ * item — «Винести в нову мережу»: лише назва, onCreated({ network, moved }).
  */
 export function CreateNetworkDialog({ network, kind, item, open, onOpenChange, onCreated }) {
   const formId = `create-network-${item?.id ?? 'new'}`
   const [name, setName] = useState('')
+  const [type, setType] = useState('stores')
+  const [point, setPoint] = useState({ name: '', address: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const moving = item && locationTotal(network) > 1
   const what = kind === 'stores' ? 'Магазин' : 'Склад'
 
   // кожне відкриття — чиста форма
   useEffect(() => {
     if (open) {
-      setName(item ? `Мережа ${item.name}`.slice(0, 100) : '')
+      setName(item ? item.name : '')
+      setType('stores')
+      setPoint({ name: '', address: '' })
       setError('')
     }
   }, [open, item])
@@ -138,7 +112,7 @@ export function CreateNetworkDialog({ network, kind, item, open, onOpenChange, o
     try {
       const result = item
         ? await createNetworkFor(network.id, kind, item.id, name)
-        : { network: await createNetwork(name) }
+        : { network: await createNetwork(name, { type, point }) }
       onOpenChange(false)
       onCreated?.(result)
     } catch (err) {
@@ -150,19 +124,17 @@ export function CreateNetworkDialog({ network, kind, item, open, onOpenChange, o
 
   return (
     <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className={item ? 'sm:max-w-md' : 'sm:max-w-lg'}>
         <DialogHeader>
-          <DialogTitle>Створення мережі</DialogTitle>
-          <DialogDescription>
-            {!item
-              ? 'Мережа об’єднує магазини й склади: спільні товари, учасники й переміщення між точками. Магазини й склади додасте на її сторінці.'
-              : moving
-              ? `${what} «${item.name}» перейде в нову мережу разом із товарами, що в ньому є, та їх залишками. ${kind === 'stores' ? 'Учасники, каси й історія змін' : 'Учасники й історія документів'} лишаться в мережі «${network.name}».`
-              : `${what} «${item.name}» стане першою точкою мережі. Потім до неї можна підключати інші магазини й склади.`}
-          </DialogDescription>
+          <DialogTitle>{item ? 'Винести в нову мережу' : 'Створити мережу'}</DialogTitle>
+          {item && (
+            <DialogDescription>
+              {`${what} «${item.name}» перейде в нову мережу разом із товарами, що в ньому є, та їх залишками. ${kind === 'stores' ? 'Працівники, каси й історія змін' : 'Працівники й історія документів'} лишаться в мережі «${network.name}».`}
+            </DialogDescription>
+          )}
         </DialogHeader>
 
-        <form id={formId} noValidate onSubmit={submit} className="flex flex-col gap-2">
+        <form id={formId} noValidate onSubmit={submit} className="flex flex-col gap-3">
           <FormField id={`${formId}-name`} label="Назва мережі" error={error}>
             {(fieldProps) => (
               <Input
@@ -175,6 +147,28 @@ export function CreateNetworkDialog({ network, kind, item, open, onOpenChange, o
               />
             )}
           </FormField>
+          {!item && (
+            <>
+              <div className="flex flex-col gap-2">
+                <Segmented showLabel label="Що в мережі" options={TYPES} value={type} onChange={setType} />
+                <p className="text-xs text-muted-foreground">{TYPE_TEXT[type]}</p>
+              </div>
+              {type !== 'many' && (
+                <>
+                  <FormField id={`${formId}-point`} label={type === 'stores' ? 'Назва магазину' : 'Назва складу'} optional>
+                    {(fieldProps) => (
+                      <Input {...fieldProps} value={point.name} placeholder={name.trim() || 'Як у мережі'} onChange={(event) => setPoint((p) => ({ ...p, name: event.target.value }))} autoComplete="off" maxLength={100} />
+                    )}
+                  </FormField>
+                  <FormField id={`${formId}-address`} label="Адреса" optional>
+                    {(fieldProps) => (
+                      <Input {...fieldProps} value={point.address} onChange={(event) => setPoint((p) => ({ ...p, address: event.target.value }))} autoComplete="street-address" maxLength={200} />
+                    )}
+                  </FormField>
+                </>
+              )}
+            </>
+          )}
         </form>
 
         <DialogFooter>

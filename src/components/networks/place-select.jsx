@@ -8,19 +8,21 @@ export const ALL_PLACES = 'all'
 
 /**
  * Вибір точки мережі випадним списком (рішення власника 2026-11-24): «Уся мережа» → магазини → склади, зі значком.
- * places — [{ key, kind, item }]; value — key або ALL_PLACES. Телефон — на всю ширину рядка.
+ * places — [{ key, kind, item }]; value — key або ALL_PLACES; all={false} — без «Уся мережа». Телефон — на всю ширину рядка.
  */
-export function PlaceSelect({ places, value, onChange, label = 'Магазин або склад', className }) {
+export function PlaceSelect({ places, value, onChange, all = true, label = 'Магазин або склад', className }) {
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger aria-label={label} className={cn('w-full sm:w-56', className)}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper">
-        <SelectItem value={ALL_PLACES}>
-          <Building2 aria-hidden="true" />
-          <span className="truncate">Уся мережа</span>
-        </SelectItem>
+        {all && (
+          <SelectItem value={ALL_PLACES}>
+            <Building2 aria-hidden="true" />
+            <span className="truncate">Уся мережа</span>
+          </SelectItem>
+        )}
         {places.map((p) => {
           const Icon = p.kind === 'warehouses' ? Warehouse : Store
           return (

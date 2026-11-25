@@ -50,6 +50,7 @@ const OUTBOX_KEY = 'ebox.sync.outbox'
 const DONE_KEY = 'ebox.sync.done' // виконані дії (останні 200): для вкладки «Виконані»
 const DONE_LIMIT = 200
 const STOCK_KEY = 'ebox.sync.stock' // залишки із сервера: { "товар|точка": кількість }
+const HAVE_KEY = 'ebox.sync.have' // «є / немає» в точках, де кількості не видно: { мережа: { "товар|точка": 1 } } (lib/stock-have)
 const cursorKey = (userId) => `ebox.sync.cursor.${userId}`
 const scopesKey = (userId) => `ebox.sync.scopes.${userId}`
 const accessKey = (userId) => `ebox.sync.access.${userId}` // { мережа: відбиток того, що видно }
@@ -435,6 +436,7 @@ async function pushFor(userId, token) {
 async function pullAll(token, since, scope) {
   const records = []
   const stock = []
+  const have = []
   let users = []
   let scopes = []
   let access = null
@@ -444,13 +446,14 @@ async function pullAll(token, since, scope) {
     const page = await apiFetch(query, { token })
     records.push(...page.records)
     stock.push(...page.stock)
+    have.push(...(page.have ?? []))
     users = page.users
     scopes = page.scopes
     access = page.access ?? null
     cursor = page.next
     if (!page.more) break
   }
-  return { records, stock, users, scopes, access, next: cursor }
+  return { records, stock, have, users, scopes, access, next: cursor }
 }
 
 /** Мережі, дані яких на цьому пристрої потрібні ще одному профілю (не userId): Set(id). */
@@ -486,8 +489,14 @@ function keepHidden(name, local, incoming) {
     })
   }
   if (name === 'stockDocs') {
-    const prices = new Map((local.lines ?? []).map((l) => [l.productId, l.price]))
-    return keep({ ...incoming, lines: (incoming.lines ?? []).map((l) => ({ ...l, price: prices.get(l.productId) ?? l.price })) })
+    const known = new Map((local.lines ?? []).map((l) => [l.productId, l]))
+    return keep({
+      ...incoming,
+      lines: (incoming.lines ?? []).map((l) => {
+        const was = known.get(l.productId)
+        return { ...l, price: was?.price ?? l.price, ...(!('before' in l) && was && 'before' in was ? { before: was.before } : {}) }
+      }),
+    })
   }
   // зміна чужого магазину (лише повернення): повна копія тут краща
   return local.partial ? incoming : local
@@ -497,7 +506,7 @@ function keepHidden(name, local, incoming) {
  * Зміни із сервера → у локальну копію. userId — чиїми очима (права); replaceNets — мережі отримано цілком: чого в них немає,
  * того цій людині не видно, — з пристрою геть (якщо мережу не бачить ще один профіль).
  */
-function applyRemote({ records, stock }, { userId = null, removedNets = [], removedScopes = [], replaceNets = [] } = {}) {
+function applyRemote({ records, stock, have = [] }, { userId = null, removedNets = [], removedScopes = [], replaceNets = [] } = {}) {
   const pending = pendingRecords()
   const others = userId ? netsOfOthers(userId) : new Set()
   const replace = new Set(replaceNets.filter((id) => !others.has(id)))
@@ -527,6 +536,7 @@ function applyRemote({ records, stock }, { userId = null, removedNets = [], remo
     touchedProducts.add(s.productId)
   }
   if (stock.length || replace.size) writeJson(STOCK_KEY, serverStock)
+  applyHave(have, [...replace, ...removedNets])
   // залишки за товарами — один прохід, а не перебір усіх залишків на кожен товар
   let stockIndex = null
   const qtyOf = (productId) => {
@@ -592,6 +602,23 @@ function applyRemote({ records, stock }, { userId = null, removedNets = [], remo
     }
     writeRemote(collection, map)
   }
+}
+
+/** «Є / немає» із сервера; gone — мережі, де все прийшло заново (або їх більше немає). */
+function applyHave(have, gone) {
+  if (!have.length && !gone.length) return
+  const all = readJson(HAVE_KEY, {})
+  for (const id of gone) delete all[id]
+  for (const h of have) {
+    const net = (all[h.networkId] ??= {})
+    const key = `${h.productId}|${h.locationId}`
+    if (h.have) net[key] = 1
+    else delete net[key]
+  }
+  const value = JSON.stringify(all)
+  if (rawGet(HAVE_KEY) === value) return
+  rawSet(HAVE_KEY, value)
+  window.dispatchEvent(new StorageEvent('storage', { key: HAVE_KEY, newValue: value, storageArea: storage }))
 }
 
 /**
