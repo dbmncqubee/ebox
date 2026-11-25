@@ -132,7 +132,7 @@ async function requireSeller(network, user, storeId) {
   if (!isPerson(network, user.id)) throw new ApiError(403, 'Немає доступу до цієї мережі')
   if (!hasRule(network, user.id, storeId, 'sell')) throw new ApiError(403, 'Ви не продаєте в цьому магазині', { code: 'FORBIDDEN' })
   const cashier = await cashierOf(network, user.id, storeId)
-  if (!cashier) throw new ApiError(409, 'Не вибрано, від імені якого касира ви продаєте — це налаштовує власник у вікні «Учасник»', { code: 'NO_CASHIER' })
+  if (!cashier) throw new ApiError(409, 'Не вибрано, від імені якого касира ви продаєте — це налаштовує власник на сторінці «Працівники»', { code: 'NO_CASHIER' })
   if (!cashier.hasKey) {
     throw new ApiError(409, `Ключ КЕП касира${cashier.name ? ` ${cashier.name}` : ''} не завантажено в EBox — касир має завантажити його в налаштуваннях акаунта`, {
       code: 'NO_CASHIER_KEY',

@@ -62,7 +62,7 @@ try {
   const permissions = () => ({
     [id(seller)]: { v: 2, network: {}, locations: { s1: { ...SELL } } },
     [id(keeper)]: { v: 2, network: {}, locations: { w1: { ...KEEP } } },
-    [id(admin)]: { v: 2, network: { members: true, currencies: true, createStores: true, cash: true }, locations: { s2: { editLocation: true, deleteLocation: true } } },
+    [id(admin)]: { v: 2, network: { members: true, currencies: true, createStores: true, cash: true }, locations: { s2: { editLocation: true, deleteLocation: true, productsView: true, discount: true, discountLimit: 10 } } },
     [id(guest)]: { v: 2, network: {}, locations: {} },
   })
   const network = {
@@ -190,9 +190,23 @@ try {
   // «Учасники»: чужі правила — так, свої — ні
   const seen = find(await pull(admin), 'networks', 'n1')
   check('керівник бачить правила інших', Boolean(seen.memberPermissions[id(seller)]))
-  await push(admin, put('networks', { ...seen, memberPermissions: { ...seen.memberPermissions, [id(admin)]: { v: 2, network: { finance: true, members: true }, locations: {} }, [id(guest)]: { v: 2, network: {}, locations: { s2: { productsView: true } } } } }))
+  await push(admin, put('networks', { ...seen, memberPermissions: { ...seen.memberPermissions, [id(admin)]: { v: 2, network: { finance: true, members: true }, locations: {} }, [id(guest)]: { v: 2, network: { finance: true, members: true, currencies: true }, locations: { s2: { productsView: true, sell: true, discount: true, discountLimit: 50 }, s1: { productsView: true } } }, [id(seller)]: { v: 2, network: {}, locations: {} } } }))
   n = find(await pull(owner), 'networks', 'n1')
   check('…змінив правила гостя, а свої — ні', n.memberPermissions[id(guest)].locations.s2?.productsView === true && !n.memberPermissions[id(admin)].network.finance)
+  const given = n.memberPermissions[id(guest)]
+  check('довірений дає лише те, що має сам', given.network.currencies === true && !given.network.finance && !given.network.members && !given.locations.s2.sell && !given.locations.s1, given)
+  check('…знижка — не більша за його', given.locations.s2.discount === true && given.locations.s2.discountLimit === 10, given)
+  check('…чого не має сам — не забирає', n.memberPermissions[id(seller)].locations.s1?.sell === true)
+  // двоє довірених: один другого не змінює і не прибирає
+  await push(owner, put('networks', { ...n, memberPermissions: { ...n.memberPermissions, [id(keeper)]: { v: 2, network: { members: true, currencies: true }, locations: n.memberPermissions[id(keeper)].locations } } }))
+  const seen2 = find(await pull(admin), 'networks', 'n1')
+  await push(admin, put('networks', { ...seen2, memberIds: seen2.memberIds.filter((x) => x !== id(keeper)), memberPermissions: { ...seen2.memberPermissions, [id(keeper)]: { v: 2, network: {}, locations: {} } } }))
+  n = find(await pull(owner), 'networks', 'n1')
+  check('довірений не змінює й не прибирає іншого довіреного', n.memberIds.includes(id(keeper)) && n.memberPermissions[id(keeper)].network.members === true && n.memberPermissions[id(keeper)].network.currencies === true, n.memberPermissions[id(keeper)])
+  await push(admin, put('networks', { ...seen2, memberIds: seen2.memberIds.filter((x) => x !== id(guest)) }))
+  check('…а звичайного — прибирає', !find(await pull(owner), 'networks', 'n1').memberIds.includes(id(guest)))
+  await push(owner, put('networks', n))
+  await push(owner, put('networks', { ...n, memberPermissions: { ...n.memberPermissions, [id(keeper)]: { v: 2, network: {}, locations: n.memberPermissions[id(keeper)].locations } } }))
   // назва точки, видалення точки
   const before = find(await pull(admin), 'networks', 'n1')
   await push(admin, put('networks', { ...before, stores: before.stores.map((s) => ({ ...s, name: `${s.name}!` })) }))

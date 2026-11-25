@@ -2,8 +2,8 @@ import { createContext, useContext } from 'react'
 
 import { canEditLocationIn, canNetwork, soloOf } from '@/lib/networks'
 
-/** Правила мережі, з якими людина бачить її налаштування (кожне — своя вкладка). */
-export const NETWORK_SETTINGS_RULES = ['members', 'cash', 'currencies', 'bonuses', 'print']
+/** Правила мережі, з якими людина бачить її налаштування (кожне — своя вкладка). Люди — на сторінці «Працівники». */
+export const NETWORK_SETTINGS_RULES = ['cash', 'currencies', 'bonuses', 'print', 'productGroups']
 
 /** Відкрити налаштування мережі (точка без мережі — її єдине вікно): (networkId, tab). Провайдер — PlaceSettingsProvider. */
 export const PlaceSettingsContext = createContext(() => {})

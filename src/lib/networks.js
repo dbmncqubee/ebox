@@ -31,7 +31,7 @@ import {
 } from '@/lib/auth'
 import { BASE_CURRENCY, catalogCurrency, CUSTOM_CODE } from '@/lib/currencies'
 import { PRODUCTS_KEY, SHIFTS_KEY } from '@/lib/mock-keys'
-import { allRulesFor, normalizeRules, viewOnlyRules } from '@/lib/rules'
+import { grantedRules, allRulesFor, normalizeRules, viewOnlyRules } from '@/lib/rules'
 import { plural } from '@/lib/plural'
 import { daysOf } from '@/lib/work-hours'
 import { delay, newId } from '@/lib/utils'
@@ -155,6 +155,9 @@ function permissionsOf(network, userId) {
   const rules = normalizeRules(network.memberPermissions?.[userId], network)
   return isReadOnly(userId) ? viewOnlyRules(rules) : rules
 }
+
+/** Довірений: має правило «Працівники» (його правила й доступ змінює лише власник). */
+export const isTrusted = (network, userId) => Boolean(normalizeRules(network.memberPermissions?.[userId], network).network.members)
 
 const FORBIDDEN = () => new NetworkError('Немає прав на цю дію', { code: 'FORBIDDEN' })
 
@@ -1027,7 +1030,9 @@ export async function updateMemberPermissions(networkId, userId, permissions) {
   if (userId === user.id && network.ownerId !== user.id) {
     throw new NetworkError('Свої правила змінює лише власник мережі', { code: 'FORBIDDEN' })
   }
-  const clean = normalizeRules(permissions, network)
+  const asked = normalizeRules(permissions, network)
+  // довірений дає лише те, що має сам (так само вирішує сервер)
+  const clean = network.ownerId === user.id ? asked : grantedRules({ before: normalizeRules(network.memberPermissions?.[userId], network), after: asked, mine: permissionsOf(network, user.id) })
   const updated = {
     ...network,
     memberPermissions: { ...(network.memberPermissions ?? {}), [userId]: clean },
@@ -1160,6 +1165,7 @@ export async function removeMember(networkId, userId) {
   const user = requireUser()
   const all = readAll()
   const network = findNetworkWithRule(all, user.id, networkId, 'members')
+  if (network.ownerId !== user.id && isTrusted(network, userId)) throw new NetworkError('Довіреного прибирає лише власник', { code: 'FORBIDDEN' })
   // права удаляются вместе с участником: при повторном запрошении он начнёт с нуля
   const { [userId]: _removed, ...memberPermissions } = network.memberPermissions ?? {}
   const updated = {

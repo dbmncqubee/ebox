@@ -378,7 +378,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
           ? `Зміна №${shiftNumberOf(shift)}`
           : `Відкрита зміна касира ${shift.cashierName}`
     const text = noCashier
-      ? 'Не вибрано, від імені якого касира ви продаєте. Це налаштовує власник у вікні «Учасник».'
+      ? 'Не вибрано, від імені якого касира ви продаєте. Це налаштовує власник на сторінці «Працівники».'
       : !keyReady && !(cash.loading && serverCash)
         ? serverCash
           ? `Ключ КЕП касира${cash.cashier?.name ? ` ${cash.cashier.name}` : ''} не завантажено в EBox`

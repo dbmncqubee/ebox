@@ -3,17 +3,16 @@
  * (lib/workplace), «Чеки», «Товари» й «Облік» — уся мережа з вибором точки, «Точки» — магазини й склади та хто де працює.
  * Окремий магазин чи склад (мережа з однієї точки) — те саме меню без «Точок» і без вибору точки.
  */
-import { ClipboardList, History, MapPin, Package, Receipt, ShoppingCart, Truck, Users, Wallet } from 'lucide-react'
+import { ClipboardList, Contact, History, MapPin, Package, Receipt, ShoppingCart, Truck, Users, Wallet } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
 
 import { canSeeCustomers } from '@/lib/customers'
 import { canFinance } from '@/lib/finance'
 import { canSeeJournal } from '@/lib/journal'
-import { canAny, canCreateIn, canEditLocationIn, soloOf } from '@/lib/networks'
-import { canOpenNetworkSettings } from '@/lib/place-settings-context'
+import { canAny, canCreateIn, canEditLocationIn, canNetwork, soloOf } from '@/lib/networks'
 import {
   customersPath, financePath, journalPath, locationProductsPath, locationStockPath, networkProductsPath, networkReceiptsPath, networkSalePath, networkStockPath,
-  pointsPath, receiptsPath, salePath, suppliersPath,
+  peoplePath, pointsPath, receiptsPath, salePath, suppliersPath,
 } from '@/lib/routes'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
 import { canSuppliers } from '@/lib/suppliers'
@@ -25,18 +24,22 @@ const KINDS = ['stores', 'warehouses']
 export const placesWith = (network, rules, kinds = KINDS) =>
   network ? kinds.flatMap((kind) => network[kind].filter((x) => canAny(network, x.id, rules)).map((x) => ({ key: `${kind}:${x.id}`, kind, item: x }))) : []
 
-/** «Точки» бачить той, хто їх налаштовує, створює чи веде людей і каси мережі. */
+/** «Працівники» — власник і довірені (правило мережі «Працівники»). */
+export const canSeePeople = (network) => Boolean(network && canNetwork(network, 'members'))
+
+/** «Точки» бачить той, хто їх налаштовує, створює чи веде каси мережі. */
 export const canSeePoints = (network) =>
   Boolean(
     network &&
       !soloOf(network) &&
-      (network.access?.isOwner || canOpenNetworkSettings(network) || KINDS.some((kind) => canCreateIn(network, kind) || network[kind].some((x) => canEditLocationIn(network, kind, x.id))))
+      (network.access?.isOwner || canNetwork(network, 'cash') || KINDS.some((kind) => canCreateIn(network, kind) || network[kind].some((x) => canEditLocationIn(network, kind, x.id))))
   )
 
 const at = (pattern) => (pathname) => Boolean(matchPath({ path: pattern, end: false }, pathname))
 
 /**
- * Меню мережі чи окремої точки групами: [{ title, items: [{ key, to, label, icon, match(pathname), badge: 'network' | 'journal' | null }] }].
+ * Меню мережі чи окремої точки групами: [{ key, items: [{ key, to, label, icon, match(pathname), primary, badge: 'network' | 'journal' | null }] }].
+ * Одне для всіх (рішення власника 2026-11-25, варіант «А»): чого людині не дозволено — того в меню немає. primary — «Каса», головна кнопка.
  * saleStoreId — робоче місце людини (немає — сторінка вибору).
  */
 export function menuOf(network, saleStoreId = null) {
@@ -51,6 +54,7 @@ export function menuOf(network, saleStoreId = null) {
       to: solo ? salePath(id, item.id) : saleStoreId ? salePath(id, saleStoreId) : networkSalePath(id),
       label: 'Каса',
       icon: ShoppingCart,
+      primary: true,
       match: (p) => at('/networks/:networkId/stores/:itemId/sale')(p) || at('/networks/:networkId/sale')(p),
     },
     placesWith(network, RECEIPT_RULES, ['stores']).length > 0 && {
@@ -83,13 +87,14 @@ export function menuOf(network, saleStoreId = null) {
   ])
   const manage = own([
     canSeePoints(network) && { key: 'points', to: pointsPath(id), label: 'Точки', icon: MapPin },
+    canSeePeople(network) && { key: 'people', to: peoplePath(id), label: 'Працівники', icon: Contact },
     canSeeJournal(network) && { key: 'journal', to: journalPath(), label: 'Журнал', icon: History, badge: 'journal' },
   ])
   const fill = (items) => items.map((x) => ({ match: (p) => p === x.to || p.startsWith(`${x.to}/`), ...x }))
   return [
-    { title: '', items: fill(main) },
-    { title: 'Гроші', items: fill(money) },
-    { title: 'Керування', items: fill(manage) },
+    { key: 'main', items: fill(main) },
+    { key: 'money', items: fill(money) },
+    { key: 'manage', items: fill(manage) },
   ].filter((g) => g.items.length)
 }
 

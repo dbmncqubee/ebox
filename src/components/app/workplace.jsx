@@ -1,13 +1,11 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Check, ChevronsUpDown, Loader2, Lock, MapPinOff, Store, TriangleAlert, Wifi } from 'lucide-react'
+import { Check, Loader2, Lock, MapPinOff, Store, TriangleAlert, Wifi } from 'lucide-react'
 
 import { FormField } from '@/components/form-field'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { Hint } from '@/components/ui/tooltip'
 import { useAuth } from '@/hooks/use-auth'
 import { networkLocationsBrief } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
@@ -50,7 +48,7 @@ function StoreChoice({ store, selected, inside, note, locked, onClick }) {
  * Почати роботу в магазині: сервер перевіряє права й мережу магазину; не в ній — вікно «Ви не в мережі магазину».
  * → { start(storeId), busy, error, dialog }
  */
-function useStartWork(network, onDone) {
+export function useStartWork(network, onDone) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [outside, setOutside] = useState(null) // магазин, про який питаємо
@@ -228,87 +226,10 @@ export function workplaceStatus(workplace) {
   return workplace.shiftOpen ? 'Зміна відкрита' : 'Зміну не відкрито'
 }
 
-const LOCK_TEXT = {
+/** Чому магазин не змінити (замок). */
+export const LOCK_TEXT = {
   bound: (w) => `Цей комп’ютер — лише для «${w.bound?.store?.name ?? ''}»`,
   shift: () => 'Спершу закрийте зміну — тоді можна змінити магазин',
-}
-
-/**
- * Картка «Моє робоче місце» в лівій панелі (під перемикачем бізнесу): магазин · каса й стан зміни; натиснули — інші магазини,
- * де людина продає. Прив’язаний комп’ютер чи відкрита зміна — замок замість стрілок, вибору немає.
- */
-export function WorkplaceCard({ network, onNavigate }) {
-  const workplace = useWorkplace(network)
-  const navigate = useNavigate()
-  const [asking, setAsking] = useState(false)
-  const { start, error, setError, dialog } = useStartWork(network, (storeId) => {
-    onNavigate?.()
-    navigate(salePath(network.id, storeId))
-  })
-  const solo = workplace.stores.length < 2
-  // єдиний магазин працівника: вибирати нічого, але попросити доступ в інший — можна
-  const menu = !workplace.locked && (!solo || !workplace.owner)
-  const content = (
-    <>
-      <Store aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-sm font-medium">{workplaceLabel(workplace) || 'Робоче місце'}</span>
-        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          {workplace.shiftOpen && <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-500" />}
-          <span className="truncate">{workplaceStatus(workplace)}</span>
-        </span>
-      </span>
-      {workplace.locked ? <Lock aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /> : menu && <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
-    </>
-  )
-  const box = 'flex min-h-12 w-full items-center gap-3 rounded-md bg-gs-bg px-3 py-1.5 text-left shadow-gs-border outline-none'
-  return (
-    <div className="flex flex-col gap-2">
-      {menu ? (
-        <DropdownMenu onOpenChange={() => setError('')}>
-          <DropdownMenuTrigger asChild>
-            <button type="button" aria-label={`Моє робоче місце: ${workplaceLabel(workplace) || 'не вибрано'}`} className={cn(box, 'transition-colors hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-100')}>
-              {content}
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="bottom" align="start" className="w-(--radix-dropdown-menu-trigger-width)">
-            {workplace.stores.map((s) => (
-              <DropdownMenuItem key={s.id} onSelect={() => s.id !== workplace.storeId && start(s.id)}>
-                <Store aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate">{s.name}</span>
-                {workplace.inside(s.id) === true && <Wifi aria-label="Ви в мережі цього магазину" />}
-                {s.id === workplace.storeId && <Check aria-label="Зараз тут" />}
-              </DropdownMenuItem>
-            ))}
-            {!workplace.owner && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => setAsking(true)}>
-                  <MapPinOff aria-hidden="true" />
-                  Мого магазину немає у списку
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : workplace.locked ? (
-        <Hint label={LOCK_TEXT[workplace.locked](workplace)} side="right">
-          <div tabIndex={0} className={cn(box, 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue')}>
-            {content}
-          </div>
-        </Hint>
-      ) : (
-        <div className={box}>{content}</div>
-      )}
-      {error && (
-        <p role="alert" className="px-1 text-xs text-destructive">
-          {error}
-        </p>
-      )}
-      {dialog}
-      {!workplace.owner && <RequestAccessDialog network={network} open={asking} onOpenChange={setAsking} />}
-    </div>
-  )
 }
 
 /** «Моє робоче місце» в шторці телефона: магазини рядками; відкрита зміна — решта з замком. */

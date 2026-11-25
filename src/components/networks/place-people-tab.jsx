@@ -1,23 +1,24 @@
 import { useMemo } from 'react'
-import { Users } from 'lucide-react'
+import { Contact } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 
 import { ListBox } from '@/components/list-box'
 import { Button } from '@/components/ui/button'
 import { UserAvatar } from '@/components/user-avatar'
 import { canNetwork, getNetworkPeople, normalizePermissions } from '@/lib/networks'
 import { plural } from '@/lib/plural'
-import { usePlaceSettings } from '@/lib/place-settings-context'
+import { peoplePath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
 
 const RULE_FORMS = ['правило', 'правила', 'правил']
 
 /**
  * Вкладка «Працівники» у вікні магазину / складу мережі: власник і учасники, що мають хоч одне правило в ЦІЙ
- * точці (скільки правил — сірим праворуч). Лише перегляд: права змінюються в «Команді» мережі — кнопка «Змінити права»
- * відкриває її (з правилом «Учасники»).
+ * точці (скільки правил — сірим праворуч). Лише перегляд: права змінюються на сторінці «Працівники» — кнопка
+ * відкриває її (з правилом «Працівники»).
  */
-export function PlacePeopleTab({ network, item }) {
-  const openPlace = usePlaceSettings()
+export function PlacePeopleTab({ network, item, onClose }) {
+  const navigate = useNavigate()
   const people = useMemo(() => {
     const { owner, members } = getNetworkPeople(network)
     const here = members
@@ -46,9 +47,9 @@ export function PlacePeopleTab({ network, item }) {
       </ListBox>
       {people.length <= 1 && <p className="text-sm text-muted-foreground">Крім власника, тут ще ніхто не працює</p>}
       {canChange && (
-        <Button type="button" variant="secondary" className="self-start max-sm:w-full" onClick={() => openPlace(network.id, 'members')}>
-          <Users aria-hidden="true" />
-          Змінити права в «Команді»
+        <Button type="button" variant="secondary" className="self-start max-sm:w-full" onClick={() => (onClose?.(), navigate(peoplePath(network.id)))}>
+          <Contact aria-hidden="true" />
+          Змінити в «Працівниках»
         </Button>
       )}
     </div>

@@ -8,7 +8,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/form-field'
 import { ConfirmDialog } from '@/components/networks/cash-registers'
-import { StaffHoursSection } from '@/components/networks/work-hours-section'
 import { allowStaffNow, memberHoursOf } from '@/lib/networks'
 import { answerAccessRequest, createStaff, joinUrl, renewStaffLink, setStaffStatus } from '@/lib/staff'
 import { formatShortName } from '@/lib/user-name'
@@ -16,16 +15,16 @@ import { formatShortName } from '@/lib/user-name'
 const dateTime = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
 /**
- * Над списком «Команди» (лише власник): «Додати працівника» → вікно «Новий працівник» (прізвище, ім’я, по батькові,
+ * Кнопка сторінки «Працівники» (лише власник): «Додати працівника» → вікно «Новий працівник» (прізвище, ім’я, по батькові,
  * пошта) → вікно «Посилання для входу» (одноразове, 3 дні: «Скопіювати» для Viber / Telegram або QR-код) →
- * далі права — кнопкою налаштування в рядку працівника. Нижче — «Робочий час працівників» (загальний графік; свій — у вікні «Учасник»).
+ * далі — «Що бачить і може» в панелі працівника.
  */
-export function StaffControls({ network, onChanged }) {
+export function AddStaffButton({ network, onChanged }) {
   const [adding, setAdding] = useState(false)
   const [link, setLink] = useState(null) // { name, token, expiresAt }
   return (
-    <div className="flex flex-col gap-2">
-      <Button type="button" className="w-full sm:w-auto sm:self-start" aria-haspopup="dialog" onClick={() => setAdding(true)}>
+    <>
+      <Button type="button" aria-haspopup="dialog" onClick={() => setAdding(true)}>
         <UserPlus aria-hidden="true" />
         Додати працівника
       </Button>
@@ -40,8 +39,7 @@ export function StaffControls({ network, onChanged }) {
         }}
       />
       <LinkDialog link={link} onOpenChange={(open) => !open && setLink(null)} />
-      <StaffHoursSection network={network} />
-    </div>
+    </>
   )
 }
 

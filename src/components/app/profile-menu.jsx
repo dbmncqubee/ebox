@@ -42,7 +42,7 @@ function ProfileInfo({ user, requests = 0 }) {
  *  3) «Вийти з профілю» — выход только из активного профиля.
  * На кнопке профиля — красная точка, если хоть у одного профиля есть запрошення.
  */
-export function ProfileMenu({ compact = false, onNavigate }) {
+export function ProfileMenu({ compact = false, role = '', onNavigate }) {
   const navigate = useNavigate()
   const { accounts, currentUser } = useAuth()
   const [pinFor, setPinFor] = useState(null)
@@ -86,17 +86,26 @@ export function ProfileMenu({ compact = false, onNavigate }) {
               className={cn(
                 'flex min-w-0 items-center text-left outline-none transition-colors hover:bg-(--btn-bg) focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-(--btn-bg-hover) data-[state=open]:shadow-(--lift)',
                 // як перемикач місця вгорі панелі: блок 14px, поле 8px, підсвітка при наведенні й відкритому меню
-                compact ? 'size-12 shrink-0 justify-center gap-2 rounded-full' : 'flex-1 gap-2 rounded-full p-2'
+                // role (ліва панель «А», 2026-11-25) — аватар 32px, ім’я і хто це: «Власник» / «Працівник»
+                compact ? 'size-12 shrink-0 justify-center gap-2 rounded-full' : role ? 'h-11 flex-1 gap-2 rounded-md px-1.5 text-sm' : 'flex-1 gap-2 rounded-full p-2'
               )}
               aria-label={`Профіль ${formatShortName(currentUser)} — відкрити меню профілів`}
             >
               <span className="relative shrink-0">
-                <UserAvatar user={currentUser} className="size-9" />
+                <UserAvatar user={currentUser} className={role ? 'size-8' : 'size-9'} fallbackClassName={role ? 'text-xs' : undefined} />
                 {/* запити працівників — червоний лічильник на аватарі (у вузькій панелі — крапка) */}
-                <CountBadge count={totalRequests} dot={compact} className={compact ? undefined : 'absolute -top-1.5 -right-1.5 h-4.5 min-w-4.5 px-1 text-2xs'} />
+                <CountBadge count={totalRequests} dot={Boolean(compact || role)} className={compact || role ? undefined : 'absolute -top-1.5 -right-1.5 h-4.5 min-w-4.5 px-1 text-2xs'} />
               </span>
-              {!compact && <ProfileInfo user={currentUser} requests={requestCounts[currentUser.id] ?? 0} />}
-              {!compact && <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+              {!compact &&
+                (role ? (
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate font-medium">{formatShortName(currentUser)}</span>
+                    <span className="truncate text-xs text-muted-foreground">{role}</span>
+                  </span>
+                ) : (
+                  <ProfileInfo user={currentUser} requests={requestCounts[currentUser.id] ?? 0} />
+                ))}
+              {!compact && !role && <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
             </button>
           </DropdownMenuTrigger>
 

@@ -23,6 +23,8 @@ const atQuery = (at) => (at ? `?at=${encodeURIComponent(at)}` : '')
 export const networkReceiptsPath = (networkId, at) => `/networks/${networkId}/receipts${atQuery(at)}`
 /** «Облік» мережі: усі точки або одна (at = 'stores:<id>' | 'warehouses:<id>'). */
 export const networkStockPath = (networkId, at) => `/networks/${networkId}/stock${atQuery(at)}`
+/** «Працівники» мережі чи окремої точки: хто де працює, що бачить і може (who — відкрита людина). */
+export const peoplePath = (networkId, who) => `/networks/${networkId}/people${who ? `?who=${encodeURIComponent(who)}` : ''}`
 /** «Точки» мережі: магазини й склади, хто де працює, прив’язані комп’ютери (at — відкрита точка). */
 export const pointsPath = (networkId, at) => `/networks/${networkId}/points${atQuery(at)}`
 export const storePath = (networkId, storeId) => `/networks/${networkId}/stores/${storeId}`

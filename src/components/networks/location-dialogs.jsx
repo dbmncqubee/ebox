@@ -380,14 +380,14 @@ function LocationSettingsDialog({ config, network, item, open, onOpenChange, tab
               icon: config.kind === 'stores' ? Warehouse : Store,
               content: <LinkedLocationsTab key={shown.id} network={network} kind={config.kind} item={shown} />,
             },
-            // хто має правила в цій точці (лише перегляд; змінюють у «Команді» мережі)
+            // хто має правила в цій точці (лише перегляд; змінюють у «Працівниках» мережі)
             canNetwork(network, 'members') && {
               value: 'people',
               group: own,
               label: 'Працівники',
               keywords: ['учасники', 'працівники', 'права', 'доступ', 'команда', 'продавець', 'касир'],
               icon: Users,
-              content: <PlacePeopleTab network={network} item={shown} />,
+              content: <PlacePeopleTab network={network} item={shown} onClose={onClose} />,
             },
             // У магазину — його каси (господарська одиниця ДПС і каси) з терміналами (лише тут, не в мережі); у складу кас немає
             ...(config.kind === 'stores' && canNetwork(network, 'cash')

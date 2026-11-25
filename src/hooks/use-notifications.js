@@ -31,7 +31,7 @@ function requestNotification(r) {
     networkId: null,
     locationKind: null,
     locationId: null,
-    place: 'Команда',
+    place: 'Працівники',
     date: r.createdAt,
     to: null,
     title: `${r.name} ${paused ? 'просить відновити роботу' : 'просить дозволу працювати'}`,

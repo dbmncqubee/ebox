@@ -125,7 +125,8 @@ export function viewOnlyRules(rules) {
 export const NETWORK_RULES = [
   { key: 'createStores', label: 'Створювати магазини' },
   { key: 'createWarehouses', label: 'Створювати склади' },
-  { key: 'members', label: 'Запрошувати учасників і змінювати їхні правила' },
+  // довірений (grantedRules): дає лише те, що має сам; призначає довірених лише власник
+  { key: 'members', label: 'Бачити працівників і давати їм правила, які має сам' },
   { key: 'cash', label: 'Каси й касири ДПС' },
   { key: 'currencies', label: 'Валюти' },
   { key: 'bonuses', label: 'Бонусна програма' },
@@ -136,6 +137,43 @@ export const NETWORK_RULES = [
   { key: 'journal', label: 'Бачити журнал дій' },
   { key: 'shop', label: 'Інтернет-магазин: ключі API й що бачить сайт' },
 ]
+
+/**
+ * Вікно «Що бачить і може»: правила розділами — як пункти меню (lib/menu). start — що вмикає перемикач розділу (решту — «Детально»);
+ * short — слова для підпису увімкненого розділу.
+ */
+export const LOCATION_SECTIONS = [
+  { key: 'sale', group: 'Продаж', label: 'Каса', kinds: ['stores'], rules: ['sell', 'cartRemove', 'discount', 'closeOthersShift'], start: ['sell', 'cartRemove'] },
+  { key: 'receipts', group: 'Продаж', label: 'Чеки', kinds: ['stores'], rules: ['reportsOwn', 'reportsAll', 'revenue', 'reprint', 'refund'], start: ['reportsOwn', 'reprint'] },
+  { key: 'customers', group: 'Продаж', label: 'Покупці', kinds: ['stores'], rules: ['customersView', 'customersCreate', 'customersEdit', 'bonusSpend'], start: ['customersView', 'customersCreate'] },
+  { key: 'products', group: 'Товар', label: 'Товари', kinds: ['stores', 'warehouses'], rules: ['productsView', 'stockOthers', 'purchasePrice', 'productsAdd', 'productsEdit', 'productsDelete', 'labelsPrint'], start: ['productsView', 'labelsPrint'] },
+  { key: 'stock', group: 'Товар', label: 'Облік', kinds: ['stores', 'warehouses'], rules: ['stockView', 'receipt', 'writeoff', 'inventory', 'stockPost', 'transferSend', 'transferReceive', 'transferRequest'], start: ['stockView'] },
+  { key: 'place', group: 'Точка', label: 'Налаштування точки', kinds: ['stores', 'warehouses'], rules: ['editLocation', 'deleteLocation'], start: ['editLocation'] },
+]
+export const NETWORK_SECTIONS = [
+  { key: 'suppliers', group: 'Гроші', label: 'Постачальники', rules: ['suppliers'], start: ['suppliers'] },
+  { key: 'finance', group: 'Гроші', label: 'Фінанси', rules: ['finance'], start: ['finance'] },
+  { key: 'points', group: 'Керування', label: 'Нові точки', rules: ['createStores', 'createWarehouses'], start: ['createStores', 'createWarehouses'] },
+  { key: 'people', group: 'Керування', label: 'Працівники', rules: ['members'], start: ['members'] },
+  { key: 'journal', group: 'Керування', label: 'Журнал', rules: ['journal'], start: ['journal'] },
+  { key: 'settings', group: 'Керування', label: 'Налаштування мережі', rules: ['cash', 'currencies', 'bonuses', 'print', 'productGroups'], start: ['currencies', 'bonuses', 'print', 'productGroups'] },
+]
+/** Коротко про правило — для підпису розділу. */
+export const RULE_SHORT = {
+  sell: 'продаж', cartRemove: 'прибирати з кошика', discount: 'знижка', closeOthersShift: 'чужі зміни',
+  reportsOwn: 'свої чеки', reportsAll: 'усі чеки', revenue: 'виручка', reprint: 'копії', refund: 'повернення',
+  customersView: 'пошук', customersCreate: 'нові', customersEdit: 'зміни', bonusSpend: 'бонуси',
+  productsView: 'перегляд', stockOthers: 'інші точки', purchasePrice: 'ціна закупівлі', productsAdd: 'додавати', productsEdit: 'змінювати', productsDelete: 'видаляти', labelsPrint: 'етикетки',
+  stockView: 'перегляд', receipt: 'прихід', writeoff: 'списання', inventory: 'інвентаризація', stockPost: 'проводити', transferSend: 'відправляти', transferReceive: 'приймати', transferRequest: 'просити товар',
+  editLocation: 'назва й адреса', deleteLocation: 'видаляти',
+  suppliers: 'картки, борги й оплати', finance: 'витрати й прибуток', createStores: 'магазини', createWarehouses: 'склади',
+  members: 'давати свої правила іншим', journal: 'хто що зробив', cash: 'каси', currencies: 'валюти', bonuses: 'бонуси', print: 'друк', productGroups: 'групи й знижки',
+}
+const RULE_BY_KEY = new Map([...LOCATION_RULE_GROUPS.flatMap((g) => g.rules), ...NETWORK_RULES].map((r) => [r.key, r]))
+/** Правила розділу: [{ key, label, … }]. */
+export const sectionRules = (section) => section.rules.map((key) => RULE_BY_KEY.get(key))
+/** Розділи точки цього виду. */
+export const sectionsFor = (kind) => LOCATION_SECTIONS.filter((s) => s.kinds.includes(kind))
 
 /** Групи правил для точки цього виду. */
 export const groupsFor = (kind) => LOCATION_RULE_GROUPS.filter((g) => g.kinds.includes(kind))
@@ -218,6 +256,60 @@ export function normalizeRules(raw, network) {
     network: { ...(raw?.createStores ? { createStores: true } : {}), ...(raw?.createWarehouses ? { createWarehouses: true } : {}) },
     locations,
   }
+}
+
+const OUTSIDE_RANK = { deny: 0, notify: 1, allow: 2 }
+const earliest = (a, b) => (!a ? b : !b ? a : Date.parse(a) <= Date.parse(b) ? a : b)
+
+/**
+ * Довірений (правило мережі «Працівники») дає й забирає лише те, що має сам; решта правил людини лишається, як була.
+ * Працівники й «від імені власника» — лише власник; правила іншого довіреного не змінює ніхто, крім власника.
+ * before — правила людини зараз, after — що просять зберегти, mine — правила довіреного (усі — normalizeRules).
+ */
+export function grantedRules({ before, after, mine }) {
+  if (before.network.members) return before
+  const network = {}
+  for (const key of NETWORK_KEYS) {
+    const source = key !== 'members' && mine.network[key] ? after.network : before.network
+    if (source[key]) network[key] = true
+  }
+  const locations = {}
+  for (const id of new Set([...Object.keys(before.locations), ...Object.keys(after.locations)])) {
+    const own = mine.locations[id]
+    const was = before.locations[id]
+    const want = after.locations[id]
+    if (!own) {
+      if (was) locations[id] = was
+      continue
+    }
+    const rules = {}
+    for (const key of ALL_LOCATION_KEYS) if ((own[key] ? want : was)?.[key]) rules[key] = true
+    if (!want && !Object.keys(rules).length) continue
+    // «Продає від імені»: власника — лише якщо так продає й сам довірений
+    const cashier = own.sell && want ? want.cashierId : was?.cashierId
+    const cashierId = cashier === OWNER_CASHIER && own.cashierId !== OWNER_CASHIER && was?.cashierId !== OWNER_CASHIER ? was?.cashierId : cashier
+    if (cashierId) rules.cashierId = cashierId
+    // знижка — не більша за свою (більшу, що дав власник, лишаємо)
+    if (rules.discount) {
+      const limits = own.discount && want && !(was?.discount && want.discountLimit === was.discountLimit) ? [want.discountLimit, own.discountLimit] : [was?.discountLimit]
+      const limit = limits.filter((x) => x != null)
+      if (limit.length) rules.discountLimit = Math.min(...limit)
+    }
+    if (rules.stockOthers) {
+      const list = own.stockOthers && want ? want.stockOthersIds : was?.stockOthersIds
+      const free = !own.stockOthers || !Array.isArray(own.stockOthersIds) || (was?.stockOthers && !Array.isArray(was.stockOthersIds))
+      const allowed = free ? null : new Set([...own.stockOthersIds, ...(was?.stockOthers ? was.stockOthersIds : [])])
+      const ids = allowed ? (Array.isArray(list) ? list.filter((x) => allowed.has(x)) : [...allowed]) : list
+      if (Array.isArray(ids)) rules.stockOthersIds = ids
+    }
+    // свій доступ тимчасовий — і дати можна лише до того часу
+    const until = was && !was.until ? want?.until : earliest(want ? want.until : was?.until, own.until)
+    if (until) rules.until = until
+    locations[id] = rules
+  }
+  const rank = (r) => OUTSIDE_RANK[r?.outside ?? 'notify']
+  const outside = rank(after) <= Math.max(rank(mine), rank(before)) ? after.outside : before.outside
+  return { v: 2, network, locations, ...(outside ? { outside } : {}) }
 }
 
 /** Усі правила точки цього виду (для нової точки, яку створив сам учасник). */

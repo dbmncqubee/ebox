@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto'
 
 import { ApiError } from './auth.js'
-import { allRulesFor, normalizeRules, STOCK_RULES } from '../src/lib/rules.js'
+import { allRulesFor, grantedRules, normalizeRules, STOCK_RULES } from '../src/lib/rules.js'
 
 /** Товари бачать ті, кому вони для чогось потрібні (сама назва точки в списку товарів не відкриває). */
 const PRODUCT_RULES = ['productsView', 'stockOthers', 'purchasePrice', 'productsAdd', 'productsEdit', 'productsDelete', 'labelsPrint', 'sell', 'refund', 'closeOthersShift', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', 'reportsView', ...STOCK_RULES, 'stockPost']
@@ -363,15 +363,21 @@ function mergeNetwork(access, old, data) {
     for (const key of fields) if (data[key] !== undefined) next[key] = data[key]
   }
 
-  // правила інших (своїх не змінює ніхто, крім власника) і виключення учасників; додає людей лише власник (server/staff.js)
+  // правила інших (своїх не змінює ніхто, крім власника) і виключення учасників; додає людей лише власник (server/staff.js).
+  // Довірений дає лише те, що має сам, а інших довірених не чіпає (src/lib/rules.js grantedRules)
   if (net('members')) {
     allowed = true
     const mine = old.memberPermissions?.[userId]
     const kept = new Set(data.memberIds ?? old.memberIds ?? [])
-    next.memberIds = (old.memberIds ?? []).filter((id) => id === userId || kept.has(id))
+    const full = { ...old, stores: old.stores ?? [], warehouses: old.warehouses ?? [] }
+    const rulesOf = (raw) => normalizeRules(raw, full)
+    const trusted = (id) => Boolean(rulesOf(old.memberPermissions?.[id]).network.members)
+    next.memberIds = (old.memberIds ?? []).filter((id) => id === userId || kept.has(id) || trusted(id))
     const map = {}
     for (const id of next.memberIds) {
-      const value = id === userId ? mine : (data.memberPermissions?.[id] ?? old.memberPermissions?.[id])
+      const was = old.memberPermissions?.[id]
+      const asked = data.memberPermissions?.[id]
+      const value = id === userId ? mine : asked === undefined || sameJson(asked, was) ? was : grantedRules({ before: rulesOf(was), after: rulesOf(asked), mine: access.rules })
       if (value !== undefined) map[id] = value
     }
     next.memberPermissions = map

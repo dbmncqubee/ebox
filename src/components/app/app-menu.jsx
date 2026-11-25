@@ -1,17 +1,17 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { matchPath, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, Package, Plus, Search, Settings, Store, Warehouse } from 'lucide-react'
+import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, MapPinOff, Package, Plus, Search, Settings, Store, UserCog, Warehouse, Wifi } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { SyncButton } from '@/components/app/sync-button'
-import { WorkplaceCard, WorkplaceList, workplaceStatus } from '@/components/app/workplace'
+import { LOCK_TEXT, RequestAccessDialog, useStartWork, WorkplaceList, workplaceStatus } from '@/components/app/workplace'
 import { CountBadge } from '@/components/count-badge'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
 import { CreateNetworkDialog } from '@/components/networks/network-select'
 import { NotFound } from '@/components/not-found'
 import { openNotifications } from '@/components/notifications-dialog'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useSidebar } from '@/components/ui/sidebar'
@@ -19,32 +19,34 @@ import { Hint } from '@/components/ui/tooltip'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useAuth } from '@/hooks/use-auth'
 import { useCreatePlace } from '@/hooks/use-create-place'
-import { useDialogPressed } from '@/hooks/use-dialog-pressed'
 import { useNetwork, useNetworks } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { lockDevice, useLock } from '@/lib/lock'
-import { canSeePoints, landingOf, menuOf } from '@/lib/menu'
+import { canSeePeople, canSeePoints, landingOf, menuOf } from '@/lib/menu'
 import { can, placeName, soloOf } from '@/lib/networks'
 import { countInNetwork } from '@/lib/notifications'
+import { plural } from '@/lib/plural'
 import { canOpenPlaceSettings, openSettingsOf, usePlaceSettings, usePointSettings } from '@/lib/place-settings-context'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
-import { archivePath, locationProductsPath, networkPath, networkProductsPath, networksPath, pointsPath } from '@/lib/routes'
+import { archivePath, locationProductsPath, networkPath, networkProductsPath, networksPath, pointsPath, salePath } from '@/lib/routes'
 import { isStaff } from '@/lib/staff'
 import { usesWorkplace, useWorkplace, workplaceLabel, workplaceOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
 
 /*
- * Меню EBox (DESIGN.md, «Оболонка»), рішення власника 2026-11-25 — ОДНЕ меню бізнесу (lib/menu): розділи належать мережі, а не
- * точці; точки — на сторінці «Точки», а «Каса» — у робочому місці людини.
- *   ПК (від 1280px)      — LivePanel 304px: пошук і хмара → бізнес (список) і шестерня → «Моє робоче місце» → розділи групами
- *                          («», «Гроші», «Керування») → сповіщення, налаштування, профіль;
- *   планшет (1024–1279)  — CompactPanel 88px: кнопка бізнесу (відкриває ту саму панель) → розділи значками з підписами;
+ * Меню EBox (DESIGN.md, «Оболонка»), рішення власника 2026-11-25 — ОДНЕ меню для всіх, варіант «А» (lib/menu): власник, довірений
+ * і продавець бачать ту саму панель, лише без того, чого їм не дозволено. Розділи належать мережі, а не точці; точки — на сторінці
+ * «Точки», люди — «Працівники», а «Каса» — у робочому місці людини.
+ *   ПК (від 1280px)      — LivePanel 304px: плитка «бізнес · де я працюю» → пошук і хмара → «Каса» головною кнопкою → розділи
+ *                          групами через лінію → профіль, сповіщення, блокування, налаштування одним рядком;
+ *   планшет (1024–1279)  — CompactPanel 88px: кнопка місця (відкриває ту саму панель) → розділи значками з підписами;
  *   телефон (до 1024)    — шапка «де працюю» → шторка (робоче місце, бізнеси) і нижні вкладки + «Ще».
- * Один бізнес працівника — без перемикача бізнесів.
  */
 
 const isCurrent = (pathname, item) => (item.match ? item.match(pathname) : item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`))
+
+const BUSINESS_FORMS = ['бізнес', 'бізнеси', 'бізнесів']
 
 /* ---------- який бізнес відкрито ---------- */
 
@@ -198,15 +200,33 @@ function MenuLink({ item, pathname, count = 0, onNavigate }) {
   )
 }
 
+/** «Каса» — головна кнопка панелі (варіант «А»). */
+function PrimaryLink({ item, pathname, onNavigate }) {
+  return (
+    <Button asChild className="w-full shrink-0">
+      <NavLink to={item.to} aria-current={isCurrent(pathname, item) ? 'page' : undefined} onClick={onNavigate}>
+        <item.icon aria-hidden="true" />
+        {item.label}
+      </NavLink>
+    </Button>
+  )
+}
+
+/** Розділи групами через лінію; порожньої групи немає. */
 function MenuGroups({ groups, pathname, badge, onNavigate }) {
-  return groups.map((group) => (
-    <div key={group.title} className="flex flex-col gap-1">
-      {group.title && <div className={GROUP_TITLE}>{group.title}</div>}
+  return groups.map((group, i) => (
+    <div key={group.key} className={cn('flex flex-col gap-1', i > 0 && 'border-t border-gs-a400 pt-3')}>
       {group.items.map((item) => (
         <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} onNavigate={onNavigate} />
       ))}
     </div>
   ))
+}
+
+/** «Каса» окремо, решта — групами (порожні відкидаємо). */
+function splitGroups(groups) {
+  const primary = groups.flatMap((g) => g.items).find((x) => x.primary) ?? null
+  return { primary, rest: groups.map((g) => ({ ...g, items: g.items.filter((x) => !x.primary) })).filter((g) => g.items.length) }
 }
 
 /** Пункти «Створити магазин / склад / мережу» (не працівнику) і вікно нової мережі. */
@@ -236,121 +256,216 @@ function useCreateItems(onNavigate) {
   return { items, dialog }
 }
 
-/** Бізнес: назва й список усіх бізнесів → «Усі бізнеси», «Архів» → «Створити…»; поруч — шестерня налаштувань. */
-function BusinessRow({ networks, network, onNavigate }) {
+const EMPTY_PLACE = { stores: [], requests: [], store: null, storeId: null, locked: null, bound: null, owner: true, inside: () => null }
+
+/**
+ * Плитка вгорі панелі: бізнес, під ним — де людина сьогодні працює («● Центр · Каса 1»). Натиснули — список: магазини, де вона
+ * продає, → її бізнеси → «Усі бізнеси», «Архів», «Створити…». Прив’язаний комп’ютер чи відкрита зміна — магазини з замком.
+ * Вибирати нічого — просто плитка (із замком, якщо магазин зафіксовано).
+ */
+function PlaceTile({ networks, network, onNavigate }) {
   const navigate = useNavigate()
   const notes = useNotifications()
   const staff = isStaff(useAuth().currentUser)
-  const settings = useBusinessSettings(network, onNavigate)
+  const here = useWorkplace(network)
   const { items: createItems, dialog } = useCreateItems(onNavigate)
+  const [asking, setAsking] = useState(false)
   const go = (to) => {
     onNavigate?.()
     navigate(to)
   }
-  if (staff && networks.length < 2) return null
+  const { start, error, setError, dialog: startDialog } = useStartWork(network, (storeId) => go(salePath(network.id, storeId)))
+  const sells = Boolean(network && usesWorkplace(network))
+  const place = sells ? here : EMPTY_PLACE
+  const solo = network ? soloOf(network) : null
   const label = network ? placeName(network) : 'Усі бізнеси'
+  const sub = sells
+    ? place.store
+      ? workplaceLabel(place)
+      : workplaceStatus(place)
+    : !network
+      ? plural(networks.length, BUSINESS_FORMS)
+      : solo
+        ? solo.item.address || (solo.kind === 'stores' ? 'Магазин' : 'Склад')
+        : 'Мережа'
+  const canAsk = sells && !place.owner && place.locked !== 'bound'
+  const stores = sells && (place.stores.length > 1 || place.locked) ? (place.locked === 'bound' ? [] : place.stores) : []
+  const business = !staff || networks.length > 1
+  const menu = business || canAsk || (stores.length > 1 && !place.locked)
+  const lockText = place.locked ? LOCK_TEXT[place.locked](place) : ''
+  const content = (
+    <>
+      <BusinessIcon network={network} className="size-4 shrink-0 text-muted-foreground" />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-sm font-medium">{label}</span>
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          {sells && place.shiftOpen && <span aria-label="Зміна відкрита" role="img" className="size-1.5 shrink-0 rounded-full bg-emerald-500" />}
+          <span className="truncate">{sub}</span>
+        </span>
+      </span>
+      {!menu && place.locked ? <Lock aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /> : menu && <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
+    </>
+  )
+  const box = 'flex min-h-14 w-full items-center gap-3 rounded-md bg-gs-bg px-3 py-2 text-left shadow-gs-border outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
   return (
-    <div className="flex items-center gap-2">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button type="button" aria-label={`${label}. Змінити бізнес`} className={cn(NAV_ITEM, 'min-w-0 flex-1 font-medium text-gs-1000 hover:bg-gs-a100 aria-expanded:bg-gs-a100')}>
-            <BusinessIcon network={network} />
-            <span className="min-w-0 flex-1 truncate">{label}</span>
-            <ChevronsUpDown aria-hidden="true" className="text-muted-foreground" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="bottom" align="start" className="max-h-[70vh] w-64 overflow-y-auto">
-          {networks.map((n) => (
-            <DropdownMenuItem key={n.id} onSelect={() => go(networkPath(n.id))}>
-              <BusinessIcon network={n} />
-              <span className="min-w-0 flex-1 truncate">{placeName(n)}</span>
-              <CountBadge count={n.id === network?.id ? 0 : countInNetwork(notes, n.id)} />
-              {n.id === network?.id && <Check aria-label="Відкрито" />}
-            </DropdownMenuItem>
-          ))}
-          {networks.length > 0 && <DropdownMenuSeparator />}
-          {networks.length > 1 && (
-            <DropdownMenuItem onSelect={() => go(networksPath())}>
-              <House aria-hidden="true" />
-              Усі бізнеси
-            </DropdownMenuItem>
-          )}
-          {!staff && (
-            <>
-              <DropdownMenuItem onSelect={() => go(archivePath())}>
-                <Archive aria-hidden="true" />
-                Архів
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              {createItems.map(({ key, label: text, icon: Icon, onSelect }) => (
-                <DropdownMenuItem key={key} onSelect={onSelect}>
-                  <Icon aria-hidden="true" />
-                  {text}
+    <div className="flex shrink-0 flex-col gap-2">
+      {menu ? (
+        <DropdownMenu onOpenChange={() => setError('')}>
+          <DropdownMenuTrigger asChild>
+            <button type="button" aria-label={`${label}, ${sub}. Бізнес і робоче місце`} className={cn(box, 'transition-colors hover:bg-gs-100 aria-expanded:bg-gs-100')}>
+              {content}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="bottom" align="start" className="max-h-[70vh] w-(--radix-dropdown-menu-trigger-width) overflow-y-auto">
+            {(stores.length > 0 || canAsk || place.locked) && (
+              <>
+                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{lockText || 'Моє робоче місце'}</DropdownMenuLabel>
+                {stores.map((s) => (
+                  <DropdownMenuItem key={s.id} disabled={Boolean(place.locked) && s.id !== place.storeId} onSelect={() => (s.id === place.storeId ? go(salePath(network.id, s.id)) : start(s.id))}>
+                    <Store aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                    {place.inside(s.id) === true && <Wifi aria-label="Ви в мережі цього магазину" />}
+                    {s.id === place.storeId ? <Check aria-label="Зараз тут" /> : place.locked && <Lock aria-label="Змінити не можна" />}
+                  </DropdownMenuItem>
+                ))}
+                {canAsk && (
+                  <DropdownMenuItem onSelect={() => setAsking(true)}>
+                    <MapPinOff aria-hidden="true" />
+                    Мого магазину немає у списку
+                  </DropdownMenuItem>
+                )}
+                {business && <DropdownMenuSeparator />}
+              </>
+            )}
+            {business && (
+              <>
+                {networks.length > 0 && <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Бізнес</DropdownMenuLabel>}
+                {networks.map((n) => (
+                  <DropdownMenuItem key={n.id} onSelect={() => go(networkPath(n.id))}>
+                    <BusinessIcon network={n} />
+                    <span className="min-w-0 flex-1 truncate">{placeName(n)}</span>
+                    <CountBadge count={n.id === network?.id ? 0 : countInNetwork(notes, n.id)} />
+                    {n.id === network?.id && <Check aria-label="Відкрито" />}
+                  </DropdownMenuItem>
+                ))}
+                {networks.length > 1 && (
+                  <DropdownMenuItem onSelect={() => go(networksPath())}>
+                    <House aria-hidden="true" />
+                    Усі бізнеси
+                  </DropdownMenuItem>
+                )}
+              </>
+            )}
+            {!staff && (
+              <>
+                {networks.length > 0 && <DropdownMenuSeparator />}
+                <DropdownMenuItem onSelect={() => go(archivePath())}>
+                  <Archive aria-hidden="true" />
+                  Архів
                 </DropdownMenuItem>
-              ))}
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {settings && <SettingsGear label={settingsLabelOf(network)} name={label} onClick={settings} />}
+                {createItems.map(({ key, label: text, icon: Icon, onSelect }) => (
+                  <DropdownMenuItem key={key} onSelect={onSelect}>
+                    <Icon aria-hidden="true" />
+                    {text}
+                  </DropdownMenuItem>
+                ))}
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : lockText ? (
+        <Hint label={lockText} side="right">
+          <div tabIndex={0} className={box}>
+            {content}
+          </div>
+        </Hint>
+      ) : (
+        <div className={box}>{content}</div>
+      )}
+      {error && (
+        <p role="alert" className="px-1 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+      {startDialog}
+      {sells && !place.owner && <RequestAccessDialog network={network} open={asking} onOpenChange={setAsking} />}
       {dialog}
     </div>
   )
 }
 
-function SettingsGear({ label, name, onClick }) {
-  const [pressed, press] = useDialogPressed()
+/**
+ * Шестерня внизу: хто налаштовує бізнес — список («Налаштування мережі», «Мої налаштування»); решті — одразу свої.
+ */
+function SettingsButton({ network, onNavigate, className }) {
+  const openAccountSettings = useAccountSettings()
+  const business = useBusinessSettings(network, onNavigate)
+  const mine = () => {
+    onNavigate?.()
+    openAccountSettings()
+  }
+  if (!business) {
+    return (
+      <Hint label="Налаштування" side="right">
+        <button type="button" aria-haspopup="dialog" aria-label="Налаштування" className={className} onClick={mine}>
+          <Settings aria-hidden="true" />
+        </button>
+      </Hint>
+    )
+  }
   return (
-    <Hint label={label} side="right">
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        aria-label={`${label} «${name}»`}
-        onClick={() => {
-          press()
-          onClick()
-        }}
-        className={cn(
-          'flex size-9 shrink-0 items-center justify-center rounded-md text-gs-900 outline-none transition-colors hover:bg-gs-a100 hover:text-gs-1000 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4',
-          pressed && 'text-gs-1000'
-        )}
-      >
-        <Settings aria-hidden="true" />
-      </button>
-    </Hint>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" aria-label="Налаштування" className={className}>
+          <Settings aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="end" className="w-60">
+        <DropdownMenuItem onSelect={business}>
+          <Settings aria-hidden="true" />
+          {settingsLabelOf(network)}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={mine}>
+          <UserCog aria-hidden="true" />
+          Мої налаштування
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
-/** Низ панелі: «Сповіщення» (лічильник), «Заблокувати» (спільний пристрій), «Налаштування» → профіль. */
-function PanelFooter({ onNavigate }) {
-  const openAccountSettings = useAccountSettings()
+/** Хто людина в цьому бізнесі — під іменем внизу панелі. */
+const roleOf = (user, network) => (network ? (network.access?.isOwner ? 'Власник' : canSeePeople(network) ? 'Довірений' : 'Працівник') : isStaff(user) ? 'Працівник' : 'Власник')
+
+/** Низ панелі одним рядком: профіль → «Сповіщення» → «Заблокувати» (спільний пристрій) → «Налаштування». */
+function PanelFooter({ network, onNavigate }) {
+  const { currentUser } = useAuth()
   const notifications = useNotifications().length
   const { enabled: canLock } = useLock()
-  const row = cn(NAV_ITEM, NAV_ITEM_IDLE)
+  const icon =
+    'relative flex size-9 shrink-0 items-center justify-center rounded-md text-gs-900 outline-none transition-colors hover:bg-gs-a100 hover:text-gs-1000 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a100 [&>svg]:size-4'
   const run = (fn) => () => {
     onNavigate?.()
     fn()
   }
+  const notesLabel = notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення'
   return (
-    <div className="flex shrink-0 flex-col gap-1 p-3">
-      <button type="button" aria-haspopup="dialog" className={row} onClick={run(openNotifications)}>
-        <Bell aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">Сповіщення</span>
-        <CountBadge count={notifications} />
-      </button>
-      {canLock && (
-        <button type="button" className={row} onClick={run(lockDevice)}>
-          <Lock aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate">Заблокувати</span>
+    <div className="flex shrink-0 items-center border-t border-gs-a400 p-2">
+      <ProfileMenu role={roleOf(currentUser, network)} onNavigate={onNavigate} />
+      <Hint label={notesLabel} side="top">
+        <button type="button" aria-haspopup="dialog" aria-label={notesLabel} className={icon} onClick={run(openNotifications)}>
+          <Bell aria-hidden="true" />
+          <CountBadge count={notifications} className="absolute -top-0.5 -right-0.5 h-4.5 min-w-4.5 px-1 text-2xs" />
         </button>
+      </Hint>
+      {canLock && (
+        <Hint label="Заблокувати" side="top">
+          <button type="button" aria-label="Заблокувати" className={icon} onClick={run(lockDevice)}>
+            <Lock aria-hidden="true" />
+          </button>
+        </Hint>
       )}
-      <button type="button" aria-haspopup="dialog" className={row} onClick={run(openAccountSettings)}>
-        <Settings aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">Налаштування</span>
-      </button>
-      <div className="flex pt-2">
-        <ProfileMenu onNavigate={onNavigate} />
-      </div>
+      <SettingsButton network={network} onNavigate={onNavigate} className={icon} />
     </div>
   )
 }
@@ -391,50 +506,48 @@ function SearchInput({ query, setQuery, results, go, className, placeholder = '�
 
 /* ---------- ПК ---------- */
 
-/** Ліва панель ПК (і висувна панель планшета): пошук → бізнес → робоче місце → розділи → низ. */
+/** Ліва панель ПК (і висувна панель планшета): місце → пошук → «Каса» → розділи → низ. */
 export function LivePanel({ onNavigate, className }) {
   const { networks, pathname, network, groups } = useBusiness()
   const badge = useBadges(networks, network)
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const results = useMenuSearch(query)
+  const { primary, rest } = splitGroups(groups)
   const done = () => {
     setQuery('')
     onNavigate?.()
   }
   return (
     <nav aria-label="Меню" className={cn('surface-host glass-panel flex w-76 shrink-0 flex-col border-e border-gs-a400', className)}>
-      <div className="flex shrink-0 items-center gap-3 p-3">
-        <SearchInput
-          query={query}
-          setQuery={setQuery}
-          results={results}
-          go={(to) => {
-            done()
-            navigate(to)
-          }}
-          className="flex-1"
-        />
-        <SyncButton onNavigate={onNavigate} />
+      <div className="flex shrink-0 flex-col gap-3 p-3">
+        {/* key: інша мережа — плитка з нуля */}
+        <PlaceTile key={network?.id ?? 'home'} networks={networks} network={network} onNavigate={onNavigate} />
+        <div className="flex items-center gap-3">
+          <SearchInput
+            query={query}
+            setQuery={setQuery}
+            results={results}
+            go={(to) => {
+              done()
+              navigate(to)
+            }}
+            className="flex-1"
+          />
+          <SyncButton onNavigate={onNavigate} />
+        </div>
+        {!results && primary && <PrimaryLink item={primary} pathname={pathname} onNavigate={onNavigate} />}
       </div>
       <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-0.5 pb-3 [&>*]:shrink-0">
         {results ? (
           <SearchResults results={results} pathname={pathname} onNavigate={done} />
+        ) : network ? (
+          <MenuGroups groups={rest} pathname={pathname} badge={badge} onNavigate={onNavigate} />
         ) : (
-          <>
-            <BusinessRow networks={networks} network={network} onNavigate={onNavigate} />
-            {/* key: інша мережа — картка з нуля */}
-            {network && usesWorkplace(network) && <WorkplaceCard key={network.id} network={network} onNavigate={onNavigate} />}
-            {network ? (
-              <MenuGroups groups={groups} pathname={pathname} badge={badge} onNavigate={onNavigate} />
-            ) : (
-              <HomeMenu networks={networks} pathname={pathname} onNavigate={onNavigate} />
-            )}
-          </>
+          <HomeMenu networks={networks} pathname={pathname} onNavigate={onNavigate} />
         )}
       </div>
-      <span aria-hidden="true" className="mx-5 h-0 shrink-0 border-t border-border" />
-      <PanelFooter onNavigate={onNavigate} />
+      <PanelFooter network={network} onNavigate={onNavigate} />
     </nav>
   )
 }
@@ -460,13 +573,11 @@ export function CompactPanel() {
   const { networks, pathname, network, workplace, groups } = useBusiness()
   const badge = useBadges(networks, network)
   const [open, setOpen] = useState(false)
-  const openAccountSettings = useAccountSettings()
   const notifications = useNotifications().length
-  const items = groups.flatMap((g) => g.items)
   // у мережі підпис кнопки — робоче місце (де людина продає), інакше — назва бізнесу
   const atWork = network && usesWorkplace(network) && workplace.store
   const title = atWork ? workplace.store.name : network ? placeName(network) : 'Усі бізнеси'
-  const iconButton = 'relative flex size-9 shrink-0 items-center justify-center rounded-card outline-none transition-colors hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
+  const iconButton = 'relative flex size-9 shrink-0 items-center justify-center rounded-card outline-none transition-colors hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a100 [&>svg]:size-5'
   return (
     <nav aria-label="Меню" className="surface-host glass-panel flex w-22 shrink-0 flex-col items-center gap-3 border-e border-gs-a400 px-2 py-3">
       <Sheet open={open} onOpenChange={setOpen}>
@@ -498,25 +609,29 @@ export function CompactPanel() {
       </button>
       <span aria-hidden="true" className="h-0.5 w-10 shrink-0 rounded-full bg-border" />
       <div className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
-        {items.map((item) => {
-          const active = isCurrent(pathname, item)
-          const count = badge(item)
-          return (
-            <NavLink
-              key={item.key}
-              to={item.to}
-              aria-current={active ? 'page' : undefined}
-              className={cn(
-                'relative flex h-14 w-18 shrink-0 flex-col items-center justify-center gap-1 rounded-card outline-none transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
-                active ? 'bg-gs-a200 text-gs-1000' : 'text-gs-900 hover:text-gs-1000'
-              )}
-            >
-              <item.icon className="size-5" aria-hidden="true" />
-              <span className="w-full truncate px-1 text-center text-2xs leading-tight font-semibold">{item.label}</span>
-              {count > 0 && <CountBadge count={count} className="absolute top-1 right-2 h-4.5 min-w-4.5 px-1 text-2xs" />}
-            </NavLink>
-          )
-        })}
+        {groups.map((group, i) => (
+          <div key={group.key} className={cn('flex flex-col gap-0.5', i > 0 && 'mt-0.5 border-t border-gs-a400 pt-1.5')}>
+            {group.items.map((item) => {
+              const active = isCurrent(pathname, item)
+              const count = badge(item)
+              return (
+                <NavLink
+                  key={item.key}
+                  to={item.to}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'relative flex h-12 w-18 shrink-0 flex-col items-center justify-center gap-1 rounded-card outline-none transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
+                    item.primary ? 'bg-gs-1000 text-gs-bg hover:bg-gs-primary-hover' : active ? 'bg-gs-a200 text-gs-1000' : 'text-gs-900 hover:text-gs-1000'
+                  )}
+                >
+                  <item.icon className="size-5" aria-hidden="true" />
+                  <span className="w-full truncate px-1 text-center text-2xs leading-tight font-semibold">{item.label}</span>
+                  {count > 0 && <CountBadge count={count} className="absolute top-1 right-2 h-4.5 min-w-4.5 px-1 text-2xs" />}
+                </NavLink>
+              )
+            })}
+          </div>
+        ))}
       </div>
       <Hint label={notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення'} side="right">
         <button type="button" aria-haspopup="dialog" aria-label={notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення'} className={iconButton} onClick={openNotifications}>
@@ -525,11 +640,7 @@ export function CompactPanel() {
         </button>
       </Hint>
       <SyncButton compact />
-      <Hint label="Налаштування" side="right">
-        <button type="button" aria-haspopup="dialog" aria-label="Налаштування" className={iconButton} onClick={openAccountSettings}>
-          <Settings className="size-5" aria-hidden="true" />
-        </button>
-      </Hint>
+      <SettingsButton network={network} className={iconButton} />
       <ProfileMenu compact />
     </nav>
   )
@@ -707,13 +818,13 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
         )
       ) : (
         <>
-          {more.length > 0 && (
-            <div className={PHONE_LIST}>
-              {more.map((item) => (
+          {more.map((group) => (
+            <div key={group.key} className={PHONE_LIST}>
+              {group.items.map((item) => (
                 <PhoneLink key={item.key} to={item.to} icon={<item.icon aria-hidden="true" />} label={item.label} current={isCurrent(pathname, item)} count={badge(item)} onNavigate={onNavigate} />
               ))}
             </div>
-          )}
+          ))}
           <div className={PHONE_LIST}>
             <button type="button" aria-haspopup="dialog" className={PHONE_ROW} onClick={run(openNotifications)}>
               <Bell aria-hidden="true" />
@@ -749,9 +860,10 @@ export function MobileTabBar() {
   if (!isMobile) return null
   const items = groups.flatMap((g) => g.items)
   const tabs = items.length ? items.slice(0, 4) : [{ key: 'home', to: networksPath(), label: 'Головна', icon: House, end: true }]
-  const more = items.slice(4)
-  const moreActive = moreOpen || more.some((item) => isCurrent(pathname, item))
-  const moreCount = more.reduce((n, item) => n + badge(item), 0)
+  const moreItems = items.slice(4)
+  const more = groups.map((g) => ({ ...g, items: g.items.filter((x) => moreItems.includes(x)) })).filter((g) => g.items.length)
+  const moreActive = moreOpen || moreItems.some((item) => isCurrent(pathname, item))
+  const moreCount = moreItems.reduce((n, item) => n + badge(item), 0)
   const tab = 'relative flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md text-2xs leading-tight font-medium outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
   const pill = (active) => cn('relative flex size-9 items-center justify-center rounded-md transition-colors [&_svg]:size-5', active && 'bg-gs-a200')
   return (

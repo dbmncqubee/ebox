@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useNavigate } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertCircle, BadgePercent, Building2, CircleDollarSign, Coins, Gift, Globe, Loader2, Printer, Receipt, Settings2, Store, Users, Warehouse } from 'lucide-react'
 
@@ -10,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/form-field'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { CountBadge } from '@/components/count-badge'
-import { SettingsDialog, SettingsLayout, TabBadge } from '@/components/settings-dialog'
+import { SettingsDialog, SettingsLayout } from '@/components/settings-dialog'
 import { NetworkCashTab } from '@/components/networks/cash-registers'
 import { LinkedLocationsTab } from '@/components/networks/linked-locations-tab'
 import { LocationGeneralTab, STORE, WAREHOUSE } from '@/components/networks/location-dialogs'
@@ -19,7 +20,6 @@ import { NetworkRoundingTab } from '@/components/networks/network-rounding-tab'
 import { storeCashState } from '@/lib/prro'
 import { NetworkBonusTab } from '@/components/networks/network-bonus-tab'
 import { NetworkDiscountsTab } from '@/components/networks/network-groups-tab'
-import { NetworkMembersTab } from '@/components/networks/network-members-tab'
 import { NetworkPrintTab } from '@/components/networks/network-print-tab'
 import { NetworkShopTab } from '@/components/networks/network-shop-tab'
 import {
@@ -37,6 +37,7 @@ import {
 import { networkNameSchema } from '@/lib/network-schema'
 import { usePointSettings } from '@/lib/place-settings-context'
 import { plural, STORE_FORMS, WAREHOUSE_FORMS } from '@/lib/plural'
+import { peoplePath } from '@/lib/routes'
 
 /**
  * Окно «Налаштування мережі» (только у владельца):
@@ -74,7 +75,7 @@ function NetworkSettings({ network, onClose, tab }) {
   if (network.warehouses.length > 0) parts.push(plural(network.warehouses.length, WAREHOUSE_FORMS))
   if ((network.memberIds?.length ?? 0) > 0) parts.push('учасники')
   const withContents = parts.length > 0 ? `Разом із мережею буде видалено ${parts.join(', ')}. ` : ''
-  const tabs = networkTabs(network)
+  const tabs = useNetworkTabs(network, onClose)
   const openPoint = usePointSettings()
   // точки мережі — пункти-переходи у їхні вікна (лише ті, які людина може налаштовувати)
   const points = ['stores', 'warehouses'].flatMap((kind) =>
@@ -140,18 +141,21 @@ function NetworkSettings({ network, onClose, tab }) {
  * Вкладки мережі за правилами (власник бачить усі): { members, cash, currencies, bonuses, print }
  * (немає правила — немає вкладки). Групу задає вікно.
  */
-function networkTabs(network) {
-  const memberCount = 1 + (network.memberIds?.length ?? 0) // владелец + участники
+function useNetworkTabs(network, onClose) {
+  const navigate = useNavigate()
   // магазины без кассы (закон: минимум 1 касса на магазин) — счётчик на вкладке «Каси»
   const noCashStores = network.stores.filter((s) => storeCashState(network, s.id) === 'none').length
   return {
     members: canNetwork(network, 'members') && {
       value: 'members',
-      label: 'Команда',
+      label: 'Працівники',
       keywords: ['учасники', 'працівник', 'додати', 'посилання', 'робочий час', 'звільнити', 'права', 'доступ', 'магазини', 'склади', 'працівники', 'продавець', 'касир'],
       icon: Users,
-      badge: <TabBadge count={memberCount} label={`${memberCount} учасників`} />,
-      content: <NetworkMembersTab network={network} />,
+      // люди — на своїй сторінці (ліва панель «Працівники»)
+      onOpen: () => {
+        onClose()
+        navigate(peoplePath(network.id))
+      },
     },
     cash: canNetwork(network, 'cash') && {
       value: 'cash',
@@ -220,7 +224,7 @@ function SoloSettings({ network, kind, item, onClose, tab }) {
   const config = kind === 'stores' ? STORE : WAREHOUSE
   const isStore = kind === 'stores'
   const own = isStore ? 'Магазин' : 'Склад'
-  const tabs = networkTabs(network)
+  const tabs = useNetworkTabs(network, onClose)
   const canEdit = can(network, item.id, 'editLocation')
 
   return (

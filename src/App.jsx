@@ -23,6 +23,7 @@ const PAGE_LOADERS = {
   FinancePage: () => import('@/pages/finance-page'),
   OrdersPage: () => import('@/pages/orders-page'),
   PointsPage: () => import('@/pages/points-page'),
+  PeoplePage: () => import('@/pages/people-page'),
   StorePage: () => import('@/pages/store-page'),
   NetworkProductsPage: () => import('@/pages/store-page'),
   SalePage: () => import('@/pages/sale-page'),
@@ -43,6 +44,7 @@ const SuppliersPage = page('SuppliersPage')
 const FinancePage = page('FinancePage')
 const OrdersPage = page('OrdersPage')
 const PointsPage = page('PointsPage')
+const PeoplePage = page('PeoplePage')
 const StorePage = page('StorePage')
 const NetworkProductsPage = page('NetworkProductsPage')
 const SalePage = page('SalePage')
@@ -97,6 +99,7 @@ export default function App() {
           <Route path="/networks/:networkId/receipts" element={<NetworkReceiptsPage />} />
           <Route path="/networks/:networkId/stock" element={<NetworkStockPage />} />
           <Route path="/networks/:networkId/points" element={<PointsPage />} />
+          <Route path="/networks/:networkId/people" element={<PeoplePage />} />
           {/* «Покупці» — свої в кожної мережі чи окремого магазину */}
           <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
           {/* «Постачальники» і «Фінанси» — правила мережі (lib/rules NETWORK_RULES) */}
