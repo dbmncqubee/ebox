@@ -175,6 +175,28 @@ function toCurrency(networkId, code, field) {
 }
 
 /** Карточка товара (общая для сети) — без количества. */
+/** Найбільше характеристик у товару. */
+export const MAX_SPECS = 30
+
+/**
+ * Характеристики товару (вкладка «Характеристики»): [{ name, value }] — без порожніх, без повторів назви (перша лишається),
+ * назва до 60 символів, значення до 200, не більше MAX_SPECS.
+ */
+export function normalizeSpecs(specs) {
+  const seen = new Set()
+  const out = []
+  for (const s of Array.isArray(specs) ? specs : []) {
+    const name = String(s?.name ?? '').trim().slice(0, 60)
+    const value = String(s?.value ?? '').trim().slice(0, 200)
+    const k = name.toLocaleLowerCase('uk')
+    if (!name || !value || seen.has(k)) continue
+    seen.add(k)
+    out.push({ name, value })
+    if (out.length >= MAX_SPECS) break
+  }
+  return out
+}
+
 function cleanCard(networkId, data) {
   // фото — «ph:…» (файл, lib/photos.js) або старий data-URL
   const photos = (data.photos ?? []).filter(isPhoto)
@@ -200,6 +222,8 @@ function cleanCard(networkId, data) {
     mainPhoto: Math.min(Math.max(0, Math.trunc(Number(data.mainPhoto) || 0)), Math.max(photos.length - 1, 0)),
     // варіант товару (колір, розмір…) — лише якщо передали: інакше (Excel, документи) позначка лишається як була
     ...(data.variant !== undefined ? { variant: normalizeVariant(data.variant) } : {}),
+    // характеристики (Бренд → Bosch…) — так само: не передали — лишаються як були
+    ...(data.specs !== undefined ? { specs: normalizeSpecs(data.specs) } : {}),
   }
 }
 

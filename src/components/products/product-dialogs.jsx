@@ -42,6 +42,7 @@ import {
   updateProduct,
 } from '@/lib/products'
 import { emptyVariants, hasVariants, isKept, sharedPhotosOf, variantDefaults, variantMinDefault, variantRows, variantsOf, VariantsTab } from '@/components/products/product-variants'
+import { SpecsTab } from '@/components/products/product-specs'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { newId } from '@/lib/utils'
 import { EMPTY_PRODUCT, formToRule, makeProductSchema, productToForm } from '@/lib/product-schema'
@@ -585,10 +586,14 @@ export function ProductDialog({
 
   const canDelete = can(network, store.id, 'productsDelete')
   // ціни й фото товару — одразу сірими підказками в таблиці варіантів, на кожне введення
-  const [livePurchase, livePurchaseCurrency, liveSale, liveSaleCurrency, livePhotos, liveMain, liveMin] = useWatch({
+  const [livePurchase, livePurchaseCurrency, liveSale, liveSaleCurrency, livePhotos, liveMain, liveMin, liveSpecs] = useWatch({
     control: form.control,
-    name: ['purchasePrice', 'purchaseCurrency', 'salePrice', 'saleCurrency', 'photos', 'mainPhoto', 'minStock'],
+    name: ['purchasePrice', 'purchaseCurrency', 'salePrice', 'saleCurrency', 'photos', 'mainPhoto', 'minStock', 'specs'],
   })
+  // вкладка «Характеристики» — поле форми specs (рядки { key, name, value })
+  const specRows = liveSpecs ?? []
+  const setSpecs = (next) => form.setValue('specs', next, { shouldDirty: true })
+  const specCount = specRows.filter((s) => s.name.trim() && s.value.trim()).length
 
   /**
    * Зберегти товар з характеристиками: кожен варіант — окремий товар (lib/products saveVariantGroup, одним записом).
@@ -742,12 +747,16 @@ export function ProductDialog({
           onSubmit={handleSubmit(onSubmit, () => setTab('main'))}
         >
           {tabsOn ? (
-            // Вкладки «Основне» · «Варіанти» (рішення власника 2026-11-22, макет А1): вікно звичайного розміру,
-            // таблиця варіантів — окремою вкладкою, а не під усіма полями
+            // Вкладки «Основне» · «Характеристики» · «Варіанти» (рішення власника 2026-11-22, макет А1; характеристики — 2026-11-26):
+            // вікно звичайного розміру, таблиця варіантів — окремою вкладкою, а не під усіма полями
             <Tabs value={tab} onValueChange={setTab}>
               <TabsList className="w-full justify-start">
                 <TabsTrigger value="main" className="flex-none px-0">
                   Основне
+                </TabsTrigger>
+                <TabsTrigger value="specs" className="flex-none px-0">
+                  Характеристики
+                  {specCount > 0 && <span className="rounded-sm bg-gs-100 px-1.5 text-xs font-medium tabular-nums text-gs-900">{specCount}</span>}
                 </TabsTrigger>
                 <TabsTrigger value="variants" className="flex-none px-0">
                   Варіанти
@@ -769,6 +778,9 @@ export function ProductDialog({
                   vatPayer={isVatPayerNetwork(network)}
                   withVariants={withVariants}
                 />
+              </TabsContent>
+              <TabsContent value="specs">
+                <SpecsTab networkId={network.id} rows={specRows} onChange={setSpecs} />
               </TabsContent>
               <TabsContent value="variants">
                 <VariantsTab

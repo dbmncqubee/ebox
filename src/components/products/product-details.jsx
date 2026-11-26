@@ -4,6 +4,7 @@ import { ProductPhoto } from '@/components/product-photo'
 import { ProductSupply } from '@/components/products/product-supply'
 import { StockPlaces } from '@/components/products/stock-elsewhere'
 import { ProductPhotosDialog } from '@/components/products/product-photos-dialog'
+import { SpecsList } from '@/components/products/product-specs'
 import { dateFormat, timeFormat } from '@/components/store/receipt-details'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { useStockDocs } from '@/hooks/use-stock-docs'
@@ -193,6 +194,9 @@ export function ProductDetails({ network, store, places = null, product, showPur
           </>
         )}
       </dl>
+
+      {/* характеристики: Бренд · Bosch… (вкладка «Характеристики» вікна товару) */}
+      <SpecsList product={product} headingClass={PANEL_HEADING} dlClass={PANEL_DL} />
 
       {/* Залишки по точках: кількість або «є / немає», працівнику — «Попросити» (рішення власника 2026-11-25) */}
       <StockPlaces network={network} store={store} places={places} products={supplyOf} unit={unit} />
@@ -403,6 +407,9 @@ export function VariantGroupDetails({ network, store, places = null, group, show
         <dt className="text-muted-foreground">Знижка</dt>
         <dd>{first ? discountText(network, first) : '—'}</dd>
       </dl>
+
+      {/* характеристики — спільні для всіх варіантів */}
+      <SpecsList product={first} headingClass={PANEL_HEADING} dlClass={PANEL_DL} />
 
       <StockPlaces network={network} store={store} places={places} products={group.variants} unit={unit} />
 
