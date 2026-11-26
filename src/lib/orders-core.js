@@ -74,6 +74,9 @@ export function normalizeAddress(raw, id) {
     apartment: cut(raw.apartment, 20),
     recipient: cut(raw.recipient, 80),
     note: cut(raw.note, 200),
+    // довідник Нової пошти (/api/v1/novaposhta/…): ref міста й відділення — для накладної
+    cityRef: /^[0-9a-f-]{36}$/i.test(String(raw.cityRef ?? '')) ? raw.cityRef : '',
+    pointRef: /^[0-9a-f-]{36}$/i.test(String(raw.pointRef ?? '')) ? raw.pointRef : '',
   }
   if (method !== 'pickup' && !a.city) return { error: 'Вкажіть місто (city)' }
   if ((method === 'novaposhta' || method === 'ukrposhta') && !a.point) return { error: 'Вкажіть відділення чи поштомат (point)' }

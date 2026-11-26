@@ -21,6 +21,7 @@ const SECTIONS = [
   ['prices', 'Ціни, фото, групи'],
   ['orders', 'Замовлення'],
   ['customers', 'Покупці сайту'],
+  ['novaposhta', 'Нова пошта'],
   ['example', 'Приклад на Node.js'],
 ]
 
@@ -593,6 +594,7 @@ data: {"products":[{"id":"6f1c…","type":"simple",…}],"removed":[],"cursor":"
                   ['street, house, apartment', 'string', 'Для кур’єра: вулиця й будинок обовʼязкові.'],
                   ['recipient', 'string', 'Отримувач, якщо не сам покупець.'],
                   ['note', 'string', 'Примітка до адреси.'],
+                  ['cityRef, pointRef', 'string', 'Ref міста й відділення з /novaposhta/… (для накладної) — передавайте, якщо адресу вибрали з довідника.'],
                   ['text', 'string', 'Готовий текст адреси (у відповіді): «Нова пошта, Київ, № 5».'],
                 ]}
               />
@@ -601,6 +603,30 @@ data: {"products":[{"id":"6f1c…","type":"simple",…}],"removed":[],"cursor":"
               <b>Бонуси в замовленні.</b> <C>bonusSpend</C> у POST /orders резервує бонуси (їх не видно в available). Списує їх чек на касі,
               коли замовлення продають (поле «Списати бонуси» вже заповнене); скасували — бонуси знову вільні. Нараховує бонуси теж чек — за
               програмою мережі, від суми, сплаченої грошима.
+            </P>
+          </Section>
+
+          <Section id="novaposhta" title="Нова пошта">
+            <P>
+              Міста й відділення (поштомати) Нової пошти — через API EBox: сайт підказує покупцю, і адреса в профілі та замовленні точна.
+              Ключ Нової пошти власник підключає в EBox («Сайт і API» → «Нова пошта»), сайт його не бачить. Довідник кешується на 6 годин.
+            </P>
+            <Endpoint path="/novaposhta/cities?q=Київ">
+              <P>
+                Від 2 символів → <C>{'{ "cities": [{ "ref", "name": "Київ", "area": "Київська", "type": "місто" }] }'}</C> (до 20).
+              </P>
+            </Endpoint>
+            <Endpoint path="/novaposhta/warehouses?city=<ref>&q=5&type=postomat">
+              <P>
+                Відділення міста: <C>q</C> — номер (точно) або текст (назва, вулиця); <C>type</C> — <C>branch</C> | <C>postomat</C> |{' '}
+                <C>store</C> (без нього — усі) →{' '}
+                <C>{'{ "warehouses": [{ "ref", "number": "5", "name": "Відділення №5 …", "address": "Київ, …", "type": "branch", "maxWeight": 1100 }] }'}</C>{' '}
+                (до 100).
+              </P>
+            </Endpoint>
+            <P>
+              Вибрали — збережіть адресу: <C>{'{ "method": "novaposhta", "city": name, "cityRef": ref, "point": warehouse.name, "pointRef": warehouse.ref }'}</C> у{' '}
+              <C>/customer/addresses</C>, на оформленні — <C>addressId</C>.
             </P>
           </Section>
 

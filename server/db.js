@@ -245,6 +245,15 @@ CREATE TABLE IF NOT EXISTS api_keys (
 );
 CREATE INDEX IF NOT EXISTS api_keys_network ON api_keys(network_id);
 
+-- ключ API Нової пошти мережі (server/novaposhta.js): зашифрований (KEP_SECRET), сайту не видно
+CREATE TABLE IF NOT EXISTS np_keys (
+  network_id text PRIMARY KEY,
+  key_enc    text NOT NULL,
+  hint       text NOT NULL,
+  checked_at timestamptz,
+  updated_by text
+);
+
 `
 
 export async function migrate() {

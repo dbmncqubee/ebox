@@ -26,6 +26,7 @@
  *   POST /api/v1/customer/history      — { phone } → { orders, purchases } (замовлення з сайту й чеки в магазинах)
  *   POST /api/v1/customer/favorites    — { phone, add?: [id картки], remove?: [...] } → { favorites }
  *   POST /api/v1/customer/addresses    — { phone, add?, update?, remove?, default? } → { addresses, defaultAddressId } (адреси доставки)
+ *   GET  /api/v1/novaposhta/cities?q=, /novaposhta/warehouses?city=&q=&type= — міста й відділення Нової пошти (server/novaposhta.js)
  * Бонуси в замовленні: bonusSpend у POST /orders — резерв бонусів покупця; списуються чеком на касі, скасували — не списуються.
  * Відкриті замовлення резервують товар: залишок для сайту — мінус резерв.
  */
@@ -37,6 +38,7 @@ import { ApiError } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { officialRates } from './fx.js'
 import { onScopesChanged, writeServer } from './sync.js'
+import * as novaposhta from './novaposhta.js'
 import { apiFingerprint, apiOf, apiPlaceIds, apiPlacesOf, makeCursor, minStockOf, MAX_API_KEYS, parseCursor, stockStatus } from '../src/lib/api-core.js'
 import { BASE_CURRENCY, resolveRate, toUah } from '../src/lib/currencies.js'
 import { groupsOf } from '../src/lib/discounts-core.js'
@@ -933,6 +935,8 @@ export async function handleSiteApi(req, res, url) {
       return await sendJson(req, res, 200, await changes(req, network, since, key))
     }
     if (path === '/api/v1/stream') return await stream(req, res, key, network, since)
+    if (path === '/api/v1/novaposhta/cities') return await sendJson(req, res, 200, await novaposhta.cities(network.id, url))
+    if (path === '/api/v1/novaposhta/warehouses') return await sendJson(req, res, 200, await novaposhta.warehouses(network.id, url))
     throw new ApiError(404, 'Немає такої адреси API — див. документацію', { code: 'NOT_FOUND' })
   } catch (err) {
     const status = err instanceof ApiError ? err.status : 500

@@ -22,6 +22,7 @@ import * as workplace from './workplace.js'
 import { fetchPhoto, readRaw, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
 import * as shop from './shop.js'
 import * as siteApi from './shop-api.js'
+import * as novaposhta from './novaposhta.js'
 
 const MAX_BODY = 30 * 1024 * 1024 // старі фото товарів у записах (data-URL), поки пристрої не перевели їх у файли
 // комп’ютер каси — лише посередник між телефоном і терміналом: працює й тоді, коли на ньому профіль «лише перегляд»
@@ -174,6 +175,10 @@ export async function handleApi(req, res, url) {
     if (route === 'GET /api/site-keys') return send(res, 200, await siteApi.listKeys(who, url)), true
     if (route === 'POST /api/site-keys') return send(res, 200, await siteApi.createKey(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/site-keys/revoke') return send(res, 200, await siteApi.revokeKey(who, await readBody(req, SMALL_BODY))), true
+    // ключ API Нової пошти мережі (server/novaposhta.js)
+    if (route === 'GET /api/novaposhta/key') return send(res, 200, await novaposhta.keyInfo(who, url)), true
+    if (route === 'POST /api/novaposhta/key') return send(res, 200, await novaposhta.saveKey(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'POST /api/novaposhta/key/delete') return send(res, 200, await novaposhta.deleteKey(who, await readBody(req, SMALL_BODY))), true
     // журнал дій мережі (server/journal.js)
     if (route === 'GET /api/journal') return send(res, 200, await listJournal(who, url)), true
     if (route === 'GET /api/journal/unread') return send(res, 200, await unreadJournal(who, url)), true

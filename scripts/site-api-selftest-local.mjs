@@ -14,11 +14,31 @@ const server = new PGLiteSocketServer({ db, port: PORT, host: '127.0.0.1', maxCo
 await server.start()
 process.env.DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${PORT}/postgres`
 process.env.KEP_SECRET ||= 'selftest-secret'
+// Нова пошта — підставна (справжню не чіпаємо): ключ 32 hex — «правильний», інакше помилка
+const npCalls = []
+const npMock = http.createServer(async (req, res) => {
+  let raw = ''
+  for await (const c of req) raw += c
+  const b = JSON.parse(raw)
+  npCalls.push(b)
+  const ok = (data) => res.end(JSON.stringify({ success: true, data, errors: [] }))
+  if (b.calledMethod === 'getCounterparties') return b.apiKey === 'f'.repeat(32) ? ok([{ Ref: 'x' }]) : res.end(JSON.stringify({ success: false, data: [], errors: ['API key expired'] }))
+  if (b.calledMethod === 'getCities') return ok([{ Ref: '8d5a980d-391c-11dd-90d9-001a92567626', Description: 'Київ', AreaDescription: 'Київська', SettlementTypeDescription: 'місто' }])
+  if (b.calledMethod === 'getWarehouses')
+    return ok([
+      { Ref: '1ec09d88-e1c2-11e3-8c4a-0050568002cf', Number: '5', Description: 'Відділення №5', ShortAddress: 'Київ, Хрещатик, 1', CategoryOfWarehouse: 'Branch', PlaceMaxWeightAllowed: '1100' },
+      { Ref: '2ec09d88-e1c2-11e3-8c4a-0050568002cf', Number: '7005', Description: 'Поштомат №7005', ShortAddress: 'Київ, Хрещатик, 2', CategoryOfWarehouse: 'Postomat', PlaceMaxWeightAllowed: '20' },
+    ])
+  ok([])
+})
+await new Promise((r) => npMock.listen(0, '127.0.0.1', r))
+process.env.NP_URL = `http://127.0.0.1:${npMock.address().port}/`
 
 const { migrate, pool, nextSeq } = await import('../server/db.js')
 const auth = await import('../server/auth.js')
 const sync = await import('../server/sync.js')
 const siteApi = await import('../server/shop-api.js')
+const novaposhta = await import('../server/novaposhta.js')
 await migrate()
 
 let failed = 0
@@ -286,6 +306,24 @@ check('чужа адреса — 404', (await post('/orders', { customer: { name
 await put('orders', { ...addrRow, status: 'cancelled' })
 res = await post('/customer/addresses', { phone: '0501112233', remove: [courier.id] })
 check('прибрали основну — основною стала інша', res.body.addresses.length === 1 && res.body.defaultAddressId === np.id)
+// Нова пошта: ключ у EBox, сайт шукає міста й відділення через API EBox
+const npBad = await novaposhta.saveKey(who, { networkId: nid, key: 'a'.repeat(32) }).then(() => null, (e) => e)
+check('неправильний ключ Нової пошти — помилка з її текстом', npBad?.code === 'NP_ERROR' && /API key expired/.test(npBad.message), npBad?.message)
+const npOk = await novaposhta.saveKey(who, { networkId: nid, key: 'f'.repeat(32) })
+check('ключ Нової пошти збережено (видно лише ••••ffff)', npOk.connected && npOk.hint === '••••ffff')
+check('учасник без правила — не бачить ключа', (await novaposhta.keyInfo({ user: member }, new URL(`http://x/?networkId=${nid}`)).then(() => 'ok', (e) => e.status)) === 403)
+const keyRow = (await pool.query('SELECT key_enc FROM np_keys WHERE network_id = $1', [nid])).rows[0]
+check('ключ у базі — зашифрований', keyRow && !keyRow.key_enc.includes('ffffffff'))
+res = await get('/novaposhta/cities?q=' + encodeURIComponent('Київ'))
+check('міста: Київ (ref)', res.status === 200 && res.body.cities[0]?.ref === '8d5a980d-391c-11dd-90d9-001a92567626' && res.body.cities[0].area === 'Київська', res.body)
+check('запит міст — із ключем мережі', npCalls.some((c) => c.calledMethod === 'getCities' && c.apiKey === 'f'.repeat(32)))
+res = await get('/novaposhta/warehouses?city=8d5a980d-391c-11dd-90d9-001a92567626&type=postomat')
+check('поштомати міста', res.status === 200 && res.body.warehouses.length === 1 && res.body.warehouses[0].type === 'postomat' && res.body.warehouses[0].number === '7005', res.body)
+check('відділення без city — 400', (await get('/novaposhta/warehouses?q=5')).status === 400)
+res = await post('/customer/addresses', { phone: '0501112233', add: { method: 'novaposhta', city: 'Київ', cityRef: '8d5a980d-391c-11dd-90d9-001a92567626', point: 'Відділення №5', pointRef: '1ec09d88-e1c2-11e3-8c4a-0050568002cf' } })
+check('адреса з ref Нової пошти', res.body.addresses.some((a) => a.pointRef === '1ec09d88-e1c2-11e3-8c4a-0050568002cf'))
+await novaposhta.deleteKey(who, { networkId: nid })
+check('ключ відключено', !(await novaposhta.keyInfo(who, new URL(`http://x/?networkId=${nid}`))).connected)
 cursor = (await get('/catalog')).body.cursor
 
 // потік: перейменували товар — подія changes за долю секунди
@@ -337,6 +375,7 @@ check('видалений ключ — 401', (await get('/catalog')).status === 
 ac.abort()
 
 web.close()
+npMock.close()
 await pool.end()
 await server.stop()
 await db.close()

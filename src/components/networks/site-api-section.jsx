@@ -15,7 +15,7 @@ import { Hint } from '@/components/ui/tooltip'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ordersPath } from '@/lib/routes'
 import { apiOf, apiPlacesOf, MAX_API_KEYS, STOCK_MODES } from '@/lib/api-core'
-import { apiBaseUrl, createApiKey, listApiKeys, revokeApiKey, saveApiSettings } from '@/lib/site-api'
+import { apiBaseUrl, createApiKey, listApiKeys, npDeleteKey, npKeyInfo, npSaveKey, revokeApiKey, saveApiSettings } from '@/lib/site-api'
 import { cn } from '@/lib/utils'
 
 /*
@@ -195,6 +195,88 @@ export function ApiOrders({ network }) {
         <Button asChild variant="secondary" className="self-start">
           <Link to={ordersPath(network.id)}>Відкрити «Замовлення»</Link>
         </Button>
+      )}
+    </div>
+  )
+}
+
+/**
+ * «Нова пошта»: ключ API мережі — у EBox (сайт його не бачить). З ним сайт підказує покупцю міста й відділення (API EBox),
+ * далі — накладні із «Замовлень».
+ */
+export function ApiNovaPoshta({ network }) {
+  const id = useId()
+  const [info, setInfo] = useState(null)
+  const [key, setKey] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let alive = true
+    npKeyInfo(network.id).then((r) => alive && setInfo(r), (e) => alive && setError(e?.message || 'Не вдалося завантажити'))
+    return () => {
+      alive = false
+    }
+  }, [network.id])
+  const connect = async (event) => {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      setInfo(await npSaveKey(network.id, key.trim()))
+      setKey('')
+    } catch (err) {
+      setError(err?.message || 'Не вдалося підключити')
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (!info && !error) {
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Завантажуємо…
+      </p>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <SaveError error={error} />
+      {info?.connected ? (
+        <ListBox>
+          <ListRow
+            title="Підключено"
+            description={<span className="font-mono text-xs text-gs-1000">{info.hint}</span>}
+            end={
+              <ConfirmDeleteButton
+                iconOnly
+                label="Відключити Нову пошту"
+                title="Відключити Нову пошту?"
+                description="Ключ буде стерто з сервера EBox. Підказки міст і відділень на сайті працюватимуть і далі (довідник відкритий), накладні — ні."
+                errorMessage="Не вдалося. Спробуйте ще раз."
+                onDelete={async () => setInfo(await npDeleteKey(network.id))}
+              />
+            }
+          />
+        </ListBox>
+      ) : (
+        <form onSubmit={connect} className="flex flex-col gap-2">
+          <Label htmlFor={`${id}-key`}>Ключ API Нової пошти</Label>
+          <div className="flex flex-wrap gap-2">
+            <Input
+              id={`${id}-key`}
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+              placeholder="32 символи"
+              autoComplete="off"
+              spellCheck={false}
+              className="min-w-0 flex-1 font-mono sm:max-w-96"
+            />
+            <Button type="submit" variant="secondary" disabled={busy || !key.trim()}>
+              {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+              Підключити
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Бізнес-кабінет Нової пошти → «Налаштування» → «Безпека» → «Створити ключ». Ключ перевіримо й збережемо зашифрованим.</p>
+        </form>
       )}
     </div>
   )

@@ -25,5 +25,10 @@ export const listApiKeys = (networkId) => apiFetch(`/api/site-keys?networkId=${e
 export const createApiKey = (networkId, name) => apiFetch('/api/site-keys', { token: token(), body: { networkId, name } })
 export const revokeApiKey = (networkId, id) => apiFetch('/api/site-keys/revoke', { token: token(), body: { networkId, id } })
 
+/** Ключ Нової пошти мережі (server/novaposhta.js): { connected, hint, checkedAt, storage }. */
+export const npKeyInfo = (networkId) => apiFetch(`/api/novaposhta/key?networkId=${encodeURIComponent(networkId)}`, { token: token() })
+export const npSaveKey = (networkId, key) => apiFetch('/api/novaposhta/key', { token: token(), body: { networkId, key } })
+export const npDeleteKey = (networkId) => apiFetch('/api/novaposhta/key/delete', { token: token(), body: { networkId } })
+
 /** Адреса API для сайту: https://ebox.org.ua/api/v1 (у браузері — адреса цього сайту). */
 export const apiBaseUrl = () => `${API_BASE || (typeof window !== 'undefined' ? window.location.origin : 'https://ebox.org.ua')}/api/v1`
