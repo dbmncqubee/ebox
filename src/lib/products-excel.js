@@ -461,11 +461,19 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
     const id = String(get('id') ?? '').trim() || null
     const sku = String(get('sku') ?? '').trim()
     const code = String(get('code') ?? '').trim()
-    const current =
+    const exact =
       (id && inNetwork.find((p) => p.id === id)) ||
       (sku && inNetwork.find((p) => lower(p.sku) === lower(sku))) ||
       (code && inNetwork.find((p) => lower(p.code) === lower(code))) ||
       null
+    // навхрест: код постачальника в одному файлі — «Артикул», а в EBox він записаний у «Штрихкод» (чи навпаки).
+    // Такий товар теж той самий — не дублюємо; його артикул і штрихкод лишаються як були
+    const crossMatch =
+      !exact &&
+      ((sku && inNetwork.find((p) => lower(p.code) === lower(sku))) ||
+        (code && inNetwork.find((p) => lower(p.sku) === lower(code))) ||
+        null)
+    const current = exact || crossMatch || null
     // ID не з EBox (файл з іншої програми, «1», «2»…) — не заважає: шукаємо за артикулом / кодом,
     // не знайшли — новий товар
 
@@ -563,8 +571,8 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
         : null,
       card: {
         name,
-        sku: has('sku') ? sku : (current?.sku ?? ''),
-        code: has('code') ? code : (current?.code ?? ''),
+        sku: has('sku') && !crossMatch ? sku : (current?.sku ?? ''),
+        code: has('code') && !crossMatch ? code : (current?.code ?? ''),
         unit,
         purchasePrice: purchasePrice ?? (current ? undefined : ''),
         purchaseCurrency,
