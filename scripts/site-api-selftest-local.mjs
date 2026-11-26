@@ -227,6 +227,67 @@ ch = await get(`/changes?since=${encodeURIComponent(afterNew)}`)
 check('скасували — сайт бачить «Скасоване» з причиною, резерв знято', ch.body?.orders?.[0]?.status === 'cancelled' && ch.body.orders[0].cancelReason === 'Немає в наявності' && ch.body.products.find((p) => p.id === 'p1')?.stock.places.find((x) => x.id === 's1').quantity === 4, ch.body)
 cursor = ch.body.cursor
 
+// покупці сайту — у «Покупцях» EBox
+check('покупець — лише POST (не GET з телефоном в адресі)', (await get('/customer?phone=0671234567')).status === 405)
+res = await post('/customer', { phone: '+380501112233' })
+check('немає такого покупця — null', res.status === 200 && res.body.customer === null, res.body)
+res = await post('/customer/save', { phone: '0501112233', lastName: 'Без імені' })
+check('новому покупцю потрібне ім’я', res.status === 400)
+res = await post('/customer/save', { phone: '0501112233', firstName: 'Олена', lastName: 'Сидоренко', email: 'Olena@Example.com' })
+const site = res.body?.customer
+check('покупця створено в «Покупцях»: ім’я, пошта (малими), без бонусної програми — bonus null', res.status === 200 && site?.firstName === 'Олена' && site.email === 'olena@example.com' && site.bonus === null, res.body)
+const row = (await pool.query("SELECT data FROM records WHERE collection = 'customers' AND id = $1", [site.id])).rows[0]?.data
+check('запис покупця мережі (phone 0501112233, source site)', row?.networkId === nid && row.phone === '0501112233' && row.source === 'site')
+res = await post('/customer/save', { phone: '0501112233', email: 'не пошта' })
+check('неправильна пошта — 400', res.status === 400)
+res = await post('/customer/favorites', { phone: '0501112233', add: ['p3', 'vg1', 'p3'] })
+check('улюблені: додали без повторів', res.body?.favorites?.join() === 'p3,vg1', res.body)
+res = await post('/customer/favorites', { phone: '0501112233', remove: ['p3'] })
+check('улюблені: прибрали', res.body?.favorites?.join() === 'vg1')
+// програма змінює покупця (застарілий запис без favorites) — улюблені лишаються
+await put('customers', { ...row, firstName: 'Олена', note: 'VIP' })
+check('зміна в програмі не стирає улюблені', (await post('/customer', { phone: '0501112233' })).body.customer.favorites.join() === 'vg1')
+
+// бонуси: програма ввімкнена, у покупця 100 бонусів (нараховує чек — тут записуємо прямо)
+net = { ...net, bonusProgram: { enabled: true, type: 'percent', percent: 5 } }
+await put('networks', net)
+await pool.query("UPDATE records SET data = jsonb_set(data, '{bonus}', '100') WHERE collection = 'customers' AND id = $1", [site.id])
+res = await post('/customer', { phone: '0501112233' })
+check('бонуси видно: 100, вільних 100', res.body.customer.bonus?.balance === 100 && res.body.customer.bonus.available === 100, res.body.customer)
+res = await post('/orders', { customer: { name: 'Олена', phone: '0501112233' }, lines: [{ id: 'p3', qty: 1 }], bonusSpend: 150 })
+check('бонусів більше, ніж є — 409 BONUS_NOT_ENOUGH', res.status === 409 && res.body?.error?.code === 'BONUS_NOT_ENOUGH', res.body)
+res = await post('/orders', { customer: { name: 'Олена', phone: '0501112233' }, lines: [{ id: 'p3', qty: 1 }], bonusSpend: 70 })
+const bonusOrder = res.body?.order
+check('замовлення з бонусами: 120 ₴, бонусами 70, до сплати 50', res.status === 201 && bonusOrder?.bonusSpend === 70 && bonusOrder.toPay === 50, res.body)
+res = await post('/customer', { phone: '0501112233' })
+check('резерв бонусів: вільних 30', res.body.customer.bonus.available === 30, res.body.customer.bonus)
+res = await post('/orders', { customer: { name: 'Олена', phone: '0501112233' }, lines: [{ id: 'p3', qty: 1 }], bonusSpend: 40 })
+check('друге замовлення не візьме зарезервовані бонуси', res.status === 409)
+const history = await post('/customer/history', { phone: '0501112233' })
+check('історія: замовлення покупця', history.status === 200 && history.body.orders.some((o) => o.id === bonusOrder.id) && Array.isArray(history.body.purchases), history.body)
+const bonusRow = (await pool.query("SELECT data FROM records WHERE collection = 'orders' AND id = $1", [bonusOrder.id])).rows[0].data
+await put('orders', { ...bonusRow, status: 'cancelled' })
+check('скасували — бонуси знову вільні', (await post('/customer', { phone: '0501112233' })).body.customer.bonus.available === 100)
+// адреси доставки в профілі
+res = await post('/customer/addresses', { phone: '0501112233', add: { method: 'novaposhta', city: 'Київ' } })
+check('адреса без відділення — 400', res.status === 400)
+res = await post('/customer/addresses', { phone: '0501112233', add: { method: 'novaposhta', city: 'Київ', point: '№ 5' } })
+const np = res.body?.addresses?.[0]
+check('адреса додана й стала основною', res.status === 200 && np?.text === 'Нова пошта, Київ, № 5' && res.body.defaultAddressId === np.id, res.body)
+res = await post('/customer/addresses', { phone: '0501112233', add: { method: 'courier', city: 'Львів', street: 'Городоцька', house: '10', apartment: '3' }, default: undefined })
+const courier = res.body.addresses[1]
+res = await post('/customer/addresses', { phone: '0501112233', default: courier.id })
+check('основна — кур’єр', res.body.defaultAddressId === courier.id && courier.text === 'Кур’єр, Львів, Городоцька, буд. 10, кв. 3', res.body)
+check('адреси в профілі покупця', (await post('/customer', { phone: '0501112233' })).body.customer.addresses.length === 2)
+res = await post('/orders', { customer: { name: 'Олена', phone: '0501112233' }, lines: [{ id: 'p3', qty: 1 }], addressId: np.id, payment: 'cod' })
+const addrRow = (await pool.query("SELECT data FROM records WHERE collection = 'orders' AND id = $1", [res.body.order.id])).rows[0].data
+check('замовлення зі збереженою адресою', res.status === 201 && addrRow.delivery === 'Нова пошта, Київ, № 5' && addrRow.address?.id === np.id, addrRow)
+check('чужа адреса — 404', (await post('/orders', { customer: { name: 'Анна', phone: buyer.phone }, lines: [{ id: 'p3', qty: 1 }], addressId: np.id })).status === 404)
+await put('orders', { ...addrRow, status: 'cancelled' })
+res = await post('/customer/addresses', { phone: '0501112233', remove: [courier.id] })
+check('прибрали основну — основною стала інша', res.body.addresses.length === 1 && res.body.defaultAddressId === np.id)
+cursor = (await get('/catalog')).body.cursor
+
 // потік: перейменували товар — подія changes за долю секунди
 const ac = new AbortController()
 const events = []

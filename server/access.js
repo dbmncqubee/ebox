@@ -371,6 +371,9 @@ function mergeStockDoc(access, old, data) {
   return data
 }
 
+/** Улюблені й адреси доставки покупця веде лише сайт (server/shop-api.js): застарілий запис із програми їх не стирає. */
+const keepSite = (old) => Object.fromEntries(['favorites', 'addresses', 'defaultAddressId'].filter((k) => old?.[k] !== undefined).map((k) => [k, old[k]]))
+
 function mergeCustomer(access, old, data) {
   const { any } = access
   // бонуси змінює лише сервер — за чеками (server/cash.js)
@@ -386,7 +389,7 @@ function mergeCustomer(access, old, data) {
     if (any('sell', 'refund')) return old
     throw forbidden('Немає правила «Змінювати й видаляти покупців»')
   }
-  return { ...data, id: old.id, networkId: old.networkId, bonus: old.bonus ?? 0 }
+  return { ...data, id: old.id, networkId: old.networkId, bonus: old.bonus ?? 0, ...keepSite(old) }
 }
 
 function mergeSupplier(access, old, data) {
@@ -552,7 +555,7 @@ export function guardPut(access, collection, old, data) {
     throw forbidden('Зміни й чеки каси змінює лише сервер')
   }
   // бонуси покупця рахує лише сервер (server/cash.js) — і застарілий запис власника їх не стирає
-  if (collection === 'customers' && old && access.owner) data = { ...data, bonus: old.bonus ?? 0 }
+  if (collection === 'customers' && old && access.owner) data = { ...data, bonus: old.bonus ?? 0, ...keepSite(old) }
   if (access.owner) return withoutPartial(restoreHidden(collection, old, data))
   if (old && old.networkId !== undefined && data.networkId !== old.networkId) throw forbidden()
   switch (collection) {

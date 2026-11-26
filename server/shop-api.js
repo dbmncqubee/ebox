@@ -19,9 +19,17 @@
  *   GET /api/v1/stream?since=<cursor>  — те саме «наживо» (Server-Sent Events): подія changes щойно щось змінилось
  *   POST /api/v1/orders                — замовлення з сайту → сторінка «Замовлення» в програмі (lib/orders-core.js)
  *   GET  /api/v1/orders/<id>           — стан замовлення; зміни стану — і в /changes та /stream (orders)
+ * Покупці сайту — у «Покупцях» EBox (у сайту своєї бази немає; рішення власника 2026-11-26). Номер перевіряє САЙТ (код на телефон),
+ * далі діє від імені цього номера; телефон — лише в тілі запиту, не в адресі:
+ *   POST /api/v1/customer              — { phone } → { customer | null }: ім’я, пошта, бонуси, улюблені
+ *   POST /api/v1/customer/save         — { phone, firstName?, lastName?, email? } → { customer } (немає — створюємо)
+ *   POST /api/v1/customer/history      — { phone } → { orders, purchases } (замовлення з сайту й чеки в магазинах)
+ *   POST /api/v1/customer/favorites    — { phone, add?: [id картки], remove?: [...] } → { favorites }
+ *   POST /api/v1/customer/addresses    — { phone, add?, update?, remove?, default? } → { addresses, defaultAddressId } (адреси доставки)
+ * Бонуси в замовленні: bonusSpend у POST /orders — резерв бонусів покупця; списуються чеком на касі, скасували — не списуються.
  * Відкриті замовлення резервують товар: залишок для сайту — мінус резерв.
  */
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 
@@ -32,7 +40,8 @@ import { onScopesChanged, writeServer } from './sync.js'
 import { apiFingerprint, apiOf, apiPlaceIds, apiPlacesOf, makeCursor, minStockOf, MAX_API_KEYS, parseCursor, stockStatus } from '../src/lib/api-core.js'
 import { BASE_CURRENCY, resolveRate, toUah } from '../src/lib/currencies.js'
 import { groupsOf } from '../src/lib/discounts-core.js'
-import { ORDER_STATUSES, orderPhone, orderTotal, pickOrderStore, reservedOf } from '../src/lib/orders-core.js'
+import { addressText, bonusReservedOf, MAX_ADDRESSES, normalizeAddress, ORDER_STATUSES, orderPhone, orderTotal, pickOrderStore, reservedOf } from '../src/lib/orders-core.js'
+import { bonusProgramOf } from '../src/lib/bonus-core.js'
 import { roundingOf, roundPrice } from '../src/lib/rounding-core.js'
 import { normalizeRules } from '../src/lib/rules.js'
 import { UNITS } from '../src/lib/units.js'
@@ -497,6 +506,8 @@ function orderOut(network, o) {
     status: o.status,
     statusText: ORDER_STATUSES[o.status] ?? o.status,
     total: o.total,
+    bonusSpend: o.bonusSpend ?? 0,
+    toPay: Math.round(((o.total ?? 0) - (o.bonusSpend ?? 0)) * 100) / 100,
     lines: (o.lines ?? []).map((l) => ({ id: l.productId, name: l.name, qty: l.qty, price: l.price })),
     store: store ? { id: store.id, name: store.name, address: store.address || null } : null,
     receipt: o.receipt ? { number: o.receipt.number, total: o.receipt.total, at: o.receipt.at } : null,
@@ -558,6 +569,24 @@ async function createOrder(req, network, key, body) {
     if (price == null) throw new ApiError(409, `У товару «${p.name}» немає ціни — його не продати через сайт`, { code: 'NO_PRICE', field: 'lines' })
     lines.push({ productId: id, name: p.name, sku: p.sku || null, barcode: p.code || null, unit: UNITS[p.unit] ? p.unit : 'pcs', qty, price })
   }
+  // бонуси: лише покупцю з «Покупців» (номер перевірив сайт), не більше вільного залишку (мінус резерв інших відкритих замовлень) і суми
+  const customer = await customerByPhone(network.id, phone)
+  const total = orderTotal(lines)
+  const askSpend = Math.round((Number(body?.bonusSpend) || 0) * 100) / 100
+  if (askSpend < 0) throw new ApiError(400, 'bonusSpend — не менше нуля', { code: 'BAD_REQUEST', field: 'bonusSpend' })
+  if (askSpend > 0) {
+    if (!bonusProgramOf(network).enabled) throw new ApiError(409, 'Бонусна програма вимкнена', { code: 'BONUS_OFF', field: 'bonusSpend' })
+    if (!customer) throw new ApiError(409, 'Покупця з таким номером немає — бонусів немає', { code: 'BONUS_NOT_ENOUGH', field: 'bonusSpend' })
+    const free = await freeBonus(network.id, customer)
+    if (askSpend > free) throw new ApiError(409, `Можна списати не більше ${free} бонусів`, { code: 'BONUS_NOT_ENOUGH', field: 'bonusSpend', available: free })
+    if (askSpend > total) throw new ApiError(409, 'Бонусів більше, ніж сума замовлення', { code: 'BONUS_NOT_ENOUGH', field: 'bonusSpend' })
+  }
+  // адреса з профілю покупця
+  let address = null
+  if (body?.addressId != null) {
+    address = (customer?.addresses ?? []).find((a) => a.id === body.addressId) ?? null
+    if (!address) throw new ApiError(404, 'Такої адреси в покупця немає (addressId)', { code: 'NOT_FOUND', field: 'addressId' })
+  }
   const stock = await stockMap(network.id, [...wanted.keys()])
   const free = (productId, storeId) => (stock.get(`${productId}|${storeId}`) ?? 0) - (ctx.reserved.get(`${productId}|${storeId}`) ?? 0)
   const storeId = pickOrderStore(network, lines, free, api.orderStore)
@@ -571,12 +600,15 @@ async function createOrder(req, network, key, body) {
     keyName: key.name,
     externalId,
     status: 'new',
-    customer: { name, phone },
+    customer: { name, phone, ...(customer ? { id: customer.id } : {}) },
+    ...(askSpend > 0 ? { bonusSpend: askSpend } : {}),
     comment: clean(body?.comment, 1000),
-    delivery: clean(body?.delivery && typeof body.delivery === 'object' ? Object.values(body.delivery).filter(Boolean).join(', ') : body?.delivery, 300),
+    // збережена адреса покупця (addressId) або текст / об’єкт delivery
+    ...(address ? { address } : {}),
+    delivery: address ? addressText(address) : clean(body?.delivery && typeof body.delivery === 'object' ? Object.values(body.delivery).filter(Boolean).join(', ') : body?.delivery, 300),
     payment: ['cod', 'card', 'prepaid'].includes(body?.payment) ? body.payment : null,
     lines,
-    total: orderTotal(lines),
+    total,
     storeId,
     history: [{ at: now, status: 'new', by: `Сайт «${key.name}»` }],
     createdAt: now,
@@ -604,6 +636,171 @@ async function createOrder(req, network, key, body) {
   if (existing) return { order: orderOut(network, existing), repeated: true }
   const shortage = lines.filter((l) => free(l.productId, storeId) < l.qty).map((l) => ({ id: l.productId, available: Math.max(0, round3(free(l.productId, storeId))) }))
   return { order: orderOut(network, order), shortage }
+}
+
+/* ---------- покупці сайту (у «Покупцях» EBox) ---------- */
+
+async function customerByPhone(networkId, phone) {
+  const { rows } = await pool.query(
+    "SELECT data FROM records WHERE collection = 'customers' AND scopes && $1 AND NOT deleted AND data->>'phone' = $2 LIMIT 1",
+    [[`net:${networkId}`], phone]
+  )
+  return rows[0]?.data ?? null
+}
+
+/** Вільні бонуси: залишок мінус ті, що тримають відкриті замовлення з сайту. */
+async function freeBonus(networkId, customer) {
+  const { rows } = await pool.query(
+    "SELECT data FROM records WHERE collection = 'orders' AND scopes && $1 AND NOT deleted AND data->>'status' IN ('new', 'accepted') AND data->'customer'->>'phone' = $2",
+    [[`net:${networkId}`], customer.phone]
+  )
+  return Math.max(0, Math.round(((Number(customer.bonus) || 0) - bonusReservedOf(rows.map((r) => r.data))) * 100) / 100)
+}
+
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/
+
+async function customerOut(network, c) {
+  if (!c) return null
+  const program = bonusProgramOf(network)
+  return {
+    id: c.id,
+    phone: c.phone,
+    firstName: c.firstName || '',
+    lastName: c.lastName || '',
+    email: c.email || null,
+    // бонуси — лише коли програма ввімкнена; available — мінус резерв відкритих замовлень
+    bonus: program.enabled ? { balance: Number(c.bonus) || 0, available: await freeBonus(network.id, c) } : null,
+    favorites: Array.isArray(c.favorites) ? c.favorites : [],
+    addresses: (Array.isArray(c.addresses) ? c.addresses : []).map((a) => ({ ...a, text: addressText(a) })),
+    defaultAddressId: c.defaultAddressId ?? null,
+    createdAt: c.createdAt ?? null,
+  }
+}
+
+/**
+ * Адреси доставки: add — нова адреса (→ id), update — { id, …поля } (замінює адресу цілком), remove — [id], default — id адреси за
+ * замовчуванням. Перша адреса стає основною сама.
+ */
+async function customerAddresses(network, body) {
+  const phone = phoneOf(body)
+  const current = await customerByPhone(network.id, phone)
+  if (!current) throw new ApiError(404, 'Покупця з таким номером немає — спершу POST /customer/save', { code: 'NOT_FOUND' })
+  let list = Array.isArray(current.addresses) ? [...current.addresses] : []
+  let def = current.defaultAddressId ?? null
+  const fail = (error) => {
+    throw new ApiError(400, error, { code: 'BAD_REQUEST', field: 'address' })
+  }
+  if (body?.add) {
+    if (list.length >= MAX_ADDRESSES) throw new ApiError(409, `Не більше ${MAX_ADDRESSES} адрес`, { code: 'TOO_MANY' })
+    const { address, error } = normalizeAddress(body.add, 'a' + randomBytes(6).toString('hex'))
+    if (error) fail(error)
+    list.push(address)
+  }
+  if (body?.update) {
+    const i = list.findIndex((a) => a.id === body.update.id)
+    if (i < 0) throw new ApiError(404, 'Такої адреси немає', { code: 'NOT_FOUND' })
+    const { address, error } = normalizeAddress(body.update, list[i].id)
+    if (error) fail(error)
+    list[i] = address
+  }
+  if (Array.isArray(body?.remove)) list = list.filter((a) => !body.remove.includes(a.id))
+  if (body?.default !== undefined) {
+    if (body.default !== null && !list.some((a) => a.id === body.default)) throw new ApiError(404, 'Такої адреси немає', { code: 'NOT_FOUND' })
+    def = body.default
+  }
+  if (!list.some((a) => a.id === def)) def = list[0]?.id ?? null
+  const next = { ...current, addresses: list, defaultAddressId: def }
+  if (!list.length) {
+    delete next.addresses
+    delete next.defaultAddressId
+  }
+  await saveCustomer(next)
+  return { addresses: list.map((a) => ({ ...a, text: addressText(a) })), defaultAddressId: def }
+}
+
+function phoneOf(body) {
+  const phone = orderPhone(body?.phone)
+  if (!phone) throw new ApiError(400, 'Вкажіть український номер телефону (phone)', { code: 'BAD_REQUEST', field: 'phone' })
+  return phone
+}
+
+/** Записати покупця (сервер; бонуси не чіпаємо — їх рахують чеки). */
+async function saveCustomer(next) {
+  await writeServer([{ collection: 'customers', id: next.id, data: next }], null)
+  return next
+}
+
+async function customerSave(network, body) {
+  const phone = phoneOf(body)
+  const current = await customerByPhone(network.id, phone)
+  const patch = {}
+  for (const f of ['firstName', 'lastName']) if (body?.[f] !== undefined) patch[f] = clean(body[f], 60)
+  if (body?.email !== undefined) {
+    const email = clean(body.email, 254).toLowerCase()
+    if (email && !EMAIL_RE.test(email)) throw new ApiError(400, 'Неправильна адреса пошти', { code: 'BAD_REQUEST', field: 'email' })
+    patch.email = email || undefined
+  }
+  if (!current && !patch.firstName) throw new ApiError(400, 'Новому покупцю потрібне ім’я (firstName)', { code: 'BAD_REQUEST', field: 'firstName' })
+  if (current && patch.firstName === '') throw new ApiError(400, 'Ім’я не може бути порожнім', { code: 'BAD_REQUEST', field: 'firstName' })
+  const next = current
+    ? { ...current, ...patch }
+    : { id: randomUUID(), networkId: network.id, phone, firstName: patch.firstName, lastName: patch.lastName ?? '', ...(patch.email ? { email: patch.email } : {}), bonus: 0, source: 'site', createdAt: new Date().toISOString() }
+  if (next.email === undefined) delete next.email
+  return { customer: await customerOut(network, await saveCustomer(next)) }
+}
+
+async function customerHistory(network, body) {
+  const phone = phoneOf(body)
+  const customer = await customerByPhone(network.id, phone)
+  const orders = (
+    await pool.query(
+      "SELECT data FROM records WHERE collection = 'orders' AND scopes && $1 AND NOT deleted AND data->'customer'->>'phone' = $2",
+      [[`net:${network.id}`], phone]
+    )
+  ).rows
+    .map((r) => r.data)
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    .slice(0, 100)
+    .map((o) => orderOut(network, o))
+  const purchases = []
+  if (customer) {
+    const { rows } = await pool.query(
+      "SELECT data FROM records WHERE collection IN ('shifts', 'shiftsHistory') AND scopes && $1 AND NOT deleted AND data->'receipts' @> $2::jsonb",
+      [[`net:${network.id}`], JSON.stringify([{ customer: { id: customer.id } }])]
+    )
+    const storeName = (id) => (network.stores ?? []).find((s) => s.id === id)?.name ?? null
+    for (const { data: shift } of rows) {
+      for (const r of shift.receipts ?? []) {
+        if (r.customer?.id !== customer.id) continue
+        purchases.push({
+          id: r.publicId ?? r.id,
+          type: r.type === 'return' ? 'return' : 'sale',
+          number: r.number,
+          at: r.createdAt,
+          total: r.total,
+          store: shift.storeId ? { id: shift.storeId, name: storeName(shift.storeId) } : null,
+          bonus: r.bonus ? { accrued: r.bonus.accrued ?? 0, spent: r.bonus.spent ?? 0 } : null,
+          lines: (r.lines ?? []).map((l) => ({ id: l.productId ?? null, name: l.name, qty: l.quantity, price: l.price, discount: l.discount ?? 0 })),
+        })
+      }
+    }
+    purchases.sort((a, b) => String(b.at).localeCompare(String(a.at)))
+  }
+  return { orders, purchases: purchases.slice(0, 100) }
+}
+
+const MAX_FAVORITES = 500
+async function customerFavorites(network, body) {
+  const phone = phoneOf(body)
+  const current = await customerByPhone(network.id, phone)
+  const ids = (list) => (Array.isArray(list) ? list.map(String).filter((id) => /^[\w:#.-]{1,200}$/.test(id)).slice(0, MAX_FAVORITES) : [])
+  const add = ids(body?.add)
+  const remove = new Set(ids(body?.remove))
+  if (!add.length && !remove.size) return { favorites: Array.isArray(current?.favorites) ? current.favorites : [] }
+  if (!current) throw new ApiError(404, 'Покупця з таким номером немає — спершу POST /customer/save', { code: 'NOT_FOUND' })
+  const next = [...new Set([...(current.favorites ?? []), ...add])].filter((id) => !remove.has(id)).slice(-MAX_FAVORITES)
+  await saveCustomer({ ...current, favorites: next })
+  return { favorites: next }
 }
 
 async function orderStatus(network, key, id) {
@@ -713,10 +910,17 @@ export async function handleSiteApi(req, res, url) {
   }
   try {
     const path = url.pathname.replace(/\/+$/, '')
-    const posting = req.method === 'POST' && path === '/api/v1/orders'
-    if (req.method !== 'GET' && !posting) throw new ApiError(405, 'Метод GET (лише POST /api/v1/orders — нове замовлення)', { code: 'METHOD' })
+    const POSTS = ['/api/v1/orders', '/api/v1/customer', '/api/v1/customer/save', '/api/v1/customer/history', '/api/v1/customer/favorites', '/api/v1/customer/addresses']
+    const posting = req.method === 'POST' && POSTS.includes(path)
+    if (req.method !== 'GET' && !posting) throw new ApiError(405, 'Метод GET (POST — лише /orders і /customer…)', { code: 'METHOD' })
+    if (req.method === 'GET' && path.startsWith('/api/v1/customer')) throw new ApiError(405, 'Покупець — лише POST (телефон у тілі запиту, не в адресі)', { code: 'METHOD' })
     const { key, network } = await authenticateKey(req)
-    if (posting) return await sendJson(req, res, 201, await createOrder(req, network, key, await readJson(req)))
+    if (posting && path === '/api/v1/orders') return await sendJson(req, res, 201, await createOrder(req, network, key, await readJson(req)))
+    if (path === '/api/v1/customer') return await sendJson(req, res, 200, { customer: await customerOut(network, await customerByPhone(network.id, phoneOf(await readJson(req)))) })
+    if (path === '/api/v1/customer/save') return await sendJson(req, res, 200, await customerSave(network, await readJson(req)))
+    if (path === '/api/v1/customer/history') return await sendJson(req, res, 200, await customerHistory(network, await readJson(req)))
+    if (path === '/api/v1/customer/favorites') return await sendJson(req, res, 200, await customerFavorites(network, await readJson(req)))
+    if (path === '/api/v1/customer/addresses') return await sendJson(req, res, 200, await customerAddresses(network, await readJson(req)))
     if (path.startsWith('/api/v1/orders/')) return await sendJson(req, res, 200, await orderStatus(network, key, decodeURIComponent(path.slice('/api/v1/orders/'.length))))
     const since = url.searchParams.get('since')
     if (path === '/api/v1/catalog') return await sendJson(req, res, 200, await catalog(req, network))

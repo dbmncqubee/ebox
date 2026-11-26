@@ -284,6 +284,14 @@ function OrderDetails({ network, order, canHandle, many }) {
         )}
         <dt>Оплата</dt>
         <dd>{ORDER_PAYMENTS[order.payment] ?? 'Не вказано'}</dd>
+        {order.bonusSpend > 0 && (
+          <>
+            <dt>Бонусами</dt>
+            <dd className="tabular-nums">
+              {formatUah(order.bonusSpend)} · до сплати {formatUah(Math.round(((order.total ?? 0) - order.bonusSpend) * 100) / 100)}
+            </dd>
+          </>
+        )}
         {order.comment && (
           <>
             <dt>Коментар</dt>
@@ -332,7 +340,12 @@ function OrderDetails({ network, order, canHandle, many }) {
             </li>
           ))}
         </ListBox>
-        {isOpenOrder(order) && <p className="text-xs text-muted-foreground">Товар зарезервовано в магазині — сайт бачить залишок без нього. На касі ціни — поточні з EBox.</p>}
+        {isOpenOrder(order) && (
+          <p className="text-xs text-muted-foreground">
+            Товар зарезервовано в магазині — сайт бачить залишок без нього. На касі ціни — поточні з EBox.
+            {order.bonusSpend > 0 && ' Бонуси списує чек: на касі поле «Списати бонуси» вже заповнене.'}
+          </p>
+        )}
       </section>
       {(order.history ?? []).length > 0 && (
         <section className="flex flex-col gap-3">

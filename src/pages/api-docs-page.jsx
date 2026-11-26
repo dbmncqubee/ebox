@@ -20,6 +20,7 @@ const SECTIONS = [
   ['stock', 'Залишки'],
   ['prices', 'Ціни, фото, групи'],
   ['orders', 'Замовлення'],
+  ['customers', 'Покупці сайту'],
   ['example', 'Приклад на Node.js'],
 ]
 
@@ -330,6 +331,8 @@ listen()`
                 ['403', 'ORDERS_DISABLED', 'У програмі вимкнено «Приймати замовлення з сайту».'],
                 ['400', 'VARIANT_REQUIRED', 'У замовленні id картки з варіантами — потрібен id варіанту.'],
                 ['409', 'NO_PRICE', 'У товару немає ціни — його не замовити.'],
+                ['409', 'BONUS_NOT_ENOUGH', 'Бонусів менше, ніж хочуть списати (available — скільки можна).'],
+                ['409', 'BONUS_OFF', 'Бонусна програма мережі вимкнена.'],
                 ['405', 'METHOD', 'Інший метод: GET, а для нового замовлення — POST /orders.'],
                 ['429', 'RATE_LIMIT', 'Забагато запитів чи потоків — зачекайте хвилину.'],
                 ['500', 'SERVER', 'Помилка на сервері EBox — повторіть пізніше.'],
@@ -490,6 +493,8 @@ data: {"products":[{"id":"6f1c…","type":"simple",…}],"removed":[],"cursor":"
                   ['payment', 'string', '"cod" — при отриманні, "card" — карткою онлайн, "prepaid" — передоплата на рахунок.'],
                   ['comment', 'string', 'Коментар покупця, до 1000 символів.'],
                   ['externalId', 'string', 'Ваш номер замовлення (від повторів).'],
+                  ['bonusSpend', 'number', 'Скільки бонусів покупець списує (1 бонус = 1 ₴). Не більше вільних (bonus.available) і суми замовлення.'],
+                  ['addressId', 'string', 'Збережена адреса покупця (customer.addresses[].id) замість delivery.'],
                 ]}
               />
               <P>Відповідь 201:</P>
@@ -526,6 +531,76 @@ data: {"products":[{"id":"6f1c…","type":"simple",…}],"removed":[],"cursor":"
             <P>
               Змінився стан — у <C>/changes</C> і в події <C>changes</C> потоку приходить <C>orders</C>: список ваших замовлень з новим станом
               (як у відповіді вище). Разом із ним — картки товарів, у яких змінився вільний залишок.
+            </P>
+          </Section>
+
+          <Section id="customers" title="Покупці сайту">
+            <P>
+              У сайту немає своєї бази покупців: ім’я, пошта, бонуси, улюблені й покупки — у «Покупцях» EBox (той самий покупець, що й на касі,
+              за номером телефону). Номер перевіряє <b>сайт</b> (код на телефон) і далі діє від імені цього номера. Телефон — лише в тілі
+              POST-запиту, ніколи в адресі.
+            </P>
+            <Endpoint path="/customer  (POST)">
+              <P>
+                <C>{'{ "phone": "+380501112233" }'}</C> → покупець або <C>null</C>, якщо такого ще немає:
+              </P>
+              <CodeBlock>{`{
+  "customer": {
+    "id": "…", "phone": "0501112233", "firstName": "Олена", "lastName": "Сидоренко",
+    "email": "olena@example.com",
+    "bonus": { "balance": 100, "available": 30 },
+    "favorites": ["vg-41d2…", "6f1c…"],
+    "addresses": [ { "id": "a1f…", "method": "novaposhta", "city": "Київ", "point": "№ 5", "text": "Нова пошта, Київ, № 5" } ],
+    "defaultAddressId": "a1f…",
+    "createdAt": "2026-11-26T19:10:00.000Z"
+  }
+}`}</CodeBlock>
+              <P>
+                <C>bonus</C> — <C>null</C>, коли бонусна програма вимкнена. <C>available</C> — залишок мінус бонуси, які вже тримають відкриті
+                замовлення з сайту.
+              </P>
+            </Endpoint>
+            <Endpoint path="/customer/save  (POST)">
+              <P>
+                <C>{'{ "phone", "firstName"?, "lastName"?, "email"? }'}</C> — профіль: змінює передані поля; покупця немає — створює (тоді
+                потрібне <C>firstName</C>). Порожній <C>email</C> — прибрати пошту. Відповідь — <C>{'{ "customer": … }'}</C>.
+              </P>
+            </Endpoint>
+            <Endpoint path="/customer/history  (POST)">
+              <P>
+                <C>{'{ "phone" }'}</C> → <C>orders</C> (замовлення з сайту на цей номер, як у /orders) і <C>purchases</C> — чеки в магазинах:{' '}
+                <C>{'{ id, type: "sale" | "return", number, at, total, store, bonus: { accrued, spent }, lines: [{ id, name, qty, price, discount }] }'}</C>.
+                До 100 останніх кожного.
+              </P>
+            </Endpoint>
+            <Endpoint path="/customer/favorites  (POST)">
+              <P>
+                <C>{'{ "phone", "add"?: [id], "remove"?: [id] }'}</C> → <C>{'{ "favorites": [...] }'}</C>. id — картки товару (як у /catalog).
+                Без add і remove — просто список. Покупця немає — 404 (спершу <C>/customer/save</C>).
+              </P>
+            </Endpoint>
+            <Endpoint path="/customer/addresses  (POST)">
+              <P>
+                Адреси доставки в профілі (до 10). <C>{'{ "phone", "add"?: {…}, "update"?: { "id", … }, "remove"?: [id], "default"?: id }'}</C> →{' '}
+                <C>{'{ "addresses": [...], "defaultAddressId" }'}</C>. Перша адреса стає основною сама. На оформленні сайт показує
+                адреси покупця й передає вибрану як <C>addressId</C> у POST /orders.
+              </P>
+              <Fields
+                rows={[
+                  ['method', 'string', '"novaposhta" | "ukrposhta" | "courier" | "pickup".'],
+                  ['city', 'string', 'Місто (крім самовивозу).'],
+                  ['point', 'string', 'Відділення чи поштомат — для пошти: «№ 5».'],
+                  ['street, house, apartment', 'string', 'Для кур’єра: вулиця й будинок обовʼязкові.'],
+                  ['recipient', 'string', 'Отримувач, якщо не сам покупець.'],
+                  ['note', 'string', 'Примітка до адреси.'],
+                  ['text', 'string', 'Готовий текст адреси (у відповіді): «Нова пошта, Київ, № 5».'],
+                ]}
+              />
+            </Endpoint>
+            <P>
+              <b>Бонуси в замовленні.</b> <C>bonusSpend</C> у POST /orders резервує бонуси (їх не видно в available). Списує їх чек на касі,
+              коли замовлення продають (поле «Списати бонуси» вже заповнене); скасували — бонуси знову вільні. Нараховує бонуси теж чек — за
+              програмою мережі, від суми, сплаченої грошима.
             </P>
           </Section>
 

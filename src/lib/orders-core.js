@@ -42,6 +42,56 @@ export function reservedOf(orders) {
   return out
 }
 
+/**
+ * Адреси доставки покупця (профіль на сайті; рішення власника 2026-11-26): customer.addresses = [{ id, method, city, point, street,
+ * house, apartment, recipient, note }], customer.defaultAddressId. point — відділення чи поштомат («№ 5»); street/house/apartment — для
+ * кур’єра. Замовлення з addressId бере адресу звідси.
+ */
+export const DELIVERY_METHODS = {
+  novaposhta: 'Нова пошта',
+  ukrposhta: 'Укрпошта',
+  courier: 'Кур’єр',
+  pickup: 'Самовивіз',
+}
+export const MAX_ADDRESSES = 10
+const cut = (v, n) =>
+  String(v ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, n)
+
+/** Адреса з того, що прислав сайт: { address } або { error } (чого бракує). */
+export function normalizeAddress(raw, id) {
+  const method = DELIVERY_METHODS[raw?.method] ? raw.method : null
+  if (!method) return { error: 'method: novaposhta | ukrposhta | courier | pickup' }
+  const a = {
+    id,
+    method,
+    city: cut(raw.city, 80),
+    point: cut(raw.point, 120),
+    street: cut(raw.street, 120),
+    house: cut(raw.house, 20),
+    apartment: cut(raw.apartment, 20),
+    recipient: cut(raw.recipient, 80),
+    note: cut(raw.note, 200),
+  }
+  if (method !== 'pickup' && !a.city) return { error: 'Вкажіть місто (city)' }
+  if ((method === 'novaposhta' || method === 'ukrposhta') && !a.point) return { error: 'Вкажіть відділення чи поштомат (point)' }
+  if (method === 'courier' && !(a.street && a.house)) return { error: 'Вкажіть вулицю й будинок (street, house)' }
+  for (const k of Object.keys(a)) if (a[k] === '') delete a[k]
+  return { address: a }
+}
+
+/** «Нова пошта, Київ, відділення № 5» — для замовлення й програми. */
+export function addressText(a) {
+  if (!a) return ''
+  const where = a.method === 'courier' ? [a.street, a.house && `буд. ${a.house}`, a.apartment && `кв. ${a.apartment}`] : [a.point]
+  return [DELIVERY_METHODS[a.method] ?? a.method, a.city, ...where, a.recipient && `отримувач: ${a.recipient}`, a.note].filter(Boolean).join(', ')
+}
+
+/** Бонуси, які тримають відкриті замовлення (bonusSpend — покупець хоче списати їх на сайті; списує чек на касі). */
+export const bonusReservedOf = (orders) => r2((orders ?? []).filter(isOpenOrder).reduce((s, o) => s + (Number(o.bonusSpend) > 0 ? Number(o.bonusSpend) : 0), 0))
+
 /** Сума позицій, ₴ (позиції без ціни не рахуються). */
 export const orderTotal = (lines) => r2((lines ?? []).reduce((s, l) => s + (Number(l.price) > 0 ? Number(l.price) * Number(l.qty) : 0), 0))
 

@@ -361,6 +361,8 @@ function StoreSale({ networkId, itemId }) {
       onCustomerChange={(patch) => setCustomerDraft((current) => ({ ...current, ...patch }))}
       costOf={costUah}
       orderId={cartState.orderId}
+      // замовлення з сайту з бонусами — поле «Списати бонуси» заповнене (списує цей чек)
+      presetBonus={cartOrder?.bonusSpend ?? 0}
       onPaid={(receipt, registrarId) => {
         clearCart(store.id)
         const place = receiptPlace(network, store.id, registrarId)
@@ -442,7 +444,7 @@ function StoreSale({ networkId, itemId }) {
           open={wide || cartOpen}
           onOpenChange={setCartOpen}
           // кошик зібрано із замовлення з сайту — номер замовлення в назві (після оплати воно стане «Проданим»)
-          title={cartOrder ? `Замовлення № ${cartOrder.number}` : 'Кошик'}
+          title={cartOrder ? `№ ${cartOrder.number} з сайту` : 'Кошик'}
           closable={false}
           // робочі столи: «Стіл 1 · 3» — скільки одиниць товару на столі; праворуч — «Очистити кошик» (стіл, що відкритий)
           subheader={
@@ -1160,7 +1162,7 @@ const PAY_METHODS = [
  * після схвалення банку, з даними оплати. Термінал схвалив, а чек не провівся — оплата пам’ятається (paidCard):
  * повторне «Провести чек» карткою вдруге не списує; можна й «Повернути гроші на картку».
  */
-function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, costOf: costUah = () => null, orderId = null }) {
+function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, costOf: costUah = () => null, orderId = null, presetBonus = 0 }) {
   const cartCustomer = useCartCustomer(network, customerDraft)
   const shifts = useShifts()
   const { currentUser } = useAuth()
@@ -1224,6 +1226,13 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     canChoose && can(network, store.id, 'bonusSpend') && Boolean(cartCustomer.customer) && available > 0 && afterDiscount > 0
   const canCreateCustomer = can(network, store.id, 'customersCreate')
   if (!canUseBonus && bonusText !== '') setBonusText('') // покупця прибрали / кошик спорожнів
+  // замовлення з сайту: покупець хотів списати бонуси — підставляємо, щойно покупця знайдено (не більше, ніж можна зараз)
+  const presetDone = useRef(null)
+  useEffect(() => {
+    if (!(presetBonus > 0) || !canUseBonus || presetDone.current === orderId) return
+    presetDone.current = orderId
+    setBonusText(String(Math.min(presetBonus, maxSpend)).replace('.', ','))
+  }, [presetBonus, canUseBonus, maxSpend, orderId])
   const bonusNumber = bonusText.trim() === '' ? 0 : parseDecimal(bonusText.trim())
   const bonusValid = Number.isFinite(bonusNumber) && bonusNumber >= 0 && bonusNumber <= maxSpend
   const spend = canUseBonus && bonusValid ? round(bonusNumber) : 0
