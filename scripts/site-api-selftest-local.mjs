@@ -65,7 +65,7 @@ let net = {
 }
 await put('networks', net)
 const ph = (c) => 'ph:' + c.repeat(64)
-const simple = { id: 'p1', networkId: nid, name: 'Головка циліндра 110cc', sku: 'TT-1', code: '4820000000011', unit: 'pcs', salePrice: 30, saleCurrency: 'USD', purchasePrice: 20, purchaseCurrency: 'USD', groupId: 'g2', photos: [ph('a'), ph('b')], mainPhoto: 1, specs: [{ name: 'Об’єм', value: '110 см³' }] }
+const simple = { id: 'p1', networkId: nid, name: 'Головка циліндра 110cc', sku: 'TT-1', code: '4820000000011', unit: 'pcs', salePrice: 30, saleCurrency: 'USD', purchasePrice: 20, purchaseCurrency: 'USD', groupId: 'g2', photos: [ph('a'), ph('b')], mainPhoto: 1, minStock: { w1: 2 }, specs: [{ name: 'Об’єм', value: '110 см³' }] }
 const variant = (id, options, extra = {}) => ({
   id,
   networkId: nid,
@@ -85,7 +85,7 @@ const variant = (id, options, extra = {}) => ({
 })
 await put('products', simple)
 await put('products', variant('v-m', [{ name: 'Розмір', value: 'M' }], { salePrice: 2100, variant: { groupId: 'vg1', base: 'Шолом', options: [{ name: 'Розмір', value: 'M' }], attributes: [{ name: 'Розмір', values: ['S', 'M', 'L'] }], own: { sale: true, purchase: false, photos: false } } }))
-await put('products', variant('v-s', [{ name: 'Розмір', value: 'S' }]))
+await put('products', variant('v-s', [{ name: 'Розмір', value: 'S' }], { minStock: { s1: 2 } }))
 await put('products', { id: 'p3', networkId: nid, name: 'Свічка запалювання', sku: 'SP-1', unit: 'pcs', salePrice: 120, saleCurrency: 'UAH', photos: [], specs: [] })
 
 // ключі: власник створює; учасник без правила «Сайт і API» — ні
@@ -103,7 +103,7 @@ check('хибний ключ — 401', (await get('/catalog', 'ebx_wrong')).stat
 const off = await get('/catalog')
 check('API вимкнено — 403 API_DISABLED', off.status === 403 && off.body?.error?.code === 'API_DISABLED', off)
 
-net = { ...net, api: { enabled: true, stock: 'exact', lowAt: 2 } }
+net = { ...net, api: { enabled: true, stock: 'exact' } }
 await put('networks', net)
 
 // залишки: p1 — 5 у Центрі, 1 на складі; v-s — 1 у Центрі; v-m — 0; p3 — немає
@@ -137,6 +137,7 @@ check('ціна товару з варіантами: від 1800 до 2100', vg
 check('назва без характеристик, options', vg.name === 'Шолом' && vg.options?.[0]?.values?.join('') === 'SML')
 check('варіант: залишок і стан', vg.variants[0].stock.quantity === 1 && vg.variants[0].stock.status === 'low_stock' && vg.variants[1].stock.status === 'out_of_stock', vg.variants.map((v) => v.stock))
 check('немає залишку — out_of_stock', cards.get('p3').stock.status === 'out_of_stock' && cards.get('p3').stock.quantity === 0)
+check('«закінчується» — лише за «Мінімальним залишком» товару, окремого порогу немає', cards.get('vg1').stock.places.find((x) => x.id === 's1').status === 'low_stock' && !JSON.stringify(cat.body.network).includes('lowStockAt'), cards.get('vg1').stock)
 check('мережа: точки й налаштування', cat.body.network?.places?.length === 3 && cat.body.network.settings.stock === 'exact')
 check('групи деревом', cat.body.groups?.map((g) => g.path).join('|') === 'Мопеди|Мопеди / Двигун', cat.body.groups)
 let cursor = cat.body.cursor

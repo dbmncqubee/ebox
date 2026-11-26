@@ -347,7 +347,7 @@ listen()`
       { "id": "s1", "type": "store", "name": "Центр", "address": "вул. Соборна, 12" },
       { "id": "w1", "type": "warehouse", "name": "Склад", "address": null }
     ],
-    "settings": { "stock": "exact", "lowStockAt": 3, "onlyInStock": false }
+    "settings": { "stock": "exact", "onlyInStock": false }
   },
   "cursor": "18342.k3j9x2"
 }`}</CodeBlock>
@@ -428,7 +428,7 @@ data: {"products":[{"id":"6f1c…","type":"simple",…}],"removed":[],"cursor":"
               head={['stock.status', 'Що показати']}
               rows={[
                 ['in_stock', 'Є в наявності.'],
-                ['low_stock', 'Закінчується: залишилось стільки, скільки задано в програмі, або менше (або «Мінімальний залишок» товару).'],
+                ['low_stock', 'Закінчується: залишок менший за «Мінімальний залишок» товару (задають у програмі в картці товару, для кожної точки). Не задано — товар буває лише in_stock чи out_of_stock.'],
                 ['out_of_stock', 'Немає в наявності.'],
               ]}
             />

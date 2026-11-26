@@ -7,7 +7,6 @@
  * network.api = {
  *   enabled     — API працює (ключі без нього відповідають 403),
  *   stock       — 'exact' (точна кількість) | 'status' (лише «є / закінчується / немає»),
- *   lowAt       — «закінчується», коли залишилось стільки або менше (якщо в товару не задано «Мінімальний залишок»),
  *   places      — 'all' (усі магазини й склади, нові — теж) | [id точок], з яких рахувати залишок,
  *   onlyInStock — віддавати лише те, що є в наявності,
  * }
@@ -21,7 +20,6 @@ export const STOCK_MODES = {
 /** Стан наявності в API. */
 export const STOCK_STATUS = { in: 'in_stock', low: 'low_stock', out: 'out_of_stock' }
 
-export const DEFAULT_LOW_AT = 3
 export const MAX_API_KEYS = 10
 
 /** Магазини й склади мережі (без архівних). */
@@ -35,11 +33,9 @@ export function apiOf(network) {
   const raw = network?.api && typeof network.api === 'object' ? network.api : {}
   const ids = new Set(apiPlacesOf(network).map((p) => p.id))
   const chosen = Array.isArray(raw.places) ? raw.places.filter((id) => ids.has(id)) : null
-  const low = Number(raw.lowAt)
   return {
     enabled: Boolean(raw.enabled),
     stock: STOCK_MODES[raw.stock] ? raw.stock : 'status',
-    lowAt: Number.isFinite(low) && low >= 0 ? Math.min(Math.round(low * 1000) / 1000, 1e6) : DEFAULT_LOW_AT,
     // вибрані точки, яких уже немає, — не рахуємо; не лишилось жодної — усі
     places: chosen && chosen.length ? chosen : 'all',
     onlyInStock: Boolean(raw.onlyInStock),
@@ -52,16 +48,19 @@ export function apiPlaceIds(network, api = apiOf(network)) {
   return api.places === 'all' ? all : all.filter((id) => api.places.includes(id))
 }
 
-/** Стан наявності: кількість і поріг «закінчується». */
-export function stockStatus(qty, lowAt) {
+/**
+ * Стан наявності. «Закінчується» — ЛИШЕ за «Мінімальним залишком» товару (рішення власника 2026-11-26), як у програмі:
+ * залишок менший за мінімальний (lib/products minStockAt). Мінімальний не задано (0) — лише «є» чи «немає».
+ */
+export function stockStatus(qty, min) {
   if (!(qty > 0)) return STOCK_STATUS.out
-  return qty <= lowAt ? STOCK_STATUS.low : STOCK_STATUS.in
+  return min > 0 && qty < min ? STOCK_STATUS.low : STOCK_STATUS.in
 }
 
-/** Поріг «закінчується» для товару в точці: «Мінімальний залишок» товару, а не задано — з налаштувань API. */
-export const lowAtFor = (product, placeId, api) => {
-  const own = Number(product?.minStock?.[placeId] ?? 0)
-  return own > 0 ? own : api.lowAt
+/** «Мінімальний залишок» товару в точці (0 — не задано). */
+export const minStockOf = (product, placeId) => {
+  const n = Number(product?.minStock?.[placeId] ?? 0)
+  return Number.isFinite(n) && n > 0 ? n : 0
 }
 
 /** Відбиток того, що в мережі впливає на відповідь API (налаштування, точки, групи, валюти, заокруглення). */

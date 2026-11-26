@@ -26,7 +26,7 @@ import { ApiError } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { officialRates } from './fx.js'
 import { onScopesChanged } from './sync.js'
-import { apiFingerprint, apiOf, apiPlaceIds, apiPlacesOf, lowAtFor, makeCursor, MAX_API_KEYS, parseCursor, stockStatus } from '../src/lib/api-core.js'
+import { apiFingerprint, apiOf, apiPlaceIds, apiPlacesOf, makeCursor, minStockOf, MAX_API_KEYS, parseCursor, stockStatus } from '../src/lib/api-core.js'
 import { BASE_CURRENCY, resolveRate, toUah } from '../src/lib/currencies.js'
 import { groupsOf } from '../src/lib/discounts-core.js'
 import { roundingOf, roundPrice } from '../src/lib/rounding-core.js'
@@ -217,21 +217,18 @@ function photosOf(ctx, p) {
 /** Залишок для сайту: стан (завжди), кількість (лише «Точна кількість»), по точках. */
 function stockOf(ctx, products, stock) {
   const exact = ctx.api.stock === 'exact'
-  // поріг «закінчується»: один товар — його «Мінімальний залишок» у точці (не задано — з налаштувань API);
-  // картка з варіантами в цілому — поріг з налаштувань API
-  const single = products.length === 1 ? products[0] : null
+  // «закінчується» — лише за «Мінімальним залишком» товару (у варіантів — сума мінімальних), як у програмі; не задано — «є» чи «немає»
   let total = 0
-  let ownLow = 0
+  let totalMin = 0
   const places = ctx.places.map((placeId) => {
     const qty = round3(products.reduce((sum, p) => sum + Math.max(0, stock.get(`${p.id}|${placeId}`) ?? 0), 0))
-    const lowAt = single ? lowAtFor(single, placeId, ctx.api) : ctx.api.lowAt
+    const min = products.reduce((sum, p) => sum + minStockOf(p, placeId), 0)
     total += qty
-    if (single) ownLow += Number(single.minStock?.[placeId] ?? 0) > 0 ? Number(single.minStock[placeId]) : 0
-    return { id: placeId, status: stockStatus(qty, lowAt), ...(exact ? { quantity: qty } : {}) }
+    totalMin += min
+    return { id: placeId, status: stockStatus(qty, min), ...(exact ? { quantity: qty } : {}) }
   })
   total = round3(total)
-  const lowAt = ownLow > 0 ? ownLow : ctx.api.lowAt
-  return { status: stockStatus(total, lowAt), ...(exact ? { quantity: total } : {}), places }
+  return { status: stockStatus(total, totalMin), ...(exact ? { quantity: total } : {}), places }
 }
 
 const unitOf = (p) => ({ code: UNITS[p.unit] ? p.unit : 'pcs', name: (UNITS[p.unit] ?? UNITS.pcs).short })
@@ -381,7 +378,7 @@ function networkOut(ctx) {
     places: apiPlacesOf(n)
       .filter((p) => counted.has(p.id))
       .map((p) => ({ id: p.id, type: p.kind, name: p.name, address: p.address || null })),
-    settings: { stock: ctx.api.stock, lowStockAt: ctx.api.lowAt, onlyInStock: ctx.api.onlyInStock },
+    settings: { stock: ctx.api.stock, onlyInStock: ctx.api.onlyInStock },
   }
 }
 

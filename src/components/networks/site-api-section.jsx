@@ -2,7 +2,6 @@ import { useCallback, useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertCircle, BookOpen, Check, Copy, Eye, EyeOff, KeyRound, Loader2, Plus, Store, Warehouse } from 'lucide-react'
 
-import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { EmptyState } from '@/components/empty-state'
 import { ListBox, ListRow, SwitchRow } from '@/components/list-box'
@@ -27,9 +26,7 @@ const PLACES_OPTIONS = [
   { value: 'all', label: 'Усі точки' },
   { value: 'chosen', label: 'Вибрані' },
 ]
-const toText = (n) => String(n).replace('.', ',')
 const formatDateTime = (iso) => new Date(iso).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-const toNumber = (text) => Number(String(text).trim().replace(/\s/g, '').replace(',', '.'))
 
 function useSaver(network) {
   const [error, setError] = useState('')
@@ -85,15 +82,6 @@ export function ApiStock({ network }) {
   const { save, error } = useSaver(network)
   const places = apiPlacesOf(network)
   const chosen = api.places === 'all' ? null : new Set(api.places)
-  const [low, setLow] = useState(toText(api.lowAt))
-  const [lowError, setLowError] = useState('')
-  useEffect(() => setLow(toText(api.lowAt)), [api.lowAt])
-  const saveLow = () => {
-    const n = toNumber(low)
-    if (!Number.isFinite(n) || n < 0 || n > 1e6) return setLowError('Введіть кількість, наприклад: 3')
-    setLowError('')
-    if (n !== api.lowAt) save({ lowAt: n })
-  }
   const toggle = (placeId, on) => {
     const next = new Set(chosen ?? places.map((p) => p.id))
     if (on) next.add(placeId)
@@ -110,28 +98,7 @@ export function ApiStock({ network }) {
         <div className="flex flex-col gap-2 px-3 py-3">
           <Segmented label="Що бачить сайт" showLabel options={STOCK_OPTIONS} value={api.stock} onChange={(stock) => save({ stock })} />
           <p className="text-xs text-muted-foreground">{STOCK_MODES[api.stock].text}</p>
-        </div>
-        <div className="flex flex-col gap-2 px-3 py-3">
-          <Label htmlFor={`${id}-low`} className={cn(lowError && 'text-destructive')}>
-            «Закінчується» — коли залишилось
-          </Label>
-          <AddonField className="sm:w-56">
-            <AddonInput
-              id={`${id}-low`}
-              value={low}
-              inputMode="decimal"
-              autoComplete="off"
-              aria-invalid={lowError ? true : undefined}
-              aria-describedby={`${id}-low-text`}
-              onChange={(e) => setLow(e.target.value)}
-              onBlur={saveLow}
-              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-            />
-            <AddonText>або менше</AddonText>
-          </AddonField>
-          <p id={`${id}-low-text`} className={cn('text-xs', lowError ? 'text-destructive' : 'text-muted-foreground')}>
-            {lowError || 'Якщо в товару задано «Мінімальний залишок» — за ним.'}
-          </p>
+          <p className="text-xs text-muted-foreground">«Закінчується» — коли залишок менший за «Мінімальний залишок» товару в цій точці. Не задано — лише «є» чи «немає».</p>
         </div>
         {places.length > 1 && (
           <div className="flex flex-col gap-2 px-3 py-3">
