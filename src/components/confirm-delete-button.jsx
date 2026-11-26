@@ -51,6 +51,8 @@ export function ConfirmDeleteButton({
   onOpenChange: onOpenChangeProp,
   onArchive,
   archiveHint,
+  // без кнопки: вікно відкривають ззовні (open/onOpenChange) — наприклад, пунктом меню «⋯»
+  trigger = true,
 }) {
   const [innerOpen, setInnerOpen] = useState(false)
   const controlled = openProp !== undefined
@@ -103,7 +105,7 @@ export function ConfirmDeleteButton({
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      {iconOnly && look === 'panelIcon' ? (
+      {!trigger ? null : iconOnly && look === 'panelIcon' ? (
         // як інші кнопки-іконки нижньої панелі (PanelIconButton): рамка, 40×40px, назва — підказкою;
         // іконка червона — одразу зрозуміло, що це видалення
         <Tooltip>

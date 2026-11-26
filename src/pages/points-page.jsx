@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { ChevronRight, MapPin, Plus, Store, Warehouse } from 'lucide-react'
+import { Building2, ChevronRight, MapPin, Plus, Store, Warehouse } from 'lucide-react'
 
 import { EmptyTableRow } from '@/components/empty-state'
+import { PointActionsMenu, pointActionsOf } from '@/components/networks/network-actions'
 import { useWorkers } from '@/components/networks/point-work'
 import { SettingsHeader } from '@/components/networks/settings-header'
 import { NotFound } from '@/components/not-found'
+import { Segmented } from '@/components/segmented'
 import { StoreLayout } from '@/components/store/side-panel'
 import { SearchField } from '@/components/store/store-header'
 import { TABLE_FRAME } from '@/components/table-frame'
@@ -16,15 +18,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useCreatePlace } from '@/hooks/use-create-place'
 import { useNetwork } from '@/hooks/use-networks'
 import { canSeePoints } from '@/lib/menu'
-import { canCreateIn, soloOf } from '@/lib/networks'
+import { canCreateIn, locationTotal, setNetworkMode, soloOf } from '@/lib/networks'
 import { networkPath, pointSettingsPath } from '@/lib/routes'
 import { smartMatch } from '@/lib/smart-search'
 import { registrarsOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
 
 /**
- * «Магазини й склади» (Налаштування мережі; рішення власника 2026-11-25): таблиця — точка, адреса, каси, хто сьогодні працює.
- * Натиснули — сторінка точки з усім (pages/settings-page PointSettings). Бачать власник і ті, хто налаштовує точки чи каси мережі.
+ * «Магазини й склади» (ліва панель, група «Мережа»): таблиця — точка, адреса, каси, хто сьогодні працює, «⋯» (змінити назву чи адресу,
+ * видалити). Натиснули рядок — сторінка точки з усім (pages/settings-page). Бачать власник і ті, хто налаштовує точки чи каси мережі.
+ * Точка одна — власник може повернути «Один магазин / склад» (меню одразу про неї).
  */
 export function PointsPage() {
   const { networkId } = useParams()
@@ -48,10 +51,13 @@ export function PointsPage() {
   const trimmed = query.trim()
   const shown = trimmed ? points.filter((p) => smartMatch(trimmed, [p.item.name, p.item.address, p.kind === 'stores' ? 'магазин' : 'склад', p.registrars.map((r) => r.name)])) : points
   const creatable = ['stores', 'warehouses'].filter((kind) => canCreateIn(network, kind))
+  const only = network.access?.isOwner && locationTotal(network) === 1 ? (network.stores.length ? 'stores' : 'warehouses') : null
+  const withActions = points.some((p) => pointActionsOf(network, p.item).rename || pointActionsOf(network, p.item).remove)
 
   return (
     <StoreLayout>
-      <SettingsHeader network={network} title="Магазини й склади" text="Натисніть магазин чи склад, щоб змінити адресу, каси чи комп’ютери." />
+      <SettingsHeader title="Магазини й склади" text="Натисніть магазин чи склад, щоб побачити все про нього. Змінити назву чи видалити — «⋯» у рядку." />
+      {only && <OnePoint network={network} only={only} />}
       <div className="flex flex-wrap items-center gap-3">
         <SearchField value={query} onChange={setQuery} placeholder="Назва або адреса" label="Пошук магазинів і складів" className="flex min-w-64 flex-1 items-center gap-2" />
         {creatable.length > 0 && (
@@ -88,8 +94,8 @@ export function PointsPage() {
               <TableHead className="@max-[44rem]:hidden">Адреса</TableHead>
               <TableHead>Каси</TableHead>
               <TableHead className="@max-[34rem]:hidden">Сьогодні працюють</TableHead>
-              <TableHead className="w-10">
-                <span className="sr-only">Відкрити</span>
+              <TableHead className={withActions ? 'w-20' : 'w-10'}>
+                <span className="sr-only">Дії</span>
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -126,8 +132,11 @@ export function PointsPage() {
                       {p.kind !== 'stores' ? <span className="text-muted-foreground">—</span> : p.registrars.length ? p.registrars.map((r) => r.name).join(', ') : <Badge variant="outline" className="border-amber-500/50 text-amber-600 dark:text-amber-400">Немає каси</Badge>}
                     </TableCell>
                     <TableCell className={cn('whitespace-normal @max-[34rem]:hidden', !names.length && 'text-muted-foreground')}>{names.join(', ') || '—'}</TableCell>
-                    <TableCell className="w-10">
-                      <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
+                    <TableCell className={withActions ? 'w-20' : 'w-10'}>
+                      <span className="flex items-center justify-end gap-1">
+                        <PointActionsMenu network={network} kind={p.kind} item={p.item} className="size-8" />
+                        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                      </span>
                     </TableCell>
                   </TableRow>
                 )
@@ -137,5 +146,44 @@ export function PointsPage() {
         </Table>
       </div>
     </StoreLayout>
+  )
+}
+
+/** Точка в мережі одна: «Один магазин» (меню одразу про нього, вибирати нічого) чи «Кілька точок». */
+function OnePoint({ network, only }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const change = async (value) => {
+    if (value === 'many') return
+    setBusy(true)
+    setError('')
+    try {
+      await setNetworkMode(network.id, false)
+    } catch (err) {
+      setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <Segmented
+        showLabel
+        label="Скільки у вас точок"
+        disabled={busy}
+        options={[
+          { value: 'one', label: only === 'stores' ? 'Один магазин' : 'Один склад', icon: only === 'stores' ? Store : Warehouse },
+          { value: 'many', label: 'Кілька точок', icon: Building2 },
+        ]}
+        value="many"
+        onChange={change}
+      />
+      <p className="text-xs text-muted-foreground">Поки точка одна, можна вибрати «{only === 'stores' ? 'Один магазин' : 'Один склад'}»: меню буде одразу про неї, а цей список зникне.</p>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
   )
 }

@@ -37,7 +37,7 @@ export const canSeePoints = (network) =>
 const at = (pattern) => (pathname) => Boolean(matchPath({ path: pattern, end: false }, pathname))
 
 /**
- * Меню мережі чи окремої точки групами: [{ key, items: [{ key, to, label, icon, match(pathname), primary, badge: 'network' | null }] }]. Керування (точки, люди, каси, журнал, архів) — у «Налаштуваннях мережі» (lib/settings-menu).
+ * Щоденна робота мережі чи окремої точки групами: [{ key, title?, items: [{ key, to, label, icon, match(pathname), primary, badge: 'network' | null }] }]. Керування (точки, люди, каси, журнал, архів) — групами під нею (lib/settings-menu panelGroupsOf).
  * Одне для всіх (рішення власника 2026-11-25, варіант «А»): чого людині не дозволено — того в меню немає. primary — «Каса», головна кнопка.
  * saleStoreId — робоче місце людини (немає — сторінка вибору).
  */
@@ -87,7 +87,7 @@ export function menuOf(network, saleStoreId = null) {
   const fill = (items) => items.map((x) => ({ match: (p) => p === x.to || p.startsWith(`${x.to}/`), ...x }))
   return [
     { key: 'main', items: fill(main) },
-    { key: 'money', items: fill(money) },
+    { key: 'money', title: 'Гроші', items: fill(money) },
   ].filter((g) => g.items.length)
 }
 

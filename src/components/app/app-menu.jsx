@@ -1,12 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { matchPath, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Archive, ArrowLeft, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, LayoutGrid, Lock, MapPinOff, Package, Plus, Search, Settings, SlidersHorizontal, Store, Warehouse, Wifi } from 'lucide-react'
+import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, MapPinOff, Package, Pencil, Plus, Search, Settings, Store, Trash2, Warehouse, Wifi } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { SyncButton } from '@/components/app/sync-button'
 import { LOCK_TEXT, RequestAccessDialog, useStartWork, WorkplaceList, workplaceStatus } from '@/components/app/workplace'
 import { CountBadge } from '@/components/count-badge'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
+import { DeleteNetworkDialog, RenameNetworkDialog } from '@/components/networks/network-actions'
 import { CreateNetworkDialog } from '@/components/networks/network-select'
 import { NotFound } from '@/components/not-found'
 import { openNotifications } from '@/components/notifications-dialog'
@@ -22,23 +23,24 @@ import { useNetwork, useNetworks } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { lockDevice, useLock } from '@/lib/lock'
-import { canSeePeople, canSeePoints, menuOf } from '@/lib/menu'
-import { can, placeName, soloOf } from '@/lib/networks'
+import { canSeePeople, canSeePoints } from '@/lib/menu'
+import { can, placeName, setNetworkMode, soloOf } from '@/lib/networks'
 import { countInNetwork } from '@/lib/notifications'
 import { plural } from '@/lib/plural'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
-import { archivePath, locationProductsPath, networkPath, networkProductsPath, networksPath, pointSettingsPath, salePath, settingsPath } from '@/lib/routes'
-import { homeOf, settingsMenuOf } from '@/lib/settings-menu'
+import { archivePath, locationProductsPath, networkPath, networkProductsPath, networksPath, pointSettingsPath, pointsPath, salePath, settingsPath } from '@/lib/routes'
+import { homeOf, panelGroupsOf } from '@/lib/settings-menu'
 import { isStaff } from '@/lib/staff'
 import { usesWorkplace, useWorkplace, workplaceLabel, workplaceOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
 
 /*
  * Меню EBox (DESIGN.md, «Оболонка»), рішення власника 2026-11-25 — ОДНЕ меню для всіх, варіант «А» (lib/menu): власник, довірений
- * і продавець бачать ту саму панель, лише без того, чого їм не дозволено. Розділи належать мережі, а не точці; точки — на сторінці
- * «Магазини й склади», люди — «Працівники» (обидві — в налаштуваннях мережі), а «Каса» — у робочому місці людини.
+ * і продавець бачать ту саму панель, лише без того, чого їм не дозволено. Розділи належать мережі, а не точці; «Каса» — у робочому
+ * місці людини. Окремих «Налаштувань мережі» немає (рішення власника 2026-11-26): керування — групами в тій самій панелі
+ * (lib/settings-menu), перейменувати й видалити мережу — з меню плитки, точку — з «⋯» (components/networks/network-actions).
  *   ПК (від 1280px)      — LivePanel 304px: пошук і хмара → плитка «бізнес · де я працюю» → «Каса» головною кнопкою → розділи
- *                          групами через лінію → профіль, сповіщення, блокування, свої налаштування одним рядком;
+ *                          групами з назвами → профіль, сповіщення, блокування, свої налаштування одним рядком;
  *   планшет (1024–1279)  — CompactPanel 88px: кнопка місця (відкриває ту саму панель) → розділи значками з підписами;
  *   телефон (до 1024)    — шапка «де працюю» → шторка (робоче місце, бізнеси) і нижні вкладки + «Ще».
  */
@@ -77,26 +79,18 @@ function useBusiness() {
   const network = home ? null : (networks.find((n) => n.id === (known ?? last)) ?? networks[0] ?? null)
   const workplace = useWorkplace(network)
   const staff = isStaff(currentUser)
-  // «Налаштування мережі» — останнім, унизу панелі (як у Shopify); усередині лише одна сторінка — одразу вона. «Усі мережі» — «Архів».
-  const settings = settingsMenuOf(network).flatMap((g) => g.items)
-  const tail = !network
-    ? [networks.some((n) => n.access?.isOwner) && !staff && { key: 'archive', to: archivePath(), label: 'Архів', icon: Archive }].filter(Boolean)
-    : settings.length === 1
-      ? settings
-      : settings.length
-        ? [{ key: 'settings', to: settingsPath(network.id), label: 'Налаштування мережі', short: 'Мережа', icon: SlidersHorizontal, badge: 'settings', warn: settings.reduce((n, x) => n + (x.warn ?? 0), 0), journal: settings.some((x) => x.key === 'journal'), match: (p) => p.startsWith(settingsPath(network.id)) }]
-        : []
-  const groups = [...menuOf(network, workplace.storeId), ...(tail.length ? [{ key: 'settings', items: tail }] : [])]
+  // уся панель — щоденна робота й керування групами; «Усі мережі» — «Архів» унизу
+  const tail = !network ? [networks.some((n) => n.access?.isOwner) && !staff && { key: 'archive', to: archivePath(), label: 'Архів', icon: Archive }].filter(Boolean) : []
+  const groups = [...panelGroupsOf(network, workplace.storeId), ...(tail.length ? [{ key: 'settings', items: tail }] : [])]
   return { networks, pathname, network, workplace, groups }
 }
 
-/** Лічильники пунктів: «Облік» — що чекає дії в мережі, «Журнал» — нові важливі записи, «Налаштування мережі» — вони ж і магазини без каси. */
+/** Лічильники пунктів: «Облік» — що чекає дії в мережі, «Журнал дій» — нові важливі записи, «Каси й термінали» — магазини без каси. */
 function useBadges(networks, network) {
   const notes = useNotifications()
   const unread = useJournalUnread(networks.some(canSeeJournal))
   return (item) => {
     if (item.badge === 'journal') return unread
-    if (item.badge === 'settings') return item.warn + (item.journal ? unread : 0)
     if (item.badge === 'network' && network) return countInNetwork(notes, network.id)
     return item.warn ?? 0
   }
@@ -113,13 +107,13 @@ export function BusinessRedirect({ point = null }) {
   const { networkId, itemId } = useParams()
   const network = useNetwork(networkId)
   if (!network) return <NotFound title="Мережу не знайдено" />
-  // точка мережі — її сторінка налаштувань; окремий магазин чи склад — перший розділ
+  // точка мережі — її сторінка; окремий магазин чи склад — перший розділ
   if (point && !soloOf(network) && network[point].some((x) => x.id === itemId) && canSeePoints(network)) return <Navigate to={pointSettingsPath(network.id, point, itemId)} replace />
   const to = homeOf(network, workplaceOf(network).storeId)
   return to ? <Navigate to={to} replace /> : <NoAccess />
 }
 
-/** Стара адреса «Точок» і «Працівників» — тепер вони в налаштуваннях мережі. */
+/** Стара адреса «Точок» і «Працівників». */
 export function OldSettingsRedirect({ section }) {
   const { networkId } = useParams()
   const { search } = useLocation()
@@ -153,14 +147,9 @@ function useMenuSearch(query) {
   }
   const many = networks.length > 1
   const sections = networks.flatMap((network) =>
-    menuOf(network, workplaceOf(network).storeId)
+    panelGroupsOf(network, workplaceOf(network).storeId)
       .flatMap((g) => g.items)
-      .map((item) => ({ key: `${network.id}:${item.key}`, to: item.to, label: item.label, icon: item.icon, sub: many ? placeName(network) : '', match: () => false }))
-  )
-  const settings = networks.flatMap((network) =>
-    settingsMenuOf(network)
-      .flatMap((g) => g.items)
-      .map((item) => ({ ...item, key: `${network.id}:settings:${item.key}`, sub: many ? network.name : '', match: () => false }))
+      .map((item) => ({ key: `${network.id}:${item.key}`, to: item.to, label: item.label, icon: item.icon, words: [item.hint, item.words], sub: many ? placeName(network) : '', match: () => false }))
   )
   const points = networks.flatMap((network) =>
     soloOf(network) || !canSeePoints(network)
@@ -183,8 +172,7 @@ function useMenuSearch(query) {
       return { key: p.id, to, label: p.name, sub: [p.sku, many ? network.name : ''].filter(Boolean).join(' · '), icon: Package, match: () => false }
     })
   return [
-    { title: 'Розділи', items: sections.filter((s) => hit(s.label, s.sub)).slice(0, 12) },
-    { title: 'Налаштування мережі', items: settings.filter((s) => hit(s.label, s.hint, s.words, s.sub, 'налаштування мережі')).slice(0, 12) },
+    { title: 'Розділи', items: sections.filter((s) => hit(s.label, s.sub, ...s.words)).slice(0, 12) },
     { title: 'Точки', items: points.filter((p) => hit(p.label, p.sub)) },
     { title: 'Товари', items: productHits },
   ].filter((g) => g.items.length)
@@ -219,10 +207,11 @@ function PrimaryLink({ item, pathname, onNavigate }) {
   )
 }
 
-/** Розділи групами через лінію; порожньої групи немає. */
+/** Розділи групами: з назвою — назва над пунктами, без назви — лінія; порожньої групи немає. */
 function MenuGroups({ groups, pathname, badge, onNavigate, line = false }) {
   return groups.map((group, i) => (
-    <div key={group.key} className={cn('flex flex-col gap-1', (i > 0 || line) && 'border-t border-gs-a400 pt-3')}>
+    <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('flex flex-col gap-1', !group.title && (i > 0 || line) && 'border-t border-gs-a400 pt-3')}>
+      {group.title && <div className={GROUP_TITLE}>{group.title}</div>}
       {group.items.map((item) => (
         <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} onNavigate={onNavigate} />
       ))}
@@ -267,6 +256,7 @@ function PlaceTile({ networks, network, onNavigate }) {
   const staff = isStaff(useAuth().currentUser)
   const here = useWorkplace(network)
   const { create, dialog } = useCreateNetwork(onNavigate)
+  const actions = useNetworkActions(network, onNavigate)
   const [asking, setAsking] = useState(false)
   const go = (to) => {
     onNavigate?.()
@@ -355,11 +345,28 @@ function PlaceTile({ networks, network, onNavigate }) {
               </>
             )}
             {!staff && (
+              <DropdownMenuItem onSelect={create}>
+                <Plus aria-hidden="true" />
+                Створити мережу
+              </DropdownMenuItem>
+            )}
+            {actions.owner && (
               <>
-                {networks.length > 0 && <DropdownMenuSeparator />}
-                <DropdownMenuItem onSelect={create}>
-                  <Plus aria-hidden="true" />
-                  Створити мережу
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">{`«${network.name}»`}</DropdownMenuLabel>
+                <DropdownMenuItem onSelect={actions.rename}>
+                  <Pencil aria-hidden="true" />
+                  {actions.renameLabel}
+                </DropdownMenuItem>
+                {actions.solo && (
+                  <DropdownMenuItem onSelect={actions.addPoint}>
+                    <Plus aria-hidden="true" />
+                    Додати магазин чи склад
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem variant="destructive" onSelect={actions.remove}>
+                  <Trash2 aria-hidden="true" />
+                  Видалити мережу…
                 </DropdownMenuItem>
               </>
             )}
@@ -382,8 +389,51 @@ function PlaceTile({ networks, network, onNavigate }) {
       {startDialog}
       {sells && !place.owner && <RequestAccessDialog network={network} open={asking} onOpenChange={setAsking} />}
       {dialog}
+      {actions.dialogs}
     </div>
   )
+}
+
+/**
+ * Що власник робить із самою мережею (рішення власника 2026-11-26 — без сторінки налаштувань): перейменувати (окремий магазин чи склад —
+ * ще й його назву й адресу), додати другу точку (окремий магазин стає мережею — «Магазини й склади»), видалити.
+ */
+function useNetworkActions(network, onNavigate) {
+  const navigate = useNavigate()
+  const [renaming, setRenaming] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState('')
+  const owner = Boolean(network?.access?.isOwner)
+  const solo = network ? soloOf(network) : null
+  const addPoint = async () => {
+    setError('')
+    try {
+      await setNetworkMode(network.id, true)
+      onNavigate?.()
+      navigate(pointsPath(network.id))
+    } catch (err) {
+      setError(err?.message || 'Не вдалося. Спробуйте ще раз.')
+    }
+  }
+  return {
+    owner,
+    solo,
+    renameLabel: solo ? 'Змінити назву й адресу' : 'Перейменувати мережу',
+    rename: () => setRenaming(true),
+    remove: () => setDeleting(true),
+    addPoint,
+    dialogs: owner && (
+      <>
+        {error && (
+          <p role="alert" className="px-1 text-xs text-destructive">
+            {error}
+          </p>
+        )}
+        <RenameNetworkDialog network={network} open={renaming} onOpenChange={setRenaming} />
+        <DeleteNetworkDialog network={network} open={deleting} onOpenChange={setDeleting} />
+      </>
+    ),
+  }
 }
 
 /** Шестерня внизу — лише налаштування самої людини (рішення власника 2026-11-25). */
@@ -479,55 +529,14 @@ function SearchInput({ query, setQuery, results, go, className, placeholder = '�
 
 /* ---------- ПК ---------- */
 
-/** Звідки зайшли в налаштування — «Назад» повертає саме туди. */
-let beforeSettings = null
-
-/**
- * Панель налаштувань мережі (ПК; рішення власника 2026-11-25): на місці плитки й розділів — «Назад» і список налаштувань
- * групами (lib/settings-menu).
- */
-function SettingsNav({ network, pathname, badge }) {
-  const home = { key: 'home', to: settingsPath(network.id), label: 'Усі налаштування', icon: LayoutGrid, match: (p) => p === settingsPath(network.id) }
-  return [{ key: 'home', items: [home] }, ...settingsMenuOf(network)].map((group) => (
-    <div key={group.title ?? group.key} role="group" aria-label={group.title} className="flex flex-col gap-1">
-      {group.title && <div className={GROUP_TITLE}>{group.title}</div>}
-      {group.items.map((item) => (
-        <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} />
-      ))}
-    </div>
-  ))
-}
-
-/** Верх панелі налаштувань: «Назад» → «Налаштування мережі», під нею — назва мережі. */
-function SettingsHead({ network }) {
-  return (
-    <div className="flex flex-col gap-3">
-      <NavLink to={beforeSettings ?? networkPath(network.id)} className={cn(NAV_ITEM, NAV_ITEM_IDLE)}>
-        <ArrowLeft aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">Назад</span>
-      </NavLink>
-      <div className="flex min-w-0 flex-col gap-0.5 px-3">
-        <span className="truncate text-sm font-semibold">Налаштування мережі</span>
-        <span className="truncate text-xs text-muted-foreground">{network.name}</span>
-      </div>
-    </div>
-  )
-}
-
 /** Ліва панель ПК (і висувна панель планшета): пошук → місце → «Каса» → розділи → низ. */
 export function LivePanel({ onNavigate, className }) {
   const { networks, pathname, network, groups } = useBusiness()
-  const { search } = useLocation()
   const badge = useBadges(networks, network)
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const results = useMenuSearch(query)
   const { primary, rest, bottom } = splitGroups(groups)
-  // висувна панель планшета — завжди звичайне меню: там список налаштувань — сама сторінка
-  const settings = !onNavigate && network && pathname.startsWith(settingsPath(network.id)) && bottom[0]?.items[0]?.key === 'settings'
-  useEffect(() => {
-    if (!settings) beforeSettings = pathname + search
-  }, [settings, pathname, search])
   const done = () => {
     setQuery('')
     onNavigate?.()
@@ -549,15 +558,12 @@ export function LivePanel({ onNavigate, className }) {
           <SyncButton onNavigate={onNavigate} />
         </div>
         {/* key: інша мережа — плитка з нуля */}
-        {!results && !settings && <PlaceTile key={network?.id ?? 'home'} networks={networks} network={network} onNavigate={onNavigate} />}
-        {!results && settings && <SettingsHead network={network} />}
-        {!results && !settings && primary && <PrimaryLink item={primary} pathname={pathname} onNavigate={onNavigate} />}
+        {!results && <PlaceTile key={network?.id ?? 'home'} networks={networks} network={network} onNavigate={onNavigate} />}
+        {!results && primary && <PrimaryLink item={primary} pathname={pathname} onNavigate={onNavigate} />}
       </div>
       <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-0.5 pb-3 [&>*]:shrink-0">
         {results ? (
           <SearchResults results={results} pathname={pathname} onNavigate={done} />
-        ) : settings ? (
-          <SettingsNav network={network} pathname={pathname} badge={badge} />
         ) : (
           <>
             {!network && <HomeMenu networks={networks} pathname={pathname} onNavigate={onNavigate} />}
@@ -565,7 +571,7 @@ export function LivePanel({ onNavigate, className }) {
           </>
         )}
       </div>
-      {!results && !settings && bottom.length > 0 && (
+      {!results && bottom.length > 0 && (
         <div className="flex shrink-0 flex-col gap-1 px-3 pb-2">
           {bottom[0].items.map((item) => (
             <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} onNavigate={onNavigate} />
@@ -757,6 +763,7 @@ function PhonePlaces({ onNavigate }) {
   const notes = useNotifications()
   const staff = isStaff(useAuth().currentUser)
   const { create, dialog } = useCreateNetwork(onNavigate)
+  const actions = useNetworkActions(network, onNavigate)
   return (
     <div className="flex flex-col gap-3">
       {network && usesWorkplace(network) && (
@@ -778,15 +785,35 @@ function PhonePlaces({ onNavigate }) {
       )}
       {!staff && (
         <div className={PHONE_LIST}>
-          {!staff && (
-            <button type="button" aria-haspopup="dialog" className={cn(PHONE_ROW, 'text-muted-foreground')} onClick={create}>
-              <Plus aria-hidden="true" />
-              Створити мережу
-            </button>
-          )}
+          <button type="button" aria-haspopup="dialog" className={cn(PHONE_ROW, 'text-muted-foreground')} onClick={create}>
+            <Plus aria-hidden="true" />
+            Створити мережу
+          </button>
         </div>
       )}
+      {actions.owner && (
+        <>
+          <div className={cn(PHONE_LABEL, 'truncate')}>{`«${network.name}»`}</div>
+          <div className={PHONE_LIST}>
+            <button type="button" aria-haspopup="dialog" className={PHONE_ROW} onClick={actions.rename}>
+              <Pencil aria-hidden="true" />
+              {actions.renameLabel}
+            </button>
+            {actions.solo && (
+              <button type="button" className={PHONE_ROW} onClick={actions.addPoint}>
+                <Plus aria-hidden="true" />
+                Додати магазин чи склад
+              </button>
+            )}
+            <button type="button" aria-haspopup="dialog" className={cn(PHONE_ROW, 'text-destructive')} onClick={actions.remove}>
+              <Trash2 aria-hidden="true" />
+              Видалити мережу…
+            </button>
+          </div>
+        </>
+      )}
       {dialog}
+      {actions.dialogs}
     </div>
   )
 }
@@ -824,10 +851,13 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
       ) : (
         <>
           {more.map((group) => (
-            <div key={group.key} className={PHONE_LIST}>
-              {group.items.map((item) => (
-                <PhoneLink key={item.key} to={item.to} icon={<item.icon aria-hidden="true" />} label={item.label} current={isCurrent(pathname, item)} count={badge(item)} onNavigate={onNavigate} />
-              ))}
+            <div key={group.key} className="flex flex-col gap-2">
+              {group.title && <div className={PHONE_LABEL}>{group.title}</div>}
+              <div className={PHONE_LIST}>
+                {group.items.map((item) => (
+                  <PhoneLink key={item.key} to={item.to} icon={<item.icon aria-hidden="true" />} label={item.label} current={isCurrent(pathname, item)} count={badge(item)} onNavigate={onNavigate} />
+                ))}
+              </div>
             </div>
           ))}
           <div className={PHONE_LIST}>
