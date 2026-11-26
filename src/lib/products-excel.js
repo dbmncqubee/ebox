@@ -3,7 +3,8 @@
  *
  * Вивантаження (.xlsx), аркуш «Товари», стовпці:
  *   ID · Артикул · Штрихкод (старі файли — «Код товару») · Назва · Одиниця · Ціна закупівлі · Валюта закупівлі ·
- *   Ціна продажу · Валюта продажу · Кількість (тут) · Мінімальний залишок (тут)
+ *   Ціна продажу · Валюта продажу · Кількість (тут) · Мінімальний залишок (тут) · Характеристики (якщо є хоч в одного товару:
+ *   «Назва: значення; Назва: значення» — вкладка «Характеристики» вікна товару)
  * Без правила «Бачити ціну закупівлі» — без двох стовпців закупівлі. Валюта — код (UAH, USD…),
  * одиниця — коротко (шт, кг…). Є фото хоч в одного товару — архів .zip: таблиця + папка «Фото»
  * (файли «<артикул>.webp», «<артикул>-2.webp»…, старі фото — .jpg; головне — перше), у таблиці стовпець «Фото» з назвами файлів.
@@ -25,7 +26,7 @@ import { canNetwork } from '@/lib/networks'
 import { stockAt, minStockAt, UNITS } from '@/lib/products'
 import { parseVat, vatKey } from '@/lib/vat'
 import { ensureGroupPath, groupPath, groupsOf } from '@/lib/discounts'
-import { MAX_PRODUCT_PHOTOS } from '@/lib/products'
+import { MAX_PRODUCT_PHOTOS, MAX_SPECS, normalizeSpecs } from '@/lib/products'
 import { photoBlob } from '@/lib/photos'
 import { variantGroups, optionsOf } from '@/lib/variants'
 import { variantName } from '@/lib/products'
@@ -53,8 +54,32 @@ const COLUMNS = [
   // лише для мережі-платника ПДВ (lib/vat.js): 20, 7, 14, 0 або «Без ПДВ»
   { key: 'vat', header: 'Ставка ПДВ', aliases: ['пдв', 'ставка пдв, %', 'пдв, %', 'vat'], vat: true },
   // назви файлів фото (з .zip) або посилання, через «;» — головне перше
+  // характеристики товару (вкладка «Характеристики»): «Назва: значення; Назва: значення»
+  { key: 'specs', header: 'Характеристики', aliases: ['характеристики товару', 'властивості', 'параметри', 'specs', 'specifications'], specs: true },
   { key: 'photos', header: 'Фото', aliases: ['фото товару', 'зображення', 'картинка', 'картинки', 'image', 'images', 'photo', 'photos', 'picture'], photo: true },
 ]
+
+/** Характеристики → текст клітинки: «Діаметр поршня: 51.9 мм; Вага: 1300 г». */
+const specsText = (specs) => (specs ?? []).map((s) => `${s.name}: ${s.value}`).join('; ')
+
+/**
+ * Текст клітинки → характеристики: пари «Назва: значення» через «;» (або з нового рядка); назва — до першої «:».
+ * → { specs, bad } — bad: шматки без двокрапки (пропускаються). Повтор назви — лишається перша (normalizeSpecs).
+ */
+function parseSpecsCell(raw) {
+  const specs = []
+  const bad = []
+  for (const part of String(raw ?? '').split(/;|\r?\n/)) {
+    const text = part.trim()
+    if (!text) continue
+    const i = text.indexOf(':')
+    const name = i > 0 ? text.slice(0, i).trim() : ''
+    const value = i > 0 ? text.slice(i + 1).trim() : ''
+    if (!name || !value) bad.push(text)
+    else specs.push({ name, value })
+  }
+  return { specs, bad }
+}
 
 const norm = (text) => String(text ?? '').trim().toLocaleLowerCase('uk').replace(/\s+/g, ' ')
 const headerKey = new Map(COLUMNS.flatMap((c) => [[norm(c.header), c.key], ...c.aliases.map((a) => [norm(a), c.key])]))
@@ -94,10 +119,11 @@ export async function exportProductsXlsx({ network, store, products: list, showP
   const XLSX = await loadXlsx()
   const groups = groupsOf(network)
   const withPhotos = products.some((p) => p.photos?.length)
+  const withSpecs = products.some((p) => p.specs?.length)
   // товари з характеристиками: «Товар з варіантами» + «Характеристика: …» (усі характеристики точки, у заданому порядку)
   const vGroups = variantGroups(products)
   const attributeNames = [...new Set([...vGroups.values()].flatMap((g) => g.attributes.map((a) => a.name)))]
-  const base = COLUMNS.filter((c) => (showPurchase || !c.purchase) && (vatPayer || !c.vat) && (withPhotos || !c.photo) && (vGroups.size > 0 || !c.variant))
+  const base = COLUMNS.filter((c) => (showPurchase || !c.purchase) && (vatPayer || !c.vat) && (withPhotos || !c.photo) && (withSpecs || !c.specs) && (vGroups.size > 0 || !c.variant))
   const columns = base.flatMap((c) => (c.key === 'variantBase' ? [c, ...attributeNames.map((name) => ({ key: `attr:${name}`, header: `${ATTRIBUTE_PREFIX}${name}` }))] : [c]))
   // варіанти одного товару — поруч, у порядку характеристик (S, M, L…)
   const order = new Map()
@@ -149,6 +175,8 @@ export async function exportProductsXlsx({ network, store, products: list, showP
         return groupPath(groups, p.groupId)
       case 'photos':
         return (photoFiles.get(p.id) ?? []).map((f) => f.name).join('; ')
+      case 'specs':
+        return specsText(p.specs)
       case 'variantBase':
         return p.variant?.base ?? ''
       default:
@@ -200,6 +228,7 @@ const HINTS = {
   minStock: 'Менше цього — товар закінчується. Можна порожньо',
   vat: '20, 7, 14, 0 або «Без ПДВ»',
   photos: 'Назва файлу фото з архіву .zip або посилання; кілька — через «;». Можна порожньо',
+  specs: `«Назва: значення», кілька — через «;»: «Бренд: Bosch; Вага: 1,2 кг». До ${MAX_SPECS}. Порожньо — без характеристик`,
   variantBase: 'Для товару з характеристиками: назва без кольору й розміру, однакова в усіх варіантах; значення — у стовпцях «Характеристика: …». Звичайний товар — порожньо',
 }
 
@@ -219,6 +248,7 @@ export function productsTemplate({ network, showPurchase, vatPayer = false }) {
     quantity: 20,
     minStock: 5,
     vat: 20,
+    specs: 'Виробник: Галичина; Жирність: 2,5 %',
     photos: '4820000000017.jpg',
   }
   return {
@@ -541,6 +571,17 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
       problems.push(`групи «${groupText}» немає, а створювати групи ви не можете`)
     }
 
+    // характеристики: є стовпець — замінюють старі (порожня клітинка — без характеристик); немає — як були
+    let specs
+    if (has('specs')) {
+      const parsed = parseSpecsCell(get('specs'))
+      if (parsed.bad.length) {
+        warnings.push(`Рядок ${row}: у «Характеристиках» немає «Назва: значення» — пропущено ${parsed.bad.slice(0, 3).map((b) => `«${b}»`).join(', ')}${parsed.bad.length > 3 ? '…' : ''}`)
+      }
+      if (parsed.specs.length > MAX_SPECS) warnings.push(`Рядок ${row}: характеристик ${parsed.specs.length} — збережуться перші ${MAX_SPECS}`)
+      specs = normalizeSpecs(parsed.specs)
+    }
+
     if (problems.length) {
       // name / sku / code — щоб рядок з помилкою було видно в таблиці перевірки
       errors.push({ row, message: [...new Set(problems)].join('; '), name, sku, code })
@@ -580,6 +621,7 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
         saleCurrency,
         ...(vat ? { vat } : {}),
         ...(groupText !== undefined ? { groupPath: groupText } : {}),
+        ...(specs !== undefined ? { specs } : {}),
         ...(variantBase ? { variantInfo: { base: variantBase, options } } : {}),
       },
       quantity: quantity === '' ? undefined : quantity,
