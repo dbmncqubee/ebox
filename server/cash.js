@@ -25,7 +25,7 @@ import { checkPrices, costOf, makeQuote, productsOf, ratesFor, validQuote } from
 import { currentStock, receiptMoves } from './stock.js'
 import { readRecords, writeServer, writeServerRecords } from './sync.js'
 import { requireWorkplace } from './workplace.js'
-import { buildHead, checkDocument, isFiscalMode, serviceCashDocument, serviceDocument, zReportDocument } from '../src/lib/fiscal/docs.js'
+import { buildHead, checkDocument, isFiscalMode, modeOf, returnModeText, serviceCashDocument, serviceDocument, zReportDocument } from '../src/lib/fiscal/docs.js'
 import { FiscalError } from '../src/lib/fiscal/errors.js'
 import { DOC } from '../src/lib/fiscal/xml.js'
 import { bonusFor, bonusProgramOf } from '../src/lib/bonus-core.js'
@@ -195,14 +195,13 @@ async function openShiftOf(registrarId) {
 }
 
 /**
- * Наскрізні номери каси (внутрішні EBox): наступна зміна (без ДПС) і наступний чек — ОКРЕМО для тестового й
- * бойового режимів (тестові чеки не зсувають бойову нумерацію). Для людей у фіскальних чеках — номер ДПС.
+ * Наскрізні номери каси (внутрішні EBox): наступна зміна (без ДПС) і наступний чек — ОКРЕМО для кожного режиму (вимкнена,
+ * тестова, робоча): чеки одного режиму не зсувають нумерацію іншого. Для людей у фіскальних чеках — номер ДПС.
  */
 async function counters(registrarId, mode) {
   const history = await readRecords('shiftsHistory', { registrarId })
   const open = await openShiftOf(registrarId)
-  const production = mode === 'production'
-  const shifts = [...history.map((r) => r.data), ...(open ? [open] : [])].filter((s) => (s.mode === 'production') === production)
+  const shifts = [...history.map((r) => r.data), ...(open ? [open] : [])].filter((s) => modeOf(s.mode) === modeOf(mode))
   const shiftNo = shifts.reduce((m, s) => Math.max(m, Number(s.number) || 0), 0)
   const receiptNo = shifts.flatMap((s) => [...(s.receipts ?? []), ...(s.service ?? [])]).reduce((m, r) => Math.max(m, Number(r.number) || 0), 0)
   return { nextShift: shiftNo + 1, nextReceipt: receiptNo + 1 }
@@ -274,7 +273,8 @@ export async function openShift(who, body) {
       if (await sameCashier(network, current, cashier)) return seenBy(network, user, { shift: current, joined: true, records: [] })
       throw new ApiError(409, `На цій касі відкрита зміна касира ${current.cashierName}`, { code: 'BUSY' })
     }
-    const mode = registrar.mode === 'production' ? 'production' : 'test'
+    // вимкнена каса — зміна без ДПС (ctx немає): чеки нефіскальні
+    const mode = modeOf(registrar.mode)
     const ctx = contextFor(network, storeId, registrarId, mode, cashier)
     let fiscalShift = null
     if (ctx) {
@@ -560,6 +560,8 @@ export async function addReceipt(who, body) {
     const rates = await ratesFor(network, products)
     if (draft.type === 'sale' && !agreed) checkSale(network, user, storeId, draft, customer, products, rates)
     if (draft.type === 'return') await checkReturn(network, draft, original)
+    // повернення — на касі в тому самому режимі, що й продаж: фіскальний чек не повертають без ДПС і навпаки
+    if (draft.type === 'return' && modeOf(original.mode) !== modeOf(shift.mode)) throw new ApiError(409, returnModeText(original.mode), { code: 'MODE' })
     const money = bonusOf(network, draft, original, customer, agreed)
     const { nextReceipt } = await counters(registrarId, shift.mode)
     const receipt = {

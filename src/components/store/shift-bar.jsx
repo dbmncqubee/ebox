@@ -140,7 +140,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
   // зміни ще немає, але вона відкриється сама з першим чеком (lib/cash autoOpenRegistrar): кошик уже працює
   const autoOpen = !shift && serverCash && keyReady && !offlineFromServer && Boolean(cash.cashier)
   const mode = shift?.mode ?? registrar.mode
-  // бойова каса, яку EBox ще не фіскалізує (FISCAL_PRODUCTION) — документи не йдуть у ДПС
+  // вимкнена каса (чи робоча, яку EBox ще не фіскалізує) — документи не йдуть у ДПС
   const noDps = !isFiscalMode(mode)
 
   // ---- частини ----
@@ -160,7 +160,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
           <span className="flex min-w-0 items-center gap-2">
             <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-emerald-500" />
             <span className="truncate">Зміна відкрита</span>
-            {mode !== 'production' && (
+            {mode === 'test' && (
               <Badge variant="outline" className="shrink-0">
                 Тест
               </Badge>
@@ -248,7 +248,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
       {busy ? 'Відкриваємо…' : 'Відкрити зміну'}
       {!busy && registrar.mode !== 'production' && (
         <Badge variant="outline" className="shrink-0 border-primary-foreground/40 text-primary-foreground">
-          Тест
+          {registrar.mode === 'off' ? 'Без ДПС' : 'Тест'}
         </Badge>
       )}
     </Button>
@@ -385,7 +385,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
           : 'Щоб відкрити зміну, потрібен ваш ключ КЕП'
         : elsewhere
           ? 'Ця зміна працює на тому пристрої — закрийте її там'
-          : `${registrar.name} · ${REGISTRAR_MODES[mode]}${noDps ? ' · чеки поки не йдуть у ДПС' : ''}`
+          : `${registrar.name} · ${REGISTRAR_MODES[mode] ?? REGISTRAR_MODES.test}${noDps ? ' · чеки не йдуть у податкову' : ''}`
     return (
       <CenterState icon={Receipt} title={title} text={text}>
         {action}

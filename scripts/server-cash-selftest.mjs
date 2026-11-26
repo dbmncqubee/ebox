@@ -4,7 +4,8 @@
 // Власник і продавець «від імені ФОП» — одна зміна на одній касі з двох «пристроїв»:
 //   продавець відкриває → власник приєднується → 10 чеків одночасно (нумерація без дірок) → ДПС лягла →
 //   чек офлайн → ДПС встала → наступний чек онлайн (офлайн передано) → видача, повернення → закрити (Z) з телефону
-//   власника → зміна в історії; чужий касир на зайнятій касі — відмова.
+//   власника → зміна в історії; чужий касир на зайнятій касі — відмова. Вимкнена каса: зміна й чеки без ДПС, своя
+//   нумерація, тестовий чек на ній не повертається.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 
@@ -317,6 +318,32 @@ try {
   const otherShift = await api(other.token, 'POST', '/api/cash/open', base)
   assert.equal(otherShift.shift.cashierName, 'Інший І. П.')
   ok('після закриття касу відкрив інший касир — своїм ключем')
+
+  /* ---------- вимкнена каса: продаж без ДПС ---------- */
+  await api(other.token, 'POST', '/api/cash/close', base)
+  const offNetwork = { ...network, prro: { ...network.prro, units: network.prro.units.map((u) => ({ ...u, registrars: u.registrars.map((r) => ({ ...r, mode: 'off' })) })) } }
+  await push(owner.token, put('networks', offNetwork), put('products', { id: 'p5', networkId, name: 'Товар 5', unit: 'pcs', salePrice: 15 }))
+  await dps('down') // ДПС лежить — вимкненій касі байдуже: вона туди не звертається
+  const offShift = await api(owner.token, 'POST', '/api/cash/open', base)
+  assert.equal(offShift.shift.mode, 'off')
+  assert.ok(!offShift.shift.fiscal, 'зміна вимкненої каси — без ДПС')
+  assert.equal(offShift.shift.number, 1)
+  const offSale = await api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(15, 5), id: 'off-1' } })
+  assert.equal(offSale.receipt.mode, 'off')
+  assert.ok(!offSale.receipt.fiscalNumber && !offSale.receipt.offline)
+  assert.equal(offSale.receipt.number, 1)
+  ok('вимкнена каса: зміна й чек без ДПС (навіть коли ДПС лежить), нумерація своя — з 1')
+  const testSale = burst.find((b) => b.receipt.id === 'r-5').receipt
+  await assert.rejects(
+    api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { id: 'off-r1', type: 'return', method: 'cash', total: testSale.total, payments: { cash: testSale.total, card: 0 }, lines: [{ ...testSale.lines[0], lineIndex: 0 }], refundOf: { receiptId: testSale.id, number: testSale.number, fiscalNumber: testSale.fiscalNumber } } }),
+    (e) => e.code === 'MODE'
+  )
+  const offBack = await api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { id: 'off-r2', type: 'return', method: 'cash', total: 15, payments: { cash: 15, card: 0 }, lines: [{ ...offSale.receipt.lines[0], lineIndex: 0 }], refundOf: { receiptId: 'off-1', number: 1 } } })
+  assert.ok(!offBack.receipt.fiscalNumber)
+  const offClosed = await api(owner.token, 'POST', '/api/cash/close', base)
+  assert.ok(offClosed.shift.closedAt && !offClosed.shift.fiscal)
+  await dps('online')
+  ok('вимкнена каса: тестовий чек тут не повертається, свій — так; зміна закрилась без Z у ДПС')
 
   console.log('ГОТОВО: каса на сервері — одна зміна з кількох пристроїв, онлайн і офлайн')
   await stop(0)

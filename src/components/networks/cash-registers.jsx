@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { AlertCircle, KeyRound, Loader2, Receipt, RefreshCw, Store } from 'lucide-react'
+import { AlertCircle, CircleOff, FlaskConical, KeyRound, Loader2, Receipt, RefreshCw, ShieldCheck, Store } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -15,6 +15,8 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { Segmented } from '@/components/segmented'
+import { Switch } from '@/components/ui/switch'
 import {
   Select,
   SelectContent,
@@ -22,7 +24,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/form-field'
 import { TerminalLine } from '@/components/networks/terminal-settings'
@@ -49,12 +50,13 @@ const CASH_FORMS = ['каса', 'каси', 'кас']
 const NO_UNIT = '__none'
 const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'short', timeStyle: 'short' })
 
-/** Мітка стану кас магазину: «2 каси» / «Лише тестові» / «Немає каси». */
+/** Мітка стану кас магазину: «2 каси» / «Лише тестові» / «Каси вимкнені» / «Немає каси». */
 export function CashStateBadge({ network, storeId }) {
   const state = storeCashState(network, storeId)
   if (state === 'unknown') return null
   if (state === 'none') return <Badge variant="destructive">Немає каси</Badge>
   if (state === 'test') return <Badge variant="outline">Лише тестові каси</Badge>
+  if (state === 'off') return <Badge variant="outline" className="border-amber-500/50 text-amber-600 dark:text-amber-400">Каси вимкнені · без ДПС</Badge>
   const count = unitOfStore(network, storeId).registrars.length
   return <Badge variant="secondary">{plural(count, CASH_FORMS)}</Badge>
 }
@@ -114,30 +116,49 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
 
 /* ---------- каса і магазин ---------- */
 
+/** Три положення каси (рішення власника 2026-11-26) — як перемикач столів у «Касі»: що робить кожне — під ним. */
+const MODE_OPTIONS = [
+  { value: 'off', label: REGISTRAR_MODES.off, icon: CircleOff },
+  { value: 'test', label: REGISTRAR_MODES.test, icon: FlaskConical },
+  { value: 'production', label: REGISTRAR_MODES.production, icon: ShieldCheck },
+]
+const MODE_TEXT = {
+  off: 'Продавати можна, але чеки нефіскальні: вони не йдуть у податкову й не друкуються як фіскальні.',
+  test: 'Щоб навчитися: чеки йдуть у податкову з позначкою «тестовий» і не рахуються як продаж.',
+  production: 'Справжні фіскальні чеки: кожен продаж і повернення йдуть у податкову.',
+}
+const MODE_CONFIRM = {
+  off: (name) => ({ title: `Вимкнути касу «${name}»?`, description: 'Продавати можна й далі, але чеки стануть нефіскальними й не підуть у податкову.', confirmLabel: 'Вимкнути' }),
+  production: (name) => ({ title: `Зробити касу «${name}» робочою?`, description: 'Чеки на цій касі стануть фіскальними й підуть у податкову.', confirmLabel: 'Зробити робочою' }),
+}
+
 /**
- * Рядок каси: іконка 40×40px → назва і фіскальний номер → режим (підпис + перемикач),
- * через 16px (gap-4), зверху/знизу 12px. Перехід у бойовий — з підтвердженням.
+ * Рядок каси: іконка 40×40px → назва і фіскальний номер → режим трьома кнопками «Вимкнена · Тестова · Робоча» (Segmented,
+ * як столи в «Касі»), під ними — що робить вибраний. Вимкнути й зробити робочою — з підтвердженням; тестова — одразу.
  * Під ним — термінал каси на всю ширину (TerminalLine) — лише в налаштуваннях МАГАЗИНУ (terminals), не мережі. Каса лише на сервері, прив’язки до пристрою немає
  * (рішення користувача 2026-11-14); підпис про це під касою прибрано на прохання власника.
  */
 function RegistrarRow({ network, registrar, canManage, terminals = false }) {
   const id = useId()
-  const [confirming, setConfirming] = useState(false)
+  // вікно підтвердження: next лишається, поки вікно зникає (інакше текст зникне раніше за вікно)
+  const [confirming, setConfirming] = useState({ open: false, next: null })
   const [busy, setBusy] = useState(false)
-  const production = registrar.mode === 'production'
+  const mode = REGISTRAR_MODES[registrar.mode] ? registrar.mode : 'test'
 
-  const onToggle = async (checked) => {
-    if (checked) {
-      setConfirming(true)
-      return
-    }
+  const apply = async (next) => {
     setBusy(true)
     try {
-      await setRegistrarsMode(network.id, [registrar.id], 'test')
+      await setRegistrarsMode(network.id, [registrar.id], next)
     } finally {
       setBusy(false)
     }
   }
+  const onChange = (next) => {
+    if (next === mode) return
+    if (MODE_CONFIRM[next]) setConfirming({ open: true, next })
+    else apply(next)
+  }
+  const ask = confirming.next ? MODE_CONFIRM[confirming.next](registrar.name) : null
 
   return (
     <li className="flex flex-col gap-2 py-2">
@@ -146,36 +167,35 @@ function RegistrarRow({ network, registrar, canManage, terminals = false }) {
           <Receipt className="size-4" />
         </IconBox>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span className="truncate text-sm font-medium">{registrar.name}</span>
+          <span id={id} className="truncate text-sm font-medium">
+            {registrar.name}
+          </span>
           <span className="truncate font-mono text-xs text-muted-foreground">
             ФН {registrar.fiscalNumber}
           </span>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Label
-            htmlFor={id}
-            className={cn('text-sm font-normal', production ? 'text-foreground' : 'text-muted-foreground')}
-          >
-            {REGISTRAR_MODES[registrar.mode]}
-          </Label>
-          <Switch
-            id={id}
-            checked={production}
-            disabled={!canManage || busy}
-            onCheckedChange={onToggle}
-            aria-label={`Бойовий режим: ${registrar.name}`}
-          />
-        </div>
+      </div>
+      {/* режим: під назвою каси (той самий лівий край), три кнопки до 480px → що він робить */}
+      <div className="flex flex-col gap-2 pl-8 max-sm:pl-0">
+        <Segmented
+          label={`Режим каси «${registrar.name}»`}
+          options={MODE_OPTIONS}
+          value={mode}
+          onChange={onChange}
+          disabled={!canManage || busy}
+          className="max-w-120 max-sm:[&_svg]:hidden"
+        />
+        <p className={cn('text-xs', mode === 'off' ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>{MODE_TEXT[mode]}</p>
       </div>
       {/* банківський термінал каси (ПриватБанк): на всю ширину картки — адреса → «Змінити» / «Під’єднати» */}
       {terminals && !registrar.closed && <TerminalLine network={network} registrar={registrar} canManage={canManage} />}
       <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={`Перевести «${registrar.name}» у бойовий режим?`}
-        description="Чеки на цій касі стануть фіскальними й підуть до ДПС."
-        confirmLabel="Перевести"
-        onConfirm={() => setRegistrarsMode(network.id, [registrar.id], 'production')}
+        open={confirming.open}
+        onOpenChange={(open) => setConfirming((c) => ({ ...c, open }))}
+        title={ask?.title ?? ''}
+        description={ask?.description ?? ''}
+        confirmLabel={ask?.confirmLabel ?? 'Так'}
+        onConfirm={() => apply(confirming.next)}
       />
     </li>
   )
@@ -375,7 +395,7 @@ export function NetworkCashTab({ network }) {
           <section className="flex flex-col gap-2">
             <div className="flex flex-col gap-1">
               <h3 className="text-sm font-medium">Магазини</h3>
-              <p className="text-sm text-muted-foreground">Тестова каса — щоб навчитися: її чеки не йдуть у податкову. Увімкніть перемикач — каса стане бойовою.</p>
+              <p className="text-sm text-muted-foreground">У кожної каси три положення: «Вимкнена» — продаж без податкової (чеки нефіскальні), «Тестова» — щоб навчитися, «Робоча» — справжні фіскальні чеки.</p>
             </div>
             {network.stores.length === 0 ? (
               <p className="text-sm text-muted-foreground">Магазинів поки немає</p>

@@ -104,11 +104,12 @@ function bucketsOf(range) {
 
 /* ---------- звіт ---------- */
 
-const isProduction = (mode) => mode === 'production'
+// справжні продажі — робоча й вимкнена каса (lib/fiscal/docs isRealMode)
+const isProduction = (mode) => mode === 'production' || mode === 'off'
 
 /**
  * Звіт за період.
- * events — storeEvents магазину; range — periodRange; fiscalOnly — лише бойові чеки (інакше лише тестові);
+ * events — storeEvents магазину; range — periodRange; fiscalOnly — лише справжні чеки: робочі й без ДПС (інакше лише тестові);
  * registrarName(id) — назва каси.
  * → {
  *   totals: { sales, salesCount, returns, returnsCount, net, cash, card, discount, average },

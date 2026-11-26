@@ -491,7 +491,7 @@ function Receipts({ network, stores, picker = null }) {
                         </span>
                         {event.type === 'close' && event.auto && <Badge variant="outline">автоматично</Badge>}
                         {slip && slip.mode !== 'production' && (
-                          <Badge variant="outline">тестовий</Badge>
+                          <Badge variant="outline">{slip.mode === 'off' ? 'без ДПС' : 'тестовий'}</Badge>
                         )}
                         {event.elsewhere && <Badge variant="secondary">{event.elsewhere}</Badge>}
                         {event.type === 'return' && event.receipt.refundOf && (

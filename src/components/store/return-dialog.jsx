@@ -22,6 +22,7 @@ import { formatUah } from '@/lib/currencies'
 import { UNITS } from '@/lib/products'
 import { thisDevice } from '@/lib/auth'
 import { registrarsHere, terminalOf } from '@/lib/prro'
+import { modeOf, returnModeText } from '@/lib/fiscal/docs'
 import { terminalForSale } from '@/lib/terminal'
 import { remoteTerminalFor } from '@/lib/terminal-remote'
 import { PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
@@ -133,12 +134,8 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
   const linesSum = round2(chosen.reduce((acc, l) => acc + lineSum(l.line, l.quantity), 0))
   const total = sale ? refundAmount(sale.receipt, linesSum) : 0
   const split = sale && total > 0 ? refundSplit(network.id, sale.receipt, total) : { cash: 0, card: 0 }
-  const modeProblem =
-    sale && cashMode && (sale.receipt.mode === 'production') !== (cashMode === 'production')
-      ? sale.receipt.mode === 'production'
-        ? 'Фіскальний чек повертається лише на касі в бойовому режимі'
-        : 'Тестовий чек повертається лише на касі в тестовому режимі'
-      : ''
+  // чек продажу повертають на касі того самого режиму (вимкнена / тестова / робоча)
+  const modeProblem = sale && cashMode && modeOf(sale.receipt.mode) !== modeOf(cashMode) ? returnModeText(sale.receipt.mode) : ''
   // позицію вибрано — можна повертати, навіть товар за 0 ₴ (сума 0: видатковий чек без виплати)
   const blocked = !sale || (!myShift && !deviceRegistrar) || chosen.length === 0 || Boolean(modeProblem) || busy
 
@@ -261,7 +258,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
                         <span className="flex min-w-0 flex-1 flex-col gap-1">
                           <span className="flex flex-wrap items-center gap-2">
                             <span className="font-mono text-sm font-medium tabular-nums">№{receiptNoOf(receipt)}</span>
-                            {receipt.mode !== 'production' && <Badge variant="outline">тестовий</Badge>}
+                            {modeOf(receipt.mode) !== 'production' && <Badge variant="outline">{modeOf(receipt.mode) === 'off' ? 'без ДПС' : 'тестовий'}</Badge>}
                             {otherStore && <Badge variant="secondary">{otherStore}</Badge>}
                             {state && (
                               <Badge variant={full ? 'secondary' : 'outline'}>

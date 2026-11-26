@@ -26,7 +26,7 @@ import { boundHere, NetworkError, updateNetworkWithRule, updateOwnNetwork } from
 import { receiptLayoutOf } from '@/lib/receipt-layout'
 import { OWNER_CASHIER } from '@/lib/rules'
 
-export const REGISTRAR_MODES = { test: 'Тестова', production: 'Бойова' }
+export const REGISTRAR_MODES = { off: 'Вимкнена', test: 'Тестова', production: 'Робоча' }
 
 /** Дані кас мережі, лише якщо вони справді з ДПС; інакше null. */
 export function prroOf(network) {
@@ -139,7 +139,7 @@ export function bindUnit(networkId, unitId, storeId) {
   }))
 }
 
-/** Режим каси: 'test' | 'production'. registrarIds — одна або кілька кас. */
+/** Режим каси: 'off' | 'test' | 'production' (lib/fiscal/docs). registrarIds — одна або кілька кас. */
 export function setRegistrarsMode(networkId, registrarIds, mode) {
   const ids = new Set(registrarIds)
   return updateNetworkWithRule(networkId, 'cash', (network) => ({
@@ -214,13 +214,13 @@ export function unitOfStore(network, storeId) {
 /**
  * Стан кас магазину для попереджень:
  *   'unknown' — каси ще не отримані з ДПС; 'none' — немає каси (продаж заборонено);
- *   'test' — лише тестові каси; 'ok' — є бойова каса.
+ *   'off' — каси лише вимкнені (продаж без ДПС); 'test' — лише тестові (й вимкнені); 'ok' — є робоча каса.
  */
 export function storeCashState(network, storeId) {
   if (!prroOf(network)) return 'unknown'
   const registrars = (unitOfStore(network, storeId)?.registrars ?? []).filter((r) => !r.closed)
   if (registrars.length === 0) return 'none'
-  return registrars.some((r) => r.mode === 'production') ? 'ok' : 'test'
+  return registrars.some((r) => r.mode === 'production') ? 'ok' : registrars.every((r) => r.mode === 'off') ? 'off' : 'test'
 }
 
 /**

@@ -119,7 +119,7 @@ export function financeReport({ events, range, fiscalOnly, docs, expenses, costO
   for (const event of events) {
     if (event.type !== 'receipt' && event.type !== 'return') continue
     const r = event.receipt
-    if ((r.mode === 'production') !== fiscalOnly || !inRange(event.at)) continue
+    if ((r.mode === 'production' || r.mode === 'off') !== fiscalOnly || !inRange(event.at)) continue
     const sign = event.type === 'return' ? -1 : 1
     if (sign > 0) sales += r.total
     else returns += r.total

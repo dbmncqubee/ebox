@@ -57,7 +57,7 @@ export function useSetupSteps(network, store) {
       key: 'cash',
       title: 'Підключіть касу',
       text: 'Програмна каса (ПРРО) з податкової для цього магазину',
-      done: ['ok', 'test'].includes(storeCashState(network, store.id)),
+      done: ['ok', 'test', 'off'].includes(storeCashState(network, store.id)),
       action: { label: 'Підключити', onClick: () => navigate(settingsPath(network.id, 'cash')) },
     },
     {

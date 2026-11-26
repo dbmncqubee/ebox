@@ -47,6 +47,9 @@ const at = (iso) => {
 }
 const pad = (n) => String(n).padStart(2, '0')
 /** Сума з валютою (Положення № 13: суми зазначаються з валютою) — «1 234,50 грн». */
+/** Тестова каса (порожній режим — тестова, як до трьох положень); вимкнена й робоча — ні. */
+const isTestMode = (mode) => mode !== 'production' && mode !== 'off'
+
 const uah = (value) => `${money2.format(Math.round((value ?? 0) * 100) / 100)} грн`
 const signed = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${uah(Math.abs(value))}`
 
@@ -117,7 +120,8 @@ function fiscalTail(place, doc, title) {
     // режим роботи з ДПС — лише для документів, що йдуть у ДПС (не для бойової каси без ДПС)
     !doc?.unfiscal && `<div class="center">${doc?.offline ? 'ОФЛАЙН' : 'ОНЛАЙН'}</div>`,
     doc?.offline && doc.controlNumber && `<div class="center">КОНТРОЛЬНЕ ЧИСЛО ${escapeHtml(doc.controlNumber)}</div>`,
-    place.fiscalNumber && `<div class="center">ФН ПРРО ${escapeHtml(place.fiscalNumber)}</div>`,
+    // нефіскальний документ (вимкнена каса, без ДПС) — без «ФН ПРРО»: щоб не скидався на фіскальний чек
+    !doc?.unfiscal && place.fiscalNumber && `<div class="center">ФН ПРРО ${escapeHtml(place.fiscalNumber)}</div>`,
     `<div class="center bold">${title}</div>`,
     `<div class="center muted">${SOFTWARE}</div>`,
   ]
@@ -183,8 +187,8 @@ export function qrSvg(text) {
  */
 export function receiptHtml(receipt, place = {}) {
   const isReturn = receipt.type === 'return'
-  const testMode = receipt.mode !== 'production'
-  // бойова каса, але чек не зареєстровано в ДПС (фіскалізацію бойових ще не ввімкнено) — не «фіскальний»
+  const testMode = isTestMode(receipt.mode)
+  // вимкнена каса або чек не зареєстровано в ДПС — не «фіскальний»
   const unfiscal = !testMode && !receipt.fiscalNumber
   const layout = layoutOf(place)
   const pay = receipt.payments ?? {}
@@ -325,8 +329,8 @@ export function receiptHtml(receipt, place = {}) {
  * обнуляє, у ДПС не йде) — «Сформовано» замість «Закрито», без номера Z-звіту, «X-ЗВІТ · НЕ ФІСКАЛЬНИЙ».
  */
 export function zReportHtml(shift, place = {}, { x = false, at: madeAt = null } = {}) {
-  const testMode = shift.mode !== 'production'
-  // бойова каса без ДПС (зміну в ДПС не відкривали) — звіт не фіскальний; X-звіт — завжди не фіскальний
+  const testMode = isTestMode(shift.mode)
+  // вимкнена каса чи зміна без ДПС (у ДПС не відкривали) — звіт не фіскальний; X-звіт — завжди не фіскальний
   const unfiscal = x || (!testMode && !shift.fiscal)
   const receipts = shift.receipts ?? []
   const sales = receipts.filter((r) => r.type !== 'return')
@@ -434,7 +438,7 @@ export function documentHtml(doc, place) {
  * СУМА → ЧЕК №, дата → касир, каса → ОНЛАЙН / ОФЛАЙН (+ контрольне число) → ФН ПРРО → «СЛУЖБОВИЙ ЧЕК».
  */
 export function serviceHtml(op, place = {}) {
-  const testMode = op.mode !== 'production'
+  const testMode = isTestMode(op.mode)
   const unfiscal = !testMode && !op.fiscalNumber
   const title = op.type === 'in' ? 'СЛУЖБОВЕ ВНЕСЕННЯ' : 'СЛУЖБОВА ВИДАЧА'
   const number = op.fiscalNumber ?? op.number ?? ''

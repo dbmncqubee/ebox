@@ -45,11 +45,11 @@ const money = (v) => (v < 0 ? `−${formatUah(-v)}` : formatUah(Math.abs(v)))
 const percent = new Intl.NumberFormat('uk-UA', { style: 'percent', maximumFractionDigits: 1 })
 const monthName = new Intl.DateTimeFormat('uk', { month: 'long', year: 'numeric' })
 
-/** Бойові чеки, якщо хоч одна каса бойова (або кас немає); усі каси тестові — тестові (як у звітах). */
+/** Справжні чеки, якщо хоч одна каса робоча чи вимкнена (або кас немає); усі каси тестові — тестові (як у звітах). */
 function fiscalOf(network, storeId) {
   const units = network.prro?.units ?? []
   const registrars = (storeId ? units.filter((u) => u.storeId === storeId) : units).flatMap((u) => u.registrars ?? []).filter((r) => !r.closed)
-  return registrars.length === 0 || registrars.some((r) => r.mode === 'production')
+  return registrars.length === 0 || registrars.some((r) => r.mode === 'production' || r.mode === 'off')
 }
 
 /**

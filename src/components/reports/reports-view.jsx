@@ -66,7 +66,8 @@ const useReports = () => useSyncExternalStore(subscribeReports, getReportsSnapsh
  */
 function fiscalFor(places) {
   const registrars = places.flatMap(({ network, store }) => (unitOfStore(network, store.id)?.registrars ?? []).filter((r) => !r.closed))
-  return registrars.length === 0 || registrars.some((r) => r.mode === 'production')
+  // вимкнена каса — теж справжні продажі (лише без ДПС)
+  return registrars.length === 0 || registrars.some((r) => r.mode === 'production' || r.mode === 'off')
 }
 
 /**

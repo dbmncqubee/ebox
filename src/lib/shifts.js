@@ -40,6 +40,7 @@ import {
   stornoUncertain,
 } from '@/lib/fiscal/engine'
 import { checkDocument, fiscalContext, serviceCashDocument, serviceDocument, zReportDocument } from '@/lib/fiscal/receipts'
+import { modeOf, returnModeText } from '@/lib/fiscal/docs'
 import { FiscalError } from '@/lib/fiscal/transport'
 import { DOC } from '@/lib/fiscal/xml'
 import { delay } from '@/lib/utils'
@@ -424,12 +425,11 @@ export function shiftTotals(shift) {
 
 /** Усі чеки каси (закриті зміни + відкрита) — для наскрізної нумерації. */
 function registrarReceipts(registrarId, mode) {
-  const production = mode === 'production'
   return [
     ...readJson(HISTORY_KEY, []).filter((s) => s.registrarId === registrarId),
     ...Object.values(readJson(SHIFTS_KEY, {})).filter((s) => s.registrarId === registrarId),
   ]
-    .filter((s) => mode === undefined || (s.mode === 'production') === production) // тестові й бойові — окремо
+    .filter((s) => mode === undefined || modeOf(s.mode) === modeOf(mode)) // кожен режим каси — окремо
     .flatMap((s) => [...s.receipts, ...(s.service ?? [])]) // службові чеки — у тій самій нумерації
 }
 
@@ -839,14 +839,7 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
     throw new ShiftError('Чек продажу не знайдено в цій мережі', { code: 'NOT_FOUND' })
   }
   const original = found.receipt
-  if ((original.mode === 'production') !== (shift.mode === 'production')) {
-    throw new ShiftError(
-      original.mode === 'production'
-        ? 'Фіскальний чек повертається лише на касі в бойовому режимі'
-        : 'Тестовий чек повертається лише на касі в тестовому режимі',
-      { code: 'MODE' }
-    )
-  }
+  if (modeOf(original.mode) !== modeOf(shift.mode)) throw new ShiftError(returnModeText(original.mode), { code: 'MODE' })
 
   const already = returnedQuantities(networkId, originalId)
   const round = (value) => Math.round(value * 100) / 100
