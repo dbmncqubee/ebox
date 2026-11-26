@@ -17,7 +17,7 @@ export const SEGMENT_ACTIVE = 'bg-background text-foreground dark:bg-input/30 da
 // смуга — «втиснута» (тінь усередині згори)
 export const SEGMENT_TRACK = 'bg-muted text-muted-foreground'
 // смуга з полем: 32px, «пігулка», 3px з усіх боків — однакова для всіх перемикачів-сегментів
-export const SEGMENT_BAR = 'h-8 items-stretch rounded-full p-1 bg-muted text-muted-foreground'
+export const SEGMENT_BAR = 'h-8 items-stretch gap-1 rounded-full p-1 bg-muted text-muted-foreground'
 
 /**
  * options — [{ value, label, icon? }]; label — назва групи (видима над перемикачем, якщо
@@ -46,7 +46,7 @@ export function Segmented({
         // поле 4px з усіх боків (кратне 4 — рівно на масштабі 125 %),
         // тож тло вибраного рівне згори й знизу (рішення власника 2026-11-20). Смуга й пункт — «пігулки» зі спільним центром.
         SEGMENT_TRACK,
-        'h-8 max-w-full items-stretch rounded-full p-1',
+        'h-8 max-w-full items-stretch gap-1 rounded-full p-1', // між кнопками — стільки ж, скільки від краю (власник 2026-11-26)
         stretch ? 'grid w-full' : 'inline-flex w-fit',
         !showLabel && className
       )}
