@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Plus, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -244,20 +244,24 @@ export function SpecsTab({ networkId, rows, onChange }) {
   )
 }
 
-/** Характеристики в панелі товару: «Характеристики» → назва · значення рядками. */
-export function SpecsList({ product, headingClass, dlClass }) {
+/**
+ * Характеристики в панелі товару: «Характеристики» → назва · значення рядками, як інші рядки панелі (тонка лінія під
+ * рядком, назва сіра ліворуч, значення праворуч). Не спільна сітка PANEL_DL: там ширину назв задає найдовша назва, і на
+ * довгих назвах («Міжцентрові отвори кріплення головки») значенню лишалась ширина однієї літери — кожен рядок свій:
+ * назва й значення переносяться за словами, значенню — до 60 % ширини.
+ */
+export function SpecsList({ product, headingClass }) {
   const specs = product?.specs ?? []
   if (!specs.length) return null
   return (
     <section aria-label="Характеристики" className="flex flex-col gap-2">
       <h3 className={headingClass}>Характеристики</h3>
-      <dl className={dlClass}>
+      <dl className="text-sm">
         {specs.map((s) => (
-          // без обгортки: рядки панелі (PANEL_DL) — прямі dt / dd
-          <Fragment key={s.name}>
-            <dt>{s.name}</dt>
-            <dd>{s.value}</dd>
-          </Fragment>
+          <div key={s.name} className="flex items-baseline justify-between gap-4 py-2.5 shadow-[inset_0_-1px_0_var(--gs-alpha-400)]">
+            <dt className="min-w-0 flex-1 text-muted-foreground">{s.name}</dt>
+            <dd className="max-w-[60%] text-right break-words">{s.value}</dd>
+          </div>
         ))}
       </dl>
     </section>

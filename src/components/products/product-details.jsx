@@ -196,7 +196,7 @@ export function ProductDetails({ network, store, places = null, product, showPur
       </dl>
 
       {/* характеристики: Бренд · Bosch… (вкладка «Характеристики» вікна товару) */}
-      <SpecsList product={product} headingClass={PANEL_HEADING} dlClass={PANEL_DL} />
+      <SpecsList product={product} headingClass={PANEL_HEADING} />
 
       {/* Залишки по точках: кількість або «є / немає», працівнику — «Попросити» (рішення власника 2026-11-25) */}
       <StockPlaces network={network} store={store} places={places} products={supplyOf} unit={unit} />
@@ -409,7 +409,7 @@ export function VariantGroupDetails({ network, store, places = null, group, show
       </dl>
 
       {/* характеристики — спільні для всіх варіантів */}
-      <SpecsList product={first} headingClass={PANEL_HEADING} dlClass={PANEL_DL} />
+      <SpecsList product={first} headingClass={PANEL_HEADING} />
 
       <StockPlaces network={network} store={store} places={places} products={group.variants} unit={unit} />
 
