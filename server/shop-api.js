@@ -1,0 +1,585 @@
+/**
+ * API ДЛЯ САЙТУ (рішення власника 2026-11-26): інтернет-магазин бере з EBox товари мережі — групи, ціни, характеристики, варіанти,
+ * фото й залишки. Змінили товар у програмі — сайт отримує зміну одразу (потік /api/v1/stream). Документація — сторінка #/api у програмі
+ * (src/pages/api-docs-page.jsx). Налаштування — network.api (src/lib/api-core.js), сторінка «Сайт і API».
+ *
+ * Ключі — ЛИШЕ на всю мережу (на окремий магазин мережі ключа немає); з входом, власник або учасник із правилом мережі «Сайт і API»:
+ *   GET  /api/site-keys?networkId=     — список: { keys: [{ id, name, hint, key?, createdAt, lastUsedAt }] }
+ *   POST /api/site-keys                — { networkId, name } → { key (повний), item }
+ *   POST /api/site-keys/revoke         — { networkId, id }
+ * Ключ зберігаємо як sha256 (перевірка) і зашифрованим (AES-256-GCM, KEP_SECRET) — щоб власник міг подивитись його ще раз.
+ *
+ * Публічне API (заголовок Authorization: Bearer ebx_… або X-Api-Key), лише читання:
+ *   GET /api/v1/catalog                — усе одразу: { network, groups, products, cursor }
+ *   GET /api/v1/network                — мережа, точки, налаштування
+ *   GET /api/v1/groups                 — групи товарів
+ *   GET /api/v1/products[?group=]      — картки товарів (група — разом із підгрупами)
+ *   GET /api/v1/products/<id>          — одна картка (id картки або варіанту)
+ *   GET /api/v1/changes?since=<cursor> — змінене після курсора: { products, removed, cursor } або { resync: true, cursor }
+ *   GET /api/v1/stream?since=<cursor>  — те саме «наживо» (Server-Sent Events): подія changes щойно щось змінилось
+ */
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
+import { promisify } from 'node:util'
+import { gzip } from 'node:zlib'
+
+import { ApiError } from './auth.js'
+import { loadNetwork, pool } from './db.js'
+import { officialRates } from './fx.js'
+import { onScopesChanged } from './sync.js'
+import { apiFingerprint, apiOf, apiPlaceIds, apiPlacesOf, lowAtFor, makeCursor, MAX_API_KEYS, parseCursor, stockStatus } from '../src/lib/api-core.js'
+import { BASE_CURRENCY, resolveRate, toUah } from '../src/lib/currencies.js'
+import { groupsOf } from '../src/lib/discounts-core.js'
+import { roundingOf, roundPrice } from '../src/lib/rounding-core.js'
+import { normalizeRules } from '../src/lib/rules.js'
+import { UNITS } from '../src/lib/units.js'
+
+const gzipAsync = promisify(gzip)
+const PREFIX = 'ebx_'
+const sha = (value) => createHash('sha256').update(value).digest('hex')
+const SECRET = process.env.KEP_SECRET || ''
+const ENC_KEY = SECRET ? createHash('sha256').update(`ebox-site-api:${SECRET}`).digest() : null
+
+// таблиця api_keys — у server/db.js (SCHEMA). Стара shop_keys (видалене API 2026-11-21) не використовується: її ключі не оживають.
+
+function seal(id, value) {
+  const iv = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', ENC_KEY, iv)
+  cipher.setAAD(Buffer.from(id))
+  const body = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()])
+  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64')
+}
+function unseal(id, text) {
+  if (!ENC_KEY || !text) return null
+  try {
+    const raw = Buffer.from(text, 'base64')
+    const decipher = createDecipheriv('aes-256-gcm', ENC_KEY, raw.subarray(0, 12))
+    decipher.setAAD(Buffer.from(id))
+    decipher.setAuthTag(raw.subarray(12, 28))
+    return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8')
+  } catch {
+    return null
+  }
+}
+
+/* ---------- ключі (з входом) ---------- */
+
+async function requireApiRight(user, networkId) {
+  const network = await loadNetwork(networkId)
+  const owner = network.ownerId === user.id
+  if (!owner && !(network.memberIds ?? []).includes(user.id)) throw new ApiError(403, 'Немає доступу до цієї мережі', { code: 'FORBIDDEN' })
+  if (!owner && !normalizeRules(network.memberPermissions?.[user.id], network).network.api) {
+    throw new ApiError(403, 'Потрібне правило «Сайт і API»', { code: 'FORBIDDEN' })
+  }
+  return network
+}
+
+const keyOut = (r) => ({
+  id: r.id,
+  name: r.name,
+  hint: r.hint,
+  key: unseal(r.id, r.key_enc),
+  createdAt: r.created_at,
+  lastUsedAt: r.last_used_at,
+})
+
+export async function listKeys({ user }, url) {
+  const networkId = String(url.searchParams.get('networkId') ?? '')
+  await requireApiRight(user, networkId)
+  const { rows } = await pool.query('SELECT * FROM api_keys WHERE network_id = $1 AND revoked_at IS NULL ORDER BY created_at', [networkId])
+  return { keys: rows.map(keyOut) }
+}
+
+export async function createKey({ user }, body) {
+  const networkId = String(body?.networkId ?? '')
+  await requireApiRight(user, networkId)
+  const name = String(body?.name ?? '').trim().slice(0, 60)
+  if (!name) throw new ApiError(400, 'Вкажіть назву ключа, наприклад: «Сайт»', { field: 'name' })
+  const count = Number((await pool.query('SELECT count(*) AS c FROM api_keys WHERE network_id = $1 AND revoked_at IS NULL', [networkId])).rows[0].c)
+  if (count >= MAX_API_KEYS) throw new ApiError(400, `Не більше ${MAX_API_KEYS} ключів — видаліть зайві`)
+  const key = PREFIX + randomBytes(24).toString('base64url')
+  const id = 'k' + randomBytes(8).toString('hex')
+  const hint = `${PREFIX}••••${key.slice(-4)}`
+  const { rows } = await pool.query(
+    'INSERT INTO api_keys (id, network_id, name, key_hash, key_enc, hint, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
+    [id, networkId, name, sha(key), ENC_KEY ? seal(id, key) : null, hint, user.id]
+  )
+  return { key, item: { ...keyOut(rows[0]), key } }
+}
+
+export async function revokeKey({ user }, body) {
+  const networkId = String(body?.networkId ?? '')
+  await requireApiRight(user, networkId)
+  const id = String(body?.id ?? '')
+  await pool.query('UPDATE api_keys SET revoked_at = now() WHERE id = $1 AND network_id = $2 AND revoked_at IS NULL', [id, networkId])
+  // відкритий потік цього ключа — закрити одразу
+  for (const s of streams) if (s.keyId === id) s.close()
+  return { ok: true }
+}
+
+/* ---------- публічне API (за ключем) ---------- */
+
+// ліміт: 120 запитів за хвилину на ключ (сайт тримає свою копію й слухає потік — з великим запасом)
+const LIMIT = 120
+const buckets = new Map()
+function rateLimit(keyId) {
+  const now = Date.now()
+  const b = buckets.get(keyId) ?? { at: now, n: 0 }
+  if (now - b.at > 60_000) {
+    b.at = now
+    b.n = 0
+  }
+  b.n++
+  buckets.set(keyId, b)
+  if (b.n > LIMIT) throw new ApiError(429, `Забагато запитів: не більше ${LIMIT} за хвилину. Тримайте копію каталогу й слухайте /api/v1/stream`, { code: 'RATE_LIMIT' })
+}
+
+const lastTouch = new Map()
+async function authenticateKey(req) {
+  const raw = String(req.headers['x-api-key'] ?? req.headers.authorization ?? '')
+    .replace(/^Bearer\s+/i, '')
+    .trim()
+  if (!raw.startsWith(PREFIX)) throw new ApiError(401, 'Потрібен ключ API: заголовок Authorization: Bearer ebx_…', { code: 'UNAUTHORIZED' })
+  const { rows } = await pool.query('SELECT * FROM api_keys WHERE key_hash = $1', [sha(raw)])
+  const key = rows[0]
+  if (!key || key.revoked_at) throw new ApiError(401, 'Ключ недійсний або видалений', { code: 'UNAUTHORIZED' })
+  rateLimit(key.id)
+  const network = await loadNetwork(key.network_id).catch(() => null)
+  if (!network) throw new ApiError(401, 'Мережу ключа видалено', { code: 'UNAUTHORIZED' })
+  if (!apiOf(network).enabled) throw new ApiError(403, 'API вимкнено в EBox: «Сайт і API» → «API працює»', { code: 'API_DISABLED' })
+  // «востаннє» — не частіше разу на хвилину
+  if (Date.now() - (lastTouch.get(key.id) ?? 0) > 60_000) {
+    lastTouch.set(key.id, Date.now())
+    pool.query('UPDATE api_keys SET last_used_at = now() WHERE id = $1', [key.id]).catch(() => {})
+  }
+  return { key, network }
+}
+
+/* ---------- картки товарів ---------- */
+
+const ORIGIN_RE = /^[\w.-]+(:\d+)?$/
+function originOf(req) {
+  const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0].trim()
+  const proto = String(req.headers['x-forwarded-proto'] ?? (req.socket?.encrypted ? 'https' : 'http')).split(',')[0].trim()
+  return ORIGIN_RE.test(host) ? `${proto === 'https' ? 'https' : 'http'}://${host}` : ''
+}
+
+/** Групи мережі: [{ id, name, parentId, path }] у порядку дерева. */
+function groupsOut(network) {
+  const list = groupsOf(network)
+  const byId = new Map(list.map((g) => [g.id, g]))
+  const pathOf = (id) => {
+    const names = []
+    for (let g = byId.get(id); g; g = byId.get(g.parentId)) names.unshift(g.name)
+    return names.join(' / ')
+  }
+  return list.map((g) => ({ id: g.id, name: g.name, parentId: g.parentId, path: pathOf(g.id) })).sort((a, b) => a.path.localeCompare(b.path, 'uk'))
+}
+
+/** Курси потрібні, лише коли в мережі є валюта з офіційним курсом. */
+const needsRates = (network) => (network.currencies ?? []).some((c) => c?.rateMode !== 'manual')
+
+async function contextOf(req, network) {
+  const api = apiOf(network)
+  const groups = groupsOut(network)
+  return {
+    network,
+    api,
+    places: apiPlaceIds(network, api),
+    groups,
+    groupById: new Map(groups.map((g) => [g.id, g])),
+    rates: needsRates(network) ? await officialRates().catch(() => ({ fiat: {}, crypto: {} })) : { fiat: {}, crypto: {} },
+    rounding: roundingOf(network),
+    origin: originOf(req),
+  }
+}
+
+const round3 = (v) => Math.round(Number(v) * 1000) / 1000
+const filled = (v) => v != null && String(v).trim() !== ''
+
+/** Ціна для сайту — у гривнях (валютну переводимо за курсом мережі й її заокругленням); original — як у картці товару. */
+function priceOf(ctx, p) {
+  if (!filled(p.salePrice) || !Number.isFinite(Number(p.salePrice))) return null
+  const amount = Number(p.salePrice)
+  const currency = p.saleCurrency || BASE_CURRENCY
+  if (currency === BASE_CURRENCY) return { amount, currency: BASE_CURRENCY }
+  const uah = toUah(amount, resolveRate(ctx.network.currencies ?? [], currency, ctx.rates))
+  return { amount: uah == null ? null : roundPrice(uah, ctx.rounding), currency: BASE_CURRENCY, original: { amount, currency } }
+}
+
+/** Фото: головне першим; адреси незмінні (фото з іншим вмістом — інша адреса). */
+function photosOf(ctx, p) {
+  const refs = (Array.isArray(p.photos) ? p.photos : []).filter((ref) => typeof ref === 'string' && /^ph:[0-9a-f]{64}$/.test(ref))
+  const main = Math.min(Math.max(0, Number(p.mainPhoto) || 0), Math.max(0, refs.length - 1))
+  const ordered = refs.length ? [refs[main], ...refs.filter((_, i) => i !== main)] : []
+  return ordered.map((ref) => `${ctx.origin}/api/photos/${ref.slice(3)}`)
+}
+
+/** Залишок для сайту: стан (завжди), кількість (лише «Точна кількість»), по точках. */
+function stockOf(ctx, products, stock) {
+  const exact = ctx.api.stock === 'exact'
+  // поріг «закінчується»: один товар — його «Мінімальний залишок» у точці (не задано — з налаштувань API);
+  // картка з варіантами в цілому — поріг з налаштувань API
+  const single = products.length === 1 ? products[0] : null
+  let total = 0
+  let ownLow = 0
+  const places = ctx.places.map((placeId) => {
+    const qty = round3(products.reduce((sum, p) => sum + Math.max(0, stock.get(`${p.id}|${placeId}`) ?? 0), 0))
+    const lowAt = single ? lowAtFor(single, placeId, ctx.api) : ctx.api.lowAt
+    total += qty
+    if (single) ownLow += Number(single.minStock?.[placeId] ?? 0) > 0 ? Number(single.minStock[placeId]) : 0
+    return { id: placeId, status: stockStatus(qty, lowAt), ...(exact ? { quantity: qty } : {}) }
+  })
+  total = round3(total)
+  const lowAt = ownLow > 0 ? ownLow : ctx.api.lowAt
+  return { status: stockStatus(total, lowAt), ...(exact ? { quantity: total } : {}), places }
+}
+
+const unitOf = (p) => ({ code: UNITS[p.unit] ? p.unit : 'pcs', name: (UNITS[p.unit] ?? UNITS.pcs).short })
+const specsOf = (p) => (Array.isArray(p.specs) ? p.specs.filter((s) => s?.name && s?.value).map((s) => ({ name: String(s.name), value: String(s.value) })) : [])
+const groupOf = (ctx, p) => {
+  const g = p.groupId ? ctx.groupById.get(p.groupId) : null
+  return g ? { id: g.id, name: g.name, path: g.path } : null
+}
+
+/** Картки з записів товарів: звичайний товар — одна картка, варіанти одного товару — одна картка з variants. */
+function buildCards(ctx, products, stock) {
+  const groups = new Map()
+  const cards = []
+  for (const p of products) {
+    const gid = p.variant?.groupId
+    if (!gid) {
+      cards.push({ key: p.id, items: [p] })
+      continue
+    }
+    if (!groups.has(gid)) {
+      const entry = { key: gid, items: [] }
+      groups.set(gid, entry)
+      cards.push(entry)
+    }
+    groups.get(gid).items.push(p)
+  }
+  return cards.map((c) => (c.items.length === 1 && !c.items[0].variant?.groupId ? simpleCard(ctx, c.items[0], stock) : variantsCard(ctx, c.key, c.items, stock))).filter(Boolean)
+}
+
+function simpleCard(ctx, p, stock) {
+  const s = stockOf(ctx, [p], stock)
+  if (ctx.api.onlyInStock && s.status === 'out_of_stock') return null
+  return {
+    id: p.id,
+    type: 'simple',
+    name: p.name,
+    sku: p.sku || null,
+    barcode: p.code || null,
+    unit: unitOf(p),
+    group: groupOf(ctx, p),
+    price: priceOf(ctx, p),
+    stock: s,
+    specs: specsOf(p),
+    photos: photosOf(ctx, p),
+  }
+}
+
+/** Порядок варіантів — як значення характеристик у товарі (S, M, L — не за абеткою). */
+function variantOrder(attributes) {
+  return (p) => (attributes ?? []).map((a) => {
+    const value = (p.variant?.options ?? []).find((o) => o.name === a.name)?.value
+    const i = a.values.indexOf(value)
+    return i < 0 ? 999 : i
+  })
+}
+
+function variantsCard(ctx, groupId, items, stock) {
+  // спільне — з варіанту без своїх фото й ціни (він показує те, що задано для всього товару)
+  const first = items.find((p) => !p.variant?.own?.photos && !p.variant?.own?.sale) ?? items[0]
+  const attributes = (first.variant?.attributes ?? []).map((a) => ({ name: a.name, values: [...a.values] }))
+  const order = variantOrder(attributes)
+  const sorted = [...items].sort((a, b) => {
+    const x = order(a)
+    const y = order(b)
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]
+    return String(a.name).localeCompare(String(b.name), 'uk')
+  })
+  const variants = sorted
+    .map((p) => {
+      const s = stockOf(ctx, [p], stock)
+      if (ctx.api.onlyInStock && s.status === 'out_of_stock') return null
+      return {
+        id: p.id,
+        name: p.name,
+        sku: p.sku || null,
+        barcode: p.code || null,
+        options: (p.variant?.options ?? []).map((o) => ({ name: o.name, value: o.value })),
+        price: priceOf(ctx, p),
+        stock: s,
+        photos: photosOf(ctx, p),
+      }
+    })
+    .filter(Boolean)
+  if (!variants.length) return null
+  const amounts = variants.map((v) => v.price?.amount).filter((a) => a != null)
+  return {
+    id: groupId,
+    type: 'variants',
+    name: first.variant?.base || first.name,
+    unit: unitOf(first),
+    group: groupOf(ctx, first),
+    price: amounts.length ? { from: Math.min(...amounts), to: Math.max(...amounts), currency: BASE_CURRENCY } : null,
+    stock: stockOf(ctx, sorted.filter((p) => variants.some((v) => v.id === p.id)), stock),
+    specs: specsOf(first),
+    photos: photosOf(ctx, first),
+    options: attributes,
+    variants,
+  }
+}
+
+/* ---------- запити до бази ---------- */
+
+async function stockMap(networkId, productIds) {
+  const params = [networkId]
+  let sql = 'SELECT product_id, location_id, qty::float8 AS qty FROM stock WHERE network_id = $1'
+  if (productIds) {
+    params.push(productIds)
+    sql += ' AND product_id = ANY($2)'
+  }
+  const { rows } = await pool.query(sql, params)
+  return new Map(rows.map((r) => [`${r.product_id}|${r.location_id}`, Number(r.qty)]))
+}
+
+async function maxSeq(networkId) {
+  const { rows } = await pool.query(
+    `SELECT GREATEST(
+       COALESCE((SELECT max(seq) FROM records WHERE scopes && $1), 0),
+       COALESCE((SELECT max(seq) FROM stock WHERE network_id = $2), 0)) AS s`,
+    [[`net:${networkId}`], networkId]
+  )
+  return Number(rows[0].s)
+}
+
+/** Товари мережі за порядком назви. */
+async function allProducts(networkId) {
+  const { rows } = await pool.query("SELECT data FROM records WHERE collection = 'products' AND scopes && $1 AND NOT deleted", [[`net:${networkId}`]])
+  return rows.map((r) => r.data).sort((a, b) => String(a.name).localeCompare(String(b.name), 'uk'))
+}
+
+/** Товари карток: id звичайних товарів і груп варіантів. */
+async function productsOfCards(networkId, cardIds) {
+  if (!cardIds.length) return []
+  const { rows } = await pool.query(
+    "SELECT data FROM records WHERE collection = 'products' AND scopes && $1 AND NOT deleted AND (id = ANY($2) OR data->'variant'->>'groupId' = ANY($2))",
+    [[`net:${networkId}`], cardIds]
+  )
+  return rows.map((r) => r.data).sort((a, b) => String(a.name).localeCompare(String(b.name), 'uk'))
+}
+
+function networkOut(ctx) {
+  const n = ctx.network
+  const counted = new Set(ctx.places)
+  return {
+    id: n.id,
+    name: n.name,
+    currency: BASE_CURRENCY,
+    places: apiPlacesOf(n)
+      .filter((p) => counted.has(p.id))
+      .map((p) => ({ id: p.id, type: p.kind, name: p.name, address: p.address || null })),
+    settings: { stock: ctx.api.stock, lowStockAt: ctx.api.lowAt, onlyInStock: ctx.api.onlyInStock },
+  }
+}
+
+async function cursorOf(network) {
+  return makeCursor(await maxSeq(network.id), apiFingerprint(network))
+}
+
+async function catalog(req, network) {
+  const cursor = await cursorOf(network)
+  const ctx = await contextOf(req, network)
+  const products = buildCards(ctx, await allProducts(network.id), await stockMap(network.id))
+  return { network: networkOut(ctx), groups: ctx.groups, products, cursor }
+}
+
+/** Група й усі її підгрупи. */
+function withChildren(groups, id) {
+  const out = new Set([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const g of groups) if (g.parentId && out.has(g.parentId) && !out.has(g.id)) (out.add(g.id), (grew = true))
+  }
+  return out
+}
+
+async function products(req, network, url) {
+  const ctx = await contextOf(req, network)
+  const group = url.searchParams.get('group')
+  if (group && !ctx.groupById.has(group)) throw new ApiError(404, 'Такої групи немає', { code: 'NOT_FOUND' })
+  let list = await allProducts(network.id)
+  if (group) {
+    const ids = withChildren(ctx.groups, group)
+    list = list.filter((p) => ids.has(p.groupId))
+  }
+  return { products: buildCards(ctx, list, await stockMap(network.id, group ? list.map((p) => p.id) : undefined)) }
+}
+
+async function oneProduct(req, network, id) {
+  // id картки або варіанту
+  const { rows } = await pool.query("SELECT data FROM records WHERE collection = 'products' AND id = $1 AND scopes && $2 AND NOT deleted", [id, [`net:${network.id}`]])
+  const cardId = rows[0]?.data?.variant?.groupId || rows[0]?.data?.id || id
+  const ctx = await contextOf(req, network)
+  const list = await productsOfCards(network.id, [cardId])
+  const card = buildCards(ctx, list, await stockMap(network.id, list.map((p) => p.id))).find((c) => c.id === cardId)
+  if (!card) throw new ApiError(404, 'Товару немає (або його не показуємо: «лише в наявності»)', { code: 'NOT_FOUND' })
+  return { product: card }
+}
+
+/** Змінене після курсора. Змінились налаштування, точки, групи чи валюти — { resync: true }: сайту взяти /catalog заново. */
+async function changes(req, network, since) {
+  const cursor = await cursorOf(network)
+  const from = parseCursor(since)
+  if (!from || from.fingerprint !== apiFingerprint(network)) return { resync: true, cursor }
+  const to = parseCursor(cursor).seq
+  if (from.seq >= to) return { products: [], removed: [], cursor }
+  const changed = (
+    await pool.query("SELECT id, data FROM records WHERE collection = 'products' AND scopes && $1 AND seq > $2 AND seq <= $3", [[`net:${network.id}`], from.seq, to])
+  ).rows
+  const known = new Set(changed.map((r) => r.id))
+  const stockIds = (await pool.query('SELECT DISTINCT product_id FROM stock WHERE network_id = $1 AND seq > $2 AND seq <= $3', [network.id, from.seq, to])).rows
+    .map((r) => r.product_id)
+    .filter((id) => !known.has(id))
+  const extra = stockIds.length ? (await pool.query("SELECT id, data FROM records WHERE collection = 'products' AND id = ANY($1)", [stockIds])).rows : []
+  // картки, яких торкнулись: сам товар і його група варіантів (варіант міг стати звичайним товаром чи навпаки)
+  const touched = new Set()
+  for (const r of [...changed, ...extra]) {
+    touched.add(r.id)
+    if (r.data?.variant?.groupId) touched.add(r.data.variant.groupId)
+  }
+  if (!touched.size) return { products: [], removed: [], cursor }
+  const ctx = await contextOf(req, network)
+  const list = await productsOfCards(network.id, [...touched])
+  const cards = buildCards(ctx, list, await stockMap(network.id, list.map((p) => p.id))).filter((c) => touched.has(c.id))
+  const present = new Set(cards.map((c) => c.id))
+  // id варіантів — не картки: їх у removed не кладемо
+  const variantIds = new Set(list.filter((p) => p.variant?.groupId).map((p) => p.id))
+  const removed = [...touched].filter((id) => !present.has(id) && !variantIds.has(id))
+  return { products: cards, removed, cursor }
+}
+
+/* ---------- «живий» потік (Server-Sent Events) ---------- */
+
+const streams = new Set() // { keyId, networkId, cursor, close, wake }
+const MAX_STREAMS_PER_KEY = 5
+
+// будь-яка зміна мережі (товар, залишок, налаштування) — потокам цієї мережі перевірити зміни
+onScopesChanged((scopes) => {
+  for (const s of streams) if (scopes.includes(`net:${s.networkId}`)) s.wake()
+})
+
+async function stream(req, res, key, network, since) {
+  if ([...streams].filter((s) => s.keyId === key.id).length >= MAX_STREAMS_PER_KEY) {
+    throw new ApiError(429, `Не більше ${MAX_STREAMS_PER_KEY} потоків на ключ`, { code: 'RATE_LIMIT' })
+  }
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-store',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+    ...PUBLIC_CORS,
+  })
+  const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+  const entry = { keyId: key.id, networkId: network.id, cursor: since || (await cursorOf(network)) }
+  let timer = null
+  let busy = false
+  let again = false
+  let closed = false
+  const check = async () => {
+    if (busy) return void (again = true)
+    busy = true
+    try {
+      const fresh = await loadNetwork(network.id).catch(() => null)
+      if (!fresh || !apiOf(fresh).enabled) return entry.close()
+      const out = await changes(req, fresh, entry.cursor)
+      if (closed) return
+      if (out.resync) send('changes', { resync: true, cursor: out.cursor })
+      else if (out.products.length || out.removed.length) send('changes', out)
+      entry.cursor = out.cursor
+    } catch (err) {
+      console.error('site api stream', err.message)
+    } finally {
+      busy = false
+      if (again) {
+        again = false
+        entry.wake()
+      }
+    }
+  }
+  // зміни йдуть пачкою (чек — кілька записів) — збираємо 150 мс
+  entry.wake = () => {
+    clearTimeout(timer)
+    timer = setTimeout(check, 150)
+  }
+  const ping = setInterval(() => send('ping', { at: new Date().toISOString() }), 25_000)
+  entry.close = () => {
+    if (closed) return
+    closed = true
+    clearInterval(ping)
+    clearTimeout(timer)
+    streams.delete(entry)
+    res.end()
+  }
+  streams.add(entry)
+  req.on('close', entry.close)
+  res.write('retry: 3000\n\n')
+  send('ready', { cursor: entry.cursor })
+  // пропущене, поки сайт був відключений
+  if (since) check()
+}
+
+/* ---------- відповіді ---------- */
+
+const PUBLIC_CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'Authorization, X-Api-Key, Content-Type',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Max-Age': '86400',
+}
+
+async function sendJson(req, res, status, body) {
+  const json = Buffer.from(JSON.stringify(body))
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Vary: 'Accept-Encoding', ...PUBLIC_CORS }
+  if (json.length > 1024 && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) {
+    const packed = await gzipAsync(json)
+    res.writeHead(status, { ...headers, 'Content-Encoding': 'gzip', 'Content-Length': packed.length })
+    return res.end(packed)
+  }
+  res.writeHead(status, { ...headers, 'Content-Length': json.length })
+  res.end(json)
+}
+
+/** /api/v1/* — публічне API для сайту. */
+export async function handleSiteApi(req, res, url) {
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, PUBLIC_CORS)
+    res.end()
+    return
+  }
+  try {
+    if (req.method !== 'GET') throw new ApiError(405, 'API лише читає дані: метод GET', { code: 'METHOD' })
+    const { key, network } = await authenticateKey(req)
+    const path = url.pathname.replace(/\/+$/, '')
+    const since = url.searchParams.get('since')
+    if (path === '/api/v1/catalog') return await sendJson(req, res, 200, await catalog(req, network))
+    if (path === '/api/v1/network') return await sendJson(req, res, 200, { network: networkOut(await contextOf(req, network)), cursor: await cursorOf(network) })
+    if (path === '/api/v1/groups') return await sendJson(req, res, 200, { groups: groupsOut(network) })
+    if (path === '/api/v1/products') return await sendJson(req, res, 200, await products(req, network, url))
+    if (path.startsWith('/api/v1/products/')) return await sendJson(req, res, 200, await oneProduct(req, network, decodeURIComponent(path.slice('/api/v1/products/'.length))))
+    if (path === '/api/v1/changes') {
+      if (!since) throw new ApiError(400, 'Потрібен параметр since — курсор з /catalog або попередніх /changes', { code: 'BAD_REQUEST' })
+      return await sendJson(req, res, 200, await changes(req, network, since))
+    }
+    if (path === '/api/v1/stream') return await stream(req, res, key, network, since)
+    throw new ApiError(404, 'Немає такої адреси API — див. документацію', { code: 'NOT_FOUND' })
+  } catch (err) {
+    const status = err instanceof ApiError ? err.status : 500
+    if (!(err instanceof ApiError)) console.error('site api', err)
+    if (res.headersSent) return void res.end()
+    await sendJson(req, res, status, { error: { code: err instanceof ApiError ? err.code : 'SERVER', message: err instanceof ApiError ? err.message : 'Помилка сервера' } })
+  }
+}

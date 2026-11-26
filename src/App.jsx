@@ -36,6 +36,7 @@ const PAGE_LOADERS = {
   JoinPage: () => import('@/pages/join-page'),
   ReceiptPublicPage: () => import('@/pages/receipt-public-page'),
   RegisterPage: () => import('@/pages/register-page'),
+  ApiDocsPage: () => import('@/pages/api-docs-page'),
 }
 const page = (name) => lazy(() => PAGE_LOADERS[name]().then((m) => ({ default: m[name] })))
 const ArchivePage = page('ArchivePage')
@@ -58,6 +59,7 @@ const StockDocPage = page('StockDocPage')
 const JoinPage = page('JoinPage')
 const ReceiptPublicPage = page('ReceiptPublicPage')
 const RegisterPage = page('RegisterPage')
+const ApiDocsPage = page('ApiDocsPage')
 
 /** Довантажити всі сторінки у фоні (після першого показу програми). */
 function preloadPages() {
@@ -164,6 +166,8 @@ export default function App() {
         <Route path="/join" element={<JoinPage />} />
         {/* електронний чек для покупця — без входу, за секретним посиланням (lib/ereceipt) */}
         <Route path="/r/:publicId" element={<ReceiptPublicPage />} />
+        {/* документація API для сайту — без входу, для програміста (server/shop-api.js) */}
+        <Route path="/api" element={<ApiDocsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>

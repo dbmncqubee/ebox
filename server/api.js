@@ -21,6 +21,7 @@ import * as terminals from './terminals.js'
 import * as workplace from './workplace.js'
 import { fetchPhoto, readRaw, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
 import * as shop from './shop.js'
+import * as siteApi from './shop-api.js'
 
 const MAX_BODY = 30 * 1024 * 1024 // старі фото товарів у записах (data-URL), поки пристрої не перевели їх у файли
 // комп’ютер каси — лише посередник між телефоном і терміналом: працює й тоді, коли на ньому профіль «лише перегляд»
@@ -113,6 +114,8 @@ export async function handleApi(req, res, url) {
     if (route === 'GET /api/health') return send(res, 200, { ok: true }), true
     // електронний чек для покупця — без входу, за секретним publicId (server/ereceipt.js)
     if (req.method === 'GET' && url.pathname.startsWith('/api/public/receipt/')) return send(res, 200, await publicReceiptById(decodeURIComponent(url.pathname.slice('/api/public/receipt/'.length)))), true
+    // API для сайту — за ключем мережі, без входу (server/shop-api.js)
+    if (url.pathname === '/api/v1' || url.pathname.startsWith('/api/v1/')) return await siteApi.handleSiteApi(req, res, url), true
     // фото товару за id (sha256) — без входу, щоб <img> працював (server/photos.js)
     if (req.method === 'GET' && url.pathname.startsWith('/api/photos/')) return await sendPhoto(res, url.pathname.slice('/api/photos/'.length), CORS), true
     // працівник за одноразовим посиланням (без входу): хто запрошує → задати пароль і увійти
@@ -167,6 +170,10 @@ export async function handleApi(req, res, url) {
       res.end(buf)
       return true
     }
+    // ключі «Сайт і API» (server/shop-api.js)
+    if (route === 'GET /api/site-keys') return send(res, 200, await siteApi.listKeys(who, url)), true
+    if (route === 'POST /api/site-keys') return send(res, 200, await siteApi.createKey(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'POST /api/site-keys/revoke') return send(res, 200, await siteApi.revokeKey(who, await readBody(req, SMALL_BODY))), true
     // журнал дій мережі (server/journal.js)
     if (route === 'GET /api/journal') return send(res, 200, await listJournal(who, url)), true
     if (route === 'GET /api/journal/unread') return send(res, 200, await unreadJournal(who, url)), true

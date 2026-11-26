@@ -1,0 +1,391 @@
+import { useCallback, useEffect, useId, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { AlertCircle, BookOpen, Check, Copy, Eye, EyeOff, KeyRound, Loader2, Plus, Store, Warehouse } from 'lucide-react'
+
+import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
+import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
+import { EmptyState } from '@/components/empty-state'
+import { ListBox, ListRow, SwitchRow } from '@/components/list-box'
+import { Segmented } from '@/components/segmented'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Hint } from '@/components/ui/tooltip'
+import { apiOf, apiPlacesOf, MAX_API_KEYS, STOCK_MODES } from '@/lib/api-core'
+import { apiBaseUrl, createApiKey, listApiKeys, revokeApiKey, saveApiSettings } from '@/lib/site-api'
+import { cn } from '@/lib/utils'
+
+/*
+ * Сторінка «Сайт і API» (ліва панель, «Продаж»; рішення власника 2026-11-26): інтернет-магазин бере товари мережі за ключем.
+ * Ключ — лише на всю мережу (окремому магазину мережі — ні). Усе зберігається одразу. Документація — #/api (без входу).
+ */
+
+const STOCK_OPTIONS = Object.entries(STOCK_MODES).map(([value, m]) => ({ value, label: m.label }))
+const PLACES_OPTIONS = [
+  { value: 'all', label: 'Усі точки' },
+  { value: 'chosen', label: 'Вибрані' },
+]
+const toText = (n) => String(n).replace('.', ',')
+const formatDateTime = (iso) => new Date(iso).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+const toNumber = (text) => Number(String(text).trim().replace(/\s/g, '').replace(',', '.'))
+
+function useSaver(network) {
+  const [error, setError] = useState('')
+  const save = useCallback(
+    async (patch) => {
+      setError('')
+      try {
+        await saveApiSettings(network.id, patch)
+      } catch (err) {
+        setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
+      }
+    },
+    [network.id]
+  )
+  return { save, error }
+}
+
+function SaveError({ error }) {
+  if (!error) return null
+  return (
+    <Alert variant="destructive">
+      <AlertCircle aria-hidden="true" />
+      <AlertDescription>{error}</AlertDescription>
+    </Alert>
+  )
+}
+
+/** «API працює» — вимикач. */
+export function ApiSwitch({ network }) {
+  const id = useId()
+  const api = apiOf(network)
+  const { save, error } = useSaver(network)
+  return (
+    <div className="flex flex-col gap-3">
+      <SaveError error={error} />
+      <ListBox>
+        <SwitchRow
+          id={`${id}-on`}
+          label="API працює"
+          description={api.enabled ? 'Сайт отримує товари за ключем. Вимкнете — ключі перестануть відповідати.' : 'Поки вимкнено, сайт за ключем нічого не отримає.'}
+          checked={api.enabled}
+          onChange={(enabled) => save({ enabled })}
+        />
+      </ListBox>
+    </div>
+  )
+}
+
+/** Що бачить сайт про залишок: точно чи «є / закінчується / немає», поріг, з яких точок, лише наявне. */
+export function ApiStock({ network }) {
+  const id = useId()
+  const api = apiOf(network)
+  const { save, error } = useSaver(network)
+  const places = apiPlacesOf(network)
+  const chosen = api.places === 'all' ? null : new Set(api.places)
+  const [low, setLow] = useState(toText(api.lowAt))
+  const [lowError, setLowError] = useState('')
+  useEffect(() => setLow(toText(api.lowAt)), [api.lowAt])
+  const saveLow = () => {
+    const n = toNumber(low)
+    if (!Number.isFinite(n) || n < 0 || n > 1e6) return setLowError('Введіть кількість, наприклад: 3')
+    setLowError('')
+    if (n !== api.lowAt) save({ lowAt: n })
+  }
+  const toggle = (placeId, on) => {
+    const next = new Set(chosen ?? places.map((p) => p.id))
+    if (on) next.add(placeId)
+    else next.delete(placeId)
+    // зняли останню — не даємо: хоча б одна точка
+    if (!next.size) return
+    save({ places: next.size === places.length ? 'all' : [...next] })
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <SaveError error={error} />
+      <ListBox>
+        <div className="flex flex-col gap-2 px-3 py-3">
+          <Segmented label="Що бачить сайт" showLabel options={STOCK_OPTIONS} value={api.stock} onChange={(stock) => save({ stock })} />
+          <p className="text-xs text-muted-foreground">{STOCK_MODES[api.stock].text}</p>
+        </div>
+        <div className="flex flex-col gap-2 px-3 py-3">
+          <Label htmlFor={`${id}-low`} className={cn(lowError && 'text-destructive')}>
+            «Закінчується» — коли залишилось
+          </Label>
+          <AddonField className="sm:w-56">
+            <AddonInput
+              id={`${id}-low`}
+              value={low}
+              inputMode="decimal"
+              autoComplete="off"
+              aria-invalid={lowError ? true : undefined}
+              aria-describedby={`${id}-low-text`}
+              onChange={(e) => setLow(e.target.value)}
+              onBlur={saveLow}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            />
+            <AddonText>або менше</AddonText>
+          </AddonField>
+          <p id={`${id}-low-text`} className={cn('text-xs', lowError ? 'text-destructive' : 'text-muted-foreground')}>
+            {lowError || 'Якщо в товару задано «Мінімальний залишок» — за ним.'}
+          </p>
+        </div>
+        {places.length > 1 && (
+          <div className="flex flex-col gap-2 px-3 py-3">
+            <Segmented
+              label="Рахувати залишок"
+              showLabel
+              options={PLACES_OPTIONS}
+              value={chosen ? 'chosen' : 'all'}
+              onChange={(mode) => save({ places: mode === 'all' ? 'all' : places.map((p) => p.id) })}
+            />
+            <p className="text-xs text-muted-foreground">
+              {chosen ? 'Лише з позначених точок.' : 'Сума всіх магазинів і складів; нові точки додаються самі.'} Залишок кожної точки сайт теж бачить.
+            </p>
+            {chosen && (
+              <ul className="flex flex-col gap-1" aria-label="Точки, з яких рахувати залишок">
+                {places.map((p) => {
+                  const Icon = p.kind === 'store' ? Store : Warehouse
+                  const boxId = `${id}-${p.id}`
+                  return (
+                    <li key={p.id}>
+                      <label htmlFor={boxId} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-gs-a100">
+                        <span className="relative flex size-4 shrink-0 items-center justify-center">
+                          <input
+                            id={boxId}
+                            type="checkbox"
+                            checked={chosen.has(p.id)}
+                            onChange={(e) => toggle(p.id, e.target.checked)}
+                            className="peer size-4 cursor-pointer appearance-none rounded-[6px] bg-input outline-none transition-shadow dark:bg-input/30 checked:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+                          />
+                          <Check className="pointer-events-none absolute hidden size-3 stroke-[3] text-primary-foreground peer-checked:block" aria-hidden="true" />
+                        </span>
+                        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        <span className="min-w-0 truncate">{p.name}</span>
+                      </label>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+        <SwitchRow
+          id={`${id}-instock`}
+          label="Лише те, що є в наявності"
+          description="Товари й варіанти, яких немає, сайт не отримає; з’являться — прийдуть самі."
+          checked={api.onlyInStock}
+          onChange={(onlyInStock) => save({ onlyInStock })}
+        />
+      </ListBox>
+    </div>
+  )
+}
+
+/** Ключі мережі: створити, показати, скопіювати, видалити. */
+export function ApiKeys({ network }) {
+  const [keys, setKeys] = useState(null)
+  const [error, setError] = useState('')
+  const [creating, setCreating] = useState(false)
+  const load = useCallback(async () => {
+    try {
+      setKeys((await listApiKeys(network.id)).keys)
+      setError('')
+    } catch (err) {
+      setError(err?.message || 'Не вдалося завантажити ключі')
+    }
+  }, [network.id])
+  useEffect(() => {
+    load()
+  }, [load])
+
+  return (
+    <div className="flex flex-col gap-3">
+      <SaveError error={error} />
+      {keys === null && !error ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Завантажуємо ключі…
+        </p>
+      ) : keys?.length ? (
+        <ListBox>
+          {keys.map((k) => (
+            <KeyRow key={k.id} network={network} item={k} onRevoked={load} />
+          ))}
+        </ListBox>
+      ) : (
+        keys && (
+          <EmptyState icon={KeyRound} title="Ключів ще немає">
+            <p className="text-sm text-muted-foreground">Створіть ключ і передайте його тому, хто робить сайт.</p>
+          </EmptyState>
+        )
+      )}
+      <Button type="button" variant="secondary" className="self-start" disabled={(keys?.length ?? 0) >= MAX_API_KEYS} onClick={() => setCreating(true)}>
+        <Plus aria-hidden="true" />
+        Створити ключ
+      </Button>
+      <CreateKeyDialog
+        network={network}
+        open={creating}
+        onOpenChange={setCreating}
+        onCreated={(item) => setKeys((list) => [...(list ?? []), item])}
+      />
+    </div>
+  )
+}
+
+const masked = (item) => item.hint
+
+function CopyButton({ text, label }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      // буфер недоступний — текст видно, його можна виділити
+    }
+  }
+  return (
+    <Hint label={copied ? 'Скопійовано' : label}>
+      <Button type="button" variant="secondary" size="icon" aria-label={label} onClick={copy}>
+        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+      </Button>
+    </Hint>
+  )
+}
+
+function KeyRow({ network, item, onRevoked }) {
+  const [shown, setShown] = useState(false)
+  const used = item.lastUsedAt ? `Востаннє: ${formatDateTime(item.lastUsedAt)}` : 'Ще не використовувався'
+  return (
+    <ListRow
+      title={item.name}
+      description={
+        <span className="flex flex-col gap-1">
+          <span className="font-mono text-xs break-all text-gs-1000">{shown && item.key ? item.key : masked(item)}</span>
+          <span>{used}</span>
+        </span>
+      }
+      end={
+        <span className="flex shrink-0 items-center gap-2">
+          {item.key && (
+            <>
+              <Hint label={shown ? 'Сховати' : 'Показати'}>
+                <Button type="button" variant="secondary" size="icon" aria-label={shown ? 'Сховати ключ' : 'Показати ключ'} onClick={() => setShown((v) => !v)}>
+                  {shown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                </Button>
+              </Hint>
+              <CopyButton text={item.key} label="Скопіювати ключ" />
+            </>
+          )}
+          <ConfirmDeleteButton
+            iconOnly
+            label={`Видалити ключ «${item.name}»`}
+            title={`Видалити ключ «${item.name}»?`}
+            description="Сайт з цим ключем одразу перестане отримувати товари. Відновити ключ не можна — лише створити новий."
+            errorMessage="Не вдалося. Спробуйте ще раз."
+            onDelete={async () => {
+              await revokeApiKey(network.id, item.id)
+              onRevoked()
+            }}
+          />
+        </span>
+      }
+    />
+  )
+}
+
+function CreateKeyDialog({ network, open, onOpenChange, onCreated }) {
+  const id = useId()
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [created, setCreated] = useState(null)
+  useEffect(() => {
+    if (open) {
+      setName('Сайт')
+      setError('')
+      setCreated(null)
+    }
+  }, [open])
+  const submit = async (event) => {
+    event.preventDefault()
+    if (!name.trim()) return setError('Вкажіть назву, наприклад: «Сайт»')
+    setBusy(true)
+    setError('')
+    try {
+      const { item } = await createApiKey(network.id, name.trim())
+      setCreated(item)
+      onCreated(item)
+    } catch (err) {
+      setError(err?.message || 'Не вдалося створити ключ')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{created ? 'Ключ створено' : 'Новий ключ'}</DialogTitle>
+        </DialogHeader>
+        {created ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-muted-foreground">Передайте його тому, хто робить сайт. Ключ можна подивитись і скопіювати тут, на сторінці «Сайт і API».</p>
+            <div className="flex items-center gap-2">
+              <Input readOnly value={created.key ?? ''} aria-label="Ключ API" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+              <CopyButton text={created.key ?? ''} label="Скопіювати ключ" />
+            </div>
+            <DialogFooter>
+              <Button type="button" onClick={() => onOpenChange(false)}>
+                Готово
+              </Button>
+            </DialogFooter>
+          </div>
+        ) : (
+          // кнопки — у підвалі вікна (поза формою): «Створити» — form={id}
+          <form id={`${id}-form`} onSubmit={submit} className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`${id}-name`} className={cn(error && 'text-destructive')}>
+                Назва — для чого ключ
+              </Label>
+              <Input id={`${id}-name`} value={name} maxLength={60} autoFocus aria-invalid={error ? true : undefined} onChange={(e) => setName(e.target.value)} />
+              {error && <p className="text-sm text-destructive">{error}</p>}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+                Скасувати
+              </Button>
+              <Button type="submit" form={`${id}-form`} disabled={busy}>
+                {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+                Створити
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Для програміста: адреса API, документація. */
+export function ApiForDeveloper() {
+  const base = apiBaseUrl()
+  return (
+    <div className="flex flex-col gap-3">
+      <ListBox>
+        <ListRow title="Адреса API" description={<span className="font-mono text-xs break-all text-gs-1000">{base}</span>} end={<CopyButton text={base} label="Скопіювати адресу" />} />
+      </ListBox>
+      <Button asChild variant="secondary" className="self-start">
+        <Link to="/api">
+          <BookOpen aria-hidden="true" />
+          Документація API
+        </Link>
+      </Button>
+    </div>
+  )
+}

@@ -372,6 +372,7 @@ const NETWORK_FIELDS = {
   print: ['labelTemplates', 'mainLabelTemplate', 'receiptLayout'],
   productGroups: ['productGroups', 'discountPolicy'],
   cash: ['prro', 'cashSettings', 'devices'], // devices — прив’язані комп’ютери магазинів (server/workplace.js)
+  api: ['api'], // «Сайт і API» (src/lib/api-core.js)
 }
 
 const byId = (list) => new Map((list ?? []).map((x) => [x.id, x]))

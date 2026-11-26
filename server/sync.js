@@ -484,8 +484,23 @@ let listening = null
 // ця копія сервера: свої зміни вона розсилає сама, а з LISTEN бере лише чужі (інших копій)
 const INSTANCE = randomUUID()
 
+// інші слухачі змін (потоки API для сайту, server/shop-api.js): fn(області)
+const scopeHooks = new Set()
+/** Підписатися на зміни областей (net:<мережа>…) — і цієї копії сервера, і інших (через LISTEN). */
+export function onScopesChanged(fn) {
+  scopeHooks.add(fn)
+  startListening().catch(() => {})
+}
+
 /** Сказати «є зміни» пристроям, яким видно хоч одну з областей. */
 async function notifyListeners(changed) {
+  for (const fn of scopeHooks) {
+    try {
+      fn(changed)
+    } catch (err) {
+      console.error('scope hook', err.message)
+    }
+  }
   // одна людина на кількох пристроях — області рахуємо один раз за сповіщення
   const fresh = new Map()
   for (const l of listeners) {

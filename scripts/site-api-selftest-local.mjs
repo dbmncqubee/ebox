@@ -1,0 +1,248 @@
+/**
+ * Перевірка «API для сайту» на ЦЬОМУ комп’ютері (PGlite у пам’яті, Railway не зачіпається): ключі, вимкнене API, каталог
+ * (звичайний товар, товар з варіантами, ціна в валюті → ₴, характеристики, фото, без закупівлі), залишки «точно» і «є / закінчується /
+ * немає», вибрані точки, «лише в наявності», зміни за курсором, resync, потік наживо, видалення, видалений ключ, права.
+ * Запуск: node scripts/site-api-selftest-local.mjs
+ */
+import http from 'node:http'
+import { PGlite } from '@electric-sql/pglite'
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
+
+const PORT = 55441
+const db = await PGlite.create()
+const server = new PGLiteSocketServer({ db, port: PORT, host: '127.0.0.1', maxConnections: 30 })
+await server.start()
+process.env.DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${PORT}/postgres`
+process.env.KEP_SECRET ||= 'selftest-secret'
+
+const { migrate, pool, nextSeq } = await import('../server/db.js')
+const auth = await import('../server/auth.js')
+const sync = await import('../server/sync.js')
+const siteApi = await import('../server/shop-api.js')
+await migrate()
+
+let failed = 0
+const check = (name, ok, extra) => {
+  if (!ok) failed++
+  console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}${!ok && extra !== undefined ? ` → ${JSON.stringify(extra).slice(0, 400)}` : ''}`)
+}
+
+// HTTP — як на сервері: /api/v1/* без входу
+const web = http.createServer((req, res) => siteApi.handleSiteApi(req, res, new URL(req.url, 'http://127.0.0.1')))
+await new Promise((r) => web.listen(0, '127.0.0.1', r))
+const BASE = `http://127.0.0.1:${web.address().port}/api/v1`
+let KEY = ''
+const get = async (path, key = KEY, init = {}) => {
+  const res = await fetch(BASE + path, { ...init, headers: { Authorization: `Bearer ${key}`, ...(init.headers ?? {}) } })
+  return { status: res.status, body: await res.json().catch(() => null) }
+}
+
+const t = Date.now()
+const owner = (await auth.register({ lastName: 'Власник', firstName: 'Олег', email: `api${t}@t.test`, password: 'Test12345!' })).user
+const member = (await auth.register({ lastName: 'Продавець', firstName: 'Іван', email: `apim${t}@t.test`, password: 'Test12345!' })).user
+const who = { user: owner }
+const nid = 'n' + t
+let op = 0
+const put = (collection, data) => sync.push(who, { ops: [{ opId: `o${op++}`, type: 'put', collection, id: data.id, data }] })
+const del = (collection, id) => sync.push(who, { ops: [{ opId: `o${op++}`, type: 'delete', collection, id }] })
+
+let net = {
+  id: nid,
+  ownerId: owner.id,
+  memberIds: [member.id],
+  memberPermissions: { [member.id]: { v: 2, network: {}, locations: { s1: { productsView: true } } } },
+  name: 'Форсаж',
+  stores: [
+    { id: 's1', name: 'Центр', address: 'вул. Соборна, 12' },
+    { id: 's2', name: 'Захід', address: '' },
+  ],
+  warehouses: [{ id: 'w1', name: 'Склад', address: '' }],
+  currencies: [{ code: 'USD', kind: 'fiat', rateMode: 'manual', manualRate: 40 }],
+  productGroups: [
+    { id: 'g1', name: 'Мопеди' },
+    { id: 'g2', name: 'Двигун', parentId: 'g1' },
+  ],
+}
+await put('networks', net)
+const ph = (c) => 'ph:' + c.repeat(64)
+const simple = { id: 'p1', networkId: nid, name: 'Головка циліндра 110cc', sku: 'TT-1', code: '4820000000011', unit: 'pcs', salePrice: 30, saleCurrency: 'USD', purchasePrice: 20, purchaseCurrency: 'USD', groupId: 'g2', photos: [ph('a'), ph('b')], mainPhoto: 1, specs: [{ name: 'Об’єм', value: '110 см³' }] }
+const variant = (id, options, extra = {}) => ({
+  id,
+  networkId: nid,
+  name: `Шолом (${options.map((o) => o.value).join(' ')})`,
+  sku: id.toUpperCase(),
+  code: '',
+  unit: 'pcs',
+  salePrice: 1800,
+  saleCurrency: 'UAH',
+  purchasePrice: 900,
+  groupId: 'g1',
+  photos: [ph('c')],
+  mainPhoto: 0,
+  specs: [{ name: 'Бренд', value: 'Virtue' }],
+  variant: { groupId: 'vg1', base: 'Шолом', options, attributes: [{ name: 'Розмір', values: ['S', 'M', 'L'] }], own: { sale: false, purchase: false, photos: false } },
+  ...extra,
+})
+await put('products', simple)
+await put('products', variant('v-m', [{ name: 'Розмір', value: 'M' }], { salePrice: 2100, variant: { groupId: 'vg1', base: 'Шолом', options: [{ name: 'Розмір', value: 'M' }], attributes: [{ name: 'Розмір', values: ['S', 'M', 'L'] }], own: { sale: true, purchase: false, photos: false } } }))
+await put('products', variant('v-s', [{ name: 'Розмір', value: 'S' }]))
+await put('products', { id: 'p3', networkId: nid, name: 'Свічка запалювання', sku: 'SP-1', unit: 'pcs', salePrice: 120, saleCurrency: 'UAH', photos: [], specs: [] })
+
+// ключі: власник створює; учасник без правила «Сайт і API» — ні
+const created = await siteApi.createKey(who, { networkId: nid, name: 'Сайт' })
+KEY = created.key
+check('ключ створено (ebx_…, видно повністю)', KEY.startsWith('ebx_') && created.item.key === KEY && created.item.hint.endsWith(KEY.slice(-4)))
+const listed = await siteApi.listKeys(who, new URL(`http://x/?networkId=${nid}`))
+check('ключ у списку, його можна подивитись ще раз', listed.keys.length === 1 && listed.keys[0].key === KEY)
+const denied = await siteApi.createKey({ user: member }, { networkId: nid, name: 'x' }).then(() => null, (e) => e.status)
+check('учасник без правила — 403', denied === 403)
+
+// без ключа / хибний / API вимкнено
+check('без ключа — 401', (await get('/catalog', '')).status === 401)
+check('хибний ключ — 401', (await get('/catalog', 'ebx_wrong')).status === 401)
+const off = await get('/catalog')
+check('API вимкнено — 403 API_DISABLED', off.status === 403 && off.body?.error?.code === 'API_DISABLED', off)
+
+net = { ...net, api: { enabled: true, stock: 'exact', lowAt: 2 } }
+await put('networks', net)
+
+// залишки: p1 — 5 у Центрі, 1 на складі; v-s — 1 у Центрі; v-m — 0; p3 — немає
+const setStock = async (productId, locationId, qty) => {
+  const seq = await nextSeq(pool)
+  await pool.query(
+    'INSERT INTO stock (product_id, location_id, network_id, qty, seq) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (product_id, location_id) DO UPDATE SET qty = EXCLUDED.qty, seq = EXCLUDED.seq',
+    [productId, locationId, nid, qty, seq]
+  )
+}
+await setStock('p1', 's1', 5)
+await setStock('p1', 'w1', 1)
+await setStock('v-s', 's1', 1)
+
+const cat = await get('/catalog')
+check('каталог 200', cat.status === 200, cat)
+const cards = new Map((cat.body?.products ?? []).map((p) => [p.id, p]))
+check('3 картки: звичайні p1, p3 і товар з варіантами vg1', cards.size === 3 && cards.has('p1') && cards.has('p3') && cards.has('vg1'), [...cards.keys()])
+const p1 = cards.get('p1')
+check('ціна в USD → ₴ за курсом мережі, original — як у картці', p1?.price?.amount === 1200 && p1.price.currency === 'UAH' && p1.price.original?.amount === 30 && p1.price.original.currency === 'USD', p1?.price)
+check('без ціни закупівлі', !JSON.stringify(cat.body).includes('purchase') && !JSON.stringify(cat.body).includes('"cost"'))
+check('штрихкод, артикул, одиниця', p1.barcode === '4820000000011' && p1.sku === 'TT-1' && p1.unit.name === 'шт')
+check('група зі шляхом', p1.group?.path === 'Мопеди / Двигун', p1.group)
+check('характеристики', p1.specs?.[0]?.name === 'Об’єм' && p1.specs[0].value === '110 см³')
+check('фото: головне першим, постійна адреса', p1.photos?.[0]?.endsWith('/api/photos/' + 'b'.repeat(64)) && p1.photos.length === 2, p1.photos)
+check('точна кількість: 6, є в наявності', p1.stock.quantity === 6 && p1.stock.status === 'in_stock', p1.stock)
+check('по точках: Центр 5, Захід 0, Склад 1 (закінчується)', p1.stock.places.map((x) => `${x.id}:${x.quantity}:${x.status}`).join(',') === 's1:5:in_stock,s2:0:out_of_stock,w1:1:low_stock', p1.stock.places)
+const vg = cards.get('vg1')
+check('варіанти: S, потім M (порядок характеристики)', vg?.variants?.map((v) => v.id).join(',') === 'v-s,v-m', vg?.variants?.map((v) => v.id))
+check('ціна товару з варіантами: від 1800 до 2100', vg.price?.from === 1800 && vg.price.to === 2100, vg.price)
+check('назва без характеристик, options', vg.name === 'Шолом' && vg.options?.[0]?.values?.join('') === 'SML')
+check('варіант: залишок і стан', vg.variants[0].stock.quantity === 1 && vg.variants[0].stock.status === 'low_stock' && vg.variants[1].stock.status === 'out_of_stock', vg.variants.map((v) => v.stock))
+check('немає залишку — out_of_stock', cards.get('p3').stock.status === 'out_of_stock' && cards.get('p3').stock.quantity === 0)
+check('мережа: точки й налаштування', cat.body.network?.places?.length === 3 && cat.body.network.settings.stock === 'exact')
+check('групи деревом', cat.body.groups?.map((g) => g.path).join('|') === 'Мопеди|Мопеди / Двигун', cat.body.groups)
+let cursor = cat.body.cursor
+check('курсор', /^\d+\.[0-9a-z]+$/.test(cursor), cursor)
+
+// одна картка за id варіанту, група
+const one = await get('/products/v-m')
+check('/products/<id варіанту> → уся картка', one.status === 200 && one.body.product?.id === 'vg1')
+const byGroup = await get('/products?group=g1')
+check('?group= з підгрупами', byGroup.body?.products?.map((p) => p.id).sort().join(',') === 'p1,vg1', byGroup.body?.products?.map((p) => p.id))
+check('невідома адреса — 404', (await get('/nope')).status === 404)
+check('POST — 405', (await get('/catalog', KEY, { method: 'POST' })).status === 405)
+check('/changes без since — 400', (await get('/changes')).status === 400)
+
+// зміни: продали p1 у Центрі (залишок) і перейменували p3
+await setStock('p1', 's1', 4)
+await put('products', { id: 'p3', networkId: nid, name: 'Свічка запалювання NGK', sku: 'SP-1', unit: 'pcs', salePrice: 120, saleCurrency: 'UAH', photos: [], specs: [] })
+let ch = await get(`/changes?since=${encodeURIComponent(cursor)}`)
+const changed = new Map((ch.body?.products ?? []).map((p) => [p.id, p]))
+check('зміни: лише p1 (залишок 5) і p3 (назва)', changed.size === 2 && changed.get('p1')?.stock.quantity === 5 && changed.get('p3')?.name === 'Свічка запалювання NGK', ch.body)
+cursor = ch.body.cursor
+ch = await get(`/changes?since=${encodeURIComponent(cursor)}`)
+check('нічого нового — порожньо', ch.body?.products?.length === 0 && ch.body.removed.length === 0, ch.body)
+
+// режим «є / закінчується / немає» — змінились налаштування: resync, у каталозі без кількості
+net = { ...net, api: { ...net.api, stock: 'status' } }
+await put('networks', net)
+ch = await get(`/changes?since=${encodeURIComponent(cursor)}`)
+check('змінили налаштування — resync', ch.body?.resync === true, ch.body)
+const status = await get('/catalog')
+const sp1 = status.body.products.find((p) => p.id === 'p1')
+check('«є / немає»: стан без кількості ніде', sp1.stock.status === 'in_stock' && !JSON.stringify(status.body.products).includes('"quantity"'), sp1.stock)
+cursor = status.body.cursor
+
+// зміна мережі, що сайту не важлива (напр. каси) — без resync
+net = { ...net, cashSettings: { autoClose: true } }
+await put('networks', net)
+ch = await get(`/changes?since=${encodeURIComponent(cursor)}`)
+check('інша зміна мережі — без resync', !ch.body?.resync && ch.body?.products?.length === 0, ch.body)
+
+// вибрані точки й «лише в наявності»
+net = { ...net, api: { ...net.api, stock: 'exact', places: ['s2'], onlyInStock: true } }
+await put('networks', net)
+const only = await get('/catalog')
+check('лише Захід + лише наявне — карток немає', only.body.products.length === 0 && only.body.network.places.map((p) => p.id).join() === 's2', only.body)
+net = { ...net, api: { ...net.api, places: 'all', onlyInStock: true } }
+await put('networks', net)
+const inStock = await get('/catalog')
+check('лише в наявності: p1 і vg1 (лише варіант S)', inStock.body.products.map((p) => p.id).sort().join(',') === 'p1,vg1' && inStock.body.products.find((p) => p.id === 'vg1').variants.length === 1, inStock.body.products.map((p) => p.id))
+cursor = inStock.body.cursor
+await setStock('v-s', 's1', 0)
+ch = await get(`/changes?since=${encodeURIComponent(cursor)}`)
+check('закінчився — картка в removed', ch.body?.removed?.includes('vg1') && !ch.body.removed.includes('v-s'), ch.body)
+cursor = ch.body.cursor
+
+// потік: перейменували товар — подія changes за долю секунди
+const ac = new AbortController()
+const events = []
+const streamDone = (async () => {
+  const res = await fetch(`${BASE}/stream?since=${encodeURIComponent(cursor)}`, { headers: { Authorization: `Bearer ${KEY}` }, signal: ac.signal })
+  const decoder = new TextDecoder()
+  let buffer = ''
+  try {
+    for await (const chunk of res.body) {
+      buffer += decoder.decode(chunk, { stream: true })
+      let end
+      while ((end = buffer.indexOf('\n\n')) >= 0) {
+        const block = buffer.slice(0, end)
+        buffer = buffer.slice(end + 2)
+        const event = /^event: (.+)$/m.exec(block)?.[1]
+        const data = /^data: (.+)$/m.exec(block)?.[1]
+        if (event) events.push({ event, data: data ? JSON.parse(data) : null, at: Date.now() })
+      }
+    }
+  } catch {
+    // закрили
+  }
+})()
+const waitFor = async (fn, ms = 3000) => {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    const hit = fn()
+    if (hit) return hit
+    await new Promise((r) => setTimeout(r, 25))
+  }
+  return null
+}
+check('потік: ready', Boolean(await waitFor(() => events.find((e) => e.event === 'ready'))))
+const before = Date.now()
+await put('products', { ...simple, name: 'Головка циліндра 110cc TATA' })
+const live = await waitFor(() => events.find((e) => e.event === 'changes' && e.data?.products?.some((p) => p.name === 'Головка циліндра 110cc TATA')))
+check('потік: зміна прийшла наживо', Boolean(live), events)
+if (live) check(`потік: швидко (${live.at - before} мс)`, live.at - before < 1500)
+await del('products', 'p1')
+const gone = await waitFor(() => events.find((e) => e.event === 'changes' && e.data?.removed?.includes('p1')))
+check('потік: видалений товар — у removed', Boolean(gone), events.slice(-2))
+
+// видалили ключ — потік закрито, запити 401
+await siteApi.revokeKey(who, { networkId: nid, id: created.item.id })
+await Promise.race([streamDone, new Promise((r) => setTimeout(r, 2000))])
+check('видалений ключ — 401', (await get('/catalog')).status === 401)
+ac.abort()
+
+web.close()
+await pool.end()
+await server.stop()
+await db.close()
+console.log(failed ? `\n${failed} перевірок НЕ пройдено` : '\nУсі перевірки API для сайту пройдено')
+process.exit(failed ? 1 : 0)

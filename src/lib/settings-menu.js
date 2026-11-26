@@ -5,7 +5,7 @@
  * назва мережі й видалення — там же; рішення власника 2026-11-26). Назву точки змінюють «✎» у заголовку її сторінки, видаляють —
  * червоним блоком унизу (components/networks/network-actions). Показуємо лише те, на що в людини є правила; words — як ще це називають.
  */
-import { Archive, BadgePercent, Calculator, Clock, Coins, Contact, History, ReceiptText, Store } from 'lucide-react'
+import { Archive, BadgePercent, Calculator, Clock, Coins, Contact, Globe, History, ReceiptText, Store } from 'lucide-react'
 
 import { canSeeJournal } from '@/lib/journal'
 import { canSeePeople, canSeePoints, landingOf, menuOf } from '@/lib/menu'
@@ -65,6 +65,8 @@ export function settingsMenuOf(network) {
         isStore && (has('productGroups') || has('bonuses')) && { key: 'discounts', to: at('discounts'), label: 'Знижки й бонуси', short: 'Знижки', hint: 'Скільки можна знизити, бонусна програма', words: 'знижка відсоток акція бонус кешбек покупець закупівля', icon: BadgePercent },
         has('currencies') && { key: 'currencies', to: at('currencies'), label: isStore ? 'Валюти й заокруглення' : 'Валюти', short: 'Валюти', hint: isStore ? 'Курси, заокруглення готівки й цін' : 'Курси', words: 'долар євро злотий крипта біткоїн курс нбу копійки округлити округлення', icon: Coins },
         has('print') && { key: 'print', to: at('print'), label: 'Вигляд чеків і етикеток', short: 'Друк', hint: 'Як виглядають чеки, етикетки й цінники', words: 'друк шаблон цінник логотип стрічка штрихкод чек етикетка', icon: ReceiptText },
+        // інтернет-магазин бере товари за ключем мережі (lib/api-core)
+        has('api') && { key: 'api', to: at('api'), label: 'Сайт і API', short: 'Сайт', hint: 'Товари мережі для вашого інтернет-магазину', words: 'сайт інтернет магазин api апі ключ токен інтеграція програміст розробник синхронізація', icon: Globe },
       ]),
     },
     {

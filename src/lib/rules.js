@@ -139,6 +139,7 @@ export const NETWORK_RULES = [
   { key: 'networkStock', label: 'Таблиця «Уся мережа»: залишки всіх точок' },
   { key: 'journal', label: 'Бачити журнал дій' },
   { key: 'shop', label: 'Інтернет-магазин: ключі API й що бачить сайт' },
+  { key: 'api', label: 'Сайт і API: налаштування й ключі' },
 ]
 
 /**
@@ -161,6 +162,7 @@ export const NETWORK_SECTIONS = [
   { key: 'people', group: 'Керування', label: 'Працівники', rules: ['members'], start: ['members'] },
   { key: 'journal', group: 'Керування', label: 'Журнал', rules: ['journal'], start: ['journal'] },
   { key: 'settings', group: 'Керування', label: 'Налаштування мережі', rules: ['cash', 'currencies', 'bonuses', 'print', 'productGroups'], start: ['currencies', 'bonuses', 'print', 'productGroups'] },
+  { key: 'api', group: 'Керування', label: 'Сайт і API', rules: ['api'], start: ['api'] },
 ]
 /** Коротко про правило — для підпису розділу. */
 export const RULE_SHORT = {
@@ -171,7 +173,7 @@ export const RULE_SHORT = {
   stockView: 'перегляд', receipt: 'прихід', writeoff: 'списання', inventory: 'інвентаризація', stockPost: 'проводити', transferSend: 'відправляти', transferReceive: 'приймати', transferRequest: 'просити товар',
   editLocation: 'назва й адреса', deleteLocation: 'видаляти',
   networkStock: 'таблиця «Уся мережа» в «Товарах»', suppliers: 'картки, борги й оплати', finance: 'витрати й прибуток', createStores: 'магазини', createWarehouses: 'склади',
-  members: 'давати свої правила іншим', journal: 'хто що зробив', cash: 'каси', currencies: 'валюти', bonuses: 'бонуси', print: 'друк', productGroups: 'групи й знижки',
+  members: 'давати свої правила іншим', journal: 'хто що зробив', cash: 'каси', currencies: 'валюти', bonuses: 'бонуси', print: 'друк', productGroups: 'групи й знижки', api: 'ключі й налаштування',
 }
 const RULE_BY_KEY = new Map([...LOCATION_RULE_GROUPS.flatMap((g) => g.rules), ...NETWORK_RULES].map((r) => [r.key, r]))
 /** Правила розділу: [{ key, label, … }]. */

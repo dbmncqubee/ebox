@@ -230,6 +230,21 @@ CREATE TABLE IF NOT EXISTS shop_keys (
 );
 CREATE INDEX IF NOT EXISTS shop_keys_network ON shop_keys(network_id);
 ALTER TABLE shop_keys ADD COLUMN IF NOT EXISTS key_enc text;
+-- ключі «Сайт і API» (server/shop-api.js): sha256 для перевірки, key_enc — зашифрований (показати власнику ще раз)
+CREATE TABLE IF NOT EXISTS api_keys (
+  id           text PRIMARY KEY,
+  network_id   text NOT NULL,
+  name         text NOT NULL,
+  key_hash     text NOT NULL UNIQUE,
+  key_enc      text,
+  hint         text NOT NULL,
+  created_by   text,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  last_used_at timestamptz,
+  revoked_at   timestamptz
+);
+CREATE INDEX IF NOT EXISTS api_keys_network ON api_keys(network_id);
+
 `
 
 export async function migrate() {
