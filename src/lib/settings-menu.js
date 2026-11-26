@@ -1,17 +1,17 @@
 /**
  * Керування мережею — у лівій панелі одразу, без окремих «Налаштувань» (рішення власника 2026-11-26: «щоб налаштувань не було,
  * усе одразу в лівій панелі, просто відсортуй»). Групи під щоденною роботою (lib/menu): «Мережа» (точки й люди) → «Продаж»
- * (каси, знижки, валюти, вигляд чеків) → «Історія». У «Мережі» — сама мережа (її сторінка: назва, точки, видалення) і під нею
- * кожен магазин і склад (рішення власника 2026-11-26, варіант «В»): назву змінюють «✎» у заголовку сторінки, видаляють — червоним
- * блоком унизу (components/networks/network-actions). Показуємо лише те, на що в людини є правила; words — як ще це називають (пошук).
+ * (каси, знижки, валюти, вигляд чеків) → «Історія». У «Мережі» — «Магазини й склади» (навіть коли магазин один: усі точки таблицею,
+ * назва мережі й видалення — там же; рішення власника 2026-11-26). Назву точки змінюють «✎» у заголовку її сторінки, видаляють —
+ * червоним блоком унизу (components/networks/network-actions). Показуємо лише те, на що в людини є правила; words — як ще це називають.
  */
-import { Archive, BadgePercent, Building2, Calculator, Clock, Coins, Contact, History, ReceiptText, Store, Warehouse } from 'lucide-react'
+import { Archive, BadgePercent, Calculator, Clock, Coins, Contact, History, ReceiptText, Store } from 'lucide-react'
 
 import { canSeeJournal } from '@/lib/journal'
 import { canSeePeople, canSeePoints, landingOf, menuOf } from '@/lib/menu'
 import { can, canNetwork, soloOf } from '@/lib/networks'
 import { storeCashState } from '@/lib/prro'
-import { archivePath, journalPath, peoplePath, pointSettingsPath, pointsPath, settingsPath } from '@/lib/routes'
+import { archivePath, journalPath, peoplePath, pointsPath, settingsPath } from '@/lib/routes'
 
 const own = (list) => list.filter(Boolean)
 
@@ -37,33 +37,22 @@ export function settingsMenuOf(network) {
   // магазини без каси (закон: мінімум одна каса на магазин)
   const noCash = has('cash') ? network.stores.filter((s) => storeCashState(network, s.id) === 'none').length : 0
   const page = canSeeNetworkPage(network)
-  const points = page && !solo ? ['stores', 'warehouses'].flatMap((kind) => network[kind].map((item) => ({ kind, item }))) : []
   return [
     {
       key: 'team',
       title: 'Мережа',
       items: own([
+        // завжди «Магазини й склади», навіть коли магазин один (рішення власника 2026-11-26): усі точки — таблицею на сторінці
         page && {
           key: 'points',
           to: pointsPath(id),
-          label: network.name,
-          short: solo ? (solo.kind === 'stores' ? 'Магазин' : 'Склад') : 'Мережа',
-          hint: solo ? 'Назва, адреса, видалення' : 'Магазини й склади, назва, видалення',
-          words: 'мережа назва перейменувати видалити точки точка адреса додати магазин склад один кілька',
-          icon: !solo ? Building2 : solo.kind === 'stores' ? Store : Warehouse,
-          match: (p) => p === pointsPath(id),
+          label: 'Магазини й склади',
+          short: 'Точки',
+          hint: 'Усі магазини й склади, назва мережі, видалення',
+          words: 'мережа назва перейменувати видалити точки точка адреса додати магазин склад',
+          icon: Store,
+          match: (p) => p === pointsPath(id) || p.startsWith(`${at()}/stores/`) || p.startsWith(`${at()}/warehouses/`),
         },
-        ...points.map(({ kind, item }) => ({
-          key: `${kind}:${item.id}`,
-          to: pointSettingsPath(id, kind, item.id),
-          label: item.name,
-          short: item.name,
-          hint: item.address || (kind === 'stores' ? 'Магазин' : 'Склад'),
-          words: `${kind === 'stores' ? 'магазин' : 'склад'} ${item.address ?? ''} точка перейменувати видалити закрити архів каси комп’ютер`,
-          icon: kind === 'stores' ? Store : Warehouse,
-          sub: true,
-          match: (p) => p === pointSettingsPath(id, kind, item.id) || p.startsWith(`${pointSettingsPath(id, kind, item.id)}/`),
-        })),
         canSeePeople(network) && { key: 'people', to: peoplePath(id), label: 'Працівники', short: 'Люди', hint: 'Хто працює, що бачить і може', words: 'люди команда продавець касир довірений додати запросити звільнити доступ права правила', icon: Contact },
         owner && { key: 'hours', to: at('hours'), label: 'Робочий час', short: 'Графік', hint: 'Спільний графік працівників', words: 'графік години зміна вихідні розклад', icon: Clock },
       ]),

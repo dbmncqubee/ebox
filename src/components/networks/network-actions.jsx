@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Hint } from '@/components/ui/tooltip'
 import { networkNameSchema } from '@/lib/network-schema'
-import { archiveLocation, can, deleteLocation, deleteNetwork, renameNetwork, soloOf, updateLocation } from '@/lib/networks'
+import { archiveLocation, can, deleteLocation, deleteNetwork, renameNetwork, updateLocation } from '@/lib/networks'
 import { plural, STORE_FORMS, WAREHOUSE_FORMS } from '@/lib/plural'
 import { networksPath, pointsPath } from '@/lib/routes'
 import { cn } from '@/lib/utils'
@@ -29,24 +29,16 @@ function pointValues(kind, values) {
   return parsed.data
 }
 
-/** Що змінюють у заголовку сторінки мережі: назва; окремий магазин чи склад — ще його назва й адреса. */
+/** Назва мережі (власник): так бізнес називається в меню. Назва й адреса магазину — на його сторінці. */
 export function networkEdit(network) {
   if (!network.access?.isOwner) return null
-  const solo = soloOf(network)
-  const what = solo?.kind === 'warehouses' ? 'складу' : 'магазину'
   return {
-    label: 'Змінити назву',
-    fields: [
-      { key: 'name', label: solo ? 'Назва в меню' : 'Назва мережі', value: network.name, max: 100 },
-      solo && { key: 'point', label: `Назва ${what} в чеках і документах`, value: solo.item.name, max: 100 },
-      solo && { key: 'address', label: 'Адреса', value: solo.item.address ?? '', max: 200, autoComplete: 'street-address', optional: true },
-    ].filter(Boolean),
+    label: 'Змінити назву мережі',
+    fields: [{ key: 'name', label: 'Назва мережі', value: network.name, max: 100 }],
     onSave: async (values) => {
       const parsed = networkNameSchema.safeParse({ name: values.name })
       if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? 'Перевірте назву')
-      const point = solo ? pointValues(solo.kind, { name: values.point, address: values.address }) : null
       if (parsed.data.name !== network.name) await renameNetwork(network.id, parsed.data.name)
-      if (point && (point.name !== solo.item.name || point.address !== (solo.item.address ?? ''))) await updateLocation(network.id, solo.kind, solo.item.id, point)
     },
   }
 }
@@ -143,23 +135,19 @@ function DangerZone({ title, text, children }) {
 
 const KEEP = 'В архів — можна повернути з усіма чеками й залишками. Назавжди — не можна.'
 
-/** «Видалити мережу» (власник); окремий магазин чи склад — «Закрити або видалити»: можна й в архів. */
+/** «Видалити мережу» (власник) — уся мережа разом із точками; закрити один магазин чи склад (в архів) — на його сторінці. */
 export function DeleteNetwork({ network }) {
   const navigate = useNavigate()
-  const solo = soloOf(network)
   const parts = [network.stores.length > 0 && plural(network.stores.length, STORE_FORMS), network.warehouses.length > 0 && plural(network.warehouses.length, WAREHOUSE_FORMS), (network.memberIds?.length ?? 0) > 0 && 'працівників'].filter(Boolean)
-  const what = solo?.kind === 'warehouses' ? 'склад' : 'магазин'
   return (
-    <DangerZone title={solo ? `Закрити або видалити ${what}` : 'Видалити мережу'} text={solo ? KEEP : 'Зникнуть усі магазини, склади, товари й залишки. Повернути не можна.'}>
+    <DangerZone title="Видалити мережу" text="Зникнуть усі магазини, склади, товари й залишки. Повернути не можна. Закрити один магазин чи склад — на його сторінці.">
       <ConfirmDeleteButton
-        label={solo ? `Видалити ${what}…` : 'Видалити мережу…'}
+        label="Видалити мережу…"
         title={`Видалити «${network.name}»?`}
         description={`${parts.length ? `Разом із мережею буде видалено ${parts.join(', ')}, товари й залишки. ` : ''}Цю дію не можна скасувати.`}
         confirmText={network.name}
         errorMessage="Не вдалося видалити. Спробуйте ще раз."
         onDelete={() => deleteNetwork(network.id)}
-        onArchive={solo ? () => archiveLocation(network.id, solo.kind, solo.item.id) : undefined}
-        archiveHint={solo ? configOf(solo.kind).archiveHint : undefined}
         onDeleted={() => navigate(networksPath(), { replace: true })}
       />
     </DangerZone>

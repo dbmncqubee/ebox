@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { Building2, ChevronRight, MapPin, Plus, Store, Warehouse } from 'lucide-react'
+import { ChevronRight, MapPin, Pencil, Plus, Store, Warehouse } from 'lucide-react'
 
 import { EmptyTableRow } from '@/components/empty-state'
-import { DeleteNetwork, networkEdit } from '@/components/networks/network-actions'
+import { DeleteNetwork, networkEdit, TitleForm } from '@/components/networks/network-actions'
 import { useWorkers } from '@/components/networks/point-work'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { SettingsHeader } from '@/components/networks/settings-header'
 import { NotFound } from '@/components/not-found'
-import { Segmented } from '@/components/segmented'
 import { SearchField } from '@/components/store/store-header'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { Badge } from '@/components/ui/badge'
@@ -17,7 +16,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useCreatePlace } from '@/hooks/use-create-place'
 import { useNetwork } from '@/hooks/use-networks'
-import { canCreateIn, locationTotal, setNetworkMode, soloOf } from '@/lib/networks'
+import { canCreateIn } from '@/lib/networks'
 import { plural, STORE_FORMS, WAREHOUSE_FORMS } from '@/lib/plural'
 import { networkPath, pointSettingsPath } from '@/lib/routes'
 import { canSeeNetworkPage } from '@/lib/settings-menu'
@@ -26,9 +25,9 @@ import { registrarsOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
 
 /**
- * Сторінка мережі (ліва панель, група «Мережа», перший пункт — назва мережі; рішення власника 2026-11-26, варіант «В»): назва й «✎» →
- * «Магазини й склади» (таблиця: адреса, каси, хто сьогодні працює; натиснули — сторінка точки) → «Скільки у вас точок» (поки точка одна)
- * → червоний блок «Видалення». Окремий магазин чи склад — та сама сторінка: «✎» міняє ще його назву й адресу.
+ * «Магазини й склади» (ліва панель, група «Мережа»; рішення власника 2026-11-26): ЗАВЖДИ таблиця всіх точок, навіть коли магазин один,
+ * без вибору «Один магазин / Кілька точок» → «Назва мережі» (власник, «Змінити» — поле тут же) → червоний блок «Видалення».
+ * Рядок таблиці — сторінка точки: її назва, адреса й видалення.
  */
 export function PointsPage() {
   const { networkId } = useParams()
@@ -41,18 +40,16 @@ export function PointsPage() {
   if (!network) return <NotFound title="Мережу не знайдено" />
   if (!canSeeNetworkPage(network)) return <Navigate to={networkPath(network.id)} replace />
 
-  const solo = soloOf(network)
   const owner = Boolean(network.access?.isOwner)
   const counts = [network.stores.length > 0 && plural(network.stores.length, STORE_FORMS), network.warehouses.length > 0 && plural(network.warehouses.length, WAREHOUSE_FORMS)].filter(Boolean).join(', ')
-  const text = solo ? [solo.kind === 'stores' ? 'Магазин' : 'Склад', solo.item.address || 'адресу не вказано'].join(' · ') : `Мережа · ${counts || 'ще без магазинів і складів'}`
   return (
     <div className={PAGE}>
-      <SettingsHeader key={`head:${network.id}`} title={network.name} text={text} edit={networkEdit(network)} />
+      <SettingsHeader title="Магазини й склади" text={`Мережа «${network.name}» · ${counts || 'ще без магазинів і складів'}. Натисніть рядок, щоб побачити все про точку.`} />
       <Blocks
         key={network.id}
         blocks={[
-          !solo && { title: 'Магазини й склади', content: <PointsTable network={network} /> },
-          owner && locationTotal(network) === 1 && { title: 'Скільки у вас точок', content: <PointsMode network={network} /> },
+          { title: 'Точки', untitled: true, content: <PointsTable network={network} /> },
+          owner && { title: 'Назва мережі', text: 'Так ваш бізнес називається в меню — для вас і працівників.', content: <NetworkName key={network.id} network={network} /> },
           owner && { title: 'Видалення', danger: true, content: <DeleteNetwork network={network} /> },
         ]}
       />
@@ -165,43 +162,18 @@ function PointsTable({ network }) {
   )
 }
 
-/** Точка одна: «Один магазин» (меню одразу про нього, вибирати нічого) чи «Кілька точок» (можна додати ще). */
-function PointsMode({ network }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const solo = soloOf(network)
-  const only = network.stores.length ? 'stores' : 'warehouses'
-  const one = only === 'stores' ? 'Один магазин' : 'Один склад'
-  const change = async (value) => {
-    setBusy(true)
-    setError('')
-    try {
-      await setNetworkMode(network.id, value === 'many')
-    } catch (err) {
-      setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
-    } finally {
-      setBusy(false)
-    }
-  }
+/** Назва мережі рядком і «Змінити»: поле з «Зберегти» / «Скасувати» з’являється тут же. */
+function NetworkName({ network }) {
+  const [editing, setEditing] = useState(false)
+  const edit = networkEdit(network)
+  if (editing) return <TitleForm edit={edit} onDone={() => setEditing(false)} />
   return (
-    <div className="flex flex-col gap-2">
-      <Segmented
-        label="Скільки у вас точок"
-        disabled={busy}
-        className="max-w-md"
-        options={[
-          { value: 'one', label: one, icon: only === 'stores' ? Store : Warehouse },
-          { value: 'many', label: 'Кілька точок', icon: Building2 },
-        ]}
-        value={solo ? 'one' : 'many'}
-        onChange={change}
-      />
-      <p className="text-xs text-muted-foreground">{solo ? 'Меню одразу про цю точку, вибирати нічого не треба. «Кілька точок» — щоб додати ще магазин чи склад.' : `«${one}» — меню буде одразу про цю точку, без вибору.`}</p>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+    <div className="flex flex-wrap items-center gap-3">
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">{network.name}</span>
+      <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
+        <Pencil aria-hidden="true" />
+        Змінити
+      </Button>
     </div>
   )
 }

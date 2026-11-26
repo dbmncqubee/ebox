@@ -7,15 +7,15 @@ import { cn } from '@/lib/utils'
 export const PAGE = 'flex w-full flex-col gap-6 [--text-sm:1rem] [--text-xs:0.875rem]'
 
 /**
- * Блоки сторінки через лінію 24px: [{ title, text?, content, danger? }] (false — пропустити). Один блок — без назви (вона вже вгорі
- * сторінки); danger — «Видалення»: назва червона, завжди останнім.
+ * Блоки сторінки через лінію 24px: [{ title, text?, content, danger?, untitled? }] (false — пропустити). Один блок чи untitled — без назви
+ * (вона вже вгорі сторінки); danger — «Видалення»: назва червона, завжди останнім.
  */
 export function Blocks({ blocks }) {
   const list = blocks.filter(Boolean)
   return (
     <div className="flex flex-col gap-6 [&>*+*]:border-t [&>*+*]:border-gs-a400 [&>*+*]:pt-6">
       {list.map((b) => (
-        <Block key={b.title} title={b.title} text={b.text} danger={b.danger} single={list.length === 1 && !b.danger}>
+        <Block key={b.title} title={b.title} text={b.text} danger={b.danger} single={b.untitled || (list.length === 1 && !b.danger)}>
           {b.content}
         </Block>
       ))}

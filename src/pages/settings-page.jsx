@@ -65,7 +65,7 @@ export function SettingsPage() {
   const { networkId, section, kind, itemId } = useParams()
   const network = useNetwork(networkId)
   const items = settingsMenuOf(network).flatMap((g) => g.items)
-  const point = network && !soloOf(network) && (kind === 'stores' || kind === 'warehouses') ? network[kind].find((x) => x.id === itemId) : null
+  const point = network && (kind === 'stores' || kind === 'warehouses') ? network[kind].find((x) => x.id === itemId) : null
   const current = point ? (items.find((x) => x.key === 'points') ?? null) : section && SECTIONS[section] ? (items.find((x) => x.key === section) ?? null) : null
   const title = current ? (point ? point.name : current.label) : ''
   const key = point ? `${kind}:${itemId}` : section
