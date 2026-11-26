@@ -179,6 +179,9 @@ export async function handleApi(req, res, url) {
     if (route === 'GET /api/novaposhta/key') return send(res, 200, await novaposhta.keyInfo(who, url)), true
     if (route === 'POST /api/novaposhta/key') return send(res, 200, await novaposhta.saveKey(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/novaposhta/key/delete') return send(res, 200, await novaposhta.deleteKey(who, await readBody(req, SMALL_BODY))), true
+    if (route === 'GET /api/novaposhta/lookup/cities') return send(res, 200, await novaposhta.lookupCities(who, url)), true
+    if (route === 'GET /api/novaposhta/lookup/warehouses') return send(res, 200, await novaposhta.lookupWarehouses(who, url)), true
+    if (route === 'POST /api/novaposhta/ttn') return send(res, 200, await novaposhta.createTtnManually(who, await readBody(req, SMALL_BODY))), true
     // журнал дій мережі (server/journal.js)
     if (route === 'GET /api/journal') return send(res, 200, await listJournal(who, url)), true
     if (route === 'GET /api/journal/unread') return send(res, 200, await unreadJournal(who, url)), true

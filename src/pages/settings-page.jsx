@@ -64,7 +64,7 @@ const SECTIONS = {
       { title: 'API', content: <ApiSwitch network={network} /> },
       { title: 'Залишки на сайті', content: <ApiStock network={network} /> },
       { title: 'Замовлення з сайту', content: <ApiOrders network={network} /> },
-      { title: 'Нова пошта', text: 'Сайт підказує покупцю міста й відділення Нової пошти — адреса точна, без ручного введення.', content: <ApiNovaPoshta network={network} /> },
+      { title: 'Нова пошта', text: 'Сайт підказує покупцю міста й відділення Нової пошти, а EBox може сам створювати накладні (ТТН) на прийняті замовлення.', content: <ApiNovaPoshta network={network} /> },
       { title: 'Ключі', text: 'Ключ дає сайту читати товари й надсилати замовлення (якщо їх приймаєте). Не показуйте його покупцям і не вставляйте в код сторінок — лише на сервері сайту.', content: <ApiKeys network={network} /> },
       { title: 'Для програміста', content: <ApiForDeveloper /> },
     ],

@@ -505,7 +505,7 @@ data: {"products":[{"id":"6f1c…","type":"simple",…}],"removed":[],"cursor":"
     "status": "new", "statusText": "Нове", "total": 3150,
     "lines": [ { "id": "6f1c…", "name": "…", "qty": 1, "price": 1450 } ],
     "store": { "id": "s1", "name": "Центр", "address": "вул. Соборна, 12" },
-    "receipt": null, "cancelReason": null,
+    "receipt": null, "ttn": null, "cancelReason": null,
     "createdAt": "2026-11-26T18:40:00.000Z", "updatedAt": "2026-11-26T18:40:00.000Z"
   },
   "shortage": [ { "id": "c2a9…", "available": 1 } ]
@@ -515,6 +515,11 @@ data: {"products":[{"id":"6f1c…","type":"simple",…}],"removed":[],"cursor":"
                 виконує, вибирає EBox: той, де можна зібрати найбільше (або заданий власником).
               </P>
             </Endpoint>
+            <P>
+              <C>ttn</C> — накладна Нової пошти <C>{'{ "number": "20450000000001", "estimate": "28.11.2026" }'}</C>, коли EBox її створив (власник увімкнув
+              «Створювати ТТН автоматично» — накладна з’являється, щойно замовлення прийняли); відстеження —{' '}
+              <C>https://novaposhta.ua/tracking/?cargo_number=…</C>.
+            </P>
             <Endpoint path="/orders/<id>">
               <P>
                 Стан замовлення: <C>{'{ "order": { … } }'}</C> — як у відповіді вище. Видно лише замовлення, надіслані цим ключем.

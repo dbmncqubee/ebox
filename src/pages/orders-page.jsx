@@ -28,6 +28,7 @@ import { showNotice } from '@/lib/notices'
 import { acceptOrder, cancelOrder, canOrdersAt, canSeeOrders, reopenOrder, sendOrderToCart, setOrderStore, useOrders } from '@/lib/orders'
 import { isOpenOrder, ORDER_PAYMENTS, ORDER_STATUSES } from '@/lib/orders-core'
 import { salePath, settingsPath } from '@/lib/routes'
+import { createTtn } from '@/lib/site-api'
 import { smartMatch } from '@/lib/smart-search'
 import { UNITS } from '@/lib/units'
 import { cn } from '@/lib/utils'
@@ -302,6 +303,17 @@ function OrderDetails({ network, order, canHandle, many }) {
         <dd className="tabular-nums">{when(order.createdAt)}</dd>
         <dt>Сайт</dt>
         <dd>{order.keyName || '—'}</dd>
+        {order.ttn?.number && !order.ttn.deleted && (
+          <>
+            <dt>ТТН</dt>
+            <dd className="tabular-nums">
+              <a href={`https://novaposhta.ua/tracking/?cargo_number=${order.ttn.number}`} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">
+                {order.ttn.number}
+              </a>
+              {order.ttn.cod > 0 && <span className="text-muted-foreground"> · післяплата {formatUah(order.ttn.cod)}</span>}
+            </dd>
+          </>
+        )}
         {order.receipt && (
           <>
             <dt>Чек</dt>
@@ -324,6 +336,7 @@ function OrderDetails({ network, order, canHandle, many }) {
         )}
       </dl>
       {many && canHandle && isOpenOrder(order) && <StorePicker order={order} stores={storeChoices} />}
+      {canHandle && isOpenOrder(order) && order.address?.method === 'novaposhta' && !(order.ttn?.number && !order.ttn.deleted) && <TtnAction network={network} order={order} />}
       <section className="flex flex-col gap-3">
         <h3 className={PANEL_HEADING}>Товари</h3>
         <ListBox as="ul">
@@ -354,7 +367,7 @@ function OrderDetails({ network, order, canHandle, many }) {
             {[...order.history].reverse().map((h, i) => (
               <li key={`${h.at}-${i}`} className="flex flex-wrap justify-between gap-x-3 gap-y-1">
                 <span>
-                  {h.status ? ORDER_STATUSES[h.status] : h.storeId ? `Магазин: ${storeName(h.storeId)}` : 'Зміна'}
+                  {h.status ? ORDER_STATUSES[h.status] : h.ttn ? (h.ttnDeleted ? `ТТН ${h.ttn} видалено` : `ТТН ${h.ttn}`) : h.storeId ? `Магазин: ${storeName(h.storeId)}` : 'Зміна'}
                   {h.by ? <span className="text-muted-foreground"> · {h.by}</span> : null}
                 </span>
                 <span className="text-muted-foreground tabular-nums">{when(h.at)}</span>
@@ -364,6 +377,34 @@ function OrderDetails({ network, order, canHandle, many }) {
         </section>
       )}
     </>
+  )
+}
+
+/** ТТН ще немає (або не вдалося): причина й «Створити ТТН». */
+function TtnAction({ network, order }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const run = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await createTtn(network.id, order.id)
+      showNotice({ title: 'ТТН створено' })
+    } catch (err) {
+      setError(err?.message || 'Не вдалося створити ТТН')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const reason = error || order.ttnError?.message
+  return (
+    <div className="flex flex-col gap-2">
+      {reason && <p className="text-sm text-destructive">{reason}</p>}
+      <Button type="button" variant="secondary" className="self-start" disabled={busy} onClick={run}>
+        {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+        Створити ТТН
+      </Button>
+    </div>
   )
 }
 

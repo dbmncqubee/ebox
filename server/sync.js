@@ -166,6 +166,7 @@ export async function push({ user }, body) {
     const can = (scope) => mine.scopes.includes(scope)
     const journal = createJournal(user.id)
     const moved = new Set() // що змінили документи цього запиту: "товар|точка"
+    const orderIds = new Set() // змінені замовлення (після запису — orderHooks)
     const ignored = new Map() // рухи з пристрою, які не діють: "товар|точка" → { networkId, productId, locationId }
 
     // які дії вже виконано раніше (повтор після обриву) — одним запитом на весь шматок, а не по одному
@@ -189,6 +190,7 @@ export async function push({ user }, body) {
         await client.query('RELEASE SAVEPOINT op')
         applied.push(opId)
         seen.add(opId) // та сама дія двічі в шматку — вдруге не виконується
+        if (op.collection === 'orders' && op.type === 'put') orderIds.add(String(op.id))
         // змінилися мережі — оновити, що людині доступно (нова мережа)
         if (op.collection === 'networks') {
           mine = await scopesOf(client, user.id)
@@ -215,6 +217,7 @@ export async function push({ user }, body) {
     await client.query('COMMIT')
     // свої пристрої — одразу після збереження (інші копії сервера дізнаються через LISTEN)
     if (touched.size) notifyListeners([...touched])
+    if (orderIds.size) for (const fn of orderHooks) Promise.resolve(fn([...orderIds], user)).catch((err) => console.error('order hook', err.message))
     return { applied, rejected, stock }
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {})
@@ -486,6 +489,9 @@ const INSTANCE = randomUUID()
 
 // інші слухачі змін (потоки API для сайту, server/shop-api.js): fn(області)
 const scopeHooks = new Set()
+// після збереження замовлень із пристрою (ТТН Нової пошти, server/novaposhta.js): fn(ids, user)
+const orderHooks = new Set()
+export const onOrdersPushed = (fn) => orderHooks.add(fn)
 /** Підписатися на зміни областей (net:<мережа>…) — і цієї копії сервера, і інших (через LISTEN). */
 export function onScopesChanged(fn) {
   scopeHooks.add(fn)

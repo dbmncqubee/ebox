@@ -515,6 +515,8 @@ function orderOut(network, o) {
     lines: (o.lines ?? []).map((l) => ({ id: l.productId, name: l.name, qty: l.qty, price: l.price })),
     store: store ? { id: store.id, name: store.name, address: store.address || null } : null,
     receipt: o.receipt ? { number: o.receipt.number, total: o.receipt.total, at: o.receipt.at } : null,
+    // ТТН Нової пошти (server/novaposhta.js): номер для відстеження
+    ttn: o.ttn?.number && !o.ttn.deleted ? { number: o.ttn.number, estimate: o.ttn.estimate ?? null } : null,
     cancelReason: o.status === 'cancelled' ? o.cancelReason || null : null,
     createdAt: o.createdAt,
     updatedAt: o.updatedAt,

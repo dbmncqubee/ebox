@@ -43,11 +43,50 @@ export function apiOf(network) {
     onlyInStock: Boolean(raw.onlyInStock),
     // підключено ключ Нової пошти (ставить сервер, server/novaposhta.js): сайт тоді пропонує доставку, інакше — лише самовивіз
     novaposhta: Boolean(raw.novaposhta),
+    // ТТН Нової пошти (server/novaposhta.js): автоматично, коли замовлення прийняли
+    np: npOf(raw.np),
     orders: Boolean(raw.orders),
     // магазину, якого вже немає, — «Автоматично»
     orderStore: (network?.stores ?? []).some((s) => s.id === raw.orderStore) ? raw.orderStore : 'auto',
   }
 }
+
+/**
+ * Накладні Нової пошти (рішення власника 2026-11-26): network.api.np = {
+ *   autoTtn — створювати ТТН самому, коли замовлення з доставкою Новою поштою прийняли (скасували — ТТН видаляється),
+ *   payment — 'card' (грошовий переказ на картку з кабінету Нової пошти; на розрахунковий рахунок так не можна) |
+ *             'control' («Контроль оплати» на розрахунковий рахунок; потрібен договір з Новою поштою),
+ *   senderCityRef / senderCityName, senderPointRef / senderPointName — звідки відправляєте (відділення, куди приносите посилку),
+ *   weight (кг), description — опис вантажу, width / length / height (см) — розміри посилки за замовчуванням }
+ * Оголошена вартість (страховка) — сума замовлення, післяплата — до сплати (мінус бонуси); доставку платить отримувач.
+ */
+export const NP_PAYMENTS = {
+  card: { label: 'Переказ на картку', text: 'Гроші за товар Нова пошта переказує на картку, вказану в її кабінеті («Фінанси» → «Картка для переказів»). На розрахунковий рахунок так не працює. Комісію за переказ платить покупець.' },
+  control: { label: 'Контроль оплати', text: 'Гроші надходять на розрахунковий рахунок ФОП чи фірми. Потрібен договір з Новою поштою на «Контроль оплати».' },
+}
+const num = (v, def, min, max) => {
+  const n = Number(v)
+  return Number.isFinite(n) && n >= min && n <= max ? Math.round(n * 1000) / 1000 : def
+}
+const ref = (v) => (/^[0-9a-f-]{36}$/i.test(String(v ?? '')) ? String(v) : '')
+export function npOf(raw = {}) {
+  const r = raw && typeof raw === 'object' ? raw : {}
+  return {
+    autoTtn: Boolean(r.autoTtn),
+    payment: NP_PAYMENTS[r.payment] ? r.payment : 'card',
+    senderCityRef: ref(r.senderCityRef),
+    senderCityName: String(r.senderCityName ?? '').slice(0, 120),
+    senderPointRef: ref(r.senderPointRef),
+    senderPointName: String(r.senderPointName ?? '').slice(0, 200),
+    weight: num(r.weight, 1, 0.1, 1000),
+    description: String(r.description ?? '').trim().slice(0, 100) || 'Товари',
+    width: num(r.width, 20, 1, 300),
+    length: num(r.length, 30, 1, 300),
+    height: num(r.height, 10, 1, 300),
+  }
+}
+/** Чого бракує для ТТН у налаштуваннях: '' — усе є. */
+export const npMissing = (np) => (!np.senderCityRef || !np.senderPointRef ? 'Виберіть місто й відділення, звідки відправляєте' : '')
 
 /** Id точок, з яких рахуємо залишок для сайту. */
 export function apiPlaceIds(network, api = apiOf(network)) {
@@ -74,7 +113,7 @@ export const minStockOf = (product, placeId) => {
 export function apiFingerprint(network) {
   const api = apiOf(network)
   // замовлення (orders, orderStore) каталогу не змінюють — без resync
-  const { orders: _o, orderStore: _s, ...catalogApi } = api
+  const { orders: _o, orderStore: _s, np: _np, ...catalogApi } = api
   const text = JSON.stringify([
     catalogApi,
     apiPlacesOf(network).map((p) => [p.id, p.name, p.address ?? '', p.kind]),

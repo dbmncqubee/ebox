@@ -14,8 +14,8 @@ import { Label } from '@/components/ui/label'
 import { Hint } from '@/components/ui/tooltip'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ordersPath } from '@/lib/routes'
-import { apiOf, apiPlacesOf, MAX_API_KEYS, STOCK_MODES } from '@/lib/api-core'
-import { apiBaseUrl, createApiKey, listApiKeys, npDeleteKey, npKeyInfo, npSaveKey, revokeApiKey, saveApiSettings } from '@/lib/site-api'
+import { apiOf, apiPlacesOf, MAX_API_KEYS, NP_PAYMENTS, STOCK_MODES } from '@/lib/api-core'
+import { apiBaseUrl, createApiKey, listApiKeys, npCities, npDeleteKey, npKeyInfo, npSaveKey, npWarehouses, revokeApiKey, saveApiSettings } from '@/lib/site-api'
 import { cn } from '@/lib/utils'
 
 /*
@@ -257,7 +257,9 @@ export function ApiNovaPoshta({ network }) {
             }
           />
         </ListBox>
-      ) : (
+      ) : null}
+      {info?.connected && <NpWaybills network={network} />}
+      {info?.connected ? null : (
         <form onSubmit={connect} className="flex flex-col gap-2">
           <Label htmlFor={`${id}-key`}>Ключ API Нової пошти</Label>
           <div className="flex flex-wrap gap-2">
@@ -277,6 +279,153 @@ export function ApiNovaPoshta({ network }) {
           </div>
           <p className="text-xs text-muted-foreground">Бізнес-кабінет Нової пошти → «Налаштування» → «Безпека» → «Створити ключ». Ключ перевіримо й збережемо зашифрованим.</p>
         </form>
+      )}
+    </div>
+  )
+}
+
+const NP_PAYMENT_OPTIONS = Object.entries(NP_PAYMENTS).map(([value, p]) => ({ value, label: p.label }))
+
+/**
+ * ТТН автоматично (рішення власника 2026-11-26): вимикач, як платить покупець, звідки відправляєте (місто й відділення), посилка.
+ * Оголошена вартість — сума замовлення, післяплата — до сплати, доставку платить отримувач. Створюється, коли замовлення прийняли.
+ */
+function NpWaybills({ network }) {
+  const id = useId()
+  const api = apiOf(network)
+  const np = api.np
+  const { save, error } = useSaver(network)
+  // лише змінене — решту saveApiSettings бере з мережі, як вона є зараз
+  const set = (patch) => save({ np: patch })
+  const [weight, setWeight] = useState(String(np.weight).replace('.', ','))
+  const [description, setDescription] = useState(np.description)
+  useEffect(() => setWeight(String(np.weight).replace('.', ',')), [np.weight])
+  useEffect(() => setDescription(np.description), [np.description])
+  return (
+    <div className="flex flex-col gap-3">
+      <SaveError error={error} />
+      <ListBox>
+        <SwitchRow
+          id={`${id}-auto`}
+          label="Створювати ТТН автоматично"
+          description="Замовлення з доставкою Новою поштою прийняли — EBox сам створює накладну: покупець, відділення, оголошена вартість на суму замовлення, оплата при отриманні. Вам — лише принести посилку. Скасували замовлення — ТТН видаляється."
+          checked={np.autoTtn}
+          onChange={(autoTtn) => set({ autoTtn })}
+        />
+        <div className="flex flex-col gap-2 px-3 py-3">
+          <Segmented label="Гроші за товар" showLabel options={NP_PAYMENT_OPTIONS} value={np.payment} onChange={(payment) => set({ payment })} />
+          <p className="text-xs text-muted-foreground">{NP_PAYMENTS[np.payment].text}</p>
+        </div>
+        <div className="flex flex-col gap-2 px-3 py-3">
+          <span className="text-sm font-medium">Звідки відправляєте</span>
+          <NpPlacePicker network={network} np={np} onPick={set} />
+        </div>
+        <div className="grid gap-3 px-3 py-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`${id}-w`}>Вага посилки, кг</Label>
+            <Input
+              id={`${id}-w`}
+              value={weight}
+              inputMode="decimal"
+              onChange={(e) => setWeight(e.target.value)}
+              onBlur={() => {
+                const n = Number(weight.replace(',', '.'))
+                if (Number.isFinite(n) && n >= 0.1 && n !== np.weight) set({ weight: n })
+                else setWeight(String(np.weight).replace('.', ','))
+              }}
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`${id}-d`}>Опис вантажу</Label>
+            <Input id={`${id}-d`} value={description} maxLength={100} onChange={(e) => setDescription(e.target.value)} onBlur={() => description.trim() !== np.description && set({ description: description.trim() })} />
+          </div>
+        </div>
+      </ListBox>
+    </div>
+  )
+}
+
+/** Місто й відділення відправки: пишете місто → вибираєте; далі — відділення (номер чи вулиця). */
+function NpPlacePicker({ network, np, onPick }) {
+  const [editing, setEditing] = useState(!np.senderPointRef)
+  const [q, setQ] = useState('')
+  const [city, setCity] = useState(np.senderCityRef ? { ref: np.senderCityRef, name: np.senderCityName } : null)
+  const [list, setList] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [fail, setFail] = useState('')
+  useEffect(() => {
+    if (!editing) return
+    const text = q.trim()
+    if (!city && text.length < 2) return setList([])
+    let alive = true
+    setBusy(true)
+    const t = setTimeout(async () => {
+      try {
+        const r = city ? await npWarehouses(network.id, city.ref, text) : await npCities(network.id, text)
+        if (alive) {
+          setList(city ? r.warehouses : r.cities)
+          setFail('')
+        }
+      } catch (err) {
+        if (alive) setFail(err?.message || 'Нова пошта не відповідає')
+      } finally {
+        if (alive) setBusy(false)
+      }
+    }, 300)
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
+  }, [q, city, editing, network.id])
+  if (!editing) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-sm">
+          {np.senderCityName}, {np.senderPointName}
+        </span>
+        <Button type="button" variant="secondary" size="sm" onClick={() => setEditing(true)}>
+          Змінити
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      {city && (
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <span>{city.name}</span>
+          <Button type="button" variant="secondary" size="sm" onClick={() => (setCity(null), setQ(''), setList([]))}>
+            Інше місто
+          </Button>
+        </div>
+      )}
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={city ? 'Номер відділення чи вулиця' : 'Місто, наприклад: Лозова'} aria-label={city ? 'Пошук відділення' : 'Пошук міста'} autoComplete="off" />
+      {fail && <p className="text-xs text-destructive">{fail}</p>}
+      {busy && <p className="text-xs text-muted-foreground">Шукаємо…</p>}
+      {list.length > 0 && (
+        <ListBox as="ul" className="max-h-64 overflow-y-auto">
+          {list.slice(0, 30).map((x) => (
+            <li key={x.ref}>
+              <button
+                type="button"
+                className="flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm outline-none hover:bg-gs-a100 focus-visible:bg-gs-a100"
+                onClick={() => {
+                  if (!city) {
+                    setCity({ ref: x.ref, name: x.name })
+                    setQ('')
+                    setList([])
+                    return
+                  }
+                  onPick({ senderCityRef: city.ref, senderCityName: city.name, senderPointRef: x.ref, senderPointName: x.name })
+                  setEditing(false)
+                }}
+              >
+                <span>{x.name}</span>
+                {!city && x.area && <span className="text-xs text-muted-foreground">{x.area} обл. · {x.type}</span>}
+              </button>
+            </li>
+          ))}
+        </ListBox>
       )}
     </div>
   )

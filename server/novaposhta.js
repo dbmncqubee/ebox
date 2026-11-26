@@ -10,12 +10,20 @@
  *   GET /api/v1/novaposhta/cities?q=Київ                      → { cities: [{ ref, name, area, type }] }
  *   GET /api/v1/novaposhta/warehouses?city=<ref>&q=5&type=     → { warehouses: [{ ref, number, name, address, type, maxWeight }] }
  * Довідники Нової пошти змінюються рідко — відповіді кешуємо на 6 годин.
+ *
+ * Накладні (ТТН; налаштування network.api.np — src/lib/api-core.js npOf):
+ *   замовлення з сайту з доставкою Новою поштою ПРИЙНЯЛИ — EBox сам створює ТТН (якщо ввімкнено autoTtn): відправник — з кабінету
+ *   Нової пошти за ключем, відділення відправки — з налаштувань, отримувач — покупець (ім’я, телефон, місто й відділення з адреси),
+ *   оголошена вартість — сума замовлення, післяплата — до сплати («Переказ на картку» чи «Контроль оплати»), доставку платить отримувач.
+ *   Скасували — ТТН видаляємо. Не вдалося — замовлення має ttnError, у програмі «Створити ТТН» (POST /api/novaposhta/ttn).
+ *   GET /api/novaposhta/lookup/cities|warehouses?networkId= — пошук для налаштувань (з входом).
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 
 import { ApiError } from './auth.js'
 import { loadNetwork, pool } from './db.js'
-import { writeServer } from './sync.js'
+import { onOrdersPushed, writeServer } from './sync.js'
+import { apiOf, npMissing } from '../src/lib/api-core.js'
 import { normalizeRules } from '../src/lib/rules.js'
 
 const NP_URL = process.env.NP_URL || 'https://api.novaposhta.ua/v2.0/json/'
@@ -159,6 +167,192 @@ async function cached(id, load) {
 }
 
 const TYPES = { Branch: 'branch', Postomat: 'postomat', Store: 'store' }
+
+/** Пошук міст і відділень для налаштувань (з входом): відділення відправки. */
+export async function lookupCities({ user }, url) {
+  const networkId = String(url.searchParams.get('networkId') ?? '')
+  await requireRight(user, networkId)
+  return cities(networkId, url)
+}
+export async function lookupWarehouses({ user }, url) {
+  const networkId = String(url.searchParams.get('networkId') ?? '')
+  await requireRight(user, networkId)
+  return warehouses(networkId, url)
+}
+
+/* ---------- накладні (ТТН) ---------- */
+
+const ttnBusy = new Set() // замовлення, для яких зараз створюємо чи видаляємо ТТН (не двічі)
+const npDate = () => {
+  const d = new Date(Date.now() + 3 * 60 * 60 * 1000) // день за Києвом (UTC+2/+3) — ТТН датується сьогоднішнім днем
+  return `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${d.getUTCFullYear()}`
+}
+const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100
+
+async function loadOrder(id) {
+  return (await pool.query("SELECT data FROM records WHERE collection = 'orders' AND id = $1 AND NOT deleted", [id])).rows[0]?.data ?? null
+}
+async function saveOrder(order, userId) {
+  await writeServer([{ collection: 'orders', id: order.id, data: order }], userId)
+}
+
+/** Замовлення з доставкою Новою поштою, де є відділення з довідника. */
+const isNpOrder = (o) => o?.address?.method === 'novaposhta'
+
+/** Створити ТТН замовлення → замовлення з ttn (або з ttnError — тоді й кидаємо помилку). */
+async function createTtn(network, order, byName) {
+  const key = await keyOf(network.id)
+  const cfg = apiOf(network).np
+  const fail = async (message) => {
+    const next = { ...order, ttnError: { message, at: new Date().toISOString() }, updatedAt: new Date().toISOString() }
+    await saveOrder(next, null)
+    throw new ApiError(409, message, { code: 'TTN_FAILED' })
+  }
+  if (!key) return fail('Ключ Нової пошти не підключено («Сайт і API» → «Нова пошта»)')
+  if (npMissing(cfg)) return fail(`Для ТТН: ${npMissing(cfg)} («Сайт і API» → «Нова пошта»)`)
+  if (!isNpOrder(order)) return fail('Замовлення не з доставкою Новою поштою')
+  if (!order.address.cityRef || !order.address.pointRef) return fail('В адресі немає міста й відділення з довідника Нової пошти — виберіть їх на сайті')
+  try {
+    const [sender] = await np(key, 'Counterparty', 'getCounterparties', { CounterpartyProperty: 'Sender', Page: '1' })
+    if (!sender?.Ref) return fail('У кабінеті Нової пошти немає відправника')
+    const [contact] = await np(key, 'Counterparty', 'getCounterpartyContactPersons', { Ref: sender.Ref, Page: '1' })
+    if (!contact?.Ref) return fail('У відправника в кабінеті Нової пошти немає контактної особи')
+    const [first = '', ...rest] = String(order.customer?.name ?? '').trim().split(/\s+/)
+    const phone = `38${order.customer?.phone ?? ''}`
+    const [recipient] = await np(key, 'Counterparty', 'save', {
+      FirstName: first,
+      MiddleName: '',
+      LastName: rest.join(' ') || first,
+      Phone: phone,
+      Email: '',
+      CounterpartyType: 'PrivatePerson',
+      CounterpartyProperty: 'Recipient',
+    })
+    const recipientContact = recipient?.ContactPerson?.data?.[0]?.Ref
+    if (!recipient?.Ref || !recipientContact) return fail('Нова пошта не створила отримувача')
+    const total = r2(order.total)
+    const toPay = r2((order.total ?? 0) - (order.bonusSpend ?? 0))
+    const props = {
+      PayerType: 'Recipient',
+      PaymentMethod: 'Cash',
+      DateTime: npDate(),
+      CargoType: 'Parcel',
+      Weight: String(cfg.weight),
+      ServiceType: 'WarehouseWarehouse',
+      SeatsAmount: '1',
+      Description: cfg.description,
+      Cost: String(Math.max(1, Math.round(total))),
+      CitySender: cfg.senderCityRef,
+      Sender: sender.Ref,
+      SenderAddress: cfg.senderPointRef,
+      ContactSender: contact.Ref,
+      SendersPhone: String(contact.Phones ?? '').replace(/\D/g, ''),
+      CityRecipient: order.address.cityRef,
+      Recipient: recipient.Ref,
+      RecipientAddress: order.address.pointRef,
+      ContactRecipient: recipientContact,
+      RecipientsPhone: phone,
+      OptionsSeat: [
+        {
+          volumetricVolume: String(Math.round(((cfg.width * cfg.length * cfg.height) / 4000) * 100) / 100),
+          volumetricWidth: String(cfg.width),
+          volumetricLength: String(cfg.length),
+          volumetricHeight: String(cfg.height),
+          weight: String(cfg.weight),
+        },
+      ],
+      // післяплата: до сплати (мінус бонуси); оплатили бонусами повністю — без неї
+      ...(toPay > 0
+        ? cfg.payment === 'control'
+          ? { AfterpaymentOnGoodsCost: String(toPay) }
+          : { BackwardDeliveryData: [{ PayerType: 'Recipient', CargoType: 'Money', RedeliveryString: String(toPay) }] }
+        : {}),
+    }
+    const [doc] = await np(key, 'InternetDocument', 'save', props)
+    if (!doc?.IntDocNumber) return fail('Нова пошта не повернула номер ТТН')
+    const at = new Date().toISOString()
+    const fresh = (await loadOrder(order.id)) ?? order
+    const { ttnError: _e, ...rest2 } = fresh
+    const next = {
+      ...rest2,
+      ttn: { number: doc.IntDocNumber, ref: doc.Ref, cost: Number(doc.CostOnSite) || null, estimate: doc.EstimatedDeliveryDate || null, cod: toPay > 0 ? toPay : 0, payment: cfg.payment, createdAt: at },
+      history: [...(fresh.history ?? []), { at, by: byName, ttn: doc.IntDocNumber }],
+      updatedAt: at,
+    }
+    await saveOrder(next, null)
+    return next
+  } catch (err) {
+    if (err?.code === 'TTN_FAILED') throw err
+    return fail(err?.message || 'Не вдалося створити ТТН')
+  }
+}
+
+/** Видалити ТТН скасованого замовлення (у Новій пошті — лише ще не відправлену). */
+async function deleteTtn(network, order, byName) {
+  const key = await keyOf(network.id)
+  if (!key || !order.ttn?.ref) return
+  const at = new Date().toISOString()
+  let note = null
+  try {
+    await np(key, 'InternetDocument', 'delete', { DocumentRefs: order.ttn.ref })
+  } catch (err) {
+    note = err?.message || 'Не вдалося видалити'
+  }
+  const fresh = (await loadOrder(order.id)) ?? order
+  await saveOrder(
+    {
+      ...fresh,
+      ttn: { ...fresh.ttn, deleted: !note, ...(note ? { deleteError: note } : {}) },
+      history: [...(fresh.history ?? []), { at, by: byName, ttn: fresh.ttn.number, ttnDeleted: !note }],
+      updatedAt: at,
+    },
+    null
+  )
+}
+
+/** Після змін замовлень із програми: прийняли — створити ТТН (autoTtn), скасували — видалити. */
+onOrdersPushed(async (ids) => {
+  for (const id of ids) {
+    if (ttnBusy.has(id)) continue
+    const order = await loadOrder(id)
+    if (!order || !isNpOrder(order)) continue
+    const network = await loadNetwork(order.networkId).catch(() => null)
+    if (!network) continue
+    const wantCreate = order.status === 'accepted' && !order.ttn?.number && !order.ttnError && apiOf(network).np.autoTtn
+    const wantDelete = order.status === 'cancelled' && order.ttn?.ref && !order.ttn.deleted && !order.ttn.deleteError
+    if (!wantCreate && !wantDelete) continue
+    ttnBusy.add(id)
+    try {
+      if (wantCreate) await createTtn(network, order, 'Автоматично').catch(() => {})
+      else await deleteTtn(network, order, 'Автоматично')
+    } finally {
+      ttnBusy.delete(id)
+    }
+  }
+})
+
+/** POST /api/novaposhta/ttn { networkId, orderId } — створити ТТН вручну (або ще раз після помилки). */
+export async function createTtnManually({ user }, body) {
+  const network = await loadNetwork(String(body?.networkId ?? ''))
+  const order = await loadOrder(String(body?.orderId ?? ''))
+  if (!order || order.networkId !== network.id) throw new ApiError(404, 'Замовлення не знайдено', { code: 'NOT_FOUND' })
+  const owner = network.ownerId === user.id
+  if (!owner && !normalizeRules(network.memberPermissions?.[user.id], network).locations?.[order.storeId]?.orders) {
+    throw new ApiError(403, 'Немає правила «Замовлення з сайту»', { code: 'FORBIDDEN' })
+  }
+  if (order.status !== 'new' && order.status !== 'accepted') throw new ApiError(409, 'ТТН — лише для відкритого замовлення', { code: 'BAD_STATUS' })
+  if (order.ttn?.number && !order.ttn.deleted) return { order }
+  if (ttnBusy.has(order.id)) throw new ApiError(409, 'ТТН уже створюється', { code: 'BUSY' })
+  ttnBusy.add(order.id)
+  try {
+    const { ttnError: _e, ...clean } = order
+    const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || 'Власник'
+    return { order: await createTtn(network, clean, name) }
+  } finally {
+    ttnBusy.delete(order.id)
+  }
+}
+
 
 export async function cities(networkId, url) {
   const q = String(url.searchParams.get('q') ?? '').trim().slice(0, 60)
