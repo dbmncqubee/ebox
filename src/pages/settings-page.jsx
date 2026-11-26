@@ -12,7 +12,7 @@ import { NetworkRoundingTab } from '@/components/networks/network-rounding-tab'
 import { MoveToNewNetwork } from '@/components/networks/network-select'
 import { PlacePeopleTab } from '@/components/networks/place-people-tab'
 import { PointComputers, PointWorkers } from '@/components/networks/point-work'
-import { ApiForDeveloper, ApiKeys, ApiStock, ApiSwitch } from '@/components/networks/site-api-section'
+import { ApiForDeveloper, ApiKeys, ApiOrders, ApiStock, ApiSwitch } from '@/components/networks/site-api-section'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { SettingsHeader } from '@/components/networks/settings-header'
 import { StaffHoursSection } from '@/components/networks/work-hours-section'
@@ -63,7 +63,8 @@ const SECTIONS = {
     blocks: [
       { title: 'API', content: <ApiSwitch network={network} /> },
       { title: 'Залишки на сайті', content: <ApiStock network={network} /> },
-      { title: 'Ключі', text: 'Ключ дає сайту лише читати товари. Не показуйте його покупцям і не вставляйте в код сторінок — лише на сервері сайту.', content: <ApiKeys network={network} /> },
+      { title: 'Замовлення з сайту', content: <ApiOrders network={network} /> },
+      { title: 'Ключі', text: 'Ключ дає сайту читати товари й надсилати замовлення (якщо їх приймаєте). Не показуйте його покупцям і не вставляйте в код сторінок — лише на сервері сайту.', content: <ApiKeys network={network} /> },
       { title: 'Для програміста', content: <ApiForDeveloper /> },
     ],
   }),

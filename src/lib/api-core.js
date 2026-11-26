@@ -9,6 +9,8 @@
  *   stock       — 'exact' (точна кількість) | 'status' (лише «є / закінчується / немає»),
  *   places      — 'all' (усі магазини й склади, нові — теж) | [id точок], з яких рахувати залишок,
  *   onlyInStock — віддавати лише те, що є в наявності,
+ *   orders      — приймати замовлення з сайту (POST /api/v1/orders; сторінка «Замовлення»),
+ *   orderStore  — хто виконує: 'auto' (магазин, де можна зібрати найбільше) | id магазину,
  * }
  */
 
@@ -39,6 +41,9 @@ export function apiOf(network) {
     // вибрані точки, яких уже немає, — не рахуємо; не лишилось жодної — усі
     places: chosen && chosen.length ? chosen : 'all',
     onlyInStock: Boolean(raw.onlyInStock),
+    orders: Boolean(raw.orders),
+    // магазину, якого вже немає, — «Автоматично»
+    orderStore: (network?.stores ?? []).some((s) => s.id === raw.orderStore) ? raw.orderStore : 'auto',
   }
 }
 
@@ -66,8 +71,10 @@ export const minStockOf = (product, placeId) => {
 /** Відбиток того, що в мережі впливає на відповідь API (налаштування, точки, групи, валюти, заокруглення). */
 export function apiFingerprint(network) {
   const api = apiOf(network)
+  // замовлення (orders, orderStore) каталогу не змінюють — без resync
+  const { orders: _o, orderStore: _s, ...catalogApi } = api
   const text = JSON.stringify([
-    api,
+    catalogApi,
     apiPlacesOf(network).map((p) => [p.id, p.name, p.address ?? '', p.kind]),
     (network?.productGroups ?? []).map((g) => [g?.id, g?.name, g?.parentId ?? null]),
     network?.currencies ?? [],

@@ -193,6 +193,40 @@ ch = await get(`/changes?since=${encodeURIComponent(cursor)}`)
 check('закінчився — картка в removed', ch.body?.removed?.includes('vg1') && !ch.body.removed.includes('v-s'), ch.body)
 cursor = ch.body.cursor
 
+// замовлення з сайту
+const post = (path, body) => get(path, KEY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const buyer = { name: 'Анна Коваль', phone: '+38 (067) 123-45-67' }
+let res = await post('/orders', { customer: buyer, lines: [{ id: 'p1', qty: 2 }] })
+check('замовлення вимкнено — 403 ORDERS_DISABLED', res.status === 403 && res.body?.error?.code === 'ORDERS_DISABLED', res)
+net = { ...net, api: { ...net.api, orders: true } }
+await put('networks', net)
+const beforeOrders = (await get('/catalog')).body.cursor
+check('увімкнули замовлення — без resync', !(await get(`/changes?since=${encodeURIComponent(beforeOrders)}`)).body?.resync)
+res = await post('/orders', { customer: buyer, lines: [{ id: 'vg1', qty: 1 }] })
+check('картка з варіантами замість варіанту — 400 VARIANT_REQUIRED', res.status === 400 && res.body?.error?.code === 'VARIANT_REQUIRED', res)
+res = await post('/orders', { customer: { name: 'А' }, lines: [{ id: 'p1', qty: 1 }] })
+check('без телефону — 400', res.status === 400)
+res = await post('/orders', { customer: buyer, lines: [{ id: 'p1', qty: 2 }], delivery: { city: 'Київ', branch: 'НП №5' }, payment: 'cod', comment: 'Подзвоніть', externalId: 'site-1' })
+const order = res.body?.order
+check('замовлення створено: № 1, ціна з EBox (1200 ₴), магазин Центр', res.status === 201 && order?.number === 1 && order.total === 2400 && order.lines[0].price === 1200 && order.store?.id === 's1' && order.status === 'new', res.body)
+const again = await post('/orders', { customer: buyer, lines: [{ id: 'p1', qty: 2 }], externalId: 'site-1' })
+check('той самий externalId — те саме замовлення', again.body?.repeated === true && again.body.order.id === order.id)
+const stored = (await pool.query("SELECT data FROM records WHERE collection = 'orders' AND id = $1", [order.id])).rows[0]?.data
+check('у програмі: телефон 0671234567, доставка, оплата', stored?.customer?.phone === '0671234567' && stored.delivery === 'Київ, НП №5' && stored.payment === 'cod')
+ch = await get(`/changes?since=${encodeURIComponent(beforeOrders)}`)
+const p1res = ch.body?.products?.find((p) => p.id === 'p1')
+check('резерв: у Центрі 4 − 2 = 2, сайт бачить стан замовлення', p1res?.stock.places.find((x) => x.id === 's1').quantity === 2 && ch.body.orders?.[0]?.status === 'new', ch.body)
+check('GET /orders/<id>', (await get(`/orders/${order.id}`)).body?.order?.number === 1)
+const afterNew = ch.body.cursor
+// учасник без правила — не змінить; власник приймає
+const memberPush = await sync.push({ user: member }, { ops: [{ opId: `o${op++}`, type: 'put', collection: 'orders', id: order.id, data: { ...stored, status: 'accepted' } }] }).catch((e) => e)
+const memberStatus = (await pool.query("SELECT data->>'status' AS s FROM records WHERE collection = 'orders' AND id = $1", [order.id])).rows[0].s
+check('учасник без правила «Замовлення з сайту» — не змінить', memberStatus === 'new', memberPush)
+await put('orders', { ...stored, status: 'cancelled', cancelReason: 'Немає в наявності' })
+ch = await get(`/changes?since=${encodeURIComponent(afterNew)}`)
+check('скасували — сайт бачить «Скасоване» з причиною, резерв знято', ch.body?.orders?.[0]?.status === 'cancelled' && ch.body.orders[0].cancelReason === 'Немає в наявності' && ch.body.products.find((p) => p.id === 'p1')?.stock.places.find((x) => x.id === 's1').quantity === 4, ch.body)
+cursor = ch.body.cursor
+
 // потік: перейменували товар — подія changes за долю секунди
 const ac = new AbortController()
 const events = []

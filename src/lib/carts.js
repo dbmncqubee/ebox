@@ -11,7 +11,7 @@
  * ключ столу 1 — userId:storeId (той самий, що був до столів), столів 2 і 3 — userId:storeId#2 / #3.
  * lines — [{ productId, quantity, discount? }], customer — { phone, firstName, lastName } (покупець у кошику);
  * discount — знижка на весь чек { type: 'percent' | 'amount', value } (у позиції — своя, у тому ж вигляді; lib/discounts).
- * orderId — кошик зібрано із замовлення з сайту (lib/orders.js): після оплати замовлення стає «Проданим».
+ * orderId — кошик зібрано із замовлення з сайту (lib/orders.js): чек несе orderId, сервер робить замовлення «Проданим».
  * Інші вкладки / вікна бачать зміни одразу (подія storage), як і справжній сервер із підпискою.
  */
 import { getCurrentUser } from '@/lib/auth'
@@ -160,8 +160,8 @@ export function clearCart(storeId, desk) {
 }
 
 /**
- * Покласти замовлення з сайту в кошик магазину: на вільний стіл (порожній), інакше — вибраний стіл не чіпаємо й
- * повертаємо null. → номер столу, який тепер вибрано.
+ * Замовлення з сайту — у кошик магазину: на вибраний стіл, якщо він порожній, інакше на перший порожній; усі зайняті — null.
+ * → номер столу (його й вибрано).
  */
 export function loadOrderToCart(storeId, { lines, customer, orderId }) {
   const desk = [getActiveDesk(storeId), ...DESKS].find((d) => getCartSnapshot(storeId, d).lines.length === 0)

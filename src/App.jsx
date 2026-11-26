@@ -37,6 +37,7 @@ const PAGE_LOADERS = {
   ReceiptPublicPage: () => import('@/pages/receipt-public-page'),
   RegisterPage: () => import('@/pages/register-page'),
   ApiDocsPage: () => import('@/pages/api-docs-page'),
+  OrdersPage: () => import('@/pages/orders-page'),
 }
 const page = (name) => lazy(() => PAGE_LOADERS[name]().then((m) => ({ default: m[name] })))
 const ArchivePage = page('ArchivePage')
@@ -60,6 +61,7 @@ const JoinPage = page('JoinPage')
 const ReceiptPublicPage = page('ReceiptPublicPage')
 const RegisterPage = page('RegisterPage')
 const ApiDocsPage = page('ApiDocsPage')
+const OrdersPage = page('OrdersPage')
 
 /** Довантажити всі сторінки у фоні (після першого показу програми). */
 function preloadPages() {
@@ -115,6 +117,8 @@ export default function App() {
           <Route path="/networks/:networkId/settings/:kind/:itemId" element={<SettingsPage />} />
           {/* «Покупці» — свої в кожної мережі чи окремого магазину */}
           <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
+          {/* замовлення з сайту (lib/orders.js) */}
+          <Route path="/networks/:networkId/orders" element={<OrdersPage />} />
           {/* «Постачальники» і «Фінанси» — правила мережі (lib/rules NETWORK_RULES) */}
           <Route path="/networks/:networkId/suppliers" element={<SuppliersPage />} />
           <Route path="/networks/:networkId/finance" element={<FinancePage />} />

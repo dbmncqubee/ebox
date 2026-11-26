@@ -12,6 +12,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Hint } from '@/components/ui/tooltip'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ordersPath } from '@/lib/routes'
 import { apiOf, apiPlacesOf, MAX_API_KEYS, STOCK_MODES } from '@/lib/api-core'
 import { apiBaseUrl, createApiKey, listApiKeys, revokeApiKey, saveApiSettings } from '@/lib/site-api'
 import { cn } from '@/lib/utils'
@@ -148,6 +150,52 @@ export function ApiStock({ network }) {
           onChange={(onlyInStock) => save({ onlyInStock })}
         />
       </ListBox>
+    </div>
+  )
+}
+
+/** «Замовлення з сайту»: приймати (POST /api/v1/orders) і хто виконує — магазин, де більше товару, чи вибраний. */
+export function ApiOrders({ network }) {
+  const id = useId()
+  const api = apiOf(network)
+  const { save, error } = useSaver(network)
+  const stores = network.stores ?? []
+  return (
+    <div className="flex flex-col gap-3">
+      <SaveError error={error} />
+      <ListBox>
+        <SwitchRow
+          id={`${id}-on`}
+          label="Приймати замовлення з сайту"
+          description="Нові замовлення з’являються в «Замовленнях» (ліва панель). Поки замовлення відкрите, товар зарезервовано — сайт бачить залишок без нього."
+          checked={api.orders}
+          onChange={(orders) => save({ orders })}
+        />
+        {api.orders && stores.length > 1 && (
+          <div className="flex flex-col gap-2 px-3 py-3">
+            <Label htmlFor={`${id}-store`}>Хто виконує</Label>
+            <Select value={api.orderStore} onValueChange={(orderStore) => save({ orderStore })}>
+              <SelectTrigger id={`${id}-store`} className="w-full sm:w-80">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="auto">Автоматично — де більше товару</SelectItem>
+                {stores.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">Магазин можна змінити в самому замовленні.</p>
+          </div>
+        )}
+      </ListBox>
+      {api.orders && (
+        <Button asChild variant="secondary" className="self-start">
+          <Link to={ordersPath(network.id)}>Відкрити «Замовлення»</Link>
+        </Button>
+      )}
     </div>
   )
 }

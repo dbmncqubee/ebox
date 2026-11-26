@@ -333,6 +333,14 @@ try {
   assert.ok(!offSale.receipt.fiscalNumber && !offSale.receipt.offline)
   assert.equal(offSale.receipt.number, 1)
   ok('вимкнена каса: зміна й чек без ДПС (навіть коли ДПС лежить), нумерація своя — з 1')
+  // замовлення з сайту: чек із orderId робить його «Проданим» (lib/orders-core.js)
+  const siteOrder = { id: 'ord-1', networkId, number: 1, source: 'site', status: 'accepted', storeId: 's1', customer: { name: 'Анна', phone: '0671234567' }, lines: [{ productId: 'p5', name: 'Товар 5', qty: 1, price: 15 }], total: 15, history: [], createdAt: new Date().toISOString() }
+  await push(owner.token, put('orders', siteOrder))
+  const orderSale = await api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(15, 5), id: 'off-ord', orderId: 'ord-1' } })
+  const soldOrder = (await api(owner.token, 'GET', '/api/sync?since=0')).records.find((r) => r.collection === 'orders' && r.id === 'ord-1')?.data
+  assert.equal(soldOrder?.status, 'done')
+  assert.equal(soldOrder.receipt?.number, orderSale.receipt.number)
+  ok('замовлення з сайту: чек на касі з orderId — замовлення «Продане» з номером чека')
   const testSale = burst.find((b) => b.receipt.id === 'r-5').receipt
   await assert.rejects(
     api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { id: 'off-r1', type: 'return', method: 'cash', total: testSale.total, payments: { cash: testSale.total, card: 0 }, lines: [{ ...testSale.lines[0], lineIndex: 0 }], refundOf: { receiptId: testSale.id, number: testSale.number, fiscalNumber: testSale.fiscalNumber } } }),

@@ -51,6 +51,13 @@ export const LOCATION_RULE_GROUPS = [
     ],
   },
   {
+    key: 'orders',
+    label: 'Замовлення з сайту',
+    kinds: ['stores'],
+    // замовлення, що виконує цей магазин: бачити, приймати, продавати на касі, скасовувати (lib/orders-core.js)
+    rules: [{ key: 'orders', label: 'Бачити й обробляти замовлення з сайту' }],
+  },
+  {
     key: 'customers',
     label: 'Покупці й бонуси',
     kinds: ['stores'],
@@ -150,6 +157,7 @@ export const LOCATION_SECTIONS = [
   { key: 'sale', group: 'Продаж', label: 'Каса', kinds: ['stores'], rules: ['sell', 'cartRemove', 'discount', 'closeOthersShift'], start: ['sell', 'cartRemove'] },
   { key: 'receipts', group: 'Продаж', label: 'Чеки', kinds: ['stores'], rules: ['reportsOwn', 'reportsAll', 'revenue', 'reprint', 'refund'], start: ['reportsOwn', 'reprint'] },
   { key: 'customers', group: 'Продаж', label: 'Покупці', kinds: ['stores'], rules: ['customersView', 'customersCreate', 'customersEdit', 'bonusSpend'], start: ['customersView', 'customersCreate'] },
+  { key: 'orders', group: 'Продаж', label: 'Замовлення з сайту', kinds: ['stores'], rules: ['orders'], start: ['orders'] },
   { key: 'products', group: 'Товар', label: 'Товари', kinds: ['stores', 'warehouses'], rules: ['productsView', 'stockOthers', 'purchasePrice', 'productsAdd', 'productsEdit', 'productsDelete', 'labelsPrint'], start: ['productsView', 'labelsPrint'] },
   { key: 'stock', group: 'Товар', label: 'Облік', kinds: ['stores', 'warehouses'], rules: ['stockView', 'receipt', 'writeoff', 'inventory', 'stockPost', 'transferSend', 'transferReceive', 'transferRequest'], start: ['stockView'] },
   { key: 'place', group: 'Точка', label: 'Налаштування точки', kinds: ['stores', 'warehouses'], rules: ['editLocation', 'deleteLocation'], start: ['editLocation'] },
@@ -168,7 +176,7 @@ export const NETWORK_SECTIONS = [
 export const RULE_SHORT = {
   sell: 'продаж', cartRemove: 'прибирати з кошика', discount: 'знижка', closeOthersShift: 'чужі зміни',
   reportsOwn: 'свої чеки', reportsAll: 'усі чеки', revenue: 'виручка', reprint: 'копії', refund: 'повернення',
-  customersView: 'пошук', customersCreate: 'нові', customersEdit: 'зміни', bonusSpend: 'бонуси',
+  customersView: 'пошук', customersCreate: 'нові', customersEdit: 'зміни', bonusSpend: 'бонуси', orders: 'приймати й продавати',
   productsView: 'перегляд', stockOthers: 'інші точки', purchasePrice: 'ціна закупівлі', productsAdd: 'додавати', productsEdit: 'змінювати', productsDelete: 'видаляти', labelsPrint: 'етикетки',
   stockView: 'перегляд', receipt: 'прихід', writeoff: 'списання', inventory: 'інвентаризація', stockPost: 'проводити', transferSend: 'відправляти', transferReceive: 'приймати', transferRequest: 'просити товар',
   editLocation: 'назва й адреса', deleteLocation: 'видаляти',

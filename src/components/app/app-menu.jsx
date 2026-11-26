@@ -25,6 +25,7 @@ import { lockDevice, useLock } from '@/lib/lock'
 import { canSeePoints } from '@/lib/menu'
 import { can, placeName, soloOf } from '@/lib/networks'
 import { countInNetwork } from '@/lib/notifications'
+import { newOrdersCount, useOrders } from '@/lib/orders'
 import { plural } from '@/lib/plural'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
 import { archivePath, locationProductsPath, networkPath, networkProductsPath, networksPath, pointSettingsPath, salePath, settingsPath } from '@/lib/routes'
@@ -88,8 +89,10 @@ function useBusiness() {
 function useBadges(networks, network) {
   const notes = useNotifications()
   const unread = useJournalUnread(networks.some(canSeeJournal))
+  const orders = useOrders()
   return (item) => {
     if (item.badge === 'journal') return unread
+    if (item.badge === 'orders' && network) return newOrdersCount(orders, network.id)
     if (item.badge === 'network' && network) return countInNetwork(notes, network.id)
     return item.warn ?? 0
   }

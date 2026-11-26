@@ -1,152 +1,72 @@
 /**
- * Замовлення з інтернет-магазину (етап 3 API): приходять із сайту на сервер (POST /api/v1/orders) і синхронізуються
- * на пристрої як колекція `orders` (ebox.mock.orders). Будова запису й резерв — lib/orders-core.js.
- *
- * Що робить магазин (правило точки «Обробляти замовлення з сайту», власник — завжди):
- *   «Прийняти» → «Продати на касі» (позиції й покупець — у кошик вільного столу; звичайний чек: залишок, бонуси,
- *   фіскалізація; після оплати замовлення «Продане» з номером чека) або «Скасувати» (резерв знято).
+ * Замовлення з сайту в програмі (рішення власника 2026-11-26): сторінка «Замовлення» (pages/orders-page.jsx). Запис — lib/orders-core.js.
+ * Створює замовлення лише сайт (server/shop-api.js), «Продане» — лише чек на касі (server/cash.js: чек несе orderId).
+ * Тут — прийняти, повернути в нові, скасувати, змінити магазин, покласти в кошик каси.
  */
+import { useSyncExternalStore } from 'react'
+
 import { getCurrentUser } from '@/lib/auth'
 import { loadOrderToCart } from '@/lib/carts'
+import { createCollection, DataError } from '@/lib/collection'
+import { canMoveOrder, ORDER_STATUSES } from '@/lib/orders-core'
 import { can, getNetworksSnapshot } from '@/lib/networks'
 import { formatShortName } from '@/lib/user-name'
 
-export { ORDER_PAYMENTS, ORDER_STATUSES, isOpenOrder, orderTotal, reservedOf } from '@/lib/orders-core'
+export const ordersStore = createCollection('ebox.mock.orders')
 
-const KEY = 'ebox.mock.orders'
+/** Усі замовлення на пристрої (сервер уже відібрав, що видно людині). */
+export const useOrders = () => useSyncExternalStore(ordersStore.subscribe, ordersStore.all)
 
-export class OrderError extends Error {
-  constructor(message, code = 'UNKNOWN') {
-    super(message)
-    this.name = 'OrderError'
-    this.code = code
-  }
+/** Обробляти замовлення цього магазину: власник або правило «Бачити й обробляти замовлення з сайту». */
+export const canOrdersAt = (network, storeId) => can(network, storeId, 'orders')
+
+/** Сторінка «Замовлення»: увімкнено прийом замовлень (або вже є замовлення) і людина обробляє їх хоч в одному магазині. */
+export function canSeeOrders(network, orders = ordersStore.all()) {
+  if (!network) return false
+  const handles = (network.stores ?? []).some((s) => canOrdersAt(network, s.id))
+  return handles && (Boolean(network.api?.orders) || orders.some((o) => o.networkId === network.id))
 }
 
-function readRaw() {
-  try {
-    return localStorage.getItem(KEY)
-  } catch {
-    return null
-  }
-}
+/** Нових замовлень мережі (лічильник у лівій панелі). */
+export const newOrdersCount = (orders, networkId) => orders.filter((o) => o.networkId === networkId && o.status === 'new').length
 
-function readAll() {
-  try {
-    const list = JSON.parse(readRaw() ?? '[]')
-    return Array.isArray(list) ? list : []
-  } catch {
-    return []
-  }
-}
-
-const listeners = new Set()
-
-function writeAll(list) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(list))
-  } catch {
-    throw new OrderError('Не вдалося зберегти дані. Перевірте налаштування браузера.', 'STORAGE_UNAVAILABLE')
-  }
-  listeners.forEach((listener) => listener())
-}
-
-export function subscribe(listener) {
-  listeners.add(listener)
-  const onStorage = (event) => {
-    if (event.key === null || event.key === KEY) listener()
-  }
-  window.addEventListener('storage', onStorage)
-  return () => {
-    listeners.delete(listener)
-    window.removeEventListener('storage', onStorage)
-  }
-}
-
-let cachedRaw = null
-let cached = []
-
-/** Усі замовлення (той самий масив, поки дані не змінились). */
-export function getOrdersSnapshot() {
-  const raw = readRaw()
-  if (raw !== cachedRaw) {
-    cached = readAll()
-    cachedRaw = raw
-  }
-  return cached
-}
-
-/* ---------- права ---------- */
-
-/** Бачить замовлення мережі: власник або «Обробляти замовлення з сайту» хоча б в одному магазині. */
-export function canSeeOrders(network) {
-  return Boolean(network?.access?.isOwner || network?.stores?.some((s) => can(network, s.id, 'orders')))
-}
-
-/** Може обробляти це замовлення: власник або правило в магазині замовлення (без магазину — у будь-якому). */
-export function canHandleOrder(network, order) {
-  if (network?.access?.isOwner) return true
-  if (order?.storeId) return can(network, order.storeId, 'orders')
-  return canSeeOrders(network)
-}
-
-/* ---------- дії ---------- */
-
-function change(orderId, patch, status) {
+function change(orderId, patch, entry) {
   const user = getCurrentUser()
-  if (!user) throw new OrderError('Увійдіть в акаунт', 'UNAUTHORIZED')
-  const all = readAll()
-  const order = all.find((o) => o.id === orderId)
-  if (!order) throw new OrderError('Замовлення не знайдено', 'NOT_FOUND')
+  if (!user) throw new DataError('Увійдіть в акаунт', { code: 'UNAUTHORIZED' })
+  const order = ordersStore.get(orderId)
+  if (!order) throw new DataError('Замовлення не знайдено', { code: 'NOT_FOUND' })
   const network = getNetworksSnapshot().find((n) => n.id === order.networkId)
-  if (!canHandleOrder(network, order)) throw new OrderError('Немає правила «Обробляти замовлення з сайту»', 'FORBIDDEN')
-  const at = new Date().toISOString()
-  const next = {
-    ...order,
-    ...patch,
-    ...(status ? { status, history: [...(order.history ?? []), { at, status, by: formatShortName(user) }] } : {}),
-    updatedAt: at,
+  if (!canOrdersAt(network, order.storeId)) throw new DataError('Немає правила «Замовлення з сайту»', { code: 'FORBIDDEN' })
+  if (patch.status && patch.status !== order.status && !canMoveOrder(order.status, patch.status)) {
+    throw new DataError(`Замовлення «${ORDER_STATUSES[order.status]}» так змінити не можна`, { code: 'BAD_STATUS' })
   }
-  writeAll(all.map((o) => (o.id === orderId ? next : o)))
-  return next
+  if (patch.storeId && patch.storeId !== order.storeId && !canOrdersAt(network, patch.storeId)) {
+    throw new DataError('Немає правила «Замовлення з сайту» в цьому магазині', { code: 'FORBIDDEN' })
+  }
+  const at = new Date().toISOString()
+  const next = { ...order, ...patch, history: [...(order.history ?? []), { at, by: formatShortName(user), ...entry }], updatedAt: at }
+  if (next.status !== 'cancelled') delete next.cancelReason
+  return ordersStore.replace(next)
 }
 
-/** Прийняти замовлення (магазин, що збирає, — storeId). */
-export const acceptOrder = (orderId, storeId) => change(orderId, storeId ? { storeId } : {}, 'accepted')
-
-/** Передати замовлення іншому магазину. */
-export const setOrderStore = (orderId, storeId) => change(orderId, { storeId })
-
-/** Скасувати (резерв товару знято). */
-export const cancelOrder = (orderId, reason = '') => change(orderId, { cancelReason: String(reason).trim().slice(0, 300) }, 'cancelled')
-
-/** Після оплати на касі: замовлення продане, з чеком. */
-export function markOrderSold(orderId, receipt, storeId) {
-  const order = readAll().find((o) => o.id === orderId)
-  if (!order || order.status === 'done' || order.status === 'cancelled') return null
-  return change(
-    orderId,
-    { storeId: storeId ?? order.storeId, receipt: { id: receipt?.id ?? null, publicId: receipt?.publicId ?? null, number: receipt?.number ?? null, total: receipt?.total ?? null, storeId } },
-    'done'
-  )
-}
+export const acceptOrder = (orderId) => change(orderId, { status: 'accepted' }, { status: 'accepted' })
+export const reopenOrder = (orderId) => change(orderId, { status: 'new' }, { status: 'new' })
+export const cancelOrder = (orderId, reason = '') => change(orderId, { status: 'cancelled', cancelReason: String(reason).trim().slice(0, 300) }, { status: 'cancelled' })
+export const setOrderStore = (orderId, storeId) => change(orderId, { storeId }, { storeId })
 
 /**
- * Позиції й покупець замовлення — у кошик магазину (вільний стіл). products — товари мережі (позиції видалених товарів
- * пропускаються). → { desk, skipped } або помилка, якщо всі столи зайняті.
+ * «Продати на касі»: позиції й покупець — у вільний стіл кошика магазину замовлення; нове замовлення — одразу «Прийняте».
+ * → номер столу або null (усі столи зайняті).
  */
-export function sendOrderToTill(order, storeId, products) {
-  const known = new Set((products ?? []).map((p) => p.id))
-  const lines = (order.lines ?? []).filter((l) => known.has(l.productId)).map((l) => ({ productId: l.productId, quantity: Number(l.qty) }))
-  if (!lines.length) throw new OrderError('Товарів із замовлення вже немає в базі', 'NO_PRODUCTS')
-  if (order.status === 'new') acceptOrder(order.id, storeId)
-  else if (order.storeId !== storeId) setOrderStore(order.id, storeId)
-  const [firstName, ...rest] = String(order.customer?.name ?? '').trim().split(/\s+/)
-  const desk = loadOrderToCart(storeId, {
-    lines,
-    customer: { phone: order.customer?.phone ?? '', firstName: firstName ?? '', lastName: rest.join(' ') },
+export function sendOrderToCart(orderId) {
+  const order = ordersStore.get(orderId)
+  if (!order) throw new DataError('Замовлення не знайдено', { code: 'NOT_FOUND' })
+  const [firstName = '', ...rest] = String(order.customer?.name ?? '').trim().split(/\s+/)
+  const desk = loadOrderToCart(order.storeId, {
     orderId: order.id,
+    lines: (order.lines ?? []).map((l) => ({ productId: l.productId, quantity: l.qty })),
+    customer: { phone: order.customer?.phone ?? '', firstName, lastName: rest.join(' ') },
   })
-  if (!desk) throw new OrderError('Усі три столи каси зайняті — звільніть один і спробуйте ще раз', 'DESKS_BUSY')
-  return { desk, skipped: (order.lines ?? []).length - lines.length }
+  if (desk && order.status === 'new') acceptOrder(order.id)
+  return desk
 }

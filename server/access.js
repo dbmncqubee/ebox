@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto'
 
 import { ApiError } from './auth.js'
 import { allRulesFor, grantedRules, normalizeRules, STOCK_RULES } from '../src/lib/rules.js'
+import { canMoveOrder } from '../src/lib/orders-core.js'
 
 /** Товари бачать ті, кому вони для чогось потрібні (сама назва точки в списку товарів не відкриває). */
 const PRODUCT_RULES = ['productsView', 'stockOthers', 'purchasePrice', 'productsAdd', 'productsEdit', 'productsDelete', 'labelsPrint', 'sell', 'refund', 'closeOthersShift', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', 'reportsView', ...STOCK_RULES, 'stockPost']
@@ -93,9 +94,11 @@ export function accessOf(network, userId) {
     customers: any(...CUSTOMER_RULES),
     suppliers: any('receipt', 'stockView') || net('suppliers') || net('finance'),
     reportsAt: at(['reportsView']),
+    // замовлення з сайту — магазини, де людина їх обробляє (lib/orders-core.js)
+    ordersAt: at(['orders']),
   }
   const seen = [
-    ...['stockAt', 'docsAt', 'shiftsAt', 'shiftsAllAt', 'reportsAt'].map((key) => [...access[key]].sort()),
+    ...['stockAt', 'docsAt', 'shiftsAt', 'shiftsAllAt', 'reportsAt', 'ordersAt'].map((key) => [...access[key]].sort()),
     ...['allShifts', 'openShifts', 'products', 'purchase', 'customers', 'suppliers'].map((key) => Boolean(access[key])),
     ['suppliers', 'finance', 'members'].map(net),
     ...(haveAt.size ? [[...haveAt].sort()] : []),
@@ -156,6 +159,32 @@ function viewNetwork(access, network) {
   return { ...rest, memberPermissions: access.net('members') ? (memberPermissions ?? {}) : own(memberPermissions), staffAccess: own(staffAccess), partial: true }
 }
 
+/** Замовлення з сайту видно тому, хто обробляє замовлення його магазину (без магазину — будь-якого). */
+const seesOrder = (access, order) => (order.storeId ? access.ordersAt.has(order.storeId) : access.ordersAt.size > 0)
+
+/**
+ * Зміна замовлення учасником (правило «Бачити й обробляти замовлення з сайту»): лише стан (нове ↔ прийняте, скасувати, повернути
+ * скасоване), магазин (теж зі своїм правилом) і примітка; позиції, ціни й покупця — ні. Створює замовлення лише сайт (сервер),
+ * «Продане» — лише чек на касі (server/cash.js).
+ */
+function mergeOrder(access, old, data) {
+  if (!old || !seesOrder(access, old)) throw forbidden('Немає правила «Замовлення з сайту»')
+  const status = data.status ?? old.status
+  if (status !== old.status && !canMoveOrder(old.status, status)) throw forbidden('Так змінити замовлення не можна')
+  const storeId = data.storeId ?? old.storeId
+  if (storeId !== old.storeId && !access.ordersAt.has(storeId)) throw forbidden('Немає правила «Замовлення з сайту» в цьому магазині')
+  const history = Array.isArray(data.history) && data.history.length >= (old.history ?? []).length ? data.history.slice(0, 200) : old.history
+  return {
+    ...old,
+    status,
+    storeId,
+    history,
+    note: typeof data.note === 'string' ? data.note.slice(0, 1000) : old.note,
+    cancelReason: status === 'cancelled' ? String(data.cancelReason ?? '').slice(0, 300) : undefined,
+    updatedAt: data.updatedAt ?? old.updatedAt,
+  }
+}
+
 const seesReport = (access, report) => {
   if (report.kind !== 'sales') return false
   const ids = Array.isArray(report.storeIds) ? report.storeIds : (access.network.stores ?? []).map((s) => s.id)
@@ -191,6 +220,8 @@ export function viewRecord(access, collection, data) {
       return access.suppliers ? data : null
     case 'reports':
       return seesReport(access, data) ? data : null
+    case 'orders':
+      return seesOrder(access, data) ? data : null
     default:
       return data // кошики (свої) і гроші (sup:/fin:) — уже відібрані областю
   }
@@ -546,6 +577,8 @@ export function guardPut(access, collection, old, data) {
     case 'reports':
       if (!seesReport(access, data) || (old && !seesReport(access, old))) throw forbidden()
       return data
+    case 'orders':
+      return mergeOrder(access, old, data)
     default:
       return data // кошики (свої) і гроші — за областю
   }
@@ -561,6 +594,7 @@ export function guardDelete(access, collection, old) {
     customers: () => any('customersEdit'),
     suppliers: () => net('suppliers'),
     reports: () => seesReport(access, old),
+    orders: () => false,
     shifts: () => has(old.storeId, 'sell'),
     shiftsHistory: () => false,
     stockDocs: () => {

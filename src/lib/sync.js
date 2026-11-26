@@ -39,6 +39,8 @@ const COLLECTIONS = [
   { name: 'carts', key: 'ebox.mock.carts', shape: 'map' },
   { name: 'reports', key: 'ebox.mock.reports', shape: 'list' },
   { name: 'suppliers', key: 'ebox.mock.suppliers', shape: 'list' },
+  // замовлення з сайту (lib/orders.js)
+  { name: 'orders', key: 'ebox.mock.orders', shape: 'list' },
   // scope — окрема область на сервері (правило мережі): забрали правило — записи з пристрою геть
   { name: 'supplierMoney', key: 'ebox.mock.supplierMoney', shape: 'list', scope: 'sup' },
   { name: 'expenses', key: 'ebox.mock.expenses', shape: 'list', scope: 'fin' },
@@ -58,8 +60,8 @@ const accessKey = (userId) => `ebox.sync.access.${userId}` // { мережа: в
 const ACCOUNTS_SEEN_KEY = 'ebox.sync.accounts' // профілі пристрою під час минулої синхронізації
 // набір колекцій: старий інтерфейс пропускав записи колекцій, яких ще не знав, а курсор ішов далі — після оновлення
 // програми (інше число) один раз отримуємо все з початку. Додали колекцію — збільшити. 3 — права на сервері: зайве з пристрою геть.
-// 4 — собівартість у чеках: з пристроїв тих, кому ціну закупівлі не видно, — геть.
-const SCHEMA = 4
+// 4 — собівартість у чеках: з пристроїв тих, кому ціну закупівлі не видно, — геть. 5 — замовлення з сайту (orders).
+const SCHEMA = 5
 const schemaKey = (userId) => `ebox.sync.schema.${userId}`
 // черга йде на сервер шматками (рішення власника 2026-11-20): до 250 дій і до 2 МБ за раз — кожен шматок сервер
 // зберігає швидко (не тримає довго спільну чергу записів), товари з’являються на сервері поступово, а обрив зв’язку

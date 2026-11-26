@@ -13,7 +13,7 @@
 | `sessions` | вхід на пристрої: id, user_id, хеш токена, пристрій, коли створено / останній раз |
 | `records` | дані: (collection, id) → data jsonb, scope (`net:<мережа>` або `user:<користувач>`), deleted, seq |
 
-Колекції мережі (`net:<мережа>`): products, stockDocs, shifts, shiftsHistory, customers, **orders** (замовлення з сайту — API інтернет-магазину, `src/lib/orders-core.js`; створює сервер, далі змінюють пристрої), **reports** (історія сформованих звітів і декларацій — `src/lib/report-history.js`); особисті (`user:`): carts; invitations — обидві області.
+Колекції мережі (`net:<мережа>`): products, stockDocs, shifts, shiftsHistory, customers, **reports** (історія сформованих звітів і декларацій — `src/lib/report-history.js`), suppliers, **orders** (замовлення з сайту: створює лише сервер за ключем API — `server/shop-api.js`, «Продане» — чек на касі з orderId; учасник із правилом «Замовлення з сайту» змінює лише стан і магазин — `src/lib/orders-core.js`); особисті (`user:`): carts; invitations — обидві області.
 | `stock` | залишок: (product_id, location_id) → qty, network_id, seq — лише рухами (+/−) |
 | `ops` | застосовані дії з черг пристроїв (op_id) — повтор не задвоює |
 | `photos` | фото товарів окремими файлами: id = sha256 вмісту, mime, bytes (bytea), size, owner_id (`server/photos.js`) |

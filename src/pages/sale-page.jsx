@@ -91,6 +91,7 @@ import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { Pill, PillRow } from '@/components/pill'
+import { useOrders } from '@/lib/orders'
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
@@ -157,6 +158,9 @@ function StoreSale({ networkId, itemId }) {
   const { currentUser } = useAuth()
   // покупець у кошику: телефон (+38), для нового — ім’я (теж у кошику профілю)
   const customerDraft = cartState.customer
+  // кошик із замовлення з сайту (lib/orders.js)
+  const orders = useOrders()
+  const cartOrder = cartState.orderId ? (orders.find((o) => o.id === cartState.orderId) ?? null) : null
   const setCustomerDraft = (next) => setCartCustomer(itemId, next)
 
   useEffect(() => {
@@ -356,6 +360,7 @@ function StoreSale({ networkId, itemId }) {
       customerDraft={customerDraft}
       onCustomerChange={(patch) => setCustomerDraft((current) => ({ ...current, ...patch }))}
       costOf={costUah}
+      orderId={cartState.orderId}
       onPaid={(receipt, registrarId) => {
         clearCart(store.id)
         const place = receiptPlace(network, store.id, registrarId)
@@ -437,7 +442,7 @@ function StoreSale({ networkId, itemId }) {
           open={wide || cartOpen}
           onOpenChange={setCartOpen}
           // кошик зібрано із замовлення з сайту — номер замовлення в назві (після оплати воно стане «Проданим»)
-          title="Кошик"
+          title={cartOrder ? `Замовлення № ${cartOrder.number}` : 'Кошик'}
           closable={false}
           // робочі столи: «Стіл 1 · 3» — скільки одиниць товару на столі; праворуч — «Очистити кошик» (стіл, що відкритий)
           subheader={
@@ -1155,7 +1160,7 @@ const PAY_METHODS = [
  * після схвалення банку, з даними оплати. Термінал схвалив, а чек не провівся — оплата пам’ятається (paidCard):
  * повторне «Провести чек» карткою вдруге не списує; можна й «Повернути гроші на картку».
  */
-function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, costOf: costUah = () => null }) {
+function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, costOf: costUah = () => null, orderId = null }) {
   const cartCustomer = useCartCustomer(network, customerDraft)
   const shifts = useShifts()
   const { currentUser } = useAuth()
@@ -1367,6 +1372,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         card,
         quote: quote.current,
         lines: receiptLines(),
+        orderId,
       })
       setReceived('')
       setBonusText('')
