@@ -356,7 +356,7 @@ listen()`
       { "id": "s1", "type": "store", "name": "Центр", "address": "вул. Соборна, 12" },
       { "id": "w1", "type": "warehouse", "name": "Склад", "address": null }
     ],
-    "settings": { "stock": "exact", "onlyInStock": false }
+    "settings": { "stock": "exact", "onlyInStock": false, "novaposhta": true }
   },
   "cursor": "18342.k3j9x2"
 }`}</CodeBlock>
@@ -593,6 +593,7 @@ data: {"products":[{"id":"6f1c…","type":"simple",…}],"removed":[],"cursor":"
                   ['point', 'string', 'Відділення чи поштомат — для пошти: «№ 5».'],
                   ['street, house, apartment', 'string', 'Для кур’єра: вулиця й будинок обовʼязкові.'],
                   ['recipient', 'string', 'Отримувач, якщо не сам покупець.'],
+                  ['recipientPhone', 'string', 'Телефон отримувача (будь-який запис: +380…, 067…; у відповіді — «0671234567»). Порожньо — телефон покупця.'],
                   ['note', 'string', 'Примітка до адреси.'],
                   ['cityRef, pointRef', 'string', 'Ref міста й відділення з /novaposhta/… (для накладної) — передавайте, якщо адресу вибрали з довідника.'],
                   ['text', 'string', 'Готовий текст адреси (у відповіді): «Нова пошта, Київ, № 5».'],
@@ -610,6 +611,8 @@ data: {"products":[{"id":"6f1c…","type":"simple",…}],"removed":[],"cursor":"
             <P>
               Міста й відділення (поштомати) Нової пошти — через API EBox: сайт підказує покупцю, і адреса в профілі та замовленні точна.
               Ключ Нової пошти власник підключає в EBox («Сайт і API» → «Нова пошта»), сайт його не бачить. Довідник кешується на 6 годин.
+              Чи підключено — <C>network.settings.novaposhta</C> (/network, /catalog): <C>false</C> — пропонуйте лише самовивіз. Підключили чи
+              відключили ключ — у /changes і потоці приходить <C>resync</C>.
             </P>
             <Endpoint path="/novaposhta/cities?q=Київ">
               <P>

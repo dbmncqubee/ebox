@@ -41,6 +41,8 @@ export function apiOf(network) {
     // вибрані точки, яких уже немає, — не рахуємо; не лишилось жодної — усі
     places: chosen && chosen.length ? chosen : 'all',
     onlyInStock: Boolean(raw.onlyInStock),
+    // підключено ключ Нової пошти (ставить сервер, server/novaposhta.js): сайт тоді пропонує доставку, інакше — лише самовивіз
+    novaposhta: Boolean(raw.novaposhta),
     orders: Boolean(raw.orders),
     // магазину, якого вже немає, — «Автоматично»
     orderStore: (network?.stores ?? []).some((s) => s.id === raw.orderStore) ? raw.orderStore : 'auto',

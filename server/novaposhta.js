@@ -15,6 +15,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
 
 import { ApiError } from './auth.js'
 import { loadNetwork, pool } from './db.js'
+import { writeServer } from './sync.js'
 import { normalizeRules } from '../src/lib/rules.js'
 
 const NP_URL = process.env.NP_URL || 'https://api.novaposhta.ua/v2.0/json/'
@@ -97,6 +98,8 @@ export async function saveKey({ user }, body) {
      ON CONFLICT (network_id) DO UPDATE SET key_enc = EXCLUDED.key_enc, hint = EXCLUDED.hint, checked_at = now(), updated_by = EXCLUDED.updated_by`,
     [networkId, seal(networkId, key), hint, user.id]
   )
+  await markNetwork(networkId, true, user.id)
+  flagChecked.delete(networkId)
   return { connected: true, hint, checkedAt: new Date().toISOString(), storage: true }
 }
 
@@ -104,7 +107,35 @@ export async function deleteKey({ user }, body) {
   const networkId = String(body?.networkId ?? '')
   await requireRight(user, networkId)
   await pool.query('DELETE FROM np_keys WHERE network_id = $1', [networkId])
+  await markNetwork(networkId, false, user.id)
+  flagChecked.delete(networkId)
   return { connected: false, hint: null, checkedAt: null, storage: Boolean(ENC_KEY) }
+}
+
+/**
+ * Позначка в мережі «Нову пошту підключено» (network.api.novaposhta; сам ключ — лише в np_keys): сайт бачить її в /network і отримує
+ * resync — доставка з’являється чи зникає одразу (рішення власника 2026-11-26: без ключа — лише самовивіз).
+ */
+/**
+ * Позначка в мережі не збігається з ключем (ключ підключили до появи позначки, чи її змінили вручну) — виправити.
+ * Перевіряємо не частіше разу на хвилину для мережі. → мережа (свіжа, якщо змінили).
+ */
+const flagChecked = new Map()
+/** Для самоперевірки: перевірити позначку з наступного запиту. */
+export const resetFlagChecks = () => flagChecked.clear()
+export async function syncFlag(network) {
+  if (Date.now() - (flagChecked.get(network.id) ?? 0) < 60_000) return network
+  flagChecked.set(network.id, Date.now())
+  const has = Boolean((await pool.query('SELECT 1 FROM np_keys WHERE network_id = $1', [network.id])).rows[0])
+  if (has === Boolean(network.api?.novaposhta)) return network
+  await markNetwork(network.id, has, null)
+  return loadNetwork(network.id)
+}
+
+async function markNetwork(networkId, on, userId) {
+  const network = await loadNetwork(networkId)
+  if (Boolean(network.api?.novaposhta) === on) return
+  await writeServer([{ collection: 'networks', id: networkId, data: { ...network, api: { ...(network.api ?? {}), novaposhta: on } } }], userId)
 }
 
 /** Ключ мережі (для запитів) або null — довідники Нової пошти відповідають і без ключа. */

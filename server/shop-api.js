@@ -158,8 +158,10 @@ async function authenticateKey(req) {
   const key = rows[0]
   if (!key || key.revoked_at) throw new ApiError(401, 'Ключ недійсний або видалений', { code: 'UNAUTHORIZED' })
   rateLimit(key.id)
-  const network = await loadNetwork(key.network_id).catch(() => null)
+  let network = await loadNetwork(key.network_id).catch(() => null)
   if (!network) throw new ApiError(401, 'Мережу ключа видалено', { code: 'UNAUTHORIZED' })
+  // позначка «Нову пошту підключено» — за справжнім ключем (його могли підключити раніше, ніж з’явилась позначка)
+  network = await novaposhta.syncFlag(network).catch(() => network)
   if (!apiOf(network).enabled) throw new ApiError(403, 'API вимкнено в EBox: «Сайт і API» → «API працює»', { code: 'API_DISABLED' })
   // «востаннє» — не частіше разу на хвилину
   if (Date.now() - (lastTouch.get(key.id) ?? 0) > 60_000) {
@@ -401,7 +403,7 @@ function networkOut(ctx) {
     places: apiPlacesOf(n)
       .filter((p) => counted.has(p.id))
       .map((p) => ({ id: p.id, type: p.kind, name: p.name, address: p.address || null })),
-    settings: { stock: ctx.api.stock, onlyInStock: ctx.api.onlyInStock },
+    settings: { stock: ctx.api.stock, onlyInStock: ctx.api.onlyInStock, novaposhta: ctx.api.novaposhta },
   }
 }
 

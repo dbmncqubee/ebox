@@ -309,7 +309,15 @@ check('прибрали основну — основною стала інша'
 // Нова пошта: ключ у EBox, сайт шукає міста й відділення через API EBox
 const npBad = await novaposhta.saveKey(who, { networkId: nid, key: 'a'.repeat(32) }).then(() => null, (e) => e)
 check('неправильний ключ Нової пошти — помилка з її текстом', npBad?.code === 'NP_ERROR' && /API key expired/.test(npBad.message), npBad?.message)
+// ключ підключили до появи позначки (стара версія EBox) — позначка ставиться сама з першого запиту сайту
+await pool.query("INSERT INTO np_keys (network_id, key_enc, hint) VALUES ($1, 'x', '••••0000')", [nid])
+novaposhta.resetFlagChecks()
+check('ключ без позначки — позначка ставиться сама', (await get('/network')).body.network.settings.novaposhta === true)
+await novaposhta.deleteKey(who, { networkId: nid })
+const beforeNp = (await get('/network')).body
+check('без ключа — novaposhta: false', beforeNp.network.settings.novaposhta === false)
 const npOk = await novaposhta.saveKey(who, { networkId: nid, key: 'f'.repeat(32) })
+check('підключили ключ — сайт бачить novaposhta: true і resync', (await get('/network')).body.network.settings.novaposhta === true && (await get(`/changes?since=${encodeURIComponent(beforeNp.cursor)}`)).body.resync === true)
 check('ключ Нової пошти збережено (видно лише ••••ffff)', npOk.connected && npOk.hint === '••••ffff')
 check('учасник без правила — не бачить ключа', (await novaposhta.keyInfo({ user: member }, new URL(`http://x/?networkId=${nid}`)).then(() => 'ok', (e) => e.status)) === 403)
 const keyRow = (await pool.query('SELECT key_enc FROM np_keys WHERE network_id = $1', [nid])).rows[0]
@@ -322,8 +330,13 @@ check('поштомати міста', res.status === 200 && res.body.warehouses
 check('відділення без city — 400', (await get('/novaposhta/warehouses?q=5')).status === 400)
 res = await post('/customer/addresses', { phone: '0501112233', add: { method: 'novaposhta', city: 'Київ', cityRef: '8d5a980d-391c-11dd-90d9-001a92567626', point: 'Відділення №5', pointRef: '1ec09d88-e1c2-11e3-8c4a-0050568002cf' } })
 check('адреса з ref Нової пошти', res.body.addresses.some((a) => a.pointRef === '1ec09d88-e1c2-11e3-8c4a-0050568002cf'))
+res = await post('/customer/addresses', { phone: '0501112233', add: { method: 'novaposhta', city: 'Київ', point: '№ 7', recipient: 'Петро Іваненко', recipientPhone: '+38 (063) 555-44-33' } })
+const forOther = res.body.addresses.find((a) => a.recipient === 'Петро Іваненко')
+check('шаблон для іншої людини: телефон отримувача 0635554433', forOther?.recipientPhone === '0635554433' && forOther.text.endsWith('отримувач: Петро Іваненко +38 063 555 44 33'), forOther)
+check('неправильний телефон отримувача — 400', (await post('/customer/addresses', { phone: '0501112233', add: { method: 'novaposhta', city: 'Київ', point: '№ 7', recipientPhone: '12345' } })).status === 400)
 await novaposhta.deleteKey(who, { networkId: nid })
-check('ключ відключено', !(await novaposhta.keyInfo(who, new URL(`http://x/?networkId=${nid}`))).connected)
+check('ключ відключено — novaposhta: false', !(await novaposhta.keyInfo(who, new URL(`http://x/?networkId=${nid}`))).connected && (await get('/network')).body.network.settings.novaposhta === false)
+net = (await pool.query("SELECT data FROM records WHERE collection = 'networks' AND id = $1", [nid])).rows[0].data
 cursor = (await get('/catalog')).body.cursor
 
 // потік: перейменували товар — подія changes за долю секунди

@@ -44,7 +44,7 @@ export function reservedOf(orders) {
 
 /**
  * Адреси доставки покупця (профіль на сайті; рішення власника 2026-11-26): customer.addresses = [{ id, method, city, point, street,
- * house, apartment, recipient, note }], customer.defaultAddressId. point — відділення чи поштомат («№ 5»); street/house/apartment — для
+ * house, apartment, recipient, recipientPhone, note, cityRef, pointRef }], customer.defaultAddressId. point — відділення чи поштомат («№ 5»); street/house/apartment — для
  * кур’єра. Замовлення з addressId бере адресу звідси.
  */
 export const DELIVERY_METHODS = {
@@ -73,6 +73,8 @@ export function normalizeAddress(raw, id) {
     house: cut(raw.house, 20),
     apartment: cut(raw.apartment, 20),
     recipient: cut(raw.recipient, 80),
+    // телефон отримувача (для накладної, коли отримує інша людина); порожньо — телефон покупця. Як customer.phone: «0671234567»
+    recipientPhone: orderPhone(raw.recipientPhone),
     note: cut(raw.note, 200),
     // довідник Нової пошти (/api/v1/novaposhta/…): ref міста й відділення — для накладної
     cityRef: /^[0-9a-f-]{36}$/i.test(String(raw.cityRef ?? '')) ? raw.cityRef : '',
@@ -81,6 +83,7 @@ export function normalizeAddress(raw, id) {
   if (method !== 'pickup' && !a.city) return { error: 'Вкажіть місто (city)' }
   if ((method === 'novaposhta' || method === 'ukrposhta') && !a.point) return { error: 'Вкажіть відділення чи поштомат (point)' }
   if (method === 'courier' && !(a.street && a.house)) return { error: 'Вкажіть вулицю й будинок (street, house)' }
+  if (cut(raw.recipientPhone, 30) && !a.recipientPhone) return { error: 'Неправильний телефон отримувача (recipientPhone)' }
   for (const k of Object.keys(a)) if (a[k] === '') delete a[k]
   return { address: a }
 }
@@ -89,7 +92,9 @@ export function normalizeAddress(raw, id) {
 export function addressText(a) {
   if (!a) return ''
   const where = a.method === 'courier' ? [a.street, a.house && `буд. ${a.house}`, a.apartment && `кв. ${a.apartment}`] : [a.point]
-  return [DELIVERY_METHODS[a.method] ?? a.method, a.city, ...where, a.recipient && `отримувач: ${a.recipient}`, a.note].filter(Boolean).join(', ')
+  const phone = a.recipientPhone ? `+38 ${a.recipientPhone.replace(/^(\d{3})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4')}` : ''
+  const who = [a.recipient, phone].filter(Boolean).join(' ')
+  return [DELIVERY_METHODS[a.method] ?? a.method, a.city, ...where, who && `отримувач: ${who}`, a.note].filter(Boolean).join(', ')
 }
 
 /** Бонуси, які тримають відкриті замовлення (bonusSpend — покупець хоче списати їх на сайті; списує чек на касі). */
