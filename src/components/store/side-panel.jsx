@@ -106,6 +106,21 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
       if (closeRef.current === fn) closeRef.current = null
     }
   }, [closeRef, open])
+  // Escape — закрити (рішення власника 2026-11-26; як стрілки в таблицях — виняток із «без гарячих клавіш»). Лише ПК
+  // і лише панель з × (кошик каси — ні); телефон / планшет — Sheet закривається Escape сам. Не чіпаємо Escape,
+  // який уже обробили (поле, вікно), і коли відкрито вікно, меню чи список — там Escape закриває їх.
+  useEffect(() => {
+    if (!wide || !open || !closable) return
+    const onKey = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      const target = event.target
+      if (target instanceof Element && target.closest('textarea, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return
+      if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"], [role="listbox"][data-state="open"]')) return
+      close.current(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [wide, open, closable])
   // поки панель виїжджає назад — показує те, що було (а не порожнечу)
   const last = useRef(null)
   if (open) last.current = { title, actions, subheader, footer, children }
