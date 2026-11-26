@@ -659,7 +659,7 @@ function SectionRow({ section, values, canGive, onChange, others, extra, alert }
           {on && (alert ? <span className="text-xs text-destructive">{alert}</span> : <span className="truncate text-xs text-muted-foreground">{summaryOf(section, values)}</span>)}
         </label>
         {more && (
-          <Button type="button" variant="quiet" className="px-2 text-xs" aria-expanded={open} aria-controls={`${id}-rules`} aria-label={`${section.label}: детально`} onClick={() => setOpen((v) => !v)}>
+          <Button type="button" variant="secondary" size="sm" aria-expanded={open} aria-controls={`${id}-rules`} aria-label={`${section.label}: детально`} onClick={() => setOpen((v) => !v)}>
             <span className="max-sm:hidden">Детально</span>
             <ChevronRight aria-hidden="true" className={cn('transition-transform', open && 'rotate-90')} />
           </Button>

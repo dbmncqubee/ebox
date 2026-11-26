@@ -9,11 +9,11 @@ import { Slot } from "radix-ui"
  * УСІ кнопки однакові (рішення власника 2026-11-20): без окантовки й акцентного кольору; напівпрозора підкладка з відблиском
  * угорі й м’якою тінню («тон + об’єм», index.css --btn-bg / --lift); при наведенні — щільніша, з розмиттям (GLASS).
  *   default     — головна дія екрана / вікна (одна): вигляд як у всіх (зеленої головної кнопки більше немає)
- *   secondary   — усі інші дії. outline і ghost — старі назви того самого
+ *   secondary   — усі інші дії, і значки теж (× вікна й панелі, ✎, «Прибрати»). outline, ghost і quiet — старі назви того самого
  *   danger      — видалити / звільнити / відключити: як усі, червоний текст
  *   destructive — підтвердження видалення у вікні «Видалити …?»: як усі, червоний текст
- *   bare        — без тла, лише ВСЕРЕДИНІ елемента з тлом (кнопка в полі, «− / +» лічильника, рядок-перемикач)
- *   quiet       — значок без тла: сірий, при наведенні світлішає («+» біля «Ваші місця»)
+ *   bare        — без тла, лише ВСЕРЕДИНІ поля чи іншого елемента з тлом (👁 пароля, × пошуку, «− / +» лічильника, рядок списку).
+ *                 Більше ніде кнопок без тла немає (рішення власника 2026-11-26)
  *   link        — дія в рядку тексту
  * size:
  * Форма — прямокутник із заокругленням 12px (rounded-lg).
@@ -36,9 +36,9 @@ const buttonVariants = cva(
         outline: OUTLINE,
         secondary: OUTLINE,
         danger: "bg-destructive/10 text-destructive hover:bg-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30",
-        ghost: "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+        ghost: OUTLINE,
         bare: "hover:bg-muted hover:text-foreground dark:hover:bg-muted/50",
-        quiet: "text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 data-[state=open]:text-foreground",
+        quiet: OUTLINE,
         link: "h-auto! px-0! text-primary underline-offset-4 hover:underline",
       },
       size: {

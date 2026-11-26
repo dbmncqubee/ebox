@@ -45,7 +45,7 @@ export function BulkBar({ network, store, ids, rules, onPrint, onClear }) {
           Видалити
         </Button>
       )}
-      <Button type="button" variant="quiet" size="icon" aria-label="Зняти вибір" onClick={onClear}>
+      <Button type="button" variant="secondary" size="icon" aria-label="Зняти вибір" onClick={onClear}>
         <X aria-hidden="true" />
       </Button>
 

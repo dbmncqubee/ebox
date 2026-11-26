@@ -310,7 +310,7 @@ function AttributeValues({ attribute, onChange }) {
               key={value}
               type="button"
               onClick={() => onChange({ ...attribute, values: [...attribute.values, value] })}
-              className="inline-flex h-6 items-center gap-1 rounded-sm px-1.5 text-xs font-medium text-gs-900 outline-none hover:bg-gs-a200 hover:text-gs-1000 focus-visible:outline-2 focus-visible:outline-gs-blue"
+              className="inline-flex h-7 items-center gap-1 rounded-md bg-gs-bg px-2 text-xs font-medium text-gs-1000 shadow-gs-border outline-none hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-gs-blue"
             >
               <Plus className="size-3" aria-hidden="true" />
               {value}
@@ -486,8 +486,8 @@ function VariantPhotoCell({ label, row, shared, busy, onPick, onFiles, onChange 
             <span className="text-xs text-muted-foreground">Можна перетягнути файли сюди</span>
             <Button
               type="button"
-              variant="ghost"
-              className="h-8 px-2 text-xs"
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 onChange({ photos: null, mainPhoto: 0 })
                 setOpen(false)
@@ -723,14 +723,14 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
                 onChange={(name) => setAttribute(index, { ...attribute, name })}
               />
               <Hint label="Прибрати характеристику">
-                <Button type="button" variant="quiet" size="icon" className="sm:hidden" aria-label={`Прибрати «${attribute.name || 'характеристику'}»`} onClick={() => removeAttribute(index)}>
+                <Button type="button" variant="secondary" size="icon" className="sm:hidden" aria-label={`Прибрати «${attribute.name || 'характеристику'}»`} onClick={() => removeAttribute(index)}>
                   <Trash2 aria-hidden="true" />
                 </Button>
               </Hint>
             </div>
             <AttributeValues attribute={attribute} onChange={(next) => setAttribute(index, next)} />
             <Hint label="Прибрати характеристику">
-              <Button type="button" variant="quiet" size="icon" className="max-sm:hidden" aria-label={`Прибрати «${attribute.name || 'характеристику'}»`} onClick={() => removeAttribute(index)}>
+              <Button type="button" variant="secondary" size="icon" className="max-sm:hidden" aria-label={`Прибрати «${attribute.name || 'характеристику'}»`} onClick={() => removeAttribute(index)}>
                 <Trash2 aria-hidden="true" />
               </Button>
             </Hint>
@@ -738,7 +738,7 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
         ))}
         {state.attributes.length < MAX_ATTRIBUTES && (
           <div>
-            <Button type="button" variant={state.attributes.length ? 'ghost' : 'secondary'} onClick={addAttribute}>
+            <Button type="button" variant="secondary" onClick={addAttribute}>
               <Plus aria-hidden="true" />
               Характеристика
             </Button>
@@ -906,7 +906,7 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
                           <Hint label={row.id ? 'Видалити варіант (після «Зберегти»)' : 'Прибрати'}>
                             <Button
                               type="button"
-                              variant="quiet"
+                              variant="secondary"
                               size="icon"
                               aria-label={`Прибрати «${label}»`}
                               onClick={() => setRow(key, row.id ? { remove: true } : { create: false })}
@@ -930,7 +930,7 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
               </span>
               <Button
                 type="button"
-                variant="ghost"
+                variant="secondary"
                 onClick={() => {
                   const next = { ...state.rows }
                   for (const x of dropped) next[x.key] = x.row.id ? { ...x.row, remove: false } : { ...x.row, create: true }

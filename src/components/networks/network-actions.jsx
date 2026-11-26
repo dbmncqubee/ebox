@@ -63,7 +63,7 @@ export function pointEdit(network, kind, item) {
 export function EditTitleButton({ label, onClick }) {
   return (
     <Hint label={label}>
-      <Button type="button" variant="ghost" size="icon" aria-label={label} onClick={onClick} className="shrink-0 text-muted-foreground hover:text-foreground">
+      <Button type="button" variant="secondary" size="icon" aria-label={label} onClick={onClick} className="shrink-0">
         <Pencil aria-hidden="true" />
       </Button>
     </Hint>

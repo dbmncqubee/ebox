@@ -199,7 +199,7 @@ export function WorkplacePicker({ network }) {
         Почати роботу
       </Button>
       {!workplace.owner && (
-        <Button type="button" variant="quiet" aria-haspopup="dialog" onClick={() => setAsking(true)}>
+        <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setAsking(true)}>
           Мого магазину немає у списку
         </Button>
       )}
@@ -280,7 +280,7 @@ export function WorkplaceList({ network, onNavigate }) {
         </p>
       )}
       {!workplace.owner && workplace.locked !== 'bound' && (
-        <Button type="button" variant="quiet" aria-haspopup="dialog" onClick={() => setAsking(true)}>
+        <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setAsking(true)}>
           Мого магазину немає у списку
         </Button>
       )}

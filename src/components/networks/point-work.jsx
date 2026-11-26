@@ -105,7 +105,7 @@ export function PointComputers({ network, store }) {
                 </span>
                 {canBind && (
                   <Hint label="Відв’язати">
-                    <Button type="button" variant="quiet" size="icon" aria-haspopup="dialog" aria-label={`Відв’язати «${d.name || 'Комп’ютер'}»`} onClick={() => setRemoving(d)}>
+                    <Button type="button" variant="secondary" size="icon" aria-haspopup="dialog" aria-label={`Відв’язати «${d.name || 'Комп’ютер'}»`} onClick={() => setRemoving(d)}>
                       <X aria-hidden="true" />
                     </Button>
                   </Hint>

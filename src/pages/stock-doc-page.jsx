@@ -757,7 +757,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
         {!receiving && (
           <Button
             type="button"
-            variant="quiet"
+            variant="secondary"
             size="icon-sm"
             className="shrink-0"
             aria-label={`Прибрати «${line.name}»`}

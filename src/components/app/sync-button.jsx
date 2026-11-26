@@ -56,7 +56,7 @@ export function SyncButton({ compact = false, onNavigate }) {
           openSyncDialog()
         }}
       >
-        <Icon aria-hidden="true" className={cn(compact ? 'size-5' : 'size-4.5', sync.syncing && 'animate-spin', sync.online ? 'text-primary' : 'text-destructive')} />
+        <Icon aria-hidden="true" className={cn(compact ? 'size-4' : 'size-4.5', sync.syncing && 'animate-spin', sync.online ? 'text-primary' : 'text-destructive')} />
         {sync.pending > 0 && (
           <span className="absolute -top-1 -right-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold text-primary-foreground tabular-nums">{sync.pending}</span>
         )}

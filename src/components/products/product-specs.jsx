@@ -207,7 +207,7 @@ export function SpecsTab({ networkId, rows, onChange }) {
                 onBlur={() => setActiveKey(null)}
                 className={cn(unfinished(r) && 'ring-1 ring-amber-500/60')}
               />
-              <Button type="button" variant="ghost" size="icon" aria-label={`Прибрати «${r.name || 'рядок'}»`} className="text-muted-foreground" onClick={() => onChange(rows.filter((x) => x.key !== r.key))}>
+              <Button type="button" variant="secondary" size="icon" aria-label={`Прибрати «${r.name || 'рядок'}»`} onClick={() => onChange(rows.filter((x) => x.key !== r.key))}>
                 <X aria-hidden="true" />
               </Button>
             </div>
@@ -230,7 +230,7 @@ export function SpecsTab({ networkId, rows, onChange }) {
                   key={name}
                   type="button"
                   onClick={() => add(name)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-sm text-gs-1000 shadow-gs-border outline-none transition-colors hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-3.5 [&_svg]:text-muted-foreground"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-gs-bg px-3 text-sm text-gs-1000 shadow-gs-border outline-none transition-colors hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-3.5 [&_svg]:text-muted-foreground"
                 >
                   <Plus aria-hidden="true" />
                   {name}

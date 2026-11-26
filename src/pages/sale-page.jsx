@@ -780,8 +780,8 @@ function SaleList({ products: items, total, store, currencies, priceUah, inCart,
                         aria-hidden="true"
                         className={cn(
                           'ml-auto flex h-9 w-fit min-w-9 items-center justify-center rounded-md px-2 text-sm font-medium tabular-nums',
-                          // спокійно — лише «+» без тла; наведення на рядок — тло кружка; у кошику — кружок із кількістю
-                          taken > 0 ? 'bg-gs-1000 text-gs-bg' : full ? 'text-gs-900' : 'text-gs-900 transition-colors group-hover:bg-gs-a200 group-hover:text-gs-1000 group-focus-visible:bg-gs-a200',
+                          // «+» — з тлом, як усі кнопки (власник 2026-11-26); наведення на рядок — щільніше; у кошику — темна з кількістю
+                          taken > 0 ? 'bg-gs-1000 text-gs-bg' : full ? 'bg-gs-bg text-gs-900 shadow-gs-border' : 'bg-gs-bg text-gs-1000 shadow-gs-border transition-colors group-hover:bg-gs-100 group-focus-visible:bg-gs-100',
                           full && taken === 0 && !ask && 'opacity-40'
                         )}
                       >
@@ -837,7 +837,7 @@ function SaleTile({ product, label = null, store, priceUah, inCart, onAdd, canAd
           aria-hidden="true"
           className={cn(
             'flex h-9 min-w-9 shrink-0 items-center justify-center rounded-md px-2 text-sm font-medium tabular-nums',
-            taken > 0 ? 'bg-gs-1000 text-gs-bg' : full ? 'text-gs-900' : 'text-gs-900 transition-colors group-hover:bg-gs-a200 group-hover:text-gs-1000 group-focus-visible:bg-gs-a200',
+            taken > 0 ? 'bg-gs-1000 text-gs-bg' : full ? 'bg-gs-bg text-gs-900 shadow-gs-border' : 'bg-gs-bg text-gs-1000 shadow-gs-border transition-colors group-hover:bg-gs-100 group-focus-visible:bg-gs-100',
             full && taken === 0 && !ask && 'opacity-40'
           )}
         >
@@ -1000,7 +1000,7 @@ function CartLines({ lines, currencies, storeId, onQuantity, canRemove = true, c
             <span tabIndex={cap > 0 || entry ? undefined : 0} className="shrink-0 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue">
               <Button
                 type="button"
-                variant="quiet"
+                variant="secondary"
                 size="icon-sm"
                 className={cn(entry && 'text-emerald-600 hover:text-emerald-600 dark:text-emerald-400 dark:hover:text-emerald-400')}
                 aria-haspopup="dialog"
@@ -1017,7 +1017,7 @@ function CartLines({ lines, currencies, storeId, onQuantity, canRemove = true, c
           <Hint label="Прибрати">
           <Button
             type="button"
-            variant="quiet"
+            variant="secondary"
             size="icon-sm"
             className="shrink-0"
             aria-label={`Прибрати «${product.name}» з кошика`}

@@ -10,7 +10,7 @@ import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
 import { CreateNetworkDialog } from '@/components/networks/network-select'
 import { NotFound } from '@/components/not-found'
 import { openNotifications } from '@/components/notifications-dialog'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -366,6 +366,9 @@ function PlaceTile({ networks, network, onNavigate }) {
   )
 }
 
+/** Значок-кнопка панелі (сповіщення, замок, шестерня): з тлом, як усі кнопки — без тла лише кнопки в полях (власник 2026-11-26). */
+const ICON_BUTTON = cn(buttonVariants({ variant: 'secondary', size: 'icon' }), 'relative')
+
 /** Шестерня внизу — лише налаштування самої людини (рішення власника 2026-11-25). */
 function SettingsButton({ onNavigate, className }) {
   const openAccountSettings = useAccountSettings()
@@ -391,15 +394,14 @@ function SettingsButton({ onNavigate, className }) {
 function PanelFooter({ onNavigate }) {
   const notifications = useNotifications().length
   const { enabled: canLock } = useLock()
-  const icon =
-    'relative flex size-9 shrink-0 items-center justify-center rounded-md text-gs-900 outline-none transition-colors hover:bg-gs-a100 hover:text-gs-1000 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a100 [&>svg]:size-4'
+  const icon = ICON_BUTTON
   const run = (fn) => () => {
     onNavigate?.()
     fn()
   }
   const notesLabel = notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення'
   return (
-    <div className="flex shrink-0 items-center gap-1 border-t border-gs-a400 p-2">
+    <div className="flex shrink-0 items-center gap-2 border-t border-gs-a400 p-2">
       <ProfileMenu onNavigate={onNavigate} />
       <Hint label={notesLabel} side="top">
         <button type="button" aria-haspopup="dialog" aria-label={notesLabel} className={icon} onClick={run(openNotifications)}>
@@ -534,7 +536,7 @@ export function CompactPanel() {
   // у мережі підпис кнопки — робоче місце (де людина продає), інакше — назва бізнесу
   const atWork = network && usesWorkplace(network) && workplace.store
   const title = atWork ? workplace.store.name : network ? placeName(network) : 'Усі мережі'
-  const iconButton = 'relative flex size-9 shrink-0 items-center justify-center rounded-card outline-none transition-colors hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a100 [&>svg]:size-5'
+  const iconButton = ICON_BUTTON
   return (
     <nav aria-label="Меню" className="surface-host glass-panel flex w-22 shrink-0 flex-col items-center gap-3 border-e border-gs-a400 px-2 py-3">
       <Sheet open={open} onOpenChange={setOpen}>
@@ -592,7 +594,7 @@ export function CompactPanel() {
       </div>
       <Hint label={notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення'} side="right">
         <button type="button" aria-haspopup="dialog" aria-label={notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення'} className={iconButton} onClick={openNotifications}>
-          <Bell className="size-5" aria-hidden="true" />
+          <Bell aria-hidden="true" />
           <CountBadge count={notifications} dot className="top-2.5 right-2.5 ring-surface" />
         </button>
       </Hint>

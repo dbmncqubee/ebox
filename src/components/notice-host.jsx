@@ -40,7 +40,7 @@ export function NoticeHost() {
               </Button>
             )}
           </div>
-          <Button type="button" variant="quiet" size="icon" className="-mt-2 -mr-2 shrink-0" aria-label="Закрити сповіщення" onClick={hideNotice}>
+          <Button type="button" variant="secondary" size="icon" className="-mt-2 -mr-2 shrink-0" aria-label="Закрити сповіщення" onClick={hideNotice}>
             <X aria-hidden="true" />
           </Button>
         </div>

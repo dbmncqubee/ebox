@@ -418,7 +418,7 @@ function SupplierDetails({ supplier, network, currencies, points, storeId, docs,
                   ) : (
                     <>
                       <span className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-3 py-2">{body}</span>
-                      <Button type="button" variant="quiet" size="icon-sm" className="mr-1 shrink-0 text-destructive" aria-label={`Видалити: ${title}`} aria-haspopup="dialog" onClick={() => setRemoving(e)}>
+                      <Button type="button" variant="danger" size="icon-sm" className="mr-1 shrink-0" aria-label={`Видалити: ${title}`} aria-haspopup="dialog" onClick={() => setRemoving(e)}>
                         <Trash2 aria-hidden="true" />
                       </Button>
                     </>

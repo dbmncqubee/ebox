@@ -15,7 +15,7 @@ export function SettingsHeader({ title, text = '', parent = null, edit = null })
   return (
     <header className="flex flex-col gap-1">
       {parent && (
-        <Button asChild variant="quiet" className="mb-1 self-start pl-0 has-[>svg:first-child]:pl-0">
+        <Button asChild variant="secondary" size="sm" className="mb-1 self-start">
           <Link to={parent.to}>
             <ChevronLeft aria-hidden="true" />
             {parent.label}
