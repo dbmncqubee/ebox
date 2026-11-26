@@ -3,12 +3,12 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { Building2, ChevronRight, MapPin, Plus, Store, Warehouse } from 'lucide-react'
 
 import { EmptyTableRow } from '@/components/empty-state'
-import { PointActionsMenu, pointActionsOf } from '@/components/networks/network-actions'
+import { DeleteNetwork, networkEdit } from '@/components/networks/network-actions'
 import { useWorkers } from '@/components/networks/point-work'
+import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { SettingsHeader } from '@/components/networks/settings-header'
 import { NotFound } from '@/components/not-found'
 import { Segmented } from '@/components/segmented'
-import { StoreLayout } from '@/components/store/side-panel'
 import { SearchField } from '@/components/store/store-header'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { Badge } from '@/components/ui/badge'
@@ -17,75 +17,94 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useCreatePlace } from '@/hooks/use-create-place'
 import { useNetwork } from '@/hooks/use-networks'
-import { canSeePoints } from '@/lib/menu'
 import { canCreateIn, locationTotal, setNetworkMode, soloOf } from '@/lib/networks'
+import { plural, STORE_FORMS, WAREHOUSE_FORMS } from '@/lib/plural'
 import { networkPath, pointSettingsPath } from '@/lib/routes'
+import { canSeeNetworkPage } from '@/lib/settings-menu'
 import { smartMatch } from '@/lib/smart-search'
 import { registrarsOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
 
 /**
- * «Магазини й склади» (ліва панель, група «Мережа»): таблиця — точка, адреса, каси, хто сьогодні працює, «⋯» (змінити назву чи адресу,
- * видалити). Натиснули рядок — сторінка точки з усім (pages/settings-page). Бачать власник і ті, хто налаштовує точки чи каси мережі.
- * Точка одна — власник може повернути «Один магазин / склад» (меню одразу про неї).
+ * Сторінка мережі (ліва панель, група «Мережа», перший пункт — назва мережі; рішення власника 2026-11-26, варіант «В»): назва й «✎» →
+ * «Магазини й склади» (таблиця: адреса, каси, хто сьогодні працює; натиснули — сторінка точки) → «Скільки у вас точок» (поки точка одна)
+ * → червоний блок «Видалення». Окремий магазин чи склад — та сама сторінка: «✎» міняє ще його назву й адресу.
  */
 export function PointsPage() {
   const { networkId } = useParams()
   const network = useNetwork(networkId)
+
+  useEffect(() => {
+    if (network) document.title = `${network.name} — EBox`
+  }, [network])
+
+  if (!network) return <NotFound title="Мережу не знайдено" />
+  if (!canSeeNetworkPage(network)) return <Navigate to={networkPath(network.id)} replace />
+
+  const solo = soloOf(network)
+  const owner = Boolean(network.access?.isOwner)
+  const counts = [network.stores.length > 0 && plural(network.stores.length, STORE_FORMS), network.warehouses.length > 0 && plural(network.warehouses.length, WAREHOUSE_FORMS)].filter(Boolean).join(', ')
+  const text = solo ? [solo.kind === 'stores' ? 'Магазин' : 'Склад', solo.item.address || 'адресу не вказано'].join(' · ') : `Мережа · ${counts || 'ще без магазинів і складів'}`
+  return (
+    <div className={PAGE}>
+      <SettingsHeader key={`head:${network.id}`} title={network.name} text={text} edit={networkEdit(network)} />
+      <Blocks
+        key={network.id}
+        blocks={[
+          !solo && { title: 'Магазини й склади', content: <PointsTable network={network} /> },
+          owner && locationTotal(network) === 1 && { title: 'Скільки у вас точок', content: <PointsMode network={network} /> },
+          owner && { title: 'Видалення', danger: true, content: <DeleteNetwork network={network} /> },
+        ]}
+      />
+    </div>
+  )
+}
+
+/** Таблиця точок: пошук (коли їх багато) і «Додати» → назва, адреса, каси, хто сьогодні працює; рядок — сторінка точки. */
+function PointsTable({ network }) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const openCreate = useCreatePlace()
   const workersOf = useWorkers(network)
-
-  useEffect(() => {
-    if (network) document.title = `Магазини й склади · ${network.name} — EBox`
-  }, [network])
-
   const points = useMemo(
-    () => (network ? ['stores', 'warehouses'].flatMap((kind) => network[kind].map((item) => ({ key: `${kind}:${item.id}`, kind, item, registrars: kind === 'stores' ? registrarsOf(network, item.id) : [] }))) : []),
+    () => ['stores', 'warehouses'].flatMap((kind) => network[kind].map((item) => ({ key: `${kind}:${item.id}`, kind, item, registrars: kind === 'stores' ? registrarsOf(network, item.id) : [] }))),
     [network]
   )
-  if (!network) return <NotFound title="Мережу не знайдено" />
-  if (soloOf(network) || !canSeePoints(network)) return <Navigate to={networkPath(network.id)} replace />
-
   const trimmed = query.trim()
   const shown = trimmed ? points.filter((p) => smartMatch(trimmed, [p.item.name, p.item.address, p.kind === 'stores' ? 'магазин' : 'склад', p.registrars.map((r) => r.name)])) : points
   const creatable = ['stores', 'warehouses'].filter((kind) => canCreateIn(network, kind))
-  const only = network.access?.isOwner && locationTotal(network) === 1 ? (network.stores.length ? 'stores' : 'warehouses') : null
-  const withActions = points.some((p) => pointActionsOf(network, p.item).rename || pointActionsOf(network, p.item).remove)
-
+  const searchable = points.length > 6
   return (
-    <StoreLayout>
-      <SettingsHeader title="Магазини й склади" text="Натисніть магазин чи склад, щоб побачити все про нього. Змінити назву чи видалити — «⋯» у рядку." />
-      {only && <OnePoint network={network} only={only} />}
-      <div className="flex flex-wrap items-center gap-3">
-        <SearchField value={query} onChange={setQuery} placeholder="Назва або адреса" label="Пошук магазинів і складів" className="flex min-w-64 flex-1 items-center gap-2" />
-        {creatable.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button">
-                <Plus aria-hidden="true" />
-                Додати
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="bottom" align="end" className="w-52">
-              {creatable.includes('stores') && (
-                <DropdownMenuItem onSelect={() => openCreate('stores', network.id)}>
-                  <Store aria-hidden="true" />
-                  Магазин
-                </DropdownMenuItem>
-              )}
-              {creatable.includes('warehouses') && (
-                <DropdownMenuItem onSelect={() => openCreate('warehouses', network.id)}>
-                  <Warehouse aria-hidden="true" />
-                  Склад
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
-
+    <div className="flex flex-col gap-3">
+      {(searchable || creatable.length > 0) && (
+        <div className="flex flex-wrap items-center gap-3">
+          {searchable && <SearchField value={query} onChange={setQuery} placeholder="Назва або адреса" label="Пошук магазинів і складів" className="flex min-w-64 flex-1 items-center gap-2" />}
+          {creatable.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant={searchable ? 'default' : 'secondary'}>
+                  <Plus aria-hidden="true" />
+                  Додати магазин чи склад
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="bottom" align="start" className="w-52">
+                {creatable.includes('stores') && (
+                  <DropdownMenuItem onSelect={() => openCreate('stores', network.id)}>
+                    <Store aria-hidden="true" />
+                    Магазин
+                  </DropdownMenuItem>
+                )}
+                {creatable.includes('warehouses') && (
+                  <DropdownMenuItem onSelect={() => openCreate('warehouses', network.id)}>
+                    <Warehouse aria-hidden="true" />
+                    Склад
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      )}
       <div className={TABLE_FRAME}>
         <Table>
           <TableHeader>
@@ -94,8 +113,8 @@ export function PointsPage() {
               <TableHead className="@max-[44rem]:hidden">Адреса</TableHead>
               <TableHead>Каси</TableHead>
               <TableHead className="@max-[34rem]:hidden">Сьогодні працюють</TableHead>
-              <TableHead className={withActions ? 'w-20' : 'w-10'}>
-                <span className="sr-only">Дії</span>
+              <TableHead className="w-10">
+                <span className="sr-only">Відкрити</span>
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -132,11 +151,8 @@ export function PointsPage() {
                       {p.kind !== 'stores' ? <span className="text-muted-foreground">—</span> : p.registrars.length ? p.registrars.map((r) => r.name).join(', ') : <Badge variant="outline" className="border-amber-500/50 text-amber-600 dark:text-amber-400">Немає каси</Badge>}
                     </TableCell>
                     <TableCell className={cn('whitespace-normal @max-[34rem]:hidden', !names.length && 'text-muted-foreground')}>{names.join(', ') || '—'}</TableCell>
-                    <TableCell className={withActions ? 'w-20' : 'w-10'}>
-                      <span className="flex items-center justify-end gap-1">
-                        <PointActionsMenu network={network} kind={p.kind} item={p.item} className="size-8" />
-                        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                      </span>
+                    <TableCell className="w-10">
+                      <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
                     </TableCell>
                   </TableRow>
                 )
@@ -145,20 +161,22 @@ export function PointsPage() {
           </TableBody>
         </Table>
       </div>
-    </StoreLayout>
+    </div>
   )
 }
 
-/** Точка в мережі одна: «Один магазин» (меню одразу про нього, вибирати нічого) чи «Кілька точок». */
-function OnePoint({ network, only }) {
+/** Точка одна: «Один магазин» (меню одразу про нього, вибирати нічого) чи «Кілька точок» (можна додати ще). */
+function PointsMode({ network }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const solo = soloOf(network)
+  const only = network.stores.length ? 'stores' : 'warehouses'
+  const one = only === 'stores' ? 'Один магазин' : 'Один склад'
   const change = async (value) => {
-    if (value === 'many') return
     setBusy(true)
     setError('')
     try {
-      await setNetworkMode(network.id, false)
+      await setNetworkMode(network.id, value === 'many')
     } catch (err) {
       setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
     } finally {
@@ -168,17 +186,17 @@ function OnePoint({ network, only }) {
   return (
     <div className="flex flex-col gap-2">
       <Segmented
-        showLabel
         label="Скільки у вас точок"
         disabled={busy}
+        className="max-w-md"
         options={[
-          { value: 'one', label: only === 'stores' ? 'Один магазин' : 'Один склад', icon: only === 'stores' ? Store : Warehouse },
+          { value: 'one', label: one, icon: only === 'stores' ? Store : Warehouse },
           { value: 'many', label: 'Кілька точок', icon: Building2 },
         ]}
-        value="many"
+        value={solo ? 'one' : 'many'}
         onChange={change}
       />
-      <p className="text-xs text-muted-foreground">Поки точка одна, можна вибрати «{only === 'stores' ? 'Один магазин' : 'Один склад'}»: меню буде одразу про неї, а цей список зникне.</p>
+      <p className="text-xs text-muted-foreground">{solo ? 'Меню одразу про цю точку, вибирати нічого не треба. «Кілька точок» — щоб додати ще магазин чи склад.' : `«${one}» — меню буде одразу про цю точку, без вибору.`}</p>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

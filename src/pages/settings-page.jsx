@@ -3,7 +3,7 @@ import { Link, Navigate, useParams } from 'react-router-dom'
 
 import { NetworkCashTab, StoreCashCard } from '@/components/networks/cash-registers'
 import { LinkedLocationsTab } from '@/components/networks/linked-locations-tab'
-import { PointActionsMenu } from '@/components/networks/network-actions'
+import { DeletePoint, pointEdit } from '@/components/networks/network-actions'
 import { NetworkBonusTab } from '@/components/networks/network-bonus-tab'
 import { NetworkCurrenciesSection } from '@/components/networks/network-currencies-tab'
 import { NetworkDiscountsTab } from '@/components/networks/network-groups-tab'
@@ -12,6 +12,7 @@ import { NetworkRoundingTab } from '@/components/networks/network-rounding-tab'
 import { MoveToNewNetwork } from '@/components/networks/network-select'
 import { PlacePeopleTab } from '@/components/networks/place-people-tab'
 import { PointComputers, PointWorkers } from '@/components/networks/point-work'
+import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { SettingsHeader } from '@/components/networks/settings-header'
 import { StaffHoursSection } from '@/components/networks/work-hours-section'
 import { NotFound } from '@/components/not-found'
@@ -27,7 +28,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * Розділи керування: key → { text — для чого сторінка, blocks: [{ title, text, content }] }. Люди, точки, журнал і архів — свої сторінки.
- * Назву мережі змінюють і мережу видаляють із меню плитки вгорі лівої панелі (components/networks/network-actions).
+ * Назву мережі змінюють і мережу видаляють на її сторінці (pages/points-page): «✎» у заголовку й червоний блок «Видалення».
  */
 const SECTIONS = {
   hours: (network) => ({ text: 'Коли працівники можуть працювати. В інший час вони можуть лише переглядати.', blocks: [{ title: 'Спільний графік', content: <StaffHoursSection network={network} /> }] }),
@@ -85,27 +86,19 @@ export function SettingsPage() {
   const { text, blocks: all } = point ? pointSections(network, kind, point) : SECTIONS[section](network)
   const blocks = all.filter(Boolean)
   return (
-    <div className={cn(PAGE, blocks.length === 1 ? 'gap-4' : 'gap-6')}>
+    <div className={cn(PAGE, blocks.length === 1 && 'gap-4')}>
+      {/* key: інша точка — заголовок з нуля (не лишається відкритим поле назви) */}
       <SettingsHeader
-        network={network}
+        key={`head:${network.id}:${key}`}
         title={title}
         text={text}
         parent={point ? { to: pointsPath(network.id), label: current.label } : null}
-        actions={point && <PointActionsMenu network={network} kind={kind} item={point} leaveTo={pointsPath(network.id)} />}
+        edit={point ? pointEdit(network, kind, point) : null}
       />
-      <div key={`${network.id}:${key}`} className="flex flex-col gap-6 [&>*+*]:border-t [&>*+*]:border-gs-a400 [&>*+*]:pt-6">
-        {blocks.map((b) => (
-          <Block key={b.title} title={b.title} text={b.text} single={blocks.length === 1}>
-            {b.content}
-          </Block>
-        ))}
-      </div>
+      <Blocks key={`${network.id}:${key}`} blocks={blocks} />
     </div>
   )
 }
-
-/** Текст налаштувань більший, ніж у таблицях: назва рядка 16, пояснення 14 — щоб читалось у будь-якому віці. */
-const PAGE = 'flex w-full flex-col [--text-sm:1rem] [--text-xs:0.875rem]'
 
 /** «Збережено», щойно щось змінили на сторінці: мережа змінилась одразу після дії людини (не синхронізацією). */
 function useSavedNotice(network) {
@@ -128,28 +121,7 @@ function useSavedNotice(network) {
   }, [id, text])
 }
 
-/* ---------- розділ ---------- */
-
-/** Блок сторінки згори вниз: назва 16/600 → пояснення → вміст (single — без назви: вона вже вгорі сторінки). */
-function Block({ title, text, single, children }) {
-  return (
-    // останній список блока — без лінії знизу: блоки вже розділяє сторінка
-    <section
-      aria-label={title}
-      className="@container flex min-w-0 flex-col gap-3 [&>*>:is([data-list-box],[data-block]):last-child]:shadow-none! [&>:is([data-list-box],[data-block]):last-child]:shadow-none!"
-    >
-      {(!single || text) && (
-        <div className="flex flex-col gap-1">
-          {!single && <h2 className="text-lg font-semibold">{title}</h2>}
-          {text && <p className="text-sm text-muted-foreground">{text}</p>}
-        </div>
-      )}
-      {children}
-    </section>
-  )
-}
-
-/** Магазин чи склад мережі: усе на одній сторінці; під назвою — адреса, назву й адресу змінюють у «⋯». */
+/** Магазин чи склад мережі: усе на одній сторінці; під назвою — адреса («✎» — змінити), унизу — «Видалення». */
 function pointSections(network, kind, item) {
   const isStore = kind === 'stores'
   const other = isStore ? 'warehouses' : 'stores'
@@ -193,6 +165,7 @@ function pointSections(network, kind, item) {
           text: `${isStore ? 'Магазин' : 'Склад'} стане окремим бізнесом зі своїм меню й налаштуваннями.`,
           content: <MoveToNewNetwork network={network} kind={kind} item={item} />,
         },
+      can(network, item.id, 'deleteLocation') && { title: 'Видалення', danger: true, content: <DeletePoint network={network} kind={kind} item={item} /> },
     ],
   }
 }

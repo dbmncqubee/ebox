@@ -22,15 +22,19 @@ export function AppSidebar() {
     )
   }
 
+  // панель прибита до вікна (fixed), а не «липне» (sticky): коли гортають сторінку, Windows перемальовувала її — кнопки внизу
+  // ледь здригались (рішення власника 2026-11-26). Порожній блок тієї ж ширини тримає місце в рядку.
   return (
-    <aside className="sticky top-0 z-30 flex h-dvh shrink-0">
-      <ErrorBoundary fallback={null}>
-        {roomy ? (
-          <LivePanel />
-        ) : (
-          <CompactPanel />
-        )}
-      </ErrorBoundary>
-    </aside>
+    <div className={roomy ? 'w-76 shrink-0' : 'w-22 shrink-0'}>
+      <aside className="fixed inset-y-0 left-0 z-30 flex h-dvh">
+        <ErrorBoundary fallback={null}>
+          {roomy ? (
+            <LivePanel />
+          ) : (
+            <CompactPanel />
+          )}
+        </ErrorBoundary>
+      </aside>
+    </div>
   )
 }
