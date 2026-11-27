@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Hint } from '@/components/ui/tooltip'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { ordersPath } from '@/lib/routes'
 import { apiOf, apiPlacesOf, MAX_API_KEYS, NP_PAYMENTS, STOCK_MODES } from '@/lib/api-core'
 import { apiBaseUrl, createApiKey, listApiKeys, npCities, npDeleteKey, npKeyInfo, npSaveKey, npWarehouses, revokeApiKey, saveApiSettings } from '@/lib/site-api'
@@ -297,10 +298,6 @@ function NpWaybills({ network }) {
   const { save, error } = useSaver(network)
   // лише змінене — решту saveApiSettings бере з мережі, як вона є зараз
   const set = (patch) => save({ np: patch })
-  const [weight, setWeight] = useState(String(np.weight).replace('.', ','))
-  const [description, setDescription] = useState(np.description)
-  useEffect(() => setWeight(String(np.weight).replace('.', ',')), [np.weight])
-  useEffect(() => setDescription(np.description), [np.description])
   return (
     <div className="flex flex-col gap-3">
       <SaveError error={error} />
@@ -308,7 +305,7 @@ function NpWaybills({ network }) {
         <SwitchRow
           id={`${id}-auto`}
           label="Створювати ТТН автоматично"
-          description="Замовлення з доставкою Новою поштою прийняли — EBox сам створює накладну: покупець, відділення, оголошена вартість на суму замовлення, оплата при отриманні. Вам — лише принести посилку. Скасували замовлення — ТТН видаляється."
+          description="Замовлення з доставкою Новою поштою прийняли — EBox сам створює накладну: покупець, відділення, оголошена вартість на суму замовлення, оплата при отриманні. Вагу, розміри й опис можна вказати, коли приймаєте (не знаєте — вкажуть на пошті). Скасували замовлення — ТТН видаляється."
           checked={np.autoTtn}
           onChange={(autoTtn) => set({ autoTtn })}
         />
@@ -320,50 +317,71 @@ function NpWaybills({ network }) {
           <span className="text-sm font-medium">Звідки відправляєте</span>
           <NpPlacePicker network={network} np={np} onPick={set} />
         </div>
-        <div className="grid gap-3 px-3 py-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={`${id}-w`}>Вага посилки, кг</Label>
-            <Input
-              id={`${id}-w`}
-              value={weight}
-              inputMode="decimal"
-              onChange={(e) => setWeight(e.target.value)}
-              onBlur={() => {
-                const n = Number(weight.replace(',', '.'))
-                if (Number.isFinite(n) && n >= 0.1 && n !== np.weight) set({ weight: n })
-                else setWeight(String(np.weight).replace('.', ','))
-              }}
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={`${id}-d`}>Опис вантажу</Label>
-            <Input id={`${id}-d`} value={description} maxLength={100} onChange={(e) => setDescription(e.target.value)} onBlur={() => description.trim() !== np.description && set({ description: description.trim() })} />
-          </div>
-        </div>
       </ListBox>
     </div>
   )
 }
 
-/** Місто й відділення відправки: пишете місто → вибираєте; далі — відділення (номер чи вулиця). */
+/**
+ * Звідки відправляєте — два поля (рішення власника 2026-11-27): «Місто» (пишете — підказки міст), далі «Відділення чи поштомат»
+ * (список міста; номер — точно). Підказки — поверх сторінки (Popover), як випадні списки програми.
+ */
 function NpPlacePicker({ network, np, onPick }) {
-  const [editing, setEditing] = useState(!np.senderPointRef)
-  const [q, setQ] = useState('')
-  const [city, setCity] = useState(np.senderCityRef ? { ref: np.senderCityRef, name: np.senderCityName } : null)
+  const id = useId()
+  const city = np.senderCityRef ? { ref: np.senderCityRef, name: np.senderCityName } : null
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-city`}>Місто</Label>
+        <NpCombo
+          id={`${id}-city`}
+          label="Місто"
+          value={city?.name ?? ''}
+          placeholder="Наприклад: Лозова"
+          minChars={2}
+          search={async (q) => (await npCities(network.id, q)).cities.map((c) => ({ ref: c.ref, name: c.name, sub: [c.area && `${c.area} обл.`, c.type].filter(Boolean).join(' · ') }))}
+          // нове місто — відділення вибрати знову
+          onPick={(c) => c.ref !== np.senderCityRef && onPick({ senderCityRef: c.ref, senderCityName: c.name, senderPointRef: '', senderPointName: '' })}
+        />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-point`}>Відділення чи поштомат</Label>
+        <NpCombo
+          key={city?.ref ?? 'none'}
+          id={`${id}-point`}
+          label="Відділення чи поштомат"
+          value={np.senderPointName}
+          placeholder={city ? 'Номер чи вулиця' : 'Спершу виберіть місто'}
+          disabled={!city}
+          minChars={0}
+          search={async (q) => (await npWarehouses(network.id, city.ref, q)).warehouses.map((w) => ({ ref: w.ref, name: w.name }))}
+          onPick={(w) => onPick({ senderPointRef: w.ref, senderPointName: w.name })}
+        />
+      </div>
+    </div>
+  )
+}
+
+/** Поле з підказками з довідника Нової пошти: пишете — список поверх сторінки; вибрали — у полі назва. */
+function NpCombo({ id, label, value, placeholder, disabled = false, minChars = 2, search, onPick }) {
+  const [text, setText] = useState(value)
+  const [open, setOpen] = useState(false)
   const [list, setList] = useState([])
   const [busy, setBusy] = useState(false)
   const [fail, setFail] = useState('')
+  useEffect(() => setText(value), [value])
+  const typed = text !== value
   useEffect(() => {
-    if (!editing) return
-    const text = q.trim()
-    if (!city && text.length < 2) return setList([])
+    if (!open || disabled) return
+    const q = typed ? text.trim() : ''
+    if (q.length < minChars) return setList([])
     let alive = true
     setBusy(true)
     const t = setTimeout(async () => {
       try {
-        const r = city ? await npWarehouses(network.id, city.ref, text) : await npCities(network.id, text)
+        const items = await search(q)
         if (alive) {
-          setList(city ? r.warehouses : r.cities)
+          setList(items)
           setFail('')
         }
       } catch (err) {
@@ -371,62 +389,63 @@ function NpPlacePicker({ network, np, onPick }) {
       } finally {
         if (alive) setBusy(false)
       }
-    }, 300)
+    }, 250)
     return () => {
       alive = false
       clearTimeout(t)
     }
-  }, [q, city, editing, network.id])
-  if (!editing) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-sm">
-          {np.senderCityName}, {np.senderPointName}
-        </span>
-        <Button type="button" variant="secondary" size="sm" onClick={() => setEditing(true)}>
-          Змінити
-        </Button>
-      </div>
-    )
-  }
+    // search — нова функція щоразу; шукаємо за текстом
+  }, [text, open, disabled, minChars, typed])
   return (
-    <div className="flex flex-col gap-2">
-      {city && (
-        <div className="flex items-center justify-between gap-3 text-sm">
-          <span>{city.name}</span>
-          <Button type="button" variant="secondary" size="sm" onClick={() => (setCity(null), setQ(''), setList([]))}>
-            Інше місто
-          </Button>
-        </div>
-      )}
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={city ? 'Номер відділення чи вулиця' : 'Місто, наприклад: Лозова'} aria-label={city ? 'Пошук відділення' : 'Пошук міста'} autoComplete="off" />
+    <div className="flex flex-col gap-1">
+      <Popover open={open && list.length > 0} onOpenChange={(v) => !v && setOpen(false)}>
+        <PopoverAnchor asChild>
+          <Input
+            id={id}
+            value={text}
+            disabled={disabled}
+            onChange={(e) => (setText(e.target.value), setOpen(true))}
+            onFocus={(e) => (e.currentTarget.select(), setOpen(true))}
+            onBlur={() => setTimeout(() => (setOpen(false), setText(value)), 150)}
+            placeholder={placeholder}
+            role="combobox"
+            aria-expanded={open && list.length > 0}
+            aria-autocomplete="list"
+            autoComplete="off"
+          />
+        </PopoverAnchor>
+        <PopoverContent
+          sideOffset={4}
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+          onInteractOutside={(e) => e.target?.closest?.('[role=combobox]') && e.preventDefault()}
+          className="w-(--radix-popover-trigger-width) min-w-64 p-2"
+        >
+          <ul role="listbox" aria-label={label} className="flex max-h-72 flex-col overflow-y-auto">
+            {list.slice(0, 50).map((x) => (
+              <li key={x.ref}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={x.name === value}
+                  className="flex min-h-9 w-full flex-col justify-center gap-0.5 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-gs-a100 focus-visible:bg-gs-a100"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    onPick(x)
+                    setText(x.name)
+                    setOpen(false)
+                  }}
+                >
+                  <span>{x.name}</span>
+                  {x.sub && <span className="text-xs text-muted-foreground">{x.sub}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </PopoverContent>
+      </Popover>
       {fail && <p className="text-xs text-destructive">{fail}</p>}
-      {busy && <p className="text-xs text-muted-foreground">Шукаємо…</p>}
-      {list.length > 0 && (
-        <ListBox as="ul" className="max-h-64 overflow-y-auto">
-          {list.slice(0, 30).map((x) => (
-            <li key={x.ref}>
-              <button
-                type="button"
-                className="flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm outline-none hover:bg-gs-a100 focus-visible:bg-gs-a100"
-                onClick={() => {
-                  if (!city) {
-                    setCity({ ref: x.ref, name: x.name })
-                    setQ('')
-                    setList([])
-                    return
-                  }
-                  onPick({ senderCityRef: city.ref, senderCityName: city.name, senderPointRef: x.ref, senderPointName: x.name })
-                  setEditing(false)
-                }}
-              >
-                <span>{x.name}</span>
-                {!city && x.area && <span className="text-xs text-muted-foreground">{x.area} обл. · {x.type}</span>}
-              </button>
-            </li>
-          ))}
-        </ListBox>
-      )}
+      {busy && open && <p className="text-xs text-muted-foreground">Шукаємо…</p>}
     </div>
   )
 }

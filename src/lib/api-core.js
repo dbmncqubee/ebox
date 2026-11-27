@@ -57,7 +57,7 @@ export function apiOf(network) {
  *   payment — 'card' (грошовий переказ на картку з кабінету Нової пошти; на розрахунковий рахунок так не можна) |
  *             'control' («Контроль оплати» на розрахунковий рахунок; потрібен договір з Новою поштою),
  *   senderCityRef / senderCityName, senderPointRef / senderPointName — звідки відправляєте (відділення, куди приносите посилку),
- *   weight (кг), description — опис вантажу, width / length / height (см) — розміри посилки за замовчуванням }
+ * Вага, габарити й опис — не тут, а в замовленні, коли його приймають (необовʼязково; order.parcel, lib/orders-core.js). }
  * Оголошена вартість (страховка) — сума замовлення, післяплата — до сплати (мінус бонуси); доставку платить отримувач.
  */
 export const NP_PAYMENTS = {
@@ -78,11 +78,6 @@ export function npOf(raw = {}) {
     senderCityName: String(r.senderCityName ?? '').slice(0, 120),
     senderPointRef: ref(r.senderPointRef),
     senderPointName: String(r.senderPointName ?? '').slice(0, 200),
-    weight: num(r.weight, 1, 0.1, 1000),
-    description: String(r.description ?? '').trim().slice(0, 100) || 'Товари',
-    width: num(r.width, 20, 1, 300),
-    length: num(r.length, 30, 1, 300),
-    height: num(r.height, 10, 1, 300),
   }
 }
 /** Чого бракує для ТТН у налаштуваннях: '' — усе є. */

@@ -24,6 +24,7 @@ import { ApiError } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { onOrdersPushed, writeServer } from './sync.js'
 import { apiOf, npMissing } from '../src/lib/api-core.js'
+import { normalizeParcel } from '../src/lib/orders-core.js'
 import { normalizeRules } from '../src/lib/rules.js'
 
 const NP_URL = process.env.NP_URL || 'https://api.novaposhta.ua/v2.0/json/'
@@ -231,16 +232,18 @@ async function createTtn(network, order, byName) {
     const recipientContact = recipient?.ContactPerson?.data?.[0]?.Ref
     if (!recipient?.Ref || !recipientContact) return fail('Нова пошта не створила отримувача')
     const total = r2(order.total)
+    const parcel = normalizeParcel(order.parcel)
     const toPay = r2((order.total ?? 0) - (order.bonusSpend ?? 0))
     const props = {
       PayerType: 'Recipient',
       PaymentMethod: 'Cash',
       DateTime: npDate(),
       CargoType: 'Parcel',
-      Weight: String(cfg.weight),
+      // вага й опис — з посилки замовлення; не вказали — мінімальні (Нова пошта зважить у відділенні)
+      Weight: String(parcel?.weight ?? 0.1),
       ServiceType: 'WarehouseWarehouse',
       SeatsAmount: '1',
-      Description: cfg.description,
+      Description: parcel?.description || 'Товари',
       Cost: String(Math.max(1, Math.round(total))),
       CitySender: cfg.senderCityRef,
       Sender: sender.Ref,
@@ -252,15 +255,20 @@ async function createTtn(network, order, byName) {
       RecipientAddress: order.address.pointRef,
       ContactRecipient: recipientContact,
       RecipientsPhone: phone,
-      OptionsSeat: [
-        {
-          volumetricVolume: String(Math.round(((cfg.width * cfg.length * cfg.height) / 4000) * 100) / 100),
-          volumetricWidth: String(cfg.width),
-          volumetricLength: String(cfg.length),
-          volumetricHeight: String(cfg.height),
-          weight: String(cfg.weight),
-        },
-      ],
+      // габарити — лише якщо їх вказали (інакше їх виміряють у відділенні)
+      ...(parcel?.length
+        ? {
+            OptionsSeat: [
+              {
+                volumetricVolume: String(Math.round(((parcel.width * parcel.length * parcel.height) / 4000) * 100) / 100),
+                volumetricWidth: String(parcel.width),
+                volumetricLength: String(parcel.length),
+                volumetricHeight: String(parcel.height),
+                weight: String(parcel.weight ?? 0.1),
+              },
+            ],
+          }
+        : {}),
       // післяплата: до сплати (мінус бонуси); оплатили бонусами повністю — без неї
       ...(toPay > 0
         ? cfg.payment === 'control'

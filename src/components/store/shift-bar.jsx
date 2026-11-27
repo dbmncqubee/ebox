@@ -176,7 +176,8 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
       </DropdownMenuTrigger>
       {/* як усі списки: від краю кнопки, ширина — як у кнопки, 8px від неї */}
       <DropdownMenuContent side="bottom" align={layout === 'header' ? 'end' : 'start'} sideOffset={8} className="w-(--radix-dropdown-menu-trigger-width) rounded-md">
-        <DropdownMenuLabel className="flex flex-col gap-1 py-2">
+        {/* h-auto: заголовок у кілька рядків (стандартна мітка меню — 32px, решта рядків обрізалась) */}
+        <DropdownMenuLabel className="h-auto flex-col items-stretch gap-1 py-2">
           <span className="truncate text-sm font-medium">Зміна №{shiftNumberOf(shift)}</span>
           <span className="truncate text-xs font-normal text-muted-foreground">
             {registrar.name} · {REGISTRAR_MODES[mode]}
@@ -186,7 +187,10 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
           {currentUser && <span className="truncate text-xs font-normal text-muted-foreground">Продавець: {formatShortName(currentUser)}</span>}
           {isServerShift(shift) ? (
             // каса на сервері: чеки підписує ключ касира зміни
-            <span className="text-xs font-normal break-words text-muted-foreground">Касир (підпис КЕП): {shift.cashierName}</span>
+            <span className="text-xs font-normal break-words text-muted-foreground">
+              {/* вимкнена каса (без ДПС) нічого не підписує */}
+              {shift.fiscal ? 'Касир (підпис КЕП)' : 'Касир'}: {shift.cashierName}
+            </span>
           ) : (
             key?.owner && (
               // повне ім’я — з переносом (не обрізаємо: видно, чий підпис)

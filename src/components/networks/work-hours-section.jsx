@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Clock } from 'lucide-react'
 
-import { Input } from '@/components/ui/input'
+import { TimeField } from '@/components/time-field'
 import { Switch } from '@/components/ui/switch'
 import { Segmented } from '@/components/segmented'
 import { setStaffHours } from '@/lib/networks'
@@ -59,14 +59,15 @@ export function StaffHoursSection({ network }) {
 }
 
 function TimeRange({ id, value, onChange, label }) {
-  const set = (key) => (e) => e.target.value && onChange({ ...value, [key]: e.target.value })
+  // час — з вікна вибору (components/time-field)
+  const set = (key) => (v) => v && onChange({ ...value, [key]: v })
   return (
     <span className="flex items-center gap-2">
-      <Input id={`${id}-from`} type="time" value={value.from} onChange={set('from')} aria-label={`${label}: з`} className="w-28 tabular-nums" />
+      <TimeField id={`${id}-from`} value={value.from} onChange={(v) => set('from')(v)} label={`${label}: з`} />
       <span className="text-sm text-muted-foreground" aria-hidden="true">
         –
       </span>
-      <Input id={`${id}-to`} type="time" value={value.to} onChange={set('to')} aria-label={`${label}: до`} className="w-28 tabular-nums" />
+      <TimeField id={`${id}-to`} value={value.to} onChange={(v) => set('to')(v)} label={`${label}: до`} />
     </span>
   )
 }

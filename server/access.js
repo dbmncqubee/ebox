@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto'
 
 import { ApiError } from './auth.js'
 import { allRulesFor, grantedRules, normalizeRules, STOCK_RULES } from '../src/lib/rules.js'
-import { canMoveOrder } from '../src/lib/orders-core.js'
+import { canMoveOrder, normalizeParcel } from '../src/lib/orders-core.js'
 
 /** Товари бачать ті, кому вони для чогось потрібні (сама назва точки в списку товарів не відкриває). */
 const PRODUCT_RULES = ['productsView', 'stockOthers', 'purchasePrice', 'productsAdd', 'productsEdit', 'productsDelete', 'labelsPrint', 'sell', 'refund', 'closeOthersShift', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', 'reportsView', ...STOCK_RULES, 'stockPost']
@@ -180,6 +180,8 @@ function mergeOrder(access, old, data) {
     storeId,
     history,
     note: typeof data.note === 'string' ? data.note.slice(0, 1000) : old.note,
+    // посилка для ТТН (вага, габарити, опис) — необовʼязково, вказують, коли приймають
+    parcel: data.parcel !== undefined ? (normalizeParcel(data.parcel) ?? undefined) : old.parcel,
     cancelReason: status === 'cancelled' ? String(data.cancelReason ?? '').slice(0, 300) : undefined,
     updatedAt: data.updatedAt ?? old.updatedAt,
   }

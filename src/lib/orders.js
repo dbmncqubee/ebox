@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react'
 import { getCurrentUser } from '@/lib/auth'
 import { loadOrderToCart } from '@/lib/carts'
 import { createCollection, DataError } from '@/lib/collection'
-import { canMoveOrder, ORDER_STATUSES } from '@/lib/orders-core'
+import { canMoveOrder, normalizeParcel, ORDER_STATUSES } from '@/lib/orders-core'
 import { can, getNetworksSnapshot } from '@/lib/networks'
 import { formatShortName } from '@/lib/user-name'
 
@@ -49,7 +49,8 @@ function change(orderId, patch, entry) {
   return ordersStore.replace(next)
 }
 
-export const acceptOrder = (orderId) => change(orderId, { status: 'accepted' }, { status: 'accepted' })
+/** Прийняти; parcel — посилка для ТТН (вага, габарити, опис; необовʼязково). */
+export const acceptOrder = (orderId, parcel) => change(orderId, { status: 'accepted', ...(parcel !== undefined ? { parcel: normalizeParcel(parcel) ?? undefined } : {}) }, { status: 'accepted' })
 export const reopenOrder = (orderId) => change(orderId, { status: 'new' }, { status: 'new' })
 export const cancelOrder = (orderId, reason = '') => change(orderId, { status: 'cancelled', cancelReason: String(reason).trim().slice(0, 300) }, { status: 'cancelled' })
 export const setOrderStore = (orderId, storeId) => change(orderId, { storeId }, { storeId })

@@ -77,6 +77,7 @@ export function OrdersPage() {
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(null)
   const [cancelling, setCancelling] = useState(null)
+  const [accepting, setAccepting] = useState(null)
 
   useEffect(() => {
     document.title = network ? `Замовлення · ${placeName(network)} — EBox` : 'Замовлення — EBox'
@@ -150,7 +151,13 @@ export function OrdersPage() {
                   </Button>
                 )}
                 {selected.status === 'new' && (
-                  <Button type="button" variant="secondary" onClick={() => run(() => acceptOrder(selected.id), 'Замовлення прийнято')}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    // доставка Новою поштою — спершу посилка для ТТН (вага, розміри, опис; необовʼязково)
+                    aria-haspopup={selected.address?.method === 'novaposhta' ? 'dialog' : undefined}
+                    onClick={() => (selected.address?.method === 'novaposhta' ? setAccepting(selected) : run(() => acceptOrder(selected.id), 'Замовлення прийнято'))}
+                  >
                     <Check aria-hidden="true" />
                     Прийняти
                   </Button>
@@ -239,6 +246,14 @@ export function OrdersPage() {
         </Table>
       </div>
 
+      <ParcelDialog
+        order={accepting}
+        onOpenChange={(open) => !open && setAccepting(null)}
+        onAccept={(parcel) => {
+          run(() => acceptOrder(accepting.id, parcel), 'Замовлення прийнято')
+          setAccepting(null)
+        }}
+      />
       <CancelDialog
         order={cancelling}
         onOpenChange={(open) => !open && setCancelling(null)}
@@ -303,6 +318,16 @@ function OrderDetails({ network, order, canHandle, many }) {
         <dd className="tabular-nums">{when(order.createdAt)}</dd>
         <dt>Сайт</dt>
         <dd>{order.keyName || '—'}</dd>
+        {order.parcel && (
+          <>
+            <dt>Посилка</dt>
+            <dd className="tabular-nums">
+              {[order.parcel.weight && `${String(order.parcel.weight).replace('.', ',')} кг`, order.parcel.length && `${order.parcel.length}×${order.parcel.width}×${order.parcel.height} см`, order.parcel.description]
+                .filter(Boolean)
+                .join(' · ')}
+            </dd>
+          </>
+        )}
         {order.ttn?.number && !order.ttn.deleted && (
           <>
             <dt>ТТН</dt>
@@ -440,6 +465,55 @@ function StorePicker({ order, stores }) {
         </SelectContent>
       </Select>
     </div>
+  )
+}
+
+/**
+ * «Прийняти» замовлення з доставкою Новою поштою: посилка для ТТН — вага, розміри, опис (рішення власника 2026-11-27).
+ * Усе НЕОБОВʼЯЗКОВО: не знаєте — ТТН однаково створиться, вагу й розміри вкажуть на пошті.
+ */
+function ParcelDialog({ order, onOpenChange, onAccept }) {
+  const id = useId()
+  const [f, setF] = useState({ weight: '', length: '', width: '', height: '', description: '' })
+  useEffect(() => {
+    if (order) setF({ weight: '', length: '', width: '', height: '', description: '' })
+  }, [order])
+  const field = (key, label, unit, props = {}) => (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={`${id}-${key}`}>{label}</Label>
+      <div className="relative">
+        <Input id={`${id}-${key}`} value={f[key]} inputMode="decimal" autoComplete="off" onChange={(e) => setF((x) => ({ ...x, [key]: e.target.value }))} className={unit ? 'pr-10' : undefined} {...props} />
+        {unit && <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">{unit}</span>}
+      </div>
+    </div>
+  )
+  return (
+    <Dialog open={Boolean(order)} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Прийняти замовлення № {order?.number}</DialogTitle>
+          <DialogDescription>Посилка для ТТН — необовʼязково. Не знаєте — вагу й розміри вкажуть у відділенні Нової пошти.</DialogDescription>
+        </DialogHeader>
+        <form id={`${id}-form`} onSubmit={(e) => (e.preventDefault(), onAccept(f))} className="flex flex-col gap-3">
+          {field('weight', 'Вага', 'кг', { placeholder: 'Наприклад: 1,5' })}
+          <div className="grid grid-cols-3 gap-3">
+            {field('length', 'Довжина', 'см')}
+            {field('width', 'Ширина', 'см')}
+            {field('height', 'Висота', 'см')}
+          </div>
+          {field('description', 'Опис', null, { inputMode: 'text', maxLength: 100, placeholder: 'Наприклад: запчастини' })}
+        </form>
+        <DialogFooter>
+          <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+            Скасувати
+          </Button>
+          <Button type="submit" form={`${id}-form`}>
+            <Check aria-hidden="true" />
+            Прийняти
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

@@ -24,7 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Input } from '@/components/ui/input'
+import { TimeField } from '@/components/time-field'
 import { FormField } from '@/components/form-field'
 import { TerminalLine } from '@/components/networks/terminal-settings'
 import { useAccountSettings } from '@/hooks/use-account-settings'
@@ -480,14 +480,8 @@ function AutoCloseSection({ network }) {
           <Label htmlFor={timeId} className="font-normal text-muted-foreground">
             Час закриття
           </Label>
-          <Input
-            id={timeId}
-            type="time"
-            value={time}
-            disabled={busy}
-            onChange={(event) => setTime(event.target.value)}
-            className="h-10 w-32 tabular-nums"
-          />
+          {/* час — з вікна вибору (components/time-field) */}
+          <TimeField id={timeId} value={time} disabled={busy} onChange={setTime} label="Час закриття" className="w-32" />
         </div>
       )}
       {error && (

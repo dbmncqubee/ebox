@@ -97,6 +97,30 @@ export function addressText(a) {
   return [DELIVERY_METHODS[a.method] ?? a.method, a.city, ...where, who && `отримувач: ${who}`, a.note].filter(Boolean).join(', ')
 }
 
+/**
+ * Посилка замовлення (рішення власника 2026-11-27): вагу, габарити й опис вказують, коли приймають замовлення — НЕОБОВʼЯЗКОВО
+ * (не знаєте — ТТН однаково створюється, а вагу й розміри вкажуть на пошті). order.parcel = { weight (кг), length, width, height (см),
+ * description } — лише задане. → посилка або null.
+ */
+export function normalizeParcel(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const n = (v, max) => {
+    const x = Number(String(v ?? '').replace(',', '.'))
+    return Number.isFinite(x) && x > 0 && x <= max ? Math.round(x * 1000) / 1000 : null
+  }
+  const p = {
+    weight: n(raw.weight, 1000),
+    length: n(raw.length, 300),
+    width: n(raw.width, 300),
+    height: n(raw.height, 300),
+    description: String(raw.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 100) || null,
+  }
+  // розміри — лише всі три разом
+  if (!(p.length && p.width && p.height)) p.length = p.width = p.height = null
+  for (const k of Object.keys(p)) if (p[k] == null) delete p[k]
+  return Object.keys(p).length ? p : null
+}
+
 /** Бонуси, які тримають відкриті замовлення (bonusSpend — покупець хоче списати їх на сайті; списує чек на касі). */
 export const bonusReservedOf = (orders) => r2((orders ?? []).filter(isOpenOrder).reduce((s, o) => s + (Number(o.bonusSpend) > 0 ? Number(o.bonusSpend) : 0), 0))
 

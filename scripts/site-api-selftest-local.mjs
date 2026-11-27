@@ -340,13 +340,14 @@ check('шаблон для іншої людини: телефон отриму�
 check('неправильний телефон отримувача — 400', (await post('/customer/addresses', { phone: '0501112233', add: { method: 'novaposhta', city: 'Київ', point: '№ 7', recipientPhone: '12345' } })).status === 400)
 // ТТН автоматично: замовлення з доставкою Новою поштою прийняли — EBox створює накладну, скасували — видаляє
 net = (await pool.query("SELECT data FROM records WHERE collection = 'networks' AND id = $1", [nid])).rows[0].data
-net = { ...net, api: { ...net.api, np: { autoTtn: true, payment: 'card', senderCityRef: '8d5a980d-391c-11dd-90d9-001a92567626', senderCityName: 'Київ', senderPointRef: '1ec09d88-e1c2-11e3-8c4a-0050568002cf', senderPointName: 'Відділення №5', weight: 2, description: 'Запчастини' } } }
+net = { ...net, api: { ...net.api, np: { autoTtn: true, payment: 'card', senderCityRef: '8d5a980d-391c-11dd-90d9-001a92567626', senderCityName: 'Київ', senderPointRef: '1ec09d88-e1c2-11e3-8c4a-0050568002cf', senderPointName: 'Відділення №5' } } }
 await put('networks', net)
 const npAddr = (await post('/customer', { phone: '0501112233' })).body.customer.addresses.find((a) => a.pointRef)
 res = await post('/orders', { customer: { name: 'Олена Сидоренко', phone: '0501112233' }, lines: [{ id: 'p3', qty: 2 }], addressId: npAddr.id, payment: 'cod', bonusSpend: 40 })
 const npOrderId = res.body.order.id
 let npOrder = (await pool.query("SELECT data FROM records WHERE collection = 'orders' AND id = $1", [npOrderId])).rows[0].data
-await put('orders', { ...npOrder, status: 'accepted' })
+// приймають — з посилкою (вага, розміри, опис)
+await put('orders', { ...npOrder, status: 'accepted', parcel: { weight: 2, length: 30, width: 20, height: 10, description: 'Запчастини' } })
 const waitOrder = async (test) => {
   for (let i = 0; i < 100; i++) {
     const o = (await pool.query("SELECT data FROM records WHERE collection = 'orders' AND id = $1", [npOrderId])).rows[0].data
@@ -359,7 +360,7 @@ npOrder = await waitOrder((o) => o.ttn?.number || o.ttnError)
 check('прийняли — ТТН створено автоматично', npOrder?.ttn?.number === '20450000000001', npOrder?.ttnError ?? npOrder?.ttn)
 const doc = npCalls.find((c) => c.modelName === 'InternetDocument' && c.calledMethod === 'save')?.methodProperties
 check('ТТН: оголошена вартість — сума (240), післяплата — до сплати (200), доставку платить отримувач', doc?.Cost === '240' && doc.BackwardDeliveryData?.[0]?.RedeliveryString === '200' && doc.PayerType === 'Recipient' && !doc.AfterpaymentOnGoodsCost, doc)
-check('ТТН: відділення відправки й отримувача, вага й опис', doc?.SenderAddress === '1ec09d88-e1c2-11e3-8c4a-0050568002cf' && doc.RecipientAddress === npAddr.pointRef && doc.Weight === '2' && doc.Description === 'Запчастини' && doc.RecipientsPhone === '380501112233', doc)
+check('ТТН: відділення відправки й отримувача, вага, розміри й опис посилки', doc?.SenderAddress === '1ec09d88-e1c2-11e3-8c4a-0050568002cf' && doc.RecipientAddress === npAddr.pointRef && doc.Weight === '2' && doc.Description === 'Запчастини' && doc.OptionsSeat?.[0]?.volumetricLength === '30' && doc.RecipientsPhone === '380501112233', doc)
 check('сайт бачить номер ТТН', (await get(`/orders/${npOrderId}`)).body.order.ttn?.number === '20450000000001')
 await put('orders', { ...npOrder, status: 'cancelled' })
 npOrder = await waitOrder((o) => o.ttn?.deleted)
@@ -372,6 +373,7 @@ const manualId = res.body.order.id
 const manual = await novaposhta.createTtnManually(who, { networkId: nid, orderId: manualId })
 const doc2 = npCalls.filter((c) => c.modelName === 'InternetDocument' && c.calledMethod === 'save').at(-1).methodProperties
 check('ТТН вручну, «Контроль оплати»: AfterpaymentOnGoodsCost = сума', manual.order.ttn?.number && doc2.AfterpaymentOnGoodsCost === '120' && !doc2.BackwardDeliveryData, doc2)
+check('без посилки — ТТН однаково: мінімальна вага, без розмірів (зважать на пошті)', doc2.Weight === '0.1' && !doc2.OptionsSeat && doc2.Description === 'Товари', doc2)
 net = (await pool.query("SELECT data FROM records WHERE collection = 'networks' AND id = $1", [nid])).rows[0].data
 await novaposhta.deleteKey(who, { networkId: nid })
 check('ключ відключено — novaposhta: false', !(await novaposhta.keyInfo(who, new URL(`http://x/?networkId=${nid}`))).connected && (await get('/network')).body.network.settings.novaposhta === false)
