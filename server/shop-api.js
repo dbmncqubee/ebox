@@ -257,7 +257,13 @@ function stockOf(ctx, products, stock) {
 }
 
 const unitOf = (p) => ({ code: UNITS[p.unit] ? p.unit : 'pcs', name: (UNITS[p.unit] ?? UNITS.pcs).short })
-const specsOf = (p) => (Array.isArray(p.specs) ? p.specs.filter((s) => s?.name && s?.value).map((s) => ({ name: String(s.name), value: String(s.value) })) : [])
+// характеристики за абеткою, як у програмі (lib/products sortSpecs): без розділу першими, далі розділи, у них назви;
+// group — розділ («Розміри») або null
+const specCollator = new Intl.Collator('uk', { numeric: true, sensitivity: 'base' })
+const specsOf = (p) =>
+  (Array.isArray(p.specs) ? p.specs.filter((s) => s?.name && s?.value) : [])
+    .map((s) => ({ group: s.group ? String(s.group) : null, name: String(s.name), value: String(s.value) }))
+    .sort((a, b) => (a.group ? 1 : 0) - (b.group ? 1 : 0) || specCollator.compare(a.group ?? '', b.group ?? '') || specCollator.compare(a.name, b.name))
 const groupOf = (ctx, p) => {
   const g = p.groupId ? ctx.groupById.get(p.groupId) : null
   return g ? { id: g.id, name: g.name, path: g.path } : null

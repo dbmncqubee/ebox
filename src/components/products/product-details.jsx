@@ -11,6 +11,7 @@ import { useStockDocs } from '@/hooks/use-stock-docs'
 import { useRates } from '@/hooks/use-rates'
 import { BASE_CURRENCY, formatAmount, formatUah, kindOf, resolveRate, toUah } from '@/lib/currencies'
 import { minStockAt, stockAt, UNITS } from '@/lib/products'
+import { useStockView } from '@/hooks/use-stock-here'
 import { storeEvents } from '@/lib/shifts'
 import { DOC_TYPES, lineDelta } from '@/lib/stock-docs'
 import { roundingOf, roundPrice } from '@/lib/rounding'
@@ -32,7 +33,6 @@ function discountText(network, product) {
   return 'Без обмежень'
 }
 
-const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
 /** Ціна у валюті товару + (якщо не гривня) сума в гривнях під нею. */
 function Price({ value, code, currencies, rates, big, huge = false, rounding = null }) {
@@ -65,7 +65,10 @@ export function ProductDetails({ network, store, places = null, product, showPur
   const [viewing, setViewing] = useState(false)
   const current = photos[shownIndex] ? shownIndex : main
   const unit = (UNITS[product.unit] ?? UNITS.pcs).short ?? ''
-  const here = places ? round3(places.reduce((acc, x) => acc + stockAt(product, x.item.id), 0)) : stockAt(product, store.id)
+  // залишок очима людини: де їй видно лише «є / немає» — без чисел (lib/rules stockMode)
+  const sv = useStockView(network)
+  const hereId = places ? null : store.id
+  const here = places ? round3(places.reduce((acc, x) => acc + sv.qty(product, x.item.id), 0)) : sv.qty(product, store.id)
   const supplyOf = useMemo(() => [product], [product])
   // стрілки ← / → — попереднє / наступне фото цього товару, поки панель відкрита (рішення власника 2026-11-21);
   // у полях, меню й відкритих вікнах стрілки працюють як завжди; закрита панель (inert) не слухає
@@ -137,7 +140,7 @@ export function ProductDetails({ network, store, places = null, product, showPur
         <div className="flex min-w-0 flex-col items-end gap-1.5 text-right">
           <span className="text-[13px] text-muted-foreground">{places ? 'Усього' : 'Тут'}</span>
           <span className="text-lg leading-tight font-semibold tabular-nums">
-            {amount.format(here)} {unit}
+            {sv.text(here, product.unit, hereId)}
           </span>
         </div>
       </div>
@@ -185,7 +188,7 @@ export function ProductDetails({ network, store, places = null, product, showPur
             </dd>
           </>
         )}
-        {!places && minStockAt(product, store.id) > 0 && (
+        {!places && sv.exactAt(store.id) && minStockAt(product, store.id) > 0 && (
           <>
             <dt className="text-muted-foreground">Мін. залишок</dt>
             <dd>
@@ -260,13 +263,16 @@ export function VariantGroupDetails({ network, store, places = null, group, show
   const prices = range(group.variants.map(uah))
   const purchases = range(group.variants.map((p) => (p.purchaseCurrency && p.purchaseCurrency !== BASE_CURRENCY ? toUah(p.purchasePrice, resolveRate(currencies, p.purchaseCurrency, rates)) : Number(p.purchasePrice) || 0)))
   const rangeText = (r) => (!r ? '—' : r.min === r.max ? formatUah(r.min) : `${formatUah(r.min).replace(/\s?₴$/, '')}–${formatUah(r.max)}`)
-  const stockOf = (p) => (places ? round3(places.reduce((acc, x) => acc + stockAt(p, x.item.id), 0)) : stockAt(p, store.id))
+  // залишок очима людини: де їй видно лише «є / немає» — без чисел (lib/rules stockMode)
+  const sv = useStockView(network)
+  const hereId = places ? null : store.id
+  const stockOf = (p) => (places ? round3(places.reduce((acc, x) => acc + sv.qty(p, x.item.id), 0)) : sv.qty(p, store.id))
   const here = round3(group.variants.reduce((acc, p) => acc + stockOf(p), 0))
   const grid = variantGrid(group)
   const cellTone = (p) => {
     if (!p) return 'na'
     const n = stockOf(p)
-    const low = (id) => minStockAt(p, id) > 0 && stockAt(p, id) < minStockAt(p, id)
+    const low = (id) => sv.exactAt(id) && minStockAt(p, id) > 0 && stockAt(p, id) < minStockAt(p, id)
     if (places ? places.some((x) => low(x.item.id)) : low(store.id)) return 'low'
     return n === 0 ? 'zero' : 'ok'
   }
@@ -322,7 +328,7 @@ export function VariantGroupDetails({ network, store, places = null, group, show
         <div className="flex min-w-0 flex-col items-end gap-1.5 text-right">
           <span className="text-[13px] text-muted-foreground">{places ? 'Усього' : 'Тут'}</span>
           <span className="text-lg leading-tight font-semibold tabular-nums">
-            {amount.format(here)} {unit}
+            {sv.text(here, first?.unit, hereId)}
           </span>
         </div>
       </div>
@@ -355,9 +361,9 @@ export function VariantGroupDetails({ network, store, places = null, group, show
                         <td key={c}>
                           <span
                             className={cn('flex h-8 min-w-10 items-center justify-center rounded-md px-1.5 tabular-nums', toneClass[tone])}
-                            aria-label={p ? `${r} ${c}: ${amount.format(stockOf(p))} ${unit}` : `${r} ${c}: такого варіанту немає`}
+                            aria-label={p ? `${r} ${c}: ${sv.text(stockOf(p), first?.unit, hereId)}` : `${r} ${c}: такого варіанту немає`}
                           >
-                            {p ? amount.format(stockOf(p)) : ''}
+                            {p ? sv.text(stockOf(p), null, hereId) : ''}
                           </span>
                         </td>
                       )
@@ -375,7 +381,7 @@ export function VariantGroupDetails({ network, store, places = null, group, show
                 <li key={p.id} className="flex min-h-10 items-center justify-between gap-2 px-3 py-2">
                   <span className="min-w-0 truncate text-sm">{optionLabel(p)}</span>
                   <span className={cn('shrink-0 text-sm tabular-nums', tone === 'low' && 'font-semibold text-amber-600 dark:text-amber-400', tone === 'zero' && 'text-muted-foreground', tone === 'ok' && 'font-medium')}>
-                    {amount.format(stockOf(p))} {unit}
+                    {sv.text(stockOf(p), p.unit, hereId)}
                   </span>
                 </li>
               )

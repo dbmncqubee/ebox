@@ -4,54 +4,68 @@ import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
-import { getProductsSnapshot, MAX_SPECS, subscribe } from '@/lib/products'
+import { getProductsSnapshot, MAX_SPECS, specSections, subscribe } from '@/lib/products'
 import { cn, newId } from '@/lib/utils'
 
 /*
  * Вкладка «Характеристики» вікна товару (рішення власника 2026-11-26): «назва → значення» (Бренд → Bosch, Країна → Німеччина).
- * Окремого довідника немає: назви й значення, які вже вписували в товарах мережі, пропонуються самі — за частотою (як у
- * Shopify й Prom). Порожні рядки не зберігаються. Варіанти товару мають спільні характеристики.
+ * Розділи (рішення власника 2026-11-27): «Розміри» → Ширина, Довжина, Товщина; у всіх товарів — за абеткою (розділи, у них
+ * назви; lib/products sortSpecs). Окремого довідника немає: розділи, назви й значення, які вже вписували в товарах мережі,
+ * пропонуються самі — за частотою (як у Shopify й Prom); вибрали назву — розділ підставляється той, що в неї найчастіше.
+ * Порожні рядки не зберігаються. Варіанти товару мають спільні характеристики.
  */
 
 /** Для початку, поки в мережі нічого не вписано. */
 const STARTERS = ['Бренд', 'Виробник', 'Країна виробництва', 'Модель', 'Гарантія', 'Матеріал']
+const GROUP_STARTERS = ['Загальні', 'Розміри']
 const CHIPS = 8
 const lower = (s) => String(s ?? '').trim().toLocaleLowerCase('uk')
 
-/** Рядок форми: { key — лише для React, name, value }. */
-export const specRow = (name = '', value = '') => ({ key: newId(), name, value })
+/** Рядок форми: { key — лише для React, group, name, value }. */
+export const specRow = (name = '', value = '', group = '') => ({ key: newId(), group, name, value })
 
-/** Характеристики мережі з товарів: [{ name, values: [значення за частотою] }] за частотою; варіанти одного товару — один раз. */
+const byCount = (a, b) => b.count - a.count || a.text.localeCompare(b.text, 'uk')
+const ranked = (map) => [...map.values()].sort(byCount).map((x) => x.text)
+const bump = (map, text) => {
+  const k = lower(text)
+  if (!k) return
+  const e = map.get(k) ?? { text: text.trim(), count: 0 }
+  e.count += 1
+  map.set(k, e)
+}
+
+/**
+ * Характеристики мережі з товарів (варіанти одного товару — один раз), усе за частотою:
+ * { names: [{ name, group — найчастіший розділ, values }], groups: [розділи] }.
+ */
 function useSpecCatalog(networkId) {
   const products = useSyncExternalStore(subscribe, getProductsSnapshot)
   return useMemo(() => {
     const names = new Map()
+    const groups = new Map()
     const seenGroups = new Set()
     for (const p of products) {
       if (p.networkId !== networkId || !p.specs?.length) continue
-      const group = p.variant?.groupId
-      if (group) {
-        if (seenGroups.has(group)) continue
-        seenGroups.add(group)
+      const variantGroup = p.variant?.groupId
+      if (variantGroup) {
+        if (seenGroups.has(variantGroup)) continue
+        seenGroups.add(variantGroup)
       }
       for (const s of p.specs) {
         const k = lower(s.name)
         if (!k) continue
-        const entry = names.get(k) ?? { name: s.name.trim(), count: 0, values: new Map() }
+        const entry = names.get(k) ?? { text: s.name.trim(), count: 0, values: new Map(), groups: new Map() }
         entry.count += 1
-        const v = lower(s.value)
-        if (v) {
-          const val = entry.values.get(v) ?? { value: s.value.trim(), count: 0 }
-          val.count += 1
-          entry.values.set(v, val)
-        }
+        bump(entry.values, s.value ?? '')
+        bump(entry.groups, s.group ?? '')
+        bump(groups, s.group ?? '')
         names.set(k, entry)
       }
     }
-    const byCount = (a, b) => b.count - a.count || a.name?.localeCompare?.(b.name, 'uk') || 0
-    return [...names.values()]
-      .sort(byCount)
-      .map((e) => ({ name: e.name, values: [...e.values.values()].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value, 'uk')).map((v) => v.value) }))
+    return {
+      names: [...names.values()].sort(byCount).map((e) => ({ name: e.text, group: ranked(e.groups)[0] ?? '', values: ranked(e.values) })),
+      groups: ranked(groups),
+    }
   }, [products, networkId])
 }
 
@@ -147,8 +161,8 @@ function SuggestInput({ value, onChange, options, label, placeholder, autoFocus 
 }
 
 /**
- * Вкладка «Характеристики»: рядки «Назва · Значення · ×» → «Додати» → швидкі назви, які в мережі вже є (або для початку:
- * Бренд, Країна…). rows — [{ key, name, value }]; onChange(rows).
+ * Вкладка «Характеристики»: рядки «Розділ · Назва · Значення · ×» → «Додати» → швидкі назви, які в мережі вже є (або для
+ * початку: Бренд, Країна…). rows — [{ key, group, name, value }]; onChange(rows). Порядок за абеткою — після збереження.
  */
 export function SpecsTab({ networkId, rows, onChange }) {
   const catalog = useSpecCatalog(networkId)
@@ -156,28 +170,37 @@ export function SpecsTab({ networkId, rows, onChange }) {
   // рядок, у якому зараз пишуть: «без значення» підсвічуємо, лише коли з нього пішли
   const [activeKey, setActiveKey] = useState(null)
   const unfinished = (r) => r.key !== activeKey && r.name.trim() && !r.value.trim()
-  const used = new Set(rows.map((r) => lower(r.name)).filter(Boolean))
-  const known = catalog.map((c) => c.name)
-  const chips = [...known, ...STARTERS.filter((s) => !known.some((k) => lower(k) === lower(s)))].filter((n) => !used.has(lower(n))).slice(0, CHIPS)
+  const rowKey = (group, name) => `${lower(group)}\u0000${lower(name)}`
+  const used = new Set(rows.filter((r) => r.name.trim()).map((r) => rowKey(r.group, r.name)))
+  const usedNames = new Set(rows.map((r) => lower(r.name)).filter(Boolean))
+  const known = catalog.names.map((c) => c.name)
+  const groupOf = (name) => catalog.names.find((c) => lower(c.name) === lower(name))?.group ?? ''
+  const groupOptions = [...catalog.groups, ...GROUP_STARTERS.filter((g) => !catalog.groups.some((x) => lower(x) === lower(g)))]
+  const chips = [...known, ...STARTERS.filter((s) => !known.some((k) => lower(k) === lower(s)))].filter((n) => !usedNames.has(lower(n))).slice(0, CHIPS)
   const full = rows.length >= MAX_SPECS
   const add = (name = '') => {
-    const row = specRow(name)
+    const row = specRow(name, '', name ? groupOf(name) : '')
     onChange([...rows, row])
     // назву вибрали — одразу пишемо значення
     setFocusKey(`${row.key}:${name ? 'value' : 'name'}`)
   }
   const change = (key, patch) => onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)))
-  const valuesOf = (name) => catalog.find((c) => lower(c.name) === lower(name))?.values ?? []
+  // назву взяли зі знайомих — розділ підставляємо той, що в неї найчастіше (якщо свого ще не вписали)
+  const changeName = (r, name) => change(r.key, { name, ...(!String(r.group ?? '').trim() && groupOf(name) ? { group: groupOf(name) } : {}) })
+  const valuesOf = (name) => catalog.names.find((c) => lower(c.name) === lower(name))?.values ?? []
+  const GRID = 'grid grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_minmax(0,2.5fr)_2.25rem] gap-2'
 
   return (
     <div className="flex flex-col gap-4 pt-2">
       <p className="text-sm text-muted-foreground">
-        Бренд, країна, гарантія — те, що питають про товар. Назви й значення, які ви вже вписували, програма пропонує сама.
+        Бренд, розміри, гарантія — те, що питають про товар. Розділ збирає схожі разом: «Розміри» → Ширина, Довжина. У всіх
+        товарів — за абеткою. Що ви вже вписували, програма пропонує сама.
       </p>
 
       {rows.length > 0 && (
         <div role="table" aria-label="Характеристики товару" className="flex flex-col gap-2">
-          <div role="row" className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_2.25rem] gap-2 text-xs font-medium text-muted-foreground">
+          <div role="row" className={cn(GRID, 'text-xs font-medium text-muted-foreground')}>
+            <span role="columnheader">Розділ</span>
             <span role="columnheader">Назва</span>
             <span role="columnheader">Значення</span>
             <span role="columnheader" className="sr-only">
@@ -185,11 +208,20 @@ export function SpecsTab({ networkId, rows, onChange }) {
             </span>
           </div>
           {rows.map((r) => (
-            <div key={r.key} role="row" className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_2.25rem] items-start gap-2">
+            <div key={r.key} role="row" className={cn(GRID, 'items-start')}>
+              <SuggestInput
+                value={r.group ?? ''}
+                onChange={(group) => change(r.key, { group })}
+                options={groupOptions}
+                label="Розділ характеристики"
+                placeholder="Без розділу"
+                onFocus={() => setActiveKey(r.key)}
+                onBlur={() => setActiveKey(null)}
+              />
               <SuggestInput
                 value={r.name}
-                onChange={(name) => change(r.key, { name })}
-                options={known.filter((n) => !used.has(lower(n)) || lower(n) === lower(r.name))}
+                onChange={(name) => changeName(r, name)}
+                options={known.filter((n) => !used.has(rowKey(r.group, n)) || lower(n) === lower(r.name))}
                 label="Назва характеристики"
                 placeholder="Наприклад: Бренд"
                 autoFocus={focusKey === `${r.key}:name`}
@@ -251,19 +283,25 @@ export function SpecsTab({ networkId, rows, onChange }) {
  * назва й значення переносяться за словами, значенню — до 60 % ширини.
  */
 export function SpecsList({ product, headingClass }) {
-  const specs = product?.specs ?? []
-  if (!specs.length) return null
+  const sections = specSections(product?.specs)
+  if (!sections.length) return null
   return (
     <section aria-label="Характеристики" className="flex flex-col gap-2">
       <h3 className={headingClass}>Характеристики</h3>
-      <dl className="text-sm">
-        {specs.map((s) => (
-          <div key={s.name} className="flex items-baseline justify-between gap-4 py-2.5 shadow-[inset_0_-1px_0_var(--gs-alpha-400)]">
-            <dt className="min-w-0 flex-1 text-muted-foreground">{s.name}</dt>
-            <dd className="max-w-[60%] text-right break-words">{s.value}</dd>
-          </div>
-        ))}
-      </dl>
+      {sections.map((section) => (
+        <div key={section.group || '—'} className="flex flex-col">
+          {/* розділ («Розміри») — підзаголовок над своїми рядками */}
+          {section.group && <h4 className="pt-3 pb-1 text-xs font-medium text-muted-foreground">{section.group}</h4>}
+          <dl className="text-sm">
+            {section.items.map((s) => (
+              <div key={s.name} className="flex items-baseline justify-between gap-4 py-2.5 shadow-[inset_0_-1px_0_var(--gs-alpha-400)]">
+                <dt className="min-w-0 flex-1 text-muted-foreground">{s.name}</dt>
+                <dd className="max-w-[60%] text-right break-words">{s.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
     </section>
   )
 }

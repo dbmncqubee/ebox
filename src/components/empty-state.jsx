@@ -13,14 +13,14 @@ export function EmptyState({ icon: Icon, title, plain = false, className, childr
   return (
     <div
       className={cn(
-        'flex flex-col items-center gap-2 text-center whitespace-normal',
-        plain ? 'py-8' : 'surface rounded-[24px] px-5 py-8',
+        'flex flex-col items-center gap-3 text-center whitespace-normal',
+        plain ? 'py-8' : 'surface rounded-xl px-3 py-8',
         className
       )}
     >
       {Icon && <Icon className="size-8 text-muted-foreground" aria-hidden="true" />}
       <p className="text-sm font-medium">{title}</p>
-      {children && <div className="flex flex-wrap items-center justify-center gap-2 pt-2">{children}</div>}
+      {children && <div className="flex flex-wrap items-center justify-center gap-3 pt-2">{children}</div>}
     </div>
   )
 }

@@ -35,7 +35,7 @@ export function SliderField({ id, label, unit, value, min, max, step = 1, onChan
       <Label htmlFor={id} className={cn(invalid && 'text-destructive')}>
         {label}
       </Label>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3">
         <input
           type="range"
           aria-label={label}
@@ -44,7 +44,7 @@ export function SliderField({ id, label, unit, value, min, max, step = 1, onChan
           step={step}
           value={value}
           onChange={(event) => onChange(Number(event.target.value))}
-          className="h-10 min-w-0 flex-1 cursor-pointer accent-primary"
+          className="h-9 min-w-0 flex-1 cursor-pointer accent-primary"
         />
         <AddonField className="w-24 shrink-0">
           <AddonInput
@@ -108,7 +108,7 @@ export function ToggleStrip({ label, items, stretch = true }) {
 /** Рядок «назва → перемикач» усередині картки (як `SwitchRow`, але без власних полів): 40px, натискається назва. */
 export function SwitchLine({ id, label, checked, onChange }) {
   return (
-    <div className="flex min-h-10 items-center gap-2">
+    <div className="flex min-h-9 items-center gap-3">
       <Label htmlFor={id} className="min-w-0 flex-1 cursor-pointer leading-snug">
         {label}
       </Label>

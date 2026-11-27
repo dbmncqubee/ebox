@@ -32,7 +32,7 @@ const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'medium' })
 export function KepTab({ user }) {
   const key = useKep()
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       {key && <KeyCard keyInfo={key} />}
       <KeyForm user={user} replacing={Boolean(key)} />
     </div>
@@ -49,11 +49,10 @@ function KeyCard({ keyInfo }) {
   const details = [
     keyInfo.organization,
     keyInfo.taxId && `РНОКПП ${keyInfo.taxId}`,
-    keyInfo.fileName,
   ].filter(Boolean)
 
   return (
-    <section aria-label="Ваш ключ КЕП" className="flex items-center gap-2 surface rounded-[24px] px-5 py-4">
+    <section aria-label="Ваш ключ КЕП" className="flex items-center gap-2 surface rounded-xl p-3">
       <span
         aria-hidden="true"
         className={cn(
@@ -115,7 +114,7 @@ function FilePicker({ fieldProps, file, disabled, accept, onChange }) {
         disabled={disabled}
         onClick={() => inputRef.current?.click()}
         className={cn(
-          'bg-input/50 flex h-8 w-full min-w-0 items-center gap-2 rounded-2xl px-3 text-left text-sm transition-[color,box-shadow] outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-invalid:border-destructive',
+          'bg-gs-bg shadow-gs-border flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-3 text-left text-sm transition-[color,box-shadow] outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:opacity-50 aria-invalid:border-destructive',
           !file && 'text-muted-foreground'
         )}
       >
@@ -208,7 +207,7 @@ function KeyForm({ user, replacing }) {
 
   return (
     <>
-      <form id={formId} noValidate onSubmit={onSubmit} className="flex flex-col gap-2">
+      <form id={formId} noValidate onSubmit={onSubmit} className="flex flex-col gap-3">
         {errors.root && (
           <Alert variant="destructive">
             <AlertCircle aria-hidden="true" />

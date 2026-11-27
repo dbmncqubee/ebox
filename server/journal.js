@@ -234,18 +234,6 @@ function customerEvents(old, now) {
   return out
 }
 
-/** Замовлення з сайту (етап 3 API): нове, прийняте, продане, скасоване. */
-function orderEvents(old, now) {
-  if (!now) return old ? [{ kind: 'sale', text: `Видалив замовлення № ${old.number}`, important: true }] : []
-  const who = now.customer?.name || now.customer?.phone || 'покупець'
-  if (!old) return [{ kind: 'sale', text: `Нове замовлення з сайту № ${now.number}: ${who}, ${(now.lines ?? []).length} поз., ${money(now.total)}`, storeId: now.storeId, important: true }]
-  if (old.status === now.status) {
-    return old.storeId !== now.storeId ? [{ kind: 'sale', text: `Замовлення № ${now.number} передано іншому магазину`, storeId: now.storeId }] : []
-  }
-  const WORD = { accepted: 'Прийняв замовлення', done: 'Продав замовлення', cancelled: 'Скасував замовлення', new: 'Повернув у нові замовлення' }
-  return [{ kind: 'sale', text: `${WORD[now.status] ?? 'Змінив замовлення'} № ${now.number} (${who})`, storeId: now.storeId, important: now.status === 'cancelled' }]
-}
-
 function supplierEvents(old, now) {
   if (!old && now) return [{ kind: 'stock', text: `Додав постачальника ${quote(now.name)}` }]
   if (old && !now) return [{ kind: 'stock', text: `Видалив постачальника ${quote(old.name)}`, important: true }]
@@ -317,8 +305,6 @@ export function describe(collection, old, now, names = new Map()) {
       return closedShiftEvents(old, now)
     case 'customers':
       return customerEvents(old, now)
-    case 'orders':
-      return orderEvents(old, now)
     case 'suppliers':
       return supplierEvents(old, now)
     case 'supplierMoney':

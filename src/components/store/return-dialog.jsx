@@ -215,7 +215,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
 
         {/* у магазині немає каси — рядок зміни «Немає каси» */}
         {!myShift && !deviceRegistrar && (
-          <div className="surface rounded-[24px] p-5">
+          <div className="surface rounded-xl p-3">
             <ShiftBar network={network} store={store} inline />
           </div>
         )}
@@ -253,7 +253,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
                         type="button"
                         disabled={full}
                         onClick={() => pick(id)}
-                        className="flex min-h-14 w-full items-center gap-2 p-2 text-left outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default disabled:text-muted-foreground disabled:hover:bg-transparent"
+                        className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default disabled:text-muted-foreground disabled:hover:bg-transparent"
                       >
                         <span className="flex min-w-0 flex-1 flex-col gap-1">
                           <span className="flex flex-wrap items-center gap-2">
@@ -299,7 +299,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
               onAll={returnAll}
             />
             {/* До повернення → виплата тим самим способом, що й оплата */}
-            <div className="surface flex flex-col gap-2 rounded-[24px] p-5">
+            <div className="surface flex flex-col gap-2 rounded-xl p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm text-muted-foreground">До повернення</span>
                 <span className="text-2xl font-semibold tracking-tight leading-none tabular-nums">{formatUah(total)}</span>
@@ -368,9 +368,9 @@ function storeNameOf(network, storeId) {
 function ReturnLines({ receipt, returned, quantities, onQuantity, onAll }) {
   const anyLeft = receipt.lines.some((_, i) => leftToReturn(receipt, returned, i) > 0)
   return (
-    <section className="flex flex-col gap-2">
+    <section className="flex flex-col gap-3">
       <div className="flex min-h-10 items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">Позиції</h3>
+        <h3 className="text-base font-semibold">Позиції</h3>
         {anyLeft && (
           <Button type="button" variant="secondary" className="-mr-2" onClick={onAll}>
             Повернути все
@@ -384,7 +384,7 @@ function ReturnLines({ receipt, returned, quantities, onQuantity, onAll }) {
           const quantity = quantities[index] ?? 0
           const back = returned[index] ?? 0
           return (
-            <li key={`${line.productId}-${index}`} className="flex flex-col gap-2 px-5 py-3">
+            <li key={`${line.productId}-${index}`} className="flex flex-col gap-2 px-3 py-3">
               <div className="flex min-w-0 flex-col gap-1">
                 <span className={cn('text-sm font-medium break-words', left === 0 && 'text-muted-foreground')}>
                   {line.name}

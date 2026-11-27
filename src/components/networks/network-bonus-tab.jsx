@@ -98,7 +98,7 @@ export function NetworkBonusTab({ network }) {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       {error && (
         <Alert variant="destructive">
           <AlertCircle aria-hidden="true" />
@@ -118,7 +118,7 @@ export function NetworkBonusTab({ network }) {
         {form.enabled && (
           <>
             {/* Нарахування: тип → значення (з sm у ряд) */}
-            <div className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-end">
+            <div className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-end">
               <Segmented
                 label="Нарахування"
                 showLabel

@@ -141,7 +141,7 @@ export function ConfirmDeleteButton({
             type="button"
             variant="bare"
             className={cn(
-              'h-8 w-full justify-start gap-2 rounded-2xl px-2.5 text-sm font-normal text-destructive hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 has-[>svg]:px-2.5 dark:hover:bg-destructive/20 [&_svg]:size-4',
+              'h-9 w-full justify-start gap-2 rounded-md px-2 text-sm font-normal text-destructive hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 has-[>svg]:px-2.5 dark:hover:bg-destructive/20 [&_svg]:size-4',
               className
             )}
           >
@@ -157,14 +157,14 @@ export function ConfirmDeleteButton({
       </AlertDialogTrigger>
       )}
 
-      <AlertDialogContent className="gap-2">
+      <AlertDialogContent className="gap-3">
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{onArchive ? 'Оберіть, що зробити:' : description}</AlertDialogDescription>
         </AlertDialogHeader>
 
         {onArchive && (
-          <div role="radiogroup" aria-label="Що зробити" className="flex flex-col gap-1">
+          <div role="radiogroup" aria-label="Що зробити" className="flex flex-col gap-3">
             {[
               { value: 'archive', icon: Archive, title: 'В архів', text: archiveHint },
               { value: 'delete', icon: Trash2, title: 'Видалити назавжди', text: description },
@@ -180,7 +180,7 @@ export function ConfirmDeleteButton({
                   setError('')
                 }}
                 className={cn(
-                  'flex items-start gap-2 surface rounded-[24px] px-5 py-4 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+                  'flex items-start gap-2 surface rounded-xl p-3 text-left outline-none transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
                   mode === option.value && (option.value === 'delete' ? 'border-destructive bg-destructive/5' : 'border-primary bg-primary/5')
                 )}
               >
@@ -215,7 +215,7 @@ export function ConfirmDeleteButton({
               id={inputId}
               value={typed}
               onChange={(event) => setTyped(event.target.value)}
-              className="h-10"
+              className="h-9"
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}

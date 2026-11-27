@@ -100,7 +100,7 @@ export function SetupChecklist({ network, store, className }) {
 /** Розмітка кроків — спільна для «Почнімо» нового власника (ще без магазину) і SetupChecklist. */
 export function StepsBlock({ title, progress, steps, current, onHide, className }) {
   return (
-    <section aria-label={title} className={cn('flex w-full flex-col gap-4', className)}>
+    <section aria-label={title} className={cn('flex w-full flex-col gap-3', className)}>
       <div className="flex min-h-10 items-center gap-2">
         <h2 className="text-xl leading-tight font-semibold tracking-tight">{title}</h2>
         {progress && <span className="text-sm text-muted-foreground tabular-nums">{progress}</span>}
@@ -110,16 +110,16 @@ export function StepsBlock({ title, progress, steps, current, onHide, className 
           </Button>
         )}
       </div>
-      <ol className="surface flex flex-col divide-y overflow-hidden rounded-[24px]">
+      <ol className="surface flex flex-col divide-y overflow-hidden rounded-xl">
         {steps.map((step, index) => {
           const isCurrent = step.key === current
           return (
-            <li key={step.key} className="flex min-h-14 flex-wrap items-center gap-2 p-2">
+            <li key={step.key} className="flex min-h-14 flex-wrap items-center gap-3 px-3 py-3">
               <span
                 aria-hidden="true"
                 className={cn(
                   'flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
-                  step.done || isCurrent ? 'bg-primary text-primary-foreground' : 'bg-control text-muted-foreground'
+                  step.done || isCurrent ? 'bg-primary text-primary-foreground' : 'bg-gs-100 text-muted-foreground'
                 )}
               >
                 {step.done ? <Check className="size-4" /> : index + 1}

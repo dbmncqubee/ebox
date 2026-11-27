@@ -9,8 +9,8 @@
  * `shrink!` — перебиває `[&>*]:shrink-0` колонки StoreLayout: рамка стискається, а не обрізає рядки.
  */
 export const TABLE_FRAME =
-  '@container table-scroll min-h-[min(12rem,max-content)] shrink! overflow-auto rounded-[24px] bg-card shadow-sm ring-1 ring-foreground/5 dark:ring-foreground/10 ' +
+  '@container table-scroll min-h-[min(12rem,max-content)] shrink! overflow-auto ' +
   '[&_[data-slot=table-container]]:overflow-visible ' +
   '[&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10 ' +
   // шапка — тло картки (як рядки), лінія під нею — рамка клітинок шапки (ui/table.jsx), така сама, як між рядками
-  '[&_th]:bg-card'
+  '[&_th]:bg-gs-bg2'

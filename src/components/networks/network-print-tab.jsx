@@ -2,7 +2,6 @@ import { lazy, Suspense, useState } from 'react'
 import { Copy, Loader2, Pencil, Plus, ReceiptText, Star } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Separator } from '@/components/ui/separator'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { LabelPreview } from '@/components/products/product-label'
 import {
@@ -27,7 +26,7 @@ const ReceiptDesigner = lazy(() => import('@/components/networks/receipt-designe
  * Заголовок «Етикетки» → «Новий шаблон» праворуч; список шаблонів у рамці (рядки з лінією).
  * Рядок: мініатюра (64×48) → назва і розмір → ★ основний (зафарбована), копія, видалити
  * (іконки 40px через 4px) → «Редагувати» (конструктор етикетки). Щонайменше один шаблон; основним друкуємо.
- * Під етикетками (лінія, 16px) — «Чеки»: один вигляд чека на мережу (рядок у рамці: значок 64×48 →
+ * Під етикетками (12px, без лінії) — «Чеки»: один вигляд чека на мережу (рядок у рамці: значок 64×48 →
  * «Чек, видатковий чек, Z-звіт» і «Стрічка N мм · шрифт» → «Редагувати» — конструктор чека).
  */
 export function NetworkPrintTab({ network }) {
@@ -54,9 +53,9 @@ export function NetworkPrintTab({ network }) {
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <section aria-labelledby="print-labels-title" className="flex flex-col gap-2">
-        <div className="flex min-h-10 flex-wrap items-center justify-between gap-2">
+    <div className="flex flex-col gap-3">
+      <section aria-labelledby="print-labels-title" className="flex flex-col gap-3">
+        <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
           <h3 id="print-labels-title" className="text-sm font-medium">
             Етикетки
           </h3>
@@ -75,7 +74,7 @@ export function NetworkPrintTab({ network }) {
                 className="@container p-2"
               >
                 {/* рядок вузький (вікно налаштувань) — кнопки під назвою; широкий — усе в один ряд */}
-                <div className="flex flex-col gap-2 @lg:flex-row @lg:items-center @lg:gap-2">
+                <div className="flex flex-col gap-3 @lg:flex-row @lg:items-center @lg:gap-3">
                   {/* мініатюра → назва і розмір, 16px */}
                   <div className="flex min-w-0 flex-1 items-center gap-2">
                     <LabelPreview
@@ -92,7 +91,7 @@ export function NetworkPrintTab({ network }) {
                     </div>
                   </div>
                   {/* ★ → копія → видалити (4px) → «Редагувати» (16px) */}
-                  <div className="flex items-center justify-end gap-1">
+                  <div className="flex items-center justify-end gap-3">
                     <Hint label={isMain ? 'Основний шаблон' : 'Зробити основним'}>
                     <Button
                       type="button"
@@ -166,18 +165,17 @@ export function NetworkPrintTab({ network }) {
         )}
       </section>
 
-      <Separator />
 
       {/* Чеки: один вигляд на мережу — конструктор чека */}
-      <section aria-labelledby="print-receipts-title" className="flex flex-col gap-2">
-        <h3 id="print-receipts-title" className="flex min-h-10 items-center text-sm font-medium">
+      <section aria-labelledby="print-receipts-title" className="flex flex-col gap-3">
+        <h3 id="print-receipts-title" className="flex min-h-9 items-center text-sm font-medium">
           Чеки
         </h3>
-        <div className="@container surface rounded-[24px] p-2">
-          <div className="flex flex-col gap-2 @lg:flex-row @lg:items-center @lg:gap-2">
+        <div className="@container surface rounded-xl p-2">
+          <div className="flex flex-col gap-3 @lg:flex-row @lg:items-center @lg:gap-3">
             <div className="flex min-w-0 flex-1 items-center gap-2">
               {/* значок — білий «папірець» 64×48, як мініатюри етикеток */}
-              <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-md bg-white shadow-(--lift) text-neutral-500">
+              <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-md bg-white shadow-gs-border text-neutral-500">
                 {receiptLayout.logo ? (
                   <img src={receiptLayout.logo} alt="" className="max-h-10 max-w-14 object-contain" />
                 ) : (

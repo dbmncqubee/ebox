@@ -215,21 +215,6 @@ CREATE TABLE IF NOT EXISTS desktop_chunks (
   PRIMARY KEY (file, n)
 );
 
--- ключі API інтернет-магазину (server/shop.js): лише sha256 ключа, повний ключ показується один раз
-CREATE TABLE IF NOT EXISTS shop_keys (
-  id           text PRIMARY KEY,
-  network_id   text NOT NULL,
-  name         text NOT NULL,
-  rights       text NOT NULL DEFAULT 'catalog',
-  key_hash     text NOT NULL UNIQUE,
-  hint         text NOT NULL,
-  created_by   text,
-  created_at   timestamptz NOT NULL DEFAULT now(),
-  last_used_at timestamptz,
-  revoked_at   timestamptz
-);
-CREATE INDEX IF NOT EXISTS shop_keys_network ON shop_keys(network_id);
-ALTER TABLE shop_keys ADD COLUMN IF NOT EXISTS key_enc text;
 -- ключі «Сайт і API» (server/shop-api.js): sha256 для перевірки, key_enc — зашифрований (показати власнику ще раз)
 CREATE TABLE IF NOT EXISTS api_keys (
   id           text PRIMARY KEY,

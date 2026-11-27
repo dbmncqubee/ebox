@@ -11,13 +11,13 @@ import { cn } from '@/lib/utils'
  * нижнє поле на вигляд іншим); недоступний — напівпрозорий. Рамка фокуса — всередину.
  */
 export const SEGMENT_ITEM =
-  'relative inline-flex min-h-0 flex-1 items-center justify-center gap-1.5 rounded-full border border-transparent px-2.5 py-0 text-sm font-medium whitespace-nowrap text-foreground/60 tabular-nums transition-all hover:text-foreground dark:hover:text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 dark:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
+  'relative inline-flex min-h-0 flex-1 items-center justify-center gap-1.5 rounded-sm border border-transparent px-3 py-0 text-sm font-medium whitespace-nowrap text-gs-900 tabular-nums transition-all hover:text-foreground dark:hover:text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 dark:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
 // вибраний — об’ємний, як кнопка (рішення власника 2026-11-20): щільна підкладка, відблиск і тінь
-export const SEGMENT_ACTIVE = 'bg-background text-foreground dark:bg-input/30 dark:text-foreground'
+export const SEGMENT_ACTIVE = 'bg-gs-bg text-gs-1000 shadow-gs-small dark:bg-gs-300'
 // смуга — «втиснута» (тінь усередині згори)
-export const SEGMENT_TRACK = 'bg-muted text-muted-foreground'
-// смуга з полем: 32px, «пігулка», 3px з усіх боків — однакова для всіх перемикачів-сегментів
-export const SEGMENT_BAR = 'h-8 items-stretch gap-1 rounded-full p-1 bg-muted text-muted-foreground'
+export const SEGMENT_TRACK = 'bg-gs-100 text-gs-900'
+// смуга з полем: 36px, поле 4px з усіх боків і МІЖ кнопками теж 4px (рішення власника 2026-11-26) — однакова для всіх перемикачів-сегментів
+export const SEGMENT_BAR = 'h-9 items-stretch gap-1 rounded-md p-1 bg-gs-100 text-gs-900'
 
 /**
  * options — [{ value, label, icon? }]; label — назва групи (видима над перемикачем, якщо
@@ -46,7 +46,8 @@ export function Segmented({
         // поле 4px з усіх боків (кратне 4 — рівно на масштабі 125 %),
         // тож тло вибраного рівне згори й знизу (рішення власника 2026-11-20). Смуга й пункт — «пігулки» зі спільним центром.
         SEGMENT_TRACK,
-        'h-8 max-w-full items-stretch gap-1 rounded-full p-1', // між кнопками — стільки ж, скільки від краю (власник 2026-11-26)
+        // між кнопками — стільки ж, скільки від краю (4px)
+        'h-9 max-w-full items-stretch gap-1 rounded-md p-1',
         stretch ? 'grid w-full' : 'inline-flex w-fit',
         !showLabel && className
       )}

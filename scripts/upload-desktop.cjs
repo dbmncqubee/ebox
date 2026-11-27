@@ -14,7 +14,7 @@ const path = require('node:path')
 
 const root = path.join(__dirname, '..')
 const { version } = require(path.join(root, 'package.json'))
-const SERVER = (process.argv[2] || process.env.EBOX_SERVER || 'https://ebox-web-production.up.railway.app').replace(/\/+$/, '')
+const SERVER = (process.argv[2] || process.env.EBOX_SERVER || 'https://ebox.org.ua').replace(/\/+$/, '')
 const CHUNK = 4 * 1024 * 1024
 const PARALLEL = 3
 const file = `EBox-Setup-${version}.exe`

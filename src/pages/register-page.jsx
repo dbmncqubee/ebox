@@ -88,7 +88,7 @@ export function RegisterPage() {
           </div>
         }
       >
-        <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+        <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-3">
           {errors.root?.server && (
             <Alert variant="destructive">
               <AlertCircle aria-hidden="true" />
@@ -97,8 +97,8 @@ export function RegisterPage() {
           )}
 
           {/* Группа «Личные данные»: поле ↔ поле 16px */}
-          <div className="flex flex-col gap-4">
-            <div className="grid gap-x-3 gap-y-3 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
+          <div className="flex flex-col gap-3">
+            <div className="grid gap-3 sm:grid-cols-2 sm:gap-y-3 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
               <FormField id="lastName" label="Прізвище" error={errors.lastName?.message}>
                 {(fieldProps) => (
                   <Input
@@ -143,7 +143,7 @@ export function RegisterPage() {
           </div>
 
           {/* Группа «Данные для входа»: группа ↔ группа 24px (gap-6 у формы), поля в группе — 16px */}
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3">
             <FormField id="email" label="Електронна пошта" error={errors.email?.message}>
               {(fieldProps) => (
                 <Input
@@ -159,7 +159,7 @@ export function RegisterPage() {
               )}
             </FormField>
 
-            <div className="grid gap-x-3 gap-y-3 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
+            <div className="grid gap-3 sm:grid-cols-2 sm:gap-y-3 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
               <FormField
                 id="password"
                 label="Пароль"
@@ -191,7 +191,7 @@ export function RegisterPage() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3">
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
               {isSubmitting ? 'Створюємо акаунт…' : 'Зареєструватися'}

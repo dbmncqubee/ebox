@@ -156,9 +156,9 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected }) {
         </DialogHeader>
 
         {/* відео 4:3 → рамка-приціл по центру (70% ширини, 40% висоти) з лінією */}
-        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-black">
+        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-md bg-black">
           {state === 'error' ? (
-            <div role="alert" className="flex size-full flex-col items-center justify-center gap-2 p-4 text-center">
+            <div role="alert" className="flex size-full flex-col items-center justify-center gap-3 p-3 text-center">
               <CameraOff className="size-8 text-white/70" aria-hidden="true" />
               <p className="text-sm font-medium text-white">{error}</p>
             </div>
@@ -180,7 +180,7 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected }) {
               )}
               {state === 'scanning' && (
                 <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                  <div className="relative h-2/5 w-[70%] rounded-lg shadow-[0_0_0_9999px_rgb(0_0_0/0.45)] ring-2 ring-white/90">
+                  <div className="relative h-2/5 w-[70%] rounded-md shadow-[0_0_0_9999px_rgb(0_0_0/0.45)] ring-2 ring-white/90">
                     <div className="absolute inset-x-3 top-1/2 h-0.5 -translate-y-1/2 animate-pulse rounded-full bg-red-500" />
                   </div>
                 </div>

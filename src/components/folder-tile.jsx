@@ -1,128 +1,102 @@
+import { Children, isValidElement } from 'react'
 import { Link } from 'react-router-dom'
-import { Folder, Pencil, Plus } from 'lucide-react'
+import { Folder, Plus } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
 import { CountBadge } from '@/components/count-badge'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
-/**
- * Сітка папок: 1 колонка на телефоні, 2 з sm, 4 з xl; папка ↔ папка 16px (gap-4).
- * children — <AddTile /> и <FolderTile /> (каждая оборачивается в <li>).
+/*
+ * Місця й розділи КВАДРАТНИМИ ПЛИТКАМИ-ЗНАЧКАМИ (рішення власника 2026-11-22, варіант I з ux-plan/tiles-2026-11-22):
+ * як ярлики на робочому столі — квадрат (тло, тонка лінія, радіус 12), по центру значок 32 → 12px → назва (14 medium,
+ * до 2 рядків). Сітка на всю ширину: колонки від 136px (auto-fill), між плитками 12px. Лічильник сповіщень — у
+ * правому верхньому куті, тривога («Немає каси») — червона крапка в лівому верхньому. «Додати…» — остання плитка без тла.
  */
+
+const isAdd = (child) => isValidElement(child) && child.type === AddTile
+
+const TILE =
+  'relative flex aspect-square w-full flex-col items-center justify-center gap-3 rounded-xl p-3 text-center text-sm transition-colors'
+const ICON = 'size-8 shrink-0'
+
+/** Сітка плиток на всю ширину; «Додати…» — завжди останньою. */
 export function FolderGrid({ children }) {
-  const items = [children].flat(Infinity).filter(Boolean)
-  // одна сітка на всіх сторінках: 1 → 2 (sm) → 4 (xl) колонки — плитки сусідніх розділів однакової ширини,
-  // 4 плитки — 2 × 2 або 4 в ряд (без «сироти» 3 + 1)
-  const cols = 'sm:grid-cols-2 xl:grid-cols-4'
+  const items = Children.toArray(children).filter(Boolean)
+  if (items.length === 0) return null
+  const ordered = [...items.filter((c) => !isAdd(c)), ...items.filter(isAdd)]
   return (
-    <ul className={`grid gap-4 ${cols}`}>
-      {items.map((child) => (
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3">
+      {ordered.map((child) => (
         <li key={child.key}>{child}</li>
       ))}
     </ul>
   )
 }
 
-/** Розділ сторінки з папками (без підказок): заголовок → папки 16px (gap-4). */
+/** Розділ: заголовок (16px, рядок 36px) → плитки. */
 export function FolderSection({ title, children }) {
+  const has = Children.toArray(children).some(Boolean)
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="text-xl leading-tight font-semibold tracking-tight">{title}</h2>
-      {[children].flat(Infinity).some(Boolean) && <FolderGrid>{children}</FolderGrid>}
+    <section className="flex flex-col gap-3">
+      <h2 className="flex min-h-9 items-center text-base font-semibold text-gs-1000">{title}</h2>
+      {has && <FolderGrid>{children}</FolderGrid>}
     </section>
   )
 }
 
-/* Общий вид плиток: край → содержимое 16px (p-4), иконка → текст → кнопка 16px (gap-4),
-   название → описание 6px (gap-1.5), иконка в квадрате 48×48px. */
-const TILE =
-  'surface group/tile relative flex h-full w-full items-center gap-3 rounded-[24px] px-5 py-4 text-left text-card-foreground transition-colors hover:bg-accent'
-const TILE_ICON =
-  'icon-tile flex size-6 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-6'
-
 /**
- * Плитка-папка: сеть, магазин, склад. Вся плитка — ссылка (растянутая),
- * action — необязательная кнопка справа поверх неё (например, «Редагувати»).
- * count — сповіщення всередині (червоний лічильник праворуч від назви; 0 — немає).
- * icon — іконка в квадраті (за замовчуванням папка; магазин / склад без мережі — свої); tone "warning" — жовта.
+ * Плитка місця / розділу. Уся плитка — посилання (to); без to — без переходу (точка в архіві).
+ * warning — червона крапка в куті (текст — у підказці й для читачів екрана); count — лічильник у куті;
+ * description — лише для читачів екрана й у підказці, видимим (під назвою, сірим) — якщо showDescription;
+ * action — кнопки під назвою (архів); icon — значок (tone "warning" — жовтий).
  */
-export function FolderTile({ to, title, description, warning, action, count = 0, icon: Icon = Folder, tone }) {
+export function FolderTile({ to, title, description, showDescription = false, warning, action, count = 0, icon: Icon = Folder, tone }) {
   const Body = to ? Link : 'div'
+  const hint = [title, description, warning].filter(Boolean).join(' · ')
   return (
     <div
-      className={`${TILE} has-[a:hover]:bg-accent has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/50`}
+      title={hint}
+      className={cn(
+        TILE,
+        'bg-gs-bg text-gs-1000 shadow-gs-border',
+        to && 'has-[a:hover]:bg-gs-100 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-gs-blue'
+      )}
     >
-      {/* tone="warning" — значок жовтим (тривога: «Закінчуються N товарів») */}
-      {/* через cn: жовтий ЗАМІНЮЄ сірий TILE_ICON (склеєні рядком обидва кольори — у світлій темі вигравав сірий) */}
-      <span className={cn(TILE_ICON, tone === 'warning' && 'text-amber-600 dark:text-amber-400')}>
-        <Icon className="size-6" aria-hidden="true" />
-      </span>
-
-      {/* без to — плитка без переходу (напр. точка в архіві) */}
-      <Body
-        {...(to ? { to } : {})}
-        className={`flex min-w-0 flex-1 flex-col gap-1.5 outline-none${to ? ' after:absolute after:inset-0 after:rounded-[24px]' : ''}`}
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-sm font-medium">{title}</span>
-          <CountBadge count={count} />
-        </span>
-        {description && (
-          <span className="truncate text-sm text-muted-foreground">{description}</span>
-        )}
-        {/* warning — важливий стан червоним (напр. «Немає каси») */}
-        {warning && <span className="truncate text-sm text-destructive">{warning}</span>}
+      <Icon
+        className={cn(ICON, tone === 'warning' ? 'text-amber-600 dark:text-amber-400' : 'text-gs-1000')}
+        strokeWidth={1.5}
+        aria-hidden="true"
+      />
+      <Body {...(to ? { to } : {})} className={cn('flex min-w-0 max-w-full flex-col gap-1 outline-none', to && 'after:absolute after:inset-0 after:rounded-xl')}>
+        <span className="line-clamp-2 font-medium break-words">{title}</span>
+        {description &&
+          (showDescription ? (
+            <span className="line-clamp-2 text-gs-900">{description}</span>
+          ) : (
+            <span className="sr-only">{description}</span>
+          ))}
+        {warning && <span className="sr-only">{warning}</span>}
       </Body>
-
-      {action && <div className="relative z-10 shrink-0">{action}</div>}
+      {warning && <span aria-hidden="true" className="absolute top-3 left-3 size-2 rounded-full bg-gs-red" />}
+      {count > 0 && <CountBadge count={count} className="absolute top-3 right-3" />}
+      {action && <div className="relative z-10 flex justify-center">{action}</div>}
     </div>
   )
 }
 
-/**
- * Плитка «Додати…» — всегда первая в сетке. Слева плюс, вся плитка — кнопка,
- * открывающая окно создания.
- */
-export function AddTile({ title, description, onClick }) {
+/** «Додати…» — остання плитка сітки, без тла: плюс 32 і назва сірим. */
+export function AddTile({ title, onClick }) {
   return (
     <button
       type="button"
       aria-haspopup="dialog"
       onClick={onClick}
-      className={`${TILE} outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring`}
+      className={cn(
+        TILE,
+        'text-gs-900 outline-none hover:bg-gs-a100 hover:text-gs-1000 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
+      )}
     >
-      <span className={TILE_ICON}>
-        <Plus className="size-6" aria-hidden="true" />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <span className="truncate text-sm font-medium">{title}</span>
-        {description && (
-          <span className="truncate text-sm text-muted-foreground">{description}</span>
-        )}
-      </span>
+      <Plus className={ICON} strokeWidth={1.5} aria-hidden="true" />
+      <span className="line-clamp-2 font-medium">{title}</span>
     </button>
-  )
-}
-
-/** Кнопка-карандаш «Редагувати» на плитке: 40×40px, подсказка при наведении. */
-export function EditTileButton({ label, onClick }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="secondary"
-          size="icon"
-          className="text-muted-foreground hover:text-foreground"
-          aria-label={label}
-          aria-haspopup="dialog"
-          onClick={onClick}
-        >
-          <Pencil aria-hidden="true" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>Редагувати</TooltipContent>
-    </Tooltip>
   )
 }

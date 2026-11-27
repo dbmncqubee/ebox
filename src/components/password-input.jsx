@@ -27,7 +27,7 @@ export function PasswordInput({ className, ...props }) {
         type="button"
         variant="bare"
         size="icon"
-        className="absolute top-1/2 right-0 size-8 -translate-y-1/2 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
+        className="absolute top-1/2 right-0 size-8 -translate-y-1/2 rounded-md text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
         aria-label={visible ? 'Сховати пароль' : 'Показати пароль'}
         aria-pressed={visible}
         aria-controls={props.id}

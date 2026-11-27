@@ -174,27 +174,52 @@ function toCurrency(networkId, code, field) {
   })
 }
 
-/** Карточка товара (общая для сети) — без количества. */
 /** Найбільше характеристик у товару. */
-export const MAX_SPECS = 30
+export const MAX_SPECS = 40
+
+const specCollator = new Intl.Collator('uk', { numeric: true, sensitivity: 'base' })
 
 /**
- * Характеристики товару (вкладка «Характеристики»): [{ name, value }] — без порожніх, без повторів назви (перша лишається),
- * назва до 60 символів, значення до 200, не більше MAX_SPECS.
+ * Порядок характеристик (рішення власника 2026-11-27): у всіх товарів однаковий — за абеткою.
+ * Спершу без розділу, далі розділи за абеткою («Електрика», «Загальні», «Розміри»…), у розділі — назви за абеткою.
+ */
+export function sortSpecs(specs) {
+  return [...specs].sort(
+    (a, b) => (a.group ? 1 : 0) - (b.group ? 1 : 0) || specCollator.compare(a.group ?? '', b.group ?? '') || specCollator.compare(a.name, b.name)
+  )
+}
+
+/**
+ * Характеристики товару (вкладка «Характеристики»): [{ group?, name, value }] — group — розділ («Розміри» → Ширина,
+ * Довжина, Товщина); без порожніх, без повторів назви в розділі (перша лишається), назва й розділ до 60 символів,
+ * значення до 200, не більше MAX_SPECS; за абеткою (sortSpecs).
  */
 export function normalizeSpecs(specs) {
   const seen = new Set()
   const out = []
   for (const s of Array.isArray(specs) ? specs : []) {
+    const group = String(s?.group ?? '').trim().replace(/\s+/g, ' ').slice(0, 60)
     const name = String(s?.name ?? '').trim().slice(0, 60)
     const value = String(s?.value ?? '').trim().slice(0, 200)
-    const k = name.toLocaleLowerCase('uk')
+    const k = `${group}\u0000${name}`.toLocaleLowerCase('uk')
     if (!name || !value || seen.has(k)) continue
     seen.add(k)
-    out.push({ name, value })
+    out.push(group ? { group, name, value } : { name, value })
     if (out.length >= MAX_SPECS) break
   }
-  return out
+  return sortSpecs(out)
+}
+
+/** Характеристики розділами в порядку показу: [{ group: '' | 'Розміри', items: [{ name, value }] }]. */
+export function specSections(specs) {
+  const sections = []
+  for (const s of sortSpecs(specs ?? [])) {
+    const group = s.group ?? ''
+    const last = sections.at(-1)
+    if (last && last.group === group) last.items.push(s)
+    else sections.push({ group, items: [s] })
+  }
+  return sections
 }
 
 function cleanCard(networkId, data) {

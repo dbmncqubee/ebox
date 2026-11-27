@@ -37,14 +37,14 @@ export function FontPicker({ id, label = 'Шрифт', value, onChange }) {
   }, [value])
 
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-3">
       <Label htmlFor={id}>{label}</Label>
       <button
         id={id}
         type="button"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="bg-input/50 flex h-8 w-full min-w-0 items-center gap-2 rounded-2xl px-3 text-left transition-[color,box-shadow] outline-none hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="bg-gs-bg shadow-gs-border flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-3 text-left transition-[color,box-shadow] outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
       >
         <span className="min-w-0 flex-1 truncate text-sm" style={{ fontFamily: `'${value?.family}'` }}>
           {value?.family}
@@ -127,7 +127,7 @@ function FontDialog({ open, onOpenChange, value, onPick }) {
         </DialogHeader>
 
         {/* пошук → тип і кирилиця: закріплені */}
-        <div className="flex shrink-0 flex-col gap-2">
+        <div className="flex shrink-0 flex-col gap-3">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
@@ -144,7 +144,7 @@ function FontDialog({ open, onOpenChange, value, onPick }) {
               className="pl-9"
             />
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <Select
               value={category}
               onValueChange={(next) => {
@@ -193,7 +193,7 @@ function FontDialog({ open, onOpenChange, value, onPick }) {
           ) : filtered.length === 0 ? (
             <EmptyState title="Нічого не знайдено" plain />
           ) : (
-            <ul role="listbox" aria-label="Шрифти Google" className="flex flex-col gap-1 pb-2">
+            <ul role="listbox" aria-label="Шрифти Google" className="flex flex-col gap-3 pb-2">
               {shown.map((font) => (
                 <FontRow key={font.family} font={font} root={listRef} selected={font.family === value?.family} onPick={onPick} />
               ))}

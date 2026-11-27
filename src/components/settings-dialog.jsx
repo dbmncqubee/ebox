@@ -11,9 +11,6 @@ import {
   DialogHeader,
   DialogSlots,
   DialogTitle,
-  EDGE_BOTTOM,
-  EDGE_TOP,
-  useScrollEdges,
 } from '@/components/ui/dialog'
 import {
   Select,
@@ -30,14 +27,15 @@ import { cn } from '@/lib/utils'
 
 /*
  * Пункты вкладок оформлены как пункты главной левой панели (SidebarMenuButton):
- * высота 40px, px-2, иконка → текст 8px (gap-2), скругление rounded-lg (12; кут вікна 20 = 12 + поле 8),
+ * высота 40px, px-2, иконка → текст 8px (gap-2), скругление rounded-md (12; кут вікна 20 = 12 + поле 8),
  * наведение — підкладка кнопки, активний пункт — об’ємний, як кнопка (як у лівій панелі, 2026-11-20).
  */
 /** Пункт «Видалити …» у списку вкладок на телефоні — не вкладка, а відкриває підтвердження. */
 const ACTION_ITEM = '__action'
 
 /** Назва групи вкладок над її пунктами («ОБЛІКОВИЙ ЗАПИС», «ПРОГРАМА»): великі літери, сіра, 12px. */
-const GROUP_HEADING = 'flex h-8 items-center px-2.5 text-xs font-medium text-muted-foreground'
+// Geist: назва групи — 12px medium, gray-900
+const GROUP_HEADING = 'flex h-9 items-center px-2 text-xs font-medium text-gs-900'
 
 /** Вкладки по групах (порядок — як у tabs; без group — окрема група без назви). */
 function groupTabs(tabs) {
@@ -54,7 +52,7 @@ function groupTabs(tabs) {
 const TAB_ITEM = cn(
   NAV_ITEM,
   NAV_ITEM_IDLE,
-  'flex-none justify-start border-0 shadow-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-(--lift) dark:text-foreground dark:hover:text-foreground data-[state=active]:bg-(--btn-bg-hover) data-[state=active]:shadow-(--lift) data-[state=active]:[&_svg]:text-primary dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-(--btn-bg-hover)'
+  'flex-none justify-start border-0 shadow-none data-[state=active]:bg-gs-a200 data-[state=active]:font-medium data-[state=active]:text-gs-1000 dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-gs-a200'
 )
 
 /**
@@ -121,7 +119,6 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
   // місце для нижньої панелі з кнопками вкладки
   const [footerSlot, setFooterSlot] = useState(null)
   // лінія під назвою / над кнопками — коли вміст прокручено під них
-  const [setScroller, edges] = useScrollEdges()
   const action =
     bottomAction &&
     cloneElement(bottomAction, { open: actionOpen, onOpenChange: setActionOpen })
@@ -156,7 +153,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
       className="min-h-0 flex-1 flex-col gap-0 sm:min-h-96 sm:flex-row"
     >
       {/* Телефон: лише список розділів (по категоріях) замість лівої панелі; праворуч місце під × */}
-      <div className={cn('surface-host flex shrink-0 flex-col gap-2 glass-window-side p-2 sm:hidden', !place && 'pr-14')}>
+      <div className={cn('surface-host flex shrink-0 flex-col gap-3 glass-window-side p-3 sm:hidden', !place && 'pr-15')}>
         {place && <PlaceHeading place={place} className="pr-12" />}
         <Select value={tab} onValueChange={onSelectTab}>
           <SelectTrigger
@@ -201,7 +198,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
         (закріплена); 8px. Заголовка «Налаштування» немає — лише категорії; у вікна місця (place) над пошуком —
         чиє воно (значок, назва, «Мережа» / «Магазин · мережа «…»»), щоб вікна мережі й точки не плутати.
       */}
-      <aside className="surface-host hidden min-h-0 shrink-0 flex-col gap-2 glass-window-side p-2 sm:flex sm:w-56">
+      <aside className="surface-host hidden min-h-0 shrink-0 flex-col gap-3 border-e border-gs-a400 bg-gs-bg2 p-3 sm:flex sm:w-60">
         {place && <PlaceHeading place={place} />}
         <div className="relative shrink-0" hidden={!search}>
           <Search
@@ -235,7 +232,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
         <div className="-mx-2 -my-1 min-h-0 flex-1 overflow-y-auto px-2 py-1">
           <TabsList
             aria-label="Розділи налаштувань"
-            className="h-auto w-full flex-col items-stretch gap-1 rounded-none bg-transparent p-0"
+            className="h-auto w-full flex-col items-stretch gap-3 rounded-none border-0 bg-transparent p-0"
           >
             {/* знайдені — видно, решта приховані (але лишаються вкладками); назва групи — над її
               пунктами (перша — 4px, наступні — 16px від попереднього пункту), без знайдених — прихована */}
@@ -276,12 +273,12 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
           )}
         </div>
         {/* «Вийти з акаунта» / «Видалити …» — окремо від вкладок: лінія на всю ширину панелі, 8px */}
-        {action && <div className="shrink-0 pt-2">{action}</div>}
+        {action && <div className="shrink-0">{action}</div>}
       </aside>
 
       {/* Права частина: верхня панель → вміст (прокручується лише він) → нижня панель */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <DialogHeader showCloseButton={false} className={cn('transition-shadow', edges.top && EDGE_TOP)}>
+        <DialogHeader showCloseButton={false}>
           <DialogTitle>
             <span className="sr-only">{titlePrefix}</span>
             {current.label}
@@ -290,7 +287,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
 
         {/* Край → вміст 8px; кнопки вкладки (DialogFooter) переносяться в нижню панель */}
         <DialogSlots footer={footerSlot}>
-          <div ref={setScroller} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0 px-6 pt-2 pb-6 [&:has(+*:not(:empty))]:pb-2">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0 p-3 has-[+div:not(:empty)]:-mb-1 has-[+div:not(:empty)]:pb-1">
             {contentTabs.map(({ value, content }) => (
               <TabsContent key={value} value={value} className="min-w-0 data-[state=active]:animate-fade">
                 <Suspense fallback={<TabLoading />}>{content}</Suspense>
@@ -299,7 +296,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
           </div>
           {footer}
         </DialogSlots>
-        <div ref={setFooterSlot} className={cn('shrink-0 transition-shadow empty:hidden', edges.bottom && EDGE_BOTTOM)} />
+        <div ref={setFooterSlot} className="shrink-0 empty:hidden" />
       </div>
     </Tabs>
   )

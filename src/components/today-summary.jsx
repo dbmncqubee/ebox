@@ -2,7 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 import { TriangleAlert } from 'lucide-react'
 
 import { FolderSection, FolderTile } from '@/components/folder-tile'
-import { can } from '@/lib/networks'
+import { can, ownStockSight } from '@/lib/networks'
 import { plural } from '@/lib/plural'
 import { getProductsSnapshot, minStockAt, stockAt, subscribe as subscribeProducts } from '@/lib/products'
 import { locationStockPath } from '@/lib/routes'
@@ -21,7 +21,8 @@ export function TodaySummary({ places, showName = true }) {
   const alerts = useMemo(
     () =>
       places
-        .filter(({ network, store }) => can(network, store.id, 'productsView'))
+        // де видно лише «є / немає» (lib/rules stockMode) — мінімум не порахувати
+        .filter(({ network, store }) => can(network, store.id, 'productsView') && ownStockSight(network, store.id) === 'qty')
         .map(({ network, store }) => ({
           network,
           store,
@@ -43,6 +44,7 @@ export function TodaySummary({ places, showName = true }) {
           tone="warning"
           title={`${low === 1 ? 'Закінчується' : 'Закінчуються'} ${plural(low, PRODUCT_FORMS)}`}
           description={showName ? store.name : 'Нижче мінімального залишку'}
+          showDescription
         />
       ))}
     </FolderSection>

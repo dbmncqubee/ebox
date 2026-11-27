@@ -41,7 +41,7 @@ export function LinkedLocationsTab({ network, kind, item }) {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       {others.length === 0 ? (
         <EmptyState icon={Icon} title={otherKind === 'warehouses' ? 'Складів поки немає' : 'Інших магазинів поки немає'} />
       ) : (
@@ -49,7 +49,7 @@ export function LinkedLocationsTab({ network, kind, item }) {
           {others.map((other) => {
             const id = `link-${item.id}-${other.id}`
             return (
-              <li key={other.id} className="flex items-center gap-2 px-5 py-3">
+              <li key={other.id} className="flex items-center gap-3 px-3 py-3">
                 <IconBox>
                   <Icon className="size-4" aria-hidden="true" />
                 </IconBox>

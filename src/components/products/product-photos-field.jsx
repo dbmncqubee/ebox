@@ -53,12 +53,12 @@ export function ProductPhotos({ fieldProps, value = [], onChange, main = 0, onMa
   const makeMain = (index) => onMain(index)
 
   return (
-    <div className="flex flex-col gap-2">
-      <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+    <div className="flex flex-col gap-3">
+      <ul className="grid grid-cols-3 gap-3 sm:grid-cols-[repeat(auto-fill,9rem)]">
         {value.map((src, index) => (
           <li
             key={`${index}-${src.length}`}
-            className="relative aspect-square overflow-hidden rounded-md bg-white shadow-(--lift)"
+            className="relative aspect-square overflow-hidden rounded-md bg-white shadow-gs-border"
           >
             <ProductPhoto
               src={src}
@@ -108,7 +108,7 @@ export function ProductPhotos({ fieldProps, value = [], onChange, main = 0, onMa
               {...fieldProps}
               disabled={busy}
               onClick={() => inputRef.current?.click()}
-              className="flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-md bg-(--btn-bg) shadow-(--lift) p-2 text-center text-sm text-muted-foreground transition-colors outline-none hover:bg-(--btn-bg-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              className="flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-md bg-gs-bg shadow-gs-border p-2 text-center text-sm text-muted-foreground transition-colors outline-none hover:bg-gs-100 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:opacity-50"
             >
               {busy ? (
                 <Loader2 className="size-5 animate-spin" aria-hidden="true" />

@@ -33,8 +33,8 @@ export function StaffHoursSection({ network }) {
     }
   }
   return (
-    <div className="flex flex-col gap-2">
-      <label className="-mx-2 flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-gs-a100">
+    <div className="flex flex-col gap-3">
+      <label className="-mx-2 flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 py-1 transition-colors hover:bg-gs-a100">
         <Clock className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="text-sm font-medium">Обмежити робочий час</span>
@@ -62,7 +62,7 @@ function TimeRange({ id, value, onChange, label }) {
   // час — з вікна вибору (components/time-field)
   const set = (key) => (v) => v && onChange({ ...value, [key]: v })
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex items-center gap-3">
       <TimeField id={`${id}-from`} value={value.from} onChange={(v) => set('from')(v)} label={`${label}: з`} />
       <span className="text-sm text-muted-foreground" aria-hidden="true">
         –
@@ -88,9 +88,9 @@ export function ScheduleEditor({ id, label, days, onChange }) {
     <>
       <Segmented label={`Графік: ${label}`} options={MODES} value={mode} onChange={choose} />
       {mode === 'custom' ? (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col gap-3">
           {DAY_FULL.map((name, i) => (
-            <li key={name} className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-2">
+            <li key={name} className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-3">
               <label className="flex w-36 items-center gap-2">
                 <Switch
                   checked={Boolean(days[i])}

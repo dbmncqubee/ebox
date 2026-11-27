@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
  */
 export function AuthCard({ title, footer, className, children }) {
   return (
-    <Card className={cn('w-full gap-6 p-6', className)}>
+    <Card className={cn('w-full gap-3 p-3', className)}>
       <CardHeader className="gap-1.5 px-0">
         <CardTitle>
           <h1 className="text-xl leading-tight font-semibold tracking-tight">{title}</h1>

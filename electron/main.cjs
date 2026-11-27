@@ -128,7 +128,7 @@ ipcMain.handle('system:set', (_e, patch = {}) => {
  * коли закриють програму (before-quit запускає тихе оновлення без повторного запуску).
  * Стан: { status: idle | checking | none | available | downloading | ready | error, version, progress, error, current }.
  */
-const UPDATE_FEED = process.env.EBOX_UPDATE_FEED || 'https://ebox-web-production.up.railway.app/desktop/'
+const UPDATE_FEED = process.env.EBOX_UPDATE_FEED || 'https://ebox.org.ua/desktop/'
 let updateState = { status: 'idle', current: app.getVersion() }
 let updateFile = null
 let installOnQuit = false

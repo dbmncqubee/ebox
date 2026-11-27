@@ -61,7 +61,7 @@ export function LoginPage() {
           </p>
         }
       >
-        <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+        <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-3">
           {errors.root?.server && (
             <Alert variant="destructive">
               <AlertCircle aria-hidden="true" />
@@ -69,7 +69,7 @@ export function LoginPage() {
             </Alert>
           )}
 
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3">
             <FormField id="email" label="Електронна пошта" error={errors.email?.message}>
               {(fieldProps) => (
                 <Input
@@ -96,7 +96,7 @@ export function LoginPage() {
             </FormField>
           </div>
 
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-3">
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
               {isSubmitting ? 'Входимо…' : 'Увійти'}

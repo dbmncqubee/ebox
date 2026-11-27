@@ -441,7 +441,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
     setCustom(next.custom)
   }
   const actions = (
-    <div className="flex shrink-0 items-center gap-2 max-lg:-order-3 sm:max-lg:justify-end max-sm:*:flex-1">
+    <div className="flex shrink-0 items-center gap-3 max-lg:-order-3 sm:max-lg:justify-end max-sm:*:flex-1">
       {declares && (
         <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setDeclaring(true)}>
           <Landmark aria-hidden="true" />
@@ -476,9 +476,9 @@ export function ReportsView({ networks, canDeclare = false, title }) {
         Телефон і планшет — стовпчиком: список магазинів, кнопки (на телефоні порівну), далі вид періоду і стрічка;
         закріплені вгорі лише останні два (кожен своїм рядком: «пігулки» — від верху, стрічка — одразу під ними).
       */}
-      <div className="z-20 flex flex-col gap-2 max-lg:contents">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 max-lg:contents">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 max-lg:contents">
+      <div className="z-20 flex flex-col gap-3 max-lg:contents">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 max-lg:contents">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-3 max-lg:contents">
             {/* видимої назви сторінки немає (вона в лівій панелі) — лише для читачів екрана */}
             <h1 className="sr-only">{title}</h1>
             {allPlaces.length > 1 && (
@@ -530,6 +530,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
 
   return (
     <StoreLayout
+      overlay
       header={toolbar}
       hasPanel={Boolean(doc)}
       panel={
@@ -543,7 +544,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
           title={doc?.title ?? ''}
           footer={
             doc && (
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-3">
                 <div className="flex gap-2">
                   {canRemove && (
                     <ConfirmDeleteButton
@@ -556,7 +557,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
                     />
                   )}
                 </div>
-                <div className="flex gap-2">
+                <div className="flex gap-3">
                   {selected ? (
                     <>
                       {canSubmit && (
@@ -597,7 +598,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
       {/* «Усі бізнеси» у власника: плитки й графік — офіційні продажі всіх кас за Z-звітами ДПС, далі таблиця по касах */}
       {dpsView && (
         <>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <StatTile
               title="Виручка"
               value={money(dpsView.totals.net)}
@@ -639,14 +640,14 @@ export function ReportsView({ networks, canDeclare = false, title }) {
       ) : (
         <>
           {!fiscal && (
-            <p role="status" className="rounded-lg bg-amber-500/10 p-2 text-sm text-amber-600 dark:text-amber-400">
+            <p role="status" className="rounded-md bg-amber-500/10 p-2 text-sm text-amber-600 dark:text-amber-400">
               {dpsView ? 'Нижче — каси EBox у тестовому режимі: тестові чеки, не для податкової звітності' : 'Каси в тестовому режимі — звіт за тестовими чеками, не для податкової звітності'}
             </p>
           )}
 
           {!dpsView && (
             <>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <StatTile title="Виручка" value={money(t.net)} note={`готівка ${money(t.cash)} · картка ${money(t.card)}`} delta={change(t.net, prevReport?.totals.net)} />
             <StatTile
               title="Прибуток"
@@ -681,7 +682,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
             </>
           )}
 
-          <div className="grid gap-2 xl:grid-cols-2">
+          <div className="grid gap-3 xl:grid-cols-2">
             <Card title={dpsView ? 'Оплата через EBox' : 'Оплата'}>
               <ShareRow icon={Banknote} label="Готівка" value={t.cash} total={t.cash + t.card} className="bg-primary" />
               <ShareRow icon={CreditCard} label="Картка" value={t.card} total={t.cash + t.card} className="bg-chart-2" />
@@ -689,7 +690,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
             <Card title={dpsView ? 'Каси EBox' : 'Каси'}>
               <ListBox as="ul">
                 {report.registrars.map((r) => (
-                  <li key={r.id} className="flex items-center gap-2 px-5 py-3 text-sm">
+                  <li key={r.id} className="flex items-center gap-2 px-3 py-3 text-sm">
                     <span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
                     <span className="text-muted-foreground tabular-nums">{r.count} чек.</span>
                     <span className="font-medium tabular-nums">{money(r.net)}</span>
@@ -704,26 +705,26 @@ export function ReportsView({ networks, canDeclare = false, title }) {
             <Card title="Знижки">
               <ListBox as="ul">
                 {report.discounts.manual > 0 && (
-                  <li className="flex items-center gap-2 px-5 py-3 text-sm">
+                  <li className="flex items-center gap-2 px-3 py-3 text-sm">
                     <span className="min-w-0 flex-1 truncate font-medium">На касі</span>
                     <span className="font-medium tabular-nums">{money(report.discounts.manual)}</span>
                   </li>
                 )}
                 {report.discounts.sellers.map((p) => (
-                  <li key={p.name} className="flex items-center gap-2 px-5 py-3 text-sm text-muted-foreground">
+                  <li key={p.name} className="flex items-center gap-2 px-3 py-3 text-sm text-muted-foreground">
                     <span className="min-w-0 flex-1 truncate">· {p.name}</span>
                     <span className="text-muted-foreground tabular-nums">{p.count} чек.</span>
                     <span className="tabular-nums">{money(p.sum)}</span>
                   </li>
                 ))}
                 {report.discounts.customer > 0 && (
-                  <li className="flex items-center gap-2 px-5 py-3 text-sm">
+                  <li className="flex items-center gap-2 px-3 py-3 text-sm">
                     <span className="min-w-0 flex-1 truncate font-medium">Знижки покупців</span>
                     <span className="font-medium tabular-nums">{money(report.discounts.customer)}</span>
                   </li>
                 )}
                 {report.discounts.bonus > 0 && (
-                  <li className="flex items-center gap-2 px-5 py-3 text-sm">
+                  <li className="flex items-center gap-2 px-3 py-3 text-sm">
                     <span className="min-w-0 flex-1 truncate font-medium">Бонусами</span>
                     <span className="font-medium tabular-nums">{money(report.discounts.bonus)}</span>
                   </li>
@@ -872,7 +873,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
           {yearReports.length === 0 ? (
             <EmptyState icon={Landmark} title={`За ${historyYear} рік декларацій немає`} plain />
           ) : (
-            <div className="overflow-hidden surface rounded-[24px]">
+            <div className="overflow-hidden surface rounded-xl">
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
@@ -900,7 +901,7 @@ export function ReportsView({ networks, canDeclare = false, title }) {
                         setSelectedId(r.id)
                       }}
                       className={cn(
-                        'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                        'cursor-pointer outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
                         r.id === selectedId && 'bg-accent hover:bg-accent'
                       )}
                     >
@@ -1106,7 +1107,7 @@ function DpsLoading({ steps }) {
               end={s.note && <span className="text-xs text-muted-foreground tabular-nums">{s.note}</span>}
             >
               {s.state === 'loading' && s.progress != null && (
-                <span aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-control">
+                <span aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-gs-200">
                   <span className="block h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round(s.progress * 100)}%` }} />
                 </span>
               )}
@@ -1134,7 +1135,7 @@ function DpsSalesTable({ state, rows, total, errors }) {
         (rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">За цей період у ДПС продажів немає</p>
         ) : (
-          <div className="overflow-hidden surface rounded-[24px]">
+          <div className="overflow-hidden surface rounded-xl">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -1171,7 +1172,7 @@ function DpsSalesTable({ state, rows, total, errors }) {
                     <TableCell className="text-right tabular-nums">{money(x.income)}</TableCell>
                   </TableRow>
                 ))}
-                <TableRow className="bg-accent/60 font-medium hover:bg-accent/60">
+                <TableRow className="bg-accent/60 font-medium hover:bg-gs-a100">
                   <TableCell className="font-medium whitespace-normal">Разом — дохід для податкової</TableCell>
                   <TableCell className="text-right tabular-nums">{money(total.cash)}</TableCell>
                   <TableCell className="text-right tabular-nums">{money(total.card)}</TableCell>
@@ -1183,10 +1184,10 @@ function DpsSalesTable({ state, rows, total, errors }) {
           </div>
         ))}
       {state.status === 'ok' && errors.length > 0 && (
-        <div className="flex flex-col gap-1 text-sm text-destructive">
+        <div className="flex flex-col gap-3 text-sm text-destructive">
           <p>Не всі Z-звіти вдалося прочитати з ДПС — сума може бути неповною. Спробуйте відкрити звіт пізніше.</p>
           {/* що саме: каса й місяць / зміна і відповідь ДПС — щоб було видно, чого бракує */}
-          <ul className="flex flex-col gap-0.5 text-xs">
+          <ul className="flex flex-col gap-3 text-xs">
             {errors.slice(0, 5).map((e) => (
               <li key={e} className="break-words">
                 ПРРО {e}
@@ -1219,9 +1220,9 @@ function DpsBadge({ dps }) {
 function DeclarationYears({ year: selectedYear, reports, periods, onSelect }) {
   const years = [selectedYear]
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       {years.map((year) => (
-        <div key={year} className="flex flex-col gap-2">
+        <div key={year} className="flex flex-col gap-3">
           <span className="text-xs font-medium text-muted-foreground tabular-nums">{year}</span>
           <DeclarationTiles year={year} reports={reports} periods={periods} canPick={(info) => Boolean(info.shown)} onPick={(info) => onSelect(info.shown.id)} />
         </div>
@@ -1233,7 +1234,7 @@ function DeclarationYears({ year: selectedYear, reports, periods, onSelect }) {
 /** Плитка показника: назва → сума (24px) → примітка; край → вміст 16px, між рядками 6px. */
 function StatTile({ title, value, note, delta }) {
   return (
-    <div className="flex flex-col gap-1 surface rounded-[24px] px-5 py-4">
+    <div className="flex flex-col gap-1 surface rounded-xl p-3">
       <span className="text-sm text-muted-foreground">{title}</span>
       <span className="flex flex-wrap items-baseline gap-2">
         <span className="text-2xl font-semibold tabular-nums">{value}</span>
@@ -1272,7 +1273,7 @@ function ShareRow({ icon: Icon, label, value, total, className }) {
         <span className="font-medium tabular-nums">{money(value)}</span>
         <span className="w-12 text-right text-muted-foreground tabular-nums">{percent.format(share)}</span>
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-control" aria-hidden="true">
+      <div className="h-2 overflow-hidden rounded-full bg-gs-200" aria-hidden="true">
         <div className={cn('h-full rounded-full', className)} style={{ width: `${share * 100}%` }} />
       </div>
     </div>
@@ -1286,8 +1287,8 @@ const ABC_TONE = { A: 'text-emerald-600 dark:text-emerald-400', B: '', C: 'text-
 
 function ReportTable({ head, align, rows, more }) {
   return (
-    <div className="flex flex-col gap-2">
-      <div className="overflow-hidden surface rounded-[24px]">
+    <div className="flex flex-col gap-3">
+      <div className="overflow-hidden surface rounded-xl">
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">

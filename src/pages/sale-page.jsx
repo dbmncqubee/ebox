@@ -41,7 +41,7 @@ import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { CustomerField, formatBonus, useCartCustomer } from '@/components/store/customer-field'
 import { useCart, useCartDesks } from '@/hooks/use-cart'
 import { clearCart, setActiveDesk, setCartCustomer, setCartDiscount, setCartLines } from '@/lib/carts'
-import { allocateDiscounts, customerPart, groupsOf, groupTree, lineCap, memberLimitOf, withDescendants } from '@/lib/discounts'
+import { allocateDiscounts, customerPart, groupsOf, lineCap, memberLimitOf, withDescendants } from '@/lib/discounts'
 import { DiscountDialog } from '@/components/store/discount-dialog'
 import { ReceiptDialog } from '@/components/store/receipt-dialog'
 import { ShiftBar } from '@/components/store/shift-bar'
@@ -53,6 +53,7 @@ import { useWideScreen } from '@/hooks/use-media-query'
 import { useNetwork } from '@/hooks/use-networks'
 import { useNetworkProducts } from '@/hooks/use-products'
 import { useElsewhere } from '@/hooks/use-elsewhere'
+import { useStockHere } from '@/hooks/use-stock-here'
 import { useRates } from '@/hooks/use-rates'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import {
@@ -72,8 +73,8 @@ import { useCustomers } from '@/hooks/use-customers'
 import { can, canSellIn } from '@/lib/networks'
 import { matchesProduct } from '@/lib/product-search'
 import { playScanSignal } from '@/lib/scan-sound'
-import { stockAt, UNITS } from '@/lib/products'
-import { baseName, collapseVariants, groupStockAt, optionLabel, range, variantGroups } from '@/lib/variants'
+import { UNITS } from '@/lib/products'
+import { baseName, collapseVariants, optionLabel, range, variantGroups } from '@/lib/variants'
 import { plural } from '@/lib/plural'
 import { receiptPlace, registrarsHere, terminalOf } from '@/lib/prro'
 import { terminalForSale } from '@/lib/terminal'
@@ -90,7 +91,7 @@ import { Hint } from '@/components/ui/tooltip'
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TABLE_FRAME } from '@/components/table-frame'
-import { Pill, PillRow } from '@/components/pill'
+import { GroupPills } from '@/components/products/group-pills'
 import { useOrders } from '@/lib/orders'
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
@@ -263,9 +264,11 @@ function StoreSale({ networkId, itemId }) {
 
   // немає тут — видно, де є, і можна попросити (правила «Бачити залишки в інших точках», «Просити товар в інших точок»)
   const elsewhere = useElsewhere(network, store.id)
+  // залишок цього магазину: кількість або лише «є / немає» (правило працівника, lib/rules stockMode)
+  const stockHere = useStockHere(network, store.id)
   const [asking, setAsking] = useState(null) // { product, points }
-  // У кошику — не більше, ніж є в цьому магазині
-  const available = (productId) => stockAt(productById.get(productId), store.id)
+  // У кошику — не більше, ніж є в цьому магазині (видно лише «є» — без обмеження)
+  const available = (productId) => stockHere.qty(productById.get(productId))
   const add = (productId, n = 1) => {
     if (!selling) return
     const have = cartQty.get(productId) ?? 0
@@ -335,7 +338,7 @@ function StoreSale({ networkId, itemId }) {
       <CartLines
         lines={lines}
         currencies={currencies}
-        storeId={store.id}
+        maxOf={stockHere.qty}
         onQuantity={setQuantity}
         canRemove={can(network, store.id, 'cartRemove')}
         canDiscount={canDiscount}
@@ -410,13 +413,13 @@ function StoreSale({ networkId, itemId }) {
         {trimmed || activeGroup ? `Знайдено: ${filtered.length} з ${products.length}` : ''}
       </p>
       {!wide && (
-        <SaleTiles products={items} total={products.length} store={store} priceUah={priceUah} inCart={inCart} onAdd={add} canAdd={selling} emptyAction={emptyAction} elsewhere={elsewhere} onAsk={setAsking} />
+        <SaleTiles products={items} total={products.length} stockHere={stockHere} priceUah={priceUah} inCart={inCart} onAdd={add} canAdd={selling} emptyAction={emptyAction} elsewhere={elsewhere} onAsk={setAsking} />
       )}
       {wide && (
         <SaleList
           products={items}
           total={products.length}
-          store={store}
+          stockHere={stockHere}
           currencies={currencies}
           priceUah={priceUah}
           inCart={inCart}
@@ -574,54 +577,6 @@ function StoreSale({ networkId, itemId }) {
 /* ---------- товари ---------- */
 
 
-/**
- * Групи товарів «пігулками» над списком каси (рішення власника 2026-11-17 — магазину без сканера, кав’ярні,
- * пекарні): «Усі» → групи верхнього рівня, де є товари; вибрали групу з підгрупами — другим рядком її підгрупи
- * («Усі в «Напої»» → «Вода» → «Соки»). Не вміщаються — прокрутка вбік. Груп немає — рядка немає.
- */
-function GroupPills({ groups, products, value, onChange }) {
-  const tree = useMemo(() => groupTree(groups), [groups])
-  // групи, де є хоч один товар (разом із підгрупами)
-  const used = useMemo(() => {
-    const byId = new Map(groups.map((g) => [g.id, g]))
-    const set = new Set()
-    for (const p of products) {
-      let id = p.groupId
-      while (id && byId.has(id) && !set.has(id)) {
-        set.add(id)
-        id = byId.get(id).parentId
-      }
-    }
-    return set
-  }, [groups, products])
-  const top = tree.filter((g) => g.depth === 0 && used.has(g.id))
-  if (top.length === 0) return null
-  // ланцюжок вибраної групи: верхня → … → вибрана; підгрупи показуємо для останньої, що їх має
-  const byId = new Map(groups.map((g) => [g.id, g]))
-  const chain = []
-  for (let id = value; id && byId.has(id); id = byId.get(id).parentId) chain.unshift(id)
-  const rows = [{ parent: null, items: top }]
-  for (const id of chain) {
-    const children = tree.filter((g) => g.parentId === id && used.has(g.id))
-    if (children.length) rows.push({ parent: byId.get(id), items: children })
-  }
-  return (
-    <div className="flex flex-col gap-3">
-      {rows.map(({ parent, items }) => (
-        <PillRow key={parent?.id ?? 'top'} label={parent ? `Підгрупи «${parent.name}»` : 'Групи товарів'}>
-          <Pill selected={parent ? value === parent.id : value === null} onClick={() => onChange(parent ? parent.id : null)}>
-            {parent ? `Усі в «${parent.name}»` : 'Усі'}
-          </Pill>
-          {items.map((g) => (
-            <Pill key={g.id} selected={chain.includes(g.id)} onClick={() => onChange(g.id)}>
-              {g.name}
-            </Pill>
-          ))}
-        </PillRow>
-      ))}
-    </div>
-  )
-}
 
 /** Товару немає тут: де він є ({ points, ask — у кого можна попросити, note — підпис під назвою }) або null. */
 function whereElse(elsewhere, product, here) {
@@ -642,7 +597,7 @@ function whereElse(elsewhere, product, here) {
  * (уже в кошику — зелений кружок із кількістю). Рядок увесь натискається (миша, Enter, пробіл) — додає товар у кошик;
  * немає залишку чи зміну не відкрито — рядок недоступний, без наведення.
  */
-function SaleList({ products: items, total, store, currencies, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk, showSku = true, showCode = true }) {
+function SaleList({ products: items, total, stockHere, currencies, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk, showSku = true, showCode = true }) {
   // товар з характеристиками (рішення власника 2026-11-22) — як на «Товарах»: рядок-заголовок товару і під ним КОЖЕН
   // варіант своїм рядком (натискання — +1 у кошик, як звичайний товар), разом одним блоком на спільному тлі
   const products = useMemo(() => {
@@ -698,7 +653,7 @@ function SaleList({ products: items, total, store, currencies, priceUah, inCart,
               if (item.group) {
                 // заголовок блоку: назва товару, скільки варіантів, ціни від–до, разом тут; сам не додає в кошик
                 const { group } = item
-                const here = groupStockAt(group, store.id)
+                const here = group.variants.reduce((acc, p) => acc + stockHere.qty(p), 0)
                 const prices = range(group.variants.map((p) => priceUah(p)).filter((v) => v != null))
                 return (
                   // як на «Товарах»: заголовок блоку — те саме тло й те саме підсвічування при наведенні
@@ -715,7 +670,7 @@ function SaleList({ products: items, total, store, currencies, priceUah, inCart,
                       {!prices ? '—' : prices.min === prices.max ? formatUah(prices.min) : `${formatUah(prices.min).replace(/\s?₴$/, '')}–${formatUah(prices.max)}`}
                     </TableCell>
                     <TableCell className={cn('text-right tabular-nums', here === 0 && 'text-muted-foreground')}>
-                      {amount.format(here)} {UNITS[group.variants[0]?.unit]?.short ?? ''}
+                      {stockHere.text(here, group.variants[0]?.unit)}
                     </TableCell>
                     {canAdd && <TableCell className="w-16" />}
                   </TableRow>
@@ -725,7 +680,7 @@ function SaleList({ products: items, total, store, currencies, priceUah, inCart,
               const isVariant = Boolean(item.variantRow)
               const uah = priceUah(product)
               const foreign = product.saleCurrency && product.saleCurrency !== BASE_CURRENCY
-              const here = stockAt(product, store.id)
+              const here = stockHere.qty(product)
               const taken = inCart(product.id)
               // усе, що є тут, уже в кошику (або товару немає), або зміну не відкрито — додати не можна
               const full = !canAdd || taken >= here
@@ -779,7 +734,7 @@ function SaleList({ products: items, total, store, currencies, priceUah, inCart,
                     </span>
                   </TableCell>
                   <TableCell className={cn('text-right tabular-nums', here === 0 && 'text-muted-foreground')}>
-                    {amount.format(here)} {UNITS[product.unit]?.short ?? ''}
+                    {stockHere.text(here, product.unit)}
                   </TableCell>
                   {canAdd && (
                     <TableCell className="w-16">
@@ -813,9 +768,9 @@ const BLOCK = '[&>td]:bg-gs-a100'
 const VARIANT_FORMS = ['варіант', 'варіанти', 'варіантів']
 
 /** Плитка товару (телефон / планшет): назва → артикул і залишок; праворуч ціна і «+» (у кошику — кружок із кількістю). */
-function SaleTile({ product, label = null, store, priceUah, inCart, onAdd, canAdd, elsewhere, onAsk, inBlock = false }) {
+function SaleTile({ product, label = null, stockHere, priceUah, inCart, onAdd, canAdd, elsewhere, onAsk, inBlock = false }) {
   const uah = priceUah(product)
-  const here = stockAt(product, store.id)
+  const here = stockHere.qty(product)
   const taken = inCart(product.id)
   const full = !canAdd || taken >= here
   const other = whereElse(elsewhere, product, here)
@@ -834,7 +789,7 @@ function SaleTile({ product, label = null, store, priceUah, inCart, onAdd, canAd
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className={cn('truncate', inBlock ? 'text-sm font-medium' : 'text-base font-medium', here === 0 && 'text-muted-foreground')}>{label ?? product.name}</span>
         <span className="truncate text-xs text-muted-foreground tabular-nums">
-          {[product.sku, `${amount.format(here)} ${UNITS[product.unit]?.short ?? ''}`.trim()].filter(Boolean).join(' · ')}
+          {[product.sku, stockHere.text(here, product.unit)].filter(Boolean).join(' · ')}
         </span>
         {other && <span className="truncate text-xs text-emerald-600 dark:text-emerald-400">{other.note}</span>}
       </span>
@@ -860,7 +815,7 @@ function SaleTile({ product, label = null, store, priceUah, inCart, onAdd, canAd
  * Плитка від 72px — уся натискається (додає товар у кошик). Товар з характеристиками — одна картка: назва товару, під нею
  * кожен варіант своїм рядком (натискання — +1 у кошик), як на «Товарах».
  */
-function SaleTiles({ products, total, store, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk }) {
+function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk }) {
   const shown = useShownRows(products.length, products.length + '|' + (products[0]?.id ?? products[0]?.group?.groupId ?? ''))
   if (products.length === 0) {
     return (
@@ -869,13 +824,13 @@ function SaleTiles({ products, total, store, priceUah, inCart, onAdd, canAdd = t
       </EmptyState>
     )
   }
-  const tile = { store, priceUah, inCart, onAdd, canAdd, elsewhere, onAsk }
+  const tile = { stockHere, priceUah, inCart, onAdd, canAdd, elsewhere, onAsk }
   return (
     <ul aria-label="Товари" className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
       {products.slice(0, shown.count).map((product) => {
         if (product.group) {
           const { group, matches } = product
-          const here = groupStockAt(group, store.id)
+          const here = group.variants.reduce((acc, p) => acc + stockHere.qty(p), 0)
           return (
             <li key={`g-${group.groupId}`} data-keep-frame="" className="surface flex flex-col gap-1 rounded-xl p-2">
               <div className="flex items-baseline justify-between gap-2 px-2 pt-1">
@@ -971,7 +926,7 @@ function LastSale({ sale, onOpen }) {
  * Рядки кошика — картки (заокруглення 14px, через 8px): назва, артикул і ціна → «прибрати»;
  * нижче кількість (− N +) і сума.
  */
-function CartLines({ lines, currencies, storeId, onQuantity, canRemove = true, canDiscount = false, onDiscount }) {
+function CartLines({ lines, currencies, maxOf, onQuantity, canRemove = true, canDiscount = false, onDiscount }) {
   if (lines.length === 0) {
     return (
       <EmptyState icon={ShoppingCart} title="Кошик порожній" plain />
@@ -1041,7 +996,7 @@ function CartLines({ lines, currencies, storeId, onQuantity, canRemove = true, c
         <CartQuantity
           product={product}
           quantity={quantity}
-          max={stockAt(product, storeId)}
+          max={maxOf(product)}
           canRemove={canRemove}
           onQuantity={(value) => onQuantity(product.id, value)}
         />

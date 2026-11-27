@@ -41,12 +41,12 @@ export function CloseAskDialog() {
     <AlertDialog open={open} onOpenChange={setOpen}>
       {/* шириною рівно під три кнопки в ряд: край → вміст 16px з усіх боків, між усім 16px;
         на телефоні кнопки одна під одною на всю ширину */}
-      <AlertDialogContent className="gap-2 sm:w-auto data-[size=default]:sm:max-w-[calc(100%-2rem)]">
+      <AlertDialogContent className="gap-3 sm:w-auto data-[size=default]:sm:max-w-[calc(100%-2rem)]">
         <AlertDialogHeader>
           <AlertDialogTitle>Закрити EBox?</AlertDialogTitle>
           <AlertDialogDescription>У треї програма працює далі — каса на зв’язку.</AlertDialogDescription>
         </AlertDialogHeader>
-        <div className="flex min-h-10 items-center gap-2">
+        <div className="flex min-h-10 items-center gap-3">
           <Switch id="close-remember" checked={remember} onCheckedChange={setRemember} />
           <Label htmlFor="close-remember" className="cursor-pointer font-normal">
             Запам’ятати вибір

@@ -4,7 +4,7 @@
  * Розробка: vite передає /api на локальний server.js (vite.config.js).
  * Помилка сервера → ApiError (message, code, field, status); немає зв’язку → ApiError з offline: true.
  */
-const SITE = 'https://ebox-web-production.up.railway.app'
+const SITE = 'https://ebox.org.ua'
 
 export const API_BASE = (() => {
   try {

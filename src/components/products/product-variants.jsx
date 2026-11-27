@@ -326,7 +326,8 @@ function AttributeValues({ attribute, onChange }) {
 function PriceInput({ label, value, currency, placeholder, onValue, onCurrency, currencies }) {
   const choices = currencyChoices(currencies)
   return (
-    <AddonField className="w-32">
+    // валюта «₴ UAH» — повністю (без обмеження 45% ширини поля), сума — решта
+    <AddonField className="w-44 [&_[data-slot=select-trigger]]:max-w-none">
       <AddonInput
         aria-label={label}
         value={value}
@@ -706,7 +707,7 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
     <div className="flex flex-col gap-4">
       <section aria-labelledby="variants-attributes" className="flex flex-col gap-2">
         <h3 id="variants-attributes" className="text-sm font-medium">
-          Характеристики
+          Чим відрізняються варіанти
         </h3>
         {state.attributes.length === 0 && (
           <p className="text-sm text-muted-foreground">
@@ -780,7 +781,7 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
             </div>
           )}
           <div className="-mx-1 overflow-x-auto px-1 pb-1">
-            <table className="w-full min-w-[52rem] border-separate border-spacing-0 text-sm">
+            <table className="w-full min-w-[60rem] border-separate border-spacing-0 text-sm">
               <thead>
                 <tr className="text-left text-xs text-gs-900">
                   <th className="h-8 border-b border-gs-a400 px-1 font-medium">Фото</th>
@@ -943,7 +944,7 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
             </div>
           )}
           <p className="text-xs text-muted-foreground">
-            Сірим — як у товару (вкладка «Основне»): змінили там — змінилось у всіх. Впишіть своє чи дайте своє фото, щоб змінити лише цей варіант.
+            Сірим — як у товару (поля вище): змінили там — змінилось у всіх. Впишіть своє чи дайте своє фото, щоб змінити лише цей варіант.
           </p>
         </section>
       )}

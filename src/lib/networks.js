@@ -31,7 +31,7 @@ import {
 } from '@/lib/auth'
 import { BASE_CURRENCY, catalogCurrency, CUSTOM_CODE } from '@/lib/currencies'
 import { PRODUCTS_KEY, SHIFTS_KEY } from '@/lib/mock-keys'
-import { grantedRules, allRulesFor, normalizeRules, viewOnlyRules } from '@/lib/rules'
+import { grantedRules, allRulesFor, normalizeRules, onlyHaveHere, viewOnlyRules } from '@/lib/rules'
 import { moveStock } from '@/lib/stock-move'
 import { plural } from '@/lib/plural'
 import { daysOf } from '@/lib/work-hours'
@@ -223,17 +223,27 @@ export function can(network, locationId, rule) {
  * «Бачити залишки в інших точках мережі»). Власник — усе; своя точка й точки з «Бачити товари й залишки» — так;
  * інші — лише з правилом stockOthers у hereId (stockOthersIds — які саме; немає — усі).
  * hereId не задано (сторінка мережі) — правило будь-якої точки учасника.
- * → 'qty' — кількість, 'have' — лише «є / немає» (stockOthersMode), null — нічого.
+ * → 'qty' — кількість, 'have' — лише «є / немає» (stockOthersMode; у самій точці — stockMode), null — нічого.
  */
 export function stockSight(network, hereId, locationId) {
-  if (network?.access?.isOwner || canNetwork(network, 'networkStock')) return 'qty'
+  if (network?.access?.isOwner) return 'qty'
+  const sight = sightOf(network, hereId, locationId)
+  // «Залишок у цій точці: лише є чи немає» — сильніше за все (сервер чисел цієї точки не віддає)
+  return sight === 'qty' && onlyHaveHere(network?.access?.locations?.[locationId]) ? 'have' : sight
+}
+
+/** Залишок САМОЇ точки (каса, «Товари» точки): 'qty' | 'have' (lib/rules stockMode). */
+export const ownStockSight = (network, locationId) => (!network?.access?.isOwner && onlyHaveHere(network?.access?.locations?.[locationId]) ? 'have' : 'qty')
+
+function sightOf(network, hereId, locationId) {
+  if (canNetwork(network, 'networkStock')) return 'qty'
   const all = network?.access?.locations ?? {}
   if (all[locationId]?.productsView) return 'qty'
   const modes = (hereId ? [all[hereId]] : Object.values(all))
     .filter((rules) => rules?.stockOthers && (!Array.isArray(rules.stockOthersIds) || rules.stockOthersIds.includes(locationId)))
     .map((rules) => (rules.stockOthersMode === 'have' ? 'have' : 'qty'))
   // кількість видно завдяки іншій своїй точці — сервер віддає її, а «є / немає» для цієї не приходить
-  if (modes.includes('have') && hereId && stockSight(network, null, locationId) === 'qty') return 'qty'
+  if (modes.includes('have') && hereId && sightOf(network, null, locationId) === 'qty') return 'qty'
   return modes.includes('qty') ? 'qty' : (modes[0] ?? null)
 }
 

@@ -107,7 +107,7 @@ export function BarChart({ data, series, format = String, details, label, classN
         >
           <span className="font-medium">{item.label}</span>
           {(details ? details(item) : series.map((s) => [s.label, format(item[s.key] ?? 0)])).map(([name, value]) => (
-            <span key={name} className="flex items-center justify-between gap-4">
+            <span key={name} className="flex items-center justify-between gap-3">
               <span>{name}</span>
               <span className="text-background/60 tabular-nums">{value}</span>
             </span>
@@ -121,7 +121,7 @@ export function BarChart({ data, series, format = String, details, label, classN
 /** Легенда графіка: квадратик кольору → назва, 8px; пункти через 16px. */
 export function ChartLegend({ series }) {
   return (
-    <ul className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+    <ul className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
       {series.map((s) => (
         <li key={s.key} className="flex items-center gap-2">
           <svg width="10" height="10" aria-hidden="true">

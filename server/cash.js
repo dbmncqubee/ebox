@@ -13,7 +13,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 
-import { accessOf, hideCost, receiptWithoutCost } from './access.js'
+import { accessOf, hideCost, receiptWithoutCost, seesStock } from './access.js'
 import { ApiError, toAccount } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { createFiscalEngine, offlineInfo } from './fiscal/engine.js'
@@ -212,9 +212,12 @@ const saveShift = (shift, userId) => writeServerRecords([{ collection: 'shifts',
 /** Відповідь каси очима людини: без собівартості, якщо ціну закупівлі їй не видно. */
 function seenBy(network, user, result) {
   const access = accessOf(network, user.id)
-  if (access.owner || access.purchase) return result
+  if (access.owner) return result
+  // нові залишки — лише точок, де людині видно кількість («є / немає» прийде з наступною синхронізацією)
+  const seen = result.stock ? { ...result, stock: result.stock.filter((s) => seesStock(access, s.locationId)) } : result
+  if (access.purchase) return seen
   return {
-    ...result,
+    ...seen,
     ...(result.shift ? { shift: hideCost(result.shift) } : {}),
     ...(result.receipt ? { receipt: receiptWithoutCost(result.receipt) } : {}),
     records: (result.records ?? []).map((r) => (r.data && (r.collection === 'shifts' || r.collection === 'shiftsHistory') ? { ...r, data: hideCost(r.data) } : r)),

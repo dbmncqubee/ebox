@@ -23,7 +23,6 @@ import {
   Hash,
   Loader2,
   Minus,
-  Printer,
   Redo2,
   RotateCcw,
   Ruler,
@@ -44,11 +43,10 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Separator } from '@/components/ui/separator'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
-import { SliderField, ToggleStrip } from '@/components/designer-controls'
+import { SliderField, SwitchLine, ToggleStrip } from '@/components/designer-controls'
 import { FontPicker } from '@/components/font-picker'
-import { ListBox, SwitchRow } from '@/components/list-box'
+import { Block } from '@/components/list-box'
 import { Segmented } from '@/components/segmented'
 import {
   addLabelTemplate,
@@ -302,7 +300,7 @@ export function LabelDesigner({ network, template, open, onOpenChange }) {
           <DialogTitle>Конструктор етикетки</DialogTitle>
         </DialogHeader>
 
-        <div className="flex flex-col lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[17rem_minmax(0,1fr)_20rem]">
+        <div className="flex flex-col lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[20rem_minmax(0,1fr)_21rem]">
           {/* Полотно (на телефоні — першим) */}
           <div className="order-1 flex min-w-0 flex-col max-lg:border-b lg:order-2 lg:min-h-0">
             <Toolbar
@@ -339,31 +337,25 @@ export function LabelDesigner({ network, template, open, onOpenChange }) {
           {/* Додати елемент */}
           <section
             aria-label="Елементи етикетки"
-            className="order-2 flex flex-col gap-2 p-2 max-lg:border-b lg:order-1 lg:min-h-0 lg:border-r"
+            className="order-2 flex flex-col gap-3 p-3 max-lg:border-b lg:order-1 lg:min-h-0 lg:border-r"
           >
-            <h3 id="designer-palette" className="shrink-0 text-sm font-medium">
+            <h3 id="designer-palette" className={cn(PANEL_HEADING, 'shrink-0')}>
               Додати елемент
             </h3>
-            {/* плитки — рядки 40px: іконка → назва, 8px; 2 стовпці через 8px (до lg — 2 / з sm 4) */}
-            <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2">
+            {/* кнопки 36px (secondary, як усі): значок → назва; 2 стовпці через 12px (до lg — 2 / з sm 4) */}
+            <div className="grid shrink-0 grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2">
               {PALETTE.map(([type, Icon]) => (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => addElement(type)}
-                  className="group flex h-10 min-w-0 items-center gap-2 rounded-md bg-control px-2 text-left text-xs transition-colors outline-none hover:border-ring/60 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Icon className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" aria-hidden="true" />
+                <Button key={type} type="button" variant="secondary" onClick={() => addElement(type)} className="group min-w-0 justify-start px-3 has-[>svg:first-child]:pl-3">
+                  <Icon className="text-gs-900 group-hover:text-gs-1000" aria-hidden="true" />
                   <span className="truncate">{ELEMENT_TYPES[type].label}</span>
-                </button>
+                </Button>
               ))}
             </div>
-            <Separator className="shrink-0" />
             <ElementList template={t} selectedId={selectedId} onSelect={setSelectedId} onReorder={reorder} />
           </section>
 
           {/* Властивості */}
-          <div className="order-3 flex flex-col gap-2 p-2 lg:min-h-0 lg:overflow-y-auto lg:border-l">
+          <div className="order-3 flex flex-col gap-3 p-3 lg:min-h-0 lg:overflow-y-auto lg:border-l">
             {error && (
               <Alert variant="destructive">
                 <AlertDescription>{error}</AlertDescription>
@@ -437,38 +429,45 @@ function initialHistory(template) {
  * Назад / вперед | масштаб (−, %, +, вписати) | сітка | вирівнювання вибраного елемента на етикетці
  * (ліворуч, по центру, праворуч, вгору, посередині, вниз, на всю ширину).
  * Налаштування самого елемента (шрифт тощо) — лише в правій панелі.
- * Кнопки 40px через 4px (з 8px рядок не вміщається на ПК), групи через лінію; рядок від 56px (відступ 8px), що не вміщається — переноситься.
+ * Кнопки 36px; у групі — через 4px, групи між собою — через 12px (без ліній); від країв 12px; що не вміщається — переноситься.
  */
 function Toolbar(props) {
   const { canUndo, canRedo, onUndo, onRedo, zoom, onZoomOut, onZoomIn, onFit, grid, onGrid, element, onAlign } = props
   const hasSelection = Boolean(element)
-  const divider = <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-6" />
   return (
-    <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-1 border-b px-2 py-2">
-      <Tool label="Назад (Ctrl+Z)" icon={Undo2} onClick={onUndo} disabled={!canUndo} />
-      <Tool label="Вперед (Ctrl+Y)" icon={Redo2} onClick={onRedo} disabled={!canRedo} />
-      {divider}
-      <Tool label="Зменшити" icon={ZoomOut} onClick={onZoomOut} />
-      <span className="w-12 shrink-0 text-center text-sm tabular-nums" aria-live="polite">
-        {Math.round(zoom * 100)}%
-      </span>
-      <Tool label="Збільшити" icon={ZoomIn} onClick={onZoomIn} />
-      <Tool label="Вписати в екран" icon={Scan} onClick={onFit} />
-      {divider}
+    <div role="toolbar" aria-label="Інструменти" className="flex shrink-0 flex-wrap items-center gap-3 p-3">
+      <ToolGroup>
+        <Tool label="Назад (Ctrl+Z)" icon={Undo2} onClick={onUndo} disabled={!canUndo} />
+        <Tool label="Вперед (Ctrl+Y)" icon={Redo2} onClick={onRedo} disabled={!canRedo} />
+      </ToolGroup>
+      <ToolGroup>
+        <Tool label="Зменшити" icon={ZoomOut} onClick={onZoomOut} />
+        <span className="w-12 shrink-0 text-center text-sm font-medium tabular-nums" aria-live="polite">
+          {Math.round(zoom * 100)}%
+        </span>
+        <Tool label="Збільшити" icon={ZoomIn} onClick={onZoomIn} />
+        <Tool label="Вписати в екран" icon={Scan} onClick={onFit} />
+      </ToolGroup>
       <Tool label="Сітка" icon={Grid3x3} onClick={onGrid} pressed={grid} />
-      {divider}
-      <Tool label="До лівого краю" icon={AlignStartVertical} onClick={() => onAlign('left')} disabled={!hasSelection} />
-      <Tool label="По центру по горизонталі" icon={AlignCenterVertical} onClick={() => onAlign('centerX')} disabled={!hasSelection} />
-      <Tool label="До правого краю" icon={AlignEndVertical} onClick={() => onAlign('right')} disabled={!hasSelection} />
-      <Tool label="До верху" icon={AlignStartHorizontal} onClick={() => onAlign('top')} disabled={!hasSelection} />
-      <Tool label="По центру по вертикалі" icon={AlignCenterHorizontal} onClick={() => onAlign('centerY')} disabled={!hasSelection} />
-      <Tool label="До низу" icon={AlignEndHorizontal} onClick={() => onAlign('bottom')} disabled={!hasSelection} />
-      <Tool label="На всю ширину" icon={StretchHorizontal} onClick={() => onAlign('stretch')} disabled={!hasSelection} />
+      <ToolGroup>
+        <Tool label="До лівого краю" icon={AlignStartVertical} onClick={() => onAlign('left')} disabled={!hasSelection} />
+        <Tool label="По центру по горизонталі" icon={AlignCenterVertical} onClick={() => onAlign('centerX')} disabled={!hasSelection} />
+        <Tool label="До правого краю" icon={AlignEndVertical} onClick={() => onAlign('right')} disabled={!hasSelection} />
+        <Tool label="До верху" icon={AlignStartHorizontal} onClick={() => onAlign('top')} disabled={!hasSelection} />
+        <Tool label="По центру по вертикалі" icon={AlignCenterHorizontal} onClick={() => onAlign('centerY')} disabled={!hasSelection} />
+        <Tool label="До низу" icon={AlignEndHorizontal} onClick={() => onAlign('bottom')} disabled={!hasSelection} />
+        <Tool label="На всю ширину" icon={StretchHorizontal} onClick={() => onAlign('stretch')} disabled={!hasSelection} />
+      </ToolGroup>
     </div>
   )
 }
 
-/** Кнопка-іконка 40px (панель інструментів, шрифт елемента); pressed — увімкнено. */
+/** Група кнопок панелі інструментів — щільно, через 4px. */
+export function ToolGroup({ children }) {
+  return <div className="flex items-center gap-1">{children}</div>
+}
+
+/** Кнопка-іконка 36px (панель інструментів, шрифт елемента); pressed — увімкнено. */
 export function Tool({ label, icon: Icon, onClick, disabled = false, pressed }) {
   return (
     <Hint label={label}>
@@ -566,7 +565,7 @@ function Canvas({ template: t, context, scale, grid, selectedId, onSelect, onFit
       const h = area.clientHeight - 96
       if (w <= 0 || h <= 0) return
       const fit = Math.min(w / (t.width * PX_PER_MM), h / (t.height * PX_PER_MM))
-      onFit(Math.min(ZOOM.max, Math.max(ZOOM.min, Math.round(fit * 100) / 100)))
+      onFit(Math.min(ZOOM.max, Math.max(ZOOM.min, Math.floor(fit * 100) / 100)))
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -809,7 +808,7 @@ function Canvas({ template: t, context, scale, grid, selectedId, onSelect, onFit
 
 /**
  * «Елементи» (ліва панель, під «Додати елемент», видно завжди): у порядку на етикетці.
- * Рядок 40px: іконка → назва (вибраний — підсвічено); при автовирівнюванні ↑ / ↓ (40px) праворуч, усе через 8px.
+ * Рядок 36px: іконка → назва (вибраний — підсвічено) → 12px → при автовирівнюванні ↑ / ↓ (36px, групою через 4px).
  */
 function ElementList({ template: t, selectedId, onSelect, onReorder }) {
   const order = t.auto
@@ -818,26 +817,26 @@ function ElementList({ template: t, selectedId, onSelect, onReorder }) {
   const flowCount = t.auto ? flowOrder(t).length : 0
   return (
     // з lg прокручується лише список (плитки над ним — на місці); поля 4px — для рамки фокуса
-    <section aria-labelledby="designer-elements" className="-m-1 flex flex-col gap-2 p-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-      <h3 id="designer-elements" className="text-sm font-medium">
+    <section aria-labelledby="designer-elements" className="-m-1 flex flex-col gap-3 p-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+      <h3 id="designer-elements" className={PANEL_HEADING}>
         Елементи
       </h3>
       {order.length === 0 ? (
         <p className="text-sm text-muted-foreground">Немає елементів</p>
       ) : (
-        <ul className="flex flex-col gap-1">
+        <ul className="flex flex-col gap-3">
           {order.map((el, index) => {
             const Icon = ICONS[el.type]
             const movable = t.auto && el.type !== 'box'
             const active = el.id === selectedId
             return (
-              <li key={el.id} className="flex items-center gap-2">
+              <li key={el.id} className="flex items-center gap-3">
                 <button
                   type="button"
                   aria-pressed={active}
                   onClick={() => onSelect(el.id)}
                   className={cn(
-                    'flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+                    'flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-3 text-left text-sm outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
                     active && 'bg-accent font-medium text-accent-foreground'
                   )}
                 >
@@ -845,10 +844,10 @@ function ElementList({ template: t, selectedId, onSelect, onReorder }) {
                   <span className="truncate">{ELEMENT_TYPES[el.type].label}</span>
                 </button>
                 {movable && (
-                  <>
+                  <ToolGroup>
                     <Tool label="Вище" icon={ChevronUp} onClick={() => onReorder(el.id, -1)} disabled={index === 0} />
                     <Tool label="Нижче" icon={ChevronDown} onClick={() => onReorder(el.id, 1)} disabled={index === flowCount - 1} />
-                  </>
+                  </ToolGroup>
                 )}
               </li>
             )
@@ -861,22 +860,23 @@ function ElementList({ template: t, selectedId, onSelect, onReorder }) {
 
 /* ---------- властивості ---------- */
 
-/** Назва категорії правої панелі — як у вікнах налаштувань: великі літери, 12px, сіра. */
-const PANEL_HEADING = 'text-xs font-semibold tracking-wide text-muted-foreground uppercase'
+/** Назва розділу панелі конструктора — як назви розділів у вікнах налаштувань (14px, напівжирна); вміст розділу — у панелі (Block). */
+export const PANEL_HEADING = 'text-sm font-medium text-gs-1000'
 
 /**
- * Права панель без вибраного елемента — три категорії через лінію (24px):
- *   ЕТИКЕТКА — назва шаблону, ширина × висота;
- *   ДРУК НА ПРИНТЕРІ — напрямок друку і рядок «Принтер отримає сторінку …»;
- *   ВИГЛЯД — шрифт, автовирівнювання (+ від краю, між елементами).
+ * Права панель без вибраного елемента — три розділи через 12px (назва → панель, без ліній):
+ *   Етикетка — назва шаблону, ширина × висота;
+ *   Друк на принтері — напрямок друку і рядок «Принтер отримає сторінку …»;
+ *   Вигляд — шрифт, автовирівнювання (+ від краю, між елементами).
  */
 function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
   const id = useId()
   const page = printPageSize(t)
   return (
     <>
-      <section className="flex flex-col gap-2">
+      <section className="flex flex-col gap-3">
         <h3 className={PANEL_HEADING}>Етикетка</h3>
+        <Block as="div">
         <div className="flex flex-col gap-2" data-invalid={nameError ? true : undefined}>
           <Label htmlFor={`${id}-name`} className={cn(nameError && 'text-destructive')}>
             Назва шаблону
@@ -889,7 +889,7 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
             autoComplete="off"
             aria-invalid={nameError ? true : undefined}
             aria-describedby={nameError ? `${id}-name-error` : undefined}
-            className="h-10"
+            className="h-9"
           />
           {nameError && (
             <p id={`${id}-name-error`} className="text-sm text-destructive">
@@ -897,7 +897,7 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
             </p>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-3">
           <NumberInput
             id={`${id}-w`}
             label="Ширина"
@@ -915,14 +915,14 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
             onChange={(value) => onChange(resizeTemplate(t, t.width, value), 'height')}
           />
         </div>
+        </Block>
       </section>
 
-      <Separator />
-
       {/* Друк на принтері: усе це передається принтеру разом зі сторінкою (а не папір із системи) */}
-      <section className="flex flex-col gap-2">
+      <section className="flex flex-col gap-3">
         <h3 className={PANEL_HEADING}>Друк на принтері</h3>
-        {/* Напрямок друку — сегменти 40px; сторінку для 90° / 270° друкуємо боком */}
+        <Block as="div">
+        {/* Напрямок друку — сегменти 36px; сторінку для 90° / 270° друкуємо боком */}
         <Segmented
           label="Напрямок друку"
           showLabel
@@ -930,33 +930,29 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
           value={t.rotation}
           onChange={(rotation) => onChange({ ...t, rotation })}
         />
-        <p className="flex items-center gap-2 rounded-lg bg-control p-2 text-sm">
-          <Printer className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span>
-            Принтер отримає сторінку{' '}
-            <span className="font-medium tabular-nums">
-              {fmt(page.width)} × {fmt(page.height)} мм
-            </span>
+        {/* підказка, не кнопка — звичайний сірий текст */}
+        <p className="text-sm text-muted-foreground">
+          Принтер отримає сторінку{' '}
+          <span className="font-medium whitespace-nowrap text-gs-1000 tabular-nums">
+            {fmt(page.width)} × {fmt(page.height)} мм
           </span>
         </p>
+        </Block>
       </section>
 
-      <Separator />
-
       {/* Вигляд: шрифт → автовирівнювання (+ відступи з ним) */}
-      <section className="flex flex-col gap-2">
+      <section className="flex flex-col gap-3">
         <h3 className={PANEL_HEADING}>Вигляд</h3>
+        <Block as="div">
         {/* увесь каталог Google Fonts — у вікні «Шрифт» */}
         <FontPicker
           id={`${id}-font`}
           value={{ family: t.font, weights: t.fontWeights }}
           onChange={(font) => onChange({ ...t, font: font.family, fontWeights: font.weights })}
         />
-        <ListBox>
-          <SwitchRow id={`${id}-auto`} label="Автовирівнювання" checked={t.auto} onChange={onToggleAuto} />
-        </ListBox>
+        <SwitchLine id={`${id}-auto`} label="Автовирівнювання" checked={t.auto} onChange={onToggleAuto} />
         {t.auto && (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-3">
             <NumberInput
               id={`${id}-padding`}
               label="Від краю"
@@ -975,6 +971,7 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
             />
           </div>
         )}
+        </Block>
       </section>
 
     </>
@@ -1004,41 +1001,33 @@ function ElementPanel({ element: el, template, onChange, onDuplicate, onDelete }
   return (
     <>
       {/* назва елемента → копія, видалити (до налаштувань етикетки — клік по порожньому місцю полотна) */}
-      <div className="flex min-h-10 items-center gap-2">
+      <div className="flex min-h-9 items-center gap-3">
         <h3 className="min-w-0 flex-1 truncate text-base font-semibold">{spec.label}</h3>
-        <Hint label="Копіювати">
-          <Button type="button" variant="secondary" size="icon" aria-label="Копіювати елемент" onClick={onDuplicate}>
-            <Copy aria-hidden="true" />
-          </Button>
-        </Hint>
-        <Hint label="Видалити (Delete)">
-        <Button
-          type="button"
-          variant="secondary"
-          size="icon"
-          aria-label="Видалити елемент"
-          className="text-muted-foreground hover:text-destructive"
-          onClick={onDelete}
-        >
-          <Trash2 aria-hidden="true" />
-        </Button>
-        </Hint>
+        <ToolGroup>
+          <Hint label="Копіювати">
+            <Button type="button" variant="secondary" size="icon" aria-label="Копіювати елемент" onClick={onDuplicate}>
+              <Copy aria-hidden="true" />
+            </Button>
+          </Hint>
+          <Hint label="Видалити (Delete)">
+            <Button type="button" variant="secondary" size="icon" aria-label="Видалити елемент" className="text-muted-foreground hover:text-destructive" onClick={onDelete}>
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </Hint>
+        </ToolGroup>
       </div>
 
+      <Block as="div">
       {(spec.text || (el.type === 'barcode' && el.digits)) && <FontControls element={el} onChange={onChange} />}
 
-      {(spec.text || el.type === 'price') && (
-        <ListBox>
-          {spec.text && (
-            <SwitchRow id={`${id}-wrap`} label="Переносити на кілька рядків" checked={Boolean(el.wrap)} onChange={(wrap) => onChange({ wrap })} />
-          )}
-          {el.type === 'price' && (
-            <>
-              <SwitchRow id={`${id}-cents`} label="Копійки дрібніше" checked={el.smallCents} onChange={(smallCents) => onChange({ smallCents })} />
-              <SwitchRow id={`${id}-sign`} label="Знак валюти" checked={el.currencySign} onChange={(currencySign) => onChange({ currencySign })} />
-            </>
-          )}
-        </ListBox>
+      {spec.text && (
+        <SwitchLine id={`${id}-wrap`} label="Переносити на кілька рядків" checked={Boolean(el.wrap)} onChange={(wrap) => onChange({ wrap })} />
+      )}
+      {el.type === 'price' && (
+        <>
+          <SwitchLine id={`${id}-cents`} label="Копійки дрібніше" checked={el.smallCents} onChange={(smallCents) => onChange({ smallCents })} />
+          <SwitchLine id={`${id}-sign`} label="Знак валюти" checked={el.currencySign} onChange={(currencySign) => onChange({ currencySign })} />
+        </>
       )}
 
       {/* поворот елемента — лише без автовирівнювання (у потоці елементи завжди прямо) */}
@@ -1065,7 +1054,7 @@ function ElementPanel({ element: el, template, onChange, onDuplicate, onDelete }
       )}
 
       {!flow ? (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-3">
           {num('x', 'Зліва', 'мм', { min: 0, max: template.width - el.w })}
           {num('y', 'Зверху', 'мм', { min: 0, max: template.height - el.h })}
           {num('w', 'Ширина', 'мм', { min: minSize, max: template.width })}
@@ -1085,7 +1074,7 @@ function ElementPanel({ element: el, template, onChange, onDuplicate, onDelete }
             onChange={(event) => onChange({ text: event.target.value }, `text-${el.id}`)}
             maxLength={120}
             autoComplete="off"
-            className="h-10"
+            className="h-9"
           />
         </div>
       )}
@@ -1099,7 +1088,7 @@ function ElementPanel({ element: el, template, onChange, onDuplicate, onDelete }
             onChange={(event) => onChange({ prefix: event.target.value }, `prefix-${el.id}`)}
             maxLength={20}
             autoComplete="off"
-            className="h-10"
+            className="h-9"
           />
         </div>
       )}
@@ -1111,13 +1100,12 @@ function ElementPanel({ element: el, template, onChange, onDuplicate, onDelete }
           <Segmented label="Ширина смуги" showLabel options={BAR_WIDTHS} value={el.barWidth} onChange={(barWidth) => onChange({ barWidth })} />
           {/* блідий термодрук: смуги ширші на 1–2 точки принтера (видно лише на друку) */}
           <Segmented label="Щільність смуг" showLabel options={BAR_GAINS} value={el.barGain} onChange={(barGain) => onChange({ barGain })} />
-          <ListBox>
-            <SwitchRow id={`${id}-digits`} label="Цифри під штрихкодом" checked={el.digits} onChange={(digits) => onChange({ digits })} />
-          </ListBox>
+          <SwitchLine id={`${id}-digits`} label="Цифри під штрихкодом" checked={el.digits} onChange={(digits) => onChange({ digits })} />
         </>
       )}
 
       {el.type === 'box' && num('thickness', 'Товщина лінії', 'мм', { min: 0.1, max: 3 })}
+      </Block>
     </>
   )
 }

@@ -55,16 +55,16 @@ const KIND = cn(PILL, PILL_OFF)
 const KIND_ON = PILL_ON
 /** Плитка періоду в стрічці (40px, як кнопки; на сенсорному екрані — 44px, заокруглення 12px): вибрана — зелена, майбутня — приглушена. */
 const CHIP =
-  'flex h-10 shrink-0 items-center justify-center rounded-lg text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-[filter,background-color] bg-(--btn-bg) shadow-(--lift) hover:bg-(--btn-bg-hover) hover:backdrop-blur-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-35 pointer-coarse:h-11'
-const CHIP_ON = 'bg-primary font-semibold text-primary-foreground hover:brightness-110 dark:hover:brightness-110'
+  'flex h-9 shrink-0 items-center justify-center rounded-md text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-[filter,background-color] bg-gs-bg shadow-gs-border hover:bg-gs-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-35'
+const CHIP_ON = 'bg-gs-1000 font-medium text-gs-bg shadow-none hover:bg-gs-primary-hover'
 /** Кнопка гортання (40px, як кнопки-іконки; на сенсорному екрані — 44px). */
 const ROUND =
-  'flex size-10 shrink-0 items-center justify-center rounded-lg outline-none transition-[background-color] bg-(--btn-bg) shadow-(--lift) hover:bg-(--btn-bg-hover) hover:backdrop-blur-md focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:size-11 [&_svg]:size-4'
+  'flex size-9 shrink-0 items-center justify-center rounded-md outline-none transition-[background-color] bg-gs-bg shadow-gs-border hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4'
 /** «Закрити» (×) — як усі кнопки (secondary, рішення власника 2026-11-20). */
 const CLOSE = buttonVariants({ variant: 'secondary', size: 'icon' })
 /** День календаря. */
 const CELL =
-  'flex items-center justify-center rounded-lg text-sm font-medium tabular-nums outline-none transition-[filter,background-color] hover:bg-control focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35'
+  'flex items-center justify-center rounded-md text-sm font-medium tabular-nums outline-none transition-[filter,background-color] hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-35'
 
 /**
  * Гортання «‹ назва ›»: круглі кнопки 32px (сенсорний екран — 40px), між ними назва 15px напівжирним.
@@ -72,7 +72,7 @@ const CELL =
  */
 export function PeriodStepper({ label, what, onPrev, onNext, nextDisabled = false, className, labelClassName }) {
   return (
-    <div className={cn('flex shrink-0 items-center gap-2', className)}>
+    <div className={cn('flex shrink-0 items-center gap-3', className)}>
       <button type="button" aria-label={`Попередній ${what}`} onClick={onPrev} className={ROUND}>
         <ChevronLeft aria-hidden="true" />
       </button>
@@ -170,7 +170,7 @@ export function PeriodKinds({ value, onChange, className }) {
   }
 
   return (
-    <div ref={rowRef} role="radiogroup" aria-label="Вид періоду" className={cn('no-scrollbar flex min-w-0 gap-2 overflow-x-auto [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] pr-6', className)}>
+    <div ref={rowRef} role="radiogroup" aria-label="Вид періоду" className={cn('no-scrollbar flex min-w-0 gap-3 overflow-x-auto [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] pr-6', className)}>
       {KINDS.map((k) => (
         <button key={k.value} type="button" role="radio" aria-checked={k.value === kind} data-on={k.value === kind ? '' : undefined} onClick={() => pick(k.value)} className={k.value === kind ? cn(PILL, KIND_ON) : KIND}>
           {k.label}
@@ -233,7 +233,7 @@ export function PeriodStrip({ value, onChange, className }) {
       {kind === 'custom' ? (
         <CustomRange from={range.from} to={lastDay} today={today} onChange={(from, to) => onChange({ kind, anchor, custom: { from: toInputDate(from), to: toInputDate(to) } })} />
       ) : (
-        <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:gap-3">
           {stepper && (
             <>
               {/* телефон: назва — рядком над стрічкою, стрілки — по її краях */}
@@ -253,7 +253,7 @@ export function PeriodStrip({ value, onChange, className }) {
           )}
           <div className="flex min-w-0 flex-1 items-center gap-2">
             {stepper && <span className="flex sm:hidden">{prev}</span>}
-            <div ref={stripRef} role="radiogroup" aria-label={`Період: ${range.label}`} className="no-scrollbar -my-1 flex min-w-0 flex-1 gap-1 overflow-x-auto py-1 [mask-image:linear-gradient(to_right,transparent,black_1rem,black_calc(100%-1rem),transparent)] px-4">
+            <div ref={stripRef} role="radiogroup" aria-label={`Період: ${range.label}`} className="no-scrollbar -my-1 flex min-w-0 flex-1 gap-3 overflow-x-auto py-1 [mask-image:linear-gradient(to_right,transparent,black_1rem,black_calc(100%-1rem),transparent)] px-3">
               {items.map((item) => {
                 const on = sameDay(periodRange(kind, item.anchor).from, range.from)
                 return (
@@ -354,7 +354,7 @@ function CustomRange({ from, to, today, onChange }) {
       <PopoverAnchor asChild>
         <div ref={rowRef} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2">
           {ENDS.map(({ key, label }) => (
-            <div key={key} className="flex items-center gap-2">
+            <div key={key} className="flex items-center gap-3">
               <label htmlFor={`${id}-${key}`} className="text-xs font-medium text-muted-foreground">
                 {label}
               </label>
@@ -379,7 +379,7 @@ function CustomRange({ from, to, today, onChange }) {
                     event.currentTarget.blur()
                   }
                 }}
-                className={cn('h-9 w-30 tabular-nums pointer-coarse:h-10', active === key && 'ring-2 ring-primary')}
+                className={cn('h-9 w-30 tabular-nums', active === key && 'ring-2 ring-primary')}
               />
             </div>
           ))}
@@ -409,7 +409,7 @@ function CustomRange({ from, to, today, onChange }) {
             onCloseAutoFocus={(event) => event.preventDefault()}
             className="surface-host max-h-[calc(100dvh-3rem-env(safe-area-inset-top))] gap-2 overflow-y-auto rounded-t-window bg-surface px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
           >
-            <span aria-hidden="true" className="mx-auto h-1 w-10 shrink-0 rounded-full bg-raised" />
+            <span aria-hidden="true" className="mx-auto h-1 w-10 shrink-0 rounded-full bg-gs-200" />
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 flex-col gap-1">
                 <SheetTitle className="text-lg font-semibold">{ENDS.find((e) => e.key === (active ?? lastKey)).title}</SheetTitle>
@@ -442,7 +442,7 @@ function Calendar({ month, today, selected, onHover, onPick }) {
   const weeks = Array.from({ length: 6 }, (_, w) => Array.from({ length: 7 }, (_, d) => addDays(start, w * 7 + d)))
   const { from, last } = selected
   return (
-    <div className="flex flex-col gap-1" onMouseLeave={() => onHover(null)}>
+    <div className="flex flex-col gap-3" onMouseLeave={() => onHover(null)}>
       <div className="grid grid-cols-7 gap-1">
         {WEEKDAYS.map((w) => (
           <span key={w} className="flex h-8 items-center justify-center text-xs font-medium text-muted-foreground">
@@ -451,7 +451,7 @@ function Calendar({ month, today, selected, onHover, onPick }) {
         ))}
       </div>
       {weeks.map((week) => (
-        <div key={week[0].getTime()} className="grid grid-cols-7 gap-1">
+        <div key={week[0].getTime()} className="grid grid-cols-7 gap-3">
           {week.map((d) => {
             const inRange = d >= from && d <= last
             const edge = sameDay(d, from) || sameDay(d, last)
@@ -466,10 +466,10 @@ function Calendar({ month, today, selected, onHover, onPick }) {
                 onClick={() => onPick(d)}
                 className={cn(
                   CELL,
-                  'h-9 max-sm:h-10',
+                  'h-9',
                   d.getMonth() !== month.getMonth() && 'text-muted-foreground',
                   sameDay(d, today) && 'font-semibold underline decoration-2 underline-offset-4',
-                  inRange && !edge && 'bg-control',
+                  inRange && !edge && 'bg-gs-100',
                   edge && 'bg-primary font-semibold text-primary-foreground hover:bg-primary hover:brightness-110'
                 )}
               >

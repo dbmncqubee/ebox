@@ -83,9 +83,10 @@ function ArchiveTile({ entry }) {
       description={[!network.place && network.name, archivedAt && `в архіві з ${dateFormat.format(new Date(archivedAt))}`]
         .filter(Boolean)
         .join(' · ')}
+      showDescription
       warning={error || null}
       action={
-        <div className="flex gap-2">
+        <div className="flex gap-3">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button

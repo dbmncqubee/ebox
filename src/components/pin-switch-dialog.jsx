@@ -55,9 +55,7 @@ export function PinSwitchDialog({ open, onOpenChange, title, description, presel
           ;(field ?? content).focus()
         }}
       >
-        {/* м’яке розмите світло, як позаду програми */}
-        <div aria-hidden="true" className="ambient-light" />
-        <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col items-center justify-center gap-2 p-2 pb-10">
+        <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col items-center justify-center gap-3 p-2 pb-10">
         <LockClock />
         <DialogTitle className="text-xl font-semibold">{title}</DialogTitle>
         {description && <DialogDescription className="text-center">{description}</DialogDescription>}

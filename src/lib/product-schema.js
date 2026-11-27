@@ -33,7 +33,15 @@ export function makeProductSchema(currencies = []) {
       photos: z.array(z.string()).max(MAX_PRODUCT_PHOTOS, `Не більше ${MAX_PRODUCT_PHOTOS} фото`),
       mainPhoto: z.number().int().min(0), // номер головного фото (порядок фото не змінюється)
       // характеристики: рядки вкладки «Характеристики» (порожні не збережуться — lib/products normalizeSpecs)
-      specs: z.array(z.object({ key: z.string().optional(), name: z.string().max(60, 'Назва — до 60 символів'), value: z.string().max(200, 'Значення — до 200 символів') })),
+      // group — розділ («Розміри»), порожньо — без розділу
+      specs: z.array(
+        z.object({
+          key: z.string().optional(),
+          group: z.string().max(60, 'Розділ — до 60 символів').optional(),
+          name: z.string().max(60, 'Назва — до 60 символів'),
+          value: z.string().max(200, 'Значення — до 200 символів'),
+        })
+      ),
     })
     .superRefine((value, ctx) => {
       const issue = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message })
@@ -114,7 +122,7 @@ export function productToForm(product, currencies = [], storeId) {
     photos: product.photos ?? [],
     mainPhoto: product.mainPhoto ?? 0,
     // key — лише для рядків вікна (React), у товар не йде
-    specs: (product.specs ?? []).map((s, i) => ({ key: `s${i}`, name: s.name, value: s.value })),
+    specs: (product.specs ?? []).map((s, i) => ({ key: `s${i}`, group: s.group ?? '', name: s.name, value: s.value })),
   }
 }
 

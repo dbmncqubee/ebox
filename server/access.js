@@ -5,7 +5,8 @@
  *
  * Власник мережі має все. Учасник:
  *   БАЧИТЬ   мережу — без декларації ФОП, архіву й чужих правил; товари — без ціни закупівлі, якщо вона йому не потрібна;
- *            залишки — лише своїх точок і тих, що дозволено правилом «Бачити залишки в інших точках»; документи, зміни й
+ *            залишки — лише своїх точок і тих, що дозволено правилом «Бачити залишки в інших точках» (де stockMode 'have' —
+ *            лише «є / немає»); документи, зміни й
  *            чеки — лише своїх точок; покупців і постачальників — лише з правилами, де вони потрібні.
  *   ЗМІНЮЄ   лише свої поля: пристрій надсилає запис ЦІЛКОМ (можливо, вже застарілий), тому дозволені поля беремо з нього,
  *            решту лишаємо, як на сервері. Не дозволено нічого — FORBIDDEN: дія з черги пристрою зникає, запис там
@@ -16,7 +17,7 @@
 import { createHash } from 'node:crypto'
 
 import { ApiError } from './auth.js'
-import { allRulesFor, grantedRules, normalizeRules, STOCK_RULES } from '../src/lib/rules.js'
+import { allRulesFor, grantedRules, normalizeRules, onlyHaveHere, STOCK_RULES } from '../src/lib/rules.js'
 import { canMoveOrder, normalizeParcel } from '../src/lib/orders-core.js'
 
 /** Товари бачать ті, кому вони для чогось потрібні (сама назва точки в списку товарів не відкриває). */
@@ -71,6 +72,8 @@ export function accessOf(network, userId) {
   }
   // таблиця «Уся мережа» — кількість у кожній точці
   if (net('networkStock')) for (const id of everywhere) stockAt.add(id)
+  // «Залишок у цій точці: лише є чи немає» (stockMode) — сильніше за все інше: чисел цієї точки людина не отримує ніде
+  for (const [id, r] of places) if (onlyHaveHere(r) && stockAt.delete(id)) haveAt.add(id)
   for (const id of stockAt) haveAt.delete(id)
   const access = {
     owner: false,

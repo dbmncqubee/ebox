@@ -25,17 +25,17 @@
       @font-face { font-family: 'Geist Variable'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/geist-latin-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
       /* кольори shadcn neutral: тло, картка, приглушене, рамка, поле, основний (кнопка), кільце фокуса */
       :root {
-        --bg: #ffffff; --card: #ffffff; --surface: #f5f5f5; --raised: #e5e5e5; --fg: #0a0a0a; --muted: #737373;
-        --border: #e5e5e5; --input: #e5e5e5; --input-bg: rgba(229, 229, 229, 0.3); --ring: rgba(161, 161, 161, 0.5);
-        --primary: #171717; --primary-fg: #fafafa; --accent: var(--primary); --danger: #dc2626; --hover: #f5f5f5;
-        --card-ring: rgba(10, 10, 10, 0.05); --field: rgba(229, 229, 229, 0.5);
+        --bg: #fafafa; --card: #ffffff; --surface: #ffffff; --raised: #ebebeb; --fg: #171717; --muted: #4d4d4d; /* Geist (Vercel) */
+        --border: #00000014; --input: #c9c9c9; --input-bg: #ffffff; --ring: #0070f3;
+        --primary: #171717; --primary-hover: #383838; --primary-fg: #ffffff; --accent: var(--primary); --danger: #da2f35; --hover: #f2f2f2;
+        --card-ring: #00000014; --field: #ffffff;
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --bg: #0a0a0a; --card: #171717; --surface: #262626; --raised: #262626; --fg: #fafafa; --muted: #a1a1a1;
-          --border: rgba(255, 255, 255, 0.1); --input: rgba(255, 255, 255, 0.15); --input-bg: rgba(255, 255, 255, 0.045); --ring: rgba(115, 115, 115, 0.5);
-          --primary: #e5e5e5; --primary-fg: #171717; --danger: #f87171; --hover: rgba(255, 255, 255, 0.075);
-          --card-ring: rgba(250, 250, 250, 0.1); --field: rgba(255, 255, 255, 0.075); --card: #141414;
+          --bg: #000000; --card: #0a0a0a; --surface: #0a0a0a; --raised: #2e2e2e; --fg: #ededed; --muted: #a1a1a1;
+          --border: #ffffff24; --input: #454545; --input-bg: #0a0a0a; --ring: #52a8ff;
+          --primary: #ededed; --primary-hover: #cccccc; --primary-fg: #0a0a0a; --danger: #d93036; --hover: #1a1a1a;
+          --card-ring: #ffffff24; --field: #0a0a0a;
         }
       }
       * { box-sizing: border-box; margin: 0; }
@@ -63,8 +63,8 @@
       .bar button.close:hover { background: #e81123; color: #fff; }
       .bar button svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.2; }
 
-      main { flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 24px; min-height: 0; }
-      .head { display: flex; align-items: center; gap: 16px; }
+      main { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 12px; min-height: 0; }
+      .head { display: flex; align-items: center; gap: 12px; }
       .head .logo { width: 48px; height: 48px; }
       .head .titles { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
       .head h1 { font-size: 16px; font-weight: 500; line-height: 1.25; }
@@ -74,30 +74,30 @@
       /* поле: підпис → 8px → поле 40px (тло на тон світліше за сторінку, без рамки) */
       .field { display: flex; flex-direction: column; gap: 8px; }
       .field-label { font-size: 14px; font-weight: 500; line-height: 1; }
-      .dir { display: flex; align-items: center; gap: 8px; height: 32px; padding-left: 10px; overflow: hidden; border-radius: 18px; background: var(--field); }
+      .dir { display: flex; align-items: center; gap: 8px; height: 36px; padding-left: 12px; overflow: hidden; border-radius: 6px; background: var(--field); box-shadow: 0 0 0 1px var(--card-ring); }
       .dir svg { width: 16px; height: 16px; stroke: var(--muted); fill: none; stroke-width: 1.8; flex: none; }
       .dir .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       /* «Змінити…» — частина поля: без свого тла, сірий текст → при наведенні основний */
-      .dir .change { height: 100%; padding: 0 16px; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; outline: none; flex: none; }
+      .dir .change { height: 100%; padding: 0 12px; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; outline: none; flex: none; }
       .dir .change:hover, .dir .change:focus-visible { color: var(--fg); }
       .dir:focus-within { box-shadow: 0 0 0 3px var(--ring); }
 
       /* блок-список: рядки 12px / 16px, між ними лінія; перемикач праворуч */
-      .list { display: flex; flex-direction: column; border-radius: 24px; background: var(--card); box-shadow: 0 0 0 1px var(--card-ring); overflow: hidden; }
-      .option { display: flex; align-items: center; gap: 16px; padding: 12px 16px; min-height: 48px; cursor: pointer; }
+      .list { display: flex; flex-direction: column; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--card-ring); overflow: hidden; }
+      .option { display: flex; align-items: center; gap: 12px; padding: 12px; min-height: 48px; cursor: pointer; }
       .option + .option { border-top: 1px solid var(--border); }
       .option .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
       .option b { font-weight: 500; }
       .option .sub { color: var(--muted); font-size: 12px; }
 
       /* перемикач — як у програмі: 40×24, кружок 16, поле 4px */
-      .switch { position: relative; width: 44px; height: 24px; flex: none; }
+      .switch { position: relative; width: 40px; height: 24px; flex: none; }
       .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
       .switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--input); transition: background-color 0.15s; pointer-events: none; }
-      .switch span::after { content: ''; position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--bg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.1); transition: transform 0.15s ease-out; }
+      .switch span::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--bg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.1); transition: transform 0.15s ease-out; }
       .switch input:checked + span { background: var(--primary); }
       @media (prefers-color-scheme: dark) { .switch span::after { background: var(--fg); } .switch input:checked + span::after { background: var(--primary-fg); } }
-      .switch input:checked + span::after { transform: translateX(20px); }
+      .switch input:checked + span::after { transform: translateX(16px); }
       .switch input:focus-visible + span { box-shadow: 0 0 0 3px var(--ring); }
 
       /* поступ: відсотки (як підсумкова сума — 28px жирні) → смуга → «Встановлено X з Y МБ» · «N з M файлів» → файл */
@@ -106,12 +106,12 @@
       .progress .big small { font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--muted); margin-left: 4px; }
       .progress .track { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--primary) 20%, transparent); overflow: hidden; }
       .progress .fill { height: 100%; width: 0; background: var(--primary); border-radius: 999px; transition: width 0.2s ease; }
-      .progress .text { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+      .progress .text { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
       .progress .text b { color: var(--fg); font-weight: 500; }
       .progress .current { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 16px; }
 
       /* кроки внизу, у блоці: ✓ пройдено (зелене коло) / ◌ зараз (крутиться) / ○ далі */
-      .steps { margin-top: auto; display: flex; gap: 8px; padding: 12px 16px; border-radius: 24px; background: var(--card); box-shadow: 0 0 0 1px var(--card-ring); }
+      .steps { margin-top: auto; display: flex; gap: 12px; padding: 12px; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--card-ring); }
       .step { flex: 1; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; min-width: 0; }
       .step .dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--raised); flex: none; display: grid; place-items: center; }
       .step .dot svg { width: 12px; height: 12px; stroke: var(--primary-fg); fill: none; stroke-width: 3; display: none; }
@@ -123,7 +123,7 @@
       @keyframes spin { to { transform: rotate(360deg); } }
 
       /* готово — по центру: ✓ у квадраті 64px → назва → пояснення → «Запустити EBox» */
-      .done { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 16px; }
+      .done { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; }
       .check { width: 64px; height: 64px; border-radius: 999px; display: grid; place-items: center; background: var(--surface); color: var(--fg); flex: none; }
       .check svg { width: 28px; height: 28px; stroke: currentColor; fill: none; stroke-width: 2.4; }
       .done .titles { display: flex; flex-direction: column; gap: 4px; }
@@ -132,20 +132,20 @@
       .done .list { width: 320px; text-align: left; }
       .error { color: var(--danger); }
 
-      footer { display: flex; align-items: center; gap: 16px; padding: 16px 24px; flex: none; }
+      footer { display: flex; align-items: center; gap: 12px; padding: 12px; flex: none; }
       footer .info { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
       /* кнопка 40px, заокруглення 12px: головна — зелена напівжирна, звичайна — тло на тон світліше за сторінку */
       .btn {
-        height: 32px; padding: 0 12px; border-radius: 18px; border: 1px solid transparent; font: inherit; font-weight: 500; cursor: pointer; flex: none;
+        height: 36px; padding: 0 16px; border-radius: 6px; border: 0; font: inherit; font-weight: 500; cursor: pointer; flex: none;
         background: var(--primary); color: var(--primary-fg); display: inline-flex; align-items: center; justify-content: center; gap: 8px; outline: none;
         transition: background-color 0.15s, opacity 0.15s;
       }
-      .btn:hover { opacity: 0.8; }
-      .btn:active { transform: translateY(1px); }
-      .btn:focus-visible { box-shadow: 0 0 0 3px var(--ring); }
+      .btn:hover { background: var(--primary-hover); }
+      
+      .btn:focus-visible { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ring); }
       .btn:disabled { opacity: 0.5; cursor: default; }
-      .btn.secondary { background: var(--surface); color: var(--fg); }
-      .btn.secondary:hover { opacity: 1; background: color-mix(in srgb, var(--surface), var(--fg) 5%); }
+      .btn.secondary { background: var(--surface); color: var(--fg); box-shadow: 0 0 0 1px var(--card-ring); }
+      .btn.secondary:hover { background: var(--hover); }
       .btn.danger { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
       .btn.danger:hover { opacity: 1; background: color-mix(in srgb, var(--danger) 20%, transparent); }
       .hidden { display: none !important; }

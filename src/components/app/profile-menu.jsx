@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, ChevronsUpDown, LogOut, UserPlus } from 'lucide-react'
+import { Check, LogOut, UserPlus } from 'lucide-react'
 
 import {
   DropdownMenu,
@@ -22,16 +22,9 @@ import { lockEnabled } from '@/lib/lock'
 import { CountBadge } from '@/components/count-badge'
 import { useAccessRequestCounts } from '@/lib/staff'
 
-/** Підпис профілю: «Шевченко Т. Г.» → пошта; працівник — «працює на ФОП …» (у кількох власників — кілька профілів). */
-function ProfileInfo({ user, requests = 0 }) {
-  // є запити працівників — замість пошти «Запит від працівника» (видно й на неактивному профілі власника)
-  const sub = requests > 0 ? (requests === 1 ? 'Запит від працівника' : `Запити від працівників: ${requests}`) : user.kind === 'staff' ? (user.employer?.label ? `працює на ${user.employer.label}` : 'працівник') : user.email
-  return (
-    <div className="grid min-w-0 flex-1 gap-1 text-left text-sm leading-tight">
-      <span className="truncate font-medium">{formatShortName(user)}</span>
-      <span className="truncate text-xs text-muted-foreground">{sub}</span>
-    </div>
-  )
+/** Підпис профілю — лише ім’я «Шевченко Т. Г.» (рядок 36px, як усі пункти — рішення власника 2026-11-21: без пошти й «працює на…»). */
+function ProfileInfo({ user }) {
+  return <span className="min-w-0 flex-1 truncate text-left font-medium">{formatShortName(user)}</span>
 }
 
 /**
@@ -42,7 +35,7 @@ function ProfileInfo({ user, requests = 0 }) {
  *  3) «Вийти з профілю» — выход только из активного профиля.
  * На кнопке профиля — красная точка, если хоть у одного профиля есть запрошення.
  */
-export function ProfileMenu({ compact = false, role = '', onNavigate }) {
+export function ProfileMenu({ compact = false, onNavigate }) {
   const navigate = useNavigate()
   const { accounts, currentUser } = useAuth()
   const [pinFor, setPinFor] = useState(null)
@@ -84,28 +77,21 @@ export function ProfileMenu({ compact = false, role = '', onNavigate }) {
             <button
               type="button"
               className={cn(
-                'flex min-w-0 items-center text-left outline-none transition-colors hover:bg-(--btn-bg) focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-(--btn-bg-hover) data-[state=open]:shadow-(--lift)',
-                // як перемикач місця вгорі панелі: блок 14px, поле 8px, підсвітка при наведенні й відкритому меню
-                // role (ліва панель «А», 2026-11-25) — аватар 32px, ім’я і хто це: «Власник» / «Працівник»
-                compact ? 'size-12 shrink-0 justify-center gap-2 rounded-full' : role ? 'h-11 flex-1 gap-2 rounded-md px-1.5 text-sm' : 'flex-1 gap-2 rounded-full p-2'
+                'flex min-w-0 items-center bg-gs-bg text-left text-sm shadow-gs-border outline-none transition-colors hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue data-[state=open]:bg-gs-100',
+                // як усі кнопки панелі (рішення власника 2026-11-26): рядок 36px, аватар 24px усередині (центр — там, де значки
+                // пунктів), лише ім’я — без «Власник» і без ⇅; вузька панель — кнопка 36px з аватаром 28px
+                compact ? 'size-9 shrink-0 justify-center rounded-md' : 'h-9 flex-1 gap-2 rounded-md px-2'
               )}
               aria-label={`Профіль ${formatShortName(currentUser)} — відкрити меню профілів`}
             >
               <span className="relative shrink-0">
-                <UserAvatar user={currentUser} className={role ? 'size-8' : 'size-9'} fallbackClassName={role ? 'text-xs' : undefined} />
-                {/* запити працівників — червоний лічильник на аватарі (у вузькій панелі — крапка) */}
-                <CountBadge count={totalRequests} dot={Boolean(compact || role)} className={compact || role ? undefined : 'absolute -top-1.5 -right-1.5 h-4.5 min-w-4.5 px-1 text-2xs'} />
+                <UserAvatar user={currentUser} className={compact ? 'size-7' : 'size-6'} fallbackClassName="text-2xs" />
+                {/* запити працівників — у вузькій панелі червона крапка на аватарі */}
+                {compact && <CountBadge count={totalRequests} dot />}
               </span>
-              {!compact &&
-                (role ? (
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-medium">{formatShortName(currentUser)}</span>
-                    <span className="truncate text-xs text-muted-foreground">{role}</span>
-                  </span>
-                ) : (
-                  <ProfileInfo user={currentUser} requests={requestCounts[currentUser.id] ?? 0} />
-                ))}
-              {!compact && !role && <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+              {!compact && <ProfileInfo user={currentUser} />}
+              {/* запити працівників — лічильник праворуч, як у пунктів панелі */}
+              {!compact && <CountBadge count={totalRequests} />}
             </button>
           </DropdownMenuTrigger>
 
@@ -129,8 +115,8 @@ export function ProfileMenu({ compact = false, role = '', onNavigate }) {
                     onSelect={() => onSwitch(account.id)}
                     aria-current={isActive ? 'true' : undefined}
                   >
-                    <UserAvatar user={account} />
-                    <ProfileInfo user={account} requests={requestCounts[account.id] ?? 0} />
+                    <UserAvatar user={account} className="size-5" fallbackClassName="text-2xs" />
+                    <ProfileInfo user={account} />
                     <CountBadge count={requestCounts[account.id] ?? 0} />
                     {isActive && <Check aria-label="Активний профіль" />}
                   </DropdownMenuItem>

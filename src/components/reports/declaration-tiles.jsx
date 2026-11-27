@@ -59,7 +59,7 @@ export function DeclarationTiles({ year, reports, periods = DECLARATION_PERIODS,
     <div
       role={selectedQ ? 'radiogroup' : undefined}
       aria-label={selectedQ ? `Період декларації, ${year} рік` : undefined}
-      className={cn('grid gap-2', compact ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4', className)}
+      className={cn('grid gap-3', compact ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4', className)}
     >
       {periods.map((period) => {
         const info = declarationState(reports, year, period, now)
@@ -77,7 +77,7 @@ export function DeclarationTiles({ year, reports, periods = DECLARATION_PERIODS,
             </span>
           </>
         )
-        const box = 'surface flex min-h-15 min-w-0 items-center gap-2 rounded-[24px] px-5 py-4 text-left'
+        const box = 'surface flex min-h-15 min-w-0 items-center gap-2 rounded-xl p-3 text-left'
         return canPick(info) ? (
           <button
             key={period.q}
@@ -85,7 +85,7 @@ export function DeclarationTiles({ year, reports, periods = DECLARATION_PERIODS,
             role={selectedQ ? 'radio' : undefined}
             aria-checked={selectedQ ? on : undefined}
             onClick={() => onPick(info)}
-            className={cn(box, 'outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring', on && 'ring-2 ring-primary')}
+            className={cn(box, 'outline-none transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue', on && 'ring-2 ring-primary')}
           >
             {body}
           </button>

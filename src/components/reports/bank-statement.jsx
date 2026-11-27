@@ -61,7 +61,7 @@ export function BankStatement({ from, to, tin }) {
       )}
       {state.status === 'error' && <p className="text-sm text-muted-foreground">Виписку зараз не отримати: {state.message.replace(/[.\s]+$/, '')}.</p>}
       {state.status === 'ok' && !d.connected && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <p className="text-sm text-muted-foreground">
             Перекази на рахунок без чека — теж дохід, а в ДПС їх немає. Підключіть ПриватБанк — і тут буде виписка, а в декларації — сума сама.
           </p>
@@ -74,7 +74,7 @@ export function BankStatement({ from, to, tin }) {
       {state.status === 'ok' && d.connected && (
         <>
           {d.gaps.length > 0 && (
-            <div role="alert" className="flex flex-col gap-2 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+            <div role="alert" className="flex flex-col gap-3 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between sm:gap-3">
               <span className="flex min-w-0 flex-col gap-1">
                 <span>Виписка за цей період неповна — суми можуть бути меншими.</span>
                 {d.gaps.map((g) => (
@@ -95,7 +95,7 @@ export function BankStatement({ from, to, tin }) {
             <p className="text-sm text-muted-foreground">За цей період операцій на рахунку немає</p>
           ) : (
             <>
-              <div className="overflow-hidden surface rounded-[24px]">
+              <div className="overflow-hidden surface rounded-xl">
                 <Table>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">

@@ -59,9 +59,9 @@ export function AboutTab() {
   const busy = checking || update.status === 'checking' || update.status === 'downloading'
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <Block>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           <AppLogo className="size-10" />
           {/* назва й версія — як у рядку списку (14 + 12, разом 40px — по висоті значка й кнопки), щоб поле зверху було тим самим 8px */}
           <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -80,11 +80,11 @@ export function AboutTab() {
       </Block>
 
       {settings && (
-        <section aria-labelledby="about-updates" className="flex flex-col gap-2">
+        <section aria-labelledby="about-updates" className="flex flex-col gap-3">
           <h3 id="about-updates" className="text-sm font-medium">
             Оновлення
           </h3>
-          <div className="flex items-center gap-2 surface rounded-[24px] px-5 py-4">
+          <div className="flex items-center gap-3 surface rounded-xl p-3">
             <IconBox>
               <Download className="size-4" />
             </IconBox>
@@ -137,7 +137,7 @@ function UpdateStatus({ update }) {
               {update.progress ?? 0}%
             </span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-control">
+          <div className="h-2 overflow-hidden rounded-full bg-gs-200">
             <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${update.progress ?? 0}%` }} />
           </div>
         </div>

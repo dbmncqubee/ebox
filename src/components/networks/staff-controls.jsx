@@ -83,8 +83,8 @@ function AddStaffDialog({ network, open, onOpenChange, onCreated }) {
           <DialogTitle>Новий працівник</DialogTitle>
           <DialogDescription>Він отримає посилання, сам придумає пароль і бачитиме лише те, що ви дозволите.</DialogDescription>
         </DialogHeader>
-        <form id="add-staff" noValidate onSubmit={submit} className="flex flex-col gap-2">
-          <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
+        <form id="add-staff" noValidate onSubmit={submit} className="flex flex-col gap-3">
+          <div className="grid gap-3 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
             <FormField id="staff-last" label="Прізвище" error={errors.lastName}>
               {(p) => <Input {...p} value={form.lastName} onChange={set('lastName')} autoComplete="off" />}
             </FormField>
@@ -145,8 +145,8 @@ export function LinkDialog({ link, onOpenChange }) {
           </DialogDescription>
         </DialogHeader>
         {/* QR — на білому тлі в будь-якій темі (так його читає камера) */}
-        <div className="mx-auto size-48 rounded-2xl bg-white p-2 [&_svg]:size-full" aria-label="QR-код посилання" role="img" dangerouslySetInnerHTML={{ __html: svg }} />
-        <div className="flex gap-2">
+        <div className="mx-auto size-48 rounded-xl bg-white p-2 [&_svg]:size-full" aria-label="QR-код посилання" role="img" dangerouslySetInnerHTML={{ __html: svg }} />
+        <div className="flex gap-3">
           <Input readOnly value={url} className="min-w-0 flex-1 font-mono text-xs" onFocus={(e) => e.target.select()} aria-label="Посилання" />
           <Button type="button" variant="secondary" className="shrink-0" onClick={copy}>
             {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}

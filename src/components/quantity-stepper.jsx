@@ -12,12 +12,12 @@ import { cn } from '@/lib/utils'
 export function QuantityStepper({ label, text, input, unit, onDec, onInc, decDisabled = false, incDisabled = false, className }) {
   return (
     <div className={cn('flex items-center gap-2', className)}>
-      <div className="flex h-8 w-32 items-stretch overflow-hidden rounded-2xl bg-input/50 focus-within:ring-[3px] focus-within:ring-ring/50 pointer-coarse:h-9 pointer-coarse:w-36">
+      <div className="flex h-9 w-32 items-stretch overflow-hidden rounded-md bg-gs-bg shadow-gs-border focus-within:shadow-gs-input-focus pointer-coarse:h-9 pointer-coarse:w-36">
         <Button
           type="button"
           variant="secondary"
           size="icon"
-          className="h-full shrink-0 rounded-none pointer-coarse:w-11"
+          className="h-full shrink-0 rounded-none pointer-coarse:w-9"
           aria-label={`Менше «${label}»`}
           disabled={decDisabled}
           onClick={onDec}
@@ -40,7 +40,7 @@ export function QuantityStepper({ label, text, input, unit, onDec, onInc, decDis
           type="button"
           variant="secondary"
           size="icon"
-          className="h-full shrink-0 rounded-none pointer-coarse:w-11"
+          className="h-full shrink-0 rounded-none pointer-coarse:w-9"
           aria-label={`Більше «${label}»`}
           disabled={incDisabled}
           onClick={onInc}

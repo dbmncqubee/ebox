@@ -202,14 +202,14 @@ export function NotificationsDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Сповіщення{list.length > 0 ? ` · ${list.length}` : ''}</DialogTitle>
         </DialogHeader>
         {list.length === 0 ? (
           <EmptyState icon={Bell} title="Сповіщень немає" />
         ) : (
-          <ul aria-label="Сповіщення" className="flex max-h-[60vh] flex-col divide-y overflow-y-auto surface rounded-[24px]">
+          <ul aria-label="Сповіщення" className="flex max-h-[60vh] flex-col divide-y overflow-y-auto surface rounded-xl">
             {list.map((n) => (
               <NotificationRow
                 key={n.id}
@@ -257,7 +257,7 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
   return (
     // увесь рядок — посилання туди, де сповіщення (розтягнута кнопка); дії — іконками праворуч, поверх неї
     <li className="relative flex flex-col gap-2 p-2 has-[button[data-open]:hover]:bg-accent/60">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3">
         <span className="flex size-5 shrink-0 items-center justify-center text-primary">
           <Icon className="size-4" aria-hidden="true" />
         </span>
@@ -275,7 +275,7 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
           {n.summary && <span className="text-xs text-muted-foreground">{n.summary}</span>}
         </button>
         {actions.length > 0 && (
-          <div className="relative z-10 flex shrink-0 items-center gap-2">
+          <div className="relative z-10 flex shrink-0 items-center gap-3">
             {actions.map((action) => (
               <PanelIconButton
                 key={action.key}

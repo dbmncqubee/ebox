@@ -69,15 +69,15 @@ export function ProfileTab({ user, onClose }) {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <PhotoSection user={user} />
 
-      <section aria-labelledby={`${formId}-title`} className="flex flex-col gap-2">
+      <section aria-labelledby={`${formId}-title`} className="flex flex-col gap-3">
       <h3 id={`${formId}-title`} className="text-sm font-medium">
         Особисті дані
       </h3>
       <Block as="div">
-      <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-2">
+      <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-3">
         {errors.root?.server && (
           <Alert variant="destructive">
             <AlertCircle aria-hidden="true" />
@@ -85,7 +85,7 @@ export function ProfileTab({ user, onClose }) {
           </Alert>
         )}
 
-        <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
+        <div className="grid gap-3 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
           <FormField id={`${formId}-last`} label="Прізвище" error={errors.lastName?.message}>
             {(fieldProps) => (
               <Input
@@ -208,13 +208,13 @@ function PhotoSection({ user }) {
   return (
     <section
       aria-labelledby={`photo-${user.id}`}
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-3"
     >
       <h3 id={`photo-${user.id}`} className="text-sm font-medium">
         Фото профілю
       </h3>
       <ListBox>
-      <div className="flex flex-wrap items-center gap-2 px-5 py-3">
+      <div className="flex flex-wrap items-center gap-2 px-3 py-3">
         <UserAvatar user={user} className="size-10 shrink-0" fallbackClassName="text-sm" />
 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -222,7 +222,7 @@ function PhotoSection({ user }) {
           <span className="text-xs text-muted-foreground">JPG, PNG, WebP або GIF, до 5 МБ</span>
         </div>
 
-        <div className="flex shrink-0 gap-2 max-sm:basis-full max-sm:[&>button]:flex-1">
+        <div className="flex shrink-0 gap-3 max-sm:basis-full max-sm:[&>button]:flex-1">
           <Button
             type="button"
             variant="secondary"

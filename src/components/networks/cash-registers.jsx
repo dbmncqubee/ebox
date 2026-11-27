@@ -90,7 +90,7 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirmL
 
   return (
     <AlertDialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
-      <AlertDialogContent className="gap-2">
+      <AlertDialogContent className="gap-3">
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
@@ -161,8 +161,8 @@ function RegistrarRow({ network, registrar, canManage, terminals = false }) {
   const ask = confirming.next ? MODE_CONFIRM[confirming.next](registrar.name) : null
 
   return (
-    <li className="flex flex-col gap-2 py-2">
-      <div className="flex items-center gap-2">
+    <li className="flex flex-col gap-3 py-2">
+      <div className="flex items-center gap-3">
         <IconBox>
           <Receipt className="size-4" />
         </IconBox>
@@ -359,9 +359,9 @@ export function NetworkCashTab({ network }) {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       {/* Дії → стан: 16px */}
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
@@ -392,9 +392,9 @@ export function NetworkCashTab({ network }) {
 
       {prro && (
         <>
-          <section className="flex flex-col gap-2">
+          <section className="flex flex-col gap-3">
             <div className="flex flex-col gap-1">
-              <h3 className="text-sm font-medium">Магазини</h3>
+              <h3 className="text-base font-semibold">Магазини</h3>
               <p className="text-sm text-muted-foreground">У кожної каси три положення: «Вимкнена» — продаж без податкової (чеки нефіскальні), «Тестова» — щоб навчитися, «Робоча» — справжні фіскальні чеки.</p>
             </div>
             {network.stores.length === 0 ? (
@@ -408,8 +408,8 @@ export function NetworkCashTab({ network }) {
           </section>
 
           {unbound.length > 0 && (
-            <section className="flex flex-col gap-2">
-              <h3 className="text-sm font-medium">Не прив’язані до магазину</h3>
+            <section className="flex flex-col gap-3">
+              <h3 className="text-base font-semibold">Не прив’язані до магазину</h3>
               <ul className="flex flex-col divide-y">
                 {unbound.map((unit) => (
                   <UnboundUnitRow key={unit.id} network={network} unit={unit} />
@@ -463,7 +463,7 @@ function AutoCloseSection({ network }) {
 
   return (
     <Block aria-label="Автозакриття зміни">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-3">
         <Label htmlFor={switchId} className="flex cursor-pointer flex-col items-start gap-1">
           Закривати зміну автоматично
           <span className="text-xs font-normal text-muted-foreground">Якщо касир забув, програма сама закриє зміну в цей час — на всіх касах.</span>
@@ -476,7 +476,7 @@ function AutoCloseSection({ network }) {
         />
       </div>
       {saved.enabled && (
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-3">
           <Label htmlFor={timeId} className="font-normal text-muted-foreground">
             Час закриття
           </Label>

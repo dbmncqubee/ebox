@@ -16,12 +16,12 @@ export function NoticeHost() {
       {notice && (
         <div
           key={notice.id}
-          className="pointer-events-auto flex w-full items-start gap-2 surface-host glass-panel rounded-2xl p-2 text-popover-foreground shadow-(--lift-window) sm:w-96"
+          className="pointer-events-auto flex w-full items-start gap-3 surface-host rounded-xl bg-gs-100 p-3 text-popover-foreground shadow-gs-menu ring-1 ring-(--gs-gray-500) sm:w-96"
         >
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
             <CircleCheck className="size-5" aria-hidden="true" />
           </span>
-          <div className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
+          <div className="flex min-w-0 flex-1 flex-col gap-3 pt-0.5">
             <div className="flex flex-col gap-1.5">
               <span className="text-sm font-medium">{notice.title}</span>
               {notice.text && <span className="text-sm text-muted-foreground">{notice.text}</span>}
@@ -40,7 +40,7 @@ export function NoticeHost() {
               </Button>
             )}
           </div>
-          <Button type="button" variant="secondary" size="icon" className="-mt-2 -mr-2 shrink-0" aria-label="Закрити сповіщення" onClick={hideNotice}>
+          <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label="Закрити сповіщення" onClick={hideNotice}>
             <X aria-hidden="true" />
           </Button>
         </div>

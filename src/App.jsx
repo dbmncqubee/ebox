@@ -21,7 +21,6 @@ const PAGE_LOADERS = {
   CustomersPage: () => import('@/pages/customers-page'),
   SuppliersPage: () => import('@/pages/suppliers-page'),
   FinancePage: () => import('@/pages/finance-page'),
-  OrdersPage: () => import('@/pages/orders-page'),
   PointsPage: () => import('@/pages/points-page'),
   PeoplePage: () => import('@/pages/people-page'),
   SettingsPage: () => import('@/pages/settings-page'),
@@ -45,7 +44,6 @@ const JournalPage = page('JournalPage')
 const CustomersPage = page('CustomersPage')
 const SuppliersPage = page('SuppliersPage')
 const FinancePage = page('FinancePage')
-const OrdersPage = page('OrdersPage')
 const PointsPage = page('PointsPage')
 const PeoplePage = page('PeoplePage')
 const SettingsPage = page('SettingsPage')
@@ -122,7 +120,6 @@ export default function App() {
           {/* «Постачальники» і «Фінанси» — правила мережі (lib/rules NETWORK_RULES) */}
           <Route path="/networks/:networkId/suppliers" element={<SuppliersPage />} />
           <Route path="/networks/:networkId/finance" element={<FinancePage />} />
-          <Route path="/networks/:networkId/orders" element={<OrdersPage />} />
           {/* «Товари» мережі — товар один на мережу; залишок у вибраній точці (рішення власника 2026-11-20) */}
           <Route path="/networks/:networkId/products" element={<NetworkProductsPage />} />
           <Route path="/networks/:networkId/reports" element={<Navigate to="/" replace />} />

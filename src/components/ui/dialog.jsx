@@ -27,7 +27,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/80 duration-100 supports-backdrop-filter:backdrop-blur-xs data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        "fixed inset-0 isolate z-50 bg-black/40 duration-150 dark:bg-black/70 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
         className
       )}
       {...props}
@@ -59,47 +59,6 @@ function placeIn(slots, key, node) {
   return slots[key] ? createPortal(node, slots[key]) : null
 }
 
-/**
- * EBox: чи прокручено вміст від верху (top) і чи є ще нижче (bottom) — для лінії під верхньою панеллю й над нижньою
- * (рішення власника 2026-11-20: вміст не повинен «різатися» під назвою чи кнопками без межі).
- * Повертає [ref-колбек для елемента, що прокручується, { top, bottom }].
- */
-function useScrollEdges() {
-  const [el, setEl] = React.useState(null)
-  const [edges, setEdges] = React.useState({ top: false, bottom: false })
-  React.useEffect(() => {
-    if (!el) return
-    const update = () => {
-      const top = el.scrollTop > 1
-      const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 1
-      setEdges((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }))
-    }
-    update()
-    el.addEventListener('scroll', update, { passive: true })
-    const resize = new ResizeObserver(update)
-    resize.observe(el)
-    const watchKids = () => {
-      for (const kid of el.children) resize.observe(kid)
-    }
-    watchKids()
-    const mutations = new MutationObserver(() => {
-      watchKids()
-      update()
-    })
-    mutations.observe(el, { childList: true, subtree: true })
-    return () => {
-      el.removeEventListener('scroll', update)
-      resize.disconnect()
-      mutations.disconnect()
-    }
-  }, [el])
-  return [setEl, edges]
-}
-
-/** Лінія під верхньою панеллю / над нижньою — лише коли під нею є прокручений вміст. */
-const EDGE_TOP = "relative z-10 shadow-[0_1px_0_var(--color-border)]"
-const EDGE_BOTTOM = "relative z-10 shadow-[0_-1px_0_var(--color-border)]"
-
 const FOCUSABLE =
   'input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
 
@@ -121,14 +80,6 @@ function DialogContent({
   const [header, setHeader] = React.useState(null)
   const [footer, setFooter] = React.useState(null)
   const bodyRef = React.useRef(null)
-  const [setScroller, edges] = useScrollEdges()
-  const setBody = React.useCallback(
-    (node) => {
-      bodyRef.current = node
-      setScroller(node)
-    },
-    [setScroller]
-  )
 
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -155,7 +106,7 @@ function DialogContent({
           // EBox: на телефоні (до 640px) вікно на весь екран (у межах «чубчика» — safe-inset),
           // з sm — по центру, тонка рамка 1px (у ВСІХ вікон, у темній і світлій темі — прохання власника),
           // заокруглення 20px, тінь, не вище за екран мінус 32px. На весь екран (телефон) рамки немає.
-          "fixed z-50 flex w-full flex-col overflow-hidden bg-popover text-sm text-popover-foreground ring-1 ring-foreground/5 duration-100 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-rise max-sm:safe-inset sm:top-[50%] sm:left-[50%] sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-4xl",
+          "fixed z-50 flex w-full flex-col overflow-hidden bg-gs-bg text-sm text-gs-1000 shadow-gs-modal duration-150 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] max-sm:safe-inset sm:top-[50%] sm:left-[50%] sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-xl",
           className
         )}
         {...props}
@@ -164,26 +115,27 @@ function DialogContent({
           children
         ) : (
           <DialogSlots header={header} footer={footer}>
-            <div ref={setHeader} className={cn("peer/head shrink-0 transition-shadow empty:hidden", edges.top && EDGE_TOP)} />
+            <div ref={setHeader} className="shrink-0 empty:hidden" />
             {/* Вміст: край → вміст 8px (як між кнопками — рішення власника 2026-11-19); верхня панель → вміст, вміст → нижня панель і всі елементи між собою — 8px;
                 прокручується лише він */}
             <div
-              ref={setBody}
+              ref={bodyRef}
               data-slot="dialog-body"
               className={cn(
-                "flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0",
-                !/\bp-0\b/.test(bodyClassName ?? "") && "p-6 peer-[:not(:empty)]/head:pt-2 [&:has(+*:not(:empty))]:pb-2",
+                "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0",
+                // є кнопки внизу — 12px між вмістом і ними дає сама нижня панель (і коли вміст прокручено під неї)
+                !/\bp-0\b/.test(bodyClassName ?? "") && "p-3 has-[+div:not(:empty)]:-mb-1 has-[+div:not(:empty)]:pb-1",
                 bodyClassName
               )}
             >
               {children}
             </div>
-            <div ref={setFooter} className={cn("shrink-0 transition-shadow empty:hidden", edges.bottom && EDGE_BOTTOM)} />
+            <div ref={setFooter} className="shrink-0 empty:hidden" />
           </DialogSlots>
         )}
         {showCloseButton && (
           // EBox: кнопка-иконка 40×40px (палец), 8px от верхнего и правого края окна.
-          <DialogCloseIcon className="absolute top-5 right-6 z-20" />
+          <DialogCloseIcon className="absolute top-3 right-3 z-20" />
         )}
       </DialogPrimitive.Content>
     </DialogPortal>
@@ -194,7 +146,7 @@ function DialogContent({
 function DialogCloseIcon({ className }) {
   return (
     <DialogPrimitive.Close data-slot="dialog-close" asChild>
-      <Button type="button" variant="secondary" size="icon" className={cn("shrink-0 rounded-full", className)} aria-label="Закрити">
+      <Button type="button" variant="secondary" size="icon-sm" className={cn("shrink-0", className)} aria-label="Закрити">
         <XIcon aria-hidden="true" />
       </Button>
     </DialogPrimitive.Close>
@@ -221,14 +173,14 @@ function DialogHeader({
     <div
       data-slot="dialog-header"
       className={cn(
-        // назва — по центру рядка 32px разом із × (обидва на 20px від верху); під панеллю 16px
-        "relative flex min-h-[4.25rem] shrink-0 flex-col justify-center gap-2 px-6 pt-5 pb-4 pr-16 text-left",
+        // рядок 36px на 12px від верху: назва ліворуч (12px від краю), × праворуч (12px від верху й краю), по центру рядка
+        "relative flex min-h-12 shrink-0 flex-col justify-center gap-3 pt-3 pr-15 pl-3 text-left",
         className
       )}
       {...props}
     >
       {children}
-      {showCloseButton && <DialogCloseIcon className="absolute top-5 right-6" />}
+      {showCloseButton && <DialogCloseIcon className="absolute top-3 right-3" />}
     </div>
   )
 }
@@ -255,8 +207,9 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex shrink-0 flex-col-reverse gap-2 px-6 pt-4 pb-6 sm:flex-row sm:flex-wrap sm:items-center",
-        split ? "sm:justify-between" : "sm:justify-end",
+        "flex shrink-0 flex-col-reverse gap-3 p-3 sm:flex-row sm:flex-wrap sm:items-center",
+        // split — другорядна дія ліворуч, головна праворуч: в один ряд і на телефоні (головна там тягнеться, max-sm:flex-1)
+        split ? "flex-row items-center justify-between" : "sm:justify-end",
         className
       )}
       {...props}
@@ -273,7 +226,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-base leading-none font-medium", className)}
+      className={cn("text-xl font-semibold tracking-tight", className)}
       {...props}
     />
   )
@@ -293,9 +246,6 @@ function DialogDescription({
 }
 
 export {
-  useScrollEdges,
-  EDGE_TOP,
-  EDGE_BOTTOM,
   Dialog,
   DialogContent,
   DialogDescription,

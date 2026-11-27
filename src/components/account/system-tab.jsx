@@ -48,20 +48,20 @@ export function SystemTab() {
   if (!settings) return null
 
   return (
-    <div className="flex flex-col gap-2">
-      <section aria-labelledby="system-start" className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
+      <section aria-labelledby="system-start" className="flex flex-col gap-3">
         <h3 id="system-start" className="text-sm font-medium">
           Запуск
         </h3>
         <ListBox>
-          <div className="flex items-center gap-2 px-5 py-3">
+          <div className="flex items-center gap-3 px-3 py-3">
             <RowIcon icon={Power} />
             <Label htmlFor="system-autostart" className="min-w-0 flex-1 text-sm font-medium">
               Запускати разом з Windows
             </Label>
             <Switch id="system-autostart" checked={settings.autoStart} onCheckedChange={(autoStart) => save({ autoStart })} />
           </div>
-          <div className="flex items-center gap-2 px-5 py-3">
+          <div className="flex items-center gap-3 px-3 py-3">
             <RowIcon icon={MonitorUp} />
             <Label
               htmlFor="system-tray"
@@ -80,7 +80,7 @@ export function SystemTab() {
         </ListBox>
       </section>
 
-      <section aria-labelledby="system-close" className="flex flex-col gap-2">
+      <section aria-labelledby="system-close" className="flex flex-col gap-3">
         <h3 id="system-close" className="text-sm font-medium">
           Хрестик вікна
         </h3>

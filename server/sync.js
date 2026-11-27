@@ -18,7 +18,7 @@ import { droppedPhotos, markUnused, markUsed, photoIds } from './photos.js'
 import { applyMoves, currentStock, docMoves } from './stock.js'
 import { normalizeRules } from '../src/lib/rules.js'
 
-const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'reports', 'orders', 'suppliers'])
+const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'reports', 'suppliers', 'orders'])
 // гроші бізнесу — окремою областю мережі: лише власник і учасники з правилом мережі (інші їх не отримують і не змінять)
 const RULE_SCOPES = { sup: 'suppliers', fin: 'finance' } // префікс області → правило мережі (src/lib/rules.js)
 const RULE_COLLECTIONS = { supplierMoney: 'sup', expenses: 'fin' }

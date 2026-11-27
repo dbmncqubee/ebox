@@ -143,13 +143,13 @@ function OpenSyncDialog({ tab, setTab }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {/* прокручується лише список; рамка стану з перемикачем стоїть на місці */}
-      <DialogContent className="sm:max-w-lg" bodyClassName="overflow-hidden">
+      <DialogContent className="sm:max-w-3xl" bodyClassName="overflow-hidden">
         <DialogHeader>
           <DialogTitle>Синхронізація</DialogTitle>
         </DialogHeader>
 
         {/* одна рамка (як «Хрестик вікна» у «Системі»): стан → під ним перемикач на всю ширину, 16px */}
-        <div className="flex shrink-0 flex-col gap-2 surface rounded-[24px] p-5">
+        <div className="flex shrink-0 flex-col gap-3 surface rounded-xl p-3">
           <div className="flex items-center gap-2">
             <span
               className={cn(
@@ -189,7 +189,7 @@ function OpenSyncDialog({ tab, setTab }) {
             ]}
           />
         </div>
-        <div className="-mx-2 -mb-2 min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        <div className="-m-1 min-h-0 flex-1 overflow-y-auto p-1">
           {tab === 'queue' ? (
             queue.length === 0 ? (
               <EmptyState icon={Cloud} title="Черга порожня — усе на сервері" />
@@ -215,11 +215,11 @@ function OpList({ ops, data, done = false }) {
         const { icon: Icon, title, detail, delta } = describe(op, data)
         const when = done ? op.doneAt : op.at
         return (
-          <li key={op.opId} className="flex items-center gap-2 px-5 py-3">
+          <li key={op.opId} className="flex items-center gap-3 px-3 py-3">
             <span
               className={cn(
                 'flex size-10 shrink-0 items-center justify-center rounded-md',
-                op.error ? 'bg-destructive/15 text-destructive' : 'bg-control text-muted-foreground'
+                op.error ? 'bg-destructive/15 text-destructive' : 'bg-gs-100 text-muted-foreground'
               )}
               aria-hidden="true"
             >

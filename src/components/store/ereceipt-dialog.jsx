@@ -48,17 +48,17 @@ export function EReceiptDialog({ receipt, place, open, onOpenChange }) {
             {receipt ? `Чек №${receipt.fiscalNumber || receipt.number} на ${formatUah(receipt.total)}. Покупець сканує QR-код телефоном або отримує посилання.` : ''}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3">
           {/* QR — на білому тлі в будь-якій темі (так його читає камера) */}
-          <div className="mx-auto size-48 rounded-lg bg-white p-2 [&_svg]:size-full" aria-label="QR-код чека" role="img" dangerouslySetInnerHTML={{ __html: svg }} />
-          <div className="flex gap-2">
+          <div className="mx-auto size-48 rounded-md bg-white p-2 [&_svg]:size-full" aria-label="QR-код чека" role="img" dangerouslySetInnerHTML={{ __html: svg }} />
+          <div className="flex gap-3">
             <Input readOnly value={url} className="min-w-0 flex-1 font-mono text-xs" onFocus={(e) => e.target.select()} aria-label="Посилання на чек" />
             <Button type="button" variant="secondary" className="shrink-0" onClick={copy}>
               {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
               {copied ? 'Скопійовано' : 'Скопіювати'}
             </Button>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-3">
             {links.map((l) => {
               const Icon = ICONS[l.key] ?? Send
               return (

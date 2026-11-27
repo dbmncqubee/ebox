@@ -5,8 +5,8 @@
  * Спокійний — сірий значок, наведення — підкладка --btn-bg; вибраний — об’ємний (--btn-bg-hover + --lift) і зелений значок.
  */
 export const NAV_ITEM =
-  'flex h-8 w-full shrink-0 items-center gap-2 overflow-hidden rounded-2xl px-2.5 py-2 text-left text-sm text-foreground outline-hidden transition-[width,height,padding] focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:shrink-0'
+  'flex h-9 w-full shrink-0 items-center gap-2 overflow-hidden rounded-md px-3 text-left text-sm text-gs-900 transition-colors outline-hidden transition-[width,height,padding] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
 // наведення — легка підкладка кнопки; вибраний — об’ємний, як кнопка (рішення власника 2026-11-20)
-export const NAV_ITEM_IDLE = 'hover:bg-accent hover:text-accent-foreground'
+export const NAV_ITEM_IDLE = 'hover:bg-gs-a100 hover:text-gs-1000'
 // shadcn/ui sidebar: вибраний — тло accent, без рамки й тіні
-export const NAV_ITEM_ACTIVE = 'bg-accent font-medium text-accent-foreground'
+export const NAV_ITEM_ACTIVE = 'bg-gs-a200 font-medium text-gs-1000'

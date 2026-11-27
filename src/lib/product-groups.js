@@ -60,6 +60,52 @@ export async function deleteGroup(networkId, groupId) {
 }
 
 /**
+ * Порожні групи (рішення власника 2026-11-27 — після нового дерева груп з Excel старі лишаються без товарів):
+ * у групі й усіх її підгрупах немає жодного товару мережі й ніде немає свого правила знижки. → Set(id)
+ */
+export function emptyGroupIds(groups, products) {
+  const used = new Set(products.map((p) => p.groupId).filter(Boolean))
+  const out = new Set()
+  for (const g of groups) {
+    const tree = withDescendants(groups, g.id)
+    const busy = [...tree].some((id) => used.has(id) || groups.find((x) => x.id === id)?.discount?.mode !== 'inherit')
+    if (!busy) out.add(g.id)
+  }
+  return out
+}
+
+/**
+ * Видалити кілька груп одним записом (вікно «Групи товарів», галочки — рішення власника 2026-11-27).
+ * Підгрупи, що лишаються, і товари видалених груп переходять у найближчу групу вище, яку не видаляють
+ * (або на верхній рівень / без групи). → скільки видалено
+ */
+export async function deleteGroups(networkId, ids) {
+  const remove = new Set(ids)
+  const targets = new Map() // id видаленої групи → куди переходять її товари ('' — без групи)
+  let removed = 0
+  await updateNetworkWithRule(networkId, 'productGroups', (network) => {
+    const groups = groupsOf(network)
+    const byId = new Map(groups.map((g) => [g.id, g]))
+    const keep = (id) => {
+      let p = id
+      while (p && remove.has(p)) p = byId.get(p)?.parentId ?? null
+      return p && byId.has(p) ? p : null
+    }
+    for (const g of groups) if (remove.has(g.id)) targets.set(g.id, keep(g.parentId) ?? '')
+    removed = targets.size
+    if (!removed) return network
+    return {
+      ...network,
+      productGroups: groups.filter((g) => !remove.has(g.id)).map((g) => (g.parentId && remove.has(g.parentId) ? { ...g, parentId: keep(g.parentId) } : g)),
+    }
+  })
+  const byTarget = new Map()
+  for (const [id, target] of targets) byTarget.set(target, [...(byTarget.get(target) ?? []), id])
+  for (const [target, from] of byTarget) moveProductsToGroup(networkId, from, target || null)
+  return removed
+}
+
+/**
  * Групи за шляхами з Excel («Напої / Пиво»): існуючі знаходить, яких немає — створює одним записом
  * (потрібне правило «Групи товарів і знижки»). → Map(шлях → id групи)
  */

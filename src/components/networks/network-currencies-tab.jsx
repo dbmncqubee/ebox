@@ -118,7 +118,7 @@ export function NetworkCurrenciesTab({ network, group = 'fiat', switcher }) {
   const empty = group === 'crypto' && currencies.length === 0
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <div className="flex min-h-10 flex-wrap items-center justify-between gap-2">
         {switcher}
         <Button type="button" aria-haspopup="dialog" onClick={() => setDialogFor('new')}>
@@ -184,7 +184,7 @@ export function NetworkCurrenciesTab({ network, group = 'fiat', switcher }) {
 
       {/* Стан офіційних курсів ліворуч → «Оновити курси» праворуч (рядок 40px) */}
       {hasOfficial && (
-        <div className="flex min-h-10 flex-wrap items-center justify-between gap-2">
+        <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
           <RatesStatus rates={rates} />
           <Button
             type="button"
@@ -235,9 +235,9 @@ function RatesStatus({ rates }) {
  */
 function CurrencyRow({ code, name, line, lineIsError, badge, badgeVariant = 'secondary', actions }) {
   return (
-    <li className="flex items-center gap-2 px-5 py-3">
+    <li className="flex items-center gap-3 px-3 py-3">
       <span
-        className="flex h-10 w-14 shrink-0 items-center justify-center truncate rounded-md bg-control px-1 font-mono text-xs font-semibold"
+        className="flex h-9 w-14 shrink-0 items-center justify-center truncate rounded-md bg-gs-100 px-1 font-mono text-xs font-semibold"
         aria-hidden="true"
       >
         {code}
@@ -254,7 +254,7 @@ function CurrencyRow({ code, name, line, lineIsError, badge, badgeVariant = 'sec
       <Badge variant={badgeVariant} className="hidden shrink-0 sm:inline-flex">
         {badge}
       </Badge>
-      <div className="flex w-21 shrink-0 justify-end gap-1">{actions}</div>
+      <div className="flex w-21 shrink-0 justify-end gap-3">{actions}</div>
     </li>
   )
 }
@@ -375,7 +375,7 @@ function CurrencyDialog({ group, network, currency, open, onOpenChange }) {
           <DialogTitle>{isNew ? text.addTitle : text.editTitle(titleCode)}</DialogTitle>
         </DialogHeader>
 
-        <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-2">
+        <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-3">
           {errors.root?.server && (
             <Alert variant="destructive">
               <AlertCircle aria-hidden="true" />
@@ -412,7 +412,7 @@ function CurrencyDialog({ group, network, currency, open, onOpenChange }) {
           )}
 
           {isCustom && (
-            <div className="grid gap-2 sm:grid-cols-[8rem_1fr] sm:items-start">
+            <div className="grid gap-3 sm:grid-cols-[8rem_1fr] sm:items-start">
               <FormField id={`${formId}-code`} label="Код" error={errors.customCode?.message}>
                 {(fieldProps) => (
                   <Input

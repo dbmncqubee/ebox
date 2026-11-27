@@ -4,7 +4,7 @@
  * Вивантаження (.xlsx), аркуш «Товари», стовпці:
  *   ID · Артикул · Штрихкод (старі файли — «Код товару») · Назва · Одиниця · Ціна закупівлі · Валюта закупівлі ·
  *   Ціна продажу · Валюта продажу · Кількість (тут) · Мінімальний залишок (тут) · Характеристики (якщо є хоч в одного товару:
- *   «Назва: значення; Назва: значення» — вкладка «Характеристики» вікна товару)
+ *   «Назва: значення; Розділ / Назва: значення» за абеткою — вкладка «Характеристики» вікна товару)
  * Без правила «Бачити ціну закупівлі» — без двох стовпців закупівлі. Валюта — код (UAH, USD…),
  * одиниця — коротко (шт, кг…). Є фото хоч в одного товару — архів .zip: таблиця + папка «Фото»
  * (файли «<артикул>.webp», «<артикул>-2.webp»…, старі фото — .jpg; головне — перше), у таблиці стовпець «Фото» з назвами файлів.
@@ -22,11 +22,11 @@
  * «Товар з варіантами» — один товар. Порожньо — звичайний товар. Вивантаження пише ці стовпці, якщо такі товари є.
  */
 import { BASE_CURRENCY, catalogCurrency } from '@/lib/currencies'
-import { canNetwork } from '@/lib/networks'
+import { canNetwork, ownStockSight } from '@/lib/networks'
 import { stockAt, minStockAt, UNITS } from '@/lib/products'
 import { parseVat, vatKey } from '@/lib/vat'
 import { ensureGroupPath, groupPath, groupsOf } from '@/lib/discounts'
-import { MAX_PRODUCT_PHOTOS, MAX_SPECS, normalizeSpecs } from '@/lib/products'
+import { MAX_PRODUCT_PHOTOS, MAX_SPECS, normalizeSpecs, sortSpecs } from '@/lib/products'
 import { photoBlob } from '@/lib/photos'
 import { variantGroups, optionsOf } from '@/lib/variants'
 import { variantName } from '@/lib/products'
@@ -59,12 +59,16 @@ const COLUMNS = [
   { key: 'photos', header: 'Фото', aliases: ['фото товару', 'зображення', 'картинка', 'картинки', 'image', 'images', 'photo', 'photos', 'picture'], photo: true },
 ]
 
-/** Характеристики → текст клітинки: «Діаметр поршня: 51.9 мм; Вага: 1300 г». */
-const specsText = (specs) => (specs ?? []).map((s) => `${s.name}: ${s.value}`).join('; ')
+/**
+ * Характеристики → текст клітинки, за абеткою (lib/products sortSpecs): «Вага: 1300 г; Розміри / Довжина: 51 мм;
+ * Розміри / Ширина: 42 мм» — розділ перед назвою через « / ».
+ */
+const specsText = (specs) => sortSpecs(specs ?? []).map((s) => `${s.group ? `${s.group} / ` : ''}${s.name}: ${s.value}`).join('; ')
 
 /**
- * Текст клітинки → характеристики: пари «Назва: значення» через «;» (або з нового рядка); назва — до першої «:».
- * → { specs, bad } — bad: шматки без двокрапки (пропускаються). Повтор назви — лишається перша (normalizeSpecs).
+ * Текст клітинки → характеристики: пари «Назва: значення» або «Розділ / Назва: значення» через «;» (або з нового рядка);
+ * назва — до першої «:», розділ — до першого « / » (з пробілами: «Висота (пружина/тарілка)» — одна назва).
+ * → { specs, bad } — bad: шматки без двокрапки (пропускаються). Повтор назви в розділі — лишається перша (normalizeSpecs).
  */
 function parseSpecsCell(raw) {
   const specs = []
@@ -73,10 +77,13 @@ function parseSpecsCell(raw) {
     const text = part.trim()
     if (!text) continue
     const i = text.indexOf(':')
-    const name = i > 0 ? text.slice(0, i).trim() : ''
+    const head = i > 0 ? text.slice(0, i).trim() : ''
     const value = i > 0 ? text.slice(i + 1).trim() : ''
+    const slash = head.search(/\s+\/\s+/)
+    const group = slash > 0 ? head.slice(0, slash).trim() : ''
+    const name = slash > 0 ? head.slice(slash).replace(/^\s+\/\s+/, '').trim() : head
     if (!name || !value) bad.push(text)
-    else specs.push({ name, value })
+    else specs.push(group ? { group, name, value } : { name, value })
   }
   return { specs, bad }
 }
@@ -123,7 +130,9 @@ export async function exportProductsXlsx({ network, store, products: list, showP
   // товари з характеристиками: «Товар з варіантами» + «Характеристика: …» (усі характеристики точки, у заданому порядку)
   const vGroups = variantGroups(products)
   const attributeNames = [...new Set([...vGroups.values()].flatMap((g) => g.attributes.map((a) => a.name)))]
-  const base = COLUMNS.filter((c) => (showPurchase || !c.purchase) && (vatPayer || !c.vat) && (withPhotos || !c.photo) && (withSpecs || !c.specs) && (vGroups.size > 0 || !c.variant))
+  // де людині видно лише «є / немає» (lib/rules stockMode) — без кількості й мінімуму
+  const exact = !store || ownStockSight(network, store.id) === 'qty'
+  const base = COLUMNS.filter((c) => (showPurchase || !c.purchase) && (vatPayer || !c.vat) && (withPhotos || !c.photo) && (withSpecs || !c.specs) && (vGroups.size > 0 || !c.variant) && (exact || (c.key !== 'quantity' && c.key !== 'minStock')))
   const columns = base.flatMap((c) => (c.key === 'variantBase' ? [c, ...attributeNames.map((name) => ({ key: `attr:${name}`, header: `${ATTRIBUTE_PREFIX}${name}` }))] : [c]))
   // варіанти одного товару — поруч, у порядку характеристик (S, M, L…)
   const order = new Map()
@@ -228,7 +237,7 @@ const HINTS = {
   minStock: 'Менше цього — товар закінчується. Можна порожньо',
   vat: '20, 7, 14, 0 або «Без ПДВ»',
   photos: 'Назва файлу фото з архіву .zip або посилання; кілька — через «;». Можна порожньо',
-  specs: `«Назва: значення», кілька — через «;»: «Бренд: Bosch; Вага: 1,2 кг». До ${MAX_SPECS}. Порожньо — без характеристик`,
+  specs: `«Назва: значення», кілька — через «;»: «Бренд: Bosch; Вага: 1,2 кг». Розділ — перед назвою через « / »: «Розміри / Ширина: 42 мм». До ${MAX_SPECS}. Порожньо — без характеристик`,
   variantBase: 'Для товару з характеристиками: назва без кольору й розміру, однакова в усіх варіантах; значення — у стовпцях «Характеристика: …». Звичайний товар — порожньо',
 }
 
@@ -248,7 +257,7 @@ export function productsTemplate({ network, showPurchase, vatPayer = false }) {
     quantity: 20,
     minStock: 5,
     vat: 20,
-    specs: 'Виробник: Галичина; Жирність: 2,5 %',
+    specs: 'Виробник: Галичина; Склад / Жирність: 2,5 %',
     photos: '4820000000017.jpg',
   }
   return {
@@ -388,15 +397,25 @@ function photosFromCell(text, images) {
  *              в тому ж файлі — теж помилка, щоб не вийшло двох однакових товарів)
  *   warnings — [текст] (фото не знайдено — товар завантажиться без нових фото)
  */
-export async function parseProductsFiles(files, ctx) {
+export async function parseProductsFiles(files, ctx, { onProgress, signal } = {}) {
+  onProgress?.({ stage: 'read' })
   const { table, images } = await collectFiles(files)
+  if (signal?.aborted) throw abortError()
   if (!table) {
     if (!images.size) throw new Error('Не знайдено таблиці (.xlsx, .xls, .csv) чи фото')
     return photosOnly(images, ctx)
   }
-  const parsed = await parseProductsFile(table, ctx, images)
+  const parsed = await parseProductsFile(table, ctx, images, { onProgress, signal })
   return { ...parsed, tableName: table.name }
 }
+
+/** Скасували (закрили вікно, поки файл читався) — ця помилка не показується. */
+const abortError = () => Object.assign(new Error('Скасовано'), { name: 'AbortError' })
+
+/** Віддати хід інтерфейсу між частинами рядків (вікно живе, лічильник оновлюється). */
+const yieldToUi = () => new Promise((resolve) => setTimeout(resolve, 0))
+/** Скільки рядків файлу розбирати за раз, перш ніж показати їх у вікні. */
+const CHUNK_ROWS = 400
 
 /** Лише фото, без таблиці: до наявних товарів мережі за артикулом / кодом. */
 function photosOnly(images, { network, products }) {
@@ -450,14 +469,21 @@ async function csvText(file) {
   }
 }
 
-async function parseProductsFile(file, { network, products, showPurchase }, images = new Map()) {
+/**
+ * Таблиця → рядки для перевірки. Великі файли (тисячі товарів) — частинами по CHUNK_ROWS: між частинами onProgress
+ * ({ stage: 'rows', items, errors, done, total }) — вікно показує вже прочитані рядки й лічильник (рішення власника
+ * 2026-11-27: вікно відкривається одразу, товари підвантажуються, а не «чекаємо все»). signal — скасувати.
+ */
+async function parseProductsFile(file, { network, products, showPurchase }, images = new Map(), { onProgress, signal } = {}) {
   const XLSX = await loadXlsx()
   const book = /\.csv$/i.test(file.name)
     ? XLSX.read(await csvText(file), { type: 'string' })
-    : XLSX.read(await file.arrayBuffer(), { type: 'array' })
+    : XLSX.read(await file.arrayBuffer(), { type: 'array', dense: true })
+  if (signal?.aborted) throw abortError()
   const sheet = book.Sheets[book.SheetNames[0]]
   if (!sheet) throw new Error('У файлі немає аркушів')
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true, blankrows: false })
+  onProgress?.({ stage: 'rows', items: [], errors: [], done: 0, total: Math.max(0, rows.length - 1) })
   if (rows.length === 0) throw new Error('Файл порожній')
   const header = rows[0].map((h) => (attributeOf(h) ? `attr:${attributeOf(h)}` : (headerKey.get(norm(h)) ?? null)))
   const attributeColumns = rows[0].map((h, i) => ({ name: attributeOf(h), i })).filter((c) => c.name)
@@ -468,6 +494,20 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
 
   const inNetwork = products.filter((p) => p.networkId === network.id)
   const lower = (t) => norm(t)
+  // покажчики товарів мережі за ID / артикулом / кодом — один раз (раніше кожен рядок перебирав усі товари:
+  // 6 500 рядків × 6 500 товарів — десятки секунд до відкриття вікна)
+  const byId = new Map()
+  const bySku = new Map()
+  const byCode = new Map()
+  for (const p of inNetwork) {
+    byId.set(p.id, p)
+    const s = lower(p.sku)
+    const c = lower(p.code)
+    if (s && !bySku.has(s)) bySku.set(s, p)
+    if (c && !byCode.has(c)) byCode.set(c, p)
+  }
+  // група з файлу: чи створиться нова — один раз на шлях
+  const groupCreates = new Map()
   const items = []
   const errors = []
   const warnings = []
@@ -480,29 +520,33 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
   // артикули й коди рядків, що вже завантажаться: повтор у тому ж файлі — помилка рядка (інакше два однакові товари)
   const seen = new Map()
 
-  rows.slice(1).forEach((cells, index) => {
+  const columnOf = new Map(header.map((key, i) => [key, i]).filter(([key]) => key).reverse())
+  const body = rows.slice(1)
+  for (let index = 0; index < body.length; index++) {
+    // частина готова — показати у вікні й віддати хід інтерфейсу
+    if (index > 0 && index % CHUNK_ROWS === 0) {
+      onProgress?.({ stage: 'rows', items: items.slice(), errors: errors.slice(), done: index, total: body.length })
+      await yieldToUi()
+      if (signal?.aborted) throw abortError()
+    }
+    parseRow(body[index], index)
+  }
+
+  function parseRow(cells, index) {
     const row = index + 2 // номер рядка як в Excel
     const get = (key) => {
-      const i = header.indexOf(key)
-      return i === -1 ? undefined : cells[i]
+      const i = columnOf.get(key)
+      return i === undefined ? undefined : cells[i]
     }
     if (cells.every((c) => String(c ?? '').trim() === '')) return
     const problems = []
     const id = String(get('id') ?? '').trim() || null
     const sku = String(get('sku') ?? '').trim()
     const code = String(get('code') ?? '').trim()
-    const exact =
-      (id && inNetwork.find((p) => p.id === id)) ||
-      (sku && inNetwork.find((p) => lower(p.sku) === lower(sku))) ||
-      (code && inNetwork.find((p) => lower(p.code) === lower(code))) ||
-      null
+    const exact = (id && byId.get(id)) || (sku && bySku.get(lower(sku))) || (code && byCode.get(lower(code))) || null
     // навхрест: код постачальника в одному файлі — «Артикул», а в EBox він записаний у «Штрихкод» (чи навпаки).
     // Такий товар теж той самий — не дублюємо; його артикул і штрихкод лишаються як були
-    const crossMatch =
-      !exact &&
-      ((sku && inNetwork.find((p) => lower(p.code) === lower(sku))) ||
-        (code && inNetwork.find((p) => lower(p.sku) === lower(code))) ||
-        null)
+    const crossMatch = !exact && ((sku && byCode.get(lower(sku))) || (code && bySku.get(lower(code))) || null)
     const current = exact || crossMatch || null
     // ID не з EBox (файл з іншої програми, «1», «2»…) — не заважає: шукаємо за артикулом / кодом,
     // не знайшли — новий товар
@@ -567,7 +611,8 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
 
     // група: порожня клітинка — без групи; немає стовпця — як була
     const groupText = has('group') ? String(get('group') ?? '').trim() : undefined
-    if (groupText && !mayAddGroups && ensureGroupPath(groups, groupText).created > 0) {
+    if (groupText && !mayAddGroups && !groupCreates.has(groupText)) groupCreates.set(groupText, ensureGroupPath(groups, groupText).created > 0)
+    if (groupText && !mayAddGroups && groupCreates.get(groupText)) {
       problems.push(`групи «${groupText}» немає, а створювати групи ви не можете`)
     }
 
@@ -628,7 +673,7 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
       minStock,
       ...(photoSources.length ? { photoSources } : {}),
     })
-  })
+  }
 
   // характеристики кожного товару — у порядку стовпців, значення — як уперше трапились у файлі (S, M, L…)
   const attributesOf = new Map()

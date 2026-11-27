@@ -23,34 +23,37 @@ import { Slot } from "radix-ui"
 // shadcn/ui 1 в 1 (рішення власника 2026-11-20: «сделай 1 в 1»): варіанти й розміри — як у ui.shadcn.com/docs/components/button.
 // Назви EBox: secondary = outline (інші дії), danger = outline з червоним текстом, bare / quiet = ghost.
 // без окантовки (власник 2026-11-20): інші дії — заливка secondary
-const OUTLINE = "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground data-[state=open]:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]"
+// Geist (vercel.com/geist/button, вибір 2026-11-21): primary — gray-1000 (чорна / світла в темній), secondary — тло
+// background-100 з тонкою лінією shadow-border, tertiary — без тла; радіус 6 (великі 8), 14px medium; розміри small 32 ·
+// medium 36 (за замовчуванням) · large 40; фокус — синє кільце.
+const OUTLINE = "bg-gs-bg text-gs-1000 shadow-gs-border hover:bg-gs-100 aria-expanded:bg-gs-100 data-[state=open]:bg-gs-100"
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 aria-invalid:outline-2 aria-invalid:outline-gs-red [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/80",
+        default: "bg-gs-1000 text-gs-bg hover:bg-gs-primary-hover",
         destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
+          "bg-gs-red text-white hover:bg-gs-red-hover",
         outline: OUTLINE,
         secondary: OUTLINE,
-        danger: "bg-destructive/10 text-destructive hover:bg-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30",
+        danger: "bg-gs-bg text-gs-red-fg shadow-gs-border hover:bg-gs-100",
         ghost: OUTLINE,
-        bare: "hover:bg-muted hover:text-foreground dark:hover:bg-muted/50",
+        bare: "text-gs-1000 hover:bg-gs-a200",
         quiet: OUTLINE,
-        link: "h-auto! px-0! text-primary underline-offset-4 hover:underline",
+        link: "h-auto! px-0! text-gs-1000 underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-8 gap-1.5 px-3 has-[>svg:last-child]:pr-2.5 has-[>svg:first-child]:pl-2.5",
-        sm: "h-7 gap-1 px-2.5",
-        lg: "h-9 gap-1.5 px-3.5",
-        xl: "h-9 w-full gap-1.5 px-3.5",
-        xs: "h-6 gap-1 px-2.5 text-xs [&_svg:not([class*='size-'])]:size-3",
-        icon: "size-8",
+        default: "h-9 px-4 has-[>svg:first-child]:pl-3 has-[>svg:last-child]:pr-3",
+        sm: "h-9 px-3 has-[>svg:first-child]:pl-2.5 has-[>svg:last-child]:pr-2.5",
+        lg: "h-9 px-4 has-[>svg:first-child]:pl-3 has-[>svg:last-child]:pr-3",
+        xl: "h-9 w-full px-4",
+        xs: "h-9 px-3",
+        icon: "size-9",
         "icon-lg": "size-9",
-        "icon-sm": "size-7",
-        "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3",
+        "icon-sm": "size-9",
+        "icon-xs": "size-9",
       },
     },
     defaultVariants: {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AlertCircle, ChevronDown, CopyCheck, Download, FileDown, FileSpreadsheet, Image as ImageIcon, Loader2, Replace, SkipForward, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -24,6 +24,7 @@ import { FullscreenView } from '@/components/fullscreen-view'
 import { ProductPhotosDialog } from '@/components/products/product-photos-dialog'
 import { Segmented } from '@/components/segmented'
 import { TABLE_FRAME } from '@/components/table-frame'
+import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { UNITS } from '@/lib/products'
 import { cn } from '@/lib/utils'
@@ -115,18 +116,32 @@ export function useProductsExcel({ network, store, products, showPurchase }) {
     event.target.value = '' // той самий файл можна вибрати ще раз
     if (!files.length) return
     const names = files.length === 1 ? files[0].name : `${files[0].name} і ще ${files.length - 1}`
-    setBusy(true)
+    // вікно — одразу (рішення власника 2026-11-27): рядки файлу з’являються в ньому частинами, поки файл читається;
+    // закрили вікно до кінця — читання зупиняється
+    reading.current?.abort()
+    const controller = new AbortController()
+    reading.current = controller
+    const id = ++fileCounter.current
     setError('')
+    setPreview({ id, loading: true, stage: 'read', items: [], errors: [], total: 0, done: 0, fileName: names })
     try {
-      const parsed = await parseProductsFiles(files, { network, products, showPurchase })
-      setPreview({ ...parsed, fileName: names })
+      const parsed = await parseProductsFiles(
+        files,
+        { network, products, showPurchase },
+        {
+          signal: controller.signal,
+          onProgress: (part) => setPreview((prev) => (prev?.id === id ? { ...prev, ...part } : prev)),
+        }
+      )
+      setPreview((prev) => (prev?.id === id ? { ...parsed, id, loading: false, fileName: names } : prev))
     } catch (err) {
-      setPreview({ items: [], errors: [], total: 0, fileName: names })
+      if (err?.name === 'AbortError') return
+      setPreview((prev) => (prev?.id === id ? { id, loading: false, items: [], errors: [], total: 0, fileName: names } : prev))
       setError(err?.message || 'Не вдалося прочитати файл. Збережіть його як .xlsx і спробуйте ще раз.')
-    } finally {
-      setBusy(false)
     }
   }
+  const reading = useRef(null)
+  const fileCounter = useRef(0)
 
   const elements = (
     <>
@@ -152,7 +167,11 @@ export function useProductsExcel({ network, store, products, showPurchase }) {
         store={store}
         preview={preview}
         readError={error}
-        onOpenChange={(open) => !open && setPreview(null)}
+        onOpenChange={(open) => {
+          if (open) return
+          reading.current?.abort()
+          setPreview(null)
+        }}
       />
     </>
   )
@@ -291,16 +310,19 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   const [error, setError] = useState('')
   // рядок → 'replace' | 'skip' для товарів, що вже є; немає запису — значення за замовчуванням
   const [choices, setChoices] = useState({})
-  const [shownPreview, setShownPreview] = useState(preview)
+  const [allChoice, setAllChoice] = useState(null)
+  const [shownId, setShownId] = useState(preview?.id)
   // { name, sources } — фото рядка на весь екран
   const [viewing, setViewing] = useState(null)
-  if (preview !== shownPreview) {
-    // новий файл — вибір з нуля
-    setShownPreview(preview)
+  if (preview?.id !== shownId) {
+    // новий файл — вибір з нуля (нові частини того самого файлу вибір не скидають)
+    setShownId(preview?.id)
     setChoices({})
+    setAllChoice(null)
     setError('')
     setViewing(null)
   }
+  const loading = Boolean(preview?.loading)
   const open = Boolean(preview)
   // вікно закрили — звільняємо прочитані фото
   useEffect(() => {
@@ -312,7 +334,8 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   const photosOnly = Boolean(preview?.photosOnly)
   // лише фото до наявних товарів — сам вибір «додати фото», тож за замовчуванням «Замінити»
   const fallback = photosOnly ? 'replace' : 'skip'
-  const choiceOf = (item) => (item.action === 'add' ? 'add' : (choices[item.row] ?? fallback))
+  // «Пропустити всі / Замінити всі» діє й на рядки, що ще дочитуються
+  const choiceOf = (item) => (item.action === 'add' ? 'add' : (choices[item.row] ?? allChoice ?? fallback))
   const existing = allItems.filter((i) => i.action !== 'add')
   const replaced = existing.filter((i) => choiceOf(i) === 'replace')
   const adds = allItems.length - existing.length
@@ -323,11 +346,18 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   const usedCurrencies = new Set(items.flatMap((i) => [i.card.purchaseCurrency, i.card.saleCurrency]))
   const newCurrencies = (preview?.newCurrencies ?? []).filter((code) => usedCurrencies.has(code))
   const bulk = replaced.length === existing.length ? 'replace' : replaced.length === 0 ? 'skip' : ''
-  const setAll = (value) => setChoices(Object.fromEntries(existing.map((i) => [i.row, value])))
+  const setAll = (value) => {
+    setAllChoice(value)
+    setChoices({})
+  }
 
-  const rows = [...allItems.map((item) => ({ item })), ...errors.map((err) => ({ err }))].sort(
-    (a, b) => (a.item ?? a.err).row - (b.item ?? b.err).row
+  const rows = useMemo(
+    () => [...allItems.map((item) => ({ item })), ...errors.map((err) => ({ err }))].sort((a, b) => (a.item ?? a.err).row - (b.item ?? b.err).row),
+    [allItems, errors]
   )
+  // таблиця — віртуальна прокрутка, як на «Товарах»: на сторінці лише видимі рядки (тисячі рядків файлу не гальмують)
+  const frame = useRef(null)
+  const virtual = useVirtualRows({ count: rows.length, scrollRef: frame, keyOf: (i) => (rows[i].item ? `i${rows[i].item.row}` : `e${rows[i].err.row}`), estimate: 72 })
   // стовпці, яких у файлі немає (порожні в усіх рядках), не показуємо
   const any = (pick) => allItems.some((i) => pick(i) !== undefined && pick(i) !== null && String(pick(i)).trim() !== '')
   const cols = {
@@ -337,6 +367,12 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
     minStock: any((i) => i.minStock),
     photos: allItems.some((i) => i.photoSources?.length),
   }
+  const colCount = 6 + [cols.photos, cols.group, cols.purchase, cols.quantity, cols.minStock].filter(Boolean).length
+  // поки файл читається: «Відкриваємо файл…» → «Читаємо рядки: 1 200 з 6 535…»
+  const readingText =
+    preview?.stage === 'rows' && preview.total
+      ? `Читаємо рядки: ${(preview.done ?? 0).toLocaleString('uk')} з ${preview.total.toLocaleString('uk')}…`
+      : 'Відкриваємо файл…'
 
   const apply = async () => {
     setBusy(true)
@@ -451,9 +487,17 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
       caption={preview?.fileName}
       bodyClassName="overflow-hidden"
       footer={
-        <Button type="button" className="max-sm:flex-1" disabled={busy || items.length === 0 || Boolean(readError)} onClick={apply}>
-          {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
-          {busy ? <ProgressText store={progress} fallback="Завантажуємо…" /> : items.length ? `Завантажити ${plural(items.length, PRODUCT_FORMS)}` : 'Нічого завантажувати'}
+        <Button type="button" className="max-sm:flex-1" disabled={busy || loading || items.length === 0 || Boolean(readError)} onClick={apply}>
+          {busy || loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
+          {busy ? (
+            <ProgressText store={progress} fallback="Завантажуємо…" />
+          ) : loading ? (
+            readingText
+          ) : items.length ? (
+            `Завантажити ${plural(items.length, PRODUCT_FORMS)}`
+          ) : (
+            'Нічого завантажувати'
+          )}
         </Button>
       }
     >
@@ -514,8 +558,8 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
             </p>
           )}
 
-          <div className={cn(TABLE_FRAME, 'min-h-0 flex-1')}>
-            <Table aria-label="Усі рядки файлу">
+          <div ref={frame} className={cn(TABLE_FRAME, 'min-h-0 flex-1')}>
+            <Table aria-label="Усі рядки файлу" aria-rowcount={rows.length + 1}>
               <TableHeader>
                 <TableRow>
                   <TableHead>Рядок</TableHead>
@@ -533,10 +577,13 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map(({ item, err }) => {
+                <VirtualSpacer height={virtual.top} colSpan={colCount} />
+                {virtual.rows.map(({ index, key }) => {
+                  const { item, err } = rows[index]
+                  const measure = { ref: virtual.virtualizer.measureElement, 'data-index': index }
                   if (err) {
                     return (
-                      <TableRow key={`e${err.row}`} className="text-muted-foreground">
+                      <TableRow key={key} {...measure} className="text-muted-foreground">
                         <TableCell className="tabular-nums">{err.row}</TableCell>
                         <TableCell className="font-medium text-destructive">Пропустимо</TableCell>
                         {cols.photos && <TableCell>—</TableCell>}
@@ -560,7 +607,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
                   const choice = choiceOf(item)
                   const skip = choice === 'skip'
                   return (
-                    <TableRow key={item.row} className={cn(skip && 'text-muted-foreground')}>
+                    <TableRow key={key} {...measure} className={cn(skip && 'text-muted-foreground')}>
                       <TableCell className="tabular-nums">{item.row}</TableCell>
                       <TableCell>
                         {item.action === 'add' ? (
@@ -609,6 +656,17 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
                     </TableRow>
                   )
                 })}
+                <VirtualSpacer height={virtual.bottom} colSpan={colCount} />
+                {loading && (
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell colSpan={colCount} className="py-4 text-center text-sm text-muted-foreground">
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                        {readingText}
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                )}
               </TableBody>
             </Table>
           </div>

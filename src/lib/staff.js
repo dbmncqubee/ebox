@@ -15,7 +15,7 @@ import { syncNow } from '@/lib/sync'
  * унизу — плашка «Неробочий час — лише перегляд» (components/out-of-hours.jsx). Пристрій не блокується.
  */
 
-const SITE = 'https://ebox-web-production.up.railway.app'
+const SITE = 'https://ebox.org.ua'
 
 export const isStaff = (user) => user?.kind === 'staff'
 

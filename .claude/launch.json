@@ -63,6 +63,14 @@
         "--strictPort"
       ],
       "port": 4173
+    },
+    {
+      "name": "forsazhshop",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "shops/forsazhshop/dev/run-local.mjs"
+      ],
+      "port": 8788
     }
   ]
 }

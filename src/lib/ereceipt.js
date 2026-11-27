@@ -7,7 +7,7 @@
  */
 import { API_BASE, apiFetch } from '@/lib/api'
 
-const SITE = 'https://ebox-web-production.up.railway.app'
+const SITE = 'https://ebox.org.ua'
 
 /** Новий секретний id чека: 16 випадкових байтів → 22 символи base64url. */
 export function newPublicId() {

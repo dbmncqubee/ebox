@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Інтернет-магазин</title>
+    <meta name="description" content="Інтернет-магазин: ціни й наявність у магазинах — наживо." />
+    <meta name="theme-color" content="#fafafa" />
+    <link rel="icon" href="/favicon.svg?v=f2" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png?v=f2" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=f2" />
+    <link rel="manifest" href="/site.webmanifest?v=f2" />
+    <link rel="preload" href="/fonts/geist-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      // тема — до показу сторінки, щоб не блимало (як у EBox)
+      try {
+        var t = localStorage.getItem('forsazhshop.theme')
+        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        document.documentElement.dataset.theme = t
+      } catch (e) {}
+    </script>
+    <link rel="stylesheet" href="/app.css?v=__V__" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="top-in">
+        <button class="btn icon only-phone" id="groupsBtn" type="button" aria-label="Групи товарів">
+          <svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+        </button>
+        <a href="/" class="logo" data-link><span class="logo-mark">F</span><span id="shopName">Форсаж</span></a>
+        <label class="field search">
+          <svg class="i faint" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input id="q" type="search" placeholder="Пошук: назва, артикул, характеристика" autocomplete="off" enterkeyhint="search" />
+          <button class="bare" id="qClear" type="button" aria-label="Очистити" hidden>
+            <svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+        </label>
+        <nav class="top-actions">
+          <button class="btn icon" id="themeBtn" type="button" aria-label="Тема"></button>
+          <a href="/favorites" class="btn icon" data-link aria-label="Улюблені" title="Улюблені">
+            <svg class="i" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z" /></svg>
+            <span class="badge" id="favCount"></span>
+          </a>
+          <a href="/account" class="btn icon" data-link id="accountBtn" aria-label="Вхід" title="Вхід">
+            <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+          </a>
+          <a href="/cart" class="btn primary cart-btn" data-link aria-label="Кошик">
+            <svg class="i" viewBox="0 0 24 24"><path d="M6 7h12l-1 13H7L6 7Z" /><path d="M9 7a3 3 0 0 1 6 0" /></svg>
+            <span class="label-text">Кошик</span>
+            <span class="badge" id="cartCount"></span>
+          </a>
+        </nav>
+      </div>
+    </header>
+    <div id="statusNote"></div>
+    <main id="view" tabindex="-1"></main>
+    <footer><div class="foot-in" id="foot"></div></footer>
+    <div class="drawer" id="drawer"></div>
+    <div id="toastHost"></div>
+    <script type="module" src="/app.js?v=__V__"></script>
+  </body>
+</html>

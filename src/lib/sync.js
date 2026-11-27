@@ -44,7 +44,6 @@ const COLLECTIONS = [
   // scope — окрема область на сервері (правило мережі): забрали правило — записи з пристрою геть
   { name: 'supplierMoney', key: 'ebox.mock.supplierMoney', shape: 'list', scope: 'sup' },
   { name: 'expenses', key: 'ebox.mock.expenses', shape: 'list', scope: 'fin' },
-  { name: 'orders', key: 'ebox.mock.orders', shape: 'list' },
 ]
 const BY_KEY = new Map(COLLECTIONS.map((c) => [c.key, c]))
 const BY_NAME = new Map(COLLECTIONS.map((c) => [c.name, c]))

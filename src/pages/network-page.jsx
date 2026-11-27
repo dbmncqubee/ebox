@@ -1,20 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
-import { Package, Settings2, Store, Truck, Users, Wallet, Warehouse } from 'lucide-react'
+import { Package, Store, Truck, Users, Wallet, Warehouse } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
-import { AddTile, EditTileButton, FolderSection, FolderTile } from '@/components/folder-tile'
+import { AddTile, FolderSection, FolderTile } from '@/components/folder-tile'
 import { NotFound } from '@/components/not-found'
 import { Page, PageHeader } from '@/components/page'
 import {
   CreateStoreDialog,
   CreateWarehouseDialog,
 } from '@/components/networks/location-dialogs'
-import { canOpenNetworkSettings, usePlaceSettings, usePointSettings } from '@/lib/place-settings-context'
 import { useNetwork } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { countAt } from '@/lib/notifications'
-import { can, canCreateIn, canEditLocationIn, soloOf } from '@/lib/networks'
+import { can, canCreateIn, soloOf } from '@/lib/networks'
 import { storeCashState } from '@/lib/prro'
 import { customersPath, financePath, locationPath, networkProductsPath, storePath, suppliersPath, warehousePath } from '@/lib/routes'
 import { canSeeCustomers } from '@/lib/customers'
@@ -24,7 +22,7 @@ import { canSuppliers } from '@/lib/suppliers'
 /**
  * Страница торговой сети: магазины и склады в виде папок.
  * Плитка «Додати…» — если можно создавать (владелец или право участника),
- * карандаш «Редагувати» — у папок, которые можно настраивать (владелец или доступ edit).
+ * Налаштування мережі й точок — лише шестернею в лівій панелі (рішення власника 2026-11-21).
  * Участник видит только магазины и склады, к которым ему дали доступ.
  */
 export function NetworkPage() {
@@ -33,9 +31,6 @@ export function NetworkPage() {
   const notes = useNotifications()
   // Окно создания: 'stores' | 'warehouses' | null
   const [creating, setCreating] = useState(null)
-  // налаштування мережі й точок — одне вікно на всю програму (PlaceSettingsProvider)
-  const openPlace = usePlaceSettings()
-  const openPoint = usePointSettings()
 
   useEffect(() => {
     if (network) document.title = `${network.name} — EBox`
@@ -51,7 +46,6 @@ export function NetworkPage() {
   const isOwner = network.access.isOwner
   const canCreateStores = canCreateIn(network, 'stores')
   const canCreateWarehouses = canCreateIn(network, 'warehouses')
-  const canEdit = (kind, id) => canEditLocationIn(network, kind, id)
 
   const closeCreate = (open) => !open && setCreating(null)
 
@@ -63,15 +57,6 @@ export function NetworkPage() {
 
       {/* Розділ → розділ 32px (gap-2) */}
       <div className="flex flex-col gap-8">
-        {/* як «Налаштування магазину» на сторінці точки: спільне для всіх точок мережі */}
-        {canOpenNetworkSettings(network) && (
-          <div className="flex justify-end">
-            <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => openPlace(network.id)}>
-              <Settings2 aria-hidden="true" />
-              Налаштування мережі
-            </Button>
-          </div>
-        )}
         {/* спільне для всієї мережі: «Товари» (товар один на мережу, рішення власника 2026-11-20) і база покупців */}
         {(canNetworkProducts || canSeeCustomers(network) || canSuppliers(network) || canFinance(network)) && (
           <FolderSection title="Мережа">
@@ -100,14 +85,6 @@ export function NetworkPage() {
               description={store.address}
               warning={storeCashState(network, store.id) === 'none' ? 'Немає каси' : null}
               count={countAt(notes, store.id)}
-              action={
-                canEdit('stores', store.id) && (
-                  <EditTileButton
-                    label={`Редагувати магазин «${store.name}»`}
-                    onClick={() => openPoint(network.id, 'stores', store.id)}
-                  />
-                )
-              }
             />
           ))}
         </FolderSection>
@@ -130,14 +107,6 @@ export function NetworkPage() {
               title={warehouse.name}
               description={warehouse.address}
               count={countAt(notes, warehouse.id)}
-              action={
-                canEdit('warehouses', warehouse.id) && (
-                  <EditTileButton
-                    label={`Редагувати склад «${warehouse.name}»`}
-                    onClick={() => openPoint(network.id, 'warehouses', warehouse.id)}
-                  />
-                )
-              }
             />
           ))}
         </FolderSection>

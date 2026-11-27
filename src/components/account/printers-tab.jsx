@@ -75,7 +75,7 @@ export function PrintersTab() {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <p className="text-sm text-muted-foreground">Принтери цього комп’ютера — однакові для всіх профілів на ньому й не переносяться на інші пристрої.</p>
       <PrinterSection
         title="Етикетки"
@@ -137,12 +137,12 @@ function PrinterSection({ title, printers, printer, onPrinter, onTest }) {
   // збережений принтер, якого зараз немає в системі, усе одно показуємо
   const missing = printer && !printers.some((p) => p.name === printer)
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-2">
+    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3">
       <h3 id={`${id}-title`} className="text-sm font-medium">
         {title}
       </h3>
       <ListBox>
-        <div className="flex flex-wrap items-center gap-2 px-5 py-3">
+        <div className="flex flex-wrap items-center gap-3 px-3 py-3">
           <RowIcon icon={Printer} />
           <Label htmlFor={`${id}-printer`} className="min-w-0 flex-1 text-sm font-medium">
             Принтер
@@ -162,7 +162,7 @@ function PrinterSection({ title, printers, printer, onPrinter, onTest }) {
             </SelectContent>
           </Select>
         </div>
-        <div className="flex flex-wrap items-center gap-2 px-5 py-3">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-3">
           <RowIcon icon={FlaskConical} />
           <span className="min-w-0 flex-1 text-sm font-medium">Пробний друк</span>
           <Button type="button" variant="secondary" className="max-sm:w-full" onClick={onTest}>

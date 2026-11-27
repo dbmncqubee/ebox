@@ -26,7 +26,7 @@ const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'medium', timeStyl
  */
 export function SecurityTab({ user }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <ChangePasswordSection user={user} />
       <PinSection user={user} />
       <DevicesSection />
@@ -37,7 +37,7 @@ export function SecurityTab({ user }) {
 /** Розділ: назва (14px) → панель, через 8px — як «Запуск», «Оновлення» в інших вкладках. */
 function Section({ id, title, children }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
+    <section aria-labelledby={id} className="flex flex-col gap-3">
       <h3 id={id} className="text-sm font-medium">
         {title}
       </h3>
@@ -92,7 +92,7 @@ function ChangePasswordSection({ user }) {
   return (
     <Section id={`${formId}-title`} title="Пароль">
       <Block as="div">
-      <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-2">
+      <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-3">
         {errors.root?.server && (
           <Alert variant="destructive">
             <AlertCircle aria-hidden="true" />
@@ -114,7 +114,7 @@ function ChangePasswordSection({ user }) {
           )}
         </FormField>
 
-        <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
+        <div className="grid gap-3 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
           <FormField id={`${formId}-new`} label="Новий пароль" description="Щонайменше 8 символів, літери та цифри" error={errors.newPassword?.message}>
             {(fieldProps) => (
               <PasswordInput
@@ -174,7 +174,7 @@ function PinSection({ user }) {
   return (
     <Section id={`pin-${user.id}-title`} title="ПІН-код">
       <ListBox>
-        <div className="flex flex-wrap items-center gap-2 px-5 py-3">
+        <div className="flex flex-wrap items-center gap-3 px-3 py-3">
           <IconBox icon={KeyRound} tone={has ? 'primary' : 'default'} />
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="text-sm font-medium">{has ? 'ПІН-код задано' : 'ПІН-код не задано'}</span>
@@ -182,7 +182,7 @@ function PinSection({ user }) {
               {PIN_LENGTH} цифри — вхід на цьому пристрої замість пароля («Хто працює?», зміна каси)
             </span>
           </span>
-          <div className="flex shrink-0 gap-2 max-sm:basis-full max-sm:[&>button]:flex-1">
+          <div className="flex shrink-0 gap-3 max-sm:basis-full max-sm:[&>button]:flex-1">
             <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => { setEditing(true); setDone('') }}>
               {has ? 'Змінити' : 'Задати'}
             </Button>
@@ -270,7 +270,7 @@ function DevicesSection() {
 function DeviceRow({ session, onSignOut }) {
   const Icon = session.deviceType === 'mobile' ? Smartphone : Monitor
   return (
-    <li className="flex items-center gap-2 px-5 py-3">
+    <li className="flex items-center gap-3 px-3 py-3">
       <IconBox icon={Icon} tone={session.isCurrent ? 'primary' : 'default'} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="truncate text-sm font-medium">{session.deviceName}</span>

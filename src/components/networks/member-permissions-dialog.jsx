@@ -35,7 +35,7 @@ import {
   updateMemberPermissions,
 } from '@/lib/networks'
 import { cashierChoices, cashierFor, openRegistrarsOf } from '@/lib/prro'
-import { grantedRules, matchingPreset, NETWORK_SECTIONS, presetRules, presetsFor, RULE_SHORT, ruleKeysFor, sectionRules, sectionsFor } from '@/lib/rules'
+import { grantedRules, matchingPreset, NETWORK_SECTIONS, onlyHaveHere, presetRules, presetsFor, RULE_SHORT, ruleKeysFor, sectionRules, sectionsFor, STOCK_EXACT_RULES, STOCK_HERE_RULES } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
 import { daysOf, hoursSummary, presetDays } from '@/lib/work-hours'
 import { cn } from '@/lib/utils'
@@ -57,6 +57,12 @@ const SIGHTS = [
   { value: 'no', label: 'Не бачить' },
   { value: 'have', label: 'Є чи немає' },
   { value: 'qty', label: 'Кількість' },
+]
+
+/** Залишок самої точки (stockMode): кількість чи лише «є / немає» (рішення власника 2026-11-26). */
+const HERE_SIGHTS = [
+  { value: 'qty', label: 'Кількість' },
+  { value: 'have', label: 'Є чи немає' },
 ]
 
 const KIND_LABEL = { stores: 'магазинів', warehouses: 'складів' }
@@ -84,7 +90,7 @@ function sameRules(a, b) {
       outside: r.outside ?? null,
       network: Object.keys(r.network).sort(),
       locations: Object.entries(r.locations)
-        .map(([id, rules]) => [id, rules.until ?? null, Object.keys(withoutCashier(rules)).sort(), rules.cashierId ?? null, rules.discountLimit ?? null, rules.stockOthersMode ?? null, [...(rules.stockOthersIds ?? [])].sort()])
+        .map(([id, rules]) => [id, rules.until ?? null, Object.keys(withoutCashier(rules)).sort(), rules.cashierId ?? null, rules.discountLimit ?? null, rules.stockOthersMode ?? null, rules.stockMode ?? null, [...(rules.stockOthersIds ?? [])].sort()])
         .sort(([x], [y]) => x.localeCompare(y)),
     })
   return canon(a) === canon(b)
@@ -342,6 +348,17 @@ function MemberEditor({ network, member, defaultTab, staffMember, onClose }) {
                   }}
                 />
 
+                {/* «Залишок у цьому магазині»: кількість чи лише «є / немає» — для всіх, хто тут бачить залишок */}
+                {rules && STOCK_HERE_RULES.some((key) => rules[key]) && (
+                  <StockHereChoice
+                    rules={rules}
+                    kind={current.kind}
+                    // довірений сам бачить лише «є / немає» — кількості не дасть (якщо її вже дав власник — лишається)
+                    qtyLocked={Boolean(mine) && onlyHaveHere(mine.locations[current.item.id]) && rules.stockMode === 'have'}
+                    onChange={setHere}
+                  />
+                )}
+
                 {(copySources.length > 0 || rules) && (
                   <div className="flex flex-wrap items-center gap-3">
                     {copySources.length > 0 && (
@@ -447,7 +464,7 @@ const HOURS_KINDS = [
 function MemberHoursPanel({ network, name, hours, onChange }) {
   const common = daysOf(network.staffHours)
   return (
-    <section className="flex flex-col gap-2" aria-label={`Робочий час: ${name}`}>
+    <section className="flex flex-col gap-3" aria-label={`Робочий час: ${name}`}>
       <Segmented
         label={`Графік: ${name}`}
         options={HOURS_KINDS}
@@ -479,7 +496,7 @@ function MemberHoursPanel({ network, name, hours, onChange }) {
 function Presets({ kind, current, onPick }) {
   const presets = presetsFor(kind)
   return (
-    <div role="group" aria-label="Швидкий набір правил" className={cn('grid grid-cols-2 gap-2', presets.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
+    <div role="group" aria-label="Швидкий набір правил" className={cn('grid grid-cols-2 gap-3', presets.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
       {presets.map((p) => {
         const active = current?.key === p.key
         return (
@@ -509,11 +526,11 @@ function LimitField({ id, value, onChange }) {
   const n = Number(text.trim().replace(',', '.'))
   const bad = text.trim() !== '' && !(Number.isFinite(n) && n > 0 && n < 100)
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
       <Label htmlFor={id} className={cn('font-normal text-muted-foreground', bad && 'text-destructive')}>
         Не більше
       </Label>
-      <div className="flex flex-col gap-2 sm:w-40">
+      <div className="flex flex-col gap-3 sm:w-40">
         <AddonField>
           <AddonInput
             id={id}
@@ -545,7 +562,7 @@ function LimitField({ id, value, onChange }) {
 function PlacesPicker({ id, others, value, onChange }) {
   const picked = Array.isArray(value) ? new Set(value) : null
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <Segmented
         label="У яких точках"
         options={[
@@ -556,13 +573,13 @@ function PlacesPicker({ id, others, value, onChange }) {
         onChange={(mode) => onChange(mode === 'all' ? null : [])}
       />
       {picked && (
-        <ul className="flex flex-col gap-1" aria-label="Точки, де видно залишки">
+        <ul className="flex flex-col gap-3" aria-label="Точки, де видно залишки">
           {others.map((o) => {
             const Icon = o.kind === 'stores' ? Store : Warehouse
             const boxId = `${id}-${o.item.id}`
             return (
               <li key={o.item.id}>
-                <label htmlFor={boxId} className="flex min-h-8 cursor-pointer items-center gap-2 rounded-xl px-2 text-sm hover:bg-accent">
+                <label htmlFor={boxId} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-gs-a100">
                   <span className="relative flex size-4 shrink-0 items-center justify-center">
                     <input
                       id={boxId}
@@ -574,7 +591,7 @@ function PlacesPicker({ id, others, value, onChange }) {
                         else next.delete(o.item.id)
                         onChange([...next])
                       }}
-                      className="peer size-4 cursor-pointer appearance-none rounded-[6px] bg-input outline-none transition-shadow dark:bg-input/30 checked:bg-primary focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                      className="peer size-4 cursor-pointer appearance-none rounded-[6px] bg-input outline-none transition-shadow dark:bg-input/30 checked:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
                     />
                     <Check className="pointer-events-none absolute hidden size-3 stroke-[3] text-primary-foreground peer-checked:block" aria-hidden="true" />
                   </span>
@@ -587,6 +604,36 @@ function PlacesPicker({ id, others, value, onChange }) {
           {picked.size === 0 && <li className="px-2 text-xs text-muted-foreground">Нічого не вибрано — інших точок не видно</li>}
         </ul>
       )}
+    </div>
+  )
+}
+
+/**
+ * «Залишок у цьому магазині / складі»: кількість чи лише «є / немає» (lib/rules stockMode). З правилами обліку (прихід, списання,
+ * інвентаризація, переміщення) — завжди кількість: без неї їх не зробити.
+ */
+function StockHereChoice({ rules, kind, qtyLocked, onChange }) {
+  const exact = STOCK_EXACT_RULES.some((key) => rules[key])
+  const value = !exact && rules.stockMode === 'have' ? 'have' : 'qty'
+  const note = exact
+    ? 'Працює з обліком (прихід, списання, інвентаризація чи переміщення) — тому бачить точну кількість.'
+    : value === 'have'
+      ? 'Бачить лише, чи є товар — у касі, «Товарах» і на будь-якому пристрої. Скільки саме, програма йому не передає.'
+      : 'Бачить, скільки товару є.'
+  return (
+    <div className="surface flex flex-col gap-2 rounded-xl p-3">
+      <Segmented
+        showLabel
+        label={kind === 'stores' ? 'Залишок у цьому магазині' : 'Залишок на цьому складі'}
+        options={HERE_SIGHTS}
+        value={value}
+        disabled={exact || qtyLocked}
+        onChange={(sight) => {
+          const { stockMode: _mode, ...rest } = rules
+          onChange(sight === 'have' ? { ...rest, stockMode: 'have' } : rest)
+        }}
+      />
+      <p className="text-xs text-muted-foreground">{note}</p>
     </div>
   )
 }

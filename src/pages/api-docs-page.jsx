@@ -136,8 +136,8 @@ export function ApiDocsPage() {
     ]
   },
   "specs": [
-    { "name": "Об’єм", "value": "110 см³" },
-    { "name": "Діаметр поршня", "value": "52,4 мм" }
+    { "group": "Розміри", "name": "Діаметр поршня", "value": "52,4 мм" },
+    { "group": "Сумісність", "name": "Об’єм двигуна", "value": "110 cc" }
   ],
   "photos": ["${base.replace('/api/v1', '')}/api/photos/9b1e…"]
 }`
@@ -150,7 +150,7 @@ export function ApiDocsPage() {
   "group": { "id": "g7", "name": "Шоломи", "path": "Екіпірування / Шоломи" },
   "price": { "from": 1800, "to": 2100, "currency": "UAH" },
   "stock": { "status": "low_stock", "places": [ … ] },
-  "specs": [ { "name": "Бренд", "value": "Virtue" } ],
+  "specs": [ { "group": null, "name": "Бренд", "value": "Virtue" } ],
   "photos": [ "…" ],
   "options": [
     { "name": "Колір", "values": ["Чорний", "Синій"] },
@@ -409,7 +409,7 @@ data: {"products":[{"id":"6f1c…","type":"simple",…}],"removed":[],"cursor":"
                 ['group', 'object | null', '{ id, name, path } — група товару.'],
                 ['price', 'object | null', 'simple: { amount, currency: "UAH", original? }; variants: { from, to, currency }. null — ціни немає.'],
                 ['stock', 'object', 'Залишок — див. «Залишки».'],
-                ['specs', 'array', 'Характеристики: [{ name: "Бренд", value: "Bosch" }] — у порядку, як у програмі.'],
+                ['specs', 'array', 'Характеристики: [{ group, name, value }] — group: розділ («Розміри») або null. За абеткою: спершу без розділу, далі розділи, у них назви.'],
                 ['photos', 'string[]', 'Адреси фото, перше — головне.'],
                 ['options', 'array', 'variants: характеристики варіантів [{ name: "Розмір", values: ["S","M","L"] }] у заданому порядку.'],
                 ['variants', 'array', 'variants: [{ id, name, sku, barcode, options: [{ name, value }], price, stock, photos }].'],

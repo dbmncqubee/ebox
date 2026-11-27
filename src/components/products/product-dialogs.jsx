@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertCircle, Loader2, WandSparkles } from 'lucide-react'
@@ -47,7 +47,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { newId } from '@/lib/utils'
 import { EMPTY_PRODUCT, formToRule, makeProductSchema, productToForm } from '@/lib/product-schema'
 import { groupsOf, groupTree, inheritedText } from '@/lib/discounts'
-import { can, soloOf } from '@/lib/networks'
+import { can, ownStockSight, soloOf } from '@/lib/networks'
 import { isVatPayerNetwork } from '@/lib/prro'
 import { VAT_ORDER, VAT_RATES } from '@/lib/vat'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -84,7 +84,7 @@ const PAIR = 'grid gap-3 sm:grid-cols-2 sm:gap-y-2 sm:[&>*]:row-span-2 sm:[&>*]:
  * залишок → фото.
  * Між полями — 16px усюди; підпис → поле — 8px; з sm пари полів — у ряд (PAIR).
  */
-function ProductFields({ formId, form, network, currencies, quantityLocked = false, quantityLabel = 'Кількість у магазині', showPurchase = true, vatPayer = false, withVariants = false }) {
+function ProductFields({ formId, form, network, currencies, quantityLocked = false, quantityPlaceholder = '0', quantityLabel = 'Кількість у магазині', showPurchase = true, vatPayer = false, withVariants = false }) {
   const rates = useRates()
   const {
     register,
@@ -142,7 +142,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         withVariants ? { description: 'Без кольору й розміру — їх додадуть варіанти: «Шолом Virtue MD-905 (Синій M)»' } : {}
       )}
 
-      {/* товар з характеристиками: артикул, штрихкод і кількість — у кожного варіанту (вкладка «Варіанти») */}
+      {/* товар з характеристиками: артикул, штрихкод і кількість — у кожного варіанту (таблиця нижче) */}
       <div className={PAIR} hidden={withVariants}>
         {/* Артикул — свій код товару в магазині (літери й цифри: «MD905-BL-M»); Штрихкод — цифри з упаковки (EAN-13),
             його читає сканер і друкує етикетка; немає — «Згенерувати» (рішення власника 2026-11-22: назви як прийнято) */}
@@ -255,7 +255,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
               {...register('quantity')}
               inputMode="decimal"
               autoComplete="off"
-              placeholder="0"
+              placeholder={quantityPlaceholder}
               disabled={quantityLocked}
             />
             <EmbeddedSelect
@@ -268,7 +268,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         )}
       </FormField>
       )}
-      <FormField id={`${formId}-min`} label="Мінімальний залишок" optional description={withVariants ? 'Для варіантів, де не вписано свого (вкладка «Варіанти»)' : undefined} error={errors.minStock?.message}>
+      <FormField id={`${formId}-min`} label="Мінімальний залишок" optional description={withVariants ? 'Для варіантів, де не вписано свого (таблиця нижче)' : undefined} error={errors.minStock?.message}>
         {(fieldProps) => (
           <AddonField>
             <AddonInput {...fieldProps} {...register('minStock')} inputMode="decimal" autoComplete="off" placeholder="0" />
@@ -284,7 +284,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         optional
         description={
           withVariants
-            ? `Для варіантів без своїх фото (свої — у вкладці «Варіанти»). До ${MAX_PRODUCT_PHOTOS} фото, до 10 МБ`
+            ? `Для варіантів без своїх фото (свої — у таблиці нижче). До ${MAX_PRODUCT_PHOTOS} фото, до 10 МБ`
             : `До ${MAX_PRODUCT_PHOTOS} фото: JPG, PNG, WebP або GIF, до 10 МБ`
         }
         error={errors.photos?.message}
@@ -517,16 +517,26 @@ export function ProductDialog({
   onSaved,
   toDocument = false,
   showPurchase = true,
+  kind = 'simple',
 }) {
   // Що відкрито — фіксуємо в момент відкриття: поки вікно закривається (зокрема після
   // видалення), заголовок і поля не змінюються
   const [shown, setShown] = useState(product ?? null)
+  // вид товару (рішення власника 2026-11-27): звичайний — без вкладки «Варіанти»; з варіантами — своє вікно.
+  // Наявний товар — за ним самим (є variant — з варіантами), новий — що вибрали в меню «Додати товар»
+  const [variantKind, setVariantKind] = useState(product ? Boolean(product.variant) : kind === 'variants')
   const [wasOpen, setWasOpen] = useState(open)
   const currencies = network.currencies ?? []
-  // вкладка «Варіанти» — свій стан (не у формі): характеристики й рядки варіантів (components/products/product-variants.jsx)
+  // таблиця варіантів — свій стан (не у формі): характеристики й рядки варіантів (components/products/product-variants.jsx)
   const [variants, setVariantsState] = useState(emptyVariants)
   const [variantsDirty, setVariantsDirty] = useState(false)
   const [tab, setTab] = useState('main')
+  // таблиця варіантів — на «Основне» під полями (рішення власника 2026-11-27): показати її з помилкою
+  const variantsRef = useRef(null)
+  const showVariants = () => {
+    setTab('main')
+    requestAnimationFrame(() => variantsRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+  }
   const setVariants = (next) => {
     setVariantsState(next)
     setVariantsDirty(true)
@@ -535,6 +545,7 @@ export function ProductDialog({
     setWasOpen(open)
     if (open) {
       setShown(product ?? null)
+      setVariantKind(product ? Boolean(product.variant) : kind === 'variants')
       setVariantsState(product?.variant ? variantsOf(product, getProductsSnapshot(), store.id, currencies) : emptyVariants())
       setVariantsDirty(false)
       setTab('main')
@@ -542,7 +553,11 @@ export function ProductDialog({
   }
   // з приходу (toDocument) — лише звичайний товар; вкладки — у вікні «Товарів»
   const tabsOn = !toDocument
-  const withVariants = tabsOn && hasVariants(variants)
+  const variantsOn = tabsOn && variantKind
+  // є заповнені характеристики варіантів (колір → чорний…)
+  const hasRows = tabsOn && hasVariants(variants)
+  // вікно товару з варіантами — завжди у вигляді «з варіантами» (артикул, код, кількість — у кожного варіанту)
+  const withVariants = variantsOn
   const isNew = !shown
   const printSettings = usePrinterSettings()
   const formId = `product-${store.id}`
@@ -583,6 +598,8 @@ export function ProductDialog({
   const close = () => onOpenChange(false)
   // кількість у редагуванні змінює лише той, хто може провести інвентаризацію в цій точці
   const canCorrect = can(network, store.id, 'inventory') && can(network, store.id, 'stockPost')
+  // тут людині видно лише «є / немає» (lib/rules stockMode): кількості в полі немає — так і пишемо
+  const quantityPlaceholder = !isNew && ownStockSight(network, store.id) === 'have' ? 'видно лише «є / немає»' : '0'
 
   const canDelete = can(network, store.id, 'productsDelete')
   // ціни й фото товару — одразу сірими підказками в таблиці варіантів, на кожне введення
@@ -597,14 +614,14 @@ export function ProductDialog({
 
   /**
    * Зберегти товар з характеристиками: кожен варіант — окремий товар (lib/products saveVariantGroup, одним записом).
-   * Спершу перевірка рядків (числа, однакові артикули / коди між варіантами) — помилка у вкладці «Варіанти».
+   * Спершу перевірка рядків (числа, однакові артикули / коди між варіантами) — помилка над таблицею варіантів.
    * plain — характеристики прибрали, лишився один варіант: він знову звичайний товар.
    * → перший створений / змінений товар або undefined (помилка показана).
    */
   const saveVariants = async (values, { plain = false } = {}) => {
     const fail = (message) => {
       setVariantsState((v) => ({ ...v, error: message }))
-      setTab('variants')
+      showVariants()
     }
     let list
     let all = []
@@ -672,21 +689,26 @@ export function ProductDialog({
     let quantity = 0
     // товар з характеристиками (або був ним) — окремим шляхом
     const wasVariant = Boolean(shown?.variant)
-    if (withVariants || wasVariant) {
-      if (!withVariants) {
+    if (variantsOn && isNew && !hasRows) {
+      setVariantsState((v) => ({ ...v, error: 'Додайте характеристику й значення — наприклад «Колір: Чорний, Синій».' }))
+      showVariants()
+      return
+    }
+    if (hasRows || wasVariant) {
+      if (!hasRows) {
         // характеристики прибрали: можна, лише коли лишився один варіант
         const count = getProductsSnapshot().filter((p) => p.networkId === shown.networkId && p.variant?.groupId === shown.variant.groupId).length
         if (count > 1) {
           setVariantsState((v) => ({ ...v, error: `У товару ${count} варіантів — щоб прибрати характеристики, спершу залиште один (× у рядках).` }))
-          setTab('variants')
+          showVariants()
           return
         }
       }
       try {
-        saved = await saveVariants(values, { plain: !withVariants })
+        saved = await saveVariants(values, { plain: !hasRows })
       } catch (error) {
         setVariantsState((v) => ({ ...v, error: error?.message || 'Не вдалося зберегти варіанти. Спробуйте ще раз.' }))
-        setTab('variants')
+        showVariants()
         return
       }
       if (!saved) return
@@ -737,7 +759,7 @@ export function ProductDialog({
       <DialogContent className={withVariants ? 'sm:max-w-5xl' : 'sm:max-w-2xl'}>
         <DialogHeader>
           <DialogTitle>
-            {isNew ? 'Новий товар' : 'Редагування товару'}
+            {isNew ? (variantKind ? 'Новий товар з варіантами' : 'Новий товар') : variantKind ? 'Редагування товару з варіантами' : 'Редагування товару'}
           </DialogTitle>
         </DialogHeader>
 
@@ -748,7 +770,7 @@ export function ProductDialog({
         >
           {tabsOn ? (
             // Вкладки «Основне» · «Характеристики» · «Варіанти» (рішення власника 2026-11-22, макет А1; характеристики — 2026-11-26):
-            // вікно звичайного розміру, таблиця варіантів — окремою вкладкою, а не під усіма полями
+            // товар з варіантами (рішення власника 2026-11-27): таблиця варіантів — на «Основне» під полями, окремої вкладки немає
             <Tabs value={tab} onValueChange={setTab}>
               <TabsList className="w-full justify-start">
                 <TabsTrigger value="main" className="flex-none px-0">
@@ -758,14 +780,6 @@ export function ProductDialog({
                   Характеристики
                   {specCount > 0 && <span className="rounded-sm bg-gs-100 px-1.5 text-xs font-medium tabular-nums text-gs-900">{specCount}</span>}
                 </TabsTrigger>
-                <TabsTrigger value="variants" className="flex-none px-0">
-                  Варіанти
-                  {withVariants && (
-                    <span className="rounded-sm bg-gs-100 px-1.5 text-xs font-medium tabular-nums text-gs-900">
-                      {variantRows(variants, shown, store.id, currencies).filter((x) => isKept(x.row)).length}
-                    </span>
-                  )}
-                </TabsTrigger>
               </TabsList>
               <TabsContent value="main" forceMount className="data-[state=inactive]:hidden">
                 <ProductFields
@@ -774,15 +788,13 @@ export function ProductDialog({
                   network={network}
                   currencies={currencies}
                   quantityLocked={!isNew && !canCorrect}
+                  quantityPlaceholder={quantityPlaceholder}
                   showPurchase={showPurchase}
                   vatPayer={isVatPayerNetwork(network)}
                   withVariants={withVariants}
                 />
-              </TabsContent>
-              <TabsContent value="specs">
-                <SpecsTab networkId={network.id} rows={specRows} onChange={setSpecs} />
-              </TabsContent>
-              <TabsContent value="variants">
+                {variantsOn && (
+                <section ref={variantsRef} aria-label="Варіанти" className="mt-6 scroll-mt-2">
                 <VariantsTab
                   state={variants}
                   onChange={setVariants}
@@ -802,6 +814,11 @@ export function ProductDialog({
                   canQuantity={isNew || canCorrect}
                   canDelete={canDelete}
                 />
+                </section>
+                )}
+              </TabsContent>
+              <TabsContent value="specs">
+                <SpecsTab networkId={network.id} rows={specRows} onChange={setSpecs} />
               </TabsContent>
             </Tabs>
           ) : (
@@ -811,6 +828,7 @@ export function ProductDialog({
               network={network}
               currencies={currencies}
               quantityLocked={!isNew && !canCorrect}
+                  quantityPlaceholder={quantityPlaceholder}
               showPurchase={showPurchase}
               quantityLabel={toDocument ? 'Кількість у приході' : soloOf(network) ? undefined : `Кількість · ${store.name}`}
               vatPayer={isVatPayerNetwork(network)}
@@ -845,7 +863,7 @@ export function ProductDialog({
                 ? 'Додаємо…'
                 : 'Зберігаємо…'
               : isNew
-                ? withVariants
+                ? hasRows
                   ? `Додати · ${variantRows(variants, shown, store.id, currencies).filter((x) => isKept(x.row)).length} вар.`
                   : 'Додати'
                 : 'Зберегти'}

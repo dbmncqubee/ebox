@@ -267,12 +267,12 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
     <AlertDialog open={Boolean(state)}>
       <AlertDialogContent
         onEscapeKeyDown={(event) => event.preventDefault()}
-        className="flex flex-col items-center gap-2 rounded-window p-2 text-center sm:max-w-sm"
+        className="flex flex-col items-center gap-3 rounded-window p-2 text-center sm:max-w-sm"
       >
         <span className={cn('flex size-16 items-center justify-center rounded-window bg-surface', tone)}>
           <Icon className="size-7" aria-hidden="true" />
         </span>
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex flex-col items-center gap-3">
           <AlertDialogTitle className="text-lg leading-snug">{title}</AlertDialogTitle>
           <span className="text-3xl leading-tight font-bold tracking-tight tabular-nums">{formatUah(view.amount)}</span>
         </div>
@@ -283,7 +283,7 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
           </div>
         </AlertDialogDescription>
         {unavailable && view.error?.midway && (
-          <p className="w-full rounded-lg bg-amber-500/10 p-2 text-left text-sm">
+          <p className="w-full rounded-md bg-amber-500/10 p-2 text-left text-sm">
             Зв’язок обірвався, коли сума вже була на терміналі. Перевірте, чи термінал надрукував чек про{' '}
             {refund ? 'повернення' : 'оплату'}: якщо так — «{refund ? 'Повернути на терміналі вручну' : 'Ввести суму на терміналі вручну'}» (вдруге не проводьте), якщо ні — {remote ? `«${refund ? 'Повернення' : 'Оплати'} не було»` : '«Повторити з’єднання»'}.
           </p>

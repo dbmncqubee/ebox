@@ -64,7 +64,7 @@ export function DocPreview({ html, title, actions }) {
         type="button"
         onClick={() => setFull(true)}
         aria-label={`Відкрити «${title}» на весь екран`}
-        className="flex shrink-0 cursor-pointer justify-center rounded-2xl bg-control p-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex shrink-0 cursor-pointer justify-center rounded-xl bg-gs-bg p-2 shadow-gs-border outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
       >
         {width > 32 && <Page html={html} title={title} width={width - 32} />}
       </button>

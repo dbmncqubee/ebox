@@ -16,7 +16,8 @@ import { Segmented } from '@/components/segmented'
 import { ConfirmDialog } from '@/components/networks/cash-registers'
 import { useNetworkProducts } from '@/hooks/use-products'
 import { groupsOf, groupTree, policyOf, ruleText, withDescendants } from '@/lib/discounts'
-import { deleteGroup, GroupError, savePolicy, saveGroup } from '@/lib/product-groups'
+import { deleteGroup, deleteGroups, emptyGroupIds, GroupError, savePolicy, saveGroup } from '@/lib/product-groups'
+import { Checkbox } from '@/components/checkbox-cell'
 import { plural } from '@/lib/plural'
 import { cn } from '@/lib/utils'
 import { IconBox, ListBox, SwitchRow } from '@/components/list-box'
@@ -34,14 +35,14 @@ export function NetworkDiscountsTab({ network }) {
 }
 
 /**
- * Вікно «Групи товарів» (сторінка «Товари», кнопка «Групи»; правило «Групи товарів і знижки», sm:max-w-lg):
+ * Вікно «Групи товарів» (сторінка «Товари», кнопка «Групи»; правило «Групи товарів і знижки», sm:max-w-2xl — як «Сповіщення»):
  * дерево рядками (підгрупа — з відступом 24px за рівень): квадрат 40px із папкою → назва і «N товарів · Знижка …» →
  * «⋯» (Додати підгрупу, Змінити, Видалити); рядок натискається — вікно групи. Унизу — «Додати групу».
  */
 export function GroupsDialog({ network, open, onOpenChange }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Групи товарів</DialogTitle>
         </DialogHeader>
@@ -60,12 +61,56 @@ function GroupsManager({ network }) {
     for (const p of products) if (p.groupId) map.set(p.groupId, (map.get(p.groupId) ?? 0) + 1)
     return map
   }, [products])
+  // порожні групи (немає товарів ні в групі, ні в підгрупах; без свого правила знижки) — «Вибрати порожні»
+  const empty = useMemo(() => emptyGroupIds(groups, products), [groups, products])
   // вікно групи: { group?, parentId? } — нова (з батьком) або наявна
   const [editing, setEditing] = useState(null)
   const [removing, setRemoving] = useState(null)
+  // галочки (рішення власника 2026-11-27): вибрати групи по одній, порожні чи всі — і видалити разом
+  const [picked, setPicked] = useState(() => new Set())
+  // що видаляємо — знімок на момент «Видалити (N)»: текст вікна не змінюється, поки воно закривається
+  const [removingPicked, setRemovingPicked] = useState(null)
+  const ids = new Set(groups.map((g) => g.id))
+  const chosen = [...picked].filter((id) => ids.has(id))
+  const allOn = chosen.length > 0 && chosen.length === groups.length
+  // група разом із підгрупами: вибрали батька — вибрані й підгрупи; зняли — зняті
+  const toggle = (id, on) =>
+    setPicked((prev) => {
+      const next = new Set(prev)
+      for (const x of withDescendants(groups, id)) (on ? next.add(x) : next.delete(x))
+      return next
+    })
+  const [shownRemove, setShownRemove] = useState(null)
+  if (removingPicked && removingPicked !== shownRemove) setShownRemove(removingPicked)
+  const toRemove = shownRemove ?? []
+  const movedProducts = toRemove.reduce((sum, id) => sum + (counts.get(id) ?? 0), 0)
 
   return (
     <>
+      {tree.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Checkbox
+            checked={allOn}
+            indeterminate={chosen.length > 0 && !allOn}
+            onChange={(on) => setPicked(on ? new Set(groups.map((g) => g.id)) : new Set())}
+            label="Вибрати всі групи"
+          />
+          <span className="text-sm text-muted-foreground">{chosen.length ? `Вибрано: ${chosen.length}` : 'Вибрати всі'}</span>
+          <div className="ml-auto flex flex-wrap gap-2">
+            {empty.size > 0 && (
+              <Button type="button" variant="secondary" onClick={() => setPicked(new Set(empty))}>
+                Вибрати порожні ({empty.size})
+              </Button>
+            )}
+            {chosen.length > 0 && (
+              <Button type="button" variant="danger" onClick={() => setRemovingPicked(chosen)}>
+                <Trash2 aria-hidden="true" />
+                Видалити ({chosen.length})
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
       {tree.length === 0 ? (
         <EmptyState icon={FolderTree} title="Груп поки немає" />
       ) : (
@@ -73,10 +118,11 @@ function GroupsManager({ network }) {
           {tree.map((g) => {
             const own = counts.get(g.id) ?? 0
             return (
-              <li key={g.id} className="flex items-center gap-2 py-2 pr-2 transition-colors hover:bg-accent/60" style={{ paddingLeft: `${1 + g.depth * 1.5}rem` }}>
+              <li key={g.id} className="flex items-center gap-2 py-2 pr-2 transition-colors hover:bg-gs-a100" style={{ paddingLeft: `${0.25 + g.depth * 1.5}rem` }}>
+                <Checkbox checked={picked.has(g.id)} onChange={(on) => toggle(g.id, on)} label={`Вибрати «${g.name}»`} />
                 <button
                   type="button"
-                  className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
                   onClick={() => setEditing({ group: g })}
                 >
                   <IconBox>
@@ -85,7 +131,7 @@ function GroupsManager({ network }) {
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="truncate text-sm font-medium">{g.name}</span>
                     <span className="truncate text-xs text-muted-foreground">
-                      {[own > 0 && plural(own, PRODUCT_FORMS), ruleText(g.discount)].filter(Boolean).join(' · ')}
+                      {[own > 0 ? plural(own, PRODUCT_FORMS) : empty.has(g.id) && 'Порожня', ruleText(g.discount)].filter(Boolean).join(' · ')}
                     </span>
                   </span>
                 </button>
@@ -135,6 +181,23 @@ function GroupsManager({ network }) {
         description={removing ? removeText(removing, groups, counts) : ''}
         confirmLabel="Видалити"
         onConfirm={() => deleteGroup(network.id, removing.id)}
+      />
+      <ConfirmDialog
+        open={Boolean(removingPicked)}
+        onOpenChange={(open) => !open && setRemovingPicked(null)}
+        title={`Видалити ${plural(toRemove.length, ['групу', 'групи', 'груп'])}?`}
+        description={
+          movedProducts > 0
+            ? `Товари не видаляються: ${plural(movedProducts, PRODUCT_FORMS)} з цих груп ${
+                new Intl.PluralRules('uk').select(movedProducts) === 'one' ? 'перейде в групу вище або стане' : 'перейдуть у групу вище або стануть'
+              } «Без групи».`
+            : 'Товарів у цих групах немає. Самі товари ніколи не видаляються.'
+        }
+        confirmLabel="Видалити"
+        onConfirm={async () => {
+          await deleteGroups(network.id, toRemove)
+          setPicked(new Set())
+        }}
       />
       <DialogFooter>
         <Button type="button" onClick={() => setEditing({ parentId: null })}>
@@ -193,7 +256,7 @@ function PolicySection({ network }) {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       {error && (
         <Alert variant="destructive">
           <AlertCircle aria-hidden="true" />
@@ -359,7 +422,7 @@ function GroupForm({ network, groups, tree, group, parentId: initialParent, onDo
 
   return (
     <>
-      <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-2">
+      <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-3">
         {errors.root && (
           <Alert variant="destructive">
             <AlertCircle aria-hidden="true" />
@@ -393,7 +456,7 @@ function GroupForm({ network, groups, tree, group, parentId: initialParent, onDo
             </Select>
           )}
         </FormField>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3">
           <Segmented label="Знижка на касі" showLabel options={MODES} value={mode} onChange={setMode} />
           {mode === 'inherit' && <p className="text-xs text-muted-foreground">Діє: {above}</p>}
         </div>

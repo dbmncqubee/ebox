@@ -54,13 +54,13 @@ export function PinInput({ value, onChange, onComplete, disabled = false, invali
     return () => document.removeEventListener('keydown', onKey)
   }, [disabled])
   return (
-    <div className="relative flex justify-center gap-2">
+    <div className="relative flex justify-center gap-3">
       {Array.from({ length: PIN_LENGTH }, (_, i) => (
         <span
           key={i}
           aria-hidden="true"
           className={cn(
-            'flex size-12 items-center justify-center rounded-2xl bg-input/50 transition-shadow',
+            'flex size-12 items-center justify-center rounded-md bg-gs-bg shadow-gs-border transition-shadow',
             invalid ? 'ring-[3px] ring-destructive/40' : focused && !disabled && i === Math.min(value.length, PIN_LENGTH - 1) && 'ring-[3px] ring-ring/50',
             disabled && 'opacity-50'
           )}
@@ -109,7 +109,7 @@ export function AddPersonTile({ onClick, className = 'w-32' }) {
       type="button"
       onClick={onClick}
       className={cn(
-        'surface flex flex-col items-center gap-2 rounded-[24px] p-5 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        'surface flex flex-col items-center gap-2 rounded-xl p-3 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
         className
       )}
     >
@@ -240,7 +240,7 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
       }[step]
 
   return (
-    <div className="flex w-full flex-col items-center gap-2">
+    <div className="flex w-full flex-col items-center gap-3">
       <div role="radiogroup" aria-label="Хто" className="flex flex-wrap justify-center gap-2">
         {accounts.map((a) => {
           const on = a.id === picked
@@ -252,7 +252,7 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
               aria-checked={on}
               onClick={() => choose(a.id)}
               className={cn(
-                'surface flex min-w-0 flex-col items-center gap-2 rounded-[24px] p-5 outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                'surface flex min-w-0 flex-col items-center gap-2 rounded-xl p-3 outline-none transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
                 tileClassName,
                 on && 'bg-accent ring-2 ring-primary focus-visible:ring-primary'
               )}
@@ -267,7 +267,7 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
       </div>
 
       {account && (
-        <div className="flex w-full max-w-xs flex-col items-center gap-2">
+        <div className="flex w-full max-w-xs flex-col items-center gap-3">
           {/* неробочий час / пауза працівника — вхід є, але лише перегляд */}
           {offHours && (
             <p className="flex items-center gap-2 text-center text-sm font-medium">
@@ -285,7 +285,7 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
           </p>
 
           {step === 'password' ? (
-            <form onSubmit={submitPassword} className="flex w-full flex-col gap-2">
+            <form onSubmit={submitPassword} className="flex w-full flex-col gap-3">
               <input type="email" autoComplete="username" value={account.email ?? ''} readOnly hidden />
               <PasswordInput
                 autoFocus
@@ -298,7 +298,7 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
                   setError('')
                 }}
                 disabled={busy || paused}
-                className="h-10"
+                className="h-9"
               />
               {error && (
                 <p role="alert" className="text-sm text-destructive">
@@ -421,7 +421,7 @@ function SetPinSteps({ onDone }) {
     }
   }
   return (
-    <div className="flex flex-col items-center gap-2 py-2">
+    <div className="flex flex-col items-center gap-3 py-2">
       <p role="status" className="text-sm text-muted-foreground">
         {step === 'new' ? 'Введіть новий ПІН-код' : 'Повторіть ПІН-код'}
       </p>

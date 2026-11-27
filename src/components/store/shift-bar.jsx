@@ -110,7 +110,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
       )
     }
     return (
-      <div role="group" aria-label="Зміна" className="flex h-10 items-center gap-2 sm:ml-auto">
+      <div role="group" aria-label="Зміна" className="flex h-9 items-center gap-2 sm:ml-auto">
         <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
         <span className="text-sm font-medium text-destructive">Немає каси</span>
       </div>
@@ -498,10 +498,10 @@ function TerminalButton({ status, onCheck }) {
  */
 function CenterState({ icon: Icon, danger = false, title, text, children }) {
   return (
-    <div role="group" aria-label="Зміна" className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+    <div role="group" aria-label="Зміна" className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
       <span
         aria-hidden="true"
-        className={cn('flex size-12 items-center justify-center rounded-full', danger ? 'bg-destructive/15 text-destructive' : 'bg-control text-muted-foreground')}
+        className={cn('flex size-12 items-center justify-center rounded-md', danger ? 'bg-destructive/15 text-destructive' : 'bg-gs-100 text-muted-foreground')}
       >
         <Icon className="size-6" />
       </span>
