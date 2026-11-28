@@ -103,7 +103,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
           receipt.number,
           receipt.fiscalNumber,
           receipt.localNumber,
-          receipt.lines.map((l) => [l.name, l.sku, l.code]),
+          receipt.lines.map((l) => [l.name, l.sku, l.code, ...(l.serials ?? []).map((x) => x.value)]),
           receipt.customer?.name,
           receipt.customer?.phone,
           [String(receipt.total), Number(receipt.total).toFixed(2), Number(receipt.total).toFixed(2).replace('.', ',')],
@@ -390,6 +390,12 @@ function ReturnLines({ receipt, returned, quantities, onQuantity, onAll }) {
                   {line.name}
                 </span>
                 {line.sku && <span className="font-mono text-xs break-all text-muted-foreground">{line.sku}</span>}
+                {/* екземпляр (унікальні номери) — його номери */}
+                {(line.serials ?? []).map((x) => (
+                  <span key={x.name} className="text-xs break-all text-muted-foreground">
+                    {x.name}: <span className="font-mono">{x.value}</span>
+                  </span>
+                ))}
                 <span className="text-xs text-muted-foreground tabular-nums">
                   {formatUah(line.price)} × {amount.format(line.quantity)} {unit}
                   {back > 0 && <> · повернено {amount.format(back)} {unit}</>}

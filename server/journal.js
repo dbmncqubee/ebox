@@ -43,6 +43,7 @@ const PRODUCT_FIELDS = {
   vat: 'ПДВ',
   minStock: 'мінімальний залишок',
   description: 'опис',
+  serial: 'унікальні номери',
 }
 
 const NETWORK_FIELDS = {

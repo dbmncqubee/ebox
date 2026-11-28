@@ -297,6 +297,25 @@ try {
   await push(keeper, put('networks', { ...byKeeper, memberPermissions: { ...byKeeper.memberPermissions, [id(guest)]: { v: 2, network: { networkStock: true }, locations: { w1: { productsView: true, stockOthers: true } } } } }))
   const viaKeeper = find(await pull(owner), 'networks', 'n1').memberPermissions[id(guest)]
   check('довірений із «є / немає» дає лише «є / немає»', viaKeeper.locations.w1.stockOthers === true && viaKeeper.locations.w1.stockOthersMode === 'have' && !viaKeeper.network.networkStock, viaKeeper)
+
+  /* ---------- унікальні номери (src/lib/serial-core.js): номер не повторюється в мережі ---------- */
+  const serial = { fields: ['VIN'] }
+  const moto = { id: 'pz', networkId: 'n1', name: 'Мотоцикл', unit: 'pcs', salePrice: 1000, serial, instances: [{ id: 'z1', values: ['VIN-1'], locationId: 'w1' }] }
+  check('унікальні номери: товар з екземпляром записано', passes(await push(owner, put('products', moto))))
+  r = await push(owner, put('products', { id: 'py', networkId: 'n1', name: 'Скутер', unit: 'pcs', serial, instances: [{ id: 'y1', values: ['vin-1'], locationId: 'w1' }] }))
+  check('…той самий номер в іншому товарі — відмова (і без різниці великих і малих літер)', fails(r) && /VIN vin-1 уже є в мережі/.test(r.rejected[0].message) && r.rejected[0].record?.deleted === true, r.rejected)
+  r = await push(keeper, put('products', { ...moto, instances: [...moto.instances, { id: 'z2', values: ['VIN-1'], locationId: 'w1' }] }))
+  check('…повтор у самому товарі — відмова', fails(r), r.rejected)
+  const receiptOf = (docId, values) => doc({ id: docId, storeId: 'w1', type: 'receipt', status: 'posted', number: `ПН-${docId}`, seq: 50, lines: [{ productId: 'pz', name: 'Мотоцикл', unit: 'pcs', quantity: 9, price: 900, currency: 'UAH', instances: values.map((v, i) => ({ id: `${docId}-${i}`, values: [v] })) }] })
+  check('…прихід комірника з новими номерами проходить', passes(await push(keeper, put('stockDocs', receiptOf('zr1', ['VIN-2', 'VIN-3'])))))
+  const pz = find(await pull(owner), 'products', 'pz')
+  check('…екземпляри приходу — у товарі, «у залишку» на складі; кількість = номери', pz.instances.length === 3 && pz.instances.filter((x) => x.status === 'stock' && x.locationId === 'w1').length === 3 && find(await pull(owner), 'stockDocs', 'zr1').lines[0].quantity === 2, pz.instances)
+  check('…прихід з номером, що вже є, — відмова', fails(await push(keeper, put('stockDocs', receiptOf('zr2', ['VIN-3'])))))
+  check('…прихід без номерів — відмова', fails(await push(keeper, put('stockDocs', receiptOf('zr3', [])))))
+  check('…списання товару з номерами — поки ні', fails(await push(keeper, put('stockDocs', doc({ id: 'zw1', storeId: 'w1', type: 'writeoff', status: 'posted', number: 'СП-9', seq: 9, lines: [{ productId: 'pz', name: 'Мотоцикл', unit: 'pcs', quantity: 1 }] })))))
+  r = await push(keeper, put('products', { ...moto, instances: [{ id: 'z1', values: ['VIN-1-new'], locationId: 'w1' }] }))
+  const renamed = find(await pull(owner), 'products', 'pz')
+  check('…застарілий запис без нових екземплярів їх не стирає; номер непроданого можна змінити', passes(r) && renamed.instances.length === 3 && renamed.instances.find((x) => x.id === 'z1').values[0] === 'VIN-1-new', renamed.instances)
   await push(owner, put('networks', { ...n, memberPermissions: { ...n.memberPermissions, [id(seller)]: { v: 2, network: {}, locations: {} } } }))
   const empty = await pull(seller)
   check('забрали точку — даних більше немає', empty.stock.length === 0 && empty.records.every((x) => x.collection === 'networks'), empty.records.map((x) => x.collection))

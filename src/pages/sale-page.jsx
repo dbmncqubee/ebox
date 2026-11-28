@@ -97,6 +97,11 @@ import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { GroupPills } from '@/components/products/group-pills'
+import { InstancePickDialog } from '@/components/store/instance-pick-dialog'
+import { findInstanceByValue, instanceSerials, instancesOf, isSerial, serialFields } from '@/lib/serial-core'
+
+/** Ключ рядка кошика: екземпляр товару з унікальними номерами — окремий рядок (той самий товар — кілька рядків). */
+const lineKey = (line) => (line.instanceId ? `${line.productId}#${line.instanceId}` : line.productId)
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
@@ -230,17 +235,22 @@ function StoreSale({ networkId, itemId }) {
   const buyerPct = customerDiscountOf(cartBuyer)
   // товар за id і кількість у кошику — один прохід, а не пошук по всьому каталогу на кожну позицію й кожен рядок списку
   const productById = new Map(products.map((p) => [p.id, p]))
-  const cartQty = new Map(cart.map((l) => [l.productId, l.quantity]))
+  // скільки товару в кошику (екземпляри одного товару — окремими рядками, тож сумуємо)
+  const cartQty = new Map()
+  for (const l of cart) cartQty.set(l.productId, (cartQty.get(l.productId) ?? 0) + l.quantity)
   const rawLines = cart
     .map((line) => {
       const product = productById.get(line.productId)
       if (!product) return null
+      // екземпляр (унікальні номери): лише той, що досі в залишку тут (продали на іншій касі — рядок зникає)
+      const instance = line.instanceId ? instancesOf(product).find((x) => x.id === line.instanceId && x.status === 'stock' && x.locationId === store.id) : null
+      if (line.instanceId ? !instance : isSerial(product)) return null
       const price = priceUah(product)
       const limit = lineCap({ network, product, price: price ?? 0, quantity: line.quantity, cost: costUah(product), memberLimit, groups })
       const buyer = price != null ? customerPart(limit.gross, buyerPct) : 0
       // знижка касира — лише в межах, що лишились після знижки покупця
       const cap = canDiscount && price != null ? Math.max(0, Math.round((limit.cap - buyer) * 100) / 100) : 0
-      return { ...line, product, price, entry: line.discount ?? null, gross: limit.gross, buyer, cap, blocked: limit.blocked }
+      return { ...line, key: lineKey(line), instance, product, price, entry: line.discount ?? null, gross: limit.gross, buyer, cap, blocked: limit.blocked }
     })
     .filter(Boolean)
   const discountItems = rawLines.map((l) => ({ gross: Math.round((l.gross - l.buyer) * 100) / 100, cap: l.cap, discount: l.entry }))
@@ -251,17 +261,17 @@ function StoreSale({ networkId, itemId }) {
   const buyerTotal = Math.round(rawLines.reduce((acc, l) => acc + l.buyer, 0) * 100) / 100
   const discountTotal = Math.round((alloc.manual + buyerTotal) * 100) / 100
   const count = lines.reduce((acc, l) => acc + l.quantity, 0)
-  const setLineDiscount = (productId, entry) =>
+  const setLineDiscount = (key, entry) =>
     setCart((prev) =>
       prev.map((l) => {
-        if (l.productId !== productId) return l
+        if (lineKey(l) !== key) return l
         const { discount: _old, ...rest } = l
         return entry ? { ...rest, discount: entry } : rest
       })
     )
   // почали наступний чек — попередній з кошика зникає
   if (lastSale && lines.length > 0) setLastSale(null)
-  const discountLine = discountFor && discountFor !== 'receipt' ? lines.find((l) => l.product.id === discountFor) : null
+  const discountLine = discountFor && discountFor !== 'receipt' ? lines.find((l) => l.key === discountFor) : null
 
   // немає тут — видно, де є, і можна попросити (правила «Бачити залишки в інших точках», «Просити товар в інших точок»)
   const elsewhere = useElsewhere(network, store.id)
@@ -274,8 +284,22 @@ function StoreSale({ networkId, itemId }) {
   const showForeign = tillInfoFor(network).foreignPrice
   // У кошику — не більше, ніж є в цьому магазині (видно лише «є» — без обмеження)
   const available = (productId) => stockHere.qty(productById.get(productId))
+  // товар з унікальними номерами: який саме екземпляр — вікно вибору (InstancePickDialog)
+  const [pickFor, setPickFor] = useState(null)
+  const inCartIds = new Set(cart.filter((l) => l.instanceId).map((l) => l.instanceId))
+  /** Екземпляр у кошик: 1 шт., той самий удруге — ні. */
+  const addInstance = (product, item) => {
+    if (!selling || inCartIds.has(item.id)) return false
+    setCart((prev) => (prev.some((l) => l.instanceId === item.id) ? prev : [...prev, { productId: product.id, quantity: 1, instanceId: item.id }]))
+    return true
+  }
   const add = (productId, n = 1) => {
     if (!selling) return
+    const product = productById.get(productId)
+    if (isSerial(product)) {
+      setPickFor(product)
+      return
+    }
     const have = cartQty.get(productId) ?? 0
     if (have + n > available(productId)) return
     setCart((prev) =>
@@ -284,13 +308,14 @@ function StoreSale({ networkId, itemId }) {
         : [...prev, { productId, quantity: n }]
     )
   }
-  const setQuantity = (productId, quantity) =>
+  // key — рядок кошика (lineKey); екземпляр — завжди 1 (лише прибрати)
+  const setQuantity = (key, quantity) =>
     setCart((prev) =>
       quantity <= 0
-        ? prev.filter((l) => l.productId !== productId)
+        ? prev.filter((l) => lineKey(l) !== key)
         : prev.map((l) =>
-            l.productId === productId
-              ? { ...l, quantity: Math.min(quantity, available(productId)) }
+            lineKey(l) === key && !l.instanceId
+              ? { ...l, quantity: Math.min(quantity, available(l.productId)) }
               : l
           )
     )
@@ -304,7 +329,25 @@ function StoreSale({ networkId, itemId }) {
   const addByCode = (raw, { camera = false } = {}) => {
     const code = String(raw ?? '').trim()
     if (!code) return
+    // точний номер екземпляра (номер рами, IMEI…) у залишку тут — саме цей екземпляр
+    const exact = findInstanceByValue(products, code, { locationId: store.id, inStock: true })
+    if (exact) {
+      if (addInstance(exact.product, exact.item)) {
+        setQuery('')
+        if (camera) playScanSignal('found')
+      } else {
+        playScanSignal('notFound')
+        setQuery(code)
+      }
+      return
+    }
     const product = products.find((p) => productMatchesCode(p, code))
+    // штрихкод товару з унікальними номерами — вибір екземпляра
+    if (selling && product && isSerial(product) && inCart(product.id) < available(product.id)) {
+      setPickFor(product)
+      setQuery('')
+      return
+    }
     if (!selling || !product || inCart(product.id) + 1 > available(product.id)) {
       playScanSignal('notFound')
       setQuery(code) // видно, що відскановано
@@ -318,7 +361,7 @@ function StoreSale({ networkId, itemId }) {
   // Enter у пошуку: точний збіг коду / артикулу — одразу в кошик; схоже на штрихкод (лише цифри, від 6) — як скан
   // (не знайдено — сигнал); інакше — просто пошук за набраним, без сигналу
   const onScan = (text) => {
-    if (products.some((p) => productMatchesCode(p, text)) || /^[0-9]{6,}$/.test(text)) addByCode(text)
+    if (products.some((p) => productMatchesCode(p, text)) || /^[0-9]{6,}$/.test(text) || findInstanceByValue(products, text, { locationId: store.id, inStock: true })) addByCode(text)
   }
   // товарів ще немає — кнопка на сторінку «Товари» (там додати вручну чи з Excel)
   const emptyAction = can(network, store.id, 'productsAdd') && (
@@ -348,7 +391,7 @@ function StoreSale({ networkId, itemId }) {
         onQuantity={setQuantity}
         canRemove={can(network, store.id, 'cartRemove')}
         canDiscount={canDiscount}
-        onDiscount={(productId) => setDiscountFor(productId)}
+        onDiscount={(key) => setDiscountFor(key)}
       />
     </>
     )
@@ -551,7 +594,18 @@ function StoreSale({ networkId, itemId }) {
         max={discountLine ? discountLine.cap : alloc.room}
         current={discountLine ? discountLine.entry : cartState.discount}
         applied={discountLine ? undefined : (entry) => allocateDiscounts(discountItems, entry).receiptApplied}
-        onApply={(entry) => (discountLine ? setLineDiscount(discountLine.product.id, entry) : setCartDiscount(store.id, entry))}
+        onApply={(entry) => (discountLine ? setLineDiscount(discountLine.key, entry) : setCartDiscount(store.id, entry))}
+      />
+      <InstancePickDialog
+        product={pickFor}
+        storeId={store.id}
+        taken={inCartIds}
+        open={Boolean(pickFor)}
+        onOpenChange={(open) => !open && setPickFor(null)}
+        onPick={(item) => {
+          addInstance(pickFor, item)
+          setPickFor(null)
+        }}
       />
       <ReceiptDialog
         doc={receiptDoc?.doc}
@@ -995,7 +1049,7 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
       <EmptyState icon={ShoppingCart} title="Кошик порожній" plain />
     )
   }
-  const lineBody = ({ product, quantity, price, gross, discount, cap, blocked, entry }, label) => (
+  const lineBody = ({ key, instance, product, quantity, price, gross, discount, cap, blocked, entry }, label) => (
     <>
       <div className="flex items-start gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -1004,6 +1058,14 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
           {product.sku && (
             <span className="font-mono text-xs break-all text-muted-foreground">{product.sku || product.code}</span>
           )}
+          {/* екземпляр (унікальні номери) — його номери під назвою */}
+          {instance &&
+            instanceSerials(serialFields(product), instance).map((s) => (
+              <span key={s.name} className="text-xs break-all text-gs-1000">
+                <span className="text-muted-foreground">{s.name}: </span>
+                <span className="font-mono">{s.value}</span>
+              </span>
+            ))}
           <span className="text-xs text-muted-foreground tabular-nums">
             {price == null
               ? `курс ${product.saleCurrency} недоступний`
@@ -1031,7 +1093,7 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
                 aria-haspopup="dialog"
                 aria-label={`Знижка на «${product.name}»`}
                 disabled={!(cap > 0 || entry)}
-                onClick={() => onDiscount(product.id)}
+                onClick={() => onDiscount(key)}
               >
                 <BadgePercent aria-hidden="true" />
               </Button>
@@ -1046,7 +1108,7 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
             size="icon-sm"
             className="shrink-0"
             aria-label={`Прибрати «${product.name}» з кошика`}
-            onClick={() => onQuantity(product.id, 0)}
+            onClick={() => onQuantity(key, 0)}
           >
             <X aria-hidden="true" />
           </Button>
@@ -1056,13 +1118,18 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
       <div className="flex items-center justify-between gap-2">
         {/* «− N +» одним полем, одиниця — за полем; без правила «Прибирати товар» — не менше 1,
             не більше, ніж є в магазині */}
-        <CartQuantity
-          product={product}
-          quantity={quantity}
-          max={maxOf(product)}
-          canRemove={canRemove}
-          onQuantity={(value) => onQuantity(product.id, value)}
-        />
+        {/* екземпляр — завжди 1 шт. (без «− +»); інший екземпляр — окремим рядком */}
+        {instance ? (
+          <span className="text-sm text-muted-foreground tabular-nums">1 {UNITS[product.unit]?.short ?? ''}</span>
+        ) : (
+          <CartQuantity
+            product={product}
+            quantity={quantity}
+            max={maxOf(product)}
+            canRemove={canRemove}
+            onQuantity={(value) => onQuantity(key, value)}
+          />
+        )}
         {/* зі знижкою — стара сума закреслена над новою */}
         <span className="flex flex-col items-end gap-1 tabular-nums">
           {discount > 0 && <span className="text-xs text-muted-foreground line-through">{formatUah(gross)}</span>}
@@ -1077,7 +1144,7 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
   return (
     <ul className="flex flex-col gap-3" aria-label="Товари в кошику">
       {lines.map((line) => (
-        <li key={line.product.id} className="surface flex flex-col gap-2 rounded-xl px-3 py-3">
+        <li key={line.key} className="surface flex flex-col gap-2 rounded-xl px-3 py-3">
           {/* варіант — назва товару, під нею значення характеристик («Синій · M»); у фіскальному чеку — повна назва */}
           {lineBody(
             line,
@@ -1312,8 +1379,10 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
 
   // позиції чека — одні й ті самі для перевірки перед карткою і для самого чека
   const receiptLines = () =>
-    lines.map(({ product, quantity, price, discount: lineDiscount }) => ({
+    lines.map(({ product, instance, quantity, price, discount: lineDiscount }) => ({
       productId: product.id,
+      // екземпляр (унікальні номери): який саме і його номери — у рядок чека (сервер звіряє й пише свої)
+      ...(instance ? { instanceId: instance.id, serials: instanceSerials(serialFields(product), instance) } : {}),
       name: product.name,
       sku: product.sku ?? '',
       code: product.code ?? '',

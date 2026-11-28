@@ -172,8 +172,10 @@ export function viewRecord(access, collection, data) {
       return viewNetwork(access, data)
     case 'products': {
       if (!access.products) return null
-      if (access.purchase || !('purchasePrice' in data)) return data
-      const { purchasePrice: _p, ...rest } = data
+      // покупець проданого екземпляра (унікальні номери) — лише тим, хто бачить покупців; продане сервер і так не змінює з пристрою
+      const seen = !access.customers && (data.instances ?? []).some((x) => x?.customerName) ? { ...data, instances: data.instances.map(({ customerName: _c, ...x }) => x) } : data
+      if (access.purchase || !('purchasePrice' in seen)) return seen
+      const { purchasePrice: _p, ...rest } = seen
       return { ...rest, partial: true }
     }
     case 'stockDocs':

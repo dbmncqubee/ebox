@@ -23,6 +23,7 @@ import { ListBox } from '@/components/list-box'
 import { PANEL_DL, PANEL_HEADING, PANEL_STATS } from '@/components/panel-styles'
 import { Hint } from '@/components/ui/tooltip'
 import { optionLabel, range, valueOf, variantGrid } from '@/lib/variants'
+import { instancesAt, isSerial, serialFields } from '@/lib/serial-core'
 
 /** Знижка на касі для товару: «до 5%», «до 10,00 ₴ за од.», «заборонено», «без обмежень». */
 function discountText(network, product) {
@@ -206,6 +207,8 @@ export function ProductDetails({ network, store, places = null, product, showPur
         </section>
       )}
       <SpecsList product={product} headingClass={PANEL_HEADING} />
+
+      {!places && <InstancesHere store={store} products={supplyOf} />}
 
       {/* Залишки по точках: кількість або «є / немає», працівнику — «Попросити» (рішення власника 2026-11-25) */}
       <StockPlaces network={network} store={store} places={places} products={supplyOf} unit={unit} />
@@ -423,12 +426,48 @@ export function VariantGroupDetails({ network, store, places = null, group, show
       {/* характеристики — спільні для всіх варіантів */}
       <SpecsList product={first} headingClass={PANEL_HEADING} />
 
+      {!places && <InstancesHere store={store} products={group.variants} />}
+
       <StockPlaces network={network} store={store} places={places} products={group.variants} unit={unit} />
 
       <ProductSupply network={network} products={group.variants} showPurchase={showPurchase} />
 
       <ProductPhotosDialog product={viewing && current ? { ...current.product, name: `${group.base} — ${current.value}` } : undefined} open={viewing} onOpenChange={setViewing} />
     </>
+  )
+}
+
+const INSTANCES_SHOWN = 12
+
+/**
+ * Унікальні номери (lib/serial-core.js): скільки екземплярів у залишку в цій точці і їхні номери компактно (варіант — сірим
+ * попереду); більше 12 — «і ще N» (усі — у вікні товару, вкладка «Екземпляри»).
+ */
+function InstancesHere({ store, products }) {
+  const serial = products.filter(isSerial)
+  if (!serial.length) return null
+  const rows = serial.flatMap((p) => instancesAt(p, store.id).map((item) => ({ product: p, item })))
+  const fields = serialFields(serial[0])
+  return (
+    <section aria-label="Екземпляри тут" className="flex flex-col gap-2">
+      <h3 className={PANEL_HEADING}>Екземпляри тут · {rows.length}</h3>
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Немає жодного — додайте приходом або у вікні товару</p>
+      ) : (
+        <>
+          <p className="text-xs text-muted-foreground">{fields.join(' · ')}</p>
+          <ul className="flex flex-col gap-1">
+            {rows.slice(0, INSTANCES_SHOWN).map(({ product, item }) => (
+              <li key={item.id} className="flex min-w-0 items-baseline gap-2 text-sm">
+                {product.variant && <span className="shrink-0 text-xs text-muted-foreground">{optionLabel(product)}</span>}
+                <span className="min-w-0 font-mono text-xs break-all">{item.values.filter(Boolean).join(' · ')}</span>
+              </li>
+            ))}
+          </ul>
+          {rows.length > INSTANCES_SHOWN && <p className="text-xs text-muted-foreground">і ще {rows.length - INSTANCES_SHOWN}</p>}
+        </>
+      )}
+    </section>
   )
 }
 

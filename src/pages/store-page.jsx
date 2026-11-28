@@ -1,10 +1,9 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { productMatchesCode } from '@/lib/barcode'
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, FileDown, Layers, Package, FolderTree, PackageOpen, Pencil, Plus, Printer, Upload } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, FileDown, FolderTree, PackageOpen, Pencil, Plus, Printer, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import {
   Table,
   TableBody,
@@ -163,38 +162,16 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
   const selectedGroup = typeof selectedId === 'string' && selectedId.startsWith('g:') ? vGroups.get(selectedId.slice(2)) : undefined
   const selected = selectedGroup ? selectedGroup.variants[0] : selectedOne
   const editing = dialog === true && canEdit ? selected : undefined
-  const creating = (dialog === 'new' || dialog === 'new-variants') && canAdd
+  const creating = dialog === 'new' && canAdd
 
   // «Додати товар» — головна кнопка; телефон — коротко «Додати» на всю ширину рядка
-  // меню (рішення власника 2026-11-27): «Звичайний товар» — вікно без варіантів; «Товар з варіантами» — своє вікно
-  // з вкладкою «Варіанти» (колір, розмір…). Звичайний товар у товар з варіантами не перетворюється.
+  // одне вікно для всіх видів (рішення власника 2026-11-28): варіанти й унікальні номери — перемикачами в самому вікні
   const addButton = canAdd && (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button type="button" className="max-sm:min-w-0 max-sm:flex-1">
-          <Plus aria-hidden="true" />
-          <span className="sm:hidden">Додати</span>
-          <span className="max-sm:hidden">Додати товар</span>
-          <ChevronDown aria-hidden="true" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-64">
-        <DropdownMenuItem onSelect={() => setDialog('new')}>
-          <Package aria-hidden="true" />
-          <span className="flex flex-col">
-            <span>Звичайний товар</span>
-            <span className="text-xs text-muted-foreground">Один артикул, одна ціна</span>
-          </span>
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => setDialog('new-variants')}>
-          <Layers aria-hidden="true" />
-          <span className="flex flex-col">
-            <span>Товар з варіантами</span>
-            <span className="text-xs text-muted-foreground">Колір, розмір, об’єм — кожен варіант свій</span>
-          </span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Button type="button" className="max-sm:min-w-0 max-sm:flex-1" aria-haspopup="dialog" onClick={() => setDialog('new')}>
+      <Plus aria-hidden="true" />
+      <span className="sm:hidden">Додати</span>
+      <span className="max-sm:hidden">Додати товар</span>
+    </Button>
   )
 
   return (
@@ -383,7 +360,6 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
           onOpenChange={(open) => !open && setDialog(null)}
           onPrintLabel={canLabels ? setPrintFor : undefined}
           showPurchase={showPurchase}
-          kind={dialog === 'new-variants' ? 'variants' : 'simple'}
         />
       )}
       <PrintLabelDialog

@@ -573,7 +573,7 @@ function ValuePhoto({ item, shared, busy, onPick, onFiles, onClear }) {
  * таблиця. Прибрані поєднання — рядком під таблицею («Повернути»). defaults — ціни й фото товару з вкладки «Основне»
  * (для сірих підказок). Фото варіанту — VariantPhotoCell (лічильник, стрічка фото, перетягування файлів).
  */
-export function VariantsTab({ state, onChange, self, storeId, defaults, currencies = [], showPurchase = true, canQuantity = true, canDelete = true }) {
+export function VariantsTab({ state, onChange, self, storeId, defaults, currencies = [], showPurchase = true, canQuantity = true, canDelete = true, serialCounts = null }) {
   const set = (patch) => onChange({ ...state, ...patch, error: '' })
   // фото варіанту (рішення власника 2026-11-22): без вікна — квадрат фото одразу відкриває вибір файлів; вибрані фото —
   // лише цього варіанту; × на квадраті — знову фото товару (вкладка «Основне», однакові для всіх варіантів)
@@ -891,16 +891,21 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
                       </td>
                       <td className="px-1 py-1">
                         <div className="flex justify-end">
-                          <Input
-                            value={row.qty}
-                            onChange={(e) => setRow(key, { qty: e.target.value })}
-                            disabled={!canQuantity}
-                            inputMode="decimal"
-                            autoComplete="off"
-                            placeholder="0"
-                            aria-label={`Кількість «${label}»`}
-                            className="w-20 text-right tabular-nums"
-                          />
+                          {/* унікальні номери: кількість — скільки екземплярів (вписуються нижче, у кожного варіанту свої) */}
+                          {serialCounts ? (
+                            <span className="flex h-9 w-20 items-center justify-end text-sm tabular-nums text-gs-900">{serialCounts(key, row.id)}</span>
+                          ) : (
+                            <Input
+                              value={row.qty}
+                              onChange={(e) => setRow(key, { qty: e.target.value })}
+                              disabled={!canQuantity}
+                              inputMode="decimal"
+                              autoComplete="off"
+                              placeholder="0"
+                              aria-label={`Кількість «${label}»`}
+                              className="w-20 text-right tabular-nums"
+                            />
+                          )}
                         </div>
                       </td>
                       <td className="px-1 py-1">

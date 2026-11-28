@@ -237,9 +237,11 @@ export function receiptHtml(receipt, place = {}) {
             b.showSku && l.sku && `Арт. ${escapeHtml(l.sku)}`,
             b.showCode && l.code && `ШК ${escapeHtml(l.code)}`,
           ].filter(Boolean)
+          // екземпляр товару з унікальними номерами — кожен номер рядком: «Номер рами: LFB0123»
+          const serials = (Array.isArray(l.serials) ? l.serials : []).filter((x) => x?.value).map((x) => `<div class="muted">${escapeHtml(x.name)}: ${escapeHtml(x.value)}</div>`).join('')
           return `<div class="line"><div${b.boldName ? ' class="bold"' : ''}>${escapeHtml(l.name)}</div>${
             ids.length ? `<div class="muted">${ids.join(' · ')}</div>` : ''
-          }${row(`${qty.format(l.quantity)} ${unit} × ${uah(l.price ?? 0)}`, receipt.vatPayer ? `${sum} ${VAT_RATES[vatKey(l.vat)].letter}` : sum)}${
+          }${serials}${row(`${qty.format(l.quantity)} ${unit} × ${uah(l.price ?? 0)}`, receipt.vatPayer ? `${sum} ${VAT_RATES[vatKey(l.vat)].letter}` : sum)}${
             // знижка позиції на касі — рядком під нею
             Number(l.discount) > 0 ? row('Знижка', `−${uah(l.discount)}`) : ''
           }</div>`

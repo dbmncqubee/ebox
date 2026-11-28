@@ -56,16 +56,20 @@ import {
   editorOf,
   lineFromProduct,
   postDoc,
+  receiptInstanceProblems,
   receiveTransfer,
   ruleFor,
   rejectRequest,
   sendTransfer,
+  serialDocBlock,
   submitRequest,
   transferSide,
   updateDraft,
   WRITEOFF_REASONS,
 } from '@/lib/stock-docs'
-import { cn, round3 } from '@/lib/utils'
+import { cn, newId, round3 } from '@/lib/utils'
+import { isSerial, serialFields } from '@/lib/serial-core'
+import { DocInstanceRows } from '@/components/products/product-serials'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { DOC_ICONS } from '@/pages/stock-page'
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
@@ -154,9 +158,28 @@ export function StockDocPage({ kind = 'stores' }) {
     }
   }
   const setLines = (lines) => save({ lines })
+  /** Рядок приходу товару з унікальними номерами: n порожніх рядків номерів (кількість = скільки номерів). */
+  const blankInstances = (product, n) => Array.from({ length: n }, () => ({ id: newId(), values: serialFields(product).map(() => '') }))
   const add = (product, step = 1) => {
     const existing = doc.lines.find((l) => l.productId === product.id)
     setUnknownCode(null)
+    // унікальні номери: списання, переміщення, інвентаризація таких товарів — ні (lib/stock-docs serialDocBlock)
+    const blockedSerial = serialDocBlock(doc.type, product)
+    if (blockedSerial && !receiving) {
+      playScanSignal('notFound')
+      setError(blockedSerial)
+      return
+    }
+    // прихід: кожне натискання / скан — ще один рядок номерів
+    if (doc.type === 'receipt' && isSerial(product)) {
+      const more = blankInstances(product, Math.max(1, Math.round(step)))
+      setLines(
+        existing
+          ? doc.lines.map((l) => (l.productId === product.id ? { ...l, instances: [...(l.instances ?? []), ...more], quantity: (l.instances?.length ?? 0) + more.length } : l))
+          : [...doc.lines, { ...lineFromProduct(product, more.length), instances: more }]
+      )
+      return
+    }
     if (receiving) {
       if (!existing) {
         playScanSignal('notFound')
@@ -181,10 +204,20 @@ export function StockDocPage({ kind = 'stores' }) {
     let lines = doc.lines
     for (const [id, qty] of map) {
       const existing = lines.find((l) => l.productId === id)
+      const product = byId.get(id)
+      if (product && qty > 0 && serialDocBlock(doc.type, product)) {
+        setError(serialDocBlock(doc.type, product))
+        continue
+      }
+      // прихід товару з унікальними номерами: рядків номерів — скільки вибрали (уже вписані лишаються)
+      const serialRows = (line) => {
+        const have = line?.instances ?? []
+        return have.length >= qty ? have.slice(0, qty) : [...have, ...blankInstances(product, qty - have.length)]
+      }
+      const withQty = (line) => (doc.type === 'receipt' && isSerial(product) ? { ...line, quantity: qty, instances: serialRows(line) } : { ...line, quantity: qty })
       if (qty > 0) {
-        const product = byId.get(id)
-        if (existing) lines = lines.map((l) => (l.productId === id ? { ...l, quantity: qty } : l))
-        else if (product) lines = [...lines, lineFromProduct(product, qty)]
+        if (existing) lines = lines.map((l) => (l.productId === id ? withQty(l) : l))
+        else if (product) lines = [...lines, withQty(lineFromProduct(product, qty))]
       } else if (existing) lines = lines.filter((l) => l.productId !== id)
     }
     setLines(lines)
@@ -259,6 +292,12 @@ export function StockDocPage({ kind = 'stores' }) {
     })
   }
 
+  // унікальні номери в приході: невписані й повтори в мережі — біля рядків номерів (провести не дасть postDoc)
+  const placeNames = new Map([...(network.stores ?? []), ...(network.warehouses ?? [])].map((l) => [l.id, l.name]))
+  const instanceProblems = doc.type === 'receipt' ? receiptInstanceProblems(doc.lines, products, (id) => placeNames.get(id) ?? '') : []
+  // біля рядків — лише повтори номерів; невписане скаже «Провести»
+  const problemOf = new Map(instanceProblems.filter((x) => x.id && x.kind === 'taken').map((x) => [x.id, x.message]))
+
   // підсумки
   const positions = doc.lines.length
   const qtyOf = (l) => (receiving ? (l.received ?? l.quantity) : l.quantity) || 0
@@ -311,6 +350,7 @@ export function StockDocPage({ kind = 'stores' }) {
               mode={mode}
               currencies={currencies}
               canSetPrice={can(network, store.id, 'productsEdit')}
+              instanceProblems={problemOf}
               onChange={(patch) => setLine(line.productId, patch)}
               onRemove={() => removeLine(line.productId)}
             />
@@ -523,9 +563,16 @@ export function StockDocPage({ kind = 'stores' }) {
         initialValues={unknownCode ? { code: unknownCode } : undefined}
         toDocument
         onPrintLabel={setPrintFor}
-        onSaved={(product, { quantity }) => {
-          // створений товар — одразу в прихід із кількістю з вікна (не вказали — 1)
-          setLines([...doc.lines, lineFromProduct(product, quantity > 0 ? quantity : 1)])
+        onSaved={(product, { quantity, instances }) => {
+          // створений товар — одразу в прихід із кількістю з вікна (не вказали — 1); з унікальними номерами — з номерами з вікна
+          setLines([
+            ...doc.lines,
+            instances?.length
+              ? { ...lineFromProduct(product, instances.length), instances }
+              : isSerial(product)
+                ? { ...lineFromProduct(product, 1), instances: blankInstances(product, 1) }
+                : lineFromProduct(product, quantity > 0 ? quantity : 1),
+          ])
           setUnknownCode(null)
           setQuery('')
         }}
@@ -716,7 +763,12 @@ function PaymentFields({ doc, currencies, onChange }) {
  * Позиція документа: назва → артикул · код → кількість (− поле +, 40px) і для приходу ціна
  * закупівлі (поле з валютою); для списання — «є N»; для інвентаризації — облік і різниця. ✕ — прибрати.
  */
-function DocLine({ network, doc, line, product, store, mode, currencies, canSetPrice = false, onChange, onRemove }) {
+function DocLine({ network, doc, line, product, store, mode, currencies, canSetPrice = false, instanceProblems = new Map(), onChange, onRemove }) {
+  // прихід товару з унікальними номерами: замість кількості — рядки номерів (рядок із замовлення — стільки порожніх, скільки замовили)
+  const serial = doc.type === 'receipt' && !mode && isSerial(product)
+  const [draftRows] = useState(() =>
+    serial && !line.instances ? Array.from({ length: Math.max(1, Math.round(Number(line.quantity) || 1)) }, () => ({ id: newId(), values: serialFields(product).map(() => '') })) : []
+  )
   const unit = UNITS[line.unit]?.short ?? ''
   const stock = product ? stockAt(product, store.id) : 0
   // у прийманні змінюємо «прийнято» (спершу як надіслали), інакше — кількість
@@ -770,8 +822,22 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
         )}
       </div>
 
+      {serial && (
+        <DocInstanceRows
+          fields={serialFields(product)}
+          rows={line.instances ?? draftRows}
+          label={line.name}
+          problems={instanceProblems}
+          onChange={(rows) => onChange({ instances: rows, quantity: rows.length })}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* кількість: «− N +» одним полем (число можна ввести), одиниця — за полем */}
+        {/* кількість: «− N +» одним полем (число можна ввести), одиниця — за полем; з унікальними номерами — скільки номерів */}
+        {serial ? (
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {amount.format((line.instances ?? draftRows).length)} {unit}
+          </span>
+        ) : (
         <QuantityStepper
           label={line.name}
           unit={unit}
@@ -790,6 +856,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
           onDec={() => setQty(value - 1)}
           onInc={() => setQty(value + 1)}
         />
+        )}
 
         {/* прихід і замовлення: сума рядка праворуч; ціни — рядком нижче */}
         {(doc.type === 'receipt' || doc.type === 'order') && (

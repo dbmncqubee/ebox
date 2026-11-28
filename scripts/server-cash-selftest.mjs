@@ -309,6 +309,52 @@ try {
   await assert.rejects(api(seller.token, 'POST', '/api/cash/check', { ...base, receipt: card }), (e) => e.code === 'PRICE')
   ok('картка: згода сервера перед терміналом діє лише на той самий чек')
 
+  /* ---------- унікальні номери (src/lib/serial-core.js): продаж екземпляра, вдруге — ні, повернення — знову в залишку ---------- */
+  const moto = {
+    id: 'pm',
+    networkId,
+    name: 'Мотоцикл',
+    unit: 'pcs',
+    salePrice: 1000,
+    serial: { fields: ['Номер рами', 'Номер двигуна'] },
+    instances: [
+      { id: 'u1', values: ['LFB0123', 'EN77801'], locationId: 's1' },
+      { id: 'u2', values: ['LFB0124', 'EN77802'], locationId: 's1' },
+    ],
+  }
+  await push(owner.token, put('products', moto), { type: 'stock', v: 2, networkId, productId: 'pm', locationId: 's1', delta: 2 })
+  const motoLine = (instanceId) => ({ productId: 'pm', name: 'Мотоцикл', unit: 'pcs', quantity: 1, price: 1000, ...(instanceId ? { instanceId } : {}) })
+  const motoSale = (rid, instanceId) => ({ id: rid, type: 'sale', method: 'cash', total: 1000, payments: { cash: 1000, card: 0 }, lines: [motoLine(instanceId)] })
+  await assert.rejects(pay(seller, motoSale('sn-0')), (e) => e.code === 'INSTANCE')
+  const soldMoto = await pay(seller, motoSale('sn-1', 'u1'))
+  assert.deepEqual(soldMoto.receipt.lines[0].serials, [{ name: 'Номер рами', value: 'LFB0123' }, { name: 'Номер двигуна', value: 'EN77801' }])
+  const soldItem = soldMoto.records.find((r) => r.collection === 'products' && r.id === 'pm').data.instances.find((x) => x.id === 'u1')
+  assert.deepEqual([soldItem.status, soldItem.receiptId, soldItem.soldStoreId], ['sold', 'sn-1', 's1'])
+  assert.equal(soldMoto.stock.find((s) => s.productId === 'pm').qty, 1)
+  ok('унікальні номери: без екземпляра — відмова; продаж позначив екземпляр проданим (чек, магазин) тим самим записом, залишок 2 → 1')
+  await assert.rejects(pay(seller, motoSale('sn-2', 'u1')), (e) => e.code === 'INSTANCE' && /уже продано/.test(e.message))
+  await assert.rejects(pay(seller, { ...motoSale('sn-3', 'u2'), total: 2000, payments: { cash: 2000, card: 0 }, lines: [motoLine('u2'), motoLine('u2')] }), (e) => e.code === 'INSTANCE')
+  // застарілий запис товару з пристрою (екземпляр ще «у залишку») продажу не скасовує
+  await push(owner.token, put('products', moto))
+  const motoNow = async () => (await api(owner.token, 'GET', '/api/sync?since=0')).records.find((r) => r.collection === 'products' && r.id === 'pm').data
+  assert.equal((await motoNow()).instances.find((x) => x.id === 'u1').status, 'sold')
+  ok('той самий екземпляр удруге (і двічі в одному чеку) — відмова; застарілий запис товару продажу не скасовує')
+  const motoBack = await pay(seller, {
+    id: 'sn-r1',
+    type: 'return',
+    method: 'cash',
+    total: 1000,
+    payments: { cash: 1000, card: 0 },
+    lines: [{ ...soldMoto.receipt.lines[0], instanceId: 'u2', lineIndex: 0 }],
+    refundOf: { receiptId: 'sn-1', number: soldMoto.receipt.number, fiscalNumber: soldMoto.receipt.fiscalNumber },
+  })
+  assert.equal(motoBack.receipt.lines[0].instanceId, 'u1') // екземпляр — з чека продажу, а не з пристрою
+  const backItem = (await motoNow()).instances.find((x) => x.id === 'u1')
+  assert.deepEqual([backItem.status, backItem.locationId, backItem.receiptId], ['stock', 's1', undefined])
+  assert.equal(motoBack.stock.find((s) => s.productId === 'pm').qty, 2)
+  await pay(seller, motoSale('sn-4', 'u1'))
+  ok('повернення: екземпляр (з чека продажу) знову у залишку магазину, його можна продати знову')
+
   // закрити з «пристрою» власника (той самий касир) — Z і закриття
   const closed = await api(owner.token, 'POST', '/api/cash/close', base)
   assert.ok(closed.shift.closedAt && closed.shift.fiscal.zFiscalNumber && closed.shift.fiscal.closeFiscalNumber)

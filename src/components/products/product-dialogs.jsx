@@ -54,6 +54,9 @@ import { VAT_ORDER, VAT_RATES } from '@/lib/vat'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { correctStock, recordOpeningStock, recordOpeningStocks } from '@/lib/stock-docs'
 import { Hint } from '@/components/ui/tooltip'
+import { ListBox, SwitchRow } from '@/components/list-box'
+import { emptySerial, InstanceList, InstancesTab, keptRows, serialOf, serialPayload, serialProblem, SerialFields, stockCount, useInstanceConflicts } from '@/components/products/product-serials'
+import { instancesOf, serialFields } from '@/lib/serial-core'
 
 /* ---------- общие поля ---------- */
 
@@ -85,7 +88,7 @@ const PAIR = 'grid gap-3 sm:grid-cols-2 sm:gap-y-2 sm:[&>*]:row-span-2 sm:[&>*]:
  * залишок → фото.
  * Між полями — 16px усюди; підпис → поле — 8px; з sm пари полів — у ряд (PAIR).
  */
-function ProductFields({ formId, form, network, currencies, quantityLocked = false, quantityPlaceholder = '0', quantityLabel = 'Кількість у магазині', showPurchase = true, vatPayer = false, withVariants = false }) {
+function ProductFields({ formId, form, network, currencies, quantityLocked = false, quantityPlaceholder = '0', quantityLabel = 'Кількість у магазині', showPurchase = true, vatPayer = false, withVariants = false, serial = false }) {
   const rates = useRates()
   const {
     register,
@@ -234,8 +237,8 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
           quantityLocked — без правил «Інвентаризація» й «Проводити документи»: кількість лише видно.
           Праворуч «Мінімальний залишок» — одиниця та сама, що в кількості (сама, без вибору) */}
       <div className={PAIR}>
-      {withVariants ? (
-        // товар з характеристиками: кількість — у кожного варіанту; тут лише одиниця
+      {withVariants || serial ? (
+        // товар з характеристиками: кількість — у кожного варіанту; з унікальними номерами — скільки екземплярів; тут лише одиниця
         <FormField id={`${formId}-unit`} label="Одиниця виміру">
           {(fieldProps) => (
             <Controller
@@ -570,6 +573,14 @@ export function ProductDialog({
     setVariantsState(next)
     setVariantsDirty(true)
   }
+  // унікальні номери (components/products/product-serials.jsx): назви номерів і екземпляри — свій стан, як і варіанти
+  const [serial, setSerialState] = useState(emptySerial)
+  const [serialDirty, setSerialDirty] = useState(false)
+  const setSerial = (next) => {
+    setSerialState(next)
+    setSerialDirty(true)
+  }
+  const serialRef = useRef(null)
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
@@ -577,6 +588,8 @@ export function ProductDialog({
       setVariantKind(product ? Boolean(product.variant) : kind === 'variants')
       setVariantsState(product?.variant ? variantsOf(product, getProductsSnapshot(), store.id, currencies) : emptyVariants())
       setVariantsDirty(false)
+      setSerialState(product ? serialOf(product, getProductsSnapshot()) : emptySerial())
+      setSerialDirty(false)
       setTab('main')
     }
   }
@@ -641,6 +654,54 @@ export function ProductDialog({
   const setSpecs = (next) => form.setValue('specs', next, { shouldDirty: true })
   const specCount = specRows.filter((s) => s.name.trim() && s.value.trim()).length
 
+  // ---- унікальні номери ----
+  const productsNow = getProductsSnapshot()
+  // товари, які це вікно змінює (уся група варіантів): їхні номери рахуємо з вікна, а не з каталогу
+  const groupProducts = useMemo(
+    () => (!shown ? [] : shown.variant?.groupId ? productsNow.filter((p) => p.networkId === shown.networkId && p.variant?.groupId === shown.variant.groupId) : [shown]),
+    [shown, productsNow]
+  )
+  const groupIds = useMemo(() => groupProducts.map((p) => p.id), [groupProducts])
+  const placeName = useMemo(() => {
+    const names = new Map([...(network.stores ?? []), ...(network.warehouses ?? [])].map((l) => [l.id, l.name]))
+    return (id) => names.get(id) ?? ''
+  }, [network])
+  const conflicts = useInstanceConflicts(serial, productsNow, network.id, groupIds, placeName)
+  const wasSerial = groupProducts.some((p) => serialFields(p).length > 0)
+  const savedInstances = groupProducts.reduce((acc, p) => acc + instancesOf(p).length, 0)
+  const groupStock = groupProducts.reduce((acc, p) => acc + Object.values(p.stock ?? {}).reduce((a, q) => a + (Number(q) || 0), 0), 0)
+  // увімкнути — лише товару без залишку; вимкнути — лише без екземплярів
+  const serialLocked = !isNew && (wasSerial ? savedInstances > 0 : groupStock > 0)
+  const serialHint = wasSerial && savedInstances > 0
+    ? `Є екземпляри (${savedInstances}) — вимкнути не можна`
+    : !isNew && !wasSerial && groupStock > 0
+      ? 'Товар уже має залишок — унікальні номери вмикаються лише для товару без залишку'
+      : 'Номер рами, двигуна, IMEI — кожен екземпляр окремо, номер не повторюється ніколи'
+  // є збережені екземпляри — назви номерів лише перейменовуються й додаються в кінець (номери стоять за порядком назв:
+  // прибрана назва зсунула б номери проданих)
+  const lockedFields = useMemo(() => {
+    const any = Object.values(serial.rows).some((rows) => rows.some((r) => r.saved))
+    return new Set(any ? serial.fields.map((_, i) => i) : [])
+  }, [serial.rows, serial.fields])
+  const instanceTotal = Object.values(serial.rows).reduce((acc, rows) => acc + keptRows(rows).length, 0)
+  /** Рядки екземплярів варіанту: за ключем, а збереженого варіанту — і за його id (значення характеристик могли перейменувати). */
+  const serialRowsKey = (key, productId) => {
+    if (serial.rows[key] || !productId) return key
+    return Object.entries(serial.rows).find(([, rows]) => rows.some((r) => r.productId === productId))?.[0] ?? key
+  }
+  /** Перевірка перед збереженням: є проблема — показати її біля екземплярів і не зберігати. */
+  const serialFailed = () => {
+    const problem = serialProblem(serial, conflicts)
+    if (!problem) return false
+    setSerialState((s) => ({ ...s, error: problem }))
+    if (!isNew && tabsOn && serial.on && Object.values(serial.rows).some((rows) => rows.length)) setTab('instances')
+    else {
+      setTab('main')
+      requestAnimationFrame(() => serialRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+    }
+    return true
+  }
+
   /**
    * Зберегти товар з характеристиками: кожен варіант — окремий товар (lib/products saveVariantGroup, одним записом).
    * Спершу перевірка рядків (числа, однакові артикули / коди між варіантами) — помилка над таблицею варіантів.
@@ -678,14 +739,21 @@ export function ProductDialog({
     const attributes = variants.attributes
       .map((a) => ({ name: a.name.trim(), values: a.values.filter((v) => list.some((x) => x.options.some((o) => o.name === a.name.trim() && o.value === v))) }))
       .filter((a) => a.name && a.values.length)
-    const shared = { ...rest, discount: formToRule(values), attributes, ...(showPurchase ? { purchasePrice, purchaseCurrency } : {}) }
+    // унікальні номери: назви — спільні для групи (shared), екземпляри — у кожного варіанту свої
+    const shared = { ...rest, discount: formToRule(values), attributes, ...(showPurchase ? { purchasePrice, purchaseCurrency } : {}), serial: serial.on ? serialPayload(serial, '', store.id).serial : null }
+    const instancesOfItem = (key, row) => {
+      if (!serial.on) return {}
+      const { instances, instancesRemoved } = serialPayload(serial, serialRowsKey(key, row.id), store.id)
+      return { instances, instancesRemoved }
+    }
+    const serialQty = (key, row) => String(stockCount(serial.rows[serialRowsKey(key, row.id)], store.id))
     const removeIds = plain ? [] : all.filter((x) => x.row.id && x.row.remove).map((x) => x.row.id)
     const { created, updated } = await saveVariantGroup(network.id, store.id, {
       groupId: shown?.variant?.groupId ?? newId(),
       shared,
       removeIds,
       plain,
-      items: list.map(({ options, row }) => ({
+      items: list.map(({ key, options, row }) => ({
         id: row.id,
         options,
         sku: row.sku ?? '',
@@ -695,18 +763,20 @@ export function ProductDialog({
         ...(showPurchase ? { purchasePrice: row.purchase, purchaseCurrency: row.purchaseCurrency } : {}),
         photos: row.photos,
         mainPhoto: row.mainPhoto ?? 0,
-        quantity: row.id ? '' : row.qty,
+        // з унікальними номерами кількість — скільки екземплярів у цій точці
+        quantity: row.id ? '' : serial.on ? serialQty(key, row) : row.qty,
         // свій мінімальний залишок (порожньо — як у товару)
         minStock: String(row.min ?? '').trim(),
+        ...instancesOfItem(key, row),
       })),
     })
     // нові — початковий залишок проведеним приходом; наявні — змінена кількість — інвентаризацією (як у звичайного товару)
     recordOpeningStocks(network.id, store.id, created.map((p) => ({ product: p, quantity: stockAt(p, store.id) })))
-    if (canCorrect && !plain) {
-      for (const { row } of list) {
+    if (canCorrect && (!plain || serial.on)) {
+      for (const { key, row } of list) {
         if (!row.id) continue
         const p = updated.find((u) => u.id === row.id)
-        const qty = Number(String(row.qty ?? '').replace(',', '.')) || 0
+        const qty = serial.on ? Number(serialQty(key, row)) : Number(String(row.qty ?? '').replace(',', '.')) || 0
         if (p && qty !== stockAt(p, store.id)) correctStock(network.id, store.id, p.id, qty)
       }
     }
@@ -716,6 +786,9 @@ export function ProductDialog({
   const onSubmit = async (values) => {
     let saved
     let quantity = 0
+    let docInstances
+    // унікальні номери: усі номери вписано й жоден не повторюється в мережі — інакше не зберігаємо
+    if (serialFailed()) return
     // товар з характеристиками (або був ним) — окремим шляхом
     const wasVariant = Boolean(shown?.variant)
     if (variantsOn && isNew && !hasRows) {
@@ -736,6 +809,11 @@ export function ProductDialog({
       try {
         saved = await saveVariants(values, { plain: !hasRows })
       } catch (error) {
+        if (/номер|екземпляр/i.test(error?.message ?? '') && serial.on) {
+          setSerialState((s) => ({ ...s, error: error.message }))
+          setTab(isNew ? 'main' : 'instances')
+          return
+        }
         setVariantsState((v) => ({ ...v, error: error?.message || 'Не вдалося зберегти варіанти. Спробуйте ще раз.' }))
         showVariants()
         return
@@ -747,10 +825,13 @@ export function ProductDialog({
       return
     }
     try {
+      // унікальні номери: назви й екземпляри (звичайний товар — ключ ''); кількість = екземпляри у залишку тут
+      const serialData = serialPayload(serial, '', store.id)
+      const serialQty = stockCount(serial.rows[''], store.id)
       if (shown) {
         // кількість — окремо: змінилася — проведена інвентаризація цього товару («Рух товару»)
         const { quantity: newQuantity, discountMode: _m, discountValue: _v, ...rest } = values
-        const card = { ...rest, discount: formToRule(values) }
+        const card = { ...rest, discount: formToRule(values), ...serialData }
         // без правила «Бачити ціну закупівлі» поля немає — ціна закупівлі лишається як була
         if (!showPurchase) {
           card.purchasePrice = shown.purchasePrice == null ? '' : String(shown.purchasePrice)
@@ -758,13 +839,15 @@ export function ProductDialog({
         }
         saved = await updateProduct(shown.id, store.id, card)
         if (canCorrect) {
-          correctStock(network.id, store.id, shown.id, Number(String(newQuantity ?? '').replace(',', '.')) || 0)
+          correctStock(network.id, store.id, shown.id, serial.on ? serialQty : Number(String(newQuantity ?? '').replace(',', '.')) || 0)
         }
       } else {
-        quantity = Number(String(values.quantity ?? '').replace(',', '.')) || 0
-        const data = { ...values, discount: formToRule(values) }
+        quantity = serial.on ? serialQty : Number(String(values.quantity ?? '').replace(',', '.')) || 0
+        const data = { ...values, discount: formToRule(values), ...serialData, ...(serial.on ? { quantity: String(quantity) } : {}) }
         if (toDocument) {
-          saved = await addProduct(network.id, store.id, { ...data, quantity: '' })
+          // з приходу: екземпляри йдуть рядком документа (стануть залишком, коли прихід проведуть), а не в товар
+          docInstances = serial.on ? serialData.instances.map(({ id, values: v }) => ({ id, values: v })) : undefined
+          saved = await addProduct(network.id, store.id, { ...data, quantity: '', ...(serial.on ? { instances: [], instancesRemoved: [] } : {}) })
         } else {
           saved = await addProduct(network.id, store.id, data)
           // початковий залишок — проведений прихід (щоб у «Русі товару» було видно, звідки він)
@@ -772,8 +855,13 @@ export function ProductDialog({
         }
       }
       close()
-      onSaved?.(saved, { quantity })
+      onSaved?.(saved, { quantity, ...(docInstances ? { instances: docInstances } : {}) })
     } catch (error) {
+      if (error?.field === 'instances') {
+        setSerialState((s) => ({ ...s, error: error.message }))
+        setTab(isNew ? 'main' : 'instances')
+        return
+      }
       handleError(error, setError)
       return
     }
@@ -782,13 +870,47 @@ export function ProductDialog({
     if (getPrinterSettings().labelOnSave) onPrintLabel?.(saved)
   }
 
+  // перемикач «Унікальні номери» (під «Варіанти» в тому самому списку): увімкнено — назви номерів під ним
+  const serialSwitch = (
+    <SwitchRow
+      id={`${formId}-serial`}
+      label="Унікальні номери"
+      description={serialHint}
+      checked={serial.on}
+      disabled={serialLocked}
+      onChange={(on) => setSerial({ ...serial, on, fields: on && !serial.fields.length ? ['Серійний номер'] : serial.fields, error: '' })}
+    >
+      {serial.on && <SerialFields idPrefix={formId} state={serial} onChange={setSerial} lockedIndexes={lockedFields} />}
+    </SwitchRow>
+  )
+  // блоки екземплярів: звичайний товар — один; з варіантами — кожен варіант (що піде в збереження) своїм
+  const serialSections = withVariants
+    ? variantRows(variants, shown, store.id, currencies)
+        .filter((x) => isKept(x.row))
+        .map((x) => ({ key: serialRowsKey(x.key, x.row.id), label: x.options.map((o) => o.value).join(' · ') }))
+    : [{ key: '', label: '' }]
+  const serialList = (
+    <section ref={serialRef} aria-label="Екземпляри" className="mt-6 scroll-mt-2">
+      {serialSections.length ? (
+        <InstanceList state={serial} onChange={setSerial} sections={serialSections} conflicts={conflicts} storeId={store.id} />
+      ) : (
+        <p className="text-sm text-muted-foreground">Додайте варіанти — у кожного будуть свої екземпляри.</p>
+      )}
+    </section>
+  )
+  const serialError = serial.error ? (
+    <p role="alert" className="mt-3 text-sm text-destructive">
+      {serial.error}
+    </p>
+  ) : null
+
   return (
     <Dialog open={open} onOpenChange={(value) => !isSubmitting && onOpenChange(value)}>
       {/* товар з характеристиками — ширше (таблиця варіантів) */}
       <DialogContent className={withVariants ? 'sm:max-w-5xl' : 'sm:max-w-2xl'}>
         <DialogHeader>
           <DialogTitle>
-            {isNew ? (variantKind ? 'Новий товар з варіантами' : 'Новий товар') : variantKind ? 'Редагування товару з варіантами' : 'Редагування товару'}
+            {isNew ? 'Новий товар' : 'Редагування товару'}
           </DialogTitle>
         </DialogHeader>
 
@@ -809,6 +931,13 @@ export function ProductDialog({
                   Характеристики
                   {specCount > 0 && <span className="rounded-sm bg-gs-100 px-1.5 text-xs font-medium tabular-nums text-gs-900">{specCount}</span>}
                 </TabsTrigger>
+                {/* наявний товар з унікальними номерами — усі екземпляри (у залишку й продані) */}
+                {serial.on && !isNew && (
+                  <TabsTrigger value="instances" className="flex-none px-0">
+                    Екземпляри
+                    <span className="rounded-sm bg-gs-100 px-1.5 text-xs font-medium tabular-nums text-gs-900">{instanceTotal}</span>
+                  </TabsTrigger>
+                )}
               </TabsList>
               <TabsContent value="main" forceMount className="data-[state=inactive]:hidden">
                 <ProductFields
@@ -821,7 +950,21 @@ export function ProductDialog({
                   showPurchase={showPurchase}
                   vatPayer={isVatPayerNetwork(network)}
                   withVariants={withVariants}
+                  serial={serial.on}
                 />
+                {/* одне вікно для всіх видів товару (рішення власника 2026-11-28, макет V3aS9ubiFDgZvvLNHAUFb9): варіанти —
+                    перемикачем; наявний товар вид не змінює (звичайний у товар з варіантами не перетворюється) */}
+                <ListBox className="mt-6">
+                  <SwitchRow
+                    id={`${formId}-variants`}
+                    label="Варіанти"
+                    description={isNew ? 'Колір, розмір, об’єм — у кожного своя ціна, штрихкод і залишок' : variantKind ? 'Товар з варіантами' : 'Товар уже створено без варіантів'}
+                    checked={variantKind}
+                    disabled={!isNew}
+                    onChange={setVariantKind}
+                  />
+                  {serialSwitch}
+                </ListBox>
                 {variantsOn && (
                 <section ref={variantsRef} aria-label="Варіанти" className="mt-6 scroll-mt-2">
                 <VariantsTab
@@ -842,26 +985,56 @@ export function ProductDialog({
                   showPurchase={showPurchase}
                   canQuantity={isNew || canCorrect}
                   canDelete={canDelete}
+                  serialCounts={serial.on ? (key, id) => stockCount(serial.rows[serialRowsKey(key, id)], store.id) : null}
                 />
                 </section>
                 )}
+                {/* новий товар: екземпляри — тут, під полями (з варіантами — у кожного варіанту свої); наявний — вкладка «Екземпляри» */}
+                {serial.on && isNew && serialList}
+                {serial.on && !isNew && (
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    Екземпляри — на вкладці «Екземпляри»: номери, стан, продані.
+                  </p>
+                )}
+                {serialError}
               </TabsContent>
               <TabsContent value="specs">
                 <SpecsTab networkId={network.id} rows={specRows} onChange={setSpecs} />
               </TabsContent>
+              {serial.on && !isNew && (
+                <TabsContent value="instances">
+                  <InstancesTab
+                    state={serial}
+                    onChange={setSerial}
+                    sections={serialSections}
+                    conflicts={conflicts}
+                    storeId={store.id}
+                    placeName={placeName}
+                    canStock={canCorrect}
+                  />
+                  {serialError}
+                </TabsContent>
+              )}
             </Tabs>
           ) : (
-            <ProductFields
-              formId={formId}
-              form={form}
-              network={network}
-              currencies={currencies}
-              quantityLocked={!isNew && !canCorrect}
-                  quantityPlaceholder={quantityPlaceholder}
-              showPurchase={showPurchase}
-              quantityLabel={toDocument ? 'Кількість у приході' : soloOf(network) ? undefined : `Кількість · ${store.name}`}
-              vatPayer={isVatPayerNetwork(network)}
-            />
+            <>
+              <ProductFields
+                formId={formId}
+                form={form}
+                network={network}
+                currencies={currencies}
+                quantityLocked={!isNew && !canCorrect}
+                quantityPlaceholder={quantityPlaceholder}
+                showPurchase={showPurchase}
+                quantityLabel={toDocument ? 'Кількість у приході' : soloOf(network) ? undefined : `Кількість · ${store.name}`}
+                vatPayer={isVatPayerNetwork(network)}
+                serial={serial.on}
+              />
+              {/* з приходу: товар з унікальними номерами — номери екземплярів підуть рядком приходу */}
+              <ListBox className="mt-6">{serialSwitch}</ListBox>
+              {serial.on && serialList}
+              {serialError}
+            </>
           )}
         </form>
 
@@ -884,7 +1057,7 @@ export function ProductDialog({
             type="submit"
             form={formId}
             className="max-sm:flex-1"
-            disabled={isSubmitting || (!isNew && !isDirty && !variantsDirty)}
+            disabled={isSubmitting || (!isNew && !isDirty && !variantsDirty && !serialDirty)}
           >
             {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
             {isSubmitting

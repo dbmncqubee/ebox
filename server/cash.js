@@ -13,7 +13,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 
-import { accessOf, hideCost, receiptWithoutCost, seesStock } from './access.js'
+import { accessOf, hideCost, receiptWithoutCost, seesStock, viewRecord } from './access.js'
 import { ApiError, toAccount } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { createFiscalEngine, offlineInfo } from './fiscal/engine.js'
@@ -32,6 +32,7 @@ import { bonusFor, bonusProgramOf } from '../src/lib/bonus-core.js'
 import { customerPart } from '../src/lib/discounts-core.js'
 import { normalizeRules, OWNER_CASHIER } from '../src/lib/rules.js'
 import { formatShortName } from '../src/lib/user-name.js'
+import { instanceSerials, instancesOf, instanceText, serialFields } from '../src/lib/serial-core.js'
 
 const round2 = (v) => Math.round(Number(v) * 100) / 100
 // ім’я людини для чека: «Прізвище І. П.» (запис користувача з бази → профіль)
@@ -239,6 +240,79 @@ function seenBy(network, user, result) {
     ...(result.receipt ? { receipt: receiptWithoutCost(result.receipt) } : {}),
     records: (result.records ?? []).map((r) => (r.data && (r.collection === 'shifts' || r.collection === 'shiftsHistory') ? { ...r, data: hideCost(r.data) } : r)),
   }
+}
+
+/** Записи відповіді каси очима людини: товари (екземпляри, продані цим чеком) — як у синхронізації (server/access.js viewRecord). */
+function recordsFor(network, user, records) {
+  const access = accessOf(network, user.id)
+  return (records ?? []).map((r) => (r.collection === 'products' && r.data ? { ...r, data: viewRecord(access, 'products', r.data) } : r)).filter((r) => r.collection !== 'products' || r.data)
+}
+
+/* ---------- унікальні номери (src/lib/serial-core.js) ---------- */
+
+// екземпляри, які саме зараз продає інший чек (між перевіркою й записом — ДПС): той самий не продадуть двічі одночасно
+const selling = new Set()
+
+/**
+ * Продаж товару з унікальними номерами: кожен рядок — один екземпляр (instanceId), 1 шт., у залишку саме тут, у чеку один раз.
+ * → Map(instanceId → { productId, item, fields }). Перевіряємо ДО ДПС: чек, що не пройде, не реєструємо.
+ */
+function saleInstances(draft, products, storeId) {
+  const out = new Map()
+  if (draft.type !== 'sale') return out
+  for (const l of draft.lines) {
+    const product = products.get(String(l.productId ?? ''))
+    const fields = serialFields(product)
+    const id = String(l.instanceId ?? '')
+    if (!fields.length) {
+      if (id) throw new ApiError(400, `«${l.name}»: товар без унікальних номерів`)
+      continue
+    }
+    if (!id) throw new ApiError(409, `«${l.name}»: оберіть екземпляр (номер) — товар з унікальними номерами`, { code: 'INSTANCE' })
+    if (Number(l.quantity) !== 1) throw new ApiError(400, `«${l.name}»: екземпляр — лише 1 шт.`)
+    if (out.has(id)) throw new ApiError(409, `«${l.name}»: той самий екземпляр двічі в чеку`, { code: 'INSTANCE' })
+    const item = instancesOf(product).find((x) => x.id === id)
+    if (!item) throw new ApiError(409, `«${l.name}»: такого екземпляра вже немає — оновіть кошик`, { code: 'INSTANCE' })
+    const text = instanceText(fields, item)
+    if (item.status !== 'stock') throw new ApiError(409, `«${l.name}» (${text}) уже продано`, { code: 'INSTANCE' })
+    if (item.locationId !== storeId) throw new ApiError(409, `«${l.name}» (${text}) — не в цьому магазині`, { code: 'INSTANCE' })
+    out.set(id, { productId: product.id, item, fields })
+  }
+  return out
+}
+
+/**
+ * Екземпляри чека в товарах (у транзакції чека): продаж — «продано» (коли, чек, магазин, покупець), повернення — знову «у залишку»
+ * в магазині, де повернули. → записи товарів для writeServer.
+ */
+async function instanceEntries(client, receipt, storeId) {
+  const changes = new Map() // товар → Set(екземпляр)
+  for (const l of receipt.lines) {
+    if (!l.instanceId || !l.productId) continue
+    if (!changes.has(l.productId)) changes.set(l.productId, new Set())
+    changes.get(l.productId).add(l.instanceId)
+  }
+  const entries = []
+  for (const [productId, ids] of changes) {
+    const row = (await client.query("SELECT data FROM records WHERE collection = 'products' AND id = $1 AND NOT deleted", [productId])).rows[0]
+    if (!row) continue
+    const instances = instancesOf(row.data).map((x) => {
+      if (!ids.has(x.id)) return x
+      const { soldAt: _a, receiptId: _r, receiptNumber: _n, soldStoreId: _s, customerName: _c, ...rest } = x
+      if (receipt.type === 'return') return { ...rest, status: 'stock', locationId: storeId, returnedAt: receipt.createdAt }
+      return {
+        ...rest,
+        status: 'sold',
+        soldAt: receipt.createdAt,
+        receiptId: receipt.id,
+        receiptNumber: receipt.fiscalNumber ?? receipt.number,
+        soldStoreId: storeId,
+        ...(receipt.customer?.name ? { customerName: receipt.customer.name } : {}),
+      }
+    })
+    entries.push({ collection: 'products', id: productId, data: { ...row.data, instances } })
+  }
+  return entries
 }
 
 /* ---------- API ---------- */
@@ -519,8 +593,18 @@ function checkSaleRules(network, user, storeId, draft, customer) {
   if (Number(draft.bonus?.spent) > 0 && !hasRule(network, user.id, storeId, 'bonusSpend')) throw new ApiError(403, 'Немає правила «Списувати бонуси»', { code: 'FORBIDDEN' })
 }
 
-const saleLine = ({ cost: claimed, ...line }, cost) => ({ ...line, ...(cost != null ? { cost } : Number(claimed) > 0 ? { cost: round2(claimed) } : {}) })
-const returnLine = ({ cost: _c, ...line }, sold) => ({ ...line, productId: sold.productId ?? line.productId, ...(sold.cost != null ? { cost: sold.cost } : {}) })
+// екземпляр і його номери — з бази (pick), а не з пристрою
+const saleLine = ({ cost: claimed, instanceId: _i, serials: _s, ...line }, cost, pick) => ({
+  ...line,
+  ...(cost != null ? { cost } : Number(claimed) > 0 ? { cost: round2(claimed) } : {}),
+  ...(pick ? { instanceId: pick.item.id, serials: instanceSerials(pick.fields, pick.item) } : {}),
+})
+const returnLine = ({ cost: _c, instanceId: _i, serials: _s, ...line }, sold) => ({
+  ...line,
+  productId: sold.productId ?? line.productId,
+  ...(sold.cost != null ? { cost: sold.cost } : {}),
+  ...(sold.instanceId ? { instanceId: sold.instanceId, ...(sold.serials ? { serials: sold.serials } : {}) } : {}),
+})
 
 /** Продаж не власника: правила «Знижка» й «Списувати бонуси», ціни й межі знижок — за картками товарів. */
 function checkSale(network, user, storeId, draft, customer, products, rates) {
@@ -547,6 +631,8 @@ export async function checkReceiptDraft(who, body) {
   const products = await productsOf(network.id, draft.lines)
   checkSale(network, user, storeId, draft, customer, products, await ratesFor(network, products))
   bonusOf(network, draft, null, customer)
+  // екземпляр (унікальні номери) уже продали на іншій касі — картку не списуємо
+  saleInstances(draft, products, storeId)
   return { quote: makeQuote({ userId: user.id, networkId: network.id, storeId, draft }) }
 }
 
@@ -589,49 +675,60 @@ export async function addReceipt(who, body) {
       throw new ApiError(403, 'Немає правила «Продавати без фіскалізації»', { code: 'FORBIDDEN' })
     }
     const money = bonusOf(network, draft, original, customer, agreed)
-    const { nextReceipt } = await counters(registrarId, shift.mode)
-    const receipt = {
-      ...draft,
-      id: typeof draft.id === 'string' && draft.id ? draft.id : randomUUID(),
-      number: nextReceipt,
-      fiscalNumber: null,
-      offline: undefined,
-      mode: shift.mode,
-      // «Касир» — офіційний касир зміни (від чийого імені чек у ДПС); «Продавець» — учасник, що провів чек
-      cashierName: shift.cashierName,
-      sellerName: personName(user),
-      sellerId: user.id,
-      ...(original?.sellerName ? { sellerName: original.sellerName, sellerId: original.sellerId ?? undefined } : {}),
-      ...(draft.type === 'return' ? { refundedBy: personName(user), refundedById: user.id } : {}),
-      customer: money.customer ?? undefined,
-      bonus: money.bonus ? { ...money.bonus, balance: round2(customer?.bonus ?? 0) } : undefined,
-      // товар повернення — той, що в чеку продажу; собівартість — з картки товару (повернення — як у продажу)
-      lines: draft.lines.map((l) => (draft.type === 'return' ? returnLine(l, original.lines[l.lineIndex]) : saleLine(l, costOf(network, products.get(String(l.productId ?? '')), rates)))),
-      createdAt: new Date().toISOString(),
-      // чек не йшов у ДПС (галочка «Фіскалізувати чек» знята) — не входить у Z-звіт
-      ...(shift.fiscal && !fiscalize ? { nofiscal: true } : {}),
+    // унікальні номери: який екземпляр продаємо — перевірено ДО ДПС; поки чек іде в ДПС, той самий екземпляр не продасть інша каса
+    const picks = saleInstances(draft, products, storeId)
+    const busy = [...picks.keys()].find((id) => selling.has(id))
+    if (busy) throw new ApiError(409, 'Цей екземпляр саме зараз продають на іншій касі', { code: 'INSTANCE' })
+    picks.forEach((_, id) => selling.add(id))
+    try {
+      const { nextReceipt } = await counters(registrarId, shift.mode)
+      const receipt = {
+        ...draft,
+        id: typeof draft.id === 'string' && draft.id ? draft.id : randomUUID(),
+        number: nextReceipt,
+        fiscalNumber: null,
+        offline: undefined,
+        mode: shift.mode,
+        // «Касир» — офіційний касир зміни (від чийого імені чек у ДПС); «Продавець» — учасник, що провів чек
+        cashierName: shift.cashierName,
+        sellerName: personName(user),
+        sellerId: user.id,
+        ...(original?.sellerName ? { sellerName: original.sellerName, sellerId: original.sellerId ?? undefined } : {}),
+        ...(draft.type === 'return' ? { refundedBy: personName(user), refundedById: user.id } : {}),
+        customer: money.customer ?? undefined,
+        bonus: money.bonus ? { ...money.bonus, balance: round2(customer?.bonus ?? 0) } : undefined,
+        // товар повернення — той, що в чеку продажу; собівартість — з картки товару (повернення — як у продажу)
+        lines: draft.lines.map((l) => (draft.type === 'return' ? returnLine(l, original.lines[l.lineIndex]) : saleLine(l, costOf(network, products.get(String(l.productId ?? '')), rates), picks.get(String(l.instanceId ?? ''))))),
+        createdAt: new Date().toISOString(),
+        // чек не йшов у ДПС (галочка «Фіскалізувати чек» знята) — не входить у Z-звіт
+        ...(shift.fiscal && !fiscalize ? { nofiscal: true } : {}),
+      }
+      const ctx = shift.fiscal && fiscalize ? contextFor(network, storeId, registrarId, shift.mode, cashier) : null
+      if (ctx) {
+        await fiscalEngine().syncOffline(ctx).catch(() => {})
+        const result = await fiscal(() => fiscalEngine().register(ctx, checkDocument(ctx, receipt), { kind: 'check' }))
+        Object.assign(receipt, fiscalFields(result), { createdAt: result.at })
+      }
+      const updated = { ...shift, receipts: [...shift.receipts, receipt] }
+      // чек, залишки й бонуси покупця — однією транзакцією
+      const { written, stock } = await writeServer([{ collection: 'shifts', id: updated.registrarId, data: updated }], user.id, {
+        within: async (client) => {
+          const entries = []
+          if (receipt.bonus) {
+            const fresh = await findCustomer(client, network.id, receipt.customer.id)
+            const balance = Math.max(0, round2((Number(fresh?.bonus) || 0) + money.delta))
+            receipt.bonus.balance = balance
+            if (fresh && money.delta !== 0) entries.push({ collection: 'customers', id: receipt.customer.id, data: { ...fresh, bonus: balance } })
+          }
+          // екземпляри: продано / знову в залишку — тим самим записом, що й чек
+          entries.push(...(await instanceEntries(client, receipt, storeId)))
+          return { entries, moves: receiptMoves(receipt, storeId), networkId: network.id }
+        },
+      })
+      return seenBy(network, user, { receipt, shift: updated, records: recordsFor(network, user, written), stock })
+    } finally {
+      picks.forEach((_, id) => selling.delete(id))
     }
-    const ctx = shift.fiscal && fiscalize ? contextFor(network, storeId, registrarId, shift.mode, cashier) : null
-    if (ctx) {
-      await fiscalEngine().syncOffline(ctx).catch(() => {})
-      const result = await fiscal(() => fiscalEngine().register(ctx, checkDocument(ctx, receipt), { kind: 'check' }))
-      Object.assign(receipt, fiscalFields(result), { createdAt: result.at })
-    }
-    const updated = { ...shift, receipts: [...shift.receipts, receipt] }
-    // чек, залишки й бонуси покупця — однією транзакцією
-    const { written, stock } = await writeServer([{ collection: 'shifts', id: updated.registrarId, data: updated }], user.id, {
-      within: async (client) => {
-        const entries = []
-        if (receipt.bonus) {
-          const fresh = await findCustomer(client, network.id, receipt.customer.id)
-          const balance = Math.max(0, round2((Number(fresh?.bonus) || 0) + money.delta))
-          receipt.bonus.balance = balance
-          if (fresh && money.delta !== 0) entries.push({ collection: 'customers', id: receipt.customer.id, data: { ...fresh, bonus: balance } })
-        }
-        return { entries, moves: receiptMoves(receipt, storeId), networkId: network.id }
-      },
-    })
-    return seenBy(network, user, { receipt, shift: updated, records: written, stock })
   })
 }
 

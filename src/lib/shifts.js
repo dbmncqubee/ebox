@@ -201,7 +201,8 @@ async function viaServer(action) {
 
 /** Сервер не прийняв ціну чи знижку (її щойно змінили) — підтягнути свіжі товари й правила, щоб кошик одразу був правильний. */
 function refreshOnRefusal(error) {
-  if (['PRICE', 'PRODUCT', 'DISCOUNT_LIMIT', 'FORBIDDEN', 'BAD_BONUS'].includes(error?.code)) syncNow()?.catch?.(() => {})
+  // INSTANCE — екземпляр (унікальні номери) уже продали чи прибрали: свіжий товар прибере його з кошика
+  if (['PRICE', 'PRODUCT', 'DISCOUNT_LIMIT', 'FORBIDDEN', 'BAD_BONUS', 'INSTANCE'].includes(error?.code)) syncNow()?.catch?.(() => {})
   throw error
 }
 
