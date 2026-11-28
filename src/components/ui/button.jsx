@@ -34,7 +34,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-transparent font-semibold text-gs-1000 hover:bg-gs-100 aria-expanded:bg-gs-100 data-[state=open]:bg-gs-100",
+        // головна (акцентна) — залита помаранчевим, без окантовки (рішення власника 2026-11-28)
+        default: "bg-gs-accent font-semibold text-gs-accent-fg hover:bg-gs-accent-hover aria-expanded:bg-gs-accent-hover data-[state=open]:bg-gs-accent-hover",
         destructive:
           "bg-transparent font-semibold text-gs-red-fg hover:bg-gs-100",
         outline: OUTLINE,

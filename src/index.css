@@ -25,10 +25,14 @@
   --gs-alpha-200: #00000014;
   --gs-alpha-400: #00000014;
   --gs-primary-hover: #383838;
+  /* акцент EBox — помаранчевий (рішення власника 2026-11-28): головні кнопки, увімкнені перемикачі й галочки, фокус */
+  --gs-accent: #f97316;
+  --gs-accent-hover: #ea580c;
+  --gs-accent-fg: #ffffff;
   --gs-red-800: #da2f35;
   --gs-red-900: #cb2a2f;
   --gs-red-fg: #cb2a2f;
-  --gs-blue-700: #0070f3;
+  --gs-blue-700: #f97316;
   --gs-shadow-border: 0 0 0 1px #00000014;
   --gs-shadow-small: 0px 2px 2px #0000000a;
   --gs-shadow-menu: 0 0 0 1px #00000014, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
@@ -78,10 +82,13 @@
   --gs-alpha-200: #ffffff17;
   --gs-alpha-400: #ffffff24;
   --gs-primary-hover: #cccccc;
+  --gs-accent: #f97316;
+  --gs-accent-hover: #fb8a3c;
+  --gs-accent-fg: #ffffff;
   --gs-red-800: #d93036;
   --gs-red-900: #ff6166;
   --gs-red-fg: #ff6166;
-  --gs-blue-700: #52a8ff;
+  --gs-blue-700: #f97316;
   --gs-shadow-border: 0 0 0 1px #ffffff24;
   --gs-shadow-small: 0px 1px 2px #00000029;
   --gs-shadow-menu: 0 0 0 1px #ffffff25, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
@@ -150,6 +157,9 @@
   --color-gs-red-hover: var(--gs-red-900);
   --color-gs-red-fg: var(--gs-red-fg);
   --color-gs-blue: var(--gs-blue-700);
+  --color-gs-accent: var(--gs-accent);
+  --color-gs-accent-hover: var(--gs-accent-hover);
+  --color-gs-accent-fg: var(--gs-accent-fg);
   --shadow-gs-border: var(--gs-shadow-border);
   --shadow-gs-small: var(--gs-shadow-small);
   --shadow-gs-menu: var(--gs-shadow-menu);

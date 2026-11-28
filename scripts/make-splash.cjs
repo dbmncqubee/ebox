@@ -14,7 +14,7 @@ const W = 440
 const H = 220
 const { version } = require('../package.json')
 const LOGO =
-  '<svg viewBox="0 0 32 32" width="64" height="64"><rect width="32" height="32" rx="9" fill="#171717"/><rect x=".3" y=".3" width="31.4" height="31.4" rx="8.7" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width=".6"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>'
+  '<svg viewBox="0 0 32 32" width="64" height="64"><rect width="32" height="32" rx="9" fill="#f97316"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>'
 const HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
   * { margin: 0; box-sizing: border-box; }
   html, body { width: ${W}px; height: ${H}px; overflow: hidden; }

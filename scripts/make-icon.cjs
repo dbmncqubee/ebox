@@ -1,6 +1,6 @@
 /**
- * Значок EBox — тёмний заокруглений квадрат (#171717, як primary у shadcn) з тонким світлим краєм
- * (видно й на темному тлі) і біла «E» лініями. Той самий малюнок — у public/favicon.svg,
+ * Значок EBox — помаранчевий заокруглений квадрат (#f97316, рішення власника 2026-11-28) без окантовки
+ * і біла «E» лініями. Той самий малюнок — у public/favicon.svg,
  * components/app-logo.jsx, electron/setup.html, electron/titlebar.html, scripts/make-splash.cjs.
  * Робить: build/icon.png (512), electron/icon.png, build/icon.ico + electron/icon.ico + public/favicon.ico
  * (16…256, PNG усередині), public/apple-touch-icon.png (180, без прозорих кутів — iOS заокруглює сам).
@@ -11,8 +11,8 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const MARK =
-  '<rect width="32" height="32" rx="9" fill="#171717"/><rect x=".3" y=".3" width="31.4" height="31.4" rx="8.7" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width=".6"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>'
-const TOUCH = '<rect width="32" height="32" fill="#171717"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>'
+  '<rect width="32" height="32" rx="9" fill="#f97316"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>'
+const TOUCH = '<rect width="32" height="32" fill="#f97316"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>'
 const page = (inner, size) =>
   `<!doctype html><html><body style="margin:0;background:transparent"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="${size}" height="${size}" style="display:block">${inner}</svg></body></html>`
 
