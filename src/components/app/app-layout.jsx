@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { SidebarInset, SidebarProvider, useSidebar } from '@/components/ui/sidebar'
 import { AppSidebar } from '@/components/app/app-sidebar'
-import { MobileTabBar, MobileTopBar, StatusBar, TabBar } from '@/components/app/obsidian-shell'
+import { MobileTabBar, MobileTopBar } from '@/components/app/app-menu'
 import { AccountSettingsProvider } from '@/components/account/account-settings-dialog'
 import { CreatePlaceProvider } from '@/components/networks/create-place-dialog'
 import { ErrorBoundary } from '@/components/error-boundary'
@@ -67,9 +67,7 @@ function AppShell() {
           {/* край → вміст: 8px з усіх боків, як між кнопками (рішення власника 2026-11-19); на телефоні внизу — місце під вкладки (68px + 8) */}
           {/* телефон: угорі «де я» (тап — шторка «Місця»), сповіщення */}
           <MobileTopBar />
-          {/* ПК: вкладки над вмістом (Obsidian, етап 2) */}
-          {!isMobile && <TabBar />}
-          <main className="flex flex-1 flex-col p-2 max-lg:pb-18 lg:pb-9">
+          <main className="flex flex-1 flex-col p-3 max-lg:pt-0 max-lg:pb-19 lg:p-3">
             {/* Ошибка страницы ломает только контент — левая панель остаётся.
               key: при переходе на другую страницу ошибка сбрасывается. */}
             <ErrorBoundary key={pathname} fallback={(reset) => <PageError onRetry={reset} />}>
@@ -80,7 +78,6 @@ function AppShell() {
             </ErrorBoundary>
           </main>
           <MobileTabBar />
-          {!isMobile && <StatusBar />}
         </SidebarInset>
         {/* вікно «Сповіщення» — з кнопки в лівій панелі */}
         <NotificationsDialog />

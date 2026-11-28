@@ -16,9 +16,6 @@
         try { pref = localStorage.getItem('ebox.theme') } catch (e) {}
         var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)
         document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-        var accent = null
-        try { accent = localStorage.getItem('ebox.accent') } catch (e) {}
-        if (accent === 'blue' || accent === 'orange' || accent === 'red') document.documentElement.dataset.accent = accent
       })()
     </script>
   </head>

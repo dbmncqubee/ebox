@@ -26,36 +26,34 @@ import { Slot } from "radix-ui"
 // Geist (vercel.com/geist/button, вибір 2026-11-21): primary — gray-1000 (чорна / світла в темній), secondary — тло
 // background-100 з тонкою лінією shadow-border, tertiary — без тла; радіус 6 (великі 8), 14px medium; розміри small 32 ·
 // medium 36 (за замовчуванням) · large 40; фокус — синє кільце.
-// Obsidian (2026-11-28): звичайна кнопка — тло кнопки з тонкою тінню (світла — біла, темна — #363636), наведення — на тон світліша
-const OUTLINE = "bg-ob-btn text-gs-1000 shadow-ob-btn hover:bg-ob-btn-hover aria-expanded:bg-ob-btn-hover data-[state=open]:bg-ob-btn-hover"
+const OUTLINE = "bg-gs-bg text-gs-1000 shadow-gs-border hover:bg-gs-100 aria-expanded:bg-gs-100 data-[state=open]:bg-gs-100"
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ob-accent disabled:pointer-events-none disabled:opacity-50 aria-invalid:outline-2 aria-invalid:outline-gs-red [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 aria-invalid:outline-2 aria-invalid:outline-gs-red [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-ob-accent text-white hover:bg-ob-accent-hover",
+        default: "bg-gs-1000 text-gs-bg hover:bg-gs-primary-hover",
         destructive:
           "bg-gs-red text-white hover:bg-gs-red-hover",
         outline: OUTLINE,
         secondary: OUTLINE,
-        danger: "bg-ob-btn text-gs-red-fg shadow-ob-btn hover:bg-ob-btn-hover",
+        danger: "bg-gs-bg text-gs-red-fg shadow-gs-border hover:bg-gs-100",
         ghost: OUTLINE,
         bare: "text-gs-1000 hover:bg-gs-a200",
         quiet: OUTLINE,
         link: "h-auto! px-0! text-gs-1000 underline-offset-4 hover:underline",
       },
       size: {
-        // Obsidian: усі кнопки 28, поле 12 (зі значком — 8); xl — каса й головна дія документа, 48 з кутом 8
-        default: "h-7 px-3 has-[>svg:first-child]:pl-2 has-[>svg:last-child]:pr-2",
-        sm: "h-7 px-3 has-[>svg:first-child]:pl-2 has-[>svg:last-child]:pr-2",
-        lg: "h-7 px-3 has-[>svg:first-child]:pl-2 has-[>svg:last-child]:pr-2",
-        xl: "h-12 w-full rounded-lg px-4 text-base font-semibold",
-        xs: "h-6 px-2",
-        icon: "size-7",
-        "icon-lg": "size-7",
-        "icon-sm": "size-7",
-        "icon-xs": "size-6",
+        default: "h-9 px-4 has-[>svg:first-child]:pl-3 has-[>svg:last-child]:pr-3",
+        sm: "h-9 px-3 has-[>svg:first-child]:pl-2.5 has-[>svg:last-child]:pr-2.5",
+        lg: "h-9 px-4 has-[>svg:first-child]:pl-3 has-[>svg:last-child]:pr-3",
+        xl: "h-9 w-full px-4",
+        xs: "h-9 px-3",
+        icon: "size-9",
+        "icon-lg": "size-9",
+        "icon-sm": "size-9",
+        "icon-xs": "size-9",
       },
     },
     defaultVariants: {

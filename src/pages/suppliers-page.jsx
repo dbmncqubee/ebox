@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { HandCoins, PackagePlus, Pencil, Plus, Trash2, Truck, Wallet } from 'lucide-react'
 
 import { AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
@@ -99,9 +99,7 @@ export function SuppliersPage() {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [place, setPlace] = useState(ALL_PLACES)
-  // ?open=<id> — запис відкрито одразу (вкладка з «Відкрити у вкладці», Obsidian етап 3)
-  const location = useLocation()
-  const [selectedId, setSelectedId] = useState(() => new URLSearchParams(location.search).get('open'))
+  const [selectedId, setSelectedId] = useState(null)
   const [dialog, setDialog] = useState(null) // { kind: 'card', supplier? } | { kind: 'money', type, supplier }
 
   useEffect(() => {
@@ -166,7 +164,6 @@ export function SuppliersPage() {
       panel={
         <SidePanel
           open={Boolean(selected)}
-          openTo={selected ? `${location.pathname}?open=${selected.id}` : null}
           onOpenChange={(open) => !open && setSelectedId(null)}
           title={selected?.name ?? ''}
           footer={

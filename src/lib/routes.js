@@ -56,7 +56,5 @@ export const stockPath = (networkId, storeId, docId) =>
  */
 export const locationPath = (networkId, kind, id) => `/networks/${networkId}/${kind}/${id}`
 export const locationProductsPath = (networkId, kind, id) => `${locationPath(networkId, kind, id)}/products`
-/** Товар окремою сторінкою (вкладкою) — Obsidian, етап 3. */
-export const productRecordPath = (networkId, kind, id, productId) => `${locationProductsPath(networkId, kind, id)}/${productId}`
 export const locationStockPath = (networkId, kind, id, docId) =>
   `${locationPath(networkId, kind, id)}/stock${docId ? `/${docId}` : ''}`
