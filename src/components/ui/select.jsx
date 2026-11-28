@@ -39,7 +39,7 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "flex w-fit items-center justify-between gap-2 rounded-md bg-gs-bg px-3 text-left text-sm whitespace-nowrap text-gs-1000 shadow-gs-border transition-shadow outline-none hover:shadow-[0_0_0_1px_var(--gs-gray-500)] focus-visible:shadow-gs-input-focus disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-2 aria-invalid:ring-destructive data-[placeholder]:text-gs-700 data-[size=default]:h-9 data-[size=sm]:h-9 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-gs-900",
+        "flex w-fit items-center justify-between gap-2 rounded-md bg-ob-btn px-2 text-left text-sm whitespace-nowrap text-gs-1000 shadow-ob-btn transition-shadow outline-none hover:shadow-[0_0_0_1px_var(--gs-gray-500)] focus-visible:shadow-gs-input-focus disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-2 aria-invalid:ring-destructive data-[placeholder]:text-gs-700 data-[size=default]:h-7 data-[size=sm]:h-7 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-gs-900",
         className
       )}
       {...props}
@@ -106,7 +106,7 @@ function SelectLabel({
   return (
     <SelectPrimitive.Label
       data-slot="select-label"
-      className={cn("flex h-8 items-center px-2 text-xs text-gs-900", className)}
+      className={cn("flex h-7 items-center px-2 text-xs text-gs-900", className)}
       {...props}
     />
   )
@@ -121,7 +121,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-md py-2 pr-8 pl-2 text-sm break-words outline-hidden select-none *:[span]:last:min-w-0 hover:bg-gs-a100 focus:bg-gs-a100 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+        "relative flex min-h-7 w-full cursor-pointer items-center gap-2 rounded-md py-1 pr-8 pl-2 text-sm break-words outline-hidden select-none *:[span]:last:min-w-0 hover:bg-gs-a100 focus:bg-gs-a100 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
         className
       )}
       {...props}

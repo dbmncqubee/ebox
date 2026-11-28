@@ -1,9 +1,11 @@
 import { createContext, useContext, useEffect, useRef } from 'react'
-import { XIcon } from 'lucide-react'
+import { SquareArrowOutUpRight, XIcon } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { useMediaQuery, useWideScreen } from '@/hooks/use-media-query'
+import { openTab } from '@/lib/tabs'
 import { cn } from '@/lib/utils'
 import { Hint } from '@/components/ui/tooltip'
 
@@ -52,7 +54,7 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
     // телефон і планшет: висота — екран мінус шапка «де я» (56px) і місце під нижні вкладки (76px); пошук і кнопки
     // на місці, прокручується таблиця (TABLE_FRAME); вміст вищий — прокручується сама колонка
     return (
-      <div className="flex h-[calc(100dvh-8.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-3 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0">
+      <div className="flex h-[calc(100dvh-8rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-3 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0">
         {header}
         {children}
         {panel}
@@ -62,7 +64,8 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
   return (
     <div
       className={cn(
-        '-m-3 grid h-dvh',
+        // Obsidian: над вмістом вкладки 40, унизу рядок стану 28 — колонка між ними; край вмісту 8
+        '-mx-2 -mt-2 -mb-9 grid h-[calc(100dvh-4.25rem)]',
         overlay ? 'relative grid-cols-1 overflow-hidden' : hasPanel ? 'grid-cols-[minmax(0,1fr)_24rem]' : 'grid-cols-1'
       )}
     >
@@ -70,11 +73,11 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
           header — рядок інструментів на місці (тло сторінки, без окремої смуги): прокрутка починається під ним */}
       {header ? (
         <div className="flex min-h-0 min-w-0 flex-col" {...autoHide}>
-          <div className="shrink-0 px-3 pt-3 pb-3">{header}</div>
-          <div className="-mt-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-1 pb-3 [&>*]:shrink-0">{children}</div>
+          <div className="shrink-0 px-2 pt-2 pb-2">{header}</div>
+          <div className="-mt-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pt-1 pb-2 [&>*]:shrink-0">{children}</div>
         </div>
       ) : (
-        <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto p-3 [&>*]:shrink-0" {...autoHide}>{children}</div>
+        <div className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto p-2 [&>*]:shrink-0" {...autoHide}>{children}</div>
       )}
       {overlay ? <OverlayContext.Provider value={overlayRef.current}>{panel}</OverlayContext.Provider> : hasPanel && panel}
     </div>
@@ -90,7 +93,7 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
  * actions — кнопки праворуч від назви (напр. «Очистити» в кошику), перед ×, через 8px.
  * subheader — рядок під верхньою панеллю, що не прокручується (напр. робочі столи кошика): 16px, лінія знизу.
  */
-export function SidePanel({ open, onOpenChange, title, closable = true, actions, subheader, footer, children }) {
+export function SidePanel({ open, onOpenChange, title, closable = true, actions, subheader, footer, openTo = null, children }) {
   const wide = useWideScreen()
   const overlayCtx = useContext(OverlayContext)
   const overlay = Boolean(overlayCtx)
@@ -125,13 +128,21 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
   const last = useRef(null)
   if (open) last.current = { title, actions, subheader, footer, children }
   if (overlay && wide && !open && last.current) ({ title, actions, subheader, footer, children } = last.current)
+  const navigate = useNavigate()
   const phone = !useMediaQuery('(min-width: 640px)')
 
-  // Назва → дії → ×: кнопки 40px притиснуті до верху (край 8px), назва по центру рядка
+  // Назва → дії → «Відкрити у вкладці» → ×: кнопки 28 за 8 від краю (Obsidian), назва — текст у 16 від краю
   const header = (
-    <div className="flex shrink-0 items-start gap-3 px-3 pt-3 pb-3">
-      <h2 className="min-w-0 flex-1 self-center text-base leading-snug font-medium break-words">{title}</h2>
-      {actions && <div className="flex shrink-0 items-center gap-3">{actions}</div>}
+    <div className="flex shrink-0 items-start gap-1 px-2 pt-2 pb-2">
+      <h2 className="min-w-0 flex-1 self-center pl-2 text-base font-semibold break-words">{title}</h2>
+      {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
+      {openTo && wide && (
+        <Hint label="Відкрити у вкладці">
+          <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label="Відкрити у вкладці" onClick={() => navigate(openTab(openTo))}>
+            <SquareArrowOutUpRight aria-hidden="true" />
+          </Button>
+        </Hint>
+      )}
       {(closable || !wide) && (
         <Hint label="Закрити">
         <Button
@@ -149,15 +160,15 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
     </div>
   )
   // усі відступи — 12px: від країв панелі, шапка → вміст, вміст → кнопки внизу (і коли вміст прокручено), кнопки → низ
-  const sub = subheader && <div className="shrink-0 px-3 pb-3">{subheader}</div>
+  const sub = subheader && <div className="shrink-0 px-4 pb-2">{subheader}</div>
   const body = (
     // -mt-1 pt-1 (і -mb-1 pb-1 над кнопками): рамка фокуса поля (4px) і лінія першої картки не зрізається краєм прокрутки
-    <div className={cn('-mt-1 flex min-h-28 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-1 [&>*]:shrink-0', footer ? 'pb-1' : 'pb-3')}>
+    <div className={cn('-mt-1 flex min-h-28 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-1 [&>*]:shrink-0', footer ? 'pb-1' : 'pb-4')}>
       {children}
     </div>
   )
   // низ (оплата тощо) не витісняє вміст: вміст — щонайменше 112px, низ, якщо не вміщається, прокручується сам
-  const bottom = footer && <div className="-mt-1 flex min-h-0 shrink flex-col gap-3 overflow-y-auto px-3 pt-3 pb-3">{footer}</div>
+  const bottom = footer && <div className="-mt-1 flex min-h-0 shrink flex-col gap-2 overflow-y-auto px-2 pt-2 pb-2">{footer}</div>
 
   if (wide && overlay) {
     return (

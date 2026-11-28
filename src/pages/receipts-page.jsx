@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
 import { FileText, Loader2, Printer, QrCode, Undo2 } from 'lucide-react'
 import { EReceiptDialog } from '@/components/store/ereceipt-dialog'
@@ -181,7 +181,9 @@ function Receipts({ network, stores, picker = null }) {
   const [period, setPeriod] = useState('today')
   const [kind, setKind] = useState('all')
   const navigate = useNavigate()
-  const [selectedId, setSelectedId] = useState(null)
+  // ?open=<id> — запис відкрито одразу (вкладка з «Відкрити у вкладці», Obsidian етап 3)
+  const location = useLocation()
+  const [selectedId, setSelectedId] = useState(() => new URLSearchParams(location.search).get('open'))
   const [printing, setPrinting] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [printError, setPrintError] = useState('')
@@ -322,6 +324,7 @@ function Receipts({ network, stores, picker = null }) {
       panel={
         <SidePanel
           open={Boolean(selected)}
+          openTo={selected ? `${location.pathname}?open=${selected.id}` : null}
           onOpenChange={(open) => !open && setSelectedId(null)}
           title={doc ? titleOf(doc) : ''}
           footer={

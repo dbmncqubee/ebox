@@ -838,6 +838,32 @@ export function syncNow() {
   return running
 }
 
+/**
+ * Дані профілю вже хоч раз отримано з сервера на цьому пристрої (є курсор). Ні — це перший вхід тут:
+ * до кінця першого отримання сторінки показали б «нічого немає» (порожні товари, чеки), тож каркас чекає (useFirstPull).
+ */
+export function hasPulled(userId) {
+  return Boolean(userId) && readJson(cursorKey(userId), null) !== null
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)))
+
+/**
+ * Дочекатися першого отримання даних профілю: true — дані є; false — не вийшло (немає інтернету, помилка сервера
+ * або довше timeout) — тоді програма відкривається як є, далі синхронізація йде у фоні.
+ */
+export async function waitFirstPull(userId, timeout = 15000) {
+  if (hasPulled(userId)) return true
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    await Promise.race([syncNow(), sleep(deadline - Date.now())])
+    if (hasPulled(userId)) return true
+    if (status.online === false || status.error) return false
+    await sleep(200)
+  }
+  return hasPulled(userId)
+}
+
 let timer = null
 function scheduleSync(ms) {
   clearTimeout(timer)

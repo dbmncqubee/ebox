@@ -31,7 +31,7 @@ import { useRates } from '@/hooks/use-rates'
 import { BASE_CURRENCY, formatAmount, formatUah, kindOf, resolveRate, toUah } from '@/lib/currencies'
 import { can, canNetwork, networkLocationsBrief, soloOf } from '@/lib/networks'
 import { GroupsDialog } from '@/components/networks/network-groups-tab'
-import { locationPath, networkPath, networkProductsPath } from '@/lib/routes'
+import { locationPath, networkPath, networkProductsPath, productRecordPath } from '@/lib/routes'
 import { useWorkplace } from '@/lib/workplace'
 import { matchesProduct } from '@/lib/product-search'
 import { playScanSignal } from '@/lib/scan-sound'
@@ -209,6 +209,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
               if (!open) setSelectedId(null)
             }}
             title={selectedGroup ? selectedGroup.base : (selected?.name ?? '')}
+            openTo={selected && !selectedGroup ? productRecordPath(network.id, kind, store.id, selected.id) : null}
             footer={
               selected && selectedGroup ? (
                 // товар з характеристиками: «Видалити товар» (усі варіанти) … «Етикетки» (усім варіантам) → «Редагувати»

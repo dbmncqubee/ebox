@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useParams } from 'react-router-dom'
 import { ChevronDown, Download, FileDown, FileSpreadsheet, Loader2, Pencil, Upload, UserPlus, Users } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
@@ -99,7 +99,9 @@ export function CustomersPage() {
   const purchases = usePurchases()
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState(null)
+  // ?open=<id> — запис відкрито одразу (вкладка з «Відкрити у вкладці», Obsidian етап 3)
+  const location = useLocation()
+  const [selectedId, setSelectedId] = useState(() => new URLSearchParams(location.search).get('open'))
   const [dialog, setDialog] = useState(null) // { kind: 'edit' | 'add' | 'import', ... }
   const [busy, setBusy] = useState(false)
   const fileRef = useRef(null)
@@ -170,6 +172,7 @@ export function CustomersPage() {
       panel={
         <SidePanel
           open={Boolean(selected)}
+          openTo={selected ? `${location.pathname}?open=${selected.id}` : null}
           onOpenChange={(open) => !open && setSelectedId(null)}
           title={selected ? customerTitle(selected) : ''}
           footer={

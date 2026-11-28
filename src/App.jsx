@@ -37,6 +37,7 @@ const PAGE_LOADERS = {
   RegisterPage: () => import('@/pages/register-page'),
   ApiDocsPage: () => import('@/pages/api-docs-page'),
   OrdersPage: () => import('@/pages/orders-page'),
+  ProductRecordPage: () => import('@/pages/record-page'),
 }
 const page = (name) => lazy(() => PAGE_LOADERS[name]().then((m) => ({ default: m[name] })))
 const ArchivePage = page('ArchivePage')
@@ -60,6 +61,7 @@ const ReceiptPublicPage = page('ReceiptPublicPage')
 const RegisterPage = page('RegisterPage')
 const ApiDocsPage = page('ApiDocsPage')
 const OrdersPage = page('OrdersPage')
+const ProductRecordPage = page('ProductRecordPage')
 
 /** Довантажити всі сторінки у фоні (після першого показу програми). */
 function preloadPages() {
@@ -128,6 +130,9 @@ export default function App() {
           <Route path="/networks/:networkId/stores/:itemId" element={<BusinessRedirect point="stores" />} />
           {/* Розділи точки: окремий магазин — тут; точка мережі — на сторінці мережі з цією точкою вибраною */}
           <Route path="/networks/:networkId/stores/:itemId/products" element={<StorePage />} />
+          {/* товар окремою сторінкою — вкладкою (Obsidian, етап 3) */}
+          <Route path="/networks/:networkId/stores/:itemId/products/:productId" element={<ProductRecordPage />} />
+          <Route path="/networks/:networkId/warehouses/:itemId/products/:productId" element={<ProductRecordPage key="warehouses" kind="warehouses" />} />
           {/* «Каса» магазину: кошик, зміна, оплата (власник і учасники з «Каса») */}
           <Route path="/networks/:networkId/stores/:itemId/sale" element={<SalePage />} />
           {/* «Звіти» магазину: чеки, відкриття й закриття змін */}

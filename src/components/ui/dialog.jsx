@@ -135,7 +135,7 @@ function DialogContent({
         )}
         {showCloseButton && (
           // EBox: кнопка-иконка 40×40px (палец), 8px от верхнего и правого края окна.
-          <DialogCloseIcon className="absolute top-3 right-3 z-20" />
+          <DialogCloseIcon className="absolute top-2 right-2 z-20" />
         )}
       </DialogPrimitive.Content>
     </DialogPortal>

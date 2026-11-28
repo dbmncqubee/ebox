@@ -1532,7 +1532,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       )}
 
       <Hint label={needMethod ? 'Оплатити' : 'Провести'}>
-        <Button type="button" disabled={blocked} onClick={pay}>
+        <Button type="button" size="xl" disabled={blocked} onClick={pay}>
           {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
           {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : needMethod ? `Оплатити ${formatUah(method === 'cash' ? cashDue : toPay)}` : 'Провести'}
         </Button>

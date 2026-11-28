@@ -5,43 +5,58 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
- * Кольори — дизайн-система Geist (Vercel, vercel.com/geist; вибір 2026-11-21): тло background-100/200, сірі gray-100…1000,
- * напівпрозорі gray-alpha, тіні shadow-border / menu / modal, синє кільце фокуса. Токени --gs-* → назви shadcn
- * (--background, --card, --primary…) і власні EBox (--surface, --raised, --control).
+ * Кольори — Obsidian (рішення власника 2026-11-28, макет ux-plan/obsidian-2026-11-28): тло записів #fff / #1e1e1e, панелі
+ * #f6f6f6 / #262626, лінії #e0e0e0 / #363636, текст #222 / #dadada, другорядний #5c5c5c / #b3b3b3, блідий #ababab / #666,
+ * акцент — фіолетовий (hsl 258 88% 66% / 254 80% 68%). Назви --gs-* лишились (ними користуються всі компоненти), значення — Obsidian.
+ * --ob-* — нове: акцент, кнопки й поля Obsidian.
  */
 :root {
   --chart-2: oklch(0.6 0.118 184.704);
+  --ob-accent-h: 258;
+  --ob-accent-s: 88%;
+  --ob-accent-l: 66%;
+  --ob-accent: hsl(var(--ob-accent-h), var(--ob-accent-s), var(--ob-accent-l));
+  --ob-accent-hover: hsl(var(--ob-accent-h), var(--ob-accent-s), calc(var(--ob-accent-l) - 5%));
+  --ob-accent-text: hsl(var(--ob-accent-h), var(--ob-accent-s), calc(var(--ob-accent-l) - 10%));
+  --ob-accent-soft: hsla(var(--ob-accent-h), var(--ob-accent-s), var(--ob-accent-l), 0.12);
+  --ob-panel: #f6f6f6;
+  --ob-btn: #ffffff;
+  --ob-btn-hover: #f2f3f5;
+  --ob-btn-shadow: 0 0 0 1px #00000014, 0 1px 2px #0000000f;
+  --ob-field: #ffffff;
+  --ob-line: #e0e0e0;
+  --ob-line-focus: #bdbdbd;
   --gs-bg-100: #ffffff;
-  --gs-bg-200: #fafafa;
-  --gs-gray-100: #f2f2f2;
-  --gs-gray-200: #ebebeb;
-  --gs-gray-300: #e6e6e6;
-  --gs-gray-400: #ebebeb;
-  --gs-gray-500: #c9c9c9;
-  --gs-gray-700: #8f8f8f;
-  --gs-gray-900: #4d4d4d;
-  --gs-gray-1000: #171717;
-  --gs-alpha-100: #0000000d;
-  --gs-alpha-200: #00000014;
-  --gs-alpha-400: #00000014;
-  --gs-primary-hover: #383838;
-  --gs-red-800: #da2f35;
-  --gs-red-900: #cb2a2f;
-  --gs-red-fg: #cb2a2f;
-  --gs-blue-700: #0070f3;
-  --gs-shadow-border: 0 0 0 1px #00000014;
-  --gs-shadow-small: 0px 2px 2px #0000000a;
-  --gs-shadow-menu: 0 0 0 1px #00000014, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
-  --gs-shadow-modal: 0 0 0 1px #00000014, 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
-  --gs-input-focus: 0 0 0 1px #00000038, 0 0 0 4px #00000014;
+  --gs-bg-200: #ffffff;
+  --gs-gray-100: #f0f0f0;
+  --gs-gray-200: #e9e9e9;
+  --gs-gray-300: #e3e3e3;
+  --gs-gray-400: #e0e0e0;
+  --gs-gray-500: #bdbdbd;
+  --gs-gray-700: #ababab;
+  --gs-gray-900: #5c5c5c;
+  --gs-gray-1000: #222222;
+  --gs-alpha-100: #00000011;
+  --gs-alpha-200: #0000001a;
+  --gs-alpha-400: #0000001f;
+  --gs-primary-hover: var(--ob-accent-hover);
+  --gs-red-800: #e93147;
+  --gs-red-900: #d4243a;
+  --gs-red-fg: #e93147;
+  --gs-blue-700: var(--ob-accent);
+  --gs-shadow-border: 0 0 0 1px var(--ob-line);
+  --gs-shadow-small: 0 1px 2px #0000000f;
+  --gs-shadow-menu: 0 0 0 1px #0000000f, 0 6px 16px #00000014, 0 16px 32px -8px #0000001a;
+  --gs-shadow-modal: 0 0 0 1px #0000000f, 0 6px 16px #00000014, 0 24px 48px #0000001f;
+  --gs-input-focus: 0 0 0 1px var(--ob-line-focus), 0 0 0 3px #0000000f;
   --background: var(--gs-bg-200);
   --foreground: var(--gs-gray-1000);
   --card: var(--gs-bg-100);
   --card-foreground: var(--gs-gray-1000);
   --popover: var(--gs-bg-100);
   --popover-foreground: var(--gs-gray-1000);
-  --primary: var(--gs-gray-1000);
-  --primary-foreground: var(--gs-bg-100);
+  --primary: var(--ob-accent);
+  --primary-foreground: #ffffff;
   --secondary: var(--gs-alpha-100);
   --muted: var(--gs-gray-100);
   --muted-foreground: var(--gs-gray-900);
@@ -50,10 +65,10 @@
   --destructive: var(--gs-red-800);
   --border: var(--gs-alpha-400);
   --input: var(--gs-alpha-400);
-  --ring: var(--gs-blue-700);
-  --sidebar: var(--gs-bg-200);
-  --sidebar-primary: var(--gs-gray-1000);
-  --sidebar-primary-foreground: var(--gs-bg-100);
+  --ring: var(--ob-accent);
+  --sidebar: var(--ob-panel);
+  --sidebar-primary: var(--ob-accent);
+  --sidebar-primary-foreground: #ffffff;
   --surface: var(--card);
   --raised: var(--gs-gray-100);
   --control: var(--gs-bg-100);
@@ -61,62 +76,81 @@
 
 /* Темна тема — атрибут data-theme="dark" на <html> (вкладка «Вигляд»: системна / світла / темна; lib/theme.js) */
 :root[data-theme="dark"] {
-  --surface: oklch(0.205 0 0);
-  --raised: oklch(0.269 0 0);
+  --surface: #242424;
+  --raised: #2a2a2a;
   --chart-2: oklch(0.696 0.17 162.48);
-  --gs-bg-100: #0a0a0a;
-  --gs-bg-200: #000000;
-  --gs-gray-100: #1a1a1a;
-  --gs-gray-200: #1f1f1f;
-  --gs-gray-300: #292929;
-  --gs-gray-400: #2e2e2e;
-  --gs-gray-500: #454545;
-  --gs-gray-700: #8f8f8f;
-  --gs-gray-900: #a1a1a1;
-  --gs-gray-1000: #ededed;
-  --gs-alpha-100: #ffffff0f;
-  --gs-alpha-200: #ffffff17;
-  --gs-alpha-400: #ffffff24;
-  --gs-primary-hover: #cccccc;
-  --gs-red-800: #d93036;
+  --ob-accent-h: 254;
+  --ob-accent-s: 80%;
+  --ob-accent-l: 68%;
+  --ob-accent-text: hsl(var(--ob-accent-h), var(--ob-accent-s), calc(var(--ob-accent-l) + 8%));
+  --ob-panel: #262626;
+  --ob-btn: #363636;
+  --ob-btn-hover: #3f3f3f;
+  --ob-btn-shadow: inset 0 1px 0 #ffffff0f, 0 1px 2px #0000004d;
+  --ob-field: #2a2a2a;
+  --ob-line: #363636;
+  --ob-line-focus: #555555;
+  --gs-bg-100: #1e1e1e;
+  --gs-bg-200: #1e1e1e;
+  --gs-gray-100: #2a2a2a;
+  --gs-gray-200: #303030;
+  --gs-gray-300: #363636;
+  --gs-gray-400: #363636;
+  --gs-gray-500: #555555;
+  --gs-gray-700: #666666;
+  --gs-gray-900: #b3b3b3;
+  --gs-gray-1000: #dadada;
+  --gs-alpha-100: #ffffff13;
+  --gs-alpha-200: #ffffff1a;
+  --gs-alpha-400: #ffffff17;
+  --gs-red-800: #fb464c;
   --gs-red-900: #ff6166;
-  --gs-red-fg: #ff6166;
-  --gs-blue-700: #52a8ff;
-  --gs-shadow-border: 0 0 0 1px #ffffff24;
-  --gs-shadow-small: 0px 1px 2px #00000029;
-  --gs-shadow-menu: 0 0 0 1px #ffffff25, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
-  --gs-shadow-modal: 0 0 0 1px #ffffff25, 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
-  --gs-input-focus: 0 0 0 1px #ffffff5c, 0 0 0 4px #ffffff24;
-  --background: var(--gs-bg-200);
-  --foreground: var(--gs-gray-1000);
-  --card: var(--gs-bg-100);
-  --card-foreground: var(--gs-gray-1000);
-  --popover: var(--gs-bg-100);
-  --popover-foreground: var(--gs-gray-1000);
-  --primary: var(--gs-gray-1000);
-  --primary-foreground: var(--gs-bg-100);
-  --secondary: var(--gs-alpha-100);
-  --muted: var(--gs-gray-100);
-  --muted-foreground: var(--gs-gray-900);
-  --accent: var(--gs-alpha-100);
-  --accent-foreground: var(--gs-gray-1000);
-  --destructive: var(--gs-red-800);
-  --border: var(--gs-alpha-400);
-  --input: var(--gs-alpha-400);
-  --ring: var(--gs-blue-700);
-  --sidebar: var(--gs-bg-200);
-  --sidebar-primary: var(--gs-gray-1000);
-  --sidebar-primary-foreground: var(--gs-bg-100);
+  --gs-red-fg: #fb464c;
+  --gs-shadow-small: 0 1px 2px #0000004d;
+  --gs-shadow-menu: 0 0 0 1px #363636, 0 6px 16px #0000004d, 0 16px 32px -8px #00000066;
+  --gs-shadow-modal: 0 0 0 1px #363636, 0 24px 48px #00000080;
+  --gs-input-focus: 0 0 0 1px var(--ob-line-focus), 0 0 0 3px #ffffff0f;
 }
+
+/* Колір акценту (налаштування «Вигляд»): data-accent на <html>; без атрибута — фіолетовий Obsidian */
+:root[data-accent="blue"] { --ob-accent-h: 214; --ob-accent-s: 84%; --ob-accent-l: 56%; }
+:root[data-accent="orange"] { --ob-accent-h: 24; --ob-accent-s: 90%; --ob-accent-l: 54%; }
+:root[data-accent="red"] { --ob-accent-h: 354; --ob-accent-s: 80%; --ob-accent-l: 58%; }
 
 /*
  * Шкала (DESIGN.md, розділ 2): шрифт, розміри тексту, заокруглення. Довільних text-[…rem] і rounded-[…rem]
  * у компонентах немає — лише ці назви.
  */
 @theme {
-  /* shadcn/ui 1 в 1 (рішення власника 2026-11-20): шрифт Geist (з кирилицею, @fontsource-variable/geist у main.jsx) */
-  --font-sans: "Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Obsidian (2026-11-28): шрифт Inter (з кирилицею, @fontsource-variable/inter у boot.jsx) */
+  --font-sans: "Inter Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Inter Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* текст — п’ять розмірів: 12/16 підписи · 13/20 інтерфейс · 15/24 запис і каса · 20/28 заголовок вікна · 28/36 заголовок запису */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 1.75rem;
+  --text-3xl--line-height: 2.25rem;
+  /* кольори Obsidian для класів: bg-ob-accent, text-ob-accent-text, bg-ob-panel… */
+  --color-ob-accent: var(--ob-accent);
+  --color-ob-accent-hover: var(--ob-accent-hover);
+  --color-ob-accent-text: var(--ob-accent-text);
+  --color-ob-accent-soft: var(--ob-accent-soft);
+  --color-ob-panel: var(--ob-panel);
+  --color-ob-btn: var(--ob-btn);
+  --color-ob-btn-hover: var(--ob-btn-hover);
+  --color-ob-field: var(--ob-field);
+  --color-ob-line: var(--ob-line);
+  --shadow-ob-btn: var(--ob-btn-shadow);
   --text-2xs: 0.6875rem; /* 11 — підпис вкладки телефона, заголовок групи меню */
   --text-2xs--line-height: 1rem;
   --text-small: 0.8125rem; /* 13 — «пігулка», підпис під назвою */
@@ -124,9 +158,10 @@
 }
 
 @theme inline {
-  /* Geist (Vercel, вибір Claude за проханням власника 2026-11-21): кнопки й поля 6px, великі 8, картки, меню, вікна 12 */
+  /* Obsidian (2026-11-28): кути 4 · 8 · 12 зі спільним центром — елемент 4, контейнер з полем 4 — 8, з полем 8 — 12 */
+  --radius-xs: 0.125rem;
   --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
+  --radius-md: 0.25rem;
   --radius-lg: 0.5rem;
   --radius-xl: 0.75rem;
   --radius-2xl: 1rem;
@@ -424,25 +459,6 @@
   scroll-margin-top: 2.25rem;
 }
 
-/*
- * Таблиці (рішення власника 2026-11-21): назва в шапці й вміст КОЖНОГО стовпця — по центру стовпця, по горизонталі
- * й по вертикалі, в усіх таблицях. Поза шарами — сильніше за класи text-left / text-right / align-top у самих таблицях.
- * Рядок зі значком і назвою (flex) теж по центру; кілька рядків у комірці (назва → сірий підпис) — кожен по центру.
- */
-[data-slot='table-head'],
-[data-slot='table-cell'] {
-  text-align: center;
-  vertical-align: middle;
-}
-[data-slot='table-head'] > :is(.flex, .inline-flex),
-[data-slot='table-cell'] > :is(.flex, .inline-flex),
-[data-slot='table-cell'] > :is(.flex, .inline-flex) > :is(.flex, .inline-flex) {
-  justify-content: center;
-}
-[data-slot='table-cell'] > .flex-col,
-[data-slot='table-cell'] > * > .flex-col {
-  align-items: center;
-}
 
 /*
  * Блоки й списки — у стилі сайту (рішення власника 2026-11-22, варіант «А» з макетів): УСЮДИ — у правих панелях, вікнах

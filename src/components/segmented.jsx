@@ -11,13 +11,13 @@ import { cn } from '@/lib/utils'
  * нижнє поле на вигляд іншим); недоступний — напівпрозорий. Рамка фокуса — всередину.
  */
 export const SEGMENT_ITEM =
-  'relative inline-flex min-h-0 flex-1 items-center justify-center gap-1.5 rounded-sm border border-transparent px-3 py-0 text-sm font-medium whitespace-nowrap text-gs-900 tabular-nums transition-all hover:text-foreground dark:hover:text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 dark:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
+  'relative inline-flex min-h-0 flex-1 items-center justify-center gap-2 rounded-xs border border-transparent px-3 py-0 text-sm whitespace-nowrap text-gs-900 tabular-nums transition-all hover:text-foreground dark:hover:text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 dark:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
 // вибраний — об’ємний, як кнопка (рішення власника 2026-11-20): щільна підкладка, відблиск і тінь
-export const SEGMENT_ACTIVE = 'bg-gs-bg text-gs-1000 shadow-gs-small dark:bg-gs-300'
+export const SEGMENT_ACTIVE = 'bg-ob-btn text-gs-1000 shadow-ob-btn'
 // смуга — «втиснута» (тінь усередині згори)
 export const SEGMENT_TRACK = 'bg-gs-100 text-gs-900'
 // смуга з полем: 36px, поле 4px з усіх боків і МІЖ кнопками теж 4px (рішення власника 2026-11-26) — однакова для всіх перемикачів-сегментів
-export const SEGMENT_BAR = 'h-9 items-stretch gap-1 rounded-md p-1 bg-gs-100 text-gs-900'
+export const SEGMENT_BAR = 'h-7 items-stretch gap-0.5 rounded-md p-0.5 bg-gs-100 text-gs-900'
 
 /**
  * options — [{ value, label, icon? }]; label — назва групи (видима над перемикачем, якщо

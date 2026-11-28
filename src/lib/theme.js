@@ -62,6 +62,34 @@ export function setThemePref(pref) {
   listeners.forEach((listener) => listener())
 }
 
+/**
+ * Колір акценту (вкладка «Вигляд», Obsidian 2026-11-28): головні кнопки, вибрані пункти, посилання, перемикачі.
+ * 'violet' — як в Obsidian (за замовчуванням, атрибута немає), інші — data-accent на <html> (index.css).
+ */
+const ACCENT_KEY = 'ebox.accent'
+export const ACCENTS = ['violet', 'blue', 'orange', 'red']
+
+export function getAccentPref() {
+  try {
+    const saved = localStorage.getItem(ACCENT_KEY)
+    return ACCENTS.includes(saved) ? saved : 'violet'
+  } catch {
+    return 'violet'
+  }
+}
+
+export function setAccentPref(accent) {
+  try {
+    if (accent === 'violet') localStorage.removeItem(ACCENT_KEY)
+    else localStorage.setItem(ACCENT_KEY, accent)
+  } catch {
+    // не вдалося зберегти — діє до перезавантаження
+  }
+  if (accent === 'violet') delete document.documentElement.dataset.accent
+  else document.documentElement.dataset.accent = accent
+  listeners.forEach((listener) => listener())
+}
+
 export function subscribeTheme(listener) {
   listeners.add(listener)
   const onStorage = (event) => {
