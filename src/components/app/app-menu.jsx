@@ -25,7 +25,6 @@ import { lockDevice, useLock } from '@/lib/lock'
 import { canSeePoints } from '@/lib/menu'
 import { can, placeName, soloOf } from '@/lib/networks'
 import { countInNetwork } from '@/lib/notifications'
-import { newOrdersCount, useOrders } from '@/lib/orders'
 import { plural } from '@/lib/plural'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
 import { archivePath, locationProductsPath, networkPath, networkProductsPath, networksPath, pointSettingsPath, salePath, settingsPath } from '@/lib/routes'
@@ -89,10 +88,8 @@ function useBusiness() {
 function useBadges(networks, network) {
   const notes = useNotifications()
   const unread = useJournalUnread(networks.some(canSeeJournal))
-  const orders = useOrders()
   return (item) => {
     if (item.badge === 'journal') return unread
-    if (item.badge === 'orders' && network) return newOrdersCount(orders, network.id)
     if (item.badge === 'network' && network) return countInNetwork(notes, network.id)
     return item.warn ?? 0
   }
@@ -287,7 +284,7 @@ function PlaceTile({ networks, network, onNavigate }) {
       {!menu && place.locked ? <Lock aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /> : menu && <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
     </>
   )
-  const box = 'flex min-h-14 w-full items-center gap-3 rounded-md bg-gs-bg px-3 py-2 text-left shadow-gs-border outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
+  const box = 'flex min-h-14 w-full items-center gap-3 rounded-md px-3 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
   return (
     <div className="flex shrink-0 flex-col gap-2">
       {menu ? (
@@ -561,7 +558,7 @@ export function CompactPanel() {
         aria-label={`${title}. Мережа і робоче місце`}
         className="group flex w-18 shrink-0 flex-col items-center gap-1 rounded-xl pt-1 pb-1.5 outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a100"
       >
-        <span className="relative flex size-9 items-center justify-center rounded-md bg-gs-bg text-sm font-semibold shadow-gs-border group-hover:bg-gs-100 group-aria-expanded:bg-gs-100 [&_svg]:size-4">
+        <span className="relative flex size-9 items-center justify-center rounded-md text-sm font-semibold group-hover:bg-gs-100 group-aria-expanded:bg-gs-100 [&_svg]:size-4">
           {atWork ? <Store aria-hidden="true" /> : <BusinessIcon network={network} />}
           <span aria-hidden="true" className="absolute -right-1.5 -bottom-1 flex size-5 items-center justify-center rounded-full bg-surface text-muted-foreground">
             <ChevronsUpDown className="size-3" />
@@ -627,7 +624,7 @@ export function MobileTopBar() {
         aria-expanded={openMobile}
         aria-label={`${title}. Робоче місце й мережа`}
         onClick={() => setOpenMobile(true)}
-        className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md bg-gs-bg pr-3 pl-1 text-left text-gs-1000 shadow-gs-border outline-none transition-colors hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-100"
+        className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md pr-3 pl-1 text-left text-gs-1000 outline-none transition-colors hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-100"
       >
         <span className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-gs-a200">{atWork ? <Store aria-hidden="true" className="size-4" /> : <BusinessIcon network={network} className="size-4" />}</span>
         <span className="min-w-0 shrink truncate text-sm font-medium">{title}</span>

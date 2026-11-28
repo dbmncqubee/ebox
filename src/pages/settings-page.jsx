@@ -12,7 +12,6 @@ import { NetworkRoundingTab } from '@/components/networks/network-rounding-tab'
 import { MoveToNewNetwork } from '@/components/networks/network-select'
 import { PlacePeopleTab } from '@/components/networks/place-people-tab'
 import { PointComputers, PointWorkers } from '@/components/networks/point-work'
-import { ApiForDeveloper, ApiKeys, ApiNovaPoshta, ApiOrders, ApiStock, ApiSwitch } from '@/components/networks/site-api-section'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { SettingsHeader } from '@/components/networks/settings-header'
 import { StaffHoursSection } from '@/components/networks/work-hours-section'
@@ -56,19 +55,6 @@ const SECTIONS = {
     blocks: [{ title: 'Шаблони', content: <NetworkPrintTab network={network} /> }],
   }),
   // «Сайт і API» (рішення власника 2026-11-26): ключ — лише на всю мережу, не на окремий магазин мережі
-  api: (network) => ({
-    text: soloOf(network)
-      ? 'Ваш інтернет-магазин бере звідси товари: групи, ціни, характеристики, варіанти, фото й залишки. Змінили товар — на сайті одразу.'
-      : 'Ваш інтернет-магазин бере звідси товари всієї мережі: групи, ціни, характеристики, варіанти, фото й залишки. Ключ — на всю мережу, не на окремий магазин. Змінили товар — на сайті одразу.',
-    blocks: [
-      { title: 'API', content: <ApiSwitch network={network} /> },
-      { title: 'Залишки на сайті', content: <ApiStock network={network} /> },
-      { title: 'Замовлення з сайту', content: <ApiOrders network={network} /> },
-      { title: 'Нова пошта', text: 'Сайт підказує покупцю міста й відділення Нової пошти, а EBox може сам створювати накладні (ТТН) на прийняті замовлення.', content: <ApiNovaPoshta network={network} /> },
-      { title: 'Ключі', text: 'Ключ дає сайту читати товари й надсилати замовлення (якщо їх приймаєте). Не показуйте його покупцям і не вставляйте в код сторінок — лише на сервері сайту.', content: <ApiKeys network={network} /> },
-      { title: 'Для програміста', content: <ApiForDeveloper /> },
-    ],
-  }),
 }
 
 /**

@@ -60,7 +60,7 @@ export function PinInput({ value, onChange, onComplete, disabled = false, invali
           key={i}
           aria-hidden="true"
           className={cn(
-            'flex size-12 items-center justify-center rounded-md bg-gs-bg shadow-gs-border transition-shadow',
+            'flex size-12 items-center justify-center rounded-md bg-gs-100 transition-colors',
             invalid ? 'ring-[3px] ring-destructive/40' : focused && !disabled && i === Math.min(value.length, PIN_LENGTH - 1) && 'ring-[3px] ring-ring/50',
             disabled && 'opacity-50'
           )}

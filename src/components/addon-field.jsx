@@ -38,7 +38,7 @@ export function AddonField({ className, ...props }) {
     <div
       data-addon-field=""
       className={cn(
-        'bg-gs-bg shadow-gs-border relative flex h-9 w-full min-w-0 items-stretch overflow-hidden rounded-md transition-[color,box-shadow] focus-within:shadow-gs-input-focus has-[[aria-invalid=true]]:ring-2 has-[[aria-invalid=true]]:ring-destructive',
+        'bg-gs-100 relative flex h-9 w-full min-w-0 items-stretch overflow-hidden rounded-md transition-[color,box-shadow] focus-within:bg-gs-200 has-[[aria-invalid=true]]:ring-2 has-[[aria-invalid=true]]:ring-destructive',
         className
       )}
       {...props}

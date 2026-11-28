@@ -214,31 +214,6 @@ CREATE TABLE IF NOT EXISTS desktop_chunks (
   data bytea NOT NULL,
   PRIMARY KEY (file, n)
 );
-
--- ключі «Сайт і API» (server/shop-api.js): sha256 для перевірки, key_enc — зашифрований (показати власнику ще раз)
-CREATE TABLE IF NOT EXISTS api_keys (
-  id           text PRIMARY KEY,
-  network_id   text NOT NULL,
-  name         text NOT NULL,
-  key_hash     text NOT NULL UNIQUE,
-  key_enc      text,
-  hint         text NOT NULL,
-  created_by   text,
-  created_at   timestamptz NOT NULL DEFAULT now(),
-  last_used_at timestamptz,
-  revoked_at   timestamptz
-);
-CREATE INDEX IF NOT EXISTS api_keys_network ON api_keys(network_id);
-
--- ключ API Нової пошти мережі (server/novaposhta.js): зашифрований (KEP_SECRET), сайту не видно
-CREATE TABLE IF NOT EXISTS np_keys (
-  network_id text PRIMARY KEY,
-  key_enc    text NOT NULL,
-  hint       text NOT NULL,
-  checked_at timestamptz,
-  updated_by text
-);
-
 `
 
 export async function migrate() {

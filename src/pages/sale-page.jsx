@@ -92,7 +92,6 @@ import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { GroupPills } from '@/components/products/group-pills'
-import { useOrders } from '@/lib/orders'
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
@@ -159,9 +158,6 @@ function StoreSale({ networkId, itemId }) {
   const { currentUser } = useAuth()
   // покупець у кошику: телефон (+38), для нового — ім’я (теж у кошику профілю)
   const customerDraft = cartState.customer
-  // кошик із замовлення з сайту (lib/orders.js)
-  const orders = useOrders()
-  const cartOrder = cartState.orderId ? (orders.find((o) => o.id === cartState.orderId) ?? null) : null
   const setCustomerDraft = (next) => setCartCustomer(itemId, next)
 
   useEffect(() => {
@@ -363,9 +359,6 @@ function StoreSale({ networkId, itemId }) {
       customerDraft={customerDraft}
       onCustomerChange={(patch) => setCustomerDraft((current) => ({ ...current, ...patch }))}
       costOf={costUah}
-      orderId={cartState.orderId}
-      // замовлення з сайту з бонусами — поле «Списати бонуси» заповнене (списує цей чек)
-      presetBonus={cartOrder?.bonusSpend ?? 0}
       onPaid={(receipt, registrarId) => {
         clearCart(store.id)
         const place = receiptPlace(network, store.id, registrarId)
@@ -446,8 +439,7 @@ function StoreSale({ networkId, itemId }) {
         <SidePanel
           open={wide || cartOpen}
           onOpenChange={setCartOpen}
-          // кошик зібрано із замовлення з сайту — номер замовлення в назві (після оплати воно стане «Проданим»)
-          title={cartOrder ? `№ ${cartOrder.number} з сайту` : 'Кошик'}
+          title="Кошик"
           closable={false}
           // робочі столи: «Стіл 1 · 3» — скільки одиниць товару на столі; праворуч — «Очистити кошик» (стіл, що відкритий)
           subheader={
@@ -743,7 +735,7 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
                         className={cn(
                           'ml-auto flex h-9 w-fit min-w-9 items-center justify-center rounded-md px-2 text-sm font-medium tabular-nums',
                           // «+» — з тлом, як усі кнопки (власник 2026-11-26); наведення на рядок — щільніше; у кошику — темна з кількістю
-                          taken > 0 ? 'bg-gs-1000 text-gs-bg' : full ? 'bg-gs-bg text-gs-900 shadow-gs-border' : 'bg-gs-bg text-gs-1000 shadow-gs-border transition-colors group-hover:bg-gs-100 group-focus-visible:bg-gs-100',
+                          taken > 0 ? 'bg-gs-1000 text-gs-bg' : full ? 'text-gs-900' : 'text-gs-1000 transition-colors group-hover:bg-gs-100 group-focus-visible:bg-gs-100',
                           full && taken === 0 && !ask && 'opacity-40'
                         )}
                       >
@@ -799,7 +791,7 @@ function SaleTile({ product, label = null, stockHere, priceUah, inCart, onAdd, c
           aria-hidden="true"
           className={cn(
             'flex h-9 min-w-9 shrink-0 items-center justify-center rounded-md px-2 text-sm font-medium tabular-nums',
-            taken > 0 ? 'bg-gs-1000 text-gs-bg' : full ? 'bg-gs-bg text-gs-900 shadow-gs-border' : 'bg-gs-bg text-gs-1000 shadow-gs-border transition-colors group-hover:bg-gs-100 group-focus-visible:bg-gs-100',
+            taken > 0 ? 'bg-gs-1000 text-gs-bg' : full ? 'text-gs-900' : 'text-gs-1000 transition-colors group-hover:bg-gs-100 group-focus-visible:bg-gs-100',
             full && taken === 0 && !ask && 'opacity-40'
           )}
         >
@@ -1117,7 +1109,7 @@ const PAY_METHODS = [
  * після схвалення банку, з даними оплати. Термінал схвалив, а чек не провівся — оплата пам’ятається (paidCard):
  * повторне «Провести чек» карткою вдруге не списує; можна й «Повернути гроші на картку».
  */
-function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, costOf: costUah = () => null, orderId = null, presetBonus = 0 }) {
+function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, costOf: costUah = () => null }) {
   const cartCustomer = useCartCustomer(network, customerDraft)
   const shifts = useShifts()
   const { currentUser } = useAuth()
@@ -1181,13 +1173,6 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     canChoose && can(network, store.id, 'bonusSpend') && Boolean(cartCustomer.customer) && available > 0 && afterDiscount > 0
   const canCreateCustomer = can(network, store.id, 'customersCreate')
   if (!canUseBonus && bonusText !== '') setBonusText('') // покупця прибрали / кошик спорожнів
-  // замовлення з сайту: покупець хотів списати бонуси — підставляємо, щойно покупця знайдено (не більше, ніж можна зараз)
-  const presetDone = useRef(null)
-  useEffect(() => {
-    if (!(presetBonus > 0) || !canUseBonus || presetDone.current === orderId) return
-    presetDone.current = orderId
-    setBonusText(String(Math.min(presetBonus, maxSpend)).replace('.', ','))
-  }, [presetBonus, canUseBonus, maxSpend, orderId])
   const bonusNumber = bonusText.trim() === '' ? 0 : parseDecimal(bonusText.trim())
   const bonusValid = Number.isFinite(bonusNumber) && bonusNumber >= 0 && bonusNumber <= maxSpend
   const spend = canUseBonus && bonusValid ? round(bonusNumber) : 0
@@ -1336,7 +1321,6 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         card,
         quote: quote.current,
         lines: receiptLines(),
-        orderId,
       })
       setReceived('')
       setBonusText('')

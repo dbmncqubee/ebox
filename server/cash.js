@@ -603,26 +603,6 @@ export async function addReceipt(who, body) {
           receipt.bonus.balance = balance
           if (fresh && money.delta !== 0) entries.push({ collection: 'customers', id: receipt.customer.id, data: { ...fresh, bonus: balance } })
         }
-        // кошик зібрано із замовлення з сайту — замовлення «Продане» (з номером чека), резерв знято (lib/orders-core.js)
-        if (receipt.type === 'sale' && typeof receipt.orderId === 'string' && receipt.orderId) {
-          const row = (await client.query("SELECT data FROM records WHERE collection = 'orders' AND id = $1 AND NOT deleted", [receipt.orderId])).rows[0]
-          const order = row?.data
-          if (order?.networkId === network.id && (order.status === 'new' || order.status === 'accepted')) {
-            const at = receipt.createdAt
-            entries.push({
-              collection: 'orders',
-              id: order.id,
-              data: {
-                ...order,
-                status: 'done',
-                storeId,
-                receipt: { id: receipt.id, number: receipt.number, total: receipt.total, storeId, at },
-                history: [...(order.history ?? []), { at, status: 'done', by: personName(user) }],
-                updatedAt: at,
-              },
-            })
-          }
-        }
         return { entries, moves: receiptMoves(receipt, storeId), networkId: network.id }
       },
     })

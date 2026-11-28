@@ -11,8 +11,6 @@ export const reportsPagePath = () => '/reports'
 export const journalPath = (networkId) => (networkId ? `/networks/${networkId}/settings/journal` : '/journal')
 /** «Покупці» мережі чи окремого магазину (база покупців — своя в кожного бізнесу). */
 export const customersPath = (networkId) => `/networks/${networkId}/customers`
-/** Замовлення з сайту (pages/orders-page.jsx). */
-export const ordersPath = (networkId) => `/networks/${networkId}/orders`
 /** «Постачальники» мережі чи окремої точки: картки, борги, оплати. */
 export const suppliersPath = (networkId) => `/networks/${networkId}/suppliers`
 /** «Фінанси»: витрати й чистий прибуток. */

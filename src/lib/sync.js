@@ -39,8 +39,6 @@ const COLLECTIONS = [
   { name: 'carts', key: 'ebox.mock.carts', shape: 'map' },
   { name: 'reports', key: 'ebox.mock.reports', shape: 'list' },
   { name: 'suppliers', key: 'ebox.mock.suppliers', shape: 'list' },
-  // замовлення з сайту (lib/orders.js)
-  { name: 'orders', key: 'ebox.mock.orders', shape: 'list' },
   // scope — окрема область на сервері (правило мережі): забрали правило — записи з пристрою геть
   { name: 'supplierMoney', key: 'ebox.mock.supplierMoney', shape: 'list', scope: 'sup' },
   { name: 'expenses', key: 'ebox.mock.expenses', shape: 'list', scope: 'fin' },

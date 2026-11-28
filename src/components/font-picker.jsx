@@ -44,7 +44,7 @@ export function FontPicker({ id, label = 'Шрифт', value, onChange }) {
         type="button"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="bg-gs-bg shadow-gs-border flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-3 text-left transition-[color,box-shadow] outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+        className="bg-gs-100 flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-3 text-left transition-[color,box-shadow] outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
       >
         <span className="min-w-0 flex-1 truncate text-sm" style={{ fontFamily: `'${value?.family}'` }}>
           {value?.family}

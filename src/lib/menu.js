@@ -3,16 +3,15 @@
  * (lib/workplace), «Чеки», «Товари» й «Облік» — уся мережа з вибором точки.
  * Окремий магазин чи склад (мережа з однієї точки) — те саме меню без вибору точки.
  */
-import { ClipboardList, Inbox, Package, Receipt, ShoppingCart, Truck, Users, Wallet } from 'lucide-react'
+import { ClipboardList, Package, Receipt, ShoppingCart, Truck, Users, Wallet } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
 
 import { canSeeCustomers } from '@/lib/customers'
 import { canFinance } from '@/lib/finance'
 import { canAny, canCreateIn, canEditLocationIn, canNetwork, soloOf } from '@/lib/networks'
-import { canSeeOrders } from '@/lib/orders'
 import {
   customersPath, financePath, locationProductsPath, locationStockPath, networkProductsPath, networkReceiptsPath, networkSalePath, networkStockPath,
-  ordersPath, receiptsPath, salePath, suppliersPath,
+  receiptsPath, salePath, suppliersPath,
 } from '@/lib/routes'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
 import { canSuppliers } from '@/lib/suppliers'
@@ -64,8 +63,6 @@ export function menuOf(network, saleStoreId = null) {
       icon: Receipt,
       match: (p) => at('/networks/:networkId/receipts')(p) || at('/networks/:networkId/stores/:itemId/receipts')(p),
     },
-    // замовлення з сайту (lib/orders.js): лічильник нових
-    canSeeOrders(network) && { key: 'orders', to: ordersPath(id), label: 'Замовлення', icon: Inbox, badge: 'orders' },
     placesWith(network, ['productsView']).length > 0 && {
       key: 'products',
       to: solo ? locationProductsPath(id, solo.kind, item.id) : networkProductsPath(id),

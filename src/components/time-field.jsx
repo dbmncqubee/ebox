@@ -15,7 +15,7 @@ const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '
 
 // як поле-список (SelectTrigger): той самий вигляд і висота 36px
 const FIELD =
-  'flex h-9 items-center justify-between gap-2 rounded-md bg-gs-bg px-3 text-left text-sm whitespace-nowrap text-gs-1000 tabular-nums shadow-gs-border transition-shadow outline-none hover:shadow-[0_0_0_1px_var(--gs-gray-500)] focus-visible:shadow-gs-input-focus disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:shadow-gs-input-focus [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-gs-900'
+  'flex h-9 items-center justify-between gap-2 rounded-md bg-gs-100 px-3 text-left text-sm whitespace-nowrap text-gs-1000 tabular-nums transition-colors outline-none hover:bg-gs-200 focus-visible:bg-gs-200 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-gs-200 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-gs-900'
 
 const CELL =
   'flex h-9 w-full shrink-0 items-center justify-center rounded-md text-sm tabular-nums outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100 data-[on=true]:bg-gs-1000 data-[on=true]:text-gs-bg'

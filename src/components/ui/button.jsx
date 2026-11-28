@@ -26,19 +26,20 @@ import { Slot } from "radix-ui"
 // Geist (vercel.com/geist/button, вибір 2026-11-21): primary — gray-1000 (чорна / світла в темній), secondary — тло
 // background-100 з тонкою лінією shadow-border, tertiary — без тла; радіус 6 (великі 8), 14px medium; розміри small 32 ·
 // medium 36 (за замовчуванням) · large 40; фокус — синє кільце.
-const OUTLINE = "bg-gs-bg text-gs-1000 shadow-gs-border hover:bg-gs-100 aria-expanded:bg-gs-100 data-[state=open]:bg-gs-100"
+// рішення власника 2026-11-28: УСІ кнопки без окантовки, тло — лише при наведенні (і поки відкрито меню кнопки)
+const OUTLINE = "bg-transparent text-gs-1000 hover:bg-gs-100 aria-expanded:bg-gs-100 data-[state=open]:bg-gs-100"
 
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 aria-invalid:outline-2 aria-invalid:outline-gs-red [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-gs-1000 text-gs-bg hover:bg-gs-primary-hover",
+        default: "bg-transparent font-semibold text-gs-1000 hover:bg-gs-100 aria-expanded:bg-gs-100 data-[state=open]:bg-gs-100",
         destructive:
-          "bg-gs-red text-white hover:bg-gs-red-hover",
+          "bg-transparent font-semibold text-gs-red-fg hover:bg-gs-100",
         outline: OUTLINE,
         secondary: OUTLINE,
-        danger: "bg-gs-bg text-gs-red-fg shadow-gs-border hover:bg-gs-100",
+        danger: "bg-transparent text-gs-red-fg hover:bg-gs-100",
         ghost: OUTLINE,
         bare: "text-gs-1000 hover:bg-gs-a200",
         quiet: OUTLINE,

@@ -55,11 +55,11 @@ const KIND = cn(PILL, PILL_OFF)
 const KIND_ON = PILL_ON
 /** Плитка періоду в стрічці (40px, як кнопки; на сенсорному екрані — 44px, заокруглення 12px): вибрана — зелена, майбутня — приглушена. */
 const CHIP =
-  'flex h-9 shrink-0 items-center justify-center rounded-md text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-[filter,background-color] bg-gs-bg shadow-gs-border hover:bg-gs-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-35'
+  'flex h-9 shrink-0 items-center justify-center rounded-md text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-[filter,background-color] hover:bg-gs-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-35'
 const CHIP_ON = 'bg-gs-1000 font-medium text-gs-bg shadow-none hover:bg-gs-primary-hover'
 /** Кнопка гортання (40px, як кнопки-іконки; на сенсорному екрані — 44px). */
 const ROUND =
-  'flex size-9 shrink-0 items-center justify-center rounded-md outline-none transition-[background-color] bg-gs-bg shadow-gs-border hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4'
+  'flex size-9 shrink-0 items-center justify-center rounded-md outline-none transition-[background-color] hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4'
 /** «Закрити» (×) — як усі кнопки (secondary, рішення власника 2026-11-20). */
 const CLOSE = buttonVariants({ variant: 'secondary', size: 'icon' })
 /** День календаря. */

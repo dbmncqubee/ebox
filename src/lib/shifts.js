@@ -453,7 +453,7 @@ function nextReceiptNumber(registrarId, mode = readJson(SHIFTS_KEY, {})[registra
  *   на суму, сплачену грошима.
  *   card — дані оплати з банківського термінала (lib/terminal.js): у чек (receipt.card) і на друк; сума — як «Карткою».
  */
-export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, quote = null, orderId = null }) {
+export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, quote = null }) {
   const user = requireSeller(networkId, storeId)
   const shifts = readJson(SHIFTS_KEY, {})
   const shift = shifts[registrarId]
@@ -552,8 +552,6 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
     createdAt: new Date().toISOString(),
     ...(vatPayer ? { vatPayer: true } : {}),
     ...(card ? { card } : {}),
-    // кошик із замовлення з сайту — сервер зробить замовлення «Проданим» (server/cash.js)
-    ...(orderId ? { orderId } : {}),
   }
   // знижка чека = знижки на касі (manualDiscount) + списані бонуси; subtotal — сума без знижок
   if (spent > 0 || manual > 0) {

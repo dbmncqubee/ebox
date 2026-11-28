@@ -20,7 +20,6 @@ const STEPS = [
   { name: 'Робоче місце: магазин, прив’язаний комп’ютер, запит доступу', script: 'scripts/workplace-selftest-local.mjs' },
   { name: 'Електронний чек', script: 'scripts/ereceipt-selftest-local.mjs' },
   { name: 'Фото товарів', script: 'scripts/photos-selftest-local.mjs' },
-  { name: 'API для сайту: каталог, залишки, зміни, потік, ключі', script: 'scripts/site-api-selftest-local.mjs' },
   { name: 'Захист: вхід, квиток, звіти про помилки, заголовки', script: 'scripts/security-selftest-local.mjs' },
   { name: 'Термінал каси з телефона', script: 'scripts/terminal-selftest-local.mjs' },
   { name: 'Журнал дій', script: 'scripts/journal-selftest-local.mjs', long: true },

@@ -262,7 +262,7 @@ export function SpecsTab({ networkId, rows, onChange }) {
                   key={name}
                   type="button"
                   onClick={() => add(name)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-gs-bg px-3 text-sm text-gs-1000 shadow-gs-border outline-none transition-colors hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-3.5 [&_svg]:text-muted-foreground"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-sm text-gs-1000 outline-none transition-colors hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-3.5 [&_svg]:text-muted-foreground"
                 >
                   <Plus aria-hidden="true" />
                   {name}

@@ -33,7 +33,6 @@ const BULK_KEYS = new Set([
   'ebox.mock.carts',
   'ebox.mock.reports',
   'ebox.mock.suppliers',
-  'ebox.mock.orders',
   'ebox.mock.supplierMoney',
   'ebox.mock.expenses',
 ])

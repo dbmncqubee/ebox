@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 export const SEGMENT_ITEM =
   'relative inline-flex min-h-0 flex-1 items-center justify-center gap-1.5 rounded-sm border border-transparent px-3 py-0 text-sm font-medium whitespace-nowrap text-gs-900 tabular-nums transition-all hover:text-foreground dark:hover:text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 dark:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
 // вибраний — об’ємний, як кнопка (рішення власника 2026-11-20): щільна підкладка, відблиск і тінь
-export const SEGMENT_ACTIVE = 'bg-gs-bg text-gs-1000 shadow-gs-small dark:bg-gs-300'
+export const SEGMENT_ACTIVE = 'bg-gs-bg text-gs-1000 dark:bg-gs-300'
 // смуга — «втиснута» (тінь усередині згори)
 export const SEGMENT_TRACK = 'bg-gs-100 text-gs-900'
 // смуга з полем: 36px, поле 4px з усіх боків і МІЖ кнопками теж 4px (рішення власника 2026-11-26) — однакова для всіх перемикачів-сегментів

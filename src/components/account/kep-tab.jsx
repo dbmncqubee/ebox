@@ -114,7 +114,7 @@ function FilePicker({ fieldProps, file, disabled, accept, onChange }) {
         disabled={disabled}
         onClick={() => inputRef.current?.click()}
         className={cn(
-          'bg-gs-bg shadow-gs-border flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-3 text-left text-sm transition-[color,box-shadow] outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:opacity-50 aria-invalid:border-destructive',
+          'bg-gs-100 flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-3 text-left text-sm transition-[color,box-shadow] outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:opacity-50 aria-invalid:border-destructive',
           !file && 'text-muted-foreground'
         )}
       >

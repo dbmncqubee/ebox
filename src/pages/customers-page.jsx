@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { ChevronDown, Download, FileDown, FileSpreadsheet, Loader2, Pencil, Upload, UserPlus, Users } from 'lucide-react'
 
@@ -35,7 +35,6 @@ import { placeName } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { smartMatch } from '@/lib/smart-search'
 import { cn } from '@/lib/utils'
-import { addressText } from '@/lib/orders-core'
 
 const pctText = (v) => String(v).replace('.', ',')
 const DAY = 24 * 60 * 60 * 1000
@@ -339,29 +338,13 @@ function CustomerDetails({ customer, networks }) {
       <dl className={PANEL_DL}>
         <dt className="text-muted-foreground">Телефон</dt>
         <dd className="tabular-nums">{phoneLabel(customer.phone)}</dd>
-        {/* пошту вписує покупець у профілі на сайті (server/shop-api.js) */}
+        {/* пошта покупця */}
         {customer.email && (
           <>
             <dt className="text-muted-foreground">Пошта</dt>
             <dd className="break-all">{customer.email}</dd>
           </>
         )}
-        {customer.favorites?.length > 0 && (
-          <>
-            <dt className="text-muted-foreground">Улюблені на сайті</dt>
-            <dd className="tabular-nums">{customer.favorites.length}</dd>
-          </>
-        )}
-        {/* адреси доставки — з профілю на сайті */}
-        {(customer.addresses ?? []).map((a, i) => (
-          <Fragment key={a.id}>
-            <dt className="text-muted-foreground">{i === 0 ? 'Доставка' : ''}</dt>
-            <dd>
-              {addressText(a)}
-              {a.id === customer.defaultAddressId && customer.addresses.length > 1 && <span className="text-muted-foreground"> · основна</span>}
-            </dd>
-          </Fragment>
-        ))}
         <dt className="text-muted-foreground">Сума покупок</dt>
         <dd className="tabular-nums">{formatUah(stats.sum)}</dd>
         {stats.count > 0 && (

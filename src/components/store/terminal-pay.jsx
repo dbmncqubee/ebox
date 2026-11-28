@@ -296,7 +296,7 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
                   type="button"
                   disabled={t.state === 'busy'}
                   onClick={() => onChoose(t)}
-                  className="flex min-h-14 w-full items-center gap-3 rounded-md bg-gs-bg px-3 py-2 text-left shadow-gs-border outline-none transition-colors enabled:hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:opacity-50"
+                  className="flex min-h-14 w-full items-center gap-3 rounded-md px-3 py-2 text-left outline-none transition-colors enabled:hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:opacity-50"
                 >
                   <CreditCard className="size-5 shrink-0" aria-hidden="true" />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">

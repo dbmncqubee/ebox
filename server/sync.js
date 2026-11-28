@@ -18,7 +18,7 @@ import { droppedPhotos, markUnused, markUsed, photoIds } from './photos.js'
 import { applyMoves, currentStock, docMoves } from './stock.js'
 import { normalizeRules } from '../src/lib/rules.js'
 
-const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'reports', 'suppliers', 'orders'])
+const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'reports', 'suppliers'])
 // гроші бізнесу — окремою областю мережі: лише власник і учасники з правилом мережі (інші їх не отримують і не змінять)
 const RULE_SCOPES = { sup: 'suppliers', fin: 'finance' } // префікс області → правило мережі (src/lib/rules.js)
 const RULE_COLLECTIONS = { supplierMoney: 'sup', expenses: 'fin' }
@@ -166,7 +166,6 @@ export async function push({ user }, body) {
     const can = (scope) => mine.scopes.includes(scope)
     const journal = createJournal(user.id)
     const moved = new Set() // що змінили документи цього запиту: "товар|точка"
-    const orderIds = new Set() // змінені замовлення (після запису — orderHooks)
     const ignored = new Map() // рухи з пристрою, які не діють: "товар|точка" → { networkId, productId, locationId }
 
     // які дії вже виконано раніше (повтор після обриву) — одним запитом на весь шматок, а не по одному
@@ -190,7 +189,6 @@ export async function push({ user }, body) {
         await client.query('RELEASE SAVEPOINT op')
         applied.push(opId)
         seen.add(opId) // та сама дія двічі в шматку — вдруге не виконується
-        if (op.collection === 'orders' && op.type === 'put') orderIds.add(String(op.id))
         // змінилися мережі — оновити, що людині доступно (нова мережа)
         if (op.collection === 'networks') {
           mine = await scopesOf(client, user.id)
@@ -217,7 +215,6 @@ export async function push({ user }, body) {
     await client.query('COMMIT')
     // свої пристрої — одразу після збереження (інші копії сервера дізнаються через LISTEN)
     if (touched.size) notifyListeners([...touched])
-    if (orderIds.size) for (const fn of orderHooks) Promise.resolve(fn([...orderIds], user)).catch((err) => console.error('order hook', err.message))
     return { applied, rejected, stock }
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {})
@@ -487,26 +484,8 @@ let listening = null
 // ця копія сервера: свої зміни вона розсилає сама, а з LISTEN бере лише чужі (інших копій)
 const INSTANCE = randomUUID()
 
-// інші слухачі змін (потоки API для сайту, server/shop-api.js): fn(області)
-const scopeHooks = new Set()
-// після збереження замовлень із пристрою (ТТН Нової пошти, server/novaposhta.js): fn(ids, user)
-const orderHooks = new Set()
-export const onOrdersPushed = (fn) => orderHooks.add(fn)
-/** Підписатися на зміни областей (net:<мережа>…) — і цієї копії сервера, і інших (через LISTEN). */
-export function onScopesChanged(fn) {
-  scopeHooks.add(fn)
-  startListening().catch(() => {})
-}
-
 /** Сказати «є зміни» пристроям, яким видно хоч одну з областей. */
 async function notifyListeners(changed) {
-  for (const fn of scopeHooks) {
-    try {
-      fn(changed)
-    } catch (err) {
-      console.error('scope hook', err.message)
-    }
-  }
   // одна людина на кількох пристроях — області рахуємо один раз за сповіщення
   const fresh = new Map()
   for (const l of listeners) {

@@ -57,7 +57,7 @@ export function FolderTile({ to, title, description, showDescription = false, wa
       title={hint}
       className={cn(
         TILE,
-        'bg-gs-bg text-gs-1000 shadow-gs-border',
+        'text-gs-1000 hover:bg-gs-100',
         to && 'has-[a:hover]:bg-gs-100 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-gs-blue'
       )}
     >
