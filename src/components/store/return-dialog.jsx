@@ -112,8 +112,8 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
       )
     : sales
 
-  const registrars = registrarsHere(network, store.id)
   const cash = useCashStatus(network.id, store.id, shifts)
+  const registrars = registrarsHere(network, store.id, cash)
   const myShift = registrars
     .map((r) => shifts[r.id])
     .find((s) => isMyShift(s, { userId: currentUser?.id, cashierId: cash.cashier?.cashierId, mineIds: cash.mineIds, legacyHere: !isServerShift(s) && isShiftHere(s) }))

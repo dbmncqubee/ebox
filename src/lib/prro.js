@@ -22,7 +22,7 @@
 import { getCurrentUser } from '@/lib/auth'
 import { fetchOperators, fetchTaxObjects } from '@/lib/dps'
 import { getKepSnapshot } from '@/lib/kep'
-import { boundHere, NetworkError, updateNetworkWithRule, updateOwnNetwork } from '@/lib/networks'
+import { boundHere, getNetworksSnapshot, NetworkError, updateNetworkWithRule, updateOwnNetwork } from '@/lib/networks'
 import { receiptLayoutOf } from '@/lib/receipt-layout'
 import { OWNER_CASHIER } from '@/lib/rules'
 
@@ -121,6 +121,20 @@ export async function syncPrro(network) {
       },
     }
   })
+}
+
+/**
+ * Власник видалив свій ключ КЕП — каси й касири, отримані з ДПС цим ключем, зникають з усіх його мереж
+ * (прив’язки до магазинів, режими, термінали теж). Новий ключ → «Отримати з ДПС» знову.
+ * Магазини без кас ДПС продають на «Касі без ПРРО».
+ */
+export async function forgetPrroOfOwner() {
+  const userId = getCurrentUser()?.id
+  if (!userId) return
+  for (const network of getNetworksSnapshot()) {
+    if (network.ownerId !== userId || !network.prro) continue
+    await updateOwnNetwork(network.id, (current) => ({ ...current, prro: null }))
+  }
 }
 
 /** Прив’язати господарську одиницю до магазину (storeId = null — відв’язати). Магазин = 1 ГО. */
@@ -242,7 +256,9 @@ export function linkCashiers(network, directory) {
 }
 
 /** Каси магазину для ЦЬОГО пристрою: усі відкриті; комп’ютер прив’язано до однієї («Точки») — лише вона. */
-export function registrarsHere(network, storeId) {
+export function registrarsHere(network, storeId, cash = null) {
+  // сервер сказав: продаєте без ключа КЕП (немає касира чи ключа) — лише «Каса без ПРРО»
+  if (cash?.cashier?.cashierId === 'local') return [localRegistrarOf(storeId)]
   const list = openRegistrarsOf(network, storeId)
   // немає жодної каси з ДПС — «Каса без ПРРО»: продаж без ключа КЕП, чеки нефіскальні (server/cash.js LOCAL_REGISTRAR)
   if (!list.length && network?.stores?.some((s) => s.id === storeId)) return [localRegistrarOf(storeId)]

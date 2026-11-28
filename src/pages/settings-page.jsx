@@ -37,7 +37,7 @@ const SECTIONS = {
     text: 'Каси беремо з кабінету податкової за вашим ключем КЕП. У кожного магазину має бути хоча б одна.',
     blocks: [
       { title: 'Каси магазинів', content: <NetworkCashTab network={network} /> },
-      { title: 'Що бачить продавець на касі', text: 'Ціни в списку й чеку та картка «Про товар» біля товару. Назву й ціну в гривнях — завжди. Власник бачить усе.', content: <TillInfoSection network={network} /> },
+      { title: 'Що бачить продавець на касі', text: 'Ціни в списку товарів і кошику. Ціну в гривнях — завжди. Власник бачить усе.', content: <TillInfoSection network={network} /> },
     ],
   }),
   discounts: (network) => ({

@@ -17,6 +17,7 @@ import {
   KepError,
   saveKepKey,
 } from '@/lib/kep'
+import { forgetPrroOfOwner } from '@/lib/prro'
 import { cn } from '@/lib/utils'
 
 const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'medium' })
@@ -91,9 +92,13 @@ function KeyCard({ keyInfo }) {
         iconOnly
         label="Видалити ключ"
         title="Видалити ключ КЕП?"
-        description="Щоб підписувати документи, ключ доведеться завантажити знову. Цю дію не можна скасувати."
+        description="Разом із ключем зникнуть каси й касири з ДПС у ваших мережах — магазини продаватимуть на «Касі без ПРРО». Щоб підписувати документи й отримати каси знову, ключ доведеться завантажити знову. Цю дію не можна скасувати."
         errorMessage="Не вдалося видалити ключ. Спробуйте ще раз."
-        onDelete={deleteKepKey}
+        onDelete={async () => {
+          await deleteKepKey()
+          // каси взято з ДПС цим ключем — без нього вони не працюють (lib/prro forgetPrroOfOwner)
+          await forgetPrroOfOwner()
+        }}
       />
     </section>
   )

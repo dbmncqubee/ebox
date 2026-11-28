@@ -88,8 +88,6 @@ export const LOCAL_REGISTRAR = 'local:'
 const isLocalRegistrar = (registrarId) => String(registrarId ?? '').startsWith(LOCAL_REGISTRAR)
 function localRegistrar(network, storeId, registrarId) {
   if (registrarId !== LOCAL_REGISTRAR + storeId) return null
-  const unit = prroOf(network)?.units.find((u) => u.storeId === storeId)
-  if ((unit?.registrars ?? []).some((r) => !r.closed)) throw new ApiError(409, 'У магазині є каса з ДПС — продавайте на ній', { code: 'HAS_REGISTRAR' })
   return { id: registrarId, name: 'Каса без ПРРО', mode: 'off', local: true }
 }
 
@@ -361,6 +359,11 @@ export async function openShift(who, body) {
   await requireWorkplace(who, network, storeId, registrarId)
   const cashier = await requireSeller(network, user, storeId, registrarId)
   const { registrar } = storeRegistrar(network, storeId, registrarId)
+  // «Каса без ПРРО» в магазині з касою ДПС — лише тому, хто не може продавати на ній (немає касира чи ключа КЕП)
+  if (registrar.local && (prroOf(network)?.units.find((u) => u.storeId === storeId)?.registrars ?? []).some((r) => !r.closed)) {
+    const real = await cashierOf(network, user.id, storeId)
+    if (real?.hasKey) throw new ApiError(409, 'У магазині є каса з ДПС — продавайте на ній', { code: 'HAS_REGISTRAR' })
+  }
   return inQueue(registrarId, async () => {
     const current = await openShiftOf(registrarId)
     if (current) {
@@ -869,8 +872,9 @@ export async function status({ user }, url) {
   const cashier = await cashierOf(network, user.id, storeId)
   const unit = prroOf(network)?.units.find((u) => u.storeId === storeId)
   const store = createPgStore()
-  // магазин без жодної каси з ДПС — «Каса без ПРРО»: касир — сама людина, ключ КЕП не потрібен
-  if (!(unit?.registrars ?? []).some((r) => !r.closed) && (network.stores ?? []).some((s) => s.id === storeId)) {
+  // магазин без жодної каси з ДПС або людина без касира чи ключа КЕП — «Каса без ПРРО»: касир — сама людина, ключ КЕП не потрібен
+  const noDps = !(unit?.registrars ?? []).some((r) => !r.closed)
+  if ((noDps || !cashier?.hasKey) && (network.stores ?? []).some((s) => s.id === storeId)) {
     const registrarId = LOCAL_REGISTRAR + storeId
     const shift = await openShiftOf(registrarId)
     const canSell = hasRule(network, user.id, storeId, 'sell')

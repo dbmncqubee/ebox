@@ -32,7 +32,7 @@ export function makeProductSchema(currencies = []) {
       discountValue: z.string().trim(),
       photos: z.array(z.string()).max(MAX_PRODUCT_PHOTOS, `Не більше ${MAX_PRODUCT_PHOTOS} фото`),
       mainPhoto: z.number().int().min(0), // номер головного фото (порядок фото не змінюється)
-      // опис товару — для продавця на касі (кнопка «Про товар») і в панелі товару
+      // опис товару — у панелі товару
       description: z.string().trim().max(2000, 'Опис — до 2000 символів'),
       // характеристики: рядки вкладки «Характеристики» (порожні не збережуться — lib/products normalizeSpecs)
       // group — розділ («Розміри»), порожньо — без розділу

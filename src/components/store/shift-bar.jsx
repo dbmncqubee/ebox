@@ -54,10 +54,10 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
   const key = useKep()
   const { currentUser } = useAuth()
   const openAccountSettings = useAccountSettings()
-  // закриті в ДПС каси не показуємо
-  const registrars = registrarsHere(network, store.id)
   // каса на сервері: мій касир («Продає від імені») і чи є його ключ КЕП на сервері
   const cash = useCashStatus(network.id, store.id, shifts)
+  // закриті в ДПС каси не показуємо; без ключа КЕП — «Каса без ПРРО»
+  const registrars = registrarsHere(network, store.id, cash)
   const serverOnline = useServerOnline(cash)
   const myCashierId = cash.cashier?.cashierId ?? null
   // каса для мене: зміна мого касира (з будь-якого пристрою) → вільна каса магазину
