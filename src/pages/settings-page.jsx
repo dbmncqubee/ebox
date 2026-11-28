@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 
 import { NetworkCashTab, StoreCashCard } from '@/components/networks/cash-registers'
+import { TillInfoSection } from '@/components/networks/till-info-section'
 import { LinkedLocationsTab } from '@/components/networks/linked-locations-tab'
 import { DeletePoint, pointEdit } from '@/components/networks/network-actions'
 import { NetworkBonusTab } from '@/components/networks/network-bonus-tab'
@@ -34,7 +35,10 @@ const SECTIONS = {
   hours: (network) => ({ text: 'Коли працівники можуть працювати. В інший час вони можуть лише переглядати.', blocks: [{ title: 'Спільний графік', content: <StaffHoursSection network={network} /> }] }),
   cash: (network) => ({
     text: 'Каси беремо з кабінету податкової за вашим ключем КЕП. У кожного магазину має бути хоча б одна.',
-    blocks: [{ title: 'Каси магазинів', content: <NetworkCashTab network={network} /> }],
+    blocks: [
+      { title: 'Каси магазинів', content: <NetworkCashTab network={network} /> },
+      { title: 'Що бачить продавець на касі', text: 'Ціни в списку й чеку та картка «Про товар» біля товару. Назву й ціну в гривнях — завжди. Власник бачить усе.', content: <TillInfoSection network={network} /> },
+    ],
   }),
   discounts: (network) => ({
     text: 'Скільки може знизити продавець і що отримує покупець.',
@@ -54,7 +58,6 @@ const SECTIONS = {
     text: 'Як виглядають етикетки з цінами й чеки — в усіх магазинах однаково. Принтер вибирають у «Моїх налаштуваннях».',
     blocks: [{ title: 'Шаблони', content: <NetworkPrintTab network={network} /> }],
   }),
-  // «Сайт і API» (рішення власника 2026-11-26): ключ — лише на всю мережу, не на окремий магазин мережі
 }
 
 /**

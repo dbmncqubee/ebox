@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react'
-import { ImagePlus, Loader2, Plus, RotateCcw, Star, Trash2, WandSparkles, X } from 'lucide-react'
+import { ImagePlus, Loader2, Plus, RotateCcw, ScanBarcode, Star, Trash2, WandSparkles, X } from 'lucide-react'
+import { BarcodeScannerDialog } from '@/components/store/barcode-scanner-dialog'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -271,7 +272,7 @@ function AttributeValues({ attribute, onChange }) {
   }
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2">
-      <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-1 rounded-md bg-gs-100 px-1 py-1 focus-within:bg-gs-200">
+      <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-1 rounded-md bg-gs-100 px-1 py-1">
         {attribute.values.map((value) => (
           <span key={value} className="inline-flex h-6 items-center gap-0.5 rounded-sm bg-gs-100 pr-0.5 pl-2 text-xs font-medium">
             {value}
@@ -662,6 +663,8 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
   const rows = variantRows(state, self, storeId, currencies)
   const kept = rows.filter((x) => isKept(x.row))
   const dropped = rows.filter((x) => !isKept(x.row))
+  // штрихкод варіанта камерою (телефон, планшет): ключ рядка, який заповнюємо
+  const [scanRow, setScanRow] = useState(null)
   const setRow = (key, patch) => {
     const current = rows.find((x) => x.key === key)?.row ?? blankRow()
     set({ rows: { ...state.rows, [key]: { ...current, ...patch } } })
@@ -747,6 +750,14 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
         )}
       </section>
 
+      <BarcodeScannerDialog
+        open={scanRow != null}
+        onOpenChange={(open) => !open && setScanRow(null)}
+        onDetected={(code) => {
+          setRow(scanRow, { code })
+          setScanRow(null)
+        }}
+      />
       {rows.length > 0 && (
         <section aria-labelledby="variants-list" className="flex flex-col gap-2">
           <div className="flex min-h-9 flex-wrap items-center gap-2">
@@ -833,6 +844,10 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
                             aria-label={`Штрихкод «${label}»`}
                             className="font-mono text-xs"
                           />
+                          {/* штрихкод варіанта камерою — лише на сенсорних пристроях */}
+                          <AddonButton aria-label={`Сканувати штрихкод «${label}» камерою`} className="px-2 pointer-fine:hidden" onClick={() => setScanRow(key)}>
+                            <ScanBarcode aria-hidden="true" />
+                          </AddonButton>
                           {!row.code.trim() && (
                             <Hint label="Згенерувати штрихкод">
                               <AddonButton

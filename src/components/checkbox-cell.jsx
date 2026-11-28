@@ -16,10 +16,10 @@ export function Checkbox({ checked, indeterminate = false, onChange, label }) {
           if (el) el.indeterminate = indeterminate
         }}
         onChange={(e) => onChange(e.target.checked)}
-        className="peer size-4 cursor-pointer appearance-none rounded-sm bg-gs-200 outline-none checked:bg-gs-accent indeterminate:bg-gs-1000 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+        className="peer size-4 cursor-pointer appearance-none rounded-sm bg-gs-200 outline-none transition-colors group-hover/row:bg-gs-500 hover:bg-gs-500 checked:bg-gs-accent group-hover/row:checked:bg-gs-accent-hover indeterminate:bg-gs-accent group-hover/row:indeterminate:bg-gs-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
       />
-      <Check className="pointer-events-none absolute hidden size-3 stroke-[3] text-gs-bg peer-checked:block" aria-hidden="true" />
-      <Minus className="pointer-events-none absolute hidden size-3 stroke-[3] text-primary-foreground peer-indeterminate:block" aria-hidden="true" />
+      <Check className="pointer-events-none absolute hidden size-3 stroke-[3] text-white peer-checked:block" aria-hidden="true" />
+      <Minus className="pointer-events-none absolute hidden size-3 stroke-[3] text-white peer-indeterminate:block" aria-hidden="true" />
     </label>
   )
 }

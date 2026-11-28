@@ -19,7 +19,6 @@ export const FISCAL_PRODUCTION = true
  * 'test' — тестова (документи йдуть у ДПС з позначкою «тестовий», щоб навчитися), 'production' — робоча (справжні фіскальні чеки).
  * Невідоме чи порожнє — тестова, як було до трьох положень.
  */
-export const REGISTER_MODES = ['off', 'test', 'production']
 export const modeOf = (mode) => (mode === 'production' || mode === 'off' ? mode : 'test')
 
 /** Чи надсилає ця каса документи в ДПС. */
@@ -147,8 +146,10 @@ export function zReportDocument(ctx, shift) {
       ],
     }
   }
-  const realiz = part(shift.receipts.filter((r) => r.type !== 'return'))
-  const ret = part(shift.receipts.filter((r) => r.type === 'return'))
+  // чеки без фіскалізації (nofiscal — галочку «Фіскалізувати чек» знято) у ДПС не йшли — у Z-звіт не входять
+  const fiscal = shift.receipts.filter((r) => !r.nofiscal)
+  const realiz = part(fiscal.filter((r) => r.type !== 'return'))
+  const ret = part(fiscal.filter((r) => r.type === 'return'))
   const service = (type) => round2((shift.service ?? []).filter((s) => s.type === type).reduce((acc, s) => acc + s.amount, 0))
   return (doc) => ({
     sum: null,

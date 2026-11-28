@@ -3,7 +3,6 @@ import { AlertCircle } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { Segmented } from '@/components/segmented'
 import { BONUS_LIMITS, BONUS_TYPES, bonusProgramOf, saveBonusProgram } from '@/lib/bonuses'

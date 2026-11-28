@@ -38,7 +38,7 @@ export function AddonField({ className, ...props }) {
     <div
       data-addon-field=""
       className={cn(
-        'bg-gs-100 relative flex h-9 w-full min-w-0 items-stretch overflow-hidden rounded-md transition-[color,box-shadow] focus-within:bg-gs-200 has-[[aria-invalid=true]]:ring-2 has-[[aria-invalid=true]]:ring-destructive',
+        'bg-gs-100 relative flex h-9 w-full min-w-0 items-stretch overflow-hidden rounded-md transition-[color,box-shadow] has-[[aria-invalid=true]]:ring-2 has-[[aria-invalid=true]]:ring-destructive',
         className
       )}
       {...props}
@@ -50,7 +50,7 @@ export function AddonInput({ className, ...props }) {
   return (
     <Input
       className={cn(
-        'h-full min-w-0 flex-1 rounded-none border-0 bg-transparent shadow-none hover:shadow-none focus-visible:shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent',
+        'h-full min-w-0 flex-1 rounded-none border-0 bg-transparent shadow-none hover:shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:bg-transparent aria-invalid:ring-0 dark:bg-transparent',
         className
       )}
       {...props}
@@ -129,7 +129,7 @@ export function AddonButton({ className, ...props }) {
       variant="bare"
       className={cn(
         ADDON,
-        'h-full gap-1.5 rounded-none border-0 bg-transparent pr-3 pl-2 text-muted-foreground shadow-none hover:shadow-none focus-visible:shadow-none hover:bg-transparent hover:text-foreground focus-visible:ring-0 focus-visible:text-foreground dark:hover:bg-transparent',
+        'h-full gap-1.5 rounded-none border-0 bg-transparent pr-3 pl-2 text-muted-foreground shadow-none hover:shadow-none focus-visible:shadow-none hover:bg-gs-a200 hover:text-foreground focus-visible:ring-0 focus-visible:text-foreground',
         className
       )}
       {...props}

@@ -294,7 +294,7 @@ export function SpecsList({ product, headingClass }) {
           {section.group && <h4 className="pt-3 pb-1 text-xs font-medium text-muted-foreground">{section.group}</h4>}
           <dl className="text-sm">
             {section.items.map((s) => (
-              <div key={s.name} className="flex items-baseline justify-between gap-4 py-2.5 shadow-[inset_0_-1px_0_var(--gs-alpha-400)]">
+              <div key={s.name} className="flex items-baseline justify-between gap-4 py-2.5 shadow-[inset_0_-1px_0_var(--gs-alpha-400)] last:shadow-none">
                 <dt className="min-w-0 flex-1 text-muted-foreground">{s.name}</dt>
                 <dd className="max-w-[60%] text-right break-words">{s.value}</dd>
               </div>

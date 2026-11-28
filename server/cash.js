@@ -79,7 +79,22 @@ function hasRule(network, userId, storeId, rule) {
 
 const prroOf = (network) => (network?.prro?.source === 'dps' ? network.prro : null)
 
+/**
+ * «Каса без ПРРО» (рішення власника 2026-11-28): у магазину немає жодної відкритої каси з ДПС — продавати можна й так, без
+ * ключа КЕП: чеки нефіскальні (режим «Вимкнена»). Id — «local:<магазин>». Щойно з’явиться каса з ДПС — лише вона.
+ */
+export const LOCAL_REGISTRAR = 'local:'
+const isLocalRegistrar = (registrarId) => String(registrarId ?? '').startsWith(LOCAL_REGISTRAR)
+function localRegistrar(network, storeId, registrarId) {
+  if (registrarId !== LOCAL_REGISTRAR + storeId) return null
+  const unit = prroOf(network)?.units.find((u) => u.storeId === storeId)
+  if ((unit?.registrars ?? []).some((r) => !r.closed)) throw new ApiError(409, 'У магазині є каса з ДПС — продавайте на ній', { code: 'HAS_REGISTRAR' })
+  return { id: registrarId, name: 'Каса без ПРРО', mode: 'off', local: true }
+}
+
 function storeRegistrar(network, storeId, registrarId) {
+  const local = localRegistrar(network, storeId, registrarId)
+  if (local) return { prro: prroOf(network), unit: null, registrar: local }
   const prro = prroOf(network)
   const unit = prro?.units.find((u) => u.storeId === storeId)
   const registrar = unit?.registrars.find((r) => r.id === registrarId)
@@ -133,9 +148,11 @@ async function cashierOf(network, userId, storeId) {
 }
 
 /** Людина може продавати в магазині: правило «Продавати» і касир із ключем на сервері. */
-async function requireSeller(network, user, storeId) {
+async function requireSeller(network, user, storeId, registrarId = null) {
   if (!isPerson(network, user.id)) throw new ApiError(403, 'Немає доступу до цієї мережі')
   if (!hasRule(network, user.id, storeId, 'sell')) throw new ApiError(403, 'Ви не продаєте в цьому магазині', { code: 'FORBIDDEN' })
+  // каса без ПРРО: касира ДПС і ключа КЕП не треба — одна спільна зміна для всіх, хто продає
+  if (isLocalRegistrar(registrarId)) return { cashierId: 'local', signerId: null, name: personName(user), hasKey: false }
   const cashier = await cashierOf(network, user.id, storeId)
   if (!cashier) throw new ApiError(409, 'Не вибрано, від імені якого касира ви продаєте — це налаштовує власник на сторінці «Працівники»', { code: 'NO_CASHIER' })
   if (!cashier.hasKey) {
@@ -248,7 +265,7 @@ async function sameCashier(network, shift, cashier) {
 
 /** Хто продає в цій зміні: люди, касир яких — касир зміни (той самий ключ КЕП). */
 async function requireShiftSeller(network, user, storeId, registrarId) {
-  const cashier = await requireSeller(network, user, storeId)
+  const cashier = await requireSeller(network, user, storeId, registrarId)
   const shift = await openShiftOf(registrarId)
   if (!shift || shift.storeId !== storeId) throw new ApiError(409, 'Спершу відкрийте зміну', { code: 'NO_SHIFT' })
   if (!(await sameCashier(network, shift, cashier))) {
@@ -268,7 +285,7 @@ export async function openShift(who, body) {
   const storeId = String(body?.storeId ?? '')
   const registrarId = String(body?.registrarId ?? '')
   await requireWorkplace(who, network, storeId, registrarId)
-  const cashier = await requireSeller(network, user, storeId)
+  const cashier = await requireSeller(network, user, storeId, registrarId)
   const { registrar } = storeRegistrar(network, storeId, registrarId)
   return inQueue(registrarId, async () => {
     const current = await openShiftOf(registrarId)
@@ -523,7 +540,7 @@ export async function checkReceiptDraft(who, body) {
   const storeId = String(body?.storeId ?? '')
   const draft = body?.receipt
   await requireWorkplace(who, network, storeId, String(body?.registrarId ?? ''))
-  await requireSeller(network, user, storeId)
+  await requireSeller(network, user, storeId, String(body?.registrarId ?? ''))
   if (draft?.type !== 'sale') throw new ApiError(400, 'Перевіряється лише продаж')
   checkReceipt(draft, {}, network)
   const customer = await findCustomer(pool, network.id, draft.customer?.id)
@@ -565,6 +582,12 @@ export async function addReceipt(who, body) {
     if (draft.type === 'return') await checkReturn(network, draft, original)
     // повернення — на касі в тому самому режимі, що й продаж: фіскальний чек не повертають без ДПС і навпаки
     if (draft.type === 'return' && modeOf(original.mode) !== modeOf(shift.mode)) throw new ApiError(409, returnModeText(original.mode), { code: 'MODE' })
+    // фіскалізувати? Продаж — як вибрали в кошику (не фіскалізувати — лише власник і правило «Продавати без фіскалізації»);
+    // повернення — як чек продажу (нефіскальний продаж повертається без ДПС)
+    const fiscalize = draft.type === 'return' ? !original?.nofiscal : body?.fiscalize !== false
+    if (!fiscalize && draft.type === 'sale' && shift.fiscal && network.ownerId !== user.id && !hasRule(network, user.id, storeId, 'noFiscal')) {
+      throw new ApiError(403, 'Немає правила «Продавати без фіскалізації»', { code: 'FORBIDDEN' })
+    }
     const money = bonusOf(network, draft, original, customer, agreed)
     const { nextReceipt } = await counters(registrarId, shift.mode)
     const receipt = {
@@ -585,8 +608,10 @@ export async function addReceipt(who, body) {
       // товар повернення — той, що в чеку продажу; собівартість — з картки товару (повернення — як у продажу)
       lines: draft.lines.map((l) => (draft.type === 'return' ? returnLine(l, original.lines[l.lineIndex]) : saleLine(l, costOf(network, products.get(String(l.productId ?? '')), rates)))),
       createdAt: new Date().toISOString(),
+      // чек не йшов у ДПС (галочка «Фіскалізувати чек» знята) — не входить у Z-звіт
+      ...(shift.fiscal && !fiscalize ? { nofiscal: true } : {}),
     }
-    const ctx = shift.fiscal ? contextFor(network, storeId, registrarId, shift.mode, cashier) : null
+    const ctx = shift.fiscal && fiscalize ? contextFor(network, storeId, registrarId, shift.mode, cashier) : null
     if (ctx) {
       await fiscalEngine().syncOffline(ctx).catch(() => {})
       const result = await fiscal(() => fiscalEngine().register(ctx, checkDocument(ctx, receipt), { kind: 'check' }))
@@ -747,6 +772,17 @@ export async function status({ user }, url) {
   const cashier = await cashierOf(network, user.id, storeId)
   const unit = prroOf(network)?.units.find((u) => u.storeId === storeId)
   const store = createPgStore()
+  // магазин без жодної каси з ДПС — «Каса без ПРРО»: касир — сама людина, ключ КЕП не потрібен
+  if (!(unit?.registrars ?? []).some((r) => !r.closed) && (network.stores ?? []).some((s) => s.id === storeId)) {
+    const registrarId = LOCAL_REGISTRAR + storeId
+    const shift = await openShiftOf(registrarId)
+    const canSell = hasRule(network, user.id, storeId, 'sell')
+    return {
+      cashier: canSell ? { cashierId: 'local', name: personName(user), hasKey: true } : null,
+      canSell,
+      registers: [{ registrarId, shift: shift ? { id: shift.id, cashierId: shift.cashierId, cashierName: shift.cashierName, mine: true } : null, offline: offlineInfo(await store.loadState(registrarId)) }],
+    }
+  }
   const registers = []
   for (const r of unit?.registrars ?? []) {
     const shift = await openShiftOf(r.id)

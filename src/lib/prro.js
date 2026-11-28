@@ -244,10 +244,17 @@ export function linkCashiers(network, directory) {
 /** Каси магазину для ЦЬОГО пристрою: усі відкриті; комп’ютер прив’язано до однієї («Точки») — лише вона. */
 export function registrarsHere(network, storeId) {
   const list = openRegistrarsOf(network, storeId)
+  // немає жодної каси з ДПС — «Каса без ПРРО»: продаж без ключа КЕП, чеки нефіскальні (server/cash.js LOCAL_REGISTRAR)
+  if (!list.length && network?.stores?.some((s) => s.id === storeId)) return [localRegistrarOf(storeId)]
   const bound = boundHere(network)
   const own = bound?.storeId === storeId && bound.registrarId ? list.filter((r) => r.id === bound.registrarId) : []
   return own.length ? own : list
 }
+
+/** «Каса без ПРРО» магазину (рішення власника 2026-11-28): режим «Вимкнена», без ДПС і ключа КЕП. */
+export const LOCAL_REGISTRAR = 'local:'
+export const localRegistrarOf = (storeId) => ({ id: LOCAL_REGISTRAR + storeId, name: 'Каса без ПРРО', mode: 'off', local: true })
+export const isLocalRegistrar = (registrarId) => String(registrarId ?? '').startsWith(LOCAL_REGISTRAR)
 
 /** Відкриті каси магазину (є хоч одна — у правах учасника потрібне «Продає від імені»). */
 export function openRegistrarsOf(network, storeId) {

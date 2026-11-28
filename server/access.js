@@ -34,7 +34,6 @@ const CUSTOMER_RULES = ['customersView', 'customersCreate', 'customersEdit', 'bo
 
 export const forbidden = (message = 'Немає прав на цю дію') => new ApiError(403, message, { code: 'FORBIDDEN' })
 
-const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100
 const sameJson = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 /** Запис без службових позначок (partial — приховано частину; deletedPlaces — які точки видалили): на сервері їх не зберігаємо. */
 export const withoutPartial = (data) => {

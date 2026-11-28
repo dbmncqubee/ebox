@@ -31,6 +31,9 @@ export function SearchField({
   // скан: кнопка-камера праворуч від поля і ручний сканер → onScan(код, { source: 'camera' | 'scanner' });
   // скан ЗАМІНЮЄ вміст поля (а не дописує), кожен скан шукає лише свій код
   onScan,
+  // сканер камерою не закривається після коду (каса, документи); scanBottom(close) — що внизу сканера (каса: «Кошик · N»)
+  scanContinuous = false,
+  scanBottom = null,
 }) {
   const [scanning, setScanning] = useState(false)
   // те, що в полі; Enter — стає пошуком (текст лишається)
@@ -123,8 +126,10 @@ export function SearchField({
       <BarcodeScannerDialog
         open={scanning}
         onOpenChange={setScanning}
+        continuous={scanContinuous}
+        bottom={scanBottom}
         onDetected={(code) => {
-          setScanning(false)
+          if (!scanContinuous) setScanning(false)
           onScan(code, { source: 'camera' })
         }}
       />

@@ -28,7 +28,7 @@ import { releaseKepMaterial } from '@/lib/kep'
 import { canSellAt, getNetworksSnapshot, hasRule, subscribe as subscribeNetworks } from '@/lib/networks'
 import { applyReturn, applySale, getProductsSnapshot } from '@/lib/products'
 import { vatKey } from '@/lib/vat'
-import { prroOf } from '@/lib/prro'
+import { isLocalRegistrar, localRegistrarOf, prroOf } from '@/lib/prro'
 import { roundingOf } from '@/lib/rounding'
 import { formatShortName } from '@/lib/user-name'
 import {
@@ -127,6 +127,7 @@ function newId() {
 /** Каса магазину (з господарської одиниці ДПС, прив’язаної до магазину). */
 function findRegistrar(networkId, storeId, registrarId) {
   const network = getNetworksSnapshot().find((n) => n.id === networkId)
+  if (isLocalRegistrar(registrarId) && registrarId === localRegistrarOf(storeId).id) return localRegistrarOf(storeId)
   const unit = prroOf(network)?.units.find((u) => u.storeId === storeId)
   const registrar = unit?.registrars.find((r) => r.id === registrarId)
   if (!registrar) throw new ShiftError('Касу не знайдено в цьому магазині', { code: 'NO_REGISTRAR' })
@@ -453,7 +454,7 @@ function nextReceiptNumber(registrarId, mode = readJson(SHIFTS_KEY, {})[registra
  *   на суму, сплачену грошима.
  *   card — дані оплати з банківського термінала (lib/terminal.js): у чек (receipt.card) і на друк; сума — як «Карткою».
  */
-export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, quote = null }) {
+export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, quote = null, fiscalize = true }) {
   const user = requireSeller(networkId, storeId)
   const shifts = readJson(SHIFTS_KEY, {})
   const shift = shifts[registrarId]
@@ -569,10 +570,12 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   if (server) {
     // каса на сервері: номер, ДПС (онлайн / офлайн), запис у зміну, залишки й бонуси — там; новий покупець — спершу на сервер
     await flushRecords([...lines.map((l) => ['products', l.productId]), ...(customer ? [['customers', customer.id]] : [])]).catch(() => {})
-    const saved = await viaServer(() => cashApi('receipt', { networkId, storeId, registrarId, receipt, ...(quote ? { quote } : {}) })).catch(refreshOnRefusal)
+    // fiscalize: false — галочку «Фіскалізувати чек» знято (лише з правилом noFiscal; сервер перевіряє сам)
+    const saved = await viaServer(() => cashApi('receipt', { networkId, storeId, registrarId, receipt, ...(quote ? { quote } : {}), ...(fiscalize ? {} : { fiscalize: false }) })).catch(refreshOnRefusal)
     return saved.stock ? saved.receipt : finalizeReceipt(registrarId, storeId, saved.receipt, { bonusDelta, writeShift: false })
   }
-  if (ctx) {
+  if (ctx && !fiscalize) receipt.nofiscal = true // стара зміна на пристрої: чек без ДПС, у Z-звіт не входить
+  if (ctx && fiscalize) {
     // чек — у ДПС (онлайн або офлайн); відмова ДПС — продажу немає
     const draft = { receipt: { ...receipt }, bonusDelta, shiftId: shift.id, storeId }
     const result = await fiscal(() => register(ctx, checkDocument(ctx, receipt), { kind: 'check', draft }))

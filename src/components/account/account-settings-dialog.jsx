@@ -1,6 +1,6 @@
 import { lazy, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileKey, Info, Lock, LogOut, MonitorCog, Palette, Printer, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
+import { FileKey, Info, LogOut, MonitorCog, Palette, Printer, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 // вкладки вантажаться, коли їх уперше відкрили (швидший старт програми; components/settings-dialog.jsx — Suspense)

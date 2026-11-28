@@ -315,20 +315,6 @@ function PlaceHeading({ place, className }) {
   )
 }
 
-/**
- * Кількість на пункті вкладки (учасників, увімкнених правил) — просто число праворуч, сірим,
- * без кружечка й червоного (червоний кружечок — лише для того, що потребує уваги).
- */
-export function TabBadge({ count, label }) {
-  if (!count) return null
-  return (
-    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-      <span aria-hidden="true">{count}</span>
-      <span className="sr-only">{label ?? count}</span>
-    </span>
-  )
-}
-
 /** Поки вкладка вантажиться (уперше): колесо по центру, 40px від верху. */
 function TabLoading() {
   return (

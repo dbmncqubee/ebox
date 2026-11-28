@@ -35,8 +35,8 @@
   --gs-blue-700: #f97316;
   --gs-shadow-border: 0 0 0 1px #00000014;
   --gs-shadow-small: 0px 2px 2px #0000000a;
-  --gs-shadow-menu: 0 0 0 1px #00000014, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
-  --gs-shadow-modal: 0 0 0 1px #00000014, 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
+  --gs-shadow-menu: 0 0 0 1px #0000000d, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
+  --gs-shadow-modal: 0 0 0 1px #0000000d, 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
   --gs-input-focus: 0 0 0 1px #00000038, 0 0 0 4px #00000014;
   --background: var(--gs-bg-200);
   --foreground: var(--gs-gray-1000);
@@ -70,8 +70,8 @@
   --chart-2: oklch(0.696 0.17 162.48);
   --gs-bg-100: #0a0a0a;
   --gs-bg-200: #000000;
-  --gs-gray-100: #1a1a1a;
-  --gs-gray-200: #1f1f1f;
+  --gs-gray-100: #242424;
+  --gs-gray-200: #2c2c2c;
   --gs-gray-300: #292929;
   --gs-gray-400: #2e2e2e;
   --gs-gray-500: #454545;
@@ -91,14 +91,14 @@
   --gs-blue-700: #f97316;
   --gs-shadow-border: 0 0 0 1px #ffffff24;
   --gs-shadow-small: 0px 1px 2px #00000029;
-  --gs-shadow-menu: 0 0 0 1px #ffffff25, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
-  --gs-shadow-modal: 0 0 0 1px #ffffff25, 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
+  --gs-shadow-menu: 0 0 0 1px #ffffff12, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
+  --gs-shadow-modal: 0 0 0 1px #ffffff12, 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
   --gs-input-focus: 0 0 0 1px #ffffff5c, 0 0 0 4px #ffffff24;
   --background: var(--gs-bg-200);
   --foreground: var(--gs-gray-1000);
   --card: var(--gs-bg-100);
   --card-foreground: var(--gs-gray-1000);
-  --popover: var(--gs-bg-100);
+  --popover: #161616;
   --popover-foreground: var(--gs-gray-1000);
   --primary: var(--gs-gray-1000);
   --primary-foreground: var(--gs-bg-100);
@@ -146,6 +146,7 @@
   --color-gs-200: var(--gs-gray-200);
   --color-gs-300: var(--gs-gray-300);
   --color-gs-400: var(--gs-gray-400);
+  --color-gs-500: var(--gs-gray-500);
   --color-gs-700: var(--gs-gray-700);
   --color-gs-900: var(--gs-gray-900);
   --color-gs-1000: var(--gs-gray-1000);
@@ -173,6 +174,7 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
@@ -489,5 +491,12 @@
 }
 /* блок у блоці (таблиця звіту в картці, список у блоці) — одна лінія, а не дві */
 :is(.surface, [data-block]) :is(.surface:not(button, a, [data-keep-frame]), [data-list-box], [data-block]) {
+  box-shadow: none;
+}
+/*
+ * Під ОСТАННІМ блоком чи списком лінії немає (рішення власника 2026-11-28: «нижче нічого немає — розділювач не потрібен»):
+ * лінія лише МІЖ блоками. Сильніше за правило з лінією вище (те саме + :last-child).
+ */
+:is(.surface:not(button, a, [data-keep-frame]), [data-block], [data-list-box]):last-child {
   box-shadow: none;
 }

@@ -79,6 +79,5 @@ export function buildNotifications(networks, docs) {
   return list.sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')))
 }
 
-/** Скільки сповіщень у мережі / в точці. */
+/** Скільки сповіщень у мережі. */
 export const countInNetwork = (list, networkId) => list.filter((n) => n.networkId === networkId).length
-export const countAt = (list, locationId) => list.filter((n) => n.locationId === locationId).length

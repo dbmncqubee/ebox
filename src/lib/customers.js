@@ -10,7 +10,6 @@
  */
 import { getCurrentUser } from '@/lib/auth'
 import { can, getNetworksSnapshot, hasRule } from '@/lib/networks'
-import { formatShortName } from '@/lib/user-name'
 
 const KEY = 'ebox.mock.customers'
 

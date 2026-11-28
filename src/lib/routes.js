@@ -5,8 +5,6 @@ export const networksPath = () => '/'
 /** «Архів»: у налаштуваннях мережі; без мережі («Усі мережі») — спільний. */
 export const archivePath = (networkId) => (networkId ? `/networks/${networkId}/settings/archive` : '/archive')
 export const networkPath = (networkId) => `/networks/${networkId}`
-/** «Звіти» — на головній: усі бізнеси людини, декларація ФОП, історія звітів. */
-export const reportsPagePath = () => '/reports'
 /** «Журнал» — хто, коли й що зробив (server/journal.js). */
 export const journalPath = (networkId) => (networkId ? `/networks/${networkId}/settings/journal` : '/journal')
 /** «Покупці» мережі чи окремого магазину (база покупців — своя в кожного бізнесу). */
@@ -31,8 +29,6 @@ export const pointSettingsPath = (networkId, kind, itemId) => `/networks/${netwo
 /** «Магазини й склади» мережі: хто де працює, прив’язані комп’ютери (at — відкрита точка). */
 export const pointsPath = (networkId) => `/networks/${networkId}/settings/points`
 export const storePath = (networkId, storeId) => `/networks/${networkId}/stores/${storeId}`
-export const warehousePath = (networkId, warehouseId) =>
-  `/networks/${networkId}/warehouses/${warehouseId}`
 /** Сторінка «Каса» магазину (кошик, зміна, оплата). */
 export const salePath = (networkId, storeId) => `${storePath(networkId, storeId)}/sale`
 /** Сторінка «Товари» магазину (таблиця товарів і панель подробиць). */
@@ -44,9 +40,6 @@ export const productsPath = (networkId, storeId) => `${storePath(networkId, stor
 export const networkProductsPath = (networkId, at) => `/networks/${networkId}/products${at ? `?at=${encodeURIComponent(at)}` : ''}`
 /** Сторінка «Чеки» магазину (чеки, відкриття й закриття змін, повернення). */
 export const receiptsPath = (networkId, storeId) => `${storePath(networkId, storeId)}/receipts`
-/** Сторінка «Облік» магазину (прихід, списання, інвентаризація); docId — документ (чернетка). */
-export const stockPath = (networkId, storeId, docId) =>
-  `${storePath(networkId, storeId)}/stock${docId ? `/${docId}` : ''}`
 
 /*
  * Точка мережі будь-якого виду (kind: 'stores' — магазин, 'warehouses' — склад):

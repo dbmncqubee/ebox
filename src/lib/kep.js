@@ -401,24 +401,6 @@ export async function checkKeyForFiling() {
   }
 }
 
-/** Додати до ключа на сервері сертифікат шифрування (окремий файл від центру КЕП). */
-export async function addEncryptionCert(file) {
-  await inspectCertFile(file)
-  const user = requireUser()
-  let result
-  try {
-    result = await serverRequest(user.id, '/api/kep/enc-cert', { certData: await fileToDataUrl(file), certFileName: file.name })
-  } catch (error) {
-    throw new KepError(error?.offline ? 'Немає інтернету — сертифікат зараз не додати' : error?.message || 'Не вдалося додати сертифікат', { code: 'SAVE_FAILED', field: 'certFile' })
-  }
-  const all = readAll()
-  if (all[user.id]) {
-    all[user.id] = { ...all[user.id], encCertFileName: result?.info?.encCertFileName ?? file.name }
-    writeAll(all)
-  }
-  return result
-}
-
 /** Видалити ключ акаунта. */
 export async function deleteKepKey() {
   await delay(DELAY_MS)

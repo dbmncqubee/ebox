@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { ArrowUpDown, Check, Cloud, CloudOff, FileText, Network, Package, Receipt, RefreshCw, ShoppingCart, UserRound, Truck, Wallet } from 'lucide-react'
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -135,7 +135,8 @@ function OpenSyncDialog({ tab, setTab }) {
   const sync = useSyncExternalStore(subscribeSync, getSyncSnapshot, getSyncSnapshot)
   const queue = useSyncExternalStore(subscribeSync, getQueueSnapshot, getQueueSnapshot)
   const done = useSyncExternalStore(subscribeSync, getDoneSnapshot, getDoneSnapshot)
-  const data = readData()
+  // усі колекції пристрою (товарів — тисячі) розбираємо лише коли змінилась синхронізація, черга чи виконане — не на кожен кадр завантаження фото
+  const data = useMemo(() => readData(), [sync, queue, done])
   // офлайн: скільки фото товарів уже на пристрої (lib/photos.js cachePhotos)
   const photos = useSyncExternalStore(subscribePhotoCache, getPhotoCacheSnapshot, getPhotoCacheSnapshot)
 

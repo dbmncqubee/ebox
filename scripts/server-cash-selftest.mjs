@@ -194,6 +194,13 @@ try {
   })
   assert.ok(ret.receipt.fiscalNumber)
   ok(`службова видача ${out.op.fiscalNumber}, повернення ${ret.receipt.fiscalNumber}`)
+  // чек без фіскалізації (галочка «Фіскалізувати чек» знята): власник — так, без ДПС; продавець без правила noFiscal — ні
+  const nf = await api(owner.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(12, 2), id: 'nf-1' }, fiscalize: false })
+  assert.ok(nf.receipt.nofiscal && !nf.receipt.fiscalNumber, 'чек без ДПС')
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(13, 3), id: 'nf-2' }, fiscalize: false }), (e) => e.code === 'FORBIDDEN')
+  // «Каса без ПРРО» — лише в магазині без жодної каси з ДПС
+  await assert.rejects(api(owner.token, 'POST', '/api/cash/open', { networkId, storeId: 's1', registrarId: 'local:s1' }), (e) => e.code === 'HAS_REGISTRAR')
+  ok('чек без фіскалізації: власник — так (nofiscal, без ДПС), продавець без правила — ні; «Каса без ПРРО» — лише без кас ДПС')
 
   // повернути ще раз те саме — відмова (скільки повернуто, рахує сервер по всій мережі)
   await assert.rejects(

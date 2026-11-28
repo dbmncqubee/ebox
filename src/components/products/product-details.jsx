@@ -199,6 +199,12 @@ export function ProductDetails({ network, store, places = null, product, showPur
       </dl>
 
       {/* характеристики: Бренд · Bosch… (вкладка «Характеристики» вікна товару) */}
+      {product.description && (
+        <section aria-label="Опис" className="flex flex-col gap-2">
+          <h3 className={PANEL_HEADING}>Опис</h3>
+          <p className="text-sm whitespace-pre-line">{product.description}</p>
+        </section>
+      )}
       <SpecsList product={product} headingClass={PANEL_HEADING} />
 
       {/* Залишки по точках: кількість або «є / немає», працівнику — «Попросити» (рішення власника 2026-11-25) */}
@@ -240,7 +246,7 @@ export function VariantGroupDetails({ network, store, places = null, group, show
   // й відкритих вікнах стрілки працюють як завжди; закрита панель (inert) не слухає
   const photosRef = useRef(null)
   const flip = useRef(null)
-  flip.current = (step) => setShown((i) => ((unique.indexOf(current) < 0 ? 0 : unique.indexOf(current)) + step + unique.length) % unique.length)
+  flip.current = (step) => setShown(() => ((unique.indexOf(current) < 0 ? 0 : unique.indexOf(current)) + step + unique.length) % unique.length)
   useEffect(() => {
     if (unique.length < 2) return
     const onKey = (event) => {

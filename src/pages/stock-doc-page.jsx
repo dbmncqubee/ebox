@@ -398,6 +398,8 @@ export function StockDocPage({ kind = 'stores' }) {
             if (products.some((p) => productMatchesCode(p, text)) || /^[0-9]{6,}$/.test(text)) addByCode(text)
           }}
           onScan={(code, { source }) => addByCode(code, { camera: source === 'camera' })}
+          // сканер камерою не закривається — товар за товаром у документ
+          scanContinuous
         />
         {/* прихід: новий товар — те саме вікно, що на сторінці «Товари»; на телефоні під пошуком праворуч */}
         {doc.type === 'receipt' && canCreateProduct && (

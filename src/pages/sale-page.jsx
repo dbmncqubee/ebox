@@ -14,6 +14,7 @@ import {
   Check,
   PackageOpen,
   Inbox,
+  Info,
   Plus,
   Printer,
   Receipt,
@@ -44,6 +45,8 @@ import { clearCart, setActiveDesk, setCartCustomer, setCartDiscount, setCartLine
 import { allocateDiscounts, customerPart, groupsOf, lineCap, memberLimitOf, withDescendants } from '@/lib/discounts'
 import { DiscountDialog } from '@/components/store/discount-dialog'
 import { ReceiptDialog } from '@/components/store/receipt-dialog'
+import { ProductInfoDialog } from '@/components/store/product-info-dialog'
+import { tillInfoFor } from '@/lib/till-info'
 import { ShiftBar } from '@/components/store/shift-bar'
 import { ReturnDialog } from '@/components/store/return-dialog'
 import { SearchField } from '@/components/store/store-header'
@@ -71,6 +74,8 @@ import { RequestStockDialog } from '@/components/products/stock-elsewhere'
 import { createCustomer, customerDiscountOf, findCustomer, phoneDigits } from '@/lib/customers'
 import { useCustomers } from '@/hooks/use-customers'
 import { can, canSellIn } from '@/lib/networks'
+import { isFiscalMode } from '@/lib/fiscal/docs'
+import { Checkbox } from '@/components/checkbox-cell'
 import { matchesProduct } from '@/lib/product-search'
 import { playScanSignal } from '@/lib/scan-sound'
 import { UNITS } from '@/lib/products'
@@ -263,6 +268,10 @@ function StoreSale({ networkId, itemId }) {
   // залишок цього магазину: кількість або лише «є / немає» (правило працівника, lib/rules stockMode)
   const stockHere = useStockHere(network, store.id)
   const [asking, setAsking] = useState(null) // { product, points }
+  // «Про товар» — картка товару для продавця (lib/till-info: що видно — налаштовує власник)
+  const [infoFor, setInfoFor] = useState(null)
+  // ціна ще й у валюті товару (5,50 $) — якщо власник дозволив продавцям (lib/till-info; власник бачить завжди)
+  const showForeign = tillInfoFor(network).foreignPrice
   // У кошику — не більше, ніж є в цьому магазині (видно лише «є» — без обмеження)
   const available = (productId) => stockHere.qty(productById.get(productId))
   const add = (productId, n = 1) => {
@@ -334,6 +343,7 @@ function StoreSale({ networkId, itemId }) {
       <CartLines
         lines={lines}
         currencies={currencies}
+        showForeign={showForeign}
         maxOf={stockHere.qty}
         onQuantity={setQuantity}
         canRemove={can(network, store.id, 'cartRemove')}
@@ -384,6 +394,25 @@ function StoreSale({ networkId, itemId }) {
           onEnter={onScan}
           // 1 скан (ручний сканер або камера) = +1 у кошик; поле після скану порожнє
           onScan={(code, { source }) => addByCode(code, { camera: source === 'camera' })}
+          // сканер камерою не закривається: скануємо товар за товаром; внизу — «Кошик · N · сума» (відкриває кошик)
+          scanContinuous
+          scanBottom={(close) => (
+            <Button
+              type="button"
+              size="xl"
+              className="h-12 justify-between text-base"
+              onClick={() => {
+                close()
+                setCartOpen(true)
+              }}
+            >
+              <span className="flex items-center gap-2">
+                <ShoppingCart aria-hidden="true" />
+                Кошик{count > 0 ? ` · ${amount.format(count)}` : ''}
+              </span>
+              <span className="tabular-nums">{formatUah(Math.round((total - discountTotal) * 100) / 100)}</span>
+            </Button>
+          )}
           // телефон і планшет (плитки) — на всю ширину, як сітка товарів; ПК (таблиця) — до 384px
           className={wide ? 'flex min-w-64 flex-1 items-center gap-2' : 'flex min-w-0 flex-1 items-center gap-2'}
         />
@@ -406,7 +435,7 @@ function StoreSale({ networkId, itemId }) {
         {trimmed || activeGroup ? `Знайдено: ${filtered.length} з ${products.length}` : ''}
       </p>
       {!wide && (
-        <SaleTiles products={items} total={products.length} stockHere={stockHere} priceUah={priceUah} inCart={inCart} onAdd={add} canAdd={selling} emptyAction={emptyAction} elsewhere={elsewhere} onAsk={setAsking} />
+        <SaleTiles products={items} total={products.length} stockHere={stockHere} priceUah={priceUah} inCart={inCart} onAdd={add} canAdd={selling} emptyAction={emptyAction} elsewhere={elsewhere} onAsk={setAsking} onInfo={setInfoFor} />
       )}
       {wide && (
         <SaleList
@@ -421,11 +450,21 @@ function StoreSale({ networkId, itemId }) {
           emptyAction={emptyAction}
           elsewhere={elsewhere}
           onAsk={setAsking}
+          onInfo={setInfoFor}
+          showForeign={showForeign}
           // стовпці, де в жодного товару немає значення, — не показуємо (лише прочерки)
           showSku={products.length === 0 || products.some((p) => p.sku)}
           showCode={products.length === 0 || products.some((p) => p.code)}
         />
       )}
+      <ProductInfoDialog
+        network={network}
+        store={store}
+        product={infoFor}
+        priceText={infoFor ? (priceUah(infoFor) == null ? '—' : formatUah(priceUah(infoFor))) : ''}
+        open={Boolean(infoFor)}
+        onOpenChange={(open) => !open && setInfoFor(null)}
+      />
       <RequestStockDialog network={network} store={store} points={asking?.points ?? []} products={asking ? [asking.product] : []} open={Boolean(asking)} onClose={() => setAsking(null)} />
     </>
   )
@@ -589,7 +628,7 @@ function whereElse(elsewhere, product, here) {
  * (уже в кошику — зелений кружок із кількістю). Рядок увесь натискається (миша, Enter, пробіл) — додає товар у кошик;
  * немає залишку чи зміну не відкрито — рядок недоступний, без наведення.
  */
-function SaleList({ products: items, total, stockHere, currencies, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk, showSku = true, showCode = true }) {
+function SaleList({ products: items, total, stockHere, currencies, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk, onInfo, showForeign = true, showSku = true, showCode = true }) {
   // товар з характеристиками (рішення власника 2026-11-22) — як на «Товарах»: рядок-заголовок товару і під ним КОЖЕН
   // варіант своїм рядком (натискання — +1 у кошик, як звичайний товар), разом одним блоком на спільному тлі
   const products = useMemo(() => {
@@ -671,7 +710,7 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
               const product = item.variantRow ?? item
               const isVariant = Boolean(item.variantRow)
               const uah = priceUah(product)
-              const foreign = product.saleCurrency && product.saleCurrency !== BASE_CURRENCY
+              const foreign = showForeign && product.saleCurrency && product.saleCurrency !== BASE_CURRENCY
               const here = stockHere.qty(product)
               const taken = inCart(product.id)
               // усе, що є тут, уже в кошику (або товару немає), або зміну не відкрито — додати не можна
@@ -702,7 +741,10 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
                 >
                   {/* варіант — лише значення характеристик («1 л», «Синій · M»): назва товару — у заголовку блоку */}
                   <TableCell className={cn('min-w-48 whitespace-normal', isVariant ? 'text-gs-900' : 'font-medium', here === 0 && 'text-muted-foreground')}>
-                    {isVariant ? optionLabel(product) : product.name}
+                    <span className="flex items-start gap-1">
+                      <span className="min-w-0 flex-1">{isVariant ? optionLabel(product) : product.name}</span>
+                      {onInfo && <InfoButton product={product} onInfo={onInfo} />}
+                    </span>
                     {/* вузька таблиця (кошик поруч): стовпців «Артикул» / «Штрихкод» немає — вони під назвою */}
                     {(product.sku || product.code) && (
                       <span className={cn('mt-0.5 hidden font-mono text-xs font-normal text-muted-foreground', product.code ? '@max-[46rem]:block' : '@max-[40rem]:block')}>
@@ -755,19 +797,22 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
   )
 }
 
+/** Останній вибір галочки «Фіскалізувати чек» на цьому пристрої. */
+const FISCALIZE_KEY = 'ebox.fiscalize'
+
 /** Тло блоку товару з характеристиками (як на «Товарах»): прямокутне, без заокруглень. */
 const BLOCK = '[&>td]:bg-gs-a100'
 const VARIANT_FORMS = ['варіант', 'варіанти', 'варіантів']
 
 /** Плитка товару (телефон / планшет): назва → артикул і залишок; праворуч ціна і «+» (у кошику — кружок із кількістю). */
-function SaleTile({ product, label = null, stockHere, priceUah, inCart, onAdd, canAdd, elsewhere, onAsk, inBlock = false }) {
+function SaleTile({ product, label = null, stockHere, priceUah, inCart, onAdd, canAdd, elsewhere, onAsk, onInfo, inBlock = false }) {
   const uah = priceUah(product)
   const here = stockHere.qty(product)
   const taken = inCart(product.id)
   const full = !canAdd || taken >= here
   const other = whereElse(elsewhere, product, here)
   const ask = taken === 0 && other?.ask.length ? other.ask : null
-  return (
+  const card = (
     <button
       type="button"
       disabled={full && !ask}
@@ -800,6 +845,32 @@ function SaleTile({ product, label = null, stockHere, priceUah, inCart, onAdd, c
       )}
     </button>
   )
+  if (!onInfo) return card
+  return (
+    <div className="flex items-center gap-1">
+      <div className="min-w-0 flex-1">{card}</div>
+      <InfoButton product={product} onInfo={onInfo} />
+    </div>
+  )
+}
+
+/** «Про товар» — маленька кнопка біля назви: картка товару для продавця (не додає в кошик). */
+function InfoButton({ product, onInfo }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Про товар «${product.name}»`}
+      title="Про товар"
+      onClick={(event) => {
+        event.stopPropagation()
+        onInfo(product)
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
+      className="-my-1 grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-gs-700 outline-none transition-colors hover:bg-gs-a200 hover:text-gs-1000 focus-visible:outline-2 focus-visible:outline-gs-blue"
+    >
+      <Info aria-hidden="true" className="size-4" />
+    </button>
+  )
 }
 
 /**
@@ -807,7 +878,7 @@ function SaleTile({ product, label = null, stockHere, priceUah, inCart, onAdd, c
  * Плитка від 72px — уся натискається (додає товар у кошик). Товар з характеристиками — одна картка: назва товару, під нею
  * кожен варіант своїм рядком (натискання — +1 у кошик), як на «Товарах».
  */
-function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk }) {
+function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk, onInfo }) {
   const shown = useShownRows(products.length, products.length + '|' + (products[0]?.id ?? products[0]?.group?.groupId ?? ''))
   if (products.length === 0) {
     return (
@@ -816,7 +887,7 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
       </EmptyState>
     )
   }
-  const tile = { stockHere, priceUah, inCart, onAdd, canAdd, elsewhere, onAsk }
+  const tile = { stockHere, priceUah, inCart, onAdd, canAdd, elsewhere, onAsk, onInfo }
   return (
     <ul aria-label="Товари" className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
       {products.slice(0, shown.count).map((product) => {
@@ -918,7 +989,7 @@ function LastSale({ sale, onOpen }) {
  * Рядки кошика — картки (заокруглення 14px, через 8px): назва, артикул і ціна → «прибрати»;
  * нижче кількість (− N +) і сума.
  */
-function CartLines({ lines, currencies, maxOf, onQuantity, canRemove = true, canDiscount = false, onDiscount }) {
+function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, canRemove = true, canDiscount = false, onDiscount }) {
   if (lines.length === 0) {
     return (
       <EmptyState icon={ShoppingCart} title="Кошик порожній" plain />
@@ -937,7 +1008,7 @@ function CartLines({ lines, currencies, maxOf, onQuantity, canRemove = true, can
             {price == null
               ? `курс ${product.saleCurrency} недоступний`
               : `${formatUah(price)} × ${amount.format(quantity)} ${UNITS[product.unit]?.short ?? ''}`}
-            {product.saleCurrency && product.saleCurrency !== BASE_CURRENCY && (
+            {showForeign && product.saleCurrency && product.saleCurrency !== BASE_CURRENCY && (
               <> · {formatAmount(product.salePrice, product.saleCurrency, kindOf(currencies, product.saleCurrency))}</>
             )}
           </span>
@@ -1125,6 +1196,25 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   // зміни ще немає — відкриється сама з першим чеком на цій касі
   const autoRegistrar = myShift ? null : autoOpenRegistrar(registrars, shifts, cash, { online, userId: currentUser?.id, deviceId: thisDevice().id, legacyHere: isShiftHere })
   const saleRegistrarId = myShift?.registrarId ?? autoRegistrar?.id ?? null
+  // «Фіскалізувати чек» (рішення власника 2026-11-28, для перевірок): на тестовій чи робочій касі — галочка в кошику, лише
+  // власнику й тим, хто має правило «Продавати без фіскалізації»; запам’ятовується на пристрої (останній вибір)
+  const saleMode = myShift?.mode ?? autoRegistrar?.mode ?? null
+  const canSkipFiscal = isFiscalMode(saleMode) && (Boolean(network.access?.isOwner) || can(network, store.id, 'noFiscal'))
+  const [fiscalize, setFiscalize] = useState(() => {
+    try {
+      return localStorage.getItem(FISCALIZE_KEY) !== '0'
+    } catch {
+      return true
+    }
+  })
+  const chooseFiscalize = (value) => {
+    setFiscalize(value)
+    try {
+      localStorage.setItem(FISCALIZE_KEY, value ? '1' : '0')
+    } catch {
+      // не запам’ятали — діє до перезавантаження
+    }
+  }
   // спосіб оплати: за замовчуванням не обрано; обрати можна лише з товарами й відкритою зміною (або зміною, що відкриється сама)
   const [method, setMethod] = useState(null)
   const [received, setReceived] = useState('')
@@ -1321,6 +1411,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         card,
         quote: quote.current,
         lines: receiptLines(),
+        fiscalize: canSkipFiscal ? fiscalize : true,
       })
       setReceived('')
       setBonusText('')
@@ -1515,6 +1606,15 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         </Button>
       )}
 
+      {canSkipFiscal && (
+        <div className="-my-1 -ml-3 flex items-center">
+          <Checkbox checked={fiscalize} onChange={chooseFiscalize} label="Фіскалізувати чек" />
+          <button type="button" className="text-left text-sm" onClick={() => chooseFiscalize(!fiscalize)}>
+            Фіскалізувати чек
+            {!fiscalize && <span className="block text-xs text-muted-foreground">Чек не піде в податкову й не ввійде в Z-звіт</span>}
+          </button>
+        </div>
+      )}
       <Hint label={needMethod ? 'Оплатити' : 'Провести'}>
         <Button type="button" disabled={blocked} onClick={pay}>
           {paying && <Loader2 className="animate-spin" aria-hidden="true" />}

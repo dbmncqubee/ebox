@@ -21,7 +21,6 @@ import {
   needsNetworkName,
   NetworkError,
   soloOf,
-  updateLocation,
 } from '@/lib/networks'
 import { storeSchema, warehouseSchema } from '@/lib/network-schema'
 
@@ -38,8 +37,6 @@ export const STORE = {
   schema: storeSchema,
   createSchema: withNetworkName(storeSchema),
   createTitle: 'Створення магазину',
-  settingsTitle: 'Налаштування магазину',
-  generalDescription: 'Назва та адреса магазину',
   nameLabel: 'Назва магазину',
   namePlaceholder: 'Наприклад: Магазин на Хрещатику',
   addressPlaceholder: 'Наприклад: Київ, вул. Хрещатик, 22',
@@ -55,8 +52,6 @@ export const WAREHOUSE = {
   schema: warehouseSchema,
   createSchema: withNetworkName(warehouseSchema),
   createTitle: 'Створення складу',
-  settingsTitle: 'Налаштування складу',
-  generalDescription: 'Назва та адреса складу',
   nameLabel: 'Назва складу',
   namePlaceholder: 'Наприклад: Центральний склад',
   addressPlaceholder: 'Наприклад: Київ, вул. Промислова, 5',
@@ -65,18 +60,6 @@ export const WAREHOUSE = {
   deleteLabel: 'Видалити склад',
   deleteTitle: (item) => `Видалити склад «${item.name}»?`,
   deleteError: 'Не вдалося видалити склад. Спробуйте ще раз.',
-}
-
-/* ---------- создание ---------- */
-
-/** Окно «Новий магазин». */
-export function CreateStoreDialog(props) {
-  return <CreateLocationDialog config={STORE} {...props} />
-}
-
-/** Окно «Новий склад». */
-export function CreateWarehouseDialog(props) {
-  return <CreateLocationDialog config={WAREHOUSE} {...props} />
 }
 
 /* ---------- общая разметка ---------- */
@@ -222,51 +205,5 @@ export function CreateLocationDialog({ config, network, linkTo, open, onOpenChan
         />
       </DialogContent>
     </Dialog>
-  )
-}
-
-/** «Загальні»: назва та адреса → «Мережа» (лише власник) → кнопки, через 16px (gap-4). */
-export function LocationGeneralTab({ config, network, item, readOnly = false }) {
-  const formId = `${config.kind}-settings-${item.id}`
-  const {
-    register,
-    handleSubmit,
-    setError,
-    formState: { errors, dirtyFields },
-  } = useForm({
-    resolver: zodResolver(config.schema),
-    // змінили на іншому пристрої — поля оновляться, крім тих, де саме пишуть
-    values: { name: item.name, address: item.address ?? '' },
-    resetOptions: { keepDirtyValues: true },
-    mode: 'onTouched',
-    shouldFocusError: false,
-  })
-
-  const save = handleSubmit(async (values) => {
-    if (values.name === item.name && values.address === (item.address ?? '')) return
-    try {
-      await updateLocation(network.id, config.kind, item.id, values)
-    } catch (error) {
-      handleSaveError(error, setError)
-    }
-  })
-
-  return (
-    <form
-      id={formId}
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault()
-        e.target.contains(document.activeElement) && document.activeElement.blur()
-      }}
-      // вийшли з поля (або Enter) — збережено; кнопки немає
-      onBlur={() => (dirtyFields.name || dirtyFields.address) && save()}
-    >
-      <fieldset disabled={readOnly} className="contents">
-        <LocationFields formId={formId} config={config} register={register} errors={errors} />
-      </fieldset>
-      {/* без кнопки Enter усе одно надсилає форму з двома полями */}
-      <button type="submit" className="hidden" tabIndex={-1} aria-hidden="true" />
-    </form>
   )
 }

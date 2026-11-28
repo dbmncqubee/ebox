@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, Loader2, WandSparkles } from 'lucide-react'
+import { AlertCircle, Loader2, ScanBarcode, WandSparkles } from 'lucide-react'
+import { BarcodeScannerDialog } from '@/components/store/barcode-scanner-dialog'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -95,6 +96,8 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
   const mainPhoto = useWatch({ control, name: 'mainPhoto' }) ?? 0
   // одиниця з поля кількості — і для мінімального залишку
   const unit = useWatch({ control, name: 'unit' }) ?? 'pcs'
+  // камера для поля штрихкоду (телефон і планшет): яке поле заповнюємо скануванням
+  const [scanFor, setScanFor] = useState(null)
 
   const text = (name, label, props = {}, extra = {}) => (
     <FormField id={`${formId}-${name}`} label={label} error={errors[name]?.message} {...extra}>
@@ -111,6 +114,12 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
       {(fieldProps) => (
         <AddonField>
           <AddonInput {...fieldProps} {...register(name)} maxLength={50} spellCheck={false} autoComplete="off" {...props} />
+          {/* штрихкод камерою — лише на сенсорних пристроях (телефон, планшет), рішення власника 2026-11-28 */}
+          {name === 'code' && (
+            <AddonButton aria-label="Сканувати штрихкод камерою" className="pointer-fine:hidden" onClick={() => setScanFor(name)}>
+              <ScanBarcode aria-hidden="true" />
+            </AddonButton>
+          )}
           <Hint label={hint}>
             <AddonButton
               aria-label={hint}
@@ -128,6 +137,14 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
 
   return (
     <div className="flex flex-col gap-3">
+      <BarcodeScannerDialog
+        open={Boolean(scanFor)}
+        onOpenChange={(open) => !open && setScanFor(null)}
+        onDetected={(code) => {
+          setValue(scanFor, code, { shouldDirty: true, shouldValidate: true })
+          setScanFor(null)
+        }}
+      />
       {errors.root?.server && (
         <Alert variant="destructive">
           <AlertCircle aria-hidden="true" />
@@ -277,6 +294,18 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         )}
       </FormField>
       </div>
+
+      <FormField id={`${formId}-description`} label="Опис" optional error={errors.description?.message}>
+        {(fieldProps) => (
+          <textarea
+            {...fieldProps}
+            {...register('description')}
+            rows={3}
+            placeholder="Що важливо знати продавцю й покупцю: сумісність, комплектація, особливості"
+            className="min-h-20 w-full min-w-0 resize-y rounded-md bg-gs-100 px-3 py-2 text-sm text-gs-1000 outline-none transition-colors placeholder:text-gs-700 focus-visible:bg-gs-200 aria-invalid:bg-destructive/10"
+          />
+        )}
+      </FormField>
 
       <FormField
         id={`${formId}-photos`}

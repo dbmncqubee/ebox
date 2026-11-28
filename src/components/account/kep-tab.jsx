@@ -18,7 +18,6 @@ import {
   saveKepKey,
 } from '@/lib/kep'
 import { cn } from '@/lib/utils'
-import { Block } from '@/components/list-box'
 
 const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'medium' })
 

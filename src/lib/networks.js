@@ -566,19 +566,6 @@ export async function createNetwork(name, { type = 'many', point = {} } = {}) {
   return network
 }
 
-/** «Вид» мережі з однією точкою (лише власник): many — «Кілька точок», інакше «Один магазин» / «Один склад». */
-export async function setNetworkMode(networkId, many) {
-  await delay(NETWORK_DELAY_MS)
-  const user = requireUser()
-  const all = readAll()
-  const current = findOwnNetwork(all, user.id, networkId)
-  const { asNetwork: _as, ...rest } = current
-  if (!many && locationTotal(current) !== 1) throw new NetworkError('У мережі кілька точок', { code: 'NOT_SOLO' })
-  const updated = { ...rest, named: true, ...(many ? { asNetwork: true } : {}) }
-  writeAll(all.map((n) => (n.id === current.id ? updated : n)))
-  return updated
-}
-
 /** Переименовать сеть (только владелец). Магазины и склады не меняются. */
 export async function renameNetwork(id, name) {
   await delay(NETWORK_DELAY_MS)

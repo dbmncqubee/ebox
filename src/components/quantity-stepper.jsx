@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 export function QuantityStepper({ label, text, input, unit, onDec, onInc, decDisabled = false, incDisabled = false, className }) {
   return (
     <div className={cn('flex items-center gap-2', className)}>
-      <div className="flex h-9 w-32 items-stretch overflow-hidden rounded-md bg-gs-100 focus-within:bg-gs-200 pointer-coarse:h-9 pointer-coarse:w-36">
+      <div className="flex h-9 w-32 items-stretch overflow-hidden rounded-md bg-gs-100 pointer-coarse:h-9 pointer-coarse:w-36">
         <Button
           type="button"
           variant="secondary"
