@@ -18,7 +18,6 @@
     "test:photos": "node scripts/photos-selftest-local.mjs",
     "test:journal": "node scripts/journal-selftest-local.mjs",
     "test:ereceipt": "node scripts/ereceipt-selftest-local.mjs",
-    "test:bank": "node scripts/bank-selftest-local.mjs",
     "test": "node scripts/release-check.mjs",
     "test:quick": "node scripts/release-check.mjs --quick",
     "test:security": "node scripts/security-selftest-local.mjs",

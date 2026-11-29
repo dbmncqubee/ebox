@@ -12,10 +12,8 @@ import { hasDb, migrate } from './db.js'
 import * as sync from './sync.js'
 import { proxyTsp } from './tsp.js'
 import { fopKeyChanged, fops, forgetFopsOf } from './fops.js'
-import { kepDelete, kepEncCert, kepGet, kepInfo, kepSave } from './kep.js'
+import { kepDelete, kepGet, kepInfo, kepSave } from './kep.js'
 import * as cash from './cash.js'
-import { filedDeclarations, filingCheck, payerCard, submitReport } from './tax.js'
-import { prroIncome } from './prro-income.js'
 import { listJournal, unreadJournal } from './journal.js'
 import { publicReceiptById } from './ereceipt.js'
 import * as terminals from './terminals.js'
@@ -216,13 +214,6 @@ export async function handleApi(req, res, url) {
     }
     // ФОП мережі (server/fops.js): підключити, згода, оновити з ДПС, відключити
     if (route === 'POST /api/fops') return send(res, 200, await fops(who, await body(SMALL_BODY))), true
-    if (route === 'POST /api/kep/enc-cert') return send(res, 200, await kepEncCert(who, await body())), true
-    // дані платника з Електронного кабінету ДПС для декларації (лише читання, ключем КЕП власника)
-    if (route === 'POST /api/tax/payer-card') return send(res, 200, await payerCard(who, await body())), true
-    if (route === 'POST /api/tax/filing-check') return send(res, 200, await filingCheck(who)), true
-    if (route === 'POST /api/tax/prro-income') return send(res, 200, await prroIncome(who, await body())), true
-    if (route === 'POST /api/tax/filed') return send(res, 200, await filedDeclarations(who, await body())), true
-    if (route === 'POST /api/tax/submit') return send(res, 200, await submitReport(who, await body())), true
     throw new ApiError(404, 'Немає такої дії')
   } catch (err) {
     if (err instanceof ApiError) {

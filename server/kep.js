@@ -114,20 +114,3 @@ export async function kepDelete(who) {
   return { ok: true }
 }
 
-/**
- * POST /api/kep/enc-cert { certData, certFileName } — додати до наявного ключа сертифікат шифрування
- * (потрібен для звітності до ДПС, якщо його немає у файлі ключа). certData: null — прибрати.
- */
-export async function kepEncCert(who, body) {
-  requireStorage()
-  const stored = await loadKepForSigning(who.user.id)
-  if (!stored) throw new ApiError(404, 'Спершу завантажте ключ КЕП')
-  const certData = body?.certData ?? null
-  if (certData !== null && (typeof certData !== 'string' || !certData.startsWith('data:') || certData.length > 64 * 1024)) {
-    throw new ApiError(400, 'Це не файл сертифіката')
-  }
-  const info = { ...stored.info, encCertFileName: certData ? String(body?.certFileName ?? 'сертифікат шифрування').slice(0, 200) : null }
-  const secret = seal(who.user.id, { ...stored.material, encCertData: certData })
-  await pool.query('UPDATE kep_keys SET info = $2, secret = $3, updated_at = now() WHERE user_id = $1', [who.user.id, publicOf(info), secret])
-  return { info: publicOf(info) }
-}

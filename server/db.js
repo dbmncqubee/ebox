@@ -123,8 +123,7 @@ CREATE INDEX IF NOT EXISTS dps_zreps_tin ON dps_zreps(tin, zdate);
 ALTER TABLE dps_zreps ADD COLUMN IF NOT EXISTS cash numeric;
 ALTER TABLE dps_zreps ADD COLUMN IF NOT EXISTS card numeric;
 ALTER TABLE dps_zreps ADD COLUMN IF NOT EXISTS ver integer NOT NULL DEFAULT 1;
--- виписки банків — ВІДКЛАДЕНО (рішення власника 2026-11-19): модуль server/bank.js не підключений; таблиці
--- з можливими токенами банку прибираємо (створює їх сам модуль — BANK_SCHEMA, коли його знову підключать)
+-- виписки банків — модуль видалено (2026-11-29); таблиці з можливими токенами банку прибираємо, якщо лишилися
 DROP TABLE IF EXISTS bank_rules;
 DROP TABLE IF EXISTS bank_tx;
 DROP TABLE IF EXISTS bank_links;

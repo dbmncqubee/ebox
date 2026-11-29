@@ -28,7 +28,7 @@ import { loadNetwork, pool } from './db.js'
 import { materialFromStored } from './fiscal/signer.js'
 import { loadKepForSigning } from './kep.js'
 import { command, incomeOfKey } from './prro-income.js'
-import { payerCardOfKey } from './tax.js'
+import { payerCardOfKey } from './payer-card.js'
 import { writeServerRecords } from './sync.js'
 
 const save = (network, userId) => writeServerRecords([{ collection: 'networks', id: network.id, data: network }], userId)

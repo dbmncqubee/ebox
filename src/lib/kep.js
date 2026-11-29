@@ -388,19 +388,6 @@ const materialOf = (saved) => ({
   certificates: saved.certData ? [fromDataUrl(saved.certData)] : [],
 })
 
-/**
- * Чи годиться ключ (на сервері) для подання звітності до ДПС: є сертифікат шифрування і шифрування працює.
- * → { ok, encCert: { subject, issuer, validTo } | null, reason }. Нічого нікуди не надсилає.
- */
-export async function checkKeyForFiling() {
-  const user = requireUser()
-  try {
-    return await serverRequest(user.id, '/api/tax/filing-check', {})
-  } catch (error) {
-    throw new KepError(error?.offline ? 'Немає інтернету — перевірити ключ зараз не можна' : error?.message || 'Не вдалося перевірити ключ', { code: 'CHECK_FAILED' })
-  }
-}
-
 /** Видалити ключ акаунта. */
 export async function deleteKepKey() {
   await delay(DELAY_MS)

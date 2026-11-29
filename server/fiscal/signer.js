@@ -6,7 +6,6 @@
  *   signData(material, bytes, { timestamp, issuer }) → Uint8Array (CAdES, дані всередині; timestamp → CAdES-T)
  *   inspectKey(material) → { owner, taxId, issuer }
  *   verifySigned(bytes) → { signer, timeStamp, time, data }
- *   checkKeyForFiling(material), packReport(material, xml, dpsCert, opts), parseDpsContainer(bytes) — звітність ДПС
  *   materialFromStored({ data, password, certData, encCertData }) — запис kep_keys (data-URL) → { key, password, certificates }
  */
 import path from 'node:path'
@@ -107,12 +106,3 @@ export const inspectKey = (material) => call({ op: 'inspect', material })
 
 export const verifySigned = (data) => call({ op: 'verify', data: new Uint8Array(data) })
 
-/** Чи годиться ключ для звітності до ДПС → { ok, encCert, reason } (нічого не надсилає). */
-export const checkKeyForFiling = (material) => call({ op: 'filingCheck', material })
-
-/** Підписати документ і зашифрувати на сертифікат ДПС → { envelope, encCert, signer }. */
-export const packReport = (material, data, recipient, { timestamp = true, issuer = null } = {}) =>
-  call({ op: 'packReport', material, data: new Uint8Array(data), recipient: new Uint8Array(recipient), timestamp, issuer })
-
-/** Розібрати контейнер ДПС бібліотекою ІІТ (без ключа) → { receipt, blocks }. */
-export const parseDpsContainer = (data) => call({ op: 'parseContainer', data: new Uint8Array(data) })

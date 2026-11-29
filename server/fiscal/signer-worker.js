@@ -8,9 +8,6 @@
  *
  * Повідомлення: { id, op: 'sign', material: { key, password, certificates }, data, timestamp, issuer }
  *               { id, op: 'inspect', material } → { owner, taxId, issuer }
- *               { id, op: 'filingCheck', material } → { ok, encCert, reason } (ключ годиться для звітності?)
- *               { id, op: 'packReport', material, data, recipient, timestamp, issuer } → { envelope, encCert, signer }
- *               { id, op: 'parseContainer', data } → { receipt, blocks } (без ключа)
  * Відповідь:    { id, ok: true, result } | { id, ok: false, error: { message, code } }
  * Ключ відкривається раз і живе в пам'яті потоку до 2 хв після останньої дії тим самим ключем (інший ключ — скидається).
  */
@@ -204,9 +201,6 @@ const saveCert = (eu, cert) => {
 }
 const isJks = (b) => b.length > 4 && b[0] === 0xfe && b[1] === 0xed && b[2] === 0xfe && b[3] === 0xed
 
-// байти ключа, відкритого зараз (для JKS — сам ключ із запису), і пароль: потрібні Ctx-функціям шифрування
-let openedKey = null
-
 // Відкритий ключ ТРИМАЄМО до 2 хв після останньої дії: дані з ДПС — сотні команд поспіль, і кожна заново читала
 // ключ (розбір JKS + пароль — найдовша частина підпису). Інший ключ або 2 хв тиші — ключ скидається.
 const KEEP_MS = 120_000
@@ -219,7 +213,6 @@ const keyId = ({ key, password, certificates = [] }) => {
 function forgetKey(eu) {
   if (loaded) clearTimeout(loaded.timer)
   loaded = null
-  openedKey = null
   try {
     eu.ResetPrivateKey()
   } catch {
@@ -247,7 +240,6 @@ function withKey(eu, material, action) {
 }
 
 function openKey(eu, { key, password, certificates = [] }) {
-  openedKey = null
   try {
     for (const cert of certificates) saveCert(eu, cert)
     for (const cert of findCertificates(key)) saveCert(eu, cert.der)
@@ -267,7 +259,6 @@ function openKey(eu, { key, password, certificates = [] }) {
         try {
           for (let i = 0; i < entry.GetCertificatesCount(); i++) saveCert(eu, entry.GetCertificate(i))
           eu.ReadPrivateKeyBinary(entry.GetPrivateKey(), password)
-          openedKey = { key: entry.GetPrivateKey(), password }
           opened = true
         } catch (error) {
           lastError = error
@@ -277,7 +268,6 @@ function openKey(eu, { key, password, certificates = [] }) {
         // запасний шлях: бібліотека читає контейнер сама
         try {
           eu.ReadPrivateKeyBinary(key, password)
-          openedKey = { key, password }
           opened = true
         } catch {
           // і так не відкрився — нижче помилка з кодом бібліотеки
@@ -290,7 +280,6 @@ function openKey(eu, { key, password, certificates = [] }) {
       }
     } else {
       eu.ReadPrivateKeyBinary(key, password)
-      openedKey = { key, password }
     }
   } catch (error) {
     throw error instanceof SignError ? error : wrapError(error, 'Не вдалося прочитати ключ')
@@ -365,122 +354,6 @@ function signOpened(eu, data, { timestamp, issuer }) {
   }
 }
 
-/* ---------- звітність до ДПС (DPS-FILING.md): конверт на сертифікат ДПС і сертифікат шифрування ---------- */
-
-const KEY_TYPE_DSTU4145 = 1
-const KEY_USAGE_KEY_AGREEMENT = 0x10
-const RECIPIENT_BY_ISSUER_SERIAL = 1
-const HEADER_SIGNED = 1
-const HEADER_CERTCRYPT = 4
-
-const certSummary = (infoEx) => ({
-  subject: infoEx?.GetSubjCN?.() || null,
-  issuer: infoEx?.GetIssuerCN?.() || null,
-  serial: infoEx?.GetSerial?.() || null,
-  validTo: infoEx?.GetCertEndTime?.() ? new Date(infoEx.GetCertEndTime()).toISOString() : null,
-})
-
-/** Сертифікат шифрування (узгодження ключів ДСТУ 4145) відкритого ключа або null. */
-function ownEncryptionCert(eu) {
-  try {
-    const cert = eu.GetOwnCertificate(KEY_TYPE_DSTU4145, KEY_USAGE_KEY_AGREEMENT)
-    return cert?.data?.length ? cert : null
-  } catch {
-    return null
-  }
-}
-
-const NO_ENC_CERT = 'У ключі КЕП немає сертифіката шифрування — без нього ДПС не прийме звіт і не надішле квитанцію. Додайте сертифікат шифрування в «Налаштування → Ключ КЕП».'
-
-/**
- * Зашифрувати дані на одержувача (статичний ключ ФОП — як EUSignDFS). Спершу EnvelopDataEx (одержувач зі
- * сховища за issuer+serial); якщо бібліотека офлайн не може перевірити сертифікат одержувача (немає CRL/OCSP) —
- * Ctx-варіант без перевірки сертифіката одержувача (сертифікат ДПС ми взяли з tax.gov.ua і звірили самі).
- */
-function envelopTo(eu, recipient, data) {
-  saveCert(eu, recipient)
-  let first
-  try {
-    const info = eu.ParseCertificate(recipient)
-    return eu.EnvelopDataEx([info.GetIssuer()], [info.GetSerial()], false, data, false)
-  } catch (error) {
-    first = error
-  }
-  if (!openedKey) throw wrapError(first, 'Не вдалося зашифрувати')
-  let ctx = null
-  let pk = null
-  try {
-    ctx = eu.CtxCreate()
-    pk = eu.CtxReadPrivateKeyBinary(ctx, openedKey.key, openedKey.password)
-    return eu.CtxEnvelopDataWithSettings2(pk, false, 0, [recipient], RECIPIENT_BY_ISSUER_SERIAL, true, true, true, false, true, false, data, false)
-  } catch (error) {
-    throw wrapError(error ?? first, 'Не вдалося зашифрувати')
-  } finally {
-    if (pk) eu.CtxFreePrivateKey(pk)
-    if (ctx) eu.CtxFree(ctx)
-  }
-}
-
-/**
- * Чи годиться ключ для подання звітності: є сертифікат шифрування і конверт «туди й назад» працює
- * (шифруємо на власний сертифікат шифрування й розшифровуємо — так само ДПС шифрує нам квитанції).
- * Нічого нікуди не надсилає.
- */
-function filingCheck(eu, material) {
-  return withKey(eu, material, () => {
-    const enc = ownEncryptionCert(eu)
-    if (!enc) return { ok: false, encCert: null, reason: NO_ENC_CERT }
-    const probe = new TextEncoder().encode('EBox: перевірка шифрування')
-    try {
-      const env = envelopTo(eu, enc.data, probe)
-      const back = eu.DevelopData(env)?.GetData?.()
-      if (!back || Buffer.compare(Buffer.from(back), Buffer.from(probe)) !== 0) throw new Error('дані після розшифрування не збіглися')
-    } catch (error) {
-      return { ok: false, encCert: certSummary(enc.infoEx), reason: `Шифрування ключем не вдалося: ${error?.message ?? error}` }
-    }
-    return { ok: true, encCert: certSummary(enc.infoEx), reason: null }
-  })
-}
-
-/**
- * Документ для ДПС: підпис ФОП (CAdES з даними, як для ПРРО) → блок UA1_SIGN → конверт на сертифікат ДПС.
- * → { envelope, encCert (DER сертифіката шифрування ФОП — для блоку CERTCRYPT), signer }
- * Транспортний заголовок збирає server/dps-transport.js (без ключа — його легко перевірити).
- */
-function packReport(eu, material, { data, recipient, timestamp, issuer }) {
-  return withKey(eu, material, () => {
-    const enc = ownEncryptionCert(eu)
-    if (!enc) throw new SignError(NO_ENC_CERT, 'NO_ENC_CERT')
-    const signed = signOpened(eu, data, { timestamp, issuer })
-    const inner = eu.AppendCryptoHeader('UA1', HEADER_SIGNED, signed)
-    const envelope = envelopTo(eu, recipient, inner)
-    const owner = eu.GetPrivateKeyOwnerInfo()
-    return {
-      envelope,
-      encCert: enc.data,
-      signer: { name: owner?.GetSubjCN?.() || null, taxId: String(owner?.GetSubjDRFOCode?.() ?? '').match(/\d{8,10}/)?.[0] ?? null },
-    }
-  })
-}
-
-/** Розібрати контейнер ДПС без ключа (перевірка нашого й відповіді): номер квитанції і блоки. */
-function parseContainer(eu, bytes) {
-  const header = eu.ParseTransportHeader(bytes)
-  const blocks = []
-  let rest = header.GetCryptoData()
-  for (let i = 0; i < 8 && rest?.length; i++) {
-    const part = eu.ParseCryptoHeader(rest)
-    const type = part.GetHeaderType?.() ?? part.headerType
-    const data = part.GetCryptoData?.() ?? part.cryptoData
-    const size = part.GetHeaderSize?.() ?? part.headerSize
-    blocks.push({ caType: part.GetCAType?.() ?? part.CAType ?? null, type, size: data?.length ?? 0 })
-    // CERTCRYPT іде перед UA1_CRYPT — після нього наступний блок; інакше далі лише вміст блоку
-    if (type !== HEADER_CERTCRYPT) break
-    rest = rest.slice(size + data.length)
-  }
-  return { receipt: header.GetReceiptNumber?.() ?? null, blocks }
-}
-
 function inspect(eu, material) {
   return withKey(eu, material, () => {
     const info = eu.GetPrivateKeyOwnerInfo()
@@ -531,9 +404,6 @@ parentPort.on('message', async (job) => {
     else if (job.op === 'inspect') result = inspect(eu, job.material)
     else if (job.op === 'sign') result = sign(eu, job.material, job.data, job)
     else if (job.op === 'verify') result = verify(eu, job.data)
-    else if (job.op === 'filingCheck') result = filingCheck(eu, job.material)
-    else if (job.op === 'packReport') result = packReport(eu, job.material, job)
-    else if (job.op === 'parseContainer') result = parseContainer(eu, job.data)
     else throw new SignError(`Невідома дія ${job.op}`)
     parentPort.postMessage({ id: job.id, ok: true, result })
   } catch (error) {

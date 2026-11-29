@@ -14,10 +14,9 @@ import { randomUUID } from 'node:crypto'
 
 import { extractXml } from '../src/lib/fiscal/codec.js'
 import { ApiError } from './auth.js'
-import { loadNetwork, pool } from './db.js'
+import { pool } from './db.js'
 import { DPS_BASE } from './fiscal/transport.js'
 import { materialFromStored, signData } from './fiscal/signer.js'
-import { loadKepForSigning } from './kep.js'
 
 const BUDGET_MS = 20_000
 // ДПС НЕ приймає кілька запитів одним ключом одночасно («Наразі триває обробка іншого запиту», лог 2026-11-18) —
@@ -207,20 +206,10 @@ const dayOf = (v) => {
 }
 
 /**
- * POST /api/tax/prro-income { networkId, year } →
+ * Дохід платника, чий ключ kep (власника чи підключеного ФОП, server/fops.js tax), за рік →
  * { done, progress: { shifts, read }, registrars: [{ fiscal, name, object }],
  *   zreps: [{ registrar, date, realiz, ret, cash, card }], open: [{ registrar, realiz, ret, cash, card }], errors: [] }
- * Лише власник мережі, своїм ключем КЕП (ДПС віддає каси того, чий ключ).
  */
-export async function prroIncome({ user }, body) {
-  const network = await loadNetwork(body?.networkId)
-  if (network.ownerId !== user.id) throw new ApiError(403, 'Дохід з ДПС бачить лише власник', { code: 'FORBIDDEN' })
-  const kep = await loadKepForSigning(user.id)
-  if (!kep) throw new ApiError(409, 'Завантажте свій ключ КЕП у «Налаштування → Ключ КЕП»', { code: 'NO_KEP' })
-  return incomeOfKey(kep, Number(body?.year) || new Date().getFullYear())
-}
-
-/** Дохід платника, чий ключ kep (власника чи підключеного ФОП, server/fops.js), за рік — див. prroIncome. */
 export async function incomeOfKey(kep, year) {
   const started = Date.now()
   const tin = String(kep.info?.taxId ?? '').trim()
