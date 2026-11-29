@@ -42,6 +42,7 @@ import {
   syncPrro,
   unitOfStore,
 } from '@/lib/prro'
+import { fopById, fopIdOf, fopLabel } from '@/lib/fop-core'
 import { cn } from '@/lib/utils'
 import { Block, IconBox } from '@/components/list-box'
 import { EmptyState } from '@/components/empty-state'
@@ -212,6 +213,9 @@ export function StoreCashCard({ network, store, canManage, terminals = false }) 
   const unit = unitOfStore(network, store.id)
   const [busy, setBusy] = useState(false)
   const choices = (prroOf(network)?.units ?? []).filter((u) => !u.storeId || u.storeId === store.id)
+  // кілька ФОП у мережі (lib/fop-core): у списку — чия ГО; ФОП магазину = ФОП його ГО
+  const many = (network.fops ?? []).length > 0
+  const fop = unit ? fopById(network, fopIdOf(unit)) : null
   const fieldId = useId()
 
   const onBind = async (value) => {
@@ -242,7 +246,7 @@ export function StoreCashCard({ network, store, canManage, terminals = false }) 
       </div>
 
       {canManage ? (
-        <FormField id={fieldId} label="Цей магазин у кабінеті податкової">
+        <FormField id={fieldId} label={many ? 'ФОП і господарська одиниця цього магазину' : 'Цей магазин у кабінеті податкової'}>
           {(fieldProps) => (
             <Select value={unit?.id ?? NO_UNIT} onValueChange={onBind} disabled={busy}>
               <SelectTrigger {...fieldProps} className="w-full">
@@ -253,6 +257,7 @@ export function StoreCashCard({ network, store, canManage, terminals = false }) 
                 {choices.map((u) => (
                   <SelectItem key={u.id} value={u.id}>
                     <span className="truncate">
+                      {many && `${fopLabel(fopById(network, fopIdOf(u)))} · `}
                       {u.name} · {u.address}
                     </span>
                   </SelectItem>
@@ -264,6 +269,7 @@ export function StoreCashCard({ network, store, canManage, terminals = false }) 
       ) : (
         unit && (
           <p className="text-sm text-muted-foreground">
+            {many && `${fopLabel(fop)} · `}
             {unit.name} · {unit.address}
           </p>
         )
@@ -348,7 +354,7 @@ export function NetworkCashTab({ network }) {
     }
   }
 
-  if (!key) {
+  if (!key && !prro) {
     return (
       <EmptyState icon={KeyRound} title="Потрібен ключ КЕП">
         <Button type="button" aria-haspopup="dialog" onClick={openAccountSettings}>
@@ -362,6 +368,7 @@ export function NetworkCashTab({ network }) {
     <div className="flex flex-col gap-3">
       {/* Дії → стан: 16px */}
       <div className="flex flex-col gap-3">
+        {key && (
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
@@ -377,6 +384,7 @@ export function NetworkCashTab({ network }) {
             {syncing ? 'Отримуємо…' : prro ? 'Оновити з ДПС' : 'Отримати каси з ДПС'}
           </Button>
         </div>
+        )}
         {prro && (
           <p role="status" className="text-sm text-muted-foreground">
             Оновлено {dateFormat.format(new Date(prro.syncedAt))}

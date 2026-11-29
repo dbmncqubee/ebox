@@ -9,6 +9,7 @@ import { GuestOnly, RequireAuth } from '@/components/auth/route-guards'
 import { LoginPage } from '@/pages/login-page'
 import { NetworksPage } from '@/pages/networks-page'
 import { OutOfHours } from '@/components/out-of-hours'
+import { FopRequestPrompt } from '@/components/networks/network-fops'
 
 /*
  * Сторінки, крім «Головної» і «Вхід», вантажаться окремими файлами (швидший запуск: менший основний файл).
@@ -172,6 +173,8 @@ export default function App() {
       <FiscalOfflineHost />
       {/* працівник поза робочим часом (сервер: OUT_OF_HOURS) */}
       <OutOfHours />
+      {/* власник мережі підключає ФОП цієї людини — одна згода (components/networks/network-fops) */}
+      <FopRequestPrompt />
     </HashRouter>
   )
 }

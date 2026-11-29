@@ -13,6 +13,7 @@
  * активного профілю. Жодних вигаданих даних: що відповіла ДПС, те й показуємо.
  */
 
+import { mapOperators, mapTaxObjects } from '@/lib/dps-core'
 import { signInternal } from '@/lib/eusign'
 import { getKepMaterial, getKepSnapshot, obtainKepMaterial } from '@/lib/kep'
 
@@ -87,63 +88,10 @@ async function sendSigned(command) {
   }
 }
 
-const pick = (object, ...keys) => {
-  for (const key of keys) if (object?.[key] != null) return object[key]
-  return undefined
-}
-
-/**
- * Господарські одиниці платника з ПРРО (команда Objects).
- * Відповідь ДПС: { UID, TaxObjects: [{ Entity, TaxObjGuid, TaxObjId, Name, Address, Tin, Ipn,
- *   OrgName, SingleTax, TransactionsRegistrars: [{ NumFiscal, NumLocal, Name, Closed }] }] }
- * → [{ id, name, address, tin, ipn, orgName, registrars: [{ id, fiscalNumber, localNumber, name, closed }] }]
- *   tin — податковий номер платника (РНОКПП / ЄДРПОУ), ipn — ІПН платника ПДВ (якщо є),
- *   orgName — найменування суб’єкта господарювання (для чека).
- */
 export async function fetchTaxObjects() {
-  const data = await sendSigned({ Command: 'Objects' })
-  const objects = pick(data, 'TaxObjects') ?? []
-  return objects.map((object, index) => {
-    // ідентифікатор ГО: Entity / TaxObjGuid / TaxObjId (Tin — однаковий для всіх ГО платника!)
-    const id = String(pick(object, 'TaxObjGuid', 'Entity', 'TaxObjId') ?? index)
-    return {
-      id: `go-${id}`,
-      name: pick(object, 'Name') ?? 'Господарська одиниця',
-      address: pick(object, 'Address') ?? '',
-      tin: pick(object, 'Tin') != null ? String(pick(object, 'Tin')) : null,
-      ipn: pick(object, 'Ipn') ? String(pick(object, 'Ipn')) : null,
-      orgName: pick(object, 'OrgName') ?? null,
-      registrars: (pick(object, 'TransactionsRegistrars') ?? []).map((r) => ({
-        id: `prro-${pick(r, 'NumFiscal')}`,
-        fiscalNumber: String(pick(r, 'NumFiscal') ?? ''),
-        localNumber: pick(r, 'NumLocal') ?? null,
-        name: pick(r, 'Name') ?? `Каса ${pick(r, 'NumLocal') ?? ''}`.trim(),
-        closed: Boolean(pick(r, 'Closed')),
-      })),
-    }
-  })
+  return mapTaxObjects(await sendSigned({ Command: 'Objects' }))
 }
 
-/**
- * Касири платника (команда Operators).
- * Відповідь ДПС: { UID, Tin, Operators: [{ SubjectKeyId, RegNum, ChiefCashier }] } —
- * ІМЕН У ВІДПОВІДІ НЕМАЄ; один касир може мати кілька ключів (кілька записів з одним RegNum).
- * → один запис на людину: [{ id, taxId, name: null, senior, keyIds }]
- * Ім’я підставляємо з ключа КЕП людини в EBox (за РНОКПП), див. linkCashiers.
- */
 export async function fetchOperators() {
-  const data = await sendSigned({ Command: 'Operators' })
-  const operators = pick(data, 'Operators') ?? []
-  const people = new Map()
-  for (const operator of operators) {
-    const taxId = String(pick(operator, 'RegNum') ?? '').trim() || null
-    const key = taxId ?? pick(operator, 'SubjectKeyId')
-    if (!key) continue
-    const person = people.get(key) ?? { id: `cashier-${key}`, taxId, name: null, senior: false, keyIds: [] }
-    person.senior = person.senior || Boolean(pick(operator, 'ChiefCashier'))
-    const keyId = pick(operator, 'SubjectKeyId')
-    if (keyId && !person.keyIds.includes(keyId)) person.keyIds.push(keyId)
-    people.set(key, person)
-  }
-  return [...people.values()]
+  return mapOperators(await sendSigned({ Command: 'Operators' }))
 }

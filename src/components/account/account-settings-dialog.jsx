@@ -20,7 +20,6 @@ import { useAuth } from '@/hooks/use-auth'
 import { AccountSettingsContext } from '@/lib/account-settings-context'
 import { logout } from '@/lib/auth'
 import { canChoosePrinter } from '@/lib/printers'
-import { isStaff } from '@/lib/staff'
 import { formatShortName } from '@/lib/user-name'
 
 /**
@@ -100,8 +99,8 @@ export function AccountSettingsProvider({ children }) {
                 description: 'Пароль і пристрої, на яких виконано вхід',
                 content: <SecurityTab user={user} />,
               },
-              // ключ КЕП — лише власника бізнесу; у працівника вкладки немає
-              !isStaff(user) && {
+              // ключ КЕП — і в працівника (рішення власника 2026-11-29): касир зі своїм ключем, ФОП, підключений до мережі власника (напр. сестра)
+              {
                 value: 'kep',
                 group: 'Обліковий запис',
                 label: 'Ключ КЕП',

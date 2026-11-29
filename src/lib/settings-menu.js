@@ -5,7 +5,7 @@
  * назва мережі й видалення — там же; рішення власника 2026-11-26). Назву точки змінюють «✎» у заголовку її сторінки, видаляють —
  * червоним блоком унизу (components/networks/network-actions). Показуємо лише те, на що в людини є правила; words — як ще це називають.
  */
-import { Archive, BadgePercent, Calculator, Clock, Coins, Contact, History, ReceiptText, Store } from 'lucide-react'
+import { Archive, BadgePercent, Calculator, Clock, Coins, Contact, History, Landmark, ReceiptText, Store } from 'lucide-react'
 
 import { canSeeJournal } from '@/lib/journal'
 import { canSeePeople, canSeePoints, landingOf, menuOf } from '@/lib/menu'
@@ -61,6 +61,8 @@ export function settingsMenuOf(network) {
       key: 'selling',
       title: 'Продаж',
       items: own([
+        // хто продає: ФОП власника і підключені (напр. сестри) — лише власник (lib/fop-core)
+        isStore && owner && { key: 'fops', to: at('fops'), label: 'ФОП мережі', short: 'ФОП', hint: 'Хто продає: ваш ФОП і підключені', words: 'фоп підприємець сестра ліміт єдиний податок кілька фоп ключ кеп рнокпп', icon: Landmark },
         isStore && has('cash') && { key: 'cash', to: at('cash'), label: 'Каси й термінали', short: 'Каси', hint: 'Каси з податкової, закриття зміни', words: 'прро рро фіскальна податкова дпс кеп реєстратор банк термінал еквайринг картка приват z-звіт автозакриття', icon: Calculator, warn: noCash },
         isStore && (has('productGroups') || has('bonuses')) && { key: 'discounts', to: at('discounts'), label: 'Знижки й бонуси', short: 'Знижки', hint: 'Скільки можна знизити, бонусна програма', words: 'знижка відсоток акція бонус кешбек покупець закупівля', icon: BadgePercent },
         has('currencies') && { key: 'currencies', to: at('currencies'), label: isStore ? 'Валюти й заокруглення' : 'Валюти', short: 'Валюти', hint: isStore ? 'Курси, заокруглення готівки й цін' : 'Курси', words: 'долар євро злотий крипта біткоїн курс нбу копійки округлити округлення', icon: Coins },

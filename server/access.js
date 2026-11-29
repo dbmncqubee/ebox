@@ -17,6 +17,7 @@
 import { createHash } from 'node:crypto'
 
 import { ApiError } from './auth.js'
+import { guardFopPrro } from '../src/lib/fop-core.js'
 import { allRulesFor, grantedRules, normalizeRules, onlyHaveHere, STOCK_RULES } from '../src/lib/rules.js'
 
 /** Товари бачать ті, кому вони для чогось потрібні (сама назва точки в списку товарів не відкриває). */
@@ -390,6 +391,8 @@ function mergeNetwork(access, old, data) {
     allowed = true
     for (const key of fields) if (data[key] !== undefined) next[key] = data[key]
   }
+  // ГО й касирів підключених ФОП додає й прибирає лише сервер (server/fops.js, lib/fop-core guardFopPrro)
+  if (next.prro !== old.prro) next.prro = guardFopPrro(old.prro, next.prro)
 
   // правила інших (своїх не змінює ніхто, крім власника) і виключення учасників; додає людей лише власник (server/staff.js).
   // Довірений дає лише те, що має сам, а інших довірених не чіпає (src/lib/rules.js grantedRules)
@@ -525,6 +528,9 @@ export function guardPut(access, collection, old, data) {
   }
   // бонуси покупця рахує лише сервер (server/cash.js) — і застарілий запис власника їх не стирає
   if (collection === 'customers' && old && access.owner) data = { ...data, bonus: old.bonus ?? 0 }
+  // мережа й від власника: список ФОП і каси підключених ФОП веде лише сервер (server/fops.js, lib/fop-core)
+  if (access.owner && collection === 'networks' && old) data = { ...data, fops: old.fops, prro: guardFopPrro(old.prro, data.prro) }
+  if (access.owner && collection === 'networks' && !old) data = { ...data, fops: undefined }
   if (access.owner) return withoutPartial(restoreHidden(collection, old, data))
   if (old && old.networkId !== undefined && data.networkId !== old.networkId) throw forbidden()
   switch (collection) {

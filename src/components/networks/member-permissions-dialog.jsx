@@ -155,7 +155,8 @@ function MemberEditor({ network, member, defaultTab, staffMember, onClose }) {
   const dirty = rulesDirty || hoursDirty
   // «Продає від імені»: власник (ФОП) або касири ДПС; свій касир — за РНОКПП із ключа КЕП учасника
   const directory = useKepDirectory()
-  const choices = cashierChoices(network, directory, member.id)
+  // касири — свої в кожного ФОП: у магазині сестри — касири її ФОП (lib/fop-core)
+  const choicesAt = (storeId) => cashierChoices(network, directory, member.id, storeId)
   const { members } = getNetworkPeople(network)
   const others = members.filter((m) => m.id !== member.id)
   const solo = soloOf(network)
@@ -165,7 +166,7 @@ function MemberEditor({ network, member, defaultTab, staffMember, onClose }) {
     ...network.stores.map((item) => ({ item, kind: 'stores' })),
     ...network.warehouses.map((item) => ({ item, kind: 'warehouses' })),
   ]
-  const hasCash = (l) => l.kind === 'stores' && choices.length > 0 && openRegistrarsOf(network, l.item.id).length > 0
+  const hasCash = (l) => l.kind === 'stores' && choicesAt(l.item.id).length > 0 && openRegistrarsOf(network, l.item.id).length > 0
 
   const [tab, setTab] = useState('access')
   // точка: defaultTab (id точки або вид) → перша з доступом → перша
@@ -189,7 +190,8 @@ function MemberEditor({ network, member, defaultTab, staffMember, onClose }) {
       return { ...prev, locations: next }
     })
   const rules = current ? draft.locations[current.item.id] : null
-  const chosen = current && hasCash(current) ? choices.find((c) => c.value === cashierFor(network, directory, member.id, rules)) : null
+  const choices = current?.kind === 'stores' ? choicesAt(current.item.id) : []
+  const chosen = current && hasCash(current) ? choices.find((c) => c.value === cashierFor(network, directory, member.id, rules, current.item.id)) : null
   // «Каса» без касира — продавати не вийде (чеки підписує КЕП касира)
   const needsCashier = Boolean(current && hasCash(current) && rules?.sell && !chosen)
   const copySources = current
@@ -212,7 +214,7 @@ function MemberEditor({ network, member, defaultTab, staffMember, onClose }) {
       for (const o of locations) {
         if (o.kind !== current.kind) continue
         // правила — ті самі; «Продає від імені» — своє в кожного магазину, якщо вже вибране
-        const own = next[o.item.id]?.cashierId ?? (hasCash(o) ? rules?.cashierId : undefined)
+        const own = next[o.item.id]?.cashierId ?? (hasCash(o) && choicesAt(o.item.id).some((c) => c.value === rules?.cashierId) ? rules?.cashierId : undefined)
         next[o.item.id] = { ...withoutCashier(rules), ...(own ? { cashierId: own } : {}) }
       }
       return { ...prev, locations: next }
@@ -226,7 +228,7 @@ function MemberEditor({ network, member, defaultTab, staffMember, onClose }) {
     for (const l of locations) {
       const rules = locationsNext[l.item.id]
       if (!rules || rules.cashierId || !hasCash(l)) continue
-      const auto = cashierFor(network, directory, member.id, rules)
+      const auto = cashierFor(network, directory, member.id, rules, l.item.id)
       if (auto) locationsNext[l.item.id] = { ...rules, cashierId: auto }
     }
     try {

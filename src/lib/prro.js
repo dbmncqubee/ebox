@@ -21,6 +21,7 @@
 
 import { getCurrentUser } from '@/lib/auth'
 import { fetchOperators, fetchTaxObjects } from '@/lib/dps'
+import { cashiersOfFop, fopById, fopLabel, fopOfStore, mergeFopSync, OWNER_FOP, stripFop } from '@/lib/fop-core'
 import { getKepSnapshot } from '@/lib/kep'
 import { boundHere, getNetworksSnapshot, NetworkError, updateNetworkWithRule, updateOwnNetwork } from '@/lib/networks'
 import { receiptLayoutOf } from '@/lib/receipt-layout'
@@ -34,14 +35,6 @@ export function prroOf(network) {
 }
 
 /* ---------- операції (лише власник) ---------- */
-
-const normalizeAddress = (text = '') =>
-  text
-    .toLocaleLowerCase('uk')
-    .replace(/[«»"'.,]/g, ' ')
-    .replace(/\b(м|вул|просп|пр|буд)\b/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
 
 /**
  * Отримати каси й касирів з ДПС за ключем КЕП власника.
@@ -66,61 +59,14 @@ export async function syncPrro(network) {
   const [units, cashiers] = await Promise.all([fetchTaxObjects(), fetchOperators()])
   const fresh = { units, cashiers }
 
-  return updateOwnNetwork(network.id, (current) => {
-    const old = prroOf(current)
-    const previous = new Map((old?.units ?? []).map((u) => [u.id, u]))
-    const modes = new Map((old?.units ?? []).flatMap((u) => u.registrars.map((r) => [r.id, r.mode])))
-    // термінал каси лишається після оновлення з ДПС
-    const terminals = new Map((old?.units ?? []).flatMap((u) => u.registrars.filter((r) => r.terminal).map((r) => [r.id, r.terminal])))
-    const runtimes = new Map((old?.units ?? []).flatMap((u) => u.registrars.filter((r) => r.runtime).map((r) => [r.id, r.runtime])))
-    // прив’язка кас до пристроїв лишається після оновлення з ДПС
-    const devices = new Map(
-      (old?.units ?? []).flatMap((u) => u.registrars.filter((r) => r.deviceId).map((r) => [r.id, { deviceId: r.deviceId, deviceName: r.deviceName }]))
-    )
-    const storeIds = new Set(current.stores.map((s) => s.id))
-    const taken = new Set()
-
-    const units = fresh.units.map((unit) => {
-      const old = previous.get(unit.id)
-      const storeId = old?.storeId && storeIds.has(old.storeId) ? old.storeId : null
-      if (storeId) taken.add(storeId)
-      return {
-        ...unit,
-        storeId,
-        registrars: unit.registrars.map((r) => ({
-          ...r,
-          mode: modes.get(r.id) ?? 'test',
-          ...(runtimes.get(r.id) ? { runtime: runtimes.get(r.id) } : {}),
-          ...(devices.get(r.id) ?? {}),
-          ...(terminals.get(r.id) ? { terminal: terminals.get(r.id) } : {}),
-        })),
-      }
-    })
-    // автоприв’язка за адресою: лише нові/неприв’язані, лише до магазинів без ГО
-    for (const unit of units) {
-      if (unit.storeId) continue
-      const match = current.stores.find(
-        (s) =>
-          !taken.has(s.id) && s.address && normalizeAddress(s.address) === normalizeAddress(unit.address)
-      )
-      if (match) {
-        unit.storeId = match.id
-        taken.add(match.id)
-      }
-    }
-
-    return {
-      ...current,
-      prro: {
-        source: 'dps',
-        syncedAt: new Date().toISOString(),
-        units: units.filter((u) => u.registrars.some((r) => !r.closed) || u.storeId),
-        cashiers: fresh.cashiers,
-        // суб’єкт господарювання для чеків — з ключа КЕП власника (ПІБ ФОП / назва, РНОКПП)
-        subject: { name: key.organization || (key.owner ? `ФОП ${key.owner}` : null), taxId: key.taxId ?? null },
-      },
-    }
-  })
+  // лише ГО й касири ФОП власника; ФОП, підключених до мережі, оновлює сервер їхніми ключами (server/fops.js)
+  return updateOwnNetwork(network.id, (current) => ({
+    ...current,
+    prro: mergeFopSync(current.prro, OWNER_FOP, fresh, current.stores, {
+      // суб’єкт господарювання для чеків — з ключа КЕП власника (ПІБ ФОП / назва, РНОКПП)
+      subject: { name: key.organization || (key.owner ? `ФОП ${key.owner}` : null), taxId: key.taxId ?? null },
+    }),
+  }))
 }
 
 /**
@@ -133,7 +79,7 @@ export async function forgetPrroOfOwner() {
   if (!userId) return
   for (const network of getNetworksSnapshot()) {
     if (network.ownerId !== userId || !network.prro) continue
-    await updateOwnNetwork(network.id, (current) => ({ ...current, prro: null }))
+    await updateOwnNetwork(network.id, (current) => ({ ...current, prro: stripFop(current.prro, OWNER_FOP) }))
   }
 }
 
@@ -239,19 +185,22 @@ export function storeCashState(network, storeId) {
 
 /**
  * Касири ДПС, пов’язані з людьми мережі за РНОКПП із їхніх ключів КЕП:
- * [{ ...cashier, userId | null, isOwner }].
+ * [{ ...cashier, userId | null, isOwner }]. fopId — лише касири цього ФОП (інакше всі).
  */
-export function linkCashiers(network, directory) {
+export function linkCashiers(network, directory, fopId = null) {
   const byTaxId = new Map(
     [network.ownerId, ...(network.memberIds ?? [])]
       .filter((id) => directory[id]?.taxId)
       .map((id) => [directory[id].taxId, id])
   )
-  return (prroOf(network)?.cashiers ?? []).map((cashier) => {
+  const list = fopId ? cashiersOfFop(network, fopId) : (prroOf(network)?.cashiers ?? [])
+  const fopUser = fopId ? fopById(network, fopId)?.userId : network.ownerId
+  return list.map((cashier) => {
     const userId = byTaxId.get(cashier.taxId) ?? null
     // ДПС імен не дає — беремо з ключа КЕП цієї людини (якщо він є в EBox)
     const name = cashier.name ?? (userId ? directory[userId]?.owner : null) ?? null
-    return { ...cashier, name, userId, isOwner: userId === network.ownerId }
+    // isOwner — сам ФОП (його ключ — це й так owner, не дублюємо)
+    return { ...cashier, name, userId, isOwner: Boolean(userId) && userId === fopUser }
   })
 }
 
@@ -278,17 +227,22 @@ export function openRegistrarsOf(network, storeId) {
 }
 
 /**
- * Вибір «Продає від імені» для учасника: [{ value, label, detail, own }].
- *   'owner' — КЕП власника (ФОП); далі касири ДПС (касир-власник — це той самий 'owner', не дублюємо);
- *   own — касир, пов’язаний із цим учасником за РНОКПП («свій ключ»).
+ * Вибір «Продає від імені» для учасника в магазині storeId: [{ value, label, detail, own }].
+ *   owner — ключ КЕП самого ФОП цього магазину (власника чи підключеного ФОП, напр. сестри); далі касири ДПС ЦЬОГО ФОП
+ *   (касир — сам ФОП — це той самий owner, не дублюємо); own — касир, пов’язаний із цим учасником за РНОКПП («свій ключ»).
+ * Магазин без ГО — порожньо («Каса без ПРРО»).
  */
-export function cashierChoices(network, directory, userId) {
+export function cashierChoices(network, directory, userId, storeId) {
   const prro = prroOf(network)
   if (!prro) return []
-  const linked = linkCashiers(network, directory)
-  const ownerName = prro.subject?.name || linked.find((c) => c.isOwner)?.name || null
+  const fopId = fopOfStore(network, storeId)
+  if (!fopId) return []
+  const fop = fopById(network, fopId)
+  const linked = linkCashiers(network, directory, fopId)
+  const fopName = fop?.name || linked.find((c) => c.isOwner)?.name || null
+  const head = fopId === OWNER_FOP ? { label: 'Власник (ключ ФОП)', detail: fopName } : { label: `${fopLabel(fop)} (ключ ФОП)`, detail: fop?.consentAt ? null : 'ще не дав(ла) згоду в EBox' }
   return [
-    { value: OWNER_CASHIER, label: 'Власник (ключ ФОП)', detail: ownerName, own: false },
+    { value: OWNER_CASHIER, ...head, own: Boolean(userId) && userId === fop?.userId && fopId !== OWNER_FOP },
     ...linked
       .filter((c) => !c.isOwner)
       .map((c) => ({
@@ -301,12 +255,12 @@ export function cashierChoices(network, directory, userId) {
 }
 
 /**
- * Касир учасника в магазині: вибраний у правах (cashierId), інакше касир ДПС з його РНОКПП
+ * Касир учасника в магазині: вибраний у правах (cashierId), інакше касир ДПС ФОП магазину з його РНОКПП
  * (автопідстановка), інакше null — «Продає від імені» треба вибрати.
  */
-export function cashierFor(network, directory, userId, rules) {
+export function cashierFor(network, directory, userId, rules, storeId) {
   const chosen = rules?.cashierId
-  const choices = cashierChoices(network, directory, userId)
+  const choices = cashierChoices(network, directory, userId, storeId)
   if (chosen && choices.some((c) => c.value === chosen)) return chosen
   return choices.find((c) => c.own)?.value ?? null
 }

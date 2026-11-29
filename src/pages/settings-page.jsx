@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 
 import { NetworkCashTab, StoreCashCard } from '@/components/networks/cash-registers'
+import { NetworkFopsTab } from '@/components/networks/network-fops'
 import { TillInfoSection } from '@/components/networks/till-info-section'
 import { LinkedLocationsTab } from '@/components/networks/linked-locations-tab'
 import { DeletePoint, pointEdit } from '@/components/networks/network-actions'
@@ -33,6 +34,10 @@ import { cn } from '@/lib/utils'
  */
 const SECTIONS = {
   hours: (network) => ({ text: 'Коли працівники можуть працювати. В інший час вони можуть лише переглядати.', blocks: [{ title: 'Спільний графік', content: <StaffHoursSection network={network} /> }] }),
+  fops: (network) => ({
+    text: 'Хто продає в магазинах мережі. У кожного ФОП свій ключ КЕП, свої каси з податкової й свої чеки. Товари, залишки й покупці спільні.',
+    blocks: [{ title: 'ФОП', content: <NetworkFopsTab network={network} /> }],
+  }),
   cash: (network) => ({
     text: 'Каси беремо з кабінету податкової за вашим ключем КЕП. У кожного магазину має бути хоча б одна.',
     blocks: [

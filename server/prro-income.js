@@ -44,13 +44,15 @@ async function inParallel(items, limit, fn) {
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
 }
 const TIMEOUT_MS = 20_000
+// перевірки з тестовою ДПС (scripts/server-fops-selftest.mjs): команди без підпису — ЛИШЕ коли ДПС на localhost (як server/cash.js)
+const UNSIGNED_FOR_TEST = process.env.FISCAL_UNSIGNED_FOR_TEST === '1' && /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(process.env.DPS_FS_BASE ?? '')
 
 
 /**
  * Команда фіскального сервера в черзі ключа (lane — РНОКПП); ДПС відповіла «обробка іншого запиту» (ключ зайнятий,
  * напр. касою на сервері) — ще до 6 спроб з паузою 0,5…3 с.
  */
-async function command(material, issuer, body, { raw = false, lane = 'default' } = {}) {
+export async function command(material, issuer, body, { raw = false, lane = 'default' } = {}) {
   for (let attempt = 0; ; attempt++) {
     try {
       return await inLane(lane, () => commandOnce(material, issuer, body, { raw }))
@@ -64,7 +66,7 @@ async function command(material, issuer, body, { raw = false, lane = 'default' }
 /** Команда фіскального сервера, підписана ключем власника. raw — повернути байти (Z-звіт), інакше JSON. */
 async function commandOnce(material, issuer, body, { raw = false } = {}) {
   const bytes = new TextEncoder().encode(JSON.stringify({ UID: randomUUID(), ...body }))
-  const signed = await signData(material, bytes, { issuer })
+  const signed = UNSIGNED_FOR_TEST ? bytes : await signData(material, bytes, { issuer })
   let res
   try {
     res = await fetch(`${DPS_BASE}/cmd${raw ? '' : '?resultAsJson=true'}`, {

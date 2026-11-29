@@ -11,6 +11,7 @@ import { ApiError } from './auth.js'
 import { hasDb, migrate } from './db.js'
 import * as sync from './sync.js'
 import { proxyTsp } from './tsp.js'
+import { fops, forgetFopsOf } from './fops.js'
 import { kepDelete, kepEncCert, kepGet, kepInfo, kepSave } from './kep.js'
 import * as cash from './cash.js'
 import { filedDeclarations, filingCheck, payerCard, submitReport } from './tax.js'
@@ -194,7 +195,14 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/cash/service') return send(res, 200, await cash.serviceCash(who, await readBody(req))), true
     if (route === 'POST /api/cash/close') return send(res, 200, await cash.closeShift(who, await readBody(req))), true
     if (route === 'POST /api/kep') return send(res, 200, await kepSave(who, await readBody(req))), true
-    if (route === 'POST /api/kep/delete') return send(res, 200, await kepDelete(who)), true
+    if (route === 'POST /api/kep/delete') {
+      const result = await kepDelete(who)
+      // ФОП мережі без ключа: його каси зникають (server/fops.js)
+      await forgetFopsOf(who.user.id)
+      return send(res, 200, result), true
+    }
+    // ФОП мережі (server/fops.js): підключити, згода, оновити з ДПС, відключити
+    if (route === 'POST /api/fops') return send(res, 200, await fops(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/kep/enc-cert') return send(res, 200, await kepEncCert(who, await readBody(req))), true
     // дані платника з Електронного кабінету ДПС для декларації (лише читання, ключем КЕП власника)
     if (route === 'POST /api/tax/payer-card') return send(res, 200, await payerCard(who, await readBody(req))), true

@@ -31,6 +31,7 @@ import { DOC } from '../src/lib/fiscal/xml.js'
 import { bonusFor, bonusProgramOf } from '../src/lib/bonus-core.js'
 import { customerPart } from '../src/lib/discounts-core.js'
 import { normalizeRules, OWNER_CASHIER } from '../src/lib/rules.js'
+import { cashiersOfFop, fopOfStore, fopSignerId, OWNER_FOP } from '../src/lib/fop-core.js'
 import { formatShortName } from '../src/lib/user-name.js'
 import { instanceSerials, instancesOf, instanceText, serialFields } from '../src/lib/serial-core.js'
 
@@ -124,20 +125,25 @@ function shortKepName(full) {
  */
 async function cashierOf(network, userId, storeId) {
   const directory = await keyDirectory(network)
-  const prro = prroOf(network)
+  // ФОП магазину (lib/fop-core): власника чи підключеного (напр. сестри) — касири й «сам ФОП» лише його
+  const fopId = fopOfStore(network, storeId) ?? OWNER_FOP
+  const cashiers = cashiersOfFop(network, fopId)
+  const fopUser = fopSignerId(network, fopId)
   let cashierId = null
-  if (network.ownerId === userId) cashierId = OWNER_CASHIER
-  else {
-    const chosen = rulesOf(network, userId).locations[storeId]?.cashierId ?? null
-    const ownTax = directory[userId]?.taxId
-    const own = ownTax ? (prro?.cashiers ?? []).find((c) => String(c.taxId) === String(ownTax)) : null
-    cashierId = chosen ?? (own ? String(own.id) : null)
-  }
+  const chosen = network.ownerId === userId ? null : (rulesOf(network, userId).locations[storeId]?.cashierId ?? null)
+  const ownTax = directory[userId]?.taxId
+  const own = ownTax ? cashiers.find((c) => String(c.taxId) === String(ownTax)) : null
+  if (chosen && (chosen === OWNER_CASHIER || cashiers.some((c) => String(c.id) === chosen))) cashierId = chosen
+  // власник у своєму ФОП і людина-ФОП у своєму — «сам ФОП»
+  else if (fopUser && userId === fopUser) cashierId = OWNER_CASHIER
+  else if (own) cashierId = String(own.id)
   if (!cashierId) return null
   let signerId = null
-  if (cashierId === OWNER_CASHIER) signerId = network.ownerId
-  else {
-    const cashier = (prro?.cashiers ?? []).find((c) => String(c.id) === cashierId)
+  if (cashierId === OWNER_CASHIER) {
+    signerId = fopUser
+    if (!signerId) return { cashierId, signerId: null, name: null, hasKey: false }
+  } else {
+    const cashier = cashiers.find((c) => String(c.id) === cashierId)
     if (!cashier) return null
     signerId = Object.entries(directory).find(([, info]) => cashier.taxId && String(info.taxId) === String(cashier.taxId))?.[0] ?? null
     if (!signerId) return { cashierId, signerId: null, name: cashier.name ?? null, hasKey: false }
@@ -847,7 +853,7 @@ export async function closeShift({ user }, body) {
 async function cashierForShift(network, shift) {
   const directory = await keyDirectory(network)
   let signerId = null
-  if (shift.cashierId === OWNER_CASHIER) signerId = network.ownerId
+  if (shift.cashierId === OWNER_CASHIER) signerId = fopSignerId(network, fopOfStore(network, shift.storeId) ?? OWNER_FOP)
   else {
     const cashier = (prroOf(network)?.cashiers ?? []).find((c) => String(c.id) === shift.cashierId)
     signerId = Object.entries(directory).find(([, info]) => cashier?.taxId && String(info.taxId) === String(cashier.taxId))?.[0] ?? null

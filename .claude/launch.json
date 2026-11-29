@@ -63,6 +63,14 @@
         "--strictPort"
       ],
       "port": 4173
+    },
+    {
+      "name": "fops-local",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/dev-fops-local.mjs"
+      ],
+      "port": 8099
     }
   ]
 }

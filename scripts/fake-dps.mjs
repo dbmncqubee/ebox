@@ -17,6 +17,7 @@ import { validateDpsXml } from './fiscal-schema.mjs'
 
 const PORT = Number(process.env.FAKE_DPS_PORT) || 8765
 let mode = 'online'
+let taxpayer = { objects: [], operators: [] } // Objects / Operators (server/fops.js)
 const registrars = new Map() // fiscal → стан
 let fiscalCounter = 1000
 let sessionCounter = 500
@@ -149,6 +150,12 @@ createServer(async (req, res) => {
     mode = url.searchParams.get('mode') ?? mode
     return send(res, 200, JSON.stringify({ mode }))
   }
+  if (url.pathname === '/__objects' && req.method === 'POST') {
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    taxpayer = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    return send(res, 200, '{}')
+  }
   if (url.pathname === '/__state') {
     return send(res, 200, JSON.stringify({ mode, registrars: Object.fromEntries([...registrars].map(([k, r]) => [k, { ...r, docs: Object.fromEntries(r.docs) }])) }, null, 2))
   }
@@ -171,6 +178,11 @@ createServer(async (req, res) => {
       const cmd = JSON.parse(new TextDecoder().decode(body))
       const r = cmd.NumFiscal ? registrar(String(cmd.NumFiscal)) : null
       switch (cmd.Command) {
+        // каси й касири платника (server/fops.js): тестові дані з /__objects (без підпису — хто платник, не знаємо)
+        case 'Objects':
+          return send(res, 200, JSON.stringify({ UID: cmd.UID, TaxObjects: taxpayer.objects }))
+        case 'Operators':
+          return send(res, 200, JSON.stringify({ UID: cmd.UID, Operators: taxpayer.operators }))
         case 'ServerState':
           return send(res, 200, JSON.stringify({ UID: cmd.UID, Timestamp: new Date().toISOString() }))
         case 'TransactionsRegistrarState':
