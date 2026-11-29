@@ -121,9 +121,10 @@ export function SerialFields({ idPrefix, state, onChange, lockedIndexes = new Se
   return (
     <div className="flex flex-col gap-2">
       <span className="text-sm font-medium">Які номери в кожного екземпляра</span>
-      <div className="flex flex-wrap items-center gap-2">
+      {/* назви — одна під одною, «+ Номер» під ними (як «+ Характеристика» у варіантів, рішення власника 2026-11-29) */}
+      <div className="flex flex-col gap-2">
         {fields.map((name, index) => (
-          <AddonField key={index} className="w-48">
+          <AddonField key={index} className="w-full sm:w-64">
             <AddonInput
               id={`${idPrefix}-field-${index}`}
               value={name}
@@ -143,12 +144,6 @@ export function SerialFields({ idPrefix, state, onChange, lockedIndexes = new Se
             )}
           </AddonField>
         ))}
-        {fields.length < MAX_SERIAL_FIELDS && (
-          <Button type="button" variant="secondary" onClick={() => add()}>
-            <Plus aria-hidden="true" />
-            Номер
-          </Button>
-        )}
       </div>
       {fields.length < MAX_SERIAL_FIELDS && presets.length > 0 && (
         <PillRow label="Швидко додати номер" wrap>
@@ -167,6 +162,14 @@ export function SerialFields({ idPrefix, state, onChange, lockedIndexes = new Se
             </Pill>
           ))}
         </PillRow>
+      )}
+      {fields.length < MAX_SERIAL_FIELDS && (
+        <div>
+          <Button type="button" variant="secondary" onClick={() => add()}>
+            <Plus aria-hidden="true" />
+            Номер
+          </Button>
+        </div>
       )}
     </div>
   )
