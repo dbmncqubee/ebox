@@ -4,7 +4,7 @@ import { useShownRows } from '@/hooks/use-shown-rows'
 import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { WorkplacePicker } from '@/components/app/workplace'
-import { productMatchesCode } from '@/lib/barcode'
+import { productMatchesCode, productsByCode } from '@/lib/barcode'
 import {
   BadgePercent,
   Banknote,
@@ -319,8 +319,8 @@ function StoreSale({ networkId, itemId }) {
   const inCart = (id) => cartQty.get(id) ?? 0
 
   /**
-   * Сканер штрихкодів (або Enter у пошуку): точний збіг артикулу чи коду — товар у кошик, пошук
-   * очищається; не знайдено або більше немає в наявності — низький сигнал (див. «Звук»).
+   * Сканер штрихкодів (або Enter у пошуку): точний збіг штрихкоду чи артикулу — товар у кошик, пошук
+   * очищається; артикул у кількох товарів — вони в пошуку, вибрати; не знайдено або більше немає в наявності — низький сигнал (див. «Звук»).
    */
   const addByCode = (raw, { camera = false } = {}) => {
     const code = String(raw ?? '').trim()
@@ -337,7 +337,15 @@ function StoreSale({ networkId, itemId }) {
       }
       return
     }
-    const product = products.find((p) => productMatchesCode(p, code))
+    const found = productsByCode(products, code)
+    // артикул у кількох товарів (рішення власника 2026-11-29) — нічого не додаємо: у пошуку всі вони, вибрати потрібний
+    if (found.length > 1) {
+      setQuery(code)
+      if (camera) playScanSignal('found')
+      showNotice({ title: `Артикул «${code}» — у ${found.length} товарів`, text: 'Виберіть потрібний у списку.' })
+      return false
+    }
+    const product = found[0]
     // штрихкод товару з унікальними номерами — вибір екземпляра
     if (selling && product && isSerial(product) && inCart(product.id) < available(product.id)) {
       setPickFor(product)

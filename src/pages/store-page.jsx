@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
-import { productMatchesCode } from '@/lib/barcode'
+import { productsByCode } from '@/lib/barcode'
 import { ArrowDown, ArrowUp, ArrowUpDown, FileDown, FolderTree, PackageOpen, Pencil, Plus, Printer, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -256,11 +256,12 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
             // камера: точний збіг артикулу чи коду — одразу панель товару; інакше — низький сигнал
             onScan={(code, { source }) => {
               setQuery(code) // замінює вміст поля, а не дописує
-              const product = products.find((p) => productMatchesCode(p, code))
+              // штрихкод — один товар (одразу панель); артикул у кількох товарів — усі в пошуку, панель не відкриваємо
+              const found = productsByCode(products, code)
               // ручний сканер пищить сам; камера — коротко, коли знайдено
-              if (!product) playScanSignal('notFound')
+              if (!found.length) playScanSignal('notFound')
               else if (source === 'camera') playScanSignal('found')
-              if (product) selectProduct(product.id)
+              if (found.length === 1) selectProduct(found[0].id)
             }}
           />
           <p role="status" className="sr-only">

@@ -224,7 +224,7 @@ export async function exportProductsXlsx({ network, store, products: list, showP
  */
 // що писати в стовпці — у перегляді шаблону (components/template-preview.jsx)
 const HINTS = {
-  sku: 'Ваш внутрішній код товару (літери й цифри). Можна порожньо. Товар із таким артикулом уже є — він оновиться',
+  sku: 'Ваш внутрішній код товару (літери й цифри). Можна порожньо, можна однаковий у кількох товарів. Товар оновиться за ID чи штрихкодом, а за артикулом — якщо такий артикул лише в одного товару',
   code: 'Штрихкод з упаковки. Можна порожньо. За ним теж знаходимо товар, що вже є',
   name: 'Обов’язково. Як товар називатиметься на касі й у чеку',
   group: 'Можна порожньо. Підгрупа — через «/»: «Напої / Пиво». Нової групи немає — створиться',
@@ -503,7 +503,8 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
     byId.set(p.id, p)
     const s = lower(p.sku)
     const c = lower(p.code)
-    if (s && !bySku.has(s)) bySku.set(s, p)
+    // артикул може повторюватись (рішення власника 2026-11-29): null — у кількох товарів, за ним товар не шукаємо
+    if (s) bySku.set(s, bySku.has(s) ? null : p)
     if (c && !byCode.has(c)) byCode.set(c, p)
   }
   // група з файлу: чи створиться нова — один раз на шлях
@@ -543,7 +544,8 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
     const id = String(get('id') ?? '').trim() || null
     const sku = String(get('sku') ?? '').trim()
     const code = String(get('code') ?? '').trim()
-    const exact = (id && byId.get(id)) || (sku && bySku.get(lower(sku))) || (code && byCode.get(lower(code))) || null
+    // ID → штрихкод (унікальний) → артикул, лише якщо він в одного товару
+    const exact = (id && byId.get(id)) || (code && byCode.get(lower(code))) || (sku && bySku.get(lower(sku))) || null
     // навхрест: код постачальника в одному файлі — «Артикул», а в EBox він записаний у «Штрихкод» (чи навпаки).
     // Такий товар теж той самий — не дублюємо; його артикул і штрихкод лишаються як були
     const crossMatch = !exact && ((sku && byCode.get(lower(sku))) || (code && bySku.get(lower(code))) || null)
@@ -562,10 +564,11 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
     const nameCell = has('name') ? String(get('name') ?? '').trim() : ''
     const name = nameCell || (variantBase ? variantName(variantBase, options) : (current?.name ?? ''))
     if (!name) problems.push('немає назви')
-    const skuKey = sku && `sku:${lower(sku)}`
     const codeKey = code && `code:${lower(code)}`
-    if (skuKey && seen.has(skuKey)) problems.push(`такий самий артикул, як у рядку ${seen.get(skuKey)}`)
-    else if (codeKey && seen.has(codeKey)) problems.push(`такий самий штрихкод, як у рядку ${seen.get(codeKey)}`)
+    // артикул у кількох рядках — можна (кілька товарів); штрихкод — ні; той самий наявний товар двічі — ні
+    const sameKey = current && `id:${current.id}`
+    if (codeKey && seen.has(codeKey)) problems.push(`такий самий штрихкод, як у рядку ${seen.get(codeKey)}`)
+    else if (sameKey && seen.has(sameKey)) problems.push(`той самий товар, що й у рядку ${seen.get(sameKey)}`)
 
     let unit = current?.unit ?? 'pcs'
     if (has('unit')) {
@@ -632,7 +635,7 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
       errors.push({ row, message: [...new Set(problems)].join('; '), name, sku, code })
       return
     }
-    if (skuKey) seen.set(skuKey, row)
+    if (sameKey) seen.set(sameKey, row)
     if (codeKey) seen.set(codeKey, row)
     if (variantKey) seen.set(variantKey, row)
 

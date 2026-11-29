@@ -56,6 +56,19 @@ export function productEan(product = {}) {
   return body + eanCheckDigit(body)
 }
 
+/**
+ * Товари за відсканованим / введеним кодом (рішення власника 2026-11-29): штрихкод (чи EAN-13 з етикетки) — унікальний,
+ * це один товар; артикул може повторюватись — тоді всі товари з цим артикулом (на вибір). Нічого — [].
+ */
+export function productsByCode(products, raw) {
+  const code = String(raw ?? '').trim()
+  if (!code) return []
+  const ean = /^d{13}$/.test(code)
+  const byBarcode = products.filter((p) => (p.code || '').trim() === code || (ean && productEan(p) === code))
+  if (byBarcode.length) return byBarcode
+  return products.filter((p) => (p.sku || '').trim() === code)
+}
+
 /** Відсканований / введений код — цей товар: артикул, «Штрихкод» або EAN-13 з його етикетки. */
 export function productMatchesCode(product, raw) {
   const code = String(raw ?? '').trim()

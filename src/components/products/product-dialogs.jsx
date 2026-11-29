@@ -681,7 +681,7 @@ export function ProductDialog({
 
   /**
    * Зберегти товар з характеристиками: кожен варіант — окремий товар (lib/products saveVariantGroup, одним записом).
-   * Спершу перевірка рядків (числа, однакові артикули / коди між варіантами) — помилка над таблицею варіантів.
+   * Спершу перевірка рядків (числа, однакові штрихкоди між варіантами) — помилка над таблицею варіантів.
    * plain — характеристики прибрали, лишився один варіант: він знову звичайний товар.
    * → перший створений / змінений товар або undefined (помилка показана).
    */
@@ -705,9 +705,11 @@ export function ProductDialog({
         if (row.purchase && !money.test(row.purchase)) return fail(`Варіант «${key}»: закупівля — число, наприклад 80,00`)
         if (row.qty && !/^\d{1,9}([.,]\d{1,3})?$/.test(row.qty)) return fail(`Варіант «${key}»: кількість — число, наприклад 2`)
         if (row.min && !/^\d{1,9}([.,]\d{1,3})?$/.test(String(row.min).trim())) return fail(`Варіант «${key}»: мінімальний залишок — число, наприклад 3`)
-        for (const value of [row.sku, row.code].map((v) => String(v ?? '').trim()).filter(Boolean)) {
+        // штрихкод — унікальний; артикул у варіантів може бути однаковий (рішення власника 2026-11-29)
+        const value = String(row.code ?? '').trim()
+        if (value) {
           const k = value.toLocaleLowerCase('uk')
-          if (seen.has(k)) return fail(`Варіанти «${seen.get(k)}» і «${key}» мають однаковий артикул чи штрихкод «${value}»`)
+          if (seen.has(k)) return fail(`Варіанти «${seen.get(k)}» і «${key}» мають однаковий штрихкод «${value}»`)
           seen.set(k, key)
         }
       }

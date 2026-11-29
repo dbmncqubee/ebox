@@ -367,7 +367,7 @@ export async function saveVariantGroup(networkId, storeId, { groupId, shared: sh
       ...(item.instances !== undefined ? { instances: item.instances, instancesRemoved: item.instancesRemoved ?? [] } : {}),
     }
     const label = item.options.map((o) => o.value).join(' · ')
-    // помилка варіанту — з його назвою: «Варіант «Синій · M»: товар з таким артикулом уже є»
+    // помилка варіанту — з його назвою: «Варіант «Синій · M»: товар з таким штрихкодом уже є»
     const fail = (error) => {
       const text = String(error?.message ?? 'Не вдалося зберегти')
       throw new ProductError(label ? `Варіант «${label}»: ${text.charAt(0).toLowerCase()}${text.slice(1)}` : text, { code: error?.code, field: 'variants' })
@@ -427,7 +427,7 @@ export async function saveVariantGroup(networkId, storeId, { groupId, shared: sh
   return { created, updated }
 }
 
-/** Артикул и код в сети не повторяются (пустые — можно). */
+/** Штрихкод у мережі не повторюється (порожній — можна); артикул — може (рішення власника 2026-11-29). */
 function assertUnique(products, networkId, product, exceptId) {
   const same = (field) =>
     product[field] &&
@@ -437,12 +437,6 @@ function assertUnique(products, networkId, product, exceptId) {
         p.id !== exceptId &&
         String(p[field] ?? '').toLocaleLowerCase('uk') === product[field].toLocaleLowerCase('uk'),
     )
-  if (same('sku')) {
-    throw new ProductError('Товар з таким артикулом уже є', {
-      code: 'SKU_TAKEN',
-      field: 'sku',
-    })
-  }
   if (same('code')) {
     throw new ProductError('Товар з таким штрихкодом уже є', {
       code: 'CODE_TAKEN',
@@ -533,18 +527,28 @@ export async function importProducts(networkId, storeId, items) {
   // товарів; раніше кожен рядок перебирав усі товари мережі — на 3000+ це секунди)
   const at = new Map() // id → позиція в all
   const byId = new Map()
-  const bySku = new Map()
+  // артикул може повторюватись (рішення власника 2026-11-29): за артикулом знаходимо товар, лише коли він в одного товару
+  const bySku = new Map() // артикул → [товари]
   const byCode = new Map()
   const index = (p) => {
     byId.set(p.id, p)
     const sku = lower(p.sku)
     const code = lower(p.code)
-    if (sku && !bySku.has(sku)) bySku.set(sku, p)
+    if (sku) bySku.set(sku, [...(bySku.get(sku) ?? []), p])
     if (code && !byCode.has(code)) byCode.set(code, p)
   }
   const unindex = (p) => {
-    if (bySku.get(lower(p.sku)) === p) bySku.delete(lower(p.sku))
+    const sku = lower(p.sku)
+    if (sku && bySku.has(sku)) {
+      const left = bySku.get(sku).filter((x) => x !== p)
+      if (left.length) bySku.set(sku, left)
+      else bySku.delete(sku)
+    }
     if (byCode.get(lower(p.code)) === p) byCode.delete(lower(p.code))
+  }
+  const onlyBySku = (sku) => {
+    const list = sku ? bySku.get(lower(sku)) : null
+    return list?.length === 1 ? list[0] : null
   }
   all.forEach((p, i) => {
     at.set(p.id, i)
@@ -556,15 +560,14 @@ export async function importProducts(networkId, storeId, items) {
       const hit = value && map.get(lower(value))
       return Boolean(hit && hit.id !== exceptId)
     }
-    if (taken(bySku, card.sku)) throw new ProductError('Товар з таким артикулом уже є', { code: 'SKU_TAKEN', field: 'sku' })
     if (taken(byCode, card.code)) throw new ProductError('Товар з таким штрихкодом уже є', { code: 'CODE_TAKEN', field: 'code' })
   }
   for (const item of items) {
     try {
       const current =
         (item.id && byId.get(item.id)) ||
-        (item.card.sku && bySku.get(lower(item.card.sku))) ||
         (item.card.code && byCode.get(lower(item.card.code))) ||
+        onlyBySku(item.card.sku) ||
         null
       if (current && !canEditHere) throw new ProductError('Немає правила «Змінювати товари»', { code: 'FORBIDDEN' })
       if (!current && !canAddHere) throw new ProductError('Немає правила «Додавати товари»', { code: 'FORBIDDEN' })

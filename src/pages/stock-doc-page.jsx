@@ -2,7 +2,7 @@ import { PageHeader } from '@/components/page'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { productMatchesCode } from '@/lib/barcode'
+import { productMatchesCode, productsByCode } from '@/lib/barcode'
 import { ArrowLeftRight, Check, PackageOpen, PackagePlus, Plus, Send, Store, Warehouse, X } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -229,7 +229,15 @@ export function StockDocPage({ kind = 'stores' }) {
   const addByCode = (raw, { camera = false } = {}) => {
     const code = String(raw ?? '').trim()
     if (!code) return
-    const product = products.find((p) => productMatchesCode(p, code))
+    const found = productsByCode(products, code)
+    // артикул у кількох товарів (рішення власника 2026-11-29) — нічого не додаємо: у пошуку всі вони, вибрати потрібний
+    if (found.length > 1) {
+      setQuery(code)
+      if (camera) playScanSignal('found')
+      showNotice({ title: `Артикул «${code}» — у ${found.length} товарів`, text: 'Виберіть потрібний у списку.' })
+      return false
+    }
+    const product = found[0]
     if (!product) {
       playScanSignal('notFound')
       setQuery(code)
