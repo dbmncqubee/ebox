@@ -2,7 +2,7 @@
  * «Унікальні номери» (рішення власника 2026-11-28, макет V3aS9ubiFDgZvvLNHAUFb9): товар, де кожен екземпляр окремий —
  * номер рами й двигуна мотоцикла, IMEI телефона. Чисті функції без '@/…' — їх бере й сервер (server/sync.js, server/cash.js).
  *
- * product.serial    = { fields: ['Номер рами', 'Номер двигуна'] } — назви номерів (1–5); у товару з варіантами — однакові
+ * product.serial    = { fields: ['Номер рами', 'Номер двигуна'] } — назви номерів (скільки завгодно, свої); у товару з варіантами — однакові
  *                     в усіх варіантах групи; null / немає — звичайний товар.
  * product.instances = [{ id, values: ['LFB0123', 'EN77801'], status: 'stock' | 'sold', locationId, createdAt,
  *                       soldAt?, receiptId?, receiptNumber?, soldStoreId?, customerName? }] — values у порядку fields.
@@ -14,14 +14,15 @@
  * Номер (значення поля з такою назвою) не повторюється НІДЕ в мережі — і серед проданих.
  */
 
-export const MAX_SERIAL_FIELDS = 5
+// назв номерів — скільки треба власнику (рішення 2026-11-29); межа лише від зламаних даних
+export const MAX_SERIAL_FIELDS = 50
 export const MAX_INSTANCES = 5000
 const MAX_VALUE = 60
 
 const clean = (text, max) => String(text ?? '').trim().replace(/\s+/g, ' ').slice(0, max)
 const lower = (text) => String(text ?? '').trim().toLocaleLowerCase('uk')
 
-/** Назви номерів: без порожніх і повторів, 1–5; нічого — null. */
+/** Назви номерів: без порожніх і повторів; нічого — null. */
 export function normalizeSerial(serial) {
   if (!serial || typeof serial !== 'object') return null
   const seen = new Set()

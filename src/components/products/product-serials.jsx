@@ -52,7 +52,7 @@ export const stockCount = (rows, locationId) => keptRows(rows).filter((r) => r.s
 export const cleanFields = (fields) => fields.map((f) => String(f ?? '').trim().replace(/\s+/g, ' '))
 
 /**
- * Що не так перед збереженням (або ''): назви — від 1 до 5, без повторів; у кожного екземпляра — усі номери;
+ * Що не так перед збереженням (або ''): назви — хоч одна, без повторів; у кожного екземпляра — усі номери;
  * conflicts — повтори в мережі (useInstanceConflicts).
  */
 export function serialProblem(state, conflicts) {
@@ -102,11 +102,19 @@ export function useInstanceConflicts(state, products, networkId, groupIds, place
   }, [state, products, networkId, groupIds, placeName])
 }
 
-/** Назви номерів: поле на кожну (до 5), × — прибрати (не можна, якщо в збережених екземплярах є номер цієї назви). */
+/**
+ * Назви номерів — скільки завгодно й які завгодно (власник вписує свою назву; «Швидко додати» — лише підказки):
+ * поле на кожну, × — прибрати (не можна, якщо в збережених екземплярах є номер цієї назви).
+ */
 export function SerialFields({ idPrefix, state, onChange, lockedIndexes = new Set() }) {
   const fields = state.fields
   const setFields = (next, map) => onChange({ ...state, fields: next, rows: map ? Object.fromEntries(Object.entries(state.rows).map(([k, rows]) => [k, rows.map((r) => ({ ...r, values: map(r.values) }))])) : state.rows, error: '' })
-  const add = (name = '') => setFields([...fields, name], (values) => [...values, ''])
+  // «+ Номер» — нове поле одразу з курсором: вписати свою назву
+  const [focusIndex, setFocusIndex] = useState(-1)
+  const add = (name = '') => {
+    if (!name) setFocusIndex(fields.length)
+    setFields([...fields, name], (values) => [...values, ''])
+  }
   const remove = (index) => setFields(fields.filter((_, i) => i !== index), (values) => values.filter((_, i) => i !== index))
   const used = new Set(cleanFields(fields).map((f) => f.toLocaleLowerCase('uk')))
   const presets = FIELD_PRESETS.filter((p) => !used.has(p.toLocaleLowerCase('uk')))
@@ -122,8 +130,9 @@ export function SerialFields({ idPrefix, state, onChange, lockedIndexes = new Se
               onChange={(e) => setFields(fields.map((f, i) => (i === index ? e.target.value : f)))}
               maxLength={60}
               autoComplete="off"
-              placeholder="Наприклад: Номер рами"
+              placeholder="Назва, напр. Номер рами"
               aria-label={`Назва номера ${index + 1}`}
+              autoFocus={index === focusIndex}
             />
             {fields.length > 1 && !lockedIndexes.has(index) && (
               <Hint label="Прибрати номер">

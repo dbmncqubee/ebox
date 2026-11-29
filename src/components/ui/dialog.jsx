@@ -122,7 +122,9 @@ function DialogContent({
               ref={bodyRef}
               data-slot="dialog-body"
               className={cn(
-                "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0",
+                // relative: приховані поля перемикачів (Radix, position: absolute) — всередині прокрутки, а не вікна;
+                // інакше вони виходили за край вікна, і натискання перемикача зсувало все вікно (нижня панель посередині)
+                "relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0",
                 // є кнопки внизу — 12px між вмістом і ними дає сама нижня панель (і коли вміст прокручено під неї)
                 !/\bp-0\b/.test(bodyClassName ?? "") && "p-3 has-[+div:not(:empty)]:-mb-1 has-[+div:not(:empty)]:pb-1",
                 // є верхня панель — так само: 12px дає вона (вміст, прокручений угору, не прилипає до назви й ×)

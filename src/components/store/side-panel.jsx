@@ -63,7 +63,8 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
     <div
       className={cn(
         '-m-3 grid h-dvh',
-        overlay ? 'relative grid-cols-1 overflow-hidden' : hasPanel ? 'grid-cols-[minmax(0,1fr)_24rem]' : 'grid-cols-1'
+        // overflow-clip, а не hidden: закрита панель (за правим краєм) не може «прокрутити» сторінку вбік, коли в неї йде фокус
+        overlay ? 'relative grid-cols-1 overflow-clip' : hasPanel ? 'grid-cols-[minmax(0,1fr)_24rem]' : 'grid-cols-1'
       )}
     >
       {/* блоки не стискаються (рамка таблиці з overflow-hidden інакше обрізала б рядки) — колонка прокручується.
