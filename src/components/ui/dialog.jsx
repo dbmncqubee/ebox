@@ -125,6 +125,8 @@ function DialogContent({
                 "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0",
                 // є кнопки внизу — 12px між вмістом і ними дає сама нижня панель (і коли вміст прокручено під неї)
                 !/\bp-0\b/.test(bodyClassName ?? "") && "p-3 has-[+div:not(:empty)]:-mb-1 has-[+div:not(:empty)]:pb-1",
+                // є верхня панель — так само: 12px дає вона (вміст, прокручений угору, не прилипає до назви й ×)
+                !/\bp-0\b/.test(bodyClassName ?? "") && "[div:not(:empty)+&]:-mt-1 [div:not(:empty)+&]:pt-1",
                 bodyClassName
               )}
             >
@@ -173,8 +175,9 @@ function DialogHeader({
     <div
       data-slot="dialog-header"
       className={cn(
-        // рядок 36px на 12px від верху: назва ліворуч (12px від краю), × праворуч (12px від верху й краю), по центру рядка
-        "relative flex min-h-12 shrink-0 flex-col justify-center gap-3 pt-3 pr-15 pl-3 text-left",
+        // як нижня панель: 12px з усіх боків + рядок 36px (висота кнопки) = 60px; назва ліворуч, × праворуч (12px від верху й краю),
+        // по центру рядка — верхня й нижня панелі однакові (рішення власника 2026-11-29)
+        "relative flex min-h-15 shrink-0 flex-col justify-center gap-3 py-3 pr-15 pl-3 text-left",
         className
       )}
       {...props}

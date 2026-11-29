@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { ImagePlus, Loader2, Plus, RotateCcw, ScanBarcode, Star, Trash2, WandSparkles, X } from 'lucide-react'
+import { ImagePlus, Loader2, Plus, RotateCcw, ScanBarcode, Star, Trash2, X } from 'lucide-react'
 import { BarcodeScannerDialog } from '@/components/store/barcode-scanner-dialog'
 
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,7 @@ import { ProductPhoto } from '@/components/product-photo'
 import { fileToProductPhoto, ImageError } from '@/lib/image'
 import { Hint } from '@/components/ui/tooltip'
 import { BASE_CURRENCY, currencyChoices, currencySymbol, decimalToField, kindOf, priceDecimals } from '@/lib/currencies'
-import { generateSku, MAX_PRODUCT_PHOTOS, minStockAt, stockAt } from '@/lib/products'
+import { MAX_PRODUCT_PHOTOS, minStockAt, stockAt } from '@/lib/products'
 import { optionsOf } from '@/lib/variants'
 import { cn } from '@/lib/utils'
 
@@ -676,18 +676,6 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
     const name = ATTRIBUTE_NAMES.find((n) => !used.includes(n)) ?? ''
     set({ attributes: [...state.attributes, { name, values: [] }] })
   }
-  const codesMissing = kept.filter((x) => !x.row.code.trim()).length
-  const fillCodes = () => {
-    const taken = kept.flatMap((x) => [x.row.code, x.row.sku]).filter(Boolean)
-    const next = { ...state.rows }
-    for (const x of kept) {
-      if (x.row.code.trim()) continue
-      const code = generateSku(taken)
-      taken.push(code)
-      next[x.key] = { ...x.row, code }
-    }
-    set({ rows: next })
-  }
   const sharedPhoto = defaults.photos?.[defaults.mainPhoto ?? 0] ?? defaults.photos?.[0]
   // фото за першою характеристикою — коли характеристик дві й більше (колір × розмір)
   const used = state.attributes.filter((a) => a.name.trim() && a.values.length)
@@ -764,12 +752,6 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
             <h3 id="variants-list" className="mr-auto text-sm font-medium tabular-nums">
               Варіанти · {kept.length}
             </h3>
-            {codesMissing > 0 && (
-              <Button type="button" variant="secondary" onClick={fillCodes}>
-                <WandSparkles aria-hidden="true" />
-                Згенерувати штрихкоди · {codesMissing}
-              </Button>
-            )}
           </div>
           {byValue.length > 0 && (
             <div className="flex flex-col gap-2">
@@ -848,17 +830,6 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
                           <AddonButton aria-label={`Сканувати штрихкод «${label}» камерою`} className="px-2 pointer-fine:hidden" onClick={() => setScanRow(key)}>
                             <ScanBarcode aria-hidden="true" />
                           </AddonButton>
-                          {!row.code.trim() && (
-                            <Hint label="Згенерувати штрихкод">
-                              <AddonButton
-                                aria-label={`Згенерувати штрихкод «${label}»`}
-                                className="px-2"
-                                onClick={() => setRow(key, { code: generateSku(kept.flatMap((x) => [x.row.code, x.row.sku]).filter(Boolean)) })}
-                              >
-                                <WandSparkles aria-hidden="true" />
-                              </AddonButton>
-                            </Hint>
-                          )}
                         </AddonField>
                       </td>
                       {showPurchase && (

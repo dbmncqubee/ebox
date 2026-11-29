@@ -4,6 +4,7 @@ import { PackageOpen } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { EmptyState } from '@/components/empty-state'
+import { ScanButton } from '@/components/scan-button'
 import { instancesAt, serialFields } from '@/lib/serial-core'
 
 /**
@@ -33,15 +34,19 @@ export function InstancePickDialog({ product, storeId, taken, open, onOpenChange
         </DialogHeader>
         <div className="flex flex-col gap-3">
           {free.length > 5 && (
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={`Пошук: ${fields.join(', ')}`}
-              aria-label="Пошук екземпляра за номером"
-              className="font-mono"
-            />
+            <div className="relative">
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={`Пошук: ${fields.join(', ')}`}
+                aria-label="Пошук екземпляра за номером"
+                className="font-mono pointer-coarse:pr-10"
+              />
+              {/* номер рами / IMEI зі штрихкоду — камерою */}
+              <ScanButton onScan={setQuery} />
+            </div>
           )}
           {shown.length === 0 ? (
             <EmptyState icon={PackageOpen} title={free.length ? 'Такого номера тут немає' : 'Тут немає жодного екземпляра'} plain />

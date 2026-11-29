@@ -3,6 +3,7 @@ import { matchPath, Navigate, NavLink, useLocation, useNavigate, useParams } fro
 import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, MapPinOff, Package, Plus, Search, Settings, Store, Warehouse, Wifi } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
+import { ScanButton } from '@/components/scan-button'
 import { SyncButton } from '@/components/app/sync-button'
 import { LOCK_TEXT, RequestAccessDialog, useStartWork, WorkplaceList, workplaceStatus } from '@/components/app/workplace'
 import { CountBadge } from '@/components/count-badge'
@@ -447,10 +448,12 @@ function SearchInput({ query, setQuery, results, go, className, placeholder = '�
         }}
         placeholder={placeholder}
         aria-label="Пошук розділів, точок і товарів"
-        className="pl-9"
+        className="pl-9 pointer-coarse:pr-10 [&::-webkit-search-cancel-button]:pointer-coarse:hidden"
         autoComplete="off"
         spellCheck={false}
       />
+      {/* товар за штрихкодом — камерою (сенсорні пристрої) */}
+      <ScanButton onScan={setQuery} />
     </div>
   )
 }

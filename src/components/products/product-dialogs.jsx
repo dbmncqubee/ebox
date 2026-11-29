@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, Loader2, ScanBarcode, WandSparkles } from 'lucide-react'
+import { AlertCircle, Loader2, ScanBarcode } from 'lucide-react'
 import { BarcodeScannerDialog } from '@/components/store/barcode-scanner-dialog'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -33,7 +33,6 @@ import {
 import { ProductPhotos } from '@/components/products/product-photos-field'
 import {
   addProduct,
-  generateSku,
   getProductsSnapshot,
   MAX_PRODUCT_PHOTOS,
   ProductError,
@@ -110,9 +109,8 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
     </FormField>
   )
 
-  // Штрихкод + праворуч у полі іконка «Згенерувати» — 13 цифр EAN-13, яких немає НІДЕ
-  // (у жодного товару всіх мереж, і не збігається з сусіднім полем other)
-  const generated = (name, label, other, hint, props = {}) => (
+  // Штрихкод: вписати або сканером; на сенсорних пристроях праворуч у полі — камера («Згенерувати» прибрано 2026-11-29)
+  const barcode = (name, label, props = {}) => (
     <FormField id={`${formId}-${name}`} label={label} optional error={errors[name]?.message}>
       {(fieldProps) => (
         <AddonField>
@@ -123,16 +121,6 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
               <ScanBarcode aria-hidden="true" />
             </AddonButton>
           )}
-          <Hint label={hint}>
-            <AddonButton
-              aria-label={hint}
-              onClick={() =>
-                setValue(name, generateSku([form.getValues(other)]), { shouldDirty: true, shouldValidate: true })
-              }
-            >
-              <WandSparkles aria-hidden="true" />
-            </AddonButton>
-          </Hint>
         </AddonField>
       )}
     </FormField>
@@ -165,14 +153,14 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
       {/* товар з характеристиками: артикул, штрихкод і кількість — у кожного варіанту (таблиця нижче) */}
       <div className={PAIR} hidden={withVariants}>
         {/* Артикул — свій код товару в магазині (літери й цифри: «MD905-BL-M»); Штрихкод — цифри з упаковки (EAN-13),
-            його читає сканер і друкує етикетка; немає — «Згенерувати» (рішення власника 2026-11-22: назви як прийнято) */}
+            його читає сканер і друкує етикетка (рішення власника 2026-11-22: назви як прийнято) */}
         {text(
           'sku',
           'Артикул',
           { maxLength: 50, spellCheck: false, placeholder: 'Наприклад: MD905-BL-M' },
           { optional: true },
         )}
-        {generated('code', 'Штрихкод', 'sku', 'Згенерувати штрихкод', { inputMode: 'numeric', placeholder: 'Сканувати або згенерувати' })}
+        {barcode('code', 'Штрихкод', { inputMode: 'numeric', placeholder: 'Сканувати або вписати' })}
       </div>
 
 
@@ -1044,7 +1032,7 @@ export function ProductDialog({
         <DialogFooter split>
           <label
             htmlFor={`${formId}-print`}
-            className="flex min-h-10 shrink-0 cursor-pointer items-center gap-2 text-sm"
+            className="flex min-h-9 shrink-0 cursor-pointer items-center gap-2 text-sm"
           >
             <Switch
               id={`${formId}-print`}

@@ -14,7 +14,6 @@
  * заменить на настоящий API. Данные хранятся в localStorage — только для разработки.
  */
 
-import { eanCheckDigit, productEan } from '@/lib/barcode'
 import { BASE_CURRENCY, parseDecimal } from '@/lib/currencies'
 import {
   hasRule,
@@ -428,28 +427,6 @@ export async function saveVariantGroup(networkId, storeId, { groupId, shared: sh
   })
   writeAll(all)
   return { created, updated }
-}
-
-/**
- * Новий артикул, якого ще немає НІДЕ: серед артикулів і кодів усіх товарів усіх мереж
- * (і серед taken — уже введених у формі значень), і не штрихкод етикетки іншого товару.
- * 13 цифр — справжній EAN-13: 22 (префікс GS1 для обігу в магазині; 20/21 — авто-штрихкоди
- * етикеток, lib/barcode) + 10 випадкових + контрольна. Етикетка друкує саме цей номер.
- */
-export function generateSku(taken = []) {
-  const used = new Set(taken.filter(Boolean).map((v) => String(v).trim().toLocaleLowerCase('uk')))
-  for (const p of getProductsSnapshot()) {
-    if (p.sku) used.add(String(p.sku).trim().toLocaleLowerCase('uk'))
-    if (p.code) used.add(String(p.code).trim().toLocaleLowerCase('uk'))
-    used.add(productEan(p))
-  }
-  const buf = new Uint32Array(2)
-  for (;;) {
-    crypto.getRandomValues(buf)
-    const body = '22' + String(buf[0] % 100_000).padStart(5, '0') + String(buf[1] % 100_000).padStart(5, '0')
-    const sku = body + eanCheckDigit(body)
-    if (!used.has(sku)) return sku
-  }
 }
 
 /** Артикул и код в сети не повторяются (пустые — можно). */
