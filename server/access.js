@@ -153,8 +153,8 @@ function shiftFor(access, shift, closed) {
 }
 
 function viewNetwork(access, network) {
-  // декларація ФОП, архів і чужі правила — лише власнику; з правилом «Учасники» — і правила інших
-  const { declaration: _d, archive: _a, memberPermissions, staffAccess, ...rest } = network
+  // декларація ФОП, доходи ФОП мережі (fopTax), архів і чужі правила — лише власнику; з правилом «Учасники» — і правила інших
+  const { declaration: _d, archive: _a, fopTax: _t, memberPermissions, staffAccess, ...rest } = network
   const own = (map) => (map?.[access.userId] ? { [access.userId]: map[access.userId] } : {})
   return { ...rest, memberPermissions: access.net('members') ? (memberPermissions ?? {}) : own(memberPermissions), staffAccess: own(staffAccess), partial: true }
 }
@@ -493,7 +493,7 @@ function restoreHidden(collection, old, data) {
   if (collection === 'products') return { ...data, purchasePrice: Number(data.purchasePrice) > 0 ? data.purchasePrice : old.purchasePrice }
   if (collection === 'networks') {
     const next = { ...data, memberPermissions: { ...(old.memberPermissions ?? {}), ...(data.memberPermissions ?? {}) }, staffAccess: { ...(old.staffAccess ?? {}), ...(data.staffAccess ?? {}) } }
-    for (const key of ['declaration', 'archive']) if (!(key in data) && key in old) next[key] = old[key]
+    for (const key of ['declaration', 'archive', 'fopTax']) if (!(key in data) && key in old) next[key] = old[key]
     return next
   }
   if (collection === 'stockDocs') return { ...data, lines: restoreBefore(old.lines, restorePrices(old.lines, data.lines)) }
@@ -529,8 +529,8 @@ export function guardPut(access, collection, old, data) {
   // бонуси покупця рахує лише сервер (server/cash.js) — і застарілий запис власника їх не стирає
   if (collection === 'customers' && old && access.owner) data = { ...data, bonus: old.bonus ?? 0 }
   // мережа й від власника: список ФОП і каси підключених ФОП веде лише сервер (server/fops.js, lib/fop-core)
-  if (access.owner && collection === 'networks' && old) data = { ...data, fops: old.fops, prro: guardFopPrro(old.prro, data.prro) }
-  if (access.owner && collection === 'networks' && !old) data = { ...data, fops: undefined }
+  if (access.owner && collection === 'networks' && old) data = { ...data, fops: old.fops, fopTax: old.fopTax, prro: guardFopPrro(old.prro, data.prro) }
+  if (access.owner && collection === 'networks' && !old) data = { ...data, fops: undefined, fopTax: undefined }
   if (access.owner) return withoutPartial(restoreHidden(collection, old, data))
   if (old && old.networkId !== undefined && data.networkId !== old.networkId) throw forbidden()
   switch (collection) {

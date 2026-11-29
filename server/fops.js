@@ -8,20 +8,44 @@
  *   add { userId }            — власник: людина мережі з ключем КЕП стає ФОП мережі (чекає згоди);
  *   answer { fopId, allow }   — сама людина: дозволити (одразу бере каси з ДПС) чи відмовитись;
  *   sync { fopId }            — власник: оновити каси й касирів ФОП з ДПС його ключем;
- *   remove { fopId }          — власник чи сама людина: відключити ФОП; її магазини → «Каса без ПРРО».
+ *   remove { fopId }          — власник чи сама людина: відключити ФОП; її магазини → «Каса без ПРРО»;
+ *   tax { fopId, year, refresh } — власник: дохід ФОП з 1 січня за Z-звітами ДПС (усі ПРРО цього РНОКПП) і його група
+ *                               з кабінету ДПС — ключем самого ФОП; поки ДПС читається частинами — done: false, питати ще;
+ *                               підсумок (дохід, група) — у network.fopTax[fopId] (лише сервер; бачить лише власник);
+ *   group { fopId, group }    — власник: група вручну ('1' | '2' | '3' | 'general'; null — як у кабінеті ДПС).
+ * fopId 'owner' (OWNER_FOP) — ФОП самого власника, його ключем.
  */
 import { randomUUID } from 'node:crypto'
 
 import { mapOperators, mapTaxObjects } from '../src/lib/dps-core.js'
-import { fopIdOf, mergeFopSync, stripFop } from '../src/lib/fop-core.js'
+import { fopIdOf, mergeFopSync, OWNER_FOP, stripFop } from '../src/lib/fop-core.js'
 import { ApiError } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { materialFromStored } from './fiscal/signer.js'
 import { loadKepForSigning } from './kep.js'
-import { command } from './prro-income.js'
+import { command, incomeOfKey } from './prro-income.js'
+import { payerCardOfKey } from './tax.js'
 import { writeServerRecords } from './sync.js'
 
 const save = (network, userId) => writeServerRecords([{ collection: 'networks', id: network.id, data: network }], userId)
+const lanes = new Map()
+/**
+ * Зміна мережі по черзі (на цьому сервері): fn(свіжа мережа з бази) → нова мережа (пишемо) або null (нічого). Повільне
+ * (запити до ДПС) — ДО update, тут лише злиття: два запити разом (напр. дохід двох ФОП) не затирають одне одного.
+ */
+function update(networkId, userId, fn) {
+  const run = (lanes.get(networkId) ?? Promise.resolve())
+    .catch(() => {})
+    .then(async () => {
+      const next = await fn(await loadNetwork(networkId))
+      if (next) await save(next, userId)
+      return next
+    })
+  const tail = run.catch(() => {})
+  lanes.set(networkId, tail)
+  tail.then(() => lanes.get(networkId) === tail && lanes.delete(networkId))
+  return run
+}
 const fopsIn = (network) => (Array.isArray(network.fops) ? network.fops : [])
 
 /** «ШЕВЧУК ІРИНА ОЛЕГІВНА» → «ФОП Шевчук Ірина Олегівна». */
@@ -47,8 +71,8 @@ const ownerOnly = (network, user) => {
   if (network.ownerId !== user.id) throw new ApiError(403, 'ФОП мережі налаштовує лише власник', { code: 'FORBIDDEN' })
 }
 
-/** Каси й касири ФОП з ДПС, запити підписані його ключем на сервері → оновлена мережа. */
-async function pullFromDps(network, fop) {
+/** Каси й касири ФОП з ДПС, запити підписані його ключем на сервері → { units, cashiers }. */
+async function dpsOf(fop) {
   const kep = await loadKepForSigning(fop.userId)
   if (!kep) throw new ApiError(409, `${fop.name}: ключ КЕП не завантажено в EBox`, { code: 'NO_KEP' })
   const tin = String(kep.info?.taxId ?? '').trim()
@@ -60,11 +84,17 @@ async function pullFromDps(network, fop) {
   const operators = mapOperators(await cmd({ Command: 'Operators' }))
   // реквізити для чека: якщо ДПС не дала назву чи РНОКПП ГО — беремо з ФОП (а не з ФОП власника)
   const units = objects.map((u) => ({ ...u, orgName: u.orgName ?? fop.name, tin: u.tin ?? fop.taxId }))
+  return { units, cashiers: operators }
+}
+
+/** Мережа з касами ФОП з ДПС (dpsOf); ФОП тим часом відключили — null. */
+function withDps(network, fopId, fresh) {
+  if (!fopsIn(network).some((f) => f.id === fopId)) return null
   const now = new Date().toISOString()
   return {
     ...network,
-    prro: mergeFopSync(network.prro, fop.id, { units, cashiers: operators }, network.stores ?? [], { now }),
-    fops: fopsIn(network).map((f) => (f.id === fop.id ? { ...f, syncedAt: now } : f)),
+    prro: mergeFopSync(network.prro, fopId, fresh, network.stores ?? [], { now }),
+    fops: fopsIn(network).map((f) => (f.id === fopId ? { ...f, syncedAt: now } : f)),
   }
 }
 
@@ -91,7 +121,10 @@ async function add(user, network, body) {
     throw new ApiError(409, 'ФОП з цим РНОКПП уже в мережі', { code: 'EXISTS' })
   }
   const fop = { id: `fop-${randomUUID().slice(0, 8)}`, userId, name: fopName(info), taxId, addedAt: new Date().toISOString(), consentAt: null, syncedAt: null }
-  await save({ ...network, fops: [...fopsIn(network), fop] }, user.id)
+  await update(network.id, user.id, (n) => {
+    if (fopsIn(n).some((f) => f.userId === userId)) throw new ApiError(409, 'Цей ФОП уже в мережі', { code: 'EXISTS' })
+    return { ...n, fops: [...fopsIn(n), fop] }
+  })
   return { fop }
 }
 
@@ -99,19 +132,21 @@ async function answer(user, network, body) {
   const fop = findFop(network, String(body?.fopId ?? ''))
   if (fop.userId !== user.id) throw new ApiError(403, 'Відповісти може лише сама людина-ФОП', { code: 'FORBIDDEN' })
   if (!body?.allow) {
-    await save({ ...network, fops: fopsIn(network).filter((f) => f.id !== fop.id) }, user.id)
+    await update(network.id, user.id, (n) => ({ ...n, fops: fopsIn(n).filter((f) => f.id !== fop.id) }))
     return { fop: null }
   }
-  const agreed = { ...network, fops: fopsIn(network).map((f) => (f.id === fop.id ? { ...f, consentAt: f.consentAt ?? new Date().toISOString() } : f)) }
+  let next = await update(network.id, user.id, (n) =>
+    fopsIn(n).some((f) => f.id === fop.id) ? { ...n, fops: fopsIn(n).map((f) => (f.id === fop.id ? { ...f, consentAt: f.consentAt ?? new Date().toISOString() } : f)) } : null
+  )
+  if (!next) throw new ApiError(404, 'ФОП не знайдено в мережі', { code: 'NOT_FOUND' })
   // одразу каси з ДПС; ДПС не відповіла — згода все одно збережена, власник натисне «Оновити з ДПС»
-  let next = agreed
   let warning = null
   try {
-    next = await pullFromDps(agreed, { ...fop, consentAt: true })
+    const fresh = await dpsOf(fop)
+    next = (await update(network.id, user.id, (n) => withDps(n, fop.id, fresh))) ?? next
   } catch (error) {
     warning = error?.message ?? 'Не вдалося отримати каси з ДПС'
   }
-  await save(next, user.id)
   return { fop: fopsIn(next).find((f) => f.id === fop.id), warning }
 }
 
@@ -119,8 +154,9 @@ async function sync(user, network, body) {
   ownerOnly(network, user)
   const fop = findFop(network, String(body?.fopId ?? ''))
   if (!fop.consentAt) throw new ApiError(409, `${fop.name} ще не дав(ла) згоду в EBox`, { code: 'NO_CONSENT' })
-  const next = await pullFromDps(network, fop)
-  await save(next, user.id)
+  const fresh = await dpsOf(fop)
+  const next = await update(network.id, user.id, (n) => withDps(n, fop.id, fresh))
+  if (!next) throw new ApiError(404, 'ФОП не знайдено в мережі', { code: 'NOT_FOUND' })
   return { fop: fopsIn(next).find((f) => f.id === fop.id) }
 }
 
@@ -129,8 +165,73 @@ async function remove(user, network, body) {
   if (network.ownerId !== user.id && fop.userId !== user.id) throw new ApiError(403, 'ФОП мережі налаштовує лише власник', { code: 'FORBIDDEN' })
   const open = await openShiftsOf(network, fop.id)
   if (open.length) throw new ApiError(409, `Спершу закрийте зміну (Z-звіт): ${open.join(', ')}`, { code: 'OPEN_SHIFT' })
-  await save({ ...network, prro: stripFop(network.prro, fop.id), fops: fopsIn(network).filter((f) => f.id !== fop.id) }, user.id)
+  await update(network.id, user.id, (n) => {
+    const { [fop.id]: _gone, ...fopTax } = n.fopTax ?? {}
+    return { ...n, prro: stripFop(n.prro, fop.id), fops: fopsIn(n).filter((f) => f.id !== fop.id), fopTax }
+  })
   return { ok: true }
+}
+
+const DAY = 86400000
+const GROUPS = ['1', '2', '3', 'general']
+
+/** Ключ, яким читати дані ФОП у ДПС: власника — його, підключеного — лише після згоди. */
+async function kepOfFop(network, fopId) {
+  const own = fopId === OWNER_FOP
+  const fop = own ? null : findFop(network, fopId)
+  if (fop && !fop.consentAt) throw new ApiError(409, `${fop.name} ще не дав(ла) згоду в EBox`, { code: 'NO_CONSENT' })
+  const kep = await loadKepForSigning(own ? network.ownerId : fop.userId)
+  if (!kep) throw new ApiError(409, own ? 'Завантажте свій ключ КЕП у «Налаштування акаунта → Ключ КЕП»' : `${fop.name}: ключ КЕП не завантажено в EBox`, { code: 'NO_KEP' })
+  return kep
+}
+
+/** Група з облікової картки: '1' | '2' | '3' | 'general' | null (не знайшли). */
+const groupOfCard = (card) => (/^[123]$/.test(String(card?.group ?? '')) ? String(card.group) : card?.singleTax === false ? 'general' : null)
+
+/** Записати підсумок ФОП у свіжу мережу (поки читали ДПС, мережу могли змінити); ФОП відключили — нічого. */
+async function saveTax(networkId, fopId, patch, userId) {
+  const next = await update(networkId, userId, (n) => {
+    if (fopId !== OWNER_FOP && !fopsIn(n).some((f) => f.id === fopId)) return null
+    return { ...n, fopTax: { ...(n.fopTax ?? {}), [fopId]: { ...(n.fopTax?.[fopId] ?? {}), ...patch } } }
+  })
+  return next?.fopTax?.[fopId] ?? null
+}
+
+async function tax(user, network, body) {
+  ownerOnly(network, user)
+  const fopId = String(body?.fopId || OWNER_FOP)
+  const kep = await kepOfFop(network, fopId)
+  const year = Number(body?.year) || new Date().getFullYear()
+  const saved = network.fopTax?.[fopId] ?? {}
+  // група — з кабінету раз на добу (чи на «Оновити»); кабінет не відповів — лишається відома, показуємо причину
+  let card = null
+  let cardError = null
+  const tin = String(kep.info?.taxId ?? '')
+  if (body?.refresh || !saved.cardAt || saved.tin !== tin || Date.now() - new Date(saved.cardAt).getTime() > DAY) {
+    try {
+      const c = await payerCardOfKey(kep)
+      card = { group: groupOfCard(c), vat: Boolean(c.vatPayer), cardAt: new Date().toISOString(), tin }
+    } catch (error) {
+      cardError = error?.message ?? 'Кабінет ДПС не відповів'
+    }
+  }
+  const income = await incomeOfKey(kep, year)
+  const sum = (list) => list.reduce((a, z) => a + (Number(z.realiz) || 0) - (Number(z.ret) || 0), 0)
+  const total = Math.round((sum(income.zreps) + (year === new Date().getFullYear() ? sum(income.open) : 0)) * 100) / 100
+  let entry = { ...saved, ...(card ?? {}) }
+  if (income.done || card) {
+    entry = await saveTax(network.id, fopId, { ...(card ?? {}), ...(income.done ? { year, income: total, at: new Date().toISOString(), tin } : {}) }, user.id)
+  }
+  return { ...income, total, tax: entry, cardError }
+}
+
+async function setGroup(user, network, body) {
+  ownerOnly(network, user)
+  const fopId = String(body?.fopId || OWNER_FOP)
+  if (fopId !== OWNER_FOP) findFop(network, fopId)
+  const group = body?.group == null ? null : String(body.group)
+  if (group != null && !GROUPS.includes(group)) throw new ApiError(400, 'Невідома група', { code: 'BAD_GROUP' })
+  return { tax: await saveTax(network.id, fopId, { manualGroup: group }, user.id) }
 }
 
 /** Люди мережі для «Додати ФОП»: чи є ключ КЕП, ім’я й РНОКПП з нього (лише власнику). */
@@ -156,6 +257,10 @@ export async function fops({ user }, body) {
       return sync(user, network, body)
     case 'remove':
       return remove(user, network, body)
+    case 'tax':
+      return tax(user, network, body)
+    case 'group':
+      return setGroup(user, network, body)
     default:
       throw new ApiError(400, 'Невідома дія', { code: 'BAD_ACTION' })
   }
@@ -166,10 +271,12 @@ export async function fops({ user }, body) {
  * сам запис ФОП лишається (новий ключ → власник «Оновити з ДПС»). Для ФОП власника — lib/prro forgetPrroOfOwner.
  */
 export async function forgetFopsOf(userId) {
-  const { rows } = await pool.query("SELECT data FROM records WHERE collection = 'networks' AND NOT deleted AND data->'fops' @> $1::jsonb", [JSON.stringify([{ userId }])])
-  for (const { data: network } of rows) {
-    let prro = network.prro
-    for (const fop of fopsIn(network).filter((f) => f.userId === userId)) prro = stripFop(prro, fop.id)
-    await save({ ...network, prro, fops: fopsIn(network).map((f) => (f.userId === userId ? { ...f, syncedAt: null } : f)) }, userId)
+  const { rows } = await pool.query("SELECT id FROM records WHERE collection = 'networks' AND NOT deleted AND data->'fops' @> $1::jsonb", [JSON.stringify([{ userId }])])
+  for (const { id } of rows) {
+    await update(id, userId, (network) => {
+      let prro = network.prro
+      for (const fop of fopsIn(network).filter((f) => f.userId === userId)) prro = stripFop(prro, fop.id)
+      return { ...network, prro, fops: fopsIn(network).map((f) => (f.userId === userId ? { ...f, syncedAt: null } : f)) }
+    })
   }
 }

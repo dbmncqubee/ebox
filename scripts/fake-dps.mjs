@@ -17,7 +17,9 @@ import { validateDpsXml } from './fiscal-schema.mjs'
 
 const PORT = Number(process.env.FAKE_DPS_PORT) || 8765
 let mode = 'online'
-let taxpayer = { objects: [], operators: [] } // Objects / Operators (server/fops.js)
+// Objects / Operators (server/fops.js); zreps — закриті зміни з Z-звітами [{ registrar, shiftId, date 'YYYY-MM-DD', realiz, ret }]
+// (дохід, server/prro-income.js); cards — облікові картки кабінету за РНОКПП { [tin]: { group } } (/cabinet/payer_card)
+let taxpayer = { objects: [], operators: [], zreps: [], cards: {} }
 const registrars = new Map() // fiscal → стан
 let fiscalCounter = 1000
 let sessionCounter = 500
@@ -153,8 +155,19 @@ createServer(async (req, res) => {
   if (url.pathname === '/__objects' && req.method === 'POST') {
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
-    taxpayer = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    taxpayer = { zreps: [], cards: {}, ...JSON.parse(Buffer.concat(chunks).toString('utf8')) }
     return send(res, 200, '{}')
+  }
+  // кабінет ДПС: облікова картка (без підпису — Authorization = base64 РНОКПП)
+  if (url.pathname.startsWith('/cabinet/payer_card')) {
+    if (url.pathname !== '/cabinet/payer_card') return send(res, 200, '{}')
+    const tin = Buffer.from(String(req.headers.authorization ?? ''), 'base64').toString('utf8')
+    const card = taxpayer.cards?.[tin]
+    if (!card) return send(res, 403, '{}')
+    return send(res, 200, JSON.stringify([
+      { idGroup: 1, values: { TIN: tin, FULL_NAME: card.name ?? 'Тест' } },
+      ...(card.group ? [{ idGroup: 6, headers: { DATA_N: 'Дата', GRUP: 'Група', STAVKA: 'Ставка' }, values: { DATA_N: '01.01.2024', GRUP: String(card.group), STAVKA: '' } }] : []),
+    ]))
   }
   if (url.pathname === '/__state') {
     return send(res, 200, JSON.stringify({ mode, registrars: Object.fromEntries([...registrars].map(([k, r]) => [k, { ...r, docs: Object.fromEntries(r.docs) }])) }, null, 2))
@@ -183,6 +196,22 @@ createServer(async (req, res) => {
           return send(res, 200, JSON.stringify({ UID: cmd.UID, TaxObjects: taxpayer.objects }))
         case 'Operators':
           return send(res, 200, JSON.stringify({ UID: cmd.UID, Operators: taxpayer.operators }))
+        // дохід (server/prro-income.js): зміни каси за період → документи зміни → Z-звіт
+        case 'Shifts': {
+          const from = String(cmd.From).slice(0, 10)
+          const to = String(cmd.To).slice(0, 10)
+          const list = taxpayer.zreps.filter((z) => String(z.registrar) === String(cmd.NumFiscal) && z.date >= from && z.date <= to)
+          return send(res, 200, JSON.stringify({ UID: cmd.UID, Shifts: list.map((z) => ({ ShiftId: z.shiftId, Opened: `${z.date}T08:00:00`, Closed: `${z.date}T20:00:00` })) }))
+        }
+        case 'Documents':
+          return send(res, 200, JSON.stringify({ UID: cmd.UID, Documents: [{ NumFiscal: `z${cmd.ShiftId}`, DocClass: 'ZRep' }] }))
+        case 'ZRep': {
+          const z = taxpayer.zreps.find((x) => String(x.registrar) === String(cmd.RegistrarNumFiscal) && `z${x.shiftId}` === String(cmd.NumFiscal))
+          if (!z) throw new DpsFail(11, 'InvalidQueryParameter', 'Z-звіт не знайдено')
+          const [y, m, d] = z.date.split('-')
+          const xml = `<?xml version="1.0" encoding="windows-1251"?><ZREP><ZREPHEAD><ORDERDATE>${d}${m}${y}</ORDERDATE></ZREPHEAD><ZREPREALIZ><SUM>${z.realiz}</SUM></ZREPREALIZ><ZREPRETURN><SUM>${z.ret ?? 0}</SUM></ZREPRETURN></ZREP>`
+          return send(res, 200, encodeCp1251(xml), 'application/octet-stream')
+        }
         case 'ServerState':
           return send(res, 200, JSON.stringify({ UID: cmd.UID, Timestamp: new Date().toISOString() }))
         case 'TransactionsRegistrarState':

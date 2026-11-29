@@ -213,18 +213,22 @@ const dayOf = (v) => {
  * Лише власник мережі, своїм ключем КЕП (ДПС віддає каси того, чий ключ).
  */
 export async function prroIncome({ user }, body) {
-  const started = Date.now()
   const network = await loadNetwork(body?.networkId)
   if (network.ownerId !== user.id) throw new ApiError(403, 'Дохід з ДПС бачить лише власник', { code: 'FORBIDDEN' })
   const kep = await loadKepForSigning(user.id)
   if (!kep) throw new ApiError(409, 'Завантажте свій ключ КЕП у «Налаштування → Ключ КЕП»', { code: 'NO_KEP' })
+  return incomeOfKey(kep, Number(body?.year) || new Date().getFullYear())
+}
+
+/** Дохід платника, чий ключ kep (власника чи підключеного ФОП, server/fops.js), за рік — див. prroIncome. */
+export async function incomeOfKey(kep, year) {
+  const started = Date.now()
   const tin = String(kep.info?.taxId ?? '').trim()
   if (!/^\d{8,10}$/.test(tin)) throw new ApiError(409, 'У ключі КЕП немає РНОКПП', { code: 'NO_TIN' })
   const material = materialFromStored(kep.material)
   const issuer = kep.info?.issuer
   // усі команди цього платника — однією чергою (ДПС не приймає паралельних запитів одним ключем)
   const cmd = (b, opts = {}) => command(material, issuer, b, { ...opts, lane: tin })
-  const year = Number(body?.year) || new Date().getFullYear()
   const now = new Date()
   const lastMonth = year < now.getFullYear() ? 12 : now.getMonth() + 1
 

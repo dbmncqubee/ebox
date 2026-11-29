@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertCircle, BadgeCheck, Clock, KeyRound, Loader2, Plus, RefreshCw, Store, Unplug, UserRound } from 'lucide-react'
 
@@ -7,9 +7,11 @@ import { ListBox, ListRow } from '@/components/list-box'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useNetworks } from '@/hooks/use-networks'
 import { fopIdOf, fopLabel, fopsOf } from '@/lib/fop-core'
-import { addFop, answerFop, fopCandidates, pendingFopRequests, removeFop, syncFop } from '@/lib/fops'
+import { formatUah } from '@/lib/currencies'
+import { addFop, answerFop, fopCandidates, fopLimit, GROUP_LABELS, LIMIT_WARN, loadFopTax, pendingFopRequests, removeFop, setFopGroup, syncFop } from '@/lib/fops'
 import { getNetworkPeople } from '@/lib/networks'
 import { plural } from '@/lib/plural'
 import { prroOf } from '@/lib/prro'
@@ -113,6 +115,7 @@ function FopRow({ network, fop }) {
         </span>
       }
     >
+      {(fop.own || fop.consentAt) && <FopIncome network={network} fop={fop} />}
       <div className="flex flex-wrap items-center gap-2 pl-8 text-xs text-muted-foreground max-sm:pl-0">
         <Store className="size-3.5" aria-hidden="true" />
         {stores.length ? stores.map((s) => <span key={s.id} className="rounded-full bg-gs-a100 px-2 py-0.5 text-foreground">{s.name}</span>) : <span>Магазинів ще немає</span>}
@@ -151,6 +154,154 @@ function FopRow({ network, fop }) {
         onConfirm={() => removeFop(network.id, fop.id)}
       />
     </ListRow>
+  )
+}
+
+const HOUR = 3600000
+const AUTO = 'auto'
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** Днів до ліміту за середнім доходом останніх 30 днів (Z-звіти ДПС); null — продажів не було чи ліміт уже позаду. */
+function daysToLimit(reply, left) {
+  if (!reply || !(left > 0)) return null
+  const from = ymd(new Date(Date.now() - 30 * 86400000))
+  const recent = (reply.zreps ?? []).filter((z) => z.date >= from).reduce((a, z) => a + z.realiz - z.ret, 0)
+  const perDay = recent / 30
+  return perDay > 0 ? Math.max(1, Math.round(left / perDay)) : null
+}
+
+/**
+ * Дохід ФОП з 1 січня (Z-звіти УСІХ його ПРРО з ДПС — ключем самого ФОП) проти ліміту групи (група — з кабінету ДПС,
+ * власник може вибрати вручну). З 80 % — помаранчевим із прогнозом днів; понад ліміт — червоним. Підсумок зберігає сервер
+ * (network.fopTax), тож на «Головній» видно попередження без запиту до ДПС; тут — оновлюємо, якщо старше години.
+ */
+function FopIncome({ network, fop }) {
+  const year = new Date().getFullYear()
+  const info = fopLimit(network, fop.id, year)
+  const [reply, setReply] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [progress, setProgress] = useState(null)
+  const [error, setError] = useState('')
+  const [cardError, setCardError] = useState('')
+  const started = useRef(false)
+
+  const load = async (refresh) => {
+    setLoading(true)
+    setError('')
+    setProgress(null)
+    try {
+      const r = await loadFopTax(network.id, fop.id, { year, refresh, onProgress: setProgress })
+      setReply(r)
+      setCardError(r.cardError ?? '')
+    } catch (err) {
+      setError(err?.message || 'Не вдалося отримати дохід з ДПС')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    if (!info?.at || Date.now() - new Date(info.at).getTime() > HOUR) load(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const pickGroup = async (value) => {
+    setError('')
+    try {
+      await setFopGroup(network.id, fop.id, value === AUTO ? null : value)
+    } catch (err) {
+      setError(err?.message || 'Не вдалося змінити групу')
+    }
+  }
+
+  const income = info?.income ?? reply?.total ?? null
+  const share = info?.share
+  const tone = share == null ? 'normal' : share >= 1 ? 'over' : share >= LIMIT_WARN ? 'warn' : 'normal'
+  const days = tone === 'warn' ? daysToLimit(reply, info.left) : null
+  const groupText = info?.group ? `${GROUP_LABELS[info.group]} · ${info.manual ? 'вибрано вручну' : 'з кабінету ДПС'}` : 'Групу не знайдено в кабінеті ДПС'
+
+  return (
+    <div className="ml-8 flex flex-col gap-2 rounded-md bg-gs-a100 p-3 max-sm:ml-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <span className="text-sm">
+          Дохід з 1 січня <span className="font-semibold tabular-nums">{income != null ? formatUah(income) : loading ? '…' : '—'}</span>
+          {info?.limit != null && <span className="text-muted-foreground"> з {formatUah(info.limit)}</span>}
+        </span>
+        {share != null && (
+          <span className={cn('text-sm font-semibold tabular-nums', tone === 'over' ? 'text-destructive' : tone === 'warn' ? 'text-gs-accent' : 'text-muted-foreground')}>
+            {Math.round(share * 100)}%
+          </span>
+        )}
+      </div>
+      {info?.limit != null && (
+        <div
+          role="progressbar"
+          aria-label={`Ліміт: ${GROUP_LABELS[info.group]}`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.min(100, Math.round((share ?? 0) * 100))}
+          className="relative h-2 overflow-hidden rounded-full bg-gs-a200"
+        >
+          <div
+            className={cn('h-full rounded-full transition-[width]', tone === 'over' ? 'bg-destructive' : tone === 'warn' ? 'bg-gs-accent' : 'bg-foreground/60')}
+            style={{ width: `${Math.min(100, (share ?? 0) * 100)}%` }}
+          />
+          <div aria-hidden="true" className="absolute inset-y-0 w-px bg-background" style={{ left: `${LIMIT_WARN * 100}%` }} />
+        </div>
+      )}
+      {tone === 'warn' && (
+        <p className="text-sm text-gs-accent">
+          До ліміту лишилось {formatUah(info.left)}
+          {days != null && ` — за нинішніх продажів це ~${plural(days, ['день', 'дні', 'днів'])}`}. Перенесіть частину магазинів на інший ФОП чи підключіть ще один.
+        </p>
+      )}
+      {tone === 'over' && (
+        <p className="text-sm text-destructive">
+          Ліміт перевищено на {formatUah(-info.left)}. Перевищення оподатковується за ставкою 15 %, а з наступного кварталу треба перейти на іншу групу — порадьтеся з
+          бухгалтером.
+        </p>
+      )}
+      {info?.group === 'general' && <p className="text-xs text-muted-foreground">На загальній системі ліміту доходу немає.</p>}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
+        <span>{groupText}</span>
+        <Select value={info?.manual ? info.group : AUTO} onValueChange={pickGroup}>
+          <SelectTrigger aria-label={`Група: ${fopLabel(fop)}`} className="h-7 w-auto gap-1 px-2 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={AUTO}>Як у кабінеті ДПС</SelectItem>
+            {Object.entries(GROUP_LABELS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <span className="flex-1" />
+        {loading ? (
+          <span className="inline-flex items-center gap-1.5">
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+            {progress?.shifts ? `Читаємо Z-звіти з ДПС: ${progress.read} з ${progress.shifts}` : 'Читаємо Z-звіти з ДПС…'}
+          </span>
+        ) : (
+          <>
+            {info?.at && <span>За Z-звітами ДПС · {dateFormat.format(new Date(info.at))}</span>}
+            <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => load(true)}>
+              <RefreshCw aria-hidden="true" />
+              Оновити
+            </Button>
+          </>
+        )}
+      </div>
+      {cardError && !loading && <p className="text-xs text-muted-foreground">Групу з кабінету ДПС не оновлено: {cardError}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -311,7 +462,7 @@ export function FopRequestPrompt() {
           <DialogTitle>Підключити ваш ФОП до мережі «{network.name}»?</DialogTitle>
           <DialogDescription>
             {owner ? formatShortName(owner) : 'Власник мережі'} хоче, щоб ваш {fopLabel(fop)} продавав у магазинах мережі. Власник сам налаштовуватиме ваші магазини, каси й
-            права, а EBox підписуватиме вашим ключем КЕП запити до податкової (каси й касири) і чеки у ваших магазинах. Відключити можна будь-коли.
+            права, а EBox підписуватиме вашим ключем КЕП запити до податкової (каси, касири, ваш дохід і група — щоб власник бачив ліміт) і чеки у ваших магазинах. Відключити можна будь-коли.
           </DialogDescription>
         </DialogHeader>
         {error && (

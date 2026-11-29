@@ -25,6 +25,7 @@ const server = spawn(process.execPath, ['server.js'], {
     DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres`,
     KEP_SECRET: 'selftest-only',
     DPS_FS_BASE: `http://localhost:${DPS_PORT}/fs`,
+    DPS_CABINET_API: `http://localhost:${DPS_PORT}/cabinet`,
     FISCAL_UNSIGNED_FOR_TEST: '1',
   },
   stdio: ['ignore', 'pipe', 'inherit'],
@@ -45,6 +46,7 @@ const api = async (token, method, path, body) => {
   if (!res.ok) throw Object.assign(new Error(data.error || res.status), { status: res.status, code: data.code })
   return data
 }
+const OWNER = 'owner'
 const ok = (t) => console.log(`✓ ${t}`)
 const key = (owner, taxId) => ({ info: { owner, taxId, issuer: 'Тест' }, material: { data: 'data:application/octet-stream;base64,AAAA', password: 'x', certData: null } })
 const pull = async (token, networkId) => {
@@ -164,6 +166,45 @@ try {
   assert.equal(net.fops.length, 1, 'з пристрою fops не стерти')
   ok('запис зі старого знімка не стирає кас сестри; режим її каси власник змінює, а список ФОП — лише сервер')
 
+  // дохід і ліміт ФОП сестри: Z-звіти її кас з ДПС і група з кабінету — її ключем на сервері; бачить лише власник
+  const year = new Date().getFullYear()
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' })
+  await fetch(`http://localhost:${DPS_PORT}/__objects`, {
+    method: 'POST',
+    body: JSON.stringify({
+      objects: [{ TaxObjGuid: 'sis-1', Name: 'Магазин', Address: 'м. Київ, вул. Ринкова, 5', Tin: '2900011122', OrgName: 'ФОП Шевчук І. О.', TransactionsRegistrars: [{ NumFiscal: 4000000002, NumLocal: 1, Name: 'Каса Ринок' }] }],
+      operators: [{ RegNum: '2900011122', SubjectKeyId: 'k1', ChiefCashier: true }],
+      zreps: [
+        { registrar: 4000000002, shiftId: 11, date: `${year}-01-01`, realiz: 5000000, ret: 0 },
+        { registrar: 4000000002, shiftId: 12, date: today, realiz: 900000, ret: 100000 },
+      ],
+      cards: { 2900011122: { group: 2 } },
+    }),
+  })
+  await assert.rejects(api(seller.token, 'POST', '/api/fops', { action: 'tax', networkId, fopId: fop.id }), (e) => e.status === 403)
+  let tax
+  for (let i = 0; i < 10 && !tax?.done; i++) tax = await api(owner.token, 'POST', '/api/fops', { action: 'tax', networkId, fopId: fop.id })
+  assert.ok(tax.done, 'дохід прочитано')
+  assert.equal(tax.total, 5800000)
+  assert.equal(tax.tax.group, '2', 'група з кабінету ДПС')
+  net = await pull(owner.token, networkId)
+  assert.equal(net.fopTax[fop.id].income, 5800000)
+  assert.equal(net.fopTax[fop.id].year, year)
+  // доходи двох ФОП разом (сторінка питає всіх одразу) — жоден підсумок не затерто
+  await Promise.all([OWNER, fop.id].map((fopId) => api(owner.token, 'POST', '/api/fops', { action: 'tax', networkId, fopId, refresh: true })))
+  net = await pull(owner.token, networkId)
+  assert.ok(net.fopTax.owner && net.fopTax[fop.id]?.group === '2', 'обидва підсумки на місці')
+  const sellerNet = await pull(seller.token, networkId)
+  assert.equal(sellerNet.fopTax, undefined, 'працівник доходів ФОП не бачить')
+  await api(owner.token, 'POST', '/api/fops', { action: 'group', networkId, fopId: fop.id, group: '3' })
+  await assert.rejects(api(owner.token, 'POST', '/api/fops', { action: 'group', networkId, fopId: fop.id, group: '7' }), (e) => e.code === 'BAD_GROUP')
+  // запис мережі з пристрою власника без fopTax — підсумок не зникає
+  await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-tax', type: 'put', collection: 'networks', id: networkId, data: { ...net, fopTax: {} } }] })
+  net = await pull(owner.token, networkId)
+  assert.equal(net.fopTax[fop.id].manualGroup, '3')
+  assert.equal(net.fopTax[fop.id].income, 5800000)
+  ok('дохід ФОП сестри з її Z-звітів (5 800 000 ₴) і 2 група з кабінету — її ключем; група вручну; працівник цього не бачить, пристрій не стирає')
+
   // відключити з відкритою зміною — ні; після Z — так, «Ринок» → «Каса без ПРРО»
   await assert.rejects(api(owner.token, 'POST', '/api/fops', { action: 'remove', networkId, fopId: fop.id }), (e) => e.code === 'OPEN_SHIFT')
   await api(seller.token, 'POST', '/api/cash/close', base)
@@ -171,6 +212,7 @@ try {
   net = await pull(owner.token, networkId)
   assert.ok(!net.prro.units.some((u) => u.fopId) && !net.prro.cashiers.some((c) => c.fopId))
   assert.equal(net.fops.length, 0)
+  assert.equal(net.fopTax?.[fop.id], undefined, 'підсумок відключеного ФОП прибрано')
   const after = await api(seller.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s2`)
   assert.deepEqual(after.registers.map((r) => r.registrarId), ['local:s2'])
   ok('відключення: з відкритою зміною — відмова; після Z-звіту ФОП зник, «Ринок» продає на «Касі без ПРРО»')

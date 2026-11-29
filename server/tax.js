@@ -15,6 +15,8 @@ import { checkKeyForFiling, materialFromStored, packReport, signData } from './f
 import { loadKepForSigning } from './kep.js'
 
 const CABINET = process.env.DPS_CABINET_API ?? 'https://cabinet.tax.gov.ua/ws/public_api'
+// перевірки з тестовим кабінетом (scripts/server-fops-selftest.mjs): без підпису — ЛИШЕ коли кабінет на localhost
+const UNSIGNED_FOR_TEST = process.env.FISCAL_UNSIGNED_FOR_TEST === '1' && /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(process.env.DPS_CABINET_API ?? '')
 // код КВЕД: «47.11», «47.1», «4711»; буває разом із назвою — «47.11 Роздрібна…» або «47.11 - Роздрібна…»
 const KVED_CODE = /^(\d{2})\.?(\d{1,2})(?:\.(\d))?\.?$/
 /** Латинські i/I посеред українського тексту (так у базі ДПС) → українські і/І. */
@@ -193,9 +195,14 @@ export async function payerCard({ user }, body) {
   if (network.ownerId !== user.id) throw new ApiError(403, 'Дані з кабінету ДПС бере лише власник', { code: 'FORBIDDEN' })
   const kep = await loadKepForSigning(user.id)
   if (!kep) throw new ApiError(409, 'Завантажте свій ключ КЕП у «Налаштування → Ключ КЕП»', { code: 'NO_KEP' })
+  return { card: await payerCardOfKey(kep) }
+}
+
+/** Облікова картка платника, чий ключ kep (власника чи підключеного ФОП, server/fops.js). */
+export async function payerCardOfKey(kep) {
   const tin = String(kep.info?.taxId ?? '').trim()
   if (!/^\d{8,10}$/.test(tin)) throw new ApiError(409, 'У ключі КЕП немає РНОКПП — потрібен ключ фізичної особи-підприємця', { code: 'NO_TIN' })
-  const signed = await signData(materialFromStored(kep.material), Buffer.from(tin, 'utf8'), { issuer: kep.info?.issuer })
+  const signed = UNSIGNED_FOR_TEST ? Buffer.from(tin, 'utf8') : await signData(materialFromStored(kep.material), Buffer.from(tin, 'utf8'), { issuer: kep.info?.issuer })
   const auth = Buffer.from(signed).toString('base64')
   const blocks = await cabinetGet('payer_card', auth)
   // види діяльності — окремим запитом (таблиця зі сторінками); формат параметрів описаний неточно — кілька спроб
@@ -216,7 +223,7 @@ export async function payerCard({ user }, body) {
   }
   const card = extract(flatten(blocks), kvedBlock)
   if (!card.kveds.length) console.warn('[tax] payer_card: КВЕД не знайдено', JSON.stringify(shapeOf([...(Array.isArray(blocks) ? blocks : [blocks]), ...(kvedBlock ? [kvedBlock] : [])], tries)))
-  return { card }
+  return card
 }
 
 /* ---------- подання звітності прямо в ДПС (DPS-FILING.md) ---------- */

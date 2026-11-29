@@ -20,6 +20,7 @@ const server = spawn(process.execPath, ['server.js'], {
     DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres`,
     KEP_SECRET: 'dev-only',
     DPS_FS_BASE: `http://localhost:${DPS_PORT}/fs`,
+    DPS_CABINET_API: `http://localhost:${DPS_PORT}/cabinet`,
     FISCAL_UNSIGNED_FOR_TEST: '1',
   },
   stdio: 'inherit',
@@ -83,6 +84,12 @@ await fetch(`http://localhost:${DPS_PORT}/__objects`, {
   body: JSON.stringify({
     objects: [{ TaxObjGuid: 'sis-1', Name: 'Магазин', Address: 'м. Київ, вул. Ринкова, 5', Tin: '2900011122', OrgName: 'ФОП Мельник А. І.', TransactionsRegistrars: [{ NumFiscal: 4000000002, NumLocal: 1, Name: 'Каса Ринок' }] }],
     operators: [{ RegNum: '2900011122', SubjectKeyId: 'k1', ChiefCashier: true }],
+    // дохід сестри (~92 % ліміту 2 групи) і групи з кабінету ДПС
+    zreps: [
+      { registrar: 4000000002, shiftId: 11, date: `${new Date().getFullYear()}-02-10`, realiz: 4200000, ret: 0 },
+      { registrar: 4000000002, shiftId: 12, date: new Date(Date.now() - 5 * 86400000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' }), realiz: 2450000, ret: 0 },
+    ],
+    cards: { 2900011122: { group: 2 }, 3012345678: { group: 3 } },
   }),
 })
 console.log('dev-fops-local: готово (owner/sister/seller @selftest.test)')
