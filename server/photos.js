@@ -67,7 +67,7 @@ export async function savePhoto(who, buf) {
   const id = createHash('sha256').update(buf).digest('hex')
   await pool.query(
     'INSERT INTO photos (id, mime, bytes, size, owner_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING',
-    [id, mime, buf, buf.length, who.user.employer?.id || who.user.id]
+    [id, mime, buf, buf.length, who.user.id]
   )
   return { id }
 }

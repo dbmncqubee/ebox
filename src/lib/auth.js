@@ -316,18 +316,6 @@ export async function login({ email, password }) {
   }
 }
 
-/**
- * Працівник за одноразовим посиланням від власника (lib/staff): задає свій пароль і одразу входить
- * (профіль додається на пристрій, як після входу).
- */
-export async function acceptStaffInvite(token, password) {
-  try {
-    return signIn(await apiFetch('/api/staff/accept', { body: { token, password, device: deviceForServer() } }))
-  } catch (err) {
-    throw toAuthError(err)
-  }
-}
-
 /** Переключиться на другой профиль из списка. */
 export function switchAccount(id) {
   const accounts = getAuthSnapshot().accounts

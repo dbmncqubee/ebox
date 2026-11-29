@@ -1,25 +1,29 @@
 /**
- * ФОП мережі (рішення власника 2026-11-29): власник мережі підключає до неї ФОП іншої людини зі своєї мережі
- * (напр. сестри — щоб не перевищувати ліміти) і сам ним керує: магазини, каси, права, ліміти. Від людини-ФОП —
- * ключ КЕП у її акаунті й одна згода «Дозволити»: після неї сервер підписує її ключем запити до ДПС (каси й касири)
- * і чеки «від імені ФОП» у її магазинах. Дані — network.fops (лише тут) і ГО/касири з fopId у network.prro (lib/fop-core).
+ * ФОП мережі (рішення власника 2026-11-29). Ключ КЕП належить ЛЮДИНІ (її акаунт), не мережі: одна людина — один ФОП.
+ * Власник або людина з правилом «ФОП мережі» надсилає працівнику мережі запит «підключити ваш ФОП»; лише після «Дозволити»
+ * (паролем людини) його ФОП з’являється в налаштуваннях магазинів. Підключення ФОП НЕ дає людині жодних прав — її правила
+ * в мережі лишаються, як були. Відключають власник, людина з правилом чи сама людина (паролем); звільнили чи вийшла з
+ * мережі — ФОП відключається (members.js detachMemberFop). Після згоди сервер підписує її ключем запити до ДПС (каси,
+ * касири, дохід і група) і чеки «від імені ФОП» у її магазинах. Дані — network.fops (лише тут) і ГО/касири з fopId у
+ * network.prro (lib/fop-core).
  *
  * POST /api/fops { action, networkId, … }:
- *   add { userId }            — власник: людина мережі з ключем КЕП стає ФОП мережі (чекає згоди);
- *   answer { fopId, allow }   — сама людина: дозволити (одразу бере каси з ДПС) чи відмовитись;
- *   sync { fopId }            — власник: оновити каси й касирів ФОП з ДПС його ключем;
- *   remove { fopId }          — власник чи сама людина: відключити ФОП; її магазини → «Каса без ПРРО»;
- *   tax { fopId, year, refresh } — власник: дохід ФОП з 1 січня за Z-звітами ДПС (усі ПРРО цього РНОКПП) і його група
- *                               з кабінету ДПС — ключем самого ФОП; поки ДПС читається частинами — done: false, питати ще;
- *                               підсумок (дохід, група) — у network.fopTax[fopId] (лише сервер; бачить лише власник);
- *   group { fopId, group }    — власник: група вручну ('1' | '2' | '3' | 'general'; null — як у кабінеті ДПС).
- * fopId 'owner' (OWNER_FOP) — ФОП самого власника, його ключем.
+ *   add { userId }            — керує ФОП: працівник мережі з ключем КЕП стає ФОП мережі (чекає згоди);
+ *   answer { fopId, allow, password } — сама людина: дозволити (одразу бере каси з ДПС) чи відмовитись;
+ *   sync { fopId }            — керує ФОП: оновити каси й касирів ФОП з ДПС його ключем;
+ *   remove { fopId, password? } — керує ФОП чи сама людина (паролем): відключити; її магазини → «Каса без ПРРО»;
+ *   tax { fopId, year, refresh } — керує ФОП: дохід з 1 січня за Z-звітами ДПС (усі ПРРО цього РНОКПП) і група з кабінету
+ *                               ДПС — ключем самого ФОП; поки ДПС читається частинами — done: false, питати ще; підсумок —
+ *                               network.fopTax[fopId] (лише сервер; бачать ті, хто керує ФОП);
+ *   group { fopId, group }    — керує ФОП: група вручну ('1' | '2' | '3' | 'general'; null — як у кабінеті ДПС).
+ * «Керує ФОП» — власник або правило мережі «ФОП мережі» (fops). fopId 'owner' (OWNER_FOP) — ФОП власника, його ключем.
  */
 import { randomUUID } from 'node:crypto'
 
 import { mapOperators, mapTaxObjects } from '../src/lib/dps-core.js'
 import { fopIdOf, mergeFopSync, OWNER_FOP, stripFop } from '../src/lib/fop-core.js'
-import { ApiError } from './auth.js'
+import { normalizeRules } from '../src/lib/rules.js'
+import { ApiError, confirmPassword } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { materialFromStored } from './fiscal/signer.js'
 import { loadKepForSigning } from './kep.js'
@@ -67,8 +71,11 @@ function findFop(network, fopId) {
   return fop
 }
 
+/** Керує ФОП мережі: власник або працівник із правилом «ФОП мережі». */
+const canManage = (network, user) =>
+  network.ownerId === user.id || ((network.memberIds ?? []).includes(user.id) && Boolean(normalizeRules(network.memberPermissions?.[user.id], network).network.fops))
 const ownerOnly = (network, user) => {
-  if (network.ownerId !== user.id) throw new ApiError(403, 'ФОП мережі налаштовує лише власник', { code: 'FORBIDDEN' })
+  if (!canManage(network, user)) throw new ApiError(403, 'ФОП мережі налаштовують власник і ті, кому він дав правило «ФОП мережі»', { code: 'FORBIDDEN' })
 }
 
 /** Каси й касири ФОП з ДПС, запити підписані його ключем на сервері → { units, cashiers }. */
@@ -109,7 +116,7 @@ async function openShiftsOf(network, fopId) {
 async function add(user, network, body) {
   ownerOnly(network, user)
   const userId = String(body?.userId ?? '')
-  if (userId === network.ownerId) throw new ApiError(400, 'Ваш ФОП уже в мережі — його каси на сторінці «Каси й термінали»', { code: 'OWNER' })
+  if (userId === network.ownerId) throw new ApiError(400, 'ФОП власника вже в мережі — його каси на сторінці «Каси й термінали»', { code: 'OWNER' })
   if (!(network.memberIds ?? []).includes(userId)) throw new ApiError(400, 'Спершу додайте людину в «Працівники»', { code: 'NOT_MEMBER' })
   if (fopsIn(network).some((f) => f.userId === userId)) throw new ApiError(409, 'Цей ФОП уже в мережі', { code: 'EXISTS' })
   const info = await keyInfo(userId)
@@ -131,6 +138,8 @@ async function add(user, network, body) {
 async function answer(user, network, body) {
   const fop = findFop(network, String(body?.fopId ?? ''))
   if (fop.userId !== user.id) throw new ApiError(403, 'Відповісти може лише сама людина-ФОП', { code: 'FORBIDDEN' })
+  // дозвіл підписувати своїм ключем — лише паролем (на спільному комп’ютері профіль могли відкрити ПІН-кодом)
+  if (body?.allow) await confirmPassword(user, body?.password)
   if (!body?.allow) {
     await update(network.id, user.id, (n) => ({ ...n, fops: fopsIn(n).filter((f) => f.id !== fop.id) }))
     return { fop: null }
@@ -162,7 +171,9 @@ async function sync(user, network, body) {
 
 async function remove(user, network, body) {
   const fop = findFop(network, String(body?.fopId ?? ''))
-  if (network.ownerId !== user.id && fop.userId !== user.id) throw new ApiError(403, 'ФОП мережі налаштовує лише власник', { code: 'FORBIDDEN' })
+  const self = fop.userId === user.id
+  if (!self) ownerOnly(network, user)
+  if (self && fop.consentAt) await confirmPassword(user, body?.password)
   const open = await openShiftsOf(network, fop.id)
   if (open.length) throw new ApiError(409, `Спершу закрийте зміну (Z-звіт): ${open.join(', ')}`, { code: 'OPEN_SHIFT' })
   await update(network.id, user.id, (n) => {
@@ -232,6 +243,37 @@ async function setGroup(user, network, body) {
   const group = body?.group == null ? null : String(body.group)
   if (group != null && !GROUPS.includes(group)) throw new ApiError(400, 'Невідома група', { code: 'BAD_GROUP' })
   return { tax: await saveTax(network.id, fopId, { manualGroup: group }, user.id) }
+}
+
+/**
+ * Людину прибирають із мережі (звільнили чи вийшла сама, server/members.js) — її ФОП відключається: мережа без нього
+ * (ГО, касири, підсумок доходу). Відкрита зміна на його касах — відмова: спершу Z-звіт.
+ */
+export async function detachMemberFop(network, userId) {
+  const fop = fopsIn(network).find((f) => f.userId === userId)
+  if (!fop) return network
+  const open = await openShiftsOf(network, fop.id)
+  if (open.length) throw new ApiError(409, `${fop.name}: спершу закрийте зміну (Z-звіт) — ${open.join(', ')}`, { code: 'OPEN_SHIFT' })
+  const { [fop.id]: _gone, ...fopTax } = network.fopTax ?? {}
+  return { ...network, prro: stripFop(network.prro, fop.id), fops: fopsIn(network).filter((f) => f.id !== fop.id), fopTax }
+}
+
+/** Людина завантажила ключ з ІНШИМ РНОКПП — її ФОП у мережах (з попереднім РНОКПП) відключається. */
+export async function fopKeyChanged(userId, taxId) {
+  const { rows } = await pool.query("SELECT id FROM records WHERE collection = 'networks' AND NOT deleted AND data->'fops' @> $1::jsonb", [JSON.stringify([{ userId }])])
+  for (const { id } of rows) {
+    await update(id, userId, (network) => {
+      const gone = fopsIn(network).filter((f) => f.userId === userId && String(f.taxId) !== String(taxId))
+      if (!gone.length) return null
+      let prro = network.prro
+      const fopTax = { ...(network.fopTax ?? {}) }
+      for (const fop of gone) {
+        prro = stripFop(prro, fop.id)
+        delete fopTax[fop.id]
+      }
+      return { ...network, prro, fopTax, fops: fopsIn(network).filter((f) => !gone.includes(f)) }
+    })
+  }
 }
 
 /** Люди мережі для «Додати ФОП»: чи є ключ КЕП, ім’я й РНОКПП з нього (лише власнику). */

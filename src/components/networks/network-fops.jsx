@@ -2,16 +2,15 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertCircle, BadgeCheck, Clock, KeyRound, Loader2, Plus, RefreshCw, Store, Unplug, UserRound } from 'lucide-react'
 
-import { ConfirmDialog } from '@/components/networks/cash-registers'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { ListBox, ListRow } from '@/components/list-box'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useNetworks } from '@/hooks/use-networks'
 import { fopIdOf, fopLabel, fopsOf } from '@/lib/fop-core'
 import { formatUah } from '@/lib/currencies'
-import { addFop, answerFop, fopCandidates, fopLimit, GROUP_LABELS, LIMIT_WARN, loadFopTax, pendingFopRequests, removeFop, setFopGroup, syncFop } from '@/lib/fops'
+import { addFop, fopCandidates, fopLimit, GROUP_LABELS, LIMIT_WARN, loadFopTax, removeFop, setFopGroup, storesOfFop, syncFop } from '@/lib/fops'
 import { getNetworkPeople } from '@/lib/networks'
 import { plural } from '@/lib/plural'
 import { prroOf } from '@/lib/prro'
@@ -22,12 +21,6 @@ import { cn } from '@/lib/utils'
 const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'short', timeStyle: 'short' })
 const CASH_FORMS = ['каса', 'каси', 'кас']
 
-/** Магазини, ГО яких належить цьому ФОП. */
-function storesOfFop(network, fopId) {
-  const units = (prroOf(network)?.units ?? []).filter((u) => fopIdOf(u) === fopId && u.storeId)
-  return network.stores.filter((s) => units.some((u) => u.storeId === s.id))
-}
-
 function registersOfFop(network, fopId) {
   return (prroOf(network)?.units ?? []).filter((u) => fopIdOf(u) === fopId).flatMap((u) => u.registrars.filter((r) => !r.closed)).length
 }
@@ -36,7 +29,7 @@ function registersOfFop(network, fopId) {
 function fopState(network, fop) {
   if (fop.own) {
     if (!fop.syncedAt) return { text: 'Каси ще не отримано з податкової', tone: 'muted' }
-    return { text: `Ваш ключ КЕП · оновлено ${dateFormat.format(new Date(fop.syncedAt))}`, tone: 'ok' }
+    return { text: `Ключ КЕП власника · оновлено ${dateFormat.format(new Date(fop.syncedAt))}`, tone: 'ok' }
   }
   if (!fop.consentAt) return { text: 'Чекає на згоду в акаунті цієї людини', tone: 'wait' }
   if (!fop.syncedAt) return { text: 'Кас немає: ключ КЕП видалено чи ДПС не відповіла — «Оновити з ДПС»', tone: 'warn' }
@@ -46,9 +39,10 @@ function fopState(network, fop) {
 const TONE = { ok: 'text-emerald-600 dark:text-emerald-400', wait: 'text-muted-foreground', warn: 'text-amber-600 dark:text-amber-400', muted: 'text-muted-foreground' }
 
 /**
- * «ФОП мережі» (лише власник; рішення власника 2026-11-29): хто продає в магазинах мережі. Власник — головний: підключає ФОП
- * людини зі своєї мережі (напр. сестри, щоб не перевищувати ліміти), сам вибирає її магазини й каси («Каси й термінали») і права
- * («Працівники»). Від людини — ключ КЕП у її акаунті й одна згода. Товари, залишки й покупці — спільні.
+ * «ФОП мережі» (власник і правило «ФОП мережі»; рішення власника 2026-11-29): хто продає в магазинах мережі. Власник — головний:
+ * надсилає працівнику мережі запит підключити його ФОП (напр. сестри, щоб не перевищувати ліміти), сам вибирає її магазини й каси
+ * («Каси й термінали») і права («Працівники» — підключення ФОП прав не дає). Від людини — ключ КЕП у її акаунті й одна згода
+ * паролем. Звільнили чи вийшла — ФОП відключається. Товари, залишки й покупці — спільні.
  */
 export function NetworkFopsTab({ network }) {
   const [adding, setAdding] = useState(false)
@@ -107,7 +101,7 @@ function FopRow({ network, fop }) {
     <ListRow
       icon={fop.own ? BadgeCheck : fop.consentAt ? UserRound : Clock}
       iconTone={fop.own ? 'primary' : 'default'}
-      title={`${fopLabel(fop)}${fop.own ? ' · ваш' : ''}`}
+      title={`${fopLabel(fop)}${fop.own ? (network.access?.isOwner ? ' · ваш' : ' · власника') : ''}`}
       description={
         <span className="flex flex-col gap-1">
           {fop.taxId && <span>РНОКПП {fop.taxId}</span>}
@@ -355,8 +349,8 @@ function AddFopDialog({ network, open, onOpenChange }) {
         <DialogHeader>
           <DialogTitle>Додати ФОП</DialogTitle>
           <DialogDescription>
-            ФОП людини з вашої мережі, напр. щоб не перевищувати ліміт. Вона один раз натисне «Дозволити» у своєму акаунті, далі все налаштовуєте ви: магазини,
-            каси й права.
+            ФОП працівника вашої мережі, напр. щоб не перевищувати ліміт. Ключ КЕП лишається в його акаунті: він один раз дозволить своїм паролем, далі магазини,
+            каси й ліміти налаштовуєте ви. Прав у мережі підключення не дає.
           </DialogDescription>
         </DialogHeader>
         {people === null ? (
@@ -366,7 +360,7 @@ function AddFopDialog({ network, open, onOpenChange }) {
           </p>
         ) : people.length === 0 ? (
           <div className="flex flex-col items-start gap-3">
-            <p className="text-sm text-muted-foreground">У мережі немає людей, яких можна підключити. Спершу додайте людину в «Працівники», а вона завантажить свій ключ КЕП.</p>
+            <p className="text-sm text-muted-foreground">У мережі немає людей, яких можна підключити. Спершу запросіть людину в «Працівники», а вона завантажить свій ключ КЕП у своєму акаунті.</p>
             <Button asChild variant="secondary">
               <Link to={peoplePath(network.id)} onClick={() => onOpenChange(false)}>
                 Працівники
@@ -427,59 +421,3 @@ function AddFopDialog({ network, open, onOpenChange }) {
   )
 }
 
-/**
- * Запит «підключити ваш ФОП» у людини, яку додав власник (будь-яка сторінка після входу): «Дозволити» — один раз, далі
- * власник керує її ФОП у мережі сам. «Пізніше» — запит лишається (ключ КЕП-вкладка показує його теж).
- */
-export function FopRequestPrompt() {
-  const networks = useNetworks()
-  const pending = pendingFopRequests(networks)
-  const [later, setLater] = useState(() => new Set())
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const current = pending.find((p) => !later.has(p.fop.id))
-  if (!current) return null
-  const { network, fop } = current
-  const { owner } = getNetworkPeople(network)
-
-  const answer = async (allow) => {
-    setBusy(true)
-    setError('')
-    try {
-      const result = await answerFop(network.id, fop.id, allow)
-      if (result?.warning) setError(`Згоду збережено. ${result.warning}`)
-    } catch (err) {
-      setError(err?.message || 'Не вдалося. Спробуйте ще раз.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Dialog open onOpenChange={(v) => !v && !busy && setLater((s) => new Set(s).add(fop.id))}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Підключити ваш ФОП до мережі «{network.name}»?</DialogTitle>
-          <DialogDescription>
-            {owner ? formatShortName(owner) : 'Власник мережі'} хоче, щоб ваш {fopLabel(fop)} продавав у магазинах мережі. Власник сам налаштовуватиме ваші магазини, каси й
-            права, а EBox підписуватиме вашим ключем КЕП запити до податкової (каси, касири, ваш дохід і група — щоб власник бачив ліміт) і чеки у ваших магазинах. Відключити можна будь-коли.
-          </DialogDescription>
-        </DialogHeader>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <DialogFooter>
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => answer(false)}>
-            Відмовитись
-          </Button>
-          <Button type="button" disabled={busy} onClick={() => answer(true)}>
-            {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-            Дозволити
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}

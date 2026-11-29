@@ -2,7 +2,9 @@
 //   node scripts/server-fops-selftest.mjs
 // Власник підключає ФОП сестри (працівниця з ключем КЕП) → вона дає згоду → сервер бере її каси з ДПС її ключем →
 // її ГО прив’язано до «Ринку» → там продають від її імені (підпис її ключем), а власник без реєстрації касиром її ФОП —
-// на «Касі без ПРРО»; запис prro зі старого знімка не стирає її кас; відключення з відкритою зміною — відмова; після Z — так.
+// на «Касі без ПРРО»; запис prro зі старого знімка не стирає її кас; відключення з відкритою зміною — відмова; після Z — так;
+// згода й відключення самою людиною — лише паролем; правило «ФОП мережі» в працівника; звільнили — ФОП відключився;
+// ключ з іншим РНОКПП — ФОП відключився.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 
@@ -117,7 +119,8 @@ try {
       operators: [{ RegNum: '2900011122', SubjectKeyId: 'k1', ChiefCashier: true }],
     }),
   })
-  const agreed = await api(sister.token, 'POST', '/api/fops', { action: 'answer', networkId, fopId: fop.id, allow: true })
+  await assert.rejects(api(sister.token, 'POST', '/api/fops', { action: 'answer', networkId, fopId: fop.id, allow: true, password: 'wrong-pass' }), (e) => e.code === 'WRONG_PASSWORD')
+  const agreed = await api(sister.token, 'POST', '/api/fops', { action: 'answer', networkId, fopId: fop.id, allow: true, password: 'Test-12345' })
   assert.ok(agreed.fop.consentAt && agreed.fop.syncedAt, agreed.warning)
   let net = await pull(owner.token, networkId)
   const sisUnit = net.prro.units.find((u) => u.id === 'go-sis-1')
@@ -125,7 +128,7 @@ try {
   assert.equal(sisUnit.storeId, 's2', 'ГО сестри сама стала на «Ринок» за адресою')
   assert.ok(net.prro.units.some((u) => u.id === 'go-own' && u.storeId === 's1'), 'каси власника на місці')
   assert.ok(net.prro.cashiers.some((c) => c.id === `${fop.id}:cashier-2900011122`))
-  ok('сестра дала згоду → сервер узяв її каси з ДПС її ключем; ГО стала на «Ринок» за адресою, каси власника не змінились')
+  ok('сестра дала згоду паролем (без пароля — ні) → сервер узяв її каси з ДПС її ключем; ГО стала на «Ринок» за адресою, каси власника не змінились')
 
   // продаж у «Ринку»: продавець від імені ФОП сестри
   const st = await api(seller.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s2`)
@@ -219,7 +222,44 @@ try {
 
   // знову підключити, і сестра видаляє ключ — її каси зникають, запис ФОП лишається
   const again = await api(owner.token, 'POST', '/api/fops', { action: 'add', networkId, userId: sister.user.id })
-  await api(sister.token, 'POST', '/api/fops', { action: 'answer', networkId, fopId: again.fop.id, allow: true })
+  await api(sister.token, 'POST', '/api/fops', { action: 'answer', networkId, fopId: again.fop.id, allow: true, password: 'Test-12345' })
+  // правило «ФОП мережі» в продавця: бачить і керує ФОП (оновити з ДПС), без правила — ні
+  await assert.rejects(api(seller.token, 'POST', '/api/fops', { action: 'sync', networkId, fopId: again.fop.id }), (e) => e.status === 403)
+  net = await pull(owner.token, networkId)
+  const withRule = { ...net, memberPermissions: { ...net.memberPermissions, [seller.user.id]: { ...net.memberPermissions[seller.user.id], network: { fops: true } } } }
+  await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-rule', type: 'put', collection: 'networks', id: networkId, data: withRule }] })
+  const bySeller = await api(seller.token, 'POST', '/api/fops', { action: 'sync', networkId, fopId: again.fop.id })
+  assert.ok(bySeller.fop?.syncedAt)
+  assert.ok((await pull(seller.token, networkId)).fops?.length === 1)
+  // сама людина відключає — лише паролем
+  await assert.rejects(api(sister.token, 'POST', '/api/fops', { action: 'remove', networkId, fopId: again.fop.id }), (e) => e.code === 'WRONG_PASSWORD')
+  ok('правило «ФОП мережі» дає керувати ФОП; сама людина відключає лише паролем')
+
+  // звільнили людину з відкритою зміною на її касі — відмова; після Z — звільнено, ФОП відключився, акаунт і ключ лишились
+  const reopened = await api(sister.token, 'POST', '/api/cash/open', base)
+  assert.ok(reopened.shift)
+  await assert.rejects(api(owner.token, 'POST', '/api/members/status', { networkId, userId: sister.user.id, status: 'fired' }), (e) => e.code === 'OPEN_SHIFT')
+  await api(sister.token, 'POST', '/api/cash/close', base)
+  await api(owner.token, 'POST', '/api/members/status', { networkId, userId: sister.user.id, status: 'fired' })
+  net = await pull(owner.token, networkId)
+  assert.ok(!net.memberIds.includes(sister.user.id) && !net.fops.length && !net.prro.units.some((u) => u.fopId))
+  assert.ok((await api(sister.token, 'GET', '/api/kep/info')).info, 'ключ людини лишився')
+  ok('звільнення: з відкритою зміною — відмова; після Z — ФОП відключився, акаунт і ключ людини лишились')
+
+  // знову в мережі за посиланням → ФОП → ключ з ІНШИМ РНОКПП — ФОП відключився
+  const invite = await api(owner.token, 'POST', '/api/members/invite', { networkId, storeIds: ['s2'], preset: 'seller' })
+  await api(sister.token, 'POST', '/api/members/join', { token: invite.token })
+  const third = await api(owner.token, 'POST', '/api/fops', { action: 'add', networkId, userId: sister.user.id })
+  await api(sister.token, 'POST', '/api/fops', { action: 'answer', networkId, fopId: third.fop.id, allow: true, password: 'Test-12345' })
+  await api(sister.token, 'POST', '/api/kep', key('ІНША ЛЮДИНА', '1111111111'))
+  net = await pull(owner.token, networkId)
+  assert.ok(!net.fops.length && !net.prro.units.some((u) => u.fopId))
+  ok('ключ з іншим РНОКПП — ФОП відключився (новий ключ — нова людина)')
+
+  // ще раз: видалити ключ — каси зникають, запис ФОП лишається
+  await api(sister.token, 'POST', '/api/kep', key('ШЕВЧУК ІРИНА ОЛЕГІВНА', '2900011122'))
+  const fourth = await api(owner.token, 'POST', '/api/fops', { action: 'add', networkId, userId: sister.user.id })
+  await api(sister.token, 'POST', '/api/fops', { action: 'answer', networkId, fopId: fourth.fop.id, allow: true, password: 'Test-12345' })
   await api(sister.token, 'POST', '/api/kep/delete', {})
   net = await pull(owner.token, networkId)
   assert.ok(!net.prro.units.some((u) => u.fopId))

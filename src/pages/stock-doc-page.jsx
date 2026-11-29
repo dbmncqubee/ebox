@@ -28,7 +28,7 @@ import {
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
-import { ConfirmDialog } from '@/components/networks/cash-registers'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { NotFound } from '@/components/not-found'
 import { PrintLabelDialog } from '@/components/products/print-label-dialog'
 import { SupplierField } from '@/components/store/supplier-field'

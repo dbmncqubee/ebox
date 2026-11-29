@@ -153,7 +153,7 @@ export async function pull({ user }, url) {
  * Усі дії — однією транзакцією по черзі; повтор (той самий opId) пропускається.
  * Записи пишуться по одному (pg_advisory_xact_lock) — тоді номери змін ідуть строго по порядку.
  */
-export async function push({ user }, body) {
+export async function push({ user, restricted = {} }, body) {
   const ops = Array.isArray(body?.ops) ? body.ops.slice(0, 2000) : []
   const touched = new Set()
   const client = await pool.connect()
@@ -181,6 +181,13 @@ export async function push({ user }, body) {
       }
       if (seen.has(opId)) {
         applied.push(opId)
+        continue
+      }
+      // чужа мережа «лише перегляд» (неробочий час, призупинено — server/members.js): дія чекає в черзі пристрою
+      const opNet = op.type === 'stock' ? op.networkId : networkIdOf(String(op.collection), String(op.id), op.data)
+      const limited = opNet && restricted[opNet]
+      if (limited) {
+        rejected.push({ opId, message: limited.message, code: limited.code })
         continue
       }
       await client.query('SAVEPOINT op')
@@ -456,8 +463,6 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
     const isNew = !existing || existing.deleted
     if (isNew) {
       if (data.ownerId !== user.id) throw forbidden('Нову мережу створює її власник')
-      // працівник власника не може мати своїх мереж і магазинів (server/staff.js)
-      if (user.kind === 'staff') throw forbidden('Працівник не може створювати свої мережі й магазини')
       data = withoutPartial(data)
     } else {
       const owner = existing.data?.ownerId

@@ -55,7 +55,7 @@ import {
   TRANSFER_STATUS,
   transferSide,
 } from '@/lib/stock-docs'
-import { ConfirmDialog } from '@/components/networks/cash-registers'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { cn } from '@/lib/utils'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { Hint } from '@/components/ui/tooltip'

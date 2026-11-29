@@ -134,6 +134,7 @@ export const NETWORK_RULES = [
   // довірений (grantedRules): дає лише те, що має сам; призначає довірених лише власник
   { key: 'members', label: 'Бачити працівників і давати їм правила, які має сам' },
   { key: 'cash', label: 'Каси й касири ДПС' },
+  { key: 'fops', label: 'ФОП мережі: підключати й відключати ФОП працівників, їхні доходи й ліміти' },
   { key: 'currencies', label: 'Валюти' },
   { key: 'bonuses', label: 'Бонусна програма' },
   { key: 'print', label: 'Шаблони етикеток і чеків' },
@@ -162,6 +163,7 @@ export const NETWORK_SECTIONS = [
   { key: 'finance', group: 'Гроші', label: 'Фінанси', rules: ['finance'], start: ['finance'] },
   { key: 'points', group: 'Керування', label: 'Нові точки', rules: ['createStores', 'createWarehouses'], start: ['createStores', 'createWarehouses'] },
   { key: 'people', group: 'Керування', label: 'Працівники', rules: ['members'], start: ['members'] },
+  { key: 'fops', group: 'Керування', label: 'ФОП мережі', rules: ['fops'], start: ['fops'] },
   { key: 'journal', group: 'Керування', label: 'Журнал', rules: ['journal'], start: ['journal'] },
   { key: 'settings', group: 'Керування', label: 'Налаштування мережі', rules: ['cash', 'currencies', 'bonuses', 'print', 'productGroups'], start: ['currencies', 'bonuses', 'print', 'productGroups'] },
 ]
@@ -174,7 +176,7 @@ export const RULE_SHORT = {
   stockView: 'перегляд', receipt: 'прихід', writeoff: 'списання', inventory: 'інвентаризація', stockPost: 'проводити', transferSend: 'відправляти', transferReceive: 'приймати', transferRequest: 'просити товар',
   editLocation: 'назва й адреса', deleteLocation: 'видаляти',
   networkStock: 'таблиця «Уся мережа» в «Товарах»', suppliers: 'картки, борги й оплати', finance: 'витрати й прибуток', createStores: 'магазини', createWarehouses: 'склади',
-  members: 'давати свої правила іншим', journal: 'хто що зробив', cash: 'каси', currencies: 'валюти', bonuses: 'бонуси', print: 'друк', productGroups: 'групи й знижки', api: 'ключі й налаштування',
+  members: 'давати свої правила іншим', fops: 'підключати ФОП, доходи й ліміти', journal: 'хто що зробив', cash: 'каси', currencies: 'валюти', bonuses: 'бонуси', print: 'друк', productGroups: 'групи й знижки', api: 'ключі й налаштування',
 }
 const RULE_BY_KEY = new Map([...LOCATION_RULE_GROUPS.flatMap((g) => g.rules), ...NETWORK_RULES].map((r) => [r.key, r]))
 /** Правила розділу: [{ key, label, … }]. */

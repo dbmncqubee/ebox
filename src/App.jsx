@@ -9,7 +9,7 @@ import { GuestOnly, RequireAuth } from '@/components/auth/route-guards'
 import { LoginPage } from '@/pages/login-page'
 import { NetworksPage } from '@/pages/networks-page'
 import { OutOfHours } from '@/components/out-of-hours'
-import { FopRequestPrompt } from '@/components/networks/network-fops'
+import { FopRequestPrompt } from '@/components/networks/my-fop'
 
 /*
  * Сторінки, крім «Головної» і «Вхід», вантажаться окремими файлами (швидший запуск: менший основний файл).

@@ -4,7 +4,7 @@ import { useNetworks } from '@/hooks/use-networks'
 import { useStockDocs } from '@/hooks/use-stock-docs'
 import { downloadedText, formatMb, getUpdateState, subscribeUpdate } from '@/lib/desktop-update'
 import { buildNotifications } from '@/lib/notifications'
-import { useAccessRequests } from '@/lib/staff'
+import { useAccessRequests } from '@/lib/members'
 import { useWorkplaceNotices } from '@/lib/workplace'
 
 /**
@@ -23,12 +23,12 @@ function updateNotification(update) {
 function requestNotification(r) {
   const paused = r.kind === 'paused'
   return {
-    id: `staff-request-${r.staffId}`,
+    id: `staff-request-${r.userId}-${r.networkId}`,
     kind: 'staff-request',
-    staffId: r.staffId,
+    staffId: r.userId,
     staffName: r.name,
     requestKind: r.kind,
-    networkId: null,
+    networkId: r.networkId,
     locationKind: null,
     locationId: null,
     place: 'Працівники',

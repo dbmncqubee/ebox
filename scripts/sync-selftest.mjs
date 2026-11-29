@@ -100,9 +100,12 @@ try {
   // учасник сам себе в мережу не додасть
   r = await api('/api/sync/push', { token: b, body: { ops: [op({ type: 'put', collection: 'networks', id: net, data: { id: net, ownerId: aId, memberIds: [bId], name: 'Тест', stores: [{ id: store, name: 'Магазин' }], warehouses: [] } })] } })
   check('сторонній не додасть себе в мережу', r.json.applied.length === 0)
-  // власник додає учасника: без правил він не отримує нічого, крім самої мережі (server/access.js), з правилами — своє
+  // власник додає учасника (лише посиланням, server/members.js): без правил він не отримує нічого, крім самої мережі
+  // (server/access.js), з правилами — своє
   const RULES = { productsView: true, sell: true, receipt: true }
   const member = (locations) => ({ id: net, ownerId: aId, memberIds: [bId], memberPermissions: { [bId]: { v: 2, network: {}, locations } }, name: 'Тест', stores: [{ id: store, name: 'Магазин' }], warehouses: [] })
+  const invite = await api('/api/members/invite', { token: a, body: { networkId: net, storeIds: [], preset: null } })
+  await api('/api/members/join', { token: b, body: { token: invite.json.token } })
   await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'networks', id: net, data: member({}) })] } })
   r = await api('/api/sync', { token: b })
   check('учасник без правил: лише мережа', r.json.records.length === 1 && r.json.records[0].id === net && r.json.stock.length === 0)

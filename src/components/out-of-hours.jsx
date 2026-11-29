@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
+import { matchPath, useLocation } from 'react-router-dom'
 import { Clock, Loader2, PauseCircle, Send } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/use-auth'
 import { useLock } from '@/lib/lock'
-import { getMyAccessRequest, isStaff, sendAccessRequest, useOutOfHours } from '@/lib/staff'
+import { getMyAccessRequest, sendAccessRequest, useOutOfHours } from '@/lib/members'
 
 /** Скільки показувати «Власник відхилив запит» (далі — знову «Надіслати запит»). */
 const DECLINED_SHOWN_MS = 2 * 60 * 60 * 1000
 
 /**
- * Працівник поза робочим часом чи роботу призупинено власником (сервер: OUT_OF_HOURS / STAFF_PAUSED):
- * програма відкрита, але ЛИШЕ ПЕРЕГЛЯД — усі правила, що змінюють дані, вимкнені (lib/networks: readOnly),
- * сервер теж приймає лише читання. Пристрій НЕ блокується (рішення власника 2026-11-17).
+ * Людина в цій (чужій) мережі поза робочим часом чи роботу тут призупинено власником (server/members.js): мережа відкрита,
+ * але ЛИШЕ ПЕРЕГЛЯД — правила, що змінюють дані, вимкнені (lib/networks isReadOnly), сервер теж приймає лише читання.
+ * Свій бізнес і інші мережі — як звичайно. Пристрій НЕ блокується (рішення власника 2026-11-17).
  * Унизу по центру — плашка «Неробочий час — лише перегляд · Робота — з 09:00» / «Роботу призупинено — лише перегляд»
  * і «Надіслати запит» (рішення власника 2026-11-18): власник бачить сповіщення «… просить дозволу працювати» з
  * «Дозволити» / «Відхилити». Після надсилання — «Запит надіслано — чекаємо відповіді» (крутилка); програма
@@ -20,23 +21,25 @@ const DECLINED_SHOWN_MS = 2 * 60 * 60 * 1000
  * і «Надіслати ще раз».
  */
 export function OutOfHours() {
-  const message = useOutOfHours()
+  const { pathname } = useLocation()
+  const networkId = matchPath('/networks/:networkId/*', pathname)?.params.networkId ?? null
+  const message = useOutOfHours(undefined, networkId)
   const { currentUser } = useAuth()
   const { locked } = useLock()
   const [request, setRequest] = useState(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
-  const active = Boolean(message) && !locked && isStaff(currentUser)
+  const active = Boolean(message) && !locked
 
   // стан запиту з сервера; заодно сервер у відповіді каже, чи ще «лише перегляд» (дозволили — плашка зникне сама)
   const refresh = useCallback(async () => {
     try {
-      const { request: fresh } = await getMyAccessRequest()
+      const { request: fresh } = await getMyAccessRequest(networkId)
       setRequest(fresh)
     } catch {
       // немає зв’язку — спробуємо ще
     }
-  }, [])
+  }, [networkId])
   useEffect(() => {
     if (!active) return undefined
     refresh()
@@ -60,7 +63,7 @@ export function OutOfHours() {
     setSending(true)
     setError('')
     try {
-      const { request: fresh } = await sendAccessRequest()
+      const { request: fresh } = await sendAccessRequest(networkId)
       setRequest(fresh)
     } catch (err) {
       // уже можна працювати (власник дозволив раніше) — плашка зникне з наступною відповіддю сервера

@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { matchPath, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, MapPinOff, Package, Plus, Search, Settings, Store, Warehouse, Wifi } from 'lucide-react'
+import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, MapPinOff, Package, Plus, Search, Settings, Store, Warehouse, Wifi } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { ScanButton } from '@/components/scan-button'
@@ -8,6 +8,7 @@ import { SyncButton } from '@/components/app/sync-button'
 import { LOCK_TEXT, RequestAccessDialog, useStartWork, WorkplaceList, workplaceStatus } from '@/components/app/workplace'
 import { CountBadge } from '@/components/count-badge'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { CreateNetworkDialog } from '@/components/networks/network-select'
 import { NotFound } from '@/components/not-found'
 import { openNotifications } from '@/components/notifications-dialog'
@@ -23,6 +24,7 @@ import { useNetwork, useNetworks } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { lockDevice, useLock } from '@/lib/lock'
+import { leaveNetwork } from '@/lib/members'
 import { canSeePoints } from '@/lib/menu'
 import { can, placeName, soloOf } from '@/lib/networks'
 import { countInNetwork } from '@/lib/notifications'
@@ -30,7 +32,6 @@ import { plural } from '@/lib/plural'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
 import { archivePath, locationProductsPath, networkPath, networkProductsPath, networksPath, pointSettingsPath, salePath, settingsPath } from '@/lib/routes'
 import { homeOf, panelGroupsOf } from '@/lib/settings-menu'
-import { isStaff } from '@/lib/staff'
 import { usesWorkplace, useWorkplace, workplaceLabel, workplaceOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
 
@@ -78,9 +79,8 @@ function useBusiness() {
   const home = pathname === networksPath() && networks.length > 1
   const network = home ? null : (networks.find((n) => n.id === (known ?? last)) ?? networks[0] ?? null)
   const workplace = useWorkplace(network)
-  const staff = isStaff(currentUser)
   // уся панель — щоденна робота й керування групами; «Усі мережі» — «Архів» унизу
-  const tail = !network ? [networks.some((n) => n.access?.isOwner) && !staff && { key: 'archive', to: archivePath(), label: 'Архів', icon: Archive }].filter(Boolean) : []
+  const tail = !network ? [networks.some((n) => n.access?.isOwner) && { key: 'archive', to: archivePath(), label: 'Архів', icon: Archive }].filter(Boolean) : []
   const groups = [...panelGroupsOf(network, workplace.storeId), ...(tail.length ? [{ key: 'settings', items: tail }] : [])]
   return { networks, pathname, network, workplace, groups }
 }
@@ -245,10 +245,10 @@ const EMPTY_PLACE = { stores: [], requests: [], store: null, storeId: null, lock
 function PlaceTile({ networks, network, onNavigate }) {
   const navigate = useNavigate()
   const notes = useNotifications()
-  const staff = isStaff(useAuth().currentUser)
   const here = useWorkplace(network)
   const { create, dialog } = useCreateNetwork(onNavigate)
   const [asking, setAsking] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const go = (to) => {
     onNavigate?.()
     navigate(to)
@@ -269,8 +269,6 @@ function PlaceTile({ networks, network, onNavigate }) {
         : 'Мережа'
   const canAsk = sells && !place.owner && place.locked !== 'bound'
   const stores = sells && (place.stores.length > 1 || place.locked) ? (place.locked === 'bound' ? [] : place.stores) : []
-  const business = !staff || networks.length > 1
-  const menu = business || canAsk || (stores.length > 1 && !place.locked)
   const lockText = place.locked ? LOCK_TEXT[place.locked](place) : ''
   const content = (
     <>
@@ -282,83 +280,85 @@ function PlaceTile({ networks, network, onNavigate }) {
           <span className="truncate">{sub}</span>
         </span>
       </span>
-      {!menu && place.locked ? <Lock aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /> : menu && <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
+      <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
     </>
   )
   const box = 'flex min-h-14 w-full items-center gap-3 rounded-md px-3 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
   return (
     <div className="flex shrink-0 flex-col gap-2">
-      {menu ? (
-        <DropdownMenu onOpenChange={() => setError('')}>
-          <DropdownMenuTrigger asChild>
-            <button type="button" aria-label={`${label}, ${sub}. Мережа і робоче місце`} className={cn(box, 'transition-colors hover:bg-gs-100 aria-expanded:bg-gs-100')}>
-              {content}
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="bottom" align="start" className="max-h-[70vh] w-(--radix-dropdown-menu-trigger-width) overflow-y-auto">
-            {(stores.length > 0 || canAsk || place.locked) && (
-              <>
-                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{lockText || 'Моє робоче місце'}</DropdownMenuLabel>
-                {stores.map((s) => (
-                  <DropdownMenuItem key={s.id} disabled={Boolean(place.locked) && s.id !== place.storeId} onSelect={() => (s.id === place.storeId ? go(salePath(network.id, s.id)) : start(s.id))}>
-                    <Store aria-hidden="true" />
-                    <span className="min-w-0 flex-1 truncate">{s.name}</span>
-                    {place.inside(s.id) === true && <Wifi aria-label="Ви в мережі цього магазину" />}
-                    {s.id === place.storeId ? <Check aria-label="Зараз тут" /> : place.locked && <Lock aria-label="Змінити не можна" />}
-                  </DropdownMenuItem>
-                ))}
-                {canAsk && (
-                  <DropdownMenuItem onSelect={() => setAsking(true)}>
-                    <MapPinOff aria-hidden="true" />
-                    Мого магазину немає у списку
-                  </DropdownMenuItem>
-                )}
-                {business && <DropdownMenuSeparator />}
-              </>
-            )}
-            {business && (
-              <>
-                {networks.length > 0 && <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Мережа</DropdownMenuLabel>}
-                {networks.map((n) => (
-                  <DropdownMenuItem key={n.id} onSelect={() => go(networkPath(n.id))}>
-                    <BusinessIcon network={n} />
-                    <span className="min-w-0 flex-1 truncate">{placeName(n)}</span>
-                    <CountBadge count={n.id === network?.id ? 0 : countInNetwork(notes, n.id)} />
-                    {n.id === network?.id && <Check aria-label="Відкрито" />}
-                  </DropdownMenuItem>
-                ))}
-                {networks.length > 1 && (
-                  <DropdownMenuItem onSelect={() => go(networksPath())}>
-                    <House aria-hidden="true" />
-                    Усі мережі
-                  </DropdownMenuItem>
-                )}
-              </>
-            )}
-            {!staff && (
-              <>
-                {networks.length > 0 && <DropdownMenuSeparator />}
-                <DropdownMenuItem onSelect={create}>
-                  <Plus aria-hidden="true" />
-                  Створити мережу
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : lockText ? (
-        <Hint label={lockText} side="right">
-          <div tabIndex={0} className={box}>
+      <DropdownMenu onOpenChange={() => setError('')}>
+        <DropdownMenuTrigger asChild>
+          <button type="button" aria-label={`${label}, ${sub}. Мережа і робоче місце`} className={cn(box, 'transition-colors hover:bg-gs-100 aria-expanded:bg-gs-100')}>
             {content}
-          </div>
-        </Hint>
-      ) : (
-        <div className={box}>{content}</div>
-      )}
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="bottom" align="start" className="max-h-[70vh] w-(--radix-dropdown-menu-trigger-width) overflow-y-auto">
+          {(stores.length > 0 || canAsk || place.locked) && (
+            <>
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{lockText || 'Моє робоче місце'}</DropdownMenuLabel>
+              {stores.map((s) => (
+                <DropdownMenuItem key={s.id} disabled={Boolean(place.locked) && s.id !== place.storeId} onSelect={() => (s.id === place.storeId ? go(salePath(network.id, s.id)) : start(s.id))}>
+                  <Store aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                  {place.inside(s.id) === true && <Wifi aria-label="Ви в мережі цього магазину" />}
+                  {s.id === place.storeId ? <Check aria-label="Зараз тут" /> : place.locked && <Lock aria-label="Змінити не можна" />}
+                </DropdownMenuItem>
+              ))}
+              {canAsk && (
+                <DropdownMenuItem onSelect={() => setAsking(true)}>
+                  <MapPinOff aria-hidden="true" />
+                  Мого магазину немає у списку
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+            </>
+          )}
+          {networks.length > 0 && <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Мережа</DropdownMenuLabel>}
+          {networks.map((n) => (
+            <DropdownMenuItem key={n.id} onSelect={() => go(networkPath(n.id))}>
+              <BusinessIcon network={n} />
+              <span className="min-w-0 flex-1 truncate">{placeName(n)}</span>
+              <CountBadge count={n.id === network?.id ? 0 : countInNetwork(notes, n.id)} />
+              {n.id === network?.id && <Check aria-label="Відкрито" />}
+            </DropdownMenuItem>
+          ))}
+          {networks.length > 1 && (
+            <DropdownMenuItem onSelect={() => go(networksPath())}>
+              <House aria-hidden="true" />
+              Усі мережі
+            </DropdownMenuItem>
+          )}
+          {networks.length > 0 && <DropdownMenuSeparator />}
+          <DropdownMenuItem onSelect={create}>
+            <Plus aria-hidden="true" />
+            Створити мережу
+          </DropdownMenuItem>
+          {/* чужа мережа — вийти самому (як звільнення: акаунт лишається, server/members.js) */}
+          {network && !network.access?.isOwner && (
+            <DropdownMenuItem variant="destructive" onSelect={() => setLeaving(true)}>
+              <LogOut aria-hidden="true" />
+              Вийти з мережі
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
       {error && (
         <p role="alert" className="px-1 text-xs text-destructive">
           {error}
         </p>
+      )}
+      {network && !network.access?.isOwner && (
+        <ConfirmDialog
+          open={leaving}
+          onOpenChange={setLeaving}
+          title={`Вийти з «${label}»?`}
+          description="Ви більше не бачитимете цієї мережі. Ваш акаунт і ваш ключ КЕП лишаються. Якщо ваш ФОП підключено до мережі — він відключиться. Повернутися — за новим посиланням від власника."
+          confirmLabel="Вийти"
+          onConfirm={async () => {
+            await leaveNetwork(network.id)
+            go(networksPath())
+          }}
+        />
       )}
       {startDialog}
       {sells && !place.owner && <RequestAccessDialog network={network} open={asking} onOpenChange={setAsking} />}
@@ -692,7 +692,6 @@ export function PhonePlacesSheet() {
 function PhonePlaces({ onNavigate }) {
   const { networks, pathname, network } = useBusiness()
   const notes = useNotifications()
-  const staff = isStaff(useAuth().currentUser)
   const { create, dialog } = useCreateNetwork(onNavigate)
   return (
     <div className="flex flex-col gap-3">
@@ -702,7 +701,7 @@ function PhonePlaces({ onNavigate }) {
           <WorkplaceList key={network.id} network={network} onNavigate={onNavigate} />
         </>
       )}
-      {(!staff || networks.length > 1) && networks.length > 0 && (
+      {networks.length > 0 && (
         <>
           <div className={PHONE_LABEL}>Мережа</div>
           <div className={PHONE_LIST}>
@@ -713,14 +712,12 @@ function PhonePlaces({ onNavigate }) {
           </div>
         </>
       )}
-      {!staff && (
-        <div className={PHONE_LIST}>
-          <button type="button" aria-haspopup="dialog" className={cn(PHONE_ROW, 'text-muted-foreground')} onClick={create}>
-            <Plus aria-hidden="true" />
-            Створити мережу
-          </button>
-        </div>
-      )}
+      <div className={PHONE_LIST}>
+        <button type="button" aria-haspopup="dialog" className={cn(PHONE_ROW, 'text-muted-foreground')} onClick={create}>
+          <Plus aria-hidden="true" />
+          Створити мережу
+        </button>
+      </div>
       {dialog}
     </div>
   )

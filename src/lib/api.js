@@ -27,21 +27,28 @@ export class ApiError extends Error {
   }
 }
 
-/* «Неробочий час»: працівник поза робочим часом чи роботу призупинено — для КОЖНОГО профілю окремо
-   ({ токен входу → текст }): профіль відкривається, але ЛИШЕ ПЕРЕГЛЯД (lib/networks: readOnly, components/out-of-hours.jsx).
-   Сервер повідомляє заголовком X-EBox-Readonly у кожній відповіді (читання дозволене) або помилкою OUT_OF_HOURS /
-   STAFF_PAUSED (спроба змінити дані); відповідь без заголовка — робочий час, знімає. */
+/* «Неробочий час»: людина в чужій мережі поза робочим часом чи роботу там призупинено (server/members.js) — для КОЖНОГО
+   профілю окремо ({ токен входу → { мережа → текст } }; '*' — працювати ніде): у такій мережі ЛИШЕ ПЕРЕГЛЯД (lib/networks
+   isReadOnly, components/out-of-hours.jsx). Сервер повідомляє заголовком X-EBox-Readonly у кожній відповіді (JSON);
+   відповідь без заголовка — обмежень немає. */
 let outOfHours = {}
 const outListeners = new Set()
-function setOutOfHours(token, message) {
-  if (!token || (outOfHours[token] ?? null) === (message ?? null)) return
+function setOutOfHours(token, header) {
+  if (!token) return
+  let map = null
+  try {
+    map = header ? JSON.parse(decodeURIComponent(header)) : null
+  } catch {
+    map = null // старий формат (текст) — сервер оновлюється, наступна відповідь буде правильна
+  }
+  if (JSON.stringify(outOfHours[token] ?? null) === JSON.stringify(map)) return
   const next = { ...outOfHours }
-  if (message) next[token] = message
+  if (map) next[token] = map
   else delete next[token]
   outOfHours = next
   outListeners.forEach((l) => l())
 }
-/** { токен → текст «Зараз неробочий час. Робота — …» } (той самий об’єкт, поки не змінився). */
+/** { токен → { мережа | '*' → текст «Зараз неробочий час. Робота — …» } } (той самий об’єкт, поки не змінився). */
 export const getOutOfHours = () => outOfHours
 export function subscribeOutOfHours(listener) {
   outListeners.add(listener)
@@ -71,9 +78,9 @@ export async function apiFetch(path, { token, body, method, signal } = {}) {
   } catch {
     // не JSON (напр. сторінка помилки проксі)
   }
+  // де людина лише переглядає (неробочий час, призупинено) — у кожній відповіді, і в помилці теж
+  if (token) setOutOfHours(token, res.headers.get('X-EBox-Readonly'))
   if (!res.ok) {
-    // неробочий час або роботу призупинено власником — профіль не відкривається (той самий замок)
-    if (json?.code === 'OUT_OF_HOURS' || json?.code === 'STAFF_PAUSED') setOutOfHours(token, json.error)
     // 502–504 — сервер недоступний: для нас це теж «немає зв’язку»
     const offline = res.status >= 502 && res.status <= 504
     throw new ApiError(json?.error || (offline ? OFFLINE_MESSAGE : 'Помилка сервера. Спробуйте ще раз.'), {
@@ -82,10 +89,6 @@ export async function apiFetch(path, { token, body, method, signal } = {}) {
       status: res.status,
       offline,
     })
-  }
-  if (token) {
-    const readonly = res.headers.get('X-EBox-Readonly')
-    setOutOfHours(token, readonly ? decodeURIComponent(readonly) : null)
   }
   return json
 }

@@ -221,8 +221,16 @@ try {
   await push(admin, put('networks', { ...seen2, memberIds: seen2.memberIds.filter((x) => x !== id(keeper)), memberPermissions: { ...seen2.memberPermissions, [id(keeper)]: { v: 2, network: {}, locations: {} } } }))
   n = find(await pull(owner), 'networks', 'n1')
   check('довірений не змінює й не прибирає іншого довіреного', n.memberIds.includes(id(keeper)) && n.memberPermissions[id(keeper)].network.members === true && n.memberPermissions[id(keeper)].network.currencies === true, n.memberPermissions[id(keeper)])
+  // прибрати людину — лише сервером («Звільнити», server/members.js): довірений звільняє звичайного, іншого довіреного — ні
+  const keeperFire = await api('/api/members/status', admin.token, { networkId: 'n1', userId: id(keeper), status: 'fired' })
+  check('довірений не звільняє іншого довіреного', keeperFire?.code === 'FORBIDDEN', keeperFire)
   await push(admin, put('networks', { ...seen2, memberIds: seen2.memberIds.filter((x) => x !== id(guest)) }))
-  check('…а звичайного — прибирає', !find(await pull(owner), 'networks', 'n1').memberIds.includes(id(guest)))
+  check('з пристрою людину не прибрати', find(await pull(owner), 'networks', 'n1').memberIds.includes(id(guest)))
+  await api('/api/members/status', admin.token, { networkId: 'n1', userId: id(guest), status: 'fired' })
+  check('…а звичайного — звільняє', !find(await pull(owner), 'networks', 'n1').memberIds.includes(id(guest)))
+  // повернути гостя новим посиланням (далі він учасник)
+  const back = await api('/api/members/invite', owner.token, { networkId: 'n1', storeIds: [], preset: null })
+  await api('/api/members/join', guest.token, { token: back.token })
   await push(owner, put('networks', n))
   await push(owner, put('networks', { ...n, memberPermissions: { ...n.memberPermissions, [id(keeper)]: { v: 2, network: {}, locations: n.memberPermissions[id(keeper)].locations } } }))
   // назва точки, видалення точки

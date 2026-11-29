@@ -50,7 +50,7 @@ let snapshot = null
 /** Чи блокується цей пристрій: два й більше профілів або хоч один працівник. */
 export function lockEnabled() {
   const accounts = getAuthSnapshot().accounts
-  return accounts.length >= 2 || accounts.some((a) => a.kind === 'staff')
+  return accounts.length >= 2
 }
 
 function getSnapshot() {

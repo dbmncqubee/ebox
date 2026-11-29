@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { FormField } from '@/components/form-field'
+import { MyFopsList } from '@/components/networks/my-fop'
 import { PasswordInput } from '@/components/password-input'
 import { useKep } from '@/hooks/use-kep'
 import {
@@ -35,6 +36,7 @@ export function KepTab({ user }) {
     <div className="flex flex-col gap-3">
       {key && <KeyCard keyInfo={key} />}
       <KeyForm user={user} replacing={Boolean(key)} />
+      <MyFopsList />
     </div>
   )
 }

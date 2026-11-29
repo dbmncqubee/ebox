@@ -13,7 +13,6 @@ import { boundHere, can, getNetworksSnapshot, soloOf, updateNetworkWithRule } fr
 import { prroOf, unitOfStore } from '@/lib/prro'
 import { getShiftsSnapshot, subscribe as subscribeShifts } from '@/lib/shifts'
 import { showNotice } from '@/lib/notices'
-import { isStaff } from '@/lib/staff'
 import { syncNow } from '@/lib/sync'
 
 const KEY = 'ebox.workplace'
@@ -236,7 +235,7 @@ let noticeTimer = null
 
 export async function refreshWorkplaceNotices() {
   const user = getCurrentUser()
-  if (!user || isStaff(user)) return
+  if (!user) return
   try {
     const { notices: list } = await call('/api/workplace/notices')
     const before = notices[user.id] ?? []

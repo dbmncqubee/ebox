@@ -8,6 +8,7 @@
  * Етикетка малюється одним і тим самим HTML (labelInnerHtml) і в конструкторі, і в попередньому
  * перегляді, і на друці — тож вигляд збігається.
  */
+import { newId } from '@/lib/utils'
 import { ean13Svg, productEan } from '@/lib/barcode'
 import { DEFAULT_WEIGHTS, googleFontsUrl, isFontFamily, isFontWeights } from '@/lib/google-fonts'
 import { NetworkError, updateNetworkWithRule } from '@/lib/networks'
@@ -102,8 +103,8 @@ const oneOf = (value, options, fallback) => (options.some((o) => (o.value ?? o) 
 const bool = (value, fallback) => (typeof value === 'boolean' ? value : fallback)
 const fix = (value) => Math.round(value * 10) / 10
 
-export const newId = () =>
-  typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `id-${Date.now()}-${Math.random()}`
+// новий id елемента — той самий, що й для записів (lib/utils)
+export { newId }
 
 /** Новий елемент типу type по центру етикетки. */
 export function createElement(type, template) {

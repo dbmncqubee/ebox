@@ -10,7 +10,7 @@
  * додаються, прибираються й переставляються.
  */
 import { DEFAULT_WEIGHTS, isFontFamily, isFontWeights } from '@/lib/google-fonts'
-import { newId } from '@/lib/label-templates'
+import { newId } from '@/lib/utils'
 import { updateNetworkWithRule } from '@/lib/networks'
 
 export const PAPER_WIDTHS = [58, 80]

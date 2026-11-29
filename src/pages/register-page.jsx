@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AuthCard } from '@/components/auth/auth-card'
 import { AuthLayout } from '@/components/auth/auth-layout'
-import { useAddProfileMode } from '@/hooks/use-add-profile-mode'
+import { useAddProfileMode, useInviteParam } from '@/hooks/use-add-profile-mode'
 import { FormField } from '@/components/form-field'
 import { PasswordInput } from '@/components/password-input'
 import { TextLink } from '@/components/text-link'
@@ -29,9 +29,10 @@ export function RegisterPage() {
   const navigate = useNavigate()
   // «Додати профіль»: пользователь уже вошёл и создаёт ещё один аккаунт
   const addMode = useAddProfileMode()
+  const { next, query } = useInviteParam()
 
   useEffect(() => {
-    document.title = 'Реєстрація власника — EBox'
+    document.title = 'Реєстрація — EBox'
   }, [])
 
   const {
@@ -51,7 +52,7 @@ export function RegisterPage() {
     try {
       // register() сразу создаёт сессию — пользователь уже вошёл
       await registerUser(values)
-      navigate('/', { replace: true })
+      navigate(next, { replace: true })
     } catch (error) {
       if (error instanceof AuthError && error.field) {
         setError(error.field, { type: 'server', message: error.message }, { shouldFocus: true })
@@ -76,15 +77,13 @@ export function RegisterPage() {
     <AuthLayout>
       <AuthCard
         className="max-w-xl"
-        title="Реєстрація власника бізнесу"
+        title="Реєстрація"
         footer={
           <div className="flex flex-col gap-2">
             <p>
               Уже маєте акаунт?{' '}
-              <TextLink to={addMode ? '/login?add=1' : '/login'}>Увійти</TextLink>
+              <TextLink to={`/login${query()}`}>Увійти</TextLink>
             </p>
-            {/* працівники не реєструються: їх додає власник, вони входять за посиланням */}
-            <p className="text-muted-foreground">Працюєте в чужому магазині? Попросіть власника надіслати вам посилання для входу.</p>
           </div>
         }
       >

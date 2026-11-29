@@ -8,7 +8,6 @@ import { useAuth } from '@/hooks/use-auth'
 import { switchAccount } from '@/lib/auth'
 import { lockEnabled } from '@/lib/lock'
 import { usePinIds } from '@/lib/pin'
-import { isStaff } from '@/lib/staff'
 import { cn } from '@/lib/utils'
 
 /**
@@ -67,7 +66,7 @@ export function PinSwitchDialog({ open, onOpenChange, title, description, presel
           onUnlock={finish}
           subtitle={(a) => (
             <span className={cn('text-xs', a.id === currentUser?.id ? 'text-primary' : 'text-muted-foreground')}>
-              {a.id === currentUser?.id ? 'зараз' : isStaff(a) ? 'працівник' : 'власник'}
+              {a.id === currentUser?.id ? 'зараз' : ''}
             </span>
           )}
           extraTile={

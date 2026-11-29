@@ -430,8 +430,10 @@ async function pushFor(userId, token) {
     const denied = new Map(result.rejected.filter((r) => r.code === 'FORBIDDEN').map((r) => [r.opId, r]))
     const failed = result.rejected.filter((r) => !denied.has(r.opId))
     const errors = new Map(failed.map((r) => [r.opId, r.message]))
-    if (result.rejected.length) console.warn('sync: сервер не прийняв дії', result.rejected)
-    if (failed.length) setStatus({ error: failed[0].message })
+    // мережа «лише перегляд» (неробочий час, призупинено — server/members.js): дія просто чекає в черзі, це не помилка
+    const broken = failed.filter((r) => r.code !== 'OUT_OF_HOURS' && r.code !== 'STAFF_PAUSED')
+    if (broken.length) console.warn('sync: сервер не прийняв дії', broken)
+    if (broken.length) setStatus({ error: broken[0].message })
     const current = readOutbox()
     const now = new Date().toISOString()
     const finished = current
@@ -792,12 +794,7 @@ export function syncNow() {
         const token = getAccountToken(account.id)
         if (!token) continue
         try {
-          try {
-            await pushFor(account.id, token)
-          } catch (err) {
-            // працівник поза робочим часом / призупинений — лише перегляд: його дії чекають у черзі, а дані — читаємо
-            if (err?.code !== 'OUT_OF_HOURS' && err?.code !== 'STAFF_PAUSED') throw err
-          }
+          await pushFor(account.id, token)
           if (account.id === currentUser.id) {
             await pullFor(account.id, token)
             dropSettledMoves(account.id)

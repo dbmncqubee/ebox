@@ -9,7 +9,7 @@ import { useNotifications } from '@/hooks/use-notifications'
 import { downloadUpdate, installUpdate } from '@/lib/desktop-update'
 import { showNotice } from '@/lib/notices'
 import { locationStockPath } from '@/lib/routes'
-import { answerAccessRequest } from '@/lib/staff'
+import { answerAccessRequest } from '@/lib/members'
 import { answerWorkplaceNotice } from '@/lib/workplace'
 import { receiveTransfer, rejectRequest, sendTransfer } from '@/lib/stock-docs'
 import { EmptyState } from '@/components/empty-state'
@@ -92,7 +92,7 @@ const ACTIONS = {
       icon: X,
       variant: 'secondary',
       run: async (n) => {
-        await answerAccessRequest(n.staffId, false)
+        await answerAccessRequest(n.networkId, n.staffId, false)
         return { notice: { title: `Запит від «${n.staffName}» відхилено`, text: 'Працівник лишається в режимі «лише перегляд».' }, to: null }
       },
     },
@@ -101,7 +101,7 @@ const ACTIONS = {
       label: 'Дозволити',
       icon: Check,
       run: async (n) => {
-        await answerAccessRequest(n.staffId, true)
+        await answerAccessRequest(n.networkId, n.staffId, true)
         return {
           notice: {
             title: n.requestKind === 'paused' ? `Роботу «${n.staffName}» відновлено` : `«${n.staffName}» може працювати до кінця дня`,

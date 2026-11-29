@@ -7,7 +7,7 @@ import { PasswordInput } from '@/components/password-input'
 import { UserAvatar } from '@/components/user-avatar'
 import { login } from '@/lib/auth'
 import { checkPin, PIN_LENGTH, setPin, usePinIds } from '@/lib/pin'
-import { checkStaffHours, isStaff, useOutOfHours } from '@/lib/staff'
+import { checkStaffHours, useOutOfHours } from '@/lib/members'
 import { formatShortName } from '@/lib/user-name'
 import { cn } from '@/lib/utils'
 
@@ -146,10 +146,10 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
   const wait = Math.max(0, Math.ceil((pausedUntil - now) / 1000))
 
   const account = accounts.find((a) => a.id === picked)
-  // працівник поза своїм робочим часом / призупинений (сервер: OUT_OF_HOURS / STAFF_PAUSED) — профіль відкривається,
-  // але лише для перегляду: над ПІН-кодом — «Неробочий час — лише перегляд»
+  // людині ніде зараз не можна працювати (своїх мереж немає, у чужих — неробочий час / призупинено, server/members.js) —
+  // профіль відкривається, але лише для перегляду: над ПІН-кодом — «Неробочий час — лише перегляд»
   const offHoursText = useOutOfHours(picked ?? '-')
-  const offHours = account && isStaff(account) ? offHoursText : null
+  const offHours = account ? offHoursText : null
   const reset = () => {
     setPinValue('')
     setPassword('')
@@ -166,9 +166,8 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
     setStep(stepFor(id))
     reset()
     setFocusTick((t) => t + 1)
-    // працівник: одразу питаємо сервер, чи зараз його робочий час (покаже «лише перегляд»; немає зв’язку — пускаємо)
-    const person = accounts.find((a) => a.id === id)
-    if (person && isStaff(person)) checkStaffHours(id)
+    // одразу питаємо сервер, чи людині зараз можна працювати (покаже «лише перегляд»; немає зв’язку — пускаємо)
+    if (accounts.some((a) => a.id === id)) checkStaffHours(id)
   }
 
   const fail = (message) => {
@@ -259,7 +258,7 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
             >
               <UserAvatar user={a} className="size-10" />
               <span className="w-full truncate text-center text-sm font-medium">{formatShortName(a)}</span>
-              {subtitle(a)}
+              {subtitle?.(a)}
             </button>
           )
         })}

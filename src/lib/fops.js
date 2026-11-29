@@ -1,11 +1,13 @@
 /**
- * ФОП мережі на сторінці (сервер — server/fops.js, дані — lib/fop-core). Власник підключає людину зі своєї мережі
- * з ключем КЕП і сам налаштовує її магазини, каси й права; людина один раз дає згоду.
+ * ФОП мережі на сторінці (сервер — server/fops.js, дані — lib/fop-core). Ключ КЕП — у акаунті самої людини (один ФОП на
+ * людину). Власник чи людина з правилом «ФОП мережі» надсилає працівнику запит; людина один раз дозволяє (своїм паролем),
+ * далі магазини, каси й ліміти налаштовує власник. Відключити може й сама людина.
  */
 import { apiFetch } from '@/lib/api'
 import { getAccountToken, getCurrentUser } from '@/lib/auth'
-import { minWageOf } from '@/lib/declaration'
-import { fopsOf } from '@/lib/fop-core'
+import { fopIdOf } from '@/lib/fop-core'
+import { prroOf } from '@/lib/prro'
+import { incomeLimit } from '@/lib/tax-limits'
 import { syncNow } from '@/lib/sync'
 
 const call = async (body) => {
@@ -20,9 +22,17 @@ const call = async (body) => {
 export const fopCandidates = (networkId) => apiFetch('/api/fops', { token: getAccountToken(getCurrentUser()?.id), body: { action: 'people', networkId } }).then((r) => r.people)
 
 export const addFop = (networkId, userId) => call({ action: 'add', networkId, userId })
-export const answerFop = (networkId, fopId, allow) => call({ action: 'answer', networkId, fopId, allow })
+/** Відповідь людини на запит: дозволити (password — її пароль) чи відмовитись. */
+export const answerFop = (networkId, fopId, allow, password) => call({ action: 'answer', networkId, fopId, allow, ...(allow ? { password } : {}) })
 export const syncFop = (networkId, fopId) => call({ action: 'sync', networkId, fopId })
-export const removeFop = (networkId, fopId) => call({ action: 'remove', networkId, fopId })
+/** Відключити ФОП; сама людина — своїм паролем. */
+export const removeFop = (networkId, fopId, password) => call({ action: 'remove', networkId, fopId, ...(password ? { password } : {}) })
+
+/** Магазини, ГО яких належить цьому ФОП. */
+export function storesOfFop(network, fopId) {
+  const units = (prroOf(network)?.units ?? []).filter((u) => fopIdOf(u) === fopId && u.storeId)
+  return network.stores.filter((s) => units.some((u) => u.storeId === s.id))
+}
 
 /** Запити «підключити ваш ФОП», на які ця людина ще не відповіла: [{ network, fop }]. */
 export function pendingFopRequests(networks, userId = getCurrentUser()?.id) {
@@ -40,7 +50,6 @@ export function myFops(networks, userId = getCurrentUser()?.id) {
 
 export const LIMIT_WARN = 0.8
 export const GROUP_LABELS = { 1: '1 група', 2: '2 група', 3: '3 група', general: 'Загальна система' }
-const LIMIT_MZP = { 1: 167, 2: 834, 3: 1167 }
 
 /**
  * Дохід ФОП з 1 січня (Z-звіти ДПС усіх його ПРРО) і група з кабінету — сервер читає ключем самого ФОП частинами:
@@ -65,33 +74,23 @@ export async function loadFopTax(networkId, fopId, { year, refresh = false, onPr
 export const setFopGroup = (networkId, fopId, group) => call({ action: 'group', networkId, fopId, group })
 
 /**
- * Ліміт ФОП з network.fopTax (бачить лише власник): { group, manual, income, limit, mzp, left, share, at } або null.
+ * Ліміт ФОП з network.fopTax (бачать власник і правило «ФОП мережі»): { group, manual, income, limit, left, share, at } або null.
  * Ліміт (п. 291.4 ПКУ) — МЗП на 1 січня × 167 / 834 / 1167; загальна система й невідома група — без ліміту.
  */
 export function fopLimit(network, fopId, year = new Date().getFullYear()) {
   const t = network?.fopTax?.[fopId]
   if (!t) return null
   const group = t.manualGroup ?? t.group ?? null
-  const mzp = LIMIT_MZP[group] ?? null
-  const limit = mzp ? Math.round(minWageOf(year) * mzp * 100) / 100 : null
+  // загальна система й невідома група — без ліміту
+  const limit = /^[123]$/.test(String(group ?? '')) ? incomeLimit(group, year) : null
   const income = t.year === year && Number.isFinite(t.income) ? t.income : null
   return {
     group,
     manual: t.manualGroup != null,
     income,
     limit,
-    mzp,
     left: limit != null && income != null ? Math.round((limit - income) * 100) / 100 : null,
     share: limit && income != null ? income / limit : null,
     at: t.year === year ? t.at : null,
   }
-}
-
-/** ФОП мереж власника, що дійшли до 80 % ліміту: [{ network, fop, limit }] (найближчі до ліміту — першими). */
-export function fopsNearLimit(networks, userId = getCurrentUser()?.id) {
-  return networks
-    .filter((n) => n.ownerId === userId && n.fopTax)
-    .flatMap((network) => fopsOf(network).map((fop) => ({ network, fop, limit: fopLimit(network, fop.id) })))
-    .filter((x) => x.limit?.share != null && x.limit.share >= LIMIT_WARN)
-    .sort((a, b) => b.limit.share - a.limit.share)
 }

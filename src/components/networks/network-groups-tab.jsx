@@ -12,7 +12,7 @@ import { AddonField, AddonInput, AddonSelect, AddonText } from '@/components/add
 import { EmptyState } from '@/components/empty-state'
 import { FormField } from '@/components/form-field'
 import { Segmented } from '@/components/segmented'
-import { ConfirmDialog } from '@/components/networks/cash-registers'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useNetworkProducts } from '@/hooks/use-products'
 import { groupsOf, groupTree, policyOf, ruleText, withDescendants } from '@/lib/discounts'
 import { deleteGroup, deleteGroups, emptyGroupIds, GroupError, savePolicy, saveGroup } from '@/lib/product-groups'

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertCircle, Loader2, Store } from 'lucide-react'
 
@@ -6,94 +6,114 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { AuthCard } from '@/components/auth/auth-card'
 import { AuthLayout } from '@/components/auth/auth-layout'
-import { FormField } from '@/components/form-field'
-import { PasswordInput } from '@/components/password-input'
-import { AuthError, acceptStaffInvite } from '@/lib/auth'
-import { getStaffInvite } from '@/lib/staff'
-import { formatShortName } from '@/lib/user-name'
 import { IconBox } from '@/components/list-box'
+import { useAuth } from '@/hooks/use-auth'
+import { getInviteInfo, joinByInvite } from '@/lib/members'
+import { networkPath, salePath } from '@/lib/routes'
+import { formatShortName } from '@/lib/user-name'
 
 /**
- * Сторінка працівника за одноразовим посиланням від власника (#/join?token=…): хто додав і куди →
- * «Придумайте пароль» + повтор → «Увійти». Після входу — головна (лише те, що дозволив власник).
- * Посилання використане або застаріло — пояснення й порада попросити нове.
+ * Сторінка одноразового посилання в мережу (#/join?invite=…, server/members.js; рішення власника 2026-11-29): хто кличе й у які
+ * магазини → увійшли — «Приєднатися як …» (людину додано одразу); акаунта на пристрої немає — «Зареєструватися» чи «Увійти»,
+ * після чого людина повертається сюди (auto=1) і її додано саме. Посилання використане чи застаріле — пояснення.
  */
 export function JoinPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const token = params.get('token') ?? ''
+  const token = params.get('invite') ?? ''
+  const auto = params.get('auto') === '1'
+  const { currentUser, accounts } = useAuth()
   const [invite, setInvite] = useState(null)
-  const [loadError, setLoadError] = useState('')
-  const [password, setPassword] = useState('')
-  const [repeat, setRepeat] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const tried = useRef(false)
 
   useEffect(() => {
-    document.title = 'Вхід працівника — EBox'
+    document.title = 'Запрошення — EBox'
+    if (!token) {
+      setError('Посилання застаріло. Попросіть власника надіслати нове.')
+      return undefined
+    }
     let alive = true
-    getStaffInvite(token)
+    getInviteInfo(token)
       .then((data) => alive && setInvite(data))
-      .catch((err) => alive && setLoadError(err?.message || 'Посилання недійсне'))
+      .catch((err) => alive && setError(err?.message || 'Посилання недійсне'))
     return () => {
       alive = false
     }
   }, [token])
 
-  const submit = async (event) => {
-    event.preventDefault()
-    if (password.length < 8) return setError('Пароль — щонайменше 8 символів')
-    if (password !== repeat) return setError('Паролі не збігаються')
+  const join = async () => {
     setBusy(true)
     setError('')
     try {
-      await acceptStaffInvite(token, password)
-      navigate('/', { replace: true })
+      const { networkId, storeId } = await joinByInvite(token)
+      navigate(storeId ? salePath(networkId, storeId) : networkPath(networkId), { replace: true })
     } catch (err) {
-      setError(err instanceof AuthError ? err.message : 'Не вдалося увійти. Спробуйте ще раз.')
+      setError(err?.message || 'Не вдалося приєднатися. Спробуйте ще раз.')
       setBusy(false)
     }
   }
 
+  // повернулися після входу чи реєстрації — додаємо одразу
+  useEffect(() => {
+    if (auto && invite && currentUser && !tried.current) {
+      tried.current = true
+      join()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto, invite, currentUser])
+
+  const others = accounts.length > 0 ? '&add=1' : ''
+  const where = invite ? [invite.network && `«${invite.network}»`, invite.stores.length ? invite.stores.join(', ') : null].filter(Boolean).join(' · ') : ''
+
   return (
     <AuthLayout>
-      <AuthCard className="max-w-sm" title="Вхід працівника">
-        {!invite && !loadError && (
+      <AuthCard className="max-w-sm" title="Запрошення на роботу">
+        {!invite && !error && (
           <div className="flex justify-center py-8">
             <Loader2 className="size-6 animate-spin text-muted-foreground" aria-label="Завантажуємо" />
           </div>
         )}
-        {loadError && (
+        {error && (
           <Alert variant="destructive">
             <AlertCircle aria-hidden="true" />
-            <AlertDescription>{loadError}</AlertDescription>
+            <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
         {invite && (
-          <form noValidate onSubmit={submit} className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3">
             <div className="surface flex items-center gap-2 rounded-xl p-3">
               <IconBox tone="primary">
                 <Store className="size-5" aria-hidden="true" />
               </IconBox>
               <span className="flex min-w-0 flex-col gap-1">
-                <span className="text-sm font-medium">{formatShortName(invite.name)}, вас додав {invite.employer}</span>
-                {invite.networks.length > 0 && <span className="truncate text-xs text-muted-foreground">{invite.networks.map((n) => `«${n}»`).join(', ')}</span>}
+                <span className="text-sm font-medium">{invite.owner || 'Власник'} запрошує вас працювати</span>
+                {where && <span className="text-xs text-muted-foreground">{where}</span>}
               </span>
             </div>
-            <p className="text-sm text-muted-foreground">
-              Пошта для входу: <span className="font-medium text-foreground">{invite.email}</span>
-            </p>
-            <FormField id="join-password" label="Придумайте пароль">
-              {(fieldProps) => <PasswordInput {...fieldProps} value={password} onChange={(e) => { setPassword(e.target.value); setError('') }} autoComplete="new-password" />}
-            </FormField>
-            <FormField id="join-repeat" label="Повторіть пароль" error={error}>
-              {(fieldProps) => <PasswordInput {...fieldProps} value={repeat} onChange={(e) => { setRepeat(e.target.value); setError('') }} autoComplete="new-password" />}
-            </FormField>
-            <Button type="submit" className="w-full" disabled={busy}>
-              {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-              {busy ? 'Входимо…' : 'Увійти'}
-            </Button>
-          </form>
+            <p className="text-sm text-muted-foreground">Ваш акаунт лишається вашим: власник бачитиме лише вашу роботу в своїх магазинах, а звільнення прибере тільки цю мережу.</p>
+            {currentUser ? (
+              <>
+                <Button type="button" className="w-full" disabled={busy} onClick={join}>
+                  {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+                  {busy ? 'Приєднуємо…' : `Приєднатися як ${formatShortName(currentUser)}`}
+                </Button>
+                <Button type="button" variant="secondary" className="w-full" disabled={busy} onClick={() => navigate(`/login?invite=${encodeURIComponent(token)}${others}`)}>
+                  Інший акаунт
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button type="button" className="w-full" onClick={() => navigate(`/register?invite=${encodeURIComponent(token)}${others}`)}>
+                  Зареєструватися
+                </Button>
+                <Button type="button" variant="secondary" className="w-full" onClick={() => navigate(`/login?invite=${encodeURIComponent(token)}${others}`)}>
+                  У мене вже є акаунт — увійти
+                </Button>
+              </>
+            )}
+          </div>
         )}
       </AuthCard>
     </AuthLayout>

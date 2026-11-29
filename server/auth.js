@@ -8,7 +8,6 @@ import { randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual, createHas
 import { promisify } from 'node:util'
 
 import { pool } from './db.js'
-import { accountOf, staffReadOnly } from './staff.js'
 import { assertAllowed, assertCanRegister, recordFailure, recordSuccess } from './login-guard.js'
 
 const scrypt = promisify(scryptCb)
@@ -106,7 +105,7 @@ export async function register(body, ip) {
     )
     const session = await createSession(client, id, body.device)
     await client.query('COMMIT')
-    return { ...session, user: await accountOf(rows[0]) }
+    return { ...session, user: toAccount(rows[0]) }
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {})
     throw err
@@ -126,10 +125,8 @@ export async function login(body, ip) {
     throw new ApiError(401, 'Неправильна пошта або пароль', { code: 'INVALID_CREDENTIALS' })
   }
   recordSuccess(email)
-  // працівник: звільнено — входу немає; призупинено чи поза робочим часом — вхід є, але лише перегляд (server/api.js)
-  if (user.kind === 'staff' && user.status !== 'active' && user.status !== 'paused') throw new ApiError(403, 'Доступ закрито власником бізнесу', { code: 'STAFF_BLOCKED' })
   const session = await createSession(pool, user.id, body.device)
-  return { ...session, user: await accountOf(user) }
+  return { ...session, user: toAccount(user) }
 }
 
 /* ---------- квиток для «живого» каналу (EventSource не вміє заголовків) ---------- */
@@ -172,16 +169,15 @@ export async function authenticate(req) {
   if (!rows[0]) throw new ApiError(401, 'Сеанс завершено — увійдіть знову', { code: 'SESSION_ENDED' })
   const { session_id: sessionId, ...user } = rows[0]
   if (!user.id) throw new ApiError(401, 'Акаунт не знайдено', { code: 'UNAUTHORIZED' })
-  // призупинено / неробочий час — readOnly (помилка з текстом): лише читання (server/api.js)
-  const readOnly = await staffReadOnly(user)
-  return { user, sessionId, readOnly }
+  return { user, sessionId }
 }
 
 export async function logout({ sessionId }) {
   await pool.query('DELETE FROM sessions WHERE id = $1', [sessionId])
 }
 
-async function assertPassword(user, password, field = 'password') {
+/** Пароль людини (дії з її ключем КЕП, зміна пошти й пароля) — з лічильником спроб на акаунт. */
+export async function confirmPassword(user, password, field = 'password') {
   // з відкритого сеансу теж не можна підбирати пароль (зміна пошти / пароля) — лічильник за акаунтом
   const key = `user:${user.id}`
   assertAllowed(key, null)
@@ -206,7 +202,7 @@ export async function updateProfile({ user }, body) {
   if (body.email !== undefined && normalizeEmail(body.email) !== user.email) {
     email = normalizeEmail(body.email)
     if (!body.password) throw new ApiError(400, 'Щоб змінити пошту, введіть пароль', { code: 'PASSWORD_REQUIRED', field: 'password' })
-    await assertPassword(user, body.password)
+    await confirmPassword(user, body.password)
     if ((await pool.query('SELECT 1 FROM users WHERE email = $1 AND id <> $2', [email, user.id])).rowCount) {
       throw new ApiError(409, 'Користувач із такою поштою вже зареєстрований', { code: 'EMAIL_TAKEN', field: 'email' })
     }
@@ -216,7 +212,7 @@ export async function updateProfile({ user }, body) {
 }
 
 export async function changePassword({ user }, body) {
-  await assertPassword(user, body.currentPassword, 'currentPassword')
+  await confirmPassword(user, body.currentPassword, 'currentPassword')
   validatePassword(body.newPassword, 'newPassword')
   await pool.query('UPDATE users SET password_hash = $2 WHERE id = $1', [user.id, await hashPassword(body.newPassword)])
   return { ok: true }
@@ -237,7 +233,7 @@ export async function listSessions({ user, sessionId }) {
 }
 
 export async function revokeSession({ user, sessionId }, body) {
-  await assertPassword(user, body.password)
+  await confirmPassword(user, body.password)
   if (body.all) {
     await pool.query('DELETE FROM sessions WHERE user_id = $1 AND id <> $2', [user.id, sessionId])
   } else {

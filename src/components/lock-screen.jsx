@@ -5,7 +5,6 @@ import { AddPersonTile, ProfileUnlock } from '@/components/profile-unlock'
 import { useAuth } from '@/hooks/use-auth'
 import { switchAccount } from '@/lib/auth'
 import { unlockDevice, useLock } from '@/lib/lock'
-import { isStaff } from '@/lib/staff'
 
 const clockFormat = new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit' })
 const dateFormat = new Intl.DateTimeFormat('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -65,7 +64,6 @@ function LockScreenBody() {
             accounts={accounts}
             initialId={currentUser?.id ?? accounts[0]?.id ?? null}
             onUnlock={open}
-            subtitle={(a) => <span className="text-xs text-muted-foreground">{isStaff(a) ? 'працівник' : 'власник'}</span>}
             extraTile={<AddPersonTile onClick={() => navigate('/login?add=1')} />}
           />
         </div>

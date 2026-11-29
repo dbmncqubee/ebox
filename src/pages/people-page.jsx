@@ -6,7 +6,7 @@ import { EmptyTableRow } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
 import { MemberPermissionsDialog } from '@/components/networks/member-permissions-dialog'
 import { menuLabels, MenuPreview } from '@/components/networks/menu-preview'
-import { AddStaffButton, StaffActions } from '@/components/networks/staff-controls'
+import { InviteButton, StaffActions } from '@/components/networks/staff-controls'
 import { SettingsHeader } from '@/components/networks/settings-header'
 import { NotFound } from '@/components/not-found'
 import { PANEL_HEADING } from '@/components/panel-styles'
@@ -24,7 +24,7 @@ import { canSeePeople } from '@/lib/menu'
 import { getNetworkPeople, isTrusted, memberHoursOf, normalizePermissions, placeName, soloOf } from '@/lib/networks'
 import { networkPath } from '@/lib/routes'
 import { smartMatch } from '@/lib/smart-search'
-import { useAccessRequests, useStaff } from '@/lib/staff'
+import { useAccessRequests } from '@/lib/members'
 import { formatShortName } from '@/lib/user-name'
 import { daysOf, hoursSummary } from '@/lib/work-hours'
 import { cn } from '@/lib/utils'
@@ -32,7 +32,8 @@ import { cn } from '@/lib/utils'
 /**
  * «Працівники» мережі чи окремої точки (рішення власника 2026-11-25): хто, де працює, які розділи бачить і стан. Натиснули — праворуч
  * подробиці, «Так бачить …» (його ліва панель) і «Що бачить і може» (components/networks/member-permissions-dialog).
- * Бачать власник і довірені (правило мережі «Працівники»). Додає, призупиняє й звільняє — лише власник; свої правила й правила
+ * Бачать власник і довірені (правило мережі «Працівники»). Запрошують посиланням, призупиняють і звільняють (лише з цієї мережі —
+ * акаунт лишається людині, server/members.js) власник і довірені; довірених і себе — лише власник; свої правила й правила
  * іншого довіреного довірений не змінює (lib/rules grantedRules).
  */
 export function PeoplePage() {
@@ -43,7 +44,6 @@ export function PeoplePage() {
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState(null) // людина, чиє вікно «Що бачить і може» відкрито
   const isOwner = Boolean(network?.access?.isOwner)
-  const staff = useStaff(isOwner)
   const requests = useAccessRequests()
 
   useEffect(() => {
@@ -70,17 +70,16 @@ export function PeoplePage() {
     return owner ? [{ id: owner.id, person: owner, name: formatShortName(owner), owner: true, trusted: false, rules: null, places: [], sections: [] }, ...rows] : rows
   }, [network])
 
-  const staffById = new Map(staff.staff.map((s) => [s.id, s]))
-  const requestBy = new Map(requests.map((r) => [r.staffId, r]))
-  /** Стан людини — лише коли є що сказати: { label, variant } або null. Стан працівника знає лише його власник. */
+  const requestBy = new Map(requests.filter((r) => r.networkId === network?.id).map((r) => [r.userId, r]))
+  /** Стан людини — лише коли є що сказати: { label, variant } або null. */
   const stateOf = (p) => {
-    if (p.owner || !isOwner) return null
-    const info = staffById.get(p.id)
+    if (p.owner) return null
     if (requestBy.get(p.id)) return { label: 'Просить дозволу', variant: 'default' }
-    if (info?.status === 'paused') return { label: 'Призупинено', variant: 'outline' }
-    if (info && !info.joined) return { label: 'Чекає входу', variant: 'outline' }
+    if (network.staffAccess?.[p.id]?.paused) return { label: 'Призупинено', variant: 'outline' }
     return null
   }
+  /** Чи може поточна людина призупинити / звільнити цю: власник — будь-кого, довірений — не себе й не іншого довіреного. */
+  const canManage = (p) => Boolean(p && !p.owner && (isOwner || (p.id !== currentUser?.id && !p.trusted)))
   const roleOf = (p) => (p.owner ? 'Власник' : p.trusted ? 'Довірений' : 'Працівник')
 
   const selectedId = search.get('who') ?? ''
@@ -96,7 +95,6 @@ export function PeoplePage() {
 
   const solo = soloOf(network)
   const common = daysOf(network.staffHours)
-  const info = selected ? staffById.get(selected.id) : null
   // чому правил не змінити: власник має все; свої й іншого довіреного — лише власник
   const fixed = !selected
     ? ''
@@ -110,7 +108,7 @@ export function PeoplePage() {
             ? 'Правила довіреного змінює лише власник.'
             : ''
   const state = selected ? stateOf(selected) : null
-  const hours = selected && !selected.owner && info ? memberHoursOf(network, selected.id) : null
+  const hours = selected && !selected.owner ? memberHoursOf(network, selected.id) : null
 
   return (
     <StoreLayout
@@ -121,7 +119,7 @@ export function PeoplePage() {
           open={Boolean(selected)}
           onOpenChange={(open) => !open && select(null)}
           title={selected?.name ?? ''}
-          actions={selected && info && isOwner ? <StaffActions network={network} person={selected.person} info={info} request={requestBy.get(selected.id)} onChanged={staff.reload} /> : null}
+          actions={canManage(selected) ? <StaffActions network={network} person={selected.person} request={requestBy.get(selected.id)} /> : null}
           footer={
             selected && !fixed ? (
               <Button type="button" className="w-full" aria-haspopup="dialog" onClick={() => setEditing(selected)}>
@@ -136,8 +134,7 @@ export function PeoplePage() {
               <ListBox as="dl">
                 <Info label="Хто" value={roleOf(selected)} />
                 {state && <Info label="Стан" value={state.label} />}
-                {isOwner && !selected.owner && !info && !staff.loading && !staff.error && <Info label="Акаунт" value="Власний" />}
-                {(info?.email || selected.person.email) && <Info label="Пошта" value={info?.email || selected.person.email} />}
+                {selected.person.email && <Info label="Пошта" value={selected.person.email} />}
                 {!selected.owner && !solo && <Info label="Де працює" value={selected.places.join(', ') || 'Ніде'} />}
                 {hours && <Info label="Робочий час" value={hours.kind === 'any' || (hours.kind === 'network' && !common) ? 'Без обмежень' : hoursSummary(hours.kind === 'own' ? hours.days : common)} />}
               </ListBox>
@@ -156,13 +153,8 @@ export function PeoplePage() {
       <SettingsHeader network={network} title="Працівники" text="Натисніть людину, щоб побачити її меню й змінити, що їй можна." />
       <div className="flex flex-wrap items-center gap-3">
         <SearchField value={query} onChange={setQuery} placeholder="Ім’я, пошта, магазин або розділ" label="Пошук працівників" className="flex min-w-64 flex-1 items-center gap-2" />
-        {isOwner && <AddStaffButton network={network} onChanged={staff.reload} />}
+        <InviteButton network={network} />
       </div>
-      {isOwner && staff.error && (
-        <p role="alert" className="text-sm text-destructive">
-          {staff.error}
-        </p>
-      )}
 
       <div ref={frameRef} className={TABLE_FRAME}>
         <Table>
@@ -224,7 +216,7 @@ export function PeoplePage() {
         network={network}
         member={editing?.person ?? null}
         open={Boolean(editing)}
-        staffMember={Boolean(editing && staffById.get(editing.id))}
+        staffMember={Boolean(editing && editing.id !== network.ownerId)}
         onOpenChange={(open) => !open && setEditing(null)}
       />
     </StoreLayout>

@@ -17,6 +17,7 @@ const { migrate, pool } = await import('../server/db.js')
 const auth = await import('../server/auth.js')
 const sync = await import('../server/sync.js')
 const journal = await import('../server/journal.js')
+const members = await import('../server/members.js')
 await migrate()
 
 let failed = 0
@@ -123,7 +124,9 @@ check('замовлення: замовив і отримано', all.includes('
 check('прихід у борг', all.includes('Провів прихід ПН-9 від «АвтоОпт»: 1 позиція на 20,00 ₴, у борг'), all)
 
 // учасник і правила
-await sync.push(asOwner, { ops: [{ opId: id(), type: 'put', collection: 'networks', id: nid, data: { ...net, memberIds: [member.id] } }] })
+// учасник — лише посиланням (server/members.js)
+const invite = await members.createInvite(asOwner, { networkId: nid, storeIds: [], preset: null })
+await members.acceptInvite(asMember, { token: invite.token })
 check('учасник без правила журналу — немає доступу', await journal.listJournal(asMember, new URL(`http://x/api/journal?networkId=${nid}`)).then(() => false, (e) => e.status === 403))
 await sync.push(asOwner, {
   ops: [{ opId: id(), type: 'put', collection: 'networks', id: nid, data: { ...net, memberIds: [member.id], memberPermissions: { [member.id]: { v: 2, network: { journal: true }, locations: {} } } } }],

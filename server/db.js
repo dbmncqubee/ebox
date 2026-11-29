@@ -35,8 +35,8 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 
--- працівники власника (server/staff.js): вид акаунта, роботодавець, стан, одноразове посилання (лише sha256)
--- ID-код «XXXX-XXXX-XXXX» більше не потрібен (працівників додає власник посиланням): у нових — порожній
+-- стара модель працівників (акаунти створював власник): kind/employer_id/status/invite_* читає лише перехід
+-- server/members.js migrateLegacyStaff; ID-код «XXXX-XXXX-XXXX» більше не потрібен — у нових порожній
 ALTER TABLE users ALTER COLUMN user_code DROP NOT NULL;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'owner';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS employer_id text;
@@ -137,15 +137,35 @@ CREATE TABLE IF NOT EXISTS dps_shift_months (
   PRIMARY KEY (tin, registrar, ym)
 );
 
--- запит працівника «дозвольте працювати» (неробочий час / призупинено): один останній на працівника (server/staff.js)
+-- запит людини «дозвольте працювати» в мережі (неробочий час / призупинено): один останній на людину й мережу (server/members.js)
 CREATE TABLE IF NOT EXISTS staff_requests (
-  staff_id    text PRIMARY KEY,
+  staff_id    text NOT NULL,
+  network_id  text,
   owner_id    text NOT NULL,
   kind        text NOT NULL,
   status      text NOT NULL DEFAULT 'pending',
   created_at  timestamptz NOT NULL DEFAULT now(),
   answered_at timestamptz
 );
+ALTER TABLE staff_requests ADD COLUMN IF NOT EXISTS network_id text;
+ALTER TABLE staff_requests DROP CONSTRAINT IF EXISTS staff_requests_pkey;
+DELETE FROM staff_requests WHERE network_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS staff_requests_person_net ON staff_requests(staff_id, network_id);
+
+-- одноразові посилання в мережу (server/members.js): лише sha256 токена
+CREATE TABLE IF NOT EXISTS invites (
+  hash        text PRIMARY KEY,
+  id          text NOT NULL UNIQUE,
+  network_id  text NOT NULL,
+  created_by  text NOT NULL,
+  store_ids   jsonb NOT NULL DEFAULT '[]'::jsonb,
+  preset      text,
+  expires_at  timestamptz NOT NULL,
+  used_by     text,
+  used_at     timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS invites_network ON invites(network_id);
 
 CREATE TABLE IF NOT EXISTS ops (
   op_id      text PRIMARY KEY,

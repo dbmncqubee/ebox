@@ -153,10 +153,11 @@ function shiftFor(access, shift, closed) {
 }
 
 function viewNetwork(access, network) {
-  // декларація ФОП, доходи ФОП мережі (fopTax), архів і чужі правила — лише власнику; з правилом «Учасники» — і правила інших
-  const { declaration: _d, archive: _a, fopTax: _t, memberPermissions, staffAccess, ...rest } = network
+  // декларація ФОП, архів і чужі правила — лише власнику; з правилом «Учасники» — і правила інших; доходи ФОП мережі
+  // (fopTax) — з правилом «ФОП мережі»
+  const { declaration: _d, archive: _a, fopTax, memberPermissions, staffAccess, ...rest } = network
   const own = (map) => (map?.[access.userId] ? { [access.userId]: map[access.userId] } : {})
-  return { ...rest, memberPermissions: access.net('members') ? (memberPermissions ?? {}) : own(memberPermissions), staffAccess: own(staffAccess), partial: true }
+  return { ...rest, ...(access.net('fops') && fopTax ? { fopTax } : {}), memberPermissions: access.net('members') ? (memberPermissions ?? {}) : own(memberPermissions), staffAccess: own(staffAccess), partial: true }
 }
 
 const seesReport = (access, report) => {
@@ -394,16 +395,14 @@ function mergeNetwork(access, old, data) {
   // ГО й касирів підключених ФОП додає й прибирає лише сервер (server/fops.js, lib/fop-core guardFopPrro)
   if (next.prro !== old.prro) next.prro = guardFopPrro(old.prro, next.prro)
 
-  // правила інших (своїх не змінює ніхто, крім власника) і виключення учасників; додає людей лише власник (server/staff.js).
-  // Довірений дає лише те, що має сам, а інших довірених не чіпає (src/lib/rules.js grantedRules)
+  // правила інших (своїх не змінює ніхто, крім власника). Додати й прибрати людей — лише сервер (server/members.js:
+  // посилання, «Звільнити», «Вийти»). Довірений дає лише те, що має сам (src/lib/rules.js grantedRules)
   if (net('members')) {
     allowed = true
     const mine = old.memberPermissions?.[userId]
-    const kept = new Set(data.memberIds ?? old.memberIds ?? [])
     const full = { ...old, stores: old.stores ?? [], warehouses: old.warehouses ?? [] }
     const rulesOf = (raw) => normalizeRules(raw, full)
-    const trusted = (id) => Boolean(rulesOf(old.memberPermissions?.[id]).network.members)
-    next.memberIds = (old.memberIds ?? []).filter((id) => id === userId || kept.has(id) || trusted(id))
+    next.memberIds = old.memberIds ?? []
     const map = {}
     for (const id of next.memberIds) {
       const was = old.memberPermissions?.[id]
@@ -529,7 +528,7 @@ export function guardPut(access, collection, old, data) {
   // бонуси покупця рахує лише сервер (server/cash.js) — і застарілий запис власника їх не стирає
   if (collection === 'customers' && old && access.owner) data = { ...data, bonus: old.bonus ?? 0 }
   // мережа й від власника: список ФОП і каси підключених ФОП веде лише сервер (server/fops.js, lib/fop-core)
-  if (access.owner && collection === 'networks' && old) data = { ...data, fops: old.fops, fopTax: old.fopTax, prro: guardFopPrro(old.prro, data.prro) }
+  if (access.owner && collection === 'networks' && old) data = { ...data, memberIds: old.memberIds ?? [], fops: old.fops, fopTax: old.fopTax, prro: guardFopPrro(old.prro, data.prro) }
   if (access.owner && collection === 'networks' && !old) data = { ...data, fops: undefined, fopTax: undefined }
   if (access.owner) return withoutPartial(restoreHidden(collection, old, data))
   if (old && old.networkId !== undefined && data.networkId !== old.networkId) throw forbidden()

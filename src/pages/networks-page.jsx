@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import { Building2, Plus, Store, Warehouse } from 'lucide-react'
 
 
-import { isStaff } from '@/lib/staff'
 import { AddTile, FolderSection, FolderTile } from '@/components/folder-tile'
 import { Page, PageHeader } from '@/components/page'
 import { CreateNetworkDialog } from '@/components/networks/network-select'
@@ -41,8 +40,6 @@ export function NetworksPage() {
   const networks = useNetworks()
   const notes = useNotifications()
   const { currentUser } = useAuth()
-  // працівник власника не створює своїх мереж і точок
-  const staff = isStaff(useAuth().currentUser)
   const navigate = useNavigate()
   const [creatingNetwork, setCreatingNetwork] = useState(false)
   const title = 'Головна'
@@ -79,7 +76,7 @@ export function NetworksPage() {
     return (
       <Page>
         <PageHeader title={title} />
-        <FirstSteps staff={staff} onCreate={() => setCreatingNetwork(true)} />
+        <FirstSteps onCreate={() => setCreatingNetwork(true)} />
         {createDialog}
       </Page>
     )
@@ -97,7 +94,7 @@ export function NetworksPage() {
 
         <FolderSection title="Мережі">
           {networks.map(networkTile)}
-          {!staff && <AddTile key="add-network" title="Створити мережу" onClick={() => setCreatingNetwork(true)} />}
+          {<AddTile key="add-network" title="Створити мережу" onClick={() => setCreatingNetwork(true)} />}
         </FolderSection>
       </div>
       {createDialog}
@@ -106,22 +103,17 @@ export function NetworksPage() {
 }
 
 /**
- * Ще немає жодної мережі: «Створіть мережу» (покрокових підказок «Почнімо» немає — рішення власника 2026-11-23).
- * Працівник — «Власник ще не дав доступ».
+ * Ще немає жодної мережі: «Створіть мережу» (покрокових підказок «Почнімо» немає — рішення власника 2026-11-23); працюєте в
+ * чужому магазині — відкрийте посилання від власника (server/members.js).
  */
-function FirstSteps({ staff, onCreate }) {
-  if (staff) {
-    return (
-      <div className="mx-auto flex w-full max-w-lg flex-col items-center gap-2 py-16 text-center">
-        <h2 className="text-xl leading-tight font-semibold tracking-tight">Доступу ще немає</h2>
-        <p className="text-sm text-muted-foreground">Власник ще не дав вам доступ до магазину. Щойно дасть — магазин з’явиться тут.</p>
-      </div>
-    )
-  }
+function FirstSteps({ onCreate }) {
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col items-center gap-3 py-16 text-center">
       <h2 className="text-xl leading-tight font-semibold tracking-tight">Створіть мережу</h2>
-      <p className="text-sm text-muted-foreground">Назва — і можна працювати. Що в ній — один магазин, один склад чи кілька точок — вирішуєте ви.</p>
+      <p className="text-sm text-muted-foreground">
+        Назва — і можна працювати. Що в ній — один магазин, один склад чи кілька точок — вирішуєте ви. Працюєте в чужому магазині — відкрийте посилання, яке
+        надіслав власник.
+      </p>
       <Button type="button" onClick={onCreate}>
         <Plus aria-hidden="true" />
         Створити мережу

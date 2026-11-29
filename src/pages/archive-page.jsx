@@ -12,9 +12,7 @@ import { deleteArchivedLocation, NetworkError, restoreLocation } from '@/lib/net
 import { useArchive } from '@/hooks/use-archive'
 import { useNetwork } from '@/hooks/use-networks'
 import { EmptyState } from '@/components/empty-state'
-import { useAuth } from '@/hooks/use-auth'
 import { settingsPath } from '@/lib/routes'
-import { isStaff } from '@/lib/staff'
 
 const dateFormat = new Intl.DateTimeFormat('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
@@ -29,14 +27,12 @@ export function ArchivePage() {
   const all = useArchive()
   // у налаштуваннях мережі — лише її точки
   const archive = network ? all.filter((e) => e.network.id === network.id) : all
-  const { currentUser } = useAuth()
 
   useEffect(() => {
     document.title = 'Архів — EBox'
   }, [])
 
   // працівник не має свого бізнесу — архіву немає
-  if (isStaff(currentUser)) return <Navigate to="/" replace />
   if (network && !network.access?.isOwner) return <Navigate to={settingsPath(network.id)} replace />
 
   const stores = archive.filter((e) => e.kind === 'stores')

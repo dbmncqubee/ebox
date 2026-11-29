@@ -144,17 +144,17 @@ export function normalizePermissions(raw, network) {
 }
 
 /**
- * Працівник поза робочим часом чи призупинений (сервер: OUT_OF_HOURS / STAFF_PAUSED, lib/api) — ЛИШЕ ПЕРЕГЛЯД:
- * у всіх мережах лишаються тільки правила перегляду (rules.js: VIEW_RULES). Власник мережі — без обмежень.
+ * Людина в цій мережі поза робочим часом чи призупинена (server/members.js, lib/api) — тут ЛИШЕ ПЕРЕГЛЯД: лишаються
+ * тільки правила перегляду (rules.js: VIEW_RULES). В інших мережах і своєму бізнесі — як звичайно.
  */
-export function isReadOnly(userId = getCurrentUser()?.id) {
+export function isReadOnly(networkId, userId = getCurrentUser()?.id) {
   const token = userId ? getAccountToken(userId) : null
-  return Boolean(token && getOutOfHours()[token])
+  return Boolean(token && networkId && getOutOfHours()[token]?.[networkId])
 }
 
 function permissionsOf(network, userId) {
   const rules = normalizeRules(network.memberPermissions?.[userId], network)
-  return isReadOnly(userId) ? viewOnlyRules(rules) : rules
+  return isReadOnly(network.id, userId) ? viewOnlyRules(rules) : rules
 }
 
 /** Довірений: має правило «Працівники» (його правила й доступ змінює лише власник). */
@@ -492,7 +492,9 @@ let cachedNetworks = []
 export function getNetworksSnapshot() {
   const userId = getCurrentUser()?.id ?? null
   // частини порівнюємо окремо: склеювати весь JSON мереж у ключ на кожен виклик — зайве копіювання
-  const key = [userId, isReadOnly(userId), readRaw(NETWORKS_KEY)]
+  const token = userId ? getAccountToken(userId) : null
+  // «лише перегляд» по мережах (lib/api): той самий об’єкт, поки не змінився
+  const key = [userId, token ? (getOutOfHours()[token] ?? null) : null, readRaw(NETWORKS_KEY)]
   if (!cachedNetworksKey || key.some((part, i) => part !== cachedNetworksKey[i])) {
     cachedNetworks = userId
       ? readAll()
@@ -661,7 +663,7 @@ export async function createNetworkFor(networkId, kind, locationId, name) {
 }
 
 /**
- * Робочий час працівників (лише власник; src/lib/work-hours.js, перевіряє server/staff.js):
+ * Робочий час працівників (лише власник; src/lib/work-hours.js, перевіряє server/members.js):
  *   network.staffHours = { days: [Пн…Нд] } — загальний графік усіх працівників мережі (null / немає — без обмежень);
  *   network.staffAccess[userId].hours — свій графік працівника { days } або 'any' (без обмежень); немає — загальний;
  *   network.staffAccess[userId].allowUntil — «Дозволити працювати сьогодні».

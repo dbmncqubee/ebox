@@ -20,7 +20,7 @@ import { PinSwitchDialog } from '@/components/pin-switch-dialog'
 import { hasPin } from '@/lib/pin'
 import { lockEnabled } from '@/lib/lock'
 import { CountBadge } from '@/components/count-badge'
-import { useAccessRequestCounts } from '@/lib/staff'
+import { useAccessRequestCounts } from '@/lib/members'
 
 /** Підпис профілю — лише ім’я «Шевченко Т. Г.» (рядок 36px, як усі пункти — рішення власника 2026-11-21: без пошти й «працює на…»). */
 function ProfileInfo({ user }) {

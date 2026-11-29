@@ -436,8 +436,6 @@ export function InstancesTab({ state, onChange, sections, conflicts, storeId, pl
   )
 }
 
-/** Компактний рядок номерів екземпляра для списків (панель товару, каса): «LFB0123 · EN77801». */
-export const instanceShort = (item) => (item?.values ?? []).filter(Boolean).join(' · ')
 
 /** Поле номерів для документа приходу: ті самі рядки (номери + камера + ×) без стану вікна товару. */
 export function DocInstanceRows({ fields, rows, onChange, label, problems = new Map() }) {

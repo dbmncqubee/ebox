@@ -1,113 +1,138 @@
 import { useState } from 'react'
 import qrcode from 'qrcode-generator'
-import { Check, Clock, Copy, Link2, Loader2, MoreHorizontal, Pause, Play, UserMinus, UserPlus, X } from 'lucide-react'
+import { Check, Clock, Copy, Loader2, MoreHorizontal, Pause, Play, Share2, UserMinus, UserPlus, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/form-field'
-import { ConfirmDialog } from '@/components/networks/cash-registers'
-import { allowStaffNow, memberHoursOf } from '@/lib/networks'
-import { answerAccessRequest, createStaff, joinUrl, renewStaffLink, setStaffStatus } from '@/lib/staff'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { answerAccessRequest, cancelInvite, createInvite, inviteUrl, setMemberStatus } from '@/lib/members'
+import { allowStaffNow, memberHoursOf, soloOf } from '@/lib/networks'
+import { RULE_PRESETS } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
 
 const dateTime = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+const NONE = 'none'
+const PRESETS = [...RULE_PRESETS.map((p) => ({ value: p.key, label: p.label, kinds: p.kinds })), { value: NONE, label: 'Без доступу', kinds: ['stores', 'warehouses'] }]
 
 /**
- * Кнопка сторінки «Працівники» (лише власник): «Додати працівника» → вікно «Новий працівник» (прізвище, ім’я, по батькові,
- * пошта) → вікно «Посилання для входу» (одноразове, 3 дні: «Скопіювати» для Viber / Telegram або QR-код) →
- * далі — «Що бачить і може» в панелі працівника.
+ * Кнопка сторінки «Працівники» (власник і довірені; рішення власника 2026-11-29): «Запросити» → у які точки й з якими
+ * правилами («Продавець»… або «Без доступу» — правила потім) → одноразове посилання й QR-код (72 год). Людина відкриває його,
+ * реєструється чи входить — і її одразу додано (server/members.js). Акаунт людини лишається її власним.
  */
-export function AddStaffButton({ network, onChanged }) {
-  const [adding, setAdding] = useState(false)
-  const [link, setLink] = useState(null) // { name, token, expiresAt }
+export function InviteButton({ network }) {
+  const [open, setOpen] = useState(false)
+  const [link, setLink] = useState(null) // { token, invite, where }
   return (
     <>
-      <Button type="button" aria-haspopup="dialog" onClick={() => setAdding(true)}>
+      <Button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <UserPlus aria-hidden="true" />
-        Додати працівника
+        Запросити
       </Button>
-      <AddStaffDialog
+      <InviteDialog
         network={network}
-        open={adding}
-        onOpenChange={setAdding}
-        onCreated={({ staff, link: created }) => {
-          setAdding(false)
-          setLink({ name: formatShortName(staff), ...created })
-          onChanged?.()
+        open={open}
+        onOpenChange={setOpen}
+        onCreated={(created) => {
+          setOpen(false)
+          setLink(created)
         }}
       />
-      <LinkDialog link={link} onOpenChange={(open) => !open && setLink(null)} />
+      <LinkDialog network={network} link={link} onOpenChange={(value) => !value && setLink(null)} />
     </>
   )
 }
 
-/** «Новий працівник»: ПІБ → пошта (нею він входитиме) → «Додати». */
-function AddStaffDialog({ network, open, onOpenChange, onCreated }) {
-  const [form, setForm] = useState({ lastName: '', firstName: '', middleName: '', email: '' })
-  const [errors, setErrors] = useState({})
+/** «Запросити працівника»: точки (магазин мережі з однією точкою — сам) → набір правил → «Створити посилання». */
+function InviteDialog({ network, open, onOpenChange, onCreated }) {
+  const solo = soloOf(network)
+  const places = [...network.stores.map((s) => ({ ...s, kind: 'stores' })), ...network.warehouses.map((w) => ({ ...w, kind: 'warehouses' }))]
+  const [picked, setPicked] = useState(() => new Set())
+  const [preset, setPreset] = useState('seller')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      setForm({ lastName: '', firstName: '', middleName: '', email: '' })
-      setErrors({})
+      setPicked(new Set(solo ? [solo.item.id] : places.length === 1 ? [places[0].id] : []))
+      setPreset(places.some((p) => p.kind === 'stores') ? 'seller' : 'keeper')
+      setError('')
     }
   }
-  const set = (key) => (event) => {
-    setForm((f) => ({ ...f, [key]: event.target.value }))
-    setErrors((e) => ({ ...e, [key]: '', root: '' }))
-  }
-  const submit = async (event) => {
-    event.preventDefault()
-    const next = {}
-    if (!form.lastName.trim()) next.lastName = 'Введіть прізвище'
-    if (!form.firstName.trim()) next.firstName = 'Введіть ім’я'
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())) next.email = 'Перевірте пошту'
-    if (Object.keys(next).length) return setErrors(next)
+  const chosen = places.filter((p) => picked.has(p.id))
+  const kinds = new Set(chosen.map((p) => p.kind))
+  const presets = PRESETS.filter((p) => !chosen.length || [...kinds].every((k) => p.kinds.includes(k)))
+  const presetValue = presets.some((p) => p.value === preset) ? preset : NONE
+  const toggle = (id) =>
+    setPicked((set) => {
+      const next = new Set(set)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+
+  const submit = async () => {
+    if (!chosen.length) return setError('Виберіть, де людина працюватиме')
     setBusy(true)
+    setError('')
     try {
-      onCreated(await createStaff(network.id, form))
+      const created = await createInvite(network.id, chosen.map((p) => p.id), presetValue === NONE ? null : presetValue)
+      onCreated({ ...created, where: chosen.map((p) => p.name).join(', '), preset: PRESETS.find((p) => p.value === presetValue)?.label })
     } catch (err) {
-      setErrors(err?.field ? { [err.field]: err.message } : { root: err?.message || 'Не вдалося додати. Спробуйте ще раз.' })
+      setError(err?.message || 'Не вдалося створити посилання')
     } finally {
       setBusy(false)
     }
   }
+
   return (
     <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Новий працівник</DialogTitle>
-          <DialogDescription>Він отримає посилання, сам придумає пароль і бачитиме лише те, що ви дозволите.</DialogDescription>
+          <DialogTitle>Запросити працівника</DialogTitle>
+          <DialogDescription>Людина відкриє посилання, зареєструється чи увійде — і одразу працюватиме тут. Її акаунт лишається її власним.</DialogDescription>
         </DialogHeader>
-        <form id="add-staff" noValidate onSubmit={submit} className="flex flex-col gap-3">
-          <div className="grid gap-3 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
-            <FormField id="staff-last" label="Прізвище" error={errors.lastName}>
-              {(p) => <Input {...p} value={form.lastName} onChange={set('lastName')} autoComplete="off" />}
-            </FormField>
-            <FormField id="staff-first" label="Ім’я" error={errors.firstName}>
-              {(p) => <Input {...p} value={form.firstName} onChange={set('firstName')} autoComplete="off" />}
-            </FormField>
-          </div>
-          <FormField id="staff-middle" label="По батькові" optional>
-            {(p) => <Input {...p} value={form.middleName} onChange={set('middleName')} autoComplete="off" />}
-          </FormField>
-          <FormField id="staff-email" label="Пошта для входу" error={errors.email}>
-            {(p) => <Input {...p} type="email" inputMode="email" value={form.email} onChange={set('email')} autoComplete="off" spellCheck={false} placeholder="name@example.com" />}
-          </FormField>
-          {errors.root && (
-            <p role="alert" className="text-sm text-destructive">
-              {errors.root}
-            </p>
+        {!solo && places.length > 1 && (
+          <fieldset className="flex flex-col gap-1">
+            <legend className="mb-1 text-sm font-medium">Де працюватиме</legend>
+            {places.map((p) => (
+              <label key={p.id} className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-2 hover:bg-gs-a100">
+                <input type="checkbox" className="size-4 accent-[var(--gs-accent)]" checked={picked.has(p.id)} onChange={() => toggle(p.id)} />
+                <span className="min-w-0 flex-1 truncate text-sm">{p.name}</span>
+                <span className="text-xs text-muted-foreground">{p.kind === 'stores' ? 'магазин' : 'склад'}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <FormField id="invite-preset" label="Що зможе" description="Далі будь-що можна змінити у «Що бачить і може».">
+          {(fieldProps) => (
+            <Select value={presetValue} onValueChange={setPreset}>
+              <SelectTrigger {...fieldProps} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {presets.map((p) => (
+                  <SelectItem key={p.value} value={p.value}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
-        </form>
+        </FormField>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
         <DialogFooter>
-          <Button type="submit" form="add-staff" disabled={busy}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <UserPlus aria-hidden="true" />}
-            {busy ? 'Додаємо…' : 'Додати'}
+          <Button type="button" disabled={busy} onClick={submit}>
+            {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+            Створити посилання
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -115,10 +140,11 @@ function AddStaffDialog({ network, open, onOpenChange, onCreated }) {
   )
 }
 
-/** «Посилання для входу»: QR-код → поле з посиланням + «Скопіювати» → «Діє до …, лише один раз». */
-export function LinkDialog({ link, onOpenChange }) {
+/** «Посилання для працівника»: QR-код → поле з посиланням + «Скопіювати» / «Надіслати» → «Діє до …, лише один раз» → «Скасувати посилання». */
+function LinkDialog({ network, link, onOpenChange }) {
   const [copied, setCopied] = useState(false)
-  const url = link ? joinUrl(link.token) : ''
+  const [cancelling, setCancelling] = useState(false)
+  const url = link ? inviteUrl(link.token) : ''
   const svg = (() => {
     if (!url) return ''
     const qr = qrcode(0, 'M')
@@ -135,46 +161,64 @@ export function LinkDialog({ link, onOpenChange }) {
       // буфер недоступний — посилання видно в полі, його можна виділити
     }
   }
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
+  const share = () => navigator.share({ title: 'Запрошення в EBox', url }).catch(() => {})
+  const cancel = async () => {
+    setCancelling(true)
+    try {
+      await cancelInvite(network.id, link.invite.id)
+      onOpenChange(false)
+    } finally {
+      setCancelling(false)
+    }
+  }
   return (
     <Dialog open={Boolean(link)} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Посилання для входу</DialogTitle>
+          <DialogTitle>Посилання для працівника</DialogTitle>
           <DialogDescription>
-            {link ? `Для: ${link.name}. Надішліть у Viber чи Telegram або дайте відсканувати QR-код. Відкрити можна один раз, до ${dateTime.format(new Date(link.expiresAt))}.` : ''}
+            {link
+              ? `${link.where}${link.preset ? ` · ${link.preset}` : ''}. Надішліть у Viber чи Telegram або дайте відсканувати QR-код камерою телефона. Відкрити можна один раз, до ${dateTime.format(new Date(link.invite.expiresAt))}.`
+              : ''}
           </DialogDescription>
         </DialogHeader>
         {/* QR — на білому тлі в будь-якій темі (так його читає камера) */}
         <div className="mx-auto size-48 rounded-xl bg-white p-2 [&_svg]:size-full" aria-label="QR-код посилання" role="img" dangerouslySetInnerHTML={{ __html: svg }} />
         <div className="flex gap-3">
           <Input readOnly value={url} className="min-w-0 flex-1 font-mono text-xs" onFocus={(e) => e.target.select()} aria-label="Посилання" />
-          <Button type="button" variant="secondary" className="shrink-0" onClick={copy}>
-            {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-            {copied ? 'Скопійовано' : 'Скопіювати'}
+          <Button type="button" variant="secondary" className="shrink-0" onClick={canShare ? share : copy}>
+            {canShare ? <Share2 aria-hidden="true" /> : copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+            {canShare ? 'Надіслати' : copied ? 'Скопійовано' : 'Скопіювати'}
           </Button>
         </div>
+        <DialogFooter className="sm:justify-start">
+          <Button type="button" variant="ghost" disabled={cancelling} onClick={cancel}>
+            <X aria-hidden="true" />
+            Скасувати посилання
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
 }
 
 /**
- * Дії з працівником (кнопка «⋯» у рядку): посилання для входу (нове), дозволити працювати зараз (до кінця дня) /
- * скасувати дозвіл, призупинити / відновити, звільнити (з підтвердженням).
+ * Дії з людиною в мережі (кнопка «⋯» у панелі): відповісти на запит «дозвольте працювати», дозволити працювати сьогодні /
+ * скасувати дозвіл, призупинити / відновити, звільнити (лише з цієї мережі; акаунт лишається; її ФОП мережі відключається).
  */
-export function StaffActions({ network, person, info, request = null, onChanged }) {
-  const [link, setLink] = useState(null)
+export function StaffActions({ network, person, request = null }) {
   const [firing, setFiring] = useState(false)
   const [error, setError] = useState('')
   const name = formatShortName(person)
-  const paused = info?.status === 'paused'
+  const paused = Boolean(network.staffAccess?.[person.id]?.paused)
   const allowedUntil = network.staffAccess?.[person.id]?.allowUntil
   const allowed = allowedUntil && new Date(allowedUntil) > new Date()
+  const isFop = (network.fops ?? []).some((f) => f.userId === person.id)
   const run = async (fn) => {
     setError('')
     try {
       await fn()
-      onChanged?.()
     } catch (err) {
       setError(err?.message || 'Не вдалося. Спробуйте ще раз.')
     }
@@ -186,8 +230,7 @@ export function StaffActions({ network, person, info, request = null, onChanged 
   }
   return (
     <>
-      {/* відкрили меню — свіжий стан працівника (задав пароль — «Посилання для входу» вже немає) */}
-      <DropdownMenu onOpenChange={(open) => open && onChanged?.()}>
+      <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button type="button" variant="secondary" size="icon" className="shrink-0 text-muted-foreground hover:text-foreground" aria-label={`Дії: ${name}`}>
             <MoreHorizontal aria-hidden="true" />
@@ -197,34 +240,16 @@ export function StaffActions({ network, person, info, request = null, onChanged 
           {/* запит «дозвольте працювати» — першими: «Дозволити» (неробочий час — до кінця дня; призупинено — відновити) / «Відхилити» */}
           {request && (
             <>
-              <DropdownMenuItem onSelect={() => run(() => answerAccessRequest(person.id, true))}>
+              <DropdownMenuItem onSelect={() => run(() => answerAccessRequest(network.id, person.id, true))}>
                 <Check aria-hidden="true" />
                 {request.kind === 'paused' ? 'Дозволити: відновити роботу' : 'Дозволити: працювати сьогодні'}
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => run(() => answerAccessRequest(person.id, false))}>
+              <DropdownMenuItem onSelect={() => run(() => answerAccessRequest(network.id, person.id, false))}>
                 <X aria-hidden="true" />
                 Відхилити запит
               </DropdownMenuItem>
               <DropdownMenuSeparator />
             </>
-          )}
-          {/* посилання одноразове: працівник задав пароль — пункту більше немає */}
-          {!info.joined && (
-            <DropdownMenuItem
-              onSelect={() =>
-                run(async () => {
-                  try {
-                    setLink({ name, ...(await renewStaffLink(person.id)).link })
-                  } catch (err) {
-                    // працівник уже задав пароль (409) — посилання не потрібне, пункт зникне після оновлення
-                    if (err?.status !== 409) throw err
-                  }
-                })
-              }
-            >
-              <Link2 aria-hidden="true" />
-              Посилання для входу
-            </DropdownMenuItem>
           )}
           {memberHoursOf(network, person.id).days && (
             <DropdownMenuItem onSelect={() => run(() => allowStaffNow(network.id, person.id, allowed ? null : endOfDay()))}>
@@ -232,7 +257,7 @@ export function StaffActions({ network, person, info, request = null, onChanged 
               {allowed ? 'Скасувати дозвіл поза робочим часом' : 'Дозволити працювати сьогодні'}
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onSelect={() => run(() => setStaffStatus(person.id, paused ? 'active' : 'paused'))}>
+          <DropdownMenuItem onSelect={() => run(() => setMemberStatus(network.id, person.id, paused ? 'active' : 'paused'))}>
             {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
             {paused ? 'Відновити доступ' : 'Призупинити (відпустка, лікарняний)'}
           </DropdownMenuItem>
@@ -243,18 +268,18 @@ export function StaffActions({ network, person, info, request = null, onChanged 
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {error && <span className="sr-only" role="alert">{error}</span>}
-      <LinkDialog link={link} onOpenChange={(open) => !open && setLink(null)} />
+      {error && (
+        <span className="sr-only" role="alert">
+          {error}
+        </span>
+      )}
       <ConfirmDialog
         open={firing}
         onOpenChange={setFiring}
         title={`Звільнити ${name}?`}
-        description="Працівник одразу вийде з усіх пристроїв і більше не зможе увійти. Його ім’я в чеках і звітах лишиться. Повернути можна через «Додати працівника» з тією самою поштою."
+        description={`${name} більше не бачитиме цієї мережі. Акаунт людини лишається її власним, ім’я в чеках і звітах — теж.${isFop ? ' Її ФОП мережі відключиться: її магазини перейдуть на «Касу без ПРРО».' : ''} Повернути — новим посиланням.`}
         confirmLabel="Звільнити"
-        onConfirm={async () => {
-          await setStaffStatus(person.id, 'fired')
-          onChanged?.()
-        }}
+        onConfirm={() => setMemberStatus(network.id, person.id, 'fired')}
       />
     </>
   )
