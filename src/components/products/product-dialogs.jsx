@@ -286,17 +286,6 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
       </FormField>
       </div>
 
-      <FormField id={`${formId}-description`} label="Опис" optional error={errors.description?.message}>
-        {(fieldProps) => (
-          <textarea
-            {...fieldProps}
-            {...register('description')}
-            rows={3}
-            placeholder="Що важливо знати продавцю й покупцю: сумісність, комплектація, особливості"
-            className="min-h-20 w-full min-w-0 resize-y rounded-md bg-gs-100 px-3 py-2 text-sm text-gs-1000 outline-none transition-colors placeholder:text-gs-700 focus-visible:bg-gs-200 aria-invalid:bg-destructive/10"
-          />
-        )}
-      </FormField>
 
       <FormField
         id={`${formId}-photos`}
@@ -858,7 +847,7 @@ export function ProductDialog({
     if (getPrinterSettings().labelOnSave) onPrintLabel?.(saved)
   }
 
-  // перемикач «Унікальні номери» (під «Варіанти» в тому самому списку): увімкнено — назви номерів під ним
+  // перемикач «Унікальні номери» (під блоком «Варіанти»): увімкнено — назви номерів під ним
   const serialSwitch = (
     <SwitchRow
       id={`${formId}-serial`}
@@ -951,7 +940,6 @@ export function ProductDialog({
                     disabled={!isNew}
                     onChange={setVariantKind}
                   />
-                  {serialSwitch}
                 </ListBox>
                 {variantsOn && (
                 <section ref={variantsRef} aria-label="Варіанти" className="mt-6 scroll-mt-2">
@@ -977,6 +965,8 @@ export function ProductDialog({
                 />
                 </section>
                 )}
+                {/* «Унікальні номери» — під варіантами (рішення власника 2026-11-29): перемикач → назви номерів → екземпляри */}
+                <ListBox className="mt-6">{serialSwitch}</ListBox>
                 {/* новий товар: екземпляри — тут, під полями (з варіантами — у кожного варіанту свої); наявний — вкладка «Екземпляри» */}
                 {serial.on && isNew && serialList}
                 {serial.on && !isNew && (

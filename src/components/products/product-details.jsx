@@ -200,12 +200,6 @@ export function ProductDetails({ network, store, places = null, product, showPur
       </dl>
 
       {/* характеристики: Бренд · Bosch… (вкладка «Характеристики» вікна товару) */}
-      {product.description && (
-        <section aria-label="Опис" className="flex flex-col gap-2">
-          <h3 className={PANEL_HEADING}>Опис</h3>
-          <p className="text-sm whitespace-pre-line">{product.description}</p>
-        </section>
-      )}
       <SpecsList product={product} headingClass={PANEL_HEADING} />
 
       {!places && <InstancesHere store={store} products={supplyOf} />}

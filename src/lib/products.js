@@ -247,8 +247,6 @@ function cleanCard(networkId, data) {
     mainPhoto: Math.min(Math.max(0, Math.trunc(Number(data.mainPhoto) || 0)), Math.max(photos.length - 1, 0)),
     // варіант товару (колір, розмір…) — лише якщо передали: інакше (Excel, документи) позначка лишається як була
     ...(data.variant !== undefined ? { variant: normalizeVariant(data.variant) } : {}),
-    // опис — так само: не передали (Excel, документи) — лишається як був
-    ...(data.description !== undefined ? { description: String(data.description ?? '').trim().slice(0, 2000) } : {}),
     // характеристики (Бренд → Bosch…) — так само: не передали — лишаються як були
     ...(data.specs !== undefined ? { specs: normalizeSpecs(data.specs) } : {}),
     // унікальні номери (lib/serial-core.js): назви номерів і екземпляри — лише якщо передали (вікно товару)

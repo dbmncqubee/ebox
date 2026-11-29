@@ -32,8 +32,6 @@ export function makeProductSchema(currencies = []) {
       discountValue: z.string().trim(),
       photos: z.array(z.string()).max(MAX_PRODUCT_PHOTOS, `Не більше ${MAX_PRODUCT_PHOTOS} фото`),
       mainPhoto: z.number().int().min(0), // номер головного фото (порядок фото не змінюється)
-      // опис товару — у панелі товару
-      description: z.string().trim().max(2000, 'Опис — до 2000 символів'),
       // характеристики: рядки вкладки «Характеристики» (порожні не збережуться — lib/products normalizeSpecs)
       // group — розділ («Розміри»), порожньо — без розділу
       specs: z.array(
@@ -93,7 +91,6 @@ export const EMPTY_PRODUCT = {
   discountValue: '',
   photos: [],
   mainPhoto: 0,
-  description: '',
   specs: [],
 }
 
@@ -124,7 +121,6 @@ export function productToForm(product, currencies = [], storeId) {
     ...ruleToForm(product.discount),
     photos: product.photos ?? [],
     mainPhoto: product.mainPhoto ?? 0,
-    description: product.description ?? '',
     // key — лише для рядків вікна (React), у товар не йде
     specs: (product.specs ?? []).map((s, i) => ({ key: `s${i}`, group: s.group ?? '', name: s.name, value: s.value })),
   }
