@@ -10,7 +10,6 @@
  * (--background, --card, --primary…) і власні EBox (--surface, --raised, --control).
  */
 :root {
-  --chart-2: oklch(0.6 0.118 184.704);
   --gs-bg-100: #ffffff;
   --gs-bg-200: #fafafa;
   --gs-gray-100: #f2f2f2;
@@ -32,12 +31,15 @@
   --gs-red-800: #da2f35;
   --gs-red-900: #cb2a2f;
   --gs-red-fg: #cb2a2f;
+  /* стан «добре» (зелений) і «увага» (бурштиновий) — рішення власника 2026-11-29: один колір на значення по всій програмі */
+  --gs-green: #45a557;
+  --gs-green-fg: #297a3a;
+  --gs-amber: #f5a623;
+  --gs-amber-fg: #a35200;
   --gs-blue-700: #f97316;
   --gs-shadow-border: 0 0 0 1px #00000014;
-  --gs-shadow-small: 0px 2px 2px #0000000a;
   --gs-shadow-menu: 0 0 0 1px #0000000d, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
   --gs-shadow-modal: 0 0 0 1px #0000000d, 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
-  --gs-input-focus: 0 0 0 1px #00000038, 0 0 0 4px #00000014;
   --background: var(--gs-bg-200);
   --foreground: var(--gs-gray-1000);
   --card: var(--gs-bg-100);
@@ -51,7 +53,7 @@
   --muted-foreground: var(--gs-gray-900);
   --accent: var(--gs-alpha-100);
   --accent-foreground: var(--gs-gray-1000);
-  --destructive: var(--gs-red-800);
+  --destructive: var(--gs-red-fg);
   --border: var(--gs-alpha-400);
   --input: var(--gs-alpha-400);
   --ring: var(--gs-blue-700);
@@ -67,7 +69,6 @@
 :root[data-theme="dark"] {
   --surface: oklch(0.205 0 0);
   --raised: oklch(0.269 0 0);
-  --chart-2: oklch(0.696 0.17 162.48);
   --gs-bg-100: #0a0a0a;
   --gs-bg-200: #000000;
   --gs-gray-100: #242424;
@@ -88,12 +89,14 @@
   --gs-red-800: #d93036;
   --gs-red-900: #ff6166;
   --gs-red-fg: #ff6166;
+  --gs-green: #45a557;
+  --gs-green-fg: #62c073;
+  --gs-amber: #f5a623;
+  --gs-amber-fg: #f1a10d;
   --gs-blue-700: #f97316;
   --gs-shadow-border: 0 0 0 1px #ffffff24;
-  --gs-shadow-small: 0px 1px 2px #00000029;
   --gs-shadow-menu: 0 0 0 1px #ffffff12, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
   --gs-shadow-modal: 0 0 0 1px #ffffff12, 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
-  --gs-input-focus: 0 0 0 1px #ffffff5c, 0 0 0 4px #ffffff24;
   --background: var(--gs-bg-200);
   --foreground: var(--gs-gray-1000);
   --card: var(--gs-bg-100);
@@ -107,7 +110,7 @@
   --muted-foreground: var(--gs-gray-900);
   --accent: var(--gs-alpha-100);
   --accent-foreground: var(--gs-gray-1000);
-  --destructive: var(--gs-red-800);
+  --destructive: var(--gs-red-fg);
   --border: var(--gs-alpha-400);
   --input: var(--gs-alpha-400);
   --ring: var(--gs-blue-700);
@@ -155,19 +158,20 @@
   --color-gs-a400: var(--gs-alpha-400);
   --color-gs-primary-hover: var(--gs-primary-hover);
   --color-gs-red: var(--gs-red-800);
-  --color-gs-red-hover: var(--gs-red-900);
   --color-gs-red-fg: var(--gs-red-fg);
+  --color-gs-green: var(--gs-green);
+  --color-gs-green-fg: var(--gs-green-fg);
+  --color-gs-amber: var(--gs-amber);
+  --color-gs-amber-fg: var(--gs-amber-fg);
   --color-gs-blue: var(--gs-blue-700);
   --color-gs-accent: var(--gs-accent);
   --color-gs-accent-hover: var(--gs-accent-hover);
   --color-gs-accent-fg: var(--gs-accent-fg);
   --shadow-gs-border: var(--gs-shadow-border);
-  --shadow-gs-small: var(--gs-shadow-small);
   --shadow-gs-menu: var(--gs-shadow-menu);
   --shadow-gs-modal: var(--gs-shadow-modal);
   /* панель зі своєю лінією краю (права панель, шторки): лише тінь, без кільця — інакше край подвійний, «товстий» */
   --shadow-gs-drop: 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
-  --shadow-gs-input-focus: var(--gs-input-focus);
   --color-surface: var(--surface);
   --color-control: var(--control);
   --color-background: var(--background);
@@ -187,7 +191,6 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-chart-2: var(--chart-2);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar: var(--sidebar);
@@ -203,6 +206,25 @@
   }
   body {
     @apply min-h-dvh bg-background text-foreground antialiased;
+  }
+
+  /*
+   * Кнопки й поля скрізь однакові (рішення власника 2026-11-29): висота 36px, текст 14px / рядок 20px.
+   * Сторінки керування (settings-blocks.jsx, PAGE) збільшують --text-sm до 16px для тексту — кнопкам і полям повертаємо 14:
+   * 16px у полі 36px з дробовим рядком (22,86px) округлювався на 1–2px вище центру (Chromium, перевірено по пікселях).
+   * Button — за data-variant + data-size (їх ставить лише Button): тригер меню чи підказки з asChild підміняє йому data-slot.
+   */
+  [data-variant][data-size],
+  [data-slot="button"],
+  [data-slot="input"],
+  [data-slot="select-trigger"],
+  [data-slot="tabs-trigger"],
+  [data-slot="phone-input"],
+  [data-addon-field],
+  [data-slot="quantity-stepper"],
+  [data-slot="segmented"] {
+    --text-sm: 0.875rem;
+    --text-xs: 0.75rem;
   }
 
   /*
@@ -375,61 +397,31 @@
 }
 
 /*
- * «Очистити» в полі пошуку (type="search") — як «+» біля «Ваші місця» (Button variant="quiet"): лише значок × 16px,
- * без тла, сірий (muted-foreground), при наведенні — світліший (foreground). Рішення власника 2026-11-18.
+ * СКЛО (рішення власника 2026-11-30: «щоб не здавалось старим — прозорість, розмиття»; макет погоджено):
+ * панелі оболонки (glass-panel: ліва панель, кошик, спливні списки) — напівпрозорі з розмиттям. Ліва панель вікна налаштувань (glass-window-side) — прозора.
+ * !important — сильніше за класи тла на тих самих елементах.
  */
-@layer base {
-  input[type="search"]::-webkit-search-cancel-button {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 1rem;
-    height: 1rem;
-    margin-left: 0.5rem;
-    cursor: pointer;
-    background-color: var(--muted-foreground);
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / contain no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / contain no-repeat;
-    transition: background-color 150ms;
-  }
-  input[type="search"]::-webkit-search-cancel-button:hover {
-    background-color: var(--foreground);
-  }
-}
-
-/* Закріплена смуга над прокручуваним вмістом (фільтри «Звітів», варіант max-lg:glass-bar): напівпрозоре тло з розмиттям */
-@utility glass-bar {
-  background-color: color-mix(in oklab, var(--background) 70%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(1.5);
-  backdrop-filter: blur(20px) saturate(1.5);
-}
-
-/*
- * Панелі оболонки (glass-panel: ліва панель, кошик, спливні списки), закріплені смуги (glass-bar) і ліва панель вікна
- * налаштувань (glass-window-side) — суцільні, без розмиття (Geist). !important — сильніше за класи тла на тих самих елементах.
- */
-.glass-panel,
-.glass-bar,
-.glass-window-side {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
 .glass-panel {
-  background-color: var(--sidebar) !important;
+  background-color: color-mix(in srgb, var(--sidebar) 58%, transparent) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(1.6) !important;
+  backdrop-filter: blur(28px) saturate(1.6) !important;
   box-shadow: none;
 }
 :is([data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-slot="popover-content"]).glass-panel {
-  background-color: var(--popover) !important;
+  background-color: color-mix(in srgb, var(--popover) 82%, transparent) !important;
   box-shadow: var(--gs-shadow-menu);
 }
 .glass-window-side {
   background-color: transparent !important;
 }
-.glass-bar {
-  background-color: var(--background) !important;
-}
-/* Таблиця Geist (vercel.com/geist/table): без рамки й картки — стоїть прямо на сторінці; шапка, що прилипає, — тло сторінки */
-.table-scroll th {
-  background-color: var(--background) !important;
+/*
+ * Розділи сторінки керування (settings-blocks.jsx): розділювач між розділами — рівно посередині, 24px зверху й знизу (рішення власника
+ * 2026-11-30). Останній елемент розділу не додає місця під собою: у списку без рамки — без нижнього поля останнього рядка,
+ * («Порожньо» тепер скляна картка — зі своїми полями, 2026-11-30).
+ */
+.settings-block > :last-child[data-list-box] > :last-child,
+.settings-block > :last-child > [data-list-box]:last-child > :last-child {
+  padding-bottom: 0;
 }
 /* рядок, до якого прокручуємо (стрілки ↑ / ↓), не ховається під шапкою, що прилипає (36px) */
 .table-scroll tbody tr {
@@ -499,4 +491,77 @@
  */
 :is(.surface:not(button, a, [data-keep-frame]), [data-block], [data-list-box]):last-child {
   box-shadow: none;
+}
+
+:root {
+  /* скляна картка: тло, світлий відблиск згори, тонка рамка (теплі плями на фоні прибрано — рішення власника 2026-11-30: «не подобаються ці блики») */
+  --glass-bg: color-mix(in srgb, #ffffff 62%, transparent);
+  --glass-hi: color-mix(in srgb, #ffffff 85%, transparent);
+  --glass-line: #00000012;
+}
+:root[data-theme="dark"] {
+  --glass-bg: #ffffff0d;
+  --glass-hi: #ffffff14;
+  --glass-line: #ffffff1a;
+}
+/* скляна картка (головні числа, кроки, «Порожньо»): напівпрозора, з розмиттям того, що під нею */
+.glass-card {
+  border-radius: 1.125rem;
+  background-color: var(--glass-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow: inset 0 1px 0 var(--glass-hi), 0 0 0 1px var(--glass-line);
+}
+/* акцентна картка — головне число сторінки: помаранчевий перехід у рожевий і м’яке світіння знизу */
+.accent-card {
+  border-radius: 1.125rem;
+  color: #fff;
+  background: linear-gradient(135deg, var(--gs-accent), color-mix(in srgb, var(--gs-accent) 70%, #f43f5e));
+  box-shadow: 0 12px 30px -12px var(--gs-accent);
+}
+/* вікна: сторінка позаду розмита, саме вікно — матове скло */
+[data-slot="dialog-overlay"] {
+  background-color: color-mix(in srgb, #1e140a 18%, transparent) !important;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+:root[data-theme="dark"] [data-slot="dialog-overlay"] {
+  background-color: #00000059 !important;
+}
+[data-slot="dialog-content"] {
+  background-color: color-mix(in srgb, var(--popover) 76%, transparent);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  backdrop-filter: blur(30px) saturate(1.8);
+}
+@media (min-width: 640px) {
+  [data-slot="dialog-content"] {
+    box-shadow: 0 0 0 1px var(--glass-line), 0 30px 80px -20px #00000059;
+  }
+}
+/* смуга вгорі на телефоні — скло, як ліва панель */
+.glass-bar {
+  background-color: color-mix(in srgb, var(--background) 60%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+}
+/* шапка таблиці, що прилипає, — прозора з розмиттям (не суцільна смуга поверх теплого фону) */
+.table-scroll th {
+  background-color: color-mix(in srgb, var(--background) 55%, transparent) !important;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+/*
+ * Акцентна заливка (рішення власника 2026-11-30: «акцентні кнопки — такий самий легкий градієнт», як .accent-card і значок EBox):
+ * помаранчевий → з домішкою рожевого, ледь помітне світіння. Наведення / відкрите меню — темніший перехід.
+ */
+.accent-fill {
+  background-color: var(--gs-accent);
+  background-image: linear-gradient(135deg, var(--gs-accent), color-mix(in srgb, var(--gs-accent) 70%, #f43f5e));
+  box-shadow: 0 6px 16px -10px var(--gs-accent);
+}
+.accent-fill:hover,
+.accent-fill[aria-expanded="true"],
+.accent-fill[data-state="open"] {
+  background-image: linear-gradient(135deg, var(--gs-accent-hover), color-mix(in srgb, var(--gs-accent-hover) 70%, #e11d48));
 }

@@ -29,7 +29,7 @@ import { buildHead, checkDocument, isFiscalMode, modeOf, returnModeText, service
 import { FiscalError } from '../src/lib/fiscal/errors.js'
 import { DOC } from '../src/lib/fiscal/xml.js'
 import { bonusFor, bonusProgramOf } from '../src/lib/bonus-core.js'
-import { customerPart } from '../src/lib/discounts-core.js'
+import { autoPart, groupsOf } from '../src/lib/discounts-core.js'
 import { normalizeRules, OWNER_CASHIER } from '../src/lib/rules.js'
 import { cashiersOfFop, fopOfStore, fopSignerId, OWNER_FOP } from '../src/lib/fop-core.js'
 import { formatShortName } from '../src/lib/user-name.js'
@@ -525,10 +525,19 @@ async function findCustomer(client, networkId, id) {
   return rows[0]?.data ?? null
 }
 
-/** Найбільша знижка покупця на чек (його %, без правил касира), ₴ — як lib/discounts customerPart. */
-function buyerLimit(customer, lines) {
+/**
+ * Найбільша автоматична знижка на чек, ₴: на кожну позицію — акція чи знижка покупця, більша (без правил касира) —
+ * як lib/discounts-core autoPart. products — картки товарів чека з бази.
+ */
+function autoLimit(network, storeId, customer, lines, products, at) {
   const pct = Math.min(100, Math.max(0, Number(customer?.discount) || 0))
-  return round2(lines.reduce((acc, l) => acc + customerPart(round2(l.price * l.quantity), pct), 0))
+  const groups = groupsOf(network)
+  return round2(
+    lines.reduce((acc, l) => {
+      const product = products?.get(String(l.productId ?? '')) ?? { id: l.productId }
+      return acc + autoPart({ network, product, gross: round2(l.price * l.quantity), quantity: l.quantity, storeId, at, groups, buyerPct: pct }).auto
+    }, 0)
+  )
 }
 
 /**
@@ -588,16 +597,26 @@ export async function findSales({ user }, body) {
   return { shifts: [...found, ...returns] }
 }
 
+/**
+ * Момент продажу для акцій: офлайн-чек приходить пізніше — беремо його час, якщо він не з майбутнього й не старший за 7 днів
+ * (довше офлайн каса не працює); інакше — зараз.
+ */
+function saleMoment(draft) {
+  const t = Date.parse(draft?.createdAt ?? draft?.at ?? '')
+  return Number.isFinite(t) && t <= Date.now() + 60_000 && t >= Date.now() - 7 * 86400000 ? new Date(t) : new Date()
+}
+
 /** Знижка касира й списання бонусів — лише з правилами магазину (термінал перевіряє теж, але сервер йому не довіряє). */
-function checkSaleRules(network, user, storeId, draft, customer) {
+function checkSaleRules(network, user, storeId, draft, customer, products) {
   if (draft?.type !== 'sale' || network.ownerId === user.id) return
-  // знижка покупця — не більша за його % (картка на сервері); решта — знижка касира
-  const buyer = Math.min(Number(draft.customerDiscount) || 0, buyerLimit(customer, draft.lines) + 0.001)
+  // знижка покупця й акції — не більші за автоматичну (картка покупця й акції на сервері); решта — знижка касира
+  const claimed = (Number(draft.customerDiscount) || 0) + (Number(draft.promoDiscount) || 0)
+  const buyer = Math.min(claimed, autoLimit(network, storeId, customer, draft.lines, products, saleMoment(draft)) + 0.001)
   const own = round2((Number(draft.manualDiscount) || 0) - buyer)
   if (own > 0.005 && !hasRule(network, user.id, storeId, 'discount')) {
     // касир знижки не вводив — на пристрої застаріла знижка покупця
-    const stale = Math.abs((Number(draft.manualDiscount) || 0) - (Number(draft.customerDiscount) || 0)) <= 0.005
-    throw new ApiError(403, stale ? 'Знижка покупця змінилась — виберіть покупця ще раз' : 'Немає правила «Давати знижку»', { code: 'FORBIDDEN' })
+    const stale = Math.abs((Number(draft.manualDiscount) || 0) - claimed) <= 0.005
+    throw new ApiError(403, stale ? 'Знижка покупця чи акція змінилась — оновіть кошик' : 'Немає правила «Давати знижку»', { code: 'FORBIDDEN' })
   }
   if (Number(draft.bonus?.spent) > 0 && !hasRule(network, user.id, storeId, 'bonusSpend')) throw new ApiError(403, 'Немає правила «Списувати бонуси»', { code: 'FORBIDDEN' })
 }
@@ -617,10 +636,10 @@ const returnLine = ({ cost: _c, instanceId: _i, serials: _s, ...line }, sold) =>
 
 /** Продаж не власника: правила «Знижка» й «Списувати бонуси», ціни й межі знижок — за картками товарів. */
 function checkSale(network, user, storeId, draft, customer, products, rates) {
-  checkSaleRules(network, user, storeId, draft, customer)
+  checkSaleRules(network, user, storeId, draft, customer, products)
   if (network.ownerId === user.id) return
   const limit = Number(rulesOf(network, user.id).locations[storeId]?.discountLimit)
-  checkPrices({ network, products, rates, lines: draft.lines, memberLimit: limit > 0 ? Math.min(100, limit) : null, buyerPct: Math.min(100, Math.max(0, Number(customer?.discount) || 0)) })
+  checkPrices({ network, products, rates, lines: draft.lines, storeId, at: saleMoment(draft), memberLimit: limit > 0 ? Math.min(100, limit) : null, buyerPct: Math.min(100, Math.max(0, Number(customer?.discount) || 0)) })
 }
 
 /**

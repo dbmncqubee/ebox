@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { productsByCode } from '@/lib/barcode'
 import { ArrowDown, ArrowUp, ArrowUpDown, FileDown, FolderTree, PackageOpen, Pencil, Plus, Printer, Upload } from 'lucide-react'
@@ -24,7 +24,7 @@ import { PrintLabelDialog } from '@/components/products/print-label-dialog'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SearchField } from '@/components/store/store-header'
 import { useNetwork } from '@/hooks/use-networks'
-import { useNetworkProducts } from '@/hooks/use-products'
+import { ukCollator, useNetworkProducts } from '@/hooks/use-products'
 import { useStockView } from '@/hooks/use-stock-here'
 import { useRates } from '@/hooks/use-rates'
 import { BASE_CURRENCY, formatAmount, formatUah, kindOf, resolveRate, toUah } from '@/lib/currencies'
@@ -32,9 +32,9 @@ import { can, canNetwork, networkLocationsBrief, soloOf } from '@/lib/networks'
 import { GroupsDialog } from '@/components/networks/network-groups-tab'
 import { locationPath, networkPath, networkProductsPath } from '@/lib/routes'
 import { useWorkplace } from '@/lib/workplace'
-import { matchesProduct } from '@/lib/product-search'
+import { productMatcher, warmProductSearch } from '@/lib/product-search'
 import { playScanSignal } from '@/lib/scan-sound'
-import { deleteProduct, deleteProducts, minStockAt, stockAt } from '@/lib/products'
+import { deleteProduct, deleteProducts, getProductById, minStockAt, stockAt } from '@/lib/products'
 import { BulkBar } from '@/components/products/bulk-actions'
 import { cn, round3 } from '@/lib/utils'
 import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
@@ -49,6 +49,7 @@ import { roundingOf, roundPrice } from '@/lib/rounding'
 import { EmptyTableRow } from '@/components/empty-state'
 import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { useArrowSelect } from '@/hooks/use-arrow-select'
+import { useUrlAction } from '@/hooks/use-url-action'
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
@@ -90,6 +91,8 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
   const [selectedId, setSelectedId] = useState(null)
   // вікно товару: 'new' — новий звичайний товар, 'new-variants' — новий товар з варіантами («Додати товар» → меню), true — редагування вибраного
   const [dialog, setDialog] = useState(null)
+  // «Додати товар» з пошуку Ctrl+K (?new=product)
+  useUrlAction('product', () => setDialog('new'))
   // стабільні (useCallback) — рядки таблиці memo і не перемальовуються через нові функції
   const selectProduct = useCallback((id) => setSelectedId(id), [])
   const checkProducts = useCallback(
@@ -115,33 +118,53 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
     if (store) document.title = `Товари · ${places ? network.name : store.name} — EBox`
   }, [store, network, places])
 
-  const trimmed = query.trim()
+  // пошук — відкладено (useDeferredValue): поле й кнопки відповідають одразу, список 20 000 товарів фільтрується за ними
+  const searchQuery = useDeferredValue(query)
+  const trimmed = searchQuery.trim()
   const groups = useMemo(() => groupsOf(network), [network])
+  const groupIds = useMemo(() => new Set(groups.map((g) => g.id)), [groups])
   // вибрану групу видалили — знову «Усі групи»
-  const activeGroup = groupFilter === 'all' || groupFilter === 'none' || groups.some((g) => g.id === groupFilter) ? groupFilter : 'all'
+  const activeGroup = groupFilter === 'all' || groupFilter === 'none' || groupIds.has(groupFilter) ? groupFilter : 'all'
   const filtered = useMemo(() => {
     const inGroup =
-      activeGroup === 'all' ? null : activeGroup === 'none' ? (p) => !p.groupId || !groups.some((g) => g.id === p.groupId) : ((ids) => (p) => ids.has(p.groupId))(withDescendants(groups, activeGroup))
-    const list = products.filter((p) => (!inGroup || inGroup(p)) && matchesProduct(p, trimmed))
+      activeGroup === 'all' ? null : activeGroup === 'none' ? (p) => !p.groupId || !groupIds.has(p.groupId) : ((ids) => (p) => ids.has(p.groupId))(withDescendants(groups, activeGroup))
+    // запит розбираємо раз (lib/product-search), текст товару — з кешу
+    const match = productMatcher(trimmed)
+    const list = inGroup || match ? products.filter((p) => (!inGroup || inGroup(p)) && (!match || match(p))) : products
+    // за назвою від А до Я — так уже впорядковано (useNetworkProducts): не сортуємо заново
+    if (sort.key === 'name' && sort.dir === 1) return list
     const value = {
       name: (p) => p.name,
       sale: (p) => Number(p.salePrice) || 0,
       purchase: (p) => Number(p.purchasePrice) || 0,
       stock: (p) => (store ? stockIn(p, store, places, stockView) : 0),
     }[sort.key]
-    return [...list].sort((a, b) => {
-      const x = value(a)
-      const y = value(b)
-      const c = typeof x === 'string' ? x.localeCompare(y, 'uk') : x - y
-      return c * sort.dir || a.name.localeCompare(b.name, 'uk')
+    // значення для сортування — раз на товар, а не в кожному порівнянні («Уся мережа» — сума по точках)
+    const keyed = list.map((p) => ({ p, v: value(p) }))
+    keyed.sort((a, b) => {
+      const x = a.v
+      const y = b.v
+      const c = typeof x === 'string' ? ukCollator.compare(x, y) : x - y
+      return c * sort.dir || ukCollator.compare(a.p.name, b.p.name)
     })
+    return keyed.map((x) => x.p)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, trimmed, groups, activeGroup, sort, store, places, stockView])
+  }, [products, trimmed, groups, groupIds, activeGroup, sort, store, places, stockView])
   // товар з характеристиками (рішення власника 2026-11-22, макет А2): варіанти — ОДНИМ рядком товару, подробиці праворуч
   const vGroups = useMemo(() => variantGroups(products), [products])
   const items = useMemo(() => collapseVariants(filtered, vGroups), [filtered, vGroups])
+  // тексти для пошуку — заздалегідь, у вільний час (перший Enter не будує їх для всіх товарів)
+  useEffect(() => warmProductSearch(products), [products])
   // вибрані, яких уже немає (видалили), — не рахуємо
-  const checkedIds = products.filter((p) => checked.has(p.id)).map((p) => p.id)
+  const checkedIds = useMemo(() => (checked.size ? products.filter((p) => checked.has(p.id)).map((p) => p.id) : []), [products, checked])
+  // стовпці «Артикул» / «Штрихкод» — лише якщо хоч в одного товару є значення
+  const showSku = useMemo(() => products.length === 0 || products.some((p) => p.sku), [products])
+  const showCode = useMemo(() => products.length === 0 || products.some((p) => p.code), [products])
+  /** Товар цієї мережі за id (покажчик знімка, а не перебір каталогу). */
+  const productOf = (id) => {
+    const p = id ? getProductById(id) : null
+    return p && p.networkId === networkId ? p : undefined
+  }
 
   if (!network || !store) return <NotFound title={kind === 'stores' ? 'Магазин не знайдено' : 'Склад не знайдено'} />
   // точка мережі: «Товари» — на сторінці мережі (з цією точкою вибраною); окремий магазин — тут
@@ -158,7 +181,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
   // Після видалення товару його немає в списку — панель і вікно закриються самі.
   // вибрано рядок товару з характеристиками — «g:<groupId>»
   // рядок варіанту — панель цього варіанту (його фото, ціни, залишки); рядок-заголовок товару — панель усього товару
-  const selectedOne = products.find((p) => p.id === selectedId)
+  const selectedOne = productOf(selectedId)
   const selectedGroup = typeof selectedId === 'string' && selectedId.startsWith('g:') ? vGroups.get(selectedId.slice(2)) : undefined
   const selected = selectedGroup ? selectedGroup.variants[0] : selectedOne
   const editing = dialog === true && canEdit ? selected : undefined
@@ -324,8 +347,8 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
           // галочки — лише якщо є хоч одна дія над кількома
           checked={canEdit || canLabels || canDelete ? checked : null}
           onCheck={checkProducts}
-          showSku={products.length === 0 || products.some((p) => p.sku)}
-          showCode={products.length === 0 || products.some((p) => p.code)}
+          showSku={showSku}
+          showCode={showCode}
           // порожньо — одразу що робити: з Excel (і шаблон для заповнення); «Додати товар» — уже вгорі праворуч
           emptyActions={
             products.length === 0 && excel.canImport && !places && (
@@ -367,7 +390,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
         network={network}
         store={store}
         // свіжі дані товару (після збереження), якщо він уже є в списку; масив — кілька вибраних
-        product={printFor && !Array.isArray(printFor) ? (products.find((p) => p.id === printFor.id) ?? printFor) : null}
+        product={printFor && !Array.isArray(printFor) ? (productOf(printFor.id) ?? printFor) : null}
         products={Array.isArray(printFor) ? printFor : undefined}
         open={Boolean(printFor)}
         onOpenChange={(open) => !open && setPrintFor(null)}
@@ -472,8 +495,10 @@ function ProductsTable({ network, store, places = null, products, searching = fa
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [network, store, places, sv, rates, paths, showSku, showCode, hasGroups, showPurchase, Boolean(checked), searching]
   )
-  const allOn = Boolean(checked) && allIds.length > 0 && allIds.every((id) => checked.has(id))
-  const someOn = Boolean(checked) && allIds.some((id) => checked.has(id))
+  const { allOn, someOn } = useMemo(() => {
+    if (!checked?.size) return { allOn: false, someOn: false }
+    return { allOn: allIds.length > 0 && allIds.every((id) => checked.has(id)), someOn: allIds.some((id) => checked.has(id)) }
+  }, [allIds, checked])
 
   return (
     <div ref={frame} className={TABLE_FRAME}>
@@ -581,7 +606,7 @@ function PlaceCell({ value, text, low, note }) {
   return (
     <TableCell className="text-right tabular-nums @max-[56rem]:hidden">
       <div className="flex flex-col items-end gap-1">
-        <span className={cn(value === 0 && !low && 'text-muted-foreground', low && 'font-medium text-amber-600 dark:text-amber-400')}>{text ?? amount.format(value)}</span>
+        <span className={cn(value === 0 && !low && 'text-muted-foreground', low && 'font-medium text-gs-amber-fg')}>{text ?? amount.format(value)}</span>
         {note && <span className="text-xs text-muted-foreground">{note}</span>}
       </div>
     </TableCell>
@@ -589,7 +614,7 @@ function PlaceCell({ value, text, low, note }) {
 }
 function PlaceLines({ items }) {
   return items.map((x) => (
-    <span key={x.key} className={cn('hidden max-w-32 gap-1 text-xs text-muted-foreground @max-[56rem]:flex', x.low && 'text-amber-600 dark:text-amber-400')}>
+    <span key={x.key} className={cn('hidden max-w-32 gap-1 text-xs text-muted-foreground @max-[56rem]:flex', x.low && 'text-gs-amber-fg')}>
       <span className="truncate">{x.name}</span>
       <span className="shrink-0">{x.text ?? amount.format(x.value)}</span>
     </span>
@@ -655,7 +680,7 @@ const ProductRow = memo(function ProductRow({ rowRef, index, product, selected, 
       ))}
       <TableCell className="text-right tabular-nums">
         <div className="flex flex-col items-end gap-1">
-          <span className={cn(here === 0 && !isLow && 'text-muted-foreground', places && 'font-medium', isLow && !places && 'font-medium text-amber-600 dark:text-amber-400')}>
+          <span className={cn(here === 0 && !isLow && 'text-muted-foreground', places && 'font-medium', isLow && !places && 'font-medium text-gs-amber-fg')}>
             {sv.text(here, product.unit, places ? null : store.id)}
           </span>
           {isLow && !places && <span className="text-xs text-muted-foreground">мін. {amount.format(min)}</span>}
@@ -752,7 +777,7 @@ const GroupRow = memo(function GroupRow({ rowRef, index, item, selected, checked
       })}
       <TableCell className="text-right tabular-nums">
         <div className="flex flex-col items-end gap-1">
-          <span className={cn(here === 0 && !lowCount && 'text-muted-foreground', places && 'font-medium', lowCount > 0 && !places && 'font-medium text-amber-600 dark:text-amber-400')}>
+          <span className={cn(here === 0 && !lowCount && 'text-muted-foreground', places && 'font-medium', lowCount > 0 && !places && 'font-medium text-gs-amber-fg')}>
             {sv.text(here, first.unit, places ? null : store.id)}
           </span>
           {lowCount > 0 && !places && <span className="text-xs text-muted-foreground">мало: {lowCount} вар.</span>}

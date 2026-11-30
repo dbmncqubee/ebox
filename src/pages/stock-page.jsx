@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/page'
-import { useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeftRight, ClipboardList, Copy, Inbox, Loader2, PackageMinus, PackagePlus, Printer, ScanLine, Store, Tag, TriangleAlert, Truck, Warehouse, X } from 'lucide-react'
 import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
@@ -27,7 +27,8 @@ import { SearchField } from '@/components/store/store-header'
 import { useNetwork } from '@/hooks/use-networks'
 import { usePlaceChoice } from '@/hooks/use-place-choice'
 import { useStockDocs } from '@/hooks/use-stock-docs'
-import { smartMatch } from '@/lib/smart-search'
+import { compileQuery, searchText, tokensOf } from '@/lib/smart-search'
+import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { showNotice } from '@/lib/notices'
 import { placesWith } from '@/lib/menu'
 import { can, canAny, networkLocationsBrief, soloOf } from '@/lib/networks'
@@ -254,32 +255,53 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
     points.find((p) => needsAction(d, p.item.id)) ?? actorOf(d) ?? points.find((p) => p.item.id === d.storeId && concerns(d, p.item.id)) ?? points.find((p) => concerns(d, p.item.id)) ?? points[0]
   const waitsHere = (d) => points.some((p) => needsAction(d, p.item.id) && Boolean(actorOf(d)))
   // без правила «Бачити документи» — лише чернетки й те, що чекає дії тут
-  const listed = docs.filter((d) => points.some((p) => concerns(d, p.item.id) && (ruleAt(p, 'stockView') || d.status === 'draft' || d.status === 'request-draft' || needsAction(d, p.item.id))))
+  const listed = useMemo(
+    () => docs.filter((d) => points.some((p) => concerns(d, p.item.id) && (ruleAt(p, 'stockView') || d.status === 'draft' || d.status === 'request-draft' || needsAction(d, p.item.id)))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [docs, points, network]
+  )
   const waiting = listed.filter(waitsHere).length
   const inFilter = (d) => (filter === 'all' ? true : filter === 'action' ? waitsHere(d) : d.type === filter)
 
   const currencies = network.currencies ?? []
-  // «Розумний» пошук (lib/smart-search.js): слова в будь-якому порядку — по всіх даних документа
-  const needle = query.trim()
-  const scoped = listed.filter(inFilter)
+  // «Розумний» пошук (lib/smart-search.js): слова в будь-якому порядку — по всіх даних документа; відкладено
+  // (useDeferredValue) — поле відповідає одразу, документи фільтруються за ним
+  const searchQuery = useDeferredValue(query)
+  const needle = searchQuery.trim()
   const placeText = (d) => (d.type === 'transfer' ? `${d.fromName || '—'} → ${d.toName || '—'}` : (viewOf(d)?.item.name ?? '—'))
-  const shown = needle
-    ? listed.filter((d) =>
-        smartMatch(needle, [
-          d.number,
-          many ? placeText(d) : null,
-          DOC_TYPES[d.type].label,
-          d.supplier,
-          d.invoice,
-          d.reason,
-          d.authorName,
-          d.fromName,
-          d.toName,
-          d.lines.map((l) => [l.name, l.sku, l.code]),
-          (d.postedAt ?? d.createdAt) ? dateFormat.format(new Date(d.postedAt ?? d.createdAt)) : null,
-        ])
-      )
-    : scoped
+  // текст для пошуку — раз на документ (кеш за об’єктом документа; назва точки — з вибраних точок, тож новий кеш на нові точки)
+  const searchTexts = useMemo(() => new WeakMap(), [many, points, network])
+  const textOf = (d) => {
+    let text = searchTexts.get(d)
+    if (text === undefined) {
+      text = searchText([
+        d.number,
+        many ? placeText(d) : null,
+        DOC_TYPES[d.type].label,
+        d.supplier,
+        d.invoice,
+        d.reason,
+        d.authorName,
+        d.fromName,
+        d.toName,
+        d.lines.map((l) => [l.name, l.sku, l.code]),
+        (d.postedAt ?? d.createdAt) ? dateFormat.format(new Date(d.postedAt ?? d.createdAt)) : null,
+      ])
+      searchTexts.set(d, text)
+    }
+    return text
+  }
+  const shown = useMemo(() => {
+    if (!needle) return listed.filter(inFilter)
+    if (!tokensOf(needle).length) return listed
+    // запит розбираємо раз, а не на кожен документ
+    const test = compileQuery(needle)
+    return listed.filter((d) => test(textOf(d)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listed, needle, filter, searchTexts])
+  // сотні й тисячі документів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
+  const frameRef = useRef(null)
+  const virtual = useVirtualRows({ count: shown.length, scrollRef: frameRef, keyOf: (i) => shown[i].id })
   // праворуч — документ, який тут лише переглядають (проведений, у дорозі до іншої точки, запит…)
   // змінювати тут можна, коли документ чекає цю точку і в учасника є відповідне правило
   const selected = listed.find((d) => d.id === selectedId && d.status !== 'draft' && !actorOf(d))
@@ -542,7 +564,7 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
         }}
       />
 
-      <div className={TABLE_FRAME}>
+      <div ref={frameRef} className={TABLE_FRAME}>
         <Table>
           <TableHeader>
             <TableRow>
@@ -561,7 +583,10 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
             {shown.length === 0 ? (
               <EmptyTableRow colSpan={many ? 9 : 8} icon={ClipboardList} title={listed.length === 0 ? 'Документів поки немає' : 'Нічого не знайдено'} />
             ) : (
-              shown.map((doc) => {
+              <>
+              <VirtualSpacer height={virtual.top} colSpan={many ? 9 : 8} />
+              {virtual.rows.map(({ index }) => {
+                const doc = shown[index]
                 const here = viewOf(doc).item.id
                 const side = transferSide(doc, here)
                 const Icon = DOC_ICONS[side === 'in' && doc.status !== 'sent' && doc.status !== 'received' ? 'request' : doc.type]
@@ -572,6 +597,8 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
                 return (
                   <TableRow
                     key={doc.id}
+                    ref={virtual.virtualizer.measureElement}
+                    data-index={index}
                     tabIndex={0}
                     aria-label={`${docLabel(doc, side)} ${doc.number ?? status ?? ''} — відкрити`}
                     data-state={doc.id === selected?.id ? 'selected' : undefined}
@@ -616,7 +643,9 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
                     <TableCell>{doc.authorName}</TableCell>
                   </TableRow>
                 )
-              })
+              })}
+              <VirtualSpacer height={virtual.bottom} colSpan={many ? 9 : 8} />
+              </>
             )}
           </TableBody>
         </Table>

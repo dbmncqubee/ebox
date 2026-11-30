@@ -477,7 +477,15 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
     const a = access(networkIdOf(collection, id, data))
     if (a) {
       data = guardPut(a, collection, old, data)
-      if (collection === 'customers' && !old) data = { ...data, bonus: (await earnedBonus(client, data.networkId, id)) ?? (a.owner ? Number(data.bonus) || 0 : 0) }
+      if (collection === 'customers' && !old) {
+        // перенесені з іншої програми бонуси (opening, імпорт «Покупці»; не власнику guardPut уже лишив лише дозволене) + зароблені чеками
+        const opening = Number(data.opening?.bonus)
+        const carried = Number.isFinite(opening) && opening > 0 ? Math.min(1_000_000, Math.round(opening * 100) / 100) : 0
+        if (carried) data = { ...data, opening: { bonus: carried, at: String(data.opening?.at ?? new Date().toISOString()).slice(0, 40) } }
+        else delete data.opening
+        const earned = await earnedBonus(client, data.networkId, id)
+        data = { ...data, bonus: earned != null ? Math.round((earned + carried) * 100) / 100 : carried || (a.owner ? Number(data.bonus) || 0 : 0) }
+      }
       // унікальні номери: продане не змінює ніхто, прибране не повертається, номер не повторюється в мережі
       if (collection === 'products') data = await guardInstances(client, a, old, data)
       if (collection === 'stockDocs') {

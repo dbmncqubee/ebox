@@ -2,6 +2,7 @@ import { Minus, Plus } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { FIELD_BUTTON } from '@/components/field-button'
 
 /**
  * Кількість «− N +» — ОДНА «пігулка» 40px без рамки (тло на тон світліше за блок): − ліворуч, число по центру,
@@ -12,12 +13,12 @@ import { cn } from '@/lib/utils'
 export function QuantityStepper({ label, text, input, unit, onDec, onInc, decDisabled = false, incDisabled = false, className }) {
   return (
     <div className={cn('flex items-center gap-2', className)}>
-      <div className="flex h-9 w-32 items-stretch overflow-hidden rounded-md bg-gs-100 pointer-coarse:h-9 pointer-coarse:w-36">
+      <div data-slot="quantity-stepper" className="flex h-9 w-32 items-center overflow-hidden rounded-md bg-gs-100 px-1 pointer-coarse:w-36">
         <Button
           type="button"
-          variant="secondary"
+          variant="bare"
           size="icon"
-          className="h-full shrink-0 rounded-none pointer-coarse:w-9"
+          className={FIELD_BUTTON}
           aria-label={`Менше «${label}»`}
           disabled={decDisabled}
           onClick={onDec}
@@ -38,9 +39,9 @@ export function QuantityStepper({ label, text, input, unit, onDec, onInc, decDis
         )}
         <Button
           type="button"
-          variant="secondary"
+          variant="bare"
           size="icon"
-          className="h-full shrink-0 rounded-none pointer-coarse:w-9"
+          className={FIELD_BUTTON}
           aria-label={`Більше «${label}»`}
           disabled={incDisabled}
           onClick={onInc}

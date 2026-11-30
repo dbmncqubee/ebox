@@ -81,7 +81,7 @@ function FullPage({ html, title }) {
   const ref = useRef(null)
   const width = useWidth(ref)
   return (
-    <div ref={ref} className="min-h-0 flex-1 overflow-y-auto bg-muted p-2">
+    <div ref={ref} className="min-h-0 flex-1 overflow-y-auto bg-gs-100 p-2">
       {width > 32 && (
         <div className="flex justify-center">
           <Page html={html} title={title} width={Math.min(width - 32, A4_PX * MAX_SCALE)} />

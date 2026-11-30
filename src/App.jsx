@@ -22,6 +22,8 @@ const PAGE_LOADERS = {
   CustomersPage: () => import('@/pages/customers-page'),
   SuppliersPage: () => import('@/pages/suppliers-page'),
   FinancePage: () => import('@/pages/finance-page'),
+  ReportsPage: () => import('@/pages/reports-page'),
+  PayrollPage: () => import('@/pages/payroll-page'),
   PointsPage: () => import('@/pages/points-page'),
   PeoplePage: () => import('@/pages/people-page'),
   SettingsPage: () => import('@/pages/settings-page'),
@@ -43,6 +45,8 @@ const JournalPage = page('JournalPage')
 const CustomersPage = page('CustomersPage')
 const SuppliersPage = page('SuppliersPage')
 const FinancePage = page('FinancePage')
+const ReportsPage = page('ReportsPage')
+const PayrollPage = page('PayrollPage')
 const PointsPage = page('PointsPage')
 const PeoplePage = page('PeoplePage')
 const SettingsPage = page('SettingsPage')
@@ -83,7 +87,6 @@ export default function App() {
         >
           <Route index element={<NetworksPage />} />
           <Route path="/archive" element={<ArchivePage />} />
-          {/* «Звіти» ПРИХОВАНО (рішення власника 2026-11-19): сторінка pages/reports-page.jsx у git, не підключена */}
           <Route path="/reports" element={<Navigate to="/" replace />} />
           <Route path="/journal" element={<JournalPage />} />
           <Route path="/customers" element={<Navigate to="/" replace />} />
@@ -117,7 +120,8 @@ export default function App() {
           <Route path="/networks/:networkId/finance" element={<FinancePage />} />
           {/* «Товари» мережі — товар один на мережу; залишок у вибраній точці (рішення власника 2026-11-20) */}
           <Route path="/networks/:networkId/products" element={<NetworkProductsPage />} />
-          <Route path="/networks/:networkId/reports" element={<Navigate to="/" replace />} />
+          <Route path="/networks/:networkId/reports" element={<ReportsPage />} />
+          <Route path="/networks/:networkId/payroll" element={<PayrollPage />} />
           {/* Редактирование сети теперь в окнах; старый адрес ведёт на страницу сети */}
           <Route path="/networks/:networkId/edit" element={<Navigate to=".." relative="path" replace />} />
           <Route path="/networks/:networkId/stores/:itemId" element={<BusinessRedirect point="stores" />} />

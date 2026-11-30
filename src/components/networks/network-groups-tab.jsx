@@ -6,32 +6,22 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
+import { AddonField, AddonInput, AddonSelect } from '@/components/addon-field'
 import { EmptyState } from '@/components/empty-state'
 import { FormField } from '@/components/form-field'
 import { Segmented } from '@/components/segmented'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useNetworkProducts } from '@/hooks/use-products'
-import { groupsOf, groupTree, policyOf, ruleText, withDescendants } from '@/lib/discounts'
-import { deleteGroup, deleteGroups, emptyGroupIds, GroupError, savePolicy, saveGroup } from '@/lib/product-groups'
+import { groupsOf, groupTree, policyOf, withDescendants } from '@/lib/discounts'
+import { limitText } from '@/components/networks/seller-discounts'
+import { deleteGroup, deleteGroups, emptyGroupIds, GroupError, saveGroup } from '@/lib/product-groups'
 import { Checkbox } from '@/components/checkbox-cell'
-import { plural } from '@/lib/plural'
+import { plural, PRODUCT_FORMS } from '@/lib/plural'
 import { cn } from '@/lib/utils'
-import { IconBox, ListBox, SwitchRow } from '@/components/list-box'
+import { IconBox, ListBox } from '@/components/list-box'
 
-const PRODUCT_FORMS = ['товар', 'товари', 'товарів']
 const NO_PARENT = '__top'
-
-/**
- * «Знижки» (налаштування мережі; правило «Групи товарів і знижки»): блок «Знижки на касі» (рядки через лінію):
- * перемикач «Знижки на касі» → «Максимальна знижка» (перемикач, увімкнено — поле %) → «Не нижче ціни закупівлі»;
- * зберігається одразу. Групи товарів — на сторінці «Товари» (кнопка «Групи»).
- */
-export function NetworkDiscountsTab({ network }) {
-  return <PolicySection network={network} />
-}
 
 /**
  * Вікно «Групи товарів» (сторінка «Товари», кнопка «Групи»; правило «Групи товарів і знижки», sm:max-w-2xl — як «Сповіщення»):
@@ -87,7 +77,7 @@ function GroupsManager({ network }) {
   return (
     <>
       {tree.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           <Checkbox
             checked={allOn}
             indeterminate={chosen.length > 0 && !allOn}
@@ -95,7 +85,7 @@ function GroupsManager({ network }) {
             label="Вибрати всі групи"
           />
           <span className="text-sm text-muted-foreground">{chosen.length ? `Вибрано: ${chosen.length}` : 'Вибрати всі'}</span>
-          <div className="ml-auto flex flex-wrap gap-2">
+          <div className="ml-auto flex flex-wrap gap-3">
             {empty.size > 0 && (
               <Button type="button" variant="secondary" onClick={() => setPicked(new Set(empty))}>
                 Вибрати порожні ({empty.size})
@@ -130,7 +120,7 @@ function GroupsManager({ network }) {
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="truncate text-sm font-medium">{g.name}</span>
                     <span className="truncate text-xs text-muted-foreground">
-                      {[own > 0 ? plural(own, PRODUCT_FORMS) : empty.has(g.id) && 'Порожня', ruleText(g.discount)].filter(Boolean).join(' · ')}
+                      {[own > 0 ? plural(own, PRODUCT_FORMS) : empty.has(g.id) && 'Порожня', g.discount.mode !== 'inherit' && `Знижка: ${limitText(g.discount).toLowerCase()}`].filter(Boolean).join(' · ')}
                     </span>
                   </span>
                 </button>
@@ -219,112 +209,12 @@ function removeText(group, groups, counts) {
   return `${parts.join(' і ')} перейдуть ${where}.`
 }
 
-/* ---------- знижки мережі ---------- */
-
-/**
- * «Знижки на касі»: рядки через лінію (по боках 16px, зверху/знизу 12px, рядок від 40px), перемикач навпроти;
- * «Максимальна знижка» увімкнено — поле «Не більше» (%) під назвою. Зберігається одразу (поле — коли вийшли з нього).
- */
-function PolicySection({ network }) {
-  const id = useId()
-  const policy = policyOf(network)
-  const [maxText, setMaxText] = useState(policy.maxPercent != null ? String(policy.maxPercent).replace('.', ',') : '10')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [fieldError, setFieldError] = useState('')
-
-  const save = async (patch) => {
-    setBusy(true)
-    setError('')
-    try {
-      await savePolicy(network.id, { ...policy, ...patch })
-    } catch (err) {
-      setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
-    } finally {
-      setBusy(false)
-    }
-  }
-  const parseMax = () => {
-    const n = Number(maxText.trim().replace(',', '.'))
-    if (!(Number.isFinite(n) && n > 0 && n <= 100)) {
-      setFieldError('Введіть відсоток від 0,01 до 100')
-      return null
-    }
-    setFieldError('')
-    return Math.round(n * 100) / 100
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      {error && (
-        <Alert variant="destructive">
-          <AlertCircle aria-hidden="true" />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      <ListBox aria-busy={busy || undefined}>
-        <SwitchRow id={`${id}-on`} label="Знижки на касі" description="Продавець може зменшити ціну в чеку. Кому можна — у «Працівниках»." checked={policy.enabled} disabled={busy} onChange={(enabled) => save({ enabled })} />
-        {policy.enabled && (
-          <>
-            <SwitchRow
-              id={`${id}-max`}
-              label="Максимальна знижка"
-              description="Більшої програма не дозволить."
-              checked={policy.maxPercent != null}
-              disabled={busy}
-              onChange={(on) => {
-                if (!on) return save({ maxPercent: null })
-                const n = parseMax()
-                if (n != null) save({ maxPercent: n })
-              }}
-            >
-              {policy.maxPercent != null && (
-                <div className="flex flex-col gap-2 sm:w-56">
-                  <Label htmlFor={`${id}-max-value`} className={cn(fieldError && 'text-destructive')}>
-                    Не більше
-                  </Label>
-                  <AddonField>
-                    <AddonInput
-                      id={`${id}-max-value`}
-                      value={maxText}
-                      inputMode="decimal"
-                      autoComplete="off"
-                      aria-invalid={fieldError ? true : undefined}
-                      onChange={(event) => setMaxText(event.target.value)}
-                      onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-                      onBlur={() => {
-                        const n = parseMax()
-                        if (n != null && n !== policy.maxPercent) save({ maxPercent: n })
-                      }}
-                    />
-                    <AddonText>%</AddonText>
-                  </AddonField>
-                  {fieldError && <p className="text-sm text-destructive">{fieldError}</p>}
-                </div>
-              )}
-            </SwitchRow>
-            <SwitchRow
-              id={`${id}-cost`}
-              label="Не нижче ціни закупівлі"
-              description="Щоб не продати собі в збиток."
-              checked={policy.notBelowCost}
-              disabled={busy}
-              onChange={(notBelowCost) => save({ notBelowCost })}
-            />
-          </>
-        )}
-      </ListBox>
-    </div>
-  )
-}
-
-
 /* ---------- вікно групи ---------- */
 
 const MODES = [
-  { value: 'inherit', label: 'Як вище' },
-  { value: 'off', label: 'Заборонено' },
-  { value: 'limit', label: 'Обмежити' },
+  { value: 'inherit', label: 'Як у всіх' },
+  { value: 'off', label: 'Без знижок' },
+  { value: 'limit', label: 'Своя межа' },
 ]
 const UNITS = [
   { value: 'percent', label: '%' },
@@ -385,12 +275,13 @@ function GroupForm({ network, groups, tree, group, parentId: initialParent, onDo
     const byId = new Map(groups.map((g) => [g.id, g]))
     while (p && byId.has(p)) {
       const g = byId.get(p)
-      if (g.discount.mode !== 'inherit') return ruleText(g.discount).replace('Знижка ', '')
+      if (g.discount.mode !== 'inherit') return limitText(g.discount).toLowerCase()
       p = g.parentId
     }
     const policy = policyOf(network)
     if (!policy.enabled) return 'знижки вимкнено'
-    return policy.maxPercent != null ? `до ${String(policy.maxPercent).replace('.', ',')}%` : 'без обмежень'
+    if (policy.maxPercent != null) return `до ${String(policy.maxPercent).replace('.', ',')}%`
+    return policy.maxAmount != null ? `до ${String(policy.maxAmount).replace('.', ',')} ₴ за од.` : 'без обмежень'
   })()
 
   const submit = async (event) => {
@@ -456,7 +347,7 @@ function GroupForm({ network, groups, tree, group, parentId: initialParent, onDo
           )}
         </FormField>
         <div className="flex flex-col gap-3">
-          <Segmented label="Знижка на касі" showLabel options={MODES} value={mode} onChange={setMode} />
+          <Segmented label="Знижка від продавця" showLabel options={MODES} value={mode} onChange={setMode} />
           {mode === 'inherit' && <p className="text-xs text-muted-foreground">Діє: {above}</p>}
         </div>
         {mode === 'limit' && (

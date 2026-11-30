@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { HeaderSlotProvider } from '@/components/networks/settings-header'
 import { cn } from '@/lib/utils'
 
 /**
@@ -23,21 +25,34 @@ export function Blocks({ blocks }) {
   )
 }
 
-/** Блок: назва 18/600 → пояснення 14 → вміст (12px між ними). */
+/**
+ * Блок: назва 18/600 (праворуч — кнопка розділу) → пояснення 14 → вміст (12px між ними).
+ * Кнопка, що стосується лише цього розділу (<HeaderAction> у вмісті: «Додати валюту», «Отримати каси з ДПС»), стоїть праворуч
+ * від назви розділу, а не вгорі сторінки (рішення власника 2026-11-29). Блок без назви — кнопка йде в шапку сторінки.
+ */
 function Block({ title, text, single, danger, children }) {
+  const [slot, setSlot] = useState(null)
+  const body = single ? children : <HeaderSlotProvider value={slot}>{children}</HeaderSlotProvider>
   return (
     // останній список блока — без лінії знизу: блоки вже розділяє сторінка
     <section
       aria-label={title}
-      className="@container flex min-w-0 flex-col gap-3 [&>*>:is([data-list-box],[data-block]):last-child]:shadow-none! [&>:is([data-list-box],[data-block]):last-child]:shadow-none!"
+      className="settings-block @container flex min-w-0 flex-col gap-3 [&>*>:is([data-list-box],[data-block]):last-child]:shadow-none! [&>:is([data-list-box],[data-block]):last-child]:shadow-none!"
     >
       {(!single || text) && (
         <div className="flex flex-col gap-1">
-          {!single && <h2 className={cn('text-lg font-semibold', danger && 'text-destructive')}>{title}</h2>}
+          {!single && (
+            // висота — за назвою (кнопка розділу, якщо є, робить рядок 36px): інакше назва зсувалась на 4px від розділювача
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {/* рядок 24px для тексту 18px — над літерами лише 3px, тож розділювач на око посередині */}
+              <h2 className={cn('text-lg leading-6 font-semibold', danger && 'text-destructive')}>{title}</h2>
+              <div ref={setSlot} className="flex shrink-0 items-center gap-3 empty:hidden" />
+            </div>
+          )}
           {text && <p className="text-sm text-muted-foreground">{text}</p>}
         </div>
       )}
-      {children}
+      {body}
     </section>
   )
 }

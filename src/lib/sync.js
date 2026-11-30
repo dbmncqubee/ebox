@@ -28,6 +28,7 @@ import { showNotice } from '@/lib/notices'
 import { plural } from '@/lib/plural'
 import { terminalHostId } from '@/lib/terminal'
 import { cachePhotos, loadPendingPhotos, setPhotoToken, uploadPendingPhotos } from '@/lib/photos'
+import { parsedOf, rememberParsed, stringifyList } from '@/lib/json-cache'
 
 const COLLECTIONS = [
   { name: 'networks', key: 'ebox.mock.networks', shape: 'list' },
@@ -95,14 +96,27 @@ const readJson = (key, fallback) => {
 }
 const writeJson = (key, value) => rawSet(key, JSON.stringify(value))
 
+/**
+ * Рядок колекції → значення: уже розібране (lib/json-cache — його щойно записав модуль даних чи sync) або розбираємо й
+ * запам’ятовуємо. Значення спільне — не змінювати на місці.
+ */
+function parseRaw(key, raw) {
+  if (!raw) return null
+  const hit = parsedOf(key, raw)
+  if (hit !== undefined) return hit
+  let value
+  try {
+    value = JSON.parse(raw)
+  } catch {
+    value = null
+  }
+  rememberParsed(key, raw, value)
+  return value
+}
+
 /** Колекція як Map id → запис. */
 function toMap(collection, raw) {
-  let parsed
-  try {
-    parsed = raw ? JSON.parse(raw) : null
-  } catch {
-    parsed = null
-  }
+  const parsed = parseRaw(collection.key, raw)
   const map = new Map()
   if (collection.shape === 'list') {
     for (const item of Array.isArray(parsed) ? parsed : []) if (item?.id) map.set(String(item.id), item)
@@ -124,39 +138,71 @@ const withoutStock = (product) => {
 
 /* ---------- черга ---------- */
 
-const readOutbox = () => readJson(OUTBOX_KEY, [])
+// черга — розібрана один раз (lib/json-cache): масив і дії в ньому не змінюємо на місці, лише новими
+const readOutbox = () => parseRaw(OUTBOX_KEY, rawGet(OUTBOX_KEY)) ?? []
 const writeOutbox = (box) => {
-  writeJson(OUTBOX_KEY, box)
+  const raw = JSON.stringify(box)
+  rememberParsed(OUTBOX_KEY, raw, box)
+  rawSet(OUTBOX_KEY, raw)
   emitStatus()
 }
 
 function enqueue(userId, ops) {
   if (!ops.length) return
-  const box = readOutbox()
+  let box = [...readOutbox()]
+  // покажчики ще не відправлених дій — один прохід по черзі, а не перебір усієї черги на кожну дію (імпорт тисяч товарів)
+  const putKey = (user, collection, id) => `${user}|${collection}|${id}`
+  const stockKey = (o) => `${o.userId}|${o.productId}|${o.locationId}|${o.v}`
+  const puts = new Set() // свої put: «профіль|колекція|id»
+  const anyPut = new Set() // put будь-якого профілю: «колекція|id»
+  const stocks = new Map() // «профіль|товар|точка|v» → дія
+  for (const o of box) {
+    if (o.sending) continue
+    if (o.type === 'put') {
+      puts.add(putKey(o.userId, o.collection, o.id))
+      anyPut.add(`${o.collection}|${o.id}`)
+    } else if (o.type === 'stock' && !stocks.has(stockKey(o))) {
+      stocks.set(stockKey(o), o)
+    }
+  }
   for (const op of ops) {
     if (op.type === 'put') {
       // уже в черзі й ще не відправляється — відправимо найсвіжіші дані тим самим кроком
-      if (box.some((o) => !o.sending && o.userId === userId && o.type === 'put' && o.collection === op.collection && o.id === op.id)) continue
+      if (puts.has(putKey(userId, op.collection, op.id))) continue
       box.push({ opId: newId(), userId, at: new Date().toISOString(), ...op })
+      puts.add(putKey(userId, op.collection, op.id))
+      anyPut.add(`${op.collection}|${op.id}`)
     } else if (op.type === 'delete') {
       // ще не відправлений запис прибрали — його «змінився» вже не потрібен
-      for (let i = box.length - 1; i >= 0; i -= 1) {
-        const o = box[i]
-        if (!o.sending && o.type === 'put' && o.collection === op.collection && o.id === op.id) box.splice(i, 1)
+      if (anyPut.has(`${op.collection}|${op.id}`)) {
+        box = box.filter((o) => {
+          if (o.sending || o.type !== 'put' || o.collection !== op.collection || o.id !== op.id) return true
+          puts.delete(putKey(o.userId, o.collection, o.id))
+          return false
+        })
+        anyPut.delete(`${op.collection}|${op.id}`)
       }
       box.push({ opId: newId(), userId, at: new Date().toISOString(), ...op })
     } else if (op.type === 'stock') {
       // рухи того самого товару в тій самій точці складаються (продажі одного товару — одним рухом)
-      const same = box.find(
-        (o) => !o.sending && o.userId === userId && o.type === 'stock' && o.productId === op.productId && o.locationId === op.locationId && o.v === op.v
-      )
+      const k = stockKey({ ...op, userId })
+      const same = stocks.get(k)
       if (same) {
-        same.delta = round3(same.delta + op.delta)
-        same.opId = newId()
-        same.at = new Date().toISOString()
-        if (same.delta === 0) box.splice(box.indexOf(same), 1)
+        const merged = { ...same, delta: round3(same.delta + op.delta), opId: newId(), at: new Date().toISOString() }
+        const at = box.indexOf(same)
+        if (merged.delta === 0) {
+          box.splice(at, 1)
+          const next = box.find((o) => !o.sending && o.type === 'stock' && stockKey(o) === k)
+          if (next) stocks.set(k, next)
+          else stocks.delete(k)
+        } else {
+          box[at] = merged
+          stocks.set(k, merged)
+        }
       } else {
-        box.push({ opId: newId(), userId, at: new Date().toISOString(), ...op })
+        const added = { opId: newId(), userId, at: new Date().toISOString(), ...op }
+        box.push(added)
+        stocks.set(k, added)
       }
     }
   }
@@ -188,12 +234,32 @@ function pendingStock() {
 let applyingRemote = false
 
 /**
- * Останній записаний стан кожної колекції: { raw, map, json } (json — запис без залишків рядком). Наступний запис
- * зазвичай починається саме з нього — тоді «до» не розбираємо й не перетворюємо на рядки вдруге: на великому
- * каталозі кожен продаж чи +1 у кошику раніше двічі розбирав і двічі серіалізував усі товари.
+ * Останній записаний стан кожної колекції: { raw, map }. Наступний запис зазвичай починається саме з нього — тоді «до»
+ * не розбираємо вдруге; «після» модуль даних уже дав розібраним (lib/json-cache). Записи не змінюються на місці, тож
+ * той самий об’єкт — запис не змінився: на 20 000 товарах продаж чи зміна ціни порівнює рядками лише змінені записи.
  */
 const lastWritten = new Map()
-const recordJson = (collection, record) => JSON.stringify(collection.stock ? withoutStock(record) : record)
+// рядок запису без залишків — раз на об’єкт запису
+const jsonCache = new WeakMap()
+function recordJson(collection, record) {
+  if (!record || typeof record !== 'object') return JSON.stringify(record)
+  let json = jsonCache.get(record)
+  if (json === undefined) {
+    json = JSON.stringify(collection.stock ? withoutStock(record) : record)
+    jsonCache.set(record, json)
+  }
+  return json
+}
+
+/** Колекція зараз як Map id → запис (той самий Map, поки рядок колекції не змінився). */
+function currentMap(collection) {
+  const raw = rawGet(collection.key)
+  const cached = lastWritten.get(collection.name)
+  if (cached && cached.raw === raw) return cached.map
+  const map = toMap(collection, raw)
+  lastWritten.set(collection.name, { raw, map })
+  return map
+}
 
 /** Що змінилось у колекції → дії в чергу (від імені активного профілю). */
 function recordWrite(collection, beforeRaw, afterRaw) {
@@ -201,15 +267,13 @@ function recordWrite(collection, beforeRaw, afterRaw) {
   if (!user || beforeRaw === afterRaw) return
   const cached = lastWritten.get(collection.name)
   const before = cached?.raw === beforeRaw ? cached.map : toMap(collection, beforeRaw)
-  const beforeJson = cached?.raw === beforeRaw ? cached.json : null
   const after = toMap(collection, afterRaw)
-  const afterJson = new Map()
   const ops = []
   for (const [id, record] of after) {
     const old = before.get(id)
-    const json = recordJson(collection, record)
-    afterJson.set(id, json)
-    const changed = !old || (beforeJson?.get(id) ?? recordJson(collection, old)) !== json
+    // той самий об’єкт — запис (і залишки) не змінились
+    if (old === record) continue
+    const changed = !old || recordJson(collection, old) !== recordJson(collection, record)
     if (collection.stock) {
       if (changed) ops.push({ type: 'put', collection: collection.name, id })
       const locations = new Set([...Object.keys(old?.stock ?? {}), ...Object.keys(record?.stock ?? {})])
@@ -222,7 +286,7 @@ function recordWrite(collection, beforeRaw, afterRaw) {
     }
   }
   for (const id of before.keys()) if (!after.has(id)) ops.push({ type: 'delete', collection: collection.name, id })
-  lastWritten.set(collection.name, { raw: afterRaw, map: after, json: afterJson })
+  lastWritten.set(collection.name, { raw: afterRaw, map: after })
   enqueue(user.id, ops)
 }
 
@@ -264,17 +328,24 @@ if (originalSetItem && storage) {
   }
 }
 
-/** Записати колекцію даними сервера (без черги) і повідомити модулі (як подія storage). */
+/**
+ * Записати колекцію даними сервера (без черги) і повідомити модулі (як подія storage). Товари — рядком з готових рядків
+ * незмінених записів, і модулям — уже розібраними (lib/json-cache): знімок товарів не розбирає каталог заново, а незмінені
+ * товари лишаються тими самими об’єктами.
+ */
 function writeRemote(collection, map) {
   const key = collection.key
-  const value = JSON.stringify(fromMap(collection, map))
+  const data = fromMap(collection, map)
+  const value = collection.stock ? stringifyList(data) : JSON.stringify(data)
   if (rawGet(key) === value) return
+  rememberParsed(key, value, data)
   applyingRemote = true
   try {
     rawSet(key, value)
   } finally {
     applyingRemote = false
   }
+  lastWritten.set(collection.name, { raw: value, map })
   window.dispatchEvent(new StorageEvent('storage', { key, newValue: value, storageArea: storage }))
 }
 
@@ -361,7 +432,7 @@ export function subscribeSync(listener) {
  */
 function currentData(collectionName, id, maps) {
   const collection = BY_NAME.get(collectionName)
-  if (!maps.has(collectionName)) maps.set(collectionName, toMap(collection, rawGet(collection.key)))
+  if (!maps.has(collectionName)) maps.set(collectionName, currentMap(collection))
   const record = maps.get(collectionName).get(id)
   if (!record) return null
   return collection.stock ? withoutStock(record) : record
@@ -565,25 +636,31 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
     if (!byCollection.has(r.collection)) byCollection.set(r.collection, [])
     byCollection.get(r.collection).push(r)
   }
-  // залишки сервера
-  const serverStock = readJson(STOCK_KEY, {})
+  // залишки сервера (розібрані один раз — lib/json-cache; змінюємо копію)
+  const knownStock = parseRaw(STOCK_KEY, rawGet(STOCK_KEY))
+  let serverStock = knownStock && typeof knownStock === 'object' ? knownStock : {}
+  const writable = () => (serverStock === knownStock ? (serverStock = { ...knownStock }) : serverStock)
   const touchedProducts = new Set(touch)
   if (replace.size) {
     // залишки цих мереж — лише ті, що прийшли: чужі точки більше не видно
-    const products = toMap(BY_NAME.get('products'), rawGet(BY_NAME.get('products').key))
+    const products = currentMap(BY_NAME.get('products'))
     for (const key of Object.keys(serverStock)) {
       const productId = key.slice(0, key.indexOf('|'))
       if (replace.has(products.get(productId)?.networkId)) {
-        delete serverStock[key]
+        delete writable()[key]
         touchedProducts.add(productId)
       }
     }
   }
   for (const s of stock) {
-    serverStock[`${s.productId}|${s.locationId}`] = s.qty
+    writable()[`${s.productId}|${s.locationId}`] = s.qty
     touchedProducts.add(s.productId)
   }
-  if (stock.length || replace.size) writeJson(STOCK_KEY, serverStock)
+  if (stock.length || replace.size) {
+    const raw = JSON.stringify(serverStock)
+    rememberParsed(STOCK_KEY, raw, serverStock)
+    rawSet(STOCK_KEY, raw)
+  }
   applyHave(have, [...replace, ...removedNets])
   // залишки за товарами — один прохід, а не перебір усіх залишків на кожен товар
   let stockIndex = null
@@ -591,9 +668,12 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
     if (!stockIndex) {
       stockIndex = new Map()
       const add = (source, plus) => {
-        for (const [key, value] of Object.entries(source)) {
-          const [id, locationId] = key.split('|')
+        for (const key in source) {
+          const cut = key.indexOf('|')
+          const id = cut < 0 ? key : key.slice(0, cut)
           if (!touchedProducts.has(id)) continue
+          const [, locationId] = key.split('|')
+          const value = source[key]
           const qty = stockIndex.get(id) ?? {}
           qty[locationId] = plus ? round3((qty[locationId] ?? 0) + value) : Number(value)
           stockIndex.set(id, qty)
@@ -611,7 +691,8 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
     const lostScopes = collection.scope ? removedScopes.filter((s) => s.startsWith(`${collection.scope}:`)) : []
     const clean = replace.size && !collection.scope && collection.name !== 'networks' && collection.name !== 'carts'
     if (!incoming.length && !needsStock && !removedNets.length && !lostScopes.length && !clean) continue
-    const map = toMap(collection, rawGet(collection.key))
+    // копія: Map із lastWritten спільний, міняємо свою
+    const map = new Map(currentMap(collection))
     for (const r of incoming) {
       if (pending.has(`${collection.name}|${r.id}`)) continue // наша зміна ще в дорозі — вона й лишиться
       if (r.deleted) map.delete(r.id)
@@ -645,11 +726,22 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
     if (collection.stock) {
       for (const id of touchedProducts) {
         const product = map.get(id)
-        if (product) map.set(id, { ...product, stock: qtyOf(id) })
+        if (!product) continue
+        const stock = qtyOf(id)
+        // залишки ті самі — той самий об’єкт товару (рядок таблиці не перемальовується, рядок JSON — з кешу)
+        if (!sameStock(product.stock, stock)) map.set(id, { ...product, stock })
       }
     }
     writeRemote(collection, map)
   }
+}
+
+/** Однакові залишки ({ точка: кількість }). */
+function sameStock(a, b) {
+  if (!a || typeof a !== 'object') return false
+  const keys = Object.keys(a)
+  if (keys.length !== Object.keys(b).length) return false
+  return keys.every((k) => Object.hasOwn(b, k) && Number(a[k]) === b[k])
 }
 
 /** «Є / немає» із сервера; gone — мережі, де все прийшло заново (або їх більше немає). */
@@ -774,6 +866,20 @@ async function pullFor(userId, token) {
 
 /* ---------- цикл синхронізації ---------- */
 
+let photoRefsRaw = null
+let photoRefsList = []
+/** Фото всіх товарів (список перераховуємо, лише коли товари змінились, — не розбираємо каталог кожні 30 с). */
+function photoRefs() {
+  const collection = BY_NAME.get('products')
+  const raw = rawGet(collection.key)
+  if (raw !== photoRefsRaw) {
+    const list = parseRaw(collection.key, raw)
+    photoRefsList = (Array.isArray(list) ? list : []).flatMap((p) => p?.photos ?? [])
+    photoRefsRaw = raw
+  }
+  return photoRefsList
+}
+
 let running = null
 let again = false
 
@@ -811,7 +917,7 @@ export function syncNow() {
       uploadPendingPhotos().catch(() => {})
       setStatus({ online: true, lastSyncAt: new Date().toISOString(), error: status.error && readOutbox().length ? status.error : '' })
       // офлайн: усі фото всіх товарів усіх мереж — на пристрій (у фоні, не затримує синхронізацію)
-      cachePhotos(readJson('ebox.mock.products', []).flatMap((p) => p?.photos ?? [])).catch(() => {})
+      cachePhotos(photoRefs()).catch(() => {})
     } catch (err) {
       if (err instanceof ApiError && err.offline) setStatus({ online: false })
       else {

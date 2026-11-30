@@ -238,7 +238,7 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
   }
   if (notFound) {
     icon = TriangleAlert
-    tone = 'text-amber-600 dark:text-amber-400'
+    tone = 'text-gs-amber-fg'
     title = 'Термінал не знайдено'
     text = 'У цій локальній мережі немає термінала на зв’язку. Перевірте, що термінал увімкнено, а на комп’ютері каси відкрита програма EBox.'
   }
@@ -246,7 +246,7 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
   if (view.stage === 'cancelling') text = 'Скасовуємо на терміналі… Якщо він і далі чекає картку — натисніть на ньому червону кнопку.'
   if (unavailable) {
     icon = TriangleAlert
-    tone = 'text-amber-600 dark:text-amber-400'
+    tone = 'text-gs-amber-fg'
     title = 'Термінал не в мережі'
     text = refund
       ? 'Не вдалося з’єднатися з терміналом. Спробуйте з’єднатися ще раз, поверніть суму на терміналі вручну (видатковий чек буде без даних картки) або скасуйте.'
@@ -283,7 +283,7 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
           </div>
         </AlertDialogDescription>
         {unavailable && view.error?.midway && (
-          <p className="w-full rounded-md bg-amber-500/10 p-2 text-left text-sm">
+          <p className="w-full rounded-md bg-gs-amber/10 p-2 text-left text-sm">
             Зв’язок обірвався, коли сума вже була на терміналі. Перевірте, чи термінал надрукував чек про{' '}
             {refund ? 'повернення' : 'оплату'}: якщо так — «{refund ? 'Повернути на терміналі вручну' : 'Ввести суму на терміналі вручну'}» (вдруге не проводьте), якщо ні — {remote ? `«${refund ? 'Повернення' : 'Оплати'} не було»` : '«Повторити з’єднання»'}.
           </p>

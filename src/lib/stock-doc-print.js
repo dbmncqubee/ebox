@@ -8,9 +8,8 @@ import { escapeHtml, printA4 } from '@/lib/printers'
 import { UNITS } from '@/lib/products'
 import { DOC_TYPES } from '@/lib/stock-docs'
 import { round2 } from '@/lib/utils'
+import { qtyFormat as qty, dateTimeShort as dateTime } from '@/lib/format'
 
-const qty = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
-const dateTime = new Intl.DateTimeFormat('uk-UA', { dateStyle: 'short', timeStyle: 'short' })
 
 /** Сума за валютами: «1 250,00 ₴ + 10,00 $». */
 export function sumByCurrency(items, currencies = []) {

@@ -168,7 +168,7 @@ function receiptEvent(r, storeId) {
     return { kind: 'sale', text: `Повернення${number} на ${money(r.total)}${of}`, storeId, at: r.createdAt, important: true }
   }
   // знижка касира (знижку покупця — customerDiscount — задає власник у «Покупцях», її не пишемо)
-  const cashier = n2(n2(r.manualDiscount) - n2(r.customerDiscount))
+  const cashier = n2(n2(r.manualDiscount) - n2(r.customerDiscount) - n2(r.promoDiscount))
   if (r.type === 'sale' && cashier > 0) {
     const base = n2(r.subtotal) || n2(r.total) + n2(r.discount)
     const pct = base > 0 ? ` (${Math.round((cashier / base) * 1000) / 10}%)`.replace('.', ',') : ''
@@ -213,6 +213,9 @@ function closedShiftEvents(old, now) {
 
 function customerEvents(old, now) {
   const name = (c) => [c?.firstName, c?.lastName].filter(Boolean).join(' ') || c?.phone || 'покупець'
+  if (!old && now && now.opening?.bonus > 0) {
+    return [{ kind: 'customers', text: `Новий покупець «${name(now)}» з бонусами ${qty(now.opening.bonus)} — перенесено з іншої програми`, important: true }]
+  }
   if (!old && now) return [{ kind: 'customers', text: `Новий покупець «${name(now)}»` }]
   if (old && !now) return [{ kind: 'customers', text: `Видалив покупця «${name(old)}»`, important: true }]
   const out = []

@@ -12,7 +12,6 @@ import { networkNameSchema } from '@/lib/network-schema'
 import { archiveLocation, can, deleteLocation, deleteNetwork, renameNetwork, updateLocation } from '@/lib/networks'
 import { plural, STORE_FORMS, WAREHOUSE_FORMS } from '@/lib/plural'
 import { networksPath, pointsPath } from '@/lib/routes'
-import { cn } from '@/lib/utils'
 
 /*
  * Назва й видалення мережі, магазину й складу — на їхніх сторінках (рішення власника 2026-11-26, варіант «В», як Shopify, GitHub,
@@ -102,18 +101,18 @@ export function TitleForm({ edit, onDone }) {
               autoComplete={f.autoComplete ?? 'off'}
               maxLength={f.max}
               autoFocus={i === 0}
-              className={cn(i === 0 && 'h-11 text-lg font-semibold')}
             />
           )}
         </FormField>
       ))}
-      <div className="flex gap-2">
+      {/* як у вікнах: другорядна ліворуч, головна — остання праворуч; між кнопками 12px */}
+      <div className="flex gap-3">
+        <Button type="button" variant="secondary" disabled={busy} onClick={onDone}>
+          Скасувати
+        </Button>
         <Button type="submit" disabled={busy}>
           {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
           {busy ? 'Зберігаємо…' : 'Зберегти'}
-        </Button>
-        <Button type="button" variant="secondary" disabled={busy} onClick={onDone}>
-          Скасувати
         </Button>
       </div>
     </form>
@@ -123,7 +122,7 @@ export function TitleForm({ edit, onDone }) {
 /** Червоний блок унизу сторінки: що станеться → кнопка (вікно підтвердження — у ній). */
 function DangerZone({ title, text, children }) {
   return (
-    <div className="flex flex-wrap items-center gap-4 rounded-lg p-4 shadow-[0_0_0_1px_color-mix(in_oklab,var(--destructive)_40%,transparent)] sm:px-5">
+    <div className="flex flex-wrap items-center gap-3 rounded-xl p-4 ring-1 ring-destructive/40">
       <div className="flex min-w-60 flex-1 flex-col gap-1">
         <span className="text-sm font-semibold">{title}</span>
         <span className="text-xs text-muted-foreground">{text}</span>

@@ -9,7 +9,8 @@
  * синхронізації lib/sync.js лишаються як є). Тут для ВЕЛИКИХ ключів (isBulkKey) ці виклики перенаправлено:
  *   читання — з пам’яті (миттєво, як було);
  *   запис   — у пам’ять одразу і в IndexedDB (транзакція `strict`: дані на диску, перш ніж вважаємо записаним);
- *   інші вкладки й вікна — дізнаються через BroadcastChannel і отримують звичну подію `storage`.
+ *   інші вкладки й вікна — дізнаються через BroadcastChannel (лише які ключі, ПІСЛЯ запису на диск: рядок на мегабайти
+ *                          не копіюємо в кожну вкладку), читають новий стан з IndexedDB і отримують звичну подію `storage`.
  * Перший запуск — дані з localStorage переносяться в IndexedDB; з localStorage їх прибираємо лише ПІСЛЯ того, як
  * IndexedDB підтвердила запис. IndexedDB недоступна (старий браузер, заборонено) — працюємо як раніше, у localStorage.
  * Не вдалося записати (немає місця на диску) — сповіщення людині, дані лишаються в пам’яті, запис повторюється.
@@ -57,6 +58,7 @@ const pending = new Map() // ключ → значення (рядок) або n
 let flushQueued = false
 let retryTimer = null
 let warned = false
+const versions = new Map() // ключ → лічильник записів у цій вкладці (зміни з інших вкладок не перезаписують новіші свої)
 const channel = browser && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL) : null
 
 /* ---------- IndexedDB ---------- */
@@ -110,6 +112,7 @@ function flush() {
   writeBatch(batch).then(
     () => {
       warned = false
+      notifyOthers(batch.map(([key]) => key))
     },
     (error) => {
       // не губимо: повертаємо в чергу (якщо за цей час не записали новіше) і пробуємо ще раз
@@ -122,6 +125,7 @@ function flush() {
 }
 
 function queueWrite(key, value) {
+  versions.set(key, (versions.get(key) ?? 0) + 1)
   pending.set(key, value)
   if (!flushQueued) {
     flushQueued = true
@@ -146,11 +150,39 @@ function warn(error) {
 
 /* ---------- перехоплення localStorage для великих ключів ---------- */
 
-function notifyOthers(key, value) {
+/** Іншим вкладкам: ці ключі вже записано в IndexedDB — прочитайте звідти. */
+function notifyOthers(keys) {
   try {
-    channel?.postMessage({ key, value })
+    channel?.postMessage({ keys })
   } catch (error) {
     console.error('device-storage: не вдалося повідомити інші вкладки', error)
+  }
+}
+
+/**
+ * Інша вкладка записала ключі — читаємо їх з IndexedDB у пам’ять і кажемо модулям подією `storage`. Свій запис цього
+ * ключа, ще не записаний чи зроблений уже після початку читання, — новіший: його не перезаписуємо (він сам прийде іншим).
+ */
+function reloadKeys(keys) {
+  if (!db || !keys.length) return
+  let store
+  try {
+    store = db.transaction(STORE, 'readonly').objectStore(STORE)
+  } catch (error) {
+    console.error('device-storage: не вдалося прочитати зміни іншої вкладки', error)
+    return
+  }
+  for (const key of keys) {
+    const version = versions.get(key) ?? 0
+    const request = store.get(key)
+    request.onsuccess = () => {
+      if (pending.has(key) || (versions.get(key) ?? 0) !== version) return
+      const value = request.result === undefined ? null : request.result
+      if (value === null ? !memory.has(key) : memory.get(key) === value) return
+      if (value === null) memory.delete(key)
+      else memory.set(key, value)
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue: value, storageArea: local }))
+    }
   }
 }
 
@@ -169,7 +201,6 @@ if (browser && local && !globalThis.__eboxDeviceStorage) {
       if (memory.get(key) === text) return
       memory.set(key, text)
       queueWrite(key, text)
-      notifyOthers(key, text)
       return
     }
     return native.set.call(this, key, value)
@@ -179,17 +210,22 @@ if (browser && local && !globalThis.__eboxDeviceStorage) {
       if (!memory.has(key)) return
       memory.delete(key)
       queueWrite(key, null)
-      notifyOthers(key, null)
       return
     }
     return native.remove.call(this, key)
   }
 }
 
-// інша вкладка / вікно змінили великий ключ — оновлюємо пам’ять і кажемо модулям звичною подією `storage`
+// інша вкладка / вікно змінили великі ключі — оновлюємо пам’ять і кажемо модулям звичною подією `storage`
 if (channel) {
   channel.onmessage = ({ data }) => {
-    if (!active || !data || !isBulkKey(data.key)) return
+    if (!active || !data) return
+    if (Array.isArray(data.keys)) {
+      reloadKeys(data.keys.filter(isBulkKey))
+      return
+    }
+    // вкладка зі старою версією програми — значення в самому повідомленні
+    if (!isBulkKey(data.key)) return
     if (data.value === null) memory.delete(data.key)
     else memory.set(data.key, data.value)
     window.dispatchEvent(new StorageEvent('storage', { key: data.key, newValue: data.value, storageArea: local }))

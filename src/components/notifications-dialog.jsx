@@ -13,6 +13,7 @@ import { answerAccessRequest } from '@/lib/members'
 import { answerWorkplaceNotice } from '@/lib/workplace'
 import { receiveTransfer, rejectRequest, sendTransfer } from '@/lib/stock-docs'
 import { EmptyState } from '@/components/empty-state'
+import { dateTimeShort as dateFormat } from '@/lib/format'
 
 const ICONS = {
   approve: ArrowUpFromLine,
@@ -24,7 +25,6 @@ const ICONS = {
   'workplace-request': UserCheck,
   'workplace-outside': TriangleAlert,
 }
-const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'short', timeStyle: 'short' })
 
 /* Вікно відкривається звідусіль (кнопка «Сповіщення» в лівій панелі) — живе в каркасі програми,
    а не в панелі, щоб на телефоні не зникати разом із панеллю, що виїжджає. */

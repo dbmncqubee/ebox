@@ -1,12 +1,13 @@
 import { lazy, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileKey, Info, LogOut, MonitorCog, Palette, Printer, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
+import { FileKey, Info, Landmark, LogOut, MonitorCog, Palette, Printer, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 // вкладки вантажаться, коли їх уперше відкрили (швидший старт програми; components/settings-dialog.jsx — Suspense)
 const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })))
 const AppearanceTab = named(() => import('@/components/account/appearance-tab'), 'AppearanceTab')
 const KepTab = named(() => import('@/components/account/kep-tab'), 'KepTab')
+const BankTab = named(() => import('@/components/account/bank-tab'), 'BankTab')
 const PrintersTab = named(() => import('@/components/account/printers-tab'), 'PrintersTab')
 const ProfileTab = named(() => import('@/components/account/profile-tab'), 'ProfileTab')
 const SecurityTab = named(() => import('@/components/account/security-tab'), 'SecurityTab')
@@ -107,6 +108,16 @@ export function AccountSettingsProvider({ children }) {
                 keywords: ['підпис', 'ключ', 'сертифікат', 'РНОКПП', 'ДПС'],
                 icon: FileKey,
                 content: <KepTab user={user} />,
+              },
+              // свій рахунок ФОП (рішення власника 2026-11-30): перекази без чека — у повний дохід (ліміт ФОП, «Звіти»)
+              {
+                value: 'bank',
+                group: 'Обліковий запис',
+                label: 'Банк',
+                keywords: ['рахунок', 'виписка', 'ПриватБанк', 'Монобанк', 'дохід', 'IBAN', 'переказ'],
+                icon: Landmark,
+                description: 'Перекази на рахунок ФОП — у дохід',
+                content: <BankTab />,
               },
               // «Мої місця» тут НЕМАЄ (рішення власника 2026-11-18): налаштування магазину / складу / мережі — лише
               // з самого місця («Налаштування магазину» на його сторінці, олівець на «Головній», «Підключити касу» тощо)

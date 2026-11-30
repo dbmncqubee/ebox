@@ -45,7 +45,8 @@ import { emptyVariants, hasVariants, isKept, sharedPhotosOf, variantDefaults, va
 import { SpecsTab } from '@/components/products/product-specs'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { newId } from '@/lib/utils'
-import { EMPTY_PRODUCT, formToRule, makeProductSchema, productToForm } from '@/lib/product-schema'
+import { EMPTY_PRODUCT, formToPayroll, formToRule, makeProductSchema, productToForm } from '@/lib/product-schema'
+import { canFinance } from '@/lib/finance'
 import { groupsOf, groupTree, inheritedText } from '@/lib/discounts'
 import { can, ownStockSight, soloOf } from '@/lib/networks'
 import { isVatPayerNetwork } from '@/lib/prro'
@@ -219,6 +220,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
       )}
 
       <GroupAndDiscount formId={formId} form={form} network={network} />
+      {canFinance(network) && <PayrollField formId={formId} form={form} />}
 
       {/* Кількість + одиниця — одне поле (одиниця вбудована справа, як валюта в ціні) — і при
           створенні (перший прихід), і при редагуванні (зміна — проведена інвентаризація товару).
@@ -414,6 +416,35 @@ function GroupAndDiscount({ formId, form, network }) {
   )
 }
 
+const PAYROLL_TYPES = [
+  { value: 'fixed', label: '₴ за од.' },
+  { value: 'percent', label: '% від продажу' },
+]
+
+/**
+ * «Зарплата продавцю» (рішення власника 2026-11-30; лише з правилом «Фінанси»): за цей товар — сума за одиницю чи відсоток,
+ * для всіх працівників. Сильніше за групу й «Усі товари» в схемі людини; слабше лише за правило саме цього товару в її схемі.
+ */
+function PayrollField({ formId, form }) {
+  const {
+    control,
+    register,
+    formState: { errors },
+  } = form
+  return (
+    <div className={PAIR}>
+      <FormField id={`${formId}-payroll`} label="Зарплата продавцю" optional error={errors.payrollValue?.message} description="Порожньо — як у групи чи схеми працівника">
+        {(fieldProps) => (
+          <AddonField>
+            <AddonInput {...fieldProps} {...register('payrollValue')} inputMode="decimal" autoComplete="off" placeholder="—" />
+            <EmbeddedSelect control={control} name="payrollType" label="Зарплата продавцю: одиниця" options={PAYROLL_TYPES} />
+          </AddonField>
+        )}
+      </FormField>
+    </div>
+  )
+}
+
 /** Вбудований вибір (валюта, одиниця) — спільний AddonSelect, підключений до форми. */
 function EmbeddedSelect({ control, name, label, options, mono = false }) {
   return (
@@ -526,16 +557,17 @@ export function ProductDialog({
   onSaved,
   toDocument = false,
   showPurchase = true,
-  kind = 'simple',
 }) {
   // Що відкрито — фіксуємо в момент відкриття: поки вікно закривається (зокрема після
   // видалення), заголовок і поля не змінюються
   const [shown, setShown] = useState(product ?? null)
   // вид товару (рішення власника 2026-11-27): звичайний — без вкладки «Варіанти»; з варіантами — своє вікно.
   // Наявний товар — за ним самим (є variant — з варіантами), новий — що вибрали в меню «Додати товар»
-  const [variantKind, setVariantKind] = useState(product ? Boolean(product.variant) : kind === 'variants')
+  const [variantKind, setVariantKind] = useState(product ? Boolean(product.variant) : false)
   const [wasOpen, setWasOpen] = useState(open)
   const currencies = network.currencies ?? []
+  // зарплата продавцю за товар — лише з правилом «Фінанси»; без нього поле не видно й правило лишається як було
+  const payrollOf = (values) => (canFinance(network) ? { payroll: formToPayroll(values) } : {})
   // таблиця варіантів — свій стан (не у формі): характеристики й рядки варіантів (components/products/product-variants.jsx)
   const [variants, setVariantsState] = useState(emptyVariants)
   const [variantsDirty, setVariantsDirty] = useState(false)
@@ -562,7 +594,7 @@ export function ProductDialog({
     setWasOpen(open)
     if (open) {
       setShown(product ?? null)
-      setVariantKind(product ? Boolean(product.variant) : kind === 'variants')
+      setVariantKind(product ? Boolean(product.variant) : false)
       setVariantsState(product?.variant ? variantsOf(product, getProductsSnapshot(), store.id, currencies) : emptyVariants())
       setVariantsDirty(false)
       setSerialState(product ? serialOf(product, getProductsSnapshot()) : emptySerial())
@@ -714,12 +746,12 @@ export function ProductDialog({
         }
       }
     }
-    const { quantity: _q, discountMode: _m, discountValue: _v, sku: _s, code: _c, purchasePrice, purchaseCurrency, ...rest } = values
+    const { quantity: _q, discountMode: _m, discountValue: _v, payrollType: _pt, payrollValue: _pv, sku: _s, code: _c, purchasePrice, purchaseCurrency, ...rest } = values
     const attributes = variants.attributes
       .map((a) => ({ name: a.name.trim(), values: a.values.filter((v) => list.some((x) => x.options.some((o) => o.name === a.name.trim() && o.value === v))) }))
       .filter((a) => a.name && a.values.length)
     // унікальні номери: назви — спільні для групи (shared), екземпляри — у кожного варіанту свої
-    const shared = { ...rest, discount: formToRule(values), attributes, ...(showPurchase ? { purchasePrice, purchaseCurrency } : {}), serial: serial.on ? serialPayload(serial, '', store.id).serial : null }
+    const shared = { ...rest, discount: formToRule(values), ...payrollOf(values), attributes, ...(showPurchase ? { purchasePrice, purchaseCurrency } : {}), serial: serial.on ? serialPayload(serial, '', store.id).serial : null }
     const instancesOfItem = (key, row) => {
       if (!serial.on) return {}
       const { instances, instancesRemoved } = serialPayload(serial, serialRowsKey(key, row.id), store.id)
@@ -809,8 +841,8 @@ export function ProductDialog({
       const serialQty = stockCount(serial.rows[''], store.id)
       if (shown) {
         // кількість — окремо: змінилася — проведена інвентаризація цього товару («Рух товару»)
-        const { quantity: newQuantity, discountMode: _m, discountValue: _v, ...rest } = values
-        const card = { ...rest, discount: formToRule(values), ...serialData }
+        const { quantity: newQuantity, discountMode: _m, discountValue: _v, payrollType: _pt, payrollValue: _pv, ...rest } = values
+        const card = { ...rest, discount: formToRule(values), ...payrollOf(values), ...serialData }
         // без правила «Бачити ціну закупівлі» поля немає — ціна закупівлі лишається як була
         if (!showPurchase) {
           card.purchasePrice = shown.purchasePrice == null ? '' : String(shown.purchasePrice)
@@ -822,7 +854,8 @@ export function ProductDialog({
         }
       } else {
         quantity = serial.on ? serialQty : Number(String(values.quantity ?? '').replace(',', '.')) || 0
-        const data = { ...values, discount: formToRule(values), ...serialData, ...(serial.on ? { quantity: String(quantity) } : {}) }
+        const { payrollType: _pt, payrollValue: _pv, ...fields } = values
+        const data = { ...fields, discount: formToRule(values), ...payrollOf(values), ...serialData, ...(serial.on ? { quantity: String(quantity) } : {}) }
         if (toDocument) {
           // з приходу: екземпляри йдуть рядком документа (стануть залишком, коли прихід проведуть), а не в товар
           docInstances = serial.on ? serialData.instances.map(({ id, values: v }) => ({ id, values: v })) : undefined

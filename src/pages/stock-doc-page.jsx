@@ -1,8 +1,8 @@
 import { PageHeader } from '@/components/page'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { productMatchesCode, productsByCode } from '@/lib/barcode'
+import { hasProductCode, productsByCode } from '@/lib/barcode'
 import { ArrowLeftRight, Check, PackageOpen, PackagePlus, Plus, Send, Store, Warehouse, X } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -45,8 +45,8 @@ import { useStockDocs } from '@/hooks/use-stock-docs'
 import { currencySymbol, formatAmount, kindOf } from '@/lib/currencies'
 import { can, networkLocationsBrief, stockSight } from '@/lib/networks'
 import { getHaveSnapshot, haveAt, subscribeHave } from '@/lib/stock-have'
-import { matchesProduct } from '@/lib/product-search'
-import { stockAt, UNITS } from '@/lib/products'
+import { productMatcher, warmProductSearch } from '@/lib/product-search'
+import { getProductById, stockAt, UNITS } from '@/lib/products'
 import { locationStockPath } from '@/lib/routes'
 import { playScanSignal } from '@/lib/scan-sound'
 import { sumByCurrency } from '@/lib/stock-doc-print'
@@ -123,12 +123,39 @@ export function StockDocPage({ kind = 'stores' }) {
     if (store && doc) document.title = `${doc.status === 'request-draft' ? 'Запит товару' : DOC_TYPES[doc.type].label} · ${store.name} — EBox`
   }, [store, doc])
 
-  const trimmed = query.trim()
-  const filtered = useMemo(() => products.filter((p) => matchesProduct(p, trimmed)), [products, trimmed])
+  // пошук — відкладено (useDeferredValue): поле й документ відповідають одразу, список товарів фільтрується за ними
+  const searchQuery = useDeferredValue(query)
+  const trimmed = searchQuery.trim()
+  const filtered = useMemo(() => {
+    // запит розбираємо раз (lib/product-search), текст товару — з кешу
+    const match = productMatcher(trimmed)
+    return match ? products.filter(match) : products
+  }, [products, trimmed])
+  // тексти для пошуку — заздалегідь, у вільний час (перший Enter не будує їх для всіх товарів)
+  useEffect(() => warmProductSearch(products), [products])
   // товар з характеристиками (рішення власника 2026-11-22, макет А4): у списку — одним рядком, кількість усіх варіантів —
   // сіткою «колір × розмір» у вікні (VariantQtyDialog); пошук знайшов один варіант — він звичайним рядком
   const vGroups = useMemo(() => variantGroups(products), [products])
   const [qtyFor, setQtyFor] = useState(null)
+  // приймання переміщення — без сітки: кожен варіант рядком (приймають те, що надіслали)
+  const receivingNow = doc?.type === 'transfer' && doc.status === 'sent'
+  const pickList = useMemo(
+    () => (receivingNow ? filtered : collapseVariants(filtered, vGroups).map((x) => (x.group && trimmed && x.matches.length === 1 && x.group.variants.length > 1 ? x.matches[0] : x))),
+    [receivingNow, filtered, vGroups, trimmed]
+  )
+  /** Товар цієї мережі за id (покажчик знімка, а не новий Map на кожне перемальовування). */
+  const productOf = (id) => {
+    const p = id ? getProductById(id) : null
+    return p && p.networkId === networkId ? p : undefined
+  }
+  // унікальні номери в приході: невписані й повтори в мережі — біля рядків номерів (провести не дасть postDoc). Лише коли
+  // в документі є такі товари і лише коли змінились рядки чи товари (перевірка йде по всіх товарах мережі)
+  const instanceProblems = useMemo(() => {
+    if (doc?.type !== 'receipt' || !network || !doc.lines.some((l) => isSerial(productOf(l.productId)))) return []
+    const placeNames = new Map([...(network.stores ?? []), ...(network.warehouses ?? [])].map((l) => [l.id, l.name]))
+    return receiptInstanceProblems(doc.lines, products, (id) => placeNames.get(id) ?? '')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc?.type, doc?.lines, products, network])
 
   if (!network || !store) return <NotFound title={kind === 'stores' ? 'Магазин не знайдено' : 'Склад не знайдено'} />
   const transfer = doc?.type === 'transfer'
@@ -147,7 +174,7 @@ export function StockDocPage({ kind = 'stores' }) {
   const receiving = mode === 'receive'
   const inventory = doc.type === 'inventory'
   const currencies = network.currencies ?? []
-  const byId = new Map(products.map((p) => [p.id, p]))
+  const byId = { get: productOf }
 
   const save = (patch) => {
     setError('')
@@ -300,10 +327,7 @@ export function StockDocPage({ kind = 'stores' }) {
     })
   }
 
-  // унікальні номери в приході: невписані й повтори в мережі — біля рядків номерів (провести не дасть postDoc)
-  const placeNames = new Map([...(network.stores ?? []), ...(network.warehouses ?? [])].map((l) => [l.id, l.name]))
-  const instanceProblems = doc.type === 'receipt' ? receiptInstanceProblems(doc.lines, products, (id) => placeNames.get(id) ?? '') : []
-  // біля рядків — лише повтори номерів; невписане скаже «Провести»
+  // унікальні номери в приході (instanceProblems вище); біля рядків — лише повтори номерів; невписане скаже «Провести»
   const problemOf = new Map(instanceProblems.filter((x) => x.id && x.kind === 'taken').map((x) => [x.id, x.message]))
 
   // підсумки
@@ -443,7 +467,7 @@ export function StockDocPage({ kind = 'stores' }) {
           // Enter: точний збіг коду / артикулу — у документ; схоже на штрихкод — як скан (немає — сигнал, у приході —
           // «створити товар з цим кодом»); інакше — просто пошук за набраним
           onEnter={(text) => {
-            if (products.some((p) => productMatchesCode(p, text)) || /^[0-9]{6,}$/.test(text)) addByCode(text)
+            if (hasProductCode(products, text) || /^[0-9]{6,}$/.test(text)) addByCode(text)
           }}
           onScan={(code, { source }) => addByCode(code, { camera: source === 'camera' })}
           // сканер камерою не закривається — товар за товаром у документ
@@ -483,7 +507,7 @@ export function StockDocPage({ kind = 'stores' }) {
 
       {/* приймання переміщення — без сітки: кожен варіант рядком (приймають те, що надіслали) */}
       <PickTable
-        products={receiving ? filtered : collapseVariants(filtered, vGroups).map((x) => (x.group && trimmed && x.matches.length === 1 && x.group.variants.length > 1 ? x.matches[0] : x))}
+        products={pickList}
         total={products.length}
         store={store}
         doc={doc}
@@ -915,7 +939,7 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
               className={cn(
                 'font-medium',
                 diff < 0 && 'text-destructive',
-                diff > 0 && 'text-emerald-600 dark:text-emerald-400'
+                diff > 0 && 'text-gs-green-fg'
               )}
             >
               {diff > 0 ? '+' : diff < 0 ? '−' : ''}
@@ -993,10 +1017,10 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd, onPi
   // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
   const frame = useRef(null)
   const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => (products[i].group ? `g-${products[i].group.groupId}` : products[i].id) })
-  const cols = 3 + (total === 0 || products.some((p) => p.sku) ? 1 : 0) + (total === 0 || products.some((p) => p.code) ? 1 : 0)
-  // стовпці, де в жодного товару немає значення, не показуємо (як у «Касі» й «Товарах»)
-  const hasSku = total === 0 || products.some((p) => p.sku)
-  const hasCode = total === 0 || products.some((p) => p.code)
+  // стовпці, де в жодного товару немає значення, не показуємо (як у «Касі» й «Товарах»); раз на список
+  const hasSku = useMemo(() => total === 0 || products.some((p) => p.sku), [products, total])
+  const hasCode = useMemo(() => total === 0 || products.some((p) => p.code), [products, total])
+  const cols = 3 + (hasSku ? 1 : 0) + (hasCode ? 1 : 0)
   const inDoc = new Map(doc.lines.map((l) => [l.productId, receiving ? (l.received ?? l.quantity) : l.quantity]))
   return (
     <div ref={frame} className={TABLE_FRAME}>

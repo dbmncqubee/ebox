@@ -15,8 +15,8 @@ import { stockAt, UNITS } from '@/lib/products'
 import { requestStock } from '@/lib/stock-docs'
 import { optionLabel } from '@/lib/variants'
 import { cn, round3 } from '@/lib/utils'
+import { qtyFormat as amount } from '@/lib/format'
 
-const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 const WHOLE_UNITS = new Set(['pcs', 'pack'])
 const parse = (text) => {
   const n = Number(String(text).trim().replace(/\s/g, '').replace(',', '.'))
@@ -57,7 +57,7 @@ export function StockPlaces({ network, store, places = null, products, unit }) {
                   {amount.format(total(point.id))} {unit}
                 </span>
               ) : (
-                <span className={cn('shrink-0 text-sm font-medium', available.length ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground')}>{available.length ? 'є' : 'немає'}</span>
+                <span className={cn('shrink-0 text-sm font-medium', available.length ? 'text-gs-green-fg' : 'text-muted-foreground')}>{available.length ? 'є' : 'немає'}</span>
               )}
               {asked ? (
                 <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">

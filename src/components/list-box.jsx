@@ -8,10 +8,10 @@ import { cn } from '@/lib/utils'
 
 const TONES = {
   default: 'text-muted-foreground',
-  primary: 'text-primary',
-  warning: 'text-amber-600 dark:text-amber-400',
+  primary: 'text-gs-green-fg',
+  warning: 'text-gs-amber-fg',
   danger: 'text-destructive',
-  success: 'text-emerald-600 dark:text-emerald-400',
+  success: 'text-gs-green-fg',
 }
 
 /**
@@ -93,20 +93,21 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
 }
 
 /**
- * Рядок «назва → перемикач» (налаштування): натискається весь рядок (наведення підсвічує його — видно, який перемикач чий навіть на
- * широкому екрані); description — сірий опис під назвою;
+ * Рядок «назва → перемикач» (налаштування): натискається весь рядок; наведення на рядок підсвічує кільцем сам перемикач — видно,
+ * який перемикач чий навіть на широкому екрані (рішення власника 2026-11-30: тло рядка виходило за лінії-розділювачі);
+ * поля рядка — як у всіх рядків (згори й знизу 12px до ліній, по боках урівень з назвою розділу); description — сірий опис під назвою;
  * children — що відкривається під рядком, коли увімкнено (поле, сегменти) — через 8px.
  */
 export function SwitchRow({ id, label, description, checked, onChange, disabled, icon, iconTone, children }) {
   return (
     <div className="flex flex-col gap-3 px-3 py-3">
-      <label htmlFor={id} className={cn('-mx-2 -my-1 flex min-h-11 items-center gap-3 rounded-md px-2 py-1 transition-colors', disabled ? 'cursor-default' : 'cursor-pointer hover:bg-gs-a100')}>
+      <label htmlFor={id} className={cn('group/row flex items-center gap-3', disabled ? 'cursor-default' : 'cursor-pointer')}>
         {icon && <IconBox icon={icon} tone={iconTone} />}
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="text-sm leading-snug font-medium">{label}</span>
           {description && <span className="text-xs text-muted-foreground">{description}</span>}
         </span>
-        <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+        <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} className={cn('transition-shadow', !disabled && 'group-hover/row:ring-4 group-hover/row:ring-gs-a400')} />
       </label>
       {children}
     </div>

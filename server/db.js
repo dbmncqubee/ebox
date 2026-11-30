@@ -123,10 +123,47 @@ CREATE INDEX IF NOT EXISTS dps_zreps_tin ON dps_zreps(tin, zdate);
 ALTER TABLE dps_zreps ADD COLUMN IF NOT EXISTS cash numeric;
 ALTER TABLE dps_zreps ADD COLUMN IF NOT EXISTS card numeric;
 ALTER TABLE dps_zreps ADD COLUMN IF NOT EXISTS ver integer NOT NULL DEFAULT 1;
--- виписки банків — модуль видалено (2026-11-29); таблиці з можливими токенами банку прибираємо, якщо лишилися
-DROP TABLE IF EXISTS bank_rules;
-DROP TABLE IF EXISTS bank_tx;
-DROP TABLE IF EXISTS bank_links;
+-- виписки банків (server/bank.js; повернуто 2026-11-30 — повний дохід ФОП = чеки + надходження на рахунок):
+-- підключення (токен зашифровано), операції без повторів, правила «дохід чи ні»
+CREATE TABLE IF NOT EXISTS bank_links (
+  id         text PRIMARY KEY,
+  user_id    text NOT NULL,
+  bank       text NOT NULL,
+  info       jsonb NOT NULL DEFAULT '{}',
+  secret     text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  synced_at  timestamptz,
+  sync_error text
+);
+CREATE INDEX IF NOT EXISTS bank_links_user ON bank_links(user_id);
+CREATE TABLE IF NOT EXISTS bank_tx (
+  user_id      text NOT NULL,
+  tx_key       text NOT NULL,
+  link_id      text NOT NULL,
+  account      text NOT NULL,
+  at           timestamptz NOT NULL,
+  amount       numeric NOT NULL,
+  currency     text NOT NULL DEFAULT 'UAH',
+  counter_name text,
+  counter_iban text,
+  counter_code text,
+  purpose      text,
+  PRIMARY KEY (user_id, tx_key)
+);
+CREATE INDEX IF NOT EXISTS bank_tx_user_at ON bank_tx(user_id, at);
+-- курси НБУ (валютні надходження на рахунок → гривні на дату надходження, п. 292.15 ПКУ): кеш, щоб не питати НБУ двічі
+CREATE TABLE IF NOT EXISTS nbu_rates (
+  code text NOT NULL,
+  day  date NOT NULL,
+  rate numeric NOT NULL,
+  PRIMARY KEY (code, day)
+);
+CREATE TABLE IF NOT EXISTS bank_rules (
+  user_id text NOT NULL,
+  match   text NOT NULL,
+  kind    text NOT NULL,
+  PRIMARY KEY (user_id, match)
+);
 -- списки змін каси за минулі місяці (усі закриті — більше не зміняться): ym «рік-місяць» (0 — 31 грудня попереднього)
 CREATE TABLE IF NOT EXISTS dps_shift_months (
   tin       text NOT NULL,
@@ -165,6 +202,17 @@ CREATE TABLE IF NOT EXISTS invites (
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS invites_network ON invites(network_id);
+
+-- «Код для роботи» (server/members.js, рішення власника 2026-11-29): людина сама бере код у профілі, власник вписує його в
+-- «Запросити» — і людину додано. Одноразовий, година, у таблиці лише sha256; людину додали — решта її кодів прибрана
+CREATE TABLE IF NOT EXISTS join_codes (
+  hash        text PRIMARY KEY,
+  user_id     text NOT NULL,
+  expires_at  timestamptz NOT NULL,
+  used_at     timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS join_codes_user ON join_codes(user_id);
 
 CREATE TABLE IF NOT EXISTS ops (
   op_id      text PRIMARY KEY,

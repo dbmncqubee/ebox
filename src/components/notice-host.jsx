@@ -18,7 +18,7 @@ export function NoticeHost() {
           key={notice.id}
           className="pointer-events-auto flex w-full items-start gap-3 surface-host rounded-xl bg-popover p-3 text-popover-foreground shadow-gs-menu sm:w-96"
         >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gs-green/15 text-gs-green-fg">
             <CircleCheck className="size-5" aria-hidden="true" />
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-3 pt-0.5">

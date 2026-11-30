@@ -3,15 +3,14 @@
  * (lib/workplace), «Чеки», «Товари» й «Облік» — уся мережа з вибором точки.
  * Окремий магазин чи склад (мережа з однієї точки) — те саме меню без вибору точки.
  */
-import { ClipboardList, Package, Receipt, ShoppingCart, Truck, Users, Wallet } from 'lucide-react'
+import { BarChart3, ClipboardList, HandCoins, Package, Receipt, ShoppingCart, Truck, Users, Wallet } from 'lucide-react'
 import { matchPath } from 'react-router-dom'
 
 import { canSeeCustomers } from '@/lib/customers'
 import { canFinance } from '@/lib/finance'
-import { canAny, canCreateIn, canEditLocationIn, canNetwork, soloOf } from '@/lib/networks'
+import { can, canAny, canCreateIn, canEditLocationIn, canNetwork, soloOf } from '@/lib/networks'
 import {
-  customersPath, financePath, locationProductsPath, locationStockPath, networkProductsPath, networkReceiptsPath, networkSalePath, networkStockPath,
-  receiptsPath, salePath, suppliersPath,
+  customersPath, financePath, locationProductsPath, locationStockPath, networkProductsPath, networkReceiptsPath, networkSalePath, networkStockPath, payrollPath, receiptsPath, reportsPath, salePath, suppliersPath,
 } from '@/lib/routes'
 import { RECEIPT_RULES, STOCK_RULES } from '@/lib/rules'
 import { canSuppliers } from '@/lib/suppliers'
@@ -41,6 +40,10 @@ const at = (pattern) => (pathname) => Boolean(matchPath({ path: pattern, end: fa
  * Одне для всіх (рішення власника 2026-11-25, варіант «А»): чого людині не дозволено — того в меню немає. primary — «Каса», головна кнопка.
  * saleStoreId — робоче місце людини (немає — сторінка вибору).
  */
+/** «Звіти» (для бухгалтера): власник або правило «Бачити звіти» хоч в одному магазині (роль «Бухгалтер»). */
+export const reportStores = (network) => (network ? network.stores.filter((s) => can(network, s.id, 'reportsView')) : [])
+export const canReports = (network) => reportStores(network).length > 0
+
 export function menuOf(network, saleStoreId = null) {
   if (!network) return []
   const solo = soloOf(network)
@@ -80,9 +83,18 @@ export function menuOf(network, saleStoreId = null) {
     },
     canSeeCustomers(network) && { key: 'customers', to: customersPath(id), label: 'Покупці', icon: Users },
   ])
+  // ліва панель — як була (рішення власника 2026-11-30)
   const money = own([
     canSuppliers(network) && { key: 'suppliers', to: suppliersPath(id), label: 'Постачальники', icon: Truck },
-    canFinance(network) && { key: 'finance', to: financePath(id), label: 'Фінанси', icon: Wallet },
+    canFinance(network) && { key: 'finance', to: financePath(id), label: 'Фінанси', icon: Wallet, words: 'прибуток витрати оренда' },
+    canFinance(network) && { key: 'payroll', to: payrollPath(id), label: 'Зарплата', icon: HandCoins },
+    canReports(network) && {
+      key: 'reports',
+      to: reportsPath(id),
+      label: 'Звіти',
+      icon: BarChart3,
+      words: 'продажі виручка податкова дпс z-звіт звірка банк виписка бухгалтер',
+    },
   ])
   const fill = (items) => items.map((x) => ({ match: (p) => p === x.to || p.startsWith(`${x.to}/`), ...x }))
   return [

@@ -128,7 +128,6 @@ export async function unbindDevice(networkId, deviceId) {
 export const sellStores = (network) => (network ? network.stores.filter((s) => can(network, s.id, 'sell')) : [])
 
 /** Своя відкрита зміна людини в магазині (сама відкрила) — для «спершу закрийте зміну». */
-export { boundHere }
 const ownOpenShift = (shifts, network, userId) => Object.values(shifts).find((s) => s?.networkId === network.id && s.openedBy === userId && !s.partial) ?? null
 
 /**

@@ -1,9 +1,9 @@
 import { cloneElement, Fragment, Suspense, useRef, useState } from 'react'
-import { ChevronRight, Loader2, Search, Trash2 } from 'lucide-react'
+import { ChevronRight, Loader2, Trash2 } from 'lucide-react'
 import { NAV_ITEM, NAV_ITEM_IDLE } from '@/components/nav-item'
 import { IconBox } from '@/components/list-box'
+import { SearchBox } from '@/components/search-box'
 
-import { Input } from '@/components/ui/input'
 import { useTypeToFocus } from '@/hooks/use-type-to-focus'
 import {
   Dialog,
@@ -200,34 +200,26 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
       */}
       <aside className="surface-host hidden min-h-0 shrink-0 flex-col gap-3 border-e border-gs-a400 bg-gs-bg2 p-3 sm:flex sm:w-60">
         {place && <PlaceHeading place={place} />}
-        <div className="relative shrink-0" hidden={!search}>
-          <Search
-            className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
-            ref={searchRef}
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              // Enter — перший знайдений розділ; Esc — очистити пошук (а не закрити вікно)
-              if (event.key === 'Enter' && found[0]) {
-                event.preventDefault()
-                onSelectTab(found[0].value)
-              } else if (event.key === 'Escape' && query) {
-                event.preventDefault()
-                event.stopPropagation()
-                setQuery('')
-              }
-            }}
-            placeholder="Пошук"
-            aria-label="Пошук налаштувань"
-            autoComplete="off"
-            spellCheck={false}
-            className="pl-9"
-          />
-        </div>
+        <SearchBox
+          ref={searchRef}
+          className="shrink-0"
+          hidden={!search}
+          value={query}
+          onChange={setQuery}
+          onKeyDown={(event) => {
+            // Enter — перший знайдений розділ; Esc — очистити пошук (а не закрити вікно)
+            if (event.key === 'Enter' && found[0]) {
+              event.preventDefault()
+              onSelectTab(found[0].value)
+            } else if (event.key === 'Escape' && query) {
+              event.preventDefault()
+              event.stopPropagation()
+              setQuery('')
+            }
+          }}
+          placeholder="Пошук"
+          label="Пошук налаштувань"
+        />
         {/* поля 4px навколо списку — щоб рамку фокуса пункту не обрізало прокручування */}
         <div className="-mx-2 -my-1 min-h-0 flex-1 overflow-y-auto px-2 py-1">
           <TabsList
@@ -305,7 +297,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
 /** Чиє вікно: квадрат 32px зі значком → назва (14px) і вид сірим (12px); 40px заввишки, як пункт. */
 function PlaceHeading({ place, className }) {
   return (
-    <div className={cn('flex min-h-10 shrink-0 items-center gap-2 px-1', className)}>
+    <div className={cn('flex min-h-9 shrink-0 items-center gap-2 px-1', className)}>
       <IconBox icon={place.icon} className="size-4 [&_svg]:size-4" />
       <span className="flex min-w-0 flex-col">
         <span className="truncate text-sm leading-tight font-medium">{place.name}</span>

@@ -2,25 +2,26 @@ import { TableCell, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 
 /**
- * «Порожньо» — ОДИН вигляд на всю програму (DESIGN.md): іконка 32px сіра → назва (8px), по центру.
- *   за замовчуванням — блок у рамці (замість списку): край → вміст 16px з боків, 32px зверху й знизу;
- *   plain — без рамки (усередині панелі чи вікна, де рамка вже є): лише відступ 32px зверху й знизу.
- * Кнопок тут немає: дія («Додати…») уже є над списком — не дублюємо.
- * У таблиці — EmptyTableRow.
+ * «Порожньо» — ОДИН вигляд на всю програму (DESIGN.md; оновлено 2026-11-30 разом зі «склом»): значок у м’якому
+ * помаранчевому колі 56px (або своя картинка art) → назва 16px → пояснення й дії (children), по центру.
+ *   за замовчуванням — скляна картка (glass-card) з полями 32px зверху й знизу;
+ *   plain — без картки (усередині панелі, вікна чи таблиці): лише відступ 32px зверху й знизу.
  */
-/** children — дії під назвою (кнопки 40px через 8px): порожньо — одразу видно, що зробити. */
-export function EmptyState({ icon: Icon, title, plain = false, className, children }) {
+export function EmptyState({ icon: Icon, art = null, title, plain = false, className, children }) {
   return (
     <div
-      className={cn(
-        'flex flex-col items-center gap-3 text-center whitespace-normal',
-        plain ? 'py-8' : 'surface rounded-xl px-3 py-8',
-        className
-      )}
+      data-empty=""
+      data-keep-frame=""
+      className={cn('flex flex-col items-center gap-3 text-center whitespace-normal', plain ? 'py-8' : 'glass-card px-4 py-8', className)}
     >
-      {Icon && <Icon className="size-8 text-muted-foreground" aria-hidden="true" />}
-      <p className="text-sm font-medium">{title}</p>
-      {children && <div className="flex flex-wrap items-center justify-center gap-3 pt-2">{children}</div>}
+      {art ??
+        (Icon && (
+          <span aria-hidden="true" className="flex size-14 items-center justify-center rounded-full bg-gs-accent/12 text-gs-accent">
+            <Icon className="size-7" />
+          </span>
+        ))}
+      <p className="text-base font-semibold">{title}</p>
+      {children && <div className="flex max-w-md flex-wrap items-center justify-center gap-3 text-sm text-muted-foreground">{children}</div>}
     </div>
   )
 }

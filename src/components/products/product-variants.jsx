@@ -13,6 +13,7 @@ import { BASE_CURRENCY, currencyChoices, currencySymbol, decimalToField, kindOf,
 import { MAX_PRODUCT_PHOTOS, minStockAt, stockAt } from '@/lib/products'
 import { optionsOf } from '@/lib/variants'
 import { cn } from '@/lib/utils'
+import { Pill, PillRow } from '@/components/pill'
 
 /*
  * Вкладка «Варіанти» вікна товару (рішення власника 2026-11-22, варіант «А» з макетів): характеристики (до 3: Колір,
@@ -227,7 +228,6 @@ function AttributeNameInput({ value, onChange, taken = [], index }) {
       </PopoverAnchor>
       <PopoverContent
         align="start"
-        sideOffset={4}
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onInteractOutside={(event) => {
@@ -274,7 +274,7 @@ function AttributeValues({ attribute, onChange }) {
     <div className="flex min-w-0 flex-1 flex-col gap-2">
       <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-1 rounded-md bg-gs-100 px-1 py-1">
         {attribute.values.map((value) => (
-          <span key={value} className="inline-flex h-6 items-center gap-0.5 rounded-sm bg-gs-100 pr-0.5 pl-2 text-xs font-medium">
+          <span key={value} className="inline-flex h-7 items-center gap-0.5 rounded-sm bg-gs-bg pr-0.5 pl-2 text-xs font-medium shadow-gs-border">
             {value}
             <button
               type="button"
@@ -304,19 +304,16 @@ function AttributeValues({ attribute, onChange }) {
         />
       </div>
       {quick.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1">
-          <span className="mr-1 text-xs text-muted-foreground">Швидко:</span>
-          {quick.map((value) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => onChange({ ...attribute, values: [...attribute.values, value] })}
-              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-gs-1000 outline-none hover:bg-gs-200 focus-visible:outline-2 focus-visible:outline-gs-blue"
-            >
-              <Plus className="size-3" aria-hidden="true" />
-              {value}
-            </button>
-          ))}
+        <div className="flex flex-col gap-2">
+          <span className="text-xs text-muted-foreground">Швидко</span>
+          <PillRow label={`Швидко: ${attribute.name || 'значення'}`} wrap>
+            {quick.map((value) => (
+              <Pill key={value} onClick={() => onChange({ ...attribute, values: [...attribute.values, value] })}>
+                <Plus aria-hidden="true" />
+                {value}
+              </Pill>
+            ))}
+          </PillRow>
         </div>
       )}
     </div>
@@ -415,12 +412,12 @@ function VariantPhotoCell({ label, row, shared, busy, onPick, onFiles, onChange 
         )}
       </span>
       {count > 1 && (
-        <span className="absolute -right-1.5 -bottom-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gs-1000 px-1 text-[10px] leading-none font-semibold text-gs-bg tabular-nums">
+        <span className="absolute -right-1.5 -bottom-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gs-1000 px-1 text-2xs leading-none font-semibold text-gs-bg tabular-nums">
           {count}
         </span>
       )}
       {!own && photo && (
-        <span className="absolute inset-x-0 -bottom-1.5 mx-auto w-fit rounded-sm bg-gs-bg px-1 text-[9px] leading-3 text-gs-900 shadow-gs-border">спільне</span>
+        <span className="absolute inset-x-0 -bottom-1.5 mx-auto w-fit rounded-sm bg-gs-bg px-1 text-2xs leading-3 text-gs-900 shadow-gs-border">спільне</span>
       )}
     </button>
   )
@@ -432,7 +429,7 @@ function VariantPhotoCell({ label, row, shared, busy, onPick, onFiles, onChange 
       <Hint label={`Свої фото: ${count} — натисніть, щоб побачити`}>
         <PopoverAnchor asChild>{square}</PopoverAnchor>
       </Hint>
-      <PopoverContent align="start" sideOffset={8} className="w-auto max-w-[22rem] p-3" {...drop}>
+      <PopoverContent align="start" className="w-auto max-w-[22rem] p-3" {...drop}>
         <div className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-sm font-medium">
@@ -563,7 +560,7 @@ function ValuePhoto({ item, shared, busy, onPick, onFiles, onClear }) {
         )}
       </div>
       <span className="max-w-20 truncate text-xs font-medium">{item.value}</span>
-      {item.mixed && <span className="-mt-1 text-[10px] text-muted-foreground">різні</span>}
+      {item.mixed && <span className="-mt-1 text-2xs text-muted-foreground">різні</span>}
     </li>
   )
 }
@@ -827,7 +824,7 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
                             className="font-mono text-xs"
                           />
                           {/* штрихкод варіанта камерою — лише на сенсорних пристроях */}
-                          <AddonButton aria-label={`Сканувати штрихкод «${label}» камерою`} className="px-2 pointer-fine:hidden" onClick={() => setScanRow(key)}>
+                          <AddonButton aria-label={`Сканувати штрихкод «${label}» камерою`} className="pointer-fine:hidden" onClick={() => setScanRow(key)}>
                             <ScanBarcode aria-hidden="true" />
                           </AddonButton>
                         </AddonField>

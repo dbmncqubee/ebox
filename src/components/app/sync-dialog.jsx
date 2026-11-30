@@ -9,6 +9,7 @@ import { getPhotoCacheSnapshot, subscribePhotoCache } from '@/lib/photos'
 import { cn } from '@/lib/utils'
 import { EmptyState } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
+import { qtyFormat } from '@/lib/format'
 
 /*
  * Вікно «Синхронізація» — з кнопки-хмари в лівій панелі. Сама синхронізація йде у фоні після кожної
@@ -37,7 +38,6 @@ const subscribe = (listener) => {
 
 const timeFormat = new Intl.DateTimeFormat('uk', { hour: '2-digit', minute: '2-digit' })
 const dayTimeFormat = new Intl.DateTimeFormat('uk', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-const qtyFormat = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
 const KEYS = {
   networks: 'ebox.mock.networks',
@@ -155,7 +155,7 @@ function OpenSyncDialog({ tab, setTab }) {
             <span
               className={cn(
                 'flex size-10 shrink-0 items-center justify-center rounded-md',
-                sync.online ? 'bg-primary/15 text-primary' : 'bg-destructive/15 text-destructive'
+                sync.online ? 'bg-gs-green/15 text-gs-green-fg' : 'bg-destructive/15 text-destructive'
               )}
               aria-hidden="true"
             >
@@ -236,12 +236,12 @@ function OpList({ ops, data, done = false }) {
             {op.sending ? (
               <span className="shrink-0 text-xs text-muted-foreground">відправляється…</span>
             ) : delta !== undefined ? (
-              <span className={cn('shrink-0 text-sm font-medium tabular-nums', delta < 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400')}>
+              <span className={cn('shrink-0 text-sm font-medium tabular-nums', delta < 0 ? 'text-destructive' : 'text-gs-green-fg')}>
                 {delta > 0 ? '+' : '−'}
                 {qtyFormat.format(Math.abs(delta))}
               </span>
             ) : (
-              done && !op.error && <Check className="size-4 shrink-0 text-primary" aria-label="Виконано" />
+              done && !op.error && <Check className="size-4 shrink-0 text-gs-green-fg" aria-label="Виконано" />
             )}
           </li>
         )

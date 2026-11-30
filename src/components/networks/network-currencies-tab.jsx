@@ -44,6 +44,7 @@ import { refreshRates } from '@/lib/rates'
 import { Hint } from '@/components/ui/tooltip'
 import { EmptyState } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
+import { HeaderAction } from '@/components/networks/settings-header'
 
 /** Опис курсу для рядка й підказки: «1 USD = 45,3849 ₴ · курс НБУ на 13.11.2026». */
 export function describeRate(code, info, loading = false) {
@@ -103,7 +104,7 @@ const GROUPS = {
  * (group="crypto"), як інші вкладки налаштувань (напр. «Друк»), блоки через 16px:
  *   шапка (рядок 40px): перемикач «Валюти / Криптовалюти» ліворуч → «Додати …» праворуч;
  *   список у рамці (рядки з лінією, по боках 16px, зверху/знизу 12px) або порожній стан;
- *   рядок 40px: «Офіційні курси оновлено …» ліворуч → «Оновити курси» праворуч.
+ *   рядок 36px: «Офіційні курси оновлено …» ліворуч → «Оновити курси» праворуч.
  * Курс кожної — офіційний (НБУ / CoinGecko) або ручний.
  */
 export function NetworkCurrenciesTab({ network, group = 'fiat', switcher }) {
@@ -119,12 +120,15 @@ export function NetworkCurrenciesTab({ network, group = 'fiat', switcher }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex min-h-10 flex-wrap items-center justify-between gap-2">
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
         {switcher}
-        <Button type="button" aria-haspopup="dialog" onClick={() => setDialogFor('new')}>
-          <Plus aria-hidden="true" />
-          {text.add}
-        </Button>
+                {/* кнопка розділу «Валюти» — праворуч від його назви */}
+        <HeaderAction>
+          <Button type="button" aria-haspopup="dialog" onClick={() => setDialogFor('new')}>
+            <Plus aria-hidden="true" />
+            {text.add}
+          </Button>
+        </HeaderAction>
       </div>
 
       {empty ? (
@@ -184,7 +188,7 @@ export function NetworkCurrenciesTab({ network, group = 'fiat', switcher }) {
 
       {/* Стан офіційних курсів ліворуч → «Оновити курси» праворуч (рядок 40px) */}
       {hasOfficial && (
-        <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
+        <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
           <RatesStatus rates={rates} />
           <Button
             type="button"

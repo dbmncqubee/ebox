@@ -14,9 +14,9 @@ import { minStockAt, stockAt, UNITS } from '@/lib/products'
 import { createDraft, lineFromProduct } from '@/lib/stock-docs'
 import { suppliersOfProducts } from '@/lib/suppliers'
 import { round3 } from '@/lib/utils'
+import { qtyFormat as qty } from '@/lib/format'
 
 const NONE = '__none'
-const qty = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 const text = (n) => String(n).replace('.', ',')
 
 /**

@@ -3,6 +3,7 @@ import { BASE_CURRENCY, decimalToField, kindOf, priceDecimals } from '@/lib/curr
 import { MAX_PRODUCT_PHOTOS, minStockAt, stockAt, UNITS } from '@/lib/products'
 import { DEFAULT_VAT, vatKey } from '@/lib/vat'
 import { normalizeRule } from '@/lib/discounts'
+import { cleanRule } from '@/lib/payroll'
 
 const QUANTITY = /^\d{1,9}([.,]\d{1,3})?$/
 
@@ -30,6 +31,9 @@ export function makeProductSchema(currencies = []) {
       groupId: z.string(),
       discountMode: z.enum(['inherit', 'off', 'percent', 'amount']),
       discountValue: z.string().trim(),
+      // зарплата продавцю за цей товар (lib/payroll): '%' від продажу чи '₴ за од.'; порожньо — як у групи / схеми
+      payrollType: z.enum(['percent', 'fixed']),
+      payrollValue: z.string().trim(),
       photos: z.array(z.string()).max(MAX_PRODUCT_PHOTOS, `Не більше ${MAX_PRODUCT_PHOTOS} фото`),
       mainPhoto: z.number().int().min(0), // номер головного фото (порядок фото не змінюється)
       // характеристики: рядки вкладки «Характеристики» (порожні не збережуться — lib/products normalizeSpecs)
@@ -71,6 +75,9 @@ export function makeProductSchema(currencies = []) {
         const ok = /^\d{1,9}([.,]\d{1,2})?$/.test(value.discountValue) && n > 0 && (value.discountMode === 'amount' || n <= 100)
         if (!ok) issue('discountValue', value.discountMode === 'percent' ? 'Введіть відсоток від 0,01 до 100' : 'Введіть суму, наприклад: 10')
       }
+      if (value.payrollValue && (!/^\d{1,9}([.,]\d{1,2})?$/.test(value.payrollValue) || !formToPayroll(value))) {
+        issue('payrollValue', value.payrollType === 'percent' ? 'Введіть відсоток від 0,01 до 100' : 'Введіть суму, наприклад: 500')
+      }
     })
 }
 
@@ -89,6 +96,8 @@ export const EMPTY_PRODUCT = {
   groupId: '',
   discountMode: 'inherit',
   discountValue: '',
+  payrollType: 'fixed',
+  payrollValue: '',
   photos: [],
   mainPhoto: 0,
   specs: [],
@@ -119,6 +128,8 @@ export function productToForm(product, currencies = [], storeId) {
     vat: vatKey(product.vat),
     groupId: product.groupId ?? '',
     ...ruleToForm(product.discount),
+    payrollType: product.payroll?.type ?? 'fixed',
+    payrollValue: product.payroll ? String(product.payroll.value).replace('.', ',') : '',
     photos: product.photos ?? [],
     mainPhoto: product.mainPhoto ?? 0,
     // key — лише для рядків вікна (React), у товар не йде
@@ -131,6 +142,9 @@ function ruleToForm(rule) {
   const r = normalizeRule(rule)
   return { discountMode: r.mode, discountValue: r.mode === 'percent' || r.mode === 'amount' ? String(r.value).replace('.', ',') : '' }
 }
+
+/** Поля форми → зарплата продавцю за товар ({ type, value } чи null — без свого правила). */
+export const formToPayroll = (values) => (values.payrollValue ? cleanRule({ type: values.payrollType, value: values.payrollValue }) : null)
 
 /** Поля форми → правило знижки товару. */
 export function formToRule(values) {

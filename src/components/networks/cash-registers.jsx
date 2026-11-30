@@ -21,7 +21,7 @@ import { TerminalLine } from '@/components/networks/terminal-settings'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useKep } from '@/hooks/use-kep'
 import { soloOf } from '@/lib/networks'
-import { plural } from '@/lib/plural'
+import { plural, CASH_FORMS } from '@/lib/plural'
 import {
   bindUnit,
   prroOf,
@@ -37,10 +37,10 @@ import { fopById, fopIdOf, fopLabel } from '@/lib/fop-core'
 import { cn } from '@/lib/utils'
 import { Block, IconBox } from '@/components/list-box'
 import { EmptyState } from '@/components/empty-state'
+import { dateTimeShort as dateFormat } from '@/lib/format'
+import { HeaderAction } from '@/components/networks/settings-header'
 
-const CASH_FORMS = ['каса', 'каси', 'кас']
 const NO_UNIT = '__none'
-const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'short', timeStyle: 'short' })
 
 /** Мітка стану кас магазину: «2 каси» / «Лише тестові» / «Каси вимкнені» / «Немає каси». */
 export function CashStateBadge({ network, storeId }) {
@@ -48,7 +48,7 @@ export function CashStateBadge({ network, storeId }) {
   if (state === 'unknown') return null
   if (state === 'none') return <Badge variant="destructive">Немає каси</Badge>
   if (state === 'test') return <Badge variant="outline">Лише тестові каси</Badge>
-  if (state === 'off') return <Badge variant="outline" className="border-amber-500/50 text-amber-600 dark:text-amber-400">Каси вимкнені · без ДПС</Badge>
+  if (state === 'off') return <Badge variant="outline" className="border-gs-amber/50 text-gs-amber-fg">Каси вимкнені · без ДПС</Badge>
   const count = unitOfStore(network, storeId).registrars.length
   return <Badge variant="secondary">{plural(count, CASH_FORMS)}</Badge>
 }
@@ -125,7 +125,7 @@ function RegistrarRow({ network, registrar, canManage, terminals = false }) {
           disabled={!canManage || busy}
           className="max-w-120 max-sm:[&_svg]:hidden"
         />
-        <p className={cn('text-xs', mode === 'off' ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>{MODE_TEXT[mode]}</p>
+        <p className={cn('text-xs', mode === 'off' ? 'text-gs-amber-fg' : 'text-muted-foreground')}>{MODE_TEXT[mode]}</p>
       </div>
       {/* банківський термінал каси (ПриватБанк): на всю ширину картки — адреса → «Змінити» / «Під’єднати» */}
       {terminals && !registrar.closed && <TerminalLine network={network} registrar={registrar} canManage={canManage} />}
@@ -308,20 +308,23 @@ export function NetworkCashTab({ network }) {
       {/* Дії → стан: 16px */}
       <div className="flex flex-col gap-3">
         {key && (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant={prro ? 'secondary' : 'default'}
-            disabled={syncing}
-            onClick={onSync}
-          >
-            {syncing ? (
-              <Loader2 className="animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw aria-hidden="true" />
-            )}
-            {syncing ? 'Отримуємо…' : prro ? 'Оновити з ДПС' : 'Отримати каси з ДПС'}
-          </Button>
+        <div className="flex flex-wrap gap-3">
+                    {/* кнопка розділу «Каси магазинів» — праворуч від його назви */}
+          <HeaderAction>
+            <Button
+              type="button"
+              variant={prro ? 'secondary' : 'default'}
+              disabled={syncing}
+              onClick={onSync}
+            >
+              {syncing ? (
+                <Loader2 className="animate-spin" aria-hidden="true" />
+              ) : (
+                <RefreshCw aria-hidden="true" />
+              )}
+              {syncing ? 'Отримуємо…' : prro ? 'Оновити з ДПС' : 'Отримати каси з ДПС'}
+            </Button>
+          </HeaderAction>
         </div>
         )}
         {prro && (

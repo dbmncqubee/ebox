@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { FIELD_BUTTON, FIELD_BUTTON_END } from '@/components/field-button'
 import { cn } from '@/lib/utils'
 
 /**
  * Поле пароля с кнопкой «показать/скрыть».
- * Поле — як усі (32px); кнопка-«око» 32×32 кругла праворуч, значок рівно по центру поля;
+ * Поле — як усі (36px); кнопка-«око» — кнопка в полі (components/field-button: 28×28, 4px від країв);
  * справа в поля відступ pr-9, щоб текст не заїжджав під значок.
  */
 export function PasswordInput({ className, ...props }) {
@@ -27,7 +28,7 @@ export function PasswordInput({ className, ...props }) {
         type="button"
         variant="bare"
         size="icon"
-        className="absolute top-1/2 right-0 size-8 -translate-y-1/2 rounded-md text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
+        className={cn(FIELD_BUTTON, FIELD_BUTTON_END)}
         aria-label={visible ? 'Сховати пароль' : 'Показати пароль'}
         aria-pressed={visible}
         aria-controls={props.id}

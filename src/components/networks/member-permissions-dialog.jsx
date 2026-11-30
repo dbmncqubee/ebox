@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import {
-  Ban, Boxes, Check, ChevronRight, ClipboardList, Clock, Contact, CopyPlus, History, KeyRound, Loader2, MapPin, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, UserMinus, Users, Wallet, Warehouse,
+  Ban, Boxes, Check, ChevronRight, ClipboardList, Clock, Contact, CopyPlus, History, KeyRound, Landmark, Loader2, MapPin, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, UserMinus, Users, Wallet, Warehouse,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -22,18 +22,11 @@ import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { Pill, PillRow } from '@/components/pill'
 import { Segmented } from '@/components/segmented'
 import { MenuPreview } from '@/components/networks/menu-preview'
+import { RolesButton } from '@/components/networks/roles-dialog'
 import { DEFAULT_TIME, ScheduleEditor } from '@/components/networks/work-hours-section'
 import { useAuth } from '@/hooks/use-auth'
 import { useKepDirectory } from '@/hooks/use-kep'
-import {
-  getNetworkPeople,
-  memberHoursOf,
-  normalizePermissions,
-  removeMember,
-  setMemberHours,
-  soloOf,
-  updateMemberPermissions,
-} from '@/lib/networks'
+import { canNetwork, getNetworkPeople, memberHoursOf, normalizePermissions, removeMember, setMemberHours, soloOf, updateMemberPermissions } from '@/lib/networks'
 import { cashierChoices, cashierFor, openRegistrarsOf } from '@/lib/prro'
 import { grantedRules, matchingPreset, NETWORK_SECTIONS, onlyHaveHere, presetRules, presetsFor, RULE_SHORT, ruleKeysFor, sectionRules, sectionsFor, STOCK_EXACT_RULES, STOCK_HERE_RULES } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
@@ -68,7 +61,7 @@ const HERE_SIGHTS = [
 const KIND_LABEL = { stores: 'магазинів', warehouses: 'складів' }
 const SECTION_ICONS = {
   sale: ShoppingCart, receipts: Receipt, customers: Users, products: Package, stock: ClipboardList, place: Settings2,
-  networkStock: Boxes, suppliers: Truck, finance: Wallet, points: MapPin, people: Contact, journal: History, settings: Settings,
+  networkStock: Boxes, suppliers: Truck, finance: Wallet, points: MapPin, people: Contact, fops: Landmark, journal: History, settings: Settings,
 }
 /** Розділи → [{ group, sections }] за порядком. */
 const byGroup = (sections) => [...new Set(sections.map((x) => x.group))].map((group) => ({ group, sections: sections.filter((x) => x.group === group) }))
@@ -102,9 +95,9 @@ function sameRules(a, b) {
  * окремі правила → «Скопіювати з…», «Застосувати до всіх…», «Забрати доступ» → для всієї мережі: «Гроші», «Керування».
  * Праворуч (від 1024px) — «Так бачить …»: його ліва панель одразу, як вона буде.
  * Довірений бачить і змінює лише те, що має сам (lib/rules grantedRules; так само вирішує сервер).
- * defaultTab: id точки | 'stores' / 'warehouses' — що відкрити одразу. staffMember — ще вкладка «Робочий час».
+ * staffMember — ще вкладка «Робочий час».
  */
-export function MemberPermissionsDialog({ network, member, open, onOpenChange, defaultTab, staffMember = false }) {
+export function MemberPermissionsDialog({ network, member, open, onOpenChange, staffMember = false }) {
   // поки вікно закривається — показуємо останнього учасника (навіть якщо його вже видалили)
   const [shown, setShown] = useState(member)
   if (member && member !== shown) setShown(member)
@@ -124,7 +117,6 @@ export function MemberPermissionsDialog({ network, member, open, onOpenChange, d
             key={`${shown.id}:${session}`}
             network={network}
             member={shown}
-            defaultTab={defaultTab}
             staffMember={staffMember}
             onClose={() => onOpenChange(false)}
           />
@@ -134,7 +126,7 @@ export function MemberPermissionsDialog({ network, member, open, onOpenChange, d
   )
 }
 
-function MemberEditor({ network, member, defaultTab, staffMember, onClose }) {
+function MemberEditor({ network, member, staffMember, onClose }) {
   const { currentUser } = useAuth()
   const [initial] = useState(() => normalizePermissions(network.memberPermissions?.[member.id], network))
   const [draft, setRawDraft] = useState(initial)
@@ -169,15 +161,9 @@ function MemberEditor({ network, member, defaultTab, staffMember, onClose }) {
   const hasCash = (l) => l.kind === 'stores' && choicesAt(l.item.id).length > 0 && openRegistrarsOf(network, l.item.id).length > 0
 
   const [tab, setTab] = useState('access')
-  // точка: defaultTab (id точки або вид) → перша з доступом → перша
+  // точка: перша з доступом → перша
   const [placeId, setPlaceId] = useState(() => {
-    const byKind = defaultTab === 'stores' || defaultTab === 'warehouses' ? locations.filter((l) => l.kind === defaultTab) : []
-    const pick =
-      locations.find((l) => l.item.id === defaultTab) ??
-      byKind.find((l) => initial.locations[l.item.id]) ??
-      byKind[0] ??
-      locations.find((l) => initial.locations[l.item.id]) ??
-      locations[0]
+    const pick = locations.find((l) => initial.locations[l.item.id]) ?? locations[0]
     return pick?.item.id ?? null
   })
   const current = locations.find((l) => l.item.id === placeId)
@@ -275,7 +261,7 @@ function MemberEditor({ network, member, defaultTab, staffMember, onClose }) {
                         <Pill key={l.item.id} selected={l.item.id === placeId} onClick={() => setPlaceId(l.item.id)}>
                           <Icon aria-hidden="true" />
                           {l.item.name}
-                          {open && <span role="img" aria-label="є доступ" className="size-1.5 shrink-0 rounded-full bg-emerald-500" />}
+                          {open && <span role="img" aria-label="є доступ" className="size-1.5 shrink-0 rounded-full bg-gs-green" />}
                         </Pill>
                       )
                     })}
@@ -300,7 +286,7 @@ function MemberEditor({ network, member, defaultTab, staffMember, onClose }) {
                   </div>
                 )}
 
-                <Presets kind={current.kind} current={rules ? matchingPreset(rules, current.kind) : null} onPick={(p) => setHere(keepCashier(presetRules(p, current.kind), rules))} />
+                <Presets network={network} kind={current.kind} current={rules ? matchingPreset(rules, current.kind, network) : null} onPick={(p) => setHere(keepCashier(presetRules(p, current.kind), rules))} />
 
                 <Sections
                   key={current.item.id}
@@ -397,7 +383,7 @@ function MemberEditor({ network, member, defaultTab, staffMember, onClose }) {
                       </Button>
                     )}
                     {rules && (
-                      <Button type="button" variant="secondary" className="max-sm:w-full" onClick={() => setHere(null)}>
+                      <Button type="button" variant="danger" className="max-sm:w-full" onClick={() => setHere(null)}>
                         <Ban aria-hidden="true" />
                         Забрати доступ
                       </Button>
@@ -492,13 +478,14 @@ function MemberHoursPanel({ network, name, hours, onChange }) {
 }
 
 /**
- * Швидкі набори: кнопки 40px (телефон — 2 в ряд, з sm — усі в ряд), через 16px. Набір лише проставляє
+ * Ролі (швидкі набори): кнопки 36px за довжиною назви, рядками через 12px, «Налаштування ролей» — праворуч у кінці (те саме вікно ролей, що на «Працівниках»). Роль лише проставляє
  * галочки; набір, якому точно відповідають правила, — підсвічений (з галочкою).
  */
-function Presets({ kind, current, onPick }) {
-  const presets = presetsFor(kind)
+function Presets({ network, kind, current, onPick }) {
+  const presets = presetsFor(kind, network)
   return (
-    <div role="group" aria-label="Швидкий набір правил" className={cn('grid grid-cols-2 gap-3', presets.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
+    // ролі — кнопками за довжиною назви, рядками (своїх ролей може бути багато; назва не обрізається) → «Налаштування ролей» праворуч
+    <div role="group" aria-label="Швидкий набір правил" className="flex flex-wrap gap-3">
       {presets.map((p) => {
         const active = current?.key === p.key
         return (
@@ -507,14 +494,15 @@ function Presets({ kind, current, onPick }) {
             type="button"
             variant="secondary"
             aria-pressed={active}
-            className={cn('min-w-0 px-2', active && 'border-primary bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary dark:border-primary dark:bg-primary/15')}
+            className={cn(active && 'bg-gs-a200 text-gs-1000 hover:bg-gs-a200')}
             onClick={() => onPick(p)}
           >
             {active && <Check aria-hidden="true" />}
-            <span className="truncate">{p.label}</span>
+            {p.label}
           </Button>
         )
       })}
+      {canNetwork(network, 'members') && <RolesButton network={network} className="ml-auto" />}
     </div>
   )
 }
@@ -652,7 +640,7 @@ function summaryOf(section, values) {
  * Чого не можна дати (довірений сам не має) — не показуємо; якщо в людини воно є — видно, але не змінити. extra — поля всередині
  * розділу, alerts — червоний підпис.
  */
-function Sections({ sections, values, canGive, onChange, others = [], extra = {}, alerts = {} }) {
+export function Sections({ sections, values, canGive, onChange, others = [], extra = {}, alerts = {} }) {
   const shown = sections.filter((x) => x.rules.some((key) => canGive(key) || values[key]))
   return byGroup(shown).map(({ group, sections: list }) => (
     <section key={group} aria-label={group} className="flex flex-col gap-1">
@@ -669,7 +657,8 @@ function Sections({ sections, values, canGive, onChange, others = [], extra = {}
 function SectionRow({ section, values, canGive, onChange, others, extra, alert }) {
   const id = useId()
   const [open, setOpen] = useState(false)
-  const Icon = SECTION_ICONS[section.key]
+  // розділ без свого значка (новий) — загальний, щоб вікно не падало
+  const Icon = SECTION_ICONS[section.key] ?? Settings
   const rules = sectionRules(section).filter((r) => canGive(r.key) || values[r.key])
   const givable = section.rules.filter(canGive)
   const on = section.rules.some((key) => values[key])

@@ -12,7 +12,7 @@ import { ApiError } from './auth.js'
 import { pool } from './db.js'
 import { officialRates } from './fx.js'
 import { BASE_CURRENCY, kindOf, resolveRate, toUah } from '../src/lib/currencies.js'
-import { customerPart, groupsOf, lineCap } from '../src/lib/discounts-core.js'
+import { autoPart, groupsOf, lineCap } from '../src/lib/discounts-core.js'
 import { roundingOf, roundPrice } from '../src/lib/rounding-core.js'
 
 const round2 = (v) => Math.round(Number(v) * 100) / 100
@@ -58,9 +58,10 @@ export function costOf(network, product, rates) {
 
 /**
  * Ціни й знижки продажу — за картками товарів: інша ціна — PRICE, товару немає — PRODUCT, знижка понад дозволену — DISCOUNT_LIMIT.
- * memberLimit — особистий максимум, %; buyerPct — знижка покупця, %.
+ * memberLimit — особистий максимум, %; buyerPct — знижка покупця, %; storeId і at — для акцій (lib/discounts-core autoPart:
+ * акція чи знижка покупця, більша — без меж касира).
  */
-export function checkPrices({ network, products, rates, lines, memberLimit = null, buyerPct = 0 }) {
+export function checkPrices({ network, products, rates, lines, memberLimit = null, buyerPct = 0, storeId = null, at = new Date() }) {
   const groups = groupsOf(network)
   for (const line of lines) {
     const product = products.get(String(line.productId ?? ''))
@@ -73,7 +74,7 @@ export function checkPrices({ network, products, rates, lines, memberLimit = nul
     const discount = round2(line.discount ?? 0)
     if (!(discount > 0)) continue
     const gross = round2(price * line.quantity)
-    const buyer = Math.min(discount, customerPart(gross, buyerPct))
+    const buyer = Math.min(discount, autoPart({ network, product, gross, quantity: line.quantity, storeId, at, groups, buyerPct }).auto)
     if (discount - buyer < 0.005) continue
     const foreign = (product.purchaseCurrency || BASE_CURRENCY) !== BASE_CURRENCY
     const cost = costOf(network, product, rates)

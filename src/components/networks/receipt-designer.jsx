@@ -409,7 +409,7 @@ function BlockPanel({ block, onChange, onRemove }) {
         <h3 className="min-w-0 flex-1 truncate text-base font-semibold">{spec.label}</h3>
         {!spec.required && (
           <Hint label="Прибрати з чека">
-            <Button type="button" variant="secondary" size="icon" aria-label={`Прибрати: ${spec.label}`} className="text-muted-foreground hover:text-destructive" onClick={onRemove}>
+            <Button type="button" variant="danger" size="icon" aria-label={`Прибрати: ${spec.label}`} onClick={onRemove}>
               <Trash2 aria-hidden="true" />
             </Button>
           </Hint>
@@ -626,7 +626,7 @@ function LogoField({ layout, onChange }) {
         onChange={pick}
       />
       <div className="flex items-center gap-3">
-        <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white shadow-gs-border text-neutral-400">
+        <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white shadow-gs-border text-gs-700">
           {layout.logo ? (
             <img src={layout.logo} alt="Логотип" className="max-h-8 max-w-8 object-contain" />
           ) : (

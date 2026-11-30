@@ -381,8 +381,49 @@ export const RULE_PRESETS = [
   },
 ]
 
-/** Набори для точки цього виду. */
-export const presetsFor = (kind) => RULE_PRESETS.filter((p) => p.kinds.includes(kind))
+/*
+ * Ролі мережі (рішення власника 2026-11-29: «Керувати ролями» на сторінці «Працівники»). Базові — RULE_PRESETS: назву й галочки
+ * можна змінити й «Скинути до стандартних», видалити — ні. Свої — додати, змінити, видалити. Зберігається в network.roles:
+ * { [key]: { label?, rules?, custom? } } (базова — лише те, що змінили). Роль, як і раніше, лише проставляє галочки (у запрошенні
+ * й у «Що бачить і може»): змінили роль — правила людей лишаються їхні. Читаємо обережно: невідомі правила й порожні назви — геть.
+ */
+export const ROLE_LABEL_MAX = 40
+const KINDS = ['stores', 'warehouses']
+const cleanRoleRules = (list) => [...new Set((Array.isArray(list) ? list : []).filter((k) => ALL_LOCATION_KEYS.has(k)))]
+const cleanLabel = (value) => (typeof value === 'string' ? value.trim().slice(0, ROLE_LABEL_MAX) : '')
+const sameSet = (a, b) => a.length === b.length && a.every((k) => b.includes(k))
+
+/** Ролі мережі: базові (base, changed — відрізняється від стандартної) → свої (custom) за абеткою. */
+export function rolesOf(network) {
+  const saved = network?.roles && typeof network.roles === 'object' ? network.roles : {}
+  const base = RULE_PRESETS.map((preset) => {
+    const own = saved[preset.key]
+    const label = cleanLabel(own?.label) || preset.label
+    const rules = Array.isArray(own?.rules) ? cleanRoleRules(own.rules) : preset.rules
+    return { ...preset, rules, label, base: true, changed: label !== preset.label || !sameSet(rules, preset.rules) }
+  })
+  const custom = Object.entries(saved)
+    .filter(([key, role]) => role?.custom && !RULE_PRESETS.some((p) => p.key === key) && cleanLabel(role.label))
+    .map(([key, role]) => {
+      const rules = cleanRoleRules(role.rules)
+      const kinds = KINDS.filter((kind) => ruleKeysFor(kind).some((k) => rules.includes(k)))
+      return { key, label: cleanLabel(role.label), rules, kinds: kinds.length ? kinds : KINDS, custom: true }
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, 'uk'))
+  return [...base, ...custom]
+}
+
+/** Роль у форматі network.roles: базова як стандартна — нічого (null), інакше лише назва й галочки. */
+export function roleToSaved(role) {
+  const rules = cleanRoleRules(role.rules)
+  const label = cleanLabel(role.label)
+  const preset = RULE_PRESETS.find((p) => p.key === role.key)
+  if (preset) return label === preset.label && sameSet(rules, preset.rules) ? null : { label: label || preset.label, rules }
+  return { label, rules, custom: true }
+}
+
+/** Набори (ролі мережі) для точки цього виду; без мережі — стандартні. */
+export const presetsFor = (kind, network) => rolesOf(network).filter((p) => p.kinds.includes(kind))
 
 /** Правила набору для точки цього виду: { [rule]: true }. */
 export function presetRules(preset, kind) {
@@ -390,12 +431,12 @@ export function presetRules(preset, kind) {
   return Object.fromEntries(preset.rules.filter((k) => keys.has(k)).map((k) => [k, true]))
 }
 
-/** Набір, якому точно відповідають правила точки, або null («свої правила»). */
-export function matchingPreset(rules, kind) {
+/** Набір (роль мережі), якому точно відповідають правила точки, або null («свої правила»). */
+export function matchingPreset(rules, kind, network) {
   const on = ruleKeysFor(kind).filter((k) => rules?.[k])
   if (on.length === 0) return null
   return (
-    presetsFor(kind).find((preset) => {
+    presetsFor(kind, network).find((preset) => {
       const keys = Object.keys(presetRules(preset, kind))
       return keys.length === on.length && keys.every((k) => rules?.[k])
     }) ?? null

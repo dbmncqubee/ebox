@@ -13,9 +13,10 @@
  *   'amount'  — не більше value ₴ на одиницю товару.
  * Діє НАЙБЛИЖЧЕ правило, що не «як вище».
  *
- * Мережа: network.discountPolicy = { enabled, maxPercent: number | null, notBelowCost }
+ * Мережа: network.discountPolicy = { enabled, maxPercent: number | null, maxAmount: number | null, notBelowCost }
  *   enabled      — знижки на касі взагалі (вимкнено — ніде не можна);
- *   maxPercent   — максимум для всіх товарів, де нижче не задано свого (null — без обмежень);
+ *   maxPercent   — максимум для всіх товарів, %, де нижче не задано свого (null — без обмежень);
+ *   maxAmount    — або максимум у ₴ на одиницю товару (рішення власника 2026-11-30; діє, лише коли maxPercent — null);
  *   notBelowCost — ціна зі знижкою не нижча за ціну закупівлі (діє для будь-якої знижки).
  *
  * Хто дає знижку: правило учасника «Давати знижку» (rules.js 'discount') і його особистий максимум
@@ -49,6 +50,7 @@ export function policyOf(network) {
   return {
     enabled: raw.enabled === undefined ? true : Boolean(raw.enabled),
     maxPercent: raw.maxPercent == null || !Number.isFinite(max) || max < 0 ? null : Math.min(100, round2(max)),
+    maxAmount: raw.maxPercent == null && raw.maxAmount != null && Number(raw.maxAmount) >= 0 && Number.isFinite(Number(raw.maxAmount)) ? Math.min(MAX_AMOUNT, round2(Number(raw.maxAmount))) : null,
     notBelowCost: Boolean(raw.notBelowCost),
   }
 }
@@ -194,6 +196,7 @@ export function effectiveRule(network, product, groups = groupsOf(network)) {
   const policy = policyOf(network)
   if (!policy.enabled) return { rule: { mode: 'off', value: 0 }, source: 'network' }
   if (policy.maxPercent != null) return { rule: { mode: 'percent', value: policy.maxPercent }, source: 'network' }
+  if (policy.maxAmount != null) return { rule: { mode: 'amount', value: policy.maxAmount }, source: 'network' }
   return { rule: { mode: 'none', value: 0 }, source: 'network' }
 }
 
@@ -309,6 +312,101 @@ export function allocateDiscounts(items, receipt) {
   const manual = round2(lines.reduce((a, l) => a + l.total, 0))
   const receiptApplied = round2(extra.reduce((a, b) => a + b, 0))
   return { lines, manual, room, receiptWanted, receiptApplied }
+}
+
+/* ---------- акції ---------- */
+
+/*
+ * АКЦІЇ (рішення власника 2026-11-30): автоматична знижка на період — network.promos =
+ *   [{ id, name, on, from, to ('YYYY-MM-DD', обидва дні включно, за Києвом), storeIds ([] — усі магазини),
+ *      all (усі товари) | groupIds (з підгрупами) | productIds, discount: { type: 'percent' | 'amount' (₴ за од.), value } }].
+ * Діє сама, як знижка покупця: без правил і меж касира (власник сам вирішив). Акція й знижка покупця НЕ сумуються —
+ * на позицію береться більша (autoPart). Знижка касира — понад неї, у межах, що лишились. Каса (sale-page, lib/shifts) і
+ * сервер (server/pricing, server/cash) рахують тими самими функціями.
+ */
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
+const idList = (v) => (Array.isArray(v) ? [...new Set(v.map(String).filter(Boolean))].slice(0, 5000) : [])
+
+/** Акція в чистому вигляді або null (неправильні дати, без знижки, без товарів). */
+export function cleanPromo(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const from = String(raw.from ?? '')
+  const to = String(raw.to ?? '')
+  if (!DAY_RE.test(from) || !DAY_RE.test(to) || to < from) return null
+  const type = raw.discount?.type === 'amount' ? 'amount' : 'percent'
+  const value = round2(Number(raw.discount?.value))
+  if (!(value > 0) || (type === 'percent' && value > 100) || value > MAX_AMOUNT) return null
+  const all = Boolean(raw.all)
+  const groupIds = all ? [] : idList(raw.groupIds)
+  const productIds = all ? [] : idList(raw.productIds)
+  if (!all && !groupIds.length && !productIds.length) return null
+  return {
+    id: String(raw.id || newId()).slice(0, 60),
+    name: String(raw.name ?? '').trim().slice(0, 80) || 'Акція',
+    on: raw.on !== false,
+    from,
+    to,
+    storeIds: idList(raw.storeIds),
+    all,
+    groupIds,
+    productIds,
+    discount: { type, value },
+  }
+}
+
+const promoCache = new WeakMap()
+/** Акції мережі в чистому вигляді (кеш на об’єкт мережі — каса рахує їх на кожну позицію). */
+export function promosOf(network) {
+  if (!network || typeof network !== 'object') return []
+  if (!promoCache.has(network)) promoCache.set(network, (Array.isArray(network.promos) ? network.promos : []).map(cleanPromo).filter(Boolean))
+  return promoCache.get(network)
+}
+
+/** День за Києвом «YYYY-MM-DD» (і на касі, і на сервері — однаково). */
+export const kyivDay = (at = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' }).format(at instanceof Date ? at : new Date(at))
+
+/** Чи діє акція в цей день у цьому магазині. */
+export const promoActive = (promo, storeId, day) => promo.on && promo.from <= day && day <= promo.to && (!promo.storeIds.length || promo.storeIds.includes(storeId))
+
+/** Чи стосується акція товару: усі / сам товар / його група чи будь-яка вища. */
+function promoCovers(promo, product, groupsById) {
+  if (promo.all) return true
+  if (product && promo.productIds.includes(product.id)) return true
+  const seen = new Set()
+  for (let id = product?.groupId || null; id && !seen.has(id); id = groupsById.get(id)?.parentId ?? null) {
+    seen.add(id)
+    if (promo.groupIds.includes(id)) return true
+  }
+  return false
+}
+
+/**
+ * Знижка акції на позицію: найбільша з чинних, ₴ на всю кількість (копійки вниз). → { part, promo }.
+ * gross — ціна × кількість; at — момент продажу (Date / ISO), за замовчуванням зараз.
+ */
+export function promoPart({ network, product, gross, quantity, storeId, at = new Date(), groups }) {
+  const list = promosOf(network)
+  if (!list.length || !(gross > 0)) return { part: 0, promo: null }
+  const day = kyivDay(at)
+  const groupsById = new Map((groups ?? groupsOf(network)).map((g) => [g.id, g]))
+  let best = { part: 0, promo: null }
+  for (const promo of list) {
+    if (!promoActive(promo, storeId, day) || !promoCovers(promo, product, groupsById)) continue
+    const raw = promo.discount.type === 'percent' ? (gross * promo.discount.value) / 100 : promo.discount.value * (Number(quantity) || 0)
+    const part = Math.min(round2(gross), floorCents(raw))
+    if (part > best.part) best = { part, promo }
+  }
+  return best
+}
+
+/**
+ * Автоматична частина знижки позиції — більша з акції й знижки покупця (не сумуються).
+ * → { auto, promo (₴ акції або 0), buyer (₴ покупця або 0), promoName }
+ */
+export function autoPart({ network, product, gross, quantity, storeId, at, groups, buyerPct = 0 }) {
+  const p = promoPart({ network, product, gross, quantity, storeId, at, groups })
+  const b = customerPart(gross, buyerPct)
+  return p.part > b ? { auto: p.part, promo: p.part, buyer: 0, promoName: p.promo.name } : { auto: b, promo: 0, buyer: b, promoName: null }
 }
 
 /** Особистий максимум учасника в точці (%), null — без обмежень (власник — завжди null). */

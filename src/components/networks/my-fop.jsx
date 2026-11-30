@@ -12,13 +12,13 @@ import { answerFop, myFops, pendingFopRequests, removeFop, storesOfFop } from '@
 import { getNetworkPeople } from '@/lib/networks'
 import { plural } from '@/lib/plural'
 import { formatShortName } from '@/lib/user-name'
+import { dateTimeShort as dateFormat } from '@/lib/format'
 
 /*
  * ФОП мережі — бік самої людини-ФОП (рішення власника 2026-11-29): запит «підключити ваш ФОП» (усюди після входу) і
  * «Мій ФОП у мережах» (вкладка «Ключ КЕП»). Окремо від сторінки «ФОП мережі», щоб на старті програми не вантажити її.
  */
 
-const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'short', timeStyle: 'short' })
 
 /**
  * Запит «підключити ваш ФОП» у працівника (будь-яка сторінка після входу): «Дозволити» — один раз і лише своїм паролем

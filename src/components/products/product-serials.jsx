@@ -137,7 +137,7 @@ export function SerialFields({ idPrefix, state, onChange, lockedIndexes = new Se
             />
             {fields.length > 1 && !lockedIndexes.has(index) && (
               <Hint label="Прибрати номер">
-                <AddonButton aria-label={`Прибрати «${name || 'номер'}»`} className="px-2" onClick={() => remove(index)}>
+                <AddonButton aria-label={`Прибрати «${name || 'номер'}»`} onClick={() => remove(index)}>
                   <X aria-hidden="true" />
                 </AddonButton>
               </Hint>
@@ -150,7 +150,6 @@ export function SerialFields({ idPrefix, state, onChange, lockedIndexes = new Se
           {presets.map((p) => (
             <Pill
               key={p}
-              className="h-7 px-2 text-xs"
               onClick={() => {
                 // перша порожня назва — заповнити, інакше нова
                 const empty = fields.findIndex((f) => !String(f).trim())
@@ -193,7 +192,7 @@ function InstanceInputs({ fields, row, label, editable, invalid, onValue, onScan
               aria-invalid={invalid ? true : undefined}
               className="font-mono text-xs"
             />
-            <AddonButton aria-label={`Сканувати «${name || 'номер'}» камерою`} className="px-2 pointer-fine:hidden" onClick={() => onScan(i)}>
+            <AddonButton aria-label={`Сканувати «${name || 'номер'}» камерою`} className="pointer-fine:hidden" onClick={() => onScan(i)}>
               <ScanBarcode aria-hidden="true" />
             </AddonButton>
           </AddonField>

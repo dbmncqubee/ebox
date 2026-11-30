@@ -10,7 +10,7 @@ import { updateNetworkWithRule } from '@/lib/networks'
 import { roundingOf } from '@/lib/rounding-core'
 
 // чисті функції — у rounding-core.js (їх бере й сервер)
-export { PRICE_MODES, PRICE_STEPS, roundingOf, roundPrice } from '@/lib/rounding-core'
+export { roundingOf, roundPrice } from '@/lib/rounding-core'
 
 export async function saveRounding(networkId, patch) {
   await updateNetworkWithRule(networkId, 'currencies', (network) => ({

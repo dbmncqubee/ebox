@@ -2,12 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { AlertCircle, ChevronDown, CopyCheck, Download, FileDown, FileSpreadsheet, Image as ImageIcon, Loader2, Replace, SkipForward, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { addCurrency, can } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { importProducts } from '@/lib/products'
@@ -18,7 +13,7 @@ import { fetchPhotoByUrl, storePhoto } from '@/lib/photos'
 import { photoThreads, prepareProductPhoto } from '@/lib/image'
 import { isVatPayerNetwork } from '@/lib/prro'
 import { importStock } from '@/lib/stock-docs'
-import { plural } from '@/lib/plural'
+import { plural, PRODUCT_FORMS } from '@/lib/plural'
 import { IconBox } from '@/components/list-box'
 import { FullscreenView } from '@/components/fullscreen-view'
 import { ProductPhotosDialog } from '@/components/products/product-photos-dialog'
@@ -29,7 +24,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { UNITS } from '@/lib/products'
 import { cn } from '@/lib/utils'
 
-const PRODUCT_FORMS = ['товар', 'товари', 'товарів']
 
 /** Фото за посиланням (Blob із сервера) → File для стиснення (lib/image.js перевіряє вид і розмір). */
 const urlFile = (blob, url) => new File([blob], url.split(/[?#]/)[0].split('/').pop() || 'photo.jpg', { type: blob.type || 'image/jpeg' })
@@ -68,6 +62,13 @@ export function ProductsExcelButton({ excel }) {
             <FileDown aria-hidden="true" />
             Шаблон для заповнення
           </DropdownMenuItem>
+        )}
+        {canImport && (
+          <>
+            <DropdownMenuSeparator />
+            {/* переїзд (рішення власника 2026-11-30): стовпці інших програм впізнаються самі */}
+            <DropdownMenuLabel className="h-auto py-1 whitespace-normal">Підходять і файли з Poster, Checkbox, Prom, Horoshop, 1С — стовпці впізнаємо самі</DropdownMenuLabel>
+          </>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -474,7 +475,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   const Stat = ({ label, value, tone }) => (
     <div className="surface flex min-w-32 flex-col gap-1 rounded-xl p-3">
       <span className="text-xs text-muted-foreground">{label}</span>
-      <span className={cn('text-base font-semibold tabular-nums', tone === 'bad' && value > 0 && 'text-destructive', tone === 'good' && value > 0 && 'text-primary')}>{value}</span>
+      <span className={cn('text-base font-semibold tabular-nums', tone === 'bad' && value > 0 && 'text-destructive', tone === 'good' && value > 0 && 'text-gs-green-fg')}>{value}</span>
     </div>
   )
 
@@ -611,7 +612,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
                       <TableCell className="tabular-nums">{item.row}</TableCell>
                       <TableCell>
                         {item.action === 'add' ? (
-                          <span className="font-medium text-primary">Додамо</span>
+                          <span className="font-medium text-gs-green-fg">Додамо</span>
                         ) : (
                           <Segmented
                             label={`Рядок ${item.row}: товар уже є`}

@@ -83,7 +83,7 @@ export function ProductPhotos({ fieldProps, value = [], onChange, main = 0, onMa
             >
               <Star
                 aria-hidden="true"
-                className={index === main ? 'fill-amber-400 text-amber-400' : undefined}
+                className={index === main ? 'fill-gs-amber text-gs-amber' : undefined}
               />
             </Button>
             </Hint>

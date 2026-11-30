@@ -178,14 +178,14 @@ export function FiscalStatus({ networkId, storeId, registrarId, mode, cashierNam
     }
   }
 
-  const tone = info.level === 'over' ? 'text-destructive' : info.level === 'warn' ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'
+  const tone = info.level === 'over' ? 'text-destructive' : info.level === 'warn' ? 'text-gs-amber-fg' : 'text-muted-foreground'
   const Icon = info.level === 'ok' ? CloudOff : TriangleAlert
   const problem = error || (info.error ? `ДПС не прийняла документи: ${info.error}` : '')
 
   return (
     <div role="status" className={cn('flex flex-col gap-3', className)}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
-        <div className="flex min-h-10 items-center gap-2">
+        <div className="flex min-h-9 items-center gap-2">
           <Icon className={cn('size-4 shrink-0', tone)} aria-hidden="true" />
           <span className="text-sm">
             <span className="font-medium">Офлайн {hours(info.sessionHours)}</span>

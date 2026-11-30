@@ -138,6 +138,48 @@ try {
   const left = await api('/api/members/leave', { token: olena.token, body: { networkId: net.id } })
   check('людина вийшла з мережі сама', left.status === 200 && !(await netOf()).memberIds.includes(olena.user.id))
 
+  // ролі мережі (рішення власника 2026-11-29): своя роль у запрошенні дає саме її галочки; без правила «Працівники» ролі не змінити
+  let withRoles = await netOf()
+  withRoles = { ...withRoles, roles: { 'role-shelf': { custom: true, label: 'Викладка', rules: ['productsView', 'labelsPrint', 'bogus'] } } }
+  await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: withRoles })] } })
+  const roleInvite = (await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, storeIds: ['st-b'], preset: 'role-shelf' } })).json
+  check('запрошення зі своєю роллю мережі', roleInvite?.invite?.preset === 'role-shelf', JSON.stringify(roleInvite))
+  const shelf = (await api('/api/auth/register', { body: { lastName: 'Викладач', firstName: 'Степан', email: 'shelf@staff.test', password: 'Shelf12345' } })).json
+  await api('/api/members/join', { token: shelf.token, body: { token: roleInvite.token } })
+  const shelfRules = (await netOf()).memberPermissions?.[shelf.user.id]?.locations?.['st-b'] ?? {}
+  check('своя роль дала саме свої галочки (невідомі — геть)', shelfRules.productsView === true && shelfRules.labelsPrint === true && !shelfRules.sell && !('bogus' in shelfRules), JSON.stringify(shelfRules))
+  const shelfNet = await netOf(shelf.token)
+  await api('/api/sync/push', { token: shelf.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: { ...shelfNet, roles: { seller: { label: 'Хак', rules: ['sell'] } } } })] } })
+  check('працівник без правила «Працівники» ролі не змінює', (await netOf()).roles?.seller === undefined && Boolean((await netOf()).roles?.['role-shelf']))
+
+  // «Код для роботи» (рішення власника 2026-11-29): людина бере код у профілі → власник вписує → бачить, хто це → «Додати»
+  const coder = (await api('/api/auth/register', { body: { lastName: 'Кодова', firstName: 'Марія', email: 'code@staff.test', password: 'Code12345' } })).json
+  const first = (await api('/api/members/code', { token: coder.token, body: {} })).json
+  const mine = (await api('/api/members/code', { token: coder.token, body: {} })).json
+  check('код: 6 знаків без схожих символів, діє годину', /^[A-HJKMNP-Z2-9]{6}$/.test(mine?.code ?? '') && Date.parse(mine.expiresAt) - Date.now() > 59 * 60000, JSON.stringify(mine))
+  const status = await api(`/api/members/code?code=${first.code}`, { token: coder.token })
+  check('пристрій бачить, що його код ще діє (той самий цілу годину)', status.json?.valid === true && Boolean(status.json?.expiresAt), JSON.stringify(status.json))
+  const strangerStatus = await api(`/api/members/code?code=${first.code}`, { token: owner.token })
+  check('чужий код через «мій код» не перевірити', strangerStatus.json?.valid === false)
+  const dashed = `${mine.code.slice(0, 3).toLowerCase()}-${mine.code.slice(3)}`
+  const seen = await api('/api/members/code/check', { token: owner.token, body: { networkId: net.id, code: dashed } })
+  check('власник бачить, хто це (дефіс і малі літери не заважають)', seen.status === 200 && seen.json?.name === 'Кодова М.' && seen.json?.already === false, JSON.stringify(seen.json))
+  const strangerCheck = await api('/api/members/code/check', { token: shelf.token, body: { networkId: net.id, code: mine.code } })
+  check('без правила «Працівники» код не перевірити', strangerCheck.status === 403)
+  const added = await api('/api/members/add', { token: owner.token, body: { networkId: net.id, code: mine.code, storeIds: ['st-a'], preset: 'role-shelf' } })
+  const coderRules = (await netOf()).memberPermissions?.[coder.user.id]?.locations?.['st-a'] ?? {}
+  check('додано за кодом з роллю у вибраній точці', added.status === 200 && (await netOf()).memberIds.includes(coder.user.id) && coderRules.labelsPrint === true && !coderRules.sell, JSON.stringify(added.json))
+  const reused = await api('/api/members/add', { token: owner.token, body: { networkId: net.id, code: mine.code, storeIds: ['st-a'], preset: 'seller' } })
+  check('код одноразовий', reused.status === 404)
+  const otherDevice = await api('/api/members/code/check', { token: owner.token, body: { networkId: net.id, code: first.code } })
+  check('людину додано — її коди з інших пристроїв більше не діють', otherDevice.status === 404)
+  let locked = null
+  for (let i = 0; i < 8 && !locked; i += 1) {
+    const r = await api('/api/members/code/check', { token: owner.token, body: { networkId: net.id, code: 'ZZZZZZ' } })
+    if (r.status === 429) locked = r
+  }
+  check('підбір коду: після 5 помилок — пауза (429)', Boolean(locked), JSON.stringify(locked?.json ?? ''))
+
   // перехід старих акаунтів працівників (власник їх створював): призупинений → свій акаунт, призупинено в мережі;
   // заготовка без пароля (посилання не використали) → видалено з мережі й бази
   await db.query("INSERT INTO users (id, email, password_hash, profile, kind, employer_id, status) VALUES ('legacy-p', 'petro@staff.test', 'x', '{}', 'staff', $1, 'paused')", [owner.user.id])

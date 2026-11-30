@@ -70,24 +70,25 @@ export async function loadFopTax(networkId, fopId, { year, refresh = false, onPr
   throw new Error('ДПС віддає Z-звіти надто довго — спробуйте ще раз пізніше')
 }
 
-/** Група вручну: '1' | '2' | '3' | 'general'; null — як у кабінеті ДПС. */
-export const setFopGroup = (networkId, fopId, group) => call({ action: 'group', networkId, fopId, group })
-
 /**
- * Ліміт ФОП з network.fopTax (бачать власник і правило «ФОП мережі»): { group, manual, income, limit, left, share, at } або null.
+ * Ліміт ФОП з network.fopTax (бачать власник і правило «ФОП мережі»): { group, income, limit, left, share, at } або null.
+ * Група — лише з кабінету ДПС (вибору вручну немає з 2026-11-29; старе manualGroup не враховуємо).
  * Ліміт (п. 291.4 ПКУ) — МЗП на 1 січня × 167 / 834 / 1167; загальна система й невідома група — без ліміту.
  */
 export function fopLimit(network, fopId, year = new Date().getFullYear()) {
   const t = network?.fopTax?.[fopId]
   if (!t) return null
-  const group = t.manualGroup ?? t.group ?? null
+  const group = t.group ?? null
   // загальна система й невідома група — без ліміту
   const limit = /^[123]$/.test(String(group ?? '')) ? incomeLimit(group, year) : null
   const income = t.year === year && Number.isFinite(t.income) ? t.income : null
   return {
     group,
-    manual: t.manualGroup != null,
     income,
+    // з чого дохід: чеки (Z-звіти ДПС) і надходження на рахунок (null — банк не підключено)
+    checks: t.year === year && Number.isFinite(t.checks) ? t.checks : income,
+    bank: t.year === year && Number.isFinite(t.bank) ? t.bank : null,
+    bankGaps: t.year === year ? (t.bankGaps ?? 0) : 0,
     limit,
     left: limit != null && income != null ? Math.round((limit - income) * 100) / 100 : null,
     share: limit && income != null ? income / limit : null,

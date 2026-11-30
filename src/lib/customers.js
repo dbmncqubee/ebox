@@ -10,6 +10,7 @@
  */
 import { getCurrentUser } from '@/lib/auth'
 import { can, getNetworksSnapshot, hasRule } from '@/lib/networks'
+import { parsedOf, rememberParsed } from '@/lib/json-cache'
 
 const KEY = 'ebox.mock.customers'
 
@@ -32,20 +33,33 @@ function readRaw() {
   }
 }
 
-function readAll() {
+function parseAll(raw) {
+  const hinted = parsedOf(KEY, raw)
+  if (Array.isArray(hinted)) return hinted
   try {
-    const list = JSON.parse(readRaw() ?? '[]')
+    const list = JSON.parse(raw ?? '[]')
     return Array.isArray(list) ? list : []
   } catch {
     return []
   }
 }
 
+/**
+ * Усі покупці для зміни — поточний знімок (без розбору щоразу). Зміни — лише новими об’єктами й новим масивом,
+ * знімок на місці не змінюємо.
+ */
+const readAll = () => getCustomersSnapshot()
+
 const listeners = new Set()
 
 function writeAll(list) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(list))
+    const raw = JSON.stringify(list)
+    // записане — і є новий знімок; sync бере масив розібраним (lib/json-cache)
+    rememberParsed(KEY, raw, list)
+    localStorage.setItem(KEY, raw)
+    cachedRaw = raw
+    cached = list
   } catch {
     throw new CustomerError('Не вдалося зберегти дані. Перевірте налаштування браузера.', { code: 'STORAGE_UNAVAILABLE' })
   }
@@ -71,7 +85,7 @@ let cached = []
 export function getCustomersSnapshot() {
   const raw = readRaw()
   if (raw !== cachedRaw) {
-    cached = readAll()
+    cached = parseAll(raw)
     cachedRaw = raw
   }
   return cached
@@ -213,9 +227,11 @@ export function deleteCustomer(customerId) {
 }
 
 /**
- * Імпорт із Excel: rows — [{ phone, firstName, lastName, discount?, note? }]. Новий — за телефоном, існуючий — оновлюються
- * ім’я, знижка й примітка. Бонусів з файлу НЕ беремо (їх дають лише покупки).
- * → { added, updated, errors: [{ row, message }] }
+ * Імпорт із Excel: rows — [{ phone, firstName, lastName, discount?, bonus?, note? }]. Новий — за телефоном, існуючий — оновлюються
+ * ім’я, знижка й примітка. Бонуси з файлу — лише новим (перенесений залишок з іншої програми, рішення власника 2026-11-30):
+ * opening { bonus, at } — сервер приймає його лише при створенні й від того, хто змінює покупців (server/access.js), і пише в журнал.
+ * Тим, хто вже є, бонуси не змінюються (bonusSkipped).
+ * → { added, updated, bonus, bonusSkipped, errors: [{ row, message }] }
  */
 export function importCustomers(networkId, rows) {
   requireEdit(networkId)
@@ -223,6 +239,8 @@ export function importCustomers(networkId, rows) {
   const errors = []
   let added = 0
   let updated = 0
+  let bonus = 0
+  let bonusSkipped = 0
   rows.forEach((row, i) => {
     try {
       const existing = all.find((c) => c.networkId === networkId && c.phone === phoneDigits(row.phone))
@@ -230,17 +248,28 @@ export function importCustomers(networkId, rows) {
         const next = { ...existing, ...cleanFields(all, existing, { ...existing, ...row, note: row.note ?? existing.note, discount: row.discount ?? existing.discount }) }
         all = all.map((c) => (c.id === existing.id ? next : c))
         updated++
+        if (Number(row.bonus) > 0) bonusSkipped++
       } else {
         const clean = cleanFields(all, { networkId }, row)
-        all = [...all, { id: newCustomerId(), networkId, ...clean, bonus: 0, createdAt: new Date().toISOString() }]
+        const opening = openingBonus(row.bonus)
+        const createdAt = new Date().toISOString()
+        all = [...all, { id: newCustomerId(), networkId, ...clean, bonus: opening, ...(opening ? { opening: { bonus: opening, at: createdAt } } : {}), createdAt }]
         added++
+        bonus += opening
       }
     } catch (err) {
       errors.push({ row: row.row ?? i + 2, message: err.message })
     }
   })
   if (added || updated) writeAll(all)
-  return { added, updated, errors }
+  return { added, updated, bonus: Math.round(bonus * 100) / 100, bonusSkipped, errors }
+}
+
+/** Перенесені бонуси з файлу: число > 0, до 1 000 000, дві цифри після коми; інше — 0. */
+function openingBonus(raw) {
+  const n = Number(String(raw ?? '').replace(/\s/g, '').replace(',', '.'))
+  if (!Number.isFinite(n) || n <= 0) return 0
+  return Math.min(1_000_000, Math.round(n * 100) / 100)
 }
 
 /** Знижка покупця, % (0 — немає). */

@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { getProductsSnapshot, MAX_SPECS, specSections, subscribe } from '@/lib/products'
 import { cn, newId } from '@/lib/utils'
+import { Pill, PillRow } from '@/components/pill'
 
 /*
  * Вкладка «Характеристики» вікна товару (рішення власника 2026-11-26): «назва → значення» (Бренд → Bosch, Країна → Німеччина).
@@ -132,7 +133,6 @@ function SuggestInput({ value, onChange, options, label, placeholder, autoFocus 
         />
       </PopoverAnchor>
       <PopoverContent
-        sideOffset={4}
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => e.preventDefault()}
         className="w-(--radix-popover-trigger-width) min-w-48 p-1"
@@ -237,14 +237,14 @@ export function SpecsTab({ networkId, rows, onChange }) {
                 autoFocus={focusKey === `${r.key}:value`}
                 onFocus={() => setActiveKey(r.key)}
                 onBlur={() => setActiveKey(null)}
-                className={cn(unfinished(r) && 'ring-1 ring-amber-500/60')}
+                className={cn(unfinished(r) && 'ring-1 ring-gs-amber/60')}
               />
               <Button type="button" variant="secondary" size="icon" aria-label={`Прибрати «${r.name || 'рядок'}»`} onClick={() => onChange(rows.filter((x) => x.key !== r.key))}>
                 <X aria-hidden="true" />
               </Button>
             </div>
           ))}
-          {rows.some(unfinished) && <p className="text-xs text-amber-600 dark:text-amber-400">Рядок без значення не збережеться.</p>}
+          {rows.some(unfinished) && <p className="text-xs text-gs-amber-fg">Рядок без значення не збережеться.</p>}
         </div>
       )}
 
@@ -256,19 +256,14 @@ export function SpecsTab({ networkId, rows, onChange }) {
         {chips.length > 0 && !full && (
           <div className="flex flex-col gap-2">
             <span className="text-xs text-muted-foreground">{known.length ? 'Часто вписуєте' : 'Для початку'}</span>
-            <div className="flex flex-wrap gap-2">
+            <PillRow label={known.length ? 'Часто вписуєте' : 'Для початку'} wrap>
               {chips.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  onClick={() => add(name)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-sm text-gs-1000 outline-none transition-colors hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-3.5 [&_svg]:text-muted-foreground"
-                >
+                <Pill key={name} onClick={() => add(name)}>
                   <Plus aria-hidden="true" />
                   {name}
-                </button>
+                </Pill>
               ))}
-            </div>
+            </PillRow>
           </div>
         )}
       </div>

@@ -61,7 +61,7 @@ function SelectContent({
   side = "bottom",
   align = "start",
   // EBox: кнопка → список 8px — як від кнопки профілю до краю лівої панелі
-  sideOffset = 8,
+  sideOffset = 12,
   ...props
 }) {
   return (
@@ -69,7 +69,7 @@ function SelectContent({
       <SelectPrimitive.Content
         data-slot="select-content"
         className={cn(
-          "relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] origin-(--radix-select-content-transform-origin) bg-popover text-gs-1000 isolate min-w-36 overflow-x-hidden overflow-y-auto rounded-xl p-2 shadow-gs-menu duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+          "relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] origin-(--radix-select-content-transform-origin) bg-popover text-gs-1000 isolate min-w-36 overflow-x-hidden overflow-y-auto rounded-md p-2 shadow-gs-menu duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
           position === "popper" &&
             // EBox: рівно як кнопка, навіть вузька (без штатного мінімуму 128px)
             "w-(--radix-select-trigger-width) min-w-0",
@@ -86,8 +86,8 @@ function SelectContent({
         <SelectPrimitive.Viewport
           className={cn(
             // EBox: як меню профілю (DropdownMenuContent) — поле 4px з усіх боків дає сам список (p-1),
-            // пункти 40px з заокругленням 8px, текст переноситься (не обрізається за краєм)
-            "flex flex-col",
+            // пункти з заокругленням 8px і проміжком 8px — як поле списку з боків, текст переноситься (не обрізається за краєм)
+            "flex flex-col gap-2",
             position === "popper" && "scroll-my-1"
           )}
         >
@@ -146,7 +146,7 @@ function SelectSeparator({
   return (
     <SelectPrimitive.Separator
       data-slot="select-separator"
-      className={cn("pointer-events-none -mx-2 my-2 h-0 border-t border-border", className)}
+      className={cn("pointer-events-none -mx-2 h-0 border-t border-border", className)}
       {...props}
     />
   )

@@ -1,7 +1,9 @@
 /**
  * Покупці в Excel (сторінка «Покупці»): вивантажити список і завантажити свою базу (перехід з іншої програми).
  * Стовпці: Телефон · Ім’я · Прізвище · Знижка, % · Примітка (+ при вивантаженні: Бонуси · Покупок · Сума покупок · Остання покупка).
- * Бонуси при завантаженні НЕ беруться — їх дають лише покупки (рішення власника 2026-11-18).
+ * Бонуси при завантаженні — лише НОВИМ покупцям, як перенесений залишок з іншої програми (рішення власника 2026-11-30, переїзд;
+ * раніше — не бралися зовсім). Тим, хто вже є, бонуси з файлу не змінюються — їх дають лише покупки.
+ * Назви стовпців — і з інших програм (Poster, Checkbox, Prom, 1С, російською).
  * Завантаження: заголовки впізнаються без регістру; телефон — будь-який запис («+38 (067) 123-45-67», «0671234567»).
  */
 import { customerName, phoneLabel } from '@/lib/customers'
@@ -9,12 +11,13 @@ import { customerName, phoneLabel } from '@/lib/customers'
 const loadXlsx = () => import('xlsx')
 
 const HEADERS = {
-  phone: ['телефон', 'номер телефону', 'номер', 'phone', 'мобільний'],
-  firstName: ['ім’я', "ім'я", 'імя', 'имя', 'first name', 'name'],
+  phone: ['телефон', 'номер телефону', 'номер', 'phone', 'phone number', 'мобільний', 'мобільний телефон', 'телефон клієнта', 'телефон покупця', 'тел.', 'тел', 'телефон клиента', 'мобильный'],
+  firstName: ['ім’я', "ім'я", 'імя', 'имя', 'first name', 'name', 'ім’я клієнта', 'имя клиента'],
   lastName: ['прізвище', 'фамилия', 'last name'],
-  fullName: ['піб', 'покупець', 'клієнт', 'фио', 'клиент'],
-  discount: ['знижка, %', 'знижка', 'знижка %', 'скидка', 'discount'],
-  note: ['примітка', 'коментар', 'note'],
+  fullName: ['піб', 'покупець', 'клієнт', 'фио', 'клиент', 'ім’я та прізвище', 'піб клієнта', 'покупатель', 'client', 'customer', 'full name'],
+  discount: ['знижка, %', 'знижка', 'знижка %', 'персональна знижка', 'знижка клієнта', 'скидка', 'скидка, %', 'персональная скидка', 'discount', 'discount, %'],
+  bonus: ['бонуси', 'бонус', 'бонусний баланс', 'баланс бонусів', 'бали', 'бонусні бали', 'кешбек', 'бонусы', 'баллы', 'баланс бонусов', 'bonus', 'bonuses', 'points', 'loyalty points'],
+  note: ['примітка', 'коментар', 'note', 'comment', 'примечание', 'комментарий'],
 }
 
 const norm = (v) => String(v ?? '').trim().toLocaleLowerCase('uk').replace(/[ʼ`']/g, '’')
@@ -54,15 +57,27 @@ export function customersTemplate() {
       { header: 'Ім’я', sample: 'Олена', width: 16, hint: 'Можна порожньо' },
       { header: 'Прізвище', sample: 'Коваль', width: 18, hint: 'Можна порожньо' },
       { header: 'Знижка, %', sample: 5, width: 10, hint: 'Число, знижка покупця на касі. Можна порожньо' },
+      { header: 'Бонуси', sample: 120, width: 10, hint: 'Лише для нових: скільки бонусів було в іншій програмі (1 бонус = 1 ₴). Можна порожньо' },
       { header: 'Примітка', sample: 'постійна покупниця', width: 30, hint: 'Що завгодно для себе. Можна порожньо' },
     ],
   }
 }
 
-/** Файл (.xlsx, .xls, .csv) → { rows: [{ row, phone, firstName, lastName, discount, note }], error? } */
+/** Текст CSV: UTF-8 (з BOM чи без), інакше Windows-1251. */
+async function csvText(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF/, '')
+  } catch {
+    return new TextDecoder('windows-1251').decode(bytes)
+  }
+}
+
+/** Файл (.xlsx, .xls, .csv) → { rows: [{ row, phone, firstName, lastName, discount, bonus, note }], error? } */
 export async function parseCustomersFile(file) {
   const XLSX = await loadXlsx()
-  const book = XLSX.read(await file.arrayBuffer(), { type: 'array' })
+  // CSV з інших програм — у UTF-8 (Poster, Checkbox) чи Windows-1251 (старий Excel, 1С): як байти XLSX прочитав би кирилицю кракозябрами
+  const book = /\.csv$/i.test(file.name) ? XLSX.read(await csvText(file), { type: 'string', raw: true }) : XLSX.read(await file.arrayBuffer(), { type: 'array' })
   const sheet = book.Sheets[book.SheetNames[0]]
   const table = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false, blankrows: false })
   // рядок заголовків — перший, де є «Телефон»
@@ -86,6 +101,7 @@ export async function parseCustomersFile(file) {
     const row = { row: headerAt + i + 2, phone, firstName }
     if (lastName) row.lastName = lastName
     if (get('discount')) row.discount = get('discount').replace('%', '').trim()
+    if (get('bonus')) row.bonus = get('bonus').replace(/[\s ₴]|грн/g, '').replace(',', '.')
     if (get('note')) row.note = get('note')
     rows.push(row)
   })

@@ -11,4 +11,4 @@ export const PANEL_DL =
 export const PANEL_STATS = 'flex items-end justify-between gap-3 pb-3 shadow-[inset_0_-1px_0_var(--gs-alpha-400)]'
 
 /** Назва розділу панелі («Залишки», «Рух товару»): 13px, сіра. */
-export const PANEL_HEADING = 'text-[13px] font-medium text-muted-foreground'
+export const PANEL_HEADING = 'text-small font-medium text-muted-foreground'

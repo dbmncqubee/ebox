@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
 import { FileText, Loader2, Printer, QrCode, Undo2 } from 'lucide-react'
@@ -27,6 +27,7 @@ import { usePlaceChoice } from '@/hooks/use-place-choice'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { formatUah } from '@/lib/currencies'
 import { useAuth } from '@/hooks/use-auth'
+import { useUrlQuery } from '@/hooks/use-url-action'
 import { placesWith } from '@/lib/menu'
 import { can, canAny, soloOf } from '@/lib/networks'
 import { RECEIPT_RULES } from '@/lib/rules'
@@ -35,7 +36,8 @@ import { printDocument, receiptNoOf } from '@/lib/receipt-print'
 import { networkPath, networkReceiptsPath, networkSalePath, salePath } from '@/lib/routes'
 import { useWorkplace } from '@/lib/workplace'
 import { networkEvents, returnsByReceipt, returnState, shiftNumberOf, storeEvents } from '@/lib/shifts'
-import { smartMatch } from '@/lib/smart-search'
+import { compileQuery, searchText, tokensOf } from '@/lib/smart-search'
+import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { cn } from '@/lib/utils'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { Hint } from '@/components/ui/tooltip'
@@ -177,6 +179,8 @@ function Receipts({ network, stores, picker = null }) {
   const history = useShiftHistory()
   const { currentUser } = useAuth()
   const [query, setQuery] = useState('')
+  // номер чека з пошуку Ctrl+K (?q=…)
+  useUrlQuery(setQuery)
   // період («Сьогодні» — за замовчуванням) і вид («Продажі», «Повернення», «Готівка», «Картка»)
   const [period, setPeriod] = useState('today')
   const [kind, setKind] = useState('all')
@@ -216,15 +220,21 @@ function Receipts({ network, stores, picker = null }) {
   // правила — магазину події (повернення, оформлене деінде, — магазину чека): усі чеки чи лише свої зміни; виручка; копії
   const placeOf = (event) => (event.elsewhere ? event.receipt.refundOf?.storeId : event.shift.storeId)
   const seesRevenue = (event) => can(network, placeOf(event), 'revenue')
-  const visible = events.filter((event) => event.shift.openedBy === currentUser?.id || can(network, placeOf(event), 'reportsAll'))
+  const visible = useMemo(
+    () => events.filter((event) => event.shift.openedBy === currentUser?.id || can(network, placeOf(event), 'reportsAll')),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [events, currentUser?.id, network]
+  )
   const storeName = (event) => network.stores.find((s) => s.id === event.shift.storeId)?.name ?? '—'
   // Z-звіт (підсумки зміни) — лише з правилом «Бачити виручку й підсумки змін»
   const opensDoc = (event) => hasDocument(event) && (event.type !== 'close' || seesRevenue(event))
 
   const registrarName = (registrarId, storeId) =>
     unitOfStore(network, storeId)?.registrars.find((r) => r.id === registrarId)?.name ?? 'Каса'
-  // «Розумний» пошук (lib/smart-search.js): слова в будь-якому порядку — по всіх даних події
-  const trimmed = query.trim()
+  // «Розумний» пошук (lib/smart-search.js): слова в будь-якому порядку — по всіх даних події; відкладено (useDeferredValue) —
+  // поле відповідає одразу, тисячі подій фільтруються за ним
+  const searchQuery = useDeferredValue(query)
+  const trimmed = searchQuery.trim()
   // пошук — по всіх часах; без пошуку — вибраний період
   const range = periodFrom(trimmed ? 'all' : period)
   const inKind = (event) => {
@@ -234,10 +244,17 @@ function Receipts({ network, stores, picker = null }) {
     const pay = hasReceipt(event) ? paymentOf(event.receipt) : null
     return kind === 'cash' ? pay === 'Готівка' || pay === 'Змішана' : pay === 'Картка' || pay === 'Змішана'
   }
-  const scoped = visible.filter((event) => {
-    const t = new Date(event.at).getTime()
-    return t >= range.from && t < range.to && inKind(event)
-  })
+  // межі періоду рахуються від сьогодні: новий день — перерахувати
+  const today = new Date().toDateString()
+  const scoped = useMemo(
+    () =>
+      visible.filter((event) => {
+        const t = new Date(event.at).getTime()
+        return t >= range.from && t < range.to && inKind(event)
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visible, trimmed ? 'all' : period, kind, today]
+  )
   // підсумок вибраного: продажі (кількість і сума), повернення, готівкою й карткою (лише з правилом «Бачити виручку»)
   const summary = scoped.reduce(
     (acc, e) => {
@@ -255,42 +272,57 @@ function Receipts({ network, stores, picker = null }) {
     },
     { sales: 0, count: 0, returns: 0, cash: 0, card: 0 }
   )
-  const shown = trimmed
-    ? scoped.filter((event) => {
-        const receipt = event.receipt
-        const slip = slipOf(event)
-        const total = receipt?.total ?? event.op?.amount
-        return smartMatch(trimmed, [
-          labelOf(event),
-          EVENT_WORDS[event.type],
-          event.elsewhere,
-          many ? storeName(event) : null,
-          slip?.number,
-          slip?.fiscalNumber,
-          slip?.localNumber,
-          slip?.controlNumber,
-          receipt?.refundOf?.fiscalNumber,
-          receipt?.refundOf?.number,
-          shiftNumberOf(event.shift),
-          event.shift.number,
-          event.type === 'close' ? event.shift.fiscal?.zFiscalNumber : null,
-          slip?.cashierName ?? event.shift.cashierName,
-          receipt?.sellerName,
-          performerOf(event),
-          registrarName(event.shift.registrarId, event.shift.storeId),
-          (receipt?.lines ?? []).map((line) => [line.name, line.sku, line.code]),
-          receipt?.customer?.name,
-          receipt?.customer?.phone,
-          total != null ? [String(total), Number(total).toFixed(2), Number(total).toFixed(2).replace('.', ',')] : null,
-          receipt?.payments?.cash > 0 ? 'готівка' : null,
-          receipt?.payments?.card > 0 ? 'картка безготівкова' : null,
-          slip?.offline ? 'офлайн' : null,
-          event.at ? dateFormat.format(new Date(event.at)) : null,
-        ])
-      })
-    : scoped
+  // текст для пошуку — раз на подію (кеш за об’єктом події; назви точок і кас — з мережі, тож новий кеш на нову мережу)
+  const searchTexts = useMemo(() => new WeakMap(), [network, many])
+  const textOf = (event) => {
+    let text = searchTexts.get(event)
+    if (text === undefined) {
+      const receipt = event.receipt
+      const slip = slipOf(event)
+      const total = receipt?.total ?? event.op?.amount
+      text = searchText([
+        labelOf(event),
+        EVENT_WORDS[event.type],
+        event.elsewhere,
+        many ? storeName(event) : null,
+        slip?.number,
+        slip?.fiscalNumber,
+        slip?.localNumber,
+        slip?.controlNumber,
+        receipt?.refundOf?.fiscalNumber,
+        receipt?.refundOf?.number,
+        shiftNumberOf(event.shift),
+        event.shift.number,
+        event.type === 'close' ? event.shift.fiscal?.zFiscalNumber : null,
+        slip?.cashierName ?? event.shift.cashierName,
+        receipt?.sellerName,
+        performerOf(event),
+        registrarName(event.shift.registrarId, event.shift.storeId),
+        (receipt?.lines ?? []).map((line) => [line.name, line.sku, line.code]),
+        receipt?.customer?.name,
+        receipt?.customer?.phone,
+        total != null ? [String(total), Number(total).toFixed(2), Number(total).toFixed(2).replace('.', ',')] : null,
+        receipt?.payments?.cash > 0 ? 'готівка' : null,
+        receipt?.payments?.card > 0 ? 'картка безготівкова' : null,
+        slip?.offline ? 'офлайн' : null,
+        event.at ? dateFormat.format(new Date(event.at)) : null,
+      ])
+      searchTexts.set(event, text)
+    }
+    return text
+  }
+  const shown = useMemo(() => {
+    if (!trimmed || !tokensOf(trimmed).length) return scoped
+    // запит розбираємо раз, а не на кожну подію
+    const test = compileQuery(trimmed)
+    return scoped.filter((event) => test(textOf(event)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scoped, trimmed, searchTexts])
   const selected = visible.find((e) => e.id === selectedId && opensDoc(e))
   arrowIds.current = shown.filter(opensDoc).map((e) => e.id)
+  // тисячі подій (пошук — за всі часи) — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
+  const selectedIndex = selected ? shown.indexOf(selected) : -1
+  const virtual = useVirtualRows({ count: shown.length, scrollRef: frameRef, keyOf: (i) => shown[i].id, scrollTo: selectedIndex })
   // «Повернути» з чека продажу (не поверненого повністю, правило «Оформлювати повернення») — на «Касу» з вікном повернення
   const canReturn =
     selected?.type === 'receipt' &&
@@ -440,7 +472,10 @@ function Receipts({ network, stores, picker = null }) {
                 title={visible.length === 0 ? 'Подій поки немає' : trimmed ? 'Нічого не знайдено' : 'За цей період подій немає'}
               />
             ) : (
-              shown.map((event) => {
+              <>
+              <VirtualSpacer height={virtual.top} colSpan={many ? 10 : 9} />
+              {virtual.rows.map(({ index }) => {
+                const event = shown[index]
                 const isReceipt = hasReceipt(event)
                 // службовий чек (внесення / видача готівки)
                 const isService = event.type === 'service'
@@ -453,6 +488,8 @@ function Receipts({ network, stores, picker = null }) {
                 return (
                   <TableRow
                     key={event.id}
+                    ref={virtual.virtualizer.measureElement}
+                    data-index={index}
                     data-row-id={event.id}
                     tabIndex={opens ? 0 : undefined}
                     aria-label={
@@ -525,7 +562,9 @@ function Receipts({ network, stores, picker = null }) {
                     </TableCell>
                   </TableRow>
                 )
-              })
+              })}
+              <VirtualSpacer height={virtual.bottom} colSpan={many ? 10 : 9} />
+              </>
             )}
           </TableBody>
         </Table>

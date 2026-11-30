@@ -32,8 +32,8 @@ import { cashRoundingOn, findSaleElsewhere, isShiftHere, openShift, refundAmount
 import { cn, round2 } from '@/lib/utils'
 import { EmptyState } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
+import { qtyFormat as amount } from '@/lib/format'
 
-const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 /**
  * Вікно «Повернення» (кнопка «Повернення» на сторінці «Каса», праворуч від пошуку). Чеки — магазинів, до яких є доступ
  * (events — networkEvents); чек з іншого магазину мережі знаходимо на сервері за точним номером («Шукати в інших магазинах») —
@@ -281,7 +281,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
         ) : (
           <>
             {/* ← «Інший чек» → дата й час чека праворуч (рядок 40px) */}
-            <div className="flex min-h-10 items-center justify-between gap-2">
+            <div className="flex min-h-9 items-center justify-between gap-2">
               <Button type="button" variant="secondary" className="-ml-2" onClick={() => pick(null)}>
                 <ArrowLeft aria-hidden="true" />
                 Інший чек
@@ -369,7 +369,7 @@ function ReturnLines({ receipt, returned, quantities, onQuantity, onAll }) {
   const anyLeft = receipt.lines.some((_, i) => leftToReturn(receipt, returned, i) > 0)
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex min-h-10 items-center justify-between gap-2">
+      <div className="flex min-h-9 items-center justify-between gap-2">
         <h3 className="text-base font-semibold">Позиції</h3>
         {anyLeft && (
           <Button type="button" variant="secondary" className="-mr-2" onClick={onAll}>

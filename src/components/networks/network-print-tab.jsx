@@ -23,7 +23,7 @@ const ReceiptDesigner = lazy(() => import('@/components/networks/receipt-designe
 
 /**
  * Вкладка «Друк» налаштувань мережі: шаблони етикеток (спільні для мережі).
- * Заголовок «Етикетки» → «Новий шаблон» праворуч; список шаблонів у рамці (рядки з лінією).
+ * Заголовок «Етикетки» → «Нова етикетка» праворуч; список шаблонів у рамці (рядки з лінією).
  * Рядок: мініатюра (64×48) → назва і розмір → ★ основний (зафарбована), копія, видалити
  * (іконки 40px через 4px) → «Редагувати» (конструктор етикетки). Щонайменше один шаблон; основним друкуємо.
  * Під етикетками (12px, без лінії) — «Чеки»: один вигляд чека на мережу (рядок у рамці: значок 64×48 →
@@ -59,9 +59,10 @@ export function NetworkPrintTab({ network }) {
           <h3 id="print-labels-title" className="text-sm font-medium">
             Етикетки
           </h3>
+          {/* лише для етикеток (чек — один, стандартний): кнопка біля «Етикетки» й каже, що саме створюємо (рішення власника 2026-11-29) */}
           <Button type="button" aria-haspopup="dialog" onClick={() => setDialogFor('new')}>
             <Plus aria-hidden="true" />
-            Новий шаблон
+            Нова етикетка
           </Button>
         </div>
 
@@ -106,7 +107,7 @@ export function NetworkPrintTab({ network }) {
                       {busy === `main-${template.id}` ? (
                         <Loader2 className="animate-spin" aria-hidden="true" />
                       ) : (
-                        <Star aria-hidden="true" className={isMain ? 'fill-amber-400 text-amber-400' : undefined} />
+                        <Star aria-hidden="true" className={isMain ? 'fill-gs-amber text-gs-amber' : undefined} />
                       )}
                     </Button>
                     </Hint>
@@ -175,7 +176,7 @@ export function NetworkPrintTab({ network }) {
           <div className="flex flex-col gap-3 @lg:flex-row @lg:items-center @lg:gap-3">
             <div className="flex min-w-0 flex-1 items-center gap-2">
               {/* значок — білий «папірець» 64×48, як мініатюри етикеток */}
-              <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-md bg-white shadow-gs-border text-neutral-500">
+              <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-md bg-white shadow-gs-border text-gs-700">
                 {receiptLayout.logo ? (
                   <img src={receiptLayout.logo} alt="" className="max-h-10 max-w-14 object-contain" />
                 ) : (

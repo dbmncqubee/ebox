@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Loader2, Search } from 'lucide-react'
+import { Check, ChevronDown, Loader2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { SearchBox } from '@/components/search-box'
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -128,22 +128,17 @@ function FontDialog({ open, onOpenChange, value, onPick }) {
 
         {/* пошук → тип і кирилиця: закріплені */}
         <div className="flex shrink-0 flex-col gap-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input
-              type="search"
-              autoFocus
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value)
-                setLimit(PAGE)
-                listRef.current?.scrollTo({ top: 0 })
-              }}
-              placeholder="Назва шрифту"
-              aria-label="Пошук шрифту"
-              className="pl-9"
-            />
-          </div>
+          <SearchBox
+            autoFocus
+            value={query}
+            onChange={(text) => {
+              setQuery(text)
+              setLimit(PAGE)
+              listRef.current?.scrollTo({ top: 0 })
+            }}
+            placeholder="Назва шрифту"
+            label="Пошук шрифту"
+          />
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <Select
               value={category}
@@ -164,7 +159,7 @@ function FontDialog({ open, onOpenChange, value, onPick }) {
                 ))}
               </SelectContent>
             </Select>
-            <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
               <Switch checked={cyrillicOnly} onCheckedChange={(next) => {
                 setCyrillicOnly(next)
                 setLimit(PAGE)

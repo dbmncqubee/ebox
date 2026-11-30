@@ -150,7 +150,7 @@ function Row({ label, value, strong = false, accent = false }) {
         className={cn(
           'tabular-nums',
           strong ? 'text-lg font-semibold' : 'text-sm font-medium',
-          accent && 'text-emerald-600 dark:text-emerald-400'
+          accent && 'text-gs-green-fg'
         )}
       >
         {value}

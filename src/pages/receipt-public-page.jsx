@@ -35,7 +35,7 @@ export function ReceiptPublicPage() {
   const print = () => printHtml(documentHtml(doc, state.place), { width: tapeWidth(state.place) }).catch(() => {})
 
   return (
-    <main className="safe-area flex min-h-dvh flex-col bg-muted">
+    <main className="safe-area flex min-h-dvh flex-col bg-gs-100">
       <div className="flex flex-1 flex-col items-center gap-3 px-3 py-8">
       {state.status === 'loading' && (
         <p role="status" className="flex items-center gap-2 py-16 text-sm text-muted-foreground">

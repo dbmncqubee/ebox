@@ -56,6 +56,55 @@ export function productEan(product = {}) {
   return body + eanCheckDigit(body)
 }
 
+// EAN-13 етикетки — раз на об’єкт товару (товари не змінюються на місці)
+const eanCache = new WeakMap()
+function eanOf(product) {
+  let ean = eanCache.get(product)
+  if (ean === undefined) {
+    ean = productEan(product)
+    eanCache.set(product, ean)
+  }
+  return ean
+}
+
+/**
+ * Покажчики списку товарів за штрихкодом, артикулом і EAN-13 етикетки: значення → номери товарів у списку (за порядком).
+ * Раз на список (той самий масив — той самий покажчик): скан на 20 000 товарах — без перебору всіх.
+ */
+const indexes = new WeakMap()
+function codeIndex(products) {
+  let index = indexes.get(products)
+  if (!index) {
+    const code = new Map()
+    const sku = new Map()
+    const add = (map, key, i) => {
+      if (!key) return
+      const list = map.get(key)
+      if (list) list.push(i)
+      else map.set(key, [i])
+    }
+    products.forEach((p, i) => {
+      add(code, (p.code || '').trim(), i)
+      add(sku, (p.sku || '').trim(), i)
+    })
+    let ean = null
+    index = {
+      code,
+      sku,
+      // EAN-13 етикеток — лише коли сканують 13 цифр
+      ean: () => {
+        if (!ean) {
+          ean = new Map()
+          products.forEach((p, i) => add(ean, eanOf(p), i))
+        }
+        return ean
+      },
+    }
+    indexes.set(products, index)
+  }
+  return index
+}
+
 /**
  * Товари за відсканованим / введеним кодом (рішення власника 2026-11-29): штрихкод (чи EAN-13 з етикетки) — унікальний,
  * це один товар; артикул може повторюватись — тоді всі товари з цим артикулом (на вибір). Нічого — [].
@@ -63,10 +112,16 @@ export function productEan(product = {}) {
 export function productsByCode(products, raw) {
   const code = String(raw ?? '').trim()
   if (!code) return []
-  const ean = /^d{13}$/.test(code)
-  const byBarcode = products.filter((p) => (p.code || '').trim() === code || (ean && productEan(p) === code))
-  if (byBarcode.length) return byBarcode
-  return products.filter((p) => (p.sku || '').trim() === code)
+  const ean = /^\d{13}$/.test(code)
+  const index = codeIndex(products)
+  const byCode = index.code.get(code) ?? []
+  const byEan = ean ? (index.ean().get(code) ?? []) : []
+  if (byCode.length || byEan.length) {
+    // як фільтр по списку: кожен товар раз і в порядку списку
+    const at = byEan.length ? [...new Set([...byCode, ...byEan])].sort((a, b) => a - b) : byCode
+    return at.map((i) => products[i])
+  }
+  return (index.sku.get(code) ?? []).map((i) => products[i])
 }
 
 /** Відсканований / введений код — цей товар: артикул, «Штрихкод» або EAN-13 з його етикетки. */
@@ -74,7 +129,16 @@ export function productMatchesCode(product, raw) {
   const code = String(raw ?? '').trim()
   if (!code) return false
   if ((product.sku || '').trim() === code || (product.code || '').trim() === code) return true
-  return /^\d{13}$/.test(code) && productEan(product) === code
+  return /^\d{13}$/.test(code) && eanOf(product) === code
+}
+
+/** Чи є в списку товар з цим кодом — те саме, що products.some((p) => productMatchesCode(p, raw)), за покажчиком. */
+export function hasProductCode(products, raw) {
+  const code = String(raw ?? '').trim()
+  if (!code) return false
+  const index = codeIndex(products)
+  if (index.code.has(code) || index.sku.has(code)) return true
+  return /^\d{13}$/.test(code) && index.ean().has(code)
 }
 
 /** Ширини модулів EAN-13 (смуга, проміжок, …) з охоронними смугами. */

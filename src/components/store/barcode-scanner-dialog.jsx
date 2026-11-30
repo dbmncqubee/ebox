@@ -169,7 +169,7 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
             <p role="status" aria-live="polite" className="min-w-0 rounded-md bg-black/55 px-3 py-2 font-mono text-sm">
               {last ? `Відскановано: ${last}` : 'Наведіть камеру на штрихкод'}
             </p>
-            <button type="button" aria-label="Закрити сканер" onClick={close} className="grid size-10 shrink-0 place-items-center rounded-full bg-black/55 text-white outline-none hover:bg-black/70 focus-visible:outline-2 focus-visible:outline-white [&_svg]:size-5">
+            <button type="button" aria-label="Закрити сканер" onClick={close} className="grid size-9 shrink-0 place-items-center rounded-full bg-black/55 text-white outline-none hover:bg-black/70 focus-visible:outline-2 focus-visible:outline-white [&_svg]:size-5">
               <X aria-hidden="true" />
             </button>
           </div>

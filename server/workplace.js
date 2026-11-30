@@ -19,7 +19,7 @@ import { ApiError, toAccount } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { writeServerRecords } from './sync.js'
 import { lanOf } from './terminals.js'
-import { normalizeRules, presetRules, RULE_PRESETS } from '../src/lib/rules.js'
+import { normalizeRules, presetRules, rolesOf } from '../src/lib/rules.js'
 import { formatShortName } from '../src/lib/user-name.js'
 import { clockIn } from '../src/lib/work-hours.js'
 
@@ -305,7 +305,7 @@ export async function notices({ user }) {
 function temporaryRules(network, userId) {
   const rules = normalizeRules(network.memberPermissions?.[userId], network)
   const source = (network.stores ?? []).map((s) => rules.locations[s.id]).find((r) => r?.sell && !r.until)
-  const base = source ?? presetRules(RULE_PRESETS.find((p) => p.key === 'seller'), 'stores')
+  const base = source ?? presetRules(rolesOf(network).find((p) => p.key === 'seller'), 'stores')
   return { ...base, until: endOfDay() }
 }
 

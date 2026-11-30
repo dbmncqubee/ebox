@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 
 /**
  * EBox: спливне вікно біля кнопки (вибір періоду тощо). Відкривається від краю кнопки на 8px
- * (як випадні списки), рамка, тінь, заокруглення rounded-lg; вміст задає сам, полів за замовчуванням немає.
+ * (як випадні списки), рамка, тінь, заокруглення як у кнопок (6px), відступ від кнопки 12px — як між кнопками; вміст задає сам, полів за замовчуванням немає.
  */
 function Popover(props) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />
@@ -15,7 +15,7 @@ function PopoverAnchor(props) {
   return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />
 }
 
-function PopoverContent({ className, align = "start", sideOffset = 8, ...props }) {
+function PopoverContent({ className, align = "start", sideOffset = 12, ...props }) {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
@@ -23,7 +23,7 @@ function PopoverContent({ className, align = "start", sideOffset = 8, ...props }
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          "z-50 rounded-xl bg-popover text-sm text-gs-1000 shadow-gs-menu outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+          "z-50 rounded-md bg-popover text-sm text-gs-1000 shadow-gs-menu outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
           className
         )}
         {...props}

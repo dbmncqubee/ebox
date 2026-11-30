@@ -55,7 +55,6 @@ export function TimeField({ id, value, onChange, disabled = false, label, classN
         </button>
       </PopoverAnchor>
       <PopoverContent
-        sideOffset={4}
         className="w-auto p-2"
         onOpenAutoFocus={(e) => e.preventDefault()}
         // натиснули на саме поле — його onClick і закриє (без подвійного перемикання)

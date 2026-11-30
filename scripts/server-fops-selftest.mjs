@@ -199,14 +199,14 @@ try {
   assert.ok(net.fopTax.owner && net.fopTax[fop.id]?.group === '2', 'обидва підсумки на місці')
   const sellerNet = await pull(seller.token, networkId)
   assert.equal(sellerNet.fopTax, undefined, 'працівник доходів ФОП не бачить')
-  await api(owner.token, 'POST', '/api/fops', { action: 'group', networkId, fopId: fop.id, group: '3' })
-  await assert.rejects(api(owner.token, 'POST', '/api/fops', { action: 'group', networkId, fopId: fop.id, group: '7' }), (e) => e.code === 'BAD_GROUP')
+  // група — лише з кабінету ДПС: вибору вручну немає (рішення власника 2026-11-29)
+  await assert.rejects(api(owner.token, 'POST', '/api/fops', { action: 'group', networkId, fopId: fop.id, group: '3' }), (e) => e.code === 'BAD_ACTION')
   // запис мережі з пристрою власника без fopTax — підсумок не зникає
   await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-tax', type: 'put', collection: 'networks', id: networkId, data: { ...net, fopTax: {} } }] })
   net = await pull(owner.token, networkId)
-  assert.equal(net.fopTax[fop.id].manualGroup, '3')
+  assert.equal(net.fopTax[fop.id].group, '2')
   assert.equal(net.fopTax[fop.id].income, 5800000)
-  ok('дохід ФОП сестри з її Z-звітів (5 800 000 ₴) і 2 група з кабінету — її ключем; група вручну; працівник цього не бачить, пристрій не стирає')
+  ok('дохід ФОП сестри з її Z-звітів (5 800 000 ₴) і 2 група з кабінету — її ключем; вибору групи вручну немає; працівник цього не бачить, пристрій не стирає')
 
   // відключити з відкритою зміною — ні; після Z — так, «Ринок» → «Каса без ПРРО»
   await assert.rejects(api(owner.token, 'POST', '/api/fops', { action: 'remove', networkId, fopId: fop.id }), (e) => e.code === 'OPEN_SHIFT')

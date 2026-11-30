@@ -154,10 +154,19 @@ function shiftFor(access, shift, closed) {
 
 function viewNetwork(access, network) {
   // декларація ФОП, архів і чужі правила — лише власнику; з правилом «Учасники» — і правила інших; доходи ФОП мережі
-  // (fopTax) — з правилом «ФОП мережі»
-  const { declaration: _d, archive: _a, fopTax, memberPermissions, staffAccess, ...rest } = network
+  // (fopTax) — з правилом «ФОП мережі»; зарплата (payroll) — уся з правилом «Фінанси», інакше лише своя схема
+  const { declaration: _d, archive: _a, fopTax, memberPermissions, staffAccess, payroll, payrollExtras, ...rest } = network
   const own = (map) => (map?.[access.userId] ? { [access.userId]: map[access.userId] } : {})
-  return { ...rest, ...(access.net('fops') && fopTax ? { fopTax } : {}), memberPermissions: access.net('members') ? (memberPermissions ?? {}) : own(memberPermissions), staffAccess: own(staffAccess), partial: true }
+  return {
+    ...rest,
+    ...(access.net('fops') && fopTax ? { fopTax } : {}),
+    memberPermissions: access.net('members') ? (memberPermissions ?? {}) : own(memberPermissions),
+    staffAccess: own(staffAccess),
+    payroll: access.net('finance') ? (payroll ?? {}) : own(payroll),
+    // премії й утримання за місяць ({ [userId]: { [місяць]: [...] } }) — як схеми
+    payrollExtras: access.net('finance') ? (payrollExtras ?? {}) : own(payrollExtras),
+    partial: true,
+  }
 }
 
 const seesReport = (access, report) => {
@@ -351,8 +360,12 @@ function mergeCustomer(access, old, data) {
   // бонуси змінює лише сервер — за чеками (server/cash.js)
   if (!old) {
     if (!any('customersCreate', 'customersEdit')) throw forbidden('Немає правила «Створювати нових покупців»')
-    // знижку покупцю задає лише той, хто змінює покупців
-    const next = { ...data, bonus: 0 }
+    // знижку покупцю задає лише той, хто змінює покупців; він же переносить бонуси з іншої програми — лише при створенні
+    // (opening.bonus, імпорт «Покупці» → Excel, рішення власника 2026-11-30; у журналі — важливе)
+    const opening = Number(data.opening?.bonus)
+    const carried = any('customersEdit') && Number.isFinite(opening) && opening > 0 ? Math.min(1_000_000, Math.round(opening * 100) / 100) : 0
+    const { opening: _o, ...rest } = data
+    const next = { ...rest, bonus: carried, ...(carried ? { opening: { bonus: carried, at: String(data.opening?.at ?? new Date().toISOString()).slice(0, 40) } } : {}) }
     if (!any('customersEdit')) delete next.discount
     return next
   }
@@ -361,7 +374,9 @@ function mergeCustomer(access, old, data) {
     if (any('sell', 'refund')) return old
     throw forbidden('Немає правила «Змінювати й видаляти покупців»')
   }
-  return { ...data, id: old.id, networkId: old.networkId, bonus: old.bonus ?? 0 }
+  // перенесені бонуси — лише як були при створенні
+  const { opening: _o, ...rest } = data
+  return { ...rest, id: old.id, networkId: old.networkId, bonus: old.bonus ?? 0, ...(old.opening ? { opening: old.opening } : {}) }
 }
 
 function mergeSupplier(access, old, data) {
@@ -376,8 +391,13 @@ const NETWORK_FIELDS = {
   currencies: ['currencies', 'rounding'],
   bonuses: ['bonusProgram'],
   print: ['labelTemplates', 'mainLabelTemplate', 'receiptLayout'],
-  productGroups: ['productGroups', 'discountPolicy'],
+  // акції (автоматична знижка на період, lib/discounts-core promos) — те саме правило «Групи товарів і знижки»
+  productGroups: ['productGroups', 'discountPolicy', 'promos'],
   cash: ['prro', 'cashSettings', 'devices'], // devices — прив’язані комп’ютери магазинів (server/workplace.js)
+  // схеми зарплати працівників (lib/payroll) — правило «Фінанси»
+  finance: ['payroll', 'payrollExtras'],
+  // ролі (шаблони галочок): лише проставляють галочки, довірений дає лише те, що має сам (grantedRules, rulesFromInvite)
+  members: ['roles'],
 }
 
 const byId = (list) => new Map((list ?? []).map((x) => [x.id, x]))
@@ -491,7 +511,15 @@ function restoreHidden(collection, old, data) {
   if (!data.partial || !old) return data
   if (collection === 'products') return { ...data, purchasePrice: Number(data.purchasePrice) > 0 ? data.purchasePrice : old.purchasePrice }
   if (collection === 'networks') {
-    const next = { ...data, memberPermissions: { ...(old.memberPermissions ?? {}), ...(data.memberPermissions ?? {}) }, staffAccess: { ...(old.staffAccess ?? {}), ...(data.staffAccess ?? {}) } }
+    const next = {
+      ...data,
+      memberPermissions: { ...(old.memberPermissions ?? {}), ...(data.memberPermissions ?? {}) },
+      staffAccess: { ...(old.staffAccess ?? {}), ...(data.staffAccess ?? {}) },
+      payroll: { ...(old.payroll ?? {}), ...(data.payroll ?? {}) },
+      payrollExtras: { ...(old.payrollExtras ?? {}), ...(data.payrollExtras ?? {}) },
+    }
+    if (!old.payroll && !data.payroll) delete next.payroll
+    if (!old.payrollExtras && !data.payrollExtras) delete next.payrollExtras
     for (const key of ['declaration', 'archive', 'fopTax']) if (!(key in data) && key in old) next[key] = old[key]
     return next
   }

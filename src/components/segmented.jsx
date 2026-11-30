@@ -11,8 +11,9 @@ import { cn } from '@/lib/utils'
  * нижнє поле на вигляд іншим); недоступний — напівпрозорий. Рамка фокуса — всередину.
  */
 export const SEGMENT_ITEM =
-  'relative inline-flex min-h-0 flex-1 items-center justify-center gap-1.5 rounded-sm border border-transparent px-3 py-0 text-sm font-medium whitespace-nowrap text-gs-900 tabular-nums transition-all hover:text-foreground dark:hover:text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 dark:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
+  'relative inline-flex min-h-0 flex-1 items-center justify-center gap-1.5 rounded-sm border border-transparent px-3 py-0 text-sm font-medium whitespace-nowrap text-gs-900 tabular-nums transition-all hover:text-gs-1000 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
 // вибраний — об’ємний, як кнопка (рішення власника 2026-11-20): щільна підкладка, відблиск і тінь
+// вибраний — завжди основний колір тексту (біле в темній темі), не сірий (рішення власника 2026-11-30); невибраний — сірий, при наведенні — основний
 export const SEGMENT_ACTIVE = 'bg-gs-bg text-gs-1000 dark:bg-gs-300'
 // смуга — «втиснута» (тінь усередині згори)
 export const SEGMENT_TRACK = 'bg-gs-100 text-gs-900'
@@ -40,6 +41,7 @@ export function Segmented({
   const group = (
     <div
       role="radiogroup"
+      data-slot="segmented"
       aria-labelledby={`${id}-label`}
       className={cn(
         // смуга — 32px, як усі поля; пункти всередині — 24px, як «пігулки» значень у полі ознак (рішення власника 2026-11-21),
@@ -84,7 +86,7 @@ export function Segmented({
   return (
     <div className={cn('flex min-w-0 flex-col gap-2', !stretch && 'items-start', showLabel && className)}>
       {/* підпис — як Label полів (text-sm, рядок 14px): у парі «поле + перемикач» обидва на одному рівні */}
-      <span id={`${id}-label`} className={showLabel ? 'text-sm leading-none font-medium' : 'sr-only'}>
+      <span id={`${id}-label`} className={showLabel ? 'text-sm leading-none font-medium text-gs-900' : 'sr-only'}>
         {label}
       </span>
       {group}

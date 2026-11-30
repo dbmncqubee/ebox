@@ -27,7 +27,7 @@ export function inviteUrl(token) {
   return `${origin}/#/join?invite=${encodeURIComponent(token)}`
 }
 
-/** Нове посилання → { invite: { id, storeIds, preset, expiresAt }, token }. preset — набір правил (lib/rules RULE_PRESETS) чи null. */
+/** Нове посилання → { invite: { id, storeIds, preset, expiresAt }, token }. preset — роль мережі (lib/rules rolesOf) чи null. */
 export const createInvite = (networkId, storeIds, preset) => call('/api/members/invite', { networkId, storeIds, preset })
 export const cancelInvite = (networkId, id) => call('/api/members/invite/cancel', { networkId, id })
 
@@ -37,6 +37,47 @@ export const getInviteInfo = (token) => apiFetch(`/api/members/invite?token=${en
 /** Приєднатися за посиланням профілем userId (за замовчуванням — поточним) → { networkId, storeId, already? }. */
 export async function joinByInvite(token, userId = getCurrentUser()?.id) {
   const result = await apiFetch('/api/members/join', { token: userId ? getAccountToken(userId) : null, body: { token } })
+  await syncNow().catch(() => {})
+  return result
+}
+
+/*
+ * «Код для роботи» (рішення власника 2026-11-29): людина бере код у профілі (одноразовий, година), власник вписує його в «Запросити».
+ * Код показуємо як «K7M-4QX»; вписати можна як завгодно — пробіли, дефіси й регістр не важать.
+ */
+export const formatJoinCode = (code) => (code?.length === 6 ? `${code.slice(0, 3)}-${code.slice(3)}` : (code ?? ''))
+const codeKey = (userId) => `ebox.joinCode.${userId}`
+const MIN_LEFT_MS = 60000 // лишилось менше хвилини — уже новий
+
+/**
+ * Мій код → { code, expiresAt }: ОДИН на годину (рішення власника 2026-11-29) — пристрій пам’ятає його й показує щоразу, доки він
+ * діє; сервер підтверджує (не використаний, не застарів), інакше — новий.
+ */
+export async function getJoinCode() {
+  const user = getCurrentUser()
+  let saved = null
+  try {
+    saved = JSON.parse(localStorage.getItem(codeKey(user?.id)) ?? 'null')
+  } catch {
+    saved = null
+  }
+  if (saved?.code && Date.parse(saved.expiresAt) - Date.now() > MIN_LEFT_MS) {
+    const state = await call(`/api/members/code?code=${encodeURIComponent(saved.code)}`)
+    if (state?.valid) return { code: saved.code, expiresAt: state.expiresAt ?? saved.expiresAt }
+  }
+  const fresh = await call('/api/members/code', {})
+  try {
+    localStorage.setItem(codeKey(user?.id), JSON.stringify(fresh))
+  } catch {
+    // немає місця чи заборонено — код усе одно показуємо, наступного разу буде новий
+  }
+  return fresh
+}
+/** Хто це за кодом → { name, already }. */
+export const checkJoinCode = (networkId, code) => call('/api/members/code/check', { networkId, code })
+/** Додати людину з кодом у точки storeIds з роллю preset (чи null — правила потім) → { userId, name }. */
+export async function addByJoinCode(networkId, code, storeIds, preset) {
+  const result = await call('/api/members/add', { networkId, code, storeIds, preset })
   await syncNow().catch(() => {})
   return result
 }

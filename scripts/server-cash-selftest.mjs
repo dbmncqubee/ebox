@@ -264,6 +264,20 @@ try {
   const own = await pay(seller, sale('sb-7', 1, { total: 95, subtotal: 100, discount: 5, manualDiscount: 5, customerDiscount: 5, customer: who, lines: [line(1, { discount: 5 })] }))
   assert.equal(own.receipt.bonus.balance, 39.5)
   ok('без правила — ні списати бонуси, ні вигадана знижка; знижка покупця — лише його відсоток')
+  // акція (автоматична знижка на період, рішення власника 2026-11-30): продавець без «Давати знижку» — проходить;
+  // більша за акцію чи після її кінця — відмова
+  const kyivToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' }).format(new Date())
+  const netNow = (await api(owner.token, 'GET', '/api/sync?since=0')).records.find((r) => r.collection === 'networks' && r.id === networkId).data
+  const promoNet = (from, to) => put('networks', { ...netNow, promos: [{ id: 'pm1', name: 'Олива −10 %', from, to, productIds: ['pa'], discount: { type: 'percent', value: 10 } }] })
+  const promoSale = (rid, d) => sale(rid, 1, { total: 100 - d, subtotal: 100, discount: d, manualDiscount: d, promoDiscount: d, lines: [line(1, { discount: d })] })
+  await push(owner.token, promoNet(kyivToday, kyivToday))
+  const promoPaid = await pay(seller, promoSale('sp-1', 10))
+  assert.equal(promoPaid.receipt.total, 90)
+  await assert.rejects(pay(seller, promoSale('sp-2', 15)), (e) => e.status === 403)
+  await push(owner.token, promoNet('2020-01-01', '2020-01-31'))
+  await assert.rejects(pay(seller, promoSale('sp-3', 10)), (e) => e.status === 403)
+  await push(owner.token, put('networks', { ...netNow, promos: [] }))
+  ok('акція: знижка за акцією — без правила «Давати знижку»; більша чи після кінця акції — відмова')
   const spentSale = await pay(owner, spend('sb-8', 20))
   assert.deepEqual([spentSale.receipt.bonus.accrued, spentSale.receipt.bonus.balance], [8, 27.5])
   const refund = (total) => ({ id: 'sb-r2', type: 'return', method: 'cash', total, payments: { cash: total, card: 0 }, lines: [{ ...line(1), lineIndex: 0 }], refundOf: { receiptId: 'sb-8', number: spentSale.receipt.number, fiscalNumber: spentSale.receipt.fiscalNumber } })

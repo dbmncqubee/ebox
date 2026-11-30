@@ -1,6 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { matchPath, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, MapPinOff, Package, Plus, Search, Settings, Store, Warehouse, Wifi } from 'lucide-react'
+import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, MapPinOff, Package, Plus, Receipt, Settings, Store, UserRound, Warehouse, Wifi, Zap } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { ScanButton } from '@/components/scan-button'
@@ -13,27 +13,31 @@ import { CreateNetworkDialog } from '@/components/networks/network-select'
 import { NotFound } from '@/components/not-found'
 import { openNotifications } from '@/components/notifications-dialog'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { SearchBox } from '@/components/search-box'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useSidebar } from '@/components/ui/sidebar'
 import { Hint } from '@/components/ui/tooltip'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useAuth } from '@/hooks/use-auth'
+import { useCustomers } from '@/hooks/use-customers'
 import { useNetwork, useNetworks } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { lockDevice, useLock } from '@/lib/lock'
 import { leaveNetwork } from '@/lib/members'
-import { canSeePoints } from '@/lib/menu'
-import { can, placeName, soloOf } from '@/lib/networks'
+import { canSeePoints, placesWith } from '@/lib/menu'
+import { canSeeCustomers, customerName, phoneLabel } from '@/lib/customers'
+import { canFinance } from '@/lib/finance'
+import { can, canNetwork, placeName, soloOf } from '@/lib/networks'
 import { countInNetwork } from '@/lib/notifications'
 import { plural } from '@/lib/plural'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
-import { archivePath, locationProductsPath, networkPath, networkProductsPath, networksPath, pointSettingsPath, salePath, settingsPath } from '@/lib/routes'
+import { archivePath, customersPath, financePath, locationProductsPath, networkPath, networkProductsPath, networksPath, pointSettingsPath, salePath, settingsPath } from '@/lib/routes'
 import { homeOf, panelGroupsOf } from '@/lib/settings-menu'
 import { usesWorkplace, useWorkplace, workplaceLabel, workplaceOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
+import { MessagePage } from '@/components/page'
 
 /*
  * Меню EBox (DESIGN.md, «Оболонка»), рішення власника 2026-11-25 — ОДНЕ меню для всіх, варіант «А» (lib/menu): власник, довірений
@@ -122,12 +126,7 @@ export function OldSettingsRedirect({ section }) {
 
 /** Розділів немає: власник ще не дав правил. */
 export function NoAccess() {
-  return (
-    <div className="mx-auto flex w-full max-w-lg flex-col items-center gap-2 py-16 text-center">
-      <h1 className="text-xl leading-tight font-semibold tracking-tight">Доступу ще немає</h1>
-      <p className="text-sm text-muted-foreground">Власник ще не дав вам правил у цьому бізнесі. Щойно дасть — розділи з’являться тут.</p>
-    </div>
-  )
+  return <MessagePage title="Доступу ще немає" description="Власник ще не дав вам правил у цьому бізнесі. Щойно дасть — розділи з’являться тут." />
 }
 
 /* ---------- пошук ---------- */
@@ -136,9 +135,23 @@ export function NoAccess() {
  * Пошук угорі панелі: розділи всіх бізнесів, точки й товари. Порожнє поле — звичайна панель; набрали — результати групами,
  * Enter — перший результат, Esc — очистити.
  */
-function useMenuSearch(query) {
+// текст товару для пошуку в меню — раз на об’єкт товару (незмінні товари лишаються тими самими об’єктами, lib/products)
+const menuText = new WeakMap()
+const menuTextOf = (p) => {
+  let text = menuText.get(p)
+  if (text === undefined) {
+    text = [p.name, p.sku, p.code].map((x) => String(x ?? '').toLocaleLowerCase('uk')).join(' ')
+    menuText.set(p, text)
+  }
+  return text
+}
+
+function useMenuSearch(input) {
+  // пошук не гальмує набір: результати рахуються після кадру з літерою (20 000+ товарів)
+  const query = useDeferredValue(input)
   const networks = useNetworks()
   const products = useSyncExternalStore(subscribeProducts, getProductsSnapshot)
+  const customersAll = useCustomers()
   const words = query.trim().toLocaleLowerCase('uk').split(/\s+/).filter(Boolean)
   if (!words.length) return null
   const hit = (...xs) => {
@@ -155,18 +168,60 @@ function useMenuSearch(query) {
   const seen = new Map(
     networks.map((n) => [n.id, { network: n, places: ['stores', 'warehouses'].flatMap((kind) => n[kind].filter((x) => can(n, x.id, 'productsView')).map((item) => ({ kind, item }))) }])
   )
-  const productHits = products
-    .filter((p) => seen.get(p.networkId)?.places.length && hit(p.name, p.sku, p.code))
-    .slice(0, 8)
+  // перші 8 збігів — далі каталог не перебираємо
+  const found = []
+  for (const p of products) {
+    if (!seen.get(p.networkId)?.places.length || !words.every((w) => menuTextOf(p).includes(w))) continue
+    found.push(p)
+    if (found.length === 8) break
+  }
+  const productHits = found
     .map((p) => {
       const { network, places } = seen.get(p.networkId)
       const place = places.find((x) => Number(p.stock?.[x.item.id]) > 0) ?? places[0]
       const to = soloOf(network) ? locationProductsPath(network.id, place.kind, place.item.id) : networkProductsPath(network.id, `${place.kind}:${place.item.id}`)
       return { key: p.id, to, label: p.name, sub: [p.sku, many ? network.name : ''].filter(Boolean).join(' · '), icon: Package, match: () => false }
     })
+  // дії: «Додати товар», «Нова витрата», «Нова акція» — сторінка відкриває вікно сама (?new=…, hooks/use-url-action)
+  const withParam = (to, key, value) => `${to}${to.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(value)}`
+  const actions = networks.flatMap((network) => {
+    const items = panelGroupsOf(network, workplaceOf(network).storeId).flatMap((g) => g.items)
+    const products = items.find((x) => x.key === 'products')
+    const sub = many ? placeName(network) : ''
+    return [
+      products && placesWith(network, ['productsAdd']).length > 0 && { key: `${network.id}:new-product`, to: withParam(products.to, 'new', 'product'), label: 'Додати товар', words: 'новий товар створити картка', sub },
+      canFinance(network) && { key: `${network.id}:new-expense`, to: withParam(financePath(network.id), 'new', 'expense'), label: 'Нова витрата', words: 'витрата оренда комунальні додати записати', sub },
+      canNetwork(network, 'productGroups') && items.some((x) => x.key === 'discounts') && { key: `${network.id}:new-promo`, to: withParam(settingsPath(network.id, 'discounts'), 'new', 'promo'), label: 'Нова акція', words: 'акція знижка розпродаж додати', sub },
+    ]
+      .filter(Boolean)
+      .map((x) => ({ ...x, icon: Zap, match: () => false }))
+  })
+  // покупці: за телефоном (3+ цифри) чи ім’ям — сторінка «Покупці» з цим пошуком
+  const digits = query.replace(/\D/g, '')
+  const customerHits = []
+  for (const c of customersAll) {
+    if (customerHits.length === 5) break
+    const network = networks.find((n) => n.id === c.networkId)
+    if (!network || !canSeeCustomers(network)) continue
+    const name = customerName(c)
+    const byPhone = digits.length >= 3 && String(c.phone ?? '').includes(digits)
+    if (!byPhone && !(name && hit(name))) continue
+    customerHits.push({ key: `c:${c.id}`, to: withParam(customersPath(network.id), 'q', byPhone ? digits : name), label: name || phoneLabel(c.phone), sub: [name ? phoneLabel(c.phone) : '', many ? placeName(network) : ''].filter(Boolean).join(' · '), icon: UserRound, match: () => false })
+  }
+  // чек за номером (3+ цифри) — «Чеки» з цим пошуком у кожній мережі, де людина бачить чеки
+  const receiptHits =
+    digits.length >= 3 && digits === query.trim().replace(/^№\s*/, '')
+      ? networks.flatMap((network) => {
+          const receipts = panelGroupsOf(network, workplaceOf(network).storeId).flatMap((g) => g.items).find((x) => x.key === 'receipts')
+          return receipts ? [{ key: `r:${network.id}`, to: withParam(receipts.to, 'q', digits), label: `Чек № ${digits}`, sub: many ? placeName(network) : 'Знайти в «Чеках»', icon: Receipt, match: () => false }] : []
+        })
+      : []
   return [
+    { title: 'Дії', items: actions.filter((a) => hit(a.label, a.words, a.sub)).slice(0, 6) },
     { title: 'Розділи', items: sections.filter((s) => hit(s.label, s.sub, ...s.words)).slice(0, 12) },
     { title: 'Товари', items: productHits },
+    { title: 'Покупці', items: customerHits },
+    { title: 'Чеки', items: receiptHits },
   ].filter((g) => g.items.length)
 }
 
@@ -202,7 +257,7 @@ function PrimaryLink({ item, pathname, onNavigate }) {
 /** Розділи групами: з назвою — назва над пунктами, без назви — лінія; порожньої групи немає. */
 function MenuGroups({ groups, pathname, badge, onNavigate, line = false }) {
   return groups.map((group, i) => (
-    <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('flex flex-col gap-1', !group.title && (i > 0 || line) && 'border-t border-gs-a400 pt-3')}>
+    <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('flex flex-col gap-3', !group.title && (i > 0 || line) && 'border-t border-gs-a400 pt-3')}>
       {group.title && <div className={GROUP_TITLE}>{group.title}</div>}
       {group.items.map((item) => (
         <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} onNavigate={onNavigate} />
@@ -276,7 +331,7 @@ function PlaceTile({ networks, network, onNavigate }) {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-sm font-medium">{label}</span>
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          {sells && place.shiftOpen && <span aria-label="Зміна відкрита" role="img" className="size-1.5 shrink-0 rounded-full bg-emerald-500" />}
+          {sells && place.shiftOpen && <span aria-label="Зміна відкрита" role="img" className="size-1.5 shrink-0 rounded-full bg-gs-green" />}
           <span className="truncate">{sub}</span>
         </span>
       </span>
@@ -425,7 +480,7 @@ function PanelFooter({ onNavigate }) {
 function SearchResults({ results, pathname, onNavigate }) {
   if (!results.length) return <p className="px-3 py-3 text-center text-sm text-muted-foreground">Нічого не знайдено</p>
   return results.map((group) => (
-    <div key={group.title} className="flex flex-col gap-1">
+    <div key={group.title} className="flex flex-col gap-3">
       <div className={GROUP_TITLE}>{group.title}</div>
       {group.items.map((item) => (
         <MenuLink key={item.key} item={item} pathname={pathname} onNavigate={onNavigate} />
@@ -434,38 +489,60 @@ function SearchResults({ results, pathname, onNavigate }) {
   ))
 }
 
-function SearchInput({ query, setQuery, results, go, className, placeholder = 'Пошук' }) {
+// Ctrl+K (на Mac — ⌘K) — у пошук панелі з будь-якої сторінки (рішення власника 2026-11-30); e.code — працює й в українській розкладці
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+const SEARCH_KEYS = IS_MAC ? '⌘K' : 'Ctrl K'
+const isSearchKey = (e) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyK'
+function useSearchShortcut(run) {
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!isSearchKey(e)) return
+      e.preventDefault()
+      run()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+}
+
+function SearchInput({ query, setQuery, results, go, className, placeholder = 'Пошук', inputRef }) {
   return (
-    <div className={cn('relative min-w-0', className)}>
-      <Search className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-      <Input
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') setQuery('')
-          if (e.key === 'Enter' && results?.[0]?.items[0]) go(results[0].items[0].to)
-        }}
-        placeholder={placeholder}
-        aria-label="Пошук розділів, точок і товарів"
-        className="pl-9 pointer-coarse:pr-10 [&::-webkit-search-cancel-button]:pointer-coarse:hidden"
-        autoComplete="off"
-        spellCheck={false}
-      />
-      {/* товар за штрихкодом — камерою (сенсорні пристрої) */}
-      <ScanButton onScan={setQuery} />
-    </div>
+    <SearchBox
+      ref={inputRef}
+      className={className}
+      value={query}
+      onChange={setQuery}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') setQuery('')
+        if (e.key === 'Enter' && results?.[0]?.items[0]) go(results[0].items[0].to)
+      }}
+      placeholder={placeholder}
+      label="Пошук: розділи, товари, покупці, чеки й дії"
+      aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
+      // товар за штрихкодом — камерою (сенсорні пристрої)
+      extraEnd={<ScanButton onScan={setQuery} />}
+    />
   )
 }
 
 /* ---------- ПК ---------- */
 
 /** Ліва панель ПК (і висувна панель планшета): пошук → місце → «Каса» → розділи → низ. */
-export function LivePanel({ onNavigate, className }) {
+export function LivePanel({ onNavigate, className, focusSearch = false, shortcut = true }) {
   const { networks, pathname, network, groups } = useBusiness()
   const badge = useBadges(networks, network)
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
+  const searchRef = useRef(null)
+  const focus = () => {
+    searchRef.current?.focus()
+    searchRef.current?.select()
+  }
+  useSearchShortcut(() => shortcut && focus())
+  useEffect(() => {
+    if (focusSearch) focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const results = useMenuSearch(query)
   const { primary, rest, bottom } = splitGroups(groups)
   const done = () => {
@@ -485,6 +562,8 @@ export function LivePanel({ onNavigate, className }) {
               navigate(to)
             }}
             className="flex-1"
+            inputRef={searchRef}
+            placeholder={`Пошук · ${SEARCH_KEYS}`}
           />
           <SyncButton onNavigate={onNavigate} />
         </div>
@@ -503,7 +582,7 @@ export function LivePanel({ onNavigate, className }) {
         )}
       </div>
       {!results && bottom.length > 0 && (
-        <div className="flex shrink-0 flex-col gap-1 px-3 pb-2">
+        <div className="flex shrink-0 flex-col gap-3 px-3 pb-3">
           {bottom[0].items.map((item) => (
             <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} onNavigate={onNavigate} />
           ))}
@@ -518,7 +597,7 @@ export function LivePanel({ onNavigate, className }) {
 function HomeMenu({ networks, pathname, onNavigate }) {
   const notes = useNotifications()
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-3">
       {networks.map((n) => {
         const solo = soloOf(n)
         const icon = !solo ? Building2 : solo.kind === 'warehouses' ? Warehouse : Store
@@ -535,6 +614,13 @@ export function CompactPanel() {
   const { networks, pathname, network, workplace, groups } = useBusiness()
   const badge = useBadges(networks, network)
   const [open, setOpen] = useState(false)
+  // Ctrl+K — виїжджає повна панель одразу з курсором у пошуку
+  const [searchOnOpen, setSearchOnOpen] = useState(false)
+  useSearchShortcut(() => {
+    if (open) return
+    setSearchOnOpen(true)
+    setOpen(true)
+  })
   const notifications = useNotifications().length
   // у мережі підпис кнопки — робоче місце (де людина продає), інакше — назва бізнесу
   const atWork = network && usesWorkplace(network) && workplace.store
@@ -542,14 +628,27 @@ export function CompactPanel() {
   const iconButton = ICON_BUTTON
   return (
     <nav aria-label="Меню" className="surface-host glass-panel flex w-22 shrink-0 flex-col items-center gap-3 border-e border-gs-a400 px-2 py-3">
-      <Sheet open={open} onOpenChange={setOpen}>
+      <Sheet
+        open={open}
+        onOpenChange={(v) => {
+          setOpen(v)
+          if (!v) setSearchOnOpen(false)
+        }}
+      >
         <SheetContent side="left" onOpenAutoFocus={(event) => event.preventDefault()} className="w-76 max-w-[calc(100vw-3rem)] gap-0 bg-surface p-0 [&>button]:hidden">
           <SheetHeader className="sr-only">
             <SheetTitle>Меню</SheetTitle>
             <SheetDescription>Мережа, робоче місце й розділи</SheetDescription>
           </SheetHeader>
           <div className="safe-top safe-bottom safe-left flex min-h-0 flex-1">
-            <LivePanel onNavigate={() => setOpen(false)} className="w-auto min-w-0 flex-1" />
+            <LivePanel
+              onNavigate={() => {
+                setOpen(false)
+                setSearchOnOpen(false)
+              }}
+              focusSearch={searchOnOpen}
+              className="w-auto min-w-0 flex-1"
+            />
           </div>
         </SheetContent>
       </Sheet>
@@ -570,9 +669,9 @@ export function CompactPanel() {
         <span className="w-full truncate px-1 text-center text-2xs leading-tight font-semibold">{title}</span>
       </button>
       <span aria-hidden="true" className="h-0.5 w-10 shrink-0 rounded-full bg-border" />
-      <div className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
+      <div className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto">
         {groups.map((group, i) => (
-          <div key={group.key} className={cn('flex flex-col gap-0.5', i > 0 && 'mt-0.5 border-t border-gs-a400 pt-1.5')}>
+          <div key={group.key} className={cn('flex flex-col gap-2', i > 0 && 'border-t border-gs-a400 pt-2')}>
             {group.items.filter((item) => !item.sub).map((item) => {
               const active = isCurrent(pathname, item)
               const count = badge(item)
@@ -620,7 +719,7 @@ export function MobileTopBar() {
   const title = atWork ? workplaceLabel(workplace) : network ? placeName(network) : 'Усі мережі'
   const sub = atWork ? (workplace.shiftOpen ? '' : workplaceStatus(workplace)) : network && !soloOf(network) ? 'Мережа' : ''
   return (
-    <header className="sticky top-0 z-30 flex shrink-0 items-center gap-3 bg-background px-3 py-3">
+    <header className="glass-bar sticky top-0 z-30 flex shrink-0 items-center gap-3 px-3 py-3">
       <button
         type="button"
         aria-haspopup="dialog"
@@ -631,7 +730,7 @@ export function MobileTopBar() {
       >
         <span className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-gs-a200">{atWork ? <Store aria-hidden="true" className="size-4" /> : <BusinessIcon network={network} className="size-4" />}</span>
         <span className="min-w-0 shrink truncate text-sm font-medium">{title}</span>
-        {atWork && workplace.shiftOpen && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-emerald-500" />}
+        {atWork && workplace.shiftOpen && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-gs-green" />}
         {sub && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{sub}</span>}
         {atWork && workplace.locked ? <Lock aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted-foreground" /> : <ChevronsUpDown aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted-foreground" />}
       </button>
@@ -646,7 +745,7 @@ export function MobileTopBar() {
 
 const PHONE_ROW =
   'flex h-10 w-full min-w-0 items-center gap-2 rounded-md px-3 text-left text-sm outline-hidden transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
-const PHONE_LIST = 'flex flex-col rounded-xl bg-card p-1 text-card-foreground shadow-gs-border'
+const PHONE_LIST = 'flex flex-col rounded-xl bg-gs-bg p-1 text-card-foreground shadow-gs-border'
 const PHONE_LABEL = 'px-3 text-xs font-medium text-gs-900'
 
 function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, onNavigate }) {
@@ -667,7 +766,7 @@ function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, on
 function PhoneSheet({ open, onOpenChange, title, description, children }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" showCloseButton={false} onOpenAutoFocus={(event) => event.preventDefault()} className="max-h-[85dvh] gap-0 rounded-t-[28px] border-0 p-0 shadow-gs-border">
+      <SheetContent side="bottom" showCloseButton={false} onOpenAutoFocus={(event) => event.preventDefault()} className="max-h-[85dvh] gap-0 rounded-t-window border-0 p-0 shadow-gs-border">
         <SheetHeader className="sr-only">
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>{description}</SheetDescription>

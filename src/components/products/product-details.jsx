@@ -24,6 +24,9 @@ import { PANEL_DL, PANEL_HEADING, PANEL_STATS } from '@/components/panel-styles'
 import { Hint } from '@/components/ui/tooltip'
 import { optionLabel, range, valueOf, variantGrid } from '@/lib/variants'
 import { instancesAt, isSerial, serialFields } from '@/lib/serial-core'
+import { qtyFormat } from '@/lib/format'
+import { canFinance } from '@/lib/finance'
+import { cleanRule, ruleText } from '@/lib/payroll'
 
 /** Знижка на касі для товару: «до 5%», «до 10,00 ₴ за од.», «заборонено», «без обмежень». */
 function discountText(network, product) {
@@ -36,12 +39,12 @@ function discountText(network, product) {
 
 
 /** Ціна у валюті товару + (якщо не гривня) сума в гривнях під нею. */
-function Price({ value, code, currencies, rates, big, huge = false, rounding = null }) {
+function Price({ value, code, currencies, rates, huge = false, rounding = null }) {
   const isBase = !code || code === BASE_CURRENCY
   const uah = isBase ? null : roundPrice(toUah(value, resolveRate(currencies, code, rates)), rounding)
   return (
     <div className="flex flex-col gap-1">
-      <span className={cn('tabular-nums', huge ? 'text-2xl leading-none font-semibold tracking-tight' : big ? 'text-lg leading-tight font-semibold' : 'text-sm')}>
+      <span className={cn('tabular-nums', huge ? 'text-2xl leading-none font-semibold tracking-tight' : 'text-sm')}>
         {formatAmount(value, code || BASE_CURRENCY, kindOf(currencies, code))}
       </span>
       {!isBase && (
@@ -135,11 +138,11 @@ export function ProductDetails({ network, store, places = null, product, showPur
       {/* Ціна продажу — найбільшим (її шукають першою), «Тут» — праворуч; лінія під ними (стиль сайту, варіант «А») */}
       <div className={PANEL_STATS}>
         <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-[13px] text-muted-foreground">Ціна продажу</span>
+          <span className="text-small text-muted-foreground">Ціна продажу</span>
           <Price value={product.salePrice} code={product.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} huge />
         </div>
         <div className="flex min-w-0 flex-col items-end gap-1.5 text-right">
-          <span className="text-[13px] text-muted-foreground">{places ? 'Усього' : 'Тут'}</span>
+          <span className="text-small text-muted-foreground">{places ? 'Усього' : 'Тут'}</span>
           <span className="text-lg leading-tight font-semibold tabular-nums">
             {sv.text(here, product.unit, hereId)}
           </span>
@@ -180,6 +183,12 @@ export function ProductDetails({ network, store, places = null, product, showPur
         {/* знижка на касі: що діє для товару (своє правило, групи чи мережі) */}
         <dt className="text-muted-foreground">Знижка</dt>
         <dd>{discountText(network, product)}</dd>
+        {canFinance(network) && cleanRule(product.payroll) && (
+          <>
+            <dt className="text-muted-foreground">Зарплата продавцю</dt>
+            <dd>{cleanRule(product.payroll).type === 'percent' ? `${ruleText(cleanRule(product.payroll))} від продажу` : ruleText(cleanRule(product.payroll))}</dd>
+          </>
+        )}
         {/* ставка ПДВ — лише в мережі-платника ПДВ */}
         {isVatPayerNetwork(network) && (
           <>
@@ -283,7 +292,7 @@ export function VariantGroupDetails({ network, store, places = null, group, show
     // клітинки без рамок (стиль сайту): число на тлі панелі; такого варіанту немає — легке штрихування
     ok: 'font-medium',
     zero: 'text-gs-700',
-    low: 'font-semibold text-amber-600 dark:text-amber-400',
+    low: 'font-semibold text-gs-amber-fg',
     na: 'bg-[repeating-linear-gradient(-45deg,transparent_0_5px,var(--gs-alpha-200)_5px_6px)]',
   }
   return (
@@ -325,11 +334,11 @@ export function VariantGroupDetails({ network, store, places = null, group, show
 
       <div className={PANEL_STATS}>
         <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-[13px] text-muted-foreground">Ціна продажу</span>
+          <span className="text-small text-muted-foreground">Ціна продажу</span>
           <span className={cn('leading-none font-semibold tracking-tight tabular-nums', prices && prices.min !== prices.max ? 'text-xl' : 'text-2xl')}>{rangeText(prices)}</span>
         </div>
         <div className="flex min-w-0 flex-col items-end gap-1.5 text-right">
-          <span className="text-[13px] text-muted-foreground">{places ? 'Усього' : 'Тут'}</span>
+          <span className="text-small text-muted-foreground">{places ? 'Усього' : 'Тут'}</span>
           <span className="text-lg leading-tight font-semibold tabular-nums">
             {sv.text(here, first?.unit, hereId)}
           </span>
@@ -381,9 +390,9 @@ export function VariantGroupDetails({ network, store, places = null, group, show
             {group.variants.map((p) => {
               const tone = cellTone(p)
               return (
-                <li key={p.id} className="flex min-h-10 items-center justify-between gap-2 px-3 py-2">
+                <li key={p.id} className="flex min-h-9 items-center justify-between gap-2 px-3 py-2">
                   <span className="min-w-0 truncate text-sm">{optionLabel(p)}</span>
-                  <span className={cn('shrink-0 text-sm tabular-nums', tone === 'low' && 'font-semibold text-amber-600 dark:text-amber-400', tone === 'zero' && 'text-muted-foreground', tone === 'ok' && 'font-medium')}>
+                  <span className={cn('shrink-0 text-sm tabular-nums', tone === 'low' && 'font-semibold text-gs-amber-fg', tone === 'zero' && 'text-muted-foreground', tone === 'ok' && 'font-medium')}>
                     {sv.text(stockOf(p), p.unit, hereId)}
                   </span>
                 </li>
@@ -466,7 +475,6 @@ function InstancesHere({ store, products }) {
 }
 
 const MOVEMENTS_SHOWN = 10
-const qtyFormat = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
 /**
  * «Рух товару» в цьому магазині, нові зверху (до 10): продажі й повернення (чеки) і проведені
@@ -532,7 +540,7 @@ function ProductMovements({ store, product }) {
               className={cn(
                 'shrink-0 text-sm font-medium tabular-nums',
                 move.delta < 0 && 'text-destructive',
-                move.delta > 0 && 'text-emerald-600 dark:text-emerald-400'
+                move.delta > 0 && 'text-gs-green-fg'
               )}
             >
               {move.delta > 0 ? '+' : move.delta < 0 ? '−' : ''}

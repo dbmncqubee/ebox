@@ -44,7 +44,11 @@ export function PointsPage() {
   const counts = [network.stores.length > 0 && plural(network.stores.length, STORE_FORMS), network.warehouses.length > 0 && plural(network.warehouses.length, WAREHOUSE_FORMS)].filter(Boolean).join(', ')
   return (
     <div className={PAGE}>
-      <SettingsHeader title="Магазини й склади" text={`Мережа «${network.name}» · ${counts || 'ще без магазинів і складів'}. Натисніть рядок, щоб побачити все про точку.`} />
+      <SettingsHeader
+        title="Магазини й склади"
+        text={`Мережа «${network.name}» · ${counts || 'ще без магазинів і складів'}. Натисніть рядок, щоб побачити все про точку.`}
+        actions={<AddPointButton network={network} />}
+      />
       <Blocks
         key={network.id}
         blocks={[
@@ -57,11 +61,46 @@ export function PointsPage() {
   )
 }
 
-/** Таблиця точок: пошук (коли їх багато) і «Додати» → назва, адреса, каси, хто сьогодні працює; рядок — сторінка точки. */
+/**
+ * «Додати магазин чи склад» — головна дія сторінки: помаранчева, у самому верху праворуч від назви (як «Додати товар» у «Товарах»;
+ * рішення власника 2026-11-29) → меню «Магазин» / «Склад» (лише те, що можна створити).
+ */
+function AddPointButton({ network }) {
+  const openCreate = useCreatePlace()
+  const creatable = ['stores', 'warehouses'].filter((kind) => canCreateIn(network, kind))
+  if (!creatable.length) return null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button">
+          <Plus aria-hidden="true" />
+          {/* телефон — коротко, щоб назва сторінки поруч не обрізалась (як «Додати товар» → «Додати») */}
+          <span className="sm:hidden">Додати</span>
+          <span className="max-sm:hidden">Додати магазин чи склад</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="bottom" align="end" className="w-52">
+        {creatable.includes('stores') && (
+          <DropdownMenuItem onSelect={() => openCreate('stores', network.id)}>
+            <Store aria-hidden="true" />
+            Магазин
+          </DropdownMenuItem>
+        )}
+        {creatable.includes('warehouses') && (
+          <DropdownMenuItem onSelect={() => openCreate('warehouses', network.id)}>
+            <Warehouse aria-hidden="true" />
+            Склад
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Таблиця точок: пошук (коли їх багато) → назва, адреса, каси, хто сьогодні працює; рядок — сторінка точки. */
 function PointsTable({ network }) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
-  const openCreate = useCreatePlace()
   const workersOf = useWorkers(network)
   const points = useMemo(
     () => ['stores', 'warehouses'].flatMap((kind) => network[kind].map((item) => ({ key: `${kind}:${item.id}`, kind, item, registrars: kind === 'stores' ? registrarsOf(network, item.id) : [] }))),
@@ -69,39 +108,10 @@ function PointsTable({ network }) {
   )
   const trimmed = query.trim()
   const shown = trimmed ? points.filter((p) => smartMatch(trimmed, [p.item.name, p.item.address, p.kind === 'stores' ? 'магазин' : 'склад', p.registrars.map((r) => r.name)])) : points
-  const creatable = ['stores', 'warehouses'].filter((kind) => canCreateIn(network, kind))
   const searchable = points.length > 6
   return (
     <div className="flex flex-col gap-3">
-      {(searchable || creatable.length > 0) && (
-        <div className="flex flex-wrap items-center gap-3">
-          {searchable && <SearchField value={query} onChange={setQuery} placeholder="Назва або адреса" label="Пошук магазинів і складів" className="flex min-w-64 flex-1 items-center gap-2" />}
-          {creatable.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" variant={searchable ? 'default' : 'secondary'}>
-                  <Plus aria-hidden="true" />
-                  Додати магазин чи склад
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="bottom" align="start" className="w-52">
-                {creatable.includes('stores') && (
-                  <DropdownMenuItem onSelect={() => openCreate('stores', network.id)}>
-                    <Store aria-hidden="true" />
-                    Магазин
-                  </DropdownMenuItem>
-                )}
-                {creatable.includes('warehouses') && (
-                  <DropdownMenuItem onSelect={() => openCreate('warehouses', network.id)}>
-                    <Warehouse aria-hidden="true" />
-                    Склад
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </div>
-      )}
+      {searchable && <SearchField value={query} onChange={setQuery} placeholder="Назва або адреса" label="Пошук магазинів і складів" className="flex items-center gap-2" />}
       <div className={TABLE_FRAME}>
         <Table>
           <TableHeader>
@@ -145,7 +155,7 @@ function PointsTable({ network }) {
                     </TableCell>
                     <TableCell className={cn('whitespace-normal @max-[44rem]:hidden', !p.item.address && 'text-muted-foreground')}>{p.item.address || '—'}</TableCell>
                     <TableCell className="whitespace-normal">
-                      {p.kind !== 'stores' ? <span className="text-muted-foreground">—</span> : p.registrars.length ? p.registrars.map((r) => r.name).join(', ') : <Badge variant="outline" className="border-amber-500/50 text-amber-600 dark:text-amber-400">Немає каси</Badge>}
+                      {p.kind !== 'stores' ? <span className="text-muted-foreground">—</span> : p.registrars.length ? p.registrars.map((r) => r.name).join(', ') : <Badge variant="outline" className="border-gs-amber/50 text-gs-amber-fg">Немає каси</Badge>}
                     </TableCell>
                     <TableCell className={cn('whitespace-normal @max-[34rem]:hidden', !names.length && 'text-muted-foreground')}>{names.join(', ') || '—'}</TableCell>
                     <TableCell className="w-10">

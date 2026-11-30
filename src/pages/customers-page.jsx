@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { ChevronDown, Download, FileDown, FileSpreadsheet, Loader2, Pencil, Upload, UserPlus, Users } from 'lucide-react'
 
@@ -19,7 +19,7 @@ import { SearchField } from '@/components/store/store-header'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -33,7 +33,10 @@ import { customersTemplate, customerTitle, exportCustomersXlsx, parseCustomersFi
 import { TemplatePreview } from '@/components/template-preview'
 import { placeName } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
-import { smartMatch } from '@/lib/smart-search'
+import { compileQuery, searchText, tokensOf } from '@/lib/smart-search'
+import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
+import { ukCollator } from '@/hooks/use-products'
+import { useUrlQuery } from '@/hooks/use-url-action'
 import { cn } from '@/lib/utils'
 
 const pctText = (v) => String(v).replace('.', ',')
@@ -53,6 +56,18 @@ const FILTERS = [
  * Покупки кожного покупця з чеків (відкриті й закриті зміни): Map(customerId → { count, sum, bonusAccrued, bonusSpent, last, receipts }).
  * Продаж — + до суми й кількості, повернення — − від суми.
  */
+// текст для пошуку — раз на об’єкт покупця (змінили покупця — новий об’єкт, новий текст); рядок списку → його покупець
+const customerTexts = new WeakMap()
+const rowCustomer = new WeakMap()
+function customerText(c) {
+  let text = customerTexts.get(c)
+  if (text === undefined) {
+    text = searchText([customerName(c), c.phone, phoneLabel(c.phone), c.note])
+    customerTexts.set(c, text)
+  }
+  return text
+}
+
 function usePurchases() {
   const open = useShifts()
   const history = useShiftHistory()
@@ -98,6 +113,8 @@ export function CustomersPage() {
   const purchases = usePurchases()
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
+  // покупець з пошуку Ctrl+K (?q=…)
+  useUrlQuery(setQuery)
   const [selectedId, setSelectedId] = useState(null)
   const [dialog, setDialog] = useState(null) // { kind: 'edit' | 'add' | 'import', ... }
   const [busy, setBusy] = useState(false)
@@ -108,26 +125,42 @@ export function CustomersPage() {
     document.title = network ? `Покупці · ${placeName(network)} — EBox` : 'Покупці — EBox'
   }, [network])
 
-  const now = Date.now()
   const list = useMemo(() => {
     const rows = customers
       .filter((c) => c.networkId === networkId)
-      .map((c) => ({ ...c, stats: purchases.get(c.id) ?? { count: 0, sum: 0, last: null, receipts: [] } }))
-    return rows.sort((a, b) => String(b.stats.last ?? '').localeCompare(String(a.stats.last ?? '')) || customerName(a).localeCompare(customerName(b), 'uk'))
+      .map((c) => {
+        const row = { ...c, stats: purchases.get(c.id) ?? { count: 0, sum: 0, last: null, receipts: [] } }
+        rowCustomer.set(row, c)
+        return row
+      })
+    return rows.sort((a, b) => String(b.stats.last ?? '').localeCompare(String(a.stats.last ?? '')) || ukCollator.compare(customerName(a), customerName(b)))
   }, [customers, purchases, networkId])
 
-  const trimmed = query.trim()
-  const shown = list.filter((c) => {
-    if (filter === 'bonus' && !(c.bonus > 0)) return false
-    if (filter === 'discount' && !customerDiscountOf(c)) return false
-    if (filter === 'sleeping' && !(c.stats.last && now - Date.parse(c.stats.last) > 60 * DAY)) return false
-    if (filter === 'never' && c.stats.count > 0) return false
-    return !trimmed || smartMatch(trimmed, [customerName(c), c.phone, phoneLabel(c.phone), c.note])
-  })
+  // пошук — відкладено (useDeferredValue): поле відповідає одразу, список фільтрується за ним
+  const searchQuery = useDeferredValue(query)
+  const trimmed = searchQuery.trim()
+  // «давно не купували» рахується від сьогодні: новий день — перерахувати
+  const today = new Date().toDateString()
+  const shown = useMemo(() => {
+    const now = Date.now()
+    // запит розбираємо раз, текст покупця — з кешу
+    const test = trimmed && tokensOf(trimmed).length ? compileQuery(trimmed) : null
+    return list.filter((c) => {
+      if (filter === 'bonus' && !(c.bonus > 0)) return false
+      if (filter === 'discount' && !customerDiscountOf(c)) return false
+      if (filter === 'sleeping' && !(c.stats.last && now - Date.parse(c.stats.last) > 60 * DAY)) return false
+      if (filter === 'never' && c.stats.count > 0) return false
+      return !test || test(customerText(rowCustomer.get(c) ?? c))
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, filter, trimmed, today])
 
   // ↑ / ↓ — попередній / наступний покупець (права панель — за ним)
   const frameRef = useRef(null)
   useArrowSelect({ ids: shown.map((c) => c.id), selectedId, onSelect: setSelectedId, frameRef })
+  // тисячі покупців — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
+  const selectedIndex = selectedId ? shown.findIndex((c) => c.id === selectedId) : -1
+  const virtual = useVirtualRows({ count: shown.length, scrollRef: frameRef, keyOf: (i) => shown[i].id, scrollTo: selectedIndex })
   if (!allowed.length) return <Navigate to="/" replace />
 
   const editable = allowed.filter(canEditCustomers)
@@ -224,6 +257,12 @@ export function CustomersPage() {
                   Шаблон для заповнення
                 </DropdownMenuItem>
               )}
+              {editable.length > 0 && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="h-auto py-1 whitespace-normal">Підходять і файли з Poster, Checkbox, 1С — з бонусами для нових покупців</DropdownMenuLabel>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
           <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={pickFile} />
@@ -275,9 +314,15 @@ export function CustomersPage() {
                 )}
               </EmptyTableRow>
             ) : (
-              shown.map((c) => (
+              <>
+              <VirtualSpacer height={virtual.top} colSpan={7} />
+              {virtual.rows.map(({ index }) => {
+                const c = shown[index]
+                return (
                 <TableRow
                   key={c.id}
+                  ref={virtual.virtualizer.measureElement}
+                  data-index={index}
                   data-row-id={c.id}
                   tabIndex={0}
                   aria-label={`${customerTitle(c)} — показати`}
@@ -300,7 +345,10 @@ export function CustomersPage() {
                   <TableCell className="text-right tabular-nums @max-[48rem]:hidden">{c.stats.count ? formatUah(c.stats.sum) : '—'}</TableCell>
                   <TableCell className="tabular-nums @max-[56rem]:hidden">{c.stats.last ? dateFormat.format(new Date(c.stats.last)) : '—'}</TableCell>
                 </TableRow>
-              ))
+                )
+              })}
+              <VirtualSpacer height={virtual.bottom} colSpan={7} />
+              </>
             )}
           </TableBody>
         </Table>
@@ -327,11 +375,11 @@ function CustomerDetails({ customer, networks }) {
       {/* стиль сайту (варіант «А»): головні числа в ряд, лінія під ними; дані — рядками з лініями */}
       <div className={PANEL_STATS}>
         <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] text-muted-foreground">Бонуси</span>
+          <span className="text-small text-muted-foreground">Бонуси</span>
           <span className="text-2xl leading-none font-semibold tracking-tight tabular-nums">{formatBonus(customer.bonus)}</span>
         </div>
         <div className="flex flex-col items-end gap-1.5 text-right">
-          <span className="text-[13px] text-muted-foreground">Покупок</span>
+          <span className="text-small text-muted-foreground">Покупок</span>
           <span className="text-lg leading-tight font-semibold tabular-nums">{stats.count}</span>
         </div>
       </div>
@@ -369,7 +417,7 @@ function CustomerDetails({ customer, networks }) {
           <h3 className={PANEL_HEADING}>Покупки</h3>
           <ListBox as="ul">
             {stats.receipts.slice(0, PURCHASES_SHOWN).map((r) => (
-              <li key={r.id} className="flex min-h-10 items-center justify-between gap-2 px-3 py-2">
+              <li key={r.id} className="flex min-h-9 items-center justify-between gap-2 px-3 py-2">
                 <span className="flex min-w-0 flex-col gap-1">
                   <span className="truncate text-sm">
                     {r.sale ? 'Чек' : 'Повернення'} №{r.number} · {storeName(r.storeId)}
@@ -504,7 +552,16 @@ function ImportDialog({ data, onOpenChange }) {
             <>
               <p>
                 Нових: <span className="font-medium tabular-nums">{result.added}</span> · оновлено: <span className="font-medium tabular-nums">{result.updated}</span>
+                {result.bonus > 0 && (
+                  <>
+                    {' '}
+                    · перенесено бонусів: <span className="font-medium tabular-nums">{String(result.bonus).replace('.', ',')}</span>
+                  </>
+                )}
               </p>
+              {result.bonusSkipped > 0 && (
+                <p className="text-muted-foreground">У {result.bonusSkipped} покупців, що вже були, бонуси з файлу не змінено — їх дають лише покупки.</p>
+              )}
               {result.errors.length > 0 && (
                 <ul className="flex max-h-48 flex-col gap-3 overflow-y-auto text-muted-foreground">
                   {result.errors.map((e) => (
@@ -517,8 +574,8 @@ function ImportDialog({ data, onOpenChange }) {
             </>
           ) : (
             <p>
-              Рядків із телефоном: <span className="font-medium tabular-nums">{rows.length}</span>. Нові покупці додадуться, у тих, хто вже є, — оновляться ім’я, знижка
-              й примітка. Бонуси з файлу не беруться: їх дають лише покупки.
+              Рядків із телефоном: <span className="font-medium tabular-nums">{rows.length}</span>. Нові покупці додадуться разом із бонусами з файлу (перенесений
+              залишок з іншої програми — запишеться в «Журнал дій»), у тих, хто вже є, — оновляться ім’я, знижка й примітка, а бонуси не зміняться.
             </p>
           )}
         </div>

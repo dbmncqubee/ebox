@@ -6,7 +6,7 @@ import { Building2, Plus, Store, Warehouse } from 'lucide-react'
 
 
 import { AddTile, FolderSection, FolderTile } from '@/components/folder-tile'
-import { Page, PageHeader } from '@/components/page'
+import { MessagePage, Page, PageHeader } from '@/components/page'
 import { CreateNetworkDialog } from '@/components/networks/network-select'
 import { useAuth } from '@/hooks/use-auth'
 import { useNetworks } from '@/hooks/use-networks'
@@ -74,11 +74,21 @@ export function NetworksPage() {
   // ще немає жодного місця — лише перші кроки (власник) або пояснення (працівник)
   if (networks.length === 0) {
     return (
-      <Page>
+      // «Створіть мережу» — сторінка-повідомлення: на всю центральну панель, рівно посередині (рішення власника 2026-11-29)
+      <MessagePage
+        heading="h2"
+        title="Створіть мережу"
+        description="Назва — і можна працювати. Що в ній — один магазин, один склад чи кілька точок — вирішуєте ви. Працюєте в чужому магазині — відкрийте посилання, яке надіслав власник."
+        actions={
+          <Button type="button" onClick={() => setCreatingNetwork(true)}>
+            <Plus aria-hidden="true" />
+            Створити мережу
+          </Button>
+        }
+      >
         <PageHeader title={title} />
-        <FirstSteps onCreate={() => setCreatingNetwork(true)} />
         {createDialog}
-      </Page>
+      </MessagePage>
     )
   }
 
@@ -99,25 +109,5 @@ export function NetworksPage() {
       </div>
       {createDialog}
     </Page>
-  )
-}
-
-/**
- * Ще немає жодної мережі: «Створіть мережу» (покрокових підказок «Почнімо» немає — рішення власника 2026-11-23); працюєте в
- * чужому магазині — відкрийте посилання від власника (server/members.js).
- */
-function FirstSteps({ onCreate }) {
-  return (
-    <div className="mx-auto flex w-full max-w-lg flex-col items-center gap-3 py-16 text-center">
-      <h2 className="text-xl leading-tight font-semibold tracking-tight">Створіть мережу</h2>
-      <p className="text-sm text-muted-foreground">
-        Назва — і можна працювати. Що в ній — один магазин, один склад чи кілька точок — вирішуєте ви. Працюєте в чужому магазині — відкрийте посилання, яке
-        надіслав власник.
-      </p>
-      <Button type="button" onClick={onCreate}>
-        <Plus aria-hidden="true" />
-        Створити мережу
-      </Button>
-    </div>
   )
 }

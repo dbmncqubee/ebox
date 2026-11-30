@@ -2,7 +2,11 @@
  * Колекція даних на пристрої: список записів у localStorage (ebox.mock.*; великі ключі — IndexedDB, lib/device-storage),
  * підписка й знімок для useSyncExternalStore. Синхронізацію (черга на сервер) додає lib/sync.js — він перехоплює запис ключа.
  * Новий вид даних: ключ тут, у lib/sync.js COLLECTIONS, lib/device-storage.js і server/sync.js.
+ * Записи не змінюються на місці (зміна — новий об’єкт): записане запам’ятовуємо розібраним (lib/json-cache) — sync і all()
+ * не розбирають рядок заново.
  */
+import { parsedOf, rememberParsed } from '@/lib/json-cache'
+
 export class DataError extends Error {
   constructor(message, { code = 'UNKNOWN', field } = {}) {
     super(message)
@@ -28,18 +32,24 @@ export function createCollection(key) {
     const raw = readRaw()
     if (raw !== cachedRaw) {
       cachedRaw = raw
-      try {
-        const list = JSON.parse(raw ?? '[]')
-        cached = Array.isArray(list) ? list : []
-      } catch {
-        cached = []
+      const hinted = parsedOf(key, raw)
+      if (Array.isArray(hinted)) cached = hinted
+      else {
+        try {
+          const list = JSON.parse(raw ?? '[]')
+          cached = Array.isArray(list) ? list : []
+        } catch {
+          cached = []
+        }
       }
     }
     return cached
   }
   const write = (list) => {
     try {
-      localStorage.setItem(key, JSON.stringify(list))
+      const raw = JSON.stringify(list)
+      rememberParsed(key, raw, list)
+      localStorage.setItem(key, raw)
     } catch {
       throw new DataError('Не вдалося зберегти дані. Перевірте налаштування браузера.', { code: 'STORAGE_UNAVAILABLE' })
     }

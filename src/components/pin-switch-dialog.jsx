@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { LockClock } from '@/components/lock-screen'
 import { AddPersonTile, ProfileUnlock } from '@/components/profile-unlock'
 import { useAuth } from '@/hooks/use-auth'
@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils'
  * блокуванням — пароль і новий ПІН; без блокування (особистий пристрій) — одразу.
  * preselect — одразу цей профіль вибраний (перемикання з меню профілів), решта профілів теж видно.
  */
-export function PinSwitchDialog({ open, onOpenChange, title, description, preselect = null, onSwitched }) {
+export function PinSwitchDialog({ open, onOpenChange, title, preselect = null, onSwitched }) {
   const { accounts, currentUser } = useAuth()
   const pinIds = usePinIds()
   // кожне відкриття — з початку (новий ключ — новий стан вибору й кроку)
@@ -57,7 +57,6 @@ export function PinSwitchDialog({ open, onOpenChange, title, description, presel
         <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col items-center justify-center gap-3 p-2 pb-10">
         <LockClock />
         <DialogTitle className="text-xl font-semibold">{title}</DialogTitle>
-        {description && <DialogDescription className="text-center">{description}</DialogDescription>}
         <ProfileUnlock
           key={round}
           accounts={accounts}
@@ -65,7 +64,7 @@ export function PinSwitchDialog({ open, onOpenChange, title, description, presel
           quickIds={quickIds}
           onUnlock={finish}
           subtitle={(a) => (
-            <span className={cn('text-xs', a.id === currentUser?.id ? 'text-primary' : 'text-muted-foreground')}>
+            <span className={cn('text-xs', a.id === currentUser?.id ? 'text-gs-green-fg' : 'text-muted-foreground')}>
               {a.id === currentUser?.id ? 'зараз' : ''}
             </span>
           )}

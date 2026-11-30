@@ -313,13 +313,13 @@ function SupplierDetails({ supplier, network, currencies, points, storeId, docs,
     <>
       <div className={PANEL_STATS}>
         <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] text-muted-foreground">{overpaid(ledger) && !owes(ledger) ? 'Переплата' : 'Борг'}</span>
+          <span className="text-small text-muted-foreground">{overpaid(ledger) && !owes(ledger) ? 'Переплата' : 'Борг'}</span>
           <span className={cn('text-2xl leading-none font-semibold tracking-tight tabular-nums', owes(ledger) && 'text-destructive')}>
             {owes(ledger) ? sums(ledger.debt, currencies, 1) : overpaid(ledger) ? sums(ledger.debt, currencies, -1) : 'немає'}
           </span>
         </div>
         <div className="flex flex-col items-end gap-1.5 text-right">
-          <span className="text-[13px] text-muted-foreground">Куплено</span>
+          <span className="text-small text-muted-foreground">Куплено</span>
           <span className="text-lg leading-tight font-semibold tabular-nums">{sums(ledger.bought, currencies)}</span>
         </div>
       </div>
@@ -353,7 +353,7 @@ function SupplierDetails({ supplier, network, currencies, points, storeId, docs,
                   <button
                     type="button"
                     disabled={!id}
-                    className="flex min-h-10 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm outline-none enabled:hover:bg-gs-a100 focus-visible:bg-gs-a100"
+                    className="flex min-h-9 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm outline-none enabled:hover:bg-gs-a100 focus-visible:bg-gs-a100"
                     onClick={() => onPlace(id)}
                   >
                     <span className="min-w-0 truncate">{name}</span>
@@ -403,7 +403,7 @@ function SupplierDetails({ supplier, network, currencies, points, storeId, docs,
                     <span className="truncate text-sm">{title}</span>
                     <span className="text-xs text-muted-foreground tabular-nums">{[dateFormat.format(new Date(e.at)), ...note].filter(Boolean).join(' · ')}</span>
                   </span>
-                  <span className={cn('shrink-0 text-sm font-medium tabular-nums', e.type === 'pay' && 'text-emerald-600 dark:text-emerald-400', order && 'font-normal text-muted-foreground')}>
+                  <span className={cn('shrink-0 text-sm font-medium tabular-nums', e.type === 'pay' && 'text-gs-green-fg', order && 'font-normal text-muted-foreground')}>
                     {e.type === 'pay' ? '−' : ''}
                     {sums(e.sums, currencies)}
                   </span>

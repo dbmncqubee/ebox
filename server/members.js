@@ -7,12 +7,15 @@
  * Керують людьми власник і довірені (правило мережі «Працівники»); довірених — лише власник.
  *
  * Посилання — у таблиці invites лише sha256 токена; сам токен бачить один раз той, хто запрошує.
+ * «Код для роботи» (рішення власника 2026-11-29) — другий шлях для того, хто вже має акаунт: людина бере код у профілі, власник
+ * вписує його в «Запросити» → бачить, хто це → «Додати». Код — згода самої людини: без неї нікого не додати.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
-import { normalizeRules, presetRules, RULE_PRESETS } from '../src/lib/rules.js'
+import { normalizeRules, presetRules, rolesOf } from '../src/lib/rules.js'
 import { clockIn, isOpenAt, nextOpening } from '../src/lib/work-hours.js'
 import { ApiError } from './auth.js'
+import { assertAllowed, recordFailure, recordSuccess } from './login-guard.js'
 import { loadNetwork, pool } from './db.js'
 import { detachMemberFop } from './fops.js'
 import { writeServerRecords } from './sync.js'
@@ -51,14 +54,14 @@ const inviteOf = (row) => ({
 
 /**
  * POST /api/members/invite { networkId, storeIds, preset } → { invite, token }. preset — набір правил у цих точках
- * («seller» …, lib/rules RULE_PRESETS) або null (без доступу — правила потім). Довірений дає лише те, що має сам.
+ * (роль мережі: «seller» … чи своя, lib/rules rolesOf) або null (без доступу — правила потім). Довірений дає лише те, що має сам.
  */
 export async function createInvite({ user }, body) {
   const network = await loadNetwork(body?.networkId)
   assertManager(network, user)
   const known = new Set(places(network).map((p) => p.id))
   const storeIds = [...new Set((Array.isArray(body?.storeIds) ? body.storeIds : []).map(String))].filter((id) => known.has(id))
-  const preset = RULE_PRESETS.some((p) => p.key === body?.preset) ? body.preset : null
+  const preset = rolesOf(network).some((p) => p.key === body?.preset) ? body.preset : null
   const token = randomBytes(24).toString('base64url')
   const { rows } = await pool.query(
     `INSERT INTO invites (hash, id, network_id, created_by, store_ids, preset, expires_at) VALUES ($1, $2, $3, $4, $5, $6, now() + interval '${LINK_HOURS} hours') RETURNING *`,
@@ -113,7 +116,8 @@ export async function inviteInfo(token) {
 
 /** Правила з посилання: набір у вибраних точках; не власник запрошував — лише те, що має сам. */
 function rulesFromInvite(network, row) {
-  const preset = RULE_PRESETS.find((p) => p.key === row.preset)
+  // роль мережі (базова чи своя) — як вона є зараз; роль видалили — без доступу, правила потім
+  const preset = rolesOf(network).find((p) => p.key === row.preset)
   const byId = new Map(places(network).map((p) => [p.id, p]))
   const mine = row.created_by === network.ownerId ? null : normalizeRules(network.memberPermissions?.[row.created_by], network)
   const locations = {}
@@ -151,6 +155,109 @@ export async function acceptInvite({ user }, body) {
   )
   forgetRestrictions(user.id)
   return { networkId: network.id, storeId }
+}
+
+/* ---------- «Код для роботи» ---------- */
+
+// без схожих символів (0/O, 1/I/L): 31^6 ≈ 887 млн варіантів; разом з годиною життя, одноразовістю й паузою після 5 помилок — не підібрати
+const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const CODE_LEN = 6
+const CODE_MINUTES = 60 // година (рішення власника 2026-11-29)
+const CODE_ACTIVE_MAX = 5 // дійсних кодів людини одночасно (по одному на пристрій) — найстаріші зайві прибираємо
+const cleanCode = (value) => String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20)
+
+function newCode() {
+  const bytes = randomBytes(CODE_LEN * 2)
+  let code = ''
+  // відкидаємо байти, що дали б перекіс (256 не ділиться на 31)
+  for (const b of bytes) if (b < 248 && code.length < CODE_LEN) code += CODE_ABC[b % CODE_ABC.length]
+  return code.length === CODE_LEN ? code : newCode()
+}
+
+/**
+ * POST /api/members/code (увійшов) → { code: 'K7M4QX', expiresAt } — новий код людини на годину. Пристрій тримає його й показує
+ * ту саму годину (lib/members getJoinCode); інші дійсні коди людини (інші пристрої) лишаються, доки не застаріють чи людину не додали.
+ */
+export async function createJoinCode({ user }) {
+  const code = newCode()
+  await pool.query('DELETE FROM join_codes WHERE expires_at < now() - interval \'1 day\' OR (user_id = $1 AND (used_at IS NOT NULL OR expires_at < now()))', [user.id])
+  await pool.query(
+    `DELETE FROM join_codes WHERE user_id = $1 AND hash IN (SELECT hash FROM join_codes WHERE user_id = $1 ORDER BY created_at DESC OFFSET ${CODE_ACTIVE_MAX - 1})`,
+    [user.id]
+  )
+  const { rows } = await pool.query(
+    `INSERT INTO join_codes (hash, user_id, expires_at) VALUES ($1, $2, now() + interval '${CODE_MINUTES} minutes') RETURNING expires_at`,
+    [sha256(code), user.id]
+  )
+  return { code, expiresAt: new Date(rows[0].expires_at).toISOString() }
+}
+
+/** GET /api/members/code?code= (увійшов) → { valid, expiresAt } — чи мій код ще діє (його не використали й він не застарів). */
+export async function myJoinCode({ user }, url) {
+  const code = cleanCode(url.searchParams.get('code'))
+  if (code.length !== CODE_LEN) return { valid: false, expiresAt: null }
+  const row = (await pool.query('SELECT expires_at FROM join_codes WHERE hash = $1 AND user_id = $2 AND used_at IS NULL AND expires_at > now()', [sha256(code), user.id])).rows[0]
+  return { valid: Boolean(row), expiresAt: row ? new Date(row.expires_at).toISOString() : null }
+}
+
+/**
+ * Код від того, хто керує людьми: пауза після помилок (login-guard: 5 за 15 хв → пауза, що росте) — за акаунтом того, хто вписує,
+ * і за адресою. Повертає рядок коду з користувачем або кидає «Код не знайдено…».
+ */
+async function joinCodeRow(user, ip, value) {
+  const key = `join-code:${user.id}`
+  assertAllowed(key, ip)
+  const code = cleanCode(value)
+  const row =
+    code.length === CODE_LEN
+      ? (await pool.query('SELECT c.*, u.profile FROM join_codes c JOIN users u ON u.id = c.user_id WHERE c.hash = $1 AND c.used_at IS NULL AND c.expires_at > now()', [sha256(code)])).rows[0]
+      : null
+  if (!row) {
+    recordFailure(key, ip)
+    throw new ApiError(404, 'Код не знайдено або він застарів. Попросіть у людини новий — у її профілі.', { code: 'BAD_CODE' })
+  }
+  recordSuccess(key)
+  return row
+}
+
+/** POST /api/members/code/check { networkId, code } → { name } — хто це (щоб власник побачив, кого додає). */
+export async function checkJoinCode({ user, ip }, body) {
+  const network = await loadNetwork(body?.networkId)
+  assertManager(network, user)
+  const row = await joinCodeRow(user, ip, body?.code)
+  return { name: ownerLabel(row), already: memberIdsOf(network).includes(row.user_id) || row.user_id === network.ownerId }
+}
+
+/**
+ * POST /api/members/add { networkId, code, storeIds, preset } → { userId, name } — людину з кодом додано з роллю у вибраних точках
+ * (довірений дає лише те, що має сам — як посилання). Код одноразовий.
+ */
+export async function addByCode({ user, ip }, body) {
+  const network = await loadNetwork(body?.networkId)
+  assertManager(network, user)
+  const row = await joinCodeRow(user, ip, body?.code)
+  if (row.user_id === network.ownerId) throw new ApiError(409, 'Це код власника мережі', { code: 'OWNER' })
+  if (memberIdsOf(network).includes(row.user_id)) throw new ApiError(409, 'Ця людина вже працює у вас', { code: 'ALREADY_MEMBER' })
+  const known = new Set(places(network).map((p) => p.id))
+  const storeIds = [...new Set((Array.isArray(body?.storeIds) ? body.storeIds : []).map(String))].filter((id) => known.has(id))
+  if (!storeIds.length) throw new ApiError(400, 'Виберіть, де людина працюватиме', { code: 'NO_PLACES' })
+  const preset = rolesOf(network).some((p) => p.key === body?.preset) ? body.preset : null
+  const used = await pool.query('UPDATE join_codes SET used_at = now() WHERE hash = $1 AND used_at IS NULL RETURNING user_id', [row.hash])
+  if (!used.rowCount) throw new ApiError(404, 'Код уже використано. Попросіть у людини новий.', { code: 'BAD_CODE' })
+  // людину додано — решта її кодів (інші пристрої) теж уже не потрібні
+  await pool.query('DELETE FROM join_codes WHERE user_id = $1 AND hash <> $2', [row.user_id, row.hash])
+  const { [row.user_id]: _old, ...staffAccess } = network.staffAccess ?? {}
+  await save(
+    {
+      ...network,
+      memberIds: [...memberIdsOf(network), row.user_id],
+      memberPermissions: { ...(network.memberPermissions ?? {}), [row.user_id]: rulesFromInvite(network, { preset, store_ids: storeIds, created_by: user.id }) },
+      staffAccess,
+    },
+    user.id
+  )
+  forgetRestrictions(row.user_id)
+  return { userId: row.user_id, name: ownerLabel(row) }
 }
 
 /* ---------- призупинити, відновити, звільнити, вийти ---------- */

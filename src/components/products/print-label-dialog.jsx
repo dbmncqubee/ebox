@@ -18,6 +18,7 @@ import { useRates } from '@/hooks/use-rates'
 import { labelTemplatesOf, mainLabelTemplate, templateSize } from '@/lib/label-templates'
 import { canNetwork } from '@/lib/networks'
 import { cn } from '@/lib/utils'
+import { FIELD_BUTTON } from '@/components/field-button'
 import { roundingOf } from '@/lib/rounding'
 import { Hint } from '@/components/ui/tooltip'
 import { Segmented } from '@/components/segmented'
@@ -137,7 +138,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
 
                 <section className="flex flex-col gap-3">
                   {/* заголовок → «Змінити шаблон» праворуч (рядок 40px) */}
-                  <div className="flex min-h-10 items-center justify-between gap-2">
+                  <div className="flex min-h-9 items-center justify-between gap-2">
                     <h3 id="print-template" className="text-sm font-medium">
                       Шаблон
                     </h3>
@@ -168,14 +169,14 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                               <span className="truncate">{t.name}</span>
                               {t.id === main.id && (
                                 <Star
-                                  className="size-3.5 shrink-0 fill-amber-400 text-amber-400"
+                                  className="size-3.5 shrink-0 fill-gs-amber text-gs-amber"
                                   aria-label="основний"
                                 />
                               )}
                             </span>
                             <span className="text-xs text-muted-foreground">{templateSize(t)}</span>
                           </span>
-                          {active && <CircleCheck className="size-5 shrink-0 text-primary" aria-hidden="true" />}
+                          {active && <CircleCheck className="size-5 shrink-0 text-gs-accent" aria-hidden="true" />}
                         </button>
                       )
                     })}
@@ -206,12 +207,12 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                 {/* Копій: − поле + — одне ціле 40px */}
                 <div className="flex flex-col gap-3" hidden={perQty}>
                   <Label htmlFor="print-copies">Копій</Label>
-                  <div className="bg-gs-100 flex h-9 items-stretch overflow-hidden rounded-md has-[[aria-invalid=true]]:bg-destructive/10">
+                  <div className="bg-gs-100 flex h-9 items-center overflow-hidden rounded-md px-1 has-[[aria-invalid=true]]:bg-destructive/10">
                     <Button
                       type="button"
                       variant="bare"
                       size="icon"
-                      className="h-full rounded-none hover:bg-accent dark:hover:bg-white/12"
+                      className={FIELD_BUTTON}
                       aria-label="Менше копій"
                       disabled={!validCopies || count <= 1}
                       onClick={() => setCount(count - 1)}
@@ -238,7 +239,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                       type="button"
                       variant="bare"
                       size="icon"
-                      className="h-full rounded-none hover:bg-accent dark:hover:bg-white/12"
+                      className={FIELD_BUTTON}
                       aria-label="Більше копій"
                       disabled={validCopies && count >= MAX_COPIES}
                       onClick={() => setCount((validCopies ? count : 0) + 1)}

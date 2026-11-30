@@ -158,7 +158,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
           aria-label={`Зміна відкрита: №${shiftNumberOf(shift)}, ${openedLabel(shift.openedAt)}, ${registrar.name}, ${REGISTRAR_MODES[mode].toLowerCase()} — касові операції`}
         >
           <span className="flex min-w-0 items-center gap-2">
-            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-emerald-500" />
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-gs-green" />
             <span className="truncate">Зміна відкрита</span>
             {mode === 'test' && (
               <Badge variant="outline" className="shrink-0">
@@ -166,7 +166,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
               </Badge>
             )}
             {noDps && (
-              <Badge variant="outline" className="shrink-0 border-amber-500/50 text-amber-600 dark:text-amber-400">
+              <Badge variant="outline" className="shrink-0 border-gs-amber/50 text-gs-amber-fg">
                 Без ДПС
               </Badge>
             )}
@@ -175,7 +175,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
         </Button>
       </DropdownMenuTrigger>
       {/* як усі списки: від краю кнопки, ширина — як у кнопки, 8px від неї */}
-      <DropdownMenuContent side="bottom" align={layout === 'header' ? 'end' : 'start'} sideOffset={8} className="w-(--radix-dropdown-menu-trigger-width) rounded-md">
+      <DropdownMenuContent side="bottom" align={layout === 'header' ? 'end' : 'start'} className="w-(--radix-dropdown-menu-trigger-width) rounded-md">
         {/* h-auto: заголовок у кілька рядків (стандартна мітка меню — 32px, решта рядків обрізалась) */}
         <DropdownMenuLabel className="h-auto flex-col items-stretch gap-1 py-2">
           <span className="truncate text-sm font-medium">Зміна №{shiftNumberOf(shift)}</span>
@@ -267,7 +267,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
   const serverOffline = serverCash ? cash.registers.find((r) => r.registrarId === registrar.id)?.offline : null
   const fiscalStatus = serverCash ? (
     serverOffline ? (
-      <p className={cn('text-sm text-amber-600 dark:text-amber-400', layout === 'center' && 'text-center')}>
+      <p className={cn('text-sm text-gs-amber-fg', layout === 'center' && 'text-center')}>
         ДПС не відповідає — каса працює офлайн з {timeFormat.format(new Date(serverOffline.since))}, документів: {serverOffline.docs}. Сервер EBox надішле їх сам.
       </p>
     ) : null
@@ -408,7 +408,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
         {/* Стан: крапка → каса · текст → режим каси, через 8px. Моя відкрита зміна і «Відкрити зміну» — усе в
             самій кнопці (рядок лишається лише для чужої зміни, зміни на іншому пристрої й без ключа КЕП) */}
         {!selling && !(keyReady && !shift) && (
-          <div className="flex min-h-10 items-center gap-2">
+          <div className="flex min-h-9 items-center gap-2">
             <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-muted-foreground/50" />
             <span className="text-sm">
               <span className="font-medium">{registrar.name}</span>
@@ -439,7 +439,7 @@ function shownTerminalState(status) {
   return status.state === 'checking' ? status.previous ?? 'checking' : status.state
 }
 
-const TERMINAL_DOT = { ok: 'bg-emerald-500', down: 'bg-destructive', checking: 'bg-muted-foreground/60 animate-pulse' }
+const TERMINAL_DOT = { ok: 'bg-gs-green', down: 'bg-destructive', checking: 'bg-muted-foreground/60 animate-pulse' }
 
 /** Стан термінала словами (шапка меню зміни, диктор). */
 function terminalStateText(status) {
@@ -518,7 +518,7 @@ const uahFormat = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, max
 
 /**
  * Службове внесення / видача готівки: «Сума» — одне поле 40px з «₴» праворуч (для видачі під полем —
- * «Готівки в касі: …»), помилка → «Скасувати» / «Внести» або
+ * «Готівки в касі: …»), помилка → «Внести» або
  * «Видати» (40px, через 16px). Провели — вікно службового чека (як після продажу).
  */
 function ServiceCashDialog({ type, onOpenChange, shift, onDone, network, store, registrar }) {
@@ -574,9 +574,6 @@ function ServiceCashDialog({ type, onOpenChange, shift, onDone, network, store, 
           </FormField>
         </form>
         <DialogFooter>
-          <Button type="button" variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>
-            Скасувати
-          </Button>
           <Button type="submit" form="service-cash-form" disabled={busy}>
             {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
             {isIn ? 'Внести' : 'Видати'}

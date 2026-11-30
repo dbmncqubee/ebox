@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 
 import { formatPhone, phoneDigits } from '@/lib/customers'
 import { cn } from '@/lib/utils'
+import { FIELD_BUTTON } from '@/components/field-button'
 
 /**
  * Цифри номера з того, що ввели після «+38»: вставили з кодом країни («+380…», «380…») — без нього;
@@ -21,6 +22,7 @@ export function parsePhone(text) {
 export function PhoneInput({ id, value, onChange, onClear, disabled = false, invalid = false, ...props }) {
   return (
     <div
+      data-slot="phone-input"
       className={cn(
         'bg-gs-100 flex h-9 items-center rounded-md transition-[box-shadow]',
         invalid && 'ring-2 ring-destructive/60',
@@ -54,7 +56,7 @@ export function PhoneInput({ id, value, onChange, onClear, disabled = false, inv
           type="button"
           aria-label="Очистити номер"
           onClick={() => (onClear ? onClear() : onChange(''))}
-          className="flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+          className={cn(FIELD_BUTTON, 'mr-1 flex items-center justify-center outline-none focus-visible:outline-2 focus-visible:outline-gs-blue')}
         >
           <X className="size-4" aria-hidden="true" />
         </button>

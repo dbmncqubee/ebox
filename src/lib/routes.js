@@ -13,6 +13,10 @@ export const customersPath = (networkId) => `/networks/${networkId}/customers`
 export const suppliersPath = (networkId) => `/networks/${networkId}/suppliers`
 /** «Фінанси»: витрати й чистий прибуток. */
 export const financePath = (networkId) => `/networks/${networkId}/finance`
+/** «Звіти» мережі — для бухгалтера (продажі, Z-звіти, рух товару, документи; файл Excel і друк). */
+export const reportsPath = (networkId) => `/networks/${networkId}/reports`
+/** «Зарплата» мережі: нараховано й виплачено працівникам за місяць, схеми (ставка, відсоток, групи, товари). */
+export const payrollPath = (networkId) => `/networks/${networkId}/payroll`
 /** «Каса» мережі: робоче місце людини (або вибір — «Де ви сьогодні працюєте?»). */
 export const networkSalePath = (networkId) => `/networks/${networkId}/sale`
 const atQuery = (at) => (at ? `?at=${encodeURIComponent(at)}` : '')

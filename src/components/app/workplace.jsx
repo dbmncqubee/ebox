@@ -13,6 +13,7 @@ import { salePath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
 import { requestAccess, startWork, useWorkplace, workplaceLabel } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
+import { MessagePage } from '@/components/page'
 
 const dayFormat = new Intl.DateTimeFormat('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' })
 const timeFormat = new Intl.DateTimeFormat('uk', { timeStyle: 'short' })
@@ -31,7 +32,7 @@ function StoreChoice({ store, selected, inside, note, locked, onClick }) {
         {note ? (
           <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">{note}</span>
         ) : inside === true ? (
-          <span className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 [&_svg]:size-3.5">
+          <span className="flex items-center gap-1.5 text-xs text-gs-green-fg [&_svg]:size-3.5">
             <Wifi aria-hidden="true" />
             Ви в мережі цього магазину
           </span>
@@ -76,7 +77,7 @@ export function useStartWork(network, onDone) {
           <DialogTitle>Ви не в мережі магазину «{outside?.name}»</DialogTitle>
         </DialogHeader>
         <div className="flex gap-3">
-          <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+          <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-gs-amber-fg" />
           <p className="text-sm text-muted-foreground">Чеки підуть з адресою «{outside?.name}», товар спишеться з його залишків. Власник отримає сповіщення.</p>
         </div>
         <DialogFooter>
@@ -209,14 +210,9 @@ export function WorkplacePicker({ network }) {
   )
 }
 
-function Center({ icon: Icon, title, text }) {
-  return (
-    <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-3 py-8 text-center">
-      <Icon aria-hidden="true" className="size-8 text-muted-foreground" />
-      <h1 className="text-xl leading-tight font-semibold tracking-tight">{title}</h1>
-      <p className="text-sm text-muted-foreground">{text}</p>
-    </div>
-  )
+/** Повідомлення посередині центральної панелі — як усі сторінки-повідомлення (MessagePage). */
+function Center({ icon, title, text }) {
+  return <MessagePage icon={icon} title={title} description={text} />
 }
 
 /** Стан місця під назвою: «● Зміна відкрита» / «Зміну не відкрито» / «Немає каси». */
@@ -262,7 +258,7 @@ export function WorkplaceList({ network, onNavigate }) {
               note={
                 note && (
                   <>
-                    {current && workplace.shiftOpen && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-emerald-500" />}
+                    {current && workplace.shiftOpen && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-gs-green" />}
                     <span className="truncate">{note}</span>
                   </>
                 )

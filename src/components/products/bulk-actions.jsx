@@ -8,10 +8,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { groupsOf, groupTree } from '@/lib/discounts'
 import { showNotice } from '@/lib/notices'
-import { plural } from '@/lib/plural'
+import { plural, PRODUCT_FORMS } from '@/lib/plural'
 import { deleteProducts, setProductsGroup } from '@/lib/products'
 
-const PRODUCT_FORMS = ['товар', 'товари', 'товарів']
 // «для 1 товару, для 2 товарів»
 const PRODUCT_GEN = ['товару', 'товарів', 'товарів']
 const NO_GROUP = '__none'

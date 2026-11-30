@@ -37,6 +37,7 @@ import { applyStockChanges, getProductsSnapshot, stockAt } from '@/lib/products'
 import { formatShortName } from '@/lib/user-name'
 import { round3 } from '@/lib/utils'
 import { instanceConflicts, instanceIndex, instancesAt, isSerial, serialFields } from '@/lib/serial-core'
+import { parsedOf, rememberParsed, stringifyList } from '@/lib/json-cache'
 
 const KEY = 'ebox.mock.stockDocs'
 
@@ -138,18 +139,32 @@ export class StockDocError extends Error {
 
 /* ---------- сховище й підписка ---------- */
 
-function readAll() {
+function parseAll(raw) {
+  const hinted = parsedOf(KEY, raw)
+  if (hinted !== undefined) return hinted ?? []
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '[]') ?? []
+    return JSON.parse(raw ?? '[]') ?? []
   } catch {
     return []
   }
 }
 
+/**
+ * Усі документи для зміни — поточний знімок (без розбору щоразу). Зміни — лише новими об’єктами й новим масивом,
+ * знімок на місці не змінюємо.
+ */
+const readAll = () => getStockDocsSnapshot()
+
 const listeners = new Set()
 function writeAll(docs) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(docs))
+    // рядок — з готових рядків незмінених документів (зміна кількості в чернетці не серіалізує всі документи заново);
+    // записане — і є новий знімок; sync бере масив розібраним (lib/json-cache)
+    const raw = stringifyList(docs)
+    rememberParsed(KEY, raw, docs)
+    localStorage.setItem(KEY, raw)
+    cachedRaw = raw
+    cached = docs
   } catch {
     throw new StockDocError('Не вдалося зберегти документ. Перевірте налаштування браузера.', {
       code: 'STORAGE_UNAVAILABLE',
@@ -183,7 +198,7 @@ export function getStockDocsSnapshot() {
   }
   if (raw !== cachedRaw) {
     cachedRaw = raw
-    cached = readAll()
+    cached = parseAll(raw)
   }
   return cached
 }

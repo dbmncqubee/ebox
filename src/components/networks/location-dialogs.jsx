@@ -125,10 +125,10 @@ function LocationFields({ formId, config, register, errors }) {
   )
 }
 
-function DialogButtons({ formId, isSubmitting, disabled, label, busyLabel }) {
+function DialogButtons({ formId, isSubmitting, label, busyLabel }) {
   return (
     <DialogFooter>
-      <Button type="submit" form={formId} disabled={isSubmitting || disabled}>
+      <Button type="submit" form={formId} disabled={isSubmitting}>
         {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
         {isSubmitting ? busyLabel : label}
       </Button>

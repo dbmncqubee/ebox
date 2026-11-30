@@ -181,6 +181,14 @@ try {
   await push(owner, put('customers', { ...customer, bonus: 999, note: 'Постійна' }))
   check('…і застарілий запис власника бонусів не змінює', find(await pull(owner), 'customers', 'c1').bonus === 10 && find(await pull(owner), 'customers', 'c1').note === 'Постійна')
   check('новий покупець — так, знижка й бонуси йому — ні', find(await pull(owner), 'customers', 'c2')?.bonus === 0 && !find(await pull(owner), 'customers', 'c2').discount)
+  // перенесені бонуси з іншої програми (імпорт «Покупці», 2026-11-30): лише при створенні й лише з правом змінювати покупців
+  await push(seller, put('customers', { id: 'c3', networkId: 'n1', phone: '0502223344', firstName: 'Імпорт', opening: { bonus: 500 } }))
+  check('продавець: перенесені бонуси — ні', find(await pull(owner), 'customers', 'c3')?.bonus === 0 && !find(await pull(owner), 'customers', 'c3').opening)
+  await push(owner, put('customers', { id: 'c4', networkId: 'n1', phone: '0503334455', firstName: 'Імпорт', bonus: 77, opening: { bonus: 120.5 } }))
+  const c4 = find(await pull(owner), 'customers', 'c4')
+  check('власник: новий покупець із перенесеними бонусами 120,5', c4?.bonus === 120.5 && c4.opening?.bonus === 120.5, c4)
+  await push(owner, put('customers', { ...c4, opening: { bonus: 9000 }, bonus: 9000 }))
+  check('…повторно змінити перенесені бонуси — ні', find(await pull(owner), 'customers', 'c4').bonus === 120.5)
   // прийняти переміщення: пристрій без цін закупівлі їх не стирає
   const t2 = find(await pull(seller), 'stockDocs', 't2')
   check('приймання переміщення отримувачем', passes(await push(seller, put('stockDocs', { ...t2, status: 'received', lines: t2.lines.map((l) => ({ ...l, quantity: 900, received: 900 })) }), { type: 'stock', networkId: 'n1', productId: 'p1', locationId: 's1', delta: 900 })))

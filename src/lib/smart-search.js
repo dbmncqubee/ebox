@@ -63,16 +63,14 @@ function matchTokens(tokens, haystack) {
 }
 
 /**
- * Чи підходить запис (поля або готовий searchText) під запит. Порожній запит — так.
- * Не знайшли — пробуємо той самий запит в іншій розкладці.
+ * Запит → перевірка (text) => так / ні: слова, «число разом» і інша розкладка рахуються ОДИН раз на запит, а не на кожен
+ * запис (пошук по 20 000 товарів на кожну літеру). Те саме, що smartMatch(query, text). Порожній запит — так для всіх.
  */
-export function smartMatch(query, fieldsOrText) {
+export function compileQuery(query) {
   const tokens = tokensOf(query)
-  if (tokens.length === 0) return true
-  const haystack = typeof fieldsOrText === 'string' ? fieldsOrText : searchText(fieldsOrText)
+  if (tokens.length === 0) return () => true
   // число, набране з пробілами («8 232 863») — ще й разом
   const joined = tokens.every((t) => /^\d+$/.test(t)) && tokens.length > 1 ? [tokens.join('')] : null
-  if (matchTokens(tokens, haystack) || (joined && matchTokens(joined, haystack))) return true
   // інша розкладка — лише для слів від 3 літер (одна-дві літери в іншій розкладці збігаються будь із чим)
   let changed = false
   const swapped = tokens.map((token) => {
@@ -80,5 +78,40 @@ export function smartMatch(query, fieldsOrText) {
     changed = true
     return normalize(swapLayout(token))
   })
-  return changed && matchTokens(swapped.filter(Boolean), haystack)
+  const swappedTokens = changed ? swapped.filter(Boolean) : null
+  return (haystack) =>
+    matchTokens(tokens, haystack) || Boolean(joined && matchTokens(joined, haystack)) || Boolean(swappedTokens && matchTokens(swappedTokens, haystack))
+}
+
+/**
+ * Чи підходить запис (поля або готовий searchText) під запит. Порожній запит — так.
+ * Не знайшли — пробуємо той самий запит в іншій розкладці.
+ * Багато записів під один запит — compileQuery(query) один раз і далі лише перевірка.
+ */
+export function smartMatch(query, fieldsOrText) {
+  const tokens = tokensOf(query)
+  if (tokens.length === 0) return true
+  const haystack = typeof fieldsOrText === 'string' ? fieldsOrText : searchText(fieldsOrText)
+  return compileQuery(query)(haystack)
+}
+
+/**
+ * Пошук по списку записів: textOf(запис) → searchText (кеш за об’єктом запису: новий об’єкт — новий текст).
+ * → (query) => (запис) => так / ні; для useMemo / filter на сторінках «Чеки», «Покупці», «Залишки».
+ */
+export function cachedMatcher(textOf) {
+  const cache = new WeakMap()
+  const textFor = (record) => {
+    let text = cache.get(record)
+    if (text === undefined) {
+      text = searchText(textOf(record))
+      cache.set(record, text)
+    }
+    return text
+  }
+  return (query) => {
+    if (!tokensOf(query).length) return () => true
+    const test = compileQuery(query)
+    return (record) => test(textFor(record))
+  }
 }

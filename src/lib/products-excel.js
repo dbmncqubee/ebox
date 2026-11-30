@@ -37,26 +37,27 @@ const loadXlsx = () => import('xlsx')
 /** Стовпці файлу: key — поле, header — назва в першому рядку, aliases — інші назви при завантаженні. */
 const COLUMNS = [
   { key: 'id', header: 'ID', aliases: ['id товару'] },
-  { key: 'sku', header: 'Артикул', aliases: ['sku', 'артикул товару'] },
-  { key: 'code', header: 'Штрихкод', aliases: ['код товару', 'код', 'штрих-код', 'штрихкод товару', 'ean', 'barcode', 'code'] },
-  { key: 'name', header: 'Назва', aliases: ['назва товару', 'name', 'найменування'] },
+  // переїзд з інших програм (рішення власника 2026-11-30): назви стовпців Poster, Checkbox, Prom, Horoshop, Rozetka, 1С/BAS і російською
+  { key: 'sku', header: 'Артикул', aliases: ['sku', 'артикул товару', 'артикул виробника', 'артикул продавця', 'код постачальника', 'vendor code', 'article', 'артикул (sku)', 'артикул товара'] },
+  { key: 'code', header: 'Штрихкод', aliases: ['код товару', 'код', 'штрих-код', 'штрих код', 'штрихкоди', 'штрихкод товару', 'ean', 'ean-13', 'ean13', 'gtin', 'upc', 'barcode', 'barcodes', 'code', 'штрихкод (ean)', 'штрих-код товара'] },
+  { key: 'name', header: 'Назва', aliases: ['назва товару', 'name', 'найменування', 'найменування товару', 'назва позиції', 'назва (укр)', 'назва товару (укр)', 'товар', 'product', 'product name', 'title', 'название', 'наименование', 'название товара', 'наименование товара'] },
   // товар з характеристиками: назва без характеристик (однакова в усіх варіантах); характеристики — стовпцями «Характеристика: …»
   { key: 'variantBase', header: 'Товар з варіантами', aliases: ['товар (без ознак)', 'товар (без характеристик)', 'модель', 'варіанти товару'], variant: true },
   // шлях групи «Напої / Пиво» (lib/discounts); яких груп немає — створюються
-  { key: 'group', header: 'Група', aliases: ['група товарів', 'групи', 'категорія', 'category', 'group'] },
-  { key: 'unit', header: 'Одиниця', aliases: ['одиниця виміру', 'од.', 'unit'] },
-  { key: 'purchasePrice', header: 'Ціна закупівлі', aliases: ['закупівля', 'собівартість', 'purchase price'], purchase: true },
+  { key: 'group', header: 'Група', aliases: ['група товарів', 'групи', 'категорія', 'категорія товару', 'назва групи', 'розділ', 'category', 'group', 'категория', 'группа', 'раздел'] },
+  { key: 'unit', header: 'Одиниця', aliases: ['одиниця виміру', 'од.', 'од', 'од. виміру', 'unit', 'ед. изм.', 'ед.изм.', 'единица измерения', 'ед. измерения'] },
+  { key: 'purchasePrice', header: 'Ціна закупівлі', aliases: ['закупівля', 'собівартість', 'ціна закупки', 'закупівельна ціна', 'вхідна ціна', 'purchase price', 'cost', 'cost price', 'себестоимость', 'закупочная цена', 'цена закупки'], purchase: true },
   { key: 'purchaseCurrency', header: 'Валюта закупівлі', aliases: ['purchase currency'], purchase: true },
-  { key: 'salePrice', header: 'Ціна продажу', aliases: ['ціна', 'price', 'sale price'] },
+  { key: 'salePrice', header: 'Ціна продажу', aliases: ['ціна', 'роздрібна ціна', 'ціна роздрібна', 'ціна з пдв', 'price', 'sale price', 'retail price', 'цена', 'цена продажи', 'розничная цена'] },
   { key: 'saleCurrency', header: 'Валюта продажу', aliases: ['валюта', 'currency', 'sale currency'] },
-  { key: 'quantity', header: 'Кількість', aliases: ['кількість (тут)', 'залишок', 'quantity', 'qty'] },
-  { key: 'minStock', header: 'Мінімальний залишок', aliases: ['мінімальний залишок (тут)', 'мін. залишок', 'min stock'] },
+  { key: 'quantity', header: 'Кількість', aliases: ['кількість (тут)', 'залишок', 'залишки', 'залишок на складі', 'кількість на складі', 'quantity', 'qty', 'stock', 'in stock', 'остаток', 'остатки', 'количество'] },
+  { key: 'minStock', header: 'Мінімальний залишок', aliases: ['мінімальний залишок (тут)', 'мін. залишок', 'min stock', 'минимальный остаток', 'мин. остаток'] },
   // лише для мережі-платника ПДВ (lib/vat.js): 20, 7, 14, 0 або «Без ПДВ»
-  { key: 'vat', header: 'Ставка ПДВ', aliases: ['пдв', 'ставка пдв, %', 'пдв, %', 'vat'], vat: true },
+  { key: 'vat', header: 'Ставка ПДВ', aliases: ['пдв', 'ставка пдв, %', 'пдв, %', 'vat', 'ндс', 'ставка ндс'], vat: true },
   // назви файлів фото (з .zip) або посилання, через «;» — головне перше
   // характеристики товару (вкладка «Характеристики»): «Назва: значення; Назва: значення»
   { key: 'specs', header: 'Характеристики', aliases: ['характеристики товару', 'властивості', 'параметри', 'specs', 'specifications'], specs: true },
-  { key: 'photos', header: 'Фото', aliases: ['фото товару', 'зображення', 'картинка', 'картинки', 'image', 'images', 'photo', 'photos', 'picture'], photo: true },
+  { key: 'photos', header: 'Фото', aliases: ['фото товару', 'зображення', 'картинка', 'картинки', 'посилання зображення', 'посилання на зображення', 'image', 'images', 'image url', 'photo', 'photos', 'picture', 'изображение', 'изображения'], photo: true },
 ]
 
 /**
@@ -89,7 +90,11 @@ function parseSpecsCell(raw) {
 }
 
 const norm = (text) => String(text ?? '').trim().toLocaleLowerCase('uk').replace(/\s+/g, ' ')
-const headerKey = new Map(COLUMNS.flatMap((c) => [[norm(c.header), c.key], ...c.aliases.map((a) => [norm(a), c.key])]))
+/** Назва стовпця без одиниць і «_» (Prom: «Назва_позиції», «Ціна, грн», «Залишок (шт)») — лише для заголовків. */
+const normHeader = (text) =>
+  norm(String(text ?? '').replace(/_/g, ' ')).replace(/\s*[,(]\s*(грн|uah|₴|шт|од|%)\.?\s*\)?$/u, '').trim()
+const headerKey = new Map(COLUMNS.flatMap((c) => [[normHeader(c.header), c.key], ...c.aliases.map((a) => [normHeader(a), c.key])]))
+const headerOf = (h) => (attributeOf(h) ? `attr:${attributeOf(h)}` : (headerKey.get(normHeader(h)) ?? null))
 /** Стовпець характеристики: «Характеристика: Колір» (або старе «Ознака: Колір») → «Колір» (інакше null). */
 const ATTRIBUTE_PREFIX = 'Характеристика: '
 const attributeOf = (header) => {
@@ -477,7 +482,8 @@ async function csvText(file) {
 async function parseProductsFile(file, { network, products, showPurchase }, images = new Map(), { onProgress, signal } = {}) {
   const XLSX = await loadXlsx()
   const book = /\.csv$/i.test(file.name)
-    ? XLSX.read(await csvText(file), { type: 'string' })
+    ? // raw: CSV — як текст: «99,50» інакше стає 9950 (кома — як роздільник тисяч); числа з комою розбирає numberText
+      XLSX.read(await csvText(file), { type: 'string', raw: true })
     : XLSX.read(await file.arrayBuffer(), { type: 'array', dense: true })
   if (signal?.aborted) throw abortError()
   const sheet = book.Sheets[book.SheetNames[0]]
@@ -485,11 +491,13 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true, blankrows: false })
   onProgress?.({ stage: 'rows', items: [], errors: [], done: 0, total: Math.max(0, rows.length - 1) })
   if (rows.length === 0) throw new Error('Файл порожній')
-  const header = rows[0].map((h) => (attributeOf(h) ? `attr:${attributeOf(h)}` : (headerKey.get(norm(h)) ?? null)))
-  const attributeColumns = rows[0].map((h, i) => ({ name: attributeOf(h), i })).filter((c) => c.name)
-  if (!header.includes('name') && !header.includes('id') && !header.includes('sku') && !header.includes('code')) {
-    throw new Error('Не знайдено стовпців «Назва», «Артикул», «Штрихкод» або «ID» у першому рядку')
-  }
+  // рядок заголовків — перший із «Назва» / «Артикул» / «Штрихкод» / «ID» серед перших 15 (вивантаження інших програм
+  // часто мають над таблицею назву звіту, дату, магазин)
+  const KEYS = ['name', 'id', 'sku', 'code']
+  const headerAt = rows.slice(0, 15).findIndex((r) => r.map(headerOf).some((k) => KEYS.includes(k)))
+  if (headerAt === -1) throw new Error('Не знайдено стовпців «Назва», «Артикул», «Штрихкод» або «ID» у перших рядках')
+  const header = rows[headerAt].map(headerOf)
+  const attributeColumns = rows[headerAt].map((h, i) => ({ name: attributeOf(h), i })).filter((c) => c.name)
   const has = (key) => header.includes(key) && (showPurchase || !COLUMNS.find((c) => c.key === key)?.purchase)
 
   const inNetwork = products.filter((p) => p.networkId === network.id)
@@ -522,7 +530,7 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
   const seen = new Map()
 
   const columnOf = new Map(header.map((key, i) => [key, i]).filter(([key]) => key).reverse())
-  const body = rows.slice(1)
+  const body = rows.slice(headerAt + 1)
   for (let index = 0; index < body.length; index++) {
     // частина готова — показати у вікні й віддати хід інтерфейсу
     if (index > 0 && index % CHUNK_ROWS === 0) {
@@ -534,7 +542,7 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
   }
 
   function parseRow(cells, index) {
-    const row = index + 2 // номер рядка як в Excel
+    const row = headerAt + index + 2 // номер рядка як в Excel
     const get = (key) => {
       const i = columnOf.get(key)
       return i === undefined ? undefined : cells[i]

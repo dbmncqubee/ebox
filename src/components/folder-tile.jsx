@@ -62,7 +62,7 @@ export function FolderTile({ to, title, description, showDescription = false, wa
       )}
     >
       <Icon
-        className={cn(ICON, tone === 'warning' ? 'text-amber-600 dark:text-amber-400' : 'text-gs-1000')}
+        className={cn(ICON, tone === 'warning' ? 'text-gs-amber-fg' : 'text-gs-1000')}
         strokeWidth={1.5}
         aria-hidden="true"
       />

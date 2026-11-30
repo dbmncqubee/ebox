@@ -1,10 +1,10 @@
 import { PageHeader } from '@/components/page'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useShownRows } from '@/hooks/use-shown-rows'
 import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { WorkplacePicker } from '@/components/app/workplace'
-import { productMatchesCode, productsByCode } from '@/lib/barcode'
+import { hasProductCode, productsByCode } from '@/lib/barcode'
 import {
   BadgePercent,
   Banknote,
@@ -41,7 +41,7 @@ import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { CustomerField, formatBonus, useCartCustomer } from '@/components/store/customer-field'
 import { useCart, useCartDesks } from '@/hooks/use-cart'
 import { clearCart, setActiveDesk, setCartCustomer, setCartDiscount, setCartLines } from '@/lib/carts'
-import { allocateDiscounts, customerPart, groupsOf, lineCap, memberLimitOf, withDescendants } from '@/lib/discounts'
+import { allocateDiscounts, autoPart, groupsOf, lineCap, memberLimitOf, withDescendants } from '@/lib/discounts'
 import { DiscountDialog } from '@/components/store/discount-dialog'
 import { ReceiptDialog } from '@/components/store/receipt-dialog'
 import { tillInfoFor } from '@/lib/till-info'
@@ -74,9 +74,9 @@ import { useCustomers } from '@/hooks/use-customers'
 import { can, canSellIn } from '@/lib/networks'
 import { isFiscalMode } from '@/lib/fiscal/docs'
 import { Checkbox } from '@/components/checkbox-cell'
-import { matchesProduct } from '@/lib/product-search'
+import { productMatcher, warmProductSearch } from '@/lib/product-search'
 import { playScanSignal } from '@/lib/scan-sound'
-import { UNITS } from '@/lib/products'
+import { getProductById, UNITS } from '@/lib/products'
 import { baseName, collapseVariants, optionLabel, range, variantGroups } from '@/lib/variants'
 import { plural } from '@/lib/plural'
 import { receiptPlace, registrarsHere, terminalOf } from '@/lib/prro'
@@ -102,6 +102,8 @@ import { findInstanceByValue, instanceSerials, instancesOf, isSerial, serialFiel
 const lineKey = (line) => (line.instanceId ? `${line.productId}#${line.instanceId}` : line.productId)
 
 const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
+// мережа без валют — той самий порожній список (рядки memo не перемальовуються через новий [])
+const NO_CURRENCIES = []
 
 /**
  * «Каса» — окрема сторінка магазину: товари (лише перегляд) — натиснули на товар,
@@ -172,12 +174,16 @@ function StoreSale({ networkId, itemId }) {
     if (store) document.title = `Каса · ${store.name} — EBox`
   }, [store])
 
-  const trimmed = query.trim()
+  // пошук — відкладено (useDeferredValue): каса відповідає одразу, список 20 000 товарів фільтрується за нею
+  const searchQuery = useDeferredValue(query)
+  const trimmed = searchQuery.trim()
   const groupList = useMemo(() => groupsOf(network), [network])
   const activeGroup = groupId && groupList.some((g) => g.id === groupId) ? groupId : null
   const filtered = useMemo(() => {
     const ids = activeGroup ? withDescendants(groupList, activeGroup) : null
-    return products.filter((p) => (!ids || ids.has(p.groupId)) && matchesProduct(p, trimmed))
+    // запит розбираємо раз (lib/product-search), текст товару — з кешу
+    const match = productMatcher(trimmed)
+    return ids || match ? products.filter((p) => (!ids || ids.has(p.groupId)) && (!match || match(p))) : products
   }, [products, trimmed, groupList, activeGroup])
   // товар з характеристиками (рішення власника 2026-11-22): заголовок товару і під ним кожен варіант своїм рядком (як на
   // «Товарах»); пошук знайшов один варіант (артикул, частина назви) — одразу він, звичайним рядком з повною назвою
@@ -186,6 +192,22 @@ function StoreSale({ networkId, itemId }) {
     () => collapseVariants(filtered, vGroups).map((x) => (x.group && trimmed && x.matches.length === 1 && x.group.variants.length > 1 ? x.matches[0] : x)),
     [filtered, vGroups, trimmed]
   )
+
+  // тексти для пошуку — заздалегідь, у вільний час (перший Enter не будує їх для всіх товарів)
+  useEffect(() => warmProductSearch(products), [products])
+  // товар цієї мережі за id — покажчик знімка (lib/products getProductById), а не новий Map на кожну зміну товарів
+  const productById = {
+    get: (id) => {
+      const p = id ? getProductById(id) : null
+      return p && p.networkId === networkId ? p : undefined
+    },
+  }
+  // стовпці, де в жодного товару немає значення, — не показуємо (лише прочерки)
+  const showSku = useMemo(() => products.length === 0 || products.some((p) => p.sku), [products])
+  const showCode = useMemo(() => products.length === 0 || products.some((p) => p.code), [products])
+  // «+1 у кошик» для рядків і плиток — та сама функція (рядки memo не перемальовуються), всередині — свіжа add
+  const addRef = useRef(null)
+  const onAdd = useCallback((productId, n) => addRef.current?.(productId, n), [])
 
   const cash = useCashStatus(network?.id, store?.id, shifts)
   const serverOnline = useServerOnline(cash)
@@ -208,7 +230,7 @@ function StoreSale({ networkId, itemId }) {
     // зміни ще немає — вона відкриється сама з першим чеком (lib/cash autoOpenRegistrar): кошик працює одразу
     Boolean(autoOpenRegistrar(registrars, shifts, cash, { online: serverOnline, userId: currentUser?.id, deviceId: thisDevice().id, legacyHere: isShiftHere }))
 
-  const currencies = network.currencies ?? []
+  const currencies = network.currencies ?? NO_CURRENCIES
   const rounding = roundingOf(network)
   /** Ціна продажу в гривнях (за курсом, заокруглена за налаштуванням мережі) або null, якщо курсу немає. */
   const priceUah = (product) =>
@@ -231,8 +253,7 @@ function StoreSale({ networkId, itemId }) {
   // знижка покупця (його номер у кошику): сама на всі позиції, понад правила магазину (lib/discounts customerPart)
   const cartBuyer = can(network, store.id, 'customersView') ? findCustomer(customers, network.id, phoneDigits(customerDraft?.phone)) : null
   const buyerPct = customerDiscountOf(cartBuyer)
-  // товар за id і кількість у кошику — один прохід, а не пошук по всьому каталогу на кожну позицію й кожен рядок списку
-  const productById = new Map(products.map((p) => [p.id, p]))
+  // товар за id (productById вище) і кількість у кошику — один прохід, а не пошук по всьому каталогу на кожну позицію й кожен рядок списку
   // скільки товару в кошику (екземпляри одного товару — окремими рядками, тож сумуємо)
   const cartQty = new Map()
   for (const l of cart) cartQty.set(l.productId, (cartQty.get(l.productId) ?? 0) + l.quantity)
@@ -245,10 +266,12 @@ function StoreSale({ networkId, itemId }) {
       if (line.instanceId ? !instance : isSerial(product)) return null
       const price = priceUah(product)
       const limit = lineCap({ network, product, price: price ?? 0, quantity: line.quantity, cost: costUah(product), memberLimit, groups })
-      const buyer = price != null ? customerPart(limit.gross, buyerPct) : 0
-      // знижка касира — лише в межах, що лишились після знижки покупця
+      // автоматична частина: акція чи знижка покупця — більша (lib/discounts autoPart, не сумуються)
+      const part = price != null ? autoPart({ network, product, gross: limit.gross, quantity: line.quantity, storeId: store.id, groups, buyerPct }) : { auto: 0, promo: 0, promoName: null }
+      const buyer = part.auto
+      // знижка касира — лише в межах, що лишились після автоматичної
       const cap = canDiscount && price != null ? Math.max(0, Math.round((limit.cap - buyer) * 100) / 100) : 0
-      return { ...line, key: lineKey(line), instance, product, price, entry: line.discount ?? null, gross: limit.gross, buyer, cap, blocked: limit.blocked }
+      return { ...line, key: lineKey(line), instance, product, price, entry: line.discount ?? null, gross: limit.gross, buyer, promo: part.promo, promoName: part.promoName, cap, blocked: limit.blocked }
     })
     .filter(Boolean)
   const discountItems = rawLines.map((l) => ({ gross: Math.round((l.gross - l.buyer) * 100) / 100, cap: l.cap, discount: l.entry }))
@@ -256,8 +279,10 @@ function StoreSale({ networkId, itemId }) {
   // discount — уся знижка позиції (покупця + своя + її частка знижки на чек), ₴
   const lines = rawLines.map((l, i) => ({ ...l, discount: Math.round((l.buyer + alloc.lines[i].total) * 100) / 100, own: alloc.lines[i].own }))
   const total = Math.round(lines.reduce((acc, l) => acc + (l.price ?? 0) * l.quantity, 0) * 100) / 100
-  const buyerTotal = Math.round(rawLines.reduce((acc, l) => acc + l.buyer, 0) * 100) / 100
-  const discountTotal = Math.round((alloc.manual + buyerTotal) * 100) / 100
+  // знижка покупця й акції — окремо (у кошику — окремими рядками)
+  const promoTotal = Math.round(rawLines.reduce((acc, l) => acc + l.promo, 0) * 100) / 100
+  const buyerTotal = Math.round(rawLines.reduce((acc, l) => acc + l.buyer - l.promo, 0) * 100) / 100
+  const discountTotal = Math.round((alloc.manual + buyerTotal + promoTotal) * 100) / 100
   const count = lines.reduce((acc, l) => acc + l.quantity, 0)
   const setLineDiscount = (key, entry) =>
     setCart((prev) =>
@@ -304,6 +329,7 @@ function StoreSale({ networkId, itemId }) {
         : [...prev, { productId, quantity: n }]
     )
   }
+  addRef.current = add
   // key — рядок кошика (lineKey); екземпляр — завжди 1 (лише прибрати)
   const setQuantity = (key, quantity) =>
     setCart((prev) =>
@@ -365,7 +391,7 @@ function StoreSale({ networkId, itemId }) {
   // Enter у пошуку: точний збіг коду / артикулу — одразу в кошик; схоже на штрихкод (лише цифри, від 6) — як скан
   // (не знайдено — сигнал); інакше — просто пошук за набраним, без сигналу
   const onScan = (text) => {
-    if (products.some((p) => productMatchesCode(p, text)) || /^[0-9]{6,}$/.test(text) || findInstanceByValue(products, text, { locationId: store.id, inStock: true })) addByCode(text)
+    if (hasProductCode(products, text) || /^[0-9]{6,}$/.test(text) || findInstanceByValue(products, text, { locationId: store.id, inStock: true })) addByCode(text)
   }
   // товарів ще немає — кнопка на сторінку «Товари» (там додати вручну чи з Excel)
   const emptyAction = can(network, store.id, 'productsAdd') && (
@@ -409,6 +435,7 @@ function StoreSale({ networkId, itemId }) {
       total={total}
       discount={discountTotal}
       buyerDiscount={buyerTotal}
+      promoDiscount={promoTotal}
       buyerPct={buyerPct}
       receiptDiscount={cartState.discount}
       // знижка на чек: є право і хоч одна позиція, де ще можна (або вже задано — щоб прибрати)
@@ -447,7 +474,7 @@ function StoreSale({ networkId, itemId }) {
             <Button
               type="button"
               size="xl"
-              className="h-12 justify-between text-base"
+              className="justify-between"
               onClick={() => {
                 close()
                 setCartOpen(true)
@@ -482,7 +509,7 @@ function StoreSale({ networkId, itemId }) {
         {trimmed || activeGroup ? `Знайдено: ${filtered.length} з ${products.length}` : ''}
       </p>
       {!wide && (
-        <SaleTiles products={items} total={products.length} stockHere={stockHere} priceUah={priceUah} inCart={inCart} onAdd={add} canAdd={selling} emptyAction={emptyAction} elsewhere={elsewhere} onAsk={setAsking} />
+        <SaleTiles products={items} total={products.length} stockHere={stockHere} priceUah={priceUah} inCart={inCart} onAdd={onAdd} canAdd={selling} emptyAction={emptyAction} elsewhere={elsewhere} onAsk={setAsking} />
       )}
       {wide && (
         <SaleList
@@ -492,15 +519,14 @@ function StoreSale({ networkId, itemId }) {
           currencies={currencies}
           priceUah={priceUah}
           inCart={inCart}
-          onAdd={add}
+          onAdd={onAdd}
           canAdd={selling}
           emptyAction={emptyAction}
           elsewhere={elsewhere}
           onAsk={setAsking}
           showForeign={showForeign}
-          // стовпці, де в жодного товару немає значення, — не показуємо (лише прочерки)
-          showSku={products.length === 0 || products.some((p) => p.sku)}
-          showCode={products.length === 0 || products.some((p) => p.code)}
+          showSku={showSku}
+          showCode={showCode}
         />
       )}
       <RequestStockDialog network={network} store={store} points={asking?.points ?? []} products={asking ? [asking.product] : []} open={Boolean(asking)} onClose={() => setAsking(null)} />
@@ -538,9 +564,8 @@ function StoreSale({ networkId, itemId }) {
                 <Hint label="Очистити кошик">
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="danger"
                   size="icon"
-                  className="text-muted-foreground hover:text-destructive"
                   aria-haspopup="dialog"
                   aria-label="Очистити кошик"
                   onClick={() => setClearing(true)}
@@ -757,81 +782,25 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
                 )
               }
               const product = item.variantRow ?? item
-              const isVariant = Boolean(item.variantRow)
-              const uah = priceUah(product)
-              const foreign = showForeign && product.saleCurrency && product.saleCurrency !== BASE_CURRENCY
-              const here = stockHere.qty(product)
-              const taken = inCart(product.id)
-              // усе, що є тут, уже в кошику (або товару немає), або зміну не відкрито — додати не можна
-              const full = !canAdd || taken >= here
-              // немає тут, а є в іншій точці — натискання просить товар там
-              const other = whereElse(elsewhere, product, here)
-              const ask = taken === 0 && other?.ask.length ? other.ask : null
-              const add = () => (ask ? onAsk({ product, points: ask }) : !full && onAdd(product.id))
               return (
-                <TableRow
+                <SaleRow
                   key={key}
-                  {...measure}
-                  tabIndex={full && !ask ? undefined : 0}
-                  aria-disabled={(full && !ask) || undefined}
-                  aria-label={ask ? `Попросити «${product.name}» в іншій точці` : `Додати «${product.name}» у кошик`}
-                  onClick={add}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault()
-                      add()
-                    }
-                  }}
-                  className={cn(
-                    'group outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
-                    full && !ask ? 'hover:bg-transparent' : 'cursor-pointer',
-                    isVariant && BLOCK
-                  )}
-                >
-                  {/* варіант — лише значення характеристик («1 л», «Синій · M»): назва товару — у заголовку блоку */}
-                  <TableCell className={cn('min-w-48 whitespace-normal', isVariant ? 'text-gs-900' : 'font-medium', here === 0 && 'text-muted-foreground')}>
-                    {isVariant ? optionLabel(product) : product.name}
-                    {/* вузька таблиця (кошик поруч): стовпців «Артикул» / «Штрихкод» немає — вони під назвою */}
-                    {(product.sku || product.code) && (
-                      <span className={cn('mt-0.5 hidden font-mono text-xs font-normal text-muted-foreground', product.code ? '@max-[46rem]:block' : '@max-[40rem]:block')}>
-                        {product.sku && <span className="hidden @max-[40rem]:inline">{product.sku}</span>}
-                        {product.sku && product.code && <span className="hidden @max-[40rem]:inline"> · </span>}
-                        {product.code}
-                      </span>
-                    )}
-                    {other && <span className="mt-0.5 block text-xs font-normal text-emerald-600 dark:text-emerald-400">{other.note}</span>}
-                  </TableCell>
-                  {showSku && <TableCell className="font-mono text-muted-foreground @max-[40rem]:hidden">{product.sku || <span className="font-sans">—</span>}</TableCell>}
-                  {showCode && <TableCell className="font-mono text-muted-foreground @max-[46rem]:hidden">{product.code || <span className="font-sans">—</span>}</TableCell>}
-                  <TableCell className="text-right tabular-nums">
-                    <span className="flex flex-col items-end gap-1">
-                      <span className="font-semibold">{uah == null ? '—' : formatUah(uah)}</span>
-                      {foreign && (
-                        <span className="text-xs text-muted-foreground">
-                          {formatAmount(product.salePrice, product.saleCurrency, kindOf(currencies, product.saleCurrency))}
-                        </span>
-                      )}
-                    </span>
-                  </TableCell>
-                  <TableCell className={cn('text-right tabular-nums', here === 0 && 'text-muted-foreground')}>
-                    {stockHere.text(here, product.unit)}
-                  </TableCell>
-                  {canAdd && (
-                    <TableCell className="w-16">
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          'ml-auto flex h-9 w-fit min-w-9 items-center justify-center rounded-md px-2 text-sm font-medium tabular-nums',
-                          // «+» — з тлом, як усі кнопки (власник 2026-11-26); наведення на рядок — щільніше; у кошику — темна з кількістю
-                          taken > 0 ? 'bg-gs-1000 text-gs-bg' : full ? 'text-gs-900' : 'text-gs-1000 transition-colors group-hover:bg-gs-100 group-focus-visible:bg-gs-100',
-                          full && taken === 0 && !ask && 'opacity-40'
-                        )}
-                      >
-                        {taken > 0 ? amount.format(taken) : ask ? <Inbox className="size-4" /> : <Plus className="size-4" />}
-                      </span>
-                    </TableCell>
-                  )}
-                </TableRow>
+                  rowRef={virtual.virtualizer.measureElement}
+                  index={index}
+                  product={product}
+                  isVariant={Boolean(item.variantRow)}
+                  uah={priceUah(product)}
+                  taken={inCart(product.id)}
+                  canAdd={canAdd}
+                  stockHere={stockHere}
+                  elsewhere={elsewhere}
+                  currencies={currencies}
+                  showForeign={showForeign}
+                  showSku={showSku}
+                  showCode={showCode}
+                  onAdd={onAdd}
+                  onAsk={onAsk}
+                />
               )
               })}
               <VirtualSpacer height={virtual.bottom} colSpan={cols} />
@@ -843,6 +812,86 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
   )
 }
 
+/**
+ * Рядок товару в таблиці каси (окремий компонент, memo): додали в кошик, змінилась ціна одного товару — перемальовується
+ * лише цей рядок, а не всі видимі. uah — ціна в гривнях, taken — скільки вже в кошику; onAdd / onAsk — сталі функції.
+ */
+const SaleRow = memo(function SaleRow({ rowRef, index, product, isVariant, uah, taken, canAdd, stockHere, elsewhere, currencies, showForeign, showSku, showCode, onAdd, onAsk }) {
+  const foreign = showForeign && product.saleCurrency && product.saleCurrency !== BASE_CURRENCY
+  const here = stockHere.qty(product)
+  // усе, що є тут, уже в кошику (або товару немає), або зміну не відкрито — додати не можна
+  const full = !canAdd || taken >= here
+  // немає тут, а є в іншій точці — натискання просить товар там
+  const other = whereElse(elsewhere, product, here)
+  const ask = taken === 0 && other?.ask.length ? other.ask : null
+  const add = () => (ask ? onAsk({ product, points: ask }) : !full && onAdd(product.id))
+  return (
+    <TableRow
+      ref={rowRef}
+      data-index={index}
+      tabIndex={full && !ask ? undefined : 0}
+      aria-disabled={(full && !ask) || undefined}
+      aria-label={ask ? `Попросити «${product.name}» в іншій точці` : `Додати «${product.name}» у кошик`}
+      onClick={add}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          add()
+        }
+      }}
+      className={cn(
+        'group outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
+        full && !ask ? 'hover:bg-transparent' : 'cursor-pointer',
+        isVariant && BLOCK
+      )}
+    >
+      {/* варіант — лише значення характеристик («1 л», «Синій · M»): назва товару — у заголовку блоку */}
+      <TableCell className={cn('min-w-48 whitespace-normal', isVariant ? 'text-gs-900' : 'font-medium', here === 0 && 'text-muted-foreground')}>
+        {isVariant ? optionLabel(product) : product.name}
+        {/* вузька таблиця (кошик поруч): стовпців «Артикул» / «Штрихкод» немає — вони під назвою */}
+        {(product.sku || product.code) && (
+          <span className={cn('mt-0.5 hidden font-mono text-xs font-normal text-muted-foreground', product.code ? '@max-[46rem]:block' : '@max-[40rem]:block')}>
+            {product.sku && <span className="hidden @max-[40rem]:inline">{product.sku}</span>}
+            {product.sku && product.code && <span className="hidden @max-[40rem]:inline"> · </span>}
+            {product.code}
+          </span>
+        )}
+        {other && <span className="mt-0.5 block text-xs font-normal text-gs-green-fg">{other.note}</span>}
+      </TableCell>
+      {showSku && <TableCell className="font-mono text-muted-foreground @max-[40rem]:hidden">{product.sku || <span className="font-sans">—</span>}</TableCell>}
+      {showCode && <TableCell className="font-mono text-muted-foreground @max-[46rem]:hidden">{product.code || <span className="font-sans">—</span>}</TableCell>}
+      <TableCell className="text-right tabular-nums">
+        <span className="flex flex-col items-end gap-1">
+          <span className="font-semibold">{uah == null ? '—' : formatUah(uah)}</span>
+          {foreign && (
+            <span className="text-xs text-muted-foreground">
+              {formatAmount(product.salePrice, product.saleCurrency, kindOf(currencies, product.saleCurrency))}
+            </span>
+          )}
+        </span>
+      </TableCell>
+      <TableCell className={cn('text-right tabular-nums', here === 0 && 'text-muted-foreground')}>
+        {stockHere.text(here, product.unit)}
+      </TableCell>
+      {canAdd && (
+        <TableCell className="w-16">
+          <span
+            aria-hidden="true"
+            className={cn(
+              'ml-auto flex h-9 w-fit min-w-9 items-center justify-center rounded-md px-2 text-sm font-medium tabular-nums',
+              // «+» — з тлом, як усі кнопки (власник 2026-11-26); наведення на рядок — щільніше; у кошику — темна з кількістю
+              taken > 0 ? 'bg-gs-1000 text-gs-bg' : full ? 'text-gs-900' : 'text-gs-1000 transition-colors group-hover:bg-gs-100 group-focus-visible:bg-gs-100',
+              full && taken === 0 && !ask && 'opacity-40'
+            )}
+          >
+            {taken > 0 ? amount.format(taken) : ask ? <Inbox className="size-4" /> : <Plus className="size-4" />}
+          </span>
+        </TableCell>
+      )}
+    </TableRow>
+  )
+})
+
 /** Останній вибір галочки «Фіскалізувати чек» на цьому пристрої. */
 const FISCALIZE_KEY = 'ebox.fiscalize'
 
@@ -850,11 +899,12 @@ const FISCALIZE_KEY = 'ebox.fiscalize'
 const BLOCK = '[&>td]:bg-gs-a100'
 const VARIANT_FORMS = ['варіант', 'варіанти', 'варіантів']
 
-/** Плитка товару (телефон / планшет): назва → артикул і залишок; праворуч ціна і «+» (у кошику — кружок із кількістю). */
-function SaleTile({ product, label = null, stockHere, priceUah, inCart, onAdd, canAdd, elsewhere, onAsk, inBlock = false }) {
-  const uah = priceUah(product)
+/**
+ * Плитка товару (телефон / планшет): назва → артикул і залишок; праворуч ціна і «+» (у кошику — кружок із кількістю).
+ * memo: uah — ціна в гривнях, taken — скільки в кошику (числа), решта — сталі; додали товар — перемальовується лише його плитка.
+ */
+const SaleTile = memo(function SaleTile({ product, label = null, stockHere, uah, taken, onAdd, canAdd, elsewhere, onAsk, inBlock = false }) {
   const here = stockHere.qty(product)
-  const taken = inCart(product.id)
   const full = !canAdd || taken >= here
   const other = whereElse(elsewhere, product, here)
   const ask = taken === 0 && other?.ask.length ? other.ask : null
@@ -874,7 +924,7 @@ function SaleTile({ product, label = null, stockHere, priceUah, inCart, onAdd, c
         <span className="truncate text-xs text-muted-foreground tabular-nums">
           {[product.sku, stockHere.text(here, product.unit)].filter(Boolean).join(' · ')}
         </span>
-        {other && <span className="truncate text-xs text-emerald-600 dark:text-emerald-400">{other.note}</span>}
+        {other && <span className="truncate text-xs text-gs-green-fg">{other.note}</span>}
       </span>
       <span className="shrink-0 text-base font-semibold tabular-nums">{uah == null ? '—' : formatUah(uah)}</span>
       {canAdd && (
@@ -891,7 +941,7 @@ function SaleTile({ product, label = null, stockHere, priceUah, inCart, onAdd, c
       )}
     </button>
   )
-}
+})
 
 /**
  * Товари для продажу на телефоні й планшеті — плитки (телефон — в одну колонку, від 640px — у дві).
@@ -907,7 +957,7 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
       </EmptyState>
     )
   }
-  const tile = { stockHere, priceUah, inCart, onAdd, canAdd, elsewhere, onAsk }
+  const tile = { stockHere, onAdd, canAdd, elsewhere, onAsk }
   return (
     <ul aria-label="Товари" className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
       {products.slice(0, shown.count).map((product) => {
@@ -921,14 +971,14 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
                 <span className="shrink-0 text-xs text-muted-foreground">{plural(group.variants.length, VARIANT_FORMS)}</span>
               </div>
               {matches.map((v) => (
-                <SaleTile key={v.id} product={v} label={optionLabel(v)} inBlock {...tile} />
+                <SaleTile key={v.id} product={v} label={optionLabel(v)} uah={priceUah(v)} taken={inCart(v.id)} inBlock {...tile} />
               ))}
             </li>
           )
         }
         return (
           <li key={product.id}>
-            <SaleTile product={product} {...tile} />
+            <SaleTile product={product} uah={priceUah(product)} taken={inCart(product.id)} {...tile} />
           </li>
         )
       })}
@@ -966,7 +1016,7 @@ function LastSale({ sale, onOpen }) {
   }
   return (
     <section aria-label="Проведений чек" className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-      <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary">
+      <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full bg-gs-green/15 text-gs-green-fg">
         <Check className="size-6" />
       </span>
       <div className="flex flex-col gap-1">
@@ -997,7 +1047,7 @@ function LastSale({ sale, onOpen }) {
         )}
       </div>
       <EReceiptDialog receipt={receipt} place={place} open={sharing} onOpenChange={setSharing} />
-      <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
+      <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
         <Switch checked={printSettings.receiptOnSale} onCheckedChange={(checked) => savePrinterSettings({ receiptOnSale: checked })} />
         Друкувати одразу
       </label>
@@ -1015,7 +1065,7 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
       <EmptyState icon={ShoppingCart} title="Кошик порожній" plain />
     )
   }
-  const lineBody = ({ key, instance, product, quantity, price, gross, discount, cap, blocked, entry }, label) => (
+  const lineBody = ({ key, instance, product, quantity, price, gross, discount, cap, blocked, entry, promo, promoName }, label) => (
     <>
       <div className="flex items-start gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -1042,8 +1092,9 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
           </span>
           {/* знижка позиції (своя й частка знижки на чек) — зеленим, з відсотком від суми */}
           {discount > 0 && (
-            <span className="text-xs font-medium text-emerald-600 tabular-nums dark:text-emerald-400">
+            <span className="text-xs font-medium text-gs-green-fg tabular-nums">
               Знижка −{formatUah(discount)} ({String(Math.round((discount / gross) * 1000) / 10).replace('.', ',')}%)
+              {promoName && promo > 0 ? ` · акція «${promoName}»` : ''}
             </span>
           )}
         </div>
@@ -1055,7 +1106,7 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
                 type="button"
                 variant="secondary"
                 size="icon-sm"
-                className={cn(entry && 'text-emerald-600 hover:text-emerald-600 dark:text-emerald-400 dark:hover:text-emerald-400')}
+                className={cn(entry && 'text-gs-green-fg hover:text-gs-green-fg')}
                 aria-haspopup="dialog"
                 aria-label={`Знижка на «${product.name}»`}
                 disabled={!(cap > 0 || entry)}
@@ -1213,7 +1264,7 @@ const PAY_METHODS = [
  * після схвалення банку, з даними оплати. Термінал схвалив, а чек не провівся — оплата пам’ятається (paidCard):
  * повторне «Провести чек» карткою вдруге не списує; можна й «Повернути гроші на картку».
  */
-function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, costOf: costUah = () => null }) {
+function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, costOf: costUah = () => null }) {
   const cartCustomer = useCartCustomer(network, customerDraft)
   const shifts = useShifts()
   const { currentUser } = useAuth()
@@ -1493,13 +1544,20 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
 
       {/* Знижка: «Знижка на чек» (посилання; право «Давати знижку») → сума всіх знижок кошика праворуч */}
       {/* знижка покупця (його номер у кошику) — сама, окремим рядком */}
+      {/* акції (автоматична знижка на період) — сама, окремим рядком */}
+      {promoDiscount > 0 && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm text-muted-foreground">Акції</span>
+          <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(promoDiscount)}</span>
+        </div>
+      )}
       {buyerDiscount > 0 && (
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm text-muted-foreground">Знижка покупця · {String(buyerPct).replace('.', ',')}%</span>
-          <span className="text-sm font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">−{formatUah(buyerDiscount)}</span>
+          <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(buyerDiscount)}</span>
         </div>
       )}
-      {(discount - buyerDiscount > 0.001 || (onReceiptDiscount && canChoose)) && (
+      {(discount - buyerDiscount - promoDiscount > 0.001 || (onReceiptDiscount && canChoose)) && (
         <div className="flex items-center justify-between gap-2">
           {onReceiptDiscount && canChoose ? (
             <Button variant="link" type="button" aria-haspopup="dialog" onClick={onReceiptDiscount}>
@@ -1510,8 +1568,8 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
           ) : (
             <span className="text-sm text-muted-foreground">Знижка</span>
           )}
-          {discount - buyerDiscount > 0.001 && (
-            <span className="text-sm font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">−{formatUah(Math.round((discount - buyerDiscount) * 100) / 100)}</span>
+          {discount - buyerDiscount - promoDiscount > 0.001 && (
+            <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(Math.round((discount - buyerDiscount - promoDiscount) * 100) / 100)}</span>
           )}
         </div>
       )}
@@ -1565,7 +1623,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       {willGet > 0 && (
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm text-muted-foreground">Бонусів за чек</span>
-          <span className="text-sm font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">+{formatBonus(willGet)}</span>
+          <span className="text-sm font-semibold text-gs-green-fg tabular-nums">+{formatBonus(willGet)}</span>
         </div>
       )}
 

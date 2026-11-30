@@ -1,21 +1,22 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 
 import { NetworkCashTab, StoreCashCard } from '@/components/networks/cash-registers'
-import { NetworkFopsTab } from '@/components/networks/network-fops'
+import { NetworkFopsActions, NetworkFopsTab } from '@/components/networks/network-fops'
 import { TillInfoSection } from '@/components/networks/till-info-section'
 import { LinkedLocationsTab } from '@/components/networks/linked-locations-tab'
 import { DeletePoint, pointEdit } from '@/components/networks/network-actions'
 import { NetworkBonusTab } from '@/components/networks/network-bonus-tab'
 import { NetworkCurrenciesSection } from '@/components/networks/network-currencies-tab'
-import { NetworkDiscountsTab } from '@/components/networks/network-groups-tab'
+import { CustomerDiscountNote, DiscountFlow, NetworkDiscountsTab } from '@/components/networks/seller-discounts'
+import { PromosSection } from '@/components/networks/promos-section'
 import { NetworkPrintTab } from '@/components/networks/network-print-tab'
 import { NetworkRoundingTab } from '@/components/networks/network-rounding-tab'
 import { MoveToNewNetwork } from '@/components/networks/network-select'
 import { PlacePeopleTab } from '@/components/networks/place-people-tab'
 import { PointComputers, PointWorkers } from '@/components/networks/point-work'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
-import { SettingsHeader } from '@/components/networks/settings-header'
+import { HeaderSlotProvider, SettingsHeader } from '@/components/networks/settings-header'
 import { StaffHoursSection } from '@/components/networks/work-hours-section'
 import { NotFound } from '@/components/not-found'
 import { Button } from '@/components/ui/button'
@@ -29,7 +30,7 @@ import { workplaceOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
 
 /**
- * Розділи керування: key → { text — для чого сторінка, blocks: [{ title, text, content }] }. Люди, точки, журнал і архів — свої сторінки.
+ * Розділи керування: key → { text — для чого сторінка, blocks: [{ title, text, content }], actions? — кнопки вгорі праворуч }. Люди, точки, журнал і архів — свої сторінки.
  * Назву мережі змінюють і мережу видаляють на її сторінці (pages/points-page): «✎» у заголовку й червоний блок «Видалення».
  */
 const SECTIONS = {
@@ -37,6 +38,7 @@ const SECTIONS = {
   fops: (network) => ({
     text: 'Хто продає в магазинах мережі. У кожного ФОП свій ключ КЕП, свої каси з податкової, свої чеки й свій ліміт доходу. Товари, залишки й покупці спільні.',
     blocks: [{ title: 'ФОП', content: <NetworkFopsTab network={network} /> }],
+    actions: <NetworkFopsActions network={network} />,
   }),
   cash: (network) => ({
     text: 'Каси беремо з кабінету податкової за вашим ключем КЕП. У кожного магазину має бути хоча б одна.',
@@ -46,9 +48,12 @@ const SECTIONS = {
     ],
   }),
   discounts: (network) => ({
-    text: 'Скільки може знизити продавець і що отримує покупець.',
+    text: 'Що покупець отримує сам і скільки може знизити продавець.',
     blocks: [
-      canNetwork(network, 'productGroups') && { title: 'Знижки', text: 'Для окремої групи товарів — «Товари», кнопка «Групи».', content: <NetworkDiscountsTab network={network} /> },
+      { title: 'Як рахується на касі', content: <DiscountFlow network={network} /> },
+      canNetwork(network, 'productGroups') && { title: 'Акції', text: 'Знижка на період: на касі ставиться сама, без продавця.', content: <PromosSection network={network} /> },
+      { title: 'Знижка покупця', content: <CustomerDiscountNote network={network} /> },
+      canNetwork(network, 'productGroups') && { title: 'Знижка від продавця', content: <NetworkDiscountsTab network={network} /> },
       canNetwork(network, 'bonuses') && { title: 'Бонуси', text: 'Покупець збирає бонуси за чеки й платить ними: 1 бонус = 1 ₴.', content: <NetworkBonusTab network={network} /> },
     ],
   }),
@@ -79,6 +84,7 @@ export function SettingsPage() {
   const title = current ? (point ? point.name : current.label) : ''
   const key = point ? `${kind}:${itemId}` : section
   useSavedNotice(network)
+  const [slot, setSlot] = useState(null)
 
   useEffect(() => {
     if (network) document.title = `${title} · ${network.name} — EBox`
@@ -92,7 +98,7 @@ export function SettingsPage() {
   if (!items.length) return <Navigate to={networkPath(network.id)} replace />
   // немає такого пункту (чи сторінки «Усі налаштування», якої більше немає) — перший розділ бізнесу
   if (!current) return <Navigate to={homeOf(network, workplaceOf(network).storeId) ?? networkPath(network.id)} replace />
-  const { text, blocks: all } = point ? pointSections(network, kind, point) : SECTIONS[section](network)
+  const { text, blocks: all, actions = null } = point ? pointSections(network, kind, point) : SECTIONS[section](network)
   const blocks = all.filter(Boolean)
   return (
     <div className={cn(PAGE, blocks.length === 1 && 'gap-4')}>
@@ -103,8 +109,13 @@ export function SettingsPage() {
         text={text}
         parent={point ? { to: pointsPath(network.id), label: current.label } : null}
         edit={point ? pointEdit(network, kind, point) : null}
+        actions={actions}
+        slotRef={setSlot}
       />
-      <Blocks key={`${network.id}:${key}`} blocks={blocks} />
+      {/* кнопки блоків (HeaderAction) — у шапці праворуч */}
+      <HeaderSlotProvider value={slot}>
+        <Blocks key={`${network.id}:${key}`} blocks={blocks} />
+      </HeaderSlotProvider>
     </div>
   )
 }

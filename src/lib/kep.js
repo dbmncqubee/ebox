@@ -19,12 +19,10 @@ import { apiFetch } from '@/lib/api'
 import { getAccountToken, getCurrentUser, subscribe as subscribeAuth } from '@/lib/auth'
 import { inspectKeyWithPassword, SignError } from '@/lib/eusign'
 import { describeCertificate, findCertificates, ownerCertificate } from '@/lib/x509'
-import { delay } from '@/lib/utils'
 
 // { [userId]: { fileName, size, uploadedAt, data, password, certFileName?, owner, organization,
 //               taxId, issuer, validFrom, validTo } }
 const KEP_KEY = 'ebox.mock.kep'
-const DELAY_MS = 500
 
 /** Формати файлів ключа, які видають АЦСК (Key-6.dat, PFX/P12, JKS, ZS2, PK8). */
 export const KEP_EXTENSIONS = ['.dat', '.pfx', '.p12', '.jks', '.zs2', '.pk8', '.key']
@@ -390,7 +388,6 @@ const materialOf = (saved) => ({
 
 /** Видалити ключ акаунта. */
 export async function deleteKepKey() {
-  await delay(DELAY_MS)
   const user = requireUser()
   if (readAll()[user.id]?.onServer) {
     try {

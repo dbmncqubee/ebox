@@ -13,7 +13,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { Hint, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Button } from '@/components/ui/button'
+import { Button, DANGER } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
@@ -45,16 +45,10 @@ export function ConfirmDeleteButton({
   icon: Icon = Trash2,
   confirmLabel = 'Видалити',
   busyLabel = 'Видаляємо…',
-  // Керування ззовні: вікно підтвердження можна відкрити не лише кнопкою
-  // (наприклад, пунктом «Видалити…» у списку вкладок на телефоні — див. SettingsLayout)
-  open: openProp,
-  onOpenChange: onOpenChangeProp,
   onArchive,
   archiveHint,
 }) {
-  const [innerOpen, setInnerOpen] = useState(false)
-  const controlled = openProp !== undefined
-  const open = controlled ? openProp : innerOpen
+  const [open, setOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
   const [typed, setTyped] = useState('')
@@ -77,7 +71,6 @@ export function ConfirmDeleteButton({
   const needsTyping = Boolean(confirmText) && !archiving
   const confirmed = !needsTyping || typed.trim() === confirmText.trim()
 
-  const setOpen = (value) => (controlled ? onOpenChangeProp?.(value) : setInnerOpen(value))
   const onOpenChange = (value) => {
     if (deleting) return
     setOpen(value)
@@ -111,10 +104,10 @@ export function ConfirmDeleteButton({
             <AlertDialogTrigger asChild>
               <Button
                 type="button"
-                variant="secondary"
+                variant="danger"
                 size="icon"
                 aria-label={label}
-                className={cn('text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20', className)}
+                className={className}
               >
                 <Icon aria-hidden="true" />
               </Button>
@@ -128,10 +121,10 @@ export function ConfirmDeleteButton({
           <Hint label={label}>
           <Button
             type="button"
-            variant="secondary"
+            variant="danger"
             size="icon"
             aria-label={label}
-            className={cn('text-muted-foreground hover:text-destructive', className)}
+            className={className}
           >
             <Icon aria-hidden="true" />
           </Button>
@@ -141,7 +134,8 @@ export function ConfirmDeleteButton({
             type="button"
             variant="bare"
             className={cn(
-              'h-9 w-full justify-start gap-2 rounded-md px-2 text-sm font-normal text-destructive hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 has-[>svg]:px-2.5 dark:hover:bg-destructive/20 [&_svg]:size-4',
+              DANGER,
+              'h-9 w-full justify-start gap-2 rounded-md px-2 text-sm font-normal has-[>svg]:px-2.5 [&_svg]:size-4',
               className
             )}
           >

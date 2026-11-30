@@ -90,6 +90,7 @@ export function ToggleStrip({ label, items, stretch = true }) {
       <div
         role="toolbar"
         aria-label={label}
+        data-slot="segmented"
         className={cn(SEGMENT_BAR, stretch ? 'grid w-full' : 'inline-flex w-fit')}
         style={stretch ? { gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` } : undefined}
       >

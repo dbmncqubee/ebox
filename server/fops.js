@@ -14,20 +14,21 @@
  *   remove { fopId, password? } — керує ФОП чи сама людина (паролем): відключити; її магазини → «Каса без ПРРО»;
  *   tax { fopId, year, refresh } — керує ФОП: дохід з 1 січня за Z-звітами ДПС (усі ПРРО цього РНОКПП) і група з кабінету
  *                               ДПС — ключем самого ФОП; поки ДПС читається частинами — done: false, питати ще; підсумок —
- *                               network.fopTax[fopId] (лише сервер; бачать ті, хто керує ФОП);
- *   group { fopId, group }    — керує ФОП: група вручну ('1' | '2' | '3' | 'general'; null — як у кабінеті ДПС).
+ *                               network.fopTax[fopId] (лише сервер; бачать ті, хто керує ФОП). Група — лише з кабінету ДПС
+ *                               (вибір вручну прибрано, рішення власника 2026-11-29).
  * «Керує ФОП» — власник або правило мережі «ФОП мережі» (fops). fopId 'owner' (OWNER_FOP) — ФОП власника, його ключем.
  */
 import { randomUUID } from 'node:crypto'
 
 import { mapOperators, mapTaxObjects } from '../src/lib/dps-core.js'
-import { fopIdOf, mergeFopSync, OWNER_FOP, stripFop } from '../src/lib/fop-core.js'
+import { fopIdOf, fopSignerId, mergeFopSync, OWNER_FOP, stripFop } from '../src/lib/fop-core.js'
 import { normalizeRules } from '../src/lib/rules.js'
 import { ApiError, confirmPassword } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { materialFromStored } from './fiscal/signer.js'
 import { loadKepForSigning } from './kep.js'
 import { command, incomeOfKey } from './prro-income.js'
+import { incomeOf as bankIncomeOf } from './bank.js'
 import { payerCardOfKey } from './payer-card.js'
 import { writeServerRecords } from './sync.js'
 
@@ -184,7 +185,6 @@ async function remove(user, network, body) {
 }
 
 const DAY = 86400000
-const GROUPS = ['1', '2', '3', 'general']
 
 /** Ключ, яким читати дані ФОП у ДПС: власника — його, підключеного — лише після згоди. */
 async function kepOfFop(network, fopId) {
@@ -228,21 +228,27 @@ async function tax(user, network, body) {
   }
   const income = await incomeOfKey(kep, year)
   const sum = (list) => list.reduce((a, z) => a + (Number(z.realiz) || 0) - (Number(z.ret) || 0), 0)
-  const total = Math.round((sum(income.zreps) + (year === new Date().getFullYear() ? sum(income.open) : 0)) * 100) / 100
+  const round2 = (v) => Math.round(v * 100) / 100
+  // чеки — Z-звіти ДПС (готівка й картка); + надходження на рахунок без чека з виписки самого ФОП (server/bank.js) —
+  // повний дохід, як у декларації (рішення власника 2026-11-30); мережі — лише суми, виписку бачить сам ФОП
+  const checks = round2(sum(income.zreps) + (year === new Date().getFullYear() ? sum(income.open) : 0))
+  const holder = fopSignerId(network, fopId)
+  let bank = null
+  if (holder) {
+    try {
+      const b = await bankIncomeOf(holder, { from: `${year}-01-01`, to: `${year + 1}-01-01`, tin })
+      bank = { connected: b.connected, income: b.connected ? b.income : 0, gaps: b.gaps.map((g) => ({ bank: g.bank, from: g.from, to: g.to, error: g.error })) }
+    } catch (error) {
+      console.warn('[fops] виписка банку', error?.message)
+    }
+  }
+  const total = round2(checks + (bank?.income ?? 0))
   let entry = { ...saved, ...(card ?? {}) }
   if (income.done || card) {
-    entry = await saveTax(network.id, fopId, { ...(card ?? {}), ...(income.done ? { year, income: total, at: new Date().toISOString(), tin } : {}) }, user.id)
+    const sums = income.done ? { year, income: total, checks, bank: bank?.connected ? bank.income : null, bankGaps: bank?.gaps.length ?? 0, at: new Date().toISOString(), tin } : {}
+    entry = await saveTax(network.id, fopId, { ...(card ?? {}), ...sums }, user.id)
   }
-  return { ...income, total, tax: entry, cardError }
-}
-
-async function setGroup(user, network, body) {
-  ownerOnly(network, user)
-  const fopId = String(body?.fopId || OWNER_FOP)
-  if (fopId !== OWNER_FOP) findFop(network, fopId)
-  const group = body?.group == null ? null : String(body.group)
-  if (group != null && !GROUPS.includes(group)) throw new ApiError(400, 'Невідома група', { code: 'BAD_GROUP' })
-  return { tax: await saveTax(network.id, fopId, { manualGroup: group }, user.id) }
+  return { ...income, total, checks, bank, tax: entry, cardError }
 }
 
 /**
@@ -301,8 +307,6 @@ export async function fops({ user }, body) {
       return remove(user, network, body)
     case 'tax':
       return tax(user, network, body)
-    case 'group':
-      return setGroup(user, network, body)
     default:
       throw new ApiError(400, 'Невідома дія', { code: 'BAD_ACTION' })
   }

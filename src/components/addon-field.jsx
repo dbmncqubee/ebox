@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { FIELD_BUTTON } from '@/components/field-button'
 import {
   Select,
   SelectContent,
@@ -98,7 +99,6 @@ export function AddonSelect({ ref, value, onValueChange, onBlur, label, options,
       <SelectContent
         position="popper"
         align="end"
-        sideOffset={6}
         className="w-auto min-w-(--radix-select-trigger-width)"
         style={width ? { width } : undefined}
       >
@@ -119,8 +119,8 @@ export function AddonSelect({ ref, value, onValueChange, onBlur, label, options,
 }
 
 /**
- * Дія всередині поля праворуч («Скопіювати») — як вибір валюти: БЕЗ своєї рамки й фону
- * (поле одне ціле), сірий текст → при наведенні темніший. На телефоні — лише іконка.
+ * Дія всередині поля праворуч («Копіювати», камера, ×) — кнопка в полі (components/field-button): 28px заввишки, від країв поля
+ * 4px згори, знизу й справа; без рамки, тло лише при наведенні. Лише значок — квадрат 28×28; зі словом — поле 6px з боків.
  */
 export function AddonButton({ className, ...props }) {
   return (
@@ -128,8 +128,8 @@ export function AddonButton({ className, ...props }) {
       type="button"
       variant="bare"
       className={cn(
-        ADDON,
-        'h-full gap-1.5 rounded-none border-0 bg-transparent pr-3 pl-2 text-muted-foreground shadow-none hover:shadow-none focus-visible:shadow-none hover:bg-gs-a200 hover:text-foreground focus-visible:ring-0 focus-visible:text-foreground',
+        FIELD_BUTTON,
+        'mr-1 w-auto min-w-7 gap-1.5 self-center border-0 bg-transparent shadow-none has-[>span]:px-1.5 hover:shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:text-foreground',
         className
       )}
       {...props}

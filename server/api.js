@@ -13,6 +13,7 @@ import * as sync from './sync.js'
 import { proxyTsp } from './tsp.js'
 import { fopKeyChanged, fops, forgetFopsOf } from './fops.js'
 import { kepDelete, kepGet, kepInfo, kepSave } from './kep.js'
+import { bankConnect, bankDelete, bankImport, bankIncome, bankLinks, bankRule, bankSync, startBankSync } from './bank.js'
 import * as cash from './cash.js'
 import { listJournal, unreadJournal } from './journal.js'
 import { publicReceiptById } from './ereceipt.js'
@@ -45,6 +46,7 @@ export function startApi() {
     .then(() => {
       console.log('API: база готова')
       startPhotoSweep()
+      startBankSync()
     })
     .catch((err) => {
       console.error('API: не вдалося підготувати базу', err)
@@ -147,6 +149,11 @@ export async function handleApi(req, res, url) {
     if (route === 'GET /api/members/invites') return send(res, 200, await members.listInvites(who, url)), true
     if (route === 'POST /api/members/invite/cancel') return send(res, 200, await members.cancelInvite(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/members/join') return send(res, 200, await members.acceptInvite(who, await readBody(req, SMALL_BODY))), true
+    // «Код для роботи»: людина бере код у профілі → той, хто керує людьми, вписує його в «Запросити» (server/members.js)
+    if (route === 'POST /api/members/code') return send(res, 200, await members.createJoinCode(who)), true
+    if (route === 'GET /api/members/code') return send(res, 200, await members.myJoinCode(who, url)), true
+    if (route === 'POST /api/members/code/check') return send(res, 200, await members.checkJoinCode(who, await body(SMALL_BODY))), true
+    if (route === 'POST /api/members/add') return send(res, 200, await members.addByCode(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/members/status') return send(res, 200, await members.setMemberStatus(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/members/leave') return send(res, 200, await members.leaveNetwork(who, await readBody(req, SMALL_BODY))), true
     // «лише перегляд», але попросити дозволу можна
@@ -214,6 +221,14 @@ export async function handleApi(req, res, url) {
     }
     // ФОП мережі (server/fops.js): підключити, згода, оновити з ДПС, відключити
     if (route === 'POST /api/fops') return send(res, 200, await fops(who, await body(SMALL_BODY))), true
+    // виписки банків (server/bank.js): підключення API, файл, дохід за період — лише свої, своїм входом
+    if (route === 'GET /api/bank') return send(res, 200, await bankLinks(who)), true
+    if (route === 'POST /api/bank/connect') return send(res, 200, await bankConnect(who, await body(SMALL_BODY))), true
+    if (route === 'POST /api/bank/delete') return send(res, 200, await bankDelete(who, await body(SMALL_BODY))), true
+    if (route === 'POST /api/bank/sync') return send(res, 200, await bankSync(who, await body(SMALL_BODY))), true
+    if (route === 'POST /api/bank/import') return send(res, 200, await bankImport(who, await body())), true
+    if (route === 'POST /api/bank/income') return send(res, 200, await bankIncome(who, await body(SMALL_BODY))), true
+    if (route === 'POST /api/bank/rule') return send(res, 200, await bankRule(who, await body(SMALL_BODY))), true
     throw new ApiError(404, 'Немає такої дії')
   } catch (err) {
     if (err instanceof ApiError) {

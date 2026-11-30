@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { buttonVariants } from '@/components/ui/button'
-import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -481,4 +481,180 @@ function Calendar({ month, today, selected, onHover, onPick }) {
       ))}
     </div>
   )
+}
+
+/**
+ * ОДИН вибір періоду (рішення власника 2026-11-30: «один вибір періоду замість двох рядків»): «‹ [Листопад 2026 ⌄] ›».
+ * Стрілки — попередній / наступний період того ж виду (майбутнє недоступне). Назва — спливне вікно: вид періоду «пігулками»
+ * (kinds — які дозволені; один — пігулок немає) → місяці / квартали / роки сіткою, день і тиждень — календарем, свій період —
+ * календарем у два натискання (початок → кінець). Вибрали — вікно закривається.
+ * value — { kind, anchor, custom: { from, to } } (дати 'YYYY-MM-DD'); onChange(next).
+ */
+export function PeriodPicker({ value, onChange, kinds = KINDS.map((k) => k.value), className }) {
+  const { kind, anchor, custom } = value
+  const today = day0(new Date())
+  const customRange = { from: fromInputDate(custom.from), to: fromInputDate(custom.to) }
+  const range = periodRange(kind, anchor, kind === 'custom' ? customRange : null)
+  const lastDay = addDays(range.to, -1)
+  const [open, setOpen] = useState(false)
+  const [draftKind, setDraftKind] = useState(kind)
+  const [view, setView] = useState(() => viewOf(kind, range.from))
+  const [pending, setPending] = useState(null) // свій період: вибрано початок, чекаємо кінець
+  const [hover, setHover] = useState(null)
+
+  const openWith = (next) => {
+    setOpen(next)
+    if (next) {
+      setDraftKind(kind)
+      setView(kind === 'custom' ? new Date(range.from.getFullYear(), range.from.getMonth(), 1) : viewOf(kind, range.from))
+      setPending(null)
+    }
+  }
+  // ‹ › — сусідній період того ж виду
+  const shift = (dir) => {
+    if (kind === 'custom') {
+      const len = Math.round((range.to - range.from) / 86400000)
+      const from = addDays(range.from, dir * len)
+      const to = addDays(from, len - 1)
+      return onChange({ kind, anchor, custom: { from: toInputDate(from), to: toInputDate(to > today ? today : to) } })
+    }
+    const a = range.from
+    const next =
+      kind === 'day' ? addDays(a, dir)
+        : kind === 'week' ? addDays(a, dir * 7)
+          : kind === 'month' ? new Date(a.getFullYear(), a.getMonth() + dir, 1)
+            : kind === 'quarter' ? new Date(a.getFullYear(), a.getMonth() + dir * 3, 1)
+              : new Date(a.getFullYear() + dir, 0, 1)
+    onChange({ kind, anchor: next, custom })
+  }
+  const nextDisabled = range.to > today
+  const pick = (k, a) => {
+    onChange({ kind: k, anchor: a, custom })
+    setOpen(false)
+  }
+  const chooseKind = (k) => {
+    setDraftKind(k)
+    setPending(null)
+    setView(k === 'custom' || k === 'day' || k === 'week' ? new Date(range.from.getFullYear(), range.from.getMonth(), 1) : viewOf(k, range.from))
+  }
+
+  const byMonth = draftKind === 'day' || draftKind === 'week' || draftKind === 'custom'
+  const flip = (dir) => setView((v) => (byMonth ? new Date(v.getFullYear(), v.getMonth() + dir, 1) : new Date(v.getFullYear() + dir, 0, 1)))
+  const viewNextDisabled = byMonth ? new Date(view.getFullYear(), view.getMonth() + 1, 1) > today : view.getFullYear() >= today.getFullYear()
+  // що підсвічено в календарі: вибраний період (якщо той самий вид), поки вибирають — попередній вигляд
+  const calSelected = (() => {
+    if (draftKind === 'custom') {
+      if (pending) {
+        const end = hover ?? pending
+        return end < pending ? { from: end, last: pending } : { from: pending, last: end }
+      }
+      return kind === 'custom' ? { from: range.from, last: lastDay } : { from: null, last: null }
+    }
+    if (draftKind === 'week' && hover) {
+      const r = periodRange('week', hover)
+      return { from: r.from, last: addDays(r.to, -1) }
+    }
+    if (hover && draftKind === 'day') return { from: hover, last: hover }
+    return kind === draftKind ? { from: range.from, last: lastDay } : { from: null, last: null }
+  })()
+  const pickDay = (d) => {
+    if (draftKind === 'day' || draftKind === 'week') return pick(draftKind, d)
+    if (!pending) return setPending(d)
+    const [from, to] = d < pending ? [d, pending] : [pending, d]
+    onChange({ kind: 'custom', anchor, custom: { from: toInputDate(from), to: toInputDate(to) } })
+    setPending(null)
+    setOpen(false)
+  }
+  const label = kind === 'custom' ? (sameDay(range.from, lastDay) ? fieldText(range.from) : `${fieldText(range.from)} — ${fieldText(lastDay)}`) : capital(range.label)
+  const shownKinds = KINDS.filter((k) => kinds.includes(k.value))
+
+  return (
+    <div className={cn('flex shrink-0 items-center gap-1', className)}>
+      <button type="button" aria-label="Попередній період" onClick={() => shift(-1)} className={ROUND}>
+        <ChevronLeft aria-hidden="true" />
+      </button>
+      <Popover open={open} onOpenChange={openWith}>
+        <PopoverAnchor asChild>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            onClick={() => openWith(!open)}
+            className="flex h-9 min-w-0 items-center gap-2 rounded-md px-3 text-sm font-semibold tabular-nums outline-none transition-colors hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-100"
+          >
+            <span className="truncate">{label}</span>
+            <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
+          </button>
+        </PopoverAnchor>
+        <PopoverContent align="start" className="flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-3 p-3" aria-label="Вибір періоду">
+          {shownKinds.length > 1 && (
+            <div role="radiogroup" aria-label="Вид періоду" className="flex flex-wrap gap-2">
+              {shownKinds.map((k) => (
+                <button key={k.value} type="button" role="radio" aria-checked={k.value === draftKind} onClick={() => chooseKind(k.value)} className={k.value === draftKind ? cn(PILL, KIND_ON) : KIND}>
+                  {k.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {draftKind !== 'year' && (
+            <PeriodStepper
+              className="justify-between"
+              label={byMonth ? `${MONTHS[view.getMonth()]} ${view.getFullYear()}` : String(view.getFullYear())}
+              what={byMonth ? 'місяць' : 'рік'}
+              onPrev={() => flip(-1)}
+              onNext={() => flip(1)}
+              nextDisabled={viewNextDisabled}
+            />
+          )}
+          {byMonth ? (
+            <>
+              {draftKind === 'custom' && <p className="text-xs text-muted-foreground">{pending ? 'Тепер — останній день' : 'Натисніть перший день періоду'}</p>}
+              <Calendar month={view} today={today} selected={calSelected} onHover={setHover} onPick={pickDay} />
+            </>
+          ) : (
+            <div role="radiogroup" aria-label="Період" className={cn('grid gap-2', draftKind === 'month' ? 'grid-cols-4' : draftKind === 'quarter' ? 'grid-cols-2' : 'grid-cols-3')}>
+              {stripItems(draftKind, view, today).map((item) => {
+                const on = kind === draftKind && sameDay(periodRange(draftKind, item.anchor).from, range.from)
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    aria-label={item.aria}
+                    disabled={item.disabled}
+                    onClick={() => pick(draftKind, item.anchor)}
+                    className={cn(CHIP, 'px-2', sameDay(periodRange(draftKind, today).from, item.anchor) && !on && 'font-semibold underline decoration-2 underline-offset-4', on && CHIP_ON)}
+                  >
+                    {item.label}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </PopoverContent>
+      </Popover>
+      <button type="button" aria-label="Наступний період" disabled={nextDisabled} onClick={() => shift(1)} className={ROUND}>
+        <ChevronRight aria-hidden="true" />
+      </button>
+    </div>
+  )
+}
+
+/**
+ * Період, спільний для вкладок «Фінансів» (Огляд, Продажі, Для податкової) і «Зарплати»: перейшли на іншу вкладку — той самий
+ * період (рішення власника 2026-11-30, «Фінанси» й «Звіти» — в одному місці). Живе до перезавантаження сторінки.
+ */
+let sharedPeriod = null
+const defaultPeriod = () => {
+  const today = new Date()
+  return { kind: 'month', anchor: today, custom: { from: toInputDate(new Date(today.getFullYear(), today.getMonth(), 1)), to: toInputDate(today) } }
+}
+export function useSharedPeriod() {
+  const [period, setPeriod] = useState(() => sharedPeriod ?? defaultPeriod())
+  const set = (next) => {
+    sharedPeriod = next
+    setPeriod(next)
+  }
+  return [period, set]
 }

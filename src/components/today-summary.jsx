@@ -3,19 +3,18 @@ import { TriangleAlert } from 'lucide-react'
 
 import { FolderSection, FolderTile } from '@/components/folder-tile'
 import { can, ownStockSight } from '@/lib/networks'
-import { plural } from '@/lib/plural'
+import { plural, PRODUCT_FORMS } from '@/lib/plural'
 import { getProductsSnapshot, minStockAt, stockAt, subscribe as subscribeProducts } from '@/lib/products'
 import { locationStockPath } from '@/lib/routes'
 
-const PRODUCT_FORMS = ['товар', 'товари', 'товарів']
 
 /**
  * «Сьогодні» — лише те, що потребує дії: плитка тривоги (жовтий знак) → «Закінчуються N товарів» і магазин;
  * веде в «Облік» (там «Створити прихід»). Плиток виручки НЕМАЄ (рішення власника 2026-11-18: «бесполезно» —
  * виручка в «Чеках» і «Звітах»). Нічого показати — розділу немає.
- * places: [{ network, store }]; showName — назва магазину в плитці (на сторінці магазину — ні).
+ * places: [{ network, store }]; у плитці — назва магазину.
  */
-export function TodaySummary({ places, showName = true }) {
+export function TodaySummary({ places }) {
   const products = useSyncExternalStore(subscribeProducts, getProductsSnapshot)
 
   const alerts = useMemo(
@@ -43,7 +42,7 @@ export function TodaySummary({ places, showName = true }) {
           icon={TriangleAlert}
           tone="warning"
           title={`${low === 1 ? 'Закінчується' : 'Закінчуються'} ${plural(low, PRODUCT_FORMS)}`}
-          description={showName ? store.name : 'Нижче мінімального залишку'}
+          description={store.name}
           showDescription
         />
       ))}

@@ -33,12 +33,11 @@ import { BASE_CURRENCY, catalogCurrency, CUSTOM_CODE } from '@/lib/currencies'
 import { PRODUCTS_KEY, SHIFTS_KEY } from '@/lib/mock-keys'
 import { grantedRules, allRulesFor, normalizeRules, onlyHaveHere, viewOnlyRules } from '@/lib/rules'
 import { moveStock } from '@/lib/stock-move'
-import { plural } from '@/lib/plural'
+import { plural, PRODUCT_FORMS } from '@/lib/plural'
 import { daysOf } from '@/lib/work-hours'
-import { delay, newId } from '@/lib/utils'
+import { newId } from '@/lib/utils'
 
 const NETWORKS_KEY = 'ebox.mock.networks'
-const NETWORK_DELAY_MS = 500
 
 export class NetworkError extends Error {
   /**
@@ -382,7 +381,6 @@ export function linkedLocations(network, kind, locationId) {
  * цієї точки. Зв’язки з точками, яких користувач не бачить, не змінюються.
  */
 export async function setLinkedLocations(networkId, kind, locationId, linkedIds) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const network = findAccessibleNetwork(all, user.id, networkId)
@@ -410,7 +408,6 @@ export async function setLinkedLocations(networkId, kind, locationId, linkedIds)
  * каси ДПС ('cash'), бонуси ('bonuses'), шаблони друку ('print')…
  */
 export async function updateNetworkWithRule(networkId, rule, updater) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const network = findNetworkWithRule(all, user.id, networkId, rule)
@@ -419,12 +416,30 @@ export async function updateNetworkWithRule(networkId, rule, updater) {
   return updated
 }
 
+/** Схема зарплати людини (сторінка «Зарплата»; власник і правило «Фінанси»): scheme — lib/payroll cleanScheme; null — прибрати. */
+/** Премії й утримання людини за місяць (сторінка «Зарплата»; правило «Фінанси»): list — lib/payroll cleanExtra. */
+export const savePayrollExtras = (networkId, userId, month, list) =>
+  updateNetworkWithRule(networkId, 'finance', (network) => {
+    const mine = { ...(network.payrollExtras?.[userId] ?? {}) }
+    if (list.length) mine[month] = list
+    else delete mine[month]
+    return { ...network, payrollExtras: { ...(network.payrollExtras ?? {}), [userId]: mine } }
+  })
+
+export const savePayrollScheme = (networkId, userId, scheme) =>
+  updateNetworkWithRule(networkId, 'finance', (network) => {
+    const { [userId]: _old, ...rest } = network.payroll ?? {}
+    return { ...network, payroll: scheme ? { ...rest, [userId]: scheme } : rest }
+  })
+
+/** Ролі мережі («Працівники» → «Керувати ролями»; власник і правило «Працівники»): roles — network.roles повністю (lib/rules rolesOf). */
+export const saveNetworkRoles = (networkId, roles) => updateNetworkWithRule(networkId, 'members', (network) => ({ ...network, roles }))
+
 /**
  * Змінити мережу від імені власника (для сусідніх сервісів, напр. каси ПРРО).
  * updater(network) → оновлена мережа. Повертає оновлену мережу.
  */
 export async function updateOwnNetwork(networkId, updater) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const network = findOwnNetwork(all, user.id, networkId)
@@ -545,7 +560,6 @@ function assertUniqueName(all, ownerId, name, exceptId, field = 'name') {
  * @returns {Promise<object>} мережа
  */
 export async function createNetwork(name, { type = 'many', point = {} } = {}) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const trimmed = (name ?? '').trim().slice(0, 100)
@@ -570,7 +584,6 @@ export async function createNetwork(name, { type = 'many', point = {} } = {}) {
 
 /** Переименовать сеть (только владелец). Магазины и склады не меняются. */
 export async function renameNetwork(id, name) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const current = findOwnNetwork(all, user.id, id)
@@ -591,7 +604,6 @@ export async function renameNetwork(id, name) {
  * @returns {Promise<{ network, moved: boolean }>} мережа, де тепер точка
  */
 export async function createNetworkFor(networkId, kind, locationId, name) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const current = findOwnNetwork(all, user.id, networkId)
@@ -705,7 +717,6 @@ export function allowStaffNow(networkId, userId, until) {
 
 /** Удалить сеть вместе с магазинами, складами и запрошениями (только владелец). */
 export async function deleteNetwork(id) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const network = findOwnNetwork(all, user.id, id)
@@ -732,7 +743,6 @@ const LOCATION_TAKEN = {
  * @returns {Promise<{ id: string, name: string, address: string }>} созданный магазин/склад
  */
 export async function addLocation(networkId, kind, data, options = {}) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const current = findAccessibleNetwork(all, user.id, networkId)
@@ -777,7 +787,6 @@ export async function addLocation(networkId, kind, data, options = {}) {
 
 /** Изменить магазин или склад: название и адрес (владелец или участник с доступом edit). */
 export async function updateLocation(networkId, kind, locationId, data) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const network = findAccessibleNetwork(all, user.id, networkId)
@@ -854,7 +863,6 @@ export function getArchiveSnapshot() {
  * зміною — не можна (спершу закрити зміну). Правила учасників у точці зникають (як при видаленні).
  */
 export async function archiveLocation(networkId, kind, locationId) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const network = findAccessibleNetwork(all, user.id, networkId)
@@ -903,7 +911,6 @@ export async function archiveLocation(networkId, kind, locationId) {
 
 /** «Відновити» з архіву (власник): точка повертається з зв’язками (до точок, що ще є) і своїми касами ДПС. */
 export async function restoreLocation(networkId, locationId) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const network = findOwnNetwork(all, user.id, networkId)
@@ -932,7 +939,6 @@ export async function restoreLocation(networkId, locationId) {
 
 /** «Видалити назавжди» з архіву (власник): залишки точки зникають; магазин без мережі — разом із мережею. */
 export async function deleteArchivedLocation(networkId, locationId) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const network = findOwnNetwork(all, user.id, networkId)
@@ -952,7 +958,6 @@ export async function deleteArchivedLocation(networkId, locationId) {
 
 /** Удалить магазин или склад из сети (владелец или участник с доступом edit). Чистит права. */
 export async function deleteLocation(networkId, kind, locationId) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const network = findAccessibleNetwork(all, user.id, networkId)
@@ -993,7 +998,6 @@ export async function deleteLocation(networkId, kind, locationId) {
  * крім власника). Лишаються тільки існуючі точки й відомі правила.
  */
 export async function updateMemberPermissions(networkId, userId, permissions) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const network = findNetworkWithRule(all, user.id, networkId, 'members')
@@ -1060,7 +1064,6 @@ function cleanCurrency(data, existing) {
 
 /** Додати валюту в мережу. */
 export async function addCurrency(networkId, data) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const network = findNetworkWithRule(all, user.id, networkId, 'currencies')
@@ -1087,7 +1090,6 @@ export async function addCurrency(networkId, data) {
 
 /** Змінити курс (і назву власної валюти). Код і вид валюти не змінюються. */
 export async function updateCurrency(networkId, code, data) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const network = findNetworkWithRule(all, user.id, networkId, 'currencies')
@@ -1104,11 +1106,9 @@ export async function updateCurrency(networkId, code, data) {
   return currency
 }
 
-const PRODUCT_FORMS = ['товар', 'товари', 'товарів']
 
 /** Видалити валюту. Не можна, поки в ній вказано ціни товарів. */
 export async function deleteCurrency(networkId, code) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const network = findNetworkWithRule(all, user.id, networkId, 'currencies')
@@ -1134,7 +1134,6 @@ export async function deleteCurrency(networkId, code) {
 
 /** Убрать участника из сети (только владелец). */
 export async function removeMember(networkId, userId) {
-  await delay(NETWORK_DELAY_MS)
   const user = requireUser()
   const all = readAll()
   const network = findNetworkWithRule(all, user.id, networkId, 'members')

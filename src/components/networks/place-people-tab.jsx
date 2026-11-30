@@ -14,7 +14,7 @@ import { formatShortName } from '@/lib/user-name'
  * точці (хто він — сірим праворуч). Лише перегляд: права змінюються на сторінці «Працівники» — кнопка
  * відкриває її (з правилом «Працівники»).
  */
-export function PlacePeopleTab({ network, item, onClose }) {
+export function PlacePeopleTab({ network, item }) {
   const navigate = useNavigate()
   const people = useMemo(() => {
     const { owner, members } = getNetworkPeople(network)
@@ -44,7 +44,7 @@ export function PlacePeopleTab({ network, item, onClose }) {
       </ListBox>
       {people.length <= 1 && <p className="text-sm text-muted-foreground">Крім власника, тут ще ніхто не працює</p>}
       {canChange && (
-        <Button type="button" variant="secondary" className="self-start max-sm:w-full" onClick={() => (onClose?.(), navigate(peoplePath(network.id)))}>
+        <Button type="button" variant="secondary" className="self-start max-sm:w-full" onClick={() => navigate(peoplePath(network.id))}>
           <Contact aria-hidden="true" />
           Змінити в «Працівниках»
         </Button>

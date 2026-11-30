@@ -16,7 +16,7 @@ export function Pill({ selected = false, tone, className, children, ...props }) 
     <button
       type="button"
       aria-pressed={props.role ? undefined : selected}
-      className={cn(PILL, selected ? PILL_ON : PILL_OFF, !selected && tone === 'warning' && 'text-amber-600 dark:text-amber-400', className)}
+      className={cn(PILL, selected ? PILL_ON : PILL_OFF, !selected && tone === 'warning' && 'text-gs-amber-fg', className)}
       {...props}
     >
       {children}

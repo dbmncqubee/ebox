@@ -3,23 +3,23 @@ import { Link } from 'react-router-dom'
 import { AlertCircle, BadgeCheck, Clock, KeyRound, Loader2, Plus, RefreshCw, Store, Unplug, UserRound } from 'lucide-react'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { ListBox, ListRow } from '@/components/list-box'
+import { IconBox } from '@/components/list-box'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { fopIdOf, fopLabel, fopsOf } from '@/lib/fop-core'
 import { formatUah } from '@/lib/currencies'
-import { addFop, fopCandidates, fopLimit, GROUP_LABELS, LIMIT_WARN, loadFopTax, removeFop, setFopGroup, storesOfFop, syncFop } from '@/lib/fops'
+import { addFop, fopCandidates, fopLimit, GROUP_LABELS, LIMIT_WARN, loadFopTax, removeFop, storesOfFop, syncFop } from '@/lib/fops'
 import { getNetworkPeople } from '@/lib/networks'
-import { plural } from '@/lib/plural'
+import { plural, CASH_FORMS } from '@/lib/plural'
 import { prroOf } from '@/lib/prro'
 import { peoplePath, settingsPath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
 import { cn } from '@/lib/utils'
+import { useAccountSettings } from '@/hooks/use-account-settings'
+import { getAuthSnapshot } from '@/lib/auth'
+import { dateTimeShort as dateFormat } from '@/lib/format'
 
-const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'short', timeStyle: 'short' })
-const CASH_FORMS = ['каса', 'каси', 'кас']
 
 function registersOfFop(network, fopId) {
   return (prroOf(network)?.units ?? []).filter((u) => fopIdOf(u) === fopId).flatMap((u) => u.registrars.filter((r) => !r.closed)).length
@@ -36,7 +36,7 @@ function fopState(network, fop) {
   return { text: `Каси з ДПС · оновлено ${dateFormat.format(new Date(fop.syncedAt))}`, tone: 'ok' }
 }
 
-const TONE = { ok: 'text-emerald-600 dark:text-emerald-400', wait: 'text-muted-foreground', warn: 'text-amber-600 dark:text-amber-400', muted: 'text-muted-foreground' }
+const TONE = { ok: 'text-gs-green-fg', wait: 'text-muted-foreground', warn: 'text-gs-amber-fg', muted: 'text-muted-foreground' }
 
 /**
  * «ФОП мережі» (власник і правило «ФОП мережі»; рішення власника 2026-11-29): хто продає в магазинах мережі. Власник — головний:
@@ -45,34 +45,46 @@ const TONE = { ok: 'text-emerald-600 dark:text-emerald-400', wait: 'text-muted-f
  * паролем. Звільнили чи вийшла — ФОП відключається. Товари, залишки й покупці — спільні.
  */
 export function NetworkFopsTab({ network }) {
-  const [adding, setAdding] = useState(false)
   const fops = fopsOf(network)
   const noFop = network.stores.filter((s) => !(prroOf(network)?.units ?? []).some((u) => u.storeId === s.id))
 
   return (
     <div className="flex flex-col gap-3">
-      <ListBox aria-label="ФОП мережі">
+      <ul aria-label="ФОП мережі" className="flex flex-col gap-3">
         {fops.map((fop) => (
           <FopRow key={fop.id} network={network} fop={fop} />
         ))}
-      </ListBox>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" onClick={() => setAdding(true)} aria-haspopup="dialog">
-          <Plus aria-hidden="true" />
-          Додати ФОП
-        </Button>
-        <Button asChild variant="ghost">
-          <Link to={settingsPath(network.id, 'cash')}>Магазини й каси</Link>
-        </Button>
-      </div>
+      </ul>
       {noFop.length > 0 && (
         <p className="text-sm text-muted-foreground">
           Без ФОП: {noFop.map((s) => `«${s.name}»`).join(', ')} — продають на «Касі без ПРРО» (чеки нефіскальні). ФОП магазину вибирають у «Касах і терміналах»: це
           господарська одиниця потрібного ФОП.
         </p>
       )}
-      <AddFopDialog network={network} open={adding} onOpenChange={setAdding} />
     </div>
+  )
+}
+
+/**
+ * Кнопки сторінки «ФОП мережі» — у самому верху праворуч від назви (рішення власника 2026-11-29, як «Додати товар»):
+ * «Магазини й каси» (інша дія) → «Додати ФОП» (головна, помаранчева), між ними 12px.
+ */
+export function NetworkFopsActions({ network }) {
+  const [adding, setAdding] = useState(false)
+  return (
+    <>
+      <Button asChild variant="secondary">
+        <Link to={settingsPath(network.id, 'cash')}>
+          <Store aria-hidden="true" />
+          Магазини й каси
+        </Link>
+      </Button>
+      <Button type="button" onClick={() => setAdding(true)} aria-haspopup="dialog">
+        <Plus aria-hidden="true" />
+        Додати ФОП
+      </Button>
+      <AddFopDialog network={network} open={adding} onOpenChange={setAdding} />
+    </>
   )
 }
 
@@ -97,33 +109,32 @@ function FopRow({ network, fop }) {
     }
   }
 
+  // ФОП — один блок (рішення власника 2026-11-30): тло й поле 12px з усіх боків, усе всередині — урівень по лівому краю
   return (
-    <ListRow
-      icon={fop.own ? BadgeCheck : fop.consentAt ? UserRound : Clock}
-      iconTone={fop.own ? 'primary' : 'default'}
-      title={`${fopLabel(fop)}${fop.own ? (network.access?.isOwner ? ' · ваш' : ' · власника') : ''}`}
-      description={
-        <span className="flex flex-col gap-1">
-          {fop.taxId && <span>РНОКПП {fop.taxId}</span>}
-          <span className={TONE[state.tone]}>{state.text}</span>
-        </span>
-      }
-    >
+    <li className="flex flex-col gap-3 rounded-md bg-gs-a100 p-3">
+      <div className="flex items-start gap-3">
+        <IconBox icon={fop.own ? BadgeCheck : fop.consentAt ? UserRound : Clock} tone={fop.own ? 'primary' : 'default'} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-sm font-medium break-words">{`${fopLabel(fop)}${fop.own ? (network.access?.isOwner ? ' · ваш' : ' · власника') : ''}`}</span>
+          {fop.taxId && <span className="text-xs text-muted-foreground">РНОКПП {fop.taxId}</span>}
+          <span className={cn('text-xs', TONE[state.tone] ?? 'text-muted-foreground')}>{state.text}</span>
+        </div>
+      </div>
       {(fop.own || fop.consentAt) && <FopIncome network={network} fop={fop} />}
-      <div className="flex flex-wrap items-center gap-2 pl-8 text-xs text-muted-foreground max-sm:pl-0">
+      <div className="flex flex-wrap items-center gap-2 border-t border-gs-a400 pt-3 text-xs text-muted-foreground">
         <Store className="size-3.5" aria-hidden="true" />
-        {stores.length ? stores.map((s) => <span key={s.id} className="rounded-full bg-gs-a100 px-2 py-0.5 text-foreground">{s.name}</span>) : <span>Магазинів ще немає</span>}
+        {stores.length ? stores.map((s) => <span key={s.id} className="rounded-sm bg-gs-a200 px-2 py-0.5 text-foreground">{s.name}</span>) : <span>Магазинів ще немає</span>}
         {registers > 0 && <span>· {plural(registers, CASH_FORMS)} з ДПС</span>}
       </div>
       {!fop.own && (
-        <div className="flex flex-wrap gap-2 pl-8 max-sm:pl-0">
+        <div className="flex flex-wrap gap-3">
           {fop.consentAt && (
             <Button type="button" variant="secondary" size="sm" disabled={Boolean(busy)} onClick={() => run('sync', () => syncFop(network.id, fop.id))}>
               {busy === 'sync' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
               {busy === 'sync' ? 'Отримуємо…' : 'Оновити з ДПС'}
             </Button>
           )}
-          <Button type="button" variant="ghost" size="sm" disabled={Boolean(busy)} onClick={() => setConfirm(true)}>
+          <Button type="button" variant="danger" size="sm" disabled={Boolean(busy)} onClick={() => setConfirm(true)}>
             <Unplug aria-hidden="true" />
             {fop.consentAt ? 'Відключити' : 'Скасувати запит'}
           </Button>
@@ -147,12 +158,45 @@ function FopRow({ network, fop }) {
         confirmLabel="Відключити"
         onConfirm={() => removeFop(network.id, fop.id)}
       />
-    </ListRow>
+    </li>
   )
 }
 
 const HOUR = 3600000
-const AUTO = 'auto'
+
+/**
+ * З чого дохід (рішення власника 2026-11-30: показувати повну суму, як бачить ДПС): чеки (Z-звіти) + надходження на рахунок без чека
+ * з виписки банку самого ФОП. Банк не підключено — кажемо, що переказів тут немає, і де підключити (свій — кнопкою, інший ФОП — сам у своєму акаунті).
+ */
+function IncomeParts({ network, fop, info, reply }) {
+  const openSettings = useAccountSettings()
+  const mine = (fop.own ? network.ownerId : fop.userId) === getAuthSnapshot()?.currentUser?.id
+  const checks = reply?.checks ?? info?.checks ?? null
+  const bank = reply?.bank ? (reply.bank.connected ? reply.bank.income : null) : (info?.bank ?? null)
+  const gaps = reply?.bank?.gaps?.length ?? info?.bankGaps ?? 0
+  if (checks == null && bank == null) return null
+  return (
+    <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+      <span className="tabular-nums">
+        Чеки (Z-звіти ДПС) {checks != null ? formatUah(checks) : '—'} · на рахунок {bank != null ? formatUah(bank) : '—'}
+      </span>
+      {bank == null ? (
+        <span className="flex flex-wrap items-center gap-x-2 text-gs-amber-fg">
+          Рахунок у банку не підключено — переказів на рахунок без чека тут немає, дохід може бути більшим.
+          {mine ? (
+            <button type="button" className="font-medium text-foreground underline underline-offset-2" onClick={() => openSettings?.('bank')}>
+              Підключити банк
+            </button>
+          ) : (
+            <span>Людина підключає свій банк у «Налаштування акаунта → Банк».</span>
+          )}
+        </span>
+      ) : (
+        gaps > 0 && <span className="text-gs-amber-fg">Виписка не за весь рік — {mine ? 'додайте виписку в «Налаштування акаунта → Банк»' : 'людина має додати виписку у своєму акаунті'}.</span>
+      )}
+    </div>
+  )
+}
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 /** Днів до ліміту за середнім доходом останніх 30 днів (Z-звіти ДПС); null — продажів не було чи ліміт уже позаду. */
@@ -165,8 +209,8 @@ function daysToLimit(reply, left) {
 }
 
 /**
- * Дохід ФОП з 1 січня (Z-звіти УСІХ його ПРРО з ДПС — ключем самого ФОП) проти ліміту групи (група — з кабінету ДПС,
- * власник може вибрати вручну). З 80 % — помаранчевим із прогнозом днів; понад ліміт — червоним. Підсумок зберігає сервер
+ * Дохід ФОП з 1 січня (Z-звіти УСІХ його ПРРО з ДПС — ключем самого ФОП) проти ліміту групи (група — завжди з кабінету ДПС;
+ * вибір вручну прибрано, рішення власника 2026-11-29). З 80 % — помаранчевим із прогнозом днів; понад ліміт — червоним. Підсумок зберігає сервер
  * (network.fopTax), тож на «Головній» видно попередження без запиту до ДПС; тут — оновлюємо, якщо старше години.
  */
 function FopIncome({ network, fop }) {
@@ -201,23 +245,14 @@ function FopIncome({ network, fop }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const pickGroup = async (value) => {
-    setError('')
-    try {
-      await setFopGroup(network.id, fop.id, value === AUTO ? null : value)
-    } catch (err) {
-      setError(err?.message || 'Не вдалося змінити групу')
-    }
-  }
-
   const income = info?.income ?? reply?.total ?? null
   const share = info?.share
   const tone = share == null ? 'normal' : share >= 1 ? 'over' : share >= LIMIT_WARN ? 'warn' : 'normal'
   const days = tone === 'warn' ? daysToLimit(reply, info.left) : null
-  const groupText = info?.group ? `${GROUP_LABELS[info.group]} · ${info.manual ? 'вибрано вручну' : 'з кабінету ДПС'}` : 'Групу не знайдено в кабінеті ДПС'
+  const groupText = info?.group ? `${GROUP_LABELS[info.group]} · з кабінету ДПС` : 'Групу не знайдено в кабінеті ДПС'
 
   return (
-    <div className="ml-8 flex flex-col gap-2 rounded-md bg-gs-a100 p-3 max-sm:ml-0">
+    <div className="flex flex-col gap-2 border-t border-gs-a400 pt-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <span className="text-sm">
           Дохід з 1 січня <span className="font-semibold tabular-nums">{income != null ? formatUah(income) : loading ? '…' : '—'}</span>
@@ -258,21 +293,9 @@ function FopIncome({ network, fop }) {
         </p>
       )}
       {info?.group === 'general' && <p className="text-xs text-muted-foreground">На загальній системі ліміту доходу немає.</p>}
+      <IncomeParts network={network} fop={fop} info={info} reply={reply} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
         <span>{groupText}</span>
-        <Select value={info?.manual ? info.group : AUTO} onValueChange={pickGroup}>
-          <SelectTrigger aria-label={`Група: ${fopLabel(fop)}`} className="h-7 w-auto gap-1 px-2 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={AUTO}>Як у кабінеті ДПС</SelectItem>
-            {Object.entries(GROUP_LABELS).map(([value, label]) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
         <span className="flex-1" />
         {loading ? (
           <span className="inline-flex items-center gap-1.5">
@@ -282,7 +305,7 @@ function FopIncome({ network, fop }) {
         ) : (
           <>
             {info?.at && <span>За Z-звітами ДПС · {dateFormat.format(new Date(info.at))}</span>}
-            <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => load(true)}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => load(true)}>
               <RefreshCw aria-hidden="true" />
               Оновити
             </Button>
@@ -408,9 +431,6 @@ function AddFopDialog({ network, open, onOpenChange }) {
           </p>
         )}
         <DialogFooter>
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
-            Скасувати
-          </Button>
           <Button type="button" disabled={!picked || busy} onClick={submit}>
             {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
             Підключити

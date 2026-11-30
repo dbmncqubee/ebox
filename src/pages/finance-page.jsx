@@ -11,8 +11,9 @@ import { SwitchRow } from '@/components/list-box'
 import { PageHeader } from '@/components/page'
 import { PANEL_DL, PANEL_HEADING } from '@/components/panel-styles'
 import { Pill, PillRow } from '@/components/pill'
-import { PeriodKinds, PeriodStrip } from '@/components/reports/period-picker'
+import { PeriodPicker, useSharedPeriod } from '@/components/reports/period-picker'
 import { dateFormat } from '@/components/store/receipt-details'
+import { StatCard, StatCards, trendOf } from '@/components/stat-card'
 import { StoreLayout } from '@/components/store/side-panel'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { Button } from '@/components/ui/button'
@@ -23,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Hint } from '@/components/ui/tooltip'
 import { useExpenses } from '@/hooks/use-expenses'
+import { useUrlAction } from '@/hooks/use-url-action'
 import { useNetwork } from '@/hooks/use-networks'
 import { useRates } from '@/hooks/use-rates'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
@@ -33,7 +35,7 @@ import { addExpense, canFinance, deleteExpense, EXPENSE_CATEGORIES, expensesIn, 
 import { placeName, soloOf } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
-import { fromInputDate, periodRange, toInputDate } from '@/lib/reports'
+import { fromInputDate, periodRange, previousRange, toInputDate } from '@/lib/reports'
 import { suppliersPath } from '@/lib/routes'
 import { networkEvents, storeEvents } from '@/lib/shifts'
 import { sumByCurrency } from '@/lib/stock-doc-print'
@@ -67,15 +69,14 @@ export function FinancePage() {
   const docs = useStockDocs()
   const rates = useRates()
   const products = useSyncExternalStore(subscribeProducts, getProductsSnapshot)
-  const [period, setPeriod] = useState(() => {
-    const today = new Date()
-    return { kind: 'month', anchor: today, custom: { from: toInputDate(new Date(today.getFullYear(), today.getMonth(), 1)), to: toInputDate(today) } }
-  })
+  const [period, setPeriod] = useSharedPeriod()
   const suppliers = useSuppliers()
   const supplierMoney = useSupplierMoney()
   const [place, setPlace] = useState(ALL_PLACES)
   const [category, setCategory] = useState('')
   const [dialog, setDialog] = useState(null) // {} — нова; { expense } — змінити
+  // «Нова витрата» з пошуку Ctrl+K (?new=expense)
+  useUrlAction('expense', () => setDialog({}))
 
   useEffect(() => {
     document.title = network ? `Фінанси · ${placeName(network)} — EBox` : 'Фінанси — EBox'
@@ -109,6 +110,9 @@ export function FinancePage() {
     return (r) => financeReport({ ...common, range: r })
   }, [network, networkId, storeId, events, docs, expenses, products, rates])
   const report = useMemo(() => calc?.(range), [calc, range])
+  // з чим порівнюємо (той самий відрізок попереднього періоду)
+  const prevRange = useMemo(() => previousRange(kind, range), [kind, range])
+  const prev = useMemo(() => (prevRange ? calc?.(prevRange) : null), [calc, prevRange])
   // квартал, рік, довгий свій період — по місяцях
   const months = useMemo(() => {
     if (!calc || range.bucket !== 'month') return []
@@ -145,29 +149,29 @@ export function FinancePage() {
     <StoreLayout>
       <PageHeader title="Фінанси" description={placeName(network)} />
       <div className="flex flex-wrap items-center gap-3">
-        <PeriodKinds value={period} onChange={setPeriod} className="flex-1" />
+        <PeriodPicker value={period} onChange={setPeriod} className="mr-auto" />
         {!solo && points.length > 1 && <PlaceSelect places={points} value={storeId ?? ALL_PLACES} onChange={setPlace} />}
         <Button type="button" aria-haspopup="dialog" className="max-sm:w-full" onClick={() => setDialog({})}>
           <Plus aria-hidden="true" />
           Додати витрату
         </Button>
       </div>
-      <PeriodStrip value={period} onChange={setPeriod} />
 
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-b border-gs-a400 py-5 lg:grid-cols-4">
-        <Stat label="Виручка" value={money(report.revenue)} />
-        <Stat label="Прибуток з продажів" value={money(report.gross)} />
-        <Stat label="Витрати" value={money(report.expenses)} />
-        <Stat
+      <StatCards>
+        <StatCard accent label="Виручка" value={money(report.revenue)} trend={prev && trendOf(report.revenue, prev.revenue, true, `до ${prevRange.label}`)} />
+        <StatCard label="Прибуток з продажів" value={money(report.gross)} trend={prev && trendOf(report.gross, prev.gross, true, `до ${prevRange.label}`)} />
+        <StatCard label="Витрати" value={money(report.expenses)} trend={prev && trendOf(report.expenses, prev.expenses, false, `до ${prevRange.label}`)} />
+        <StatCard
           label="Чистий прибуток"
           value={money(report.net)}
-          tone={report.net < 0 ? 'text-destructive' : report.net > 0 ? 'text-emerald-600 dark:text-emerald-400' : ''}
+          tone={report.net < 0 ? 'text-destructive' : report.net > 0 ? 'text-gs-green-fg' : ''}
+          trend={prev && trendOf(report.net, prev.net, true, `до ${prevRange.label}`)}
           note={report.margin != null ? `${percent.format(report.margin).replace('-', '−')} виручки` : ''}
         />
-      </dl>
+      </StatCards>
 
       {report.unknown !== 0 && (
-        <p className="flex items-start gap-2 text-sm text-amber-600 dark:text-amber-400">
+        <p className="flex items-start gap-2 text-sm text-gs-amber-fg">
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <span>
             У товарах на {money(report.unknown)} немає ціни закупівлі — їхній прибуток не враховано. Вкажіть ціну закупівлі в картці товару.
@@ -356,17 +360,6 @@ export function FinancePage() {
         onOpenChange={(open) => !open && setDialog(null)}
       />
     </StoreLayout>
-  )
-}
-
-/** Головне число: назва сірим → значення → примітка. */
-function Stat({ label, value, note, tone }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <dt className="text-[13px] text-muted-foreground">{label}</dt>
-      <dd className={cn('text-2xl leading-none font-semibold tracking-tight break-words tabular-nums', tone)}>{value}</dd>
-      {note && <dd className="text-xs text-muted-foreground tabular-nums">{note}</dd>}
-    </div>
   )
 }
 

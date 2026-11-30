@@ -3,6 +3,7 @@ import { ScanBarcode, Search, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { FIELD_BUTTON, FIELD_BUTTON_END } from '@/components/field-button'
 import { BarcodeScannerDialog } from '@/components/store/barcode-scanner-dialog'
 import { useBarcodeScanner } from '@/hooks/use-barcode-scanner'
 import { useTypeToFocus } from '@/hooks/use-type-to-focus'
@@ -81,7 +82,7 @@ export function SearchField({
           onChange(text)
           onEnter?.(text)
         }}
-        className={cn('pl-9 [&::-webkit-search-cancel-button]:hidden', draft && 'pr-9', onScan && (draft ? 'pointer-coarse:pr-18' : 'pointer-coarse:pr-10'))}
+        className={cn('pl-9 [&::-webkit-search-cancel-button]:hidden', draft && 'pr-9', onScan && (draft ? 'pointer-coarse:pr-17' : 'pointer-coarse:pr-9'))}
         autoComplete="off"
         spellCheck={false}
       />
@@ -97,18 +98,18 @@ export function SearchField({
             inputRef.current?.focus()
           }}
           aria-label="Очистити пошук"
-          className={cn('absolute top-1/2 right-0 size-8 -translate-y-1/2 rounded-md text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent', onScan && 'pointer-coarse:right-9')}
+          className={cn(FIELD_BUTTON, FIELD_BUTTON_END, onScan && 'pointer-coarse:right-9')}
         >
           <X aria-hidden="true" />
         </Button>
       )}
       {onScan && (
-        // камера — у полі праворуч, на всю його висоту; тло лише при наведенні (як кнопки в полях)
+        // камера — кнопка в полі праворуч (28×28, 4px від країв); тло лише при наведенні
         <Button
           type="button"
           variant="bare"
           size="icon"
-          className="absolute inset-y-0 right-0 h-full rounded-l-none rounded-r-md text-muted-foreground hover:bg-gs-a200 hover:text-foreground pointer-fine:hidden"
+          className={cn(FIELD_BUTTON, FIELD_BUTTON_END, 'pointer-fine:hidden')}
           aria-label="Сканувати штрихкод камерою"
           aria-haspopup="dialog"
           onClick={() => setScanning(true)}

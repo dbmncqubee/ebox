@@ -255,7 +255,7 @@ export function TerminalDialog({ network, registrar, open, onOpenChange }) {
             {check && (
               <span
                 role="status"
-                className={cn('flex min-w-0 items-start gap-2 text-sm font-medium', check.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive')}
+                className={cn('flex min-w-0 items-start gap-2 text-sm font-medium', check.ok ? 'text-gs-green-fg' : 'text-destructive')}
               >
                 {check.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> : <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
                 {check.text}
@@ -347,7 +347,7 @@ function FoundTerminals({ search, isPicked, onPick }) {
                   {takenBy ? ` · уже під’єднано до «${takenBy}»` : ''}
                 </span>
               </span>
-              {picked && <CircleCheck className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />}
+              {picked && <CircleCheck className="size-4 shrink-0 text-gs-green-fg" aria-hidden="true" />}
             </button>
           )
         })}

@@ -65,7 +65,7 @@ function FullReceipt({ doc, place }) {
   const tape = tapeWidth(place) * PX_PER_MM
   const zoom = width > 0 ? Math.max(1, Math.min(MAX_ZOOM, (width - 32) / tape)) : 1
   return (
-    <div ref={ref} className="min-h-0 flex-1 overflow-y-auto bg-muted p-2">
+    <div ref={ref} className="min-h-0 flex-1 overflow-y-auto bg-gs-100 p-2">
       {width > 0 && (
         <div className="flex justify-center" style={{ zoom }}>
           <ReceiptPaper doc={doc} place={place} plain />
@@ -178,7 +178,7 @@ export function ReceiptPaper({ doc, place, selected, onPick, plain = false }) {
   }
   return (
     // plain — без сірої підкладки (конструктор чека: своє тло з крапок)
-    <div className={plain ? 'flex shrink-0 justify-center' : 'flex shrink-0 justify-center rounded-md bg-muted px-3 py-3'}>
+    <div className={plain ? 'flex shrink-0 justify-center' : 'flex shrink-0 justify-center rounded-md bg-gs-100 px-3 py-3'}>
       {/* Чек — прямокутний аркуш з усіх боків (рішення власника: без «відірваного» краю — і чеки, і звіти зміни).
           Чек (iframe) не кладемо під filter / mask: у програмі на Windows з масштабом 125–150% Chromium
           тоді малює смужку чека за межею прокрутки. Тому тінь — окремий шар позаду, а чек лише обрізається. */}

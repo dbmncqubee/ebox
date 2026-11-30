@@ -3,8 +3,8 @@ import { useMemo, useSyncExternalStore } from 'react'
 import { ownStockSight } from '@/lib/networks'
 import { stockAt, UNITS } from '@/lib/products'
 import { getHaveSnapshot, haveAt, subscribeHave } from '@/lib/stock-have'
+import { qtyFormat as amount } from '@/lib/format'
 
-const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
 /**
  * Залишки очима людини (рішення власника 2026-11-26, lib/rules stockMode): власник і більшість працівників бачать кількість;

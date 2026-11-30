@@ -17,8 +17,8 @@ import {
   subscribeWeb,
 } from '@/lib/desktop-update'
 import { Block, IconBox } from '@/components/list-box'
+import { dateTimeShort as dateFormat } from '@/lib/format'
 
-const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'short', timeStyle: 'short' })
 
 /**
  * Вкладка «Про програму» (лише програма для Windows):
@@ -113,7 +113,7 @@ function UpdateStatus({ update }) {
   switch (update.status) {
     case 'none':
       return row(
-        <CircleCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />,
+        <CircleCheck className="size-4 shrink-0 text-gs-green-fg" aria-hidden="true" />,
         `У вас остання версія${update.checkedAt ? ` · перевірено ${dateFormat.format(new Date(update.checkedAt))}` : ''}`
       )
     case 'available':
@@ -144,7 +144,7 @@ function UpdateStatus({ update }) {
       )
     case 'ready':
       return row(
-        <CircleCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />,
+        <CircleCheck className="size-4 shrink-0 text-gs-green-fg" aria-hidden="true" />,
         `Оновлення ${update.version} готове — або встановиться, коли закриєте програму`,
         '',
         <Button type="button" className="max-sm:w-full" onClick={installUpdate}>

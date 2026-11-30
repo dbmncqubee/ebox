@@ -41,7 +41,9 @@ function cleanExpense(fields) {
   const monthly = Boolean(fields.monthly)
   const until = monthly && DATE.test(fields.until ?? '') ? fields.until : ''
   if (until && until < fields.date) throw new DataError('Останній день — не раніше за дату', { code: 'BAD_UNTIL', field: 'until' })
-  return { category, amount, date: fields.date, monthly, until, storeId: String(fields.storeId ?? ''), note: String(fields.note ?? '').trim().slice(0, 200) }
+  // виплата зарплати (сторінка «Зарплата»): кому й за який місяць — щоб «Виплачено» рахувалось саме цій людині
+  const payroll = fields.payroll && typeof fields.payroll.userId === 'string' && /^\d{4}-\d{2}$/.test(fields.payroll.month ?? '') ? { userId: fields.payroll.userId, month: fields.payroll.month, ...(['tax', 'esv'].includes(fields.payroll.kind) ? { kind: fields.payroll.kind } : {}) } : undefined
+  return { category, amount, date: fields.date, monthly, until, storeId: String(fields.storeId ?? ''), note: String(fields.note ?? '').trim().slice(0, 200), ...(payroll ? { payroll } : {}) }
 }
 
 export function addExpense(networkId, fields) {

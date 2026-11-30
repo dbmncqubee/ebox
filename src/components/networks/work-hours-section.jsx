@@ -90,7 +90,7 @@ export function ScheduleEditor({ id, label, days, onChange }) {
       {mode === 'custom' ? (
         <ul className="flex flex-col gap-3">
           {DAY_FULL.map((name, i) => (
-            <li key={name} className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-3">
+            <li key={name} className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-3">
               <label className="flex w-36 items-center gap-2">
                 <Switch
                   checked={Boolean(days[i])}

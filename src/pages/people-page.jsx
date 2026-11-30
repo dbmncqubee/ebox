@@ -6,6 +6,7 @@ import { EmptyTableRow } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
 import { MemberPermissionsDialog } from '@/components/networks/member-permissions-dialog'
 import { menuLabels, MenuPreview } from '@/components/networks/menu-preview'
+import { RolesButton } from '@/components/networks/roles-dialog'
 import { InviteButton, StaffActions } from '@/components/networks/staff-controls'
 import { SettingsHeader } from '@/components/networks/settings-header'
 import { NotFound } from '@/components/not-found'
@@ -21,7 +22,7 @@ import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { useAuth } from '@/hooks/use-auth'
 import { useNetwork } from '@/hooks/use-networks'
 import { canSeePeople } from '@/lib/menu'
-import { getNetworkPeople, isTrusted, memberHoursOf, normalizePermissions, placeName, soloOf } from '@/lib/networks'
+import { canNetwork, getNetworkPeople, isTrusted, memberHoursOf, normalizePermissions, placeName, soloOf } from '@/lib/networks'
 import { networkPath } from '@/lib/routes'
 import { smartMatch } from '@/lib/smart-search'
 import { useAccessRequests } from '@/lib/members'
@@ -150,11 +151,15 @@ export function PeoplePage() {
         </SidePanel>
       }
     >
-      <SettingsHeader network={network} title="Працівники" text="Натисніть людину, щоб побачити її меню й змінити, що їй можна." />
-      <div className="flex flex-wrap items-center gap-3">
-        <SearchField value={query} onChange={setQuery} placeholder="Ім’я, пошта, магазин або розділ" label="Пошук працівників" className="flex min-w-64 flex-1 items-center gap-2" />
-        <InviteButton network={network} />
-      </div>
+      {/* у самому верху праворуч від назви (рішення власника 2026-11-29, як «Додати товар»): «Керувати ролями» → «Запросити»; пошук — серед уже доданих */}
+      <SettingsHeader network={network} title="Працівники" text="Натисніть людину, щоб побачити її меню й змінити, що їй можна." actions={
+          <>
+            {canNetwork(network, 'members') && <RolesButton network={network} />}
+            <InviteButton network={network} />
+          </>
+        }
+      />
+      <SearchField value={query} onChange={setQuery} placeholder="Ім’я, пошта, магазин або розділ" label="Пошук працівників" className="flex items-center gap-2" />
 
       <div ref={frameRef} className={TABLE_FRAME}>
         <Table>

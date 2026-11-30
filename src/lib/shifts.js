@@ -21,12 +21,12 @@
 import { getCurrentUser, thisDevice, subscribe as subscribeAuth } from '@/lib/auth'
 import { cashApi, isServerShift } from '@/lib/cash'
 import { bonusFor, bonusProgramOf } from '@/lib/bonuses'
-import { customerPart, groupsOf, lineCap, memberLimitOf } from '@/lib/discounts'
+import { autoPart, groupsOf, lineCap, memberLimitOf } from '@/lib/discounts'
 import { flushRecords, syncNow } from '@/lib/sync'
 import { changeBonus, customerDiscountOf, customerName, getCustomer } from '@/lib/customers'
 import { releaseKepMaterial } from '@/lib/kep'
 import { canSellAt, getNetworksSnapshot, hasRule, subscribe as subscribeNetworks } from '@/lib/networks'
-import { applyReturn, applySale, getProductsSnapshot } from '@/lib/products'
+import { applyReturn, applySale, getProductById } from '@/lib/products'
 import { vatKey } from '@/lib/vat'
 import { isLocalRegistrar, localRegistrarOf, prroOf } from '@/lib/prro'
 import { roundingOf } from '@/lib/rounding'
@@ -43,12 +43,10 @@ import { checkDocument, fiscalContext, serviceCashDocument, serviceDocument, zRe
 import { modeOf, returnModeText } from '@/lib/fiscal/docs'
 import { FiscalError } from '@/lib/fiscal/transport'
 import { DOC } from '@/lib/fiscal/xml'
-import { delay } from '@/lib/utils'
 import { newPublicId } from '@/lib/ereceipt'
 
 import { SHIFTS_KEY } from '@/lib/mock-keys'
 const HISTORY_KEY = 'ebox.mock.shiftsHistory'
-const DELAY_MS = 600
 
 export class ShiftError extends Error {
   constructor(message, { code = 'UNKNOWN' } = {}) {
@@ -216,7 +214,7 @@ export async function quoteSale({ networkId, storeId, registrarId, lines, custom
   const network = getNetworksSnapshot().find((n) => n.id === networkId)
   const round = (value) => Math.round(value * 100) / 100
   const customer = customerId ? getCustomer(customerId) : null
-  const { sum: manual, buyer } = checkLineDiscounts(network, storeId, lines, customerDiscountOf(customer))
+  const { sum: manual, buyer, promo } = checkLineDiscounts(network, storeId, lines, customerDiscountOf(customer))
   const spent = round(Number(bonusPay) || 0)
   const total = round(lines.reduce((acc, l) => acc + l.price * l.quantity, 0) - manual - spent)
   const receipt = {
@@ -227,6 +225,7 @@ export async function quoteSale({ networkId, storeId, registrarId, lines, custom
     discount: round(manual + spent),
     manualDiscount: manual,
     customerDiscount: buyer,
+    ...(promo > 0 ? { promoDiscount: promo } : {}),
     ...(customer ? { customer: { id: customer.id }, bonus: { spent } } : {}),
   }
   await flushRecords([...lines.map((l) => ['products', l.productId]), ...(customer ? [['customers', customer.id]] : [])]).catch(() => {})
@@ -327,8 +326,6 @@ export async function closeShift(registrarId, { auto = false } = {}) {
     } catch (error) {
       if (error.dpsCode !== 5) throw error // 5 — зміну в ДПС уже закрито
     }
-  } else {
-    await delay(DELAY_MS)
   }
   const current = readJson(SHIFTS_KEY, {})
   const latest = current[registrarId] ?? shift
@@ -482,7 +479,7 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   }
 
   // знижки на касі (позиції): знижка покупця + знижка касира (право, межі товару / групи / мережі, особистий максимум)
-  const { sum: manual, buyer: buyerDiscount } = checkLineDiscounts(network, storeId, lines, customerDiscountOf(customer))
+  const { sum: manual, buyer: buyerDiscount, promo: promoDiscount } = checkLineDiscounts(network, storeId, lines, customerDiscountOf(customer))
   lines = lines.map((l) => {
     const d = round(Number(l.discount) || 0)
     const { discount: _d, ...rest } = l
@@ -527,14 +524,12 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   // платник ПДВ (ГО з ІПН): ставка кожного товару — у рядок чека (на момент продажу; lib/vat.js)
   const vatPayer = Boolean(prroOf(network)?.units.find((u) => u.storeId === storeId)?.ipn)
   if (vatPayer) {
-    const products = new Map(getProductsSnapshot().map((p) => [p.id, p]))
-    lines = lines.map((line) => ({ ...line, vat: vatKey(line.vat ?? products.get(line.productId)?.vat) }))
+    lines = lines.map((line) => ({ ...line, vat: vatKey(line.vat ?? getProductById(line.productId)?.vat) }))
   }
 
   const server = isServerShift(shift)
   const ctx = !server && shift.fiscal ? await contextOf(shift) : null
   if (ctx) await settleUncertain(ctx, registrarId)
-  else if (!server) await delay(DELAY_MS)
   const number = nextReceiptNumber(registrarId)
   const receipt = {
     id: newId(),
@@ -559,9 +554,10 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   if (spent > 0 || manual > 0) {
     receipt.subtotal = subtotal
     receipt.discount = round(manual + spent)
-    // manualDiscount — усі знижки позицій (покупця й касира); customerDiscount — з них знижка покупця
+    // manualDiscount — усі знижки позицій (акції, покупця й касира); customerDiscount — з них знижка покупця, promoDiscount — акції
     if (manual > 0) receipt.manualDiscount = manual
     if (buyerDiscount > 0) receipt.customerDiscount = buyerDiscount
+    if (promoDiscount > 0) receipt.promoDiscount = promoDiscount
   }
   const bonusDelta = customer ? round(accrued - spent) : 0
   if (customer) {
@@ -586,29 +582,32 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
 }
 
 /**
- * Знижки позицій від каси: не від’ємні, не більші за суму позиції. Спершу — знижка покупця (buyerPct, %; без правил і
- * меж — lib/discounts customerPart), понад неї — знижка касира: потрібне правило «Давати знижку» і не більше дозволеного
- * (lineCap мінус частка покупця). → { sum: усі знижки, buyer: з них знижка покупця }, ₴.
+ * Знижки позицій від каси: не від’ємні, не більші за суму позиції. Спершу — автоматична: акція чи знижка покупця, більша з них
+ * (buyerPct, %; без правил і меж — lib/discounts autoPart), понад неї — знижка касира: потрібне правило «Давати знижку» і не
+ * більше дозволеного (lineCap мінус автоматична частка). → { sum: усі знижки, buyer: з них знижка покупця, promo: акцій }, ₴.
  */
 function checkLineDiscounts(network, storeId, lines, buyerPct = 0) {
   const round = (value) => Math.round(value * 100) / 100
   const groups = groupsOf(network)
-  const products = new Map(getProductsSnapshot().map((p) => [p.id, p]))
+  const products = { get: getProductById } // товар за id — з індексу (lib/products), без Map на весь каталог щоразу
   const memberLimit = memberLimitOf(network, storeId)
   let sum = 0
   let buyerSum = 0
+  let promoSum = 0
   for (const line of lines) {
     const d = round(Number(line.discount) || 0)
     if (d === 0) continue
     const gross = round(line.price * line.quantity)
     if (!(d > 0) || d > gross) throw new ShiftError(`Неправильна знижка на «${line.name}»`, { code: 'BAD_DISCOUNT' })
-    const buyer = Math.min(d, customerPart(gross, buyerPct))
-    buyerSum += buyer
+    const product = products.get(line.productId) ?? { id: line.productId }
+    const part = autoPart({ network, product, gross, quantity: line.quantity, storeId, groups, buyerPct })
+    const buyer = Math.min(d, part.auto)
+    if (part.promo > 0) promoSum += buyer
+    else buyerSum += buyer
     sum += d
-    // лише знижка покупця — без правил і меж
+    // лише акція чи знижка покупця — без правил і меж
     if (d - buyer < 0.005) continue
     if (!hasRule(network.id, storeId, 'discount')) throw new ShiftError('Немає правила «Давати знижку»', { code: 'FORBIDDEN' })
-    const product = products.get(line.productId) ?? { id: line.productId }
     // ціна закупівлі — лише гривнева (валютна без курсу тут невідома: не обмежуємо)
     const cost = product.purchaseCurrency && product.purchaseCurrency !== 'UAH' ? null : Number(product.purchasePrice) > 0 ? Number(product.purchasePrice) : null
     const { cap, blocked } = lineCap({ network, product, price: line.price, quantity: line.quantity, cost, memberLimit, groups })
@@ -616,7 +615,7 @@ function checkLineDiscounts(network, storeId, lines, buyerPct = 0) {
       throw new ShiftError(blocked ? `«${line.name}»: ${blocked.charAt(0).toLowerCase()}${blocked.slice(1)}` : `Знижка на «${line.name}» більша за дозволену (до ${cap.toFixed(2).replace('.', ',')} ₴)`, { code: 'DISCOUNT_LIMIT' })
     }
   }
-  return { sum: round(sum), buyer: round(buyerSum) }
+  return { sum: round(sum), buyer: round(buyerSum), promo: round(promoSum) }
 }
 
 /** Дані термінала мають ту саму суму, що й «Карткою» в чеку (інакше чек не проводимо). */
@@ -717,7 +716,6 @@ export async function serviceCash({ networkId, storeId, registrarId, type, amoun
   }
   const ctx = shift.fiscal ? await contextOf(shift) : null
   if (ctx) await settleUncertain(ctx, registrarId)
-  else await delay(DELAY_MS)
   const op = {
     id: newId(),
     type,
@@ -877,7 +875,6 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
   }
   checkCardInfo(card, split.card)
   if (ctx) await settleUncertain(ctx, registrarId)
-  else if (!server) await delay(DELAY_MS)
   const receipt = {
     id: newId(),
     publicId: newPublicId(),

@@ -417,7 +417,7 @@ function initialHistory(template) {
     : normalizeTemplate({
         ...DEFAULT_LABEL_TEMPLATE,
         id: undefined,
-        name: 'Новий шаблон',
+        name: 'Нова етикетка',
         elements: DEFAULT_LABEL_TEMPLATE.elements.map((el) => ({ ...el, id: newId() })),
       })
   return { past: [], present, future: [], mergeKey: null }
@@ -692,7 +692,7 @@ function Canvas({ template: t, context, scale, grid, selectedId, onSelect, onFit
   return (
     <div
       ref={areaRef}
-      className="relative h-80 min-w-0 overflow-auto bg-muted/30 lg:h-auto lg:min-h-0 lg:flex-1"
+      className="relative h-80 min-w-0 overflow-auto bg-gs-100/30 lg:h-auto lg:min-h-0 lg:flex-1"
       style={{
         backgroundImage: 'radial-gradient(var(--border) 1px, transparent 1px)',
         backgroundSize: '16px 16px',
@@ -1010,7 +1010,7 @@ function ElementPanel({ element: el, template, onChange, onDuplicate, onDelete }
             </Button>
           </Hint>
           <Hint label="Видалити (Delete)">
-            <Button type="button" variant="secondary" size="icon" aria-label="Видалити елемент" className="text-muted-foreground hover:text-destructive" onClick={onDelete}>
+            <Button type="button" variant="danger" size="icon" aria-label="Видалити елемент" onClick={onDelete}>
               <Trash2 aria-hidden="true" />
             </Button>
           </Hint>

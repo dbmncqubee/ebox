@@ -12,7 +12,7 @@
 import { normalizeBonusProgram } from '@/lib/bonus-core'
 import { updateNetworkWithRule } from '@/lib/networks'
 
-export { BONUS_LIMITS, BONUS_TYPES, DEFAULT_BONUS_PROGRAM, bonusFor, bonusProgramOf, normalizeBonusProgram } from '@/lib/bonus-core'
+export { BONUS_LIMITS, BONUS_TYPES, bonusFor, bonusProgramOf } from '@/lib/bonus-core'
 
 /** Зберегти бонусну програму (лише власник мережі). */
 export async function saveBonusProgram(networkId, program) {

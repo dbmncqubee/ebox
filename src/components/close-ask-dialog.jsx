@@ -46,7 +46,7 @@ export function CloseAskDialog() {
           <AlertDialogTitle>Закрити EBox?</AlertDialogTitle>
           <AlertDialogDescription>У треї програма працює далі — каса на зв’язку.</AlertDialogDescription>
         </AlertDialogHeader>
-        <div className="flex min-h-10 items-center gap-3">
+        <div className="flex min-h-9 items-center gap-3">
           <Switch id="close-remember" checked={remember} onCheckedChange={setRemember} />
           <Label htmlFor="close-remember" className="cursor-pointer font-normal">
             Запам’ятати вибір

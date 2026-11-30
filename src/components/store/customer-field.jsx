@@ -53,7 +53,7 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
           </span>
           <span className="min-w-0 flex-1 truncate text-sm font-medium">
             {customerName(customer)}
-            {customerDiscountOf(customer) > 0 && <span className="font-normal text-emerald-600 dark:text-emerald-400"> · знижка {String(customerDiscountOf(customer)).replace('.', ',')}%</span>}
+            {customerDiscountOf(customer) > 0 && <span className="font-normal text-gs-green-fg"> · знижка {String(customerDiscountOf(customer)).replace('.', ',')}%</span>}
           </span>
           <span className="flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums">
             <Gift className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -67,7 +67,7 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
 
       {isNew && canCreate && (
         <div className="flex flex-col gap-3 surface rounded-xl p-3">
-          <div className="flex min-h-10 items-center justify-between gap-2">
+          <div className="flex min-h-9 items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm font-medium">
               <UserPlus className="size-4 text-muted-foreground" aria-hidden="true" />
               Новий покупець

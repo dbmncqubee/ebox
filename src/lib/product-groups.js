@@ -2,7 +2,7 @@
  * Зміни груп товарів і правил знижок мережі (правило мережі «Групи товарів і знижки» — productGroups;
  * власник — завжди). Модель і розрахунки — lib/discounts.js.
  */
-import { ensureGroupPath, groupsOf, normalizeRule, policyOf, withDescendants } from '@/lib/discounts'
+import { cleanPromo, ensureGroupPath, groupsOf, normalizeRule, policyOf, withDescendants } from '@/lib/discounts'
 import { canNetwork, getNetworksSnapshot, updateNetworkWithRule } from '@/lib/networks'
 import { moveProductsToGroup } from '@/lib/products'
 import { newId } from '@/lib/utils'
@@ -128,7 +128,14 @@ export async function ensureGroups(networkId, paths) {
   return ids
 }
 
-/** Знижки мережі: { enabled, maxPercent: number | null, notBelowCost }. */
+/** Акції мережі (lib/discounts-core cleanPromo; сторінка «Знижки й бонуси» → «Акції»): list — увесь список. */
+export async function savePromos(networkId, list) {
+  const clean = list.map(cleanPromo).filter(Boolean)
+  await updateNetworkWithRule(networkId, 'productGroups', (network) => ({ ...network, promos: clean }))
+  return clean
+}
+
+/** Знижки мережі: { enabled, maxPercent: number | null, maxAmount: number | null, notBelowCost }. */
 export async function savePolicy(networkId, policy) {
   const clean = policyOf({ discountPolicy: policy })
   await updateNetworkWithRule(networkId, 'productGroups', (network) => ({ ...network, discountPolicy: clean }))

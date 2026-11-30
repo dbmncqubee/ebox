@@ -22,13 +22,14 @@ import {
 } from '@/lib/networks'
 import { PRODUCTS_KEY } from '@/lib/mock-keys'
 import { vatKey } from '@/lib/vat'
-import { delay, newId } from '@/lib/utils'
+import { newId } from '@/lib/utils'
 import { normalizeRule } from '@/lib/discounts'
+import { cleanRule } from '@/lib/payroll'
 import { UNITS } from '@/lib/units'
 import { isLegacyPhoto, isPhoto, isPhotoRef, storePhoto, storePhotos } from '@/lib/photos'
 import { instanceConflicts, instanceIndex, instancesOf, mergeInstances, normalizeInstances, normalizeSerial, serialFields } from '@/lib/serial-core'
+import { parsedOf, rememberParsed, stringifyList } from '@/lib/json-cache'
 
-const DELAY_MS = 400
 
 /** Сколько фото можно добавить к товару. */
 export const MAX_PRODUCT_PHOTOS = 8
@@ -62,20 +63,35 @@ function migrate(product) {
   return { ...rest, stock: storeId ? { [storeId]: Number(quantity) || 0 } : {} }
 }
 
-function readAll() {
+/** Товари з рядка сховища: уже розібраний (lib/json-cache — записали тут чи в lib/sync) або розбираємо. */
+function parseAll(raw) {
   try {
-    const raw = readRaw()
-    return raw ? JSON.parse(raw).map(migrate) : []
+    if (!raw) return []
+    const hinted = parsedOf(PRODUCTS_KEY, raw)
+    if (Array.isArray(hinted)) return hinted.every((p) => p.stock) ? hinted : hinted.map(migrate)
+    const parsed = JSON.parse(raw)
+    const list = parsed.map(migrate)
+    // старі товари перетворено — це вже не те, що в рядку: не запам’ятовуємо
+    if (list.every((p, i) => p === parsed[i])) rememberParsed(PRODUCTS_KEY, raw, list)
+    return list
   } catch {
     return []
   }
 }
 
+/**
+ * Усі товари для зміни — поточний знімок (той самий масив, що бачать сторінки). Зміни — лише новими об’єктами й новим
+ * масивом (map / filter / [...]), знімок на місці не змінюємо: незмінені товари лишаються тими самими об’єктами.
+ */
+const readAll = () => getProductsSnapshot()
+
 const listeners = new Set()
 
 function writeAll(products) {
   try {
-    const raw = JSON.stringify(products)
+    // рядок — з готових рядків незмінених товарів (lib/json-cache); sync бере масив, а не розбирає рядок заново
+    const raw = stringifyList(products)
+    rememberParsed(PRODUCTS_KEY, raw, products)
     localStorage.setItem(PRODUCTS_KEY, raw)
     // те, що щойно записали, — і є новий знімок: не розбираємо весь каталог заново, а незмінені товари
     // лишаються тими самими об’єктами (рядки таблиці й кеш пошуку не перераховуються)
@@ -117,10 +133,33 @@ let cachedProducts = []
 export function getProductsSnapshot() {
   const raw = readRaw()
   if (raw !== cachedRaw) {
-    cachedProducts = readAll()
+    cachedProducts = parseAll(raw)
     cachedRaw = raw
   }
   return cachedProducts
+}
+
+let indexFor = null
+let index = new Map()
+/**
+ * Товар за id (покажчик на весь знімок). Новий знімок з тими самими товарами на тих самих місцях (змінились ціни,
+ * залишки) — оновлюємо лише змінені, а не будуємо 20 000 заново.
+ */
+export function getProductById(id) {
+  const all = getProductsSnapshot()
+  if (indexFor !== all) {
+    let same = Boolean(indexFor) && indexFor.length === all.length
+    for (let i = 0; same && i < all.length; i++) {
+      const was = indexFor[i]
+      const now = all[i]
+      if (was === now) continue
+      if (was?.id !== now?.id) same = false
+      else index.set(now.id, now)
+    }
+    if (!same) index = new Map(all.map((p) => [p.id, p]))
+    indexFor = all
+  }
+  return index.get(id) ?? null
 }
 
 /** Количество товара в магазине / на складе (нет записи — 0). */
@@ -249,6 +288,8 @@ function cleanCard(networkId, data) {
     ...(data.variant !== undefined ? { variant: normalizeVariant(data.variant) } : {}),
     // характеристики (Бренд → Bosch…) — так само: не передали — лишаються як були
     ...(data.specs !== undefined ? { specs: normalizeSpecs(data.specs) } : {}),
+    // зарплата продавцю за товар (lib/payroll; вікно товару з правилом «Фінанси») — не передали — лишається як була
+    ...(data.payroll !== undefined ? { payroll: cleanRule(data.payroll) } : {}),
     // унікальні номери (lib/serial-core.js): назви номерів і екземпляри — лише якщо передали (вікно товару)
     ...(data.serial !== undefined ? { serial: normalizeSerial(data.serial) } : {}),
     ...(data.instances !== undefined ? { instances: normalizeInstances(data.instances, normalizeSerial(data.serial)?.fields.length ?? 0) } : {}),
@@ -327,7 +368,6 @@ export function variantName(base, options = []) {
  */
 export async function saveVariantGroup(networkId, storeId, { groupId, shared: sharedIn, items, removeIds = [], plain = false }) {
   const { attributes = [], ...shared } = sharedIn
-  await delay(DELAY_MS)
   if (!items.length) throw new ProductError('Додайте хоча б один варіант', { code: 'INVALID', field: 'variants' })
   if (removeIds.length) requireRule(networkId, storeId, 'productsDelete')
   const sharedPhotos = await storePhotos(shared.photos ?? [])
@@ -427,16 +467,24 @@ export async function saveVariantGroup(networkId, storeId, { groupId, shared: sh
   return { created, updated }
 }
 
+// штрихкод малими літерами — раз на об’єкт товару (товари не змінюються на місці): перевірка на 20 000 товарів миттєва
+const lowerCodes = new WeakMap()
+function lowerCode(product) {
+  let value = lowerCodes.get(product)
+  if (value === undefined) {
+    value = String(product.code ?? '').toLocaleLowerCase('uk')
+    lowerCodes.set(product, value)
+  }
+  return value
+}
+
 /** Штрихкод у мережі не повторюється (порожній — можна); артикул — може (рішення власника 2026-11-29). */
 function assertUnique(products, networkId, product, exceptId) {
-  const same = (field) =>
-    product[field] &&
-    products.some(
-      (p) =>
-        p.networkId === networkId &&
-        p.id !== exceptId &&
-        String(p[field] ?? '').toLocaleLowerCase('uk') === product[field].toLocaleLowerCase('uk'),
-    )
+  const same = (field) => {
+    if (!product[field]) return false
+    const value = product[field].toLocaleLowerCase('uk')
+    return products.some((p) => p.networkId === networkId && p.id !== exceptId && lowerCode(p) === value)
+  }
   if (same('code')) {
     throw new ProductError('Товар з таким штрихкодом уже є', {
       code: 'CODE_TAKEN',
@@ -447,7 +495,6 @@ function assertUnique(products, networkId, product, exceptId) {
 
 /** Добавить товар в каталог сети; количество — для этого магазина. */
 export async function addProduct(networkId, storeId, data) {
-  await delay(DELAY_MS)
   requireRule(networkId, storeId, 'productsAdd')
   // нові фото — окремими файлами (у товарі лише «ph:…»)
   const photos = await storePhotos(data.photos)
@@ -471,7 +518,6 @@ export async function addProduct(networkId, storeId, data) {
  * (обычно его меняют документы «Облік»: прихід, списання, інвентаризація).
  */
 export async function updateProduct(productId, storeId, data) {
-  await delay(DELAY_MS)
   // нові фото — окремими файлами (у товарі лише «ph:…»)
   if (data.photos !== undefined) data = { ...data, photos: await storePhotos(data.photos) }
   const all = readAll()
@@ -502,10 +548,10 @@ export async function updateProduct(productId, storeId, data) {
  * → { added: [товар], updated: [товар], errors: [{ row, message }] }
  */
 export async function importProducts(networkId, storeId, items) {
-  await delay(DELAY_MS)
   const canAddHere = hasRule(networkId, storeId, 'productsAdd')
   const canEditHere = hasRule(networkId, storeId, 'productsEdit')
-  const all = readAll()
+  // копія: нижче рядки змінюються на місці (знімок не чіпаємо)
+  const all = [...readAll()]
   const added = []
   const updated = []
   const errors = []
@@ -677,14 +723,12 @@ export function moveProductsToGroup(networkId, groupIds, targetId) {
  * Група — правило «Змінювати товари»; видалення — «Видаляти товари».
  */
 export async function setProductsGroup(networkId, storeId, ids, groupId) {
-  await delay(DELAY_MS)
   requireRule(networkId, storeId, 'productsEdit')
   const set = new Set(ids)
   writeAll(readAll().map((p) => (p.networkId === networkId && set.has(p.id) ? { ...p, groupId: groupId ?? '' } : p)))
 }
 
 export async function deleteProducts(networkId, storeId, ids) {
-  await delay(DELAY_MS)
   requireRule(networkId, storeId, 'productsDelete')
   const set = new Set(ids)
   writeAll(readAll().filter((p) => !(p.networkId === networkId && set.has(p.id))))
@@ -692,7 +736,6 @@ export async function deleteProducts(networkId, storeId, ids) {
 
 /** Удалить товар из каталога сети (из всех магазинов и складов). */
 export async function deleteProduct(productId, storeId) {
-  await delay(DELAY_MS)
   const all = readAll()
   const current = all.find((p) => p.id === productId)
   if (!current) return

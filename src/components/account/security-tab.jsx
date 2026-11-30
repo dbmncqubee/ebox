@@ -289,7 +289,7 @@ function DeviceRow({ session, onSignOut }) {
         <Button
           type="button"
           variant="secondary"
-          className="size-8 shrink-0 px-0 sm:w-auto sm:px-3"
+          className="size-9 shrink-0 px-0 sm:w-auto sm:px-3"
           aria-label={`Вийти з пристрою «${session.deviceName}»`}
           onClick={onSignOut}
         >

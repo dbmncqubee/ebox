@@ -7,7 +7,6 @@ import { Segmented } from '@/components/segmented'
 import { Block, IconBox, ListBox } from '@/components/list-box'
 
 /** Програма для комп’ютера (Electron) — лише там є вкладка «Система». */
-export const isDesktop = () => typeof window !== 'undefined' && typeof window.ebox?.system?.get === 'function'
 
 const CLOSE_OPTIONS = [
   { value: 'ask', label: 'Питати', icon: CircleHelp },

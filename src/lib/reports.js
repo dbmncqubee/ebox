@@ -1,5 +1,6 @@
 /**
- * Звіти магазину за період (сторінка «Звіти», файл для бухгалтера): лише розрахунок, без вигляду.
+ * Звіти за період (сторінка «Звіти» — для бухгалтера, файл Excel і друк A4; повернуто 2026-11-30 без декларацій і подання в ДПС):
+ * лише розрахунок, без вигляду.
  * Дані — ті самі події магазину, що й на «Чеках» (storeEvents: чеки, повернення, закриття змін).
  * Гроші — у гривнях, заокруглені до копійки; повернення — з мінусом.
  */
@@ -27,23 +28,39 @@ export function fromInputDate(text) {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null
 }
 
+
+/**
+ * Попередній період для порівняння (картки головних чисел, «↑ 12 % до 1–30 жовт.»; рішення власника 2026-11-30):
+ * той самий вид періоду раніше; поточний ще йде — береться стільки ж часу від початку попереднього, щоб порівнювати чесно
+ * (пів листопада з половиною жовтня, а не з усім). → { from, to, label } або null (період ще не почався).
+ */
+const shortDay = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'short' })
+export function previousRange(kind, range, now = new Date()) {
+  const { from, to } = range
+  if (from >= now) return null
+  const pf =
+    kind === 'day' ? addDays(from, -1)
+      : kind === 'week' ? addDays(from, -7)
+        : kind === 'month' ? new Date(from.getFullYear(), from.getMonth() - 1, 1)
+          : kind === 'quarter' ? new Date(from.getFullYear(), from.getMonth() - 3, 1)
+            : kind === 'year' ? new Date(from.getFullYear() - 1, 0, 1)
+              : new Date(from.getTime() - (to - from))
+  const pt = to <= now ? from : new Date(Math.min(from.getTime(), pf.getTime() + (now - from)))
+  const last = new Date(pt.getTime() - 1)
+  const year = last.getFullYear() !== now.getFullYear() ? ` ${last.getFullYear()}` : ''
+  const label =
+    kind === 'year' && to <= now ? `${pf.getFullYear()} р.`
+      : pf.toDateString() === last.toDateString() ? `${shortDay.format(pf)}${year}`
+        : pf.getMonth() === last.getMonth() ? `${pf.getDate()}–${shortDay.format(last)}${year}`
+          : `${shortDay.format(pf)} – ${shortDay.format(last)}${year}`
+  return { from: pf, to: pt, label, bucket: range.bucket }
+}
+
 /**
  * Межі періоду: { from, to (не включно), label, bucket: 'hour' | 'day' | 'month' }.
  * anchor — будь-який день усередині періоду; step — зсув на стільки періодів (‹ ›).
  * custom — { from, to } (дати включно); більше 62 днів — графік за місяцями.
  */
-/** Попередній період того ж виду (для порівняння «до попереднього»): місяць — попередній місяць тощо. */
-export function previousRange(kind, anchor = new Date(), range) {
-  const a = startOfDay(anchor)
-  if (kind === 'day') return periodRange('day', addDays(a, -1))
-  if (kind === 'week') return periodRange('week', addDays(a, -7))
-  if (kind === 'month') return periodRange('month', new Date(a.getFullYear(), a.getMonth() - 1, 1))
-  if (kind === 'quarter') return periodRange('quarter', new Date(a.getFullYear(), a.getMonth() - 3, 1))
-  if (kind === 'year') return periodRange('year', new Date(a.getFullYear() - 1, 0, 1))
-  const len = range.to - range.from
-  return { from: new Date(range.from.getTime() - len), to: range.from, label: '', bucket: range.bucket }
-}
-
 export function periodRange(kind, anchor = new Date(), custom = null) {
   const a = startOfDay(anchor)
   if (kind === 'day') {
@@ -121,7 +138,7 @@ const isProduction = (mode) => mode === 'production' || mode === 'off'
  *   registrars: [{ id, name, net, count }],
  *   sellers: [{ name, net, sales, count, returns, returnsCount, average }],  // хто провів чеки (людина), за виручкою
  *   (products: ще productId і profit — прибуток позиції, null — немає ціни закупівлі)
- *   discounts: { manual, customer, bonus, sellers: [{ name, sum, count }] },  // знижки: на касі (за продавцями), покупцям, бонусами
+ *   discounts: { manual, customer, promo, bonus, sellers: [{ name, sum, count }] },  // знижки: на касі (за продавцями), покупцям, акції, бонусами
  * }
  */
 export function buildReport(events, range, { fiscalOnly = true, registrarName = (id) => id, costOf = () => null } = {}) {
@@ -144,7 +161,7 @@ export function buildReport(events, range, { fiscalOnly = true, registrarName = 
   const products = new Map()
   const taxLists = []
   const byRegistrar = new Map()
-  const discounts = { manual: 0, customer: 0, bonus: 0 }
+  const discounts = { manual: 0, customer: 0, promo: 0, bonus: 0 }
   const bySeller = new Map()
   const sellers = new Map()
   let vatPayer = false
@@ -161,12 +178,14 @@ export function buildReport(events, range, { fiscalOnly = true, registrarName = 
       totals.sales += r.total
       totals.salesCount += 1
       totals.discount += r.discount ?? 0
-      // manualDiscount — усі знижки позицій; з них customerDiscount — знижка покупця, решта — касира
+      // manualDiscount — усі знижки позицій; з них customerDiscount — знижка покупця, promoDiscount — акції, решта — касира
       const all = r.manualDiscount ?? 0
       const customer = r.customerDiscount ?? 0
-      const manual = all - customer
+      const promo = r.promoDiscount ?? 0
+      const manual = all - customer - promo
       discounts.manual += manual
       discounts.customer += customer
+      discounts.promo += promo
       discounts.bonus += (r.discount ?? 0) - all
       if (manual > 0) {
         const name = r.sellerName || r.cashierName || '—'
@@ -309,6 +328,7 @@ export function buildReport(events, range, { fiscalOnly = true, registrarName = 
     discounts: {
       manual: round2(discounts.manual),
       customer: round2(discounts.customer),
+      promo: round2(discounts.promo),
       bonus: round2(discounts.bonus),
       sellers: [...bySeller.values()].map((p) => ({ ...p, sum: round2(p.sum) })).sort((a, b) => b.sum - a.sum),
     },
@@ -361,10 +381,17 @@ export function groupsReport(products, groupOf) {
  *   переміщення) → на кінець.
  * Залишок на кінець = залишок ЗАРАЗ мінус рухи після кінця періоду; на початок = на кінець мінус рухи за період.
  * products — товари мережі(мереж) з stock; locationIds — точки; events — storeEvents цих точок (чеки);
- * docs — документи «Облік»; lineDelta(doc, line, locationId) — зміна залишку документом (lib/stock-docs).
- * → [{ key, name, sku, unit, start, received, sold, written, other, end }] — лише товари з рухом або залишком
+ * docs — документи «Облік»; lineDelta(doc, line, locationId) — зміна залишку документом (lib/stock-docs);
+ * priceOf(product) — ціна закупівлі в гривнях або null (суми для бухгалтера — за нею).
+ * → [{ key, name, sku, unit, start, received, sold, written, other, end, price, startSum, endSum }] — лише товари з рухом або залишком
  */
-export function stockMovement({ products, locationIds, events, docs, range, lineDelta }) {
+/** Ціна закупівлі й суми залишку на початок і кінець (null — ціни немає). */
+function sumsOf(price, start, end) {
+  if (!(price > 0)) return { price: null, startSum: null, endSum: null }
+  return { price: round2(price), startSum: round2(start * price), endSum: round2(end * price) }
+}
+
+export function stockMovement({ products, locationIds, events, docs, range, lineDelta, priceOf = () => null }) {
   const from = range.from.getTime()
   const to = range.to.getTime()
   const ids = new Set(locationIds)
@@ -401,7 +428,8 @@ export function stockMovement({ products, locationIds, events, docs, range, line
       for (const line of doc.lines ?? []) add(line.productId, at, field, lineDelta(doc, line, loc))
     }
   }
-  const r3 = (v) => Math.round(v * 1000) / 1000
+  // «|| 0» — без «−0» у таблиці (нуль із мінусом після заокруглення)
+  const r3 = (v) => Math.round(v * 1000) / 1000 || 0
   const out = []
   for (const p of products) {
     const now = [...ids].reduce((acc, id) => acc + (Number(p.stock?.[id]) || 0), 0)
@@ -421,7 +449,59 @@ export function stockMovement({ products, locationIds, events, docs, range, line
       written: r3(-m.written),
       other: r3(m.other),
       end,
+      ...sumsOf(priceOf(p), start, end),
     })
   }
   return out.sort((a, b) => b.sold - a.sold || a.name.localeCompare(b.name, 'uk'))
+}
+
+/**
+ * ДОКУМЕНТИ «Облік» за період (для бухгалтера): проведені прихід, списання, інвентаризація й переміщення у вибраних точках.
+ * docs — документи; locationIds — точки; placeName(id) — назва точки; supplierName(id) — постачальник; lineDelta — як у stockMovement;
+ * toUah(amount, currency) — у гривні. Сума: прихід, списання, переміщення — за цінами закупівлі рядків; інвентаризація —
+ * нестача (−) і надлишок (+) окремо.
+ * → [{ key, at, type, number, place, supplier, lines, sum, shortage, surplus }] за часом
+ */
+export function docsReport({ docs, locationIds, range, placeName = (id) => id, supplierName = () => '', lineDelta, toUah = (v) => v }) {
+  const from = range.from.getTime()
+  const to = range.to.getTime()
+  const ids = new Set(locationIds)
+  const out = []
+  for (const doc of docs) {
+    if (doc.type === 'order') continue
+    const transfer = doc.type === 'transfer'
+    if (transfer ? !(doc.status === 'sent' || doc.status === 'received') : doc.status !== 'posted') continue
+    if (transfer ? !ids.has(doc.fromId) && !ids.has(doc.toId) : !ids.has(doc.storeId)) continue
+    const at = transfer ? (doc.receivedAt ?? doc.sentAt) : doc.postedAt
+    const t = new Date(at).getTime()
+    if (!(t >= from && t < to)) continue
+    const lines = doc.lines ?? []
+    const price = (l) => (l.price != null ? toUah(Number(l.price), l.currency) : 0)
+    let sum = 0
+    let shortage = 0
+    let surplus = 0
+    for (const l of lines) {
+      if (doc.type === 'inventory') {
+        const d = lineDelta(doc, l) * price(l)
+        if (d < 0) shortage -= d
+        else surplus += d
+      } else {
+        const q = transfer && doc.status === 'received' ? (l.received ?? l.quantity) : l.quantity
+        sum += (Number(q) || 0) * price(l)
+      }
+    }
+    out.push({
+      key: doc.id,
+      at,
+      type: doc.type,
+      number: doc.number ?? '',
+      place: transfer ? `${placeName(doc.fromId)} → ${placeName(doc.toId)}` : placeName(doc.storeId),
+      supplier: doc.type === 'receipt' ? supplierName(doc.supplierId) || doc.supplier || '' : '',
+      lines: lines.length,
+      sum: doc.type === 'inventory' ? null : round2(sum),
+      shortage: doc.type === 'inventory' ? round2(shortage) : null,
+      surplus: doc.type === 'inventory' ? round2(surplus) : null,
+    })
+  }
+  return out.sort((a, b) => String(a.at).localeCompare(String(b.at)))
 }

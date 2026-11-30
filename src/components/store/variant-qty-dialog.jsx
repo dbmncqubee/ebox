@@ -7,8 +7,8 @@ import { parseDecimal } from '@/lib/currencies'
 import { stockAt, UNITS } from '@/lib/products'
 import { findVariant, optionLabel } from '@/lib/variants'
 import { cn } from '@/lib/utils'
+import { qtyFormat as amount } from '@/lib/format'
 
-const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 const text = (n) => (Number(n) ? String(n).replace('.', ',') : '')
 const round3 = (n) => Math.round(n * 1000) / 1000
 

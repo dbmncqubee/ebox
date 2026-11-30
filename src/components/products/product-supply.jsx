@@ -12,9 +12,9 @@ import { UNITS } from '@/lib/products'
 import { locationStockPath } from '@/lib/routes'
 import { orderRest } from '@/lib/stock-docs'
 import { optionLabel } from '@/lib/variants'
+import { qtyFormat as qty } from '@/lib/format'
 
 const SHOWN = 6
-const qty = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
 /**
  * «Закупівлі» товару (рішення власника 2026-11-24 — де стежити за постачальниками): що замовлено й ще їде, і останні

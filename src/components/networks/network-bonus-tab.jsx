@@ -124,7 +124,7 @@ export function NetworkBonusTab({ network }) {
                 options={BONUS_TYPES}
                 value={form.type}
                 onChange={(type) => save(set({ type }))}
-                className="flex-1"
+                stretch={false}
               />
               {isPercent ? (
                 <AmountField

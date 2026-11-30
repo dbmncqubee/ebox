@@ -33,11 +33,11 @@ import { normalizeReceiptLayout, TEXT_SIZES } from '@/lib/receipt-layout'
 import { receiptParts, serviceTotals, shiftNumberOf, shiftTotals } from '@/lib/shifts'
 import { receiptTaxes, sumTaxes, VAT_RATES, vatKey } from '@/lib/vat'
 import { round2 } from '@/lib/utils'
+import { qtyFormat as qty } from '@/lib/format'
 
 /** Назва програми (виробника) — останній рядок фіскального чека. */
 const SOFTWARE = 'EBox'
 
-const qty = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 const money2 = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const dateFmt = new Intl.DateTimeFormat('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric' })
 const timeFmt = new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
