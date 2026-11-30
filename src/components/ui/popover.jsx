@@ -15,6 +15,11 @@ function PopoverAnchor(props) {
   return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />
 }
 
+/** Кнопка, що відкриває вікно (asChild — своя кнопка). */
+function PopoverTrigger(props) {
+  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
+}
+
 function PopoverContent({ className, align = "start", sideOffset = 12, ...props }) {
   return (
     <PopoverPrimitive.Portal>
@@ -32,4 +37,4 @@ function PopoverContent({ className, align = "start", sideOffset = 12, ...props 
   )
 }
 
-export { Popover, PopoverAnchor, PopoverContent }
+export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger }

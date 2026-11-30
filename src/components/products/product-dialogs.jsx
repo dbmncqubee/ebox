@@ -47,7 +47,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { newId } from '@/lib/utils'
 import { EMPTY_PRODUCT, formToPayroll, formToRule, makeProductSchema, productToForm } from '@/lib/product-schema'
 import { canFinance } from '@/lib/finance'
-import { groupsOf, groupTree, inheritedText } from '@/lib/discounts'
+import { groupPath, groupsOf, groupTree, inheritedText } from '@/lib/discounts'
+import { FormSection } from '@/components/form-section'
 import { can, ownStockSight, soloOf } from '@/lib/networks'
 import { isVatPayerNetwork } from '@/lib/prro'
 import { VAT_ORDER, VAT_RATES } from '@/lib/vat'
@@ -83,12 +84,13 @@ function handleError(error, setError) {
 const PAIR = 'grid gap-3 sm:grid-cols-2 sm:gap-y-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end'
 
 /**
- * Поля товару — ОДНИМ списком, без розділів і заголовків (рішення власника 2026-11-21: «навіщо ділити на групи?»).
- * Звичайний товар: назва → артикул + код → закупівля + продаж → ставка ПДВ → група + знижка → кількість + мінімальний
- * залишок → фото.
+ * Поля товару (рішення власника 2026-11-30, як у Shopify / Square: «спершу видно лише головне»): назва → ціна продажу +
+ * штрихкод → фото → згорнуті розділи зі змістом одним рядком: «Закупівля й залишок» (закупівля, артикул, ПДВ, кількість,
+ * мінімальний залишок; у новому товарі — розгорнуто), «Група й знижка на касі», «Зарплата продавцю». Розділ з помилкою
+ * розгортається сам. «(необов’язково)» не пишемо — обов’язкова лише назва.
  * Між полями — 16px усюди; підпис → поле — 8px; з sm пари полів — у ряд (PAIR).
  */
-function ProductFields({ formId, form, network, currencies, quantityLocked = false, quantityPlaceholder = '0', quantityLabel = 'Кількість у магазині', showPurchase = true, vatPayer = false, withVariants = false, serial = false }) {
+function ProductFields({ formId, form, network, currencies, quantityLocked = false, quantityPlaceholder = '0', quantityLabel = 'Кількість у магазині', showPurchase = true, vatPayer = false, withVariants = false, serial = false, stockOpen = false }) {
   const rates = useRates()
   const {
     register,
@@ -101,6 +103,25 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
   const unit = useWatch({ control, name: 'unit' }) ?? 'pcs'
   // камера для поля штрихкоду (телефон і планшет): яке поле заповнюємо скануванням
   const [scanFor, setScanFor] = useState(null)
+  // що в згорнутих розділах — одним рядком (рішення власника 2026-11-30)
+  const [purchase, purchaseCur, qtyValue, minValue, sku, groupId, discountMode, discountValue, payrollValue, payrollType] = useWatch({
+    control,
+    name: ['purchasePrice', 'purchaseCurrency', 'quantity', 'minStock', 'sku', 'groupId', 'discountMode', 'discountValue', 'payrollValue', 'payrollType'],
+  })
+  const groups = useMemo(() => groupsOf(network), [network])
+  const short = UNITS[unit]?.short ?? ''
+  const stockSummary = [
+    showPurchase && String(purchase ?? '').trim() && `закупівля ${String(purchase).trim()} ${purchaseCur && purchaseCur !== BASE_CURRENCY ? purchaseCur : '₴'}`,
+    !withVariants && !serial && String(qtyValue ?? '').trim() && `${String(qtyValue).trim()} ${short}`,
+    String(minValue ?? '').trim() && `мін. ${String(minValue).trim()}`,
+    !withVariants && String(sku ?? '').trim(),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const discountShort = discountMode === 'off' ? 'без знижок' : discountMode === 'percent' && discountValue ? `знижка до ${discountValue} %` : discountMode === 'amount' && discountValue ? `знижка до ${discountValue} ₴` : groupId ? 'знижка як у групи' : 'знижка як у мережі'
+  const groupSummary = `${groupId ? (groupPath(groups, groupId) || 'Група') : 'Без групи'} · ${discountShort}`
+  const payrollSummary = String(payrollValue ?? '').trim() ? `${String(payrollValue).trim()} ${payrollType === 'percent' ? '% від продажу' : '₴ за од.'}` : 'як у групи чи схеми працівника'
+  const stockErrors = Boolean(errors.purchasePrice || errors.sku || errors.quantity || errors.unit || errors.minStock || errors.vat)
 
   const text = (name, label, props = {}, extra = {}) => (
     <FormField id={`${formId}-${name}`} label={label} error={errors[name]?.message} {...extra}>
@@ -112,7 +133,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
 
   // Штрихкод: вписати або сканером; на сенсорних пристроях праворуч у полі — камера («Згенерувати» прибрано 2026-11-29)
   const barcode = (name, label, props = {}) => (
-    <FormField id={`${formId}-${name}`} label={label} optional error={errors[name]?.message}>
+    <FormField id={`${formId}-${name}`} label={label} error={errors[name]?.message}>
       {(fieldProps) => (
         <AddonField>
           <AddonInput {...fieldProps} {...register(name)} maxLength={50} spellCheck={false} autoComplete="off" {...props} />
@@ -151,148 +172,17 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         withVariants ? { description: 'Без кольору й розміру — їх додадуть варіанти: «Шолом Virtue MD-905 (Синій M)»' } : {}
       )}
 
-      {/* товар з характеристиками: артикул, штрихкод і кількість — у кожного варіанту (таблиця нижче) */}
-      <div className={PAIR} hidden={withVariants}>
-        {/* Артикул — свій код товару в магазині (літери й цифри: «MD905-BL-M»); Штрихкод — цифри з упаковки (EAN-13),
-            його читає сканер і друкує етикетка (рішення власника 2026-11-22: назви як прийнято) */}
-        {text(
-          'sku',
-          'Артикул',
-          { maxLength: 50, spellCheck: false, placeholder: 'Наприклад: MD905-BL-M' },
-          { optional: true },
-        )}
-        {barcode('code', 'Штрихкод', { inputMode: 'numeric', placeholder: 'Сканувати або вписати' })}
-      </div>
-
-
-      {/* Ціни — закупівля і продаж в один ряд (з sm); на телефоні — одна під одною */}
+      {/* головне (рішення власника 2026-11-30, як у Shopify / Square): ціна продажу й штрихкод; решта — розділами нижче */}
       {withVariants && <p className="-mb-1 text-xs text-muted-foreground">Ціни й фото — для всіх варіантів, де не вписано своїх.</p>}
       <div className={PAIR}>
-        {/* ціна закупівлі — лише з правилом «Бачити ціну закупівлі» */}
-        {showPurchase && (
-          <PriceField
-            formId={formId}
-            form={form}
-            name="purchasePrice"
-            currencyField="purchaseCurrency"
-            label="Ціна закупівлі"
-            currencies={currencies}
-            rates={rates}
-          />
-        )}
-        <PriceField
-          formId={formId}
-          form={form}
-          name="salePrice"
-          currencyField="saleCurrency"
-          label="Ціна продажу"
-          currencies={currencies}
-          rates={rates}
-        />
+        <PriceField formId={formId} form={form} name="salePrice" currencyField="saleCurrency" label="Ціна продажу" currencies={currencies} rates={rates} />
+        {/* товар з характеристиками: штрихкод — у кожного варіанту (таблиця нижче) */}
+        {!withVariants && barcode('code', 'Штрихкод', { inputMode: 'numeric', placeholder: 'Сканувати або вписати' })}
       </div>
-
-      {/* Ставка ПДВ — лише для мережі-платника ПДВ (ГО з ІПН у ДПС); пів рядка з sm, як ціна */}
-      {vatPayer && (
-        <div className={PAIR}>
-          <FormField id={`${formId}-vat`} label="Ставка ПДВ">
-            {(fieldProps) => (
-              <Controller
-                control={control}
-                name="vat"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id={fieldProps.id} aria-describedby={fieldProps['aria-describedby']} className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent position="popper">
-                      {VAT_ORDER.map((key) => (
-                        <SelectItem key={key} value={key}>
-                          {VAT_RATES[key].letter} — {VAT_RATES[key].label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            )}
-          </FormField>
-        </div>
-      )}
-
-      <GroupAndDiscount formId={formId} form={form} network={network} />
-      {canFinance(network) && <PayrollField formId={formId} form={form} />}
-
-      {/* Кількість + одиниця — одне поле (одиниця вбудована справа, як валюта в ціні) — і при
-          створенні (перший прихід), і при редагуванні (зміна — проведена інвентаризація товару).
-          quantityLocked — без правил «Інвентаризація» й «Проводити документи»: кількість лише видно.
-          Праворуч «Мінімальний залишок» — одиниця та сама, що в кількості (сама, без вибору) */}
-      <div className={PAIR}>
-      {withVariants || serial ? (
-        // товар з характеристиками: кількість — у кожного варіанту; з унікальними номерами — скільки екземплярів; тут лише одиниця
-        <FormField id={`${formId}-unit`} label="Одиниця виміру">
-          {(fieldProps) => (
-            <Controller
-              control={control}
-              name="unit"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger id={fieldProps.id} aria-describedby={fieldProps['aria-describedby']} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent position="popper">
-                    {Object.entries(UNITS).map(([value, u]) => (
-                      <SelectItem key={value} value={value}>
-                        {u.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          )}
-        </FormField>
-      ) : (
-      <FormField
-        id={`${formId}-quantity`}
-        label={quantityLabel}
-        optional
-        error={errors.quantity?.message ?? errors.unit?.message}
-      >
-        {(fieldProps) => (
-          <AddonField>
-            <AddonInput
-              {...fieldProps}
-              {...register('quantity')}
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder={quantityPlaceholder}
-              disabled={quantityLocked}
-            />
-            <EmbeddedSelect
-              control={control}
-              name="unit"
-              label="Одиниця виміру"
-              options={Object.entries(UNITS).map(([value, unit]) => ({ value, label: unit.short }))}
-            />
-          </AddonField>
-        )}
-      </FormField>
-      )}
-      <FormField id={`${formId}-min`} label="Мінімальний залишок" optional description={withVariants ? 'Для варіантів, де не вписано свого (таблиця нижче)' : undefined} error={errors.minStock?.message}>
-        {(fieldProps) => (
-          <AddonField>
-            <AddonInput {...fieldProps} {...register('minStock')} inputMode="decimal" autoComplete="off" placeholder="0" />
-            <AddonText>{UNITS[unit]?.short ?? ''}</AddonText>
-          </AddonField>
-        )}
-      </FormField>
-      </div>
-
 
       <FormField
         id={`${formId}-photos`}
         label="Фото"
-        optional
         description={
           withVariants
             ? `Для варіантів без своїх фото (свої — у таблиці нижче). До ${MAX_PRODUCT_PHOTOS} фото, до 10 МБ`
@@ -316,6 +206,115 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
           />
         )}
       </FormField>
+
+      <div className="flex flex-col">
+        <FormSection title={showPurchase ? 'Закупівля й залишок' : 'Залишок'} summary={stockSummary} defaultOpen={stockOpen} forceOpen={stockErrors}>
+          {/* Артикул — свій код товару в магазині (літери й цифри: «MD905-BL-M»); Штрихкод — цифри з упаковки (EAN-13) */}
+          <div className={PAIR}>
+            {/* ціна закупівлі — лише з правилом «Бачити ціну закупівлі» */}
+            {showPurchase && <PriceField formId={formId} form={form} name="purchasePrice" currencyField="purchaseCurrency" label="Ціна закупівлі" currencies={currencies} rates={rates} />}
+            {!withVariants && text('sku', 'Артикул', { maxLength: 50, spellCheck: false, placeholder: 'Наприклад: MD905-BL-M' })}
+          </div>
+          {/* Ставка ПДВ — лише для мережі-платника ПДВ (ГО з ІПН у ДПС); пів рядка з sm, як ціна */}
+          {vatPayer && (
+            <div className={PAIR}>
+              <FormField id={`${formId}-vat`} label="Ставка ПДВ">
+                {(fieldProps) => (
+                  <Controller
+                    control={control}
+                    name="vat"
+                    render={({ field }) => (
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <SelectTrigger id={fieldProps.id} aria-describedby={fieldProps['aria-describedby']} className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent position="popper">
+                          {VAT_ORDER.map((key) => (
+                            <SelectItem key={key} value={key}>
+                              {VAT_RATES[key].letter} — {VAT_RATES[key].label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                )}
+              </FormField>
+            </div>
+          )}
+
+          <div className={PAIR}>
+          {withVariants || serial ? (
+            // товар з характеристиками: кількість — у кожного варіанту; з унікальними номерами — скільки екземплярів; тут лише одиниця
+            <FormField id={`${formId}-unit`} label="Одиниця виміру">
+              {(fieldProps) => (
+                <Controller
+                  control={control}
+                  name="unit"
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger id={fieldProps.id} aria-describedby={fieldProps['aria-describedby']} className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent position="popper">
+                        {Object.entries(UNITS).map(([value, u]) => (
+                          <SelectItem key={value} value={value}>
+                            {u.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              )}
+            </FormField>
+          ) : (
+          <FormField
+            id={`${formId}-quantity`}
+            label={quantityLabel}
+                error={errors.quantity?.message ?? errors.unit?.message}
+          >
+            {(fieldProps) => (
+              <AddonField>
+                <AddonInput
+                  {...fieldProps}
+                  {...register('quantity')}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder={quantityPlaceholder}
+                  disabled={quantityLocked}
+                />
+                <EmbeddedSelect
+                  control={control}
+                  name="unit"
+                  label="Одиниця виміру"
+                  options={Object.entries(UNITS).map(([value, unit]) => ({ value, label: unit.short }))}
+                />
+              </AddonField>
+            )}
+          </FormField>
+          )}
+          <FormField id={`${formId}-min`} label="Мінімальний залишок" description={withVariants ? 'Для варіантів, де не вписано свого (таблиця нижче)' : undefined} error={errors.minStock?.message}>
+            {(fieldProps) => (
+              <AddonField>
+                <AddonInput {...fieldProps} {...register('minStock')} inputMode="decimal" autoComplete="off" placeholder="0" />
+                <AddonText>{UNITS[unit]?.short ?? ''}</AddonText>
+              </AddonField>
+            )}
+          </FormField>
+          </div>
+
+
+        </FormSection>
+        <FormSection title="Група й знижка на касі" summary={groupSummary} forceOpen={Boolean(errors.discountValue)}>
+          <GroupAndDiscount formId={formId} form={form} network={network} />
+        </FormSection>
+        {canFinance(network) && (
+          <FormSection title="Зарплата продавцю" summary={payrollSummary} forceOpen={Boolean(errors.payrollValue)}>
+            <PayrollField formId={formId} form={form} />
+          </FormSection>
+        )}
+      </div>
     </div>
   )
 }
@@ -347,7 +346,7 @@ function GroupAndDiscount({ formId, form, network }) {
   return (
     <>
       <div className={PAIR}>
-        <FormField id={`${formId}-group`} label="Група" optional>
+        <FormField id={`${formId}-group`} label="Група">
           {(fieldProps) => (
             <Controller
               control={control}
@@ -433,7 +432,7 @@ function PayrollField({ formId, form }) {
   } = form
   return (
     <div className={PAIR}>
-      <FormField id={`${formId}-payroll`} label="Зарплата продавцю" optional error={errors.payrollValue?.message} description="Порожньо — як у групи чи схеми працівника">
+      <FormField id={`${formId}-payroll`} label="За один проданий" error={errors.payrollValue?.message} description="Порожньо — як у групи чи схеми працівника">
         {(fieldProps) => (
           <AddonField>
             <AddonInput {...fieldProps} {...register('payrollValue')} inputMode="decimal" autoComplete="off" placeholder="—" />
@@ -497,7 +496,6 @@ function PriceField({ formId, form, name, currencyField, label, currencies, rate
     <FormField
       id={`${formId}-${name}`}
       label={label}
-      optional
       description={description}
       error={errors[name]?.message ?? errors[currencyField]?.message}
     >
@@ -963,6 +961,7 @@ export function ProductDialog({
                   vatPayer={isVatPayerNetwork(network)}
                   withVariants={withVariants}
                   serial={serial.on}
+                  stockOpen={isNew}
                 />
                 {/* одне вікно для всіх видів товару (рішення власника 2026-11-28, макет V3aS9ubiFDgZvvLNHAUFb9): варіанти —
                     перемикачем; наявний товар вид не змінює (звичайний у товар з варіантами не перетворюється) */}
@@ -1042,6 +1041,7 @@ export function ProductDialog({
                 quantityLabel={toDocument ? 'Кількість у приході' : soloOf(network) ? undefined : `Кількість · ${store.name}`}
                 vatPayer={isVatPayerNetwork(network)}
                 serial={serial.on}
+                stockOpen
               />
               {/* з приходу: товар з унікальними номерами — номери екземплярів підуть рядком приходу */}
               <ListBox className="mt-6">{serialSwitch}</ListBox>

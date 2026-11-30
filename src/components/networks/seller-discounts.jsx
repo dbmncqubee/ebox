@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 
 import { AddonField, AddonInput, AddonSelect } from '@/components/addon-field'
 import { FIELD_BUTTON } from '@/components/field-button'
+import { HelpTip } from '@/components/help-tip'
 import { FormField } from '@/components/form-field'
 import { ListBox, ListRow, SwitchRow } from '@/components/list-box'
 import { HeaderAction } from '@/components/networks/settings-header'
@@ -103,9 +104,8 @@ export function DiscountFlow({ network }) {
               {i + 1}
             </span>
             <span className="text-sm font-semibold">{s.title}</span>
-            <s.icon className="ml-auto size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <HelpTip text={s.text} label={`Пояснення: ${s.title}`} className="ml-auto" />
           </span>
-          <span className="text-xs text-muted-foreground">{s.text}</span>
           <span className={cn('mt-auto text-xs font-medium', s.on ? 'text-gs-green-fg' : 'text-muted-foreground')}>{s.state}</span>
         </li>
       ))}
