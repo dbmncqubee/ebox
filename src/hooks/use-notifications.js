@@ -14,7 +14,7 @@ import { useWorkplaceNotices } from '@/lib/workplace'
 function updateNotification(update) {
   const base = { id: 'update', networkId: null, locationKind: null, locationId: null, place: 'Програма EBox', date: null, to: null, settingsTab: 'about' }
   if (update.status === 'ready') return { ...base, kind: 'update-ready', title: `Оновлення EBox ${update.version} готове`, summary: 'Перезапустіть, щоб оновити — або оновиться, коли закриєте програму' }
-  if (update.status === 'downloading') return { ...base, kind: 'update-downloading', title: `Завантажується оновлення EBox ${update.version} · ${update.progress ?? 0}%`, summary: downloadedText(update) }
+  if (update.status === 'downloading') return { ...base, kind: 'update-downloading', title: `Завантажується оновлення EBox ${update.version} · ${update.progress ?? 0}%`, summary: downloadedText(update), progress: update.progress ?? 0 }
   if (update.status === 'available') return { ...base, kind: 'update-available', title: `Доступне оновлення EBox ${update.version}`, summary: update.size ? formatMb(update.size) : '' }
   return null
 }

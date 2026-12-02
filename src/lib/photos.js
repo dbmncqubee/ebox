@@ -694,6 +694,7 @@ export function subscribePhotoCache(listener) {
 }
 
 let caching = null
+let clearing = false // видаляємо фото з пристрою (clearDevicePhotos) — не завантажувати тим часом
 let lastRefs = null // фото товарів з останньої синхронізації — щоб звірити архів, коли налаштування увімкнули знову
 /**
  * Завантажити на пристрій усі фото з refs («ph:…» товарів усіх мереж), яких тут ще немає; по 8 одночасно.
@@ -714,7 +715,7 @@ export function cachePhotos(refs) {
     archived: keep ? 0 : ids.filter((id) => archiveIds.has(id) && !localIds.has(id)).length,
     off: !keep,
   })
-  if (!keep || reconciling) return Promise.resolve()
+  if (!keep || reconciling || clearing) return Promise.resolve()
   if (caching) return caching
   const now = Date.now()
   for (const [id, at] of missingOnServer) if (now - at > MISSING_RETRY_MS) missingOnServer.delete(id)
@@ -743,7 +744,7 @@ export function cachePhotos(refs) {
     emitCache({ loading: true })
     let offline = false
     const worker = async () => {
-      while (queue.length && !offline && getOfflinePhotos()) {
+      while (queue.length && !offline && getOfflinePhotos() && !clearing) {
         const id = queue.shift()
         const upgrade = liteIds.has(id)
         if (!upgrade && localIds.has(id)) continue
@@ -788,6 +789,49 @@ export function cachePhotos(refs) {
     emit()
   })
   return caching
+}
+
+/* ---------- видалити фото з пристрою ---------- */
+
+/**
+ * Кнопка «Видалити» у вкладці «Без інтернету» (рішення власника 2026-12-02): прибрати з пристрою всі фото товарів —
+ * і збережені, і стиснені в архіві. Фото, яке ще не на сервері (черга), лишається: оригінал лише тут. Налаштування
+ * увімкнено — після наступної синхронізації фото завантажаться знову самі (cachePhotos); вимкнено — фото з сервера.
+ * → скільки фото прибрали.
+ */
+export async function clearDevicePhotos() {
+  clearing = true
+  const run = async () => {
+    await (caching ?? Promise.resolve()).catch(() => {})
+    await loadKeys()
+    const removed = new Set([...localIds].filter((id) => !pendingIds.has(id)))
+    for (const id of archiveIds) removed.add(id)
+    await txRun(['blobs', 'pending'], (tx) => {
+      for (const id of localIds) {
+        if (pendingIds.has(id)) continue
+        // фото могли щойно додати в іншому вікні — перевіряємо чергу в тій самій транзакції
+        const pending = tx.objectStore('pending').get(id)
+        pending.onsuccess = () => {
+          if (!pending.result) tx.objectStore('blobs').delete(id)
+        }
+      }
+    })
+    await txRun(['archive', 'lite'], (tx) => {
+      tx.objectStore('archive').clear()
+      tx.objectStore('lite').clear()
+    })
+    await loadKeys()
+    return removed.size
+  }
+  const locked = typeof navigator !== 'undefined' && navigator.locks ? () => navigator.locks.request('ebox-photos-archive', run) : run
+  try {
+    return await locked()
+  } finally {
+    clearing = false
+    const ids = new Set((lastRefs ?? []).filter(isPhotoRef).map((r) => r.slice(PREFIX.length)))
+    emitCache({ local: [...ids].filter((id) => localIds.has(id) || archiveIds.has(id)).length, archived: 0 })
+    emit()
+  }
 }
 
 /* ---------- фото за посиланням (стовпець «Фото» в Excel) ---------- */

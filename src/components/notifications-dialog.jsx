@@ -188,7 +188,7 @@ const ACTIONS = {
 /**
  * Вікно «Сповіщення» — усе, що чекає дії саме цього користувача в усіх мережах, магазинах і
  * складах, де він є й має на це правило (lib/notifications.js), нові зверху.
- * Рядок (ListBox — як усі списки: без рамки, лінії між рядками; плашка наведення 6px, поле 8px): значок IconBox → що треба зробити
+ * Рядок (ListBox — як усі списки: без рамки, лінії між рядками; плашка наведення 6px урівень із краями вмісту вікна, поле 12px): значок IconBox → що треба зробити
  * (назва), де це (мережа · точка · дата) і що в документі (позиції · кількість), 4px → кнопки-іконки
  * 40px праворуч НАВПРОТИ, через 8px, без тексту (назва — підказкою): «Відхилити» з рамкою → головна
  * дія заповнена. Натиснули на сповіщення (будь-де, крім кнопок) — вікно закривається і відкривається
@@ -210,10 +210,11 @@ export function NotificationsDialog() {
         {list.length === 0 ? (
           <EmptyState icon={Bell} title="Сповіщень немає" />
         ) : (
-          <ListBox as="ul" aria-label="Сповіщення" className="max-h-[60vh] overflow-y-auto">
+          <ListBox as="ul" aria-label="Сповіщення" className="-mx-1 max-h-[60vh] overflow-y-auto">
             {list.map((n) => (
               <NotificationRow
-                key={n.id}
+                // інший вид (оновлення: доступне → завантажується → готове) — новий рядок, без стану попередньої кнопки
+                key={`${n.id}:${n.kind}`}
                 notification={n}
                 onOpen={() => {
                   setOpen(false)
@@ -247,7 +248,9 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
     try {
       const { notice, to } = await action.run(n)
       if (notice) showNotice(notice)
-      // переносимо туди, де документ тепер (або сторінка мережі)
+      // переносимо туди, де документ тепер (або сторінка мережі); лишаємось у вікні — кнопки знову доступні
+      // (оновлення: «Завантажити» → смуга → «Перезапустити» одразу, без повторного відкриття вікна)
+      setBusy(null)
       onDone(to)
     } catch (err) {
       setError(err?.message || 'Не вдалося виконати дію. Спробуйте ще раз.')
@@ -257,9 +260,10 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
 
   return (
     // увесь рядок — посилання туди, де сповіщення (розтягнута кнопка); дії — іконками праворуч, поверх неї.
-    // Наведення — як у таблицях: заокруглена (6px) плашка gs-100, текст на 8px усередині від її краю; між рядками — лінії списку
+    // Наведення — заокруглена (6px) плашка gs-100 урівень із заголовком і × (список -mx-1 знімає його поле 4px); усередині 12px
+    // з усіх боків — як поле вікна й відступ × від краю (рішення власника 2026-12-02); між рядками — лінії списку
     <li className="flex flex-col gap-1 py-1">
-      <div className="relative flex items-center gap-3 rounded-md p-2 transition-colors has-[button[data-open]:hover]:bg-gs-100">
+      <div className="relative flex items-center gap-3 rounded-md p-3 transition-colors has-[button[data-open]:hover]:bg-gs-100">
         <IconBox icon={Icon} />
         <button
           type="button"
@@ -273,6 +277,12 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
             {n.date ? ` · ${dateFormat.format(new Date(n.date))}` : ''}
           </span>
           {n.summary && <span className="text-xs text-muted-foreground">{n.summary}</span>}
+          {/* завантаження оновлення — смуга, як у «Про програму» */}
+          {n.progress != null && (
+            <span role="progressbar" aria-label="Завантаження оновлення" aria-valuemin={0} aria-valuemax={100} aria-valuenow={n.progress} className="mt-1 block h-2 overflow-hidden rounded-full bg-gs-200">
+              <span className="block h-full rounded-full bg-primary transition-[width]" style={{ width: `${n.progress}%` }} />
+            </span>
+          )}
         </button>
         {actions.length > 0 && (
           <div className="relative z-10 flex shrink-0 items-center gap-3">
@@ -291,7 +301,7 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
         )}
       </div>
       {error && (
-        <p role="alert" className="relative z-10 px-2 pb-1 pl-10 text-sm text-destructive">
+        <p role="alert" className="relative z-10 px-3 pb-1 pl-11 text-sm text-destructive">
           {error}
         </p>
       )}
