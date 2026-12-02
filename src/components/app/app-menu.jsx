@@ -575,7 +575,7 @@ export function LivePanel({ onNavigate, className, focusSearch = false, shortcut
         {!results && <PlaceTile key={network?.id ?? 'home'} networks={networks} network={network} onNavigate={onNavigate} />}
         {!results && primary && <PrimaryLink item={primary} pathname={pathname} onNavigate={onNavigate} />}
       </div>
-      <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-0.5 pb-3 [&>*]:shrink-0">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-0.5 pt-0.5 pb-3 [scrollbar-gutter:stable_both-edges] [&>*]:shrink-0">
         {results ? (
           <SearchResults results={results} pathname={pathname} onNavigate={done} />
         ) : (
@@ -682,7 +682,7 @@ export function CompactPanel() {
         <span className="w-full truncate px-1 text-center text-2xs leading-tight font-semibold">{title}</span>
       </button>
       <span aria-hidden="true" className="h-0.5 w-10 shrink-0 rounded-full bg-border" />
-      <div className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto">
+      <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto">
         {groups.map((group, i) => (
           <div key={group.key} className={cn('flex flex-col gap-2', i > 0 && 'border-t border-gs-a400 pt-2')}>
             {group.items.filter((item) => !item.sub).map((item) => {

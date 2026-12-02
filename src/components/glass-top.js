@@ -46,6 +46,8 @@ export function useGlassTop({ lift = false, body: bodySelector = GLASS_BODY } = 
 
     const measure = () => {
       raf = 0
+      // колонку вже прибрали (ПК ↔ телефон: інша розмітка) — замір, запланований до того, нічого не робить
+      if (!col.isConnected || !col.parentElement) return
       const header = lift ? document.querySelector('header.glass-bar') : null
       const liftPx = header && getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0
       col.style.setProperty('--glass-lift', `${liftPx}px`)

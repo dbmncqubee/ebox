@@ -413,27 +413,23 @@
 }
 
 /*
- * СКЛО (рішення власника 2026-11-30: «щоб не здавалось старим — прозорість, розмиття»; макет погоджено):
- * панелі оболонки (glass-panel: ліва панель, кошик, спливні списки) — напівпрозорі з розмиттям. Вікна — суцільні, скло в них лише на лівій
- * панелі вікна (glass-window-side: ліва колонка налаштувань на ПК, смуга вибору розділу на телефоні) — рішення власника 2026-12-02, варіант B.
- * !important — сильніше за класи тла на тих самих елементах.
+ * БЕЗ СКЛА (рішення власника 2026-12-02: «не подобається напівпрозорість і розмиття — прибрати всюди»): усе суцільне, без
+ * backdrop-filter. Назви класів (glass-*) лишились, щоб не перебудовувати розмітку: тепер це просто тло свого шару.
+ * Панелі оболонки (glass-panel: ліва панель, кошик, нижня смуга на телефоні) — тло лівої панелі; спливні списки — тло меню;
+ * ліва панель вікна (glass-window-side) — тло лівої панелі. !important — сильніше за класи тла на тих самих елементах.
  */
 .glass-panel {
-  background-color: color-mix(in srgb, var(--sidebar) 58%, transparent) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(1.6) !important;
-  backdrop-filter: blur(28px) saturate(1.6) !important;
+  background-color: var(--sidebar) !important;
   box-shadow: none;
 }
 :is([data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-slot="popover-content"]).glass-panel {
-  background-color: color-mix(in srgb, var(--popover) 82%, transparent) !important;
+  background-color: var(--popover) !important;
   box-shadow: var(--gs-shadow-menu);
 }
 .glass-window-side {
-  background-color: color-mix(in srgb, var(--sidebar) 58%, transparent) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(1.6);
-  backdrop-filter: blur(28px) saturate(1.6);
+  background-color: var(--sidebar) !important;
 }
-/* вікно з лівою панеллю: під панеллю вікно не малює свого тла (крізь неї видно сторінку), решта вікна — суцільна */
+/* вікно з лівою панеллю: під панеллю — тло панелі, решта вікна — тло вікна */
 [data-slot="dialog-content"]:has(.glass-window-side)::before {
   background-color: transparent;
 }
@@ -537,29 +533,25 @@
 }
 
 :root {
-  /* скляна картка: тло, світлий відблиск згори, тонка рамка (теплі плями на фоні прибрано — рішення власника 2026-11-30: «не подобаються ці блики») */
-  --glass-bg: color-mix(in srgb, #ffffff 62%, transparent);
+  /* картка (колишня «скляна»): той самий колір, що й раніше на тлі сторінки, але суцільний; світлий відблиск згори, тонка рамка */
+  --glass-bg: color-mix(in srgb, #ffffff 62%, var(--background));
   --glass-hi: color-mix(in srgb, #ffffff 85%, transparent);
   --glass-line: #00000012;
 }
 :root[data-theme="dark"] {
-  --glass-bg: #ffffff0d;
+  --glass-bg: color-mix(in srgb, #ffffff 5%, var(--background));
   --glass-hi: #ffffff14;
   --glass-line: #ffffff1a;
 }
-/* скляна картка (головні числа, кроки, «Порожньо»): напівпрозора, з розмиттям того, що під нею */
+/* картка «головні числа, кроки, «Порожньо»» — суцільна, без розмиття */
 .glass-card {
   border-radius: 1.125rem;
   background-color: var(--glass-bg);
-  -webkit-backdrop-filter: blur(20px) saturate(1.5);
-  backdrop-filter: blur(20px) saturate(1.5);
   box-shadow: inset 0 1px 0 var(--glass-hi), 0 0 0 1px var(--glass-line);
 }
-/* вікна: сторінка позаду розмита, саме вікно — матове скло */
+/* вікна: сторінка позаду лише притемнена (без розмиття) */
 [data-slot="dialog-overlay"] {
   background-color: color-mix(in srgb, #1e140a 18%, transparent) !important;
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
 }
 :root[data-theme="dark"] [data-slot="dialog-overlay"] {
   background-color: #00000059 !important;
@@ -588,41 +580,38 @@
     box-shadow: 0 0 0 1px var(--glass-line), 0 30px 80px -20px #00000059;
   }
 }
-/* смуга вгорі на телефоні — скло, як ліва панель */
+/* смуга вгорі на телефоні — тло сторінки */
 .glass-bar {
-  background-color: color-mix(in srgb, var(--background) 60%, transparent);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  backdrop-filter: blur(24px) saturate(1.6);
+  background-color: var(--background);
 }
 /*
- * Шапка таблиці, що прилипає, — прозора з розмиттям (не суцільна смуга поверх теплого фону). Розмиття — ОДНИМ шаром на весь
- * рядок шапки, а не на кожній клітинці (рішення власника 2026-12-02: «має бути ніби все один елемент» — розмиття окремих
- * клітинок різко обривалося на їхніх межах).
+ * Шапка таблиці, що прилипає, — суцільна, тлом сторінки (у вікні — тлом вікна), ОДНИМ шаром на весь рядок шапки, без розмиття.
  */
 .table-scroll {
-  --table-head-glass: color-mix(in srgb, var(--background) 55%, transparent);
+  --table-head-glass: var(--background);
+}
+[data-slot="dialog-content"] .table-scroll {
+  --table-head-glass: var(--popover);
 }
 .table-scroll thead tr {
   background-color: var(--table-head-glass);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
 }
 .table-scroll th {
   background-color: transparent !important;
 }
 
 /*
- * СКЛО ВГОРІ СТОРІНКИ (рішення власника 2026-12-02: «вся верхня панель — як шапка таблиці», для всього дизайну;
+ * ВЕРХ СТОРІНКИ — ОДИН ШАР (рішення власника 2026-12-02: «вся верхня панель — як шапка таблиці», для всього дизайну;
  * вимір — components/glass-top.js, колонка StoreLayout). Пошук, кнопки й «пігулки» над таблицею чи списком, шапка таблиці,
- * а на телефоні й смуга «де я» — ОДИН шар скла (те саме тло й розмиття, що в шапки таблиці): рядки й картки заходять під
- * усю панель і розмиваються, без різкого краю й без швів між панеллю і шапкою.
+ * а на телефоні й смуга «де я» — ОДИН суцільний шар (тло сторінки): рядки й картки заходять під усю панель, без різкого краю
+ * й без швів між панеллю і шапкою. Розмиття прибрано (рішення власника 2026-12-02, «без скла всюди»).
  */
 [data-glass] {
-  --glass-fill: color-mix(in srgb, var(--background) 55%, transparent);
+  --glass-fill: var(--background);
 }
-/* у вікні — скло кольору самого вікна (вікно й так напівпрозоре, див. «скло вікна» вище): шапка не темна смуга, а частина вікна */
+/* у вікні — тлом самого вікна: шапка не темна смуга, а частина вікна */
 [data-slot="dialog-body"][data-glass] {
-  --glass-fill: color-mix(in srgb, var(--popover) 60%, transparent);
+  --glass-fill: var(--popover);
 }
 /*
  * таблиця прокручується сама: рамка підтягується під панелі, скло — шар у рамці на висоту панелей і шапки.
@@ -649,16 +638,10 @@
   margin-bottom: calc(-1 * var(--glass-head));
   border-bottom: 1px solid transparent;
   background-color: var(--glass-fill);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
   pointer-events: none;
 }
 [data-glass="frame"] > .table-scroll thead {
   top: var(--glass-top);
-}
-[data-glass="frame"] > .table-scroll thead tr {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 /* прокручується колонка (картки на телефоні): панелі прилипають (glass-top.js), скло — шар у колонці під ними */
 [data-glass="list"]::before {
@@ -674,8 +657,6 @@
   margin-inline: calc(-1 * var(--glass-pad-l, 0px)) calc(-1 * var(--glass-pad-r, 0px));
   margin-bottom: calc(var(--glass-pad) - var(--glass-top) - var(--glass-gap));
   background-color: var(--glass-fill);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
   pointer-events: none;
 }
 /* телефон і планшет: колонка заходить під смугу «де я» — смуга стає частиною того самого скла (сама — прозора) */
@@ -690,8 +671,6 @@
 }
 :root:has([data-glass][data-lift]) header.glass-bar {
   background-color: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 /*
