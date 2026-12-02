@@ -272,6 +272,7 @@ async function flushWrites() {
         const tx = db.transaction(['blobs', 'pending'], 'readwrite')
         for (const w of batch) {
           tx.objectStore('blobs').put(w.blob, w.id)
+          noteSize('blobs', w.id, w.blob)
           tx.objectStore('pending').put(true, w.id)
         }
         tx.oncomplete = resolve
@@ -447,6 +448,8 @@ export async function loadPendingPhotos() {
     }
     emit()
     reconcile()
+    // розміри фото — один раз у фоні, щоб вкладка «Без інтернету» відкривалась одразу (не заважаємо запуску: через 5 с)
+    setTimeout(() => photoStorageInfo().catch(() => {}), 5000)
   } catch {
     // немає сховища — фото з сервера
   }
@@ -535,6 +538,7 @@ async function archiveLocal() {
         const small = liteIds.has(id) ? blob : await shrinkPhoto(blob)
         await txRun(['archive', 'lite'], (tx) => {
           tx.objectStore('archive').put(small, id)
+          noteSize('archive', id, small)
           tx.objectStore('lite').delete(id)
         })
         archiveIds.add(id)
@@ -594,7 +598,10 @@ async function restoreArchive() {
         for (const id of back) {
           const local = tx.objectStore('blobs').get(id)
           local.onsuccess = () => {
-            if (!local.result) tx.objectStore('blobs').put(smalls.get(id), id)
+            if (!local.result) {
+              tx.objectStore('blobs').put(smalls.get(id), id)
+              noteSize('blobs', id, smalls.get(id))
+            }
           }
         }
       })
@@ -650,28 +657,59 @@ function reconcile() {
   return reconciling
 }
 
-/** Скільки фото й місця: { local: { count, bytes }, archive: { count, bytes } } (вкладка «Без інтернету»). */
-export async function photoStorageInfo() {
-  const measure = async (store) => {
-    const db = await openDb(dbOfStore(store))
-    return new Promise((resolve, reject) => {
-      const total = { count: 0, bytes: 0 }
-      const request = db.transaction(store, 'readonly').objectStore(store).openCursor()
-      request.onsuccess = () => {
-        const cursor = request.result
-        if (!cursor) return resolve(total)
-        total.count++
-        total.bytes += cursor.value?.size ?? 0
-        cursor.continue()
+/*
+ * Скільки фото й місця (вкладка «Без інтернету»). Раніше щоразу перебирали ВСІ фото сховища (десятки тисяч — секунди), і
+ * ще раз після кожної порції завантажених. Тепер (рішення власника 2026-12-02): скільки фото — одразу з пам’яті (множини
+ * localIds / archiveIds), а розмір кожного фото рахуємо ОДИН раз — у фоні після запуску (loadPendingPhotos) — і пам’ятаємо;
+ * далі дораховуємо лише нові (записані фото кладуть свій розмір самі — noteSize).
+ */
+const sizes = { blobs: new Map(), archive: new Map() } // id → байти
+const noteSize = (store, id, blob) => sizes[store].set(id, blob?.size ?? 0)
+let measuring = null
+
+/** Дочитати розміри фото, яких ще немає в пам’яті: порціями по 2000 в одній транзакції (не по одному). */
+async function measureMissing(store, ids) {
+  const known = sizes[store]
+  const missing = [...ids].filter((id) => !known.has(id))
+  if (!missing.length) return
+  const db = await openDb(dbOfStore(store))
+  for (let i = 0; i < missing.length; i += 2000) {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(store, 'readonly')
+      const os = tx.objectStore(store)
+      for (const id of missing.slice(i, i + 2000)) {
+        const request = os.get(id)
+        request.onsuccess = () => request.result && known.set(id, request.result.size ?? 0)
       }
-      request.onerror = () => reject(request.error)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
     })
   }
+}
+
+const sumOf = (store, ids) => {
+  let bytes = 0
+  for (const id of ids) bytes += sizes[store].get(id) ?? 0
+  return bytes
+}
+
+/** Скільки фото — одразу, без сховища: { local, archive } (поки розміри ще рахуються). */
+export const photoCounts = () => ({ local: localIds.size, archive: archiveIds.size })
+
+/** Скільки фото й місця: { local: { count, bytes }, archive: { count, bytes } }. Порахованого не перечитує. */
+export async function photoStorageInfo() {
   try {
-    const [local, archive] = await Promise.all([measure('blobs'), measure('archive')])
-    return { local, archive }
+    measuring ??= Promise.all([measureMissing('blobs', localIds), measureMissing('archive', archiveIds)]).finally(() => {
+      measuring = null
+    })
+    await measuring
+    // поки дораховували, могли додатися нові — їх доберемо наступного разу
+    return {
+      local: { count: localIds.size, bytes: sumOf('blobs', localIds) },
+      archive: { count: archiveIds.size, bytes: sumOf('archive', archiveIds) },
+    }
   } catch {
-    return { local: { count: 0, bytes: 0 }, archive: { count: 0, bytes: 0 } }
+    return { local: { count: localIds.size, bytes: sumOf('blobs', localIds) }, archive: { count: archiveIds.size, bytes: sumOf('archive', archiveIds) } }
   }
 }
 
@@ -764,6 +802,7 @@ export function cachePhotos(refs) {
         try {
           const blob = await res.blob()
           await idb('blobs', 'readwrite', (store) => store.put(blob, id))
+          noteSize('blobs', id, blob)
           if (upgrade) await idb('lite', 'readwrite', (store) => store.delete(id))
           if (upgrade) {
             // стиснену копію — на оригінал (показ перечитає фото з пристрою)

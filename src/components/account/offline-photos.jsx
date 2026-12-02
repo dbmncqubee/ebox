@@ -9,6 +9,7 @@ import {
   clearDevicePhotos,
   getOfflinePhotos,
   getPhotoCacheSnapshot,
+  photoCounts,
   photoStorageInfo,
   setOfflinePhotos,
   subscribeOfflinePhotos,
@@ -36,18 +37,23 @@ export function OfflinePhotos() {
   const [error, setError] = useState('')
   const [cleared, setCleared] = useState(0) // після «Видалити» — перерахувати місце
 
-  // скільки фото й місця — перераховуємо, коли щось змінилось у сховищі (не частіше ніж раз на 0,5 с)
+  // скільки фото й місця: відкрили вкладку — одразу (пораховане береться з пам’яті); далі — коли щось змінилось у сховищі,
+  // не частіше ніж раз на 0,5 с
   const changeKey = `${cleared}:${on}:${cache.local}:${cache.work?.kind ?? ''}:${Math.floor((cache.work?.done ?? 0) / 200)}:${cache.loading}`
+  const shownOnce = info !== null
   useEffect(() => {
     let alive = true
-    const timer = setTimeout(() => {
-      photoStorageInfo().then((next) => alive && setInfo(next))
-    }, 500)
+    const timer = setTimeout(
+      () => {
+        photoStorageInfo().then((next) => alive && setInfo(next))
+      },
+      shownOnce ? 500 : 0
+    )
     return () => {
       alive = false
       clearTimeout(timer)
     }
-  }, [changeKey])
+  }, [changeKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const work = cache.work
   let icon = on ? HardDrive : Archive
@@ -62,10 +68,12 @@ export function OfflinePhotos() {
     icon = Loader2
     title = `Завантажуємо фото: ${number.format(cache.local)} з ${number.format(cache.total)}…`
     note = 'Після цього їх видно й без інтернету'
-  } else if (info) {
-    const shown = on ? info.local : info.archive
-    canClear = info.local.count + info.archive.count > 0
-    title = `${on ? 'На пристрої' : 'В архіві'}: ${number.format(shown.count)} фото · ${formatSize(shown.bytes)}`
+  } else {
+    // скільки фото — одразу з пам’яті; місце — щойно пораховано (рахується раз у фоні після запуску, lib/photos.js)
+    const counts = photoCounts()
+    const shown = info ? (on ? info.local : info.archive) : { count: on ? counts.local : counts.archive, bytes: null }
+    canClear = info ? info.local.count + info.archive.count > 0 : counts.local + counts.archive > 0
+    title = `${on ? 'На пристрої' : 'В архіві'}: ${number.format(shown.count)} фото · ${shown.bytes == null ? 'рахуємо місце…' : formatSize(shown.bytes)}`
     note = on
       ? 'Нові фото завантажуються самі після синхронізації'
       : shown.count
