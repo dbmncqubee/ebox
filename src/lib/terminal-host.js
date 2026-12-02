@@ -10,6 +10,7 @@
 import { apiFetch } from '@/lib/api'
 import { getAccountToken, getAuthSnapshot, thisDevice } from '@/lib/auth'
 import { formatUah } from '@/lib/currencies'
+import { deviceTerminalFor } from '@/lib/device-terminals'
 import { getNetworksSnapshot } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { pingTerminal, runTerminal, terminalBusyHere, terminalHostId } from '@/lib/terminal'
@@ -106,7 +107,9 @@ async function onJob({ id }) {
     ops.delete(id)
     return // уже взято, скасовано або запізно — нічого не проводимо
   }
-  const terminal = registrarsOf(job.networkId).find((r) => r.id === job.registrarId)?.terminal
+  // термінал, вибраний для цієї каси на цьому комп’ютері (lib/device-terminals.js), інакше — записаний у касі
+  const network = getNetworksSnapshot().find((n) => n.id === job.networkId)
+  const terminal = deviceTerminalFor(network, job.registrarId) ?? registrarsOf(job.networkId).find((r) => r.id === job.registrarId)?.terminal
   if (!terminal) return finish(id, { error: { code: 'unavailable', message: 'На цьому комп’ютері немає налаштувань термінала. Синхронізуйте програму.' } })
   if (terminalBusyHere(terminal)) return finish(id, { error: { code: 'unavailable', message: 'Термінал зайнятий іншою оплатою. Завершіть її й повторіть.' } })
   showNotice({

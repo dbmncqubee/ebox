@@ -6,6 +6,7 @@ import { installErrorReporting } from '@/lib/error-report'
 import { startSync } from '@/lib/sync'
 import { startPhotoMigration } from '@/lib/photo-migrate'
 import { startTerminalHost } from '@/lib/terminal-host'
+import { startDeviceTerminals } from '@/lib/device-terminals'
 // програма для Windows: оновлення інтерфейсу й F5 / Ctrl+R (як у браузері) — одразу під час запуску
 import '@/lib/desktop-update'
 // шрифт shadcn/ui — Geist (кирилиця включно; рішення власника 2026-11-20)
@@ -40,6 +41,8 @@ startSync()
 startPhotoMigration()
 // програма для Windows: оплати з телефонів — на термінал каси (lib/terminal-host.js)
 startTerminalHost()
+// програма для Windows: термінали цього комп’ютера — перенести ті, що раніше налаштовували в касах (lib/device-terminals.js)
+startDeviceTerminals()
 
 // Последняя страховка: вместо пустого белого экрана — сообщение и кнопка.
 // Обычно до сюда ошибки не доходят — их ловят обработчики внутри каркаса.

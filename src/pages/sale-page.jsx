@@ -85,8 +85,8 @@ import { playScanSignal } from '@/lib/scan-sound'
 import { getProductById, UNITS } from '@/lib/products'
 import { baseName, collapseVariants, optionLabel, range, variantGroups } from '@/lib/variants'
 import { plural, VARIANT_FORMS } from '@/lib/plural'
-import { receiptPlace, registrarsHere, terminalOf } from '@/lib/prro'
-import { terminalForSale } from '@/lib/terminal'
+import { receiptPlace, registrarsHere } from '@/lib/prro'
+import { deviceTerminalFor } from '@/lib/device-terminals'
 import { clearPendingPayment, isRemote, pendingPayment, recoverPending, remoteTerminalFor } from '@/lib/terminal-remote'
 import { NOT_PAID, PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
 import { networkPath, productsPath, salePath } from '@/lib/routes'
@@ -1328,7 +1328,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   const [paidCard, setPaidCard] = useState(null)
   // програма для Windows — термінал каси; телефон і браузер — термінал каси через комп’ютер у тій самій мережі
   // (lib/terminal-remote; термінала в локальній мережі немає — картка проходить без нього)
-  const terminal = saleRegistrarId ? (terminalForSale(terminalOf(network, saleRegistrarId)) ?? remoteTerminalFor(network, store)) : null
+  const terminal = saleRegistrarId ? (deviceTerminalFor(network, saleRegistrarId) ?? remoteTerminalFor(network, store)) : null
   // телефон: оплата пішла на термінал, а сторінку закрили чи зв’язок обірвався — якщо вона пройшла, чек без другого списання
   useEffect(() => {
     let alive = true

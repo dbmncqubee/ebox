@@ -21,9 +21,9 @@ import { smartMatch } from '@/lib/smart-search'
 import { formatUah } from '@/lib/currencies'
 import { UNITS } from '@/lib/products'
 import { thisDevice } from '@/lib/auth'
-import { registrarsHere, terminalOf } from '@/lib/prro'
+import { registrarsHere } from '@/lib/prro'
 import { modeOf, returnModeText } from '@/lib/fiscal/docs'
-import { terminalForSale } from '@/lib/terminal'
+import { deviceTerminalFor } from '@/lib/device-terminals'
 import { remoteTerminalFor } from '@/lib/terminal-remote'
 import { PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
 import { isMyShift, isServerShift, pickRegistrar, useCashStatus } from '@/lib/cash'
@@ -178,7 +178,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
         registrarId = opened.registrarId
       }
       // на картку — через термінал каси, якщо продаж оплачено через термінал (повернення за RRN)
-      const terminal = terminalForSale(terminalOf(network, registrarId)) ?? remoteTerminalFor(network, store) // телефон — через комп’ютер каси в тій самій мережі
+      const terminal = deviceTerminalFor(network, registrarId) ?? remoteTerminalFor(network, store) // телефон — через комп’ютер каси в тій самій мережі
       let card = refunded && refunded.saleId === sale.id && Math.abs(refunded.amount - split.card) <= 0.001 ? refunded.info : null
       if (terminal && split.card > 0 && sale.receipt.card?.rrn && !card) {
         const result = await terminalPay.run(terminal, 'refund', { amount: split.card, rrn: sale.receipt.card.rrn })

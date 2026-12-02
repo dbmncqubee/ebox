@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, useSyncExternalStore } from 'react'
 import { CircleAlert, CircleCheck, CreditCard, Loader2, ScanSearch, Usb, Wifi } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -6,7 +6,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/form-field'
 import { Segmented, SEGMENT_ACTIVE, SEGMENT_TRACK } from '@/components/segmented'
-import { setRegistrarTerminal } from '@/lib/prro'
+import { useAccountSettings } from '@/hooks/use-account-settings'
+import { deviceTerminalChoice, getDeviceTerminalsSnapshot, subscribeDeviceTerminals } from '@/lib/device-terminals'
 import { checkTerminalHost, findTerminals, pingTerminal, TERMINAL_PORT, terminalLabel, terminalReachableHere, terminalsHere } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
 
@@ -16,44 +17,43 @@ const CONNECTIONS = [
 ]
 
 /**
- * Рядок термінала під касою (вкладка «Каси»): іконка → «Термінал ПриватБанку» і адреса → «Змінити» /
- * «Під’єднати». Блок на тон темніший за картку, на всю її ширину, 48px, поле 12px.
- * canManage — може змінювати (правило «Каса» в налаштуваннях мережі).
- * Лише в програмі EBox для Windows: у браузері рядка немає (термінал там не працює).
+ * Рядок термінала під касою (налаштування магазину → «Каси»), лише в програмі для Windows. Термінал тепер належить
+ * комп’ютеру, а не касі (рішення власника 2026-12-02): тут — що вибрано для цієї каси НА ЦЬОМУ комп’ютері → «Термінали»
+ * відкриває «Налаштування» → «Цей пристрій» → «Термінали». Вибирають термінал на самій касі (кнопка з карткою над кошиком).
+ * Блок на тон темніший за картку, на всю її ширину, 48px, поле 12px.
  */
-export function TerminalLine({ network, registrar, canManage }) {
-  const [open, setOpen] = useState(false)
+export function TerminalLine({ network, registrar }) {
+  const openSettings = useAccountSettings()
+  useSyncExternalStore(subscribeDeviceTerminals, getDeviceTerminalsSnapshot, getDeviceTerminalsSnapshot)
   if (!terminalsHere()) return null
-  const terminal = registrar.terminal ?? null
+  const { terminal } = deviceTerminalChoice(network, registrar.id)
   const Icon = terminal?.connection === 'usb' ? Usb : CreditCard
   return (
     <div className="surface flex min-h-12 items-center gap-3 rounded-xl p-3">
       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className={cn('truncate text-sm font-medium', !terminal && 'text-muted-foreground')}>
-          {terminal ? 'Термінал ПриватБанку' : 'Термінал не під’єднано'}
+          {terminal ? `Термінал ПриватБанку · ${terminalLabel(terminal)}` : 'Без термінала на цьому комп’ютері'}
         </span>
-        <span className="truncate text-xs text-muted-foreground">{terminal ? terminalLabel(terminal) : 'Оплата карткою — без зв’язку з терміналом'}</span>
+        <span className="text-xs text-muted-foreground">Термінали під’єднують до комп’ютера, а котрим платити — вибирають на самій касі</span>
       </div>
-      {canManage && (
-        <Button type="button" size="sm" variant={terminal ? 'secondary' : 'default'} className="shrink-0" onClick={() => setOpen(true)}>
-          {terminal ? 'Змінити' : 'Під’єднати'}
-        </Button>
-      )}
-      {canManage && <TerminalDialog network={network} registrar={registrar} open={open} onOpenChange={setOpen} />}
+      <Button type="button" size="sm" variant="secondary" className="shrink-0" onClick={() => openSettings('terminals')}>
+        Термінали
+      </Button>
     </div>
   )
 }
 
 /**
- * Вікно «Термінал для «Каса 1»»: «Знайти автоматично» (мережа цього комп’ютера й USB; знайдені — рядками, один вільний
- * підставляється сам) → підключення (Мережа / USB) → для мережі IP і порт (2000), для USB — пояснення
- * про драйвер банку → «Перевірити зв’язок» і результат → унизу «Відключити» ліворуч (якщо вже під’єднано) і «Зберегти».
- * Банк не обирають: поки лише ПриватБанк. Зберегти можна й без перевірки (налаштовують не з каси).
+ * Вікно «Додати термінал» / «Термінал ПриватБанку» (термінали цього комп’ютера — lib/device-terminals.js): «Знайти
+ * автоматично» (мережа цього комп’ютера й USB; знайдені — рядками, один вільний підставляється сам) → підключення
+ * (Мережа / USB) → для мережі IP і порт (2000), для USB — пояснення про драйвер банку → «Перевірити зв’язок» і результат →
+ * унизу «Прибрати» ліворуч (якщо термінал уже додано) і «Зберегти». Банк не обирають: поки лише ПриватБанк.
+ * saved — термінал, який змінюємо (немає — додаємо); taken — Map(адреса IP → чий) уже доданих: у пошуку недоступні;
+ * onSave(terminal) / onRemove() — async, помилка — під формою.
  */
-export function TerminalDialog({ network, registrar, open, onOpenChange }) {
+export function TerminalDialog({ title, saved = null, taken = new Map(), open, onOpenChange, onSave, onRemove }) {
   const id = useId()
-  const saved = registrar.terminal ?? null
   const [connection, setConnection] = useState(saved?.connection ?? 'network')
   const [host, setHost] = useState(saved?.connection === 'network' ? saved.host : '')
   const [port, setPort] = useState(String(saved?.connection === 'network' ? saved.port : TERMINAL_PORT.network))
@@ -119,11 +119,7 @@ export function TerminalDialog({ network, registrar, open, onOpenChange }) {
     setFinding(true)
     setSearch(null)
     setCheck(null)
-    // термінали інших кас мережі — не пінгуємо (там може йти оплата), лише позначаємо
-    const taken = new Map()
-    for (const r of (network.prro?.units ?? []).flatMap((u) => u.registrars)) {
-      if (r.id !== registrar.id && !r.closed && r.terminal?.connection === 'network') taken.set(r.terminal.host, r.name)
-    }
+    // уже додані термінали — не пінгуємо (там може йти оплата), лише позначаємо
     try {
       const result = await findTerminals({ taken })
       setSearch(result)
@@ -142,10 +138,7 @@ export function TerminalDialog({ network, registrar, open, onOpenChange }) {
     setBusy(true)
     setError('')
     try {
-      await setRegistrarTerminal(network.id, registrar.id, {
-        ...draft,
-        ...(check?.ok ? { checkedAt: new Date().toISOString() } : {}),
-      })
+      await onSave({ ...draft, ...(check?.ok ? { checkedAt: new Date().toISOString() } : {}) })
       onOpenChange(false)
     } catch (err) {
       setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
@@ -158,10 +151,10 @@ export function TerminalDialog({ network, registrar, open, onOpenChange }) {
     setBusy(true)
     setError('')
     try {
-      await setRegistrarTerminal(network.id, registrar.id, null)
+      await onRemove()
       onOpenChange(false)
     } catch (err) {
-      setError(err?.message || 'Не вдалося відключити. Спробуйте ще раз.')
+      setError(err?.message || 'Не вдалося прибрати. Спробуйте ще раз.')
     } finally {
       setBusy(false)
     }
@@ -171,7 +164,7 @@ export function TerminalDialog({ network, registrar, open, onOpenChange }) {
     <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Термінал для «{registrar.name}»</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
 
         <div className="flex flex-col gap-3">
@@ -276,9 +269,9 @@ export function TerminalDialog({ network, registrar, open, onOpenChange }) {
         )}
 
         <DialogFooter>
-          {saved && (
-            <Button type="button" variant="danger" className=" sm:mr-auto" disabled={busy} onClick={disconnect}>
-              Відключити
+          {saved && onRemove && (
+            <Button type="button" variant="danger" className="sm:mr-auto" disabled={busy} onClick={disconnect}>
+              Прибрати
             </Button>
           )}
           <Button type="button" disabled={busy} onClick={save}>
@@ -295,7 +288,7 @@ export function TerminalDialog({ network, registrar, open, onOpenChange }) {
  * Результат «Знайти автоматично»: вертикальний перемикач-сегменти — той самий вигляд, що Segmented, лише пункти один під
  * одним: смуга bg-control, заокруглення 12px, поле 4px з усіх боків і між пунктами; пункт 48px, заокруглення 8px
  * (12 = 8 + 4 — краї смуги й пункту рівні); вибраний — тло сторінки, без тіні. У пункті: значок → «Термінал ПриватБанку»
- * і адреса → зелена галочка у вибраного; вже під’єднаний до іншої каси — недоступний, з її назвою. Нічого — пояснення, що перевірено й що робити.
+ * і адреса → зелена галочка у вибраного; вже доданий на цьому комп’ютері — недоступний, з позначкою «уже додано». Нічого — пояснення, що перевірено й що робити.
  */
 function FoundTerminals({ search, isPicked, onPick }) {
   const { found, subnets, level } = search
@@ -344,7 +337,7 @@ function FoundTerminals({ search, isPicked, onPick }) {
                 <span className="truncate text-sm">Термінал ПриватБанку</span>
                 <span className="truncate text-xs font-normal text-muted-foreground">
                   {terminal.connection === 'usb' ? 'USB · драйвер банку на цьому комп’ютері' : terminalLabel(terminal)}
-                  {takenBy ? ` · уже під’єднано до «${takenBy}»` : ''}
+                  {takenBy ? ` · ${takenBy}` : ''}
                 </span>
               </span>
               {picked && <CircleCheck className="size-4 shrink-0 text-gs-green-fg" aria-hidden="true" />}

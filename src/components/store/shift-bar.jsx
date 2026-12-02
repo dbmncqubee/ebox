@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle, ArrowDownToLine, ArrowUpFromLine, ChevronDown, CreditCard, FileText, Loader2, Lock, Receipt, RefreshCw, WifiOff } from 'lucide-react'
+import { AlertCircle, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, CreditCard, FileText, Loader2, Lock, Plus, Receipt, RefreshCw, WifiOff } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -22,8 +22,9 @@ import { sellersHere } from '@/lib/sellers'
 import { formatUah } from '@/lib/currencies'
 import { can, canNetwork } from '@/lib/networks'
 import { pointSettingsPath } from '@/lib/routes'
-import { receiptPlace, REGISTRAR_MODES, registrarsHere, terminalOf } from '@/lib/prro'
-import { terminalForSale } from '@/lib/terminal'
+import { receiptPlace, REGISTRAR_MODES, registrarsHere } from '@/lib/prro'
+import { terminalsHere } from '@/lib/terminal'
+import { chooseTerminal, deviceTerminalChoice, getDeviceTerminalsSnapshot, subscribeDeviceTerminals } from '@/lib/device-terminals'
 import { cashInDrawer, closeShift, isShiftHere, openShift, serviceCash, shiftNumberOf, shiftTotals } from '@/lib/shifts'
 import { isMyShift, isServerShift, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
 import { isFiscalMode } from '@/lib/fiscal/receipts'
@@ -89,9 +90,17 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
   const [zOpen, setZOpen] = useState(false)
   // термінал каси (лише в програмі для Windows): на зв’язку чи ні. Перевіряє сам лише вигляд 'header'
   // (кнопка зміни в шапці кошика) — одразу, далі раз на 2 хв (і без відкритої зміни); решта виглядів лише читає стан
-  const terminal = registrar ? terminalForSale(terminalOf(network, registrar.id)) : null
+  // термінал — той, що вибрано для цієї каси на цьому комп’ютері (lib/device-terminals.js; рішення власника 2026-12-02)
+  const deviceTerminals = useSyncExternalStore(subscribeDeviceTerminals, getDeviceTerminalsSnapshot, getDeviceTerminalsSnapshot)
+  const terminalChoice = registrar ? deviceTerminalChoice(network, registrar.id) : { terminal: null, chosen: false }
+  const terminal = terminalChoice.terminal
   // і коли зміну ще не відкрито (відкриється з першим чеком) — касир одразу бачить, чи термінал на зв’язку
   const terminalStatus = useTerminalStatus(terminal, { poll: layout === 'header' })
+  // термінал підставлено сам (єдиний на комп’ютері / той, що був у каси) — запам’ятати вибір (і для телефонів — у касу)
+  const implicitTerminal = layout === 'header' && registrar && terminal && !terminalChoice.chosen ? terminal.id : null
+  useEffect(() => {
+    if (implicitTerminal) chooseTerminal(network.id, registrar.id, implicitTerminal)
+  }, [implicitTerminal]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- немає каси (pickRegistrar дає касу, щойно в магазині є хоч одна) ----
   if (!registrar) {
@@ -353,8 +362,18 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
   if (layout === 'header') {
     return (
       <>
-        {/* термінал каси: кнопка-іконка ліворуч від кнопки зміни (натиснули — перевіряємо зв’язок, іконка — стрілки, що крутяться) */}
-        {(selling || autoOpen) && terminal && <TerminalButton status={terminalStatus.status} onCheck={terminalStatus.recheck} />}
+        {/* термінал каси: кнопка-іконка ліворуч від кнопки зміни — вибір термінала цього комп’ютера й перевірка зв’язку */}
+        {(selling || autoOpen) && terminalsHere() && deviceTerminals.list.length > 0 && (
+          <TerminalButton
+            terminal={terminal}
+            list={deviceTerminals.list}
+            registrarName={registrar.name}
+            status={terminalStatus.status}
+            onCheck={terminalStatus.recheck}
+            onChoose={(id) => chooseTerminal(network.id, registrar.id, id)}
+            onAdd={() => openAccountSettings('terminals')}
+          />
+        )}
         {autoOpen && <AutoOpenButton busy={busy} error={error} onOpen={() => onOpen()} />}
         {shiftMenu}
         {dialogs}
@@ -475,25 +494,74 @@ function AutoOpenButton({ busy, error, onOpen }) {
 
 /**
  * Кнопка термінала в шапці кошика, ліворуч від кнопки зміни: іконка 40px — картка з крапкою 8px (зелена «на зв’язку»,
- * червона «не відповідає»); натиснули — перевіряємо зв’язок, іконка — стрілки, що крутяться. Підказка — стан словами.
+ * червона «не відповідає»; «Без термінала» — без крапки); під час перевірки — стрілки, що крутяться. Підказка — стан словами.
+ * Натиснули — меню (рішення власника 2026-12-02: термінали належать комп’ютеру, котрим платити — вибирають на касі):
+ * «Термінал каси «…»» → термінали цього комп’ютера (✓ у вибраного; у нього — стан) → «Без термінала» → «Перевірити зв’язок»
+ * → «Додати термінал…» («Налаштування» → «Цей пристрій» → «Термінали»). Показується, лише коли на комп’ютері є термінал.
  */
-function TerminalButton({ status, onCheck }) {
+function TerminalButton({ terminal, list, registrarName, status, onCheck, onChoose, onAdd }) {
   const state = shownTerminalState(status)
-  const checking = status?.state === 'checking' || !status
-  const label = terminalStateText(status)
+  const checking = Boolean(terminal) && (status?.state === 'checking' || !status)
+  const label = terminal ? terminalStateText(status) : 'Без термінала'
   return (
-    <Hint label={checking ? 'Перевіряємо зв’язок з терміналом…' : `${label} — натисніть, щоб перевірити`}>
-      <Button type="button" variant="secondary" size="icon" className="relative text-muted-foreground" aria-label={`${label}. Перевірити зв’язок з терміналом`} disabled={checking} onClick={onCheck}>
-        {checking ? (
-          <RefreshCw className="animate-spin" aria-hidden="true" />
-        ) : (
-          <>
-            <CreditCard aria-hidden="true" />
-            <span aria-hidden="true" className={cn('absolute top-2 right-1.5 size-2 rounded-full', TERMINAL_DOT[state])} />
-          </>
+    <DropdownMenu>
+      <Hint label={checking ? 'Перевіряємо зв’язок з терміналом…' : `${label} — натисніть, щоб вибрати термінал`}>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="secondary" size="icon" className="relative text-muted-foreground" aria-label={`${label}. Вибрати термінал`}>
+            {checking ? (
+              <RefreshCw className="animate-spin" aria-hidden="true" />
+            ) : (
+              <>
+                <CreditCard aria-hidden="true" />
+                {terminal && <span aria-hidden="true" className={cn('absolute top-2 right-1.5 size-2 rounded-full', TERMINAL_DOT[state])} />}
+              </>
+            )}
+          </Button>
+        </DropdownMenuTrigger>
+      </Hint>
+      <DropdownMenuContent side="bottom" align="end" className="w-72 rounded-md">
+        <DropdownMenuLabel className="h-auto py-2 text-xs font-medium text-muted-foreground">Термінал каси «{registrarName}»</DropdownMenuLabel>
+        {list.map((t) => {
+          const picked = terminal?.id === t.id
+          return (
+            <DropdownMenuItem key={t.id} onSelect={() => !picked && onChoose(t.id)} className="h-auto items-start gap-2 py-2">
+              <Check className={cn('mt-0.5 size-4 shrink-0', !picked && 'invisible')} aria-hidden="true" />
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="truncate text-sm font-medium">ПриватБанк · {t.connection === 'usb' ? 'USB' : t.host}</span>
+                {picked ? (
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', TERMINAL_DOT[state])} />
+                    {/* коротко, в один рядок: «На зв’язку · 21:12» */}
+                    {state === 'ok' ? 'На зв’язку' : state === 'down' ? 'Не відповідає' : 'Перевіряємо…'}
+                    {status?.at && status.state !== 'checking' ? ` · ${timeFormat.format(new Date(status.at))}` : ''}
+                  </span>
+                ) : (
+                  <span className="text-xs text-muted-foreground">{t.connection === 'usb' ? 'Кабель USB' : 'Мережа магазину'}</span>
+                )}
+              </span>
+            </DropdownMenuItem>
+          )
+        })}
+        <DropdownMenuItem onSelect={() => terminal && onChoose(null)} className="h-auto items-start gap-2 py-2">
+          <Check className={cn('mt-0.5 size-4 shrink-0', terminal && 'invisible')} aria-hidden="true" />
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="text-sm font-medium">Без термінала</span>
+            <span className="text-xs text-muted-foreground">Картка — без зв’язку з терміналом</span>
+          </span>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {terminal && (
+          <DropdownMenuItem disabled={checking} onSelect={onCheck}>
+            <RefreshCw aria-hidden="true" />
+            Перевірити зв’язок
+          </DropdownMenuItem>
         )}
-      </Button>
-    </Hint>
+        <DropdownMenuItem onSelect={onAdd}>
+          <Plus aria-hidden="true" />
+          Додати термінал…
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

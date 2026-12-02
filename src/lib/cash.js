@@ -14,7 +14,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { apiFetch } from '@/lib/api'
 import { getAuthSnapshot, getAccountToken } from '@/lib/auth'
 import { applyServerRecords, getSyncSnapshot, subscribeSync } from '@/lib/sync'
-import { terminalForSale } from '@/lib/terminal'
+import { registrarsWithTerminalHere } from '@/lib/device-terminals'
 
 /** Зміна серверної каси (відкрита / закрита через сервер EBox). */
 export const isServerShift = (shift) => shift?.runtime === 'server'
@@ -36,12 +36,13 @@ export function isMyShift(shift, { userId, cashierId, mineIds = [], legacyHere =
  * каса → перша.
  */
 export function pickRegistrar(registrars, shifts, { userId, cashierId, deviceId, legacyHere }) {
+  const withTerminal = registrarsWithTerminalHere()
   return (
     registrars.find((r) => isServerShift(shifts[r.id]) && cashierId && shifts[r.id].cashierId === cashierId) ??
     registrars.find((r) => shifts[r.id] && !isServerShift(shifts[r.id]) && shifts[r.id].openedBy === userId && legacyHere(shifts[r.id])) ??
     registrars.find((r) => r.deviceId === deviceId && !shifts[r.id]) ??
-    // вільна каса з терміналом, що працює тут (програма для Windows): картка йде саме на цей термінал
-    registrars.find((r) => !shifts[r.id] && !r.closed && terminalForSale(r.terminal)) ??
+    // вільна каса, для якої на цьому комп’ютері вибрано термінал (lib/device-terminals.js): картка йде саме на нього
+    registrars.find((r) => !shifts[r.id] && !r.closed && withTerminal.has(r.id)) ??
     registrars.find((r) => !shifts[r.id]) ??
     registrars[0] ??
     null

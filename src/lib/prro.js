@@ -103,10 +103,12 @@ export function setRegistrarsMode(networkId, registrarIds, mode) {
 /**
  * Банківський термінал каси (terminal = null — відключити). Один термінал — одна каса: та сама адреса
  * в мережі на іншій касі — помилка. USB (драйвер банку на своєму комп’ютері) — без перевірки.
+ * shared — вибір термінала на касі (lib/device-terminals.js, рішення власника 2026-12-02): термінал комп’ютера
+ * можна вибрати на кількох касах, тож без перевірки.
  */
-export function setRegistrarTerminal(networkId, registrarId, terminal) {
+export function setRegistrarTerminal(networkId, registrarId, terminal, { shared = false } = {}) {
   return updateNetworkWithRule(networkId, 'cash', (network) => {
-    if (terminal?.connection === 'network') {
+    if (terminal?.connection === 'network' && !shared) {
       const twin = network.prro.units
         .flatMap((u) => u.registrars)
         .find((r) => r.id !== registrarId && !r.closed && r.terminal?.connection === 'network' && r.terminal.host === terminal.host && Number(r.terminal.port) === Number(terminal.port))
