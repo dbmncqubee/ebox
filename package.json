@@ -13,7 +13,7 @@
     "release:desktop": "npm run dist:win && node scripts/upload-desktop.cjs",
     "upload:desktop": "node scripts/upload-desktop.cjs",
     "prerelease:web": "node scripts/release-check.mjs",
-    "release:web": "railway up -s ebox-web -c",
+    "release:web": "railway up -p da32ff3f-574f-4e47-b42b-59106b4302b8 -e production -s ebox -c",
     "test:sync": "node scripts/sync-selftest-local.mjs",
     "test:photos": "node scripts/photos-selftest-local.mjs",
     "test:journal": "node scripts/journal-selftest-local.mjs",

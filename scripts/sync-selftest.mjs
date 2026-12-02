@@ -1,7 +1,7 @@
 /**
  * Перевірка сервера синхронізації від початку до кінця на ОКРЕМІЙ тестовій базі (ebox_selftest):
  * створює базу → запускає другий server.js (PORT 8199) → сценарій через HTTP → прибирає базу.
- * Запуск усередині Railway: railway ssh -s ebox-web -- node scripts/sync-selftest.mjs
+ * Запуск усередині Railway: railway ssh -s ebox -- node scripts/sync-selftest.mjs
  */
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
