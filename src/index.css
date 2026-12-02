@@ -295,7 +295,7 @@
     background-color: var(--table-head-glass) !important; /* сильніше за hover:bg-* рядка (шар utilities) */
   }
   .table-scroll::-webkit-scrollbar-track:vertical {
-    margin-top: 2.25rem;
+    margin-top: calc(2.25rem + var(--glass-top, 0px)); /* під склом угорі сторінки — нижче панелей і шапки */
     margin-bottom: 0.5rem;
   }
   .table-scroll::-webkit-scrollbar-track:horizontal {
@@ -441,7 +441,7 @@
 }
 /* рядок, до якого прокручуємо (стрілки ↑ / ↓), не ховається під шапкою, що прилипає (36px) */
 .table-scroll tbody tr {
-  scroll-margin-top: 2.25rem;
+  scroll-margin-top: calc(2.25rem + var(--glass-top, 0px));
 }
 
 /*
@@ -600,6 +600,70 @@
 }
 .table-scroll th {
   background-color: transparent !important;
+}
+
+/*
+ * СКЛО ВГОРІ СТОРІНКИ (рішення власника 2026-12-02: «вся верхня панель — як шапка таблиці», для всього дизайну;
+ * вимір — components/glass-top.js, колонка StoreLayout). Пошук, кнопки й «пігулки» над таблицею чи списком, шапка таблиці,
+ * а на телефоні й смуга «де я» — ОДИН шар скла (те саме тло й розмиття, що в шапки таблиці): рядки й картки заходять під
+ * усю панель і розмиваються, без різкого краю й без швів між панеллю і шапкою.
+ */
+[data-glass] {
+  --glass-fill: color-mix(in srgb, var(--background) 55%, transparent);
+}
+/* таблиця прокручується сама: рамка підтягується під панелі, скло — шар у рамці на висоту панелей і шапки */
+[data-glass="frame"] > .table-scroll {
+  margin-top: calc(-1 * var(--glass-top));
+  --table-head-glass: transparent;
+}
+[data-glass="frame"] > .table-scroll::before {
+  content: "";
+  display: block;
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 9;
+  height: calc(var(--glass-top) + var(--glass-head));
+  margin-bottom: calc(-1 * var(--glass-head));
+  border-bottom: 1px solid transparent;
+  background-color: var(--glass-fill);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  pointer-events: none;
+}
+[data-glass="frame"] > .table-scroll thead {
+  top: var(--glass-top);
+}
+[data-glass="frame"] > .table-scroll thead tr {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* прокручується колонка (картки на телефоні): панелі прилипають (glass-top.js), скло — шар у колонці під ними */
+[data-glass="list"]::before {
+  content: "";
+  display: block;
+  flex: none;
+  position: sticky;
+  top: calc(-1 * var(--glass-pad)); /* прилипання рахується від внутрішнього відступу колонки — до самого верху */
+  z-index: 20;
+  height: var(--glass-top);
+  margin-top: calc(-1 * var(--glass-pad));
+  margin-bottom: calc(var(--glass-pad) - var(--glass-top) - var(--glass-gap));
+  background-color: var(--glass-fill);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  pointer-events: none;
+}
+/* телефон і планшет: колонка заходить під смугу «де я» — смуга стає частиною того самого скла (сама — прозора) */
+[data-glass][data-lift] {
+  margin-top: calc(-1 * var(--glass-lift));
+  padding-top: calc(var(--glass-lift) + 1px);
+  height: calc(100dvh - 8.25rem - env(safe-area-inset-top) - env(safe-area-inset-bottom) + var(--glass-lift));
+}
+:root:has([data-glass][data-lift]) header.glass-bar {
+  background-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /*

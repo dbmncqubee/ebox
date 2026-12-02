@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef } from 'react'
 import { XIcon } from 'lucide-react'
 
+import { useGlassTop } from '@/components/glass-top'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { useMediaQuery, useWideScreen } from '@/hooks/use-media-query'
@@ -30,6 +31,9 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
   // ховаємо лише прокрутку одразу після дії людини з цією областю.
   const overlayRef = useRef(null)
   if (!overlayRef.current) overlayRef.current = { closeRef: { current: null } }
+  // скло вгорі: панелі над таблицею чи списком + шапка таблиці — один шар (components/glass-top.js)
+  const columnRef = useRef(null)
+  useGlassTop(columnRef, { lift: !wide })
   const touched = useRef(0)
   const mark = () => {
     touched.current = Date.now()
@@ -53,7 +57,7 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
     // на місці, прокручується таблиця (TABLE_FRAME); вміст вищий — прокручується сама колонка.
     // p-px: окантовка блоків і карток (кільце 1px тінню) — інакше колонка, що прокручується, обрізає її по краях (2026-12-02)
     return (
-      <div className="flex h-[calc(100dvh-8.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-3 overflow-y-auto p-px [&>*:not([class*=min-h-0])]:shrink-0">
+      <div ref={columnRef} className="flex h-[calc(100dvh-8.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-3 overflow-y-auto p-px [&>*:not([class*=min-h-0])]:shrink-0">
         {header}
         {children}
         {panel}
@@ -73,10 +77,10 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
       {header ? (
         <div className="flex min-h-0 min-w-0 flex-col" {...autoHide}>
           <div className="shrink-0 px-3 pt-3 pb-3">{header}</div>
-          <div className="-mt-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-1 pb-3 [&>*]:shrink-0">{children}</div>
+          <div ref={columnRef} className="-mt-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-1 pb-3 [&>*]:shrink-0">{children}</div>
         </div>
       ) : (
-        <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto p-3 [&>*]:shrink-0" {...autoHide}>{children}</div>
+        <div ref={columnRef} className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto p-3 [&>*]:shrink-0" {...autoHide}>{children}</div>
       )}
       {overlay ? <OverlayContext.Provider value={overlayRef.current}>{panel}</OverlayContext.Provider> : hasPanel && panel}
     </div>
