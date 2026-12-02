@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react'
+import { useLayoutEffect, useState } from 'react'
 
 /**
  * СКЛО ВГОРІ СТОРІНКИ (рішення власника 2026-12-02: «вся верхня панель — як шапка таблиці», для всього дизайну).
@@ -6,7 +6,9 @@ import { useLayoutEffect } from 'react'
  * під час прокрутки заходять під усю панель і розмиваються, а не зникають різко на верхньому краї таблиці.
  * На телефоні й планшеті до скла входить і смуга «де я» вгорі екрана.
  *
- * Колонка сторінки (StoreLayout) — це панелі зверху, а за ними «тіло»: рамка таблиці (.table-scroll) або список карток
+ * Те саме — у вікнах з таблицею (ui/dialog.jsx, напр. «Завантаження з Excel»): там скло кольору самого вікна.
+ *
+ * Колонка сторінки (StoreLayout) чи вміст вікна — це панелі зверху, а за ними «тіло»: рамка таблиці (.table-scroll) або список карток
  * (ul чи [data-glass-body]). Тут міряємо панелі й ставимо колонці data-glass і змінні; вигляд — у index.css («Скло вгорі»):
  *   data-glass="frame" — таблиця прокручується сама: рамка підтягується під панелі, скло — шар у самій рамці
  *     (::before на висоту панелей і шапки), шапка прилипає під панелями;
@@ -14,11 +16,12 @@ import { useLayoutEffect } from 'react'
  * --glass-top — висота панелей (від верху колонки до тіла), --glass-head — шапка таблиці, --glass-pad / --glass-gap —
  * відступ колонки зверху й між блоками, --glass-lift — смуга «де я» (телефон), під яку колонка заходить.
  */
-const BODY = '.table-scroll, ul, [data-glass-body]'
+export const GLASS_BODY = '.table-scroll, ul, [data-glass-body]'
 
-export function useGlassTop(ref, { lift = false } = {}) {
+/** → ref-функція для колонки. body — що вважати «тілом» (у вікнах лише таблиця: списки там — частина форми). */
+export function useGlassTop({ lift = false, body: bodySelector = GLASS_BODY } = {}) {
+  const [col, setCol] = useState(null)
   useLayoutEffect(() => {
-    const col = ref.current
     if (!col) return undefined
     let raf = 0
     let bars = []
@@ -46,7 +49,7 @@ export function useGlassTop(ref, { lift = false } = {}) {
       col.toggleAttribute('data-lift', liftPx > 0)
 
       const children = [...col.children]
-      const bodyAt = children.findIndex((el) => el.matches(BODY))
+      const bodyAt = children.findIndex((el) => el.matches(bodySelector))
       const inFlow = (el) => {
         const style = getComputedStyle(el)
         return style.display !== 'none' && !['absolute', 'fixed'].includes(style.position) && el.offsetHeight > 1
@@ -127,5 +130,6 @@ export function useGlassTop(ref, { lift = false } = {}) {
       frames.disconnect()
       reset()
     }
-  }, [ref, lift])
+  }, [col, lift, bodySelector])
+  return setCol
 }

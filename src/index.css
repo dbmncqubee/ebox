@@ -414,7 +414,8 @@
 
 /*
  * СКЛО (рішення власника 2026-11-30: «щоб не здавалось старим — прозорість, розмиття»; макет погоджено):
- * панелі оболонки (glass-panel: ліва панель, кошик, спливні списки) — напівпрозорі з розмиттям. Ліва панель вікна налаштувань (glass-window-side) — прозора.
+ * панелі оболонки (glass-panel: ліва панель, кошик, спливні списки) — напівпрозорі з розмиттям. Вікна — суцільні, скло в них лише на лівій
+ * панелі вікна (glass-window-side: ліва колонка налаштувань на ПК, смуга вибору розділу на телефоні) — рішення власника 2026-12-02, варіант B.
  * !important — сильніше за класи тла на тих самих елементах.
  */
 .glass-panel {
@@ -428,7 +429,16 @@
   box-shadow: var(--gs-shadow-menu);
 }
 .glass-window-side {
-  background-color: transparent !important;
+  background-color: color-mix(in srgb, var(--sidebar) 58%, transparent) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  backdrop-filter: blur(28px) saturate(1.6);
+}
+/* вікно з лівою панеллю: під панеллю вікно не малює свого тла (крізь неї видно сторінку), решта вікна — суцільна */
+[data-slot="dialog-content"]:has(.glass-window-side)::before {
+  background-color: transparent;
+}
+[data-slot="dialog-content"] .glass-window-side ~ * {
+  background-color: var(--popover);
 }
 /*
  * Розділи сторінки керування (settings-blocks.jsx): розділювач між розділами — рівно посередині, 24px зверху й знизу (рішення власника
@@ -555,7 +565,8 @@
   background-color: #00000059 !important;
 }
 /*
- * Скло вікна — окремим шаром ПІД вмістом (::before), а не на самому вікні: вікно з backdrop-filter стає «коренем» для
+ * Тло вікна — СУЦІЛЬНЕ (рішення власника 2026-12-02, варіант B: «вікно не прозоре, прозора лише ліва панель вікон»).
+ * Тло — окремим шаром ПІД вмістом (::before), а не на самому вікні: вікно з backdrop-filter стає «коренем» для
  * розмиття всередині, і Chrome тоді обрізає розмиття шапки таблиці (TABLE_FRAME) — широкі стовпці праворуч
  * («Назва», «Група» у «Завантаженні з Excel») лишалися чіткими під шапкою.
  */
@@ -570,9 +581,7 @@
   z-index: -1;
   border-radius: inherit;
   pointer-events: none;
-  background-color: color-mix(in srgb, var(--popover) 76%, transparent);
-  -webkit-backdrop-filter: blur(30px) saturate(1.8);
-  backdrop-filter: blur(30px) saturate(1.8);
+  background-color: var(--popover);
 }
 @media (min-width: 640px) {
   [data-slot="dialog-content"] {
@@ -610,6 +619,10 @@
  */
 [data-glass] {
   --glass-fill: color-mix(in srgb, var(--background) 55%, transparent);
+}
+/* у вікні — скло кольору самого вікна (вікно й так напівпрозоре, див. «скло вікна» вище): шапка не темна смуга, а частина вікна */
+[data-slot="dialog-body"][data-glass] {
+  --glass-fill: color-mix(in srgb, var(--popover) 60%, transparent);
 }
 /* таблиця прокручується сама: рамка підтягується під панелі, скло — шар у рамці на висоту панелей і шапки */
 [data-glass="frame"] > .table-scroll {

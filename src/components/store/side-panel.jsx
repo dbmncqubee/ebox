@@ -32,8 +32,7 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
   const overlayRef = useRef(null)
   if (!overlayRef.current) overlayRef.current = { closeRef: { current: null } }
   // скло вгорі: панелі над таблицею чи списком + шапка таблиці — один шар (components/glass-top.js)
-  const columnRef = useRef(null)
-  useGlassTop(columnRef, { lift: !wide })
+  const columnRef = useGlassTop({ lift: !wide })
   const touched = useRef(0)
   const mark = () => {
     touched.current = Date.now()

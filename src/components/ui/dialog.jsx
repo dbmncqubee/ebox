@@ -5,6 +5,7 @@ import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
+import { useGlassTop } from "@/components/glass-top"
 
 
 function Dialog({
@@ -80,6 +81,15 @@ function DialogContent({
   const [header, setHeader] = React.useState(null)
   const [footer, setFooter] = React.useState(null)
   const bodyRef = React.useRef(null)
+  // EBox: вікно з таблицею — блоки над нею й шапка таблиці одним склом, як на сторінках (components/glass-top.js)
+  const glassRef = useGlassTop({ body: ".table-scroll, [data-glass-body]" })
+  const setBody = React.useCallback(
+    (node) => {
+      bodyRef.current = node
+      glassRef(node)
+    },
+    [glassRef]
+  )
 
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -119,7 +129,7 @@ function DialogContent({
             {/* Вміст: край → вміст 8px (як між кнопками — рішення власника 2026-11-19); верхня панель → вміст, вміст → нижня панель і всі елементи між собою — 8px;
                 прокручується лише він */}
             <div
-              ref={bodyRef}
+              ref={setBody}
               data-slot="dialog-body"
               className={cn(
                 // relative: приховані поля перемикачів (Radix, position: absolute) — всередині прокрутки, а не вікна;
