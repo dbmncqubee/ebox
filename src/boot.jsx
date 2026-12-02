@@ -21,6 +21,17 @@ import { applyTheme } from '@/lib/theme'
 // звіти про помилки на наш сервер (lib/error-report.js) — найпершим, щоб ловити й помилки запуску
 installErrorReporting()
 
+// Сайт: коротку адресу (ebox.org.ua, без «#/…») набрали чи відкрили посиланням — головна з привітанням, і після входу
+// (рішення власника 2026-12-02; там «Продовжити роботу»). F5 / «Оновити» лишає там, де був; програма для Windows — одразу програма.
+function openWelcomeOnShortAddress() {
+  if (window.ebox?.desktop || window.location.protocol === 'file:') return
+  if (!/^#?\/?$/.test(window.location.hash)) return
+  const entry = performance.getEntriesByType?.('navigation')?.[0]
+  if (entry && entry.type !== 'navigate') return
+  window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/welcome`)
+}
+openWelcomeOnShortAddress()
+
 // тема (вкладка «Вигляд») і стеження за темою системи
 applyTheme()
 
