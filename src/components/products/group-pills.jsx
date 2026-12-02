@@ -8,24 +8,27 @@ import { groupTree } from '@/lib/discounts'
  * «Усі» → групи верхнього рівня, де є товари; вибрали групу з підгрупами — наступним рядком її підгрупи
  * («Усі в «Напої»» → «Вода» → «Соки»). Не вміщаються — прокрутка вбік. Груп немає — рядка немає.
  * value — id групи або null («Усі»); withNone — у першому рядку ще «Без групи» (value 'none'), якщо такі товари є.
+ * counts — біля назви сірим, скільки в групі товарів разом із підгрупами («Генератори 412»; «Товари», новий вигляд 2026-12-02).
  */
-export function GroupPills({ groups, products, value, onChange, withNone = false }) {
+export function GroupPills({ groups, products, value, onChange, withNone = false, counts = false }) {
   const tree = useMemo(() => groupTree(groups), [groups])
   const byId = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups])
   // групи, де є хоч один товар (разом із підгрупами); товари без групи (чи з групою, якої вже немає)
-  const { used, loose } = useMemo(() => {
+  const { used, loose, sizes } = useMemo(() => {
     const set = new Set()
+    const n = new Map()
     let without = 0
     for (const p of products) {
       if (!p.groupId || !byId.has(p.groupId)) without++
-      let id = p.groupId
-      while (id && byId.has(id) && !set.has(id)) {
+      // кількість — у групі й усіх її батьках
+      for (let id = p.groupId, guard = 0; id && byId.has(id) && guard < 32; id = byId.get(id).parentId, guard++) {
         set.add(id)
-        id = byId.get(id).parentId
+        n.set(id, (n.get(id) ?? 0) + 1)
       }
     }
-    return { used: set, loose: without }
+    return { used: set, loose: without, sizes: n }
   }, [byId, products])
+  const count = (n) => counts && <span className="text-muted-foreground">{n.toLocaleString('uk-UA')}</span>
   const top = tree.filter((g) => g.depth === 0 && used.has(g.id))
   if (top.length === 0) return null
   // ланцюжок вибраної групи: верхня → … → вибрана; підгрупи показуємо для кожної в ланцюжку, що їх має
@@ -42,15 +45,18 @@ export function GroupPills({ groups, products, value, onChange, withNone = false
         <PillRow key={parent?.id ?? 'top'} label={parent ? `Підгрупи «${parent.name}»` : 'Групи товарів'}>
           <Pill selected={parent ? value === parent.id : value === null} onClick={() => onChange(parent ? parent.id : null)}>
             {parent ? `Усі в «${parent.name}»` : 'Усі'}
+            {count(parent ? (sizes.get(parent.id) ?? 0) : products.length)}
           </Pill>
           {items.map((g) => (
             <Pill key={g.id} selected={chain.includes(g.id)} onClick={() => onChange(g.id)}>
               {g.name}
+              {count(sizes.get(g.id) ?? 0)}
             </Pill>
           ))}
           {!parent && withNone && loose > 0 && (
             <Pill selected={value === 'none'} onClick={() => onChange('none')}>
               Без групи
+              {count(loose)}
             </Pill>
           )}
         </PillRow>

@@ -171,7 +171,8 @@ export function StoreCashCard({ network, store, canManage, terminals = false, in
   }
 
   return (
-    <Block aria-label={`Каси магазину «${store.name}»`}>
+    // у розділі «Каса» магазину: від тексту до лінії 24px (8px рядка каси + 16px), як між розділами сторінки (рішення власника 2026-12-02)
+    <Block aria-label={`Каси магазину «${store.name}»`} className={inStore ? 'pb-4' : undefined}>
       {!inStore && (
       <div className="flex items-center gap-2">
         <IconBox>
@@ -306,8 +307,9 @@ export function StoreCashSection({ network, store }) {
     )
   }
 
+  // лінії всередині розділу — як між розділами сторінки: 24px над лінією й 24px під нею (рішення власника 2026-12-02: «як усюди»)
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       {prro ? (
         <StoreCashCard network={network} store={store} canManage terminals inStore />
       ) : (
@@ -373,7 +375,7 @@ function AutoCloseSection({ network, store }) {
   }, [time, saved.enabled, saved.time, network.id, store.id])
 
   return (
-    <Block aria-label="Автозакриття зміни">
+    <Block aria-label="Автозакриття зміни" className="pt-0 pb-6">
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor={switchId} className="flex cursor-pointer flex-col items-start gap-1">
           Закривати зміну автоматично

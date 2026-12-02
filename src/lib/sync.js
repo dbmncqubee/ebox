@@ -721,7 +721,7 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
         if (net && removedNets.includes(net) && !pending.has(`${collection.name}|${id}`)) map.delete(id)
       }
     }
-    // забрали правило мережі («Постачальники», «Фінанси») — ці записи з пристрою геть
+    // забрали правило мережі (напр. «Постачальники») — ці записи з пристрою геть
     for (const scope of lostScopes) {
       const net = scope.slice(collection.scope.length + 1)
       for (const [id, record] of map) if (record?.networkId === net) map.delete(id)

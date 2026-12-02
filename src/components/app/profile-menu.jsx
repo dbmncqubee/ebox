@@ -66,8 +66,8 @@ export function ProfileMenu({ compact = false, onNavigate }) {
   const onLogout = async () => {
     closeMobilePanel()
     const next = await logout()
-    // остался другой профиль — продолжаем работу в нём; иначе страница входа
-    navigate(next ? '/' : '/login', { replace: true })
+    // лишився інший профіль — працюємо в ньому; ні — головна: на сайті привітання, у програмі «Вхід» (RequireAuth)
+    navigate('/', { replace: true })
   }
 
   return (

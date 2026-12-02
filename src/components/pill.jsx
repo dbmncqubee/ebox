@@ -2,7 +2,8 @@ import { cn } from '@/lib/utils'
 
 /**
  * «Пігулка» — фільтр або швидкий вибір (DESIGN.md, «Пігулки»): 40px і заокруглення 12px — як кнопки (сенсорний екран — 44px), 14px.
- * Вибрана — колір тексту на тлі сторінки навпаки (bg-foreground); tone="warning" — жовтий текст (тривога: «Закінчується»).
+ * Вибрана — колір тексту на тлі сторінки навпаки (bg-foreground); tone="warning" — жовтий текст (тривога: «Закінчується»),
+ * tone="danger" — червоний («Немає»).
  * Роль задає той, хто викликає: aria-pressed (перемикач, за замовчуванням) або role="radio" + aria-checked.
  */
 export const PILL =
@@ -16,7 +17,7 @@ export function Pill({ selected = false, tone, className, children, ...props }) 
     <button
       type="button"
       aria-pressed={props.role ? undefined : selected}
-      className={cn(PILL, selected ? PILL_ON : PILL_OFF, !selected && tone === 'warning' && 'text-gs-amber-fg', className)}
+      className={cn(PILL, selected ? PILL_ON : PILL_OFF, !selected && tone === 'warning' && 'text-gs-amber-fg', !selected && tone === 'danger' && 'text-destructive', className)}
       {...props}
     >
       {children}

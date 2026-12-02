@@ -75,8 +75,8 @@ export function AccountSettingsProvider({ children }) {
                 onDelete={async () => {
                   const next = await logout()
                   setOpen(false)
-                  // остался другой профиль — продолжаем в нём; иначе страница входа
-                  navigate(next ? '/' : '/login', { replace: true })
+                  // лишився інший профіль — працюємо в ньому; ні — головна: на сайті привітання, у програмі «Вхід» (RequireAuth)
+                  navigate('/', { replace: true })
                 }}
               />
             }

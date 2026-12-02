@@ -13,6 +13,7 @@ import {
   Loader2,
   LogOut,
   Check,
+  ChevronRight,
   PackageOpen,
   Inbox,
   Plus,
@@ -97,6 +98,8 @@ import { autoOpenRegistrar, isMyShift, isServerShift, useCashStatus, useServerOn
 import { getCurrentUser, getPublicProfile, thisDevice } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { StockBadge } from '@/components/stock-badge'
+import { ProductThumb } from '@/components/product-thumb'
+import { ProductPhotosDialog } from '@/components/products/product-photos-dialog'
 import { Hint } from '@/components/ui/tooltip'
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -212,8 +215,6 @@ function StoreSale({ networkId, itemId }) {
     },
   }
   // стовпці, де в жодного товару немає значення, — не показуємо (лише прочерки)
-  const showSku = useMemo(() => products.length === 0 || products.some((p) => p.sku), [products])
-  const showCode = useMemo(() => products.length === 0 || products.some((p) => p.code), [products])
   // «+1 у кошик» для рядків і плиток — та сама функція (рядки memo не перемальовуються), всередині — свіжа add
   const addRef = useRef(null)
   const onAdd = useCallback((productId, n) => addRef.current?.(productId, n), [])
@@ -530,8 +531,6 @@ function StoreSale({ networkId, itemId }) {
           elsewhere={elsewhere}
           onAsk={setAsking}
           showForeign={showForeign}
-          showSku={showSku}
-          showCode={showCode}
         />
       )}
       <RequestStockDialog network={network} store={store} points={asking?.points ?? []} products={asking ? [asking.product] : []} open={Boolean(asking)} onClose={() => setAsking(null)} />
@@ -633,20 +632,36 @@ function StoreSale({ networkId, itemId }) {
           <div className="h-18" aria-hidden="true" />
           {/* Нижня смуга «Кошик · N · сума»; від краю 16px + «чубчик» телефона */}
           <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 px-3 pb-3">
+            {/* новий вигляд (рішення власника 2026-12-02 «Все разом»): смуга 56px — кошик → сума жирно, під нею «N товарів · стіл 2 ·
+                знижка …» → праворуч «До оплати →» на світлішому тлі */}
             <Button
               type="button"
-              className="w-full justify-between shadow-gs-menu"
+              className="h-14 w-full justify-between rounded-2xl pr-2 pl-4 shadow-gs-menu"
               aria-haspopup="dialog"
               onClick={() => setCartOpen(true)}
             >
-              <span className="flex items-center gap-2">
-                <ShoppingCart aria-hidden="true" />
-                {/* стіл — коли вибрано не перший або на інших столах щось є */}
-                Кошик
-                {desks.desks.length > 1 && ` · стіл ${desks.desks.find((d) => d.desk === desks.active)?.number ?? 1}`}
-                {count > 0 ? ` · ${amount.format(count)}` : ''}
+              <span className="flex min-w-0 items-center gap-3 text-left">
+                <ShoppingCart aria-hidden="true" className="size-5!" />
+                <span className="flex min-w-0 flex-col">
+                  <span className="text-base leading-tight font-bold tabular-nums">
+                    {selling ? formatUah(Math.round((total - discountTotal) * 100) / 100) : !serverOnline ? 'Немає зв’язку' : 'Зміну не відкрито'}
+                  </span>
+                  <span className="truncate text-xs leading-tight font-medium opacity-85">
+                    {[
+                      count > 0 ? `Товарів: ${amount.format(count)}` : 'Кошик порожній',
+                      // стіл — коли їх кілька
+                      desks.desks.length > 1 && `стіл ${desks.desks.find((d) => d.desk === desks.active)?.number ?? 1}`,
+                      discountTotal > 0 && `знижка ${formatUah(Math.round(discountTotal * 100) / 100)}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </span>
               </span>
-              <span className="tabular-nums">{selling ? formatUah(Math.round((total - discountTotal) * 100) / 100) : !serverOnline ? 'Немає зв’язку' : 'Зміну не відкрито'}</span>
+              <span className="flex h-10 shrink-0 items-center gap-1 rounded-xl bg-white/20 px-3 font-bold">
+                До оплати
+                <ChevronRight aria-hidden="true" />
+              </span>
             </Button>
           </div>
         </>
@@ -682,13 +697,13 @@ function whereElse(elsewhere, product, here) {
 }
 
 /**
- * Товари для продажу на ПК — таблиця, як на «Товарах» (TABLE_FRAME: шапка прилипає, рамка прокручується сама):
- * назва · артикул · код · ціна (у валюті — нижче сірим) · залишок · «+» у кружку 32px (фото в рядках немає — рішення
- * власника 2026-11-20)
- * (уже в кошику — зелений кружок із кількістю). Рядок увесь натискається (миша, Enter, пробіл) — додає товар у кошик;
- * немає залишку чи зміну не відкрито — рядок недоступний, без наведення.
+ * Товари для продажу на ПК — таблиця, як на «Товарах» (TABLE_FRAME: шапка прилипає, рамка прокручується сама).
+ * Новий вигляд (рішення власника 2026-12-02 «Все разом»): Товар (мініатюра 40px, назва до двох рядків, під нею «Арт. … · код»)
+ * · Залишок (мітка) · Ціна (у валюті — нижче сірим) · «+» 36px на ніжно-помаранчевому тлі (уже в кошику — залитий
+ * помаранчевим з кількістю). Рядок увесь натискається (миша, Enter, пробіл) — додає товар у кошик; немає залишку чи зміну не
+ * відкрито — рядок блідий і недоступний, без наведення.
  */
-function SaleList({ products: items, total, stockHere, currencies, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk, showForeign = true, showSku = true, showCode = true }) {
+function SaleList({ products: items, total, stockHere, currencies, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk, showForeign = true }) {
   // товар з характеристиками (рішення власника 2026-11-22) — як на «Товарах»: рядок-заголовок товару і під ним КОЖЕН
   // варіант своїм рядком (натискання — +1 у кошик, як звичайний товар), разом одним блоком на спільному тлі
   const products = useMemo(() => {
@@ -709,100 +724,130 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
   const frame = useRef(null)
   const keyOf = (x) => (x.spacer ? x.spacer : x.variantRow ? x.variantRow.id : x.group ? `g-${x.group.groupId}` : x.id)
   const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => keyOf(products[i]) })
-  const cols = 3 + (showSku ? 1 : 0) + (showCode ? 1 : 0) + (canAdd ? 1 : 0)
+  const cols = 3 + (canAdd ? 1 : 0)
+  // натиснули мініатюру — фото товару на весь екран (прохання власника 2026-12-02)
+  const [viewing, setViewing] = useState(null)
   return (
-    <div ref={frame} className={TABLE_FRAME}>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Назва</TableHead>
-            {showSku && <TableHead className="@max-[40rem]:hidden">Артикул</TableHead>}
-            {showCode && <TableHead className="@max-[46rem]:hidden">Штрихкод</TableHead>}
-            <TableHead className="text-right">Ціна</TableHead>
-            <TableHead className="text-right">Залишок</TableHead>
-            {canAdd && <TableHead className="w-16"><span className="sr-only">У кошик</span></TableHead>}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {products.length === 0 ? (
-            <EmptyTableRow colSpan={cols} icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'}>
-              {total === 0 && emptyAction}
-            </EmptyTableRow>
-          ) : (
-            <>
-              <VirtualSpacer height={virtual.top} colSpan={cols} />
-              {virtual.rows.map(({ index, key }) => {
-              const item = products[index]
-              const measure = { ref: virtual.virtualizer.measureElement, 'data-index': index }
-              if (item.spacer) {
+    <>
+      <div ref={frame} className={TABLE_FRAME}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead data-align="start">Товар</TableHead>
+              <TableHead>Залишок</TableHead>
+              <TableHead className="text-right">Ціна</TableHead>
+              {canAdd && <TableHead className="w-16"><span className="sr-only">У кошик</span></TableHead>}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {products.length === 0 ? (
+              <EmptyTableRow colSpan={cols} icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'}>
+                {total === 0 && emptyAction}
+              </EmptyTableRow>
+            ) : (
+              <>
+                <VirtualSpacer height={virtual.top} colSpan={cols} />
+                {virtual.rows.map(({ index, key }) => {
+                const item = products[index]
+                const measure = { ref: virtual.virtualizer.measureElement, 'data-index': index }
+                if (item.spacer) {
+                  return (
+                    <tr key={key} {...measure} aria-hidden="true">
+                      <td colSpan={cols} className="h-1.5 p-0" />
+                    </tr>
+                  )
+                }
+                if (item.group) {
+                  // заголовок блоку: назва товару, скільки варіантів, ціни від–до, разом тут; сам не додає в кошик
+                  const { group } = item
+                  const here = group.variants.reduce((acc, p) => acc + stockHere.qty(p), 0)
+                  const prices = range(group.variants.map((p) => priceUah(p)).filter((v) => v != null))
+                  return (
+                    // як на «Товарах»: заголовок блоку — те саме тло й те саме підсвічування при наведенні
+                    <TableRow key={key} {...measure} className={BLOCK}>
+                      <TableCell data-align="start" className="min-w-56 whitespace-normal">
+                        <span className="flex items-center gap-3">
+                          <ProductThumb product={group.variants[0]} name={group.base} onOpen={() => setViewing({ ...group.variants[0], name: group.base })} />
+                          <span className="flex min-w-0 flex-col gap-0.5">
+                            <span className="line-clamp-2 font-medium">{group.base}</span>
+                            <span className="text-xs text-muted-foreground">
+                              {plural(group.variants.length, VARIANT_FORMS)} · {group.attributes.map((a) => a.name).join(', ')}
+                            </span>
+                          </span>
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <StockBadge state={stockHere.state(group.variants)} text={stockHere.text(here, group.variants[0]?.unit)} />
+                      </TableCell>
+                      <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">
+                        {!prices ? '—' : prices.min === prices.max ? formatUah(prices.min) : `${formatUah(prices.min).replace(/\s?₴$/, '')}–${formatUah(prices.max)}`}
+                      </TableCell>
+                      {canAdd && <TableCell className="w-16" />}
+                    </TableRow>
+                  )
+                }
+                const product = item.variantRow ?? item
                 return (
-                  <tr key={key} {...measure} aria-hidden="true">
-                    <td colSpan={cols} className="h-1.5 p-0" />
-                  </tr>
+                  <SaleRow
+                    key={key}
+                    rowRef={virtual.virtualizer.measureElement}
+                    index={index}
+                    product={product}
+                    isVariant={Boolean(item.variantRow)}
+                    uah={priceUah(product)}
+                    taken={inCart(product.id)}
+                    canAdd={canAdd}
+                    stockHere={stockHere}
+                    elsewhere={elsewhere}
+                    currencies={currencies}
+                    showForeign={showForeign}
+                    onAdd={onAdd}
+                    onAsk={onAsk}
+                    onPhotos={setViewing}
+                  />
                 )
-              }
-              if (item.group) {
-                // заголовок блоку: назва товару, скільки варіантів, ціни від–до, разом тут; сам не додає в кошик
-                const { group } = item
-                const here = group.variants.reduce((acc, p) => acc + stockHere.qty(p), 0)
-                const prices = range(group.variants.map((p) => priceUah(p)).filter((v) => v != null))
-                return (
-                  // як на «Товарах»: заголовок блоку — те саме тло й те саме підсвічування при наведенні
-                  <TableRow key={key} {...measure} className={BLOCK}>
-                    <TableCell className="min-w-48 whitespace-normal">
-                      <span className="font-medium">{group.base}</span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
-                        {plural(group.variants.length, VARIANT_FORMS)} · {group.attributes.map((a) => a.name).join(', ')}
-                      </span>
-                    </TableCell>
-                    {showSku && <TableCell className="@max-[40rem]:hidden" />}
-                    {showCode && <TableCell className="@max-[46rem]:hidden" />}
-                    <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">
-                      {!prices ? '—' : prices.min === prices.max ? formatUah(prices.min) : `${formatUah(prices.min).replace(/\s?₴$/, '')}–${formatUah(prices.max)}`}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <StockBadge state={stockHere.state(group.variants)} text={stockHere.text(here, group.variants[0]?.unit)} />
-                    </TableCell>
-                    {canAdd && <TableCell className="w-16" />}
-                  </TableRow>
-                )
-              }
-              const product = item.variantRow ?? item
-              return (
-                <SaleRow
-                  key={key}
-                  rowRef={virtual.virtualizer.measureElement}
-                  index={index}
-                  product={product}
-                  isVariant={Boolean(item.variantRow)}
-                  uah={priceUah(product)}
-                  taken={inCart(product.id)}
-                  canAdd={canAdd}
-                  stockHere={stockHere}
-                  elsewhere={elsewhere}
-                  currencies={currencies}
-                  showForeign={showForeign}
-                  showSku={showSku}
-                  showCode={showCode}
-                  onAdd={onAdd}
-                  onAsk={onAsk}
-                />
-              )
-              })}
-              <VirtualSpacer height={virtual.bottom} colSpan={cols} />
-            </>
-          )}
-        </TableBody>
-      </Table>
-    </div>
+                })}
+                <VirtualSpacer height={virtual.bottom} colSpan={cols} />
+              </>
+            )}
+          </TableBody>
+        </Table>
+      </div>
+      <ProductPhotosDialog product={viewing ?? undefined} open={Boolean(viewing)} onOpenChange={(open) => !open && setViewing(null)} />
+    </>
   )
 }
+
+/**
+ * «+» у рядку каси (новий вигляд 2026-12-02): квадрат 36px на ніжно-помаранчевому тлі; уже в кошику — залитий
+ * помаранчевим з кількістю; попросити в іншій точці — значок вхідних; додати не можна — блідий.
+ */
+function AddMark({ taken, full, ask }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'ml-auto flex h-9 w-fit min-w-9 shrink-0 items-center justify-center rounded-[10px] px-2 text-sm font-semibold tabular-nums transition-colors',
+        taken > 0
+          ? 'accent-fill text-gs-accent-fg'
+          : full && !ask
+            ? 'bg-gs-a100 text-gs-900 opacity-50'
+            : 'bg-gs-accent/15 text-gs-accent group-hover:bg-gs-accent/25 group-focus-visible:bg-gs-accent/25'
+      )}
+    >
+      {taken > 0 ? amount.format(taken) : ask ? <Inbox className="size-4" /> : <Plus className="size-4" />}
+    </span>
+  )
+}
+
+/** Під назвою: «Арт. 12725 · 4820…» (що є). */
+const saleSub = (product) => [product.sku && `Арт. ${product.sku}`, product.code].filter(Boolean).join(' · ')
 
 /**
  * Рядок товару в таблиці каси (окремий компонент, memo): додали в кошик, змінилась ціна одного товару — перемальовується
  * лише цей рядок, а не всі видимі. uah — ціна в гривнях, taken — скільки вже в кошику; onAdd / onAsk — сталі функції.
  */
-const SaleRow = memo(function SaleRow({ rowRef, index, product, isVariant, uah, taken, canAdd, stockHere, elsewhere, currencies, showForeign, showSku, showCode, onAdd, onAsk }) {
+const SaleRow = memo(function SaleRow({ rowRef, index, product, isVariant, uah, taken, canAdd, stockHere, elsewhere, currencies, showForeign, onAdd, onAsk, onPhotos }) {
   const foreign = showForeign && product.saleCurrency && product.saleCurrency !== BASE_CURRENCY
   const here = stockHere.qty(product)
   // усе, що є тут, уже в кошику (або товару немає), або зміну не відкрито — додати не можна
@@ -811,6 +856,7 @@ const SaleRow = memo(function SaleRow({ rowRef, index, product, isVariant, uah, 
   const other = whereElse(elsewhere, product, here)
   const ask = taken === 0 && other?.ask.length ? other.ask : null
   const add = () => (ask ? onAsk({ product, points: ask }) : !full && onAdd(product.id))
+  const sub = saleSub(product)
   return (
     <TableRow
       ref={rowRef}
@@ -831,21 +877,20 @@ const SaleRow = memo(function SaleRow({ rowRef, index, product, isVariant, uah, 
         isVariant && BLOCK
       )}
     >
-      {/* варіант — лише значення характеристик («1 л», «Синій · M»): назва товару — у заголовку блоку */}
-      <TableCell className={cn('min-w-48 whitespace-normal', isVariant ? 'text-gs-900' : 'font-medium', here === 0 && 'text-muted-foreground')}>
-        {isVariant ? optionLabel(product) : product.name}
-        {/* вузька таблиця (кошик поруч): стовпців «Артикул» / «Штрихкод» немає — вони під назвою */}
-        {(product.sku || product.code) && (
-          <span className={cn('mt-0.5 hidden font-mono text-xs font-normal text-muted-foreground', product.code ? '@max-[46rem]:block' : '@max-[40rem]:block')}>
-            {product.sku && <span className="hidden @max-[40rem]:inline">{product.sku}</span>}
-            {product.sku && product.code && <span className="hidden @max-[40rem]:inline"> · </span>}
-            {product.code}
+      {/* варіант — лише значення характеристик («1 л», «Синій · M»), без мініатюри: назва товару — у заголовку блоку */}
+      <TableCell data-align="start" className="min-w-56 whitespace-normal">
+        <span className={cn('flex items-center gap-3', here === 0 && taken === 0 && !other && 'opacity-55')}>
+          {isVariant ? <span className="w-10 shrink-0" aria-hidden="true" /> : <ProductThumb product={product} onOpen={() => onPhotos(product)} />}
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className={cn('line-clamp-2', isVariant ? 'text-gs-900' : 'font-medium')}>{isVariant ? optionLabel(product) : product.name}</span>
+            {sub && <span className="truncate text-xs text-muted-foreground">{sub}</span>}
+            {other && <span className="text-xs text-gs-green-fg">{other.note}</span>}
           </span>
-        )}
-        {other && <span className="mt-0.5 block text-xs font-normal text-gs-green-fg">{other.note}</span>}
+        </span>
       </TableCell>
-      {showSku && <TableCell className="font-mono text-muted-foreground @max-[40rem]:hidden">{product.sku || <span className="font-sans">—</span>}</TableCell>}
-      {showCode && <TableCell className="font-mono text-muted-foreground @max-[46rem]:hidden">{product.code || <span className="font-sans">—</span>}</TableCell>}
+      <TableCell>
+        <StockBadge state={stockHere.state(product)} text={stockHere.text(here, product.unit)} />
+      </TableCell>
       <TableCell className="text-right tabular-nums">
         <span className="flex flex-col items-end gap-1">
           <span className="font-semibold">{uah == null ? '—' : formatUah(uah)}</span>
@@ -856,22 +901,9 @@ const SaleRow = memo(function SaleRow({ rowRef, index, product, isVariant, uah, 
           )}
         </span>
       </TableCell>
-      <TableCell className="text-right">
-        <StockBadge state={stockHere.state(product)} text={stockHere.text(here, product.unit)} />
-      </TableCell>
       {canAdd && (
         <TableCell className="w-16">
-          <span
-            aria-hidden="true"
-            className={cn(
-              'ml-auto flex h-9 w-fit min-w-9 items-center justify-center rounded-md px-2 text-sm font-medium tabular-nums',
-              // «+» — з тлом, як усі кнопки (власник 2026-11-26); наведення на рядок — щільніше; у кошику — темна з кількістю
-              taken > 0 ? 'bg-gs-1000 text-gs-bg' : full ? 'text-gs-900' : 'text-gs-1000 transition-colors group-hover:bg-gs-100 group-focus-visible:bg-gs-100',
-              full && taken === 0 && !ask && 'opacity-40'
-            )}
-          >
-            {taken > 0 ? amount.format(taken) : ask ? <Inbox className="size-4" /> : <Plus className="size-4" />}
-          </span>
+          <AddMark taken={taken} full={full} ask={ask} />
         </TableCell>
       )}
     </TableRow>
@@ -885,14 +917,18 @@ const FISCALIZE_KEY = 'ebox.fiscalize'
 const BLOCK = '[&>td]:bg-gs-a100'
 
 /**
- * Плитка товару (телефон / планшет): назва → артикул і залишок; праворуч ціна і «+» (у кошику — кружок із кількістю).
- * memo: uah — ціна в гривнях, taken — скільки в кошику (числа), решта — сталі; додали товар — перемальовується лише його плитка.
+ * Рядок товару на телефоні й планшеті (новий вигляд, рішення власника 2026-12-02 «Все разом»; було — окремі плитки):
+ * назва до двох рядків → під нею «Арт. … · ● 869 шт» (і «у кошику N» помаранчевим) → праворуч ціна і «+». Уже в кошику —
+ * рядок ніжно-помаранчевий. Уся смуга натискається (додає товар у кошик); додати не можна — блідий.
+ * memo: uah — ціна в гривнях, taken — скільки в кошику (числа), решта — сталі; додали товар — перемальовується лише його рядок.
  */
 const SaleTile = memo(function SaleTile({ product, label = null, stockHere, uah, taken, onAdd, canAdd, elsewhere, onAsk, inBlock = false }) {
   const here = stockHere.qty(product)
   const full = !canAdd || taken >= here
   const other = whereElse(elsewhere, product, here)
   const ask = taken === 0 && other?.ask.length ? other.ask : null
+  const state = stockHere.state(product)
+  const text = stockHere.text(here, product.unit)
   return (
     <button
       type="button"
@@ -900,39 +936,32 @@ const SaleTile = memo(function SaleTile({ product, label = null, stockHere, uah,
       aria-label={ask ? `Попросити «${product.name}» в іншій точці` : `Додати «${product.name}» у кошик`}
       onClick={() => (ask ? onAsk({ product, points: ask }) : onAdd(product.id))}
       className={cn(
-        'group flex w-full items-center gap-2 text-left outline-none transition-[filter] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue active:brightness-110 disabled:active:brightness-100',
-        inBlock ? 'min-h-14 rounded-md px-2 py-2 hover:bg-gs-a100' : 'surface min-h-18 rounded-xl px-3 py-3'
+        'group flex min-h-16 w-full items-center gap-3 py-2.5 pr-3 text-left outline-none transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue active:bg-gs-a100',
+        inBlock ? 'pl-6' : 'pl-4',
+        taken > 0 && 'bg-gs-accent/10'
       )}
     >
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className={cn('truncate', inBlock ? 'text-sm font-medium' : 'text-base font-medium', here === 0 && 'text-muted-foreground')}>{label ?? product.name}</span>
-        <span className="flex min-w-0 items-center gap-2">
-          <StockBadge state={stockHere.state(product)} text={stockHere.text(here, product.unit)} />
-          {product.sku && <span className="truncate font-mono text-xs text-muted-foreground">{product.sku}</span>}
+      <span className={cn('flex min-w-0 flex-1 flex-col gap-0.5', here === 0 && taken === 0 && !other && 'opacity-55')}>
+        <span className={cn('line-clamp-2 break-words text-sm', !inBlock && 'font-medium')}>{label ?? product.name}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+          {product.sku && !inBlock && <span className="truncate">Арт. {product.sku} ·</span>}
+          <span className={cn('inline-flex items-center gap-1 whitespace-nowrap', state === 'ok' ? 'text-gs-green-fg' : state === 'low' ? 'text-gs-amber-fg' : 'text-destructive')}>
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+            {state === 'out' ? 'Немає' : text === 'є' ? 'Є' : text}
+          </span>
+          {taken > 0 && <span className="whitespace-nowrap text-gs-accent">· у кошику {amount.format(taken)}</span>}
         </span>
         {other && <span className="truncate text-xs text-gs-green-fg">{other.note}</span>}
       </span>
       <span className="shrink-0 text-base font-semibold tabular-nums">{uah == null ? '—' : formatUah(uah)}</span>
-      {canAdd && (
-        <span
-          aria-hidden="true"
-          className={cn(
-            'flex h-9 min-w-9 shrink-0 items-center justify-center rounded-md px-2 text-sm font-medium tabular-nums',
-            taken > 0 ? 'bg-gs-1000 text-gs-bg' : full ? 'text-gs-900' : 'text-gs-1000 transition-colors group-hover:bg-gs-100 group-focus-visible:bg-gs-100',
-            full && taken === 0 && !ask && 'opacity-40'
-          )}
-        >
-          {taken > 0 ? amount.format(taken) : ask ? <Inbox className="size-4" /> : <Plus className="size-4" />}
-        </span>
-      )}
+      {canAdd && <AddMark taken={0} full={full} ask={ask} />}
     </button>
   )
 })
 
 /**
- * Товари для продажу на телефоні й планшеті — плитки (телефон — в одну колонку, від 640px — у дві).
- * Плитка від 72px — уся натискається (додає товар у кошик). Товар з характеристиками — одна картка: назва товару, під нею
- * кожен варіант своїм рядком (натискання — +1 у кошик), як на «Товарах».
+ * Товари для продажу на телефоні й планшеті — рядками в одній картці через лінію (новий вигляд 2026-12-02). Товар з
+ * характеристиками — назва товару, під нею кожен варіант своїм рядком (натискання — +1 у кошик) на тлі блоку.
  */
 function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk }) {
   const shown = useShownRows(products.length, products.length + '|' + (products[0]?.id ?? products[0]?.group?.groupId ?? ''))
@@ -945,20 +974,22 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
   }
   const tile = { stockHere, onAdd, canAdd, elsewhere, onAsk }
   return (
-    <ul aria-label="Товари" className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
+    <ul aria-label="Товари" data-keep-frame="" className="surface flex flex-col divide-y overflow-hidden rounded-xl">
       {products.slice(0, shown.count).map((product) => {
         if (product.group) {
           const { group, matches } = product
           const here = group.variants.reduce((acc, p) => acc + stockHere.qty(p), 0)
           return (
-            <li key={`g-${group.groupId}`} data-keep-frame="" className="surface flex flex-col gap-1 rounded-xl p-2">
-              <div className="flex items-baseline justify-between gap-2 px-2 pt-1">
-                <span className={cn('min-w-0 truncate text-base font-medium', here === 0 && 'text-muted-foreground')}>{group.base}</span>
+            <li key={`g-${group.groupId}`} className="flex flex-col">
+              <div className="flex items-baseline justify-between gap-2 px-4 pt-3 pb-1">
+                <span className={cn('line-clamp-2 min-w-0 text-sm font-medium', here === 0 && 'text-muted-foreground')}>{group.base}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{plural(group.variants.length, VARIANT_FORMS)}</span>
               </div>
-              {matches.map((v) => (
-                <SaleTile key={v.id} product={v} label={optionLabel(v)} uah={priceUah(v)} taken={inCart(v.id)} inBlock {...tile} />
-              ))}
+              <div className="flex flex-col divide-y bg-gs-a100">
+                {matches.map((v) => (
+                  <SaleTile key={v.id} product={v} label={optionLabel(v)} uah={priceUah(v)} taken={inCart(v.id)} inBlock {...tile} />
+                ))}
+              </div>
             </li>
           )
         }
@@ -969,7 +1000,7 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
         )
       })}
       {shown.count < products.length && (
-        <li key={`more-${shown.count}`} ref={shown.sentinel} className="col-span-full py-3 text-center text-sm text-muted-foreground">
+        <li key={`more-${shown.count}`} ref={shown.sentinel} className="py-3 text-center text-sm text-muted-foreground">
           Ще {products.length - shown.count}…
         </li>
       )}
@@ -1126,9 +1157,10 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
   )
 
   return (
-    <ul className="flex flex-col gap-3" aria-label="Товари в кошику">
+    // позиції — рядками через лінію, без окремих карток (новий вигляд, рішення власника 2026-12-02 «Все разом»)
+    <ul className="flex flex-col divide-y" aria-label="Товари в кошику">
       {lines.map((line) => (
-        <li key={line.key} className="surface flex flex-col gap-2 rounded-xl px-3 py-3">
+        <li key={line.key} className="flex flex-col gap-2 py-3 first:pt-0">
           {/* варіант — назва товару, під нею значення характеристик («Синій · M»); у фіскальному чеку — повна назва */}
           {lineBody(
             line,
@@ -1505,7 +1537,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     <>
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-sm text-muted-foreground">Разом</span>
-        <span className={cn('tabular-nums', spend > 0 || discount > 0 ? 'text-lg font-semibold text-muted-foreground line-through' : 'text-2xl font-semibold tracking-tight leading-none')}>
+        <span className={cn('tabular-nums', spend > 0 || discount > 0 ? 'text-lg font-semibold text-muted-foreground line-through' : 'text-3xl font-bold tracking-tight leading-none')}>
           {formatUah(total)}
         </span>
       </div>
@@ -1582,8 +1614,8 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       )}
       {(spend > 0 || discount > 0) && (
         <div className="flex items-center justify-between gap-2">
-          <span className="text-sm text-muted-foreground">До сплати</span>
-          <span className="text-2xl font-semibold tracking-tight leading-none tabular-nums">{formatUah(toPay)}</span>
+          <span className="text-sm font-medium">До сплати</span>
+          <span className="text-3xl font-bold tracking-tight leading-none tabular-nums">{formatUah(toPay)}</span>
         </div>
       )}
 
@@ -1677,7 +1709,9 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         </div>
       )}
       <Hint label={needMethod ? 'Оплатити' : 'Провести'}>
-        <Button type="button" disabled={blocked} onClick={pay}>
+        {/* головна дія каси — 52px на всю ширину, 16px (новий вигляд 2026-12-02; як «Провести прихід») */}
+        <Button type="button" disabled={blocked} onClick={pay} className="h-13 w-full rounded-xl text-base">
+
           {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
           {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : needMethod ? `Оплатити ${formatUah(method === 'cash' ? cashDue : toPay)}` : 'Провести'}
         </Button>

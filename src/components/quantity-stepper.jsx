@@ -6,14 +6,18 @@ import { FIELD_BUTTON } from '@/components/field-button'
 
 /**
  * Кількість «− N +» — ОДНА «пігулка» 40px без рамки (тло на тон світліше за блок): − ліворуч, число по центру,
- * + праворуч; при наведенні − / + світлішають тлом, як усі кнопки; одиниця («шт», «кг») — ЗА полем праворуч, 8px. На сенсорних екранах — 44px.
+ * + праворуч; при наведенні на будь-яку частину світлішає все поле (як звичайне поле), − / + — ще й своїм тлом, як усі кнопки; одиниця («шт», «кг») — ЗА полем праворуч, 8px. На сенсорних екранах — 44px.
  * label — назва товару (для диктора: «Менше «…»», «Більше «…»»).
  * Число можна вводити (input: { value, onChange, onBlur, 'aria-label' }) або лише показувати (text).
  */
 export function QuantityStepper({ label, text, input, unit, onDec, onInc, decDisabled = false, incDisabled = false, className }) {
   return (
     <div className={cn('flex items-center gap-2', className)}>
-      <div data-slot="quantity-stepper" className="flex h-9 w-32 items-center overflow-hidden rounded-md bg-gs-field px-1 pointer-coarse:w-36">
+      {/* наведення на будь-яку частину (−, число, +) чи курсор у числі — світлішає ВСЕ поле, як звичайне поле (рішення власника 2026-12-02) */}
+      <div
+        data-slot="quantity-stepper"
+        className="flex h-9 w-32 items-center overflow-hidden rounded-md bg-gs-field px-1 transition-colors hover:bg-gs-field-hover focus-within:bg-gs-field-hover pointer-coarse:w-36"
+      >
         <Button
           type="button"
           variant="bare"

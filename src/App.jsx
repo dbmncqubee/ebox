@@ -54,6 +54,8 @@ const StockDocPage = page('StockDocPage')
 const JoinPage = page('JoinPage')
 const ReceiptPublicPage = page('ReceiptPublicPage')
 const RegisterPage = page('RegisterPage')
+// головна для гостя сайту — окремим файлом і без фонового довантаження (тим, хто ввійшов, не потрібна)
+const LandingPage = lazy(() => import('@/pages/landing-page').then((m) => ({ default: m.LandingPage })))
 
 /** Довантажити всі сторінки у фоні (після першого показу програми). */
 function preloadPages() {
@@ -80,7 +82,6 @@ export default function App() {
         >
           <Route index element={<NetworksPage />} />
           <Route path="/archive" element={<ArchivePage />} />
-          <Route path="/reports" element={<Navigate to="/" replace />} />
           <Route path="/journal" element={<JournalPage />} />
           <Route path="/customers" element={<Navigate to="/" replace />} />
           {/* Налаштування — вікно з лівої панелі; старий адрес веде на головну */}
@@ -108,7 +109,7 @@ export default function App() {
           <Route path="/networks/:networkId/settings/:kind/:itemId" element={<SettingsPage />} />
           {/* «Покупці» — свої в кожної мережі чи окремого магазину */}
           <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
-          {/* «Постачальники» і «Фінанси» — правила мережі (lib/rules NETWORK_RULES) */}
+          {/* «Постачальники» — правило мережі (lib/rules NETWORK_RULES) */}
           <Route path="/networks/:networkId/suppliers" element={<SuppliersPage />} />
           {/* «Товари» мережі — товар один на мережу; залишок у вибраній точці (рішення власника 2026-11-20) */}
           <Route path="/networks/:networkId/products" element={<NetworkProductsPage />} />
@@ -119,9 +120,8 @@ export default function App() {
           <Route path="/networks/:networkId/stores/:itemId/products" element={<StorePage />} />
           {/* «Каса» магазину: кошик, зміна, оплата (власник і учасники з «Каса») */}
           <Route path="/networks/:networkId/stores/:itemId/sale" element={<SalePage />} />
-          {/* «Звіти» магазину: чеки, відкриття й закриття змін */}
+          {/* «Чеки» магазину: чеки, відкриття й закриття змін */}
           <Route path="/networks/:networkId/stores/:itemId/receipts" element={<ReceiptsPage />} />
-          <Route path="/networks/:networkId/stores/:itemId/reports" element={<Navigate to="/" replace />} />
           {/* «Облік» магазину: прихід, списання, інвентаризація (список і чернетка документа) */}
           <Route path="/networks/:networkId/stores/:itemId/stock" element={<StockPage />} />
           <Route path="/networks/:networkId/stores/:itemId/stock/:docId" element={<StockDocPage />} />
@@ -135,6 +135,15 @@ export default function App() {
           />
         </Route>
 
+        {/* Головна для гостя сайту: що вміє EBox (рішення власника 2026-12-02); програма для Windows — одразу «Вхід» */}
+        <Route
+          path="/welcome"
+          element={
+            <GuestOnly>
+              <LandingPage />
+            </GuestOnly>
+          }
+        />
         {/* Вход и регистрация — без панели */}
         <Route
           path="/login"

@@ -227,7 +227,8 @@ function useMenuSearch(input) {
 /* ---------- частини ---------- */
 
 // Geist: назва групи — 12px medium, gray-900
-const GROUP_TITLE = 'flex h-8 shrink-0 items-center px-3 text-xs font-medium text-gs-900'
+// назва групи — дрібно великими літерами з розрядкою, сірим (новий вигляд, рішення власника 2026-12-02 «Все разом»)
+const GROUP_TITLE = 'flex h-8 shrink-0 items-center px-3 text-2xs font-semibold tracking-wider text-muted-foreground uppercase'
 
 function MenuLink({ item, pathname, count = 0, onNavigate }) {
   const active = isCurrent(pathname, item)
@@ -758,7 +759,7 @@ export function MobileTopBar() {
 const PHONE_ROW =
   'flex h-10 w-full min-w-0 items-center gap-2 rounded-md px-3 text-left text-sm outline-hidden transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
 const PHONE_LIST = 'flex flex-col rounded-xl bg-gs-bg p-1 text-card-foreground shadow-gs-border'
-const PHONE_LABEL = 'px-3 text-xs font-medium text-gs-900'
+const PHONE_LABEL = 'px-3 text-2xs font-semibold tracking-wider text-muted-foreground uppercase'
 
 function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, onNavigate }) {
   return (
