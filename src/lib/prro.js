@@ -19,10 +19,11 @@
  * terminal — банківський термінал каси (lib/terminal.js): { connection: 'network' | 'usb', host?, port, checkedAt? }.
  */
 
-import { getCurrentUser } from '@/lib/auth'
-import { fetchOperators, fetchTaxObjects } from '@/lib/dps'
-import { cashiersOfFop, fopById, fopLabel, fopOfStore, mergeFopSync, OWNER_FOP, stripFop } from '@/lib/fop-core'
+import { apiFetch } from '@/lib/api'
+import { getAccountToken, getCurrentUser } from '@/lib/auth'
+import { fopLabel, fopsOf, orgOfItem, orgOfStore, stripFop } from '@/lib/fop-core'
 import { getKepSnapshot } from '@/lib/kep'
+import { syncNow } from '@/lib/sync'
 import { boundHere, getNetworksSnapshot, NetworkError, updateNetworkWithRule, updateOwnNetwork } from '@/lib/networks'
 import { receiptLayoutOf } from '@/lib/receipt-layout'
 import { OWNER_CASHIER } from '@/lib/rules'
@@ -37,49 +38,34 @@ export function prroOf(network) {
 /* ---------- операції (лише власник) ---------- */
 
 /**
- * Отримати каси й касирів з ДПС за ключем КЕП власника.
- * Прив’язки до магазинів і режими кас зберігаються; нові господарські одиниці
- * прив’язуються самі, якщо їхня адреса збігається з адресою магазину без каси.
+ * Отримати каси й касирів з ДПС — усіх організацій власника, кожної її ключем (server/fops.js sync; рішення власника
+ * 2026-12-01: один ключ КЕП = одна організація). Прив’язки до магазинів і режими кас зберігаються; нові господарські одиниці
+ * прив’язуються самі, якщо їхня адреса збігається з адресою магазину без каси. Організацію видалили — її каси з мережі геть.
+ * → { orgs: [{ taxId, name, units, error }] }
  */
 export async function syncPrro(network) {
-  const key = getKepSnapshot()
-  if (!key) {
-    throw new NetworkError('Спершу завантажте ключ КЕП у налаштуваннях акаунта', { code: 'NO_KEY' })
+  if (!getKepSnapshot()) {
+    throw new NetworkError('Спершу додайте організацію (ключ КЕП) у «Налаштування акаунта → Організації»', { code: 'NO_KEY' })
   }
-  if (!key.taxId) {
-    throw new NetworkError('У ключі не знайдено РНОКПП — замініть ключ разом із сертифікатом', {
-      code: 'NO_TAX_ID',
-    })
-  }
-  if (network.ownerId !== getCurrentUser()?.id) {
+  const user = getCurrentUser()
+  if (network.ownerId !== user?.id) {
     throw new NetworkError('Це може робити лише власник мережі', { code: 'FORBIDDEN' })
   }
-
-  // запити до фіскального сервера ДПС, підписані ключем КЕП власника
-  const [units, cashiers] = await Promise.all([fetchTaxObjects(), fetchOperators()])
-  const fresh = { units, cashiers }
-
-  // лише ГО й касири ФОП власника; ФОП, підключених до мережі, оновлює сервер їхніми ключами (server/fops.js)
-  return updateOwnNetwork(network.id, (current) => ({
-    ...current,
-    prro: mergeFopSync(current.prro, OWNER_FOP, fresh, current.stores, {
-      // суб’єкт господарювання для чеків — з ключа КЕП власника (ПІБ ФОП / назва, РНОКПП)
-      subject: { name: key.organization || (key.owner ? `ФОП ${key.owner}` : null), taxId: key.taxId ?? null },
-    }),
-  }))
+  const result = await apiFetch('/api/fops', { token: getAccountToken(user.id), body: { action: 'sync', networkId: network.id } })
+  await syncNow().catch(() => {})
+  return result
 }
 
 /**
- * Власник видалив свій ключ КЕП — каси й касири, отримані з ДПС цим ключем, зникають з усіх його мереж
- * (прив’язки до магазинів, режими, термінали теж). Новий ключ → «Отримати з ДПС» знову.
- * Магазини без кас ДПС продають на «Касі без ПРРО».
+ * Власник видалив організацію — її каси й касири зникають з усіх його мереж (прив’язки до магазинів, режими, термінали
+ * теж). Магазини без кас ДПС продають на «Касі без ПРРО».
  */
-export async function forgetPrroOfOwner() {
+export async function forgetPrroOfOwner(taxId) {
   const userId = getCurrentUser()?.id
-  if (!userId) return
+  if (!userId || !taxId) return
   for (const network of getNetworksSnapshot()) {
     if (network.ownerId !== userId || !network.prro) continue
-    await updateOwnNetwork(network.id, (current) => ({ ...current, prro: stripFop(current.prro, OWNER_FOP) }))
+    await updateOwnNetwork(network.id, (current) => ({ ...current, prro: stripFop(current.prro, taxId) }))
   }
 }
 
@@ -185,22 +171,19 @@ export function storeCashState(network, storeId) {
 
 /**
  * Касири ДПС, пов’язані з людьми мережі за РНОКПП із їхніх ключів КЕП:
- * [{ ...cashier, userId | null, isOwner }]. fopId — лише касири цього ФОП (інакше всі).
+ * [{ ...cashier, userId | null, isOwner }].
  */
-export function linkCashiers(network, directory, fopId = null) {
+export function linkCashiers(network, directory, orgTax = null) {
   const byTaxId = new Map(
-    [network.ownerId, ...(network.memberIds ?? [])]
-      .filter((id) => directory[id]?.taxId)
-      .map((id) => [directory[id].taxId, id])
+    [network.ownerId, ...(network.memberIds ?? [])].flatMap((id) => (directory[id]?.taxIds ?? (directory[id]?.taxId ? [directory[id].taxId] : [])).map((tin) => [String(tin), id]))
   )
-  const list = fopId ? cashiersOfFop(network, fopId) : (prroOf(network)?.cashiers ?? [])
-  const fopUser = fopId ? fopById(network, fopId)?.userId : network.ownerId
-  return list.map((cashier) => {
-    const userId = byTaxId.get(cashier.taxId) ?? null
+  const prro = prroOf(network)
+  return (prro?.cashiers ?? []).filter((c) => !orgTax || orgOfItem(prro, c) === orgTax).map((cashier) => {
+    const userId = byTaxId.get(String(cashier.taxId)) ?? null
     // ДПС імен не дає — беремо з ключа КЕП цієї людини (якщо він є в EBox)
     const name = cashier.name ?? (userId ? directory[userId]?.owner : null) ?? null
     // isOwner — сам ФОП (його ключ — це й так owner, не дублюємо)
-    return { ...cashier, name, userId, isOwner: Boolean(userId) && userId === fopUser }
+    return { ...cashier, name, userId, isOwner: Boolean(userId) && userId === network.ownerId }
   })
 }
 
@@ -228,21 +211,19 @@ export function openRegistrarsOf(network, storeId) {
 
 /**
  * Вибір «Продає від імені» для учасника в магазині storeId: [{ value, label, detail, own }].
- *   owner — ключ КЕП самого ФОП цього магазину (власника чи підключеного ФОП, напр. сестри); далі касири ДПС ЦЬОГО ФОП
+ *   owner — ключ організації магазину («сам ФОП», рішення власника 2026-12-01: один ключ = одна організація); далі її касири ДПС
  *   (касир — сам ФОП — це той самий owner, не дублюємо); own — касир, пов’язаний із цим учасником за РНОКПП («свій ключ»).
  * Магазин без ГО — порожньо («Каса без ПРРО»).
  */
 export function cashierChoices(network, directory, userId, storeId) {
   const prro = prroOf(network)
-  if (!prro) return []
-  const fopId = fopOfStore(network, storeId)
-  if (!fopId) return []
-  const fop = fopById(network, fopId)
-  const linked = linkCashiers(network, directory, fopId)
-  const fopName = fop?.name || linked.find((c) => c.isOwner)?.name || null
-  const head = fopId === OWNER_FOP ? { label: 'Власник (ключ ФОП)', detail: fopName } : { label: `${fopLabel(fop)} (ключ ФОП)`, detail: fop?.consentAt ? null : 'ще не дав(ла) згоду в EBox' }
+  if (!prro || !unitOfStore(network, storeId)) return []
+  // організація магазину (чию ГО до нього прив’язано): «сам ФОП» — її ключем, далі її касири ДПС
+  const orgTax = orgOfStore(network, storeId)
+  const org = fopsOf(network).find((o) => o.taxId === orgTax)
+  const linked = linkCashiers(network, directory, orgTax)
   return [
-    { value: OWNER_CASHIER, ...head, own: Boolean(userId) && userId === fop?.userId && fopId !== OWNER_FOP },
+    { value: OWNER_CASHIER, label: `${fopLabel(org)} (ключ)`, detail: org?.taxId ? `РНОКПП / ЄДРПОУ ${org.taxId}` : null, own: false },
     ...linked
       .filter((c) => !c.isOwner)
       .map((c) => ({
@@ -255,14 +236,15 @@ export function cashierChoices(network, directory, userId, storeId) {
 }
 
 /**
- * Касир учасника в магазині: вибраний у правах (cashierId), інакше касир ДПС ФОП магазину з його РНОКПП
- * (автопідстановка), інакше null — «Продає від імені» треба вибрати.
+ * Касир учасника в магазині: вибраний у правах (cashierId), інакше касир ДПС з його РНОКПП
+ * (автопідстановка), інакше — від імені ФОП власника; магазин без ГО — null.
  */
 export function cashierFor(network, directory, userId, rules, storeId) {
   const chosen = rules?.cashierId
   const choices = cashierChoices(network, directory, userId, storeId)
   if (chosen && choices.some((c) => c.value === chosen)) return chosen
-  return choices.find((c) => c.own)?.value ?? null
+  // свій ключ (старий акаунт) — свій касир; інакше — від імені ФОП власника (як server/cash.js cashierOf)
+  return choices.find((c) => c.own)?.value ?? (choices.length ? OWNER_CASHIER : null)
 }
 
 /* ---------- автозакриття зміни ---------- */
@@ -270,8 +252,12 @@ export function cashierFor(network, directory, userId, rules, storeId) {
 /** Автозакриття зміни для всіх кас мережі: за замовчуванням вимкнено. time — «ГГ:ХХ». */
 const TIME = /^\d{2}:\d{2}$/ // «ГГ:ХХ»
 
-export function autoCloseOf(network) {
-  const saved = network?.cashSettings?.autoClose
+/*
+ * Автозакриття — у кожного магазину своє (рішення власника 2026-12-01: каси — на сторінці магазину; час роботи магазинів
+ * різний): cashSettings.autoCloseStores[storeId]; не задано — старе спільне cashSettings.autoClose.
+ */
+export function autoCloseOf(network, storeId) {
+  const saved = network?.cashSettings?.autoCloseStores?.[storeId] ?? network?.cashSettings?.autoClose
   return {
     enabled: Boolean(saved?.enabled),
     time: TIME.test(saved?.time ?? '') ? saved.time : '23:00',
@@ -279,14 +265,14 @@ export function autoCloseOf(network) {
 }
 
 /** Увімкнути / вимкнути автозакриття і задати час (лише власник). */
-export function setAutoClose(networkId, { enabled, time }) {
+export function setAutoClose(networkId, storeId, { enabled, time }) {
   return updateNetworkWithRule(networkId, 'cash', (network) => ({
     ...network,
     cashSettings: {
       ...(network.cashSettings ?? {}),
-      autoClose: {
-        enabled: Boolean(enabled),
-        time: TIME.test(time ?? '') ? time : '23:00',
+      autoCloseStores: {
+        ...(network.cashSettings?.autoCloseStores ?? {}),
+        [storeId]: { enabled: Boolean(enabled), time: TIME.test(time ?? '') ? time : '23:00' },
       },
     },
   }))
@@ -296,8 +282,8 @@ export function setAutoClose(networkId, { enabled, time }) {
  * Коли закрити зміну автоматично: найближчий указаний час після відкриття
  * (відкрили після нього — наступного дня). null — автозакриття вимкнено.
  */
-export function autoCloseDeadline(network, openedAt) {
-  const { enabled, time } = autoCloseOf(network)
+export function autoCloseDeadline(network, storeId, openedAt) {
+  const { enabled, time } = autoCloseOf(network, storeId)
   if (!enabled) return null
   const [hours, minutes] = time.split(':').map(Number)
   const opened = new Date(openedAt)

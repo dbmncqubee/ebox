@@ -17,13 +17,14 @@ import { createJournal } from './journal.js'
 import { droppedPhotos, markUnused, markUsed, photoIds } from './photos.js'
 import { applyMoves, currentStock, docMoves } from './stock.js'
 import { normalizeRules } from '../src/lib/rules.js'
-import { findInIndex, instanceIndex, instancesOf, mergeInstances, normalizeInstances, serialFields, takenMessage } from '../src/lib/serial-core.js'
 
-const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'reports', 'suppliers'])
+const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'suppliers'])
 // гроші бізнесу — окремою областю мережі: лише власник і учасники з правилом мережі (інші їх не отримують і не змінять)
-const RULE_SCOPES = { sup: 'suppliers', fin: 'finance' } // префікс області → правило мережі (src/lib/rules.js)
-const RULE_COLLECTIONS = { supplierMoney: 'sup', expenses: 'fin' }
+const RULE_SCOPES = { sup: 'suppliers' } // префікс області → правило мережі (src/lib/rules.js)
+const RULE_COLLECTIONS = { supplierMoney: 'sup' }
 export const COLLECTIONS = new Set(['networks', 'carts', ...NET_COLLECTIONS, ...Object.keys(RULE_COLLECTIONS)])
+// прибрані «Звіти» й «Фінанси» (витрати): записи в базі лишаються, але пристроям їх не віддаємо, а дії старих версій програми мовчки пропускаємо
+const REMOVED_COLLECTIONS = ['reports', 'expenses']
 // до 2000 змін за запит: перша синхронізація тисяч товарів — 2–3 запити, а не десяток (кожен запит — ще й дорога до сервера)
 const PAGE = 2000
 const ID_RE = /^[\w:#.-]{1,200}$/
@@ -104,8 +105,8 @@ export async function pull({ user }, url) {
 
   const { rows } = await pool.query(
     `SELECT collection, id, data, deleted, seq FROM records
-     WHERE scopes && $1 AND seq > $2 ORDER BY seq LIMIT ${PAGE + 1}`,
-    [wanted, since]
+     WHERE scopes && $1 AND seq > $2 AND collection <> ALL($3) ORDER BY seq LIMIT ${PAGE + 1}`,
+    [wanted, since, REMOVED_COLLECTIONS]
   )
   const more = rows.length > PAGE
   const page = rows.slice(0, PAGE)
@@ -296,102 +297,6 @@ async function earnedBonus(client, networkId, customerId) {
   return Math.max(0, Math.round(sum * 100) / 100)
 }
 
-/* ---------- унікальні номери (src/lib/serial-core.js) ---------- */
-
-const instanceRefused = (message) => new ApiError(409, message, { code: 'FORBIDDEN' })
-/** Назва точки мережі (для повідомлень про зайнятий номер). */
-const placeNamer = (network) => (id) => [...(network?.stores ?? []), ...(network?.warehouses ?? [])].find((l) => l.id === id)?.name ?? ''
-
-/** Товари мережі з екземплярами — і видалені (номер не повторюється ніколи), крім exceptIds. */
-async function serialProducts(client, networkId, exceptIds = []) {
-  const { rows } = await client.query(
-    `SELECT id, data FROM records WHERE collection = 'products' AND data->>'networkId' = $1 AND NOT (id = ANY($2::text[]))
-       AND jsonb_typeof(data->'instances') = 'array' AND jsonb_array_length(data->'instances') > 0`,
-    [networkId, exceptIds]
-  )
-  return rows.map((r) => ({ ...r.data, id: r.id }))
-}
-
-/**
- * Номери нових і змінених екземплярів не повторюються ні в самому товарі, ні в мережі (серед проданих теж). Повтор — відмова
- * з кодом FORBIDDEN: дія зникає з черги пристрою, запис там повертається до того, що на сервері, людина бачить причину.
- */
-async function checkInstanceValues(client, network, product, changed) {
-  if (!changed.length) return
-  const fields = serialFields(product)
-  const own = new Map()
-  for (const item of instancesOf(product)) {
-    fields.forEach((field, i) => {
-      const value = item.values?.[i]
-      if (!value) return
-      const k = `${i}\u0000${value.toLocaleLowerCase('uk')}`
-      if (own.has(k) && own.get(k) !== item.id) throw instanceRefused(`${field} ${value} повторюється в цьому товарі`)
-      own.set(k, item.id)
-    })
-  }
-  const index = instanceIndex(await serialProducts(client, product.networkId, [product.id]), product.networkId)
-  for (const item of changed) {
-    fields.forEach((field, i) => {
-      const hit = findInIndex(index, field, item.values?.[i])
-      if (hit) throw instanceRefused(takenMessage(field, item.values[i], hit, placeNamer(network)))
-    })
-  }
-}
-
-/** Запис товару з пристрою → екземпляри за правилами serial-core mergeInstances; нові — лише в точках мережі. */
-async function guardInstances(client, access, old, data) {
-  if (data.instances === undefined && data.serial === undefined && data.instancesRemoved === undefined && !old?.instances && !old?.serial) return data
-  const { data: next, changed } = mergeInstances(old, data)
-  const places = new Set([...(access.network?.stores ?? []), ...(access.network?.warehouses ?? [])].map((l) => l.id))
-  const known = new Set(instancesOf(old).map((x) => x.id))
-  if (changed.some((x) => !known.has(x.id) && !places.has(x.locationId))) throw instanceRefused('Екземпляр товару — не в точці цієї мережі')
-  await checkInstanceValues(client, access.network, next, changed)
-  return next
-}
-
-/**
- * Документ «Обліку», що стає проведеним / надісланим, з товарами з унікальними номерами: прихід — номер кожного екземпляра
- * (кількість = скільки номерів); списання й переміщення таких товарів поки недоступні (екземпляр продає каса, змінює вікно товару).
- */
-async function checkDocInstances(client, old, data) {
-  const moving = (s) => s === 'sent' || s === 'received'
-  const posting = data.type === 'transfer' ? moving(data.status) && !moving(old?.status) : (data.type === 'receipt' || data.type === 'writeoff') && data.status === 'posted' && old?.status !== 'posted'
-  if (!posting) return data
-  const ids = [...new Set((data.lines ?? []).map((l) => String(l?.productId ?? '')).filter(Boolean))]
-  if (!ids.length) return data
-  const { rows } = await client.query("SELECT id, data FROM records WHERE collection = 'products' AND id = ANY($1) AND NOT deleted AND data->>'networkId' = $2", [ids, data.networkId])
-  const serial = new Map(rows.filter((r) => serialFields(r.data).length).map((r) => [r.id, r.data]))
-  if (!serial.size) return data
-  if (data.type !== 'receipt') {
-    const first = serial.values().next().value
-    throw instanceRefused(`«${first.name}» — товар з унікальними номерами: ${data.type === 'writeoff' ? 'списання' : 'переміщення'} таких товарів поки недоступне`)
-  }
-  const lines = data.lines.map((l) => {
-    const product = serial.get(String(l?.productId ?? ''))
-    if (!product) return l
-    const list = normalizeInstances(l.instances, serialFields(product).length)
-    if (!list.length || list.some((x) => x.values.some((v) => !v))) throw instanceRefused(`«${product.name}»: впишіть номери кожного екземпляра`)
-    return { ...l, quantity: list.length, instances: list.map(({ id, values }) => ({ id, values })) }
-  })
-  return { ...data, lines }
-}
-
-/** Проведений прихід: екземпляри з рядків — у товар, «у залишку» в точці документа (уже відомі за id — не вдруге). */
-async function addDocInstances(client, network, doc, userId, touched) {
-  const lines = (doc.lines ?? []).filter((l) => Array.isArray(l?.instances) && l.instances.length)
-  for (const productId of new Set(lines.map((l) => String(l.productId)))) {
-    const row = (await client.query("SELECT data FROM records WHERE collection = 'products' AND id = $1 AND NOT deleted AND data->>'networkId' = $2", [productId, doc.networkId])).rows[0]
-    if (!row || !serialFields(row.data).length) continue
-    const at = doc.postedAt ?? new Date().toISOString()
-    const incoming = lines.filter((l) => String(l.productId) === productId).flatMap((l) => l.instances).map((x) => ({ ...x, locationId: doc.storeId, createdAt: at }))
-    const { data: next, changed } = mergeInstances(row.data, { ...row.data, instances: [...instancesOf(row.data), ...incoming] })
-    if (!changed.length) continue
-    await checkInstanceValues(client, network, next, changed)
-    await upsertRecord(client, { collection: 'products', id: productId, scopes: [`net:${doc.networkId}`], data: next, seq: await nextSeq(client), userId })
-    touched.add(`net:${doc.networkId}`)
-  }
-}
-
 /** Записати (створити / замінити) запис. */
 function upsertRecord(client, { collection, id, scopes, data, seq, userId }) {
   return client.query(
@@ -433,6 +338,7 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
 
   const collection = String(op.collection ?? '')
   const id = String(op.id ?? '')
+  if (REMOVED_COLLECTIONS.includes(collection)) return
   if (!COLLECTIONS.has(collection) || !ID_RE.test(id)) throw new ApiError(400, 'Неправильна дія')
   const existing = (await client.query('SELECT scopes, data, deleted FROM records WHERE collection = $1 AND id = $2', [collection, id])).rows[0]
   const oldScopes = existing && !existing.deleted ? existing.scopes : []
@@ -463,6 +369,8 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
     const isNew = !existing || existing.deleted
     if (isNew) {
       if (data.ownerId !== user.id) throw forbidden('Нову мережу створює її власник')
+      // акаунт працівника (створив власник за посиланням, server/members.js) — лише для роботи в мережі власника
+      if (user.staff_of) throw forbidden('Акаунт працівника не може створити свій бізнес')
       data = withoutPartial(data)
     } else {
       const owner = existing.data?.ownerId
@@ -486,13 +394,10 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
         const earned = await earnedBonus(client, data.networkId, id)
         data = { ...data, bonus: earned != null ? Math.round((earned + carried) * 100) / 100 : carried || (a.owner ? Number(data.bonus) || 0 : 0) }
       }
-      // унікальні номери: продане не змінює ніхто, прибране не повертається, номер не повторюється в мережі
-      if (collection === 'products') data = await guardInstances(client, a, old, data)
       if (collection === 'stockDocs') {
         if (!old && isOpening(a, data)) await checkOpening(client, data)
         if (!a.owner && !a.purchase && data.type !== 'receipt' && data.type !== 'order') data = await fillPrices(client, data)
         data = await uniqueDocNumber(client, id, old, data)
-        data = await checkDocInstances(client, old, data)
       }
     }
   }
@@ -505,8 +410,6 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
       await applyMoves(client, data.networkId, moves, await nextSeq(client))
       for (const m of moves) moved.add(`${m.productId}|${m.locationId}`)
     }
-    // проведений прихід товару з унікальними номерами — його екземпляри «у залишку» в цій точці (тією самою транзакцією)
-    if (data.type === 'receipt' && data.status === 'posted' && old?.status !== 'posted') await addDocInstances(client, access(data.networkId)?.network, data, user.id, touched)
   }
   if (collection === 'products') {
     // прибрали фото з товару — стерти, якщо його немає в інших; фото знову в товарі — не стирати

@@ -24,7 +24,7 @@ export function useShiftAutoClose() {
         const here = shift.runtime === 'server' || isShiftHere(shift)
         if (shift.openedBy !== userId || !here || closing.has(shift.registrarId)) continue
         const network = networks.find((n) => n.id === shift.networkId)
-        const deadline = autoCloseDeadline(network, shift.openedAt)
+        const deadline = autoCloseDeadline(network, shift.storeId, shift.openedAt)
         if (!deadline || now < deadline) continue
         closing.add(shift.registrarId)
         closeShift(shift.registrarId, { auto: true })

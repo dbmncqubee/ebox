@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import {
-  Ban, Boxes, Check, ChevronRight, ClipboardList, Clock, Contact, CopyPlus, History, KeyRound, Landmark, Loader2, MapPin, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, UserMinus, Users, Wallet, Warehouse,
+  Boxes, Check, ChevronRight, ClipboardList, Clock, Contact, CopyPlus, History, KeyRound, Loader2, MapPin, Package, Receipt, Settings, Settings2, ShoppingCart, Store, Truck, UserCog, UserMinus, Users, Warehouse,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,7 @@ import {
   SelectGroup,
   SelectItem,
   SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
@@ -22,15 +23,15 @@ import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { Pill, PillRow } from '@/components/pill'
 import { Segmented } from '@/components/segmented'
 import { MenuPreview } from '@/components/networks/menu-preview'
-import { RolesButton } from '@/components/networks/roles-dialog'
-import { DEFAULT_TIME, ScheduleEditor } from '@/components/networks/work-hours-section'
+import { RolesDialog } from '@/components/networks/roles-dialog'
+import { DEFAULT_TIME, ScheduleEditor, staffCommonText } from '@/components/networks/work-hours-section'
 import { useAuth } from '@/hooks/use-auth'
 import { useKepDirectory } from '@/hooks/use-kep'
 import { canNetwork, getNetworkPeople, memberHoursOf, normalizePermissions, removeMember, setMemberHours, soloOf, updateMemberPermissions } from '@/lib/networks'
 import { cashierChoices, cashierFor, openRegistrarsOf } from '@/lib/prro'
 import { grantedRules, matchingPreset, NETWORK_SECTIONS, onlyHaveHere, presetRules, presetsFor, RULE_SHORT, ruleKeysFor, sectionRules, sectionsFor, STOCK_EXACT_RULES, STOCK_HERE_RULES } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
-import { daysOf, hoursSummary, presetDays } from '@/lib/work-hours'
+import { daysOf, presetDays } from '@/lib/work-hours'
 import { cn } from '@/lib/utils'
 
 /** Продає з пристрою не в мережі магазину (server/workplace.js). */
@@ -61,7 +62,7 @@ const HERE_SIGHTS = [
 const KIND_LABEL = { stores: 'магазинів', warehouses: 'складів' }
 const SECTION_ICONS = {
   sale: ShoppingCart, receipts: Receipt, customers: Users, products: Package, stock: ClipboardList, place: Settings2,
-  networkStock: Boxes, suppliers: Truck, finance: Wallet, points: MapPin, people: Contact, fops: Landmark, journal: History, settings: Settings,
+  networkStock: Boxes, suppliers: Truck, points: MapPin, people: Contact, journal: History, settings: Settings,
 }
 /** Розділи → [{ group, sections }] за порядком. */
 const byGroup = (sections) => [...new Set(sections.map((x) => x.group))].map((group) => ({ group, sections: sections.filter((x) => x.group === group) }))
@@ -92,7 +93,7 @@ function sameRules(a, b) {
 /**
  * Вікно «Що бачить і може» (власник або довірений — правило «Працівники»), рішення власника 2026-11-25: правила розділами, як
  * пункти меню. Точка — «пігулкою» (крапка — доступ є) → швидкі набори → «Продаж», «Товар», «Точка»: перемикач розділу, «Детально» —
- * окремі правила → «Скопіювати з…», «Застосувати до всіх…», «Забрати доступ» → для всієї мережі: «Гроші», «Керування».
+ * окремі правила → «Скопіювати з…», «Застосувати до всіх…» → для всієї мережі: «Гроші», «Керування».
  * Праворуч (від 1024px) — «Так бачить …»: його ліва панель одразу, як вона буде.
  * Довірений бачить і змінює лише те, що має сам (lib/rules grantedRules; так само вирішує сервер).
  * staffMember — ще вкладка «Робочий час».
@@ -347,7 +348,8 @@ function MemberEditor({ network, member, staffMember, onClose }) {
                   />
                 )}
 
-                {(copySources.length > 0 || rules) && (
+                {/* «Забрати доступ» прибрано (рішення власника 2026-12-01): доступ знімають перемикачами розділів */}
+                {(copySources.length > 0 || (rules && locations.filter((o) => o.kind === current.kind).length > 1)) && (
                   <div className="flex flex-wrap items-center gap-3">
                     {copySources.length > 0 && (
                       <Select
@@ -380,12 +382,6 @@ function MemberEditor({ network, member, staffMember, onClose }) {
                       <Button type="button" variant="secondary" className="max-sm:w-full" onClick={applyToAll}>
                         <CopyPlus aria-hidden="true" />
                         Застосувати до всіх {KIND_LABEL[current.kind]}
-                      </Button>
-                    )}
-                    {rules && (
-                      <Button type="button" variant="danger" className="max-sm:w-full" onClick={() => setHere(null)}>
-                        <Ban aria-hidden="true" />
-                        Забрати доступ
                       </Button>
                     )}
                   </div>
@@ -467,9 +463,7 @@ function MemberHoursPanel({ network, name, hours, onChange }) {
         <p className="text-sm text-muted-foreground">
           {hours.kind === 'any'
             ? 'Може працювати будь-коли — загальний графік на нього не діє.'
-            : common
-              ? `Як у всіх працівників: ${hoursSummary(common)}. Змінити загальний графік — «Налаштування мережі» → «Робочий час».`
-              : 'Загальний графік не задано — працює без обмежень. Задати його можна: «Налаштування мережі» → «Робочий час».'}
+            : `Як у всіх працівників: ${staffCommonText(network)}. Змінити — «Магазини й склади» → «Робочий час працівників».`}
         </p>
       )}
       <p className="text-xs text-muted-foreground">Поза графіком (із запасом 30 хв) працівник не може працювати: програма блокується, а його профіль не відкривається до початку робочого часу.</p>
@@ -477,33 +471,59 @@ function MemberHoursPanel({ network, name, hours, onChange }) {
   )
 }
 
+const ROLES_ITEM = '__roles'
+const CUSTOM_ITEM = '__custom'
+
 /**
- * Ролі (швидкі набори): кнопки 36px за довжиною назви, рядками через 12px, «Налаштування ролей» — праворуч у кінці (те саме вікно ролей, що на «Працівниках»). Роль лише проставляє
- * галочки; набір, якому точно відповідають правила, — підсвічений (з галочкою).
+ * Роль (швидкий набір правил) — випадним списком (рішення власника 2026-12-01: «так простіше й красивіше»): «Роль» →
+ * поле 40px з назвою ролі, якій точно відповідають правила (інакше «Свої правила»); у списку — ролі, а внизу за лінією —
+ * «Налаштування ролей» (те саме вікно ролей, що на «Працівниках»). Роль лише проставляє галочки нижче.
  */
 function Presets({ network, kind, current, onPick }) {
   const presets = presetsFor(kind, network)
+  const [rolesOpen, setRolesOpen] = useState(false)
+  const id = useId()
+  const canRoles = canNetwork(network, 'members')
   return (
-    // ролі — кнопками за довжиною назви, рядками (своїх ролей може бути багато; назва не обрізається) → «Налаштування ролей» праворуч
-    <div role="group" aria-label="Швидкий набір правил" className="flex flex-wrap gap-3">
-      {presets.map((p) => {
-        const active = current?.key === p.key
-        return (
-          <Button
-            key={p.key}
-            type="button"
-            variant="secondary"
-            aria-pressed={active}
-            className={cn(active && 'bg-gs-a200 text-gs-1000 hover:bg-gs-a200')}
-            onClick={() => onPick(p)}
-          >
-            {active && <Check aria-hidden="true" />}
-            {p.label}
-          </Button>
-        )
-      })}
-      {canNetwork(network, 'members') && <RolesButton network={network} className="ml-auto" />}
-    </div>
+    <section aria-label="Роль" className="flex flex-col gap-2">
+      <label htmlFor={id} className="text-xs font-medium text-gs-900">
+        Роль
+      </label>
+      <Select
+        value={current?.key ?? CUSTOM_ITEM}
+        onValueChange={(value) => {
+          if (value === ROLES_ITEM) return setRolesOpen(true)
+          const preset = presets.find((p) => p.key === value)
+          if (preset) onPick(preset)
+        }}
+      >
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper">
+          {!current && (
+            <SelectItem value={CUSTOM_ITEM} disabled>
+              Свої правила
+            </SelectItem>
+          )}
+          {presets.map((p) => (
+            <SelectItem key={p.key} value={p.key}>
+              {p.label}
+            </SelectItem>
+          ))}
+          {canRoles && (
+            <>
+              <SelectSeparator />
+              <SelectItem value={ROLES_ITEM}>
+                <UserCog aria-hidden="true" />
+                Налаштування ролей
+              </SelectItem>
+            </>
+          )}
+        </SelectContent>
+      </Select>
+      {canRoles && <RolesDialog network={network} open={rolesOpen} onOpenChange={setRolesOpen} />}
+    </section>
   )
 }
 

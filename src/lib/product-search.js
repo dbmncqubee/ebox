@@ -1,4 +1,4 @@
-import { compileQuery, searchText, smartMatch, tokensOf } from '@/lib/smart-search'
+import { compileQuery, searchText, tokensOf } from '@/lib/smart-search'
 
 // текст для пошуку — один раз на об’єкт товару (новий об’єкт після зміни — новий текст)
 const cache = new WeakMap()
@@ -14,15 +14,7 @@ function textOf(product) {
 
 /**
  * Пошук товару (lib/smart-search.js): артикул, код, назва, значення характеристик (Bosch, Німеччина) — слова в будь-якому порядку,
- * без регістру й розділових знаків, з іншої розкладки теж.
- */
-export function matchesProduct(product, query) {
-  if (!query) return true
-  return smartMatch(query, textOf(product))
-}
-
-/**
- * Те саме для списку: запит розбираємо раз → (товар) => так / ні (на кожну літеру по 20 000 товарів).
+ * без регістру й розділових знаків, з іншої розкладки теж. Запит розбираємо раз → (товар) => так / ні (на кожну літеру по 20 000 товарів).
  * Порожній запит — null (фільтра немає).
  */
 export function productMatcher(query) {

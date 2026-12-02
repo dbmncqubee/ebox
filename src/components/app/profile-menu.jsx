@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, LogOut, UserPlus } from 'lucide-react'
+import { Check, ChevronsUpDown, LogOut, UserPlus } from 'lucide-react'
 
 import {
   DropdownMenu,
@@ -79,7 +79,8 @@ export function ProfileMenu({ compact = false, onNavigate }) {
               className={cn(
                 'flex min-w-0 items-center text-left text-sm outline-none transition-colors hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue data-[state=open]:bg-gs-100',
                 // як усі кнопки панелі (рішення власника 2026-11-26): рядок 36px, аватар 24px усередині (центр — там, де значки
-                // пунктів), лише ім’я — без «Власник» і без ⇅; вузька панель — кнопка 36px з аватаром 28px
+                // пунктів), лише ім’я — без «Власник»; праворуч ⇅, як у кнопки мережі (кнопка зі списком — завжди зі стрілкою, рішення
+                // власника 2026-12-01); вузька панель — кнопка 36px з аватаром 28px
                 compact ? 'size-9 shrink-0 justify-center rounded-md' : 'h-9 flex-1 gap-2 rounded-md px-2'
               )}
               aria-label={`Профіль ${formatShortName(currentUser)} — відкрити меню профілів`}
@@ -92,6 +93,7 @@ export function ProfileMenu({ compact = false, onNavigate }) {
               {!compact && <ProfileInfo user={currentUser} />}
               {/* запити працівників — лічильник праворуч, як у пунктів панелі */}
               {!compact && <CountBadge count={totalRequests} />}
+              {!compact && <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
             </button>
           </DropdownMenuTrigger>
 

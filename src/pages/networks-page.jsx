@@ -14,6 +14,7 @@ import { useNotifications } from '@/hooks/use-notifications'
 import { countInNetwork } from '@/lib/notifications'
 import { plural, STORE_FORMS, WAREHOUSE_FORMS } from '@/lib/plural'
 import { workplaceOf } from '@/lib/workplace'
+import { isStaffAccount } from '@/lib/members'
 import { soloOf } from '@/lib/networks'
 import { storeCashState } from '@/lib/prro'
 import { networkPath } from '@/lib/routes'
@@ -71,14 +72,24 @@ export function NetworksPage() {
   }
   const createDialog = <CreateNetworkDialog open={creatingNetwork} onOpenChange={setCreatingNetwork} onCreated={({ network }) => navigate(networkPath(network.id))} />
 
+  // акаунт працівника (створив власник): свого бізнесу не створює — його мережа приходить із сервера
+  const staff = isStaffAccount(currentUser)
+
   // ще немає жодного місця — лише перші кроки (власник) або пояснення (працівник)
+  if (networks.length === 0 && staff) {
+    return (
+      <MessagePage heading="h2" title="Завантажуємо вашу роботу" description="Мережа, у якій ви працюєте, з’явиться за мить. Не з’являється — перевірте інтернет.">
+        <PageHeader title={title} />
+      </MessagePage>
+    )
+  }
   if (networks.length === 0) {
     return (
       // «Створіть мережу» — сторінка-повідомлення: на всю центральну панель, рівно посередині (рішення власника 2026-11-29)
       <MessagePage
         heading="h2"
         title="Створіть мережу"
-        description="Назва — і можна працювати. Що в ній — один магазин, один склад чи кілька точок — вирішуєте ви. Працюєте в чужому магазині — відкрийте посилання, яке надіслав власник."
+        description="Назва — і можна працювати. Що в ній — один магазин, один склад чи кілька точок — вирішуєте ви. Працюєте в чужому магазині — відкрийте посилання від власника й створіть пароль."
         actions={
           <Button type="button" onClick={() => setCreatingNetwork(true)}>
             <Plus aria-hidden="true" />
@@ -104,7 +115,7 @@ export function NetworksPage() {
 
         <FolderSection title="Мережі">
           {networks.map(networkTile)}
-          {<AddTile key="add-network" title="Створити мережу" onClick={() => setCreatingNetwork(true)} />}
+          {!staff && <AddTile key="add-network" title="Створити мережу" onClick={() => setCreatingNetwork(true)} />}
         </FolderSection>
       </div>
       {createDialog}

@@ -264,34 +264,6 @@ export function supplierProducts(networkId, supplier, docs, storeId = null) {
   return [...out.values()].sort((a, b) => String(b.at).localeCompare(String(a.at)))
 }
 
-/**
- * Закупівлі за період: { bought, paid } — Map(код → сума): на скільки прийняли товару й скільки за нього заплатили
- * (одразу в приходах + оплати постачальникам за період).
- */
-export function supplierTurnover(networkId, docs, money, range, storeId = null) {
-  const bought = new Map()
-  const paid = new Map()
-  const from = range.from.getTime()
-  const to = range.to.getTime()
-  for (const doc of docs) {
-    if (doc.networkId !== networkId || doc.type !== 'receipt' || doc.status !== 'posted' || doc.supplier === 'Початковий залишок' || (storeId && doc.storeId !== storeId)) continue
-    const t = new Date(doc.postedAt).getTime()
-    if (t < from || t >= to) continue
-    const debt = docDebt(doc)
-    for (const [code, v] of docSums(doc)) {
-      addTo(bought, code, v)
-      addTo(paid, code, v - (debt.get(code) ?? 0))
-    }
-  }
-  for (const m of money) {
-    if (m.networkId !== networkId || m.kind !== 'pay' || (storeId && (m.storeId || '') !== storeId)) continue
-    const [y, mo, d] = m.date.split('-').map(Number)
-    const t = new Date(y, mo - 1, d).getTime()
-    if (t >= from && t < to) addTo(paid, m.currency || 'UAH', m.amount)
-  }
-  return { bought, paid }
-}
-
 /** Оплата останнього приходу від цього постачальника — щоб не вибирати щоразу («Частково» — як «У борг»). */
 export function lastPaymentMode(docs, networkId, supplierId) {
   let last = null

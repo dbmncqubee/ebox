@@ -4,8 +4,6 @@
  * «Товари», на касі й у документах обліку варіанти одного товару показуються РАЗОМ: один рядок / вибір у списку / сітка.
  * Зв’язок — product.variant = { groupId, base, options: [{ name, value }], attributes, own } (lib/products normalizeVariant).
  */
-import { stockAt } from '@/lib/products'
-
 /** Значення характеристик варіанту — завжди масив (зіпсований запис не валить сторінку). */
 export const optionsOf = (product) => (Array.isArray(product?.variant?.options) ? product.variant.options : [])
 
@@ -96,9 +94,6 @@ export function range(values) {
   if (!list.length) return null
   return { min: Math.min(...list), max: Math.max(...list) }
 }
-
-/** Разом у точці по всіх варіантах групи. */
-export const groupStockAt = (group, locationId) => group.variants.reduce((acc, p) => acc + stockAt(p, locationId), 0)
 
 /**
  * Сітка залишків (рядки — значення першої характеристики, стовпці — другої), коли характеристик рівно дві:

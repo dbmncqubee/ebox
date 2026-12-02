@@ -29,10 +29,21 @@ export const fetchPublicReceipt = (publicId) => apiFetch(`/api/public/receipt/${
 export const shareText = (receipt, place) =>
   `Ваш чек${place?.storeName ? ` · ${place.storeName}` : ''} на ${String((receipt.total ?? 0).toFixed(2)).replace('.', ',')} грн: ${receiptUrl(receipt.publicId)}`
 
+/** Чи відкриває програма посилання застосунків (viber:, mailto:, sms:) — стара програма для Windows (до 0.1.21) лише https. */
+const openAppLinks = () => !(typeof window !== 'undefined' && window.ebox?.desktop && !window.ebox.openLinks)
+
+/** Лист з чеком у поштовій програмі касира: to — пошта покупця ('' — адресу вводять там). '' — програма не відкриє mailto. */
+export function emailLink(receipt, place, to = '') {
+  if (!openAppLinks()) return ''
+  // адресу не кодуємо повністю: «@» у mailto має лишитися як є
+  const address = encodeURIComponent(to).replace(/%40/g, '@')
+  return `mailto:${address}?subject=${encodeURIComponent('Ваш чек')}&body=${encodeURIComponent(shareText(receipt, place))}`
+}
+
 /** Посилання «надіслати» в застосунки (відкриваються на пристрої касира; отримувача він вибирає там). */
 export function shareLinks(receipt, place, phone) {
   // стара програма для Windows (до 0.1.21) відкриває лише https — Viber, пошта й SMS там не спрацюють
-  const appLinks = !(typeof window !== 'undefined' && window.ebox?.desktop && !window.ebox.openLinks)
+  const appLinks = openAppLinks()
   const url = receiptUrl(receipt.publicId)
   const text = shareText(receipt, place)
   const digits = String(phone ?? '').replace(/\D/g, '')
@@ -40,7 +51,6 @@ export function shareLinks(receipt, place, phone) {
   return [
     { key: 'viber', label: 'Viber', href: `viber://forward?text=${encodeURIComponent(text)}` },
     { key: 'telegram', label: 'Telegram', href: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(`Ваш чек${place?.storeName ? ` · ${place.storeName}` : ''}`)}` },
-    { key: 'email', label: 'Пошта', href: `mailto:?subject=${encodeURIComponent('Ваш чек')}&body=${encodeURIComponent(text)}` },
     full && { key: 'sms', label: 'SMS', href: `sms:${full}?body=${encodeURIComponent(text)}` },
   ].filter((l) => l && (appLinks || l.href.startsWith('https:')))
 }

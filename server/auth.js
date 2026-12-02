@@ -51,6 +51,8 @@ export function toAccount(row) {
     firstName: p.firstName ?? '',
     middleName: p.middleName ?? '',
     avatarUrl: p.avatarUrl ?? '',
+    // акаунт працівника — мережа, у якій він працює (власник створив його за посиланням, server/members.js); null — власник бізнесу
+    staffOf: row.staff_of ?? null,
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
   }
 }
@@ -60,7 +62,7 @@ export function toPublic(row) {
   return rest
 }
 
-function validatePassword(password, field = 'password') {
+export function validatePassword(password, field = 'password') {
   if (String(password ?? '').length < 8) throw new ApiError(400, 'Пароль — щонайменше 8 символів', { code: 'WEAK_PASSWORD', field })
 }
 

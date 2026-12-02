@@ -24,11 +24,11 @@ const ROLE_SECTIONS = sectionsFor('stores')
  */
 export const ROLES_TITLE = 'Налаштування ролей'
 
-export function RolesButton({ network, className }) {
+export function RolesButton({ network, className, variant = 'secondary', size }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button type="button" variant="secondary" aria-haspopup="dialog" className={className} onClick={() => setOpen(true)}>
+      <Button type="button" variant={variant} size={size} aria-haspopup="dialog" className={className} onClick={() => setOpen(true)}>
         <UserCog aria-hidden="true" />
         {ROLES_TITLE}
       </Button>

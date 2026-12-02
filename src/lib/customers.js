@@ -183,7 +183,16 @@ function requireEdit(networkId) {
   if (!canEditCustomers(network)) throw new CustomerError('Немає правила «Змінювати й видаляти покупців»', { code: 'FORBIDDEN' })
 }
 
-function cleanFields(all, current, { phone, firstName, lastName, note, discount }) {
+/** Пошта покупця: порожньо — '', інакше «name@example.com» (до 120 знаків) або помилка. */
+export const isEmail = (text) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(text ?? '').trim()) && String(text).trim().length <= 120
+function cleanEmail(text) {
+  const email = String(text ?? '').trim().toLowerCase()
+  if (!email) return ''
+  if (!isEmail(email)) throw new CustomerError('Неправильний формат пошти, наприклад: name@example.com', { code: 'BAD_EMAIL', field: 'email' })
+  return email
+}
+
+function cleanFields(all, current, { phone, firstName, lastName, note, discount, email }) {
   const digits = phoneDigits(phone)
   if (!isFullPhone(digits)) throw new CustomerError('Введіть номер телефону повністю', { code: 'BAD_PHONE', field: 'phone' })
   const first = String(firstName ?? '').trim().slice(0, 60)
@@ -193,7 +202,21 @@ function cleanFields(all, current, { phone, firstName, lastName, note, discount 
   }
   const pct = String(discount ?? '').trim() === '' ? 0 : Number(String(discount).replace(',', '.'))
   if (!Number.isFinite(pct) || pct < 0 || pct > 100) throw new CustomerError('Знижка — від 0 до 100%', { code: 'BAD_DISCOUNT', field: 'discount' })
-  return { phone: digits, firstName: first, lastName: String(lastName ?? '').trim().slice(0, 60), note: String(note ?? '').trim().slice(0, 300), discount: Math.round(pct * 100) / 100 }
+  return { phone: digits, firstName: first, lastName: String(lastName ?? '').trim().slice(0, 60), email: cleanEmail(email), note: String(note ?? '').trim().slice(0, 300), discount: Math.round(pct * 100) / 100 }
+}
+
+/**
+ * Прив’язати пошту до покупця — коли касир надсилає е-чек на пошту покупцю з номером (рішення власника 2026-12-02).
+ * Без правила «Змінювати покупців»: продавець змінює лише пошту (server/access.js mergeCustomer). → true — змінено.
+ */
+export function attachCustomerEmail(customerId, email) {
+  const clean = String(email ?? '').trim().toLowerCase()
+  if (!getCurrentUser() || !isEmail(clean)) return false
+  const all = readAll()
+  const current = all.find((c) => c.id === customerId)
+  if (!current || current.email === clean) return false
+  writeAll(all.map((c) => (c.id === customerId ? { ...c, email: clean } : c)))
+  return true
 }
 
 /** Новий покупець зі сторінки «Покупці» (правило «Змінювати й видаляти покупців»). */
@@ -245,7 +268,7 @@ export function importCustomers(networkId, rows) {
     try {
       const existing = all.find((c) => c.networkId === networkId && c.phone === phoneDigits(row.phone))
       if (existing) {
-        const next = { ...existing, ...cleanFields(all, existing, { ...existing, ...row, note: row.note ?? existing.note, discount: row.discount ?? existing.discount }) }
+        const next = { ...existing, ...cleanFields(all, existing, { ...existing, ...row, note: row.note ?? existing.note, discount: row.discount ?? existing.discount, email: row.email ?? existing.email }) }
         all = all.map((c) => (c.id === existing.id ? next : c))
         updated++
         if (Number(row.bonus) > 0) bonusSkipped++

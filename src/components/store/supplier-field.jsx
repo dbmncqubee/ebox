@@ -57,7 +57,7 @@ export function SupplierField({ id, network, value, onChange }) {
           id={id}
           type="button"
           aria-haspopup="listbox"
-          className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md bg-gs-100 px-3 text-left text-sm outline-none transition-colors hover:bg-gs-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+          className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md bg-gs-field px-3 text-left text-sm outline-none transition-colors hover:bg-gs-field-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
         >
           <span className={cn('min-w-0 flex-1 truncate', !value.name && 'text-muted-foreground')}>{value.name || 'Не вказано'}</span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

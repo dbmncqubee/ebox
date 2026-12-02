@@ -92,14 +92,6 @@ export const LOCATION_RULE_GROUPS = [
     ],
   },
   {
-    key: 'reports',
-    label: 'Звіти',
-    // сторінку «Звіти» приховано (2026-11-19) — правило лишається в даних, у вікні прав не показуємо
-    hidden: true,
-    kinds: ['stores'],
-    rules: [{ key: 'reportsView', label: 'Бачити звіти' }],
-  },
-  {
     key: 'settings',
     label: 'Налаштування точки',
     kinds: ['stores', 'warehouses'],
@@ -114,7 +106,7 @@ export const LOCATION_RULE_GROUPS = [
  * «Лише перегляд» (працівник поза робочим часом чи призупинений — lib/networks): з його правил лишаються тільки ці,
  * усі, що змінюють дані (продаж, товари, облік, налаштування, правила мережі), вимикаються.
  */
-export const VIEW_RULES = new Set(['productsView', 'stockOthers', 'purchasePrice', 'customersView', 'stockView', 'reportsOwn', 'reportsAll', 'revenue', 'reportsView'])
+export const VIEW_RULES = new Set(['productsView', 'stockOthers', 'purchasePrice', 'customersView', 'stockView', 'reportsOwn', 'reportsAll', 'revenue'])
 
 /** Лише правила перегляду з правил учасника (normalizeRules). */
 export function viewOnlyRules(rules) {
@@ -134,13 +126,11 @@ export const NETWORK_RULES = [
   // довірений (grantedRules): дає лише те, що має сам; призначає довірених лише власник
   { key: 'members', label: 'Бачити працівників і давати їм правила, які має сам' },
   { key: 'cash', label: 'Каси й касири ДПС' },
-  { key: 'fops', label: 'ФОП мережі: підключати й відключати ФОП працівників, їхні доходи й ліміти' },
   { key: 'currencies', label: 'Валюти' },
   { key: 'bonuses', label: 'Бонусна програма' },
   { key: 'print', label: 'Шаблони етикеток і чеків' },
   { key: 'productGroups', label: 'Групи товарів і знижки' },
   { key: 'suppliers', label: 'Постачальники: картки, борги й оплати' },
-  { key: 'finance', label: 'Фінанси: витрати й чистий прибуток' },
   { key: 'networkStock', label: 'Таблиця «Уся мережа»: залишки всіх точок' },
   { key: 'journal', label: 'Бачити журнал дій' },
 ]
@@ -160,10 +150,8 @@ export const LOCATION_SECTIONS = [
 export const NETWORK_SECTIONS = [
   { key: 'networkStock', group: 'Товар', label: 'Залишки всієї мережі', rules: ['networkStock'], start: ['networkStock'] },
   { key: 'suppliers', group: 'Гроші', label: 'Постачальники', rules: ['suppliers'], start: ['suppliers'] },
-  { key: 'finance', group: 'Гроші', label: 'Фінанси', rules: ['finance'], start: ['finance'] },
   { key: 'points', group: 'Керування', label: 'Нові точки', rules: ['createStores', 'createWarehouses'], start: ['createStores', 'createWarehouses'] },
   { key: 'people', group: 'Керування', label: 'Працівники', rules: ['members'], start: ['members'] },
-  { key: 'fops', group: 'Керування', label: 'ФОП мережі', rules: ['fops'], start: ['fops'] },
   { key: 'journal', group: 'Керування', label: 'Журнал', rules: ['journal'], start: ['journal'] },
   { key: 'settings', group: 'Керування', label: 'Налаштування мережі', rules: ['cash', 'currencies', 'bonuses', 'print', 'productGroups'], start: ['currencies', 'bonuses', 'print', 'productGroups'] },
 ]
@@ -175,8 +163,8 @@ export const RULE_SHORT = {
   productsView: 'перегляд', stockOthers: 'інші точки', purchasePrice: 'ціна закупівлі', productsAdd: 'додавати', productsEdit: 'змінювати', productsDelete: 'видаляти', labelsPrint: 'етикетки',
   stockView: 'перегляд', receipt: 'прихід', writeoff: 'списання', inventory: 'інвентаризація', stockPost: 'проводити', transferSend: 'відправляти', transferReceive: 'приймати', transferRequest: 'просити товар',
   editLocation: 'назва й адреса', deleteLocation: 'видаляти',
-  networkStock: 'таблиця «Уся мережа» в «Товарах»', suppliers: 'картки, борги й оплати', finance: 'витрати й прибуток', createStores: 'магазини', createWarehouses: 'склади',
-  members: 'давати свої правила іншим', fops: 'підключати ФОП, доходи й ліміти', journal: 'хто що зробив', cash: 'каси', currencies: 'валюти', bonuses: 'бонуси', print: 'друк', productGroups: 'групи й знижки', api: 'ключі й налаштування',
+  networkStock: 'таблиця «Уся мережа» в «Товарах»', suppliers: 'картки, борги й оплати', createStores: 'магазини', createWarehouses: 'склади',
+  members: 'давати свої правила іншим', journal: 'хто що зробив', cash: 'каси', currencies: 'валюти', bonuses: 'бонуси', print: 'друк', productGroups: 'групи й знижки', api: 'ключі й налаштування',
 }
 const RULE_BY_KEY = new Map([...LOCATION_RULE_GROUPS.flatMap((g) => g.rules), ...NETWORK_RULES].map((r) => [r.key, r]))
 /** Правила розділу: [{ key, label, … }]. */
@@ -377,7 +365,7 @@ export const RULE_PRESETS = [
     key: 'accountant',
     label: 'Бухгалтер',
     kinds: ['stores', 'warehouses'],
-    rules: ['productsView', 'stockOthers', 'purchasePrice', 'stockView', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', 'reportsView'],
+    rules: ['productsView', 'stockOthers', 'purchasePrice', 'stockView', 'reportsOwn', 'reportsAll', 'revenue', 'reprint'],
   },
 ]
 

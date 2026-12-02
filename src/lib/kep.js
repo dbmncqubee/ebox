@@ -1,18 +1,16 @@
 /**
- * Ключ КЕП (кваліфікований електронний підпис) акаунта.
+ * Організації акаунта (рішення власника 2026-12-01, як у Checkbox): ОДИН КЛЮЧ КЕП = ОДНА ОРГАНІЗАЦІЯ (ФОП чи юрособа).
  *
  * Правила:
- *   - в акаунта не більше одного ключа: новий ключ замінює попередній;
- *   - ключ завантажують один раз разом із паролем — далі його не треба вводити знову;
- *   - ключ можна видалити або замінити іншим.
+ *   - організацій може бути кілька; організація — за РНОКПП / ЄДРПОУ з ключа: новий ключ того самого ФОП замінює старий;
+ *   - ключ завантажує власник бізнесу разом із паролем (пароль перевіряє бібліотека ІІТ, lib/eusign.js) — далі його не
+ *     треба вводити знову; організацію можна видалити;
+ *   - дані організації (назва, коротка назва, тип платника, керівник, група ЄП, ПДВ) — з кабінету ДПС
+ *     («Синхронізувати дані з ДПС», server/kep.js).
  *
- * Де лежить (як у хмарних ПРРО): на сервері EBox, зашифрований (server/kep.js). На пристрої —
- * лише відкриті дані (власник, РНОКПП, центр, термін) і, НА ЧАС ВІДКРИТОЇ ЗМІНИ, сам ключ: його
- * беремо з сервера під час відкриття (або перенесення) зміни — щоб підписувати й без інтернету — і
- * стираємо після закриття (поки є ненадіслані офлайн чеки — лишаємо). Разова дія без зміни (запит
- * до ДПС власника) — ключ із сервера лише в пам’яті на 10 хв. Сервер недоступний під час
- * завантаження ключа або сховище не налаштоване — ключ лишається на пристрої й піде на сервер пізніше.
- * Пароль перевіряє бібліотека підпису ІІТ (lib/eusign.js) під час завантаження.
+ * Де лежить: на сервері EBox, зашифрований (server/kep.js); зміни й чеки підписує сервер, каси й касирів з ДПС бере теж
+ * сервер (server/fops.js). На пристрої — лише відкриті дані організацій. Разова дія на пристрої (стара зміна, відкрита на
+ * пристрої, — lib/dps.js) — ключ першої організації з сервера лише в пам’яті на 10 хв.
  */
 
 import { apiFetch } from '@/lib/api'
@@ -20,9 +18,10 @@ import { getAccountToken, getCurrentUser, subscribe as subscribeAuth } from '@/l
 import { inspectKeyWithPassword, SignError } from '@/lib/eusign'
 import { describeCertificate, findCertificates, ownerCertificate } from '@/lib/x509'
 
-// { [userId]: { fileName, size, uploadedAt, data, password, certFileName?, owner, organization,
-//               taxId, issuer, validFrom, validTo } }
-const KEP_KEY = 'ebox.mock.kep'
+// { [userId]: [{ taxId, info, payer }] } — відкриті дані організацій (з сервера)
+const ORGS_KEY = 'ebox.kep.orgs'
+// старий ключ на пристрої (до організацій) — читаємо лише щоб прибрати
+const LEGACY_KEY = 'ebox.mock.kep'
 
 /** Формати файлів ключа, які видають АЦСК (Key-6.dat, PFX/P12, JKS, ZS2, PK8). */
 export const KEP_EXTENSIONS = ['.dat', '.pfx', '.p12', '.jks', '.zs2', '.pk8', '.key']
@@ -43,7 +42,7 @@ export class KepError extends Error {
 
 function readRaw() {
   try {
-    return localStorage.getItem(KEP_KEY)
+    return localStorage.getItem(ORGS_KEY)
   } catch {
     return null
   }
@@ -59,24 +58,23 @@ function readAll() {
 
 const listeners = new Set()
 
-function writeAll(all) {
+function writeOrgs(userId, orgs) {
   try {
-    localStorage.setItem(KEP_KEY, JSON.stringify(all))
+    localStorage.setItem(ORGS_KEY, JSON.stringify({ ...readAll(), [userId]: orgs }))
+    localStorage.removeItem(LEGACY_KEY)
   } catch {
-    throw new KepError('Не вдалося зберегти ключ. Перевірте налаштування браузера.', {
-      code: 'STORAGE_UNAVAILABLE',
-    })
+    // немає сховища — дані лишаться до перезапуску в пам’яті сервера; на екрані оновляться з наступним запитом
   }
   listeners.forEach((listener) => listener())
 }
 
-/** Підписка на зміни ключа та на зміну профілю. */
+/** Підписка на зміни організацій та на зміну профілю. */
 export function subscribe(listener) {
   listeners.add(listener)
-  refreshKepInfo() // відкриті дані ключа з сервера (ключ, завантажений на іншому пристрої)
+  refreshKepInfo() // організації з сервера (додані на іншому пристрої)
   const unsubscribeAuth = subscribeAuth(listener)
   const onStorage = (event) => {
-    if (event.key === null || event.key === KEP_KEY) listener()
+    if (event.key === null || event.key === ORGS_KEY) listener()
   }
   window.addEventListener('storage', onStorage)
   return () => {
@@ -86,34 +84,34 @@ export function subscribe(listener) {
   }
 }
 
-let cachedKey = null
+const EMPTY = []
+let cachedOrgsKey = null
+let cachedOrgs = EMPTY
+
+/** Організації активного профілю: [{ taxId, info, payer }] (той самий масив, поки дані не змінились). */
+export function getOrgsSnapshot() {
+  const userId = getCurrentUser()?.id ?? null
+  const key = `${userId}|${readRaw()}`
+  if (key !== cachedOrgsKey) {
+    const list = userId ? readAll()[userId] : null
+    cachedOrgs = Array.isArray(list) && list.length ? list : EMPTY
+    cachedOrgsKey = key
+  }
+  return cachedOrgs
+}
+
+let cachedKeyOf = null
 let cachedInfo = null
 
 /**
- * Ключ активного профілю — лише відкриті дані (без файлу й пароля):
- * { fileName, size, uploadedAt, owner, organization, taxId, issuer, validFrom, validTo } або null. Той самий об’єкт, поки дані не змінились.
+ * Ключ першої організації — лише відкриті дані ({ owner, organization, taxId, issuer, validFrom, validTo, … }) або null:
+ * «чи є ключ узагалі» (каса, «Отримати з ДПС»). Той самий об’єкт, поки дані не змінились.
  */
 export function getKepSnapshot() {
-  const userId = getCurrentUser()?.id ?? null
-  const key = `${userId}|${readRaw()}`
-  if (key !== cachedKey) {
-    const saved = userId ? readAll()[userId] : null
-    cachedInfo = saved
-      ? {
-          fileName: saved.fileName,
-          size: saved.size,
-          uploadedAt: saved.uploadedAt,
-          owner: saved.owner ?? null,
-          organization: saved.organization ?? null,
-          taxId: saved.taxId ?? null,
-          issuer: saved.issuer ?? null,
-          validFrom: saved.validFrom ?? null,
-          validTo: saved.validTo ?? null,
-          onServer: Boolean(saved.onServer),
-          encCertFileName: saved.encCertFileName ?? null,
-        }
-      : null
-    cachedKey = key
+  const orgs = getOrgsSnapshot()
+  if (orgs !== cachedKeyOf) {
+    cachedInfo = orgs[0] ? { ...orgs[0].info, taxId: orgs[0].taxId, onServer: true } : null
+    cachedKeyOf = orgs
   }
   return cachedInfo
 }
@@ -124,6 +122,19 @@ function requireUser() {
   const user = getCurrentUser()
   if (!user) throw new KepError('Увійдіть в акаунт', { code: 'UNAUTHORIZED' })
   return user
+}
+
+const serverRequest = (userId, path, body) => apiFetch(path, { token: getAccountToken(userId), body })
+
+const refreshed = new Set()
+/** Організації з сервера (додані на іншому пристрої видно й тут). Раз на запуск для кожного профілю; force — зараз. */
+export function refreshKepInfo({ force = false } = {}) {
+  const user = getCurrentUser()
+  if (!user || (refreshed.has(user.id) && !force)) return Promise.resolve()
+  refreshed.add(user.id)
+  return serverRequest(user.id, '/api/kep/orgs')
+    .then(({ orgs }) => writeOrgs(user.id, orgs ?? []))
+    .catch(() => refreshed.delete(user.id)) // немає зв’язку — спробуємо наступного разу
 }
 
 /** Перевірити файл ключа (формат і розмір). Помилка — до поля file. */
@@ -187,10 +198,12 @@ function fileToDataUrl(file) {
   })
 }
 
+const PUBLIC_KEYS = ['fileName', 'size', 'uploadedAt', 'owner', 'organization', 'taxId', 'issuer', 'validFrom', 'validTo', 'certFileName', 'encCertFileName']
+const publicPart = (saved) => Object.fromEntries(PUBLIC_KEYS.map((k) => [k, saved?.[k] ?? null]))
+
 /**
- * Завантажити ключ (або замінити наявний — ключ в акаунта один).
- * Власника, центр і термін дії беремо з сертифіката у файлі ключа, а якщо його там немає —
- * з окремого файлу сертифіката (certFile).
+ * Додати організацію: файл ключа + пароль (+ сертифікат, якщо його немає у файлі). Ключ тієї самої організації (той самий
+ * РНОКПП / ЄДРПОУ) замінює старий. → { taxId, info, payer }
  * @param {{ file: File, password: string, certFile?: File }} data
  */
 export async function saveKepKey({ file, password, certFile }) {
@@ -217,9 +230,8 @@ export async function saveKepKey({ file, password, certFile }) {
     throw new KepError(error?.message || 'Не вдалося перевірити ключ', { code: 'CHECK_FAILED' })
   }
 
-  const dataUrl = await fileToDataUrl(file)
   const user = requireUser()
-  const material = { data: dataUrl, password, certData: certFile ? await fileToDataUrl(certFile) : null }
+  const material = { data: await fileToDataUrl(file), password, certData: certFile ? await fileToDataUrl(certFile) : null }
   const record = {
     fileName: file.name,
     size: file.size,
@@ -231,154 +243,68 @@ export async function saveKepKey({ file, password, certFile }) {
     taxId: checked.taxId ?? info?.taxId ?? null,
     issuer: info?.issuer ?? checked.issuer ?? null,
   }
-  // ключ — на сервер EBox (зашифровано); на пристрої лишається лише на час відкритої зміни
-  const onServer = await uploadToServer(user.id, record, material)
-  const all = readAll()
-  all[user.id] = { ...record, onServer, ...(onServer && !hasOpenShiftHere(user.id) ? {} : material) }
-  writeAll(all)
-  return getKepSnapshot()
-}
-
-/* ---------- ключ на сервері EBox: пристрій бере його на час зміни ---------- */
-
-const PUBLIC_KEYS = ['fileName', 'size', 'uploadedAt', 'owner', 'organization', 'taxId', 'issuer', 'validFrom', 'validTo', 'certFileName', 'encCertFileName']
-const publicPart = (saved) => Object.fromEntries(PUBLIC_KEYS.map((k) => [k, saved?.[k] ?? null]))
-const serverRequest = (userId, path, body) => apiFetch(path, { token: getAccountToken(userId), body })
-
-/** Зберегти ключ на сервері. false — сервер недоступний або сховище не налаштоване (тоді ключ лише тут). */
-async function uploadToServer(userId, info, material) {
-  try {
-    await serverRequest(userId, '/api/kep', { info: publicPart(info), material })
-    return true
-  } catch {
-    return false
-  }
-}
-
-/** Чи є на цьому пристрої відкрита зміна людини (тоді ключ тримаємо тут до закриття — підпис офлайн). */
-function hasOpenShiftHere(userId) {
-  try {
-    const deviceId = localStorage.getItem('ebox.mock.deviceId')
-    const shifts = JSON.parse(localStorage.getItem('ebox.mock.shifts') ?? '{}') ?? {}
-    return Object.values(shifts).some((s) => s?.runtime !== 'server' && s?.openedBy === userId && (!s.deviceId || s.deviceId === deviceId))
-  } catch {
-    return false
-  }
-}
-
-const withoutMaterial = (saved) => ({ ...publicPart(saved), onServer: true })
-
-const refreshed = new Set()
-/**
- * Відкриті дані ключа з сервера (ключ, завантажений на іншому пристрої, видно й тут); старий ключ,
- * що лежить лише на цьому пристрої, — на сервер. Раз на запуск для кожного профілю.
- */
-export function refreshKepInfo() {
-  const user = getCurrentUser()
-  if (!user || refreshed.has(user.id)) return
-  refreshed.add(user.id)
-  serverRequest(user.id, '/api/kep/info')
-    .then(async ({ info, storage }) => {
-      const local = readAll()[user.id]
-      if (!info && local?.data && !local.onServer && storage) {
-        const material = { data: local.data, password: local.password, certData: local.certData ?? null }
-        if (await uploadToServer(user.id, local, material)) {
-          const fresh = readAll()
-          fresh[user.id] = hasOpenShiftHere(user.id) ? { ...fresh[user.id], onServer: true } : withoutMaterial(fresh[user.id])
-          writeAll(fresh)
-        }
-        return
-      }
-      const all = readAll()
-      if (info && JSON.stringify(publicPart(local)) !== JSON.stringify(publicPart(info))) {
-        // ключ замінили на іншому пристрої — старий матеріал тут уже не той
-        const replaced = Boolean(local?.uploadedAt) && local.uploadedAt !== info.uploadedAt
-        all[user.id] = { ...(replaced ? {} : local), ...publicPart(info), onServer: true }
-        writeAll(all)
-      } else if (!info && local?.onServer) {
-        delete all[user.id] // ключ видалили на іншому пристрої
-        writeAll(all)
-      }
-    })
-    .catch(() => refreshed.delete(user.id)) // немає зв’язку — спробуємо наступного разу
-}
-
-let transient = null // { userId, material, until } — ключ із сервера на одну дію (не на диску)
-
-/**
- * Ключ для підпису: на пристрої (відкрита зміна) → щойно взятий із сервера → із сервера зараз.
- * hold — лишити на пристрої до закриття зміни (підпис і без інтернету). Немає — KepError NO_KEY.
- */
-export async function obtainKepMaterial({ hold = false } = {}) {
-  const user = requireUser()
-  const local = readAll()[user.id]
-  if (local?.data) return getKepMaterial()
-  if (!local) throw new KepError('Спершу завантажте свій ключ КЕП у налаштуваннях акаунта', { code: 'NO_KEY' })
+  if (!record.taxId) throw new KepError('У ключі немає РНОКПП чи ЄДРПОУ — додайте файл сертифіката', { code: 'NO_TIN', field: 'certFile' })
   let answer
-  if (!hold && transient?.userId === user.id && transient.until > Date.now()) {
-    answer = { material: transient.material }
-  } else {
-    try {
-      answer = await serverRequest(user.id, '/api/kep')
-    } catch (error) {
-      throw new KepError(
-        error?.offline
-          ? 'Немає інтернету — ключ КЕП береться з сервера EBox під час відкриття зміни. Підключіться й спробуйте ще раз.'
-          : error?.message || 'Не вдалося отримати ключ КЕП із сервера',
-        { code: 'NO_KEY' }
-      )
-    }
+  try {
+    answer = await serverRequest(user.id, '/api/kep', { info: publicPart(record), material })
+  } catch (error) {
+    throw new KepError(error?.offline ? 'Немає інтернету — організацію додають, коли є зв’язок' : error?.message || 'Не вдалося зберегти ключ', { code: 'SAVE_FAILED', field: error?.field })
   }
-  if (!answer?.material) {
-    throw new KepError('На сервері немає вашого ключа КЕП — завантажте його в налаштуваннях акаунта', { code: 'NO_KEY' })
+  await refreshKepInfo({ force: true })
+  return answer.org
+}
+
+/** Оновити дані організації з кабінету ДПС (назва, тип платника, керівник, група ЄП, ПДВ). → { taxId, info, payer } */
+export async function syncKepOrg(taxId) {
+  const user = requireUser()
+  const { org } = await serverRequest(user.id, '/api/kep/sync', { taxId })
+  await refreshKepInfo({ force: true })
+  return org
+}
+
+/** Видалити організацію (ключ). */
+export async function deleteKepKey(taxId) {
+  const user = requireUser()
+  try {
+    await serverRequest(user.id, '/api/kep/delete', { taxId })
+  } catch (error) {
+    throw new KepError(error?.offline ? 'Немає інтернету — ключ на сервері зараз не видалити' : error?.message || 'Не вдалося видалити ключ', { code: 'DELETE_FAILED' })
   }
-  if (hold) {
-    const all = readAll()
-    all[user.id] = { ...all[user.id], ...answer.material, onServer: true }
-    writeAll(all)
-    transient = null
-    return getKepMaterial()
+  transient = null
+  writeOrgs(user.id, getOrgsSnapshot().filter((o) => o.taxId !== taxId))
+}
+
+/* ---------- ключ на пристрої на одну дію (старі зміни, відкриті на пристрої) ---------- */
+
+let transient = null // { userId, material, until } — ключ першої організації з сервера на одну дію (не на диску)
+
+/** Ключ для підпису на пристрої: щойно взятий із сервера → із сервера зараз. Немає — KepError NO_KEY. */
+export async function obtainKepMaterial() {
+  const user = requireUser()
+  if (transient?.userId === user.id && transient.until > Date.now()) return materialOf(transient.material)
+  let answer
+  try {
+    answer = await serverRequest(user.id, '/api/kep')
+  } catch (error) {
+    throw new KepError(error?.offline ? 'Немає інтернету — ключ КЕП береться з сервера EBox. Підключіться й спробуйте ще раз.' : error?.message || 'Не вдалося отримати ключ КЕП із сервера', { code: 'NO_KEY' })
   }
+  if (!answer?.material) throw new KepError('Спершу додайте організацію (ключ КЕП) у налаштуваннях акаунта', { code: 'NO_KEY' })
   transient = { userId: user.id, material: answer.material, until: Date.now() + 10 * 60 * 1000 }
   return materialOf(answer.material)
 }
 
-/** Чи є на пристрої офлайн чеки, ще не надіслані в ДПС (тоді ключ ще потрібен: закон дозволяє офлайн до 36 год). */
-function hasUnsentOffline() {
-  try {
-    return Object.values(JSON.parse(localStorage.getItem('ebox.fiscal.registrars') ?? '{}') ?? {}).some((st) => st?.offline)
-  } catch {
-    return false
-  }
-}
-
-/**
- * Зміну закрито / передано / офлайн чеки надіслано: ключ, узятий із сервера, з пристрою стираємо —
- * якщо тут немає інших змін цієї людини й ненадісланих офлайн чеків.
- */
-export function releaseKepMaterial(userId = getCurrentUser()?.id) {
-  if (!userId) return
-  const all = readAll()
-  const saved = all[userId]
-  if (!saved?.onServer || !saved.data || hasOpenShiftHere(userId) || hasUnsentOffline()) return
-  all[userId] = withoutMaterial(saved)
-  writeAll(all)
-}
-
-
-const fromDataUrl = (url) => Uint8Array.from(atob(url.split(',')[1] ?? ''), (c) => c.charCodeAt(0))
-
-/**
- * Ключ активного профілю для підпису (лише для сервісу запитів до ДПС):
- * { key, password, certificates } або null. На екран ці дані не потрапляють.
- */
+/** Ключ, щойно взятий із сервера (ще діє), або null. */
 export function getKepMaterial() {
   const user = getCurrentUser()
-  const saved = user ? readAll()[user.id] : null
-  if (saved?.data) return materialOf(saved)
-  if (user && transient?.userId === user.id && transient.until > Date.now()) return materialOf(transient.material)
-  return null
+  return user && transient?.userId === user.id && transient.until > Date.now() ? materialOf(transient.material) : null
 }
+
+/** Зміну закрито: ключ із пам’яті геть. */
+export function releaseKepMaterial() {
+  transient = null
+}
+
+const fromDataUrl = (url) => Uint8Array.from(atob(url.split(',')[1] ?? ''), (c) => c.charCodeAt(0))
 
 const materialOf = (saved) => ({
   key: fromDataUrl(saved.data),
@@ -386,45 +312,19 @@ const materialOf = (saved) => ({
   certificates: saved.certData ? [fromDataUrl(saved.certData)] : [],
 })
 
-/** Видалити ключ акаунта. */
-export async function deleteKepKey() {
-  const user = requireUser()
-  if (readAll()[user.id]?.onServer) {
-    try {
-      await serverRequest(user.id, '/api/kep/delete', {})
-    } catch (error) {
-      throw new KepError(error?.offline ? 'Немає інтернету — ключ на сервері зараз не видалити' : error?.message || 'Не вдалося видалити ключ', { code: 'DELETE_FAILED' })
-    }
-  }
-  transient = null
-  const all = readAll()
-  delete all[user.id]
-  writeAll(all)
-}
-
-let cachedDirectoryRaw = null
+let cachedDirectoryOf = null
 let cachedDirectory = {}
 
 /**
- * Відкриті дані ключів усіх акаунтів: { [userId]: { owner, taxId, issuer, validTo } }.
- * Потрібно, щоб автоматично пов’язати касира з ДПС з учасником мережі за РНОКПП.
- * (У справжньому API це робить сервер — пароль і файл ключа сюди не потрапляють.)
+ * Відкриті дані ключів активного профілю для зв’язку касира ДПС з людиною за РНОКПП:
+ * { [userId]: { owner, taxId, taxIds } } (taxIds — коди всіх його організацій). Ключі інших людей лише на сервері.
  */
 export function getKepDirectorySnapshot() {
-  const raw = readRaw()
-  if (raw !== cachedDirectoryRaw) {
-    cachedDirectory = Object.fromEntries(
-      Object.entries(readAll()).map(([userId, saved]) => [
-        userId,
-        {
-          owner: saved.owner ?? null,
-          taxId: saved.taxId ?? null,
-          issuer: saved.issuer ?? null,
-          validTo: saved.validTo ?? null,
-        },
-      ])
-    )
-    cachedDirectoryRaw = raw
+  const orgs = getOrgsSnapshot()
+  if (orgs !== cachedDirectoryOf) {
+    const userId = getCurrentUser()?.id
+    cachedDirectory = userId && orgs.length ? { [userId]: { owner: orgs[0].info?.owner ?? null, taxId: orgs[0].taxId, taxIds: orgs.map((o) => o.taxId), issuer: orgs[0].info?.issuer ?? null } } : {}
+    cachedDirectoryOf = orgs
   }
   return cachedDirectory
 }

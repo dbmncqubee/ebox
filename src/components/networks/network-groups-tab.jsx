@@ -18,7 +18,6 @@ import { limitText } from '@/components/networks/seller-discounts'
 import { deleteGroup, deleteGroups, emptyGroupIds, GroupError, saveGroup } from '@/lib/product-groups'
 import { Checkbox } from '@/components/checkbox-cell'
 import { plural, PRODUCT_FORMS } from '@/lib/plural'
-import { cn } from '@/lib/utils'
 import { IconBox, ListBox } from '@/components/list-box'
 
 const NO_PARENT = '__top'

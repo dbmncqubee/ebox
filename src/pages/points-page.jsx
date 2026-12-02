@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { ChevronRight, MapPin, Pencil, Plus, Store, Warehouse } from 'lucide-react'
+import { ChevronDown, ChevronRight, MapPin, Pencil, Plus, Store, Warehouse } from 'lucide-react'
 
 import { EmptyTableRow } from '@/components/empty-state'
 import { DeleteNetwork, networkEdit, TitleForm } from '@/components/networks/network-actions'
 import { useWorkers } from '@/components/networks/point-work'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { SettingsHeader } from '@/components/networks/settings-header'
+import { NetworkHoursSection, StaffHoursSection } from '@/components/networks/work-hours-section'
 import { NotFound } from '@/components/not-found'
 import { SearchField } from '@/components/store/store-header'
 import { TABLE_FRAME } from '@/components/table-frame'
@@ -53,6 +54,13 @@ export function PointsPage() {
         key={network.id}
         blocks={[
           { title: 'Точки', untitled: true, content: <PointsTable network={network} /> },
+          // робочий час (рішення власника 2026-12-01): загальний — тут, свій — на сторінці точки й у працівника
+          owner && { title: 'Робочий час', text: 'Коли працюють магазини й склади. Свій графік точки — на її сторінці.', content: <NetworkHoursSection network={network} /> },
+          owner && {
+            title: 'Робочий час працівників',
+            text: 'Поза графіком (± 30 хв) працівник може лише переглядати. Свій графік людині — «Працівники» → «Що бачить і може».',
+            content: <StaffHoursSection network={network} />,
+          },
           owner && { title: 'Назва мережі', text: 'Так ваш бізнес називається в меню — для вас і працівників.', content: <NetworkName key={network.id} network={network} /> },
           owner && { title: 'Видалення', danger: true, content: <DeleteNetwork network={network} /> },
         ]}
@@ -77,6 +85,7 @@ function AddPointButton({ network }) {
           {/* телефон — коротко, щоб назва сторінки поруч не обрізалась (як «Додати товар» → «Додати») */}
           <span className="sm:hidden">Додати</span>
           <span className="max-sm:hidden">Додати магазин чи склад</span>
+          <ChevronDown aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="bottom" align="end" className="w-52">

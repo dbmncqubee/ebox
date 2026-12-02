@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 
 import { ownStockSight } from '@/lib/networks'
-import { stockAt, UNITS } from '@/lib/products'
+import { minStockAt, stockAt, stockState, UNITS } from '@/lib/products'
 import { getHaveSnapshot, haveAt, subscribeHave } from '@/lib/stock-have'
 import { qtyFormat as amount } from '@/lib/format'
 
@@ -32,7 +32,11 @@ export function useStockView(network) {
   }, [network, have])
 }
 
-/** Залишок САМОЇ точки locationId: { exact, qty(товар), text(товар | число, одиниця) }. */
+/**
+ * Залишок САМОЇ точки locationId: { exact, qty(товар), text(товар | число, одиниця), state(товар | товари) }.
+ * state — колір мітки (components/stock-badge): 'ok' | 'low' (на мінімумі чи нижче) | 'out'; кілька товарів (варіанти) —
+ * немає жодного → 'out', хоч один на мінімумі чи нижче → 'low'.
+ */
 export function useStockHere(network, locationId) {
   const view = useStockView(network)
   return useMemo(
@@ -40,6 +44,13 @@ export function useStockHere(network, locationId) {
       exact: view.exactAt(locationId),
       qty: (product) => view.qty(product, locationId),
       text: (value, unit) => view.text(value, unit, locationId),
+      state: (products) => {
+        const list = Array.isArray(products) ? products : [products]
+        const one = (p) => stockState(view.qty(p, locationId), view.exactAt(locationId) ? minStockAt(p, locationId) : 0)
+        const states = list.map(one)
+        if (states.every((x) => x === 'out')) return 'out'
+        return states.includes('low') ? 'low' : 'ok'
+      },
     }),
     [view, locationId]
   )

@@ -36,7 +36,6 @@ import { hasRule, networkLocationsBrief } from '@/lib/networks'
 import { applyStockChanges, getProductsSnapshot, stockAt } from '@/lib/products'
 import { formatShortName } from '@/lib/user-name'
 import { round3 } from '@/lib/utils'
-import { instanceConflicts, instanceIndex, instancesAt, isSerial, serialFields } from '@/lib/serial-core'
 import { parsedOf, rememberParsed, stringifyList } from '@/lib/json-cache'
 
 const KEY = 'ebox.mock.stockDocs'
@@ -89,44 +88,6 @@ export const WRITEOFF_REASONS = [
   'Власні потреби',
 ]
 
-/**
- * Унікальні номери (lib/serial-core.js): товар, де кожен екземпляр окремий. Прихід — номер кожного екземпляра (рядок документа
- * instances: [{ id, values }], кількість = скільки номерів); списання, переміщення й інвентаризація таких товарів поки недоступні
- * (продає каса, змінює вікно товару). → текст причини або ''.
- */
-export function serialDocBlock(type, product) {
-  if (!isSerial(product) || type === 'receipt' || type === 'order') return ''
-  const what = { writeoff: 'списання таких товарів поки недоступне', transfer: 'переміщення таких товарів поки недоступне', inventory: 'інвентаризація таких товарів поки недоступна' }[type] ?? 'такий документ для них поки недоступний'
-  return `«${product.name}» — товар з унікальними номерами: ${what}. Екземпляри змінюються у вікні товару, продаються на касі.`
-}
-
-/** Рядки номерів, де вписано хоч щось. */
-const filledInstances = (list) => (Array.isArray(list) ? list : []).filter((x) => (x?.values ?? []).some((v) => String(v ?? '').trim()))
-
-/**
- * Номери екземплярів рядків приходу: усі вписано, не повторюються ні в документі, ні в мережі. → [{ id, message }] (порожньо — усе гаразд).
- * products — товари мережі; placeName — назва точки за id.
- */
-export function receiptInstanceProblems(lines, products, placeName = () => '') {
-  const byId = new Map(products.map((p) => [p.id, p]))
-  const index = instanceIndex(products)
-  const out = []
-  const entries = []
-  for (const l of lines) {
-    const product = byId.get(l.productId)
-    if (!isSerial(product)) continue
-    const fields = serialFields(product)
-    // зовсім порожні рядки номерів не рахуються (і не йдуть у прихід)
-    const list = filledInstances(l.instances)
-    if (!list.length) out.push({ id: null, productId: l.productId, kind: 'empty', message: `«${product.name}»: впишіть номери екземплярів (${fields.join(', ')})` })
-    for (const item of list) {
-      if (fields.some((_, i) => !String(item.values?.[i] ?? '').trim())) out.push({ id: item.id, productId: l.productId, kind: 'empty', message: `«${product.name}»: впишіть усі номери екземпляра (${fields.join(', ')})` })
-      entries.push({ item, fields })
-    }
-  }
-  for (const c of instanceConflicts(entries, index, placeName)) out.push({ id: c.id, kind: 'taken', message: c.message })
-  return out
-}
 
 export class StockDocError extends Error {
   constructor(message, { code = 'UNKNOWN', field } = {}) {
@@ -470,8 +431,6 @@ export function sendTransfer(id) {
     .filter((l) => byId.has(l.productId) && l.quantity > 0)
     .map((l) => ({ ...l, before: stockAt(byId.get(l.productId), doc.fromId) }))
   if (lines.length === 0) throw new StockDocError('Додайте хоча б один товар', { code: 'EMPTY' })
-  const serialLine = lines.find((l) => serialDocBlock('transfer', byId.get(l.productId)))
-  if (serialLine) throw new StockDocError(serialDocBlock('transfer', byId.get(serialLine.productId)), { code: 'SERIAL' })
   const short = lines.find((l) => l.quantity > l.before)
   if (short) {
     throw new StockDocError(`«${short.name}»: тут лише ${short.before}, відправити більше не можна`, { code: 'NOT_ENOUGH' })
@@ -528,14 +487,6 @@ export function postDoc(id) {
   const products = getProductsSnapshot().filter((p) => p.networkId === doc.networkId)
   const byId = new Map(products.map((p) => [p.id, p]))
   const lines = doc.lines.filter((l) => byId.has(l.productId))
-  // унікальні номери: списання й інвентаризація таких товарів — ні; прихід — номери кожного екземпляра
-  const serialLine = lines.find((l) => serialDocBlock(doc.type, byId.get(l.productId)))
-  if (serialLine) throw new StockDocError(serialDocBlock(doc.type, byId.get(serialLine.productId)), { code: 'SERIAL' })
-  if (doc.type === 'receipt') {
-    const names = new Map(networkLocationsBrief(doc.networkId, null).map((l) => [l.id, l.name]))
-    const problem = receiptInstanceProblems(lines, products, (id) => names.get(id) ?? '')[0]
-    if (problem) throw new StockDocError(problem.message, { code: 'INSTANCE' })
-  }
 
   if (doc.type !== 'inventory' && !lines.some((l) => l.quantity > 0)) {
     throw new StockDocError('Додайте хоча б один товар', { code: 'EMPTY' })
@@ -549,8 +500,6 @@ export function postDoc(id) {
   if (doc.type === 'receipt') {
     const canSetPrice = hasRule(doc.networkId, doc.storeId, 'productsEdit')
     posted = lines
-      // товар з унікальними номерами: кількість — скільки екземплярів
-      .map((l) => (isSerial(byId.get(l.productId)) ? { ...l, quantity: filledInstances(l.instances).length, instances: filledInstances(l.instances).map(({ id, values }) => ({ id, values: values.map((v) => String(v ?? '').trim()) })) } : l))
       .filter((l) => l.quantity > 0)
       .map((l) => ({ ...l, before: stockAt(byId.get(l.productId), doc.storeId) }))
     changes = posted.map((l) => ({
@@ -574,8 +523,7 @@ export function postDoc(id) {
     const counted = new Map(lines.map((l) => [l.productId, l]))
     const scope =
       doc.mode === 'full'
-        ? // товари з унікальними номерами повна інвентаризація не чіпає (їхній залишок — екземпляри)
-          products.filter((p) => counted.has(p.id) || (stockAt(p, doc.storeId) !== 0 && !isSerial(p)))
+        ? products.filter((p) => counted.has(p.id) || stockAt(p, doc.storeId) !== 0)
         : products.filter((p) => counted.has(p.id))
     posted = scope.map((p) => {
       const line = counted.get(p.id) ?? { ...lineFromProduct(p, 0) }
@@ -693,12 +641,7 @@ export function recordOpeningStocks(networkId, storeId, entries) {
     invoice: '',
     reason: '',
     mode: null,
-    // товар з унікальними номерами — номери екземплярів у рядку (сервер їх звіряє з товаром)
-    lines: list.map(({ product, quantity }) => ({
-      ...lineFromProduct(product, quantity),
-      before: 0,
-      ...(isSerial(product) ? { instances: instancesAt(product, storeId).map(({ id, values }) => ({ id, values })) } : {}),
-    })),
+    lines: list.map(({ product, quantity }) => ({ ...lineFromProduct(product, quantity), before: 0 })),
   }
   writeAll([...all, doc])
   return doc

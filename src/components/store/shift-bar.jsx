@@ -16,10 +16,12 @@ import { useAuth } from '@/hooks/use-auth'
 import { useKep } from '@/hooks/use-kep'
 import { useShifts } from '@/hooks/use-shifts'
 import { useTerminalStatus } from '@/hooks/use-terminal-status'
-import { thisDevice } from '@/lib/auth'
+import { getPublicProfile, thisDevice } from '@/lib/auth'
+import { useCartDesks } from '@/hooks/use-cart'
+import { sellersHere } from '@/lib/sellers'
 import { formatUah } from '@/lib/currencies'
 import { can, canNetwork } from '@/lib/networks'
-import { settingsPath } from '@/lib/routes'
+import { pointSettingsPath } from '@/lib/routes'
 import { receiptPlace, REGISTRAR_MODES, registrarsHere, terminalOf } from '@/lib/prro'
 import { terminalForSale } from '@/lib/terminal'
 import { cashInDrawer, closeShift, isShiftHere, openShift, serviceCash, shiftNumberOf, shiftTotals } from '@/lib/shifts'
@@ -53,6 +55,9 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
   const shifts = useShifts()
   const key = useKep()
   const { currentUser } = useAuth()
+  // «Продавець» у меню зміни — хто продає зараз (хазяїн вибраного столу, lib/sellers), а не обов’язково той, хто ввійшов
+  const deskSeller = useCartDesks(store.id).seller
+  const sellerPerson = deskSeller && deskSeller !== currentUser?.id && sellersHere(network, store.id, currentUser?.id).includes(deskSeller) ? getPublicProfile(deskSeller) ?? currentUser : currentUser
   const openAccountSettings = useAccountSettings()
   // каса на сервері: мій касир («Продає від імені») і чи є його ключ КЕП на сервері
   const cash = useCashStatus(network.id, store.id, shifts)
@@ -92,7 +97,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
   if (!registrar) {
     if (layout === 'header' || layout === 'status') return null
     if (layout === 'center') {
-      // не тупик: хто налаштовує каси — одразу кнопка у вкладку «Каси»; інші — кого попросити
+      // не тупик: хто налаштовує каси — одразу кнопка в розділ «Каса» сторінки магазину; інші — кого попросити
       const canCash = canNetwork(network, 'cash')
       return (
         <CenterState
@@ -103,7 +108,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
         >
           {canCash && (
             <Button asChild>
-              <Link to={settingsPath(network.id, 'cash')}>Підключити касу</Link>
+              <Link to={pointSettingsPath(network.id, 'stores', store.id)}>Підключити касу</Link>
             </Button>
           )}
         </CenterState>
@@ -184,7 +189,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
             {noDps ? ' · без ДПС' : ''}
           </span>
           <span className="truncate text-xs font-normal text-muted-foreground">Відкрита {openedLabel(shift.openedAt)}</span>
-          {currentUser && <span className="truncate text-xs font-normal text-muted-foreground">Продавець: {formatShortName(currentUser)}</span>}
+          {sellerPerson && <span className="truncate text-xs font-normal text-muted-foreground">Продавець: {formatShortName(sellerPerson)}</span>}
           {isServerShift(shift) ? (
             // каса на сервері: чеки підписує ключ касира зміни
             <span className="text-xs font-normal break-words text-muted-foreground">

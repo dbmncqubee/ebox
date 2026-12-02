@@ -237,7 +237,7 @@ export function receiptHtml(receipt, place = {}) {
             b.showSku && l.sku && `Арт. ${escapeHtml(l.sku)}`,
             b.showCode && l.code && `ШК ${escapeHtml(l.code)}`,
           ].filter(Boolean)
-          // екземпляр товару з унікальними номерами — кожен номер рядком: «Номер рами: LFB0123»
+          // старі чеки з унікальними номерами (прибрано 2026-12-01): копія — як оригінал, кожен номер рядком під назвою
           const serials = (Array.isArray(l.serials) ? l.serials : []).filter((x) => x?.value).map((x) => `<div class="muted">${escapeHtml(x.name)}: ${escapeHtml(x.value)}</div>`).join('')
           return `<div class="line"><div${b.boldName ? ' class="bold"' : ''}>${escapeHtml(l.name)}</div>${
             ids.length ? `<div class="muted">${ids.join(' · ')}</div>` : ''

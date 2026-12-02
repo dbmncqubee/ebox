@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import qrcode from 'qrcode-generator'
 import { Check, Clock, Copy, Loader2, MoreHorizontal, Pause, Play, Share2, UserCog, UserMinus, UserPlus, X } from 'lucide-react'
 
@@ -10,12 +10,11 @@ import { FormField } from '@/components/form-field'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { ROLES_TITLE, RolesDialog } from '@/components/networks/roles-dialog'
-import { addByJoinCode, answerAccessRequest, cancelInvite, checkJoinCode, createInvite, inviteUrl, setMemberStatus } from '@/lib/members'
-import { showNotice } from '@/lib/notices'
+import { answerAccessRequest, cancelInvite, createInvite, inviteUrl, setMemberStatus } from '@/lib/members'
 import { allowStaffNow, canNetwork, memberHoursOf, soloOf } from '@/lib/networks'
 import { rolesOf } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
-import { cn } from '@/lib/utils'
+import { staffInviteSchema } from '@/lib/validation'
 import { AddonButton, AddonField, AddonInput } from '@/components/addon-field'
 
 const dateTime = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
@@ -25,18 +24,18 @@ const ROLES_ITEM = '__roles' // пункт списку «Налаштуванн
 const presetsOf = (network) => [...rolesOf(network).map((p) => ({ value: p.key, label: p.label, kinds: p.kinds })), { value: NONE, label: 'Без доступу', kinds: ['stores', 'warehouses'] }]
 
 /**
- * Кнопка сторінки «Працівники» (власник і довірені; рішення власника 2026-11-29): «Запросити» → у які точки й з якими
- * правилами («Продавець»… або «Без доступу» — правила потім) → одноразове посилання й QR-код (72 год). Людина відкриває його,
- * реєструється чи входить — і її одразу додано (server/members.js). Акаунт людини лишається її власним.
+ * Кнопка сторінки «Працівники» (власник і довірені; рішення власника 2026-12-01): «Новий працівник» → ПІБ, пошта, точки й роль →
+ * одноразове посилання й QR-код (24 год). Людина відкриває його й створює пароль — і вона вже в мережі (server/members.js).
+ * Акаунт працівника — лише для цієї мережі.
  */
-export function InviteButton({ network }) {
+export function InviteButton({ network, onChanged }) {
   const [open, setOpen] = useState(false)
   const [link, setLink] = useState(null) // { token, invite, where }
   return (
     <>
       <Button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <UserPlus aria-hidden="true" />
-        Запросити
+        Новий працівник
       </Button>
       <InviteDialog
         network={network}
@@ -45,61 +44,51 @@ export function InviteButton({ network }) {
         onCreated={(created) => {
           setOpen(false)
           setLink(created)
+          onChanged?.()
         }}
       />
-      <LinkDialog network={network} link={link} onOpenChange={(value) => !value && setLink(null)} />
+      <LinkDialog network={network} link={link} onOpenChange={(value) => !value && setLink(null)} onCancelled={onChanged} />
     </>
   )
 }
 
+const PERSON = { lastName: '', firstName: '', middleName: '', email: '' }
+// пара полів у ряд з sm (як «Реєстрація»): підписи вирівняні по низу
+const PAIR = 'grid gap-3 sm:grid-cols-2 sm:gap-y-3 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end'
+
 /**
- * «Запросити працівника» (рішення власника 2026-11-29): спершу «Код працівника» (з профілю людини — одразу видно, хто це) → де працюватиме
- * (мережа з однією точкою — сама) → роль → «Додати»: людину додано одразу. Акаунта ще немає — ліворуч «Створити посилання»
- * (одноразове посилання й QR на 72 год, як раніше).
+ * «Новий працівник» (рішення власника 2026-12-01): прізвище, ім’я, по батькові й пошта → де працюватиме (мережа з однією точкою —
+ * сама) → роль → «Створити посилання»: одноразове посилання й QR на 24 год. Людина відкриває його, створює пароль — і вона вже
+ * в мережі з цією роллю. Пошта вже є в EBox — відмова (акаунт працівника — новий, лише для цієї мережі).
  */
 function InviteDialog({ network, open, onOpenChange, onCreated }) {
   const solo = soloOf(network)
   const places = [...network.stores.map((s) => ({ ...s, kind: 'stores' })), ...network.warehouses.map((w) => ({ ...w, kind: 'warehouses' }))]
-  const [code, setCode] = useState('')
-  const [who, setWho] = useState(null) // { code, name, already } — для якого коду
-  const [checking, setChecking] = useState(false)
-  const [codeError, setCodeError] = useState('')
+  const [person, setPerson] = useState(PERSON)
+  const [fieldErrors, setFieldErrors] = useState({})
   const [picked, setPicked] = useState(() => new Set())
   const [preset, setPreset] = useState('seller')
-  const [busy, setBusy] = useState('')
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [rolesOpen, setRolesOpen] = useState(false)
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      setCode('')
-      setWho(null)
-      setCodeError('')
+      setPerson(PERSON)
+      setFieldErrors({})
       setPicked(new Set(solo ? [solo.item.id] : places.length === 1 ? [places[0].id] : []))
       setPreset(places.some((p) => p.kind === 'stores') ? 'seller' : 'keeper')
       setError('')
     }
   }
-  const clean = code.toUpperCase().replace(/[^A-Z0-9]/g, '')
-  // вписали 6 знаків — хто це (сервер; після 5 помилок — пауза)
-  useEffect(() => {
-    if (!open || clean.length !== 6 || who?.code === clean) {
-      setChecking(false)
-      return
-    }
-    let alive = true
-    setChecking(true)
-    setCodeError('')
-    checkJoinCode(network.id, clean)
-      .then((found) => alive && setWho({ code: clean, ...found }))
-      .catch((err) => alive && setCodeError(err?.message || 'Не вдалося перевірити код'))
-      .finally(() => alive && setChecking(false))
-    return () => {
-      alive = false
-    }
-  }, [open, clean, who, network.id])
-  const person = who?.code === clean ? who : null
+  const field = (key) => ({
+    value: person[key],
+    onChange: (e) => {
+      setPerson((p) => ({ ...p, [key]: e.target.value }))
+      setFieldErrors((errs) => ({ ...errs, [key]: undefined }))
+    },
+  })
 
   const chosen = places.filter((p) => picked.has(p.id))
   const kinds = new Set(chosen.map((p) => p.kind))
@@ -115,34 +104,23 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
       return next
     })
 
-  const add = async () => {
-    if (!person) return setCodeError(clean.length === 6 ? codeError || 'Зачекайте, перевіряємо код' : 'Впишіть код із профілю людини — 6 знаків')
-    if (person.already) return setCodeError('Ця людина вже працює у вас')
-    if (!chosen.length) return setError('Виберіть, де людина працюватиме')
-    setBusy('add')
-    setError('')
-    try {
-      const added = await addByJoinCode(network.id, clean, chosen.map((p) => p.id), presetKey)
-      onOpenChange(false)
-      showNotice({ title: `${added.name} — у «Працівниках»`, text: `${chosen.map((p) => p.name).join(', ')} · ${all.find((p) => p.value === presetValue)?.label}` })
-    } catch (err) {
-      setError(err?.message || 'Не вдалося додати')
-    } finally {
-      setBusy('')
-    }
-  }
-
   const link = async () => {
+    const parsed = staffInviteSchema.safeParse(person)
+    if (!parsed.success) {
+      setFieldErrors(Object.fromEntries(parsed.error.issues.map((i) => [i.path[0], i.message]).reverse()))
+      return
+    }
     if (!chosen.length) return setError('Виберіть, де людина працюватиме')
-    setBusy('link')
+    setBusy(true)
     setError('')
     try {
-      const created = await createInvite(network.id, chosen.map((p) => p.id), presetKey)
+      const created = await createInvite(network.id, parsed.data, chosen.map((p) => p.id), presetKey)
       onCreated({ ...created, where: chosen.map((p) => p.name).join(', '), preset: all.find((p) => p.value === presetValue)?.label })
     } catch (err) {
-      setError(err?.message || 'Не вдалося створити посилання')
+      if (err?.field && err.field in PERSON) setFieldErrors((errs) => ({ ...errs, [err.field]: err.message }))
+      else setError(err?.message || 'Не вдалося створити посилання')
     } finally {
-      setBusy('')
+      setBusy(false)
     }
   }
 
@@ -150,8 +128,8 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
     <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Запросити працівника</DialogTitle>
-          <DialogDescription>Код людина бере у своєму профілі. Акаунта ще немає — створіть посилання.</DialogDescription>
+          <DialogTitle>Новий працівник</DialogTitle>
+          <DialogDescription>Створимо посилання на 24 години. Працівник відкриє його, створить пароль — і одразу почне працювати.</DialogDescription>
         </DialogHeader>
         <form
           id="invite-form"
@@ -159,40 +137,23 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault()
-            add()
+            link()
           }}
         >
-          <FormField id="invite-code" label="Код працівника" error={codeError}>
+          <div className={PAIR}>
+            <FormField id="invite-last" label="Прізвище" error={fieldErrors.lastName}>
+              {(fieldProps) => <Input {...fieldProps} {...field('lastName')} autoComplete="off" autoCapitalize="words" maxLength={50} autoFocus />}
+            </FormField>
+            <FormField id="invite-first" label="Ім’я" error={fieldErrors.firstName}>
+              {(fieldProps) => <Input {...fieldProps} {...field('firstName')} autoComplete="off" autoCapitalize="words" maxLength={50} />}
+            </FormField>
+          </div>
+          <FormField id="invite-middle" label="По батькові" optional error={fieldErrors.middleName}>
+            {(fieldProps) => <Input {...fieldProps} {...field('middleName')} autoComplete="off" autoCapitalize="words" maxLength={50} />}
+          </FormField>
+          <FormField id="invite-email" label="Електронна пошта" description="Нею працівник входитиме в EBox" error={fieldErrors.email}>
             {(fieldProps) => (
-              <div className="flex flex-col gap-2">
-                <Input
-                  {...fieldProps}
-                  value={code}
-                  onChange={(e) => {
-                    setCode(e.target.value.toUpperCase().slice(0, 9))
-                    setCodeError('')
-                  }}
-                  placeholder="Наприклад: K7M-4QX"
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                  autoFocus
-                  className="font-medium tracking-widest uppercase"
-                />
-                {checking && (
-                  <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                    Перевіряємо код…
-                  </span>
-                )}
-                {person && !checking && (
-                  <span role="status" className={cn('flex items-center gap-2 text-sm', person.already ? 'text-muted-foreground' : 'text-foreground')}>
-                    <Check className="size-4 text-gs-accent" aria-hidden="true" />
-                    {person.name}
-                    {person.already && ' — уже працює у вас'}
-                  </span>
-                )}
-              </div>
+              <Input {...fieldProps} {...field('email')} type="email" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="name@example.com" />
             )}
           </FormField>
           {!solo && places.length > 1 && (
@@ -207,7 +168,7 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
               ))}
             </fieldset>
           )}
-          <FormField id="invite-preset" label="Роль" description="Далі будь-що можна змінити у «Що бачить і може». Ролі — «Керувати ролями».">
+          <FormField id="invite-preset" label="Роль" description={`Далі будь-що можна змінити у «Що бачить і може». Ролі — «${ROLES_TITLE}».`}>
             {(fieldProps) => (
               // у кінці списку — «Налаштування ролей»: те саме вікно ролей, що на сторінці «Працівники» (вибір ролі не змінює)
               <Select value={presetValue} onValueChange={(value) => (value === ROLES_ITEM ? setRolesOpen(true) : setPreset(value))}>
@@ -239,14 +200,10 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
             </p>
           )}
         </form>
-        <DialogFooter split>
-          <Button type="button" variant="secondary" disabled={Boolean(busy)} onClick={link}>
-            {busy === 'link' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Share2 aria-hidden="true" />}
+        <DialogFooter>
+          <Button type="submit" form="invite-form" disabled={busy}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Share2 aria-hidden="true" />}
             Створити посилання
-          </Button>
-          <Button type="submit" form="invite-form" disabled={Boolean(busy) || !person || person.already}>
-            {busy === 'add' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <UserPlus aria-hidden="true" />}
-            Додати
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -256,7 +213,7 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
 }
 
 /** «Посилання для працівника»: QR-код → поле з посиланням + «Скопіювати» / «Надіслати» → «Діє до …, лише один раз» → «Скасувати посилання». */
-function LinkDialog({ network, link, onOpenChange }) {
+function LinkDialog({ network, link, onOpenChange, onCancelled }) {
   const [copied, setCopied] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const url = link ? inviteUrl(link.token) : ''
@@ -282,6 +239,7 @@ function LinkDialog({ network, link, onOpenChange }) {
     setCancelling(true)
     try {
       await cancelInvite(network.id, link.invite.id)
+      onCancelled?.()
       onOpenChange(false)
     } finally {
       setCancelling(false)
@@ -294,7 +252,7 @@ function LinkDialog({ network, link, onOpenChange }) {
           <DialogTitle>Посилання для працівника</DialogTitle>
           <DialogDescription>
             {link
-              ? `${link.where}${link.preset ? ` · ${link.preset}` : ''}. Надішліть у Viber чи Telegram або дайте відсканувати QR-код камерою телефона. Відкрити можна один раз, до ${dateTime.format(new Date(link.invite.expiresAt))}.`
+              ? `${[link.invite.lastName, link.invite.firstName, link.invite.middleName].filter(Boolean).join(' ')} · ${link.where}${link.preset ? ` · ${link.preset}` : ''}. Надішліть у Viber чи Telegram або дайте відсканувати QR-код камерою телефона. Працівник створить пароль; посилання діє один раз, до ${dateTime.format(new Date(link.invite.expiresAt))}.`
               : ''}
           </DialogDescription>
         </DialogHeader>
@@ -321,7 +279,7 @@ function LinkDialog({ network, link, onOpenChange }) {
 
 /**
  * Дії з людиною в мережі (кнопка «⋯» у панелі): відповісти на запит «дозвольте працювати», дозволити працювати сьогодні /
- * скасувати дозвіл, призупинити / відновити, звільнити (лише з цієї мережі; акаунт лишається; її ФОП мережі відключається).
+ * скасувати дозвіл, призупинити / відновити, звільнити (акаунт працівника цієї мережі видаляється; старий — лише прибирається з мережі).
  */
 export function StaffActions({ network, person, request = null }) {
   const [firing, setFiring] = useState(false)
@@ -330,7 +288,6 @@ export function StaffActions({ network, person, request = null }) {
   const paused = Boolean(network.staffAccess?.[person.id]?.paused)
   const allowedUntil = network.staffAccess?.[person.id]?.allowUntil
   const allowed = allowedUntil && new Date(allowedUntil) > new Date()
-  const isFop = (network.fops ?? []).some((f) => f.userId === person.id)
   const run = async (fn) => {
     setError('')
     try {
@@ -393,7 +350,11 @@ export function StaffActions({ network, person, request = null }) {
         open={firing}
         onOpenChange={setFiring}
         title={`Звільнити ${name}?`}
-        description={`${name} більше не бачитиме цієї мережі. Акаунт людини лишається її власним, ім’я в чеках і звітах — теж.${isFop ? ' Її ФОП мережі відключиться: її магазини перейдуть на «Касу без ПРРО».' : ''} Повернути — новим посиланням.`}
+        description={
+          person.staffOf === network.id
+            ? `Акаунт ${name} буде видалено: увійти в EBox більше не вийде. Ім’я в чеках і журналі лишається. Повернути — новим посиланням.`
+            : `${name} більше не бачитиме цієї мережі. Ім’я в чеках і журналі лишається. Повернути — новим посиланням.`
+        }
         confirmLabel="Звільнити"
         onConfirm={() => setMemberStatus(network.id, person.id, 'fired')}
       />

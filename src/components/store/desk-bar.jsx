@@ -1,0 +1,86 @@
+import { useEffect, useRef, useState } from 'react'
+import { Plus, X } from 'lucide-react'
+
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { Hint } from '@/components/ui/tooltip'
+import { PILL, PILL_OFF, PILL_ON } from '@/components/pill'
+import { Button } from '@/components/ui/button'
+import { formatShortName } from '@/lib/user-name'
+import { addDesk, removeDesk, setActiveDesk } from '@/lib/carts'
+import { cn } from '@/lib/utils'
+
+const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
+
+/**
+ * Робочі столи каси (рішення власника 2026-12-01): під полем пошуку на всю ширину, «пігулками» з гортанням убік; спершу один,
+ * «+» праворуч (не гортається) — новий стіл, «×» на столі — закрити (стіл із товарами — з підтвердженням і лише з правилом
+ * «Прибирати товар з кошика»); останній стіл не закривається. Номер — за порядком: закрили «Стіл 2» — «Стіл 3» стає «Стіл 2».
+ * На столі — чий він (рішення власника 2026-12-01, lib/sellers): «Стіл N · Прізвище І. · к-сть» (без фото); вибрали стіл — продає його хазяїн.
+ *   desks — { active, desks: [{ desk, number, count, seller }] } (hooks/use-cart useCartDesks);
+ *   sellerOf — (id) → профіль продавця столу.
+ */
+export function DeskBar({ storeId, desks, canClear, sellerOf = null }) {
+  const [closing, setClosing] = useState(null) // { desk, number, count }
+  const many = desks.desks.length > 1
+  const rowRef = useRef(null)
+  // вибраний стіл (новий — у кінці) завжди видно: ряд догортається до нього
+  useEffect(() => {
+    rowRef.current?.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [desks.active, desks.desks.length])
+  const close = (d) => (d.count > 0 ? setClosing(d) : removeDesk(storeId, d.desk))
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <div
+        ref={rowRef}
+        role="radiogroup"
+        aria-label="Робочі столи"
+        className="no-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)]"
+      >
+        {desks.desks.map((d) => {
+          const active = d.desk === desks.active
+          const removable = many && (d.count === 0 || canClear)
+          const person = sellerOf ? sellerOf(d.seller) : null
+          const label = [`Стіл ${d.number}`, person && formatShortName(person), d.count > 0 && amount.format(d.count)].filter(Boolean).join(' · ')
+          return (
+            // «пігулка» столу: назва (перемкнути) → «×» (закрити) в одній рамці
+            <span key={d.desk} className={cn(PILL, 'gap-0 px-0', active ? PILL_ON : PILL_OFF)}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={cn('flex h-full items-center rounded-md px-3 outline-none focus-visible:outline-2 focus-visible:outline-gs-blue', removable && 'pr-1')}
+                onClick={() => setActiveDesk(storeId, d.desk)}
+              >
+                {label}
+              </button>
+              {removable && (
+                <button
+                  type="button"
+                  aria-label={`Закрити стіл ${d.number}`}
+                  aria-haspopup={d.count > 0 ? 'dialog' : undefined}
+                  className="mr-1 flex size-7 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-gs-a200 hover:text-foreground focus-visible:outline-2 focus-visible:outline-gs-blue"
+                  onClick={() => close(d)}
+                >
+                  <X aria-hidden="true" />
+                </button>
+              )}
+            </span>
+          )
+        })}
+      </div>
+      <Hint label="Новий стіл">
+        <Button type="button" variant="secondary" size="icon" aria-label="Новий стіл" onClick={() => addDesk(storeId)}>
+          <Plus aria-hidden="true" />
+        </Button>
+      </Hint>
+      <ConfirmDialog
+        open={Boolean(closing)}
+        onOpenChange={(open) => !open && setClosing(null)}
+        title={`Закрити стіл ${closing?.number ?? ''}?`}
+        description={`На ньому товарів: ${amount.format(closing?.count ?? 0)} — кошик цього столу очиститься.`}
+        confirmLabel="Закрити"
+        onConfirm={() => closing && removeDesk(storeId, closing.desk)}
+      />
+    </div>
+  )
+}

@@ -10,7 +10,7 @@ import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { useStockDocs } from '@/hooks/use-stock-docs'
 import { useRates } from '@/hooks/use-rates'
 import { BASE_CURRENCY, formatAmount, formatUah, kindOf, resolveRate, toUah } from '@/lib/currencies'
-import { minStockAt, stockAt, UNITS } from '@/lib/products'
+import { minStockAt, stockState, UNITS } from '@/lib/products'
 import { useStockView } from '@/hooks/use-stock-here'
 import { storeEvents } from '@/lib/shifts'
 import { DOC_TYPES, lineDelta } from '@/lib/stock-docs'
@@ -18,15 +18,16 @@ import { roundingOf, roundPrice } from '@/lib/rounding'
 import { isVatPayerNetwork } from '@/lib/prro'
 import { VAT_RATES, vatKey } from '@/lib/vat'
 import { cn, round3 } from '@/lib/utils'
+
+/** Колір великого залишку «Тут / Усього» (як мітка StockBadge): на мінімумі чи нижче — жовтий, немає — червоний. */
+const HERE_TONE = { ok: '', low: 'text-gs-amber-fg', out: 'text-destructive' }
+const hereText = (state, text) => (state === 'out' ? 'Немає' : text === 'є' ? 'Є' : text)
 import { effectiveRule, groupPath, groupsOf } from '@/lib/discounts'
 import { ListBox } from '@/components/list-box'
 import { PANEL_DL, PANEL_HEADING, PANEL_STATS } from '@/components/panel-styles'
 import { Hint } from '@/components/ui/tooltip'
 import { optionLabel, range, valueOf, variantGrid } from '@/lib/variants'
-import { instancesAt, isSerial, serialFields } from '@/lib/serial-core'
 import { qtyFormat } from '@/lib/format'
-import { canFinance } from '@/lib/finance'
-import { cleanRule, ruleText } from '@/lib/payroll'
 
 /** Знижка на касі для товару: «до 5%», «до 10,00 ₴ за од.», «заборонено», «без обмежень». */
 function discountText(network, product) {
@@ -41,7 +42,17 @@ function discountText(network, product) {
 /** Ціна у валюті товару + (якщо не гривня) сума в гривнях під нею. */
 function Price({ value, code, currencies, rates, huge = false, rounding = null }) {
   const isBase = !code || code === BASE_CURRENCY
-  const uah = isBase ? null : roundPrice(toUah(value, resolveRate(currencies, code, rates)), rounding)
+  // ціна в гривнях — за спільним заокругленням мережі (рішення власника 2026-12-02); змінилась — під нею введена
+  if (isBase) {
+    const shown = roundPrice(Number(value ?? 0), rounding)
+    return (
+      <div className="flex flex-col gap-1">
+        <span className={cn('tabular-nums', huge ? 'text-2xl leading-none font-semibold tracking-tight' : 'text-sm')}>{formatUah(shown)}</span>
+        {shown !== Number(value ?? 0) && <span className="text-xs text-muted-foreground tabular-nums">до заокр. {formatUah(value ?? 0)}</span>}
+      </div>
+    )
+  }
+  const uah = roundPrice(toUah(value, resolveRate(currencies, code, rates)), rounding)
   return (
     <div className="flex flex-col gap-1">
       <span className={cn('tabular-nums', huge ? 'text-2xl leading-none font-semibold tracking-tight' : 'text-sm')}>
@@ -73,6 +84,7 @@ export function ProductDetails({ network, store, places = null, product, showPur
   const sv = useStockView(network)
   const hereId = places ? null : store.id
   const here = places ? round3(places.reduce((acc, x) => acc + sv.qty(product, x.item.id), 0)) : sv.qty(product, store.id)
+  const hereState = stockState(here, places || !sv.exactAt(store.id) ? 0 : minStockAt(product, store.id))
   const supplyOf = useMemo(() => [product], [product])
   // стрілки ← / → — попереднє / наступне фото цього товару, поки панель відкрита (рішення власника 2026-11-21);
   // у полях, меню й відкритих вікнах стрілки працюють як завжди; закрита панель (inert) не слухає
@@ -143,8 +155,8 @@ export function ProductDetails({ network, store, places = null, product, showPur
         </div>
         <div className="flex min-w-0 flex-col items-end gap-1.5 text-right">
           <span className="text-small text-muted-foreground">{places ? 'Усього' : 'Тут'}</span>
-          <span className="text-lg leading-tight font-semibold tabular-nums">
-            {sv.text(here, product.unit, hereId)}
+          <span className={cn('text-lg leading-tight font-semibold tabular-nums', HERE_TONE[hereState])}>
+            {hereText(hereState, sv.text(here, product.unit, hereId))}
           </span>
         </div>
       </div>
@@ -183,12 +195,6 @@ export function ProductDetails({ network, store, places = null, product, showPur
         {/* знижка на касі: що діє для товару (своє правило, групи чи мережі) */}
         <dt className="text-muted-foreground">Знижка</dt>
         <dd>{discountText(network, product)}</dd>
-        {canFinance(network) && cleanRule(product.payroll) && (
-          <>
-            <dt className="text-muted-foreground">Зарплата продавцю</dt>
-            <dd>{cleanRule(product.payroll).type === 'percent' ? `${ruleText(cleanRule(product.payroll))} від продажу` : ruleText(cleanRule(product.payroll))}</dd>
-          </>
-        )}
         {/* ставка ПДВ — лише в мережі-платника ПДВ */}
         {isVatPayerNetwork(network) && (
           <>
@@ -211,7 +217,6 @@ export function ProductDetails({ network, store, places = null, product, showPur
       {/* характеристики: Бренд · Bosch… (вкладка «Характеристики» вікна товару) */}
       <SpecsList product={product} headingClass={PANEL_HEADING} />
 
-      {!places && <InstancesHere store={store} products={supplyOf} />}
 
       {/* Залишки по точках: кількість або «є / немає», працівнику — «Попросити» (рішення власника 2026-11-25) */}
       <StockPlaces network={network} store={store} places={places} products={supplyOf} unit={unit} />
@@ -271,7 +276,7 @@ export function VariantGroupDetails({ network, store, places = null, group, show
     return () => document.removeEventListener('keydown', onKey)
   }, [unique.length])
 
-  const uah = (p) => (p.saleCurrency && p.saleCurrency !== BASE_CURRENCY ? roundPrice(toUah(p.salePrice, resolveRate(currencies, p.saleCurrency, rates)), rounding) : Number(p.salePrice) || 0)
+  const uah = (p) => (p.saleCurrency && p.saleCurrency !== BASE_CURRENCY ? roundPrice(toUah(p.salePrice, resolveRate(currencies, p.saleCurrency, rates)), rounding) : roundPrice(Number(p.salePrice) || 0, rounding))
   const prices = range(group.variants.map(uah))
   const purchases = range(group.variants.map((p) => (p.purchaseCurrency && p.purchaseCurrency !== BASE_CURRENCY ? toUah(p.purchasePrice, resolveRate(currencies, p.purchaseCurrency, rates)) : Number(p.purchasePrice) || 0)))
   const rangeText = (r) => (!r ? '—' : r.min === r.max ? formatUah(r.min) : `${formatUah(r.min).replace(/\s?₴$/, '')}–${formatUah(r.max)}`)
@@ -283,15 +288,16 @@ export function VariantGroupDetails({ network, store, places = null, group, show
   const grid = variantGrid(group)
   const cellTone = (p) => {
     if (!p) return 'na'
-    const n = stockOf(p)
-    const low = (id) => sv.exactAt(id) && minStockAt(p, id) > 0 && stockAt(p, id) < minStockAt(p, id)
-    if (places ? places.some((x) => low(x.item.id)) : low(store.id)) return 'low'
-    return n === 0 ? 'zero' : 'ok'
+    if (!(stockOf(p) > 0)) return 'zero'
+    // на мінімумі чи нижче (рішення власника 2026-12-02) — тут або («Уся мережа») хоч в одній точці
+    const low = (id) => stockState(sv.qty(p, id), sv.exactAt(id) ? minStockAt(p, id) : 0) === 'low'
+    return (places ? places.some((x) => low(x.item.id)) : low(store.id)) ? 'low' : 'ok'
   }
+  const groupState = here > 0 ? (group.variants.some((p) => cellTone(p) === 'low') ? 'low' : 'ok') : 'out'
   const toneClass = {
     // клітинки без рамок (стиль сайту): число на тлі панелі; такого варіанту немає — легке штрихування
     ok: 'font-medium',
-    zero: 'text-gs-700',
+    zero: 'text-destructive',
     low: 'font-semibold text-gs-amber-fg',
     na: 'bg-[repeating-linear-gradient(-45deg,transparent_0_5px,var(--gs-alpha-200)_5px_6px)]',
   }
@@ -339,8 +345,8 @@ export function VariantGroupDetails({ network, store, places = null, group, show
         </div>
         <div className="flex min-w-0 flex-col items-end gap-1.5 text-right">
           <span className="text-small text-muted-foreground">{places ? 'Усього' : 'Тут'}</span>
-          <span className="text-lg leading-tight font-semibold tabular-nums">
-            {sv.text(here, first?.unit, hereId)}
+          <span className={cn('text-lg leading-tight font-semibold tabular-nums', HERE_TONE[groupState])}>
+            {hereText(groupState, sv.text(here, first?.unit, hereId))}
           </span>
         </div>
       </div>
@@ -392,7 +398,7 @@ export function VariantGroupDetails({ network, store, places = null, group, show
               return (
                 <li key={p.id} className="flex min-h-9 items-center justify-between gap-2 px-3 py-2">
                   <span className="min-w-0 truncate text-sm">{optionLabel(p)}</span>
-                  <span className={cn('shrink-0 text-sm tabular-nums', tone === 'low' && 'font-semibold text-gs-amber-fg', tone === 'zero' && 'text-muted-foreground', tone === 'ok' && 'font-medium')}>
+                  <span className={cn('shrink-0 text-sm tabular-nums', tone === 'low' && 'font-semibold text-gs-amber-fg', tone === 'zero' && 'text-destructive', tone === 'ok' && 'font-medium')}>
                     {sv.text(stockOf(p), p.unit, hereId)}
                   </span>
                 </li>
@@ -400,7 +406,7 @@ export function VariantGroupDetails({ network, store, places = null, group, show
             })}
           </ListBox>
         )}
-        <p className="text-xs text-muted-foreground">Жовте — менше мінімального залишку{places ? ' хоч в одній точці' : ''}{grid ? ' · заштриховане — такого варіанту немає' : ''}</p>
+        <p className="text-xs text-muted-foreground">Жовте — на мінімальному залишку чи менше{places ? ' хоч в одній точці' : ''} · червоне — немає{grid ? ' · заштриховане — такого варіанту немає' : ''}</p>
       </section>
 
       <dl className={PANEL_DL}>
@@ -429,7 +435,6 @@ export function VariantGroupDetails({ network, store, places = null, group, show
       {/* характеристики — спільні для всіх варіантів */}
       <SpecsList product={first} headingClass={PANEL_HEADING} />
 
-      {!places && <InstancesHere store={store} products={group.variants} />}
 
       <StockPlaces network={network} store={store} places={places} products={group.variants} unit={unit} />
 
@@ -437,40 +442,6 @@ export function VariantGroupDetails({ network, store, places = null, group, show
 
       <ProductPhotosDialog product={viewing && current ? { ...current.product, name: `${group.base} — ${current.value}` } : undefined} open={viewing} onOpenChange={setViewing} />
     </>
-  )
-}
-
-const INSTANCES_SHOWN = 12
-
-/**
- * Унікальні номери (lib/serial-core.js): скільки екземплярів у залишку в цій точці і їхні номери компактно (варіант — сірим
- * попереду); більше 12 — «і ще N» (усі — у вікні товару, вкладка «Екземпляри»).
- */
-function InstancesHere({ store, products }) {
-  const serial = products.filter(isSerial)
-  if (!serial.length) return null
-  const rows = serial.flatMap((p) => instancesAt(p, store.id).map((item) => ({ product: p, item })))
-  const fields = serialFields(serial[0])
-  return (
-    <section aria-label="Екземпляри тут" className="flex flex-col gap-2">
-      <h3 className={PANEL_HEADING}>Екземпляри тут · {rows.length}</h3>
-      {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Немає жодного — додайте приходом або у вікні товару</p>
-      ) : (
-        <>
-          <p className="text-xs text-muted-foreground">{fields.join(' · ')}</p>
-          <ul className="flex flex-col gap-1">
-            {rows.slice(0, INSTANCES_SHOWN).map(({ product, item }) => (
-              <li key={item.id} className="flex min-w-0 items-baseline gap-2 text-sm">
-                {product.variant && <span className="shrink-0 text-xs text-muted-foreground">{optionLabel(product)}</span>}
-                <span className="min-w-0 font-mono text-xs break-all">{item.values.filter(Boolean).join(' · ')}</span>
-              </li>
-            ))}
-          </ul>
-          {rows.length > INSTANCES_SHOWN && <p className="text-xs text-muted-foreground">і ще {rows.length - INSTANCES_SHOWN}</p>}
-        </>
-      )}
-    </section>
   )
 }
 

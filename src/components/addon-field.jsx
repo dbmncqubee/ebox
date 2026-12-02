@@ -39,7 +39,7 @@ export function AddonField({ className, ...props }) {
     <div
       data-addon-field=""
       className={cn(
-        'bg-gs-100 relative flex h-9 w-full min-w-0 items-stretch overflow-hidden rounded-md transition-[color,box-shadow] has-[[aria-invalid=true]]:ring-2 has-[[aria-invalid=true]]:ring-destructive',
+        'bg-gs-field hover:bg-gs-field-hover has-[:focus-visible]:bg-gs-field-hover has-[[data-state=open]]:bg-gs-field-hover relative flex h-9 w-full min-w-0 items-stretch overflow-hidden rounded-md transition-[color,box-shadow,background-color] has-[[aria-invalid=true]]:ring-2 has-[[aria-invalid=true]]:ring-destructive',
         className
       )}
       {...props}
@@ -47,11 +47,12 @@ export function AddonField({ className, ...props }) {
   )
 }
 
+// тло й підсвічування при наведенні — лише в рамки AddonField: поле й кнопка в ньому світлішають разом, одним тоном
 export function AddonInput({ className, ...props }) {
   return (
     <Input
       className={cn(
-        'h-full min-w-0 flex-1 rounded-none border-0 bg-transparent shadow-none hover:shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:bg-transparent aria-invalid:ring-0 dark:bg-transparent',
+        'h-full min-w-0 flex-1 rounded-none border-0 bg-transparent shadow-none hover:bg-transparent hover:shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:bg-transparent aria-invalid:ring-0 dark:bg-transparent',
         className
       )}
       {...props}
@@ -86,7 +87,7 @@ export function AddonSelect({ ref, value, onValueChange, onBlur, label, options,
           ADDON,
           // без своєї рамки й фону — поле одне ціле; як «Скопіювати»: сірий текст → при наведенні контрастніший
           // на всю висоту поля (40px), щоб стрілка й текст стояли по центру (сам SelectTrigger — 36px)
-          'h-full data-[size=default]:h-full w-auto max-w-[45%] gap-1 rounded-none border-0 bg-transparent pr-3 pl-2 leading-none text-muted-foreground shadow-none hover:shadow-none focus-visible:shadow-none transition-colors hover:bg-transparent hover:text-foreground focus-visible:ring-0 focus-visible:text-foreground data-[state=open]:text-foreground dark:bg-transparent dark:hover:bg-transparent [&_svg:not([class*=text-])]:text-current',
+          'h-full data-[size=default]:h-full w-auto max-w-[45%] gap-1 rounded-none border-0 bg-transparent pr-3 pl-2 leading-none text-muted-foreground shadow-none hover:shadow-none focus-visible:shadow-none transition-colors hover:bg-transparent hover:text-foreground focus-visible:bg-transparent data-[state=open]:bg-transparent focus-visible:ring-0 focus-visible:text-foreground data-[state=open]:text-foreground dark:bg-transparent dark:hover:bg-transparent [&_svg:not([class*=text-])]:text-current',
           // знак → код 4px; код обрізається, якщо довгий
           '*:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:gap-1 *:data-[slot=select-value]:*:w-auto *:data-[slot=select-value]:leading-none',
           mono && 'font-mono',

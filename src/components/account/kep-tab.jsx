@@ -1,108 +1,117 @@
-import { useRef, useState } from 'react'
-import { AlertCircle, FileUp, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { Fragment, useRef, useState } from 'react'
+import { AlertCircle, FileUp, Loader2, RefreshCw } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { FormField } from '@/components/form-field'
-import { MyFopsList } from '@/components/networks/my-fop'
+import { Block } from '@/components/list-box'
+import { PANEL_DL } from '@/components/panel-styles'
 import { PasswordInput } from '@/components/password-input'
-import { useKep } from '@/hooks/use-kep'
-import {
-  CERT_EXTENSIONS,
-  deleteKepKey,
-  inspectCertFile,
-  inspectKeyFile,
-  KEP_EXTENSIONS,
-  KepError,
-  saveKepKey,
-} from '@/lib/kep'
+import { useOrgs } from '@/hooks/use-kep'
+import { CERT_EXTENSIONS, deleteKepKey, inspectCertFile, inspectKeyFile, KEP_EXTENSIONS, KepError, saveKepKey, syncKepOrg } from '@/lib/kep'
 import { forgetPrroOfOwner } from '@/lib/prro'
 import { cn } from '@/lib/utils'
 
 const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'medium' })
+const GROUPS = { 1: '1 група', 2: '2 група', 3: '3 група' }
 
 /**
- * «Ключ КЕП»: в акаунта один ключ. Його завантажують один раз разом із паролем.
- * Картка ключа (власник, центр, термін дії, «Видалити» іконкою) → форма заміни, через 24px.
- * Рядка «Подання звітності до ДПС» немає — звітність прибрано (рішення власника 2026-11-20).
- * Форма завжди на місці: без ключа — «Завантажити ключ», з ключем — «Замінити ключ»
- * (кнопка — у нижній панелі вікна).
+ * «Організації» (рішення власника 2026-12-01, як у Checkbox): ОДИН КЛЮЧ КЕП = ОДНА ОРГАНІЗАЦІЯ. Кожна — блок із назвою,
+ * «Синхронізувати дані з ДПС» і «Видалити» вгорі праворуч → рядки «назва → значення» (з кабінету ДПС, поки його не
+ * прочитали — з ключа). Нижче — «Нова організація»: файл ключа → (сертифікат) → пароль, кнопка — у нижній панелі вікна.
+ * Ключ того самого ФОП (той самий код) замінює старий — так оновлюють ключ, коли минає термін.
  */
 export function KepTab({ user }) {
-  const key = useKep()
+  const orgs = useOrgs()
   return (
-    <div className="flex flex-col gap-3">
-      {key && <KeyCard keyInfo={key} />}
-      <KeyForm user={user} replacing={Boolean(key)} />
-      <MyFopsList />
+    <div className="flex flex-col gap-6">
+      {orgs.map((org) => (
+        <OrgCard key={org.taxId} org={org} />
+      ))}
+      <section aria-labelledby={`kep-new-${user.id}`} className="flex flex-col gap-3">
+        <h3 id={`kep-new-${user.id}`} className="text-sm font-medium">
+          {orgs.length ? 'Нова організація' : 'Додайте організацію'}
+        </h3>
+        <p className="text-sm text-muted-foreground">Один ключ КЕП — одна організація (ФОП чи юрособа). Новий ключ тієї самої організації замінює старий.</p>
+        <KeyForm user={user} />
+      </section>
     </div>
   )
 }
 
-/**
- * Картка ключа: іконка 40×40px → власник, центр і термін дії → «Видалити» (іконка 40×40px).
- * Край → вміст 16px (p-4), між частинами 16px (gap-4), рядок ↔ рядок 6px (gap-1.5).
- */
-function KeyCard({ keyInfo }) {
-  const expired = keyInfo.validTo && new Date(keyInfo.validTo) < new Date()
-  const Icon = expired ? ShieldAlert : ShieldCheck
-  const details = [
-    keyInfo.organization,
-    keyInfo.taxId && `РНОКПП ${keyInfo.taxId}`,
-  ].filter(Boolean)
+/** Організація: назва → дані з кабінету ДПС і ключа, «Синхронізувати дані з ДПС» і «Видалити» праворуч від назви. */
+function OrgCard({ org }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const info = org.info ?? {}
+  const payer = org.payer ?? {}
+  const fop = /^\d{10}$/.test(org.taxId)
+  const cap = (text) => String(text ?? '').trim()
+  const name = payer.name || info.organization || (info.owner ? `ФОП ${cap(info.owner)}` : `Організація ${org.taxId}`)
+  const expired = info.validTo && new Date(info.validTo) < new Date()
+  const rows = [
+    ['Найменування', name],
+    ['Коротка назва', payer.shortName || (fop ? cap(info.owner) : null)],
+    [fop ? 'РНОКПП' : 'ЄДРПОУ', org.taxId],
+    ['Тип платника', payer.payerType || (fop ? 'Фізична особа підприємець' : 'Юридична особа')],
+    [fop ? 'Підприємець' : 'Керівник', payer.director || cap(info.owner) || null],
+    ['Єдиний податок', payer.group ? GROUPS[payer.group] ?? `${payer.group} група` : payer.singleTax === false ? 'Загальна система' : null],
+    ['Платник ПДВ', payer.vatPayer == null ? null : payer.vatPayer ? 'Так' : 'Ні'],
+    [
+      'Ключ КЕП',
+      [info.issuer, info.validTo && `${expired ? 'термін минув' : 'діє до'} ${dateFormat.format(new Date(info.validTo))}`].filter(Boolean).join(' · ') || null,
+    ],
+  ].filter(([, value]) => value)
+
+  const sync = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const fresh = await syncKepOrg(org.taxId)
+      if (fresh?.payer?.error) setError(fresh.payer.error)
+    } catch (err) {
+      setError(err?.message || 'Не вдалося отримати дані з ДПС')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
-    <section aria-label="Ваш ключ КЕП" className="flex items-center gap-2 surface rounded-xl p-3">
-      <span
-        aria-hidden="true"
-        className={cn(
-          'icon-tile flex size-5 shrink-0 items-center justify-center',
-          expired ? 'text-destructive' : 'text-muted-foreground'
-        )}
-      >
-        <Icon className="size-4" />
-      </span>
-
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        {/* ім’я власника не обрізаємо — на вузькому екрані переноситься */}
-        <span className="text-sm font-medium break-words">
-          {keyInfo.owner ?? 'Власника не визначено'}
+    <Block
+      title={name}
+      actions={
+        <span className="flex items-center gap-2">
+          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={sync}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
+            Синхронізувати дані з ДПС
+          </Button>
+          <ConfirmDeleteButton
+            iconOnly
+            label={`Видалити ${name}`}
+            title={`Видалити «${name}»?`}
+            description="Разом із ключем зникнуть каси й касири цієї організації у ваших мережах — її магазини продаватимуть на «Касі без ПРРО». Повернути — завантажити ключ знову. Цю дію не можна скасувати."
+            errorMessage="Не вдалося видалити організацію. Спробуйте ще раз."
+            onDelete={async () => {
+              await deleteKepKey(org.taxId)
+              // каси взято з ДПС цим ключем — без нього вони не працюють (lib/prro forgetPrroOfOwner)
+              await forgetPrroOfOwner(org.taxId)
+            }}
+          />
         </span>
-        <span className="text-xs text-muted-foreground">
-          {[
-            keyInfo.issuer,
-            keyInfo.validTo &&
-              (expired ? (
-                <span key="valid" className="text-destructive">
-                  термін дії минув {dateFormat.format(new Date(keyInfo.validTo))}
-                </span>
-              ) : (
-                `діє до ${dateFormat.format(new Date(keyInfo.validTo))}`
-              )),
-          ]
-            .filter(Boolean)
-            .flatMap((part, index) => (index === 0 ? [part] : [' · ', part]))}
-        </span>
-        {details.length > 0 && (
-          <span className="text-xs break-all text-muted-foreground">{details.join(' · ')}</span>
-        )}
-      </div>
-
-      <ConfirmDeleteButton
-        iconOnly
-        label="Видалити ключ"
-        title="Видалити ключ КЕП?"
-        description="Разом із ключем зникнуть каси й касири з ДПС у ваших мережах — магазини продаватимуть на «Касі без ПРРО». Щоб підписувати документи й отримати каси знову, ключ доведеться завантажити знову. Цю дію не можна скасувати."
-        errorMessage="Не вдалося видалити ключ. Спробуйте ще раз."
-        onDelete={async () => {
-          await deleteKepKey()
-          // каси взято з ДПС цим ключем — без нього вони не працюють (lib/prro forgetPrroOfOwner)
-          await forgetPrroOfOwner()
-        }}
-      />
-    </section>
+      }
+    >
+      <dl className={PANEL_DL}>
+        {rows.map(([label, value]) => (
+          <Fragment key={label}>
+            <dt>{label}</dt>
+            <dd className={cn(label === 'Ключ КЕП' && expired && 'text-destructive')}>{value}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      {(error || payer.error) && !busy && <p className="text-xs text-muted-foreground">Дані з кабінету ДПС не оновлено: {error || payer.error}</p>}
+    </Block>
   )
 }
 
@@ -120,7 +129,7 @@ function FilePicker({ fieldProps, file, disabled, accept, onChange }) {
         disabled={disabled}
         onClick={() => inputRef.current?.click()}
         className={cn(
-          'bg-gs-100 flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-3 text-left text-sm transition-[color,box-shadow] outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:opacity-50 aria-invalid:border-destructive',
+          'bg-gs-field hover:bg-gs-field-hover flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-3 text-left text-sm transition-[color,box-shadow] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:opacity-50 aria-invalid:border-destructive',
           !file && 'text-muted-foreground'
         )}
       >
@@ -148,7 +157,7 @@ function FilePicker({ fieldProps, file, disabled, accept, onChange }) {
  * Форма ключа: файл ключа → (сертифікат, якщо в ключі його немає) → пароль, через 16px.
  * Кнопка — у нижній панелі вікна, праворуч.
  */
-function KeyForm({ user, replacing }) {
+function KeyForm({ user }) {
   const formId = `kep-${user.id}`
   const [file, setFile] = useState(null)
   // у файлі ключа немає сертифіката (Key-6.dat тощо) — показуємо поле сертифіката
@@ -223,7 +232,7 @@ function KeyForm({ user, replacing }) {
 
         <FormField
           id={`${formId}-file`}
-          label={replacing ? 'Новий файл ключа' : 'Файл ключа'}
+          label="Файл ключа"
           description="Key-6.dat, .pfx, .p12, .jks, .zs2 або .pk8, до 1 МБ"
           error={errors.file}
         >
@@ -278,7 +287,7 @@ function KeyForm({ user, replacing }) {
       <DialogFooter>
         <Button type="submit" form={formId} className="max-sm:flex-1" disabled={saving}>
           {saving && <Loader2 className="animate-spin" aria-hidden="true" />}
-          {saving ? 'Перевіряємо ключ…' : replacing ? 'Замінити ключ' : 'Завантажити ключ'}
+          {saving ? 'Перевіряємо ключ…' : 'Додати організацію'}
         </Button>
       </DialogFooter>
     </>

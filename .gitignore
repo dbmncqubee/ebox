@@ -15,3 +15,6 @@ updates/*.blockmap
 # ключ завантаження установника (scripts/upload-desktop.cjs) — лише локально
 .claude/desktop-upload-token
 .design-preview/
+
+# локальна база для розробки (scripts/dev-api-local.mjs з PGLITE_DIR)
+.local-db/

@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { SidebarInset, SidebarProvider, useSidebar } from '@/components/ui/sidebar'
 import { AppSidebar } from '@/components/app/app-sidebar'
-import { MobileTabBar, MobileTopBar } from '@/components/app/app-menu'
+import { isFullscreenPage, MobileTabBar, MobileTopBar } from '@/components/app/app-menu'
 import { AccountSettingsProvider } from '@/components/account/account-settings-dialog'
 import { CreatePlaceProvider } from '@/components/networks/create-place-dialog'
 import { ErrorBoundary } from '@/components/error-boundary'
@@ -46,6 +46,7 @@ function AppShell() {
   const { locked } = useLock()
   const { currentUser } = useAuth()
   const dataReady = useFirstPull(currentUser?.id)
+  const fullscreen = isFullscreenPage(pathname)
 
   // Магазин / склад створено — на телефоні ховаємо панель, щоб було видно його сторінку.
   const onPlaceCreated = () => {
@@ -62,7 +63,8 @@ function AppShell() {
   return (
     <AccountSettingsProvider>
       <CreatePlaceProvider onCreated={onPlaceCreated}>
-        <AppSidebar />
+        {/* режим каси — на весь екран, без лівої панелі (рішення власника 2026-12-01): вихід — «Вийти з каси» біля пошуку */}
+        {!(fullscreen && !isMobile) && <AppSidebar />}
         <SidebarInset className="safe-top safe-right safe-bottom min-w-0 max-lg:safe-left">
           {/* край → вміст: 8px з усіх боків, як між кнопками (рішення власника 2026-11-19); на телефоні внизу — місце під вкладки (68px + 8) */}
           {/* телефон: угорі «де я» (тап — шторка «Місця»), сповіщення */}

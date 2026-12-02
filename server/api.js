@@ -11,9 +11,8 @@ import { ApiError } from './auth.js'
 import { hasDb, migrate } from './db.js'
 import * as sync from './sync.js'
 import { proxyTsp } from './tsp.js'
-import { fopKeyChanged, fops, forgetFopsOf } from './fops.js'
-import { kepDelete, kepGet, kepInfo, kepSave } from './kep.js'
-import { bankConnect, bankDelete, bankImport, bankIncome, bankLinks, bankRule, bankSync, startBankSync } from './bank.js'
+import { adoptLegacyUnits, dropNetworkFops, fops } from './fops.js'
+import { kepDelete, kepGet, kepInfo, kepOrgs, kepSave, kepSync } from './kep.js'
 import * as cash from './cash.js'
 import { listJournal, unreadJournal } from './journal.js'
 import { publicReceiptById } from './ereceipt.js'
@@ -43,10 +42,11 @@ export function startApi() {
   }
   ready = migrate()
     .then(() => members.migrateLegacyStaff())
+    .then(() => dropNetworkFops())
+    .then(() => adoptLegacyUnits())
     .then(() => {
       console.log('API: база готова')
       startPhotoSweep()
-      startBankSync()
     })
     .catch((err) => {
       console.error('API: не вдалося підготувати базу', err)
@@ -110,8 +110,9 @@ export async function handleApi(req, res, url) {
     if (req.method === 'GET' && url.pathname.startsWith('/api/public/receipt/')) return send(res, 200, await publicReceiptById(decodeURIComponent(url.pathname.slice('/api/public/receipt/'.length)))), true
     // фото товару за id (sha256) — без входу, щоб <img> працював (server/photos.js)
     if (req.method === 'GET' && url.pathname.startsWith('/api/photos/')) return await sendPhoto(res, url.pathname.slice('/api/photos/'.length), CORS), true
-    // одноразове посилання в мережу (без входу): куди кличуть (server/members.js)
+    // посилання для нового працівника (без входу): хто він і куди кличуть → створити пароль (server/members.js)
     if (route === 'GET /api/members/invite') return send(res, 200, await members.inviteInfo(url.searchParams.get('token'))), true
+    if (route === 'POST /api/members/join') return send(res, 200, await members.acceptInvite(await readBody(req, SMALL_BODY))), true
 
     // звіти про помилки з пристроїв — і до входу (вхід, якщо є, додаємо до звіту)
     if (route === 'POST /api/client-errors') {
@@ -148,12 +149,6 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/members/invite') return send(res, 200, await members.createInvite(who, await body(SMALL_BODY))), true
     if (route === 'GET /api/members/invites') return send(res, 200, await members.listInvites(who, url)), true
     if (route === 'POST /api/members/invite/cancel') return send(res, 200, await members.cancelInvite(who, await body(SMALL_BODY))), true
-    if (route === 'POST /api/members/join') return send(res, 200, await members.acceptInvite(who, await readBody(req, SMALL_BODY))), true
-    // «Код для роботи»: людина бере код у профілі → той, хто керує людьми, вписує його в «Запросити» (server/members.js)
-    if (route === 'POST /api/members/code') return send(res, 200, await members.createJoinCode(who)), true
-    if (route === 'GET /api/members/code') return send(res, 200, await members.myJoinCode(who, url)), true
-    if (route === 'POST /api/members/code/check') return send(res, 200, await members.checkJoinCode(who, await body(SMALL_BODY))), true
-    if (route === 'POST /api/members/add') return send(res, 200, await members.addByCode(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/members/status') return send(res, 200, await members.setMemberStatus(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/members/leave') return send(res, 200, await members.leaveNetwork(who, await readBody(req, SMALL_BODY))), true
     // «лише перегляд», але попросити дозволу можна
@@ -198,7 +193,8 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/sync/push') return send(res, 200, await sync.push(who, await body())), true
     // ключ КЕП акаунта (зашифрований на сервері; файл і пароль — лише власнику)
     if (route === 'GET /api/kep/info') return send(res, 200, await kepInfo(who)), true
-    if (route === 'GET /api/kep') return send(res, 200, await kepGet(who)), true
+    if (route === 'GET /api/kep') return send(res, 200, await kepGet(who, url)), true
+    if (route === 'GET /api/kep/orgs') return send(res, 200, await kepOrgs(who)), true
     // каса на сервері (server/cash.js): зміни й чеки — сервер як єдиний «пристрій» ПРРО
     if (route === 'GET /api/cash/status') return send(res, 200, await cash.status(who, url)), true
     if (route === 'POST /api/cash/open') return send(res, 200, await cash.openShift(who, await body())), true
@@ -207,28 +203,17 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/cash/receipt') return send(res, 200, await cash.addReceipt(who, await body())), true
     if (route === 'POST /api/cash/service') return send(res, 200, await cash.serviceCash(who, await body())), true
     if (route === 'POST /api/cash/close') return send(res, 200, await cash.closeShift(who, await body())), true
+    // організації (один ключ КЕП = одна організація): додає й видаляє лише власник бізнесу (server/kep.js)
     if (route === 'POST /api/kep') {
-      const result = await kepSave(who, await body())
-      // ключ іншої людини (інший РНОКПП) — її ФОП у мережах відключається (server/fops.js)
-      await fopKeyChanged(who.user.id, result.info?.taxId)
-      return send(res, 200, result), true
+      const saved = await kepSave(who, await body())
+      // старі каси з ДПС (до «Організацій») — цій організації, якщо вони її
+      await adoptLegacyUnits(who.user.id).catch((err) => console.error('adoptLegacyUnits', err))
+      return send(res, 200, saved), true
     }
-    if (route === 'POST /api/kep/delete') {
-      const result = await kepDelete(who)
-      // ФОП мережі без ключа: його каси зникають (server/fops.js)
-      await forgetFopsOf(who.user.id)
-      return send(res, 200, result), true
-    }
-    // ФОП мережі (server/fops.js): підключити, згода, оновити з ДПС, відключити
+    if (route === 'POST /api/kep/delete') return send(res, 200, await kepDelete(who, await body(SMALL_BODY))), true
+    if (route === 'POST /api/kep/sync') return send(res, 200, await kepSync(who, await body(SMALL_BODY))), true
+    // дохід і ліміт ФОП власника (server/fops.js)
     if (route === 'POST /api/fops') return send(res, 200, await fops(who, await body(SMALL_BODY))), true
-    // виписки банків (server/bank.js): підключення API, файл, дохід за період — лише свої, своїм входом
-    if (route === 'GET /api/bank') return send(res, 200, await bankLinks(who)), true
-    if (route === 'POST /api/bank/connect') return send(res, 200, await bankConnect(who, await body(SMALL_BODY))), true
-    if (route === 'POST /api/bank/delete') return send(res, 200, await bankDelete(who, await body(SMALL_BODY))), true
-    if (route === 'POST /api/bank/sync') return send(res, 200, await bankSync(who, await body(SMALL_BODY))), true
-    if (route === 'POST /api/bank/import') return send(res, 200, await bankImport(who, await body())), true
-    if (route === 'POST /api/bank/income') return send(res, 200, await bankIncome(who, await body(SMALL_BODY))), true
-    if (route === 'POST /api/bank/rule') return send(res, 200, await bankRule(who, await body(SMALL_BODY))), true
     throw new ApiError(404, 'Немає такої дії')
   } catch (err) {
     if (err instanceof ApiError) {

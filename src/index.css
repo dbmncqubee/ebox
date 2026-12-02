@@ -38,6 +38,14 @@
   --gs-amber-fg: #a35200;
   --gs-blue-700: #f97316;
   --gs-shadow-border: 0 0 0 1px #00000014;
+  /* перемикач-сегменти (рішення власника 2026-12-01: «майже не видно», «без окантовки»): смуга — напівпрозоре затемнення,
+     видно на будь-якому тлі (скло вікна, блок, сторінка); вибраний — щільне тло, без рамки й тіні */
+  --gs-seg-track: #00000012;
+  --gs-seg-active: #ffffff;
+  /* поля (введення, списки, вибір файлу; рішення власника 2026-12-01: «майже не видно», «без окантовки взагалі»): лише тло —
+     напівпрозоре затемнення, видно на склі вікна й на блоці; наведення й фокус — темніше */
+  --gs-field: #00000012;
+  --gs-field-hover: #0000001c;
   --gs-shadow-menu: 0 0 0 1px #0000000d, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
   --gs-shadow-modal: 0 0 0 1px #0000000d, 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
   --background: var(--gs-bg-200);
@@ -95,6 +103,10 @@
   --gs-amber-fg: #f1a10d;
   --gs-blue-700: #f97316;
   --gs-shadow-border: 0 0 0 1px #ffffff24;
+  --gs-seg-track: #ffffff12;
+  --gs-seg-active: #3a3a3a;
+  --gs-field: #ffffff12;
+  --gs-field-hover: #ffffff1f;
   --gs-shadow-menu: 0 0 0 1px #ffffff12, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
   --gs-shadow-modal: 0 0 0 1px #ffffff12, 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
   --background: var(--gs-bg-200);
@@ -168,6 +180,10 @@
   --color-gs-accent-hover: var(--gs-accent-hover);
   --color-gs-accent-fg: var(--gs-accent-fg);
   --shadow-gs-border: var(--gs-shadow-border);
+  --color-gs-seg-track: var(--gs-seg-track);
+  --color-gs-seg-active: var(--gs-seg-active);
+  --color-gs-field: var(--gs-field);
+  --color-gs-field-hover: var(--gs-field-hover);
   --shadow-gs-menu: var(--gs-shadow-menu);
   --shadow-gs-modal: var(--gs-shadow-modal);
   /* панель зі своєю лінією краю (права панель, шторки): лише тінь, без кільця — інакше край подвійний, «товстий» */
@@ -512,13 +528,6 @@
   backdrop-filter: blur(20px) saturate(1.5);
   box-shadow: inset 0 1px 0 var(--glass-hi), 0 0 0 1px var(--glass-line);
 }
-/* акцентна картка — головне число сторінки: помаранчевий перехід у рожевий і м’яке світіння знизу */
-.accent-card {
-  border-radius: 1.125rem;
-  color: #fff;
-  background: linear-gradient(135deg, var(--gs-accent), color-mix(in srgb, var(--gs-accent) 70%, #f43f5e));
-  box-shadow: 0 12px 30px -12px var(--gs-accent);
-}
 /* вікна: сторінка позаду розмита, саме вікно — матове скло */
 [data-slot="dialog-overlay"] {
   background-color: color-mix(in srgb, #1e140a 18%, transparent) !important;
@@ -552,7 +561,7 @@
 }
 
 /*
- * Акцентна заливка (рішення власника 2026-11-30: «акцентні кнопки — такий самий легкий градієнт», як .accent-card і значок EBox):
+ * Акцентна заливка (рішення власника 2026-11-30: «акцентні кнопки — такий самий легкий градієнт», як значок EBox):
  * помаранчевий → з домішкою рожевого, ледь помітне світіння. Наведення / відкрите меню — темніший перехід.
  */
 .accent-fill {

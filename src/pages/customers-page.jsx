@@ -62,7 +62,7 @@ const rowCustomer = new WeakMap()
 function customerText(c) {
   let text = customerTexts.get(c)
   if (text === undefined) {
-    text = searchText([customerName(c), c.phone, phoneLabel(c.phone), c.note])
+    text = searchText([customerName(c), c.phone, phoneLabel(c.phone), c.email, c.note])
     customerTexts.set(c, text)
   }
   return text
@@ -441,16 +441,16 @@ function CustomerDetails({ customer, networks }) {
   )
 }
 
-/** Вікно «Новий покупець» / «Зміна покупця»: телефон → ім’я і прізвище → примітка. */
+/** Вікно «Новий покупець» / «Зміна покупця»: телефон → ім’я і прізвище → пошта → знижка → примітка. */
 function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
   const id = useId()
-  const [form, setForm] = useState({ phone: '', firstName: '', lastName: '', note: '', discount: '' })
+  const [form, setForm] = useState({ phone: '', firstName: '', lastName: '', email: '', note: '', discount: '' })
   const [errors, setErrors] = useState({})
   const [wasOpen, setWasOpen] = useState(false)
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      setForm({ phone: customer?.phone ?? '', firstName: customer?.firstName ?? '', lastName: customer?.lastName ?? '', note: customer?.note ?? '', discount: customerDiscountOf(customer) ? pctText(customerDiscountOf(customer)) : '' })
+      setForm({ phone: customer?.phone ?? '', firstName: customer?.firstName ?? '', lastName: customer?.lastName ?? '', email: customer?.email ?? '', note: customer?.note ?? '', discount: customerDiscountOf(customer) ? pctText(customerDiscountOf(customer)) : '' })
       setErrors({})
     }
   }
@@ -493,6 +493,10 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
               {(p) => <Input {...p} value={form.lastName} onChange={set('lastName')} autoComplete="off" />}
             </FormField>
           </div>
+          {/* пошта — для е-чека (рішення власника 2026-12-02); прив’язується й сама, коли касир надсилає чек на пошту */}
+          <FormField id={`${id}-email`} label="Пошта" optional error={errors.email}>
+            {(p) => <Input {...p} type="email" inputMode="email" value={form.email} onChange={set('email')} autoComplete="off" placeholder="name@example.com" />}
+          </FormField>
           <FormField
             id={`${id}-discount`}
             label="Знижка покупця"

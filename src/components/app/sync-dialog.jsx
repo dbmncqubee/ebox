@@ -48,7 +48,6 @@ const KEYS = {
   customers: 'ebox.mock.customers',
   suppliers: 'ebox.mock.suppliers',
   supplierMoney: 'ebox.mock.supplierMoney',
-  expenses: 'ebox.mock.expenses',
   carts: 'ebox.mock.carts',
 }
 const ICONS = {
@@ -60,7 +59,6 @@ const ICONS = {
   customers: UserRound,
   suppliers: Truck,
   supplierMoney: Wallet,
-  expenses: Wallet,
   carts: ShoppingCart,
 }
 const KIND = {
@@ -72,7 +70,6 @@ const KIND = {
   customers: 'Покупець',
   suppliers: 'Постачальник',
   supplierMoney: 'Оплата постачальнику',
-  expenses: 'Витрата',
   carts: 'Кошик',
 }
 
@@ -116,7 +113,6 @@ function describe(op, { byId, places }) {
   else if (op.collection === 'shifts' || op.collection === 'shiftsHistory') name = record.number ? `№ ${record.number}` : ''
   else if (op.collection === 'suppliers') name = `«${record.name}»`
   else if (op.collection === 'supplierMoney') name = `«${record.supplierName ?? ''}»`
-  else if (op.collection === 'expenses') name = `«${record.category ?? ''}»`
   else if (op.collection === 'customers') name = [record.firstName, record.lastName].filter(Boolean).join(' ')
   else if (op.collection === 'carts') name = places.get(String(op.id).split(':')[1]?.split('#')[0]) ?? ''
   return { icon, title: [kind, name].filter(Boolean).join(' '), detail: 'зміни' }

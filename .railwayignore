@@ -12,5 +12,3 @@ ux-plan
 # завантажує окремо `npm run upload:desktop` (scripts/upload-desktop.cjs, server/desktop.js)
 updates/*.exe
 
-# схеми й бланки ДПС — лише для розробки, на сервер не викладати
-tax-xsd/

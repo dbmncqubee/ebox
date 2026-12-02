@@ -24,10 +24,8 @@ import { PRODUCTS_KEY } from '@/lib/mock-keys'
 import { vatKey } from '@/lib/vat'
 import { newId } from '@/lib/utils'
 import { normalizeRule } from '@/lib/discounts'
-import { cleanRule } from '@/lib/payroll'
 import { UNITS } from '@/lib/units'
 import { isLegacyPhoto, isPhoto, isPhotoRef, storePhoto, storePhotos } from '@/lib/photos'
-import { instanceConflicts, instanceIndex, instancesOf, mergeInstances, normalizeInstances, normalizeSerial, serialFields } from '@/lib/serial-core'
 import { parsedOf, rememberParsed, stringifyList } from '@/lib/json-cache'
 
 
@@ -175,6 +173,16 @@ export function minStockAt(product, locationId) {
   return Number(product?.minStock?.[locationId] ?? 0)
 }
 
+/**
+ * Стан залишку для мітки (рішення власника 2026-12-02, components/stock-badge): 'out' — немає (0 і менше), 'low' — є, але
+ * не більше мінімуму (мінімум задано), 'ok' — інакше. Infinity («є», точної кількості не видно) — 'ok'.
+ */
+export function stockState(qty, min = 0) {
+  if (!(qty > 0)) return 'out'
+  if (min > 0 && Number.isFinite(qty) && qty <= min) return 'low'
+  return 'ok'
+}
+
 /** Мінімальний залишок з форми → product.minStock (порожньо / 0 — прибрати для цієї точки). */
 function withMinStock(current, locationId, raw) {
   const value = toNumber(raw, 'minStock')
@@ -288,32 +296,7 @@ function cleanCard(networkId, data) {
     ...(data.variant !== undefined ? { variant: normalizeVariant(data.variant) } : {}),
     // характеристики (Бренд → Bosch…) — так само: не передали — лишаються як були
     ...(data.specs !== undefined ? { specs: normalizeSpecs(data.specs) } : {}),
-    // зарплата продавцю за товар (lib/payroll; вікно товару з правилом «Фінанси») — не передали — лишається як була
-    ...(data.payroll !== undefined ? { payroll: cleanRule(data.payroll) } : {}),
-    // унікальні номери (lib/serial-core.js): назви номерів і екземпляри — лише якщо передали (вікно товару)
-    ...(data.serial !== undefined ? { serial: normalizeSerial(data.serial) } : {}),
-    ...(data.instances !== undefined ? { instances: normalizeInstances(data.instances, normalizeSerial(data.serial)?.fields.length ?? 0) } : {}),
-    ...(data.instancesRemoved !== undefined ? { instancesRemoved: (data.instancesRemoved ?? []).map(String) } : {}),
   }
-}
-
-/**
- * Екземпляри товару після збереження у вікні: продане — як зараз у товарі (його могли продати, поки вікно було відкрите),
- * решта — з вікна (serial-core mergeInstances, те саме робить сервер); номери не повторюються в мережі.
- */
-function withInstances(all, networkId, current, next) {
-  if (next.serial === undefined && next.instances === undefined && !current?.serial) return next
-  const { data, changed } = mergeInstances(current, next)
-  if (changed.length) {
-    const index = instanceIndex(all.filter((p) => p.id !== current?.id && p.id !== next.id), networkId)
-    const fields = serialFields(data)
-    const problem = instanceConflicts(
-      instancesOf(data).map((item) => ({ item, fields })),
-      index
-    )[0]
-    if (problem) throw new ProductError(problem.message, { code: 'INSTANCE_TAKEN', field: 'instances' })
-  }
-  return data
 }
 
 /**
@@ -403,8 +386,6 @@ export async function saveVariantGroup(networkId, storeId, { groupId, shared: sh
           }
         : {}),
       variant,
-      // унікальні номери: екземпляри цього варіанту (назви номерів — у shared, спільні для групи)
-      ...(item.instances !== undefined ? { instances: item.instances, instancesRemoved: item.instancesRemoved ?? [] } : {}),
     }
     const label = item.options.map((o) => o.value).join(' · ')
     // помилка варіанту — з його назвою: «Варіант «Синій · M»: товар з таким штрихкодом уже є»
@@ -423,15 +404,10 @@ export async function saveVariantGroup(networkId, storeId, { groupId, shared: sh
       } catch (error) {
         fail(error)
       }
-      let next = {
+      const next = {
         ...current,
         ...card,
         minStock: min !== undefined ? withMinStock(current.minStock, storeId, min) : current.minStock,
-      }
-      try {
-        next = withInstances(all, networkId, current, next)
-      } catch (error) {
-        fail(error)
       }
       all = all.map((p) => (p.id === current.id ? next : p))
       updated.push(next)
@@ -446,18 +422,13 @@ export async function saveVariantGroup(networkId, storeId, { groupId, shared: sh
       } catch (error) {
         fail(error)
       }
-      let next = {
+      const next = {
         id: newId(),
         networkId,
         ...card,
         stock: { [storeId]: quantity },
         minStock: withMinStock({}, storeId, min),
         createdAt: new Date().toISOString(),
-      }
-      try {
-        next = withInstances(all, networkId, null, next)
-      } catch (error) {
-        fail(error)
       }
       all = [...all, next]
       created.push(next)
@@ -501,14 +472,14 @@ export async function addProduct(networkId, storeId, data) {
   const all = readAll()
   const card = cleanCard(networkId, { ...data, photos })
   assertUnique(all, networkId, card)
-  const created = withInstances(all, networkId, null, {
+  const created = {
     id: newId(),
     networkId,
     ...card,
     stock: { [storeId]: toNumber(data.quantity, 'quantity') },
     minStock: withMinStock({}, storeId, data.minStock),
     createdAt: new Date().toISOString(),
-  })
+  }
   writeAll([...all, created])
   return created
 }
@@ -528,13 +499,13 @@ export async function updateProduct(productId, storeId, data) {
   const card = cleanCard(current.networkId, { groupId: current.groupId, discount: current.discount, ...data })
   assertUnique(all, current.networkId, card, productId)
   const hasQuantity = data.quantity !== undefined && data.quantity !== null
-  const updated = withInstances(all, current.networkId, current, {
+  const updated = {
     ...current,
     ...card,
     stock: hasQuantity ? { ...current.stock, [storeId]: toNumber(data.quantity, 'quantity') } : current.stock,
     // мінімальний залишок — для цієї точки, якщо передано
     minStock: data.minStock !== undefined ? withMinStock(current.minStock, storeId, data.minStock) : current.minStock,
-  })
+  }
   writeAll(all.map((p) => (p.id === productId ? updated : p)))
   return updated
 }

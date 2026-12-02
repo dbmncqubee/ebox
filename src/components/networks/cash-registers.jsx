@@ -11,7 +11,9 @@ import { Switch } from '@/components/ui/switch'
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
@@ -20,7 +22,7 @@ import { FormField } from '@/components/form-field'
 import { TerminalLine } from '@/components/networks/terminal-settings'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useKep } from '@/hooks/use-kep'
-import { soloOf } from '@/lib/networks'
+import { fopLabel, fopsOf, orgOfItem } from '@/lib/fop-core'
 import { plural, CASH_FORMS } from '@/lib/plural'
 import {
   bindUnit,
@@ -33,10 +35,8 @@ import {
   syncPrro,
   unitOfStore,
 } from '@/lib/prro'
-import { fopById, fopIdOf, fopLabel } from '@/lib/fop-core'
 import { cn } from '@/lib/utils'
 import { Block, IconBox } from '@/components/list-box'
-import { EmptyState } from '@/components/empty-state'
 import { dateTimeShort as dateFormat } from '@/lib/format'
 import { HeaderAction } from '@/components/networks/settings-header'
 
@@ -148,13 +148,16 @@ function RegistrarRow({ network, registrar, canManage, terminals = false }) {
  * terminals — показувати термінали кас: так лише в налаштуваннях магазину (термінал під’єднують до каси магазину,
  * у налаштуваннях мережі його немає — рішення власника).
  */
-export function StoreCashCard({ network, store, canManage, terminals = false }) {
+export function StoreCashCard({ network, store, canManage, terminals = false, inStore = false }) {
   const unit = unitOfStore(network, store.id)
   const [busy, setBusy] = useState(false)
-  const choices = (prroOf(network)?.units ?? []).filter((u) => !u.storeId || u.storeId === store.id)
-  // кілька ФОП у мережі (lib/fop-core): у списку — чия ГО; ФОП магазину = ФОП його ГО
-  const many = (network.fops ?? []).length > 0
-  const fop = unit ? fopById(network, fopIdOf(unit)) : null
+  const prro = prroOf(network)
+  const choices = (prro?.units ?? []).filter((u) => !u.storeId || u.storeId === store.id)
+  // кілька організацій (один ключ КЕП = одна організація): ГО — групами за організацією; ГО вибирає, від якої організації магазин
+  const orgs = fopsOf(network)
+  const groups = orgs.map((org) => ({ org, units: choices.filter((u) => orgOfItem(prro, u) === org.taxId) })).filter((g) => g.units.length)
+  const rest = choices.filter((u) => !groups.some((g) => g.units.includes(u)))
+  const unitOrg = unit ? orgs.find((o) => o.taxId === orgOfItem(prro, unit)) : null
   const fieldId = useId()
 
   const onBind = async (value) => {
@@ -169,6 +172,7 @@ export function StoreCashCard({ network, store, canManage, terminals = false }) 
 
   return (
     <Block aria-label={`Каси магазину «${store.name}»`}>
+      {!inStore && (
       <div className="flex items-center gap-2">
         <IconBox>
           <Store className="size-4" />
@@ -183,9 +187,20 @@ export function StoreCashCard({ network, store, canManage, terminals = false }) 
           <CashStateBadge network={network} storeId={store.id} />
         </span>
       </div>
+      )}
 
       {canManage ? (
-        <FormField id={fieldId} label={many ? 'ФОП і господарська одиниця цього магазину' : 'Цей магазин у кабінеті податкової'}>
+        <FormField
+          id={fieldId}
+          label={orgs.length > 1 ? 'Організація й господарська одиниця' : 'Цей магазин у кабінеті податкової'}
+          description={
+            orgs.length > 1
+              ? 'Магазин продає від організації, чию господарську одиницю вибрано, — її ключем'
+              : inStore && !unit
+                ? 'Не прив’язано — магазин продає без фіскальних чеків'
+                : undefined
+          }
+        >
           {(fieldProps) => (
             <Select value={unit?.id ?? NO_UNIT} onValueChange={onBind} disabled={busy}>
               <SelectTrigger {...fieldProps} className="w-full">
@@ -193,10 +208,23 @@ export function StoreCashCard({ network, store, canManage, terminals = false }) 
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NO_UNIT}>Не прив’язано</SelectItem>
-                {choices.map((u) => (
+                {orgs.length > 1
+                  ? groups.map(({ org, units }) => (
+                      <SelectGroup key={org.taxId}>
+                        <SelectLabel>{fopLabel(org)}</SelectLabel>
+                        {units.map((u) => (
+                          <SelectItem key={u.id} value={u.id}>
+                            <span className="truncate">
+                              {u.name} · {u.address}
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    ))
+                  : null}
+                {(orgs.length > 1 ? rest : choices).map((u) => (
                   <SelectItem key={u.id} value={u.id}>
                     <span className="truncate">
-                      {many && `${fopLabel(fopById(network, fopIdOf(u)))} · `}
                       {u.name} · {u.address}
                     </span>
                   </SelectItem>
@@ -208,7 +236,7 @@ export function StoreCashCard({ network, store, canManage, terminals = false }) 
       ) : (
         unit && (
           <p className="text-sm text-muted-foreground">
-            {many && `${fopLabel(fop)} · `}
+            {orgs.length > 1 && unitOrg ? `${fopLabel(unitOrg)} · ` : ''}
             {unit.name} · {unit.address}
           </p>
         )
@@ -225,163 +253,96 @@ export function StoreCashCard({ network, store, canManage, terminals = false }) 
   )
 }
 
-/** Господарська одиниця, ще не прив’язана до магазину: назва, адреса, каси → вибір магазину. */
-function UnboundUnitRow({ network, unit }) {
-  const [busy, setBusy] = useState(false)
-  const free = network.stores.filter((s) => !unitOfStore(network, s.id))
-  return (
-    <li className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <span className="truncate text-sm font-medium">{unit.name}</span>
-        <span className="truncate text-xs text-muted-foreground">
-          {unit.address} · {plural(unit.registrars.length, CASH_FORMS)}
-        </span>
-      </div>
-      <Select
-        value=""
-        disabled={busy || free.length === 0}
-        onValueChange={async (storeId) => {
-          setBusy(true)
-          try {
-            await bindUnit(network.id, unit.id, storeId)
-          } finally {
-            setBusy(false)
-          }
-        }}
-      >
-        <SelectTrigger
-          aria-label={`Прив’язати «${unit.name}» до магазину`}
-          className="w-full shrink-0 sm:w-60"
-        >
-          <SelectValue placeholder="Прив’язати до магазину" />
-        </SelectTrigger>
-        <SelectContent>
-          {free.map((store) => (
-            <SelectItem key={store.id} value={store.id}>
-              {store.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </li>
-  )
-}
-
-/* ---------- вкладка «Каси» ---------- */
-
 /**
- * «Каси» (власник): отримати каси з ДПС → «Автозакриття зміни» → «Робочий час» магазинів → картки магазинів (ГО + каси, режим кожної) →
- * неприв’язані господарські одиниці. Блоки через 24px (gap-4), картки — через 16px.
+ * «Оновити з ДПС»: каси й касири всіх організацій власника — кожної її ключем; ДПС не відповіла для якоїсь — кажемо, для якої.
+ * → { syncing, error, sync }.
  */
-export function NetworkCashTab({ network }) {
-  const key = useKep()
-  const openAccountSettings = useAccountSettings()
+function useDpsSync(network) {
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState('')
-  const prro = prroOf(network)
-  const unbound = (prro?.units ?? []).filter((u) => !u.storeId)
-
-  const onSync = async () => {
+  const sync = async () => {
     setSyncing(true)
     setError('')
     try {
-      await syncPrro(network)
+      const result = await syncPrro(network)
+      const failed = (result?.orgs ?? []).filter((o) => o.error)
+      if (failed.length) setError(failed.map((o) => `${o.name}: ${o.error}`).join('. '))
     } catch (err) {
       setError(err?.message || 'Не вдалося отримати дані з ДПС. Спробуйте ще раз.')
     } finally {
       setSyncing(false)
     }
   }
+  return { syncing, error, sync }
+}
+
+/**
+ * Розділ «Каса» сторінки магазину (рішення власника 2026-12-01: «каси й термінали — у магазин, а не окремою сторінкою»):
+ * господарська одиниця з податкової → каси (режим кожної, термінал) → «Закривати зміну автоматично» (свій час у магазину) →
+ * «Оновлено … · Оновити з ДПС». Організації ще немає — «Додати організацію» (ключ КЕП, лише власник).
+ */
+export function StoreCashSection({ network, store }) {
+  const key = useKep()
+  const openAccountSettings = useAccountSettings()
+  const { syncing, error, sync } = useDpsSync(network)
+  const prro = prroOf(network)
+  const owner = Boolean(network.access?.isOwner)
 
   if (!key && !prro) {
     return (
-      <EmptyState icon={KeyRound} title="Потрібен ключ КЕП">
-        <Button type="button" aria-haspopup="dialog" onClick={openAccountSettings}>
-          Завантажити ключ
-        </Button>
-      </EmptyState>
+      <div>
+        <p className="text-sm text-muted-foreground">
+          {owner ? 'Щоб продавати з фіскальними чеками, додайте організацію — її ключ КЕП. Каси візьмемо з кабінету податкової.' : 'Каси ще не підключено — це робить власник.'}
+        </p>
+        {owner && (
+          <HeaderAction>
+            <Button type="button" aria-haspopup="dialog" onClick={() => openAccountSettings?.('kep')}>
+              <KeyRound aria-hidden="true" />
+              Додати організацію
+            </Button>
+          </HeaderAction>
+        )}
+      </div>
     )
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* Дії → стан: 16px */}
-      <div className="flex flex-col gap-3">
-        {key && (
-        <div className="flex flex-wrap gap-3">
-                    {/* кнопка розділу «Каси магазинів» — праворуч від його назви */}
-          <HeaderAction>
-            <Button
-              type="button"
-              variant={prro ? 'secondary' : 'default'}
-              disabled={syncing}
-              onClick={onSync}
-            >
-              {syncing ? (
-                <Loader2 className="animate-spin" aria-hidden="true" />
-              ) : (
-                <RefreshCw aria-hidden="true" />
-              )}
-              {syncing ? 'Отримуємо…' : prro ? 'Оновити з ДПС' : 'Отримати каси з ДПС'}
-            </Button>
-          </HeaderAction>
-        </div>
-        )}
-        {prro && (
-          <p role="status" className="text-sm text-muted-foreground">
-            Оновлено {dateFormat.format(new Date(prro.syncedAt))}
-          </p>
-        )}
-        {error && (
-          <Alert variant="destructive">
-            <AlertCircle aria-hidden="true" />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-      </div>
-
-      {prro && (
-        <>
-          <section className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1">
-              <h3 className="text-base font-semibold">Магазини</h3>
-              <p className="text-sm text-muted-foreground">У кожної каси три положення: «Вимкнена» — продаж без податкової (чеки нефіскальні), «Тестова» — щоб навчитися, «Робоча» — справжні фіскальні чеки.</p>
-            </div>
-            {network.stores.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Магазинів поки немає</p>
-            ) : (
-              network.stores.map((store) => (
-                // окремий магазин (без мережі): ця вкладка і є налаштуваннями магазину — термінали тут; у мережі — лише в налаштуваннях магазину
-                <StoreCashCard key={store.id} network={network} store={store} canManage terminals={Boolean(soloOf(network))} />
-              ))
-            )}
-          </section>
-
-          {unbound.length > 0 && (
-            <section className="flex flex-col gap-3">
-              <h3 className="text-base font-semibold">Не прив’язані до магазину</h3>
-              <ul className="flex flex-col divide-y">
-                {unbound.map((unit) => (
-                  <UnboundUnitRow key={unit.id} network={network} unit={unit} />
-                ))}
-              </ul>
-            </section>
-          )}
-        </>
+    <div className="flex flex-col gap-4">
+      {prro ? (
+        <StoreCashCard network={network} store={store} canManage terminals inStore />
+      ) : (
+        <p className="text-sm text-muted-foreground">Каси ще не отримано з податкової.</p>
       )}
-
-      <AutoCloseSection network={network} />
+      <AutoCloseSection network={network} store={store} />
+      <p role="status" className="text-sm text-muted-foreground">
+        {prro ? `Дані з податкової — ${dateFormat.format(new Date(prro.syncedAt))}` : 'Ключ КЕП є — можна отримати каси.'}
+      </p>
+      {/* кнопка розділу — праворуч від його назви (рішення власника 2026-12-01) */}
+      {key && (
+        <HeaderAction>
+          <Button type="button" variant={prro ? 'secondary' : 'default'} disabled={syncing} onClick={sync}>
+            {syncing ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
+            {syncing ? 'Отримуємо…' : prro ? 'Оновити з ДПС' : 'Отримати каси з ДПС'}
+          </Button>
+        </HeaderAction>
+      )}
+      {error && (
+        <Alert variant="destructive">
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
     </div>
   )
 }
 
 /**
- * «Автозакриття зміни» (усі каси мережі): за замовчуванням вимкнено; увімкнули — зміна
+ * «Автозакриття зміни» (каси цього магазину): за замовчуванням вимкнено; увімкнули — зміна
  * закривається сама в указаний час. Рамка: край → вміст 16px; рядок перемикача →
  * поле часу 16px; поле часу 40px заввишки, 128px завширшки. Зберігається одразу.
  */
-function AutoCloseSection({ network }) {
-  const saved = autoCloseOf(network)
+function AutoCloseSection({ network, store }) {
+  const saved = autoCloseOf(network, store.id)
   const switchId = useId()
   const timeId = useId()
   const [time, setTime] = useState(saved.time)
@@ -392,7 +353,7 @@ function AutoCloseSection({ network }) {
     setBusy(true)
     setError('')
     try {
-      await setAutoClose(network.id, next)
+      await setAutoClose(network.id, store.id, next)
     } catch (err) {
       setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
     } finally {
@@ -404,19 +365,19 @@ function AutoCloseSection({ network }) {
   useEffect(() => {
     if (!saved.enabled || !/^\d{2}:\d{2}$/.test(time) || time === saved.time) return
     const timer = setTimeout(() => {
-      setAutoClose(network.id, { enabled: true, time }).catch((err) =>
+      setAutoClose(network.id, store.id, { enabled: true, time }).catch((err) =>
         setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
       )
     }, 500)
     return () => clearTimeout(timer)
-  }, [time, saved.enabled, saved.time, network.id])
+  }, [time, saved.enabled, saved.time, network.id, store.id])
 
   return (
     <Block aria-label="Автозакриття зміни">
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor={switchId} className="flex cursor-pointer flex-col items-start gap-1">
           Закривати зміну автоматично
-          <span className="text-xs font-normal text-muted-foreground">Якщо касир забув, програма сама закриє зміну в цей час — на всіх касах.</span>
+          <span className="text-xs font-normal text-muted-foreground">Якщо касир забув, програма сама закриє зміну в цей час — на всіх касах магазину.</span>
         </Label>
         <Switch
           id={switchId}

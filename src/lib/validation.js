@@ -86,3 +86,18 @@ export const changePasswordSchema = z
 export const passwordConfirmSchema = z.object({
   password: z.string().min(1, 'Введіть пароль'),
 })
+
+/** «Новий працівник» (components/networks/staff-controls.jsx): ПІБ і пошта людини — їх вписує власник. */
+export const staffInviteSchema = z.object({ ...nameFields, email: emailField })
+
+/** Працівник за посиланням створює пароль (pages/join-page.jsx). */
+export const createPasswordSchema = z
+  .object({
+    password: newPasswordField,
+    confirmPassword: z.string().min(1, 'Повторіть пароль'),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Паролі не збігаються',
+    path: ['confirmPassword'],
+    when: ({ value }) => typeof value?.password === 'string' && typeof value?.confirmPassword === 'string',
+  })

@@ -17,18 +17,18 @@
 import { createHash } from 'node:crypto'
 
 import { ApiError } from './auth.js'
-import { guardFopPrro } from '../src/lib/fop-core.js'
 import { allRulesFor, grantedRules, normalizeRules, onlyHaveHere, STOCK_RULES } from '../src/lib/rules.js'
+import { storeSellerIds } from '../src/lib/sellers.js'
 
 /** Товари бачать ті, кому вони для чогось потрібні (сама назва точки в списку товарів не відкриває). */
-const PRODUCT_RULES = ['productsView', 'stockOthers', 'purchasePrice', 'productsAdd', 'productsEdit', 'productsDelete', 'labelsPrint', 'sell', 'refund', 'closeOthersShift', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', 'reportsView', ...STOCK_RULES, 'stockPost']
-const PRODUCT_NET_RULES = ['networkStock', 'suppliers', 'finance', 'productGroups', 'currencies', 'print', 'bonuses']
+const PRODUCT_RULES = ['productsView', 'stockOthers', 'purchasePrice', 'productsAdd', 'productsEdit', 'productsDelete', 'labelsPrint', 'sell', 'refund', 'closeOthersShift', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', ...STOCK_RULES, 'stockPost']
+const PRODUCT_NET_RULES = ['networkStock', 'suppliers', 'productGroups', 'currencies', 'print', 'bonuses']
 /** Залишок своєї точки — усім, хто в ній щось робить із товаром (без нього продаж і документи рахували б від нуля). */
 const STOCK_AT_RULES = ['productsView', 'sell', 'refund', 'productsAdd', 'productsEdit', 'labelsPrint', 'stockPost', ...STOCK_RULES]
 /** Хто працює з цінами закупівлі в документах (накладна, акт списання, опис, переміщення) — бачить їх і в товарі. */
 const PURCHASE_RULES = ['purchasePrice', 'receipt', 'writeoff', 'inventory', 'transferSend']
 /** Зміни й чеки точки. */
-const SHIFT_RULES = ['sell', 'refund', 'closeOthersShift', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', 'reportsView', 'stockView', 'customersView', 'deleteLocation']
+const SHIFT_RULES = ['sell', 'refund', 'closeOthersShift', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', 'stockView', 'customersView', 'deleteLocation']
 /** Закриті зміни — усі; з рештою правил («Продавати», «Бачити свої чеки») — лише ті, де людина працювала. */
 const SHIFT_ALL_RULES = SHIFT_RULES.filter((r) => r !== 'sell' && r !== 'reportsOwn' && r !== 'deleteLocation')
 const CUSTOMER_RULES = ['customersView', 'customersCreate', 'customersEdit', 'bonusSpend', 'refund']
@@ -47,7 +47,7 @@ export const withoutPartial = (data) => {
 
 /**
  * Доступ людини до мережі: { owner, has(точка, правило), any(правило), net(правило), stockAt, haveAt (лише «є / немає»), docsAt, shiftsAt,
- * shiftsAllAt (Set точок), allShifts, products, purchase, customers, suppliers, stamp }.
+ * shiftsAllAt (Set точок), openShifts, products, purchase, customers, suppliers, stamp }.
  * stamp — відбиток того, ЩО ВИДНО: змінився (власник змінив правила, додав точку) — пристрій отримує мережу заново.
  */
 export function accessOf(network, userId) {
@@ -88,19 +88,17 @@ export function accessOf(network, userId) {
     docsAt: at(STOCK_RULES),
     shiftsAt: at(SHIFT_RULES),
     shiftsAllAt: at(SHIFT_ALL_RULES),
-    allShifts: net('finance'),
     openShifts: net('cash'),
     products: any(...PRODUCT_RULES) || PRODUCT_NET_RULES.some(net),
     // «Не нижче ціни закупівлі» з правом на знижку: межа знижки й так каже ціну закупівлі — без неї межу не порахувати
-    purchase: any(...PURCHASE_RULES) || net('finance') || net('suppliers') || (any('discount') && Boolean(network.discountPolicy?.notBelowCost)),
+    purchase: any(...PURCHASE_RULES) || net('suppliers') || (any('discount') && Boolean(network.discountPolicy?.notBelowCost)),
     customers: any(...CUSTOMER_RULES),
-    suppliers: any('receipt', 'stockView') || net('suppliers') || net('finance'),
-    reportsAt: at(['reportsView']),
+    suppliers: any('receipt', 'stockView') || net('suppliers'),
   }
   const seen = [
-    ...['stockAt', 'docsAt', 'shiftsAt', 'shiftsAllAt', 'reportsAt'].map((key) => [...access[key]].sort()),
-    ...['allShifts', 'openShifts', 'products', 'purchase', 'customers', 'suppliers'].map((key) => Boolean(access[key])),
-    ['suppliers', 'finance', 'members'].map(net),
+    ...['stockAt', 'docsAt', 'shiftsAt', 'shiftsAllAt'].map((key) => [...access[key]].sort()),
+    ...['openShifts', 'products', 'purchase', 'customers', 'suppliers'].map((key) => Boolean(access[key])),
+    ['suppliers', 'members'].map(net),
     ...(haveAt.size ? [[...haveAt].sort()] : []),
   ]
   access.stamp = createHash('sha256').update(JSON.stringify(seen)).digest('hex').slice(0, 16)
@@ -119,8 +117,7 @@ function docPlaces(doc) {
 
 function seesDoc(access, doc) {
   if (docPlaces(doc).some((id) => access.docsAt.has(id))) return true
-  if ((doc.type === 'receipt' || doc.type === 'order') && access.net('suppliers')) return true
-  return doc.type === 'writeoff' && access.net('finance')
+  return (doc.type === 'receipt' || doc.type === 'order') && access.net('suppliers')
 }
 
 const workedIn = (shift, userId) =>
@@ -142,7 +139,7 @@ function viewShift(access, shift, closed) {
 }
 
 function shiftFor(access, shift, closed) {
-  if (access.allShifts || (!closed && access.openShifts)) return shift
+  if (!closed && access.openShifts) return shift
   const store = shift.storeId
   if (access.shiftsAt.has(store) && (!closed || access.shiftsAllAt.has(store) || workedIn(shift, access.userId))) return shift
   // чужий магазин: лише повернення за чеками СВОЇХ магазинів (щоб удруге не повернули те саме)
@@ -154,25 +151,18 @@ function shiftFor(access, shift, closed) {
 
 function viewNetwork(access, network) {
   // декларація ФОП, архів і чужі правила — лише власнику; з правилом «Учасники» — і правила інших; доходи ФОП мережі
-  // (fopTax) — з правилом «ФОП мережі»; зарплата (payroll) — уся з правилом «Фінанси», інакше лише своя схема
-  const { declaration: _d, archive: _a, fopTax, memberPermissions, staffAccess, payroll, payrollExtras, ...rest } = network
+  // (fopTax) — лише власнику; зарплата (payroll, payrollExtras — від прибраної сторінки «Зарплата») — нікому, крім власника
+  const { declaration: _d, archive: _a, payroll: _p, payrollExtras: _pe, fopTax: _t, fops: _f, memberPermissions, staffAccess, ...rest } = network
   const own = (map) => (map?.[access.userId] ? { [access.userId]: map[access.userId] } : {})
+  // продавці на касі (src/lib/sellers.js): хто ще може продавати в магазинах, де продає ця людина — без чужих правил
+  const sellers = Object.fromEntries((network.stores ?? []).filter((s) => access.has(s.id, 'sell')).map((s) => [s.id, storeSellerIds(network, s.id)]))
   return {
     ...rest,
-    ...(access.net('fops') && fopTax ? { fopTax } : {}),
     memberPermissions: access.net('members') ? (memberPermissions ?? {}) : own(memberPermissions),
     staffAccess: own(staffAccess),
-    payroll: access.net('finance') ? (payroll ?? {}) : own(payroll),
-    // премії й утримання за місяць ({ [userId]: { [місяць]: [...] } }) — як схеми
-    payrollExtras: access.net('finance') ? (payrollExtras ?? {}) : own(payrollExtras),
+    sellers,
     partial: true,
   }
-}
-
-const seesReport = (access, report) => {
-  if (report.kind !== 'sales') return false
-  const ids = Array.isArray(report.storeIds) ? report.storeIds : (access.network.stores ?? []).map((s) => s.id)
-  return ids.length > 0 && ids.every((id) => access.reportsAt.has(id))
 }
 
 /** Запис таким, яким його видно людині; null — не видно. */
@@ -183,8 +173,8 @@ export function viewRecord(access, collection, data) {
       return viewNetwork(access, data)
     case 'products': {
       if (!access.products) return null
-      // покупець проданого екземпляра (унікальні номери) — лише тим, хто бачить покупців; продане сервер і так не змінює з пристрою
-      const seen = !access.customers && (data.instances ?? []).some((x) => x?.customerName) ? { ...data, instances: data.instances.map(({ customerName: _c, ...x }) => x) } : data
+      // унікальних номерів більше немає (рішення власника 2026-12-01): старі екземпляри (з покупцями) працівникам не віддаємо
+      const { instances: _i, instancesRemoved: _r, serial: _s, ...seen } = data
       if (access.purchase || !('purchasePrice' in seen)) return seen
       const { purchasePrice: _p, ...rest } = seen
       return { ...rest, partial: true }
@@ -204,10 +194,8 @@ export function viewRecord(access, collection, data) {
       return access.customers ? data : null
     case 'suppliers':
       return access.suppliers ? data : null
-    case 'reports':
-      return seesReport(access, data) ? data : null
     default:
-      return data // кошики (свої) і гроші (sup:/fin:) — уже відібрані областю
+      return data // кошики (свої) і гроші (sup:) — уже відібрані областю
   }
 }
 
@@ -370,8 +358,12 @@ function mergeCustomer(access, old, data) {
     return next
   }
   if (!any('customersEdit')) {
-    // стара програма після чека надсилає лише нові бонуси — їх уже порахував сервер
-    if (any('sell', 'refund')) return old
+    // стара програма після чека надсилає лише нові бонуси — їх уже порахував сервер; продавець може лише прив’язати
+    // пошту покупця, коли надсилає йому е-чек (рішення власника 2026-12-02)
+    if (any('sell', 'refund')) {
+      const email = String(data?.email ?? '').trim().toLowerCase()
+      return email && email !== old.email && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && email.length <= 120 ? { ...old, email } : old
+    }
     throw forbidden('Немає правила «Змінювати й видаляти покупців»')
   }
   // перенесені бонуси — лише як були при створенні
@@ -394,8 +386,6 @@ const NETWORK_FIELDS = {
   // акції (автоматична знижка на період, lib/discounts-core promos) — те саме правило «Групи товарів і знижки»
   productGroups: ['productGroups', 'discountPolicy', 'promos'],
   cash: ['prro', 'cashSettings', 'devices'], // devices — прив’язані комп’ютери магазинів (server/workplace.js)
-  // схеми зарплати працівників (lib/payroll) — правило «Фінанси»
-  finance: ['payroll', 'payrollExtras'],
   // ролі (шаблони галочок): лише проставляють галочки, довірений дає лише те, що має сам (grantedRules, rulesFromInvite)
   members: ['roles'],
 }
@@ -412,8 +402,6 @@ function mergeNetwork(access, old, data) {
     allowed = true
     for (const key of fields) if (data[key] !== undefined) next[key] = data[key]
   }
-  // ГО й касирів підключених ФОП додає й прибирає лише сервер (server/fops.js, lib/fop-core guardFopPrro)
-  if (next.prro !== old.prro) next.prro = guardFopPrro(old.prro, next.prro)
 
   // правила інших (своїх не змінює ніхто, крім власника). Додати й прибрати людей — лише сервер (server/members.js:
   // посилання, «Звільнити», «Вийти»). Довірений дає лише те, що має сам (src/lib/rules.js grantedRules)
@@ -445,7 +433,8 @@ function mergeNetwork(access, old, data) {
       allowed = true
       for (const [id, item] of incoming) {
         if (oldPlaces.has(id) || archived.has(id)) continue
-        next[kind].push(item)
+        const { hours: _h, ...place } = item
+        next[kind].push(place)
         added.add(id)
         next.memberPermissions = {
           ...(next.memberPermissions ?? {}),
@@ -515,12 +504,8 @@ function restoreHidden(collection, old, data) {
       ...data,
       memberPermissions: { ...(old.memberPermissions ?? {}), ...(data.memberPermissions ?? {}) },
       staffAccess: { ...(old.staffAccess ?? {}), ...(data.staffAccess ?? {}) },
-      payroll: { ...(old.payroll ?? {}), ...(data.payroll ?? {}) },
-      payrollExtras: { ...(old.payrollExtras ?? {}), ...(data.payrollExtras ?? {}) },
     }
-    if (!old.payroll && !data.payroll) delete next.payroll
-    if (!old.payrollExtras && !data.payrollExtras) delete next.payrollExtras
-    for (const key of ['declaration', 'archive', 'fopTax']) if (!(key in data) && key in old) next[key] = old[key]
+    for (const key of ['declaration', 'archive', 'payroll', 'payrollExtras']) if (!(key in data) && key in old) next[key] = old[key]
     return next
   }
   if (collection === 'stockDocs') return { ...data, lines: restoreBefore(old.lines, restorePrices(old.lines, data.lines)) }
@@ -555,9 +540,10 @@ export function guardPut(access, collection, old, data) {
   }
   // бонуси покупця рахує лише сервер (server/cash.js) — і застарілий запис власника їх не стирає
   if (collection === 'customers' && old && access.owner) data = { ...data, bonus: old.bonus ?? 0 }
-  // мережа й від власника: список ФОП і каси підключених ФОП веде лише сервер (server/fops.js, lib/fop-core)
-  if (access.owner && collection === 'networks' && old) data = { ...data, memberIds: old.memberIds ?? [], fops: old.fops, fopTax: old.fopTax, prro: guardFopPrro(old.prro, data.prro) }
-  if (access.owner && collection === 'networks' && !old) data = { ...data, fops: undefined, fopTax: undefined }
+  // мережа й від власника: людей додає й прибирає лише сервер (server/members.js), дохід ФОП — теж (server/fops.js)
+  // sellers — лише вигляд для працівника (viewNetwork), не зберігається
+  if (access.owner && collection === 'networks' && old) data = { ...data, memberIds: old.memberIds ?? [], fops: undefined, fopTax: undefined, sellers: undefined }
+  if (access.owner && collection === 'networks' && !old) data = { ...data, fops: undefined, fopTax: undefined, sellers: undefined }
   if (access.owner) return withoutPartial(restoreHidden(collection, old, data))
   if (old && old.networkId !== undefined && data.networkId !== old.networkId) throw forbidden()
   switch (collection) {
@@ -579,9 +565,6 @@ export function guardPut(access, collection, old, data) {
       // старі зміни, відкриті на пристрої (до каси на сервері): нових пристрій не створює
       if ((!old && collection === 'shifts') || data.partial || !access.has(data.storeId, 'sell') || (old && old.storeId !== data.storeId)) throw forbidden('Немає прав на касу цього магазину')
       return data
-    case 'reports':
-      if (!seesReport(access, data) || (old && !seesReport(access, old))) throw forbidden()
-      return data
     default:
       return data // кошики (свої) і гроші — за областю
   }
@@ -596,7 +579,6 @@ export function guardDelete(access, collection, old) {
     products: () => any('productsDelete'),
     customers: () => any('customersEdit'),
     suppliers: () => net('suppliers'),
-    reports: () => seesReport(access, old),
     shifts: () => has(old.storeId, 'sell'),
     shiftsHistory: () => false,
     stockDocs: () => {

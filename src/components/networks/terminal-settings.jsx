@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/form-field'
-import { Segmented, SEGMENT_ACTIVE } from '@/components/segmented'
+import { Segmented, SEGMENT_ACTIVE, SEGMENT_TRACK } from '@/components/segmented'
 import { setRegistrarTerminal } from '@/lib/prro'
 import { checkTerminalHost, findTerminals, pingTerminal, TERMINAL_PORT, terminalLabel, terminalReachableHere, terminalsHere } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
@@ -322,7 +322,7 @@ function FoundTerminals({ search, isPicked, onPick }) {
   }
   return (
     <div className="flex flex-col gap-3">
-      <div role="radiogroup" aria-label="Знайдені термінали" className="flex flex-col gap-1 rounded-md bg-gs-100 p-1">
+      <div role="radiogroup" aria-label="Знайдені термінали" className={cn("flex flex-col gap-1 rounded-md p-1", SEGMENT_TRACK)}>
         {found.map(({ terminal, takenBy }) => {
           const picked = !takenBy && isPicked(terminal)
           const Icon = terminal.connection === 'usb' ? Usb : Wifi

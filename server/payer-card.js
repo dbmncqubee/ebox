@@ -73,9 +73,15 @@ export async function payerCardOfKey(kep) {
   const signed = UNSIGNED_FOR_TEST ? Buffer.from(tin, 'utf8') : await signData(materialFromStored(kep.material), Buffer.from(tin, 'utf8'), { issuer: kep.info?.issuer })
   const fields = flatten(await cabinetGet('payer_card', Buffer.from(signed).toString('base64')))
   const group = (fields.find((f) => f.group === 6 && /груп/i.test(f.label) && /^[1-4]$/.test(f.value.replace(/\D/g, '')))?.value ?? '').replace(/\D/g, '')
+  // реєстраційні дані (картка «Організація»): шукаємо за підписами полів, як і групу
+  const find = (re, not = null) => fields.find((f) => re.test(`${f.label} ${f.code}`) && !(not && not.test(`${f.label} ${f.code}`)))?.value ?? null
   return {
     group,
     singleTax: fields.some((f) => f.group === 6) ? true : fields.length ? false : null,
     vatPayer: fields.some((f) => f.group === 5 && /ІПН|індивідуальн\w* податков\w* номер|IPN/i.test(f.label + f.code)),
+    name: find(/повн\w* найменуванн|FULL_NAME|^найменуванн/i, /скороч|коротк|SHORT/i),
+    shortName: find(/скороч\w* найменуванн|коротк\w* назв|SHORT_NAME/i),
+    payerType: find(/тип\w* платник|категорі\w* платник|PAYER_TYPE|FACE_MODE/i),
+    director: find(/керівник|директор|DIRECTOR|HEAD_NAME|ПІБ керівн/i),
   }
 }

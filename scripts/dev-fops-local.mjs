@@ -1,6 +1,6 @@
-// Локальний сервер для перегляду «ФОП мережі» в браузері (порт 8099, як dev-api-local): PGlite + тестова ДПС + тестові
-// акаунти з ключами (без справжніх ключів). Лише для розробки: node scripts/dev-fops-local.mjs
-//   owner@selftest.test / sister@selftest.test / seller@selftest.test — пароль Passw0rd!
+// Локальний сервер для перегляду «Організацій» (один ключ КЕП = одна організація) і кас з ДПС у браузері (порт 8099, як
+// dev-api-local): PGlite + тестова ДПС + власник із двома ключами (без справжніх ключів). Лише для розробки:
+//   node scripts/dev-fops-local.mjs — owner@selftest.test / seller@selftest.test, пароль Passw0rd!
 import { spawn } from 'node:child_process'
 
 import { PGlite } from '@electric-sql/pglite'
@@ -43,10 +43,9 @@ for (let i = 0; i < 60; i++) {
 const reg = (email, lastName, firstName) => api(null, '/api/auth/register', { email, lastName, firstName, password: 'Passw0rd!' })
 const key = (owner, taxId) => ({ info: { owner, taxId, issuer: 'Тест', validTo: '2027-08-05T00:00:00Z' }, material: { data: 'data:application/octet-stream;base64,AAAA', password: 'x', certData: null } })
 const owner = await reg('owner@selftest.test', 'Коваленко', 'Олена')
-const sister = await reg('sister@selftest.test', 'Мельник', 'Андрій')
 const seller = await reg('seller@selftest.test', 'Лисенко', 'Ольга')
 await api(owner.token, '/api/kep', key('КОВАЛЕНКО ОЛЕНА ПЕТРІВНА', '3012345678'))
-await api(sister.token, '/api/kep', key('МЕЛЬНИК АНДРІЙ ІВАНОВИЧ', '2900011122'))
+await api(owner.token, '/api/kep', key('МЕЛЬНИК АНДРІЙ ІВАНОВИЧ', '2900011122'))
 const networkId = 'net-fops'
 await api(owner.token, '/api/sync/push', {
   ops: [
@@ -60,14 +59,14 @@ await api(owner.token, '/api/sync/push', {
         name: 'Мото-мережа',
         named: true,
         ownerId: owner.user.id,
-        memberIds: [sister.user.id, seller.user.id],
+        memberIds: [seller.user.id],
         stores: [
           { id: 's1', name: 'Центр', address: 'м. Київ, вул. Центральна, 1' },
           { id: 's2', name: 'Ринок', address: 'м. Київ, вул. Ринкова, 5' },
           { id: 's3', name: 'Кіоск', address: '' },
         ],
         warehouses: [{ id: 'w1', name: 'Склад', address: '' }],
-        memberPermissions: { [sister.user.id]: { v: 2, network: {}, locations: { s2: { sell: true } } }, [seller.user.id]: { v: 2, network: {}, locations: { s2: { sell: true } } } },
+        memberPermissions: { [seller.user.id]: { v: 2, network: {}, locations: { s2: { sell: true } } } },
         prro: {
           source: 'dps',
           syncedAt: new Date().toISOString(),
@@ -82,14 +81,23 @@ await api(owner.token, '/api/sync/push', {
 await fetch(`http://localhost:${DPS_PORT}/__objects`, {
   method: 'POST',
   body: JSON.stringify({
-    objects: [{ TaxObjGuid: 'sis-1', Name: 'Магазин', Address: 'м. Київ, вул. Ринкова, 5', Tin: '2900011122', OrgName: 'ФОП Мельник А. І.', TransactionsRegistrars: [{ NumFiscal: 4000000002, NumLocal: 1, Name: 'Каса Ринок' }] }],
-    operators: [{ RegNum: '2900011122', SubjectKeyId: 'k1', ChiefCashier: true }],
-    // дохід сестри (~92 % ліміту 2 групи) і групи з кабінету ДПС
+    // каси кожної організації — за кодом ключа (server/fops.js sync)
+    byTin: {
+      3012345678: {
+        objects: [{ TaxObjGuid: 'own', Name: 'Магазин', Address: 'м. Київ, вул. Центральна, 1', Tin: '3012345678', OrgName: 'ФОП Коваленко О. П.', TransactionsRegistrars: [{ NumFiscal: 4000000001, NumLocal: 1, Name: 'Каса 1' }] }],
+        operators: [{ RegNum: '3012345678', SubjectKeyId: 'k0', ChiefCashier: true }],
+      },
+      2900011122: {
+        objects: [{ TaxObjGuid: 'mel', Name: 'Магазин', Address: 'м. Київ, вул. Ринкова, 5', Tin: '2900011122', OrgName: 'ФОП Мельник А. І.', TransactionsRegistrars: [{ NumFiscal: 4000000002, NumLocal: 1, Name: 'Каса Ринок' }] }],
+        operators: [{ RegNum: '2900011122', SubjectKeyId: 'k1', ChiefCashier: true }],
+      },
+    },
+    // дохід (~92 % ліміту 2 групи) і групи з кабінету ДПС
     zreps: [
       { registrar: 4000000002, shiftId: 11, date: `${new Date().getFullYear()}-02-10`, realiz: 4200000, ret: 0 },
       { registrar: 4000000002, shiftId: 12, date: new Date(Date.now() - 5 * 86400000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' }), realiz: 2450000, ret: 0 },
     ],
-    cards: { 2900011122: { group: 2 }, 3012345678: { group: 3 } },
+    cards: { 2900011122: { group: 2, name: 'ФОП МЕЛЬНИК АНДРІЙ ІВАНОВИЧ' }, 3012345678: { group: 3, name: 'ФОП КОВАЛЕНКО ОЛЕНА ПЕТРІВНА' } },
   }),
 })
-console.log('dev-fops-local: готово (owner/sister/seller @selftest.test)')
+console.log('dev-fops-local: готово (owner/seller @selftest.test; у власника дві організації — «Оновити з ДПС» у «Касах»)')

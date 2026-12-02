@@ -38,11 +38,9 @@ const COLLECTIONS = [
   { name: 'shiftsHistory', key: 'ebox.mock.shiftsHistory', shape: 'list' },
   { name: 'customers', key: 'ebox.mock.customers', shape: 'list' },
   { name: 'carts', key: 'ebox.mock.carts', shape: 'map' },
-  { name: 'reports', key: 'ebox.mock.reports', shape: 'list' },
   { name: 'suppliers', key: 'ebox.mock.suppliers', shape: 'list' },
   // scope — окрема область на сервері (правило мережі): забрали правило — записи з пристрою геть
   { name: 'supplierMoney', key: 'ebox.mock.supplierMoney', shape: 'list', scope: 'sup' },
-  { name: 'expenses', key: 'ebox.mock.expenses', shape: 'list', scope: 'fin' },
 ]
 const BY_KEY = new Map(COLLECTIONS.map((c) => [c.key, c]))
 const BY_NAME = new Map(COLLECTIONS.map((c) => [c.name, c]))
@@ -139,7 +137,12 @@ const withoutStock = (product) => {
 /* ---------- черга ---------- */
 
 // черга — розібрана один раз (lib/json-cache): масив і дії в ньому не змінюємо на місці, лише новими
-const readOutbox = () => parseRaw(OUTBOX_KEY, rawGet(OUTBOX_KEY)) ?? []
+// дії прибраних колекцій («Звіти», «Фінанси»), що лишилися в черзі зі старої версії, — не відправляємо
+const removedOp = (o) => Boolean(o.collection) && !BY_NAME.has(o.collection)
+const readOutbox = () => {
+  const box = parseRaw(OUTBOX_KEY, rawGet(OUTBOX_KEY)) ?? []
+  return box.some(removedOp) ? box.filter((o) => !removedOp(o)) : box
+}
 const writeOutbox = (box) => {
   const raw = JSON.stringify(box)
   rememberParsed(OUTBOX_KEY, raw, box)

@@ -8,7 +8,7 @@
  *   облік     — провів прихід, списання, інвентаризацію (нестача / надлишок), переміщення;
  *   каса      — відкрив / закрив зміну, повернення, чек зі знижкою, службове внесення / видача;
  *   покупці   — новий, змінив, видалив, знижка покупця;
- *   гроші     — оплата постачальнику, борг, витрати (kind 'money'); замовлення постачальнику — «облік»;
+ *   гроші     — оплата постачальнику, борг (kind 'money'); замовлення постачальнику — «облік»;
  *   налаштування — учасники, їхні правила, налаштування мережі.
  * Звичайні чеки без знижки сюди не пишемо — вони на сторінці «Чеки».
  *
@@ -43,7 +43,6 @@ const PRODUCT_FIELDS = {
   vat: 'ПДВ',
   minStock: 'мінімальний залишок',
   description: 'опис',
-  serial: 'унікальні номери',
 }
 
 const NETWORK_FIELDS = {
@@ -57,7 +56,8 @@ const NETWORK_FIELDS = {
   labelTemplates: 'шаблони етикеток',
   mainLabelTemplate: 'шаблони етикеток',
   receiptLayout: 'вигляд чека',
-  staffHours: 'робочий час',
+  staffHours: 'робочий час працівників',
+  hours: 'робочий час магазинів і складів',
   staffAccess: 'доступ працівників',
   cashSettings: 'налаштування каси',
   devices: 'прив’язані комп’ютери',
@@ -233,7 +233,7 @@ function customerEvents(old, now) {
   if (n2(old.discount) !== n2(now.discount)) {
     out.push({ kind: 'customers', text: `Знижка покупця «${name(now)}»: ${qty(old.discount ?? 0)}% → ${qty(now.discount ?? 0)}%`, important: true })
   }
-  const changed = ['firstName', 'lastName', 'phone', 'note', 'birthday'].filter((k) => (old[k] ?? '') !== (now[k] ?? ''))
+  const changed = ['firstName', 'lastName', 'phone', 'email', 'note', 'birthday'].filter((k) => (old[k] ?? '') !== (now[k] ?? ''))
   if (changed.length) out.push({ kind: 'customers', text: `Змінив покупця «${name(now)}»` })
   return out
 }
@@ -253,15 +253,6 @@ function supplierMoneyEvents(old, now) {
   }
   if (old && !now) return [{ kind: 'money', text: `Видалив ${old.kind === 'pay' ? 'оплату постачальнику' : 'борг постачальнику'} ${quote(old.supplierName)}: ${what(old)}`, important: true }]
   return []
-}
-
-function expenseEvents(old, now) {
-  const what = (e) => `${quote(e.category)}: ${money(e.amount)}${e.monthly ? ' щомісяця' : ''}`
-  const at = (e) => e.storeId || undefined
-  if (!old && now) return [{ kind: 'money', text: `Додав витрату ${what(now)}`, storeId: at(now) }]
-  if (old && !now) return [{ kind: 'money', text: `Видалив витрату ${what(old)}`, storeId: at(old), important: true }]
-  const changed = ['category', 'amount', 'date', 'monthly', 'until', 'storeId', 'note'].some((k) => !same(old[k], now[k]))
-  return changed ? [{ kind: 'money', text: n2(old.amount) !== n2(now.amount) ? `Змінив витрату ${quote(now.category)}: ${money(old.amount)} → ${money(now.amount)}` : `Змінив витрату ${what(now)}`, storeId: at(now) }] : []
 }
 
 function networkEvents(old, now, names) {
@@ -313,8 +304,6 @@ export function describe(collection, old, now, names = new Map()) {
       return supplierEvents(old, now)
     case 'supplierMoney':
       return supplierMoneyEvents(old, now)
-    case 'expenses':
-      return expenseEvents(old, now)
     case 'networks':
       return networkEvents(old, now, names)
     default:

@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Navigate, useParams } from 'react-router-dom'
 
-import { NetworkCashTab, StoreCashCard } from '@/components/networks/cash-registers'
-import { NetworkFopsActions, NetworkFopsTab } from '@/components/networks/network-fops'
+import { StoreCashSection } from '@/components/networks/cash-registers'
 import { TillInfoSection } from '@/components/networks/till-info-section'
 import { LinkedLocationsTab } from '@/components/networks/linked-locations-tab'
 import { DeletePoint, pointEdit } from '@/components/networks/network-actions'
@@ -17,14 +16,12 @@ import { PlacePeopleTab } from '@/components/networks/place-people-tab'
 import { PointComputers, PointWorkers } from '@/components/networks/point-work'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { HeaderSlotProvider, SettingsHeader } from '@/components/networks/settings-header'
-import { StaffHoursSection } from '@/components/networks/work-hours-section'
+import { PointHoursSection } from '@/components/networks/work-hours-section'
 import { NotFound } from '@/components/not-found'
-import { Button } from '@/components/ui/button'
 import { useNetwork } from '@/hooks/use-networks'
 import { can, canCreateIn, canNetwork, locationTotal, soloOf } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
-import { prroOf } from '@/lib/prro'
-import { networkPath, pointsPath, settingsPath } from '@/lib/routes'
+import { networkPath, pointsPath } from '@/lib/routes'
 import { homeOf, settingsMenuOf } from '@/lib/settings-menu'
 import { workplaceOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
@@ -34,19 +31,6 @@ import { cn } from '@/lib/utils'
  * Назву мережі змінюють і мережу видаляють на її сторінці (pages/points-page): «✎» у заголовку й червоний блок «Видалення».
  */
 const SECTIONS = {
-  hours: (network) => ({ text: 'Коли працівники можуть працювати. В інший час вони можуть лише переглядати.', blocks: [{ title: 'Спільний графік', content: <StaffHoursSection network={network} /> }] }),
-  fops: (network) => ({
-    text: 'Хто продає в магазинах мережі. У кожного ФОП свій ключ КЕП, свої каси з податкової, свої чеки й свій ліміт доходу. Товари, залишки й покупці спільні.',
-    blocks: [{ title: 'ФОП', content: <NetworkFopsTab network={network} /> }],
-    actions: <NetworkFopsActions network={network} />,
-  }),
-  cash: (network) => ({
-    text: 'Каси беремо з кабінету податкової за вашим ключем КЕП. У кожного магазину має бути хоча б одна.',
-    blocks: [
-      { title: 'Каси магазинів', content: <NetworkCashTab network={network} /> },
-      { title: 'Що бачить продавець на касі', text: 'Ціни в списку товарів і кошику. Ціну в гривнях — завжди. Власник бачить усе.', content: <TillInfoSection network={network} /> },
-    ],
-  }),
   discounts: (network) => ({
     text: 'Що покупець отримує сам і скільки може знизити продавець.',
     blocks: [
@@ -61,6 +45,9 @@ const SECTIONS = {
     text: soloOf(network)?.kind === 'warehouses' ? 'Якщо закуповуєте не лише в гривні.' : 'Якщо закуповуєте чи ставите ціни не лише в гривні, і як округлювати суми.',
     blocks: [
       { title: 'Валюти', text: 'Ціну в іншій валюті програма сама переведе в гривні за курсом.', content: <NetworkCurrenciesSection network={network} /> },
+      // з колишньої сторінки «Каси й термінали» (2026-12-01): ціна у валюті — про валюти
+      soloOf(network)?.kind !== 'warehouses' &&
+        canNetwork(network, 'cash') && { title: 'Що бачить продавець на касі', text: 'Ціну в гривнях — завжди. Власник бачить усе.', content: <TillInfoSection network={network} /> },
       soloOf(network)?.kind !== 'warehouses' && { title: 'Заокруглення', content: <NetworkRoundingTab network={network} /> },
     ],
   }),
@@ -150,22 +137,19 @@ function pointSections(network, kind, item) {
     text: item.address || (isStore ? 'Адресу магазину не вказано.' : 'Адресу складу не вказано.'),
     blocks: [
       isStore && { title: 'Сьогодні працюють', content: <PointWorkers network={network} store={item} /> },
-      canNetwork(network, 'members') && { title: 'Працівники', text: isStore ? 'Хто має доступ до цього магазину.' : 'Хто має доступ до цього складу.', content: <PlacePeopleTab network={network} item={item} /> },
-      // каси окремого магазину — на сторінці «Каси й термінали»
+      // каса магазину — тут уся (рішення власника 2026-12-01: окремої сторінки «Каси й термінали» немає)
       isStore &&
         canNetwork(network, 'cash') && {
-          title: 'Каси й термінали',
-          content: prroOf(network) ? (
-            <StoreCashCard network={network} store={item} canManage terminals />
-          ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="min-w-48 flex-1 text-sm text-muted-foreground">Каси ще не отримано з податкової.</p>
-              <Button asChild>
-                <Link to={settingsPath(network.id, 'cash')}>Підключити касу</Link>
-              </Button>
-            </div>
-          ),
+          title: 'Каса',
+          text: 'Каси беремо з кабінету податкової. У кожної три положення: «Вимкнена» — чеки без податкової, «Тестова» — щоб навчитися, «Робоча» — справжні фіскальні чеки.',
+          content: <StoreCashSection network={network} store={item} />,
         },
+      network.access?.isOwner && {
+        title: 'Робочий час',
+        text: isStore ? 'Коли працює цей магазин. Працівники без свого графіка працюють у цей час.' : 'Коли працює цей склад. Працівники без свого графіка працюють у цей час.',
+        content: <PointHoursSection network={network} kind={kind} item={item} />,
+      },
+      canNetwork(network, 'members') && { title: 'Працівники', text: isStore ? 'Хто має доступ до цього магазину.' : 'Хто має доступ до цього складу.', content: <PlacePeopleTab network={network} item={item} /> },
       isStore &&
         {
           title: 'Комп’ютери магазину',

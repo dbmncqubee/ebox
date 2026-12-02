@@ -1,5 +1,6 @@
 /**
- * Клієнт фіскального сервера ДПС (ПРРО) — справжній обмін, без вигаданих даних.
+ * Підпис для фіскального сервера ДПС (ПРРО) ключем КЕП (документи надсилає lib/fiscal/transport.js;
+ * господарські одиниці й касирів з ДПС читає сервер — server/fops.js).
  *
  * Як це працює за документацією ДПС («Опис API фіскального сервера контролюючого органу»):
  *   - запити — JSON-команди { "Command": "…" }, що надсилаються POST на /fs/cmd;
@@ -13,16 +14,8 @@
  * активного профілю. Жодних вигаданих даних: що відповіла ДПС, те й показуємо.
  */
 
-import { mapOperators, mapTaxObjects } from '@/lib/dps-core'
 import { signInternal } from '@/lib/eusign'
 import { getKepMaterial, getKepSnapshot, obtainKepMaterial } from '@/lib/kep'
-
-/**
- * Адреса команд. Сервер ДПС не дає робити запити прямо зі сторінки (немає CORS), тому під час
- * розробки — через dev-сервер Vite (vite.config.js, /dps-fs → https://fs.tax.gov.ua:8643/fs).
- */
-// і на сайті (server.js), і в програмі для Windows (electron/main.cjs) запити йдуть через /dps-fs — немає CORS
-export const DPS_FS_URL = '/dps-fs/cmd'
 
 export class DpsError extends Error {
   constructor(message, { code = 'UNKNOWN' } = {}) {
@@ -65,33 +58,3 @@ try {
   // без сховища — звичайний підпис
 }
 
-async function sendSigned(command) {
-  const body = await signer(new TextEncoder().encode(JSON.stringify(command)))
-  let response
-  try {
-    response = await fetch(DPS_FS_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/octet-stream' },
-      body,
-    })
-  } catch {
-    throw new DpsError('Не вдалося з’єднатися з фіскальним сервером ДПС', { code: 'NETWORK' })
-  }
-  const text = await response.text()
-  if (!response.ok) {
-    throw new DpsError(text || `ДПС відповіла помилкою ${response.status}`, { code: 'DPS_ERROR' })
-  }
-  try {
-    return JSON.parse(text)
-  } catch {
-    throw new DpsError('Незрозуміла відповідь ДПС', { code: 'BAD_RESPONSE' })
-  }
-}
-
-export async function fetchTaxObjects() {
-  return mapTaxObjects(await sendSigned({ Command: 'Objects' }))
-}
-
-export async function fetchOperators() {
-  return mapOperators(await sendSigned({ Command: 'Operators' }))
-}

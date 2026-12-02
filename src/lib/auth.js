@@ -275,6 +275,20 @@ export async function register(data) {
 }
 
 /**
+ * Новий працівник за посиланням власника (server/members.js acceptInvite): створює пароль → акаунт працівника з ПІБ і поштою
+ * з посилання, одразу в мережі з роллю й увійшов на цьому пристрої (профіль — у списку й активним). → { networkId, storeId }
+ */
+export async function acceptStaffInvite(token, password) {
+  try {
+    const result = await apiFetch('/api/members/join', { body: { token, password, device: deviceForServer() } })
+    signIn(result)
+    return { networkId: result.networkId, storeId: result.storeId }
+  } catch (err) {
+    throw toAuthError(err)
+  }
+}
+
+/**
  * Вход по почте и паролю. Профиль добавляется в список и становится активным.
  * Сервер ще не знає цю пошту, але на пристрої є старий локальний акаунт із нею й тим самим паролем —
  * переносимо його на сервер (той самий id і ID-код) і входимо.
@@ -492,6 +506,8 @@ function toPublicProfile(user) {
     middleName: user.middleName ?? '',
     email: user.email ?? '',
     avatarUrl: user.avatarUrl ?? '',
+    // акаунт працівника — мережа, у якій працює (server/auth.js toAccount); null — власник бізнесу
+    staffOf: user.staffOf ?? null,
   }
 }
 

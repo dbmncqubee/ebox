@@ -9,7 +9,6 @@ import { GuestOnly, RequireAuth } from '@/components/auth/route-guards'
 import { LoginPage } from '@/pages/login-page'
 import { NetworksPage } from '@/pages/networks-page'
 import { OutOfHours } from '@/components/out-of-hours'
-import { FopRequestPrompt } from '@/components/networks/my-fop'
 
 /*
  * Сторінки, крім «Головної» і «Вхід», вантажаться окремими файлами (швидший запуск: менший основний файл).
@@ -21,9 +20,6 @@ const PAGE_LOADERS = {
   JournalPage: () => import('@/pages/journal-page'),
   CustomersPage: () => import('@/pages/customers-page'),
   SuppliersPage: () => import('@/pages/suppliers-page'),
-  FinancePage: () => import('@/pages/finance-page'),
-  ReportsPage: () => import('@/pages/reports-page'),
-  PayrollPage: () => import('@/pages/payroll-page'),
   PointsPage: () => import('@/pages/points-page'),
   PeoplePage: () => import('@/pages/people-page'),
   SettingsPage: () => import('@/pages/settings-page'),
@@ -44,9 +40,6 @@ const ArchivePage = page('ArchivePage')
 const JournalPage = page('JournalPage')
 const CustomersPage = page('CustomersPage')
 const SuppliersPage = page('SuppliersPage')
-const FinancePage = page('FinancePage')
-const ReportsPage = page('ReportsPage')
-const PayrollPage = page('PayrollPage')
 const PointsPage = page('PointsPage')
 const PeoplePage = page('PeoplePage')
 const SettingsPage = page('SettingsPage')
@@ -117,11 +110,8 @@ export default function App() {
           <Route path="/networks/:networkId/customers" element={<CustomersPage />} />
           {/* «Постачальники» і «Фінанси» — правила мережі (lib/rules NETWORK_RULES) */}
           <Route path="/networks/:networkId/suppliers" element={<SuppliersPage />} />
-          <Route path="/networks/:networkId/finance" element={<FinancePage />} />
           {/* «Товари» мережі — товар один на мережу; залишок у вибраній точці (рішення власника 2026-11-20) */}
           <Route path="/networks/:networkId/products" element={<NetworkProductsPage />} />
-          <Route path="/networks/:networkId/reports" element={<ReportsPage />} />
-          <Route path="/networks/:networkId/payroll" element={<PayrollPage />} />
           {/* Редактирование сети теперь в окнах; старый адрес ведёт на страницу сети */}
           <Route path="/networks/:networkId/edit" element={<Navigate to=".." relative="path" replace />} />
           <Route path="/networks/:networkId/stores/:itemId" element={<BusinessRedirect point="stores" />} />
@@ -177,8 +167,6 @@ export default function App() {
       <FiscalOfflineHost />
       {/* працівник поза робочим часом (сервер: OUT_OF_HOURS) */}
       <OutOfHours />
-      {/* власник мережі підключає ФОП цієї людини — одна згода (components/networks/network-fops) */}
-      <FopRequestPrompt />
     </HashRouter>
   )
 }

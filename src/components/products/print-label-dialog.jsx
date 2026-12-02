@@ -207,7 +207,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                 {/* Копій: − поле + — одне ціле 40px */}
                 <div className="flex flex-col gap-3" hidden={perQty}>
                   <Label htmlFor="print-copies">Копій</Label>
-                  <div className="bg-gs-100 flex h-9 items-center overflow-hidden rounded-md px-1 has-[[aria-invalid=true]]:bg-destructive/10">
+                  <div className="bg-gs-field flex h-9 items-center overflow-hidden rounded-md px-1 has-[[aria-invalid=true]]:bg-destructive/10">
                     <Button
                       type="button"
                       variant="bare"

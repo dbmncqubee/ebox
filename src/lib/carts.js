@@ -3,12 +3,17 @@
  * Наповнили на ПК — на телефоні той самий кошик оновлюється одразу: кожна нова позиція, зміна
  * кількості, видалення, покупець, очищення і оплата (після оплати кошик порожній усюди).
  *
- * РОБОЧІ СТОЛИ: 3 кошики на профіль у магазині — коли обслуговують кількох покупців разом
- * (поки один шукає гроші — пробиваємо наступного). Вміст столів — профілю (як і кошик), а
- * ВИБРАНИЙ стіл — свій на кожному пристрої (localStorage 'ebox.cartDesk').
+ * РОБОЧІ СТОЛИ (рішення власника 2026-12-01): спершу один; додати скільки завгодно, закрити будь-який, але один лишається
+ * завжди — коли обслуговують кількох покупців разом (поки один шукає гроші — пробиваємо наступного). Вміст столів — профілю
+ * (як і кошик); ВИБРАНИЙ стіл і список столів — на цьому пристрої (localStorage 'ebox.cartDesk', 'ebox.cartDeskList'),
+ * а стіл, на якому щось лежить (наповнили на іншому пристрої), видно завжди. Номер на екрані — за порядком («Стіл 2»).
+ *
+ * ПРОДАВЕЦЬ СТОЛУ (рішення власника 2026-12-01, lib/sellers): кожен стіл — чийсь (на цьому пристрої, 'ebox.cartDeskSeller');
+ * продавець зараз — хазяїн вибраного столу; новий стіл — йому ж. Вибрали іншого продавця — на його стіл (немає — порожній
+ * вибраний стіл стає його, інакше новий). Стіл без хазяїна — того, хто ввійшов.
  *
  * Mock-сервер: localStorage 'ebox.mock.carts' = { [ключ]: { lines, customer, updatedAt } };
- * ключ столу 1 — userId:storeId (той самий, що був до столів), столів 2 і 3 — userId:storeId#2 / #3.
+ * ключ столу 1 — userId:storeId (той самий, що був до столів), інших — userId:storeId#N (N — id столу, не номер на екрані).
  * lines — [{ productId, quantity, discount? }], customer — { phone, firstName, lastName } (покупець у кошику);
  * discount — знижка на весь чек { type: 'percent' | 'amount', value } (у позиції — своя, у тому ж вигляді; lib/discounts).
  * Інші вкладки / вікна бачать зміни одразу (подія storage), як і справжній сервер із підпискою.
@@ -17,7 +22,8 @@ import { getCurrentUser } from '@/lib/auth'
 
 const KEY = 'ebox.mock.carts'
 const DESK_KEY = 'ebox.cartDesk'
-export const DESKS = [1, 2, 3]
+const DESK_LIST_KEY = 'ebox.cartDeskList'
+const DESK_SELLER_KEY = 'ebox.cartDeskSeller'
 const EMPTY_CUSTOMER = { phone: '', firstName: '', lastName: '' }
 const EMPTY = Object.freeze({ lines: [], customer: EMPTY_CUSTOMER, discount: null })
 
@@ -64,23 +70,137 @@ function readDesks() {
   }
 }
 
-/** Вибраний стіл у магазині: 1 | 2 | 3. */
+function readDeskLists() {
+  try {
+    return JSON.parse(localStorage.getItem(DESK_LIST_KEY) ?? '{}') ?? {}
+  } catch {
+    return {}
+  }
+}
+
+function writeDeskList(base, ids) {
+  try {
+    localStorage.setItem(DESK_LIST_KEY, JSON.stringify({ ...readDeskLists(), [base]: ids }))
+  } catch {
+    // не вдалося зберегти — столи діють до перезавантаження
+  }
+}
+
+function readDeskSellers() {
+  try {
+    return JSON.parse(localStorage.getItem(DESK_SELLER_KEY) ?? '{}') ?? {}
+  } catch {
+    return {}
+  }
+}
+
+function writeDeskSeller(base, desk, sellerId) {
+  const all = readDeskSellers()
+  const mine = { ...(all[base] ?? {}) }
+  if (sellerId) mine[desk] = sellerId
+  else delete mine[desk]
+  try {
+    localStorage.setItem(DESK_SELLER_KEY, JSON.stringify({ ...all, [base]: mine }))
+  } catch {
+    // не вдалося зберегти — стіл лишиться того, хто ввійшов
+  }
+}
+
+/** Продавець столу (id людини): вибраний на цьому пристрої, інакше — той, хто ввійшов. */
+export function deskSellerOf(storeId, desk) {
+  const base = baseOf(storeId)
+  return (base && readDeskSellers()[base]?.[desk]) || getCurrentUser()?.id || null
+}
+
+/** Столи магазину (id за зростанням, щонайменше один): збережені на пристрої + ті, де щось лежить. */
+export function deskIdsOf(storeId) {
+  const base = baseOf(storeId)
+  if (!base) return [1]
+  const saved = readDeskLists()[base]
+  const ids = new Set(Array.isArray(saved) && saved.length ? saved.filter((n) => Number.isInteger(n) && n > 0) : [1])
+  for (const [key, cart] of Object.entries(readAll())) {
+    if (!cart?.lines?.length) continue
+    if (key === base) ids.add(1)
+    else if (key.startsWith(`${base}#`)) {
+      const n = Number(key.slice(base.length + 1))
+      if (Number.isInteger(n) && n > 0) ids.add(n)
+    }
+  }
+  if (!ids.size) ids.add(1)
+  return [...ids].sort((a, b) => a - b)
+}
+
+/** Вибраний стіл у магазині (id). */
 export function getActiveDesk(storeId) {
   const base = baseOf(storeId)
-  const desk = base ? Number(readDesks()[base]) : 1
-  return DESKS.includes(desk) ? desk : 1
+  const ids = deskIdsOf(storeId)
+  const desk = base ? Number(readDesks()[base]) : ids[0]
+  return ids.includes(desk) ? desk : ids[0]
 }
 
 /** Перейти на стіл (миттєво; вміст столів не змінюється). */
 export function setActiveDesk(storeId, desk) {
   const base = baseOf(storeId)
-  if (!base || !DESKS.includes(desk)) return
+  if (!base || !deskIdsOf(storeId).includes(desk)) return
   try {
     localStorage.setItem(DESK_KEY, JSON.stringify({ ...readDesks(), [base]: desk }))
   } catch {
     // не вдалося зберегти — стіл діє до перезавантаження
   }
   notify()
+}
+
+/** Новий стіл (у кінці) — продавця sellerId (за замовчуванням — того, хто продає зараз) — і одразу на нього. → id столу. */
+export function addDesk(storeId, sellerId = deskSellerOf(storeId, getActiveDesk(storeId))) {
+  const base = baseOf(storeId)
+  if (!base) return null
+  const ids = deskIdsOf(storeId)
+  const id = Math.max(...ids) + 1
+  writeDeskList(base, [...ids, id])
+  writeDeskSeller(base, id, sellerId === getCurrentUser()?.id ? null : sellerId)
+  setActiveDesk(storeId, id)
+  return id
+}
+
+/**
+ * Продає sellerId (без пароля): його стіл стає вибраним; столу немає — порожній вибраний стіл стає його, інакше — новий стіл.
+ * Закрили касу — chooseSeller(storeId, той, хто ввійшов).
+ */
+export function chooseSeller(storeId, sellerId) {
+  const base = baseOf(storeId)
+  if (!base || !sellerId) return
+  const active = getActiveDesk(storeId)
+  if (deskSellerOf(storeId, active) === sellerId) return
+  const his = deskIdsOf(storeId).find((d) => deskSellerOf(storeId, d) === sellerId)
+  if (his != null) return setActiveDesk(storeId, his)
+  if (getCartSnapshot(storeId, active).lines.length === 0) {
+    writeDeskSeller(base, active, sellerId === getCurrentUser()?.id ? null : sellerId)
+    notify()
+    return
+  }
+  addDesk(storeId, sellerId)
+}
+
+/** Закрити стіл: його кошик — геть; останній стіл не закривається. Закрили вибраний — на сусідній. */
+export function removeDesk(storeId, desk) {
+  const base = baseOf(storeId)
+  const ids = deskIdsOf(storeId)
+  if (!base || ids.length <= 1 || !ids.includes(desk)) return
+  const wasActive = getActiveDesk(storeId) === desk
+  const left = ids.filter((id) => id !== desk)
+  const all = readAll()
+  delete all[desk === 1 ? base : `${base}#${desk}`]
+  writeDeskList(base, left)
+  writeDeskSeller(base, desk, null)
+  if (wasActive) {
+    const next = left[Math.max(0, ids.indexOf(desk) - 1)]
+    try {
+      localStorage.setItem(DESK_KEY, JSON.stringify({ ...readDesks(), [base]: next }))
+    } catch {
+      // не вдалося зберегти
+    }
+  }
+  writeAll(all)
 }
 
 /** Ключ кошика столу (стіл 1 — без суфікса, як кошик до столів). */
@@ -93,7 +213,7 @@ const keyOf = (storeId, desk = getActiveDesk(storeId)) => {
 export function subscribe(listener) {
   listeners.add(listener)
   const onStorage = (event) => {
-    if (event.key === null || event.key === KEY || event.key === DESK_KEY) listener()
+    if (event.key === null || event.key === KEY || event.key === DESK_KEY || event.key === DESK_LIST_KEY || event.key === DESK_SELLER_KEY) listener()
   }
   window.addEventListener('storage', onStorage)
   return () => {
@@ -159,17 +279,25 @@ export function clearCart(storeId, desk) {
 
 let deskCache = { key: null, value: null }
 /**
- * Столи магазину для перемикача: { active, desks: [{ desk, count }] }, count — кількість позицій
+ * Столи магазину для перемикача: { active, seller, desks: [{ desk, number, count, seller }] }; seller — продавець столу (вибраного — хто продає зараз); number — номер на екрані (за порядком), count — кількість позицій
  * на столі (0 — порожній; позиції, а не одиниці: «1,25 кг» не робить напис «Стіл 1 · 5,25»). Той самий об’єкт, поки нічого не змінилось.
  */
 export function getDesksSnapshot(storeId) {
   const active = getActiveDesk(storeId)
-  const cacheKey = `${baseOf(storeId)}|${active}|${readRaw()}`
+  let lists = ''
+  try {
+    lists = `${localStorage.getItem(DESK_LIST_KEY) ?? ''}|${localStorage.getItem(DESK_SELLER_KEY) ?? ''}`
+  } catch {
+    // без списку — лише стіл 1 і ті, де щось лежить
+  }
+  const cacheKey = `${baseOf(storeId)}|${active}|${readRaw()}|${lists}`
   if (deskCache.key === cacheKey) return deskCache.value
-  const desks = DESKS.map((desk) => ({
+  const desks = deskIdsOf(storeId).map((desk, index) => ({
     desk,
+    number: index + 1,
     count: getCartSnapshot(storeId, desk).lines.length,
+    seller: deskSellerOf(storeId, desk),
   }))
-  deskCache = { key: cacheKey, value: { active, desks } }
+  deskCache = { key: cacheKey, value: { active, seller: deskSellerOf(storeId, active), desks } }
   return deskCache.value
 }

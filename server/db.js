@@ -45,6 +45,9 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS invite_hash text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS invite_expires timestamptz;
 CREATE INDEX IF NOT EXISTS users_employer ON users(employer_id);
 CREATE INDEX IF NOT EXISTS users_invite ON users(invite_hash);
+-- акаунт працівника (рішення власника 2026-12-01): створено за посиланням власника, працює лише в мережі staff_of;
+-- звільнили — акаунт видаляється. NULL — власник бізнесу (сам зареєструвався)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS staff_of text;
 
 CREATE TABLE IF NOT EXISTS records (
   collection text NOT NULL,
@@ -84,6 +87,25 @@ CREATE TABLE IF NOT EXISTS kep_keys (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- організації власника (рішення власника 2026-12-01, як у Checkbox): один ключ КЕП = одна організація (ФОП чи юрособа),
+-- ключ — за РНОКПП / ЄДРПОУ (новий ключ того самого ФОП замінює старий); файл і пароль зашифровані (server/kep.js);
+-- payer — дані з кабінету ДПС (назва, коротка назва, тип платника, керівник, група ЄП, ПДВ)
+CREATE TABLE IF NOT EXISTS kep_orgs (
+  user_id    text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tax_id     text NOT NULL,
+  info       jsonb NOT NULL DEFAULT '{}'::jsonb,
+  secret     text NOT NULL,
+  payer      jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, tax_id)
+);
+-- ключ акаунта старого вигляду (один на акаунт) — перша організація
+INSERT INTO kep_orgs (user_id, tax_id, info, secret, updated_at)
+  SELECT user_id, COALESCE(NULLIF(info->>'taxId', ''), 'без-коду'), info, secret, updated_at FROM kep_keys
+  ON CONFLICT DO NOTHING;
+DELETE FROM kep_keys;
+
 -- каса на сервері (server/fiscal): стан ПРРО (нумерація ДПС, офлайн сесія) і офлайн документи до передачі в ДПС
 CREATE TABLE IF NOT EXISTS fiscal_registers (
   registrar_id text PRIMARY KEY,
@@ -104,74 +126,9 @@ CREATE TABLE IF NOT EXISTS fiscal_docs (
 );
 CREATE INDEX IF NOT EXISTS fiscal_docs_registrar ON fiscal_docs(registrar_id, session_id, n);
 
--- Z-звіти ПРРО платника з фіскального сервера ДПС (server/prro-income.js): дохід для декларації з УСІХ кас ФОП
--- (EBox, термінали банків тощо). Закрита зміна не змінюється — читаємо з ДПС один раз.
-CREATE TABLE IF NOT EXISTS dps_zreps (
-  registrar  text NOT NULL,
-  shift_id   bigint NOT NULL,
-  tin        text NOT NULL,
-  znum       text,
-  zdate      date,
-  realiz     numeric NOT NULL DEFAULT 0,
-  ret        numeric NOT NULL DEFAULT 0,
-  testing    boolean NOT NULL DEFAULT false,
-  fetched_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (registrar, shift_id)
-);
-CREATE INDEX IF NOT EXISTS dps_zreps_tin ON dps_zreps(tin, zdate);
--- готівка / картка (чисті, продажі − повернення); NULL — прочитано до появи цих полів (перечитати)
-ALTER TABLE dps_zreps ADD COLUMN IF NOT EXISTS cash numeric;
-ALTER TABLE dps_zreps ADD COLUMN IF NOT EXISTS card numeric;
-ALTER TABLE dps_zreps ADD COLUMN IF NOT EXISTS ver integer NOT NULL DEFAULT 1;
--- виписки банків (server/bank.js; повернуто 2026-11-30 — повний дохід ФОП = чеки + надходження на рахунок):
--- підключення (токен зашифровано), операції без повторів, правила «дохід чи ні»
-CREATE TABLE IF NOT EXISTS bank_links (
-  id         text PRIMARY KEY,
-  user_id    text NOT NULL,
-  bank       text NOT NULL,
-  info       jsonb NOT NULL DEFAULT '{}',
-  secret     text,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  synced_at  timestamptz,
-  sync_error text
-);
-CREATE INDEX IF NOT EXISTS bank_links_user ON bank_links(user_id);
-CREATE TABLE IF NOT EXISTS bank_tx (
-  user_id      text NOT NULL,
-  tx_key       text NOT NULL,
-  link_id      text NOT NULL,
-  account      text NOT NULL,
-  at           timestamptz NOT NULL,
-  amount       numeric NOT NULL,
-  currency     text NOT NULL DEFAULT 'UAH',
-  counter_name text,
-  counter_iban text,
-  counter_code text,
-  purpose      text,
-  PRIMARY KEY (user_id, tx_key)
-);
-CREATE INDEX IF NOT EXISTS bank_tx_user_at ON bank_tx(user_id, at);
--- курси НБУ (валютні надходження на рахунок → гривні на дату надходження, п. 292.15 ПКУ): кеш, щоб не питати НБУ двічі
-CREATE TABLE IF NOT EXISTS nbu_rates (
-  code text NOT NULL,
-  day  date NOT NULL,
-  rate numeric NOT NULL,
-  PRIMARY KEY (code, day)
-);
-CREATE TABLE IF NOT EXISTS bank_rules (
-  user_id text NOT NULL,
-  match   text NOT NULL,
-  kind    text NOT NULL,
-  PRIMARY KEY (user_id, match)
-);
--- списки змін каси за минулі місяці (усі закриті — більше не зміняться): ym «рік-місяць» (0 — 31 грудня попереднього)
-CREATE TABLE IF NOT EXISTS dps_shift_months (
-  tin       text NOT NULL,
-  registrar text NOT NULL,
-  ym        text NOT NULL,
-  shifts    jsonb NOT NULL,
-  PRIMARY KEY (tin, registrar, ym)
-);
+-- Z-звіти з ДПС для доходу ФОП — прибрано разом зі сторінкою «ФОП і ліміт» (2026-12-01)
+DROP TABLE IF EXISTS dps_zreps;
+DROP TABLE IF EXISTS dps_shift_months;
 
 -- запит людини «дозвольте працювати» в мережі (неробочий час / призупинено): один останній на людину й мережу (server/members.js)
 CREATE TABLE IF NOT EXISTS staff_requests (
@@ -188,7 +145,7 @@ ALTER TABLE staff_requests DROP CONSTRAINT IF EXISTS staff_requests_pkey;
 DELETE FROM staff_requests WHERE network_id IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS staff_requests_person_net ON staff_requests(staff_id, network_id);
 
--- одноразові посилання в мережу (server/members.js): лише sha256 токена
+-- одноразові посилання для нового працівника (server/members.js): лише sha256 токена; ПІБ і пошту вписує власник
 CREATE TABLE IF NOT EXISTS invites (
   hash        text PRIMARY KEY,
   id          text NOT NULL UNIQUE,
@@ -202,17 +159,10 @@ CREATE TABLE IF NOT EXISTS invites (
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS invites_network ON invites(network_id);
-
--- «Код для роботи» (server/members.js, рішення власника 2026-11-29): людина сама бере код у профілі, власник вписує його в
--- «Запросити» — і людину додано. Одноразовий, година, у таблиці лише sha256; людину додали — решта її кодів прибрана
-CREATE TABLE IF NOT EXISTS join_codes (
-  hash        text PRIMARY KEY,
-  user_id     text NOT NULL,
-  expires_at  timestamptz NOT NULL,
-  used_at     timestamptz,
-  created_at  timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS join_codes_user ON join_codes(user_id);
+ALTER TABLE invites ADD COLUMN IF NOT EXISTS email text;
+ALTER TABLE invites ADD COLUMN IF NOT EXISTS last_name text;
+ALTER TABLE invites ADD COLUMN IF NOT EXISTS first_name text;
+ALTER TABLE invites ADD COLUMN IF NOT EXISTS middle_name text;
 
 CREATE TABLE IF NOT EXISTS ops (
   op_id      text PRIMARY KEY,

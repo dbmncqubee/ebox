@@ -15,9 +15,6 @@ export function cn(...inputs) {
   return twMerge(clsx(inputs))
 }
 
-/** Пауза (імітація затримки мок-сервісів). */
-export const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-
 /** Новий унікальний id запису. */
 export function newId() {
   return crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`

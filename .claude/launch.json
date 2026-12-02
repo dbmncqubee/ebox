@@ -36,6 +36,15 @@
       "port": 8099
     },
     {
+      "name": "api-local-disk",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--env-file=.env.local-db",
+        "scripts/dev-api-local.mjs"
+      ],
+      "port": 8099
+    },
+    {
       "name": "fiscal-test",
       "runtimeExecutable": "node",
       "runtimeArgs": [

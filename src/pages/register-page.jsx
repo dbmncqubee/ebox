@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AuthCard } from '@/components/auth/auth-card'
 import { AuthLayout } from '@/components/auth/auth-layout'
-import { useAddProfileMode, useInviteParam } from '@/hooks/use-add-profile-mode'
+import { useAddProfileMode, useAuthQuery } from '@/hooks/use-add-profile-mode'
 import { FormField } from '@/components/form-field'
 import { PasswordInput } from '@/components/password-input'
 import { TextLink } from '@/components/text-link'
@@ -29,7 +29,7 @@ export function RegisterPage() {
   const navigate = useNavigate()
   // «Додати профіль»: пользователь уже вошёл и создаёт ещё один аккаунт
   const addMode = useAddProfileMode()
-  const { next, query } = useInviteParam()
+  const query = useAuthQuery()
 
   useEffect(() => {
     document.title = 'Реєстрація — EBox'
@@ -52,7 +52,7 @@ export function RegisterPage() {
     try {
       // register() сразу создаёт сессию — пользователь уже вошёл
       await registerUser(values)
-      navigate(next, { replace: true })
+      navigate('/', { replace: true })
     } catch (error) {
       if (error instanceof AuthError && error.field) {
         setError(error.field, { type: 'server', message: error.message }, { shouldFocus: true })
@@ -82,7 +82,7 @@ export function RegisterPage() {
           <div className="flex flex-col gap-2">
             <p>
               Уже маєте акаунт?{' '}
-              <TextLink to={`/login${query()}`}>Увійти</TextLink>
+              <TextLink to={`/login${query}`}>Увійти</TextLink>
             </p>
           </div>
         }

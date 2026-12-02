@@ -32,3 +32,22 @@ export function FormSection({ title, summary, defaultOpen = false, forceOpen = f
     </div>
   )
 }
+
+/**
+ * Розділ форми, що НЕ згортається (вікно товару з варіантами: «Для всіх варіантів», «Варіанти»): той самий вигляд, що й FormSection —
+ * лінія згори, назва 14px напівжирна; під нею сірий опис (якщо є) і вміст.
+ */
+export function StaticSection({ title, description, className, children, ...props }) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className={cn('flex flex-col gap-3 border-t border-gs-a400 pt-3 pb-4', className)} {...props}>
+      <div className="flex flex-col gap-1">
+        <h3 id={id} className="text-sm font-semibold">
+          {title}
+        </h3>
+        {description && <p className="text-xs text-muted-foreground">{description}</p>}
+      </div>
+      {children}
+    </section>
+  )
+}

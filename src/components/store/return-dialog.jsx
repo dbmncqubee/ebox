@@ -390,7 +390,7 @@ function ReturnLines({ receipt, returned, quantities, onQuantity, onAll }) {
                   {line.name}
                 </span>
                 {line.sku && <span className="font-mono text-xs break-all text-muted-foreground">{line.sku}</span>}
-                {/* екземпляр (унікальні номери) — його номери */}
+                {/* старі чеки з унікальними номерами (прибрано 2026-12-01) — номери, як у чеку */}
                 {(line.serials ?? []).map((x) => (
                   <span key={x.name} className="text-xs break-all text-muted-foreground">
                     {x.name}: <span className="font-mono">{x.value}</span>

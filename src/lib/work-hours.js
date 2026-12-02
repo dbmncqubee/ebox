@@ -112,6 +112,41 @@ export function nextOpening(list, weekday, minutes) {
   return `${DAY_AT[best.d]} з ${best.from}`
 }
 
+/*
+ * Робочий час точок (рішення власника 2026-12-01: «різний час роботи може бути»): network.hours = { days } — загальний графік
+ * магазинів і складів (немає — цілодобово); у точки item.hours — свій { days }, 'any' (цілодобово) або немає (як у мережі).
+ * Працівники: network.staffHours — окремий загальний графік працівників; немає — працюють за графіком своїх точок.
+ */
+
+/** Графік точки: { kind: 'network' | 'own' | 'any', days } — days, що діють (null — цілодобово). */
+export function pointHoursOf(network, item) {
+  const own = item?.hours
+  if (own === 'any') return { kind: 'any', days: null }
+  if (own?.days) return { kind: 'own', days: daysOf(own) }
+  return { kind: 'network', days: daysOf(network?.hours) }
+}
+
+/**
+ * Графіки, за якими людина може працювати (досить будь-якого; null у списку — без обмежень): свій → 'any' → загальний
+ * працівників → графіки її точок (locationIds; порожньо — усіх точок мережі).
+ */
+export function staffSchedules(network, userId, locationIds = []) {
+  const own = network?.staffAccess?.[userId]?.hours
+  if (own === 'any') return [null]
+  if (own?.days) return [own]
+  if (network?.staffHours?.days) return [network.staffHours]
+  const places = [...(network?.stores ?? []), ...(network?.warehouses ?? [])]
+  const mine = locationIds.length ? places.filter((p) => locationIds.includes(p.id)) : places
+  if (!mine.length) return [network?.hours?.days ? network.hours : null]
+  return mine.map((p) => {
+    const { days } = pointHoursOf(network, p)
+    return days ? { days } : null
+  })
+}
+
+/** Чи відкрито зараз хоч за одним графіком зі списку (порожній список — без обмежень). */
+export const isOpenAny = (list, weekday, minutes, grace = GRACE_MIN) => !list.length || list.some((s) => isOpenAt(s, weekday, minutes, grace))
+
 /** День тижня (0 = понеділок) і хвилини від півночі в часовому поясі. */
 export function clockIn(timeZone, date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date)

@@ -50,9 +50,10 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
     : {}
   if (!wide) {
     // телефон і планшет: висота — екран мінус шапка «де я» (56px) і місце під нижні вкладки (76px); пошук і кнопки
-    // на місці, прокручується таблиця (TABLE_FRAME); вміст вищий — прокручується сама колонка
+    // на місці, прокручується таблиця (TABLE_FRAME); вміст вищий — прокручується сама колонка.
+    // p-px: окантовка блоків і карток (кільце 1px тінню) — інакше колонка, що прокручується, обрізає її по краях (2026-12-02)
     return (
-      <div className="flex h-[calc(100dvh-8.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-3 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0">
+      <div className="flex h-[calc(100dvh-8.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-3 overflow-y-auto p-px [&>*:not([class*=min-h-0])]:shrink-0">
         {header}
         {children}
         {panel}

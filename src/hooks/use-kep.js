@@ -1,12 +1,17 @@
 import { useSyncExternalStore } from 'react'
-import { getKepDirectorySnapshot, getKepSnapshot, subscribe } from '@/lib/kep'
+import { getKepDirectorySnapshot, getKepSnapshot, getOrgsSnapshot, subscribe } from '@/lib/kep'
 
-/** Ключ КЕП активного профілю: { fileName, size, uploadedAt } або null. */
+/** Ключ першої організації активного профілю (відкриті дані) або null — «чи є ключ узагалі». */
 export function useKep() {
   return useSyncExternalStore(subscribe, getKepSnapshot)
 }
 
-/** Відкриті дані ключів усіх акаунтів (для зв’язку касирів ДПС з учасниками). */
+/** Організації активного профілю: [{ taxId, info, payer }] (один ключ КЕП = одна організація). */
+export function useOrgs() {
+  return useSyncExternalStore(subscribe, getOrgsSnapshot)
+}
+
+/** Відкриті дані ключів (для зв’язку касирів ДПС з людьми за РНОКПП). */
 export function useKepDirectory() {
   return useSyncExternalStore(subscribe, getKepDirectorySnapshot)
 }

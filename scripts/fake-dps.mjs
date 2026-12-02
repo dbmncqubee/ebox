@@ -19,7 +19,7 @@ const PORT = Number(process.env.FAKE_DPS_PORT) || 8765
 let mode = 'online'
 // Objects / Operators (server/fops.js); zreps — закриті зміни з Z-звітами [{ registrar, shiftId, date 'YYYY-MM-DD', realiz, ret }]
 // (дохід, server/prro-income.js); cards — облікові картки кабінету за РНОКПП { [tin]: { group } } (/cabinet/payer_card)
-let taxpayer = { objects: [], operators: [], zreps: [], cards: {} }
+let taxpayer = { objects: [], operators: [], zreps: [], cards: {}, byTin: {} }
 const registrars = new Map() // fiscal → стан
 let fiscalCounter = 1000
 let sessionCounter = 500
@@ -193,9 +193,10 @@ createServer(async (req, res) => {
       switch (cmd.Command) {
         // каси й касири платника (server/fops.js): тестові дані з /__objects (без підпису — хто платник, не знаємо)
         case 'Objects':
-          return send(res, 200, JSON.stringify({ UID: cmd.UID, TaxObjects: taxpayer.objects }))
+          // кілька організацій: byTin[код ключа] (сервер у тестовому режимі підказує код — TestSignerTin)
+          return send(res, 200, JSON.stringify({ UID: cmd.UID, TaxObjects: taxpayer.byTin?.[cmd.TestSignerTin]?.objects ?? taxpayer.objects }))
         case 'Operators':
-          return send(res, 200, JSON.stringify({ UID: cmd.UID, Operators: taxpayer.operators }))
+          return send(res, 200, JSON.stringify({ UID: cmd.UID, Operators: taxpayer.byTin?.[cmd.TestSignerTin]?.operators ?? taxpayer.operators }))
         // дохід (server/prro-income.js): зміни каси за період → документи зміни → Z-звіт
         case 'Shifts': {
           const from = String(cmd.From).slice(0, 10)

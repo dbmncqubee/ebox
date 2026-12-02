@@ -25,15 +25,14 @@ import { useNetwork, useNetworks } from '@/hooks/use-networks'
 import { useNotifications } from '@/hooks/use-notifications'
 import { canSeeJournal, useJournalUnread } from '@/lib/journal'
 import { lockDevice, useLock } from '@/lib/lock'
-import { leaveNetwork } from '@/lib/members'
+import { isStaffAccount, leaveNetwork } from '@/lib/members'
 import { canSeePoints, placesWith } from '@/lib/menu'
 import { canSeeCustomers, customerName, phoneLabel } from '@/lib/customers'
-import { canFinance } from '@/lib/finance'
 import { can, canNetwork, placeName, soloOf } from '@/lib/networks'
 import { countInNetwork } from '@/lib/notifications'
 import { plural } from '@/lib/plural'
 import { getProductsSnapshot, subscribe as subscribeProducts } from '@/lib/products'
-import { archivePath, customersPath, financePath, locationProductsPath, networkPath, networkProductsPath, networksPath, pointSettingsPath, salePath, settingsPath } from '@/lib/routes'
+import { archivePath, customersPath, locationProductsPath, networkPath, networkProductsPath, networksPath, pointSettingsPath, salePath, settingsPath } from '@/lib/routes'
 import { homeOf, panelGroupsOf } from '@/lib/settings-menu'
 import { usesWorkplace, useWorkplace, workplaceLabel, workplaceOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
@@ -89,7 +88,7 @@ function useBusiness() {
   return { networks, pathname, network, workplace, groups }
 }
 
-/** Лічильники пунктів: «Облік» — що чекає дії в мережі, «Журнал дій» — нові важливі записи, «Каси й термінали» — магазини без каси. */
+/** Лічильники пунктів: «Облік» — що чекає дії в мережі, «Журнал дій» — нові важливі записи, «Магазини й склади» — магазини без каси. */
 function useBadges(networks, network) {
   const notes = useNotifications()
   const unread = useJournalUnread(networks.some(canSeeJournal))
@@ -182,15 +181,15 @@ function useMenuSearch(input) {
       const to = soloOf(network) ? locationProductsPath(network.id, place.kind, place.item.id) : networkProductsPath(network.id, `${place.kind}:${place.item.id}`)
       return { key: p.id, to, label: p.name, sub: [p.sku, many ? network.name : ''].filter(Boolean).join(' · '), icon: Package, match: () => false }
     })
-  // дії: «Додати товар», «Нова витрата», «Нова акція» — сторінка відкриває вікно сама (?new=…, hooks/use-url-action)
+  // дії: «Додати звичайний товар», «Додати товар з варіантами», «Нова акція» — сторінка відкриває вікно сама (?new=…, hooks/use-url-action)
   const withParam = (to, key, value) => `${to}${to.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(value)}`
   const actions = networks.flatMap((network) => {
     const items = panelGroupsOf(network, workplaceOf(network).storeId).flatMap((g) => g.items)
     const products = items.find((x) => x.key === 'products')
     const sub = many ? placeName(network) : ''
     return [
-      products && placesWith(network, ['productsAdd']).length > 0 && { key: `${network.id}:new-product`, to: withParam(products.to, 'new', 'product'), label: 'Додати товар', words: 'новий товар створити картка', sub },
-      canFinance(network) && { key: `${network.id}:new-expense`, to: withParam(financePath(network.id), 'new', 'expense'), label: 'Нова витрата', words: 'витрата оренда комунальні додати записати', sub },
+      products && placesWith(network, ['productsAdd']).length > 0 && { key: `${network.id}:new-product`, to: withParam(products.to, 'new', 'product'), label: 'Додати звичайний товар', words: 'новий товар створити картка', sub },
+      products && placesWith(network, ['productsAdd']).length > 0 && { key: `${network.id}:new-product-variants`, to: withParam(products.to, 'new', 'product-variants'), label: 'Додати товар з варіантами', words: 'новий товар варіанти колір розмір обʼєм створити', sub },
       canNetwork(network, 'productGroups') && items.some((x) => x.key === 'discounts') && { key: `${network.id}:new-promo`, to: withParam(settingsPath(network.id, 'discounts'), 'new', 'promo'), label: 'Нова акція', words: 'акція знижка розпродаж додати', sub },
     ]
       .filter(Boolean)
@@ -304,6 +303,8 @@ function PlaceTile({ networks, network, onNavigate }) {
   const { create, dialog } = useCreateNetwork(onNavigate)
   const [asking, setAsking] = useState(false)
   const [leaving, setLeaving] = useState(false)
+  // акаунт працівника (створив власник): свого бізнесу немає, звільняє лише власник
+  const staff = isStaffAccount(useAuth().currentUser)
   const go = (to) => {
     onNavigate?.()
     navigate(to)
@@ -384,12 +385,14 @@ function PlaceTile({ networks, network, onNavigate }) {
             </DropdownMenuItem>
           )}
           {networks.length > 0 && <DropdownMenuSeparator />}
-          <DropdownMenuItem onSelect={create}>
-            <Plus aria-hidden="true" />
-            Створити мережу
-          </DropdownMenuItem>
-          {/* чужа мережа — вийти самому (як звільнення: акаунт лишається, server/members.js) */}
-          {network && !network.access?.isOwner && (
+          {!staff && (
+            <DropdownMenuItem onSelect={create}>
+              <Plus aria-hidden="true" />
+              Створити мережу
+            </DropdownMenuItem>
+          )}
+          {/* чужа мережа (старий власний акаунт) — вийти самому; працівника звільняє лише власник (server/members.js) */}
+          {network && !network.access?.isOwner && !staff && (
             <DropdownMenuItem variant="destructive" onSelect={() => setLeaving(true)}>
               <LogOut aria-hidden="true" />
               Вийти з мережі
@@ -402,12 +405,12 @@ function PlaceTile({ networks, network, onNavigate }) {
           {error}
         </p>
       )}
-      {network && !network.access?.isOwner && (
+      {network && !network.access?.isOwner && !staff && (
         <ConfirmDialog
           open={leaving}
           onOpenChange={setLeaving}
           title={`Вийти з «${label}»?`}
-          description="Ви більше не бачитимете цієї мережі. Ваш акаунт і ваш ключ КЕП лишаються. Якщо ваш ФОП підключено до мережі — він відключиться. Повернутися — за новим посиланням від власника."
+          description="Ви більше не бачитимете цієї мережі. Ваш акаунт лишається."
           confirmLabel="Вийти"
           onConfirm={async () => {
             await leaveNetwork(network.id)
@@ -607,6 +610,15 @@ function HomeMenu({ networks, pathname, onNavigate }) {
   )
 }
 
+/* ---------- каса на весь екран ---------- */
+
+/**
+ * Режим каси (рішення власника 2026-12-01): на весь екран і БЕЗ доступу до лівої панелі — вийти можна лише кнопкою
+ * «Вийти з каси» ліворуч від пошуку (pages/sale-page useCloseCash). Телефон — вкладки внизу, як завжди.
+ */
+export const isFullscreenPage = (pathname) =>
+  Boolean(matchPath('/networks/:networkId/stores/:itemId/sale', pathname) || matchPath('/networks/:networkId/sale', pathname))
+
 /* ---------- вузька панель (планшет, малий ноутбук) ---------- */
 
 /** Вузька панель (88px): кнопка бізнесу — поверх екрана виїжджає повна панель → розділи значками з підписами → низ. */
@@ -792,6 +804,7 @@ function PhonePlaces({ onNavigate }) {
   const { networks, pathname, network } = useBusiness()
   const notes = useNotifications()
   const { create, dialog } = useCreateNetwork(onNavigate)
+  const staff = isStaffAccount(useAuth().currentUser)
   return (
     <div className="flex flex-col gap-3">
       {network && usesWorkplace(network) && (
@@ -811,12 +824,14 @@ function PhonePlaces({ onNavigate }) {
           </div>
         </>
       )}
-      <div className={PHONE_LIST}>
-        <button type="button" aria-haspopup="dialog" className={cn(PHONE_ROW, 'text-muted-foreground')} onClick={create}>
-          <Plus aria-hidden="true" />
-          Створити мережу
-        </button>
-      </div>
+      {!staff && (
+        <div className={PHONE_LIST}>
+          <button type="button" aria-haspopup="dialog" className={cn(PHONE_ROW, 'text-muted-foreground')} onClick={create}>
+            <Plus aria-hidden="true" />
+            Створити мережу
+          </button>
+        </div>
+      )}
       {dialog}
     </div>
   )

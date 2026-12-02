@@ -7,6 +7,7 @@ import { CreateLocationDialog, STORE, WAREHOUSE } from '@/components/networks/lo
 import { can, canCreateIn, linkedLocations, setLinkedLocations } from '@/lib/networks'
 import { EmptyState } from '@/components/empty-state'
 import { IconBox, ListBox } from '@/components/list-box'
+import { HeaderAction } from '@/components/networks/settings-header'
 
 /**
  * Вкладка «Склади» магазину / «Магазини» складу: які склади постачають цей магазин
@@ -73,11 +74,14 @@ export function LinkedLocationsTab({ network, kind, item }) {
           {error}
         </p>
       )}
+      {/* кнопка розділу — праворуч від його назви (рішення власника 2026-12-01) */}
       {canCreate && (
-        <Button type="button" variant="secondary" className="self-start max-sm:w-full" onClick={() => setCreating(true)}>
-          <Plus aria-hidden="true" />
-          {otherKind === 'warehouses' ? 'Створити склад' : 'Створити магазин'}
-        </Button>
+        <HeaderAction>
+          <Button type="button" variant="secondary" onClick={() => setCreating(true)}>
+            <Plus aria-hidden="true" />
+            {otherKind === 'warehouses' ? 'Створити склад' : 'Створити магазин'}
+          </Button>
+        </HeaderAction>
       )}
       {canCreate && (
         <CreateLocationDialog

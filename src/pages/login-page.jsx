@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AuthCard } from '@/components/auth/auth-card'
 import { AuthLayout } from '@/components/auth/auth-layout'
-import { useAddProfileMode, useInviteParam } from '@/hooks/use-add-profile-mode'
+import { useAddProfileMode, useAuthQuery } from '@/hooks/use-add-profile-mode'
 import { FormField } from '@/components/form-field'
 import { PasswordInput } from '@/components/password-input'
 import { TextLink } from '@/components/text-link'
@@ -20,7 +20,7 @@ export function LoginPage() {
   const navigate = useNavigate()
   // «Додати профіль»: пользователь уже вошёл и добавляет ещё один аккаунт
   const addMode = useAddProfileMode()
-  const { next, query } = useInviteParam()
+  const query = useAuthQuery()
 
   useEffect(() => {
     document.title = addMode ? 'Додати профіль — EBox' : 'Вхід — EBox'
@@ -40,7 +40,7 @@ export function LoginPage() {
   const onSubmit = async (values) => {
     try {
       await login(values)
-      navigate(next, { replace: true })
+      navigate('/', { replace: true })
     } catch (error) {
       setError('root.server', {
         type: 'server',
@@ -58,7 +58,7 @@ export function LoginPage() {
         footer={
           <p>
             Немає акаунта?{' '}
-            <TextLink to={`/register${query()}`}>Зареєструватися</TextLink>
+            <TextLink to={`/register${query}`}>Зареєструватися</TextLink>
           </p>
         }
       >

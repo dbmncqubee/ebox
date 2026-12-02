@@ -1,6 +1,6 @@
 /**
  * Перевірка підпису КЕП НА СЕРВЕРІ на справжній ДПС (NETWORKS-PLAN.md, етап 0) — лише читання:
- *   1) ключ акаунта з kep_keys (розшифровка в пам'яті) і власник ключа;
+ *   1) ключ організації з kep_orgs (розшифровка в пам'яті) і власник ключа;
  *   2) команда Objects, підписана сервером → ДПС приймає підпис і віддає ГО з касами;
  *   3) підпис із позначкою часу (CAdES-T, як для онлайн документів) → перевірка позначки часу.
  * У ДПС нічого не реєструє; ключа, пароля й відповідей ДПС у звіті немає — лише короткі підсумки.
@@ -16,8 +16,8 @@ export async function runSignSelftest({ email = null } = {}) {
   const step = (text) => lines.push(`✓ ${text}`)
   try {
     const { rows } = email
-      ? await pool.query('SELECT k.user_id FROM kep_keys k JOIN users u ON u.id = k.user_id WHERE lower(u.email) = lower($1)', [email])
-      : await pool.query('SELECT user_id FROM kep_keys ORDER BY updated_at DESC LIMIT 1')
+      ? await pool.query('SELECT k.user_id FROM kep_orgs k JOIN users u ON u.id = k.user_id WHERE lower(u.email) = lower($1)', [email])
+      : await pool.query('SELECT user_id FROM kep_orgs ORDER BY updated_at DESC LIMIT 1')
     if (!rows[0]) throw new Error('На сервері немає збереженого ключа КЕП')
     const stored = await loadKepForSigning(rows[0].user_id)
     const material = materialFromStored(stored.material)

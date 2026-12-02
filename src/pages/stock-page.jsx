@@ -1,7 +1,7 @@
 import { PageHeader } from '@/components/page'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeftRight, ClipboardList, Copy, Inbox, Loader2, PackageMinus, PackagePlus, Printer, ScanLine, Store, Tag, TriangleAlert, Truck, Warehouse, X } from 'lucide-react'
+import { ArrowLeftRight, ChevronDown, ClipboardList, Copy, Inbox, Loader2, PackageMinus, PackagePlus, Printer, ScanLine, Store, Tag, TriangleAlert, Truck, Warehouse, X } from 'lucide-react'
 import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
 import { Pill, PillRow } from '@/components/pill'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -60,13 +60,14 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { cn } from '@/lib/utils'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { Hint } from '@/components/ui/tooltip'
-import { EmptyTableRow } from '@/components/empty-state'
+import { EmptyState, EmptyTableRow } from '@/components/empty-state'
+import { useSidebar } from '@/components/ui/sidebar'
+import { useShownRows } from '@/hooks/use-shown-rows'
 import { useNetworkProducts } from '@/hooks/use-products'
 import { minStockAt, stockAt } from '@/lib/products'
-import { plural } from '@/lib/plural'
+import { plural, PRODUCT_FORMS } from '@/lib/plural'
 import { IconBox } from '@/components/list-box'
 
-const PRODUCT_FORMS = ['товар', 'товари', 'товарів']
 /** Скільки докупити до мінімального залишку (штуки й упаковки — цілими). */
 const toMinimum = (product, locationId) => {
   const need = minStockAt(product, locationId) - stockAt(product, locationId)
@@ -171,6 +172,8 @@ function CreateButton({ icon: Icon, label, places, onPick, variant = 'secondary'
     <Button type="button" variant={variant} onClick={places.length === 1 ? () => onPick(places[0]) : undefined}>
       <Icon aria-hidden="true" />
       {label}
+      {/* кілька точок — спершу список: кнопка зі стрілкою (рішення власника 2026-12-01) */}
+      {places.length > 1 && <ChevronDown aria-hidden="true" />}
     </Button>
   )
   if (places.length === 0) return null
@@ -302,6 +305,36 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
   // сотні й тисячі документів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
   const frameRef = useRef(null)
   const virtual = useVirtualRows({ count: shown.length, scrollRef: frameRef, keyOf: (i) => shown[i].id })
+  // телефон — документи картками (рішення власника 2026-12-02), порціями по 150, як плитки каси
+  const { isMobile } = useSidebar()
+  const shownCards = useShownRows(isMobile ? shown.length : 0, `${filter}|${needle}|${shown.length}`)
+  /** Що показати про документ — однаково в рядку таблиці й у картці. */
+  const infoOf = (doc) => {
+    const here = viewOf(doc).item.id
+    const side = transferSide(doc, here)
+    const draft = doc.status === 'draft' || doc.status === 'request-draft'
+    return {
+      side,
+      Icon: DOC_ICONS[side === 'in' && doc.status !== 'sent' && doc.status !== 'received' ? 'request' : doc.type],
+      at: new Date(docDate(doc)),
+      action: waitsHere(doc),
+      status: side ? TRANSFER_STATUS[doc.status]?.[side] : doc.type === 'order' ? orderStatus(doc) : draft ? 'чернетка' : null,
+      // «Постачальник / причина»
+      who: side
+        ? many
+          ? '—'
+          : side === 'out'
+            ? `→ ${doc.toName || '—'}`
+            : `← ${doc.fromName || '—'}`
+        : doc.type === 'receipt' || doc.type === 'order'
+          ? doc.supplier || '—'
+          : doc.type === 'writeoff'
+            ? doc.reason || '—'
+            : doc.mode === 'full'
+              ? 'повна'
+              : 'часткова',
+    }
+  }
   // праворуч — документ, який тут лише переглядають (проведений, у дорозі до іншої точки, запит…)
   // змінювати тут можна, коли документ чекає цю точку і в учасника є відповідне правило
   const selected = listed.find((d) => d.id === selectedId && d.status !== 'draft' && !actorOf(d))
@@ -477,16 +510,19 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
               {low.length > toOrder.length ? ` · уже замовлено: ${low.length - toOrder.length}` : ''}
             </span>
           </span>
-          {toOrder.length > 0 && (
-            <Button type="button" variant="secondary" className="max-sm:w-full" aria-haspopup="dialog" onClick={() => setOrderOpen(true)}>
-              <Truck aria-hidden="true" />
-              Замовити
+          {/* телефон — обидві кнопки в один ряд на всю ширину (рішення власника 2026-12-02) */}
+          <span className="flex gap-2 max-sm:w-full">
+            {toOrder.length > 0 && (
+              <Button type="button" variant="secondary" className="max-sm:min-w-0 max-sm:flex-1" aria-haspopup="dialog" onClick={() => setOrderOpen(true)}>
+                <Truck aria-hidden="true" />
+                Замовити
+              </Button>
+            )}
+            <Button type="button" variant="secondary" className="max-sm:min-w-0 max-sm:flex-1" onClick={() => create(point, 'receipt', { lines: low.map((p) => lineFromProduct(p, toMinimum(p, point.item.id))) })}>
+              <PackagePlus aria-hidden="true" />
+              Створити прихід
             </Button>
-          )}
-          <Button type="button" variant="secondary" className="max-sm:w-full" onClick={() => create(point, 'receipt', { lines: low.map((p) => lineFromProduct(p, toMinimum(p, point.item.id))) })}>
-            <PackagePlus aria-hidden="true" />
-            Створити прихід
-          </Button>
+          </span>
         </section>
       )}
       {error && (
@@ -564,6 +600,18 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
         }}
       />
 
+      {isMobile ? (
+        <DocCards
+          docs={shown}
+          count={shownCards.count}
+          sentinel={shownCards.sentinel}
+          infoOf={infoOf}
+          placeOf={many ? placeText : null}
+          currencies={currencies}
+          empty={listed.length === 0 ? 'Документів поки немає' : 'Нічого не знайдено'}
+          onOpen={open}
+        />
+      ) : (
       <div ref={frameRef} className={TABLE_FRAME}>
         <Table>
           <TableHeader>
@@ -587,13 +635,7 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
               <VirtualSpacer height={virtual.top} colSpan={many ? 9 : 8} />
               {virtual.rows.map(({ index }) => {
                 const doc = shown[index]
-                const here = viewOf(doc).item.id
-                const side = transferSide(doc, here)
-                const Icon = DOC_ICONS[side === 'in' && doc.status !== 'sent' && doc.status !== 'received' ? 'request' : doc.type]
-                const at = new Date(docDate(doc))
-                const draft = doc.status === 'draft' || doc.status === 'request-draft'
-                const action = waitsHere(doc)
-                const status = side ? TRANSFER_STATUS[doc.status]?.[side] : doc.type === 'order' ? orderStatus(doc) : draft ? 'чернетка' : null
+                const { side, Icon, at, action, status, who } = infoOf(doc)
                 return (
                   <TableRow
                     key={doc.id}
@@ -623,21 +665,7 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
                       </div>
                     </TableCell>
                     {many && <TableCell className="font-medium">{placeText(doc)}</TableCell>}
-                    <TableCell className={cn('whitespace-normal', !(doc.supplier || doc.reason || side) && 'text-muted-foreground')}>
-                      {side
-                        ? many
-                          ? '—'
-                          : side === 'out'
-                          ? `→ ${doc.toName || '—'}`
-                          : `← ${doc.fromName || '—'}`
-                        : doc.type === 'receipt' || doc.type === 'order'
-                        ? doc.supplier || '—'
-                        : doc.type === 'writeoff'
-                          ? doc.reason || '—'
-                          : doc.mode === 'full'
-                            ? 'повна'
-                            : 'часткова'}
-                    </TableCell>
+                    <TableCell className={cn('whitespace-normal', !(doc.supplier || doc.reason || side) && 'text-muted-foreground')}>{who}</TableCell>
                     <TableCell className="text-right tabular-nums">{doc.lines.length}</TableCell>
                     <TableCell className="text-right tabular-nums">{docTotal(doc, currencies)}</TableCell>
                     <TableCell>{doc.authorName}</TableCell>
@@ -650,7 +678,58 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
           </TableBody>
         </Table>
       </div>
+      )}
     </StoreLayout>
+  )
+}
+
+const POSITION_FORMS = ['позиція', 'позиції', 'позицій']
+
+/**
+ * Документи на телефоні — картками замість широкої таблиці (рішення власника 2026-12-02): угорі «значок · Документ · номер ·
+ * стан» і праворуч сума (інвентаризація — «+надлишок» і під ним дрібно «−нестача»); нижче дрібно сірим — дата, час · точка ·
+ * постачальник / причина · позицій · хто склав. Картка — як плитка каси (surface, 12px, поле 12px), між картками 12px.
+ */
+function DocCards({ docs, count, sentinel, infoOf, placeOf, currencies, empty, onOpen }) {
+  if (docs.length === 0) return <EmptyState icon={ClipboardList} title={empty} />
+  return (
+    <ul aria-label="Документи" className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      {docs.slice(0, count).map((doc) => {
+        const { side, Icon, at, action, status, who } = infoOf(doc)
+        const total = docTotal(doc, currencies)
+        const [minus, plus] = doc.type === 'inventory' && total.includes(' / ') ? total.split(' / ') : [null, total]
+        const details = [`${dateFormat.format(at)}, ${timeFormat.format(at)}`, placeOf?.(doc), who !== '—' && who, plural(doc.lines.length, POSITION_FORMS), doc.authorName]
+        return (
+          <li key={doc.id}>
+            <button
+              type="button"
+              aria-label={`${docLabel(doc, side)} ${doc.number ?? status ?? ''} — відкрити`}
+              onClick={() => onOpen(doc)}
+              className="surface flex w-full flex-col gap-1 rounded-xl px-3 py-3 text-left outline-none transition-[filter] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue active:brightness-110"
+            >
+              <span className="flex items-center gap-2">
+                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className="truncate text-base font-medium">{docLabel(doc, side)}</span>
+                  {doc.number && <span className="shrink-0 font-mono text-sm text-muted-foreground tabular-nums">{doc.number}</span>}
+                  {status && <Badge variant={action ? 'default' : 'outline'}>{status}</Badge>}
+                </span>
+                <span className="flex shrink-0 flex-col items-end tabular-nums">
+                  <span className="text-base font-semibold">{plus}</span>
+                  {minus && <span className="text-xs text-muted-foreground">{minus}</span>}
+                </span>
+              </span>
+              <span className="truncate text-xs text-muted-foreground tabular-nums">{details.filter(Boolean).join(' · ')}</span>
+            </button>
+          </li>
+        )
+      })}
+      {count < docs.length && (
+        <li key={`more-${count}`} ref={sentinel} className="py-3 text-center text-sm text-muted-foreground">
+          Ще {docs.length - count}…
+        </li>
+      )}
+    </ul>
   )
 }
 

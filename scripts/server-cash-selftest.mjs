@@ -217,6 +217,15 @@ try {
     (e) => e.status === 403
   )
   ok('знижка без правила «Давати знижку» — відмова')
+  // продавець на касі (src/lib/sellers.js): вибраний без пароля — чек від його імені; хто не продає в цьому магазині — відмова
+  const seen = (await api(seller.token, 'GET', '/api/sync?since=0')).records.find((r) => r.collection === 'networks' && r.id === networkId).data
+  assert.deepEqual([...seen.sellers.s1].sort(), [owner.user.id, seller.user.id, other.user.id, twin.user.id, nokey.user.id].sort())
+  assert.deepEqual(Object.keys(seen.memberPermissions), [seller.user.id]) // чужих правил — як і раніше, не видно
+  const byTwin = await api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(5, 21), id: 'sel-1', sellerId: twin.user.id } })
+  assert.deepEqual([byTwin.receipt.sellerId, byTwin.receipt.sellerName], [twin.user.id, 'Другий П.'])
+  const stranger = await api(null, 'POST', '/api/auth/register', { email: 'stranger@test.local', lastName: 'Чужий', firstName: 'Сергій', password: 'Test-12345' })
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/receipt', { ...base, receipt: { ...receipt(5, 21), id: 'sel-2', sellerId: stranger.user.id } }), (e) => e.code === 'BAD_SELLER')
+  ok('продавець на касі: працівник бачить, хто ще продає тут (без чужих правил); чек від вибраного; чужий — відмова')
   const hit = await api(seller.token, 'POST', '/api/cash/find-sale', { ...base, query: sold.fiscalNumber })
   assert.deepEqual(hit.shifts.flatMap((s) => s.receipts.map((r) => r.id)).sort(), ['r-3', 'ret-1'])
   const miss = await api(seller.token, 'POST', '/api/cash/find-sale', { ...base, query: '1' })
@@ -326,51 +335,14 @@ try {
   await assert.rejects(api(seller.token, 'POST', '/api/cash/check', { ...base, receipt: card }), (e) => e.code === 'PRICE')
   ok('картка: згода сервера перед терміналом діє лише на той самий чек')
 
-  /* ---------- унікальні номери (src/lib/serial-core.js): продаж екземпляра, вдруге — ні, повернення — знову в залишку ---------- */
-  const moto = {
-    id: 'pm',
-    networkId,
-    name: 'Мотоцикл',
-    unit: 'pcs',
-    salePrice: 1000,
-    serial: { fields: ['Номер рами', 'Номер двигуна'] },
-    instances: [
-      { id: 'u1', values: ['LFB0123', 'EN77801'], locationId: 's1' },
-      { id: 'u2', values: ['LFB0124', 'EN77802'], locationId: 's1' },
-    ],
-  }
+  /* ---------- унікальних номерів більше немає (рішення власника 2026-12-01): старий товар з екземплярами — звичайний ---------- */
+  const moto = { id: 'pm', networkId, name: 'Мотоцикл', unit: 'pcs', salePrice: 1000, serial: { fields: ['Номер рами'] }, instances: [{ id: 'u1', values: ['LFB0123'], locationId: 's1' }] }
   await push(owner.token, put('products', moto), { type: 'stock', v: 2, networkId, productId: 'pm', locationId: 's1', delta: 2 })
-  const motoLine = (instanceId) => ({ productId: 'pm', name: 'Мотоцикл', unit: 'pcs', quantity: 1, price: 1000, ...(instanceId ? { instanceId } : {}) })
-  const motoSale = (rid, instanceId) => ({ id: rid, type: 'sale', method: 'cash', total: 1000, payments: { cash: 1000, card: 0 }, lines: [motoLine(instanceId)] })
-  await assert.rejects(pay(seller, motoSale('sn-0')), (e) => e.code === 'INSTANCE')
-  const soldMoto = await pay(seller, motoSale('sn-1', 'u1'))
-  assert.deepEqual(soldMoto.receipt.lines[0].serials, [{ name: 'Номер рами', value: 'LFB0123' }, { name: 'Номер двигуна', value: 'EN77801' }])
-  const soldItem = soldMoto.records.find((r) => r.collection === 'products' && r.id === 'pm').data.instances.find((x) => x.id === 'u1')
-  assert.deepEqual([soldItem.status, soldItem.receiptId, soldItem.soldStoreId], ['sold', 'sn-1', 's1'])
+  const motoLine = { productId: 'pm', name: 'Мотоцикл', unit: 'pcs', quantity: 1, price: 1000, instanceId: 'u1', serials: [{ name: 'Номер рами', value: 'ПІДРОБКА' }] }
+  const soldMoto = await pay(seller, { id: 'sn-1', type: 'sale', method: 'cash', total: 1000, payments: { cash: 1000, card: 0 }, lines: [motoLine] })
+  assert.ok(!('instanceId' in soldMoto.receipt.lines[0]) && !('serials' in soldMoto.receipt.lines[0]), 'номери з пристрою не приймаємо')
   assert.equal(soldMoto.stock.find((s) => s.productId === 'pm').qty, 1)
-  ok('унікальні номери: без екземпляра — відмова; продаж позначив екземпляр проданим (чек, магазин) тим самим записом, залишок 2 → 1')
-  await assert.rejects(pay(seller, motoSale('sn-2', 'u1')), (e) => e.code === 'INSTANCE' && /уже продано/.test(e.message))
-  await assert.rejects(pay(seller, { ...motoSale('sn-3', 'u2'), total: 2000, payments: { cash: 2000, card: 0 }, lines: [motoLine('u2'), motoLine('u2')] }), (e) => e.code === 'INSTANCE')
-  // застарілий запис товару з пристрою (екземпляр ще «у залишку») продажу не скасовує
-  await push(owner.token, put('products', moto))
-  const motoNow = async () => (await api(owner.token, 'GET', '/api/sync?since=0')).records.find((r) => r.collection === 'products' && r.id === 'pm').data
-  assert.equal((await motoNow()).instances.find((x) => x.id === 'u1').status, 'sold')
-  ok('той самий екземпляр удруге (і двічі в одному чеку) — відмова; застарілий запис товару продажу не скасовує')
-  const motoBack = await pay(seller, {
-    id: 'sn-r1',
-    type: 'return',
-    method: 'cash',
-    total: 1000,
-    payments: { cash: 1000, card: 0 },
-    lines: [{ ...soldMoto.receipt.lines[0], instanceId: 'u2', lineIndex: 0 }],
-    refundOf: { receiptId: 'sn-1', number: soldMoto.receipt.number, fiscalNumber: soldMoto.receipt.fiscalNumber },
-  })
-  assert.equal(motoBack.receipt.lines[0].instanceId, 'u1') // екземпляр — з чека продажу, а не з пристрою
-  const backItem = (await motoNow()).instances.find((x) => x.id === 'u1')
-  assert.deepEqual([backItem.status, backItem.locationId, backItem.receiptId], ['stock', 's1', undefined])
-  assert.equal(motoBack.stock.find((s) => s.productId === 'pm').qty, 2)
-  await pay(seller, motoSale('sn-4', 'u1'))
-  ok('повернення: екземпляр (з чека продажу) знову у залишку магазину, його можна продати знову')
+  ok('старий товар з унікальними номерами продається як звичайний; номери з пристрою не приймаємо')
 
   // закрити з «пристрою» власника (той самий касир) — Z і закриття
   const closed = await api(owner.token, 'POST', '/api/cash/close', base)
@@ -414,15 +386,13 @@ try {
   assert.ok(offClosed.shift.closedAt && !offClosed.shift.fiscal)
   await dps('online')
   ok('вимкнена каса: тестовий чек тут не повертається, свій — так; зміна закрилась без Z у ДПС')
-  // продавець без ключа КЕП: статус — «Каса без ПРРО», зміна й чек без ДПС
+  // продавець без свого ключа КЕП (рішення власника 2026-12-01): продає від імені ФОП власника його ключем
   const nk = await api(nokey.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)
-  assert.equal(nk.cashier?.cashierId, 'local')
-  assert.deepEqual(nk.registers.map((r) => r.registrarId), ['local:s1'])
+  assert.equal(nk.cashier?.cashierId, 'owner')
+  assert.equal(nk.cashier?.hasKey, true)
   const nkBase = { networkId, storeId: 's1', registrarId: 'local:s1' }
-  await api(nokey.token, 'POST', '/api/cash/open', nkBase)
-  const nkSale = await api(nokey.token, 'POST', '/api/cash/receipt', { ...nkBase, receipt: { ...receipt(14, 4), id: 'nk-1' } })
-  assert.ok(nkSale.receipt && !nkSale.receipt.fiscalNumber, 'чек без ДПС')
-  ok('продавець без ключа КЕП у магазині з касою ДПС — «Каса без ПРРО»: зміна й чек без ДПС')
+  await assert.rejects(api(nokey.token, 'POST', '/api/cash/open', nkBase), (e) => e.code === 'HAS_REGISTRAR')
+  ok('продавець без свого ключа КЕП — від імені ФОП власника його ключем; «Каса без ПРРО» поруч із касою ДПС — ні')
 
   console.log('ГОТОВО: каса на сервері — одна зміна з кількох пристроїв, онлайн і офлайн')
   await stop(0)

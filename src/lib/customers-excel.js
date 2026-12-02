@@ -14,6 +14,7 @@ const HEADERS = {
   phone: ['телефон', 'номер телефону', 'номер', 'phone', 'phone number', 'мобільний', 'мобільний телефон', 'телефон клієнта', 'телефон покупця', 'тел.', 'тел', 'телефон клиента', 'мобильный'],
   firstName: ['ім’я', "ім'я", 'імя', 'имя', 'first name', 'name', 'ім’я клієнта', 'имя клиента'],
   lastName: ['прізвище', 'фамилия', 'last name'],
+  email: ['пошта', 'e-mail', 'email', 'електронна пошта', 'ел. пошта', 'почта', 'электронная почта', 'mail'],
   fullName: ['піб', 'покупець', 'клієнт', 'фио', 'клиент', 'ім’я та прізвище', 'піб клієнта', 'покупатель', 'client', 'customer', 'full name'],
   discount: ['знижка, %', 'знижка', 'знижка %', 'персональна знижка', 'знижка клієнта', 'скидка', 'скидка, %', 'персональная скидка', 'discount', 'discount, %'],
   bonus: ['бонуси', 'бонус', 'бонусний баланс', 'баланс бонусів', 'бали', 'бонусні бали', 'кешбек', 'бонусы', 'баллы', 'баланс бонусов', 'bonus', 'bonuses', 'points', 'loyalty points'],
@@ -25,12 +26,13 @@ const norm = (v) => String(v ?? '').trim().toLocaleLowerCase('uk').replace(/[ʼ`
 /** Вивантажити: customers — [{ ...покупець, stats: { count, sum, last } }]. */
 export async function exportCustomersXlsx(customers, title = 'Покупці EBox') {
   const XLSX = await loadXlsx()
-  const rows = [['Телефон', 'Ім’я', 'Прізвище', 'Знижка, %', 'Бонуси', 'Покупок', 'Сума покупок', 'Остання покупка', 'Примітка']]
+  const rows = [['Телефон', 'Ім’я', 'Прізвище', 'Пошта', 'Знижка, %', 'Бонуси', 'Покупок', 'Сума покупок', 'Остання покупка', 'Примітка']]
   for (const c of customers) {
     rows.push([
       phoneLabel(c.phone),
       c.firstName ?? '',
       c.lastName ?? '',
+      c.email ?? '',
       Number(c.discount) > 0 ? Number(c.discount) : '',
       c.bonus ?? 0,
       c.stats?.count ?? 0,
@@ -40,7 +42,7 @@ export async function exportCustomersXlsx(customers, title = 'Покупці EBo
     ])
   }
   const sheet = XLSX.utils.aoa_to_sheet(rows, { cellDates: true })
-  sheet['!cols'] = [{ wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 16 }, { wch: 30 }]
+  sheet['!cols'] = [{ wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 24 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 16 }, { wch: 30 }]
   const book = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(book, sheet, 'Покупці')
   XLSX.writeFile(book, `${title}.xlsx`, { compression: true })
@@ -56,6 +58,7 @@ export function customersTemplate() {
       { header: 'Телефон', sample: '067 123 45 67', width: 18, required: true, hint: 'Обов’язково. Будь-який запис: 0671234567, +38 (067) 123-45-67' },
       { header: 'Ім’я', sample: 'Олена', width: 16, hint: 'Можна порожньо' },
       { header: 'Прізвище', sample: 'Коваль', width: 18, hint: 'Можна порожньо' },
+      { header: 'Пошта', sample: 'olena@example.com', width: 24, hint: 'Для електронного чека. Можна порожньо' },
       { header: 'Знижка, %', sample: 5, width: 10, hint: 'Число, знижка покупця на касі. Можна порожньо' },
       { header: 'Бонуси', sample: 120, width: 10, hint: 'Лише для нових: скільки бонусів було в іншій програмі (1 бонус = 1 ₴). Можна порожньо' },
       { header: 'Примітка', sample: 'постійна покупниця', width: 30, hint: 'Що завгодно для себе. Можна порожньо' },
@@ -73,7 +76,7 @@ async function csvText(file) {
   }
 }
 
-/** Файл (.xlsx, .xls, .csv) → { rows: [{ row, phone, firstName, lastName, discount, bonus, note }], error? } */
+/** Файл (.xlsx, .xls, .csv) → { rows: [{ row, phone, firstName, lastName, email, discount, bonus, note }], error? } */
 export async function parseCustomersFile(file) {
   const XLSX = await loadXlsx()
   // CSV з інших програм — у UTF-8 (Poster, Checkbox) чи Windows-1251 (старий Excel, 1С): як байти XLSX прочитав би кирилицю кракозябрами
@@ -100,6 +103,7 @@ export async function parseCustomersFile(file) {
     }
     const row = { row: headerAt + i + 2, phone, firstName }
     if (lastName) row.lastName = lastName
+    if (get('email')) row.email = get('email')
     if (get('discount')) row.discount = get('discount').replace('%', '').trim()
     if (get('bonus')) row.bonus = get('bonus').replace(/[\s ₴]|грн/g, '').replace(',', '.')
     if (get('note')) row.note = get('note')

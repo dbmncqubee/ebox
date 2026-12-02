@@ -4,8 +4,8 @@ import { Clock } from 'lucide-react'
 import { TimeField } from '@/components/time-field'
 import { Switch } from '@/components/ui/switch'
 import { Segmented } from '@/components/segmented'
-import { setStaffHours } from '@/lib/networks'
-import { DAY_FULL, daysOf, hoursSummary, presetDays, presetOf } from '@/lib/work-hours'
+import { setNetworkHours, setPointHours, setStaffHours } from '@/lib/networks'
+import { DAY_FULL, daysOf, hoursSummary, pointHoursOf, presetDays, presetOf } from '@/lib/work-hours'
 
 const MODES = [
   { value: 'everyday', label: 'Щодня' },
@@ -15,45 +15,143 @@ const MODES = [
 
 export const DEFAULT_TIME = { from: '09:00', to: '21:00' }
 
-/**
- * «Робочий час працівників» («Налаштування мережі» → «Робочий час», лише власник) — ОДИН загальний графік для всіх працівників мережі
- * (network.staffHours). Блок: іконка → назва й графік коротко → перемикач; увімкнено — редактор днів (ScheduleEditor).
- * Кожному працівнику можна задати свій графік або «Без обмежень» — у вікні «Що бачить і може», вкладка «Робочий час».
- * Поза графіком (± 30 хв) працівник не працює, навіть з відкритою зміною (server/members.js): у цій мережі — лише перегляд. Зберігається одразу.
+/*
+ * Робочий час (рішення власника 2026-12-01: «перенеси в «Магазини й склади» загальним, і окремо в магазині й складі — час
+ * роботи може бути різний; для працівників — один загальний і свій кожному»):
+ *   «Магазини й склади» → «Робочий час» (NetworkHoursSection) — загальний графік точок network.hours;
+ *                       → «Робочий час працівників» (StaffHoursSection) — як у точок або окремий network.staffHours;
+ *   сторінка магазину чи складу → «Робочий час» (PointHoursSection) — як у мережі / свій / цілодобово;
+ *   «Працівники» → «Що бачить і може» → «Робочий час» — свій графік людини.
+ * Поза графіком (± 30 хв) працівник лише переглядає (server/members.js). Усе — лише власник; зберігається одразу.
  */
-export function StaffHoursSection({ network }) {
-  const days = daysOf(network.staffHours)
+
+/** Збереження одразу з текстом помилки під блоком. */
+function useSave(fn) {
   const [error, setError] = useState('')
-  const save = async (next) => {
+  const save = async (...args) => {
     setError('')
     try {
-      await setStaffHours(network.id, next ? { days: next } : null)
+      await fn(...args)
     } catch (err) {
       setError(err?.message || 'Не вдалося зберегти')
     }
   }
+  return [save, error]
+}
+
+function SaveError({ error }) {
+  return error ? (
+    <p role="alert" className="text-sm text-destructive">
+      {error}
+    </p>
+  ) : null
+}
+
+/** Рядок-перемикач «Графік роботи»: значок → назва й графік коротко → перемикач. */
+function HoursSwitch({ title, summary, checked, onChange, label }) {
+  return (
+    <label className="-mx-2 flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 py-1 transition-colors hover:bg-gs-a100">
+      <Clock className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="text-sm font-medium">{title}</span>
+        <span className="text-xs text-muted-foreground">{summary}</span>
+      </span>
+      <Switch checked={checked} onCheckedChange={onChange} aria-label={label} />
+    </label>
+  )
+}
+
+/** Загальний графік магазинів і складів мережі (network.hours); вимкнено — цілодобово. */
+export function NetworkHoursSection({ network }) {
+  const days = daysOf(network.hours)
+  const [save, error] = useSave((next) => setNetworkHours(network.id, next ? { days: next } : null))
   return (
     <div className="flex flex-col gap-3">
-      <label className="-mx-2 flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 py-1 transition-colors hover:bg-gs-a100">
-        <Clock className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="text-sm font-medium">Обмежити робочий час</span>
-          <span className="text-xs text-muted-foreground">
-            {days ? hoursSummary(days) : 'Зараз працівники можуть працювати будь-коли'} · свій графік людині — «Працівники», «Що бачить і може»
-          </span>
-        </span>
-        <Switch
-          checked={Boolean(days)}
-          onCheckedChange={(on) => save(on ? presetDays('weekdays', DEFAULT_TIME) : null)}
-          aria-label="Робочий час працівників"
-        />
-      </label>
-      {days && <ScheduleEditor id={`staff-hours-${network.id}`} label="Робочий час працівників" days={days} onChange={save} />}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
+      <HoursSwitch
+        title="Графік роботи"
+        summary={days ? hoursSummary(days) : 'Зараз — цілодобово, без вихідних'}
+        checked={Boolean(days)}
+        onChange={(on) => save(on ? presetDays('everyday', DEFAULT_TIME) : null)}
+        label="Графік роботи магазинів і складів"
+      />
+      {days && <ScheduleEditor id={`network-hours-${network.id}`} label="Магазини й склади" days={days} onChange={save} />}
+      <SaveError error={error} />
+    </div>
+  )
+}
+
+const POINT_KINDS = [
+  { value: 'network', label: 'Як у мережі' },
+  { value: 'own', label: 'Свій графік' },
+  { value: 'any', label: 'Цілодобово' },
+]
+
+/** Графік магазину чи складу: як у мережі / свій / цілодобово (item.hours). */
+export function PointHoursSection({ network, kind, item }) {
+  const hours = pointHoursOf(network, item)
+  const common = daysOf(network.hours)
+  const [save, error] = useSave((value) => setPointHours(network.id, kind, item.id, value))
+  const place = kind === 'stores' ? 'Магазин' : 'Склад'
+  return (
+    <div className="flex flex-col gap-3">
+      <Segmented
+        label={`Графік: ${item.name}`}
+        options={POINT_KINDS}
+        value={hours.kind}
+        onChange={(next) => save(next === 'own' ? { days: hours.days ?? common ?? presetDays('everyday', DEFAULT_TIME) } : next === 'any' ? 'any' : null)}
+      />
+      {hours.kind === 'own' ? (
+        <ScheduleEditor id={`point-hours-${item.id}`} label={item.name} days={hours.days} onChange={(days) => save({ days })} />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {hours.kind === 'any'
+            ? `${place} працює цілодобово, без вихідних.`
+            : common
+              ? `Як у мережі: ${hoursSummary(common)}.`
+              : 'У мережі графік не задано — цілодобово. Задати його можна в «Магазини й склади».'}
         </p>
       )}
+      <SaveError error={error} />
+    </div>
+  )
+}
+
+const STAFF_KINDS = [
+  { value: 'points', label: 'Як у точок' },
+  { value: 'own', label: 'Окремий графік' },
+]
+
+/** Як коротко сказати загальний графік працівників: «Як у магазинів і складів» чи окремий. */
+export function staffCommonText(network) {
+  const own = daysOf(network.staffHours)
+  if (own) return hoursSummary(own)
+  return 'Як у своїх магазинів і складів'
+}
+
+/**
+ * Загальний графік працівників: «Як у точок» — працюють, коли відкрито їхній магазин чи склад; «Окремий графік» — свій для всіх
+ * (network.staffHours). Свій графік людині — «Працівники» → «Що бачить і може» → «Робочий час».
+ */
+export function StaffHoursSection({ network }) {
+  const days = daysOf(network.staffHours)
+  const [save, error] = useSave((next) => setStaffHours(network.id, next ? { days: next } : null))
+  const points = daysOf(network.hours)
+  return (
+    <div className="flex flex-col gap-3">
+      <Segmented
+        label="Графік працівників"
+        options={STAFF_KINDS}
+        value={days ? 'own' : 'points'}
+        onChange={(next) => save(next === 'own' ? (points ?? presetDays('weekdays', DEFAULT_TIME)) : null)}
+      />
+      {days ? (
+        <ScheduleEditor id={`staff-hours-${network.id}`} label="Працівники" days={days} onChange={save} />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Працюють, коли відкрито їхній магазин чи склад{points ? ` (у мережі — ${hoursSummary(points)}; у точки може бути свій графік)` : ''}. Без графіка точок — будь-коли.
+        </p>
+      )}
+      <SaveError error={error} />
     </div>
   )
 }

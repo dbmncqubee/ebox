@@ -32,6 +32,7 @@ import {
 import { BASE_CURRENCY, catalogCurrency, CUSTOM_CODE } from '@/lib/currencies'
 import { PRODUCTS_KEY, SHIFTS_KEY } from '@/lib/mock-keys'
 import { grantedRules, allRulesFor, normalizeRules, onlyHaveHere, viewOnlyRules } from '@/lib/rules'
+import { storeSellerIds } from '@/lib/sellers'
 import { moveStock } from '@/lib/stock-move'
 import { plural, PRODUCT_FORMS } from '@/lib/plural'
 import { daysOf } from '@/lib/work-hours'
@@ -206,6 +207,8 @@ function viewFor(network, userId) {
     locationCount: network.stores.length + network.warehouses.length,
     // з правилом «Учасники» потрібні правила інших — щоб їх змінювати
     ...(rules.network.members ? { memberPermissions: memberPermissions ?? {} } : {}),
+    // продавці на касі (lib/sellers): від сервера — готові; без сервера — з правил мережі, лише для магазинів, де продає сам
+    sellers: network.sellers ?? Object.fromEntries(network.stores.filter((s) => rules.locations[s.id]?.sell).map((s) => [s.id, storeSellerIds(network, s.id)])),
     stores: network.stores.filter(visible),
     warehouses: network.warehouses.filter(visible),
     access: { isOwner: false, network: rules.network, locations: rules.locations },
@@ -415,22 +418,6 @@ export async function updateNetworkWithRule(networkId, rule, updater) {
   writeAll(all.map((n) => (n.id === networkId ? updated : n)))
   return updated
 }
-
-/** Схема зарплати людини (сторінка «Зарплата»; власник і правило «Фінанси»): scheme — lib/payroll cleanScheme; null — прибрати. */
-/** Премії й утримання людини за місяць (сторінка «Зарплата»; правило «Фінанси»): list — lib/payroll cleanExtra. */
-export const savePayrollExtras = (networkId, userId, month, list) =>
-  updateNetworkWithRule(networkId, 'finance', (network) => {
-    const mine = { ...(network.payrollExtras?.[userId] ?? {}) }
-    if (list.length) mine[month] = list
-    else delete mine[month]
-    return { ...network, payrollExtras: { ...(network.payrollExtras ?? {}), [userId]: mine } }
-  })
-
-export const savePayrollScheme = (networkId, userId, scheme) =>
-  updateNetworkWithRule(networkId, 'finance', (network) => {
-    const { [userId]: _old, ...rest } = network.payroll ?? {}
-    return { ...network, payroll: scheme ? { ...rest, [userId]: scheme } : rest }
-  })
 
 /** Ролі мережі («Працівники» → «Керувати ролями»; власник і правило «Працівники»): roles — network.roles повністю (lib/rules rolesOf). */
 export const saveNetworkRoles = (networkId, roles) => updateNetworkWithRule(networkId, 'members', (network) => ({ ...network, roles }))
@@ -676,7 +663,8 @@ export async function createNetworkFor(networkId, kind, locationId, name) {
 
 /**
  * Робочий час працівників (лише власник; src/lib/work-hours.js, перевіряє server/members.js):
- *   network.staffHours = { days: [Пн…Нд] } — загальний графік усіх працівників мережі (null / немає — без обмежень);
+ *   network.staffHours = { days: [Пн…Нд] } — окремий загальний графік працівників (немає — за графіком їхніх магазинів і складів:
+ *   network.hours / item.hours, lib/work-hours pointHoursOf; там теж немає — без обмежень);
  *   network.staffAccess[userId].hours — свій графік працівника { days } або 'any' (без обмежень); немає — загальний;
  *   network.staffAccess[userId].allowUntil — «Дозволити працювати сьогодні».
  * Працівник працює лише в межах свого графіка (± 30 хв), навіть з відкритою зміною.
@@ -686,6 +674,26 @@ export function setStaffHours(networkId, hours) {
     const { staffHours: _old, ...rest } = network
     return hours ? { ...rest, staffHours: { days: daysOf(hours) } } : rest
   })
+}
+
+/** Загальний графік магазинів і складів (лише власник): { days } або null — цілодобово. */
+export function setNetworkHours(networkId, hours) {
+  return updateOwnNetwork(networkId, (network) => {
+    const { hours: _old, ...rest } = network
+    return hours ? { ...rest, hours: { days: daysOf(hours) } } : rest
+  })
+}
+
+/** Графік магазину чи складу (лише власник): { days } — свій, 'any' — цілодобово, null — як у мережі. */
+export function setPointHours(networkId, kind, itemId, hours) {
+  return updateOwnNetwork(networkId, (network) => ({
+    ...network,
+    [kind]: network[kind].map((item) => {
+      if (item.id !== itemId) return item
+      const { hours: _old, ...rest } = item
+      return hours === 'any' ? { ...rest, hours: 'any' } : hours ? { ...rest, hours: { days: daysOf(hours) } } : rest
+    }),
+  }))
 }
 
 /** Запис доступу працівника: змінити поля (undefined — прибрати поле; порожній запис — прибрати). */

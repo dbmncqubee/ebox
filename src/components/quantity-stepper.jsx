@@ -13,7 +13,7 @@ import { FIELD_BUTTON } from '@/components/field-button'
 export function QuantityStepper({ label, text, input, unit, onDec, onInc, decDisabled = false, incDisabled = false, className }) {
   return (
     <div className={cn('flex items-center gap-2', className)}>
-      <div data-slot="quantity-stepper" className="flex h-9 w-32 items-center overflow-hidden rounded-md bg-gs-100 px-1 pointer-coarse:w-36">
+      <div data-slot="quantity-stepper" className="flex h-9 w-32 items-center overflow-hidden rounded-md bg-gs-field px-1 pointer-coarse:w-36">
         <Button
           type="button"
           variant="bare"

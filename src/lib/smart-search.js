@@ -94,24 +94,3 @@ export function smartMatch(query, fieldsOrText) {
   const haystack = typeof fieldsOrText === 'string' ? fieldsOrText : searchText(fieldsOrText)
   return compileQuery(query)(haystack)
 }
-
-/**
- * Пошук по списку записів: textOf(запис) → searchText (кеш за об’єктом запису: новий об’єкт — новий текст).
- * → (query) => (запис) => так / ні; для useMemo / filter на сторінках «Чеки», «Покупці», «Залишки».
- */
-export function cachedMatcher(textOf) {
-  const cache = new WeakMap()
-  const textFor = (record) => {
-    let text = cache.get(record)
-    if (text === undefined) {
-      text = searchText(textOf(record))
-      cache.set(record, text)
-    }
-    return text
-  }
-  return (query) => {
-    if (!tokensOf(query).length) return () => true
-    const test = compileQuery(query)
-    return (record) => test(textFor(record))
-  }
-}

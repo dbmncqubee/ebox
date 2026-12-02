@@ -18,7 +18,7 @@
  * раніше, без ДПС, лише якщо FISCAL_PRODUCTION = false (lib/fiscal/receipts.js; увімкнено 2026-11-14).
  */
 
-import { getCurrentUser, thisDevice, subscribe as subscribeAuth } from '@/lib/auth'
+import { getCurrentUser, getPublicProfile, thisDevice, subscribe as subscribeAuth } from '@/lib/auth'
 import { cashApi, isServerShift } from '@/lib/cash'
 import { bonusFor, bonusProgramOf } from '@/lib/bonuses'
 import { autoPart, groupsOf, lineCap, memberLimitOf } from '@/lib/discounts'
@@ -199,8 +199,7 @@ async function viaServer(action) {
 
 /** Сервер не прийняв ціну чи знижку (її щойно змінили) — підтягнути свіжі товари й правила, щоб кошик одразу був правильний. */
 function refreshOnRefusal(error) {
-  // INSTANCE — екземпляр (унікальні номери) уже продали чи прибрали: свіжий товар прибере його з кошика
-  if (['PRICE', 'PRODUCT', 'DISCOUNT_LIMIT', 'FORBIDDEN', 'BAD_BONUS', 'INSTANCE'].includes(error?.code)) syncNow()?.catch?.(() => {})
+  if (['PRICE', 'PRODUCT', 'DISCOUNT_LIMIT', 'FORBIDDEN', 'BAD_BONUS'].includes(error?.code)) syncNow()?.catch?.(() => {})
   throw error
 }
 
@@ -376,7 +375,7 @@ export function roundCash(value, on = true) {
 
 /** Чи заокруглює мережа готівку до 10 коп. (налаштування «Заокруглення»). */
 export function cashRoundingOn(networkId) {
-  return roundingOf(getNetworksSnapshot().find((n) => n.id === networkId)).cash
+  return roundingOf(getNetworksSnapshot().find((n) => n.id === networkId)).on
 }
 
 export function receiptParts(receipt) {
@@ -439,6 +438,13 @@ function nextReceiptNumber(registrarId, mode = readJson(SHIFTS_KEY, {})[registra
 
 /* ---------- чек ---------- */
 
+/** «Продавець» чека: вибраний на касі (lib/sellers) або той, хто ввійшов. */
+function sellerFields(sellerId) {
+  const me = getCurrentUser()
+  const person = sellerId && sellerId !== me?.id ? getPublicProfile(sellerId) : me
+  return person ? { sellerName: formatShortName(person), sellerId: person.id } : {}
+}
+
 /**
  * Провести оплату: чек на відкритій зміні цієї каси (лише свого касира).
  * Способи: 'cash' — готівка (cash — скільки дав покупець, решта рахується);
@@ -452,7 +458,7 @@ function nextReceiptNumber(registrarId, mode = readJson(SHIFTS_KEY, {})[registra
  *   на суму, сплачену грошима.
  *   card — дані оплати з банківського термінала (lib/terminal.js): у чек (receipt.card) і на друк; сума — як «Карткою».
  */
-export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, quote = null, fiscalize = true }) {
+export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, quote = null, fiscalize = true, sellerId = null }) {
   const user = requireSeller(networkId, storeId)
   const shifts = readJson(SHIFTS_KEY, {})
   const shift = shifts[registrarId]
@@ -545,7 +551,8 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
     payments,
     lines,
     cashierName: shift.cashierName,
-    ...(getCurrentUser() ? { sellerName: formatShortName(getCurrentUser()), sellerId: getCurrentUser().id } : {}),
+    // продавець — хто вибраний на касі (стіл продавця, lib/sellers); серверна каса перевіряє його й бере ім’я сама
+    ...sellerFields(sellerId),
     createdAt: new Date().toISOString(),
     ...(vatPayer ? { vatPayer: true } : {}),
     ...(card ? { card } : {}),

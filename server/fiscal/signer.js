@@ -6,7 +6,7 @@
  *   signData(material, bytes, { timestamp, issuer }) → Uint8Array (CAdES, дані всередині; timestamp → CAdES-T)
  *   inspectKey(material) → { owner, taxId, issuer }
  *   verifySigned(bytes) → { signer, timeStamp, time, data }
- *   materialFromStored({ data, password, certData, encCertData }) — запис kep_keys (data-URL) → { key, password, certificates }
+ *   materialFromStored({ data, password, certData, encCertData }) — запис kep_orgs (data-URL) → { key, password, certificates }
  */
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

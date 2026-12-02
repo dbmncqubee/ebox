@@ -83,7 +83,7 @@ export function printLabel(product, priceText, template = DEFAULT_LABEL_TEMPLATE
 /** Ціна для етикетки — у гривнях (ціну в іншій валюті перераховуємо за курсом). */
 export function labelPrice(product, currencies, rates, rounding = null) {
   const code = product.saleCurrency || BASE_CURRENCY
-  if (code === BASE_CURRENCY) return formatUah(product.salePrice ?? 0)
+  if (code === BASE_CURRENCY) return formatUah(roundPrice(Number(product.salePrice ?? 0), rounding))
   const uah = roundPrice(toUah(product.salePrice, resolveRate(currencies, code, rates)), rounding)
   return uah == null ? formatAmount(product.salePrice, code, kindOf(currencies, code)) : formatUah(uah)
 }

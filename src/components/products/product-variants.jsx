@@ -222,7 +222,7 @@ function AttributeNameInput({ value, onChange, taken = [], index }) {
             }
           }}
           placeholder="Назва"
-          aria-label={`Назва характеристики ${index + 1}`}
+          aria-label={`Назва ознаки ${index + 1}`}
           className="w-full sm:w-32"
         />
       </PopoverAnchor>
@@ -235,7 +235,7 @@ function AttributeNameInput({ value, onChange, taken = [], index }) {
         }}
         className="w-44 p-2"
       >
-        <div id={listId} role="listbox" aria-label="Назви характеристик" className="flex flex-col">
+        <div id={listId} role="listbox" aria-label="Назви ознак" className="flex flex-col">
           {options.map((name, i) => (
             <button
               key={name}
@@ -272,7 +272,7 @@ function AttributeValues({ attribute, onChange }) {
   }
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2">
-      <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-1 rounded-md bg-gs-100 px-1 py-1">
+      <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-1 rounded-md bg-gs-field px-1 py-1">
         {attribute.values.map((value) => (
           <span key={value} className="inline-flex h-7 items-center gap-0.5 rounded-sm bg-gs-bg pr-0.5 pl-2 text-xs font-medium shadow-gs-border">
             {value}
@@ -299,7 +299,7 @@ function AttributeValues({ attribute, onChange }) {
           }}
           onBlur={add}
           placeholder={attribute.values.length ? `+ ${attribute.name ? attribute.name.toLocaleLowerCase('uk') : 'значення'}` : 'Значення через кому'}
-          aria-label={`Нове значення «${attribute.name || 'характеристики'}»`}
+          aria-label={`Нове значення «${attribute.name || 'ознаки'}»`}
           className="h-7 min-w-28 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-gs-700"
         />
       </div>
@@ -566,11 +566,11 @@ function ValuePhoto({ item, shared, busy, onPick, onFiles, onClear }) {
 }
 
 /**
- * Вкладка «Варіанти»: «Характеристики» (назва → значення тегами; до 3) → «Варіанти · N» + «Штрихкоди всім без коду» →
+ * Розділ «Варіанти»: «Ознаки» (назва → значення тегами; до 3) → «Варіанти · N» + «Штрихкоди всім без коду» →
  * таблиця. Прибрані поєднання — рядком під таблицею («Повернути»). defaults — ціни й фото товару з вкладки «Основне»
  * (для сірих підказок). Фото варіанту — VariantPhotoCell (лічильник, стрічка фото, перетягування файлів).
  */
-export function VariantsTab({ state, onChange, self, storeId, defaults, currencies = [], showPurchase = true, canQuantity = true, canDelete = true, serialCounts = null }) {
+export function VariantsTab({ state, onChange, self, storeId, defaults, currencies = [], showPurchase = true, canQuantity = true, canDelete = true }) {
   const set = (patch) => onChange({ ...state, ...patch, error: '' })
   // фото варіанту (рішення власника 2026-11-22): без вікна — квадрат фото одразу відкриває вибір файлів; вибрані фото —
   // лише цього варіанту; × на квадраті — знову фото товару (вкладка «Основне», однакові для всіх варіантів)
@@ -699,7 +699,7 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
         </h3>
         {state.attributes.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            Колір, розмір, об’єм… Додайте характеристику і її значення — варіанти з’являться самі, у кожного свій артикул, штрихкод і залишок.
+            Додайте ознаку (колір, розмір, об’єм) і її значення — варіанти з’являться самі, у кожного свій артикул, штрихкод, ціна й залишок.
           </p>
         )}
         {state.attributes.map((attribute, index) => (
@@ -711,15 +711,15 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
                 taken={state.attributes.filter((_, i) => i !== index).map((a) => a.name)}
                 onChange={(name) => setAttribute(index, { ...attribute, name })}
               />
-              <Hint label="Прибрати характеристику">
-                <Button type="button" variant="secondary" size="icon" className="sm:hidden" aria-label={`Прибрати «${attribute.name || 'характеристику'}»`} onClick={() => removeAttribute(index)}>
+              <Hint label="Прибрати ознаку">
+                <Button type="button" variant="secondary" size="icon" className="sm:hidden" aria-label={`Прибрати «${attribute.name || 'ознаку'}»`} onClick={() => removeAttribute(index)}>
                   <Trash2 aria-hidden="true" />
                 </Button>
               </Hint>
             </div>
             <AttributeValues attribute={attribute} onChange={(next) => setAttribute(index, next)} />
-            <Hint label="Прибрати характеристику">
-              <Button type="button" variant="secondary" size="icon" className="max-sm:hidden" aria-label={`Прибрати «${attribute.name || 'характеристику'}»`} onClick={() => removeAttribute(index)}>
+            <Hint label="Прибрати ознаку">
+              <Button type="button" variant="secondary" size="icon" className="max-sm:hidden" aria-label={`Прибрати «${attribute.name || 'ознаку'}»`} onClick={() => removeAttribute(index)}>
                 <Trash2 aria-hidden="true" />
               </Button>
             </Hint>
@@ -729,7 +729,7 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
           <div>
             <Button type="button" variant="secondary" onClick={addAttribute}>
               <Plus aria-hidden="true" />
-              Характеристика
+              Ознака
             </Button>
           </div>
         )}
@@ -859,11 +859,7 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
                       </td>
                       <td className="px-1 py-1">
                         <div className="flex justify-end">
-                          {/* унікальні номери: кількість — скільки екземплярів (вписуються нижче, у кожного варіанту свої) */}
-                          {serialCounts ? (
-                            <span className="flex h-9 w-20 items-center justify-end text-sm tabular-nums text-gs-900">{serialCounts(key, row.id)}</span>
-                          ) : (
-                            <Input
+                          <Input
                               value={row.qty}
                               onChange={(e) => setRow(key, { qty: e.target.value })}
                               disabled={!canQuantity}
@@ -873,7 +869,6 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
                               aria-label={`Кількість «${label}»`}
                               className="w-20 text-right tabular-nums"
                             />
-                          )}
                         </div>
                       </td>
                       <td className="px-1 py-1">

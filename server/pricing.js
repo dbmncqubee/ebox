@@ -38,12 +38,16 @@ export const ratesFor = async (network, products) => (needsRates(network, produc
 /** Ціна товару в гривнях: { min, max } (офіційний курс — з допуском), null — курсу немає зовсім або зараз невідомий. */
 function priceRange(network, product, rates) {
   const code = product.saleCurrency || BASE_CURRENCY
-  if (code === BASE_CURRENCY) return { min: Number(product.salePrice ?? 0), max: Number(product.salePrice ?? 0) }
+  const rounding = roundingOf(network)
+  // ціна в гривнях — теж за спільним заокругленням мережі (рішення власника 2026-12-02)
+  if (code === BASE_CURRENCY) {
+    const value = roundPrice(Number(product.salePrice ?? 0), rounding)
+    return { min: value, max: value }
+  }
   const currencies = network.currencies ?? []
   const info = resolveRate(currencies, code, rates)
   const value = toUah(product.salePrice, info)
   if (value == null) return null
-  const rounding = roundingOf(network)
   const drift = info.mode === 'official' ? (kindOf(currencies, code) === 'crypto' ? DRIFT.crypto : DRIFT.fiat) : 0
   return { min: roundPrice(round2(value * (1 - drift)), rounding), max: roundPrice(round2(value * (1 + drift)), rounding) }
 }

@@ -8,6 +8,7 @@ import { UserAvatar } from '@/components/user-avatar'
 import { canNetwork, getNetworkPeople, isTrusted, normalizePermissions } from '@/lib/networks'
 import { peoplePath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
+import { HeaderAction } from '@/components/networks/settings-header'
 
 /**
  * Вкладка «Працівники» у вікні магазину / складу мережі: власник і учасники, що мають хоч одне правило в ЦІЙ
@@ -43,11 +44,14 @@ export function PlacePeopleTab({ network, item }) {
         ))}
       </ListBox>
       {people.length <= 1 && <p className="text-sm text-muted-foreground">Крім власника, тут ще ніхто не працює</p>}
+      {/* кнопка розділу — праворуч від його назви (рішення власника 2026-12-01) */}
       {canChange && (
-        <Button type="button" variant="secondary" className="self-start max-sm:w-full" onClick={() => navigate(peoplePath(network.id))}>
-          <Contact aria-hidden="true" />
-          Змінити в «Працівниках»
-        </Button>
+        <HeaderAction>
+          <Button type="button" variant="secondary" onClick={() => navigate(peoplePath(network.id))}>
+            <Contact aria-hidden="true" />
+            Змінити в «Працівниках»
+          </Button>
+        </HeaderAction>
       )}
     </div>
   )

@@ -13,6 +13,7 @@ import { thisDevice } from '@/lib/auth'
 import { canNetwork, kindOfLocation } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { bindThisDevice, fetchWorkingNow, registrarsOf, unbindDevice } from '@/lib/workplace'
+import { HeaderAction } from '@/components/networks/settings-header'
 
 const timeFormat = new Intl.DateTimeFormat('uk', { timeStyle: 'short' })
 const DEVICE_ICONS = { phone: Smartphone, mobile: Smartphone, tablet: Tablet, desktop: Laptop }
@@ -117,11 +118,14 @@ export function PointComputers({ network, store }) {
       ) : (
         <p className="text-sm text-muted-foreground">Комп’ютерів ще не прив’язано.</p>
       )}
+      {/* кнопка розділу — праворуч від його назви (рішення власника 2026-12-01) */}
       {canBind && here?.storeId !== store.id && (
-        <Button type="button" variant="secondary" className="self-start max-sm:w-full" aria-haspopup="dialog" onClick={() => setBinding(true)}>
-          <Plus aria-hidden="true" />
-          Прив’язати цей комп’ютер
-        </Button>
+        <HeaderAction>
+          <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setBinding(true)}>
+            <Plus aria-hidden="true" />
+            Прив’язати цей комп’ютер
+          </Button>
+        </HeaderAction>
       )}
       <BindDialog network={network} store={store} registrars={registrars} open={binding} onClose={() => setBinding(false)} current={here} />
       <ConfirmDialog

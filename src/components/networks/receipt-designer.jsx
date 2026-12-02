@@ -380,6 +380,7 @@ function AddBlockButton({ layout, onAdd }) {
         <Button type="button" variant="secondary" disabled={addable.length === 0} className="shrink-0 self-start">
           <Plus aria-hidden="true" />
           Додати блок
+          <ChevronDown aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-52">
@@ -466,7 +467,7 @@ function BlockSettings({ block, onChange }) {
                 value={block.text}
                 onChange={(event) => onChange({ text: event.target.value })}
                 placeholder="Наприклад: Дякуємо за покупку!"
-                className="bg-gs-100 min-h-16 w-full min-w-0 resize-y rounded-md px-3 py-2 text-base transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue md:text-sm"
+                className="bg-gs-field hover:bg-gs-field-hover focus-visible:bg-gs-field-hover min-h-16 w-full min-w-0 resize-y rounded-md px-3 py-2 text-base transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue md:text-sm"
               />
             </div>
           ) : (

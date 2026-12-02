@@ -161,7 +161,7 @@ function SuggestInput({ value, onChange, options, label, placeholder, autoFocus 
 }
 
 /**
- * Вкладка «Характеристики»: рядки «Розділ · Назва · Значення · ×» → «Додати» → швидкі назви, які в мережі вже є (або для
+ * Розділ «Характеристики» вікна товару (згортається, як «Група й знижка»): рядки «Розділ · Назва · Значення · ×» → «Додати» → швидкі назви, які в мережі вже є (або для
  * початку: Бренд, Країна…). rows — [{ key, group, name, value }]; onChange(rows). Порядок за абеткою — після збереження.
  */
 export function SpecsTab({ networkId, rows, onChange }) {
@@ -191,7 +191,7 @@ export function SpecsTab({ networkId, rows, onChange }) {
   const GRID = 'grid grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_minmax(0,2.5fr)_2.25rem] gap-2'
 
   return (
-    <div className="flex flex-col gap-4 pt-2">
+    <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
         Бренд, розміри, гарантія — те, що питають про товар. Розділ збирає схожі разом: «Розміри» → Ширина, Довжина. У всіх
         товарів — за абеткою. Що ви вже вписували, програма пропонує сама.

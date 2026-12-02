@@ -2,9 +2,9 @@
  * Перевірка людей мережі (server/members.js) на ЦЬОМУ комп’ютері: вбудований PostgreSQL (PGlite, у пам’яті) → свій server.js →
  * сценарій через HTTP. Railway і справжня база не зачіпаються.
  *   node scripts/staff-selftest-local.mjs
- * Власник дає одноразове посилання → людина зі СВОЇМ акаунтом приєднується (правила посилання) → може мати й свій бізнес →
- * робочий час і «призупинити» діють лише в мережі власника (поза ним — там лише перегляд, своє — працює) → запит «дозвольте
- * працювати» → звільнити (мережа зникає, акаунт лишається) → вийти самому → перехід старих акаунтів працівників.
+ * Власник вписує ПІБ і пошту → посилання на 24 год → людина створює пароль і вже в мережі з роллю → свого бізнесу й ключа КЕП
+ * не має → робочий час і «призупинити» (поза ним — лише перегляд) → запит «дозвольте працювати» → звільнити (акаунт
+ * видаляється) → повернути новим посиланням → ролі → перехід старих акаунтів працівників.
  */
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -58,48 +58,64 @@ try {
   await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: net })] } })
   const netOf = async (token = owner.token) => (await api('/api/sync?since=0', { token })).json?.records?.find((r) => r.collection === 'networks' && r.id === net.id)?.data ?? null
 
-  // посилання: одноразове, у «Магазин А», набір «Продавець»
-  const created = await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, storeIds: ['st-a'], preset: 'seller' } })
+  // новий працівник (рішення власника 2026-12-01): власник вписує ПІБ і пошту → посилання на 24 год у «Магазин А» з роллю «Продавець»
+  const person = { lastName: 'Касирка', firstName: 'Олена', middleName: 'Петрівна', email: 'Olena@Staff.test' }
+  const noName = await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, ...person, lastName: '', storeIds: ['st-a'], preset: 'seller' } })
+  check('без прізвища посилання не створити', noName.status === 400 && noName.json?.field === 'lastName')
+  const noPlace = await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, ...person, storeIds: [], preset: 'seller' } })
+  check('без точки посилання не створити', noPlace.status === 400 && noPlace.json?.code === 'NO_PLACES')
+  const taken = await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, ...person, email: 'owner@staff.test', storeIds: ['st-a'], preset: 'seller' } })
+  check('пошта вже є в EBox — відмова', taken.status === 409 && taken.json?.code === 'EMAIL_TAKEN')
+  const created = await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, ...person, storeIds: ['st-a'], preset: 'seller' } })
   const token = created.json?.token
-  check('власник створив посилання', created.status === 200 && Boolean(token), JSON.stringify(created.json?.error ?? ''))
+  const hours = (Date.parse(created.json?.invite?.expiresAt) - Date.now()) / 3600000
+  check('власник створив посилання на 24 години', created.status === 200 && Boolean(token) && hours > 23.9 && hours <= 24, JSON.stringify(created.json?.error ?? ''))
+  const listed = (await api(`/api/members/invites?networkId=${net.id}`, { token: owner.token })).json?.invites ?? []
+  check('у списку «Чекає пароля» — ПІБ і пошта', listed.length === 1 && listed[0].lastName === 'Касирка' && listed[0].email === 'olena@staff.test', JSON.stringify(listed))
   const info = await api(`/api/members/invite?token=${encodeURIComponent(token)}`)
-  check('посилання без входу показує, хто й куди кличе', info.json?.owner === 'Власник О. І.' && info.json?.network === 'Маркет' && info.json?.stores?.[0] === 'Магазин А', JSON.stringify(info.json))
-  const ownUse = await api('/api/members/join', { token: owner.token, body: { token } })
-  check('своє посилання власник не використає', ownUse.status === 409 && ownUse.json?.code === 'OWN_INVITE')
+  check(
+    'посилання без входу показує, хто кличе, куди, ПІБ і пошту',
+    info.json?.owner === 'Власник О. І.' && info.json?.network === 'Маркет' && info.json?.stores?.[0] === 'Магазин А' && info.json?.firstName === 'Олена' && info.json?.email === 'olena@staff.test',
+    JSON.stringify(info.json)
+  )
+  const weak = await api('/api/members/join', { body: { token, password: '123' } })
+  check('слабкий пароль — відмова, посилання діє далі', weak.status === 400 && (await api(`/api/members/invite?token=${encodeURIComponent(token)}`)).status === 200)
 
-  // людина реєструється сама (свій акаунт) і приєднується
-  const olena = (await api('/api/auth/register', { body: { lastName: 'Касирка', firstName: 'Олена', email: 'olena@staff.test', password: 'Olena1234' } })).json
-  const joined = await api('/api/members/join', { token: olena.token, body: { token } })
-  check('людина приєдналась за посиланням', joined.status === 200 && joined.json?.networkId === net.id && joined.json?.storeId === 'st-a', JSON.stringify(joined.json))
-  const again = await api('/api/members/join', { token: olena.token, body: { token } })
+  // людина створює пароль — акаунт працівника, одразу в мережі з роллю й увійшла
+  const olena = (await api('/api/members/join', { body: { token, password: 'Olena1234' } })).json
+  check('працівник створив пароль — у мережі, увійшов', olena?.networkId === net.id && olena?.storeId === 'st-a' && Boolean(olena?.token) && olena?.user?.staffOf === net.id, JSON.stringify(olena))
+  const again = await api('/api/members/join', { body: { token, password: 'Olena1234' } })
   check('посилання одноразове', again.status === 410)
+  const login = await api('/api/auth/login', { body: { email: 'olena@staff.test', password: 'Olena1234' } })
+  check('працівник входить своєю поштою й паролем', login.status === 200)
   let cur = await netOf()
   check('правила з посилання: «Продавець» у «Магазин А»', cur.memberIds.includes(olena.user.id) && cur.memberPermissions?.[olena.user.id]?.locations?.['st-a']?.sell === true && !cur.memberPermissions[olena.user.id].locations['st-b'])
   check('людина бачить мережу власника', Boolean(await netOf(olena.token)))
   const own = await api('/api/sync/push', { token: olena.token, body: { ops: [op({ type: 'put', collection: 'networks', id: 'net-own', data: { id: 'net-own', ownerId: olena.user.id, name: 'Свій', memberIds: [], stores: [], warehouses: [] } })] } })
-  check('людина може мати й свій бізнес', own.json?.applied?.length === 1, JSON.stringify(own.json))
+  check('працівник не створить свій бізнес', own.json?.applied?.length === 0 && own.json?.rejected?.length === 1, JSON.stringify(own.json))
+  const kep = await api('/api/kep', { token: olena.token, body: { info: { owner: 'Х', taxId: '1234567890' }, material: { data: 'x', password: 'x' } } })
+  check('працівник не завантажить ключ КЕП', kep.status === 403)
+  const leave = await api('/api/members/leave', { token: olena.token, body: { networkId: net.id } })
+  check('працівник сам не «виходить» — звільняє власник', leave.status === 400 && (await netOf()).memberIds.includes(olena.user.id))
   const sneak = await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: { ...cur, memberIds: [...cur.memberIds, 'someone'] } })] } })
   check('людей з пристрою не додати (лише посиланням)', sneak.json?.applied?.length === 1 && !(await netOf()).memberIds.includes('someone'))
   const notManager = await api('/api/members/status', { token: olena.token, body: { networkId: net.id, userId: owner.user.id, status: 'fired' } })
   check('працівник без правила «Працівники» нікого не звільняє', notManager.status === 403)
 
-  // робочий час: поза ним (з +3 год до +5 год) — у мережі власника лише перегляд; свій бізнес — працює
+  // робочий час: поза ним (з +3 год до +5 год) — у мережі власника лише перегляд
   cur = await netOf()
   const closed = { ...cur, staffHours: { days: Array.from({ length: 7 }, () => ({ from: hhmm(180), to: hhmm(300) })) } }
   await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: closed })] } })
   await wait(31000) // кеш перевірки — 30 с
   const out = await api('/api/me', { token: olena.token })
-  check('поза робочим часом — позначка «лише перегляд» саме для цієї мережі', out.status === 200 && String(out.ro[net.id] ?? '').startsWith('Зараз неробочий час') && !out.ro['*'], JSON.stringify(out.ro))
+  check('поза робочим часом — позначка «лише перегляд» для мережі власника', out.status === 200 && String(out.ro[net.id] ?? '').startsWith('Зараз неробочий час'), JSON.stringify(out.ro))
   check('поза робочим часом — дані мережі приходять', Boolean(await netOf(olena.token)))
-  const outPush = await api('/api/sync/push', {
-    token: olena.token,
-    body: { ops: [op({ type: 'put', collection: 'products', id: 'p-ro', data: { id: 'p-ro', networkId: net.id, name: 'Х', unit: 'pcs' } }), op({ type: 'put', collection: 'products', id: 'p-own', data: { id: 'p-own', networkId: 'net-own', name: 'Своє', unit: 'pcs' } })] },
-  })
-  check('у мережі власника змінювати не можна (дія чекає в черзі), у своїй — можна', outPush.json?.rejected?.[0]?.code === 'OUT_OF_HOURS' && outPush.json?.applied?.length === 1, JSON.stringify(outPush.json))
-  const outBody = await api('/api/fops', { token: olena.token, body: { action: 'people', networkId: net.id } })
+  const outPush = await api('/api/sync/push', { token: olena.token, body: { ops: [op({ type: 'put', collection: 'products', id: 'p-ro', data: { id: 'p-ro', networkId: net.id, name: 'Х', unit: 'pcs' } })] } })
+  check('у мережі власника змінювати не можна (дія чекає в черзі)', outPush.json?.rejected?.[0]?.code === 'OUT_OF_HOURS', JSON.stringify(outPush.json))
+  const outBody = await api('/api/fops', { token: olena.token, body: { action: 'sync', networkId: net.id } })
   check('запит зі змінами в мережу «лише перегляд» — 403 OUT_OF_HOURS', outBody.status === 403 && outBody.json?.code === 'OUT_OF_HOURS')
-  const login = await api('/api/auth/login', { body: { email: 'olena@staff.test', password: 'Olena1234' } })
-  check('увійти поза робочим часом можна', login.status === 200)
+  const loginOut = await api('/api/auth/login', { body: { email: 'olena@staff.test', password: 'Olena1234' } })
+  check('увійти поза робочим часом можна', loginOut.status === 200)
   const allowed = { ...closed, staffAccess: { [olena.user.id]: { allowUntil: new Date(Date.now() + 3600000).toISOString() } } }
   await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: allowed })] } })
   await wait(31000)
@@ -112,6 +128,16 @@ try {
   await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: anyHours })] } })
   await wait(31000)
   check('«Без обмежень» — працює поза загальним графіком', !(await api('/api/me', { token: olena.token })).ro[net.id])
+  // без загального графіка працівників — за графіком її магазину (рішення власника 2026-12-01): мережа зачинена, «Магазин А» — свій, відкритий
+  const byPoint = { ...closed, staffHours: undefined, staffAccess: {}, hours: closed.staffHours, stores: closed.stores.map((s) => (s.id === 'st-a' ? { ...s, hours: 'any' } : s)) }
+  await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: byPoint })] } })
+  await wait(31000)
+  check('графік магазину: «Магазин А» цілодобово — працює, хоч мережа зачинена', !(await api('/api/me', { token: olena.token })).ro[net.id])
+  const pointClosed = { ...byPoint, stores: byPoint.stores.map(({ hours: _h, ...s }) => s) }
+  await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: pointClosed })] } })
+  await wait(31000)
+  check('графік магазину: як у мережі (зачинено) — лише перегляд', Boolean((await api('/api/me', { token: olena.token })).ro[net.id]))
+  await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: { ...pointClosed, hours: undefined } })] } })
 
   // призупинити → лише перегляд у цій мережі; запит «дозвольте працювати» → власник дозволив → працює
   const paused = await api('/api/members/status', { token: owner.token, body: { networkId: net.id, userId: olena.user.id, status: 'paused' } })
@@ -125,62 +151,38 @@ try {
   await api('/api/members/request/answer', { token: owner.token, body: { networkId: net.id, userId: olena.user.id, allow: true } })
   check('власник дозволив — роботу відновлено', !(await api('/api/me', { token: olena.token })).ro[net.id] && !(await netOf()).staffAccess?.[olena.user.id]?.paused)
 
-  // звільнити — мережа зникає, акаунт і свій бізнес лишаються
+  // звільнити — акаунт працівника видаляється цілком
   const fired = await api('/api/members/status', { token: owner.token, body: { networkId: net.id, userId: olena.user.id, status: 'fired' } })
   const loginFired = await api('/api/auth/login', { body: { email: 'olena@staff.test', password: 'Olena1234' } })
-  const hers = (await api('/api/sync?since=0', { token: olena.token })).json?.records ?? []
-  check('звільнено — з мережі прибрано, акаунт і свій бізнес лишились', fired.status === 200 && !(await netOf()).memberIds.includes(olena.user.id) && loginFired.status === 200 && !hers.some((r) => r.id === net.id) && hers.some((r) => r.id === 'net-own'))
+  const meFired = await api('/api/me', { token: olena.token })
+  check('звільнено — з мережі прибрано, акаунт видалено (увійти не вийде)', fired.status === 200 && !(await netOf()).memberIds.includes(olena.user.id) && loginFired.status === 401 && meFired.status === 401)
+  const rehire = await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, ...person, storeIds: ['st-b'], preset: null } })
+  const back = (await api('/api/members/join', { body: { token: rehire.json?.token, password: 'Olena5678' } })).json
+  check('повернути — новим посиланням на ту саму пошту (без ролі — без доступу)', Boolean(back?.user?.id) && back.user.id !== olena.user.id && Object.keys((await netOf()).memberPermissions[back.user.id].locations['st-b'] ?? {}).length === 0)
 
-  // нове посилання → знову в мережі → вийти самому
-  const second = (await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, storeIds: ['st-b'], preset: null } })).json
-  await api('/api/members/join', { token: olena.token, body: { token: second.token } })
-  check('нове посилання без набору — у мережі без доступу', (await netOf()).memberIds.includes(olena.user.id) && Object.keys((await netOf()).memberPermissions[olena.user.id].locations['st-b'] ?? {}).length === 0)
-  const left = await api('/api/members/leave', { token: olena.token, body: { networkId: net.id } })
-  check('людина вийшла з мережі сама', left.status === 200 && !(await netOf()).memberIds.includes(olena.user.id))
+  // скасоване посилання більше не діє
+  const cancelMe = (await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, lastName: 'Скасований', firstName: 'Іван', email: 'cancel@staff.test', storeIds: ['st-a'], preset: 'seller' } })).json
+  await api('/api/members/invite/cancel', { token: owner.token, body: { networkId: net.id, id: cancelMe.invite.id } })
+  check('скасоване посилання не діє', (await api('/api/members/join', { body: { token: cancelMe.token, password: 'Cancel1234' } })).status === 410)
 
   // ролі мережі (рішення власника 2026-11-29): своя роль у запрошенні дає саме її галочки; без правила «Працівники» ролі не змінити
   let withRoles = await netOf()
   withRoles = { ...withRoles, roles: { 'role-shelf': { custom: true, label: 'Викладка', rules: ['productsView', 'labelsPrint', 'bogus'] } } }
   await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: withRoles })] } })
-  const roleInvite = (await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, storeIds: ['st-b'], preset: 'role-shelf' } })).json
+  const roleInvite = (await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, lastName: 'Викладач', firstName: 'Степан', email: 'shelf@staff.test', storeIds: ['st-b'], preset: 'role-shelf' } })).json
   check('запрошення зі своєю роллю мережі', roleInvite?.invite?.preset === 'role-shelf', JSON.stringify(roleInvite))
-  const shelf = (await api('/api/auth/register', { body: { lastName: 'Викладач', firstName: 'Степан', email: 'shelf@staff.test', password: 'Shelf12345' } })).json
-  await api('/api/members/join', { token: shelf.token, body: { token: roleInvite.token } })
+  const shelf = (await api('/api/members/join', { body: { token: roleInvite.token, password: 'Shelf12345' } })).json
   const shelfRules = (await netOf()).memberPermissions?.[shelf.user.id]?.locations?.['st-b'] ?? {}
   check('своя роль дала саме свої галочки (невідомі — геть)', shelfRules.productsView === true && shelfRules.labelsPrint === true && !shelfRules.sell && !('bogus' in shelfRules), JSON.stringify(shelfRules))
   const shelfNet = await netOf(shelf.token)
   await api('/api/sync/push', { token: shelf.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: { ...shelfNet, roles: { seller: { label: 'Хак', rules: ['sell'] } } } })] } })
   check('працівник без правила «Працівники» ролі не змінює', (await netOf()).roles?.seller === undefined && Boolean((await netOf()).roles?.['role-shelf']))
+  const strangerInvite = await api('/api/members/invite', { token: shelf.token, body: { networkId: net.id, lastName: 'Х', firstName: 'Х', email: 'x@staff.test', storeIds: ['st-b'], preset: null } })
+  check('без правила «Працівники» посилання не створити', strangerInvite.status === 403)
+  const oldCode = await api('/api/members/code', { token: shelf.token, body: {} })
+  check('«Код для роботи» прибрано', oldCode.status === 404)
 
-  // «Код для роботи» (рішення власника 2026-11-29): людина бере код у профілі → власник вписує → бачить, хто це → «Додати»
-  const coder = (await api('/api/auth/register', { body: { lastName: 'Кодова', firstName: 'Марія', email: 'code@staff.test', password: 'Code12345' } })).json
-  const first = (await api('/api/members/code', { token: coder.token, body: {} })).json
-  const mine = (await api('/api/members/code', { token: coder.token, body: {} })).json
-  check('код: 6 знаків без схожих символів, діє годину', /^[A-HJKMNP-Z2-9]{6}$/.test(mine?.code ?? '') && Date.parse(mine.expiresAt) - Date.now() > 59 * 60000, JSON.stringify(mine))
-  const status = await api(`/api/members/code?code=${first.code}`, { token: coder.token })
-  check('пристрій бачить, що його код ще діє (той самий цілу годину)', status.json?.valid === true && Boolean(status.json?.expiresAt), JSON.stringify(status.json))
-  const strangerStatus = await api(`/api/members/code?code=${first.code}`, { token: owner.token })
-  check('чужий код через «мій код» не перевірити', strangerStatus.json?.valid === false)
-  const dashed = `${mine.code.slice(0, 3).toLowerCase()}-${mine.code.slice(3)}`
-  const seen = await api('/api/members/code/check', { token: owner.token, body: { networkId: net.id, code: dashed } })
-  check('власник бачить, хто це (дефіс і малі літери не заважають)', seen.status === 200 && seen.json?.name === 'Кодова М.' && seen.json?.already === false, JSON.stringify(seen.json))
-  const strangerCheck = await api('/api/members/code/check', { token: shelf.token, body: { networkId: net.id, code: mine.code } })
-  check('без правила «Працівники» код не перевірити', strangerCheck.status === 403)
-  const added = await api('/api/members/add', { token: owner.token, body: { networkId: net.id, code: mine.code, storeIds: ['st-a'], preset: 'role-shelf' } })
-  const coderRules = (await netOf()).memberPermissions?.[coder.user.id]?.locations?.['st-a'] ?? {}
-  check('додано за кодом з роллю у вибраній точці', added.status === 200 && (await netOf()).memberIds.includes(coder.user.id) && coderRules.labelsPrint === true && !coderRules.sell, JSON.stringify(added.json))
-  const reused = await api('/api/members/add', { token: owner.token, body: { networkId: net.id, code: mine.code, storeIds: ['st-a'], preset: 'seller' } })
-  check('код одноразовий', reused.status === 404)
-  const otherDevice = await api('/api/members/code/check', { token: owner.token, body: { networkId: net.id, code: first.code } })
-  check('людину додано — її коди з інших пристроїв більше не діють', otherDevice.status === 404)
-  let locked = null
-  for (let i = 0; i < 8 && !locked; i += 1) {
-    const r = await api('/api/members/code/check', { token: owner.token, body: { networkId: net.id, code: 'ZZZZZZ' } })
-    if (r.status === 429) locked = r
-  }
-  check('підбір коду: після 5 помилок — пауза (429)', Boolean(locked), JSON.stringify(locked?.json ?? ''))
-
-  // перехід старих акаунтів працівників (власник їх створював): призупинений → свій акаунт, призупинено в мережі;
+  // перехід старих акаунтів працівників (власник їх створював): призупинений → акаунт працівника мережі, призупинено;
   // заготовка без пароля (посилання не використали) → видалено з мережі й бази
   await db.query("INSERT INTO users (id, email, password_hash, profile, kind, employer_id, status) VALUES ('legacy-p', 'petro@staff.test', 'x', '{}', 'staff', $1, 'paused')", [owner.user.id])
   await db.query("INSERT INTO users (id, email, password_hash, profile, kind, employer_id, status, invite_hash) VALUES ('legacy-i', 'ivan@staff.test', 'x', '{}', 'staff', $1, 'active', 'hash')", [owner.user.id])
@@ -188,11 +190,11 @@ try {
   server.kill()
   await wait(500)
   await start()
-  const users = (await db.query("SELECT id, kind FROM users WHERE id IN ('legacy-p', 'legacy-i')")).rows
+  const users = (await db.query("SELECT id, kind, staff_of FROM users WHERE id IN ('legacy-p', 'legacy-i')")).rows
   const after = await netOf()
   check(
-    'старі працівники: свій акаунт (призупинено в мережі), заготовку прибрано',
-    users.length === 1 && users[0].kind === 'owner' && after.staffAccess?.['legacy-p']?.paused === true && after.memberIds.includes('legacy-p') && !after.memberIds.includes('legacy-i'),
+    'старі працівники: акаунт працівника цієї мережі (призупинено), заготовку прибрано',
+    users.length === 1 && users[0].kind === 'owner' && users[0].staff_of === net.id && after.staffAccess?.['legacy-p']?.paused === true && after.memberIds.includes('legacy-p') && !after.memberIds.includes('legacy-i'),
     JSON.stringify({ users, members: after.memberIds })
   )
 } finally {

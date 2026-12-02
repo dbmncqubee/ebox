@@ -1,13 +1,12 @@
 import { lazy, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileKey, Info, Landmark, LogOut, MonitorCog, Palette, Printer, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
+import { FileKey, Info, LogOut, MonitorCog, Palette, Printer, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 // вкладки вантажаться, коли їх уперше відкрили (швидший старт програми; components/settings-dialog.jsx — Suspense)
 const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })))
 const AppearanceTab = named(() => import('@/components/account/appearance-tab'), 'AppearanceTab')
 const KepTab = named(() => import('@/components/account/kep-tab'), 'KepTab')
-const BankTab = named(() => import('@/components/account/bank-tab'), 'BankTab')
 const PrintersTab = named(() => import('@/components/account/printers-tab'), 'PrintersTab')
 const ProfileTab = named(() => import('@/components/account/profile-tab'), 'ProfileTab')
 const SecurityTab = named(() => import('@/components/account/security-tab'), 'SecurityTab')
@@ -27,7 +26,7 @@ import { formatShortName } from '@/lib/user-name'
  * Окно «Налаштування» активного профиля — тот же каркас, что у сетей:
  *   «Профіль» — имя и почта;
  *   «Безпека» — смена пароля, устройства, выход с устройств (с паролем);
- *   «Ключ КЕП» — один ключ электронной подписи на акаунт: загрузить с паролем, заменить, удалить (лише власник;
+ *   «Організації» — ключі КЕП власника: один ключ = одна організація (ФОП чи юрособа), дані з кабінету ДПС;
  *     працівник вкладки не бачить);
  *   «Вигляд» — тема: системна / світла / темна (на этом устройстве);
  *   «Система» — лише програма для Windows: запуск разом з Windows, у треї, що робить хрестик;
@@ -100,25 +99,20 @@ export function AccountSettingsProvider({ children }) {
                 description: 'Пароль і пристрої, на яких виконано вхід',
                 content: <SecurityTab user={user} />,
               },
-              // ключ КЕП — і в працівника (рішення власника 2026-11-29): касир зі своїм ключем, ФОП, підключений до мережі власника (напр. сестра)
-              {
-                value: 'kep',
-                group: 'Обліковий запис',
-                label: 'Ключ КЕП',
-                keywords: ['підпис', 'ключ', 'сертифікат', 'РНОКПП', 'ДПС'],
-                icon: FileKey,
-                content: <KepTab user={user} />,
-              },
-              // свій рахунок ФОП (рішення власника 2026-11-30): перекази без чека — у повний дохід (ліміт ФОП, «Звіти»)
-              {
-                value: 'bank',
-                group: 'Обліковий запис',
-                label: 'Банк',
-                keywords: ['рахунок', 'виписка', 'ПриватБанк', 'Монобанк', 'дохід', 'IBAN', 'переказ'],
-                icon: Landmark,
-                description: 'Перекази на рахунок ФОП — у дохід',
-                content: <BankTab />,
-              },
+              // організації (один ключ КЕП = одна організація) — лише власник бізнесу (рішення власника 2026-12-01); у працівника вкладки немає
+              ...(user.staffOf
+                ? []
+                : [
+                    {
+                      value: 'kep',
+                      group: 'Обліковий запис',
+                      label: 'Організації',
+                      keywords: ['ключ', 'КЕП', 'підпис', 'сертифікат', 'ФОП', 'РНОКПП', 'ЄДРПОУ', 'ДПС'],
+                      description: 'Один ключ КЕП — одна організація (ФОП)',
+                      icon: FileKey,
+                      content: <KepTab user={user} />,
+                    },
+                  ]),
               // «Мої місця» тут НЕМАЄ (рішення власника 2026-11-18): налаштування магазину / складу / мережі — лише
               // з самого місця («Налаштування магазину» на його сторінці, олівець на «Головній», «Підключити касу» тощо)
               {

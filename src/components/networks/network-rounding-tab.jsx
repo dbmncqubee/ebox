@@ -10,7 +10,6 @@ import { roundingOf, roundPrice, saveRounding } from '@/lib/rounding'
 import { ListBox, SwitchRow } from '@/components/list-box'
 
 const STEPS = [
-  { value: '0', label: 'Не заокруглювати' },
   { value: '0.1', label: 'До 10 коп.' },
   { value: '0.5', label: 'До 50 коп.' },
   { value: '1', label: 'До 1 ₴' },
@@ -25,10 +24,10 @@ const MODES = [
 const EXAMPLE = 323.4
 
 /**
- * «Заокруглення» (мережа, правило «Валюти»; група «Каса й оплата»): одна картка, рядки через лінію —
- * 1) «Заокруглювати готівку до 10 коп.» (перемикач; вимкнено — у кошику немає рядка «Заокруглення»);
- * 2) «Ціни в іншій валюті» — крок (список) → «Вгору / До найближчого / Вниз» → приклад «323,40 ₴ → 330,00 ₴».
- * Зберігається одразу, як і «Знижки».
+ * «Заокруглення» (мережа, правило «Валюти»; група «Каса й оплата») — ОДНЕ спільне (рішення власника 2026-12-02):
+ * перемикач «Заокруглювати ціни» → увімкнено: «Крок» (список) → «Вгору / До найближчого / Вниз» → приклад
+ * «323,40 ₴ → 330,00 ₴». Діє на всі ціни в гривнях (і перераховані з іншої валюти) та готівку до сплати (до 10 коп.);
+ * ціна в іншій валюті сама не змінюється. Зберігається одразу, як і «Знижки».
  */
 export function NetworkRoundingTab({ network }) {
   const id = useId()
@@ -57,12 +56,19 @@ export function NetworkRoundingTab({ network }) {
         </Alert>
       )}
       <ListBox aria-busy={busy || undefined}>
-        <SwitchRow id={`${id}-cash`} label="Заокруглювати готівку до 10 коп." description="Монет 1, 2 і 5 копійок уже немає в обігу." checked={rounding.cash} disabled={busy} onChange={(cash) => save({ cash })} />
-
-        <div className="flex flex-col gap-3 px-3 py-3">
-          <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
-              <Label htmlFor={`${id}-step`}>Ціни в іншій валюті</Label>
-              <Select value={String(rounding.priceStep)} disabled={busy} onValueChange={(value) => save({ priceStep: Number(value) })}>
+        <SwitchRow
+          id={`${id}-on`}
+          label="Заокруглювати ціни"
+          description="Усі ціни в гривнях — і введені в ₴, і перераховані з іншої валюти за курсом. Ціна в $ чи € сама не змінюється. Готівку до сплати — до 10 коп."
+          checked={rounding.on}
+          disabled={busy}
+          onChange={(on) => save({ on })}
+        />
+        {rounding.on && (
+          <div className="flex flex-col gap-3 px-3 py-3">
+            <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
+              <Label htmlFor={`${id}-step`}>Крок</Label>
+              <Select value={String(rounding.step)} disabled={busy} onValueChange={(value) => save({ step: Number(value) })}>
                 <SelectTrigger id={`${id}-step`} className="w-full sm:w-56">
                   <SelectValue />
                 </SelectTrigger>
@@ -75,16 +81,13 @@ export function NetworkRoundingTab({ network }) {
                 </SelectContent>
               </Select>
             </div>
-          {rounding.priceStep > 0 && (
-            <>
-              <Segmented label="Як заокруглювати" options={MODES} value={rounding.priceMode} disabled={busy} onChange={(priceMode) => save({ priceMode })} />
-              <p className="text-sm tabular-nums">
-                <span className="text-muted-foreground">Приклад: </span>
-                {formatUah(EXAMPLE)} → <span className="font-semibold">{formatUah(roundPrice(EXAMPLE, rounding))}</span>
-              </p>
-            </>
-          )}
-        </div>
+            <Segmented label="Як заокруглювати" options={MODES} value={rounding.mode} disabled={busy} onChange={(mode) => save({ mode })} />
+            <p className="text-sm tabular-nums">
+              <span className="text-muted-foreground">Приклад: </span>
+              {formatUah(EXAMPLE)} → <span className="font-semibold">{formatUah(roundPrice(EXAMPLE, rounding))}</span>
+            </p>
+          </div>
+        )}
       </ListBox>
     </div>
   )

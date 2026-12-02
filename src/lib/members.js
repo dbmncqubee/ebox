@@ -6,9 +6,9 @@ import { showNotice } from '@/lib/notices'
 import { syncNow } from '@/lib/sync'
 
 /*
- * Люди мережі (server/members.js, рішення власника 2026-11-29). Акаунт належить людині: власник не створює працівників, а дає
- * одноразове посилання (QR, 72 год) у свої магазини — людина реєструється чи входить, і її одразу додано з правилами
- * посилання. «Призупинити» й «Звільнити» — лише в цій мережі (звільнили — мережа зникає, акаунт лишається).
+ * Люди мережі (server/members.js, рішення власника 2026-12-01). Працівника реєструє власник (чи довірений): прізвище, ім’я,
+ * по батькові, пошта, точки й роль → одноразове посилання на 24 години (QR) → власник надсилає його сам → людина створює
+ * пароль і вже в мережі (lib/auth acceptStaffInvite). Акаунт працівника — лише для цієї мережі; «Звільнити» — акаунт видаляється.
  * Робочий час — загальний network.staffHours і свій network.staffAccess[id].hours / allowUntil (lib/networks setStaffHours,
  * setMemberHours, allowStaffNow); поза ним у цій мережі ЛИШЕ ПЕРЕГЛЯД: сервер каже, де саме (X-EBox-Readonly, lib/api),
  * програма вимикає зміни в цій мережі (lib/networks isReadOnly), унизу — плашка (components/out-of-hours.jsx).
@@ -21,66 +21,26 @@ const call = (path, body) => {
   return apiFetch(path, { token: user ? getAccountToken(user.id) : null, body })
 }
 
-/** Посилання в мережу (сайт; у програмі для Windows — адреса сайту). */
+/** Посилання для працівника (сайт; у програмі для Windows — адреса сайту). */
 export function inviteUrl(token) {
   const origin = API_BASE || (typeof window !== 'undefined' && window.location.protocol.startsWith('http') ? window.location.origin : SITE)
   return `${origin}/#/join?invite=${encodeURIComponent(token)}`
 }
 
-/** Нове посилання → { invite: { id, storeIds, preset, expiresAt }, token }. preset — роль мережі (lib/rules rolesOf) чи null. */
-export const createInvite = (networkId, storeIds, preset) => call('/api/members/invite', { networkId, storeIds, preset })
+/**
+ * Нове посилання для працівника → { invite: { id, lastName, firstName, middleName, email, storeIds, preset, expiresAt }, token }.
+ * person — { lastName, firstName, middleName, email }; preset — роль мережі (lib/rules rolesOf) чи null.
+ */
+export const createInvite = (networkId, person, storeIds, preset) => call('/api/members/invite', { networkId, ...person, storeIds, preset })
+/** Дійсні посилання мережі (хто ще не створив пароль) → [invite]. */
+export const listInvites = (networkId) => call(`/api/members/invites?networkId=${encodeURIComponent(networkId)}`).then((r) => r.invites)
 export const cancelInvite = (networkId, id) => call('/api/members/invite/cancel', { networkId, id })
 
-/** Куди кличе посилання (без входу) → { network, owner, stores, expiresAt }. */
+/** Хто й куди за посиланням (без входу) → { network, owner, stores, expiresAt, lastName, firstName, middleName, email }. */
 export const getInviteInfo = (token) => apiFetch(`/api/members/invite?token=${encodeURIComponent(token)}`)
 
-/** Приєднатися за посиланням профілем userId (за замовчуванням — поточним) → { networkId, storeId, already? }. */
-export async function joinByInvite(token, userId = getCurrentUser()?.id) {
-  const result = await apiFetch('/api/members/join', { token: userId ? getAccountToken(userId) : null, body: { token } })
-  await syncNow().catch(() => {})
-  return result
-}
-
-/*
- * «Код для роботи» (рішення власника 2026-11-29): людина бере код у профілі (одноразовий, година), власник вписує його в «Запросити».
- * Код показуємо як «K7M-4QX»; вписати можна як завгодно — пробіли, дефіси й регістр не важать.
- */
-export const formatJoinCode = (code) => (code?.length === 6 ? `${code.slice(0, 3)}-${code.slice(3)}` : (code ?? ''))
-const codeKey = (userId) => `ebox.joinCode.${userId}`
-const MIN_LEFT_MS = 60000 // лишилось менше хвилини — уже новий
-
-/**
- * Мій код → { code, expiresAt }: ОДИН на годину (рішення власника 2026-11-29) — пристрій пам’ятає його й показує щоразу, доки він
- * діє; сервер підтверджує (не використаний, не застарів), інакше — новий.
- */
-export async function getJoinCode() {
-  const user = getCurrentUser()
-  let saved = null
-  try {
-    saved = JSON.parse(localStorage.getItem(codeKey(user?.id)) ?? 'null')
-  } catch {
-    saved = null
-  }
-  if (saved?.code && Date.parse(saved.expiresAt) - Date.now() > MIN_LEFT_MS) {
-    const state = await call(`/api/members/code?code=${encodeURIComponent(saved.code)}`)
-    if (state?.valid) return { code: saved.code, expiresAt: state.expiresAt ?? saved.expiresAt }
-  }
-  const fresh = await call('/api/members/code', {})
-  try {
-    localStorage.setItem(codeKey(user?.id), JSON.stringify(fresh))
-  } catch {
-    // немає місця чи заборонено — код усе одно показуємо, наступного разу буде новий
-  }
-  return fresh
-}
-/** Хто це за кодом → { name, already }. */
-export const checkJoinCode = (networkId, code) => call('/api/members/code/check', { networkId, code })
-/** Додати людину з кодом у точки storeIds з роллю preset (чи null — правила потім) → { userId, name }. */
-export async function addByJoinCode(networkId, code, storeIds, preset) {
-  const result = await call('/api/members/add', { networkId, code, storeIds, preset })
-  await syncNow().catch(() => {})
-  return result
-}
+/** Акаунт працівника саме цієї мережі (створив власник за посиланням): свого бізнесу, ключа КЕП і «Вийти з мережі» немає. */
+export const isStaffAccount = (user = getCurrentUser()) => Boolean(user?.staffOf)
 
 /** Призупинити ('paused') / відновити ('active') / звільнити ('fired') людину в мережі. */
 export async function setMemberStatus(networkId, userId, status) {

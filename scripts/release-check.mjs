@@ -13,9 +13,10 @@ const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx'
 const STEPS = [
   { name: 'Збірка інтерфейсу', cmd: npx, args: ['vite', 'build', '--logLevel', 'error'] },
   { name: 'Фіскальні документи (контрольні числа, XML)', script: 'scripts/fiscal-selftest.mjs' },
+  { name: 'Робочий час: мережа, точки, працівники', script: 'scripts/work-hours-selftest.mjs' },
   { name: 'Каса на сервері: зміна, чеки онлайн і офлайн, Z-звіт', script: 'scripts/server-fiscal-selftest.mjs' },
   { name: 'Каса через сервер: відкрити → продати → повернути → закрити', script: 'scripts/server-cash-selftest.mjs' },
-  { name: 'ФОП мережі: згода, каси ФОП з ДПС, продаж від імені ФОП', script: 'scripts/server-fops-selftest.mjs' },
+  { name: 'Організації: кілька ключів, каси кожної', script: 'scripts/server-fops-selftest.mjs' },
   { name: 'Синхронізація між пристроями', script: 'scripts/sync-selftest-local.mjs' },
   { name: 'Захист: права учасників на сервері', script: 'scripts/access-selftest-local.mjs' },
   { name: 'Робоче місце: магазин, прив’язаний комп’ютер, запит доступу', script: 'scripts/workplace-selftest-local.mjs' },
@@ -23,7 +24,6 @@ const STEPS = [
   { name: 'Фото товарів', script: 'scripts/photos-selftest-local.mjs' },
   { name: 'Захист: вхід, квиток, звіти про помилки, заголовки', script: 'scripts/security-selftest-local.mjs' },
   { name: 'Термінал каси з телефона', script: 'scripts/terminal-selftest-local.mjs' },
-  { name: 'Виписки банку: дохід на рахунок без чека', script: 'scripts/bank-selftest-local.mjs' },
   { name: 'Журнал дій', script: 'scripts/journal-selftest-local.mjs', long: true },
   { name: 'Працівники й робочий час', script: 'scripts/staff-selftest-local.mjs', long: true },
 ]

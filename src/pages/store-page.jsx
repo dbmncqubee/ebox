@@ -1,7 +1,8 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { productsByCode } from '@/lib/barcode'
-import { ArrowDown, ArrowUp, ArrowUpDown, FileDown, FolderTree, PackageOpen, Pencil, Plus, Printer, Upload } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, FileDown, FolderTree, Layers, Package, PackageOpen, Pencil, Plus, Printer, Upload } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -18,7 +19,7 @@ import { NotFound } from '@/components/not-found'
 import { PageHeader } from '@/components/page'
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { ProductDetails, VariantGroupDetails } from '@/components/products/product-details'
-import { collapseVariants, groupStockAt, optionLabel, range, variantGroups } from '@/lib/variants'
+import { collapseVariants, optionLabel, range, variantGroups } from '@/lib/variants'
 import { ProductDialog } from '@/components/products/product-dialogs'
 import { PrintLabelDialog } from '@/components/products/print-label-dialog'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
@@ -34,19 +35,21 @@ import { locationPath, networkPath, networkProductsPath } from '@/lib/routes'
 import { useWorkplace } from '@/lib/workplace'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
 import { playScanSignal } from '@/lib/scan-sound'
-import { deleteProduct, deleteProducts, getProductById, minStockAt, stockAt } from '@/lib/products'
+import { deleteProduct, deleteProducts, getProductById, minStockAt, stockState } from '@/lib/products'
+import { StockBadge } from '@/components/stock-badge'
+import { useSidebar } from '@/components/ui/sidebar'
+import { useShownRows } from '@/hooks/use-shown-rows'
 import { BulkBar } from '@/components/products/bulk-actions'
 import { cn, round3 } from '@/lib/utils'
 import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
-import { plural } from '@/lib/plural'
+import { plural, VARIANT_FORMS } from '@/lib/plural'
 
-const VARIANT_FORMS = ['варіант', 'варіанти', 'варіантів']
 import { groupPath, groupsOf, withDescendants } from '@/lib/discounts'
 import { GroupPills } from '@/components/products/group-pills'
 import { Checkbox } from '@/components/checkbox-cell'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { roundingOf, roundPrice } from '@/lib/rounding'
-import { EmptyTableRow } from '@/components/empty-state'
+import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { useUrlAction } from '@/hooks/use-url-action'
@@ -55,11 +58,21 @@ const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
 /** Залишок товару: у точці або («Уся мережа») разом у точках places. sv — useStockView (де видно лише «є / немає» — Infinity / 0). */
 const stockIn = (p, store, places, sv) => (places ? round3(places.reduce((acc, x) => acc + sv.qty(p, x.item.id), 0)) : sv.qty(p, store.id))
-/** Чи нижче мінімуму: у точці або («Уся мережа») хоч в одній (де видно лише «є / немає» — не знаємо, тож ні). */
-const lowAt = (p, id, sv) => sv.exactAt(id) && minStockAt(p, id) > 0 && stockAt(p, id) < minStockAt(p, id)
-const isLowIn = (p, store, places, sv) => (places ? places.some((x) => lowAt(p, x.item.id, sv)) : lowAt(p, store.id, sv))
 /** Разом по варіантах товару в точці. */
 const groupIn = (group, id, sv) => group.variants.reduce((acc, p) => acc + sv.qty(p, id), 0)
+/** Мінімум товару в точці — лише де кількість видно точно (де видно «є / немає» — не знаємо, тож 0). */
+const minAt = (p, id, sv) => (sv.exactAt(id) ? minStockAt(p, id) : 0)
+/** Мітка залишку товару в точці (рішення власника 2026-12-02): є — зелена, на мінімумі чи нижче — жовта, немає — червона. */
+const stateAt = (p, id, sv) => stockState(sv.qty(p, id), minAt(p, id, sv))
+/** «мін. N» під міткою — мінімум задано, а кількість на ньому чи нижче. */
+const minNote = (p, id, sv) => {
+  const min = minAt(p, id, sv)
+  return min > 0 && sv.qty(p, id) <= min ? `мін. ${amount.format(min)}` : ''
+}
+/** Скільки варіантів товару на мінімумі чи нижче. */
+const lowVariants = (group, id, sv) => group.variants.filter((p) => minNote(p, id, sv)).length
+/** Мітка товару з характеристиками: немає жодного — червона; хоч один варіант на мінімумі чи нижче — жовта. */
+const groupStateAt = (group, id, sv) => (groupIn(group, id, sv) > 0 ? (lowVariants(group, id, sv) > 0 ? 'low' : 'ok') : 'out')
 
 /**
  * Сторінка магазину «Товари»: каталог мережі (товар один на всю мережу) з кількістю
@@ -91,8 +104,9 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
   const [selectedId, setSelectedId] = useState(null)
   // вікно товару: 'new' — новий звичайний товар, 'new-variants' — новий товар з варіантами («Додати товар» → меню), true — редагування вибраного
   const [dialog, setDialog] = useState(null)
-  // «Додати товар» з пошуку Ctrl+K (?new=product)
+  // «Додати товар» з пошуку Ctrl+K (?new=product, ?new=product-variants)
   useUrlAction('product', () => setDialog('new'))
+  useUrlAction('product-variants', () => setDialog('new-variants'))
   // стабільні (useCallback) — рядки таблиці memo і не перемальовуються через нові функції
   const selectProduct = useCallback((id) => setSelectedId(id), [])
   const checkProducts = useCallback(
@@ -125,12 +139,16 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
   const groupIds = useMemo(() => new Set(groups.map((g) => g.id)), [groups])
   // вибрану групу видалили — знову «Усі групи»
   const activeGroup = groupFilter === 'all' || groupFilter === 'none' || groupIds.has(groupFilter) ? groupFilter : 'all'
+  // товари вибраної групи («пігулки»), ще без пошуку — від них залежать стовпці «Артикул» / «Штрихкод»
+  const groupList = useMemo(() => {
+    if (activeGroup === 'all') return products
+    const inGroup = activeGroup === 'none' ? (p) => !p.groupId || !groupIds.has(p.groupId) : ((ids) => (p) => ids.has(p.groupId))(withDescendants(groups, activeGroup))
+    return products.filter(inGroup)
+  }, [products, groups, groupIds, activeGroup])
   const filtered = useMemo(() => {
-    const inGroup =
-      activeGroup === 'all' ? null : activeGroup === 'none' ? (p) => !p.groupId || !groupIds.has(p.groupId) : ((ids) => (p) => ids.has(p.groupId))(withDescendants(groups, activeGroup))
     // запит розбираємо раз (lib/product-search), текст товару — з кешу
     const match = productMatcher(trimmed)
-    const list = inGroup || match ? products.filter((p) => (!inGroup || inGroup(p)) && (!match || match(p))) : products
+    const list = match ? groupList.filter(match) : groupList
     // за назвою від А до Я — так уже впорядковано (useNetworkProducts): не сортуємо заново
     if (sort.key === 'name' && sort.dir === 1) return list
     const value = {
@@ -149,7 +167,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
     })
     return keyed.map((x) => x.p)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, trimmed, groups, groupIds, activeGroup, sort, store, places, stockView])
+  }, [groupList, trimmed, sort, store, places, stockView])
   // товар з характеристиками (рішення власника 2026-11-22, макет А2): варіанти — ОДНИМ рядком товару, подробиці праворуч
   const vGroups = useMemo(() => variantGroups(products), [products])
   const items = useMemo(() => collapseVariants(filtered, vGroups), [filtered, vGroups])
@@ -157,9 +175,10 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
   useEffect(() => warmProductSearch(products), [products])
   // вибрані, яких уже немає (видалили), — не рахуємо
   const checkedIds = useMemo(() => (checked.size ? products.filter((p) => checked.has(p.id)).map((p) => p.id) : []), [products, checked])
-  // стовпці «Артикул» / «Штрихкод» — лише якщо хоч в одного товару є значення
-  const showSku = useMemo(() => products.length === 0 || products.some((p) => p.sku), [products])
-  const showCode = useMemo(() => products.length === 0 || products.some((p) => p.code), [products])
+  // стовпці «Артикул» / «Штрихкод» — лише якщо хоч в одного товару ВИБРАНОЇ ГРУПИ є значення (рішення власника 2026-12-02;
+  // пошук стовпців не ховає — таблиця не стрибає під час набору)
+  const showSku = useMemo(() => groupList.length === 0 || groupList.some((p) => p.sku), [groupList])
+  const showCode = useMemo(() => groupList.length === 0 || groupList.some((p) => p.code), [groupList])
   /** Товар цієї мережі за id (покажчик знімка, а не перебір каталогу). */
   const productOf = (id) => {
     const p = id ? getProductById(id) : null
@@ -185,16 +204,31 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
   const selectedGroup = typeof selectedId === 'string' && selectedId.startsWith('g:') ? vGroups.get(selectedId.slice(2)) : undefined
   const selected = selectedGroup ? selectedGroup.variants[0] : selectedOne
   const editing = dialog === true && canEdit ? selected : undefined
-  const creating = dialog === 'new' && canAdd
+  const creating = (dialog === 'new' || dialog === 'new-variants') && canAdd
 
-  // «Додати товар» — головна кнопка; телефон — коротко «Додати» на всю ширину рядка
-  // одне вікно для всіх видів (рішення власника 2026-11-28): варіанти й унікальні номери — перемикачами в самому вікні
+  // «Додати товар» — головна кнопка зі списком (рішення власника 2026-12-01): «Звичайний товар» / «Товар з варіантами» — два окремі
+  // вікна; телефон — коротко «Додати» на всю ширину рядка
   const addButton = canAdd && (
-    <Button type="button" className="max-sm:min-w-0 max-sm:flex-1" aria-haspopup="dialog" onClick={() => setDialog('new')}>
-      <Plus aria-hidden="true" />
-      <span className="sm:hidden">Додати</span>
-      <span className="max-sm:hidden">Додати товар</span>
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" className="max-sm:min-w-0 max-sm:flex-1">
+          <Plus aria-hidden="true" />
+          <span className="sm:hidden">Додати</span>
+          <span className="max-sm:hidden">Додати товар</span>
+          <ChevronDown aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="bottom" align="end" className="w-60">
+        <DropdownMenuItem onSelect={() => setDialog('new')}>
+          <Package aria-hidden="true" />
+          Звичайний товар
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setDialog('new-variants')}>
+          <Layers aria-hidden="true" />
+          Товар з варіантами
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 
   return (
@@ -375,11 +409,12 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
       {canNetwork(network, 'productGroups') && <GroupsDialog network={network} open={groupsOpen} onOpenChange={setGroupsOpen} />}
 
       {(canAdd || canEdit) && (
-        // Одне вікно: «Додати товар» — порожнє, «Редагувати» — з даними товару
+        // два вікна: звичайний товар і товар з варіантами; «Редагувати» — вікно за видом товару
         <ProductDialog
           network={network}
           store={store}
           product={creating ? undefined : editing}
+          withVariantsNew={dialog === 'new-variants'}
           open={creating || Boolean(editing)}
           onOpenChange={(open) => !open && setDialog(null)}
           onPrintLabel={canLabels ? setPrintFor : undefined}
@@ -401,21 +436,39 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
 
 /** Ціна у валюті товару (праворуч); якщо не гривня — під нею сума в гривнях (4px). */
 function PriceCell({ value, code = BASE_CURRENCY, currencies, rates, rounding = null, className }) {
-  const isBase = !code || code === BASE_CURRENCY
-  const uah = isBase ? null : roundPrice(toUah(value, resolveRate(currencies, code, rates)), rounding)
   // ціни не вказано — риска, а не «0,00 ₴»
   if (value == null || value === '') return <TableCell className={cn('text-right text-muted-foreground', className)}>—</TableCell>
   return (
     <TableCell className={cn('text-right tabular-nums', className)}>
-      <div className="flex flex-col items-end gap-1">
-        <span>{formatAmount(value, code || BASE_CURRENCY, kindOf(currencies, code))}</span>
-        {!isBase && (
-          <span className="text-xs text-muted-foreground">
-            {uah == null ? (rates.loading ? 'курс оновлюється…' : 'курс недоступний') : `≈ ${formatUah(uah)}`}
-          </span>
-        )}
-      </div>
+      <PriceText value={value} code={code} currencies={currencies} rates={rates} rounding={rounding} />
     </TableCell>
+  )
+}
+
+/** Ціна: у своїй валюті, під нею дрібно сірим «≈ … ₴» (іноземна валюта). Таблиця й картки на телефоні — однаково. */
+function PriceText({ value, code = BASE_CURRENCY, currencies, rates, rounding = null, strong = false }) {
+  if (value == null || value === '') return <span className="text-muted-foreground">—</span>
+  const isBase = !code || code === BASE_CURRENCY
+  // ціна в гривнях — за спільним заокругленням мережі (рішення власника 2026-12-02); змінилась — під нею дрібно введена
+  if (isBase) {
+    const shown = roundPrice(Number(value), rounding)
+    return (
+      <span className="flex flex-col items-end gap-1 tabular-nums">
+        <span className={cn(strong && 'text-base font-semibold')}>{formatUah(shown)}</span>
+        {shown !== Number(value) && <span className="text-xs text-muted-foreground">до заокр. {formatUah(value)}</span>}
+      </span>
+    )
+  }
+  const uah = roundPrice(toUah(value, resolveRate(currencies, code, rates)), rounding)
+  return (
+    <span className="flex flex-col items-end gap-1 tabular-nums">
+      <span className={cn(strong && 'text-base font-semibold')}>{formatAmount(value, code || BASE_CURRENCY, kindOf(currencies, code))}</span>
+      {(
+        <span className="text-xs text-muted-foreground">
+          {uah == null ? (rates.loading ? 'курс оновлюється…' : 'курс недоступний') : `≈ ${formatUah(uah)}`}
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -441,6 +494,146 @@ function SortHead({ label, column, sort, onSort, className }) {
   )
 }
 
+
+/**
+ * «Товари» на телефоні — картками замість таблиці (рішення власника 2026-12-02): назва на всю ширину (переноситься) → нижче
+ * ліворуч мітка залишку (StockBadge), «мін. N» і артикул, праворуч ціна (16px, semibold; іноземна — під нею «≈ … ₴»).
+ * Картка — як плитка каси (surface, 12px, поле 12px), між картками 12px. Натиснули — панель товару; галочка (є дії над
+ * кількома) — ліворуч у нижньому рядку. Товар з характеристиками — одна картка: угорі товар, нижче кожен варіант рядком.
+ */
+function ProductCards({ items, count, sentinel, ctx, checked, onCheck, onSelect, empty, emptyActions }) {
+  if (items.length === 0) {
+    return (
+      <EmptyState icon={PackageOpen} title={empty}>
+        {emptyActions}
+      </EmptyState>
+    )
+  }
+  return (
+    <ul aria-label="Товари" className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      {items.slice(0, count).map((x) =>
+        x.group ? (
+          <li key={`g-${x.group.groupId}`}>
+            <GroupCard item={x} ctx={ctx} checked={checked} onCheck={onCheck} onSelect={onSelect} />
+          </li>
+        ) : (
+          <li key={x.id}>
+            <ProductCard product={x} ctx={ctx} checked={checked} onCheck={onCheck} onSelect={onSelect} />
+          </li>
+        )
+      )}
+      {count < items.length && (
+        <li key={`more-${count}`} ref={sentinel} className="py-3 text-center text-sm text-muted-foreground">
+          Ще {items.length - count}…
+        </li>
+      )}
+    </ul>
+  )
+}
+
+const CARD_BUTTON = 'flex w-full flex-col gap-2 p-3 text-left outline-none transition-[filter] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue active:brightness-110'
+
+/** Мітка залишку товару тут (або разом у точках «Уся мережа») і «мін. N». */
+function CardStock({ product, ctx }) {
+  const { store, places, sv } = ctx
+  const here = stockIn(product, store, places, sv)
+  const note = places ? '' : minNote(product, store.id, sv)
+  return (
+    <>
+      <StockBadge state={places ? stockState(here) : stateAt(product, store.id, sv)} text={sv.text(here, product.unit, places ? null : store.id)} />
+      {note && <span className="text-xs text-muted-foreground">{note}</span>}
+    </>
+  )
+}
+
+function ProductCard({ product, ctx, checked, onCheck, onSelect }) {
+  const { network, currencies, rates } = ctx
+  return (
+    // галочка лежить поверх картки в нижньому рядку (та сама клітинка сітки), щоб не бути кнопкою в кнопці
+    <div data-keep-frame="" className="surface grid rounded-xl">
+      <button type="button" aria-label={`${product.name} — подробиці`} onClick={() => onSelect(product.id)} className={cn(CARD_BUTTON, 'col-start-1 row-start-1 rounded-xl')}>
+        <span className="text-sm font-medium break-words">{product.name}</span>
+        <span className="flex min-h-10 items-center justify-between gap-3">
+          <span className={cn('flex min-w-0 flex-wrap items-center gap-2', checked && 'pl-10')}>
+            <CardStock product={product} ctx={ctx} />
+            {product.sku && <span className="font-mono text-xs text-muted-foreground">{product.sku}</span>}
+          </span>
+          <PriceText value={product.salePrice} code={product.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} strong />
+        </span>
+      </button>
+      {checked && (
+        <span className="col-start-1 row-start-1 self-end justify-self-start pb-3 pl-1">
+          <Checkbox label={`Вибрати «${product.name}»`} checked={checked.has(product.id)} onChange={(on) => onCheck([product.id], on)} />
+        </span>
+      )}
+    </div>
+  )
+}
+
+function GroupCard({ item, ctx, checked, onCheck, onSelect }) {
+  const { network, store, places, sv, currencies, rates } = ctx
+  const { group, matches } = item
+  const first = group.variants[0]
+  const here = places ? round3(places.reduce((acc, x) => acc + groupIn(group, x.item.id, sv), 0)) : groupIn(group, store.id, sv)
+  const low = places ? 0 : lowVariants(group, store.id, sv)
+  const ids = group.variants.map((p) => p.id)
+  const on = checked ? ids.filter((id) => checked.has(id)).length : 0
+  return (
+    <div data-keep-frame="" className="surface flex flex-col rounded-xl">
+      <div className="grid">
+        <button type="button" aria-label={`${group.base} — ${group.variants.length} варіантів, подробиці`} onClick={() => onSelect(`g:${group.groupId}`)} className={cn(CARD_BUTTON, 'col-start-1 row-start-1 rounded-xl')}>
+          <span className="flex flex-col gap-1">
+            <span className="text-sm font-medium break-words">{group.base}</span>
+            <span className="text-xs text-muted-foreground">{plural(group.variants.length, VARIANT_FORMS)} · {group.attributes.map((a) => a.name).join(', ')}</span>
+          </span>
+          <span className="flex min-h-10 items-center justify-between gap-3">
+            <span className={cn('flex min-w-0 flex-wrap items-center gap-2', checked && 'pl-10')}>
+              <StockBadge state={places ? stockState(here) : groupStateAt(group, store.id, sv)} text={sv.text(here, first.unit, places ? null : store.id)} />
+              {low > 0 && <span className="text-xs text-muted-foreground">мало: {low} вар.</span>}
+            </span>
+            <span className="text-base font-semibold whitespace-nowrap tabular-nums">{rangeText(group.variants, 'salePrice', 'saleCurrency', currencies, rates, roundingOf(network)) ?? '—'}</span>
+          </span>
+        </button>
+        {checked && (
+          <span className="col-start-1 row-start-1 self-end justify-self-start pb-3 pl-1">
+            <Checkbox label={`Вибрати «${group.base}» (усі варіанти)`} checked={on === ids.length} indeterminate={on > 0 && on < ids.length} onChange={(v) => onCheck(ids, v)} />
+          </span>
+        )}
+      </div>
+      {/* варіанти — рядками під товаром: значення характеристик · мітка · ціна */}
+      <div className="flex flex-col divide-y">
+        {matches.map((v) => (
+          <button key={v.id} type="button" aria-label={`${optionLabel(v)} — подробиці`} onClick={() => onSelect(v.id)} className={cn(CARD_BUTTON, 'flex-row items-center gap-3')}>
+            <span className="min-w-0 flex-1 truncate text-sm">{optionLabel(v)}</span>
+            <CardStock product={v} ctx={ctx} />
+            <span className="shrink-0 text-sm font-medium tabular-nums">
+              <PriceText value={v.salePrice} code={v.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} />
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Стовпець «Група» (рішення власника 2026-12-02): сама група — звичайним текстом, під нею дрібно сірим — шлях до неї
+ * («Запчастини для генераторів / Бензинові 5-6 кВт»); верхня група — без другого рядка. Довге — «…» в один рядок.
+ */
+function GroupCell({ group }) {
+  return (
+    <TableCell className="@max-[40rem]:hidden">
+      {group ? (
+        <span className="mx-auto flex max-w-56 flex-col items-center gap-1">
+          <span className="max-w-full truncate">{group.name}</span>
+          {group.parent && <span className="max-w-full truncate text-xs text-muted-foreground">{group.parent}</span>}
+        </span>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      )}
+    </TableCell>
+  )
+}
 
 /**
  * Таблиця товарів (рішення власника 2026-11-17 — читається очима): ☐ → Назва (першою, ліворуч) → Артикул → Код
@@ -486,7 +679,8 @@ function ProductsTable({ network, store, places = null, products, searching = fa
   }, [resetKey])
   const sv = useStockView(network)
   const currencies = network.currencies ?? []
-  const paths = useMemo(() => new Map(groups.map((g) => [g.id, groupPath(groups, g.id)])), [groups])
+  // група рядка: { name — сама група, parent — шлях до неї «Генератори / Бензинові» або '' }
+  const paths = useMemo(() => new Map(groups.map((g) => [g.id, { name: g.name, parent: g.parentId ? groupPath(groups, g.parentId) : '' }])), [groups])
   const hasGroups = groups.length > 0
   const cols = 3 + (checked ? 1 : 0) + (showSku ? 1 : 0) + (showCode ? 1 : 0) + (hasGroups ? 1 : 0) + (showPurchase ? 1 : 0) + (places?.length ?? 0)
   // спільне для всіх рядків — один об’єкт, поки нічого з цього не змінилось (рядки memo не перемальовуються)
@@ -499,6 +693,24 @@ function ProductsTable({ network, store, places = null, products, searching = fa
     if (!checked?.size) return { allOn: false, someOn: false }
     return { allOn: allIds.length > 0 && allIds.every((id) => checked.has(id)), someOn: allIds.some((id) => checked.has(id)) }
   }, [allIds, checked])
+  // телефон — картками замість таблиці (рішення власника 2026-12-02), порціями по 150, як плитки каси
+  const { isMobile } = useSidebar()
+  const shown = useShownRows(isMobile ? products.length : 0, `${resetKey}|${products.length}`)
+  if (isMobile) {
+    return (
+      <ProductCards
+        items={products}
+        count={shown.count}
+        sentinel={shown.sentinel}
+        ctx={ctx}
+        checked={checked}
+        onCheck={onCheck}
+        onSelect={onSelect}
+        empty={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'}
+        emptyActions={total === 0 ? emptyActions : null}
+      />
+    )
+  }
 
   return (
     <div ref={frame} className={TABLE_FRAME}>
@@ -601,12 +813,12 @@ function ProductsTable({ network, store, places = null, products, searching = fa
 const BLOCK = '[&>td]:bg-gs-a100'
 const BLOCK_EDGE = { top: '', middle: '', bottom: '' }
 
-/** «Уся мережа»: залишок однієї точки; нижче її мінімуму — жовтим. Вузька таблиця — рядками під «Усього» (PlaceLines). */
-function PlaceCell({ value, text, low, note }) {
+/** «Уся мережа»: залишок однієї точки міткою (StockBadge), під нею «мін. N». Вузька таблиця — рядками під «Усього» (PlaceLines). */
+function PlaceCell({ state, text, note }) {
   return (
     <TableCell className="text-right tabular-nums @max-[56rem]:hidden">
       <div className="flex flex-col items-end gap-1">
-        <span className={cn(value === 0 && !low && 'text-muted-foreground', low && 'font-medium text-gs-amber-fg')}>{text ?? amount.format(value)}</span>
+        <StockBadge state={state} text={text} />
         {note && <span className="text-xs text-muted-foreground">{note}</span>}
       </div>
     </TableCell>
@@ -614,7 +826,7 @@ function PlaceCell({ value, text, low, note }) {
 }
 function PlaceLines({ items }) {
   return items.map((x) => (
-    <span key={x.key} className={cn('hidden max-w-32 gap-1 text-xs text-muted-foreground @max-[56rem]:flex', x.low && 'text-gs-amber-fg')}>
+    <span key={x.key} className={cn('hidden max-w-32 gap-1 text-xs text-muted-foreground @max-[56rem]:flex', x.state === 'low' && 'text-gs-amber-fg', x.state === 'out' && 'text-destructive')}>
       <span className="truncate">{x.name}</span>
       <span className="shrink-0">{x.text ?? amount.format(x.value)}</span>
     </span>
@@ -624,8 +836,6 @@ function PlaceLines({ items }) {
 const ProductRow = memo(function ProductRow({ rowRef, index, product, selected, isChecked, ctx, onSelect, onCheck, label = null, edge = null }) {
   const { network, store, places, sv, currencies, rates, paths, showSku, showCode, hasGroups, showPurchase, checkable } = ctx
   const here = stockIn(product, store, places, sv)
-  const min = places ? 0 : minStockAt(product, store.id)
-  const isLow = isLowIn(product, store, places, sv)
   return (
     <TableRow
       ref={rowRef}
@@ -672,19 +882,23 @@ const ProductRow = memo(function ProductRow({ rowRef, index, product, selected, 
       </TableCell>
       {showSku && <TableCell className="text-left font-mono text-muted-foreground @max-[44rem]:hidden">{product.sku || <span className="font-sans">—</span>}</TableCell>}
       {showCode && <TableCell className="text-left font-mono text-muted-foreground @max-[50rem]:hidden">{product.code || <span className="font-sans">—</span>}</TableCell>}
-      {hasGroups && <TableCell className="max-w-56 truncate text-left text-muted-foreground @max-[40rem]:hidden">{paths.get(product.groupId) || '—'}</TableCell>}
+      {hasGroups && <GroupCell group={paths.get(product.groupId)} />}
       {showPurchase && <PriceCell value={product.purchasePrice} code={product.purchaseCurrency} currencies={currencies} rates={rates} className="@max-[34rem]:hidden" />}
       <PriceCell value={product.salePrice} code={product.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} />
       {places?.map((x) => (
-        <PlaceCell key={x.key} value={stockAt(product, x.item.id)} text={sv.text(sv.qty(product, x.item.id), null, x.item.id)} low={lowAt(product, x.item.id, sv)} note={lowAt(product, x.item.id, sv) ? `мін. ${amount.format(minStockAt(product, x.item.id))}` : ''} />
+        <PlaceCell key={x.key} state={stateAt(product, x.item.id, sv)} text={sv.text(sv.qty(product, x.item.id), null, x.item.id)} note={minNote(product, x.item.id, sv)} />
       ))}
       <TableCell className="text-right tabular-nums">
         <div className="flex flex-col items-end gap-1">
-          <span className={cn(here === 0 && !isLow && 'text-muted-foreground', places && 'font-medium', isLow && !places && 'font-medium text-gs-amber-fg')}>
-            {sv.text(here, product.unit, places ? null : store.id)}
-          </span>
-          {isLow && !places && <span className="text-xs text-muted-foreground">мін. {amount.format(min)}</span>}
-          {places && <PlaceLines items={places.map((x) => ({ key: x.key, name: x.item.name, value: stockAt(product, x.item.id), text: sv.text(sv.qty(product, x.item.id), null, x.item.id), low: lowAt(product, x.item.id, sv) }))} />}
+          {places ? (
+            <StockBadge state={stockState(here)} text={sv.text(here, product.unit, null)} />
+          ) : (
+            <>
+              <StockBadge state={stateAt(product, store.id, sv)} text={sv.text(here, product.unit, store.id)} />
+              {minNote(product, store.id, sv) && <span className="text-xs text-muted-foreground">{minNote(product, store.id, sv)}</span>}
+            </>
+          )}
+          {places && <PlaceLines items={places.map((x) => ({ key: x.key, name: x.item.name, text: sv.text(sv.qty(product, x.item.id), null, x.item.id), state: stateAt(product, x.item.id, sv) }))} />}
         </div>
       </TableCell>
     </TableRow>
@@ -694,24 +908,31 @@ const ProductRow = memo(function ProductRow({ rowRef, index, product, selected, 
 /**
  * Діапазон цін варіантів: «1 450–1 650 ₴» (усі в одній валюті — у ній; різні — у гривнях за курсом); однакові — одна ціна.
  */
-function RangeCell({ variants, field, currencyField, currencies, rates, className }) {
+function RangeCell({ variants, field, currencyField, currencies, rates, rounding = null, className }) {
+  const text = rangeText(variants, field, currencyField, currencies, rates, rounding)
+  if (!text) return <TableCell className={cn('text-right text-muted-foreground', className)}>—</TableCell>
+  return <TableCell className={cn('text-right whitespace-nowrap tabular-nums', className)}>{text}</TableCell>
+}
+
+/** Ціни варіантів діапазоном «100–150 ₴» (одна ціна — одна сума) або null. */
+/** rounding — для ціни продажу: діапазон у гривнях — за заокругленням мережі (ціни в іншій валюті — як введені). */
+function rangeText(variants, field, currencyField, currencies, rates, rounding = null) {
   const codes = new Set(variants.map((p) => p[currencyField] || BASE_CURRENCY))
   const one = codes.size === 1 ? [...codes][0] : null
   const values = variants.map((p) => {
     const n = Number(p[field])
     if (!Number.isFinite(n)) return NaN
     const code = p[currencyField] || BASE_CURRENCY
-    return one || code === BASE_CURRENCY ? n : toUah(n, resolveRate(currencies, code, rates))
+    if (one && one !== BASE_CURRENCY) return n
+    return roundPrice(code === BASE_CURRENCY ? n : toUah(n, resolveRate(currencies, code, rates)), rounding)
   })
   const r = range(values)
-  if (!r) return <TableCell className={cn('text-right text-muted-foreground', className)}>—</TableCell>
+  if (!r) return null
   const code = one || BASE_CURRENCY
   const kind = kindOf(currencies, code)
-  const text =
-    r.min === r.max
-      ? formatAmount(r.min, code, kind)
-      : `${formatAmount(r.min, code, kind).replace(/\s?[^\d\s.,]+$/u, '')}–${formatAmount(r.max, code, kind)}`
-  return <TableCell className={cn('text-right whitespace-nowrap tabular-nums', className)}>{text}</TableCell>
+  return r.min === r.max
+    ? formatAmount(r.min, code, kind)
+    : `${formatAmount(r.min, code, kind).replace(/\s?[^\d\s.,]+$/u, '')}–${formatAmount(r.max, code, kind)}`
 }
 
 /**
@@ -721,12 +942,12 @@ function RangeCell({ variants, field, currencyField, currencies, rates, classNam
  * Галочка — усі варіанти товару (дії над кількома: група, ціна, етикетки).
  */
 const GroupRow = memo(function GroupRow({ rowRef, index, item, selected, checkedCount, ctx, onSelect, onCheck }) {
-  const { store, places, sv, currencies, rates, paths, showSku, showCode, hasGroups, showPurchase, checkable, searching } = ctx
+  const { network, store, places, sv, currencies, rates, paths, showSku, showCode, hasGroups, showPurchase, checkable, searching } = ctx
   const { group, matches } = item
   const id = `g:${group.groupId}`
   const first = group.variants[0]
   const here = places ? round3(places.reduce((acc, x) => acc + groupIn(group, x.item.id, sv), 0)) : groupIn(group, store.id, sv)
-  const lowCount = group.variants.filter((p) => isLowIn(p, store, places, sv)).length
+  const lowCount = places ? 0 : lowVariants(group, store.id, sv)
   const partial = searching && matches.length < group.variants.length
   const ids = group.variants.map((p) => p.id)
   return (
@@ -768,20 +989,18 @@ const GroupRow = memo(function GroupRow({ rowRef, index, item, selected, checked
       </TableCell>
       {showSku && <TableCell className="@max-[44rem]:hidden" />}
       {showCode && <TableCell className="@max-[50rem]:hidden" />}
-      {hasGroups && <TableCell className="max-w-56 truncate text-left text-muted-foreground @max-[40rem]:hidden">{paths.get(first.groupId) || '—'}</TableCell>}
+      {hasGroups && <GroupCell group={paths.get(first.groupId)} />}
       {showPurchase && <RangeCell variants={group.variants} field="purchasePrice" currencyField="purchaseCurrency" currencies={currencies} rates={rates} className="@max-[34rem]:hidden" />}
-      <RangeCell variants={group.variants} field="salePrice" currencyField="saleCurrency" currencies={currencies} rates={rates} />
+      <RangeCell variants={group.variants} field="salePrice" currencyField="saleCurrency" currencies={currencies} rates={rates} rounding={roundingOf(network)} />
       {places?.map((x) => {
-        const low = group.variants.filter((p) => lowAt(p, x.item.id, sv)).length
-        return <PlaceCell key={x.key} value={groupStockAt(group, x.item.id)} text={sv.text(groupIn(group, x.item.id, sv), null, x.item.id)} low={low > 0} note={low > 0 ? `мало: ${low} вар.` : ''} />
+        const low = lowVariants(group, x.item.id, sv)
+        return <PlaceCell key={x.key} state={groupStateAt(group, x.item.id, sv)} text={sv.text(groupIn(group, x.item.id, sv), null, x.item.id)} note={low > 0 ? `мало: ${low} вар.` : ''} />
       })}
       <TableCell className="text-right tabular-nums">
         <div className="flex flex-col items-end gap-1">
-          <span className={cn(here === 0 && !lowCount && 'text-muted-foreground', places && 'font-medium', lowCount > 0 && !places && 'font-medium text-gs-amber-fg')}>
-            {sv.text(here, first.unit, places ? null : store.id)}
-          </span>
-          {lowCount > 0 && !places && <span className="text-xs text-muted-foreground">мало: {lowCount} вар.</span>}
-          {places && <PlaceLines items={places.map((x) => ({ key: x.key, name: x.item.name, value: groupStockAt(group, x.item.id), text: sv.text(groupIn(group, x.item.id, sv), null, x.item.id), low: group.variants.some((p) => lowAt(p, x.item.id, sv)) }))} />}
+          <StockBadge state={places ? stockState(here) : groupStateAt(group, store.id, sv)} text={sv.text(here, first.unit, places ? null : store.id)} />
+          {lowCount > 0 && <span className="text-xs text-muted-foreground">мало: {lowCount} вар.</span>}
+          {places && <PlaceLines items={places.map((x) => ({ key: x.key, name: x.item.name, text: sv.text(groupIn(group, x.item.id, sv), null, x.item.id), state: groupStateAt(group, x.item.id, sv) }))} />}
         </div>
       </TableCell>
     </TableRow>

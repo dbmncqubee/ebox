@@ -1,10 +1,8 @@
-// Перевірка «ФОП мережі» (server/fops.js, lib/fop-core): локальний сервер EBox + PGlite + тестова ДПС (scripts/fake-dps.mjs).
+// Перевірка організацій і кас з ДПС (server/fops.js, lib/fop-core): локальний сервер EBox + PGlite + тестова ДПС (scripts/fake-dps.mjs).
 //   node scripts/server-fops-selftest.mjs
-// Власник підключає ФОП сестри (працівниця з ключем КЕП) → вона дає згоду → сервер бере її каси з ДПС її ключем →
-// її ГО прив’язано до «Ринку» → там продають від її імені (підпис її ключем), а власник без реєстрації касиром її ФОП —
-// на «Касі без ПРРО»; запис prro зі старого знімка не стирає її кас; відключення з відкритою зміною — відмова; після Z — так;
-// згода й відключення самою людиною — лише паролем; правило «ФОП мережі» в працівника; звільнили — ФОП відключився;
-// ключ з іншим РНОКПП — ФОП відключився.
+// Рішення власника 2026-12-01: один ключ КЕП = одна організація, ключі — у власника. Каси з ДПС кожної організації — її ключем;
+// магазин продає від організації своєї ГО; видалили — її каси геть; старі дані (чужі ФОП, каси без організації, підсумки доходу
+// прибраної сторінки «ФОП і ліміт») — при запуску.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 
@@ -48,7 +46,7 @@ const api = async (token, method, path, body) => {
   if (!res.ok) throw Object.assign(new Error(data.error || res.status), { status: res.status, code: data.code })
   return data
 }
-const OWNER = 'owner'
+const OWNER = '3012345678' // організація власника (код із ключа)
 const ok = (t) => console.log(`✓ ${t}`)
 const key = (owner, taxId) => ({ info: { owner, taxId, issuer: 'Тест' }, material: { data: 'data:application/octet-stream;base64,AAAA', password: 'x', certData: null } })
 const pull = async (token, networkId) => {
@@ -66,7 +64,6 @@ try {
     }
   }
   const owner = await api(null, 'POST', '/api/auth/register', { email: 'owner@fop.local', lastName: 'Власник', firstName: 'Олег', password: 'Test-12345' })
-  const sister = await api(null, 'POST', '/api/auth/register', { email: 'sister@fop.local', lastName: 'Шевчук', firstName: 'Ірина', password: 'Test-12345' })
   const seller = await api(null, 'POST', '/api/auth/register', { email: 'seller@fop.local', lastName: 'Продавець', firstName: 'Петро', password: 'Test-12345' })
   await api(owner.token, 'POST', '/api/kep', key('ВЛАСНИК ОЛЕГ ІВАНОВИЧ', '3012345678'))
   const networkId = 'net-fops'
@@ -74,17 +71,13 @@ try {
     id: networkId,
     name: 'Мережа',
     ownerId: owner.user.id,
-    memberIds: [sister.user.id, seller.user.id],
+    memberIds: [seller.user.id],
     stores: [
       { id: 's1', name: 'Центр', address: 'м. Київ, вул. Центральна, 1' },
       { id: 's2', name: 'Ринок', address: 'м. Київ, вул. Ринкова, 5' },
     ],
     warehouses: [],
-    memberPermissions: {
-      [sister.user.id]: { v: 2, network: {}, locations: { s2: { sell: true } } },
-      // продавець «Ринку» продає від імені сестри (ключ ФОП)
-      [seller.user.id]: { v: 2, network: {}, locations: { s2: { sell: true, cashierId: 'owner' } } },
-    },
+    memberPermissions: { [seller.user.id]: { v: 2, network: {}, locations: { s1: { sell: true } } } },
     prro: {
       source: 'dps',
       subject: { name: 'ФОП Власник', taxId: '3012345678' },
@@ -93,180 +86,107 @@ try {
     },
   }
   await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-net', type: 'put', collection: 'networks', id: networkId, data: network }] })
-  await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-p1', type: 'put', collection: 'products', id: 'p1', data: { id: 'p1', networkId, name: 'Товар', unit: 'pcs', salePrice: 100 } }] })
 
-  // без ключа КЕП підключити не можна
-  await assert.rejects(api(owner.token, 'POST', '/api/fops', { action: 'add', networkId, userId: sister.user.id }), (e) => e.code === 'NO_KEP')
-  const before = await api(owner.token, 'POST', '/api/fops', { action: 'people', networkId })
-  assert.equal(before.people.find((p) => p.userId === sister.user.id).hasKey, false)
-  await api(sister.token, 'POST', '/api/kep', key('ШЕВЧУК ІРИНА ОЛЕГІВНА', '2900011122'))
-  // лише власник
-  await assert.rejects(api(seller.token, 'POST', '/api/fops', { action: 'add', networkId, userId: sister.user.id }), (e) => e.status === 403)
-  const { fop } = await api(owner.token, 'POST', '/api/fops', { action: 'add', networkId, userId: sister.user.id })
-  assert.equal(fop.name, 'ФОП Шевчук Ірина Олегівна')
-  assert.equal(fop.consentAt, null)
-  ok('власник підключив ФОП сестри (лише з її ключем КЕП) — чекає на її згоду')
+  await assert.rejects(api(owner.token, 'POST', '/api/fops', { action: 'tax', networkId }), (e) => e.code === 'BAD_ACTION')
+  ok('дохід і ліміт ФОП прибрано — дії «tax» немає')
 
-  // без згоди — ні ДПС, ні підпису
-  await assert.rejects(api(owner.token, 'POST', '/api/fops', { action: 'sync', networkId, fopId: fop.id }), (e) => e.code === 'NO_CONSENT')
-  await assert.rejects(api(owner.token, 'POST', '/api/fops', { action: 'answer', networkId, fopId: fop.id, allow: true }), (e) => e.status === 403)
-
-  // ДПС сестри: ГО за адресою «Ринку» з однією касою, касири — вона сама
+  // кілька організацій (рішення власника 2026-12-01, як у Checkbox): один ключ КЕП = одна організація, ключі — у власника
+  const YAK = '3809007252'
   await fetch(`http://localhost:${DPS_PORT}/__objects`, {
     method: 'POST',
     body: JSON.stringify({
-      objects: [{ TaxObjGuid: 'sis-1', Name: 'Магазин', Address: 'м. Київ, вул. Ринкова, 5', Tin: '2900011122', OrgName: 'ФОП Шевчук І. О.', TransactionsRegistrars: [{ NumFiscal: 4000000002, NumLocal: 1, Name: 'Каса Ринок' }] }],
-      operators: [{ RegNum: '2900011122', SubjectKeyId: 'k1', ChiefCashier: true }],
+      cards: { 3012345678: { group: 2 }, [YAK]: { group: 3, name: 'ФОП ЯКОВЕНКО МИКИТА ОЛЕКСАНДРОВИЧ' } },
+      byTin: {
+        3012345678: {
+          objects: [{ TaxObjGuid: 'own', Name: 'Центр', Address: 'м. Київ, вул. Центральна, 1', Tin: '3012345678', OrgName: 'ФОП Власник', TransactionsRegistrars: [{ NumFiscal: 4000000001, NumLocal: 1, Name: 'Каса Центр' }] }],
+          operators: [{ RegNum: '3012345678', SubjectKeyId: 'k1', ChiefCashier: true }],
+        },
+        [YAK]: {
+          objects: [{ TaxObjGuid: 'yak', Name: 'Ринок', Address: 'м. Київ, вул. Ринкова, 5', Tin: YAK, OrgName: 'ФОП Яковенко М. О.', TransactionsRegistrars: [{ NumFiscal: 4000000003, NumLocal: 1, Name: 'Каса Ринок' }] }],
+          operators: [{ RegNum: YAK, SubjectKeyId: 'k3', ChiefCashier: true }],
+        },
+      },
     }),
   })
-  await assert.rejects(api(sister.token, 'POST', '/api/fops', { action: 'answer', networkId, fopId: fop.id, allow: true, password: 'wrong-pass' }), (e) => e.code === 'WRONG_PASSWORD')
-  const agreed = await api(sister.token, 'POST', '/api/fops', { action: 'answer', networkId, fopId: fop.id, allow: true, password: 'Test-12345' })
-  assert.ok(agreed.fop.consentAt && agreed.fop.syncedAt, agreed.warning)
+  const added = await api(owner.token, 'POST', '/api/kep', key('ЯКОВЕНКО МИКИТА ОЛЕКСАНДРОВИЧ', YAK))
+  assert.equal(added.org.taxId, YAK)
+  assert.equal(added.org.payer.name, 'ФОП ЯКОВЕНКО МИКИТА ОЛЕКСАНДРОВИЧ', 'назва з кабінету ДПС')
+  let { orgs } = await api(owner.token, 'GET', '/api/kep/orgs')
+  assert.deepEqual(orgs.map((o) => o.taxId), ['3012345678', YAK])
+  // новий ключ тієї самої організації — заміна, а не друга організація
+  await api(owner.token, 'POST', '/api/kep', key('ЯКОВЕНКО МИКИТА ОЛЕКСАНДРОВИЧ', YAK))
+  ;({ orgs } = await api(owner.token, 'GET', '/api/kep/orgs'))
+  assert.equal(orgs.length, 2)
+  ok('організації: власник додав другий ключ (дані з кабінету ДПС); ключ тієї самої — заміна')
+
+  await assert.rejects(api(seller.token, 'POST', '/api/fops', { action: 'sync', networkId }), (e) => e.status === 403)
+  const synced = await api(owner.token, 'POST', '/api/fops', { action: 'sync', networkId })
+  assert.ok(synced.orgs.length === 2 && synced.orgs.every((o) => !o.error && o.units === 1), JSON.stringify(synced))
   let net = await pull(owner.token, networkId)
-  const sisUnit = net.prro.units.find((u) => u.id === 'go-sis-1')
-  assert.equal(sisUnit.fopId, fop.id)
-  assert.equal(sisUnit.storeId, 's2', 'ГО сестри сама стала на «Ринок» за адресою')
+  assert.deepEqual(Object.keys(net.prro.orgs).sort(), ['3012345678', YAK].sort())
+  assert.ok(net.prro.units.some((u) => u.id === 'go-own' && u.storeId === 's1' && u.fopId === '3012345678'), JSON.stringify(net.prro.units.map(({ id, storeId, fopId }) => ({ id, storeId, fopId }))))
+  assert.ok(net.prro.units.some((u) => u.id === 'go-yak' && u.storeId === 's2' && u.fopId === YAK), 'Ринок — Яковенко (за адресою)')
+  ok('«Оновити з ДПС»: каси кожної організації — її ключем; «Ринок» став на ГО Яковенка за адресою')
+
+  // продавець у «Ринку» продає від організації магазину — ключем Яковенка; у «Центрі» — власника
+  await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-rules', type: 'put', collection: 'networks', id: networkId, data: { ...net, memberPermissions: { [seller.user.id]: { v: 2, network: {}, locations: { s1: { sell: true }, s2: { sell: true } } } } } }] })
+  const atMarket = await api(seller.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s2`)
+  const atCenter = await api(seller.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)
+  assert.equal(atMarket.cashier?.name, 'Яковенко М. О.', JSON.stringify(atMarket.cashier))
+  assert.equal(atCenter.cashier?.name, 'Власник О. І.', JSON.stringify(atCenter.cashier))
+  ok('каса: «Ринок» — від імені Яковенка (його ключ), «Центр» — від власника')
+
+  // організацію видалили → «Оновити з ДПС» — її кас у мережі більше немає
+  await api(owner.token, 'POST', '/api/kep/delete', { taxId: YAK })
+  await api(owner.token, 'POST', '/api/fops', { action: 'sync', networkId })
+  net = await pull(owner.token, networkId)
+  assert.ok(!net.prro.orgs[YAK] && !net.prro.units.some((u) => u.fopId === YAK) && net.prro.units.some((u) => u.id === 'go-own'))
+  ok('організацію видалено — її каси зникли, «Ринок» на «Касі без ПРРО», каси власника лишились')
+
+  // старі дані: мережа з підключеним чужим ФОП → при запуску сервер прибирає його (server/fops.js dropNetworkFops)
+  process.env.DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres`
+  const { pool } = await import('../server/db.js')
+  const legacy = {
+    ...net,
+    fops: [{ id: 'fop-sis', userId: seller.user.id, name: 'ФОП Шевчук', taxId: '2900011122', consentAt: '2026-11-30T10:00:00Z' }],
+    fopTax: { 'fop-sis': { year: 2026, income: 1 } },
+    prro: {
+      ...net.prro,
+      units: [...net.prro.units, { id: 'go-sis', fopId: 'fop-sis', storeId: 's2', name: 'Ринок', address: 'м. Київ, вул. Ринкова, 5', registrars: [{ id: 'prro-4000000002', fiscalNumber: '4000000002', name: 'Каса Ринок', mode: 'test' }] }],
+      cashiers: [...net.prro.cashiers, { id: 'fop-sis:c1', fopId: 'fop-sis', taxId: '2900011122' }],
+    },
+  }
+  await pool.query("UPDATE records SET data = $2 WHERE collection = 'networks' AND id = $1", [networkId, JSON.stringify(legacy)])
+  const { dropNetworkFops } = await import('../server/fops.js')
+  await dropNetworkFops()
+  net = await pull(owner.token, networkId)
+  assert.ok(!('fops' in net), 'запису fops більше немає')
+  assert.ok(!net.prro.units.some((u) => u.fopId === 'fop-sis') && !net.prro.cashiers.some((c) => c.fopId === 'fop-sis'), 'ГО й касири чужого ФОП прибрані')
   assert.ok(net.prro.units.some((u) => u.id === 'go-own' && u.storeId === 's1'), 'каси власника на місці')
-  assert.ok(net.prro.cashiers.some((c) => c.id === `${fop.id}:cashier-2900011122`))
-  ok('сестра дала згоду паролем (без пароля — ні) → сервер узяв її каси з ДПС її ключем; ГО стала на «Ринок» за адресою, каси власника не змінились')
+  assert.ok(!('fopTax' in net), 'підсумків доходу більше немає')
+  ok('старі дані: підключений чужий ФОП прибраний при запуску — «Ринок» на «Касі без ПРРО», каси власника лишились')
 
-  // продаж у «Ринку»: продавець від імені ФОП сестри
-  const st = await api(seller.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s2`)
-  assert.equal(st.cashier.cashierId, 'owner')
-  assert.equal(st.cashier.name, 'Шевчук І. О.')
-  assert.deepEqual(st.registers.map((r) => r.registrarId), ['prro-4000000002'])
-  const sisSt = await api(sister.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s2`)
-  assert.equal(sisSt.cashier.name, 'Шевчук І. О.')
-  // власник не касир ФОП сестри — у її магазині «Каса без ПРРО»
-  const ownSt = await api(owner.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s2`)
-  assert.equal(ownSt.cashier.cashierId, 'local')
-  // а в «Центрі» — як і раніше, від свого ФОП
-  const ownCenter = await api(owner.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)
-  assert.equal(ownCenter.cashier.cashierId, 'owner')
-  assert.equal(ownCenter.cashier.name, 'Власник О. І.')
-  ok('«Ринок»: продавець і сестра — від імені ФОП сестри (її ключ); власник там — «Каса без ПРРО», у «Центрі» — свій ФОП')
+  // старі каси з ДПС (до «Організацій»): без subject і без fopId → організації власника за РНОКПП старшого касира
+  const bare = {
+    ...net,
+    prro: {
+      source: 'dps',
+      syncedAt: '2026-11-12T22:14:23.686Z',
+      units: [{ id: 'go-old', storeId: 's1', name: 'Магазин', address: 'м. Київ, вул. Центральна, 1', registrars: [{ id: 'prro-4000000001', fiscalNumber: '4000000001', name: 'Каса', mode: 'test' }] }],
+      cashiers: [{ id: 'cashier-3012345678', taxId: '3012345678', senior: true }],
+    },
+  }
+  await pool.query("UPDATE records SET data = $2 WHERE collection = 'networks' AND id = $1", [networkId, JSON.stringify(bare)])
+  const { adoptLegacyUnits } = await import('../server/fops.js')
+  await adoptLegacyUnits()
+  net = await pull(owner.token, networkId)
+  assert.ok(net.prro.units.every((u) => u.fopId === OWNER) && net.prro.cashiers.every((c) => c.fopId === OWNER), JSON.stringify(net.prro))
+  assert.equal(net.prro.units[0].storeId, 's1', 'прив’язка магазину лишилась')
+  assert.equal(net.prro.orgs[OWNER]?.taxId, OWNER)
+  await pool.end()
+  ok('старі каси з ДПС без організації — організації власника (за старшим касиром), магазин на своїй ГО')
 
-  const base = { networkId, storeId: 's2', registrarId: 'prro-4000000002' }
-  const shift = await api(seller.token, 'POST', '/api/cash/open', base)
-  assert.equal(shift.shift.cashierName, 'Шевчук І. О.')
-  const sale = await api(seller.token, 'POST', '/api/cash/receipt', {
-    ...base,
-    receipt: { id: 'r1', type: 'sale', method: 'cash', total: 100, payments: { cash: 100, card: 0 }, lines: [{ productId: 'p1', name: 'Товар', unit: 'pcs', quantity: 1, price: 100, total: 100 }] },
-  })
-  assert.ok(sale.receipt.fiscalNumber, 'тестовий фіскальний чек у ДПС')
-  ok(`зміна й чек на касі ФОП сестри (ФН ${sale.receipt.fiscalNumber})`)
-
-  // власник пише prro зі старого знімка (без кас сестри) — її каси не зникають; режим каси сестри власник змінити може
-  const stale = { ...network, prro: { ...network.prro, units: network.prro.units.map((u) => ({ ...u, registrars: u.registrars.map((r) => ({ ...r, mode: 'off' })) })) } }
-  await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-stale', type: 'put', collection: 'networks', id: networkId, data: stale }] })
-  net = await pull(owner.token, networkId)
-  assert.ok(net.prro.units.some((u) => u.id === 'go-sis-1' && u.storeId === 's2'), 'каси сестри на місці')
-  assert.ok(net.fops?.length === 1, 'fops пише лише сервер')
-  const withMode = { ...net, prro: { ...net.prro, units: net.prro.units.map((u) => (u.id === 'go-sis-1' ? { ...u, registrars: u.registrars.map((r) => ({ ...r, mode: 'production' })) } : u)) }, fops: [] }
-  await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-mode', type: 'put', collection: 'networks', id: networkId, data: withMode }] })
-  net = await pull(owner.token, networkId)
-  assert.equal(net.prro.units.find((u) => u.id === 'go-sis-1').registrars[0].mode, 'production')
-  assert.equal(net.fops.length, 1, 'з пристрою fops не стерти')
-  ok('запис зі старого знімка не стирає кас сестри; режим її каси власник змінює, а список ФОП — лише сервер')
-
-  // дохід і ліміт ФОП сестри: Z-звіти її кас з ДПС і група з кабінету — її ключем на сервері; бачить лише власник
-  const year = new Date().getFullYear()
-  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' })
-  await fetch(`http://localhost:${DPS_PORT}/__objects`, {
-    method: 'POST',
-    body: JSON.stringify({
-      objects: [{ TaxObjGuid: 'sis-1', Name: 'Магазин', Address: 'м. Київ, вул. Ринкова, 5', Tin: '2900011122', OrgName: 'ФОП Шевчук І. О.', TransactionsRegistrars: [{ NumFiscal: 4000000002, NumLocal: 1, Name: 'Каса Ринок' }] }],
-      operators: [{ RegNum: '2900011122', SubjectKeyId: 'k1', ChiefCashier: true }],
-      zreps: [
-        { registrar: 4000000002, shiftId: 11, date: `${year}-01-01`, realiz: 5000000, ret: 0 },
-        { registrar: 4000000002, shiftId: 12, date: today, realiz: 900000, ret: 100000 },
-      ],
-      cards: { 2900011122: { group: 2 } },
-    }),
-  })
-  await assert.rejects(api(seller.token, 'POST', '/api/fops', { action: 'tax', networkId, fopId: fop.id }), (e) => e.status === 403)
-  let tax
-  for (let i = 0; i < 10 && !tax?.done; i++) tax = await api(owner.token, 'POST', '/api/fops', { action: 'tax', networkId, fopId: fop.id })
-  assert.ok(tax.done, 'дохід прочитано')
-  assert.equal(tax.total, 5800000)
-  assert.equal(tax.tax.group, '2', 'група з кабінету ДПС')
-  net = await pull(owner.token, networkId)
-  assert.equal(net.fopTax[fop.id].income, 5800000)
-  assert.equal(net.fopTax[fop.id].year, year)
-  // доходи двох ФОП разом (сторінка питає всіх одразу) — жоден підсумок не затерто
-  await Promise.all([OWNER, fop.id].map((fopId) => api(owner.token, 'POST', '/api/fops', { action: 'tax', networkId, fopId, refresh: true })))
-  net = await pull(owner.token, networkId)
-  assert.ok(net.fopTax.owner && net.fopTax[fop.id]?.group === '2', 'обидва підсумки на місці')
-  const sellerNet = await pull(seller.token, networkId)
-  assert.equal(sellerNet.fopTax, undefined, 'працівник доходів ФОП не бачить')
-  // група — лише з кабінету ДПС: вибору вручну немає (рішення власника 2026-11-29)
-  await assert.rejects(api(owner.token, 'POST', '/api/fops', { action: 'group', networkId, fopId: fop.id, group: '3' }), (e) => e.code === 'BAD_ACTION')
-  // запис мережі з пристрою власника без fopTax — підсумок не зникає
-  await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-tax', type: 'put', collection: 'networks', id: networkId, data: { ...net, fopTax: {} } }] })
-  net = await pull(owner.token, networkId)
-  assert.equal(net.fopTax[fop.id].group, '2')
-  assert.equal(net.fopTax[fop.id].income, 5800000)
-  ok('дохід ФОП сестри з її Z-звітів (5 800 000 ₴) і 2 група з кабінету — її ключем; вибору групи вручну немає; працівник цього не бачить, пристрій не стирає')
-
-  // відключити з відкритою зміною — ні; після Z — так, «Ринок» → «Каса без ПРРО»
-  await assert.rejects(api(owner.token, 'POST', '/api/fops', { action: 'remove', networkId, fopId: fop.id }), (e) => e.code === 'OPEN_SHIFT')
-  await api(seller.token, 'POST', '/api/cash/close', base)
-  await api(owner.token, 'POST', '/api/fops', { action: 'remove', networkId, fopId: fop.id })
-  net = await pull(owner.token, networkId)
-  assert.ok(!net.prro.units.some((u) => u.fopId) && !net.prro.cashiers.some((c) => c.fopId))
-  assert.equal(net.fops.length, 0)
-  assert.equal(net.fopTax?.[fop.id], undefined, 'підсумок відключеного ФОП прибрано')
-  const after = await api(seller.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s2`)
-  assert.deepEqual(after.registers.map((r) => r.registrarId), ['local:s2'])
-  ok('відключення: з відкритою зміною — відмова; після Z-звіту ФОП зник, «Ринок» продає на «Касі без ПРРО»')
-
-  // знову підключити, і сестра видаляє ключ — її каси зникають, запис ФОП лишається
-  const again = await api(owner.token, 'POST', '/api/fops', { action: 'add', networkId, userId: sister.user.id })
-  await api(sister.token, 'POST', '/api/fops', { action: 'answer', networkId, fopId: again.fop.id, allow: true, password: 'Test-12345' })
-  // правило «ФОП мережі» в продавця: бачить і керує ФОП (оновити з ДПС), без правила — ні
-  await assert.rejects(api(seller.token, 'POST', '/api/fops', { action: 'sync', networkId, fopId: again.fop.id }), (e) => e.status === 403)
-  net = await pull(owner.token, networkId)
-  const withRule = { ...net, memberPermissions: { ...net.memberPermissions, [seller.user.id]: { ...net.memberPermissions[seller.user.id], network: { fops: true } } } }
-  await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-rule', type: 'put', collection: 'networks', id: networkId, data: withRule }] })
-  const bySeller = await api(seller.token, 'POST', '/api/fops', { action: 'sync', networkId, fopId: again.fop.id })
-  assert.ok(bySeller.fop?.syncedAt)
-  assert.ok((await pull(seller.token, networkId)).fops?.length === 1)
-  // сама людина відключає — лише паролем
-  await assert.rejects(api(sister.token, 'POST', '/api/fops', { action: 'remove', networkId, fopId: again.fop.id }), (e) => e.code === 'WRONG_PASSWORD')
-  ok('правило «ФОП мережі» дає керувати ФОП; сама людина відключає лише паролем')
-
-  // звільнили людину з відкритою зміною на її касі — відмова; після Z — звільнено, ФОП відключився, акаунт і ключ лишились
-  const reopened = await api(sister.token, 'POST', '/api/cash/open', base)
-  assert.ok(reopened.shift)
-  await assert.rejects(api(owner.token, 'POST', '/api/members/status', { networkId, userId: sister.user.id, status: 'fired' }), (e) => e.code === 'OPEN_SHIFT')
-  await api(sister.token, 'POST', '/api/cash/close', base)
-  await api(owner.token, 'POST', '/api/members/status', { networkId, userId: sister.user.id, status: 'fired' })
-  net = await pull(owner.token, networkId)
-  assert.ok(!net.memberIds.includes(sister.user.id) && !net.fops.length && !net.prro.units.some((u) => u.fopId))
-  assert.ok((await api(sister.token, 'GET', '/api/kep/info')).info, 'ключ людини лишився')
-  ok('звільнення: з відкритою зміною — відмова; після Z — ФОП відключився, акаунт і ключ людини лишились')
-
-  // знову в мережі за посиланням → ФОП → ключ з ІНШИМ РНОКПП — ФОП відключився
-  const invite = await api(owner.token, 'POST', '/api/members/invite', { networkId, storeIds: ['s2'], preset: 'seller' })
-  await api(sister.token, 'POST', '/api/members/join', { token: invite.token })
-  const third = await api(owner.token, 'POST', '/api/fops', { action: 'add', networkId, userId: sister.user.id })
-  await api(sister.token, 'POST', '/api/fops', { action: 'answer', networkId, fopId: third.fop.id, allow: true, password: 'Test-12345' })
-  await api(sister.token, 'POST', '/api/kep', key('ІНША ЛЮДИНА', '1111111111'))
-  net = await pull(owner.token, networkId)
-  assert.ok(!net.fops.length && !net.prro.units.some((u) => u.fopId))
-  ok('ключ з іншим РНОКПП — ФОП відключився (новий ключ — нова людина)')
-
-  // ще раз: видалити ключ — каси зникають, запис ФОП лишається
-  await api(sister.token, 'POST', '/api/kep', key('ШЕВЧУК ІРИНА ОЛЕГІВНА', '2900011122'))
-  const fourth = await api(owner.token, 'POST', '/api/fops', { action: 'add', networkId, userId: sister.user.id })
-  await api(sister.token, 'POST', '/api/fops', { action: 'answer', networkId, fopId: fourth.fop.id, allow: true, password: 'Test-12345' })
-  await api(sister.token, 'POST', '/api/kep/delete', {})
-  net = await pull(owner.token, networkId)
-  assert.ok(!net.prro.units.some((u) => u.fopId))
-  assert.equal(net.fops[0].syncedAt, null)
-  ok('сестра видалила ключ КЕП — її каси зникли з мережі, ФОП лишився («Оновити з ДПС» з новим ключем)')
-
-  console.log('ГОТОВО: ФОП мережі — підключення, згода, каси з ДПС, продаж від імені ФОП, захист даних, відключення')
+  console.log('ГОТОВО: організації — кілька ключів, каси кожної, продаж від організації магазину, прибирання старих даних')
   await stop(0)
 } catch (error) {
   console.error('✗', error.message, error.code ?? '', error.stack?.split('\n').slice(1, 3).join(' '))

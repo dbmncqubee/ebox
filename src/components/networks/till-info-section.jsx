@@ -4,7 +4,7 @@ import { ListBox, SwitchRow } from '@/components/list-box'
 import { setTillInfo, TILL_INFO_FIELDS, tillInfoOf } from '@/lib/till-info'
 
 /**
- * «Що бачить продавець на касі» (налаштування «Каси й термінали»): перемикачі, діють одразу (без «Зберегти»).
+ * «Що бачить продавець на касі» («Валюти й заокруглення»; правило «Каси й термінали»): перемикачі, діють одразу (без «Зберегти»).
  * Власник сам бачить усе.
  */
 export function TillInfoSection({ network }) {
