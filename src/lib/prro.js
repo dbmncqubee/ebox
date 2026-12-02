@@ -27,6 +27,7 @@ import { syncNow } from '@/lib/sync'
 import { boundHere, getNetworksSnapshot, NetworkError, updateNetworkWithRule, updateOwnNetwork } from '@/lib/networks'
 import { receiptLayoutOf } from '@/lib/receipt-layout'
 import { OWNER_CASHIER } from '@/lib/rules'
+import { isLocalKasa, kasaMode, kasaOf, kasyOf, kasyProblem, LOCAL_KASA } from '@/lib/kasy-core'
 
 export const REGISTRAR_MODES = { off: 'Вимкнена', test: 'Тестова', production: 'Робоча' }
 
@@ -100,49 +101,48 @@ export function setRegistrarsMode(networkId, registrarIds, mode) {
   }))
 }
 
+/* ---------- каси магазину (lib/kasy-core.js; рішення власника 2026-12-02) ---------- */
+
 /**
- * Банківський термінал каси (terminal = null — відключити). Один термінал — одна каса: та сама адреса
- * в мережі на іншій касі — помилка. USB (драйвер банку на своєму комп’ютері) — без перевірки.
- * shared — вибір термінала на касі (lib/device-terminals.js, рішення власника 2026-12-02): термінал комп’ютера
- * можна вибрати на кількох касах, тож без перевірки.
+ * Змінити каси магазину: updater(список кас магазину) → новий список. Записується весь список магазину (і той, що був
+ * «за замовчуванням»). Касир чи ПРРО вже на іншій касі — помилка. Правило мережі «Каси».
  */
-export function setRegistrarTerminal(networkId, registrarId, terminal, { shared = false } = {}) {
+export function updateKasy(networkId, storeId, updater) {
   return updateNetworkWithRule(networkId, 'cash', (network) => {
-    if (terminal?.connection === 'network' && !shared) {
-      const twin = network.prro.units
-        .flatMap((u) => u.registrars)
-        .find((r) => r.id !== registrarId && !r.closed && r.terminal?.connection === 'network' && r.terminal.host === terminal.host && Number(r.terminal.port) === Number(terminal.port))
-      if (twin) throw new NetworkError(`Цей термінал уже під’єднано до «${twin.name}». Спершу відключіть його там.`, { code: 'TERMINAL_TAKEN' })
-    }
-    return {
-      ...network,
-      prro: {
-        ...network.prro,
-        units: network.prro.units.map((unit) => ({
-          ...unit,
-          registrars: unit.registrars.map((r) => {
-            if (r.id !== registrarId) return r
-            if (!terminal) {
-              const rest = { ...r }
-              delete rest.terminal
-              return rest
-            }
-            return { ...r, terminal }
-          }),
-        })),
-      },
-    }
+    const next = updater(kasyOf(network, storeId)).map((k) => ({
+      id: k.id,
+      storeId,
+      name: String(k.name ?? '').trim().slice(0, 60) || 'Каса',
+      cashierId: k.cashierId ?? null,
+      prroId: k.prroId ?? null,
+      ...(k.terminal ? { terminal: k.terminal } : {}),
+    }))
+    if (!next.length) throw new NetworkError('У магазині має лишитися хоча б одна каса', { code: 'LAST_KASA' })
+    const updated = { ...network, cashRegisters: [...(network.cashRegisters ?? []).filter((k) => k?.storeId !== storeId), ...next] }
+    const problem = kasyProblem(updated)
+    if (problem) throw new NetworkError(problem, { code: 'KASA_TAKEN' })
+    return updated
   })
 }
 
-/** Термінал каси або null. */
-export function terminalOf(network, registrarId) {
-  for (const unit of prroOf(network)?.units ?? []) {
-    const registrar = unit.registrars.find((r) => r.id === registrarId)
-    if (registrar) return registrar.terminal ?? null
-  }
-  return null
+/** «Додати касу»: «Каса N», без касира, ПРРО й термінала. → id нової каси. */
+export async function addKasa(networkId, storeId) {
+  const id = crypto.randomUUID()
+  await updateKasy(networkId, storeId, (list) => {
+    const names = new Set(list.map((k) => k.name))
+    let n = list.length + 1
+    while (names.has(`Каса ${n}`)) n += 1
+    return [...list, { id, name: `Каса ${n}`, cashierId: null, prroId: null }]
+  })
+  return id
 }
+
+/** Змінити касу: patch — { name?, cashierId?, prroId?, terminal? } (null — прибрати). */
+export const patchKasa = (networkId, storeId, kasaId, patch) =>
+  updateKasy(networkId, storeId, (list) => list.map((k) => (k.id === kasaId ? { ...k, ...patch } : k)))
+
+/** Видалити касу (крім останньої). */
+export const removeKasa = (networkId, storeId, kasaId) => updateKasy(networkId, storeId, (list) => list.filter((k) => k.id !== kasaId))
 
 /* ---------- для інтерфейсу ---------- */
 
@@ -166,9 +166,10 @@ export function unitOfStore(network, storeId) {
  */
 export function storeCashState(network, storeId) {
   if (!prroOf(network)) return 'unknown'
-  const registrars = (unitOfStore(network, storeId)?.registrars ?? []).filter((r) => !r.closed)
-  if (registrars.length === 0) return 'none'
-  return registrars.some((r) => r.mode === 'production') ? 'ok' : registrars.every((r) => r.mode === 'off') ? 'off' : 'test'
+  // каси магазину (lib/kasy-core.js): режим чеків кожної — без касира чи ПРРО «Вимкнена»
+  const modes = kasyOf(network, storeId).map((k) => kasaMode(network, k))
+  if (modes.length === 0) return 'none'
+  return modes.includes('production') ? 'ok' : modes.every((m) => m === 'off') ? 'off' : 'test'
 }
 
 /**
@@ -189,30 +190,26 @@ export function linkCashiers(network, directory, orgTax = null) {
   })
 }
 
-/** Каси магазину для ЦЬОГО пристрою: усі відкриті; комп’ютер прив’язано до однієї («Точки») — лише вона. */
+/**
+ * Каси магазину для ЦЬОГО пристрою (lib/kasy-core.js): [{ id, name, mode, cashierId, prroId, terminal }]; комп’ютер прив’язано
+ * до однієї («Комп’ютери магазину») — лише вона. mode — як каже сервер (cash.registers: без касира, ПРРО чи ключа — 'off').
+ */
 export function registrarsHere(network, storeId, cash = null) {
-  // сервер сказав: продаєте без ключа КЕП (немає касира чи ключа) — лише «Каса без ПРРО»
-  if (cash?.cashier?.cashierId === 'local') return [localRegistrarOf(storeId)]
-  const list = openRegistrarsOf(network, storeId)
-  // немає жодної каси з ДПС — «Каса без ПРРО»: продаж без ключа КЕП, чеки нефіскальні (server/cash.js LOCAL_REGISTRAR)
-  if (!list.length && network?.stores?.some((s) => s.id === storeId)) return [localRegistrarOf(storeId)]
+  const list = kasyOf(network, storeId).map((k) => {
+    const seen = cash?.registers?.find((r) => r.registrarId === k.id)
+    return { ...k, mode: seen?.mode ?? kasaMode(network, k) }
+  })
   const bound = boundHere(network)
   const own = bound?.storeId === storeId && bound.registrarId ? list.filter((r) => r.id === bound.registrarId) : []
   return own.length ? own : list
 }
 
-/** «Каса без ПРРО» магазину (рішення власника 2026-11-28): режим «Вимкнена», без ДПС і ключа КЕП. */
-export const LOCAL_REGISTRAR = 'local:'
-export const localRegistrarOf = (storeId) => ({ id: LOCAL_REGISTRAR + storeId, name: 'Каса без ПРРО', mode: 'off', local: true })
-export const isLocalRegistrar = (registrarId) => String(registrarId ?? '').startsWith(LOCAL_REGISTRAR)
-
-/** Відкриті каси магазину (є хоч одна — у правах учасника потрібне «Продає від імені»). */
-export function openRegistrarsOf(network, storeId) {
-  return (unitOfStore(network, storeId)?.registrars ?? []).filter((r) => !r.closed)
-}
+/** «Каса 1» магазину без кас ДПС (колишня «Каса без ПРРО»): id «local:<магазин>» (lib/kasy-core.js). */
+export const LOCAL_REGISTRAR = LOCAL_KASA
+export const isLocalRegistrar = (registrarId) => isLocalKasa(registrarId)
 
 /**
- * Вибір «Продає від імені» для учасника в магазині storeId: [{ value, label, detail, own }].
+ * Касири ДПС для каси магазину storeId (налаштування магазину → «Каса»; колишній «Продає від імені»): [{ value, label, detail, own }].
  *   owner — ключ організації магазину («сам ФОП», рішення власника 2026-12-01: один ключ = одна організація); далі її касири ДПС
  *   (касир — сам ФОП — це той самий owner, не дублюємо); own — касир, пов’язаний із цим учасником за РНОКПП («свій ключ»).
  * Магазин без ГО — порожньо («Каса без ПРРО»).
@@ -235,18 +232,6 @@ export function cashierChoices(network, directory, userId, storeId) {
         own: Boolean(userId) && c.userId === userId,
       })),
   ]
-}
-
-/**
- * Касир учасника в магазині: вибраний у правах (cashierId), інакше касир ДПС з його РНОКПП
- * (автопідстановка), інакше — від імені ФОП власника; магазин без ГО — null.
- */
-export function cashierFor(network, directory, userId, rules, storeId) {
-  const chosen = rules?.cashierId
-  const choices = cashierChoices(network, directory, userId, storeId)
-  if (chosen && choices.some((c) => c.value === chosen)) return chosen
-  // свій ключ (старий акаунт) — свій касир; інакше — від імені ФОП власника (як server/cash.js cashierOf)
-  return choices.find((c) => c.own)?.value ?? (choices.length ? OWNER_CASHIER : null)
 }
 
 /* ---------- автозакриття зміни ---------- */
@@ -303,10 +288,12 @@ export function autoCloseDeadline(network, storeId, openedAt) {
  *   fiscalNumber — ФН ПРРО; registrarName — назва каси; storeName — магазин EBox.
  * Порожнє — даних ще немає (оновіть каси з ДПС у налаштуваннях мережі).
  */
-export function receiptPlace(network, storeId, registrarId) {
+export function receiptPlace(network, storeId, registrarId, prroId = null) {
   const prro = prroOf(network)
   const unit = unitOfStore(network, storeId)
-  const registrar = unit?.registrars.find((r) => r.id === registrarId)
+  // registrarId — каса EBox (lib/kasy-core.js); ПРРО — зміни (prroId) або каси зараз; стара зміна — id каси = id ПРРО
+  const kasa = kasaOf(network, storeId, registrarId)
+  const registrar = unit?.registrars.find((r) => r.id === (prroId ?? kasa?.prroId ?? registrarId))
   const store = network?.stores.find((s) => s.id === storeId)
   const taxId = unit?.tin ?? prro?.subject?.taxId ?? null
   return {
@@ -316,7 +303,7 @@ export function receiptPlace(network, storeId, registrarId) {
     taxLine: unit?.ipn ? `ПН ${unit.ipn}` : taxId ? `ІД ${taxId}` : null,
     vatPayer: Boolean(unit?.ipn),
     fiscalNumber: registrar?.fiscalNumber ?? null,
-    registrarName: registrar?.name ?? null,
+    registrarName: kasa?.name ?? registrar?.name ?? null,
     storeName: store?.name ?? null,
     // вигляд чека мережі (конструктор чека): логотип, тексти, шрифт…
     layout: receiptLayoutOf(network),

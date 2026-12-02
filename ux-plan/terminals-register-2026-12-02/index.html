@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Каси магазину, касир ДПС і термінал — макет</title>
+<style>
+:root{--bg:#0a0a0a;--win:#1a1a1a;--side:#000;--fg:#ededed;--mut:#a1a1a1;--line:#ffffff24;--hov:#ffffff12;--btn:#ffffff10;--btnh:#ffffff1c;--green:#62c073;--red:#ff6166;--amber:#f2a531;--acc:#ff6a1a;--pop:#161616}
+.light{--bg:#f2f2f2;--win:#fff;--side:#fafafa;--fg:#171717;--mut:#4d4d4d;--line:#00000014;--hov:#0000000d;--btn:#0000000a;--btnh:#00000014;--green:#297a3a;--red:#cb2a2f;--amber:#a35200;--pop:#fff}
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:#111;color:#eee;font:14px/1.45 "Geist",system-ui,-apple-system,"Segoe UI",sans-serif}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:17px;margin:44px 0 6px}
+p.t{color:#aaa;margin:0 0 12px;max-width:960px}
+.row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+figure{margin:0}figcaption{font-size:13px;color:#bbb;margin:0 0 6px;font-weight:600}
+figcaption.was{color:#888}figcaption.now{color:#ff9a4d}
+.scr{background:var(--bg);color:var(--fg);border-radius:12px;padding:16px;border:1px solid #333}
+/* вікно налаштувань */
+.win{display:flex;width:700px;height:380px;border-radius:12px;overflow:hidden;background:var(--win);box-shadow:0 0 0 1px var(--line);position:relative}
+.side{width:160px;background:var(--side);padding:12px 8px;display:flex;flex-direction:column;gap:2px;font-size:13px}
+.side .g{color:var(--mut);font-size:11px;font-weight:600;margin:10px 8px 4px}
+.side .i{padding:7px 10px;border-radius:8px}.side .i.on{background:var(--btnh);font-weight:600}
+.main{flex:1;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.title{display:flex;justify-content:space-between;align-items:center;font-size:19px;font-weight:700}
+.x{font-size:16px;color:var(--mut)}
+.h3{font-size:13px;font-weight:600}
+.list{display:flex;flex-direction:column}
+.r{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.r:last-child{border-bottom:0}
+.ic{width:20px;height:20px;display:flex;align-items:center;justify-content:center;color:var(--mut);flex-shrink:0}
+.ic.ok{color:var(--green)}
+.tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.tx b{font-size:13.5px;font-weight:600}.tx span{font-size:12px;color:var(--mut)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:5px;vertical-align:1px}
+.dot.down{background:var(--red)}
+.b{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:10px;background:var(--btn);font-size:13px;font-weight:600;white-space:nowrap;color:var(--fg)}
+.b.acc{background:linear-gradient(135deg,var(--acc),color-mix(in srgb,var(--acc) 70%,#f43f5e));color:#fff}
+.b.del{background:none;color:var(--red);width:32px;padding:0;justify-content:center}
+.b.full{width:100%;justify-content:center;height:40px}
+.b.sel{gap:4px}.b.sel svg{width:14px;height:14px;color:var(--mut)}
+.note{font-size:12px;color:var(--mut)}
+.new{outline:2px dashed #ff9a4d;outline-offset:3px;border-radius:8px}
+/* меню */
+.menu{position:absolute;background:var(--pop);border-radius:12px;box-shadow:0 0 0 1px var(--line),0 12px 32px #0008;padding:6px;font-size:13px;z-index:2;width:290px}
+.menu .lb{color:var(--mut);font-size:11.5px;font-weight:600;padding:6px 8px}
+.menu .mi{display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px}
+.menu .mi.on{background:var(--hov)}
+.menu .mi .tx b{font-size:13px}
+.menu .ck{width:16px;color:var(--fg);flex-shrink:0;text-align:center}
+.menu .sep{height:1px;background:var(--line);margin:4px 0}
+/* каса ПК */
+.pos{width:420px;height:380px;border-radius:12px;background:var(--win);box-shadow:0 0 0 1px var(--line);padding:12px;display:flex;flex-direction:column;gap:10px;position:relative}
+.cart-h{display:flex;align-items:center;gap:8px}
+.cart-h .n{font-size:17px;font-weight:700;flex:1}
+.tbtn{position:relative;width:40px;height:40px;border-radius:12px;background:var(--btn);display:flex;align-items:center;justify-content:center;color:var(--mut);flex-shrink:0}
+.tbtn .d{position:absolute;top:8px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--green)}
+.shift{height:40px;padding:0 12px;border-radius:12px;background:var(--btn);display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.shift i{width:8px;height:8px;border-radius:50%;background:var(--green)}
+.item{display:flex;justify-content:space-between;font-size:13px;padding:8px 0;border-bottom:1px solid var(--line)}
+/* телефон */
+.phone{width:300px;height:560px;border-radius:28px;background:var(--win);box-shadow:0 0 0 1px var(--line);padding:14px;display:flex;flex-direction:column;gap:10px;font-size:13px;position:relative;overflow:hidden}
+.ph-top{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px}
+.ph-top .sp{flex:1}
+.search{height:40px;border-radius:12px;background:var(--btn);display:flex;align-items:center;padding:0 12px;color:var(--mut);flex:1}
+.pay{margin-top:auto;height:52px;border-radius:16px;background:linear-gradient(135deg,var(--acc),color-mix(in srgb,var(--acc) 70%,#f43f5e));color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-weight:700}
+/* вікно оплати */
+.dim{position:absolute;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;padding:14px;z-index:3}
+.dlg{width:100%;max-width:340px;background:var(--pop);border-radius:20px;box-shadow:0 0 0 1px var(--line);padding:14px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;position:relative}
+.dlg .big{width:56px;height:56px;border-radius:16px;background:var(--btn);display:flex;align-items:center;justify-content:center;color:var(--amber)}
+.dlg .big svg{width:26px;height:26px}
+.dlg h4{margin:0;font-size:16px}
+.dlg .sum{font-size:26px;font-weight:800}
+.dlg p{margin:0;font-size:12.5px;color:var(--mut)}
+.dlg .btns{display:flex;flex-direction:column;gap:8px;width:100%}
+.dlg .cx{position:absolute;top:12px;right:12px;width:32px;height:32px;border-radius:10px;background:var(--btn);display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:14px}
+.pick{width:100%;display:flex;flex-direction:column;gap:4px;text-align:left}
+.pick .mi{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px}
+.pick .mi:first-child{background:var(--hov)}
+/* налаштування магазину */
+.store{position:relative;width:640px;min-height:380px;border-radius:12px;background:var(--win);box-shadow:0 0 0 1px var(--line);padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.reg{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.reg:last-child{border-bottom:0}
+.reg .top{display:flex;align-items:center;gap:12px}
+.tline{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--btn);font-size:12.5px}
+.tline .tx b{font-size:12.5px}
+svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.legend{max-width:960px;color:#ccc;font-size:13px;margin:8px 0 0;padding-left:18px}
+.legend li{margin:3px 0}
+.fields{display:grid;grid-template-columns:110px 1fr;gap:8px 12px;align-items:center;font-size:12.5px;color:var(--mut)}
+.fields .b.sel{justify-content:space-between;width:100%;font-weight:500}
+.fields.one{grid-template-columns:1fr;gap:4px}
+.warnline{font-size:12px;color:var(--amber);padding:6px 10px;border-radius:8px;background:color-mix(in srgb,var(--amber) 12%,transparent)}
+.banner{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--btn);font-size:12.5px}
+</style></head><body>
+<svg style="display:none"><symbol id="card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol><symbol id="usb" viewBox="0 0 24 24"><path d="M12 2v14"/><path d="m8 6 4-4 4 4"/><circle cx="12" cy="19" r="3"/><path d="M7 10v2l5 3 5-3v-2"/></symbol><symbol id="wifi" viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M2 9a15 15 0 0 1 20 0"/><circle cx="12" cy="19.5" r=".8"/></symbol><symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></symbol><symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="warn" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><circle cx="12" cy="17" r=".6"/></symbol><symbol id="reg" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol><symbol id="refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></symbol></svg>
+
+<h1>Каси магазину: касир ДПС, ПРРО і термінал — у налаштуваннях магазину</h1>
+<p class="t">Як ви сказали: у кожного магазину свої каси (новий магазин — одразу «Каса 1», ще — «Додати касу»). У кожної каси — касир ДПС (від кого продають усі наші касири на ній), ПРРО і термінал. Термінал під'єднують до комп'ютера в «Цей пристрій», а до каси прив'язують у налаштуваннях магазину. На касі термінал <b>не вибирають</b>: лише видно, який прив'язаний, і чи він на зв'язку. Назви, адреси й суми на макеті — зразок. Пунктирна рамка — що нове. <button onclick="document.querySelectorAll('.scr').forEach(e=>e.classList.toggle('light'))">Світла / темна тема</button></p>
+
+<!-- A -->
+<h2>1. Магазини → магазин → «Каса» (ПК і телефон) — каси магазину: касир ДПС, ПРРО, термінал</h2>
+<div class="row">
+<figure><figcaption class="was">Було — каси лише з податкової; від чийого імені продають — у правах кожного працівника</figcaption>
+<div class="scr"><div class="store">
+ <div class="title">Каса <span class="b">↻ Оновити з ДПС</span></div>
+ <div class="note">Цей магазин у кабінеті податкової</div>
+ <span class="b sel" style="width:100%;justify-content:space-between">ГО «Центр» · вул. Шевченка, 1<svg><use href="#down"/></svg></span>
+ <div class="reg"><div class="top"><span class="ic"><svg><use href="#reg"/></svg></span><div class="tx"><b>Форсаж</b><span>ФН 4000123456</span></div></div>
+  <div style="display:flex;gap:4px"><span class="b">Вимкнена</span><span class="b">Тестова</span><span class="b" style="background:var(--btnh)">Робоча</span></div>
+  <div class="tline"><span class="ic"><svg><use href="#card"/></svg></span><div class="tx"><b>Термінал на цьому комп'ютері: ПриватБанк · 192.168.1.20</b><span>Вибирають на касі</span></div><span class="b">Термінали</span></div></div>
+ <div class="reg"><div class="top"><span class="ic"><svg><use href="#reg"/></svg></span><div class="tx"><b>ФОП Іваненко</b><span>ФН 4000654321</span></div></div>
+  <div style="display:flex;gap:4px"><span class="b" style="background:var(--btnh)">Вимкнена</span><span class="b">Тестова</span><span class="b">Робоча</span></div></div>
+</div></div></figure>
+
+<figure><figcaption class="now">Стало (ПК) — свої каси магазину; у кожної — касир ДПС, ПРРО і термінал</figcaption>
+<div class="scr"><div class="store">
+ <div class="title">Каса <span style="display:flex;gap:8px"><span class="b">↻ Оновити з ДПС</span><span class="b acc new"><svg><use href="#plus"/></svg>Додати касу</span></span></div>
+ <div class="note">Цей магазин у кабінеті податкової</div>
+ <span class="b sel" style="width:100%;justify-content:space-between">ГО «Центр» · вул. Шевченка, 1<svg><use href="#down"/></svg></span>
+ <div class="reg new"><div class="top"><span class="ic"><svg><use href="#reg"/></svg></span><div class="tx"><b>Каса 1</b><span>Створена разом з магазином</span></div><span class="b">Перейменувати</span></div>
+  <div style="display:flex;gap:4px"><span class="b">Вимкнена</span><span class="b">Тестова</span><span class="b" style="background:var(--btnh)">Робоча</span></div>
+  <div class="fields">
+   <label>Касир ДПС</label><span class="b sel">Петренко Олена · РНОКПП 3012345678<svg><use href="#down"/></svg></span>
+   <label>ПРРО</label><span class="b sel">ФН 4000123456 «Форсаж»<svg><use href="#down"/></svg></span>
+   <label>Термінал</label><span class="b sel">ПриватБанк · 192.168.1.20<svg><use href="#down"/></svg></span>
+  </div></div>
+ <div class="reg new"><div class="top"><span class="ic"><svg><use href="#reg"/></svg></span><div class="tx"><b>Каса 2</b><span>Додана вручну</span></div><span class="b">Перейменувати</span><span class="b del"><svg><use href="#trash"/></svg></span></div>
+  <div class="fields">
+   <label>Касир ДПС</label><span class="b sel">Не вибрано<svg><use href="#down"/></svg></span>
+   <label>ПРРО</label><span class="b sel">ФН 4000654321 «ФОП Іваненко»<svg><use href="#down"/></svg></span>
+   <label>Термінал</label><span class="b sel">Без термінала<svg><use href="#down"/></svg></span>
+  </div>
+  <div class="warnline">Без касира ДПС чеки не фіскальні: продавати можна, у податкову не йдуть.</div></div>
+ <div class="menu" style="top:206px;right:26px;width:300px">
+  <div class="lb">Касир ДПС для «Каса 2»</div>
+  <div class="mi on"><span class="ck">✓</span><div class="tx"><b>Не вибрано</b><span>чеки не фіскальні</span></div></div>
+  <div class="mi"><span class="ck"></span><div class="tx"><b>ФОП Петренко (ключ)</b><span>РНОКПП 3012345678</span></div></div>
+  <div class="mi" style="opacity:.45"><span class="ck"></span><div class="tx"><b>Петренко Олена</b><span>уже на «Каса 1»</span></div></div>
+  <div class="mi"><span class="ck"></span><div class="tx"><b>Коваль Ігор</b><span>РНОКПП 3198765432</span></div></div>
+ </div>
+</div></div></figure>
+
+<figure><figcaption class="now">Стало (телефон / сайт) — те саме, термінал лише видно</figcaption>
+<div class="scr"><div class="phone" style="height:auto">
+ <div class="ph-top"><span>Каса</span><span class="sp"></span><span class="b acc new" style="height:30px"><svg><use href="#plus"/></svg>Додати касу</span></div>
+ <div class="reg"><div class="top"><span class="ic"><svg><use href="#reg"/></svg></span><div class="tx"><b>Каса 1</b><span>Робоча</span></div></div>
+  <div class="fields one">
+   <label>Касир ДПС</label><span class="b sel">Петренко Олена<svg><use href="#down"/></svg></span>
+   <label>ПРРО</label><span class="b sel">ФН 4000123456<svg><use href="#down"/></svg></span>
+   <label>Термінал</label><div class="tline new"><span class="ic ok"><svg><use href="#card"/></svg></span><div class="tx"><b>ПриватБанк · 192.168.1.20</b><span>Комп'ютер «Каса-1». Змінити — у програмі EBox на цьому комп'ютері</span></div></div>
+  </div></div>
+ <div class="reg"><div class="top"><span class="ic"><svg><use href="#reg"/></svg></span><div class="tx"><b>Каса 2</b><span>Без касира ДПС</span></div></div>
+  <div class="warnline">Без касира ДПС чеки не фіскальні.</div></div>
+</div></div></figure>
+</div>
+<ul class="legend">
+<li><b>Новий магазин — одразу «Каса 1».</b> Ще каси — «Додати касу». Видалити можна будь-яку, крім останньої.</li>
+<li><b>Касир ДПС</b> — від чийого імені продають усі наші касири на цій касі. Один касир ДПС — лише на одній касі (на інших він сірий: «уже на «Каса 1»»). Не вибрано — продавати можна, але чеки не фіскальні.</li>
+<li><b>Зміна — на сервері:</b> відкрили зміну на «Каса 1» — вона відкрита на всіх пристроях, де зараз працює «Каса 1».</li>
+<li><b>ПРРО</b> (каса з кабінету податкової, фіскальний номер) — без нього податкова теж не прийме чек, тому вибір поруч з касиром. Один ПРРО — на одній касі. <i>Це я додав від себе — скажіть, якщо не треба.</i></li>
+<li><b>Термінал</b> вибирають лише в програмі для Windows на тому комп'ютері, до якого його під'єднано (список — його термінали). На інших пристроях — лише видно, який.</li>
+</ul>
+
+<!-- B -->
+<h2>2. «Цей пристрій» → «Термінали» (програма для Windows) — до каси тут не прив'язують, лише підказка</h2>
+<div class="row">
+<figure><figcaption class="was">Було — «Котрим терміналом платити — вибирають на самій касі»</figcaption>
+<div class="scr"><div class="win">
+ <div class="side"><div class="g">Цей пристрій</div><div class="i">Принтери</div><div class="i on">Термінали</div><div class="i">Без інтернету</div><div class="i">Система</div></div>
+ <div class="main">
+  <div class="title">Термінали <span class="x">✕</span></div>
+  <div class="h3">Під'єднані до цього комп'ютера</div>
+  <div class="list">
+   <div class="r"><span class="ic ok"><svg><use href="#wifi"/></svg></span><div class="tx"><b>ПриватБанк · 192.168.1.20</b><span><span class="dot"></span>На зв'язку · мережа магазину · каса «Форсаж»</span></div><span class="b">Змінити</span><span class="b del"><svg><use href="#trash"/></svg></span></div>
+   <div class="r"><span class="ic"><svg><use href="#usb"/></svg></span><div class="tx"><b>ПриватБанк · USB</b><span><span class="dot down"></span>Не відповідає · кабель USB · ще не вибрано на касі</span></div><span class="b">Змінити</span><span class="b del"><svg><use href="#trash"/></svg></span></div>
+  </div>
+  <div><span class="b acc"><svg><use href="#plus"/></svg>Додати термінал</span></div>
+  <div class="note">Котрим терміналом платити — вибирають на самій касі: кнопка з карткою над кошиком.</div>
+ </div></div></div></figure>
+
+<figure><figcaption class="now">Стало — підказка й кнопка до магазинів</figcaption>
+<div class="scr"><div class="win">
+ <div class="side"><div class="g">Цей пристрій</div><div class="i">Принтери</div><div class="i on">Термінали</div><div class="i">Без інтернету</div><div class="i">Система</div></div>
+ <div class="main">
+  <div class="title">Термінали <span class="x">✕</span></div>
+  <div class="h3">Під'єднані до цього комп'ютера</div>
+  <div class="list">
+   <div class="r"><span class="ic ok"><svg><use href="#wifi"/></svg></span><div class="tx"><b>ПриватБанк · 192.168.1.20</b><span><span class="dot"></span>На зв'язку · мережа магазину · «Каса 1» у «Центр»</span></div><span class="b">Змінити</span><span class="b del"><svg><use href="#trash"/></svg></span></div>
+   <div class="r"><span class="ic"><svg><use href="#usb"/></svg></span><div class="tx"><b>ПриватБанк · USB</b><span><span class="dot down"></span>Не відповідає · кабель USB · ще не прив'язано до каси</span></div><span class="b">Змінити</span><span class="b del"><svg><use href="#trash"/></svg></span></div>
+  </div>
+  <div><span class="b acc"><svg><use href="#plus"/></svg>Додати термінал</span></div>
+  <div class="banner new"><div class="tx"><b>Прив'язати термінал до каси</b><span>«Магазини» → виберіть магазин → розділ «Каса» → у потрібної каси «Термінал».</span></div><span class="b">Відкрити магазини</span></div>
+ </div></div></div></figure>
+</div>
+
+<!-- C -->
+<h2>3. Права працівника → «Продає від імені» прибираємо</h2>
+<div class="row">
+<figure><figcaption class="was">Було — кожному працівнику вибирали касира</figcaption>
+<div class="scr"><div class="store" style="width:420px">
+ <div class="title">Права · Марія <span class="x">✕</span></div>
+ <div class="h3">Продаж</div>
+ <div class="note">Продає від імені</div>
+ <span class="b sel" style="width:100%;justify-content:space-between">Петренко Олена · РНОКПП 3012345678<svg><use href="#down"/></svg></span>
+ <div class="note">Якщо пристрій не в мережі магазину</div>
+ <div style="display:flex;gap:4px"><span class="b" style="background:var(--btnh)">Повідомити</span><span class="b">Заборонити</span><span class="b">Дозволити</span></div>
+</div></div></figure>
+<figure><figcaption class="now">Стало — від чийого імені, вирішує каса</figcaption>
+<div class="scr"><div class="store" style="width:420px">
+ <div class="title">Права · Марія <span class="x">✕</span></div>
+ <div class="h3">Продаж</div>
+ <div class="note new" style="padding:4px">Від чийого імені продає — залежить від каси, за якою працює (налаштування магазину → «Каса»).</div>
+ <div class="note">Якщо пристрій не в мережі магазину</div>
+ <div style="display:flex;gap:4px"><span class="b" style="background:var(--btnh)">Повідомити</span><span class="b">Заборонити</span><span class="b">Дозволити</span></div>
+</div></div></figure>
+</div>
+<!-- 2 -->
+<h2>4. Каса на ПК — кнопка термінала: лише стан, без вибору</h2>
+<div class="row">
+<figure><figcaption class="was">Було — меню з вибором термінала</figcaption>
+<div class="scr"><div class="pos">
+ <div class="cart-h"><span class="n">Кошик</span><span class="tbtn"><svg><use href="#card"/></svg><span class="d"></span></span><span class="shift"><i></i>Зміна відкрита</span></div>
+ <div class="item"><span>Кава зернова 1 кг</span><b>420,00 ₴</b></div>
+ <div class="menu" style="top:58px;right:110px">
+  <div class="lb">Термінал каси «Форсаж»</div>
+  <div class="mi on"><span class="ck">✓</span><div class="tx"><b>ПриватБанк · 192.168.1.20</b><span><span class="dot"></span>На зв'язку · 21:12</span></div></div>
+  <div class="mi"><span class="ck"></span><div class="tx"><b>ПриватБанк · USB</b><span>Кабель USB</span></div></div>
+  <div class="mi"><span class="ck"></span><div class="tx"><b>Без термінала</b><span>Картка — без зв'язку з терміналом</span></div></div>
+  <div class="sep"></div>
+  <div class="mi">↻ Перевірити зв'язок</div><div class="mi">＋ Додати термінал…</div>
+ </div>
+</div></div></figure>
+
+<figure><figcaption class="now">Стало — який прив'язаний, його стан і «Перевірити зв'язок»</figcaption>
+<div class="scr"><div class="pos">
+ <div class="cart-h"><span class="n">Кошик</span><span class="tbtn"><svg><use href="#card"/></svg><span class="d"></span></span><span class="shift"><i></i>Зміна відкрита</span></div>
+ <div class="item"><span>Кава зернова 1 кг</span><b>420,00 ₴</b></div>
+ <div class="menu new" style="top:58px;right:110px">
+  <div class="lb">Термінал каси «Форсаж»</div>
+  <div class="mi"><span class="ck"><svg style="width:16px;height:16px"><use href="#wifi"/></svg></span><div class="tx"><b>ПриватБанк · 192.168.1.20</b><span><span class="dot"></span>На зв'язку · перевірено о 21:12</span></div></div>
+  <div class="sep"></div>
+  <div class="mi">↻ Перевірити зв'язок</div>
+  <div class="mi" style="color:var(--mut)">⚙ Змінити — налаштування магазину…</div>
+ </div>
+</div></div></figure>
+</div>
+<ul class="legend">
+<li>Немає прив'язаного термінала — кнопки з карткою на касі немає; оплата карткою — як каса без термінала.</li>
+<li>«Змінити — налаштування магазину…» відкриває магазин, розділ «Каса»: там у каси міняють термінал.</li>
+</ul>
+
+<!-- 4 -->
+<h2>5. Телефон — каса: стан термінала (перевіряється лише в мережі магазину)</h2>
+<div class="row">
+<figure><figcaption class="was">Було — на телефоні стану термінала не видно</figcaption>
+<div class="scr"><div class="phone">
+ <div class="ph-top"><span>Тестова мережа</span><span class="sp"></span><span>🔔</span></div>
+ <div style="display:flex;gap:8px"><span class="search">Пошук…</span></div>
+ <div class="item"><span>Кава зернова 1 кг</span><b>420,00 ₴</b></div>
+ <div class="item"><span>Чай зелений</span><b>95,00 ₴</b></div>
+ <div class="pay"><span>515,00 ₴</span><span>До оплати ›</span></div>
+</div></div></figure>
+
+<figure><figcaption class="now">Стало — кнопка з карткою: натиснули → питаємо термінали через комп'ютер у мережі магазину</figcaption>
+<div class="scr"><div class="phone">
+ <div class="ph-top"><span>Тестова мережа</span><span class="sp"></span><span>🔔</span></div>
+ <div style="display:flex;gap:8px"><span class="search">Пошук…</span><span class="tbtn new"><svg><use href="#card"/></svg><span class="d"></span></span></div>
+ <div class="item"><span>Кава зернова 1 кг</span><b>420,00 ₴</b></div>
+ <div class="menu new" style="top:112px;right:14px;width:262px">
+  <div class="lb">Термінали магазину «Центр»</div>
+  <div class="mi"><div class="tx"><b>Каса «Форсаж» · 192.168.1.20</b><span><span class="dot"></span>На зв'язку</span></div></div>
+  <div class="mi"><div class="tx"><b>Каса «ФОП Іваненко» · USB</b><span><span class="dot down"></span>Не відповідає</span></div></div>
+  <div class="sep"></div>
+  <div class="mi">↻ Перевірити ще раз</div>
+ </div>
+ <div class="pay"><span>515,00 ₴</span><span>До оплати ›</span></div>
+</div></div></figure>
+
+<figure><figcaption class="now">Стало — телефон не в мережі магазину</figcaption>
+<div class="scr"><div class="phone">
+ <div class="ph-top"><span>Тестова мережа</span><span class="sp"></span><span>🔔</span></div>
+ <div style="display:flex;gap:8px"><span class="search">Пошук…</span><span class="tbtn new"><svg><use href="#card"/></svg></span></div>
+ <div class="item"><span>Кава зернова 1 кг</span><b>420,00 ₴</b></div>
+ <div class="menu new" style="top:112px;right:14px;width:262px">
+  <div class="lb">Термінали магазину «Центр»</div>
+  <div class="mi"><div class="tx"><b>Перевірити не вдалося</b><span>Стан видно лише в мережі магазину (Wi-Fi магазину), коли на комп'ютері каси відкрита EBox</span></div></div>
+  <div class="sep"></div>
+  <div class="mi">↻ Перевірити ще раз</div>
+ </div>
+ <div class="pay"><span>515,00 ₴</span><span>До оплати ›</span></div>
+</div></div></figure>
+</div>
+
+<!-- 5 -->
+<h2>6. Телефон — оплата карткою</h2>
+<div class="row">
+<figure><figcaption class="was">Було — термінал не знайдено → мовчки «картка без термінала»</figcaption>
+<div class="scr"><div class="phone">
+ <div class="ph-top"><span>До оплати</span></div>
+ <div class="item"><span>Разом</span><b>515,00 ₴</b></div>
+ <div class="note" style="margin-top:12px">Без вікон: оплата зараховується як картка без термінала, касир сам набирає суму на терміналі (і може забути).</div>
+ <div class="pay"><span>Картка</span><span>Оплатити ›</span></div>
+</div></div></figure>
+
+<figure><figcaption class="now">Стало — кілька терміналів: вибрати, котрий зручніше зараз</figcaption>
+<div class="scr"><div class="phone">
+ <div class="dim"><div class="dlg">
+  <span class="cx">✕</span>
+  <div class="big" style="color:var(--acc)"><svg><use href="#card"/></svg></div>
+  <h4>На який термінал?</h4><div class="sum">515,00 ₴</div>
+  <div class="pick">
+   <div class="mi"><span class="ic ok"><svg><use href="#card"/></svg></span><div class="tx"><b>Каса «Форсаж» · 192.168.1.20</b><span>на зв'язку · минулого разу</span></div></div>
+   <div class="mi"><span class="ic ok"><svg><use href="#card"/></svg></span><div class="tx"><b>Каса «ФОП Іваненко» · USB</b><span>на зв'язку</span></div></div>
+  </div>
+  <div class="btns"><span class="b full">Оплата на терміналі вручну</span></div>
+ </div></div>
+</div></div></figure>
+
+<figure><figcaption class="now">Стало — проблема з мережею: два виходи</figcaption>
+<div class="scr"><div class="phone">
+ <div class="dim"><div class="dlg new">
+  <span class="cx">✕</span>
+  <div class="big"><svg><use href="#warn"/></svg></div>
+  <h4>Термінал не знайдено</h4><div class="sum">515,00 ₴</div>
+  <p>Телефон не бачить терміналів магазину. Перевірте, що телефон у Wi-Fi магазину, а на комп'ютері каси відкрита EBox. Або наберіть суму на терміналі самі.</p>
+  <div class="btns"><span class="b full acc">Перевірити з'єднання ще раз</span><span class="b full">Оплата на терміналі вручну</span></div>
+ </div></div>
+</div></div></figure>
+</div>
+<ul class="legend">
+<li>Один термінал у магазині (одна каса) — сума йде на нього одразу, без вікон.</li>
+<li>«Оплата на терміналі вручну» — касир набирає суму на терміналі сам, чек проводиться без даних картки.</li>
+<li>✕ угорі — скасувати оплату (покупець передумав).</li>
+</ul>
+
+<!-- 6 -->
+<h2>7. ПК — термінал не відповідає: дві кнопки</h2>
+<div class="row">
+<figure><figcaption class="was">Було — три кнопки</figcaption>
+<div class="scr"><div class="pos" style="width:380px">
+ <div class="dim"><div class="dlg">
+  <div class="big"><svg><use href="#warn"/></svg></div>
+  <h4>Термінал не в мережі</h4><div class="sum">515,00 ₴</div>
+  <p>Не вдалося з'єднатися з терміналом. Спробуйте з'єднатися ще раз, введіть суму на терміналі вручну (чек буде без даних картки) або скасуйте оплату.</p>
+  <div class="btns"><span class="b full acc">Повторити з'єднання</span><span class="b full">Ввести суму на терміналі вручну</span><span class="b full">Скасувати оплату</span></div>
+ </div></div>
+</div></div></figure>
+
+<figure><figcaption class="now">Стало — «Перевірити з'єднання ще раз» або «Ручне введення», ✕ — скасувати</figcaption>
+<div class="scr"><div class="pos" style="width:380px">
+ <div class="dim"><div class="dlg new">
+  <span class="cx">✕</span>
+  <div class="big"><svg><use href="#warn"/></svg></div>
+  <h4>Термінал не відповідає</h4><div class="sum">515,00 ₴</div>
+  <p>Перевірте, що термінал увімкнено й під'єднано. Або наберіть суму на терміналі самі — чек буде без даних картки.</p>
+  <div class="btns"><span class="b full acc">Перевірити з'єднання ще раз</span><span class="b full">Ручне введення</span></div>
+ </div></div>
+</div></div></figure>
+</div>
+
+</body></html>

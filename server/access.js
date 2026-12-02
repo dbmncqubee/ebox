@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto'
 import { ApiError } from './auth.js'
 import { allRulesFor, grantedRules, normalizeRules, onlyHaveHere, STOCK_RULES } from '../src/lib/rules.js'
 import { storeSellerIds } from '../src/lib/sellers.js'
+import { kasyProblem } from '../src/lib/kasy-core.js'
 
 /** Товари бачать ті, кому вони для чогось потрібні (сама назва точки в списку товарів не відкриває). */
 const PRODUCT_RULES = ['productsView', 'stockOthers', 'purchasePrice', 'productsAdd', 'productsEdit', 'productsDelete', 'labelsPrint', 'sell', 'refund', 'closeOthersShift', 'reportsOwn', 'reportsAll', 'revenue', 'reprint', ...STOCK_RULES, 'stockPost']
@@ -385,7 +386,8 @@ const NETWORK_FIELDS = {
   print: ['labelTemplates', 'mainLabelTemplate', 'receiptLayout'],
   // акції (автоматична знижка на період, lib/discounts-core promos) — те саме правило «Групи товарів і знижки»
   productGroups: ['productGroups', 'discountPolicy', 'promos'],
-  cash: ['prro', 'cashSettings', 'devices'], // devices — прив’язані комп’ютери магазинів (server/workplace.js)
+  // devices — прив’язані комп’ютери магазинів (server/workplace.js); cashRegisters — каси магазинів (src/lib/kasy-core.js)
+  cash: ['prro', 'cashSettings', 'devices', 'cashRegisters'],
   // ролі (шаблони галочок): лише проставляють галочки, довірений дає лише те, що має сам (grantedRules, rulesFromInvite)
   members: ['roles'],
 }
@@ -474,6 +476,7 @@ function mergeNetwork(access, old, data) {
       })
     )
     if (next.prro?.units) next.prro = { ...next.prro, units: next.prro.units.map((u) => (removed.has(u.storeId) ? { ...u, storeId: null } : u)) }
+    if (next.cashRegisters) next.cashRegisters = next.cashRegisters.filter((k) => !removed.has(k?.storeId))
   }
 
   // зв’язки «склад постачає магазин»: змінює той, хто налаштовує хоч одну з двох точок
@@ -485,6 +488,15 @@ function mergeNetwork(access, old, data) {
   if (!old.links && !next.links.length) delete next.links
 
   if (!allowed) throw forbidden('Немає прав змінювати налаштування мережі')
+  return next
+}
+
+/** Каси магазинів змінили — касир і ПРРО кожен лише на одній касі (src/lib/kasy-core.js). */
+function checkKasy(old, next) {
+  if (!Array.isArray(next?.cashRegisters) || JSON.stringify(next.cashRegisters) === JSON.stringify(old?.cashRegisters ?? null)) return next
+  if (next.cashRegisters.length > 500) throw new ApiError(400, 'Забагато кас')
+  const problem = kasyProblem(next)
+  if (problem) throw new ApiError(409, problem, { code: 'KASA_TAKEN' })
   return next
 }
 
@@ -544,11 +556,11 @@ export function guardPut(access, collection, old, data) {
   // sellers — лише вигляд для працівника (viewNetwork), не зберігається
   if (access.owner && collection === 'networks' && old) data = { ...data, memberIds: old.memberIds ?? [], fops: undefined, fopTax: undefined, sellers: undefined }
   if (access.owner && collection === 'networks' && !old) data = { ...data, fops: undefined, fopTax: undefined, sellers: undefined }
-  if (access.owner) return withoutPartial(restoreHidden(collection, old, data))
+  if (access.owner) return collection === 'networks' ? checkKasy(old, withoutPartial(restoreHidden(collection, old, data))) : withoutPartial(restoreHidden(collection, old, data))
   if (old && old.networkId !== undefined && data.networkId !== old.networkId) throw forbidden()
   switch (collection) {
     case 'networks':
-      return withoutPartial(mergeNetwork(access, old, data))
+      return checkKasy(old, withoutPartial(mergeNetwork(access, old, data)))
     case 'products':
       return withoutPartial(mergeProduct(access, old, data))
     case 'stockDocs': {

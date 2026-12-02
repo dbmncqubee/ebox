@@ -20,13 +20,12 @@ import { useShifts } from '@/hooks/use-shifts'
 import { smartMatch } from '@/lib/smart-search'
 import { formatUah } from '@/lib/currencies'
 import { UNITS } from '@/lib/products'
-import { thisDevice } from '@/lib/auth'
 import { registrarsHere } from '@/lib/prro'
 import { modeOf, returnModeText } from '@/lib/fiscal/docs'
 import { deviceTerminalFor } from '@/lib/device-terminals'
 import { remoteTerminalFor } from '@/lib/terminal-remote'
 import { PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
-import { isMyShift, isServerShift, pickRegistrar, useCashStatus } from '@/lib/cash'
+import { myShiftOf, pickRegistrar, useCashStatus } from '@/lib/cash'
 import { networkLocationsBrief } from '@/lib/networks'
 import { cashRoundingOn, findSaleElsewhere, isShiftHere, openShift, refundAmount, roundCash, leftToReturn, refundReceipt, refundSplit, returnsByReceipt, returnState, storeEvents } from '@/lib/shifts'
 import { cn, round2 } from '@/lib/utils'
@@ -114,13 +113,11 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
 
   const cash = useCashStatus(network.id, store.id, shifts)
   const registrars = registrarsHere(network, store.id, cash)
-  const myShift = registrars
-    .map((r) => shifts[r.id])
-    .find((s) => isMyShift(s, { userId: currentUser?.id, cashierId: cash.cashier?.cashierId, mineIds: cash.mineIds, legacyHere: !isServerShift(s) && isShiftHere(s) }))
+  const myShift = myShiftOf(registrars, shifts, cash, { userId: currentUser?.id, legacyHere: isShiftHere })
   // немає моєї зміни — каса для мене: зміну на ній відкриємо самі під час повернення
   const deviceRegistrar = myShift
     ? null
-    : pickRegistrar(registrars, shifts, { userId: currentUser?.id, cashierId: cash.cashier?.cashierId, deviceId: thisDevice().id, legacyHere: isShiftHere })
+    : pickRegistrar(registrars, shifts, { userId: currentUser?.id, legacyHere: isShiftHere })
   const cashMode = myShift?.mode ?? deviceRegistrar?.mode
 
   const sale = sales.find((e) => e.id === saleId)

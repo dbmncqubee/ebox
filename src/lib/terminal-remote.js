@@ -8,6 +8,7 @@
  */
 import { apiFetch } from '@/lib/api'
 import { getAccountToken, getCurrentUser } from '@/lib/auth'
+import { allKasy } from '@/lib/kasy-core'
 import { TerminalError, terminalsHere } from '@/lib/terminal'
 
 const PENDING_KEY = 'ebox.terminal.pending'
@@ -28,11 +29,11 @@ const findSignal = () => AbortSignal.timeout?.(FIND_WAIT_MS)
 
 /**
  * Термінал для оплати тут через комп’ютер каси: { connection: 'remote', … } або null — у програмі для Windows (там термінал
- * свій) чи коли в жодної каси мережі термінала немає (картка — як раніше, без термінала).
+ * свій) чи коли в жодної каси магазину термінала немає (картка — як раніше, без термінала).
  */
 export function remoteTerminalFor(network, store) {
   if (terminalsHere() || !network || !store) return null
-  const has = (network.prro?.units ?? []).some((u) => (u.registrars ?? []).some((r) => r.terminal && !r.closed))
+  const has = allKasy(network).some((k) => k.storeId === store.id && k.terminal)
   return has ? { connection: 'remote', networkId: network.id, storeId: store.id } : null
 }
 

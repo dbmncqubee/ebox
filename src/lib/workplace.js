@@ -10,7 +10,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { apiFetch } from '@/lib/api'
 import { getAccountToken, getAuthSnapshot, getCurrentUser, subscribe as subscribeAuth, thisDevice } from '@/lib/auth'
 import { boundHere, can, getNetworksSnapshot, soloOf, updateNetworkWithRule } from '@/lib/networks'
-import { prroOf, unitOfStore } from '@/lib/prro'
+import { kasyOf } from '@/lib/kasy-core'
 import { getShiftsSnapshot, subscribe as subscribeShifts } from '@/lib/shifts'
 import { showNotice } from '@/lib/notices'
 import { syncNow } from '@/lib/sync'
@@ -151,7 +151,7 @@ export function workplaceOf(network) {
   else if (stores.length === 1) storeId = stores[0].id
   else storeId = usable(saved && (owner || saved.day === today()) ? saved.storeId : null) ?? usable(state?.current?.storeId)
   const store = stores.find((s) => s.id === storeId) ?? null
-  const registrars = store ? (unitOfStore(network, store.id)?.registrars ?? []).filter((r) => !r.closed) : []
+  const registrars = store ? kasyOf(network, store.id) : []
   const open = registrars.map((r) => shifts[r.id]).filter((s) => s && s.storeId === storeId)
   const registrar = registrars.find((r) => shifts[r.id]?.openedBy === user?.id) ?? registrars.find((r) => r.id === bound?.registrarId) ?? (registrars.length === 1 ? registrars[0] : null)
   return {
@@ -223,7 +223,7 @@ export const usesWorkplace = (network) => Boolean(network && !soloOf(network) &&
 export const workplaceLabel = (workplace) => [workplace.store?.name, workplace.registrarName].filter(Boolean).join(' · ')
 
 /** Каси магазину (відкриті) — для вибору каси під час прив’язки. */
-export const registrarsOf = (network, storeId) => (prroOf(network) ? (unitOfStore(network, storeId)?.registrars ?? []).filter((r) => !r.closed) : [])
+export const registrarsOf = (network, storeId) => kasyOf(network, storeId)
 
 /* ---------- сповіщення власнику ---------- */
 

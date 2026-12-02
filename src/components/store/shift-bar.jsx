@@ -1,6 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle, ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, CreditCard, FileText, Loader2, Lock, Plus, Receipt, RefreshCw, WifiOff } from 'lucide-react'
+import { AlertCircle, ArrowDownToLine, ArrowUpFromLine, ChevronDown, FileText, Loader2, Lock, Receipt, WifiOff } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -11,20 +11,20 @@ import { FormField } from '@/components/form-field'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FiscalStatus } from '@/components/store/fiscal-offline'
 import { ReceiptDialog } from '@/components/store/receipt-dialog'
+import { TerminalButton } from '@/components/store/terminal-button'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useAuth } from '@/hooks/use-auth'
 import { useKep } from '@/hooks/use-kep'
 import { useShifts } from '@/hooks/use-shifts'
 import { useTerminalStatus } from '@/hooks/use-terminal-status'
-import { getPublicProfile, thisDevice } from '@/lib/auth'
+import { getPublicProfile } from '@/lib/auth'
 import { useCartDesks } from '@/hooks/use-cart'
 import { sellersHere } from '@/lib/sellers'
 import { formatUah } from '@/lib/currencies'
 import { can, canNetwork } from '@/lib/networks'
 import { pointSettingsPath } from '@/lib/routes'
 import { receiptPlace, REGISTRAR_MODES, registrarsHere } from '@/lib/prro'
-import { terminalsHere } from '@/lib/terminal'
-import { chooseTerminal, deviceTerminalChoice, getDeviceTerminalsSnapshot, subscribeDeviceTerminals } from '@/lib/device-terminals'
+import { deviceTerminalFor, getDeviceTerminalsSnapshot, subscribeDeviceTerminals } from '@/lib/device-terminals'
 import { cashInDrawer, closeShift, isShiftHere, openShift, serviceCash, shiftNumberOf, shiftTotals } from '@/lib/shifts'
 import { isMyShift, isServerShift, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
 import { isFiscalMode } from '@/lib/fiscal/receipts'
@@ -46,7 +46,8 @@ function openedLabel(iso) {
  * Зміна — рядок праворуч від пошуку: стан (крапка → «Каса 1 · Зміну не відкрито») → режим →
  * «Відкрити зміну» / «Закрити зміну». Між частинами 16px; на телефоні — під пошуком,
  * з переносом. Без ключа КЕП зміну не відкрити. Закрили зміну — одразу вікно з чеком Z-звіту.
- * Касу НЕ вибирають: зміна мого касира → вільна каса магазину (pickRegistrar), касир — «Продає від імені».
+ * Касу НЕ вибирають (lib/cash pickRegistrar): каса з терміналом цього комп’ютера → каса з відкритою зміною → перша; від чийого
+ * імені продають — касир ДПС каси (налаштування магазину → «Каса», lib/kasy-core.js).
  * Немає каси в магазині → «Немає каси», продавати не можна.
  */
 // inline — у рядок зліва (у вікні «Повернення»), а не праворуч від пошуку.
@@ -60,17 +61,16 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
   const deskSeller = useCartDesks(store.id).seller
   const sellerPerson = deskSeller && deskSeller !== currentUser?.id && sellersHere(network, store.id, currentUser?.id).includes(deskSeller) ? getPublicProfile(deskSeller) ?? currentUser : currentUser
   const openAccountSettings = useAccountSettings()
-  // каса на сервері: мій касир («Продає від імені») і чи є його ключ КЕП на сервері
+  // каса на сервері: чи можна мені тут продавати і стан кас магазину (касир каси, ключ КЕП, зміна)
   const cash = useCashStatus(network.id, store.id, shifts)
-  // закриті в ДПС каси не показуємо; без ключа КЕП — «Каса без ПРРО»
+  // каси магазину (lib/kasy-core.js); комп’ютер, прив’язаний до каси, бачить лише її
   const registrars = registrarsHere(network, store.id, cash)
   const serverOnline = useServerOnline(cash)
   const myCashierId = cash.cashier?.cashierId ?? null
-  // каса для мене: зміна мого касира (з будь-якого пристрою) → вільна каса магазину
-  // каса з зміною мого касира за ключем КЕП (сервер: той самий підпис — напр. «Власник» і касир ДПС-власник)
-  const registrar =
-    registrars.find((r) => cash.mineIds.includes(r.id) && shifts[r.id]) ??
-    pickRegistrar(registrars, shifts, { userId: currentUser?.id, cashierId: myCashierId, deviceId: thisDevice().id, legacyHere: isShiftHere })
+  // каса для мене: з терміналом цього комп’ютера → з відкритою зміною → перша
+  // (перерисувати, коли змінився список терміналів цього комп’ютера)
+  useSyncExternalStore(subscribeDeviceTerminals, getDeviceTerminalsSnapshot, getDeviceTerminalsSnapshot)
+  const registrar = pickRegistrar(registrars, shifts, { userId: currentUser?.id, legacyHere: isShiftHere })
   const shift = registrar ? shifts[registrar.id] : null
   const serverCash = registrar?.runtime !== 'device'
   // стара зміна (каса на пристрої), відкрита деінде, — вести й закрити її можна лише там; серверна — будь-де
@@ -90,17 +90,11 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
   const [zOpen, setZOpen] = useState(false)
   // термінал каси (лише в програмі для Windows): на зв’язку чи ні. Перевіряє сам лише вигляд 'header'
   // (кнопка зміни в шапці кошика) — одразу, далі раз на 2 хв (і без відкритої зміни); решта виглядів лише читає стан
-  // термінал — той, що вибрано для цієї каси на цьому комп’ютері (lib/device-terminals.js; рішення власника 2026-12-02)
-  const deviceTerminals = useSyncExternalStore(subscribeDeviceTerminals, getDeviceTerminalsSnapshot, getDeviceTerminalsSnapshot)
-  const terminalChoice = registrar ? deviceTerminalChoice(network, registrar.id) : { terminal: null, chosen: false }
-  const terminal = terminalChoice.terminal
+  // термінал — прив’язаний до цієї каси в налаштуваннях магазину й під’єднаний до цього комп’ютера (lib/device-terminals.js;
+  // рішення власника 2026-12-02); на касі його не вибирають.
+  const terminal = registrar ? deviceTerminalFor(network, registrar.id) : null
   // і коли зміну ще не відкрито (відкриється з першим чеком) — касир одразу бачить, чи термінал на зв’язку
   const terminalStatus = useTerminalStatus(terminal, { poll: layout === 'header' })
-  // термінал підставлено сам (єдиний на комп’ютері / той, що був у каси) — запам’ятати вибір (і для телефонів — у касу)
-  const implicitTerminal = layout === 'header' && registrar && terminal && !terminalChoice.chosen ? terminal.id : null
-  useEffect(() => {
-    if (implicitTerminal) chooseTerminal(network.id, registrar.id, implicitTerminal)
-  }, [implicitTerminal]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- немає каси (pickRegistrar дає касу, щойно в магазині є хоч одна) ----
   if (!registrar) {
@@ -278,9 +272,16 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
   ) : null
 
   // офлайн режим каси (ДПС недоступна): на сервері — що каже сервер; на пристрої — движок пристрою
-  const serverOffline = serverCash ? cash.registers.find((r) => r.registrarId === registrar.id)?.offline : null
+  const serverRegister = serverCash ? cash.registers.find((r) => r.registrarId === registrar.id) : null
+  const serverOffline = serverRegister?.offline ?? null
+  // у каси є касир ДПС, але його ключ КЕП не завантажено — продаємо, а чеки не фіскальні
+  const keyMissing = serverRegister?.cashier?.keyMissing ? serverRegister.cashier.cashierName || 'каси' : null
   const fiscalStatus = serverCash ? (
-    serverOffline ? (
+    keyMissing && !(shift && shift.fiscal) ? (
+      <p className={cn('text-sm text-gs-amber-fg', layout === 'center' && 'text-center')}>
+        Ключ КЕП касира {keyMissing} не завантажено в EBox — чеки не фіскальні
+      </p>
+    ) : serverOffline ? (
       <p className={cn('text-sm text-gs-amber-fg', layout === 'center' && 'text-center')}>
         ДПС не відповідає — каса працює офлайн з {timeFormat.format(new Date(serverOffline.since))}, документів: {serverOffline.docs}. Сервер EBox надішле їх сам.
       </p>
@@ -362,17 +363,10 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
   if (layout === 'header') {
     return (
       <>
-        {/* термінал каси: кнопка-іконка ліворуч від кнопки зміни — вибір термінала цього комп’ютера й перевірка зв’язку */}
-        {(selling || autoOpen) && terminalsHere() && deviceTerminals.list.length > 0 && (
-          <TerminalButton
-            terminal={terminal}
-            list={deviceTerminals.list}
-            registrarName={registrar.name}
-            status={terminalStatus.status}
-            onCheck={terminalStatus.recheck}
-            onChoose={(id) => chooseTerminal(network.id, registrar.id, id)}
-            onAdd={() => openAccountSettings('terminals')}
-          />
+        {/* термінал каси (програма для Windows): кнопка-іконка ліворуч від кнопки зміни — лише стан, без вибору. Немає
+            термінала — кнопки немає. Телефон і сайт — кнопка «Термінали магазину» поруч із пошуком (pages/sale-page.jsx) */}
+        {(selling || autoOpen) && terminal && (
+          <TerminalButton network={network} store={store} terminal={terminal} kasaName={registrar.name} status={terminalStatus.status} onCheck={terminalStatus.recheck} />
         )}
         {autoOpen && <AutoOpenButton busy={busy} error={error} onOpen={() => onOpen()} />}
         {shiftMenu}
@@ -406,7 +400,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
           ? `Зміна №${shiftNumberOf(shift)}`
           : `Відкрита зміна касира ${shift.cashierName}`
     const text = noCashier
-      ? 'Не вибрано, від імені якого касира ви продаєте. Це налаштовує власник на сторінці «Працівники».'
+      ? 'Ви не продаєте в цьому магазині. Права на продаж дає власник на сторінці «Працівники».'
       : !keyReady && !(cash.loading && serverCash)
         ? serverCash
           ? `Ключ КЕП касира${cash.cashier?.name ? ` ${cash.cashier.name}` : ''} не завантажено в EBox`
@@ -457,22 +451,6 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
   )
 }
 
-/** Що показувати: під час перевірки — попередній стан (щоб значок не блимав раз на 2 хв), уперше — «перевіряємо». */
-function shownTerminalState(status) {
-  if (!status) return 'checking'
-  return status.state === 'checking' ? status.previous ?? 'checking' : status.state
-}
-
-const TERMINAL_DOT = { ok: 'bg-gs-green', down: 'bg-destructive', checking: 'bg-muted-foreground/60 animate-pulse' }
-
-/** Стан термінала словами (шапка меню зміни, диктор). */
-function terminalStateText(status) {
-  const state = shownTerminalState(status)
-  const at = status?.at && status.state !== 'checking' ? ` · перевірено о ${timeFormat.format(new Date(status.at))}` : ''
-  return state === 'ok' ? `Термінал на зв’язку${at}` : state === 'down' ? `Термінал не відповідає${at}` : 'Перевіряємо термінал…'
-}
-
-
 /**
  * Шапка кошика, поки зміни немає (вона відкриється сама з першим чеком): кнопка 40px — сіра крапка → «Зміна закрита».
  * Натиснути — відкрити зміну зараз (напр. для службового внесення розмінної монети). Підказка пояснює; помилка — у підказці й червона крапка.
@@ -489,79 +467,6 @@ function AutoOpenButton({ busy, error, onOpen }) {
         {busy ? 'Відкриваємо…' : 'Зміна закрита'}
       </Button>
     </Hint>
-  )
-}
-
-/**
- * Кнопка термінала в шапці кошика, ліворуч від кнопки зміни: іконка 40px — картка з крапкою 8px (зелена «на зв’язку»,
- * червона «не відповідає»; «Без термінала» — без крапки); під час перевірки — стрілки, що крутяться. Підказка — стан словами.
- * Натиснули — меню (рішення власника 2026-12-02: термінали належать комп’ютеру, котрим платити — вибирають на касі):
- * «Термінал каси «…»» → термінали цього комп’ютера (✓ у вибраного; у нього — стан) → «Без термінала» → «Перевірити зв’язок»
- * → «Додати термінал…» («Налаштування» → «Цей пристрій» → «Термінали»). Показується, лише коли на комп’ютері є термінал.
- */
-function TerminalButton({ terminal, list, registrarName, status, onCheck, onChoose, onAdd }) {
-  const state = shownTerminalState(status)
-  const checking = Boolean(terminal) && (status?.state === 'checking' || !status)
-  const label = terminal ? terminalStateText(status) : 'Без термінала'
-  return (
-    <DropdownMenu>
-      <Hint label={checking ? 'Перевіряємо зв’язок з терміналом…' : `${label} — натисніть, щоб вибрати термінал`}>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="secondary" size="icon" className="relative text-muted-foreground" aria-label={`${label}. Вибрати термінал`}>
-            {checking ? (
-              <RefreshCw className="animate-spin" aria-hidden="true" />
-            ) : (
-              <>
-                <CreditCard aria-hidden="true" />
-                {terminal && <span aria-hidden="true" className={cn('absolute top-2 right-1.5 size-2 rounded-full', TERMINAL_DOT[state])} />}
-              </>
-            )}
-          </Button>
-        </DropdownMenuTrigger>
-      </Hint>
-      <DropdownMenuContent side="bottom" align="end" className="w-72 rounded-md">
-        <DropdownMenuLabel className="h-auto py-2 text-xs font-medium text-muted-foreground">Термінал каси «{registrarName}»</DropdownMenuLabel>
-        {list.map((t) => {
-          const picked = terminal?.id === t.id
-          return (
-            <DropdownMenuItem key={t.id} onSelect={() => !picked && onChoose(t.id)} className="h-auto items-start gap-2 py-2">
-              <Check className={cn('mt-0.5 size-4 shrink-0', !picked && 'invisible')} aria-hidden="true" />
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="truncate text-sm font-medium">ПриватБанк · {t.connection === 'usb' ? 'USB' : t.host}</span>
-                {picked ? (
-                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', TERMINAL_DOT[state])} />
-                    {/* коротко, в один рядок: «На зв’язку · 21:12» */}
-                    {state === 'ok' ? 'На зв’язку' : state === 'down' ? 'Не відповідає' : 'Перевіряємо…'}
-                    {status?.at && status.state !== 'checking' ? ` · ${timeFormat.format(new Date(status.at))}` : ''}
-                  </span>
-                ) : (
-                  <span className="text-xs text-muted-foreground">{t.connection === 'usb' ? 'Кабель USB' : 'Мережа магазину'}</span>
-                )}
-              </span>
-            </DropdownMenuItem>
-          )
-        })}
-        <DropdownMenuItem onSelect={() => terminal && onChoose(null)} className="h-auto items-start gap-2 py-2">
-          <Check className={cn('mt-0.5 size-4 shrink-0', terminal && 'invisible')} aria-hidden="true" />
-          <span className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="text-sm font-medium">Без термінала</span>
-            <span className="text-xs text-muted-foreground">Картка — без зв’язку з терміналом</span>
-          </span>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        {terminal && (
-          <DropdownMenuItem disabled={checking} onSelect={onCheck}>
-            <RefreshCw aria-hidden="true" />
-            Перевірити зв’язок
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem onSelect={onAdd}>
-          <Plus aria-hidden="true" />
-          Додати термінал…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }
 

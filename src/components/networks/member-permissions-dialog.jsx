@@ -18,7 +18,6 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
-import { FormField } from '@/components/form-field'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { Pill, PillRow } from '@/components/pill'
 import { Segmented } from '@/components/segmented'
@@ -26,9 +25,7 @@ import { MenuPreview } from '@/components/networks/menu-preview'
 import { RolesDialog } from '@/components/networks/roles-dialog'
 import { DEFAULT_TIME, ScheduleEditor, staffCommonText } from '@/components/networks/work-hours-section'
 import { useAuth } from '@/hooks/use-auth'
-import { useKepDirectory } from '@/hooks/use-kep'
 import { canNetwork, getNetworkPeople, memberHoursOf, normalizePermissions, removeMember, setMemberHours, soloOf, updateMemberPermissions } from '@/lib/networks'
-import { cashierChoices, cashierFor, openRegistrarsOf } from '@/lib/prro'
 import { grantedRules, matchingPreset, NETWORK_SECTIONS, onlyHaveHere, presetRules, presetsFor, RULE_SHORT, ruleKeysFor, sectionRules, sectionsFor, STOCK_EXACT_RULES, STOCK_HERE_RULES } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
 import { daysOf, presetDays } from '@/lib/work-hours'
@@ -146,10 +143,6 @@ function MemberEditor({ network, member, staffMember, onClose }) {
   const [error, setError] = useState('')
   const rulesDirty = !sameRules(draft, initial)
   const dirty = rulesDirty || hoursDirty
-  // «Продає від імені»: власник (ФОП) або касири ДПС; свій касир — за РНОКПП із ключа КЕП учасника
-  const directory = useKepDirectory()
-  // касири — свої в кожного ФОП: у магазині сестри — касири її ФОП (lib/fop-core)
-  const choicesAt = (storeId) => cashierChoices(network, directory, member.id, storeId)
   const { members } = getNetworkPeople(network)
   const others = members.filter((m) => m.id !== member.id)
   const solo = soloOf(network)
@@ -159,7 +152,6 @@ function MemberEditor({ network, member, staffMember, onClose }) {
     ...network.stores.map((item) => ({ item, kind: 'stores' })),
     ...network.warehouses.map((item) => ({ item, kind: 'warehouses' })),
   ]
-  const hasCash = (l) => l.kind === 'stores' && choicesAt(l.item.id).length > 0 && openRegistrarsOf(network, l.item.id).length > 0
 
   const [tab, setTab] = useState('access')
   // точка: перша з доступом → перша
@@ -177,10 +169,6 @@ function MemberEditor({ network, member, staffMember, onClose }) {
       return { ...prev, locations: next }
     })
   const rules = current ? draft.locations[current.item.id] : null
-  const choices = current?.kind === 'stores' ? choicesAt(current.item.id) : []
-  const chosen = current && hasCash(current) ? choices.find((c) => c.value === cashierFor(network, directory, member.id, rules, current.item.id)) : null
-  // «Каса» без касира — продавати не вийде (чеки підписує КЕП касира)
-  const needsCashier = Boolean(current && hasCash(current) && rules?.sell && !chosen)
   const copySources = current
     ? [
         // ця ж людина в інших точках того ж виду
@@ -200,9 +188,8 @@ function MemberEditor({ network, member, staffMember, onClose }) {
       const next = { ...prev.locations }
       for (const o of locations) {
         if (o.kind !== current.kind) continue
-        // правила — ті самі; «Продає від імені» — своє в кожного магазину, якщо вже вибране
-        const own = next[o.item.id]?.cashierId ?? (hasCash(o) && choicesAt(o.item.id).some((c) => c.value === rules?.cashierId) ? rules?.cashierId : undefined)
-        next[o.item.id] = { ...withoutCashier(rules), ...(own ? { cashierId: own } : {}) }
+        // правила — ті самі; старий «Продає від імені» точки (лише для переходу на каси магазину) — як був
+        next[o.item.id] = keepCashier(withoutCashier(rules), next[o.item.id])
       }
       return { ...prev, locations: next }
     })
@@ -210,16 +197,8 @@ function MemberEditor({ network, member, staffMember, onClose }) {
   const onSave = async () => {
     setSaving(true)
     setError('')
-    // касир, підставлений сам (РНОКПП учасника = касир ДПС), зберігається явно
-    const locationsNext = { ...draft.locations }
-    for (const l of locations) {
-      const rules = locationsNext[l.item.id]
-      if (!rules || rules.cashierId || !hasCash(l)) continue
-      const auto = cashierFor(network, directory, member.id, rules, l.item.id)
-      if (auto) locationsNext[l.item.id] = { ...rules, cashierId: auto }
-    }
     try {
-      if (rulesDirty) await updateMemberPermissions(network.id, member.id, { ...draft, locations: locationsNext })
+      if (rulesDirty) await updateMemberPermissions(network.id, member.id, draft)
       if (hoursDirty) await setMemberHours(network.id, member.id, hours.kind === 'own' ? { days: hours.days } : hours.kind === 'any' ? 'any' : null)
       onClose()
     } catch (err) {
@@ -296,28 +275,13 @@ function MemberEditor({ network, member, staffMember, onClose }) {
                   canGive={(key) => !mine || Boolean(mine.locations[current.item.id]?.[key])}
                   onChange={setHere}
                   others={locations.filter((o) => o.item.id !== current.item.id)}
-                  alerts={needsCashier ? { sale: 'Не вибрано, від чийого імені продає' } : {}}
+                  alerts={{}}
                   extra={{
                     sale: (
                       <>
-                        {hasCash(current) && (
-                          <FormField id={`member-cashier-${current.item.id}`} label="Продає від імені" error={needsCashier ? 'Без цього продавати не вийде: чек підписує КЕП касира' : undefined}>
-                            {(fieldProps) => (
-                              <Select value={chosen?.value ?? ''} onValueChange={(value) => setHere({ ...rules, cashierId: value })}>
-                                <SelectTrigger {...fieldProps} className="w-full">
-                                  <SelectValue placeholder="Виберіть касира" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {choices.map((c) => (
-                                    <SelectItem key={c.value} value={c.value}>
-                                      <span className="truncate">{c.label}</span>
-                                      {c.detail && <span className="truncate text-muted-foreground max-sm:in-data-[slot=select-trigger]:hidden">· {c.detail}</span>}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            )}
-                          </FormField>
+                        {/* «Продає від імені» прибрано (рішення власника 2026-12-02): від чийого імені — вирішує каса */}
+                        {current.kind === 'stores' && rules?.sell && (
+                          <p className="text-xs text-muted-foreground">Від чийого імені продає — залежить від каси, за якою працює (налаштування магазину → «Каса»).</p>
                         )}
                         {/* одне на людину в мережі: видно в кожному магазині, де вона продає */}
                         {!solo && rules?.sell && (

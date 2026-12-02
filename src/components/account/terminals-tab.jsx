@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { CreditCard, Plus, Usb, Wifi } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -8,14 +9,9 @@ import { IconBox, ListBox } from '@/components/list-box'
 import { TerminalDialog } from '@/components/networks/terminal-settings'
 import { useNetworks } from '@/hooks/use-networks'
 import { useTerminalStatus } from '@/hooks/use-terminal-status'
-import {
-  getDeviceTerminalsSnapshot,
-  registrarsOfTerminal,
-  removeDeviceTerminal,
-  saveDeviceTerminal,
-  subscribeDeviceTerminals,
-} from '@/lib/device-terminals'
-import { isLocalRegistrar, LOCAL_REGISTRAR } from '@/lib/prro'
+import { getDeviceTerminalsSnapshot, kasyOfTerminal, removeDeviceTerminal, saveDeviceTerminal, subscribeDeviceTerminals } from '@/lib/device-terminals'
+import { canNetwork } from '@/lib/networks'
+import { pointsPath } from '@/lib/routes'
 import { terminalLabel } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
 
@@ -25,13 +21,20 @@ const takenOf = (list, exceptId) => new Map(list.filter((t) => t.id !== exceptId
 /**
  * Вкладка «Термінали» (група «Цей пристрій», лише програма для Windows; рішення власника 2026-12-02): термінали, під’єднані
  * САМЕ ДО ЦЬОГО КОМП’ЮТЕРА (lib/device-terminals.js), а не до кас. Список: значок (мережа / USB) → «ПриватБанк · адреса» і
- * стан («На зв’язку» зелена крапка / «Не відповідає» червона) · де вибрано («каса «…»» / «ще не вибрано на касі») →
- * «Змінити» → кошик (з підтвердженням). Під списком — «Додати термінал» і пояснення: котрим платити — вибирають на касі.
+ * стан («На зв’язку» зелена крапка / «Не відповідає» червона) · до якої каси прив’язано («Каса 1» у «Центр» / «ще не
+ * прив’язано до каси») → «Змінити» → кошик (з підтвердженням). Під списком — «Додати термінал» і підказка: прив’язують до
+ * каси в налаштуваннях магазину («Відкрити магазини»). Тут до каси не прив’язують (рішення власника 2026-12-02).
  * Немає жодного — порожній стан з тим самим «Додати термінал».
  */
-export function TerminalsTab() {
+export function TerminalsTab({ onClose }) {
   const { list } = useSyncExternalStore(subscribeDeviceTerminals, getDeviceTerminalsSnapshot, getDeviceTerminalsSnapshot)
   const [adding, setAdding] = useState(false)
+  const networks = useNetworks()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  // мережа, де зараз працюють (з адреси), інакше перша, де можна налаштовувати каси
+  const fromPath = pathname.match(/^\/networks\/([^/]+)/)?.[1]
+  const network = networks.find((n) => n.id === fromPath && canNetwork(n, 'cash')) ?? networks.find((n) => canNetwork(n, 'cash')) ?? null
 
   const addDialog = (
     <TerminalDialog
@@ -49,7 +52,7 @@ export function TerminalsTab() {
     return (
       <>
         <EmptyState icon={CreditCard} title="До цього комп’ютера терміналів не під’єднано">
-          <span>Додайте термінал ПриватБанку — через мережу магазину чи кабель USB. Потім виберіть його на касі.</span>
+          <span>Додайте термінал ПриватБанку — через мережу магазину чи кабель USB. Потім прив’яжіть його до каси в налаштуваннях магазину.</span>
           <Button type="button" onClick={() => setAdding(true)}>
             <Plus aria-hidden="true" />
             Додати термінал
@@ -76,7 +79,27 @@ export function TerminalsTab() {
           Додати термінал
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">Котрим терміналом платити — вибирають на самій касі: кнопка з карткою над кошиком.</p>
+      {/* до каси тут не прив’язують — підказка, де це зробити */}
+      <div className="surface flex flex-wrap items-center gap-3 rounded-xl p-3">
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-sm font-medium">Прив’язати термінал до каси</span>
+          <span className="text-xs text-muted-foreground">«Магазини» → виберіть магазин → розділ «Каса» → у потрібної каси «Термінал».</span>
+        </span>
+        {network && (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="shrink-0"
+            onClick={() => {
+              onClose?.()
+              navigate(pointsPath(network.id))
+            }}
+          >
+            Відкрити магазини
+          </Button>
+        )}
+      </div>
       {addDialog}
     </section>
   )
@@ -92,19 +115,9 @@ function TerminalRow({ terminal, list }) {
     if (!status) recheck()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const names = registrarsOfTerminal(terminal.id)
-    .map(({ networkId, registrarId }) => {
-      const network = networks.find((n) => n.id === networkId)
-      // «Каса без ПРРО» (магазин без кас ДПС) — у списку кас її немає
-      if (isLocalRegistrar(registrarId)) {
-        const store = (network?.stores ?? []).find((st) => st.id === registrarId.slice(LOCAL_REGISTRAR.length))
-        return store ? `«Каса без ПРРО» у «${store.name}»` : ''
-      }
-      const registrar = (network?.prro?.units ?? []).flatMap((u) => u.registrars ?? []).find((r) => r.id === registrarId && !r.closed)
-      return registrar ? `«${registrar.name}»` : ''
-    })
-    .filter(Boolean)
-  const where = names.length ? `${names.length > 1 ? 'каси' : 'каса'} ${names.join(', ')}` : 'ще не вибрано на касі'
+  // каси, до яких прив’язано цей термінал (налаштування магазину → «Каса»): «Каса 1» у «Центр»
+  const names = kasyOfTerminal(terminal.id, networks).map(({ store, kasa }) => `«${kasa.name}»${store ? ` у «${store.name}»` : ''}`)
+  const where = names.length ? names.join(', ') : 'ще не прив’язано до каси'
   const state = !status || status.state === 'checking' ? 'checking' : status.state
   const stateText = state === 'ok' ? 'На зв’язку' : state === 'down' ? 'Не відповідає' : 'Перевіряємо…'
   const usb = terminal.connection === 'usb'
@@ -135,7 +148,7 @@ function TerminalRow({ terminal, list }) {
           title="Прибрати термінал з цього комп’ютера?"
           description={
             names.length
-              ? `На ${names.length > 1 ? 'касах' : 'касі'} ${names.join(', ')} оплата карткою піде без термінала, доки не виберете інший. Додати його можна знову будь-коли.`
+              ? `На ${names.length > 1 ? 'касах' : 'касі'} ${names.join(', ')} оплата карткою піде без термінала, доки не прив’яжете інший. Додати його можна знову будь-коли.`
               : 'Додати його можна знову будь-коли.'
           }
           confirmLabel="Прибрати"

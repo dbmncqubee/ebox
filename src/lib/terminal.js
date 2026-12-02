@@ -1,6 +1,6 @@
 /**
  * Банківський термінал каси (поки лише ПриватБанк; банк не обирають — згодом визначатиметься сам).
- * Термінал — налаштування каси: registrar.terminal (lib/prro.js setRegistrarTerminal).
+ * Термінал під’єднують до комп’ютера (lib/device-terminals.js) і прив’язують до каси магазину (kasa.terminal, lib/kasy-core.js).
  *
  *   terminal = { connection: 'network' | 'usb', host?, port, checkedAt? }
  *     network — напряму з терміналом у мережі магазину (Wi-Fi або кабель): IP термінала, порт 2000;

@@ -10,7 +10,8 @@
 import { apiFetch } from '@/lib/api'
 import { getAccountToken, getAuthSnapshot, thisDevice } from '@/lib/auth'
 import { formatUah } from '@/lib/currencies'
-import { deviceTerminalFor } from '@/lib/device-terminals'
+import { deviceTerminalFor, kasaTerminalHere } from '@/lib/device-terminals'
+import { allKasy } from '@/lib/kasy-core'
 import { getNetworksSnapshot } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { pingTerminal, runTerminal, terminalBusyHere, terminalHostId } from '@/lib/terminal'
@@ -28,16 +29,18 @@ const tokenNow = () => {
 }
 const call = (path, body) => apiFetch(path, { token: tokenNow(), body: { hostId: terminalHostId(), ...body } })
 
-/** Відкриті каси мережі з терміналом. */
-const registrarsOf = (networkId) =>
-  (getNetworksSnapshot().find((n) => n.id === networkId)?.prro?.units ?? []).flatMap((u) => u.registrars ?? []).filter((r) => r.terminal && !r.closed)
+/** Каси мережі, до яких прив’язано термінал ЦЬОГО комп’ютера (налаштування магазину → «Каса»): [{ id, terminal }]. */
+const kasyHere = (networkId) =>
+  allKasy(getNetworksSnapshot().find((n) => n.id === networkId))
+    .map((k) => ({ id: k.id, terminal: kasaTerminalHere(k) }))
+    .filter((k) => k.terminal)
 
 const addressOf = (terminal) => (terminal.connection === 'usb' ? 'usb' : `${terminal.host}:${terminal.port ?? 2000}`)
 
 /** Які термінали кас відповідають цьому комп’ютеру: [{ registrarId, state }] (той самий термінал — один раз). */
 async function reachable(networkId) {
   const byAddress = new Map()
-  for (const r of registrarsOf(networkId)) if (!byAddress.has(addressOf(r.terminal))) byAddress.set(addressOf(r.terminal), r)
+  for (const r of kasyHere(networkId)) if (!byAddress.has(addressOf(r.terminal))) byAddress.set(addressOf(r.terminal), r)
   const checked = await Promise.all(
     [...byAddress.values()].map(async (r) => {
       if (terminalBusyHere(r.terminal)) return { registrarId: r.id, state: 'busy' }
@@ -107,10 +110,10 @@ async function onJob({ id }) {
     ops.delete(id)
     return // уже взято, скасовано або запізно — нічого не проводимо
   }
-  // термінал, вибраний для цієї каси на цьому комп’ютері (lib/device-terminals.js), інакше — записаний у касі
+  // термінал, прив’язаний до цієї каси на цьому комп’ютері (lib/device-terminals.js)
   const network = getNetworksSnapshot().find((n) => n.id === job.networkId)
-  const terminal = deviceTerminalFor(network, job.registrarId) ?? registrarsOf(job.networkId).find((r) => r.id === job.registrarId)?.terminal
-  if (!terminal) return finish(id, { error: { code: 'unavailable', message: 'На цьому комп’ютері немає налаштувань термінала. Синхронізуйте програму.' } })
+  const terminal = deviceTerminalFor(network, job.registrarId)
+  if (!terminal) return finish(id, { error: { code: 'unavailable', message: 'До цієї каси на цьому комп’ютері термінал не прив’язано. Перевірте налаштування магазину → «Каса».' } })
   if (terminalBusyHere(terminal)) return finish(id, { error: { code: 'unavailable', message: 'Термінал зайнятий іншою оплатою. Завершіть її й повторіть.' } })
   showNotice({
     title: `${job.kind === 'refund' ? 'Повернення' : 'Оплата'} з телефона: ${formatUah(job.amount)}`,

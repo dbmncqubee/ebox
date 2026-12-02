@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { CircleAlert, CreditCard, Loader2, ScanSearch, TriangleAlert, Undo2 } from 'lucide-react'
+import { CircleAlert, CreditCard, Loader2, ScanSearch, TriangleAlert, Undo2, XIcon } from 'lucide-react'
 
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
@@ -14,16 +14,15 @@ import { cn } from '@/lib/utils'
  *   const card = await terminalPay.run(terminal, 'purchase' | 'refund', { amount, rrn })
  *   → дані для чека | PAID_MANUALLY (касир провів суму на терміналі сам — чек без даних картки) | null (скасував).
  *   {terminalPay.dialog} — вікно стану (рендерити поруч).
- * Немає зв’язку з терміналом (не відповідає / вимкнено / обрив) — вікно «Термінал не в мережі»: «Повторити з’єднання»,
- * «Ввести суму на терміналі вручну» або «Скасувати оплату»
- * (рішення власника); якщо вже відомо, що термінал не на зв’язку (значок у шапці кошика червоний), — це вікно одразу,
- * без спроби з’єднатися. Обрив, коли сума вже на терміналі, — ще й попередження перевірити чек термінала.
- * Відмова банку — «Скасувати» або «Спробувати ще раз».
+ * Немає зв’язку з терміналом (не відповідає / вимкнено / обрив) — вікно «Термінал не відповідає» (рішення власника
+ * 2026-12-02): «Перевірити з’єднання ще раз» або «Ручне введення», ✕ у куті — скасувати; якщо вже відомо, що термінал не
+ * на зв’язку (значок у шапці кошика червоний), — це вікно одразу, без спроби з’єднатися. Обрив, коли сума вже на
+ * терміналі, — ще й попередження перевірити чек термінала. Відмова банку — «Скасувати» або «Спробувати ще раз».
  *
- * Телефон і браузер (terminal.connection 'remote', рішення власника 2026-11-24): спершу шукаємо термінали кас у цій самій
- * локальній мережі (через комп’ютери з програмою, lib/terminal-remote). Один — сума одразу на нього; кілька — вікно «На який
- * термінал?»; жодного (чи немає зв’язку) — без вікон, як каса без термінала: PAID_MANUALLY. Вікно «Термінал не знайдено» —
- * лише коли касир уже починав на терміналі (повтор) або з ask: true (повернути вже списане).
+ * Телефон і браузер (terminal.connection 'remote', рішення власника 2026-11-24 і 2026-12-02): спершу шукаємо термінали кас
+ * магазину в цій самій локальній мережі (через комп’ютери з програмою, lib/terminal-remote). Один — сума одразу на нього;
+ * кілька — вікно «На який термінал?» (+ «Оплата на терміналі вручну»); жодного чи немає зв’язку — «Термінал не знайдено»:
+ * «Перевірити з’єднання ще раз» або «Оплата на терміналі вручну». Мовчки без термінала більше не проводимо.
  */
 /** Касир провів суму на терміналі вручну (термінал не на зв’язку з програмою): чек — без даних картки. */
 export const PAID_MANUALLY = 'manual'
@@ -87,41 +86,30 @@ export function useTerminalPay() {
     [track]
   )
 
-  // телефон: знайти термінали цієї мережі → один — одразу, кілька — вибір, жодного — картка без термінала
+  // телефон: знайти термінали кас магазину → один — одразу, кілька — вибір, жодного (чи немає зв’язку) — «Термінал не знайдено»
   const searchRemote = useCallback(
     async (job) => {
       const view = { kind: job.kind, amount: job.amount, error: null }
-      // термінала немає — картка без нього, без вікон; повтор чи ask — касир вирішує сам
-      const quiet = !job.ask && !job.searched
-      job.searched = true
-      // немає кого питати — відповідь одразу: вікно пошуку не блимає
-      const opening = setTimeout(() => pending.current === job && setState({ ...view, stage: 'searching' }), quiet ? SEARCH_SHOW_MS : 0)
+      // відповідь за мить — вікно пошуку не блимає
+      const opening = setTimeout(() => pending.current === job && setState({ ...view, stage: 'searching' }), SEARCH_SHOW_MS)
       let found = null
-      let error = null
       try {
         found = await findRemoteTerminals(job.terminal)
-      } catch (err) {
-        error = err
+      } catch {
+        found = null
       }
       clearTimeout(opening)
       if (pending.current !== job) return
-      if (quiet && !found?.terminals.length) {
-        pending.current = null
-        setState(null)
-        job.resolve(PAID_MANUALLY)
-        return
-      }
-      if (error) {
-        setState({ ...view, stage: 'failed', error })
-        return
-      }
-      job.findId = found.findId
-      if (found.terminals.length === 0) {
+      // лише термінали кас цього магазину: чек іде на касу магазину
+      const terminals = (found?.terminals ?? []).filter((t) => t.here)
+      if (!terminals.length) {
         setState({ ...view, stage: 'notfound' })
         return
       }
-      if (found.terminals.length === 1 && found.terminals[0].state === 'ok') return payRemote(job, { findId: found.findId, key: found.terminals[0].key })
-      setState({ ...view, stage: 'choose', terminals: found.terminals })
+      job.findId = found.findId
+      // один термінал у магазині — сума одразу на нього
+      if (terminals.length === 1 && terminals[0].state === 'ok') return payRemote(job, { findId: found.findId, key: terminals[0].key })
+      setState({ ...view, stage: 'choose', terminals })
     },
     [payRemote]
   )
@@ -156,9 +144,9 @@ export function useTerminalPay() {
   }, [track, payRemote, searchRemote])
 
   const run = useCallback(
-    (terminal, kind, { amount, rrn, resumeId, ask = false } = {}) =>
+    (terminal, kind, { amount, rrn, resumeId } = {}) =>
       new Promise((resolve) => {
-        pending.current = { terminal, kind, amount, rrn, resolve, ask, resumeId, resumeOnly: Boolean(resumeId) }
+        pending.current = { terminal, kind, amount, rrn, resolve, resumeId, resumeOnly: Boolean(resumeId) }
         start({ retry: false })
       }),
     [start]
@@ -205,7 +193,8 @@ export function useTerminalPay() {
 /**
  * Вікно стану операції на терміналі (не закривається Esc / кліком поза ним — лише кнопками):
  *   з’єднання → «Прикладіть картку до термінала» і сума → (скасування) → відповідь;
- *   не в мережі — кнопки одна під одною: «Повторити з’єднання» (головна), «Ввести суму на терміналі вручну», «Скасувати оплату»;
+ *   не відповідає / не знайдено / вибір термінала — ✕ у куті (скасувати) і кнопки одна під одною: «Перевірити з’єднання
+ *   ще раз» (головна) і «Ручне введення» («Оплата на терміналі вручну» на телефоні);
  *   відмова банку — «Скасувати» / «Спробувати ще раз».
  */
 function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, onChoose, onNotPaid, remote = false }) {
@@ -240,17 +229,17 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
     icon = TriangleAlert
     tone = 'text-gs-amber-fg'
     title = 'Термінал не знайдено'
-    text = 'У цій локальній мережі немає термінала на зв’язку. Перевірте, що термінал увімкнено, а на комп’ютері каси відкрита програма EBox.'
+    text = `Телефон не бачить терміналів магазину. Перевірте, що телефон у Wi-Fi магазину, а на комп’ютері каси відкрита EBox. Або ${refund ? 'поверніть суму' : 'наберіть суму'} на терміналі самі.`
   }
   if (view.stage === 'connecting') text = 'З’єднуємося з терміналом…'
   if (view.stage === 'cancelling') text = 'Скасовуємо на терміналі… Якщо він і далі чекає картку — натисніть на ньому червону кнопку.'
   if (unavailable) {
     icon = TriangleAlert
     tone = 'text-gs-amber-fg'
-    title = 'Термінал не в мережі'
+    title = 'Термінал не відповідає'
     text = refund
-      ? 'Не вдалося з’єднатися з терміналом. Спробуйте з’єднатися ще раз, поверніть суму на терміналі вручну (видатковий чек буде без даних картки) або скасуйте.'
-      : 'Не вдалося з’єднатися з терміналом. Спробуйте з’єднатися ще раз, введіть суму на терміналі вручну (чек буде без даних картки) або скасуйте оплату.'
+      ? 'Перевірте, що термінал увімкнено й під’єднано. Або поверніть суму на терміналі самі — видатковий чек буде без даних картки.'
+      : 'Перевірте, що термінал увімкнено й під’єднано. Або наберіть суму на терміналі самі — чек буде без даних картки.'
     if (remote) {
       title = !view.error?.midway ? 'Термінал не відповів' : refund ? 'Невідомо, чи пройшло повернення' : 'Невідомо, чи пройшла оплата'
       text = view.error?.message || text
@@ -262,13 +251,21 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
     text = view.error?.message || 'Термінал відхилив операцію.'
   }
   const Icon = icon
+  // ✕ у куті — скасувати (вікна з вибором: не відповідає, не знайдено, вибір термінала)
+  const closable = unavailable || choosing || notFound
+  const manualLabel = remote ? (refund ? 'Повернення на терміналі вручну' : 'Оплата на терміналі вручну') : 'Ручне введення'
 
   return (
     <AlertDialog open={Boolean(state)}>
       <AlertDialogContent
         onEscapeKeyDown={(event) => event.preventDefault()}
-        className="flex flex-col items-center gap-3 rounded-window p-2 text-center sm:max-w-sm"
+        className="relative flex flex-col items-center gap-3 rounded-window p-2 text-center sm:max-w-sm"
       >
+        {closable && (
+          <Button type="button" variant="secondary" size="icon-sm" aria-label={refund ? 'Скасувати повернення' : 'Скасувати оплату'} className="absolute top-3 right-3 z-20" onClick={onCancel}>
+            <XIcon aria-hidden="true" />
+          </Button>
+        )}
         <span className={cn('flex size-16 items-center justify-center rounded-window bg-surface', tone)}>
           <Icon className="size-7" aria-hidden="true" />
         </span>
@@ -285,7 +282,7 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
         {unavailable && view.error?.midway && (
           <p className="w-full rounded-md bg-gs-amber/10 p-2 text-left text-sm">
             Зв’язок обірвався, коли сума вже була на терміналі. Перевірте, чи термінал надрукував чек про{' '}
-            {refund ? 'повернення' : 'оплату'}: якщо так — «{refund ? 'Повернути на терміналі вручну' : 'Ввести суму на терміналі вручну'}» (вдруге не проводьте), якщо ні — {remote ? `«${refund ? 'Повернення' : 'Оплати'} не було»` : '«Повторити з’єднання»'}.
+            {refund ? 'повернення' : 'оплату'}: якщо так — «{manualLabel}» (вдруге не проводьте), якщо ні — {remote ? `«${refund ? 'Повернення' : 'Оплати'} не було»` : '«Повторити з’єднання»'}.
           </p>
         )}
         {choosing && (
@@ -300,9 +297,9 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
                 >
                   <CreditCard className="size-5 shrink-0" aria-hidden="true" />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="truncate text-sm font-medium">{[t.name, t.storeName].filter(Boolean).join(' · ')}</span>
+                    <span className="truncate text-sm font-medium">{[`Каса «${t.name}»`, t.host].filter(Boolean).join(' · ')}</span>
                     <span className="truncate text-xs text-muted-foreground">
-                      {[t.state === 'busy' ? 'зайнятий' : 'на зв’язку', t.host, t.last ? 'минулого разу' : ''].filter(Boolean).join(' · ')}
+                      {[t.state === 'busy' ? 'зайнятий оплатою' : 'на зв’язку', t.last ? 'минулого разу' : ''].filter(Boolean).join(' · ')}
                     </span>
                   </span>
                 </button>
@@ -311,16 +308,17 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
           </ul>
         )}
         <AlertDialogFooter className={cn('m-0 w-full border-0 bg-transparent p-1', unavailable || choosing || notFound ? 'flex-col gap-2 sm:flex-col' : 'sm:flex-row [&>*]:sm:flex-1')}>
-          {choosing || notFound ? (
+          {choosing ? (
+            <Button type="button" variant="secondary" className="w-full" onClick={onManual}>
+              {manualLabel}
+            </Button>
+          ) : notFound ? (
             <>
-              <Button type="button" variant={notFound ? 'default' : 'secondary'} className="w-full" onClick={onRetry}>
-                Шукати ще раз
+              <Button type="button" className="w-full" onClick={onRetry}>
+                Перевірити з’єднання ще раз
               </Button>
               <Button type="button" variant="secondary" className="w-full" onClick={onManual}>
-                {refund ? 'Повернути на терміналі вручну' : 'Ввести суму на терміналі вручну'}
-              </Button>
-              <Button type="button" variant="secondary" className="w-full" onClick={onCancel}>
-                {refund ? 'Скасувати повернення' : 'Скасувати оплату'}
+                {manualLabel}
               </Button>
             </>
           ) : searching ? (
@@ -330,7 +328,7 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
           ) : unavailable ? (
             <>
               <Button type="button" className="w-full" onClick={onRetry}>
-                {remote && view.error?.midway ? 'Перевірити ще раз' : 'Повторити з’єднання'}
+                {remote && view.error?.midway ? 'Перевірити ще раз' : 'Перевірити з’єднання ще раз'}
               </Button>
               {remote && view.error?.midway && (
                 <Button type="button" variant="secondary" className="w-full" onClick={onNotPaid}>
@@ -338,10 +336,7 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
                 </Button>
               )}
               <Button type="button" variant="secondary" className="w-full" onClick={onManual}>
-                {refund ? 'Повернути на терміналі вручну' : 'Ввести суму на терміналі вручну'}
-              </Button>
-              <Button type="button" variant="secondary" className="w-full" onClick={onCancel}>
-                {refund ? 'Скасувати повернення' : 'Скасувати оплату'}
+                {manualLabel}
               </Button>
             </>
           ) : working ? (

@@ -128,12 +128,12 @@ try {
   assert.ok(net.prro.units.some((u) => u.id === 'go-yak' && u.storeId === 's2' && u.fopId === YAK), 'Ринок — Яковенко (за адресою)')
   ok('«Оновити з ДПС»: каси кожної організації — її ключем; «Ринок» став на ГО Яковенка за адресою')
 
-  // продавець у «Ринку» продає від організації магазину — ключем Яковенка; у «Центрі» — власника
+  // каса «Ринку» продає від організації магазину — ключем Яковенка; «Центру» — власника (каси за замовчуванням, src/lib/kasy-core.js)
   await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-rules', type: 'put', collection: 'networks', id: networkId, data: { ...net, memberPermissions: { [seller.user.id]: { v: 2, network: {}, locations: { s1: { sell: true }, s2: { sell: true } } } } } }] })
   const atMarket = await api(seller.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s2`)
   const atCenter = await api(seller.token, 'GET', `/api/cash/status?networkId=${networkId}&storeId=s1`)
-  assert.equal(atMarket.cashier?.name, 'Яковенко М. О.', JSON.stringify(atMarket.cashier))
-  assert.equal(atCenter.cashier?.name, 'Власник О. І.', JSON.stringify(atCenter.cashier))
+  assert.equal(atMarket.registers[0]?.cashier?.name, 'Яковенко М. О.', JSON.stringify(atMarket.registers))
+  assert.equal(atCenter.registers[0]?.cashier?.name, 'Власник О. І.', JSON.stringify(atCenter.registers))
   ok('каса: «Ринок» — від імені Яковенка (його ключ), «Центр» — від власника')
 
   // організацію видалили → «Оновити з ДПС» — її кас у мережі більше немає

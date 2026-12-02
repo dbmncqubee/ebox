@@ -71,6 +71,9 @@ try {
   const stranger = await reg('Сторонній')
   const net = randomUUID()
   const term = (n) => ({ connection: 'network', host: `192.168.1.${n}`, port: 2000 })
+  // термінал прив’язують до каси магазину на комп’ютері, до якого його під’єднано (src/lib/kasy-core.js, рішення власника 2026-12-02)
+  const bound = (terminal, n) => ({ deviceId: 'pc-1', deviceName: 'ПК', terminalId: `t${n}`, ...terminal })
+  const kasa = (id, storeId, name, terminal = null) => ({ id, storeId, name, cashierId: null, prroId: null, ...(terminal ? { terminal } : {}) })
   const network = {
     id: net,
     ownerId: owner.user.id,
@@ -82,12 +85,13 @@ try {
     name: 'Мережа',
     stores: [{ id: 's1', name: 'Центр' }, { id: 's2', name: 'Захід' }],
     warehouses: [],
-    prro: {
-      units: [
-        { id: 'u1', storeId: 's1', registrars: [{ id: 'r1', name: 'Каса 1', terminal: term(10) }, { id: 'r2', name: 'Каса 2', terminal: term(11) }, { id: 'r0', name: 'Без термінала' }] },
-        { id: 'u2', storeId: 's2', registrars: [{ id: 'r3', name: 'Каса 3', terminal: term(12) }, { id: 'r4', name: 'Каса USB', terminal: { connection: 'usb', port: 3000 } }] },
-      ],
-    },
+    cashRegisters: [
+      kasa('r1', 's1', 'Каса 1', bound(term(10), 10)),
+      kasa('r2', 's1', 'Каса 2', bound(term(11), 11)),
+      kasa('r0', 's1', 'Без термінала'),
+      kasa('r3', 's2', 'Каса 3', bound(term(12), 12)),
+      kasa('r4', 's2', 'Каса USB', bound({ connection: 'usb', port: 3000 }, 4)),
+    ],
   }
   await api('/api/sync/push', { token: owner.token, body: { ops: [{ opId: randomUUID(), type: 'put', collection: 'networks', id: net, data: network }] } })
   const find = { networkId: net, storeId: 's1' }

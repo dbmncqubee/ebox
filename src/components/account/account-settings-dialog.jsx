@@ -162,7 +162,7 @@ export function AccountSettingsProvider({ children }) {
                 label: 'Термінали',
                 icon: CreditCard,
                 keywords: ['термінал', 'картка', 'приватбанк', 'оплата', 'каса', 'pos'],
-                content: <TerminalsTab />,
+                content: <TerminalsTab onClose={() => setOpen(false)} />,
               },
               {
                 value: 'offline',

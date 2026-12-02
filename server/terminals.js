@@ -18,6 +18,7 @@ import { ApiError, toAccount } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { clientIp } from './login-guard.js'
 import { hostsOf, sendToHost } from './sync.js'
+import { allKasy } from '../src/lib/kasy-core.js'
 import { normalizeRules } from '../src/lib/rules.js'
 import { formatShortName } from '../src/lib/user-name.js'
 
@@ -70,13 +71,14 @@ async function saleNetwork({ user }, body, rules = ['sell', 'refund']) {
   return { network, storeId }
 }
 
-/** Відкриті каси мережі з терміналом: [{ registrarId, name, storeId, storeName, terminal }]. */
+/**
+ * Каси мережі з терміналом (src/lib/kasy-core.js; термінал прив’язують до каси в налаштуваннях магазину, рішення власника
+ * 2026-12-02): [{ registrarId (id каси), name, storeId, storeName, terminal }].
+ */
 function registrarsWithTerminal(network) {
-  return (network.prro?.units ?? []).flatMap((u) =>
-    (u.registrars ?? [])
-      .filter((r) => r.terminal && !r.closed)
-      .map((r) => ({ registrarId: r.id, name: r.name ?? 'Каса', storeId: u.storeId ?? null, storeName: (network.stores ?? []).find((s) => s.id === u.storeId)?.name ?? '', terminal: r.terminal }))
-  )
+  return allKasy(network)
+    .filter((k) => k.terminal)
+    .map((k) => ({ registrarId: k.id, name: k.name, storeId: k.storeId, storeName: (network.stores ?? []).find((s) => s.id === k.storeId)?.name ?? '', terminal: k.terminal }))
 }
 
 /** Той самий термінал, хоч хто з комп’ютерів його бачить; USB — лише на своєму комп’ютері (його id — лише відбитком). */
@@ -141,10 +143,12 @@ function terminalsOf(entry) {
       if (!reg) continue
       const key = keyOf(entry.network.id, reg.terminal, hostId)
       const usb = reg.terminal.connection === 'usb'
-      const row = { key, registrarId: reg.registrarId, name: reg.name, storeId: reg.storeId, storeName: reg.storeName, host: usb ? answer.name : '', here: reg.storeId === entry.storeId, state: item.state, hostId }
+      // host — що показати касиру: USB — комп’ютер, до якого під’єднано; мережевий — адреса термінала в мережі магазину
+      const row = { key, registrarId: reg.registrarId, name: reg.name, storeId: reg.storeId, storeName: reg.storeName, host: usb ? answer.name : reg.terminal.host ?? '', here: reg.storeId === entry.storeId, state: item.state, hostId }
       const cur = out.get(key)
-      // «зайнятий» від когось одного — зайнятий
-      out.set(key, cur ? { ...cur, state: cur.state === 'busy' || row.state === 'busy' ? 'busy' : 'ok' } : row)
+      // той самий термінал на кількох касах — рядок каси цього магазину; «зайнятий» від когось одного — зайнятий
+      const base = cur && (cur.here || !row.here) ? cur : row
+      out.set(key, cur ? { ...base, state: cur.state === 'busy' || row.state === 'busy' ? 'busy' : 'ok' } : row)
     }
   }
   return [...out.values()].sort((a, b) => Number(b.here) - Number(a.here) || a.name.localeCompare(b.name, 'uk'))
@@ -156,12 +160,13 @@ function findOf(who, id) {
   return entry
 }
 
-/** GET /api/terminal/find?id= → { done, terminals: [{ key, name, storeName, host, here, state }] }. */
+/** GET /api/terminal/find?id= → { done, terminals: [{ key, registrarId, name, storeName, host, here, state }] }. */
 export async function findResult(who, url) {
   const entry = findOf(who, url.searchParams.get('id'))
   return {
     done: entry.answers.size >= entry.expect.size,
-    terminals: terminalsOf(entry).map(({ hostId: _hostId, registrarId: _registrarId, ...t }) => t),
+    // registrarId — каса з терміналом (телефон показує стан термінала кожної каси магазину)
+    terminals: terminalsOf(entry).map(({ hostId: _hostId, ...t }) => t),
   }
 }
 

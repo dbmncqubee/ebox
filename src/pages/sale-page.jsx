@@ -52,6 +52,8 @@ import { DiscountDialog } from '@/components/store/discount-dialog'
 import { ReceiptDialog } from '@/components/store/receipt-dialog'
 import { tillInfoFor } from '@/lib/till-info'
 import { ShiftBar } from '@/components/store/shift-bar'
+import { RemoteTerminalButton } from '@/components/store/terminal-button'
+import { terminalsHere } from '@/lib/terminal'
 import { ReturnDialog } from '@/components/store/return-dialog'
 import { SearchField } from '@/components/store/store-header'
 import { useAuth } from '@/hooks/use-auth'
@@ -94,8 +96,8 @@ import { menuOf } from '@/lib/menu'
 import { usesWorkplace, useWorkplace } from '@/lib/workplace'
 import { isShiftHere, networkEvents, openShift, payReceipt, quoteSale, roundCash } from '@/lib/shifts'
 import { roundingOf, roundPrice } from '@/lib/rounding'
-import { autoOpenRegistrar, isMyShift, isServerShift, useCashStatus, useServerOnline } from '@/lib/cash'
-import { getCurrentUser, getPublicProfile, thisDevice } from '@/lib/auth'
+import { autoOpenRegistrar, isServerShift, myShiftOf, useCashStatus, useServerOnline } from '@/lib/cash'
+import { getCurrentUser, getPublicProfile } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { StockBadge } from '@/components/stock-badge'
 import { ProductThumb } from '@/components/product-thumb'
@@ -233,13 +235,11 @@ function StoreSale({ networkId, itemId }) {
   // моя зміна: серверна — касир зміни = мій касир (з будь-якого пристрою, ключ касира — на сервері);
   // стара (каса на пристрої) — відкрита мною на цьому пристрої й ключ КЕП тут
   // без зв’язку із сервером EBox кошик блокується, як без відкритої зміни (позиції лишаються — з’являться, щойно зв’язок повернеться)
-  const selling = registrars.some((r) => {
-    const s = shifts[r.id]
-    if (isServerShift(s)) return serverOnline && isMyShift(s, { cashierId: cash.cashier?.cashierId, mineIds: cash.mineIds }) && Boolean(cash.cashier?.hasKey)
-    return Boolean(key) && s?.openedBy === currentUser?.id && isShiftHere(s)
-  }) ||
+  // каса для мене (lib/cash pickRegistrar): на ній моя зміна чи вона відкриється сама
+  const here = myShiftOf(registrars, shifts, cash, { userId: currentUser?.id, legacyHere: isShiftHere })
+  const selling = (here ? (isServerShift(here) ? serverOnline && Boolean(cash.cashier?.hasKey) : Boolean(key)) : false) ||
     // зміни ще немає — вона відкриється сама з першим чеком (lib/cash autoOpenRegistrar): кошик працює одразу
-    Boolean(autoOpenRegistrar(registrars, shifts, cash, { online: serverOnline, userId: currentUser?.id, deviceId: thisDevice().id, legacyHere: isShiftHere }))
+    Boolean(autoOpenRegistrar(registrars, shifts, cash, { online: serverOnline, userId: currentUser?.id, legacyHere: isShiftHere }))
 
   // продавці на касі (lib/sellers): хто може продавати тут; продає зараз — хазяїн вибраного столу (немає вже права — той, хто ввійшов)
   const sellerIds = sellersHere(network, store.id, currentUser?.id)
@@ -494,6 +494,9 @@ function StoreSale({ networkId, itemId }) {
           // телефон і планшет (плитки) — на всю ширину, як сітка товарів; ПК (таблиця) — до 384px
           className={wide ? 'flex min-w-64 flex-1 items-center gap-2' : 'flex min-w-0 flex-1 items-center gap-2'}
         />
+        {/* телефон і сайт (не програма для Windows): стан терміналів кас магазину — перевірити можна лише в мережі магазину
+            (рішення власника 2026-12-02); у магазині без термінала кнопки немає */}
+        {!terminalsHere() && <RemoteTerminalButton network={network} store={store} />}
         {/* лише з відкритою зміною (є каса, зміна моя, ключ КЕП) — інакше повертати нема де */}
         {/* видно завжди (правило «Оформлювати повернення»); без каси чи відкритої зміни — недоступна, причина в підказці */}
         {can(network, store.id, 'refund') && (
@@ -1279,11 +1282,9 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   // закриті в ДПС каси не показуємо
   const registrars = registrarsHere(network, store.id, cash)
   const online = useServerOnline(cash)
-  const myShift = registrars
-    .map((r) => shifts[r.id])
-    .find((s) => isMyShift(s, { userId: currentUser?.id, cashierId: cash.cashier?.cashierId, mineIds: cash.mineIds, legacyHere: !isServerShift(s) && isShiftHere(s) }))
+  const myShift = myShiftOf(registrars, shifts, cash, { userId: currentUser?.id, legacyHere: isShiftHere })
   // зміни ще немає — відкриється сама з першим чеком на цій касі
-  const autoRegistrar = myShift ? null : autoOpenRegistrar(registrars, shifts, cash, { online, userId: currentUser?.id, deviceId: thisDevice().id, legacyHere: isShiftHere })
+  const autoRegistrar = myShift ? null : autoOpenRegistrar(registrars, shifts, cash, { online, userId: currentUser?.id, legacyHere: isShiftHere })
   const saleRegistrarId = myShift?.registrarId ?? autoRegistrar?.id ?? null
   // «Фіскалізувати чек» (рішення власника 2026-11-28, для перевірок): на тестовій чи робочій касі — галочка в кошику, лише
   // власнику й тим, хто має правило «Продавати без фіскалізації»; запам’ятовується на пристрої (останній вибір)
@@ -1529,7 +1530,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     setPaying(true)
     setError('')
     try {
-      const back = await terminalPay.run(terminal, 'refund', { amount: paidCard.amount, rrn: paidCard.info.rrn, ask: true }) // гроші вже списано — без термінала мовчки не закриваємо
+      const back = await terminalPay.run(terminal, 'refund', { amount: paidCard.amount, rrn: paidCard.info.rrn }) // гроші вже списано — повертаємо на термінал
       if (back) {
         setPaidCard(null)
         clearPendingPayment()

@@ -1,48 +1,18 @@
-import { useId, useState, useSyncExternalStore } from 'react'
-import { CircleAlert, CircleCheck, CreditCard, Loader2, ScanSearch, Usb, Wifi } from 'lucide-react'
+import { useId, useState } from 'react'
+import { CircleAlert, CircleCheck, Loader2, ScanSearch, Usb, Wifi } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/form-field'
 import { Segmented, SEGMENT_ACTIVE, SEGMENT_TRACK } from '@/components/segmented'
-import { useAccountSettings } from '@/hooks/use-account-settings'
-import { deviceTerminalChoice, getDeviceTerminalsSnapshot, subscribeDeviceTerminals } from '@/lib/device-terminals'
-import { checkTerminalHost, findTerminals, pingTerminal, TERMINAL_PORT, terminalLabel, terminalReachableHere, terminalsHere } from '@/lib/terminal'
+import { checkTerminalHost, findTerminals, pingTerminal, TERMINAL_PORT, terminalLabel, terminalReachableHere } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
 
 const CONNECTIONS = [
   { value: 'network', label: 'Мережа', icon: Wifi },
   { value: 'usb', label: 'USB', icon: Usb },
 ]
-
-/**
- * Рядок термінала під касою (налаштування магазину → «Каси»), лише в програмі для Windows. Термінал тепер належить
- * комп’ютеру, а не касі (рішення власника 2026-12-02): тут — що вибрано для цієї каси НА ЦЬОМУ комп’ютері → «Термінали»
- * відкриває «Налаштування» → «Цей пристрій» → «Термінали». Вибирають термінал на самій касі (кнопка з карткою над кошиком).
- * Блок на тон темніший за картку, на всю її ширину, 48px, поле 12px.
- */
-export function TerminalLine({ network, registrar }) {
-  const openSettings = useAccountSettings()
-  useSyncExternalStore(subscribeDeviceTerminals, getDeviceTerminalsSnapshot, getDeviceTerminalsSnapshot)
-  if (!terminalsHere()) return null
-  const { terminal } = deviceTerminalChoice(network, registrar.id)
-  const Icon = terminal?.connection === 'usb' ? Usb : CreditCard
-  return (
-    <div className="surface flex min-h-12 items-center gap-3 rounded-xl p-3">
-      <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className={cn('truncate text-sm font-medium', !terminal && 'text-muted-foreground')}>
-          {terminal ? `Термінал ПриватБанку · ${terminalLabel(terminal)}` : 'Без термінала на цьому комп’ютері'}
-        </span>
-        <span className="text-xs text-muted-foreground">Термінали під’єднують до комп’ютера, а котрим платити — вибирають на самій касі</span>
-      </div>
-      <Button type="button" size="sm" variant="secondary" className="shrink-0" onClick={() => openSettings('terminals')}>
-        Термінали
-      </Button>
-    </div>
-  )
-}
 
 /**
  * Вікно «Додати термінал» / «Термінал ПриватБанку» (термінали цього комп’ютера — lib/device-terminals.js): «Знайти

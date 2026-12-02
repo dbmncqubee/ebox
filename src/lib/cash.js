@@ -3,8 +3,8 @@
  *
  * Сервер EBox — єдиний «пристрій» ПРРО для ДПС; цей пристрій — термінал: каже серверу «відкрити зміну»,
  * «провести чек», «службова операція», «закрити», а сервер підписує ключем КЕП касира, реєструє в ДПС
- * (онлайн або сам переходить в офлайн) і записує зміну. Зміна = каса + касир («Продає від імені») —
- * відкрита на всіх пристроях тих, хто продає від імені цього касира; переносу немає.
+ * (онлайн або сам переходить в офлайн) і записує зміну. Зміна — у каси магазину (lib/kasy-core.js; рішення власника
+ * 2026-12-02): відкрита на всіх пристроях, що працюють на цій касі, від імені касира ДПС каси; переносу немає.
  *
  * Записи зміни, які повернув сервер, одразу кладемо в локальну копію (без черги синхронізації —
  * зміни пише лише сервер); інші пристрої отримують їх звичайною синхронізацією.
@@ -14,7 +14,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { apiFetch } from '@/lib/api'
 import { getAuthSnapshot, getAccountToken } from '@/lib/auth'
 import { applyServerRecords, getSyncSnapshot, subscribeSync } from '@/lib/sync'
-import { registrarsWithTerminalHere } from '@/lib/device-terminals'
+import { kasaTerminalHere } from '@/lib/device-terminals'
 
 /** Зміна серверної каси (відкрита / закрита через сервер EBox). */
 export const isServerShift = (shift) => shift?.runtime === 'server'
@@ -31,34 +31,36 @@ export function isMyShift(shift, { userId, cashierId, mineIds = [], legacyHere =
 }
 
 /**
- * Каса магазину для мене: де відкрита зміна мого касира (будь-який пристрій) → моя стара зміна на цьому
- * пристрої → каса, прив’язана до цього пристрою (стара прив’язка) → вільна каса з терміналом, що працює тут → вільна
- * каса → перша.
+ * Каса магазину для мене (каси — lib/kasy-core.js; комп’ютер, прив’язаний до каси, бачить лише її — lib/prro registrarsHere):
+ * каса, до якої прив’язано термінал цього комп’ютера → моя стара зміна на цьому пристрої (до каси на сервері) → каса
+ * з відкритою зміною (зміна каси — спільна для всіх, хто на ній продає) → перша.
  */
-export function pickRegistrar(registrars, shifts, { userId, cashierId, deviceId, legacyHere }) {
-  const withTerminal = registrarsWithTerminalHere()
+export function pickRegistrar(registrars, shifts, { userId, legacyHere }) {
   return (
-    registrars.find((r) => isServerShift(shifts[r.id]) && cashierId && shifts[r.id].cashierId === cashierId) ??
+    // каса, до якої прив’язано термінал цього комп’ютера (налаштування магазину → «Каса»): картка йде саме на нього
+    registrars.find((r) => kasaTerminalHere(r)) ??
     registrars.find((r) => shifts[r.id] && !isServerShift(shifts[r.id]) && shifts[r.id].openedBy === userId && legacyHere(shifts[r.id])) ??
-    registrars.find((r) => r.deviceId === deviceId && !shifts[r.id]) ??
-    // вільна каса, для якої на цьому комп’ютері вибрано термінал (lib/device-terminals.js): картка йде саме на нього
-    registrars.find((r) => !shifts[r.id] && !r.closed && withTerminal.has(r.id)) ??
-    registrars.find((r) => !shifts[r.id]) ??
+    registrars.find((r) => isServerShift(shifts[r.id])) ??
     registrars[0] ??
     null
   )
 }
 
+/** Моя зміна: на касі для мене (pickRegistrar), якщо вона моя (isMyShift), інакше null. */
+export function myShiftOf(registrars, shifts, cash, { userId, legacyHere }) {
+  const kasa = pickRegistrar(registrars, shifts, { userId, legacyHere })
+  const shift = kasa ? shifts[kasa.id] : null
+  return shift && isMyShift(shift, { userId, cashierId: cash.cashier?.cashierId, mineIds: cash.mineIds, legacyHere: !isServerShift(shift) && legacyHere(shift) }) ? shift : null
+}
+
 /**
  * Каса, на якій зміна відкриється САМА з першим чеком (рішення власника 2026-11-16: вхід по ПІН-коду — це «прийшов на
- * роботу», а зміна в ДПС — лише коли є що продавати). null — не можна: уже є моя зміна, немає зв’язку із сервером EBox,
- * немає касира чи його ключа КЕП на сервері, або вільної каси немає.
+ * роботу», а зміна в ДПС — лише коли є що продавати). null — не можна: на касі вже є зміна, немає зв’язку із сервером EBox
+ * чи людина тут не продає.
  */
-export function autoOpenRegistrar(registrars, shifts, cash, { online, userId, deviceId, legacyHere }) {
+export function autoOpenRegistrar(registrars, shifts, cash, { online, userId, legacyHere }) {
   if (!online || !cash.cashier?.hasKey) return null
-  const mine = registrars.some((r) => isMyShift(shifts[r.id], { userId, cashierId: cash.cashier.cashierId, mineIds: cash.mineIds, legacyHere: legacyHere(shifts[r.id]) }))
-  if (mine) return null
-  const registrar = pickRegistrar(registrars, shifts, { userId, cashierId: cash.cashier.cashierId, deviceId, legacyHere })
+  const registrar = pickRegistrar(registrars, shifts, { userId, legacyHere })
   return registrar && !shifts[registrar.id] ? registrar : null
 }
 

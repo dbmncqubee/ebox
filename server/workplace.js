@@ -19,6 +19,7 @@ import { ApiError, toAccount } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { writeServerRecords } from './sync.js'
 import { lanOf } from './terminals.js'
+import { kasyOf } from '../src/lib/kasy-core.js'
 import { normalizeRules, presetRules, rolesOf } from '../src/lib/rules.js'
 import { formatShortName } from '../src/lib/user-name.js'
 import { clockIn } from '../src/lib/work-hours.js'
@@ -171,8 +172,8 @@ export async function requireWorkplace(who, network, storeId, registrarId = null
     throw new ApiError(403, `Цей комп’ютер — лише для «${storeOf(network, bound.storeId).name}»`, { code: 'BOUND' })
   }
   // комп’ютер прив’язано до однієї каси (і вона ще є) — лише вона
-  const registrars = (network.prro?.units ?? []).find((u) => u.storeId === storeId)?.registrars ?? []
-  if (bound?.registrarId && registrarId && registrarId !== bound.registrarId && registrars.some((r) => r.id === bound.registrarId && !r.closed)) {
+  const kasy = kasyOf(network, storeId)
+  if (bound?.registrarId && registrarId && registrarId !== bound.registrarId && kasy.some((k) => k.id === bound.registrarId)) {
     throw new ApiError(403, 'Цей комп’ютер прив’язано до іншої каси', { code: 'BOUND' })
   }
   const access = accessIn(network, who.user.id)

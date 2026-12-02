@@ -28,7 +28,8 @@ import { releaseKepMaterial } from '@/lib/kep'
 import { canSellAt, getNetworksSnapshot, hasRule, subscribe as subscribeNetworks } from '@/lib/networks'
 import { applyReturn, applySale, getProductById } from '@/lib/products'
 import { vatKey } from '@/lib/vat'
-import { isLocalRegistrar, localRegistrarOf, prroOf } from '@/lib/prro'
+import { prroOf } from '@/lib/prro'
+import { kasaOf } from '@/lib/kasy-core'
 import { roundingOf } from '@/lib/rounding'
 import { formatShortName } from '@/lib/user-name'
 import {
@@ -122,14 +123,12 @@ function newId() {
   return crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
-/** Каса магазину (з господарської одиниці ДПС, прив’язаної до магазину). */
+/** Каса магазину (lib/kasy-core.js). */
 function findRegistrar(networkId, storeId, registrarId) {
   const network = getNetworksSnapshot().find((n) => n.id === networkId)
-  if (isLocalRegistrar(registrarId) && registrarId === localRegistrarOf(storeId).id) return localRegistrarOf(storeId)
-  const unit = prroOf(network)?.units.find((u) => u.storeId === storeId)
-  const registrar = unit?.registrars.find((r) => r.id === registrarId)
-  if (!registrar) throw new ShiftError('Касу не знайдено в цьому магазині', { code: 'NO_REGISTRAR' })
-  return registrar
+  const kasa = kasaOf(network, storeId, registrarId)
+  if (!kasa) throw new ShiftError('Касу не знайдено в цьому магазині', { code: 'NO_REGISTRAR' })
+  return kasa
 }
 
 function requireSeller(networkId, storeId) {

@@ -1,24 +1,24 @@
 /**
  * Термінали ЦЬОГО комп’ютера (рішення власника 2026-12-02): термінал під’єднують до комп’ютера («Цей пристрій» →
- * «Термінали»), а котрим платити — вибирають на самій касі (кнопка з карткою вгорі кошика, components/store/shift-bar.jsx).
- * Лише програма для Windows; список і вибір лежать на цьому комп’ютері й не синхронізуються:
- *   ebox.terminals.device — [{ id, connection: 'network' | 'usb', host?, port, checkedAt? }];
- *   ebox.terminals.choice — { [registrarId]: { networkId, terminalId | null } } — null: «Без термінала».
- * Один термінал можна вибрати на кількох касах (одна каса — один ФОП, а термінал на прилавку один).
+ * «Термінали»), а до каси прив’язують у налаштуваннях магазину («Магазини» → магазин → «Каса» → «Термінал») — на тому
+ * комп’ютері, де він під’єднаний. На касі термінал не вибирають: кнопка з карткою лише показує його стан.
+ * Лише програма для Windows; список лежить на цьому комп’ютері й не синхронізується:
+ *   ebox.terminals.device — [{ id, connection: 'network' | 'usb', host?, port, checkedAt? }].
+ * Прив’язка — у касі мережі (kasa.terminal, lib/kasy-core.js): { deviceId, deviceName, terminalId, connection, host?, port } —
+ * за нею цей комп’ютер платить сам, а телефони й сервер знають, через який комп’ютер платити (lib/terminal-remote.js,
+ * server/terminals.js). Один термінал можна прив’язати до кількох кас (термінал на прилавку один, а кас — кілька).
  *
- * Вибраний термінал записується й у касу (registrar.terminal, lib/prro.js) — за ним телефони й сервер знають, що в каси є
- * термінал і через який комп’ютер платити (lib/terminal-remote.js, server/terminals.js). Запис — за можливості: касир без
- * правила «Каса» вибирає для себе, а каса в мережі лишається як була.
- *
- * Перенесення (один раз на комп’ютері): термінали, які раніше налаштовували в касах, переходять до цього комп’ютера, лише
- * якщо відповідають саме звідси, — і одразу вибираються для своїх кас.
+ * Перенесення (один раз на комп’ютері): термінали, які раніше налаштовували в касах ДПС, переходять до цього комп’ютера, лише
+ * якщо відповідають саме звідси; вибір термінала на касі (ebox.terminals.choice) стає прив’язкою каси — якщо прав вистачає.
  */
+import { thisDevice } from '@/lib/auth'
+import { allKasy } from '@/lib/kasy-core'
 import { getNetworksSnapshot, subscribe as subscribeNetworks } from '@/lib/networks'
-import { isLocalRegistrar, setRegistrarTerminal } from '@/lib/prro'
+import { patchKasa } from '@/lib/prro'
 import { pingTerminal, terminalsHere } from '@/lib/terminal'
 
 const LIST_KEY = 'ebox.terminals.device'
-const CHOICE_KEY = 'ebox.terminals.choice'
+const CHOICE_KEY = 'ebox.terminals.choice' // старий вибір на касі — лише для перенесення
 const MOVED_KEY = 'ebox.terminals.moved'
 
 const read = (key, fallback) => {
@@ -31,7 +31,8 @@ const read = (key, fallback) => {
 }
 const write = (key, value) => {
   try {
-    localStorage.setItem(key, JSON.stringify(value))
+    if (value == null) localStorage.removeItem(key)
+    else localStorage.setItem(key, JSON.stringify(value))
   } catch {
     throw new Error('Не вдалося зберегти на цьому комп’ютері. Перевірте вільне місце на диску.')
   }
@@ -43,12 +44,11 @@ const emit = () => {
   snapshot = null
   listeners.forEach((l) => l())
 }
-/** { list, choice } — для useSyncExternalStore. */
+/** { list } — для useSyncExternalStore. */
 export function getDeviceTerminalsSnapshot() {
   if (!snapshot) {
     const list = read(LIST_KEY, [])
-    const choice = read(CHOICE_KEY, {})
-    snapshot = { list: Array.isArray(list) ? list : [], choice: choice && typeof choice === 'object' ? choice : {} }
+    snapshot = { list: Array.isArray(list) ? list : [] }
   }
   return snapshot
 }
@@ -58,7 +58,7 @@ export function subscribeDeviceTerminals(listener) {
 }
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
-    if (event.key === LIST_KEY || event.key === CHOICE_KEY || event.key === null) emit()
+    if (event.key === LIST_KEY || event.key === null) emit()
   })
 }
 
@@ -66,120 +66,131 @@ if (typeof window !== 'undefined') {
 export const sameTerminal = (a, b) =>
   Boolean(a && b) && a.connection === b.connection && (a.connection === 'usb' || (a.host === b.host && Number(a.port) === Number(b.port)))
 
-const config = (t) => {
-  const { id: _id, ...rest } = t
-  return rest
+/** Прив’язка каси до термінала цього комп’ютера (те, що лежить у мережі). */
+function bindingOf(terminal) {
+  const device = thisDevice()
+  return {
+    deviceId: device.id,
+    deviceName: device.name,
+    terminalId: terminal.id,
+    connection: terminal.connection,
+    ...(terminal.connection === 'network' ? { host: terminal.host } : {}),
+    port: terminal.port,
+  }
 }
 
-/** Записати в касу (для телефонів і сервера) — за можливості. */
-function syncRegistrar(networkId, registrarId, terminal) {
-  // «Каса без ПРРО» (магазин без кас ДПС) — у мережі її немає, записувати нікуди
-  if (!networkId || isLocalRegistrar(registrarId)) return
-  setRegistrarTerminal(networkId, registrarId, terminal ? config(terminal) : null, { shared: true }).catch(() => {})
+/** Термінал каси під’єднаний саме до цього комп’ютера. */
+export const isTerminalHere = (binding) => Boolean(binding?.deviceId) && binding.deviceId === thisDevice().id
+
+/** Термінал цього комп’ютера для прив’язки каси (за id, інакше за адресою) або null. */
+function localOf(binding) {
+  if (!terminalsHere() || !isTerminalHere(binding)) return null
+  const { list } = getDeviceTerminalsSnapshot()
+  return list.find((t) => t.id === binding.terminalId) ?? list.find((t) => sameTerminal(t, binding)) ?? null
+}
+
+/** Каси всіх мереж, прив’язані до термінала id цього комп’ютера: [{ network, store, kasa }]. */
+export function kasyOfTerminal(id, networks = getNetworksSnapshot()) {
+  const out = []
+  for (const network of networks) {
+    for (const kasa of allKasy(network)) {
+      if (localOf(kasa.terminal)?.id !== id) continue
+      out.push({ network, store: (network.stores ?? []).find((s) => s.id === kasa.storeId), kasa })
+    }
+  }
+  return out
+}
+
+/** Прив’язати до каси термінал цього комп’ютера (terminalId) або відв’язати (null). Правило мережі «Каси». */
+export function bindKasaTerminal(networkId, storeId, kasaId, terminalId) {
+  const terminal = terminalId ? getDeviceTerminalsSnapshot().list.find((t) => t.id === terminalId) : null
+  if (terminalId && !terminal) return Promise.reject(new Error('Цього термінала вже немає на комп’ютері.'))
+  return patchKasa(networkId, storeId, kasaId, { terminal: terminal ? bindingOf(terminal) : null })
+}
+
+/** Оновити прив’язані каси (змінили адресу чи прибрали термінал) — за можливості: без прав каса лишається як була. */
+function syncKasy(id, terminal) {
+  for (const { network, kasa } of kasyOfTerminal(id)) {
+    patchKasa(network.id, kasa.storeId, kasa.id, { terminal: terminal ? bindingOf(terminal) : null }).catch(() => {})
+  }
 }
 
 /** Додати / змінити термінал цього комп’ютера → його id. */
 export function saveDeviceTerminal(terminal, id = null) {
   // термінал під’єднують лише в установленій програмі для Windows (рішення власника 2026-12-02)
   if (!terminalsHere()) throw new Error('Термінал під’єднують лише в програмі EBox для Windows.')
-  const { list, choice } = getDeviceTerminalsSnapshot()
+  const { list } = getDeviceTerminalsSnapshot()
   const twin = list.find((t) => t.id !== id && sameTerminal(t, terminal))
   if (twin) throw new Error('Цей термінал уже додано на цьому комп’ютері.')
   const nextId = id ?? crypto.randomUUID()
   const saved = { ...terminal, id: nextId }
+  if (id) syncKasy(id, saved) // спершу — поки старий запис ще знаходить свої каси
   write(LIST_KEY, id ? list.map((t) => (t.id === id ? saved : t)) : [...list, saved])
   emit()
-  // змінили адресу — каси, де він вибраний, теж
-  if (id) for (const [registrarId, c] of Object.entries(choice)) if (c?.terminalId === id) syncRegistrar(c.networkId, registrarId, saved)
   return nextId
 }
 
-/** Прибрати термінал з цього комп’ютера: каси, де його вибрано, — «Без термінала». */
+/** Прибрати термінал з цього комп’ютера: каси, до яких його прив’язано, — без термінала. */
 export function removeDeviceTerminal(id) {
-  const { list, choice } = getDeviceTerminalsSnapshot()
-  const next = { ...choice }
-  for (const [registrarId, c] of Object.entries(choice)) {
-    if (c?.terminalId !== id) continue
-    next[registrarId] = { networkId: c.networkId, terminalId: null }
-    syncRegistrar(c.networkId, registrarId, null)
-  }
-  write(CHOICE_KEY, next)
-  write(LIST_KEY, list.filter((t) => t.id !== id))
+  syncKasy(id, null)
+  write(LIST_KEY, getDeviceTerminalsSnapshot().list.filter((t) => t.id !== id))
   emit()
 }
 
-/** Вибір на касі: terminalId або null («Без термінала»). */
-export function chooseTerminal(networkId, registrarId, terminalId) {
-  const { list, choice } = getDeviceTerminalsSnapshot()
-  write(CHOICE_KEY, { ...choice, [registrarId]: { networkId, terminalId } })
-  emit()
-  syncRegistrar(networkId, registrarId, list.find((t) => t.id === terminalId) ?? null)
+/** Термінал каси для оплати тут (програма для Windows, термінал під’єднаний до цього комп’ютера) або null. */
+export function deviceTerminalFor(network, kasaId) {
+  if (!terminalsHere() || !kasaId) return null
+  return localOf(allKasy(network).find((k) => k.id === kasaId)?.terminal)
 }
 
-/** Що вибрано на цьому комп’ютері для каси: { terminal, chosen } (chosen — вибрали самі; ні — підставлено). */
-export function deviceTerminalChoice(network, registrarId) {
-  if (!terminalsHere() || !registrarId) return { terminal: null, chosen: false }
-  const { list, choice } = getDeviceTerminalsSnapshot()
-  const c = choice[registrarId]
-  if (c) return { terminal: list.find((t) => t.id === c.terminalId) ?? null, chosen: true }
-  // ще не вибирали: термінал каси (з мережі), якщо він є на цьому комп’ютері, або єдиний термінал комп’ютера
-  const registrar = (network?.prro?.units ?? []).flatMap((u) => u.registrars ?? []).find((r) => r.id === registrarId)
-  const own = registrar?.terminal ? list.find((t) => sameTerminal(t, registrar.terminal)) : null
-  return { terminal: own ?? (list.length === 1 ? list[0] : null), chosen: false }
-}
+/** Термінал цього комп’ютера, прив’язаний до каси kasa (з kasyOf / registrarsHere), або null — таку касу каса бере першою (lib/cash.js). */
+export const kasaTerminalHere = (kasa) => localOf(kasa?.terminal)
 
-/** Термінал для оплати на цій касі тут (програма для Windows) або null. */
-export const deviceTerminalFor = (network, registrarId) => deviceTerminalChoice(network, registrarId).terminal
-
-/** Каси, де на цьому комп’ютері вибрано термінал: Set(registrarId) — вільну таку касу каса бере першою (lib/cash.js). */
-export function registrarsWithTerminalHere() {
-  if (!terminalsHere()) return new Set()
-  const { list, choice } = getDeviceTerminalsSnapshot()
-  const ids = new Set(list.map((t) => t.id))
-  return new Set(Object.entries(choice).filter(([, c]) => c?.terminalId && ids.has(c.terminalId)).map(([id]) => id))
-}
-
-/** Де вибрано термінал: [{ networkId, registrarId }] (вкладка «Термінали» — «каса «…»»). */
-export function registrarsOfTerminal(id) {
-  const { choice } = getDeviceTerminalsSnapshot()
-  return Object.entries(choice)
-    .filter(([, c]) => c?.terminalId === id)
-    .map(([registrarId, c]) => ({ networkId: c.networkId, registrarId }))
-}
-
-/* ---------- перенесення терміналів, налаштованих у касах ---------- */
+/* ---------- перенесення ---------- */
 
 let moving = false
 async function moveOld(networks) {
-  if (moving || read(MOVED_KEY, false)) return
+  if (moving) return
   moving = true
   try {
-    const regs = networks.flatMap((n) =>
-      (n.prro?.units ?? []).flatMap((u) => (u.registrars ?? []).filter((r) => r.terminal && !r.closed).map((r) => ({ networkId: n.id, registrar: r })))
-    )
-    const answers = new Map() // адреса → відповідає звідси?
-    for (const { networkId, registrar } of regs) {
-      const t = registrar.terminal
-      const key = t.connection === 'usb' ? 'usb' : `${t.host}:${t.port}`
-      if (!answers.has(key)) {
-        answers.set(
-          key,
-          await pingTerminal(t, { waitMs: 4000 }).then(
-            () => true,
-            (err) => Boolean(err?.busy) // зайнятий оплатою — значить, відповідає
+    // 1) термінали кас ДПС (старі налаштування) — до цього комп’ютера, якщо відповідають звідси
+    if (!read(MOVED_KEY, false)) {
+      const regs = networks.flatMap((n) =>
+        (n.prro?.units ?? []).flatMap((u) => (u.registrars ?? []).filter((r) => r.terminal && !r.closed).map((r) => ({ networkId: n.id, registrar: r })))
+      )
+      const answers = new Map() // адреса → відповідає звідси?
+      for (const { networkId, registrar } of regs) {
+        const t = registrar.terminal
+        const key = t.connection === 'usb' ? 'usb' : `${t.host}:${t.port}`
+        if (!answers.has(key)) {
+          answers.set(
+            key,
+            await pingTerminal(t, { waitMs: 4000 }).then(
+              () => true,
+              (err) => Boolean(err?.busy) // зайнятий оплатою — значить, відповідає
+            )
           )
-        )
+        }
+        if (!answers.get(key)) continue
+        const have = getDeviceTerminalsSnapshot().list.find((x) => sameTerminal(x, t))
+        const id = have?.id ?? saveDeviceTerminal({ connection: t.connection, ...(t.host ? { host: t.host } : {}), port: t.port })
+        const choice = read(CHOICE_KEY, {})
+        if (!choice[registrar.id]) write(CHOICE_KEY, { ...choice, [registrar.id]: { networkId, terminalId: id } })
       }
-      if (!answers.get(key)) continue
-      const { list, choice } = getDeviceTerminalsSnapshot()
-      const have = list.find((x) => sameTerminal(x, t))
-      const id = have?.id ?? saveDeviceTerminal({ ...t })
-      if (!choice[registrar.id]) {
-        write(CHOICE_KEY, { ...getDeviceTerminalsSnapshot().choice, [registrar.id]: { networkId, terminalId: id } })
-        emit()
-      }
+      write(MOVED_KEY, true)
     }
-    write(MOVED_KEY, true)
+    // 2) вибір на касі → прив’язка каси (каси, у яких термінала ще немає)
+    const choice = read(CHOICE_KEY, null)
+    if (!choice || typeof choice !== 'object') return
+    for (const [kasaId, c] of Object.entries(choice)) {
+      const network = networks.find((n) => n.id === c?.networkId)
+      const kasa = network ? allKasy(network).find((k) => k.id === kasaId) : null
+      const terminal = c?.terminalId ? getDeviceTerminalsSnapshot().list.find((t) => t.id === c.terminalId) : null
+      if (!network || !kasa || !terminal || kasa.terminal) continue
+      // без прав «Каси» не вийде — тоді прив’яже власник у налаштуваннях магазину
+      await bindKasaTerminal(network.id, kasa.storeId, kasa.id, terminal.id).catch(() => {})
+    }
+    write(CHOICE_KEY, null)
   } catch {
     // не вийшло (немає місця, програма без моста) — спробуємо під час наступного запуску
   } finally {
@@ -193,7 +204,7 @@ export function startDeviceTerminals() {
   if (started || !terminalsHere() || typeof window === 'undefined' || !window.ebox?.terminal) return
   started = true
   const tryMove = () => {
-    if (read(MOVED_KEY, false)) return
+    if (read(MOVED_KEY, false) && !localStorage.getItem(CHOICE_KEY)) return
     const networks = getNetworksSnapshot()
     if (networks.length) moveOld(networks)
   }

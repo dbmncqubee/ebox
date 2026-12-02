@@ -1,0 +1,176 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { CreditCard, RefreshCw, Settings2, Usb, Wifi } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Hint } from '@/components/ui/tooltip'
+import { allKasy } from '@/lib/kasy-core'
+import { canNetwork } from '@/lib/networks'
+import { pointSettingsPath } from '@/lib/routes'
+import { sameTerminal } from '@/lib/device-terminals'
+import { findRemoteTerminals } from '@/lib/terminal-remote'
+import { cn } from '@/lib/utils'
+
+const timeFormat = new Intl.DateTimeFormat('uk', { timeStyle: 'short' })
+const DOT = { ok: 'bg-gs-green', busy: 'bg-gs-amber', down: 'bg-destructive', checking: 'bg-muted-foreground/60 animate-pulse' }
+const terminalName = (t) => `ПриватБанк · ${t.connection === 'usb' ? 'USB' : t.host}`
+
+/** Що показувати: під час перевірки — попередній стан (щоб значок не блимав раз на 2 хв), уперше — «перевіряємо». */
+export function shownTerminalState(status) {
+  if (!status) return 'checking'
+  return status.state === 'checking' ? (status.previous ?? 'checking') : status.state
+}
+
+/** Стан термінала словами. */
+export function terminalStateText(status) {
+  const state = shownTerminalState(status)
+  const at = status?.at && status.state !== 'checking' ? ` · перевірено о ${timeFormat.format(new Date(status.at))}` : ''
+  return state === 'ok' ? `Термінал на зв’язку${at}` : state === 'down' ? `Термінал не відповідає${at}` : 'Перевіряємо термінал…'
+}
+
+/** «Змінити — налаштування магазину…»: термінал каси міняють там (лише з правилом «Каси»). */
+function SettingsItem({ network, store }) {
+  if (!canNetwork(network, 'cash')) return null
+  return (
+    <DropdownMenuItem asChild>
+      <Link to={pointSettingsPath(network.id, 'stores', store.id)}>
+        <Settings2 aria-hidden="true" />
+        Змінити — налаштування магазину…
+      </Link>
+    </DropdownMenuItem>
+  )
+}
+
+/**
+ * Кнопка термінала на касі (програма для Windows): іконка 40px — картка з крапкою 8px (зелена «на зв’язку», червона «не
+ * відповідає»); під час перевірки — стрілки, що крутяться. Термінал на касі НЕ вибирають (рішення власника 2026-12-02): він
+ * прив’язаний до каси в налаштуваннях магазину. Меню: «Термінал каси «…»» → термінал і його стан → «Перевірити зв’язок» →
+ * «Змінити — налаштування магазину…».
+ */
+export function TerminalButton({ network, store, terminal, kasaName, status, onCheck }) {
+  const state = shownTerminalState(status)
+  const checking = status?.state === 'checking' || !status
+  const label = terminalStateText(status)
+  const Icon = terminal.connection === 'usb' ? Usb : Wifi
+  return (
+    <DropdownMenu>
+      <Hint label={checking ? 'Перевіряємо зв’язок з терміналом…' : label}>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="secondary" size="icon" className="relative text-muted-foreground" aria-label={`${label}. Термінал каси`}>
+            {checking ? (
+              <RefreshCw className="animate-spin" aria-hidden="true" />
+            ) : (
+              <>
+                <CreditCard aria-hidden="true" />
+                <span aria-hidden="true" className={cn('absolute top-2 right-1.5 size-2 rounded-full', DOT[state])} />
+              </>
+            )}
+          </Button>
+        </DropdownMenuTrigger>
+      </Hint>
+      <DropdownMenuContent side="bottom" align="end" className="w-72 rounded-md">
+        <DropdownMenuLabel className="h-auto py-2 text-xs font-medium text-muted-foreground">Термінал каси «{kasaName}»</DropdownMenuLabel>
+        <div className="flex items-start gap-2 px-2 py-2">
+          <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="truncate text-sm font-medium">{terminalName(terminal)}</span>
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', DOT[state])} />
+              {state === 'ok' ? 'На зв’язку' : state === 'down' ? 'Не відповідає' : 'Перевіряємо…'}
+              {status?.at && status.state !== 'checking' ? ` · перевірено о ${timeFormat.format(new Date(status.at))}` : ''}
+            </span>
+          </span>
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={checking} onSelect={onCheck}>
+          <RefreshCw aria-hidden="true" />
+          Перевірити зв’язок
+        </DropdownMenuItem>
+        <SettingsItem network={network} store={store} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/**
+ * Стан терміналів магазину з телефона чи сайту (рішення власника 2026-12-02): перевірити можна лише в мережі магазину —
+ * телефон питає комп’ютери з програмою EBox у тій самій локальній мережі (lib/terminal-remote.js). Натиснули — перевіряємо;
+ * меню: каси магазину з терміналом і стан кожного («На зв’язку» / «Зайнятий» / «Не відповідає») або «Перевірити не вдалося»
+ * (телефон не в мережі магазину чи на комп’ютері каси EBox не відкрита) → «Перевірити ще раз». Немає жодної каси з
+ * терміналом — кнопки немає.
+ */
+export function RemoteTerminalButton({ network, store }) {
+  const [view, setView] = useState(null) // null | { loading } | { rows } | { failed }
+  const kasy = allKasy(network).filter((k) => k.storeId === store.id && k.terminal)
+  if (!kasy.length) return null
+
+  const check = async () => {
+    setView({ loading: true })
+    try {
+      const found = await findRemoteTerminals({ networkId: network.id, storeId: store.id })
+      if (!found.hosts) return setView({ failed: true })
+      const stateOf = (k) => {
+        const direct = found.terminals.find((t) => t.registrarId === k.id)
+        if (direct) return direct.state
+        // той самий термінал на кількох касах — сервер показує його раз
+        const twin = found.terminals.find((t) => sameTerminal(kasy.find((x) => x.id === t.registrarId)?.terminal, k.terminal))
+        return twin?.state ?? 'down'
+      }
+      setView({ rows: kasy.map((k) => ({ kasa: k, state: stateOf(k) })), at: Date.now() })
+    } catch {
+      setView({ failed: true })
+    }
+  }
+  const dot = view?.rows ? (view.rows.every((r) => r.state !== 'down') ? 'ok' : 'down') : null
+
+  return (
+    <DropdownMenu onOpenChange={(open) => open && check()}>
+      <Hint label="Термінали магазину — перевірити зв’язок">
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="secondary" size="icon-lg" className="relative shrink-0 text-muted-foreground" aria-label="Термінали магазину: перевірити зв’язок">
+            {view?.loading ? <RefreshCw className="animate-spin" aria-hidden="true" /> : <CreditCard aria-hidden="true" />}
+            {dot && !view?.loading && <span aria-hidden="true" className={cn('absolute top-2 right-1.5 size-2 rounded-full', DOT[dot])} />}
+          </Button>
+        </DropdownMenuTrigger>
+      </Hint>
+      <DropdownMenuContent side="bottom" align="end" className="w-72 rounded-md">
+        <DropdownMenuLabel className="h-auto py-2 text-xs font-medium text-muted-foreground">Термінали магазину «{store.name}»</DropdownMenuLabel>
+        {view?.loading && (
+          <p role="status" className="px-2 py-2 text-sm text-muted-foreground">
+            Питаємо комп’ютери каси…
+          </p>
+        )}
+        {view?.failed && (
+          <div role="status" className="flex flex-col gap-1 px-2 py-2">
+            <span className="text-sm font-medium">Перевірити не вдалося</span>
+            <span className="text-xs text-muted-foreground">Стан видно лише в мережі магазину (Wi-Fi магазину), коли на комп’ютері каси відкрита EBox</span>
+          </div>
+        )}
+        {view?.rows?.map(({ kasa, state }) => (
+          <div key={kasa.id} className="flex flex-col gap-1 px-2 py-2">
+            <span className="truncate text-sm font-medium">
+              Каса «{kasa.name}» · {kasa.terminal.connection === 'usb' ? 'USB' : kasa.terminal.host}
+            </span>
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', DOT[state])} />
+              {state === 'ok' ? 'На зв’язку' : state === 'busy' ? 'Зайнятий оплатою' : 'Не відповідає'}
+            </span>
+          </div>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          disabled={Boolean(view?.loading)}
+          onSelect={(event) => {
+            event.preventDefault()
+            check()
+          }}
+        >
+          <RefreshCw aria-hidden="true" />
+          Перевірити ще раз
+        </DropdownMenuItem>
+        <SettingsItem network={network} store={store} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
