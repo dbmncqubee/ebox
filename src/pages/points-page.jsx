@@ -23,6 +23,7 @@ import { networkPath, pointSettingsPath } from '@/lib/routes'
 import { canSeeNetworkPage } from '@/lib/settings-menu'
 import { smartMatch } from '@/lib/smart-search'
 import { registrarsOf } from '@/lib/workplace'
+import { ListBox, SettingRow } from '@/components/list-box'
 import { cn } from '@/lib/utils'
 
 /**
@@ -185,14 +186,25 @@ function PointsTable({ network }) {
 function NetworkName({ network }) {
   const [editing, setEditing] = useState(false)
   const edit = networkEdit(network)
-  if (editing) return <TitleForm edit={edit} onDone={() => setEditing(false)} />
+  // рядок у рамці (будова «Рядки», 2026-12-03): назва → «Змінити» праворуч; поле з «Зберегти» / «Скасувати» — у тій самій рамці
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <span className="min-w-0 flex-1 truncate text-sm font-medium">{network.name}</span>
-      <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
-        <Pencil aria-hidden="true" />
-        Змінити
-      </Button>
-    </div>
+    <ListBox>
+      {editing ? (
+        <div className="px-4 py-3">
+          <TitleForm edit={edit} onDone={() => setEditing(false)} />
+        </div>
+      ) : (
+        <SettingRow
+          label={network.name}
+          inline
+          control={
+            <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
+              <Pencil aria-hidden="true" />
+              Змінити
+            </Button>
+          }
+        />
+      )}
+    </ListBox>
   )
 }

@@ -584,13 +584,8 @@ function CardStock({ product, ctx }) {
 
 /** «● 869 шт» кольором мітки залишку (зелений / жовтий / червоний «Немає»). */
 function StockDot({ state, text, note = '' }) {
-  return (
-    <span className={cn('inline-flex items-center gap-1 whitespace-nowrap', state === 'ok' ? 'text-gs-green-fg' : state === 'low' ? 'text-gs-amber-fg' : 'text-destructive')}>
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-      {state === 'out' ? 'Немає' : text === 'є' ? 'Є' : text}
-      {note && <span className="text-muted-foreground">· {note}</span>}
-    </span>
-  )
+  // той самий вигляд, що й StockBadge (кольоровий текст без плашки, 2026-12-03)
+  return <StockBadge state={state} text={text} note={note} />
 }
 
 /** Галочка ліворуч від рядка (не всередині кнопки рядка). */

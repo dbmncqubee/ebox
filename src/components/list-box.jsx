@@ -40,7 +40,7 @@ export function IconBox({ icon: Icon, tone = 'default', size = 'md', className, 
  */
 export function Block({ title, actions, as: Tag = 'section', className, children, ...props }) {
   return (
-    <Tag data-block="" aria-label={Tag === 'section' && typeof title === 'string' ? title : undefined} className={cn('flex min-w-0 flex-col gap-3 overflow-hidden rounded-xl bg-gs-bg p-3 text-sm text-gs-1000 shadow-gs-border', className)} {...props}>
+    <Tag data-block="" aria-label={Tag === 'section' && typeof title === 'string' ? title : undefined} className={cn('flex min-w-0 flex-col gap-3 overflow-hidden rounded-xl bg-gs-bg p-4 text-sm text-gs-1000 shadow-gs-border', className)} {...props}>
       {(title || actions) && (
         <div className="flex min-h-5 flex-wrap items-center justify-between gap-x-2 gap-y-2">
           {title && <h3 className="text-base font-semibold">{title}</h3>}
@@ -73,7 +73,7 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
     <Tag
       {...(Tag === 'button' ? { type: 'button' } : {})}
       className={cn(
-        'flex w-full flex-col gap-3 px-3 py-3 text-left',
+        'flex w-full flex-col gap-3 px-4 py-3 text-left',
         interactive && 'outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100',
         className
       )}
@@ -93,6 +93,42 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
 }
 
 /**
+ * РЯДОК НАЛАШТУВАННЯ (рішення власника 2026-12-03, будова «А · Рядки», DESIGN.md «Рядки налаштувань») — ОДИН для всіх сторінок
+ * налаштувань: ліворуч назва (font-medium) і пояснення під нею сірим (hint), праворуч — значення в колонці ОДНІЄЇ ширини (360px),
+ * тож усі поля сторінки стоять по одній лінії. Вузько (телефон, менше 576px блока) — значення під назвою на всю ширину;
+ * inline — коротке значення (перемикач, час, число, кнопка) лишається праворуч і на телефоні. Рядки — у рамці ListBox (лінії між ними).
+ *   htmlFor — id поля (назва — його підпис); tone="warning" — пояснення жовтим (чеки не фіскальні тощо);
+ *   children — що під рядком на всю ширину (помилка, вкладений список).
+ */
+export function SettingRow({ label, hint, htmlFor, control, inline = false, tone, className, children }) {
+  const Name = htmlFor ? 'label' : 'span'
+  return (
+    <div className={cn('flex flex-col gap-3 px-4 py-3', className)}>
+      <div className={cn('flex min-h-9 gap-x-6 gap-y-2', inline ? 'items-center' : 'flex-col @xl:flex-row @xl:items-center')}>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <Name htmlFor={htmlFor} className={cn('text-sm font-medium break-words', htmlFor && 'cursor-pointer')}>
+            {label}
+          </Name>
+          {hint && <span className={cn('text-xs', tone === 'warning' ? 'text-gs-amber-fg' : 'text-muted-foreground')}>{hint}</span>}
+        </div>
+        {control && <div className={cn('flex min-w-0 shrink-0 justify-end', !inline && '@xl:w-90')}>{control}</div>}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+/** Рядок-примітка в рамці (порожньо, «Ще ніхто не почав роботу», текст-пояснення) — ліворуч, сірим, як назва рядка. */
+export function NoteRow({ icon: Icon, tone, className, children }) {
+  return (
+    <div className={cn('flex min-h-15 items-center gap-3 px-4 py-3 text-sm', tone === 'warning' ? 'text-gs-amber-fg' : 'text-muted-foreground', className)}>
+      {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  )
+}
+
+/**
  * Рядок «назва → перемикач» (налаштування): натискається весь рядок; наведення на рядок підсвічує кільцем сам перемикач — видно,
  * який перемикач чий навіть на широкому екрані (рішення власника 2026-11-30: тло рядка виходило за лінії-розділювачі);
  * поля рядка — як у всіх рядків (згори й знизу 12px до ліній, по боках урівень з назвою розділу); description — сірий опис під назвою;
@@ -100,7 +136,7 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
  */
 export function SwitchRow({ id, label, description, checked, onChange, disabled, icon, iconTone, children }) {
   return (
-    <div className="flex flex-col gap-3 px-3 py-3">
+    <div className="flex flex-col gap-3 px-4 py-3">
       <label htmlFor={id} className={cn('group/row flex items-center gap-3', disabled ? 'cursor-default' : 'cursor-pointer')}>
         {icon && <IconBox icon={icon} tone={iconTone} />}
         <span className="flex min-w-0 flex-1 flex-col gap-1">

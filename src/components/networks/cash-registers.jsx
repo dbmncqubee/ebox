@@ -1,14 +1,11 @@
 import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 import { AlertCircle, CircleOff, CreditCard, FlaskConical, KeyRound, Loader2, Plus, Receipt, RefreshCw, ShieldCheck, Trash2, Usb } from 'lucide-react'
 
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Segmented } from '@/components/segmented'
-import { Switch } from '@/components/ui/switch'
 import {
   Select,
   SelectContent,
@@ -44,7 +41,7 @@ import {
 } from '@/lib/prro'
 import { terminalLabel, terminalsHere } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
-import { Block, IconBox } from '@/components/list-box'
+import { IconBox, ListBox, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
 import { dateTimeShort as dateFormat } from '@/lib/format'
 import { HeaderAction } from '@/components/networks/settings-header'
 
@@ -68,18 +65,6 @@ const MODE_TEXT = {
 const MODE_CONFIRM = {
   off: (name) => ({ title: `Вимкнути касу «${name}»?`, description: 'Продавати можна й далі, але чеки стануть нефіскальними й не підуть у податкову.', confirmLabel: 'Вимкнути' }),
   production: (name) => ({ title: `Зробити касу «${name}» робочою?`, description: 'Чеки на цій касі стануть фіскальними й підуть у податкову.', confirmLabel: 'Зробити робочою' }),
-}
-
-/** Рядок «назва поля → поле»: на ПК назва ліворуч (128px), на телефоні — над полем. */
-function KasaField({ id, label, children }) {
-  return (
-    <div className="grid items-center gap-x-3 gap-y-1.5 sm:grid-cols-[8rem_minmax(0,1fr)]">
-      <Label htmlFor={id} className="text-muted-foreground font-normal">
-        {label}
-      </Label>
-      <div className="min-w-0">{children}</div>
-    </div>
-  )
 }
 
 /** Вікно «Назва каси». */
@@ -133,11 +118,11 @@ function KasaNameDialog({ kasa, open, onOpenChange, onSave }) {
 }
 
 /**
- * Термінал каси. Програма для Windows: вибір із терміналів ЦЬОГО комп’ютера (той, до якого під’єднано термінал) або «Без
+ * Термінал каси — рядок «Термінал». Програма для Windows: вибір із терміналів ЦЬОГО комп’ютера (той, до якого під’єднано термінал) або «Без
  * термінала»; каса вже прив’язана до термінала іншого комп’ютера — він першим рядком (вибрати тутешній — переприв’язати).
  * Телефон і сайт — лише видно, який і на якому комп’ютері (рішення власника 2026-12-02).
  */
-function KasaTerminal({ id, network, store, kasa, canManage, onError }) {
+function KasaTerminalRow({ id, network, store, kasa, canManage, onError }) {
   const openSettings = useAccountSettings()
   const { list } = useSyncExternalStore(subscribeDeviceTerminals, getDeviceTerminalsSnapshot, getDeviceTerminalsSnapshot)
   const [busy, setBusy] = useState(false)
@@ -146,19 +131,20 @@ function KasaTerminal({ id, network, store, kasa, canManage, onError }) {
 
   if (!terminalsHere() || !canManage) {
     return (
-      <div className="surface flex min-h-10 items-center gap-3 rounded-md px-3 py-2">
-        {bound?.connection === 'usb' ? <Usb className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /> : <CreditCard className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span id={id} className={cn('truncate text-sm font-medium', !bound && 'text-muted-foreground')}>
-            {boundName ?? 'Без термінала'}
+      <SettingRow
+        label="Термінал"
+        hint={
+          bound
+            ? `Комп’ютер «${bound.deviceName || 'каси'}». Змінити — у програмі EBox на цьому комп’ютері`
+            : 'Прив’язують у програмі EBox для Windows — на комп’ютері, до якого під’єднано термінал'
+        }
+        control={
+          <span id={id} className={cn('flex h-9 w-full min-w-0 items-center gap-2 rounded-md bg-gs-a100 px-3 text-sm', !bound && 'text-muted-foreground')}>
+            {bound?.connection === 'usb' ? <Usb className="size-4 shrink-0" aria-hidden="true" /> : <CreditCard className="size-4 shrink-0" aria-hidden="true" />}
+            <span className="truncate">{boundName ?? 'Без термінала'}</span>
           </span>
-          <span className="text-xs text-muted-foreground">
-            {bound
-              ? `Комп’ютер «${bound.deviceName || 'каси'}». Змінити — у програмі EBox на цьому комп’ютері`
-              : 'Прив’язують у програмі EBox для Windows — на комп’ютері, до якого під’єднано термінал'}
-          </span>
-        </span>
-      </div>
+        }
+      />
     )
   }
 
@@ -177,44 +163,52 @@ function KasaTerminal({ id, network, store, kasa, canManage, onError }) {
     }
   }
   return (
-    <div className="flex flex-col gap-1.5">
-      <Select value={value} onValueChange={onChange} disabled={busy}>
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={NONE}>Без термінала</SelectItem>
-          {bound && !here && (
-            <SelectItem value={OTHER} disabled>
-              <span className="truncate">
-                {boundName} · комп’ютер «{bound.deviceName || 'інший'}»
-              </span>
-            </SelectItem>
-          )}
-          {list.map((t) => (
-            <SelectItem key={t.id} value={t.id}>
-              <span className="truncate">Термінал ПриватБанку · {terminalLabel(t)}</span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {list.length === 0 && (
-        <p className="text-xs text-muted-foreground">
-          До цього комп’ютера ще не під’єднано терміналів.{' '}
-          <button type="button" className="font-medium text-foreground underline underline-offset-2" onClick={() => openSettings('terminals')}>
-            Додати термінал
-          </button>
-        </p>
-      )}
-    </div>
+    <SettingRow
+      label="Термінал"
+      htmlFor={id}
+      hint={
+        list.length === 0 ? (
+          <>
+            До цього комп’ютера ще не під’єднано терміналів.{' '}
+            <button type="button" className="font-medium text-foreground underline underline-offset-2" onClick={() => openSettings('terminals')}>
+              Додати термінал
+            </button>
+          </>
+        ) : (
+          'Оплата карткою на цій касі'
+        )
+      }
+      control={
+        <Select value={value} onValueChange={onChange} disabled={busy}>
+          <SelectTrigger id={id} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NONE}>Без термінала</SelectItem>
+            {bound && !here && (
+              <SelectItem value={OTHER} disabled>
+                <span className="truncate">
+                  {boundName} · комп’ютер «{bound.deviceName || 'інший'}»
+                </span>
+              </SelectItem>
+            )}
+            {list.map((t) => (
+              <SelectItem key={t.id} value={t.id}>
+                <span className="truncate">Термінал ПриватБанку · {terminalLabel(t)}</span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+    />
   )
 }
 
 /**
- * Каса магазину (рішення власника 2026-12-02; lib/kasy-core.js): іконка → назва й ПРРО → «Перейменувати» і 🗑 (крім останньої
- * каси) → режим ПРРО «Вимкнена · Тестова · Робоча» → поля «Касир ДПС» (від чийого імені продають усі наші касири на цій
- * касі; касир уже на іншій касі — сірий «уже на «…»»), «ПРРО» (один ПРРО — одна каса), «Термінал». Без касира — жовтий
- * рядок: чеки не фіскальні. Поки на касі відкрита зміна, касира й ПРРО не міняють і касу не видаляють.
+ * Каса магазину (рішення власника 2026-12-02; lib/kasy-core.js) — рамка-список рядків (будова «Рядки», 2026-12-03): шапка (значок → назва
+ * й ПРРО → «Перейменувати» і 🗑, крім останньої каси) → «Режим» (Вимкнена · Тестова · Робоча) → «Касир ДПС» (від чийого імені продають
+ * усі наші касири на цій касі; касир уже на іншій касі — сірий «уже на «…»») → «ПРРО» (один ПРРО — одна каса) → «Термінал».
+ * Без касира чи ПРРО — пояснення рядка жовтим: чеки не фіскальні. Поки на касі відкрита зміна, касира й ПРРО не міняють і касу не видаляють.
  */
 function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
   const ids = useId()
@@ -254,28 +248,31 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
   }
   const ask = confirming.next ? MODE_CONFIRM[confirming.next](kasa.name) : null
   const subtitle = [prro ? `ФН ${prro.fiscalNumber}` : 'Без ПРРО', locked ? 'зміна відкрита' : null].filter(Boolean).join(' · ')
+  // жовте пояснення — лише на першому, чого бракує: без касира чеки не фіскальні, хоч би який ПРРО
+  const noCashier = !kasa.cashierId
+  const noPrro = !noCashier && !kasa.prroId
 
   return (
-    <Block aria-labelledby={`${ids}-name`}>
-      <div className="flex items-center gap-3">
+    <ListBox role="group" aria-labelledby={`${ids}-name`}>
+      <div className="flex min-h-15 items-center gap-3 px-4 py-3">
         <IconBox>
           <Receipt className="size-4" />
         </IconBox>
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span id={`${ids}-name`} className="truncate text-sm font-medium">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span id={`${ids}-name`} className="truncate text-sm font-semibold">
             {kasa.name}
           </span>
           <span className="truncate text-xs text-muted-foreground">{subtitle}</span>
         </div>
         {canManage && (
           <>
-            <Button type="button" size="sm" variant="secondary" className="shrink-0" aria-haspopup="dialog" onClick={() => setRenaming(true)}>
+            <Button type="button" size="sm" variant="ghost" className="shrink-0" aria-haspopup="dialog" onClick={() => setRenaming(true)}>
               Перейменувати
             </Button>
             {count > 1 && (
               <Hint label={locked ? 'Спершу закрийте зміну на цій касі' : `Видалити касу «${kasa.name}»`}>
                 <span tabIndex={locked ? 0 : undefined} className="shrink-0 rounded-md">
-                  <Button type="button" size="icon-sm" variant="secondary" aria-label={`Видалити касу «${kasa.name}»`} disabled={locked} onClick={() => setRemoving(true)}>
+                  <Button type="button" size="icon-sm" variant="ghost" aria-label={`Видалити касу «${kasa.name}»`} disabled={locked} onClick={() => setRemoving(true)}>
                     <Trash2 aria-hidden="true" />
                   </Button>
                 </span>
@@ -285,23 +282,29 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
         )}
       </div>
 
-      {/* режим ПРРО: під назвою каси, три кнопки до 480px → що він робить */}
       {prro && (
-        <div className="flex flex-col gap-2 pl-8 max-sm:pl-0">
-          <Segmented
-            label={`Режим каси «${kasa.name}»`}
-            options={MODE_OPTIONS}
-            value={mode}
-            onChange={onMode}
-            disabled={!canManage || busy}
-            className="max-w-120 max-sm:[&_svg]:hidden"
-          />
-          <p className={cn('text-xs', mode === 'off' ? 'text-gs-amber-fg' : 'text-muted-foreground')}>{MODE_TEXT[mode]}</p>
-        </div>
+        <SettingRow
+          label="Режим"
+          hint={MODE_TEXT[mode]}
+          tone={mode === 'off' ? 'warning' : undefined}
+          control={
+            <Segmented
+              label={`Режим каси «${kasa.name}»`}
+              options={MODE_OPTIONS}
+              value={mode}
+              onChange={onMode}
+              disabled={!canManage || busy}
+              className="max-sm:[&_svg]:hidden"
+            />
+          }
+        />
       )}
-
-      <div className="flex flex-col gap-3">
-        <KasaField id={`${ids}-cashier`} label="Касир ДПС">
+      <SettingRow
+        label="Касир ДПС"
+        htmlFor={`${ids}-cashier`}
+        hint={noCashier ? 'Без касира ДПС чеки не фіскальні: продавати можна, у податкову не йдуть' : 'Від його імені йдуть чеки'}
+        tone={noCashier ? 'warning' : undefined}
+        control={
           <Select value={kasa.cashierId ?? NONE} onValueChange={(v) => save({ cashierId: v === NONE ? null : v })} disabled={!canManage || busy || locked || !cashiers.length}>
             <SelectTrigger id={`${ids}-cashier`} className="w-full">
               <SelectValue />
@@ -321,8 +324,14 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
               })}
             </SelectContent>
           </Select>
-        </KasaField>
-        <KasaField id={`${ids}-prro`} label="ПРРО">
+        }
+      />
+      <SettingRow
+        label="ПРРО"
+        htmlFor={`${ids}-prro`}
+        hint={noPrro ? 'Без ПРРО чеки не фіскальні: продавати можна, у податкову не йдуть' : 'Реєстратор з кабінету податкової: один — на одну касу'}
+        tone={noPrro ? 'warning' : undefined}
+        control={
           <Select value={kasa.prroId ?? NONE} onValueChange={(v) => save({ prroId: v === NONE ? null : v })} disabled={!canManage || busy || locked || !prros.length}>
             <SelectTrigger id={`${ids}-prro`} className="w-full">
               <SelectValue />
@@ -341,24 +350,15 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
               })}
             </SelectContent>
           </Select>
-        </KasaField>
-        <KasaField id={`${ids}-terminal`} label="Термінал">
-          <KasaTerminal id={`${ids}-terminal`} network={network} store={store} kasa={kasa} canManage={canManage} onError={setError} />
-        </KasaField>
-      </div>
+        }
+      />
+      <KasaTerminalRow id={`${ids}-terminal`} network={network} store={store} kasa={kasa} canManage={canManage} onError={setError} />
 
-      {locked && canManage && <p className="text-xs text-muted-foreground">Зміна відкрита — касира й ПРРО можна змінити після її закриття.</p>}
-      {(!kasa.cashierId || !kasa.prroId) && (
-        <p className="text-xs text-gs-amber-fg">
-          {!kasa.cashierId
-            ? 'Без касира ДПС чеки не фіскальні: продавати можна, у податкову не йдуть.'
-            : 'Без ПРРО чеки не фіскальні: продавати можна, у податкову не йдуть.'}
-        </p>
-      )}
+      {locked && canManage && <NoteRow>Зміна відкрита — касира й ПРРО можна змінити після її закриття.</NoteRow>}
       {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
+        <NoteRow className="text-destructive">
+          <span role="alert">{error}</span>
+        </NoteRow>
       )}
 
       <KasaNameDialog kasa={kasa} open={renaming} onOpenChange={setRenaming} onSave={(name) => patchKasa(network.id, store.id, kasa.id, { name })} />
@@ -378,11 +378,11 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
         confirmLabel={ask?.confirmLabel ?? 'Так'}
         onConfirm={() => applyMode(confirming.next)}
       />
-    </Block>
+    </ListBox>
   )
 }
 
-/** Каси магазину — картка за карткою (16px між ними). */
+/** Каси магазину — рамка за рамкою (12px між ними). */
 function KasyList({ network, store, canManage }) {
   const shifts = useShifts()
   const directory = useKepDirectory()
@@ -390,7 +390,7 @@ function KasyList({ network, store, canManage }) {
   // касири ДПС організації магазину (як колишній «Продає від імені»): сама організація (її ключ) і її касири
   const cashiers = cashierChoices(network, directory, null, store.id)
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {kasy.map((kasa) => (
         <KasaCard key={kasa.id} network={network} store={store} kasa={kasa} count={kasy.length} shift={shifts[kasa.id] ?? null} cashiers={cashiers} canManage={canManage} />
       ))}
@@ -399,10 +399,10 @@ function KasyList({ network, store, canManage }) {
 }
 
 /**
- * Господарська одиниця магазину з кабінету податкової: з неї — ПРРО кас і касири ДПС (організація).
- * Край → вміст 16px (p-4), блоки через 16px (gap-4). canManage — може прив’язати ГО.
+ * Господарська одиниця магазину з кабінету податкової — рядок «Цей магазин у податковій» (з неї — ПРРО кас і касири ДПС, організація).
+ * canManage — може прив’язати ГО; synced — коли востаннє отримали дані з податкової (пояснення рядка).
  */
-export function StoreCashCard({ network, store, canManage }) {
+export function StoreCashCard({ network, store, canManage, synced = '' }) {
   const unit = unitOfStore(network, store.id)
   const [busy, setBusy] = useState(false)
   const prro = prroOf(network)
@@ -413,6 +413,7 @@ export function StoreCashCard({ network, store, canManage }) {
   const rest = choices.filter((u) => !groups.some((g) => g.units.includes(u)))
   const unitOrg = unit ? orgs.find((o) => o.taxId === orgOfItem(prro, unit)) : null
   const fieldId = useId()
+  const label = orgs.length > 1 ? 'Організація й господарська одиниця' : 'Цей магазин у податковій'
 
   const onBind = async (value) => {
     setBusy(true)
@@ -424,21 +425,28 @@ export function StoreCashCard({ network, store, canManage }) {
     }
   }
 
-  return canManage ? (
-    <FormField
-      id={fieldId}
-      label={orgs.length > 1 ? 'Організація й господарська одиниця' : 'Цей магазин у кабінеті податкової'}
-      description={
-        orgs.length > 1
-          ? 'Магазин продає від організації, чию господарську одиницю вибрано, — її ключем'
-          : !unit
-            ? 'Не прив’язано — у кас немає ПРРО й касирів ДПС, чеки не фіскальні'
-            : undefined
-      }
-    >
-      {(fieldProps) => (
+  if (!canManage) {
+    return (
+      <SettingRow
+        label={label}
+        hint={synced}
+        control={
+          <span className={cn('flex h-9 w-full min-w-0 items-center rounded-md bg-gs-a100 px-3 text-sm', !unit && 'text-muted-foreground')}>
+            <span className="truncate">{unit ? `${orgs.length > 1 && unitOrg ? `${fopLabel(unitOrg)} · ` : ''}${unit.name} · ${unit.address}` : 'Не прив’язано'}</span>
+          </span>
+        }
+      />
+    )
+  }
+  return (
+    <SettingRow
+      label={label}
+      htmlFor={fieldId}
+      hint={!unit ? 'Не прив’язано — у кас немає ПРРО й касирів ДПС, чеки не фіскальні' : orgs.length > 1 ? `Від цієї організації — її ключем. ${synced}` : synced}
+      tone={!unit ? 'warning' : undefined}
+      control={
         <Select value={unit?.id ?? NO_UNIT} onValueChange={onBind} disabled={busy}>
-          <SelectTrigger {...fieldProps} className="w-full">
+          <SelectTrigger id={fieldId} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -466,15 +474,8 @@ export function StoreCashCard({ network, store, canManage }) {
             ))}
           </SelectContent>
         </Select>
-      )}
-    </FormField>
-  ) : (
-    unit && (
-      <p className="text-sm text-muted-foreground">
-        {orgs.length > 1 && unitOrg ? `${fopLabel(unitOrg)} · ` : ''}
-        {unit.name} · {unit.address}
-      </p>
-    )
+      }
+    />
   )
 }
 
@@ -502,10 +503,10 @@ function useDpsSync(network) {
 }
 
 /**
- * Розділ «Каса» сторінки магазину (рішення власника 2026-12-01 і 2026-12-02): господарська одиниця з податкової → каси
- * магазину (у кожної — касир ДПС, ПРРО, термінал; новий магазин одразу має «Каса 1», ще — «Додати касу») → «Закривати
- * зміну автоматично» (свій час у магазину) → «Дані з податкової — …». Кнопки розділу — праворуч від його назви:
- * «Оновити з ДПС» (чи «Додати організацію», поки ключа КЕП немає) і «Додати касу».
+ * Розділ «Каса» сторінки магазину (рішення власника 2026-12-01 і 2026-12-02; будова «Рядки» — 2026-12-03), рамками через 12px:
+ * податкова (рядок «Цей магазин у податковій», під назвою — «Дані з податкової — …»; без ключа — примітка) → каси магазину (у кожної —
+ * своя рамка: режим, касир ДПС, ПРРО, термінал; новий магазин одразу має «Каса 1», ще — «Додати касу») → «Закривати зміну автоматично».
+ * Кнопки розділу — праворуч від його назви: «Оновити з ДПС» (чи «Додати організацію», поки ключа КЕП немає) і «Додати касу».
  */
 export function StoreCashSection({ network, store }) {
   const key = useKep()
@@ -529,20 +530,26 @@ export function StoreCashSection({ network, store }) {
     }
   }
 
-  // лінії всередині розділу — як між розділами сторінки: 24px над лінією й 24px під нею (рішення власника 2026-12-02: «як усюди»)
   return (
-    <div className="flex flex-col gap-6">
-      {prro ? (
-        <StoreCashCard network={network} store={store} canManage={canManage} />
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          {key
-            ? 'Ключ КЕП є — отримайте каси з податкової, щоб чеки були фіскальними.'
-            : owner
-              ? 'Щоб чеки були фіскальними, додайте організацію — її ключ КЕП. ПРРО й касирів візьмемо з кабінету податкової.'
-              : 'Фіскальні чеки ще не підключено — це робить власник. Продавати можна й так.'}
-        </p>
-      )}
+    <div className="flex flex-col gap-3">
+      <ListBox>
+        {prro ? (
+          <StoreCashCard network={network} store={store} canManage={canManage} synced={`Дані з податкової — ${dateFormat.format(new Date(prro.syncedAt))}`} />
+        ) : (
+          <NoteRow icon={KeyRound}>
+            {key
+              ? 'Ключ КЕП є — отримайте каси з податкової, щоб чеки були фіскальними.'
+              : owner
+                ? 'Щоб чеки були фіскальними, додайте організацію — її ключ КЕП. ПРРО й касирів візьмемо з кабінету податкової.'
+                : 'Фіскальні чеки ще не підключено — це робить власник. Продавати можна й так.'}
+          </NoteRow>
+        )}
+        {error && (
+          <NoteRow icon={AlertCircle} className="text-destructive">
+            <span role="alert">{error}</span>
+          </NoteRow>
+        )}
+      </ListBox>
       <KasyList network={network} store={store} canManage={canManage} />
       {addError && (
         <p role="alert" className="text-sm text-destructive">
@@ -550,11 +557,6 @@ export function StoreCashSection({ network, store }) {
         </p>
       )}
       <AutoCloseSection network={network} store={store} />
-      {prro && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Дані з податкової — {dateFormat.format(new Date(prro.syncedAt))}
-        </p>
-      )}
       {/* кнопки розділу — праворуч від його назви (рішення власника 2026-12-01) */}
       <HeaderAction>
         {key ? (
@@ -578,20 +580,13 @@ export function StoreCashSection({ network, store }) {
           </Button>
         )}
       </HeaderAction>
-      {error && (
-        <Alert variant="destructive">
-          <AlertCircle aria-hidden="true" />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
     </div>
   )
 }
 
 /**
- * «Автозакриття зміни» (каси цього магазину): за замовчуванням вимкнено; увімкнули — зміна
- * закривається сама в указаний час. Рамка: край → вміст 16px; рядок перемикача →
- * поле часу 16px; поле часу 40px заввишки, 128px завширшки. Зберігається одразу.
+ * «Закривати зміну автоматично» (каси цього магазину) — рамка з рядком-перемикачем; увімкнули — під ним рядок «Час закриття»
+ * (поле 128px праворуч). За замовчуванням вимкнено. Зберігається одразу.
  */
 function AutoCloseSection({ network, store }) {
   const saved = autoCloseOf(network, store.id)
@@ -625,33 +620,28 @@ function AutoCloseSection({ network, store }) {
   }, [time, saved.enabled, saved.time, network.id, store.id])
 
   return (
-    <Block aria-label="Автозакриття зміни" className="pt-0 pb-6">
-      <div className="flex items-center justify-between gap-3">
-        <Label htmlFor={switchId} className="flex cursor-pointer flex-col items-start gap-1">
-          Закривати зміну автоматично
-          <span className="text-xs font-normal text-muted-foreground">Якщо касир забув, програма сама закриє зміну в цей час — на всіх касах магазину.</span>
-        </Label>
-        <Switch
-          id={switchId}
-          checked={saved.enabled}
-          disabled={busy}
-          onCheckedChange={(enabled) => save({ enabled, time })}
-        />
-      </div>
+    <ListBox aria-label="Автозакриття зміни">
+      <SwitchRow
+        id={switchId}
+        label="Закривати зміну автоматично"
+        description="Якщо касир забув, програма сама закриє зміну в цей час — на всіх касах магазину"
+        checked={saved.enabled}
+        disabled={busy}
+        onChange={(enabled) => save({ enabled, time })}
+      />
       {saved.enabled && (
-        <div className="flex items-center justify-between gap-3">
-          <Label htmlFor={timeId} className="font-normal text-muted-foreground">
-            Час закриття
-          </Label>
-          {/* час — з вікна вибору (components/time-field) */}
-          <TimeField id={timeId} value={time} disabled={busy} onChange={setTime} label="Час закриття" className="w-32" />
-        </div>
+        <SettingRow
+          label="Час закриття"
+          htmlFor={timeId}
+          inline
+          control={<TimeField id={timeId} value={time} disabled={busy} onChange={setTime} label="Час закриття" className="w-32" />}
+        />
       )}
       {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
+        <NoteRow className="text-destructive">
+          <span role="alert">{error}</span>
+        </NoteRow>
       )}
-    </Block>
+    </ListBox>
   )
 }

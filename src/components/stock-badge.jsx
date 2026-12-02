@@ -1,24 +1,24 @@
-import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 
-/** Колір мітки за станом (lib/products stockState): є — зелений, на мінімумі чи нижче — жовтий, немає — червоний. */
-const TONES = {
-  ok: 'bg-gs-green/15 text-gs-green-fg',
-  low: 'bg-gs-amber/15 text-gs-amber-fg',
-  out: 'bg-destructive/15 text-destructive',
+/** Колір тексту за станом (lib/products stockState): є — сірий, на мінімумі чи нижче — жовтий, немає — червоний. */
+const STOCK_TONES = {
+  ok: 'text-muted-foreground',
+  low: 'font-medium text-gs-amber-fg',
+  out: 'font-medium text-destructive',
+}
+
+/** Текст залишку: «Немає», «3 шт · мало», «881 шт» (note — замість «мало», напр. «мало: 2 вар.»). */
+function stockLabel(state, text, note = '') {
+  if (state === 'out') return 'Немає'
+  const qty = text === 'є' ? 'Є' : text
+  return state === 'low' || note ? `${qty} · ${note || 'мало'}` : qty
 }
 
 /**
- * Залишок товару міткою (рішення власника 2026-12-02): «● 881 шт» зеленим — є; «● 1 шт» жовтим — кількість на мінімумі
- * чи нижче; «● Немає» червоним — закінчився. Та сама мітка скрізь, де видно залишок: «Товари», «Каса», картка товару.
- *   state — 'ok' | 'low' | 'out' (lib/products stockState), text — кількість з одиницею («881 шт», «є»).
+ * Залишок товару кольоровим текстом без плашки (вигляд «1 · Чіткі групи», рішення власника 2026-12-03): «Немає» червоним,
+ * «3 шт · мало» жовтим — кількість на мінімумі чи нижче, «881 шт» сірим — є. Той самий скрізь, де видно залишок: «Товари», «Каса»,
+ * картка товару. state — 'ok' | 'low' | 'out' (lib/products stockState), text — кількість з одиницею («881 шт», «є»).
  */
-export function StockBadge({ state, text, className }) {
-  const label = state === 'out' ? 'Немає' : text === 'є' ? 'Є' : text
-  return (
-    <Badge variant="secondary" className={cn(TONES[state] ?? TONES.ok, className)}>
-      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
-      {label}
-    </Badge>
-  )
+export function StockBadge({ state, text, note = '', className }) {
+  return <span className={cn('inline-flex items-center whitespace-nowrap tabular-nums', STOCK_TONES[state] ?? STOCK_TONES.ok, className)}>{stockLabel(state, text, note)}</span>
 }

@@ -226,9 +226,8 @@ function useMenuSearch(input) {
 
 /* ---------- частини ---------- */
 
-// Geist: назва групи — 12px medium, gray-900
-// назва групи — дрібно великими літерами з розрядкою, сірим (новий вигляд, рішення власника 2026-12-02 «Все разом»)
-const GROUP_TITLE = 'flex h-8 shrink-0 items-center px-3 text-2xs font-semibold tracking-wider text-muted-foreground uppercase'
+// назва групи — 12px звичайними літерами, сірим; над групою — тонка лінія (вигляд «1 · Чіткі групи», рішення власника 2026-12-03)
+const GROUP_TITLE = 'flex h-7 shrink-0 items-end px-3 pb-1 text-xs font-medium text-muted-foreground'
 
 function MenuLink({ item, pathname, count = 0, onNavigate }) {
   const active = isCurrent(pathname, item)
@@ -257,7 +256,8 @@ function PrimaryLink({ item, pathname, onNavigate }) {
 /** Розділи групами: з назвою — назва над пунктами, без назви — лінія; порожньої групи немає. */
 function MenuGroups({ groups, pathname, badge, onNavigate, line = false }) {
   return groups.map((group, i) => (
-    <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('flex flex-col gap-3', !group.title && (i > 0 || line) && 'border-t border-gs-a400 pt-3')}>
+    // пункти групи — через 2px; група з назвою чи після іншої — з лінією згори (вигляд «1 · Чіткі групи», 2026-12-03)
+    <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('flex flex-col gap-0.5', (group.title || i > 0 || line) && 'border-t border-gs-a200 pt-2')}>
       {group.title && <div className={GROUP_TITLE}>{group.title}</div>}
       {group.items.map((item) => (
         <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} onNavigate={onNavigate} />
@@ -759,7 +759,7 @@ export function MobileTopBar() {
 const PHONE_ROW =
   'flex h-10 w-full min-w-0 items-center gap-2 rounded-md px-3 text-left text-sm outline-hidden transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
 const PHONE_LIST = 'flex flex-col rounded-xl bg-gs-bg p-1 text-card-foreground shadow-gs-border'
-const PHONE_LABEL = 'px-3 text-2xs font-semibold tracking-wider text-muted-foreground uppercase'
+const PHONE_LABEL = 'px-3 text-xs font-medium text-muted-foreground'
 
 function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, onNavigate }) {
   return (

@@ -27,8 +27,9 @@ const buttonVariants = cva(
         // з легким переходом у рожевий, як акцентні картки (рішення власника 2026-11-30) — index.css .accent-fill
         default: "accent-fill font-semibold text-gs-accent-fg",
         destructive: `${DANGER} font-semibold`,
-        outline: OUTLINE,
-        secondary: OUTLINE,
+        // з ледь помітним тлом (вигляд «1 · Чіткі групи», рішення власника 2026-12-03); значки (icon*) — без тла, див. compoundVariants
+        outline: `${OUTLINE} bg-gs-a100`,
+        secondary: `${OUTLINE} bg-gs-a100`,
         danger: DANGER,
         ghost: OUTLINE,
         bare: "text-gs-1000 hover:bg-gs-a200",
@@ -44,6 +45,10 @@ const buttonVariants = cva(
         "icon-sm": "size-9",
       },
     },
+    compoundVariants: [
+      // кнопка-значок (36×36) лишається прозорою до наведення — рядки значків не стають «кашею» з плашок
+      { variant: ["outline", "secondary"], size: ["icon", "icon-lg", "icon-sm"], class: "bg-transparent" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

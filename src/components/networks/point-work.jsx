@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Laptop, Monitor, Plus, Smartphone, Tablet, X } from 'lucide-react'
+import { Laptop, Monitor, Plus, Smartphone, Tablet, UsersRound, X } from 'lucide-react'
 
 import { FormField } from '@/components/form-field'
-import { ListBox } from '@/components/list-box'
+import { ListBox, NoteRow } from '@/components/list-box'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -57,13 +57,18 @@ export function useWorkers(network) {
 /** «Сьогодні працюють» магазину: людина, каса, з якого пристрою, з котрої. */
 export function PointWorkers({ network, store }) {
   const workers = useWorkers(network)(store.id)
-  if (!workers.length) return <p className="text-sm text-muted-foreground">Ще ніхто не почав роботу.</p>
+  if (!workers.length)
+    return (
+      <ListBox>
+        <NoteRow icon={UsersRound}>Ще ніхто не почав роботу.</NoteRow>
+      </ListBox>
+    )
   return (
     <ListBox as="ul">
       {workers.map((w) => {
         const Icon = DEVICE_ICONS[w.device.type] ?? Monitor
         return (
-          <li key={`${w.userId}:${w.device.name}:${w.startedAt}`} className="flex items-center gap-3 px-3 py-3">
+          <li key={`${w.userId}:${w.device.name}:${w.startedAt}`} className="flex min-h-15 items-center gap-3 px-4 py-3">
             <Icon aria-hidden="true" className="size-4.5 shrink-0 text-muted-foreground" />
             <span className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="truncate text-sm font-medium">{w.name}</span>
@@ -95,7 +100,7 @@ export function PointComputers({ network, store }) {
           {devices.map((d) => {
             const registrar = registrars.find((r) => r.id === d.registrarId)
             return (
-              <li key={d.deviceId} className="flex items-center gap-3 px-3 py-3">
+              <li key={d.deviceId} className="flex min-h-15 items-center gap-3 px-4 py-3">
                 <Laptop aria-hidden="true" className="size-4.5 shrink-0 text-muted-foreground" />
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="truncate text-sm font-medium">
@@ -116,7 +121,9 @@ export function PointComputers({ network, store }) {
           })}
         </ListBox>
       ) : (
-        <p className="text-sm text-muted-foreground">Комп’ютерів ще не прив’язано.</p>
+        <ListBox>
+          <NoteRow icon={Laptop}>Комп’ютерів ще не прив’язано.</NoteRow>
+        </ListBox>
       )}
       {/* кнопка розділу — праворуч від його назви (рішення власника 2026-12-01) */}
       {canBind && here?.storeId !== store.id && (

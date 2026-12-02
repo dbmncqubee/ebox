@@ -14,8 +14,13 @@ export function EmptyState({ icon: Icon, art = null, title, plain = false, class
       data-keep-frame=""
       className={cn('flex flex-col items-center gap-3 text-center whitespace-normal', plain ? 'py-8' : 'glass-card px-4 py-8', className)}
     >
-      {art ??
-        (Icon && (
+      {/* малюнок — у своїй обгортці (на сторінках керування «Порожньо» — рядок без малюнка, index.css) */}
+      {art ? (
+        <span data-empty-art="" className="contents">
+          {art}
+        </span>
+      ) : (
+        Icon && (
           <span aria-hidden="true" className="flex size-14 items-center justify-center rounded-full bg-gs-accent/12 text-gs-accent">
             <Icon className="size-7" />
           </span>

@@ -6,7 +6,7 @@
  */
 export const NAV_ITEM =
   'flex h-9 w-full shrink-0 items-center gap-2 overflow-hidden rounded-md px-3 text-left text-sm text-gs-900 transition-colors outline-hidden transition-[width,height,padding] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
-// наведення — легка підкладка кнопки; вибраний — об’ємний, як кнопка (рішення власника 2026-11-20)
-export const NAV_ITEM_IDLE = 'hover:bg-gs-a100 hover:text-gs-1000'
-// вибраний — м’яка помаранчева «пігулка» з помаранчевим текстом (рішення власника 2026-11-30, разом зі склом)
-export const NAV_ITEM_ACTIVE = 'bg-gs-accent/15 font-semibold text-gs-accent'
+// вигляд «1 · Чіткі групи» (рішення власника 2026-12-03): спокійний — текст трохи приглушений, значок сірий; наведення — ледь світліше
+// тло й основний колір тексту; вибраний — сіре тло (не помаранчеве), текст напівжирний, значок помаранчевий
+export const NAV_ITEM_IDLE = 'text-gs-1000/85 [&_svg]:text-gs-900 hover:bg-gs-a100 hover:text-gs-1000'
+export const NAV_ITEM_ACTIVE = 'bg-gs-a200 font-semibold text-gs-1000 [&_svg]:text-gs-accent'

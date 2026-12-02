@@ -4,9 +4,8 @@ import { Link } from 'react-router-dom'
 
 import { AddonField, AddonInput, AddonSelect } from '@/components/addon-field'
 import { FIELD_BUTTON } from '@/components/field-button'
-import { HelpTip } from '@/components/help-tip'
 import { FormField } from '@/components/form-field'
-import { ListBox, ListRow, SwitchRow } from '@/components/list-box'
+import { ListBox, ListRow, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
 import { HeaderAction } from '@/components/networks/settings-header'
 import { SearchBox } from '@/components/search-box'
 import { Segmented } from '@/components/segmented'
@@ -95,34 +94,37 @@ export function DiscountFlow({ network }) {
       on: bonus.enabled,
     },
   ]
+  // три кроки — рядки однієї рамки (будова «Рядки», 2026-12-03): номер → що відбувається й пояснення → стан праворуч
   return (
-    <ol className="grid gap-3 @2xl:grid-cols-3">
+    <ListBox as="ol">
       {steps.map((s, i) => (
-        <li key={s.title} className="glass-card relative flex flex-col gap-2 p-4">
-          <span className="flex items-center gap-3">
-            <span aria-hidden="true" className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold tabular-nums', s.on ? 'accent-fill text-white' : 'bg-gs-100 text-gs-900')}>
-              {i + 1}
-            </span>
-            <span className="text-sm font-semibold">{s.title}</span>
-            <HelpTip text={s.text} label={`Пояснення: ${s.title}`} className="ml-auto" />
+        <li key={s.title} className="flex min-h-15 items-center gap-3 px-4 py-3">
+          <span aria-hidden="true" className={cn('flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold tabular-nums', s.on ? 'accent-fill text-white' : 'bg-gs-100 text-gs-900')}>
+            {i + 1}
           </span>
-          <span className={cn('mt-auto text-xs font-medium', s.on ? 'text-gs-green-fg' : 'text-muted-foreground')}>{s.state}</span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-sm font-medium">{s.title}</span>
+            <span className="text-xs text-muted-foreground">{s.text}</span>
+          </span>
+          <span className={cn('shrink-0 text-right text-sm font-medium @xl:w-60', s.on ? 'text-gs-green-fg' : 'text-muted-foreground')}>{s.state}</span>
         </li>
       ))}
-    </ol>
+    </ListBox>
   )
 }
 
 /** Підказка про знижку покупця: де її ставлять (у картці покупця). */
 export function CustomerDiscountNote({ network }) {
   return (
-    <p className="text-sm text-muted-foreground">
-      Постійному покупцю знижку у відсотках ставлять у його картці —{' '}
-      <Link to={customersPath(network.id)} className="text-foreground underline underline-offset-2">
-        «Покупці»
-      </Link>
-      . Вона діє сама, щойно продавець вибрав покупця в кошику.
-    </p>
+    <ListBox>
+      <NoteRow icon={UserRound}>
+        Постійному покупцю знижку у відсотках ставлять у його картці —{' '}
+        <Link to={customersPath(network.id)} className="text-foreground underline underline-offset-2">
+          «Покупці»
+        </Link>
+        . Вона діє сама, щойно продавець вибрав покупця в кошику.
+      </NoteRow>
+    </ListBox>
   )
 }
 
@@ -186,21 +188,26 @@ export function NetworkDiscountsTab({ network }) {
         </Alert>
       )}
       <ListBox aria-busy={busy || undefined}>
-        <div className="flex flex-col gap-3 px-3 py-3">
-          <span className="flex flex-col gap-1">
-            <span className="text-sm font-medium">Скільки може знизити продавець</span>
-            <span className="text-xs text-muted-foreground">
+        <SettingRow
+          label="Скільки може знизити продавець"
+          hint={
+            <>
               Для всіх товарів, крім винятків нижче. Кому з працівників можна давати знижку —{' '}
               <Link to={peoplePath(network.id)} className="text-foreground underline underline-offset-2">
                 «Працівники»
               </Link>
               .
-            </span>
-          </span>
-          <div className="flex flex-wrap items-start gap-3">
-            <Segmented label="Скільки може знизити продавець" options={LEVELS} value={level} onChange={setLevel} disabled={busy} stretch={false} />
-            {level === 'limit' && (
-              <div className="flex flex-col gap-2">
+            </>
+          }
+          control={<Segmented label="Скільки може знизити продавець" options={LEVELS} value={level} onChange={setLevel} disabled={busy} />}
+        />
+        {level === 'limit' && (
+          <SettingRow
+            label="Межа"
+            hint={fieldError || 'На одну позицію чека: відсоток від ціни або сума за одиницю'}
+            tone={fieldError ? 'warning' : undefined}
+            inline
+            control={
                 <AddonField className="w-48">
                   <AddonInput
                     id={`${id}-max`}
@@ -227,11 +234,9 @@ export function NetworkDiscountsTab({ network }) {
                     options={UNITS}
                   />
                 </AddonField>
-                {fieldError && <p className="text-sm text-destructive">{fieldError}</p>}
-              </div>
-            )}
-          </div>
-        </div>
+            }
+          />
+        )}
         {policy.enabled && (
           <SwitchRow
             id={`${id}-cost`}
@@ -259,7 +264,11 @@ function Exceptions({ network, onEdit }) {
     ...products.filter((p) => normalizeRule(p.discount).mode !== 'inherit').map((p) => ({ kind: 'product', item: p, title: p.name, rule: normalizeRule(p.discount) })),
   ]
   if (!items.length) {
-    return <p className="text-sm text-muted-foreground">Винятків немає — межа однакова для всіх товарів. Виняток — коли, наприклад, на тютюн знижок не можна, а на сезонний товар можна більше.</p>
+    return (
+      <ListBox>
+        <NoteRow icon={Folder}>Винятків немає — межа однакова для всіх товарів. Виняток — коли, наприклад, на тютюн знижок не можна, а на сезонний товар можна більше.</NoteRow>
+      </ListBox>
+    )
   }
   return (
     <div className="flex flex-col gap-2">

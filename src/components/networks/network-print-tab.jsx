@@ -53,10 +53,10 @@ export function NetworkPrintTab({ network }) {
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-8">
       <section aria-labelledby="print-labels-title" className="flex flex-col gap-3">
         <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
-          <h3 id="print-labels-title" className="text-sm font-medium">
+          <h3 id="print-labels-title" className="text-lg leading-6 font-semibold">
             Етикетки
           </h3>
           {/* лише для етикеток (чек — один, стандартний): кнопка біля «Етикетки» й каже, що саме створюємо (рішення власника 2026-11-29) */}
@@ -72,12 +72,12 @@ export function NetworkPrintTab({ network }) {
             return (
               <li
                 key={template.id}
-                className="@container p-2"
+                className="@container px-4 py-3"
               >
                 {/* рядок вузький (вікно налаштувань) — кнопки під назвою; широкий — усе в один ряд */}
                 <div className="flex flex-col gap-3 @lg:flex-row @lg:items-center @lg:gap-3">
                   {/* мініатюра → назва і розмір, 16px */}
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <LabelPreview
                       template={template}
                       product={SAMPLE.product}
@@ -166,15 +166,15 @@ export function NetworkPrintTab({ network }) {
         )}
       </section>
 
-
       {/* Чеки: один вигляд на мережу — конструктор чека */}
       <section aria-labelledby="print-receipts-title" className="flex flex-col gap-3">
-        <h3 id="print-receipts-title" className="flex min-h-9 items-center text-sm font-medium">
+        <h3 id="print-receipts-title" className="flex min-h-9 items-center text-lg leading-6 font-semibold">
           Чеки
         </h3>
-        <div className="@container surface rounded-xl p-2">
-          <div className="flex flex-col gap-3 @lg:flex-row @lg:items-center @lg:gap-3">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+        {/* рядок у рамці — як рядки етикеток вище */}
+        <ListBox>
+          <div className="flex flex-col gap-3 px-4 py-3 @lg:flex-row @lg:items-center @lg:gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
               {/* значок — білий «папірець» 64×48, як мініатюри етикеток */}
               <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-md bg-white shadow-gs-border text-gs-700">
                 {receiptLayout.logo ? (
@@ -195,7 +195,7 @@ export function NetworkPrintTab({ network }) {
               </Button>
             </div>
           </div>
-        </div>
+        </ListBox>
       </section>
 
       <Suspense fallback={null}>

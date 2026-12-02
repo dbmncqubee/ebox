@@ -21,6 +21,7 @@ import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { Pill, PillRow } from '@/components/pill'
 import { Segmented } from '@/components/segmented'
+import { ListBox, SettingRow } from '@/components/list-box'
 import { MenuPreview } from '@/components/networks/menu-preview'
 import { RolesDialog } from '@/components/networks/roles-dialog'
 import { DEFAULT_TIME, ScheduleEditor, staffCommonText } from '@/components/networks/work-hours-section'
@@ -413,23 +414,30 @@ function MemberHoursPanel({ network, name, hours, onChange }) {
   const common = daysOf(network.staffHours)
   return (
     <section className="flex flex-col gap-3" aria-label={`Робочий час: ${name}`}>
-      <Segmented
-        label={`Графік: ${name}`}
-        options={HOURS_KINDS}
-        value={hours.kind}
-        onChange={(kind) =>
-          onChange({ kind, days: kind === 'own' ? (hours.days ?? common ?? presetDays('weekdays', DEFAULT_TIME)) : kind === 'network' ? common : null })
-        }
-      />
-      {hours.kind === 'own' ? (
-        <ScheduleEditor id={`member-hours-${network.id}`} label={name} days={hours.days} onChange={(days) => onChange({ kind: 'own', days })} />
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          {hours.kind === 'any'
-            ? 'Може працювати будь-коли — загальний графік на нього не діє.'
-            : `Як у всіх працівників: ${staffCommonText(network)}. Змінити — «Магазини й склади» → «Робочий час працівників».`}
-        </p>
-      )}
+      {/* рядки, як на сторінках налаштувань (будова «Рядки», 2026-12-03): «Графік» → дні й час */}
+      <ListBox>
+        <SettingRow
+          label="Графік"
+          hint={
+            hours.kind === 'own'
+              ? 'Свій графік — дні й час нижче'
+              : hours.kind === 'any'
+                ? 'Може працювати будь-коли — загальний графік на нього не діє'
+                : `Як у всіх працівників: ${staffCommonText(network)}. Змінити — «Магазини й склади» → «Робочий час працівників»`
+          }
+          control={
+            <Segmented
+              label={`Графік: ${name}`}
+              options={HOURS_KINDS}
+              value={hours.kind}
+              onChange={(kind) =>
+                onChange({ kind, days: kind === 'own' ? (hours.days ?? common ?? presetDays('weekdays', DEFAULT_TIME)) : kind === 'network' ? common : null })
+              }
+            />
+          }
+        />
+        {hours.kind === 'own' && <ScheduleEditor id={`member-hours-${network.id}`} label={name} days={hours.days} onChange={(days) => onChange({ kind: 'own', days })} />}
+      </ListBox>
       <p className="text-xs text-muted-foreground">Поза графіком (із запасом 30 хв) працівник не може працювати: програма блокується, а його профіль не відкривається до початку робочого часу.</p>
     </section>
   )

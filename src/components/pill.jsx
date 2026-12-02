@@ -7,10 +7,11 @@ import { cn } from '@/lib/utils'
  * Роль задає той, хто викликає: aria-pressed (перемикач, за замовчуванням) або role="radio" + aria-checked.
  */
 export const PILL =
-  'inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0'
-export const PILL_ON = 'bg-gs-a200 text-gs-1000'
-// невибрана — як кнопки: «тон + об’єм» (--btn-bg, --lift), при наведенні щільніше й з розмиттям (рішення власника 2026-11-20)
-export const PILL_OFF = 'text-gs-900 hover:bg-gs-a100 hover:text-gs-1000 aria-expanded:bg-gs-a100 data-[state=open]:bg-gs-a100'
+  'inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0'
+// вигляд «1 · Чіткі групи» (рішення власника 2026-12-03): невибрана — ледь помітне тло, при наведенні щільніше; вибрана — навпаки
+// до сторінки (тло кольору тексту), видно здалеку
+export const PILL_ON = 'bg-gs-1000 text-gs-bg2'
+export const PILL_OFF = 'bg-gs-a100 text-gs-1000 hover:bg-gs-a200 aria-expanded:bg-gs-a200 data-[state=open]:bg-gs-a200'
 
 export function Pill({ selected = false, tone, className, children, ...props }) {
   return (

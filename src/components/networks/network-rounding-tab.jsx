@@ -2,12 +2,11 @@ import { useId, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Segmented } from '@/components/segmented'
 import { formatUah } from '@/lib/currencies'
 import { roundingOf, roundPrice, saveRounding } from '@/lib/rounding'
-import { ListBox, SwitchRow } from '@/components/list-box'
+import { ListBox, SettingRow, SwitchRow } from '@/components/list-box'
 
 const STEPS = [
   { value: '0.1', label: 'До 10 коп.' },
@@ -18,7 +17,7 @@ const STEPS = [
 ]
 const MODES = [
   { value: 'up', label: 'Вгору' },
-  { value: 'nearest', label: 'До найближчого' },
+  { value: 'nearest', label: 'До ближчого' },
   { value: 'down', label: 'Вниз' },
 ]
 const EXAMPLE = 323.4
@@ -64,12 +63,14 @@ export function NetworkRoundingTab({ network }) {
           disabled={busy}
           onChange={(on) => save({ on })}
         />
+        {/* рядки (будова «Рядки», 2026-12-03): «Крок» → «Куди» → «Приклад», значення праворуч в одну лінію */}
         {rounding.on && (
-          <div className="flex flex-col gap-3 px-3 py-3">
-            <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
-              <Label htmlFor={`${id}-step`}>Крок</Label>
+          <SettingRow
+            label="Крок"
+            htmlFor={`${id}-step`}
+            control={
               <Select value={String(rounding.step)} disabled={busy} onValueChange={(value) => save({ step: Number(value) })}>
-                <SelectTrigger id={`${id}-step`} className="w-full sm:w-56">
+                <SelectTrigger id={`${id}-step`} className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -80,13 +81,25 @@ export function NetworkRoundingTab({ network }) {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <Segmented label="Як заокруглювати" options={MODES} value={rounding.mode} disabled={busy} onChange={(mode) => save({ mode })} />
-            <p className="text-sm tabular-nums">
-              <span className="text-muted-foreground">Приклад: </span>
-              {formatUah(EXAMPLE)} → <span className="font-semibold">{formatUah(roundPrice(EXAMPLE, rounding))}</span>
-            </p>
-          </div>
+            }
+          />
+        )}
+        {rounding.on && (
+          <SettingRow
+            label="Куди"
+            control={<Segmented label="Як заокруглювати" options={MODES} value={rounding.mode} disabled={busy} onChange={(mode) => save({ mode })} />}
+          />
+        )}
+        {rounding.on && (
+          <SettingRow
+            label="Приклад"
+            inline
+            control={
+              <span className="text-sm tabular-nums">
+                {formatUah(EXAMPLE)} → <span className="font-semibold">{formatUah(roundPrice(EXAMPLE, rounding))}</span>
+              </span>
+            }
+          />
         )}
       </ListBox>
     </div>
