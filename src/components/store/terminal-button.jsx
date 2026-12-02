@@ -9,12 +9,14 @@ import { allKasy } from '@/lib/kasy-core'
 import { canNetwork } from '@/lib/networks'
 import { pointSettingsPath } from '@/lib/routes'
 import { sameTerminal } from '@/lib/device-terminals'
+import { terminalAddress, terminalTitle } from '@/lib/terminal'
 import { findRemoteTerminals } from '@/lib/terminal-remote'
 import { cn } from '@/lib/utils'
 
 const timeFormat = new Intl.DateTimeFormat('uk', { timeStyle: 'short' })
 const DOT = { ok: 'bg-gs-green', busy: 'bg-gs-amber', down: 'bg-destructive', checking: 'bg-muted-foreground/60 animate-pulse' }
-const terminalName = (t) => `ПриватБанк · ${t.connection === 'usb' ? 'USB' : t.host}`
+// «ПриватБанк · назва» (рішення власника 2026-12-02)
+const terminalName = terminalTitle
 
 /** Що показувати: під час перевірки — попередній стан (щоб значок не блимав раз на 2 хв), уперше — «перевіряємо». */
 export function shownTerminalState(status) {
@@ -150,7 +152,7 @@ export function RemoteTerminalButton({ network, store }) {
         {view?.rows?.map(({ kasa, state }) => (
           <div key={kasa.id} className="flex flex-col gap-1 px-2 py-2">
             <span className="truncate text-sm font-medium">
-              Каса «{kasa.name}» · {kasa.terminal.connection === 'usb' ? 'USB' : kasa.terminal.host}
+              Каса «{kasa.name}» · {kasa.terminal.name || terminalAddress(kasa.terminal)}
             </span>
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', DOT[state])} />

@@ -44,6 +44,17 @@ export function terminalLabel(terminal) {
   return terminal.connection === 'usb' ? 'USB · драйвер банку на комп’ютері каси' : `${terminal.host}:${terminal.port ?? TERMINAL_PORT.network}`
 }
 
+/** «ПриватБанк · Каса біля входу» — назва термінала (рішення власника 2026-12-02); без назви (старі прив’язки) — адреса. */
+export function terminalTitle(terminal) {
+  if (!terminal) return ''
+  const name = String(terminal.name ?? '').trim()
+  return `ПриватБанк · ${name || (terminal.connection === 'usb' ? 'USB' : terminal.host)}`
+}
+
+/** «192.168.0.189:2000» чи «USB» — адреса одним шматком (рішення власника 2026-12-02: IP разом із портом). */
+export const terminalAddress = (terminal) =>
+  !terminal ? '' : terminal.connection === 'usb' ? 'USB' : `${terminal.host}:${terminal.port ?? TERMINAL_PORT.network}`
+
 /** Програма EBox для Windows — термінал є лише в ній (у браузері налаштувань і оплати через термінал немає). */
 export const terminalsHere = () => typeof window !== 'undefined' && Boolean(window.ebox?.desktop)
 

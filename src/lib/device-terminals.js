@@ -3,8 +3,9 @@
  * «Термінали»), а до каси прив’язують у налаштуваннях магазину («Магазини» → магазин → «Каса» → «Термінал») — на тому
  * комп’ютері, де він під’єднаний. На касі термінал не вибирають: кнопка з карткою лише показує його стан.
  * Лише програма для Windows; список лежить на цьому комп’ютері й не синхронізується:
- *   ebox.terminals.device — [{ id, connection: 'network' | 'usb', host?, port, checkedAt? }].
- * Прив’язка — у касі мережі (kasa.terminal, lib/kasy-core.js): { deviceId, deviceName, terminalId, connection, host?, port } —
+ *   ebox.terminals.device — [{ id, name, connection: 'network' | 'usb', host?, port, checkedAt? }] (name — «Каса біля входу»;
+ *   не ввели — «Термінал N»).
+ * Прив’язка — у касі мережі (kasa.terminal, lib/kasy-core.js): { deviceId, deviceName, terminalId, name, connection, host?, port } —
  * за нею цей комп’ютер платить сам, а телефони й сервер знають, через який комп’ютер платити (lib/terminal-remote.js,
  * server/terminals.js). Один термінал можна прив’язати до кількох кас (термінал на прилавку один, а кас — кілька).
  *
@@ -44,11 +45,32 @@ const emit = () => {
   snapshot = null
   listeners.forEach((l) => l())
 }
+/** Перша вільна назва «Термінал N» (рішення власника 2026-12-02: у термінала своя назва; не ввели — «Термінал 1», «Термінал 2»…). */
+function freeName(list) {
+  const used = new Set(list.map((t) => String(t.name ?? '').trim()))
+  let n = 1
+  while (used.has(`Термінал ${n}`)) n += 1
+  return `Термінал ${n}`
+}
+
+/** Термінали без назви (додані до 2026-12-03) отримують «Термінал N» — один раз, і назва запам’ятовується. */
+function withNames(list) {
+  if (list.every((t) => String(t.name ?? '').trim())) return list
+  const out = []
+  for (const t of list) out.push(String(t.name ?? '').trim() ? t : { ...t, name: freeName([...list, ...out]) })
+  try {
+    write(LIST_KEY, out)
+  } catch {
+    // немає місця — назви покажемо й так, запишемо наступного разу
+  }
+  return out
+}
+
 /** { list } — для useSyncExternalStore. */
 export function getDeviceTerminalsSnapshot() {
   if (!snapshot) {
     const list = read(LIST_KEY, [])
-    snapshot = { list: Array.isArray(list) ? list : [] }
+    snapshot = { list: Array.isArray(list) ? withNames(list.filter((t) => t && typeof t === 'object')) : [] }
   }
   return snapshot
 }
@@ -73,6 +95,7 @@ function bindingOf(terminal) {
     deviceId: device.id,
     deviceName: device.name,
     terminalId: terminal.id,
+    name: terminal.name,
     connection: terminal.connection,
     ...(terminal.connection === 'network' ? { host: terminal.host } : {}),
     port: terminal.port,
@@ -123,7 +146,8 @@ export function saveDeviceTerminal(terminal, id = null) {
   const twin = list.find((t) => t.id !== id && sameTerminal(t, terminal))
   if (twin) throw new Error('Цей термінал уже додано на цьому комп’ютері.')
   const nextId = id ?? crypto.randomUUID()
-  const saved = { ...terminal, id: nextId }
+  const name = String(terminal.name ?? '').trim().slice(0, 60) || freeName(list.filter((t) => t.id !== id))
+  const saved = { ...terminal, name, id: nextId }
   if (id) syncKasy(id, saved) // спершу — поки старий запис ще знаходить свої каси
   write(LIST_KEY, id ? list.map((t) => (t.id === id ? saved : t)) : [...list, saved])
   emit()

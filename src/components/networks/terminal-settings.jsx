@@ -15,7 +15,8 @@ const CONNECTIONS = [
 ]
 
 /**
- * Вікно «Додати термінал» / «Термінал ПриватБанку» (термінали цього комп’ютера — lib/device-terminals.js): «Знайти
+ * Вікно «Додати термінал» / «Термінал ПриватБанку» (термінали цього комп’ютера — lib/device-terminals.js): «Назва термінала»
+ * (порожня — «Термінал N»; так його видно в «Терміналах» і в касі, рішення власника 2026-12-02) → «Знайти
  * автоматично» (мережа цього комп’ютера й USB; знайдені — рядками, один вільний підставляється сам) → підключення
  * (Мережа / USB) → для мережі IP і порт (2000), для USB — пояснення про драйвер банку → «Перевірити зв’язок» і результат →
  * унизу «Прибрати» ліворуч (якщо термінал уже додано) і «Зберегти». Банк не обирають: поки лише ПриватБанк.
@@ -24,6 +25,7 @@ const CONNECTIONS = [
  */
 export function TerminalDialog({ title, saved = null, taken = new Map(), open, onOpenChange, onSave, onRemove }) {
   const id = useId()
+  const [name, setName] = useState(saved?.name ?? '')
   const [connection, setConnection] = useState(saved?.connection ?? 'network')
   const [host, setHost] = useState(saved?.connection === 'network' ? saved.host : '')
   const [port, setPort] = useState(String(saved?.connection === 'network' ? saved.port : TERMINAL_PORT.network))
@@ -40,6 +42,7 @@ export function TerminalDialog({ title, saved = null, taken = new Map(), open, o
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
+      setName(saved?.name ?? '')
       setConnection(saved?.connection ?? 'network')
       setHost(saved?.connection === 'network' ? saved.host : '')
       setPort(String(saved?.connection === 'network' ? saved.port : TERMINAL_PORT.network))
@@ -108,7 +111,7 @@ export function TerminalDialog({ title, saved = null, taken = new Map(), open, o
     setBusy(true)
     setError('')
     try {
-      await onSave({ ...draft, ...(check?.ok ? { checkedAt: new Date().toISOString() } : {}) })
+      await onSave({ ...draft, name: name.trim(), ...(check?.ok ? { checkedAt: new Date().toISOString() } : {}) })
       onOpenChange(false)
     } catch (err) {
       setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
@@ -136,6 +139,19 @@ export function TerminalDialog({ title, saved = null, taken = new Map(), open, o
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
+
+        <FormField id={`${id}-name`} label="Назва термінала" description="Так його видно в «Терміналах» і в налаштуваннях каси. Не ввели — «Термінал 1», «Термінал 2»…">
+          {(fieldProps) => (
+            <Input
+              {...fieldProps}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={60}
+              autoComplete="off"
+              placeholder="Наприклад, Каса біля входу"
+            />
+          )}
+        </FormField>
 
         <div className="flex flex-col gap-3">
           <Button type="button" variant="secondary" className="w-full" disabled={finding || busy} onClick={find}>
