@@ -7,6 +7,7 @@
  *   window.onAskClose(cb) — натиснули хрестик, а в «Система» — «Питати»: програма показує вибір;
  *   window.closeChoice({ action: 'tray' | 'quit', remember }) — відповідь;
  *   system.get() / system.set({ autoStart, startInTray, closeAction, autoUpdate }) — вкладки «Система» і «Про програму»;
+ *   system.uninstall() — вікно видалення EBox (з 0.1.31; «Система» → «Видалити EBox з комп’ютера»);
  *   updates.get() / check() / download() / install() / onState(cb) — оновлення програми (установником);
  *   web.get() / download() / apply() / onState(cb) — оновлення лише інтерфейсу (без установника, перезавантаженням вікна);
  *   terminal.open({ id, kind: 'tcp' | 'ws', host, port }) / send(id, text) / close(id) / onMessage(cb) / onClosed(cb) —
@@ -37,6 +38,8 @@ contextBridge.exposeInMainWorld('ebox', {
   system: {
     get: () => ipcRenderer.invoke('system:get'),
     set: (patch) => ipcRenderer.invoke('system:set', patch),
+    // відкрити вікно видалення EBox (з 0.1.31)
+    uninstall: () => ipcRenderer.invoke('system:uninstall'),
   },
   updates: {
     get: () => ipcRenderer.invoke('updates:get'),

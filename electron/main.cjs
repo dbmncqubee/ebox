@@ -1089,21 +1089,49 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
   let done = 0
   let copied = 0
   onProgress({ step: 'prepare', bytes: 0, total, files: 0, totalFiles })
+  // Заміна — без напівстертої програми (так було 2026-12-02: стару папку чистили на місці, файли, які тримала
+  // запущена EBox, лишились, решту стерло — і EBox.exe падала без icudtl.dat). Тепер: нова версія повністю
+  // копіюється поруч («EBox.installing»), стара папка відсувається одним перейменуванням (запущена EBox його
+  // не дає — тоді нічого не зачеплено), нова стає на її місце, стара видаляється.
+  const replacing = ofs.existsSync(path.join(target, `${APP_NAME}.exe`))
+  const into = replacing ? `${target}.installing` : target
+  const aside = `${target}.old`
   try {
-    // заміна: спершу прибираємо старі файли програми (дані користувача — в іншій папці, їх не чіпаємо)
-    if (ofs.existsSync(path.join(target, `${APP_NAME}.exe`))) {
-      for (const entry of ofs.readdirSync(target)) ofs.rmSync(path.join(target, entry), { recursive: true, force: true })
-    }
-    ofs.mkdirSync(target, { recursive: true })
+    if (replacing) ofs.rmSync(into, { recursive: true, force: true })
+    ofs.mkdirSync(into, { recursive: true })
     for (const file of files) {
-      const to = path.join(target, path.relative(source, file))
+      const to = path.join(into, path.relative(source, file))
       ofs.mkdirSync(path.dirname(to), { recursive: true })
       await ofs.promises.copyFile(file, to)
       done += ofs.statSync(file).size
       copied += 1
       onProgress({ step: 'copy', bytes: done, total, files: copied, totalFiles, current: path.relative(source, file) })
     }
+    // скопійовано не все (антивірус забрав файл тощо) — стару програму не чіпаємо
+    if (listFiles(into).length < totalFiles) throw Object.assign(new Error('incomplete'), { code: 'EINCOMPLETE' })
+    if (replacing) {
+      ofs.rmSync(aside, { recursive: true, force: true })
+      ofs.renameSync(target, aside)
+      try {
+        ofs.renameSync(into, target)
+      } catch (err) {
+        ofs.renameSync(aside, target) // повертаємо стару, як була
+        throw err
+      }
+      try {
+        ofs.rmSync(aside, { recursive: true, force: true })
+      } catch {
+        // щось ще тримає старий файл — прибере наступне встановлення або видалення
+      }
+    }
   } catch (err) {
+    if (replacing) {
+      try {
+        ofs.rmSync(into, { recursive: true, force: true })
+      } catch {
+        // не страшно: наступне встановлення почне з чистої
+      }
+    }
     if (err && (err.code === 'EBUSY' || err.code === 'EPERM')) throw new Error('EBox зараз відкрита — закрийте її (і в треї) й натисніть ще раз')
     if (err && err.code === 'EACCES') throw new Error('Немає доступу до цієї папки — оберіть іншу')
     throw new Error('Не вдалося скопіювати файли. Спробуйте ще раз.')
@@ -1175,21 +1203,110 @@ ipcMain.handle('setup:launch', () => {
   setTimeout(() => app.quit(), 300)
 })
 
-ipcMain.handle('setup:uninstall', async (_e, { removeData = false } = {}) => {
-  if (TEST_INSTALL) {
-    setTimeout(() => app.quit(), 1500)
-    return true
-  }
-  const dir = uninstallDir()
-  for (const lnk of [START_MENU_LNK, DESKTOP_LNK]) fs.rmSync(lnk, { force: true })
-  await run('reg', ['delete', UNINSTALL_KEY, '/f']).catch(() => {})
-  app.setLoginItemSettings({ openAtLogin: false, path: process.execPath })
+/**
+ * Повне видалення (рішення власника 2026-12-02: «не нав’язувати свою програму — хто хоче видалити, видаляє без
+ * проблем»). Одразу: ярлики (меню «Пуск», робочий стіл, закріплений на панелі задач), запис у «Програми та
+ * компоненти», запуск разом з Windows (і старої EBox 1.x). Після виходу вікна видалення — окремий прихований
+ * PowerShell: закриває EBox, що ще працює з цієї папки (трей), видаляє папку програми (з повтором, поки файли
+ * звільняться), тимчасові файли EBox (%TEMP%) і завантажені оновлення та кеш. removeData — ще й дані на цьому
+ * комп’ютері (%APPDATA%\EBox, %LOCALAPPDATA%\EBox, папка старих збірок %APPDATA%\@ebox): вхід, налаштування,
+ * копія для роботи без інтернету. Дані на сервері не чіпаємо.
+ */
+function cleanupTargets({ dir, removeData }) {
   const userData = app.getPath('userData')
+  const temp = app.getPath('temp')
+  const paths = [dir, `${dir}.installing`, `${dir}.old`, path.join(temp, 'EBox-setup'), path.join(temp, 'ebox-selftest')]
+  const patterns = [[temp, 'ebox-label-*']]
+  if (removeData) {
+    paths.push(userData)
+    if (!TEST_INSTALL) {
+      paths.push(path.join(process.env.LOCALAPPDATA || '', APP_NAME), path.join(app.getPath('appData'), '@ebox'))
+    }
+  } else {
+    // дані лишаються, а тимчасове — ні: завантажені оновлення, кеші, звіти про збої
+    for (const name of ['updates', 'Cache', 'Code Cache', 'GPUCache', 'GrShaderCache', 'ShaderCache', 'GPUPersistentCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'Crashpad', 'blob_storage']) {
+      paths.push(path.join(userData, name))
+    }
+  }
+  // запобіжник: ніколи не видаляти корінь диска чи системні папки користувача
+  const forbidden = [process.env.LOCALAPPDATA, app.getPath('appData'), app.getPath('home'), app.getPath('desktop'), app.getPath('documents'), temp, path.join(process.env.LOCALAPPDATA || '', 'Programs')]
+    .filter(Boolean)
+    .map((p) => path.resolve(p).toLowerCase())
+  const safe = (p) => {
+    const full = path.resolve(p)
+    return Boolean(p) && path.parse(full).root.toLowerCase() !== full.toLowerCase() && !forbidden.includes(full.toLowerCase())
+  }
+  return { paths: paths.filter(safe), patterns }
+}
+
+function startCleanup({ dir, removeData }) {
+  const { paths, patterns } = cleanupTargets({ dir, removeData })
+  const q = (s) => `'${String(s).replace(/'/g, "''")}'`
+  const script = [
+    "$ErrorActionPreference = 'SilentlyContinue'",
+    `Wait-Process -Id ${process.pid} -Timeout 30`,
+    `$dir = ${q(path.resolve(dir))}`,
+    // EBox, що ще працює з цієї папки (у треї), — закрити
+    'for ($i = 0; $i -lt 20; $i++) {',
+    `  $running = @(Get-Process -Name ${q(APP_NAME)} | Where-Object { $_.Path -and $_.Path.StartsWith($dir + '\\', [System.StringComparison]::OrdinalIgnoreCase) })`,
+    '  if ($running.Count -eq 0) { break }',
+    '  $running | Stop-Process -Force',
+    '  Start-Sleep -Milliseconds 500',
+    '}',
+    `foreach ($p in @(${paths.map(q).join(', ')})) {`,
+    '  for ($i = 0; $i -lt 15 -and (Test-Path -LiteralPath $p); $i++) {',
+    '    Remove-Item -LiteralPath $p -Recurse -Force',
+    '    if (Test-Path -LiteralPath $p) { Start-Sleep -Seconds 1 }',
+    '  }',
+    '}',
+    ...patterns.map(([where, mask]) => `Get-ChildItem -LiteralPath ${q(where)} -Filter ${q(mask)} | Remove-Item -Recurse -Force`),
+    // сам скрипт — теж геть
+    'Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force',
+  ].join('\r\n')
+  const file = path.join(app.getPath('temp'), `ebox-uninstall-${process.pid}.ps1`)
+  // UTF-8 з BOM — щоб Windows PowerShell 5.1 прочитав шляхи з кирилицею
+  fs.writeFileSync(file, '﻿' + script, 'utf8')
+  // запуск через WMI (Win32_Process.Create), прихованим: так прибирання не належить вікну видалення і не закривається
+  // разом з ним, хоч би хто його відкрив (звичайний дочірній процес у «завданні» Windows закрився б з батьком)
+  const command = `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${file}"`
+  return run('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+    `$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; ` +
+      `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${q(command)}; ProcessStartupInformation = $si }; ` +
+      `if ($r.ReturnValue -ne 0) { exit 1 }`,
+  ]).catch(() => {
+    // WMI недоступний — звичайним способом
+    spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', file], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    }).unref()
+  })
+}
+
+ipcMain.handle('setup:uninstall', async (_e, { removeData = true } = {}) => {
+  const dir = uninstallDir()
+  if (!TEST_INSTALL) {
+    const pinned = path.join(app.getPath('appData'), 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar', `${APP_NAME}.lnk`)
+    for (const lnk of [START_MENU_LNK, DESKTOP_LNK, pinned]) fs.rmSync(lnk, { force: true })
+    await run('reg', ['delete', UNINSTALL_KEY, '/f']).catch(() => {})
+    app.setLoginItemSettings({ openAtLogin: false, path: path.join(dir, `${APP_NAME}.exe`) })
+    for (const name of ['app.ebox.desktop', 'ua.org.ebox.desktop', APP_NAME]) {
+      await run('reg', ['delete', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', name, '/f']).catch(() => {})
+    }
+  }
   // папку програми видаляємо вже після виходу (запущений .exe не можна видалити)
-  const commands = [`ping 127.0.0.1 -n 3 > nul`, `rmdir /s /q "${dir}"`]
-  if (removeData) commands.push(`rmdir /s /q "${userData}"`)
-  spawn('cmd.exe', ['/c', commands.join(' & ')], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
+  await startCleanup({ dir, removeData: Boolean(removeData) })
   setTimeout(() => app.quit(), 1500)
+  return true
+})
+
+// «Налаштування» → «Система» → «Видалити EBox з комп’ютера»: відкриває те саме вікно видалення
+ipcMain.handle('system:uninstall', () => {
+  if (!app.isPackaged) return false
+  spawn(process.execPath, ['--uninstall'], { detached: true, stdio: 'ignore', cwd: path.dirname(process.execPath), env: appEnv() }).unref()
   return true
 })
 
@@ -1212,6 +1329,10 @@ if (!isSetup && !isUninstall && !app.requestSingleInstanceLock()) {
     if (!process.env.EBOX_SELFTEST) createTray()
     applyLoginItem(readSettings())
     startUpdateChecks()
+    // стара версія, яку під час оновлення ще тримав якийсь процес, лишилась поруч («EBox.old») — прибираємо
+    if (app.isPackaged) {
+      ofs.promises.rm(`${path.dirname(process.execPath)}.old`, { recursive: true, force: true }).catch(() => {})
+    }
   })
   app.on('window-all-closed', () => {
     // програма в треї живе й без вікон; виходимо лише в режимах встановлення / видалення

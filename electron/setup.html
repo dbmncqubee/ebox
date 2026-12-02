@@ -219,8 +219,8 @@
       <!-- видалення: дані -->
       <div class="list hidden" id="removeOptions">
         <label class="option" for="removeData">
-          <span class="text"><b>Видалити й дані програми</b><span class="sub">Мережі, товари й налаштування на цьому комп’ютері</span></span>
-          <span class="switch"><input type="checkbox" id="removeData" /><span></span></span>
+          <span class="text"><b>Видалити й дані на цьому комп’ютері</b><span class="sub">Вхід, налаштування й копія для роботи без інтернету. На сервері все лишиться</span></span>
+          <span class="switch"><input type="checkbox" id="removeData" checked /><span></span></span>
         </label>
       </div>
 
@@ -349,7 +349,7 @@
         document.title = 'Видалення EBox'
         $('barPage').textContent = 'Видалення'
         $('heading').textContent = 'Видалити EBox?'
-        $('sub').textContent = 'Програму буде видалено з цього комп’ютера. Ваші дані залишаться, якщо не позначите нижче.'
+        $('sub').textContent = 'Видалимо програму, ярлики, тимчасові файли й папку, куди її встановлено. Якщо EBox відкрита, її буде закрито.'
         show('options', false)
         show('switches', false)
         show('removeOptions', true)
