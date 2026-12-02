@@ -39,7 +39,7 @@ import {
   syncPrro,
   unitOfStore,
 } from '@/lib/prro'
-import { terminalLabel, terminalsHere } from '@/lib/terminal'
+import { terminalsHere, terminalTitle } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
 import { IconBox, ListBox, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
 import { dateTimeShort as dateFormat } from '@/lib/format'
@@ -127,7 +127,8 @@ function KasaTerminalRow({ id, network, store, kasa, canManage, onError }) {
   const { list } = useSyncExternalStore(subscribeDeviceTerminals, getDeviceTerminalsSnapshot, getDeviceTerminalsSnapshot)
   const [busy, setBusy] = useState(false)
   const bound = kasa.terminal
-  const boundName = bound ? `ПриватБанк · ${bound.connection === 'usb' ? 'USB' : bound.host}` : null
+  // «ПриватБанк · назва» (рішення власника 2026-12-02); на своєму комп’ютері — свіжа назва зі списку терміналів
+  const boundName = bound ? terminalTitle((terminalsHere() && kasaTerminalHere(kasa)) || bound) : null
 
   if (!terminalsHere() || !canManage) {
     return (
@@ -194,7 +195,7 @@ function KasaTerminalRow({ id, network, store, kasa, canManage, onError }) {
             )}
             {list.map((t) => (
               <SelectItem key={t.id} value={t.id}>
-                <span className="truncate">Термінал ПриватБанку · {terminalLabel(t)}</span>
+                <span className="truncate">{terminalTitle(t)}</span>
               </SelectItem>
             ))}
           </SelectContent>
