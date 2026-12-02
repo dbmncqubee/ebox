@@ -624,9 +624,16 @@
 [data-slot="dialog-body"][data-glass] {
   --glass-fill: color-mix(in srgb, var(--popover) 60%, transparent);
 }
-/* таблиця прокручується сама: рамка підтягується під панелі, скло — шар у рамці на висоту панелей і шапки */
+/*
+ * таблиця прокручується сама: рамка підтягується під панелі, скло — шар у рамці на висоту панелей і шапки.
+ * Скло — на всю ширину колонки, разом з її відступами збоку (рішення власника 2026-12-02: «розмиття має заповнювати весь
+ * простір, навіть де відступи», інакше скло — обрізаний прямокутник усередині): рамка заходить на відступи колонки, а вміст
+ * лишається на місці (той самий відступ — усередині рамки).
+ */
 [data-glass="frame"] > .table-scroll {
   margin-top: calc(-1 * var(--glass-top));
+  margin-inline: calc(-1 * var(--glass-pad-l, 0px)) calc(-1 * var(--glass-pad-r, 0px));
+  padding-inline: var(--glass-pad-l, 0px) var(--glass-pad-r, 0px);
   --table-head-glass: transparent;
 }
 [data-glass="frame"] > .table-scroll::before {
@@ -634,9 +641,11 @@
   display: block;
   position: sticky;
   top: 0;
-  left: 0;
+  /* прилипання збоку рахується від внутрішнього відступу рамки — до самого краю */
+  left: calc(-1 * var(--glass-pad-l, 0px));
   z-index: 9;
   height: calc(var(--glass-top) + var(--glass-head));
+  margin-inline: calc(-1 * var(--glass-pad-l, 0px)) calc(-1 * var(--glass-pad-r, 0px));
   margin-bottom: calc(-1 * var(--glass-head));
   border-bottom: 1px solid transparent;
   background-color: var(--glass-fill);
@@ -661,6 +670,8 @@
   z-index: 20;
   height: var(--glass-top);
   margin-top: calc(-1 * var(--glass-pad));
+  /* і на відступи колонки збоку — скло на всю ширину */
+  margin-inline: calc(-1 * var(--glass-pad-l, 0px)) calc(-1 * var(--glass-pad-r, 0px));
   margin-bottom: calc(var(--glass-pad) - var(--glass-top) - var(--glass-gap));
   background-color: var(--glass-fill);
   -webkit-backdrop-filter: blur(16px);
@@ -671,6 +682,10 @@
 [data-glass][data-lift] {
   margin-top: calc(-1 * var(--glass-lift));
   padding-top: calc(var(--glass-lift) + 1px);
+  /* і на відступи сторінки збоку (картки — на своїх місцях): скло на всю ширину, як смуга «де я» */
+  margin-inline: calc(-1 * var(--glass-out-l, 0px)) calc(-1 * var(--glass-out-r, 0px));
+  padding-inline: calc(var(--glass-out-l, 0px) + 1px) calc(var(--glass-out-r, 0px) + 1px);
+  width: auto;
   height: calc(100dvh - 8.25rem - env(safe-area-inset-top) - env(safe-area-inset-bottom) + var(--glass-lift));
 }
 :root:has([data-glass][data-lift]) header.glass-bar {

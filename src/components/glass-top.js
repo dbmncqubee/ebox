@@ -14,7 +14,9 @@ import { useLayoutEffect, useState } from 'react'
  *     (::before на висоту панелей і шапки), шапка прилипає під панелями;
  *   data-glass="list" — прокручується колонка: панелі прилипають, скло — шар у колонці (::before).
  * --glass-top — висота панелей (від верху колонки до тіла), --glass-head — шапка таблиці, --glass-pad / --glass-gap —
- * відступ колонки зверху й між блоками, --glass-lift — смуга «де я» (телефон), під яку колонка заходить.
+ * відступ колонки зверху й між блоками, --glass-pad-l / --glass-pad-r — відступи колонки збоку (скло заходить і на них —
+ * рішення власника 2026-12-02: «розмиття має заповнювати весь простір, навіть де відступи»), --glass-lift — смуга «де я»
+ * (телефон), під яку колонка заходить.
  */
 export const GLASS_BODY = '.table-scroll, ul, [data-glass-body]'
 
@@ -38,7 +40,8 @@ export function useGlassTop({ lift = false, body: bodySelector = GLASS_BODY } = 
       unstick()
       col.removeAttribute('data-glass')
       col.removeAttribute('data-lift')
-      for (const name of ['--glass-top', '--glass-head', '--glass-pad', '--glass-gap', '--glass-lift']) col.style.removeProperty(name)
+      for (const name of ['--glass-top', '--glass-head', '--glass-pad', '--glass-pad-l', '--glass-pad-r', '--glass-gap', '--glass-lift', '--glass-out-l', '--glass-out-r'])
+        col.style.removeProperty(name)
     }
 
     const measure = () => {
@@ -47,6 +50,20 @@ export function useGlassTop({ lift = false, body: bodySelector = GLASS_BODY } = 
       const liftPx = header && getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0
       col.style.setProperty('--glass-lift', `${liftPx}px`)
       col.toggleAttribute('data-lift', liftPx > 0)
+      // під смугою «де я» колонка розширюється на відступи сторінки збоку — скло на всю ширину екрана, як сама смуга
+      if (liftPx) {
+        const parent = col.parentElement
+        const box = parent.getBoundingClientRect()
+        const ps = getComputedStyle(parent)
+        const bar = header.getBoundingClientRect()
+        const left = box.left + (parseFloat(ps.borderLeftWidth) || 0) + (parseFloat(ps.paddingLeft) || 0) - bar.left
+        const right = bar.right - (box.right - (parseFloat(ps.borderRightWidth) || 0) - (parseFloat(ps.paddingRight) || 0))
+        col.style.setProperty('--glass-out-l', `${Math.max(0, Math.round(left))}px`)
+        col.style.setProperty('--glass-out-r', `${Math.max(0, Math.round(right))}px`)
+      } else {
+        col.style.removeProperty('--glass-out-l')
+        col.style.removeProperty('--glass-out-r')
+      }
 
       const children = [...col.children]
       const bodyAt = children.findIndex((el) => el.matches(bodySelector))
@@ -84,6 +101,8 @@ export function useGlassTop({ lift = false, body: bodySelector = GLASS_BODY } = 
       col.style.setProperty('--glass-top', `${top}px`)
       col.style.setProperty('--glass-head', `${mode === 'frame' ? (body.querySelector('thead')?.offsetHeight ?? 0) : 0}px`)
       col.style.setProperty('--glass-pad', `${pad}px`)
+      col.style.setProperty('--glass-pad-l', `${parseFloat(style.paddingLeft) || 0}px`)
+      col.style.setProperty('--glass-pad-r', `${parseFloat(style.paddingRight) || 0}px`)
       col.style.setProperty('--glass-gap', `${gap}px`)
     }
     const schedule = () => {
