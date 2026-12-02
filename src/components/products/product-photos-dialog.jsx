@@ -49,7 +49,7 @@ export function ProductPhotosDialog({ product, open, onOpenChange }) {
               i === current ? 'ring-2 ring-primary' : 'opacity-70 hover:opacity-100'
             )}
           >
-            <ProductPhoto src={src} className="size-full object-cover" loading="lazy" />
+            <ProductPhoto thumb src={src} className="size-full object-cover" />
           </button>
         </li>
       ))}

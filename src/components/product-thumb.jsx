@@ -12,6 +12,12 @@ export function initialsOf(name) {
     .join('')
 }
 
+/** Головне фото товару («ph:…» / data-URL) або null — те, що показує ProductThumb (для фото наперед, virtual-rows). */
+export function mainPhotoOf(product) {
+  const photos = product?.photos ?? []
+  return photos.length ? photos[Math.min(product.mainPhoto ?? 0, photos.length - 1)] : null
+}
+
 /**
  * Мініатюра товару в рядку (новий вигляд, рішення власника 2026-12-02 «Все разом»): квадрат 40px, заокруглення 10px —
  * головне фото товару; фото немає (чи ще не дійшло з іншого пристрою) — перші літери назви сірим.
@@ -20,13 +26,14 @@ export function initialsOf(name) {
  */
 export function ProductThumb({ product, name, className, onOpen }) {
   const photos = product?.photos ?? []
-  const src = photos.length ? photos[Math.min(product.mainPhoto ?? 0, photos.length - 1)] : null
+  const src = mainPhotoOf(product)
   const letters = <span aria-hidden="true">{initialsOf(name ?? product?.name)}</span>
   const box = cn(
     'flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-gs-a200 bg-gs-a100 text-xs font-semibold text-muted-foreground',
     className
   )
-  const photo = src ? <ProductPhoto src={src} className="size-full object-cover" loading="lazy" fallback={letters} /> : letters
+  // мініатюра (lib/photos.js): поки готується — порожній квадратик, а не літери (інакше літери → фото блимає)
+  const photo = src ? <ProductPhoto thumb src={src} className="size-full object-cover" fallback={letters} /> : letters
   if (!onOpen || !src) return <span className={box}>{photo}</span>
   return (
     <button

@@ -15,8 +15,11 @@ export const PAGE = 'flex w-full flex-col gap-6 [--text-sm:1rem] [--text-xs:0.87
  */
 export function Blocks({ blocks }) {
   const list = blocks.filter(Boolean)
+  // лінія над кожним блоком, крім першого — саме «:not(:first-child)», а не «* + *»: правило «будь-що після будь-чого»
+  // браузер перевіряє на КОЖЕН новий елемент сторінки й перераховує все навколо — на прокрутці таблиць це ~1000
+  // елементів щокадру (ривки; рішення власника 2026-12-02 «таблиці мають працювати плавно»)
   return (
-    <div className="flex flex-col gap-6 [&>*+*]:border-t [&>*+*]:border-gs-a400 [&>*+*]:pt-6">
+    <div className="flex flex-col gap-6 [&>*:not(:first-child)]:border-t [&>*:not(:first-child)]:border-gs-a400 [&>*:not(:first-child)]:pt-6">
       {list.map((b) => (
         <Block key={b.title} title={b.title} text={b.text} danger={b.danger} single={b.untitled || (list.length === 1 && !b.danger)}>
           {b.content}

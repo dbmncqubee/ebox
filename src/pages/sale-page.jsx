@@ -1,7 +1,6 @@
 import { PageHeader } from '@/components/page'
 import { memo, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useShownRows } from '@/hooks/use-shown-rows'
-import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
+import { useVirtualList, useVirtualRows, VirtualGap, VirtualSpacer } from '@/components/virtual-rows'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { WorkplacePicker } from '@/components/app/workplace'
 import { hasProductSku, productsByBarcode } from '@/lib/barcode'
@@ -100,7 +99,7 @@ import { autoOpenRegistrar, isServerShift, myShiftOf, useCashStatus, useServerOn
 import { getCurrentUser, getPublicProfile } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { StockBadge } from '@/components/stock-badge'
-import { ProductThumb } from '@/components/product-thumb'
+import { mainPhotoOf, ProductThumb } from '@/components/product-thumb'
 import { ProductPhotosDialog } from '@/components/products/product-photos-dialog'
 import { Hint } from '@/components/ui/tooltip'
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
@@ -732,7 +731,9 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
   // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
   const frame = useRef(null)
   const keyOf = (x) => (x.spacer ? x.spacer : x.variantRow ? x.variantRow.id : x.group ? `g-${x.group.groupId}` : x.id)
-  const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => keyOf(products[i]) })
+  // фото рядка (варіант — без мініатюри): готуємо наперед для рядків біля екрана
+  const photoOf = (i) => (products[i].group ? mainPhotoOf(products[i].group.variants[0]) : products[i].spacer || products[i].variantRow ? null : mainPhotoOf(products[i]))
+  const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => keyOf(products[i]), photoOf })
   const cols = 3 + (canAdd ? 1 : 0)
   // натиснули мініатюру — фото товару на весь екран (прохання власника 2026-12-02)
   const [viewing, setViewing] = useState(null)
@@ -973,7 +974,10 @@ const SaleTile = memo(function SaleTile({ product, label = null, stockHere, uah,
  * характеристиками — назва товару, під нею кожен варіант своїм рядком (натискання — +1 у кошик) на тлі блоку.
  */
 function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk }) {
-  const shown = useShownRows(products.length, products.length + '|' + (products[0]?.id ?? products[0]?.group?.groupId ?? ''))
+  // тисячі товарів — віртуальний список (components/virtual-rows): у сторінці лише видимі рядки й запас, без «Ще N…»
+  // унизу (рішення власника 2026-12-02)
+  const listRef = useRef(null)
+  const virtual = useVirtualList({ count: products.length, listRef, keyOf: (i) => (products[i].group ? `g-${products[i].group.groupId}` : products[i].id) })
   if (products.length === 0) {
     return (
       <EmptyState icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'}>
@@ -983,13 +987,16 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
   }
   const tile = { stockHere, onAdd, canAdd, elsewhere, onAsk }
   return (
-    <ul aria-label="Товари" data-keep-frame="" className="surface flex flex-col divide-y overflow-hidden rounded-xl">
-      {products.slice(0, shown.count).map((product) => {
+    <ul ref={listRef} aria-label="Товари" data-keep-frame="" className="surface flex flex-col divide-y overflow-hidden rounded-xl">
+      <VirtualGap height={virtual.top} />
+      {virtual.rows.map(({ index, key }) => {
+        const product = products[index]
+        const measure = { ref: virtual.virtualizer.measureElement, 'data-index': index }
         if (product.group) {
           const { group, matches } = product
           const here = group.variants.reduce((acc, p) => acc + stockHere.qty(p), 0)
           return (
-            <li key={`g-${group.groupId}`} className="flex flex-col">
+            <li key={key} {...measure} className="flex flex-col">
               <div className="flex items-baseline justify-between gap-2 px-4 pt-3 pb-1">
                 <span className={cn('line-clamp-2 min-w-0 text-sm font-medium', here === 0 && 'text-muted-foreground')}>{group.base}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{plural(group.variants.length, VARIANT_FORMS)}</span>
@@ -1003,16 +1010,12 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
           )
         }
         return (
-          <li key={product.id}>
+          <li key={key} {...measure}>
             <SaleTile product={product} uah={priceUah(product)} taken={inCart(product.id)} {...tile} />
           </li>
         )
       })}
-      {shown.count < products.length && (
-        <li key={`more-${shown.count}`} ref={shown.sentinel} className="py-3 text-center text-sm text-muted-foreground">
-          Ще {products.length - shown.count}…
-        </li>
-      )}
+      <VirtualGap height={virtual.bottom} />
     </ul>
   )
 }

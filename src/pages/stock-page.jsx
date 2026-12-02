@@ -28,7 +28,7 @@ import { useNetwork } from '@/hooks/use-networks'
 import { usePlaceChoice } from '@/hooks/use-place-choice'
 import { useStockDocs } from '@/hooks/use-stock-docs'
 import { compileQuery, searchText, tokensOf } from '@/lib/smart-search'
-import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
+import { useVirtualList, useVirtualRows, VirtualGap, VirtualSpacer } from '@/components/virtual-rows'
 import { showNotice } from '@/lib/notices'
 import { placesWith } from '@/lib/menu'
 import { can, canAny, networkLocationsBrief, soloOf } from '@/lib/networks'
@@ -62,7 +62,6 @@ import { TABLE_FRAME } from '@/components/table-frame'
 import { Hint } from '@/components/ui/tooltip'
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { useSidebar } from '@/components/ui/sidebar'
-import { useShownRows } from '@/hooks/use-shown-rows'
 import { useNetworkProducts } from '@/hooks/use-products'
 import { minStockAt, stockAt } from '@/lib/products'
 import { plural, PRODUCT_FORMS } from '@/lib/plural'
@@ -305,9 +304,8 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
   // сотні й тисячі документів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
   const frameRef = useRef(null)
   const virtual = useVirtualRows({ count: shown.length, scrollRef: frameRef, keyOf: (i) => shown[i].id })
-  // телефон — документи картками (рішення власника 2026-12-02), порціями по 150, як плитки каси
+  // телефон — документи картками (рішення власника 2026-12-02), віртуальним списком, як плитки каси
   const { isMobile } = useSidebar()
-  const shownCards = useShownRows(isMobile ? shown.length : 0, `${filter}|${needle}|${shown.length}`)
   /** Що показати про документ — однаково в рядку таблиці й у картці. */
   const infoOf = (doc) => {
     const here = viewOf(doc).item.id
@@ -603,8 +601,6 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
       {isMobile ? (
         <DocCards
           docs={shown}
-          count={shownCards.count}
-          sentinel={shownCards.sentinel}
           infoOf={infoOf}
           placeOf={many ? placeText : null}
           currencies={currencies}
@@ -690,17 +686,23 @@ const POSITION_FORMS = ['позиція', 'позиції', 'позицій']
  * стан» і праворуч сума (інвентаризація — «+надлишок» і під ним дрібно «−нестача»); нижче дрібно сірим — дата, час · точка ·
  * постачальник / причина · позицій · хто склав. Картка — як плитка каси (surface, 12px, поле 12px), між картками 12px.
  */
-function DocCards({ docs, count, sentinel, infoOf, placeOf, currencies, empty, onOpen }) {
+function DocCards({ docs, infoOf, placeOf, currencies, empty, onOpen }) {
+  // сотні й тисячі документів — віртуальний список (components/virtual-rows): лише видимі картки й запас, без «Ще N…»
+  // (рішення власника 2026-12-02); проміжок 12px між картками — відступом знизу картки, щоб висота рядка була точна
+  const listRef = useRef(null)
+  const virtual = useVirtualList({ count: docs.length, listRef, keyOf: (i) => docs[i].id, estimate: 92 })
   if (docs.length === 0) return <EmptyState icon={ClipboardList} title={empty} />
   return (
-    <ul aria-label="Документи" className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      {docs.slice(0, count).map((doc) => {
+    <ul ref={listRef} aria-label="Документи" className="flex flex-col">
+      <VirtualGap height={virtual.top} />
+      {virtual.rows.map(({ index, key }) => {
+        const doc = docs[index]
         const { side, Icon, at, action, status, who } = infoOf(doc)
         const total = docTotal(doc, currencies)
         const [minus, plus] = doc.type === 'inventory' && total.includes(' / ') ? total.split(' / ') : [null, total]
         const details = [`${dateFormat.format(at)}, ${timeFormat.format(at)}`, placeOf?.(doc), who !== '—' && who, plural(doc.lines.length, POSITION_FORMS), doc.authorName]
         return (
-          <li key={doc.id}>
+          <li key={key} ref={virtual.virtualizer.measureElement} data-index={index} className="pb-3">
             <button
               type="button"
               aria-label={`${docLabel(doc, side)} ${doc.number ?? status ?? ''} — відкрити`}
@@ -724,11 +726,7 @@ function DocCards({ docs, count, sentinel, infoOf, placeOf, currencies, empty, o
           </li>
         )
       })}
-      {count < docs.length && (
-        <li key={`more-${count}`} ref={sentinel} className="py-3 text-center text-sm text-muted-foreground">
-          Ще {docs.length - count}…
-        </li>
-      )}
+      <VirtualGap height={virtual.bottom} />
     </ul>
   )
 }

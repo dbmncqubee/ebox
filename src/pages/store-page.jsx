@@ -38,7 +38,6 @@ import { playScanSignal } from '@/lib/scan-sound'
 import { deleteProduct, deleteProducts, getProductById, minStockAt, stockState } from '@/lib/products'
 import { StockBadge } from '@/components/stock-badge'
 import { useSidebar } from '@/components/ui/sidebar'
-import { useShownRows } from '@/hooks/use-shown-rows'
 import { BulkBar } from '@/components/products/bulk-actions'
 import { cn, round3 } from '@/lib/utils'
 import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
@@ -48,11 +47,11 @@ import { groupPath, groupsOf, withDescendants } from '@/lib/discounts'
 import { GroupPills } from '@/components/products/group-pills'
 import { Checkbox } from '@/components/checkbox-cell'
 import { Pill, PillRow } from '@/components/pill'
-import { ProductThumb } from '@/components/product-thumb'
+import { mainPhotoOf, ProductThumb } from '@/components/product-thumb'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { roundingOf, roundPrice } from '@/lib/rounding'
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
-import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
+import { useVirtualList, useVirtualRows, VirtualGap, VirtualSpacer } from '@/components/virtual-rows'
 import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { useUrlAction } from '@/hooks/use-url-action'
 
@@ -535,7 +534,16 @@ function SortHead({ label, column, sort, onSort, className, align }) {
  * «≈ … ₴»). Рядки через лінію. Натиснули — панель товару; галочка (є дії над кількома) — ліворуч від рядка.
  * Товар з характеристиками — рядок товару, під ним кожен варіант рядком на тлі блоку.
  */
-function ProductCards({ items, count, sentinel, ctx, checked, onCheck, onSelect, empty, emptyActions }) {
+function ProductCards({ items, ctx, checked, onCheck, onSelect, empty, emptyActions }) {
+  // тисячі товарів — віртуальний список (components/virtual-rows): у сторінці лише видимі рядки й запас, без «Ще N…»
+  // унизу (рішення власника 2026-12-02); фото рядків біля екрана — наперед
+  const listRef = useRef(null)
+  const virtual = useVirtualList({
+    count: items.length,
+    listRef,
+    keyOf: (i) => (items[i].group ? `g-${items[i].group.groupId}` : items[i].id),
+    photoOf: (i) => mainPhotoOf(items[i].group ? items[i].group.variants[0] : items[i]),
+  })
   if (items.length === 0) {
     return (
       <EmptyState icon={PackageOpen} title={empty}>
@@ -544,23 +552,21 @@ function ProductCards({ items, count, sentinel, ctx, checked, onCheck, onSelect,
     )
   }
   return (
-    <ul aria-label="Товари" data-keep-frame="" className="surface flex flex-col divide-y overflow-hidden rounded-xl">
-      {items.slice(0, count).map((x) =>
-        x.group ? (
-          <li key={`g-${x.group.groupId}`}>
-            <GroupCard item={x} ctx={ctx} checked={checked} onCheck={onCheck} onSelect={onSelect} />
-          </li>
-        ) : (
-          <li key={x.id}>
-            <ProductCard product={x} ctx={ctx} checked={checked} onCheck={onCheck} onSelect={onSelect} />
+    <ul ref={listRef} aria-label="Товари" data-keep-frame="" className="surface flex flex-col divide-y overflow-hidden rounded-xl">
+      <VirtualGap height={virtual.top} />
+      {virtual.rows.map(({ index, key }) => {
+        const x = items[index]
+        return (
+          <li key={key} ref={virtual.virtualizer.measureElement} data-index={index}>
+            {x.group ? (
+              <GroupCard item={x} ctx={ctx} checked={checked} onCheck={onCheck} onSelect={onSelect} />
+            ) : (
+              <ProductCard product={x} ctx={ctx} checked={checked} onCheck={onCheck} onSelect={onSelect} />
+            )}
           </li>
         )
-      )}
-      {count < items.length && (
-        <li key={`more-${count}`} ref={sentinel} className="py-3 text-center text-sm text-muted-foreground">
-          Ще {items.length - count}…
-        </li>
-      )}
+      })}
+      <VirtualGap height={virtual.bottom} />
     </ul>
   )
 }
@@ -726,7 +732,9 @@ function ProductsTable({ network, store, places = null, products, searching = fa
   const ids = useMemo(() => list.filter((x) => !x.spacer).map(keyOfRow), [list])
   useArrowSelect({ ids, selectedId, onSelect, frameRef: frame })
   // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
-  const virtual = useVirtualRows({ count: list.length, scrollRef: frame, keyOf: (i) => keyOfRow(list[i]), scrollTo: selectedRow })
+  // фото рядка (варіант — без мініатюри): готуємо наперед для рядків біля екрана
+  const photoOf = (i) => (list[i].group ? mainPhotoOf(list[i].group.variants[0]) : list[i].spacer || list[i].variantRow ? null : mainPhotoOf(list[i]))
+  const virtual = useVirtualRows({ count: list.length, scrollRef: frame, keyOf: (i) => keyOfRow(list[i]), scrollTo: selectedRow, photoOf })
   // усі товари рядків (варіанти — кожен), для галочки «вибрати всі»
   const allIds = useMemo(() => products.flatMap((x) => (x.group ? x.group.variants.map((p) => p.id) : [x.id])), [products])
   useEffect(() => {
@@ -747,15 +755,12 @@ function ProductsTable({ network, store, places = null, products, searching = fa
     if (!checked?.size) return { allOn: false, someOn: false }
     return { allOn: allIds.length > 0 && allIds.every((id) => checked.has(id)), someOn: allIds.some((id) => checked.has(id)) }
   }, [allIds, checked])
-  // телефон — картками замість таблиці (рішення власника 2026-12-02), порціями по 150, як плитки каси
+  // телефон — рядками в картці замість таблиці (рішення власника 2026-12-02), віртуальним списком, як плитки каси
   const { isMobile } = useSidebar()
-  const shown = useShownRows(isMobile ? products.length : 0, `${resetKey}|${products.length}`)
   if (isMobile) {
     return (
       <ProductCards
         items={products}
-        count={shown.count}
-        sentinel={shown.sentinel}
         ctx={ctx}
         checked={checked}
         onCheck={onCheck}

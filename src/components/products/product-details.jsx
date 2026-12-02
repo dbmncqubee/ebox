@@ -138,7 +138,7 @@ export function ProductDetails({ network, store, places = null, product, showPur
                       index === current ? 'ring-2 ring-primary' : 'opacity-70 hover:opacity-100'
                     )}
                   >
-                    <ProductPhoto src={src} className="size-full object-cover" loading="lazy" />
+                    <ProductPhoto thumb src={src} className="size-full object-cover" />
                   </button>
                 </li>
               ))}
@@ -328,7 +328,7 @@ export function VariantGroupDetails({ network, store, places = null, group, show
                         t === current ? 'ring-2 ring-primary' : 'opacity-70 hover:opacity-100'
                       )}
                     >
-                      <ProductPhoto src={t.src} className="size-full object-cover" loading="lazy" />
+                      <ProductPhoto thumb src={t.src} className="size-full object-cover" />
                     </button>
                   </Hint>
                 </li>
