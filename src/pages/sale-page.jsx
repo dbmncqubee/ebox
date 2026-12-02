@@ -4,7 +4,7 @@ import { useShownRows } from '@/hooks/use-shown-rows'
 import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { WorkplacePicker } from '@/components/app/workplace'
-import { hasProductCode, productsByCode } from '@/lib/barcode'
+import { hasProductSku, productsByBarcode } from '@/lib/barcode'
 import {
   BadgePercent,
   Banknote,
@@ -352,18 +352,24 @@ function StoreSale({ networkId, itemId }) {
   const inCart = (id) => cartQty.get(id) ?? 0
 
   /**
-   * Сканер штрихкодів (або Enter у пошуку): точний збіг штрихкоду чи артикулу — товар у кошик, пошук
-   * очищається; артикул у кількох товарів — вони в пошуку, вибрати; не знайдено або більше немає в наявності — низький сигнал (див. «Звук»).
+   * Сканер штрихкодів (або Enter у пошуку): штрихкод («Штрихкод» чи EAN-13 етикетки) — товар одразу в кошик, пошук
+   * очищається. Артикул — лише пошук: товари з ним у списку, вибрати (рішення власника 2026-12-02).
+   * Не знайдено або більше немає в наявності — низький сигнал (див. «Звук»).
    */
   const addByCode = (raw, { camera = false } = {}) => {
     const code = String(raw ?? '').trim()
     if (!code) return
-    const found = productsByCode(products, code)
-    // артикул у кількох товарів (рішення власника 2026-11-29) — нічого не додаємо: у пошуку всі вони, вибрати потрібний
+    const found = productsByBarcode(products, code)
+    if (!found.length && hasProductSku(products, code)) {
+      setQuery(code)
+      if (camera) playScanSignal('found')
+      return false
+    }
+    // той самий штрихкод у кількох товарів — нічого не додаємо: у пошуку всі вони, вибрати потрібний
     if (found.length > 1) {
       setQuery(code)
       if (camera) playScanSignal('found')
-      showNotice({ title: `Артикул «${code}» — у ${found.length} товарів`, text: 'Виберіть потрібний у списку.' })
+      showNotice({ title: `Штрихкод «${code}» — у ${found.length} товарів`, text: 'Виберіть потрібний у списку.' })
       return false
     }
     const product = found[0]
@@ -377,10 +383,10 @@ function StoreSale({ networkId, itemId }) {
     // сканер камерою ще й коротко пищить, коли товар знайдено (ручний сканер пищить сам)
     if (camera) playScanSignal('found')
   }
-  // Enter у пошуку: точний збіг коду / артикулу — одразу в кошик; схоже на штрихкод (лише цифри, від 6) — як скан
-  // (не знайдено — сигнал); інакше — просто пошук за набраним, без сигналу
+  // Enter у пошуку: точний збіг штрихкоду — одразу в кошик; схоже на штрихкод (лише цифри, від 6) і не артикул — як скан
+  // (не знайдено — сигнал); артикул чи інше — просто пошук за набраним, без сигналу
   const onScan = (text) => {
-    if (hasProductCode(products, text) || /^[0-9]{6,}$/.test(text)) addByCode(text)
+    if (productsByBarcode(products, text).length || (/^[0-9]{6,}$/.test(text) && !hasProductSku(products, text))) addByCode(text)
   }
   // товарів ще немає — кнопка на сторінку «Товари» (там додати вручну чи з Excel)
   const emptyAction = can(network, store.id, 'productsAdd') && (

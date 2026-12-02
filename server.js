@@ -206,14 +206,23 @@ function sendFile(req, res, file) {
  * Кожні 25 с — «: ping», щоб проксі не рвав тихе з’єднання.
  */
 const listeners = new Set()
+/**
+ * Випуск з папки updates/ — лише якщо сам установник теж там. Інакше (новий сервер, у базі випуску ще немає, а в
+ * updates/ лишився старий latest.json без файлу) — випуску немає: кнопка «Завантажити» не веде на 404, програми не
+ * шукають неіснуючу версію.
+ */
+function folderLatest() {
+  try {
+    const info = JSON.parse(readFileSync(path.join(updates, 'latest.json'), 'utf8'))
+    return info?.file && existsSync(path.join(updates, path.basename(info.file))) ? info : null
+  } catch {
+    return null
+  }
+}
 const latestVersion = () => {
   // випуск у базі (server/desktop.js) — головний; папка updates/ — лише поки його немає
   if (desktopLatest()) return desktopLatest().version
-  try {
-    return JSON.parse(readFileSync(path.join(updates, 'latest.json'), 'utf8')).version || ''
-  } catch {
-    return ''
-  }
+  return folderLatest()?.version || ''
 }
 let announced = latestVersion()
 watchFile(path.join(updates, 'latest.json'), { interval: 5000 }, () => {
@@ -291,11 +300,9 @@ createServer(async (req, res) => {
   }
   if (url.pathname.startsWith('/desktop/upload/')) return handleDesktopUpload(req, res, url, SECURITY_HEADERS)
   if (url.pathname === '/desktop/latest.json' && (req.method === 'GET' || req.method === 'HEAD')) {
-    const release = await loadDesktopLatest()
-    if (release) {
-      res.writeHead(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', ...SECURITY_HEADERS })
-      return res.end(req.method === 'HEAD' ? undefined : JSON.stringify(release, null, 2))
-    }
+    const info = (await loadDesktopLatest()) ?? folderLatest()
+    res.writeHead(info ? 200 : 404, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', ...SECURITY_HEADERS })
+    return res.end(req.method === 'HEAD' || !info ? undefined : JSON.stringify(info, null, 2))
   }
   if (url.pathname.startsWith('/desktop/') && url.pathname.endsWith('.exe') && (req.method === 'GET' || req.method === 'HEAD')) {
     try {

@@ -124,6 +124,26 @@ export function productsByCode(products, raw) {
   return (index.sku.get(code) ?? []).map((i) => products[i])
 }
 
+/**
+ * Товари лише за штрихкодом: «Штрихкод» або EAN-13 з етикетки, без артикулу (рішення власника 2026-12-02: у «Касі»
+ * штрихкод — одразу в кошик, артикул — лише пошук). Нічого — [].
+ */
+export function productsByBarcode(products, raw) {
+  const code = String(raw ?? '').trim()
+  if (!code) return []
+  const index = codeIndex(products)
+  const byCode = index.code.get(code) ?? []
+  const byEan = /^\d{13}$/.test(code) ? (index.ean().get(code) ?? []) : []
+  const at = byEan.length ? [...new Set([...byCode, ...byEan])].sort((a, b) => a - b) : byCode
+  return at.map((i) => products[i])
+}
+
+/** Чи є товар з цим артикулом (точний збіг). */
+export function hasProductSku(products, raw) {
+  const code = String(raw ?? '').trim()
+  return Boolean(code) && codeIndex(products).sku.has(code)
+}
+
 /** Відсканований / введений код — цей товар: артикул, «Штрихкод» або EAN-13 з його етикетки. */
 export function productMatchesCode(product, raw) {
   const code = String(raw ?? '').trim()
