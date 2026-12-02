@@ -13,6 +13,7 @@ import { answerAccessRequest } from '@/lib/members'
 import { answerWorkplaceNotice } from '@/lib/workplace'
 import { receiveTransfer, rejectRequest, sendTransfer } from '@/lib/stock-docs'
 import { EmptyState } from '@/components/empty-state'
+import { IconBox, ListBox } from '@/components/list-box'
 import { dateTimeShort as dateFormat } from '@/lib/format'
 
 const ICONS = {
@@ -187,7 +188,7 @@ const ACTIONS = {
 /**
  * Вікно «Сповіщення» — усе, що чекає дії саме цього користувача в усіх мережах, магазинах і
  * складах, де він є й має на це правило (lib/notifications.js), нові зверху.
- * Рядок (рамка, через лінію; по боках 16px, зверху/знизу 12px): іконка 40px → що треба зробити
+ * Рядок (ListBox — як усі списки: без рамки, лінії між рядками; плашка наведення 6px, поле 8px): значок IconBox → що треба зробити
  * (назва), де це (мережа · точка · дата) і що в документі (позиції · кількість), 4px → кнопки-іконки
  * 40px праворуч НАВПРОТИ, через 8px, без тексту (назва — підказкою): «Відхилити» з рамкою → головна
  * дія заповнена. Натиснули на сповіщення (будь-де, крім кнопок) — вікно закривається і відкривається
@@ -209,7 +210,7 @@ export function NotificationsDialog() {
         {list.length === 0 ? (
           <EmptyState icon={Bell} title="Сповіщень немає" />
         ) : (
-          <ul aria-label="Сповіщення" className="flex max-h-[60vh] flex-col divide-y overflow-y-auto surface rounded-xl">
+          <ListBox as="ul" aria-label="Сповіщення" className="max-h-[60vh] overflow-y-auto">
             {list.map((n) => (
               <NotificationRow
                 key={n.id}
@@ -227,7 +228,7 @@ export function NotificationsDialog() {
                 }}
               />
             ))}
-          </ul>
+          </ListBox>
         )}
       </DialogContent>
     </Dialog>
@@ -255,17 +256,16 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
   }
 
   return (
-    // увесь рядок — посилання туди, де сповіщення (розтягнута кнопка); дії — іконками праворуч, поверх неї
-    <li className="relative flex flex-col gap-2 p-2 has-[button[data-open]:hover]:bg-accent/60">
-      <div className="flex items-center gap-3">
-        <span className="flex size-5 shrink-0 items-center justify-center text-primary">
-          <Icon className="size-4" aria-hidden="true" />
-        </span>
+    // увесь рядок — посилання туди, де сповіщення (розтягнута кнопка); дії — іконками праворуч, поверх неї.
+    // Наведення — як у таблицях: заокруглена (6px) плашка gs-100, текст на 8px усередині від її краю; між рядками — лінії списку
+    <li className="flex flex-col gap-1 py-1">
+      <div className="relative flex items-center gap-3 rounded-md p-2 transition-colors has-[button[data-open]:hover]:bg-gs-100">
+        <IconBox icon={Icon} />
         <button
           type="button"
           data-open=""
           onClick={onOpen}
-          className="flex min-w-0 flex-1 flex-col gap-1 text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+          className="flex min-w-0 flex-1 flex-col gap-1 text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
         >
           <span className="text-sm font-medium">{n.title}</span>
           <span className="truncate text-xs text-muted-foreground">
@@ -291,7 +291,7 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
         )}
       </div>
       {error && (
-        <p role="alert" className="relative z-10 pl-14 text-sm text-destructive">
+        <p role="alert" className="relative z-10 px-2 pb-1 pl-10 text-sm text-destructive">
           {error}
         </p>
       )}

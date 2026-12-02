@@ -167,9 +167,11 @@ function OpenSyncDialog({ tab, setTab }) {
               </span>
               {photos.total > 0 && (
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  {photos.local >= photos.total
-                    ? `Усі фото товарів на пристрої (${photos.total}) — видно й без інтернету`
-                    : `Фото на пристрої: ${photos.local} з ${photos.total}${photos.loading ? ' — завантажуємо…' : ' — решта завантажиться, щойно буде зв’язок'}`}
+                  {photos.off
+                    ? `Фото товарів без інтернету вимкнено${photos.archived ? ` — ${photos.archived} фото стиснуто в архів` : ''}`
+                    : photos.local >= photos.total
+                      ? `Усі фото товарів на пристрої (${photos.total}) — видно й без інтернету`
+                      : `Фото на пристрої: ${photos.local} з ${photos.total}${photos.loading ? ' — завантажуємо…' : ' — решта завантажиться, щойно буде зв’язок'}`}
                 </span>
               )}
               {sync.error && <span className="text-xs text-destructive">{sync.error}</span>}

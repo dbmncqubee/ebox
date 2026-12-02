@@ -27,7 +27,7 @@ import { round3 } from '@/lib/utils'
 import { showNotice } from '@/lib/notices'
 import { plural } from '@/lib/plural'
 import { terminalHostId } from '@/lib/terminal'
-import { cachePhotos, loadPendingPhotos, setPhotoToken, uploadPendingPhotos } from '@/lib/photos'
+import { cachePhotos, loadPendingPhotos, setPhotosOnline, setPhotoToken, uploadPendingPhotos } from '@/lib/photos'
 import { parsedOf, rememberParsed, stringifyList } from '@/lib/json-cache'
 
 const COLLECTIONS = [
@@ -367,6 +367,8 @@ function emitStatus() {
 }
 function setStatus(patch) {
   status = { ...status, ...patch }
+  // немає зв’язку з сервером — фото товарів з архіву пристрою (lib/photos.js), якщо налаштування вимкнено
+  if ('online' in patch) setPhotosOnline(patch.online)
   emitStatus()
 }
 
