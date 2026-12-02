@@ -30,6 +30,7 @@ import { FeatureDetailsBody } from '@/components/landing/feature-details'
 import { canDownloadDesktop, useDesktopRelease, WindowsDownloadButton, WindowsSection } from '@/components/landing/windows-section'
 import { StockBadge } from '@/components/stock-badge'
 import { Button } from '@/components/ui/button'
+import { useAuth } from '@/hooks/use-auth'
 import { effectiveTheme, getThemePref, setThemePref, subscribeTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
@@ -276,7 +277,22 @@ function LiveRegister() {
  * м’яко з’являється (рішення власника 2026-12-02: «не окреме вікно, а картка збільшується; відкрили іншу — ця повертається»).
  * Рух — View Transitions (index.css, клас feature-card); де їх немає чи в системі «менше руху» — одразу, без анімації.
  */
-function FeatureCard({ feature, index, open, onToggle }) {
+/**
+ * Головна кнопка заклику (рішення власника 2026-12-02): гість — «Спробувати безкоштовно» (реєстрація); хто вже ввійшов —
+ * «Продовжити роботу» (у програму, туди, де зупинився).
+ */
+function MainCta({ signedIn, className, variant }) {
+  return (
+    <Button asChild variant={variant} className={className}>
+      <Link to={signedIn ? '/' : '/register'}>
+        {signedIn ? 'Продовжити роботу' : 'Спробувати безкоштовно'}
+        <ArrowRight />
+      </Link>
+    </Button>
+  )
+}
+
+function FeatureCard({ feature, index, open, onToggle, signedIn }) {
   const { icon: Icon, title, text, extra } = feature
   const openRef = useRef(null)
   const closedRef = useRef(null)
@@ -312,12 +328,7 @@ function FeatureCard({ feature, index, open, onToggle }) {
             <FeatureDetailsBody title={title} />
           </div>
           <div className="landing-rise mt-6 flex justify-end [animation-delay:340ms]">
-            <Button asChild>
-              <Link to="/register">
-                Спробувати безкоштовно
-                <ArrowRight />
-              </Link>
-            </Button>
+            <MainCta signedIn={signedIn} />
           </div>
         </div>
       ) : (
@@ -403,6 +414,8 @@ function FaqItem({ q, a }) {
 export function LandingPage() {
   const [openFeature, toggleFeature] = useFeatureToggle()
   const release = useDesktopRelease()
+  // сторінка відкривається й після входу: тоді замість «Увійти» / «Спробувати» — «Продовжити роботу»
+  const signedIn = Boolean(useAuth().currentUser)
   useEffect(() => {
     document.title = 'EBox — каса з ПРРО й облік для магазину'
   }, [])
@@ -430,12 +443,20 @@ export function LandingPage() {
           </nav>
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            <Button asChild variant="secondary">
-              <Link to="/login">Увійти</Link>
-            </Button>
-            <Button asChild className="hidden sm:inline-flex">
-              <Link to="/register">Спробувати</Link>
-            </Button>
+            {signedIn ? (
+              <Button asChild>
+                <Link to="/">Продовжити роботу</Link>
+              </Button>
+            ) : (
+              <>
+                <Button asChild variant="secondary">
+                  <Link to="/login">Увійти</Link>
+                </Button>
+                <Button asChild className="hidden sm:inline-flex">
+                  <Link to="/register">Спробувати</Link>
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -461,12 +482,7 @@ export function LandingPage() {
               роботі справжнього магазину.
             </Reveal>
             <Reveal delay={240} className="mt-8 flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-              <Button asChild>
-                <Link to="/register">
-                  Спробувати безкоштовно
-                  <ArrowRight />
-                </Link>
-              </Button>
+              <MainCta signedIn={signedIn} />
               {canDownloadDesktop(release) ? (
                 <WindowsDownloadButton release={release} variant="secondary" />
               ) : (
@@ -500,7 +516,7 @@ export function LandingPage() {
           {/* dense — розгорнута картка займає ряд, а наступні заповнюють місце, що звільнилось */}
           <div className="grid grid-flow-row-dense gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map((f, i) => (
-              <FeatureCard key={f.title} feature={f} index={i} open={openFeature === f.title} onToggle={() => toggleFeature(f.title)} />
+              <FeatureCard key={f.title} feature={f} index={i} open={openFeature === f.title} onToggle={() => toggleFeature(f.title)} signedIn={signedIn} />
             ))}
           </div>
         </Section>
@@ -565,18 +581,17 @@ export function LandingPage() {
         {/* заклик */}
         <section className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6 lg:px-8">
           <Reveal className="accent-fill relative overflow-hidden rounded-[1.125rem] px-6 py-12 text-center text-gs-accent-fg sm:px-12">
-            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Спробуйте EBox у своєму магазині</h2>
-            <p className="mx-auto mt-2 max-w-xl text-white/85">Реєстрація — дві хвилини. Товари з Excel — одним файлом.</p>
+            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{signedIn ? 'Ваш магазин — в EBox' : 'Спробуйте EBox у своєму магазині'}</h2>
+            <p className="mx-auto mt-2 max-w-xl text-white/85">
+              {signedIn ? 'Продовжуйте роботу з того місця, де зупинились.' : 'Реєстрація — дві хвилини. Товари з Excel — одним файлом.'}
+            </p>
             <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
-              <Button asChild variant="secondary" className="bg-white text-gs-accent-hover hover:bg-white/90">
-                <Link to="/register">
-                  Спробувати безкоштовно
-                  <ArrowRight />
-                </Link>
-              </Button>
-              <Button asChild variant="secondary" className="text-white hover:bg-white/15">
-                <Link to="/login">У мене вже є акаунт</Link>
-              </Button>
+              <MainCta signedIn={signedIn} variant="secondary" className="bg-white text-gs-accent-hover hover:bg-white/90" />
+              {!signedIn && (
+                <Button asChild variant="secondary" className="text-white hover:bg-white/15">
+                  <Link to="/login">У мене вже є акаунт</Link>
+                </Button>
+              )}
             </div>
           </Reveal>
         </section>
