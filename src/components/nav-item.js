@@ -5,7 +5,7 @@
  * Спокійний — сірий значок, наведення — підкладка --btn-bg; вибраний — об’ємний (--btn-bg-hover + --lift) і зелений значок.
  */
 export const NAV_ITEM =
-  'flex h-10 w-full shrink-0 items-center gap-3 overflow-hidden rounded-full px-3.5 text-left text-sm text-gs-900 transition-colors outline-hidden transition-[width,height,padding] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
+  'flex h-10 w-full shrink-0 items-center gap-3 overflow-hidden rounded-md px-3.5 text-left text-sm text-gs-900 transition-colors outline-hidden transition-[width,height,padding] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
 // вигляд «1 · Чіткі групи» (рішення власника 2026-12-03): спокійний — текст трохи приглушений, значок сірий; наведення — ледь світліше
 // тло й основний колір тексту; вибраний — сіре тло (не помаранчеве), текст напівжирний, значок помаранчевий
 // «як purecss» (2026-12-03): вибраний — чорна «пігулка» з кремовим текстом і салатовим значком (у темній темі — навпаки)

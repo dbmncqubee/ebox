@@ -340,7 +340,7 @@ function PlaceTile({ networks, network, onNavigate }) {
       <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
     </>
   )
-  const box = 'flex min-h-14 w-full items-center gap-3 rounded-full px-3.5 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
+  const box = 'flex min-h-14 w-full items-center gap-3 rounded-md px-3.5 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
   return (
     <div className="flex shrink-0 flex-col gap-2">
       <DropdownMenu onOpenChange={() => setError('')}>
@@ -673,7 +673,7 @@ export function CompactPanel() {
         aria-label={`${title}. Мережа і робоче місце`}
         className="group flex w-18 shrink-0 flex-col items-center gap-1 rounded-xl pt-1 pb-1.5 outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a100"
       >
-        <span className="relative flex size-9 items-center justify-center rounded-full text-sm font-semibold group-hover:bg-gs-100 group-aria-expanded:bg-gs-100 [&_svg]:size-4">
+        <span className="relative flex size-9 items-center justify-center rounded-md text-sm font-semibold group-hover:bg-gs-100 group-aria-expanded:bg-gs-100 [&_svg]:size-4">
           {atWork ? <Store aria-hidden="true" /> : <BusinessIcon network={network} />}
           <span aria-hidden="true" className="absolute -right-1.5 -bottom-1 flex size-5 items-center justify-center rounded-full bg-surface text-muted-foreground">
             <ChevronsUpDown className="size-3" />
@@ -739,7 +739,7 @@ export function MobileTopBar() {
         aria-expanded={openMobile}
         aria-label={`${title}. Робоче місце й мережа`}
         onClick={() => setOpenMobile(true)}
-        className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full pr-3 pl-1 text-left text-gs-1000 outline-none transition-colors hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-100"
+        className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md pr-3 pl-1 text-left text-gs-1000 outline-none transition-colors hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-100"
       >
         <span className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-gs-a200">{atWork ? <Store aria-hidden="true" className="size-4" /> : <BusinessIcon network={network} className="size-4" />}</span>
         <span className="min-w-0 shrink truncate text-sm font-medium">{title}</span>
@@ -757,7 +757,7 @@ export function MobileTopBar() {
 }
 
 const PHONE_ROW =
-  'flex h-10 w-full min-w-0 items-center gap-2 rounded-full px-3.5 text-left text-sm outline-hidden transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
+  'flex h-10 w-full min-w-0 items-center gap-2 rounded-md px-3.5 text-left text-sm outline-hidden transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
 const PHONE_LIST = 'flex flex-col rounded-xl bg-gs-bg p-1 text-card-foreground shadow-gs-border'
 const PHONE_LABEL = 'px-3.5 text-2xs font-bold tracking-wider text-muted-foreground uppercase'
 
@@ -921,11 +921,11 @@ export function MobileTabBar() {
   const moreActive = moreOpen || moreItems.some((item) => isCurrent(pathname, item))
   const moreCount = moreItems.reduce((n, item) => n + badge(item), 0)
   // «як purecss» (2026-12-03): смуга — чорна «пігулка» над краєм екрана, вибраний пункт — салатова «пігулка» з чорним текстом
-  const tab = 'relative flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-full text-2xs leading-tight font-semibold outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
+  const tab = 'relative flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg text-2xs leading-tight font-semibold outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
   const pill = () => 'relative flex size-7 items-center justify-center [&_svg]:size-5'
   return (
     <>
-      <nav aria-label="Розділи" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid auto-cols-fr grid-flow-col rounded-full bg-[#0c0c0d] p-1.5 shadow-gs-modal dark:bg-[#232327]">
+      <nav aria-label="Розділи" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid auto-cols-fr grid-flow-col rounded-xl bg-[#0c0c0d] p-1.5 shadow-gs-modal dark:bg-[#232327]">
         {tabs.map((item) => {
           const active = isCurrent(pathname, item)
           const count = badge(item)

@@ -16,7 +16,7 @@ export function QuantityStepper({ label, text, input, unit, onDec, onInc, decDis
       {/* наведення на будь-яку частину (−, число, +) чи курсор у числі — світлішає ВСЕ поле, як звичайне поле (рішення власника 2026-12-02) */}
       <div
         data-slot="quantity-stepper"
-        className="flex h-10 w-32 items-center overflow-hidden rounded-full bg-gs-field px-1 transition-colors hover:bg-gs-field-hover focus-within:bg-gs-field-hover pointer-coarse:w-36"
+        className="flex h-10 w-32 items-center overflow-hidden rounded-md bg-gs-field px-1 transition-colors hover:bg-gs-field-hover focus-within:bg-gs-field-hover pointer-coarse:w-36"
       >
         <Button
           type="button"

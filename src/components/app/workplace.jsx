@@ -20,7 +20,7 @@ const timeFormat = new Intl.DateTimeFormat('uk', { timeStyle: 'short' })
 
 /** Рядок магазину у виборі місця: значок → назва й підпис → галочка / замок. */
 const ROW =
-  'flex min-h-14 w-full items-center gap-3 rounded-full px-3.5 py-2 text-left text-sm outline-none hover:bg-gs-100 transition-[box-shadow,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default [&_svg]:size-4.5 [&_svg]:shrink-0'
+  'flex min-h-14 w-full items-center gap-3 rounded-md px-3.5 py-2 text-left text-sm outline-none hover:bg-gs-100 transition-[box-shadow,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default [&_svg]:size-4.5 [&_svg]:shrink-0'
 const ROW_ON = 'shadow-[0_0_0_2px_var(--gs-gray-1000)]'
 
 function StoreChoice({ store, selected, inside, note, locked, onClick }) {

@@ -44,9 +44,9 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
       {full && customer && (
         // рядок 36px, як усі кнопки (рішення власника 2026-11-21): кружок 20px (як у списку профілів) → ім’я → бонуси;
         // телефону тут немає — він уже в полі вище
-        <div data-keep-frame="" className="flex h-9 items-center gap-2 surface rounded-md px-3">
+        <div className="flex h-10 items-center gap-2.5 rounded-md bg-gs-field px-3">
           <span
-            className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-2xs font-semibold text-primary-foreground"
+            className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-2xs font-semibold text-primary-foreground"
             aria-hidden="true"
           >
             {initials(customerName(customer))}

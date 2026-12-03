@@ -30,7 +30,7 @@ const APP_NAME = 'EBox'
 const TITLEBAR = 36
 const DPS = 'https://fs.tax.gov.ua:8643/fs'
 const DIST = path.join(__dirname, '..', 'dist')
-const COLORS = { dark: '#0a0a0a', light: '#ffffff' }
+const COLORS = { dark: '#0c0c0d', light: '#f4f1eb' }
 
 // журнал запуску для перевірки збірки (EBOX_LOG=файл); без змінної — нічого не пишемо
 const log = (...args) => {
@@ -516,6 +516,39 @@ function layoutView() {
   appView.setBounds({ x: 0, y: TITLEBAR, width, height: Math.max(0, height - TITLEBAR) })
 }
 
+/*
+ * Чорний екран (власник 2026-12-03: «іноді просто чорний екран, допомагає лише закрити й запустити знову»): вміст вікна
+ * (WebContentsView) перестає малюватись, коли падає графічний процес Chromium, процес сторінки чи після сну / розгортання з трею —
+ * назва вікна ще оновлюється, а саме вікно чорне. Відновлюємо самі: перемалювати й, якщо треба, перезавантажити сторінку
+ * (кошик, зміна й черга синхронізації — у сховищі, нічого не губиться). Ctrl+Shift+R — те саме вручну.
+ */
+function repaintView() {
+  if (!appView || appView.webContents.isDestroyed()) return
+  layoutView()
+  appView.webContents.invalidate()
+}
+function reloadView(reason) {
+  if (!appView || appView.webContents.isDestroyed()) return
+  log('reload view', reason)
+  layoutView()
+  appView.webContents.reload()
+}
+let recoveryWired = false
+function wireRecovery() {
+  if (recoveryWired) return
+  recoveryWired = true
+  // графічний процес упав — Chromium підніме новий, але вже показана сторінка лишається чорною, поки її не перезавантажити
+  app.on('child-process-gone', (_e, details) => {
+    log('child gone', details.type, details.reason)
+    if (details.type === 'GPU') setTimeout(() => reloadView('gpu ' + details.reason), 800)
+  })
+  // після сну, розблокування й зміни екранів — перемалювати
+  for (const ev of ['resume', 'unlock-screen']) powerMonitor.on(ev, () => setTimeout(repaintView, 1000))
+  screen.on('display-metrics-changed', () => setTimeout(repaintView, 300))
+  screen.on('display-added', () => setTimeout(repaintView, 300))
+  screen.on('display-removed', () => setTimeout(repaintView, 300))
+}
+
 function sendToTitlebar(channel, value) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, value)
 }
@@ -561,8 +594,35 @@ function createMainWindow() {
     }
   })
   appView.webContents.on('page-title-updated', (_e, title) => sendToTitlebar('title', title))
+  // сторінка впала (не закрили самі) — перезавантажити замість чорного вікна
+  appView.webContents.on('render-process-gone', (_e, details) => {
+    log('render gone', details.reason)
+    if (details.reason !== 'clean-exit') setTimeout(() => reloadView('render ' + details.reason), 300)
+  })
+  // сторінка зависла — якщо за 15 с не ожила, перезапустити її
+  let hang = null
+  appView.webContents.on('unresponsive', () => {
+    log('unresponsive')
+    clearTimeout(hang)
+    hang = setTimeout(() => {
+      if (!appView || appView.webContents.isDestroyed()) return
+      appView.webContents.forcefullyCrashRenderer()
+      reloadView('hang')
+    }, 15000)
+  })
+  appView.webContents.on('responsive', () => clearTimeout(hang))
+  // вручну: Ctrl+Shift+R — перезавантажити програму, не закриваючи вікна
+  appView.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'r') {
+      event.preventDefault()
+      reloadView('ctrl+shift+r')
+    }
+  })
+  wireRecovery()
 
   mainWindow.on('resize', layoutView)
+  // з трею, згорнутого стану чи після розгортання — перемалювати (інколи вікно лишалось чорним)
+  for (const ev of ['show', 'restore', 'maximize', 'unmaximize', 'focus']) mainWindow.on(ev, () => setTimeout(repaintView, 50))
   mainWindow.on('maximize', () => sendToTitlebar('maximized', true))
   mainWindow.on('unmaximize', () => sendToTitlebar('maximized', false))
   mainWindow.on('close', (event) => {

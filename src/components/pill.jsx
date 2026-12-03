@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
  * Роль задає той, хто викликає: aria-pressed (перемикач, за замовчуванням) або role="radio" + aria-checked.
  */
 export const PILL =
-  'inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap tabular-nums outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0'
+  'inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-md px-4 text-sm font-semibold whitespace-nowrap tabular-nums outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0'
 // вигляд «1 · Чіткі групи» (рішення власника 2026-12-03): невибрана — ледь помітне тло, при наведенні щільніше; вибрана — навпаки
 // до сторінки (тло кольору тексту), видно здалеку
 // «як purecss» (2026-12-03): вибрана — салатова з чорним текстом; невибрана — лінія краю, при наведенні ледь помітне тло

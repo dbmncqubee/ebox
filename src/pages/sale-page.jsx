@@ -455,7 +455,7 @@ function StoreSale({ networkId, itemId }) {
   // Телефон і планшет — лише значок поруч із пошуком (місце під товари)
   const refundButton = can(network, store.id, 'refund') && (
     <Hint label={selling ? null : registrars.length === 0 ? 'У магазині немає каси — повернення неможливе' : 'Відкрийте зміну, щоб зробити повернення'}>
-      <span tabIndex={selling ? undefined : 0} className="rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue">
+      <span tabIndex={selling ? undefined : 0} className="rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue">
         <Button type="button" size={wide ? 'lg' : 'icon-lg'} variant="secondary" aria-haspopup="dialog" aria-label="Повернення" disabled={!selling} onClick={() => setReturning(true)}>
           <Undo2 aria-hidden="true" />
           {wide && 'Повернення'}
@@ -647,7 +647,7 @@ function StoreSale({ networkId, itemId }) {
                 знижка …» → праворуч «До оплати →» на світлішому тлі */}
             <Button
               type="button"
-              className="h-14 w-full justify-between rounded-full pr-2 pl-5 shadow-gs-menu"
+              className="h-14 w-full justify-between rounded-lg pr-2 pl-4 shadow-gs-menu"
               aria-haspopup="dialog"
               onClick={() => setCartOpen(true)}
             >
@@ -669,7 +669,7 @@ function StoreSale({ networkId, itemId }) {
                   </span>
                 </span>
               </span>
-              <span className="flex h-10 shrink-0 items-center gap-1 rounded-full bg-gs-accent-fg px-4 font-bold text-gs-accent">
+              <span className="flex h-10 shrink-0 items-center gap-1 rounded-md bg-gs-accent-fg px-4 font-bold text-gs-accent">
                 До оплати
                 <ChevronRight aria-hidden="true" />
               </span>
@@ -840,7 +840,7 @@ function AddMark({ taken, full, ask }) {
     <span
       aria-hidden="true"
       className={cn(
-        'ml-auto flex h-9 w-fit min-w-9 shrink-0 items-center justify-center rounded-full px-2.5 text-sm font-semibold tabular-nums transition-colors',
+        'ml-auto flex h-9 w-fit min-w-9 shrink-0 items-center justify-center rounded-[0.625rem] px-2.5 text-sm font-semibold tabular-nums transition-colors',
         taken > 0
           ? 'accent-fill text-gs-accent-fg'
           : full && !ask

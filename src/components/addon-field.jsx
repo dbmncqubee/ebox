@@ -39,7 +39,7 @@ export function AddonField({ className, ...props }) {
     <div
       data-addon-field=""
       className={cn(
-        'bg-gs-field hover:bg-gs-field-hover has-[:focus-visible]:bg-gs-field-hover has-[[data-state=open]]:bg-gs-field-hover relative flex h-10 w-full min-w-0 items-stretch overflow-hidden rounded-full transition-[color,box-shadow,background-color] has-[[aria-invalid=true]]:ring-2 has-[[aria-invalid=true]]:ring-destructive',
+        'bg-gs-field hover:bg-gs-field-hover has-[:focus-visible]:bg-gs-field-hover has-[[data-state=open]]:bg-gs-field-hover relative flex h-10 w-full min-w-0 items-stretch overflow-hidden rounded-md transition-[color,box-shadow,background-color] has-[[aria-invalid=true]]:ring-2 has-[[aria-invalid=true]]:ring-destructive',
         className
       )}
       {...props}
