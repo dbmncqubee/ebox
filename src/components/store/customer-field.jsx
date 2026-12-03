@@ -29,19 +29,43 @@ export function useCartCustomer(network, draft) {
  * ініціалами 20px → ім’я (телефон — у полі) → бонуси праворуч («+N бонусів» за чек — унизу кошика,
  * від суми до сплати). Немає → «Новий покупець» і поля «Ім’я» → «Прізвище (необов’язково)»; покупця
  * буде створено під час оплати. Усе через 16px.
+ * compact (компактний кошик, власник 2026-12-03): назва поля — лише для диктора (у полі й так «+38 067 123 45 67»), знайдений
+ * покупець — одним рядком тексту під полем: ім’я · знижка → бонуси і gain («+N» за цей чек) праворуч.
  */
-export function CustomerField({ network, draft, onChange, disabled = false, canCreate = true }) {
+export function CustomerField({ network, draft, onChange, disabled = false, canCreate = true, compact = false, gain = 0 }) {
   const id = useId()
   const { full, customer, isNew } = useCartCustomer(network, draft)
 
   return (
     <section aria-label="Покупець" className="flex flex-col gap-3">
       <div className="flex flex-col gap-2">
-        <Label htmlFor={`${id}-phone`}>Номер телефону</Label>
-        <PhoneInput id={`${id}-phone`} value={draft.phone} disabled={disabled} onChange={(phone) => onChange({ phone })} onClear={() => onChange({ phone: '', firstName: '', lastName: '' })} />
+        <Label htmlFor={`${id}-phone`} className={compact ? 'sr-only' : undefined}>
+          {compact ? 'Номер телефону покупця' : 'Номер телефону'}
+        </Label>
+        <PhoneInput id={`${id}-phone`} value={draft.phone} disabled={disabled} onChange={(phone) => onChange({ phone })} onClear={() => onChange({ phone: '', firstName: '', lastName: '' })} {...(compact ? { placeholder: 'Телефон покупця' } : {})} />
       </div>
 
-      {full && customer && (
+      {full && customer && compact && (
+        <p className="-mt-1 flex items-center gap-2 text-sm">
+          <span className="min-w-0 truncate font-medium">
+            {customerName(customer)}
+            {customerDiscountOf(customer) > 0 && <span className="font-normal text-gs-green-fg"> · знижка {String(customerDiscountOf(customer)).replace('.', ',')}%</span>}
+          </span>
+          <span className="ml-auto flex shrink-0 items-center gap-1 font-semibold tabular-nums">
+            <Gift className="size-4 text-muted-foreground" aria-hidden="true" />
+            <span className="sr-only">Бонусів:</span>
+            {formatBonus(customer.bonus)}
+            {gain > 0 && (
+              <span className="text-gs-green-fg">
+                +{formatBonus(gain)}
+                <span className="sr-only"> за цей чек</span>
+              </span>
+            )}
+          </span>
+        </p>
+      )}
+
+      {full && customer && !compact && (
         // рядок 36px, як усі кнопки (рішення власника 2026-11-21): кружок 20px (як у списку профілів) → ім’я → бонуси;
         // телефону тут немає — він уже в полі вище
         <div className="flex h-10 items-center gap-2.5 rounded-md bg-gs-field px-3">

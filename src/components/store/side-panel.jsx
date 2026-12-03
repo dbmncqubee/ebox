@@ -135,7 +135,7 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
   // Назва → дії → ×: кнопки 40px притиснуті до верху (край 8px), назва по центру рядка
   const header = (
     <div className="flex shrink-0 items-start gap-3 px-3 pt-3 pb-3">
-      <h2 className="min-w-0 flex-1 self-center text-xl leading-snug font-bold tracking-tight break-words">{title}</h2>
+      <h2 className="min-w-20 flex-1 self-center text-xl leading-snug font-bold tracking-tight break-words">{title}</h2>
       {actions && <div className="flex shrink-0 items-center gap-3">{actions}</div>}
       {(closable || !wide) && (
         <Hint label="Закрити">

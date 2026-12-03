@@ -10,13 +10,17 @@ import { FIELD_BUTTON } from '@/components/field-button'
  * label — назва товару (для диктора: «Менше «…»», «Більше «…»»).
  * Число можна вводити (input: { value, onChange, onBlur, 'aria-label' }) або лише показувати (text).
  */
-export function QuantityStepper({ label, text, input, unit, onDec, onInc, decDisabled = false, incDisabled = false, className }) {
+export function QuantityStepper({ label, text, input, unit, onDec, onInc, decDisabled = false, incDisabled = false, compact = false, className }) {
   return (
     <div className={cn('flex items-center gap-2', className)}>
-      {/* наведення на будь-яку частину (−, число, +) чи курсор у числі — світлішає ВСЕ поле, як звичайне поле (рішення власника 2026-12-02) */}
+      {/* наведення на будь-яку частину (−, число, +) чи курсор у числі — світлішає ВСЕ поле, як звичайне поле (рішення власника 2026-12-02).
+          compact — вужче (112px), для рядка компактного кошика (одиниця — у рядку під назвою) */}
       <div
         data-slot="quantity-stepper"
-        className="flex h-10 w-32 items-center overflow-hidden rounded-md bg-gs-field px-1 transition-colors hover:bg-gs-field-hover focus-within:bg-gs-field-hover pointer-coarse:w-36"
+        className={cn(
+          'flex h-10 items-center overflow-hidden rounded-md bg-gs-field px-1 transition-colors hover:bg-gs-field-hover focus-within:bg-gs-field-hover',
+          compact ? 'w-28 pointer-coarse:w-32' : 'w-32 pointer-coarse:w-36'
+        )}
       >
         <Button
           type="button"
@@ -53,7 +57,7 @@ export function QuantityStepper({ label, text, input, unit, onDec, onInc, decDis
           <Plus aria-hidden="true" />
         </Button>
       </div>
-      {unit && <span className="text-sm text-muted-foreground">{unit}</span>}
+      {unit && !compact && <span className="text-sm text-muted-foreground">{unit}</span>}
     </div>
   )
 }

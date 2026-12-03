@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/page'
-import { memo, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useVirtualList, useVirtualRows, VirtualGap, VirtualSpacer } from '@/components/virtual-rows'
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { WorkplacePicker } from '@/components/app/workplace'
@@ -12,6 +12,7 @@ import {
   Loader2,
   Check,
   ChevronRight,
+  Ellipsis,
   PackageOpen,
   Inbox,
   Plus,
@@ -25,7 +26,6 @@ import {
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { usePrinterSettings } from '@/hooks/use-printers'
 import { getPrinterSettings, savePrinterSettings } from '@/lib/printers'
@@ -43,6 +43,7 @@ import { useCart, useCartDesks } from '@/hooks/use-cart'
 import { chooseSeller, clearCart, resetSeller, setCartCustomer, setCartDiscount, setCartLines } from '@/lib/carts'
 import { DeskBar } from '@/components/store/desk-bar'
 import { SellerMenu } from '@/components/store/seller-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { sellersHere } from '@/lib/sellers'
 import { allocateDiscounts, autoPart, groupsOf, lineCap, memberLimitOf, withDescendants } from '@/lib/discounts'
 import { DiscountDialog } from '@/components/store/discount-dialog'
@@ -78,7 +79,6 @@ import { createCustomer, customerDiscountOf, findCustomer, phoneDigits } from '@
 import { useCustomers } from '@/hooks/use-customers'
 import { can, canSellIn } from '@/lib/networks'
 import { isFiscalMode } from '@/lib/fiscal/docs'
-import { Checkbox } from '@/components/checkbox-cell'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
 import { playScanSignal } from '@/lib/scan-sound'
 import { getProductById, UNITS } from '@/lib/products'
@@ -172,6 +172,9 @@ function StoreSale({ networkId, itemId }) {
 
   const [receiptOpen, setReceiptOpen] = useState(false)
   const [clearing, setClearing] = useState(false)
+  // «Фіскалізувати чек» — у меню ⋯ шапки кошика; показуємо, коли низ кошика каже, що можна (власник / правило «Продавати без фіскалізації»)
+  const fiscalize = useFiscalize()
+  const [fiscalOption, setFiscalOption] = useState(false)
   // «Повернення» (кнопка праворуч від пошуку): чеки всієї мережі; видатковий чек — потім у вікні чека.
   // «Повернути» в «Чеках» веде сюди з ?return=<id чека> — вікно відкривається одразу з цим чеком
   const [searchParams, setSearchParams] = useSearchParams()
@@ -473,6 +476,7 @@ function StoreSale({ networkId, itemId }) {
       sellerId={sellerId}
       onCustomerChange={(patch) => setCustomerDraft((current) => ({ ...current, ...patch }))}
       costOf={costUah}
+      onFiscalOption={setFiscalOption}
       onPaid={(receipt, registrarId, phone) => {
         clearCart(store.id)
         const place = receiptPlace(network, store.id, registrarId)
@@ -642,25 +646,60 @@ function StoreSale({ networkId, itemId }) {
           onOpenChange={setCartOpen}
           title="Кошик"
           closable={false}
-          // кілька продавців — чий цей стіл (чек піде від його імені); натиснули — випадний список, змінити продавця без пароля
+          // кілька продавців — чий цей стіл (чек піде від його імені); натиснули — випадний список, змінити продавця без пароля.
+          // ПК — кнопкою в шапці (компактний кошик, власник 2026-12-03); телефон і планшет — рядком під шапкою (у шапці зміна)
           subheader={
-            selling && manySellers && seller ? (
+            !wide && selling && manySellers && seller ? (
               <SellerMenu people={sellerPeople} current={sellerId} desks={sellerDesks} meId={currentUser?.id} onChoose={(id) => chooseSeller(store.id, id)} />
             ) : undefined
           }
           actions={
             <>
-              {/* кошик не порожній — «Очистити кошик» кнопкою з текстом (рішення власника 2026-12-01), з підтвердженням (правило
-                  «Прибирати товар з кошика»); столи — під пошуком */}
-              {selling && lines.length > 0 && can(network, store.id, 'cartRemove') && (
-                <Button type="button" variant="danger" aria-haspopup="dialog" onClick={() => setClearing(true)}>
-                  <Trash2 aria-hidden="true" />
-                  Очистити кошик
-                </Button>
+              {wide && selling && manySellers && seller && (
+                <SellerMenu compact people={sellerPeople} current={sellerId} desks={sellerDesks} meId={currentUser?.id} onChoose={(id) => chooseSeller(store.id, id)} />
               )}
               {/* телефон і планшет: стан термінала й кнопка зміни — тут; ПК — праворуч від «Повернення» (рішення власника 2026-12-01).
                   ShiftBar тримає й вікна Z-звіту — тож він завжди рівно в одному місці */}
               {!wide && <ShiftBar network={network} store={store} layout="header" />}
+              {/* ⋯ — дії з кошиком (компактний кошик, власник 2026-12-03, варіант «К»): «Фіскалізувати чек» (власник / правило
+                  «Продавати без фіскалізації»), «Очистити кошик» — з підтвердженням (правило «Прибирати товар з кошика») */}
+              {selling && (fiscalOption || (lines.length > 0 && can(network, store.id, 'cartRemove'))) && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label="Дії з кошиком">
+                      <Ellipsis aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent side="bottom" align="end" className="w-64 rounded-md">
+                    <DropdownMenuGroup>
+                      {fiscalOption && (
+                        <DropdownMenuItem
+                          role="menuitemcheckbox"
+                          aria-checked={fiscalize}
+                          onSelect={(event) => {
+                            event.preventDefault()
+                            chooseFiscalize(!fiscalize)
+                          }}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={cn('flex size-4 shrink-0 items-center justify-center rounded-[4px] border-2', fiscalize ? 'border-primary bg-primary text-primary-foreground' : 'border-gs-900')}
+                          >
+                            {fiscalize && <Check className="size-3 text-current" strokeWidth={3} />}
+                          </span>
+                          Фіскалізувати чек
+                        </DropdownMenuItem>
+                      )}
+                      {lines.length > 0 && can(network, store.id, 'cartRemove') && (
+                        <DropdownMenuItem variant="destructive" aria-haspopup="dialog" onSelect={() => setClearing(true)}>
+                          <Trash2 aria-hidden="true" />
+                          Очистити кошик
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
             </>
           }
           footer={selling ? cartFooter : undefined}
@@ -1028,6 +1067,31 @@ function addState({ product, here, taken, canAdd, elsewhere }) {
 
 /** Останній вибір галочки «Фіскалізувати чек» на цьому пристрої. */
 const FISCALIZE_KEY = 'ebox.fiscalize'
+// «Фіскалізувати чек» — у меню ⋯ шапки кошика, а діє в оплаті (низ кошика): спільний стан на пристрої
+const fiscalSubs = new Set()
+let fiscalMemory = null // localStorage недоступний — вибір діє до перезавантаження
+const readFiscalize = () => {
+  if (fiscalMemory != null) return fiscalMemory
+  try {
+    return localStorage.getItem(FISCALIZE_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+const chooseFiscalize = (value) => {
+  fiscalMemory = value
+  try {
+    localStorage.setItem(FISCALIZE_KEY, value ? '1' : '0')
+  } catch {
+    // не запам’ятали — діє до перезавантаження
+  }
+  fiscalSubs.forEach((fn) => fn())
+}
+const subscribeFiscalize = (fn) => {
+  fiscalSubs.add(fn)
+  return () => fiscalSubs.delete(fn)
+}
+const useFiscalize = () => useSyncExternalStore(subscribeFiscalize, readFiscalize, () => true)
 
 /** Тло блоку товару з характеристиками (як на «Товарах»): прямокутне, без заокруглень. */
 const BLOCK = '[&>td]:bg-gs-a100'
@@ -1197,116 +1261,107 @@ function LastSale({ sale, onOpen }) {
 }
 
 /**
- * Рядки кошика — картки (заокруглення 14px, через 8px): назва, артикул і ціна → «прибрати»;
- * нижче кількість (− N +) і сума.
+ * Рядки кошика — компактно (власник 2026-12-03, варіант «К»: «в корзине очень мало места… товара почти не видно»): рядок ~64px —
+ * назва (до 2 рядків) і під нею ціна за одиницю · знижка → «− N +» (112px) → сума (стара закреслена над нею). Натиснули назву —
+ * під рядком розкривається решта: артикул, ціна в картці / у валюті, знижка докладно, і кнопки — ціна вручну (з правилом),
+ * «Знижка», «Прибрати». Позиції — через лінію.
  */
 function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, canRemove = true, canDiscount = false, onDiscount, canPrice = false, onPrice }) {
+  const [openKey, setOpenKey] = useState(null)
   if (lines.length === 0) {
     return (
       <EmptyState icon={ShoppingCart} title="Кошик порожній" plain />
     )
   }
-  const lineBody = ({ key, product, quantity, price, listPrice, priceManual, gross, discount, cap, blocked, entry, promo, promoName }, label) => (
-    <>
-      <div className="flex items-start gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="text-sm font-medium break-words">{label}</span>
-          {/* під назвою — спершу артикул (чи код), потім ціна */}
-          {product.sku && (
-            <span className="font-mono text-xs break-all text-muted-foreground">{product.sku || product.code}</span>
-          )}
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {price == null
-              ? `курс ${product.saleCurrency} недоступний`
-              : `${formatUah(price)} × ${amount.format(quantity)} ${UNITS[product.unit]?.short ?? ''}`}
-            {showForeign && product.saleCurrency && product.saleCurrency !== BASE_CURRENCY && (
-              <> · {formatAmount(product.salePrice, product.saleCurrency, kindOf(currencies, product.saleCurrency))}</>
-            )}
-          </span>
-          {/* ціну ввели вручну — видно, яка в картці, і чому немає знижок */}
-          {priceManual && (
-            <span className="text-xs font-medium text-gs-amber-fg tabular-nums">Ціна вручну · у картці {formatUah(listPrice)} · знижки не діють</span>
-          )}
-          {/* знижка позиції (своя й частка знижки на чек) — зеленим, з відсотком від суми */}
-          {discount > 0 && (
-            <span className="text-xs font-medium text-gs-green-fg tabular-nums">
-              Знижка −{formatUah(discount)} ({String(Math.round((discount / gross) * 1000) / 10).replace('.', ',')}%)
-              {promoName && promo > 0 ? ` · акція «${promoName}»` : ''}
-            </span>
-          )}
-        </div>
-        {/* «Знижка на позицію»: заборонено — недоступна, причина в підказці */}
-        {canDiscount && price != null && (
-          <Hint label={cap > 0 || entry ? (entry ? 'Змінити знижку' : 'Знижка') : blocked || 'Знижку дати не можна'}>
-            <span tabIndex={cap > 0 || entry ? undefined : 0} className="shrink-0 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue">
-              <Button
-                type="button"
-                variant="secondary"
-                size="icon-sm"
-                className={cn(entry && 'text-gs-green-fg hover:text-gs-green-fg')}
-                aria-haspopup="dialog"
-                aria-label={`Знижка на «${product.name}»`}
-                disabled={!(cap > 0 || entry)}
-                onClick={() => onDiscount(key)}
-              >
-                <BadgePercent aria-hidden="true" />
-              </Button>
-            </span>
-          </Hint>
-        )}
-        {canRemove && (
-          <Hint label="Прибрати">
-          <Button
-            type="button"
-            variant="secondary"
-            size="icon-sm"
-            className="shrink-0"
-            aria-label={`Прибрати «${product.name}» з кошика`}
-            onClick={() => onQuantity(key, 0)}
-          >
-            <X aria-hidden="true" />
-          </Button>
-          </Hint>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          {/* ціна вручну — ліворуч від кількості (лише з правилом «Змінювати ціну товару в кошику») */}
-          {canPrice && price != null && <CartPrice product={product} price={price} onPrice={(value) => onPrice(key, value)} />}
-          {/* «− N +» одним полем, одиниця — за полем; без правила «Прибирати товар» — не менше 1,
-              не більше, ніж є в магазині */}
-          <CartQuantity product={product} quantity={quantity} max={maxOf(product)} canRemove={canRemove} onQuantity={(value) => onQuantity(key, value)} />
-        </div>
-        {/* зі знижкою — стара сума закреслена над новою; на вузькому екрані з полем ціни сума переходить на свій рядок — теж праворуч */}
-        <span className="ml-auto flex flex-col items-end gap-1 tabular-nums">
-          {discount > 0 && <span className="text-xs text-muted-foreground line-through">{formatUah(gross)}</span>}
-          <span className="text-base font-semibold">
-            {price == null ? '—' : formatUah(Math.round((gross - discount) * 100) / 100)}
-          </span>
-        </span>
-      </div>
-    </>
-  )
-
+  const pctOf = (discount, gross) => String(Math.round((discount / gross) * 1000) / 10).replace('.', ',')
   return (
-    // позиції — рядками через лінію, без окремих карток (новий вигляд, рішення власника 2026-12-02 «Все разом»)
     <ul className="flex flex-col divide-y" aria-label="Товари в кошику">
-      {lines.map((line) => (
-        <li key={line.key} className="flex flex-col gap-2 py-3 first:pt-0">
-          {/* варіант — назва товару, під нею значення характеристик («Синій · M»); у фіскальному чеку — повна назва */}
-          {lineBody(
-            line,
-            line.product.variant ? (
-              <>
-                {baseName(line.product)}
-                <span className="block text-xs font-normal text-muted-foreground">{optionLabel(line.product)}</span>
-              </>
-            ) : (
-              line.product.name
-            )
-          )}
-        </li>
-      ))}
+      {lines.map(({ key, product, quantity, price, listPrice, priceManual, gross, discount, cap, blocked, entry, promo, promoName }) => {
+        const open = openKey === key
+        const unit = UNITS[product.unit]?.short ?? ''
+        const foreign = showForeign && product.saleCurrency && product.saleCurrency !== BASE_CURRENCY
+        const name = product.variant ? baseName(product) : product.name
+        const canDisc = canDiscount && price != null
+        return (
+          <li key={key} className="flex flex-col gap-2 py-2 first:pt-0">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-label={`${product.name} — ${open ? 'згорнути' : 'ціна, знижка, прибрати'}`}
+                onClick={() => setOpenKey(open ? null : key)}
+                className="flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-sm text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+              >
+                <span className="line-clamp-2 text-sm leading-[1.125rem] font-medium break-words">{name}</span>
+                {/* варіант — значення характеристик («Синій · M»); у фіскальному чеку — повна назва */}
+                {product.variant && <span className="max-w-full truncate text-xs text-muted-foreground">{optionLabel(product)}</span>}
+                <span className="max-w-full truncate text-xs text-muted-foreground tabular-nums">
+                  {price == null ? `курс ${product.saleCurrency} недоступний` : `${formatUah(price)}${unit ? ` / ${unit}` : ''}`}
+                  {priceManual && <span className="font-medium text-gs-amber-fg"> · вручну</span>}
+                  {discount > 0 && <span className="font-medium text-gs-green-fg"> · −{pctOf(discount, gross)}%</span>}
+                </span>
+              </button>
+              {/* «− N +» — число можна ввести; без правила «Прибирати товар» — не менше 1, не більше, ніж є в магазині */}
+              <CartQuantity product={product} quantity={quantity} max={maxOf(product)} canRemove={canRemove} onQuantity={(value) => onQuantity(key, value)} compact />
+              <span className="flex min-w-[5.25rem] shrink-0 flex-col items-end tabular-nums">
+                {discount > 0 && <span className="text-xs whitespace-nowrap text-muted-foreground line-through">{formatUah(gross)}</span>}
+                <span className="text-sm font-semibold whitespace-nowrap">{price == null ? '—' : formatUah(Math.round((gross - discount) * 100) / 100)}</span>
+              </span>
+            </div>
+            {open && (
+              <div className="flex flex-col gap-2">
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {[
+                    product.sku || product.code ? `Артикул ${product.sku || product.code}` : null,
+                    price != null ? `${formatUah(price)} × ${amount.format(quantity)} ${unit}`.trim() : null,
+                    foreign ? formatAmount(product.salePrice, product.saleCurrency, kindOf(currencies, product.saleCurrency)) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  {/* ціну ввели вручну — видно, яка в картці, і чому немає знижок */}
+                  {priceManual && <span className="block font-medium text-gs-amber-fg">Ціна вручну · у картці {formatUah(listPrice)} · знижки не діють</span>}
+                  {discount > 0 && (
+                    <span className="block font-medium text-gs-green-fg">
+                      Знижка −{formatUah(discount)} ({pctOf(discount, gross)}%){promoName && promo > 0 ? ` · акція «${promoName}»` : ''}
+                    </span>
+                  )}
+                </span>
+                {(canPrice || canDisc || canRemove) && (
+                  <div className="flex items-center gap-2">
+                    {/* ціна вручну (правило «Змінювати ціну товару в кошику») */}
+                    {canPrice && price != null && <CartPrice product={product} price={price} onPrice={(value) => onPrice(key, value)} />}
+                    {/* «Знижка на позицію»: заборонено — недоступна, причина в підказці */}
+                    {canDisc && (
+                      <Hint label={cap > 0 || entry ? null : blocked || 'Знижку дати не можна'}>
+                        <span tabIndex={cap > 0 || entry ? undefined : 0} className="shrink-0 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            className={cn(entry && 'text-gs-green-fg hover:text-gs-green-fg')}
+                            aria-haspopup="dialog"
+                            aria-label={`Знижка на «${product.name}»`}
+                            disabled={!(cap > 0 || entry)}
+                            onClick={() => onDiscount(key)}
+                          >
+                            <BadgePercent aria-hidden="true" />
+                            {entry ? 'Змінити знижку' : 'Знижка'}
+                          </Button>
+                        </span>
+                      </Hint>
+                    )}
+                    {canRemove && (
+                      <Button type="button" variant="danger" className="ml-auto shrink-0" aria-label={`Прибрати «${product.name}» з кошика`} onClick={() => onQuantity(key, 0)}>
+                        <Trash2 aria-hidden="true" />
+                        Прибрати
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -1363,7 +1418,7 @@ const WHOLE_UNITS = new Set(['pcs', 'pack'])
  * 24 пляшки без 23 натискань). Поки вводять — свій текст; правильне число одразу в кошику (не більше, ніж є в
  * магазині); неправильне чи порожнє — після виходу з поля повертається як було. Enter — вийти з поля.
  */
-function CartQuantity({ product, quantity, max, canRemove, onQuantity }) {
+function CartQuantity({ product, quantity, max, canRemove, onQuantity, compact = false }) {
   const [text, setText] = useState(null) // null — не редагують, показуємо кількість з кошика
   const whole = WHOLE_UNITS.has(product.unit)
   const parse = (raw) => {
@@ -1377,6 +1432,7 @@ function CartQuantity({ product, quantity, max, canRemove, onQuantity }) {
     <QuantityStepper
       label={product.name}
       unit={UNITS[product.unit]?.short}
+      compact={compact}
       input={{
         value: shown,
         'aria-label': `Кількість «${product.name}»`,
@@ -1425,9 +1481,10 @@ const PAY_METHODS = [
 ]
 
 /**
- * Нижня панель кошика: «Разом» → спосіб оплати (Готівка / Картка / Змішана, сегменти 40px) →
- * для готівки — «Отримано від покупця» і решта; для змішаної — готівка і решта карткою;
- * для картки поля немає → «Оплатити». Рядки через 16px.
+ * Нижня панель кошика — компактно (власник 2026-12-03, варіант «К»): «Разом» і знижки одним рядком (є знижка чи її можна дати) →
+ * телефон покупця (знайдений — ім’я · знижка · бонуси одним рядком під полем) → «До сплати» великим → спосіб оплати (Готівка /
+ * Картка / Змішана, сегменти 40px) → для готівки поле «Отримано … ₴» на всю ширину і «Решта» під ним; для змішаної — «Готівкою» і
+ * «Карткою» під ним; для картки поля немає → «Оплатити». «Фіскалізувати чек» — у меню ⋯ шапки (знято — нагадування над «Оплатити»).
  * Оплата лише при відкритій зміні цього касира, з товарами і відомими цінами.
  * Покупець (телефон у кошику): номер неповний або новий без імені — оплатити не можна;
  * новий покупець створюється під час оплати, бонуси нараховуються на нього.
@@ -1439,7 +1496,7 @@ const PAY_METHODS = [
  * після схвалення банку, з даними оплати. Термінал схвалив, а чек не провівся — оплата пам’ятається (paidCard):
  * повторне «Провести чек» карткою вдруге не списує; можна й «Повернути гроші на картку».
  */
-function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null }) {
+function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, onFiscalOption }) {
   const cartCustomer = useCartCustomer(network, customerDraft)
   const shifts = useShifts()
   const { currentUser } = useAuth()
@@ -1457,21 +1514,12 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   // власнику й тим, хто має правило «Продавати без фіскалізації»; запам’ятовується на пристрої (останній вибір)
   const saleMode = myShift?.mode ?? autoRegistrar?.mode ?? null
   const canSkipFiscal = isFiscalMode(saleMode) && (Boolean(network.access?.isOwner) || can(network, store.id, 'noFiscal'))
-  const [fiscalize, setFiscalize] = useState(() => {
-    try {
-      return localStorage.getItem(FISCALIZE_KEY) !== '0'
-    } catch {
-      return true
-    }
-  })
-  const chooseFiscalize = (value) => {
-    setFiscalize(value)
-    try {
-      localStorage.setItem(FISCALIZE_KEY, value ? '1' : '0')
-    } catch {
-      // не запам’ятали — діє до перезавантаження
-    }
-  }
+  // галочка — у меню ⋯ шапки кошика (компактний кошик, власник 2026-12-03): шапці кажемо, чи її показувати
+  const fiscalize = useFiscalize()
+  useEffect(() => {
+    onFiscalOption?.(canSkipFiscal)
+    return () => onFiscalOption?.(false)
+  }, [canSkipFiscal, onFiscalOption])
   // спосіб оплати: за замовчуванням не обрано; обрати можна лише з товарами й відкритою зміною (або зміною, що відкриється сама)
   const [method, setMethod] = useState(null)
   const [received, setReceived] = useState('')
@@ -1709,61 +1757,60 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     }
   }
 
+  // «Разом» і знижки — одним рядком: «Разом» (закреслено, коли є знижка чи бонуси) → «Знижка на чек» (посилання; право «Давати
+  // знижку») → сума ВСІХ знижок кошика (позицій, покупця, акцій, на чек); з чого вона — у підказці
+  const discounted = spend > 0 || discount > 0.001
+  const giveDiscount = Boolean(onReceiptDiscount && canChoose)
+  const discountParts = [
+    promoDiscount > 0 ? `акції −${formatUah(promoDiscount)}` : null,
+    buyerDiscount > 0 ? `покупця ${String(buyerPct).replace('.', ',')}% −${formatUah(buyerDiscount)}` : null,
+    discount - buyerDiscount - promoDiscount > 0.001 ? `касира −${formatUah(Math.round((discount - buyerDiscount - promoDiscount) * 100) / 100)}` : null,
+  ].filter(Boolean)
+  const seeCustomers = can(network, store.id, 'customersView')
+
   return (
     <>
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-sm text-muted-foreground">Разом</span>
-        <span className={cn('tabular-nums', spend > 0 || discount > 0 ? 'text-lg font-semibold text-muted-foreground line-through' : 'text-3xl font-bold tracking-tight leading-none')}>
-          {formatUah(total)}
-        </span>
-      </div>
-
-      {/* Знижка: «Знижка на чек» (посилання; право «Давати знижку») → сума всіх знижок кошика праворуч */}
-      {/* знижка покупця (його номер у кошику) — сама, окремим рядком */}
-      {/* акції (автоматична знижка на період) — сама, окремим рядком */}
-      {promoDiscount > 0 && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm text-muted-foreground">Акції</span>
-          <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(promoDiscount)}</span>
-        </div>
-      )}
-      {buyerDiscount > 0 && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm text-muted-foreground">Знижка покупця · {String(buyerPct).replace('.', ',')}%</span>
-          <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(buyerDiscount)}</span>
-        </div>
-      )}
-      {(discount - buyerDiscount - promoDiscount > 0.001 || (onReceiptDiscount && canChoose)) && (
-        <div className="flex items-center justify-between gap-2">
-          {onReceiptDiscount && canChoose ? (
-            <Button variant="link" type="button" aria-haspopup="dialog" onClick={onReceiptDiscount}>
-              {receiptDiscount
-                ? `Знижка на чек${receiptDiscount.type === 'percent' ? ` · ${String(receiptDiscount.value).replace('.', ',')}%` : ''}`
-                : 'Знижка на чек'}
-            </Button>
-          ) : (
-            <span className="text-sm text-muted-foreground">Знижка</span>
-          )}
-          {discount - buyerDiscount - promoDiscount > 0.001 && (
-            <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(Math.round((discount - buyerDiscount - promoDiscount) * 100) / 100)}</span>
-          )}
+      {(discounted || giveDiscount) && (
+        <div className="flex min-h-6 items-center justify-between gap-3 text-sm tabular-nums">
+          <span className="whitespace-nowrap text-muted-foreground">
+            Разом <span className={cn('font-medium', discounted && 'line-through')}>{formatUah(total)}</span>
+          </span>
+          <span className="flex min-w-0 items-center justify-end gap-2">
+            {giveDiscount ? (
+              <Button variant="link" type="button" aria-haspopup="dialog" className="min-w-0 truncate" onClick={onReceiptDiscount}>
+                {receiptDiscount
+                  ? `Знижка на чек${receiptDiscount.type === 'percent' ? ` · ${String(receiptDiscount.value).replace('.', ',')}%` : ''}`
+                  : 'Знижка на чек'}
+              </Button>
+            ) : (
+              discount > 0.001 && <span className="text-muted-foreground">знижка</span>
+            )}
+            {discount > 0.001 && (
+              <span className="font-semibold whitespace-nowrap text-gs-green-fg" title={discountParts.join(' · ')}>
+                −{formatUah(discount)}
+                {discountParts.length > 0 && <span className="sr-only"> ({discountParts.join(', ')})</span>}
+              </span>
+            )}
+          </span>
         </div>
       )}
 
-      {/* Покупець: «Номер телефону» (одне поле, видно завжди — рішення власника) → картка покупця або поля нового */}
-      {can(network, store.id, 'customersView') && (
+      {/* Покупець: телефон (одне поле, видно завжди — рішення власника) → знайдений одним рядком або поля нового */}
+      {seeCustomers && (
         <CustomerField
           network={network}
           draft={customerDraft}
           onChange={onCustomerChange}
           disabled={!canChoose}
           canCreate={canCreateCustomer}
+          compact
+          gain={willGet}
         />
       )}
 
       {/* Списання бонусів: «Списати бонуси» → «Використати всі» праворуч; під ними поле (₴) */}
       {canUseBonus && (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor={`${fieldId}-bonus`}>Списати бонуси</Label>
             <Button variant="link"
@@ -1788,18 +1835,16 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
           </AddonField>
         </div>
       )}
-      {(spend > 0 || discount > 0) && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-medium">До сплати</span>
-          <span className="text-3xl font-bold tracking-tight leading-none tabular-nums">{formatUah(toPay)}</span>
-        </div>
-      )}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium">До сплати</span>
+        <span className="text-3xl font-bold tracking-tight leading-none tabular-nums">{formatUah(toPay)}</span>
+      </div>
 
-
-      {willGet > 0 && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm text-muted-foreground">Бонусів за чек</span>
-          <span className="text-sm font-semibold text-gs-green-fg tabular-nums">+{formatBonus(willGet)}</span>
+      {/* бонуси за чек: знайдений покупець — уже в його рядку («+N»); новий — окремим рядком */}
+      {willGet > 0 && !(seeCustomers && cartCustomer.customer) && (
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span className="text-muted-foreground">Бонусів за чек</span>
+          <span className="font-semibold text-gs-green-fg tabular-nums">+{formatBonus(willGet)}</span>
         </div>
       )}
 
@@ -1813,25 +1858,27 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       />
       )}
 
-      {/* каса з терміналом: картку проводить термінал ПриватБанку */}
-
+      {/* готівка — «Отримано … ₴» на всю ширину, «Решта» під полем (власник 2026-12-03); змішана — «Готівкою», під ним «Карткою» */}
       {needMethod && (method === 'cash' || method === 'mixed') && (
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={fieldId}>{method === 'cash' ? 'Отримано від покупця' : 'Готівкою'}</Label>
-          <Input
+        <AddonField>
+          <label htmlFor={fieldId} className="flex shrink-0 items-center pl-3 text-sm text-muted-foreground">
+            {method === 'cash' ? 'Отримано' : 'Готівкою'}
+          </label>
+          <AddonInput
             id={fieldId}
             value={received}
             onChange={(event) => setReceived(event.target.value)}
             inputMode="decimal"
             autoComplete="off"
-            placeholder={method === 'cash' ? formatUah(cashDue) : '0,00'}
+            placeholder={method === 'cash' ? formatUah(cashDue).replace(/\s*₴$/, '') : '0,00'}
             aria-invalid={problem ? true : undefined}
-            className="h-10 text-right tabular-nums"
+            className="text-right tabular-nums"
           />
-        </div>
+          <AddonText>₴</AddonText>
+        </AddonField>
       )}
 
-      {/* готівка: заокруглення до 10 коп. → «До сплати» (лише якщо сума не кратна 10 коп.) */}
+      {/* готівка: заокруглення до 10 коп. → «До сплати готівкою» (лише якщо сума не кратна 10 коп.) */}
       {needMethod && method === 'cash' && rounding !== 0 && (
         <>
           <div className="flex items-center justify-between gap-2">
@@ -1845,7 +1892,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         </>
       )}
 
-      {/* Решта (готівка) або доплата карткою (змішана) */}
+      {/* Решта (готівка) або доплата карткою (змішана) — під полем */}
       {needMethod && method === 'cash' && !problem && (
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm text-muted-foreground">Решта</span>
@@ -1875,19 +1922,12 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         </Button>
       )}
 
-      {canSkipFiscal && (
-        <div className="-my-1 -ml-3 flex items-center">
-          <Checkbox checked={fiscalize} onChange={chooseFiscalize} label="Фіскалізувати чек" />
-          <button type="button" className="text-left text-sm" onClick={() => chooseFiscalize(!fiscalize)}>
-            Фіскалізувати чек
-            {!fiscalize && <span className="block text-xs text-muted-foreground">Чек не піде в податкову й не ввійде в Z-звіт</span>}
-          </button>
-        </div>
+      {/* «Фіскалізувати чек» знято (меню ⋯ у шапці) — нагадування, щоб не забули */}
+      {canSkipFiscal && !fiscalize && (
+        <p className="text-sm font-medium text-gs-amber-fg">Без фіскалізації — чек не піде в податкову й не ввійде в Z-звіт</p>
       )}
       <Hint label={needMethod ? 'Оплатити' : 'Провести'}>
-        {/* головна дія каси — 52px на всю ширину, 16px (новий вигляд 2026-12-02; як «Провести прихід») */}
         <Button type="button" disabled={blocked} onClick={pay} className="h-10 w-full text-base">
-
           {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
           {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : needMethod ? `Оплатити ${formatUah(method === 'cash' ? cashDue : toPay)}` : 'Провести'}
         </Button>

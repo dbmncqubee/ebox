@@ -1,6 +1,7 @@
 import { Check, ChevronDown } from 'lucide-react'
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Button } from '@/components/ui/button'
 import { UserAvatar } from '@/components/user-avatar'
 import { formatShortName } from '@/lib/user-name'
 
@@ -10,12 +11,20 @@ import { formatShortName } from '@/lib/user-name'
  * пароля, продавцем цього ж столу: кошик лишається (lib/carts chooseSeller, власник 2026-12-03).
  *   people — [{ id, …профіль }], current — id продавця, desks — { [id людини]: номер її першого столу }, meId — хто ввійшов.
  */
-export function SellerMenu({ people, current, desks = {}, meId, onChoose }) {
+export function SellerMenu({ people, current, desks = {}, meId, onChoose, compact = false }) {
   const seller = people.find((p) => p.id === current) ?? people[0] ?? null
   if (!seller) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
+        {compact ? (
+          // компактний кошик (ПК, власник 2026-12-03): кнопкою 40px у шапці кошика, без тла у спокої — фото · Прізвище І. ⌄
+          <Button type="button" variant="secondary" className="max-w-44 min-w-0 gap-2 px-2" aria-label={`Продає ${formatShortName(seller)} — змінити продавця`}>
+            <UserAvatar user={seller} className="size-6" fallbackClassName="text-xs" />
+            <span className="min-w-0 truncate">{formatShortName(seller)}</span>
+            <ChevronDown className="size-4 shrink-0 opacity-60" aria-hidden="true" />
+          </Button>
+        ) : (
         <button
           type="button"
           aria-label={`Продає ${formatShortName(seller)} — змінити продавця`}
@@ -25,8 +34,9 @@ export function SellerMenu({ people, current, desks = {}, meId, onChoose }) {
           <span className="min-w-0 truncate">Продає {formatShortName(seller)}</span>
           <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
         </button>
+        )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="bottom" align="start" className="w-64 rounded-md">
+      <DropdownMenuContent side="bottom" align={compact ? 'end' : 'start'} className="w-64 rounded-md">
         <DropdownMenuLabel>Хто продає на цій касі</DropdownMenuLabel>
         <DropdownMenuGroup>
           {people.map((p) => {
