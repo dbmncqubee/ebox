@@ -92,7 +92,7 @@ function TableCell({
       className={cn(
         // як у shadcn/ui: p-2 (рядок ~40px), крайні клітинки — 16px від заокругленої рамки
         // тонка лінія між рядками (вигляд «1 · Чіткі групи», 2026-12-03); під останнім — немає (TableBody)
-        "h-10 border-b border-gs-line px-2 py-2.5 align-middle whitespace-nowrap text-gs-1000 transition-colors group-hover/row:bg-gs-100 group-has-aria-expanded/row:bg-gs-100 group-data-[state=selected]/row:bg-gs-100 [&:has([role=checkbox])]:pr-0",
+        "h-10 border-b border-gs-line px-2 py-2.5 align-middle whitespace-nowrap text-gs-1000 transition-colors group-hover/row:bg-(--table-row-hover) group-has-aria-expanded/row:bg-(--table-row-hover) group-data-[state=selected]/row:bg-(--table-row-hover) [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}

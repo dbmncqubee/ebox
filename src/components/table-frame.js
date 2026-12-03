@@ -13,5 +13,5 @@ export const TABLE_FRAME =
   '@container table-scroll min-h-[min(12rem,max-content)] shrink! overflow-auto ' +
   '[&_[data-slot=table-container]]:overflow-visible ' +
   '[&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10 ' +
-  // шапка — тло картки (як рядки), лінія під нею — рамка клітинок шапки (ui/table.jsx), така сама, як між рядками
+  // вигляд таблиці — КАРТКА (index.css «Таблиця — картка»): рамка, заокруглення, смуга шапки й тло рядків — там
   '[&_th]:bg-gs-bg2'

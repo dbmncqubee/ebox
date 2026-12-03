@@ -320,7 +320,7 @@
     background-color: var(--table-head-glass) !important; /* сильніше за hover:bg-* рядка (шар utilities) */
   }
   .table-scroll::-webkit-scrollbar-track:vertical {
-    margin-top: calc(2.25rem + var(--glass-top, 0px)); /* під склом угорі сторінки — нижче панелей і шапки */
+    margin-top: calc(2.75rem + var(--glass-top, 0px)); /* під склом угорі сторінки — нижче панелей і шапки */
     margin-bottom: 0.5rem;
   }
   .table-scroll::-webkit-scrollbar-track:horizontal {
@@ -468,7 +468,7 @@
 /* (2026-12-03: розділи — у рамках-списках, без ліній між розділами; останній рядок рамки — зі своїм полем знизу) */
 /* рядок, до якого прокручуємо (стрілки ↑ / ↓), не ховається під шапкою, що прилипає (36px) */
 .table-scroll tbody tr {
-  scroll-margin-top: calc(2.25rem + var(--glass-top, 0px));
+  scroll-margin-top: calc(2.75rem + var(--glass-top, 0px));
 }
 
 /*
@@ -680,8 +680,69 @@
 .table-scroll thead tr {
   background-color: var(--table-head-glass);
 }
+/*
+ * Таблиця — КАРТКА (вибір власника 2026-12-03, варіант «А» з ux-plan/tables-2026-12-03): уся таблиця в одній заокругленій
+ * картці, як списки налаштувань і список товарів на телефоні, — тло картки, лінія 1px довкола, заокруглення 20px; шапка —
+ * м’яка смуга з дрібними великими літерами; рядки розділені лінією; від краю картки до вмісту — 12px.
+ * Картка — це сама таблиця (рамки й тло клітинок), а не рамка прокрутки: шапка прилипає, рядки їдуть під неї, а за
+ * заокругленими кутами шапки лишається тло сторінки (тло рядка шапки / скло над таблицею).
+ */
+:root {
+  /* рядок таблиці під мишкою, з відкритим меню чи вибраний (ui/table.jsx) */
+  --table-row-hover: var(--gs-gray-100);
+}
+.table-scroll {
+  --table-card: var(--card);
+  /* у картці — м’якше: тло картки, ледь затемнене (суцільне, щоб крізь нього нічого не просвічувало) */
+  --table-row-hover: color-mix(in srgb, var(--table-card) 95%, var(--gs-gray-1000));
+}
+[data-slot="dialog-content"] .table-scroll {
+  --table-card: var(--popover);
+}
 .table-scroll th {
-  background-color: transparent !important;
+  height: 2.75rem;
+  border-top: 1px solid var(--gs-line);
+  border-bottom: 1px solid var(--gs-line);
+  /* смуга шапки — суцільна (рядки під нею не просвічують): м’яке затемнення поверх тла картки */
+  background: linear-gradient(var(--gs-alpha-100), var(--gs-alpha-100)), var(--table-card) !important;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+/* назва стовпця-кнопка (сортування): кнопка сама великих літер не успадковує */
+.table-scroll th button {
+  text-transform: inherit;
+  letter-spacing: inherit;
+}
+.table-scroll tr > :first-child {
+  border-left: 1px solid var(--gs-line);
+  padding-left: 0.75rem;
+}
+.table-scroll tr > :last-child {
+  border-right: 1px solid var(--gs-line);
+  padding-right: 0.75rem;
+}
+.table-scroll thead tr:first-child > :first-child {
+  border-top-left-radius: var(--radius-xl);
+}
+.table-scroll thead tr:first-child > :last-child {
+  border-top-right-radius: var(--radius-xl);
+}
+.table-scroll tbody:last-child > tr:last-child > td {
+  border-bottom: 1px solid var(--gs-line);
+}
+.table-scroll tbody:last-child > tr:last-child > :first-child {
+  border-bottom-left-radius: var(--radius-xl);
+}
+.table-scroll tbody:last-child > tr:last-child > :last-child {
+  border-bottom-right-radius: var(--radius-xl);
+}
+/* тло рядків — у шарі components: класи наведення й вибраного рядка в розмітці (шар utilities) сильніші */
+@layer components {
+  .table-scroll td {
+    background-color: var(--table-card);
+  }
 }
 
 /*

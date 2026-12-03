@@ -84,8 +84,8 @@ export function useVirtualRows({ count, scrollRef, keyOf, estimate = 60, oversca
     overscan,
     initialRect: initialRect(),
     getItemKey: keyOf,
-    // прокрутка до рядка не ховає його під шапкою, що прилипає (36px), і під склом угорі сторінки (components/glass-top.js)
-    scrollPaddingStart: 36 + (scrollRef.current ? parseFloat(getComputedStyle(scrollRef.current).getPropertyValue('--glass-top')) || 0 : 0),
+    // прокрутка до рядка не ховає його під шапкою, що прилипає (44px), і під склом угорі сторінки (components/glass-top.js)
+    scrollPaddingStart: 44 + (scrollRef.current ? parseFloat(getComputedStyle(scrollRef.current).getPropertyValue('--glass-top')) || 0 : 0),
   })
   useEffect(() => {
     if (scrollTo >= 0 && scrollTo < count) virtualizer.scrollToIndex(scrollTo, { align: 'auto' })

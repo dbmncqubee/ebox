@@ -35,7 +35,8 @@ export function EmptyState({ icon: Icon, art = null, title, plain = false, class
 export function EmptyTableRow({ colSpan, icon, title, children }) {
   return (
     <TableRow className="hover:bg-transparent">
-      <TableCell colSpan={colSpan} className="py-12">
+      {/* без наведення: під мишкою лишається тло картки таблиці (index.css «Таблиця — картка») */}
+      <TableCell colSpan={colSpan} className="py-12 group-hover/row:bg-(--table-card)">
         {/* таблиця ширша за екран (телефон) — напис стоїть по центру видимої рамки (TABLE_FRAME — @container) */}
         <div className="sticky left-4 w-[calc(100cqw-2rem)]">
           <EmptyState icon={icon} title={title} plain className="py-0">
