@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, useSyncExternalStore } from 'react'
-import { AlertCircle, CircleOff, CreditCard, FlaskConical, KeyRound, Loader2, Plus, Receipt, RefreshCw, ShieldCheck, Trash2, Usb } from 'lucide-react'
+import { AlertCircle, CircleOff, CreditCard, FlaskConical, KeyRound, Loader2, Pencil, Plus, Receipt, RefreshCw, ShieldCheck, Trash2, Usb } from 'lucide-react'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
@@ -255,25 +255,28 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
 
   return (
     <ListBox role="group" aria-labelledby={`${ids}-name`}>
-      <div className="flex min-h-15 items-center gap-3 px-4 py-3">
-        <IconBox>
-          <Receipt className="size-4" />
-        </IconBox>
+      {/* шапка каси 64px: значок 36 → назва 15/600 і ФН → «✎» і кошик 32 праворуч (варіант «А · Рядки — точно») */}
+      <div className="flex min-h-16 items-center gap-3 px-4 py-3">
+        <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gs-a200 [&_svg]:size-4">
+          <Receipt />
+        </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span id={`${ids}-name`} className="truncate text-sm font-semibold">
+          <span id={`${ids}-name`} className="truncate text-[0.9375rem] font-semibold">
             {kasa.name}
           </span>
           <span className="truncate text-xs text-muted-foreground">{subtitle}</span>
         </div>
         {canManage && (
           <>
-            <Button type="button" size="sm" variant="ghost" className="shrink-0" aria-haspopup="dialog" onClick={() => setRenaming(true)}>
-              Перейменувати
-            </Button>
+            <Hint label={`Перейменувати «${kasa.name}»`}>
+              <Button type="button" size="icon-sm" variant="ghost" className="shrink-0 text-muted-foreground md:size-8" aria-haspopup="dialog" aria-label={`Перейменувати «${kasa.name}»`} onClick={() => setRenaming(true)}>
+                <Pencil aria-hidden="true" />
+              </Button>
+            </Hint>
             {count > 1 && (
               <Hint label={locked ? 'Спершу закрийте зміну на цій касі' : `Видалити касу «${kasa.name}»`}>
                 <span tabIndex={locked ? 0 : undefined} className="shrink-0 rounded-md">
-                  <Button type="button" size="icon-sm" variant="ghost" aria-label={`Видалити касу «${kasa.name}»`} disabled={locked} onClick={() => setRemoving(true)}>
+                  <Button type="button" size="icon-sm" variant="ghost" className="text-muted-foreground md:size-8" aria-label={`Видалити касу «${kasa.name}»`} disabled={locked} onClick={() => setRemoving(true)}>
                     <Trash2 aria-hidden="true" />
                   </Button>
                 </span>

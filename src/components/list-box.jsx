@@ -94,8 +94,8 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
 
 /**
  * РЯДОК НАЛАШТУВАННЯ (рішення власника 2026-12-03, будова «А · Рядки», DESIGN.md «Рядки налаштувань») — ОДИН для всіх сторінок
- * налаштувань: ліворуч назва (font-medium) і пояснення під нею сірим (hint), праворуч — значення в колонці ОДНІЄЇ ширини (360px),
- * тож усі поля сторінки стоять по одній лінії. Вузько (телефон, менше 576px блока) — значення під назвою на всю ширину;
+ * налаштувань: ліворуч назва (font-medium) і пояснення під нею сірим (hint), праворуч — значення в колонці ОДНІЄЇ ширини (320px),
+ * тож усі поля сторінки стоять по одній лінії. Рядок — щонайменше 64px, поля 16 / 12. Вузько (телефон, менше 576px блока) — значення під назвою на всю ширину;
  * inline — коротке значення (перемикач, час, число, кнопка) лишається праворуч і на телефоні. Рядки — у рамці ListBox (лінії між ними).
  *   htmlFor — id поля (назва — його підпис); tone="warning" — пояснення жовтим (чеки не фіскальні тощо);
  *   children — що під рядком на всю ширину (помилка, вкладений список).
@@ -103,27 +103,43 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
 export function SettingRow({ label, hint, htmlFor, control, inline = false, tone, className, children }) {
   const Name = htmlFor ? 'label' : 'span'
   return (
-    <div className={cn('flex flex-col gap-3 px-4 py-3', className)}>
-      <div className={cn('flex min-h-9 gap-x-6 gap-y-2', inline ? 'items-center' : 'flex-col @xl:flex-row @xl:items-center')}>
+    <div className={cn('flex min-h-16 flex-col justify-center gap-3 px-4 py-3', className)}>
+      <div className={cn('flex min-h-9 gap-x-6 gap-y-2.5', inline ? 'items-center' : 'flex-col @xl:flex-row @xl:items-center')}>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <Name htmlFor={htmlFor} className={cn('text-sm font-medium break-words', htmlFor && 'cursor-pointer')}>
             {label}
           </Name>
           {hint && <span className={cn('text-xs', tone === 'warning' ? 'text-gs-amber-fg' : 'text-muted-foreground')}>{hint}</span>}
         </div>
-        {control && <div className={cn('flex min-w-0 shrink-0 justify-end', !inline && '@xl:w-90')}>{control}</div>}
+        {control && (
+          <div
+            className={cn(
+              'flex min-w-0 shrink-0 justify-end',
+              // сегменти — 13px: три назви вміщаються в 320px і на телефоні; вузько поля 40px — легше влучити пальцем
+              '[&_[role=radio]]:px-2 [&_[role=radio]]:text-[0.8125rem] @max-xl:[&_[data-slot=segmented]]:h-10 @max-xl:[&_[data-slot=select-trigger]]:h-10',
+              !inline && '@xl:w-80'
+            )}
+          >
+            {control}
+          </div>
+        )}
       </div>
       {children}
     </div>
   )
 }
 
-/** Рядок-примітка в рамці (порожньо, «Ще ніхто не почав роботу», текст-пояснення) — ліворуч, сірим, як назва рядка. */
-export function NoteRow({ icon: Icon, tone, className, children }) {
+/**
+ * Рядок-примітка в рамці (порожньо, «Ще ніхто не почав роботу», текст-пояснення) — 56px, ліворуч значок 16 і текст сірим.
+ * action — дія порожнього розділу («Прив’язати цей комп’ютер»): у тому ж рядку праворуч, кнопка 32px; вузько — під текстом, 36px
+ * (варіант «А · Рядки — точно», 2026-12-03).
+ */
+export function NoteRow({ icon: Icon, tone, action, className, children }) {
   return (
-    <div className={cn('flex min-h-15 items-center gap-3 px-4 py-3 text-sm', tone === 'warning' ? 'text-gs-amber-fg' : 'text-muted-foreground', className)}>
+    <div className={cn('flex min-h-14 flex-wrap items-center gap-x-3 gap-y-3 px-4 py-3 text-sm', tone === 'warning' ? 'text-gs-amber-fg' : 'text-muted-foreground', className)}>
       {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
       <div className="min-w-0 flex-1">{children}</div>
+      {action && <div className="flex shrink-0 items-center gap-2 text-gs-1000 @max-xl:basis-full @xl:[&_[data-size]]:h-8 @xl:[&_[data-size]]:text-[0.8125rem]">{action}</div>}
     </div>
   )
 }
