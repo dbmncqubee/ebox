@@ -122,7 +122,7 @@ export function TitleForm({ edit, onDone }) {
 /** Червоний блок унизу сторінки: що станеться → кнопка (вікно підтвердження — у ній). */
 function DangerZone({ title, text, children }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl p-4 ring-1 ring-destructive/40">
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 p-4">
       <div className="flex min-w-60 flex-1 flex-col gap-1">
         <span className="text-sm font-semibold">{title}</span>
         <span className="text-xs text-muted-foreground">{text}</span>

@@ -42,7 +42,8 @@
   --gs-amber: #e59a1a;
   --gs-amber-fg: #9a5a00;
   --gs-blue-700: #7b3fe4;
-  --gs-shadow-border: 0 0 0 1px #0c0c0d17;
+  --gs-shadow-border: 0 0 #0000;
+  --gs-line: #0c0c0d17;
   /* перемикач-сегменти (рішення власника 2026-12-01: «майже не видно», «без окантовки»): смуга — напівпрозоре затемнення,
      видно на будь-якому тлі (скло вікна, блок, сторінка); вибраний — щільне тло, без рамки й тіні */
   --gs-seg-track: #0c0c0d0d;
@@ -51,11 +52,11 @@
   /* поля (введення, списки, вибір файлу; рішення власника 2026-12-01: «майже не видно», «без окантовки взагалі»): лише тло —
      напівпрозоре затемнення, видно на склі вікна й на блоці; наведення й фокус — темніше */
   /* поле — біле з тонкою лінією краю (index.css «Поля й кнопки — пігулки»), на кремовому тлі видно одразу */
-  --gs-field: #ffffff;
+  --gs-field: #0c0c0d12;
   --gs-field-hover: #ffffff;
   --gs-field-line: #0c0c0d1f;
-  --gs-shadow-menu: 0 0 0 1px #0c0c0d14, 0px 1px 1px #0c0c0d05, 0px 4px 8px -4px #0c0c0d0f, 0px 16px 32px -8px #0c0c0d1f;
-  --gs-shadow-modal: 0 0 0 1px #0c0c0d14, 0px 1px 1px #0c0c0d05, 0px 8px 16px -4px #0c0c0d0f, 0px 24px 48px -8px #0c0c0d29;
+  --gs-shadow-menu: 0px 1px 1px #0c0c0d05, 0px 4px 8px -4px #0c0c0d0f, 0px 16px 32px -8px #0c0c0d1f;
+  --gs-shadow-modal: 0px 1px 1px #0c0c0d05, 0px 8px 16px -4px #0c0c0d0f, 0px 24px 48px -8px #0c0c0d29;
   --background: var(--gs-bg-200);
   --foreground: var(--gs-gray-1000);
   --card: var(--gs-bg-100);
@@ -113,15 +114,16 @@
   --gs-amber: #f0b24a;
   --gs-amber-fg: #f0b24a;
   --gs-blue-700: #b49cff;
-  --gs-shadow-border: 0 0 0 1px #f4f1eb1c;
+  --gs-shadow-border: 0 0 #0000;
+  --gs-line: #f4f1eb1c;
   --gs-seg-track: #f4f1eb12;
   --gs-seg-active: #f4f1eb;
   --gs-seg-active-fg: #0c0c0d;
-  --gs-field: #f4f1eb0f;
+  --gs-field: #f4f1eb14;
   --gs-field-hover: #f4f1eb17;
   --gs-field-line: #f4f1eb1f;
-  --gs-shadow-menu: 0 0 0 1px #ffffff12, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
-  --gs-shadow-modal: 0 0 0 1px #ffffff12, 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
+  --gs-shadow-menu: 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
+  --gs-shadow-modal: 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
   --background: var(--gs-bg-200);
   --foreground: var(--gs-gray-1000);
   --card: var(--gs-bg-100);
@@ -335,8 +337,8 @@
   :is(.surface, .surface-host) .surface .surface {
     background-color: var(--card);
     --control: var(--gs-bg-100);
-    border: 0;
-    box-shadow: var(--gs-shadow-border);
+    border: 1px solid var(--gs-line);
+    box-shadow: none;
   }
   :is(.surface, .surface-host) .surface,
   :is(.surface, .surface-host) .surface .surface {
@@ -555,7 +557,7 @@
 .settings-block.settings-block :is([data-list-box], [data-block]):not(:is([data-list-box], [data-block]) *) {
   background-color: var(--card);
   border-radius: 0.75rem;
-  box-shadow: 0 0 0 1px var(--gs-alpha-400);
+  border: 1px solid var(--gs-line);
   overflow: hidden;
 }
 .settings-block.settings-block [data-list-box]:not([data-block] *) > * {
@@ -577,7 +579,7 @@
   text-align: left;
   border-radius: 0.75rem;
   background: var(--card);
-  box-shadow: 0 0 0 1px var(--gs-alpha-400);
+  border: 1px solid var(--gs-line);
 }
 .settings-block.settings-block [data-empty] > [data-empty-art] {
   display: none;
@@ -619,7 +621,8 @@
 .glass-card {
   border-radius: 1.125rem;
   background-color: var(--glass-bg);
-  box-shadow: inset 0 1px 0 var(--glass-hi), 0 0 0 1px var(--glass-line);
+  border: 1px solid var(--gs-line);
+  box-shadow: inset 0 1px 0 var(--glass-hi);
 }
 /* вікна: сторінка позаду лише притемнена (без розмиття) */
 [data-slot="dialog-overlay"] {
@@ -649,7 +652,8 @@
 }
 @media (min-width: 640px) {
   [data-slot="dialog-content"] {
-    box-shadow: 0 0 0 1px var(--glass-line), 0 30px 80px -20px #00000059;
+    border: 1px solid var(--gs-line);
+    box-shadow: 0 30px 80px -20px #00000059;
   }
 }
 /* смуга вгорі на телефоні — тло сторінки */
@@ -767,14 +771,8 @@
   background-color: var(--gs-accent-hover);
 }
 
-/* «Як purecss» (2026-12-03): поля — біле тло з тонкою лінією краю; заголовки сторінок — Jost жирний 750 */
-[data-slot="input"],
-[data-slot="select-trigger"],
-[data-slot="phone-input"],
-[data-slot="textarea"],
-[data-addon-field] {
-  box-shadow: inset 0 0 0 1.5px var(--gs-field-line);
-}
+/* «Як purecss» (2026-12-03): поля — БЕЗ окантовки, м’яке тло --gs-field (власник 2026-12-03: «усі кнопки й поля — без окантовки»);
+   заголовки сторінок — Jost жирний 750 */
 :where(h1) {
   font-weight: 750;
   letter-spacing: -0.02em;
@@ -828,4 +826,20 @@
 }
 .scroll-quiet:not(:hover)::-webkit-scrollbar-thumb {
   background: transparent;
+}
+
+/*
+ * Рамки — ОДНА тонка лінія 1px усюди (власник 2026-12-03: «окантовка різної товщини — зроби всюди тоненьку»): справжня лінія
+ * (border), а не тінь — тінь 1px на масштабі екрана 125 % розмивалась нерівно (згори тонша, збоку товща). Лінія — --gs-line.
+ * У шарі components — класи border-* і focus-рамки в розмітці сильніші.
+ */
+@layer components {
+  .shadow-gs-border,
+  .shadow-gs-menu,
+  .shadow-gs-modal,
+  [data-slot="dropdown-menu-content"],
+  [data-slot="select-content"],
+  [data-slot="popover-content"] {
+    border: 1px solid var(--gs-line);
+  }
 }

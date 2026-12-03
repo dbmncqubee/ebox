@@ -53,7 +53,7 @@ function openedLabel(iso) {
 // inline — у рядок зліва (у вікні «Повернення»), а не праворуч від пошуку.
 // layout: 'bar' — рядок; 'center' — по центру кошика, поки продавати не можна; 'header' — кнопка зміни
 // з меню в шапці кошика; 'status' — лише офлайн режим над товарами кошика (сторінка «Каса»)
-export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
+export function ShiftBar({ network, store, inline = false, layout = 'bar', afterTerminal = null }) {
   const shifts = useShifts()
   const key = useKep()
   const { currentUser } = useAuth()
@@ -98,7 +98,9 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
 
   // ---- немає каси (pickRegistrar дає касу, щойно в магазині є хоч одна) ----
   if (!registrar) {
-    if (layout === 'header' || layout === 'status') return null
+    // сторінка «Каса» без каси: «Повернення» лишається видно (недоступна, причина в підказці)
+    if (layout === 'header') return afterTerminal || null
+    if (layout === 'status') return null
     if (layout === 'center') {
       // не тупик: хто налаштовує каси — одразу кнопка в розділ «Каса» сторінки магазину; інші — кого попросити
       const canCash = canNetwork(network, 'cash')
@@ -368,6 +370,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar' }) {
         {(selling || autoOpen) && terminal && (
           <TerminalButton network={network} store={store} terminal={terminal} kasaName={registrar.name} status={terminalStatus.status} onCheck={terminalStatus.recheck} />
         )}
+        {afterTerminal}
         {autoOpen && <AutoOpenButton busy={busy} error={error} onOpen={() => onOpen()} />}
         {shiftMenu}
         {dialogs}

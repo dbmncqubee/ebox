@@ -135,7 +135,7 @@ export function ConfirmDeleteButton({
             variant="bare"
             className={cn(
               DANGER,
-              'h-9 w-full justify-start gap-2 rounded-md px-2 text-sm font-normal has-[>svg]:px-2.5 [&_svg]:size-4',
+              'h-10 w-full justify-start gap-3 rounded-full px-3.5 text-sm font-medium has-[>svg]:px-3.5 [&_svg]:size-4',
               className
             )}
           >
@@ -143,7 +143,7 @@ export function ConfirmDeleteButton({
             {label}
           </Button>
         ) : (
-          <Button type="button" variant="danger" className={cn("shadow-[inset_0_0_0_1.5px_color-mix(in_oklch,var(--gs-red-fg)_45%,transparent)] hover:shadow-none", className)}>
+          <Button type="button" variant="danger" className={cn("bg-[color-mix(in_oklch,var(--gs-red-fg)_12%,transparent)]", className)}>
             <Icon aria-hidden="true" />
             {label}
           </Button>

@@ -14,8 +14,8 @@ import { Slot } from "radix-ui"
  * size: усі розміри — 40px (default, sm, lg, xl — ширина й поля різні); icon* — коло 40×40.
  */
 const OUTLINE = "bg-transparent text-gs-1000 hover:bg-gs-a200 aria-expanded:bg-gs-a200 data-[state=open]:bg-gs-a200"
-// друга дія — «пігулка» з лінією краю 1,5px, без тла («як purecss»)
-const LINED = `${OUTLINE} shadow-[inset_0_0_0_1.5px_var(--gs-alpha-400)]`
+// друга дія — «пігулка» БЕЗ окантовки, з м’яким тлом (власник 2026-12-03: «усі кнопки й поля — без окантовки»)
+const LINED = 'bg-gs-a200 text-gs-1000 hover:bg-gs-a400 aria-expanded:bg-gs-a400 data-[state=open]:bg-gs-a400'
 // важливі дії (видалити, вийти, звільнити) — рішення власника 2026-11-29: червоний текст без тла; при наведенні — червоне тло, білий текст
 export const DANGER =
   "bg-transparent text-gs-red-fg hover:bg-gs-red hover:text-white aria-expanded:bg-gs-red aria-expanded:text-white data-[state=open]:bg-gs-red data-[state=open]:text-white"

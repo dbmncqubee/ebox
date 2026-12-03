@@ -81,7 +81,7 @@ export function ProfileMenu({ compact = false, onNavigate }) {
                 // як усі кнопки панелі (рішення власника 2026-11-26): рядок 36px, аватар 24px усередині (центр — там, де значки
                 // пунктів), лише ім’я — без «Власник»; праворуч ⇅, як у кнопки мережі (кнопка зі списком — завжди зі стрілкою, рішення
                 // власника 2026-12-01); вузька панель — кнопка 36px з аватаром 28px
-                compact ? 'size-9 shrink-0 justify-center rounded-md' : 'h-9 flex-1 gap-2 rounded-md px-2'
+                compact ? 'size-10 shrink-0 justify-center rounded-full' : 'h-10 flex-1 gap-2 rounded-full pr-3 pl-1.5'
               )}
               aria-label={`Профіль ${formatShortName(currentUser)} — відкрити меню профілів`}
             >

@@ -451,6 +451,18 @@ function StoreSale({ networkId, itemId }) {
       }}
     />
   )
+  // «Повернення» видно завжди (правило «Оформлювати повернення»); без каси чи відкритої зміни — недоступна, причина в підказці.
+  // Телефон і планшет — лише значок поруч із пошуком (місце під товари)
+  const refundButton = can(network, store.id, 'refund') && (
+    <Hint label={selling ? null : registrars.length === 0 ? 'У магазині немає каси — повернення неможливе' : 'Відкрийте зміну, щоб зробити повернення'}>
+      <span tabIndex={selling ? undefined : 0} className="rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue">
+        <Button type="button" size={wide ? 'lg' : 'icon-lg'} variant="secondary" aria-haspopup="dialog" aria-label="Повернення" disabled={!selling} onClick={() => setReturning(true)}>
+          <Undo2 aria-hidden="true" />
+          {wide && 'Повернення'}
+        </Button>
+      </span>
+    </Hint>
+  )
   const productsArea = (
     <>
       <PageHeader title="Каса" description={store.name} />
@@ -498,21 +510,12 @@ function StoreSale({ networkId, itemId }) {
         {!terminalsHere() && <RemoteTerminalButton network={network} store={store} />}
         {/* лише з відкритою зміною (є каса, зміна моя, ключ КЕП) — інакше повертати нема де */}
         {/* видно завжди (правило «Оформлювати повернення»); без каси чи відкритої зміни — недоступна, причина в підказці */}
-        {can(network, store.id, 'refund') && (
-          <Hint label={selling ? null : registrars.length === 0 ? 'У магазині немає каси — повернення неможливе' : 'Відкрийте зміну, щоб зробити повернення'}>
-            <span tabIndex={selling ? undefined : 0} className="rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue lg:ml-auto">
-              {/* телефон і планшет — лише значок поруч із пошуком (місце під товари) */}
-              <Button type="button" size={wide ? 'lg' : 'icon-lg'} variant="secondary" aria-haspopup="dialog" aria-label="Повернення" disabled={!selling} onClick={() => setReturning(true)}>
-                <Undo2 aria-hidden="true" />
-                {wide && 'Повернення'}
-              </Button>
-            </span>
-          </Hint>
-        )}
-        {/* ПК: зміна (відкрити / касові операції й закриття) і стан термінала — праворуч від «Повернення»; «Очистити кошик» — у шапці кошика */}
+        {!wide && refundButton}
+        {/* ПК: значок термінала → «Повернення» → зміна (відкрити / касові операції й закриття) (власник 2026-12-03: «поміняй місцями»
+            — термінал був праворуч від «Повернення»); «Очистити кошик» — у шапці кошика */}
         {wide && (
-          <div className={cn('flex shrink-0 items-center gap-3', !can(network, store.id, 'refund') && 'lg:ml-auto')}>
-            <ShiftBar network={network} store={store} layout="header" />
+          <div className="flex shrink-0 items-center gap-3 lg:ml-auto">
+            <ShiftBar network={network} store={store} layout="header" afterTerminal={refundButton} />
           </div>
         )}
       </div>

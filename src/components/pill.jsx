@@ -12,7 +12,8 @@ export const PILL =
 // до сторінки (тло кольору тексту), видно здалеку
 // «як purecss» (2026-12-03): вибрана — салатова з чорним текстом; невибрана — лінія краю, при наведенні ледь помітне тло
 export const PILL_ON = 'bg-gs-accent text-gs-accent-fg'
-export const PILL_OFF = 'text-gs-1000 shadow-[inset_0_0_0_1.5px_var(--gs-alpha-400)] hover:bg-gs-a100 aria-expanded:bg-gs-a100 data-[state=open]:bg-gs-a100'
+// без окантовки (власник 2026-12-03) — м’яке тло, при наведенні щільніше
+export const PILL_OFF = 'bg-gs-a200 text-gs-1000 hover:bg-gs-a400 aria-expanded:bg-gs-a400 data-[state=open]:bg-gs-a400'
 
 export function Pill({ selected = false, tone, className, children, ...props }) {
   return (
