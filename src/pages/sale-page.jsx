@@ -152,7 +152,20 @@ function StoreSale({ networkId, itemId }) {
   // картка товару праворуч замість кошика (рішення власника 2026-12-03, варіант «Б»): { id } — товар чи варіант, { groupId } — товар
   // з характеристиками; натиснули рядок товару (чи його фото) — відкрилась, «Додати в кошик» чи × — закрилась, кошик знову на місці
   const [card, setCard] = useState(null)
-  const openCard = useCallback((next) => setCard(next), [])
+  const cardAt = useRef(0)
+  const openCard = useCallback((next) => {
+    cardAt.current = Date.now()
+    setCard(next)
+  }, [])
+  // гортають таблицю чи натиснули «+» у рядку — картка ховається сама, кошик знову на місці (власник 2026-12-03); прокрутку
+  // одразу після відкриття (браузер докручує рядок, на який натиснули) не рахуємо
+  const closeCardOnScroll = useCallback(() => {
+    if (Date.now() - cardAt.current > 400) setCard((c) => (c ? null : c))
+  }, [])
+  const onListAdd = useCallback((productId, n) => {
+    setCard(null)
+    addRef.current?.(productId, n)
+  }, [])
   // проведений чек: після оплати — у кошику (рішення власника 2026-11-17: без вікна, решта великим), вікно — за «Відкрити чек»
   const [lastSale, setLastSale] = useState(null) // { receipt, place }
   const [receiptDoc, setReceiptDoc] = useState(null)
@@ -542,7 +555,7 @@ function StoreSale({ networkId, itemId }) {
         {trimmed || activeGroup ? `Знайдено: ${filtered.length} з ${products.length}` : ''}
       </p>
       {!wide && (
-        <SaleTiles products={items} total={products.length} stockHere={stockHere} priceUah={priceUah} inCart={inCart} onAdd={onAdd} canAdd={selling} emptyAction={emptyAction} elsewhere={elsewhere} onAsk={setAsking} onOpen={openCard} />
+        <SaleTiles products={items} total={products.length} stockHere={stockHere} priceUah={priceUah} inCart={inCart} onAdd={onListAdd} canAdd={selling} emptyAction={emptyAction} elsewhere={elsewhere} onAsk={setAsking} onOpen={openCard} />
       )}
       {wide && (
         <SaleList
@@ -552,7 +565,8 @@ function StoreSale({ networkId, itemId }) {
           currencies={currencies}
           priceUah={priceUah}
           inCart={inCart}
-          onAdd={onAdd}
+          onAdd={onListAdd}
+          onScroll={closeCardOnScroll}
           canAdd={selling}
           emptyAction={emptyAction}
           elsewhere={elsewhere}
@@ -773,7 +787,7 @@ function whereElse(elsewhere, product, here) {
  * помаранчевим з кількістю). Рядок (і його фото) натискається (миша, Enter, пробіл) — праворуч картка товару, як на «Товарах»;
  * у кошик додає лише «+» (рішення власника 2026-12-03); немає залишку чи зміну не відкрито — «+» блідий і недоступний.
  */
-function SaleList({ products: items, total, stockHere, currencies, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk, onOpen, showForeign = true }) {
+function SaleList({ products: items, total, stockHere, currencies, priceUah, inCart, onAdd, onScroll, canAdd = true, emptyAction, elsewhere, onAsk, onOpen, showForeign = true }) {
   // товар з характеристиками (рішення власника 2026-11-22) — як на «Товарах»: рядок-заголовок товару і під ним КОЖЕН
   // варіант своїм рядком (натискання — +1 у кошик, як звичайний товар), разом одним блоком на спільному тлі
   const products = useMemo(() => {
@@ -799,7 +813,7 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
   const cols = 3 + (canAdd ? 1 : 0)
   return (
     <>
-      <div ref={frame} className={TABLE_FRAME}>
+      <div ref={frame} className={TABLE_FRAME} onScroll={onScroll}>
         <Table>
           <TableHeader>
             <TableRow>
