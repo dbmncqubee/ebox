@@ -49,6 +49,7 @@ const KEYS = {
   suppliers: 'ebox.mock.suppliers',
   supplierMoney: 'ebox.mock.supplierMoney',
   carts: 'ebox.mock.carts',
+  savedCarts: 'ebox.mock.savedCarts',
 }
 const ICONS = {
   networks: Network,
@@ -60,6 +61,7 @@ const ICONS = {
   suppliers: Truck,
   supplierMoney: Wallet,
   carts: ShoppingCart,
+  savedCarts: ShoppingCart,
 }
 const KIND = {
   networks: 'Мережа',
@@ -71,6 +73,7 @@ const KIND = {
   suppliers: 'Постачальник',
   supplierMoney: 'Оплата постачальнику',
   carts: 'Кошик',
+  savedCarts: 'Відкладений кошик',
 }
 
 /** Дані пристрою для назв: колекції за id і назви точок. */

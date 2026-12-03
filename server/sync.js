@@ -18,7 +18,8 @@ import { droppedPhotos, markUnused, markUsed, photoIds } from './photos.js'
 import { applyMoves, currentStock, docMoves } from './stock.js'
 import { normalizeRules } from '../src/lib/rules.js'
 
-const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'suppliers'])
+// savedCarts — відкладені кошики (замовлення / бронь, власник 2026-12-03): видно й змінюють ті, хто продає в їхньому магазині (server/access.js)
+const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHistory', 'customers', 'suppliers', 'savedCarts'])
 // гроші бізнесу — окремою областю мережі: лише власник і учасники з правилом мережі (інші їх не отримують і не змінять)
 const RULE_SCOPES = { sup: 'suppliers' } // префікс області → правило мережі (src/lib/rules.js)
 const RULE_COLLECTIONS = { supplierMoney: 'sup' }

@@ -195,6 +195,9 @@ export function viewRecord(access, collection, data) {
       return access.customers ? data : null
     case 'suppliers':
       return access.suppliers ? data : null
+    case 'savedCarts':
+      // відкладені кошики — тим, хто продає в цьому магазині
+      return access.has(data.storeId, 'sell') ? data : null
     default:
       return data // кошики (свої) і гроші (sup:) — уже відібрані областю
   }
@@ -577,9 +580,24 @@ export function guardPut(access, collection, old, data) {
       // старі зміни, відкриті на пристрої (до каси на сервері): нових пристрій не створює
       if ((!old && collection === 'shifts') || data.partial || !access.has(data.storeId, 'sell') || (old && old.storeId !== data.storeId)) throw forbidden('Немає прав на касу цього магазину')
       return data
+    case 'savedCarts':
+      return withoutPartial(guardSavedCart(access, old, data))
     default:
       return data // кошики (свої) і гроші — за областю
   }
+}
+
+/**
+ * Відкладений кошик (власник 2026-12-03): створює й змінює той, хто продає в його магазині; магазин не міняється; оплату (paid — чек,
+ * яким взяли гроші) після запису не змінює й не прибирає ніхто, крім власника.
+ */
+function guardSavedCart(access, old, data) {
+  if (!data?.storeId || !access.has(data.storeId, 'sell')) throw forbidden('Немає правила «Продавати» в цьому магазині')
+  if (old && old.storeId !== data.storeId) throw forbidden()
+  // порівнюємо поля, а не JSON-рядок: база (jsonb) міняє порядок ключів
+  const paidKey = (p) => (p ? [p.receiptId, Number(p.amount), p.at, p.number ?? null, p.fiscalNumber ?? null].join('|') : '')
+  if (old?.paid && paidKey(old.paid) !== paidKey(data.paid)) throw forbidden('Оплату відкладеного кошика не змінюють')
+  return data
 }
 
 /** Видалити запис може ця людина? Ні — FORBIDDEN. (Мережу — лише власник: server/sync.js.) */
@@ -593,6 +611,8 @@ export function guardDelete(access, collection, old) {
     suppliers: () => net('suppliers'),
     shifts: () => has(old.storeId, 'sell'),
     shiftsHistory: () => false,
+    // оплачений відкладений кошик не видаляють (гроші вже взяли — лише повернення чека)
+    savedCarts: () => has(old.storeId, 'sell') && !old.paid,
     stockDocs: () => {
       // чернетку — хто її складає; надісланий запит скасовує той, хто просив
       const list = old.type === 'transfer' && old.status === 'requested' ? [[old.toId, 'transferRequest']] : ['draft', 'request-draft'].includes(old.status) ? docStepRule(old) : null

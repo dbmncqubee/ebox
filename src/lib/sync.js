@@ -38,6 +38,8 @@ const COLLECTIONS = [
   { name: 'shiftsHistory', key: 'ebox.mock.shiftsHistory', shape: 'list' },
   { name: 'customers', key: 'ebox.mock.customers', shape: 'list' },
   { name: 'carts', key: 'ebox.mock.carts', shape: 'map' },
+  // відкладені кошики мережі (замовлення / бронь, lib/saved-carts.js)
+  { name: 'savedCarts', key: 'ebox.mock.savedCarts', shape: 'list' },
   { name: 'suppliers', key: 'ebox.mock.suppliers', shape: 'list' },
   // scope — окрема область на сервері (правило мережі): забрали правило — записи з пристрою геть
   { name: 'supplierMoney', key: 'ebox.mock.supplierMoney', shape: 'list', scope: 'sup' },
@@ -57,7 +59,8 @@ const ACCOUNTS_SEEN_KEY = 'ebox.sync.accounts' // профілі пристро�
 // набір колекцій: старий інтерфейс пропускав записи колекцій, яких ще не знав, а курсор ішов далі — після оновлення
 // програми (інше число) один раз отримуємо все з початку. Додали колекцію — збільшити. 3 — права на сервері: зайве з пристрою геть.
 // 4 — собівартість у чеках: з пристроїв тих, кому ціну закупівлі не видно, — геть. 5 — замовлення з сайту (orders).
-const SCHEMA = 5
+// 6 — відкладені кошики (savedCarts).
+const SCHEMA = 6
 const schemaKey = (userId) => `ebox.sync.schema.${userId}`
 // черга йде на сервер шматками (рішення власника 2026-11-20): до 250 дій і до 2 МБ за раз — кожен шматок сервер
 // зберігає швидко (не тримає довго спільну чергу записів), товари з’являються на сервері поступово, а обрив зв’язку

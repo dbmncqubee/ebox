@@ -5,6 +5,7 @@ import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-r
 import { WorkplacePicker } from '@/components/app/workplace'
 import { hasProductSku, productsByBarcode } from '@/lib/barcode'
 import {
+  Archive,
   BadgePercent,
   Banknote,
   Coins,
@@ -12,6 +13,7 @@ import {
   Loader2,
   Check,
   ChevronRight,
+  ClipboardList,
   Ellipsis,
   PackageOpen,
   Inbox,
@@ -40,7 +42,9 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { CustomerField, formatBonus, useCartCustomer } from '@/components/store/customer-field'
 import { useCart, useCartDesks } from '@/hooks/use-cart'
-import { chooseSeller, clearCart, resetSeller, setCartCustomer, setCartDiscount, setCartLines } from '@/lib/carts'
+import { chooseSeller, clearCart, openSavedOnDesk, resetSeller, setCartCustomer, setCartDiscount, setCartLines } from '@/lib/carts'
+import { cancelSavedCart, issueSavedCart, saveCart, savedCartsOf, useAllSavedCarts } from '@/lib/saved-carts'
+import { pickupLabel, SaveCartDialog, SavedCartActions, SavedCartsBody } from '@/components/store/saved-carts'
 import { DeskBar } from '@/components/store/desk-bar'
 import { SellerMenu } from '@/components/store/seller-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -75,7 +79,7 @@ import {
 import { bonusFor, bonusProgramOf } from '@/lib/bonuses'
 import { EReceiptDialog } from '@/components/store/ereceipt-dialog'
 import { RequestStockDialog } from '@/components/products/stock-elsewhere'
-import { createCustomer, customerDiscountOf, findCustomer, phoneDigits } from '@/lib/customers'
+import { createCustomer, customerDiscountOf, findCustomer, formatPhone, phoneDigits } from '@/lib/customers'
 import { useCustomers } from '@/hooks/use-customers'
 import { can, canSellIn } from '@/lib/networks'
 import { isFiscalMode } from '@/lib/fiscal/docs'
@@ -155,6 +159,7 @@ function StoreSale({ networkId, itemId }) {
   const cardAt = useRef(0)
   const openCard = useCallback((next) => {
     cardAt.current = Date.now()
+    setSavedView(null)
     setCard(next)
   }, [])
   // гортають таблицю чи натиснули «+» у рядку — картка ховається сама, кошик знову на місці (власник 2026-12-03); прокрутку
@@ -175,6 +180,12 @@ function StoreSale({ networkId, itemId }) {
   // «Фіскалізувати чек» — у меню ⋯ шапки кошика; показуємо, коли низ кошика каже, що можна (власник / правило «Продавати без фіскалізації»)
   const fiscalize = useFiscalize()
   const [fiscalOption, setFiscalOption] = useState(false)
+  // відкладені кошики (власник 2026-12-03, варіант «К»): вікно «Відкласти кошик», панель «Відкладені кошики» (null | 'list' | id) на
+  // місці кошика, і «оплатити й відкласти» — після чека кошик цього столу відкладається оплаченим ({ desk, name, phone, pickup })
+  const allSaved = useAllSavedCarts()
+  const [savingOpen, setSavingOpen] = useState(false)
+  const [savedView, setSavedView] = useState(null)
+  const [pendingSave, setPendingSave] = useState(null)
   // «Повернення» (кнопка праворуч від пошуку): чеки всієї мережі; видатковий чек — потім у вікні чека.
   // «Повернути» в «Чеках» веде сюди з ?return=<id чека> — вікно відкривається одразу з цим чеком
   const [searchParams, setSearchParams] = useSearchParams()
@@ -355,6 +366,29 @@ function StoreSale({ networkId, itemId }) {
   // почали наступний чек — попередній з кошика зникає
   if (lastSale && lines.length > 0) setLastSale(null)
   const discountLine = discountFor && discountFor !== 'receipt' ? lines.find((l) => l.key === discountFor) : null
+  const toPayNow = Math.round((total - discountTotal) * 100) / 100
+
+  // Відкладені кошики магазину; кошик столу, відкритий з відкладеного (cartState.saved), і «оплатити й відкласти» цього столу
+  const savedHere = savedCartsOf(allSaved, store.id)
+  const linkedSaved = cartState.saved?.id ? (allSaved.find((c) => c.id === cartState.saved.id) ?? null) : null
+  const savingHere = pendingSave && pendingSave.desk === desks.active ? pendingSave : null
+  // стіл спорожнів (очистили, прибрали товар) — «відкласти після оплати» більше не діє
+  if (savingHere && lines.length === 0) setPendingSave(null)
+  const onSaveCart = ({ name, phone, pickup, payment }) => {
+    if (payment === 'full') {
+      setPendingSave({ desk: desks.active, name, phone, pickup })
+      return
+    }
+    const record = saveCart({ id: linkedSaved?.id ?? null, networkId: network.id, storeId: store.id, name, phone, pickup, cart: cartState, total: toPayNow })
+    clearCart(store.id)
+    setPendingSave(null)
+    showNotice({ title: `Кошик відкладено · ${record.number}`, text: `«${record.name}» — у «Відкладених кошиках» (меню ⋯ кошика).` })
+  }
+  const openSavedList = () => {
+    setCard(null)
+    if (!wide) setCartOpen(false)
+    setSavedView('list')
+  }
 
   // немає тут — видно, де є, і можна попросити (правила «Бачити залишки в інших точках», «Просити товар в інших точок»)
   const elsewhere = useElsewhere(network, store.id)
@@ -443,6 +477,30 @@ function StoreSale({ networkId, itemId }) {
       />
     ) : (
     <>
+      {/* стіл з відкладеного кошика: який (номер, назва, клієнт, коли забрати); оплатили — кошик виданий */}
+      {linkedSaved && lines.length > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            setCard(null)
+            setSavedView(linkedSaved.id)
+          }}
+          className="flex min-h-10 w-full items-center gap-2 rounded-md border border-gs-line px-3 py-2 text-left text-sm transition-colors outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
+        >
+          <Archive className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">
+              <span className="text-muted-foreground">{linkedSaved.number}</span> · {linkedSaved.name}
+            </span>
+            <span className="block truncate text-xs text-muted-foreground tabular-nums">
+              +38 {formatPhone(linkedSaved.phone)}
+              {linkedSaved.pickup ? ` · забрати ${pickupLabel(linkedSaved.pickup)}` : ''}
+              {linkedSaved.status !== 'waiting' ? ` · ${linkedSaved.status === 'issued' ? 'вже видано' : 'скасовано'}` : ''}
+            </span>
+          </span>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </button>
+      )}
       <CartLines
         lines={lines}
         currencies={currencies}
@@ -477,7 +535,26 @@ function StoreSale({ networkId, itemId }) {
       onCustomerChange={(patch) => setCustomerDraft((current) => ({ ...current, ...patch }))}
       costOf={costUah}
       onFiscalOption={setFiscalOption}
+      savingAs={savingHere?.name ?? null}
+      onCancelSaving={() => setPendingSave(null)}
       onPaid={(receipt, registrarId, phone) => {
+        // «Оплатити й відкласти» — кошик відкладено оплаченим (при видачі лише «Видати»); оплатили кошик, відкритий з відкладеного, — він виданий
+        if (savingHere) {
+          try {
+            const paid = { receiptId: receipt.id, number: receipt.number ?? null, ...(receipt.fiscalNumber ? { fiscalNumber: receipt.fiscalNumber } : {}), amount: receipt.total, at: receipt.createdAt ?? new Date().toISOString() }
+            const record = saveCart({ id: linkedSaved?.id ?? null, networkId: network.id, storeId: store.id, name: savingHere.name, phone: savingHere.phone, pickup: savingHere.pickup, cart: cartState, total: receipt.total, paid })
+            showNotice({ title: `Кошик відкладено оплаченим · ${record.number}`, text: `«${record.name}»: при видачі — «Видати» у «Відкладених кошиках».` })
+          } catch (err) {
+            showNotice({ title: 'Чек проведено, але кошик не відкладено', text: err?.message || 'Спробуйте ще раз.' })
+          }
+          setPendingSave(null)
+        } else if (linkedSaved?.status === 'waiting') {
+          try {
+            issueSavedCart(linkedSaved.id, receipt.id)
+          } catch {
+            // запис зник (видалили на іншому пристрої) — чек уже проведено, нічого більше не треба
+          }
+        }
         clearCart(store.id)
         const place = receiptPlace(network, store.id, registrarId)
         setLastSale({ receipt, place, phone })
@@ -611,6 +688,49 @@ function StoreSale({ networkId, itemId }) {
       </Button>
     )
   }
+  // «Відкладені кошики» — та сама права панель, що й картка товару (поверх кошика на ПК, своя панель на телефоні)
+  const savedCurrent = savedView && savedView !== 'list' ? (allSaved.find((c) => c.id === savedView) ?? null) : null
+  const savedPanel = savedView && (
+    <SidePanel
+      open
+      onOpenChange={(open) => !open && setSavedView(null)}
+      title="Відкладені кошики"
+      footer={
+        savedCurrent?.status === 'waiting' ? (
+          <SavedCartActions
+            key={savedCurrent.id}
+            cart={savedCurrent}
+            selling={selling}
+            onOpen={() => {
+              const opened = openSavedOnDesk(store.id, {
+                lines: savedCurrent.lines,
+                customer: savedCurrent.customer ?? {},
+                discount: savedCurrent.discount,
+                saved: { id: savedCurrent.id, number: savedCurrent.number, name: savedCurrent.name },
+              })
+              if (!opened) {
+                showNotice({ title: 'Немає вільного столу', text: 'Оплатіть або очистіть один зі столів і спробуйте ще раз.' })
+                return
+              }
+              setSavedView(null)
+              if (!wide) setCartOpen(true)
+            }}
+            onIssue={() => {
+              issueSavedCart(savedCurrent.id)
+              showNotice({ title: `Видано · ${savedCurrent.number}`, text: `«${savedCurrent.name}»` })
+              setSavedView('list')
+            }}
+            onCancel={() => {
+              cancelSavedCart(savedCurrent.id)
+              setSavedView('list')
+            }}
+          />
+        ) : undefined
+      }
+    >
+      <SavedCartsBody network={network} store={store} list={allSaved} customers={customers} productById={productById} view={savedView} onView={setSavedView} />
+    </SidePanel>
+  )
   const cardPanel = (cardProduct || cardGroup) && (
     <SidePanel open onOpenChange={(open) => !open && setCard(null)} title={cardGroup ? cardGroup.base : cardProduct.name} footer={cardFooter}>
       {cardGroup ? (
@@ -622,16 +742,18 @@ function StoreSale({ networkId, itemId }) {
   )
   // ПК: картка лягає поверх кошика, кошик лишається змонтованим (набране «Отримано», бонуси не губляться);
   // телефон і планшет: картка — своя панель знизу, кошик — як був (з нижньої смуги)
+  // «Відкладені кошики» — так само (відкрили картку товару — список закрився, і навпаки)
+  const overlayPanel = cardPanel || savedPanel
   const withCard = (cartPanel) =>
     wide ? (
       <div className="relative min-h-0 min-w-0">
-        <div className={cn('absolute inset-0', cardPanel && 'hidden')}>{cartPanel}</div>
-        {cardPanel && <div className="absolute inset-0">{cardPanel}</div>}
+        <div className={cn('absolute inset-0', overlayPanel && 'hidden')}>{cartPanel}</div>
+        {overlayPanel && <div className="absolute inset-0">{overlayPanel}</div>}
       </div>
     ) : (
       <>
         {cartPanel}
-        {cardPanel}
+        {overlayPanel}
       </>
     )
 
@@ -661,45 +783,55 @@ function StoreSale({ networkId, itemId }) {
               {/* телефон і планшет: стан термінала й кнопка зміни — тут; ПК — праворуч від «Повернення» (рішення власника 2026-12-01).
                   ShiftBar тримає й вікна Z-звіту — тож він завжди рівно в одному місці */}
               {!wide && <ShiftBar network={network} store={store} layout="header" />}
-              {/* ⋯ — дії з кошиком (компактний кошик, власник 2026-12-03, варіант «К»): «Фіскалізувати чек» (власник / правило
-                  «Продавати без фіскалізації»), «Очистити кошик» — з підтвердженням (правило «Прибирати товар з кошика») */}
-              {selling && (fiscalOption || (lines.length > 0 && can(network, store.id, 'cartRemove'))) && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label="Дії з кошиком">
-                      <Ellipsis aria-hidden="true" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent side="bottom" align="end" className="w-64 rounded-md">
-                    <DropdownMenuGroup>
-                      {fiscalOption && (
-                        <DropdownMenuItem
-                          role="menuitemcheckbox"
-                          aria-checked={fiscalize}
-                          onSelect={(event) => {
-                            event.preventDefault()
-                            chooseFiscalize(!fiscalize)
-                          }}
+              {/* ⋯ — дії з кошиком (компактний кошик, власник 2026-12-03, варіант «К»): «Відкласти кошик…» (є товар), «Відкладені кошики · N»
+                  (завжди — оплачений видають і без зміни), «Фіскалізувати чек» (власник / правило «Продавати без фіскалізації»),
+                  «Очистити кошик» — з підтвердженням (правило «Прибирати товар з кошика») */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label="Дії з кошиком">
+                    <Ellipsis aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="bottom" align="end" className="w-64 rounded-md">
+                  <DropdownMenuGroup>
+                    {selling && lines.length > 0 && (
+                      <DropdownMenuItem aria-haspopup="dialog" onSelect={() => setSavingOpen(true)}>
+                        <Archive aria-hidden="true" />
+                        {linkedSaved ? `Відкласти знову · ${linkedSaved.number}` : 'Відкласти кошик…'}
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onSelect={openSavedList}>
+                      <ClipboardList aria-hidden="true" />
+                      Відкладені кошики
+                      {savedHere.waiting.length > 0 && <span className="ml-auto text-muted-foreground tabular-nums">{savedHere.waiting.length}</span>}
+                    </DropdownMenuItem>
+                    {selling && fiscalOption && (
+                      <DropdownMenuItem
+                        role="menuitemcheckbox"
+                        aria-checked={fiscalize}
+                        onSelect={(event) => {
+                          event.preventDefault()
+                          chooseFiscalize(!fiscalize)
+                        }}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={cn('flex size-4 shrink-0 items-center justify-center rounded-[4px] border-2', fiscalize ? 'border-primary bg-primary text-primary-foreground' : 'border-gs-900')}
                         >
-                          <span
-                            aria-hidden="true"
-                            className={cn('flex size-4 shrink-0 items-center justify-center rounded-[4px] border-2', fiscalize ? 'border-primary bg-primary text-primary-foreground' : 'border-gs-900')}
-                          >
-                            {fiscalize && <Check className="size-3 text-current" strokeWidth={3} />}
-                          </span>
-                          Фіскалізувати чек
-                        </DropdownMenuItem>
-                      )}
-                      {lines.length > 0 && can(network, store.id, 'cartRemove') && (
-                        <DropdownMenuItem variant="destructive" aria-haspopup="dialog" onSelect={() => setClearing(true)}>
-                          <Trash2 aria-hidden="true" />
-                          Очистити кошик
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
+                          {fiscalize && <Check className="size-3 text-current" strokeWidth={3} />}
+                        </span>
+                        Фіскалізувати чек
+                      </DropdownMenuItem>
+                    )}
+                    {selling && lines.length > 0 && can(network, store.id, 'cartRemove') && (
+                      <DropdownMenuItem variant="destructive" aria-haspopup="dialog" onSelect={() => setClearing(true)}>
+                        <Trash2 aria-hidden="true" />
+                        Очистити кошик
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </>
           }
           footer={selling ? cartFooter : undefined}
@@ -717,6 +849,15 @@ function StoreSale({ networkId, itemId }) {
       )}
     >
       {productsArea}
+      <SaveCartDialog
+        open={savingOpen}
+        onOpenChange={setSavingOpen}
+        // телефон — з кошика (якщо ввели) або з відкладеного, з якого відкрили цей стіл
+        initial={linkedSaved ?? { phone: customerDraft?.phone ?? '' }}
+        update={Boolean(linkedSaved)}
+        total={toPayNow}
+        onSave={onSaveCart}
+      />
       <ConfirmDialog
         open={clearing}
         onOpenChange={setClearing}
@@ -1496,7 +1637,7 @@ const PAY_METHODS = [
  * після схвалення банку, з даними оплати. Термінал схвалив, а чек не провівся — оплата пам’ятається (paidCard):
  * повторне «Провести чек» карткою вдруге не списує; можна й «Повернути гроші на картку».
  */
-function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, onFiscalOption }) {
+function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, onFiscalOption, savingAs = null, onCancelSaving }) {
   const cartCustomer = useCartCustomer(network, customerDraft)
   const shifts = useShifts()
   const { currentUser } = useAuth()
@@ -1926,10 +2067,19 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       {canSkipFiscal && !fiscalize && (
         <p className="text-sm font-medium text-gs-amber-fg">Без фіскалізації — чек не піде в податкову й не ввійде в Z-звіт</p>
       )}
+      {/* «Відкласти кошик» з оплатою «повністю» — після чека кошик відкладеться оплаченим */}
+      {savingAs && (
+        <p className="flex items-center justify-between gap-2 text-sm">
+          <span className="min-w-0 break-words">Після оплати кошик відкладеться: «{savingAs}»</span>
+          <Button type="button" variant="link" className="shrink-0" onClick={onCancelSaving}>
+            Не відкладати
+          </Button>
+        </p>
+      )}
       <Hint label={needMethod ? 'Оплатити' : 'Провести'}>
         <Button type="button" disabled={blocked} onClick={pay} className="h-10 w-full text-base">
           {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
-          {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : needMethod ? `Оплатити ${formatUah(method === 'cash' ? cashDue : toPay)}` : 'Провести'}
+          {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : needMethod ? `Оплатити${savingAs ? ' й відкласти' : ''} ${formatUah(method === 'cash' ? cashDue : toPay)}` : savingAs ? 'Провести й відкласти' : 'Провести'}
         </Button>
       </Hint>
       {terminalPay.dialog}

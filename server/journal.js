@@ -217,6 +217,17 @@ function closedShiftEvents(old, now) {
   return [{ kind: 'sale', text: `${how}: виручка ${money(net)}, чеків ${count} (касир ${now.cashierName ?? '—'})`, storeId: now.storeId, at: now.closedAt, important: true }]
 }
 
+/** Відкладені кошики (замовлення / бронь, власник 2026-12-03) — у «Каса». */
+function savedCartEvents(old, now) {
+  const label = (c) => `${c.number ?? ''} «${c.name ?? ''}»`.trim()
+  const where = (c) => ({ kind: 'sale', storeId: c.storeId })
+  if (!old && now) return [{ ...where(now), text: `Відклав кошик ${label(now)}${now.paid ? ` — оплачено ${money(now.paid.amount ?? 0)}` : ''}` }]
+  if (old && !now) return [{ ...where(old), text: `Видалив відкладений кошик ${label(old)}`, important: true }]
+  if (old.status !== now.status && now.status === 'issued') return [{ ...where(now), text: `Видав відкладений кошик ${label(now)}` }]
+  if (old.status !== now.status && now.status === 'cancelled') return [{ ...where(now), text: `Скасував відкладений кошик ${label(now)}`, important: true }]
+  return [{ ...where(now), text: `Змінив відкладений кошик ${label(now)}` }]
+}
+
 function customerEvents(old, now) {
   const name = (c) => [c?.firstName, c?.lastName].filter(Boolean).join(' ') || c?.phone || 'покупець'
   if (!old && now && now.opening?.bonus > 0) {
@@ -306,6 +317,8 @@ export function describe(collection, old, now, names = new Map()) {
       return closedShiftEvents(old, now)
     case 'customers':
       return customerEvents(old, now)
+    case 'savedCarts':
+      return savedCartEvents(old, now)
     case 'suppliers':
       return supplierEvents(old, now)
     case 'supplierMoney':

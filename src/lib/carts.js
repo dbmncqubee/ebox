@@ -27,7 +27,7 @@ const DESK_KEY = 'ebox.cartDesk'
 const DESK_LIST_KEY = 'ebox.cartDeskList'
 const DESK_SELLER_KEY = 'ebox.cartDeskSeller'
 const EMPTY_CUSTOMER = { phone: '', firstName: '', lastName: '' }
-const EMPTY = Object.freeze({ lines: [], customer: EMPTY_CUSTOMER, discount: null })
+const EMPTY = Object.freeze({ lines: [], customer: EMPTY_CUSTOMER, discount: null, saved: null })
 
 const listeners = new Set()
 const notify = () => listeners.forEach((listener) => listener())
@@ -249,7 +249,7 @@ export function getCartSnapshot(storeId, desk) {
   const hit = cache.get(key)
   if (hit && hit.raw === raw) return hit.value
   const saved = readAll()[key]
-  const value = saved ? { lines: saved.lines ?? [], customer: { ...EMPTY_CUSTOMER, ...saved.customer }, discount: saved.discount ?? null } : EMPTY
+  const value = saved ? { lines: saved.lines ?? [], customer: { ...EMPTY_CUSTOMER, ...saved.customer }, discount: saved.discount ?? null, saved: saved.saved ?? null } : EMPTY
   cache.set(key, { raw, value })
   return value
 }
@@ -260,9 +260,10 @@ function update(storeId, change, desk = getActiveDesk(storeId)) {
   const all = readAll()
   const current = getCartSnapshot(storeId, desk)
   const next = { ...current, ...change(current), updatedAt: new Date().toISOString() }
-  // порожній кошик — без знижки на чек
+  // порожній кошик — без знижки на чек і без зв’язку з відкладеним кошиком
   if (next.lines.length === 0) {
     next.discount = null
+    next.saved = null
   }
   if (next.lines.length === 0 && !next.customer.phone) delete all[key]
   else all[key] = next
@@ -290,7 +291,20 @@ export function setCartDiscount(storeId, discount) {
 
 /** Очистити кошик столу (за замовчуванням — вибраного), покупця й знижку — після оплати або «Очистити». */
 export function clearCart(storeId, desk) {
-  update(storeId, () => ({ lines: [], customer: EMPTY_CUSTOMER, discount: null }), desk)
+  update(storeId, () => ({ lines: [], customer: EMPTY_CUSTOMER, discount: null, saved: null }), desk)
+}
+
+/**
+ * Відкладений кошик (lib/saved-carts) — на стіл: вибраний, якщо він порожній, інакше новий (продавця, що продає зараз).
+ * saved — { id, number, name }: кошик столу пов’язаний із відкладеним (оплатили — він «виданий»; «Відкласти» — оновлює його).
+ */
+export function openSavedOnDesk(storeId, { lines, customer, discount, saved }) {
+  const now = getCartSnapshot(storeId)
+  // цей самий відкладений кошик уже на вибраному столі — лишаємо як є (там могли вже щось змінити)
+  if (saved?.id && now.saved?.id === saved.id) return true
+  if (now.lines.length > 0 && addDesk(storeId) == null) return false
+  update(storeId, () => ({ lines: lines ?? [], customer: { ...EMPTY_CUSTOMER, ...customer }, discount: discount ?? null, saved: saved ?? null }))
+  return true
 }
 
 let deskCache = { key: null, value: null }

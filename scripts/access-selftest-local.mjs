@@ -189,6 +189,16 @@ try {
   check('власник: новий покупець із перенесеними бонусами 120,5', c4?.bonus === 120.5 && c4.opening?.bonus === 120.5, c4)
   await push(owner, put('customers', { ...c4, opening: { bonus: 9000 }, bonus: 9000 }))
   check('…повторно змінити перенесені бонуси — ні', find(await pull(owner), 'customers', 'c4').bonus === 120.5)
+  // відкладені кошики (2026-12-03): продавець свого магазину — так; чужий магазин, комірник, гість — ні; оплату не змінюють, оплачений не видаляють
+  const saved = (x) => put('savedCarts', { networkId: 'n1', storeId: 's1', number: 'ВК-1', name: 'Замовлення', phone: '0671234567', lines: [{ productId: 'p1', quantity: 1 }], total: 650, status: 'waiting', paid: null, ...x })
+  check('продавець: відкласти кошик у своєму магазині', passes(await push(seller, saved({ id: 'vk1' }))))
+  check('…у чужому магазині; комірник і гість — ні', fails(await push(seller, saved({ id: 'vk2', storeId: 's2' }))) && fails(await push(keeper, saved({ id: 'vk3' }))) && fails(await push(guest, saved({ id: 'vk4' }))))
+  check('…комірник відкладених кошиків не бачить, власник — так', !find(await pull(keeper), 'savedCarts', 'vk1') && find(await pull(owner), 'savedCarts', 'vk1')?.name === 'Замовлення')
+  const paidCart = { receiptId: 'a1', amount: 650, at: now }
+  await push(seller, saved({ id: 'vk5', paid: paidCart }))
+  check('…оплату не змінюють, оплачений не видаляють', fails(await push(seller, saved({ id: 'vk5', paid: { ...paidCart, amount: 1 } }))) && fails(await push(seller, { type: 'delete', collection: 'savedCarts', id: 'vk5' })))
+  const issued = await push(seller, saved({ id: 'vk5', status: 'issued', paid: paidCart }))
+  check('…видати оплачений — так', passes(issued) && find(await pull(owner), 'savedCarts', 'vk5')?.status === 'issued', issued.rejected)
   // прийняти переміщення: пристрій без цін закупівлі їх не стирає
   const t2 = find(await pull(seller), 'stockDocs', 't2')
   check('приймання переміщення отримувачем', passes(await push(seller, put('stockDocs', { ...t2, status: 'received', lines: t2.lines.map((l) => ({ ...l, quantity: 900, received: 900 })) }), { type: 'stock', networkId: 'n1', productId: 'p1', locationId: 's1', delta: 900 })))
