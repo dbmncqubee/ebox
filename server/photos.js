@@ -9,6 +9,8 @@
  *   POST /api/photos/fetch    — { url } → байти фото з інтернету (стовпець «Фото» з посиланнями в Excel).
  *                               Сервер качає сам (браузер не може через CORS); лише http/https і ЛИШЕ публічні
  *                               адреси (не локальна мережа, не 127.0.0.1, не внутрішні адреси Railway), до 10 МБ, 15 с.
+ *   POST /api/photos/missing  — { ids } → { missing }: яких із цих фото на сервері НЕМАЄ. Пристрій, у якого вони лежать,
+ *                               відправляє їх знову (lib/photos.js healServerPhotos) — так сервер сам повертає загублене.
  * У товарі (lib/photos.js на пристрої) фото — рядок «ph:<id>»; старі data-URL переводяться у файли автоматично.
  *
  * Видалення (рішення власника 2026-11-18): видалили товар або прибрали фото з товару — фото, якого більше немає
@@ -72,9 +74,13 @@ export async function savePhoto(who, buf) {
   return { id }
 }
 
-/** GET /api/photos/<id>: віддати фото (або 404). */
-export async function sendPhoto(res, id, cors) {
+/** GET /api/photos/<id>: віддати фото (або 404). Немає тут, але є в товарі, — спершу шукаємо на старому сервері (pullPhoto). */
+export async function sendPhoto(req, res, id, cors) {
   const { rows } = ID_RE.test(id) ? await pool.query('SELECT mime, bytes FROM photos WHERE id = $1', [id]) : { rows: [] }
+  if (!rows[0] && ID_RE.test(id) && canPull(req) && (await inProduct(id))) {
+    const pulled = await pullPhoto(id)
+    if (pulled) rows.push(pulled)
+  }
   if (!rows[0]) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...cors })
     res.end('Фото не знайдено')
@@ -89,6 +95,126 @@ export async function sendPhoto(res, id, cors) {
     ...cors,
   })
   res.end(bytes)
+}
+
+/* ---------- переїзд: фото зі старого сервера ---------- */
+
+/*
+ * Переїзд на новий сервер (2026-12-02): записи товарів переїхали, а фото лишились на старому. Товари показували порожні
+ * квадрати, а пристрої без кінця питали фото, яких тут немає (власник 2026-12-03: «фото не завантажуються з сервера»).
+ * Фото, якого тут немає, але воно є в товарі, беремо зі старого сервера (PHOTO_SOURCE), перевіряємо, що це саме воно
+ * (sha256 вмісту = id), зберігаємо й далі віддаємо вже звідси:
+ *   — одразу, коли фото вперше просять (sendPhoto);
+ *   — усі разом у фоні після запуску (startPhotoRestore), щоб не залежати від того, хто що відкриє.
+ * Працює лише на Railway (у розробці — тільки з PHOTO_SOURCE) і ніколи на самому старому сервері (не питає сам себе).
+ * PHOTO_SOURCE='' — вимкнути: коли старий сервер видалять (до того всі його фото вже будуть тут).
+ */
+const OLD_SERVER = 'https://ebox-web-production.up.railway.app'
+const onRailway = Object.keys(process.env).some((key) => key.startsWith('RAILWAY_'))
+const PHOTO_SOURCE = (() => {
+  const source = String(process.env.PHOTO_SOURCE ?? (onRailway ? OLD_SERVER : '')).trim().replace(/\/+$/, '')
+  if (!source) return ''
+  try {
+    const host = new URL(source).host
+    const self = [process.env.RAILWAY_PUBLIC_DOMAIN, process.env.RAILWAY_STATIC_URL].filter(Boolean).map((v) => String(v).replace(/^https?:\/\//, '').replace(/\/.*$/, ''))
+    return self.includes(host) ? '' : source
+  } catch {
+    return ''
+  }
+})()
+const PULL_HEADER = 'x-ebox-photo-pull'
+const ABSENT_MS = 6 * 60 * 60 * 1000
+const absent = new Map() // id → коли старий сервер сказав «немає» (6 годин не питаємо знову)
+const pulling = new Map() // id → Promise: те саме фото одночасно просять кілька пристроїв — один запит до старого сервера
+const noteAbsent = (id) => {
+  if (absent.size > 200000) absent.clear()
+  absent.set(id, Date.now())
+}
+
+/** Цей запит можна доповнити зі старого сервера? (сам запит «по фото» від іншого сервера — ні: інакше два сервери питали б один одного по колу) */
+const canPull = (req) => Boolean(PHOTO_SOURCE) && !req?.headers?.[PULL_HEADER]
+
+/** Фото є в якомусь (не видаленому) товарі? — чужі вигадані id до старого сервера не доходять. */
+async function inProduct(id) {
+  const { rows } = await pool.query(
+    `SELECT 1 FROM records r WHERE r.collection = 'products' AND NOT r.deleted AND r.data->'photos' ? $1 LIMIT 1`,
+    ['ph:' + id]
+  )
+  return rows.length > 0
+}
+
+/** Фото зі старого сервера → у базу → { mime, bytes } | null (немає там / не відповів / не те фото). */
+function pullPhoto(id) {
+  if (!PHOTO_SOURCE || !ID_RE.test(id)) return Promise.resolve(null)
+  const at = absent.get(id)
+  if (at && Date.now() - at < ABSENT_MS) return Promise.resolve(null)
+  if (pulling.has(id)) return pulling.get(id)
+  const job = (async () => {
+    let response
+    try {
+      response = await fetch(`${PHOTO_SOURCE}/api/photos/${id}`, { headers: { [PULL_HEADER]: '1' }, signal: AbortSignal.timeout(FETCH_TIMEOUT) })
+    } catch {
+      return null // старий сервер не відповів — наступного разу
+    }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
+      if (response.status === 404) noteAbsent(id)
+      return null
+    }
+    let buf
+    try {
+      buf = Buffer.from(await response.arrayBuffer())
+    } catch {
+      return null
+    }
+    const mime = imageType(buf)
+    // id фото — sha256 його вмісту: чужий чи зіпсований файл під цим id не збережеться
+    if (!mime || buf.length > FETCH_MAX || createHash('sha256').update(buf).digest('hex') !== id) {
+      noteAbsent(id)
+      return null
+    }
+    await pool.query('INSERT INTO photos (id, mime, bytes, size) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING', [id, mime, buf, buf.length])
+    return { mime, bytes: buf }
+  })().finally(() => pulling.delete(id))
+  pulling.set(id, job)
+  return job
+}
+
+// фото з товарів, яких немає в таблиці фото
+const LOST = `SELECT DISTINCT substr(p.ref, 4) AS id
+  FROM records r
+  CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(r.data->'photos') = 'array' THEN r.data->'photos' ELSE '[]'::jsonb END) AS p(ref)
+  WHERE r.collection = 'products' AND NOT r.deleted AND p.ref ~ '^ph:[0-9a-f]{64}$'
+    AND NOT EXISTS (SELECT 1 FROM photos WHERE photos.id = substr(p.ref, 4))`
+
+/** Після запуску: усі фото з товарів, яких тут немає, — зі старого сервера (по 4 одночасно). → { lost, found } */
+export async function restorePhotos() {
+  const { rows } = await pool.query(LOST)
+  const queue = rows.map((row) => row.id)
+  let found = 0
+  const worker = async () => {
+    while (queue.length) if (await pullPhoto(queue.shift())) found++
+  }
+  await Promise.all(Array.from({ length: 4 }, worker))
+  return { lost: rows.length, found }
+}
+
+export function startPhotoRestore() {
+  if (!PHOTO_SOURCE) return
+  setTimeout(() => {
+    restorePhotos()
+      .then(({ lost, found }) => lost && console.log(`Фото: бракувало ${lost}, повернуто зі старого сервера ${found}; решту можуть відправити пристрої, на яких вони є`))
+      .catch((err) => console.error('Фото: не вдалося повернути зі старого сервера', err))
+  }, 20 * 1000).unref?.()
+}
+
+/** POST /api/photos/missing { ids } → { missing }: яких із цих фото на сервері немає (пристрій відправить їх знову). */
+export async function missingPhotos(body) {
+  const ids = [...new Set((Array.isArray(body?.ids) ? body.ids : []).filter((id) => typeof id === 'string' && ID_RE.test(id)))].slice(0, 5000)
+  if (!ids.length) return { missing: [] }
+  const { rows } = await pool.query('SELECT id FROM photos WHERE id = ANY($1)', [ids])
+  const have = new Set(rows.map((row) => row.id))
+  return { missing: ids.filter((id) => !have.has(id)) }
 }
 
 /* ---------- фото за посиланням (Excel) ---------- */

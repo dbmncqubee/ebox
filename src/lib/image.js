@@ -35,8 +35,8 @@ function loadImage(file) {
  * Полотно → data-URL WebP: за тієї самої якості на третину легший за JPEG (рішення власника 2026-11-24).
  * Safari не вміє записувати WebP (мовчки дає PNG) — там JPEG.
  */
-function photoDataUrl(canvas, jpegQuality) {
-  const webp = canvas.toDataURL('image/webp', 0.8)
+function photoDataUrl(canvas, jpegQuality, webpQuality = 0.8) {
+  const webp = canvas.toDataURL('image/webp', webpQuality)
   return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', jpegQuality)
 }
 
@@ -70,10 +70,16 @@ export async function fileToAvatarDataUrl(file) {
 
 export const PRODUCT_PHOTO_MAX_BYTES = 10 * 1024 * 1024
 const PRODUCT_PHOTO_SIDE = 800
+/*
+ * Якість WebP фото товару — 0,7 (було 0,8; власник 2026-12-03: «щоб фото мало важило — і на сервері, і на комп’ютері»):
+ * на око різниці немає (перевірено на фото запчастин), а файл на чверть легший. Розмір (до 800px) лишили — фото відкривають
+ * на весь екран. Уже збережені фото не перестискаються: готовий WebP до 800px лишається тим самим файлом (photo-worker.js).
+ */
+const PRODUCT_PHOTO_QUALITY = 0.7
 
 /**
  * Файл → data-URL WebP без обрізки: довша сторона — не більше 800px.
- * Так фото товару важить ~15–40 КБ.
+ * Так фото товару важить ~10–30 КБ.
  */
 export async function fileToProductPhoto(file) {
   if (!AVATAR_TYPES.includes(file.type)) {
@@ -96,7 +102,7 @@ export async function fileToProductPhoto(file) {
   context.fillRect(0, 0, width, height)
   context.imageSmoothingQuality = 'high'
   context.drawImage(image, 0, 0, width, height)
-  return photoDataUrl(canvas, 0.8)
+  return photoDataUrl(canvas, 0.8, PRODUCT_PHOTO_QUALITY)
 }
 
 /* ---------- багато фото одразу (Excel / архів): фонові потоки ---------- */
@@ -191,6 +197,6 @@ export function prepareProductPhoto(file) {
       reject: (err) => reject(err.message ? new ImageError(`«${file.name}»: не вдалося прочитати зображення`, 'UNREADABLE') : err),
       fallback: () => onPage(file).then(resolve, reject),
     })
-    worker.postMessage({ id, file, side: PRODUCT_PHOTO_SIDE, quality: 0.8 })
+    worker.postMessage({ id, file, side: PRODUCT_PHOTO_SIDE, quality: PRODUCT_PHOTO_QUALITY })
   })
 }

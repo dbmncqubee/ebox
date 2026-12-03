@@ -18,7 +18,7 @@ import { listJournal, unreadJournal } from './journal.js'
 import { publicReceiptById } from './ereceipt.js'
 import * as terminals from './terminals.js'
 import * as workplace from './workplace.js'
-import { fetchPhoto, readRaw, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
+import { fetchPhoto, missingPhotos, readRaw, savePhoto, sendPhoto, startPhotoRestore, startPhotoSweep } from './photos.js'
 
 const MAX_BODY = 30 * 1024 * 1024 // старі фото товарів у записах (data-URL), поки пристрої не перевели їх у файли
 // комп’ютер каси — лише посередник між телефоном і терміналом: працює й тоді, коли на ньому профіль «лише перегляд»
@@ -47,6 +47,7 @@ export function startApi() {
     .then(() => {
       console.log('API: база готова')
       startPhotoSweep()
+      startPhotoRestore()
     })
     .catch((err) => {
       console.error('API: не вдалося підготувати базу', err)
@@ -109,7 +110,7 @@ export async function handleApi(req, res, url) {
     // електронний чек для покупця — без входу, за секретним publicId (server/ereceipt.js)
     if (req.method === 'GET' && url.pathname.startsWith('/api/public/receipt/')) return send(res, 200, await publicReceiptById(decodeURIComponent(url.pathname.slice('/api/public/receipt/'.length)))), true
     // фото товару за id (sha256) — без входу, щоб <img> працював (server/photos.js)
-    if (req.method === 'GET' && url.pathname.startsWith('/api/photos/')) return await sendPhoto(res, url.pathname.slice('/api/photos/'.length), CORS), true
+    if (req.method === 'GET' && url.pathname.startsWith('/api/photos/')) return await sendPhoto(req, res, url.pathname.slice('/api/photos/'.length), CORS), true
     // посилання для нового працівника (без входу): хто він і куди кличуть → створити пароль (server/members.js)
     if (route === 'GET /api/members/invite') return send(res, 200, await members.inviteInfo(url.searchParams.get('token'))), true
     if (route === 'POST /api/members/join') return send(res, 200, await members.acceptInvite(await readBody(req, SMALL_BODY))), true
@@ -163,6 +164,7 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/auth/sessions/revoke') return send(res, 200, await auth.revokeSession(who, await body())), true
     // фото товарів окремими файлами (server/photos.js)
     if (route === 'POST /api/photos') return send(res, 200, await savePhoto(who, await readRaw(req))), true
+    if (route === 'POST /api/photos/missing') return send(res, 200, await missingPhotos(await body())), true
     if (route === 'POST /api/photos/fetch') {
       const { mime, buf } = await fetchPhoto(await body())
       res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Cache-Control': 'no-store', ...CORS })

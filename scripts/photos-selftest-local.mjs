@@ -2,16 +2,32 @@
  * Перевірка фото товарів на ЦЬОМУ комп’ютері (PGlite у пам’яті, Railway не зачіпається):
  * збереження, видалення товару → фото позначене непотрібним → стирається; фото в іншому товарі — лишається;
  * прибрали фото з товару — так само; фото знову в товарі — позначка знімається.
+ * Переїзд (2026-12-03): фото, якого на сервері немає, а в товарі є, — береться зі «старого сервера» (тут — підставний, на
+ * цьому ж комп’ютері) лише якщо це справді воно (sha256 = id); «яких фото немає» — для пристроїв, що відправлять їх знову.
  * Запуск: node scripts/photos-selftest-local.mjs
  */
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
+import { createHash } from 'node:crypto'
+import http from 'node:http'
 
 const PORT = 55437
 const db = await PGlite.create()
 const server = new PGLiteSocketServer({ db, port: PORT, host: '127.0.0.1', maxConnections: 30 })
 await server.start()
 process.env.DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${PORT}/postgres`
+// «старий сервер» для перевірки переїзду — підставний, на цьому комп’ютері
+const OLD_PORT = 55438
+const oldPhotos = new Map() // id → байти
+let oldAsked = 0
+const oldServer = http.createServer((req, res) => {
+  oldAsked++
+  const bytes = oldPhotos.get(req.url.split('/').pop())
+  if (!bytes || !req.headers['x-ebox-photo-pull']) return res.writeHead(404).end('немає')
+  res.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(bytes)
+})
+await new Promise((resolve) => oldServer.listen(OLD_PORT, '127.0.0.1', resolve))
+process.env.PHOTO_SOURCE = `http://127.0.0.1:${OLD_PORT}/`
 
 const { migrate, pool } = await import('../server/db.js')
 const auth = await import('../server/auth.js')
@@ -58,6 +74,43 @@ await pool.query("UPDATE photos SET created_at = now() - interval '8 days' WHERE
 const swept = await photos.sweepPhotos(7)
 check('через 7 днів: A (товар видалено) і C (не в жодному товарі) стерто', swept === 2 && !(await state(a)) && !(await state(c)))
 check('B у товарі — лишилося, хоч і старе', Boolean(await state(b)))
+
+// ---------- переїзд: фото зі старого сервера ----------
+const sha = (buf) => createHash('sha256').update(buf).digest('hex')
+const [d, e, f, g] = ['d', 'e', 'f', 'g'].map((t) => jpg('old-' + t))
+const [dId, eId, fId, gId] = [d, e, f, g].map(sha)
+oldPhotos.set(dId, d) // є на старому сервері
+oldPhotos.set(eId, e)
+oldPhotos.set(gId, jpg('зовсім інше фото')) // під цим id старий сервер віддає НЕ те фото
+await sync.push(who, { ops: [put('p4', [dId, fId, gId]), put('p5', [eId])] })
+check('фото лише в товарі (на сервері немає) — у списку «немає»', (await photos.missingPhotos({ ids: [b, dId, eId, 'не-id'] })).missing.join() === [dId, eId].join())
+
+// відповідь, як у server/api.js
+const ask = async (id, headers = {}) => {
+  const out = { status: 0, bytes: null }
+  await photos.sendPhoto({ headers }, { writeHead: (status) => (out.status = status), end: (bytes) => (out.bytes = bytes) }, id, {})
+  return out
+}
+oldAsked = 0
+let got = await ask(eId, { 'x-ebox-photo-pull': '1' })
+check('запит «по фото» від іншого сервера далі не передаємо (два сервери не питають один одного по колу)', got.status === 404 && oldAsked === 0)
+got = await ask(sha(jpg('ніде немає')))
+check('фото, якого немає в жодному товарі, на старому сервері не шукаємо', got.status === 404 && oldAsked === 0)
+got = await ask(eId)
+check('фото з товару, якого тут немає, — зі старого сервера, і одразу збережене', got.status === 200 && Buffer.compare(got.bytes, e) === 0 && Boolean(await state(eId)))
+oldAsked = 0
+got = await ask(eId)
+check('удруге — уже звідси, старий сервер не питаємо', got.status === 200 && oldAsked === 0)
+
+const restored = await photos.restorePhotos()
+check('після запуску: усе, чого бракує, — зі старого сервера (D є; F немає ніде; G — не те фото)', restored.lost === 3 && restored.found === 1 && Boolean(await state(dId)))
+check('не те фото під чужим id не зберігається', !(await state(gId)) && !(await state(fId)))
+oldAsked = 0
+await photos.restorePhotos()
+check('чого на старому сервері немає — 6 годин не питаємо знову', oldAsked === 0)
+check('повернуті фото — у товарах, тож не позначені непотрібними', !(await state(dId)).unused_since && !(await state(eId)).unused_since)
+check('після повернення в списку «немає» лише справді загублені', (await photos.missingPhotos({ ids: [dId, eId, fId] })).missing.join() === fId)
+await new Promise((resolve) => oldServer.close(resolve))
 
 await pool.end()
 await server.stop()

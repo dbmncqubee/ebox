@@ -171,7 +171,9 @@ function OpenSyncDialog({ tab, setTab }) {
                     ? `Фото товарів без інтернету вимкнено${photos.archived ? ` — ${photos.archived} фото стиснуто в архів` : ''}`
                     : photos.local >= photos.total
                       ? `Усі фото товарів на пристрої (${photos.total}) — видно й без інтернету`
-                      : `Фото на пристрої: ${photos.local} з ${photos.total}${photos.loading ? ' — завантажуємо…' : ' — решта завантажиться, щойно буде зв’язок'}`}
+                      : photos.failed > 0 && photos.local + photos.failed >= photos.total
+                        ? `Фото на пристрої: ${photos.local} з ${photos.total} — ще ${photos.failed} немає на сервері: з’являться, щойно їх відправить пристрій, на якому вони є`
+                        : `Фото на пристрої: ${photos.local} з ${photos.total}${photos.loading ? ' — завантажуємо…' : sync.online ? ' — решта завантажиться після наступної синхронізації' : ' — решта завантажиться, щойно буде зв’язок'}`}
                 </span>
               )}
               {sync.error && <span className="text-xs text-destructive">{sync.error}</span>}

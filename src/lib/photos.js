@@ -16,6 +16,20 @@ import { useSyncExternalStore } from 'react'
 import { API_BASE, ApiError, OFFLINE_MESSAGE } from '@/lib/api'
 
 const PREFIX = 'ph:'
+
+/*
+ * Відповідь сервера, тіло якої не читаємо («фото не знайдено», помилка), треба ЗАКРИТИ: інакше Chromium тримає під кожну
+ * таку відповідь канал даних — кілька МБ пам’яті Windows, — доки до неї не дійде збирач сміття. Власник 2026-12-03 («фото не
+ * завантажуються»): після переїзду сервера 19 тисяч відповідей «фото не знайдено» за 6 хвилин з’їдали всю пам’ять
+ * комп’ютера, вікно програми гасло й запускалось знову — і так по колу, а до справжніх фото черга не доходила.
+ */
+const closeBody = (res) => {
+  try {
+    res?.body?.cancel().catch(() => {})
+  } catch {
+    // тіло вже прочитане
+  }
+}
 const REF_RE = /^ph:[0-9a-f]{64}$/
 
 export const isPhotoRef = (value) => typeof value === 'string' && REF_RE.test(value)
@@ -347,10 +361,12 @@ async function thumbSource(id) {
     const blob = await idb('blobs', 'readonly', (s) => s.get(id)).catch(() => null)
     if (blob) return blob
   }
-  if (!isOffline()) {
+  if (!isOffline() && !missingNow(id)) {
     try {
       const res = await fetch(`${API_BASE}/api/photos/${id}`)
       if (res.ok) return await res.blob()
+      closeBody(res)
+      if (res.status === 404) noteMissing(id)
     } catch {
       // немає зв’язку — з архіву
     }
@@ -584,6 +600,7 @@ export async function photoBlob(value) {
   try {
     const res = await fetch(`${API_BASE}/api/photos/${id}`)
     if (res.ok) return await res.blob()
+    closeBody(res)
   } catch {
     // немає зв’язку — з архіву
   }
@@ -665,6 +682,7 @@ async function uploadOne(id, token) {
   } catch {
     throw new ApiError(OFFLINE_MESSAGE, { code: 'OFFLINE', offline: true })
   }
+  closeBody(res) // відповідь { id } не потрібна: id фото — sha256 його вмісту
   if (res.ok || res.status === 400 || res.status === 413) {
     await idb('pending', 'readwrite', (s) => s.delete(id))
     pendingIds.delete(id)
@@ -1013,33 +1031,52 @@ let lastRefs = null // фото товарів з останньої синхр�
 /**
  * Завантажити на пристрій усі фото з refs («ph:…» товарів усіх мереж), яких тут ще немає; по 8 одночасно.
  * Немає зв’язку — зупиняємось (продовжимо після наступної синхронізації). Фото, якого немає й на сервері, —
- * пропускаємо (failed) на хвилину: його, мабуть, ще відправляє інший пристрій.
+ * пропускаємо (failed): спершу на хвилину (його, мабуть, ще відправляє інший пристрій), далі — на 5 хв, 30 хв і 6 годин
+ * (власник 2026-12-03: тисячі загублених фото питали щохвилини по колу — «завантажуємо…» без кінця). Фото на пристрій
+ * беремо повз кеш браузера (cache: 'no-store'): копія вже лежить у сховищі пристрою, друга на диску не потрібна.
  * Звірка з товарами після архіву: повернуті з архіву фото, яких у товарах уже немає, — геть; спершу завантажуємо нові,
  * потім стиснені копії замінюємо оригіналами. Налаштування вимкнено — нічого не завантажуємо, лише рахуємо.
  */
-const missingOnServer = new Map() // id → коли сервер сказав «немає»
-const MISSING_RETRY_MS = 60 * 1000
+const missingOnServer = new Map() // id → { at — коли сервер сказав «немає», tries — скільки разів поспіль }
+const MISSING_RETRY_MS = [60 * 1000, 5 * 60 * 1000, 30 * 60 * 1000, 6 * 60 * 60 * 1000]
+const PHOTO_TIMEOUT_MS = 30 * 1000 // сервер мовчить — не чекаємо вічно (інакше «завантажуємо…» без кінця)
+/** Сервер нещодавно сказав, що цього фото немає, — поки не питаємо. */
+function missingNow(id) {
+  const miss = missingOnServer.get(id)
+  return Boolean(miss) && Date.now() - miss.at < MISSING_RETRY_MS[Math.min(miss.tries, MISSING_RETRY_MS.length) - 1]
+}
+function noteMissing(id) {
+  missingOnServer.set(id, { at: Date.now(), tries: (missingOnServer.get(id)?.tries ?? 0) + 1 })
+}
 const refIds = (refs) => [...new Set(refs.filter(isPhotoRef).map((r) => r.slice(PREFIX.length)))]
 export function cachePhotos(refs) {
   lastRefs = refs ?? []
   const ids = refIds(lastRefs)
   fillThumbs(ids)
   const keep = getOfflinePhotos()
+  const wanted = new Set(ids)
+  // фото, яких уже немає в товарах або які тим часом з’явились на пристрої, — із «немає на сервері» геть
+  for (const id of missingOnServer.keys()) if (!wanted.has(id) || localIds.has(id)) missingOnServer.delete(id)
+  const failedNow = () => {
+    let count = 0
+    for (const id of missingOnServer.keys()) if (wanted.has(id) && !localIds.has(id)) count++
+    return count
+  }
   emitCache({
     total: ids.length,
     local: ids.filter((id) => localIds.has(id) || archiveIds.has(id)).length,
     archived: keep ? 0 : ids.filter((id) => archiveIds.has(id) && !localIds.has(id)).length,
     off: !keep,
+    failed: failedNow(),
   })
   if (!keep || reconciling || clearing) return Promise.resolve()
+  // сервер загубив фото, а тут воно є — відправити знову (раз на 6 годин; не заважає завантаженню)
+  healServerPhotos(ids).catch(() => {})
   if (caching) return caching
-  const now = Date.now()
-  for (const [id, at] of missingOnServer) if (now - at > MISSING_RETRY_MS) missingOnServer.delete(id)
-  const wanted = new Set(ids)
   const stale = [...liteIds].filter((id) => !wanted.has(id) && !pendingIds.has(id))
   const queue = [
-    ...ids.filter((id) => !localIds.has(id) && !missingOnServer.has(id)),
-    ...ids.filter((id) => liteIds.has(id) && !missingOnServer.has(id)),
+    ...ids.filter((id) => !localIds.has(id) && !missingNow(id)),
+    ...ids.filter((id) => liteIds.has(id) && !missingNow(id)),
   ]
   if (!queue.length && !stale.length) return Promise.resolve()
   caching = (async () => {
@@ -1059,6 +1096,7 @@ export function cachePhotos(refs) {
     if (!queue.length) return
     emitCache({ loading: true })
     let offline = false
+    let missed = 0
     const worker = async () => {
       while (queue.length && !offline && getOfflinePhotos() && !clearing) {
         const id = queue.shift()
@@ -1066,21 +1104,25 @@ export function cachePhotos(refs) {
         if (!upgrade && localIds.has(id)) continue
         let res
         try {
-          res = await fetch(`${API_BASE}/api/photos/${id}`)
+          res = await fetch(`${API_BASE}/api/photos/${id}`, { cache: 'no-store', signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS) })
         } catch {
           offline = true
           return
         }
         if (!res.ok) {
-          if (res.status === 404) missingOnServer.set(id, Date.now())
-          else if (res.status >= 502) offline = true
-          emitCache({ failed: missingOnServer.size })
+          closeBody(res)
+          if (res.status === 404) {
+            noteMissing(id)
+            // лічильник у вікні «Синхронізація» — не на кожне фото (їх тисячі), а раз на 200
+            if (++missed % 200 === 0) emitCache({ failed: failedNow() })
+          } else if (res.status >= 502) offline = true
           continue
         }
         try {
           const blob = await res.blob()
           await idb('blobs', 'readwrite', (store) => store.put(blob, id))
           noteSize('blobs', id, blob)
+          missingOnServer.delete(id)
           if (upgrade) await idb('lite', 'readwrite', (store) => store.delete(id))
           if (upgrade) {
             // стиснену копію — на оригінал (показ перечитає фото з пристрою)
@@ -1102,12 +1144,61 @@ export function cachePhotos(refs) {
     await Promise.all(Array.from({ length: 8 }, worker))
   })().finally(() => {
     caching = null
-    emitCache({ loading: false })
+    emitCache({ loading: false, failed: failedNow() })
     emit()
     // щойно завантажені фото — і мініатюри до них
     fillThumbs(ids)
   })
   return caching
+}
+
+/*
+ * Сервер загубив фото, а на цьому пристрої воно є (переїзд сервера 2026-12-02: записи товарів переїхали, частина фото — ні):
+ * після запуску й далі раз на 6 годин питаємо сервер, яких із НАШИХ фото в нього немає (POST /api/photos/missing), і
+ * ставимо їх у чергу відправки — так будь-який пристрій, де фото ще лежить, сам повертає його всім іншим. Стиснені копії
+ * з архіву (lite) не відправляємо: це вже не той файл (id фото — sha256 оригіналу).
+ */
+const HEAL_EVERY_MS = 6 * 60 * 60 * 1000
+let healedAt = 0
+let healing = null
+function healServerPhotos(ids) {
+  if (healing) return healing
+  const token = tokenOf()
+  if (!token || isOffline() || Date.now() - healedAt < HEAL_EVERY_MS) return Promise.resolve()
+  const mine = ids.filter((id) => localIds.has(id) && !pendingIds.has(id) && !liteIds.has(id))
+  if (!mine.length) return Promise.resolve()
+  healedAt = Date.now()
+  healing = (async () => {
+    const lost = []
+    for (let i = 0; i < mine.length; i += 2000) {
+      let res
+      try {
+        res = await fetch(`${API_BASE}/api/photos/missing`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ ids: mine.slice(i, i + 2000) }),
+          signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS),
+        })
+      } catch {
+        healedAt = 0 // немає зв’язку — після наступної синхронізації ще раз
+        break
+      }
+      if (!res.ok) {
+        closeBody(res)
+        if (res.status >= 500) healedAt = 0
+        break
+      }
+      const body = await res.json().catch(() => null)
+      for (const id of body?.missing ?? []) if (localIds.has(id)) lost.push(id)
+    }
+    if (!lost.length) return
+    await txRun(['pending'], (tx) => lost.forEach((id) => tx.objectStore('pending').put(true, id)))
+    for (const id of lost) pendingIds.add(id)
+    schedule()
+  })().finally(() => {
+    healing = null
+  })
+  return healing
 }
 
 /* ---------- видалити фото з пристрою ---------- */
