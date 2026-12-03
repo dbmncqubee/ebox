@@ -3,7 +3,7 @@ import { useId, useState } from 'react'
 import { TimeField } from '@/components/time-field'
 import { Switch } from '@/components/ui/switch'
 import { Segmented } from '@/components/segmented'
-import { ListBox, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
+import { FieldPair, FormBox, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
 import { setNetworkHours, setPointHours, setStaffHours } from '@/lib/networks'
 import { DAY_FULL, daysOf, hoursSummary, pointHoursOf, presetDays, presetOf } from '@/lib/work-hours'
 
@@ -53,7 +53,7 @@ export function NetworkHoursSection({ network }) {
   const id = useId()
   const [save, error] = useSave((next) => setNetworkHours(network.id, next ? { days: next } : null))
   return (
-    <ListBox>
+    <FormBox>
       <SwitchRow
         id={id}
         label="Графік роботи"
@@ -63,7 +63,7 @@ export function NetworkHoursSection({ network }) {
       />
       {days && <ScheduleEditor id={`network-hours-${network.id}`} label="Магазини й склади" days={days} onChange={save} />}
       <SaveError error={error} />
-    </ListBox>
+    </FormBox>
   )
 }
 
@@ -80,7 +80,7 @@ export function PointHoursSection({ network, kind, item }) {
   const [save, error] = useSave((value) => setPointHours(network.id, kind, item.id, value))
   const place = kind === 'stores' ? 'Магазин' : 'Склад'
   return (
-    <ListBox>
+    <FormBox>
       <SettingRow
         label="Графік"
         hint={
@@ -103,7 +103,7 @@ export function PointHoursSection({ network, kind, item }) {
       />
       {hours.kind === 'own' && <ScheduleEditor id={`point-hours-${item.id}`} label={item.name} days={hours.days} onChange={(days) => save({ days })} />}
       <SaveError error={error} />
-    </ListBox>
+    </FormBox>
   )
 }
 
@@ -128,7 +128,7 @@ export function StaffHoursSection({ network }) {
   const [save, error] = useSave((next) => setStaffHours(network.id, next ? { days: next } : null))
   const points = daysOf(network.hours)
   return (
-    <ListBox>
+    <FormBox>
       <SettingRow
         label="Графік працівників"
         hint={
@@ -147,7 +147,7 @@ export function StaffHoursSection({ network }) {
       />
       {days && <ScheduleEditor id={`staff-hours-${network.id}`} label="Працівники" days={days} onChange={save} />}
       <SaveError error={error} />
-    </ListBox>
+    </FormBox>
   )
 }
 
@@ -166,9 +166,9 @@ function TimeRange({ id, value, onChange, label }) {
 }
 
 /**
- * Редактор днів і часу — рядки тієї самої рамки (будова «Рядки», 2026-12-03): «Дні» (Щодня / Пн–Пт / Свій графік) →
- * «Щодня», «Пн–Пт» — рядок з часом «з – до» праворуч (сб, нд — вихідні); «Свій графік» — сім рядків днів: назва → перемикач
- * «працює» і час праворуч (або «Вихідний»).
+ * Редактор днів і часу — поля тієї самої картки-форми (варіант «Б», 2026-12-03): «Дні» (Щодня / Пн–Пт / Свій графік) і поруч
+ * «Щодня» / «Пн–Пт» — час «з – до» (сб, нд — вихідні); «Свій графік» — сім днів по два в ряд: назва зверху → перемикач «працює»
+ * і час (або «Вихідний»).
  * days — 7 днів (з понеділка), кожен { from, to } або null; onChange(days).
  */
 export function ScheduleEditor({ id, label, days, onChange }) {
@@ -180,36 +180,42 @@ export function ScheduleEditor({ id, label, days, onChange }) {
   }
   return (
     <>
-      <SettingRow label="Дні" control={<Segmented label={`Графік: ${label}`} options={MODES} value={mode} onChange={choose} />} />
-      {mode === 'custom' ? (
-        DAY_FULL.map((name, i) => (
+      <FieldPair>
+        <SettingRow label="Дні" control={<Segmented label={`Графік: ${label}`} options={MODES} value={mode} onChange={choose} />} />
+        {mode !== 'custom' && (
           <SettingRow
-            key={name}
-            label={name}
+            label={mode === 'weekdays' ? 'Пн–Пт' : 'Щодня'}
+            hint={mode === 'weekdays' ? 'Сб, Нд — вихідні' : undefined}
             inline
-            control={
-              <span className="flex items-center gap-3">
-                {days[i] ? (
-                  <TimeRange id={`${id}-${i}`} label={name} value={days[i]} onChange={(v) => onChange(days.map((d, j) => (j === i ? v : d)))} />
-                ) : (
-                  <span className="text-sm text-muted-foreground">Вихідний</span>
-                )}
-                <Switch
-                  checked={Boolean(days[i])}
-                  onCheckedChange={(on) => onChange(days.map((d, j) => (j === i ? (on ? { ...time } : null) : d)))}
-                  aria-label={`${name}: робочий день`}
-                />
-              </span>
-            }
+            control={<TimeRange id={id} label={label} value={time} onChange={(v) => onChange(presetDays(mode, v))} />}
           />
-        ))
-      ) : (
-        <SettingRow
-          label={mode === 'weekdays' ? 'Пн–Пт' : 'Щодня'}
-          hint={mode === 'weekdays' ? 'Сб, Нд — вихідні' : undefined}
-          inline
-          control={<TimeRange id={id} label={label} value={time} onChange={(v) => onChange(presetDays(mode, v))} />}
-        />
+        )}
+      </FieldPair>
+      {mode === 'custom' && (
+        <FieldPair>
+          {DAY_FULL.map((name, i) => (
+            <SettingRow
+              key={name}
+              label={name}
+              inline
+              control={
+                // перемикач «працює» — перед часом, як у всіх перемикачів (перед тим, що він вмикає)
+                <span className="flex min-h-10 items-center gap-3">
+                  <Switch
+                    checked={Boolean(days[i])}
+                    onCheckedChange={(on) => onChange(days.map((d, j) => (j === i ? (on ? { ...time } : null) : d)))}
+                    aria-label={`${name}: робочий день`}
+                  />
+                  {days[i] ? (
+                    <TimeRange id={`${id}-${i}`} label={name} value={days[i]} onChange={(v) => onChange(days.map((d, j) => (j === i ? v : d)))} />
+                  ) : (
+                    <span className="text-sm text-muted-foreground">Вихідний</span>
+                  )}
+                </span>
+              }
+            />
+          ))}
+        </FieldPair>
       )}
     </>
   )

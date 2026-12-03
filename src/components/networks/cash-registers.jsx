@@ -41,7 +41,7 @@ import {
 } from '@/lib/prro'
 import { terminalsHere, terminalTitle } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
-import { IconBox, ListBox, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
+import { FieldPair, FormBox, IconBox, ListBox, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
 import { dateTimeShort as dateFormat } from '@/lib/format'
 import { HeaderAction } from '@/components/networks/settings-header'
 
@@ -283,84 +283,91 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
         )}
       </div>
 
-      {prro && (
-        <SettingRow
-          label="Режим"
-          hint={MODE_TEXT[mode]}
-          tone={mode === 'off' ? 'warning' : undefined}
-          control={
-            <Segmented
-              label={`Режим каси «${kasa.name}»`}
-              options={MODE_OPTIONS}
-              value={mode}
-              onChange={onMode}
-              disabled={!canManage || busy}
-              className="max-sm:[&_svg]:hidden"
+      {/* поля каси — картка-форма під шапкою (варіант «Б», 2026-12-03): «Режим» і «Термінал», «Касир ДПС» і «ПРРО» — по два в ряд */}
+      <FormBox plain>
+        <FieldPair>
+          {prro && (
+            <SettingRow
+              label="Режим"
+              hint={MODE_TEXT[mode]}
+              tone={mode === 'off' ? 'warning' : undefined}
+              control={
+                <Segmented
+                  label={`Режим каси «${kasa.name}»`}
+                  options={MODE_OPTIONS}
+                  value={mode}
+                  onChange={onMode}
+                  disabled={!canManage || busy}
+                  className="max-sm:[&_svg]:hidden"
+                />
+              }
             />
-          }
-        />
-      )}
-      <SettingRow
-        label="Касир ДПС"
-        htmlFor={`${ids}-cashier`}
-        hint={noCashier ? 'Без касира ДПС чеки не фіскальні: продавати можна, у податкову не йдуть' : 'Від його імені йдуть чеки'}
-        tone={noCashier ? 'warning' : undefined}
-        control={
-          <Select value={kasa.cashierId ?? NONE} onValueChange={(v) => save({ cashierId: v === NONE ? null : v })} disabled={!canManage || busy || locked || !cashiers.length}>
-            <SelectTrigger id={`${ids}-cashier`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE}>Не вибрано · чеки не фіскальні</SelectItem>
-              {cashiers.map((c) => {
-                const other = kasaWithCashier(network, store.id, c.value, kasa.id)
-                return (
-                  <SelectItem key={c.value} value={c.value} disabled={Boolean(other)}>
-                    <span className="truncate">
-                      {c.label}
-                      {other ? ` · уже на «${other.name}»` : c.detail ? ` · ${c.detail}` : ''}
-                    </span>
-                  </SelectItem>
-                )
-              })}
-            </SelectContent>
-          </Select>
-        }
-      />
-      <SettingRow
-        label="ПРРО"
-        htmlFor={`${ids}-prro`}
-        hint={noPrro ? 'Без ПРРО чеки не фіскальні: продавати можна, у податкову не йдуть' : 'Реєстратор з кабінету податкової: один — на одну касу'}
-        tone={noPrro ? 'warning' : undefined}
-        control={
-          <Select value={kasa.prroId ?? NONE} onValueChange={(v) => save({ prroId: v === NONE ? null : v })} disabled={!canManage || busy || locked || !prros.length}>
-            <SelectTrigger id={`${ids}-prro`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE}>Без ПРРО · чеки не фіскальні</SelectItem>
-              {prros.map((r) => {
-                const other = kasaWithPrro(network, r.id, kasa.id)
-                return (
-                  <SelectItem key={r.id} value={r.id} disabled={Boolean(other)}>
-                    <span className="truncate">
-                      ФН {r.fiscalNumber} «{r.name}»{other ? ` · уже на «${other.name}»` : ''}
-                    </span>
-                  </SelectItem>
-                )
-              })}
-            </SelectContent>
-          </Select>
-        }
-      />
-      <KasaTerminalRow id={`${ids}-terminal`} network={network} store={store} kasa={kasa} canManage={canManage} onError={setError} />
+          )}
+          <KasaTerminalRow id={`${ids}-terminal`} network={network} store={store} kasa={kasa} canManage={canManage} onError={setError} />
+        </FieldPair>
+        <FieldPair>
+          <SettingRow
+            label="Касир ДПС"
+            htmlFor={`${ids}-cashier`}
+            hint={noCashier ? 'Без касира ДПС чеки не фіскальні: продавати можна, у податкову не йдуть' : 'Від його імені йдуть чеки'}
+            tone={noCashier ? 'warning' : undefined}
+            control={
+              <Select value={kasa.cashierId ?? NONE} onValueChange={(v) => save({ cashierId: v === NONE ? null : v })} disabled={!canManage || busy || locked || !cashiers.length}>
+                <SelectTrigger id={`${ids}-cashier`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Не вибрано · чеки не фіскальні</SelectItem>
+                  {cashiers.map((c) => {
+                    const other = kasaWithCashier(network, store.id, c.value, kasa.id)
+                    return (
+                      <SelectItem key={c.value} value={c.value} disabled={Boolean(other)}>
+                        <span className="truncate">
+                          {c.label}
+                          {other ? ` · уже на «${other.name}»` : c.detail ? ` · ${c.detail}` : ''}
+                        </span>
+                      </SelectItem>
+                    )
+                  })}
+                </SelectContent>
+              </Select>
+            }
+          />
+          <SettingRow
+            label="ПРРО"
+            htmlFor={`${ids}-prro`}
+            hint={noPrro ? 'Без ПРРО чеки не фіскальні: продавати можна, у податкову не йдуть' : 'Реєстратор з кабінету податкової: один — на одну касу'}
+            tone={noPrro ? 'warning' : undefined}
+            control={
+              <Select value={kasa.prroId ?? NONE} onValueChange={(v) => save({ prroId: v === NONE ? null : v })} disabled={!canManage || busy || locked || !prros.length}>
+                <SelectTrigger id={`${ids}-prro`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Без ПРРО · чеки не фіскальні</SelectItem>
+                  {prros.map((r) => {
+                    const other = kasaWithPrro(network, r.id, kasa.id)
+                    return (
+                      <SelectItem key={r.id} value={r.id} disabled={Boolean(other)}>
+                        <span className="truncate">
+                          ФН {r.fiscalNumber} «{r.name}»{other ? ` · уже на «${other.name}»` : ''}
+                        </span>
+                      </SelectItem>
+                    )
+                  })}
+                </SelectContent>
+              </Select>
+            }
+          />
+        </FieldPair>
 
-      {locked && canManage && <NoteRow>Зміна відкрита — касира й ПРРО можна змінити після її закриття.</NoteRow>}
-      {error && (
-        <NoteRow className="text-destructive">
-          <span role="alert">{error}</span>
-        </NoteRow>
-      )}
+        {locked && canManage && <NoteRow>Зміна відкрита — касира й ПРРО можна змінити після її закриття.</NoteRow>}
+        {error && (
+          <NoteRow className="text-destructive">
+            <span role="alert">{error}</span>
+          </NoteRow>
+        )}
+      </FormBox>
 
       <KasaNameDialog kasa={kasa} open={renaming} onOpenChange={setRenaming} onSave={(name) => patchKasa(network.id, store.id, kasa.id, { name })} />
       <ConfirmDialog
@@ -429,6 +436,7 @@ export function StoreCashCard({ network, store, canManage, synced = '' }) {
   if (!canManage) {
     return (
       <SettingRow
+        wide
         label={label}
         hint={synced}
         control={
@@ -441,6 +449,7 @@ export function StoreCashCard({ network, store, canManage, synced = '' }) {
   }
   return (
     <SettingRow
+      wide
       label={label}
       htmlFor={fieldId}
       hint={!unit ? 'Не прив’язано — у кас немає ПРРО й касирів ДПС, чеки не фіскальні' : orgs.length > 1 ? `Від цієї організації — її ключем. ${synced}` : synced}
@@ -533,7 +542,7 @@ export function StoreCashSection({ network, store }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <ListBox>
+      <FormBox>
         {prro ? (
           <StoreCashCard network={network} store={store} canManage={canManage} synced={`Дані з податкової — ${dateFormat.format(new Date(prro.syncedAt))}`} />
         ) : (
@@ -550,7 +559,7 @@ export function StoreCashSection({ network, store }) {
             <span role="alert">{error}</span>
           </NoteRow>
         )}
-      </ListBox>
+      </FormBox>
       <KasyList network={network} store={store} canManage={canManage} />
       {addError && (
         <p role="alert" className="text-sm text-destructive">
@@ -621,7 +630,7 @@ function AutoCloseSection({ network, store }) {
   }, [time, saved.enabled, saved.time, network.id, store.id])
 
   return (
-    <ListBox aria-label="Автозакриття зміни">
+    <FormBox aria-label="Автозакриття зміни">
       <SwitchRow
         id={switchId}
         label="Закривати зміну автоматично"
@@ -643,6 +652,6 @@ function AutoCloseSection({ network, store }) {
           <span role="alert">{error}</span>
         </NoteRow>
       )}
-    </ListBox>
+    </FormBox>
   )
 }

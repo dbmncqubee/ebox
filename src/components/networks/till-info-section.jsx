@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 
-import { ListBox, SwitchRow } from '@/components/list-box'
+import { FormBox, SwitchRow } from '@/components/list-box'
 import { setTillInfo, TILL_INFO_FIELDS, tillInfoOf } from '@/lib/till-info'
 
 /**
@@ -21,11 +21,11 @@ export function TillInfoSection({ network }) {
   }
   return (
     <div className="flex flex-col gap-2">
-      <ListBox>
+      <FormBox>
         {TILL_INFO_FIELDS.map((f) => (
           <SwitchRow key={f.key} id={`${id}-${f.key}`} label={f.label} description={f.description} checked={saved[f.key]} onChange={(v) => change(f.key, v)} />
         ))}
-      </ListBox>
+      </FormBox>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

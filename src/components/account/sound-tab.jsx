@@ -4,7 +4,7 @@ import { CircleAlert, CircleCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useSoundSettings } from '@/hooks/use-sound'
 import { playScanSignal, saveSoundSettings } from '@/lib/scan-sound'
-import { ListBox, RowActions, SettingRow, SwitchRow } from '@/components/list-box'
+import { FormBox, RowActions, SettingRow, SwitchRow } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 
 /**
@@ -23,7 +23,7 @@ export function SoundTab() {
           {
             title: 'Сигнали сканера',
             content: (
-              <ListBox>
+              <FormBox>
                 <SwitchRow
                   id="sound-scan"
                   label="Звук під час сканування"
@@ -54,7 +54,7 @@ export function SoundTab() {
                     </RowActions>
                   }
                 />
-              </ListBox>
+              </FormBox>
             ),
           },
         ]}

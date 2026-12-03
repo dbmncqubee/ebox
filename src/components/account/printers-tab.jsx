@@ -20,7 +20,7 @@ import {
   savePrinterSettings,
 } from '@/lib/printers'
 import { printReceipt } from '@/lib/receipt-print'
-import { ListBox, SettingRow } from '@/components/list-box'
+import { FieldPair, FormBox, SettingRow } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 
 const SAMPLE_PRODUCT = { name: 'Тестова етикетка', sku: '4820000000000' }
@@ -39,7 +39,7 @@ const SAMPLE_RECEIPT = {
  * принтер (друк напряму, без вікна); «Пробний друк».
  * Розмір і вигляд етикетки й чека (ширина стрічки теж) — у шаблонах мережі (налаштування мережі → «Друк»).
  * Будова — як у всіх налаштувань (DESIGN.md «Одна будова налаштувань»): розділ («Етикетки», «Чеки», «Документи (A4)») →
- * картка з рядками «Принтер» → список і «Пробний друк» → кнопка «Надрукувати».
+ * картка-форма: «Принтер» (список) і «Пробний друк» (кнопка «Надрукувати») — в один ряд, назва над значенням.
  * Збереження одразу після вибору. Принтери цього пристрою.
  */
 export function PrintersTab() {
@@ -137,38 +137,40 @@ function PrinterSection({ title, sample, printers, printer, onPrinter, onTest })
   // збережений принтер, якого зараз немає в системі, усе одно показуємо
   const missing = printer && !printers.some((p) => p.name === printer)
   return (
-    <ListBox>
-      <SettingRow
-        label="Принтер"
-        htmlFor={`${id}-printer`}
-        control={
-          <Select value={value || undefined} onValueChange={onPrinter} disabled={printers.length === 0 && !missing}>
-            <SelectTrigger id={`${id}-printer`} aria-label={`Принтер: ${title}`} className="w-full">
-              <SelectValue placeholder="Принтерів не знайдено" />
-            </SelectTrigger>
-            <SelectContent position="popper">
-              {printers.map((p) => (
-                <SelectItem key={p.name} value={p.name}>
-                  {p.displayName || p.name}
-                  {p.isDefault ? ' · типовий' : ''}
-                </SelectItem>
-              ))}
-              {missing && <SelectItem value={printer}>{printer}</SelectItem>}
-            </SelectContent>
-          </Select>
-        }
-      />
-      <SettingRow
-        label="Пробний друк"
-        hint={sample}
-        inline
-        control={
-          <Button type="button" variant="secondary" disabled={!value} onClick={onTest}>
-            <Printer aria-hidden="true" />
-            Надрукувати
-          </Button>
-        }
-      />
-    </ListBox>
+    <FormBox>
+      <FieldPair>
+        <SettingRow
+          label="Принтер"
+          htmlFor={`${id}-printer`}
+          control={
+            <Select value={value || undefined} onValueChange={onPrinter} disabled={printers.length === 0 && !missing}>
+              <SelectTrigger id={`${id}-printer`} aria-label={`Принтер: ${title}`} className="w-full">
+                <SelectValue placeholder="Принтерів не знайдено" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                {printers.map((p) => (
+                  <SelectItem key={p.name} value={p.name}>
+                    {p.displayName || p.name}
+                    {p.isDefault ? ' · типовий' : ''}
+                  </SelectItem>
+                ))}
+                {missing && <SelectItem value={printer}>{printer}</SelectItem>}
+              </SelectContent>
+            </Select>
+          }
+        />
+        <SettingRow
+          label="Пробний друк"
+          hint={sample}
+          inline
+          control={
+            <Button type="button" variant="secondary" disabled={!value} onClick={onTest}>
+              <Printer aria-hidden="true" />
+              Надрукувати
+            </Button>
+          }
+        />
+      </FieldPair>
+    </FormBox>
   )
 }

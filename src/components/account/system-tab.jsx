@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Segmented } from '@/components/segmented'
-import { ListBox, SettingRow, SwitchRow } from '@/components/list-box'
+import { FormBox, SettingRow, SwitchRow } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 
 /** Програма для комп’ютера (Electron) — лише там є вкладка «Система». */
@@ -53,7 +53,7 @@ export function SystemTab() {
           {
             title: 'Запуск',
             content: (
-              <ListBox>
+              <FormBox>
                 <SwitchRow id="system-autostart" label="Запускати разом з Windows" description="EBox відкривається сам, коли вмикається комп’ютер" checked={settings.autoStart} onChange={(autoStart) => save({ autoStart })} />
                 <SwitchRow
                   id="system-tray"
@@ -63,19 +63,19 @@ export function SystemTab() {
                   disabled={!settings.autoStart}
                   onChange={(startInTray) => save({ startInTray })}
                 />
-              </ListBox>
+              </FormBox>
             ),
           },
           {
             title: 'Хрестик вікна',
             content: (
-              <ListBox>
+              <FormBox>
                 <SettingRow
                   label="Що робить хрестик вікна"
                   hint="Згорнута в трей програма працює далі. Повністю вийти — меню значка в треї → «Вийти»."
                   control={<Segmented label="Що робить хрестик вікна" options={CLOSE_OPTIONS} value={settings.closeAction} onChange={(closeAction) => save({ closeAction })} className="w-full" />}
                 />
-              </ListBox>
+              </FormBox>
             ),
           },
         ]}

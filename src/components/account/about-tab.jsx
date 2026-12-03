@@ -14,7 +14,7 @@ import {
   subscribeUpdate,
   subscribeWeb,
 } from '@/lib/desktop-update'
-import { ListBox, SwitchRow } from '@/components/list-box'
+import { FormBox, ListBox, SwitchRow } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { dateTimeShort as dateFormat } from '@/lib/format'
 
@@ -86,7 +86,7 @@ export function AboutTab() {
           settings && {
             title: 'Оновлення',
             content: (
-              <ListBox>
+              <FormBox>
                 <SwitchRow
                   id="about-auto"
                   label="Автоматично завантажувати оновлення"
@@ -94,7 +94,7 @@ export function AboutTab() {
                   checked={settings.autoUpdate}
                   onChange={setAuto}
                 />
-              </ListBox>
+              </FormBox>
             ),
           },
         ]}

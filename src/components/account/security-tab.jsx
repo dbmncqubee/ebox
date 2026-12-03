@@ -14,7 +14,7 @@ import { clearPin, PIN_LENGTH, usePinIds } from '@/lib/pin'
 import { SetPinDialog } from '@/components/profile-unlock'
 import { changePasswordSchema } from '@/lib/validation'
 import { Hint } from '@/components/ui/tooltip'
-import { ActionRow, FieldRow, IconBox, ListBox, RowActions, SettingRow } from '@/components/list-box'
+import { ActionRow, FieldPair, FieldRow, FormBox, IconBox, ListBox, RowActions, SettingRow } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { HeaderAction } from '@/components/networks/settings-header'
 
@@ -81,31 +81,31 @@ function ChangePasswordSection({ user }) {
 
   return (
     <form noValidate onSubmit={handleSubmit(onSubmit)}>
-      <ListBox>
+      <FormBox>
         {errors.root?.server && (
-          <div className="py-3">
-            <Alert variant="destructive">
-              <AlertCircle aria-hidden="true" />
-              <AlertDescription>{errors.root.server.message}</AlertDescription>
-            </Alert>
-          </div>
+          <Alert variant="destructive">
+            <AlertCircle aria-hidden="true" />
+            <AlertDescription>{errors.root.server.message}</AlertDescription>
+          </Alert>
         )}
         <FieldRow id={`${formId}-current`} label="Поточний пароль" error={errors.currentPassword?.message}>
           {(fieldProps) => <PasswordInput {...fieldProps} {...register('currentPassword', { onChange: () => setDone(false) })} autoComplete="current-password" />}
         </FieldRow>
-        <FieldRow id={`${formId}-new`} label="Новий пароль" hint="Щонайменше 8 символів, літери та цифри" error={errors.newPassword?.message}>
-          {(fieldProps) => <PasswordInput {...fieldProps} {...register('newPassword', { onChange: onNewPasswordChange })} autoComplete="new-password" />}
-        </FieldRow>
-        <FieldRow id={`${formId}-confirm`} label="Повторіть новий пароль" error={errors.confirmPassword?.message}>
-          {(fieldProps) => <PasswordInput {...fieldProps} {...register('confirmPassword')} autoComplete="new-password" />}
-        </FieldRow>
+        <FieldPair>
+          <FieldRow id={`${formId}-new`} label="Новий пароль" hint="Щонайменше 8 символів, літери та цифри" error={errors.newPassword?.message}>
+            {(fieldProps) => <PasswordInput {...fieldProps} {...register('newPassword', { onChange: onNewPasswordChange })} autoComplete="new-password" />}
+          </FieldRow>
+          <FieldRow id={`${formId}-confirm`} label="Повторіть новий пароль" error={errors.confirmPassword?.message}>
+            {(fieldProps) => <PasswordInput {...fieldProps} {...register('confirmPassword')} autoComplete="new-password" />}
+          </FieldRow>
+        </FieldPair>
         <ActionRow status={done ? 'Пароль змінено.' : ''}>
           <Button type="submit" disabled={isSubmitting}>
             {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
             {isSubmitting ? 'Змінюємо…' : 'Змінити пароль'}
           </Button>
         </ActionRow>
-      </ListBox>
+      </FormBox>
     </form>
   )
 }

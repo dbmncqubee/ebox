@@ -4,7 +4,7 @@ import { AlertCircle, Building2, FileUp, Loader2, RefreshCw } from 'lucide-react
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
-import { ActionRow, FieldRow, ListBox, SettingRow } from '@/components/list-box'
+import { ActionRow, FieldPair, FieldRow, FormBox, ListBox, SettingRow } from '@/components/list-box'
 import { PAGE, SECTIONS, SettingsSection } from '@/components/networks/settings-blocks'
 import { PANEL_DL } from '@/components/panel-styles'
 import { PasswordInput } from '@/components/password-input'
@@ -261,45 +261,45 @@ function KeyForm({ user }) {
 
   return (
     <form id={formId} noValidate onSubmit={onSubmit}>
-      <ListBox>
+      <FormBox>
         {errors.root && (
-          <div className="py-3">
-            <Alert variant="destructive">
-              <AlertCircle aria-hidden="true" />
-              <AlertDescription>{errors.root}</AlertDescription>
-            </Alert>
-          </div>
+          <Alert variant="destructive">
+            <AlertCircle aria-hidden="true" />
+            <AlertDescription>{errors.root}</AlertDescription>
+          </Alert>
         )}
-        <FieldRow id={`${formId}-file`} label="Файл ключа" hint="Key-6.dat, .pfx, .p12, .jks, .zs2 або .pk8, до 1 МБ" error={errors.file}>
-          {(fieldProps) => <FilePicker fieldProps={fieldProps} file={file} disabled={saving} accept={KEP_EXTENSIONS.join(',')} onChange={onKeyFile} />}
-        </FieldRow>
-        {needsCert && (
-          <FieldRow id={`${formId}-cert`} label="Сертифікат" hint="У цьому ключі сертифіката немає — додайте файл .cer чи .crt" error={errors.certFile}>
-            {(fieldProps) => <FilePicker fieldProps={fieldProps} file={certFile} disabled={saving} accept={CERT_EXTENSIONS.join(',')} onChange={onCertFile} />}
+        <FieldPair>
+          <FieldRow id={`${formId}-file`} label="Файл ключа" hint="Key-6.dat, .pfx, .p12, .jks, .zs2 або .pk8, до 1 МБ" error={errors.file}>
+            {(fieldProps) => <FilePicker fieldProps={fieldProps} file={file} disabled={saving} accept={KEP_EXTENSIONS.join(',')} onChange={onKeyFile} />}
           </FieldRow>
-        )}
-        <FieldRow id={`${formId}-password`} label="Пароль ключа" error={errors.password}>
-          {(fieldProps) => (
-            <PasswordInput
-              {...fieldProps}
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value)
-                if (errors.password) setFieldError('password', undefined)
-              }}
-              autoComplete="off"
-              maxLength={128}
-              disabled={saving}
-            />
+          {needsCert && (
+            <FieldRow id={`${formId}-cert`} label="Сертифікат" hint="У цьому ключі сертифіката немає — додайте файл .cer чи .crt" error={errors.certFile}>
+              {(fieldProps) => <FilePicker fieldProps={fieldProps} file={certFile} disabled={saving} accept={CERT_EXTENSIONS.join(',')} onChange={onCertFile} />}
+            </FieldRow>
           )}
-        </FieldRow>
+          <FieldRow id={`${formId}-password`} label="Пароль ключа" error={errors.password}>
+            {(fieldProps) => (
+              <PasswordInput
+                {...fieldProps}
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value)
+                  if (errors.password) setFieldError('password', undefined)
+                }}
+                autoComplete="off"
+                maxLength={128}
+                disabled={saving}
+              />
+            )}
+          </FieldRow>
+        </FieldPair>
         <ActionRow>
           <Button type="submit" disabled={saving}>
             {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <FileUp aria-hidden="true" />}
             {saving ? 'Перевіряємо ключ…' : 'Додати організацію'}
           </Button>
         </ActionRow>
-      </ListBox>
+      </FormBox>
     </form>
   )
 }

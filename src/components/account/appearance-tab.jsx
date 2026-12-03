@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { Monitor, Moon, Sun } from 'lucide-react'
 
-import { ListBox, SettingRow } from '@/components/list-box'
+import { FormBox, SettingRow } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { Segmented } from '@/components/segmented'
 import { getThemePref, setThemePref, subscribeTheme } from '@/lib/theme'
@@ -27,9 +27,9 @@ export function AppearanceTab() {
             title: 'Тема',
             untitled: true,
             content: (
-              <ListBox>
+              <FormBox>
                 <SettingRow label="Тема" hint="Діє одразу, лише на цьому пристрої" control={<Segmented label="Тема" options={OPTIONS} value={theme} onChange={setThemePref} className="w-full" />} />
-              </ListBox>
+              </FormBox>
             ),
           },
         ]}

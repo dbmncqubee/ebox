@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { AddonField, AddonInput, AddonSelect } from '@/components/addon-field'
 import { FIELD_BUTTON } from '@/components/field-button'
 import { FormField } from '@/components/form-field'
-import { ListBox, ListRow, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
+import { FieldPair, FormBox, ListBox, ListRow, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
 import { HeaderAction } from '@/components/networks/settings-header'
 import { SearchBox } from '@/components/search-box'
 import { Segmented } from '@/components/segmented'
@@ -187,56 +187,58 @@ export function NetworkDiscountsTab({ network }) {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <ListBox aria-busy={busy || undefined}>
-        <SettingRow
-          label="Скільки може знизити продавець"
-          hint={
-            <>
-              Для всіх товарів, крім винятків нижче. Кому з працівників можна давати знижку —{' '}
-              <Link to={peoplePath(network.id)} className="text-foreground underline underline-offset-2">
-                «Працівники»
-              </Link>
-              .
-            </>
-          }
-          control={<Segmented label="Скільки може знизити продавець" options={LEVELS} value={level} onChange={setLevel} disabled={busy} />}
-        />
-        {level === 'limit' && (
+      <FormBox aria-busy={busy || undefined}>
+        <FieldPair>
           <SettingRow
-            label="Межа"
-            hint={fieldError || 'На одну позицію чека: відсоток від ціни або сума за одиницю'}
-            tone={fieldError ? 'warning' : undefined}
-            inline
-            control={
-                <AddonField className="w-48">
-                  <AddonInput
-                    id={`${id}-max`}
-                    aria-label="Межа знижки"
-                    value={maxText}
-                    inputMode="decimal"
-                    autoComplete="off"
-                    aria-invalid={fieldError ? true : undefined}
-                    onChange={(event) => setMaxText(event.target.value)}
-                    onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-                    onBlur={() => {
-                      const n = parseMax()
-                      if (n != null && n !== (policy.maxPercent ?? policy.maxAmount)) save(limitPatch(n))
-                    }}
-                  />
-                  <AddonSelect
-                    label="Межа знижки: одиниця"
-                    value={unit}
-                    onValueChange={(next) => {
-                      setUnit(next)
-                      const n = parseMax(next)
-                      if (n != null) save(limitPatch(n, next))
-                    }}
-                    options={UNITS}
-                  />
-                </AddonField>
+            label="Скільки може знизити продавець"
+            hint={
+              <>
+                Для всіх товарів, крім винятків нижче. Кому з працівників можна давати знижку —{' '}
+                <Link to={peoplePath(network.id)} className="text-foreground underline underline-offset-2">
+                  «Працівники»
+                </Link>
+                .
+              </>
             }
+            control={<Segmented label="Скільки може знизити продавець" options={LEVELS} value={level} onChange={setLevel} disabled={busy} />}
           />
-        )}
+          {level === 'limit' && (
+            <SettingRow
+              label="Межа"
+              hint={fieldError || 'На одну позицію чека: відсоток від ціни або сума за одиницю'}
+              tone={fieldError ? 'warning' : undefined}
+              inline
+              control={
+                  <AddonField className="w-48">
+                    <AddonInput
+                      id={`${id}-max`}
+                      aria-label="Межа знижки"
+                      value={maxText}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      aria-invalid={fieldError ? true : undefined}
+                      onChange={(event) => setMaxText(event.target.value)}
+                      onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+                      onBlur={() => {
+                        const n = parseMax()
+                        if (n != null && n !== (policy.maxPercent ?? policy.maxAmount)) save(limitPatch(n))
+                      }}
+                    />
+                    <AddonSelect
+                      label="Межа знижки: одиниця"
+                      value={unit}
+                      onValueChange={(next) => {
+                        setUnit(next)
+                        const n = parseMax(next)
+                        if (n != null) save(limitPatch(n, next))
+                      }}
+                      options={UNITS}
+                    />
+                  </AddonField>
+              }
+            />
+          )}
+        </FieldPair>
         {policy.enabled && (
           <SwitchRow
             id={`${id}-cost`}
@@ -247,7 +249,7 @@ export function NetworkDiscountsTab({ network }) {
             onChange={(notBelowCost) => save({ notBelowCost })}
           />
         )}
-      </ListBox>
+      </FormBox>
       <Exceptions network={network} onEdit={setEditing} />
       <ExceptionDialog network={network} state={editing} onClose={() => setEditing(null)} />
     </div>

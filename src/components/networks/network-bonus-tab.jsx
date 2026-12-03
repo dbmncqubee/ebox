@@ -7,7 +7,7 @@ import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { Segmented } from '@/components/segmented'
 import { BONUS_LIMITS, BONUS_TYPES, bonusProgramOf, saveBonusProgram } from '@/lib/bonuses'
 import { cn } from '@/lib/utils'
-import { ListBox, SwitchRow } from '@/components/list-box'
+import { FormBox, SwitchRow } from '@/components/list-box'
 
 const toText = (value) => String(value).replace('.', ',')
 const toNumber = (text) => Number(String(text).trim().replace(/\s/g, '').replace(',', '.'))
@@ -105,7 +105,7 @@ export function NetworkBonusTab({ network }) {
         </Alert>
       )}
 
-      <ListBox>
+      <FormBox>
         <SwitchRow
           id={`${id}-enabled`}
           label="Бонусна програма"
@@ -117,7 +117,7 @@ export function NetworkBonusTab({ network }) {
         {form.enabled && (
           <>
             {/* Нарахування: тип → значення (з sm у ряд) */}
-            <div className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-end">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
               <Segmented
                 label="Нарахування"
                 showLabel
@@ -194,7 +194,7 @@ export function NetworkBonusTab({ network }) {
             )}
           </>
         )}
-      </ListBox>
+      </FormBox>
 
     </div>
   )

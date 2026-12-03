@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Segmented } from '@/components/segmented'
 import { formatUah } from '@/lib/currencies'
 import { roundingOf, roundPrice, saveRounding } from '@/lib/rounding'
-import { ListBox, SettingRow, SwitchRow } from '@/components/list-box'
+import { FieldPair, FormBox, SettingRow, SwitchRow } from '@/components/list-box'
 
 const STEPS = [
   { value: '0.1', label: 'До 10 коп.' },
@@ -54,7 +54,7 @@ export function NetworkRoundingTab({ network }) {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <ListBox aria-busy={busy || undefined}>
+      <FormBox aria-busy={busy || undefined}>
         <SwitchRow
           id={`${id}-on`}
           label="Заокруглювати ціни"
@@ -63,32 +63,32 @@ export function NetworkRoundingTab({ network }) {
           disabled={busy}
           onChange={(on) => save({ on })}
         />
-        {/* рядки (будова «Рядки», 2026-12-03): «Крок» → «Куди» → «Приклад», значення праворуч в одну лінію */}
+        {/* поля (варіант «Б», 2026-12-03): «Крок» і «Куди» — в один ряд, «Приклад» — під ними */}
         {rounding.on && (
-          <SettingRow
-            label="Крок"
-            htmlFor={`${id}-step`}
-            control={
-              <Select value={String(rounding.step)} disabled={busy} onValueChange={(value) => save({ step: Number(value) })}>
-                <SelectTrigger id={`${id}-step`} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {STEPS.map((s) => (
-                    <SelectItem key={s.value} value={s.value}>
-                      {s.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            }
-          />
-        )}
-        {rounding.on && (
-          <SettingRow
-            label="Куди"
-            control={<Segmented label="Як заокруглювати" options={MODES} value={rounding.mode} disabled={busy} onChange={(mode) => save({ mode })} />}
-          />
+          <FieldPair>
+            <SettingRow
+              label="Крок"
+              htmlFor={`${id}-step`}
+              control={
+                <Select value={String(rounding.step)} disabled={busy} onValueChange={(value) => save({ step: Number(value) })}>
+                  <SelectTrigger id={`${id}-step`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STEPS.map((s) => (
+                      <SelectItem key={s.value} value={s.value}>
+                        {s.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              }
+            />
+            <SettingRow
+              label="Куди"
+              control={<Segmented label="Як заокруглювати" options={MODES} value={rounding.mode} disabled={busy} onChange={(mode) => save({ mode })} />}
+            />
+          </FieldPair>
         )}
         {rounding.on && (
           <SettingRow
@@ -101,7 +101,7 @@ export function NetworkRoundingTab({ network }) {
             }
           />
         )}
-      </ListBox>
+      </FormBox>
     </div>
   )
 }

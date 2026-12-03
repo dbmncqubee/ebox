@@ -6,7 +6,7 @@ import { AlertCircle, Loader2, Trash2, Upload } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ActionRow, FieldRow, ListBox, RowActions, SettingRow } from '@/components/list-box'
+import { ActionRow, FieldPair, FieldRow, FormBox, ListBox, RowActions, SettingRow } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { PasswordConfirmDialog } from '@/components/password-confirm-dialog'
 import { UserAvatar } from '@/components/user-avatar'
@@ -82,32 +82,34 @@ export function ProfileTab({ user, onClose }) {
             title: 'Особисті дані',
             content: (
               <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)}>
-                <ListBox>
+                <FormBox>
                   {errors.root?.server && (
-                    <div className="py-3">
-                      <Alert variant="destructive">
-                        <AlertCircle aria-hidden="true" />
-                        <AlertDescription>{errors.root.server.message}</AlertDescription>
-                      </Alert>
-                    </div>
+                    <Alert variant="destructive">
+                      <AlertCircle aria-hidden="true" />
+                      <AlertDescription>{errors.root.server.message}</AlertDescription>
+                    </Alert>
                   )}
-                  {field('lastName', 'last', 'Прізвище', { autoComplete: 'family-name', maxLength: 50 })}
-                  {field('firstName', 'first', 'Ім’я', { autoComplete: 'given-name', maxLength: 50 })}
-                  {field('middleName', 'middle', 'По батькові', { autoComplete: 'additional-name', maxLength: 50 }, { optional: true })}
-                  {field(
-                    'email',
-                    'email',
-                    'Електронна пошта',
-                    { type: 'email', inputMode: 'email', autoComplete: 'email', autoCapitalize: 'none', spellCheck: false },
-                    { hint: 'Щоб змінити пошту, потрібно буде ввести пароль' }
-                  )}
+                  <FieldPair>
+                    {field('lastName', 'last', 'Прізвище', { autoComplete: 'family-name', maxLength: 50 })}
+                    {field('firstName', 'first', 'Ім’я', { autoComplete: 'given-name', maxLength: 50 })}
+                  </FieldPair>
+                  <FieldPair>
+                    {field('middleName', 'middle', 'По батькові', { autoComplete: 'additional-name', maxLength: 50 }, { optional: true })}
+                    {field(
+                      'email',
+                      'email',
+                      'Електронна пошта',
+                      { type: 'email', inputMode: 'email', autoComplete: 'email', autoCapitalize: 'none', spellCheck: false },
+                      { hint: 'Щоб змінити пошту, потрібно буде ввести пароль' }
+                    )}
+                  </FieldPair>
                   <ActionRow>
                     <Button type="submit" disabled={isSubmitting || !isDirty}>
                       {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
                       {isSubmitting ? 'Зберігаємо…' : 'Зберегти'}
                     </Button>
                   </ActionRow>
-                </ListBox>
+                </FormBox>
               </form>
             ),
           },

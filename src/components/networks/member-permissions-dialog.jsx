@@ -21,7 +21,7 @@ import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { Pill, PillRow } from '@/components/pill'
 import { Segmented } from '@/components/segmented'
-import { ListBox, SettingRow } from '@/components/list-box'
+import { FormBox, SettingRow } from '@/components/list-box'
 import { MenuPreview } from '@/components/networks/menu-preview'
 import { RolesDialog } from '@/components/networks/roles-dialog'
 import { DEFAULT_TIME, ScheduleEditor, staffCommonText } from '@/components/networks/work-hours-section'
@@ -399,8 +399,8 @@ function MemberHoursPanel({ network, name, hours, onChange }) {
   const common = daysOf(network.staffHours)
   return (
     <section className="flex flex-col gap-3" aria-label={`Робочий час: ${name}`}>
-      {/* рядки, як на сторінках налаштувань (будова «Рядки», 2026-12-03): «Графік» → дні й час */}
-      <ListBox>
+      {/* картка-форма, як на сторінках налаштувань (варіант «Б», 2026-12-03): «Графік» → дні й час */}
+      <FormBox>
         <SettingRow
           label="Графік"
           hint={
@@ -422,7 +422,7 @@ function MemberHoursPanel({ network, name, hours, onChange }) {
           }
         />
         {hours.kind === 'own' && <ScheduleEditor id={`member-hours-${network.id}`} label={name} days={hours.days} onChange={(days) => onChange({ kind: 'own', days })} />}
-      </ListBox>
+      </FormBox>
       <p className="text-xs text-muted-foreground">Поза графіком (із запасом 30 хв) працівник не може працювати: програма блокується, а його профіль не відкривається до початку робочого часу.</p>
     </section>
   )
