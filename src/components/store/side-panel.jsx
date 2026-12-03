@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef } from 'react'
-import { XIcon } from 'lucide-react'
+import { ChevronLeft, XIcon } from 'lucide-react'
 
 import { useGlassTop } from '@/components/glass-top'
 import { Button } from '@/components/ui/button'
@@ -94,8 +94,10 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
  * closable — є × (деталі товару); кошик на ПК завжди на місці, тому без ×.
  * actions — кнопки праворуч від назви (напр. «Очистити» в кошику), перед ×, через 8px.
  * subheader — рядок під верхньою панеллю, що не прокручується (напр. робочі столи кошика): 16px, лінія знизу.
+ * onBack — «‹» перед назвою (друга сторінка панелі, напр. «Оплата» кошика); backLabel — її назва для читачів екрана.
+ * Без вмісту (children — null) панель — лише низ: він починається під шапкою й займає всю висоту (сторінка «Оплата»).
  */
-export function SidePanel({ open, onOpenChange, title, closable = true, actions, subheader, footer, children }) {
+export function SidePanel({ open, onOpenChange, title, closable = true, actions, subheader, footer, children, onBack, backLabel = 'Назад' }) {
   const wide = useWideScreen()
   const overlayCtx = useContext(OverlayContext)
   const overlay = Boolean(overlayCtx)
@@ -128,13 +130,20 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
   }, [wide, open, closable])
   // поки панель виїжджає назад — показує те, що було (а не порожнечу)
   const last = useRef(null)
-  if (open) last.current = { title, actions, subheader, footer, children }
-  if (overlay && wide && !open && last.current) ({ title, actions, subheader, footer, children } = last.current)
+  if (open) last.current = { title, actions, subheader, footer, children, onBack }
+  if (overlay && wide && !open && last.current) ({ title, actions, subheader, footer, children, onBack } = last.current)
   const phone = !useMediaQuery('(min-width: 640px)')
 
   // Назва → дії → ×: кнопки 40px притиснуті до верху (край 8px), назва по центру рядка
   const header = (
     <div className="flex shrink-0 items-start gap-3 px-3 pt-3 pb-3">
+      {onBack && (
+        <Hint label={backLabel}>
+          <Button type="button" variant="secondary" size="icon" className="-mr-1 shrink-0" aria-label={backLabel} onClick={onBack}>
+            <ChevronLeft aria-hidden="true" />
+          </Button>
+        </Hint>
+      )}
       <h2 className="min-w-20 flex-1 self-center text-xl leading-snug font-bold tracking-tight break-words">{title}</h2>
       {actions && <div className="flex shrink-0 items-center gap-3">{actions}</div>}
       {(closable || !wide) && (
@@ -155,14 +164,17 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
   )
   // усі відступи — 12px: від країв панелі, шапка → вміст, вміст → кнопки внизу (і коли вміст прокручено), кнопки → низ
   const sub = subheader && <div className="shrink-0 px-3 pb-3">{subheader}</div>
-  const body = (
+  const bodyless = children == null || children === false
+  const body = !bodyless && (
     // -mt-1 pt-1 (і -mb-1 pb-1 над кнопками): рамка фокуса поля (4px) і лінія першої картки не зрізається краєм прокрутки
     <div className={cn('-mt-1 flex min-h-28 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-1 [&>*]:shrink-0', footer ? 'pb-1' : 'pb-3')}>
       {children}
     </div>
   )
   // низ (оплата тощо) не витісняє вміст: вміст — щонайменше 112px, низ, якщо не вміщається, прокручується сам
-  const bottom = footer && <div className="-mt-1 flex min-h-0 shrink flex-col gap-3 overflow-y-auto px-3 pt-3 pb-3">{footer}</div>
+  const bottom = footer && (
+    <div className={cn('flex min-h-0 flex-col gap-3 overflow-y-auto px-3 pb-3', bodyless ? 'flex-1 pt-1' : '-mt-1 shrink pt-3')}>{footer}</div>
+  )
 
   if (wide && overlay) {
     return (

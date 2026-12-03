@@ -12,6 +12,7 @@ import {
   CreditCard,
   Loader2,
   Check,
+  ArrowRight,
   ChevronRight,
   ClipboardList,
   Ellipsis,
@@ -378,6 +379,11 @@ function StoreSale({ networkId, itemId }) {
   const savingHere = pendingSave && pendingSave.desk === desks.active ? pendingSave : null
   // стіл спорожнів (очистили, прибрали товар) — «відкласти після оплати» більше не діє
   if (savingHere && lines.length === 0) setPendingSave(null)
+  // Кошик у дві сторінки (власник 2026-12-03): «Кошик» — товари, знижки, «Провести оплату →»; «Оплата» — на місці кошика:
+  // покупець, бонуси, спосіб оплати, «Отримано», решта, «Фіскалізувати чек», «Оплатити». Для кожного столу своя; порожній — «Кошик»
+  const [payDesk, setPayDesk] = useState(null)
+  const payStep = selling && lines.length > 0 && payDesk != null && payDesk === desks.active
+  if (payDesk != null && lines.length === 0) setPayDesk(null)
   const onSaveCart = ({ name, phone, pickup, payment }) => {
     if (payment === 'full') {
       setPendingSave({ desk: desks.active, name, phone, pickup })
@@ -405,6 +411,7 @@ function StoreSale({ networkId, itemId }) {
   const available = (productId) => stockHere.qty(productById.get(productId))
   const add = (productId, n = 1) => {
     if (!selling) return
+    setPayDesk(null)
     const have = cartQty.get(productId) ?? 0
     if (have + n > available(productId)) return
     setCart((prev) =>
@@ -540,6 +547,8 @@ function StoreSale({ networkId, itemId }) {
       costOf={costUah}
       savingAs={savingHere?.name ?? null}
       onCancelSaving={() => setPendingSave(null)}
+      step={payStep ? 'pay' : 'cart'}
+      onStep={(step) => setPayDesk(step === 'pay' ? desks.active : null)}
       onPaid={(receipt, registrarId, phone) => {
         // «Оплатити й відкласти» — кошик відкладено оплаченим (при видачі лише «Видати»); оплатили кошик, відкритий з відкладеного, — він виданий
         if (savingHere) {
@@ -769,7 +778,9 @@ function StoreSale({ networkId, itemId }) {
         <SidePanel
           open={wide || cartOpen}
           onOpenChange={setCartOpen}
-          title="Кошик"
+          title={payStep ? 'Оплата' : 'Кошик'}
+          onBack={payStep ? () => setPayDesk(null) : undefined}
+          backLabel="Назад до кошика"
           closable={false}
           // кілька продавців — чий цей стіл (чек піде від його імені); натиснули — випадний список, змінити продавця без пароля
           subheader={
@@ -781,7 +792,7 @@ function StoreSale({ networkId, itemId }) {
             <>
               {/* кошик не порожній — «Очистити кошик» кнопкою з текстом (рішення власника 2026-12-01), з підтвердженням (правило
                   «Прибирати товар з кошика»); столи — під пошуком. Телефон і планшет — пунктом меню ⋯ (у шапці ще зміна) */}
-              {wide && selling && lines.length > 0 && can(network, store.id, 'cartRemove') && (
+              {wide && !payStep && selling && lines.length > 0 && can(network, store.id, 'cartRemove') && (
                 <Button type="button" variant="danger" aria-haspopup="dialog" onClick={() => setClearing(true)}>
                   <Trash2 aria-hidden="true" />
                   Очистити кошик
@@ -792,6 +803,7 @@ function StoreSale({ networkId, itemId }) {
               {!wide && <ShiftBar network={network} store={store} layout="header" />}
               {/* ⋯ — відкладені кошики (власник 2026-12-03): «Відкласти кошик…» (є товар) і «Відкладені кошики · N» (завжди —
                   оплачений видають і без зміни). Решта кошика — як була до компактного вигляду (власник 2026-12-03: «как был у меня») */}
+              {!payStep && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label="Дії з кошиком">
@@ -820,11 +832,12 @@ function StoreSale({ networkId, itemId }) {
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
+              )}
             </>
           }
           footer={selling ? cartFooter : undefined}
         >
-          {selling ? (
+          {payStep ? null : selling ? (
             <>
               {/* офлайн режим каси (ДПС недоступна) — над товарами */}
               <ShiftBar network={network} store={store} layout="status" />
@@ -1607,7 +1620,7 @@ const PAY_METHODS = [
  * після схвалення банку, з даними оплати. Термінал схвалив, а чек не провівся — оплата пам’ятається (paidCard):
  * повторне «Провести чек» карткою вдруге не списує; можна й «Повернути гроші на картку».
  */
-function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving }) {
+function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving, step = 'cart', onStep }) {
   const cartCustomer = useCartCustomer(network, customerDraft)
   const shifts = useShifts()
   const { currentUser } = useAuth()
@@ -1877,46 +1890,93 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     }
   }
 
+
+  // швидкі суми готівки (як у Square, Shopify, ARM20): «Без решти» — рівно до сплати; далі — до сотні, п’ятисот, тисячі вгору
+  const quickCash = (() => {
+    if (method !== 'cash' || !(cashDue > 0)) return []
+    const ups = [100, 500, 1000].map((step) => Math.ceil((cashDue + 0.001) / step) * step)
+    return [cashDue, ...ups.filter((v, i, all) => v > cashDue && all.indexOf(v) === i)].slice(0, 4)
+  })()
+  const quickText = (value) => formatUah(value).replace(/\s*₴$/, '')
+  const pcs = lines.reduce((acc, l) => acc + l.quantity, 0)
+
+  // Сторінка «Кошик» (власник 2026-12-03): під товарами — «Разом», знижки, «До сплати» і «Провести оплату →»
+  if (step !== 'pay') {
+    return (
+      <>
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-sm text-muted-foreground">Разом</span>
+          <span className={cn('tabular-nums', spend > 0 || discount > 0 ? 'text-lg font-semibold text-muted-foreground line-through' : 'text-3xl font-bold tracking-tight leading-none')}>
+            {formatUah(total)}
+          </span>
+        </div>
+
+        {/* Знижка: «Знижка на чек» (посилання; право «Давати знижку») → сума всіх знижок кошика праворуч */}
+        {/* знижка покупця (його номер у кошику) — сама, окремим рядком */}
+        {/* акції (автоматична знижка на період) — сама, окремим рядком */}
+        {promoDiscount > 0 && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm text-muted-foreground">Акції</span>
+            <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(promoDiscount)}</span>
+          </div>
+        )}
+        {buyerDiscount > 0 && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm text-muted-foreground">Знижка покупця · {String(buyerPct).replace('.', ',')}%</span>
+            <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(buyerDiscount)}</span>
+          </div>
+        )}
+        {(discount - buyerDiscount - promoDiscount > 0.001 || (onReceiptDiscount && canChoose)) && (
+          <div className="flex items-center justify-between gap-2">
+            {onReceiptDiscount && canChoose ? (
+              <Button variant="link" type="button" aria-haspopup="dialog" onClick={onReceiptDiscount}>
+                {receiptDiscount
+                  ? `Знижка на чек${receiptDiscount.type === 'percent' ? ` · ${String(receiptDiscount.value).replace('.', ',')}%` : ''}`
+                  : 'Знижка на чек'}
+              </Button>
+            ) : (
+              <span className="text-sm text-muted-foreground">Знижка</span>
+            )}
+            {discount - buyerDiscount - promoDiscount > 0.001 && (
+              <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(Math.round((discount - buyerDiscount - promoDiscount) * 100) / 100)}</span>
+            )}
+          </div>
+        )}
+
+        {(spend > 0 || discount > 0) && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium">До сплати</span>
+            <span className="text-3xl font-bold tracking-tight leading-none tabular-nums">{formatUah(toPay)}</span>
+          </div>
+        )}
+        <Button type="button" disabled={!canChoose || unknownPrice} onClick={() => onStep?.('pay')} className="h-10 w-full text-base">
+          Провести оплату
+          <ArrowRight aria-hidden="true" />
+        </Button>
+        {terminalPay.dialog}
+      </>
+    )
+  }
+
+  // Сторінка «Оплата» — на місці кошика: що в чеку (і «Змінити» — назад) → покупець → бонуси → до сплати → спосіб → отримано,
+  // швидкі суми, решта → унизу «Фіскалізувати чек» і «Оплатити»
   return (
     <>
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-sm text-muted-foreground">Разом</span>
-        <span className={cn('tabular-nums', spend > 0 || discount > 0 ? 'text-lg font-semibold text-muted-foreground line-through' : 'text-3xl font-bold tracking-tight leading-none')}>
-          {formatUah(total)}
+      <button
+        type="button"
+        onClick={() => onStep?.('cart')}
+        className="flex min-h-10 w-full items-center justify-between gap-3 rounded-md border border-gs-line px-3 py-2 text-left text-sm transition-colors outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
+      >
+        <span className="min-w-0 tabular-nums">
+          {plural(lines.length, ['позиція', 'позиції', 'позицій'])} · {String(Math.round(pcs * 1000) / 1000).replace('.', ',')} од.
+          {discount > 0.001 && (
+            <span className="text-muted-foreground">
+              {' '}· разом <span className="line-through">{formatUah(total)}</span> · знижка −{formatUah(discount)}
+            </span>
+          )}
         </span>
-      </div>
-
-      {/* Знижка: «Знижка на чек» (посилання; право «Давати знижку») → сума всіх знижок кошика праворуч */}
-      {/* знижка покупця (його номер у кошику) — сама, окремим рядком */}
-      {/* акції (автоматична знижка на період) — сама, окремим рядком */}
-      {promoDiscount > 0 && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm text-muted-foreground">Акції</span>
-          <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(promoDiscount)}</span>
-        </div>
-      )}
-      {buyerDiscount > 0 && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm text-muted-foreground">Знижка покупця · {String(buyerPct).replace('.', ',')}%</span>
-          <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(buyerDiscount)}</span>
-        </div>
-      )}
-      {(discount - buyerDiscount - promoDiscount > 0.001 || (onReceiptDiscount && canChoose)) && (
-        <div className="flex items-center justify-between gap-2">
-          {onReceiptDiscount && canChoose ? (
-            <Button variant="link" type="button" aria-haspopup="dialog" onClick={onReceiptDiscount}>
-              {receiptDiscount
-                ? `Знижка на чек${receiptDiscount.type === 'percent' ? ` · ${String(receiptDiscount.value).replace('.', ',')}%` : ''}`
-                : 'Знижка на чек'}
-            </Button>
-          ) : (
-            <span className="text-sm text-muted-foreground">Знижка</span>
-          )}
-          {discount - buyerDiscount - promoDiscount > 0.001 && (
-            <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(Math.round((discount - buyerDiscount - promoDiscount) * 100) / 100)}</span>
-          )}
-        </div>
-      )}
+        <span className="shrink-0 font-medium underline underline-offset-4">Змінити</span>
+      </button>
 
       {/* Покупець: «Номер телефону» (одне поле, видно завжди — рішення власника) → картка покупця або поля нового */}
       {can(network, store.id, 'customersView') && (
@@ -1956,13 +2016,10 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
           </AddonField>
         </div>
       )}
-      {(spend > 0 || discount > 0) && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-medium">До сплати</span>
-          <span className="text-3xl font-bold tracking-tight leading-none tabular-nums">{formatUah(toPay)}</span>
-        </div>
-      )}
-
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium">До сплати</span>
+        <span className="text-3xl font-bold tracking-tight leading-none tabular-nums">{formatUah(toPay)}</span>
+      </div>
 
       {willGet > 0 && (
         <div className="flex items-center justify-between gap-2">
@@ -1995,7 +2052,33 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
             placeholder={method === 'cash' ? formatUah(cashDue) : '0,00'}
             aria-invalid={problem ? true : undefined}
             className="h-10 text-right tabular-nums"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !blocked) {
+                event.preventDefault()
+                pay()
+              }
+            }}
           />
+        </div>
+      )}
+      {needMethod && method === 'cash' && quickCash.length > 0 && (
+        <div role="group" aria-label="Швидка сума" className="grid grid-cols-4 gap-2">
+          {quickCash.map((value, i) => {
+            const on = received.trim() !== '' && Math.abs(parseDecimal(received.trim()) - value) < 0.001
+            return (
+              <Button
+                key={value}
+                type="button"
+                variant="secondary"
+                aria-pressed={on}
+                disabled={!canChoose}
+                className={cn('h-10 border border-gs-line px-2 tabular-nums', on && 'border-transparent bg-gs-seg-active text-gs-seg-active-fg hover:bg-gs-seg-active hover:text-gs-seg-active-fg')}
+                onClick={() => setReceived(quickText(value))}
+              >
+                {i === 0 ? 'Без решти' : formatUah(value).replace(/,00\s*₴$/, '')}
+              </Button>
+            )
+          })}
         </div>
       )}
 
@@ -2043,6 +2126,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         </Button>
       )}
 
+      <div className="mt-auto flex flex-col gap-3 pt-1">
       {canSkipFiscal && (
         <div className="-my-1 -ml-3 flex items-center">
           <Checkbox checked={fiscalize} onChange={chooseFiscalize} label="Фіскалізувати чек" />
@@ -2067,6 +2151,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
           {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : needMethod ? `Оплатити${savingAs ? ' й відкласти' : ''} ${formatUah(method === 'cash' ? cashDue : toPay)}` : savingAs ? 'Провести й відкласти' : 'Провести'}
         </Button>
       </Hint>
+      </div>
       {terminalPay.dialog}
     </>
   )
