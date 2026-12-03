@@ -109,7 +109,7 @@ export function SettingRow({ label, hint, htmlFor, control, inline = false, tone
           <Name htmlFor={htmlFor} className={cn('text-sm font-medium break-words', htmlFor && 'cursor-pointer')}>
             {label}
           </Name>
-          {hint && <span className={cn('text-xs', tone === 'warning' ? 'text-gs-amber-fg' : 'text-muted-foreground')}>{hint}</span>}
+          {hint && <span className={cn('max-w-[42rem] text-xs', tone === 'warning' ? 'text-gs-amber-fg' : 'text-muted-foreground')}>{hint}</span>}
         </div>
         {control && <div className={cn('flex min-w-0 shrink-0 justify-end @max-xl:[&>[data-slot=segmented]]:w-full', !inline && '@xl:w-90')}>{control}</div>}
       </div>
