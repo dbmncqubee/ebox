@@ -473,7 +473,8 @@ export function LandingPage() {
             </Reveal>
             <Reveal delay={80} as="h1" className="mt-5 font-display text-4xl leading-[1.1] font-bold tracking-tight sm:text-5xl lg:text-6xl">
               Каса й облік для{' '}
-              <span className="bg-linear-to-br from-gs-accent to-[color-mix(in_srgb,var(--gs-accent)_70%,#f43f5e)] bg-clip-text text-transparent">
+              {/* акцентне слово — «чорнило» акценту: темно-зелене на світлому тлі, салатове на темному (салатовий перехід на кремовому не читався) */}
+              <span className="text-gs-accent-ink">
                 вашого магазину
               </span>
             </Reveal>
@@ -580,15 +581,16 @@ export function LandingPage() {
 
         {/* заклик */}
         <section className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6 lg:px-8">
-          <Reveal className="accent-fill relative overflow-hidden rounded-[1.125rem] px-6 py-12 text-center text-gs-accent-fg sm:px-12">
+          {/* на салатовому — лише чорний текст і чорна кнопка (білий текст і біла кнопка із салатовим написом не читались, 2026-12-03) */}
+          <Reveal className="accent-fill relative overflow-hidden rounded-xl px-6 py-12 text-center text-gs-accent-fg sm:px-12">
             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{signedIn ? 'Ваш магазин — в EBox' : 'Спробуйте EBox у своєму магазині'}</h2>
-            <p className="mx-auto mt-2 max-w-xl text-white/85">
+            <p className="mx-auto mt-2 max-w-xl text-[#0c0c0d]/75">
               {signedIn ? 'Продовжуйте роботу з того місця, де зупинились.' : 'Реєстрація — дві хвилини. Товари з Excel — одним файлом.'}
             </p>
-            <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
-              <MainCta signedIn={signedIn} variant="secondary" className="bg-white text-gs-accent-hover hover:bg-white/90" />
+            <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+              <MainCta signedIn={signedIn} variant="secondary" className="bg-[#0c0c0d] text-[#f4f1eb] hover:bg-[#0c0c0d]/85" />
               {!signedIn && (
-                <Button asChild variant="secondary" className="text-white hover:bg-white/15">
+                <Button asChild variant="secondary" className="bg-[#0c0c0d]/10 text-[#0c0c0d] hover:bg-[#0c0c0d]/20">
                   <Link to="/login">У мене вже є акаунт</Link>
                 </Button>
               )}

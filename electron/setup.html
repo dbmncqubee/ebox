@@ -5,52 +5,50 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self' file:" />
     <title>EBox</title>
     <!--
-      Вікно встановлення, оновлення й видалення EBox — у стилі програми (DESIGN.md; рішення власника 2026-12-02:
-      «установщик і програму для оновлень — у стиль усього сайту: елементи, розміри, відступи»). Кольори — ті самі теми.
+      Вікно встановлення, оновлення й видалення EBox — у стилі програми (DESIGN.md «Одна будова налаштувань»; рішення власника
+      2026-12-03: установник, видалення й оновлення — «в стилі всієї програми»). Шрифт Jost, кольори тем програми, усе, чим керують, —
+      40px, заокруглення 12px, без «скла», світіння й переходів кольору.
       Шапка 36px — як у вікна програми (electron/titlebar.html): значок → «EBox · Встановлення» → «Згорнути / Закрити».
-      Вміст (поле 24px, між частинами 24px): значок 48px → назва 20px напівжирна й пояснення сірим →
-        «Папка встановлення» — поле 36px без рамки (тло на тон світліше, при наведенні світлішає): папка → шлях → «Змінити…»;
-        список без картки, рядки через лінію: «Ярлик на робочому столі», «Запускати разом з Windows» (+ підпис) — перемикач 40×24.
-      Низ: ліворуч «Версія X · N МБ на диску», праворуч «Скасувати» (без тла) → «Встановити / Перевстановити / Оновити»
-      (акцентний перехід у рожевий, як головні кнопки програми), кнопки 36px через 8px.
-      Далі — відсотки 36px → смуга 6px з акцентним переходом → кроки у скляній картці → «EBox встановлено» (✓ у колі 64px).
-      Видалення — «Видалити EBox?», «Видалити й дані програми» (вимкнено) → червона «Видалити». Тема — як у системі.
+      Вміст (поле 24px, між частинами 24px): значок 48px → назва 24px жирна й пояснення сірим →
+        картка з рядками: «Папка встановлення» (шлях сірим під назвою) → «Змінити…»; «Ярлик на робочому столі» → перемикач;
+        «Запускати разом з Windows» (+ пояснення) → перемикач 48×28.
+      Низ: ліворуч «Версія X · N МБ на диску», праворуч «Скасувати» (м’яке тло) → «Встановити / Перевстановити / Оновити»
+      (салатова), кнопки 40px через 12px.
+      Далі — відсотки 40px → смуга 8px салатова → кроки в картці → «EBox встановлено» (✓ у колі 64px) і картка «Запустити EBox».
+      Видалення — «Видалити EBox?», картка «Видалити й дані на цьому комп’ютері» → червона «Видалити». Тема — як у системі.
     -->
     <style>
-
-      /* shadcn/ui «Maia» (рішення власника 2026-11-20): шрифт Geist — з файлів поруч (electron/fonts) */
-      @font-face { font-family: 'Geist Variable'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/geist-cyrillic-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-      @font-face { font-family: 'Geist Variable'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/geist-latin-ext-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-      @font-face { font-family: 'Geist Variable'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/geist-latin-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-      /* кольори — ті самі, що в програмі (src/index.css, Geist; теми не змінюємо — рішення власника 2026-12-02) */
+      /* шрифт програми — Jost (src/index.css --font-sans), з файлів поруч (electron/fonts) */
+      @font-face { font-family: 'Jost Variable'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/jost-cyrillic-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+      @font-face { font-family: 'Jost Variable'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/jost-latin-ext-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+      @font-face { font-family: 'Jost Variable'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/jost-latin-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+      /* кольори — ті самі, що в програмі (src/index.css: тло сторінки, картка, лінія, м’яке тло кнопок, салатовий акцент) */
       :root {
-        --bg: #f4f1eb; --fg: #0c0c0d; --muted: #4d4d4d; --line: #00000014;
-        --field: #00000012; --field-hover: #0000001c; --hover: #00000014; --switch-off: #c9c9c9;
-        --primary: #c6f43c; --primary-hover: #b6e82a; --primary-fg: #0c0c0d; --danger: #da2f35; --danger-fg: #cb2a2f;
-        --glass-bg: color-mix(in srgb, #ffffff 62%, transparent); --glass-hi: color-mix(in srgb, #ffffff 85%, transparent); --glass-line: #00000012;
+        --bg: #f4f1eb; --card: #fffdf8; --fg: #0c0c0d; --muted: #6b665e; --line: #0c0c0d17;
+        --soft: #0c0c0d14; --soft-hover: #0c0c0d1c; --hover: #0c0c0d14; --switch-off: #0c0c0d1c; --thumb: #0c0c0d;
+        --primary: #c6f43c; --primary-hover: #b6e82a; --primary-fg: #0c0c0d; --danger: #da2f35; --danger-fg: #c42a31;
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --bg: #0c0c0d; --fg: #f4f1eb; --muted: #a1a1a1; --line: #ffffff24;
-          --field: #ffffff12; --field-hover: #ffffff1f; --hover: #ffffff17; --switch-off: #454545;
+          --bg: #0c0c0d; --card: #1b1b1e; --fg: #f4f1eb; --muted: #a39e95; --line: #f4f1eb1c;
+          --soft: #f4f1eb17; --soft-hover: #f4f1eb24; --hover: #f4f1eb17; --switch-off: #f4f1eb24; --thumb: #f4f1eb;
           --primary: #c6f43c; --primary-hover: #d4fa63; --primary-fg: #0c0c0d; --danger: #d93036; --danger-fg: #ff6166;
-          --glass-bg: #ffffff0d; --glass-hi: #ffffff14; --glass-line: #ffffff1a;
         }
       }
       * { box-sizing: border-box; margin: 0; }
       html, body { height: 100%; overflow: hidden; }
       body {
         background: var(--bg); color: var(--fg); display: flex; flex-direction: column;
-        font-family: 'Geist Variable', ui-sans-serif, system-ui, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.43; user-select: none;
+        font-family: 'Jost Variable', system-ui, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.43; user-select: none;
         -webkit-font-smoothing: antialiased;
       }
-      /* фокус — як у програмі: обведення 2px акцентом через 2px */
-      :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+      /* фокус — як у програмі: обведення 2px через 2px */
+      :focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
       /* кнопка, на якій фокус від самого вікна (Enter = «Встановити»), без обведення, доки не натиснули Tab */
       body:not(.keyboard) :focus-visible, body:not(.keyboard) .switch input:focus-visible + span { outline: none; }
       body:not(.keyboard) .bar button:focus-visible { box-shadow: none; }
 
-      /* шапка — та сама, що у вікна програми */
+      /* шапка — та сама, що у вікна програми (electron/titlebar.html) */
       .bar { height: 36px; flex: none; display: flex; align-items: center; background: var(--bg); border-bottom: 1px solid var(--line); -webkit-app-region: drag; }
       /* значок: шапка 36px = 35px + лінія 1px → значок 21px, відступ 7px згори, знизу й зліва */
       .bar .brand { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 7px; flex: 1; font-size: 13px; }
@@ -64,7 +62,7 @@
       .bar .buttons { display: flex; height: 100%; -webkit-app-region: no-drag; }
       .bar button { width: 46px; height: 100%; border: 0; background: transparent; color: var(--fg); display: grid; place-items: center; cursor: default; outline: none; }
       .bar button:hover { background: var(--hover); }
-      .bar button:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); }
+      .bar button:focus-visible { box-shadow: inset 0 0 0 2px var(--fg); }
       .bar button.close:hover { background: #e81123; color: #fff; }
       .bar button svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.2; }
 
@@ -73,104 +71,88 @@
       /* тихе оновлення — без низу з кнопками: поле 24px і знизу */
       main:has(+ footer.hidden) { padding-bottom: 24px; }
       .head { display: flex; align-items: center; gap: 16px; }
-      .head .logo { width: 48px; height: 48px; filter: drop-shadow(0 8px 16px color-mix(in srgb, var(--primary) 35%, transparent)); }
-      .head .titles { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-      .head h1 { font-size: 20px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; }
-      .head p { color: var(--muted); }
+      .head .logo { width: 48px; height: 48px; }
+      .head .titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+      /* назва — як назва сторінки в програмі: Jost жирний */
+      .head h1 { font-size: 24px; font-weight: 750; line-height: 1.2; letter-spacing: -0.02em; }
+      .head p { color: var(--muted); font-size: 16px; line-height: 1.4; }
       .head p:empty { display: none; }
 
-      /* поле: підпис → 8px → поле 36px — як у програмі: тло на тон світліше, без рамки, при наведенні світлішає */
-      .field { display: flex; flex-direction: column; gap: 8px; }
-      .field-label { font-size: 14px; font-weight: 500; line-height: 1; }
-      .dir { display: flex; align-items: center; gap: 8px; height: 36px; padding-left: 12px; overflow: hidden; border-radius: 6px; background: var(--field); transition: background-color 0.15s; }
-      .dir:hover, .dir:focus-within { background: var(--field-hover); }
-      .dir svg { width: 16px; height: 16px; stroke: var(--muted); fill: none; stroke-width: 1.8; flex: none; }
-      .dir .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      /* «Змінити…» — кнопка в полі (як components/field-button): без тла, при наведенні — своє тло */
-      .dir .change { height: 28px; margin-right: 4px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; flex: none; transition: background-color 0.15s; }
-      .dir .change:hover { background: var(--hover); }
-      .dir .change:focus-visible { outline-offset: -2px; }
+      /*
+       * Картка з рядками — «Одна будова налаштувань» (DESIGN.md): тло картки, 12px, одна тонка лінія, рядки через лінію;
+       * рядок від 64px, поля 12 / 16px: ліворуч назва (16/500) і пояснення сірим (14), праворуч — кнопка 40px чи перемикач.
+       */
+      .card { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+      .row { display: flex; align-items: center; gap: 24px; min-height: 64px; padding: 12px 16px; }
+      .row + .row { border-top: 1px solid var(--line); }
+      label.row { cursor: pointer; }
+      .row .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+      .row b { font-size: 16px; font-weight: 500; line-height: 1.5; }
+      .row .sub { color: var(--muted); font-size: 14px; }
+      .row .path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-      /* список — як у програмі (варіант «А»): без картки й рамки, рядки розділені тонкою лінією */
-      .list { display: flex; flex-direction: column; }
-      .option { display: flex; align-items: center; gap: 16px; padding: 12px 0; min-height: 52px; cursor: pointer; }
-      .option + .option { border-top: 1px solid var(--line); }
-      .option .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-      .option b { font-weight: 500; }
-      .option .sub { color: var(--muted); font-size: 13px; }
-
-      /* перемикач — як у програмі: 40×24, поле 4px, білий кружок 16px; вимкнено — сірий, увімкнено — акцент */
-      .switch { position: relative; width: 40px; height: 24px; flex: none; }
+      /* перемикач — як у програмі: 48×28, поле 4px, кружок 20px; вимкнено — м’яке тло, увімкнено — салатовий з чорним кружком */
+      .switch { position: relative; width: 48px; height: 28px; flex: none; }
       .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
       .switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--switch-off); transition: background-color 0.2s; pointer-events: none; }
-      .switch span::after { content: ''; position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
+      .switch span::after { content: ''; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--thumb); transition: transform 0.2s; }
       .switch input:checked + span { background: var(--primary); }
-      .switch input:checked + span::after { transform: translateX(16px); background: var(--primary-fg); }
-      .switch input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+      .switch input:checked + span::after { transform: translateX(20px); background: var(--primary-fg); }
+      .switch input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: 2px; }
 
-      /* поступ: відсотки (великі, як підсумок у касі) → смуга з акцентним переходом → «Встановлено X з Y МБ» · «N з M файлів» → файл */
+      /* поступ: відсотки (великі, як підсумок у касі) → смуга 8px, салатова, без світіння → «Встановлено X з Y МБ» · «N з M файлів» → файл */
       .progress { display: flex; flex-direction: column; gap: 12px; }
-      .progress .big { font-size: 36px; font-weight: 700; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+      .progress .big { font-size: 40px; font-weight: 750; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
       .progress .big small { font-size: 16px; font-weight: 500; letter-spacing: 0; color: var(--muted); margin-left: 4px; }
-      .progress .track { height: 6px; border-radius: 999px; background: var(--field); overflow: hidden; }
-      .progress .fill {
-        height: 100%; width: 0; border-radius: 999px; transition: width 0.2s ease;
-        background: linear-gradient(90deg, var(--primary-hover), var(--primary));
-        box-shadow: 0 0 12px color-mix(in srgb, var(--primary) 60%, transparent);
-      }
-      .progress .text { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+      .progress .track { height: 8px; border-radius: 999px; background: var(--soft); overflow: hidden; }
+      .progress .fill { height: 100%; width: 0; border-radius: 999px; transition: width 0.2s ease; background: var(--primary); }
+      .progress .text { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
       .progress .text b { color: var(--fg); font-weight: 500; }
       .progress .current { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 16px; opacity: 0.8; }
 
-      /* кроки внизу — скляна картка, як «кроки» в програмі (.glass-card): ✓ пройдено / ◌ зараз (крутиться) / ○ далі */
-      .steps {
-        margin-top: auto; display: flex; gap: 12px; padding: 16px; border-radius: 18px;
-        background: var(--glass-bg); box-shadow: inset 0 1px 0 var(--glass-hi), 0 0 0 1px var(--glass-line);
-      }
-      .step { flex: 1; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; min-width: 0; }
+      /* кроки внизу — та сама картка (без «скла»): ✓ пройдено / ◌ зараз (крутиться) / ○ далі */
+      .steps { margin-top: auto; display: flex; gap: 12px; padding: 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+      .step { flex: 1; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; min-width: 0; }
       .step .dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--switch-off); flex: none; display: grid; place-items: center; }
       .step .dot svg { width: 12px; height: 12px; stroke: var(--primary-fg); fill: none; stroke-width: 3; display: none; }
       .step.is-active { color: var(--fg); font-weight: 500; }
-      .step.is-active .dot { border-color: var(--primary); border-right-color: transparent; animation: spin 0.8s linear infinite; }
+      .step.is-active .dot { border-color: var(--fg); border-right-color: transparent; animation: spin 0.8s linear infinite; }
       .step.is-done { color: var(--fg); }
-      .step.is-done .dot { background: linear-gradient(135deg, var(--primary), var(--primary-hover)); border-color: transparent; }
+      .step.is-done .dot { background: var(--primary); border-color: transparent; }
       .step.is-done .dot svg { display: block; }
       @keyframes spin { to { transform: rotate(360deg); } }
 
-      /* готово — по центру: ✓ у колі 64px з акцентним переходом → назва → пояснення → «Запустити EBox» */
+      /* готово — по центру: ✓ у салатовому колі 64px → назва → пояснення → картка «Запустити EBox» */
       .done { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 16px; }
-      .check {
-        width: 64px; height: 64px; border-radius: 999px; display: grid; place-items: center; color: var(--primary-fg); flex: none;
-        background: linear-gradient(135deg, var(--primary), var(--primary-hover));
-        box-shadow: 0 12px 28px -12px var(--primary);
-      }
+      .check { width: 64px; height: 64px; border-radius: 999px; display: grid; place-items: center; color: var(--primary-fg); flex: none; background: var(--primary); }
       .check svg { width: 28px; height: 28px; stroke: currentColor; fill: none; stroke-width: 2.6; }
       .done .titles { display: flex; flex-direction: column; gap: 4px; }
-      .done h2 { font-size: 20px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; }
-      .done p { color: var(--muted); max-width: 440px; }
-      .done .list { width: 320px; text-align: left; }
+      .done h2 { font-size: 24px; font-weight: 750; line-height: 1.2; letter-spacing: -0.02em; }
+      .done p { color: var(--muted); font-size: 16px; max-width: 440px; }
+      .done .card { width: 360px; text-align: left; }
       .error { color: var(--danger-fg); }
 
-      /* низ: поле 24px, кнопки через 8px (як у вікнах програми) */
-      footer { display: flex; align-items: center; gap: 8px; padding: 16px 24px 24px; flex: none; }
-      footer .info { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-      /* кнопки — як у програмі: 36px, заокруглення 6px, без окантовки; головна — салатова з чорним текстом */
+      /* низ: поле 24px, кнопки через 12px (як у вікнах програми) */
+      footer { display: flex; align-items: center; gap: 12px; padding: 16px 24px 24px; flex: none; }
+      footer .info { flex: 1; min-width: 0; color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      /* кнопки — як у програмі (components/ui/button.jsx): 40px, заокруглення 12px, без окантовки, тіні й переходів кольору;
+         головна — салатова з чорним текстом */
       .btn {
-        height: 36px; padding: 0 16px; border-radius: 6px; border: 0; font: inherit; font-weight: 600; cursor: pointer; flex: none;
-        color: var(--primary-fg); display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-        background-color: var(--primary);
-        background-image: linear-gradient(135deg, var(--primary), var(--primary-hover));
-        box-shadow: 0 6px 16px -10px var(--primary);
-        transition: background-color 0.15s, color 0.15s, opacity 0.15s;
+        height: 40px; padding: 0 20px; border-radius: 12px; border: 0; font: inherit; font-weight: 600; cursor: pointer; flex: none;
+        color: var(--primary-fg); display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        background: var(--primary); transition: background-color 0.15s, color 0.15s;
       }
-      .btn:hover { background-image: none; background-color: var(--primary-hover); }
-      .btn:disabled { opacity: 0.5; cursor: default; }
-      /* звичайна — без тла, тло лише при наведенні */
-      .btn.secondary { background: transparent; color: var(--fg); font-weight: 500; box-shadow: none; }
-      .btn.secondary:hover { background: var(--hover); }
+      .btn:hover { background: var(--primary-hover); }
+      /* недоступна головна — сіра, а не напівпрозора салатова (як .accent-fill:disabled) */
+      .btn:disabled { background: var(--soft); color: var(--muted); cursor: default; }
+      /* друга дія — м’яке тло */
+      .btn.secondary { background: var(--soft); color: var(--fg); }
+      .btn.secondary:hover { background: var(--soft-hover); }
+      .btn.secondary:disabled { opacity: 0.5; }
       /* «Видалити» — червоний текст; при наведенні — червоне тло, білий текст (як у програмі) */
-      .btn.danger { background: transparent; color: var(--danger-fg); box-shadow: none; }
+      .btn.danger { background: transparent; color: var(--danger-fg); }
       .btn.danger:hover { background: var(--danger); color: #fff; }
+      .btn.danger:disabled { background: transparent; color: var(--danger-fg); opacity: 0.5; }
       .hidden { display: none !important; }
     </style>
   </head>
@@ -196,29 +178,25 @@
         </div>
       </div>
 
-      <!-- встановлення: папка → перемикачі -->
-      <div class="field" id="options">
-        <div class="field-label">Папка встановлення</div>
-        <div class="dir">
-          <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
-          <span class="path" id="dir"></span>
-          <button type="button" class="change" id="change">Змінити…</button>
+      <!-- встановлення: картка з рядками — папка → перемикачі -->
+      <div class="card" id="options">
+        <div class="row">
+          <span class="text"><b>Папка встановлення</b><span class="sub path" id="dir"></span></span>
+          <button type="button" class="btn secondary" id="change">Змінити…</button>
         </div>
-      </div>
-      <div class="list" id="switches">
-        <label class="option" for="desktop">
+        <label class="row" for="desktop">
           <span class="text"><b>Ярлик на робочому столі</b></span>
           <span class="switch"><input type="checkbox" id="desktop" checked /><span></span></span>
         </label>
-        <label class="option" for="autostart">
+        <label class="row" for="autostart">
           <span class="text"><b>Запускати разом з Windows</b><span class="sub">У треї, щоб каса була на зв’язку</span></span>
           <span class="switch"><input type="checkbox" id="autostart" checked /><span></span></span>
         </label>
       </div>
 
       <!-- видалення: дані -->
-      <div class="list hidden" id="removeOptions">
-        <label class="option" for="removeData">
+      <div class="card hidden" id="removeOptions">
+        <label class="row" for="removeData">
           <span class="text"><b>Видалити й дані на цьому комп’ютері</b><span class="sub">Вхід, налаштування й копія для роботи без інтернету. На сервері все лишиться</span></span>
           <span class="switch"><input type="checkbox" id="removeData" checked /><span></span></span>
         </label>
@@ -245,8 +223,8 @@
           <p id="doneText"></p>
         </div>
         <!-- після встановлення: «Готово» внизу запускає EBox, якщо ввімкнено -->
-        <div class="list hidden" id="launchOptions">
-          <label class="option" for="launchNow">
+        <div class="card hidden" id="launchOptions">
+          <label class="row" for="launchNow">
             <span class="text"><b>Запустити EBox</b></span>
             <span class="switch"><input type="checkbox" id="launchNow" checked /><span></span></span>
           </label>
@@ -280,6 +258,7 @@
       const setDir = (value) => {
         dir = value
         $('dir').textContent = value
+        $('dir').title = value
       }
 
       // кроки й поступ: { step, bytes, total, files, totalFiles, current, waiting }
@@ -303,7 +282,6 @@
       const startProgress = (heading) => {
         $('heading').textContent = heading
         show('options', false)
-        show('switches', false)
         show('progress', true)
         show('steps', true)
         // під час встановлення внизу лише «Версія …» (кнопки повернуться, якщо помилка)
@@ -351,7 +329,6 @@
         $('heading').textContent = 'Видалити EBox?'
         $('sub').textContent = 'Видалимо програму, ярлики, тимчасові файли й папку, куди її встановлено. Якщо EBox відкрита, її буде закрито.'
         show('options', false)
-        show('switches', false)
         show('removeOptions', true)
         $('info').textContent = `Версія ${version}`
         $('action').textContent = 'Видалити'
@@ -431,7 +408,6 @@
             $('heading').textContent = same ? 'Перевстановлення EBox' : update ? 'Оновлення EBox' : 'Встановлення EBox'
             $('sub').textContent = ''
             show('options', true)
-            show('switches', true)
             setError((err && err.message) || 'Не вдалося встановити. Спробуйте ще раз.')
           }
         }
