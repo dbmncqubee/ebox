@@ -120,8 +120,8 @@ export function AddonSelect({ ref, value, onValueChange, onBlur, label, options,
 }
 
 /**
- * Дія всередині поля праворуч («Копіювати», камера, ×) — кнопка в полі (components/field-button): 28px заввишки, від країв поля
- * 4px згори, знизу й справа; без рамки, тло лише при наведенні. Лише значок — квадрат 28×28; зі словом — поле 6px з боків.
+ * Дія всередині поля праворуч («Копіювати», камера, ×) — кнопка в полі (components/field-button): 32px заввишки, від країв поля
+ * 4px згори, знизу й справа; без рамки, тло лише при наведенні. Лише значок — квадрат 32×32; зі словом — поле 6px з боків.
  */
 export function AddonButton({ className, ...props }) {
   return (
@@ -130,7 +130,7 @@ export function AddonButton({ className, ...props }) {
       variant="bare"
       className={cn(
         FIELD_BUTTON,
-        'mr-1 w-auto min-w-7 gap-1.5 self-center border-0 bg-transparent shadow-none has-[>span]:px-1.5 hover:shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:text-foreground',
+        'mr-1 w-auto min-w-8 gap-1.5 self-center border-0 bg-transparent shadow-none has-[>span]:px-1.5 hover:shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:text-foreground',
         className
       )}
       {...props}

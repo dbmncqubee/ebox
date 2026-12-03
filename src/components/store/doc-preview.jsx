@@ -72,8 +72,8 @@ function Page({ html, title, width, flat = false }) {
 }
 
 /**
- * Документ A4 у панелі: білий аркуш одразу на панелі, на всю її ширину, без внутрішньої підкладки; заокруглення 12px і тонка
- * рамка — як фото в картці товару (рішення власника 2026-12-03). Висота — за вмістом. Натиснули — той самий аркуш у ПОВНОРОЗМІРНОМУ вікні (FullscreenView): верхня панель —
+ * Документ A4 у панелі: білий аркуш одразу на панелі, на всю її ширину, без внутрішньої підкладки; тонка рамка, кути прямі —
+ * аркуш паперу (рішення власника 2026-12-03: «чеки й документи в правій панелі — без заокруглень»). Висота — за вмістом. Натиснули — той самий аркуш у ПОВНОРОЗМІРНОМУ вікні (FullscreenView): верхня панель —
  * назва → ×; вміст — аркуш по центру на сірому тлі на всю ширину (не ширше 1,4 × A4), прокручується;
  * нижня панель — actions (напр. «Друкувати»).
  */
@@ -91,7 +91,7 @@ export function DocPreview({ html, title, actions }) {
         onClick={() => setFull(true)}
         aria-label={`Відкрити «${title}» на весь екран`}
         data-keep-frame=""
-        className="surface block w-full shrink-0 cursor-pointer overflow-hidden rounded-xl bg-white p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+        className="surface block w-full shrink-0 cursor-pointer overflow-hidden rounded-none bg-white p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
       >
         {width > 0 && <Page html={html} title={title} width={width} flat />}
       </button>

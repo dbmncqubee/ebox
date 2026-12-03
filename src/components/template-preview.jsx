@@ -9,10 +9,12 @@ import { showNotice } from '@/lib/notices'
 import { cn } from '@/lib/utils'
 
 const EMPTY_ROWS = 4
-// аркуш як в Excel (рішення власника 2026-11-20 — «не видно таблицю, ніби просто лист»): клітинки — підкладка поля,
-// заголовки рядків і стовпців — тло поля, сітка — колір тексту 12 % (видно і на напівпрозорому блоці у вікні)
-const CELL = 'h-9 border border-gs-line bg-gs-bg px-2 text-left text-sm whitespace-nowrap'
-const EDGE = 'h-9 border border-gs-line bg-gs-100 px-2 text-center text-xs font-normal text-muted-foreground tabular-nums'
+// аркуш як в Excel (рішення власника 2026-11-20 — «не видно таблицю, ніби просто лист») у КАРТЦІ, як усі таблиці (варіант «А»,
+// 2026-12-03): довкола — лінія 1px і заокруглення 20px; усередині сітка лише між клітинками (праворуч і знизу, крайні — без),
+// літери стовпців і номери рядків — м’яка смуга, як шапка таблиці-картки; від краю картки до тексту — 12px
+const LINES = 'border-r border-b border-gs-line last:border-r-0 [tr:last-child>&]:border-b-0'
+const CELL = cn('h-10 bg-gs-bg px-3 text-left text-sm whitespace-nowrap', LINES)
+const EDGE = cn('h-10 bg-gs-a100 px-3 text-center text-xs font-semibold text-muted-foreground tabular-nums', LINES)
 
 /**
  * Шаблон Excel спершу — на весь екран програми (FullscreenView), щоб було видно, ЯК має бути, ще до файлу:
@@ -60,8 +62,8 @@ export function TemplatePreview({ template, what, doneText, open, onOpenChange }
 
         {/* аркуш як в Excel: на всю ширину (порожнечі праворуч немає — рішення власника 2026-11-19);
             вузький екран — прокручується вбік сам, сторінка — ні */}
-        <div className="max-w-full overflow-x-auto rounded-xl surface">
-          <table className="w-full border-collapse" aria-label={`Як має виглядати ${template?.sheet ?? 'таблиця'}`}>
+        <div data-keep-frame="" className="max-w-full overflow-x-auto rounded-xl border border-gs-line bg-gs-bg">
+          <table className="w-full border-separate border-spacing-0" aria-label={`Як має виглядати ${template?.sheet ?? 'таблиця'}`}>
             <thead>
               <tr>
                 <th className={cn(EDGE, 'w-10')} aria-hidden="true" />

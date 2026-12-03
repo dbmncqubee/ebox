@@ -43,7 +43,8 @@ export function DeskBar({ storeId, desks, canClear, sellerOf = null }) {
           const label = [`Стіл ${d.number}`, person && formatShortName(person), d.count > 0 && amount.format(d.count)].filter(Boolean).join(' · ')
           return (
             // «пігулка» столу: назва (перемкнути) → «×» (закрити) в одній рамці. Відступи однакові з усіх боків (власник 2026-12-03):
-            // текст — 12px від лівого краю; «×» — квадрат 28px за 6px від правого, верхнього й нижнього країв, тож сам значок — теж за 12px
+            // текст — 12px від лівого краю; «×» — квадрат 32px за 4px від правого, верхнього й нижнього країв, як кнопки в полях (components/field-button),
+            // тож сам значок — теж за 12px
             <span key={d.desk} className={cn(PILL, 'gap-0 px-0', active ? PILL_ON : PILL_OFF)}>
               <button
                 type="button"
@@ -61,7 +62,7 @@ export function DeskBar({ storeId, desks, canClear, sellerOf = null }) {
                   aria-haspopup={d.count > 0 ? 'dialog' : undefined}
                   // на вибраному (салатовому) столі значок — кольору тексту акцентної кнопки: світлий сірий там не видно (власник 2026-12-03)
                   className={cn(
-                    'mr-1.5 flex size-7 items-center justify-center rounded-sm outline-none transition-colors focus-visible:outline-2 focus-visible:outline-gs-blue',
+                    'mr-1 flex size-8 items-center justify-center rounded-sm outline-none transition-colors focus-visible:outline-2 focus-visible:outline-gs-blue',
                     active ? 'text-gs-accent-fg hover:bg-gs-accent-fg/15' : 'text-muted-foreground hover:bg-gs-a400 hover:text-foreground'
                   )}
                   onClick={() => close(d)}

@@ -40,7 +40,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { CustomerField, formatBonus, useCartCustomer } from '@/components/store/customer-field'
 import { useCart, useCartDesks } from '@/hooks/use-cart'
-import { chooseSeller, clearCart, setCartCustomer, setCartDiscount, setCartLines } from '@/lib/carts'
+import { chooseSeller, clearCart, resetSeller, setCartCustomer, setCartDiscount, setCartLines } from '@/lib/carts'
 import { DeskBar } from '@/components/store/desk-bar'
 import { SellerMenu } from '@/components/store/seller-menu'
 import { sellersHere } from '@/lib/sellers'
@@ -93,7 +93,7 @@ import { usesWorkplace, useWorkplace } from '@/lib/workplace'
 import { isShiftHere, networkEvents, openShift, payReceipt, quoteSale, roundCash } from '@/lib/shifts'
 import { roundingOf, roundPrice } from '@/lib/rounding'
 import { autoOpenRegistrar, isServerShift, myShiftOf, useCashStatus, useServerOnline } from '@/lib/cash'
-import { getCurrentUser, getPublicProfile } from '@/lib/auth'
+import { getPublicProfile } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { StockBadge } from '@/components/stock-badge'
 import { mainPhotoOf, ProductThumb } from '@/components/product-thumb'
@@ -181,7 +181,7 @@ function StoreSale({ networkId, itemId }) {
     if (store) document.title = `Каса · ${store.name} — EBox`
   }, [store])
   // закрили касу (будь-як: кнопкою, вкладкою внизу, «Назад») — продавцем знову той, хто ввійшов (рішення власника 2026-12-01)
-  useEffect(() => () => chooseSeller(itemId, getCurrentUser()?.id), [itemId])
+  useEffect(() => () => resetSeller(itemId), [itemId])
 
   // пошук — відкладено (useDeferredValue): каса відповідає одразу, список 20 000 товарів фільтрується за нею
   const searchQuery = useDeferredValue(query)

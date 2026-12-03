@@ -21,7 +21,7 @@ const MAX_ZOOM = 2
 
 /**
  * Чек / Z-звіт у панелі (як надруковано): одразу на панелі, на всю її ширину (стрічка збільшена, не більше 2×), без сірої
- * підкладки; заокруглення 12px і тонка рамка — як фото в картці товару (рішення власника 2026-12-03). Натиснули — той самий чек у ПОВНОРОЗМІРНОМУ вікні
+ * підкладки; тонка рамка, кути прямі (рішення власника 2026-12-03: «чеки й документи в правій панелі — без заокруглень»). Натиснули — той самий чек у ПОВНОРОЗМІРНОМУ вікні
  * (FullscreenView, як документи «Обліку»): верхня панель — назва → ×; вміст — чек по центру на сірому
  * тлі, збільшений під ширину вікна (не більше 2×), прокручується; нижня панель праворуч — actions
  * (напр. «Повернення» → «Друкувати»).
@@ -50,7 +50,7 @@ export function ReceiptPreview({ doc, place, actions }) {
         type="button"
         onClick={() => setFull(true)}
         aria-label={`Відкрити «${title}» на весь екран`}
-        className="block w-full shrink-0 cursor-pointer rounded-xl text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+        className="block w-full shrink-0 cursor-pointer rounded-none text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
       >
         <span className="pointer-events-none block">
           {width > 0 && <ReceiptPaper doc={doc} place={place} card zoom={zoom} />}
@@ -172,7 +172,7 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
  * на сірому тлі по центру (16px з боків, 24px зверху/знизу), з тінню, прямокутний з усіх боків.
  * Спільний для вікна чека, панелі чека в «Чеках» і конструктора чека.
  * Для конструктора: selected — id блока, який підсвітити (data-block); onPick(id) — натиснули блок.
- * card — чек одразу на панелі («Чеки»): без підкладки й тіні, заокруглення 12px і тонка рамка, як фото товару; zoom — збільшення стрічки.
+ * card — чек одразу на панелі («Чеки»): без підкладки й тіні, кути прямі, тонка рамка, як фото товару; zoom — збільшення стрічки.
  */
 export function ReceiptPaper({ doc, place, selected, onPick, plain = false, card = false, zoom = 1 }) {
   const [height, setHeight] = useState(0)
@@ -200,8 +200,9 @@ export function ReceiptPaper({ doc, place, selected, onPick, plain = false, card
           тоді малює смужку чека за межею прокрутки. Тому тінь — окремий шар позаду, а чек лише обрізається. */}
       <div
         {...(card ? { 'data-keep-frame': '' } : {})}
-        className={card ? 'surface relative overflow-hidden rounded-xl bg-white' : 'relative'}
-        // рамка й заокруглення картки не збільшуються разом зі стрічкою — zoom лише на самому чеку
+        // кути прямі — аркуш паперу (рішення власника 2026-12-03: «чеки й документи в правій панелі — без заокруглень»)
+        className={card ? 'surface relative overflow-hidden rounded-none bg-white' : 'relative'}
+        // рамка картки не збільшується разом зі стрічкою — zoom лише на самому чеку
         style={card ? undefined : { width: width * PX_PER_MM }}
       >
         {!card && <div aria-hidden="true" className="absolute inset-0" style={{ boxShadow: '0 1px 1px rgb(0 0 0 / 0.12), 0 6px 16px rgb(0 0 0 / 0.14)' }} />}

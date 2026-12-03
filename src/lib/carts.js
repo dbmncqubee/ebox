@@ -9,8 +9,9 @@
  * а стіл, на якому щось лежить (наповнили на іншому пристрої), видно завжди. Номер на екрані — за порядком («Стіл 2»).
  *
  * ПРОДАВЕЦЬ СТОЛУ (рішення власника 2026-12-01, lib/sellers): кожен стіл — чийсь (на цьому пристрої, 'ebox.cartDeskSeller');
- * продавець зараз — хазяїн вибраного столу; новий стіл — йому ж. Вибрали іншого продавця — на його стіл (немає — порожній
- * вибраний стіл стає його, інакше новий). Стіл без хазяїна — того, хто ввійшов.
+ * продавець зараз — хазяїн вибраного столу; новий стіл — йому ж. Вибрали іншого продавця — він стає продавцем ЦЬОГО столу:
+ * стіл і кошик ті самі (власник 2026-12-03: «міняємо продавця на вибраному столі з товаром — він міняється прямо тут, а не
+ * переносить нас на інший стіл»). Закрили касу — на стіл того, хто ввійшов (resetSeller). Стіл без хазяїна — того, хто ввійшов.
  *
  * Mock-сервер: localStorage 'ebox.mock.carts' = { [ключ]: { lines, customer, updatedAt } };
  * ключ столу 1 — userId:storeId (той самий, що був до столів), інших — userId:storeId#N (N — id столу, не номер на екрані).
@@ -164,11 +165,25 @@ export function addDesk(storeId, sellerId = deskSellerOf(storeId, getActiveDesk(
 }
 
 /**
- * Продає sellerId (без пароля): його стіл стає вибраним; столу немає — порожній вибраний стіл стає його, інакше — новий стіл.
- * Закрили касу — chooseSeller(storeId, той, хто ввійшов).
+ * Продає sellerId (без пароля) — на ВИБРАНОМУ столі: стіл, кошик, покупець і знижка лишаються ті самі, міняється лише продавець
+ * (чек стола піде від його імені). Інші столи не чіпаємо.
  */
 export function chooseSeller(storeId, sellerId) {
   const base = baseOf(storeId)
+  if (!base || !sellerId) return
+  const active = getActiveDesk(storeId)
+  if (deskSellerOf(storeId, active) === sellerId) return
+  writeDeskSeller(base, active, sellerId === getCurrentUser()?.id ? null : sellerId)
+  notify()
+}
+
+/**
+ * Закрили касу — продає знову той, хто ввійшов: його стіл стає вибраним; столу немає — порожній вибраний стіл стає його,
+ * інакше — новий стіл (чужий кошик лишається на своєму столі зі своїм продавцем).
+ */
+export function resetSeller(storeId) {
+  const base = baseOf(storeId)
+  const sellerId = getCurrentUser()?.id
   if (!base || !sellerId) return
   const active = getActiveDesk(storeId)
   if (deskSellerOf(storeId, active) === sellerId) return

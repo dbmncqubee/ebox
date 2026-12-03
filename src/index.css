@@ -764,10 +764,17 @@
  * простір, навіть де відступи», інакше скло — обрізаний прямокутник усередині): рамка заходить на відступи колонки, а вміст
  * лишається на місці (той самий відступ — усередині рамки).
  */
+/*
+ * Смуга прокрутки (10px) — У ПРАВОМУ ВІДСТУПІ, а не за ним (власник 2026-12-03: «відступи зліва й справа різні, не рахуючи
+ * повзунки»): місце під смугу є завжди (scrollbar-gutter), а відступ праворуч менший на її ширину — від таблиці до краю
+ * колонки з обох боків рівно по 12px, прокручується таблиця чи ні.
+ */
 [data-glass="frame"] > .table-scroll {
+  --frame-pad-r: max(0px, calc(var(--glass-pad-r, 0px) - 0.625rem));
   margin-top: calc(-1 * var(--glass-top));
   margin-inline: calc(-1 * var(--glass-pad-l, 0px)) calc(-1 * var(--glass-pad-r, 0px));
-  padding-inline: var(--glass-pad-l, 0px) var(--glass-pad-r, 0px);
+  padding-inline: var(--glass-pad-l, 0px) var(--frame-pad-r);
+  scrollbar-gutter: stable;
   --table-head-glass: transparent;
 }
 [data-glass="frame"] > .table-scroll::before {
@@ -779,7 +786,7 @@
   left: calc(-1 * var(--glass-pad-l, 0px));
   z-index: 9;
   height: calc(var(--glass-top) + var(--glass-head));
-  margin-inline: calc(-1 * var(--glass-pad-l, 0px)) calc(-1 * var(--glass-pad-r, 0px));
+  margin-inline: calc(-1 * var(--glass-pad-l, 0px)) calc(-1 * var(--frame-pad-r, 0px));
   margin-bottom: calc(-1 * var(--glass-head));
   border-bottom: 1px solid transparent;
   background-color: var(--glass-fill);

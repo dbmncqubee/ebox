@@ -82,7 +82,7 @@ export function SearchField({
           onChange(text)
           onEnter?.(text)
         }}
-        className={cn('pl-9 [&::-webkit-search-cancel-button]:hidden', draft && 'pr-9', onScan && (draft ? 'pointer-coarse:pr-17' : 'pointer-coarse:pr-9'))}
+        className={cn('pl-9 [&::-webkit-search-cancel-button]:hidden', draft && 'pr-10', onScan && (draft ? 'pointer-coarse:pr-19' : 'pointer-coarse:pr-10'))}
         autoComplete="off"
         spellCheck={false}
       />
@@ -98,7 +98,7 @@ export function SearchField({
             inputRef.current?.focus()
           }}
           aria-label="Очистити пошук"
-          className={cn(FIELD_BUTTON, FIELD_BUTTON_END, onScan && 'pointer-coarse:right-9')}
+          className={cn(FIELD_BUTTON, FIELD_BUTTON_END, onScan && 'pointer-coarse:right-10')}
         >
           <X aria-hidden="true" />
         </Button>

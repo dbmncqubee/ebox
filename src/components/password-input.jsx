@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 /**
  * Поле пароля с кнопкой «показать/скрыть».
  * Поле — як усі (36px); кнопка-«око» — кнопка в полі (components/field-button: 28×28, 4px від країв);
- * справа в поля відступ pr-9, щоб текст не заїжджав під значок.
+ * справа в поля відступ pr-10, щоб текст не заїжджав під значок.
  * Поле НОВОГО пароля (autoComplete="new-password": запрошення, реєстрація, зміна пароля) — завжди порожнє (власник 2026-12-03:
  * браузер сам вписував туди збережений пароль): доки людина не торкнулась поля (клік, Tab, клавіша), воно readOnly — таких полів
  * браузер не заповнює; з першим дотиком стає звичайним. Тому autoFocus таким полям не ставимо.
@@ -31,7 +31,7 @@ export function PasswordInput({ className, onFocus, onPointerDown, onKeyDown, re
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}
-        className={cn('pr-9', className)}
+        className={cn('pr-10', className)}
         {...props}
         readOnly={readOnly || guarded}
         onFocus={(event) => {
