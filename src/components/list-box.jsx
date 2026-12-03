@@ -111,7 +111,7 @@ export function SettingRow({ label, hint, htmlFor, control, inline = false, tone
           </Name>
           {hint && <span className={cn('text-xs', tone === 'warning' ? 'text-gs-amber-fg' : 'text-muted-foreground')}>{hint}</span>}
         </div>
-        {control && <div className={cn('flex min-w-0 shrink-0 justify-end', !inline && '@xl:w-90')}>{control}</div>}
+        {control && <div className={cn('flex min-w-0 shrink-0 justify-end @max-xl:[&>[data-slot=segmented]]:w-full', !inline && '@xl:w-90')}>{control}</div>}
       </div>
       {children}
     </div>

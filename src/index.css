@@ -754,6 +754,13 @@
   background-color: var(--gs-accent);
   color: var(--gs-accent-fg);
 }
+/* недоступна головна кнопка — сіра «пігулка», а не напівпрозорий салатовий (на темному тлі виходив брудно-оливковий) */
+.accent-fill:disabled,
+.accent-fill[aria-disabled="true"] {
+  background-color: var(--gs-alpha-200);
+  color: var(--gs-gray-900);
+  opacity: 1;
+}
 .accent-fill:hover,
 .accent-fill[aria-expanded="true"],
 .accent-fill[data-state="open"] {
@@ -806,4 +813,19 @@
 }
 .landing-rise {
   animation: landing-rise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) 220ms both;
+}
+
+/*
+ * Дрібниці «до ідеалу» (рішення власника 2026-12-03: «кожен елемент, розмір і відступ до ідеалу»):
+ * пояснення переносяться без «вдів» — останній рядок не з одного слова (pretty), назви — рівними рядками (balance);
+ * смуга прокрутки лівої панелі — лише коли над панеллю мишка, решту часу не мозолить очі.
+ */
+:root {
+  text-wrap-style: pretty;
+}
+:where(h1, h2, h3) {
+  text-wrap-style: balance;
+}
+.scroll-quiet:not(:hover)::-webkit-scrollbar-thumb {
+  background: transparent;
 }

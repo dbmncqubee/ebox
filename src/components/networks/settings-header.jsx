@@ -43,7 +43,7 @@ export function SettingsHeader({ title, text = '', parent = null, edit = null, a
         <TitleForm edit={edit} onDone={() => setEditing(false)} />
       ) : (
         <>
-          <div className="flex min-h-9 min-w-0 items-center gap-2">
+          <div className="flex min-h-10 min-w-0 items-center gap-2">
             <h1 className="min-w-0 truncate text-2xl leading-tight font-semibold tracking-tight">{title}</h1>
             {edit && <EditTitleButton label={edit.label} onClick={() => setEditing(true)} />}
             {(actions || slotRef) && (

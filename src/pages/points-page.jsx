@@ -122,7 +122,8 @@ function PointsTable({ network }) {
   return (
     <div className="flex flex-col gap-3">
       {searchable && <SearchField value={query} onChange={setQuery} placeholder="Назва або адреса" label="Пошук магазинів і складів" className="flex items-center gap-2" />}
-      <div className={TABLE_FRAME}>
+      {/* у рамці, як розділи нижче (рішення власника 2026-12-03: «до ідеалу») */}
+      <div className={cn(TABLE_FRAME, 'rounded-xl bg-gs-bg shadow-gs-border')}>
         <Table>
           <TableHeader>
             <TableRow>
@@ -163,7 +164,7 @@ function PointsTable({ network }) {
                         {p.item.name}
                       </span>
                     </TableCell>
-                    <TableCell className={cn('whitespace-normal @max-[44rem]:hidden', !p.item.address && 'text-muted-foreground')}>{p.item.address || '—'}</TableCell>
+                    <TableCell className="max-w-80 text-sm whitespace-normal text-muted-foreground @max-[44rem]:hidden">{p.item.address || '—'}</TableCell>
                     <TableCell className="whitespace-normal">
                       {p.kind !== 'stores' ? <span className="text-muted-foreground">—</span> : p.registrars.length ? p.registrars.map((r) => r.name).join(', ') : <Badge variant="outline" className="border-gs-amber/50 text-gs-amber-fg">Немає каси</Badge>}
                     </TableCell>

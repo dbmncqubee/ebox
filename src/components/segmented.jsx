@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
  * нижнє поле на вигляд іншим); недоступний — напівпрозорий. Рамка фокуса — всередину.
  */
 export const SEGMENT_ITEM =
-  'relative inline-flex min-h-0 flex-1 items-center justify-center gap-1.5 rounded-full border border-transparent px-3 py-0 text-sm font-semibold whitespace-nowrap text-gs-900 tabular-nums transition-all hover:text-gs-1000 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
+  'relative inline-flex min-h-0 flex-1 items-center justify-center gap-1.5 rounded-full border border-transparent px-3 py-0 text-sm font-semibold max-sm:px-2 max-sm:text-[0.8125rem] whitespace-nowrap text-gs-900 tabular-nums transition-all hover:text-gs-1000 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
 // вибраний — щільне тло без рамки й тіні, основний колір тексту (рішення власника 2026-11-30, 2026-12-01); невибраний — сірий
 export const SEGMENT_ACTIVE = 'bg-gs-seg-active text-gs-seg-active-fg hover:text-gs-seg-active-fg'
 // смуга — напівпрозоре затемнення без рамки: видно на будь-якому тлі (рішення власника 2026-12-01)

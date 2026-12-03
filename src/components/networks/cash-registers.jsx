@@ -140,7 +140,7 @@ function KasaTerminalRow({ id, network, store, kasa, canManage, onError }) {
             : 'Прив’язують у програмі EBox для Windows — на комп’ютері, до якого під’єднано термінал'
         }
         control={
-          <span id={id} className={cn('flex h-9 w-full min-w-0 items-center gap-2 rounded-md bg-gs-a100 px-3 text-sm', !bound && 'text-muted-foreground')}>
+          <span id={id} className={cn('flex h-10 w-full min-w-0 items-center gap-2 rounded-full bg-gs-a100 px-4 text-sm', !bound && 'text-muted-foreground')}>
             {bound?.connection === 'usb' ? <Usb className="size-4 shrink-0" aria-hidden="true" /> : <CreditCard className="size-4 shrink-0" aria-hidden="true" />}
             <span className="truncate">{boundName ?? 'Без термінала'}</span>
           </span>
@@ -267,7 +267,7 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
         </div>
         {canManage && (
           <>
-            <Button type="button" size="sm" variant="ghost" className="shrink-0" aria-haspopup="dialog" onClick={() => setRenaming(true)}>
+            <Button type="button" size="sm" variant="secondary" className="shrink-0" aria-haspopup="dialog" onClick={() => setRenaming(true)}>
               Перейменувати
             </Button>
             {count > 1 && (

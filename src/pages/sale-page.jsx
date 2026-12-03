@@ -637,14 +637,14 @@ function StoreSale({ networkId, itemId }) {
       {!wide && (
         <>
           {/* місце під нижню смугу кошика */}
-          <div className="h-18" aria-hidden="true" />
+          <div className="h-20" aria-hidden="true" />
           {/* Нижня смуга «Кошик · N · сума»; від краю 16px + «чубчик» телефона */}
-          <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 px-3 pb-3">
+          <div className="fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 px-3 pb-2">
             {/* новий вигляд (рішення власника 2026-12-02 «Все разом»): смуга 56px — кошик → сума жирно, під нею «N товарів · стіл 2 ·
                 знижка …» → праворуч «До оплати →» на світлішому тлі */}
             <Button
               type="button"
-              className="h-14 w-full justify-between rounded-2xl pr-2 pl-4 shadow-gs-menu"
+              className="h-14 w-full justify-between rounded-full pr-2 pl-5 shadow-gs-menu"
               aria-haspopup="dialog"
               onClick={() => setCartOpen(true)}
             >
@@ -666,7 +666,7 @@ function StoreSale({ networkId, itemId }) {
                   </span>
                 </span>
               </span>
-              <span className="flex h-10 shrink-0 items-center gap-1 rounded-xl bg-white/20 px-3 font-bold">
+              <span className="flex h-10 shrink-0 items-center gap-1 rounded-full bg-gs-accent-fg px-4 font-bold text-gs-accent">
                 До оплати
                 <ChevronRight aria-hidden="true" />
               </span>
@@ -837,7 +837,7 @@ function AddMark({ taken, full, ask }) {
     <span
       aria-hidden="true"
       className={cn(
-        'ml-auto flex h-9 w-fit min-w-9 shrink-0 items-center justify-center rounded-[10px] px-2 text-sm font-semibold tabular-nums transition-colors',
+        'ml-auto flex h-9 w-fit min-w-9 shrink-0 items-center justify-center rounded-full px-2.5 text-sm font-semibold tabular-nums transition-colors',
         taken > 0
           ? 'accent-fill text-gs-accent-fg'
           : full && !ask

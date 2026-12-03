@@ -143,7 +143,7 @@ export function ConfirmDeleteButton({
             {label}
           </Button>
         ) : (
-          <Button type="button" variant="danger" className={className}>
+          <Button type="button" variant="danger" className={cn("shadow-[inset_0_0_0_1.5px_color-mix(in_oklch,var(--gs-red-fg)_45%,transparent)] hover:shadow-none", className)}>
             <Icon aria-hidden="true" />
             {label}
           </Button>

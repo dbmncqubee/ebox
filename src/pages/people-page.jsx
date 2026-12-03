@@ -243,8 +243,8 @@ export function PeoplePage() {
                     className="cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
                   >
                     <TableCell>
-                      <span className="flex items-center gap-2 font-medium">
-                        <UserAvatar user={p.person} className="size-6" fallbackClassName="text-2xs" />
+                      <span className="flex items-center gap-3 font-medium">
+                        <UserAvatar user={p.person} className="size-8" fallbackClassName="text-xs" />
                         {p.name}
                       </span>
                     </TableCell>
