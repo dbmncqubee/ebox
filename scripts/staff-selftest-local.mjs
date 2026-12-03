@@ -84,6 +84,8 @@ try {
   // людина створює пароль — акаунт працівника, одразу в мережі з роллю й увійшла
   const olena = (await api('/api/members/join', { body: { token, password: 'Olena1234' } })).json
   check('працівник створив пароль — у мережі, увійшов', olena?.networkId === net.id && olena?.storeId === 'st-a' && Boolean(olena?.token) && olena?.user?.staffOf === net.id, JSON.stringify(olena))
+  const waiting = (await api(`/api/members/invites?networkId=${net.id}`, { token: owner.token })).json?.invites ?? []
+  check('створив пароль — у списку «Чекає пароля» його вже немає', waiting.length === 0, JSON.stringify(waiting))
   const again = await api('/api/members/join', { body: { token, password: 'Olena1234' } })
   check('посилання одноразове', again.status === 410)
   const login = await api('/api/auth/login', { body: { email: 'olena@staff.test', password: 'Olena1234' } })

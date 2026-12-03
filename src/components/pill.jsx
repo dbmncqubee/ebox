@@ -11,7 +11,7 @@ export const PILL =
 // «як purecss» (2026-12-03): вибрана — салатова з чорним текстом
 export const PILL_ON = 'bg-gs-accent text-gs-accent-fg'
 // невибрана — як кнопка: у спокої без тла, тло лише при наведенні (власник 2026-12-03: «усі кнопки в спокої без фону»)
-export const PILL_OFF = 'bg-transparent text-gs-1000 hover:bg-gs-a200 aria-expanded:bg-gs-a200 data-[state=open]:bg-gs-a200'
+export const PILL_OFF = 'bg-transparent text-gs-1000 hover:bg-gs-a200 focus-visible:bg-gs-a200 aria-expanded:bg-gs-a200 data-[state=open]:bg-gs-a200'
 
 export function Pill({ selected = false, tone, className, children, ...props }) {
   return (

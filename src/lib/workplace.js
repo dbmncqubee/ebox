@@ -90,12 +90,6 @@ export async function startWork(networkId, storeId) {
   refreshWorkplace(networkId)
 }
 
-/** «Попросити доступ на сьогодні» у власника. */
-export async function requestAccess(networkId, storeId, reason) {
-  await call('/api/workplace/request', { networkId, storeId, reason })
-  await refreshWorkplace(networkId)
-}
-
 /** Хто сьогодні де працює («Магазини й склади») → [{ userId, name, storeId, startedAt, device }]. */
 export const fetchWorkingNow = (networkId) => call(`/api/workplace/now?networkId=${encodeURIComponent(networkId)}`).then((r) => r.people)
 

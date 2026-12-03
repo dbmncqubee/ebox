@@ -9,5 +9,5 @@ export const NAV_ITEM =
 // вигляд «1 · Чіткі групи» (рішення власника 2026-12-03): спокійний — текст трохи приглушений, значок сірий; наведення — ледь світліше
 // тло й основний колір тексту; вибраний — сіре тло (не помаранчеве), текст напівжирний, значок помаранчевий
 // «як purecss» (2026-12-03): вибраний — чорна «пігулка» з кремовим текстом і салатовим значком (у темній темі — навпаки)
-export const NAV_ITEM_IDLE = 'font-medium text-gs-1000 [&_svg]:text-gs-900 hover:bg-gs-a200'
+export const NAV_ITEM_IDLE = 'font-medium text-gs-1000 [&_svg]:text-gs-900 hover:bg-gs-a200 focus-visible:bg-gs-a200'
 export const NAV_ITEM_ACTIVE = 'bg-gs-1000 font-semibold text-gs-bg2 [&_svg]:text-gs-accent-on-ink'

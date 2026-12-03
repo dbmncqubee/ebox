@@ -55,6 +55,7 @@ export function PeoplePage() {
   const [invites, setInvites] = useState([])
   const [invitesVersion, setInvitesVersion] = useState(0)
   const reloadInvites = () => setInvitesVersion((v) => v + 1)
+  const memberKey = (network?.memberIds ?? []).join(',')
 
   useEffect(() => {
     if (network) document.title = `Працівники · ${placeName(network)} — EBox`
@@ -69,7 +70,8 @@ export function PeoplePage() {
     return () => {
       alive = false
     }
-  }, [managesPeople, networkId, invitesVersion])
+    // людей у мережі стало більше (хтось створив пароль) чи менше — список «Чекає пароля» перечитуємо
+  }, [managesPeople, networkId, invitesVersion, memberKey])
 
   const people = useMemo(() => {
     if (!network) return []
@@ -89,7 +91,10 @@ export function PeoplePage() {
       }
     })
     const roles = new Map(rolesOf(network).map((r) => [r.key, r.label]))
-    const invited = invites.map((invite) => {
+    // людина вже створила пароль і є в мережі — її посилання більше не «чекає» (власник 2026-12-03: зареєстрований працівник
+    // світився двічі, другим рядком «Чекає пароля», доки сторінку не відкрити наново)
+    const joined = new Set(members.map((person) => (person.email ?? '').trim().toLowerCase()).filter(Boolean))
+    const invited = invites.filter((invite) => !joined.has((invite.email ?? '').trim().toLowerCase())).map((invite) => {
       const person = { id: `invite:${invite.id}`, lastName: invite.lastName, firstName: invite.firstName, middleName: invite.middleName, email: invite.email }
       return {
         id: person.id,

@@ -3,10 +3,13 @@ import { CircleCheck, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { getNotice, hideNotice, subscribeNotices } from '@/lib/notices'
+import { cn } from '@/lib/utils'
 
 /**
  * Сповіщення внизу ПО ЦЕНТРУ (не закриває кнопки правої панелі; на телефоні — на всю ширину, 16px від країв):
- * рамка, тінь, край → вміст 16px; ✓ (зелене коло 40px) → назва й пояснення (4px) → × праворуч.
+ * рамка, тінь, край → вміст 12px з усіх боків (як у картках); ✓ у зеленому колі 40px (як усі кнопки) → назва й пояснення → × 40px
+ * праворуч. Один рядок тексту — по центру висоти кола й «×»; два рядки — коло й «×» по центру тексту; з кнопкою дії — згори
+ * (власник 2026-12-03: «іконку вирівняй по центру, з усіх боків однакові відступи, висота як у всіх кнопок, текст теж по центру»).
  * Для диктора — role="status" (читається одразу).
  */
 export function NoticeHost() {
@@ -16,13 +19,13 @@ export function NoticeHost() {
       {notice && (
         <div
           key={notice.id}
-          className="pointer-events-auto flex w-full items-start gap-3 surface-host rounded-xl bg-popover p-3 text-popover-foreground shadow-gs-menu sm:w-96"
+          className={cn('pointer-events-auto flex w-full gap-3 surface-host rounded-xl bg-popover p-3 text-popover-foreground shadow-gs-menu sm:w-96', notice.action ? 'items-start' : 'items-center')}
         >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gs-green/15 text-gs-green-fg">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gs-green/15 text-gs-green-fg">
             <CircleCheck className="size-5" aria-hidden="true" />
           </span>
-          <div className="flex min-w-0 flex-1 flex-col gap-3 pt-0.5">
-            <div className="flex flex-col gap-1.5">
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <div className="flex min-h-10 flex-col justify-center gap-1">
               <span className="text-sm font-medium">{notice.title}</span>
               {notice.text && <span className="text-sm text-muted-foreground">{notice.text}</span>}
             </div>

@@ -9,10 +9,20 @@ import { cn } from '@/lib/utils'
  * Поле пароля с кнопкой «показать/скрыть».
  * Поле — як усі (36px); кнопка-«око» — кнопка в полі (components/field-button: 28×28, 4px від країв);
  * справа в поля відступ pr-9, щоб текст не заїжджав під значок.
+ * Поле НОВОГО пароля (autoComplete="new-password": запрошення, реєстрація, зміна пароля) — завжди порожнє (власник 2026-12-03:
+ * браузер сам вписував туди збережений пароль): доки людина не торкнулась поля (клік, Tab, клавіша), воно readOnly — таких полів
+ * браузер не заповнює; з першим дотиком стає звичайним. Тому autoFocus таким полям не ставимо.
  */
-export function PasswordInput({ className, ...props }) {
+export function PasswordInput({ className, onFocus, onPointerDown, onKeyDown, readOnly, ...props }) {
   const [visible, setVisible] = useState(false)
+  const [guarded, setGuarded] = useState(props.autoComplete === 'new-password')
   const Icon = visible ? EyeOff : Eye
+  // одразу в самому полі (не чекаючи перемальовування) — щоб перша ж клавіша вже вписалась
+  const release = (event) => {
+    if (!guarded) return
+    if (!readOnly) event.currentTarget.readOnly = false
+    setGuarded(false)
+  }
 
   return (
     <div className="relative">
@@ -23,6 +33,19 @@ export function PasswordInput({ className, ...props }) {
         spellCheck={false}
         className={cn('pr-9', className)}
         {...props}
+        readOnly={readOnly || guarded}
+        onFocus={(event) => {
+          release(event)
+          onFocus?.(event)
+        }}
+        onPointerDown={(event) => {
+          release(event)
+          onPointerDown?.(event)
+        }}
+        onKeyDown={(event) => {
+          release(event)
+          onKeyDown?.(event)
+        }}
       />
       <Button
         type="button"

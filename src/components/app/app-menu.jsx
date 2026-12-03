@@ -1,11 +1,11 @@
 import { useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { matchPath, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, MapPinOff, Package, Plus, Receipt, Settings, Store, UserRound, Warehouse, Zap } from 'lucide-react'
+import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, Package, Plus, Receipt, Settings, Store, UserRound, Warehouse, Zap } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { ScanButton } from '@/components/scan-button'
 import { SyncButton } from '@/components/app/sync-button'
-import { LOCK_TEXT, RequestAccessDialog, useStartWork, WorkplaceList, workplaceStatus } from '@/components/app/workplace'
+import { LOCK_TEXT, useStartWork, WorkplaceList, workplaceStatus } from '@/components/app/workplace'
 import { CountBadge } from '@/components/count-badge'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -303,7 +303,6 @@ function PlaceTile({ networks, network, onNavigate }) {
   const notes = useNotifications()
   const here = useWorkplace(network)
   const { create, dialog } = useCreateNetwork(onNavigate)
-  const [asking, setAsking] = useState(false)
   const [leaving, setLeaving] = useState(false)
   // акаунт працівника (створив власник): свого бізнесу немає, звільняє лише власник
   const staff = isStaffAccount(useAuth().currentUser)
@@ -325,9 +324,10 @@ function PlaceTile({ networks, network, onNavigate }) {
       : solo
         ? [solo.item.name === network.name ? (solo.kind === 'stores' ? 'Магазин' : 'Склад') : solo.item.name, solo.item.address].filter(Boolean).join(' · ')
         : 'Мережа'
-  const canAsk = sells && !place.owner
   const stores = sells && (place.stores.length > 1 || place.locked) ? place.stores : []
   const lockText = place.locked ? LOCK_TEXT[place.locked](place) : ''
+  // що є під списком мереж: «Створити мережу» (не працівнику), «Вийти з мережі» (чужа мережа, не працівник)
+  const hasTail = !staff
   const content = (
     <>
       <BusinessIcon network={network} className="size-4 shrink-0 text-muted-foreground" />
@@ -346,12 +346,12 @@ function PlaceTile({ networks, network, onNavigate }) {
     <div className="flex shrink-0 flex-col gap-2">
       <DropdownMenu onOpenChange={() => setError('')}>
         <DropdownMenuTrigger asChild>
-          <button type="button" aria-label={`${label}, ${sub}. Мережа і робоче місце`} className={cn(box, 'transition-colors hover:bg-gs-100 aria-expanded:bg-gs-100')}>
+          <button type="button" aria-label={`${label}, ${sub}. Мережа і робоче місце`} className={cn(box, 'transition-colors hover:bg-gs-a200 focus-visible:bg-gs-a200 aria-expanded:bg-gs-a200')}>
             {content}
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="bottom" align="start" className="max-h-[70vh] w-(--radix-dropdown-menu-trigger-width) overflow-y-auto">
-          {(stores.length > 0 || canAsk || place.locked) && (
+          {(stores.length > 0 || place.locked) && (
             <>
               <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{lockText || 'Моє робоче місце'}</DropdownMenuLabel>
               {stores.map((s) => (
@@ -361,13 +361,7 @@ function PlaceTile({ networks, network, onNavigate }) {
                   {s.id === place.storeId ? <Check aria-label="Зараз тут" /> : place.locked && <Lock aria-label="Змінити не можна" />}
                 </DropdownMenuItem>
               ))}
-              {canAsk && (
-                <DropdownMenuItem onSelect={() => setAsking(true)}>
-                  <MapPinOff aria-hidden="true" />
-                  Мого магазину немає у списку
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSeparator />
+              {(networks.length > 0 || hasTail) && <DropdownMenuSeparator />}
             </>
           )}
           {networks.length > 0 && <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Мережа</DropdownMenuLabel>}
@@ -385,7 +379,8 @@ function PlaceTile({ networks, network, onNavigate }) {
               Усі мережі
             </DropdownMenuItem>
           )}
-          {networks.length > 0 && <DropdownMenuSeparator />}
+          {/* розділювач — лише коли під ним щось є: працівник мережу не створює, список закінчується на останній мережі (власник 2026-12-03) */}
+          {networks.length > 0 && hasTail && <DropdownMenuSeparator />}
           {!staff && (
             <DropdownMenuItem onSelect={create}>
               <Plus aria-hidden="true" />
@@ -419,7 +414,6 @@ function PlaceTile({ networks, network, onNavigate }) {
           }}
         />
       )}
-      {sells && !place.owner && <RequestAccessDialog network={network} open={asking} onOpenChange={setAsking} />}
       {dialog}
     </div>
   )
@@ -663,7 +657,7 @@ export function CompactPanel() {
         aria-label={`${title}. Мережа і робоче місце`}
         className="group flex w-18 shrink-0 flex-col items-center gap-1 rounded-xl pt-1 pb-1.5 outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a100"
       >
-        <span className="relative flex size-10 items-center justify-center rounded-md text-sm font-semibold group-hover:bg-gs-100 group-aria-expanded:bg-gs-100 [&_svg]:size-4">
+        <span className="relative flex size-10 items-center justify-center rounded-md text-sm font-semibold group-hover:bg-gs-a200 group-aria-expanded:bg-gs-a200 [&_svg]:size-4">
           {atWork ? <Store aria-hidden="true" /> : <BusinessIcon network={network} />}
           <span aria-hidden="true" className="absolute -right-1.5 -bottom-1 flex size-5 items-center justify-center rounded-full bg-surface text-muted-foreground">
             <ChevronsUpDown className="size-3" />
@@ -729,7 +723,7 @@ export function MobileTopBar() {
         aria-expanded={openMobile}
         aria-label={`${title}. Робоче місце й мережа`}
         onClick={() => setOpenMobile(true)}
-        className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md pr-3 pl-1 text-left text-gs-1000 outline-none transition-colors hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-100"
+        className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md pr-3 pl-1 text-left text-gs-1000 outline-none transition-colors hover:bg-gs-a200 focus-visible:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a200"
       >
         <span className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-gs-a200">{atWork ? <Store aria-hidden="true" className="size-4" /> : <BusinessIcon network={network} className="size-4" />}</span>
         <span className="min-w-0 shrink truncate text-sm font-medium">{title}</span>

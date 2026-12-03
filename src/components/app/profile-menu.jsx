@@ -77,7 +77,7 @@ export function ProfileMenu({ compact = false, onNavigate }) {
             <button
               type="button"
               className={cn(
-                'flex min-w-0 items-center text-left text-sm outline-none transition-colors hover:bg-gs-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue data-[state=open]:bg-gs-100',
+                'flex min-w-0 items-center text-left text-sm outline-none transition-colors hover:bg-gs-a200 focus-visible:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue data-[state=open]:bg-gs-a200',
                 // як усі кнопки панелі (рішення власника 2026-11-26): рядок 36px, аватар 24px усередині (центр — там, де значки
                 // пунктів), лише ім’я — без «Власник»; праворуч ⇅, як у кнопки мережі (кнопка зі списком — завжди зі стрілкою, рішення
                 // власника 2026-12-01); вузька панель — кнопка 36px з аватаром 28px

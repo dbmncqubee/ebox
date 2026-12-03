@@ -2,16 +2,11 @@ import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Check, Loader2, Lock, Store } from 'lucide-react'
 
-import { FormField } from '@/components/form-field'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { useAuth } from '@/hooks/use-auth'
-import { networkLocationsBrief } from '@/lib/networks'
-import { showNotice } from '@/lib/notices'
 import { salePath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
-import { requestAccess, startWork, useWorkplace, workplaceLabel } from '@/lib/workplace'
+import { startWork, useWorkplace, workplaceLabel } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
 
 const dayFormat = new Intl.DateTimeFormat('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -60,70 +55,9 @@ export function useStartWork(network, onDone) {
   return { start, busy, error, setError }
 }
 
-/** Вікно «Попросити доступ на сьогодні»: магазини мережі, де людина не продає → причина → «Надіслати власнику». */
-export function RequestAccessDialog({ network, open, onOpenChange }) {
-  const { currentUser } = useAuth()
-  const workplace = useWorkplace(network)
-  const [storeId, setStoreId] = useState('')
-  const [reason, setReason] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const options = networkLocationsBrief(network.id, null).filter((l) => l.kind === 'stores' && !workplace.stores.some((s) => s.id === l.id))
-  const chosen = options.find((s) => s.id === storeId) ?? (options.length === 1 ? options[0] : null)
-  const pendingAt = new Set(workplace.requests.filter((r) => r.status === 'pending').map((r) => r.storeId))
-  const submit = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      await requestAccess(network.id, chosen.id, reason)
-      onOpenChange(false)
-      setReason('')
-      showNotice({ title: 'Запит надіслано власнику', text: `Щойно він дозволить — «${chosen.name}» з’явиться у «Моє робоче місце».` })
-    } catch (err) {
-      setError(err?.message || 'Не вдалося надіслати запит. Спробуйте ще раз.')
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Попросити доступ на сьогодні</DialogTitle>
-        </DialogHeader>
-        {options.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Ви можете працювати в усіх магазинах мережі.</p>
-        ) : (
-          <>
-            <div role="radiogroup" aria-label="Магазин" className="flex flex-col gap-3">
-              {options.map((s) => (
-                <StoreChoice key={s.id} store={s} selected={s.id === chosen?.id} note={pendingAt.has(s.id) ? 'Запит уже надіслано' : null} onClick={() => setStoreId(s.id)} />
-              ))}
-            </div>
-            <FormField id={`workplace-reason-${currentUser?.id}`} label="Причина" optional>
-              {(p) => <Input {...p} value={reason} maxLength={200} autoComplete="off" placeholder="Заміняю Андрія" onChange={(e) => setReason(e.target.value)} />}
-            </FormField>
-            {error && (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            )}
-            <DialogFooter>
-              <Button type="button" className="max-sm:flex-1" disabled={!chosen || busy} onClick={submit}>
-                {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-                Надіслати власнику
-              </Button>
-            </DialogFooter>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 /**
- * Сторінка «Каса», коли місця ще не вибрано: «Де ви сьогодні працюєте?» → магазини, де людина продає → «Почати роботу» →
- * працівнику «Мого магазину немає у списку».
+ * Сторінка «Каса», коли місця ще не вибрано: «Де ви сьогодні працюєте?» → магазини, де людина продає → «Почати роботу».
+ * «Мого магазину немає у списку» (запит доступу на сьогодні) прибрано — рішення власника 2026-12-03; магазин додає власник у правилах.
  */
 export function WorkplacePicker({ network }) {
   const { currentUser } = useAuth()
@@ -131,7 +65,6 @@ export function WorkplacePicker({ network }) {
   const workplace = useWorkplace(network)
   const { search } = useLocation() // «Повернути» з «Чеків» (?return=…) — лишається після вибору
   const [picked, setPicked] = useState(null)
-  const [asking, setAsking] = useState(false)
   const { start, busy, error } = useStartWork(network, (storeId) => navigate(`${salePath(network.id, storeId)}${search}`, { replace: true }))
   const stores = workplace.stores
   const chosen = stores.find((s) => s.id === picked) ?? null
@@ -158,12 +91,6 @@ export function WorkplacePicker({ network }) {
         {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
         Почати роботу
       </Button>
-      {!workplace.owner && (
-        <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setAsking(true)}>
-          Мого магазину немає у списку
-        </Button>
-      )}
-      <RequestAccessDialog network={network} open={asking} onOpenChange={setAsking} />
     </div>
   )
 }
@@ -184,7 +111,6 @@ export const LOCK_TEXT = {
 export function WorkplaceList({ network, onNavigate }) {
   const workplace = useWorkplace(network)
   const navigate = useNavigate()
-  const [asking, setAsking] = useState(false)
   const { start, error } = useStartWork(network, (storeId) => {
     onNavigate?.()
     navigate(salePath(network.id, storeId))
@@ -225,12 +151,6 @@ export function WorkplaceList({ network, onNavigate }) {
           {error}
         </p>
       )}
-      {!workplace.owner && (
-        <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setAsking(true)}>
-          Мого магазину немає у списку
-        </Button>
-      )}
-      <RequestAccessDialog network={network} open={asking} onOpenChange={setAsking} />
     </div>
   )
 }

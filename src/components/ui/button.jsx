@@ -15,10 +15,11 @@ import { Slot } from "radix-ui"
  *   link        — дія в рядку тексту
  * size: усі розміри — 40px (default, sm, lg, xl — ширина й поля різні); icon* — коло 40×40.
  */
-const OUTLINE = "bg-transparent text-gs-1000 hover:bg-gs-a200 aria-expanded:bg-gs-a200 data-[state=open]:bg-gs-a200"
+// фокус клавіатури (Tab) — те саме тло, що й наведення: без нього не видно, де фокус (власник 2026-12-03)
+const OUTLINE = "bg-transparent text-gs-1000 hover:bg-gs-a200 focus-visible:bg-gs-a200 aria-expanded:bg-gs-a200 data-[state=open]:bg-gs-a200"
 // важливі дії (видалити, вийти, звільнити) — рішення власника 2026-11-29: червоний текст без тла; при наведенні — червоне тло, білий текст
 export const DANGER =
-  "bg-transparent text-gs-red-fg hover:bg-gs-red hover:text-white aria-expanded:bg-gs-red aria-expanded:text-white data-[state=open]:bg-gs-red data-[state=open]:text-white"
+  "bg-transparent text-gs-red-fg hover:bg-gs-red hover:text-white focus-visible:bg-gs-red focus-visible:text-white aria-expanded:bg-gs-red aria-expanded:text-white data-[state=open]:bg-gs-red data-[state=open]:text-white"
 
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md text-sm font-semibold whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 aria-invalid:outline-2 aria-invalid:outline-gs-red [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -33,7 +34,7 @@ const buttonVariants = cva(
         secondary: OUTLINE,
         danger: DANGER,
         ghost: OUTLINE,
-        bare: "text-gs-1000 hover:bg-gs-a200",
+        bare: "text-gs-1000 hover:bg-gs-a200 focus-visible:bg-gs-a200",
         link: "h-auto! px-0! text-gs-1000 underline-offset-4 hover:underline",
       },
       size: {

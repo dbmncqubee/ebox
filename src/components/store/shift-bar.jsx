@@ -35,6 +35,12 @@ import { Hint } from '@/components/ui/tooltip'
 const timeFormat = new Intl.DateTimeFormat('uk', { timeStyle: 'short' })
 const dayFormat = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long' })
 
+/**
+ * Мітка режиму каси в кнопці зміни («Тест», «Без ДПС»): звичайний текст того самого розміру, що й назва кнопки, — стоїть з нею
+ * на одній лінії (власник 2026-12-03: дрібна мітка 12px була «не на одному рівні з основним текстом»).
+ */
+const ModeMark = ({ className, children }) => <span className={cn('shrink-0 font-normal', className)}>{children}</span>
+
 /** «о 10:28» — сьогодні; «13 листопада о 22:10» — відкрита раніше. */
 function openedLabel(iso) {
   const date = new Date(iso)
@@ -170,16 +176,8 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
           <span className="flex min-w-0 items-center gap-2">
             <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-gs-green" />
             <span className="truncate">Зміна відкрита</span>
-            {mode === 'test' && (
-              <Badge variant="outline" className="shrink-0">
-                Тест
-              </Badge>
-            )}
-            {noDps && (
-              <Badge variant="outline" className="shrink-0 border-gs-amber text-gs-amber-fg">
-                Без ДПС
-              </Badge>
-            )}
+            {mode === 'test' && <ModeMark className="text-muted-foreground">Тест</ModeMark>}
+            {noDps && <ModeMark className="text-gs-amber-fg">Без ДПС</ModeMark>}
           </span>
           <ChevronDown aria-hidden="true" />
         </Button>
@@ -261,9 +259,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
       {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
       {busy ? 'Відкриваємо…' : 'Відкрити зміну'}
       {!busy && registrar.mode !== 'production' && (
-        <Badge variant="outline" className="shrink-0 border-primary-foreground text-primary-foreground">
-          {registrar.mode === 'off' ? 'Без ДПС' : 'Тест'}
-        </Badge>
+        <ModeMark className="opacity-70">{registrar.mode === 'off' ? 'Без ДПС' : 'Тест'}</ModeMark>
       )}
     </Button>
     </Hint>

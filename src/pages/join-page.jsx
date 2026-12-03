@@ -112,7 +112,7 @@ export function JoinPage() {
               {(fieldProps) => <Input {...fieldProps} value={invite.email} readOnly autoComplete="username" />}
             </FormField>
             <FormField id="password" label="Створіть пароль" description="Щонайменше 8 символів, літери та цифри" error={errors.password?.message}>
-              {(fieldProps) => <PasswordInput {...fieldProps} {...register('password', { onChange: onPasswordChange })} autoComplete="new-password" autoFocus />}
+              {(fieldProps) => <PasswordInput {...fieldProps} {...register('password', { onChange: onPasswordChange })} autoComplete="new-password" />}
             </FormField>
             <FormField id="confirmPassword" label="Повторіть пароль" error={errors.confirmPassword?.message}>
               {(fieldProps) => <PasswordInput {...fieldProps} {...register('confirmPassword')} autoComplete="new-password" />}
