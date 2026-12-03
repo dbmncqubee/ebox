@@ -1131,21 +1131,8 @@ export async function deleteCurrency(networkId, code) {
 
 /* ---------- участники ---------- */
 
-/** Убрать участника из сети (только владелец). */
-export async function removeMember(networkId, userId) {
-  const user = requireUser()
-  const all = readAll()
-  const network = findNetworkWithRule(all, user.id, networkId, 'members')
-  if (network.ownerId !== user.id && isTrusted(network, userId)) throw new NetworkError('Довіреного прибирає лише власник', { code: 'FORBIDDEN' })
-  // права удаляются вместе с участником: при повторном запрошении он начнёт с нуля
-  const { [userId]: _removed, ...memberPermissions } = network.memberPermissions ?? {}
-  const updated = {
-    ...network,
-    memberIds: memberIdsOf(network).filter((id) => id !== userId),
-    memberPermissions,
-  }
-  writeAll(all.map((n) => (n.id === networkId ? updated : n)))
-}
+// Прибрати людину з мережі — лише сервер: lib/members setMemberStatus(…, 'fired') (server/members.js). Запис мережі з пристрою
+// список людей (memberIds) не змінює — сервер бере його зі свого запису (server/access.js guardPut).
 
 /**
  * Чи може активний профіль продавати в магазині (сторінка «Каса», зміни, чеки):

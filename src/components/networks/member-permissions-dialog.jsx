@@ -26,7 +26,8 @@ import { MenuPreview } from '@/components/networks/menu-preview'
 import { RolesDialog } from '@/components/networks/roles-dialog'
 import { DEFAULT_TIME, ScheduleEditor, staffCommonText } from '@/components/networks/work-hours-section'
 import { useAuth } from '@/hooks/use-auth'
-import { canNetwork, getNetworkPeople, memberHoursOf, normalizePermissions, removeMember, setMemberHours, soloOf, updateMemberPermissions } from '@/lib/networks'
+import { setMemberStatus } from '@/lib/members'
+import { canNetwork, getNetworkPeople, memberHoursOf, normalizePermissions, setMemberHours, soloOf, updateMemberPermissions } from '@/lib/networks'
 import { grantedRules, matchingPreset, NETWORK_SECTIONS, onlyHaveHere, presetRules, presetsFor, RULE_SHORT, ruleKeysFor, sectionRules, sectionsFor, STOCK_EXACT_RULES, STOCK_HERE_RULES } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
 import { daysOf, presetDays } from '@/lib/work-hours'
@@ -354,15 +355,24 @@ function MemberEditor({ network, member, staffMember, onClose }) {
       )}
 
       <DialogFooter split>
+        {/* те саме, що «⋯ → Звільнити» в панелі: людей прибирає лише сервер (server/members.js). Раніше кнопка прибирала людину
+            тільки на пристрої — сервер такого запису мережі не приймає, і людина поверталась у список уже без правил
+            (власник 2026-12-03: «при видаленні працівника він знову з’являється») */}
         <ConfirmDeleteButton
           icon={UserMinus}
           iconOnly
           look="panelIcon"
-          label="Прибрати з мережі"
-          title={`Прибрати «${name}» з мережі?`}
-          description="Людина втратить доступ і всі свої правила. Пізніше її можна додати знову."
-          errorMessage="Не вдалося прибрати. Спробуйте ще раз."
-          onDelete={() => removeMember(network.id, member.id)}
+          label="Звільнити"
+          title={`Звільнити ${name}?`}
+          description={
+            member.staffOf === network.id
+              ? `Акаунт ${name} буде видалено: увійти в EBox більше не вийде. Ім’я в чеках і журналі лишається. Повернути — новим посиланням.`
+              : `${name} більше не бачитиме цієї мережі. Ім’я в чеках і журналі лишається. Повернути — новим посиланням.`
+          }
+          errorMessage="Не вдалося звільнити. Спробуйте ще раз."
+          confirmLabel="Звільнити"
+          busyLabel="Звільняємо…"
+          onDelete={() => setMemberStatus(network.id, member.id, 'fired')}
           onDeleted={onClose}
         />
         <Button type="button" className="max-sm:flex-1" disabled={saving || !dirty} onClick={onSave}>
