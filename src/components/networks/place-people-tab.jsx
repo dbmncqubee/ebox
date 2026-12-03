@@ -33,7 +33,7 @@ export function PlacePeopleTab({ network, item }) {
     <div className="flex flex-col gap-3">
       <ListBox as="ul" aria-label="Хто працює в цій точці">
         {people.map(({ person, owner }) => (
-          <li key={person.id} className="flex min-h-14 items-center gap-3 px-4 py-2.5">
+          <li key={person.id} className="flex min-h-14 items-center gap-2 px-3 py-3">
             <UserAvatar user={person} />
             <span className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="truncate text-sm font-medium">{formatShortName(person)}</span>

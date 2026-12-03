@@ -41,25 +41,16 @@ export function LinkedLocationsTab({ network, kind, item }) {
     }
   }
 
-  const createButton = (
-    <Button type="button" variant="secondary" onClick={() => setCreating(true)}>
-      <Plus aria-hidden="true" />
-      {otherKind === 'warehouses' ? 'Створити склад' : 'Створити магазин'}
-    </Button>
-  )
   return (
     <div className="flex flex-col gap-3">
       {others.length === 0 ? (
-        // порожньо — «Створити …» у тому ж рядку праворуч (варіант «А · Рядки — точно», 2026-12-03)
-        <EmptyState icon={Icon} title={otherKind === 'warehouses' ? 'Складів поки немає' : 'Інших магазинів поки немає'}>
-          {canCreate && createButton}
-        </EmptyState>
+        <EmptyState icon={Icon} title={otherKind === 'warehouses' ? 'Складів поки немає' : 'Інших магазинів поки немає'} />
       ) : (
         <ListBox as="ul">
           {others.map((other) => {
             const id = `link-${item.id}-${other.id}`
             return (
-              <li key={other.id} className="flex min-h-14 items-center gap-3 px-4 py-2.5">
+              <li key={other.id} className="flex items-center gap-3 px-3 py-3">
                 <IconBox>
                   <Icon className="size-4" aria-hidden="true" />
                 </IconBox>
@@ -83,8 +74,15 @@ export function LinkedLocationsTab({ network, kind, item }) {
           {error}
         </p>
       )}
-      {/* є що зв’язати — кнопка розділу праворуч від його назви (рішення власника 2026-12-01) */}
-      {canCreate && others.length > 0 && <HeaderAction>{createButton}</HeaderAction>}
+      {/* кнопка розділу — праворуч від його назви (рішення власника 2026-12-01) */}
+      {canCreate && (
+        <HeaderAction>
+          <Button type="button" variant="secondary" onClick={() => setCreating(true)}>
+            <Plus aria-hidden="true" />
+            {otherKind === 'warehouses' ? 'Створити склад' : 'Створити магазин'}
+          </Button>
+        </HeaderAction>
+      )}
       {canCreate && (
         <CreateLocationDialog
           config={otherKind === 'warehouses' ? WAREHOUSE : STORE}

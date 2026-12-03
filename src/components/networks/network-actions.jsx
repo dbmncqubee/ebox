@@ -62,7 +62,7 @@ export function pointEdit(network, kind, item) {
 export function EditTitleButton({ label, onClick }) {
   return (
     <Hint label={label}>
-      <Button type="button" variant="secondary" size="icon" aria-label={label} onClick={onClick} className="shrink-0 text-muted-foreground md:size-8">
+      <Button type="button" variant="secondary" size="icon" aria-label={label} onClick={onClick} className="shrink-0">
         <Pencil aria-hidden="true" />
       </Button>
     </Hint>
@@ -122,10 +122,9 @@ export function TitleForm({ edit, onDone }) {
 /** Червоний блок унизу сторінки: що станеться → кнопка (вікно підтвердження — у ній). */
 function DangerZone({ title, text, children }) {
   return (
-    // рядок «Видалення» (варіант «А»): рамка 1px червона, ліворуч що станеться, праворуч червона кнопка з ледь червоним тлом
-    <div className="flex min-h-16 flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-card px-4 py-3 ring-1 ring-destructive/45 [&_[data-size]]:bg-destructive/10 md:[&_[data-size]]:h-8 md:[&_[data-size]]:text-[0.8125rem]">
-      <div className="flex min-w-60 flex-1 flex-col gap-0.5">
-        <span className="text-sm font-medium">{title}</span>
+    <div className="flex flex-wrap items-center gap-3 rounded-xl p-4 ring-1 ring-destructive/40">
+      <div className="flex min-w-60 flex-1 flex-col gap-1">
+        <span className="text-sm font-semibold">{title}</span>
         <span className="text-xs text-muted-foreground">{text}</span>
       </div>
       {children}

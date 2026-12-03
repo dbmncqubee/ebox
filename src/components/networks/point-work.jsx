@@ -68,7 +68,7 @@ export function PointWorkers({ network, store }) {
       {workers.map((w) => {
         const Icon = DEVICE_ICONS[w.device.type] ?? Monitor
         return (
-          <li key={`${w.userId}:${w.device.name}:${w.startedAt}`} className="flex min-h-14 items-center gap-3 px-4 py-2.5">
+          <li key={`${w.userId}:${w.device.name}:${w.startedAt}`} className="flex min-h-15 items-center gap-3 px-4 py-3">
             <Icon aria-hidden="true" className="size-4.5 shrink-0 text-muted-foreground" />
             <span className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="truncate text-sm font-medium">{w.name}</span>
@@ -93,12 +93,6 @@ export function PointComputers({ network, store }) {
   const devices = (network.devices ?? []).filter((d) => d.storeId === store.id)
   const here = (network.devices ?? []).find((d) => d.deviceId === thisDevice().id) ?? null
   const registrars = registrarsOf(network, store.id)
-  const bindButton = (
-    <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setBinding(true)}>
-      <Plus aria-hidden="true" />
-      Прив’язати цей комп’ютер
-    </Button>
-  )
   return (
     <>
       {devices.length > 0 ? (
@@ -106,7 +100,7 @@ export function PointComputers({ network, store }) {
           {devices.map((d) => {
             const registrar = registrars.find((r) => r.id === d.registrarId)
             return (
-              <li key={d.deviceId} className="flex min-h-14 items-center gap-3 px-4 py-2.5">
+              <li key={d.deviceId} className="flex min-h-15 items-center gap-3 px-4 py-3">
                 <Laptop aria-hidden="true" className="size-4.5 shrink-0 text-muted-foreground" />
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="truncate text-sm font-medium">
@@ -127,16 +121,18 @@ export function PointComputers({ network, store }) {
           })}
         </ListBox>
       ) : (
-        // порожньо — дія в тому ж рядку праворуч (варіант «А · Рядки — точно», 2026-12-03)
         <ListBox>
-          <NoteRow icon={Laptop} action={canBind && here?.storeId !== store.id ? bindButton : null}>
-            Комп’ютерів ще не прив’язано.
-          </NoteRow>
+          <NoteRow icon={Laptop}>Комп’ютерів ще не прив’язано.</NoteRow>
         </ListBox>
       )}
-      {/* є прив’язані — кнопка розділу праворуч від його назви (рішення власника 2026-12-01) */}
-      {devices.length > 0 && canBind && here?.storeId !== store.id && (
-        <HeaderAction>{bindButton}</HeaderAction>
+      {/* кнопка розділу — праворуч від його назви (рішення власника 2026-12-01) */}
+      {canBind && here?.storeId !== store.id && (
+        <HeaderAction>
+          <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setBinding(true)}>
+            <Plus aria-hidden="true" />
+            Прив’язати цей комп’ютер
+          </Button>
+        </HeaderAction>
       )}
       <BindDialog network={network} store={store} registrars={registrars} open={binding} onClose={() => setBinding(false)} current={here} />
       <ConfirmDialog
