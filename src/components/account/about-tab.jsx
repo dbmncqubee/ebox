@@ -2,8 +2,6 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { CircleCheck, Download, Loader2, RefreshCw, RotateCw, TriangleAlert } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import { AppLogo } from '@/components/app-logo'
 import {
   checkForUpdates,
@@ -16,14 +14,15 @@ import {
   subscribeUpdate,
   subscribeWeb,
 } from '@/lib/desktop-update'
-import { Block, IconBox } from '@/components/list-box'
+import { ListBox, SwitchRow } from '@/components/list-box'
+import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { dateTimeShort as dateFormat } from '@/lib/format'
 
 
 /**
- * Вкладка «Про програму» (лише програма для Windows):
- *   картка (рамка, 16px): значок EBox 56px → «EBox», «Версія X · інтерфейс від …» → «Перевірити оновлення» праворуч;
- *   під нею — стан оновлення (рядок з іконкою): остання версія / доступна (+ «Завантажити», коли
+ * Вкладка «Про програму» (лише програма для Windows) — будова, як у всіх налаштувань (DESIGN.md «Одна будова налаштувань»):
+ *   розділ «Версія» — картка: значок EBox 40px → «EBox», «Версія X · інтерфейс від …» → «Перевірити оновлення» праворуч;
+ *   другим рядком картки — стан оновлення (з іконкою): остання версія / доступна (+ «Завантажити», коли
  *   автозавантаження вимкнено) / завантажується N% (смуга) / готове — «Перезапустити й оновити» / помилка;
  *   «Оновлення»: рядок «Автоматично завантажувати оновлення» → перемикач (нові версії вантажаться
  *   у фоні, потім сповіщення з «Перезапустити»; не перезапустили — оновиться, коли закриєте програму).
@@ -59,42 +58,47 @@ export function AboutTab() {
   const busy = checking || update.status === 'checking' || update.status === 'downloading'
 
   return (
-    <div className="flex flex-col gap-3">
-      <Block>
-        <div className="flex flex-wrap items-center gap-3">
-          <AppLogo className="size-10" />
-          {/* назва й версія — як у рядку списку (14 + 12, разом 40px — по висоті значка й кнопки), щоб поле зверху було тим самим 8px */}
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="text-sm font-medium">EBox</span>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              Версія {version}
-              {webBuilt && ` · інтерфейс від ${webBuilt}`}
-            </span>
-          </div>
-          <Button type="button" variant="secondary" className="max-sm:w-full" disabled={busy} onClick={check}>
-            {checking || update.status === 'checking' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
-            Перевірити оновлення
-          </Button>
-        </div>
-        <UpdateStatus update={update} />
-      </Block>
-
-      {settings && (
-        <section aria-labelledby="about-updates" className="flex flex-col gap-3">
-          <h3 id="about-updates" className="text-sm font-medium">
-            Оновлення
-          </h3>
-          <div className="flex items-center gap-3 surface rounded-xl p-3">
-            <IconBox>
-              <Download className="size-4" />
-            </IconBox>
-            <Label htmlFor="about-auto" className="min-w-0 flex-1 text-sm font-medium">
-              Автоматично завантажувати оновлення
-            </Label>
-            <Switch id="about-auto" checked={settings.autoUpdate} onCheckedChange={setAuto} />
-          </div>
-        </section>
-      )}
+    <div className={PAGE}>
+      <Blocks
+        blocks={[
+          {
+            title: 'Версія',
+            content: (
+              <ListBox>
+                <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <AppLogo className="size-10" />
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="text-sm font-medium">EBox</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      Версія {version}
+                      {webBuilt && ` · інтерфейс від ${webBuilt}`}
+                    </span>
+                  </div>
+                  <Button type="button" variant="secondary" className="max-sm:w-full" disabled={busy} onClick={check}>
+                    {checking || update.status === 'checking' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
+                    Перевірити оновлення
+                  </Button>
+                </div>
+                <UpdateStatus update={update} />
+              </ListBox>
+            ),
+          },
+          settings && {
+            title: 'Оновлення',
+            content: (
+              <ListBox>
+                <SwitchRow
+                  id="about-auto"
+                  label="Автоматично завантажувати оновлення"
+                  description="Нова версія завантажується у фоні й встановлюється, коли закриєте програму"
+                  checked={settings.autoUpdate}
+                  onChange={setAuto}
+                />
+              </ListBox>
+            ),
+          },
+        ]}
+      />
     </div>
   )
 }
@@ -102,7 +106,7 @@ export function AboutTab() {
 /** Рядок стану оновлення під карткою (порожньо, поки не перевіряли). */
 function UpdateStatus({ update }) {
   const row = (icon, text, tone = '', action = null) => (
-    <div className="flex flex-wrap items-center gap-2 border-t pt-2">
+    <div className="flex min-h-16 flex-wrap items-center gap-3 px-4 py-3">
       <span className={`flex min-w-0 flex-1 items-center gap-2 text-sm ${tone}`}>
         {icon}
         <span>{text}</span>
@@ -128,7 +132,7 @@ function UpdateStatus({ update }) {
       )
     case 'downloading':
       return (
-        <div className="flex flex-col gap-2 border-t pt-2">
+        <div className="flex min-h-16 flex-col justify-center gap-2 px-4 py-3">
           <div className="flex items-center justify-between gap-2 text-sm">
             <span>Завантажуємо версію {update.version}…</span>
             <span className="text-muted-foreground tabular-nums">

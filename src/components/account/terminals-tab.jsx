@@ -3,8 +3,9 @@ import { CreditCard, Plus, Usb, Wifi } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
-import { EmptyState } from '@/components/empty-state'
-import { IconBox, ListBox } from '@/components/list-box'
+import { IconBox, ListBox, NoteRow, SettingRow } from '@/components/list-box'
+import { Blocks, PAGE } from '@/components/networks/settings-blocks'
+import { HeaderAction } from '@/components/networks/settings-header'
 import { TerminalDialog } from '@/components/networks/terminal-settings'
 import { useNetworks } from '@/hooks/use-networks'
 import { useTerminalStatus } from '@/hooks/use-terminal-status'
@@ -17,11 +18,11 @@ const takenOf = (list, exceptId) => new Map(list.filter((t) => t.id !== exceptId
 
 /**
  * Вкладка «Термінали» (група «Цей пристрій», лише програма для Windows; рішення власника 2026-12-02): термінали, під’єднані
- * САМЕ ДО ЦЬОГО КОМП’ЮТЕРА (lib/device-terminals.js), а не до кас. Назва групи «Під’єднані до цього комп’ютера» і праворуч
- * «Додати термінал» → список: значок (мережа / USB) → «ПриватБанк · назва» і під ним лише стан та адреса («● На зв’язку ·
- * 192.168.0.189:2000» / «● Не відповідає · USB») → «Змінити» → кошик (з підтвердженням). До якої каси прив’язано, тут не
- * показуємо, і підказки про прив’язку немає — прив’язують у налаштуваннях магазину (рішення власника 2026-12-02).
- * Немає жодного — порожній стан з тим самим «Додати термінал».
+ * САМЕ ДО ЦЬОГО КОМП’ЮТЕРА (lib/device-terminals.js), а не до кас. Будова — як у всіх налаштувань (DESIGN.md «Одна будова
+ * налаштувань»): розділ «Під’єднані до цього комп’ютера», праворуч від назви — кнопка розділу «Додати термінал» → картка-список:
+ * значок (мережа / USB) → «ПриватБанк · назва» і під ним стан та адреса («● На зв’язку · 192.168.0.189:2000») → «Змінити» → кошик
+ * (з підтвердженням). До якої каси прив’язано, тут не показуємо — прив’язують у налаштуваннях магазину (рішення власника 2026-12-02).
+ * Немає жодного — у картці рядок-примітка «Терміналів ще не під’єднано», кнопка та сама, на тому самому місці.
  */
 export function TerminalsTab() {
   const { list } = useSyncExternalStore(subscribeDeviceTerminals, getDeviceTerminalsSnapshot, getDeviceTerminalsSnapshot)
@@ -39,40 +40,40 @@ export function TerminalsTab() {
     />
   )
 
-  if (!list.length) {
-    return (
-      <>
-        <EmptyState icon={CreditCard} title="До цього комп’ютера терміналів не під’єднано">
-          <span>Додайте термінал ПриватБанку — через мережу магазину чи кабель USB.</span>
-          <Button type="button" onClick={() => setAdding(true)}>
-            <Plus aria-hidden="true" />
-            Додати термінал
-          </Button>
-        </EmptyState>
-        {addDialog}
-      </>
-    )
-  }
-
   return (
-    <section aria-labelledby="device-terminals" className="flex flex-col gap-2">
-      {/* назва групи → праворуч її дія (правило «Рядки», DESIGN.md) */}
-      <div className="flex min-h-9 items-center justify-between gap-3">
-        <h3 id="device-terminals" className="text-sm font-semibold">
-          Під’єднані до цього комп’ютера
-        </h3>
-        <Button type="button" className="shrink-0" onClick={() => setAdding(true)}>
-          <Plus aria-hidden="true" />
-          Додати термінал
-        </Button>
-      </div>
-      <ListBox as="ul">
-        {list.map((terminal) => (
-          <TerminalRow key={terminal.id} terminal={terminal} list={list} />
-        ))}
-      </ListBox>
+    <div className={PAGE}>
+      <Blocks
+        blocks={[
+          {
+            title: 'Під’єднані до цього комп’ютера',
+            titled: true,
+            text: 'Термінал ПриватБанку під’єднують через мережу магазину або кабель USB. До каси його прив’язують у налаштуваннях магазину.',
+            content: (
+              <>
+                <HeaderAction>
+                  <Button type="button" onClick={() => setAdding(true)}>
+                    <Plus aria-hidden="true" />
+                    Додати термінал
+                  </Button>
+                </HeaderAction>
+                {list.length ? (
+                  <ListBox as="ul">
+                    {list.map((terminal) => (
+                      <TerminalRow key={terminal.id} terminal={terminal} list={list} />
+                    ))}
+                  </ListBox>
+                ) : (
+                  <ListBox>
+                    <NoteRow icon={CreditCard}>Терміналів ще не під’єднано.</NoteRow>
+                  </ListBox>
+                )}
+              </>
+            ),
+          },
+        ]}
+      />
       {addDialog}
-    </section>
+    </div>
   )
 }
 
@@ -93,42 +94,44 @@ function TerminalRow({ terminal, list }) {
   const usb = terminal.connection === 'usb'
 
   return (
-    <li className="flex flex-wrap items-center gap-3 px-3 py-3">
-      <IconBox icon={usb ? Usb : Wifi} tone={state === 'ok' ? 'success' : 'default'} />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="truncate text-sm font-medium">{terminalTitle(terminal)}</span>
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+    <SettingRow
+      as="li"
+      inline
+      media={<IconBox icon={usb ? Usb : Wifi} tone={state === 'ok' ? 'success' : 'default'} />}
+      label={terminalTitle(terminal)}
+      hint={
+        <span className="flex min-w-0 items-center gap-1.5">
           <span
             aria-hidden="true"
-            className={cn(
-              'size-2 shrink-0 rounded-full',
-              state === 'ok' ? 'bg-gs-green' : state === 'down' ? 'bg-destructive' : 'animate-pulse bg-muted-foreground/60'
-            )}
+            className={cn('size-2 shrink-0 rounded-full', state === 'ok' ? 'bg-gs-green' : state === 'down' ? 'bg-destructive' : 'animate-pulse bg-muted-foreground/60')}
           />
           <span className="truncate">
             {stateText} · {terminalAddress(terminal)}
           </span>
         </span>
-      </div>
-      <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:justify-end">
-        <Button type="button" size="sm" variant="secondary" onClick={() => setOpen(true)}>
-          Змінити
-        </Button>
-        <ConfirmDeleteButton
-          iconOnly
-          label={`Прибрати термінал ${terminalTitle(terminal)}`}
-          title="Прибрати термінал з цього комп’ютера?"
-          description={
-            names.length
-              ? `На ${names.length > 1 ? 'касах' : 'касі'} ${names.join(', ')} оплата карткою піде без термінала, доки не прив’яжете інший. Додати його можна знову будь-коли.`
-              : 'Додати його можна знову будь-коли.'
-          }
-          confirmLabel="Прибрати"
-          busyLabel="Прибираємо…"
-          errorMessage="Не вдалося прибрати термінал. Спробуйте ще раз."
-          onDelete={async () => removeDeviceTerminal(terminal.id)}
-        />
-      </div>
+      }
+      control={
+        <div className="flex shrink-0 items-center gap-3">
+          <Button type="button" variant="secondary" onClick={() => setOpen(true)}>
+            Змінити
+          </Button>
+          <ConfirmDeleteButton
+            iconOnly
+            label={`Прибрати термінал ${terminalTitle(terminal)}`}
+            title="Прибрати термінал з цього комп’ютера?"
+            description={
+              names.length
+                ? `На ${names.length > 1 ? 'касах' : 'касі'} ${names.join(', ')} оплата карткою піде без термінала, доки не прив’яжете інший. Додати його можна знову будь-коли.`
+                : 'Додати його можна знову будь-коли.'
+            }
+            confirmLabel="Прибрати"
+            busyLabel="Прибираємо…"
+            errorMessage="Не вдалося прибрати термінал. Спробуйте ще раз."
+            onDelete={async () => removeDeviceTerminal(terminal.id)}
+          />
+        </div>
+      }
+    >
       <TerminalDialog
         title="Термінал ПриватБанку"
         saved={terminal}
@@ -140,6 +143,6 @@ function TerminalRow({ terminal, list }) {
         }}
         onRemove={async () => removeDeviceTerminal(terminal.id)}
       />
-    </li>
+    </SettingRow>
   )
 }

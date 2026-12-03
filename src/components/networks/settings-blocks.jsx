@@ -12,15 +12,17 @@ export const PAGE = 'flex w-full flex-col gap-6 [--text-sm:1rem] [--text-xs:0.87
 
 /**
  * Блоки сторінки через 32px, без ліній між ними — у кожного блока своя рамка-список (будова «Рядки», рішення власника 2026-12-03):
- * [{ title, text?, content, danger?, untitled? }] (false — пропустити). Один блок чи untitled — без назви
- * (вона вже вгорі сторінки); danger — «Видалення»: назва червона, завжди останнім.
+ * [{ title, text?, content, danger?, untitled?, titled? }] (false — пропустити). Один блок чи untitled — без назви
+ * (вона вже вгорі сторінки); titled — назва є й у єдиного блока (біля неї стоїть кнопка розділу: «Додати термінал»);
+ * danger — «Видалення»: назва червона, завжди останнім.
+ * Так само будують КОЖНУ вкладку вікна «Налаштування» (DESIGN.md «Одна будова налаштувань») — не лише сторінки.
  */
 export function Blocks({ blocks }) {
   const list = blocks.filter(Boolean)
   return (
     <div className="flex flex-col gap-8">
       {list.map((b) => (
-        <Block key={b.title} title={b.title} text={b.text} danger={b.danger} single={b.untitled || (list.length === 1 && !b.danger)}>
+        <Block key={b.title} title={b.title} text={b.text} danger={b.danger} single={!b.titled && (b.untitled || (list.length === 1 && !b.danger))}>
           {b.content}
         </Block>
       ))}
@@ -33,12 +35,12 @@ export function Blocks({ blocks }) {
  * Кнопка, що стосується лише цього розділу (<HeaderAction> у вмісті: «Додати валюту», «Отримати каси з ДПС»), стоїть праворуч
  * від назви розділу, а не вгорі сторінки (рішення власника 2026-11-29). Блок без назви — кнопка йде в шапку сторінки.
  */
-function Block({ title, text, single, danger, children }) {
+function Block({ title, text, single, danger, className, children }) {
   const [slot, setSlot] = useState(null)
   const body = single ? children : <HeaderSlotProvider value={slot}>{children}</HeaderSlotProvider>
   return (
     // вміст — рамка-список рядків (components/list-box: ListBox + SettingRow / SwitchRow / ListRow / NoteRow)
-    <section aria-label={title} className="settings-block @container flex min-w-0 flex-col gap-3">
+    <section aria-label={title} className={cn('settings-block @container flex min-w-0 flex-col gap-3', className)}>
       {(!single || text) && (
         <div className="flex flex-col gap-1">
           {!single && (
@@ -60,3 +62,8 @@ function Block({ title, text, single, danger, children }) {
     </section>
   )
 }
+
+/** Один розділ окремо (назва 18/600 → картка) — коли розділ треба поставити самому (прилипає згори: «Додати організацію»). */
+export { Block as SettingsSection }
+/** Відстань між розділами — як у Blocks. */
+export const SECTIONS = 'flex flex-col gap-8'

@@ -208,7 +208,7 @@ export function NotificationsDialog() {
           <DialogTitle>Сповіщення{list.length > 0 ? ` · ${list.length}` : ''}</DialogTitle>
         </DialogHeader>
         {list.length === 0 ? (
-          <EmptyState icon={Bell} title="Сповіщень немає" />
+          <EmptyState plain icon={Bell} title="Сповіщень немає" />
         ) : (
           <ListBox as="ul" aria-label="Сповіщення" className="-mx-1 max-h-[60vh] overflow-y-auto">
             {list.map((n) => (

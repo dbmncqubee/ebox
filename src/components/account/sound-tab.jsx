@@ -1,89 +1,69 @@
 import { useState } from 'react'
-import { AudioLines, CircleAlert, CircleCheck, Volume2 } from 'lucide-react'
+import { CircleAlert, CircleCheck } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import { useSoundSettings } from '@/hooks/use-sound'
 import { playScanSignal, saveSoundSettings } from '@/lib/scan-sound'
-import { IconBox, ListBox } from '@/components/list-box'
+import { ListBox, RowActions, SettingRow, SwitchRow } from '@/components/list-box'
+import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 
 /**
- * Вкладка «Звук» (налаштування цього пристрою): «Сигнали сканера».
- * Заголовок → картка 16px; у картці два рядки з лінією, по боках 16px, зверху/знизу 12px:
- *   іконка 40px → назва → перемикач «Звук під час сканування»;
- *   іконка 40px → «Перевірити звук» → «Знайдено» / «Не знайдено» навпроти, кнопки 40px через 8px;
- *   на телефоні кнопки під назвою (12px), порівну на всю ширину.
+ * Вкладка «Звук» (налаштування цього пристрою) — будова, як у всіх налаштувань (DESIGN.md «Одна будова налаштувань»):
+ * розділ «Сигнали сканера» → картка з рядками: «Звук під час сканування» → перемикач; «Перевірити звук» → «Знайдено» /
+ * «Не знайдено» праворуч (на телефоні — під назвою, порівну на всю ширину).
  */
 export function SoundTab() {
   const settings = useSoundSettings()
   const [error, setError] = useState('')
 
   return (
-    <section aria-labelledby="sound-scanner" className="flex flex-col gap-3">
-      <h3 id="sound-scanner" className="text-sm font-medium">
-        Сигнали сканера
-      </h3>
-      <ListBox>
-        <div className="flex items-center gap-3 px-3 py-3">
-          <RowIcon icon={Volume2} />
-          <Label htmlFor="sound-scan" className="min-w-0 flex-1 text-sm font-medium">
-            Звук під час сканування
-          </Label>
-          <Switch
-            id="sound-scan"
-            checked={settings.scanSound}
-            onCheckedChange={(scanSound) => {
-              setError('')
-              try {
-                saveSoundSettings({ scanSound })
-              } catch (err) {
-                setError(err.message)
-              }
-            }}
-          />
-        </div>
-        <div className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center sm:gap-3">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <RowIcon icon={AudioLines} />
-            <span className="text-sm font-medium">Перевірити звук</span>
-          </div>
-          {/* кнопки — навпроти назви (на телефоні — під нею, порівну на всю ширину) */}
-          <div className="flex shrink-0 gap-3">
-            <Button
-              type="button"
-              variant="secondary"
-              className="max-sm:flex-1"
-              onClick={() => playScanSignal('found', { force: true })}
-            >
-              <CircleCheck aria-hidden="true" />
-              Знайдено
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              className="max-sm:flex-1"
-              onClick={() => playScanSignal('notFound', { force: true })}
-            >
-              <CircleAlert aria-hidden="true" />
-              Не знайдено
-            </Button>
-          </div>
-        </div>
-      </ListBox>
+    <div className={PAGE}>
+      <Blocks
+        blocks={[
+          {
+            title: 'Сигнали сканера',
+            content: (
+              <ListBox>
+                <SwitchRow
+                  id="sound-scan"
+                  label="Звук під час сканування"
+                  description="Сигнал, коли товар за штрихкодом знайдено або не знайдено"
+                  checked={settings.scanSound}
+                  onChange={(scanSound) => {
+                    setError('')
+                    try {
+                      saveSoundSettings({ scanSound })
+                    } catch (err) {
+                      setError(err.message)
+                    }
+                  }}
+                />
+                <SettingRow
+                  label="Перевірити звук"
+                  hint="Послухати обидва сигнали"
+                  control={
+                    <RowActions>
+                      <Button type="button" variant="secondary" onClick={() => playScanSignal('found', { force: true })}>
+                        <CircleCheck aria-hidden="true" />
+                        Знайдено
+                      </Button>
+                      <Button type="button" variant="secondary" onClick={() => playScanSignal('notFound', { force: true })}>
+                        <CircleAlert aria-hidden="true" />
+                        Не знайдено
+                      </Button>
+                    </RowActions>
+                  }
+                />
+              </ListBox>
+            ),
+          },
+        ]}
+      />
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}
-    </section>
-  )
-}
-
-function RowIcon({ icon: Icon }) {
-  return (
-    <IconBox>
-      <Icon className="size-4" />
-    </IconBox>
+    </div>
   )
 }

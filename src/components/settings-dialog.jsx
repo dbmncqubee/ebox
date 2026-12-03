@@ -33,9 +33,11 @@ import { cn } from '@/lib/utils'
 /** Пункт «Видалити …» у списку вкладок на телефоні — не вкладка, а відкриває підтвердження. */
 const ACTION_ITEM = '__action'
 
-/** Назва групи вкладок над її пунктами («ОБЛІКОВИЙ ЗАПИС», «ПРОГРАМА»): великі літери, сіра, 12px. */
-// Geist: назва групи — 12px medium, gray-900
-const GROUP_HEADING = 'flex h-9 items-center px-2 text-xs font-medium text-gs-900'
+/**
+ * Назва групи вкладок над її пунктами («ОБЛІКОВИЙ ЗАПИС», «ПРОГРАМА») — точно як назва групи в головній лівій панелі
+ * (app-menu.jsx GROUP_TITLE): великі літери, 11px, жирна, сіра, урівень зі значками пунктів (DESIGN.md «Одна будова налаштувань»).
+ */
+const GROUP_HEADING = 'flex h-8 shrink-0 items-end px-3.5 pb-1 text-2xs font-bold tracking-wider text-muted-foreground uppercase'
 
 /** Вкладки по групах (порядок — як у tabs; без group — окрема група без назви). */
 function groupTabs(tabs) {
@@ -80,8 +82,10 @@ export function SettingsDialog({ item, open, onOpenChange, children }) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* bare: каркас будує SettingsLayout; × — у правому верхньому куті вікна */}
-      <DialogContent bare showCloseButton className="sm:max-w-4xl">
+      {/* bare: каркас будує SettingsLayout; × — у правому верхньому куті вікна.
+          Розмір вікна на ПК — ОДИН для всіх вкладок (1024 × 768px, не більше за екран): вікно не «стрибає», коли перемикаєш вкладки;
+          1024 — щоб біля колонки полів 360px лишалось місце назві й поясненню в один-два рядки (DESIGN.md «Одна будова налаштувань») */}
+      <DialogContent bare showCloseButton className="sm:h-[min(48rem,calc(100dvh-2rem))] sm:max-w-5xl">
         {shown && <Fragment key={session}>{children(shown)}</Fragment>}
       </DialogContent>
     </Dialog>
@@ -270,16 +274,19 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
 
       {/* Права частина: верхня панель → вміст (прокручується лише він) → нижня панель */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <DialogHeader showCloseButton={false}>
+        {/* на телефоні назву вкладки вже показує список розділів угорі — вдруге не пишемо (лишається для диктора) */}
+        <DialogHeader showCloseButton={false} className="max-sm:sr-only">
           <DialogTitle>
             <span className="sr-only">{titlePrefix}</span>
             {current.label}
           </DialogTitle>
         </DialogHeader>
 
-        {/* Край → вміст 8px; кнопки вкладки (DialogFooter) переносяться в нижню панель */}
+        {/* Край → вміст 12px; кнопки вкладки (DialogFooter) переносяться в нижню панель.
+            Де смуга прокрутки займає місце (миша: ПК, програма для Windows), її 10px зарезервовані завжди — картки однієї ширини на всіх вкладках, є прокрутка чи ні:
+            праворуч 2px поля + 10px смуги = ті самі 12px, що й ліворуч */}
         <DialogSlots footer={footerSlot}>
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0 p-3 has-[+div:not(:empty)]:-mb-1 has-[+div:not(:empty)]:pb-1">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto [&>*:not([class*=min-h-0])]:shrink-0 p-3 pointer-fine:pr-0.5 pointer-fine:[scrollbar-gutter:stable] has-[+div:not(:empty)]:-mb-1 has-[+div:not(:empty)]:pb-1">
             {contentTabs.map(({ value, content }) => (
               <TabsContent key={value} value={value} className="min-w-0 data-[state=active]:animate-fade">
                 <Suspense fallback={<TabLoading />}>{content}</Suspense>

@@ -5,10 +5,9 @@ import { AlertCircle, Loader2, Trash2, Upload } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { FormField } from '@/components/form-field'
-import { Block, ListBox } from '@/components/list-box'
+import { ActionRow, FieldRow, ListBox, RowActions, SettingRow } from '@/components/list-box'
+import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { PasswordConfirmDialog } from '@/components/password-confirm-dialog'
 import { UserAvatar } from '@/components/user-avatar'
 import { AuthError, isEmailChange, updateAvatar, updateProfile } from '@/lib/auth'
@@ -16,9 +15,9 @@ import { AVATAR_TYPES, fileToAvatarDataUrl, ImageError } from '@/lib/image'
 import { profileSchema } from '@/lib/validation'
 
 /**
- * «Профіль» у стилі решти налаштувань (рішення власника 2026-11-19): «Фото профілю» — рядок у ListBox
- * (кружок 40px → підпис → кнопки) → «Особисті дані» — блок із полями (прізвище, ім’я, по батькові, пошта).
- * Назва розділу → панель, поле ↔ поле, розділ ↔ розділ — 8px.
+ * «Профіль» — будова, як у всіх налаштувань (DESIGN.md «Одна будова налаштувань»): розділ «Фото профілю» — картка з рядком
+ * (кружок 40px → підпис → кнопки праворуч); розділ «Особисті дані» — картка з рядками «назва → поле» (прізвище, ім’я,
+ * по батькові, пошта) і останнім рядком «Зберегти» праворуч (кнопка — у картці з полями, а не внизу вікна).
  * Зміна пошти підтверджується паролем.
  */
 export function ProfileTab({ user, onClose }) {
@@ -68,91 +67,52 @@ export function ProfileTab({ user, onClose }) {
     await save(values)
   }
 
+  const field = (name, id, label, props, extra = {}) => (
+    <FieldRow id={`${formId}-${id}`} label={label} error={errors[name]?.message} {...extra}>
+      {(fieldProps) => <Input {...fieldProps} {...register(name)} {...props} />}
+    </FieldRow>
+  )
+
   return (
-    <div className="flex flex-col gap-3">
-      <PhotoSection user={user} />
-
-      <section aria-labelledby={`${formId}-title`} className="flex flex-col gap-3">
-      <h3 id={`${formId}-title`} className="text-sm font-medium">
-        Особисті дані
-      </h3>
-      <Block as="div">
-      <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-3">
-        {errors.root?.server && (
-          <Alert variant="destructive">
-            <AlertCircle aria-hidden="true" />
-            <AlertDescription>{errors.root.server.message}</AlertDescription>
-          </Alert>
-        )}
-
-        <div className="grid gap-3 sm:grid-cols-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end">
-          <FormField id={`${formId}-last`} label="Прізвище" error={errors.lastName?.message}>
-            {(fieldProps) => (
-              <Input
-                {...fieldProps}
-                {...register('lastName')}
-                autoComplete="family-name"
-                maxLength={50}
-              />
-            )}
-          </FormField>
-          <FormField id={`${formId}-first`} label="Ім’я" error={errors.firstName?.message}>
-            {(fieldProps) => (
-              <Input
-                {...fieldProps}
-                {...register('firstName')}
-                autoComplete="given-name"
-                maxLength={50}
-              />
-            )}
-          </FormField>
-        </div>
-
-        <FormField
-          id={`${formId}-middle`}
-          label="По батькові"
-          optional
-          error={errors.middleName?.message}
-        >
-          {(fieldProps) => (
-            <Input
-              {...fieldProps}
-              {...register('middleName')}
-              autoComplete="additional-name"
-              maxLength={50}
-            />
-          )}
-        </FormField>
-
-        <FormField
-          id={`${formId}-email`}
-          label="Електронна пошта"
-          description="Щоб змінити пошту, потрібно буде ввести пароль"
-          error={errors.email?.message}
-        >
-          {(fieldProps) => (
-            <Input
-              {...fieldProps}
-              {...register('email')}
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              autoCapitalize="none"
-              spellCheck={false}
-            />
-          )}
-        </FormField>
-
-      </form>
-      </Block>
-      </section>
-
-      <DialogFooter>
-        <Button type="submit" form={formId} disabled={isSubmitting || !isDirty}>
-          {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
-          {isSubmitting ? 'Зберігаємо…' : 'Зберегти'}
-        </Button>
-      </DialogFooter>
+    <div className={PAGE}>
+      <Blocks
+        blocks={[
+          { title: 'Фото профілю', content: <PhotoSection user={user} /> },
+          {
+            title: 'Особисті дані',
+            content: (
+              <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)}>
+                <ListBox>
+                  {errors.root?.server && (
+                    <div className="py-3">
+                      <Alert variant="destructive">
+                        <AlertCircle aria-hidden="true" />
+                        <AlertDescription>{errors.root.server.message}</AlertDescription>
+                      </Alert>
+                    </div>
+                  )}
+                  {field('lastName', 'last', 'Прізвище', { autoComplete: 'family-name', maxLength: 50 })}
+                  {field('firstName', 'first', 'Ім’я', { autoComplete: 'given-name', maxLength: 50 })}
+                  {field('middleName', 'middle', 'По батькові', { autoComplete: 'additional-name', maxLength: 50 }, { optional: true })}
+                  {field(
+                    'email',
+                    'email',
+                    'Електронна пошта',
+                    { type: 'email', inputMode: 'email', autoComplete: 'email', autoCapitalize: 'none', spellCheck: false },
+                    { hint: 'Щоб змінити пошту, потрібно буде ввести пароль' }
+                  )}
+                  <ActionRow>
+                    <Button type="submit" disabled={isSubmitting || !isDirty}>
+                      {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
+                      {isSubmitting ? 'Зберігаємо…' : 'Зберегти'}
+                    </Button>
+                  </ActionRow>
+                </ListBox>
+              </form>
+            ),
+          },
+        ]}
+      />
 
       <PasswordConfirmDialog
         open={Boolean(pending)}
@@ -168,9 +128,8 @@ export function ProfileTab({ user, onClose }) {
 }
 
 /**
- * Фото профілю — назва розділу → рядок у ListBox: кружок 40px (як значки в рядках) → підпис і формати → кнопки
- * праворуч («Завантажити / Змінити фото», «Видалити фото»), усе через 8px. На телефоні кнопки — рядком нижче,
- * на всю ширину. Помилка — під панеллю.
+ * Фото профілю — картка з рядком: кружок 40px → підпис і формати → кнопки праворуч («Завантажити / Змінити фото»,
+ * «Видалити фото»). На телефоні кнопки — рядком нижче, порівну на всю ширину. Помилка — під карткою.
  * Фото обрізається по центру до квадрата і зменшується до 256×256px.
  */
 function PhotoSection({ user }) {
@@ -207,53 +166,27 @@ function PhotoSection({ user }) {
   }
 
   return (
-    <section
-      aria-labelledby={`photo-${user.id}`}
-      className="flex flex-col gap-3"
-    >
-      <h3 id={`photo-${user.id}`} className="text-sm font-medium">
-        Фото профілю
-      </h3>
+    <>
       <ListBox>
-      <div className="flex flex-wrap items-center gap-2 px-3 py-3">
-        <UserAvatar user={user} className="size-10 shrink-0" fallbackClassName="text-sm" />
-
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="text-sm font-medium">{hasPhoto ? 'Ваше фото' : 'Фото не додано'}</span>
-          <span className="text-xs text-muted-foreground">JPG, PNG, WebP або GIF, до 5 МБ</span>
-        </div>
-
-        <div className="flex shrink-0 gap-3 max-sm:basis-full max-sm:[&>button]:flex-1">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={Boolean(busy)}
-            onClick={() => inputRef.current?.click()}
-          >
-            {busy === 'upload' ? (
-              <Loader2 className="animate-spin" aria-hidden="true" />
-            ) : (
-              <Upload aria-hidden="true" />
-            )}
-            {busy === 'upload' ? 'Завантажуємо…' : hasPhoto ? 'Змінити фото' : 'Завантажити фото'}
-          </Button>
-          {hasPhoto && (
-            <Button
-              type="button"
-              variant="danger"
-              disabled={Boolean(busy)}
-              onClick={onRemove}
-            >
-              {busy === 'remove' ? (
-                <Loader2 className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Trash2 aria-hidden="true" />
+        <SettingRow
+          media={<UserAvatar user={user} className="size-10 shrink-0" fallbackClassName="text-sm" />}
+          label={hasPhoto ? 'Ваше фото' : 'Фото не додано'}
+          hint="JPG, PNG, WebP або GIF, до 5 МБ"
+          control={
+            <RowActions>
+              <Button type="button" variant="secondary" disabled={Boolean(busy)} onClick={() => inputRef.current?.click()}>
+                {busy === 'upload' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
+                {busy === 'upload' ? 'Завантажуємо…' : hasPhoto ? 'Змінити фото' : 'Завантажити фото'}
+              </Button>
+              {hasPhoto && (
+                <Button type="button" variant="danger" disabled={Boolean(busy)} onClick={onRemove}>
+                  {busy === 'remove' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
+                  Видалити фото
+                </Button>
               )}
-              Видалити фото
-            </Button>
-          )}
-        </div>
-      </div>
+            </RowActions>
+          }
+        />
       </ListBox>
 
       {error && (
@@ -271,6 +204,6 @@ function PhotoSection({ user }) {
         aria-hidden="true"
         onChange={onFile}
       />
-    </section>
+    </>
   )
 }

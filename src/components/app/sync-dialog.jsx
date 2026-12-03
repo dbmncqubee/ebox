@@ -191,12 +191,12 @@ function OpenSyncDialog({ tab, setTab }) {
         <div className="-m-1 min-h-0 flex-1 overflow-y-auto p-1">
           {tab === 'queue' ? (
             queue.length === 0 ? (
-              <EmptyState icon={Cloud} title="Черга порожня — усе на сервері" />
+              <EmptyState plain icon={Cloud} title="Черга порожня — усе на сервері" />
             ) : (
               <OpList ops={queue} data={data} />
             )
           ) : done.length === 0 ? (
-            <EmptyState icon={Check} title="Ще нічого не відправлено" />
+            <EmptyState plain icon={Check} title="Ще нічого не відправлено" />
           ) : (
             <OpList ops={done} data={data} done />
           )}

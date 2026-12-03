@@ -236,7 +236,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
               {trimmed ? `Знайдено чеків: ${found.length}` : ''}
             </p>
             {found.length === 0 ? (
-              <EmptyState icon={ReceiptText} title={sales.length === 0 && !trimmed ? 'Чеків продажу поки немає' : searched && searched === trimmed ? 'Такого чека в мережі немає' : 'Чек не знайдено'} />
+              <EmptyState plain icon={ReceiptText} title={sales.length === 0 && !trimmed ? 'Чеків продажу поки немає' : searched && searched === trimmed ? 'Такого чека в мережі немає' : 'Чек не знайдено'} />
             ) : (
               // чек: № → позначки (8px), під ним дата й час → сума праворуч; рядок від 56px
               <ListBox as="ul" aria-label="Чеки продажу">
