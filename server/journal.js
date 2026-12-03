@@ -6,14 +6,14 @@
  * Що потрапляє (порівнюємо запис «до» і «після»):
  *   товари    — додав, видалив, змінив ціну продажу / закупівлі, назву й інші поля;
  *   облік     — провів прихід, списання, інвентаризацію (нестача / надлишок), переміщення;
- *   каса      — відкрив / закрив зміну, повернення, чек зі знижкою, службове внесення / видача;
+ *   каса      — відкрив / закрив зміну, повернення, чек зі знижкою чи з ціною, зміненою вручну, службове внесення / видача;
  *   покупці   — новий, змінив, видалив, знижка покупця;
  *   гроші     — оплата постачальнику, борг (kind 'money'); замовлення постачальнику — «облік»;
  *   налаштування — учасники, їхні правила, налаштування мережі.
  * Звичайні чеки без знижки сюди не пишемо — вони на сторінці «Чеки».
  *
  * important — те, про що варто сказати власнику («Журнал» показує лічильник нових): повернення,
- * знижка касира, знижка покупця, видача з каси, видалений товар, списання, нестача в інвентаризації, закрита зміна.
+ * знижка касира, ціна вручну, знижка покупця, видача з каси, видалений товар, списання, нестача в інвентаризації, закрита зміна.
  *
  * Таблиця journal (server/db.js). Бачить власник мережі й учасник із правилом мережі «Журнал дій».
  */
@@ -169,11 +169,17 @@ function receiptEvent(r, storeId) {
   }
   // знижка касира (знижку покупця — customerDiscount — задає власник у «Покупцях», її не пишемо)
   const cashier = n2(n2(r.manualDiscount) - n2(r.customerDiscount) - n2(r.promoDiscount))
+  // ціну ввели в кошику вручну (правило «Змінювати ціну товару в кошику») — власнику варто знати: яка стала й яка в картці
+  const manual = r.type === 'sale' ? (r.lines ?? []).filter((l) => l?.priceManual === true) : []
+  const priced = manual.length
+    ? `ціну змінено вручну — ${quote(manual[0].name)} ${money(manual[0].price)}${Number(manual[0].listPrice) > 0 ? ` замість ${money(manual[0].listPrice)}` : ''}${manual.length > 1 ? ` і ще ${manual.length - 1}` : ''}`
+    : ''
   if (r.type === 'sale' && cashier > 0) {
     const base = n2(r.subtotal) || n2(r.total) + n2(r.discount)
     const pct = base > 0 ? ` (${Math.round((cashier / base) * 1000) / 10}%)`.replace('.', ',') : ''
-    return { kind: 'sale', text: `Чек${number} на ${money(r.total)} зі знижкою ${money(cashier)}${pct}`, storeId, at: r.createdAt, important: true }
+    return { kind: 'sale', text: `Чек${number} на ${money(r.total)} зі знижкою ${money(cashier)}${pct}${priced ? `; ${priced}` : ''}`, storeId, at: r.createdAt, important: true }
   }
+  if (priced) return { kind: 'sale', text: `Чек${number} на ${money(r.total)}: ${priced}`, storeId, at: r.createdAt, important: true }
   return null
 }
 

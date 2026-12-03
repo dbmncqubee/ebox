@@ -21,7 +21,7 @@ import { materialFromStored, signData } from './fiscal/signer.js'
 import { createPgStore } from './fiscal/store.js'
 import { createTransport } from './fiscal/transport.js'
 import { kepStorageReady, loadKepForSigning } from './kep.js'
-import { checkPrices, costOf, makeQuote, productsOf, ratesFor, validQuote } from './pricing.js'
+import { checkPrices, costOf, listPriceOf, makeQuote, productsOf, ratesFor, validQuote } from './pricing.js'
 import { roundingOf } from '../src/lib/rounding-core.js'
 import { currentStock, receiptMoves } from './stock.js'
 import { readRecords, writeServer, writeServerRecords } from './sync.js'
@@ -469,6 +469,8 @@ function autoLimit(network, storeId, customer, lines, products, at) {
   const groups = groupsOf(network)
   return round2(
     lines.reduce((acc, l) => {
+      // ціна вручну — без знижок: ні покупця, ні акції
+      if (l.priceManual === true) return acc
       const product = products?.get(String(l.productId ?? '')) ?? { id: l.productId }
       return acc + autoPart({ network, product, gross: round2(l.price * l.quantity), quantity: l.quantity, storeId, at, groups, buyerPct: pct }).auto
     }, 0)
@@ -557,9 +559,11 @@ function checkSaleRules(network, user, storeId, draft, customer, products) {
 }
 
 // унікальних номерів (екземплярів) більше немає (рішення власника 2026-12-01): instanceId / serials з пристрою не приймаємо
-const saleLine = ({ cost: claimed, instanceId: _i, serials: _s, ...line }, cost) => ({
+// ціна вручну (priceManual): ознака — лише true; listPrice («замість …») — з картки товару на сервері, пристрою віримо, лише коли курсу немає
+const saleLine = ({ cost: claimed, instanceId: _i, serials: _s, priceManual, listPrice: claimedList, ...line }, cost, list = null) => ({
   ...line,
   ...(cost != null ? { cost } : Number(claimed) > 0 ? { cost: round2(claimed) } : {}),
+  ...(priceManual === true ? { priceManual: true, ...(list != null ? { listPrice: list } : Number(claimedList) > 0 ? { listPrice: round2(claimedList) } : {}) } : {}),
 })
 const returnLine = ({ cost: _c, instanceId: _i, serials: _s, ...line }, sold) => ({
   ...line,
@@ -567,12 +571,12 @@ const returnLine = ({ cost: _c, instanceId: _i, serials: _s, ...line }, sold) =>
   ...(sold.cost != null ? { cost: sold.cost } : {}),
 })
 
-/** Продаж не власника: правила «Знижка» й «Списувати бонуси», ціни й межі знижок — за картками товарів. */
+/** Продаж не власника: правила «Знижка» й «Списувати бонуси», ціни й межі знижок — за картками товарів; ціна вручну — лише з правилом. */
 function checkSale(network, user, storeId, draft, customer, products, rates) {
   checkSaleRules(network, user, storeId, draft, customer, products)
   if (network.ownerId === user.id) return
   const limit = Number(rulesOf(network, user.id).locations[storeId]?.discountLimit)
-  checkPrices({ network, products, rates, lines: draft.lines, storeId, at: saleMoment(draft), memberLimit: limit > 0 ? Math.min(100, limit) : null, buyerPct: Math.min(100, Math.max(0, Number(customer?.discount) || 0)) })
+  checkPrices({ network, products, rates, lines: draft.lines, storeId, at: saleMoment(draft), canPrice: hasRule(network, user.id, storeId, 'priceEdit'), memberLimit: limit > 0 ? Math.min(100, limit) : null, buyerPct: Math.min(100, Math.max(0, Number(customer?.discount) || 0)) })
 }
 
 /**
@@ -653,7 +657,7 @@ export async function addReceipt(who, body) {
       customer: money.customer ?? undefined,
       bonus: money.bonus ? { ...money.bonus, balance: round2(customer?.bonus ?? 0) } : undefined,
       // товар повернення — той, що в чеку продажу; собівартість — з картки товару (повернення — як у продажу)
-      lines: draft.lines.map((l) => (draft.type === 'return' ? returnLine(l, original.lines[l.lineIndex]) : saleLine(l, costOf(network, products.get(String(l.productId ?? '')), rates)))),
+      lines: draft.lines.map((l) => (draft.type === 'return' ? returnLine(l, original.lines[l.lineIndex]) : saleLine(l, costOf(network, products.get(String(l.productId ?? '')), rates), l.priceManual === true ? listPriceOf(network, products.get(String(l.productId ?? '')), rates) : null))),
       createdAt: new Date().toISOString(),
       // чек не йшов у ДПС (галочка «Фіскалізувати чек» знята) — не входить у Z-звіт
       ...(shift.fiscal && !fiscalize ? { nofiscal: true } : {}),

@@ -260,6 +260,9 @@ function StoreSale({ networkId, itemId }) {
 
   // Знижки (lib/discounts): право «Давати знижку», особистий максимум, правила товару / групи / мережі
   const canDiscount = can(network, store.id, 'discount')
+  // ціна в кошику вручну (рішення власника 2026-12-03): поле ціни ліворуч від кількості — лише з правилом; на таку позицію не діє
+  // жодна знижка — ні покупця, ні акції, ні своя, ні на весь чек
+  const canPrice = can(network, store.id, 'priceEdit')
   const memberLimit = memberLimitOf(network, store.id)
   const groups = groupsOf(network)
   /** Ціна закупівлі в гривнях (для «Не нижче ціни закупівлі») або null — невідома. */
@@ -283,17 +286,24 @@ function StoreSale({ networkId, itemId }) {
       if (!product) return null
       // рядок екземпляра (унікальні номери прибрано 2026-12-01) зі старого кошика — геть
       if (line.instanceId) return null
-      const price = priceUah(product)
+      const listPrice = priceUah(product)
+      const priceManual = canPrice && listPrice != null && Number(line.manualPrice) > 0 && Math.abs(line.manualPrice - listPrice) > 0.004
+      const price = priceManual ? line.manualPrice : listPrice
+      if (priceManual) {
+        const gross = Math.round(price * line.quantity * 100) / 100
+        return { ...line, key: lineKey(line), product, price, listPrice, priceManual, entry: null, gross, buyer: 0, promo: 0, promoName: null, cap: 0, blocked: 'Ціну змінено вручну — знижки не діють' }
+      }
       const limit = lineCap({ network, product, price: price ?? 0, quantity: line.quantity, cost: costUah(product), memberLimit, groups })
       // автоматична частина: акція чи знижка покупця — більша (lib/discounts autoPart, не сумуються)
       const part = price != null ? autoPart({ network, product, gross: limit.gross, quantity: line.quantity, storeId: store.id, groups, buyerPct }) : { auto: 0, promo: 0, promoName: null }
       const buyer = part.auto
       // знижка касира — лише в межах, що лишились після автоматичної
       const cap = canDiscount && price != null ? Math.max(0, Math.round((limit.cap - buyer) * 100) / 100) : 0
-      return { ...line, key: lineKey(line), product, price, entry: line.discount ?? null, gross: limit.gross, buyer, promo: part.promo, promoName: part.promoName, cap, blocked: limit.blocked }
+      return { ...line, key: lineKey(line), product, price, listPrice, priceManual, entry: line.discount ?? null, gross: limit.gross, buyer, promo: part.promo, promoName: part.promoName, cap, blocked: limit.blocked }
     })
     .filter(Boolean)
-  const discountItems = rawLines.map((l) => ({ gross: Math.round((l.gross - l.buyer) * 100) / 100, cap: l.cap, discount: l.entry }))
+  // позиція з ручною ціною для знижок не існує: знижка на чек не рахує її ні у відсотках, ні в сумі
+  const discountItems = rawLines.map((l) => (l.priceManual ? { gross: 0, cap: 0, discount: null } : { gross: Math.round((l.gross - l.buyer) * 100) / 100, cap: l.cap, discount: l.entry }))
   const alloc = allocateDiscounts(discountItems, cartState.discount)
   // discount — уся знижка позиції (покупця + своя + її частка знижки на чек), ₴
   const lines = rawLines.map((l, i) => ({ ...l, discount: Math.round((l.buyer + alloc.lines[i].total) * 100) / 100, own: alloc.lines[i].own }))
@@ -309,6 +319,17 @@ function StoreSale({ networkId, itemId }) {
         if (lineKey(l) !== key) return l
         const { discount: _old, ...rest } = l
         return entry ? { ...rest, discount: entry } : rest
+      })
+    )
+  // ціна вручну: value — ₴ або null (повернути ціну з картки); своя знижка позиції при цьому знімається
+  const setLinePrice = (key, value) =>
+    setCart((prev) =>
+      prev.map((l) => {
+        if (lineKey(l) !== key) return l
+        const { manualPrice: _old, discount, ...rest } = l
+        const list = productById.get(l.productId) ? priceUah(productById.get(l.productId)) : null
+        const manual = value > 0 && list != null && Math.abs(value - list) > 0.004
+        return manual ? { ...rest, manualPrice: Math.round(value * 100) / 100 } : discount ? { ...rest, discount } : rest
       })
     )
   // почали наступний чек — попередній з кошика зникає
@@ -411,6 +432,8 @@ function StoreSale({ networkId, itemId }) {
         canRemove={can(network, store.id, 'cartRemove')}
         canDiscount={canDiscount}
         onDiscount={(key) => setDiscountFor(key)}
+        canPrice={canPrice}
+        onPrice={setLinePrice}
       />
     </>
     )
@@ -1070,13 +1093,13 @@ function LastSale({ sale, onOpen }) {
  * Рядки кошика — картки (заокруглення 14px, через 8px): назва, артикул і ціна → «прибрати»;
  * нижче кількість (− N +) і сума.
  */
-function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, canRemove = true, canDiscount = false, onDiscount }) {
+function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, canRemove = true, canDiscount = false, onDiscount, canPrice = false, onPrice }) {
   if (lines.length === 0) {
     return (
       <EmptyState icon={ShoppingCart} title="Кошик порожній" plain />
     )
   }
-  const lineBody = ({ key, product, quantity, price, gross, discount, cap, blocked, entry, promo, promoName }, label) => (
+  const lineBody = ({ key, product, quantity, price, listPrice, priceManual, gross, discount, cap, blocked, entry, promo, promoName }, label) => (
     <>
       <div className="flex items-start gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -1093,6 +1116,10 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
               <> · {formatAmount(product.salePrice, product.saleCurrency, kindOf(currencies, product.saleCurrency))}</>
             )}
           </span>
+          {/* ціну ввели вручну — видно, яка в картці, і чому немає знижок */}
+          {priceManual && (
+            <span className="text-xs font-medium text-gs-amber-fg tabular-nums">Ціна вручну · у картці {formatUah(listPrice)} · знижки не діють</span>
+          )}
           {/* знижка позиції (своя й частка знижки на чек) — зеленим, з відсотком від суми */}
           {discount > 0 && (
             <span className="text-xs font-medium text-gs-green-fg tabular-nums">
@@ -1135,12 +1162,16 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
           </Hint>
         )}
       </div>
-      <div className="flex items-center justify-between gap-2">
-        {/* «− N +» одним полем, одиниця — за полем; без правила «Прибирати товар» — не менше 1,
-            не більше, ніж є в магазині */}
-        <CartQuantity product={product} quantity={quantity} max={maxOf(product)} canRemove={canRemove} onQuantity={(value) => onQuantity(key, value)} />
-        {/* зі знижкою — стара сума закреслена над новою */}
-        <span className="flex flex-col items-end gap-1 tabular-nums">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          {/* ціна вручну — ліворуч від кількості (лише з правилом «Змінювати ціну товару в кошику») */}
+          {canPrice && price != null && <CartPrice product={product} price={price} onPrice={(value) => onPrice(key, value)} />}
+          {/* «− N +» одним полем, одиниця — за полем; без правила «Прибирати товар» — не менше 1,
+              не більше, ніж є в магазині */}
+          <CartQuantity product={product} quantity={quantity} max={maxOf(product)} canRemove={canRemove} onQuantity={(value) => onQuantity(key, value)} />
+        </div>
+        {/* зі знижкою — стара сума закреслена над новою; на вузькому екрані з полем ціни сума переходить на свій рядок — теж праворуч */}
+        <span className="ml-auto flex flex-col items-end gap-1 tabular-nums">
           {discount > 0 && <span className="text-xs text-muted-foreground line-through">{formatUah(gross)}</span>}
           <span className="text-base font-semibold">
             {price == null ? '—' : formatUah(Math.round((gross - discount) * 100) / 100)}
@@ -1170,6 +1201,50 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
         </li>
       ))}
     </ul>
+  )
+}
+
+const PRICE_MAX = 9_999_999.99
+/**
+ * Ціна в рядку кошика (рішення власника 2026-12-03: «поле для ручної ціни ліворуч від кількості, лише з правом; знижки на таку
+ * ціну не діють»). Поле 40px із «₴». Як кількість: поки вводять — свій текст; правильне число одразу в кошику (не після виходу з
+ * поля — інакше «Оплатити» натиснуть ще зі старою ціною); порожнє, нуль чи не число — після виходу з поля повертається ціна з
+ * картки товару. Enter — вийти з поля.
+ */
+function CartPrice({ product, price, onPrice }) {
+  const [text, setText] = useState(null) // null — не редагують, показуємо ціну з кошика
+  const parse = (raw) => {
+    const n = parseDecimal(String(raw).trim())
+    return Number.isFinite(n) && n > 0 && n <= PRICE_MAX ? Math.round(n * 100) / 100 : null
+  }
+  const plain = (value) => value.toFixed(2).replace('.', ',')
+  return (
+    <AddonField className="w-28 shrink-0">
+      <AddonInput
+        value={text ?? plain(price)}
+        inputMode="decimal"
+        autoComplete="off"
+        aria-label={`Ціна «${product.name}», ₴`}
+        className="px-3 text-right text-sm font-medium tabular-nums"
+        onFocus={(event) => {
+          setText(plain(price))
+          const field = event.target
+          requestAnimationFrame(() => field.select())
+        }}
+        onChange={(event) => {
+          setText(event.target.value)
+          const value = parse(event.target.value)
+          if (value != null && value !== price) onPrice(value)
+        }}
+        onBlur={() => {
+          // порожнє чи неправильне — назад до ціни з картки
+          if (text != null && parse(text) == null) onPrice(null)
+          setText(null)
+        }}
+        onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+      />
+      <AddonText className="pl-0">₴</AddonText>
+    </AddonField>
   )
 }
 
@@ -1387,7 +1462,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
 
   // позиції чека — одні й ті самі для перевірки перед карткою і для самого чека
   const receiptLines = () =>
-    lines.map(({ product, quantity, price, discount: lineDiscount }) => ({
+    lines.map(({ product, quantity, price, listPrice, priceManual, discount: lineDiscount }) => ({
       productId: product.id,
       name: product.name,
       sku: product.sku ?? '',
@@ -1399,6 +1474,8 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       ...(costUah(product) != null ? { cost: Math.round(costUah(product) * 100) / 100 } : {}),
       // знижка позиції на касі (₴ на всю кількість): своя + частка знижки на чек
       ...(lineDiscount > 0 ? { discount: lineDiscount } : {}),
+      // ціну ввели в кошику вручну (правило «Змінювати ціну товару в кошику»): listPrice — ціна з картки на цей момент
+      ...(priceManual ? { priceManual: true, listPrice } : {}),
     }))
   // згода сервера на ці ціни й знижки (перед терміналом) — чек з нею пройде, навіть якщо ціну тим часом змінили
   const quote = useRef(null)

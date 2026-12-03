@@ -5,6 +5,10 @@
  *
  * Картка: гроші списуються раніше за чек, тому пристрій перед терміналом питає POST /api/cash/check і отримує quote — підписану на
  * 2 години згоду на ці позиції. З нею чек проходить, навіть якщо ціну змінили, поки покупець прикладав картку.
+ *
+ * ЦІНА ВРУЧНУ (рішення власника 2026-12-03): позиція з line.priceManual — ціну ввели в кошику. Приймаємо її лише від людини з правилом
+ * магазину «Змінювати ціну товару в кошику» (priceEdit), і жодної знижки на такій позиції бути не може — ні покупця, ні акції, ні
+ * касира. Позиція без цієї ознаки, як і раніше, мусить мати ціну з картки.
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 
@@ -52,6 +56,12 @@ function priceRange(network, product, rates) {
   return { min: roundPrice(round2(value * (1 - drift)), rounding), max: roundPrice(round2(value * (1 + drift)), rounding) }
 }
 
+/** Ціна товару з картки, ₴ (офіційний курс — середина допуску) або null — курсу немає. Для чека з ціною вручну: «замість …». */
+export function listPriceOf(network, product, rates) {
+  const range = product ? priceRange(network, product, rates) : null
+  return range ? round2((range.min + range.max) / 2) : null
+}
+
 /** Собівартість одиниці, ₴ (для «Прибутку» і «не нижче закупівлі») або null — невідома. */
 export function costOf(network, product, rates) {
   const n = Number(product?.purchasePrice)
@@ -63,15 +73,21 @@ export function costOf(network, product, rates) {
 /**
  * Ціни й знижки продажу — за картками товарів: інша ціна — PRICE, товару немає — PRODUCT, знижка понад дозволену — DISCOUNT_LIMIT.
  * memberLimit — особистий максимум, %; buyerPct — знижка покупця, %; storeId і at — для акцій (lib/discounts-core autoPart:
- * акція чи знижка покупця, більша — без меж касира).
+ * акція чи знижка покупця, більша — без меж касира). canPrice — людина має правило «Змінювати ціну товару в кошику»: позиція з
+ * priceManual проходить з будь-якою ціною, але без знижок; без правила — FORBIDDEN.
  */
-export function checkPrices({ network, products, rates, lines, memberLimit = null, buyerPct = 0, storeId = null, at = new Date() }) {
+export function checkPrices({ network, products, rates, lines, memberLimit = null, buyerPct = 0, storeId = null, at = new Date(), canPrice = false }) {
   const groups = groupsOf(network)
   for (const line of lines) {
     const product = products.get(String(line.productId ?? ''))
     if (!product) throw new ApiError(409, `«${line.name}»: товару вже немає в каталозі`, { code: 'PRODUCT', field: line.productId })
-    const range = priceRange(network, product, rates)
     const price = Number(line.price)
+    if (line.priceManual === true) {
+      if (!canPrice) throw new ApiError(403, 'Немає правила «Змінювати ціну товару в кошику»', { code: 'FORBIDDEN', field: line.productId })
+      if (round2(line.discount ?? 0) > 0) throw new ApiError(409, `«${line.name}»: ціну змінено вручну — знижки не діють`, { code: 'DISCOUNT_LIMIT', field: line.productId })
+      continue
+    }
+    const range = priceRange(network, product, rates)
     if (range && (price < range.min - 0.005 || price > range.max + 0.005)) {
       throw new ApiError(409, `Ціна «${line.name}» тепер ${money((range.min + range.max) / 2)} (у кошику ${money(price)})`, { code: 'PRICE', field: line.productId })
     }
@@ -107,7 +123,8 @@ function printOf({ userId, networkId, storeId, draft }) {
     spent,
     buyer,
     spent > 0 || buyer > 0 ? String(draft?.customer?.id ?? '') : '',
-    (draft?.lines ?? []).map((l) => [String(l.productId ?? ''), Number(l.quantity), round2(l.price), round2(l.discount ?? 0)]),
+    // ознака «ціна вручну» — лише коли вона є: згоди на звичайні чеки лишаються тими самими
+    (draft?.lines ?? []).map((l) => [String(l.productId ?? ''), Number(l.quantity), round2(l.price), round2(l.discount ?? 0), ...(l.priceManual === true ? [1] : [])]),
   ]
   return createHash('sha256').update(JSON.stringify(what)).digest('base64url')
 }

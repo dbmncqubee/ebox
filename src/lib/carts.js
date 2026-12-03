@@ -14,7 +14,8 @@
  *
  * Mock-сервер: localStorage 'ebox.mock.carts' = { [ключ]: { lines, customer, updatedAt } };
  * ключ столу 1 — userId:storeId (той самий, що був до столів), інших — userId:storeId#N (N — id столу, не номер на екрані).
- * lines — [{ productId, quantity, discount? }], customer — { phone, firstName, lastName } (покупець у кошику);
+ * lines — [{ productId, quantity, discount?, manualPrice? }] (manualPrice — ціна, введена в кошику вручну, ₴: правило «Змінювати ціну
+ * товару в кошику»; на таку позицію не діє жодна знижка), customer — { phone, firstName, lastName } (покупець у кошику);
  * discount — знижка на весь чек { type: 'percent' | 'amount', value } (у позиції — своя, у тому ж вигляді; lib/discounts).
  * Інші вкладки / вікна бачать зміни одразу (подія storage), як і справжній сервер із підпискою.
  */

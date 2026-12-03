@@ -48,6 +48,8 @@ export const LOCATION_RULE_GROUPS = [
       { key: 'cartRemove', label: 'Прибирати товар з кошика й очищати кошик' },
       // limit — під перемикачем поле «Максимум, %» (discountLimit точки; порожньо — без обмежень)
       { key: 'discount', label: 'Давати знижку', limit: true },
+      // у рядку кошика — поле ціни ліворуч від кількості; на позицію з ручною ціною не діє жодна знижка (рішення власника 2026-12-03)
+      { key: 'priceEdit', label: 'Змінювати ціну товару в кошику (знижки на такий товар не діють)' },
       { key: 'refund', label: 'Оформлювати повернення' },
       { key: 'closeOthersShift', label: 'Закривати чужу зміну' },
       // для перевірок: у кошику з’являється галочка «Фіскалізувати чек» (рішення власника 2026-11-28)
@@ -140,7 +142,7 @@ export const NETWORK_RULES = [
  * short — слова для підпису увімкненого розділу.
  */
 export const LOCATION_SECTIONS = [
-  { key: 'sale', group: 'Продаж', label: 'Каса', kinds: ['stores'], rules: ['sell', 'cartRemove', 'discount', 'closeOthersShift', 'noFiscal'], start: ['sell', 'cartRemove'] },
+  { key: 'sale', group: 'Продаж', label: 'Каса', kinds: ['stores'], rules: ['sell', 'cartRemove', 'discount', 'priceEdit', 'closeOthersShift', 'noFiscal'], start: ['sell', 'cartRemove'] },
   { key: 'receipts', group: 'Продаж', label: 'Чеки', kinds: ['stores'], rules: ['reportsOwn', 'reportsAll', 'revenue', 'reprint', 'refund'], start: ['reportsOwn', 'reprint'] },
   { key: 'customers', group: 'Продаж', label: 'Покупці', kinds: ['stores'], rules: ['customersView', 'customersCreate', 'customersEdit', 'bonusSpend'], start: ['customersView', 'customersCreate'] },
   { key: 'products', group: 'Товар', label: 'Товари', kinds: ['stores', 'warehouses'], rules: ['productsView', 'stockOthers', 'purchasePrice', 'productsAdd', 'productsEdit', 'productsDelete', 'labelsPrint'], start: ['productsView', 'labelsPrint'] },
@@ -157,7 +159,7 @@ export const NETWORK_SECTIONS = [
 ]
 /** Коротко про правило — для підпису розділу. */
 export const RULE_SHORT = {
-  sell: 'продаж', cartRemove: 'прибирати з кошика', discount: 'знижка', closeOthersShift: 'чужі зміни', noFiscal: 'без фіскалізації',
+  sell: 'продаж', cartRemove: 'прибирати з кошика', discount: 'знижка', priceEdit: 'ціна вручну', closeOthersShift: 'чужі зміни', noFiscal: 'без фіскалізації',
   reportsOwn: 'свої чеки', reportsAll: 'усі чеки', revenue: 'виручка', reprint: 'копії', refund: 'повернення',
   customersView: 'пошук', customersCreate: 'нові', customersEdit: 'зміни', bonusSpend: 'бонуси',
   productsView: 'перегляд', stockOthers: 'інші точки', purchasePrice: 'ціна закупівлі', productsAdd: 'додавати', productsEdit: 'змінювати', productsDelete: 'видаляти', labelsPrint: 'етикетки',
@@ -184,7 +186,7 @@ const ALL_LOCATION_KEYS = new Set(LOCATION_RULE_GROUPS.flatMap((g) => g.rules.ma
 /** Правила, що відповідають старим рівням доступу (до переходу на правила). */
 const LEGACY = {
   view: ['productsView', 'stockView', 'reportsOwn'],
-  edit: [...ALL_LOCATION_KEYS].filter((k) => !['sell', 'cartRemove', 'discount', 'refund', 'closeOthersShift', 'noFiscal', 'bonusSpend', 'customersCreate'].includes(k)),
+  edit: [...ALL_LOCATION_KEYS].filter((k) => !['sell', 'cartRemove', 'discount', 'priceEdit', 'refund', 'closeOthersShift', 'noFiscal', 'bonusSpend', 'customersCreate'].includes(k)),
   cashier: ['productsView', 'labelsPrint', 'sell', 'cartRemove', 'refund', 'customersView', 'customersCreate', 'bonusSpend', 'reportsOwn', 'reprint'],
 }
 
@@ -358,8 +360,8 @@ export const RULE_PRESETS = [
     key: 'admin',
     label: 'Адміністратор',
     kinds: ['stores', 'warehouses'],
-    // усе в точці, крім видалення самої точки
-    rules: [...ALL_LOCATION_KEYS].filter((k) => k !== 'deleteLocation'),
+    // усе в точці, крім видалення самої точки й ручної ціни в кошику (її власник вмикає окремо)
+    rules: [...ALL_LOCATION_KEYS].filter((k) => k !== 'deleteLocation' && k !== 'priceEdit'),
   },
   {
     key: 'accountant',

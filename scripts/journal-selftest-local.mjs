@@ -74,11 +74,13 @@ const shift = { id: 'sh1', storeId: 's1', cashierName: 'Іра П.', openedAt: n
 await sync.push(asOwner, { ops: [put('shifts', 'r1', shift)] })
 const sale = { id: 'c1', type: 'sale', number: 1, total: 90, subtotal: 100, discount: 10, manualDiscount: 10, createdAt: new Date().toISOString() }
 const plain = { id: 'c2', type: 'sale', number: 2, total: 50, createdAt: new Date().toISOString() }
+// ціну в кошику змінили вручну (правило «Змінювати ціну товару в кошику») — важливий запис
+const priced = { id: 'c4', type: 'sale', number: 4, total: 250, createdAt: new Date().toISOString(), lines: [{ name: 'Олива', quantity: 1, price: 250, priceManual: true, listPrice: 300 }, { name: 'Фільтр', quantity: 1, price: 0 }] }
 const ret = { id: 'c3', type: 'return', number: 3, total: 50, refundOf: { number: 2 }, createdAt: new Date().toISOString() }
-await sync.push(asOwner, { ops: [put('shifts', 'r1', { ...shift, receipts: [sale, plain, ret], service: [{ id: 'v1', type: 'out', amount: 40, at: new Date().toISOString() }] })] })
+await sync.push(asOwner, { ops: [put('shifts', 'r1', { ...shift, receipts: [sale, plain, ret, priced], service: [{ id: 'v1', type: 'out', amount: 40, at: new Date().toISOString() }] })] })
 await sync.writeServerRecords(
   [
-    { collection: 'shiftsHistory', id: 'sh1', data: { ...shift, networkId: nid, receipts: [sale, plain, ret], closedAt: new Date().toISOString() } },
+    { collection: 'shiftsHistory', id: 'sh1', data: { ...shift, networkId: nid, receipts: [sale, plain, ret, priced], closedAt: new Date().toISOString() } },
     { collection: 'shifts', id: 'r1', data: null },
   ],
   owner.id
@@ -86,10 +88,11 @@ await sync.writeServerRecords(
 all = await texts('kind=sale')
 check('відкрив зміну', all.includes('Відкрив зміну (касир Іра П.)'), all)
 check('чек зі знижкою 10%', all.includes('Чек № 1 на 90,00 ₴ зі знижкою 10,00 ₴ (10%)'), all)
+check('чек із ціною вручну', all.includes('Чек № 4 на 250,00 ₴: ціну змінено вручну — «Олива» 250,00 ₴ замість 300,00 ₴'), all)
 check('звичайний чек не пишеться', !all.some((x) => x.includes('№ 2 на')), all)
 check('повернення', all.includes('Повернення № 3 на 50,00 ₴ (чек продажу № 2)'), all)
 check('видача з каси', all.includes('Службова видача з каси 40,00 ₴'), all)
-check('закрита зміна (серверна каса)', all.includes('Закрив зміну: виручка 90,00 ₴, чеків 2 (касир Іра П.)'), all)
+check('закрита зміна (серверна каса)', all.includes('Закрив зміну: виручка 340,00 ₴, чеків 3 (касир Іра П.)'), all)
 
 // покупці
 const cust = { phone: '0671234567', firstName: 'Анна', bonus: 0 }

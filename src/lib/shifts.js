@@ -602,6 +602,11 @@ function checkLineDiscounts(network, storeId, lines, buyerPct = 0) {
   let promoSum = 0
   for (const line of lines) {
     const d = round(Number(line.discount) || 0)
+    // ціна, введена в кошику вручну: лише з правилом, і жодна знижка на таку позицію не діє (сервер перевіряє так само)
+    if (line.priceManual) {
+      if (!hasRule(network.id, storeId, 'priceEdit')) throw new ShiftError('Немає правила «Змінювати ціну товару в кошику»', { code: 'FORBIDDEN' })
+      if (d > 0) throw new ShiftError(`«${line.name}»: ціну змінено вручну — знижки не діють`, { code: 'DISCOUNT_LIMIT' })
+    }
     if (d === 0) continue
     const gross = round(line.price * line.quantity)
     if (!(d > 0) || d > gross) throw new ShiftError(`Неправильна знижка на «${line.name}»`, { code: 'BAD_DISCOUNT' })

@@ -337,6 +337,29 @@ try {
   await assert.rejects(api(seller.token, 'POST', '/api/cash/check', { ...base, receipt: card }), (e) => e.code === 'PRICE')
   ok('картка: згода сервера перед терміналом діє лише на той самий чек')
 
+  /* ---------- ціна вручну (рішення власника 2026-12-03): лише з правилом «Змінювати ціну товару в кошику», без жодних знижок ---------- */
+  const hand = (rid, price, extra = {}) => ({ ...sale(rid, 1), total: price, payments: { cash: price, card: 0 }, lines: [line(1, { price, priceManual: true, listPrice: 999 })], ...extra })
+  await assert.rejects(pay(seller, hand('mp-1', 100)), (e) => e.status === 403 && /Змінювати ціну/.test(e.message))
+  await assert.rejects(api(seller.token, 'POST', '/api/cash/check', { ...base, receipt: hand('mp-1', 100, { payments: { cash: 0, card: 100 }, method: 'card' }) }), (e) => e.status === 403)
+  await push(owner.token, withRules({ discount: true, priceEdit: true }))
+  const byHand = await pay(seller, hand('mp-2', 100))
+  assert.deepEqual([byHand.receipt.total, byHand.receipt.lines[0].price, byHand.receipt.lines[0].priceManual, byHand.receipt.lines[0].listPrice], [100, 100, true, 150])
+  const handOff = (rid, d, extra = {}) => hand(rid, 100, { total: 100 - d, subtotal: 100, discount: d, manualDiscount: d, lines: [line(1, { price: 100, priceManual: true, discount: d })], payments: { cash: 100 - d, card: 0 }, ...extra })
+  await assert.rejects(pay(seller, handOff('mp-3', 10)), (e) => e.code === 'DISCOUNT_LIMIT' && /вручну/.test(e.message))
+  await assert.rejects(pay(seller, handOff('mp-4', 5, { customerDiscount: 5, customer: who })), (e) => e.code === 'DISCOUNT_LIMIT')
+  await assert.rejects(pay(seller, handOff('mp-5', 10, { promoDiscount: 10 })), (e) => e.code === 'DISCOUNT_LIMIT')
+  await assert.rejects(pay(seller, { ...hand('mp-6', 100), lines: [line(1, { price: 100 })] }), (e) => e.code === 'PRICE')
+  const usual = await pay(seller, { ...hand('mp-7', 150), lines: [line(1, { price: 150, listPrice: 1 })] })
+  assert.ok(!('listPrice' in usual.receipt.lines[0]) && !('priceManual' in usual.receipt.lines[0]))
+  // картка: згода на ручну ціну діє лише на неї саму
+  const handCard = hand('mp-8', 90, { payments: { cash: 0, card: 90 }, method: 'card' })
+  const agreed = await api(seller.token, 'POST', '/api/cash/check', { ...base, receipt: handCard })
+  await push(owner.token, withRules({ discount: true }))
+  await assert.rejects(pay(seller, handCard), (e) => e.status === 403)
+  assert.equal((await api(seller.token, 'POST', '/api/cash/receipt', { ...base, quote: agreed.quote, receipt: handCard })).receipt.total, 90)
+  assert.equal((await pay(owner, hand('mp-9', 80))).receipt.lines[0].listPrice, 150)
+  ok('ціна вручну: без правила — відмова; з правилом — чек за своєю ціною, у чеку ціна з картки; знижки на таку позицію не проходять')
+
   /* ---------- унікальних номерів більше немає (рішення власника 2026-12-01): старий товар з екземплярами — звичайний ---------- */
   const moto = { id: 'pm', networkId, name: 'Мотоцикл', unit: 'pcs', salePrice: 1000, serial: { fields: ['Номер рами'] }, instances: [{ id: 'u1', values: ['LFB0123'], locationId: 's1' }] }
   await push(owner.token, put('products', moto), { type: 'stock', v: 2, networkId, productId: 'pm', locationId: 's1', delta: 2 })
