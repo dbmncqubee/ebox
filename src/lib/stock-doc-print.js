@@ -1,8 +1,10 @@
 /**
  * Друковані форми документів «Облік» на A4: прибуткова накладна, акт списання,
- * інвентаризаційний опис. Таблиця позицій, підсумки, підписи.
+ * інвентаризаційний опис. Таблиця позицій, підсумки, підписи. Довгий документ сам ділиться на сторінки
+ * (lib/a4-pages.js): шапка таблиці на кожній, «Стор. 2 з 5» угорі праворуч.
  * ctx — { subject, storeName, address, currencies } (subject — суб’єкт господарювання).
  */
+import { a4Document } from '@/lib/a4-pages'
 import { formatAmount, formatUah, kindOf } from '@/lib/currencies'
 import { escapeHtml, printA4 } from '@/lib/printers'
 import { UNITS } from '@/lib/products'
@@ -30,7 +32,7 @@ const money = (value, currency, currencies) =>
   value != null && value < 0 ? `−${money(-value, currency, currencies)}` :
   value == null ? '—' : currency && currency !== 'UAH' ? formatAmount(value, currency, kindOf(currencies, currency)) : formatUah(value)
 
-/** HTML документа на A4. */
+/** HTML документа на A4, поділений на сторінки. */
 export function stockDocHtml(doc, ctx = {}) {
   const type = DOC_TYPES[doc.type]
   const currencies = ctx.currencies ?? []
@@ -61,7 +63,6 @@ export function stockDocHtml(doc, ctx = {}) {
       const sum = l.price != null ? round2(l.quantity * l.price) : null
       return `<tr><td>${i + 1}</td><td>${escapeHtml(l.sku || l.code || '')}</td><td>${escapeHtml(l.name)}</td><td>${unit}</td><td class="r">${qty.format(l.quantity)}</td>${arrived ? `<td class="r">${qty.format(l.received ?? 0)}</td>` : ''}<td class="r">${money(l.price, l.currency, currencies)}</td><td class="r">${money(sum, l.currency, currencies)}</td></tr>`
     })
-    .join('')
 
   let totals
   if (inventory) {
@@ -98,34 +99,21 @@ export function stockDocHtml(doc, ctx = {}) {
         : ['Матеріально відповідальна особа', 'Члени комісії']
   const title = transfer && !doc.number ? 'Запит товару' : type.title
 
-  return `<!doctype html><html lang="uk"><head><meta charset="utf-8"><title>${escapeHtml(title)}${doc.number ? ` № ${escapeHtml(doc.number)}` : ''}</title>
-<style>
-  @page { size: A4; margin: 15mm; }
-  * { box-sizing: border-box; margin: 0; }
-  html, body { background: #fff; }
-  body { width: 180mm; font-family: Arial, Helvetica, sans-serif; color: #000; font-size: 10pt; line-height: 1.35;
-         display: flex; flex-direction: column; gap: 4mm; padding: 0; }
-  @media screen { body { width: 210mm; padding: 15mm; } }
-  h1 { font-size: 15pt; }
-  .muted { color: #444; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { border: 0.3mm solid #000; padding: 1.2mm 1.6mm; text-align: left; vertical-align: top; }
-  th { background: #eee; font-weight: 700; }
-  .r { text-align: right; white-space: nowrap; }
+  const name = `${title}${doc.number ? ` № ${doc.number}` : ''}`
+  return a4Document({
+    title: name,
+    css: `
   .signs { display: flex; gap: 12mm; margin-top: 6mm; }
-  .signs div { flex: 1; border-top: 0.3mm solid #000; padding-top: 1mm; font-size: 8.5pt; }
-</style></head><body>
-  <div>
-    ${ctx.subject ? `<p class="muted">${escapeHtml(ctx.subject)}</p>` : ''}
-    <p class="muted">${escapeHtml(ctx.storeName ?? '')}${ctx.address ? `, ${escapeHtml(ctx.address)}` : ''}</p>
-  </div>
-  <h1>${escapeHtml(title)}${doc.number ? ` № ${escapeHtml(doc.number)}` : transfer ? '' : ' № чернетка'}</h1>
+  .signs div { flex: 1; border-top: 0.3mm solid #000; padding-top: 1mm; font-size: 8.5pt; }`,
+    top: `${ctx.subject ? `<p class="muted">${escapeHtml(ctx.subject)}</p>` : ''}<p class="muted">${escapeHtml(ctx.storeName ?? '')}${ctx.address ? `, ${escapeHtml(ctx.address)}` : ''}</p>`,
+    intro: `<h1>${escapeHtml(title)}${doc.number ? ` № ${escapeHtml(doc.number)}` : transfer ? '' : ' № чернетка'}</h1>
   <p>від ${dateTime.format(new Date(doc.postedAt ?? doc.orderedAt ?? doc.updatedAt))} · склав ${escapeHtml(doc.authorName ?? '')}</p>
-  ${details}
-  <table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>
-  ${totals}
-  <div class="signs">${signatures.map((s) => `<div>${s}</div>`).join('')}</div>
-</body></html>`
+  ${details}`,
+    running: name,
+    tableHead: head,
+    rows,
+    tail: `${totals}<div class="signs">${signatures.map((s) => `<div>${s}</div>`).join('')}</div>`,
+  })
 }
 
 /** Надрукувати документ на A4 — принтер «Документи (A4)» з налаштувань «Принтери». */

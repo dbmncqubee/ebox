@@ -443,7 +443,7 @@ function SettingsButton({ onNavigate, className }) {
   )
 }
 
-/** Низ панелі одним рядком, усе 36px: профіль (аватар 24, ім’я) → «Сповіщення» → «Заблокувати» (спільний пристрій) → «Мої налаштування». */
+/** Низ панелі одним рядком; відступи — ті самі 12px, що й у панелі над ним, від країв і між кнопками (власник 2026-12-03): профіль (аватар 24, ім’я) → «Сповіщення» → «Заблокувати» (спільний пристрій) → «Мої налаштування». */
 function PanelFooter({ onNavigate }) {
   const notifications = useNotifications().length
   const { enabled: canLock } = useLock()
@@ -454,7 +454,7 @@ function PanelFooter({ onNavigate }) {
   }
   const notesLabel = notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення'
   return (
-    <div className="flex shrink-0 items-center gap-2 border-t border-gs-line p-2">
+    <div className="flex shrink-0 items-center gap-3 border-t border-gs-line p-3">
       <ProfileMenu onNavigate={onNavigate} />
       <Hint label={notesLabel} side="top">
         <button type="button" aria-haspopup="dialog" aria-label={notesLabel} className={icon} onClick={run(openNotifications)}>
