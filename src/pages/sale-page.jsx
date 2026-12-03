@@ -97,7 +97,7 @@ import { getPublicProfile } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { StockBadge } from '@/components/stock-badge'
 import { mainPhotoOf, ProductThumb } from '@/components/product-thumb'
-import { ProductPhotosDialog } from '@/components/products/product-photos-dialog'
+import { ProductDetails, VariantGroupDetails } from '@/components/products/product-details'
 import { Hint } from '@/components/ui/tooltip'
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -112,8 +112,8 @@ const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 const NO_CURRENCIES = []
 
 /**
- * «Каса» — окрема сторінка магазину: товари (лише перегляд) — натиснули на товар,
- * і він у кошику праворуч (кошик на всю висоту сторінки). Поки зміну не відкрито, кошик ПОРОЖНІЙ — по центру
+ * «Каса» — окрема сторінка магазину: товари (лише перегляд) — «+» у рядку додає товар у кошик праворуч (кошик на всю висоту
+ * сторінки), натиснули сам рядок — на місці кошика картка товару, як на «Товарах» (власник 2026-12-03). Поки зміну не відкрито, кошик ПОРОЖНІЙ — по центру
  * «Відкрити зміну» (додавати товар не можна); відкрили — у шапці кошика кнопка «● Зміна №…» з меню (касові
  * операції, закриття), далі столи → товари → разом і оплата.
  * На телефоні кошик виїжджає справа з нижньої смуги «Кошик · N · сума».
@@ -149,6 +149,10 @@ function StoreSale({ networkId, itemId }) {
   const cart = cartState.lines // [{ productId, quantity }]
   const setCart = (next) => setCartLines(itemId, next)
   const [cartOpen, setCartOpen] = useState(false)
+  // картка товару праворуч замість кошика (рішення власника 2026-12-03, варіант «Б»): { id } — товар чи варіант, { groupId } — товар
+  // з характеристиками; натиснули рядок товару (чи його фото) — відкрилась, «Додати в кошик» чи × — закрилась, кошик знову на місці
+  const [card, setCard] = useState(null)
+  const openCard = useCallback((next) => setCard(next), [])
   // проведений чек: після оплати — у кошику (рішення власника 2026-11-17: без вікна, решта великим), вікно — за «Відкрити чек»
   const [lastSale, setLastSale] = useState(null) // { receipt, place }
   const [receiptDoc, setReceiptDoc] = useState(null)
@@ -538,7 +542,7 @@ function StoreSale({ networkId, itemId }) {
         {trimmed || activeGroup ? `Знайдено: ${filtered.length} з ${products.length}` : ''}
       </p>
       {!wide && (
-        <SaleTiles products={items} total={products.length} stockHere={stockHere} priceUah={priceUah} inCart={inCart} onAdd={onAdd} canAdd={selling} emptyAction={emptyAction} elsewhere={elsewhere} onAsk={setAsking} />
+        <SaleTiles products={items} total={products.length} stockHere={stockHere} priceUah={priceUah} inCart={inCart} onAdd={onAdd} canAdd={selling} emptyAction={emptyAction} elsewhere={elsewhere} onAsk={setAsking} onOpen={openCard} />
       )}
       {wide && (
         <SaleList
@@ -553,6 +557,7 @@ function StoreSale({ networkId, itemId }) {
           emptyAction={emptyAction}
           elsewhere={elsewhere}
           onAsk={setAsking}
+          onOpen={openCard}
           showForeign={showForeign}
         />
       )}
@@ -560,12 +565,64 @@ function StoreSale({ networkId, itemId }) {
     </>
   )
 
+  // Картка товару (рішення власника 2026-12-03, варіант «Б»): та сама, що на «Товарах» (ProductDetails / VariantGroupDetails), у
+  // правій панелі на місці кошика; угорі лише × (назад до кошика), унизу ОДНА кнопка на всю ширину «Додати в кошик» — +1 і
+  // панель закривається (кількість — у кошику або ще раз «Додати»). Товар з характеристиками — без кнопки: додають варіант «+» у
+  // його рядку. Видалили товар — картки немає.
+  const cardProduct = card?.id ? productById.get(card.id) : undefined
+  const cardGroup = card?.groupId ? vGroups.get(card.groupId) : undefined
+  let cardFooter
+  if (cardProduct) {
+    const here = stockHere.qty(cardProduct)
+    const taken = inCart(cardProduct.id)
+    const { full, ask } = addState({ product: cardProduct, here, taken, canAdd: selling, elsewhere })
+    cardFooter = (
+      <Button
+        type="button"
+        className="w-full"
+        disabled={full && !ask}
+        aria-haspopup={ask ? 'dialog' : undefined}
+        onClick={() => {
+          if (ask) setAsking({ product: cardProduct, points: ask })
+          else add(cardProduct.id)
+          setCard(null)
+        }}
+      >
+        {ask ? <Inbox aria-hidden="true" /> : !full && <Plus aria-hidden="true" />}
+        {ask ? 'Попросити в іншій точці' : selling && here > 0 && taken >= here ? 'Уже весь у кошику' : selling && !(here > 0) ? 'Немає в наявності' : 'Додати в кошик'}
+      </Button>
+    )
+  }
+  const cardPanel = (cardProduct || cardGroup) && (
+    <SidePanel open onOpenChange={(open) => !open && setCard(null)} title={cardGroup ? cardGroup.base : cardProduct.name} footer={cardFooter}>
+      {cardGroup ? (
+        <VariantGroupDetails key={cardGroup.groupId} network={network} store={store} group={cardGroup} showPurchase={can(network, store.id, 'purchasePrice')} />
+      ) : (
+        <ProductDetails key={cardProduct.id} network={network} store={store} product={cardProduct} showPurchase={can(network, store.id, 'purchasePrice')} />
+      )}
+    </SidePanel>
+  )
+  // ПК: картка лягає поверх кошика, кошик лишається змонтованим (набране «Отримано», бонуси не губляться);
+  // телефон і планшет: картка — своя панель знизу, кошик — як був (з нижньої смуги)
+  const withCard = (cartPanel) =>
+    wide ? (
+      <div className="relative min-h-0 min-w-0">
+        <div className={cn('absolute inset-0', cardPanel && 'hidden')}>{cartPanel}</div>
+        {cardPanel && <div className="absolute inset-0">{cardPanel}</div>}
+      </div>
+    ) : (
+      <>
+        {cartPanel}
+        {cardPanel}
+      </>
+    )
+
   // Окрема сторінка-каса. ПК: товари ліворуч, кошик праворуч на всю висоту вікна.
   // Телефон: товари на всю ширину, кошик — на весь екран з нижньої смуги.
   return (
     <StoreLayout
       hasPanel
-      panel={
+      panel={withCard(
         <SidePanel
           open={wide || cartOpen}
           onOpenChange={setCartOpen}
@@ -604,7 +661,7 @@ function StoreSale({ networkId, itemId }) {
             <ShiftBar network={network} store={store} layout="center" />
           )}
         </SidePanel>
-      }
+      )}
     >
       {productsArea}
       <ConfirmDialog
@@ -713,10 +770,10 @@ function whereElse(elsewhere, product, here) {
  * Товари для продажу на ПК — таблиця, як на «Товарах» (TABLE_FRAME: шапка прилипає, рамка прокручується сама).
  * Новий вигляд (рішення власника 2026-12-02 «Все разом»): Товар (мініатюра 40px, назва до двох рядків, під нею «Арт. … · код»)
  * · Залишок (мітка) · Ціна (у валюті — нижче сірим) · «+» 36px на ніжно-помаранчевому тлі (уже в кошику — залитий
- * помаранчевим з кількістю). Рядок увесь натискається (миша, Enter, пробіл) — додає товар у кошик; немає залишку чи зміну не
- * відкрито — рядок блідий і недоступний, без наведення.
+ * помаранчевим з кількістю). Рядок (і його фото) натискається (миша, Enter, пробіл) — праворуч картка товару, як на «Товарах»;
+ * у кошик додає лише «+» (рішення власника 2026-12-03); немає залишку чи зміну не відкрито — «+» блідий і недоступний.
  */
-function SaleList({ products: items, total, stockHere, currencies, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk, showForeign = true }) {
+function SaleList({ products: items, total, stockHere, currencies, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk, onOpen, showForeign = true }) {
   // товар з характеристиками (рішення власника 2026-11-22) — як на «Товарах»: рядок-заголовок товару і під ним КОЖЕН
   // варіант своїм рядком (натискання — +1 у кошик, як звичайний товар), разом одним блоком на спільному тлі
   const products = useMemo(() => {
@@ -740,8 +797,6 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
   const photoOf = (i) => (products[i].group ? mainPhotoOf(products[i].group.variants[0]) : products[i].spacer || products[i].variantRow ? null : mainPhotoOf(products[i]))
   const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => keyOf(products[i]), photoOf })
   const cols = 3 + (canAdd ? 1 : 0)
-  // натиснули мініатюру — фото товару на весь екран (прохання власника 2026-12-02)
-  const [viewing, setViewing] = useState(null)
   return (
     <>
       <div ref={frame} className={TABLE_FRAME}>
@@ -773,16 +828,32 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
                   )
                 }
                 if (item.group) {
-                  // заголовок блоку: назва товару, скільки варіантів, ціни від–до, разом тут; сам не додає в кошик
+                  // заголовок блоку: назва товару, скільки варіантів, ціни від–до, разом тут; натиснули — картка всього товару
+                  // (фото за кольорами, залишки за варіантами, характеристики); у кошик — «+» рядка варіанту
                   const { group } = item
                   const here = group.variants.reduce((acc, p) => acc + stockHere.qty(p), 0)
                   const prices = range(group.variants.map((p) => priceUah(p)).filter((v) => v != null))
+                  const open = () => onOpen({ groupId: group.groupId })
                   return (
                     // як на «Товарах»: заголовок блоку — те саме тло й те саме підсвічування при наведенні
-                    <TableRow key={key} {...measure} className={BLOCK}>
+                    <TableRow
+                      key={key}
+                      {...measure}
+                      tabIndex={0}
+                      aria-label={`Картка товару «${group.base}»`}
+                      aria-haspopup="dialog"
+                      onClick={open}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault()
+                          open()
+                        }
+                      }}
+                      className={cn(BLOCK, 'cursor-pointer outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue')}
+                    >
                       <TableCell data-align="start" className="min-w-56 whitespace-normal">
                         <span className="flex items-center gap-3">
-                          <ProductThumb product={group.variants[0]} name={group.base} onOpen={() => setViewing({ ...group.variants[0], name: group.base })} />
+                          <ProductThumb product={group.variants[0]} name={group.base} />
                           <span className="flex min-w-0 flex-col gap-0.5">
                             <span className="line-clamp-2 font-medium">{group.base}</span>
                             <span className="text-xs text-muted-foreground">
@@ -818,7 +889,7 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
                     showForeign={showForeign}
                     onAdd={onAdd}
                     onAsk={onAsk}
-                    onPhotos={setViewing}
+                    onOpen={onOpen}
                   />
                 )
                 })}
@@ -828,30 +899,39 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
           </TableBody>
         </Table>
       </div>
-      <ProductPhotosDialog product={viewing ?? undefined} open={Boolean(viewing)} onOpenChange={(open) => !open && setViewing(null)} />
     </>
   )
 }
 
 /**
- * «+» у рядку каси: значок без тла (як усі кнопки у спокої, власник 2026-12-03), тло — коли навели на рядок; уже в кошику — залитий
- * салатовим з кількістю; попросити в іншій точці — значок вхідних; додати не можна — блідий.
+ * «+» у рядку каси — ЄДИНЕ, що додає товар у кошик (рішення власника 2026-12-03: рядок відкриває картку товару): кнопка 40px з
+ * рамкою, без тла у спокої, тло — під мишкою; уже в кошику — залита салатовим з кількістю (натискання — ще +1); попросити в іншій
+ * точці — значок вхідних; додати не можна — бліда й недоступна. Натискання й клавіші не доходять до рядка (він відкрив би картку).
  */
-function AddMark({ taken, full, ask }) {
+function AddButton({ product, taken, full, ask, onAdd, onAsk }) {
+  const label = ask ? `Попросити «${product.name}» в іншій точці` : `Додати «${product.name}» у кошик`
   return (
-    <span
-      aria-hidden="true"
+    <button
+      type="button"
+      disabled={full && !ask}
+      aria-label={label}
+      onClick={(event) => {
+        event.stopPropagation()
+        if (ask) onAsk({ product, points: ask })
+        else onAdd(product.id)
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
       className={cn(
-        'ml-auto flex h-10 w-fit min-w-10 shrink-0 items-center justify-center rounded-[0.625rem] px-2.5 text-sm font-semibold tabular-nums transition-colors',
+        'ml-auto flex h-10 w-fit min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-[0.625rem] border px-2.5 text-sm font-semibold tabular-nums outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default',
         taken > 0
-          ? 'accent-fill text-gs-accent-fg'
+          ? 'accent-fill border-transparent text-gs-accent-fg'
           : full && !ask
-            ? 'text-gs-900 opacity-50'
-            : 'text-gs-accent-ink group-hover:bg-gs-accent/20 group-focus-visible:bg-gs-accent/20'
+            ? 'border-gs-line text-gs-900 opacity-50'
+            : 'border-gs-line text-gs-accent-ink hover:bg-gs-accent/20'
       )}
     >
-      {taken > 0 ? amount.format(taken) : ask ? <Inbox className="size-4" /> : <Plus className="size-4" />}
-    </span>
+      {taken > 0 ? amount.format(taken) : ask ? <Inbox aria-hidden="true" className="size-4" /> : <Plus aria-hidden="true" className="size-4" />}
+    </button>
   )
 }
 
@@ -862,40 +942,36 @@ const saleSub = (product) => [product.sku && `Арт. ${product.sku}`, product.c
  * Рядок товару в таблиці каси (окремий компонент, memo): додали в кошик, змінилась ціна одного товару — перемальовується
  * лише цей рядок, а не всі видимі. uah — ціна в гривнях, taken — скільки вже в кошику; onAdd / onAsk — сталі функції.
  */
-const SaleRow = memo(function SaleRow({ rowRef, index, product, isVariant, uah, taken, canAdd, stockHere, elsewhere, currencies, showForeign, onAdd, onAsk, onPhotos }) {
+const SaleRow = memo(function SaleRow({ rowRef, index, product, isVariant, uah, taken, canAdd, stockHere, elsewhere, currencies, showForeign, onAdd, onAsk, onOpen }) {
   const foreign = showForeign && product.saleCurrency && product.saleCurrency !== BASE_CURRENCY
   const here = stockHere.qty(product)
-  // усе, що є тут, уже в кошику (або товару немає), або зміну не відкрито — додати не можна
-  const full = !canAdd || taken >= here
-  // немає тут, а є в іншій точці — натискання просить товар там
-  const other = whereElse(elsewhere, product, here)
-  const ask = taken === 0 && other?.ask.length ? other.ask : null
-  const add = () => (ask ? onAsk({ product, points: ask }) : !full && onAdd(product.id))
+  const { full, ask, other } = addState({ product, here, taken, canAdd, elsewhere })
   const sub = saleSub(product)
+  // рядок (і його фото) — картка товару праворуч (рішення власника 2026-12-03, варіант «Б»); у кошик — лише «+»
+  const open = () => onOpen({ id: product.id })
   return (
     <TableRow
       ref={rowRef}
       data-index={index}
-      tabIndex={full && !ask ? undefined : 0}
-      aria-disabled={(full && !ask) || undefined}
-      aria-label={ask ? `Попросити «${product.name}» в іншій точці` : `Додати «${product.name}» у кошик`}
-      onClick={add}
+      tabIndex={0}
+      aria-label={`Картка товару «${product.name}»`}
+      aria-haspopup="dialog"
+      onClick={open}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
-          add()
+          open()
         }
       }}
       className={cn(
-        'group outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
-        full && !ask ? 'hover:bg-transparent' : 'cursor-pointer',
+        'cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
         isVariant && BLOCK
       )}
     >
       {/* варіант — лише значення характеристик («1 л», «Синій · M»), без мініатюри: назва товару — у заголовку блоку */}
       <TableCell data-align="start" className="min-w-56 whitespace-normal">
         <span className={cn('flex items-center gap-3', here === 0 && taken === 0 && !other && 'opacity-55')}>
-          {isVariant ? <span className="w-10 shrink-0" aria-hidden="true" /> : <ProductThumb product={product} onOpen={() => onPhotos(product)} />}
+          {isVariant ? <span className="w-10 shrink-0" aria-hidden="true" /> : <ProductThumb product={product} />}
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className={cn('line-clamp-2', isVariant ? 'text-gs-900' : 'font-medium')}>{isVariant ? optionLabel(product) : product.name}</span>
             {sub && <span className="truncate text-xs text-muted-foreground">{sub}</span>}
@@ -918,12 +994,23 @@ const SaleRow = memo(function SaleRow({ rowRef, index, product, isVariant, uah, 
       </TableCell>
       {canAdd && (
         <TableCell className="w-16">
-          <AddMark taken={taken} full={full} ask={ask} />
+          <AddButton product={product} taken={taken} full={full} ask={ask} onAdd={onAdd} onAsk={onAsk} />
         </TableCell>
       )}
     </TableRow>
   )
 })
+
+/**
+ * Чи можна додати товар у кошик: full — усе, що є тут, уже в кошику (або товару немає), або зміну не відкрито;
+ * ask — немає тут, а є в іншій точці (і можна попросити) — «+» просить товар там; other — де ще є (підпис під назвою).
+ */
+function addState({ product, here, taken, canAdd, elsewhere }) {
+  const full = !canAdd || taken >= here
+  const other = whereElse(elsewhere, product, here)
+  const ask = taken === 0 && other?.ask.length ? other.ask : null
+  return { full, ask, other }
+}
 
 /** Останній вибір галочки «Фіскалізувати чек» на цьому пристрої. */
 const FISCALIZE_KEY = 'ebox.fiscalize'
@@ -934,26 +1021,25 @@ const BLOCK = '[&>td]:bg-gs-a100'
 /**
  * Рядок товару на телефоні й планшеті (новий вигляд, рішення власника 2026-12-02 «Все разом»; було — окремі плитки):
  * назва до двох рядків → під нею «Арт. … · ● 869 шт» (і «у кошику N» помаранчевим) → праворуч ціна і «+». Уже в кошику —
- * рядок ніжно-помаранчевий. Уся смуга натискається (додає товар у кошик); додати не можна — блідий.
+ * рядок ніжно-помаранчевий. Смуга відкриває картку товару, у кошик додає лише «+» праворуч (власник 2026-12-03); додати не можна — «+» блідий.
  * memo: uah — ціна в гривнях, taken — скільки в кошику (числа), решта — сталі; додали товар — перемальовується лише його рядок.
  */
-const SaleTile = memo(function SaleTile({ product, label = null, stockHere, uah, taken, onAdd, canAdd, elsewhere, onAsk, inBlock = false }) {
+const SaleTile = memo(function SaleTile({ product, label = null, stockHere, uah, taken, onAdd, canAdd, elsewhere, onAsk, onOpen, inBlock = false }) {
   const here = stockHere.qty(product)
-  const full = !canAdd || taken >= here
-  const other = whereElse(elsewhere, product, here)
-  const ask = taken === 0 && other?.ask.length ? other.ask : null
+  const { full, ask, other } = addState({ product, here, taken, canAdd, elsewhere })
   const state = stockHere.state(product)
   const text = stockHere.text(here, product.unit)
+  // смуга — картка товару (рішення власника 2026-12-03); у кошик — лише «+» праворуч
   return (
+    <div className={cn('flex min-h-16 w-full items-center gap-3 pr-3', taken > 0 && 'bg-gs-accent/10')}>
     <button
       type="button"
-      disabled={full && !ask}
-      aria-label={ask ? `Попросити «${product.name}» в іншій точці` : `Додати «${product.name}» у кошик`}
-      onClick={() => (ask ? onAsk({ product, points: ask }) : onAdd(product.id))}
+      aria-haspopup="dialog"
+      aria-label={`Картка товару «${product.name}»`}
+      onClick={() => onOpen({ id: product.id })}
       className={cn(
-        'group flex min-h-16 w-full items-center gap-3 py-2.5 pr-3 text-left outline-none transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue active:bg-gs-a100',
-        inBlock ? 'pl-6' : 'pl-4',
-        taken > 0 && 'bg-gs-accent/10'
+        'flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 text-left outline-none transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue active:bg-gs-a100',
+        inBlock ? 'pl-6' : 'pl-4'
       )}
     >
       <span className={cn('flex min-w-0 flex-1 flex-col gap-0.5', here === 0 && taken === 0 && !other && 'opacity-55')}>
@@ -969,8 +1055,9 @@ const SaleTile = memo(function SaleTile({ product, label = null, stockHere, uah,
         {other && <span className="truncate text-xs text-gs-green-fg">{other.note}</span>}
       </span>
       <span className="shrink-0 text-base font-semibold tabular-nums">{uah == null ? '—' : formatUah(uah)}</span>
-      {canAdd && <AddMark taken={0} full={full} ask={ask} />}
     </button>
+      {canAdd && <AddButton product={product} taken={0} full={full} ask={ask} onAdd={onAdd} onAsk={onAsk} />}
+    </div>
   )
 })
 
@@ -978,7 +1065,7 @@ const SaleTile = memo(function SaleTile({ product, label = null, stockHere, uah,
  * Товари для продажу на телефоні й планшеті — рядками в одній картці через лінію (новий вигляд 2026-12-02). Товар з
  * характеристиками — назва товару, під нею кожен варіант своїм рядком (натискання — +1 у кошик) на тлі блоку.
  */
-function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk }) {
+function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd = true, emptyAction, elsewhere, onAsk, onOpen }) {
   // тисячі товарів — віртуальний список (components/virtual-rows): у сторінці лише видимі рядки й запас, без «Ще N…»
   // унизу (рішення власника 2026-12-02)
   const listRef = useRef(null)
@@ -990,7 +1077,7 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
       </EmptyState>
     )
   }
-  const tile = { stockHere, onAdd, canAdd, elsewhere, onAsk }
+  const tile = { stockHere, onAdd, canAdd, elsewhere, onAsk, onOpen }
   return (
     <ul ref={listRef} aria-label="Товари" data-keep-frame="" className="surface flex flex-col divide-y overflow-hidden rounded-xl">
       <VirtualGap height={virtual.top} />
@@ -1002,10 +1089,16 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
           const here = group.variants.reduce((acc, p) => acc + stockHere.qty(p), 0)
           return (
             <li key={key} {...measure} className="flex flex-col">
-              <div className="flex items-baseline justify-between gap-2 px-4 pt-3 pb-1">
+              {/* назва товару з характеристиками — картка всього товару (фото за кольорами, залишки за варіантами, характеристики) */}
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => onOpen({ groupId: group.groupId })}
+                className="flex items-baseline justify-between gap-2 px-4 pt-3 pb-1 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue active:bg-gs-a100"
+              >
                 <span className={cn('line-clamp-2 min-w-0 text-sm font-medium', here === 0 && 'text-muted-foreground')}>{group.base}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{plural(group.variants.length, VARIANT_FORMS)}</span>
-              </div>
+              </button>
               <div className="flex flex-col divide-y bg-gs-a100">
                 {matches.map((v) => (
                   <SaleTile key={v.id} product={v} label={optionLabel(v)} uah={priceUah(v)} taken={inCart(v.id)} inBlock {...tile} />
