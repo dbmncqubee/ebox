@@ -1,13 +1,10 @@
 /**
  * «МОЄ РОБОЧЕ МІСЦЕ» (рішення власника 2026-11-25): у якому магазині людина сьогодні продає з цього пристрою.
  *
- *   Комп’ютер магазину — прив’язує власник (network.devices: [{ deviceId, name, storeId, registrarId?, at }]): з нього продають лише
- *   в цьому магазині, хто б не увійшов.
- *   Телефон і неприв’язаний комп’ютер — людина вибирає магазин раз на день серед тих, де має правило «Продавати»; поки в неї
- *   відкрита зміна, змінити не можна.
- *   Мережа магазину (LAN) — зовнішні адреси, з яких працюють його прив’язані комп’ютери (store_lans). Телефон не з неї — за правилом
- *   працівника (memberPermissions[id].outside): allow — нічого; немає (за замовчуванням) — попередження й сповіщення власнику;
- *   deny — продавати не можна. У магазину немає прив’язаного комп’ютера — мережа невідома, не перевіряємо.
+ *   Людина вибирає магазин раз на день серед тих, де має правило «Продавати»; поки в неї відкрита зміна, змінити не можна.
+ *   «Прив’язати комп’ютер до магазину» ПРИБРАНО (рішення власника 2026-12-03: «функція без користі»): network.devices більше не
+ *   читаємо, а разом з нею — і «мережу магазину» (її знали лише за прив’язаним комп’ютером) та правило працівника «не в мережі
+ *   магазину» (memberPermissions[id].outside). Таблиця store_lans і стовпець workplaces.inside лишаються в базі, але не заповнюються.
  *   Немає правила «Продавати» в магазині — «Попросити доступ на сьогодні»: власник дозволяє — правила копіюються з магазину, де
  *   людина продає, до кінця дня (locations[id].until, src/lib/rules.js).
  *
@@ -18,14 +15,11 @@ import { randomUUID } from 'node:crypto'
 import { ApiError, toAccount } from './auth.js'
 import { loadNetwork, pool } from './db.js'
 import { writeServerRecords } from './sync.js'
-import { lanOf } from './terminals.js'
-import { kasyOf } from '../src/lib/kasy-core.js'
 import { normalizeRules, presetRules, rolesOf } from '../src/lib/rules.js'
 import { formatShortName } from '../src/lib/user-name.js'
 import { clockIn } from '../src/lib/work-hours.js'
 
 const TZ = 'Europe/Kyiv'
-const LAN_DAYS = 14
 
 export const WORKPLACE_SCHEMA = `
 -- де людина сьогодні продає з пристрою (server/workplace.js); day — за Києвом
@@ -42,7 +36,7 @@ CREATE TABLE IF NOT EXISTS workplaces (
   PRIMARY KEY (user_id, device_id, network_id)
 );
 CREATE INDEX IF NOT EXISTS workplaces_network ON workplaces(network_id, day);
--- зовнішні адреси прив’язаних комп’ютерів магазину — «мережа магазину»
+-- (не використовується з 2026-12-03: прив’язку комп’ютера до магазину прибрано; таблицю не видаляємо)
 CREATE TABLE IF NOT EXISTS store_lans (
   network_id text NOT NULL,
   store_id   text NOT NULL,
@@ -50,7 +44,7 @@ CREATE TABLE IF NOT EXISTS store_lans (
   seen_at    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (network_id, store_id, lan)
 );
--- сповіщення власнику: request — просить доступ на сьогодні, outside — почав роботу не в мережі магазину
+-- сповіщення власнику: request — просить доступ на сьогодні (outside — старі, до 2026-12-03: почав роботу не в мережі магазину)
 CREATE TABLE IF NOT EXISTS workplace_notices (
   id          text PRIMARY KEY,
   network_id  text NOT NULL,
@@ -88,8 +82,6 @@ async function deviceOf({ sessionId }) {
   return device
 }
 
-const boundOf = (network, deviceId) => (network.devices ?? []).find((d) => d.deviceId === deviceId) ?? null
-
 function accessIn(network, userId) {
   const owner = network.ownerId === userId
   if (!owner && !(network.memberIds ?? []).includes(userId)) throw new ApiError(403, 'Немає доступу до цієї мережі', { code: 'FORBIDDEN' })
@@ -98,21 +90,6 @@ function accessIn(network, userId) {
 }
 
 const storeOf = (network, storeId) => (network.stores ?? []).find((s) => s.id === storeId) ?? null
-
-/** Чи пристрій у мережі магазину: true / false / null — мережа магазину невідома. */
-async function insideOf(networkId, storeId, ip) {
-  const { rows } = await pool.query(`SELECT lan FROM store_lans WHERE network_id = $1 AND store_id = $2 AND seen_at > now() - interval '${LAN_DAYS} days'`, [networkId, storeId])
-  if (!rows.length) return null
-  return rows.some((r) => r.lan === lanOf(ip))
-}
-
-/** Прив’язаний комп’ютер на зв’язку — запам’ятати мережу його магазину. */
-async function learnLan(network, storeId, ip) {
-  const lan = lanOf(ip)
-  if (!lan || lan === 'unknown') return
-  await pool.query('INSERT INTO store_lans (network_id, store_id, lan) VALUES ($1, $2, $3) ON CONFLICT (network_id, store_id, lan) DO UPDATE SET seen_at = now()', [network.id, storeId, lan])
-  await pool.query(`DELETE FROM store_lans WHERE network_id = $1 AND store_id = $2 AND seen_at < now() - interval '${LAN_DAYS} days'`, [network.id, storeId])
-}
 
 /** Сьогоднішнє місце людини на цьому пристрої. */
 async function currentOf(userId, deviceId, networkId) {
@@ -138,53 +115,34 @@ const note = (network, storeId, user, text, important = false) =>
     important,
   ])
 
-/** Почати роботу: записати місце; не в мережі магазину — журнал і сповіщення власнику (раз на день за магазин). */
-async function record(network, user, device, storeId, inside, notify) {
+/** Почати роботу: записати місце (змінив магазин — запис у журнал). */
+async function record(network, user, device, storeId) {
   const before = await currentOf(user.id, device.id, network.id)
   await pool.query(
-    `INSERT INTO workplaces (user_id, device_id, network_id, store_id, day, inside, device) VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO workplaces (user_id, device_id, network_id, store_id, day, inside, device) VALUES ($1, $2, $3, $4, $5, NULL, $6)
      ON CONFLICT (user_id, device_id, network_id) DO UPDATE SET store_id = EXCLUDED.store_id, day = EXCLUDED.day, inside = EXCLUDED.inside,
        device = EXCLUDED.device, started_at = now(), seen_at = now()`,
-    [user.id, device.id, network.id, storeId, today(), inside, JSON.stringify({ name: device.name, type: device.type })]
+    [user.id, device.id, network.id, storeId, today(), JSON.stringify({ name: device.name, type: device.type })]
   )
-  if (before?.store_id === storeId) return
-  const store = storeOf(network, storeId)
-  if (before) await note(network, storeId, user, `Змінив робоче місце: «${storeOf(network, before.store_id)?.name ?? '—'}» → «${store.name}»`)
-  if (inside !== false || !notify) return
-  await note(network, storeId, user, `Почав роботу в «${store.name}» не з мережі цього магазину (${device.name})`, true)
-  const known = await pool.query("SELECT 1 FROM workplace_notices WHERE kind = 'outside' AND user_id = $1 AND network_id = $2 AND store_id = $3 AND day = $4", [user.id, network.id, storeId, today()])
-  if (known.rowCount) return
-  await pool.query("INSERT INTO workplace_notices (id, network_id, owner_id, user_id, store_id, kind, day) VALUES ($1, $2, $3, $4, $5, 'outside', $6)", [
-    randomUUID(), network.id, network.ownerId, user.id, storeId, today(),
-  ])
+  if (!before || before.store_id === storeId) return
+  await note(network, storeId, user, `Змінив робоче місце: «${storeOf(network, before.store_id)?.name ?? '—'}» → «${storeOf(network, storeId).name}»`)
 }
 
 /* ---------- каса ---------- */
 
 /**
- * Перед дією каси: продавати тут із цього пристрою можна? Прив’язаний комп’ютер — лише його магазин; працівник — лише в
- * сьогоднішньому місці й за правилом «не в мережі магазину». Місця ще немає (старий інтерфейс) — записуємо саме.
+ * Перед дією каси: продавати тут із цього пристрою можна? Працівник — лише в сьогоднішньому місці.
+ * Місця ще немає (старий інтерфейс) — записуємо саме.
  */
-export async function requireWorkplace(who, network, storeId, registrarId = null) {
+export async function requireWorkplace(who, network, storeId) {
   const device = await deviceOf(who)
-  const bound = boundOf(network, device.id)
-  if (bound && storeOf(network, bound.storeId) && bound.storeId !== storeId) {
-    throw new ApiError(403, `Цей комп’ютер — лише для «${storeOf(network, bound.storeId).name}»`, { code: 'BOUND' })
-  }
-  // комп’ютер прив’язано до однієї каси (і вона ще є) — лише вона
-  const kasy = kasyOf(network, storeId)
-  if (bound?.registrarId && registrarId && registrarId !== bound.registrarId && kasy.some((k) => k.id === bound.registrarId)) {
-    throw new ApiError(403, 'Цей комп’ютер прив’язано до іншої каси', { code: 'BOUND' })
-  }
   const access = accessIn(network, who.user.id)
   if (access.owner || !access.sells(storeId)) return // не продає тут — відмовить сама каса
-  const inside = bound ? true : await insideOf(network.id, storeId, who.ip)
-  if (inside === false && access.policy === 'deny') throw new ApiError(403, 'Продавати можна лише в мережі цього магазину', { code: 'OUTSIDE' })
   const current = await currentOf(who.user.id, device.id, network.id)
   if (current && current.store_id !== storeId) {
     throw new ApiError(409, `Сьогодні ви працюєте в «${storeOf(network, current.store_id)?.name ?? 'іншому магазині'}» — спершу змініть робоче місце`, { code: 'OTHER_WORKPLACE' })
   }
-  if (!current) await record(network, who.user, device, storeId, inside, access.policy === 'notify')
+  if (!current) await record(network, who.user, device, storeId)
   else if (Date.now() - new Date(current.seen_at).getTime() > 60000) {
     await pool.query('UPDATE workplaces SET seen_at = now() WHERE user_id = $1 AND device_id = $2 AND network_id = $3', [who.user.id, device.id, network.id])
   }
@@ -193,21 +151,18 @@ export async function requireWorkplace(who, network, storeId, registrarId = null
 /* ---------- API ---------- */
 
 /**
- * GET /api/workplace?networkId → { day, bound: { storeId, registrarId } | null, current: { storeId, startedAt, inside } | null,
- *   shift: { storeId } | null, stores: [{ storeId, inside }], requests: [{ storeId, status }] }
- * Прив’язаний комп’ютер заодно оновлює мережу свого магазину.
+ * GET /api/workplace?networkId → { day, current: { storeId, startedAt, inside } | null, shift: { storeId } | null,
+ *   stores: [{ storeId, inside }], requests: [{ storeId, status }] }. bound і inside — завжди null (лишились для старих програм).
  */
 export async function state(who, url) {
   const network = await loadNetwork(url.searchParams.get('networkId'))
   const access = accessIn(network, who.user.id)
   const device = await deviceOf(who)
-  const bound = boundOf(network, device.id)
-  if (bound && storeOf(network, bound.storeId)) await learnLan(network, bound.storeId, who.ip)
   const current = await currentOf(who.user.id, device.id, network.id)
   if (current) await pool.query('UPDATE workplaces SET seen_at = now() WHERE user_id = $1 AND device_id = $2 AND network_id = $3', [who.user.id, device.id, network.id])
   const stores = []
   for (const s of network.stores ?? []) {
-    if (access.sells(s.id)) stores.push({ storeId: s.id, inside: bound?.storeId === s.id ? true : await insideOf(network.id, s.id, who.ip) })
+    if (access.sells(s.id)) stores.push({ storeId: s.id, inside: null })
   }
   const shift = access.owner ? null : await ownShift(network.id, who.user.id)
   const requests = access.owner
@@ -216,15 +171,15 @@ export async function state(who, url) {
   return {
     day: today(),
     policy: access.policy,
-    bound: bound ? { storeId: bound.storeId, registrarId: bound.registrarId ?? null, name: bound.name } : null,
-    current: current ? { storeId: current.store_id, startedAt: current.started_at, inside: current.inside } : null,
+    bound: null,
+    current: current ? { storeId: current.store_id, startedAt: current.started_at, inside: null } : null,
     shift: shift ? { storeId: shift.storeId } : null,
     stores,
     requests: requests.map((r) => ({ storeId: r.store_id, status: r.status })),
   }
 }
 
-/** POST /api/workplace/start { networkId, storeId, confirmed? } → { current }; CONFIRM_OUTSIDE — спершу спитати людину. */
+/** POST /api/workplace/start { networkId, storeId } → { current }. */
 export async function start(who, body) {
   const network = await loadNetwork(body?.networkId)
   const storeId = str(body?.storeId)
@@ -233,23 +188,14 @@ export async function start(who, body) {
   const access = accessIn(network, who.user.id)
   if (!access.sells(storeId)) throw new ApiError(403, 'Ви не продаєте в цьому магазині', { code: 'FORBIDDEN' })
   const device = await deviceOf(who)
-  const bound = boundOf(network, device.id)
-  if (bound && storeOf(network, bound.storeId) && bound.storeId !== storeId) {
-    throw new ApiError(403, `Цей комп’ютер — лише для «${storeOf(network, bound.storeId).name}»`, { code: 'BOUND' })
-  }
   if (!access.owner) {
     const shift = await ownShift(network.id, who.user.id)
     if (shift && shift.storeId !== storeId) {
       throw new ApiError(409, `Спершу закрийте зміну в «${storeOf(network, shift.storeId)?.name ?? 'іншому магазині'}»`, { code: 'SHIFT_OPEN' })
     }
   }
-  const inside = bound ? true : await insideOf(network.id, storeId, who.ip)
-  if (inside === false && access.policy === 'deny') throw new ApiError(403, `Продавати в «${store.name}» можна лише в мережі цього магазину`, { code: 'OUTSIDE' })
-  if (inside === false && access.policy === 'notify' && body?.confirmed !== true) {
-    throw new ApiError(409, `Ви не в мережі магазину «${store.name}»`, { code: 'CONFIRM_OUTSIDE' })
-  }
-  await record(network, who.user, device, storeId, inside, access.policy === 'notify')
-  return { current: { storeId, startedAt: new Date().toISOString(), inside } }
+  await record(network, who.user, device, storeId)
+  return { current: { storeId, startedAt: new Date().toISOString(), inside: null } }
 }
 
 /** POST /api/workplace/request { networkId, storeId, reason } → { status } — «Попросити доступ на сьогодні». */
@@ -341,6 +287,6 @@ export async function now({ user }, url) {
   return {
     people: rows
       .filter((r) => sees(r.store_id))
-      .map((r) => ({ userId: r.user_id, name: nameOf({ ...r, id: r.user_id }), storeId: r.store_id, startedAt: new Date(r.started_at).toISOString(), device: { name: r.device?.name ?? '', type: r.device?.type ?? 'desktop' }, inside: r.inside })),
+      .map((r) => ({ userId: r.user_id, name: nameOf({ ...r, id: r.user_id }), storeId: r.store_id, startedAt: new Date(r.started_at).toISOString(), device: { name: r.device?.name ?? '', type: r.device?.type ?? 'desktop' }, inside: null })),
   }
 }

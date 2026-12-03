@@ -24,7 +24,7 @@ export const peoplePath = (networkId, who) => `/networks/${networkId}/settings/p
 export const settingsPath = (networkId, section) => `/networks/${networkId}/settings${section ? `/${section}` : ''}`
 /** Налаштування магазину ('stores') / складу ('warehouses') мережі. */
 export const pointSettingsPath = (networkId, kind, itemId) => `/networks/${networkId}/settings/${kind}/${itemId}`
-/** «Магазини й склади» мережі: хто де працює, прив’язані комп’ютери (at — відкрита точка). */
+/** «Магазини й склади» мережі: хто де працює (at — відкрита точка). */
 export const pointsPath = (networkId) => `/networks/${networkId}/settings/points`
 export const storePath = (networkId, storeId) => `/networks/${networkId}/stores/${storeId}`
 /** Сторінка «Каса» магазину (кошик, зміна, оплата). */

@@ -12,7 +12,7 @@ export function FormSection({ title, summary, defaultOpen = false, forceOpen = f
   const [open, setOpen] = useState(defaultOpen)
   const shown = open || forceOpen
   return (
-    <div className={cn('border-t border-gs-a400', className)}>
+    <div className={cn('border-t border-gs-line', className)}>
       <button
         type="button"
         aria-expanded={shown}
@@ -40,7 +40,7 @@ export function FormSection({ title, summary, defaultOpen = false, forceOpen = f
 export function StaticSection({ title, description, className, children, ...props }) {
   const id = useId()
   return (
-    <section aria-labelledby={id} className={cn('flex flex-col gap-3 border-t border-gs-a400 pt-3 pb-4', className)} {...props}>
+    <section aria-labelledby={id} className={cn('flex flex-col gap-3 border-t border-gs-line pt-3 pb-4', className)} {...props}>
       <div className="flex flex-col gap-1">
         <h3 id={id} className="text-sm font-semibold">
           {title}

@@ -126,7 +126,7 @@ export function PromosSection({ network }) {
           <p>Знижка на період сама ставиться на касі — продавцю нічого натискати не треба. Почніть з готової:</p>
           <div className="flex flex-wrap justify-center gap-2">
             {PRESETS.map((p) => (
-              <Button key={p.name} type="button" variant="secondary" aria-haspopup="dialog" className="rounded-full bg-gs-bg/70 shadow-gs-border" onClick={() => setEditing({ preset: p })}>
+              <Button key={p.name} type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setEditing({ preset: p })}>
                 {p.label}
               </Button>
             ))}

@@ -172,7 +172,7 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
         inert={!open}
         data-side-panel=""
         className={cn(
-          'surface-host absolute inset-y-0 right-0 z-30 flex w-96 min-h-0 flex-col border-s border-gs-a400 bg-gs-bg text-card-foreground shadow-gs-drop transition-[translate,visibility] duration-200 ease-out',
+          'surface-host absolute inset-y-0 right-0 z-30 flex w-96 min-h-0 flex-col border-s border-gs-line bg-gs-bg text-card-foreground shadow-gs-drop transition-[translate,visibility] duration-200 ease-out',
           open ? 'translate-x-0' : 'invisible translate-x-full'
         )}
       >
@@ -190,7 +190,7 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
       <aside
         aria-label={title}
         data-side-panel=""
-        className="surface-host glass-panel flex h-full min-h-0 flex-col border-s border-gs-a400 text-card-foreground"
+        className="surface-host glass-panel flex h-full min-h-0 flex-col border-s border-gs-line text-card-foreground"
       >
         {header}
         {sub}

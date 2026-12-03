@@ -255,7 +255,7 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
 
   return (
     <ListBox role="group" aria-labelledby={`${ids}-name`}>
-      <div className="flex min-h-15 items-center gap-3 px-4 py-3">
+      <div className="flex min-h-15 items-center gap-3 p-3">
         <IconBox>
           <Receipt className="size-4" />
         </IconBox>

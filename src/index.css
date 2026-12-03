@@ -43,7 +43,9 @@
   --gs-amber-fg: #9a5a00;
   --gs-blue-700: #7b3fe4;
   --gs-shadow-border: 0 0 #0000;
-  --gs-line: #0c0c0d17;
+  /* ЛІНІЯ — рамки вікон, карток, списків, таблиць і розділювачі: СУЦІЛЬНИЙ колір, ніколи не напівпрозорий (рішення власника
+     2026-12-03: «окантовка ніде не має бути напівпрозорою» — напівпрозора рамка вікна просвічувала сторінку позаду) */
+  --gs-line: var(--gs-gray-300);
   /* перемикач-сегменти (рішення власника 2026-12-01: «майже не видно», «без окантовки»): смуга — напівпрозоре затемнення,
      видно на будь-якому тлі (скло вікна, блок, сторінка); вибраний — щільне тло, без рамки й тіні */
   --gs-seg-track: #0c0c0d0d;
@@ -54,7 +56,7 @@
   /* поле — біле з тонкою лінією краю (index.css «Поля й кнопки — пігулки»), на кремовому тлі видно одразу */
   --gs-field: #0c0c0d12;
   --gs-field-hover: #ffffff;
-  --gs-field-line: #0c0c0d1f;
+  --gs-field-line: var(--gs-line);
   --gs-shadow-menu: 0px 1px 1px #0c0c0d05, 0px 4px 8px -4px #0c0c0d0f, 0px 16px 32px -8px #0c0c0d1f;
   --gs-shadow-modal: 0px 1px 1px #0c0c0d05, 0px 8px 16px -4px #0c0c0d0f, 0px 24px 48px -8px #0c0c0d29;
   --background: var(--gs-bg-200);
@@ -71,8 +73,8 @@
   --accent: var(--gs-alpha-100);
   --accent-foreground: var(--gs-gray-1000);
   --destructive: var(--gs-red-fg);
-  --border: var(--gs-alpha-400);
-  --input: var(--gs-alpha-400);
+  --border: var(--gs-line);
+  --input: var(--gs-line);
   --ring: var(--gs-blue-700);
   --sidebar: #ece7dd;
   --sidebar-primary: var(--gs-gray-1000);
@@ -115,13 +117,13 @@
   --gs-amber-fg: #f0b24a;
   --gs-blue-700: #b49cff;
   --gs-shadow-border: 0 0 #0000;
-  --gs-line: #f4f1eb1c;
+  --gs-line: var(--gs-gray-400);
   --gs-seg-track: #f4f1eb12;
   --gs-seg-active: #f4f1eb;
   --gs-seg-active-fg: #0c0c0d;
   --gs-field: #f4f1eb14;
   --gs-field-hover: #f4f1eb17;
-  --gs-field-line: #f4f1eb1f;
+  --gs-field-line: var(--gs-line);
   --gs-shadow-menu: 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
   --gs-shadow-modal: 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
   --background: var(--gs-bg-200);
@@ -138,8 +140,8 @@
   --accent: var(--gs-alpha-100);
   --accent-foreground: var(--gs-gray-1000);
   --destructive: var(--gs-red-fg);
-  --border: var(--gs-alpha-400);
-  --input: var(--gs-alpha-400);
+  --border: var(--gs-line);
+  --input: var(--gs-line);
   --ring: var(--gs-blue-700);
   --sidebar: #141416;
   --sidebar-primary: var(--gs-gray-1000);
@@ -200,6 +202,7 @@
   --color-gs-violet: var(--gs-violet);
   --color-gs-seg-active-fg: var(--gs-seg-active-fg);
   --color-gs-field-line: var(--gs-field-line);
+  --color-gs-line: var(--gs-line);
   --shadow-gs-border: var(--gs-shadow-border);
   --color-gs-seg-track: var(--gs-seg-track);
   --color-gs-seg-active: var(--gs-seg-active);
@@ -235,7 +238,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   html {
     color-scheme: light dark;
@@ -342,7 +345,7 @@
   }
   :is(.surface, .surface-host) .surface,
   :is(.surface, .surface-host) .surface .surface {
-    --border: var(--gs-alpha-400);
+    --border: var(--gs-line);
     --accent: var(--gs-alpha-100);
   }
 }
@@ -516,13 +519,13 @@
   border: 0;
   border-radius: 0;
   padding-inline: 0;
-  box-shadow: inset 0 -1px 0 var(--gs-alpha-400);
+  box-shadow: inset 0 -1px 0 var(--gs-line);
 }
 [data-list-box] {
   background-color: transparent;
   border: 0;
   border-radius: 0;
-  box-shadow: inset 0 -1px 0 var(--gs-alpha-400);
+  box-shadow: inset 0 -1px 0 var(--gs-line);
 }
 [data-list-box] > *,
 .surface:not(button, a, [data-keep-frame])[class*='divide-y'] > * {
@@ -553,7 +556,7 @@
 
 /*
  * РЯДКИ НАЛАШТУВАНЬ (рішення власника 2026-12-03, будова «А»): на сторінках керування (settings-blocks.jsx) список чи блок розділу —
- * у рамці: тло картки, заокруглення 12px, тонка рамка, рядки через лінію, поля рядка 16px. Лише верхній рівень (список у блоці — без
+ * у рамці: тло картки, заокруглення 12px, тонка рамка, рядки через лінію, поля рядка 12px З УСІХ БОКІВ (власник 2026-12-03: від краю картки до поля чи кнопки — стільки ж, скільки між кнопками). Лише верхній рівень (список у блоці — без
  * другої рамки). Вікна й бокові панелі — як і були, без рамок (правило вище).
  */
 .settings-block.settings-block :is([data-list-box], [data-block]):not(:is([data-list-box], [data-block]) *) {
@@ -564,10 +567,10 @@
   overflow: hidden;
 }
 .settings-block.settings-block [data-list-box]:not([data-block] *) > * {
-  padding-inline: 1rem;
+  padding-inline: 0.75rem;
 }
 .settings-block.settings-block [data-block]:not(:is([data-list-box], [data-block]) *) {
-  padding: 1rem;
+  padding: 0.75rem;
 }
 /* «Порожньо» (EmptyState) на сторінках керування — рядок-примітка в рамці, ліворуч: значок → назва сірим, під ними — кнопки
    (не велика картка посередині; малюнок — лише поза налаштуваннями) */
@@ -578,7 +581,7 @@
   justify-content: flex-start;
   gap: 0.75rem;
   min-height: 4rem;
-  padding: 0.75rem 1rem;
+  padding: 0.75rem;
   text-align: left;
   border-radius: 0.75rem;
   background: var(--card);
@@ -614,12 +617,12 @@
   /* картка (колишня «скляна»): той самий колір, що й раніше на тлі сторінки, але суцільний; світлий відблиск згори, тонка рамка */
   --glass-bg: color-mix(in srgb, #ffffff 62%, var(--background));
   --glass-hi: color-mix(in srgb, #ffffff 85%, transparent);
-  --glass-line: #00000012;
+  --glass-line: var(--gs-line);
 }
 :root[data-theme="dark"] {
   --glass-bg: color-mix(in srgb, #ffffff 5%, var(--background));
   --glass-hi: #ffffff14;
-  --glass-line: #ffffff1a;
+  --glass-line: var(--gs-line);
 }
 /* картка «головні числа, кроки, «Порожньо»» — суцільна, без розмиття */
 .glass-card {

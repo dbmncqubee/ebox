@@ -65,7 +65,7 @@ export function AboutTab() {
             title: 'Версія',
             content: (
               <ListBox>
-                <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <div className="flex flex-wrap items-center gap-3 p-3">
                   <AppLogo className="size-10" />
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="text-sm font-medium">EBox</span>
@@ -106,7 +106,7 @@ export function AboutTab() {
 /** Рядок стану оновлення під карткою (порожньо, поки не перевіряли). */
 function UpdateStatus({ update }) {
   const row = (icon, text, tone = '', action = null) => (
-    <div className="flex min-h-16 flex-wrap items-center gap-3 px-4 py-3">
+    <div className="flex min-h-16 flex-wrap items-center gap-3 p-3">
       <span className={`flex min-w-0 flex-1 items-center gap-2 text-sm ${tone}`}>
         {icon}
         <span>{text}</span>
@@ -132,7 +132,7 @@ function UpdateStatus({ update }) {
       )
     case 'downloading':
       return (
-        <div className="flex min-h-16 flex-col justify-center gap-2 px-4 py-3">
+        <div className="flex min-h-16 flex-col justify-center gap-2 p-3">
           <div className="flex items-center justify-between gap-2 text-sm">
             <span>Завантажуємо версію {update.version}…</span>
             <span className="text-muted-foreground tabular-nums">

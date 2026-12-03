@@ -72,7 +72,7 @@ export function NetworkPrintTab({ network }) {
             return (
               <li
                 key={template.id}
-                className="@container px-4 py-3"
+                className="@container p-3"
               >
                 {/* рядок вузький (вікно налаштувань) — кнопки під назвою; широкий — усе в один ряд */}
                 <div className="flex flex-col gap-3 @lg:flex-row @lg:items-center @lg:gap-3">
@@ -173,7 +173,7 @@ export function NetworkPrintTab({ network }) {
         </h3>
         {/* рядок у рамці — як рядки етикеток вище */}
         <ListBox>
-          <div className="flex flex-col gap-3 px-4 py-3 @lg:flex-row @lg:items-center @lg:gap-3">
+          <div className="flex flex-col gap-3 p-3 @lg:flex-row @lg:items-center @lg:gap-3">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               {/* значок — білий «папірець» 64×48, як мініатюри етикеток */}
               <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-md bg-white shadow-gs-border text-gs-700">

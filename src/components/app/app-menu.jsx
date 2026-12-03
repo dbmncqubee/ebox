@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { matchPath, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, MapPinOff, Package, Plus, Receipt, Settings, Store, UserRound, Warehouse, Wifi, Zap } from 'lucide-react'
+import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock, LogOut, MapPinOff, Package, Plus, Receipt, Settings, Store, UserRound, Warehouse, Zap } from 'lucide-react'
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { ScanButton } from '@/components/scan-button'
@@ -258,7 +258,7 @@ function MenuGroups({ groups, pathname, badge, onNavigate, line = false }) {
   return groups.map((group, i) => (
     // пункти групи — через 12px, як і від краю панелі до кнопок (власник 2026-12-03: «відступи між кнопками такі самі, як від країв,
     // як було»; «Чіткі групи» стискали до 2px); група з назвою чи після іншої — з лінією згори і 12px під нею
-    <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('flex flex-col gap-3', (group.title || i > 0 || line) && 'border-t border-gs-a200 pt-3')}>
+    <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('flex flex-col gap-3', (group.title || i > 0 || line) && 'border-t border-gs-line pt-3')}>
       {group.title && <div className={GROUP_TITLE}>{group.title}</div>}
       {group.items.map((item) => (
         <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} onNavigate={onNavigate} />
@@ -291,11 +291,11 @@ function useCreateNetwork(onNavigate) {
   return { create: () => setCreating(true), dialog }
 }
 
-const EMPTY_PLACE = { stores: [], requests: [], store: null, storeId: null, locked: null, bound: null, owner: true, inside: () => null }
+const EMPTY_PLACE = { stores: [], requests: [], store: null, storeId: null, locked: null, owner: true }
 
 /**
  * Плитка вгорі панелі: бізнес, під ним — де людина сьогодні працює («● Центр · Каса 1»). Натиснули — список: магазини, де вона
- * продає, → її бізнеси → «Усі мережі», «Створити мережу». Прив’язаний комп’ютер чи відкрита зміна — магазини з замком.
+ * продає, → її бізнеси → «Усі мережі», «Створити мережу». Відкрита зміна — решта магазинів із замком.
  * Вибирати нічого — просто плитка (із замком, якщо магазин зафіксовано).
  */
 function PlaceTile({ networks, network, onNavigate }) {
@@ -311,7 +311,7 @@ function PlaceTile({ networks, network, onNavigate }) {
     onNavigate?.()
     navigate(to)
   }
-  const { start, error, setError, dialog: startDialog } = useStartWork(network, (storeId) => go(salePath(network.id, storeId)))
+  const { start, error, setError } = useStartWork(network, (storeId) => go(salePath(network.id, storeId)))
   const sells = Boolean(network && usesWorkplace(network))
   const place = sells ? here : EMPTY_PLACE
   const solo = network ? soloOf(network) : null
@@ -325,8 +325,8 @@ function PlaceTile({ networks, network, onNavigate }) {
       : solo
         ? [solo.item.name === network.name ? (solo.kind === 'stores' ? 'Магазин' : 'Склад') : solo.item.name, solo.item.address].filter(Boolean).join(' · ')
         : 'Мережа'
-  const canAsk = sells && !place.owner && place.locked !== 'bound'
-  const stores = sells && (place.stores.length > 1 || place.locked) ? (place.locked === 'bound' ? [] : place.stores) : []
+  const canAsk = sells && !place.owner
+  const stores = sells && (place.stores.length > 1 || place.locked) ? place.stores : []
   const lockText = place.locked ? LOCK_TEXT[place.locked](place) : ''
   const content = (
     <>
@@ -358,7 +358,6 @@ function PlaceTile({ networks, network, onNavigate }) {
                 <DropdownMenuItem key={s.id} disabled={Boolean(place.locked) && s.id !== place.storeId} onSelect={() => (s.id === place.storeId ? go(salePath(network.id, s.id)) : start(s.id))}>
                   <Store aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate">{s.name}</span>
-                  {place.inside(s.id) === true && <Wifi aria-label="Ви в мережі цього магазину" />}
                   {s.id === place.storeId ? <Check aria-label="Зараз тут" /> : place.locked && <Lock aria-label="Змінити не можна" />}
                 </DropdownMenuItem>
               ))}
@@ -420,7 +419,6 @@ function PlaceTile({ networks, network, onNavigate }) {
           }}
         />
       )}
-      {startDialog}
       {sells && !place.owner && <RequestAccessDialog network={network} open={asking} onOpenChange={setAsking} />}
       {dialog}
     </div>
@@ -462,7 +460,7 @@ function PanelFooter({ onNavigate }) {
   }
   const notesLabel = notifications > 0 ? `Сповіщення: ${notifications}` : 'Сповіщення'
   return (
-    <div className="flex shrink-0 items-center gap-2 border-t border-gs-a400 p-2">
+    <div className="flex shrink-0 items-center gap-2 border-t border-gs-line p-2">
       <ProfileMenu onNavigate={onNavigate} />
       <Hint label={notesLabel} side="top">
         <button type="button" aria-haspopup="dialog" aria-label={notesLabel} className={icon} onClick={run(openNotifications)}>
@@ -555,7 +553,7 @@ export function LivePanel({ onNavigate, className, focusSearch = false, shortcut
     onNavigate?.()
   }
   return (
-    <nav aria-label="Меню" className={cn('surface-host glass-panel flex w-76 shrink-0 flex-col border-e border-gs-a400', className)}>
+    <nav aria-label="Меню" className={cn('surface-host glass-panel flex w-76 shrink-0 flex-col border-e border-gs-line', className)}>
       <div className="flex shrink-0 flex-col gap-3 p-3">
         <div className="flex items-center gap-3">
           <SearchInput
@@ -632,7 +630,7 @@ export function CompactPanel() {
   const title = atWork ? workplace.store.name : network ? placeName(network) : 'Усі мережі'
   const iconButton = ICON_BUTTON
   return (
-    <nav aria-label="Меню" className="surface-host glass-panel flex w-22 shrink-0 flex-col items-center gap-3 border-e border-gs-a400 px-2 py-3">
+    <nav aria-label="Меню" className="surface-host glass-panel flex w-22 shrink-0 flex-col items-center gap-3 border-e border-gs-line px-2 py-3">
       <Sheet
         open={open}
         onOpenChange={(v) => {
@@ -676,7 +674,7 @@ export function CompactPanel() {
       <span aria-hidden="true" className="h-0.5 w-10 shrink-0 rounded-full bg-border" />
       <div className="scroll-quiet flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto">
         {groups.map((group, i) => (
-          <div key={group.key} className={cn('flex flex-col gap-2', i > 0 && 'border-t border-gs-a400 pt-2')}>
+          <div key={group.key} className={cn('flex flex-col gap-2', i > 0 && 'border-t border-gs-line pt-2')}>
             {group.items.filter((item) => !item.sub).map((item) => {
               const active = isCurrent(pathname, item)
               const count = badge(item)

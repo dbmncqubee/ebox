@@ -157,7 +157,7 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
               )}
               {state === 'scanning' && (
                 <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                  <div className="relative h-1/4 w-[80%] max-w-md rounded-xl shadow-[0_0_0_9999px_rgb(0_0_0/0.45)] ring-2 ring-white/90">
+                  <div className="relative h-1/4 w-[80%] max-w-md rounded-xl shadow-[0_0_0_9999px_rgb(0_0_0/0.45)] ring-2 ring-white">
                     <div className="absolute inset-x-4 top-1/2 h-0.5 -translate-y-1/2 animate-pulse rounded-full bg-red-500" />
                   </div>
                 </div>

@@ -32,18 +32,6 @@ import { formatShortName } from '@/lib/user-name'
 import { daysOf, presetDays } from '@/lib/work-hours'
 import { cn } from '@/lib/utils'
 
-/** Продає з пристрою не в мережі магазину (server/workplace.js). */
-const OUTSIDE = [
-  { value: 'allow', label: 'Дозволити' },
-  { value: 'notify', label: 'Зі сповіщенням' },
-  { value: 'deny', label: 'Заборонити' },
-]
-const OUTSIDE_TEXT = {
-  allow: 'Продає з будь-якого місця, без сповіщень.',
-  notify: 'Програма попередить працівника, а ви отримаєте сповіщення.',
-  deny: 'Продавати можна лише в мережі магазину.',
-}
-
 /** Що видно про залишки інших точок (stockOthers, stockOthersMode). */
 const SIGHTS = [
   { value: 'no', label: 'Не бачить' },
@@ -284,19 +272,6 @@ function MemberEditor({ network, member, staffMember, onClose }) {
                         {current.kind === 'stores' && rules?.sell && (
                           <p className="text-xs text-muted-foreground">Від чийого імені продає — залежить від каси, за якою працює (налаштування магазину → «Каса»).</p>
                         )}
-                        {/* одне на людину в мережі: видно в кожному магазині, де вона продає */}
-                        {!solo && rules?.sell && (
-                          <div className="flex flex-col gap-2">
-                            <Segmented
-                              showLabel
-                              label="Якщо пристрій не в мережі магазину"
-                              options={OUTSIDE}
-                              value={draft.outside ?? 'notify'}
-                              onChange={(value) => setDraft(({ outside: _outside, ...prev }) => (value === 'notify' ? prev : { ...prev, outside: value }))}
-                            />
-                            <p className="text-xs text-muted-foreground">{OUTSIDE_TEXT[draft.outside ?? 'notify']} Мережу магазину задає його прив’язаний комп’ютер (налаштування мережі, «Магазини й склади»).</p>
-                          </div>
-                        )}
                       </>
                     ),
                   }}
@@ -354,7 +329,7 @@ function MemberEditor({ network, member, staffMember, onClose }) {
               </>
             )}
 
-            {!solo && <h3 className="border-t border-gs-a400 pt-3 text-sm font-semibold">Для всієї мережі</h3>}
+            {!solo && <h3 className="border-t border-gs-line pt-3 text-sm font-semibold">Для всієї мережі</h3>}
             <Sections
               sections={NETWORK_SECTIONS.map((x) => (x.key === 'settings' && solo ? { ...x, label: 'Налаштування' } : x))}
               values={draft.network}

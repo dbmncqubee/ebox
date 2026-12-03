@@ -269,7 +269,7 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
           type="button"
           data-open=""
           onClick={onOpen}
-          className="flex min-w-0 flex-1 flex-col gap-1 text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+          className="flex min-w-0 flex-1 flex-col gap-1 text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring focus-visible:after:ring-inset"
         >
           <span className="text-sm font-medium">{n.title}</span>
           <span className="truncate text-xs text-muted-foreground">

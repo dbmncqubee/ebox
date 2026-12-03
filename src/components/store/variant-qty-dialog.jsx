@@ -94,7 +94,7 @@ export function VariantQtyDialog({ group, open, onOpenChange, storeId, current, 
                             ) : (
                               <span
                                 aria-label={`${rv} ${cv}: такого варіанту немає`}
-                                className="block h-9 w-16 rounded-md bg-[repeating-linear-gradient(-45deg,transparent_0_5px,var(--gs-alpha-200)_5px_6px)] shadow-[inset_0_0_0_1px_var(--gs-alpha-400)]"
+                                className="block h-9 w-16 rounded-md bg-[repeating-linear-gradient(-45deg,transparent_0_5px,var(--gs-alpha-200)_5px_6px)] shadow-[inset_0_0_0_1px_var(--gs-line)]"
                               />
                             )}
                           </td>
@@ -121,7 +121,7 @@ export function VariantQtyDialog({ group, open, onOpenChange, storeId, current, 
           ) : (
             <ul className="flex flex-col">
               {group.variants.map((p) => (
-                <li key={p.id} className="flex items-center gap-3 border-t border-gs-a400 px-1 py-2 first:border-t-0">
+                <li key={p.id} className="flex items-center gap-3 border-t border-gs-line px-1 py-2 first:border-t-0">
                   <span className="min-w-0 flex-1 text-sm font-medium">{optionLabel(p)}</span>
                   {field(p)}
                 </li>

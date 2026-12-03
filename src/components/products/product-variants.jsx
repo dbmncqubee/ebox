@@ -398,7 +398,7 @@ function VariantPhotoCell({ label, row, shared, busy, onPick, onFiles, onChange 
         'relative flex size-10 items-center justify-center rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
         photo ? 'bg-white shadow-gs-border' : 'text-gs-700 hover:bg-gs-100 hover:text-gs-1000',
         // «стос»: своїх фото кілька — позаду ще дві картки
-        count > 1 && 'shadow-[0_0_0_1px_var(--gs-alpha-400),3px_3px_0_-1px_var(--gs-bg),3px_3px_0_0_var(--gs-alpha-400),6px_6px_0_-1px_var(--gs-bg),6px_6px_0_0_var(--gs-alpha-400)]',
+        count > 1 && 'shadow-[0_0_0_1px_var(--gs-line),3px_3px_0_-1px_var(--gs-bg),3px_3px_0_0_var(--gs-line),6px_6px_0_-1px_var(--gs-bg),6px_6px_0_0_var(--gs-line)]',
         over && 'outline-2 outline-offset-2 outline-gs-blue'
       )}
     >
@@ -473,7 +473,7 @@ function VariantPhotoCell({ label, row, shared, busy, onPick, onFiles, onChange 
                   onClick={onPick}
                   disabled={busy}
                   aria-label="Додати фото"
-                  className="flex size-16 flex-col items-center justify-center gap-1 rounded-md text-xs text-gs-900 shadow-[inset_0_0_0_1px_var(--gs-alpha-400)] outline-none hover:bg-gs-100 hover:text-gs-1000 focus-visible:outline-2 focus-visible:outline-gs-blue"
+                  className="flex size-16 flex-col items-center justify-center gap-1 rounded-md text-xs text-gs-900 shadow-[inset_0_0_0_1px_var(--gs-line)] outline-none hover:bg-gs-100 hover:text-gs-1000 focus-visible:outline-2 focus-visible:outline-gs-blue"
                 >
                   {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />}
                   Ще
@@ -774,15 +774,15 @@ export function VariantsTab({ state, onChange, self, storeId, defaults, currenci
             <table className="w-full min-w-[60rem] border-separate border-spacing-0 text-sm">
               <thead>
                 <tr className="text-left text-xs text-gs-900">
-                  <th className="h-8 border-b border-gs-a400 px-1 font-medium">Фото</th>
-                  <th className="h-8 border-b border-gs-a400 px-1 font-medium">Варіант</th>
-                  <th className="h-8 border-b border-gs-a400 px-1 font-medium">Артикул</th>
-                  <th className="h-8 border-b border-gs-a400 px-1 font-medium">Штрихкод</th>
-                  {showPurchase && <th className="h-8 border-b border-gs-a400 px-1 text-right font-medium">Закупівля</th>}
-                  <th className="h-8 border-b border-gs-a400 px-1 text-right font-medium">Ціна</th>
-                  <th className="h-8 border-b border-gs-a400 px-1 text-right font-medium">Кількість</th>
-                  <th className="h-8 border-b border-gs-a400 px-1 text-right font-medium">Мін. залишок</th>
-                  <th className="h-8 border-b border-gs-a400 px-1">
+                  <th className="h-8 border-b border-gs-line px-1 font-medium">Фото</th>
+                  <th className="h-8 border-b border-gs-line px-1 font-medium">Варіант</th>
+                  <th className="h-8 border-b border-gs-line px-1 font-medium">Артикул</th>
+                  <th className="h-8 border-b border-gs-line px-1 font-medium">Штрихкод</th>
+                  {showPurchase && <th className="h-8 border-b border-gs-line px-1 text-right font-medium">Закупівля</th>}
+                  <th className="h-8 border-b border-gs-line px-1 text-right font-medium">Ціна</th>
+                  <th className="h-8 border-b border-gs-line px-1 text-right font-medium">Кількість</th>
+                  <th className="h-8 border-b border-gs-line px-1 text-right font-medium">Мін. залишок</th>
+                  <th className="h-8 border-b border-gs-line px-1">
                     <span className="sr-only">Прибрати</span>
                   </th>
                 </tr>

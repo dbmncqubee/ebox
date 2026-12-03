@@ -703,7 +703,7 @@ function Canvas({ template: t, context, scale, grid, selectedId, onSelect, onFit
     >
       {/* етикетка → розмір під нею, 12px */}
       <div className="flex min-h-full min-w-full flex-col items-center justify-center gap-2 p-8" style={{ width: 'max-content' }}>
-        <div className="relative shrink-0 rounded-[0.125rem] shadow-lg ring-1 ring-black/10" style={{ width, height }}>
+        <div className="relative shrink-0 rounded-[0.125rem] shadow-lg ring-1 ring-gs-line" style={{ width, height }}>
           <div
             className="absolute top-0 left-0 origin-top-left"
             style={{ width: `${t.width}mm`, height: `${t.height}mm`, transform: `scale(${scale})` }}

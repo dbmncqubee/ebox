@@ -63,7 +63,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
   const openAccountSettings = useAccountSettings()
   // каса на сервері: чи можна мені тут продавати і стан кас магазину (касир каси, ключ КЕП, зміна)
   const cash = useCashStatus(network.id, store.id, shifts)
-  // каси магазину (lib/kasy-core.js); комп’ютер, прив’язаний до каси, бачить лише її
+  // каси магазину (lib/kasy-core.js)
   const registrars = registrarsHere(network, store.id, cash)
   const serverOnline = useServerOnline(cash)
   const myCashierId = cash.cashier?.cashierId ?? null
@@ -176,7 +176,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
               </Badge>
             )}
             {noDps && (
-              <Badge variant="outline" className="shrink-0 border-gs-amber/50 text-gs-amber-fg">
+              <Badge variant="outline" className="shrink-0 border-gs-amber text-gs-amber-fg">
                 Без ДПС
               </Badge>
             )}
@@ -261,7 +261,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
       {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
       {busy ? 'Відкриваємо…' : 'Відкрити зміну'}
       {!busy && registrar.mode !== 'production' && (
-        <Badge variant="outline" className="shrink-0 border-primary-foreground/40 text-primary-foreground">
+        <Badge variant="outline" className="shrink-0 border-primary-foreground text-primary-foreground">
           {registrar.mode === 'off' ? 'Без ДПС' : 'Тест'}
         </Badge>
       )}

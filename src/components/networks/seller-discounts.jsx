@@ -98,7 +98,7 @@ export function DiscountFlow({ network }) {
   return (
     <ListBox as="ol">
       {steps.map((s, i) => (
-        <li key={s.title} className="flex min-h-15 items-center gap-3 px-4 py-3">
+        <li key={s.title} className="flex min-h-15 items-center gap-3 p-3">
           <span aria-hidden="true" className={cn('flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold tabular-nums', s.on ? 'accent-fill text-white' : 'bg-gs-100 text-gs-900')}>
             {i + 1}
           </span>

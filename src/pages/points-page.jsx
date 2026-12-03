@@ -122,8 +122,8 @@ function PointsTable({ network }) {
   return (
     <div className="flex flex-col gap-3">
       {searchable && <SearchField value={query} onChange={setQuery} placeholder="Назва або адреса" label="Пошук магазинів і складів" className="flex items-center gap-2" />}
-      {/* у рамці, як розділи нижче (рішення власника 2026-12-03: «до ідеалу») */}
-      <div className={cn(TABLE_FRAME, 'rounded-xl bg-gs-bg shadow-gs-border')}>
+      {/* таблиця — як усі таблиці програми: пласка, без рамки-картки (власник 2026-12-03: «чому ця таблиця не як скрізь?») */}
+      <div className={TABLE_FRAME}>
         <Table>
           <TableHeader>
             <TableRow>
@@ -166,7 +166,7 @@ function PointsTable({ network }) {
                     </TableCell>
                     <TableCell className="max-w-80 text-sm whitespace-normal text-muted-foreground @max-[44rem]:hidden">{p.item.address || '—'}</TableCell>
                     <TableCell className="whitespace-normal">
-                      {p.kind !== 'stores' ? <span className="text-muted-foreground">—</span> : p.registrars.length ? p.registrars.map((r) => r.name).join(', ') : <Badge variant="outline" className="border-gs-amber/50 text-gs-amber-fg">Немає каси</Badge>}
+                      {p.kind !== 'stores' ? <span className="text-muted-foreground">—</span> : p.registrars.length ? p.registrars.map((r) => r.name).join(', ') : <Badge variant="outline" className="border-gs-amber text-gs-amber-fg">Немає каси</Badge>}
                     </TableCell>
                     <TableCell className={cn('whitespace-normal @max-[34rem]:hidden', !names.length && 'text-muted-foreground')}>{names.join(', ') || '—'}</TableCell>
                     <TableCell className="w-10">
@@ -191,7 +191,7 @@ function NetworkName({ network }) {
   return (
     <ListBox>
       {editing ? (
-        <div className="px-4 py-3">
+        <div className="p-3">
           <TitleForm edit={edit} onDone={() => setEditing(false)} />
         </div>
       ) : (

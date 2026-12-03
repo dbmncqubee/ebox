@@ -28,7 +28,7 @@ function Page({ html, title, width }) {
   const scale = width / A4_PX
   return (
     <div
-      className="relative shrink-0 overflow-hidden bg-white shadow-md ring-1 ring-black/5"
+      className="relative shrink-0 overflow-hidden bg-white shadow-md ring-1 ring-gs-line"
       style={{ width: A4_PX * scale, height: (height || 1123) * scale }}
     >
       <iframe

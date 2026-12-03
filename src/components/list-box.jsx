@@ -40,7 +40,7 @@ export function IconBox({ icon: Icon, tone = 'default', size = 'md', className, 
  */
 export function Block({ title, actions, as: Tag = 'section', className, children, ...props }) {
   return (
-    <Tag data-block="" aria-label={Tag === 'section' && typeof title === 'string' ? title : undefined} className={cn('flex min-w-0 flex-col gap-3 overflow-hidden rounded-xl bg-gs-bg p-4 text-sm text-gs-1000 shadow-gs-border', className)} {...props}>
+    <Tag data-block="" aria-label={Tag === 'section' && typeof title === 'string' ? title : undefined} className={cn('flex min-w-0 flex-col gap-3 overflow-hidden rounded-xl bg-gs-bg p-3 text-sm text-gs-1000 shadow-gs-border', className)} {...props}>
       {(title || actions) && (
         <div className="flex min-h-5 flex-wrap items-center justify-between gap-x-2 gap-y-2">
           {title && <h3 className="text-base font-semibold">{title}</h3>}
@@ -55,14 +55,14 @@ export function Block({ title, actions, as: Tag = 'section', className, children
 /** Список рядків у блоці: лінії між рядками, тло наведення не виходить за заокруглення. */
 export function ListBox({ as: Tag = 'div', className, children, ...props }) {
   return (
-    <Tag data-list-box="" className={cn('flex flex-col divide-y divide-gs-a400 overflow-hidden rounded-xl bg-gs-bg text-gs-1000 shadow-gs-border', className)} {...props}>
+    <Tag data-list-box="" className={cn('flex flex-col divide-y divide-gs-line overflow-hidden rounded-xl bg-gs-bg text-gs-1000 shadow-gs-border', className)} {...props}>
       {children}
     </Tag>
   )
 }
 
 /**
- * Рядок списку: з боків 20px — як усередині Block (рішення власника 2026-11-20), згори й знизу 12px.
+ * Рядок списку: поля 12px з усіх боків (власник 2026-12-03: від краю до вмісту — як між кнопками).
  * icon / iconTone — квадрат ліворуч; title + description — назва (14px) і опис під нею (12px сірий);
  * end — праворуч (перемикач, сума, «⋯», ›). onClick / href через as — рядок натискається весь.
  * children — те, що під рядком (поле, що відкривається перемикачем) — з відступом 8px.
@@ -73,7 +73,7 @@ export function ListRow({ icon, iconTone, title, description, end, as: Tag = 'di
     <Tag
       {...(Tag === 'button' ? { type: 'button' } : {})}
       className={cn(
-        'flex w-full flex-col gap-3 px-4 py-3 text-left',
+        'flex w-full flex-col gap-3 p-3 text-left',
         interactive && 'outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100',
         className
       )}
@@ -113,7 +113,7 @@ export function SettingRow({ label, hint, htmlFor, control, inline = false, tone
     </div>
   )
   return (
-    <Tag className={cn('flex flex-col gap-3 px-4 py-3', className)}>
+    <Tag className={cn('flex flex-col gap-3 p-3', className)}>
       <div className={cn('flex min-h-10 gap-x-6 gap-y-3', inline ? 'items-center' : 'flex-col @xl:flex-row @xl:items-center')}>
         {media ? (
           <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -170,7 +170,7 @@ export function RowActions({ className, children }) {
  */
 export function ActionRow({ status, children }) {
   return (
-    <div className="flex flex-wrap items-center justify-end gap-3 px-4 py-3">
+    <div className="flex flex-wrap items-center justify-end gap-3 p-3">
       <p role="status" className="min-w-0 flex-1 text-sm text-muted-foreground empty:hidden">
         {status}
       </p>
@@ -182,7 +182,7 @@ export function ActionRow({ status, children }) {
 /** Рядок-примітка в рамці (порожньо, «Ще ніхто не почав роботу», текст-пояснення) — ліворуч, сірим, як назва рядка. */
 export function NoteRow({ icon: Icon, tone, className, children }) {
   return (
-    <div className={cn('flex min-h-16 items-center gap-3 px-4 py-3 text-sm', tone === 'warning' ? 'text-gs-amber-fg' : 'text-muted-foreground', className)}>
+    <div className={cn('flex min-h-16 items-center gap-3 p-3 text-sm', tone === 'warning' ? 'text-gs-amber-fg' : 'text-muted-foreground', className)}>
       {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
       <div className="min-w-0 flex-1">{children}</div>
     </div>
@@ -197,7 +197,7 @@ export function NoteRow({ icon: Icon, tone, className, children }) {
  */
 export function SwitchRow({ id, label, description, checked, onChange, disabled, icon, iconTone, children }) {
   return (
-    <div className="flex flex-col gap-3 px-4 py-3">
+    <div className="flex flex-col gap-3 p-3">
       <label htmlFor={id} className={cn('group/row flex items-center gap-3', disabled ? 'cursor-default' : 'cursor-pointer')}>
         {icon && <IconBox icon={icon} tone={iconTone} />}
         {/* назва й пояснення — точно як у SettingRow (2px між ними): рядки однієї картки не «стрибають» */}
@@ -205,7 +205,7 @@ export function SwitchRow({ id, label, description, checked, onChange, disabled,
           <span className="text-sm font-medium break-words">{label}</span>
           {description && <span className="max-w-[42rem] text-xs text-muted-foreground">{description}</span>}
         </span>
-        <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} className={cn('transition-shadow', !disabled && 'group-hover/row:ring-4 group-hover/row:ring-gs-a400')} />
+        <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} className={cn('transition-shadow', !disabled && 'group-hover/row:ring-4 group-hover/row:ring-gs-line')} />
       </label>
       {children}
     </div>

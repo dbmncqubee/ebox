@@ -42,13 +42,14 @@ export function DeskBar({ storeId, desks, canClear, sellerOf = null }) {
           const person = sellerOf ? sellerOf(d.seller) : null
           const label = [`Стіл ${d.number}`, person && formatShortName(person), d.count > 0 && amount.format(d.count)].filter(Boolean).join(' · ')
           return (
-            // «пігулка» столу: назва (перемкнути) → «×» (закрити) в одній рамці
+            // «пігулка» столу: назва (перемкнути) → «×» (закрити) в одній рамці. Відступи однакові з усіх боків (власник 2026-12-03):
+            // текст — 12px від лівого краю; «×» — квадрат 28px за 6px від правого, верхнього й нижнього країв, тож сам значок — теж за 12px
             <span key={d.desk} className={cn(PILL, 'gap-0 px-0', active ? PILL_ON : PILL_OFF)}>
               <button
                 type="button"
                 role="radio"
                 aria-checked={active}
-                className={cn('flex h-full items-center rounded-md px-3 outline-none focus-visible:outline-2 focus-visible:outline-gs-blue', removable && 'pr-1')}
+                className={cn('flex h-full items-center rounded-md px-3 outline-none focus-visible:outline-2 focus-visible:outline-gs-blue', removable && 'pr-1.5')}
                 onClick={() => setActiveDesk(storeId, d.desk)}
               >
                 {label}
@@ -58,7 +59,11 @@ export function DeskBar({ storeId, desks, canClear, sellerOf = null }) {
                   type="button"
                   aria-label={`Закрити стіл ${d.number}`}
                   aria-haspopup={d.count > 0 ? 'dialog' : undefined}
-                  className="mr-1 flex size-7 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-gs-a200 hover:text-foreground focus-visible:outline-2 focus-visible:outline-gs-blue"
+                  // на вибраному (салатовому) столі значок — кольору тексту акцентної кнопки: світлий сірий там не видно (власник 2026-12-03)
+                  className={cn(
+                    'mr-1.5 flex size-7 items-center justify-center rounded-sm outline-none transition-colors focus-visible:outline-2 focus-visible:outline-gs-blue',
+                    active ? 'text-gs-accent-fg hover:bg-gs-accent-fg/15' : 'text-muted-foreground hover:bg-gs-a400 hover:text-foreground'
+                  )}
                   onClick={() => close(d)}
                 >
                   <X aria-hidden="true" />

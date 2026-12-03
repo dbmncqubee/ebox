@@ -29,7 +29,7 @@ export function ProductThumb({ product, name, className, onOpen }) {
   const src = mainPhotoOf(product)
   const letters = <span aria-hidden="true">{initialsOf(name ?? product?.name)}</span>
   const box = cn(
-    'flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-gs-a200 bg-gs-a100 text-xs font-semibold text-muted-foreground',
+    'flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-gs-line bg-gs-a100 text-xs font-semibold text-muted-foreground',
     className
   )
   // мініатюра (lib/photos.js): поки готується — порожній квадратик, а не літери (інакше літери → фото блимає)

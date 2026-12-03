@@ -13,7 +13,7 @@ import { NetworkPrintTab } from '@/components/networks/network-print-tab'
 import { NetworkRoundingTab } from '@/components/networks/network-rounding-tab'
 import { MoveToNewNetwork } from '@/components/networks/network-select'
 import { PlacePeopleTab } from '@/components/networks/place-people-tab'
-import { PointComputers, PointWorkers } from '@/components/networks/point-work'
+import { PointWorkers } from '@/components/networks/point-work'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { HeaderSlotProvider, SettingsHeader } from '@/components/networks/settings-header'
 import { PointHoursSection } from '@/components/networks/work-hours-section'
@@ -150,12 +150,6 @@ function pointSections(network, kind, item) {
         content: <PointHoursSection network={network} kind={kind} item={item} />,
       },
       canNetwork(network, 'members') && { title: 'Працівники', text: isStore ? 'Хто має доступ до цього магазину.' : 'Хто має доступ до цього складу.', content: <PlacePeopleTab network={network} item={item} /> },
-      isStore &&
-        {
-          title: 'Комп’ютери магазину',
-          text: 'З прив’язаного комп’ютера продають лише в цьому магазині. А телефони продавців за ним бачать, чи вони в мережі магазину.',
-          content: <PointComputers network={network} store={item} />,
-        },
       // зв’язувати нема з чим і створити не можна — блоку немає
       canEdit &&
         (network[other].length > 0 || canCreateIn(network, other)) && {

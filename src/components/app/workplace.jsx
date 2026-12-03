@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Check, Loader2, Lock, MapPinOff, Store, TriangleAlert, Wifi } from 'lucide-react'
+import { Check, Loader2, Lock, Store } from 'lucide-react'
 
 import { FormField } from '@/components/form-field'
 import { Button } from '@/components/ui/button'
@@ -13,7 +13,6 @@ import { salePath } from '@/lib/routes'
 import { formatShortName } from '@/lib/user-name'
 import { requestAccess, startWork, useWorkplace, workplaceLabel } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
-import { MessagePage } from '@/components/page'
 
 const dayFormat = new Intl.DateTimeFormat('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' })
 const timeFormat = new Intl.DateTimeFormat('uk', { timeStyle: 'short' })
@@ -23,7 +22,7 @@ const ROW =
   'flex min-h-14 w-full items-center gap-3 rounded-md px-3.5 py-2 text-left text-sm outline-none hover:bg-gs-100 transition-[box-shadow,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default [&_svg]:size-4.5 [&_svg]:shrink-0'
 const ROW_ON = 'shadow-[0_0_0_2px_var(--gs-gray-1000)]'
 
-function StoreChoice({ store, selected, inside, note, locked, onClick }) {
+function StoreChoice({ store, selected, note, locked, onClick }) {
   return (
     <button type="button" role="radio" aria-checked={selected} disabled={locked} onClick={onClick} className={cn(ROW, selected ? ROW_ON : !locked && 'hover:bg-gs-a100')}>
       <Store aria-hidden="true" className="text-muted-foreground" />
@@ -31,11 +30,6 @@ function StoreChoice({ store, selected, inside, note, locked, onClick }) {
         <span className="truncate font-medium">{store.name}</span>
         {note ? (
           <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">{note}</span>
-        ) : inside === true ? (
-          <span className="flex items-center gap-1.5 text-xs text-gs-green-fg [&_svg]:size-3.5">
-            <Wifi aria-hidden="true" />
-            Ви в мережі цього магазину
-          </span>
         ) : (
           store.address && <span className="truncate text-xs text-muted-foreground">{store.address}</span>
         )}
@@ -46,53 +40,24 @@ function StoreChoice({ store, selected, inside, note, locked, onClick }) {
 }
 
 /**
- * Почати роботу в магазині: сервер перевіряє права й мережу магазину; не в ній — вікно «Ви не в мережі магазину».
- * → { start(storeId), busy, error, dialog }
+ * Почати роботу в магазині: сервер перевіряє права. → { start(storeId), busy, error, setError }
  */
 export function useStartWork(network, onDone) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [outside, setOutside] = useState(null) // магазин, про який питаємо
-  const start = async (storeId, { confirmed = false } = {}) => {
+  const start = async (storeId) => {
     setBusy(true)
     setError('')
     try {
-      await startWork(network.id, storeId, { confirmed })
-      setOutside(null)
+      await startWork(network.id, storeId)
       onDone?.(storeId)
     } catch (err) {
-      if (err?.code === 'CONFIRM_OUTSIDE') setOutside(network.stores.find((s) => s.id === storeId) ?? null)
-      else {
-        setOutside(null)
-        setError(err?.message || 'Не вдалося вибрати магазин. Спробуйте ще раз.')
-      }
+      setError(err?.message || 'Не вдалося вибрати магазин. Спробуйте ще раз.')
     } finally {
       setBusy(false)
     }
   }
-  const dialog = (
-    <Dialog open={Boolean(outside)} onOpenChange={(open) => !open && !busy && setOutside(null)}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Ви не в мережі магазину «{outside?.name}»</DialogTitle>
-        </DialogHeader>
-        <div className="flex gap-3">
-          <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-gs-amber-fg" />
-          <p className="text-sm text-muted-foreground">Чеки підуть з адресою «{outside?.name}», товар спишеться з його залишків. Власник отримає сповіщення.</p>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="secondary" className="max-sm:flex-1" disabled={busy} onClick={() => setOutside(null)}>
-            Інший магазин
-          </Button>
-          <Button type="button" className="max-sm:flex-1" disabled={busy} onClick={() => start(outside.id, { confirmed: true })}>
-            {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-            Так, працюю тут
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-  return { start, busy, error, setError, dialog }
+  return { start, busy, error, setError }
 }
 
 /** Вікно «Попросити доступ на сьогодні»: магазини мережі, де людина не продає → причина → «Надіслати власнику». */
@@ -157,8 +122,8 @@ export function RequestAccessDialog({ network, open, onOpenChange }) {
 }
 
 /**
- * Сторінка «Каса», коли місця ще не вибрано: «Де ви сьогодні працюєте?» → магазини, де людина продає (першим — той, у мережі
- * якого вона зараз) → «Почати роботу» → працівнику «Мого магазину немає у списку».
+ * Сторінка «Каса», коли місця ще не вибрано: «Де ви сьогодні працюєте?» → магазини, де людина продає → «Почати роботу» →
+ * працівнику «Мого магазину немає у списку».
  */
 export function WorkplacePicker({ network }) {
   const { currentUser } = useAuth()
@@ -167,15 +132,9 @@ export function WorkplacePicker({ network }) {
   const { search } = useLocation() // «Повернути» з «Чеків» (?return=…) — лишається після вибору
   const [picked, setPicked] = useState(null)
   const [asking, setAsking] = useState(false)
-  const { start, busy, error, dialog } = useStartWork(network, (storeId) => navigate(`${salePath(network.id, storeId)}${search}`, { replace: true }))
-  const stores = [...workplace.stores].sort((a, b) => Number(workplace.inside(b.id) === true) - Number(workplace.inside(a.id) === true))
-  const chosen = stores.find((s) => s.id === picked) ?? stores.find((s) => workplace.inside(s.id) === true) ?? null
-
-  if (workplace.bound && !workplace.storeId) {
-    return (
-      <Center icon={MapPinOff} title={`Цей комп’ютер — лише для «${workplace.bound.store?.name ?? 'іншого магазину'}»`} text="У цьому магазині ви не продаєте. Попросіть власника дати правило «Продавати» або прив’язати комп’ютер до іншого магазину." />
-    )
-  }
+  const { start, busy, error } = useStartWork(network, (storeId) => navigate(`${salePath(network.id, storeId)}${search}`, { replace: true }))
+  const stores = workplace.stores
+  const chosen = stores.find((s) => s.id === picked) ?? null
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-3 py-8">
       <div className="flex flex-col items-center gap-1 pb-3 text-center">
@@ -187,7 +146,7 @@ export function WorkplacePicker({ network }) {
       </div>
       <div role="radiogroup" aria-label="Магазин" className="flex flex-col gap-3">
         {stores.map((s) => (
-          <StoreChoice key={s.id} store={s} selected={s.id === chosen?.id} inside={workplace.inside(s.id)} onClick={() => setPicked(s.id)} />
+          <StoreChoice key={s.id} store={s} selected={s.id === chosen?.id} onClick={() => setPicked(s.id)} />
         ))}
       </div>
       {error && (
@@ -204,15 +163,9 @@ export function WorkplacePicker({ network }) {
           Мого магазину немає у списку
         </Button>
       )}
-      {dialog}
       <RequestAccessDialog network={network} open={asking} onOpenChange={setAsking} />
     </div>
   )
-}
-
-/** Повідомлення посередині центральної панелі — як усі сторінки-повідомлення (MessagePage). */
-function Center({ icon, title, text }) {
-  return <MessagePage icon={icon} title={title} description={text} />
 }
 
 /** Стан місця під назвою: «● Зміна відкрита» / «Зміну не відкрито» / «Немає каси». */
@@ -224,7 +177,6 @@ export function workplaceStatus(workplace) {
 
 /** Чому магазин не змінити (замок). */
 export const LOCK_TEXT = {
-  bound: (w) => `Цей комп’ютер — лише для «${w.bound?.store?.name ?? ''}»`,
   shift: () => 'Спершу закрийте зміну — тоді можна змінити магазин',
 }
 
@@ -233,11 +185,11 @@ export function WorkplaceList({ network, onNavigate }) {
   const workplace = useWorkplace(network)
   const navigate = useNavigate()
   const [asking, setAsking] = useState(false)
-  const { start, error, dialog } = useStartWork(network, (storeId) => {
+  const { start, error } = useStartWork(network, (storeId) => {
     onNavigate?.()
     navigate(salePath(network.id, storeId))
   })
-  const shown = workplace.locked === 'bound' ? workplace.stores.filter((s) => s.id === workplace.storeId) : workplace.stores
+  const shown = workplace.stores
   return (
     <div className="flex flex-col gap-3">
       <div role="radiogroup" aria-label="Моє робоче місце" className="flex flex-col gap-3">
@@ -254,7 +206,6 @@ export function WorkplaceList({ network, onNavigate }) {
               key={s.id}
               store={current && workplace.registrarName ? { ...s, name: workplaceLabel(workplace) } : s}
               selected={current}
-              inside={workplace.inside(s.id)}
               note={
                 note && (
                   <>
@@ -269,18 +220,16 @@ export function WorkplaceList({ network, onNavigate }) {
           )
         })}
       </div>
-      {workplace.locked === 'bound' && <p className="px-1 text-xs text-muted-foreground">{LOCK_TEXT.bound(workplace)}</p>}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}
-      {!workplace.owner && workplace.locked !== 'bound' && (
+      {!workplace.owner && (
         <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setAsking(true)}>
           Мого магазину немає у списку
         </Button>
       )}
-      {dialog}
       <RequestAccessDialog network={network} open={asking} onOpenChange={setAsking} />
     </div>
   )

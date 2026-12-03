@@ -54,7 +54,7 @@ export function MenuPreview({ network, rules }) {
         </Button>
       )}
       {rest.map((group, i) => (
-        <div key={group.key} className={cn('flex flex-col', i > 0 && !group.title && 'border-t border-gs-a400 pt-3')}>
+        <div key={group.key} className={cn('flex flex-col', i > 0 && !group.title && 'border-t border-gs-line pt-3')}>
           {group.title && <span className="flex h-8 items-center px-3 text-xs font-medium text-gs-900">{group.title}</span>}
           {group.items.map((item) => (
             <span key={item.key} className={cn(NAV_ITEM, NAV_ITEM_IDLE)}>

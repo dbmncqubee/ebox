@@ -1,15 +1,15 @@
 /**
  * «Моє робоче місце» — у якому магазині мережі людина сьогодні продає з цього пристрою (рішення власника 2026-11-25; сервер —
  * server/workplace.js, він же й перевіряє касу).
- *   Комп’ютер, прив’язаний до магазину (network.devices), — лише цей магазин. Інакше вибір: один магазин з правилом «Продавати» —
- *   сам; кілька — працівник вибирає раз на день, власник — коли захоче. Поки відкрита своя зміна, працівник місця не змінює.
+ *   Один магазин з правилом «Продавати» — сам; кілька — працівник вибирає раз на день, власник — коли захоче. Поки відкрита своя
+ *   зміна, працівник місця не змінює. Прив’язку комп’ютера до магазину й «мережу магазину» прибрано (рішення власника 2026-12-03).
  * Вибір пам’ятає пристрій (на кожного профілю й мережу): ebox.workplace = { 'людина|мережа': { storeId, day } }.
  */
 import { useEffect, useSyncExternalStore } from 'react'
 
 import { apiFetch } from '@/lib/api'
-import { getAccountToken, getAuthSnapshot, getCurrentUser, subscribe as subscribeAuth, thisDevice } from '@/lib/auth'
-import { boundHere, can, getNetworksSnapshot, soloOf, updateNetworkWithRule } from '@/lib/networks'
+import { getAccountToken, getAuthSnapshot, getCurrentUser, subscribe as subscribeAuth } from '@/lib/auth'
+import { can, getNetworksSnapshot, soloOf } from '@/lib/networks'
 import { kasyOf } from '@/lib/kasy-core'
 import { getShiftsSnapshot, subscribe as subscribeShifts } from '@/lib/shifts'
 import { showNotice } from '@/lib/notices'
@@ -54,7 +54,7 @@ const call = (path, body) => {
   return apiFetch(path, { token: user ? getAccountToken(user.id) : null, body })
 }
 
-/** Оновити стан місця в мережі (сервер): мережа магазину, прив’язка, запити. */
+/** Оновити стан місця в мережі (сервер): де працює сьогодні, запити доступу. */
 export function refreshWorkplace(networkId, { maxAge = 0 } = {}) {
   if (!networkId || !getCurrentUser()) return Promise.resolve(null)
   const key = keyOf(networkId)
@@ -83,9 +83,9 @@ export function refreshWorkplace(networkId, { maxAge = 0 } = {}) {
   return job
 }
 
-/** Почати роботу в магазині. Помилка з code: CONFIRM_OUTSIDE (спитати), OUTSIDE, SHIFT_OPEN, BOUND. */
-export async function startWork(networkId, storeId, { confirmed = false } = {}) {
-  await call('/api/workplace/start', { networkId, storeId, confirmed })
+/** Почати роботу в магазині. Помилка з code: SHIFT_OPEN, FORBIDDEN. */
+export async function startWork(networkId, storeId) {
+  await call('/api/workplace/start', { networkId, storeId })
   remember(networkId, storeId)
   refreshWorkplace(networkId)
 }
@@ -96,31 +96,8 @@ export async function requestAccess(networkId, storeId, reason) {
   await refreshWorkplace(networkId)
 }
 
-/** Хто сьогодні де працює («Магазини й склади») → [{ userId, name, storeId, startedAt, device, inside }]. */
+/** Хто сьогодні де працює («Магазини й склади») → [{ userId, name, storeId, startedAt, device }]. */
 export const fetchWorkingNow = (networkId) => call(`/api/workplace/now?networkId=${encodeURIComponent(networkId)}`).then((r) => r.people)
-
-/* ---------- прив’язані комп’ютери ---------- */
-
-/** Прив’язати цей комп’ютер до магазину (registrarId — лише ця каса; null — будь-яка каса магазину). Правило мережі «Каси». */
-export async function bindThisDevice(networkId, storeId, registrarId = null) {
-  const device = thisDevice()
-  await updateNetworkWithRule(networkId, 'cash', (network) => ({
-    ...network,
-    devices: [
-      ...(network.devices ?? []).filter((d) => d.deviceId !== device.id),
-      { deviceId: device.id, name: device.name, storeId, registrarId, at: new Date().toISOString() },
-    ],
-  }))
-  // сервер має знати прив’язку раніше, ніж ми повідомимо йому мережу магазину
-  await syncNow()
-  refreshWorkplace(networkId)
-}
-
-export async function unbindDevice(networkId, deviceId) {
-  await updateNetworkWithRule(networkId, 'cash', (network) => ({ ...network, devices: (network.devices ?? []).filter((d) => d.deviceId !== deviceId) }))
-  await syncNow()
-  refreshWorkplace(networkId)
-}
 
 /* ---------- де людина працює ---------- */
 
@@ -131,44 +108,38 @@ export const sellStores = (network) => (network ? network.stores.filter((s) => c
 const ownOpenShift = (shifts, network, userId) => Object.values(shifts).find((s) => s?.networkId === network.id && s.openedBy === userId && !s.partial) ?? null
 
 /**
- * Робоче місце людини в мережі: { stores (де можна продавати), storeId | null, store, registrarName, shiftOpen, bound, locked: 'bound' |
- * 'shift' | null, needsChoice, inside: (storeId) → true | false | null, requests, policy }.
+ * Робоче місце людини в мережі: { stores (де можна продавати), storeId | null, store, registrarName, shiftOpen,
+ * locked: 'shift' | null, needsChoice, requests }.
  */
 export function workplaceOf(network) {
   const stores = sellStores(network)
   const user = getCurrentUser()
   const state = network ? states.get(keyOf(network.id))?.data ?? null : null
   const owner = Boolean(network?.access?.isOwner)
-  const bound = boundHere(network)
-  const boundStore = bound ? network.stores.find((s) => s.id === bound.storeId) ?? null : null
   const shifts = getShiftsSnapshot()
   const own = network && user ? ownOpenShift(shifts, network, user.id) : null
   const saved = network ? read()[keyOf(network.id)] : null
   const usable = (id) => (id && stores.some((s) => s.id === id) ? id : null)
   let storeId = null
-  if (bound) storeId = usable(bound.storeId)
-  else if (own && !owner) storeId = usable(own.storeId)
+  if (own && !owner) storeId = usable(own.storeId)
   else if (stores.length === 1) storeId = stores[0].id
   else storeId = usable(saved && (owner || saved.day === today()) ? saved.storeId : null) ?? usable(state?.current?.storeId)
   const store = stores.find((s) => s.id === storeId) ?? null
   const registrars = store ? kasyOf(network, store.id) : []
   const open = registrars.map((r) => shifts[r.id]).filter((s) => s && s.storeId === storeId)
-  const registrar = registrars.find((r) => shifts[r.id]?.openedBy === user?.id) ?? registrars.find((r) => r.id === bound?.registrarId) ?? (registrars.length === 1 ? registrars[0] : null)
+  const registrar = registrars.find((r) => shifts[r.id]?.openedBy === user?.id) ?? (registrars.length === 1 ? registrars[0] : null)
   return {
     stores,
     storeId,
     store,
     owner,
-    bound: bound ? { ...bound, store: boundStore } : null,
     registrarName: registrar?.name ?? '',
     hasCash: registrars.length > 0,
     shiftOpen: registrar ? Boolean(shifts[registrar.id]) : open.length > 0,
     shiftAt: own?.openedAt ?? null,
-    locked: bound ? 'bound' : own && !owner && storeId === own.storeId ? 'shift' : null,
+    locked: own && !owner && storeId === own.storeId ? 'shift' : null,
     needsChoice: !storeId && stores.length > 0,
-    inside: (id) => state?.stores?.find((s) => s.storeId === id)?.inside ?? null,
     requests: state?.requests ?? [],
-    policy: state?.policy ?? 'notify',
   }
 }
 
@@ -197,7 +168,7 @@ function getSnapshot() {
 /** Робоче місце в мережі (оновлюється саме; стан із сервера — раз на 5 хв і коли повернулися до вікна). */
 export function useWorkplace(network) {
   useSyncExternalStore(subscribe, getSnapshot)
-  const id = network && !soloOf(network) && (sellStores(network).length || boundHere(network)) ? network.id : null
+  const id = network && !soloOf(network) && sellStores(network).length ? network.id : null
   const userId = getCurrentUser()?.id
   useEffect(() => {
     if (!id) return undefined
@@ -222,7 +193,7 @@ export const usesWorkplace = (network) => Boolean(network && !soloOf(network) &&
 /** Назва місця: «Центр · Каса 1». */
 export const workplaceLabel = (workplace) => [workplace.store?.name, workplace.registrarName].filter(Boolean).join(' · ')
 
-/** Каси магазину (відкриті) — для вибору каси під час прив’язки. */
+/** Каси магазину. */
 export const registrarsOf = (network, storeId) => kasyOf(network, storeId)
 
 /* ---------- сповіщення власнику ---------- */

@@ -36,7 +36,7 @@ export function PhoneInput({ id, value, onChange, onClear, disabled = false, inv
       data-slot="phone-input"
       className={cn(
         'bg-gs-field hover:bg-gs-field-hover has-[:focus-visible]:bg-gs-field-hover flex h-10 items-center rounded-md transition-[box-shadow,background-color]',
-        invalid && 'ring-2 ring-destructive/60',
+        invalid && 'ring-2 ring-destructive',
         disabled && 'pointer-events-none opacity-50'
       )}
     >

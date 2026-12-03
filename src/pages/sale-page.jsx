@@ -811,8 +811,8 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
 }
 
 /**
- * «+» у рядку каси (новий вигляд 2026-12-02): квадрат 36px на ніжно-помаранчевому тлі; уже в кошику — залитий
- * помаранчевим з кількістю; попросити в іншій точці — значок вхідних; додати не можна — блідий.
+ * «+» у рядку каси: значок без тла (як усі кнопки у спокої, власник 2026-12-03), тло — коли навели на рядок; уже в кошику — залитий
+ * салатовим з кількістю; попросити в іншій точці — значок вхідних; додати не можна — блідий.
  */
 function AddMark({ taken, full, ask }) {
   return (
@@ -823,8 +823,8 @@ function AddMark({ taken, full, ask }) {
         taken > 0
           ? 'accent-fill text-gs-accent-fg'
           : full && !ask
-            ? 'bg-gs-a100 text-gs-900 opacity-50'
-            : 'bg-gs-accent/15 text-gs-accent-ink group-hover:bg-gs-accent/25 group-focus-visible:bg-gs-accent/25'
+            ? 'text-gs-900 opacity-50'
+            : 'text-gs-accent-ink group-hover:bg-gs-accent/20 group-focus-visible:bg-gs-accent/20'
       )}
     >
       {taken > 0 ? amount.format(taken) : ask ? <Inbox className="size-4" /> : <Plus className="size-4" />}

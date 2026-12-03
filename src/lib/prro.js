@@ -24,7 +24,7 @@ import { getAccountToken, getCurrentUser } from '@/lib/auth'
 import { fopLabel, fopsOf, orgOfItem, orgOfStore, stripFop } from '@/lib/fop-core'
 import { getKepSnapshot } from '@/lib/kep'
 import { syncNow } from '@/lib/sync'
-import { boundHere, getNetworksSnapshot, NetworkError, updateNetworkWithRule, updateOwnNetwork } from '@/lib/networks'
+import { getNetworksSnapshot, NetworkError, updateNetworkWithRule, updateOwnNetwork } from '@/lib/networks'
 import { receiptLayoutOf } from '@/lib/receipt-layout'
 import { OWNER_CASHIER } from '@/lib/rules'
 import { isLocalKasa, kasaMode, kasaOf, kasyOf, kasyProblem, LOCAL_KASA } from '@/lib/kasy-core'
@@ -191,17 +191,14 @@ export function linkCashiers(network, directory, orgTax = null) {
 }
 
 /**
- * Каси магазину для ЦЬОГО пристрою (lib/kasy-core.js): [{ id, name, mode, cashierId, prroId, terminal }]; комп’ютер прив’язано
- * до однієї («Комп’ютери магазину») — лише вона. mode — як каже сервер (cash.registers: без касира, ПРРО чи ключа — 'off').
+ * Каси магазину (lib/kasy-core.js): [{ id, name, mode, cashierId, prroId, terminal }].
+ * mode — як каже сервер (cash.registers: без касира, ПРРО чи ключа — 'off').
  */
 export function registrarsHere(network, storeId, cash = null) {
-  const list = kasyOf(network, storeId).map((k) => {
+  return kasyOf(network, storeId).map((k) => {
     const seen = cash?.registers?.find((r) => r.registrarId === k.id)
     return { ...k, mode: seen?.mode ?? kasaMode(network, k) }
   })
-  const bound = boundHere(network)
-  const own = bound?.storeId === storeId && bound.registrarId ? list.filter((r) => r.id === bound.registrarId) : []
-  return own.length ? own : list
 }
 
 /** «Каса 1» магазину без кас ДПС (колишня «Каса без ПРРО»): id «local:<магазин>» (lib/kasy-core.js). */

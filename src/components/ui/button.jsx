@@ -6,7 +6,9 @@ import { Slot } from "radix-ui"
  * ЄДИНА кнопка програми (DESIGN.md, «Кнопки»). Свого вигляду кнопкам у сторінках не пишемо — лише variant і size.
  * Усі кнопки — «пігулки» 40px, текст 14px напівжирний («як purecss», рішення власника 2026-12-03).
  *   default     — головна дія екрана / вікна (одна): салатова з чорним текстом, стоїть праворуч угорі (сторінка) чи останньою праворуч (вікно)
- *   secondary   — усі інші дії, і значки теж: тло лише при наведенні (outline, ghost — старі назви того самого)
+ *   secondary   — усі інші дії, і значки теж: у спокої БЕЗ тла, тло лише при наведенні й коли відкрито її меню (outline, ghost — старі
+ *                 назви того самого). Рішення власника 2026-12-03: «усі кнопки в спокої без фону — лише при наведенні; з фоном лишаються
+ *                 кнопки-вкладки лівої панелі й акцентні». Поля, списки й перемикачі-сегменти — не кнопки, у них тло є.
  *   danger      — видалити / звільнити / відключити / вийти: червоний текст; при наведенні — червоне тло, білий текст
  *   destructive — те саме напівжирним: підтвердження «Видалити» у вікні «Видалити …?»
  *   bare        — без тла, лише ВСЕРЕДИНІ поля (кнопка в полі — components/field-button) чи рядка списку
@@ -14,8 +16,6 @@ import { Slot } from "radix-ui"
  * size: усі розміри — 40px (default, sm, lg, xl — ширина й поля різні); icon* — коло 40×40.
  */
 const OUTLINE = "bg-transparent text-gs-1000 hover:bg-gs-a200 aria-expanded:bg-gs-a200 data-[state=open]:bg-gs-a200"
-// друга дія — «пігулка» БЕЗ окантовки, з м’яким тлом (власник 2026-12-03: «усі кнопки й поля — без окантовки»)
-const LINED = 'bg-gs-a200 text-gs-1000 hover:bg-gs-a400 aria-expanded:bg-gs-a400 data-[state=open]:bg-gs-a400'
 // важливі дії (видалити, вийти, звільнити) — рішення власника 2026-11-29: червоний текст без тла; при наведенні — червоне тло, білий текст
 export const DANGER =
   "bg-transparent text-gs-red-fg hover:bg-gs-red hover:text-white aria-expanded:bg-gs-red aria-expanded:text-white data-[state=open]:bg-gs-red data-[state=open]:text-white"
@@ -25,13 +25,12 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        // головна (акцентна) — залита помаранчевим, без окантовки (рішення власника 2026-11-28)
-        // з легким переходом у рожевий, як акцентні картки (рішення власника 2026-11-30) — index.css .accent-fill
+        // головна (акцентна) — залита салатовим, без окантовки — index.css .accent-fill; єдина кнопка з тлом у спокої
         default: "accent-fill font-semibold text-gs-accent-fg",
         destructive: `${DANGER} font-semibold`,
-        // з ледь помітним тлом (вигляд «1 · Чіткі групи», рішення власника 2026-12-03); значки (icon*) — без тла, див. compoundVariants
-        outline: LINED,
-        secondary: LINED,
+        // без тла у спокої (власник 2026-12-03) — три назви одного вигляду
+        outline: OUTLINE,
+        secondary: OUTLINE,
         danger: DANGER,
         ghost: OUTLINE,
         bare: "text-gs-1000 hover:bg-gs-a200",
@@ -47,10 +46,6 @@ const buttonVariants = cva(
         "icon-sm": "size-10",
       },
     },
-    compoundVariants: [
-      // кнопка-значок (36×36) лишається прозорою до наведення — рядки значків не стають «кашею» з плашок
-      { variant: ["outline", "secondary"], size: ["icon", "icon-lg", "icon-sm"], class: "bg-transparent shadow-none" },
-    ],
     defaultVariants: {
       variant: "default",
       size: "default",

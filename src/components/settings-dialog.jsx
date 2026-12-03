@@ -202,7 +202,7 @@ export function SettingsLayout({ titlePrefix, tabs, bottomAction, defaultTab, pl
         (закріплена); 8px. Заголовка «Налаштування» немає — лише категорії; у вікна місця (place) над пошуком —
         чиє воно (значок, назва, «Мережа» / «Магазин · мережа «…»»), щоб вікна мережі й точки не плутати.
       */}
-      <aside className="surface-host glass-window-side hidden min-h-0 shrink-0 flex-col gap-3 border-e border-gs-a400 p-3 sm:flex sm:w-60">
+      <aside className="surface-host glass-window-side hidden min-h-0 shrink-0 flex-col gap-3 border-e border-gs-line p-3 sm:flex sm:w-60">
         {place && <PlaceHeading place={place} />}
         <SearchBox
           ref={searchRef}
