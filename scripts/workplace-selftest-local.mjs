@@ -1,8 +1,8 @@
 /**
  * «Моє робоче місце» (server/workplace.js) на ЦЬОМУ комп’ютері: PGlite у пам’яті, свій server.js, через HTTP. Railway, справжня база
  * й ДПС не зачіпаються. Запуск: node scripts/workplace-selftest-local.mjs
- * Перевіряє: вибір магазину, прив’язаний комп’ютер, мережа магазину (дозволити / сповістити / заборонити), зміна, запит доступу на
- * сьогодні й відповідь власника, хто де працює, права.
+ * Перевіряє: вибір магазину, зміна, запит доступу на сьогодні й відповідь власника, хто де працює, права; а ще — що прибрані
+ * 2026-12-03 прив’язка комп’ютера до магазину, «мережа магазину» й правило «не в мережі магазину» справді нічого не обмежують.
  */
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -23,7 +23,7 @@ const check = (name, ok, extra) => {
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}${!ok && extra !== undefined ? ` → ${JSON.stringify(extra)}` : ''}`)
 }
 const base = `http://localhost:${PORT}`
-const SHOP = '91.10.0.1' // зовнішня адреса магазину «Центр»
+const SHOP = '91.10.0.1' // колись — «адреса магазину»: тепер сервер адрес не розрізняє
 const HOME = '91.20.0.2'
 const api = async (path, { token, body, ip = HOME } = {}) => {
   const res = await fetch(base + path, {
@@ -75,42 +75,41 @@ try {
 
   /* ---------- вибір ---------- */
   let s = await state(seller)
-  check('місця ще немає, мережа магазинів невідома', s.current === null && s.stores.length === 2 && s.stores.every((x) => x.inside === null), s)
+  check('місця ще немає', s.current === null && s.bound === null && s.stores.length === 2 && s.stores.every((x) => x.inside === null), s)
   check('стороння людина — відмова', (await state(stranger)).code === 'FORBIDDEN')
   check('магазин без правила «Продавати» — відмова', (await start(seller, 's3')).code === 'FORBIDDEN')
-  check('почав роботу в «Центр» (мережа невідома — без питань)', (await start(seller, 's1')).current?.storeId === 's1')
+  check('почав роботу в «Центр»', (await start(seller, 's1')).current?.storeId === 's1')
   check('місце запам’яталось', (await state(seller)).current?.storeId === 's1')
   check('каса іншого магазину — відмова', (await open(seller, 's2')).code === 'OTHER_WORKPLACE', await open(seller, 's2'))
 
-  /* ---------- прив’язаний комп’ютер і мережа магазину ---------- */
+  /* ---------- прив’язки комп’ютера й «мережі магазину» більше немає (власник 2026-12-03) ---------- */
   const pc = await loginOn('seller', 'pc-1')
-  const bound = { ...network, devices: [{ deviceId: 'pc-1', name: 'Каса-ПК', storeId: 's1', registrarId: null, at: new Date().toISOString() }] }
-  check('учасник без правила «Каси» не прив’яже', (await api('/api/sync/push', { token: seller.token, body: { ops: [{ opId: randomUUID(), type: 'put', collection: 'networks', id: 'n1', data: bound }] } })).rejected[0]?.code === 'FORBIDDEN')
-  await save(bound)
+  const old = { ...network, devices: [{ deviceId: 'pc-1', name: 'Каса-ПК', storeId: 's1', registrarId: null, at: new Date().toISOString() }] }
+  check('учасник мережу не змінить', (await api('/api/sync/push', { token: seller.token, body: { ops: [{ opId: randomUUID(), type: 'put', collection: 'networks', id: 'n1', data: old }] } })).rejected[0]?.code === 'FORBIDDEN')
+  await save(old) // мережа зі старим записом про «прив’язаний» комп’ютер
   s = await state(pc, SHOP)
-  check('комп’ютер бачить свою прив’язку', s.bound?.storeId === 's1' && s.stores.find((x) => x.storeId === 's1').inside === true, s)
-  check('з прив’язаного — лише свій магазин', (await start(pc, 's2', SHOP)).code === 'BOUND')
-  check('каса чужого магазину з прив’язаного — відмова', (await open(pc, 's2', SHOP)).code === 'BOUND')
-  check('власник з прив’язаного — теж лише свій', (await start({ token: (await loginOn('owner', 'pc-1')).token }, 's2', SHOP)).code === 'BOUND')
-  s = await state(seller, SHOP)
-  check('телефон у мережі магазину', s.stores.find((x) => x.storeId === 's1').inside === true && s.stores.find((x) => x.storeId === 's2').inside === null, s.stores)
-  check('телефон удома — не в мережі', (await state(seller, HOME)).stores.find((x) => x.storeId === 's1').inside === false)
+  check('старий запис про комп’ютер нічого не означає', s.bound === null && s.stores.length === 2 && s.stores.every((x) => x.inside === null), s)
+  check('з того комп’ютера — будь-який свій магазин', (await start(pc, 's2', SHOP)).current?.storeId === 's2')
+  check('каса вибраного магазину з нього — без відмови робочого місця', !['BOUND', 'OUTSIDE', 'OTHER_WORKPLACE'].includes((await open(pc, 's2', SHOP)).code), await open(pc, 's2', SHOP))
+  check('каса іншого магазину — як на всіх пристроях', (await open(pc, 's1', SHOP)).code === 'OTHER_WORKPLACE')
+  check('власник з того комп’ютера — теж будь-який', (await start({ token: (await loginOn('owner', 'pc-1')).token }, 's2', SHOP)).current?.storeId === 's2')
+  check('де пристрій — сервер не розрізняє', (await state(seller, SHOP)).stores.every((x) => x.inside === null) && (await state(seller, HOME)).stores.every((x) => x.inside === null))
 
-  /* ---------- не в мережі ---------- */
-  check('заборонити: почати роботу не з мережі — відмова', (await start(strict, 's1', HOME)).code === 'OUTSIDE')
-  check('заборонити: у мережі магазину можна', (await start(strict, 's1', SHOP)).current?.inside === true)
-  check('заборонити: каса не з мережі — відмова', (await open(strict, 's1', HOME)).code === 'OUTSIDE')
-  check('дозволити: без питань і сповіщень', (await start(free, 's1', HOME)).current?.inside === false && (await notices()).length === 0)
+  /* ---------- старе правило «не в мережі магазину» не діє ---------- */
+  let r = await start(strict, 's1', HOME)
+  check('було «заборонити»: звідусіль можна', r.current?.storeId === 's1' && r.current.inside === null, r)
+  check('було «заборонити»: каса — без відмови «не з мережі»', !['OUTSIDE', 'OTHER_WORKPLACE'].includes((await open(strict, 's1', HOME)).code))
+  check('було «дозволити»: працює', (await start(free, 's1', HOME)).current?.storeId === 's1')
   await start(seller, 's2', HOME)
-  check('сповістити: без згоди — питання', (await start(seller, 's1', HOME)).code === 'CONFIRM_OUTSIDE')
-  check('сповістити: зі згодою — працює', (await start(seller, 's1', HOME, true)).current?.storeId === 's1')
+  r = await start(seller, 's1', HOME)
+  check('було «сповістити»: без питань', r.current?.storeId === 's1' && r.code === undefined, r)
+  check('стара програма зі згодою — теж працює', (await start(seller, 's1', HOME, true)).current?.storeId === 's1')
+  check('власнику сповіщень немає', (await notices()).length === 0)
+  await db.query("INSERT INTO workplace_notices (id, network_id, owner_id, user_id, store_id, kind, reason, day) VALUES ('old-1', 'n1', $1, $2, 's1', 'outside', '', $3)", [owner.user.id, seller.user.id, s.day])
   let list = await notices()
-  check('власнику — сповіщення', list.length === 1 && list[0].kind === 'outside' && list[0].store === 'Центр', list)
-  await start(seller, 's2', HOME)
-  await start(seller, 's1', HOME, true)
-  check('удруге за день — без нового сповіщення', (await notices()).length === 1)
-  check('«Зрозуміло» — прибрано', (await api('/api/workplace/answer', { token: owner.token, body: { id: list[0].id, action: 'seen' } })).ok && (await notices()).length === 0)
-  check('стороння людина не відповість', (await api('/api/workplace/answer', { token: stranger.token, body: { id: list[0].id, action: 'seen' } })).status === 404)
+  check('старе сповіщення «не з мережі» власник бачить', list.length === 1 && list[0].kind === 'outside' && list[0].store === 'Центр', list)
+  check('стороння людина його не прибере', (await api('/api/workplace/answer', { token: stranger.token, body: { id: 'old-1', action: 'seen' } })).status === 404)
+  check('«Зрозуміло» — прибрано', (await api('/api/workplace/answer', { token: owner.token, body: { id: 'old-1', action: 'seen' } })).ok && (await notices()).length === 0)
 
   /* ---------- зміна ---------- */
   const shift = { id: 'sh1', registrarId: 'r1', networkId: 'n1', storeId: 's1', runtime: 'server', openedBy: seller.user.id, openedAt: new Date().toISOString(), receipts: [] }
@@ -146,7 +145,8 @@ try {
   check('власник бачить, хто де працює', people.some((p) => p.userId === free.user.id && p.storeId === 's1' && p.device.type === 'phone'), people)
   check('працівник без прав — порожньо', (await api('/api/workplace/now?networkId=n1', { token: seller.token })).people.length === 0)
   const journal = (await api('/api/journal?networkId=n1', { token: owner.token })).entries ?? []
-  check('журнал: робота не з мережі магазину', journal.some((e) => /не з мережі цього магазину/.test(e.text) && e.important), journal.slice(0, 3))
+  check('журнал: зміна робочого місця', journal.some((e) => /Змінив робоче місце: «Захід» → «Центр»/.test(e.text)), journal.slice(0, 3))
+  check('журнал: про «не з мережі магазину» — нічого', !journal.some((e) => /не з мережі/.test(e.text)))
 } finally {
   server.kill()
   await dbServer.stop().catch(() => {})
