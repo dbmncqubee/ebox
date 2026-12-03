@@ -782,21 +782,18 @@ function StoreSale({ networkId, itemId }) {
           onBack={payStep ? () => setPayDesk(null) : undefined}
           backLabel="Назад до кошика"
           closable={false}
-          // кілька продавців — чий цей стіл (чек піде від його імені); натиснули — випадний список, змінити продавця без пароля
+          // кілька продавців — чий цей стіл (чек піде від його імені); натиснули — випадний список, змінити продавця без пароля.
+          // ПК — кнопкою в шапці ліворуч від ⋯ (власник 2026-12-03); телефон і планшет — рядком «Продає …» під шапкою (там тісно)
           subheader={
-            selling && manySellers && seller ? (
+            !wide && selling && manySellers && seller ? (
               <SellerMenu people={sellerPeople} current={sellerId} desks={sellerDesks} meId={currentUser?.id} onChoose={(id) => chooseSeller(store.id, id)} />
             ) : undefined
           }
           actions={
             <>
-              {/* кошик не порожній — «Очистити кошик» кнопкою з текстом (рішення власника 2026-12-01), з підтвердженням (правило
-                  «Прибирати товар з кошика»); столи — під пошуком. Телефон і планшет — пунктом меню ⋯ (у шапці ще зміна) */}
-              {wide && !payStep && selling && lines.length > 0 && can(network, store.id, 'cartRemove') && (
-                <Button type="button" variant="danger" aria-haspopup="dialog" onClick={() => setClearing(true)}>
-                  <Trash2 aria-hidden="true" />
-                  Очистити кошик
-                </Button>
+              {/* ПК: продавець — кнопкою як «Повернення», ліворуч від ⋯ (і на сторінці «Оплата» — чек піде від його імені) */}
+              {wide && selling && manySellers && seller && (
+                <SellerMenu compact people={sellerPeople} current={sellerId} desks={sellerDesks} meId={currentUser?.id} onChoose={(id) => chooseSeller(store.id, id)} />
               )}
               {/* телефон і планшет: стан термінала й кнопка зміни — тут; ПК — праворуч від «Повернення» (рішення власника 2026-12-01).
                   ShiftBar тримає й вікна Z-звіту — тож він завжди рівно в одному місці */}
@@ -823,7 +820,8 @@ function StoreSale({ networkId, itemId }) {
                       Відкладені кошики
                       {savedHere.waiting.length > 0 && <span className="ml-auto text-muted-foreground tabular-nums">{savedHere.waiting.length}</span>}
                     </DropdownMenuItem>
-                    {!wide && selling && lines.length > 0 && can(network, store.id, 'cartRemove') && (
+                    {/* «Очистити кошик» — пунктом меню на всіх екранах (власник 2026-12-03), з підтвердженням (правило «Прибирати товар з кошика») */}
+                    {selling && lines.length > 0 && can(network, store.id, 'cartRemove') && (
                       <DropdownMenuItem variant="destructive" aria-haspopup="dialog" onSelect={() => setClearing(true)}>
                         <Trash2 aria-hidden="true" />
                         Очистити кошик

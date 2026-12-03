@@ -18,8 +18,8 @@ export function SellerMenu({ people, current, desks = {}, meId, onChoose, compac
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {compact ? (
-          // компактний кошик (ПК, власник 2026-12-03): кнопкою 40px у шапці кошика, без тла у спокої — фото · Прізвище І. ⌄
-          <Button type="button" variant="secondary" className="max-w-44 min-w-0 gap-2 px-2" aria-label={`Продає ${formatShortName(seller)} — змінити продавця`}>
+          // ПК (власник 2026-12-03): у шапці кошика ліворуч від ⋯, як кнопка «Повернення» — 40px, без тла у спокої, фото · Прізвище І. ⌄
+          <Button type="button" size="lg" variant="secondary" className="max-w-52 min-w-0 gap-2 pl-3" aria-label={`Продає ${formatShortName(seller)} — змінити продавця`}>
             <UserAvatar user={seller} className="size-6" fallbackClassName="text-xs" />
             <span className="min-w-0 truncate">{formatShortName(seller)}</span>
             <ChevronDown className="size-4 shrink-0 opacity-60" aria-hidden="true" />
