@@ -27,10 +27,11 @@ export function phoneFromField(text) {
  * ставав на пів пікселя вище й малювався інакше — «різний шрифт і на різних рівнях»). Порожнє поле — підказка
  * «+38 067 123 45 67»; у фокусі — «+38 » і курсор після нього. ✕ праворуч усередині, коли щось введено
  * (onClear, інакше — очистити поле). value — 10 цифр без «+38»; onChange(цифри).
+ * prefixed — «+38» у полі завжди, і порожньому (кошик, власник 2026-12-03: «сразу +38»), без підказки номера.
  */
-export function PhoneInput({ id, value, onChange, onClear, disabled = false, invalid = false, onFocus, onBlur, ...props }) {
+export function PhoneInput({ id, value, onChange, onClear, disabled = false, invalid = false, prefixed = false, onFocus, onBlur, ...props }) {
   const [focused, setFocused] = useState(false)
-  const text = value ? `+38 ${formatPhone(value)}` : focused && !disabled ? '+38 ' : ''
+  const text = value ? `+38 ${formatPhone(value)}` : (focused && !disabled) || prefixed ? '+38 ' : ''
   return (
     <div
       data-slot="phone-input"
@@ -45,7 +46,7 @@ export function PhoneInput({ id, value, onChange, onClear, disabled = false, inv
         type="tel"
         inputMode="tel"
         autoComplete="off"
-        placeholder="+38 067 123 45 67"
+        placeholder={prefixed ? undefined : "+38 067 123 45 67"}
         value={text}
         disabled={disabled}
         aria-invalid={invalid || undefined}

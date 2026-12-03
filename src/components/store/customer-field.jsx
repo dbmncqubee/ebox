@@ -29,7 +29,8 @@ export function useCartCustomer(network, draft) {
  * ініціалами 20px → ім’я (телефон — у полі) → бонуси праворуч («+N бонусів» за чек — унизу кошика,
  * від суми до сплати). Немає → «Новий покупець» і поля «Ім’я» → «Прізвище (необов’язково)»; покупця
  * буде створено під час оплати. Усе через 16px.
- * compact (компактний кошик, власник 2026-12-03): назва поля — лише для диктора (у полі й так «+38 067 123 45 67»), знайдений
+ * compact (компактний кошик, власник 2026-12-03): назва «Номер телефону» над полем, як було, у полі одразу «+38» (а не підказка —
+ * власник: «сразу +38 а текст вверх над полем»), знайдений
  * покупець — одним рядком тексту під полем: ім’я · знижка → бонуси і gain («+N» за цей чек) праворуч.
  */
 export function CustomerField({ network, draft, onChange, disabled = false, canCreate = true, compact = false, gain = 0 }) {
@@ -39,10 +40,8 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
   return (
     <section aria-label="Покупець" className="flex flex-col gap-3">
       <div className="flex flex-col gap-2">
-        <Label htmlFor={`${id}-phone`} className={compact ? 'sr-only' : undefined}>
-          {compact ? 'Номер телефону покупця' : 'Номер телефону'}
-        </Label>
-        <PhoneInput id={`${id}-phone`} value={draft.phone} disabled={disabled} onChange={(phone) => onChange({ phone })} onClear={() => onChange({ phone: '', firstName: '', lastName: '' })} {...(compact ? { placeholder: 'Телефон покупця' } : {})} />
+        <Label htmlFor={`${id}-phone`}>Номер телефону</Label>
+        <PhoneInput id={`${id}-phone`} value={draft.phone} disabled={disabled} onChange={(phone) => onChange({ phone })} onClear={() => onChange({ phone: '', firstName: '', lastName: '' })} prefixed={compact} />
       </div>
 
       {full && customer && compact && (

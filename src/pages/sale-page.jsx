@@ -49,7 +49,7 @@ import { DeskBar } from '@/components/store/desk-bar'
 import { SellerMenu } from '@/components/store/seller-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { sellersHere } from '@/lib/sellers'
-import { allocateDiscounts, autoPart, groupsOf, lineCap, memberLimitOf, withDescendants } from '@/lib/discounts'
+import { allocateDiscounts, autoPart, groupsOf, lineCap, memberLimitOf, roundedDiscount, withDescendants } from '@/lib/discounts'
 import { DiscountDialog } from '@/components/store/discount-dialog'
 import { ReceiptDialog } from '@/components/store/receipt-dialog'
 import { tillInfoFor } from '@/lib/till-info'
@@ -336,13 +336,18 @@ function StoreSale({ networkId, itemId }) {
   // позиція з ручною ціною для знижок не існує: знижка на чек не рахує її ні у відсотках, ні в сумі
   const discountItems = rawLines.map((l) => (l.priceManual ? { gross: 0, cap: 0, discount: null } : { gross: Math.round((l.gross - l.buyer) * 100) / 100, cap: l.cap, discount: l.entry }))
   const alloc = allocateDiscounts(discountItems, cartState.discount)
-  // discount — уся знижка позиції (покупця + своя + її частка знижки на чек), ₴
-  const lines = rawLines.map((l, i) => ({ ...l, discount: Math.round((l.buyer + alloc.lines[i].total) * 100) / 100, own: alloc.lines[i].own }))
+  // discount — уся знижка позиції (покупця + своя + її частка знижки на чек), ₴. Заокруглення мережі (власник 2026-12-03): сума
+  // позиції після знижки касира й на чек — за правилом цін (знижка покупця й акції заокруглені вже в autoPart); межу касира не перевищує
+  const lines = rawLines.map((l, i) => {
+    const part = alloc.lines[i].total
+    const own = part > 0 ? roundedDiscount(network, Math.round((l.gross - l.buyer) * 100) / 100, part, l.cap) : part
+    return { ...l, discount: Math.round((l.buyer + own) * 100) / 100, own: alloc.lines[i].own }
+  })
   const total = Math.round(lines.reduce((acc, l) => acc + (l.price ?? 0) * l.quantity, 0) * 100) / 100
   // знижка покупця й акції — окремо (у кошику — окремими рядками)
   const promoTotal = Math.round(rawLines.reduce((acc, l) => acc + l.promo, 0) * 100) / 100
   const buyerTotal = Math.round(rawLines.reduce((acc, l) => acc + l.buyer - l.promo, 0) * 100) / 100
-  const discountTotal = Math.round((alloc.manual + buyerTotal + promoTotal) * 100) / 100
+  const discountTotal = Math.round(lines.reduce((acc, l) => acc + l.discount, 0) * 100) / 100
   const count = lines.reduce((acc, l) => acc + l.quantity, 0)
   const setLineDiscount = (key, entry) =>
     setCart((prev) =>
