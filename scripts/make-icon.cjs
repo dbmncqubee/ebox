@@ -1,7 +1,7 @@
 /**
- * Значок EBox — помаранчевий заокруглений квадрат з легким переходом #f97316 → #f7632c (як акцентні кнопки й картки;
- * рішення власника 2026-11-30; до того — суцільний #f97316, 2026-11-28) без окантовки
- * і біла «E» лініями. Той самий малюнок — у public/favicon.svg,
+ * Значок EBox — салатовий заокруглений квадрат з легким переходом #c6f43c → #b6e82a (акцент програми; рішення власника
+ * 2026-12-03; до того — помаранчевий #f97316 → #f7632c з білою «E») без окантовки
+ * і майже чорна «E» (#0c0c0d) лініями. Той самий малюнок — у public/favicon.svg,
  * components/app-logo.jsx, electron/setup.html, electron/titlebar.html, scripts/make-splash.cjs.
  * Робить: build/icon.png (512), electron/icon.png, build/icon.ico + electron/icon.ico + public/favicon.ico
  * (16…256, PNG усередині), public/apple-touch-icon.png (180, без прозорих кутів — iOS заокруглює сам).
@@ -12,8 +12,8 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const MARK =
-  '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f97316"/><stop offset="1" stop-color="#f7632c"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#g)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>'
-const TOUCH = '<defs><linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f97316"/><stop offset="1" stop-color="#f7632c"/></linearGradient></defs><rect width="32" height="32" fill="url(#t)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>'
+  '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c6f43c"/><stop offset="1" stop-color="#b6e82a"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#g)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#0c0c0d" stroke-width="2.5" stroke-linecap="round"/>'
+const TOUCH = '<defs><linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c6f43c"/><stop offset="1" stop-color="#b6e82a"/></linearGradient></defs><rect width="32" height="32" fill="url(#t)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#0c0c0d" stroke-width="2.5" stroke-linecap="round"/>'
 const page = (inner, size) =>
   `<!doctype html><html><body style="margin:0;background:transparent"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="${size}" height="${size}" style="display:block">${inner}</svg></body></html>`
 

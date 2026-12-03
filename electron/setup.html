@@ -24,16 +24,16 @@
       @font-face { font-family: 'Geist Variable'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/geist-latin-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
       /* кольори — ті самі, що в програмі (src/index.css, Geist; теми не змінюємо — рішення власника 2026-12-02) */
       :root {
-        --bg: #fafafa; --fg: #171717; --muted: #4d4d4d; --line: #00000014;
+        --bg: #f4f1eb; --fg: #0c0c0d; --muted: #4d4d4d; --line: #00000014;
         --field: #00000012; --field-hover: #0000001c; --hover: #00000014; --switch-off: #c9c9c9;
-        --primary: #f97316; --primary-hover: #ea580c; --primary-fg: #ffffff; --danger: #da2f35; --danger-fg: #cb2a2f;
+        --primary: #c6f43c; --primary-hover: #b6e82a; --primary-fg: #0c0c0d; --danger: #da2f35; --danger-fg: #cb2a2f;
         --glass-bg: color-mix(in srgb, #ffffff 62%, transparent); --glass-hi: color-mix(in srgb, #ffffff 85%, transparent); --glass-line: #00000012;
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --bg: #000000; --fg: #ededed; --muted: #a1a1a1; --line: #ffffff24;
+          --bg: #0c0c0d; --fg: #f4f1eb; --muted: #a1a1a1; --line: #ffffff24;
           --field: #ffffff12; --field-hover: #ffffff1f; --hover: #ffffff17; --switch-off: #454545;
-          --primary: #f97316; --primary-hover: #fb8a3c; --primary-fg: #ffffff; --danger: #d93036; --danger-fg: #ff6166;
+          --primary: #c6f43c; --primary-hover: #d4fa63; --primary-fg: #0c0c0d; --danger: #d93036; --danger-fg: #ff6166;
           --glass-bg: #ffffff0d; --glass-hi: #ffffff14; --glass-line: #ffffff1a;
         }
       }
@@ -105,7 +105,7 @@
       .switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--switch-off); transition: background-color 0.2s; pointer-events: none; }
       .switch span::after { content: ''; position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
       .switch input:checked + span { background: var(--primary); }
-      .switch input:checked + span::after { transform: translateX(16px); }
+      .switch input:checked + span::after { transform: translateX(16px); background: var(--primary-fg); }
       .switch input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
 
       /* поступ: відсотки (великі, як підсумок у касі) → смуга з акцентним переходом → «Встановлено X з Y МБ» · «N з M файлів» → файл */
@@ -115,7 +115,7 @@
       .progress .track { height: 6px; border-radius: 999px; background: var(--field); overflow: hidden; }
       .progress .fill {
         height: 100%; width: 0; border-radius: 999px; transition: width 0.2s ease;
-        background: linear-gradient(90deg, var(--primary), color-mix(in srgb, var(--primary) 70%, #f43f5e));
+        background: linear-gradient(90deg, var(--primary-hover), var(--primary));
         box-shadow: 0 0 12px color-mix(in srgb, var(--primary) 60%, transparent);
       }
       .progress .text { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -133,7 +133,7 @@
       .step.is-active { color: var(--fg); font-weight: 500; }
       .step.is-active .dot { border-color: var(--primary); border-right-color: transparent; animation: spin 0.8s linear infinite; }
       .step.is-done { color: var(--fg); }
-      .step.is-done .dot { background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 70%, #f43f5e)); border-color: transparent; }
+      .step.is-done .dot { background: linear-gradient(135deg, var(--primary), var(--primary-hover)); border-color: transparent; }
       .step.is-done .dot svg { display: block; }
       @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -141,7 +141,7 @@
       .done { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 16px; }
       .check {
         width: 64px; height: 64px; border-radius: 999px; display: grid; place-items: center; color: var(--primary-fg); flex: none;
-        background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 70%, #f43f5e));
+        background: linear-gradient(135deg, var(--primary), var(--primary-hover));
         box-shadow: 0 12px 28px -12px var(--primary);
       }
       .check svg { width: 28px; height: 28px; stroke: currentColor; fill: none; stroke-width: 2.6; }
@@ -154,16 +154,16 @@
       /* низ: поле 24px, кнопки через 8px (як у вікнах програми) */
       footer { display: flex; align-items: center; gap: 8px; padding: 16px 24px 24px; flex: none; }
       footer .info { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-      /* кнопки — як у програмі: 36px, заокруглення 6px, без окантовки; головна — акцентний перехід у рожевий (.accent-fill) */
+      /* кнопки — як у програмі: 36px, заокруглення 6px, без окантовки; головна — салатова з чорним текстом */
       .btn {
         height: 36px; padding: 0 16px; border-radius: 6px; border: 0; font: inherit; font-weight: 600; cursor: pointer; flex: none;
         color: var(--primary-fg); display: inline-flex; align-items: center; justify-content: center; gap: 8px;
         background-color: var(--primary);
-        background-image: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 70%, #f43f5e));
+        background-image: linear-gradient(135deg, var(--primary), var(--primary-hover));
         box-shadow: 0 6px 16px -10px var(--primary);
         transition: background-color 0.15s, color 0.15s, opacity 0.15s;
       }
-      .btn:hover { background-image: linear-gradient(135deg, var(--primary-hover), color-mix(in srgb, var(--primary-hover) 70%, #e11d48)); }
+      .btn:hover { background-image: none; background-color: var(--primary-hover); }
       .btn:disabled { opacity: 0.5; cursor: default; }
       /* звичайна — без тла, тло лише при наведенні */
       .btn.secondary { background: transparent; color: var(--fg); font-weight: 500; box-shadow: none; }
@@ -177,7 +177,7 @@
   <body>
     <div class="bar">
       <div class="brand">
-        <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><linearGradient id="ebox-g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f97316"/><stop offset="1" stop-color="#f7632c"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ebox-g1)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><linearGradient id="ebox-g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c6f43c"/><stop offset="1" stop-color="#b6e82a"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ebox-g1)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#0c0c0d" stroke-width="2.5" stroke-linecap="round"/></svg></span>
         <span class="name">EBox</span>
         <span class="page" id="barPage">Встановлення</span>
       </div>
@@ -189,7 +189,7 @@
 
     <main>
       <div class="head">
-        <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><linearGradient id="ebox-g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f97316"/><stop offset="1" stop-color="#f7632c"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ebox-g2)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><linearGradient id="ebox-g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c6f43c"/><stop offset="1" stop-color="#b6e82a"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ebox-g2)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#0c0c0d" stroke-width="2.5" stroke-linecap="round"/></svg></span>
         <div class="titles">
           <h1 id="heading">Встановлення EBox</h1>
           <p id="sub"></p>

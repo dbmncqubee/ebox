@@ -527,11 +527,29 @@ function repaintView() {
   layoutView()
   appView.webContents.invalidate()
 }
+/*
+ * Журнал падінь — ЗАВЖДИ, у %APPDATA%/EBox/ebox-crash.log (до 256 КБ), щоб наступного разу було видно, чому згасло вікно
+ * (oom — забракло пам’яті, crashed — збій, killed — процес вбила система чи інша програма, launch-failed — не запустився).
+ */
+function noteCrash(...args) {
+  log(...args)
+  try {
+    const file = path.join(app.getPath('userData'), 'ebox-crash.log')
+    if (fs.existsSync(file) && fs.statSync(file).size > 256 * 1024) fs.rmSync(file, { force: true })
+    const mem = process.getSystemMemoryInfo?.()
+    fs.appendFileSync(file, `${new Date().toISOString()} v${app.getVersion()} ${args.join(' ')}${mem ? ` free=${Math.round(mem.free / 1024)}MB` : ''}\n`)
+  } catch {
+    /* журнал — не головне */
+  }
+}
 function reloadView(reason) {
   if (!appView || appView.webContents.isDestroyed()) return
-  log('reload view', reason)
+  noteCrash('reload view', reason)
   layoutView()
-  appView.webContents.reload()
+  const wc = appView.webContents
+  // сторінка без запису в історії (впала ще під час першого завантаження) — завантажити наново
+  if (wc.getURL()) wc.reload()
+  else wc.loadURL(process.env.EBOX_DEV_URL || 'app://ebox/index.html')
 }
 let recoveryWired = false
 function wireRecovery() {
@@ -539,9 +557,13 @@ function wireRecovery() {
   recoveryWired = true
   // графічний процес упав — Chromium підніме новий, але вже показана сторінка лишається чорною, поки її не перезавантажити
   app.on('child-process-gone', (_e, details) => {
-    log('child gone', details.type, details.reason)
+    noteCrash('child gone', details.type, details.reason, details.exitCode)
     if (details.type === 'GPU') setTimeout(() => reloadView('gpu ' + details.reason), 800)
   })
+  // сторож: раз на 5 с — процес сторінки мертвий, а подію пропустили, — перезавантажити
+  setInterval(() => {
+    if (!quitting && appView && !appView.webContents.isDestroyed() && appView.webContents.isCrashed()) reloadView('watchdog')
+  }, 5000)
   // після сну, розблокування й зміни екранів — перемалювати
   for (const ev of ['resume', 'unlock-screen']) powerMonitor.on(ev, () => setTimeout(repaintView, 1000))
   screen.on('display-metrics-changed', () => setTimeout(repaintView, 300))
@@ -594,15 +616,16 @@ function createMainWindow() {
     }
   })
   appView.webContents.on('page-title-updated', (_e, title) => sendToTitlebar('title', title))
-  // сторінка впала (не закрили самі) — перезавантажити замість чорного вікна
+  // процес сторінки згас (саме це й дає чорне вікно: назва в шапці лишається, а малювати нікому) — перезавантажити,
+  // хоч би з якої причини, поки вікно не закривають
   appView.webContents.on('render-process-gone', (_e, details) => {
-    log('render gone', details.reason)
-    if (details.reason !== 'clean-exit') setTimeout(() => reloadView('render ' + details.reason), 300)
+    noteCrash('render gone', details.reason, details.exitCode)
+    if (!quitting) setTimeout(() => reloadView('render ' + details.reason), 300)
   })
   // сторінка зависла — якщо за 15 с не ожила, перезапустити її
   let hang = null
   appView.webContents.on('unresponsive', () => {
-    log('unresponsive')
+    noteCrash('unresponsive')
     clearTimeout(hang)
     hang = setTimeout(() => {
       if (!appView || appView.webContents.isDestroyed()) return

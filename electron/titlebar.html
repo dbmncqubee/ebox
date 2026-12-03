@@ -19,16 +19,16 @@
       @font-face { font-family: 'Geist Variable'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/geist-latin-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
       /* кольори shadcn neutral: шапка — тло sidebar, лінія — border, фокус — ring */
       :root {
-        --bg: #fafafa;
-        --fg: #171717;
+        --bg: #f4f1eb;
+        --fg: #0c0c0d;
         --muted: #737373;
         --border: #00000014;
         --hover: #0000000d;
         --accent: rgba(161, 161, 161, 0.5);
       }
       :root[data-theme='dark'] {
-        --bg: #000000;
-        --fg: #ededed;
+        --bg: #0c0c0d;
+        --fg: #f4f1eb;
         --muted: #a1a1a1;
         --border: #ffffff24;
         --hover: #ffffff0f;
@@ -79,7 +79,7 @@
   <body>
     <div class="bar" id="bar">
       <div class="brand">
-        <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><linearGradient id="ebox-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f97316"/><stop offset="1" stop-color="#f7632c"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ebox-g)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><linearGradient id="ebox-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c6f43c"/><stop offset="1" stop-color="#b6e82a"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ebox-g)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#0c0c0d" stroke-width="2.5" stroke-linecap="round"/></svg></span>
         <span class="name">EBox</span>
         <span class="page" id="page"></span>
       </div>
