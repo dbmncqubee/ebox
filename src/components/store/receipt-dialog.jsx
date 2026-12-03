@@ -20,7 +20,8 @@ const PX_PER_MM = 96 / 25.4
 const MAX_ZOOM = 2
 
 /**
- * Чек / Z-звіт у панелі (як надруковано). Натиснули — той самий чек у ПОВНОРОЗМІРНОМУ вікні
+ * Чек / Z-звіт у панелі (як надруковано): одразу на панелі, на всю її ширину (стрічка збільшена, не більше 2×), без сірої
+ * підкладки; заокруглення 12px і тонка рамка — як фото в картці товару (рішення власника 2026-12-03). Натиснули — той самий чек у ПОВНОРОЗМІРНОМУ вікні
  * (FullscreenView, як документи «Обліку»): верхня панель — назва → ×; вміст — чек по центру на сірому
  * тлі, збільшений під ширину вікна (не більше 2×), прокручується; нижня панель праворуч — actions
  * (напр. «Повернення» → «Друкувати»).
@@ -28,17 +29,31 @@ const MAX_ZOOM = 2
 export function ReceiptPreview({ doc, place, actions }) {
   const [full, setFull] = useState(false)
   const title = titleOf(doc)
+  const ref = useRef(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const measure = () => setWidth(element.clientWidth)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  // стрічка — на всю ширину панелі (2px — рамка картки); вузька панель — зменшуємо
+  const zoom = width > 0 ? Math.max(0.5, Math.min(MAX_ZOOM, (width - 2) / (tapeWidth(place) * PX_PER_MM))) : 1
   return (
     <>
       <Hint label="Відкрити на весь екран" follow>
       <button
+        ref={ref}
         type="button"
         onClick={() => setFull(true)}
         aria-label={`Відкрити «${title}» на весь екран`}
-        className="shrink-0 cursor-pointer rounded-md text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+        className="block w-full shrink-0 cursor-pointer rounded-xl text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
       >
         <span className="pointer-events-none block">
-          <ReceiptPaper doc={doc} place={place} />
+          {width > 0 && <ReceiptPaper doc={doc} place={place} card zoom={zoom} />}
         </span>
       </button>
       </Hint>
@@ -157,8 +172,9 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
  * на сірому тлі по центру (16px з боків, 24px зверху/знизу), з тінню, прямокутний з усіх боків.
  * Спільний для вікна чека, панелі чека в «Чеках» і конструктора чека.
  * Для конструктора: selected — id блока, який підсвітити (data-block); onPick(id) — натиснули блок.
+ * card — чек одразу на панелі («Чеки»): без підкладки й тіні, заокруглення 12px і тонка рамка, як фото товару; zoom — збільшення стрічки.
  */
-export function ReceiptPaper({ doc, place, selected, onPick, plain = false }) {
+export function ReceiptPaper({ doc, place, selected, onPick, plain = false, card = false, zoom = 1 }) {
   const [height, setHeight] = useState(0)
   const pickRef = useRef(onPick)
   useEffect(() => {
@@ -178,13 +194,18 @@ export function ReceiptPaper({ doc, place, selected, onPick, plain = false }) {
   }
   return (
     // plain — без сірої підкладки (конструктор чека: своє тло з крапок)
-    <div className={plain ? 'flex shrink-0 justify-center' : 'flex shrink-0 justify-center rounded-md bg-gs-100 px-3 py-3'}>
+    <div className={plain || card ? 'flex shrink-0 justify-center' : 'flex shrink-0 justify-center rounded-md bg-gs-100 px-3 py-3'}>
       {/* Чек — прямокутний аркуш з усіх боків (рішення власника: без «відірваного» краю — і чеки, і звіти зміни).
           Чек (iframe) не кладемо під filter / mask: у програмі на Windows з масштабом 125–150% Chromium
           тоді малює смужку чека за межею прокрутки. Тому тінь — окремий шар позаду, а чек лише обрізається. */}
-      <div className="relative" style={{ width: width * PX_PER_MM }}>
-        <div aria-hidden="true" className="absolute inset-0" style={{ boxShadow: '0 1px 1px rgb(0 0 0 / 0.12), 0 6px 16px rgb(0 0 0 / 0.14)' }} />
-        <div className="relative overflow-hidden bg-white" style={{ height: height || 240 }}>
+      <div
+        {...(card ? { 'data-keep-frame': '' } : {})}
+        className={card ? 'surface relative overflow-hidden rounded-xl bg-white' : 'relative'}
+        // рамка й заокруглення картки не збільшуються разом зі стрічкою — zoom лише на самому чеку
+        style={card ? undefined : { width: width * PX_PER_MM }}
+      >
+        {!card && <div aria-hidden="true" className="absolute inset-0" style={{ boxShadow: '0 1px 1px rgb(0 0 0 / 0.12), 0 6px 16px rgb(0 0 0 / 0.14)' }} />}
+        <div className="relative overflow-hidden bg-white" style={{ height: height || 240, ...(card ? { zoom } : {}) }}>
           <iframe
             title={titleOf(doc)}
             srcDoc={html}

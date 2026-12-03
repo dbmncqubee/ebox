@@ -22,32 +22,58 @@ function useWidth(ref, active = true) {
   return width
 }
 
-/** Аркуш A4 так, як його надруковано (той самий HTML), зменшений до width. iframe без скриптів. */
-function Page({ html, title, width }) {
-  const [height, setHeight] = useState(0)
+const A4_HEIGHT_PX = (297 * 96) / 25.4
+
+/**
+ * Документ так, як його надруковано (той самий HTML), зменшений до width: аркуші A4 один під одним, між
+ * ними видно тло. Аркуші — це <section class="page"> документа (lib/a4-pages.js ділить довгий документ на
+ * сторінки); немає їх — один аркуш на весь вміст. Білий аркуш малюємо тут, під рамкою; сама рамка прозора.
+ * iframe без скриптів. flat — без тіні й рамки (рамку дає картка довкола), між аркушами — сіра смуга.
+ */
+function Page({ html, title, width, flat = false }) {
+  const [layout, setLayout] = useState(null)
   const scale = width / A4_PX
+  const height = layout?.height || A4_HEIGHT_PX
+  const sheets = layout?.sheets ?? [{ top: 0, height }]
   return (
     <div
-      className="relative shrink-0 overflow-hidden bg-white shadow-md ring-1 ring-gs-line"
-      style={{ width: A4_PX * scale, height: (height || 1123) * scale }}
+      className={flat ? 'relative shrink-0 overflow-hidden bg-gs-100' : 'relative shrink-0'}
+      style={{ width: A4_PX * scale, height: height * scale }}
     >
+      {sheets.map((sheet) => (
+        <div
+          key={sheet.top}
+          className={flat ? 'absolute inset-x-0 bg-white' : 'absolute inset-x-0 bg-white shadow-md ring-1 ring-gs-line'}
+          style={{ top: sheet.top * scale, height: sheet.height * scale }}
+        />
+      ))}
       <iframe
         title={title}
         srcDoc={html}
         sandbox="allow-same-origin"
         scrolling="no"
         tabIndex={-1}
-        onLoad={(event) => setHeight(event.currentTarget.contentDocument?.documentElement.scrollHeight ?? 0)}
-        className="pointer-events-none absolute top-0 left-0 origin-top-left border-0"
-        style={{ width: A4_PX, height: height || 1123, transform: `scale(${scale})` }}
+        onLoad={(event) => {
+          const doc = event.currentTarget.contentDocument
+          if (!doc) return
+          const pages = [...doc.querySelectorAll('.page')]
+          const full = doc.documentElement.scrollHeight
+          setLayout({
+            height: full,
+            sheets: pages.length ? pages.map((page) => ({ top: page.offsetTop, height: page.offsetHeight })) : [{ top: 0, height: full }],
+          })
+        }}
+        // color-scheme: light — як у документа: інакше в темній темі браузер заливає рамку суцільним тлом
+        className="pointer-events-none absolute top-0 left-0 origin-top-left border-0 bg-transparent [color-scheme:light]"
+        style={{ width: A4_PX, height, transform: `scale(${scale})` }}
       />
     </div>
   )
 }
 
 /**
- * Документ A4 у панелі: білий аркуш на сірому тлі на всю ширину батька (16px поля), висота — за
- * вмістом. Натиснули — той самий аркуш у ПОВНОРОЗМІРНОМУ вікні (FullscreenView): верхня панель —
+ * Документ A4 у панелі: білий аркуш одразу на панелі, на всю її ширину, без внутрішньої підкладки; заокруглення 12px і тонка
+ * рамка — як фото в картці товару (рішення власника 2026-12-03). Висота — за вмістом. Натиснули — той самий аркуш у ПОВНОРОЗМІРНОМУ вікні (FullscreenView): верхня панель —
  * назва → ×; вміст — аркуш по центру на сірому тлі на всю ширину (не ширше 1,4 × A4), прокручується;
  * нижня панель — actions (напр. «Друкувати»).
  */
@@ -64,9 +90,10 @@ export function DocPreview({ html, title, actions }) {
         type="button"
         onClick={() => setFull(true)}
         aria-label={`Відкрити «${title}» на весь екран`}
-        className="flex shrink-0 cursor-pointer justify-center rounded-xl bg-gs-bg p-2 shadow-gs-border outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
+        data-keep-frame=""
+        className="surface block w-full shrink-0 cursor-pointer overflow-hidden rounded-xl bg-white p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
       >
-        {width > 32 && <Page html={html} title={title} width={width - 32} />}
+        {width > 0 && <Page html={html} title={title} width={width} flat />}
       </button>
       </Hint>
       <FullscreenView open={full} onOpenChange={setFull} title={title} footer={actions} bodyClassName="overflow-hidden p-0">
