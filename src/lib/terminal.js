@@ -373,6 +373,9 @@ export function pingTerminal(terminal, { waitMs } = {}) {
 
 const FIND_PING_MS = 4000
 const FIND_MAX_HOSTS = 16
+const FIND_RETRY_PAUSE_MS = 800
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const byAddress = (a, b) => a.split('.').reduce((n, x) => n * 256 + Number(x), 0) - b.split('.').reduce((n, x) => n * 256 + Number(x), 0)
 
 /**
  * Що вміє «Знайти автоматично» тут: 'full' — мережа й USB (програма з 0.1.19);
@@ -388,6 +391,9 @@ export function terminalScanLevel() {
  * «Знайти автоматично»: драйвер банку на цьому комп’ютері (USB) і термінали в мережі цього комп’ютера (порт 2000,
  * кожен перевіряємо PingDevice). taken — Map «host» → назва каси мережі, де він уже під’єднаний: такий не пінгуємо
  * (щоб не заважати оплаті на іншій касі), лише позначаємо.
+ * Термінал, якого давно ніхто не чіпав (Wi-Fi спить, комп’ютер ще не знає його адреси), на перший запит відповідає пізніше, ніж чекає обхід
+ * (0,6 с на адресу), і знаходився лише з другого натискання (власник 2026-12-03). Тому шукаємо двічі самі: перший
+ * обхід будить термінал, другий — бачить; відкритий порт, який не відповів на PingDevice, питаємо ще раз.
  * → { found: [{ terminal, takenBy? }], subnets: ['192.168.1.0/24'], level }.
  */
 export async function findTerminals({ taken = new Map() } = {}) {
@@ -402,19 +408,30 @@ export async function findTerminals({ taken = new Map() } = {}) {
       : Promise.resolve([])
   const lanCheck =
     level === 'full'
-      ? window.ebox.terminal.scan({ port: TERMINAL_PORT.network }).then(async ({ subnets = [], hosts = [] } = {}) => {
-          const checked = await Promise.all(
-            hosts.slice(0, FIND_MAX_HOSTS).map((host) => {
-              const terminal = { connection: 'network', host, port: TERMINAL_PORT.network }
-              if (taken.has(host)) return { terminal, takenBy: taken.get(host) }
-              return pingTerminal(terminal, { waitMs: FIND_PING_MS }).then(
-                () => ({ terminal }),
-                () => null
-              )
-            })
+      ? (async () => {
+          const scan = () => window.ebox.terminal.scan({ port: TERMINAL_PORT.network })
+          const first = (await scan()) ?? {}
+          await pause(FIND_RETRY_PAUSE_MS)
+          const second = (await scan().catch(() => null)) ?? {}
+          const hosts = [...new Set([...(first.hosts ?? []), ...(second.hosts ?? [])])].sort(byAddress).slice(0, FIND_MAX_HOSTS)
+          const ping = (host) => pingTerminal({ connection: 'network', host, port: TERMINAL_PORT.network }, { waitMs: FIND_PING_MS }).then(
+            () => true,
+            () => false
           )
-          return { subnets, found: checked.filter(Boolean) }
-        })
+          const answered = new Map(await Promise.all(hosts.map(async (host) => [host, taken.has(host) || (await ping(host))])))
+          // жоден не відповів — ще раз тих, у кого порт відкритий (термінал щойно прокинувся)
+          if (hosts.length && ![...answered.values()].some(Boolean)) {
+            await pause(FIND_RETRY_PAUSE_MS)
+            for (const [host, ok] of await Promise.all(hosts.map(async (host) => [host, await ping(host)]))) answered.set(host, ok)
+          }
+          const found = hosts
+            .filter((host) => answered.get(host))
+            .map((host) => {
+              const terminal = { connection: 'network', host, port: TERMINAL_PORT.network }
+              return taken.has(host) ? { terminal, takenBy: taken.get(host) } : { terminal }
+            })
+          return { subnets: first.subnets ?? second.subnets ?? [], found }
+        })()
       : Promise.resolve({ subnets: [], found: [] })
   const [usbFound, lan] = await Promise.all([usbCheck, lanCheck.catch(() => ({ subnets: [], found: [] }))])
   return { found: [...lan.found, ...usbFound], subnets: lan.subnets, level }

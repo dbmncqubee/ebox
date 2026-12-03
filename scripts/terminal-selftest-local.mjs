@@ -3,6 +3,8 @@
  * Railway, справжня база й термінали не зачіпаються. Запуск: node scripts/terminal-selftest-local.mjs
  * Перевіряє: пошук (та сама мережа / інша / чужий магазин), права, одна операція — одне списання (повтор, двічі взяти,
  * запізно взяти, скасувати, зайнятий термінал), результат, чужі люди.
+ * Спершу — «Знайти автоматично» (src/lib/terminal.js findTerminals) на несправжньому мосту програми: термінал, що спить,
+ * знаходиться з першого натискання (два обходи, повторний PingDevice).
  */
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -21,6 +23,61 @@ const check = (name, ok, extra) => {
   if (!ok) failed += 1
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}${!ok && extra !== undefined ? ` → ${JSON.stringify(extra)}` : ''}`)
 }
+/* ---------- «Знайти автоматично»: термінал, що спить, — з першого натискання ---------- */
+{
+  const NUL = String.fromCharCode(0)
+  /** Несправжній міст програми: scans — що бачить кожен обхід; answer(host, спроба) → 'ok' | 'drop' (закрив без відповіді) | 'refuse'. */
+  const fakeBridge = (scans, answer) => {
+    const messages = new Set()
+    const closes = new Set()
+    const links = new Map()
+    const calls = { scan: 0, open: [] }
+    return {
+      calls,
+      bridge: {
+        scan: async () => ({ subnets: ['192.168.7.0/24'], hosts: scans[Math.min(calls.scan++, scans.length - 1)] }),
+        open: async ({ id, host }) => {
+          calls.open.push(host)
+          const mode = answer(host, calls.open.filter((h) => h === host).length)
+          if (mode === 'refuse') throw new Error('Немає з’єднання')
+          links.set(id, mode)
+        },
+        send: async (id) => {
+          const mode = links.get(id)
+          setTimeout(() => {
+            if (mode === 'ok') messages.forEach((fn) => fn({ id, text: JSON.stringify({ method: 'PingDevice', step: 0, params: {} }) + NUL }))
+            else closes.forEach((fn) => fn({ id, reason: 'Термінал розірвав з’єднання' }))
+          }, 5)
+        },
+        close: async () => {},
+        onMessage: (fn) => (messages.add(fn), () => messages.delete(fn)),
+        onClosed: (fn) => (closes.add(fn), () => closes.delete(fn)),
+      },
+    }
+  }
+  const T = '192.168.7.20'
+  const run = async (scans, answer, taken) => {
+    const fake = fakeBridge(scans, (host, n) => (host === 'localhost' ? 'refuse' : answer(host, n)))
+    globalThis.window = { ebox: { desktop: {}, terminal: fake.bridge } }
+    const { findTerminals } = await import('../src/lib/terminal.js')
+    const result = await findTerminals(taken ? { taken } : {})
+    return { result, calls: fake.calls, pings: fake.calls.open.filter((h) => h === T).length }
+  }
+  let r = await run([[], [T]], () => 'ok')
+  check('пошук: термінал спав (перший обхід його не бачить) — знайдено з першого натискання', r.result.found.length === 1 && r.result.found[0].terminal.host === T && r.calls.scan === 2, r)
+  r = await run([[T], [T]], (_h, n) => (n === 1 ? 'drop' : 'ok'))
+  check('пошук: порт відкритий, на перший PingDevice не відповів — питаємо ще раз', r.result.found.length === 1 && r.pings === 2, r)
+  r = await run([[T], [T]], () => 'ok')
+  check('пошук: термінал не спить — один PingDevice, один рядок', r.result.found.length === 1 && r.pings === 1, r)
+  r = await run([[], []], () => 'ok')
+  check('пошук: термінала немає — «не знайдено», мережу названо', r.result.found.length === 0 && r.calls.scan === 2 && r.result.subnets[0] === '192.168.7.0/24', r)
+  r = await run([[T], [T]], () => 'ok', new Map([[T, 'Каса 1']]))
+  check('пошук: уже доданий термінал не пінгуємо, лише позначаємо', r.result.found.length === 1 && r.result.found[0].takenBy === 'Каса 1' && r.pings === 0, r)
+  r = await run([[T, '192.168.7.30'], [T, '192.168.7.30']], (host) => (host === T ? 'ok' : 'drop'))
+  check('пошук: чужий пристрій з відкритим портом у список не потрапляє', r.result.found.length === 1 && r.result.found[0].terminal.host === T, r)
+  delete globalThis.window
+}
+
 const base = `http://localhost:${PORT}`
 const api = async (path, { token, body, ip = '10.0.0.1' } = {}) => {
   const res = await fetch(`${base}${path}`, {
