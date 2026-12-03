@@ -61,6 +61,9 @@ const json = (res, status, body, headers) => {
   res.end(JSON.stringify(body))
 }
 
+/** Запит із ключем адміністратора (DESKTOP_UPLOAD_TOKEN)? — завантаження програми й повернення загублених фото (server/photos.js). */
+export const hasUploadKey = (req) => authorized(req)
+
 function authorized(req) {
   const secret = process.env.DESKTOP_UPLOAD_TOKEN || ''
   if (secret.length < 32) return false

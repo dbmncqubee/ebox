@@ -110,6 +110,12 @@ await photos.restorePhotos()
 check('чого на старому сервері немає — 6 годин не питаємо знову', oldAsked === 0)
 check('повернуті фото — у товарах, тож не позначені непотрібними', !(await state(dId)).unused_since && !(await state(eId)).unused_since)
 check('після повернення в списку «немає» лише справді загублені', (await photos.missingPhotos({ ids: [dId, eId, fId] })).missing.join() === fId)
+
+// з резервної копії (ключ адміністратора; scripts/restore-photos.cjs)
+const back = await photos.restorePhoto(f)
+check('фото з резервної копії, яке є в товарі, — збережено під своїм id', back.id === fId && back.saved && Boolean(await state(fId)))
+check('те саме вдруге — нічого не дублюється', (await photos.restorePhoto(f)).saved === false)
+check('фото, якого немає в жодному товарі, сервер не бере', await photos.restorePhoto(jpg('чуже')).then(() => false, (err) => err.code === 'PHOTO_UNUSED'))
 await new Promise((resolve) => oldServer.close(resolve))
 
 await pool.end()

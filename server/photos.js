@@ -11,6 +11,9 @@
  *                               адреси (не локальна мережа, не 127.0.0.1, не внутрішні адреси Railway), до 10 МБ, 15 с.
  *   POST /api/photos/missing  — { ids } → { missing }: яких із цих фото на сервері НЕМАЄ. Пристрій, у якого вони лежать,
  *                               відправляє їх знову (lib/photos.js healServerPhotos) — так сервер сам повертає загублене.
+ *   POST /api/photos/restore  — з ключем адміністратора (як завантаження програми): байти загубленого фото з резервної
+ *                               копії (scripts/restore-photos.cjs) → зберегти, якщо таке фото є в товарі (id = sha256 вмісту);
+ *   POST /api/photos/restore/missing — з тим самим ключем: { ids } → { missing }.
  * У товарі (lib/photos.js на пристрої) фото — рядок «ph:<id>»; старі data-URL переводяться у файли автоматично.
  *
  * Видалення (рішення власника 2026-11-18): видалили товар або прибрали фото з товару — фото, якого більше немає
@@ -206,6 +209,20 @@ export function startPhotoRestore() {
       .then(({ lost, found }) => lost && console.log(`Фото: бракувало ${lost}, повернуто зі старого сервера ${found}; решту можуть відправити пристрої, на яких вони є`))
       .catch((err) => console.error('Фото: не вдалося повернути зі старого сервера', err))
   }, 20 * 1000).unref?.()
+}
+
+/**
+ * POST /api/photos/restore (ключ адміністратора): фото з резервної копії → на сервер. Зберігаємо лише те, що є в
+ * якомусь товарі (id — sha256 вмісту, тож під чужим id нічого не запишеться, а зайвого сервер не візьме). → { id, saved }
+ */
+export async function restorePhoto(buf) {
+  const mime = imageType(buf)
+  if (!mime) throw new ApiError(400, 'Це не фото: підходять JPG, PNG, WebP або GIF', { code: 'NOT_IMAGE' })
+  const id = createHash('sha256').update(buf).digest('hex')
+  if (!(await inProduct(id))) throw new ApiError(400, 'Цього фото немає в жодному товарі', { code: 'PHOTO_UNUSED' })
+  const { rowCount } = await pool.query('INSERT INTO photos (id, mime, bytes, size) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING', [id, mime, buf, buf.length])
+  absent.delete(id)
+  return { id, saved: rowCount > 0 }
 }
 
 /** POST /api/photos/missing { ids } → { missing }: яких із цих фото на сервері немає (пристрій відправить їх знову). */

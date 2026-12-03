@@ -18,7 +18,8 @@ import { listJournal, unreadJournal } from './journal.js'
 import { publicReceiptById } from './ereceipt.js'
 import * as terminals from './terminals.js'
 import * as workplace from './workplace.js'
-import { fetchPhoto, missingPhotos, readRaw, savePhoto, sendPhoto, startPhotoRestore, startPhotoSweep } from './photos.js'
+import { fetchPhoto, missingPhotos, readRaw, restorePhoto, savePhoto, sendPhoto, startPhotoRestore, startPhotoSweep } from './photos.js'
+import { hasUploadKey } from './desktop.js'
 
 const MAX_BODY = 30 * 1024 * 1024 // старі фото товарів у записах (data-URL), поки пристрої не перевели їх у файли
 // комп’ютер каси — лише посередник між телефоном і терміналом: працює й тоді, коли на ньому профіль «лише перегляд»
@@ -109,6 +110,12 @@ export async function handleApi(req, res, url) {
     if (route === 'GET /api/health') return send(res, 200, { ok: true }), true
     // електронний чек для покупця — без входу, за секретним publicId (server/ereceipt.js)
     if (req.method === 'GET' && url.pathname.startsWith('/api/public/receipt/')) return send(res, 200, await publicReceiptById(decodeURIComponent(url.pathname.slice('/api/public/receipt/'.length)))), true
+    // загублені фото з резервної копії — з ключем адміністратора, без входу користувача (scripts/restore-photos.cjs)
+    if (route === 'POST /api/photos/restore' || route === 'POST /api/photos/restore/missing') {
+      if (!hasUploadKey(req)) return send(res, 401, { error: 'Потрібен ключ адміністратора', code: 'UNAUTHORIZED' }), true
+      if (route === 'POST /api/photos/restore') return send(res, 200, await restorePhoto(await readRaw(req))), true
+      return send(res, 200, await missingPhotos(await readBody(req, SMALL_BODY))), true
+    }
     // фото товару за id (sha256) — без входу, щоб <img> працював (server/photos.js)
     if (req.method === 'GET' && url.pathname.startsWith('/api/photos/')) return await sendPhoto(req, res, url.pathname.slice('/api/photos/'.length), CORS), true
     // посилання для нового працівника (без входу): хто він і куди кличуть → створити пароль (server/members.js)
