@@ -167,7 +167,7 @@ export function JournalPage() {
                   <SelectGroup key={n.id}>
                     <SelectSeparator />
                     {allowed.length > 1 && (
-                      <SelectItem value={`net:${n.id}`} className="min-h-9 font-medium">
+                      <SelectItem value={`net:${n.id}`} className="min-h-10 font-medium">
                         {`Мережа «${n.name}»`}
                       </SelectItem>
                     )}

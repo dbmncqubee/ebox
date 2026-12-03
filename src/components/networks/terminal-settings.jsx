@@ -188,7 +188,7 @@ export function TerminalDialog({ title, saved = null, taken = new Map(), open, o
                     autoComplete="off"
                     spellCheck={false}
                     placeholder="192.168.1.50"
-                    className="h-9 font-mono"
+                    className="h-10 font-mono"
                   />
                 )}
               </FormField>
@@ -203,7 +203,7 @@ export function TerminalDialog({ title, saved = null, taken = new Map(), open, o
                     }}
                     inputMode="numeric"
                     autoComplete="off"
-                    className="h-9 font-mono"
+                    className="h-10 font-mono"
                   />
                 )}
               </FormField>

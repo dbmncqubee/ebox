@@ -1,7 +1,7 @@
 import { PageHeader } from '@/components/page'
 import { memo, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useVirtualList, useVirtualRows, VirtualGap, VirtualSpacer } from '@/components/virtual-rows'
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { WorkplacePicker } from '@/components/app/workplace'
 import { hasProductSku, productsByBarcode } from '@/lib/barcode'
 import {
@@ -10,7 +10,6 @@ import {
   Coins,
   CreditCard,
   Loader2,
-  LogOut,
   Check,
   ChevronRight,
   PackageOpen,
@@ -45,7 +44,6 @@ import { chooseSeller, clearCart, setCartCustomer, setCartDiscount, setCartLines
 import { DeskBar } from '@/components/store/desk-bar'
 import { SellerMenu } from '@/components/store/seller-menu'
 import { sellersHere } from '@/lib/sellers'
-import { useSidebar } from '@/components/ui/sidebar'
 import { allocateDiscounts, autoPart, groupsOf, lineCap, memberLimitOf, withDescendants } from '@/lib/discounts'
 import { DiscountDialog } from '@/components/store/discount-dialog'
 import { ReceiptDialog } from '@/components/store/receipt-dialog'
@@ -91,7 +89,6 @@ import { deviceTerminalFor } from '@/lib/device-terminals'
 import { clearPendingPayment, isRemote, pendingPayment, recoverPending, remoteTerminalFor } from '@/lib/terminal-remote'
 import { NOT_PAID, PAID_MANUALLY, useTerminalPay } from '@/components/store/terminal-pay'
 import { networkPath, productsPath, salePath } from '@/lib/routes'
-import { menuOf } from '@/lib/menu'
 import { usesWorkplace, useWorkplace } from '@/lib/workplace'
 import { isShiftHere, networkEvents, openShift, payReceipt, quoteSale, roundCash } from '@/lib/shifts'
 import { roundingOf, roundPrice } from '@/lib/rounding'
@@ -142,7 +139,6 @@ function StoreSale({ networkId, itemId }) {
   const rates = useRates()
   const wide = useWideScreen()
   // ліва панель на касі прихована (вона на весь екран) — меню кнопкою біля пошуку; телефон — як завжди
-  const { isMobile } = useSidebar()
   const [query, setQuery] = useState('')
   // група товарів («пігулки» над списком): null — усі; id — група разом із підгрупами
   const [groupId, setGroupId] = useState(null)
@@ -223,7 +219,6 @@ function StoreSale({ networkId, itemId }) {
   const cash = useCashStatus(network?.id, store?.id, shifts)
   const serverOnline = useServerOnline(cash)
   const customers = useCustomers()
-  const closeCash = useCloseCash(network, store?.id)
   if (!network || !store) return <NotFound title="Магазин не знайдено" />
   // продавати можуть власник і учасники з позначкою «Каса» в цьому магазині
   if (!canSellIn(network, store.id)) return <Navigate to={networkPath(network.id)} replace />
@@ -469,14 +464,8 @@ function StoreSale({ networkId, itemId }) {
       {/* Пошук → «Повернення» праворуч (правило «Оформлювати повернення»; чек — з будь-якого магазину мережі);
           зміна — у кошику (відкрити — по центру кошика, кнопка відкритої зміни — у його шапці) */}
       <div className={cn('flex items-center', wide ? 'flex-wrap gap-3' : 'gap-3')}>
-        {/* «Вийти з каси» (рішення власника 2026-12-01) ліворуч від пошуку — вихід із режиму каси на ПК і планшеті;
-            телефон — вкладки внизу. Продавця вибирають у кошику («Продає … ⌄») */}
-        {!isMobile && (
-          <Button type="button" variant="secondary" className="shrink-0" onClick={() => closeCash()}>
-            <LogOut aria-hidden="true" />
-            Вийти з каси
-          </Button>
-        )}
+        {/* «Вийти з каси» прибрано (власник 2026-12-03): каса — звичайна сторінка, ліва панель завжди ліворуч.
+            Продавця вибирають у кошику («Продає … ⌄») */}
         <SearchField
           value={query}
           onChange={setQuery}
@@ -681,16 +670,6 @@ function StoreSale({ networkId, itemId }) {
   )
 }
 
-/**
- * «Вийти з каси» (рішення власника 2026-12-01; кнопка ліворуч від пошуку): вихід із режиму каси на ПК і планшеті — на перший
- * розділ меню після «Каси» (зазвичай «Чеки»). Зміна лишається відкритою — закривають її в кошику. Продавцем знову стає той,
- * хто ввійшов (StoreSale, при виході).
- */
-function useCloseCash(network, storeId) {
-  const navigate = useNavigate()
-  return () => navigate(menuOf(network, storeId).flatMap((g) => g.items).find((x) => x.key !== 'sale')?.to ?? networkPath(network.id))
-}
-
 /* ---------- товари ---------- */
 
 
@@ -840,7 +819,7 @@ function AddMark({ taken, full, ask }) {
     <span
       aria-hidden="true"
       className={cn(
-        'ml-auto flex h-9 w-fit min-w-9 shrink-0 items-center justify-center rounded-[0.625rem] px-2.5 text-sm font-semibold tabular-nums transition-colors',
+        'ml-auto flex h-10 w-fit min-w-10 shrink-0 items-center justify-center rounded-[0.625rem] px-2.5 text-sm font-semibold tabular-nums transition-colors',
         taken > 0
           ? 'accent-fill text-gs-accent-fg'
           : full && !ask
@@ -1663,7 +1642,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
             autoComplete="off"
             placeholder={method === 'cash' ? formatUah(cashDue) : '0,00'}
             aria-invalid={problem ? true : undefined}
-            className="h-9 text-right tabular-nums"
+            className="h-10 text-right tabular-nums"
           />
         </div>
       )}
@@ -1723,7 +1702,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       )}
       <Hint label={needMethod ? 'Оплатити' : 'Провести'}>
         {/* головна дія каси — 52px на всю ширину, 16px (новий вигляд 2026-12-02; як «Провести прихід») */}
-        <Button type="button" disabled={blocked} onClick={pay} className="h-13 w-full rounded-xl text-base">
+        <Button type="button" disabled={blocked} onClick={pay} className="h-10 w-full text-base">
 
           {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
           {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : needMethod ? `Оплатити ${formatUah(method === 'cash' ? cashDue : toPay)}` : 'Провести'}

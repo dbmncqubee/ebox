@@ -432,7 +432,7 @@ export function StoreCashCard({ network, store, canManage, synced = '' }) {
         label={label}
         hint={synced}
         control={
-          <span className={cn('flex h-9 w-full min-w-0 items-center rounded-md bg-gs-a100 px-3 text-sm', !unit && 'text-muted-foreground')}>
+          <span className={cn('flex h-10 w-full min-w-0 items-center rounded-md bg-gs-a100 px-3 text-sm', !unit && 'text-muted-foreground')}>
             <span className="truncate">{unit ? `${orgs.length > 1 && unitOrg ? `${fopLabel(unitOrg)} · ` : ''}${unit.name} · ${unit.address}` : 'Не прив’язано'}</span>
           </span>
         }

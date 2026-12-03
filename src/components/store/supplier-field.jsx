@@ -10,7 +10,7 @@ import { canAddSupplier, createSupplier, findSupplier } from '@/lib/suppliers'
 import { cn } from '@/lib/utils'
 
 const ROW =
-  'flex min-h-9 w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100 [&_svg]:size-4 [&_svg]:shrink-0'
+  'flex min-h-10 w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100 [&_svg]:size-4 [&_svg]:shrink-0'
 
 /**
  * Поле «Постачальник» (прихід, замовлення): кнопка з назвою → список карток мережі з пошуком; немає такого —

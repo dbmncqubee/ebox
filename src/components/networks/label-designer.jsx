@@ -836,7 +836,7 @@ function ElementList({ template: t, selectedId, onSelect, onReorder }) {
                   aria-pressed={active}
                   onClick={() => onSelect(el.id)}
                   className={cn(
-                    'flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-3 text-left text-sm outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+                    'flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-3 text-left text-sm outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
                     active && 'bg-accent font-medium text-accent-foreground'
                   )}
                 >
@@ -889,7 +889,7 @@ function TemplatePanel({ template: t, nameError, onChange, onToggleAuto }) {
             autoComplete="off"
             aria-invalid={nameError ? true : undefined}
             aria-describedby={nameError ? `${id}-name-error` : undefined}
-            className="h-9"
+            className="h-10"
           />
           {nameError && (
             <p id={`${id}-name-error`} className="text-sm text-destructive">
@@ -1074,7 +1074,7 @@ function ElementPanel({ element: el, template, onChange, onDuplicate, onDelete }
             onChange={(event) => onChange({ text: event.target.value }, `text-${el.id}`)}
             maxLength={120}
             autoComplete="off"
-            className="h-9"
+            className="h-10"
           />
         </div>
       )}
@@ -1088,7 +1088,7 @@ function ElementPanel({ element: el, template, onChange, onDuplicate, onDelete }
             onChange={(event) => onChange({ prefix: event.target.value }, `prefix-${el.id}`)}
             maxLength={20}
             autoComplete="off"
-            className="h-9"
+            className="h-10"
           />
         </div>
       )}

@@ -336,7 +336,7 @@ function BlockList({ ref, layout, selectedId, onSelect, onMove, onRemove }) {
               aria-pressed={active}
               onClick={() => onSelect(block.id)}
               className={cn(
-                'flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-3 text-left text-sm outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+                'flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-3 text-left text-sm outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
                 active && 'bg-accent font-medium text-accent-foreground'
               )}
             >
@@ -352,7 +352,7 @@ function BlockList({ ref, layout, selectedId, onSelect, onMove, onRemove }) {
             )}
             {spec.required ? (
               <Hint label="Обов’язковий реквізит — прибрати не можна">
-                <span className="flex size-9 shrink-0 items-center justify-center text-muted-foreground">
+                <span className="flex size-10 shrink-0 items-center justify-center text-muted-foreground">
                   <Lock className="size-4" aria-label="Обов’язковий реквізит" />
                 </span>
               </Hint>
@@ -479,7 +479,7 @@ function BlockSettings({ block, onChange }) {
                 maxLength={80}
                 onChange={(event) => onChange({ text: event.target.value })}
                 placeholder="Як у магазину"
-                className="h-9"
+                className="h-10"
               />
             </div>
           )}

@@ -209,7 +209,7 @@ export function ConfirmDeleteButton({
               id={inputId}
               value={typed}
               onChange={(event) => setTyped(event.target.value)}
-              className="h-9"
+              className="h-10"
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}

@@ -659,7 +659,7 @@ function DocHeader({ doc, network, docs, onChange }) {
             onChange={(event) => onChange({ invoice: event.target.value })}
             maxLength={40}
             autoComplete="off"
-            className="h-9"
+            className="h-10"
           />
         </div>
       </div>

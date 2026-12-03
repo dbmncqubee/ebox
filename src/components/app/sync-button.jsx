@@ -50,7 +50,7 @@ export function SyncButton({ compact = false, onNavigate }) {
         size="icon"
         aria-label={`${label}. ${hint}`}
         aria-haspopup="dialog"
-        className={cn('relative', compact && 'size-9')}
+        className={cn('relative', compact && 'size-10')}
         onClick={() => {
           onNavigate?.()
           openSyncDialog()

@@ -256,8 +256,9 @@ function PrimaryLink({ item, pathname, onNavigate }) {
 /** Розділи групами: з назвою — назва над пунктами, без назви — лінія; порожньої групи немає. */
 function MenuGroups({ groups, pathname, badge, onNavigate, line = false }) {
   return groups.map((group, i) => (
-    // пункти групи — через 2px; група з назвою чи після іншої — з лінією згори (вигляд «1 · Чіткі групи», 2026-12-03)
-    <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('flex flex-col gap-0.5', (group.title || i > 0 || line) && 'border-t border-gs-a200 pt-2')}>
+    // пункти групи — через 12px, як і від краю панелі до кнопок (власник 2026-12-03: «відступи між кнопками такі самі, як від країв,
+    // як було»; «Чіткі групи» стискали до 2px); група з назвою чи після іншої — з лінією згори і 12px під нею
+    <div key={group.key} role={group.title ? 'group' : undefined} aria-label={group.title} className={cn('flex flex-col gap-3', (group.title || i > 0 || line) && 'border-t border-gs-a200 pt-3')}>
       {group.title && <div className={GROUP_TITLE}>{group.title}</div>}
       {group.items.map((item) => (
         <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} onNavigate={onNavigate} />
@@ -611,15 +612,6 @@ function HomeMenu({ networks, pathname, onNavigate }) {
   )
 }
 
-/* ---------- каса на весь екран ---------- */
-
-/**
- * Режим каси (рішення власника 2026-12-01): на весь екран і БЕЗ доступу до лівої панелі — вийти можна лише кнопкою
- * «Вийти з каси» ліворуч від пошуку (pages/sale-page useCloseCash). Телефон — вкладки внизу, як завжди.
- */
-export const isFullscreenPage = (pathname) =>
-  Boolean(matchPath('/networks/:networkId/stores/:itemId/sale', pathname) || matchPath('/networks/:networkId/sale', pathname))
-
 /* ---------- вузька панель (планшет, малий ноутбук) ---------- */
 
 /** Вузька панель (88px): кнопка бізнесу — поверх екрана виїжджає повна панель → розділи значками з підписами → низ. */
@@ -673,7 +665,7 @@ export function CompactPanel() {
         aria-label={`${title}. Мережа і робоче місце`}
         className="group flex w-18 shrink-0 flex-col items-center gap-1 rounded-xl pt-1 pb-1.5 outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a100"
       >
-        <span className="relative flex size-9 items-center justify-center rounded-md text-sm font-semibold group-hover:bg-gs-100 group-aria-expanded:bg-gs-100 [&_svg]:size-4">
+        <span className="relative flex size-10 items-center justify-center rounded-md text-sm font-semibold group-hover:bg-gs-100 group-aria-expanded:bg-gs-100 [&_svg]:size-4">
           {atWork ? <Store aria-hidden="true" /> : <BusinessIcon network={network} />}
           <span aria-hidden="true" className="absolute -right-1.5 -bottom-1 flex size-5 items-center justify-center rounded-full bg-surface text-muted-foreground">
             <ChevronsUpDown className="size-3" />

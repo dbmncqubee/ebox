@@ -74,7 +74,7 @@ function TableHead({
     <th
       data-slot="table-head"
       className={cn(
-        "h-9 border-b border-gs-400 px-2 text-left align-middle font-medium whitespace-nowrap text-gs-900 [&:has([role=checkbox])]:pr-0",
+        "h-10 border-b border-gs-400 px-2 text-left align-middle font-medium whitespace-nowrap text-gs-900 [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}

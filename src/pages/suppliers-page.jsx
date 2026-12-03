@@ -353,7 +353,7 @@ function SupplierDetails({ supplier, network, currencies, points, storeId, docs,
                   <button
                     type="button"
                     disabled={!id}
-                    className="flex min-h-9 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm outline-none enabled:hover:bg-gs-a100 focus-visible:bg-gs-a100"
+                    className="flex min-h-10 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm outline-none enabled:hover:bg-gs-a100 focus-visible:bg-gs-a100"
                     onClick={() => onPlace(id)}
                   >
                     <span className="min-w-0 truncate">{name}</span>

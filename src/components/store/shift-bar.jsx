@@ -120,7 +120,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
       )
     }
     return (
-      <div role="group" aria-label="Зміна" className="flex h-9 items-center gap-2 sm:ml-auto">
+      <div role="group" aria-label="Зміна" className="flex h-10 items-center gap-2 sm:ml-auto">
         <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
         <span className="text-sm font-medium text-destructive">Немає каси</span>
       </div>

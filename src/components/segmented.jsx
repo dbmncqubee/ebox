@@ -17,7 +17,7 @@ export const SEGMENT_ACTIVE = 'bg-gs-seg-active text-gs-seg-active-fg hover:text
 // смуга — напівпрозоре затемнення без рамки: видно на будь-якому тлі (рішення власника 2026-12-01)
 export const SEGMENT_TRACK = 'bg-gs-seg-track text-gs-900'
 // смуга з полем: 36px, поле 4px з усіх боків і МІЖ кнопками теж 4px (рішення власника 2026-11-26) — однакова для всіх перемикачів-сегментів
-export const SEGMENT_BAR = 'h-9 items-stretch gap-1 rounded-md p-1 bg-gs-seg-track text-gs-900'
+export const SEGMENT_BAR = 'h-10 items-stretch gap-1 rounded-md p-1 bg-gs-seg-track text-gs-900'
 
 /**
  * options — [{ value, label, icon? }]; label — назва групи (видима над перемикачем, якщо

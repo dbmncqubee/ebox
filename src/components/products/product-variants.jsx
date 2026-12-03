@@ -246,7 +246,7 @@ function AttributeNameInput({ value, onChange, taken = [], index }) {
               onMouseDown={(event) => event.preventDefault()}
               onMouseEnter={() => setActive(i)}
               onClick={() => pick(name)}
-              className={cn('flex h-9 w-full items-center rounded-md px-2 text-left text-sm outline-none', i === active && 'bg-gs-100')}
+              className={cn('flex h-10 w-full items-center rounded-md px-2 text-left text-sm outline-none', i === active && 'bg-gs-100')}
             >
               {name}
             </button>
@@ -272,7 +272,7 @@ function AttributeValues({ attribute, onChange }) {
   }
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2">
-      <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-1 rounded-md bg-gs-field px-1 py-1">
+      <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-1 rounded-md bg-gs-field px-1 py-1">
         {attribute.values.map((value) => (
           <span key={value} className="inline-flex h-7 items-center gap-0.5 rounded-sm bg-gs-bg pr-0.5 pl-2 text-xs font-medium shadow-gs-border">
             {value}
@@ -395,7 +395,7 @@ function VariantPhotoCell({ label, row, shared, busy, onPick, onFiles, onChange 
       onClick={() => (own ? setOpen((v) => !v) : onPick())}
       {...drop}
       className={cn(
-        'relative flex size-9 items-center justify-center rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+        'relative flex size-10 items-center justify-center rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
         photo ? 'bg-white shadow-gs-border' : 'text-gs-700 hover:bg-gs-100 hover:text-gs-1000',
         // «стос»: своїх фото кілька — позаду ще дві картки
         count > 1 && 'shadow-[0_0_0_1px_var(--gs-alpha-400),3px_3px_0_-1px_var(--gs-bg),3px_3px_0_0_var(--gs-alpha-400),6px_6px_0_-1px_var(--gs-bg),6px_6px_0_0_var(--gs-alpha-400)]',

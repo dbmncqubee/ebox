@@ -1,12 +1,10 @@
 import { Fragment, useRef, useState } from 'react'
-import { AlertCircle, FileUp, Loader2, RefreshCw } from 'lucide-react'
+import { AlertCircle, Building2, FileUp, KeyRound, Loader2, RefreshCw } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { DialogFooter } from '@/components/ui/dialog'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { FormField } from '@/components/form-field'
-import { Block } from '@/components/list-box'
 import { PANEL_DL } from '@/components/panel-styles'
 import { PasswordInput } from '@/components/password-input'
 import { useOrgs } from '@/hooks/use-kep'
@@ -17,31 +15,66 @@ import { cn } from '@/lib/utils'
 const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'medium' })
 const GROUPS = { 1: '1 група', 2: '2 група', 3: '3 група' }
 
+/** Картка у вікні: одна тонка лінія, заокруглення 16px, тло картки (рамку не знімає правило «блоки у вікнах — без рамки»). */
+const CARD = 'rounded-xl border border-[var(--gs-line)] bg-card'
+
 /**
- * «Організації» (рішення власника 2026-12-01, як у Checkbox): ОДИН КЛЮЧ КЕП = ОДНА ОРГАНІЗАЦІЯ. Кожна — блок із назвою,
- * «Синхронізувати дані з ДПС» і «Видалити» вгорі праворуч → рядки «назва → значення» (з кабінету ДПС, поки його не
- * прочитали — з ключа). Нижче — «Нова організація»: файл ключа → (сертифікат) → пароль, кнопка — у нижній панелі вікна.
+ * «Організації» (рішення власника 2026-12-01, як у Checkbox): ОДИН КЛЮЧ КЕП = ОДНА ОРГАНІЗАЦІЯ.
+ * Власник 2026-12-03: «спершу завантаження ключа, потім усі організації; при прокрутці завантаження ключа не рухається —
+ * завжди вгорі; організації візуально розділи, гарніше, у стилі сайту». Тож: угорі — картка «Додати організацію» (файл ключа,
+ * пароль і кнопка в один ряд), прилипає до верху під час прокрутки; нижче — «Організації · N», кожна окремою карткою:
+ * значок із літерами → назва й код → «Синхронізувати з ДПС» і «Видалити» → рядки «назва → значення».
  * Ключ того самого ФОП (той самий код) замінює старий — так оновлюють ключ, коли минає термін.
  */
 export function KepTab({ user }) {
   const orgs = useOrgs()
   return (
     <div className="flex flex-col gap-6">
-      {orgs.map((org) => (
-        <OrgCard key={org.taxId} org={org} />
-      ))}
-      <section aria-labelledby={`kep-new-${user.id}`} className="flex flex-col gap-3">
-        <h3 id={`kep-new-${user.id}`} className="text-sm font-medium">
-          {orgs.length ? 'Нова організація' : 'Додайте організацію'}
-        </h3>
-        <p className="text-sm text-muted-foreground">Один ключ КЕП — одна організація (ФОП чи юрособа). Новий ключ тієї самої організації замінює старий.</p>
-        <KeyForm user={user} />
-      </section>
+      {/* прилипає: смуга тла вікна над і під карткою ховає рядки, що прокручуються під нею */}
+      <div className="sticky -top-3 z-10 -mx-3 -mt-3 bg-popover px-3 pt-3 pb-3">
+        <section aria-labelledby={`kep-new-${user.id}`} className={cn(CARD, 'flex flex-col gap-4 p-4')}>
+          <div className="flex items-start gap-3">
+            <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-md bg-gs-accent text-gs-accent-fg">
+              <KeyRound className="size-5" />
+            </span>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <h3 id={`kep-new-${user.id}`} className="text-base font-semibold">
+                {orgs.length ? 'Додати організацію' : 'Додайте організацію'}
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                Один ключ КЕП — одна організація (ФОП чи юрособа). Новий ключ тієї самої організації замінює старий. Файл: Key-6.dat, .pfx, .p12, .jks, .zs2 або .pk8, до 1 МБ.
+              </p>
+            </div>
+          </div>
+          <KeyForm user={user} />
+        </section>
+      </div>
+      {orgs.length > 0 && (
+        <section aria-labelledby={`kep-list-${user.id}`} className="flex flex-col gap-3">
+          <h3 id={`kep-list-${user.id}`} className="flex items-center gap-2 text-base font-semibold">
+            Організації
+            <span className="rounded-full bg-gs-a200 px-2 text-sm font-medium tabular-nums">{orgs.length}</span>
+          </h3>
+          {orgs.map((org) => (
+            <OrgCard key={org.taxId} org={org} />
+          ))}
+        </section>
+      )}
     </div>
   )
 }
 
-/** Організація: назва → дані з кабінету ДПС і ключа, «Синхронізувати дані з ДПС» і «Видалити» праворуч від назви. */
+/** Перші літери назви для значка: «ФОП Яковенко Микита» → «ЯМ». */
+function initialsOf(name) {
+  const words = String(name)
+    .replace(/^(ФОП|ТОВ|ПП|ТзОВ|ПрАТ|АТ)\s+/i, '')
+    .replace(/[«»"']/g, '')
+    .split(/\s+/)
+    .filter(Boolean)
+  return (words[0]?.[0] ?? '') + (words[1]?.[0] ?? '')
+}
+
+/** Організація — окрема картка: значок → назва й код → дії; під лінією — рядки «назва → значення». */
 function OrgCard({ org }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -51,12 +84,14 @@ function OrgCard({ org }) {
   const cap = (text) => String(text ?? '').trim()
   const name = payer.name || info.organization || (info.owner ? `ФОП ${cap(info.owner)}` : `Організація ${org.taxId}`)
   const expired = info.validTo && new Date(info.validTo) < new Date()
+  const type = payer.payerType || (fop ? 'Фізична особа підприємець' : 'Юридична особа')
+  const short = payer.shortName || (fop ? cap(info.owner) : null)
+  const head = [fop ? 'РНОКПП' : 'ЄДРПОУ', org.taxId].join(' ')
   const rows = [
     ['Найменування', name],
-    ['Коротка назва', payer.shortName || (fop ? cap(info.owner) : null)],
-    [fop ? 'РНОКПП' : 'ЄДРПОУ', org.taxId],
-    ['Тип платника', payer.payerType || (fop ? 'Фізична особа підприємець' : 'Юридична особа')],
-    [fop ? 'Підприємець' : 'Керівник', payer.director || cap(info.owner) || null],
+    ['Коротка назва', short && short !== name ? short : null],
+    ['Тип платника', type],
+    [fop ? 'Підприємець' : 'Керівник', (payer.director || cap(info.owner)) !== name ? payer.director || cap(info.owner) || null : null],
     ['Єдиний податок', payer.group ? GROUPS[payer.group] ?? `${payer.group} група` : payer.singleTax === false ? 'Загальна система' : null],
     ['Платник ПДВ', payer.vatPayer == null ? null : payer.vatPayer ? 'Так' : 'Ні'],
     [
@@ -79,13 +114,27 @@ function OrgCard({ org }) {
   }
 
   return (
-    <Block
-      title={name}
-      actions={
-        <span className="flex items-center gap-2">
-          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={sync}>
+    <article aria-label={name} className={cn(CARD, 'flex min-w-0 flex-col')}>
+      <header className="flex flex-wrap items-center gap-3 border-b border-[var(--gs-line)] p-4">
+        <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-md bg-gs-1000 text-sm font-semibold text-gs-bg2 uppercase">
+          {initialsOf(name) || <Building2 className="size-5" />}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h4 className="truncate text-base font-semibold">{name}</h4>
+          <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+            <span className="tabular-nums">{head}</span>
+            {info.validTo && (
+              <span className={cn('inline-flex items-center gap-1.5', expired ? 'text-destructive' : 'text-gs-green-fg')}>
+                <span aria-hidden="true" className={cn('size-1.5 rounded-full', expired ? 'bg-destructive' : 'bg-gs-green')} />
+                {expired ? 'ключ прострочено' : 'ключ діє'}
+              </span>
+            )}
+          </p>
+        </div>
+        <span className="flex items-center gap-2 max-sm:w-full">
+          <Button type="button" variant="secondary" disabled={busy} onClick={sync} className="max-sm:flex-1">
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
-            Синхронізувати дані з ДПС
+            Синхронізувати з ДПС
           </Button>
           <ConfirmDeleteButton
             iconOnly
@@ -100,9 +149,8 @@ function OrgCard({ org }) {
             }}
           />
         </span>
-      }
-    >
-      <dl className={PANEL_DL}>
+      </header>
+      <dl className={cn(PANEL_DL, 'px-4 py-1')}>
         {rows.map(([label, value]) => (
           <Fragment key={label}>
             <dt>{label}</dt>
@@ -110,8 +158,8 @@ function OrgCard({ org }) {
           </Fragment>
         ))}
       </dl>
-      {(error || payer.error) && !busy && <p className="text-xs text-muted-foreground">Дані з кабінету ДПС не оновлено: {error || payer.error}</p>}
-    </Block>
+      {(error || payer.error) && !busy && <p className="px-4 pb-4 text-xs text-muted-foreground">Дані з кабінету ДПС не оновлено: {error || payer.error}</p>}
+    </article>
   )
 }
 
@@ -154,8 +202,8 @@ function FilePicker({ fieldProps, file, disabled, accept, onChange }) {
 }
 
 /**
- * Форма ключа: файл ключа → (сертифікат, якщо в ключі його немає) → пароль, через 16px.
- * Кнопка — у нижній панелі вікна, праворуч.
+ * Форма ключа — один ряд у картці: файл ключа → (сертифікат, якщо в ключі його немає) → пароль → «Додати організацію»
+ * (на телефоні — одне під одним). Кнопка — у самій картці, щоб завжди була поруч з полями вгорі.
  */
 function KeyForm({ user }) {
   const formId = `kep-${user.id}`
@@ -222,9 +270,14 @@ function KeyForm({ user }) {
 
   return (
     <>
-      <form id={formId} noValidate onSubmit={onSubmit} className="flex flex-col gap-3">
+      <form
+        id={formId}
+        noValidate
+        onSubmit={onSubmit}
+        className={cn('grid gap-3 sm:items-start', needsCert ? 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]' : 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]')}
+      >
         {errors.root && (
-          <Alert variant="destructive">
+          <Alert variant="destructive" className="col-span-full">
             <AlertCircle aria-hidden="true" />
             <AlertDescription>{errors.root}</AlertDescription>
           </Alert>
@@ -233,7 +286,6 @@ function KeyForm({ user }) {
         <FormField
           id={`${formId}-file`}
           label="Файл ключа"
-          description="Key-6.dat, .pfx, .p12, .jks, .zs2 або .pk8, до 1 МБ"
           error={errors.file}
         >
           {(fieldProps) => (
@@ -252,7 +304,6 @@ function KeyForm({ user }) {
             id={`${formId}-cert`}
             label="Сертифікат"
             optional
-            description=".cer, .crt, .der, .pem або .p7b"
             error={errors.certFile}
           >
             {(fieldProps) => (
@@ -282,14 +333,16 @@ function KeyForm({ user }) {
             />
           )}
         </FormField>
-      </form>
 
-      <DialogFooter>
-        <Button type="submit" form={formId} className="max-sm:flex-1" disabled={saving}>
-          {saving && <Loader2 className="animate-spin" aria-hidden="true" />}
-          {saving ? 'Перевіряємо ключ…' : 'Додати організацію'}
-        </Button>
-      </DialogFooter>
+        {/* кнопка — на рівні полів (під підписом поля) */}
+        <div className="flex flex-col gap-2">
+          <span aria-hidden="true" className="hidden text-sm leading-none font-medium select-none sm:block">&nbsp;</span>
+          <Button type="submit" disabled={saving} className="max-sm:w-full">
+            {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <FileUp aria-hidden="true" />}
+            {saving ? 'Перевіряємо ключ…' : 'Додати'}
+          </Button>
+        </div>
+      </form>
     </>
   )
 }

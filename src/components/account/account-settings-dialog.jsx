@@ -1,6 +1,6 @@
 import { lazy, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CloudOff, CreditCard, FileKey, Info, LogOut, MonitorCog, Palette, Printer, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
+import { CreditCard, FileKey, Info, LogOut, MonitorCog, Palette, Printer, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 // вкладки вантажаться, коли їх уперше відкрили (швидший старт програми; components/settings-dialog.jsx — Suspense)
@@ -13,7 +13,6 @@ const SecurityTab = named(() => import('@/components/account/security-tab'), 'Se
 const SoundTab = named(() => import('@/components/account/sound-tab'), 'SoundTab')
 const SystemTab = named(() => import('@/components/account/system-tab'), 'SystemTab')
 const TerminalsTab = named(() => import('@/components/account/terminals-tab'), 'TerminalsTab')
-const OfflinePhotosTab = named(() => import('@/components/account/offline-photos'), 'OfflinePhotos')
 const AboutTab = named(() => import('@/components/account/about-tab'), 'AboutTab')
 /** Програма для Windows (є міст window.ebox.system) — як isDesktop у system-tab, без завантаження вкладки. */
 const isDesktop = () => typeof window !== 'undefined' && typeof window.ebox?.system?.get === 'function'
@@ -37,7 +36,6 @@ import { formatShortName } from '@/lib/user-name'
  *   «Звук» — сигналы сканера на этом устройстве (вкл./выкл., проверка);
  *   «Принтери» (група «Цей пристрій»; вкладки «Блокування» немає — програма вирішує сама, lib/lock) — принтери цього комп’ютера, не акаунта: спільні для всіх профілів, є й у працівника;
  *   «Термінали» («Цей пристрій», лише програма для Windows) — банківські термінали всіх кас, по магазинах;
- *   «Без інтернету» («Цей пристрій», і на сайті) — «Фото товарів без інтернету»: фото на пристрої або стиснені в архів.
  * В самом низу списка вкладок — «Вийти з акаунта» (красная, с подтверждением): выход из этого
  * профиля на этом устройстве; остался другой профиль — работаем в нём, иначе страница входа.
  * Живёт в каркасе приложения (а не в панели), чтобы на телефоне не пропадать
@@ -163,14 +161,6 @@ export function AccountSettingsProvider({ children }) {
                 icon: CreditCard,
                 keywords: ['термінал', 'картка', 'приватбанк', 'оплата', 'каса', 'pos'],
                 content: <TerminalsTab onClose={() => setOpen(false)} />,
-              },
-              {
-                value: 'offline',
-                group: 'Цей пристрій',
-                label: 'Без інтернету',
-                icon: CloudOff,
-                keywords: ['фото', 'офлайн', 'інтернет', 'архів', 'місце'],
-                content: <OfflinePhotosTab />,
               },
               // запуск разом з Windows, трей, хрестик вікна — налаштування ЦЬОГО комп’ютера (як і принтери), не акаунта
               // (рішення власника 2026-11-17: у групі «Цей пристрій»); лише програма для комп’ютера

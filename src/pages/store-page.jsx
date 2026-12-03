@@ -516,7 +516,7 @@ function SortHead({ label, column, sort, onSort, className, align }) {
         type="button"
         onClick={() => onSort(column)}
         className={cn(
-          'inline-flex h-9 items-center gap-1 rounded-md font-medium outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
+          'inline-flex h-10 items-center gap-1 rounded-md font-medium outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue',
           active ? 'text-foreground' : 'text-muted-foreground'
         )}
       >

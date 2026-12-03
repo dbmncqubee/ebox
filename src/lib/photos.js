@@ -736,13 +736,18 @@ export async function loadPendingPhotos() {
 const SETTING_KEY = 'ebox.offlinePhotos'
 const settingListeners = new Set()
 
-/** true — фото товарів зберігаються на пристрої (за замовчуванням). */
+/*
+ * Власник 2026-12-03: «вкладку „Без інтернету“ й цей функціонал видали, поверни як було — усе автоматично, у фоні, асинхронно».
+ * Перемикача більше немає: фото товарів ЗАВЖДИ зберігаються на пристрої самі, у фоні. Хто вимикав раніше — позначку
+ * прибираємо, і під час запуску (loadPendingPhotos → reconcile) фото тихо повертаються з архіву й докачуються.
+ */
 export function getOfflinePhotos() {
-  try {
-    return localStorage.getItem(SETTING_KEY) !== 'off'
-  } catch {
-    return true
-  }
+  return true
+}
+try {
+  if (typeof localStorage !== 'undefined' && localStorage.getItem(SETTING_KEY) !== null) localStorage.removeItem(SETTING_KEY)
+} catch {
+  /* сховище недоступне — нічого прибирати */
 }
 
 export function setOfflinePhotos(on) {
