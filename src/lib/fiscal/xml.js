@@ -125,9 +125,11 @@ export function serviceCashXml(head, doc) {
 
 /**
  * Чек продажу / повернення (DOCTYPE 0):
- *   total: { sum, noRndSum?, discountSum? } — sum: до сплати (після заокруглення й знижки);
+ *   total: { sum, noRndSum?, discountSum?, partPay? } — sum: до сплати (після заокруглення й знижки); partPay — часткова
+ *     сплата { type: 1 передплата / 2 остаточний / 3 чергова, sum: ця частина, percent?, prepayNum: фіскальний № чека
+ *     передплати (для 2 і 3) } — тоді sum = уся сума замовлення, а pays — лише гроші цієї частини;
  *   pays: [{ code, name, sum, provided?, remains? }];
- *   rows: [{ code?, barcode?, name, unitName?, amount, price, letters?, cost }];
+ *   rows: [{ code?, barcode?, name, unitName?, amount, price, letters?, cost, partPaySum? }];
  *   taxes: (платник ПДВ) [{ letter, prc, name, turnover, sourceSum, sum }] — lib/vat.js receiptTaxes.
  * Заокруглення (як в офіційному прикладі): RNDSUM = NORNDSUM − SUM.
  */
@@ -139,6 +141,11 @@ export function checkXml(head, doc) {
     rounded ? el('RNDSUM', money(total.noRndSum - total.sum)) : '',
     rounded ? el('NORNDSUM', money(total.noRndSum)) : '',
     total.discountSum > 0 ? el('DISCOUNTSUM', money(total.discountSum)) : '',
+    // часткова сплата (PRRO-DPS.md «Часткова сплата»): SUM — уся сума замовлення, PARTPAYSUM — ця частина (її й платять у CHECKPAY)
+    total.partPay ? el('PARTPAYTYPE', total.partPay.type) : '',
+    total.partPay?.percent != null ? el('PARTPAYPERCENT', money(total.partPay.percent)) : '',
+    total.partPay ? el('PARTPAYSUM', money(total.partPay.sum)) : '',
+    total.partPay?.prepayNum ? el('PARTPAYORDPREPAYNUM', cut(String(total.partPay.prepayNum), 128)) : '',
   ].join('')
   const payXml = rows(pays, (p) =>
     [
@@ -159,6 +166,7 @@ export function checkXml(head, doc) {
       el('PRICE', money(r.price)),
       el('LETTERS', cut(r.letters, 15)),
       el('COST', money(r.cost)),
+      r.partPaySum != null ? el('PARTPAYSUM', money(r.partPaySum)) : '',
     ].join('')
   )
   return root(

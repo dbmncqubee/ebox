@@ -145,6 +145,36 @@ const zService = zReportXml(head, { uid: 'Z', ...stamp, localNum: 15, realiz: nu
 assert.deepEqual(validateDpsXml(zService), [], zService)
 assert.match(zService, /<ZREPBODY><SERVICEINPUT>600\.53<\/SERVICEINPUT><SERVICEOUTPUT>250\.50<\/SERVICEOUTPUT><\/ZREPBODY>/)
 
+// часткова сплата — як в офіційних прикладах ДПС (583353.zip): замовлення 115,00, передплата 15,00, остаточний 85,00
+const partRow = { code: '1', name: 'Товар', unitName: 'шт', amount: 1, price: 115, cost: 115 }
+const prepay = checkXml(head, {
+  docType: DOC.SALE,
+  docSubtype: SUBTYPE.SALE,
+  uid: 'P1',
+  ...stamp,
+  localNum: 16,
+  total: { sum: 115, partPay: { type: 1, percent: 13.04, sum: 15 } },
+  pays: [{ ...PAY_FORMS.cash, sum: 15, provided: 15, remains: 0 }],
+  rows: [{ ...partRow, partPaySum: 15 }],
+})
+assert.deepEqual(validateDpsXml(prepay), [], prepay)
+assert.match(prepay, /<CHECKTOTAL><SUM>115\.00<\/SUM><PARTPAYTYPE>1<\/PARTPAYTYPE><PARTPAYPERCENT>13\.04<\/PARTPAYPERCENT><PARTPAYSUM>15\.00<\/PARTPAYSUM><\/CHECKTOTAL><CHECKPAY>.*<SUM>15\.00<\/SUM>/)
+assert.match(prepay, /<COST>115\.00<\/COST><PARTPAYSUM>15\.00<\/PARTPAYSUM><\/ROW>/)
+const final = checkXml(head, {
+  docType: DOC.SALE,
+  docSubtype: SUBTYPE.SALE,
+  uid: 'P2',
+  ...stamp,
+  localNum: 17,
+  total: { sum: 115, partPay: { type: 2, percent: 73.91, sum: 85, prepayNum: '1317959' } },
+  pays: [{ ...PAY_FORMS.cash, sum: 85 }],
+  rows: [{ ...partRow, partPaySum: 85 }],
+})
+assert.deepEqual(validateDpsXml(final), [], final)
+assert.match(final, /<PARTPAYTYPE>2<\/PARTPAYTYPE><PARTPAYPERCENT>73\.91<\/PARTPAYPERCENT><PARTPAYSUM>85\.00<\/PARTPAYSUM><PARTPAYORDPREPAYNUM>1317959<\/PARTPAYORDPREPAYNUM><\/CHECKTOTAL>/)
+// звичайний чек — без жодного PARTPAY
+assert.ok(!docs.sale.includes('PARTPAY'))
+
 const extra = process.argv.slice(2)
 for (const file of extra) await import(new URL(file, import.meta.url))
 
