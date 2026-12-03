@@ -86,7 +86,7 @@ function AppWindowArt() {
       <div className="grid grid-cols-[5.5rem_1fr] sm:grid-cols-[7rem_1fr]">
         <div className="flex flex-col gap-1 border-r p-2 text-xs">
           {['Каса', 'Товари', 'Облік', 'Покупці'].map((item, i) => (
-            <span key={item} className={cn('rounded-md px-2 py-1.5', i === 0 ? 'bg-gs-accent/15 font-medium text-gs-accent' : 'text-muted-foreground')}>
+            <span key={item} className={cn('rounded-md px-2 py-1.5', i === 0 ? 'bg-gs-accent/15 font-medium text-gs-accent-ink' : 'text-muted-foreground')}>
               {item}
             </span>
           ))}

@@ -11,9 +11,9 @@ import { cn } from '@/lib/utils'
  * нижнє поле на вигляд іншим); недоступний — напівпрозорий. Рамка фокуса — всередину.
  */
 export const SEGMENT_ITEM =
-  'relative inline-flex min-h-0 flex-1 items-center justify-center gap-1.5 rounded-sm border border-transparent px-3 py-0 text-sm font-medium whitespace-nowrap text-gs-900 tabular-nums transition-all hover:text-gs-1000 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
+  'relative inline-flex min-h-0 flex-1 items-center justify-center gap-1.5 rounded-full border border-transparent px-3 py-0 text-sm font-semibold whitespace-nowrap text-gs-900 tabular-nums transition-all hover:text-gs-1000 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4'
 // вибраний — щільне тло без рамки й тіні, основний колір тексту (рішення власника 2026-11-30, 2026-12-01); невибраний — сірий
-export const SEGMENT_ACTIVE = 'bg-gs-seg-active text-gs-1000'
+export const SEGMENT_ACTIVE = 'bg-gs-seg-active text-gs-seg-active-fg hover:text-gs-seg-active-fg'
 // смуга — напівпрозоре затемнення без рамки: видно на будь-якому тлі (рішення власника 2026-12-01)
 export const SEGMENT_TRACK = 'bg-gs-seg-track text-gs-900'
 // смуга з полем: 36px, поле 4px з усіх боків і МІЖ кнопками теж 4px (рішення власника 2026-11-26) — однакова для всіх перемикачів-сегментів
@@ -48,7 +48,7 @@ export function Segmented({
         // тож тло вибраного рівне згори й знизу (рішення власника 2026-11-20). Смуга й пункт — «пігулки» зі спільним центром.
         SEGMENT_TRACK,
         // між кнопками — стільки ж, скільки від краю (4px)
-        'h-9 max-w-full items-stretch gap-1 rounded-md p-1',
+        'h-10 max-w-full items-stretch gap-1 rounded-full p-1',
         stretch ? 'grid w-full' : 'inline-flex w-fit',
         !showLabel && className
       )}

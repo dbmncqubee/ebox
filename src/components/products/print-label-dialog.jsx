@@ -176,7 +176,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                             </span>
                             <span className="text-xs text-muted-foreground">{templateSize(t)}</span>
                           </span>
-                          {active && <CircleCheck className="size-5 shrink-0 text-gs-accent" aria-hidden="true" />}
+                          {active && <CircleCheck className="size-5 shrink-0 text-gs-accent-ink" aria-hidden="true" />}
                         </button>
                       )
                     })}

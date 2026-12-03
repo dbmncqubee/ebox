@@ -10,7 +10,7 @@ import { startDeviceTerminals } from '@/lib/device-terminals'
 // програма для Windows: оновлення інтерфейсу й F5 / Ctrl+R (як у браузері) — одразу під час запуску
 import '@/lib/desktop-update'
 // шрифт shadcn/ui — Geist (кирилиця включно; рішення власника 2026-11-20)
-import '@fontsource-variable/geist'
+import '@fontsource-variable/jost'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from '@/App'

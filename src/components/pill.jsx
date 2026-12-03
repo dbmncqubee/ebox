@@ -7,11 +7,12 @@ import { cn } from '@/lib/utils'
  * Роль задає той, хто викликає: aria-pressed (перемикач, за замовчуванням) або role="radio" + aria-checked.
  */
 export const PILL =
-  'inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap tabular-nums outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0'
+  'inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold whitespace-nowrap tabular-nums outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0'
 // вигляд «1 · Чіткі групи» (рішення власника 2026-12-03): невибрана — ледь помітне тло, при наведенні щільніше; вибрана — навпаки
 // до сторінки (тло кольору тексту), видно здалеку
-export const PILL_ON = 'bg-gs-1000 text-gs-bg2'
-export const PILL_OFF = 'bg-gs-a100 text-gs-1000 hover:bg-gs-a200 aria-expanded:bg-gs-a200 data-[state=open]:bg-gs-a200'
+// «як purecss» (2026-12-03): вибрана — салатова з чорним текстом; невибрана — лінія краю, при наведенні ледь помітне тло
+export const PILL_ON = 'bg-gs-accent text-gs-accent-fg'
+export const PILL_OFF = 'text-gs-1000 shadow-[inset_0_0_0_1.5px_var(--gs-alpha-400)] hover:bg-gs-a100 aria-expanded:bg-gs-a100 data-[state=open]:bg-gs-a100'
 
 export function Pill({ selected = false, tone, className, children, ...props }) {
   return (

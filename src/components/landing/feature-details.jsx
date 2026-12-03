@@ -134,7 +134,7 @@ function CustomerExample() {
   return (
     <div className="flex flex-col gap-4 text-sm">
       <div className="flex items-center gap-3">
-        <span className="flex size-11 items-center justify-center rounded-full bg-gs-accent/15 font-semibold text-gs-accent">ОК</span>
+        <span className="flex size-11 items-center justify-center rounded-full bg-gs-accent/15 font-semibold text-gs-accent-ink">ОК</span>
         <div>
           <p className="font-semibold">Олена Коваль</p>
           <p className="text-xs text-muted-foreground tabular-nums">067 *** ** 12 · olena@example.com</p>
@@ -188,7 +188,7 @@ function PromoExample() {
               <p className="truncate text-xs text-muted-foreground">{target}</p>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-0.5">
-              <span className="font-semibold tabular-nums text-gs-accent">{value}</span>
+              <span className="font-semibold tabular-nums text-gs-accent-ink">{value}</span>
               <span className={cn('text-xs', state === 'ok' ? 'text-gs-green-fg' : 'text-gs-amber-fg')}>{label}</span>
             </div>
           </div>

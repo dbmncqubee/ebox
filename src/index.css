@@ -5,49 +5,57 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
- * Кольори — дизайн-система Geist (Vercel, vercel.com/geist; вибір 2026-11-21): тло background-100/200, сірі gray-100…1000,
- * напівпрозорі gray-alpha, тіні shadow-border / menu / modal, синє кільце фокуса. Токени --gs-* → назви shadcn
- * (--background, --card, --primary…) і власні EBox (--surface, --raised, --control).
+ * Кольори — вигляд «як purecss.com» (рішення власника 2026-12-03: «весь дизайн на purecss, а не темний нудний»): світла тема —
+ * тепле кремове тло й майже чорний текст, темна — майже чорне тло й кремовий текст; акцент — салатовий (#c6f43c, текст на ньому
+ * чорний), фокус — фіолетовий. Назви токенів --gs-* лишились від Geist: → назви shadcn (--background, --card, --primary…)
+ * і власні EBox (--surface, --raised, --control).
  */
 :root {
-  --gs-bg-100: #ffffff;
-  --gs-bg-200: #fafafa;
-  --gs-gray-100: #f2f2f2;
-  --gs-gray-200: #ebebeb;
-  --gs-gray-300: #e6e6e6;
-  --gs-gray-400: #ebebeb;
-  --gs-gray-500: #c9c9c9;
-  --gs-gray-700: #8f8f8f;
-  --gs-gray-900: #4d4d4d;
-  --gs-gray-1000: #171717;
-  --gs-alpha-100: #0000000d;
-  --gs-alpha-200: #00000014;
-  --gs-alpha-400: #00000014;
-  --gs-primary-hover: #383838;
-  /* акцент EBox — помаранчевий (рішення власника 2026-11-28): головні кнопки, увімкнені перемикачі й галочки, фокус */
-  --gs-accent: #f97316;
-  --gs-accent-hover: #ea580c;
-  --gs-accent-fg: #ffffff;
-  --gs-red-800: #da2f35;
-  --gs-red-900: #cb2a2f;
-  --gs-red-fg: #cb2a2f;
+  --gs-bg-100: #fffdf8;
+  --gs-bg-200: #f4f1eb;
+  --gs-gray-100: #ebe6dc;
+  --gs-gray-200: #e4ded3;
+  --gs-gray-300: #ddd6c9;
+  --gs-gray-400: #e4ded3;
+  --gs-gray-500: #c4bcae;
+  --gs-gray-700: #8f897f;
+  --gs-gray-900: #6b665e;
+  --gs-gray-1000: #0c0c0d;
+  --gs-alpha-100: #0c0c0d0d;
+  --gs-alpha-200: #0c0c0d14;
+  --gs-alpha-400: #0c0c0d1c;
+  --gs-primary-hover: #2a2a2d;
+  /* акцент — салатовий (рішення власника 2026-12-03, «як purecss»): головні кнопки, увімкнені перемикачі й галочки; текст на ньому
+     чорний. Салатовий ТЕКСТ на кремовому не читається — для тексту й значків --gs-accent-ink (оливковий), на чорному — --gs-accent-on-ink */
+  --gs-accent: #c6f43c;
+  --gs-accent-hover: #b6e82a;
+  --gs-accent-fg: #0c0c0d;
+  --gs-accent-ink: #4f7d00;
+  --gs-accent-on-ink: #c6f43c;
+  --gs-violet: #7b3fe4;
+  --gs-red-800: #d9343b;
+  --gs-red-900: #c42a31;
+  --gs-red-fg: #c42a31;
   /* стан «добре» (зелений) і «увага» (бурштиновий) — рішення власника 2026-11-29: один колір на значення по всій програмі */
-  --gs-green: #45a557;
-  --gs-green-fg: #297a3a;
-  --gs-amber: #f5a623;
-  --gs-amber-fg: #a35200;
-  --gs-blue-700: #f97316;
-  --gs-shadow-border: 0 0 0 1px #00000014;
+  --gs-green: #3c9a4f;
+  --gs-green-fg: #2a7a3b;
+  --gs-amber: #e59a1a;
+  --gs-amber-fg: #9a5a00;
+  --gs-blue-700: #7b3fe4;
+  --gs-shadow-border: 0 0 0 1px #0c0c0d17;
   /* перемикач-сегменти (рішення власника 2026-12-01: «майже не видно», «без окантовки»): смуга — напівпрозоре затемнення,
      видно на будь-якому тлі (скло вікна, блок, сторінка); вибраний — щільне тло, без рамки й тіні */
-  --gs-seg-track: #00000012;
-  --gs-seg-active: #ffffff;
+  --gs-seg-track: #0c0c0d0d;
+  --gs-seg-active: #0c0c0d;
+  --gs-seg-active-fg: #f4f1eb;
   /* поля (введення, списки, вибір файлу; рішення власника 2026-12-01: «майже не видно», «без окантовки взагалі»): лише тло —
      напівпрозоре затемнення, видно на склі вікна й на блоці; наведення й фокус — темніше */
-  --gs-field: #00000012;
-  --gs-field-hover: #0000001c;
-  --gs-shadow-menu: 0 0 0 1px #0000000d, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
-  --gs-shadow-modal: 0 0 0 1px #0000000d, 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
+  /* поле — біле з тонкою лінією краю (index.css «Поля й кнопки — пігулки»), на кремовому тлі видно одразу */
+  --gs-field: #ffffff;
+  --gs-field-hover: #ffffff;
+  --gs-field-line: #0c0c0d1f;
+  --gs-shadow-menu: 0 0 0 1px #0c0c0d14, 0px 1px 1px #0c0c0d05, 0px 4px 8px -4px #0c0c0d0f, 0px 16px 32px -8px #0c0c0d1f;
+  --gs-shadow-modal: 0 0 0 1px #0c0c0d14, 0px 1px 1px #0c0c0d05, 0px 8px 16px -4px #0c0c0d0f, 0px 24px 48px -8px #0c0c0d29;
   --background: var(--gs-bg-200);
   --foreground: var(--gs-gray-1000);
   --card: var(--gs-bg-100);
@@ -65,7 +73,7 @@
   --border: var(--gs-alpha-400);
   --input: var(--gs-alpha-400);
   --ring: var(--gs-blue-700);
-  --sidebar: var(--gs-bg-200);
+  --sidebar: #ece7dd;
   --sidebar-primary: var(--gs-gray-1000);
   --sidebar-primary-foreground: var(--gs-bg-100);
   --surface: var(--card);
@@ -77,43 +85,48 @@
 :root[data-theme="dark"] {
   --surface: oklch(0.205 0 0);
   --raised: oklch(0.269 0 0);
-  --gs-bg-100: #0a0a0a;
-  --gs-bg-200: #000000;
-  --gs-gray-100: #242424;
-  --gs-gray-200: #2c2c2c;
-  --gs-gray-300: #292929;
-  --gs-gray-400: #2e2e2e;
-  --gs-gray-500: #454545;
-  --gs-gray-700: #8f8f8f;
-  --gs-gray-900: #a1a1a1;
-  --gs-gray-1000: #ededed;
-  --gs-alpha-100: #ffffff0f;
-  --gs-alpha-200: #ffffff17;
-  --gs-alpha-400: #ffffff24;
-  --gs-primary-hover: #cccccc;
-  --gs-accent: #f97316;
-  --gs-accent-hover: #fb8a3c;
-  --gs-accent-fg: #ffffff;
+  --gs-bg-100: #1b1b1e;
+  --gs-bg-200: #0c0c0d;
+  --gs-gray-100: #232327;
+  --gs-gray-200: #2a2a2e;
+  --gs-gray-300: #2a2a2e;
+  --gs-gray-400: #303035;
+  --gs-gray-500: #4a4a50;
+  --gs-gray-700: #8f8a82;
+  --gs-gray-900: #a39e95;
+  --gs-gray-1000: #f4f1eb;
+  --gs-alpha-100: #f4f1eb0f;
+  --gs-alpha-200: #f4f1eb17;
+  --gs-alpha-400: #f4f1eb24;
+  --gs-primary-hover: #dcd8d0;
+  --gs-accent: #c6f43c;
+  --gs-accent-hover: #d4fa63;
+  --gs-accent-fg: #0c0c0d;
+  --gs-accent-ink: #c6f43c;
+  --gs-accent-on-ink: #4f7d00;
+  --gs-violet: #b49cff;
   --gs-red-800: #d93036;
   --gs-red-900: #ff6166;
   --gs-red-fg: #ff6166;
   --gs-green: #45a557;
-  --gs-green-fg: #62c073;
-  --gs-amber: #f5a623;
-  --gs-amber-fg: #f1a10d;
-  --gs-blue-700: #f97316;
-  --gs-shadow-border: 0 0 0 1px #ffffff24;
-  --gs-seg-track: #ffffff12;
-  --gs-seg-active: #3a3a3a;
-  --gs-field: #ffffff12;
-  --gs-field-hover: #ffffff1f;
+  --gs-green-fg: #6fd47f;
+  --gs-amber: #f0b24a;
+  --gs-amber-fg: #f0b24a;
+  --gs-blue-700: #b49cff;
+  --gs-shadow-border: 0 0 0 1px #f4f1eb1c;
+  --gs-seg-track: #f4f1eb12;
+  --gs-seg-active: #f4f1eb;
+  --gs-seg-active-fg: #0c0c0d;
+  --gs-field: #f4f1eb0f;
+  --gs-field-hover: #f4f1eb17;
+  --gs-field-line: #f4f1eb1f;
   --gs-shadow-menu: 0 0 0 1px #ffffff12, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
   --gs-shadow-modal: 0 0 0 1px #ffffff12, 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
   --background: var(--gs-bg-200);
   --foreground: var(--gs-gray-1000);
   --card: var(--gs-bg-100);
   --card-foreground: var(--gs-gray-1000);
-  --popover: #161616;
+  --popover: #1b1b1e;
   --popover-foreground: var(--gs-gray-1000);
   --primary: var(--gs-gray-1000);
   --primary-foreground: var(--gs-bg-100);
@@ -126,7 +139,7 @@
   --border: var(--gs-alpha-400);
   --input: var(--gs-alpha-400);
   --ring: var(--gs-blue-700);
-  --sidebar: var(--gs-bg-200);
+  --sidebar: #141416;
   --sidebar-primary: var(--gs-gray-1000);
   --sidebar-primary-foreground: var(--gs-bg-100);
 }
@@ -136,9 +149,9 @@
  * у компонентах немає — лише ці назви.
  */
 @theme {
-  /* shadcn/ui 1 в 1 (рішення власника 2026-11-20): шрифт Geist (з кирилицею, @fontsource-variable/geist у main.jsx) */
-  --font-sans: "Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* шрифт Jost, як на purecss.com (рішення власника 2026-12-03; з кирилицею, @fontsource-variable/jost у boot.jsx) */
+  --font-sans: "Jost Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Jost Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --text-2xs: 0.6875rem; /* 11 — підпис вкладки телефона, заголовок групи меню */
   --text-2xs--line-height: 1rem;
   --text-small: 0.8125rem; /* 13 — «пігулка», підпис під назвою */
@@ -146,14 +159,15 @@
 }
 
 @theme inline {
-  /* Geist (Vercel, вибір Claude за проханням власника 2026-11-21): кнопки й поля 6px, великі 8, картки, меню, вікна 12 */
-  --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
-  --radius-2xl: 1rem;
-  --radius-card: 0.75rem;
-  --radius-window: 0.75rem;
+  /* «як purecss» (2026-12-03): кнопки, поля, сегменти, пункти меню — «пігулки» (rounded-full у самих компонентах);
+     пункти спливних списків 12, рамки й картки 20, вікна 24 */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.5rem;
+  --radius-card: 1.5rem;
+  --radius-window: 1.5rem;
   /* Geist: шкала кольорів vercel.com/geist/colors — значення в :root угорі файлу */
   --color-gs-bg: var(--gs-bg-100);
   --color-gs-bg2: var(--gs-bg-200);
@@ -179,6 +193,11 @@
   --color-gs-accent: var(--gs-accent);
   --color-gs-accent-hover: var(--gs-accent-hover);
   --color-gs-accent-fg: var(--gs-accent-fg);
+  --color-gs-accent-ink: var(--gs-accent-ink);
+  --color-gs-accent-on-ink: var(--gs-accent-on-ink);
+  --color-gs-violet: var(--gs-violet);
+  --color-gs-seg-active-fg: var(--gs-seg-active-fg);
+  --color-gs-field-line: var(--gs-field-line);
   --shadow-gs-border: var(--gs-shadow-border);
   --color-gs-seg-track: var(--gs-seg-track);
   --color-gs-seg-active: var(--gs-seg-active);
@@ -730,15 +749,28 @@
  * Акцентна заливка (рішення власника 2026-11-30: «акцентні кнопки — такий самий легкий градієнт», як значок EBox):
  * помаранчевий → з домішкою рожевого, ледь помітне світіння. Наведення / відкрите меню — темніший перехід.
  */
+/* головна дія — суцільний салатовий, без переходу й кольорової тіні («як purecss», 2026-12-03); текст чорний */
 .accent-fill {
   background-color: var(--gs-accent);
-  background-image: linear-gradient(135deg, var(--gs-accent), color-mix(in srgb, var(--gs-accent) 70%, #f43f5e));
-  box-shadow: 0 6px 16px -10px var(--gs-accent);
+  color: var(--gs-accent-fg);
 }
 .accent-fill:hover,
 .accent-fill[aria-expanded="true"],
 .accent-fill[data-state="open"] {
-  background-image: linear-gradient(135deg, var(--gs-accent-hover), color-mix(in srgb, var(--gs-accent-hover) 70%, #e11d48));
+  background-color: var(--gs-accent-hover);
+}
+
+/* «Як purecss» (2026-12-03): поля — біле тло з тонкою лінією краю; заголовки сторінок — Jost жирний 750 */
+[data-slot="input"],
+[data-slot="select-trigger"],
+[data-slot="phone-input"],
+[data-slot="textarea"],
+[data-addon-field] {
+  box-shadow: inset 0 0 0 1.5px var(--gs-field-line);
+}
+:where(h1) {
+  font-weight: 750;
+  letter-spacing: -0.02em;
 }
 
 /*

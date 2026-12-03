@@ -842,7 +842,7 @@ function AddMark({ taken, full, ask }) {
           ? 'accent-fill text-gs-accent-fg'
           : full && !ask
             ? 'bg-gs-a100 text-gs-900 opacity-50'
-            : 'bg-gs-accent/15 text-gs-accent group-hover:bg-gs-accent/25 group-focus-visible:bg-gs-accent/25'
+            : 'bg-gs-accent/15 text-gs-accent-ink group-hover:bg-gs-accent/25 group-focus-visible:bg-gs-accent/25'
       )}
     >
       {taken > 0 ? amount.format(taken) : ask ? <Inbox className="size-4" /> : <Plus className="size-4" />}
@@ -959,7 +959,7 @@ const SaleTile = memo(function SaleTile({ product, label = null, stockHere, uah,
             <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
             {state === 'out' ? 'Немає' : text === 'є' ? 'Є' : text}
           </span>
-          {taken > 0 && <span className="whitespace-nowrap text-gs-accent">· у кошику {amount.format(taken)}</span>}
+          {taken > 0 && <span className="whitespace-nowrap text-gs-accent-ink">· у кошику {amount.format(taken)}</span>}
         </span>
         {other && <span className="truncate text-xs text-gs-green-fg">{other.note}</span>}
       </span>

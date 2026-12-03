@@ -65,7 +65,7 @@ const addDays = (iso, n) => {
 /** Картинка порожніх «Акцій»: два цінники зі знижкою на м’якому колі. */
 function TagsArt() {
   return (
-    <svg aria-hidden="true" width="168" height="104" viewBox="0 0 168 104" fill="none" className="text-gs-accent">
+    <svg aria-hidden="true" width="168" height="104" viewBox="0 0 168 104" fill="none" className="text-gs-accent-ink">
       <circle cx="84" cy="54" r="46" fill="currentColor" opacity=".14" />
       <g transform="rotate(-10 62 52)">
         <rect x="28" y="30" width="68" height="40" rx="9" className="fill-gs-bg" stroke="currentColor" strokeWidth="2.5" />

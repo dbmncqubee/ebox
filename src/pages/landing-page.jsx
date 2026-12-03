@@ -263,7 +263,7 @@ function LiveRegister() {
           sent ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0',
         )}
       >
-        <Send className="size-3.5 text-gs-accent" />
+        <Send className="size-3.5 text-gs-accent-ink" />
         Е-чек надіслано у Viber
       </div>
     </div>
@@ -345,7 +345,7 @@ function FeatureCard({ feature, index, open, onToggle, signedIn }) {
           <h3 className="mt-4 text-base font-semibold">{title}</h3>
           <p className="mt-1.5 text-sm text-muted-foreground">{text}</p>
           {extra}
-          <span className="mt-auto flex items-center gap-1 pt-4 text-small font-medium text-gs-accent">
+          <span className="mt-auto flex items-center gap-1 pt-4 text-small font-medium text-gs-accent-ink">
             Детальніше
             <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
           </span>
@@ -546,7 +546,7 @@ export function LandingPage() {
                 [Users, 'Покупці й бонуси'],
               ].map(([Icon, label]) => (
                 <span key={label} className="flex items-center gap-1.5 rounded-full bg-gs-a100 px-3 py-1.5 text-small font-medium">
-                  <Icon className="size-4 text-gs-accent" />
+                  <Icon className="size-4 text-gs-accent-ink" />
                   {label}
                 </span>
               ))}

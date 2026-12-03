@@ -227,7 +227,7 @@ function useMenuSearch(input) {
 /* ---------- частини ---------- */
 
 // назва групи — 12px звичайними літерами, сірим; над групою — тонка лінія (вигляд «1 · Чіткі групи», рішення власника 2026-12-03)
-const GROUP_TITLE = 'flex h-7 shrink-0 items-end px-3 pb-1 text-xs font-medium text-muted-foreground'
+const GROUP_TITLE = 'flex h-8 shrink-0 items-end px-3.5 pb-1 text-2xs font-bold tracking-wider text-muted-foreground uppercase'
 
 function MenuLink({ item, pathname, count = 0, onNavigate }) {
   const active = isCurrent(pathname, item)
@@ -759,7 +759,7 @@ export function MobileTopBar() {
 const PHONE_ROW =
   'flex h-10 w-full min-w-0 items-center gap-2 rounded-md px-3 text-left text-sm outline-hidden transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
 const PHONE_LIST = 'flex flex-col rounded-xl bg-gs-bg p-1 text-card-foreground shadow-gs-border'
-const PHONE_LABEL = 'px-3 text-xs font-medium text-muted-foreground'
+const PHONE_LABEL = 'px-3.5 text-2xs font-bold tracking-wider text-muted-foreground uppercase'
 
 function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, onNavigate }) {
   return (
@@ -920,16 +920,17 @@ export function MobileTabBar() {
   const more = groups.map((g) => ({ ...g, items: g.items.filter((x) => moreItems.includes(x)) })).filter((g) => g.items.length)
   const moreActive = moreOpen || moreItems.some((item) => isCurrent(pathname, item))
   const moreCount = moreItems.reduce((n, item) => n + badge(item), 0)
-  const tab = 'relative flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md text-2xs leading-tight font-medium outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
-  const pill = (active) => cn('relative flex size-9 items-center justify-center rounded-md transition-colors [&_svg]:size-5', active && 'bg-gs-a200')
+  // «як purecss» (2026-12-03): смуга — чорна «пігулка» над краєм екрана, вибраний пункт — салатова «пігулка» з чорним текстом
+  const tab = 'relative flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-full text-2xs leading-tight font-semibold outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
+  const pill = () => 'relative flex size-7 items-center justify-center [&_svg]:size-5'
   return (
     <>
-      <nav aria-label="Розділи" className="surface-host glass-panel fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col border-t border-gs-a400 px-2 pt-1.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-1px_0_var(--border)]">
+      <nav aria-label="Розділи" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid auto-cols-fr grid-flow-col rounded-full bg-gs-1000 p-1.5 shadow-gs-modal">
         {tabs.map((item) => {
           const active = isCurrent(pathname, item)
           const count = badge(item)
           return (
-            <NavLink key={item.key} to={item.to} end={item.end} aria-current={active ? 'page' : undefined} className={cn(tab, active ? 'text-foreground' : 'text-muted-foreground')}>
+            <NavLink key={item.key} to={item.to} end={item.end} aria-current={active ? 'page' : undefined} className={cn(tab, active ? 'bg-gs-accent text-gs-accent-fg' : 'text-gs-bg2/65')}>
               <span className={pill(active)}>
                 <item.icon aria-hidden="true" />
                 {count > 0 && <CountBadge count={count} className="absolute -top-1 -right-1 h-4.5 min-w-4.5 px-1 text-2xs" />}
@@ -938,7 +939,7 @@ export function MobileTabBar() {
             </NavLink>
           )
         })}
-        <button type="button" aria-haspopup="dialog" aria-expanded={moreOpen} className={cn(tab, moreActive ? 'text-foreground' : 'text-muted-foreground')} onClick={() => setMoreOpen(true)}>
+        <button type="button" aria-haspopup="dialog" aria-expanded={moreOpen} className={cn(tab, moreActive ? 'bg-gs-accent text-gs-accent-fg' : 'text-gs-bg2/65')} onClick={() => setMoreOpen(true)}>
           <span className={pill(moreActive)}>
             <Ellipsis aria-hidden="true" />
             <CountBadge count={moreCount} dot className="top-1 right-1 ring-sidebar" />
