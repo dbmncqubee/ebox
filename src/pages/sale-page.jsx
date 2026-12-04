@@ -12,6 +12,7 @@ import {
   CreditCard,
   Loader2,
   Check,
+  ArrowRight,
   ChevronRight,
   ClipboardList,
   Ellipsis,
@@ -383,11 +384,17 @@ function StoreSale({ networkId, itemId }) {
   const savingHere = pendingSave && pendingSave.desk === desks.active ? pendingSave : null
   // стіл спорожнів (очистили, прибрали товар) — «відкласти після оплати» більше не діє
   if (savingHere && lines.length === 0) setPendingSave(null)
+  // Кошик у дві сторінки (власник 2026-12-04: «как раньше была разделена на 2 вкладки с товаром и оплата»): «Кошик» — товари,
+  // знижки, «Провести оплату →»; «Оплата» — на місці кошика. Для кожного столу своя; порожній стіл чи новий товар — знову «Кошик»
+  const [payDesk, setPayDesk] = useState(null)
+  const payStep = selling && lines.length > 0 && payDesk != null && payDesk === desks.active
+  if (payDesk != null && lines.length === 0) setPayDesk(null)
   const onSaveCart = ({ name, phone, pickup, payment, amount }) => {
     if (payment === 'full' || payment === 'part') {
       // передоплата: id запису — одразу (чек передоплати посилається на кошик, partPay.savedCartId)
       const id = linkedSaved?.id ?? crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
       setPendingSave({ desk: desks.active, name, phone, pickup, mode: payment, ...(payment === 'part' ? { amount, id } : {}) })
+      setPayDesk(desks.active) // одразу «Оплата»: спосіб оплати й «Прийняти передоплату» / «Оплатити й відкласти»
       return
     }
     if (linkedPart) {
@@ -417,6 +424,7 @@ function StoreSale({ networkId, itemId }) {
   const available = (productId) => stockHere.qty(productById.get(productId))
   const add = (productId, n = 1) => {
     if (!selling) return
+    setPayDesk(null)
     if (linkedPart) {
       showNotice({ title: `${linkedSaved.number}: склад не змінюють`, text: 'Після передоплати товар у замовлення не додають. Новий кошик — на іншому столі.' })
       return
@@ -562,6 +570,8 @@ function StoreSale({ networkId, itemId }) {
       onCancelSaving={() => setPendingSave(null)}
       onSave={linkedPart ? null : () => setSavingOpen(true)}
       onChangePart={() => setSavingOpen(true)}
+      step={payStep ? 'pay' : 'cart'}
+      onStep={(step) => setPayDesk(step === 'pay' ? desks.active : null)}
       part={
         savingHere?.mode === 'part'
           ? { kind: 'prepay', amount: savingHere.amount, savedCartId: savingHere.id }
@@ -834,7 +844,9 @@ function StoreSale({ networkId, itemId }) {
         <SidePanel
           open={wide || cartOpen}
           onOpenChange={setCartOpen}
-          title="Кошик"
+          title={payStep ? 'Оплата' : 'Кошик'}
+          onBack={payStep ? () => setPayDesk(null) : undefined}
+          backLabel="Назад до кошика"
           closable={false}
           // кілька продавців — чий цей стіл (чек піде від його імені); натиснули — випадний список, змінити продавця без пароля.
           // ПК — кнопкою в шапці ліворуч від ⋯ (власник 2026-12-03); телефон і планшет — рядком «Продає …» під шапкою (там тісно)
@@ -854,6 +866,7 @@ function StoreSale({ networkId, itemId }) {
               {!wide && <ShiftBar network={network} store={store} layout="header" />}
               {/* ⋯ — відкладені кошики (власник 2026-12-03): «Відкласти кошик…» (є товар) і «Відкладені кошики · N» (завжди —
                   оплачений видають і без зміни). Решта кошика — як була до компактного вигляду (власник 2026-12-03: «как был у меня») */}
+              {!payStep && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label="Дії з кошиком">
@@ -883,11 +896,12 @@ function StoreSale({ networkId, itemId }) {
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
+              )}
             </>
           }
           footer={selling ? cartFooter : undefined}
         >
-          {selling ? (
+          {payStep ? null : selling ? (
             <>
               {/* офлайн режим каси (ДПС недоступна) — над товарами */}
               <ShiftBar network={network} store={store} layout="status" />
@@ -1695,7 +1709,7 @@ const PAY_METHODS = [
  * після схвалення банку, з даними оплати. Термінал схвалив, а чек не провівся — оплата пам’ятається (paidCard):
  * повторне «Провести чек» карткою вдруге не списує; можна й «Повернути гроші на картку».
  */
-function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving, onSave, part = null, onChangePart }) {
+function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving, onSave, part = null, onChangePart, step = 'cart', onStep }) {
   const cartCustomer = useCartCustomer(network, customerDraft)
   // часткова сплата (власник 2026-12-04): prepay — передоплата з вікна «Відкласти кошик» (сума там); final / next — стіл кошика з
   // передоплатою: склад і знижки — з чека передоплати, до сплати — залишок (або частина, «Внести ще…»); фіскалізація — як у передоплати
@@ -2070,18 +2084,70 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     </>
   )
 
+  // Кошик у дві сторінки (власник 2026-12-04: «корзина как раньше была разделена на 2 вкладки с товаром и оплата»):
+  // «Кошик» — товари, «Разом», знижки, «До сплати», «Відкласти» і «Провести оплату →»; «Оплата» — на місці кошика: що в чеку
+  // («Змінити» — назад), покупець, бонуси, передоплата, спосіб оплати, «Отримано» · «Решта», «Фіскалізувати чек», «Оплатити».
+  // Швидких сум немає (власник: «без кнопок для готовых сумм»)
+  const pcs = lines.reduce((acc, l) => acc + l.quantity, 0)
+  const row = (label, value, valueClass = 'text-sm font-semibold tabular-nums') => (
+    <div className="flex items-baseline justify-between gap-2">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className={valueClass}>{value}</span>
+    </div>
+  )
+  const bigDue = (label, value) => (
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-sm font-medium">{label}</span>
+      <span className="text-3xl font-bold tracking-tight leading-none tabular-nums">{formatUah(value)}</span>
+    </div>
+  )
+  const toPayStep = (
+    <Button type="button" disabled={!canChoose || unknownPrice} onClick={() => onStep?.('pay')} className="h-10 min-w-0 flex-1 text-base">
+      {ordered ? (ordered.kind === 'next' ? 'Внести частину' : 'Доплатити') : part?.kind === 'prepay' ? 'Прийняти передоплату' : 'Провести оплату'}
+      <ArrowRight aria-hidden="true" />
+    </Button>
+  )
+  // «Оплата»: угорі — що в чеку, «Змінити» — назад до кошика
+  const backToCart = (
+    <button
+      type="button"
+      onClick={() => onStep?.('cart')}
+      className="flex min-h-10 w-full items-center justify-between gap-3 rounded-md border border-gs-line px-3 py-2 text-left text-sm transition-colors outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
+    >
+      <span className="min-w-0 tabular-nums">
+        {plural(lines.length, ['позиція', 'позиції', 'позицій'])} · {String(Math.round(pcs * 1000) / 1000).replace('.', ',')} од.
+        <span className="text-muted-foreground">
+          {' '}· {ordered ? `замовлення ${formatUah(ordered.order.total)}` : discount > 0.001 ? <>разом <span className="line-through">{formatUah(total)}</span> · знижка −{formatUah(discount)}</> : `разом ${formatUah(total)}`}
+        </span>
+      </span>
+      <span className="shrink-0 font-medium underline underline-offset-4">Змінити</span>
+    </button>
+  )
+  const willGetRow = willGet > 0 && row('Бонусів за чек', `+${formatBonus(willGet)}`, 'text-sm font-semibold text-gs-green-fg tabular-nums')
+
+  // кошик з передоплатою (стіл відкладеного кошика): сума замовлення, внесено, до сплати
   if (ordered) {
     const paidLabel = `Внесено${ordered.prepayNumber ? ` · чек №${ordered.prepayNumber}` : ''}`
+    const orderRows = (
+      <>
+        {row('Сума замовлення', formatUah(ordered.order.total), 'text-lg font-semibold tabular-nums')}
+        {row(paidLabel, `−${formatUah(ordered.paid)}`, 'text-sm font-semibold text-gs-green-fg tabular-nums')}
+      </>
+    )
+    if (step !== 'pay') {
+      return (
+        <>
+          {orderRows}
+          {bigDue(ordered.kind === 'next' ? 'Залишок' : 'До сплати', ordered.left)}
+          <div className="flex gap-3">{toPayStep}</div>
+          {terminalPay.dialog}
+        </>
+      )
+    }
     return (
       <>
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="text-sm text-muted-foreground">Сума замовлення</span>
-          <span className="text-lg font-semibold tabular-nums">{formatUah(ordered.order.total)}</span>
-        </div>
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="text-sm text-muted-foreground">{paidLabel}</span>
-          <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(ordered.paid)}</span>
-        </div>
+        {backToCart}
+        {orderRows}
         {ordered.kind === 'next' ? (
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
             <div className="flex min-w-0 flex-col gap-2">
@@ -2105,68 +2171,83 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
             </div>
           </div>
         ) : null}
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-medium">{partKind === 'next' ? 'Внести зараз' : 'До сплати'}</span>
-          <span className="text-3xl font-bold tracking-tight leading-none tabular-nums">{formatUah(toPay ?? 0)}</span>
-        </div>
-        {willGet > 0 && (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm text-muted-foreground">Бонусів за чек</span>
-            <span className="text-sm font-semibold text-gs-green-fg tabular-nums">+{formatBonus(willGet)}</span>
-          </div>
-        )}
+        {bigDue(partKind === 'next' ? 'Внести зараз' : 'До сплати', toPay ?? 0)}
+        {willGetRow}
         {payFields}
-        <Hint label={partKind === 'next' ? 'Внести' : 'Доплатити й видати'}>
-          <Button type="button" disabled={blocked} onClick={pay} className="h-10 min-w-0 text-base">
-            {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
-            {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : partKind === 'next' ? `Внести ${formatUah(method === 'cash' ? cashDue : toPay)}` : `Доплатити ${formatUah(method === 'cash' ? cashDue : toPay)} і видати`}
-          </Button>
-        </Hint>
+        <div className="mt-auto flex flex-col gap-3 pt-1">
+          <Hint label={partKind === 'next' ? 'Внести' : 'Доплатити й видати'}>
+            <Button type="button" disabled={blocked} onClick={pay} className="h-10 w-full text-base">
+              {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
+              {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : partKind === 'next' ? `Внести ${formatUah(method === 'cash' ? cashDue : toPay)}` : `Доплатити ${formatUah(method === 'cash' ? cashDue : toPay)} і видати`}
+            </Button>
+          </Hint>
+        </div>
         {terminalPay.dialog}
       </>
     )
   }
 
+  // кошик «після оплати відкладеться» (оплата повністю чи передоплата з вікна «Відкласти кошик»)
+  const savingRow = savingAs && (
+    <p className="flex items-center justify-between gap-2 text-sm">
+      <span className="min-w-0 break-words">{part?.kind === 'prepay' ? 'Після передоплати' : 'Після оплати'} кошик відкладеться: «{savingAs}»</span>
+      <Button type="button" variant="link" className="shrink-0" onClick={onCancelSaving}>
+        Не відкладати
+      </Button>
+    </p>
+  )
+
+  // Сторінка «Кошик»: під товарами — «Разом», знижки, «До сплати», «Відкласти» і «Провести оплату →»
+  if (step !== 'pay') {
+    return (
+      <>
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-sm text-muted-foreground">Разом</span>
+          <span className={cn('tabular-nums', discount > 0 ? 'text-lg font-semibold text-muted-foreground line-through' : 'text-3xl font-bold tracking-tight leading-none')}>
+            {formatUah(total)}
+          </span>
+        </div>
+        {/* знижки окремими рядками: акції, знижка покупця, «Знижка на чек» (посилання; право «Давати знижку») */}
+        {promoDiscount > 0 && row('Акції', `−${formatUah(promoDiscount)}`, 'text-sm font-semibold text-gs-green-fg tabular-nums')}
+        {buyerDiscount > 0 && row(`Знижка покупця · ${String(buyerPct).replace('.', ',')}%`, `−${formatUah(buyerDiscount)}`, 'text-sm font-semibold text-gs-green-fg tabular-nums')}
+        {(discount - buyerDiscount - promoDiscount > 0.001 || (onReceiptDiscount && canChoose)) && (
+          <div className="flex items-center justify-between gap-2">
+            {onReceiptDiscount && canChoose ? (
+              <Button variant="link" type="button" aria-haspopup="dialog" onClick={onReceiptDiscount}>
+                {receiptDiscount
+                  ? `Знижка на чек${receiptDiscount.type === 'percent' ? ` · ${String(receiptDiscount.value).replace('.', ',')}%` : ''}`
+                  : 'Знижка на чек'}
+              </Button>
+            ) : (
+              <span className="text-sm text-muted-foreground">Знижка</span>
+            )}
+            {discount - buyerDiscount - promoDiscount > 0.001 && (
+              <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(Math.round((discount - buyerDiscount - promoDiscount) * 100) / 100)}</span>
+            )}
+          </div>
+        )}
+        {discount > 0 && bigDue('До сплати', afterDiscount)}
+        {part?.kind === 'prepay' && row('Передоплата зараз', formatUah(toPay))}
+        {savingRow}
+        {/* «Відкласти» — поруч з «Провести оплату» (і в меню ⋯): назва, телефон клієнта, оплата — без оплати, передоплата чи повністю */}
+        <div className="flex gap-3">
+          {onSave && !savingAs && !paidCard && (
+            <Button type="button" variant="outline" size="lg" disabled={!canChoose || paying} aria-haspopup="dialog" onClick={onSave}>
+              <Archive aria-hidden="true" />
+              Відкласти
+            </Button>
+          )}
+          {toPayStep}
+        </div>
+        {terminalPay.dialog}
+      </>
+    )
+  }
+
+  // Сторінка «Оплата»
   return (
     <>
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-sm text-muted-foreground">Разом</span>
-        <span className={cn('tabular-nums', spend > 0 || discount > 0 ? 'text-lg font-semibold text-muted-foreground line-through' : 'text-3xl font-bold tracking-tight leading-none')}>
-          {formatUah(total)}
-        </span>
-      </div>
-
-      {/* Знижка: «Знижка на чек» (посилання; право «Давати знижку») → сума всіх знижок кошика праворуч */}
-      {/* знижка покупця (його номер у кошику) — сама, окремим рядком */}
-      {/* акції (автоматична знижка на період) — сама, окремим рядком */}
-      {promoDiscount > 0 && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm text-muted-foreground">Акції</span>
-          <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(promoDiscount)}</span>
-        </div>
-      )}
-      {buyerDiscount > 0 && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm text-muted-foreground">Знижка покупця · {String(buyerPct).replace('.', ',')}%</span>
-          <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(buyerDiscount)}</span>
-        </div>
-      )}
-      {(discount - buyerDiscount - promoDiscount > 0.001 || (onReceiptDiscount && canChoose)) && (
-        <div className="flex items-center justify-between gap-2">
-          {onReceiptDiscount && canChoose ? (
-            <Button variant="link" type="button" aria-haspopup="dialog" onClick={onReceiptDiscount}>
-              {receiptDiscount
-                ? `Знижка на чек${receiptDiscount.type === 'percent' ? ` · ${String(receiptDiscount.value).replace('.', ',')}%` : ''}`
-                : 'Знижка на чек'}
-            </Button>
-          ) : (
-            <span className="text-sm text-muted-foreground">Знижка</span>
-          )}
-          {discount - buyerDiscount - promoDiscount > 0.001 && (
-            <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(Math.round((discount - buyerDiscount - promoDiscount) * 100) / 100)}</span>
-          )}
-        </div>
-      )}
+      {backToCart}
 
       {/* Покупець: «Номер телефону» (одне поле, видно завжди — рішення власника) → картка покупця або поля нового */}
       {can(network, store.id, 'customersView') && (
@@ -2206,14 +2287,8 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
           </AddonField>
         </div>
       )}
-      {(spend > 0 || discount > 0) && part?.kind !== 'prepay' && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-medium">До сплати</span>
-          <span className="text-3xl font-bold tracking-tight leading-none tabular-nums">{formatUah(toPay)}</span>
-        </div>
-      )}
-      {/* передоплата («Відкласти кошик» → «Передоплата»): сума замовлення вище, тут — частина зараз і залишок при видачі */}
-      {part?.kind === 'prepay' && (
+      {/* передоплата («Відкласти кошик» → «Передоплата»): частина зараз і залишок при видачі */}
+      {part?.kind === 'prepay' ? (
         <section className="flex flex-col gap-2 rounded-md border border-gs-line p-3" aria-label="Передоплата">
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm font-semibold">
@@ -2223,54 +2298,29 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
               Змінити
             </Button>
           </div>
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-sm text-muted-foreground">Залишок при видачі</span>
-            <span className="text-sm font-semibold tabular-nums">{formatUah(Math.max(0, round(afterDiscount - part.amount)))}</span>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-medium">До сплати зараз</span>
-            <span className="text-3xl font-bold tracking-tight leading-none tabular-nums">{formatUah(toPay)}</span>
-          </div>
+          {row('Залишок при видачі', formatUah(Math.max(0, round(afterDiscount - part.amount))))}
+          {bigDue('До сплати зараз', toPay)}
         </section>
+      ) : (
+        bigDue('До сплати', toPay)
       )}
-
-      {willGet > 0 && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm text-muted-foreground">Бонусів за чек</span>
-          <span className="text-sm font-semibold text-gs-green-fg tabular-nums">+{formatBonus(willGet)}</span>
-        </div>
-      )}
+      {willGetRow}
 
       {payFields}
 
-      {canSkipFiscal && (
-        <div className="-my-1 -ml-3 flex items-center">
-          <Checkbox checked={fiscalize} onChange={chooseFiscalize} label="Фіскалізувати чек" />
-          <button type="button" className="text-left text-sm" onClick={() => chooseFiscalize(!fiscalize)}>
-            Фіскалізувати чек
-            {!fiscalize && <span className="block text-xs text-muted-foreground">Чек не піде в податкову й не ввійде в Z-звіт</span>}
-          </button>
-        </div>
-      )}
-      {/* «Відкласти кошик» з оплатою «повністю» — після чека кошик відкладеться оплаченим */}
-      {savingAs && (
-        <p className="flex items-center justify-between gap-2 text-sm">
-          <span className="min-w-0 break-words">{part?.kind === 'prepay' ? 'Після передоплати' : 'Після оплати'} кошик відкладеться: «{savingAs}»</span>
-          <Button type="button" variant="link" className="shrink-0" onClick={onCancelSaving}>
-            Не відкладати
-          </Button>
-        </p>
-      )}
-      {/* «Відкласти» — поруч з «Оплатити» (і в меню ⋯): назва, телефон клієнта, оплата — без оплати, передоплата чи повністю */}
-      <div className="flex gap-3">
-        {onSave && !savingAs && !paidCard && (
-          <Button type="button" variant="outline" size="lg" disabled={!canChoose || paying} aria-haspopup="dialog" onClick={onSave}>
-            <Archive aria-hidden="true" />
-            Відкласти
-          </Button>
+      <div className="mt-auto flex flex-col gap-3 pt-1">
+        {canSkipFiscal && (
+          <div className="-my-1 -ml-3 flex items-center">
+            <Checkbox checked={fiscalize} onChange={chooseFiscalize} label="Фіскалізувати чек" />
+            <button type="button" className="text-left text-sm" onClick={() => chooseFiscalize(!fiscalize)}>
+              Фіскалізувати чек
+              {!fiscalize && <span className="block text-xs text-muted-foreground">Чек не піде в податкову й не ввійде в Z-звіт</span>}
+            </button>
+          </div>
         )}
+        {savingRow}
         <Hint label={needMethod ? 'Оплатити' : 'Провести'}>
-          <Button type="button" disabled={blocked} onClick={pay} className="h-10 min-w-0 flex-1 text-base">
+          <Button type="button" disabled={blocked} onClick={pay} className="h-10 w-full text-base">
             {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
             {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : part?.kind === 'prepay' ? `Прийняти передоплату ${formatUah(method === 'cash' ? cashDue : toPay)}` : needMethod ? `Оплатити${savingAs ? ' й відкласти' : ''} ${formatUah(method === 'cash' ? cashDue : toPay)}` : savingAs ? 'Провести й відкласти' : 'Провести'}
           </Button>
