@@ -12,3 +12,5 @@ ux-plan
 # завантажує окремо `npm run upload:desktop` (scripts/upload-desktop.cjs, server/desktop.js)
 updates/*.exe
 
+# особисті файли власника
+resume
