@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { Label } from '@/components/ui/label'
 import { PhoneInput } from '@/components/phone-input'
+import { CustomerField, useCartCustomer } from '@/components/store/customer-field'
 import { Segmented } from '@/components/segmented'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
@@ -74,44 +75,81 @@ export function SavedStatus({ cart, className }) {
 }
 
 /**
- * «Відкласти кошик» (меню ⋯ кошика; власник 2026-12-03): назва → телефон клієнта (обов’язково — без нього не відкласти; з кошика,
- * якщо введено) → коли заберуть (необов’язково) → оплата: «Без оплати» (кошик відкладається одразу, стіл порожніє), «Передоплата»
- * (сума → вікно закривається, кошик стає «Прийняти передоплату»: спосіб оплати як завжди, після чека кошик відкладено з передоплатою;
- * сума — уся, це вже повна оплата) або «Повністю» (кнопка оплати стає «Оплатити й відкласти»: після чека кошик відкладено оплаченим).
+ * «Відкласти кошик» (кнопка «Відкласти» внизу кошика; власник 2026-12-03): назва → телефон клієнта (обов’язково — без нього
+ * не відкласти; з кошика, якщо введено). Клієнт уже є — під номером його картка (ім’я, знижка, бонуси); немає — поля «Ім’я» і
+ * «Прізвище» (власник 2026-12-04: «если клиента ещё нету поля для имени и фамилии, если клиент есть показать его данные»)
+ * → коли заберуть (необов’язково) → оплата: «Без оплати» (кошик відкладається одразу, стіл порожніє), «Передоплата» (сума)
+ * або «Повністю»; для передоплати й повної — тут же спосіб оплати «Готівка · Картка · Змішана» (власник: «где выбор средства
+ * оплаты»), далі — сторінка «Оплата» з ним. Сума передоплати — уся сума кошика: перемикач сам стає на «Повністю».
  * Кошик уже відкрито з відкладеного — ті самі дані, «Зберегти» оновлює його.
+ * customers — показувати й створювати покупців: { network, canSee, canCreate }; payMethods — способи оплати каси.
  */
-export function SaveCartDialog({ open, onOpenChange, initial, total, update = false, paidAlready = false, onSave }) {
+export function SaveCartDialog({ open, onOpenChange, initial, total, update = false, paidAlready = false, customers = null, payMethods = [], onSave }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{update ? `Відкласти знову ${initial?.number ?? ''}`.trim() : 'Відкласти кошик'}</DialogTitle>
         </DialogHeader>
-        {open && <SaveCartForm initial={initial} total={total} update={update} paidAlready={paidAlready} onSave={onSave} onClose={() => onOpenChange(false)} />}
+        {open && <SaveCartForm initial={initial} total={total} update={update} paidAlready={paidAlready} customers={customers} payMethods={payMethods} onSave={onSave} onClose={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function SaveCartForm({ initial, total, update, paidAlready, onSave, onClose }) {
+function SaveCartForm({ initial, total, update, paidAlready, customers, payMethods, onSave, onClose }) {
   const id = useId()
   const [name, setName] = useState(initial?.name ?? '')
-  const [phone, setPhone] = useState(phoneDigits(initial?.phone ?? ''))
+  // клієнт: телефон і, якщо його ще немає серед покупців, ім’я й прізвище
+  const [buyer, setBuyer] = useState({ phone: phoneDigits(initial?.phone ?? ''), firstName: initial?.firstName ?? '', lastName: initial?.lastName ?? '' })
+  const phone = buyer.phone
+  const setPhone = (digits) => setBuyer((current) => ({ ...current, phone: digits }))
+  const showBuyer = Boolean(customers?.canSee)
+  const found = useCartCustomer(customers?.network ?? { id: null }, buyer)
+  const needName = showBuyer && customers.canCreate && found.isNew
+  const [method, setMethod] = useState(initial?.method ?? null)
+  // сума передоплати — уся сума кошика: перемикач сам перейшов на «Повністю» (власник 2026-12-04)
+  const [autoFull, setAutoFull] = useState(false)
   const [pickup, setPickup] = useState(initial?.pickup ?? '')
   const [payment, setPayment] = useState(initial?.payment ?? 'none')
   const [amountText, setAmountText] = useState(initial?.amount ? String(initial.amount).replace('.', ',') : '')
   const [error, setError] = useState(null) // { field, message }
   const amount = amountText.trim() === '' ? NaN : Math.round(parseDecimal(amountText.trim()) * 100) / 100
-  // передоплата на всю суму — це вже не передоплата, а повна оплата (власник 2026-12-04)
-  const whole = payment === 'part' && Number.isFinite(amount) && amount >= total
-  const mode = paidAlready ? 'none' : whole ? 'full' : payment
+  const mode = paidAlready ? 'none' : payment
+  const paying = mode === 'part' || mode === 'full'
+  const choosePayment = (value) => {
+    setPayment(value)
+    setAutoFull(false)
+    if (error?.field === 'amount' || error?.field === 'method') setError(null)
+  }
+  const changeAmount = (text) => {
+    if (error?.field === 'amount') setError(null)
+    const value = text.trim() === '' ? NaN : Math.round(parseDecimal(text.trim()) * 100) / 100
+    // уся сума — це вже не передоплата, а повна оплата (бронювання, оплачене повністю)
+    if (total > 0 && Number.isFinite(value) && value >= total) {
+      setPayment('full')
+      setAmountText('')
+      setAutoFull(true)
+      return
+    }
+    setAmountText(text)
+  }
 
   const submit = (event) => {
     event.preventDefault()
     try {
       const checked = checkSavedCart({ name, phone })
+      if (needName && !buyer.firstName.trim()) throw new SavedCartError('Введіть ім’я нового клієнта', { field: 'firstName' })
       if (mode === 'part' && !(amount > 0)) throw new SavedCartError('Введіть суму передоплати', { field: 'amount' })
-      onSave({ ...checked, pickup: pickup || null, payment: mode, ...(mode === 'part' ? { amount } : {}) })
+      if (paying && !method) throw new SavedCartError('Оберіть спосіб оплати', { field: 'method' })
+      onSave({
+        ...checked,
+        pickup: pickup || null,
+        payment: mode,
+        ...(mode === 'part' ? { amount } : {}),
+        ...(paying ? { method } : {}),
+        buyer: { phone: checked.phone, firstName: needName ? buyer.firstName.trim() : '', lastName: needName ? buyer.lastName.trim() : '', isNew: needName },
+      })
       onClose()
     } catch (err) {
       setError({ field: err instanceof SavedCartError ? err.field : null, message: err?.message || 'Не вдалося відкласти кошик' })
@@ -141,6 +179,29 @@ function SaveCartForm({ initial, total, update, paidAlready, onSave, onClose }) 
           />
           {fieldError('name') && <p role="alert" className="text-sm text-destructive">{fieldError('name')}</p>}
         </div>
+        {showBuyer ? (
+          // як у кошику: номер → картка знайденого клієнта або поля «Ім’я» / «Прізвище» нового (його створять при відкладанні чи оплаті)
+          <div className="flex flex-col gap-2">
+            <CustomerField
+              network={customers.network}
+              draft={buyer}
+              label="Телефон клієнта"
+              invalid={Boolean(fieldError('phone'))}
+              canCreate={customers.canCreate}
+              newTitle="Новий клієнт"
+              row
+              onChange={(patch) => {
+                setBuyer((current) => ({ ...current, ...patch }))
+                if (error?.field === 'phone' || error?.field === 'firstName') setError(null)
+              }}
+            />
+            {fieldError('phone') || fieldError('firstName') ? (
+              <p role="alert" className="text-sm text-destructive">{fieldError('phone') || fieldError('firstName')}</p>
+            ) : (
+              !found.full && <p className="text-xs text-muted-foreground">Обов’язково: без номера кошик не відкласти</p>
+            )}
+          </div>
+        ) : (
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${id}-phone`} className={cn(fieldError('phone') && 'text-destructive')}>
             Телефон клієнта
@@ -160,6 +221,7 @@ function SaveCartForm({ initial, total, update, paidAlready, onSave, onClose }) 
             <p className="text-xs text-muted-foreground">Обов’язково: без номера кошик не відкласти</p>
           )}
         </div>
+        )}
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${id}-pickup`}>
             <span>
@@ -173,7 +235,7 @@ function SaveCartForm({ initial, total, update, paidAlready, onSave, onClose }) 
             <span className="text-sm font-medium" id={`${id}-pay`}>
               Оплата
             </span>
-            <Segmented label="Оплата" options={PAYMENTS} value={payment} onChange={setPayment} />
+            <Segmented label="Оплата" options={PAYMENTS} value={payment} onChange={choosePayment} />
             {payment === 'part' && (
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
                 <div className="flex min-w-0 flex-col gap-2">
@@ -184,10 +246,7 @@ function SaveCartForm({ initial, total, update, paidAlready, onSave, onClose }) 
                     <AddonInput
                       id={`${id}-amount`}
                       value={amountText}
-                      onChange={(event) => {
-                        setAmountText(event.target.value)
-                        if (error?.field === 'amount') setError(null)
-                      }}
+                      onChange={(event) => changeAmount(event.target.value)}
                       inputMode="decimal"
                       autoComplete="off"
                       placeholder="0,00"
@@ -206,11 +265,27 @@ function SaveCartForm({ initial, total, update, paidAlready, onSave, onClose }) 
               </div>
             )}
             {fieldError('amount') && <p role="alert" className="text-sm text-destructive">{fieldError('amount')}</p>}
+            {paying && (
+              // спосіб оплати — тут же (власник 2026-12-04); далі — «Оплата» з ним: «Отримано» · «Решта» і чек
+              <div className="flex flex-col gap-2 pt-2">
+                <span className={cn('text-sm font-medium', fieldError('method') && 'text-destructive')}>Спосіб оплати</span>
+                <Segmented
+                  label="Спосіб оплати"
+                  options={payMethods}
+                  value={method}
+                  onChange={(value) => {
+                    setMethod(value)
+                    if (error?.field === 'method') setError(null)
+                  }}
+                />
+                {fieldError('method') && <p role="alert" className="text-sm text-destructive">{fieldError('method')}</p>}
+              </div>
+            )}
             <p className="text-xs text-muted-foreground tabular-nums">
               {mode === 'full'
-                ? `${whole ? 'Це вся сума — це вже не передоплата, а повна оплата. ' : ''}Далі — звичайна оплата ${formatUah(total)} (чек одразу); після неї кошик відкладено оплаченим, при видачі — лише «Видати».`
+                ? `${autoFull ? 'Передоплата на всю суму — це повна оплата. ' : ''}Далі — оплата ${formatUah(total)}, чек одразу; кошик відкладено оплаченим, при видачі — лише «Видати».`
                 : mode === 'part'
-                  ? `Далі — чек передоплати${amount > 0 ? ` на ${formatUah(amount)}` : ''}: у ньому всі товари замовлення, спосіб оплати — готівка, картка чи змішана. Решту доплатять при видачі.`
+                  ? `Далі — чек передоплати${amount > 0 ? ` на ${formatUah(amount)}` : ''} з усіма товарами замовлення. Решту доплатять при видачі.`
                   : `Заплатять при видачі: ${formatUah(total)}. Товар лишається в магазині, доки кошик не оплатять.`}
             </p>
           </div>

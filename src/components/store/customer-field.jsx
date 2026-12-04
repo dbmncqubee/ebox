@@ -32,16 +32,20 @@ export function useCartCustomer(network, draft) {
  * У полі одразу «+38» (а не підказка — власник 2026-12-03: «сразу +38 а текст вверх над полем»), назва «Номер телефону» над ним.
  * compact (компактний кошик; зараз не вживається — власник повернув звичний кошик): знайдений
  * покупець — одним рядком тексту під полем: ім’я · знижка → бонуси і gain («+N» за цей чек) праворуч.
+ * label / invalid / newTitle / row — для вікна «Відкласти кошик» («Телефон клієнта», помилка номера, «Новий клієнт»,
+ * «Ім’я» і «Прізвище» в один ряд на ширшому екрані — вікно й так високе).
  */
-export function CustomerField({ network, draft, onChange, disabled = false, canCreate = true, compact = false, gain = 0 }) {
+export function CustomerField({ network, draft, onChange, disabled = false, canCreate = true, compact = false, gain = 0, label = 'Номер телефону', invalid = false, newTitle = 'Новий покупець', row = false }) {
   const id = useId()
   const { full, customer, isNew } = useCartCustomer(network, draft)
 
   return (
     <section aria-label="Покупець" className="flex flex-col gap-3">
       <div className="flex flex-col gap-2">
-        <Label htmlFor={`${id}-phone`}>Номер телефону</Label>
-        <PhoneInput id={`${id}-phone`} value={draft.phone} disabled={disabled} onChange={(phone) => onChange({ phone })} onClear={() => onChange({ phone: '', firstName: '', lastName: '' })} prefixed />
+        <Label htmlFor={`${id}-phone`} className={invalid ? 'text-destructive' : undefined}>
+          {label}
+        </Label>
+        <PhoneInput id={`${id}-phone`} value={draft.phone} disabled={disabled} invalid={invalid || undefined} onChange={(phone) => onChange({ phone })} onClear={() => onChange({ phone: '', firstName: '', lastName: '' })} prefixed />
       </div>
 
       {full && customer && compact && (
@@ -93,9 +97,10 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
           <div className="flex min-h-9 items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm font-medium">
               <UserPlus className="size-4 text-muted-foreground" aria-hidden="true" />
-              Новий покупець
+              {newTitle}
             </span>
           </div>
+          <div className={row ? 'grid gap-3 sm:grid-cols-2' : 'contents'}>
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${id}-first`}>Ім’я</Label>
             <Input
@@ -121,6 +126,7 @@ export function CustomerField({ network, draft, onChange, disabled = false, canC
               autoComplete="off"
               onChange={(event) => onChange({ lastName: event.target.value })}
             />
+          </div>
           </div>
         </div>
       )}

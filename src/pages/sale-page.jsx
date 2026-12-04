@@ -389,13 +389,34 @@ function StoreSale({ networkId, itemId }) {
   const [payDesk, setPayDesk] = useState(null)
   const payStep = selling && lines.length > 0 && payDesk != null && payDesk === desks.active
   if (payDesk != null && lines.length === 0) setPayDesk(null)
-  const onSaveCart = ({ name, phone, pickup, payment, amount }) => {
+  // вікно «Відкласти кошик»: дані відкладеного / того, що відкладається, або телефон з кошика; ім’я нового клієнта — з кошика
+  // (якщо номер той самий); спосіб оплати — обраний раніше або останній на цьому пристрої
+  const saveBase = linkedSaved ?? (savingHere ? { name: savingHere.name, phone: savingHere.phone, pickup: savingHere.pickup, payment: savingHere.mode, amount: savingHere.amount } : { phone: customerDraft?.phone ?? '' })
+  const sameBuyer = phoneDigits(saveBase.phone ?? '') === phoneDigits(customerDraft?.phone ?? '')
+  const saveInitial = {
+    ...saveBase,
+    firstName: sameBuyer ? (customerDraft?.firstName ?? '') : '',
+    lastName: sameBuyer ? (customerDraft?.lastName ?? '') : '',
+    method: savingHere?.method ?? lastPayMethod(),
+  }
+  const onSaveCart = ({ name, phone, pickup, payment, amount, method, buyer }) => {
+    // клієнт із вікна — і в кошик («Номер телефону» на «Оплаті»): новий — з ім’ям і прізвищем
+    if (buyer) setCustomerDraft((current) => ({ ...current, phone: buyer.phone, firstName: buyer.firstName, lastName: buyer.lastName }))
     if (payment === 'full' || payment === 'part') {
       // передоплата: id запису — одразу (чек передоплати посилається на кошик, partPay.savedCartId)
       const id = linkedSaved?.id ?? crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
-      setPendingSave({ desk: desks.active, name, phone, pickup, mode: payment, ...(payment === 'part' ? { amount, id } : {}) })
-      setPayDesk(desks.active) // одразу «Оплата»: спосіб оплати й «Прийняти передоплату» / «Оплатити й відкласти»
+      // новий клієнт буде створений під час оплати (як звичайний покупець кошика)
+      setPendingSave({ desk: desks.active, name, phone, pickup, mode: payment, method, methodKey: Date.now(), ...(payment === 'part' ? { amount, id } : {}) })
+      setPayDesk(desks.active) // одразу «Оплата» зі способом оплати з вікна: «Прийняти передоплату» / «Оплатити й відкласти»
       return
+    }
+    // без оплати — новий клієнт створюється одразу, щоб у «Відкладених кошиках» було видно ім’я
+    if (buyer?.isNew && buyer.firstName) {
+      try {
+        createCustomer(network.id, buyer, store.id)
+      } catch {
+        // не вийшло (немає правила, номер уже є) — кошик відкладається з номером
+      }
     }
     if (linkedPart) {
       // склад після передоплати не змінюють — лише назва, телефон і дата
@@ -568,6 +589,7 @@ function StoreSale({ networkId, itemId }) {
       costOf={costUah}
       savingAs={savingHere?.name ?? null}
       onCancelSaving={() => setPendingSave(null)}
+      presetMethod={savingHere?.method ? { method: savingHere.method, key: savingHere.methodKey } : null}
       onSave={linkedPart ? null : () => setSavingOpen(true)}
       onChangePart={() => setSavingOpen(true)}
       step={payStep ? 'pay' : 'cart'}
@@ -875,7 +897,9 @@ function StoreSale({ networkId, itemId }) {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="bottom" align="end" className="w-64 rounded-md">
                   <DropdownMenuGroup>
-                    {selling && lines.length > 0 && (
+                    {/* «Відкласти» — кнопкою внизу кошика (власник 2026-12-04: «в выпадающем списке не должно быть кнопки отложить»);
+                        тут — лише для кошика з передоплатою, де кнопки внизу немає (змінити назву, телефон, дату) */}
+                    {selling && lines.length > 0 && linkedPart && (
                       <DropdownMenuItem aria-haspopup="dialog" onSelect={() => setSavingOpen(true)}>
                         <Archive aria-hidden="true" />
                         {linkedSaved ? `Відкласти знову · ${linkedSaved.number}` : 'Відкласти кошик…'}
@@ -918,10 +942,12 @@ function StoreSale({ networkId, itemId }) {
         open={savingOpen}
         onOpenChange={setSavingOpen}
         // телефон — з кошика (якщо ввели) або з відкладеного, з якого відкрили цей стіл
-        initial={linkedSaved ?? (savingHere ? { name: savingHere.name, phone: savingHere.phone, pickup: savingHere.pickup, payment: savingHere.mode, amount: savingHere.amount } : { phone: customerDraft?.phone ?? '' })}
+        initial={saveInitial}
         update={Boolean(linkedSaved)}
         paidAlready={linkedSaved?.paid ? 'full' : linkedPart ? 'part' : false}
         total={toPayNow}
+        customers={{ network, canSee: can(network, store.id, 'customersView'), canCreate: can(network, store.id, 'customersCreate') }}
+        payMethods={PAY_METHODS}
         onSave={onSaveCart}
       />
       <ConfirmDialog
@@ -1709,7 +1735,7 @@ const PAY_METHODS = [
  * після схвалення банку, з даними оплати. Термінал схвалив, а чек не провівся — оплата пам’ятається (paidCard):
  * повторне «Провести чек» карткою вдруге не списує; можна й «Повернути гроші на картку».
  */
-function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving, onSave, part = null, onChangePart, step = 'cart', onStep }) {
+function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving, presetMethod = null, onSave, part = null, onChangePart, step = 'cart', onStep }) {
   const cartCustomer = useCartCustomer(network, customerDraft)
   // часткова сплата (власник 2026-12-04): prepay — передоплата з вікна «Відкласти кошик» (сума там); final / next — стіл кошика з
   // передоплатою: склад і знижки — з чека передоплати, до сплати — залишок (або частина, «Внести ще…»); фіскалізація — як у передоплати
@@ -1762,6 +1788,12 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     setMethod(value)
     setReceived('')
     rememberPayMethod(value)
+  }
+  // спосіб оплати, обраний у вікні «Відкласти кошик» (передоплата / повністю) — одразу на «Оплаті»
+  const [presetSeen, setPresetSeen] = useState(null)
+  if (canChoose && presetMethod && presetMethod.key !== presetSeen) {
+    setPresetSeen(presetMethod.key)
+    chooseMethod(presetMethod.method)
   }
   const [paying, setPaying] = useState(false)
   const [error, setError] = useState('')
