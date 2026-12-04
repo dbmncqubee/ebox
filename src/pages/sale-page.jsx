@@ -1573,10 +1573,11 @@ function CartLines({ lines, currencies, showForeign = true, maxOf, onQuantity, c
               не більше, ніж є в магазині */}
           <CartQuantity product={product} quantity={quantity} max={maxOf(product)} canRemove={canRemove} onQuantity={(value) => onQuantity(key, value)} />
         </div>
-        {/* зі знижкою — стара сума закреслена над новою; на вузькому екрані з полем ціни сума переходить на свій рядок — теж праворуч */}
-        <span className="ml-auto flex flex-col items-end gap-1 tabular-nums">
+        {/* зі знижкою — стара сума закреслена над новою. Сума — як ціна, text-sm, і не переноситься (власник 2026-12-04: «где большие
+            суммы товара она уезжает ниже… сделай текст с ценой меньше»); поле ціни — 96px; лише на дуже вузькому екрані — свій рядок */}
+        <span className="ml-auto flex flex-col items-end gap-1 whitespace-nowrap tabular-nums">
           {discount > 0 && <span className="text-xs text-muted-foreground line-through">{formatUah(gross)}</span>}
-          <span className="text-base font-semibold">
+          <span className="text-sm font-semibold">
             {price == null ? '—' : formatUah(Math.round((gross - discount) * 100) / 100)}
           </span>
         </span>
@@ -1622,13 +1623,13 @@ function CartPrice({ product, price, onPrice }) {
   }
   const plain = (value) => value.toFixed(2).replace('.', ',')
   return (
-    <AddonField className="w-28 shrink-0">
+    <AddonField className="w-24 shrink-0">
       <AddonInput
         value={text ?? plain(price)}
         inputMode="decimal"
         autoComplete="off"
         aria-label={`Ціна «${product.name}», ₴`}
-        className="px-3 text-right text-sm font-medium tabular-nums"
+        className="pr-1 pl-2 text-right text-sm font-medium tabular-nums"
         onFocus={(event) => {
           setText(plain(price))
           const field = event.target
@@ -1646,7 +1647,7 @@ function CartPrice({ product, price, onPrice }) {
         }}
         onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
       />
-      <AddonText className="pl-0">₴</AddonText>
+      <AddonText className="pr-2 pl-0">₴</AddonText>
     </AddonField>
   )
 }
@@ -2130,7 +2131,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   const bigDue = (label, value) => (
     <div className="flex items-center justify-between gap-2">
       <span className="text-sm font-medium">{label}</span>
-      <span className="text-3xl font-bold tracking-tight leading-none tabular-nums">{formatUah(value)}</span>
+      <span className="text-2xl font-bold tracking-tight leading-none whitespace-nowrap tabular-nums">{formatUah(value)}</span>
     </div>
   )
   const toPayStep = (
@@ -2233,9 +2234,10 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   if (step !== 'pay') {
     return (
       <>
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="text-sm text-muted-foreground">Разом</span>
-          <span className={cn('tabular-nums', discount > 0 ? 'text-lg font-semibold text-muted-foreground line-through' : 'text-3xl font-bold tracking-tight leading-none')}>
+        {/* «Разом» і сума — в один рівень по центру, сума менша (власник 2026-12-04) */}
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm font-medium">Разом</span>
+          <span className={cn('whitespace-nowrap tabular-nums', discount > 0 ? 'text-lg font-semibold text-muted-foreground line-through' : 'text-2xl font-bold tracking-tight leading-none')}>
             {formatUah(total)}
           </span>
         </div>
