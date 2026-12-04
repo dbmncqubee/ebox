@@ -753,7 +753,6 @@ export async function loadPendingPhotos() {
  * тихо замінює оригіналами з сервера. Фото, яке ще не відправлено на сервер (черга), не стискається ніколи.
  */
 const SETTING_KEY = 'ebox.offlinePhotos'
-const settingListeners = new Set()
 
 /*
  * Власник 2026-12-03: «вкладку „Без інтернету“ й цей функціонал видали, поверни як було — усе автоматично, у фоні, асинхронно».
@@ -769,28 +768,10 @@ try {
   /* сховище недоступне — нічого прибирати */
 }
 
-export function setOfflinePhotos(on) {
-  try {
-    localStorage.setItem(SETTING_KEY, on ? 'on' : 'off')
-  } catch {
-    throw new Error('Не вдалося зберегти налаштування. Перевірте налаштування браузера.')
-  }
-  settingListeners.forEach((l) => l())
-  emitCache({ off: !on })
-  emit()
-  reconcile()
-}
-
-export function subscribeOfflinePhotos(listener) {
-  settingListeners.add(listener)
-  return () => settingListeners.delete(listener)
-}
-
 if (typeof window !== 'undefined') {
   // змінили в іншій вкладці / вікні — тут теж
   window.addEventListener('storage', (event) => {
     if (event.key !== SETTING_KEY && event.key !== null) return
-    settingListeners.forEach((l) => l())
     emitCache({ off: !getOfflinePhotos() })
     emit()
     reconcile()
@@ -987,9 +968,6 @@ const sumOf = (store, ids) => {
   for (const id of ids) bytes += sizes[store].get(id) ?? 0
   return bytes
 }
-
-/** Скільки фото — одразу, без сховища: { local, archive } (поки розміри ще рахуються). */
-export const photoCounts = () => ({ local: localIds.size, archive: archiveIds.size })
 
 /** Скільки фото й місця: { local: { count, bytes }, archive: { count, bytes } }. Порахованого не перечитує. */
 export async function photoStorageInfo() {

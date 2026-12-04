@@ -84,7 +84,7 @@ import { can, canSellIn } from '@/lib/networks'
 import { isFiscalMode } from '@/lib/fiscal/docs'
 import { Checkbox } from '@/components/checkbox-cell'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
-import { playScanSignal } from '@/lib/scan-sound'
+import { playScanSignal, warmScanSound } from '@/lib/scan-sound'
 import { getProductById, UNITS } from '@/lib/products'
 import { baseName, collapseVariants, optionLabel, range, variantGroups } from '@/lib/variants'
 import { plural, VARIANT_FORMS } from '@/lib/plural'
@@ -154,6 +154,8 @@ function StoreSale({ networkId, itemId }) {
   const cart = cartState.lines // [{ productId, quantity }]
   const setCart = (next) => setCartLines(itemId, next)
   const [cartOpen, setCartOpen] = useState(false)
+  // звук сканера — наготові до першого скану (lib/scan-sound)
+  useEffect(() => warmScanSound(), [])
   // картка товару праворуч замість кошика (рішення власника 2026-12-03, варіант «Б»): { id } — товар чи варіант, { groupId } — товар
   // з характеристиками; натиснули рядок товару (чи його фото) — відкрилась, «Додати в кошик» чи × — закрилась, кошик знову на місці
   const [card, setCard] = useState(null)

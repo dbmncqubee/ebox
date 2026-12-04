@@ -66,6 +66,25 @@ function context() {
   return audio
 }
 
+/**
+ * Звук сканера — наготові заздалегідь: перший сигнал не гальмує скан (створити звук браузера — ≈70 мс). Створюємо
+ * після першого натискання на сторінці каси чи документа (без натискання браузер звук не вмикає), окремим кроком —
+ * саме натискання не чекає. → прибрати очікування.
+ */
+export function warmScanSound() {
+  if (audio || typeof window === 'undefined') return () => {}
+  const events = ['pointerdown', 'keydown']
+  const off = () => events.forEach((name) => window.removeEventListener(name, warm, true))
+  function warm() {
+    off()
+    setTimeout(() => {
+      if (getSoundSettings().scanSound) context()
+    }, 0)
+  }
+  events.forEach((name) => window.addEventListener(name, warm, true))
+  return off
+}
+
 /** Один тон: частота (Гц), тривалість (с), коли почати (с від зараз), гучність, форма хвилі. */
 function tone(ctx, frequency, duration, { start = 0, volume = 0.12, type = 'square', attack = 0.01 } = {}) {
   const at = ctx.currentTime + start

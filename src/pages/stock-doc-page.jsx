@@ -48,7 +48,7 @@ import { getHaveSnapshot, haveAt, subscribeHave } from '@/lib/stock-have'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
 import { getProductById, stockAt, UNITS } from '@/lib/products'
 import { locationStockPath } from '@/lib/routes'
-import { playScanSignal } from '@/lib/scan-sound'
+import { playScanSignal, warmScanSound } from '@/lib/scan-sound'
 import { sumByCurrency } from '@/lib/stock-doc-print'
 import {
   deleteDraft,
@@ -129,6 +129,8 @@ export function StockDocPage({ kind = 'stores' }) {
   }, [products, trimmed])
   // тексти для пошуку — заздалегідь, у вільний час (перший Enter не будує їх для всіх товарів)
   useEffect(() => warmProductSearch(products), [products])
+  // звук сканера — наготові до першого скану (lib/scan-sound)
+  useEffect(() => warmScanSound(), [])
   // товар з характеристиками (рішення власника 2026-11-22, макет А4): у списку — одним рядком, кількість усіх варіантів —
   // сіткою «колір × розмір» у вікні (VariantQtyDialog); пошук знайшов один варіант — він звичайним рядком
   const vGroups = useMemo(() => variantGroups(products), [products])

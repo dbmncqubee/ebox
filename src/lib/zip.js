@@ -1,6 +1,6 @@
 /**
  * Найпростіший ZIP без сторонніх бібліотек (вивантаження й завантаження товарів з фото, lib/products-excel.js).
- *   makeZip([{ name, data }]) → Blob: файли без стиснення (фото JPEG і так стиснуті), назви — UTF-8.
+ *   makeZip([{ name, data }]) → Promise<Blob>: файли без стиснення (фото JPEG і так стиснуті), назви — UTF-8.
  *   readZip(arrayBuffer) → [{ name, bytes() }]: стиснення «deflate» (так пакують Windows, macOS, 7-Zip) —
  *   через DecompressionStream браузера. Назви без позначки UTF-8 (старий Windows) — як CP866.
  */
@@ -27,14 +27,22 @@ function dosTime(date) {
   return { time, day }
 }
 
-/** Файли → .zip (Blob). data — Uint8Array. */
-export function makeZip(files) {
+/**
+ * Файли → .zip (Blob). data — Uint8Array. Тисячі фото — шматками за часом: між ними сторінка відповідає (контрольна сума
+ * сотень мегабайтів інакше зупиняла вікна на секунди).
+ */
+export async function makeZip(files) {
   const encoder = new TextEncoder()
   const { time, day } = dosTime(new Date())
   const parts = []
   const central = []
   let offset = 0
+  let sliceStart = performance.now()
   for (const file of files) {
+    if (performance.now() - sliceStart > 12) {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      sliceStart = performance.now()
+    }
     const name = encoder.encode(file.name)
     const data = file.data
     const crc = crc32(data)

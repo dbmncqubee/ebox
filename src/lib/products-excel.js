@@ -31,8 +31,7 @@ import { photoBlob } from '@/lib/photos'
 import { variantGroups, optionsOf } from '@/lib/variants'
 import { variantName } from '@/lib/products'
 import { makeZip, readZip } from '@/lib/zip'
-
-const loadXlsx = () => import('xlsx')
+import { abortError, download, readSheetRows, saveXlsx, writeXlsx } from '@/lib/xlsx-file'
 
 /** Стовпці файлу: key — поле, header — назва в першому рядку, aliases — інші назви при завантаженні. */
 const COLUMNS = [
@@ -111,24 +110,12 @@ const safe = (text) => String(text).replace(/[\\/:*?"<>|]+/g, ' ').trim()
 
 const fileStem = (text) => safe(text).replace(/\s+/g, ' ').slice(0, 60).trim()
 
-function download(blob, name) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  document.body.append(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
-}
-
 /**
  * Вивантажити товари точки (файл зберігається одразу): без фото — .xlsx; з фото — .zip (таблиця + «Фото/»).
  * → { count, photos, missing } (missing — фото, яких немає ні на пристрої, ні на сервері / немає зв’язку)
  */
 export async function exportProductsXlsx({ network, store, products: list, showPurchase, vatPayer = false }) {
   let products = list
-  const XLSX = await loadXlsx()
   const groups = groupsOf(network)
   const withPhotos = products.some((p) => p.photos?.length)
   const withSpecs = products.some((p) => p.specs?.length)
@@ -199,20 +186,14 @@ export async function exportProductsXlsx({ network, store, products: list, showP
     }
   }
   const rows = [columns.map((c) => c.header), ...products.map((p) => columns.map((c) => value(p, c.key)))]
-  const sheet = XLSX.utils.aoa_to_sheet(rows)
-  // ширина стовпців — за найдовшим значенням (не менше назви)
-  sheet['!cols'] = columns.map((_, i) => ({
-    wch: Math.min(60, Math.max(8, ...rows.map((r) => String(r[i] ?? '').length + 2))),
-  }))
-  sheet['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length - 1, c: columns.length - 1 } }) }
-  const book = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(book, sheet, 'Товари')
+  // таблиця — у фоновому потоці (lib/xlsx-file): тисячі товарів не зупиняють вікна
+  const table = { rows, sheet: 'Товари', widths: 'auto', filter: true }
   const title = `Товари — ${safe(store.name)} — ${fileDate()}`
   if (!withPhotos) {
-    XLSX.writeFile(book, `${title}.xlsx`, { compression: true })
+    await saveXlsx(table, `${title}.xlsx`)
     return { count: products.length, photos: 0, missing: 0 }
   }
-  const files = [{ name: `${title}.xlsx`, data: new Uint8Array(XLSX.write(book, { type: 'array', bookType: 'xlsx', compression: true })) }]
+  const files = [{ name: `${title}.xlsx`, data: await writeXlsx(table) }]
   let missing = 0
   for (const list of photoFiles.values()) {
     for (const { blob, name } of list) {
@@ -220,7 +201,7 @@ export async function exportProductsXlsx({ network, store, products: list, showP
       else missing++
     }
   }
-  download(makeZip(files), `${title}.zip`)
+  download(await makeZip(files), `${title}.zip`)
   return { count: products.length, photos: files.length - 1, missing }
 }
 
@@ -414,9 +395,6 @@ export async function parseProductsFiles(files, ctx, { onProgress, signal } = {}
   return { ...parsed, tableName: table.name }
 }
 
-/** Скасували (закрили вікно, поки файл читався) — ця помилка не показується. */
-const abortError = () => Object.assign(new Error('Скасовано'), { name: 'AbortError' })
-
 /** Віддати хід інтерфейсу між частинами рядків (вікно живе, лічильник оновлюється). */
 // звичайне завдання через MessageChannel: без затримки таймера (setTimeout після кількох вкладених викликів чекає ≥4 мс) і без
 // переваги над іншими завданнями (scheduler.yield ставить продовження поперед таймерів і перемальовування — вікно завмирало)
@@ -473,68 +451,6 @@ function photosOnly(images, { network, products }) {
     photoCount: items.reduce((sum, i) => sum + i.photoSources.length, 0),
     photosOnly: true,
   }
-}
-
-/** .csv → текст: UTF-8 (з позначкою чи без) або Windows-1251 (старий Excel); кирилиця не ламається. */
-async function csvText(file) {
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^﻿/, '')
-  } catch {
-    return new TextDecoder('windows-1251').decode(bytes)
-  }
-}
-
-/**
- * Таблиця → рядки для перевірки. Великі файли (тисячі товарів) — шматками за часом (SLICE_MS), прочитане — onProgress
- * ({ stage: 'rows', items, errors, done, total }) — вікно показує вже прочитані рядки й лічильник (рішення власника
- * 2026-11-27: вікно відкривається одразу, товари підвантажуються, а не «чекаємо все»). signal — скасувати.
- */
-/**
- * Таблиця → рядки (масиви клітинок) у фоновому потоці (lib/xlsx-worker.js): розбір великого файлу не зупиняє вікна й
- * таблиці (рішення власника 2026-12-04). Немає потоків (старий браузер) — тут, як раніше. signal — зупинити потік.
- */
-async function readSheetRows(file, signal) {
-  const csv = /\.csv$/i.test(file.name)
-  // CSV — як текст (raw): «99,50» інакше стає 9950 (кома — як роздільник тисяч); числа з комою розбирає numberText
-  const input = csv ? { csv: await csvText(file) } : { buffer: await file.arrayBuffer() }
-  if (signal?.aborted) throw abortError()
-  let worker = null
-  try {
-    worker = typeof Worker === 'undefined' ? null : new Worker(new URL('./xlsx-worker.js', import.meta.url), { type: 'module' })
-  } catch {
-    worker = null
-  }
-  if (worker) {
-    try {
-      return await new Promise((resolve, reject) => {
-        const stop = () => reject(abortError())
-        signal?.addEventListener('abort', stop, { once: true })
-        worker.onmessage = ({ data }) => {
-          signal?.removeEventListener('abort', stop)
-          if (data.error) reject(new Error(data.error))
-          else resolve(data.rows)
-        }
-        worker.onerror = (event) => {
-          event.preventDefault?.()
-          signal?.removeEventListener('abort', stop)
-          reject(Object.assign(new Error('worker'), { worker: true }))
-        }
-        worker.postMessage({ id: 1, ...input }, input.buffer ? [input.buffer] : [])
-      })
-    } catch (err) {
-      // потік не запустився — читаємо тут; інші помилки (файл пошкоджений, скасували) — як є
-      if (!err?.worker) throw err
-      if (input.buffer) input.buffer = await file.arrayBuffer() // буфер уже передано в потік — читаємо ще раз
-    } finally {
-      worker.terminate()
-    }
-  }
-  const XLSX = await loadXlsx()
-  const book = csv ? XLSX.read(input.csv, { type: 'string', raw: true }) : XLSX.read(input.buffer, { type: 'array', dense: true })
-  const sheet = book.Sheets[book.SheetNames[0]]
-  if (!sheet) throw new Error('У файлі немає аркушів')
-  return XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true, blankrows: false })
 }
 
 async function parseProductsFile(file, { network, products, showPurchase }, images = new Map(), { onProgress, signal } = {}) {

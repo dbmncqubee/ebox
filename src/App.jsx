@@ -57,6 +57,31 @@ const RegisterPage = page('RegisterPage')
 // головна для гостя сайту — окремим файлом і без фонового довантаження (тим, хто ввійшов, не потрібна)
 const LandingPage = lazy(() => import('@/pages/landing-page').then((m) => ({ default: m.LandingPage })))
 
+/*
+ * Сторінка, з якої почнеться показ (адреса під час запуску), — вантажимо одразу, паралельно з рештою запуску, а не після
+ * першого показу каркаса (було: файл сторінки просився лише тоді, на ~0,2 с пізніше). Головна, мережа чи точка — це
+ * переадресація, найчастіше на касу.
+ */
+const START_PAGES = [
+  [/\/stock\/[^/]+$/, 'StockDocPage'],
+  [/\/sale$/, 'SalePage'],
+  [/\/products$/, 'StorePage'],
+  [/\/receipts$/, 'ReceiptsPage'],
+  [/\/stock$/, 'StockPage'],
+  [/\/customers$/, 'CustomersPage'],
+  [/\/suppliers$/, 'SuppliersPage'],
+  [/\/settings\/points$/, 'PointsPage'],
+  [/\/settings\/people$/, 'PeoplePage'],
+  [/\/settings(\/|$)/, 'SettingsPage'],
+  [/^\/networks\/[^/]+(\/(stores|warehouses)\/[^/]+)?$/, 'SalePage'],
+]
+if (typeof location !== 'undefined') {
+  const path = location.hash.replace(/^#/, '').split('?')[0] || '/'
+  // головна сайту без входу — сторінка для гостя: касу не вантажимо; програма для Windows — завжди з касою
+  const start = path === '/' ? (window.ebox?.desktop ? [null, 'SalePage'] : null) : START_PAGES.find(([pattern]) => pattern.test(path))
+  if (start) PAGE_LOADERS[start[1]]().catch(() => {})
+}
+
 /** Довантажити всі сторінки у фоні (після першого показу програми). */
 function preloadPages() {
   const run = () => Object.values(PAGE_LOADERS).forEach((load) => load().catch(() => {}))

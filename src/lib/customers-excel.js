@@ -8,7 +8,7 @@
  */
 import { customerName, phoneLabel } from '@/lib/customers'
 
-const loadXlsx = () => import('xlsx')
+import { readSheetRows, saveXlsx } from '@/lib/xlsx-file'
 
 const HEADERS = {
   phone: ['телефон', 'номер телефону', 'номер', 'phone', 'phone number', 'мобільний', 'мобільний телефон', 'телефон клієнта', 'телефон покупця', 'тел.', 'тел', 'телефон клиента', 'мобильный'],
@@ -25,7 +25,6 @@ const norm = (v) => String(v ?? '').trim().toLocaleLowerCase('uk').replace(/[ʼ`
 
 /** Вивантажити: customers — [{ ...покупець, stats: { count, sum, last } }]. */
 export async function exportCustomersXlsx(customers, title = 'Покупці EBox') {
-  const XLSX = await loadXlsx()
   const rows = [['Телефон', 'Ім’я', 'Прізвище', 'Пошта', 'Знижка, %', 'Бонуси', 'Покупок', 'Сума покупок', 'Остання покупка', 'Примітка']]
   for (const c of customers) {
     rows.push([
@@ -41,11 +40,8 @@ export async function exportCustomersXlsx(customers, title = 'Покупці EBo
       c.note ?? '',
     ])
   }
-  const sheet = XLSX.utils.aoa_to_sheet(rows, { cellDates: true })
-  sheet['!cols'] = [{ wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 24 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 16 }, { wch: 30 }]
-  const book = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(book, sheet, 'Покупці')
-  XLSX.writeFile(book, `${title}.xlsx`, { compression: true })
+  // файл — у фоновому потоці (lib/xlsx-file): тисячі покупців не зупиняють вікна
+  await saveXlsx({ rows, sheet: 'Покупці', widths: [18, 16, 18, 24, 10, 10, 10, 14, 16, 30], cellDates: true }, `${title}.xlsx`)
 }
 
 /** Шаблон для заповнення (lib/excel-template): спершу перегляд на весь екран, звідти — файл. */
@@ -66,23 +62,11 @@ export function customersTemplate() {
   }
 }
 
-/** Текст CSV: UTF-8 (з BOM чи без), інакше Windows-1251. */
-async function csvText(file) {
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF/, '')
-  } catch {
-    return new TextDecoder('windows-1251').decode(bytes)
-  }
-}
-
 /** Файл (.xlsx, .xls, .csv) → { rows: [{ row, phone, firstName, lastName, email, discount, bonus, note }], error? } */
 export async function parseCustomersFile(file) {
-  const XLSX = await loadXlsx()
-  // CSV з інших програм — у UTF-8 (Poster, Checkbox) чи Windows-1251 (старий Excel, 1С): як байти XLSX прочитав би кирилицю кракозябрами
-  const book = /\.csv$/i.test(file.name) ? XLSX.read(await csvText(file), { type: 'string', raw: true }) : XLSX.read(await file.arrayBuffer(), { type: 'array' })
-  const sheet = book.Sheets[book.SheetNames[0]]
-  const table = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false, blankrows: false })
+  // розбір — у фоновому потоці (lib/xlsx-file); CSV з інших програм — UTF-8 (Poster, Checkbox) чи Windows-1251 (старий
+  // Excel, 1С) — розпізнається там же; клітинки — текстом, як в Excel (телефони не стають числами)
+  const table = await readSheetRows(file, null, { formatted: true })
   // рядок заголовків — перший, де є «Телефон»
   const headerAt = table.findIndex((r) => r.some((cell) => HEADERS.phone.includes(norm(cell))))
   if (headerAt === -1) return { rows: [], error: 'У файлі немає стовпця «Телефон»' }

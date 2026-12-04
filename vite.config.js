@@ -6,10 +6,29 @@ import tailwindcss from '@tailwindcss/vite'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
+/**
+ * Шрифт Jost (кирилиця й латиниця) — одразу з index.html, паралельно із запуском: інакше браузер просить його лише під
+ * час першого показу, і текст спершу малюється системним шрифтом, а потім усе перемальовується й переміряється.
+ */
+function preloadFonts() {
+  return {
+    name: 'ebox-preload-fonts',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        return Object.keys(ctx.bundle ?? {})
+          .filter((file) => /jost-(cyrillic|latin)-wght-normal-[\w-]+\.woff2$/.test(file))
+          .map((file) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `./${file}`, crossorigin: '' }, injectTo: 'head' }))
+      },
+    },
+  }
+}
+
 export default defineConfig({
   // Относительные пути, чтобы сборка открывалась по file:// в Electron
   base: './',
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), preloadFonts()],
   build: {
     rollupOptions: {
       output: {

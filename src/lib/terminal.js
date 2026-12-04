@@ -74,9 +74,6 @@ export function terminalHostId() {
   }
 }
 
-/** Термінал каси для оплати тут: у програмі — сам термінал, у браузері — null (там — lib/terminal-remote.js). */
-export const terminalForSale = (terminal) => (terminalsHere() ? terminal ?? null : null)
-
 /** Чи вміє ця програма з’єднуватися з терміналом (міст є з 0.1.18; старіша — «Оновіть програму»). */
 export function terminalReachableHere(terminal) {
   return Boolean(terminal) && typeof window !== 'undefined' && Boolean(window.ebox?.terminal)

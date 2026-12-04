@@ -59,15 +59,6 @@ export function policyOf(network) {
 const pct = (n) => `${String(round2(n)).replace('.', ',')}%`
 const uah = (n) => `${round2(n).toFixed(2).replace('.', ',')} ₴`
 
-/** Коротко про правило: «до 5%», «до 10,00 ₴ за од.», «Заборонено», «Як вище». */
-export function ruleText(rule) {
-  const r = normalizeRule(rule)
-  if (r.mode === 'off') return 'Без знижок'
-  if (r.mode === 'percent') return `Знижка до ${pct(r.value)}`
-  if (r.mode === 'amount') return `Знижка до ${uah(r.value)} за од.`
-  return 'Знижка як вище'
-}
-
 /* ---------- групи ---------- */
 
 /** Групи мережі в чистому вигляді (батько, якого немає, — верхній рівень; цикли розриваються). */
