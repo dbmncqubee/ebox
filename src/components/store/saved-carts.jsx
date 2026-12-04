@@ -189,7 +189,6 @@ function SaveCartForm({ initial, total, update, paidAlready, customers, payMetho
               invalid={Boolean(fieldError('phone'))}
               canCreate={customers.canCreate}
               newTitle="Новий клієнт"
-              row
               onChange={(patch) => {
                 setBuyer((current) => ({ ...current, ...patch }))
                 if (error?.field === 'phone' || error?.field === 'firstName') setError(null)
