@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EBox — аудит дизайну 2026-12-04</title>
+<style>
+  :root { --bg:#f4f1eb; --card:#fffdf8; --fg:#0c0c0d; --muted:#5f5a52; --line:#ddd7cc; --lime:#c6f43c; --ink:#3f6212; --red:#c4141b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 Jost, 'Segoe UI', system-ui, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 32px; line-height: 1.15; margin: 0 0 8px; font-weight: 750; }
+  h2 { font-size: 22px; margin: 40px 0 12px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; max-width: 760px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 12px 16px; }
+  ol { margin: 0; padding-left: 22px; } li { margin: 8px 0; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 8px; margin-right: 6px; }
+  .p1 { background: #ffd9d9; color: var(--red); } .p2 { background: #fff0c2; color: #7a5300; } .p3 { background: #e6e2d9; color: var(--muted); }
+  .file { font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: var(--muted); }
+  figure { margin: 16px 0 0; } figure img { width: 100%; border-radius: 12px; border: 1px solid var(--line); display: block; }
+  figcaption { font-weight: 600; margin-bottom: 8px; }
+  .q { border-left: 4px solid var(--lime); padding-left: 12px; }
+  .note { color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Аудит дизайну EBox</h1>
+  <p class="lead">4 грудня 2026. Перевірено все: встановлення, оновлення й видалення програми для Windows, сайт ebox.org.ua (головна, вхід, реєстрація) і всі сторінки програми на ПК й телефоні, у світлій і темній темі. Допомагали скіли impeccable, emil-design-eng, fix-layout-shift і break-ui. Знімки робив через Playwright. Кольори, 40px, кнопки без заливки, суцільні межі, відступи 12px і таблиці по центру не чіпав — усе, що нижче, з цими правилами. Код поки не змінено: «Після» на картинках — це справжні сторінки, в які я лише в браузері вставив правки.</p>
+
+  <h2>Що не так — за важливістю</h2>
+  <div class="card">
+    <ol>
+      <li><span class="tag p1">P1</span><b>Телефон · «Облік»: кнопку «Прихід» не видно.</b> Головна дія — за правим краєм стрічки, її треба гортати. → «Прихід» стає першою. <span class="file">pages/stock-page.jsx</span></li>
+      <li><span class="tag p1">P1</span><b>Телефон · «Чеки»: таблиця з 9 стовпців не влазить.</b> Суму й оплату видно лише після гортання вбік. → Кожна подія — картка: зліва назва, під нею дата, №, оплата й касир; праворуч сума. Так само, як уже зроблено в «Обліку». <span class="file">pages/receipts-page.jsx</span></li>
+      <li><span class="tag p1">P1</span><b>Телефон · «Працівники»: кнопка «Новий працівник» вилазить за край екрана.</b> → Вона стає першою, обидві кнопки вміщаються. <span class="file">pages/people-page.jsx — цей файл зараз править інша сесія, візьмуся після неї</span></li>
+      <li><span class="tag p1">P1</span><b>Вхід: немає «Забули пароль?».</b> Хто забув пароль, сам доступ не поверне. → Посилання біля поля «Пароль» і відновлення поштою. Для цього потрібен лист із сервера, тож це окрема робота. Заодно над карткою — логотип і «← На сайт».</li>
+      <li><span class="tag p1">P1</span><b>«Менше руху» у Windows працює погано.</b> Значки з блиманням (сканер, термінал) блимають хаотично, а на сайті блоки однаково з’являються із затримкою. → Одне правило в <span class="file">index.css</span>. На знімках цього не видно.</li>
+      <li><span class="tag p2">P2</span><b>Каса: підказка в пошуку обрізана</b> («…штрихкодо»). → «Назва, артикул або штрихкод».</li>
+      <li><span class="tag p2">P2</span><b>Телефон · Каса: порожній кошик виглядає як готовий до оплати.</b> Смуга салатова, на ній кнопка «До оплати». → Поки кошик порожній, смуга тиха й сіра, без «До оплати».</li>
+      <li><span class="tag p2">P2</span><b>ПК · ліва панель: відкриту сторінку внизу списку не видно.</b> Наприклад, «Вигляд чеків і етикеток» схована під профілем. → Панель сама прокручується до відкритого пункту.</li>
+      <li><span class="tag p2">P2</span><b>Телефон: стрічки фільтрів обриваються посеред слова,</b> і не видно, що далі є ще. → Правий край м’яко затухає.</li>
+      <li><span class="tag p2">P2</span><b>Видалення програми: «Видалити й дані на цьому комп’ютері» увімкнено одразу.</b> Разом з даними пропадає і копія для роботи без інтернету, а з нею чеки, які ще не встигли піти на сервер. → За замовчуванням вимкнено. Ви раніше просили видаляти «повністю і без перешкод», тому це питання до вас (див. нижче).</li>
+      <li><span class="tag p2">P2</span><b>Сайт: у блоці «Для Windows» каса намальована плитками, хоча в програмі вона таблицею.</b> → Малюнок як справжня каса. Кнопки в обох малюнках 40px. У заголовку тире не переноситься на новий рядок. Унизу сторінки — посилання «Можливості · Для Windows · Як почати · Питання · Увійти».</li>
+      <li><span class="tag p2">P2</span><b>Не все 40px.</b> Підпункти лівої панелі — 32px. Позначки у вікні «Що бачить і може» — 36px. Поле міток у вікні товару з варіантами — 28px. → Усе 40px. <span class="file">app-menu.jsx, member-permissions-dialog.jsx, product-variants.jsx</span></li>
+      <li><span class="tag p2">P2</span><b>Рух.</b> Кнопки ніяк не відгукуються на натиск. Меню й вікна рухаються з різною швидкістю. Підказки вискакують миттєво, навіть коли мишу просто ведуть повз. Смуга поступу в установнику рухається ривками. → Дрібні правки: натиснута кнопка ледь стискається (0,15 с), однаковий рух для меню й вікон, підказка — через 0,5 с.</li>
+      <li><span class="tag p3">P3</span><b>Телефон · вхід і реєстрація:</b> картка стоїть за 8px від краю екрана, а має бути 12px. Підказка «name@example.com» надто бліда.</li>
+      <li><span class="tag p3">P3</span><b>Вікно оновлення:</b> між смугою поступу й кроками — порожня смуга.</li>
+      <li><span class="tag p3">P3</span><b>Заставка установника:</b> шрифт Segoe замість Jost і напівпрозора рамка. → Jost і суцільна лінія. <span class="file">scripts/make-splash.cjs; build/splash.bmp зараз змінено в іншій сесії</span></li>
+      <li><span class="tag p3">P3</span><b>Сайт: заголовок першого екрана з’являється «з прозорого».</b> На повільному комп’ютері його видно приблизно на 1 с пізніше. → Перший екран показується одразу, поява лишається лише для блоків нижче.</li>
+    </ol>
+    <p class="note" id="cls">Перевірка стрибків макета (CLS) і «найгірших даних» (довгі назви тощо) — нижче, у розділі «Стрибки й довгі назви».</p>
+  </div>
+
+  <h2>Питання до вас</h2>
+  <div class="card q">
+    <ol>
+      <li>Робимо «Забули пароль?» з листом на пошту? Це робота й на сервері.</li>
+      <li>«Журнал дій»: довгі речення в стовпці «Що» по центру читати важко. Зробити цей стовпець ліворуч, як «Товар»?</li>
+      <li>Видалення програми: «Видалити й дані» вимикаємо за замовчуванням, щоб не пропали непередані чеки, чи лишаємо як є («повністю»)?</li>
+      <li>Унизу сайту, крім посилань, додати пошту підтримки чи політику конфіденційності? Тоді потрібен ваш текст.</li>
+    </ol>
+  </div>
+
+  <h2>До / після — телефон</h2>
+  <figure><figcaption>«Облік» (Прихід першим) · «Чеки» (картки) · «Працівники» (кнопки в межах екрана) · Каса (порожній кошик і коротка підказка)</figcaption><img src="img/board-phone.png" alt=""></figure>
+
+  <h2>До / після — ПК</h2>
+  <figure><figcaption>Каса (підказка в пошуку) · ліва панель (відкритий пункт видно)</figcaption><img src="img/board-pc.png" alt=""></figure>
+
+  <h2>Вхід</h2>
+  <figure><figcaption>ПК світла, телефон темна: логотип і «На сайт», «Забули пароль?»</figcaption><img src="img/board-login.png" alt=""></figure>
+
+  <h2>Сайт</h2>
+  <figure><figcaption>ПК: каса таблицею в блоці «Для Windows», кнопки 40px, заголовок, посилання внизу</figcaption><img src="img/board-site-pc.png" alt=""></figure>
+  <figure><figcaption>Телефон, темна тема</figcaption><img src="img/board-site-phone.png" alt=""></figure>
+
+  <h2>Програма для Windows</h2>
+  <figure><figcaption>Видалення: «Видалити й дані» вимкнено за замовчуванням</figcaption><img src="img/board-setup.png" alt=""></figure>
+  <figure><figcaption>Оновлення (зараз) і заставка установника (зараз)</figcaption><img src="img/setup-update-light.png" alt="" style="max-width:640px"><img src="img/splash.png" alt="" style="max-width:600px;margin-top:12px"></figure>
+
+  <h2>Що вже добре</h2>
+  <div class="card">
+    <ol>
+      <li>Правила виконуються майже скрізь: 40px, межі лише суцільні (напівпрозорих немає ніде в коді), кнопки без заливки, таблиці по центру.</li>
+      <li>У кошику каси майже немає руху, а Ctrl+K лише ставить курсор у пошук. Для дії, яку роблять сотні разів на день, так і треба.</li>
+      <li>«Товари» й «Облік» на телефоні вже картками. Встановлення, видалення й оновлення — у стилі програми, в обох темах.</li>
+    </ol>
+  </div>
+</main>
+</body>
+</html>

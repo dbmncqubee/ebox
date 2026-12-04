@@ -37,11 +37,12 @@ import { networkPath, networkReceiptsPath, networkSalePath, salePath } from '@/l
 import { useWorkplace } from '@/lib/workplace'
 import { networkEvents, returnsByReceipt, returnState, shiftNumberOf, storeEvents } from '@/lib/shifts'
 import { compileQuery, searchText, tokensOf } from '@/lib/smart-search'
-import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
+import { useVirtualList, useVirtualRows, VirtualGap, VirtualSpacer } from '@/components/virtual-rows'
+import { useSidebar } from '@/components/ui/sidebar'
 import { cn } from '@/lib/utils'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { Hint } from '@/components/ui/tooltip'
-import { EmptyTableRow } from '@/components/empty-state'
+import { EmptyState, EmptyTableRow } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
 import { PANEL_HEADING } from '@/components/panel-styles'
 import { Pill, PillRow } from '@/components/pill'
@@ -231,6 +232,49 @@ function Receipts({ network, stores, picker = null }) {
 
   const registrarName = (registrarId, storeId) =>
     unitOfStore(network, storeId)?.registrars.find((r) => r.id === registrarId)?.name ?? 'Каса'
+  // сума події — однаково в таблиці (ПК) і в картках (телефон)
+  const amountOf = (event) =>
+    event.type === 'return'
+      ? `−${formatUah(event.receipt.total)}`
+      : event.type === 'service'
+        ? `${event.op.type === 'out' ? '−' : ''}${formatUah(event.op.amount)}`
+        : hasReceipt(event)
+          ? formatUah(event.receipt.total)
+          : event.type === 'close' && seesRevenue(event)
+            ? formatUah(event.totals.total)
+            : '—'
+  // назва події: чек — «Продаж», «Повернення»…; зміна — з номером
+  const eventTitle = (event) => `${labelOf(event)}${slipOf(event) ? '' : ` №${shiftNumberOf(event.shift)}`}`
+  // позначки після назви: автоматично, без ДПС / тестовий, деінде, до чека №, повернено
+  const badgesOf = (event) => {
+    const slip = slipOf(event)
+    const state = event.type === 'receipt' ? returnState(event.receipt, returns.get(event.id)?.quantities) : null
+    return (
+      <>
+        {event.type === 'close' && event.auto && <Badge variant="outline">автоматично</Badge>}
+        {slip && slip.mode !== 'production' && <Badge variant="outline">{slip.mode === 'off' ? 'без ДПС' : 'тестовий'}</Badge>}
+        {event.elsewhere && <Badge variant="secondary">{event.elsewhere}</Badge>}
+        {event.type === 'return' && event.receipt.refundOf && (
+          <Badge variant="outline">до чека №{event.receipt.refundOf.fiscalNumber || event.receipt.refundOf.number}</Badge>
+        )}
+        {state && <Badge variant={state === 'full' ? 'secondary' : 'outline'}>{state === 'full' ? 'повернено' : 'частково повернено'}</Badge>}
+      </>
+    )
+  }
+  // рядок під назвою в картці телефона: дата, час · магазин · № чека · оплата · касир
+  const detailsOf = (event) => {
+    const slip = slipOf(event)
+    const at = new Date(event.at)
+    return [
+      `${dateFormat.format(at)}, ${timeFormat.format(at)}`,
+      many && storeName(event),
+      slip && `№ ${receiptNoOf(slip)}`,
+      hasReceipt(event) && paymentOf(event.receipt),
+      slip?.cashierName ?? event.shift.cashierName,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
   // «Розумний» пошук (lib/smart-search.js): слова в будь-якому порядку — по всіх даних події; відкладено (useDeferredValue) —
   // поле відповідає одразу, тисячі подій фільтруються за ним
   const searchQuery = useDeferredValue(query)
@@ -323,6 +367,8 @@ function Receipts({ network, stores, picker = null }) {
   // тисячі подій (пошук — за всі часи) — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
   const selectedIndex = selected ? shown.indexOf(selected) : -1
   const virtual = useVirtualRows({ count: shown.length, scrollRef: frameRef, keyOf: (i) => shown[i].id, scrollTo: selectedIndex })
+  // телефон — картки замість таблиці з 9 стовпців (аудит 2026-12-04: сума й оплата не вміщались)
+  const { isMobile } = useSidebar()
   // «Повернути» з чека продажу (не поверненого повністю, правило «Оформлювати повернення») — на «Касу» з вікном повернення
   const canReturn =
     selected?.type === 'receipt' &&
@@ -448,6 +494,19 @@ function Receipts({ network, stores, picker = null }) {
         {trimmed ? `Знайдено подій: ${shown.length}` : ''}
       </p>
 
+      {isMobile ? (
+        <EventCards
+          events={shown}
+          opens={opensDoc}
+          selectedId={selected?.id}
+          onOpen={setSelectedId}
+          eventTitle={eventTitle}
+          badgesOf={badgesOf}
+          amountOf={amountOf}
+          detailsOf={detailsOf}
+          empty={visible.length === 0 ? 'Подій поки немає' : trimmed ? 'Нічого не знайдено' : 'За цей період подій немає'}
+        />
+      ) : (
       <div ref={frameRef} className={TABLE_FRAME}>
         <Table>
           <TableHeader>
@@ -482,8 +541,6 @@ function Receipts({ network, stores, picker = null }) {
                 const slip = slipOf(event)
                 // чек і закриття зміни (Z-звіт) відкриваються праворуч
                 const opens = opensDoc(event)
-                const state =
-                  event.type === 'receipt' ? returnState(event.receipt, returns.get(event.id)?.quantities) : null
                 const selectedRow = event.id === selected?.id
                 return (
                   <TableRow
@@ -522,23 +579,8 @@ function Receipts({ network, stores, picker = null }) {
                     <TableCell className="whitespace-normal">
                       {/* подія → позначки (тестовий, автоматично, до чека, повернено), 8px */}
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={cn(opens && 'font-medium text-foreground')}>
-                          {labelOf(event)}
-                          {!slip && ` №${shiftNumberOf(event.shift)}`}
-                        </span>
-                        {event.type === 'close' && event.auto && <Badge variant="outline">автоматично</Badge>}
-                        {slip && slip.mode !== 'production' && (
-                          <Badge variant="outline">{slip.mode === 'off' ? 'без ДПС' : 'тестовий'}</Badge>
-                        )}
-                        {event.elsewhere && <Badge variant="secondary">{event.elsewhere}</Badge>}
-                        {event.type === 'return' && event.receipt.refundOf && (
-                          <Badge variant="outline">до чека №{event.receipt.refundOf.fiscalNumber || event.receipt.refundOf.number}</Badge>
-                        )}
-                        {state && (
-                          <Badge variant={state === 'full' ? 'secondary' : 'outline'}>
-                            {state === 'full' ? 'повернено' : 'частково повернено'}
-                          </Badge>
-                        )}
+                        <span className={cn(opens && 'font-medium text-foreground')}>{eventTitle(event)}</span>
+                        {badgesOf(event)}
                       </div>
                     </TableCell>
                     {many && <TableCell className="font-medium">{storeName(event)}</TableCell>}
@@ -549,17 +591,7 @@ function Receipts({ network, stores, picker = null }) {
                       {slip ? receiptNoOf(slip) : '—'}
                     </TableCell>
                     <TableCell>{isReceipt ? paymentOf(event.receipt) : '—'}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {event.type === 'return'
-                        ? `−${formatUah(event.receipt.total)}`
-                        : isService
-                        ? `${event.op.type === 'out' ? '−' : ''}${formatUah(event.op.amount)}`
-                        : isReceipt
-                        ? formatUah(event.receipt.total)
-                        : event.type === 'close' && seesRevenue(event)
-                          ? formatUah(event.totals.total)
-                          : '—'}
-                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{amountOf(event)}</TableCell>
                   </TableRow>
                 )
               })}
@@ -569,7 +601,62 @@ function Receipts({ network, stores, picker = null }) {
           </TableBody>
         </Table>
       </div>
+      )}
       <EReceiptDialog receipt={selected?.receipt} place={place} open={sharing} onOpenChange={setSharing} />
     </StoreLayout>
+  )
+}
+
+/**
+ * Чеки на телефоні — картками замість таблиці з 9 стовпців (аудит 2026-12-04), як документи «Обліку»: угорі назва події й
+ * позначки, праворуч сума; нижче дрібно сірим — дата, час · магазин · № чека · оплата · касир. Чек і Z-звіт відкриваються
+ * (кнопка), інші події (відкриття зміни) — сірі, не натискаються. Між картками 12px; тисячі подій — віртуальний список.
+ */
+function EventCards({ events, opens, selectedId, onOpen, eventTitle, badgesOf, amountOf, detailsOf, empty }) {
+  const listRef = useRef(null)
+  const virtual = useVirtualList({ count: events.length, listRef, keyOf: (i) => events[i].id, estimate: 80 })
+  if (events.length === 0) return <EmptyState icon={FileText} title={empty} />
+  return (
+    <ul ref={listRef} aria-label="Чеки й події" className="flex flex-col">
+      <VirtualGap height={virtual.top} />
+      {virtual.rows.map(({ index, key }) => {
+        const event = events[index]
+        const open = opens(event)
+        const amount = amountOf(event)
+        const body = (
+          <>
+            <span className="flex items-center gap-3">
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <span className={cn('text-base font-medium', !open && 'text-muted-foreground')}>{eventTitle(event)}</span>
+                {badgesOf(event)}
+              </span>
+              {amount !== '—' && <span className="shrink-0 text-base font-semibold tabular-nums">{amount}</span>}
+            </span>
+            <span className="truncate text-xs text-muted-foreground tabular-nums">{detailsOf(event)}</span>
+          </>
+        )
+        const box = 'surface flex w-full flex-col gap-1 rounded-xl px-3 py-3 text-left'
+        return (
+          <li key={key} ref={virtual.virtualizer.measureElement} data-index={index} className="pb-3">
+            {open ? (
+              <button
+                type="button"
+                aria-current={event.id === selectedId ? 'true' : undefined}
+                onClick={() => onOpen(event.id)}
+                className={cn(box, 'outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue active:bg-gs-a100')}
+              >
+                {body}
+              </button>
+            ) : (
+              // не натискається, але виглядає тією самою карткою (data-keep-frame — рамку не прибирає правило блоків у index.css)
+              <div className={box} data-keep-frame>
+                {body}
+              </div>
+            )}
+          </li>
+        )
+      })}
+      <VirtualGap height={virtual.bottom} />
+    </ul>
   )
 }

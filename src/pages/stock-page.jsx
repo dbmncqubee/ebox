@@ -166,9 +166,9 @@ const FILTERS = [
 ]
 
 /** Кнопка нового документа: одна точка — одразу; кілька — спершу список точок, де людині можна. */
-function CreateButton({ icon: Icon, label, places, onPick, variant = 'secondary' }) {
+function CreateButton({ icon: Icon, label, places, onPick, variant = 'secondary', className }) {
   const button = (
-    <Button type="button" variant={variant} onClick={places.length === 1 ? () => onPick(places[0]) : undefined}>
+    <Button type="button" variant={variant} className={className} onClick={places.length === 1 ? () => onPick(places[0]) : undefined}>
       <Icon aria-hidden="true" />
       {label}
       {/* кілька точок — спершу список: кнопка зі стрілкою (рішення власника 2026-12-01) */}
@@ -466,8 +466,9 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
         {creators.length > 0 && (
           // телефон: кнопки одним рядком, що гортається вбік, а не трьома рядками праворуч
           <div className="ml-auto flex flex-wrap justify-end gap-3 max-sm:no-scrollbar max-sm:ml-0 max-sm:w-full max-sm:-m-1 max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto max-sm:p-1">
+            {/* телефон: головна дія («Прихід») — першою, щоб її було видно без гортання (аудит 2026-12-04); ПК — остання праворуч */}
             {creators.map((c) => (
-              <CreateButton key={c.key} icon={c.icon} label={c.label} places={c.places} variant={c.variant} onPick={c.run} />
+              <CreateButton key={c.key} icon={c.icon} label={c.label} places={c.places} variant={c.variant} onPick={c.run} className={c.variant === 'default' ? 'max-sm:order-first' : undefined} />
             ))}
           </div>
         )}

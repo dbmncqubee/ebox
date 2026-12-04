@@ -1,12 +1,35 @@
+import { ArrowLeft } from 'lucide-react'
+import { Link } from 'react-router-dom'
+
+import { AppLogo } from '@/components/app-logo'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+
 /**
- * Экран авторизации: карточка по центру.
- * Внешний слой учитывает «чёлку» (safe-area), внутренний задаёт отступы
- * от краёв экрана: 16px → 24px (sm) → 32px (lg).
+ * Екран входу, реєстрації й запрошення: над карткою — логотип EBox і «← На сайт» (аудит 2026-12-04: картка стояла сама
+ * на порожньому екрані, без марки й без шляху назад), нижче — картка. Ширина рядка — як у картки (max-w-sm).
+ * width — та сама, що в картки (реєстрація — max-w-xl). Відступ від країв екрана — 12px, як скрізь; зовнішній шар враховує «чубчик» (safe-area).
+ * У програмі для Windows сайту немає — там лише логотип.
  */
-export function AuthLayout({ children }) {
+export function AuthLayout({ width = 'max-w-sm', children }) {
+  const app = typeof window !== 'undefined' && Boolean(window.ebox?.desktop)
   return (
     <main className="safe-area flex min-h-dvh flex-col">
-      <div className="flex flex-1 items-center justify-center p-2">
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-3">
+        <div className={cn('flex h-10 w-full items-center justify-between', width)}>
+          <span className="flex items-center gap-2 text-base font-bold tracking-tight">
+            <AppLogo className="size-7" />
+            EBox
+          </span>
+          {!app && (
+            <Button asChild variant="ghost" className="text-muted-foreground">
+              <Link to="/welcome">
+                <ArrowLeft aria-hidden="true" />
+                На сайт
+              </Link>
+            </Button>
+          )}
+        </div>
         {children}
       </div>
     </main>

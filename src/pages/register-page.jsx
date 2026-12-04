@@ -74,7 +74,7 @@ export function RegisterPage() {
   }
 
   return (
-    <AuthLayout>
+    <AuthLayout width="max-w-xl">
       <AuthCard
         className="max-w-xl"
         title="Реєстрація"

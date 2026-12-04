@@ -471,18 +471,19 @@ export function LandingPage() {
                 Каса з ПРРО · облік · залишки
               </span>
             </Reveal>
-            <Reveal delay={80} as="h1" className="mt-5 font-display text-4xl leading-[1.1] font-bold tracking-tight sm:text-5xl lg:text-6xl">
+            {/* заголовок, опис і кнопки — одразу, без появи з прозорого: це перше, що читають (аудит 2026-12-04, LCP) */}
+            <h1 className="mt-5 font-display text-4xl leading-[1.1] font-bold tracking-tight sm:text-5xl lg:text-6xl">
               Каса й облік для{' '}
               {/* акцентне слово — «чорнило» акценту: темно-зелене на світлому тлі, салатове на темному (салатовий перехід на кремовому не читався) */}
               <span className="text-gs-accent-ink">
                 вашого магазину
               </span>
-            </Reveal>
-            <Reveal delay={160} as="p" className="mt-5 max-w-xl text-base text-muted-foreground sm:text-lg">
+            </h1>
+            <p className="mt-5 max-w-xl text-base text-muted-foreground sm:text-lg">
               Продаж з чеком у ДПС, залишки в усіх точках, прихід, покупці й акції — в одній програмі, перевіреній у щоденній
               роботі справжнього магазину.
-            </Reveal>
-            <Reveal delay={240} className="mt-8 flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            </p>
+            <div className="mt-8 flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
               <MainCta signedIn={signedIn} />
               {canDownloadDesktop(release) ? (
                 <WindowsDownloadButton release={release} variant="secondary" />
@@ -491,8 +492,8 @@ export function LandingPage() {
                   <a href="#features">Що вміє EBox</a>
                 </Button>
               )}
-            </Reveal>
-            <Reveal delay={320} className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-small text-muted-foreground lg:justify-start">
+            </div>
+            <div className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-small text-muted-foreground lg:justify-start">
               {[
                 [Monitor, 'Комп’ютер'],
                 [Smartphone, 'Телефон'],
@@ -504,10 +505,10 @@ export function LandingPage() {
                   {label}
                 </span>
               ))}
-            </Reveal>
+            </div>
           </div>
 
-          <Reveal delay={200} className="flex justify-center lg:justify-end">
+          <Reveal delay={60} className="flex justify-center lg:justify-end">
             <LiveRegister />
           </Reveal>
         </section>

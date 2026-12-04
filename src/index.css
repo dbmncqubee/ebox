@@ -428,12 +428,25 @@
 @utility animate-fade {
   animation: ebox-fade 200ms ease-out both;
 }
+/*
+ * «Менше руху» в системі (аудит 2026-12-04): рух — миттєво, один раз і без затримок (раніше блимання animate-pulse
+ * крутилось без кінця по 1 мс — хаотичне миготіння; затримки появи на сайті лишались). Спінер «зачекайте» — лишається,
+ * але повільний: без нього здається, що все зависло.
+ */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
     transition-duration: 1ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+  .animate-spin {
+    animation-duration: 1.5s !important;
+    animation-iteration-count: infinite !important;
   }
 }
 
