@@ -418,9 +418,20 @@ export async function parseProductsFiles(files, ctx, { onProgress, signal } = {}
 const abortError = () => Object.assign(new Error('Скасовано'), { name: 'AbortError' })
 
 /** Віддати хід інтерфейсу між частинами рядків (вікно живе, лічильник оновлюється). */
-const yieldToUi = () => new Promise((resolve) => setTimeout(resolve, 0))
-/** Скільки рядків файлу розбирати за раз, перш ніж показати їх у вікні. */
-const CHUNK_ROWS = 400
+// звичайне завдання через MessageChannel: без затримки таймера (setTimeout після кількох вкладених викликів чекає ≥4 мс) і без
+// переваги над іншими завданнями (scheduler.yield ставить продовження поперед таймерів і перемальовування — вікно завмирало)
+const uiChannel = typeof MessageChannel === 'undefined' ? null : new MessageChannel()
+const uiWaiting = []
+if (uiChannel) uiChannel.port1.onmessage = () => uiWaiting.shift()?.()
+const yieldToUi = () =>
+  new Promise((resolve) => {
+    if (!uiChannel) return setTimeout(resolve, 0)
+    uiWaiting.push(resolve)
+    uiChannel.port2.postMessage(0)
+  })
+/** Розбір рядків — не довше SLICE_MS поспіль; прочитані рядки у вікні — не частіше ніж раз на SHOW_MS. */
+const SLICE_MS = 12
+const SHOW_MS = 400
 
 /** Лише фото, без таблиці: до наявних товарів мережі за артикулом / кодом. */
 function photosOnly(images, { network, products }) {
@@ -475,20 +486,60 @@ async function csvText(file) {
 }
 
 /**
- * Таблиця → рядки для перевірки. Великі файли (тисячі товарів) — частинами по CHUNK_ROWS: між частинами onProgress
+ * Таблиця → рядки для перевірки. Великі файли (тисячі товарів) — шматками за часом (SLICE_MS), прочитане — onProgress
  * ({ stage: 'rows', items, errors, done, total }) — вікно показує вже прочитані рядки й лічильник (рішення власника
  * 2026-11-27: вікно відкривається одразу, товари підвантажуються, а не «чекаємо все»). signal — скасувати.
  */
-async function parseProductsFile(file, { network, products, showPurchase }, images = new Map(), { onProgress, signal } = {}) {
-  const XLSX = await loadXlsx()
-  const book = /\.csv$/i.test(file.name)
-    ? // raw: CSV — як текст: «99,50» інакше стає 9950 (кома — як роздільник тисяч); числа з комою розбирає numberText
-      XLSX.read(await csvText(file), { type: 'string', raw: true })
-    : XLSX.read(await file.arrayBuffer(), { type: 'array', dense: true })
+/**
+ * Таблиця → рядки (масиви клітинок) у фоновому потоці (lib/xlsx-worker.js): розбір великого файлу не зупиняє вікна й
+ * таблиці (рішення власника 2026-12-04). Немає потоків (старий браузер) — тут, як раніше. signal — зупинити потік.
+ */
+async function readSheetRows(file, signal) {
+  const csv = /\.csv$/i.test(file.name)
+  // CSV — як текст (raw): «99,50» інакше стає 9950 (кома — як роздільник тисяч); числа з комою розбирає numberText
+  const input = csv ? { csv: await csvText(file) } : { buffer: await file.arrayBuffer() }
   if (signal?.aborted) throw abortError()
+  let worker = null
+  try {
+    worker = typeof Worker === 'undefined' ? null : new Worker(new URL('./xlsx-worker.js', import.meta.url), { type: 'module' })
+  } catch {
+    worker = null
+  }
+  if (worker) {
+    try {
+      return await new Promise((resolve, reject) => {
+        const stop = () => reject(abortError())
+        signal?.addEventListener('abort', stop, { once: true })
+        worker.onmessage = ({ data }) => {
+          signal?.removeEventListener('abort', stop)
+          if (data.error) reject(new Error(data.error))
+          else resolve(data.rows)
+        }
+        worker.onerror = (event) => {
+          event.preventDefault?.()
+          signal?.removeEventListener('abort', stop)
+          reject(Object.assign(new Error('worker'), { worker: true }))
+        }
+        worker.postMessage({ id: 1, ...input }, input.buffer ? [input.buffer] : [])
+      })
+    } catch (err) {
+      // потік не запустився — читаємо тут; інші помилки (файл пошкоджений, скасували) — як є
+      if (!err?.worker) throw err
+      if (input.buffer) input.buffer = await file.arrayBuffer() // буфер уже передано в потік — читаємо ще раз
+    } finally {
+      worker.terminate()
+    }
+  }
+  const XLSX = await loadXlsx()
+  const book = csv ? XLSX.read(input.csv, { type: 'string', raw: true }) : XLSX.read(input.buffer, { type: 'array', dense: true })
   const sheet = book.Sheets[book.SheetNames[0]]
   if (!sheet) throw new Error('У файлі немає аркушів')
-  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true, blankrows: false })
+  return XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true, blankrows: false })
+}
+
+async function parseProductsFile(file, { network, products, showPurchase }, images = new Map(), { onProgress, signal } = {}) {
+  const rows = await readSheetRows(file, signal)
+  if (signal?.aborted) throw abortError()
   onProgress?.({ stage: 'rows', items: [], errors: [], done: 0, total: Math.max(0, rows.length - 1) })
   if (rows.length === 0) throw new Error('Файл порожній')
   // рядок заголовків — перший із «Назва» / «Артикул» / «Штрихкод» / «ID» серед перших 15 (вивантаження інших програм
@@ -531,12 +582,19 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
 
   const columnOf = new Map(header.map((key, i) => [key, i]).filter(([key]) => key).reverse())
   const body = rows.slice(headerAt + 1)
+  // розбір шматками за часом (не довше SLICE_MS поспіль — вікна й прокрутка не завмирають), прочитане показуємо не частіше
+  // ніж раз на SHOW_MS (кожен показ перемальовує таблицю) — рішення власника 2026-12-04: «чтобы программа не лагала»
+  let sliceAt = performance.now()
+  let shownAt = sliceAt
   for (let index = 0; index < body.length; index++) {
-    // частина готова — показати у вікні й віддати хід інтерфейсу
-    if (index > 0 && index % CHUNK_ROWS === 0) {
-      onProgress?.({ stage: 'rows', items: items.slice(), errors: errors.slice(), done: index, total: body.length })
+    if (performance.now() - sliceAt > SLICE_MS) {
+      if (performance.now() - shownAt > SHOW_MS) {
+        onProgress?.({ stage: 'rows', items: items.slice(), errors: errors.slice(), done: index, total: body.length })
+        shownAt = performance.now()
+      }
       await yieldToUi()
       if (signal?.aborted) throw abortError()
+      sliceAt = performance.now()
     }
     parseRow(body[index], index)
   }

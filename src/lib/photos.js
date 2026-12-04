@@ -303,8 +303,9 @@ let thumbWorkerBroken = false
 let thumbJob = 0
 const thumbJobs = new Map() // номер → { resolve, reject }
 
-/** Мініатюра з фото: у фоновому потоці; немає потоків (старий браузер) — на сторінці. → Blob */
-async function shrinkToThumb(blob) {
+/** Мініатюра з фото: у фоновому потоці; немає потоків (старий браузер) — на сторінці. → Blob. Також для таблиці перевірки
+ * «Завантаження з Excel» (фото з архіву ще не збережені): 40px-квадрат замість розкодування повного фото на сторінці. */
+export async function shrinkToThumb(blob) {
   if (!thumbWorker && !thumbWorkerBroken && typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
     try {
       thumbWorker = new Worker(new URL('./thumb-worker.js', import.meta.url), { type: 'module' })

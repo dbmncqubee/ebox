@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { startTransition, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AlertCircle, ChevronDown, CopyCheck, Download, FileDown, FileSpreadsheet, Image as ImageIcon, Loader2, Replace, SkipForward, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,7 @@ import { importProducts } from '@/lib/products'
 import { ensureGroups } from '@/lib/product-groups'
 import { exportProductsXlsx, parseProductsFiles, productsTemplate } from '@/lib/products-excel'
 import { TemplatePreview } from '@/components/template-preview'
-import { fetchPhotoByUrl, storePhoto } from '@/lib/photos'
+import { fetchPhotoByUrl, shrinkToThumb, storePhoto } from '@/lib/photos'
 import { photoThreads, prepareProductPhoto } from '@/lib/image'
 import { isVatPayerNetwork } from '@/lib/prro'
 import { importStock } from '@/lib/stock-docs'
@@ -132,10 +132,11 @@ export function useProductsExcel({ network, store, products, showPurchase }) {
         { network, products, showPurchase },
         {
           signal: controller.signal,
-          onProgress: (part) => setPreview((prev) => (prev?.id === id ? { ...prev, ...part } : prev)),
+          // переривне оновлення: поки таблиця перемальовується, прокрутка й кнопки відповідають (власник 2026-12-04)
+          onProgress: (part) => startTransition(() => setPreview((prev) => (prev?.id === id ? { ...prev, ...part } : prev))),
         }
       )
-      setPreview((prev) => (prev?.id === id ? { ...parsed, id, loading: false, fileName: names } : prev))
+      startTransition(() => setPreview((prev) => (prev?.id === id ? { ...parsed, id, loading: false, fileName: names } : prev)))
     } catch (err) {
       if (err?.name === 'AbortError') return
       setPreview((prev) => (prev?.id === id ? { id, loading: false, items: [], errors: [], total: 0, fileName: names } : prev))
@@ -202,6 +203,47 @@ function sourceUrl(source) {
 function releaseSourceUrls() {
   createdUrls.forEach((url) => URL.revokeObjectURL(url))
   createdUrls.clear()
+  thumbQueue.length = 0
+}
+
+/*
+ * Мініатюри таблиці перевірки — маленькі квадрати з фонового потоку (lib/photos shrinkToThumb), по THUMB_AT_ONCE одночасно:
+ * раніше кожен рядок показував повне фото з архіву (тисячі великих фото розкодовувались на сторінці — таблиця й вікна
+ * гальмували, власник 2026-12-04). Повне фото — лише в перегляді на весь екран (sourceUrl).
+ */
+const thumbUrls = new WeakMap()
+const thumbQueue = []
+const THUMB_AT_ONCE = 4
+let thumbsRunning = 0
+function pumpThumbQueue() {
+  while (thumbsRunning < THUMB_AT_ONCE && thumbQueue.length) {
+    const job = thumbQueue.shift()
+    thumbsRunning++
+    job().finally(() => {
+      thumbsRunning--
+      pumpThumbQueue()
+    })
+  }
+}
+function sourceThumbUrl(source) {
+  if (!thumbUrls.has(source)) {
+    const loading = new Promise((resolve) => {
+      thumbQueue.push(async () => {
+        try {
+          const blob = source.url ? await fetchPhotoByUrl(source.url) : await source.load()
+          const small = await shrinkToThumb(blob).catch(() => blob)
+          const url = URL.createObjectURL(small)
+          createdUrls.add(url)
+          resolve(url)
+        } catch {
+          resolve('')
+        }
+      })
+      pumpThumbQueue()
+    })
+    thumbUrls.set(source, loading)
+  }
+  return thumbUrls.get(source)
 }
 
 /** Мініатюра 40px першого фото рядка (вантажиться, коли рядок видно) і «+N», якщо фото кілька; натиснули — onOpen. */
@@ -219,7 +261,7 @@ function SourceThumb({ sources, name, onOpen }) {
   useEffect(() => {
     if (!visible) return
     let alive = true
-    sourceUrl(sources[0]).then((u) => alive && setUrl(u))
+    sourceThumbUrl(sources[0]).then((u) => alive && setUrl(u))
     return () => {
       alive = false
     }
