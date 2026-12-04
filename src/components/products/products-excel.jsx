@@ -23,6 +23,7 @@ import { useVirtualRows, VirtualSpacer } from '@/components/virtual-rows'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { UNITS } from '@/lib/products'
 import { cn } from '@/lib/utils'
+import { startTask, useBackgroundTasks } from '@/lib/background-tasks'
 
 
 /** Фото за посиланням (Blob із сервера) → File для стиснення (lib/image.js перевіряє вид і розмір). */
@@ -304,10 +305,146 @@ function ProgressText({ store, fallback }) {
   return useSyncExternalStore(store.subscribe, store.get) || fallback
 }
 
+const EXCEL_TASK = 'excel'
+// напис на кнопці вікна, поки йде завантаження (вікно закрили й відкрили знову — той самий)
+const importProgress = createProgress()
+// окна, яке чекає на результат: закрили — результат лише сповіщенням
+let importWatcher = null
+// рядків за один запис: після кожної частини товари вже видно в «Товари» (рішення власника 2026-12-04: «товар будет появлятся
+// постепенно по мере загрузки»)
+const IMPORT_CHUNK = 100
+
+/**
+ * Завантаження з Excel — фоновим завданням (lib/background-tasks.js), окремо від вікна: закрили вікно чи перейшли на іншу
+ * сторінку — триває. Спершу валюти й групи, далі частинами по IMPORT_CHUNK рядків: фото частини (стиснення у фонових
+ * потоках, lib/image.js) → запис товарів частини. Між частинами — пауза, щоб програма лишалась легкою. Наприкінці —
+ * кількість одним документом «Інвентаризація» і сповіщення «що сталося і де це».
+ */
+async function runExcelImport({ network, store, items, skipped, newCurrencies, canStock, onErrors, onDone }) {
+  const watcher = { onErrors, onDone }
+  importWatcher = watcher
+  const task = startTask({ kind: EXCEL_TASK, title: 'Завантаження з Excel', detail: 'Готуємо…' })
+  const total = items.length
+  const photoTotal = items.reduce((sum, i) => sum + (i.photoSources?.length ?? 0), 0)
+  let rowsDone = 0
+  let photosDone = 0
+  let shownAt = 0
+  const show = (force = false) => {
+    if (!force && Date.now() - shownAt < 250) return
+    shownAt = Date.now()
+    const text = `Товари ${rowsDone.toLocaleString('uk')} з ${total.toLocaleString('uk')}${photoTotal ? ` · фото ${photosDone.toLocaleString('uk')} з ${photoTotal.toLocaleString('uk')}` : ''}`
+    // поступ — за фото (вони довгі), без фото — за товарами
+    const progress = photoTotal ? (photosDone + rowsDone / Math.max(total, 1)) / (photoTotal + 1) : rowsDone / Math.max(total, 1)
+    task.update({ detail: text, progress })
+    importProgress.set(`${text}…`)
+  }
+  const added = []
+  const updated = []
+  const failed = []
+  const photoProblems = []
+  let savedPhotos = 0
+  try {
+    // валюти з файлу, яких немає в мережі (USD, EUR…) — спершу додаємо в «Валюти» з офіційним курсом
+    for (const code of newCurrencies) {
+      try {
+        await addCurrency(network.id, { code, rateMode: 'official' })
+      } catch (err) {
+        if (err?.code !== 'CURRENCY_TAKEN') throw err
+      }
+    }
+    // групи з файлу («Напої / Пиво»): яких немає — створюємо, у товар — id групи
+    const paths = [...new Set(items.map((i) => i.card.groupPath).filter(Boolean))]
+    const groupIds = paths.length ? await ensureGroups(network.id, paths) : new Map()
+    show(true)
+    for (let from = 0; from < items.length; from += IMPORT_CHUNK) {
+      const part = items.slice(from, from + IMPORT_CHUNK).map((i) => {
+        if (i.card.groupPath === undefined) return i
+        const { groupPath: path, ...card } = i.card
+        return { ...i, card: { ...card, groupId: path ? (groupIds.get(path) ?? '') : '' } }
+      })
+      // фото частини (архів, вибрані файли, посилання): стиснути, як при додаванні вручну (800px WebP), і зберегти
+      // окремими файлами «ph:…» (lib/photos.js)
+      const tasks = part.flatMap((item, i) => (item.photoSources ?? []).map((source, n) => ({ i, n, source, row: item.row })))
+      const refs = part.map(() => [])
+      let next = 0
+      const worker = async () => {
+        while (next < tasks.length) {
+          const job = tasks[next++]
+          try {
+            const file = job.source.url ? urlFile(await fetchPhotoByUrl(job.source.url), job.source.url) : await job.source.load()
+            const { blob, hash } = await prepareProductPhoto(file)
+            refs[job.i][job.n] = await storePhoto(blob, hash)
+          } catch (err) {
+            photoProblems.push(`Рядок ${job.row}: ${err?.message || `не вдалося прочитати фото «${job.source.name}»`}`)
+          } finally {
+            photosDone++
+            show()
+          }
+        }
+      }
+      if (tasks.length) await Promise.all(Array.from({ length: Math.min(photoThreads() * 2, tasks.length) }, worker))
+      const ready = part.map(({ photoSources: _sources, existing: _existing, ...item }, i) => {
+        const photos = refs[i].filter(Boolean)
+        return photos.length ? { ...item, card: { ...item.card, photos } } : item
+      })
+      const result = await importProducts(network.id, store.id, ready)
+      added.push(...result.added)
+      updated.push(...result.updated)
+      failed.push(...result.errors)
+      savedPhotos += ready.reduce((sum, i) => sum + (i.card.photos?.length ?? 0), 0)
+      rowsDone += part.length
+      show(true)
+      // пауза між частинами — програма відповідає й під час великого завантаження
+      await new Promise((resolve) => setTimeout(resolve, 30))
+    }
+    // кількість у цій точці — одна проведена інвентаризація «Імпорт з Excel»
+    let doc = null
+    if (canStock) {
+      const idOfRow = new Map([...added, ...updated].map((r) => [r.row, r.product.id]))
+      const changes = items
+        .filter((i) => i.quantity !== undefined && idOfRow.has(i.row))
+        .map((i) => ({ productId: idOfRow.get(i.row), quantity: Number(String(i.quantity).replace(',', '.')) }))
+      if (changes.length) doc = importStock(network.id, store.id, changes)
+    }
+    const failedText = failed.map((e) => `Рядок ${e.row}: ${e.message}`)
+    const open = importWatcher === watcher && watcher.onDone
+    showNotice({
+      title: `Excel: додано ${added.length}, замінено ${updated.length}${failed.length ? `, не збережено ${failed.length}` : ''}`,
+      text: [
+        `Товари — у «Товари» точки «${store.name}».`,
+        skipped > 0 && `Пропущено товарів, що вже були: ${skipped}.`,
+        savedPhotos > 0 && `Фото: ${savedPhotos}.`,
+        photoProblems.length > 0 &&
+          `Не завантажилося ${photoProblems.length} фото: ${photoProblems.slice(0, 3).join('; ')}${photoProblems.length > 3 ? '…' : ''}`,
+        newCurrencies.length > 0 && `Додано валюти: ${newCurrencies.join(', ')} — у «Валюти».`,
+        doc && `Кількість — документом «Інвентаризація» № ${doc.number} в «Облік».`,
+        failed.length > 0 && !open && `Не збережено: ${failedText.slice(0, 3).join('; ')}${failed.length > 3 ? '…' : ''}`,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    })
+    if (open) {
+      if (failed.length) watcher.onErrors(failedText.join('\n'))
+      else watcher.onDone()
+    }
+  } catch (err) {
+    const message = err?.message || 'Не вдалося завантажити. Спробуйте ще раз.'
+    const saved = added.length + updated.length
+    if (importWatcher === watcher && watcher.onDone) watcher.onErrors(message)
+    showNotice({
+      title: 'Завантаження з Excel зупинилось',
+      text: `${message}${saved ? ` Уже збережено товарів: ${saved} — вони в «Товари».` : ''}`,
+    })
+  } finally {
+    if (importWatcher === watcher) importWatcher = null
+    importProgress.set('')
+    task.finish()
+  }
+}
+
 function ImportDialog({ network, store, preview, readError, onOpenChange }) {
-  const [busy, setBusy] = useState(false)
-  const [progress] = useState(createProgress)
-  const setProgress = progress.set
+  // іде завантаження з Excel (це чи попереднє вікно) — нове не почати, на кнопці — поступ
+  const busy = useBackgroundTasks().some((task) => task.kind === EXCEL_TASK)
   const [error, setError] = useState('')
   // рядок → 'replace' | 'skip' для товарів, що вже є; немає запису — значення за замовчуванням
   const [choices, setChoices] = useState({})
@@ -325,9 +462,11 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   }
   const loading = Boolean(preview?.loading)
   const open = Boolean(preview)
-  // вікно закрили — звільняємо прочитані фото
+  // вікно закрили — звільняємо прочитані фото; результат фонового завантаження — лише сповіщенням
   useEffect(() => {
-    if (!open) releaseSourceUrls()
+    if (open) return
+    releaseSourceUrls()
+    if (importWatcher) importWatcher.onDone = null
   }, [open])
   const allItems = preview?.items ?? []
   const errors = preview?.errors ?? []
@@ -375,101 +514,19 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
       ? `Читаємо рядки: ${(preview.done ?? 0).toLocaleString('uk')} з ${preview.total.toLocaleString('uk')}…`
       : 'Відкриваємо файл…'
 
-  const apply = async () => {
-    setBusy(true)
+  // завантаження йде у фоні (рішення власника 2026-12-04): вікно можна закрити — товари з’являються в «Товари» частинами
+  const apply = () => {
     setError('')
-    try {
-      // валюти з файлу, яких немає в мережі (USD, EUR…) — спершу додаємо в «Валюти» з офіційним курсом
-      for (const code of newCurrencies) {
-        try {
-          await addCurrency(network.id, { code, rateMode: 'official' })
-        } catch (err) {
-          if (err?.code !== 'CURRENCY_TAKEN') throw err
-        }
-      }
-      // групи з файлу («Напої / Пиво»): яких немає — створюємо, у товар — id групи
-      const paths = [...new Set(items.map((i) => i.card.groupPath).filter(Boolean))]
-      const groupIds = paths.length ? await ensureGroups(network.id, paths) : new Map()
-      const grouped = items.map((i) => {
-        if (i.card.groupPath === undefined) return i
-        const { groupPath: path, ...card } = i.card
-        return { ...i, card: { ...card, groupId: path ? (groupIds.get(path) ?? '') : '' } }
-      })
-      // фото з файлу (архів, вибрані файли, посилання): стиснути, як при додаванні вручну (800px WebP),
-      // і зберегти окремими файлами «ph:…» (lib/photos.js); у фонових потоках на всіх ядрах (lib/image.js),
-      // готові легкі фото до 800px — як є; лічильник на екрані — не частіше ніж раз на 200 мс
-      const tasks = grouped.flatMap((item, i) => (item.photoSources ?? []).map((source, n) => ({ i, n, source, row: item.row })))
-      const refs = grouped.map(() => [])
-      const photoProblems = []
-      let next = 0
-      let done = 0
-      let shownAt = 0
-      const worker = async () => {
-        while (next < tasks.length) {
-          const task = tasks[next++]
-          try {
-            const file = task.source.url ? urlFile(await fetchPhotoByUrl(task.source.url), task.source.url) : await task.source.load()
-            const { blob, hash } = await prepareProductPhoto(file)
-            refs[task.i][task.n] = await storePhoto(blob, hash)
-          } catch (err) {
-            photoProblems.push(`Рядок ${task.row}: ${err?.message || `не вдалося прочитати фото «${task.source.name}»`}`)
-          } finally {
-            done++
-            if (done === tasks.length || Date.now() - shownAt > 200) {
-              shownAt = Date.now()
-              setProgress(`Фото ${done} з ${tasks.length}…`)
-            }
-          }
-        }
-      }
-      if (tasks.length) {
-        setProgress(`Фото 0 з ${tasks.length}…`)
-        // з запасом до потоків: поки одні фото стискаються, інші читаються з архіву й записуються
-        await Promise.all(Array.from({ length: Math.min(photoThreads() * 2, tasks.length) }, worker))
-      }
-      const ready = grouped.map(({ photoSources: _sources, existing: _existing, ...item }, i) => {
-        const photos = refs[i].filter(Boolean)
-        return photos.length ? { ...item, card: { ...item.card, photos } } : item
-      })
-      setProgress('')
-      const result = await importProducts(network.id, store.id, ready)
-      const savedPhotos = ready.reduce((sum, i) => sum + (i.card.photos?.length ?? 0), 0)
-      // кількість у цій точці — одна проведена інвентаризація «Імпорт з Excel»
-      let doc = null
-      if (canStock) {
-        const idOfRow = new Map([...result.added, ...result.updated].map((r) => [r.row, r.product.id]))
-        const changes = items
-          .filter((i) => i.quantity !== undefined && idOfRow.has(i.row))
-          .map((i) => ({ productId: idOfRow.get(i.row), quantity: Number(String(i.quantity).replace(',', '.')) }))
-        if (changes.length) doc = importStock(network.id, store.id, changes)
-      }
-      const failed = result.errors.length
-      const skipped = existing.length - replaced.length
-      showNotice({
-        title: `Excel: додано ${result.added.length}, замінено ${result.updated.length}${failed ? `, не збережено ${failed}` : ''}`,
-        text: [
-          `Товари — у «Товари» точки «${store.name}».`,
-          skipped > 0 && `Пропущено товарів, що вже були: ${skipped}.`,
-          savedPhotos > 0 && `Фото: ${savedPhotos}.`,
-          photoProblems.length > 0 &&
-            `Не завантажилося ${photoProblems.length} фото: ${photoProblems.slice(0, 3).join('; ')}${photoProblems.length > 3 ? '…' : ''}`,
-          newCurrencies.length > 0 && `Додано валюти: ${newCurrencies.join(', ')} — у «Валюти».`,
-          doc && `Кількість — документом «Інвентаризація» № ${doc.number} в «Облік».`,
-        ]
-          .filter(Boolean)
-          .join(' '),
-      })
-      if (failed) {
-        setError(result.errors.map((e) => `Рядок ${e.row}: ${e.message}`).join('\n'))
-      } else {
-        onOpenChange(false)
-      }
-    } catch (err) {
-      setError(err?.message || 'Не вдалося завантажити. Спробуйте ще раз.')
-    } finally {
-      setBusy(false)
-      setProgress('')
-    }
+    runExcelImport({
+      network,
+      store,
+      items,
+      skipped: existing.length - replaced.length,
+      newCurrencies,
+      canStock,
+      onErrors: (text) => setError(text),
+      onDone: () => onOpenChange(false),
+    })
   }
 
   const Stat = ({ label, value, tone }) => (
@@ -483,7 +540,15 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
     <>
     <FullscreenView
       open={open}
-      onOpenChange={(value) => !busy && onOpenChange(value)}
+      onOpenChange={(value) => {
+        if (!value && busy) {
+          showNotice({
+            title: 'Завантаження з Excel триває у фоні',
+            text: 'Товари з’являтимуться в «Товари» частинами. Хід — кнопка з колом поруч із синхронізацією; коли все буде готово, прийде сповіщення.',
+          })
+        }
+        onOpenChange(value)
+      }}
       title="Завантаження з Excel"
       caption={preview?.fileName}
       bodyClassName="overflow-hidden"
@@ -491,7 +556,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
         <Button type="button" className="max-sm:flex-1" disabled={busy || loading || items.length === 0 || Boolean(readError)} onClick={apply}>
           {busy || loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
           {busy ? (
-            <ProgressText store={progress} fallback="Завантажуємо…" />
+            <ProgressText store={importProgress} fallback="Завантажуємо…" />
           ) : loading ? (
             readingText
           ) : items.length ? (

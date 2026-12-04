@@ -676,6 +676,12 @@
     box-shadow: 0 30px 80px -20px #00000059;
   }
 }
+/* вікна на весь екран (FullscreenView: «Завантаження з Excel», шаблон, фото…) — без рамки й тіні: саме на весь екран
+   (власник 2026-12-04: «в окнах которые на весь экран не должно быть окантовок») */
+[data-slot="dialog-content"][data-fullscreen] {
+  border: 0;
+  box-shadow: none;
+}
 /* смуга вгорі на телефоні — тло сторінки */
 .glass-bar {
   background-color: var(--background);

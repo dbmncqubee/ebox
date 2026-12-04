@@ -1118,7 +1118,9 @@ async function createSetupWindow(mode, updateTarget) {
       mode,
       version: app.getVersion(),
       previous: info?.version ?? '',
-      dir: mode === 'uninstall' ? uninstallDir() : mode === 'update' ? updateTarget : (info?.location ?? INSTALL_DIR),
+      // EBox у старій папці (%LOCALAPPDATA%Programs, до 0.1.37) переїжджає в C:Program Files (x86)EBox (власник 2026-12-04:
+      // «почему не в диск с program files 86 EBox?»); в іншій своїй папці — лишається там
+      dir: mode === 'uninstall' ? uninstallDir() : mode === 'update' ? updateTarget : info?.location && !samePath(info.location, LEGACY_DIR) ? info.location : INSTALL_DIR,
       size: String(sizeMb),
       autoStart: readSettings().autoStart ? '1' : '',
     },
@@ -1351,6 +1353,9 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
   onProgress({ step: 'prepare' })
   // EBox у цій папці (стара версія чи ця) має бути закрита: інакше файли зайняті
   if (await runningFrom(target)) throw new Error('EBox зараз відкрита — закрийте її (і в треї) й натисніть ще раз')
+  // переїзд зі старої папки (%LOCALAPPDATA%ProgramsEBox): стара EBox теж має бути закрита, після встановлення її папку прибираємо
+  const moveFrom = !TEST_INSTALL && !samePath(LEGACY_DIR, target) && fs.existsSync(path.join(LEGACY_DIR, `${APP_NAME}.exe`)) ? LEGACY_DIR : null
+  if (moveFrom && (await runningFrom(moveFrom))) throw new Error('EBox зараз відкрита — закрийте її (і в треї) й натисніть ще раз')
   // Program Files та інші папки, куди без адміністратора не записати, — копіює окремий процес з дозволом Windows (UAC)
   const { total, totalFiles } = canWrite(path.dirname(target)) ? await copyAppFiles(source, target, onProgress) : await copyElevated(source, target, onProgress)
   lastInstalledExe = exe
@@ -1396,6 +1401,15 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
   ]
   for (const [name, type, data] of values) {
     await run('reg', ['add', UNINSTALL_KEY, '/v', name, '/t', type, '/d', data, '/f']).catch(() => {})
+  }
+  if (moveFrom) {
+    for (const dir of [moveFrom, `${moveFrom}.old`, `${moveFrom}.installing`]) {
+      try {
+        ofs.rmSync(dir, { recursive: true, force: true })
+      } catch {
+        // щось ще тримає файл — лишиться; ярлики й запис уже ведуть у нову папку
+      }
+    }
   }
   onProgress({ step: 'done', bytes: total, total, files: totalFiles, totalFiles })
   return { installDir: target }

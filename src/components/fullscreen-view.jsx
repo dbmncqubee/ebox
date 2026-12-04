@@ -13,6 +13,7 @@ export function FullscreenView({ open, onOpenChange, title, caption, onKeyDown, 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        data-fullscreen=""
         className="sm:top-0 sm:left-0 sm:h-dvh sm:max-h-none sm:w-full sm:max-w-none sm:translate-x-0 sm:translate-y-0 sm:rounded-none sm:border-0"
         bodyClassName={bodyClassName}
         onKeyDown={onKeyDown}
