@@ -5,14 +5,14 @@
  * більше не діє. Акаунт працівника (users.staff_of = мережа) — лише для роботи в цій мережі: свого бізнесу й ключа КЕП не має.
  * «Звільнити» — акаунт працівника видаляється цілком (входи, кошики). Старі акаунти (сам зареєструвався й приєднався до
  * 2026-12-01) — лише прибираються з мережі.
- * «Призупинити» й робочий час — у мережі (network.staffAccess[id]: paused, hours, allowUntil): поза ним ЛИШЕ ПЕРЕГЛЯД
+ * «Призупинити» й робочий час — у мережі (network.staffAccess[id]: paused, hoursAt, allowUntil): поза ним ЛИШЕ ПЕРЕГЛЯД
  * (server/api.js). Керують людьми власник і довірені; довірених — лише власник.
  *
  * Посилання — у таблиці invites лише sha256 токена; сам токен бачить один раз той, хто запрошує.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
-import { normalizeRules, presetRules, rolesOf } from '../src/lib/rules.js'
+import { grantedRules, normalizeRules, rolesOf, workplaceRules } from '../src/lib/rules.js'
 import { clockIn, isOpenAny, nextOpening, staffSchedules } from '../src/lib/work-hours.js'
 import { ApiError, createSession, hashPassword, toAccount, validatePassword } from './auth.js'
 import { loadNetwork, pool } from './db.js'
@@ -139,21 +139,18 @@ export async function inviteInfo(token) {
   }
 }
 
-/** Правила з посилання: набір у вибраних точках; не власник запрошував — лише те, що має сам. */
+/**
+ * Правила з посилання — за місцем роботи й роллю (src/lib/rules.js workplaceRules, рішення власника 2026-12-03): роль у вибраних
+ * магазинах; на складі — та її частина, що стосується складу (роль з обліком — працює на складі; без обліку — лише бачить залишки
+ * складу свого магазину). Не власник запрошував — лише те, що має сам (grantedRules: і точки, і перелік складів із залишками).
+ */
 function rulesFromInvite(network, row) {
+  const full = { ...network, stores: network.stores ?? [], warehouses: network.warehouses ?? [] }
   // роль мережі (базова чи своя) — як вона є зараз; роль видалили — без доступу, правила потім
-  const preset = rolesOf(network).find((p) => p.key === row.preset)
-  const byId = new Map(places(network).map((p) => [p.id, p]))
-  const mine = row.created_by === network.ownerId ? null : normalizeRules(network.memberPermissions?.[row.created_by], network)
-  const locations = {}
-  for (const id of row.store_ids ?? []) {
-    const place = byId.get(id)
-    if (!place) continue
-    let rules = preset ? presetRules(preset, place.kind) : {}
-    if (mine) rules = Object.fromEntries(Object.entries(rules).filter(([k]) => mine.locations[id]?.[k]))
-    locations[id] = rules
-  }
-  return { v: 2, network: {}, locations }
+  const role = rolesOf(full).find((p) => p.key === row.preset) ?? null
+  const asked = { v: 2, network: {}, locations: workplaceRules(full, row.store_ids ?? [], role) }
+  if (row.created_by === network.ownerId) return asked
+  return grantedRules({ before: { v: 2, network: {}, locations: {} }, after: normalizeRules(asked, full), mine: normalizeRules(network.memberPermissions?.[row.created_by], full) })
 }
 
 /**
@@ -270,20 +267,40 @@ export async function leaveNetwork({ user }, body) {
 /* ---------- робочий час і «лише перегляд» ---------- */
 
 /**
- * Графіки людини в мережі (src/lib/work-hours.js staffSchedules): свій { days } → 'any' (без обмежень) → загальний графік
- * працівників network.staffHours → графіки її магазинів і складів (network.hours / item.hours; рішення власника 2026-12-01).
+ * Графіки людини в мережі (src/lib/work-hours.js staffSchedules): у кожній її точці — свій графік у цій точці
+ * (staffAccess[id].hoursAt) або графік точки (network.hours / item.hours; рішення власника 2026-12-04 — загального графіка
+ * працівників більше немає).
  */
-function schedulesOf(network, userId) {
+function placesOf(network, userId) {
   const rules = normalizeRules(network.memberPermissions?.[userId], { ...network, stores: network.stores ?? [], warehouses: network.warehouses ?? [] })
-  const places = Object.entries(rules.locations ?? {}).filter(([, r]) => r && Object.values(r).some(Boolean)).map(([id]) => id)
-  return staffSchedules(network, userId, places)
+  return Object.entries(rules.locations ?? {}).filter(([, r]) => r && Object.values(r).some(Boolean)).map(([id]) => id)
+}
+const schedulesOf = (network, userId) => staffSchedules(network, userId, placesOf(network, userId))
+
+/**
+ * Робочий час ПО ТОЧКАХ (рішення власника 2026-12-04: «час людини — на кожному магазині окремо»): { all, closed } — all: зараз
+ * не можна ніде (уся мережа — лише перегляд), closed — точки, де зараз неробочий час (там лише перегляд; в інших — працює).
+ * «Дозволити сьогодні» — можна всюди. Людина без точок (лише правила мережі) — за графіками всіх точок мережі, як раніше.
+ */
+function hoursState(network, userId, now = clockIn(TZ)) {
+  const allowUntil = network.staffAccess?.[userId]?.allowUntil
+  if (allowUntil && new Date(allowUntil) > new Date()) return { all: false, closed: [] }
+  const places = placesOf(network, userId)
+  if (!places.length) return { all: !isOpenAny(staffSchedules(network, userId, []), now.weekday, now.minutes), closed: [] }
+  const closed = places.filter((id) => !isOpenAny(staffSchedules(network, userId, [id]), now.weekday, now.minutes))
+  return { all: closed.length === places.length, closed }
 }
 
-/** Чи можна працювати в цій мережі зараз: «Дозволити сьогодні» або за графіком (src/lib/work-hours.js, ± 30 хв). */
-function hoursAllow(network, userId, now = clockIn(TZ)) {
-  const allowUntil = network.staffAccess?.[userId]?.allowUntil
-  if (allowUntil && new Date(allowUntil) > new Date()) return true
-  return isOpenAny(schedulesOf(network, userId), now.weekday, now.minutes)
+/**
+ * Чи діє обмеження на дію в мережі (server/api.js, server/sync.js): restricted — з restrictionsOf; places — точки, яких дія
+ * стосується (каса — магазин, документ — його точки; немає — дія на всю мережу: товари, покупці…). Уся мережа «лише перегляд» —
+ * завжди; закриті лише деякі точки — коли дія торкається хоч однієї з них.
+ */
+export function limitedAt(restricted, networkId, places = []) {
+  const r = networkId ? restricted?.[networkId] : null
+  if (!r) return null
+  if (!r.closed) return r
+  return places.some((id) => r.closed.includes(id)) ? r : null
 }
 
 const cache = new Map() // userId → { at, result }
@@ -310,13 +327,24 @@ export async function restrictionsOf(user) {
       free = true
       continue
     }
-    if (data.staffAccess?.[user.id]?.paused) result[id] = { code: 'STAFF_PAUSED', message: 'Вашу роботу призупинено власником бізнесу' }
-    else if (!hoursAllow(data, user.id, clock)) {
+    if (data.staffAccess?.[user.id]?.paused) {
+      result[id] = { code: 'STAFF_PAUSED', message: 'Вашу роботу призупинено власником бізнесу' }
+      continue
+    }
+    const hours = hoursState(data, user.id, clock)
+    if (hours.all) {
       const next = nextOpening(schedulesOf(data, user.id).filter(Boolean), clock.weekday, clock.minutes)
       result[id] = { code: 'OUT_OF_HOURS', message: next ? `Зараз неробочий час. Робота — ${next}.` : 'Зараз неробочий час.' }
-    } else free = true
+      continue
+    }
+    free = true
+    // частина точок закрита: там — лише перегляд (closed), решта працює
+    if (hours.closed.length) {
+      const names = hours.closed.map((pid) => [...(data.stores ?? []), ...(data.warehouses ?? [])].find((p) => p.id === pid)?.name).filter(Boolean)
+      result[id] = { code: 'OUT_OF_HOURS', closed: hours.closed, message: `Зараз неробочий час${names.length ? `: ${names.join(', ')}` : ''}.` }
+    }
   }
-  const limited = Object.values(result)
+  const limited = Object.values(result).filter((r) => !r.closed)
   if (!free && limited.length) result['*'] = limited[0]
   cache.set(user.id, { at: Date.now(), result })
   return result

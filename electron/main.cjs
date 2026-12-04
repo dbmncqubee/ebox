@@ -30,7 +30,7 @@ const APP_NAME = 'EBox'
 const TITLEBAR = 36
 const DPS = 'https://fs.tax.gov.ua:8643/fs'
 const DIST = path.join(__dirname, '..', 'dist')
-const COLORS = { dark: '#0c0c0d', light: '#f4f1eb' }
+const COLORS = { dark: '#09090b', light: '#fafafa' }
 
 // журнал запуску для перевірки збірки (EBOX_LOG=файл); без змінної — нічого не пишемо
 const log = (...args) => {

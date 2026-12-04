@@ -182,6 +182,7 @@ export const ruleKeysFor = (kind) => groupsFor(kind).flatMap((g) => g.rules.map(
 
 const NETWORK_KEYS = new Set(NETWORK_RULES.map((r) => r.key))
 const ALL_LOCATION_KEYS = new Set(LOCATION_RULE_GROUPS.flatMap((g) => g.rules.map((r) => r.key)))
+const KIND_KEYS = { stores: new Set(ruleKeysFor('stores')), warehouses: new Set(ruleKeysFor('warehouses')) }
 
 /** Правила, що відповідають старим рівням доступу (до переходу на правила). */
 const LEGACY = {
@@ -213,15 +214,40 @@ export function normalizeRules(raw, network) {
   const exists = network ? new Set([...network.stores, ...network.warehouses].map((l) => l.id)) : null
   const keep = (id) => !exists || exists.has(id)
   const isStore = (id) => !network || network.stores.some((s) => s.id === id)
+  // правила точки — лише ті, що мають сенс для її виду (магазин / склад): «Каса», «Чеки», «Покупці» на складі не діють і
+  // в діалозі правил складу їх не видно й не вимкнути (старий рівень «edit» складу давав і їх — 2026-12-04)
+  const keysAt = (id) => (!network ? ALL_LOCATION_KEYS : network.warehouses.some((w) => w.id === id) ? KIND_KEYS.warehouses : KIND_KEYS.stores)
   if (raw?.v === 2) {
     const locations = {}
+    const clean = (id, rules) => {
+      const out = onKeys(Object.keys(rules).filter((k) => rules[k] === true), keysAt(id))
+      const cashierId = cleanCashierId(rules.cashierId, network)
+      if (cashierId && isStore(id)) out.cashierId = cashierId
+      const limit = Number(rules.discountLimit)
+      if (out.discount && Number.isFinite(limit) && limit > 0 && limit < 100) out.discountLimit = Math.round(limit * 100) / 100
+      if (rules.stockMode === 'have') out.stockMode = 'have'
+      if (out.stockOthers && rules.stockOthersMode === 'have') out.stockOthersMode = 'have'
+      if (out.stockOthers && Array.isArray(rules.stockOthersIds)) {
+        out.stockOthersIds = [...new Set(rules.stockOthersIds.map(String))].filter((x) => x !== id && keep(x)).slice(0, 500)
+      }
+      return out
+    }
     for (const [id, rules] of Object.entries(raw.locations ?? {})) {
       if (!keep(id) || !rules || typeof rules !== 'object') continue
-      // «Дозволити на сьогодні»: час минув — доступу до точки вже немає
+      // «Дозволити на сьогодні» (until): час минув — лишаються правила, що були в точці до цього (keep), а немає — доступу немає
       const until = typeof rules.until === 'string' ? Date.parse(rules.until) : NaN
-      if (until <= Date.now()) continue
-      locations[id] = onKeys(Object.keys(rules).filter((k) => rules[k] === true), ALL_LOCATION_KEYS)
-      if (until > Date.now()) locations[id].until = rules.until
+      const before = rules.keep && typeof rules.keep === 'object' ? rules.keep : null
+      if (until <= Date.now()) {
+        if (before) locations[id] = clean(id, before)
+        continue
+      }
+      if (until > Date.now()) {
+        locations[id] = clean(id, rules)
+        locations[id].until = rules.until
+        if (before) locations[id].keep = clean(id, before)
+        continue
+      }
+      locations[id] = onKeys(Object.keys(rules).filter((k) => rules[k] === true), keysAt(id))
       const cashierId = cleanCashierId(rules.cashierId, network)
       if (cashierId && isStore(id)) locations[id].cashierId = cashierId
       const limit = Number(rules.discountLimit)
@@ -247,7 +273,7 @@ export function normalizeRules(raw, network) {
   for (const kind of ['stores', 'warehouses']) {
     for (const [id, level] of Object.entries(raw?.[kind] ?? {})) {
       if (!keep(id) || !LEGACY[level]) continue
-      locations[id] = { ...(locations[id] ?? {}), ...onKeys(LEGACY[level], ALL_LOCATION_KEYS) }
+      locations[id] = { ...(locations[id] ?? {}), ...onKeys(LEGACY[level], network ? KIND_KEYS[kind] : ALL_LOCATION_KEYS) }
     }
   }
   for (const [id, on] of Object.entries(raw?.cashier ?? {})) {
@@ -423,12 +449,84 @@ export function presetRules(preset, kind) {
 
 /** Набір (роль мережі), якому точно відповідають правила точки, або null («свої правила»). */
 export function matchingPreset(rules, kind, network) {
+  const match = (on) =>
+    on.length === 0
+      ? null
+      : (presetsFor(kind, network).find((preset) => {
+          const keys = Object.keys(presetRules(preset, kind))
+          return keys.length === on.length && keys.every((k) => rules?.[k])
+        }) ?? null)
   const on = ruleKeysFor(kind).filter((k) => rules?.[k])
-  if (on.length === 0) return null
-  return (
-    presetsFor(kind, network).find((preset) => {
-      const keys = Object.keys(presetRules(preset, kind))
-      return keys.length === on.length && keys.every((k) => rules?.[k])
-    }) ?? null
-  )
+  // «бачить залишки складу свого магазину» (workplaceRules: stockOthers лише у вибраних точках) — це місце роботи, а не роль
+  return match(on) ?? (rules?.stockOthers && Array.isArray(rules.stockOthersIds) ? match(on.filter((k) => k !== 'stockOthers')) : null)
+}
+
+/*
+ * МІСЦЕ РОБОТИ (рішення власника 2026-12-03: «на етапі створення працівника вибирати не лише роль, а й місце … щоб бачив одразу те,
+ * що пов’язане з цим магазином, а не всю мережу»). Місце — магазин разом зі своїми складами (зв’язки network.links, вкладка
+ * «Склади» магазину) або окремий склад. Роль діє в магазині; на складі — та її частина, що стосується складу:
+ *   роль працює з обліком (є хоч одне правило «Обліку») — людина ПРАЦЮЄ на складі: склад стає її точкою з правилами ролі;
+ *   роль без обліку (продавець) — людина лише БАЧИТЬ ЗАЛИШКИ складу свого магазину: у магазині вмикається «Бачити залишки в інших
+ *   точках» саме цього складу (stockOthersIds), окремою точкою склад не стає (документів і налаштувань складу не видно).
+ * Нових понять у правилах немає — лише ті самі locations і stockOthersIds, тож сервер (server/access.js) нічого іншого не перевіряє.
+ */
+
+/** Склади магазину / магазини складу за зв’язками мережі: [id]. */
+export function linkedPlaceIds(network, id) {
+  const exists = new Set([...(network?.stores ?? []), ...(network?.warehouses ?? [])].map((l) => l.id))
+  return (network?.links ?? [])
+    .filter((l) => (l.storeId === id || l.warehouseId === id) && exists.has(l.storeId) && exists.has(l.warehouseId))
+    .map((l) => (l.storeId === id ? l.warehouseId : l.storeId))
+}
+
+const kindIn = (network, id) => ((network?.stores ?? []).some((s) => s.id === id) ? 'stores' : (network?.warehouses ?? []).some((w) => w.id === id) ? 'warehouses' : null)
+/** Роль на складі працює з обліком (документи) — тоді склад стає точкою людини; інакше — лише залишки. */
+const worksAtWarehouse = (role) => Boolean(role) && STOCK_EXACT_RULES.some((key) => role.rules.includes(key))
+
+/**
+ * Правила людини за місцем роботи й роллю → { [точка]: правила } (locations).
+ * placeIds — вибрані магазини й склади; role — роль мережі (rolesOf) або null («Без доступу»: точки є, правил немає).
+ */
+export function workplaceRules(network, placeIds, role) {
+  const ids = [...new Set(placeIds)].filter((id) => kindIn(network, id))
+  const stores = ids.filter((id) => kindIn(network, id) === 'stores')
+  const locations = {}
+  for (const id of stores) locations[id] = role ? presetRules(role, 'stores') : {}
+  for (const id of ids.filter((x) => !stores.includes(x))) {
+    const mine = linkedPlaceIds(network, id).filter((storeId) => stores.includes(storeId))
+    if (!role || worksAtWarehouse(role) || mine.length === 0) {
+      locations[id] = role ? presetRules(role, 'warehouses') : {}
+      continue
+    }
+    // склад свого магазину без обліку: лише залишки — з магазину
+    for (const storeId of mine) {
+      if (!Object.keys(locations[storeId]).length) continue
+      locations[storeId] = { ...locations[storeId], stockOthers: true, stockOthersIds: [...(locations[storeId].stockOthersIds ?? []), id] }
+    }
+  }
+  return locations
+}
+
+/**
+ * Місце роботи з правил людини (normalizeRules): { works: [id точок, де працює], sees: [id складів, де лише бачить залишки] }.
+ * sees — склади її магазинів, названі в «Бачити залишки в інших точках» (точками людини вони не є).
+ */
+export function workplaceOf(network, rules) {
+  const works = Object.keys(rules?.locations ?? {}).filter((id) => kindIn(network, id))
+  const sees = new Set()
+  for (const id of works) {
+    const r = rules.locations[id]
+    if (kindIn(network, id) !== 'stores' || !r.stockOthers || !Array.isArray(r.stockOthersIds)) continue
+    const linked = new Set(linkedPlaceIds(network, id))
+    for (const other of r.stockOthersIds) if (linked.has(other) && !works.includes(other)) sees.add(other)
+  }
+  return { works, sees: [...sees] }
+}
+
+/** Що людина робить у точці, коротко: розділи меню, де є хоч одне правило («Каса, Чеки, Товари»); нічого — ''. */
+export function placeSummary(rules, kind) {
+  return sectionsFor(kind)
+    .filter((section) => section.rules.some((key) => rules?.[key]))
+    .map((section) => (section.key === 'place' ? 'Налаштування' : section.label))
+    .join(', ')
 }

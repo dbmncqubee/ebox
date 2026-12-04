@@ -104,9 +104,11 @@ try {
   const notManager = await api('/api/members/status', { token: olena.token, body: { networkId: net.id, userId: owner.user.id, status: 'fired' } })
   check('працівник без правила «Працівники» нікого не звільняє', notManager.status === 403)
 
-  // робочий час: поза ним (з +3 год до +5 год) — у мережі власника лише перегляд
+  // робочий час: магазини мережі працюють з +3 год до +5 год — поза ним у мережі власника лише перегляд
   cur = await netOf()
-  const closed = { ...cur, staffHours: { days: Array.from({ length: 7 }, () => ({ from: hhmm(180), to: hhmm(300) })) } }
+  const shut = { days: Array.from({ length: 7 }, () => ({ from: hhmm(180), to: hhmm(300) })) }
+  const openNow = { days: Array.from({ length: 7 }, () => ({ from: hhmm(-60), to: hhmm(60) })) }
+  const closed = { ...cur, hours: shut }
   await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: closed })] } })
   await wait(31000) // кеш перевірки — 30 с
   const out = await api('/api/me', { token: olena.token })
@@ -122,16 +124,22 @@ try {
   await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: allowed })] } })
   await wait(31000)
   check('«Дозволити зараз» — можна працювати', !(await api('/api/me', { token: olena.token })).ro[net.id])
-  const ownHours = { ...closed, staffHours: undefined, staffAccess: { [olena.user.id]: { hours: closed.staffHours } } }
+  // свій графік людини в її магазині (рішення власника 2026-12-04: час людини — на кожному магазині окремо)
+  const ownHours = { ...closed, staffAccess: { [olena.user.id]: { hoursAt: Object.fromEntries(closed.stores.map((s) => [s.id, openNow])) } } }
   await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: ownHours })] } })
   await wait(31000)
-  check('свій графік людини діє замість загального', Boolean((await api('/api/me', { token: olena.token })).ro[net.id]))
+  check('свій графік у магазині діє замість графіка магазину', !(await api('/api/me', { token: olena.token })).ro[net.id])
+  // загального графіка працівників більше немає — старе network.staffHours не діє
+  const oldStaff = { ...cur, hours: openNow, staffHours: shut, staffAccess: {} }
+  await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: oldStaff })] } })
+  await wait(31000)
+  check('старий загальний графік працівників не діє', !(await api('/api/me', { token: olena.token })).ro[net.id])
   const anyHours = { ...closed, staffAccess: { [olena.user.id]: { hours: 'any' } } }
   await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: anyHours })] } })
   await wait(31000)
-  check('«Без обмежень» — працює поза загальним графіком', !(await api('/api/me', { token: olena.token })).ro[net.id])
-  // без загального графіка працівників — за графіком її магазину (рішення власника 2026-12-01): мережа зачинена, «Магазин А» — свій, відкритий
-  const byPoint = { ...closed, staffHours: undefined, staffAccess: {}, hours: closed.staffHours, stores: closed.stores.map((s) => (s.id === 'st-a' ? { ...s, hours: 'any' } : s)) }
+  check('старе «Без обмежень» — працює поза графіком', !(await api('/api/me', { token: olena.token })).ro[net.id])
+  // за графіком її магазину (рішення власника 2026-12-01): мережа зачинена, «Магазин А» — свій, відкритий
+  const byPoint = { ...closed, staffHours: undefined, staffAccess: {}, stores: closed.stores.map((s) => (s.id === 'st-a' ? { ...s, hours: 'any' } : s)) }
   await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: byPoint })] } })
   await wait(31000)
   check('графік магазину: «Магазин А» цілодобово — працює, хоч мережа зачинена', !(await api('/api/me', { token: olena.token })).ro[net.id])
@@ -139,6 +147,23 @@ try {
   await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: pointClosed })] } })
   await wait(31000)
   check('графік магазину: як у мережі (зачинено) — лише перегляд', Boolean((await api('/api/me', { token: olena.token })).ro[net.id]))
+  // робочий час ПО ТОЧКАХ (2026-12-04): «Магазин А» цілодобово, «Магазин Б» зачинено — в Б лише перегляд, в А працює
+  const olenaRules = pointClosed.memberPermissions?.[olena.user.id] ?? { v: 2, network: {}, locations: {} }
+  const perPlace = {
+    ...byPoint,
+    memberPermissions: { ...pointClosed.memberPermissions, [olena.user.id]: { ...olenaRules, locations: { ...olenaRules.locations, 'st-b': { ...olenaRules.locations['st-a'], writeoff: true } } } },
+  }
+  await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: perPlace })] } })
+  await wait(31000)
+  const mixed = await api('/api/me', { token: olena.token })
+  check('по точках: мережа не «лише перегляд», зачинено лише «Магазин Б»', !mixed.ro[net.id] && JSON.stringify(mixed.ro[`closed:${net.id}`]?.ids) === '["st-b"]', JSON.stringify(mixed.ro))
+  const docB = await api('/api/sync/push', { token: olena.token, body: { ops: [op({ type: 'put', collection: 'stockDocs', id: 'd-b', data: { id: 'd-b', networkId: net.id, type: 'writeoff', status: 'draft', storeId: 'st-b', lines: [] } })] } })
+  check('по точках: документ у зачиненому «Магазині Б» — відмова OUT_OF_HOURS', docB.json?.rejected?.[0]?.code === 'OUT_OF_HOURS', JSON.stringify(docB.json))
+  const netWide = await api('/api/sync/push', { token: olena.token, body: { ops: [op({ type: 'put', collection: 'products', id: 'p-pp', data: { id: 'p-pp', networkId: net.id, name: 'Х', unit: 'pcs' } })] } })
+  check('по точках: дія на всю мережу — не через робочий час', netWide.json?.rejected?.[0]?.code !== 'OUT_OF_HOURS', JSON.stringify(netWide.json))
+  const cashB = await api('/api/cash/open', { token: olena.token, body: { networkId: net.id, storeId: 'st-b', registrarId: 'none' } })
+  const cashA = await api('/api/cash/open', { token: olena.token, body: { networkId: net.id, storeId: 'st-a', registrarId: 'none' } })
+  check('по точках: каса зачиненого «Магазину Б» — 403 OUT_OF_HOURS, «Магазину А» — не через час', cashB.json?.code === 'OUT_OF_HOURS' && cashA.json?.code !== 'OUT_OF_HOURS', `${JSON.stringify(cashB.json)} ${JSON.stringify(cashA.json)}`)
   await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: { ...pointClosed, hours: undefined } })] } })
 
   // призупинити → лише перегляд у цій мережі; запит «дозвольте працювати» → власник дозволив → працює
@@ -179,6 +204,26 @@ try {
   const shelfNet = await netOf(shelf.token)
   await api('/api/sync/push', { token: shelf.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: { ...shelfNet, roles: { seller: { label: 'Хак', rules: ['sell'] } } } })] } })
   check('працівник без правила «Працівники» ролі не змінює', (await netOf()).roles?.seller === undefined && Boolean((await netOf()).roles?.['role-shelf']))
+  // аудит 2026-12-04: шаблони ролей — лише власник, навіть з правилом «Працівники»; застарілий запис власника не знімає паузу
+  {
+    const before = await netOf()
+    const perm = before.memberPermissions[shelf.user.id]
+    await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: { ...before, memberPermissions: { ...before.memberPermissions, [shelf.user.id]: { ...perm, network: { ...(perm.network ?? {}), members: true } } } } })] } })
+    check('довіреному дали «Працівники»', (await netOf()).memberPermissions[shelf.user.id]?.network?.members === true)
+    const trustedNet = await netOf(shelf.token)
+    await api('/api/sync/push', { token: shelf.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: { ...trustedNet, roles: { ...(trustedNet.roles ?? {}), 'role-shelf': { custom: true, label: 'Викладка', rules: ['productsView', 'members'] } } } })] } })
+    check('довірений з «Працівниками» шаблони ролей не змінює', JSON.stringify((await netOf()).roles?.['role-shelf']?.rules) === JSON.stringify(before.roles?.['role-shelf']?.rules), JSON.stringify((await netOf()).roles))
+    const stale = await netOf()
+    await api('/api/members/status', { token: owner.token, body: { networkId: net.id, userId: back.user.id, status: 'paused' } })
+    const seen = (await netOf(shelf.token)).staffAccess?.[back.user.id]
+    check('довірений бачить, хто призупинений (і лише це)', seen?.paused === true && Object.keys(seen).length === 1, JSON.stringify(seen))
+    await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: { ...stale, name: stale.name } })] } })
+    check('застарілий запис мережі власника паузу не знімає', (await netOf()).staffAccess?.[back.user.id]?.paused === true, JSON.stringify((await netOf()).staffAccess))
+    await api('/api/members/status', { token: owner.token, body: { networkId: net.id, userId: back.user.id, status: 'active' } })
+    const after = await netOf()
+    await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: { ...after, memberPermissions: { ...after.memberPermissions, [shelf.user.id]: perm } } })] } })
+    check('«Працівники» довіреному прибрали', !(await netOf()).memberPermissions[shelf.user.id]?.network?.members)
+  }
   const strangerInvite = await api('/api/members/invite', { token: shelf.token, body: { networkId: net.id, lastName: 'Х', firstName: 'Х', email: 'x@staff.test', storeIds: ['st-b'], preset: null } })
   check('без правила «Працівники» посилання не створити', strangerInvite.status === 403)
   const oldCode = await api('/api/members/code', { token: shelf.token, body: {} })

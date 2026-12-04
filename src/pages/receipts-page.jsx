@@ -47,6 +47,14 @@ import { ListBox } from '@/components/list-box'
 import { PANEL_HEADING } from '@/components/panel-styles'
 import { Pill, PillRow } from '@/components/pill'
 
+/** Людина працювала в зміні (як server/access.js workedIn): відкрила чи закрила, продала чи повернула, службова операція. */
+const workedIn = (shift, userId) =>
+  Boolean(userId) &&
+  (shift.openedBy === userId ||
+    shift.closedById === userId ||
+    (shift.receipts ?? []).some((r) => r.sellerId === userId || r.refundedById === userId) ||
+    (shift.service ?? []).some((op) => op.byId === userId))
+
 const EVENT_LABELS = {
   open: 'Відкриття зміни',
   receipt: 'Продаж',
@@ -188,6 +196,7 @@ export function NetworkReceiptsPage() {
 
 function Receipts({ network, stores, picker = null }) {
   const many = stores.length > 1
+  const workplace = useWorkplace(network)
   const openShifts = useShifts()
   const history = useShiftHistory()
   const { currentUser } = useAuth()
@@ -233,8 +242,10 @@ function Receipts({ network, stores, picker = null }) {
   // правила — магазину події (повернення, оформлене деінде, — магазину чека): усі чеки чи лише свої зміни; виручка; копії
   const placeOf = (event) => (event.elsewhere ? event.receipt.refundOf?.storeId : event.shift.storeId)
   const seesRevenue = (event) => can(network, placeOf(event), 'revenue')
+  // «свої» зміни — як рахує сервер (server/access.js workedIn): відкрив чи закрив, продав чи повернув у ній (зокрема продавцем
+  // на чужому столі), службова операція; не лише «відкрив» — у спільній зміні каси другий продавець бачив порожні «Чеки»
   const visible = useMemo(
-    () => events.filter((event) => event.shift.openedBy === currentUser?.id || can(network, placeOf(event), 'reportsAll')),
+    () => events.filter((event) => workedIn(event.shift, currentUser?.id) || can(network, placeOf(event), 'reportsAll')),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [events, currentUser?.id, network]
   )
@@ -386,9 +397,13 @@ function Receipts({ network, stores, picker = null }) {
     ? { registrar: '@max-[70rem]:hidden', performer: '@max-[61rem]:hidden', cashier: '@max-[52rem]:hidden' }
     : { registrar: '@max-[61rem]:hidden', performer: '@max-[52rem]:hidden', cashier: '@max-[43rem]:hidden' }
   // «Повернути» з чека продажу (не поверненого повністю, правило «Оформлювати повернення») — на «Касу» з вікном повернення
+  // повертають на «Касі» робочого магазину: правило потрібне саме там (інакше «Каса» відкривалась без вікна повернення);
+  // магазин ще не вибрано — будь-який, де можна (вибере на «Касі»)
+  const returnAt = selected ? (soloOf(network) ? selected.shift.storeId : workplace.storeId) : null
+  const refundsAt = (id) => can(network, id, 'refund') && can(network, id, 'sell')
   const canReturn =
     selected?.type === 'receipt' &&
-    network.stores.some((s) => can(network, s.id, 'refund') && can(network, s.id, 'sell')) &&
+    (returnAt ? refundsAt(returnAt) : network.stores.some((s) => refundsAt(s.id))) &&
     returnState(selected.receipt, returns.get(selected.id)?.quantities) !== 'full'
   const selectedReturns = selected?.type === 'receipt' ? returns.get(selected.id) : null
   const doc = selected ? documentOf(selected) : null

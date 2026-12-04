@@ -10,14 +10,17 @@ import { formatShortName } from '@/lib/user-name'
  * хто продає зараз (хазяїн вибраного столу); натиснули — випадний список усіх, хто може продавати в магазині. Вибрали — без
  * пароля, продавцем цього ж столу: кошик лишається (lib/carts chooseSeller, власник 2026-12-03).
  *   people — [{ id, …профіль }], current — id продавця, desks — { [id людини]: номер її першого столу }, meId — хто ввійшов.
+ *   trigger — своя кнопка, що відкриває список (власник 2026-12-04: продавець — на «пігулці» вибраного столу, не в шапці кошика).
  */
-export function SellerMenu({ people, current, desks = {}, meId, onChoose, compact = false }) {
+export function SellerMenu({ people, current, desks = {}, meId, onChoose, compact = false, trigger = null }) {
   const seller = people.find((p) => p.id === current) ?? people[0] ?? null
   if (!seller) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        {compact ? (
+        {trigger ? (
+          trigger
+        ) : compact ? (
           // ПК (власник 2026-12-03): у шапці кошика ліворуч від ⋯, як кнопка «Повернення» — 40px, без тла у спокої, фото · Прізвище І. ⌄
           <Button type="button" size="lg" variant="secondary" className="max-w-52 min-w-0 gap-2 pl-3" aria-label={`Продає ${formatShortName(seller)} — змінити продавця`}>
             <UserAvatar user={seller} className="size-6" fallbackClassName="text-xs" />

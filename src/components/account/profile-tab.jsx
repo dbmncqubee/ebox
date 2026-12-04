@@ -14,6 +14,9 @@ import { AuthError, isEmailChange, updateAvatar, updateProfile } from '@/lib/aut
 import { AVATAR_TYPES, fileToAvatarDataUrl, ImageError } from '@/lib/image'
 import { profileSchema } from '@/lib/validation'
 
+// МАКЕТ (тимчасово, не комітити): localStorage 'ebox.mock.settings' = 'A' | 'B'
+const MOCK = typeof localStorage !== 'undefined' ? localStorage.getItem('ebox.mock.settings') : null
+
 /**
  * «Профіль» — будова, як у всіх налаштувань (DESIGN.md «Одна будова налаштувань»): розділ «Фото профілю» — картка з рядком
  * (кружок 40px → підпис → кнопки праворуч); розділ «Особисті дані» — картка з рядками «назва → поле» (прізвище, ім’я,
@@ -77,12 +80,18 @@ export function ProfileTab({ user, onClose }) {
     <div className={PAGE}>
       <Blocks
         blocks={[
-          { title: 'Фото профілю', content: <PhotoSection user={user} /> },
+          MOCK === 'A' ? { title: 'Профіль', untitled: true, content: <PhotoSection user={user} header /> } : MOCK === 'B' ? null : { title: 'Фото профілю', content: <PhotoSection user={user} /> },
           {
             title: 'Особисті дані',
+            untitled: MOCK === 'B',
             content: (
               <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)}>
                 <FormBox>
+                  {MOCK === 'B' && (
+                    <div className="flex flex-col gap-4 border-b border-gs-line pb-3">
+                      <PhotoSection user={user} bare />
+                    </div>
+                  )}
                   {errors.root?.server && (
                     <Alert variant="destructive">
                       <AlertCircle aria-hidden="true" />
@@ -134,7 +143,9 @@ export function ProfileTab({ user, onClose }) {
  * «Видалити фото»). На телефоні кнопки — рядком нижче, порівну на всю ширину. Помилка — під карткою.
  * Фото обрізається по центру до квадрата і зменшується до 256×256px.
  */
-function PhotoSection({ user }) {
+function PhotoSection({ user, header = false, bare = false }) {
+  const Wrap = bare ? 'div' : ListBox
+  const fullName = [user.lastName, user.firstName, user.middleName].filter(Boolean).join(' ')
   const inputRef = useRef(null)
   const [busy, setBusy] = useState(null) // 'upload' | 'remove' | null
   const [error, setError] = useState('')
@@ -169,11 +180,11 @@ function PhotoSection({ user }) {
 
   return (
     <>
-      <ListBox>
+      <Wrap>
         <SettingRow
-          media={<UserAvatar user={user} className="size-10 shrink-0" fallbackClassName="text-sm" />}
-          label={hasPhoto ? 'Ваше фото' : 'Фото не додано'}
-          hint="JPG, PNG, WebP або GIF, до 5 МБ"
+          media={<UserAvatar user={user} className={header ? 'size-14 shrink-0' : 'size-10 shrink-0'} fallbackClassName={header ? 'text-lg' : 'text-sm'} />}
+          label={header ? <span className="text-lg font-semibold">{fullName || 'Без імені'}</span> : hasPhoto ? 'Ваше фото' : 'Фото не додано'}
+          hint={header ? user.email : 'JPG, PNG, WebP або GIF, до 5 МБ'}
           control={
             <RowActions>
               <Button type="button" variant="secondary" disabled={Boolean(busy)} onClick={() => inputRef.current?.click()}>
@@ -189,7 +200,7 @@ function PhotoSection({ user }) {
             </RowActions>
           }
         />
-      </ListBox>
+      </Wrap>
 
       {error && (
         <p role="alert" className="text-sm text-destructive">

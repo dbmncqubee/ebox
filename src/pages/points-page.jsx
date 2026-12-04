@@ -7,7 +7,7 @@ import { DeleteNetwork, networkEdit, TitleForm } from '@/components/networks/net
 import { useWorkers } from '@/components/networks/point-work'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { SettingsHeader } from '@/components/networks/settings-header'
-import { NetworkHoursSection, StaffHoursSection } from '@/components/networks/work-hours-section'
+import { NetworkHoursSection } from '@/components/networks/work-hours-section'
 import { NotFound } from '@/components/not-found'
 import { SearchField } from '@/components/store/store-header'
 import { TABLE_FRAME } from '@/components/table-frame'
@@ -55,12 +55,12 @@ export function PointsPage() {
         key={network.id}
         blocks={[
           { title: 'Точки', untitled: true, content: <PointsTable network={network} /> },
-          // робочий час (рішення власника 2026-12-01): загальний — тут, свій — на сторінці точки й у працівника
-          owner && { title: 'Робочий час', text: 'Коли працюють магазини й склади. Свій графік точки — на її сторінці.', content: <NetworkHoursSection network={network} /> },
+          // робочий час (рішення власника 2026-12-01, 2026-12-04): мережі — тут, свій — на сторінці точки; працівники — за графіком
+          // свого магазину, інакше — свій у цьому магазині («Працівники» → «Що бачить і може» → «Робочий час»)
           owner && {
-            title: 'Робочий час працівників',
-            text: 'Поза графіком (± 30 хв) працівник може лише переглядати. Свій графік людині — «Працівники» → «Що бачить і може».',
-            content: <StaffHoursSection network={network} />,
+            title: 'Робочий час мережі',
+            text: 'Коли працюють усі магазини й склади мережі. Магазину з іншим часом — свій графік на його сторінці. Працівники працюють за графіком свого магазину (± 30 хв); кому інакше — «Працівники» → «Що бачить і може» → «Робочий час».',
+            content: <NetworkHoursSection network={network} />,
           },
           owner && { title: 'Назва мережі', text: 'Так ваш бізнес називається в меню — для вас і працівників.', content: <NetworkName key={network.id} network={network} /> },
           owner && { title: 'Видалення', danger: true, content: <DeleteNetwork network={network} /> },

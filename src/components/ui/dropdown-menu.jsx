@@ -52,10 +52,18 @@ function DropdownMenuItem({
   className,
   inset,
   variant = "default",
+  onPointerLeave,
   ...props
 }) {
   return (
     <DropdownMenuPrimitive.Item
+      // EBox: меню вже закривається (пункт відкрив вікно) — мишка «йде» з пункту, бо зверху з’являється вікно, і Radix переводить
+      // фокус на меню, забираючи його з першого поля вікна: поле вважається «торкнутим» і одразу червоніє («Введіть назву товару»).
+      // Закрите меню фокус не чіпає (2026-12-04).
+      onPointerLeave={(event) => {
+        onPointerLeave?.(event)
+        if (event.currentTarget.closest('[data-state="closed"]')) event.preventDefault()
+      }}
       data-slot="dropdown-menu-item"
       data-inset={inset}
       data-variant={variant}

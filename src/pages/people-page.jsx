@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
-import { Contact, SlidersHorizontal, X } from 'lucide-react'
+import { Contact, MapPin, SlidersHorizontal, X } from 'lucide-react'
 
 import { EmptyTableRow } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
@@ -8,6 +8,7 @@ import { MemberPermissionsDialog } from '@/components/networks/member-permission
 import { menuLabels, MenuPreview } from '@/components/networks/menu-preview'
 import { RolesButton } from '@/components/networks/roles-dialog'
 import { InviteButton, StaffActions } from '@/components/networks/staff-controls'
+import { WorkplaceDialog } from '@/components/networks/workplace-dialog'
 import { SettingsHeader } from '@/components/networks/settings-header'
 import { NotFound } from '@/components/not-found'
 import { PANEL_HEADING } from '@/components/panel-styles'
@@ -22,14 +23,13 @@ import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { useAuth } from '@/hooks/use-auth'
 import { useNetwork } from '@/hooks/use-networks'
 import { canSeePeople } from '@/lib/menu'
-import { canNetwork, getNetworkPeople, isTrusted, memberHoursOf, normalizePermissions, placeName, soloOf } from '@/lib/networks'
+import { canNetwork, getNetworkPeople, isTrusted, memberHoursAt, normalizePermissions, placeName, soloOf, workPlacesOf } from '@/lib/networks'
 import { networkPath } from '@/lib/routes'
 import { smartMatch } from '@/lib/smart-search'
 import { cancelInvite, listInvites, useAccessRequests } from '@/lib/members'
-import { rolesOf } from '@/lib/rules'
+import { rolesOf, workplaceOf, workplaceRules } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
-import { hoursSummary } from '@/lib/work-hours'
-import { staffCommonText } from '@/components/networks/work-hours-section'
+import { hoursSummary, pointHoursOf } from '@/lib/work-hours'
 import { cn } from '@/lib/utils'
 
 const untilFormat = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
@@ -48,6 +48,7 @@ export function PeoplePage() {
   const [search, setSearch] = useSearchParams()
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState(null) // людина, чиє вікно «Що бачить і може» відкрито
+  const [placing, setPlacing] = useState(null) // людина, чиє вікно «Місце роботи й роль» відкрито
   const isOwner = Boolean(network?.access?.isOwner)
   const requests = useAccessRequests()
   // посилання для нових працівників, які ще не створили пароль (server/members.js listInvites)
@@ -79,6 +80,8 @@ export function PeoplePage() {
     const places = [...network.stores, ...network.warehouses]
     const rows = members.map((person) => {
       const rules = normalizePermissions(network.memberPermissions?.[person.id], network)
+      // склади свого магазину, де людина лише бачить залишки (lib/rules workplaceOf)
+      const seen = new Set(workplaceOf(network, rules).sees)
       return {
         id: person.id,
         person,
@@ -87,15 +90,19 @@ export function PeoplePage() {
         trusted: isTrusted(network, person.id),
         rules,
         places: places.filter((x) => rules.locations[x.id]).map((x) => x.name),
+        seen: places.filter((x) => seen.has(x.id)).map((x) => x.name),
         sections: menuLabels(network, rules),
       }
     })
-    const roles = new Map(rolesOf(network).map((r) => [r.key, r.label]))
+    const roleList = rolesOf(network)
+    const roles = new Map(roleList.map((r) => [r.key, r.label]))
     // людина вже створила пароль і є в мережі — її посилання більше не «чекає» (власник 2026-12-03: зареєстрований працівник
     // світився двічі, другим рядком «Чекає пароля», доки сторінку не відкрити наново)
     const joined = new Set(members.map((person) => (person.email ?? '').trim().toLowerCase()).filter(Boolean))
     const invited = invites.filter((invite) => !joined.has((invite.email ?? '').trim().toLowerCase())).map((invite) => {
       const person = { id: `invite:${invite.id}`, lastName: invite.lastName, firstName: invite.firstName, middleName: invite.middleName, email: invite.email }
+      // де працюватиме й де лише бачитиме залишки — так само, як порахує сервер, коли людина створить пароль
+      const future = workplaceOf(network, { locations: workplaceRules(network, invite.storeIds, roleList.find((r) => r.key === invite.preset) ?? null) })
       return {
         id: person.id,
         person,
@@ -104,11 +111,12 @@ export function PeoplePage() {
         owner: false,
         trusted: false,
         rules: null,
-        places: places.filter((x) => invite.storeIds.includes(x.id)).map((x) => x.name),
+        places: places.filter((x) => future.works.includes(x.id)).map((x) => x.name),
+        seen: places.filter((x) => future.sees.includes(x.id)).map((x) => x.name),
         sections: [roles.get(invite.preset) ?? 'Без доступу'],
       }
     })
-    return [...(owner ? [{ id: owner.id, person: owner, name: formatShortName(owner), owner: true, trusted: false, rules: null, places: [], sections: [] }] : []), ...rows, ...invited]
+    return [...(owner ? [{ id: owner.id, person: owner, name: formatShortName(owner), owner: true, trusted: false, rules: null, places: [], seen: [], sections: [] }] : []), ...rows, ...invited]
   }, [network, invites])
 
   const requestBy = new Map(requests.filter((r) => r.networkId === network?.id).map((r) => [r.userId, r]))
@@ -133,7 +141,7 @@ export function PeoplePage() {
   const selected = people.find((p) => p.id === selectedId) ?? null
   const select = (id) => setSearch(id ? { who: id } : {}, { replace: true })
   const trimmed = query.trim()
-  const shown = trimmed ? people.filter((p) => smartMatch(trimmed, [p.name, p.person.email, roleOf(p), p.places, p.sections])) : people
+  const shown = trimmed ? people.filter((p) => smartMatch(trimmed, [p.name, p.person.email, roleOf(p), p.places, p.seen, p.sections])) : people
   const frameRef = useRef(null)
   useArrowSelect({ ids: shown.map((p) => p.id), selectedId, onSelect: select, frameRef })
 
@@ -154,7 +162,7 @@ export function PeoplePage() {
             ? 'Правила довіреного змінює лише власник.'
             : ''
   const state = selected ? stateOf(selected) : null
-  const hours = selected && !selected.owner && !selected.invite ? memberHoursOf(network, selected.id) : null
+  const hours = selected && !selected.owner && !selected.invite ? memberHoursText(network, selected.id) : null
 
   return (
     <StoreLayout
@@ -173,10 +181,17 @@ export function PeoplePage() {
                 Скасувати посилання
               </Button>
             ) : selected && !fixed ? (
-              <Button type="button" className="w-full" aria-haspopup="dialog" onClick={() => setEditing(selected)}>
-                <SlidersHorizontal aria-hidden="true" />
-                Що бачить і може
-              </Button>
+              // спершу просте — де працює і ким (те саме, що у вікні «Новий працівник»), далі тонке — окремі дозволи
+              <div className="flex w-full flex-col gap-3">
+                <Button type="button" variant="secondary" className="w-full" aria-haspopup="dialog" onClick={() => setPlacing(selected)}>
+                  <MapPin aria-hidden="true" />
+                  Місце роботи й роль
+                </Button>
+                <Button type="button" className="w-full" aria-haspopup="dialog" onClick={() => setEditing(selected)}>
+                  <SlidersHorizontal aria-hidden="true" />
+                  Що бачить і може
+                </Button>
+              </div>
             ) : null
           }
         >
@@ -187,8 +202,9 @@ export function PeoplePage() {
                 {state && <Info label="Стан" value={selected.invite ? `${state.label} до ${untilFormat.format(new Date(selected.invite.expiresAt))}` : state.label} />}
                 {selected.person.email && <Info label="Пошта" value={selected.person.email} />}
                 {!selected.owner && !solo && <Info label={selected.invite ? 'Де працюватиме' : 'Де працює'} value={selected.places.join(', ') || 'Ніде'} />}
+                {!selected.owner && selected.seen.length > 0 && <Info label={selected.invite ? 'Бачитиме залишки' : 'Бачить залишки'} value={selected.seen.join(', ')} />}
                 {selected.invite && <Info label="Роль" value={selected.sections[0]} />}
-                {hours && <Info label="Робочий час" value={hours.kind === 'any' ? 'Без обмежень' : hours.kind === 'own' ? hoursSummary(hours.days) : staffCommonText(network)} />}
+                {hours && <Info label="Робочий час" value={hours} />}
               </ListBox>
               {fixed && <p className="text-sm text-muted-foreground">{fixed}</p>}
               {selected.invite && <p className="text-sm text-muted-foreground">Людина ще не відкрила посилання й не створила пароль. Загубили посилання — скасуйте його й створіть нове.</p>}
@@ -206,7 +222,7 @@ export function PeoplePage() {
       {/* у самому верху праворуч від назви (рішення власника 2026-11-29, як «Додати товар»): «Керувати ролями» → «Запросити»; пошук — серед уже доданих */}
       <SettingsHeader network={network} title="Працівники" text="Натисніть людину, щоб побачити її меню й змінити, що їй можна." actions={
           <>
-            {canNetwork(network, 'members') && <RolesButton network={network} />}
+            {isOwner && <RolesButton network={network} />}
             <InviteButton network={network} onChanged={reloadInvites} />
           </>
         }
@@ -229,7 +245,7 @@ export function PeoplePage() {
             ) : (
               shown.map((p) => {
                 const badge = stateOf(p)
-                const places = p.owner ? 'Уся мережа' : p.places.join(', ')
+                const places = p.owner ? 'Уся мережа' : [p.places.join(', '), p.seen.length ? `залишки: ${p.seen.join(', ')}` : ''].filter(Boolean).join(' · ')
                 const sections = p.owner ? 'Усе' : p.sections.join(', ')
                 return (
                   <TableRow
@@ -269,6 +285,7 @@ export function PeoplePage() {
         </Table>
       </div>
 
+      <WorkplaceDialog network={network} member={placing?.person ?? null} open={Boolean(placing)} onOpenChange={(open) => !open && setPlacing(null)} />
       <MemberPermissionsDialog
         network={network}
         member={editing?.person ?? null}
@@ -287,4 +304,24 @@ function Info({ label, value }) {
       <dd className="min-w-0 text-right break-words">{value}</dd>
     </div>
   )
+}
+
+/**
+ * Робочий час людини коротко (рішення власника 2026-12-04): за графіком свого магазину, а де задано свій — «Назва: дні й час».
+ * Одна точка без свого — графік цієї точки.
+ */
+function memberHoursText(network, userId) {
+  if (network.staffAccess?.[userId]?.hours === 'any') return 'Будь-коли'
+  const all = [...(network.stores ?? []), ...(network.warehouses ?? [])]
+  const ids = workPlacesOf(network, userId)
+  const places = ids.length ? all.filter((p) => ids.includes(p.id)) : all
+  const own = memberHoursAt(network, userId)
+  const mine = places.filter((p) => own[p.id])
+  if (mine.length) return mine.map((p) => `${p.name}: ${hoursSummary(own[p.id])}`).join('; ')
+  if (places.length === 1) {
+    const { days } = pointHoursOf(network, places[0])
+    const at = (network.stores ?? []).includes(places[0]) ? 'Як у магазину' : 'Як у складу'
+    return `${at}: ${days ? hoursSummary(days) : 'цілодобово'}`
+  }
+  return 'Як у своїх магазинів і складів'
 }

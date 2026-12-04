@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, X } from 'lucide-react'
+import { ChevronDown, Plus, X } from 'lucide-react'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { SellerMenu } from '@/components/store/seller-menu'
 import { Hint } from '@/components/ui/tooltip'
 import { PILL, PILL_OFF, PILL_ON } from '@/components/pill'
 import { Button } from '@/components/ui/button'
@@ -18,8 +19,10 @@ const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
  * На столі — чий він (рішення власника 2026-12-01, lib/sellers): «Стіл N · Прізвище І. · к-сть» (без фото); вибрали стіл — продає його хазяїн.
  *   desks — { active, desks: [{ desk, number, count, seller }] } (hooks/use-cart useCartDesks);
  *   sellerOf — (id) → профіль продавця столу.
+ *   sellers — { people, current, desks, meId, onChoose } (кілька продавців): вибраний стіл — «Стіл N · Прізвище І. ⌄», натиснули —
+ *   список «Хто продає на цій касі» (власник 2026-12-04: кнопку продавця з шапки кошика прибрати, функцію лишити).
  */
-export function DeskBar({ storeId, desks, canClear, sellerOf = null }) {
+export function DeskBar({ storeId, desks, canClear, sellerOf = null, sellers = null }) {
   const [closing, setClosing] = useState(null) // { desk, number, count }
   const many = desks.desks.length > 1
   const rowRef = useRef(null)
@@ -46,15 +49,33 @@ export function DeskBar({ storeId, desks, canClear, sellerOf = null }) {
             // текст — 12px від лівого краю; «×» — квадрат 32px за 4px від правого, верхнього й нижнього країв, як кнопки в полях (components/field-button),
             // тож сам значок — теж за 12px
             <span key={d.desk} className={cn(PILL, 'gap-0 px-0', active ? PILL_ON : PILL_OFF)}>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={active}
-                className={cn('flex h-full items-center rounded-md px-3 outline-none focus-visible:outline-2 focus-visible:outline-gs-blue', removable && 'pr-1.5')}
-                onClick={() => setActiveDesk(storeId, d.desk)}
-              >
-                {label}
-              </button>
+              {active && sellers ? (
+                <SellerMenu
+                  {...sellers}
+                  trigger={
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked
+                      aria-label={`${label} — змінити продавця`}
+                      className={cn('flex h-full items-center gap-1.5 rounded-md px-3 outline-none focus-visible:outline-2 focus-visible:outline-gs-blue', removable && 'pr-1.5')}
+                    >
+                      {label}
+                      <ChevronDown className="size-4 shrink-0 opacity-80" aria-hidden="true" />
+                    </button>
+                  }
+                />
+              ) : (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={cn('flex h-full items-center rounded-md px-3 outline-none focus-visible:outline-2 focus-visible:outline-gs-blue', removable && 'pr-1.5')}
+                  onClick={() => setActiveDesk(storeId, d.desk)}
+                >
+                  {label}
+                </button>
+              )}
               {removable && (
                 <button
                   type="button"

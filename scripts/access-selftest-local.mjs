@@ -262,7 +262,11 @@ try {
   // застарілий запис без точки її НЕ видаляє
   await push(admin, put('networks', { ...before, stores: before.stores.filter((s) => s.id === 's1') }))
   check('застарілий запис без точки її не видаляє', find(await pull(owner), 'networks', 'n1').stores.length === 3)
-  await push(admin, put('networks', { ...before, stores: before.stores.filter((s) => s.id !== 's2'), archive: [{ kind: 'stores', item: { id: 's2', name: 'Захід' }, links: [], unitIds: [], archivedAt: now }] }))
+  const toArchive = { ...before, stores: before.stores.filter((s) => s.id !== 's2'), archive: [{ kind: 'stores', item: { id: 's2', name: 'Захід' }, links: [], unitIds: [], archivedAt: now }] }
+  // аудит 2026-12-04: у магазині відкрита зміна каси — в архів не можна (і власнику); закрили — можна
+  check('магазин з відкритою зміною — не в архів', fails(await push(admin, put('networks', toArchive))) && find(await pull(owner), 'networks', 'n1').stores.some((s) => s.id === 's2'))
+  await db.query("DELETE FROM records WHERE collection = 'shifts' AND id = 'r2'")
+  await push(admin, put('networks', toArchive))
   n = find(await pull(owner), 'networks', 'n1')
   check('«В архів» — точка пішла, архів доповнився', n.stores.length === 2 && n.archive.length === 2 && !n.memberPermissions[id(guest)].locations.s2, n.archive)
   // видалення з мережі не прибирає чужих людей: неповний запис ВЛАСНИКА (зі спільного пристрою) нічого не стирає

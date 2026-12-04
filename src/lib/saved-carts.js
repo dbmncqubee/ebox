@@ -21,8 +21,7 @@ import { useSyncExternalStore } from 'react'
 
 import { getCurrentUser } from '@/lib/auth'
 import { isFullPhone, phoneDigits } from '@/lib/customers'
-
-const KEY = 'ebox.mock.savedCarts'
+import { SAVED_CARTS_KEY as KEY } from '@/lib/mock-keys'
 
 export class SavedCartError extends Error {
   constructor(message, { field } = {}) {
@@ -210,7 +209,8 @@ export const issueSavedCart = (id, receiptId = null) =>
 /** Скасувати (лише неоплачений: гроші за оплачений — поверненням чека; передоплату — спершу повернути, returned — як у partOf). */
 export function cancelSavedCart(id, returned = null) {
   const old = getSavedCartsSnapshot().find((c) => c.id === id)
-  if (old?.paid) throw new SavedCartError('Кошик оплачено — скасувати можна лише поверненням чека')
+  // оплачений: скасувати — лише коли чек оплати вже повернули (гроші покупцю віддано; аудит 2026-12-04)
+  if (old?.paid && !returned?.has(old.paid.receiptId)) throw new SavedCartError('Кошик оплачено — спершу поверніть чек оплати')
   if (partOf(old, returned)?.live.length) throw new SavedCartError('Спершу поверніть покупцю внесене (чеки передоплати)')
   return patch(id, { status: 'cancelled' })
 }

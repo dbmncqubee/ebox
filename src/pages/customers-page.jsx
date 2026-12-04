@@ -28,7 +28,7 @@ import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { useNetwork } from '@/hooks/use-networks'
 import { useShiftHistory, useShifts } from '@/hooks/use-shifts'
 import { formatUah } from '@/lib/currencies'
-import { addCustomer, canEditCustomers, canSeeCustomers, customerDiscountOf, customerName, deleteCustomer, importCustomers, phoneLabel, updateCustomer } from '@/lib/customers'
+import { addCustomer, canCreateCustomers, canEditCustomers, canSeeCustomers, customerDiscountOf, customerName, deleteCustomer, importCustomers, phoneLabel, updateCustomer } from '@/lib/customers'
 import { customersTemplate, customerTitle, exportCustomersXlsx, parseCustomersFile } from '@/lib/customers-excel'
 import { TemplatePreview } from '@/components/template-preview'
 import { placeName } from '@/lib/networks'
@@ -165,6 +165,9 @@ export function CustomersPage() {
 
   const editable = allowed.filter(canEditCustomers)
   const target = editable[0] ?? null
+  // «Додати покупця» — і з правилом «Створювати нових покупців» (як на касі й на сервері); імпорт з Excel — лише «Змінювати…»
+  const creatable = allowed.filter(canCreateCustomers)
+  const addTarget = creatable[0] ?? null
   const selected = list.find((c) => c.id === selectedId) ?? null
   const selectedNet = selected ? allowed.find((n) => n.id === selected.networkId) : null
   const canEdit = selected ? canEditCustomers(selectedNet) : false
@@ -274,8 +277,8 @@ export function CustomersPage() {
             open={templateOpen}
             onOpenChange={setTemplateOpen}
           />
-          {editable.length > 0 && (
-            <Button type="button" disabled={!target} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'add', network: target })}>
+          {creatable.length > 0 && (
+            <Button type="button" disabled={!addTarget} aria-haspopup="dialog" onClick={() => setDialog({ kind: 'add', network: addTarget })}>
               <UserPlus aria-hidden="true" />
               Додати покупця
             </Button>
@@ -497,6 +500,8 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
           <FormField id={`${id}-email`} label="Пошта" optional error={errors.email}>
             {(p) => <Input {...p} type="email" inputMode="email" value={form.email} onChange={set('email')} autoComplete="off" placeholder="name@example.com" />}
           </FormField>
+          {/* знижку покупцю задає лише той, хто змінює покупців (сервер інакше її відкидає) */}
+          {canEditCustomers(network) && (
           <FormField
             id={`${id}-discount`}
             label="Знижка покупця"
@@ -511,6 +516,7 @@ function CustomerDialog({ open, customer, network, onOpenChange, onSaved }) {
               </AddonField>
             )}
           </FormField>
+          )}
           <FormField id={`${id}-note`} label="Примітка" optional>
             {(p) => <Input {...p} value={form.note} onChange={set('note')} autoComplete="off" placeholder="Напр. постійна покупниця" />}
           </FormField>

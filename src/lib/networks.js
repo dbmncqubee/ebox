@@ -29,12 +29,12 @@ import {
   subscribe as subscribeAuth,
 } from '@/lib/auth'
 import { BASE_CURRENCY, catalogCurrency, CUSTOM_CODE } from '@/lib/currencies'
-import { PRODUCTS_KEY, SHIFTS_KEY } from '@/lib/mock-keys'
+import { PRODUCTS_KEY, SAVED_CARTS_KEY, SHIFTS_KEY } from '@/lib/mock-keys'
 import { grantedRules, allRulesFor, normalizeRules, onlyHaveHere, viewOnlyRules } from '@/lib/rules'
 import { storeSellerIds } from '@/lib/sellers'
 import { moveStock } from '@/lib/stock-move'
 import { plural, PRODUCT_FORMS } from '@/lib/plural'
-import { daysOf } from '@/lib/work-hours'
+import { daysOf, staffSchedules } from '@/lib/work-hours'
 import { newId } from '@/lib/utils'
 
 const NETWORKS_KEY = 'ebox.mock.networks'
@@ -151,9 +151,19 @@ export function isReadOnly(networkId, userId = getCurrentUser()?.id) {
   return Boolean(token && networkId && getOutOfHours()[token]?.[networkId])
 }
 
+/** Точки мережі, де в людини зараз неробочий час (робочий час по точках, server/members.js): там лише перегляд, в інших — працює. */
+export function closedPlaces(networkId, userId = getCurrentUser()?.id) {
+  const token = userId ? getAccountToken(userId) : null
+  return (token && networkId && getOutOfHours()[token]?.[`closed:${networkId}`]?.ids) || []
+}
+
 function permissionsOf(network, userId) {
   const rules = normalizeRules(network.memberPermissions?.[userId], network)
-  return isReadOnly(network.id, userId) ? viewOnlyRules(rules) : rules
+  if (isReadOnly(network.id, userId)) return viewOnlyRules(rules)
+  const closed = closedPlaces(network.id, userId)
+  if (!closed.length) return rules
+  const view = viewOnlyRules(rules).locations
+  return { ...rules, locations: Object.fromEntries(Object.entries(rules.locations).map(([id, r]) => [id, closed.includes(id) ? view[id] : r])) }
 }
 
 /** Довірений: має правило «Працівники» (його правила й доступ змінює лише власник). */
@@ -652,20 +662,12 @@ export async function createNetworkFor(networkId, kind, locationId, name) {
   return { network, moved: true }
 }
 
-/**
- * Робочий час працівників (лише власник; src/lib/work-hours.js, перевіряє server/members.js):
- *   network.staffHours = { days: [Пн…Нд] } — окремий загальний графік працівників (немає — за графіком їхніх магазинів і складів:
- *   network.hours / item.hours, lib/work-hours pointHoursOf; там теж немає — без обмежень);
- *   network.staffAccess[userId].hours — свій графік працівника { days } або 'any' (без обмежень); немає — загальний;
- *   network.staffAccess[userId].allowUntil — «Дозволити працювати сьогодні».
- * Працівник працює лише в межах свого графіка (± 30 хв), навіть з відкритою зміною.
+/*
+ * Робочий час працівників (лише власник; src/lib/work-hours.js staffSchedules, перевіряє server/members.js). Рішення власника
+ * 2026-12-04: загального графіка працівників немає — людина працює за графіком свого магазину чи складу (network.hours / item.hours),
+ * а якщо в неї інакше — свій графік у цій точці: network.staffAccess[userId].hoursAt = { [точка]: { days } }.
+ * network.staffAccess[userId].allowUntil — «Дозволити працювати сьогодні». Поза графіком (± 30 хв) — лише перегляд.
  */
-export function setStaffHours(networkId, hours) {
-  return updateOwnNetwork(networkId, (network) => {
-    const { staffHours: _old, ...rest } = network
-    return hours ? { ...rest, staffHours: { days: daysOf(hours) } } : rest
-  })
-}
 
 /** Загальний графік магазинів і складів (лише власник): { days } або null — цілодобово. */
 export function setNetworkHours(networkId, hours) {
@@ -695,18 +697,43 @@ function patchStaffAccess(network, userId, patch) {
   return { ...network, staffAccess: Object.keys(next).length ? { ...others, [userId]: next } : others }
 }
 
-/** Графік працівника: { days } — свій, 'any' — без обмежень, null — загальний графік мережі. */
-export function setMemberHours(networkId, userId, hours) {
-  const value = hours === 'any' ? 'any' : hours ? { days: daysOf(hours) } : undefined
-  return updateOwnNetwork(networkId, (network) => patchStaffAccess(network, userId, { hours: value }))
+/**
+ * Свої графіки працівника по точках: { [точка]: days[7] } (точки, якої немає в списку, — як у неї самої). Старе поле
+ * staffAccess[id].hours (один графік на всі точки чи 'any') прибирається — тепер діє лише те, що збережено тут.
+ */
+export function setMemberHours(networkId, userId, byPlace) {
+  const entries = Object.entries(byPlace ?? {}).filter(([, days]) => days)
+  const hoursAt = entries.length ? Object.fromEntries(entries.map(([id, days]) => [id, { days: daysOf({ days }) }])) : undefined
+  return updateOwnNetwork(networkId, (network) => patchStaffAccess(network, userId, { hoursAt, hours: undefined }))
 }
 
-/** Графік працівника в мережі: { kind: 'network' | 'own' | 'any', days } — days, що діють (null — без обмежень). */
-export function memberHoursOf(network, userId) {
-  const own = network.staffAccess?.[userId]?.hours
-  if (own === 'any') return { kind: 'any', days: null }
-  if (own?.days) return { kind: 'own', days: daysOf(own) }
-  return { kind: 'network', days: daysOf(network.staffHours) }
+/**
+ * Свої графіки працівника по точках, як їх показати й змінювати: { [точка]: days[7] }. Старий один графік на всі точки
+ * (staffAccess[id].hours.days) — як свій у кожній точці; старе 'any' — немає своїх (діє, доки не збережуть заново).
+ */
+export function memberHoursAt(network, userId) {
+  const access = network.staffAccess?.[userId]
+  const out = {}
+  const legacy = access?.hours?.days ? daysOf(access.hours) : null
+  for (const p of [...(network.stores ?? []), ...(network.warehouses ?? [])]) {
+    const own = access?.hoursAt?.[p.id]
+    if (own?.days) out[p.id] = daysOf(own)
+    else if (legacy) out[p.id] = legacy
+  }
+  return out
+}
+
+/** Точки, де людина працює (є хоч одне правило) — як рахує сервер (server/members.js schedulesOf). */
+export function workPlacesOf(network, userId) {
+  const rules = normalizeRules(network.memberPermissions?.[userId], { ...network, stores: network.stores ?? [], warehouses: network.warehouses ?? [] })
+  return Object.entries(rules.locations ?? {})
+    .filter(([, r]) => r && Object.values(r).some(Boolean))
+    .map(([id]) => id)
+}
+
+/** Чи діє на людину графік узагалі (хоч одна її точка не цілодобова — робочий час по точках) — тоді є сенс «Дозволити працювати сьогодні». */
+export function memberHasHours(network, userId) {
+  return staffSchedules(network, userId, workPlacesOf(network, userId)).some(Boolean)
 }
 
 /** «Дозволити зараз»: працівник може працювати поза робочим часом до until (ISO) або null — скасувати. */
@@ -858,6 +885,28 @@ export function getArchiveSnapshot() {
 }
 
 /**
+ * Магазин не прибрати (в архів, видалити), поки в ньому відкрита зміна чи чекають відкладені кошики, за які вже взяли гроші
+ * (оплачені чи з передоплатою): їх треба видати чи повернути гроші (аудит 2026-12-04). Сервер перевіряє те саме (server/access.js).
+ */
+function storeBusy(networkId, storeId) {
+  if (Object.values(readMap(SHIFTS_KEY)).some((s) => s?.networkId === networkId && s?.storeId === storeId)) {
+    throw new NetworkError('У магазині відкрита зміна. Спершу закрийте її.', { code: 'SHIFT_OPEN' })
+  }
+  let carts = []
+  try {
+    carts = JSON.parse(readRaw(SAVED_CARTS_KEY) ?? '[]')
+  } catch {
+    carts = []
+  }
+  const paid = (Array.isArray(carts) ? carts : []).filter(
+    (c) => c?.networkId === networkId && c?.storeId === storeId && c.status === 'waiting' && (c.paid || (c.payments ?? []).length)
+  )
+  if (paid.length) {
+    throw new NetworkError(`У магазині чекають оплачені відкладені кошики (${paid.map((c) => c.number).join(', ')}). Спершу видайте їх чи поверніть гроші.`, { code: 'SAVED_CARTS_PAID' })
+  }
+}
+
+/**
  * «В архів» (правило «Видаляти» в точці): точка зникає з мережі, дані лишаються. Магазин з відкритою
  * зміною — не можна (спершу закрити зміну). Правила учасників у точці зникають (як при видаленні).
  */
@@ -868,9 +917,7 @@ export async function archiveLocation(networkId, kind, locationId) {
   if (!hasRuleIn(network, user.id, locationId, 'deleteLocation')) throw FORBIDDEN()
   const item = network[kind]?.find((l) => l.id === locationId)
   if (!item) throw new NetworkError(kind === 'stores' ? 'Магазин не знайдено' : 'Склад не знайдено', { code: 'NOT_FOUND' })
-  if (kind === 'stores' && Object.values(readMap(SHIFTS_KEY)).some((s) => s?.networkId === networkId && s?.storeId === locationId)) {
-    throw new NetworkError('У магазині відкрита зміна. Спершу закрийте її.', { code: 'SHIFT_OPEN' })
-  }
+  if (kind === 'stores') storeBusy(networkId, locationId)
 
   const isLink = (l) => l.storeId === locationId || l.warehouseId === locationId
   const units = kind === 'stores' ? (network.prro?.units ?? []).filter((u) => u.storeId === locationId) : []
@@ -961,6 +1008,7 @@ export async function deleteLocation(networkId, kind, locationId) {
   const all = readAll()
   const network = findAccessibleNetwork(all, user.id, networkId)
   if (!hasRuleIn(network, user.id, locationId, 'deleteLocation')) throw FORBIDDEN()
+  if (kind === 'stores') storeBusy(networkId, locationId)
 
   // правила учасників у цій точці зникають разом із нею
   const memberPermissions = Object.fromEntries(

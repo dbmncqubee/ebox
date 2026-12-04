@@ -150,6 +150,8 @@ function shiftFor(access, shift, closed) {
   return { id, number, registrarId, networkId, storeId, mode, openedAt, ...(closedAt ? { closedAt } : {}), cashierName, runtime, receipts: returns, service: [], partial: true }
 }
 
+const pausedOnly = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([, v]) => v?.paused).map(([id]) => [id, { paused: true }]))
+
 function viewNetwork(access, network) {
   // декларація ФОП, архів і чужі правила — лише власнику; з правилом «Учасники» — і правила інших; доходи ФОП мережі
   // (fopTax) — лише власнику; зарплата (payroll, payrollExtras — від прибраної сторінки «Зарплата») — нікому, крім власника
@@ -160,7 +162,8 @@ function viewNetwork(access, network) {
   return {
     ...rest,
     memberPermissions: access.net('members') ? (memberPermissions ?? {}) : own(memberPermissions),
-    staffAccess: own(staffAccess),
+    // з правилом «Учасники» — ще й хто призупинений (меню «Призупинити / Відновити»; аудит 2026-12-04); графіки й дозволи — лише свої
+    staffAccess: access.net('members') ? { ...pausedOnly(staffAccess), ...own(staffAccess) } : own(staffAccess),
     sellers,
     partial: true,
   }
@@ -182,8 +185,10 @@ export function viewRecord(access, collection, data) {
     }
     case 'stockDocs':
       if (!seesDoc(access, data)) return null
-      // скільки було в точці, що відправляла (before), — лише тому, хто бачить її залишки
-      const hideBefore = data.type === 'transfer' && !access.stockAt.has(data.fromId) && (data.lines ?? []).some((l) => 'before' in l)
+      // скільки було в точці (before; переміщення — у тій, що відправляла), — лише тому, хто бачить її залишки (аудит 2026-12-04:
+      // раніше лише для переміщень — прихід чи списання показували залишок точки й тому, хто там залишків не бачить)
+      const beforeAt = data.type === 'transfer' ? data.fromId : data.storeId
+      const hideBefore = !access.stockAt.has(String(beforeAt)) && (data.lines ?? []).some((l) => 'before' in l)
       if (access.purchase && !hideBefore) return data
       const line = ({ before, ...l }) => ({ ...l, ...(before !== undefined && !hideBefore ? { before } : {}), ...(access.purchase ? {} : { price: null }) })
       return { ...data, lines: (data.lines ?? []).map(line), partial: true }
@@ -391,8 +396,8 @@ const NETWORK_FIELDS = {
   productGroups: ['productGroups', 'discountPolicy', 'promos'],
   // devices — прив’язані комп’ютери магазинів (server/workplace.js); cashRegisters — каси магазинів (src/lib/kasy-core.js)
   cash: ['prro', 'cashSettings', 'devices', 'cashRegisters'],
-  // ролі (шаблони галочок): лише проставляють галочки, довірений дає лише те, що має сам (grantedRules, rulesFromInvite)
-  members: ['roles'],
+  // ролі (шаблони галочок) — ЛИШЕ власник (аудит 2026-12-04): довірений міг би дописати в «Касира» зайві правила, і власник,
+  // запрошуючи «Касира», дав би їх, не бачачи. Тому «roles» тут немає — змінює лише власник (шлях власника вище)
 }
 
 const byId = (list) => new Map((list ?? []).map((x) => [x.id, x]))
@@ -510,6 +515,17 @@ function withPlace(raw, network, id, rules) {
   return { ...own, locations: { ...(own.locations ?? {}), [id]: rules } }
 }
 
+/** staffAccess із пристрою, але paused — як на сервері. */
+function keepPaused(old = {}, next = {}) {
+  const out = {}
+  for (const id of new Set([...Object.keys(old ?? {}), ...Object.keys(next ?? {})])) {
+    const { paused: _p, ...rest } = next?.[id] ?? {}
+    const row = old?.[id]?.paused ? { ...rest, paused: true } : rest
+    if (Object.keys(row).length) out[id] = row
+  }
+  return out
+}
+
 /** Приховане, якого в записі з пристрою немає (partial), лишаємо, як на сервері. */
 function restoreHidden(collection, old, data) {
   if (!data.partial || !old) return data
@@ -558,7 +574,11 @@ export function guardPut(access, collection, old, data) {
   // мережа й від власника: людей додає й прибирає лише сервер (server/members.js), дохід ФОП — теж (server/fops.js)
   // sellers — лише вигляд для працівника (viewNetwork), не зберігається
   if (access.owner && collection === 'networks' && old) data = { ...data, memberIds: old.memberIds ?? [], fops: undefined, fopTax: undefined, sellers: undefined }
+  // «Призупинити» / «Відновити» — лише сервер (server/members.js setMemberStatus, відповідь на запит): застарілий запис мережі з
+  // пристрою власника не знімає й не ставить паузу (аудит 2026-12-04)
+  if (access.owner && collection === 'networks' && old) data = { ...data, staffAccess: keepPaused(old.staffAccess, data.staffAccess) }
   if (access.owner && collection === 'networks' && !old) data = { ...data, fops: undefined, fopTax: undefined, sellers: undefined }
+  if (collection === 'stockDocs') checkLivePlaces(access.network, old, data)
   if (access.owner) return collection === 'networks' ? checkKasy(old, withoutPartial(restoreHidden(collection, old, data))) : withoutPartial(restoreHidden(collection, old, data))
   if (old && old.networkId !== undefined && data.networkId !== old.networkId) throw forbidden()
   switch (collection) {
@@ -597,7 +617,29 @@ function guardSavedCart(access, old, data) {
   // порівнюємо поля, а не JSON-рядок: база (jsonb) міняє порядок ключів
   const paidKey = (p) => (p ? [p.receiptId, Number(p.amount), p.at, p.number ?? null, p.fiscalNumber ?? null].join('|') : '')
   if (old?.paid && paidKey(old.paid) !== paidKey(data.paid)) throw forbidden('Оплату відкладеного кошика не змінюють')
+  // передоплата (order, payments) — те саме (аудит 2026-12-04): внесене лише додається, замовлення не міняють
+  const payKey = (p) => [p.receiptId, Number(p.amount), p.at, p.kind ?? null].join('|')
+  const was = (old?.payments ?? []).map(payKey)
+  const now = (Array.isArray(data.payments) ? data.payments : []).map(payKey)
+  if (was.some((k, i) => now[i] !== k)) throw forbidden('Внесене за відкладений кошик не змінюють')
+  if (old?.order && JSON.stringify(orderKey(old.order)) !== JSON.stringify(orderKey(data.order))) throw forbidden('Замовлення з передоплатою не змінюють')
   return data
+}
+
+/** Замовлення з передоплатою — поля, що не міняються (порядок ключів jsonb не важить). */
+const orderKey = (o) => (o ? [o.prepayReceiptId ?? null, Number(o.total), o.customerId ?? null] : null)
+
+/**
+ * Документ рухає залишки (прихід, списання проведено; переміщення відправлено чи прийнято) — лише в точках, що є в мережі: не в
+ * архівній чи видаленій (аудит 2026-12-04; товар пішов би «в нікуди»). Чернетки й давні документи — як були.
+ */
+function checkLivePlaces(network, old, data) {
+  if (!network || !data || old?.status === data.status) return
+  const live = new Set([...(network.stores ?? []), ...(network.warehouses ?? [])].map((l) => String(l.id)))
+  const moving = data.type === 'transfer' ? ['sent', 'received'].includes(data.status) : data.status === 'posted'
+  if (!moving) return
+  const ids = data.type === 'transfer' ? (data.status === 'sent' ? [data.fromId, data.toId] : [data.toId]) : [data.storeId]
+  if (ids.some((id) => id != null && !live.has(String(id)))) throw forbidden('Цієї точки вже немає в мережі (архів чи видалено)')
 }
 
 /** Видалити запис може ця людина? Ні — FORBIDDEN. (Мережу — лише власник: server/sync.js.) */
@@ -612,7 +654,8 @@ export function guardDelete(access, collection, old) {
     shifts: () => has(old.storeId, 'sell'),
     shiftsHistory: () => false,
     // оплачений відкладений кошик не видаляють (гроші вже взяли — лише повернення чека)
-    savedCarts: () => has(old.storeId, 'sell') && !old.paid,
+    // і з передоплатою — гроші внесено (лише повернення чеків і «Скасувати»)
+    savedCarts: () => has(old.storeId, 'sell') && !old.paid && !(old.payments ?? []).length,
     stockDocs: () => {
       // чернетку — хто її складає; надісланий запит скасовує той, хто просив
       const list = old.type === 'transfer' && old.status === 'requested' ? [[old.toId, 'transferRequest']] : ['draft', 'request-draft'].includes(old.status) ? docStepRule(old) : null

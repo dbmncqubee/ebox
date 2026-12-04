@@ -8,7 +8,7 @@ import { groupTree } from '@/lib/discounts'
  * «Усі» → групи верхнього рівня, де є товари; вибрали групу з підгрупами — наступним рядком її підгрупи
  * («Усі в «Напої»» → «Вода» → «Соки»). Не вміщаються — прокрутка вбік. Груп немає — рядка немає.
  * value — id групи або null («Усі»); withNone — у першому рядку ще «Без групи» (value 'none'), якщо такі товари є.
- * counts — біля назви сірим, скільки в групі товарів разом із підгрупами («Генератори 412»; «Товари», новий вигляд 2026-12-02).
+ * counts — біля назви тим самим кольором, що й назва (власник 2026-12-04: «цифр майже не видно — колір такий самий, як у тексту»), скільки в групі товарів разом із підгрупами («Генератори 412»; «Товари», новий вигляд 2026-12-02).
  */
 export function GroupPills({ groups, products, value, onChange, withNone = false, counts = false }) {
   const tree = useMemo(() => groupTree(groups), [groups])
@@ -28,7 +28,7 @@ export function GroupPills({ groups, products, value, onChange, withNone = false
     }
     return { used: set, loose: without, sizes: n }
   }, [byId, products])
-  const count = (n) => counts && <span className="text-muted-foreground">{n.toLocaleString('uk-UA')}</span>
+  const count = (n) => counts && <span>{n.toLocaleString('uk-UA')}</span>
   const top = tree.filter((g) => g.depth === 0 && used.has(g.id))
   if (top.length === 0) return null
   // ланцюжок вибраної групи: верхня → … → вибрана; підгрупи показуємо для кожної в ланцюжку, що їх має

@@ -119,15 +119,20 @@ export function TitleForm({ edit, onDone }) {
   )
 }
 
-/** Червоний блок унизу сторінки: що станеться → кнопка (вікно підтвердження — у ній). */
+/**
+ * «Видалення» внизу сторінки — рядок, як усі (як у налаштуваннях Claude, 2026-12-04): що станеться ліворуч → червона кнопка праворуч
+ * (вікно підтвердження — у ній). Без рамки: червоні — назва розділу й кнопка.
+ */
 function DangerZone({ title, text, children }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive bg-card p-3">
-      <div className="flex min-w-60 flex-1 flex-col gap-1">
-        <span className="text-sm font-semibold">{title}</span>
-        <span className="text-xs text-muted-foreground">{text}</span>
+    <div className="@container">
+      <div className="flex flex-col gap-x-8 gap-y-3 py-3 @xl:flex-row @xl:items-center">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-sm font-medium">{title}</span>
+          <span className="max-w-[42rem] text-xs text-muted-foreground">{text}</span>
+        </div>
+        <div className="flex shrink-0 justify-end">{children}</div>
       </div>
-      {children}
     </div>
   )
 }

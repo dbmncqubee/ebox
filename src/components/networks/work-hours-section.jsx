@@ -4,7 +4,7 @@ import { TimeField } from '@/components/time-field'
 import { Switch } from '@/components/ui/switch'
 import { Segmented } from '@/components/segmented'
 import { FieldPair, FormBox, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
-import { setNetworkHours, setPointHours, setStaffHours } from '@/lib/networks'
+import { setNetworkHours, setPointHours } from '@/lib/networks'
 import { DAY_FULL, daysOf, hoursSummary, pointHoursOf, presetDays, presetOf } from '@/lib/work-hours'
 
 const MODES = [
@@ -18,10 +18,10 @@ export const DEFAULT_TIME = { from: '09:00', to: '21:00' }
 /*
  * Робочий час (рішення власника 2026-12-01: «перенеси в «Магазини й склади» загальним, і окремо в магазині й складі — час
  * роботи може бути різний; для працівників — один загальний і свій кожному»):
- *   «Магазини й склади» → «Робочий час» (NetworkHoursSection) — загальний графік точок network.hours;
- *                       → «Робочий час працівників» (StaffHoursSection) — як у точок або окремий network.staffHours;
+ *   «Магазини й склади» → «Робочий час мережі» (NetworkHoursSection) — загальний графік точок network.hours;
  *   сторінка магазину чи складу → «Робочий час» (PointHoursSection) — як у мережі / свій / цілодобово;
- *   «Працівники» → «Що бачить і може» → «Робочий час» — свій графік людини.
+ *   «Працівники» → «Що бачить і може» → «Робочий час» — людина працює за графіком свого магазину, а якщо інакше — свій графік
+ *   у цьому магазині (рішення власника 2026-12-04; загального графіка працівників більше немає).
  * Поза графіком (± 30 хв) працівник лише переглядає (server/members.js). Усе — лише власник; зберігається одразу.
  */
 
@@ -56,12 +56,14 @@ export function NetworkHoursSection({ network }) {
     <FormBox>
       <SwitchRow
         id={id}
-        label="Графік роботи"
-        description={days ? hoursSummary(days) : 'Зараз — цілодобово, без вихідних'}
+        label="Графік роботи мережі"
+        description={days ? `${hoursSummary(days)} — для всіх магазинів і складів, крім тих, де задано свій` : 'Вимкнено — магазини й склади працюють цілодобово'}
         checked={Boolean(days)}
         onChange={(on) => save(on ? presetDays('everyday', DEFAULT_TIME) : null)}
-      />
-      {days && <ScheduleEditor id={`network-hours-${network.id}`} label="Магазини й склади" days={days} onChange={save} />}
+      >
+        {/* дні й час — під перемикачем, з відступом (як у налаштуваннях Claude, 2026-12-04) */}
+        {days && <ScheduleEditor id={`network-hours-${network.id}`} label="Магазини й склади" days={days} onChange={save} />}
+      </SwitchRow>
       <SaveError error={error} />
     </FormBox>
   )
@@ -82,7 +84,7 @@ export function PointHoursSection({ network, kind, item }) {
   return (
     <FormBox>
       <SettingRow
-        label="Графік"
+        label={`Графік ${kind === 'stores' ? 'магазину' : 'складу'}`}
         hint={
           hours.kind === 'own'
             ? 'Свій графік — дні й час нижче'
@@ -101,51 +103,12 @@ export function PointHoursSection({ network, kind, item }) {
           />
         }
       />
-      {hours.kind === 'own' && <ScheduleEditor id={`point-hours-${item.id}`} label={item.name} days={hours.days} onChange={(days) => save({ days })} />}
-      <SaveError error={error} />
-    </FormBox>
-  )
-}
-
-const STAFF_KINDS = [
-  { value: 'points', label: 'Як у точок' },
-  { value: 'own', label: 'Окремий графік' },
-]
-
-/** Як коротко сказати загальний графік працівників: «Як у магазинів і складів» чи окремий. */
-export function staffCommonText(network) {
-  const own = daysOf(network.staffHours)
-  if (own) return hoursSummary(own)
-  return 'Як у своїх магазинів і складів'
-}
-
-/**
- * Загальний графік працівників: «Як у точок» — працюють, коли відкрито їхній магазин чи склад; «Окремий графік» — свій для всіх
- * (network.staffHours). Свій графік людині — «Працівники» → «Що бачить і може» → «Робочий час».
- */
-export function StaffHoursSection({ network }) {
-  const days = daysOf(network.staffHours)
-  const [save, error] = useSave((next) => setStaffHours(network.id, next ? { days: next } : null))
-  const points = daysOf(network.hours)
-  return (
-    <FormBox>
-      <SettingRow
-        label="Графік працівників"
-        hint={
-          days
-            ? 'Окремий графік — дні й час нижче'
-            : `Працюють, коли відкрито їхній магазин чи склад${points ? ` (у мережі — ${hoursSummary(points)}; у точки може бути свій графік)` : ''}. Без графіка точок — будь-коли`
-        }
-        control={
-          <Segmented
-            label="Графік працівників"
-            options={STAFF_KINDS}
-            value={days ? 'own' : 'points'}
-            onChange={(next) => save(next === 'own' ? (points ?? presetDays('weekdays', DEFAULT_TIME)) : null)}
-          />
-        }
-      />
-      {days && <ScheduleEditor id={`staff-hours-${network.id}`} label="Працівники" days={days} onChange={save} />}
+      {/* дні й час — з відступом під вибором (як у налаштуваннях Claude, 2026-12-04) */}
+      {hours.kind === 'own' && (
+        <div className="flex flex-col @xl:pl-7">
+          <ScheduleEditor id={`point-hours-${item.id}`} label={item.name} days={hours.days} onChange={(days) => save({ days })} />
+        </div>
+      )}
       <SaveError error={error} />
     </FormBox>
   )
@@ -155,7 +118,7 @@ function TimeRange({ id, value, onChange, label }) {
   // час — з вікна вибору (components/time-field)
   const set = (key) => (v) => v && onChange({ ...value, [key]: v })
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex w-62 items-center justify-between gap-2">
       <TimeField id={`${id}-from`} value={value.from} onChange={(v) => set('from')(v)} label={`${label}: з`} />
       <span className="text-sm text-muted-foreground" aria-hidden="true">
         –
@@ -166,9 +129,9 @@ function TimeRange({ id, value, onChange, label }) {
 }
 
 /**
- * Редактор днів і часу — поля тієї самої картки-форми (варіант «Б», 2026-12-03): «Дні» (Щодня / Пн–Пт / Свій графік) і поруч
- * «Щодня» / «Пн–Пт» — час «з – до» (сб, нд — вихідні); «Свій графік» — сім днів по два в ряд: назва зверху → перемикач «працює»
- * і час (або «Вихідний»).
+ * Редактор днів і часу — рядки (як у налаштуваннях Claude, 2026-12-04): «Дні» (Щодня / Пн–Пт / Свій графік) → «Щодня» / «Пн–Пт» —
+ * час «з – до» (сб, нд — вихідні); «Свій графік» — сім щільних рядків без ліній: назва дня ліворуч → праворуч перемикач «працює» і
+ * час (або «Вихідний» тієї самої ширини — перемикачі стоять рівно один під одним).
  * days — 7 днів (з понеділка), кожен { from, to } або null; onChange(days).
  */
 export function ScheduleEditor({ id, label, days, onChange }) {
@@ -192,12 +155,13 @@ export function ScheduleEditor({ id, label, days, onChange }) {
         )}
       </FieldPair>
       {mode === 'custom' && (
-        <FieldPair>
+        <div className="flex flex-col pb-2">
           {DAY_FULL.map((name, i) => (
             <SettingRow
               key={name}
               label={name}
               inline
+              className="py-1"
               control={
                 // перемикач «працює» — перед часом, як у всіх перемикачів (перед тим, що він вмикає)
                 <span className="flex min-h-10 items-center gap-3">
@@ -209,13 +173,13 @@ export function ScheduleEditor({ id, label, days, onChange }) {
                   {days[i] ? (
                     <TimeRange id={`${id}-${i}`} label={name} value={days[i]} onChange={(v) => onChange(days.map((d, j) => (j === i ? v : d)))} />
                   ) : (
-                    <span className="text-sm text-muted-foreground">Вихідний</span>
+                    <span className="w-62 text-sm text-muted-foreground">Вихідний</span>
                   )}
                 </span>
               }
             />
           ))}
-        </FieldPair>
+        </div>
       )}
     </>
   )

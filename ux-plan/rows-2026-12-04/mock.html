@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Рядки «як у налаштуваннях Claude» і таблиці — макет</title>
+<!--
+  Пропозиція власнику 2026-12-04: «логіка розташування елементів — як у тебе (вікно «Налаштування» Claude); не подобається, що
+  скрізь — у вікнах, налаштуваннях, на сторінках — усе одне під одним», «не подобається табличка».
+  mock.html#s=net|profile|goods&d=pc|phone&theme=dark|light&t=a|b|tiles. Дані демонстраційні (вигадані магазини, люди, товари).
+-->
+<style>
+@font-face { font-family: "Jost Variable"; font-weight: 100 900; src: url("../../node_modules/@fontsource-variable/jost/files/jost-cyrillic-wght-normal.woff2") format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Jost Variable"; font-weight: 100 900; src: url("../../node_modules/@fontsource-variable/jost/files/jost-latin-wght-normal.woff2") format("woff2"); }
+[data-theme="light"] { --bg:#fafafa; --card:#ffffff; --rail:#f4f4f5; --line:#e4e4e7; --text:#09090b; --muted:#71717a; --field:#f4f4f5; --hover:#09090b08; --soft:#09090b0a;
+  --accent:#4f5bd5; --accent-fg:#ffffff; --accent-soft:#4f5bd51a; --red:#dc2626; --green:#16a34a; --seg:#ffffff; --seg-fg:#09090b; --off:#d4d4d8; --pop:#ffffff; }
+[data-theme="dark"] { --bg:#09090b; --card:#131316; --rail:#0e0e10; --line:#27272a; --text:#fafafa; --muted:#a1a1aa; --field:#1c1c1f; --hover:#ffffff08; --soft:#ffffff0d;
+  --accent:#8189ff; --accent-fg:#09090b; --accent-soft:#8189ff24; --red:#f87171; --green:#4ade80; --seg:#2c2c31; --seg-fg:#ffffff; --off:#3f3f46; --pop:#131316; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 400 14px/1.45 "Jost Variable", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+b { font-weight: 600; }
+.muted { color: var(--muted); }
+
+/* оболонка */
+.app { display: flex; min-height: 100vh; }
+.rail { width: 64px; flex: none; background: var(--rail); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0; }
+.rail .logo { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg,#6d78ea,#4f5bd5); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 18px; margin-bottom: 8px; }
+.rail i { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--muted); }
+.rail i.on { background: var(--accent); color: var(--accent-fg); }
+.main { flex: 1; min-width: 0; padding: 40px 32px 64px; }
+body.phone { width: 390px; overflow: hidden; }
+.phone .main { padding: 16px 16px 96px; }
+.topbar { display: none; }
+.phone .topbar { display: flex; height: 56px; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--rail); font-weight: 600; font-size: 16px; }
+.phone .rail { display: none; }
+.phone .app { flex-direction: column; }
+.tabbar { display: none; }
+.phone .tabbar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: fixed; left: 12px; width: 366px; bottom: 12px; height: 60px; padding: 6px; border-radius: 16px; background: #09090b; }
+[data-theme="dark"] .phone .tabbar { background: #1c1c1f; }
+.tabbar span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: #fafafab3; border-radius: 12px; }
+.tabbar span.on { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+
+/* сторінка — одна колонка до 880px по центру */
+.page { max-width: 880px; margin: 0 auto; }
+.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+.sub { color: var(--muted); margin-top: 6px; max-width: 60ch; }
+.phone h1 { font-size: 22px; }
+.phone .head { flex-direction: column; gap: 16px; }
+.phone .head .btn.accent { width: 100%; justify-content: center; }
+
+/* розділ: назва → рядки через лінію; без карток */
+.sec { margin-top: 40px; }
+.sec > h2 { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; margin: 0 0 4px; }
+.sec > h2.red { color: var(--red); }
+.badge { height: 22px; padding: 0 8px; border-radius: 6px; background: var(--soft); color: var(--muted); font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; }
+.sec > .lead { color: var(--muted); margin: 0 0 4px; max-width: 64ch; }
+.rows > .row + .row, .rows > .row + .group, .rows > .group + .row { border-top: 1px solid var(--line); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: 16px 0; min-height: 72px; }
+.row .t { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.row .t .n { font-size: 15px; font-weight: 500; }
+.row .t .d { color: var(--muted); max-width: 60ch; }
+.row .c { display: flex; align-items: center; gap: 8px; flex: none; }
+.row .c.w { width: 320px; }
+.row .c.w > * { flex: 1; }
+.row .c.w > .btn { flex: none; }
+.group .row.day { min-height: 52px; padding: 6px 0; }
+.group { padding-left: 28px; }
+.group .row { min-height: 60px; padding: 12px 0; }
+.day .t .n { font-weight: 500; }
+.day .c .off { color: var(--muted); width: 240px; text-align: left; }
+.phone .row { gap: 16px; }
+.phone .row.stack { flex-direction: column; align-items: stretch; gap: 12px; }
+.phone .row.stack .c, .phone .row.stack .c.w { width: 100%; }
+.phone .row.stack .c > * { flex: 1; }
+.phone .group { padding-left: 0; }
+.phone .day { flex-wrap: wrap; }
+.phone .day .c.times { width: 100%; }
+.phone .day .c.times .field { flex: 1; }
+.phone .group .row.day { padding: 10px 0; }
+.phone .day .c .off { width: auto; }
+
+/* елементи */
+.btn { height: 40px; padding: 0 18px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.btn.accent { background: var(--accent); color: var(--accent-fg); }
+.btn.line { box-shadow: inset 0 0 0 1px var(--line); }
+.btn.danger { color: var(--red); box-shadow: inset 0 0 0 1px var(--line); }
+.field { height: 40px; border-radius: 12px; background: var(--field); display: flex; align-items: center; justify-content: space-between; padding: 0 14px; gap: 8px; min-width: 0; white-space: nowrap; }
+.field .ic { color: var(--muted); display: flex; }
+.field.ph { color: var(--muted); }
+.time { width: 108px; }
+.sw { width: 44px; height: 24px; border-radius: 999px; background: var(--off); position: relative; flex: none; }
+.sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003; }
+.sw.on { background: var(--accent); }
+.sw.on::after { left: 23px; }
+.seg { display: inline-flex; height: 40px; padding: 4px; border-radius: 999px; background: var(--field); gap: 2px; }
+.seg span { padding: 0 16px; display: grid; place-items: center; border-radius: 999px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.seg span.on { background: var(--seg); color: var(--seg-fg); box-shadow: 0 1px 2px #0000001f; }
+.seg.full { display: flex; } .seg.full span { flex: 1; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--soft); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+.tile { width: 36px; height: 36px; border-radius: 10px; background: var(--field); color: var(--muted); display: grid; place-items: center; flex: none; }
+.thumb { width: 40px; height: 40px; border-radius: 10px; flex: none; }
+.avatar { width: 48px; height: 48px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 600; flex: none; }
+.dash { color: var(--muted); }
+
+/* ── таблиці ──
+   A «Чиста»: без рамки — шапка сірим з лінією знизу, рядки через лінію, наведення — м’яке тло зі заокругленням.
+   B «Рамка»: одна рамка з заокругленням 16px довкола, шапка того ж тла, рядки через лінію.
+   tiles — як зараз (кожен рядок — плитка). */
+table { width: 100%; border-collapse: separate; border-spacing: 0; }
+th { font-size: 13px; font-weight: 500; color: var(--muted); text-align: center; padding: 0 12px; height: 40px; white-space: nowrap; }
+td { text-align: center; padding: 0 12px; height: 60px; white-space: nowrap; }
+th.l, td.l { text-align: left; }
+td.num { font-variant-numeric: tabular-nums; }
+.namecell { display: flex; align-items: center; gap: 12px; }
+.namecell .nm { display: flex; flex-direction: column; gap: 1px; }
+.namecell .nm b { font-weight: 500; }
+.namecell .nm small { color: var(--muted); font-size: 12px; }
+.t-a th { border-bottom: 1px solid var(--line); }
+.t-a td { border-bottom: 1px solid var(--line); }
+.t-a tr.hov td { background: var(--hover); }
+.t-a tr.hov td:first-child { border-radius: 12px 0 0 12px; } .t-a tr.hov td:last-child { border-radius: 0 12px 12px 0; }
+.t-a tr.hov td { border-bottom-color: transparent; }
+.t-a tr.before-hov td { border-bottom-color: transparent; }
+.t-a tbody tr:last-child td { border-bottom: 0; }
+.t-a th:first-child, .t-a td:first-child { padding-left: 12px; }
+.frame-b { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.t-b th { border-bottom: 1px solid var(--line); background: var(--card); }
+.t-b td { border-bottom: 1px solid var(--line); background: var(--card); }
+.t-b tbody tr:last-child td { border-bottom: 0; }
+.t-b tr.hov td { background: color-mix(in srgb, var(--card) 96%, var(--text)); }
+.t-b th:first-child, .t-b td:first-child { padding-left: 16px; } .t-b th:last-child, .t-b td:last-child { padding-right: 16px; }
+.t-tiles table { border-spacing: 0 8px; margin: -8px 0; }
+.t-tiles td { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); height: 52px; }
+.t-tiles td:first-child { border-left: 1px solid var(--line); border-radius: 14px 0 0 14px; }
+.t-tiles td:last-child { border-right: 1px solid var(--line); border-radius: 0 14px 14px 0; }
+.t-tiles th { font-size: 12px; height: 32px; }
+/* список на телефоні */
+.plist .pi { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+.plist.a .pi + .pi { border-top: 1px solid var(--line); }
+.plist.b { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 0 12px; }
+.plist.b .pi + .pi { border-top: 1px solid var(--line); }
+.plist.tiles .pi { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 8px; }
+.pi .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pi .nm b { font-weight: 500; }
+.pi .nm small { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pi .end { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-variant-numeric: tabular-nums; }
+.pi .end small { color: var(--muted); font-size: 12px; }
+
+/* панель над таблицею */
+.bar { display: flex; align-items: center; gap: 12px; margin: 24px 0 16px; }
+.bar .field { flex: 1; max-width: 360px; }
+.pills { display: flex; gap: 6px; }
+.pill { height: 32px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; font-weight: 500; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.pill.on { background: var(--accent); color: var(--accent-fg); box-shadow: none; }
+.phone .bar { flex-wrap: wrap; margin: 16px 0 8px; }
+.phone .bar .field { max-width: none; flex-basis: 100%; }
+.wide .page { max-width: none; }
+
+/* вікно «Налаштування» */
+.overlay { min-height: 100vh; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 40%, #000); padding: 32px; }
+.dlg { width: 1000px; height: 680px; background: var(--pop); border: 1px solid var(--line); border-radius: 20px; display: grid; grid-template-rows: 56px 1fr; overflow: hidden; box-shadow: 0 24px 48px -12px #0005; }
+.dlg .bar-top { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 20px; border-bottom: 1px solid var(--line); font-size: 17px; font-weight: 600; }
+.dlg .x { width: 40px; height: 40px; display: grid; place-items: center; color: var(--muted); }
+.dlg .body { display: grid; grid-template-columns: 232px 1fr; min-height: 0; }
+.dlg nav { border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 2px; }
+.dlg nav .search { margin-bottom: 8px; }
+.dlg nav .gl { height: 1px; background: var(--line); margin: 8px 6px; }
+.dlg nav a { height: 40px; border-radius: 12px; display: flex; align-items: center; gap: 12px; padding: 0 12px; font-weight: 500; }
+.dlg nav a svg { color: var(--muted); }
+.dlg nav a.on { background: var(--accent); color: var(--accent-fg); font-weight: 600; } .dlg nav a.on svg { color: var(--accent-fg); }
+.dlg nav .out { margin-top: auto; color: var(--red); } .dlg nav .out svg { color: var(--red); }
+.dlg .content { overflow: hidden; padding: 8px 28px 28px; }
+.dlg .content .sec:first-child { margin-top: 16px; }
+.phone .overlay { padding: 0; place-items: stretch; background: var(--pop); }
+.phone .dlg { width: 390px; height: auto; min-height: 100vh; border: 0; border-radius: 0; box-shadow: none; display: block; }
+.phone .dlg .body { display: block; }
+.phone .dlg nav { display: none; }
+.phone .dlg .content { padding: 0 16px 24px; }
+.phone .dlg .bar-top { padding: 0 8px; gap: 4px; justify-content: flex-start; }
+.phone .dlg .bar-top .x { margin-left: auto; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)))
+const s = q.s || 'net', t = q.t || 'a', phone = q.d === 'phone'
+document.documentElement.dataset.theme = q.theme || 'light'
+if (phone) document.body.classList.add('phone')
+const svg = (p) => `<svg viewBox="0 0 24 24">${p}</svg>`
+const I = {
+  store: svg('<path d="M3 9l1.5-5h15L21 9M4 9v11h16V9M3 9h18M9 20v-6h6v6"/>'),
+  box: svg('<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>'),
+  clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  pen: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
+  trash: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+  x: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  up: svg('<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>'),
+  user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'),
+  shield: svg('<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'),
+  doc: svg('<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>'),
+  eye: svg('<circle cx="12" cy="12" r="3"/><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/>'),
+  vol: svg('<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 0 1 0 6"/>'),
+  info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h0"/>'),
+  print: svg('<path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M6 14h12v7H6z"/>'),
+  card: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>'),
+  pc: svg('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'),
+  out: svg('<path d="M10 17l-5-5 5-5M5 12h11M14 4h5v16h-5"/>'),
+  back: svg('<path d="M15 6l-6 6 6 6"/>'),
+  cart: svg('<path d="M3 4h2l2 12h11l2-8H6"/><circle cx="9" cy="20" r="1"/><circle cx="17" cy="20" r="1"/>'),
+  rec: svg('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
+  more: svg('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),
+  menu: svg('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+  search: svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'),
+  chev: svg('<path d="M6 9l6 6 6-6"/>'),
+  right: svg('<path d="M9 6l6 6-6 6"/>'),
+}
+const sw = (on) => `<span class="sw${on ? ' on' : ''}"></span>`
+const time = (x) => `<span class="field time">${x}<span class="ic">${I.clock}</span></span>`
+const seg = (items, on, full) => `<span class="seg${full ? ' full' : ''}">${items.map((x, i) => `<span class="${i === on ? 'on' : ''}">${x}</span>`).join('')}</span>`
+const btn = (label, cls = '', icon = '') => `<span class="btn ${cls}">${icon}${label}</span>`
+const select = (val) => `<span class="field">${val}<span class="ic">${I.chev}</span></span>`
+const input = (val, ph) => `<span class="field${ph ? ' ph' : ''}">${val}</span>`
+const row = (n, d, c, opt = '') => `<div class="row ${opt}"><div class="t"><span class="n">${n}</span>${d ? `<span class="d">${d}</span>` : ''}</div>${c ? `<div class="c${opt.includes('w') ? ' w' : ''}">${c}</div>` : ''}</div>`
+const sec = (title, body, extra = '') => `<section class="sec"><h2 class="${extra.includes('red') ? 'red' : ''}">${title}${extra.includes('own') ? '<span class="badge">Лише власник</span>' : ''}</h2><div class="rows">${body}</div></section>`
+
+function shell(content, title, active = 4) {
+  const rail = `<aside class="rail"><span class="logo">E</span>${[I.cart, I.rec, I.box, I.user, I.store].map((x, i) => `<i class="${i === active ? 'on' : ''}">${x}</i>`).join('')}</aside>`
+  const top = `<div class="topbar">${I.menu}<span>${title}</span></div>`
+  const tabs = `<nav class="tabbar">${[['Каса', I.cart], ['Чеки', I.rec], ['Товари', I.box, active === 2], ['Облік', I.doc], ['Ще', I.more, active === 4]].map(([x, ic, on]) => `<span class="${on ? 'on' : ''}">${ic}${x}</span>`).join('')}</nav>`
+  return `<div class="app">${rail}${top}<main class="main">${content}</main>${tabs}</div>`
+}
+
+/* ── таблиця / список ── */
+function table(cols, rows, hov = 1) {
+  const cls = t === 'b' ? 't-b' : t === 'tiles' ? 't-tiles' : 't-a'
+  const th = cols.map((c) => `<th class="${c.l ? 'l' : ''}">${c.h}</th>`).join('')
+  const tr = rows.map((r, i) => `<tr class="${i === hov ? 'hov' : i === hov - 1 ? 'before-hov' : ''}">${r.map((x, j) => `<td class="${cols[j].l ? 'l' : ''} ${cols[j].num ? 'num' : ''}">${x}</td>`).join('')}</tr>`).join('')
+  const tbl = `<table class="${cls}"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`
+  return t === 'b' ? `<div class="frame-b">${tbl}</div>` : t === 'tiles' ? `<div class="t-tiles">${tbl}</div>` : tbl
+}
+const plist = (items) => `<div class="plist ${t}">${items.map((x) => `<div class="pi">${x.lead}<div class="nm"><b>${x.name}</b><small>${x.sub}</small></div>${x.end ? `<div class="end">${x.end}</div>` : ''}</div>`).join('')}</div>`
+
+const STORES = [
+  { name: 'Магазин на Садовій', addr: 'м. Полтава, вул. Садова, 12', kasy: '2 каси', today: 'Олена К., Іван П.', on: 2 },
+  { name: 'Магазин на ринку', addr: 'м. Полтава, Центральний ринок, пав. 4', kasy: '1 каса', today: 'Марія С.', on: 1 },
+  { name: 'Склад на Заводській', addr: 'м. Полтава, вул. Заводська, 3', kasy: '—', wh: true },
+  { name: 'Магазин у ТЦ «Київ»', addr: 'м. Полтава, вул. Зіньківська, 6', kasy: '1 каса' },
+]
+function storesBlock() {
+  const tile = (x) => `<span class="tile">${x.wh ? I.box : I.store}</span>`
+  if (phone) return plist(STORES.map((x) => ({ lead: tile(x), name: x.name, sub: x.addr, end: x.on ? `<span class="chip"><span class="dot"></span>${x.on}</span>` : `<small>${x.wh ? 'склад' : x.kasy}</small>` })))
+  return table(
+    [{ h: 'Назва', l: 1 }, { h: 'Адреса', l: 1 }, { h: 'Каси' }, { h: 'Сьогодні працюють' }, { h: '' }],
+    STORES.map((x) => [
+      `<span class="namecell">${tile(x)}<span class="nm"><b>${x.name}</b><small>${x.wh ? 'склад' : 'магазин'}</small></span></span>`,
+      `<span class="muted">${x.addr}</span>`, x.kasy === '—' ? '<span class="dash">—</span>' : x.kasy,
+      x.on ? `<span class="chip"><span class="dot"></span>${x.today}</span>` : '<span class="dash">—</span>',
+      `<span class="muted" style="display:inline-flex">${I.right}</span>`,
+    ])
+  )
+}
+
+const DAYS = [['Понеділок', null], ['Вівторок', ['08:00', '15:00']], ['Середа', ['08:00', '15:00']], ['Четвер', ['08:00', '15:00']], ['П’ятниця', ['08:00', '15:00']], ['Субота', ['08:00', '15:00']], ['Неділя', ['08:00', '14:00']]]
+function net() {
+  const days = DAYS.map(([d, h]) => `<div class="row day"><div class="t"><span class="n">${d}</span></div><div class="c">${sw(!!h)}</div>${h ? `<div class="c times">${time(h[0])}<span class="muted">–</span>${time(h[1])}</div>` : `<div class="c times"><span class="off">Вихідний</span></div>`}</div>`)
+  // ПК: назва дня ліворуч → праворуч перемикач і години в один ряд
+  const dayRows = DAYS.map(([d, h]) => row(d, '', `${sw(!!h)}${h ? `${time(h[0])}<span class="muted">–</span>${time(h[1])}` : '<span class="off muted" style="width:232px">Вихідний</span>'}`, 'day'))
+  const content = `<div class="page">
+    <div class="head"><div><h1>Магазини й склади</h1><div class="sub">Мережа «Мій магазин» · 3 магазини й склад. Натисніть рядок, щоб відкрити точку.</div></div>${btn(phone ? 'Додати' : 'Додати магазин чи склад', 'accent', I.plus)}</div>
+    <div style="margin-top:24px">${storesBlock()}</div>
+    ${sec('Робочий час', row('Графік роботи', 'Без графіка магазини й склади працюють цілодобово. Свій графік точки — на її сторінці.', sw(true)) +
+      `<div class="group">${row('Дні', 'Однаково щодня, у будні — чи свій для кожного дня', seg(['Щодня', 'Пн–Пт', 'Свій'], 2, phone), phone ? 'stack' : '')}${(phone ? days : dayRows).join('')}</div>`, 'own')}
+    ${sec('Робочий час працівників', row('Графік працівників', 'Поза графіком (± 30 хв) працівник може лише переглядати', seg(['Як у точок', 'Окремий'], 0, phone), phone ? 'stack' : ''), 'own')}
+    ${sec('Мережа', row('Назва мережі', 'Так ваш бізнес називається в меню — для вас і працівників', `${input('Мій магазин')}${btn('Зберегти', 'line')}`, phone ? 'stack w' : 'w'))}
+    ${sec('Видалення', row('Видалити мережу', 'Зникнуть усі магазини, склади, товари й записи. Повернути не можна.', btn('Видалити', 'danger', I.trash)), 'red')}
+  </div>`
+  return shell(content, 'Магазини й склади')
+}
+
+function profile() {
+  const a = (ic, x, on) => `<a class="${on ? 'on' : ''}">${ic}${x}</a>`
+  const nav = `<nav><span class="field ph search">${I.search}<span style="flex:1;margin-left:8px">Пошук</span></span>
+    ${a(I.user, 'Профіль', 1)}${a(I.shield, 'Безпека')}${a(I.doc, 'Організації')}<span class="gl"></span>
+    ${a(I.eye, 'Вигляд')}${a(I.vol, 'Звук')}${a(I.info, 'Про програму')}<span class="gl"></span>
+    ${a(I.print, 'Принтери')}${a(I.card, 'Термінали')}${a(I.pc, 'Система')}<a class="out">${I.out}Вийти з акаунта</a></nav>`
+  const st = phone ? 'stack w' : 'w'
+  const body = sec('Фото', `<div class="row"><div class="t" style="flex-direction:row;align-items:center;gap:14px"><span class="avatar">ОК</span><span style="display:flex;flex-direction:column;gap:3px"><span class="n" style="font-size:15px;font-weight:500">Фото профілю</span><span class="d muted">Видно колегам у мережі й у журналі дій · JPG, PNG до 5 МБ</span></span></div>${phone ? '' : `<div class="c">${btn('Завантажити', 'line', I.up)}</div>`}</div>${phone ? `<div style="padding-bottom:12px">${btn('Завантажити', 'line', I.up)}</div>` : ''}`) +
+    sec('Особисті дані', row('Прізвище', '', input('Коваленко'), st) + row('Ім’я', 'У чеках як касир і в лівій панелі', input('Олена'), st) + row('По батькові', 'Необов’язково', input('Петрівна'), st)) +
+    sec('Вхід', row('Електронна пошта', 'Щоб змінити пошту, потрібно буде ввести пароль', `${input('olena@example.com')}`, st) + row('Пароль', 'Змінено 3 місяці тому', btn('Змінити', 'line')))
+  const top = phone ? `<div class="bar-top"><span class="x">${I.back}</span>Профіль<span class="x">${I.x}</span></div>` : `<div class="bar-top">Налаштування<span class="x">${I.x}</span></div>`
+  return `<div class="overlay"><div class="dlg">${top}<div class="body">${nav}<div class="content">${body}</div></div></div></div>`
+}
+
+const GOODS = [
+  ['Цукор білий 1 кг', 'Бакалія', '4820001230011', '42,50', '128 шт', '#f2d9a6'],
+  ['Олія соняшникова 0,9 л', 'Бакалія', '4820001230028', '71,90', '64 шт', '#f5c84c'],
+  ['Борошно пшеничне 2 кг', 'Бакалія', '4820001230035', '58,00', '37 шт', '#e9e1cf'],
+  ['Молоко 2,5 % 900 г', 'Молочне', '4820001230042', '39,40', '18 шт', '#cfe3f5'],
+  ['Сир твердий 45 %, ваговий', 'Молочне', '2200000000017', '389,00', '6,4 кг', '#f7dc7e'],
+  ['Хліб «Український» 0,7 кг', 'Хліб', '4820001230059', '31,00', '22 шт', '#c99a5b'],
+  ['Кава мелена 250 г', 'Напої', '4820001230066', '189,90', '3 шт', '#7a5236'],
+  ['Вода мінеральна 1,5 л', 'Напої', '4820001230073', '24,90', '210 шт', '#b9e3ec'],
+]
+function goods() {
+  const th = (c) => `<span class="thumb" style="background:${c}"></span>`
+  const low = (st) => parseInt(st) < 10
+  const stock = (st) => (low(st) ? `<span style="color:var(--red)">${st}</span>` : st)
+  const bar = `<div class="bar"><span class="field ph">${I.search}<span style="flex:1;margin-left:8px">Назва, штрихкод чи артикул</span></span>${phone ? '' : `<div class="pills">${['Усі', 'Бакалія', 'Молочне', 'Хліб', 'Напої'].map((x, i) => `<span class="pill${i === 0 ? ' on' : ''}">${x}</span>`).join('')}</div><span style="flex:1"></span>`}${btn(phone ? 'Додати' : 'Додати товар', 'accent', I.plus)}</div>`
+  const list = phone
+    ? plist(GOODS.map((g) => ({ lead: th(g[5]), name: g[0], sub: `${g[1]} · ${g[2]}`, end: `<b>${g[3]} ₴</b><small>${g[4]}</small>` })))
+    : table(
+        [{ h: 'Товар', l: 1 }, { h: 'Штрихкод' }, { h: 'Ціна', num: 1 }, { h: 'Залишок', num: 1 }, { h: '' }],
+        GOODS.map((g) => [`<span class="namecell">${th(g[5])}<span class="nm"><b>${g[0]}</b><small>${g[1]}</small></span></span>`, `<span class="muted">${g[2]}</span>`, `${g[3]} ₴`, stock(g[4]), `<span class="muted" style="display:inline-flex">${I.more}</span>`]),
+        2
+      )
+  return `<div class="wide">${shell(`<div class="page">${bar}${list}</div>`, 'Товари', 2)}</div>`
+}
+document.getElementById('root').innerHTML = s === 'profile' ? profile() : s === 'goods' ? goods() : net()
+</script>
+</body>
+</html>

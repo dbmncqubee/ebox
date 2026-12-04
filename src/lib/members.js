@@ -9,7 +9,7 @@ import { syncNow } from '@/lib/sync'
  * Люди мережі (server/members.js, рішення власника 2026-12-01). Працівника реєструє власник (чи довірений): прізвище, ім’я,
  * по батькові, пошта, точки й роль → одноразове посилання на 24 години (QR) → власник надсилає його сам → людина створює
  * пароль і вже в мережі (lib/auth acceptStaffInvite). Акаунт працівника — лише для цієї мережі; «Звільнити» — акаунт видаляється.
- * Робочий час — загальний network.staffHours і свій network.staffAccess[id].hours / allowUntil (lib/networks setStaffHours,
+ * Робочий час — графік точки або свій у цій точці network.staffAccess[id].hoursAt, а ще allowUntil (lib/networks
  * setMemberHours, allowStaffNow); поза ним у цій мережі ЛИШЕ ПЕРЕГЛЯД: сервер каже, де саме (X-EBox-Readonly, lib/api),
  * програма вимикає зміни в цій мережі (lib/networks isReadOnly), унизу — плашка (components/out-of-hours.jsx).
  */
@@ -66,7 +66,9 @@ export function useOutOfHours(userId, networkId = '*') {
   const map = useSyncExternalStore(subscribeOutOfHours, getOutOfHours)
   const id = userId ?? getCurrentUser()?.id
   const token = id ? getAccountToken(id) : null
-  return (token && map[token]?.[networkId ?? '*']) || null
+  if (!token) return null
+  // уся мережа — «лише перегляд»; інакше — закриті лише деякі точки (робочий час по точках): текст із їхніми назвами
+  return map[token]?.[networkId ?? '*'] || (networkId && networkId !== '*' ? map[token]?.[`closed:${networkId}`]?.text : null) || null
 }
 
 /** Чи може профіль зараз працювати хоч десь (запит до сервера його входом): null — так, текст — ніде. */

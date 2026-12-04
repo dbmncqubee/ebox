@@ -24,15 +24,15 @@
       @font-face { font-family: 'Jost Variable'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/jost-latin-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
       /* кольори — ті самі, що в програмі (src/index.css: тло сторінки, картка, лінія, м’яке тло кнопок, салатовий акцент) */
       :root {
-        --bg: #f4f1eb; --card: #fffdf8; --fg: #0c0c0d; --muted: #6b665e; --line: #ddd6c9;
-        --soft: #0c0c0d14; --soft-hover: #0c0c0d1c; --hover: #0c0c0d14; --switch-off: #0c0c0d1c; --thumb: #0c0c0d;
-        --primary: #c6f43c; --primary-hover: #b6e82a; --primary-fg: #0c0c0d; --danger: #da2f35; --danger-fg: #c42a31;
+        --bg: #fafafa; --card: #ffffff; --fg: #09090b; --muted: #71717a; --line: #e4e4e7;
+        --soft: #f4f4f5; --soft-hover: #ececee; --hover: #09090b0a; --switch-off: #d4d4d8; --thumb: #ffffff;
+        --primary: #4f5bd5; --primary-hover: #4350c8; --primary-fg: #ffffff; --danger: #dc2626; --danger-fg: #dc2626;
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --bg: #0c0c0d; --card: #1b1b1e; --fg: #f4f1eb; --muted: #a39e95; --line: #303035;
-          --soft: #f4f1eb17; --soft-hover: #f4f1eb24; --hover: #f4f1eb17; --switch-off: #f4f1eb24; --thumb: #f4f1eb;
-          --primary: #c6f43c; --primary-hover: #d4fa63; --primary-fg: #0c0c0d; --danger: #d93036; --danger-fg: #ff6166;
+          --bg: #09090b; --card: #131316; --fg: #fafafa; --muted: #a1a1aa; --line: #27272a;
+          --soft: #1c1c1f; --soft-hover: #232327; --hover: #fafafa0d; --switch-off: #3f3f46; --thumb: #ffffff;
+          --primary: #8189ff; --primary-hover: #959cff; --primary-fg: #09090b; --danger: #dc2626; --danger-fg: #f87171;
         }
       }
       * { box-sizing: border-box; margin: 0; }
@@ -159,7 +159,7 @@
   <body>
     <div class="bar">
       <div class="brand">
-        <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><linearGradient id="ebox-g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c6f43c"/><stop offset="1" stop-color="#b6e82a"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ebox-g1)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#0c0c0d" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><linearGradient id="ebox-g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d78ea"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ebox-g1)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/></svg></span>
         <span class="name">EBox</span>
         <span class="page" id="barPage">Встановлення</span>
       </div>
@@ -171,7 +171,7 @@
 
     <main>
       <div class="head">
-        <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><linearGradient id="ebox-g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c6f43c"/><stop offset="1" stop-color="#b6e82a"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ebox-g2)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#0c0c0d" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><linearGradient id="ebox-g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d78ea"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ebox-g2)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/></svg></span>
         <div class="titles">
           <h1 id="heading">Встановлення EBox</h1>
           <p id="sub"></p>

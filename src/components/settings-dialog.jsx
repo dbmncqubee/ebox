@@ -54,7 +54,8 @@ function groupTabs(tabs) {
 const TAB_ITEM = cn(
   NAV_ITEM,
   NAV_ITEM_IDLE,
-  'flex-none justify-start border-0 shadow-none data-[state=active]:bg-gs-a200 data-[state=active]:font-medium data-[state=active]:text-gs-1000 dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-gs-a200'
+  // вибрана — як у лівій панелі: «пігулка» кольору акценту (2026-12-04)
+  'flex-none justify-start border-0 shadow-none data-[state=active]:bg-gs-accent data-[state=active]:font-semibold data-[state=active]:text-gs-accent-fg data-[state=active]:[&_svg]:text-gs-accent-fg dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-gs-accent'
 )
 
 /**

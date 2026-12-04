@@ -366,7 +366,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
                 <Pill key={key} tone={tone} selected={activeStock === key} onClick={() => setStockFilter(activeStock === key ? 'all' : key)}>
                   <span aria-hidden="true" className={cn('size-1.5 rounded-full', key === 'low' ? 'bg-gs-amber' : 'bg-destructive')} />
                   {text}
-                  <span className="text-muted-foreground">{stockCounts[key].toLocaleString('uk-UA')}</span>
+                  <span>{stockCounts[key].toLocaleString('uk-UA')}</span>
                 </Pill>
               ))}
           </PillRow>
@@ -552,7 +552,7 @@ function ProductCards({ items, ctx, checked, onCheck, onSelect, empty, emptyActi
     )
   }
   return (
-    <ul ref={listRef} aria-label="Товари" data-keep-frame="" className="surface flex flex-col divide-y overflow-hidden rounded-xl">
+    <ul ref={listRef} aria-label="Товари" className="flex flex-col divide-y divide-gs-line">
       <VirtualGap height={virtual.top} />
       {virtual.rows.map(({ index, key }) => {
         const x = items[index]

@@ -1,6 +1,6 @@
 /**
  * Робочий час працівників за днями тижня — спільне для програми й сервера (server/members.js).
- * network.staffHours / staffAccess[id].hours = { days: [Пн, Вт, Ср, Чт, Пт, Сб, Нд] }, кожен день — { from: "09:00", to: "21:00" } або null (вихідний).
+ * network.hours / item.hours / staffAccess[id].hoursAt[точка] = { days: [Пн, Вт, Ср, Чт, Пт, Сб, Нд] }, кожен день — { from: "09:00", to: "21:00" } або null (вихідний).
  * Старий формат { from, to } — однаково щодня. Немає workHours — без обмежень.
  * Кінець раніше за початок — нічна зміна через північ (до ранку наступного дня).
  */
@@ -115,7 +115,9 @@ export function nextOpening(list, weekday, minutes) {
 /*
  * Робочий час точок (рішення власника 2026-12-01: «різний час роботи може бути»): network.hours = { days } — загальний графік
  * магазинів і складів (немає — цілодобово); у точки item.hours — свій { days }, 'any' (цілодобово) або немає (як у мережі).
- * Працівники: network.staffHours — окремий загальний графік працівників; немає — працюють за графіком своїх точок.
+ * Працівники (рішення власника 2026-12-04: «завжди як у магазину, якщо людині вручну не вказано; час людини налаштовується на
+ * кожному магазині окремо»): у кожній своїй точці — за її графіком або за своїм у цій точці staffAccess[id].hoursAt[точка].
+ * Загального графіка працівників (network.staffHours) більше немає — не діє.
  */
 
 /** Графік точки: { kind: 'network' | 'own' | 'any', days } — days, що діють (null — цілодобово). */
@@ -127,18 +129,22 @@ export function pointHoursOf(network, item) {
 }
 
 /**
- * Графіки, за якими людина може працювати (досить будь-якого; null у списку — без обмежень): свій → 'any' → загальний
- * працівників → графіки її точок (locationIds; порожньо — усіх точок мережі).
+ * Графіки, за якими людина може працювати (досить будь-якого; null у списку — без обмежень). Для кожної її точки (locationIds;
+ * порожньо — усі точки мережі): свій графік у цій точці staffAccess[id].hoursAt[точка] → інакше графік точки (pointHoursOf).
+ * Старі записи (до 2026-12-04): staffAccess[id].hours = { days } — свій в усіх точках, 'any' — без обмежень; діють, доки власник
+ * не збереже графік людини заново (тоді старе поле прибирається — lib/networks setMemberHours).
  */
 export function staffSchedules(network, userId, locationIds = []) {
-  const own = network?.staffAccess?.[userId]?.hours
-  if (own === 'any') return [null]
-  if (own?.days) return [own]
-  if (network?.staffHours?.days) return [network.staffHours]
+  const access = network?.staffAccess?.[userId]
+  if (access?.hours === 'any') return [null]
+  const legacy = access?.hours?.days ? access.hours : null
+  const at = access?.hoursAt ?? {}
   const places = [...(network?.stores ?? []), ...(network?.warehouses ?? [])]
   const mine = locationIds.length ? places.filter((p) => locationIds.includes(p.id)) : places
-  if (!mine.length) return [network?.hours?.days ? network.hours : null]
+  if (!mine.length) return [legacy ?? (network?.hours?.days ? network.hours : null)]
   return mine.map((p) => {
+    if (at[p.id]?.days) return at[p.id]
+    if (legacy) return legacy
     const { days } = pointHoursOf(network, p)
     return days ? { days } : null
   })

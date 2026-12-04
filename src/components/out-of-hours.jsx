@@ -59,7 +59,12 @@ export function OutOfHours() {
 
   if (!active) return null
   const hours = message.startsWith('Зараз неробочий час')
-  const detail = hours ? message.replace(/^Зараз неробочий час\.\s*/, '') : 'Зверніться до власника.'
+  // закриті лише деякі точки (робочий час по точках): «Неробочий час: Склад 1 — там лише перегляд», в інших — працює
+  const partial = message.startsWith('Зараз неробочий час:')
+  const detail = partial ? '' : hours ? message.replace(/^Зараз неробочий час\.\s*/, '') : 'Зверніться до власника.'
+  const title = partial
+    ? `Неробочий час: ${message.replace(/^Зараз неробочий час:\s*/, '').replace(/\.$/, '')} — там лише перегляд`
+    : `${hours ? 'Неробочий час' : 'Роботу призупинено'} — лише перегляд`
   const pending = request?.status === 'pending'
   const declined = request?.status === 'declined' && request.answeredAt && Date.now() - new Date(request.answeredAt).getTime() < DECLINED_SHOWN_MS
 
@@ -88,7 +93,7 @@ export function OutOfHours() {
     >
       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <p className="min-w-0 text-sm">
-        <span className="font-medium">{hours ? 'Неробочий час' : 'Роботу призупинено'} — лише перегляд</span>
+        <span className="font-medium">{title}</span>
         {error ? (
           <span className="text-destructive"> · {error.replace(/\.$/, '')}</span>
         ) : pending ? (

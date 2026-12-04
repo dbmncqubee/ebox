@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useState, Fragment } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, Loader2, LogOut, Monitor, Smartphone } from 'lucide-react'
+import { AlertCircle, Grid3x3, KeyRound, Loader2, LogOut, Monitor, Smartphone } from 'lucide-react'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -18,6 +19,9 @@ import { ActionRow, FieldPair, FieldRow, FormBox, IconBox, ListBox, RowActions, 
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { HeaderAction } from '@/components/networks/settings-header'
 
+// МАКЕТ (тимчасово, не комітити): localStorage 'ebox.mock.settings' = 'A' | 'B'
+const MOCK = typeof localStorage !== 'undefined' ? localStorage.getItem('ebox.mock.settings') : null
+
 const dateFormat = new Intl.DateTimeFormat('uk', { dateStyle: 'medium', timeStyle: 'short' })
 
 /**
@@ -29,7 +33,10 @@ export function SecurityTab({ user }) {
   return (
     <div className={PAGE}>
       <Blocks
-        blocks={[
+        blocks={MOCK === 'A' ? [
+          { title: 'Вхід', content: <LoginRowsA user={user} /> },
+          { title: 'Пристрої', text: 'Пристрої, на яких зараз виконано вхід у ваш акаунт. Вихід з пристрою підтверджується паролем.', content: <DevicesSection /> },
+        ] : [
           { title: 'Пароль', content: <ChangePasswordSection user={user} /> },
           { title: 'ПІН-код', text: `${PIN_LENGTH} цифри — вхід на цьому пристрої замість пароля: «Хто працює?», зміна каси. Діє лише на цьому пристрої.`, content: <PinSection user={user} /> },
           { title: 'Пристрої', text: 'Пристрої, на яких зараз виконано вхід у ваш акаунт. Вихід з пристрою підтверджується паролем.', content: <DevicesSection /> },
@@ -40,7 +47,7 @@ export function SecurityTab({ user }) {
 }
 
 /** Зміна пароля — картка з рядками: поточний → новий → повтор → останнім рядком «Змінити пароль» (ліворуч — «Пароль змінено.»). */
-function ChangePasswordSection({ user }) {
+function ChangePasswordSection({ user, inDialog = false }) {
   const [done, setDone] = useState(false)
   const formId = `password-${user.id}`
   const {
@@ -81,17 +88,24 @@ function ChangePasswordSection({ user }) {
 
   return (
     <form noValidate onSubmit={handleSubmit(onSubmit)}>
-      <FormBox>
+      <FormBox plain={inDialog} className={inDialog ? 'p-0' : undefined}>
         {errors.root?.server && (
           <Alert variant="destructive">
             <AlertCircle aria-hidden="true" />
             <AlertDescription>{errors.root.server.message}</AlertDescription>
           </Alert>
         )}
+        {!(MOCK === 'B' && !inDialog) && (
         <FieldRow id={`${formId}-current`} label="Поточний пароль" error={errors.currentPassword?.message}>
           {(fieldProps) => <PasswordInput {...fieldProps} {...register('currentPassword', { onChange: () => setDone(false) })} autoComplete="current-password" />}
         </FieldRow>
-        <FieldPair>
+        )}
+        <FieldPair className={MOCK === 'B' && !inDialog ? '@2xl:grid-cols-3' : inDialog ? '@xl:grid-cols-1' : undefined}>
+          {MOCK === 'B' && !inDialog && (
+            <FieldRow id={`${formId}-current`} label="Поточний пароль" error={errors.currentPassword?.message}>
+              {(fieldProps) => <PasswordInput {...fieldProps} {...register('currentPassword', { onChange: () => setDone(false) })} autoComplete="current-password" />}
+            </FieldRow>
+          )}
           <FieldRow id={`${formId}-new`} label="Новий пароль" hint="Щонайменше 8 символів, літери та цифри" error={errors.newPassword?.message}>
             {(fieldProps) => <PasswordInput {...fieldProps} {...register('newPassword', { onChange: onNewPasswordChange })} autoComplete="new-password" />}
           </FieldRow>
@@ -115,16 +129,19 @@ function ChangePasswordSection({ user }) {
  * Немає — «Задати ПІН-код»; є — «Змінити ПІН-код» і «Прибрати». Задають у вікні з чотирма клітинками
  * (SetPinDialog у components/profile-unlock.jsx): новий → повторити.
  */
-function PinSection({ user }) {
+function PinSection({ user, asRow = false }) {
   const has = usePinIds().includes(user.id)
   const [editing, setEditing] = useState(false)
   const [done, setDone] = useState('')
 
+  // у картці «Вхід» (варіант А) — рядок одразу в ListBox, без обгортки: інакше подвійний відступ
+  const Wrap = asRow ? Fragment : ListBox
   return (
     <>
-      <ListBox>
+      <Wrap>
         <SettingRow
-          label={has ? 'ПІН-код задано' : 'ПІН-код не задано'}
+          media={asRow ? <IconBox icon={Grid3x3} /> : undefined}
+          label={asRow ? 'ПІН-код' : has ? 'ПІН-код задано' : 'ПІН-код не задано'}
           hint={done || (has ? 'Можна змінити або прибрати' : 'Задайте, щоб входити чотирма цифрами')}
           control={
             <RowActions>
@@ -138,9 +155,10 @@ function PinSection({ user }) {
               )}
             </RowActions>
           }
-        />
-      </ListBox>
-      <p role="status" className="sr-only">{done}</p>
+        >
+          <p role="status" className="sr-only">{done}</p>
+        </SettingRow>
+      </Wrap>
       <SetPinDialog
         userId={user.id}
         open={editing}
@@ -235,5 +253,37 @@ function DeviceRow({ session, onSignOut }) {
         )
       }
     />
+  )
+}
+
+/** Варіант А: «Вхід» — два рядки однією карткою: «Пароль» → «Змінити пароль» (вікно з полями), «ПІН-код» → «Задати». */
+function LoginRowsA({ user }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <ListBox>
+        <SettingRow
+          media={<IconBox icon={KeyRound} />}
+          label="Пароль"
+          hint="Щонайменше 8 символів, літери та цифри"
+          control={
+            <RowActions>
+              <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+                Змінити пароль
+              </Button>
+            </RowActions>
+          }
+        />
+        <PinSection user={user} asRow />
+      </ListBox>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Змінити пароль</DialogTitle>
+          </DialogHeader>
+          <ChangePasswordSection user={user} inDialog />
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

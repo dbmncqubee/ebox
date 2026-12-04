@@ -185,9 +185,15 @@ export async function push({ user, restricted = {} }, body) {
         applied.push(opId)
         continue
       }
-      // чужа мережа «лише перегляд» (неробочий час, призупинено — server/members.js): дія чекає в черзі пристрою
-      const opNet = op.type === 'stock' ? op.networkId : networkIdOf(String(op.collection), String(op.id), op.data)
-      const limited = opNet && restricted[opNet]
+      // чужа мережа «лише перегляд» (неробочий час, призупинено — server/members.js): дія чекає в черзі пристрою.
+      // Видалення даних не несе — мережу й точки беремо із запису на сервері (інакше «лише перегляд» обходили видаленням).
+      // Робочий час по точках: закрита лише частина точок — відмова, коли дія торкається такої точки
+      let opData = op.data
+      if (op.type === 'delete' && Object.keys(restricted).length) {
+        opData = (await client.query('SELECT data FROM records WHERE collection = $1 AND id = $2', [String(op.collection ?? ''), String(op.id ?? '')])).rows[0]?.data ?? null
+      }
+      const opNet = op.type === 'stock' ? op.networkId : networkIdOf(String(op.collection), String(op.id), opData)
+      const limited = limitedAt(restricted, opNet, op.type === 'stock' ? [String(op.locationId ?? '')] : placesOfRecord(String(op.collection), opData))
       if (limited) {
         rejected.push({ opId, message: limited.message, code: limited.code })
         continue
@@ -370,6 +376,9 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
     const isNew = !existing || existing.deleted
     if (isNew) {
       if (data.ownerId !== user.id) throw forbidden('Нову мережу створює її власник')
+      // видалена мережа: відновити її може лише той самий власник — інакше хтось інший з тим самим id став би власником і
+      // отримав старі покупців, зміни, документи (вони лишаються в області net:id)
+      if (existing?.deleted && existing.data?.ownerId !== user.id) throw forbidden('Мережу з таким id вже було видалено')
       // акаунт працівника (створив власник за посиланням, server/members.js) — лише для роботи в мережі власника
       if (user.staff_of) throw forbidden('Акаунт працівника не може створити свій бізнес')
       data = withoutPartial(data)
@@ -378,6 +387,7 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
       if (data.ownerId !== owner) throw forbidden('Власника мережі змінити не можна')
       if (!can(`net:${id}`)) throw noNetwork()
       data = guardPut(access(id), collection, old, data)
+      await checkRemovedStores(client, id, old, data)
     }
   } else {
     // кошик — лише свій; решта — мережі, доступні людині (і стара, і нова)
@@ -422,7 +432,36 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
 }
 
 /** Мережа запису (для журналу дій); кошики — особисті, у журнал не йдуть. */
+/**
+ * Магазин прибрали з мережі (в архів, видалили — чи застарілий запис без нього) — не можна, поки в ньому відкрита зміна каси чи
+ * чекають відкладені кошики, за які вже взяли гроші (аудит 2026-12-04; пристрій перевіряє те саме — lib/networks storeBusy).
+ */
+async function checkRemovedStores(client, networkId, old, data) {
+  const kept = new Set((data?.stores ?? []).map((s) => String(s.id)))
+  const gone = (old?.stores ?? []).map((s) => String(s.id)).filter((sid) => !kept.has(sid))
+  if (!gone.length) return
+  const { rows } = await client.query(
+    "SELECT collection, data FROM records WHERE collection IN ('shifts', 'savedCarts') AND NOT deleted AND data->>'networkId' = $1 AND data->>'storeId' = ANY($2)",
+    [String(networkId), gone]
+  )
+  if (rows.some((r) => r.collection === 'shifts' && r.data)) throw forbidden('У магазині відкрита зміна. Спершу закрийте її.')
+  const paid = rows.filter((r) => r.collection === 'savedCarts' && r.data?.status === 'waiting' && (r.data.paid || (r.data.payments ?? []).length))
+  if (paid.length) throw forbidden('У магазині чекають оплачені відкладені кошики — спершу видайте їх чи поверніть гроші')
+}
+
 const networkIdOf = (collection, id, data) => (collection === 'networks' ? id : collection === 'carts' ? null : (data?.networkId ?? null))
+
+/** Точки, яких стосується запис (документ — його точки, зміна й відкладений кошик — магазин); інше — уся мережа ([]). */
+const placesOfRecord = (collection, data) =>
+  !data ? [] : collection === 'stockDocs' ? [data.storeId, data.fromId, data.toId].filter(Boolean).map(String) : ['shifts', 'savedCarts'].includes(collection) && data.storeId ? [String(data.storeId)] : []
+
+/** Як server/members.js limitedAt: уся мережа «лише перегляд» — завжди; закриті лише деякі точки — коли дія їх торкається. */
+function limitedAt(restricted, networkId, places = []) {
+  const r = networkId ? restricted?.[networkId] : null
+  if (!r) return null
+  if (!r.closed) return r
+  return places.some((id) => r.closed.includes(id)) ? r : null
+}
 
 /* ---------- записи від сервера (каса на сервері) ---------- */
 

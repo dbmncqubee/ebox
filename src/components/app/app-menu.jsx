@@ -909,12 +909,12 @@ export function MobileTabBar() {
   const pill = () => 'relative flex size-7 items-center justify-center [&_svg]:size-5'
   return (
     <>
-      <nav aria-label="Розділи" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid auto-cols-fr grid-flow-col rounded-xl bg-[#0c0c0d] p-1.5 shadow-gs-modal dark:bg-[#232327]">
+      <nav aria-label="Розділи" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid auto-cols-fr grid-flow-col rounded-xl bg-[#09090b] p-1.5 shadow-gs-modal dark:bg-[#1c1c1f]">
         {tabs.map((item) => {
           const active = isCurrent(pathname, item)
           const count = badge(item)
           return (
-            <NavLink key={item.key} to={item.to} end={item.end} aria-current={active ? 'page' : undefined} className={cn(tab, active ? 'bg-gs-accent text-gs-accent-fg' : 'text-[#f4f1eb]/70 hover:text-[#f4f1eb]')}>
+            <NavLink key={item.key} to={item.to} end={item.end} aria-current={active ? 'page' : undefined} className={cn(tab, active ? 'bg-gs-accent text-gs-accent-fg' : 'text-[#fafafa]/70 hover:text-[#fafafa]')}>
               <span className={pill(active)}>
                 <item.icon aria-hidden="true" />
                 {count > 0 && <CountBadge count={count} className="absolute -top-1 -right-1 h-4.5 min-w-4.5 px-1 text-2xs" />}
@@ -923,10 +923,10 @@ export function MobileTabBar() {
             </NavLink>
           )
         })}
-        <button type="button" aria-haspopup="dialog" aria-expanded={moreOpen} className={cn(tab, moreActive ? 'bg-gs-accent text-gs-accent-fg' : 'text-[#f4f1eb]/70 hover:text-[#f4f1eb]')} onClick={() => setMoreOpen(true)}>
+        <button type="button" aria-haspopup="dialog" aria-expanded={moreOpen} className={cn(tab, moreActive ? 'bg-gs-accent text-gs-accent-fg' : 'text-[#fafafa]/70 hover:text-[#fafafa]')} onClick={() => setMoreOpen(true)}>
           <span className={pill(moreActive)}>
             <Ellipsis aria-hidden="true" />
-            <CountBadge count={moreCount} dot className="top-1 right-1 ring-[#0c0c0d] dark:ring-[#232327]" />
+            <CountBadge count={moreCount} dot className="top-1 right-1 ring-[#09090b] dark:ring-[#1c1c1f]" />
           </span>
           <span>Ще</span>
         </button>

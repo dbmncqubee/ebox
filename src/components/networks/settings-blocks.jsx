@@ -4,23 +4,23 @@ import { HelpTip } from '@/components/help-tip'
 import { cn } from '@/lib/utils'
 
 /**
- * Сторінка керування (DESIGN.md «Керування мережею», «Рядки налаштувань»): згори вниз, ОДНА колонка на всю ширину сторінки (власник 2026-12-03: «щоб елементи були на всю сторінку», раніше — до 896px)
- * (рішення власника 2026-12-03: не «то посередині, то ліворуч, то на всю ширину»). Текст більший, ніж у таблицях: назва рядка 16,
- * пояснення 14 — щоб читалось у будь-якому віці.
+ * Сторінка керування (DESIGN.md «Рядки як у налаштуваннях Claude»): на всю ширину робочої області з тими самими полями, що й
+ * «Товари» (власник 2026-12-04: «отступы огромные по бокам — сделай как на странице с товаром везде»; до того того ж дня — колонка
+ * до 880px по центру, ще раніше — сітка карток до 1280px). Текст більший, ніж у таблицях: назва рядка 16, пояснення 14.
  */
 export const PAGE = 'flex w-full flex-col gap-6 [--text-sm:1rem] [--text-xs:0.875rem]'
 
 /**
- * Блоки сторінки через 32px, без ліній між ними — у кожного блока своя рамка-список (будова «Рядки», рішення власника 2026-12-03):
- * [{ title, text?, content, danger?, untitled?, titled? }] (false — пропустити). Один блок чи untitled — без назви
- * (вона вже вгорі сторінки); titled — назва є й у єдиного блока (біля неї стоїть кнопка розділу: «Додати термінал»);
+ * Розділи сторінки — як у налаштуваннях Claude (рішення власника 2026-12-04): назва розділу → рядки через тонку лінію, БЕЗ карток
+ * і рамок; між розділами 24px (було 40 — власник 2026-12-04: «відступи величезні»). [{ title, text?, content, danger?, untitled?, titled? }] (false — пропустити). Один блок чи untitled —
+ * без назви (вона вже вгорі сторінки); titled — назва є й у єдиного блока (біля неї стоїть кнопка розділу: «Додати термінал»);
  * danger — «Видалення»: назва червона, завжди останнім.
  * Так само будують КОЖНУ вкладку вікна «Налаштування» (DESIGN.md «Одна будова налаштувань») — не лише сторінки.
  */
 export function Blocks({ blocks }) {
   const list = blocks.filter(Boolean)
   return (
-    <div className="flex flex-col gap-8">
+    <div className={SECTIONS}>
       {list.map((b) => (
         <Block key={b.title} title={b.title} text={b.text} danger={b.danger} single={!b.titled && (b.untitled || (list.length === 1 && !b.danger))}>
           {b.content}
@@ -31,7 +31,7 @@ export function Blocks({ blocks }) {
 }
 
 /**
- * Блок: назва 18/600 і «?» з поясненням (рішення власника 2026-11-30: «мало тексту»; праворуч — кнопка розділу) → вміст (12px).
+ * Розділ: назва 18/600 і «?» з поясненням (рішення власника 2026-11-30: «мало тексту»; праворуч — кнопка розділу) → рядки (4px).
  * Кнопка, що стосується лише цього розділу (<HeaderAction> у вмісті: «Додати валюту», «Отримати каси з ДПС»), стоїть праворуч
  * від назви розділу, а не вгорі сторінки (рішення власника 2026-11-29). Блок без назви — кнопка йде в шапку сторінки.
  */
@@ -39,8 +39,8 @@ function Block({ title, text, single, danger, className, children }) {
   const [slot, setSlot] = useState(null)
   const body = single ? children : <HeaderSlotProvider value={slot}>{children}</HeaderSlotProvider>
   return (
-    // вміст — рамка-список рядків (components/list-box: ListBox + SettingRow / SwitchRow / ListRow / NoteRow)
-    <section aria-label={title} className={cn('settings-block @container flex min-w-0 flex-col gap-3', className)}>
+    // вміст — рядки (components/list-box: ListBox / FormBox + SettingRow / SwitchRow / ListRow / NoteRow) — без рамок
+    <section aria-label={title} className={cn('settings-block @container flex min-w-0 flex-col gap-1', className)}>
       {(!single || text) && (
         <div className="flex flex-col gap-1">
           {!single && (
@@ -63,7 +63,7 @@ function Block({ title, text, single, danger, className, children }) {
   )
 }
 
-/** Один розділ окремо (назва 18/600 → картка) — коли розділ треба поставити самому (прилипає згори: «Додати організацію»). */
+/** Один розділ окремо (назва 18/600 → рядки) — коли розділ треба поставити самому (прилипає згори: «Додати організацію»). */
 export { Block as SettingsSection }
 /** Відстань між розділами — як у Blocks. */
-export const SECTIONS = 'flex flex-col gap-8'
+export const SECTIONS = 'flex flex-col gap-6'

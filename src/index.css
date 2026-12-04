@@ -5,61 +5,58 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
- * Кольори — вигляд «як purecss.com» (рішення власника 2026-12-03: «весь дизайн на purecss, а не темний нудний»): світла тема —
- * тепле кремове тло й майже чорний текст, темна — майже чорне тло й кремовий текст; акцент — салатовий (#c6f43c, текст на ньому
- * чорний), фокус — фіолетовий. Назви токенів --gs-* лишились від Geist: → назви shadcn (--background, --card, --primary…)
- * і власні EBox (--surface, --raised, --control).
+ * Кольори — палітра «Індиго» (вибір власника 2026-12-04, ux-plan/layout-2026-12-04: «акцентний колір з 1, але темна має бути
+ * ближче до чорного, а світла — ближче до білого»): сірі нейтральні, без теплого чи синього відтінку; світла — майже біле тло
+ * (#fafafa) і білі картки, темна — майже чорне тло (#09090b) і картки #131316; акцент — індиго (#4f5bd5 у світлій, текст на ньому
+ * білий; #8189ff у темній, текст на ньому майже чорний), фокус — той самий індиго. Назви токенів --gs-* лишились від Geist:
+ * → назви shadcn (--background, --card, --primary…) і власні EBox (--surface, --raised, --control).
  */
 :root {
-  --gs-bg-100: #fffdf8;
-  --gs-bg-200: #f4f1eb;
-  --gs-gray-100: #ebe6dc;
-  --gs-gray-200: #e4ded3;
-  --gs-gray-300: #ddd6c9;
-  --gs-gray-400: #e4ded3;
-  --gs-gray-500: #c4bcae;
-  --gs-gray-700: #8f897f;
-  --gs-gray-900: #6b665e;
-  --gs-gray-1000: #0c0c0d;
-  --gs-alpha-100: #0c0c0d0d;
-  --gs-alpha-200: #0c0c0d14;
-  --gs-alpha-400: #0c0c0d1c;
-  --gs-primary-hover: #2a2a2d;
-  /* акцент — салатовий (рішення власника 2026-12-03, «як purecss»): головні кнопки, увімкнені перемикачі й галочки; текст на ньому
-     чорний. Салатовий ТЕКСТ на кремовому не читається — для тексту й значків --gs-accent-ink (оливковий), на чорному — --gs-accent-on-ink */
-  --gs-accent: #c6f43c;
-  --gs-accent-hover: #b6e82a;
-  --gs-accent-fg: #0c0c0d;
-  --gs-accent-ink: #4f7d00;
-  --gs-accent-on-ink: #c6f43c;
-  --gs-violet: #7b3fe4;
-  --gs-red-800: #d9343b;
+  --gs-bg-100: #ffffff;
+  --gs-bg-200: #fafafa;
+  --gs-gray-100: #f4f4f5;
+  --gs-gray-200: #ececee;
+  --gs-gray-300: #e4e4e7;
+  --gs-gray-400: #e4e4e7;
+  --gs-gray-500: #d4d4d8;
+  --gs-gray-700: #a1a1aa;
+  --gs-gray-900: #71717a;
+  --gs-gray-1000: #09090b;
+  --gs-alpha-100: #09090b0a;
+  --gs-alpha-200: #09090b12;
+  --gs-alpha-400: #09090b1c;
+  --gs-primary-hover: #27272a;
+  /* акцент — індиго: головні кнопки, вибраний пункт меню, увімкнені перемикачі й галочки; текст на ньому білий.
+     --gs-accent-ink — індиго для тексту й значків на тлі, --gs-accent-on-ink — значок на акцентному тлі */
+  --gs-accent: #4f5bd5;
+  --gs-accent-hover: #4350c8;
+  --gs-accent-fg: #ffffff;
+  --gs-accent-ink: #4f5bd5;
+  --gs-accent-on-ink: #ffffff;
+  --gs-violet: #4f5bd5;
+  --gs-red-800: #dc2626;
   --gs-red-900: #c42a31;
-  --gs-red-fg: #c42a31;
+  --gs-red-fg: #dc2626;
   /* стан «добре» (зелений) і «увага» (бурштиновий) — рішення власника 2026-11-29: один колір на значення по всій програмі */
-  --gs-green: #3c9a4f;
-  --gs-green-fg: #2a7a3b;
+  --gs-green: #16a34a;
+  --gs-green-fg: #15803d;
   --gs-amber: #e59a1a;
-  --gs-amber-fg: #9a5a00;
-  --gs-blue-700: #7b3fe4;
+  --gs-amber-fg: #a16207;
+  --gs-blue-700: #4f5bd5;
   --gs-shadow-border: 0 0 #0000;
   /* ЛІНІЯ — рамки вікон, карток, списків, таблиць і розділювачі: СУЦІЛЬНИЙ колір, ніколи не напівпрозорий (рішення власника
      2026-12-03: «окантовка ніде не має бути напівпрозорою» — напівпрозора рамка вікна просвічувала сторінку позаду) */
   --gs-line: var(--gs-gray-300);
-  /* перемикач-сегменти (рішення власника 2026-12-01: «майже не видно», «без окантовки»): смуга — напівпрозоре затемнення,
-     видно на будь-якому тлі (скло вікна, блок, сторінка); вибраний — щільне тло, без рамки й тіні */
-  --gs-seg-track: #0c0c0d0d;
-  --gs-seg-active: #0c0c0d;
-  --gs-seg-active-fg: #f4f1eb;
-  /* поля (введення, списки, вибір файлу; рішення власника 2026-12-01: «майже не видно», «без окантовки взагалі»): лише тло —
-     напівпрозоре затемнення, видно на склі вікна й на блоці; наведення й фокус — темніше */
-  /* світла тема (власник 2026-12-03: «у білій темі поля жахливі» — сіре поле на кремовому, а у фокусі біле): тло поля — теплий
-     сірий самої палітри (--gs-gray-500) напівпрозорим, наведення й фокус — той самий тон щільніше, як у темній темі; білого немає */
-  --gs-field: #c4bcae59;
-  --gs-field-hover: #c4bcae8c;
+  /* перемикач-сегменти: смуга — тло поля, вибраний — біла «пігулка» з ледь помітною тінню (макет «Індиго», 2026-12-04) */
+  --gs-seg-track: var(--gs-field);
+  --gs-seg-active: #ffffff;
+  --gs-seg-active-fg: #09090b;
+  /* поля (введення, списки, вибір файлу): лише тло, без окантовки; наведення й фокус — темніше */
+  --gs-field: #eaeaed; /* світла: на тлі #fafafa й панелі #f4f4f5 поле має бути видно (власник 2026-12-04: «в білій темі майже не видно полів») */
+  --gs-field-hover: #e2e2e6;
   --gs-field-line: var(--gs-line);
-  --gs-shadow-menu: 0px 1px 1px #0c0c0d05, 0px 4px 8px -4px #0c0c0d0f, 0px 16px 32px -8px #0c0c0d1f;
-  --gs-shadow-modal: 0px 1px 1px #0c0c0d05, 0px 8px 16px -4px #0c0c0d0f, 0px 24px 48px -8px #0c0c0d29;
+  --gs-shadow-menu: 0px 1px 1px #09090b05, 0px 4px 8px -4px #09090b0f, 0px 16px 32px -8px #09090b1f;
+  --gs-shadow-modal: 0px 1px 1px #09090b05, 0px 8px 16px -4px #09090b0f, 0px 24px 48px -8px #09090b29;
   --background: var(--gs-bg-200);
   --foreground: var(--gs-gray-1000);
   --card: var(--gs-bg-100);
@@ -77,7 +74,7 @@
   --border: var(--gs-line);
   --input: var(--gs-line);
   --ring: var(--gs-blue-700);
-  --sidebar: #ece7dd;
+  --sidebar: #f4f4f5;
   --sidebar-primary: var(--gs-gray-1000);
   --sidebar-primary-foreground: var(--gs-bg-100);
   --surface: var(--card);
@@ -87,43 +84,44 @@
 
 /* Темна тема — атрибут data-theme="dark" на <html> (вкладка «Вигляд»: системна / світла / темна; lib/theme.js) */
 :root[data-theme="dark"] {
-  --surface: oklch(0.205 0 0);
-  --raised: oklch(0.269 0 0);
-  --gs-bg-100: #1b1b1e;
-  --gs-bg-200: #0c0c0d;
-  --gs-gray-100: #232327;
-  --gs-gray-200: #2a2a2e;
-  --gs-gray-300: #2a2a2e;
-  --gs-gray-400: #303035;
-  --gs-gray-500: #4a4a50;
-  --gs-gray-700: #8f8a82;
-  --gs-gray-900: #a39e95;
-  --gs-gray-1000: #f4f1eb;
-  --gs-alpha-100: #f4f1eb0f;
-  --gs-alpha-200: #f4f1eb17;
-  --gs-alpha-400: #f4f1eb24;
-  --gs-primary-hover: #dcd8d0;
-  --gs-accent: #c6f43c;
-  --gs-accent-hover: #d4fa63;
-  --gs-accent-fg: #0c0c0d;
-  --gs-accent-ink: #c6f43c;
-  --gs-accent-on-ink: #4f7d00;
-  --gs-violet: #b49cff;
-  --gs-red-800: #d93036;
-  --gs-red-900: #ff6166;
-  --gs-red-fg: #ff6166;
-  --gs-green: #45a557;
-  --gs-green-fg: #6fd47f;
+  --surface: var(--card);
+  --raised: var(--gs-gray-100);
+  --gs-bg-100: #131316;
+  --gs-bg-200: #09090b;
+  --gs-gray-100: #1c1c1f;
+  --gs-gray-200: #232327;
+  --gs-gray-300: #27272a;
+  --gs-gray-400: #27272a;
+  --gs-gray-500: #3f3f46;
+  --gs-gray-700: #8b8b94;
+  --gs-gray-900: #a1a1aa;
+  --gs-gray-1000: #fafafa;
+  --gs-alpha-100: #fafafa0d;
+  --gs-alpha-200: #fafafa14;
+  --gs-alpha-400: #fafafa1f;
+  --gs-primary-hover: #e4e4e7;
+  --gs-accent: #8189ff;
+  --gs-accent-hover: #959cff;
+  /* текст на акцентних кнопках у темній темі — білий (власник 2026-12-04), як і у світлій */
+  --gs-accent-fg: #ffffff;
+  --gs-accent-ink: #8f97ff;
+  --gs-accent-on-ink: #09090b;
+  --gs-violet: #8189ff;
+  --gs-red-800: #dc2626;
+  --gs-red-900: #f87171;
+  --gs-red-fg: #f87171;
+  --gs-green: #22a554;
+  --gs-green-fg: #4ade80;
   --gs-amber: #f0b24a;
   --gs-amber-fg: #f0b24a;
-  --gs-blue-700: #b49cff;
+  --gs-blue-700: #8189ff;
   --gs-shadow-border: 0 0 #0000;
   --gs-line: var(--gs-gray-400);
-  --gs-seg-track: #f4f1eb12;
-  --gs-seg-active: #f4f1eb;
-  --gs-seg-active-fg: #0c0c0d;
-  --gs-field: #f4f1eb14;
-  --gs-field-hover: #f4f1eb17;
+  --gs-seg-track: var(--gs-field);
+  --gs-seg-active: #2c2c31;
+  --gs-seg-active-fg: #fafafa;
+  --gs-field: #1c1c1f;
+  --gs-field-hover: #232327;
   --gs-field-line: var(--gs-line);
   --gs-shadow-menu: 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
   --gs-shadow-modal: 0px 1px 1px #00000005, 0px 8px 16px -4px #0000000a, 0px 24px 32px -8px #0000000f;
@@ -131,7 +129,7 @@
   --foreground: var(--gs-gray-1000);
   --card: var(--gs-bg-100);
   --card-foreground: var(--gs-gray-1000);
-  --popover: #1b1b1e;
+  --popover: #131316;
   --popover-foreground: var(--gs-gray-1000);
   --primary: var(--gs-gray-1000);
   --primary-foreground: var(--gs-bg-100);
@@ -144,7 +142,7 @@
   --border: var(--gs-line);
   --input: var(--gs-line);
   --ring: var(--gs-blue-700);
-  --sidebar: #141416;
+  --sidebar: #0e0e10;
   --sidebar-primary: var(--gs-gray-1000);
   --sidebar-primary-foreground: var(--gs-bg-100);
 }
@@ -569,22 +567,22 @@
 }
 
 /*
- * РЯДКИ НАЛАШТУВАНЬ (рішення власника 2026-12-03, будова «А»): на сторінках керування (settings-blocks.jsx) список чи блок розділу —
- * у рамці: тло картки, заокруглення 12px, тонка рамка, рядки через лінію, поля рядка 12px З УСІХ БОКІВ (власник 2026-12-03: від краю картки до поля чи кнопки — стільки ж, скільки між кнопками). Лише верхній рівень (список у блоці — без
- * другої рамки). Вікна й бокові панелі — як і були, без рамок (правило вище).
+ * РЯДКИ НАЛАШТУВАНЬ (рішення власника 2026-12-04, «як у налаштуваннях Claude», ux-plan/rows-2026-12-04; до того — рамки-списки
+ * 2026-12-03): на сторінках керування й у вікні «Налаштування» (settings-blocks.jsx) список чи блок розділу — БЕЗ рамки, тла й
+ * заокруглень: рядки стоять просто під назвою розділу, через тонку лінію; по боках полів немає (рядок урівень з назвою).
  */
 .settings-block.settings-block :is([data-list-box], [data-block]):not(:is([data-list-box], [data-block]) *) {
-  background-color: var(--card);
-  border-radius: 0.75rem;
-  border: 1px solid var(--gs-line);
+  background-color: transparent;
+  border-radius: 0;
+  border: 0;
   box-shadow: none;
-  overflow: hidden;
+  overflow: visible;
 }
 .settings-block.settings-block [data-list-box]:not([data-block] *) > * {
-  padding-inline: 0.75rem;
+  padding-inline: 0;
 }
 .settings-block.settings-block [data-block]:not(:is([data-list-box], [data-block]) *) {
-  padding: 0.75rem;
+  padding: 0.75rem 0;
 }
 /* «Порожньо» (EmptyState) на сторінках керування — рядок-примітка в рамці, ліворуч: значок → назва сірим, під ними — кнопки
    (не велика картка посередині; малюнок — лише поза налаштуваннями) */
@@ -594,12 +592,12 @@
   align-items: center;
   justify-content: flex-start;
   gap: 0.75rem;
-  min-height: 4rem;
-  padding: 0.75rem;
+  min-height: 3rem;
+  padding: 0.5rem 0;
   text-align: left;
-  border-radius: 0.75rem;
-  background: var(--card);
-  border: 1px solid var(--gs-line);
+  border-radius: 0;
+  background: transparent;
+  border: 0;
   box-shadow: none;
 }
 .settings-block.settings-block [data-empty] > [data-empty-art] {
@@ -626,6 +624,7 @@
   justify-content: flex-start;
   max-width: none;
 }
+
 
 :root {
   /* картка (колишня «скляна»): той самий колір, що й раніше на тлі сторінки, але суцільний; світлий відблиск згори, тонка рамка */
@@ -694,69 +693,60 @@
   background-color: var(--table-head-glass);
 }
 /*
- * Таблиця — КАРТКА (вибір власника 2026-12-03, варіант «А» з ux-plan/tables-2026-12-03): уся таблиця в одній заокругленій
- * картці, як списки налаштувань і список товарів на телефоні, — тло картки, лінія 1px довкола, заокруглення 20px; шапка —
- * м’яка смуга з дрібними великими літерами; рядки розділені лінією; від краю картки до вмісту — 12px.
- * Картка — це сама таблиця (рамки й тло клітинок), а не рамка прокрутки: шапка прилипає, рядки їдуть під неї, а за
- * заокругленими кутами шапки лишається тло сторінки (тло рядка шапки / скло над таблицею).
+ * Поле у вікні введення даних (товар, покупець, постачальник, точка…; рішення 2026-12-04): назва НАД полем, як і було, — у цих
+ * вікнах поля стоять і по два в ряд, тож рядок «назва ліворуч» змішав би два вигляди в одному вікні. Рядками (FormField) — лише на
+ * сторінках керування й у вікні «Налаштування» (.settings-block).
+ */
+[data-slot="dialog-content"] [data-form-row]:not(.settings-block *) {
+  display: flex !important;
+  align-items: stretch !important;
+}
+[data-slot="dialog-content"] [data-form-row]:not(.settings-block *) > [data-slot="label"] {
+  min-height: 0;
+}
+[data-slot="dialog-content"] [data-form-row]:not(.settings-block *) > [data-slot="label"]:not(.text-destructive) {
+  color: var(--gs-gray-900);
+}
+
+/*
+ * Таблиця — «ЧИСТА» (вибір власника 2026-12-04, варіант «А» з ux-plan/rows-2026-12-04; до того — «Плитки», ще раніше — «Картка»):
+ * без рамки й тла — таблиця стоїть просто на сторінці, як рядки налаштувань. Шапка — назви стовпців 13px сірим, лінія знизу;
+ * рядки розділені тонкою лінією (під останнім — немає); під мишкою, з відкритим меню чи вибраний — м’яке тло без
+ * заокруглень, лінії прямі (власник 2026-12-04: «елементи в таблицях без закруглень і розділювач теж»). Від краю до вмісту першого й останнього стовпця — 12px. Шапка прилипає й лишається суцільною
+ * (тло сторінки, у вікні — тло вікна): рядки їдуть під неї.
  */
 :root {
   /* рядок таблиці під мишкою, з відкритим меню чи вибраний (ui/table.jsx) */
-  --table-row-hover: var(--gs-gray-100);
+  --table-row-hover: var(--gs-alpha-100);
 }
 .table-scroll {
-  --table-card: var(--card);
-  /* у картці — м’якше: тло картки, ледь затемнене (суцільне, щоб крізь нього нічого не просвічувало) */
-  --table-row-hover: color-mix(in srgb, var(--table-card) 95%, var(--gs-gray-1000));
+  --table-row-hover: color-mix(in srgb, var(--background) 95%, var(--gs-gray-1000));
 }
 [data-slot="dialog-content"] .table-scroll {
-  --table-card: var(--popover);
+  --table-row-hover: color-mix(in srgb, var(--popover) 95%, var(--gs-gray-1000));
 }
 .table-scroll th {
-  height: 2.75rem;
-  border-top: 1px solid var(--gs-line);
+  height: 2.5rem;
+  border: 0;
   border-bottom: 1px solid var(--gs-line);
-  /* смуга шапки — суцільна (рядки під нею не просвічують): м’яке затемнення поверх тла картки */
-  background: linear-gradient(var(--gs-alpha-100), var(--gs-alpha-100)), var(--table-card) !important;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-/* назва стовпця-кнопка (сортування): кнопка сама великих літер не успадковує */
-.table-scroll th button {
-  text-transform: inherit;
-  letter-spacing: inherit;
+  background: var(--table-head-glass) !important;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
 }
 .table-scroll tr > :first-child {
-  border-left: 1px solid var(--gs-line);
   padding-left: 0.75rem;
 }
 .table-scroll tr > :last-child {
-  border-right: 1px solid var(--gs-line);
   padding-right: 0.75rem;
 }
-.table-scroll thead tr:first-child > :first-child {
-  border-top-left-radius: var(--radius-xl);
-}
-.table-scroll thead tr:first-child > :last-child {
-  border-top-right-radius: var(--radius-xl);
-}
-.table-scroll tbody:last-child > tr:last-child > td {
+.table-scroll td {
   border-bottom: 1px solid var(--gs-line);
 }
-.table-scroll tbody:last-child > tr:last-child > :first-child {
-  border-bottom-left-radius: var(--radius-xl);
+.table-scroll tbody:last-child > tr:last-child > td {
+  border-bottom-color: transparent;
 }
-.table-scroll tbody:last-child > tr:last-child > :last-child {
-  border-bottom-right-radius: var(--radius-xl);
-}
-/* тло рядків — у шарі components: класи наведення й вибраного рядка в розмітці (шар utilities) сильніші */
-@layer components {
-  .table-scroll td {
-    background-color: var(--table-card);
-  }
-}
+/* рядок під мишкою / з меню / вибраний — тло на всю ширину рядка, БЕЗ заокруглень; лінії — прямі (власник 2026-12-04) */
 
 /*
  * ВЕРХ СТОРІНКИ — ОДИН ШАР (рішення власника 2026-12-02: «вся верхня панель — як шапка таблиці», для всього дизайну;
@@ -842,7 +832,7 @@
  * Акцентна заливка (рішення власника 2026-11-30: «акцентні кнопки — такий самий легкий градієнт», як значок EBox):
  * помаранчевий → з домішкою рожевого, ледь помітне світіння. Наведення / відкрите меню — темніший перехід.
  */
-/* головна дія — суцільний салатовий, без переходу й кольорової тіні («як purecss», 2026-12-03); текст чорний */
+/* головна дія — суцільний акцентний, без переходу й кольорової тіні («як purecss», 2026-12-03); текст білий в обох темах (2026-12-04) */
 .accent-fill {
   background-color: var(--gs-accent);
   color: var(--gs-accent-fg);

@@ -224,7 +224,8 @@ export function receiptHtml(receipt, place = {}) {
     cashier: () =>
       [
         receipt.cashierName && row('Касир', escapeHtml(receipt.cashierName)),
-        receipt.sellerName && row('Продавець', escapeHtml(receipt.sellerName)),
+        // «Продавець» у чеку не друкуємо (власник 2026-12-04: «зачем в чеке продавец, если он не официально работает — будут вопросы
+        // у налоговой»): у чеку лише офіційний касир зміни, як у ДПС (CASHIER). Хто продав — лишається в «Чеках» і звітах EBox
         place.registrarName && row('Каса', escapeHtml(place.registrarName)),
       ]
         .filter(Boolean)

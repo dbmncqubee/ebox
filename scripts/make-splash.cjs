@@ -14,21 +14,21 @@ const W = 440
 const H = 220
 const { version } = require('../package.json')
 const LOGO =
-  '<svg viewBox="0 0 32 32" width="64" height="64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c6f43c"/><stop offset="1" stop-color="#b6e82a"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#g)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#0c0c0d" stroke-width="2.5" stroke-linecap="round"/></svg>'
+  '<svg viewBox="0 0 32 32" width="64" height="64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d78ea"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#g)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/></svg>'
 const HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
   * { margin: 0; box-sizing: border-box; }
   html, body { width: ${W}px; height: ${H}px; overflow: hidden; }
   body {
-    background: #0c0c0d; color: #f4f1eb;
-    border: 1px solid #f4f1eb1c; font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+    background: #09090b; color: #fafafa;
+    border: 1px solid #27272a; font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
     -webkit-font-smoothing: antialiased;
   }
   .row { display: flex; align-items: center; gap: 16px; }
   .name { font-size: 28px; font-weight: 700; letter-spacing: -0.025em; }
-  .sub { color: #f4f1ebb3; font-size: 14px; display: flex; align-items: center; gap: 8px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: #c6f43c; }
-  .ver { position: absolute; bottom: 16px; color: #f4f1eb80; font-size: 12px; }
+  .sub { color: #a1a1aa; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #8189ff; }
+  .ver { position: absolute; bottom: 16px; color: #71717a; font-size: 12px; }
 </style></head><body>
   <div class="row">${LOGO}<span class="name">EBox</span></div>
   <div class="sub"><span class="dot"></span>Готуємо встановлення…</div>

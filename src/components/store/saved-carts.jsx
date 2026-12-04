@@ -1,8 +1,7 @@
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, CalendarClock, Phone, Plus, ReceiptText, Search, ShoppingCart, Undo2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { Label } from '@/components/ui/label'
@@ -82,22 +81,22 @@ export function SavedStatus({ cart, className }) {
  * або «Повністю»; для передоплати й повної — тут же спосіб оплати «Готівка · Картка · Змішана» (власник: «где выбор средства
  * оплаты»), далі — сторінка «Оплата» з ним. Сума передоплати — уся сума кошика: перемикач сам стає на «Повністю».
  * Кошик уже відкрито з відкладеного — ті самі дані, «Зберегти» оновлює його.
+ * Не вікно, а сторінка в панелі кошика (власник 2026-12-04: «вместо окна для архивировки корзины сделать прямо в ней — удобнее»):
+ * «‹ Відкласти кошик» у шапці, поля — на місці товарів, кнопка — унизу панелі (sale-page: footer, `form={formId}`).
  * customers — показувати й створювати покупців: { network, canSee, canCreate }; payMethods — способи оплати каси.
+ * formId — id форми (кнопка внизу панелі її надсилає); onLabel(text) — напис цієї кнопки; onClose — після збереження.
  */
-export function SaveCartDialog({ open, onOpenChange, initial, total, update = false, paidAlready = false, customers = null, payMethods = [], onSave }) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{update ? `Відкласти знову ${initial?.number ?? ''}`.trim() : 'Відкласти кошик'}</DialogTitle>
-        </DialogHeader>
-        {open && <SaveCartForm initial={initial} total={total} update={update} paidAlready={paidAlready} customers={customers} payMethods={payMethods} onSave={onSave} onClose={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  )
+/** Назва й телефон проходять перевірку відкладеного кошика (lib/saved-carts checkSavedCart). */
+function fieldsOk(name, phone) {
+  try {
+    checkSavedCart({ name, phone })
+    return true
+  } catch {
+    return false
+  }
 }
 
-function SaveCartForm({ initial, total, update, paidAlready, customers, payMethods, onSave, onClose }) {
+export function SaveCartForm({ initial, total, update = false, paidAlready = false, customers = null, payMethods = [], onSave, onClose, formId, onLabel, onDraft = null }) {
   const id = useId()
   const [name, setName] = useState(initial?.name ?? '')
   // клієнт: телефон і, якщо його ще немає серед покупців, ім’я й прізвище
@@ -141,7 +140,9 @@ function SaveCartForm({ initial, total, update, paidAlready, customers, payMetho
       const checked = checkSavedCart({ name, phone })
       if (needName && !buyer.firstName.trim()) throw new SavedCartError('Введіть ім’я нового клієнта', { field: 'firstName' })
       if (mode === 'part' && !(amount > 0)) throw new SavedCartError('Введіть суму передоплати', { field: 'amount' })
-      if (paying && !method) throw new SavedCartError('Оберіть спосіб оплати', { field: 'method' })
+      if (paying && !method && !inline) throw new SavedCartError('Оберіть спосіб оплати', { field: 'method' })
+      // одна сторінка: з оплатою — лише перевірка полів, оплату проводить кнопка під формою
+      if (paying && inline) return
       onSave({
         ...checked,
         pickup: pickup || null,
@@ -156,10 +157,30 @@ function SaveCartForm({ initial, total, update, paidAlready, customers, payMetho
     }
   }
   const fieldError = (field) => (error?.field === field ? error.message : '')
+  const label = mode === 'full' ? 'Далі — до оплати' : mode === 'part' ? `Далі — прийняти${amount > 0 ? ` ${formatUah(amount)}` : ''}` : update ? 'Зберегти' : 'Відкласти'
+  useEffect(() => {
+    onLabel?.(label)
+  }, [label, onLabel])
+  // ОДНА СТОРІНКА (власник 2026-12-04: «зачем повторять страницы? все на 1 странице предоплата и сразу проводит в архив»): з onDraft
+  // передоплату й оплату повністю приймають тут же — спосіб оплати, «Отримано» й кнопка оплати під формою (sale-page CartFooter step 'save')
+  const draftRef = useRef(onDraft)
+  draftRef.current = onDraft
+  const draftKey = JSON.stringify({
+    valid: fieldsOk(name, phone) && !(needName && !buyer.firstName.trim()) && !(mode === 'part' && !(amount > 0)),
+    name: name.trim(),
+    phone,
+    pickup: pickup || null,
+    payment: mode,
+    amount: mode === 'part' && amount > 0 ? amount : null,
+    buyer: { phone, firstName: needName ? buyer.firstName.trim() : '', lastName: needName ? buyer.lastName.trim() : '', isNew: needName },
+  })
+  useEffect(() => {
+    draftRef.current?.(JSON.parse(draftKey))
+  }, [draftKey])
+  const inline = Boolean(onDraft)
 
   return (
-    <>
-      <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-col gap-4">
+      <form id={formId} noValidate onSubmit={submit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${id}-name`} className={cn(fieldError('name') && 'text-destructive')}>
             Назва
@@ -236,7 +257,7 @@ function SaveCartForm({ initial, total, update, paidAlready, customers, payMetho
             </span>
             <Segmented label="Оплата" options={PAYMENTS} value={payment} onChange={choosePayment} />
             {payment === 'part' && (
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+              <div className="flex flex-col gap-2">
                 <div className="flex min-w-0 flex-col gap-2">
                   <Label htmlFor={`${id}-amount`} className={cn(fieldError('amount') && 'text-destructive')}>
                     Сума передоплати
@@ -255,8 +276,9 @@ function SaveCartForm({ initial, total, update, paidAlready, customers, payMetho
                     <AddonText>₴</AddonText>
                   </AddonField>
                 </div>
-                <div className="flex min-w-24 flex-col items-end gap-2">
-                  <span className="text-sm whitespace-nowrap text-muted-foreground">Залишок при видачі</span>
+                {/* поле — на всю ширину, під ним «Залишок при видачі» рядком (власник 2026-12-04) */}
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm text-muted-foreground">Залишок при видачі</span>
                   <span className="flex h-10 items-center text-lg font-bold tabular-nums">
                     {Number.isFinite(amount) && amount > 0 ? formatUah(Math.max(0, Math.round((total - amount) * 100) / 100)) : '—'}
                   </span>
@@ -264,7 +286,7 @@ function SaveCartForm({ initial, total, update, paidAlready, customers, payMetho
               </div>
             )}
             {fieldError('amount') && <p role="alert" className="text-sm text-destructive">{fieldError('amount')}</p>}
-            {paying && (
+            {paying && !inline && (
               // спосіб оплати — тут же (власник 2026-12-04); далі — «Оплата» з ним: «Отримано» · «Решта» і чек
               <div className="flex flex-col gap-2 pt-2">
                 <span className={cn('text-sm font-medium', fieldError('method') && 'text-destructive')}>Спосіб оплати</span>
@@ -282,9 +304,9 @@ function SaveCartForm({ initial, total, update, paidAlready, customers, payMetho
             )}
             <p className="text-xs text-muted-foreground tabular-nums">
               {mode === 'full'
-                ? `${autoFull ? 'Передоплата на всю суму — це повна оплата. ' : ''}Далі — оплата ${formatUah(total)}, чек одразу; кошик відкладено оплаченим, при видачі — лише «Видати».`
+                ? `${autoFull ? 'Передоплата на всю суму — це повна оплата. ' : ''}Чек на ${formatUah(total)} — одразу, кошик відкладається оплаченим; при видачі — лише «Видати».`
                 : mode === 'part'
-                  ? `Далі — чек передоплати${amount > 0 ? ` на ${formatUah(amount)}` : ''} з усіма товарами замовлення. Решту доплатять при видачі.`
+                  ? `Чек передоплати${amount > 0 ? ` на ${formatUah(amount)}` : ''} з усіма товарами замовлення — одразу, кошик відкладається. Решту доплатять при видачі.`
                   : `Заплатять при видачі: ${formatUah(total)}. Товар лишається в магазині, доки кошик не оплатять.`}
             </p>
           </div>
@@ -292,12 +314,6 @@ function SaveCartForm({ initial, total, update, paidAlready, customers, payMetho
         {paidAlready && <p className="text-sm text-gs-green-fg">Кошик уже {paidAlready === 'part' ? 'з передоплатою' : 'оплачено'} — змінити можна назву, телефон і дату.</p>}
         {error && !error.field && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
       </form>
-      <DialogFooter>
-        <Button type="submit" form={`${id}-form`}>
-          {mode === 'full' ? 'Далі — до оплати' : mode === 'part' ? `Далі — прийняти${amount > 0 ? ` ${formatUah(amount)}` : ''}` : update ? 'Зберегти' : 'Відкласти'}
-        </Button>
-      </DialogFooter>
-    </>
   )
 }
 
@@ -512,10 +528,32 @@ export function SavedCartActions({ cart, selling, returned = null, onOpen, onIss
   }
   return (
     <div className="flex flex-col gap-2">
-      {cart.paid ? (
-        <Button type="button" className="w-full" onClick={onIssue}>
-          Видати
-        </Button>
+      {cart.paid && returned?.has(cart.paid.receiptId) ? (
+        // чек оплати повернули (гроші покупцю віддано) — видавати нічого; лише скасувати кошик
+        <>
+          <Button type="button" variant="danger" className="w-full" onClick={() => setCancelling(true)}>
+            Скасувати
+          </Button>
+          <p className="text-xs text-muted-foreground">Чек оплати повернено — видати кошик не можна.</p>
+          <ConfirmDialog
+            open={cancelling}
+            onOpenChange={setCancelling}
+            title={`Скасувати ${cart.number}?`}
+            description={`«${cart.name}». Оплату вже повернено; кошик зникне зі списку тих, що очікують.`}
+            confirmLabel="Скасувати кошик"
+            onConfirm={onCancel}
+          />
+        </>
+      ) : cart.paid ? (
+        <>
+          <Button type="button" className="w-full" onClick={onIssue}>
+            Видати
+          </Button>
+          <Button type="button" variant="outline" className="w-full text-destructive" onClick={() => onRefund(cart.paid.receiptId)}>
+            <Undo2 aria-hidden="true" />
+            Скасувати — повернути оплату
+          </Button>
+        </>
       ) : (
         <>
           <Button type="button" className="w-full" disabled={!selling} onClick={() => onOpen({ next: false })}>

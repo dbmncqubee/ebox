@@ -14,8 +14,6 @@ import {
   Check,
   ArrowRight,
   ChevronRight,
-  ClipboardList,
-  Ellipsis,
   PackageOpen,
   Inbox,
   Plus,
@@ -32,6 +30,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { usePrinterSettings } from '@/hooks/use-printers'
+import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { getPrinterSettings, savePrinterSettings } from '@/lib/printers'
 import { printDocument } from '@/lib/receipt-print'
 import { showNotice } from '@/lib/notices'
@@ -46,10 +45,8 @@ import { CustomerField, formatBonus, useCartCustomer } from '@/components/store/
 import { useCart, useCartDesks } from '@/hooks/use-cart'
 import { chooseSeller, clearCart, openSavedOnDesk, resetSeller, setCartCustomer, setCartDiscount, setCartLines } from '@/lib/carts'
 import { addSavedPayment, cancelSavedCart, issueSavedCart, partOf, saveCart, savedCartsOf, useAllSavedCarts } from '@/lib/saved-carts'
-import { pickupLabel, SaveCartDialog, SavedCartActions, SavedCartsBody } from '@/components/store/saved-carts'
+import { pickupLabel, SaveCartForm, SavedCartActions, SavedCartsBody } from '@/components/store/saved-carts'
 import { DeskBar } from '@/components/store/desk-bar'
-import { SellerMenu } from '@/components/store/seller-menu'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { sellersHere } from '@/lib/sellers'
 import { allocateDiscounts, autoPart, groupsOf, lineCap, memberLimitOf, roundedDiscount, withDescendants } from '@/lib/discounts'
 import { DiscountDialog } from '@/components/store/discount-dialog'
@@ -62,7 +59,7 @@ import { ReturnDialog } from '@/components/store/return-dialog'
 import { SearchField } from '@/components/store/store-header'
 import { useAuth } from '@/hooks/use-auth'
 import { useKep } from '@/hooks/use-kep'
-import { useWideScreen } from '@/hooks/use-media-query'
+import { useMediaQuery, useWideScreen } from '@/hooks/use-media-query'
 import { useNetwork } from '@/hooks/use-networks'
 import { useNetworkProducts } from '@/hooks/use-products'
 import { useElsewhere } from '@/hooks/use-elsewhere'
@@ -145,6 +142,7 @@ function StoreSale({ networkId, itemId }) {
   const products = useNetworkProducts(networkId)
   const rates = useRates()
   const wide = useWideScreen()
+  const phone = !useMediaQuery('(min-width: 640px)')
   // ліва панель на касі прихована (вона на весь екран) — меню кнопкою біля пошуку; телефон — як завжди
   const [query, setQuery] = useState('')
   // група товарів («пігулки» над списком): null — усі; id — група разом із підгрупами
@@ -183,7 +181,6 @@ function StoreSale({ networkId, itemId }) {
   // відкладені кошики (власник 2026-12-03, варіант «К»): вікно «Відкласти кошик», панель «Відкладені кошики» (null | 'list' | id) на
   // місці кошика, і «оплатити й відкласти» — після чека кошик цього столу відкладається оплаченим ({ desk, name, phone, pickup })
   const allSaved = useAllSavedCarts()
-  const [savingOpen, setSavingOpen] = useState(false)
   const [savedView, setSavedView] = useState(null)
   const [pendingSave, setPendingSave] = useState(null)
   // «Повернення» (кнопка праворуч від пошуку): чеки всієї мережі; видатковий чек — потім у вікні чека.
@@ -377,7 +374,8 @@ function StoreSale({ networkId, itemId }) {
   const savedHere = savedCartsOf(allSaved, store.id)
   const linkedSaved = cartState.saved?.id ? (allSaved.find((c) => c.id === cartState.saved.id) ?? null) : null
   // передоплата (власник 2026-12-04): які чеки вже повернули — внесене за ними не рахуємо (лише коли є кошики з передоплатою)
-  const anyPart = allSaved.some((c) => c.payment === 'part' && c.status === 'waiting')
+  // і оплачені повністю: їх чек теж могли повернути — тоді «Видати» немає, лише «Скасувати»
+  const anyPart = allSaved.some((c) => c.status === 'waiting' && (c.payment === 'part' || c.paid))
   const returnedIds = useMemo(() => (anyPart ? new Set(returnsByReceipt(networkEvents(network.id, shifts, shiftHistory)).keys()) : null), [anyPart, network.id, shifts, shiftHistory])
   // стіл з кошика з передоплатою: склад — з чека передоплати (не змінюють), оплата — доплата (або ще частина, «Внести ще…»)
   const linkedPart = linkedSaved?.status === 'waiting' ? partOf(linkedSaved, returnedIds) : null
@@ -389,6 +387,22 @@ function StoreSale({ networkId, itemId }) {
   const [payDesk, setPayDesk] = useState(null)
   const payStep = selling && lines.length > 0 && payDesk != null && payDesk === desks.active
   if (payDesk != null && lines.length === 0) setPayDesk(null)
+  // «Відкласти кошик» — теж сторінка в панелі кошика, не вікно (власник 2026-12-04: «вместо окна… прямо в ней — удобнее»):
+  // «‹ Відкласти кошик», поля, кнопка внизу. Поверх «Кошика» чи «Оплати» («Змінити» передоплату) — «‹» повертає туди ж
+  const [saveDesk, setSaveDesk] = useState(null)
+  const saveStep = selling && lines.length > 0 && saveDesk != null && saveDesk === desks.active
+  if (saveDesk != null && lines.length === 0) setSaveDesk(null)
+  const [saveLabelNow, setSaveLabelNow] = useState('Відкласти')
+  // «Відкласти кошик» з оплатою — ОДНА сторінка (власник 2026-12-04): форма звітує поля одразу (SaveCartForm onDraft), під нею —
+  // спосіб оплати, «Отримано» й «Прийняти передоплату … і відкласти» (CartFooter step 'save'); другої сторінки «Оплата» немає
+  const [saveDraft, setSaveDraft] = useState(null)
+  const savePays = saveDraft?.payment === 'part' || saveDraft?.payment === 'full'
+  const closeSave = () => {
+    setSaveDesk(null)
+    setSaveDraft(null)
+    setPendingSave(null)
+  }
+  const saveFormId = useId()
   // вікно «Відкласти кошик»: дані відкладеного / того, що відкладається, або телефон з кошика; ім’я нового клієнта — з кошика
   // (якщо номер той самий); спосіб оплати — обраний раніше або останній на цьому пристрої
   const saveBase = linkedSaved ?? (savingHere ? { name: savingHere.name, phone: savingHere.phone, pickup: savingHere.pickup, payment: savingHere.mode, amount: savingHere.amount } : { phone: customerDraft?.phone ?? '' })
@@ -398,6 +412,25 @@ function StoreSale({ networkId, itemId }) {
     firstName: sameBuyer ? (customerDraft?.firstName ?? '') : '',
     lastName: sameBuyer ? (customerDraft?.lastName ?? '') : '',
     method: savingHere?.method ?? lastPayMethod(),
+  }
+  const onSaveDraft = (draft) => {
+    setSaveDraft(draft)
+    if (draft.payment !== 'part' && draft.payment !== 'full') {
+      setPendingSave(null)
+      return
+    }
+    // клієнт із форми — у кошик (чек на нього; новий — створиться під час оплати)
+    const { buyer } = draft
+    if (buyer?.phone) setCustomerDraft((current) => ({ ...current, phone: buyer.phone, firstName: buyer.firstName, lastName: buyer.lastName }))
+    setPendingSave((prev) => ({
+      desk: desks.active,
+      name: draft.name,
+      phone: draft.phone,
+      pickup: draft.pickup,
+      mode: draft.payment,
+      // передоплата: id запису — одразу (чек передоплати посилається на кошик, partPay.savedCartId)
+      ...(draft.payment === 'part' ? { amount: draft.amount ?? 0, id: prev?.id ?? linkedSaved?.id ?? crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}` } : {}),
+    }))
   }
   const onSaveCart = ({ name, phone, pickup, payment, amount, method, buyer }) => {
     // клієнт із вікна — і в кошик («Номер телефону» на «Оплаті»): новий — з ім’ям і прізвищем
@@ -446,6 +479,7 @@ function StoreSale({ networkId, itemId }) {
   const add = (productId, n = 1) => {
     if (!selling) return
     setPayDesk(null)
+    if (saveDesk != null) closeSave()
     if (linkedPart) {
       showNotice({ title: `${linkedSaved.number}: склад не змінюють`, text: 'Після передоплати товар у замовлення не додають. Новий кошик — на іншому столі.' })
       return
@@ -608,9 +642,12 @@ function StoreSale({ networkId, itemId }) {
       savingAs={savingHere?.name ?? null}
       onCancelSaving={() => setPendingSave(null)}
       presetMethod={savingHere?.method ? { method: savingHere.method, key: savingHere.methodKey } : null}
-      onSave={linkedPart ? null : () => setSavingOpen(true)}
-      onChangePart={() => setSavingOpen(true)}
-      step={payStep ? 'pay' : 'cart'}
+      onSave={() => setSaveDesk(desks.active)}
+      saveLabel={linkedSaved ? 'Відкласти знову' : 'Відкласти'}
+      onChangePart={() => setSaveDesk(desks.active)}
+      step={saveStep ? 'save' : payStep ? 'pay' : 'cart'}
+      // одна сторінка «Відкласти кошик»: оплату проводимо, лише коли поля форми в порядку (ні — форма показує, що не так)
+      onBeforePay={saveStep ? () => saveDraft?.valid || (document.getElementById(saveFormId)?.requestSubmit(), false) : null}
       onStep={(step) => setPayDesk(step === 'pay' ? desks.active : null)}
       part={
         savingHere?.mode === 'part'
@@ -737,7 +774,16 @@ function StoreSale({ networkId, itemId }) {
         )}
       </div>
       {/* робочі столи — під пошуком на всю ширину, гортаються вбік (рішення власника 2026-12-01) */}
-      {selling && <DeskBar storeId={store.id} desks={desks} canClear={can(network, store.id, 'cartRemove')} sellerOf={personOf} />}
+      {selling && (
+        <DeskBar
+          storeId={store.id}
+          desks={desks}
+          canClear={can(network, store.id, 'cartRemove')}
+          sellerOf={personOf}
+          // кілька продавців — хто продає, вибирають на «пігулці» вибраного столу (власник 2026-12-04; раніше — кнопкою в шапці кошика)
+          sellers={manySellers && seller ? { people: sellerPeople, current: sellerId, desks: sellerDesks, meId: currentUser?.id, onChoose: (id) => chooseSeller(store.id, id) } : null}
+        />
+      )}
       <GroupPills groups={groupList} products={products} value={activeGroup} onChange={setGroupId} />
       <p role="status" className="sr-only">
         {trimmed || activeGroup ? `Знайдено: ${filtered.length} з ${products.length}` : ''}
@@ -760,6 +806,7 @@ function StoreSale({ networkId, itemId }) {
           elsewhere={elsewhere}
           onAsk={setAsking}
           onOpen={openCard}
+          selected={card}
           showForeign={showForeign}
         />
       )}
@@ -884,66 +931,88 @@ function StoreSale({ networkId, itemId }) {
         <SidePanel
           open={wide || cartOpen}
           onOpenChange={setCartOpen}
-          title={payStep ? 'Оплата' : 'Кошик'}
-          onBack={payStep ? () => setPayDesk(null) : undefined}
-          backLabel="Назад до кошика"
+          title={saveStep ? (linkedSaved ? `Відкласти знову ${linkedSaved.number ?? ''}`.trim() : 'Відкласти кошик') : payStep ? 'Оплата' : 'Кошик'}
+          onBack={saveStep ? closeSave : payStep ? () => setPayDesk(null) : undefined}
+          backLabel={saveStep && payStep ? 'Назад до оплати' : 'Назад до кошика'}
           closable={false}
-          // кілька продавців — чий цей стіл (чек піде від його імені); натиснули — випадний список, змінити продавця без пароля.
-          // ПК — кнопкою в шапці ліворуч від ⋯ (власник 2026-12-03); телефон і планшет — рядком «Продає …» під шапкою (там тісно)
-          subheader={
-            !wide && selling && manySellers && seller ? (
-              <SellerMenu people={sellerPeople} current={sellerId} desks={sellerDesks} meId={currentUser?.id} onChoose={(id) => chooseSeller(store.id, id)} />
-            ) : undefined
-          }
+          // телефон: зміна — рядком під назвою (у шапці поруч зі значками й × вона не вміщається, 2026-12-04)
+          subheader={phone ? <ShiftBar network={network} store={store} layout="header" /> : undefined}
           actions={
             <>
-              {/* ПК: продавець — кнопкою як «Повернення», ліворуч від ⋯ (власник 2026-12-03) */}
-              {wide && selling && manySellers && seller && (
-                <SellerMenu compact people={sellerPeople} current={sellerId} desks={sellerDesks} meId={currentUser?.id} onChoose={(id) => chooseSeller(store.id, id)} />
+              {/* планшет: стан термінала й кнопка зміни — тут; ПК — праворуч від «Повернення» (рішення власника 2026-12-01);
+                  телефон — рядком під назвою. ShiftBar тримає й вікна Z-звіту — тож він завжди рівно в одному місці */}
+              {!wide && !phone && <ShiftBar network={network} store={store} layout="header" />}
+              {/* праворуч угорі кошика — значки без тексту (власник 2026-12-04): «Очистити кошик» (видно завжди; порожній кошик чи
+                  немає правила «Прибирати товар з кошика» — неактивна) і праворуч від неї «Відкладені кошики» з числом тих, що чекають.
+                  Продавець — на «пігулці» вибраного столу; «Відкласти» — кнопкою внизу */}
+              {!payStep && !saveStep && selling && (
+                <Hint label={can(network, store.id, 'cartRemove') ? 'Очистити кошик' : 'Очистити кошик — немає права прибирати товар'}>
+                  <span className="inline-flex">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="icon"
+                      className="shrink-0"
+                      aria-label="Очистити кошик"
+                      aria-haspopup="dialog"
+                      disabled={lines.length === 0 || !can(network, store.id, 'cartRemove')}
+                      onClick={() => setClearing(true)}
+                    >
+                      <Trash2 aria-hidden="true" />
+                    </Button>
+                  </span>
+                </Hint>
               )}
-              {/* телефон і планшет: стан термінала й кнопка зміни — тут; ПК — праворуч від «Повернення» (рішення власника 2026-12-01).
-                  ShiftBar тримає й вікна Z-звіту — тож він завжди рівно в одному місці */}
-              {!wide && <ShiftBar network={network} store={store} layout="header" />}
-              {/* ⋯ — відкладені кошики (власник 2026-12-03): «Відкласти кошик…» (є товар) і «Відкладені кошики · N» (завжди —
-                  оплачений видають і без зміни). Решта кошика — як була до компактного вигляду (власник 2026-12-03: «как был у меня») */}
-              {!payStep && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label="Дії з кошиком">
-                    <Ellipsis aria-hidden="true" />
+              {!payStep && !saveStep && (
+                <Hint label={savedHere.waiting.length ? `Відкладені кошики · ${savedHere.waiting.length}` : 'Відкладені кошики'}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="icon"
+                    className="relative shrink-0"
+                    aria-label={savedHere.waiting.length ? `Відкладені кошики: ${savedHere.waiting.length}` : 'Відкладені кошики'}
+                    onClick={openSavedList}
+                  >
+                    <Archive aria-hidden="true" />
+                    {savedHere.waiting.length > 0 && (
+                      <span aria-hidden="true" className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gs-accent px-1 text-[0.625rem] leading-none font-semibold text-gs-accent-fg tabular-nums">
+                        {savedHere.waiting.length}
+                      </span>
+                    )}
                   </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent side="bottom" align="end" className="w-64 rounded-md">
-                  <DropdownMenuGroup>
-                    {/* «Відкласти» — кнопкою внизу кошика (власник 2026-12-04: «в выпадающем списке не должно быть кнопки отложить»);
-                        тут — лише для кошика з передоплатою, де кнопки внизу немає (змінити назву, телефон, дату) */}
-                    {selling && lines.length > 0 && linkedPart && (
-                      <DropdownMenuItem aria-haspopup="dialog" onSelect={() => setSavingOpen(true)}>
-                        <Archive aria-hidden="true" />
-                        {linkedSaved ? `Відкласти знову · ${linkedSaved.number}` : 'Відкласти кошик…'}
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem onSelect={openSavedList}>
-                      <ClipboardList aria-hidden="true" />
-                      Відкладені кошики
-                      {savedHere.waiting.length > 0 && <span className="ml-auto text-muted-foreground tabular-nums">{savedHere.waiting.length}</span>}
-                    </DropdownMenuItem>
-                    {/* «Очистити кошик» — пунктом меню на всіх екранах (власник 2026-12-03), з підтвердженням (правило «Прибирати товар з кошика») */}
-                    {selling && lines.length > 0 && can(network, store.id, 'cartRemove') && (
-                      <DropdownMenuItem variant="destructive" aria-haspopup="dialog" onSelect={() => setClearing(true)}>
-                        <Trash2 aria-hidden="true" />
-                        Очистити кошик
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                </Hint>
               )}
             </>
           }
-          footer={selling ? cartFooter : undefined}
+          footer={
+            saveStep && savePays ? (
+              cartFooter
+            ) : saveStep ? (
+              <Button type="submit" form={saveFormId} size="xl">
+                {saveLabelNow}
+              </Button>
+            ) : selling ? (
+              cartFooter
+            ) : undefined
+          }
         >
-          {payStep ? null : selling ? (
+          {saveStep ? (
+            <SaveCartForm
+              key={desks.active}
+              formId={saveFormId}
+              onLabel={setSaveLabelNow}
+              // телефон — з кошика (якщо ввели) або з відкладеного, з якого відкрили цей стіл
+              initial={saveInitial}
+              update={Boolean(linkedSaved)}
+              paidAlready={linkedSaved?.paid ? 'full' : linkedPart ? 'part' : false}
+              total={toPayNow}
+              customers={{ network, canSee: can(network, store.id, 'customersView'), canCreate: can(network, store.id, 'customersCreate') }}
+              payMethods={PAY_METHODS}
+              onSave={onSaveCart}
+              onClose={closeSave}
+              onDraft={onSaveDraft}
+            />
+          ) : payStep ? null : selling ? (
             <>
               {/* офлайн режим каси (ДПС недоступна) — над товарами */}
               <ShiftBar network={network} store={store} layout="status" />
@@ -956,18 +1025,6 @@ function StoreSale({ networkId, itemId }) {
       )}
     >
       {productsArea}
-      <SaveCartDialog
-        open={savingOpen}
-        onOpenChange={setSavingOpen}
-        // телефон — з кошика (якщо ввели) або з відкладеного, з якого відкрили цей стіл
-        initial={saveInitial}
-        update={Boolean(linkedSaved)}
-        paidAlready={linkedSaved?.paid ? 'full' : linkedPart ? 'part' : false}
-        total={toPayNow}
-        customers={{ network, canSee: can(network, store.id, 'customersView'), canCreate: can(network, store.id, 'customersCreate') }}
-        payMethods={PAY_METHODS}
-        onSave={onSaveCart}
-      />
       <ConfirmDialog
         open={clearing}
         onOpenChange={setClearing}
@@ -1077,7 +1134,7 @@ function whereElse(elsewhere, product, here) {
  * помаранчевим з кількістю). Рядок (і його фото) натискається (миша, Enter, пробіл) — праворуч картка товару, як на «Товарах»;
  * у кошик додає лише «+» (рішення власника 2026-12-03); немає залишку чи зміну не відкрито — «+» блідий і недоступний.
  */
-function SaleList({ products: items, total, stockHere, currencies, priceUah, inCart, onAdd, onScroll, canAdd = true, emptyAction, elsewhere, onAsk, onOpen, showForeign = true }) {
+function SaleList({ products: items, total, stockHere, currencies, priceUah, inCart, onAdd, onScroll, canAdd = true, emptyAction, elsewhere, onAsk, onOpen, selected = null, showForeign = true }) {
   // товар з характеристиками (рішення власника 2026-11-22) — як на «Товарах»: рядок-заголовок товару і під ним КОЖЕН
   // варіант своїм рядком (натискання — +1 у кошик, як звичайний товар), разом одним блоком на спільному тлі
   const products = useMemo(() => {
@@ -1099,7 +1156,19 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
   const keyOf = (x) => (x.spacer ? x.spacer : x.variantRow ? x.variantRow.id : x.group ? `g-${x.group.groupId}` : x.id)
   // фото рядка (варіант — без мініатюри): готуємо наперед для рядків біля екрана
   const photoOf = (i) => (products[i].group ? mainPhotoOf(products[i].group.variants[0]) : products[i].spacer || products[i].variantRow ? null : mainPhotoOf(products[i]))
-  const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => keyOf(products[i]), photoOf })
+  // ↑ / ↓ — картка праворуч переходить на попередній / наступний товар, як на «Товарах» (власник 2026-12-04: «стрілочки в касі —
+  // точно так само, як на сторінці товарів»); товар з характеристиками — заголовок блоку й кожен варіант окремо
+  const rowKey = (x) => (x.group ? `group:${x.group.groupId}` : (x.variantRow ?? x).id)
+  const selectedKey = selected?.groupId ? `group:${selected.groupId}` : (selected?.id ?? null)
+  const arrowIds = useMemo(() => products.filter((x) => !x.spacer).map(rowKey), [products])
+  useArrowSelect({
+    ids: arrowIds,
+    selectedId: selectedKey,
+    onSelect: (k) => onOpen(k.startsWith('group:') ? { groupId: k.slice(6) } : { id: k }),
+    frameRef: frame,
+  })
+  const selectedIndex = selectedKey ? products.findIndex((x) => !x.spacer && rowKey(x) === selectedKey) : -1
+  const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => keyOf(products[i]), photoOf, scrollTo: selectedIndex })
   const cols = 3 + (canAdd ? 1 : 0)
   return (
     <>
@@ -1143,6 +1212,8 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
                     <TableRow
                       key={key}
                       {...measure}
+                      data-row-id={`group:${group.groupId}`}
+                      data-state={selectedKey === `group:${group.groupId}` ? 'selected' : undefined}
                       tabIndex={0}
                       aria-label={`Картка товару «${group.base}»`}
                       aria-haspopup="dialog"
@@ -1194,6 +1265,7 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
                     onAdd={onAdd}
                     onAsk={onAsk}
                     onOpen={onOpen}
+                    selected={selectedKey === product.id}
                   />
                 )
                 })}
@@ -1246,7 +1318,7 @@ const saleSub = (product) => [product.sku && `Арт. ${product.sku}`, product.c
  * Рядок товару в таблиці каси (окремий компонент, memo): додали в кошик, змінилась ціна одного товару — перемальовується
  * лише цей рядок, а не всі видимі. uah — ціна в гривнях, taken — скільки вже в кошику; onAdd / onAsk — сталі функції.
  */
-const SaleRow = memo(function SaleRow({ rowRef, index, product, isVariant, uah, taken, canAdd, stockHere, elsewhere, currencies, showForeign, onAdd, onAsk, onOpen }) {
+const SaleRow = memo(function SaleRow({ rowRef, index, product, isVariant, uah, taken, canAdd, stockHere, elsewhere, currencies, showForeign, onAdd, onAsk, onOpen, selected = false }) {
   const foreign = showForeign && product.saleCurrency && product.saleCurrency !== BASE_CURRENCY
   const here = stockHere.qty(product)
   const { full, ask, other } = addState({ product, here, taken, canAdd, elsewhere })
@@ -1257,6 +1329,8 @@ const SaleRow = memo(function SaleRow({ rowRef, index, product, isVariant, uah, 
     <TableRow
       ref={rowRef}
       data-index={index}
+      data-row-id={product.id}
+      data-state={selected ? 'selected' : undefined}
       tabIndex={0}
       aria-label={`Картка товару «${product.name}»`}
       aria-haspopup="dialog"
@@ -1383,7 +1457,7 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
   }
   const tile = { stockHere, onAdd, canAdd, elsewhere, onAsk, onOpen }
   return (
-    <ul ref={listRef} aria-label="Товари" data-keep-frame="" className="surface flex flex-col divide-y overflow-hidden rounded-xl">
+    <ul ref={listRef} aria-label="Товари" className="flex flex-col divide-y divide-gs-line">
       <VirtualGap height={virtual.top} />
       {virtual.rows.map(({ index, key }) => {
         const product = products[index]
@@ -1754,7 +1828,7 @@ const PAY_METHODS = [
  * після схвалення банку, з даними оплати. Термінал схвалив, а чек не провівся — оплата пам’ятається (paidCard):
  * повторне «Провести чек» карткою вдруге не списує; можна й «Повернути гроші на картку».
  */
-function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving, presetMethod = null, onSave, part = null, onChangePart, step = 'cart', onStep }) {
+function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount = 0, promoDiscount = 0, buyerPct = 0, receiptDiscount = null, onReceiptDiscount, customerDraft, onCustomerChange, onPaid, sellerId = null, costOf: costUah = () => null, savingAs = null, onCancelSaving, presetMethod = null, onSave, saveLabel = 'Відкласти', part = null, onChangePart, step = 'cart', onStep, onBeforePay = null }) {
   const cartCustomer = useCartCustomer(network, customerDraft)
   // часткова сплата (власник 2026-12-04): prepay — передоплата з вікна «Відкласти кошик» (сума там); final / next — стіл кошика з
   // передоплатою: склад і знижки — з чека передоплати, до сплати — залишок (або частина, «Внести ще…»); фіскалізація — як у передоплати
@@ -1921,6 +1995,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   const quote = useRef(null)
 
   const pay = async () => {
+    if (onBeforePay && !onBeforePay()) return
     setPaying(true)
     setError('')
     // порядок (рішення власника 2026-11-16): зміна закрита — СПЕРШУ відкриваємо її (не відкрилась — картку не списуємо),
@@ -2076,7 +2151,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         {/* каса з терміналом: картку проводить термінал ПриватБанку */}
   
         {needMethod && (method === 'cash' || method === 'mixed') && (
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+          <div className="flex flex-col gap-2">
             <div className="flex min-w-0 flex-col gap-2">
               <Label htmlFor={fieldId}>{method === 'cash' ? 'Отримано від покупця' : 'Готівкою'}</Label>
               <Input
@@ -2096,8 +2171,8 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
                 }}
               />
             </div>
-            {/* праворуч — решта (готівка) або доплата карткою (змішана); помилка — під полем */}
-            <div className="flex min-w-24 flex-col items-end gap-2">
+            {/* поле — на всю ширину, під ним рядок: решта (готівка) або доплата карткою (змішана) (власник 2026-12-04) */}
+            <div className="flex items-center justify-between gap-3">
               <span className="text-sm text-muted-foreground">{method === 'cash' ? 'Решта' : 'Карткою'}</span>
               <span className="flex h-10 items-center text-xl font-bold tabular-nums">{problem ? '—' : formatUah(method === 'cash' ? change : cardPart)}</span>
             </div>
@@ -2176,6 +2251,38 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     </button>
   )
   const willGetRow = willGet > 0 && row('Бонусів за чек', `+${formatBonus(willGet)}`, 'text-sm font-semibold text-gs-green-fg tabular-nums')
+
+  const fiscalRow = canSkipFiscal && (
+    <div className="-my-1 -ml-3 flex items-center">
+      <Checkbox checked={fiscalize} onChange={chooseFiscalize} label="Фіскалізувати чек" />
+      <button type="button" className="text-left text-sm" onClick={() => chooseFiscalize(!fiscalize)}>
+        Фіскалізувати чек
+        {!fiscalize && <span className="block text-xs text-muted-foreground">Чек не піде в податкову й не ввійде в Z-звіт</span>}
+      </button>
+    </div>
+  )
+
+  // «Відкласти кошик» з оплатою — низ тієї ж сторінки (власник 2026-12-04: «все на 1 странице»): клієнт, сума передоплати й
+  // залишок — у формі вище; тут лише спосіб оплати, «Отримано» · «Решта» і одна кнопка: прийняти гроші й одразу відкласти
+  if (step === 'save') {
+    return (
+      <>
+        {part?.kind !== 'prepay' && bigDue('До сплати', toPay)}
+        {willGetRow}
+        {payFields}
+        <div className="flex flex-col gap-3 pt-1">
+          {fiscalRow}
+          <Hint label="Оплатити й відкласти">
+            <Button type="button" disabled={blocked} onClick={pay} className="h-10 w-full text-base">
+              {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
+              {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : part?.kind === 'prepay' ? `Прийняти передоплату${toPay > 0 ? ` ${formatUah(method === 'cash' ? cashDue : toPay)}` : ''} і відкласти` : `Оплатити ${formatUah(method === 'cash' ? cashDue : toPay)} і відкласти`}
+            </Button>
+          </Hint>
+        </div>
+        {terminalPay.dialog}
+      </>
+    )
+  }
 
   // кошик з передоплатою (стіл відкладеного кошика): сума замовлення, внесено, до сплати
   if (ordered) {
@@ -2260,24 +2367,31 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
             {formatUah(total)}
           </span>
         </div>
-        {/* знижки окремими рядками: акції, знижка покупця, «Знижка на чек» (посилання; право «Давати знижку») */}
+        {/* знижки окремими рядками: акції, знижка покупця, «Знижка на чек» (рядок-кнопка; право «Давати знижку») */}
         {promoDiscount > 0 && row('Акції', `−${formatUah(promoDiscount)}`, 'text-sm font-semibold text-gs-green-fg tabular-nums')}
         {buyerDiscount > 0 && row(`Знижка покупця · ${String(buyerPct).replace('.', ',')}%`, `−${formatUah(buyerDiscount)}`, 'text-sm font-semibold text-gs-green-fg tabular-nums')}
-        {(discount - buyerDiscount - promoDiscount > 0.001 || (onReceiptDiscount && canChoose)) && (
-          <div className="flex items-center justify-between gap-2">
-            {onReceiptDiscount && canChoose ? (
-              <Button variant="link" type="button" aria-haspopup="dialog" onClick={onReceiptDiscount}>
-                {receiptDiscount
-                  ? `Знижка на чек${receiptDiscount.type === 'percent' ? ` · ${String(receiptDiscount.value).replace('.', ',')}%` : ''}`
-                  : 'Знижка на чек'}
-              </Button>
+        {onReceiptDiscount && canChoose ? (
+          // «Знижка на чек» — кнопка на всю ширину колонки (власник 2026-12-04: «придумай красиво в стиле сайта»; «отступы кнопки и
+          // размеры соблюдай» — звичайна secondary 40px зі своїми відступами, у межах колонки): зелений значок % і назва ліворуч,
+          // праворуч сума знижки зеленим або «Додати ›»
+          <Button variant="secondary" type="button" aria-haspopup="dialog" onClick={onReceiptDiscount} className="w-full">
+            <BadgePercent aria-hidden="true" className="text-gs-green-fg" />
+            <span className="min-w-0 flex-1 truncate text-left">
+              Знижка на чек
+              {receiptDiscount?.type === 'percent' && <span className="font-normal text-muted-foreground"> · {String(receiptDiscount.value).replace('.', ',')}%</span>}
+            </span>
+            {discount - buyerDiscount - promoDiscount > 0.001 ? (
+              <span className="tabular-nums text-gs-green-fg">−{formatUah(Math.round((discount - buyerDiscount - promoDiscount) * 100) / 100)}</span>
             ) : (
-              <span className="text-sm text-muted-foreground">Знижка</span>
+              <>
+                <span className="font-normal text-muted-foreground">Додати</span>
+                <ChevronRight aria-hidden="true" className="text-muted-foreground" />
+              </>
             )}
-            {discount - buyerDiscount - promoDiscount > 0.001 && (
-              <span className="text-sm font-semibold text-gs-green-fg tabular-nums">−{formatUah(Math.round((discount - buyerDiscount - promoDiscount) * 100) / 100)}</span>
-            )}
-          </div>
+          </Button>
+        ) : (
+          discount - buyerDiscount - promoDiscount > 0.001 &&
+          row('Знижка', `−${formatUah(Math.round((discount - buyerDiscount - promoDiscount) * 100) / 100)}`, 'text-sm font-semibold text-gs-green-fg tabular-nums')
         )}
         {discount > 0 && bigDue('До сплати', afterDiscount)}
         {part?.kind === 'prepay' && row('Передоплата зараз', formatUah(toPay))}
@@ -2287,7 +2401,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
           {onSave && !savingAs && !paidCard && (
             <Button type="button" variant="outline" size="lg" disabled={!canChoose || paying} aria-haspopup="dialog" onClick={onSave}>
               <Archive aria-hidden="true" />
-              Відкласти
+              {saveLabel}
             </Button>
           )}
           {toPayStep}
@@ -2362,15 +2476,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       {payFields}
 
       <div className="mt-auto flex flex-col gap-3 pt-1">
-        {canSkipFiscal && (
-          <div className="-my-1 -ml-3 flex items-center">
-            <Checkbox checked={fiscalize} onChange={chooseFiscalize} label="Фіскалізувати чек" />
-            <button type="button" className="text-left text-sm" onClick={() => chooseFiscalize(!fiscalize)}>
-              Фіскалізувати чек
-              {!fiscalize && <span className="block text-xs text-muted-foreground">Чек не піде в податкову й не ввійде в Z-звіт</span>}
-            </button>
-          </div>
-        )}
+        {fiscalRow}
         {savingRow}
         <Hint label={needMethod ? 'Оплатити' : 'Провести'}>
           <Button type="button" disabled={blocked} onClick={pay} className="h-10 w-full text-base">

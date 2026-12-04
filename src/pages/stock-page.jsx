@@ -24,6 +24,7 @@ import { DocPreview } from '@/components/store/doc-preview'
 import { dateFormat, timeFormat } from '@/components/store/receipt-details'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SearchField } from '@/components/store/store-header'
+import { useArrowSelect } from '@/hooks/use-arrow-select'
 import { useNetwork } from '@/hooks/use-networks'
 import { usePlaceChoice } from '@/hooks/use-place-choice'
 import { useStockDocs } from '@/hooks/use-stock-docs'
@@ -303,7 +304,12 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
   }, [listed, needle, filter, searchTexts])
   // сотні й тисячі документів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
   const frameRef = useRef(null)
-  const virtual = useVirtualRows({ count: shown.length, scrollRef: frameRef, keyOf: (i) => shown[i].id })
+  // ↑ / ↓ — попередній / наступний документ праворуч, як у «Товарах» (власник 2026-12-04: «стрілочки — так само, як на сторінці
+  // товарів»); чернетки й документи, що відкриваються окремою сторінкою, пропускаємо
+  const arrowIds = shown.filter((d) => d.status !== 'draft' && !actorOf(d)).map((d) => d.id)
+  useArrowSelect({ ids: arrowIds, selectedId, onSelect: setSelectedId, frameRef })
+  const selectedIndex = selectedId ? shown.findIndex((d) => d.id === selectedId) : -1
+  const virtual = useVirtualRows({ count: shown.length, scrollRef: frameRef, keyOf: (i) => shown[i].id, scrollTo: selectedIndex })
   // телефон — документи картками (рішення власника 2026-12-02), віртуальним списком, як плитки каси
   const { isMobile } = useSidebar()
   /** Що показати про документ — однаково в рядку таблиці й у картці. */
@@ -638,6 +644,7 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
                     key={doc.id}
                     ref={virtual.virtualizer.measureElement}
                     data-index={index}
+                    data-row-id={doc.id}
                     tabIndex={0}
                     aria-label={`${docLabel(doc, side)} ${doc.number ?? status ?? ''} — відкрити`}
                     data-state={doc.id === selected?.id ? 'selected' : undefined}

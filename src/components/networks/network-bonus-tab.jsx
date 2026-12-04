@@ -2,12 +2,10 @@ import { useId, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Label } from '@/components/ui/label'
 import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { Segmented } from '@/components/segmented'
 import { BONUS_LIMITS, BONUS_TYPES, bonusProgramOf, saveBonusProgram } from '@/lib/bonuses'
-import { cn } from '@/lib/utils'
-import { FormBox, SwitchRow } from '@/components/list-box'
+import { FormBox, SettingRow, SwitchRow } from '@/components/list-box'
 
 const toText = (value) => String(value).replace('.', ',')
 const toNumber = (text) => Number(String(text).trim().replace(/\s/g, '').replace(',', '.'))
@@ -116,17 +114,12 @@ export function NetworkBonusTab({ network }) {
 
         {form.enabled && (
           <>
-            {/* Нарахування: тип → значення (з sm у ряд) */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <Segmented
-                label="Нарахування"
-                showLabel
-                options={BONUS_TYPES}
-                value={form.type}
-                onChange={(type) => save(set({ type }))}
-                stretch={false}
-              />
-              {isPercent ? (
+            {/* Нарахування: тип → значення — рядками (назва ліворуч, керування праворуч; 2026-12-04) */}
+            <SettingRow
+              label="Нарахування"
+              control={<Segmented label="Нарахування" options={BONUS_TYPES} value={form.type} onChange={(type) => save(set({ type }))} stretch={false} />}
+            />
+            {isPercent ? (
                 <AmountField
                   id={`${id}-percent`}
                   label="Відсоток"
@@ -147,7 +140,6 @@ export function NetworkBonusTab({ network }) {
                   onDone={() => save(form)}
                 />
               )}
-            </div>
 
             <SwitchRow
               id={`${id}-min`}
@@ -202,12 +194,15 @@ export function NetworkBonusTab({ network }) {
 
 
 /** Поле суми: підпис → поле 40px з одиницею праворуч (блок 84px) → помилка, 8px; з sm 224px. */
+/** Число з одиницею — рядок: назва ліворуч, поле 224px праворуч (і на телефоні). */
 function AmountField({ id, label, unit, value, error, onChange, onDone }) {
   return (
-    <div className="flex min-w-0 flex-col gap-2 sm:w-56">
-      <Label htmlFor={id} className={cn(error && 'text-destructive')}>
-        {label}
-      </Label>
+    <SettingRow
+      label={label}
+      htmlFor={id}
+      inline
+      control={
+    <div className="flex w-56 min-w-0 flex-col gap-2">
       <AddonField>
         <AddonInput
           id={id}
@@ -228,5 +223,7 @@ function AmountField({ id, label, unit, value, error, onChange, onDone }) {
         </p>
       )}
     </div>
+      }
+    />
   )
 }

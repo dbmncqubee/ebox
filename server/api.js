@@ -24,6 +24,9 @@ import { hasUploadKey } from './desktop.js'
 const MAX_BODY = 30 * 1024 * 1024 // старі фото товарів у записах (data-URL), поки пристрої не перевели їх у файли
 // комп’ютер каси — лише посередник між телефоном і терміналом: працює й тоді, коли на ньому профіль «лише перегляд»
 const TERMINAL_HOST = new Set(['POST /api/terminal/found', 'POST /api/terminal/take', 'POST /api/terminal/stage', 'POST /api/terminal/result'])
+// і поза робочим часом / призупиненим: закрити вже відкриту зміну (автозакриття о 23:00, Z-звіт — інакше фіскальна зміна
+// лишалась відкритою на ніч) і знайти чек (лише читання)
+const ALWAYS_OPEN = new Set(['POST /api/cash/close', 'POST /api/cash/find-sale'])
 const SMALL_BODY = 256 * 1024 // запити без входу: реєстрація, вхід, запрошення, звіти про помилки
 
 const CORS = {
@@ -136,12 +139,16 @@ export async function handleApi(req, res, url) {
     // де саме (заголовок { мережа → текст }), а зміни в такій мережі — помилка (body нижче, sync.push — по діях)
     who.restricted = await members.restrictionsOf(who.user)
     if (Object.keys(who.restricted).length) {
-      res.setHeader('X-EBox-Readonly', encodeURIComponent(JSON.stringify(Object.fromEntries(Object.entries(who.restricted).map(([id, r]) => [id, r.message])))))
+      // { мережа → текст } — уся мережа «лише перегляд»; { 'closed:мережа' → { text, ids } } — лише ці точки (робочий час по точках)
+      res.setHeader(
+        'X-EBox-Readonly',
+        encodeURIComponent(JSON.stringify(Object.fromEntries(Object.entries(who.restricted).map(([id, r]) => (r.closed ? [`closed:${id}`, { text: r.message, ids: r.closed }] : [id, r.message])))))
+      )
     }
     // тіло запиту зі змінами: мережа «лише перегляд» — відмова (комп’ютер каси для терміналу — посередник, працює)
     const body = async (limit) => {
       const data = await readBody(req, limit)
-      const limited = !TERMINAL_HOST.has(route) && who.restricted[data?.networkId]
+      const limited = !TERMINAL_HOST.has(route) && !ALWAYS_OPEN.has(route) && members.limitedAt(who.restricted, data?.networkId, data?.storeId ? [String(data.storeId)] : [])
       if (limited) throw new ApiError(403, limited.message, { code: limited.code })
       return data
     }

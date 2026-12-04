@@ -9,9 +9,10 @@ import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/form-field'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { PlacePicker, PlaceSummary, placesOf } from '@/components/networks/place-picker'
 import { ROLES_TITLE, RolesDialog } from '@/components/networks/roles-dialog'
 import { answerAccessRequest, cancelInvite, createInvite, inviteUrl, setMemberStatus } from '@/lib/members'
-import { allowStaffNow, canNetwork, memberHoursOf, soloOf } from '@/lib/networks'
+import { allowStaffNow, memberHasHours } from '@/lib/networks'
 import { rolesOf } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
 import { staffInviteSchema } from '@/lib/validation'
@@ -21,7 +22,7 @@ const dateTime = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long', 
 const NONE = 'none'
 const ROLES_ITEM = '__roles' // пункт списку «Налаштування ролей» (не роль)
 // ролі мережі (базові й свої, «Керувати ролями») → «Без доступу» — правила потім
-const presetsOf = (network) => [...rolesOf(network).map((p) => ({ value: p.key, label: p.label, kinds: p.kinds })), { value: NONE, label: 'Без доступу', kinds: ['stores', 'warehouses'] }]
+const presetsOf = (network) => [...rolesOf(network).map((p) => ({ value: p.key, label: p.label })), { value: NONE, label: 'Без доступу' }]
 
 /**
  * Кнопка сторінки «Працівники» (власник і довірені; рішення власника 2026-12-01): «Новий працівник» → ПІБ, пошта, точки й роль →
@@ -57,17 +58,20 @@ const PERSON = { lastName: '', firstName: '', middleName: '', email: '' }
 const PAIR = 'grid gap-3 sm:grid-cols-2 sm:gap-y-3 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end'
 
 /**
- * «Новий працівник» (рішення власника 2026-12-01): прізвище, ім’я, по батькові й пошта → де працюватиме (мережа з однією точкою —
- * сама) → роль → «Створити посилання»: одноразове посилання й QR на 24 год. Людина відкриває його, створює пароль — і вона вже
- * в мережі з цією роллю. Пошта вже є в EBox — відмова (акаунт працівника — новий, лише для цієї мережі).
+ * «Новий працівник» (рішення власника 2026-12-01): прізвище, ім’я, по батькові й пошта → де працюватиме → роль → «Створити
+ * посилання»: одноразове посилання й QR на 24 год. Людина відкриває його, створює пароль — і вона вже в мережі з цією роллю.
+ * Пошта вже є в EBox — відмова (акаунт працівника — новий, лише для цієї мережі).
+ * Місце роботи (рішення власника 2026-12-03) видно завжди — і коли точка одна: магазин разом зі своїми складами
+ * (components/networks/place-picker), роль — будь-яка (у магазині й на складі діє та її частина, що їх стосується — lib/rules
+ * workplaceRules), під роллю — «Що зможе» простими словами.
  */
 function InviteDialog({ network, open, onOpenChange, onCreated }) {
-  const solo = soloOf(network)
-  const places = [...network.stores.map((s) => ({ ...s, kind: 'stores' })), ...network.warehouses.map((w) => ({ ...w, kind: 'warehouses' }))]
+  const places = placesOf(network)
   const [person, setPerson] = useState(PERSON)
   const [fieldErrors, setFieldErrors] = useState({})
   const [picked, setPicked] = useState(() => new Set())
   const [preset, setPreset] = useState('seller')
+  const [roleTouched, setRoleTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [rolesOpen, setRolesOpen] = useState(false)
@@ -77,8 +81,9 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
     if (open) {
       setPerson(PERSON)
       setFieldErrors({})
-      setPicked(new Set(solo ? [solo.item.id] : places.length === 1 ? [places[0].id] : []))
+      setPicked(new Set(places.length === 1 ? [places[0].id] : []))
       setPreset(places.some((p) => p.kind === 'stores') ? 'seller' : 'keeper')
+      setRoleTouched(false)
       setError('')
     }
   }
@@ -91,18 +96,19 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
   })
 
   const chosen = places.filter((p) => picked.has(p.id))
-  const kinds = new Set(chosen.map((p) => p.kind))
-  const all = presetsOf(network)
-  const presets = all.filter((p) => !chosen.length || [...kinds].every((k) => p.kinds.includes(k)))
+  // роль — будь-яка для будь-якого місця (раніше магазин разом зі складом мовчки давав «Без доступу»)
+  const presets = presetsOf(network)
   const presetValue = presets.some((p) => p.value === preset) ? preset : NONE
   const presetKey = presetValue === NONE ? null : presetValue
-  const toggle = (id) =>
-    setPicked((set) => {
-      const next = new Set(set)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+  const role = rolesOf(network).find((p) => p.key === presetKey) ?? null
+  // вибрали лише склади, а роль ще «Продавець» (її ніхто не міняв) — «Комірник», і навпаки
+  const pick = (next) => {
+    setPicked(next)
+    setError('')
+    if (roleTouched) return
+    const kinds = new Set(places.filter((p) => next.has(p.id)).map((p) => p.kind))
+    if (kinds.size === 1) setPreset(kinds.has('stores') ? 'seller' : 'keeper')
+  }
 
   const link = async () => {
     const parsed = staffInviteSchema.safeParse(person)
@@ -115,7 +121,7 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
     setError('')
     try {
       const created = await createInvite(network.id, parsed.data, chosen.map((p) => p.id), presetKey)
-      onCreated({ ...created, where: chosen.map((p) => p.name).join(', '), preset: all.find((p) => p.value === presetValue)?.label })
+      onCreated({ ...created, where: chosen.map((p) => p.name).join(', '), preset: presets.find((p) => p.value === presetValue)?.label })
     } catch (err) {
       if (err?.field && err.field in PERSON) setFieldErrors((errs) => ({ ...errs, [err.field]: err.message }))
       else setError(err?.message || 'Не вдалося створити посилання')
@@ -156,22 +162,18 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
               <Input {...fieldProps} {...field('email')} type="email" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="name@example.com" />
             )}
           </FormField>
-          {!solo && places.length > 1 && (
-            <fieldset className="flex flex-col gap-1">
-              <legend className="mb-1 text-sm font-medium">Де працюватиме</legend>
-              {places.map((p) => (
-                <label key={p.id} className="flex min-h-9 cursor-pointer items-center gap-3 rounded-md px-2 hover:bg-gs-a100">
-                  <input type="checkbox" className="size-4 accent-[var(--gs-accent)]" checked={picked.has(p.id)} onChange={() => toggle(p.id)} />
-                  <span className="min-w-0 flex-1 truncate text-sm">{p.name}</span>
-                  <span className="text-xs text-muted-foreground">{p.kind === 'stores' ? 'магазин' : 'склад'}</span>
-                </label>
-              ))}
-            </fieldset>
-          )}
+          <PlacePicker network={network} picked={picked} onChange={pick} />
           <FormField id="invite-preset" label="Роль" description={`Далі будь-що можна змінити у «Що бачить і може». Ролі — «${ROLES_TITLE}».`}>
             {(fieldProps) => (
               // у кінці списку — «Налаштування ролей»: те саме вікно ролей, що на сторінці «Працівники» (вибір ролі не змінює)
-              <Select value={presetValue} onValueChange={(value) => (value === ROLES_ITEM ? setRolesOpen(true) : setPreset(value))}>
+              <Select
+                value={presetValue}
+                onValueChange={(value) => {
+                  if (value === ROLES_ITEM) return setRolesOpen(true)
+                  setPreset(value)
+                  setRoleTouched(true)
+                }}
+              >
                 <SelectTrigger {...fieldProps} className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -181,7 +183,7 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
                       {p.label}
                     </SelectItem>
                   ))}
-                  {canNetwork(network, 'members') && (
+                  {network?.access?.isOwner && (
                     <>
                       <SelectSeparator />
                       <SelectItem value={ROLES_ITEM}>
@@ -194,6 +196,7 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
               </Select>
             )}
           </FormField>
+          <PlaceSummary network={network} picked={picked} role={role} />
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
@@ -207,7 +210,7 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
           </Button>
         </DialogFooter>
       </DialogContent>
-      <RolesDialog network={network} open={rolesOpen} onOpenChange={setRolesOpen} />
+      {network?.access?.isOwner && <RolesDialog network={network} open={rolesOpen} onOpenChange={setRolesOpen} />}
     </Dialog>
   )
 }
@@ -324,7 +327,7 @@ export function StaffActions({ network, person, request = null }) {
               <DropdownMenuSeparator />
             </>
           )}
-          {memberHoursOf(network, person.id).days && (
+          {network.access?.isOwner && memberHasHours(network, person.id) && (
             <DropdownMenuItem onSelect={() => run(() => allowStaffNow(network.id, person.id, allowed ? null : endOfDay()))}>
               <Clock aria-hidden="true" />
               {allowed ? 'Скасувати дозвіл поза робочим часом' : 'Дозволити працювати сьогодні'}

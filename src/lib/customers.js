@@ -175,6 +175,11 @@ export function canEditCustomers(network) {
   return Boolean(network?.access?.isOwner || network?.stores?.some((s) => can(network, s.id, 'customersEdit')))
 }
 
+/** Чи можна додати покупця (правило «Створювати нових покупців» чи «Змінювати…» хоч в одному магазині — як на сервері). */
+export function canCreateCustomers(network) {
+  return canEditCustomers(network) || Boolean(network?.stores?.some((s) => can(network, s.id, 'customersCreate')))
+}
+
 const newCustomerId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
 
 function requireEdit(networkId) {
@@ -219,9 +224,12 @@ export function attachCustomerEmail(customerId, email) {
   return true
 }
 
-/** Новий покупець зі сторінки «Покупці» (правило «Змінювати й видаляти покупців»). */
+/** Новий покупець зі сторінки «Покупці» (правило «Створювати нових покупців» або «Змінювати…»; знижку — лише з «Змінювати…»). */
 export function addCustomer(networkId, fields) {
-  requireEdit(networkId)
+  const network = getNetworksSnapshot().find((n) => n.id === networkId)
+  if (!getCurrentUser()) throw new CustomerError('Увійдіть в акаунт', { code: 'UNAUTHORIZED' })
+  if (!canCreateCustomers(network)) throw new CustomerError('Немає правила «Створювати нових покупців»', { code: 'FORBIDDEN' })
+  if (!canEditCustomers(network)) fields = { ...fields, discount: '' }
   const all = readAll()
   const clean = cleanFields(all, { networkId }, fields)
   const customer = { id: newCustomerId(), networkId, ...clean, bonus: 0, createdAt: new Date().toISOString() }

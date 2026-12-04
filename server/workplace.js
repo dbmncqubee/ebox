@@ -267,7 +267,12 @@ export async function answer({ user }, body) {
     if (network.ownerId !== user.id || !(network.memberIds ?? []).includes(row.user_id) || !storeOf(network, row.store_id)) throw new ApiError(409, 'Доступу вже не надати: працівника чи магазину немає', { code: 'GONE' })
     const rules = normalizeRules(network.memberPermissions?.[row.user_id], network)
     if (!rules.locations[row.store_id]?.sell) {
-      const next = { ...rules, locations: { ...rules.locations, [row.store_id]: temporaryRules(network, row.user_id) } }
+      // у магазині вже були інші правила (комірник без «Продавати») — на сьогодні до них додаються правила продавця, а після
+      // кінця дня вони повертаються самі (keep, lib/rules normalizeRules); раніше вони стирались назавжди
+      const had = rules.locations[row.store_id]
+      const temp = temporaryRules(network, row.user_id)
+      const place = had && Object.values(had).some(Boolean) ? { ...had, ...temp, keep: had } : temp
+      const next = { ...rules, locations: { ...rules.locations, [row.store_id]: place } }
       await writeServerRecords([{ collection: 'networks', id: network.id, data: { ...network, memberPermissions: { ...(network.memberPermissions ?? {}), [row.user_id]: next } } }], user.id)
     }
   }

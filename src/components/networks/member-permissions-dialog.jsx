@@ -24,13 +24,13 @@ import { Segmented } from '@/components/segmented'
 import { FormBox, SettingRow } from '@/components/list-box'
 import { MenuPreview } from '@/components/networks/menu-preview'
 import { RolesDialog } from '@/components/networks/roles-dialog'
-import { DEFAULT_TIME, ScheduleEditor, staffCommonText } from '@/components/networks/work-hours-section'
+import { DEFAULT_TIME, ScheduleEditor } from '@/components/networks/work-hours-section'
 import { useAuth } from '@/hooks/use-auth'
 import { setMemberStatus } from '@/lib/members'
-import { canNetwork, getNetworkPeople, memberHoursOf, normalizePermissions, setMemberHours, soloOf, updateMemberPermissions } from '@/lib/networks'
+import { getNetworkPeople, memberHoursAt, normalizePermissions, setMemberHours, soloOf, updateMemberPermissions } from '@/lib/networks'
 import { grantedRules, matchingPreset, NETWORK_SECTIONS, onlyHaveHere, presetRules, presetsFor, RULE_SHORT, ruleKeysFor, sectionRules, sectionsFor, STOCK_EXACT_RULES, STOCK_HERE_RULES } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
-import { daysOf, presetDays } from '@/lib/work-hours'
+import { hoursSummary, pointHoursOf, presetDays } from '@/lib/work-hours'
 import { cn } from '@/lib/utils'
 
 /** Що видно про залишки інших точок (stockOthers, stockOthersMode). */
@@ -125,10 +125,12 @@ function MemberEditor({ network, member, staffMember, onClose }) {
       const next = fn(prev)
       return mine ? grantedRules({ before: initial, after: next, mine }) : next
     })
-  // робочий час працівника: { kind: 'network' | 'own' | 'any', days }
-  const [hoursInitial] = useState(() => (staffMember ? memberHoursOf(network, member.id) : null))
+  // робочий час працівника — свої графіки по точках { [точка]: days } (немає точки — як у неї самої)
+  const [hoursInitial] = useState(() => (staffMember ? memberHoursAt(network, member.id) : null))
   const [hours, setHours] = useState(hoursInitial)
-  const hoursDirty = JSON.stringify(hours) !== JSON.stringify(hoursInitial)
+  // старе «Без обмежень» (до 2026-12-04) — збереження прибере його
+  const legacyAny = staffMember && network.staffAccess?.[member.id]?.hours === 'any'
+  const hoursDirty = staffMember && (legacyAny || JSON.stringify(hours) !== JSON.stringify(hoursInitial))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const rulesDirty = !sameRules(draft, initial)
@@ -189,7 +191,7 @@ function MemberEditor({ network, member, staffMember, onClose }) {
     setError('')
     try {
       if (rulesDirty) await updateMemberPermissions(network.id, member.id, draft)
-      if (hoursDirty) await setMemberHours(network.id, member.id, hours.kind === 'own' ? { days: hours.days } : hours.kind === 'any' ? 'any' : null)
+      if (hoursDirty) await setMemberHours(network.id, member.id, hours)
       onClose()
     } catch (err) {
       setError(err?.message || 'Не вдалося зберегти правила. Спробуйте ще раз.')
@@ -203,7 +205,8 @@ function MemberEditor({ network, member, staffMember, onClose }) {
         <DialogTitle>{name} — що бачить і може</DialogTitle>
       </DialogHeader>
 
-      {staffMember && (
+      {/* робочий час людини змінює лише власник (сервер інших не приймає — server/access.js mergeNetwork) */}
+      {staffMember && network.access?.isOwner && (
         <Segmented
           label={`Налаштування: ${name}`}
           options={[
@@ -215,7 +218,16 @@ function MemberEditor({ network, member, staffMember, onClose }) {
         />
       )}
 
-      {tab === 'hours' && hours && <MemberHoursPanel network={network} name={name} hours={hours} onChange={setHours} />}
+      {tab === 'hours' && hours && (
+        <MemberHoursPanel
+          network={network}
+          name={name}
+          places={locations.filter((l) => Object.values(draft.locations[l.item.id] ?? {}).some(Boolean))}
+          hours={hours}
+          legacyAny={legacyAny}
+          onChange={setHours}
+        />
+      )}
 
       {tab === 'access' && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -384,46 +396,65 @@ function MemberEditor({ network, member, staffMember, onClose }) {
   )
 }
 
-const HOURS_KINDS = [
-  { value: 'network', label: 'Загальний' },
-  { value: 'own', label: 'Свій графік' },
-  { value: 'any', label: 'Без обмежень' },
-]
-
 /**
- * Вкладка «Робочий час» (кожна людина мережі, крім власника): «Загальний / Свій графік / Без обмежень» →
- * «Загальний» — загальний графік коротко; «Свій графік» — редактор днів і часу (ScheduleEditor); «Без обмежень» — пояснення.
+ * Вкладка «Робочий час» (кожна людина мережі, крім власника). Рішення власника 2026-12-04: «завжди як у магазину, якщо вручну не
+ * вказано; час людини налаштовується на кожному магазині окремо». Рядок на кожну точку, де людина працює (з вкладки «Доступ»):
+ * «Як у магазину» (його графік коротко) / «Свій графік» → дні й час під рядком. hours — { [точка]: days } лише свої.
  * Поза графіком (± 30 хв) працівник не працює (пристрій блокується, профіль не відкривається). Зберігається кнопкою «Зберегти».
  */
-function MemberHoursPanel({ network, name, hours, onChange }) {
-  const common = daysOf(network.staffHours)
+function MemberHoursPanel({ network, name, places, hours, legacyAny, onChange }) {
+  const set = (id, days) => {
+    const next = { ...hours }
+    if (days) next[id] = days
+    else delete next[id]
+    onChange(next)
+  }
   return (
     <section className="flex flex-col gap-3" aria-label={`Робочий час: ${name}`}>
-      {/* картка-форма, як на сторінках налаштувань (варіант «Б», 2026-12-03): «Графік» → дні й час */}
-      <FormBox>
-        <SettingRow
-          label="Графік"
-          hint={
-            hours.kind === 'own'
-              ? 'Свій графік — дні й час нижче'
-              : hours.kind === 'any'
-                ? 'Може працювати будь-коли — загальний графік на нього не діє'
-                : `Як у всіх працівників: ${staffCommonText(network)}. Змінити — «Магазини й склади» → «Робочий час працівників»`
-          }
-          control={
-            <Segmented
-              label={`Графік: ${name}`}
-              options={HOURS_KINDS}
-              value={hours.kind}
-              onChange={(kind) =>
-                onChange({ kind, days: kind === 'own' ? (hours.days ?? common ?? presetDays('weekdays', DEFAULT_TIME)) : kind === 'network' ? common : null })
-              }
-            />
-          }
-        />
-        {hours.kind === 'own' && <ScheduleEditor id={`member-hours-${network.id}`} label={name} days={hours.days} onChange={(days) => onChange({ kind: 'own', days })} />}
-      </FormBox>
-      <p className="text-xs text-muted-foreground">Поза графіком (із запасом 30 хв) працівник не може працювати: програма блокується, а його профіль не відкривається до початку робочого часу.</p>
+      {legacyAny && (
+        <p className="text-sm text-gs-amber-fg">Зараз {name} може працювати будь-коли (старе налаштування). Збережіть — і діятиме графік нижче.</p>
+      )}
+      {places.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {name} ще не працює в жодному магазині чи складі. Дайте доступ на вкладці «Доступ» — і тут з’явиться графік кожного.
+        </p>
+      ) : (
+        <FormBox>
+          {places.map(({ item, kind }) => {
+            const point = pointHoursOf(network, item).days
+            const own = hours[item.id]
+            const as = kind === 'stores' ? 'Як у магазину' : 'Як у складу'
+            return (
+              <div key={item.id} className="flex min-w-0 flex-col">
+                <SettingRow
+                  label={item.name}
+                  hint={own ? 'Свій графік у цьому місці — дні й час нижче' : `${as}: ${point ? hoursSummary(point) : 'цілодобово'}`}
+                  control={
+                    <Segmented
+                      label={`Графік: ${name}, ${item.name}`}
+                      options={[
+                        { value: 'point', label: as },
+                        { value: 'own', label: 'Свій графік' },
+                      ]}
+                      value={own ? 'own' : 'point'}
+                      onChange={(v) => set(item.id, v === 'own' ? (point ?? presetDays('weekdays', DEFAULT_TIME)) : null)}
+                    />
+                  }
+                />
+                {own && (
+                  <div className="flex flex-col pb-3 @xl:pl-7">
+                    <ScheduleEditor id={`member-hours-${item.id}`} label={`${name}, ${item.name}`} days={own} onChange={(days) => set(item.id, days)} />
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </FormBox>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Поза графіком (із запасом 30 хв) працівник не може працювати: програма блокується, а його профіль не відкривається до початку
+        робочого часу. Графік магазину чи складу змінюють на його сторінці («Магазини й склади»).
+      </p>
     </section>
   )
 }
@@ -440,7 +471,8 @@ function Presets({ network, kind, current, onPick }) {
   const presets = presetsFor(kind, network)
   const [rolesOpen, setRolesOpen] = useState(false)
   const id = useId()
-  const canRoles = canNetwork(network, 'members')
+  // шаблони ролей змінює лише власник (server/access.js NETWORK_FIELDS — аудит 2026-12-04)
+  const canRoles = Boolean(network?.access?.isOwner)
   return (
     <section aria-label="Роль" className="flex flex-col gap-2">
       <label htmlFor={id} className="text-xs font-medium text-gs-900">

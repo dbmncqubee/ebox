@@ -14,7 +14,10 @@ import { normalizeRules } from './rules.js'
 export function storeSellerIds(network, storeId) {
   if (!network || !storeId) return []
   const full = { ...network, stores: network.stores ?? [], warehouses: network.warehouses ?? [] }
-  const members = (network.memberIds ?? []).filter((id) => id !== network.ownerId && normalizeRules(network.memberPermissions?.[id], full).locations[storeId]?.sell)
+  // призупинений власником (staffAccess[id].paused) — не продає: його не вибрати продавцем на касі (сервер не прийме чек від нього)
+  const members = (network.memberIds ?? []).filter(
+    (id) => id !== network.ownerId && !network.staffAccess?.[id]?.paused && normalizeRules(network.memberPermissions?.[id], full).locations[storeId]?.sell
+  )
   return [network.ownerId, ...members].filter(Boolean)
 }
 

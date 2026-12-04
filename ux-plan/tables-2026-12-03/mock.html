@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Таблиці — варіанти (макет)</title>
+<!-- Макет варіантів таблиць (пропозиція власнику 2026-12-03). Адреса: mock.html#v=A|B|C&theme=light|dark&d=pc|phone. Дані — демонстраційні. -->
+<style>
+@font-face { font-family: "Jost Variable"; font-weight: 100 900; src: url("../../node_modules/@fontsource-variable/jost/files/jost-cyrillic-wght-normal.woff2") format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Jost Variable"; font-weight: 100 900; src: url("../../node_modules/@fontsource-variable/jost/files/jost-latin-wght-normal.woff2") format("woff2"); }
+:root { --bg: #f4f1eb; --card: #fffdf8; --line: #ddd6c9; --text: #0c0c0d; --muted: #6b665e; --soft: #0c0c0d0d; --soft2: #0c0c0d14; --field: #c4bcae59;
+  --accent: #c6f43c; --accent-fg: #0c0c0d; --ink: #0c0c0d; --on-ink: #f4f1eb; --ink-accent: #c6f43c; --red: #c42a31; --amber: #9a5a00; --green: #2a7a3b; }
+:root[data-theme="dark"] { --bg: #0c0c0d; --card: #1b1b1e; --line: #303035; --text: #f4f1eb; --muted: #a39e95; --soft: #f4f1eb0f; --soft2: #f4f1eb17; --field: #f4f1eb14;
+  --ink: #f4f1eb; --on-ink: #0c0c0d; --ink-accent: #4f7d00; --red: #ff6166; --amber: #f0b24a; --green: #6fd47f; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 400 14px/1.3 "Jost Variable", system-ui, sans-serif; font-variant-numeric: tabular-nums; padding: 12px; }
+svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bar { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+.field { flex: 1; height: 40px; border-radius: 12px; background: var(--field); color: var(--muted); display: flex; align-items: center; gap: 8px; padding: 0 16px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.btn { height: 40px; border-radius: 12px; padding: 0 16px; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+.btn.accent { background: var(--accent); color: var(--accent-fg); }
+.chips { display: flex; gap: 16px; height: 40px; align-items: center; padding: 0 16px; font-weight: 600; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; display: inline-block; margin-right: 6px; vertical-align: middle; }
+.red { color: var(--red); } .amber { color: var(--amber); } .muted { color: var(--muted); }
+.count { color: var(--muted); margin-left: 6px; }
+
+/* сітка рядка: галочка · товар (ліворуч) · решта по центру */
+.row { display: grid; align-items: center; }
+.pc .row { grid-template-columns: 48px minmax(0, 1fr) 217px 144px 206px; }
+.pc.people .row { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, .8fr); }
+.phone .row { grid-template-columns: minmax(0, 1fr) auto; }
+.cell { padding: 0 8px; text-align: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell.left { text-align: left; }
+.head .cell { color: var(--muted); font-weight: 500; }
+.check { width: 20px; height: 20px; border-radius: 6px; background: var(--field); margin: 0 auto; display: block; }
+.check.on { background: var(--accent); position: relative; }
+.check.on::after { content: ""; position: absolute; left: 6px; top: 3px; width: 5px; height: 9px; border: solid var(--accent-fg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.item { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.thumb { width: 38px; height: 38px; border-radius: 10px; flex: none; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 700; }
+.name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: var(--on-ink); display: grid; place-items: center; font-size: 12px; font-weight: 700; flex: none; }
+.person { display: inline-flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; }
+.phone .person { display: flex; }
+.stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; }
+.sort { display: inline-block; margin-left: 4px; opacity: .55; }
+
+/* ---------- А · Картка ---------- */
+.A .table { background: var(--card); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
+.A .head { height: 44px; background: var(--soft); border-bottom: 1px solid var(--line); }
+.A .head .cell { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.A .body .row { min-height: 60px; }
+.A .body .row + .row { border-top: 1px solid var(--line); }
+.A .body .row.hover { background: var(--soft); }
+
+/* ---------- Б · Рядки-картки ---------- */
+.B .head { height: 32px; }
+.B .head .cell { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.B .body { display: flex; flex-direction: column; gap: 8px; }
+.B .body .row { min-height: 60px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+.B .body .row.hover { border-color: var(--text); }
+.B .body .row.picked { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+
+/* ---------- В · Чорна шапка ---------- */
+.C .head { height: 40px; background: var(--ink); color: var(--on-ink); border-radius: 12px; }
+.C .head .cell { color: var(--on-ink); font-weight: 600; }
+.C .head .sort { opacity: 1; color: var(--ink-accent); }
+.C .body .row { min-height: 56px; border-radius: 12px; position: relative; }
+.C .body .row + .row::before { content: ""; position: absolute; left: 12px; right: 12px; top: 0; border-top: 1px solid var(--line); }
+.C .body .row.hover { background: var(--soft2); }
+.C .body .row.hover::before, .C .body .row.hover + .row::before { display: none; }
+
+.phone .body .row { padding: 10px 12px; }
+.phone .head { padding: 0 12px; }
+.phone .cell { padding: 0; }
+.phone .role { font-weight: 500; }
+.note { margin-top: 12px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<script>
+const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)))
+const v = q.v || 'A', theme = q.theme || 'light', d = q.d || 'pc'
+document.documentElement.dataset.theme = theme
+const ICON = { search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>', plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>', down: '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>', sort: '↑↓' }
+const products = [
+  ['Кава зернова 1 кг', 'КВ', '#1f3a5f', '320,00 ₴', '480,00 ₴', '24 шт', ''],
+  ['Чай зелений', 'ЧЗ', '#5aa51a', '85,00 ₴', '140,00 ₴', '12 шт', 'hover'],
+  ['Чашка керамічна', 'ЧК', '#c2410c', '110,00 ₴', '190,00 ₴', '<span class="amber"><i class="dot"></i>3 шт</span>', 'picked'],
+  ['Шоколад чорний', 'ШЧ', '#6b3f2a', '42,00 ₴', '75,00 ₴', '<span class="red"><i class="dot"></i>Немає</span>', ''],
+  ['Печиво вівсяне 400 г', 'ПВ', '#b7791f', '38,00 ₴', '62,00 ₴', '40 шт', ''],
+  ['Мед липовий 0,5 л', 'МЛ', '#d69e2e', '150,00 ₴', '240,00 ₴', '8 шт', ''],
+]
+const people = [
+  ['Коваленко О. П.', 'К', 'Усе', 'Усі магазини', 'Власник', ''],
+  ['Бондар І. В.', 'Б', 'Каса, Чеки, Товари, Покупці', 'Центр', 'Працівник', 'hover'],
+  ['Мельник С. А.', 'М', 'Каса, Чеки', 'Центр, Захід', 'Працівник', ''],
+  ['Ткаченко Н. Р.', 'Т', 'Облік, Товари, Постачальники', 'Склад', 'Довірений', ''],
+]
+let html = ''
+if (d === 'pc') {
+  html += `<div class="bar"><div class="field">${ICON.search} Пошук за назвою, артикулом або штрихкодом — Enter</div><span class="btn">Групи</span><span class="btn">Excel ${ICON.down}</span><span class="btn accent">${ICON.plus} Додати товар ${ICON.down}</span></div>`
+  html += `<div class="chips"><span class="amber"><i class="dot"></i>Мало<span class="count">1</span></span><span class="red"><i class="dot"></i>Немає<span class="count">1</span></span></div>`
+  html += `<div class="pc ${v}"><div class="table"><div class="row head"><div class="cell"><i class="check"></i></div><div class="cell left">Товар <span class="sort">${ICON.sort}</span></div><div class="cell">Закупівля</div><div class="cell">Ціна</div><div class="cell">Залишок</div></div><div class="body">`
+  for (const [name, ab, color, buy, price, stock, state] of products)
+    html += `<div class="row ${state}"><div class="cell"><i class="check ${state === 'picked' ? 'on' : ''}"></i></div><div class="cell left"><div class="item"><span class="thumb" style="background:${color}">${ab}</span><span class="name">${name}</span></div></div><div class="cell">${buy}</div><div class="cell">${price}</div><div class="cell">${stock}</div></div>`
+  html += `</div></div></div>`
+} else {
+  html += `<div class="bar"><div class="field">${ICON.search} Ім’я, пошта, магазин або розділ</div></div>`
+  html += `<div class="phone people ${v}"><div class="table"><div class="row head"><div class="cell left">Працівник</div><div class="cell">Хто</div></div><div class="body">`
+  for (const [name, ab, sees, where, role, state] of people)
+    html += `<div class="row ${state === 'hover' ? '' : state}"><div class="cell left"><div class="person"><span class="avatar">${ab}</span><span class="stack"><span class="name">${name}</span><span class="sub">${where} · ${sees}</span></span></div></div><div class="cell role">${role}</div></div>`
+  html += `</div></div></div>`
+}
+document.body.innerHTML = html
+</script>
+</body>
+</html>

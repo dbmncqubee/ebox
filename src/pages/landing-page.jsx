@@ -582,16 +582,16 @@ export function LandingPage() {
 
         {/* заклик */}
         <section className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6 lg:px-8">
-          {/* на салатовому — лише чорний текст і чорна кнопка (білий текст і біла кнопка із салатовим написом не читались, 2026-12-03) */}
+          {/* на акцентному (індиго) — текст кольору тексту на акценті, кнопка навпаки: тло цього кольору, напис індиго (палітра «Індиго», 2026-12-04) */}
           <Reveal className="accent-fill relative overflow-hidden rounded-xl px-6 py-12 text-center text-gs-accent-fg sm:px-12">
             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{signedIn ? 'Ваш магазин — в EBox' : 'Спробуйте EBox у своєму магазині'}</h2>
-            <p className="mx-auto mt-2 max-w-xl text-[#0c0c0d]/75">
+            <p className="mx-auto mt-2 max-w-xl text-gs-accent-fg/80">
               {signedIn ? 'Продовжуйте роботу з того місця, де зупинились.' : 'Реєстрація — дві хвилини. Товари з Excel — одним файлом.'}
             </p>
             <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-              <MainCta signedIn={signedIn} variant="secondary" className="bg-[#0c0c0d] text-[#f4f1eb] hover:bg-[#0c0c0d]/85" />
+              <MainCta signedIn={signedIn} variant="secondary" className="bg-gs-accent-fg text-gs-accent hover:bg-gs-accent-fg/90" />
               {!signedIn && (
-                <Button asChild variant="secondary" className="bg-[#0c0c0d]/10 text-[#0c0c0d] hover:bg-[#0c0c0d]/20">
+                <Button asChild variant="secondary" className="bg-gs-accent-fg/15 text-gs-accent-fg hover:bg-gs-accent-fg/25">
                   <Link to="/login">У мене вже є акаунт</Link>
                 </Button>
               )}
