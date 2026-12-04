@@ -4,8 +4,8 @@
  * Три режими одного .exe:
  *   1) ВСТАНОВЛЕННЯ — запустили файл «EBox-Setup-….exe» (electron-builder portable: розпаковується
  *      в тимчасову папку й задає PORTABLE_EXECUTABLE_FILE) → своє вікно встановлення в стилі EBox
- *      (setup.html): копіює програму в %LOCALAPPDATA%\Programs\EBox, ярлики, запис у «Програми та
- *      компоненти» (HKCU) — без прав адміністратора;
+ *      (setup.html): копіює програму в C:\Program Files (x86)\EBox (туди — з дозволом Windows, UAC: копіює
+ *      окремий процес, див. copyElevated), ярлики, запис у «Програми та компоненти» (HKCU);
  *   2) ВИДАЛЕННЯ — EBox.exe --uninstall (з «Програми та компоненти») → те саме вікно в режимі видалення;
  *   3) ПРОГРАМА — вікно без системної рамки: зверху своя шапка (titlebar.html, 36px, у стилі й темі
  *      EBox), під нею — сама програма (WebContentsView), тож уся вёрстка по висоті вікна лишається як є.
@@ -39,7 +39,6 @@ const log = (...args) => {
 process.on('uncaughtException', (err) => log('uncaught', err && err.stack))
 log('start', process.argv.join(' '))
 
-app.setAppUserModelId('app.ebox.desktop')
 // самоперевірка — окрема папка даних (не заважає встановленій EBox і не чіпає її дані)
 if (process.env.EBOX_SELFTEST) app.setPath('userData', path.join(app.getPath('temp'), 'ebox-selftest'))
 
@@ -48,19 +47,47 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
 ])
 
-const isUninstall = process.argv.includes('--uninstall')
+// копіювання програми з правами адміністратора (папка в Program Files): ту саму EBox.exe з установника запускаємо через
+// UAC з цим ключем (шлях до завдання — base64url) — див. copyElevated
+const ELEVATED_ARG = '--ebox-elevated-copy='
+const elevatedJob = (() => {
+  const arg = process.argv.find((a) => a.startsWith(ELEVATED_ARG))
+  return arg ? Buffer.from(arg.slice(ELEVATED_ARG.length), 'base64url').toString('utf8') : ''
+})()
+if (elevatedJob) app.setPath('userData', path.join(app.getPath('temp'), 'ebox-elevated'))
+const isUninstall = !elevatedJob && process.argv.includes('--uninstall')
 // запобіжник: EBox, що працює з папки, яку оновлюють, — завжди програма, не оновлювач
 const samePath = (a, b) => Boolean(a && b) && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
 const isSetup =
+  !elevatedJob &&
   !isUninstall && Boolean(process.env.PORTABLE_EXECUTABLE_FILE) && !samePath(path.dirname(process.execPath), process.env.EBOX_UPDATE_TARGET)
+// установник і видалення — окремою кнопкою на панелі задач, зі своїм значком: з ідентифікатором програми Windows бере
+// значок її ярлика зі свого кешу (у старої встановленої EBox — старий салатовий; власник 2026-12-04)
+app.setAppUserModelId(isSetup || isUninstall ? 'app.ebox.setup' : 'app.ebox.desktop')
 
 /* ---------- шляхи встановлення ---------- */
 
 // EBOX_INSTALL_DIR — перевірка встановлення в тимчасову папку: тоді без ярликів і без запису в реєстр
 const TEST_INSTALL = Boolean(process.env.EBOX_INSTALL_DIR)
-const INSTALL_DIR = process.env.EBOX_INSTALL_DIR || path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'Programs', APP_NAME)
+// за замовчуванням — C:\Program Files (x86)\EBox (рішення власника 2026-12-04; до 0.1.37 — %LOCALAPPDATA%\Programs\EBox).
+// Уже встановлена EBox оновлюється там, де стоїть (installedInfo)
+const PROGRAM_FILES_X86 = process.env['ProgramFiles(x86)'] || process.env.ProgramFiles || 'C:\\Program Files (x86)'
+const LEGACY_DIR = path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'Programs', APP_NAME)
+const INSTALL_DIR = process.env.EBOX_INSTALL_DIR || path.join(PROGRAM_FILES_X86, APP_NAME)
 const START_MENU_LNK = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', `${APP_NAME}.lnk`)
 const DESKTOP_LNK = path.join(app.getPath('desktop'), `${APP_NAME}.lnk`)
+// закріплена на панелі задач EBox
+const PINNED_LNK = path.join(app.getPath('appData'), 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar', `${APP_NAME}.lnk`)
+// значок для ярликів — окремим файлом у папці програми, у назві — відбиток малюнка: новий значок = новий шлях, і Windows
+// не бере старий зі свого кешу (так панель задач показувала салатовий значок 0.1.32 після переходу на індиго — власник 2026-12-04)
+const ICON_FILE = (() => {
+  try {
+    const hash = require('node:crypto').createHash('sha1').update(fs.readFileSync(path.join(__dirname, 'icon.ico'))).digest('hex')
+    return `${APP_NAME}-${hash.slice(0, 8)}.ico`
+  } catch {
+    return `${APP_NAME}.ico`
+  }
+})()
 const UNINSTALL_KEY = `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${APP_NAME}`
 
 const run = (cmd, args) =>
@@ -1039,7 +1066,8 @@ async function installedInfo() {
     const location = value('InstallLocation') || INSTALL_DIR
     return { version: value('DisplayVersion') || '?', location }
   } catch {
-    return fs.existsSync(path.join(INSTALL_DIR, `${APP_NAME}.exe`)) ? { version: '?', location: INSTALL_DIR } : null
+    const found = [INSTALL_DIR, LEGACY_DIR].find((dir) => fs.existsSync(path.join(dir, `${APP_NAME}.exe`)))
+    return found ? { version: '?', location: found } : null
   }
 }
 
@@ -1153,19 +1181,31 @@ ipcMain.handle('setup:choose-dir', async (_e, current) => {
 
 ipcMain.handle('setup:install', (event, options = {}) => performInstall(options, (value) => event.sender.send('setup:progress', value)))
 
+/** Чи може цей процес писати в папку (або в найближчу наявну батьківську, якщо її ще немає). */
+function canWrite(dir) {
+  let at = path.resolve(dir)
+  while (!ofs.existsSync(at)) {
+    const up = path.dirname(at)
+    if (up === at) return false
+    at = up
+  }
+  const probe = path.join(at, `.ebox-write-${process.pid}-${Date.now()}`)
+  try {
+    ofs.mkdirSync(probe)
+    ofs.rmdirSync(probe)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const ADMIN_DECLINED = 'Щоб встановити EBox у цю папку, дозвольте зміни у вікні Windows — натисніть ще раз або оберіть іншу папку'
+
 /**
- * Встановити (замінити) програму в папку: файли → запуск разом з Windows → ярлики → «Програми та компоненти».
- * onProgress({ step: prepare|copy|register|done, bytes, total, files, totalFiles, current }) —
- * кроки й поступ для вікна. Спільне для вікна встановлення й тихого оновлення.
+ * Скопіювати програму з source у target (заміна — без напівстертої програми). onProgress — кроки й поступ.
+ * Повертає { total, totalFiles }.
  */
-async function performInstall({ desktopShortcut = true, autoStart = false, dir } = {}, onProgress = () => {}) {
-  const target = TEST_INSTALL ? INSTALL_DIR : path.resolve(dir || INSTALL_DIR)
-  const exe = path.join(target, `${APP_NAME}.exe`)
-  const source = path.dirname(process.execPath)
-  if (path.resolve(source).toLowerCase() === target.toLowerCase()) throw new Error('Оберіть іншу папку встановлення')
-  onProgress({ step: 'prepare' })
-  // EBox у цій папці (стара версія чи ця) має бути закрита: інакше файли зайняті
-  if (await runningFrom(target)) throw new Error('EBox зараз відкрита — закрийте її (і в треї) й натисніть ще раз')
+async function copyAppFiles(source, target, onProgress) {
   const files = listFiles(source)
   const total = files.reduce((acc, f) => acc + ofs.statSync(f).size, 0)
   const totalFiles = files.length
@@ -1189,6 +1229,12 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
       done += ofs.statSync(file).size
       copied += 1
       onProgress({ step: 'copy', bytes: done, total, files: copied, totalFiles, current: path.relative(source, file) })
+    }
+    // значок для ярликів (див. ICON_FILE)
+    try {
+      ofs.writeFileSync(path.join(into, ICON_FILE), fs.readFileSync(path.join(__dirname, 'icon.ico')))
+    } catch {
+      // без нього ярлики візьмуть значок з EBox.exe
     }
     // скопійовано не все (антивірус забрав файл тощо) — стару програму не чіпаємо
     if (listFiles(into).length < totalFiles) throw Object.assign(new Error('incomplete'), { code: 'EINCOMPLETE' })
@@ -1219,6 +1265,94 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
     if (err && err.code === 'EACCES') throw new Error('Немає доступу до цієї папки — оберіть іншу')
     throw new Error('Не вдалося скопіювати файли. Спробуйте ще раз.')
   }
+  return { total, totalFiles }
+}
+
+/**
+ * Копіювання в папку, куди пише лише адміністратор (C:\Program Files (x86)\EBox): ту саму EBox.exe установника
+ * запускаємо з дозволом Windows (UAC) з ключем --ebox-elevated-copy= — вона лише копіює файли (runElevatedCopy) і пише
+ * поступ рядками JSON у файл, який тут читаємо. Решта (ярлики, «Програми та компоненти», запуск разом з Windows) —
+ * у цьому процесі, від імені користувача. Так працює й тихе оновлення зі старих версій EBox.
+ */
+async function copyElevated(source, target, onProgress) {
+  const work = fs.mkdtempSync(path.join(app.getPath('temp'), 'ebox-copy-'))
+  const job = path.join(work, 'job.json')
+  const progress = path.join(work, 'progress.log')
+  fs.writeFileSync(job, JSON.stringify({ source, target, progress }))
+  fs.writeFileSync(progress, '')
+  const q = (s) => `'${String(s).replace(/'/g, "''")}'`
+  const arg = ELEVATED_ARG + Buffer.from(job, 'utf8').toString('base64url')
+  const forget = () => {
+    try {
+      fs.rmSync(work, { recursive: true, force: true })
+    } catch {
+      // тимчасова папка — прибере Windows
+    }
+  }
+  try {
+    await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process -FilePath ${q(process.execPath)} -ArgumentList ${q(arg)} -Verb RunAs`])
+  } catch {
+    forget()
+    throw new Error(ADMIN_DECLINED)
+  }
+  try {
+    let seen = 0
+    let heard = Date.now()
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 150))
+      const text = fs.readFileSync(progress, 'utf8')
+      const end = text.lastIndexOf('\n') + 1
+      if (end > seen) {
+        heard = Date.now()
+        for (const line of text.slice(seen, end).split('\n').filter(Boolean)) {
+          const message = JSON.parse(line)
+          if (message.error) throw new Error(message.error)
+          if (message.done) return { total: message.total, totalFiles: message.totalFiles }
+          onProgress(message)
+        }
+        seen = end
+      }
+      // процес з правами адміністратора мовчить 2 хв (закрили, антивірус) — помилка
+      if (Date.now() - heard > 120000) throw new Error('Не вдалося скопіювати файли. Спробуйте ще раз.')
+    }
+  } finally {
+    forget()
+  }
+}
+
+/** Процес з правами адміністратора (див. copyElevated): скопіювати файли й вийти. */
+async function runElevatedCopy(jobFile) {
+  let job
+  try {
+    job = JSON.parse(fs.readFileSync(jobFile, 'utf8'))
+  } catch {
+    return app.exit(1)
+  }
+  const write = (message) => fs.appendFileSync(job.progress, `${JSON.stringify(message)}\n`)
+  try {
+    const { total, totalFiles } = await copyAppFiles(job.source, job.target, write)
+    write({ done: true, total, totalFiles })
+  } catch (err) {
+    write({ error: (err && err.message) || 'Не вдалося скопіювати файли. Спробуйте ще раз.' })
+  }
+  app.exit(0)
+}
+
+/**
+ * Встановити (замінити) програму в папку: файли → запуск разом з Windows → ярлики → «Програми та компоненти».
+ * onProgress({ step: prepare|copy|register|done, bytes, total, files, totalFiles, current }) —
+ * кроки й поступ для вікна. Спільне для вікна встановлення й тихого оновлення.
+ */
+async function performInstall({ desktopShortcut = true, autoStart = false, dir } = {}, onProgress = () => {}) {
+  const target = TEST_INSTALL ? INSTALL_DIR : path.resolve(dir || INSTALL_DIR)
+  const exe = path.join(target, `${APP_NAME}.exe`)
+  const source = path.dirname(process.execPath)
+  if (path.resolve(source).toLowerCase() === target.toLowerCase()) throw new Error('Оберіть іншу папку встановлення')
+  onProgress({ step: 'prepare' })
+  // EBox у цій папці (стара версія чи ця) має бути закрита: інакше файли зайняті
+  if (await runningFrom(target)) throw new Error('EBox зараз відкрита — закрийте її (і в треї) й натисніть ще раз')
+  // Program Files та інші папки, куди без адміністратора не записати, — копіює окремий процес з дозволом Windows (UAC)
+  const { total, totalFiles } = canWrite(path.dirname(target)) ? await copyAppFiles(source, target, onProgress) : await copyElevated(source, target, onProgress)
   lastInstalledExe = exe
   onProgress({ step: 'register', bytes: total, total, files: totalFiles, totalFiles })
   // запуск разом з Windows (у треї) — те саме, що в «Налаштування» → «Система»
@@ -1231,11 +1365,20 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: Boolean(autoStart), path: exe, args: settings.startInTray ? ['--tray'] : [] })
   // автозапуск старої EBox 1.x (інакше разом з Windows стартує ще й стара копія)
   await run('reg', ['delete', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'ua.org.ebox.desktop', '/f']).catch(() => {})
-  const shortcut = { target: exe, cwd: target, icon: exe, iconIndex: 0, appUserModelId: 'app.ebox.desktop', description: APP_NAME }
+  const iconPath = fs.existsSync(path.join(target, ICON_FILE)) ? path.join(target, ICON_FILE) : exe
+  const shortcut = { target: exe, cwd: target, icon: iconPath, iconIndex: 0, appUserModelId: 'app.ebox.desktop', description: APP_NAME }
   fs.mkdirSync(path.dirname(START_MENU_LNK), { recursive: true })
   shell.writeShortcutLink(START_MENU_LNK, 'create', shortcut)
   if (desktopShortcut) shell.writeShortcutLink(DESKTOP_LNK, 'create', shortcut)
   else if (fs.existsSync(DESKTOP_LNK)) fs.rmSync(DESKTOP_LNK, { force: true })
+  // EBox, закріплена на панелі задач, — новий значок і шлях до програми
+  try {
+    if (fs.existsSync(PINNED_LNK) && path.basename(shell.readShortcutLink(PINNED_LNK).target).toLowerCase() === `${APP_NAME}.exe`.toLowerCase()) {
+      shell.writeShortcutLink(PINNED_LNK, 'replace', shortcut)
+    }
+  } catch {
+    // ярлик чужий або пошкоджений — не чіпаємо
+  }
   // Windows кешує значки (ярлики, панель задач): після встановлення / оновлення оновлюємо кеш, інакше ще довго видно
   // старий значок (так було з темним значком 0.1.22 — зауваження власника 2026-11-20)
   await run(path.join(process.env.WINDIR || 'C:\\Windows', 'System32', 'ie4uinit.exe'), ['-show']).catch(() => {})
@@ -1244,7 +1387,7 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
     ['DisplayName', 'REG_SZ', APP_NAME],
     ['DisplayVersion', 'REG_SZ', app.getVersion()],
     ['Publisher', 'REG_SZ', APP_NAME],
-    ['DisplayIcon', 'REG_SZ', exe],
+    ['DisplayIcon', 'REG_SZ', iconPath],
     ['InstallLocation', 'REG_SZ', target],
     ['UninstallString', 'REG_SZ', `"${exe}" --uninstall`],
     ['NoModify', 'REG_DWORD', '1'],
@@ -1298,8 +1441,8 @@ ipcMain.handle('setup:launch', () => {
 function cleanupTargets({ dir, removeData }) {
   const userData = app.getPath('userData')
   const temp = app.getPath('temp')
-  const paths = [dir, `${dir}.installing`, `${dir}.old`, path.join(temp, 'EBox-setup'), path.join(temp, 'ebox-selftest')]
-  const patterns = [[temp, 'ebox-label-*']]
+  const paths = [dir, `${dir}.installing`, `${dir}.old`, path.join(temp, 'EBox-setup'), path.join(temp, 'ebox-selftest'), path.join(temp, 'ebox-elevated')]
+  const patterns = [[temp, 'ebox-label-*'], [temp, 'ebox-copy-*']]
   if (removeData) {
     paths.push(userData)
     if (!TEST_INSTALL) {
@@ -1312,7 +1455,7 @@ function cleanupTargets({ dir, removeData }) {
     }
   }
   // запобіжник: ніколи не видаляти корінь диска чи системні папки користувача
-  const forbidden = [process.env.LOCALAPPDATA, app.getPath('appData'), app.getPath('home'), app.getPath('desktop'), app.getPath('documents'), temp, path.join(process.env.LOCALAPPDATA || '', 'Programs')]
+  const forbidden = [process.env.LOCALAPPDATA, app.getPath('appData'), app.getPath('home'), app.getPath('desktop'), app.getPath('documents'), temp, path.join(process.env.LOCALAPPDATA || '', 'Programs'), process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramW6432]
     .filter(Boolean)
     .map((p) => path.resolve(p).toLowerCase())
   const safe = (p) => {
@@ -1322,7 +1465,7 @@ function cleanupTargets({ dir, removeData }) {
   return { paths: paths.filter(safe), patterns }
 }
 
-function startCleanup({ dir, removeData }) {
+async function startCleanup({ dir, removeData }) {
   const { paths, patterns } = cleanupTargets({ dir, removeData })
   const q = (s) => `'${String(s).replace(/'/g, "''")}'`
   const script = [
@@ -1352,6 +1495,16 @@ function startCleanup({ dir, removeData }) {
   // запуск через WMI (Win32_Process.Create), прихованим: так прибирання не належить вікну видалення і не закривається
   // разом з ним, хоч би хто його відкрив (звичайний дочірній процес у «завданні» Windows закрився б з батьком)
   const command = `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${file}"`
+  // папку в Program Files видалити може лише адміністратор — прибирання з дозволом Windows (UAC); не дозволили —
+  // звичайне (ярлики, запис і дані геть, папка програми лишиться)
+  if (!TEST_INSTALL && !canWrite(path.dirname(path.resolve(dir)))) {
+    const args = `-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${file}"`
+    const elevated = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process -FilePath 'powershell.exe' -ArgumentList ${q(args)} -Verb RunAs -WindowStyle Hidden`]).then(
+      () => true,
+      () => false
+    )
+    if (elevated) return
+  }
   return run('powershell.exe', [
     '-NoProfile',
     '-NonInteractive',
@@ -1372,8 +1525,7 @@ function startCleanup({ dir, removeData }) {
 ipcMain.handle('setup:uninstall', async (_e, { removeData = true } = {}) => {
   const dir = uninstallDir()
   if (!TEST_INSTALL) {
-    const pinned = path.join(app.getPath('appData'), 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar', `${APP_NAME}.lnk`)
-    for (const lnk of [START_MENU_LNK, DESKTOP_LNK, pinned]) fs.rmSync(lnk, { force: true })
+    for (const lnk of [START_MENU_LNK, DESKTOP_LNK, PINNED_LNK]) fs.rmSync(lnk, { force: true })
     await run('reg', ['delete', UNINSTALL_KEY, '/f']).catch(() => {})
     app.setLoginItemSettings({ openAtLogin: false, path: path.join(dir, `${APP_NAME}.exe`) })
     for (const name of ['app.ebox.desktop', 'ua.org.ebox.desktop', APP_NAME]) {
@@ -1395,14 +1547,15 @@ ipcMain.handle('system:uninstall', () => {
 
 /* ---------- запуск ---------- */
 
-if (!isSetup && !isUninstall && !app.requestSingleInstanceLock()) {
+if (!elevatedJob && !isSetup && !isUninstall && !app.requestSingleInstanceLock()) {
   log('second instance — quit')
   app.quit()
 } else {
   // запустили ще раз (ярлик, коли програма в треї) — показати вікно
   app.on('second-instance', showMainWindow)
   app.whenReady().then(() => {
-    log('ready', isSetup ? 'setup' : isUninstall ? 'uninstall' : 'app')
+    log('ready', elevatedJob ? 'elevated-copy' : isSetup ? 'setup' : isUninstall ? 'uninstall' : 'app')
+    if (elevatedJob) return runElevatedCopy(elevatedJob)
     if (isSetup && process.env.EBOX_UPDATE === '1') return runSilentUpdate()
     if (isSetup) return createSetupWindow('install')
     if (isUninstall) return createSetupWindow('uninstall')
@@ -1419,6 +1572,6 @@ if (!isSetup && !isUninstall && !app.requestSingleInstanceLock()) {
   })
   app.on('window-all-closed', () => {
     // програма в треї живе й без вікон; виходимо лише в режимах встановлення / видалення
-    if (isSetup || isUninstall || quitting || !tray) app.quit()
+    if (elevatedJob || isSetup || isUninstall || quitting || !tray) app.quit()
   })
 }
