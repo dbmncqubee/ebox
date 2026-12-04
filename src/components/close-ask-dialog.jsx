@@ -39,9 +39,10 @@ export function CloseAskDialog() {
   if (!window.ebox?.window?.onAskClose) return null
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
-      {/* шириною рівно під три кнопки в ряд: край → вміст 16px з усіх боків, між усім 16px;
+      {/* шириною рівно під три кнопки в ряд (w-fit: вікно стоїть полями inset-0 + m-auto, тож w-auto розтягувало його на весь екран —
+        власник 2026-12-04); край → вміст 16px з усіх боків, між усім 16px;
         на телефоні кнопки одна під одною на всю ширину */}
-      <AlertDialogContent className="gap-3 sm:w-auto data-[size=default]:sm:max-w-[calc(100%-2rem)]">
+      <AlertDialogContent className="gap-3 sm:w-fit data-[size=default]:sm:max-w-[calc(100%-2rem)]">
         <AlertDialogHeader>
           <AlertDialogTitle>Закрити EBox?</AlertDialogTitle>
           <AlertDialogDescription>У треї програма працює далі — каса на зв’язку.</AlertDialogDescription>
