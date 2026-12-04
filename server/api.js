@@ -3,6 +3,9 @@
  * Програма для Windows звертається з app://ebox — дозволяємо інші джерела (CORS): вхід лише токеном
  * у заголовку Authorization (не cookie), тож чужий сайт без токена нічого не зробить.
  */
+import { promisify } from 'node:util'
+import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib'
+
 import * as auth from './auth.js'
 import { clientIp } from './login-guard.js'
 import { listClientErrors, reportClientError, reportCsp } from './client-errors.js'
@@ -18,8 +21,9 @@ import { listJournal, unreadJournal } from './journal.js'
 import { publicReceiptById } from './ereceipt.js'
 import * as terminals from './terminals.js'
 import * as workplace from './workplace.js'
-import { fetchPhoto, missingPhotos, readRaw, restorePhoto, savePhoto, sendPhoto, startPhotoRestore, startPhotoSweep } from './photos.js'
+import { fetchPhoto, missingPhotos, readRaw, restorePhoto, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
 import { hasUploadKey } from './desktop.js'
+import { startHousekeeping } from './housekeeping.js'
 
 const MAX_BODY = 30 * 1024 * 1024 // старі фото товарів у записах (data-URL), поки пристрої не перевели їх у файли
 // комп’ютер каси — лише посередник між телефоном і терміналом: працює й тоді, коли на ньому профіль «лише перегляд»
@@ -51,7 +55,7 @@ export function startApi() {
     .then(() => {
       console.log('API: база готова')
       startPhotoSweep()
-      startPhotoRestore()
+      startHousekeeping()
     })
     .catch((err) => {
       console.error('API: не вдалося підготувати базу', err)
@@ -85,9 +89,40 @@ function readBody(req, limit = MAX_BODY) {
   })
 }
 
+/*
+ * Відповідь JSON — стиснута (рішення власника 2026-12-04: «сервер тоже должен очень быстро работать»): синхронізація
+ * тисяч товарів — мегабайти тексту, стиснуті — у ~10 разів менше, тож на повільному інтернеті магазину приходять у рази
+ * швидше. Brotli (браузер і програма для Windows) чи gzip; стискаємо в пулі потоків Node, сервер тим часом відповідає іншим.
+ * Маленькі відповіді — як є (стискати довше, ніж передати).
+ */
+const COMPRESS_FROM = 1024
+const brotliAsync = promisify(brotliCompress)
+const gzipAsync = promisify(gzip)
+
 function send(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS })
-  res.end(JSON.stringify(body))
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS }
+  const json = JSON.stringify(body)
+  const accept = String(res.req?.headers?.['accept-encoding'] ?? '')
+  const br = /\bbr\b/.test(accept)
+  if (json.length < COMPRESS_FROM || (!br && !/\bgzip\b/.test(accept))) {
+    res.writeHead(status, headers)
+    res.end(json)
+    return
+  }
+  const raw = Buffer.from(json)
+  const packed = br
+    ? brotliAsync(raw, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: raw.length } })
+    : gzipAsync(raw, { level: 6 })
+  packed.then(
+    (out) => {
+      res.writeHead(status, { ...headers, 'Content-Encoding': br ? 'br' : 'gzip', Vary: 'Accept-Encoding', 'Content-Length': out.length })
+      res.end(out)
+    },
+    () => {
+      res.writeHead(status, headers)
+      res.end(raw)
+    }
+  )
 }
 
 /** Обробити /api/*; true — оброблено. */

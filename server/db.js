@@ -169,6 +169,7 @@ CREATE TABLE IF NOT EXISTS ops (
   user_id    text,
   applied_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS ops_applied ON ops(applied_at);
 
 -- фото товарів окремими файлами (server/photos.js): id — sha256 вмісту, у товарі — «ph:<id>»
 CREATE TABLE IF NOT EXISTS photos (
