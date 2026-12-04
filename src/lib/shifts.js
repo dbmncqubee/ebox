@@ -456,8 +456,13 @@ function sellerFields(sellerId) {
  *   Бонуси — не оплата, а списання (знижка); списали на всю суму — method 'bonus' (грошей немає). Бонуси за чек нараховуються лише
  *   на суму, сплачену грошима.
  *   card — дані оплати з банківського термінала (lib/terminal.js): у чек (receipt.card) і на друк; сума — як «Карткою».
+ *   part — часткова сплата відкладеного кошика (власник 2026-12-04, PRRO-DPS.md «Часткова сплата»):
+ *     { kind: 'prepay' — передоплата (amount), 'next' — ще частина (amount), 'final' — остаточний розрахунок (решта),
+ *       paid — уже внесено, savedCartId, prepayReceiptId (для next / final), order — знімок замовлення з чека передоплати
+ *       (для next / final: ті самі позиції, ціни й знижки — склад після передоплати не змінюють) }.
+ *     Чек: total — гроші цієї частини, partPay { kind, order (уся сума замовлення), paid, … }; товар списується лише остаточним чеком.
  */
-export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, quote = null, fiscalize = true, sellerId = null }) {
+export async function payReceipt({ networkId, storeId, registrarId, method, cash = null, lines, customerId = null, bonusPay = 0, card = null, quote = null, fiscalize = true, sellerId = null, part = null }) {
   const user = requireSeller(networkId, storeId)
   const shifts = readJson(SHIFTS_KEY, {})
   const shift = shifts[registrarId]
@@ -474,7 +479,7 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   if (lines.length === 0) throw new ShiftError('Кошик порожній', { code: 'EMPTY' })
 
   const round = (value) => Math.round(value * 100) / 100
-  const subtotal = round(lines.reduce((acc, l) => acc + l.price * l.quantity, 0))
+  let subtotal = round(lines.reduce((acc, l) => acc + l.price * l.quantity, 0))
   const network = getNetworksSnapshot().find((n) => n.id === networkId)
 
   // покупець: його знижка (сама, понад правила магазину) і бонуси в оплату (знижка)
@@ -483,8 +488,19 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
     throw new ShiftError('Покупця не знайдено', { code: 'NO_CUSTOMER' })
   }
 
-  // знижки на касі (позиції): знижка покупця + знижка касира (право, межі товару / групи / мережі, особистий максимум)
-  const { sum: manual, buyer: buyerDiscount, promo: promoDiscount } = checkLineDiscounts(network, storeId, lines, customerDiscountOf(customer))
+  if (part && !['prepay', 'next', 'final'].includes(part.kind)) throw new ShiftError('Невідома часткова сплата', { code: 'BAD_PART' })
+  if (part && Number(bonusPay) > 0) throw new ShiftError('Бонусами замовлення з передоплатою не оплачують', { code: 'BAD_BONUS' })
+  // знижки на касі (позиції): знижка покупця + знижка касира (право, межі товару / групи / мережі, особистий максимум);
+  // доплата за замовленням з передоплатою — знижки ті самі, що в чеку передоплати (їх уже перевірили тоді)
+  const order = part && part.kind !== 'prepay' ? part.order : null
+  if (part && part.kind !== 'prepay' && !order?.lines?.length) throw new ShiftError('Немає складу замовлення з чека передоплати', { code: 'BAD_PART' })
+  if (order) {
+    lines = order.lines.map((l) => ({ ...l }))
+    subtotal = round(lines.reduce((acc, l) => acc + l.price * l.quantity, 0))
+  }
+  const { sum: manual, buyer: buyerDiscount, promo: promoDiscount } = order
+    ? { sum: round(order.manualDiscount ?? 0), buyer: round(order.customerDiscount ?? 0), promo: round(order.promoDiscount ?? 0) }
+    : checkLineDiscounts(network, storeId, lines, customerDiscountOf(customer))
   lines = lines.map((l) => {
     const d = round(Number(l.discount) || 0)
     const { discount: _d, ...rest } = l
@@ -496,7 +512,29 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   if (spent > 0 && !hasRule(networkId, storeId, 'bonusSpend')) throw new ShiftError('Немає правила «Списувати бонуси»', { code: 'FORBIDDEN' })
   if (spent > (customer?.bonus ?? 0)) throw new ShiftError('У покупця менше бонусів', { code: 'BAD_BONUS' })
   if (spent > round(subtotal - manual)) throw new ShiftError('Бонусів більше, ніж сума чека', { code: 'BAD_BONUS' })
-  const total = round(subtotal - manual - spent)
+  let total = round(subtotal - manual - spent)
+  // часткова сплата: total — гроші цієї частини; уся сума замовлення — partPay.order
+  let partPay = null
+  if (part) {
+    const orderTotal = order ? round(subtotal - manual) : total
+    if (order && Math.abs(orderTotal - round(order.total)) > 0.001) throw new ShiftError('Сума замовлення не збігається з чеком передоплати', { code: 'BAD_PART' })
+    const paid = round(Number(part.paid) || 0)
+    const left = round(orderTotal - paid)
+    const amount = part.kind === 'final' ? left : round(Number(part.amount) || 0)
+    if (!(left > 0)) throw new ShiftError('Замовлення вже оплачено повністю', { code: 'BAD_PART' })
+    if (part.kind !== 'final' && !(amount > 0 && amount < left)) {
+      throw new ShiftError(amount >= left ? 'Це вся сума, що лишилась, — це вже не передоплата, а повна оплата' : 'Введіть суму передоплати', { code: 'BAD_PART' })
+    }
+    total = amount
+    partPay = {
+      kind: part.kind,
+      order: orderTotal,
+      paid,
+      ...(part.savedCartId ? { savedCartId: String(part.savedCartId) } : {}),
+      ...(part.prepayReceiptId ? { prepayReceiptId: String(part.prepayReceiptId) } : {}),
+      ...(part.prepayNum ? { prepayNum: String(part.prepayNum) } : {}),
+    }
+  }
 
   let payments
   if (total === 0) {
@@ -528,6 +566,7 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
   const accrued = customer ? bonusFor(bonusProgramOf(network), total) : 0
   // платник ПДВ (ГО з ІПН): ставка кожного товару — у рядок чека (на момент продажу; lib/vat.js)
   const vatPayer = Boolean(prroOf(network)?.units.find((u) => u.storeId === storeId)?.ipn)
+  if (vatPayer && partPay) throw new ShiftError('Передоплата для платника ПДВ — поки недоступна', { code: 'BAD_PART' })
   if (vatPayer) {
     lines = lines.map((line) => ({ ...line, vat: vatKey(line.vat ?? getProductById(line.productId)?.vat) }))
   }
@@ -555,9 +594,11 @@ export async function payReceipt({ networkId, storeId, registrarId, method, cash
     createdAt: new Date().toISOString(),
     ...(vatPayer ? { vatPayer: true } : {}),
     ...(card ? { card } : {}),
+    ...(partPay ? { partPay } : {}),
   }
-  // знижка чека = знижки на касі (manualDiscount) + списані бонуси; subtotal — сума без знижок
-  if (spent > 0 || manual > 0) {
+  // знижка чека = знижки на касі (manualDiscount) + списані бонуси; subtotal — сума без знижок (часткова сплата — завжди: від неї
+  // рахують частку повернення, refundAmount)
+  if (spent > 0 || manual > 0 || partPay) {
     receipt.subtotal = subtotal
     receipt.discount = round(manual + spent)
     // manualDiscount — усі знижки позицій (акції, покупця й касира); customerDiscount — з них знижка покупця, promoDiscount — акції
@@ -649,10 +690,14 @@ function finalizeReceipt(registrarId, storeId, receipt, { bonusDelta = 0, writeS
     fresh[registrarId] = { ...fresh[registrarId], receipts: [...fresh[registrarId].receipts, receipt] }
     writeJson(SHIFTS_KEY, fresh)
   }
+  if (!movesStock(receipt)) return receipt
   if (receipt.type === 'return') applyReturn(storeId, receipt.lines)
   else applySale(storeId, receipt.lines)
   return receipt
 }
+
+/** Чи рухає чек товар: передоплата й чергова сплата (і їхнє повернення) — ні, товар списує остаточний чек. */
+export const movesStock = (receipt) => !receipt?.partPay || receipt.partPay.kind === 'final'
 
 /**
  * Чек, від офлайну для якого касир відмовився, а ДПС його все ж зареєструвала (відповідь загубилась).
@@ -853,6 +898,14 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
   }
   const original = found.receipt
   if (modeOf(original.mode) !== modeOf(shift.mode)) throw new ShiftError(returnModeText(original.mode), { code: 'MODE' })
+  if (original.partPay?.kind === 'final') {
+    throw new ShiftError('Це остаточний чек замовлення з передоплатою — його повернення поки недоступне', { code: 'PART_RETURN' })
+  }
+  // передоплату (чергову сплату) повертають лише поки замовлення не доплатили й не видали
+  const cartId = original.partPay?.savedCartId
+  if (cartId && networkReceipts(networkId).some(({ receipt }) => receipt.type === 'sale' && receipt.partPay?.kind === 'final' && receipt.partPay.savedCartId === cartId)) {
+    throw new ShiftError('Замовлення вже доплачено й видано — передоплату окремо не повертають', { code: 'PART_RETURN' })
+  }
 
   const already = returnedQuantities(networkId, originalId)
   const round = (value) => Math.round(value * 100) / 100
@@ -869,6 +922,10 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
     const share = lineDiscountShare(sold, quantity)
     return { ...rest, lineIndex, quantity, ...(share > 0 ? { discount: share } : {}) }
   })
+  // передоплата повертається лише вся (скасування відкладеного кошика)
+  if (original.partPay && (returnLines.length !== original.lines.length || returnLines.some((l) => l.quantity !== original.lines[l.lineIndex].quantity))) {
+    throw new ShiftError('Передоплату повертають лише всю — скасуйте відкладений кошик', { code: 'PART_RETURN' })
+  }
   const grossSum = round(returnLines.reduce((acc, l) => acc + l.price * l.quantity, 0))
   const manualBack = round(returnLines.reduce((acc, l) => acc + (l.discount ?? 0), 0))
   // сума позицій зі знижками на касі (те, що покупець за них заплатив до бонусів)
@@ -911,6 +968,8 @@ export async function refundReceipt({ networkId, storeId, registrarId, originalI
     // посилання на чек продажу — обов’язкове для видаткового чека (фіскальний номер)
     refundOf: { receiptId: original.id, number: original.number, fiscalNumber: original.fiscalNumber ?? null, storeId: found.shift.storeId },
     reason: String(reason ?? '').trim().slice(0, 300),
+    // повернення передоплати — та сама часткова сплата (PARTPAYTYPE і сума замовлення, як у чеку, що повертають)
+    ...(original.partPay ? { partPay: { ...original.partPay } } : {}),
     cashierName: shift.cashierName,
     // «Продавець» — той, хто продав; хто повертає — refundedBy
     ...(original.sellerName ? { sellerName: original.sellerName } : getCurrentUser() ? { sellerName: formatShortName(getCurrentUser()) } : {}),

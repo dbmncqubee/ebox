@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { controlNumber, crc32, decodeCp1251, dpsCrc32, encodeCp1251 } from '../src/lib/fiscal/codec.js'
 import { checkXml, DOC, kyivStamp, PAY_FORMS, serviceCashXml, serviceDocXml, SUBTYPE, xmlBytes, xmlValue, zReportXml } from '../src/lib/fiscal/xml.js'
 import { parseVat, receiptTaxes, sumTaxes } from '../src/lib/vat.js'
+import { checkDocument } from '../src/lib/fiscal/docs.js'
 import { validateDpsXml } from './fiscal-schema.mjs'
 
 // Офіційний приклад зі специфікації: документ 103, ORDERTAXNUM 5008.3.4758
@@ -172,6 +173,30 @@ const final = checkXml(head, {
 })
 assert.deepEqual(validateDpsXml(final), [], final)
 assert.match(final, /<PARTPAYTYPE>2<\/PARTPAYTYPE><PARTPAYPERCENT>73\.91<\/PARTPAYPERCENT><PARTPAYSUM>85\.00<\/PARTPAYSUM><PARTPAYORDPREPAYNUM>1317959<\/PARTPAYORDPREPAYNUM><\/CHECKTOTAL>/)
+// чек EBox з часткою (lib/fiscal/docs checkDocument): замовлення 1 500,00 (1 570,00 і знижка 70,00), передоплата 333,33 готівкою → 333,30
+const partReceipt = {
+  type: 'sale',
+  total: 333.33,
+  discount: 70,
+  payments: { cash: 333.3, card: 0, received: 400, change: 66.7 },
+  lines: [
+    { name: 'Кавоварка', price: 1200, quantity: 1, discount: 70 },
+    { name: 'Мед', price: 185, quantity: 2 },
+  ],
+  partPay: { kind: 'prepay', order: 1500, paid: 0 },
+}
+const partDoc = checkDocument({ head }, partReceipt)({ uid: 'P3', ...stamp, localNum: 18 })
+const partXml = partDoc.build(false)
+assert.deepEqual(validateDpsXml(partXml), [], partXml)
+assert.equal(partDoc.sum, '333.30')
+assert.ok(partXml.includes('<CHECKTOTAL><SUM>1500.00</SUM><RNDSUM>0.03</RNDSUM><NORNDSUM>333.33</NORNDSUM><DISCOUNTSUM>70.00</DISCOUNTSUM><PARTPAYTYPE>1</PARTPAYTYPE><PARTPAYPERCENT>22.22</PARTPAYPERCENT><PARTPAYSUM>333.30</PARTPAYSUM></CHECKTOTAL>'), partXml)
+// частки рядків — пропорційно сумам зі знижкою (1 130 і 370), разом — уся частина
+const rowParts = partXml.split('<CHECKBODY>')[1].split('</ROW>').slice(0, -1).map((row) => Number(row.split('<PARTPAYSUM>')[1]?.split('<')[0]))
+assert.deepEqual(rowParts, [251.11, 82.22])
+const finalDoc = checkDocument({ head }, { ...partReceipt, total: 1166.67, payments: { cash: 0, card: 1166.67 }, partPay: { kind: 'final', order: 1500, paid: 333.33, prepayNum: '4471' } })({ uid: 'P4', ...stamp, localNum: 19 })
+const finalXml = finalDoc.build(false)
+assert.deepEqual(validateDpsXml(finalXml), [], finalXml)
+assert.ok(finalXml.includes('<SUM>1500.00</SUM><DISCOUNTSUM>70.00</DISCOUNTSUM><PARTPAYTYPE>2</PARTPAYTYPE><PARTPAYPERCENT>77.78</PARTPAYPERCENT><PARTPAYSUM>1166.67</PARTPAYSUM><PARTPAYORDPREPAYNUM>4471</PARTPAYORDPREPAYNUM>'), finalXml)
 // звичайний чек — без жодного PARTPAY
 assert.ok(!docs.sale.includes('PARTPAY'))
 

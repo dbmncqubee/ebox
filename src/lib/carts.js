@@ -301,7 +301,11 @@ export function clearCart(storeId, desk) {
 export function openSavedOnDesk(storeId, { lines, customer, discount, saved }) {
   const now = getCartSnapshot(storeId)
   // цей самий відкладений кошик уже на вибраному столі — лишаємо як є (там могли вже щось змінити)
-  if (saved?.id && now.saved?.id === saved.id) return true
+  // (лише позначка next — «Внести ще…» чи «Доплатити» для кошика з передоплатою — як вибрали зараз)
+  if (saved?.id && now.saved?.id === saved.id) {
+    if (Boolean(now.saved.next) !== Boolean(saved.next)) update(storeId, (c) => ({ saved: { ...c.saved, next: saved.next ? true : undefined } }))
+    return true
+  }
   if (now.lines.length > 0 && addDesk(storeId) == null) return false
   update(storeId, () => ({ lines: lines ?? [], customer: { ...EMPTY_CUSTOMER, ...customer }, discount: discount ?? null, saved: saved ?? null }))
   return true

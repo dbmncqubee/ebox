@@ -63,6 +63,8 @@ export function buildHead(prro, unit, registrar, mode, cashierName) {
 const UNIT_NAMES = { m2: 'кв.м' }
 
 const round2 = (value) => Math.round(value * 100) / 100
+/** Часткова сплата (receipt.partPay.kind) → PARTPAYTYPE ДПС: 1 передплата, 2 остаточний розрахунок, 3 чергова сплата. */
+const PART_TYPE = { prepay: 1, final: 2, next: 3 }
 
 /** Службовий документ (100 відкриття зміни, 101 закриття зміни). */
 export function serviceDocument(ctx, docType) {
@@ -96,6 +98,41 @@ export function checkDocument(ctx, receipt) {
     cost: round2(line.price * line.quantity),
     letters: receipt.vatPayer ? VAT_RATES[vatKey(line.vat)].letter : null,
   }))
+  // часткова сплата (відкладений кошик з передоплатою, PRRO-DPS.md «Часткова сплата»): SUM — уся сума замовлення, PARTPAYSUM —
+  // гроші цієї частини (після заокруглення готівки), NORNDSUM — частина до заокруглення; у рядках — їхні частки цієї частини
+  const part = receipt.partPay
+  if (part) {
+    const order = round2(part.order)
+    const share = round2(receipt.total) // частина до заокруглення
+    const nets = receipt.lines.map((l) => round2(l.price * l.quantity - (Number(l.discount) || 0)))
+    const netSum = round2(nets.reduce((a, b) => a + b, 0))
+    let left = share
+    rows.forEach((row, i) => {
+      const value = i === rows.length - 1 ? left : round2(netSum > 0 ? (share * nets[i]) / netSum : 0)
+      row.partPaySum = round2(value)
+      left = round2(left - value)
+    })
+    const partTotal = {
+      sum: order,
+      noRndSum: share,
+      discountSum: round2(receipt.discount ?? 0),
+      partPay: { type: PART_TYPE[part.kind], percent: order > 0 ? round2((sum / order) * 100) : null, sum: sum, ...(part.kind !== 'prepay' && part.prepayNum ? { prepayNum: part.prepayNum } : {}) },
+    }
+    return (doc) => ({
+      sum: money(sum),
+      build: (offline) =>
+        checkXml(ctx.head, {
+          docType: DOC.SALE,
+          docSubtype: isReturn ? SUBTYPE.RETURN : SUBTYPE.SALE,
+          ...doc,
+          offline,
+          retNum: isReturn ? receipt.refundOf?.fiscalNumber : null,
+          total: partTotal,
+          pays,
+          rows,
+        }),
+    })
+  }
   const total = { sum, noRndSum: receipt.total, discountSum: receipt.discount ?? 0 }
   // платник ПДВ: податки за ставками (ціни з ПДВ, знижка ділиться між ставками)
   const taxes = receipt.vatPayer ? receiptTaxes(receipt.lines, receipt.discount ?? 0) : []

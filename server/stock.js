@@ -27,9 +27,10 @@ export function docMoves(old, now) {
   return []
 }
 
-/** Рухи чека: продаж — мінус у магазині, повернення — плюс там, де повернули. */
+/** Рухи чека: продаж — мінус у магазині, повернення — плюс там, де повернули. Передоплата й чергова сплата (і їхнє повернення) —
+ * без руху: товар списує остаточний чек замовлення (receipt.partPay). */
 export const receiptMoves = (receipt, storeId) =>
-  merge((receipt?.lines ?? []).filter((l) => l?.productId).map((l) => ({ locationId: storeId, productId: l.productId, delta: (receipt.type === 'return' ? 1 : -1) * positive(l.quantity) })))
+  receipt?.partPay && receipt.partPay.kind !== 'final' ? [] : merge((receipt?.lines ?? []).filter((l) => l?.productId).map((l) => ({ locationId: storeId, productId: l.productId, delta: (receipt.type === 'return' ? 1 : -1) * positive(l.quantity) })))
 
 /** Той самий товар у тій самій точці — один рух; нульові — геть. */
 function merge(moves) {

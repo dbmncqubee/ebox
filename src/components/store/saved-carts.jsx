@@ -1,9 +1,10 @@
 import { useId, useMemo, useState } from 'react'
-import { ArrowLeft, CalendarClock, Phone, Search, ShoppingCart } from 'lucide-react'
+import { ArrowLeft, CalendarClock, Phone, Plus, ReceiptText, Search, ShoppingCart, Undo2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { AddonField, AddonInput, AddonText } from '@/components/addon-field'
 import { Label } from '@/components/ui/label'
 import { PhoneInput } from '@/components/phone-input'
 import { Segmented } from '@/components/segmented'
@@ -11,15 +12,20 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
 import { formatUah } from '@/lib/currencies'
 import { customerName, findCustomer, formatPhone, phoneDigits } from '@/lib/customers'
-import { checkSavedCart, savedCartsOf, SavedCartError } from '@/lib/saved-carts'
+import { checkSavedCart, partOf, savedCartsOf, SavedCartError } from '@/lib/saved-carts'
+import { parseDecimal } from '@/lib/currencies'
 import { getPublicProfile } from '@/lib/auth'
 import { formatShortName } from '@/lib/user-name'
 import { cn } from '@/lib/utils'
 
+// власник 2026-12-04: «Без оплати · Передоплата · Повністю»; швидких сум (20 / 30 / 50 %) немає — суму вводять
 const PAYMENTS = [
   { value: 'none', label: 'Без оплати' },
-  { value: 'full', label: 'Оплачено повністю' },
+  { value: 'part', label: 'Передоплата' },
+  { value: 'full', label: 'Повністю' },
 ]
+const PART_KIND = { prepay: 'Передоплата', next: 'Ще частина', final: 'Доплата' }
+const METHOD_NAME = { cash: 'готівка', card: 'картка', mixed: 'змішана' }
 
 const dayFormat = new Intl.DateTimeFormat('uk', { day: '2-digit', month: '2-digit' })
 const timeFormat = new Intl.DateTimeFormat('uk', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -47,13 +53,16 @@ export function SavedStatus({ cart, className }) {
         ? ['скасовано', 'red']
         : cart.paid
           ? ['оплачено', 'green']
-          : ['без оплати', 'amber']
+          : cart.payment === 'part'
+            ? ['передоплата', 'blue']
+            : ['без оплати', 'amber']
   return (
     <span
       className={cn(
         'inline-flex h-6 shrink-0 items-center rounded-sm px-2 text-xs font-semibold whitespace-nowrap',
         tone === 'green' && 'bg-gs-green/15 text-gs-green-fg',
         tone === 'amber' && 'bg-gs-amber/15 text-gs-amber-fg',
+        tone === 'blue' && 'bg-gs-blue/15 text-gs-blue',
         tone === 'red' && 'bg-destructive/10 text-destructive',
         tone === 'muted' && 'bg-gs-a100 text-muted-foreground',
         className
@@ -66,8 +75,9 @@ export function SavedStatus({ cart, className }) {
 
 /**
  * «Відкласти кошик» (меню ⋯ кошика; власник 2026-12-03): назва → телефон клієнта (обов’язково — без нього не відкласти; з кошика,
- * якщо введено) → коли заберуть (необов’язково) → оплата: «Без оплати» (кошик відкладається одразу, стіл порожніє) або «Оплачено
- * повністю» (вікно закривається, кнопка оплати стає «Оплатити й відкласти»: після чека кошик відкладено оплаченим).
+ * якщо введено) → коли заберуть (необов’язково) → оплата: «Без оплати» (кошик відкладається одразу, стіл порожніє), «Передоплата»
+ * (сума → вікно закривається, кошик стає «Прийняти передоплату»: спосіб оплати як завжди, після чека кошик відкладено з передоплатою;
+ * сума — уся, це вже повна оплата) або «Повністю» (кнопка оплати стає «Оплатити й відкласти»: після чека кошик відкладено оплаченим).
  * Кошик уже відкрито з відкладеного — ті самі дані, «Зберегти» оновлює його.
  */
 export function SaveCartDialog({ open, onOpenChange, initial, total, update = false, paidAlready = false, onSave }) {
@@ -88,14 +98,20 @@ function SaveCartForm({ initial, total, update, paidAlready, onSave, onClose }) 
   const [name, setName] = useState(initial?.name ?? '')
   const [phone, setPhone] = useState(phoneDigits(initial?.phone ?? ''))
   const [pickup, setPickup] = useState(initial?.pickup ?? '')
-  const [payment, setPayment] = useState('none')
+  const [payment, setPayment] = useState(initial?.payment ?? 'none')
+  const [amountText, setAmountText] = useState(initial?.amount ? String(initial.amount).replace('.', ',') : '')
   const [error, setError] = useState(null) // { field, message }
+  const amount = amountText.trim() === '' ? NaN : Math.round(parseDecimal(amountText.trim()) * 100) / 100
+  // передоплата на всю суму — це вже не передоплата, а повна оплата (власник 2026-12-04)
+  const whole = payment === 'part' && Number.isFinite(amount) && amount >= total
+  const mode = paidAlready ? 'none' : whole ? 'full' : payment
 
   const submit = (event) => {
     event.preventDefault()
     try {
       const checked = checkSavedCart({ name, phone })
-      onSave({ ...checked, pickup: pickup || null, payment: paidAlready ? 'none' : payment })
+      if (mode === 'part' && !(amount > 0)) throw new SavedCartError('Введіть суму передоплати', { field: 'amount' })
+      onSave({ ...checked, pickup: pickup || null, payment: mode, ...(mode === 'part' ? { amount } : {}) })
       onClose()
     } catch (err) {
       setError({ field: err instanceof SavedCartError ? err.field : null, message: err?.message || 'Не вдалося відкласти кошик' })
@@ -158,19 +174,53 @@ function SaveCartForm({ initial, total, update, paidAlready, onSave, onClose }) 
               Оплата
             </span>
             <Segmented label="Оплата" options={PAYMENTS} value={payment} onChange={setPayment} />
+            {payment === 'part' && (
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+                <div className="flex min-w-0 flex-col gap-2">
+                  <Label htmlFor={`${id}-amount`} className={cn(fieldError('amount') && 'text-destructive')}>
+                    Сума передоплати
+                  </Label>
+                  <AddonField>
+                    <AddonInput
+                      id={`${id}-amount`}
+                      value={amountText}
+                      onChange={(event) => {
+                        setAmountText(event.target.value)
+                        if (error?.field === 'amount') setError(null)
+                      }}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="0,00"
+                      aria-invalid={fieldError('amount') ? true : undefined}
+                      className="tabular-nums"
+                    />
+                    <AddonText>₴</AddonText>
+                  </AddonField>
+                </div>
+                <div className="flex min-w-24 flex-col items-end gap-2">
+                  <span className="text-sm whitespace-nowrap text-muted-foreground">Залишок при видачі</span>
+                  <span className="flex h-10 items-center text-lg font-bold tabular-nums">
+                    {Number.isFinite(amount) && amount > 0 ? formatUah(Math.max(0, Math.round((total - amount) * 100) / 100)) : '—'}
+                  </span>
+                </div>
+              </div>
+            )}
+            {fieldError('amount') && <p role="alert" className="text-sm text-destructive">{fieldError('amount')}</p>}
             <p className="text-xs text-muted-foreground tabular-nums">
-              {payment === 'full'
-                ? `Далі — звичайна оплата ${formatUah(total)} (чек одразу); після неї кошик відкладено оплаченим, при видачі — лише «Видати».`
-                : `Заплатять при видачі: ${formatUah(total)}. Товар лишається в магазині, доки кошик не оплатять.`}
+              {mode === 'full'
+                ? `${whole ? 'Це вся сума — це вже не передоплата, а повна оплата. ' : ''}Далі — звичайна оплата ${formatUah(total)} (чек одразу); після неї кошик відкладено оплаченим, при видачі — лише «Видати».`
+                : mode === 'part'
+                  ? `Далі — чек передоплати${amount > 0 ? ` на ${formatUah(amount)}` : ''}: у ньому всі товари замовлення, спосіб оплати — готівка, картка чи змішана. Решту доплатять при видачі.`
+                  : `Заплатять при видачі: ${formatUah(total)}. Товар лишається в магазині, доки кошик не оплатять.`}
             </p>
           </div>
         )}
-        {paidAlready && <p className="text-sm text-gs-green-fg">Кошик уже оплачено — змінити можна назву, телефон і дату.</p>}
+        {paidAlready && <p className="text-sm text-gs-green-fg">Кошик уже {paidAlready === 'part' ? 'з передоплатою' : 'оплачено'} — змінити можна назву, телефон і дату.</p>}
         {error && !error.field && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
       </form>
       <DialogFooter>
         <Button type="submit" form={`${id}-form`}>
-          {payment === 'full' && !paidAlready ? 'Далі — до оплати' : update ? 'Зберегти' : 'Відкласти'}
+          {mode === 'full' ? 'Далі — до оплати' : mode === 'part' ? `Далі — прийняти${amount > 0 ? ` ${formatUah(amount)}` : ''}` : update ? 'Зберегти' : 'Відкласти'}
         </Button>
       </DialogFooter>
     </>
@@ -184,13 +234,13 @@ function SaveCartForm({ initial, total, update, paidAlready, onSave, onClose }) 
  *   без оплати — «Відкрити на столі» (кошик на вільний стіл: доплатити й видати, змінити) і «Скасувати»;
  *   оплачено — «Видати» (товар продано чеком при відкладанні).
  */
-export function SavedCartsBody({ network, store, list, customers, productById, view, onView }) {
+export function SavedCartsBody({ network, store, list, customers, productById, view, onView, returned = null }) {
   const [query, setQuery] = useState('')
   const [tab, setTab] = useState('waiting')
   const { waiting, done } = useMemo(() => savedCartsOf(list, store.id), [list, store.id])
   const current = view && view !== 'list' ? list.find((c) => c.id === view) : null
 
-  if (current) return <SavedCartDetails cart={current} network={network} customers={customers} productById={productById} onBack={() => onView('list')} />
+  if (current) return <SavedCartDetails cart={current} network={network} customers={customers} productById={productById} returned={returned} onBack={() => onView('list')} />
 
   const q = query.trim().toLowerCase()
   const digits = q.replace(/\D/g, '')
@@ -239,6 +289,7 @@ export function SavedCartsBody({ network, store, list, customers, productById, v
                   <span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">
                     {formatPhone(c.phone)}
                     {c.pickup ? ` · забрати ${pickupLabel(c.pickup)}` : ''}
+                    {c.status === 'waiting' && partOf(c, returned) ? ` · залишок ${formatUah(partOf(c, returned).left)}` : ''}
                   </span>
                   <SavedStatus cart={c} />
                 </span>
@@ -251,8 +302,9 @@ export function SavedCartsBody({ network, store, list, customers, productById, v
   )
 }
 
-function SavedCartDetails({ cart, network, customers, productById, onBack }) {
+function SavedCartDetails({ cart, network, customers, productById, returned, onBack }) {
   const buyer = findCustomer(customers, network.id, cart.phone)
+  const part = partOf(cart, returned)
   const who = cart.createdBy ? getPublicProfile(cart.createdBy) : null
   return (
     <>
@@ -275,7 +327,7 @@ function SavedCartDetails({ cart, network, customers, productById, onBack }) {
         </span>
       </section>
       <ul className="flex flex-col divide-y" aria-label="Товари відкладеного кошика">
-        {cart.lines.map((l) => {
+        {(cart.order ? [] : cart.lines).map((l) => {
           const p = productById.get(l.productId)
           return (
             <li key={l.productId} className="flex items-center justify-between gap-3 py-2 text-sm">
@@ -284,8 +336,48 @@ function SavedCartDetails({ cart, network, customers, productById, onBack }) {
             </li>
           )
         })}
+        {/* після передоплати — позиції з чека передоплати (назва, кількість, сума зі знижкою) */}
+        {(cart.order?.lines ?? []).map((l, i) => (
+          <li key={i} className="flex items-center justify-between gap-3 py-2 text-sm">
+            <span className="min-w-0 break-words">{l.name}</span>
+            <span className="shrink-0 tabular-nums text-muted-foreground">
+              × {String(l.quantity).replace('.', ',')} · {formatUah(Math.round((l.price * l.quantity - (Number(l.discount) || 0)) * 100) / 100)}
+            </span>
+          </li>
+        ))}
       </ul>
-      <div className="flex items-center justify-between gap-2">
+      {part && (
+        <section className="flex flex-col gap-3 rounded-md border border-gs-line p-3" aria-label="Оплата замовлення">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-sm font-semibold tabular-nums">Внесено {formatUah(part.paid)}</span>
+            <span className="text-sm text-muted-foreground tabular-nums">з {formatUah(cart.order.total)}</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-gs-a100" aria-hidden="true">
+            <div className="h-full rounded-full bg-gs-green" style={{ width: `${Math.min(100, Math.round((part.paid / cart.order.total) * 100))}%` }} />
+          </div>
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-sm text-muted-foreground">Залишок</span>
+            <span className="text-xl font-bold tabular-nums">{formatUah(part.left)}</span>
+          </div>
+          <ul className="flex flex-col gap-2" aria-label="Платежі">
+            {(cart.payments ?? []).map((p) => (
+              <li key={p.receiptId} className={cn('flex items-center gap-3 text-sm tabular-nums', returned?.has(p.receiptId) && 'text-muted-foreground line-through')}>
+                <ReceiptText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  {PART_KIND[p.kind] ?? 'Оплата'} · {METHOD_NAME[p.method] ?? p.method}
+                  <span className="block text-xs text-muted-foreground">
+                    {timeFormat.format(new Date(p.at))}
+                    {p.number ? ` · чек №${p.number}` : ''}
+                    {returned?.has(p.receiptId) ? ' · повернено' : ''}
+                  </span>
+                </span>
+                <span className="font-semibold">{formatUah(p.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div className={cn('flex items-center justify-between gap-2', part && 'hidden')}>
         <span className="text-sm font-medium">{cart.paid ? 'Оплачено' : 'До сплати при видачі'}</span>
         <span className="text-2xl font-bold tracking-tight tabular-nums">{formatUah(cart.paid ? cart.paid.amount : cart.total)}</span>
       </div>
@@ -294,15 +386,56 @@ function SavedCartDetails({ cart, network, customers, productById, onBack }) {
           Чек{cart.paid.number ? ` №${cart.paid.number}` : ''} · {timeFormat.format(new Date(cart.paid.at))}
         </p>
       )}
-      {!cart.paid && cart.status === 'waiting' && <p className="text-xs text-muted-foreground">Ціни — на момент відкладання; при видачі кошик рахується за цінами каси.</p>}
+      {!cart.paid && !part && cart.status === 'waiting' && <p className="text-xs text-muted-foreground">Ціни — на момент відкладання; при видачі кошик рахується за цінами каси.</p>}
+      {part && cart.status === 'waiting' && <p className="text-xs text-muted-foreground">Ціни й склад — як у чеку передоплати; змінити їх не можна.</p>}
     </>
   )
 }
 
-/** Дії внизу панелі для відкладеного кошика: «Відкрити на столі» / «Видати» / «Скасувати». */
-export function SavedCartActions({ cart, selling, onOpen, onIssue, onCancel }) {
+/**
+ * Дії внизу панелі для відкладеного кошика: «Відкрити на столі» / «Видати» / «Скасувати». З передоплатою: «Видати — доплатити Z»
+ * (кошик на стіл: остаточний чек), «Внести ще…» (стіл: ще частина) і «Скасувати» — спершу повернення кожного чека передоплати
+ * (onRefund — вікно повернення з цим чеком), коли все повернено — скасувати кошик.
+ */
+export function SavedCartActions({ cart, selling, returned = null, onOpen, onIssue, onCancel, onRefund }) {
   const [cancelling, setCancelling] = useState(false)
   if (!cart || cart.status !== 'waiting') return null
+  const part = partOf(cart, returned)
+  if (part) {
+    const next = part.live[0] ?? null
+    return (
+      <div className="flex flex-col gap-3">
+        <Button type="button" className="w-full" disabled={!selling || !(part.left > 0)} onClick={() => onOpen({ next: false })}>
+          <ShoppingCart aria-hidden="true" />
+          Видати — доплатити {formatUah(part.left)}
+        </Button>
+        <div className="grid grid-cols-2 gap-3">
+          <Button type="button" variant="outline" disabled={!selling || !(part.left > 0)} onClick={() => onOpen({ next: true })}>
+            <Plus aria-hidden="true" />
+            Внести ще…
+          </Button>
+          <Button type="button" variant="outline" className="text-destructive" onClick={() => (next ? onRefund(next.receiptId) : setCancelling(true))}>
+            <Undo2 aria-hidden="true" />
+            Скасувати
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {next
+            ? `«Скасувати» — спершу повернення чека №${next.number ?? ''} (${formatUah(next.amount)} покупцю)${part.live.length > 1 ? `, далі решти внесеного` : ''}; коли все повернено — кошик скасовано.`
+            : 'Усе внесене повернено — кошик можна скасувати.'}
+        </p>
+        {!selling && <p className="text-xs text-muted-foreground">Відкрийте зміну, щоб доплатити й видати.</p>}
+        <ConfirmDialog
+          open={cancelling}
+          onOpenChange={setCancelling}
+          title={`Скасувати ${cart.number}?`}
+          description={`«${cart.name}». Усе внесене повернено; кошик зникне зі списку тих, що очікують.`}
+          confirmLabel="Скасувати кошик"
+          onConfirm={onCancel}
+        />
+      </div>
+    )
+  }
   return (
     <div className="flex flex-col gap-2">
       {cart.paid ? (
@@ -311,7 +444,7 @@ export function SavedCartActions({ cart, selling, onOpen, onIssue, onCancel }) {
         </Button>
       ) : (
         <>
-          <Button type="button" className="w-full" disabled={!selling} onClick={onOpen}>
+          <Button type="button" className="w-full" disabled={!selling} onClick={() => onOpen({ next: false })}>
             <ShoppingCart aria-hidden="true" />
             Відкрити на столі — оплатити й видати
           </Button>

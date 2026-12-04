@@ -122,9 +122,13 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
 
   const sale = sales.find((e) => e.id === saleId)
   const returned = sale ? (returns.get(sale.id)?.quantities ?? {}) : {}
+  // чек передоплати (відкладений кошик): повертають лише весь — позиції вибрано всі, змінити не можна; остаточний — поки ні
+  const partPay = sale?.receipt.partPay ?? null
+  const partQty = partPay && partPay.kind !== 'final' ? Object.fromEntries(sale.receipt.lines.map((_, i) => [i, leftToReturn(sale.receipt, returned, i)])) : null
+  const partProblem = partPay?.kind === 'final' ? 'Це остаточний чек замовлення з передоплатою — його повернення поки недоступне' : ''
   const chosen = sale
     ? sale.receipt.lines
-        .map((line, index) => ({ line, index, quantity: quantities[index] ?? 0 }))
+        .map((line, index) => ({ line, index, quantity: partPay ? (partQty?.[index] ?? 0) : (quantities[index] ?? 0) }))
         .filter((l) => l.quantity > 0)
     : []
   // чек сплачено частково бонусами — грошима повертаємо пропорційно сплаченому
@@ -134,7 +138,7 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
   // чек продажу повертають на касі того самого режиму (вимкнена / тестова / робоча)
   const modeProblem = sale && cashMode && modeOf(sale.receipt.mode) !== modeOf(cashMode) ? returnModeText(sale.receipt.mode) : ''
   // позицію вибрано — можна повертати, навіть товар за 0 ₴ (сума 0: видатковий чек без виплати)
-  const blocked = !sale || (!myShift && !deviceRegistrar) || chosen.length === 0 || Boolean(modeProblem) || busy
+  const blocked = !sale || (!myShift && !deviceRegistrar) || chosen.length === 0 || Boolean(modeProblem) || Boolean(partProblem) || busy
 
   const searchElsewhere = async () => {
     setSearching(true)
@@ -291,10 +295,15 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
             <ReturnLines
               receipt={sale.receipt}
               returned={returned}
-              quantities={quantities}
-              onQuantity={setQuantity}
+              quantities={partQty ?? quantities}
+              onQuantity={partPay ? () => {} : setQuantity}
               onAll={returnAll}
             />
+            {partPay && partPay.kind !== 'final' && (
+              <p className="text-sm text-muted-foreground">
+                {partPay.kind === 'prepay' ? 'Чек передоплати' : 'Чек часткової сплати'} замовлення — повертається лише весь: покупцю — внесені {formatUah(sale.receipt.total)}. Товар не рухається (його ще не видали).
+              </p>
+            )}
             {/* До повернення → виплата тим самим способом, що й оплата */}
             <div className="surface flex flex-col gap-2 rounded-xl p-3">
               <div className="flex items-center justify-between gap-2">
@@ -320,9 +329,9 @@ export function ReturnDialog({ network, store, events, initialSaleId, open, onOp
                 видатковий чек — на картку вдруге не повертатимемо.
               </p>
             )}
-            {(modeProblem || error) && (
+            {(modeProblem || partProblem || error) && (
               <p role="alert" className="text-sm text-destructive">
-                {modeProblem || error}
+                {modeProblem || partProblem || error}
               </p>
             )}
           </>

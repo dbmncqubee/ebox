@@ -135,10 +135,12 @@ export function serviceCashXml(head, doc) {
  */
 export function checkXml(head, doc) {
   const { total, pays = [], rows: items = [] } = doc
-  const rounded = total.noRndSum != null && money(total.noRndSum) !== money(total.sum)
+  // часткова сплата: заокруглюється ЧАСТИНА (NORNDSUM — частина до заокруглення, RNDSUM — від PARTPAYSUM), SUM — усе замовлення
+  const base = total.partPay ? total.partPay.sum : total.sum
+  const rounded = total.noRndSum != null && money(total.noRndSum) !== money(base)
   const totalXml = [
     el('SUM', money(total.sum)),
-    rounded ? el('RNDSUM', money(total.noRndSum - total.sum)) : '',
+    rounded ? el('RNDSUM', money(total.noRndSum - base)) : '',
     rounded ? el('NORNDSUM', money(total.noRndSum)) : '',
     total.discountSum > 0 ? el('DISCOUNTSUM', money(total.discountSum)) : '',
     // часткова сплата (PRRO-DPS.md «Часткова сплата»): SUM — уся сума замовлення, PARTPAYSUM — ця частина (її й платять у CHECKPAY)

@@ -51,6 +51,8 @@ const pad = (n) => String(n).padStart(2, '0')
 const isTestMode = (mode) => mode !== 'production' && mode !== 'off'
 
 const uah = (value) => `${money2.format(Math.round((value ?? 0) * 100) / 100)} грн`
+/** Вид часткової сплати (receipt.partPay.kind) — рядком над СУМОЮ. */
+const PART_LABEL = { prepay: 'ПЕРЕДОПЛАТА', next: 'ЧЕРГОВА СПЛАТА', final: 'ОСТАТОЧНИЙ РОЗРАХУНОК' }
 const signed = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${uah(Math.abs(value))}`
 
 /**
@@ -253,7 +255,16 @@ export function receiptHtml(receipt, place = {}) {
         receipt.discount > 0 && row('Сума', uah(receipt.subtotal ?? receipt.total)),
         receipt.manualDiscount > 0 && row('ЗНИЖКА', `−${uah(receipt.manualDiscount)}`),
         round2(receipt.discount - (receipt.manualDiscount ?? 0)) > 0 && row('ЗНИЖКА (бонуси)', `−${uah(round2(receipt.discount - (receipt.manualDiscount ?? 0)))}`),
+        // часткова сплата відкладеного кошика: сума замовлення, раніше внесене, ця частина (СУМА) і що лишилось
+        ...(receipt.partPay
+          ? [
+              row('СУМА ЗАМОВЛЕННЯ', uah(receipt.partPay.order)),
+              receipt.partPay.paid > 0 && row('Раніше сплачено', uah(receipt.partPay.paid)),
+              row(PART_LABEL[receipt.partPay.kind] ?? 'Часткова сплата', ''),
+            ]
+          : []),
         row('СУМА', uah(receipt.total ?? 0), b.big ? 'big' : 'bold'),
+        receipt.partPay && receipt.partPay.kind !== 'final' && !isReturn && row('Залишок до сплати', uah(round2(receipt.partPay.order - receipt.partPay.paid - (receipt.total ?? 0)))),
         // платник ПДВ: податок за кожною ставкою (літера як біля товарів), звільнені — обіг
         ...(receipt.vatPayer ? receiptTaxes(receipt.lines, receipt.discount ?? 0).map(taxRow) : []),
       ]
