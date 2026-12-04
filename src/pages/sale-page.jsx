@@ -1772,10 +1772,11 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   // зміни ще немає — відкриється сама з першим чеком на цій касі
   const autoRegistrar = myShift ? null : autoOpenRegistrar(registrars, shifts, cash, { online, userId: currentUser?.id, legacyHere: isShiftHere })
   const saleRegistrarId = myShift?.registrarId ?? autoRegistrar?.id ?? null
-  // «Фіскалізувати чек» (рішення власника 2026-11-28, для перевірок): на тестовій чи робочій касі — галочка в кошику, лише
-  // власнику й тим, хто має правило «Продавати без фіскалізації»; запам’ятовується на пристрої (останній вибір)
+  // «Фіскалізувати чек» (рішення власника 2026-11-28, для перевірок): лише на РОБОЧІЙ касі (ПРРО увімкнено, не тестовий режим —
+  // власник 2026-12-04), лише власнику й тим, хто має правило «Продавати без фіскалізації»; запам’ятовується на пристрої.
+  // ПРРО вимкнено чи тестовий режим — галочки немає: чек і так не фіскальний
   const saleMode = myShift?.mode ?? autoRegistrar?.mode ?? null
-  const canSkipFiscal = !ordered && isFiscalMode(saleMode) && (Boolean(network.access?.isOwner) || can(network, store.id, 'noFiscal'))
+  const canSkipFiscal = !ordered && saleMode === 'production' && isFiscalMode(saleMode) && (Boolean(network.access?.isOwner) || can(network, store.id, 'noFiscal'))
   const [fiscalize, setFiscalize] = useState(() => {
     try {
       return localStorage.getItem(FISCALIZE_KEY) !== '0'
@@ -1867,8 +1868,8 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   const cashNumber = cashText === '' ? null : parseDecimal(cashText)
   const cashValid = cashNumber == null || (Number.isFinite(cashNumber) && cashNumber >= 0)
 
-  // готівкою — заокруглено до 10 коп. (Положення № 13, п. 9), якщо мережа не вимкнула: «Заокруглення» і «До сплати»
-  const cashOn = roundingOf(network).on
+  // суму чека не заокруглюємо (власник 2026-12-04): готівкою — до копійки, як і карткою (roundingOf(...).cash — завжди false)
+  const cashOn = roundingOf(network).cash
   const cashDue = method === 'cash' ? roundCash(toPay, cashOn) : toPay
   const rounding = round(cashDue - toPay)
   let problem = ''

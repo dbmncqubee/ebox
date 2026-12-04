@@ -395,8 +395,8 @@ function checkReceipt(r, shift, network) {
   if (cash < 0 || card < 0) throw new ApiError(400, 'Неправильна оплата')
   // готівка заокруглюється до 10 коп. (± 5 коп.), картка — до копійки
   if (Math.abs(cash + card - total) > (cash > 0 ? 0.05 : 0.001)) throw new ApiError(400, 'Оплата не збігається з сумою чека')
-  // мережа може вимкнути заокруглення (network.rounding, lib/rounding-core) — тоді готівка до копійки
-  if (cash > 0 && roundingOf(network).on && Math.abs(roundCash(cash) - cash) > 0.001) throw new ApiError(400, 'Готівка — кратна 10 коп.')
+  // суму чека не заокруглюємо (власник 2026-12-04; lib/rounding-core: cash — завжди false) — готівка до копійки
+  if (cash > 0 && roundingOf(network).cash && Math.abs(roundCash(cash) - cash) > 0.001) throw new ApiError(400, 'Готівка — кратна 10 коп.')
   if (r.type === 'return' && shift.fiscal && !r.refundOf?.fiscalNumber) throw new ApiError(409, 'Чек продажу не зареєстровано в ДПС — повернення через ДПС неможливе', { code: 'NO_FISCAL_ORIGINAL' })
 }
 

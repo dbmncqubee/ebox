@@ -372,9 +372,9 @@ export function roundCash(value, on = true) {
   return Math.round(Math.round(value * 100) / 10) / 10
 }
 
-/** Чи заокруглює мережа готівку до 10 коп. (налаштування «Заокруглення»). */
+/** Чи заокруглює мережа готівку до 10 коп. — ні (власник 2026-12-04: суму чека не заокруглюємо, lib/rounding-core). */
 export function cashRoundingOn(networkId) {
-  return roundingOf(getNetworksSnapshot().find((n) => n.id === networkId)).on
+  return roundingOf(getNetworksSnapshot().find((n) => n.id === networkId)).cash
 }
 
 export function receiptParts(receipt) {
