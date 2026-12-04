@@ -18,3 +18,6 @@ updates/*.blockmap
 
 # локальна база для розробки (scripts/dev-api-local.mjs з PGLITE_DIR)
 .local-db/
+
+# особисті файли власника (резюме) — не в git і не на сервер
+resume/
