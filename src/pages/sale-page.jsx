@@ -526,15 +526,18 @@ function StoreSale({ networkId, itemId }) {
       />
     ) : (
     <>
-      {/* стіл з відкладеного кошика: який (номер, назва, клієнт, коли забрати); оплатили — кошик виданий */}
+      {/* стіл з відкладеного кошика: який (номер, назва, клієнт, коли забрати); оплатили — кошик виданий.
+          × праворуч — швидко закрити: стіл порожніє, відкладений кошик лишається відкладеним, як був (власник 2026-12-04:
+          «сделай просто крестик с правой стороны… корзина очистится, с отложенной корзиной ничего не случится») */}
       {linkedSaved && lines.length > 0 && (
+        <div className="flex w-full items-center gap-1 rounded-md border border-gs-line pr-2">
         <button
           type="button"
           onClick={() => {
             setCard(null)
             setSavedView(linkedSaved.id)
           }}
-          className="flex min-h-10 w-full items-center gap-2 rounded-md border border-gs-line px-3 py-2 text-left text-sm transition-colors outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
+          className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
         >
           <Archive className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="min-w-0 flex-1">
@@ -547,8 +550,23 @@ function StoreSale({ networkId, itemId }) {
               {linkedSaved.status !== 'waiting' ? ` · ${linkedSaved.status === 'issued' ? 'вже видано' : 'скасовано'}` : ''}
             </span>
           </span>
-          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>
+        <Hint label={`Закрити — ${linkedSaved.number} лишиться у відкладених`}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon-sm"
+            className="shrink-0"
+            aria-label={`Закрити ${linkedSaved.number} на цьому столі — кошик лишиться у відкладених`}
+            onClick={() => {
+              setPayDesk(null)
+              clearCart(store.id)
+            }}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </Hint>
+        </div>
       )}
       {linkedPart ? (
         <OrderLines lines={linkedSaved.order.lines} />
