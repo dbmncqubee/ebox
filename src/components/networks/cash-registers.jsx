@@ -23,7 +23,7 @@ import { useKep, useKepDirectory } from '@/hooks/use-kep'
 import { useShifts } from '@/hooks/use-shifts'
 import { bindKasaTerminal, getDeviceTerminalsSnapshot, kasaTerminalHere, subscribeDeviceTerminals } from '@/lib/device-terminals'
 import { fopLabel, fopsOf, orgOfItem } from '@/lib/fop-core'
-import { kasaPrro, kasaWithCashier, kasaWithPrro, kasyOf, prroChoices } from '@/lib/kasy-core'
+import { kasaPrro, kasaWithCashier, kasaWithPrro, kasyOf, prroAllows, prroChoices } from '@/lib/kasy-core'
 import { canNetwork } from '@/lib/networks'
 import {
   addKasa,
@@ -218,8 +218,10 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
   const [confirming, setConfirming] = useState({ open: false, next: null })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const prros = prroChoices(network, store.id)
   const prro = kasaPrro(network, kasa)
+  // лише ПРРО, на яких зареєстровано ключ касира каси (вибраний, але без доступу — лишається, з поясненням)
+  const prros = prroChoices(network, store.id).filter((r) => prroAllows(r, kasa.cashierId) || r.id === kasa.prroId)
+  const prroDenied = Boolean(prro) && !prroAllows(prro, kasa.cashierId)
   const mode = prro && REGISTRAR_MODES[prro.mode] ? prro.mode : 'test'
   const locked = Boolean(shift)
 
@@ -336,8 +338,14 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
           <SettingRow
             label="ПРРО"
             htmlFor={`${ids}-prro`}
-            hint={noPrro ? 'Без ПРРО чеки не фіскальні: продавати можна, у податкову не йдуть' : 'Реєстратор з кабінету податкової: один — на одну касу'}
-            tone={noPrro ? 'warning' : undefined}
+            hint={
+              noPrro
+                ? 'Без ПРРО чеки не фіскальні: продавати можна, у податкову не йдуть'
+                : prroDenied
+                  ? 'Касира ДПС не зареєстровано на цьому ПРРО — податкова не прийме чеки. Виберіть інший ПРРО'
+                  : 'Лише ПРРО, на яких зареєстровано ключ касира. Один ПРРО — одна каса'
+            }
+            tone={noPrro || prroDenied ? 'warning' : undefined}
             control={
               <Select value={kasa.prroId ?? NONE} onValueChange={(v) => save({ prroId: v === NONE ? null : v })} disabled={!canManage || busy || locked || !prros.length}>
                 <SelectTrigger id={`${ids}-prro`} className="w-full">
@@ -347,10 +355,11 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
                   <SelectItem value={NONE}>Без ПРРО · чеки не фіскальні</SelectItem>
                   {prros.map((r) => {
                     const other = kasaWithPrro(network, r.id, kasa.id)
+                    const denied = !prroAllows(r, kasa.cashierId)
                     return (
-                      <SelectItem key={r.id} value={r.id} disabled={Boolean(other)}>
+                      <SelectItem key={r.id} value={r.id} disabled={Boolean(other) || denied}>
                         <span className="truncate">
-                          ФН {r.fiscalNumber} «{r.name}»{other ? ` · уже на «${other.name}»` : ''}
+                          ФН {r.fiscalNumber} «{r.name}»{other ? ` · уже на «${other.name}»` : denied ? ' · касира не зареєстровано' : ''}
                         </span>
                       </SelectItem>
                     )

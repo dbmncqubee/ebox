@@ -216,6 +216,9 @@ createServer(async (req, res) => {
         case 'ServerState':
           return send(res, 200, JSON.stringify({ UID: cmd.UID, Timestamp: new Date().toISOString() }))
         case 'TransactionsRegistrarState':
+          // access[код ключа] — на яких ПРРО зареєстровано касира (5-ПРРО); інших — 401, як у ДПС
+          if (taxpayer.access?.[cmd.TestSignerTin] && !taxpayer.access[cmd.TestSignerTin].includes(Number(cmd.NumFiscal)))
+            return send(res, 401, 'Немає доступу до ПРРО', 'text/plain; charset=utf-8')
           return send(
             res,
             200,

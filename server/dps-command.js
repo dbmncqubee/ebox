@@ -64,7 +64,8 @@ async function commandOnce(material, issuer, body, { raw = false, lane = 'defaul
   const buf = new Uint8Array(await res.arrayBuffer())
   if (!res.ok) {
     const text = new TextDecoder().decode(buf).slice(0, 300)
-    throw new ApiError(502, `ДПС: ${text || `помилка ${res.status}`}`, { code: 'DPS_ERROR' })
+    // 401 — у ключа немає доступу до цього ПРРО (касира не зареєстровано на ньому формою 5-ПРРО)
+    throw new ApiError(502, `ДПС: ${text || `помилка ${res.status}`}`, { code: res.status === 401 ? 'DPS_NO_ACCESS' : 'DPS_ERROR' })
   }
   if (raw) return buf
   const text = new TextDecoder().decode(buf)

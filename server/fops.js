@@ -50,8 +50,8 @@ function orgName(org) {
 }
 
 /** Каси й касири організації з ДПС, запити підписані її ключем на сервері → { units, cashiers }. */
-async function dpsOf(ownerId, org) {
-  const kep = await loadKepForSigning(`${ownerId}|${org.taxId}`)
+async function dpsOf(network, org) {
+  const kep = await loadKepForSigning(`${network.ownerId}|${org.taxId}`)
   if (!kep) throw new ApiError(409, 'Ключ організації не знайдено', { code: 'NO_KEP' })
   const material = materialFromStored(kep.material)
   // ДПС не приймає паралельних запитів одним ключем — одна черга на код (server/dps-command.js)
@@ -60,7 +60,57 @@ async function dpsOf(ownerId, org) {
   const operators = mapOperators(await cmd({ Command: 'Operators' }))
   // реквізити для чека: якщо ДПС не дала назву чи код ГО — беремо з організації
   const name = orgName(org)
-  return { units: objects.map((u) => ({ ...u, orgName: u.orgName ?? name, tin: u.tin ?? org.taxId })), cashiers: operators }
+  const units = objects.map((u) => ({ ...u, orgName: u.orgName ?? name, tin: u.tin ?? org.taxId }))
+  await probeAccess(network, org, { material, issuer: kep.info?.issuer }, units, operators)
+  return { units, cashiers: operators }
+}
+
+/**
+ * На яких ПРРО може працювати кожен касир (власник 2026-12-05: «тут должны быть только те которые привязаны к ключу»).
+ * У відповіді Operators прив’язки касира до ПРРО немає, тож питаємо ДПС «Запит стану ПРРО» (TransactionsRegistrarState)
+ * ключем касира: 401 — касира на цьому ПРРО не зареєстровано. Перевіряємо ключі, які є в EBox: організації (касир «сам
+ * ФОП» — 'owner') і касирів ДПС, чиї ключі завантажили люди мережі. → registrar.access = { 'owner' | id касира: true | false };
+ * чого не вдалося перевірити (ДПС не відповіла, ключа немає) — у access немає, і такий ПРРО у виборі лишається.
+ * Різні ключі — паралельно (у кожного своя черга в ДПС), ПРРО одного ключа — по одному.
+ */
+async function probeAccess(network, org, orgKey, units, operators) {
+  const open = units.flatMap((u) => u.registrars.filter((r) => !r.closed))
+  if (!open.length) return
+  const people = [network.ownerId, ...(network.memberIds ?? [])]
+  const { rows } = await pool.query('SELECT user_id, tax_id FROM kep_orgs WHERE user_id = ANY($1) ORDER BY created_at, tax_id', [people])
+  // ключ → кого з касирів він підписує: ключ організації — 'owner' і сам ФОП у списку касирів
+  const signers = new Map([[org.taxId, { key: orgKey, ids: ['owner'] }]])
+  for (const c of operators) {
+    if (!c.taxId) continue
+    const s = signers.get(c.taxId)
+    if (s) {
+      s.ids.push(c.id)
+      continue
+    }
+    const row = rows.find((r) => String(r.tax_id) === String(c.taxId))
+    if (row) signers.set(c.taxId, { ref: `${row.user_id}|${row.tax_id}`, ids: [c.id] })
+  }
+  await Promise.all(
+    [...signers].map(async ([taxId, s]) => {
+      let key = s.key
+      if (!key) {
+        const kep = await loadKepForSigning(s.ref).catch(() => null)
+        if (!kep) return
+        key = { material: materialFromStored(kep.material), issuer: kep.info?.issuer }
+      }
+      for (const r of open) {
+        let allowed
+        try {
+          await command(key.material, key.issuer, { Command: 'TransactionsRegistrarState', NumFiscal: Number(r.fiscalNumber) }, { lane: taxId })
+          allowed = true
+        } catch (error) {
+          if (error?.code !== 'DPS_NO_ACCESS') continue
+          allowed = false
+        }
+        r.access = { ...(r.access ?? {}), ...Object.fromEntries(s.ids.map((id) => [id, allowed])) }
+      }
+    })
+  )
 }
 
 /** «Оновити з ДПС»: каси всіх організацій власника → мережа. → { orgs: [{ taxId, name, units, error }] } */
@@ -72,7 +122,7 @@ async function sync(user, network) {
   for (const org of orgs) {
     const name = orgName(org)
     try {
-      const data = await dpsOf(network.ownerId, org)
+      const data = await dpsOf(network, org)
       fresh.push({ org, name, data })
       results.push({ taxId: org.taxId, name, units: data.units.length, error: null })
     } catch (error) {

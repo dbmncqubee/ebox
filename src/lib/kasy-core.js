@@ -26,6 +26,12 @@ const unitOf = (network, storeId) => prroData(network)?.units.find((u) => u.stor
 /** Відкриті ПРРО (каси ДПС) ГО магазину. */
 export const prroChoices = (network, storeId) => (unitOf(network, storeId)?.registrars ?? []).filter((r) => !r.closed)
 
+/**
+ * Касир може працювати на цьому ПРРО (власник 2026-12-05: у виборі ПРРО — лише ті, до яких прив’язано ключ касира).
+ * access — з «Оновити з ДПС» (server/fops.js probeAccess); false лише тоді, коли ДПС відповіла «немає доступу».
+ */
+export const prroAllows = (registrar, cashierId) => !cashierId || registrar?.access?.[cashierId] !== false
+
 /** Касири ДПС організації магазину (без «самої організації»). */
 export function dpsCashiersOf(network, storeId) {
   const prro = prroData(network)
@@ -57,12 +63,19 @@ function defaultKasy(network, storeId, used) {
   if (!regs.length) return [{ id: LOCAL_KASA + storeId, storeId, name: 'Каса 1', cashierId: null, prroId: null }]
   const cashiers = [...memberCashiers(network, storeId), OWNER_CASHIER].map((c) => validCashier(network, storeId, c)).filter(Boolean)
   const free = [...new Set(cashiers)].filter((c) => !used.has(cashierKey(network, storeId, c))).slice(0, regs.length)
-  for (const c of free) used.add(cashierKey(network, storeId, c))
+  // касир — лише на ПРРО, де зареєстровано його ключ (prroAllows; не перевірено — теж можна)
+  const pair = new Map()
+  for (const c of free) {
+    const reg = regs.find((r) => !pair.has(r.id) && prroAllows(r, c))
+    if (!reg) continue
+    pair.set(reg.id, c)
+    used.add(cashierKey(network, storeId, c))
+  }
   return regs.map((r, i) => ({
     id: r.id,
     storeId,
     name: r.name || `Каса ${i + 1}`,
-    cashierId: free[i] ?? null,
+    cashierId: pair.get(r.id) ?? null,
     prroId: r.id,
     ...(r.terminal?.deviceId ? { terminal: r.terminal } : {}),
   }))
