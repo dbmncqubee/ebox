@@ -684,7 +684,8 @@ async function uploadOne(id, token) {
     throw new ApiError(OFFLINE_MESSAGE, { code: 'OFFLINE', offline: true })
   }
   closeBody(res) // відповідь { id } не потрібна: id фото — sha256 його вмісту
-  if (res.ok || res.status === 400 || res.status === 413) {
+  // 400 — не фото, 413 / 415 — не стиснене (сервер бере лише WebP / JPEG до 1 МБ): повтор нічого не змінить
+  if (res.ok || res.status === 400 || res.status === 413 || res.status === 415) {
     await idb('pending', 'readwrite', (s) => s.delete(id))
     pendingIds.delete(id)
     return 'ok'
@@ -1092,7 +1093,7 @@ export function cachePhotos(refs) {
           closeBody(res)
           if (res.status === 404) {
             noteMissing(id)
-            // лічильник у вікні «Синхронізація» — не на кожне фото (їх тисячі), а раз на 200
+            // лічильник у кнопці фонової роботи — не на кожне фото (їх тисячі), а раз на 200
             if (++missed % 200 === 0) emitCache({ failed: failedNow() })
           } else if (res.status >= 502) offline = true
           continue

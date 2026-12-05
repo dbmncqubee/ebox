@@ -2,7 +2,7 @@
  * Фото товарів — окремими файлами (рішення власника 2026-11-18), а не data-URL у записі товару:
  * записи легкі, синхронізація швидка, сховище браузера не переповнюється.
  *
- *   POST /api/photos          — тіло: байти фото (JPG / PNG / WebP / GIF, до 3 МБ) → { id } (sha256 вмісту).
+ *   POST /api/photos          — тіло: стиснене фото (WebP чи JPEG до 1 МБ — EBox сам робить WebP до 800px) → { id } (sha256).
  *                               Те саме фото вдруге — той самий id, нічого не дублюється.
  *   GET  /api/photos/<id>     — фото (без входу: адреса — 64 знаки sha256, вгадати неможливо; кешується назавжди,
  *                               бо вміст за id не змінюється). Так <img> працює і на сайті, і в програмі для Windows.
@@ -33,6 +33,8 @@ import { ApiError } from './auth.js'
 import { pool } from './db.js'
 
 export const PHOTO_MAX = 3 * 1024 * 1024
+// фото товару з EBox: WebP до 800px з якістю 0,7 — зазвичай 30–120 КБ; 1 МБ — із запасом і для старих JPEG до 800px
+const UPLOAD_MAX = 1024 * 1024
 const FETCH_MAX = 10 * 1024 * 1024
 const FETCH_TIMEOUT = 15000
 const ID_RE = /^[0-9a-f]{64}$/
@@ -70,6 +72,13 @@ export function readRaw(req, max = PHOTO_MAX) {
 export async function savePhoto(who, buf) {
   const mime = imageType(buf)
   if (!mime) throw new ApiError(400, 'Це не фото: підходять JPG, PNG, WebP або GIF', { code: 'NOT_IMAGE' })
+  // на сервері — лише стиснені фото (власник 2026-12-05: «фото на сервере занимали очень мало места… даже если мы загружаем
+  // пнг или джепг»): EBox сам робить з будь-якого файлу WebP до 800px (lib/photo-worker.js); PNG, GIF чи величезний файл
+  // означають, що фото не пройшло стискання, — не приймаємо (перестиснути тут не можна: id фото — sha256 вмісту на пристрої)
+  if (mime !== 'image/webp' && mime !== 'image/jpeg') {
+    throw new ApiError(415, 'Фото має бути стиснене EBox (WebP чи JPEG). Додайте його в товар ще раз', { code: 'PHOTO_NOT_COMPRESSED' })
+  }
+  if (buf.length > UPLOAD_MAX) throw new ApiError(413, 'Фото не стиснене — додайте його в товар ще раз', { code: 'PHOTO_TOO_BIG' })
   const id = createHash('sha256').update(buf).digest('hex')
   await pool.query(
     'INSERT INTO photos (id, mime, bytes, size, owner_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING',

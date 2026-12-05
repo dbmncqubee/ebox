@@ -36,6 +36,15 @@ const jpg = (text) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buff
 const a = (await photos.savePhoto(who, jpg('a'))).id
 const b = (await photos.savePhoto(who, jpg('b'))).id
 const c = (await photos.savePhoto(who, jpg('c'))).id
+// на сервері — лише стиснені: WebP чи JPEG до 1 МБ (EBox сам робить WebP до 800px); PNG / GIF / завеликий — ні
+const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('png-test-bytes')])
+const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 test')])
+const refused = (buf) => photos.savePhoto(who, buf).then(() => null, (err) => err.status)
+check('PNG не приймається (415): спершу стиснути в EBox', (await refused(png)) === 415)
+check('GIF не приймається (415)', (await refused(Buffer.from('GIF89a-test-bytes'))) === 415)
+check('JPEG більше 1 МБ не приймається (413)', (await refused(Buffer.concat([jpg('big'), Buffer.alloc(1024 * 1024)]))) === 413)
+check('WebP приймається', /^[0-9a-f]{64}$/.test((await photos.savePhoto(who, webp)).id))
+await pool.query('DELETE FROM photos WHERE mime = $1', ['image/webp'])
 const state = async (id) => (await pool.query('SELECT unused_since FROM photos WHERE id = $1', [id])).rows[0]
 let op = 0
 const put = (id, refs) => ({ opId: `o${op++}`, type: 'put', collection: 'products', id, data: { id, networkId: nid, name: id, photos: refs.map((r) => 'ph:' + r) } })
