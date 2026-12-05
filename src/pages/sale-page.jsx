@@ -1151,37 +1151,32 @@ function whereElse(elsewhere, product, here) {
 function SaleList({ products: items, total, stockHere, currencies, priceUah, inCart, onAdd, onScroll, canAdd = true, emptyAction, elsewhere, onAsk, onOpen, selected = null, showForeign = true }) {
   // товар з характеристиками (рішення власника 2026-11-22) — як на «Товарах»: рядок-заголовок товару і під ним КОЖЕН
   // варіант своїм рядком (натискання — +1 у кошик, як звичайний товар), разом одним блоком на спільному тлі
+  // без проміжків між блоком і сусідами — рядки підряд через ту саму тонку лінію (власник 2026-12-05)
   const products = useMemo(() => {
     const out = []
-    items.forEach((x, i) => {
-      if (!x.group) {
-        out.push(x)
-        return
-      }
-      if (out.length) out.push({ spacer: `s-${x.group.groupId}` })
+    for (const x of items) {
       out.push(x)
-      for (const v of x.matches) out.push({ variantRow: v })
-      if (i < items.length - 1) out.push({ spacer: `e-${x.group.groupId}` })
-    })
+      if (x.group) for (const v of x.matches) out.push({ variantRow: v })
+    }
     return out
   }, [items])
   // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
   const frame = useRef(null)
-  const keyOf = (x) => (x.spacer ? x.spacer : x.variantRow ? x.variantRow.id : x.group ? `g-${x.group.groupId}` : x.id)
+  const keyOf = (x) => (x.variantRow ? x.variantRow.id : x.group ? `g-${x.group.groupId}` : x.id)
   // фото рядка (варіант — без мініатюри): готуємо наперед для рядків біля екрана
-  const photoOf = (i) => (products[i].group ? mainPhotoOf(products[i].group.variants[0]) : products[i].spacer || products[i].variantRow ? null : mainPhotoOf(products[i]))
+  const photoOf = (i) => (products[i].group ? mainPhotoOf(products[i].group.variants[0]) : products[i].variantRow ? null : mainPhotoOf(products[i]))
   // ↑ / ↓ — картка праворуч переходить на попередній / наступний товар, як на «Товарах» (власник 2026-12-04: «стрілочки в касі —
   // точно так само, як на сторінці товарів»); товар з характеристиками — заголовок блоку й кожен варіант окремо
   const rowKey = (x) => (x.group ? `group:${x.group.groupId}` : (x.variantRow ?? x).id)
   const selectedKey = selected?.groupId ? `group:${selected.groupId}` : (selected?.id ?? null)
-  const arrowIds = useMemo(() => products.filter((x) => !x.spacer).map(rowKey), [products])
+  const arrowIds = useMemo(() => products.map(rowKey), [products])
   useArrowSelect({
     ids: arrowIds,
     selectedId: selectedKey,
     onSelect: (k) => onOpen(k.startsWith('group:') ? { groupId: k.slice(6) } : { id: k }),
     frameRef: frame,
   })
-  const selectedIndex = selectedKey ? products.findIndex((x) => !x.spacer && rowKey(x) === selectedKey) : -1
+  const selectedIndex = selectedKey ? products.findIndex((x) => rowKey(x) === selectedKey) : -1
   const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => keyOf(products[i]), photoOf, scrollTo: selectedIndex })
   const cols = 3 + (canAdd ? 1 : 0)
   return (
@@ -1207,13 +1202,6 @@ function SaleList({ products: items, total, stockHere, currencies, priceUah, inC
                 {virtual.rows.map(({ index, key }) => {
                 const item = products[index]
                 const measure = { ref: virtual.virtualizer.measureElement, 'data-index': index }
-                if (item.spacer) {
-                  return (
-                    <tr key={key} {...measure} aria-hidden="true">
-                      <td colSpan={cols} className="h-1.5 p-0" />
-                    </tr>
-                  )
-                }
                 if (item.group) {
                   // заголовок блоку: назва товару, скільки варіантів, ціни від–до, разом тут; натиснули — картка всього товару
                   // (фото за кольорами, залишки за варіантами, характеристики); у кошик — «+» рядка варіанту

@@ -704,31 +704,26 @@ function ProductsTable({ network, store, places = null, products, searching = fa
   const rowId = (x) => (x.group ? `g:${x.group.groupId}` : x.id)
   // вибраний (сканером) — прокрутити до нього
   // товар з характеристиками (рішення власника 2026-11-22): рядок-заголовок товару і під ним КОЖЕН варіант своїм рядком —
-  // одним блоком (спільне тло, без заокруглень); між блоком і сусідами — проміжок 6px
+  // одним блоком (спільне тло, без заокруглень); без проміжків і зайвих ліній між блоком і сусідами — рядки йдуть підряд
+  // через ту саму тонку лінію (власник 2026-12-05: «удали отступы в таблицах и лишнее разделители между обычным товаром и вариантным»)
   const list = useMemo(() => {
     const out = []
-    products.forEach((x, i) => {
-      if (!x.group) {
-        out.push(x)
-        return
-      }
-      if (out.length) out.push({ spacer: `s-${x.group.groupId}` })
+    for (const x of products) {
       out.push(x)
-      x.matches.forEach((v, j) => out.push({ variantRow: v, last: j === x.matches.length - 1 }))
-      if (i < products.length - 1) out.push({ spacer: `e-${x.group.groupId}` })
-    })
+      if (x.group) x.matches.forEach((v, j) => out.push({ variantRow: v, last: j === x.matches.length - 1 }))
+    }
     return out
   }, [products])
-  const keyOfRow = (x) => (x.spacer ? x.spacer : x.variantRow ? x.variantRow.id : rowId(x))
-  const selectedRow = useMemo(() => (selectedId ? list.findIndex((x) => !x.spacer && keyOfRow(x) === selectedId) : -1), [list, selectedId])
+  const keyOfRow = (x) => (x.variantRow ? x.variantRow.id : rowId(x))
+  const selectedRow = useMemo(() => (selectedId ? list.findIndex((x) => keyOfRow(x) === selectedId) : -1), [list, selectedId])
   // новий пошук / фільтр / сортування — таблиця знову з першого рядка
   const frame = useRef(null)
   // ↑ / ↓ — попередній / наступний товар (права панель — за ним)
-  const ids = useMemo(() => list.filter((x) => !x.spacer).map(keyOfRow), [list])
+  const ids = useMemo(() => list.map(keyOfRow), [list])
   useArrowSelect({ ids, selectedId, onSelect, frameRef: frame })
   // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
   // фото рядка (варіант — без мініатюри): готуємо наперед для рядків біля екрана
-  const photoOf = (i) => (list[i].group ? mainPhotoOf(list[i].group.variants[0]) : list[i].spacer || list[i].variantRow ? null : mainPhotoOf(list[i]))
+  const photoOf = (i) => (list[i].group ? mainPhotoOf(list[i].group.variants[0]) : list[i].variantRow ? null : mainPhotoOf(list[i]))
   const virtual = useVirtualRows({ count: list.length, scrollRef: frame, keyOf: (i) => keyOfRow(list[i]), scrollTo: selectedRow, photoOf })
   // усі товари рядків (варіанти — кожен), для галочки «вибрати всі»
   const allIds = useMemo(() => products.flatMap((x) => (x.group ? x.group.variants.map((p) => p.id) : [x.id])), [products])
@@ -806,13 +801,6 @@ function ProductsTable({ network, store, places = null, products, searching = fa
               {virtual.rows.map(({ index, key }) => {
                 const p = list[index]
                 const measure = { rowRef: virtual.virtualizer.measureElement, index }
-                if (p.spacer) {
-                  return (
-                    <tr key={key} ref={virtual.virtualizer.measureElement} data-index={index} aria-hidden="true">
-                      <td colSpan={cols} className="h-1.5 p-0" />
-                    </tr>
-                  )
-                }
                 if (p.variantRow) {
                   const v = p.variantRow
                   return (
