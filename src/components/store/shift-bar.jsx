@@ -28,6 +28,7 @@ import { deviceTerminalFor, getDeviceTerminalsSnapshot, subscribeDeviceTerminals
 import { cashInDrawer, closeShift, isShiftHere, openShift, serviceCash, shiftNumberOf, shiftTotals } from '@/lib/shifts'
 import { isMyShift, isServerShift, pickRegistrar, useCashStatus, useServerOnline } from '@/lib/cash'
 import { isFiscalMode } from '@/lib/fiscal/receipts'
+import { modeOf } from '@/lib/fiscal/docs'
 import { formatShortName } from '@/lib/user-name'
 import { cn } from '@/lib/utils'
 import { Hint } from '@/components/ui/tooltip'
@@ -158,6 +159,10 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
   const mode = shift?.mode ?? registrar.mode
   // вимкнена каса (чи робоча, яку EBox ще не фіскалізує) — документи не йдуть у ДПС
   const noDps = !isFiscalMode(mode)
+  // режим зміни — той, у якому її відкрили (у ДПС зміна не міняє режиму); касу перемкнули, поки зміна відкрита, — чеки цієї
+  // зміни все одно в старому режимі (власник 2026-12-05: «включенный боевой режим… но чек тестовый»): кажемо й пропонуємо закрити
+  // (каса «off» у стані сервера буває й тоді, коли в цього касира немає ключа, — тоді не кажемо)
+  const staleMode = Boolean(shift) && !elsewhere && registrar.mode !== 'off' && modeOf(shift.mode) !== registrar.mode
 
   // ---- частини ----
 
@@ -297,6 +302,19 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
 
   const notices = (
     <>
+      {staleMode && (
+        <div role="alert" className={cn('flex flex-col gap-2 text-sm text-gs-amber-fg', layout === 'bar' && 'sm:items-end sm:text-right')}>
+          <p>
+            Зміну №{shiftNumberOf(shift)} відкрито в режимі «{REGISTRAR_MODES[modeOf(shift.mode)]}», а каса вже «{REGISTRAR_MODES[registrar.mode]}» — чеки цієї
+            зміни {modeOf(shift.mode) === 'production' ? 'фіскальні' : modeOf(shift.mode) === 'test' ? 'тестові' : 'без ДПС'}. Закрийте зміну — наступна відкриється в новому режимі.
+          </p>
+          {canClose && (
+            <Button type="button" variant="secondary" className="self-start sm:self-auto" onClick={() => setClosing(true)}>
+              Закрити зміну №{shiftNumberOf(shift)}
+            </Button>
+          )}
+        </div>
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

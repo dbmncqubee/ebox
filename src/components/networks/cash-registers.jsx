@@ -320,7 +320,9 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
                   options={MODE_OPTIONS}
                   value={mode}
                   onChange={onMode}
-                  disabled={!canManage || busy}
+                  // режим зміни фіксується, коли її відкривають (у ДПС зміна не міняє режиму): поки відкрита — не перемикаємо
+                  // (власник 2026-12-05: перемкнули на «Робочу» з відкритою тестовою зміною — чеки лишались тестовими)
+                  disabled={!canManage || busy || locked}
                   className="max-sm:[&_svg]:hidden"
                 />
               }
@@ -385,7 +387,7 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
           />
         </FieldPair>
 
-        {locked && canManage && <NoteRow>Зміна відкрита — касира й ПРРО можна змінити після її закриття.</NoteRow>}
+        {locked && canManage && <NoteRow>Зміна відкрита — режим, касира й ПРРО можна змінити після її закриття.</NoteRow>}
         {error && (
           <NoteRow className="text-destructive">
             <span role="alert">{error}</span>
