@@ -411,7 +411,8 @@ export function autoPart({ network, product, gross, quantity, storeId, at, group
  */
 export function roundedDiscount(network, gross, discount, max = Infinity) {
   const rounding = roundingOf(network)
-  if (!rounding.on || !(discount > 0) || !(gross > 0)) return discount
+  // лише з «Заокруглювати суму чека» (власник 2026-12-05): вимкнено — сума зі знижкою як вийде
+  if (!rounding.on || !rounding.receipt || !(discount > 0) || !(gross > 0)) return discount
   const net = Math.max(0, round2(gross - discount))
   if (net === 0) return round2(gross)
   let out = round2(gross - roundPrice(net, rounding))
