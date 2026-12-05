@@ -1,19 +1,17 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Loader2, Printer, ReceiptText } from 'lucide-react'
+import { Loader2, ReceiptText } from 'lucide-react'
 
 import { EmptyState } from '@/components/empty-state'
 import { ReceiptPaper } from '@/components/store/receipt-dialog'
 import { Button } from '@/components/ui/button'
 import { fetchPublicReceipt } from '@/lib/ereceipt'
-import { printHtml } from '@/lib/printers'
-import { documentHtml, tapeWidth } from '@/lib/receipt-print'
 import { normalizeReceiptLayout } from '@/lib/receipt-layout'
 
 /**
  * ЕЛЕКТРОННИЙ ЧЕК для покупця (#/r/<publicId>, без входу; lib/ereceipt.js): чек як надрукований (той самий вигляд, що
- * на касі й у «Чеках»: реквізити, позиції, знижки, оплата, QR ДПС для фіскального) по центру сторінки → під ним
- * «Друкувати / зберегти PDF» (системне вікно друку). Немає чека — «Чек ще не надійшов…» і «Спробувати ще раз».
+ * на касі й у «Чеках»: реквізити, позиції, знижки, оплата, QR ДПС для фіскального) по центру сторінки — лише чек, без кнопки
+ * друку (власник 2026-12-05). Немає чека — «Чек ще не надійшов…» і «Спробувати ще раз».
  */
 export function ReceiptPublicPage() {
   const { publicId } = useParams()
@@ -32,7 +30,6 @@ export function ReceiptPublicPage() {
   }, [state.place])
 
   const doc = state.receipt ? { kind: 'receipt', receipt: state.receipt } : null
-  const print = () => printHtml(documentHtml(doc, state.place), { width: tapeWidth(state.place) }).catch(() => {})
 
   return (
     <main className="safe-area flex min-h-dvh flex-col bg-gs-100">
@@ -54,10 +51,6 @@ export function ReceiptPublicPage() {
         <>
           <h1 className="sr-only">Чек</h1>
           <ReceiptPaper doc={doc} place={state.place} plain />
-          <Button type="button" variant="secondary" onClick={print}>
-            <Printer aria-hidden="true" />
-            Друкувати / зберегти PDF
-          </Button>
         </>
       )}
       </div>
