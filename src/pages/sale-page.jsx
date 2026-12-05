@@ -1899,11 +1899,17 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   const [paying, setPaying] = useState(false)
   const [error, setError] = useState('')
   // банківський термінал каси: оплата, схвалена банком, але ще без чека — { amount, info }
-  const terminalPay = useTerminalPay()
+  // стан термінала — прямо в панелі «Оплата», без вікна (власник 2026-12-05)
+  const terminalPay = useTerminalPay({ inline: true })
   const [paidCard, setPaidCard] = useState(null)
   // програма для Windows — термінал каси; телефон і браузер — термінал каси через комп’ютер у тій самій мережі
   // (lib/terminal-remote; термінала в локальній мережі немає — картка проходить без нього)
-  const terminal = saleRegistrarId ? (deviceTerminalFor(network, saleRegistrarId) ?? remoteTerminalFor(network, store)) : null
+  const cashTerminal = saleRegistrarId ? (deviceTerminalFor(network, saleRegistrarId) ?? remoteTerminalFor(network, store)) : null
+  // чек фіскальний — лише на робочій касі (ПРРО «робоча», не тестова й не вимкнена) і з «Фіскалізувати чек»; лише тоді картка йде
+  // на термінал. Нефіскальний чек — картка як заглушка: чек «Карткою» без термінала (власник 2026-12-05: «оплата на терминал только
+  // когда чек фискальный! если нет то как заглушка»)
+  const fiscalReceipt = saleMode === 'production' && isFiscalMode(saleMode) && (ordered ? !ordered.order.nofiscal : canSkipFiscal ? fiscalize : true)
+  const terminal = fiscalReceipt ? cashTerminal : null
   // телефон: оплата пішла на термінал, а сторінку закрили чи зв’язок обірвався — якщо вона пройшла, чек без другого списання
   useEffect(() => {
     let alive = true
@@ -2020,10 +2026,10 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     let card = paidCard && Math.abs(paidCard.amount - cardAmount) <= 0.001 ? paidCard.info : null
     let manually = false
     // телефон: минула оплата обірвалась — спершу дізнатися, чи вона пройшла (другого списання не буде)
-    const unfinished = isRemote(terminal) && cardAmount > 0 && !card ? pendingPayment({ networkId: network.id, storeId: store.id }) : null
+    const unfinished = isRemote(cashTerminal) && cardAmount > 0 && !card ? pendingPayment({ networkId: network.id, storeId: store.id }) : null
     if (unfinished) {
       const same = Math.abs(unfinished.amount - cardAmount) <= 0.001
-      const result = await terminalPay.run(terminal, 'purchase', { amount: unfinished.amount, resumeId: unfinished.id })
+      const result = await terminalPay.run(cashTerminal, 'purchase', { amount: unfinished.amount, resumeId: unfinished.id })
       if (!result) {
         setPaying(false)
         return
@@ -2124,11 +2130,11 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
 
   // схвалену оплату без чека повертаємо на картку (касир передумав продавати)
   const refundPaid = async () => {
-    if (!paidCard || !terminal) return
+    if (!paidCard || !cashTerminal) return
     setPaying(true)
     setError('')
     try {
-      const back = await terminalPay.run(terminal, 'refund', { amount: paidCard.amount, rrn: paidCard.info.rrn }) // гроші вже списано — повертаємо на термінал
+      const back = await terminalPay.run(cashTerminal, 'refund', { amount: paidCard.amount, rrn: paidCard.info.rrn }) // гроші вже списано — повертаємо на термінал
       if (back) {
         setPaidCard(null)
         clearPendingPayment()
@@ -2150,13 +2156,16 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
           label="Спосіб оплати"
           options={PAY_METHODS}
           value={method}
-          disabled={!canChoose}
+          disabled={!canChoose || terminalPay.active}
           onChange={chooseMethod}
         />
         )}
-  
-        {/* каса з терміналом: картку проводить термінал ПриватБанку */}
-  
+
+        {/* каса з терміналом: картку проводить термінал ПриватБанку — його стан тут, під способом оплати, замість полів
+            (власник 2026-12-05: «не окно для терминала… прямо в правой панели было ожидание терминала») */}
+        {terminalPay.panel}
+        {!terminalPay.active && (
+        <>
         {needMethod && (method === 'cash' || method === 'mixed') && (
           <div className="flex flex-col gap-2">
             <div className="flex min-w-0 flex-col gap-2">
@@ -2215,6 +2224,8 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
             Повернути {formatUah(paidCard.amount)} на картку
           </Button>
         )}
+        </>
+        )}
     </>
   )
 
@@ -2245,8 +2256,10 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   const backToCart = (
     <button
       type="button"
+      // термінал працює (його стан — тут, у панелі) — назад до кошика не можна, поки не закінчиться
+      disabled={terminalPay.active}
       onClick={() => onStep?.('cart')}
-      className="flex min-h-10 w-full items-center justify-between gap-3 rounded-md border border-gs-line px-3 py-2 text-left text-sm transition-colors outline-none hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue"
+      className="flex min-h-10 w-full items-center justify-between gap-3 rounded-md border border-gs-line px-3 py-2 text-left text-sm transition-colors outline-none enabled:hover:bg-gs-a100 focus-visible:outline-2 focus-visible:outline-gs-blue disabled:opacity-50"
     >
       <span className="min-w-0 tabular-nums">
         {plural(lines.length, ['позиція', 'позиції', 'позицій'])} · {String(Math.round(pcs * 1000) / 1000).replace('.', ',')} од.
@@ -2259,7 +2272,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   )
   const willGetRow = willGet > 0 && row('Бонусів за чек', `+${formatBonus(willGet)}`, 'text-sm font-semibold text-gs-green-fg tabular-nums')
 
-  const fiscalRow = canSkipFiscal && (
+  const fiscalRow = canSkipFiscal && !terminalPay.active && (
     <div className="-my-1 -ml-3 flex items-center">
       <Checkbox checked={fiscalize} onChange={chooseFiscalize} label="Фіскалізувати чек" />
       <button type="button" className="text-left text-sm" onClick={() => chooseFiscalize(!fiscalize)}>
@@ -2279,14 +2292,13 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         {payFields}
         <div className="flex flex-col gap-3 pt-1">
           {fiscalRow}
-          <Hint label="Оплатити й відкласти">
+          {!terminalPay.active && (<Hint label="Оплатити й відкласти">
             <Button type="button" disabled={blocked} onClick={pay} className="h-10 w-full text-base">
               {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
               {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : part?.kind === 'prepay' ? `Прийняти передоплату${toPay > 0 ? ` ${formatUah(method === 'cash' ? cashDue : toPay)}` : ''} і відкласти` : `Оплатити ${formatUah(method === 'cash' ? cashDue : toPay)} і відкласти`}
             </Button>
-          </Hint>
+          </Hint>)}
         </div>
-        {terminalPay.dialog}
       </>
     )
   }
@@ -2306,7 +2318,6 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
           {orderRows}
           {bigDue(ordered.kind === 'next' ? 'Залишок' : 'До сплати', ordered.left)}
           <div className="flex gap-3">{toPayStep}</div>
-          {terminalPay.dialog}
         </>
       )
     }
@@ -2341,14 +2352,13 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         {willGetRow}
         {payFields}
         <div className="mt-auto flex flex-col gap-3 pt-1">
-          <Hint label={partKind === 'next' ? 'Внести' : 'Доплатити й видати'}>
+          {!terminalPay.active && (<Hint label={partKind === 'next' ? 'Внести' : 'Доплатити й видати'}>
             <Button type="button" disabled={blocked} onClick={pay} className="h-10 w-full text-base">
               {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
               {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : partKind === 'next' ? `Внести ${formatUah(method === 'cash' ? cashDue : toPay)}` : `Доплатити ${formatUah(method === 'cash' ? cashDue : toPay)} і видати`}
             </Button>
-          </Hint>
+          </Hint>)}
         </div>
-        {terminalPay.dialog}
       </>
     )
   }
@@ -2413,7 +2423,6 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
           )}
           {toPayStep}
         </div>
-        {terminalPay.dialog}
       </>
     )
   }
@@ -2485,14 +2494,13 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       <div className="mt-auto flex flex-col gap-3 pt-1">
         {fiscalRow}
         {savingRow}
-        <Hint label={needMethod ? 'Оплатити' : 'Провести'}>
+        {!terminalPay.active && (<Hint label={needMethod ? 'Оплатити' : 'Провести'}>
           <Button type="button" disabled={blocked} onClick={pay} className="h-10 w-full text-base">
             {paying && <Loader2 className="animate-spin" aria-hidden="true" />}
             {paying ? 'Проводимо…' : paidCard ? 'Провести чек' : part?.kind === 'prepay' ? `Прийняти передоплату ${formatUah(method === 'cash' ? cashDue : toPay)}` : needMethod ? `Оплатити${savingAs ? ' й відкласти' : ''} ${formatUah(method === 'cash' ? cashDue : toPay)}` : savingAs ? 'Провести й відкласти' : 'Провести'}
           </Button>
-        </Hint>
+        </Hint>)}
       </div>
-      {terminalPay.dialog}
     </>
   )
 }

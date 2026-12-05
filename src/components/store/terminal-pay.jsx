@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { Fragment, useCallback, useRef, useState } from 'react'
 import { CircleAlert, CreditCard, Loader2, ScanSearch, TriangleAlert, Undo2, XIcon } from 'lucide-react'
 
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -29,6 +29,8 @@ export const PAID_MANUALLY = 'manual'
 /** Перевірка незавершеної оплати (run із resumeId): вона напевно не пройшла — можна платити знову. */
 export const NOT_PAID = 'not-paid'
 const SEARCH_SHOW_MS = 400
+/** Вміст як є (опис стану в панелі — без обгортки вікна). */
+const PassThrough = ({ children }) => children
 
 /** Відомо, що термінал не на зв’язку (остання перевірка — «не відповідає»). */
 function knownDown(terminal) {
@@ -37,7 +39,11 @@ function knownDown(terminal) {
   return status?.state === 'down' || (status?.state === 'checking' && status.previous === 'down')
 }
 
-export function useTerminalPay() {
+/**
+ * inline — без вікна (каса, власник 2026-12-05: «не окно для терминала… прямо в правой панели было ожидание терминала»):
+ * стан термінала — у panel, яку сторінка ставить у панель «Оплата»; active — операція йде (кнопку «Оплатити» ховаємо).
+ */
+export function useTerminalPay({ inline = false } = {}) {
   const [state, setState] = useState(null) // { kind, amount, stage, error }
   const pending = useRef(null) // { terminal, kind, amount, rrn, resolve, op, interrupted }
 
@@ -187,23 +193,46 @@ export function useTerminalPay() {
     job.op.interrupt()
   }, [])
 
-  return { run, dialog: <TerminalPayDialog state={state} onInterrupt={interrupt} onRetry={() => start()} onManual={manual} onCancel={cancel} onChoose={choose} onNotPaid={notPaid} remote={isRemote(pending.current?.terminal)} /> }
+  const props = { state, onInterrupt: interrupt, onRetry: () => start(), onManual: manual, onCancel: cancel, onChoose: choose, onNotPaid: notPaid, remote: isRemote(pending.current?.terminal) }
+  return {
+    run,
+    active: Boolean(state),
+    dialog: inline ? null : <TerminalPayDialog {...props} />,
+    panel: inline && state ? <TerminalPayView view={state} inline {...props} /> : null,
+  }
 }
 
-/**
- * Вікно стану операції на терміналі (не закривається Esc / кліком поза ним — лише кнопками):
- *   з’єднання → «Прикладіть картку до термінала» і сума → (скасування) → відповідь;
- *   не відповідає / не знайдено / вибір термінала — ✕ у куті (скасувати) і кнопки одна під одною: «Перевірити з’єднання
- *   ще раз» (головна) і «Ручне введення» («Оплата на терміналі вручну» на телефоні);
- *   відмова банку — «Скасувати» / «Спробувати ще раз».
- */
-function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, onChoose, onNotPaid, remote = false }) {
+/** Вікно стану операції на терміналі (не закривається Esc / кліком поза ним — лише кнопками). */
+function TerminalPayDialog({ state, ...props }) {
   // вміст лишається під час закриття (вікно зникає плавно)
   const [shown, setShown] = useState(state)
   if (state && state !== shown) setShown(state)
   const view = state ?? shown
   if (!view) return null
+  return (
+    <AlertDialog open={Boolean(state)}>
+      <AlertDialogContent
+        onEscapeKeyDown={(event) => event.preventDefault()}
+        className="relative flex flex-col items-center gap-3 rounded-window p-2 text-center sm:max-w-sm"
+      >
+        <TerminalPayView view={view} {...props} />
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
 
+/**
+ * Стан операції на терміналі — у вікні (TerminalPayDialog) чи прямо в панелі «Оплата» каси (inline):
+ *   з’єднання → «Прикладіть картку до термінала» і сума → (скасування) → відповідь;
+ *   не відповідає / не знайдено / вибір термінала — ✕ у куті (скасувати) і кнопки одна під одною: «Перевірити з’єднання
+ *   ще раз» (головна) і «Ручне введення» («Оплата на терміналі вручну» на телефоні);
+ *   відмова банку — «Скасувати» / «Спробувати ще раз».
+ */
+function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual, onCancel, onChoose, onNotPaid, remote = false }) {
+  // у панелі — звичайні елементи (заголовок, опис і кнопки вікна працюють лише всередині вікна)
+  const Title = inline ? 'h2' : AlertDialogTitle
+  const Footer = inline ? 'div' : AlertDialogFooter
+  const Describe = inline ? PassThrough : AlertDialogDescription
   const refund = view.kind === 'refund'
   const failed = view.stage === 'failed'
   const unavailable = failed && view.error?.code !== 'declined'
@@ -255,13 +284,15 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
   const closable = unavailable || choosing || notFound
   const manualLabel = remote ? (refund ? 'Повернення на терміналі вручну' : 'Оплата на терміналі вручну') : 'Ручне введення'
 
+  // у панелі (власник 2026-12-05: «в стиле всего сайта… по центру панели, а не вверху, с кнопкой отменить»): без рамки й ✕ у куті,
+  // посередині вільного місця панели «Оплата»; кнопки — одна під одною, «Скасувати…» — завжди остання
+  const cancelLabel = refund ? 'Скасувати повернення' : 'Скасувати оплату'
+  const Box = inline ? 'section' : Fragment
+  const boxProps = inline ? { 'aria-label': refund ? 'Повернення на терміналі' : 'Оплата на терміналі', className: 'flex flex-1 flex-col items-center justify-center gap-3 py-6 text-center' } : {}
+
   return (
-    <AlertDialog open={Boolean(state)}>
-      <AlertDialogContent
-        onEscapeKeyDown={(event) => event.preventDefault()}
-        className="relative flex flex-col items-center gap-3 rounded-window p-2 text-center sm:max-w-sm"
-      >
-        {closable && (
+      <Box {...boxProps}>
+        {closable && !inline && (
           <Button type="button" variant="secondary" size="icon-sm" aria-label={refund ? 'Скасувати повернення' : 'Скасувати оплату'} className="absolute top-3 right-3 z-20" onClick={onCancel}>
             <XIcon aria-hidden="true" />
           </Button>
@@ -270,15 +301,15 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
           <Icon className="size-7" aria-hidden="true" />
         </span>
         <div className="flex flex-col items-center gap-3">
-          <AlertDialogTitle className="text-lg leading-snug">{title}</AlertDialogTitle>
+          <Title className="text-lg leading-snug font-semibold">{title}</Title>
           <span className="text-3xl leading-tight font-bold tracking-tight tabular-nums">{formatUah(view.amount)}</span>
         </div>
-        <AlertDialogDescription asChild>
+        <Describe asChild>
           <div role="status" className="flex items-start justify-center gap-2 text-sm text-muted-foreground">
             {working && <Loader2 className={cn('mt-0.5 size-4 shrink-0 animate-spin', view.stage === 'waiting' && 'text-primary')} aria-hidden="true" />}
             <span>{text}</span>
           </div>
-        </AlertDialogDescription>
+        </Describe>
         {unavailable && view.error?.midway && (
           <p className="w-full rounded-md bg-gs-amber/10 p-2 text-left text-sm">
             Зв’язок обірвався, коли сума вже була на терміналі. Перевірте, чи термінал надрукував чек про{' '}
@@ -307,7 +338,7 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
             ))}
           </ul>
         )}
-        <AlertDialogFooter className={cn('m-0 w-full border-0 bg-transparent p-1', unavailable || choosing || notFound ? 'flex-col gap-2 sm:flex-col' : 'sm:flex-row [&>*]:sm:flex-1')}>
+        <Footer className={cn('m-0 w-full border-0 bg-transparent p-1', inline ? 'flex max-w-xs flex-col gap-2' : unavailable || choosing || notFound ? 'flex-col gap-2 sm:flex-col' : 'sm:flex-row [&>*]:sm:flex-1')}>
           {choosing ? (
             <Button type="button" variant="secondary" className="w-full" onClick={onManual}>
               {manualLabel}
@@ -343,6 +374,15 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
             <Button type="button" variant="secondary" className="w-full" disabled={view.stage === 'cancelling'} onClick={onInterrupt}>
               {refund ? 'Скасувати повернення' : 'Скасувати оплату'}
             </Button>
+          ) : inline ? (
+            <>
+              <Button type="button" className="w-full" onClick={onRetry}>
+                Спробувати ще раз
+              </Button>
+              <Button type="button" variant="secondary" className="w-full" onClick={onCancel}>
+                {cancelLabel}
+              </Button>
+            </>
           ) : (
             <>
               <Button type="button" variant="secondary" onClick={onCancel}>
@@ -353,8 +393,13 @@ function TerminalPayDialog({ state, onInterrupt, onRetry, onManual, onCancel, on
               </Button>
             </>
           )}
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+          {/* у панелі немає ✕ у куті — «Скасувати…» кнопкою внизу */}
+          {inline && closable && (
+            <Button type="button" variant="secondary" className="w-full" onClick={onCancel}>
+              {cancelLabel}
+            </Button>
+          )}
+        </Footer>
+      </Box>
   )
 }
