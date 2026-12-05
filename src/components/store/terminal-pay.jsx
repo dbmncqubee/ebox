@@ -284,11 +284,15 @@ function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual,
   const closable = unavailable || choosing || notFound
   const manualLabel = remote ? (refund ? 'Повернення на терміналі вручну' : 'Оплата на терміналі вручну') : 'Ручне введення'
 
-  // у панелі (власник 2026-12-05: «в стиле всего сайта… по центру панели, а не вверху, с кнопкой отменить»): без рамки й ✕ у куті,
-  // посередині вільного місця панели «Оплата»; кнопки — одна під одною, «Скасувати…» — завжди остання
+  // у панелі (власник 2026-12-05: «в стиле всего сайта… по центру панели, а не вверху, с кнопкой отменить»; «не должно остаться
+  // элементов… соблюдай отступы и размеры кнопок»): панель «Оплата» — лише термінал; стан — посередині вільного місця, кнопки —
+  // унизу на всю ширину, як «Оплатити» (40px, текст 16px, між ними 12px), одна під одною, «Скасувати…» — завжди остання
   const cancelLabel = refund ? 'Скасувати повернення' : 'Скасувати оплату'
   const Box = inline ? 'section' : Fragment
-  const boxProps = inline ? { 'aria-label': refund ? 'Повернення на терміналі' : 'Оплата на терміналі', className: 'flex flex-1 flex-col items-center justify-center gap-3 py-6 text-center' } : {}
+  const boxProps = inline ? { 'aria-label': refund ? 'Повернення на терміналі' : 'Оплата на терміналі', className: 'flex flex-1 flex-col gap-3' } : {}
+  const Body = inline ? 'div' : Fragment
+  const bodyProps = inline ? { className: 'flex flex-1 flex-col items-center justify-center gap-3 py-6 text-center' } : {}
+  const wide = inline ? 'w-full text-base' : 'w-full'
 
   return (
       <Box {...boxProps}>
@@ -297,6 +301,7 @@ function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual,
             <XIcon aria-hidden="true" />
           </Button>
         )}
+        <Body {...bodyProps}>
         <span className={cn('flex size-16 items-center justify-center rounded-window bg-surface', tone)}>
           <Icon className="size-7" aria-hidden="true" />
         </span>
@@ -338,48 +343,49 @@ function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual,
             ))}
           </ul>
         )}
-        <Footer className={cn('m-0 w-full border-0 bg-transparent p-1', inline ? 'flex max-w-xs flex-col gap-2' : unavailable || choosing || notFound ? 'flex-col gap-2 sm:flex-col' : 'sm:flex-row [&>*]:sm:flex-1')}>
+        </Body>
+        <Footer className={cn(inline ? 'flex w-full flex-col gap-3 pt-1' : 'm-0 w-full border-0 bg-transparent p-1', inline ? null : unavailable || choosing || notFound ? 'flex-col gap-2 sm:flex-col' : 'sm:flex-row [&>*]:sm:flex-1')}>
           {choosing ? (
-            <Button type="button" variant="secondary" className="w-full" onClick={onManual}>
+            <Button type="button" variant="secondary" className={wide} onClick={onManual}>
               {manualLabel}
             </Button>
           ) : notFound ? (
             <>
-              <Button type="button" className="w-full" onClick={onRetry}>
+              <Button type="button" className={wide} onClick={onRetry}>
                 Перевірити з’єднання ще раз
               </Button>
-              <Button type="button" variant="secondary" className="w-full" onClick={onManual}>
+              <Button type="button" variant="secondary" className={wide} onClick={onManual}>
                 {manualLabel}
               </Button>
             </>
           ) : searching ? (
-            <Button type="button" variant="secondary" className="w-full" onClick={onCancel}>
+            <Button type="button" variant="secondary" className={wide} onClick={onCancel}>
               {refund ? 'Скасувати повернення' : 'Скасувати оплату'}
             </Button>
           ) : unavailable ? (
             <>
-              <Button type="button" className="w-full" onClick={onRetry}>
+              <Button type="button" className={wide} onClick={onRetry}>
                 {remote && view.error?.midway ? 'Перевірити ще раз' : 'Перевірити з’єднання ще раз'}
               </Button>
               {remote && view.error?.midway && (
-                <Button type="button" variant="secondary" className="w-full" onClick={onNotPaid}>
+                <Button type="button" variant="secondary" className={wide} onClick={onNotPaid}>
                   {refund ? 'Повернення не було — почати спочатку' : 'Оплати не було — почати спочатку'}
                 </Button>
               )}
-              <Button type="button" variant="secondary" className="w-full" onClick={onManual}>
+              <Button type="button" variant="secondary" className={wide} onClick={onManual}>
                 {manualLabel}
               </Button>
             </>
           ) : working ? (
-            <Button type="button" variant="secondary" className="w-full" disabled={view.stage === 'cancelling'} onClick={onInterrupt}>
+            <Button type="button" variant="secondary" className={wide} disabled={view.stage === 'cancelling'} onClick={onInterrupt}>
               {refund ? 'Скасувати повернення' : 'Скасувати оплату'}
             </Button>
           ) : inline ? (
             <>
-              <Button type="button" className="w-full" onClick={onRetry}>
+              <Button type="button" className={wide} onClick={onRetry}>
                 Спробувати ще раз
               </Button>
-              <Button type="button" variant="secondary" className="w-full" onClick={onCancel}>
+              <Button type="button" variant="secondary" className={wide} onClick={onCancel}>
                 {cancelLabel}
               </Button>
             </>
@@ -395,7 +401,7 @@ function TerminalPayView({ view, inline = false, onInterrupt, onRetry, onManual,
           )}
           {/* у панелі немає ✕ у куті — «Скасувати…» кнопкою внизу */}
           {inline && closable && (
-            <Button type="button" variant="secondary" className="w-full" onClick={onCancel}>
+            <Button type="button" variant="secondary" className={wide} onClick={onCancel}>
               {cancelLabel}
             </Button>
           )}
