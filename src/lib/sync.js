@@ -378,7 +378,7 @@ function setStatus(patch) {
 let queueSnapshot = null
 let queueRaw = null
 /**
- * Черга активного профілю для вікна «Синхронізація»: [{ opId, type, collection, id, at, sending,
+ * Черга активного профілю (зміни, які сервер не прийняв, — у кнопці фонової роботи, components/app/activity-button.jsx): [{ opId, type, collection, id, at, sending,
  * networkId, productId, locationId, delta }] — у порядку відправлення.
  */
 export function getQueueSnapshot() {
@@ -530,7 +530,7 @@ async function pushFor(userId, token) {
       const back = [...denied.values()]
       applyRemote({ records: back.map((r) => r.record).filter(Boolean), stock: back.map((r) => r.stock).filter(Boolean) }, { userId })
       if (userId === getAuthSnapshot().currentUser?.id) {
-        showNotice({ title: 'Зміну не збережено', text: back.length > 1 ? `Немає прав — скасовано ${plural(back.length, ['дію', 'дії', 'дій'])}. Подробиці — у вікні «Синхронізація»` : back[0].message })
+        showNotice({ title: 'Зміну не збережено', text: back.length > 1 ? `Немає прав — скасовано ${plural(back.length, ['дію', 'дії', 'дій'])}. Подробиці — натисніть хмару біля пошуку` : back[0].message })
       }
     }
   }

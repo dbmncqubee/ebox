@@ -4,8 +4,7 @@ import { Archive, Bell, Building2, Check, ChevronsUpDown, Ellipsis, House, Lock,
 
 import { ProfileMenu } from '@/components/app/profile-menu'
 import { ScanButton } from '@/components/scan-button'
-import { SyncButton } from '@/components/app/sync-button'
-import { TasksButton } from '@/components/app/tasks-button'
+import { ActivityButton } from '@/components/app/activity-button'
 import { LOCK_TEXT, useStartWork, WorkplaceList, workplaceStatus } from '@/components/app/workplace'
 import { CountBadge } from '@/components/count-badge'
 import { NAV_ITEM, NAV_ITEM_ACTIVE, NAV_ITEM_IDLE } from '@/components/nav-item'
@@ -563,8 +562,7 @@ export function LivePanel({ onNavigate, className, focusSearch = false, shortcut
             inputRef={searchRef}
             placeholder={`Пошук · ${SEARCH_KEYS}`}
           />
-          <TasksButton />
-          <SyncButton onNavigate={onNavigate} />
+          <ActivityButton />
         </div>
         {/* key: інша мережа — плитка з нуля */}
         {!results && <PlaceTile key={network?.id ?? 'home'} networks={networks} network={network} onNavigate={onNavigate} />}
@@ -699,8 +697,7 @@ export function CompactPanel() {
           <CountBadge count={notifications} dot className="top-2.5 right-2.5 ring-surface" />
         </button>
       </Hint>
-      <TasksButton compact />
-      <SyncButton compact />
+      <ActivityButton compact />
       <SettingsButton className={iconButton} />
       <ProfileMenu compact />
     </nav>
@@ -734,8 +731,7 @@ export function MobileTopBar() {
         {sub && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{sub}</span>}
         {atWork && workplace.locked ? <Lock aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted-foreground" /> : <ChevronsUpDown aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted-foreground" />}
       </button>
-      <TasksButton />
-      <SyncButton />
+      <ActivityButton />
       <Button type="button" variant="secondary" size="icon-lg" aria-haspopup="dialog" aria-label={notes.length > 0 ? `Сповіщення: ${notes.length}` : 'Сповіщення'} onClick={openNotifications} className="relative">
         <Bell aria-hidden="true" />
         <CountBadge count={notes.length} dot className="top-2 right-2.5 ring-secondary" />

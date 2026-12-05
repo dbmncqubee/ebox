@@ -284,7 +284,7 @@ function dropRemoved() {
   if (local) for (const key of REMOVED_KEYS) local.removeItem(key)
 }
 
-/** Для вікна «Синхронізація» й перевірок: де зараз великі дані. */
+/** Для перевірок: де зараз великі дані. */
 export function storageMode() {
   return active ? 'indexeddb' : 'localstorage'
 }
