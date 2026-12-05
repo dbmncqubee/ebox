@@ -11,14 +11,12 @@ import {
   Coins,
   CreditCard,
   Loader2,
-  Check,
   ArrowRight,
   ChevronRight,
   PackageOpen,
   Inbox,
   Plus,
   Printer,
-  Receipt,
   ShoppingCart,
   Undo2,
   Trash2,
@@ -50,7 +48,8 @@ import { DeskBar } from '@/components/store/desk-bar'
 import { sellersHere } from '@/lib/sellers'
 import { allocateDiscounts, autoPart, groupsOf, lineCap, memberLimitOf, roundedDiscount, withDescendants } from '@/lib/discounts'
 import { DiscountDialog } from '@/components/store/discount-dialog'
-import { ReceiptDialog } from '@/components/store/receipt-dialog'
+import { ReceiptDialog, ReceiptPreview, titleOf } from '@/components/store/receipt-dialog'
+import { PanelIconButton } from '@/components/panel-icon-button'
 import { tillInfoFor } from '@/lib/till-info'
 import { ShiftBar } from '@/components/store/shift-bar'
 import { RemoteTerminalButton } from '@/components/store/terminal-button'
@@ -369,6 +368,9 @@ function StoreSale({ networkId, itemId }) {
     )
   // почали наступний чек — попередній з кошика зникає
   if (lastSale && lines.length > 0) setLastSale(null)
+  // кошик порожній після оплати — у панелі лише проведений чек (без «Кошика», значків, «Разом» і «Провести оплату»)
+  const showLast = Boolean(selling && lines.length === 0 && lastSale)
+  const lastPrint = useSalePrint(lastSale)
   const discountLine = discountFor && discountFor !== 'receipt' ? lines.find((l) => l.key === discountFor) : null
   const toPayNow = Math.round((total - discountTotal) * 100) / 100
 
@@ -558,14 +560,8 @@ function StoreSale({ networkId, itemId }) {
     </Button>
   )
   const cartContent =
-    lines.length === 0 && lastSale ? (
-      <LastSale
-        sale={lastSale}
-        onOpen={() => {
-          setReceiptDoc({ doc: { kind: 'receipt', receipt: lastSale.receipt }, place: lastSale.place })
-          setReceiptOpen(true)
-        }}
-      />
+    showLast ? (
+      <LastSaleBody sale={lastSale} printing={lastPrint.busy} onPrint={lastPrint.print} />
     ) : (
     <>
       {/* стіл з відкладеного кошика: який (номер, назва, клієнт, коли забрати); оплатили — кошик виданий.
@@ -939,22 +935,29 @@ function StoreSale({ networkId, itemId }) {
       panel={withCard(
         <SidePanel
           open={wide || cartOpen}
-          onOpenChange={setCartOpen}
-          title={saveStep ? (linkedSaved ? `Відкласти знову ${linkedSaved.number ?? ''}`.trim() : 'Відкласти кошик') : payStep ? 'Оплата' : 'Кошик'}
+          onOpenChange={(open) => {
+            setCartOpen(open)
+            // телефон / планшет: закрили панель з проведеним чеком — наступного разу знову кошик
+            if (!open && showLast) setLastSale(null)
+          }}
+          title={showLast ? titleOf({ kind: 'receipt', receipt: lastSale.receipt }) : saveStep ? (linkedSaved ? `Відкласти знову ${linkedSaved.number ?? ''}`.trim() : 'Відкласти кошик') : payStep ? 'Оплата' : 'Кошик'}
           onBack={terminalBusy ? undefined : saveStep ? closeSave : payStep ? () => setPayDesk(null) : undefined}
           backLabel={saveStep && payStep ? 'Назад до оплати' : 'Назад до кошика'}
           closable={false}
           // телефон: зміна — рядком під назвою (у шапці поруч зі значками й × вона не вміщається, 2026-12-04)
-          subheader={phone ? <ShiftBar network={network} store={store} layout="header" /> : undefined}
+          // (з проведеним чеком — лише чек, без рядка зміни: власник 2026-12-05)
+          subheader={phone && !showLast ? <ShiftBar network={network} store={store} layout="header" /> : undefined}
           actions={
             <>
+              {/* ПК: × — закрити чек, далі порожній кошик (телефон і планшет — × самої панелі) */}
+              {showLast && wide && <PanelIconButton label="Закрити чек" icon={X} onClick={() => setLastSale(null)} />}
               {/* планшет: стан термінала й кнопка зміни — тут; ПК — праворуч від «Повернення» (рішення власника 2026-12-01);
                   телефон — рядком під назвою. ShiftBar тримає й вікна Z-звіту — тож він завжди рівно в одному місці */}
               {!wide && !phone && <ShiftBar network={network} store={store} layout="header" />}
               {/* праворуч угорі кошика — значки без тексту (власник 2026-12-04): «Очистити кошик» (видно завжди; порожній кошик чи
                   немає правила «Прибирати товар з кошика» — неактивна) і праворуч від неї «Відкладені кошики» з числом тих, що чекають.
                   Продавець — на «пігулці» вибраного столу; «Відкласти» — кнопкою внизу */}
-              {!payStep && !saveStep && selling && (
+              {!payStep && !saveStep && !showLast && selling && (
                 <Hint label={can(network, store.id, 'cartRemove') ? 'Очистити кошик' : 'Очистити кошик — немає права прибирати товар'}>
                   <span className="inline-flex">
                     <Button
@@ -972,7 +975,7 @@ function StoreSale({ networkId, itemId }) {
                   </span>
                 </Hint>
               )}
-              {!payStep && !saveStep && (
+              {!payStep && !saveStep && !showLast && (
                 <Hint label={savedHere.waiting.length ? `Відкладені кошики · ${savedHere.waiting.length}` : 'Відкладені кошики'}>
                   <Button
                     type="button"
@@ -994,7 +997,9 @@ function StoreSale({ networkId, itemId }) {
             </>
           }
           footer={
-            saveStep && savePays ? (
+            showLast ? (
+              <LastSaleFooter sale={lastSale} printing={lastPrint.busy} onPrint={lastPrint.print} />
+            ) : saveStep && savePays ? (
               cartFooter
             ) : saveStep ? (
               <Button type="submit" form={saveFormId} size="xl">
@@ -1552,64 +1557,70 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
 /* ---------- кошик ---------- */
 
 /**
- * Щойно проведений чек — у порожньому кошику, поки не почали наступний (перший товар — і його вже немає):
- * зелена галочка → «Чек №… проведено» і сума → «Решта» великим (лише готівка з решти) → «Друкувати» і
- * «Відкрити чек» і «Е-чек» (QR і «надіслати» покупцю) → перемикач «Друкувати одразу» (запам’ятовується на пристрої).
+ * Щойно проведений чек — одразу сам чек у правій панелі (власник 2026-12-05: «после оплаты чек сразу в правой панели без
+ * текста корзина, архив, провести оплату… только чек, кнопка печати, е-чек»), як панель чека в «Чеках»:
+ * шапка «Чек №…» → × (новий кошик); «Решта» великим (лише коли є) → чек як надруковано (натиснули — на весь екран);
+ * низ — «Друкувати одразу» ліворуч, праворуч іконки «Електронний чек» і «Друкувати». Перший товар — і чека вже немає.
  */
-function LastSale({ sale, onOpen }) {
-  const { receipt, place } = sale
-  const printSettings = usePrinterSettings()
+function useSalePrint(sale) {
   const [busy, setBusy] = useState(false)
-  const [sharing, setSharing] = useState(false)
-  const change = receipt.payments?.change ?? 0
   const print = async () => {
+    if (!sale) return
     setBusy(true)
     try {
-      await printDocument({ kind: 'receipt', receipt }, place)
+      await printDocument({ kind: 'receipt', receipt: sale.receipt }, sale.place)
     } catch (err) {
       showNotice({ title: 'Чек не надруковано', text: err?.message || 'Перевірте принтер і спробуйте ще раз.' })
     } finally {
       setBusy(false)
     }
   }
+  return { busy, print }
+}
+
+function LastSaleBody({ sale, printing, onPrint }) {
+  const { receipt, place } = sale
+  const change = receipt.payments?.change ?? 0
   return (
-    <section aria-label="Проведений чек" className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-      <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full bg-gs-green/15 text-gs-green-fg">
-        <Check className="size-6" />
-      </span>
-      <div className="flex flex-col gap-1">
-        <p className="text-sm font-medium">Чек №{receipt.fiscalNumber ?? receipt.number} проведено</p>
-        <p className="text-sm text-muted-foreground tabular-nums">{formatUah(receipt.total)}</p>
-      </div>
+    <>
       {change > 0 && (
-        <div role="status" className="flex flex-col items-center gap-1">
+        <div role="status" className="flex items-baseline justify-between gap-3">
           <span className="text-sm text-muted-foreground">Решта</span>
-          <span className="text-2xl font-semibold tracking-tight leading-none tabular-nums">{formatUah(change)}</span>
+          <span className="text-2xl leading-none font-semibold tracking-tight tabular-nums">{formatUah(change)}</span>
         </div>
       )}
-      <div className="flex flex-wrap justify-center gap-3">
-        <Button type="button" variant="secondary" disabled={busy} onClick={print}>
-          {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
-          Друкувати
-        </Button>
-        <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={onOpen}>
-          <Receipt aria-hidden="true" />
-          Відкрити чек
-        </Button>
-        {/* електронний чек: QR для покупця і «надіслати» (Viber, Telegram, пошта, SMS) */}
-        {receipt.publicId && (
-          <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setSharing(true)}>
-            <QrCode aria-hidden="true" />
-            Е-чек
+      <ReceiptPreview
+        key={receipt.id}
+        doc={{ kind: 'receipt', receipt }}
+        place={place}
+        actions={
+          <Button type="button" disabled={printing} onClick={onPrint}>
+            {printing ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
+            Друкувати
           </Button>
-        )}
-      </div>
-      <EReceiptDialog receipt={receipt} place={place} phone={sale.phone} open={sharing} onOpenChange={setSharing} />
-      <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+        }
+      />
+    </>
+  )
+}
+
+function LastSaleFooter({ sale, printing, onPrint }) {
+  const { receipt, place } = sale
+  const printSettings = usePrinterSettings()
+  const [sharing, setSharing] = useState(false)
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
         <Switch checked={printSettings.receiptOnSale} onCheckedChange={(checked) => savePrinterSettings({ receiptOnSale: checked })} />
         Друкувати одразу
       </label>
-    </section>
+      <div className="flex shrink-0 gap-3">
+        {/* електронний чек: QR і «надіслати» (Viber, Telegram, пошта, SMS) */}
+        {receipt.publicId && <PanelIconButton label="Електронний чек" icon={QrCode} aria-haspopup="dialog" onClick={() => setSharing(true)} />}
+        <PanelIconButton label="Друкувати" icon={Printer} variant="default" busy={printing} onClick={onPrint} />
+      </div>
+      <EReceiptDialog receipt={receipt} place={place} phone={sale.phone} open={sharing} onOpenChange={setSharing} />
+    </div>
   )
 }
 
