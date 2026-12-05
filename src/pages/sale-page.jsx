@@ -1403,6 +1403,49 @@ function addState({ product, here, taken, canAdd, elsewhere, zero = false }) {
 /** Останній вибір галочки «Фіскалізувати чек» на цьому пристрої. */
 const FISCALIZE_KEY = 'ebox.fiscalize'
 
+/**
+ * Зміна, що відкривається сама з першим чеком, — одна на касу: { promise, settled }. Починаємо, щойно касир перейшов на
+ * «Оплату» (у фоні — ДПС відкриває зміну кілька секунд), «Оплатити» чекає ту саму (власник 2026-12-05: «когда первая продажа
+ * смена долго открывается… открытие смены сделай асинхронно и просто ждем»). Відкрилась чи ні — запис прибираємо: далі або
+ * є зміна, або наступна спроба почне знову.
+ */
+const shiftOpening = new Map()
+function openShiftOnce({ networkId, storeId, registrarId }) {
+  const running = shiftOpening.get(registrarId)
+  if (running) return running
+  const job = { settled: false }
+  job.promise = openShift({ networkId, storeId, registrarId }).finally(() => {
+    job.settled = true
+    if (shiftOpening.get(registrarId) === job) shiftOpening.delete(registrarId)
+  })
+  job.promise.catch(() => {}) // помилку покаже «Оплатити», коли дочекається
+  shiftOpening.set(registrarId, job)
+  return job
+}
+
+/**
+ * Очікування в панелі «Оплата» — як стан термінала (той самий вигляд, посередині, без інших полів): «Відкриваємо зміну» →
+ * «Перевіряємо чек» → термінал → «Проводимо чек». Без кнопок — просто чекаємо.
+ */
+function PayWaiting({ title, amount, text }) {
+  return (
+    <section aria-label={title} aria-busy="true" className="flex flex-1 flex-col gap-3">
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 py-6 text-center">
+        <span className="flex size-16 items-center justify-center rounded-window bg-surface text-primary">
+          <Loader2 className="size-7 animate-spin" aria-hidden="true" />
+        </span>
+        <div className="flex flex-col items-center gap-3">
+          <h2 className="text-lg leading-snug font-semibold">{title}</h2>
+          <span className="text-3xl leading-tight font-bold tracking-tight tabular-nums">{formatUah(amount)}</span>
+        </div>
+        <p role="status" className="text-sm text-muted-foreground">
+          {text}
+        </p>
+      </div>
+    </section>
+  )
+}
+
 /** Тло блоку товару з характеристиками (як на «Товарах»): прямокутне, без заокруглень. */
 const BLOCK = '[&>td]:bg-gs-a100'
 
@@ -1904,11 +1947,14 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   // банківський термінал каси: оплата, схвалена банком, але ще без чека — { amount, info }
   // стан термінала — прямо в панелі «Оплата», без вікна (власник 2026-12-05)
   const terminalPay = useTerminalPay({ inline: true })
-  // шапка панелі ховає «‹ Назад», поки термінал працює
+  // оплата йде (зміна відкривається, чек перевіряється чи проводиться) — у панелі лише очікування: 'shift' | 'quote' | 'receipt'
+  const [waiting, setWaiting] = useState(null)
+  const panelBusy = terminalPay.active || waiting != null
+  // шапка панелі ховає «‹ Назад», поки термінал працює чи йде оплата
   useEffect(() => {
-    onTerminal?.(terminalPay.active)
+    onTerminal?.(panelBusy)
     return () => onTerminal?.(false)
-  }, [terminalPay.active]) // onTerminal — setState батька, не змінюється
+  }, [panelBusy]) // onTerminal — setState батька, не змінюється
   const [paidCard, setPaidCard] = useState(null)
   // програма для Windows — термінал каси; телефон і браузер — термінал каси через комп’ютер у тій самій мережі
   // (lib/terminal-remote; термінала в локальній мережі немає — картка проходить без нього)
@@ -1927,6 +1973,12 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
     }
   }, [network.id, store.id])
   const unknownPrice = lines.some((l) => l.price == null)
+  // зміни ще немає — починаємо відкривати її вже зараз, щойно касир на «Оплаті»: поки він вибирає спосіб оплати й вводить
+  // телефон, ДПС відкриває зміну, і «Оплатити» не чекає (або чекає менше)
+  const preopenId = step === 'pay' && online && lines.length > 0 && !unknownPrice ? autoRegistrar?.id : null
+  useEffect(() => {
+    if (preopenId) openShiftOnce({ networkId: network.id, storeId: store.id, registrarId: preopenId })
+  }, [preopenId, network.id, store.id])
 
   const round = (value) => Math.round(value * 100) / 100
 
@@ -2017,13 +2069,29 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
 
   const pay = async () => {
     if (onBeforePay && !onBeforePay()) return
+    try {
+      await payNow()
+    } finally {
+      setWaiting(null)
+    }
+  }
+  const payNow = async () => {
     setPaying(true)
     setError('')
+    // очікування в панелі: з’явилось раз — лишається до кінця оплати (поля не блимають між кроками)
+    let shown = false
+    const wait = (stage) => {
+      shown = true
+      setWaiting(stage)
+    }
     // порядок (рішення власника 2026-11-16): зміна закрита — СПЕРШУ відкриваємо її (не відкрилась — картку не списуємо),
     // ПОТІМ запит на термінал (картка / частина карткою), і в самому кінці — чек
     if (!myShift && autoRegistrar) {
+      // та сама, що вже відкривається з «Оплати» (або нова); ще не відкрилась — «Відкриваємо зміну» в панелі
+      const opening = openShiftOnce({ networkId: network.id, storeId: store.id, registrarId: autoRegistrar.id })
+      if (!opening.settled) wait('shift')
       try {
-        await openShift({ networkId: network.id, storeId: store.id, registrarId: autoRegistrar.id })
+        await opening.promise
       } catch (err) {
         setError(`Не вдалося відкрити зміну: ${err?.message || 'спробуйте ще раз.'}`)
         setPaying(false)
@@ -2060,6 +2128,7 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
       }
     }
     if (terminal && cardAmount > 0 && !card && !manually && !ordered) {
+      wait('quote')
       try {
         quote.current = await quoteSale({ networkId: network.id, storeId: store.id, registrarId: saleRegistrarId, lines: receiptLines(), customerId: cartCustomer.customer?.id ?? null, bonusPay: spend })
       } catch (err) {
@@ -2081,6 +2150,8 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
         setPaidCard({ amount: cardAmount, info: card })
       }
     }
+    // після термінала (чи вже показаного очікування) — «Проводимо чек» у панелі; готівка без очікування — «Проводимо…» на кнопці
+    if (shown || card || manually) wait('receipt')
     try {
       // новий покупець — створюємо перед оплатою (бонуси за чек — уже йому)
       const customerId = ordered
@@ -2284,6 +2355,17 @@ function CartFooter({ network, store, lines, total, discount = 0, buyerDiscount 
   // каса з терміналом: картку проводить термінал ПриватБанку — у панелі лише його стан, посередині; ні що в чеку, ні телефону,
   // ні способу оплати (власник 2026-12-05: «прямо в правой панели было ожидание терминала»; «не должно остаться элементов…»)
   if (terminalPay.active) return terminalPay.panel
+  if (waiting) {
+    const cardFlow = Boolean(terminal) && cardAmount > 0 && !paidCard
+    // до термінала — сума на термінал; чек — уся сума
+    const amount = !needMethod ? 0 : cardFlow && waiting !== 'receipt' ? cardAmount : method === 'cash' ? cashDue : toPay
+    const view = {
+      shift: { title: 'Відкриваємо зміну', text: `${isFiscalMode(saleMode) ? 'Податкова відкриває зміну' : 'Зміна відкривається'} — зазвичай кілька секунд. Потім ${cardFlow ? 'сума піде на термінал' : 'проведемо чек'}.` },
+      quote: { title: 'Перевіряємо чек', text: 'Звіряємо ціни й знижки з EBox — потім сума піде на термінал.' },
+      receipt: { title: 'Проводимо чек', text: fiscalReceipt ? 'Реєструємо чек у податковій…' : 'Зберігаємо чек…' },
+    }[waiting]
+    return <PayWaiting {...view} amount={amount} />
+  }
 
   // «Відкласти кошик» з оплатою — низ тієї ж сторінки (власник 2026-12-04: «все на 1 странице»): клієнт, сума передоплати й
   // залишок — у формі вище; тут лише спосіб оплати, «Отримано» · «Решта» і одна кнопка: прийняти гроші й одразу відкласти
