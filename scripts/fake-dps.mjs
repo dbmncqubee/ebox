@@ -224,6 +224,8 @@ createServer(async (req, res) => {
             200,
             JSON.stringify({
               UID: cmd.UID,
+              // IncludeTaxObject — ГО, до якої належить ПРРО (taxObjectOf: { ФН: TaxObjGuid })
+              ...(cmd.IncludeTaxObject && taxpayer.taxObjectOf?.[cmd.NumFiscal] ? { TaxObject: { TaxObjGuid: taxpayer.taxObjectOf[cmd.NumFiscal] } } : {}),
               ShiftState: r.shift ? 1 : 0,
               OpenShiftFiscalNum: r.shift ? String(r.shift.id) : null,
               ZRepPresent: Boolean(r.shift?.z),

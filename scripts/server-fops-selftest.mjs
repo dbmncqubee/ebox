@@ -102,12 +102,14 @@ try {
           operators: [{ RegNum: '3012345678', SubjectKeyId: 'k1', ChiefCashier: true }],
         },
         [YAK]: {
-          objects: [{ TaxObjGuid: 'yak', Name: 'Ринок', Address: 'м. Київ, вул. Ринкова, 5', Tin: YAK, OrgName: 'ФОП Яковенко М. О.', TransactionsRegistrars: [{ NumFiscal: 4000000003, NumLocal: 1, Name: 'Каса Ринок' }, { NumFiscal: 4000000004, NumLocal: 2, Name: 'Каса Ринок 2' }] }],
+          objects: [{ TaxObjGuid: 'yak', Name: 'Ринок', Address: 'м. Київ, вул. Ринкова, 5', Tin: YAK, OrgName: 'ФОП Яковенко М. О.', TransactionsRegistrars: [{ NumFiscal: 4000000003, NumLocal: 1, Name: 'Каса Ринок' }, { NumFiscal: 4000000004, NumLocal: 2, Name: 'Каса Ринок 2' }, { NumFiscal: 4000000005, NumLocal: 3, Name: 'Каса з іншої ГО' }] }],
           operators: [{ RegNum: YAK, SubjectKeyId: 'k3', ChiefCashier: true }],
         },
       },
       // ключ Яковенка зареєстровано лише на ПРРО 4000000003 (на 4000000004 ДПС відповідає 401)
-      access: { [YAK]: [4000000003] },
+      access: { [YAK]: [4000000003, 4000000005] },
+      // ПРРО 4000000005 у списку ГО «Ринок», але за «Запитом стану ПРРО» належить іншій ГО
+      taxObjectOf: { 4000000003: 'yak', 4000000005: 'elsewhere' },
     }),
   })
   const added = await api(owner.token, 'POST', '/api/kep', key('ЯКОВЕНКО МИКИТА ОЛЕКСАНДРОВИЧ', YAK))
@@ -130,12 +132,16 @@ try {
   assert.ok(net.prro.units.some((u) => u.id === 'go-yak' && u.storeId === 's2' && u.fopId === YAK), 'Ринок — Яковенко (за адресою)')
   ok('«Оновити з ДПС»: каси кожної організації — її ключем; «Ринок» став на ГО Яковенка за адресою')
   const yakRegs = net.prro.units.find((u) => u.id === 'go-yak').registrars
-  assert.deepEqual(yakRegs.map((r) => [r.fiscalNumber, r.access?.owner]), [['4000000003', true], ['4000000004', false]], JSON.stringify(yakRegs))
+  assert.deepEqual(yakRegs.map((r) => [r.fiscalNumber, r.access?.owner]), [['4000000003', true], ['4000000004', false], ['4000000005', true]], JSON.stringify(yakRegs))
   ok('«Оновити з ДПС»: на якому ПРРО зареєстровано ключ — перевірено «Запитом стану ПРРО» (на іншому — 401)')
   const { kasyOf, prroAllows } = await import('../src/lib/kasy-core.js')
   assert.deepEqual(kasyOf(net, 's2').map((k) => [k.prroId, k.cashierId]), [['prro-4000000003', 'owner'], ['prro-4000000004', null]])
   assert.ok(!prroAllows(yakRegs[1], 'owner') && prroAllows(yakRegs[1], null) && prroAllows({ fiscalNumber: '1' }, 'owner'))
   ok('каси за замовчуванням: касир лише на ПРРО, де зареєстровано його ключ; у виборі ПРРО — лише такі')
+  const { prroAccessOf, prroChoices } = await import('../src/lib/kasy-core.js')
+  assert.deepEqual(prroChoices(net, 's2').map((r) => r.fiscalNumber), ['4000000003', '4000000004'])
+  assert.deepEqual(prroAccessOf(net, 's2', 'owner'), { total: 2, checked: 2, allowed: 1, error: null })
+  ok('ПРРО іншої ГО (за «Запитом стану ПРРО») у магазині не показується; сторінка знає: ключ на 1 з 2 ПРРО')
 
   // каса «Ринку» продає від організації магазину — ключем Яковенка; «Центру» — власника (каси за замовчуванням, src/lib/kasy-core.js)
   await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-rules', type: 'put', collection: 'networks', id: networkId, data: { ...net, memberPermissions: { [seller.user.id]: { v: 2, network: {}, locations: { s1: { sell: true }, s2: { sell: true } } } } } }] })

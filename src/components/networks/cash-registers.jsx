@@ -23,7 +23,7 @@ import { useKep, useKepDirectory } from '@/hooks/use-kep'
 import { useShifts } from '@/hooks/use-shifts'
 import { bindKasaTerminal, getDeviceTerminalsSnapshot, kasaTerminalHere, subscribeDeviceTerminals } from '@/lib/device-terminals'
 import { fopLabel, fopsOf, orgOfItem } from '@/lib/fop-core'
-import { kasaPrro, kasaWithCashier, kasaWithPrro, kasyOf, prroAllows, prroChoices } from '@/lib/kasy-core'
+import { kasaPrro, kasaWithCashier, kasaWithPrro, kasyOf, prroAccessOf, prroAllows, prroChoices } from '@/lib/kasy-core'
 import { canNetwork } from '@/lib/networks'
 import {
   addKasa,
@@ -254,6 +254,27 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
   // жовте пояснення — лише на першому, чого бракує: без касира чеки не фіскальні, хоч би який ПРРО
   const noCashier = !kasa.cashierId
   const noPrro = !noCashier && !kasa.prroId
+  // що сказала ДПС: на скількох ПРРО цієї ГО зареєстровано ключ касира (видно, чому в списку саме ці ФН)
+  const access = prroAccessOf(network, store.id, kasa.cashierId)
+  const accessText = noCashier
+    ? null
+    : access.error
+      ? `Не вдалося перевірити в ДПС, на яких ПРРО зареєстровано ключ касира: ${access.error.replace(/^ДПС:\s*/, '')}`
+      : !access.checked
+        ? 'Натисніть «Оновити з ДПС» — лишаться тільки ПРРО, на яких зареєстровано ключ касира'
+        : `За даними ДПС ключ касира зареєстровано на ${access.allowed} з ${access.total} ПРРО цієї господарської одиниці`
+  const prroHint = [
+    noPrro
+      ? 'Без ПРРО чеки не фіскальні: продавати можна, у податкову не йдуть'
+      : prroDenied
+        ? 'Касира ДПС не зареєстровано на цьому ПРРО — податкова не прийме чеки. Виберіть інший ПРРО'
+        : noCashier
+          ? 'Реєстратор з кабінету податкової: один — на одну касу'
+          : null,
+    accessText,
+  ]
+    .filter(Boolean)
+    .join('. ')
 
   return (
     <ListBox role="group" aria-labelledby={`${ids}-name`}>
@@ -338,14 +359,8 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
           <SettingRow
             label="ПРРО"
             htmlFor={`${ids}-prro`}
-            hint={
-              noPrro
-                ? 'Без ПРРО чеки не фіскальні: продавати можна, у податкову не йдуть'
-                : prroDenied
-                  ? 'Касира ДПС не зареєстровано на цьому ПРРО — податкова не прийме чеки. Виберіть інший ПРРО'
-                  : 'Лише ПРРО, на яких зареєстровано ключ касира. Один ПРРО — одна каса'
-            }
-            tone={noPrro || prroDenied ? 'warning' : undefined}
+            hint={prroHint}
+            tone={noPrro || prroDenied || access.error ? 'warning' : undefined}
             control={
               <Select value={kasa.prroId ?? NONE} onValueChange={(v) => save({ prroId: v === NONE ? null : v })} disabled={!canManage || busy || locked || !prros.length}>
                 <SelectTrigger id={`${ids}-prro`} className="w-full">

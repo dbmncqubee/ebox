@@ -6,7 +6,7 @@
  * ключем) → network.prro (ГО з fopId = код організації); організації, чий ключ видалено, — з мережі геть (їхні магазини →
  * «Каса без ПРРО»). Дохід і ліміт ФОП (сторінка «ФОП і ліміт», network.fopTax) прибрано — рішення власника 2026-12-01.
  */
-import { mapOperators, mapTaxObjects } from '../src/lib/dps-core.js'
+import { dpsPick, mapOperators, mapTaxObjects } from '../src/lib/dps-core.js'
 import { fopsOf, mergeFopSync, stripFop } from '../src/lib/fop-core.js'
 import { ApiError } from './auth.js'
 import { loadNetwork, pool } from './db.js'
@@ -101,10 +101,18 @@ async function probeAccess(network, org, orgKey, units, operators) {
       for (const r of open) {
         let allowed
         try {
-          await command(key.material, key.issuer, { Command: 'TransactionsRegistrarState', NumFiscal: Number(r.fiscalNumber) }, { lane: taxId })
+          const rs = await command(key.material, key.issuer, { Command: 'TransactionsRegistrarState', NumFiscal: Number(r.fiscalNumber), IncludeTaxObject: true }, { lane: taxId })
           allowed = true
+          // ДПС каже, до якої ГО насправді належить ПРРО: інша, ніж та, де він у списку Objects, — у цій ГО його не показуємо
+          const obj = rs?.TaxObject ?? null
+          const objId = obj ? dpsPick(obj, 'TaxObjGuid', 'Entity', 'TaxObjId') : null
+          if (objId != null) r.taxObjectId = `go-${objId}`
         } catch (error) {
-          if (error?.code !== 'DPS_NO_ACCESS') continue
+          if (error?.code !== 'DPS_NO_ACCESS') {
+            // не вдалося перевірити — у виборі лишається, а сторінка показує, що відповіла ДПС
+            r.accessErrors = { ...(r.accessErrors ?? {}), ...Object.fromEntries(s.ids.map((id) => [id, String(error?.message ?? 'ДПС не відповіла').slice(0, 200)])) }
+            continue
+          }
           allowed = false
         }
         r.access = { ...(r.access ?? {}), ...Object.fromEntries(s.ids.map((id) => [id, allowed])) }

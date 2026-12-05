@@ -65,13 +65,17 @@ async function commandOnce(material, issuer, body, { raw = false, lane = 'defaul
   if (!res.ok) {
     const text = new TextDecoder().decode(buf).slice(0, 300)
     // 401 — у ключа немає доступу до цього ПРРО (касира не зареєстровано на ньому формою 5-ПРРО)
-    throw new ApiError(502, `ДПС: ${text || `помилка ${res.status}`}`, { code: res.status === 401 ? 'DPS_NO_ACCESS' : 'DPS_ERROR' })
+    const noAccess = res.status === 401 || res.status === 403 || /доступ/i.test(text)
+    throw new ApiError(502, `ДПС: ${text || `помилка ${res.status}`}`, { code: noAccess ? 'DPS_NO_ACCESS' : 'DPS_ERROR' })
   }
   if (raw) return buf
   const text = new TextDecoder().decode(buf)
   try {
     const data = JSON.parse(text)
-    if (data?.ErrorCode) throw new ApiError(502, `ДПС: ${data.ErrorMessage || data.ErrorCode}`, { code: 'DPS_ERROR' })
+    if (data?.ErrorCode) {
+      const message = String(data.ErrorMessage || data.ErrorCode)
+      throw new ApiError(502, `ДПС: ${message}`, { code: /доступ/i.test(message) ? 'DPS_NO_ACCESS' : 'DPS_ERROR' })
+    }
     return data
   } catch (error) {
     if (error instanceof ApiError) throw error
