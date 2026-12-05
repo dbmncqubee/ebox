@@ -342,11 +342,15 @@ export function receiptHtml(receipt, place = {}) {
  * x: true — X-ЗВІТ: проміжні підсумки ВІДКРИТОЇ зміни на момент at (зміну не закриває, нічого не
  * обнуляє, у ДПС не йде) — «Сформовано» замість «Закрито», без номера Z-звіту, «X-ЗВІТ · НЕ ФІСКАЛЬНИЙ».
  */
-export function zReportHtml(shift, place = {}, { x = false, at: madeAt = null } = {}) {
+export function zReportHtml(fullShift, place = {}, { x = false, at: madeAt = null } = {}) {
+  // чеки без фіскалізації (галочку «Фіскалізувати чек» знято — nofiscal) у ДПС не йшли — ні в суми, ні в кількість чеків,
+  // ні в «Готівку в касі» звіту не входять, як і в Z-звіт, що йде в ДПС (fiscal/docs zReportDocument). Власник 2026-12-05:
+  // «почему в чеку пишется сумма и количество чеков которые я делал не фискальными»
+  const shift = { ...fullShift, receipts: (fullShift.receipts ?? []).filter((r) => !r.nofiscal) }
   const testMode = isTestMode(shift.mode)
   // вимкнена каса чи зміна без ДПС (у ДПС не відкривали) — звіт не фіскальний; X-звіт — завжди не фіскальний
   const unfiscal = x || (!testMode && !shift.fiscal)
-  const receipts = shift.receipts ?? []
+  const receipts = shift.receipts
   const sales = receipts.filter((r) => r.type !== 'return')
   const returns = receipts.filter((r) => r.type === 'return')
   const round = round2
