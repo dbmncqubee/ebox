@@ -57,26 +57,35 @@ export function subscribeOutOfHours(listener) {
 
 export const OFFLINE_MESSAGE = 'Немає зв’язку з сервером. Перевірте інтернет і спробуйте ще раз.'
 
-/** Запит: path — «/api/…»; body — об’єкт (тоді POST); token — вхід. */
-export async function apiFetch(path, { token, body, method, signal } = {}) {
+/**
+ * Запит: path — «/api/…»; body — об’єкт (тоді POST); token — вхід.
+ * timeout (мс) — довше відповіді немає — «немає зв’язку». На телефоні запит, що йшов, коли вкладку приспали чи телефон
+ * перейшов з Wi-Fi на мобільний інтернет, міг висіти вічно, і синхронізація стояла до оновлення сторінки (власник 2026-12-05).
+ */
+export async function apiFetch(path, { token, body, method, signal, timeout } = {}) {
+  const timer = timeout && typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(timeout) : null
+  const signals = [signal, timer].filter(Boolean)
+  const combined = signals.length > 1 && AbortSignal.any ? AbortSignal.any(signals) : (signals[0] ?? undefined)
+  const offlineError = () => new ApiError(OFFLINE_MESSAGE, { code: 'OFFLINE', offline: true })
   let res
   try {
     res = await fetch(`${API_BASE}${path}`, {
       method: method ?? (body !== undefined ? 'POST' : 'GET'),
       headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal,
+      signal: combined,
       cache: 'no-store',
     })
   } catch (err) {
-    if (err?.name === 'AbortError') throw err
-    throw new ApiError(OFFLINE_MESSAGE, { code: 'OFFLINE', offline: true })
+    if (err?.name === 'AbortError' && !timer?.aborted) throw err
+    throw offlineError()
   }
   let json = null
   try {
     json = await res.json()
   } catch {
-    // не JSON (напр. сторінка помилки проксі)
+    // не JSON (напр. сторінка помилки проксі); відповідь не дочиталась за timeout — «немає зв’язку»
+    if (timer?.aborted) throw offlineError()
   }
   // де людина лише переглядає (неробочий час, призупинено) — у кожній відповіді, і в помилці теж
   if (token) setOutOfHours(token, res.headers.get('X-EBox-Readonly'))

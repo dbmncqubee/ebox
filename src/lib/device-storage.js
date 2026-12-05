@@ -247,8 +247,25 @@ if (browser) {
 async function start() {
   if (!browser || !local || typeof indexedDB === 'undefined') return
   try {
-    db = await openDb()
-    for (const [key, value] of await readAll(db)) memory.set(key, value)
+    // IndexedDB на телефоні буває недоступна лише в першу мить запуску (Safari: «з’єднання втрачено, оновіть сторінку»);
+    // тоді сторінка показувала порожні дані — «Магазин не знайдено», поки не оновиш (власник 2026-12-05). Пробуємо ще двічі.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        db = await openDb()
+        for (const [key, value] of await readAll(db)) memory.set(key, value)
+        break
+      } catch (error) {
+        try {
+          db?.close()
+        } catch {
+          // і так закрита
+        }
+        db = null
+        memory.clear()
+        if (attempt >= 3) throw error
+        await new Promise((resolve) => setTimeout(resolve, 300 * attempt))
+      }
+    }
 
     // перший запуск: великі ключі з localStorage → IndexedDB (те, що вже є в IndexedDB, новіше — його лишаємо)
     const native = globalThis.__eboxLocalNative

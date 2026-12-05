@@ -67,6 +67,12 @@ const schemaKey = (userId) => `ebox.sync.schema.${userId}`
 // повторює лише один шматок. Сервер приймає до 2000 дій за запит — більші партії раніше чекали наступної синхронізації.
 const MAX_BATCH_BYTES = 2 * 1024 * 1024
 const MAX_BATCH_OPS = 250
+// запит синхронізації без відповіді довше цього — «немає зв’язку», наступна синхронізація йде заново (lib/api timeout): завислий
+// запит на телефоні тримав синхронізацію до оновлення сторінки (власник 2026-12-05). Шматок черги — до 2 МБ, сторінка змін —
+// до 2000 записів: на повільному мобільному інтернеті це десятки секунд, тож із запасом.
+const PUSH_TIMEOUT_MS = 120 * 1000
+const PULL_TIMEOUT_MS = 90 * 1000
+const TICKET_TIMEOUT_MS = 30 * 1000
 
 const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
 
@@ -358,7 +364,8 @@ function writeRemote(collection, map) {
 /* ---------- стан для кнопки ---------- */
 
 const statusListeners = new Set()
-let status = { online: typeof navigator === 'undefined' ? true : navigator.onLine, syncing: false, lastSyncAt: null, error: '' }
+// round — скільки синхронізацій (вдалих чи ні) закінчилось за цей запуск сторінки: «не знайдено» чекає на свіжу (components/not-found.jsx)
+let status = { online: typeof navigator === 'undefined' ? true : navigator.onLine, syncing: false, lastSyncAt: null, error: '', round: 0 }
 let statusSnapshot = null
 
 const STATUS_EVENT = 'ebox-sync-status'
@@ -404,7 +411,7 @@ export function getDoneSnapshot() {
   return doneSnapshot
 }
 
-/** { online, syncing, pending, lastSyncAt, error } — для кнопки синхронізації. */
+/** { online, syncing, pending, lastSyncAt, error, round } — для кнопки синхронізації. */
 export function getSyncSnapshot() {
   if (!statusSnapshot) {
     const user = getAuthSnapshot().currentUser
@@ -497,7 +504,7 @@ async function pushFor(userId, token) {
     writeOutbox(readOutbox().map((o) => (ids.has(o.opId) ? { ...o, sending: true } : o)))
     let result
     try {
-      result = await apiFetch('/api/sync/push', { token, body: { ops: batch } })
+      result = await apiFetch('/api/sync/push', { token, body: { ops: batch }, timeout: PUSH_TIMEOUT_MS })
     } catch (err) {
       // не дійшло — дії лишаються в черзі (повтор безпечний: сервер не задвоює)
       writeOutbox(readOutbox().map((o) => (ids.has(o.opId) ? { ...o, sending: false } : o)))
@@ -549,7 +556,7 @@ async function pullAll(token, since, scope) {
   let cursor = since
   for (;;) {
     const query = `/api/sync?since=${cursor}${scope ? `&scope=${encodeURIComponent(scope)}` : ''}`
-    const page = await apiFetch(query, { token })
+    const page = await apiFetch(query, { token, timeout: PULL_TIMEOUT_MS })
     records.push(...page.records)
     stock.push(...page.stock)
     have.push(...(page.have ?? []))
@@ -933,7 +940,7 @@ export function syncNow() {
         setStatus({ error: err?.message || 'Не вдалося синхронізувати' })
       }
     } finally {
-      setStatus({ syncing: false })
+      setStatus({ syncing: false, round: status.round + 1 })
     }
   }
   const locked = typeof navigator !== 'undefined' && navigator.locks ? () => navigator.locks.request('ebox-sync', run) : run
@@ -1007,7 +1014,7 @@ function connectEvents({ force = false } = {}) {
     clearTimeout(eventsRetry)
     eventsRetry = setTimeout(() => gen === eventsGen && connectEvents({ force: true }), ms)
   }
-  apiFetch('/api/sync/events-ticket', { token, method: 'POST', body: {} }).then(
+  apiFetch('/api/sync/events-ticket', { token, method: 'POST', body: {}, timeout: TICKET_TIMEOUT_MS }).then(
     ({ ticket }) => {
       if (gen !== eventsGen) return
       // програма для Windows каже, що вміє з’єднатися з терміналом (оплата з телефона, lib/terminal-host.js)
