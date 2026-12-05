@@ -14,6 +14,8 @@ import { spawn } from 'node:child_process'
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 
+import { receiptMoves, returnUnstocked, saleUnstocked } from '../server/stock.js'
+
 const DPS_PORT = 8797
 const DB_PORT = 55441
 const API_PORT = 8098
@@ -368,6 +370,62 @@ try {
   assert.ok(!('instanceId' in soldMoto.receipt.lines[0]) && !('serials' in soldMoto.receipt.lines[0]), 'номери з пристрою не приймаємо')
   assert.equal(soldMoto.stock.find((s) => s.productId === 'pm').qty, 1)
   ok('старий товар з унікальними номерами продається як звичайний; номери з пристрою не приймаємо')
+
+  /* ---------- «Продавати товар, якого немає (залишок 0)» (власник 2026-12-05, SYNC.md «Продаж при нулі»): залишок не йде в мінус ---------- */
+  // правила (server/stock.js): списується лише те, що є; решта позиції — unstocked; повернення спершу забирає unstocked
+  const parts = saleUnstocked([{ productId: 'x', quantity: 1 }, { productId: 'x', quantity: 2 }, { productId: 'y', quantity: 1, unstocked: 1 }], new Map([['x', 2], ['y', 5]]))
+  assert.deepEqual(parts.map((l) => l.unstocked), [undefined, 1, undefined])
+  assert.deepEqual(receiptMoves({ type: 'sale', lines: parts }, 's'), [{ locationId: 's', productId: 'x', delta: -2 }, { locationId: 's', productId: 'y', delta: -1 }])
+  assert.equal(saleUnstocked([{ productId: 'x', quantity: 2 }], new Map([['x', -3]]))[0].unstocked, 2)
+  const soldX = { lines: [{ productId: 'x', quantity: 3, unstocked: 2 }] }
+  assert.equal(returnUnstocked([{ productId: 'x', quantity: 3, lineIndex: 0 }], soldX, new Map([[0, 1]]))[0].unstocked, 1)
+  assert.equal(returnUnstocked([{ productId: 'x', quantity: 1, lineIndex: 0, unstocked: 1 }], soldX, new Map([[0, 2]]))[0].unstocked, undefined)
+  assert.deepEqual(receiptMoves({ type: 'return', lines: [{ productId: 'x', quantity: 2, unstocked: 2 }] }, 's'), [])
+  ok('продаж при нулі (правила): списується лише наявне, решта — без руху; повернення спершу повертає непораховане')
+  await push(
+    owner.token,
+    put('products', { id: 'pz', networkId, name: 'Новинка', unit: 'pcs', salePrice: 40 }),
+    put('products', { id: 'py', networkId, name: 'Без обліку', unit: 'pcs', salePrice: 40 }),
+    { type: 'stock', v: 2, networkId, productId: 'pz', locationId: 's1', delta: 2 }
+  )
+  const zsale = (rid, productId, quantity, extra = {}) => ({ id: rid, type: 'sale', method: 'cash', total: quantity * 40, payments: { cash: quantity * 40, card: 0 }, lines: [{ productId, name: 'Новинка', unit: 'pcs', quantity, price: 40, ...extra }] })
+  const zback = (rid, sale, quantity) => ({ id: rid, type: 'return', method: 'cash', total: quantity * 40, payments: { cash: quantity * 40, card: 0 }, lines: [{ ...sale.lines[0], quantity, lineIndex: 0 }], refundOf: { receiptId: sale.id, number: sale.number, fiscalNumber: sale.fiscalNumber } })
+  const qtyOf = async (pid) => (await api(owner.token, 'GET', '/api/sync?since=0')).stock.find((x) => x.productId === pid && x.locationId === 's1')?.qty ?? 0
+  const netOf = async (token) => (await api(token, 'GET', '/api/sync?since=0')).records.find((r) => r.collection === 'networks' && r.id === networkId).data
+  const zeroNet = async (token, on) => {
+    const cur = await netOf(owner.token)
+    return push(token, put('networks', { ...cur, stores: cur.stores.map((x) => (x.id === 's1' ? { ...x, sellAtZero: on || undefined } : x)) }))
+  }
+  // типово вимкнено — як було: сервер списує все (касу не пустив би сам кошик)
+  await pay(seller, zsale('z-0', 'py', 1))
+  assert.equal(await qtyOf('py'), -1)
+  // увімкнути може лише власник
+  await zeroNet(seller.token, true).catch(() => {})
+  assert.equal((await netOf(owner.token)).stores.find((x) => x.id === 's1').sellAtZero, undefined)
+  await zeroNet(owner.token, true)
+  assert.equal((await netOf(owner.token)).stores.find((x) => x.id === 's1').sellAtZero, true)
+  ok('продаж при нулі: типово вимкнено (залишок −1, як було); увімкнути може лише власник')
+  const z1 = await pay(seller, zsale('z-1', 'pz', 1, { unstocked: 1 }))
+  assert.equal(z1.receipt.lines[0].unstocked, undefined, 'unstocked з пристрою не приймаємо')
+  assert.equal(await qtyOf('pz'), 1)
+  const z2 = await pay(seller, zsale('z-2', 'pz', 3))
+  assert.deepEqual([z2.receipt.lines[0].unstocked, await qtyOf('pz')], [2, 0])
+  const z3 = await pay(seller, zsale('z-3', 'pz', 1))
+  assert.deepEqual([z3.receipt.lines[0].unstocked, await qtyOf('pz')], [1, 0])
+  assert.equal((await pay(seller, zsale('z-3', 'pz', 1))).stock.find((x) => x.productId === 'pz').qty, 0) // повтор — залишок як є
+  const z4 = await pay(seller, zsale('z-4', 'py', 2))
+  assert.deepEqual([z4.receipt.lines[0].unstocked, await qtyOf('py')], [2, -1])
+  ok('продаж при нулі: 2 шт → продали 1 (лишилось 1) → 3 (лишилось 0, 2 понад залишок) → ще 1 (0); мінус далі не росте')
+  const r1 = await pay(seller, zback('zr-1', z2.receipt, 1))
+  assert.deepEqual([r1.receipt.lines[0].unstocked, await qtyOf('pz')], [1, 0])
+  const r2 = await pay(seller, zback('zr-2', z2.receipt, 2))
+  assert.deepEqual([r2.receipt.lines[0].unstocked, await qtyOf('pz')], [1, 1])
+  await zeroNet(owner.token, false)
+  const r3 = await pay(seller, zback('zr-3', z3.receipt, 1))
+  assert.deepEqual([r3.receipt.lines[0].unstocked, await qtyOf('pz')], [1, 1])
+  const z5 = await pay(seller, zsale('z-5', 'pz', 1))
+  assert.deepEqual([z5.receipt.lines[0].unstocked, await qtyOf('pz')], [undefined, 0])
+  ok('повернення: спершу непораховане (без руху), решта — на залишок; продаж + повне повернення = залишок як був; вимкнули — знову як було')
 
   // закрити з «пристрою» власника (той самий касир) — Z і закриття
   const closed = await api(owner.token, 'POST', '/api/cash/close', base)

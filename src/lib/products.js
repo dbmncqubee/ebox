@@ -743,7 +743,8 @@ export function applySale(storeId, lines) {
  */
 export function applyReturn(storeId, lines) {
   const back = new Map()
-  for (const line of lines) back.set(line.productId, (back.get(line.productId) ?? 0) + line.quantity)
+  // частина, продана понад залишок (line.unstocked, «Продавати товар, якого немає»), на залишок не повертається (server/stock.js)
+  for (const line of lines) back.set(line.productId, (back.get(line.productId) ?? 0) + Math.max(0, line.quantity - (Number(line.unstocked) || 0)))
   writeAll(
     readAll().map((p) =>
       back.has(p.id)

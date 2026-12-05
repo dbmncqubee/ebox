@@ -28,9 +28,51 @@ export function docMoves(old, now) {
 }
 
 /** Рухи чека: продаж — мінус у магазині, повернення — плюс там, де повернули. Передоплата й чергова сплата (і їхнє повернення) —
- * без руху: товар списує остаточний чек замовлення (receipt.partPay). */
+ * без руху: товар списує остаточний чек замовлення (receipt.partPay). Частина позиції, продана понад залишок (l.unstocked,
+ * «Продавати товар, якого немає»), залишку не міняє — ні в продажі, ні в поверненні. */
 export const receiptMoves = (receipt, storeId) =>
-  receipt?.partPay && receipt.partPay.kind !== 'final' ? [] : merge((receipt?.lines ?? []).filter((l) => l?.productId).map((l) => ({ locationId: storeId, productId: l.productId, delta: (receipt.type === 'return' ? 1 : -1) * positive(l.quantity) })))
+  receipt?.partPay && receipt.partPay.kind !== 'final'
+    ? []
+    : merge((receipt?.lines ?? []).filter((l) => l?.productId).map((l) => ({ locationId: storeId, productId: l.productId, delta: (receipt.type === 'return' ? 1 : -1) * round3(positive(l.quantity) - Math.min(positive(l.quantity), positive(l.unstocked))) })))
+
+/** Пари товар–точка чека (для читання залишку), навіть якщо руху немає. */
+export const receiptPlaces = (receipt, storeId) => [...new Set((receipt?.lines ?? []).filter((l) => l?.productId).map((l) => String(l.productId)))].map((productId) => ({ productId, locationId: storeId }))
+
+/**
+ * «Продавати товар, якого немає (залишок 0)» — налаштування магазину store.sellAtZero (власник 2026-12-05, SYNC.md «Продаж
+ * при нулі»). Продаж: із залишку списується лише те, що є (не нижче нуля; від’ємний залишок далі не зменшується), решта позиції —
+ * unstocked: продано понад облік, залишок не міняє. have — Map productId → залишок у магазині зараз. Кілька позицій того самого
+ * товару — по черзі. Пристрою не віримо: його unstocked відкидаємо й рахуємо наново.
+ */
+export function saleUnstocked(lines, have) {
+  const left = new Map()
+  return (lines ?? []).map(({ unstocked: _u, ...l }) => {
+    if (!l.productId) return l
+    const id = String(l.productId)
+    const free = left.has(id) ? left.get(id) : positive(have.get(id))
+    const qty = positive(l.quantity)
+    const take = Math.min(qty, free)
+    left.set(id, round3(free - take))
+    const rest = round3(qty - take)
+    return rest > 0 ? { ...l, unstocked: rest } : l
+  })
+}
+
+/**
+ * Повернення за чеком, де частину продали понад залишок: спершу повертається саме ця частина (без руху — її й не списували), на
+ * залишок — решта. Продаж і повне повернення разом залишку не міняють. sold — чек продажу; back — Map lineIndex → unstocked, уже
+ * повернутий так раніше. Налаштування магазину тут не важить (його могли вимкнути): вирішує позначка в чеку продажу.
+ */
+export function returnUnstocked(lines, sold, back = new Map()) {
+  const used = new Map()
+  return (lines ?? []).map(({ unstocked: _u, ...l }) => {
+    const pool = round3(positive(sold?.lines?.[l.lineIndex]?.unstocked) - (back.get(l.lineIndex) ?? 0) - (used.get(l.lineIndex) ?? 0))
+    const take = Math.min(positive(l.quantity), Math.max(0, pool))
+    if (!(take > 0)) return l
+    used.set(l.lineIndex, round3((used.get(l.lineIndex) ?? 0) + take))
+    return { ...l, unstocked: round3(take) }
+  })
+}
 
 /** Той самий товар у тій самій точці — один рух; нульові — геть. */
 function merge(moves) {

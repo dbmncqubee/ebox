@@ -14,6 +14,7 @@ import { NetworkRoundingTab } from '@/components/networks/network-rounding-tab'
 import { MoveToNewNetwork } from '@/components/networks/network-select'
 import { PlacePeopleTab } from '@/components/networks/place-people-tab'
 import { PointWorkers } from '@/components/networks/point-work'
+import { StoreSaleSection } from '@/components/networks/store-sale-section'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
 import { HeaderSlotProvider, SettingsHeader } from '@/components/networks/settings-header'
 import { PointHoursSection } from '@/components/networks/work-hours-section'
@@ -143,6 +144,13 @@ function pointSections(network, kind, item) {
           title: 'Каса',
           text: 'Каси беремо з кабінету податкової. У кожної три положення: «Вимкнена» — чеки без податкової, «Тестова» — щоб навчитися, «Робоча» — справжні фіскальні чеки.',
           content: <StoreCashSection network={network} store={item} />,
+        },
+      // «Продавати товар, якого немає» (власник 2026-12-05) — лише власник: від цього залежать залишки
+      isStore &&
+        network.access?.isOwner && {
+          title: 'Продаж',
+          text: 'Що каса дозволяє продавати в цьому магазині.',
+          content: <StoreSaleSection network={network} store={item} />,
         },
       network.access?.isOwner && {
         title: 'Робочий час',

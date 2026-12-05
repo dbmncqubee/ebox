@@ -23,7 +23,7 @@ import { createTransport } from './fiscal/transport.js'
 import { kepStorageReady, loadKepForSigning } from './kep.js'
 import { checkPrices, costOf, listPriceOf, makeQuote, productsOf, ratesFor, validQuote } from './pricing.js'
 import { roundingOf } from '../src/lib/rounding-core.js'
-import { currentStock, receiptMoves } from './stock.js'
+import { currentStock, receiptMoves, receiptPlaces, returnUnstocked, saleUnstocked } from './stock.js'
 import { readRecords, writeServer, writeServerRecords } from './sync.js'
 import { requireWorkplace } from './workplace.js'
 import { buildHead, checkDocument, isFiscalMode, modeOf, returnModeText, serviceCashDocument, serviceDocument, zReportDocument } from '../src/lib/fiscal/docs.js'
@@ -475,7 +475,10 @@ async function findSale(networkId, receiptId) {
   return rows[0]?.data?.receipts?.find((r) => r.id === receiptId && r.type !== 'return') ?? null
 }
 
-/** Скільки вже повернуто за кожною позицією чека (у всій мережі): Map(lineIndex → кількість). */
+/**
+ * Скільки вже повернуто за кожною позицією чека (у всій мережі): Map(lineIndex → кількість); .unstocked — Map(lineIndex → скільки з
+ * цього припало на продане понад залишок, server/stock.js returnUnstocked).
+ */
 async function returnedOf(networkId, receiptId) {
   const { rows } = await pool.query(
     `SELECT r AS receipt FROM records, jsonb_array_elements(data->'receipts') r
@@ -484,8 +487,12 @@ async function returnedOf(networkId, receiptId) {
     [String(networkId), JSON.stringify([{ refundOf: { receiptId } }]), receiptId]
   )
   const out = new Map()
+  out.unstocked = new Map()
   for (const { receipt } of rows) {
-    for (const l of receipt.lines ?? []) out.set(l.lineIndex, (out.get(l.lineIndex) ?? 0) + (Number(l.quantity) || 0))
+    for (const l of receipt.lines ?? []) {
+      out.set(l.lineIndex, (out.get(l.lineIndex) ?? 0) + (Number(l.quantity) || 0))
+      if (Number(l.unstocked) > 0) out.unstocked.set(l.lineIndex, (out.unstocked.get(l.lineIndex) ?? 0) + Number(l.unstocked))
+    }
   }
   return out
 }
@@ -504,6 +511,7 @@ async function checkReturn(network, draft, original) {
   // гроші — не більше, ніж за цей товар заплатили (знижки й бонуси — частками)
   const paid = refundable(draft, original)
   if (round2(draft.total) > paid + 0.02 + 0.01 * draft.lines.length) throw new ApiError(400, `Повернути можна не більше ${paid.toFixed(2).replace('.', ',')} ₴`)
+  return back
 }
 
 /** Частка чека, яку повертають: сума позицій зі знижками → { net, share }. */
@@ -633,12 +641,13 @@ function checkSaleRules(network, user, storeId, draft, customer, products) {
 
 // унікальних номерів (екземплярів) більше немає (рішення власника 2026-12-01): instanceId / serials з пристрою не приймаємо
 // ціна вручну (priceManual): ознака — лише true; listPrice («замість …») — з картки товару на сервері, пристрою віримо, лише коли курсу немає
-const saleLine = ({ cost: claimed, instanceId: _i, serials: _s, priceManual, listPrice: claimedList, ...line }, cost, list = null) => ({
+// unstocked (продано понад залишок) рахує лише сервер (server/stock.js) — з пристрою не приймаємо
+const saleLine = ({ cost: claimed, instanceId: _i, serials: _s, unstocked: _u, priceManual, listPrice: claimedList, ...line }, cost, list = null) => ({
   ...line,
   ...(cost != null ? { cost } : Number(claimed) > 0 ? { cost: round2(claimed) } : {}),
   ...(priceManual === true ? { priceManual: true, ...(list != null ? { listPrice: list } : Number(claimedList) > 0 ? { listPrice: round2(claimedList) } : {}) } : {}),
 })
-const returnLine = ({ cost: _c, instanceId: _i, serials: _s, ...line }, sold) => ({
+const returnLine = ({ cost: _c, instanceId: _i, serials: _s, unstocked: _u, ...line }, sold) => ({
   ...line,
   productId: sold.productId ?? line.productId,
   ...(sold.cost != null ? { cost: sold.cost } : {}),
@@ -693,7 +702,7 @@ export async function addReceipt(who, body) {
     const existing = shift.receipts.find((x) => x.id === draft?.id)
     if (existing) {
       // повтор запиту (відповідь загубилась): залишки й бонуси вже пораховано — віддаємо, що є
-      const stock = await currentStock(pool, network.id, receiptMoves(existing, storeId))
+      const stock = await currentStock(pool, network.id, receiptPlaces(existing, storeId))
       return seenBy(network, user, { receipt: existing, shift, records: [], stock })
     }
     checkReceipt(draft, shift, network)
@@ -707,7 +716,7 @@ export async function addReceipt(who, body) {
     const rates = await ratesFor(network, products)
     // доплата за замовленням: ціни й знижки — ті, що в чеку передоплати (checkPart звірив), не за картками товарів сьогодні
     if (draft.type === 'sale' && !agreed && !(part && part.kind !== 'prepay')) checkSale(network, user, storeId, draft, customer, products, rates)
-    if (draft.type === 'return') await checkReturn(network, draft, original)
+    const returned = draft.type === 'return' ? await checkReturn(network, draft, original) : null
     // повернення — на касі в тому самому режимі, що й продаж: фіскальний чек не повертають без ДПС і навпаки
     if (draft.type === 'return' && modeOf(original.mode) !== modeOf(shift.mode)) throw new ApiError(409, returnModeText(original.mode), { code: 'MODE' })
     // фіскалізувати? Продаж — як вибрали в кошику (не фіскалізувати — лише власник і правило «Продавати без фіскалізації»);
@@ -759,12 +768,21 @@ export async function addReceipt(who, body) {
           receipt.bonus.balance = balance
           if (fresh && money.delta !== 0) entries.push({ collection: 'customers', id: receipt.customer.id, data: { ...fresh, bonus: balance } })
         }
+        // «Продавати товар, якого немає» (store.sellAtZero, власник 2026-12-05): понад залишок — без руху (server/stock.js)
+        if (receipt.type === 'sale' && sellsAtZero(network, storeId) && receiptMoves(receipt, storeId).length) {
+          const have = new Map((await currentStock(client, network.id, receiptPlaces(receipt, storeId))).map((s) => [s.productId, s.qty]))
+          receipt.lines = saleUnstocked(receipt.lines, have)
+        }
+        if (receipt.type === 'return') receipt.lines = returnUnstocked(receipt.lines, original, returned?.unstocked)
         return { entries, moves: receiptMoves(receipt, storeId), networkId: network.id }
       },
     })
     return seenBy(network, user, { receipt, shift: updated, records: recordsFor(network, user, written), stock })
   })
 }
+
+/** Магазин продає товар, якого немає (залишок 0 і менше): налаштування store.sellAtZero, вмикає лише власник. */
+const sellsAtZero = (network, storeId) => (network.stores ?? []).some((s) => s.id === storeId && s.sellAtZero === true)
 
 /** POST /api/cash/service { networkId, storeId, registrarId, op: { id, type, amount } } → { op, shift, records } */
 export async function serviceCash(who, body) {

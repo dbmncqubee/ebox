@@ -80,7 +80,7 @@ import { EReceiptDialog } from '@/components/store/ereceipt-dialog'
 import { RequestStockDialog } from '@/components/products/stock-elsewhere'
 import { createCustomer, customerDiscountOf, findCustomer, formatPhone, phoneDigits } from '@/lib/customers'
 import { useCustomers } from '@/hooks/use-customers'
-import { can, canSellIn } from '@/lib/networks'
+import { can, canSellIn, sellsAtZero } from '@/lib/networks'
 import { isFiscalMode } from '@/lib/fiscal/docs'
 import { Checkbox } from '@/components/checkbox-cell'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
@@ -472,12 +472,16 @@ function StoreSale({ networkId, itemId }) {
   // немає тут — видно, де є, і можна попросити (правила «Бачити залишки в інших точках», «Просити товар в інших точок»)
   const elsewhere = useElsewhere(network, store.id)
   // залишок цього магазину: кількість або лише «є / немає» (правило працівника, lib/rules stockMode)
-  const stockHere = useStockHere(network, store.id)
+  const stockView = useStockHere(network, store.id)
+  // «Продавати товар, якого немає (залишок 0)» (налаштування магазину, власник 2026-12-05): у кошик — без меж залишку; залишок
+  // не йде в мінус — списується лише те, що є (рахує сервер, server/stock.js). cap — скільки можна в кошик; zero — налаштування.
+  const zero = sellsAtZero(network, store.id)
+  const stockHere = useMemo(() => ({ ...stockView, zero, cap: (product) => (zero ? Infinity : stockView.qty(product)) }), [stockView, zero])
   const [asking, setAsking] = useState(null) // { product, points }
   // ціна ще й у валюті товару (5,50 $) — якщо власник дозволив продавцям (lib/till-info; власник бачить завжди)
   const showForeign = tillInfoFor(network).foreignPrice
-  // У кошику — не більше, ніж є в цьому магазині (видно лише «є» — без обмеження)
-  const available = (productId) => stockHere.qty(productById.get(productId))
+  // У кошику — не більше, ніж є в цьому магазині (видно лише «є» чи магазин продає товар, якого немає, — без обмеження)
+  const available = (productId) => stockHere.cap(productById.get(productId))
   const add = (productId, n = 1) => {
     if (!selling) return
     setPayDesk(null)
@@ -611,7 +615,7 @@ function StoreSale({ networkId, itemId }) {
         lines={lines}
         currencies={currencies}
         showForeign={showForeign}
-        maxOf={stockHere.qty}
+        maxOf={stockHere.cap}
         onQuantity={setQuantity}
         canRemove={can(network, store.id, 'cartRemove')}
         canDiscount={canDiscount}
@@ -826,7 +830,7 @@ function StoreSale({ networkId, itemId }) {
   if (cardProduct) {
     const here = stockHere.qty(cardProduct)
     const taken = inCart(cardProduct.id)
-    const { full, ask } = addState({ product: cardProduct, here, taken, canAdd: selling, elsewhere })
+    const { full, ask } = addState({ product: cardProduct, here, taken, canAdd: selling, elsewhere, zero })
     cardFooter = (
       <Button
         type="button"
@@ -840,7 +844,7 @@ function StoreSale({ networkId, itemId }) {
         }}
       >
         {ask ? <Inbox aria-hidden="true" /> : !full && <Plus aria-hidden="true" />}
-        {ask ? 'Попросити в іншій точці' : selling && here > 0 && taken >= here ? 'Уже весь у кошику' : selling && !(here > 0) ? 'Немає в наявності' : 'Додати в кошик'}
+        {ask ? 'Попросити в іншій точці' : selling && !zero && here > 0 && taken >= here ? 'Уже весь у кошику' : selling && !zero && !(here > 0) ? 'Немає в наявності' : 'Додати в кошик'}
       </Button>
     )
   }
@@ -1323,7 +1327,7 @@ const saleSub = (product) => [product.sku && `Арт. ${product.sku}`, product.c
 const SaleRow = memo(function SaleRow({ rowRef, index, product, isVariant, uah, taken, canAdd, stockHere, elsewhere, currencies, showForeign, onAdd, onAsk, onOpen, selected = false }) {
   const foreign = showForeign && product.saleCurrency && product.saleCurrency !== BASE_CURRENCY
   const here = stockHere.qty(product)
-  const { full, ask, other } = addState({ product, here, taken, canAdd, elsewhere })
+  const { full, ask, other } = addState({ product, here, taken, canAdd, elsewhere, zero: stockHere.zero })
   const sub = saleSub(product)
   // рядок (і його фото) — картка товару праворуч (рішення власника 2026-12-03, варіант «Б»); у кошик — лише «+»
   const open = () => onOpen({ id: product.id })
@@ -1350,7 +1354,7 @@ const SaleRow = memo(function SaleRow({ rowRef, index, product, isVariant, uah, 
     >
       {/* варіант — лише значення характеристик («1 л», «Синій · M»), без мініатюри: назва товару — у заголовку блоку */}
       <TableCell data-align="start" className="min-w-56 whitespace-normal">
-        <span className={cn('flex items-center gap-3', here === 0 && taken === 0 && !other && 'opacity-55')}>
+        <span className={cn('flex items-center gap-3', here === 0 && taken === 0 && !other && !stockHere.zero && 'opacity-55')}>
           {isVariant ? <span className="w-10 shrink-0" aria-hidden="true" /> : <ProductThumb product={product} />}
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className={cn('line-clamp-2', isVariant ? 'text-gs-900' : 'font-medium')}>{isVariant ? optionLabel(product) : product.name}</span>
@@ -1384,11 +1388,12 @@ const SaleRow = memo(function SaleRow({ rowRef, index, product, isVariant, uah, 
 /**
  * Чи можна додати товар у кошик: full — усе, що є тут, уже в кошику (або товару немає), або зміну не відкрито;
  * ask — немає тут, а є в іншій точці (і можна попросити) — «+» просить товар там; other — де ще є (підпис під назвою).
+ * zero — магазин продає товар, якого немає («Продавати товар, якого немає»): «+» додає завжди, просити не треба.
  */
-function addState({ product, here, taken, canAdd, elsewhere }) {
-  const full = !canAdd || taken >= here
+function addState({ product, here, taken, canAdd, elsewhere, zero = false }) {
+  const full = !canAdd || (!zero && taken >= here)
   const other = whereElse(elsewhere, product, here)
-  const ask = taken === 0 && other?.ask.length ? other.ask : null
+  const ask = !zero && taken === 0 && other?.ask.length ? other.ask : null
   return { full, ask, other }
 }
 
@@ -1406,7 +1411,7 @@ const BLOCK = '[&>td]:bg-gs-a100'
  */
 const SaleTile = memo(function SaleTile({ product, label = null, stockHere, uah, taken, onAdd, canAdd, elsewhere, onAsk, onOpen, inBlock = false }) {
   const here = stockHere.qty(product)
-  const { full, ask, other } = addState({ product, here, taken, canAdd, elsewhere })
+  const { full, ask, other } = addState({ product, here, taken, canAdd, elsewhere, zero: stockHere.zero })
   const state = stockHere.state(product)
   const text = stockHere.text(here, product.unit)
   // смуга — картка товару (рішення власника 2026-12-03); у кошик — лише «+» праворуч
@@ -1422,7 +1427,7 @@ const SaleTile = memo(function SaleTile({ product, label = null, stockHere, uah,
         inBlock ? 'pl-6' : 'pl-4'
       )}
     >
-      <span className={cn('flex min-w-0 flex-1 flex-col gap-0.5', here === 0 && taken === 0 && !other && 'opacity-55')}>
+      <span className={cn('flex min-w-0 flex-1 flex-col gap-0.5', here === 0 && taken === 0 && !other && !stockHere.zero && 'opacity-55')}>
         <span className={cn('line-clamp-2 break-words text-sm', !inBlock && 'font-medium')}>{label ?? product.name}</span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
           {product.sku && !inBlock && <span className="truncate">Арт. {product.sku} ·</span>}
@@ -1476,7 +1481,7 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
                 onClick={() => onOpen({ groupId: group.groupId })}
                 className="flex items-baseline justify-between gap-2 px-4 pt-3 pb-1 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue active:bg-gs-a100"
               >
-                <span className={cn('line-clamp-2 min-w-0 text-sm font-medium', here === 0 && 'text-muted-foreground')}>{group.base}</span>
+                <span className={cn('line-clamp-2 min-w-0 text-sm font-medium', here === 0 && !stockHere.zero && 'text-muted-foreground')}>{group.base}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{plural(group.variants.length, VARIANT_FORMS)}</span>
               </button>
               <div className="flex flex-col divide-y bg-gs-a100">

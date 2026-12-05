@@ -689,6 +689,25 @@ export function setPointHours(networkId, kind, itemId, hours) {
   }))
 }
 
+/**
+ * «Продавати товар, якого немає (залишок 0)» — налаштування магазину (власник 2026-12-05): store.sellAtZero: true, типово вимкнено.
+ * Увімкнено — каса продає товар із залишком 0 і менше, а залишок не йде в мінус: списується лише те, що є (SYNC.md «Продаж при нулі»,
+ * server/stock.js). Наприклад, товар ще не пройшов інвентаризацію.
+ */
+export const sellsAtZero = (network, storeId) => Boolean(network?.stores?.some((s) => s.id === storeId && s.sellAtZero === true))
+
+/** Увімкнути / вимкнути «Продавати товар, якого немає» в магазині (лише власник; сервер приймає поле лише від власника). */
+export function setSellAtZero(networkId, storeId, on) {
+  return updateOwnNetwork(networkId, (network) => ({
+    ...network,
+    stores: network.stores.map((item) => {
+      if (item.id !== storeId) return item
+      const { sellAtZero: _old, ...rest } = item
+      return on ? { ...rest, sellAtZero: true } : rest
+    }),
+  }))
+}
+
 /** Запис доступу працівника: змінити поля (undefined — прибрати поле; порожній запис — прибрати). */
 function patchStaffAccess(network, userId, patch) {
   const { [userId]: entry = {}, ...others } = network.staffAccess ?? {}
@@ -832,7 +851,8 @@ export async function updateLocation(networkId, kind, locationId, data) {
 
   const updated = {
     ...network,
-    [kind]: network[kind].map((item) => (item.id === locationId ? cleaned : item)),
+    // назва й адреса — нові, решта полів точки (графік, «Продавати товар, якого немає») лишається
+    [kind]: network[kind].map((item) => (item.id === locationId ? { ...item, ...cleaned } : item)),
   }
   // магазин без мережі: «назва мережі» йде за назвою точки
   if (network.named === false && locationTotal(network) === 1) updated.name = cleaned.name
