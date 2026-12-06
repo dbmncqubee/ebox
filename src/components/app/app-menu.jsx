@@ -715,7 +715,9 @@ export function MobileTopBar() {
   const title = atWork ? workplaceLabel(workplace) : network ? placeName(network) : 'Усі мережі'
   const sub = atWork ? (workplace.shiftOpen ? '' : workplaceStatus(workplace)) : network && !soloOf(network) ? 'Мережа' : ''
   return (
-    <header className="glass-bar sticky top-0 z-30 flex shrink-0 items-center gap-3 px-3 py-3">
+    // не прилипає (власник 2026-12-06: «на мобильных это должно быть не подвижным блоком а то наплывает друг на друга») —
+    // гортається разом зі сторінкою, панелі сторінки під неї не заходять
+    <header className="glass-bar z-30 flex shrink-0 items-center gap-3 px-3 py-3">
       <button
         type="button"
         aria-haspopup="dialog"

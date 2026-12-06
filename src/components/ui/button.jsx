@@ -13,7 +13,9 @@ import { Slot } from "radix-ui"
  *   destructive — те саме напівжирним: підтвердження «Видалити» у вікні «Видалити …?»
  *   bare        — без тла, лише ВСЕРЕДИНІ поля (кнопка в полі — components/field-button) чи рядка списку
  *   link        — дія в рядку тексту
- * size: усі розміри — 40px (default, sm, lg, xl — ширина й поля різні); icon* — коло 40×40.
+ * size: усі розміри — 40px (default, sm, lg, xl — ширина й поля різні); icon* — коло 40×40. min-h-10 — і тоді, коли кнопка тягнеться
+ * (flex-1) у стовпчику: нижня панель вікна на телефоні — стовпчиком, там flex-1 стискав кнопку до висоти тексту (власник 2026-12-06:
+ * «кнопки багнутые… чтобы были по размерам как остальные кнопки»).
  */
 // фокус клавіатури (Tab) — те саме тло, що й наведення: без нього не видно, де фокус (власник 2026-12-03)
 const OUTLINE = "bg-transparent text-gs-1000 hover:bg-gs-a200 focus-visible:bg-gs-a200 aria-expanded:bg-gs-a200 data-[state=open]:bg-gs-a200"
@@ -35,13 +37,13 @@ const buttonVariants = cva(
         danger: DANGER,
         ghost: OUTLINE,
         bare: "text-gs-1000 hover:bg-gs-a200 focus-visible:bg-gs-a200",
-        link: "h-auto! px-0! text-gs-1000 underline-offset-4 hover:underline",
+        link: "h-auto! min-h-0! px-0! text-gs-1000 underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-10 px-5 has-[>svg:first-child]:pl-4 has-[>svg:last-child]:pr-4",
-        sm: "h-10 px-4 has-[>svg:first-child]:pl-3.5 has-[>svg:last-child]:pr-3.5",
-        lg: "h-10 px-5 has-[>svg:first-child]:pl-4 has-[>svg:last-child]:pr-4",
-        xl: "h-10 w-full px-5",
+        default: "h-10 min-h-10 px-5 has-[>svg:first-child]:pl-4 has-[>svg:last-child]:pr-4",
+        sm: "h-10 min-h-10 px-4 has-[>svg:first-child]:pl-3.5 has-[>svg:last-child]:pr-3.5",
+        lg: "h-10 min-h-10 px-5 has-[>svg:first-child]:pl-4 has-[>svg:last-child]:pr-4",
+        xl: "h-10 min-h-10 w-full px-5",
         icon: "size-10",
         "icon-lg": "size-10",
         "icon-sm": "size-10",

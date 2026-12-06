@@ -21,10 +21,11 @@ import { useLayoutEffect, useState } from 'react'
 export const GLASS_BODY = '.table-scroll, ul, [data-glass-body]'
 
 /** → ref-функція для колонки. body — що вважати «тілом» (у вікнах лише таблиця: списки там — частина форми). */
-export function useGlassTop({ lift = false, body: bodySelector = GLASS_BODY } = {}) {
+export function useGlassTop({ off = false, lift = false, body: bodySelector = GLASS_BODY } = {}) {
   const [col, setCol] = useState(null)
   useLayoutEffect(() => {
-    if (!col) return undefined
+    // off — без скла й прилипання (телефон і планшет, StoreLayout): колонка — звичайний потік
+    if (!col || off) return undefined
     let raf = 0
     let bars = []
     const unstick = (keep = []) => {
@@ -151,6 +152,6 @@ export function useGlassTop({ lift = false, body: bodySelector = GLASS_BODY } = 
       frames.disconnect()
       reset()
     }
-  }, [col, lift, bodySelector])
+  }, [col, off, lift, bodySelector])
   return setCol
 }

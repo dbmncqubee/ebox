@@ -32,7 +32,9 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
   const overlayRef = useRef(null)
   if (!overlayRef.current) overlayRef.current = { closeRef: { current: null } }
   // скло вгорі: панелі над таблицею чи списком + шапка таблиці — один шар (components/glass-top.js)
-  const columnRef = useGlassTop({ lift: !wide })
+  // телефон і планшет — без прилиплих панелей: пошук і кнопки гортаються разом зі сторінкою, ні на що не наїжджають
+  // (власник 2026-12-06: «на мобильных… не подвижным блоком а то наплывает друг на друга»)
+  const columnRef = useGlassTop({ off: !wide })
   const touched = useRef(0)
   const mark = () => {
     touched.current = Date.now()
