@@ -215,64 +215,144 @@ export function usePhotoSrc(value) {
 /*
  * Рядок таблиці показує фото 40×40, а саме фото — до 800px: щоразу розпаковувати його заради квадратика — помітна затримка
  * (спершу порожньо, потім фото «вискакує»), а на прокрутці — блимання. Тому для кожного фото один раз готуємо мініатюру
- * 96×96 (≈3 КБ, фоновий потік lib/thumb-worker.js) і зберігаємо в ebox-photos-thumbs. Під час запуску всі мініатюри
- * разом читаються в пам’ять (thumbUrls), тож рядок, що з’явився, одразу має готову адресу маленького файла, який
- * розпаковується миттєво. Мініатюри всіх фото на пристрої готуються у фоні після синхронізації (fillThumbs); фото, якого
- * на пристрої немає (налаштування «Фото товарів без інтернету» вимкнено), — коли рядок з ним уперше видно.
+ * 96×96 (≈3 КБ, фонові потоки lib/thumb-worker.js) і зберігаємо в ebox-photos-thumbs. Мініатюри всіх фото на пристрої
+ * готуються у фоні після синхронізації (fillThumbs); фото, якого на пристрої немає (налаштування «Фото товарів без
+ * інтернету» вимкнено), — коли рядок з ним уперше видно.
+ *
+ * Запуск (власник 2026-12-06: «очень долго прогружается таблица фото… грузились асинхронно частями»): раніше ВСІ мініатюри
+ * читались у пам’ять до показу першої (≈0,3 мс на кожну — 8 000 фото ≈ 2,5 с таблиці без фото, а потім усі «вискакували»).
+ * Тепер під час запуску — лише список номерів мініатюр (thumbIds, мілісекунди), рядки на екрані читають свої мініатюри
+ * ОДНИМ запитом до бази на всі рядки кадру (readThumbs), а решта дочитується пачками, коли сторінка вільна.
  */
 const THUMB_SIDE = 96
 const thumbUrls = new Map() // id → blob: URL мініатюри
+const thumbIds = new Set() // id мініатюр, що лежать у базі (адреса — у thumbUrls, щойно прочитана)
 const thumbFailed = new Map() // id → коли не вдалося (фото ще немає ні тут, ні на сервері) — тоді показуємо як раніше
 const THUMB_RETRY_MS = 60 * 1000
-let thumbsReady = false // мініатюри з бази вже в пам’яті (до того — мить після запуску — рядок без фото, а не літери)
+let thumbsReady = false // список мініатюр із бази вже є (до того — мить після запуску — рядок без фото, а не літери)
 const thumbListeners = new Set()
 let thumbEmitTimer = null
 const emitThumbs = () => {
   thumbEmitTimer ??= setTimeout(() => {
     thumbEmitTimer = null
     thumbListeners.forEach((l) => l())
-  }, 30)
+  }, 16)
 }
 
-/** Усі мініатюри з бази → адреси в пам’яті (порціями по 1000, щоб не тримати сторінку). */
-async function loadThumbs() {
+/** Запуск: лише номери мініатюр (без самих файлів) — рядки одразу знають, що їхня мініатюра є. */
+async function loadThumbIds() {
   try {
     const db = await openDb('ebox-photos-thumbs')
-    let after = null
-    for (;;) {
-      const range = after === null ? null : IDBKeyRange.lowerBound(after, true)
-      const [keys, blobs] = await new Promise((resolve, reject) => {
-        const store = db.transaction('thumbs', 'readonly').objectStore('thumbs')
-        const k = store.getAllKeys(range, 1000)
-        const v = store.getAll(range, 1000)
-        v.onsuccess = () => resolve([k.result, v.result])
-        v.onerror = () => reject(v.error)
-      })
-      keys.forEach((id, i) => {
-        if (!thumbUrls.has(id) && blobs[i]) thumbUrls.set(id, URL.createObjectURL(blobs[i]))
-      })
-      if (keys.length < 1000) break
-      after = keys[keys.length - 1]
-    }
+    const keys = await new Promise((resolve, reject) => {
+      const request = db.transaction('thumbs', 'readonly').objectStore('thumbs').getAllKeys()
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    for (const id of keys) thumbIds.add(id)
   } catch {
     // немає сховища — фото як раніше, повнорозмірні
   }
   thumbsReady = true
   emitThumbs()
   if (lastRefs) fillThumbs(refIds(lastRefs))
+  scheduleThumbIdle()
 }
-if (typeof window !== 'undefined' && typeof indexedDB !== 'undefined') loadThumbs()
+if (typeof window !== 'undefined' && typeof indexedDB !== 'undefined') loadThumbIds()
 else thumbsReady = true
+
+// мініатюри, які просили рядки цього кадру, — одним запитом до бази (не по одному)
+const thumbReads = new Set()
+const thumbReading = new Set()
+let thumbReadQueued = false
+function readThumb(id) {
+  if (thumbUrls.has(id) || thumbReading.has(id)) return
+  thumbReads.add(id)
+  if (thumbReadQueued) return
+  thumbReadQueued = true
+  // після поточного кадру рендеру: усі рядки, що з’явились разом, — в одній пачці
+  setTimeout(flushThumbReads, 0)
+}
+async function flushThumbReads() {
+  thumbReadQueued = false
+  const ids = [...thumbReads]
+  thumbReads.clear()
+  if (!ids.length) return
+  await readThumbs(ids)
+  // рядки на екрані чекають саме цих мініатюр — показуємо одразу, не чекаючи спільного таймера
+  if (thumbEmitTimer) clearTimeout(thumbEmitTimer)
+  thumbEmitTimer = null
+  thumbListeners.forEach((l) => l())
+}
+/** Мініатюри з бази → адреси в пам’яті (одна транзакція). */
+async function readThumbs(ids) {
+  ids = ids.filter((id) => !thumbUrls.has(id) && !thumbReading.has(id))
+  if (!ids.length) return
+  ids.forEach((id) => thumbReading.add(id))
+  try {
+    const db = await openDb('ebox-photos-thumbs')
+    const blobs = await new Promise((resolve, reject) => {
+      const store = db.transaction('thumbs', 'readonly').objectStore('thumbs')
+      const out = new Array(ids.length)
+      let left = ids.length
+      ids.forEach((id, i) => {
+        const request = store.get(id)
+        request.onsuccess = () => {
+          out[i] = request.result
+          if (--left === 0) resolve(out)
+        }
+        request.onerror = () => reject(request.error)
+      })
+    })
+    ids.forEach((id, i) => {
+      if (thumbUrls.has(id)) return
+      if (blobs[i]) thumbUrls.set(id, URL.createObjectURL(blobs[i]))
+      else thumbIds.delete(id) // мініатюри вже немає (видалили) — зробимо заново
+    })
+  } catch {
+    ids.forEach((id) => thumbIds.delete(id))
+  } finally {
+    ids.forEach((id) => thumbReading.delete(id))
+  }
+  emitThumbs()
+}
+
+// решта мініатюр — у пам’ять пачками, коли сторінка вільна (прокрутка й пошук далі — одразу з фото)
+const THUMB_IDLE_BATCH = 40 // ≈0,3 мс на мініатюру — пачка ≈10 мс, не помітно навіть під час прокрутки
+let thumbIdleQueued = false
+const onIdle = (run) =>
+  typeof requestIdleCallback === 'function' ? requestIdleCallback(run, { timeout: 2000 }) : setTimeout(() => run(null), 50)
+function scheduleThumbIdle() {
+  if (thumbIdleQueued) return
+  thumbIdleQueued = true
+  // перші секунди після запуску — сторінці (синхронізація, перший показ), потім пачки
+  setTimeout(() => onIdle(thumbIdleStep), 1500)
+}
+async function thumbIdleStep() {
+  const batch = []
+  for (const id of thumbIds) {
+    if (!thumbUrls.has(id) && !thumbReading.has(id)) batch.push(id)
+    if (batch.length >= THUMB_IDLE_BATCH) break
+  }
+  if (!batch.length) {
+    thumbIdleQueued = false
+    return
+  }
+  await readThumbs(batch)
+  onIdle(thumbIdleStep)
+}
 
 // черга: видимі рядки — першими (останній запит — найперший: на прокрутці важливе те, що на екрані зараз), потім фон
 const thumbVisible = []
 const thumbBackground = []
 const thumbQueued = new Map() // id → 'visible' | 'background' | 'busy'
 let thumbBusy = 0
-const THUMB_PARALLEL = 3
+// кілька фонових потоків: мініатюри фото, яких ще немає (після Excel, нові фото з сервера), готуються в рази швидше
+const CORES = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4
+const THUMB_WORKERS = Math.max(1, Math.min(4, Math.floor(CORES / 2)))
+const THUMB_PARALLEL = THUMB_WORKERS * 2
 
 function requestThumb(id, visible) {
-  if (thumbUrls.has(id)) return
+  if (thumbUrls.has(id) || thumbIds.has(id)) return
   const state = thumbQueued.get(id)
   if (state && (state !== 'background' || !visible)) return
   if (state) {
@@ -298,38 +378,52 @@ function pumpThumbs() {
   }
 }
 
-let thumbWorker = null
+const thumbWorkers = [] // { worker, busy }
 let thumbWorkerBroken = false
 let thumbJob = 0
 const thumbJobs = new Map() // номер → { resolve, reject }
 
-/** Мініатюра з фото: у фоновому потоці; немає потоків (старий браузер) — на сторінці. → Blob. Також для таблиці перевірки
- * «Завантаження з Excel» (фото з архіву ще не збережені): 40px-квадрат замість розкодування повного фото на сторінці. */
-export async function shrinkToThumb(blob) {
-  if (!thumbWorker && !thumbWorkerBroken && typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
+function thumbWorkerSlot() {
+  if (thumbWorkerBroken || typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return null
+  // найменш завантажений потік; усі зайняті, а ще можна — новий
+  let slot = thumbWorkers.reduce((best, s) => (!best || s.busy < best.busy ? s : best), null)
+  if ((!slot || slot.busy > 0) && thumbWorkers.length < THUMB_WORKERS) {
     try {
-      thumbWorker = new Worker(new URL('./thumb-worker.js', import.meta.url), { type: 'module' })
-      thumbWorker.onmessage = ({ data }) => {
+      const worker = new Worker(new URL('./thumb-worker.js', import.meta.url), { type: 'module' })
+      slot = { worker, busy: 0 }
+      const own = slot
+      worker.onmessage = ({ data }) => {
         const job = thumbJobs.get(data.id)
         thumbJobs.delete(data.id)
+        own.busy--
         if (data.error) job?.reject(new Error(data.error))
         else job?.resolve(data.blob)
       }
-      thumbWorker.onerror = () => {
+      worker.onerror = () => {
         thumbWorkerBroken = true
-        thumbWorker = null
+        for (const s of thumbWorkers) s.worker.terminate()
+        thumbWorkers.length = 0
         for (const job of thumbJobs.values()) job.reject(new Error('worker'))
         thumbJobs.clear()
       }
+      thumbWorkers.push(slot)
     } catch {
-      thumbWorkerBroken = true
+      thumbWorkerBroken = !thumbWorkers.length
     }
   }
-  if (thumbWorker) {
+  return thumbWorkers.length ? slot : null
+}
+
+/** Мініатюра з фото: у фонових потоках; немає потоків (старий браузер) — на сторінці. → Blob. Також для таблиці перевірки
+ * «Завантаження з Excel» (фото з архіву ще не збережені): 40px-квадрат замість розкодування повного фото на сторінці. */
+export async function shrinkToThumb(blob) {
+  const slot = thumbWorkerSlot()
+  if (slot) {
     const id = ++thumbJob
+    slot.busy++
     return new Promise((resolve, reject) => {
       thumbJobs.set(id, { resolve, reject })
-      thumbWorker.postMessage({ id, blob, side: THUMB_SIDE })
+      slot.worker.postMessage({ id, blob, side: THUMB_SIDE })
     })
   }
   const bitmap = await createImageBitmap(blob)
@@ -384,6 +478,7 @@ async function makeThumb(id) {
     const thumb = await shrinkToThumb(source)
     if (thumbUrls.has(id)) return
     thumbUrls.set(id, URL.createObjectURL(thumb))
+    thumbIds.add(id)
     thumbFailed.delete(id)
     saveThumb(id, thumb)
   } catch {
@@ -399,14 +494,29 @@ async function makeThumb(id) {
 function fillThumbs(ids) {
   if (!thumbsReady) return
   const wanted = new Set(ids)
-  for (const id of ids) if (!thumbUrls.has(id) && (localIds.has(id) || archiveIds.has(id)) && !thumbFailed.has(id)) requestThumb(id, false)
-  const gone = [...thumbUrls.keys()].filter((id) => !wanted.has(id) && !pendingIds.has(id) && !localIds.has(id))
+  for (const id of ids) {
+    if (!thumbUrls.has(id) && !thumbIds.has(id) && (localIds.has(id) || archiveIds.has(id)) && !thumbFailed.has(id)) requestThumb(id, false)
+  }
+  const gone = [...new Set([...thumbIds, ...thumbUrls.keys()])].filter((id) => !wanted.has(id) && !pendingIds.has(id) && !localIds.has(id))
   if (!gone.length || !ids.length) return
   for (const id of gone) {
-    URL.revokeObjectURL(thumbUrls.get(id))
+    const url = thumbUrls.get(id)
+    if (url) URL.revokeObjectURL(url)
     thumbUrls.delete(id)
+    thumbIds.delete(id)
   }
-  txRun(['thumbs'], (tx) => gone.forEach((id) => tx.objectStore('thumbs').delete(id))).catch(() => {})
+  deleteThumbsGradually(gone)
+}
+
+/*
+ * Зайві мініатюри — з бази невеликими пачками: один великий запис (тисячі файлів, секунди) тримав би чергу бази, і рядки на
+ * екрані чекали б своїх мініатюр, доки він не скінчиться (вимірювання 2026-12-06: 7 700 видалень — фото в таблиці через 5 с).
+ */
+async function deleteThumbsGradually(ids) {
+  for (let i = 0; i < ids.length; i += 100) {
+    const part = ids.slice(i, i + 100)
+    await txRun(['thumbs'], (tx) => part.forEach((id) => tx.objectStore('thumbs').delete(id))).catch(() => {})
+  }
 }
 
 /**
@@ -420,6 +530,11 @@ export function thumbSrc(value) {
   const url = thumbUrls.get(id)
   if (url) return url
   if (!thumbsReady) return ''
+  if (thumbIds.has(id)) {
+    // мініатюра в базі — читаємо разом з рештою рядків цього кадру
+    readThumb(id)
+    return ''
+  }
   const failed = thumbFailed.get(id)
   if (failed && Date.now() - failed < THUMB_RETRY_MS) return photoSrc(value)
   requestThumb(id, true)
@@ -453,7 +568,8 @@ export function prefetchThumbs(values) {
     const id = value.slice(PREFIX.length)
     const url = thumbUrls.get(id)
     if (!url) {
-      if (!thumbFailed.has(id)) requestThumb(id, false)
+      if (thumbIds.has(id)) readThumb(id)
+      else if (!thumbFailed.has(id)) requestThumb(id, false)
       continue
     }
     if (warm.has(url)) {
@@ -476,6 +592,7 @@ export function prefetchThumbs(values) {
 async function clearThumbs() {
   for (const url of thumbUrls.values()) URL.revokeObjectURL(url)
   thumbUrls.clear()
+  thumbIds.clear()
   warm.clear()
   await txRun(['thumbs'], (tx) => tx.objectStore('thumbs').clear()).catch(() => {})
   emitThumbs()

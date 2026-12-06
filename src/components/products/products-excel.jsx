@@ -214,8 +214,18 @@ function releaseSourceUrls() {
  */
 const thumbUrls = new WeakMap()
 const thumbQueue = []
-const THUMB_AT_ONCE = 4
+// мініатюри готують кілька фонових потоків (lib/photos) — 8 одночасно; готові за один кадр з’являються разом, а не по одній
+// (власник 2026-12-06: «видно как фотографии подтягиваются рывками»)
+const THUMB_AT_ONCE = 8
 let thumbsRunning = 0
+const thumbReveal = []
+function revealThumb(resolve, url) {
+  thumbReveal.push(() => resolve(url))
+  if (thumbReveal.length > 1) return
+  const flush = () => thumbReveal.splice(0).forEach((run) => run())
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(flush)
+  else setTimeout(flush, 16)
+}
 function pumpThumbQueue() {
   while (thumbsRunning < THUMB_AT_ONCE && thumbQueue.length) {
     const job = thumbQueue.shift()
@@ -235,7 +245,7 @@ function sourceThumbUrl(source) {
           const small = await shrinkToThumb(blob).catch(() => blob)
           const url = URL.createObjectURL(small)
           createdUrls.add(url)
-          resolve(url)
+          revealThumb(resolve, url)
         } catch {
           resolve('')
         }
