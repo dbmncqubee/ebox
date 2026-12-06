@@ -102,8 +102,9 @@ const ICON_FILE = (() => {
 })()
 const UNINSTALL_LNK_NAME = `Видалити ${APP_NAME}.lnk`
 // програма видалення в папці EBox (build/uninstaller/Uninstall.cs → package.json build.extraFiles)
-const UNINSTALLER_NAME = `Видалити ${APP_NAME}.exe`
-/** Що запускає «Видалити» у списку Windows: «Видалити EBox.exe», а якщо її немає — EBox.exe --uninstall (те саме вікно). */
+// назва — просто Uninstall.exe, англійською (власник 2026-12-06: «просто анинсталер на анг сделай»)
+const UNINSTALLER_NAME = 'Uninstall.exe'
+/** Що запускає «Видалити» у списку Windows: Uninstall.exe, а якщо її немає — EBox.exe --uninstall (те саме вікно). */
 const uninstallCommand = (dir) =>
   fs.existsSync(path.join(dir, UNINSTALLER_NAME)) ? `"${path.join(dir, UNINSTALLER_NAME)}"` : `"${path.join(dir, `${APP_NAME}.exe`)}" --uninstall`
 const UNINSTALL_KEY = `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${APP_NAME}`
@@ -1407,7 +1408,7 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
   // переїзд зі старої папки (%LOCALAPPDATA%ProgramsEBox): стара EBox теж має бути закрита, після встановлення її папку прибираємо
   const moveFrom = !TEST_INSTALL && !samePath(LEGACY_DIR, target) && fs.existsSync(path.join(LEGACY_DIR, `${APP_NAME}.exe`)) ? LEGACY_DIR : null
   if (moveFrom && (await runningFrom(moveFrom))) throw new Error('EBox зараз відкрита — закрийте її (і в треї) й натисніть ще раз')
-  // «Видалити EBox.exe» — справжня програма видалення в папці (build/uninstaller, приїжджає з файлами програми); ярлик
+  // Uninstall.exe — справжня програма видалення в папці (build/uninstaller, приїжджає з файлами програми); ярлик
   // «Видалити EBox.lnk» з 0.1.44 більше не потрібен (власник 2026-12-06: «а почему ярлык а не именно программа удаления?»)
   // — у розпакованій копії установника його не лишаємо, а стара папка замінюється цілком
   fs.rmSync(path.join(source, UNINSTALL_LNK_NAME), { force: true })
@@ -1495,11 +1496,10 @@ async function registerUninstall(target, sizeKb = null) {
  * зі збірки (win-unpacked) і з тимчасових папок, і чужу справжню встановлену EBox в іншій папці.
  */
 /**
- * Запис «Видалити» веде на цю папку: на «Видалити EBox.exe», якщо вона є, інакше на EBox.exe --uninstall. reg query віддає текст
- * у кодуванні консолі (кирилиця — кракозябри), тож порівнюємо без кирилиці: папка (латиницею) і чи є «--uninstall».
+ * Запис «Видалити» веде саме туди, куди має: на Uninstall.exe у цій папці, якщо вона є, інакше на EBox.exe --uninstall.
+ * Назви латиницею, тож reg query (текст у кодуванні консолі) порівнюємо прямо, без різниці великих і малих літер.
  */
-const uninstallPointsHere = (command, dir) =>
-  String(command).toLowerCase().includes(dir.toLowerCase()) && String(command).includes('--uninstall') !== fs.existsSync(path.join(dir, UNINSTALLER_NAME))
+const uninstallPointsHere = (command, dir) => String(command).trim().toLowerCase() === uninstallCommand(dir).toLowerCase()
 
 async function healUninstallEntry() {
   if (!app.isPackaged || TEST_INSTALL || process.env.EBOX_SELFTEST) return

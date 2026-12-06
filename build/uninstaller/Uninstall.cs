@@ -1,4 +1,4 @@
-// «Видалити EBox.exe» — програма видалення в папці EBox (власник 2026-12-06: «а почему ярлык а не именно программа удаления?»).
+// Uninstall.exe — програма видалення в папці EBox (власник 2026-12-06: «а почему ярлык а не именно программа удаления?»).
 // Маленький запускач: відкриває вікно видалення EBox у стилі програми (EBox.exe --uninstall, electron/setup.html) і виходить.
 // Збирається вбудованим у Windows компілятором C# (scripts/make-uninstaller.cjs) під час npm run dist:win.
 using System;
@@ -6,10 +6,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyTitle("Видалити EBox")]
+[assembly: System.Reflection.AssemblyTitle("Uninstall EBox")]
 [assembly: System.Reflection.AssemblyProduct("EBox")]
 [assembly: System.Reflection.AssemblyCompany("EBox")]
-[assembly: System.Reflection.AssemblyDescription("Видалити EBox")]
+[assembly: System.Reflection.AssemblyDescription("Uninstall EBox")]
 
 static class Uninstall
 {
