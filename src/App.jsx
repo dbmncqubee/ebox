@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppLayout } from '@/components/app/app-layout'
 import { BusinessRedirect, OldSettingsRedirect } from '@/components/app/app-menu'
@@ -35,7 +35,41 @@ const PAGE_LOADERS = {
   ReceiptPublicPage: () => import('@/pages/receipt-public-page'),
   RegisterPage: () => import('@/pages/register-page'),
 }
-const page = (name) => lazy(() => PAGE_LOADERS[name]().then((m) => ({ default: m[name] })))
+/*
+ * Сторінки — без lazy/Suspense (власник 2026-12-06: «F5 очень долго»). lazy спершу показує порожнє місце, а коли файл
+ * готовий, React ще й ПРИТРИМУЄ показ сторінки до 0,3 с (захист від блимання) — таблиця після F5 з’являлась на ~0,3 с пізніше,
+ * ніж могла. Тепер: файл уже завантажено — сторінка малюється одразу; ні — каркас показується без неї, а сторінка
+ * з’являється звичайним оновленням, щойно файл готовий. Помилка завантаження файла — як і раніше, до ErrorBoundary.
+ */
+const loadedPages = {}
+const loadPage = (name) =>
+  PAGE_LOADERS[name]().then((m) => {
+    for (const key of Object.keys(PAGE_LOADERS)) if (m[key]) loadedPages[key] = m[key]
+    return m[name]
+  })
+const page = (name) => {
+  function Page(props) {
+    const [Ready, setReady] = useState(() => loadedPages[name] ?? null)
+    useEffect(() => {
+      if (Ready) return undefined
+      let live = true
+      loadPage(name).then(
+        (Component) => live && setReady(() => Component),
+        (error) =>
+          live &&
+          setReady(() => () => {
+            throw error
+          })
+      )
+      return () => {
+        live = false
+      }
+    }, [Ready])
+    return Ready ? <Ready {...props} /> : null
+  }
+  Page.displayName = name
+  return Page
+}
 const ArchivePage = page('ArchivePage')
 const JournalPage = page('JournalPage')
 const CustomersPage = page('CustomersPage')
@@ -75,16 +109,18 @@ const START_PAGES = [
   [/\/settings(\/|$)/, 'SettingsPage'],
   [/^\/networks\/[^/]+(\/(stores|warehouses)\/[^/]+)?$/, 'SalePage'],
 ]
+/** boot.jsx: перший показ — коли файл стартової сторінки готовий (index.html вантажить його наперед — мілісекунди). */
+export let startPageReady = Promise.resolve()
 if (typeof location !== 'undefined') {
   const path = location.hash.replace(/^#/, '').split('?')[0] || '/'
   // головна сайту без входу — сторінка для гостя: касу не вантажимо; програма для Windows — завжди з касою
   const start = path === '/' ? (window.ebox?.desktop ? [null, 'SalePage'] : null) : START_PAGES.find(([pattern]) => pattern.test(path))
-  if (start) PAGE_LOADERS[start[1]]().catch(() => {})
+  if (start) startPageReady = loadPage(start[1]).catch(() => {})
 }
 
 /** Довантажити всі сторінки у фоні (після першого показу програми). */
 function preloadPages() {
-  const run = () => Object.values(PAGE_LOADERS).forEach((load) => load().catch(() => {}))
+  const run = () => Object.keys(PAGE_LOADERS).forEach((name) => loadPage(name).catch(() => {}))
   if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 3000 })
   else setTimeout(run, 1500)
 }

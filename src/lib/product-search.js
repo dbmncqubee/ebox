@@ -36,7 +36,9 @@ export function warmProductSearch(products) {
   let i = 0
   const step = (deadline) => {
     if (job !== warmJob) return
-    while (i < products.length && deadline.timeRemaining() > 1) {
+    // не довше 10 мс за раз: «вільний час» браузера буває й 50 мс, а натискання, що прийде тоді, чекало б кінця шматка
+    const until = performance.now() + 10
+    while (i < products.length && deadline.timeRemaining() > 1 && performance.now() < until) {
       // 200 за раз — перевірка часу не на кожному товарі
       for (const end = Math.min(products.length, i + 200); i < end; i++) {
         textOf(products[i])

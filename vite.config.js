@@ -7,6 +7,42 @@ import tailwindcss from '@tailwindcss/vite'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 /**
+ * Код програми — паралельно з читанням даних пристрою (власник 2026-12-06: «F5 очень долго»). main.jsx спершу чекає сховище
+ * (IndexedDB, ~0,2–0,3 с на тисячах товарів) і лише потім імпортує boot.jsx — без цього браузер аж тоді починав завантажувати й
+ * розбирати ~1 МБ коду. modulepreload лише завантажує й компілює модулі, НЕ виконує їх (порядок «спершу сховище» лишається).
+ * Також сторінки «Товари» й «Каса» — найчастіші після F5.
+ */
+const PRELOAD_PAGES = /src[\/](boot.jsx|pages[\/](store-page|sale-page).jsx)$/
+function preloadBoot() {
+  return {
+    name: 'ebox-preload-boot',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const bundle = ctx.bundle ?? {}
+        const files = new Set()
+        const css = new Set()
+        const walk = (name) => {
+          const chunk = bundle[name]
+          if (!chunk || chunk.type !== 'chunk' || files.has(name)) return
+          files.add(name)
+          chunk.viteMetadata?.importedCss?.forEach((c) => css.add(c))
+          chunk.imports.forEach(walk)
+        }
+        for (const [name, chunk] of Object.entries(bundle)) {
+          if (chunk.type === 'chunk' && chunk.facadeModuleId && PRELOAD_PAGES.test(chunk.facadeModuleId)) walk(name)
+        }
+        return [
+          ...[...css].map((file) => ({ tag: 'link', attrs: { rel: 'preload', as: 'style', href: `./${file}` }, injectTo: 'head' })),
+          ...[...files].map((file) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: '', href: `./${file}` }, injectTo: 'head' })),
+        ]
+      },
+    },
+  }
+}
+
+/**
  * Шрифт Jost (кирилиця й латиниця) — одразу з index.html, паралельно із запуском: інакше браузер просить його лише під
  * час першого показу, і текст спершу малюється системним шрифтом, а потім усе перемальовується й переміряється.
  */
@@ -28,7 +64,7 @@ function preloadFonts() {
 export default defineConfig({
   // Относительные пути, чтобы сборка открывалась по file:// в Electron
   base: './',
-  plugins: [react(), tailwindcss(), preloadFonts()],
+  plugins: [react(), tailwindcss(), preloadFonts(), preloadBoot()],
   build: {
     rollupOptions: {
       output: {
