@@ -484,6 +484,8 @@ async function runExcelImport({ network, store, items, skipped, newCurrencies, c
   }
 }
 
+const BACKGROUND_TEXT = 'Товари з’являтимуться в «Товари» частинами. Хід — кнопка з колом поруч із синхронізацією; коли все буде готово, прийде сповіщення.'
+
 function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   // іде завантаження з Excel (це чи попереднє вікно) — нове не почати, на кнопці — поступ
   const busy = useBackgroundTasks().some((task) => task.kind === EXCEL_TASK)
@@ -549,14 +551,15 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
     minStock: any((i) => i.minStock),
     photos: allItems.some((i) => i.photoSources?.length),
   }
-  const colCount = 6 + [cols.photos, cols.group, cols.purchase, cols.quantity, cols.minStock].filter(Boolean).length
+  const colCount = 7 + [cols.photos, cols.group, cols.purchase, cols.quantity, cols.minStock].filter(Boolean).length
   // поки файл читається: «Відкриваємо файл…» → «Читаємо рядки: 1 200 з 6 535…»
   const readingText =
     preview?.stage === 'rows' && preview.total
       ? `Читаємо рядки: ${(preview.done ?? 0).toLocaleString('uk')} з ${preview.total.toLocaleString('uk')}…`
       : 'Відкриваємо файл…'
 
-  // завантаження йде у фоні (рішення власника 2026-12-04): вікно можна закрити — товари з’являються в «Товари» частинами
+  // завантаження йде у фоні (рішення власника 2026-12-04): натиснули «Завантажити» — вікно одразу закривається, а про фон каже
+  // сповіщення (власник 2026-12-06); товари з’являються в «Товари» частинами, підсумок і рядки з помилками — сповіщенням у кінці
   const apply = () => {
     setError('')
     runExcelImport({
@@ -569,6 +572,8 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
       onErrors: (text) => setError(text),
       onDone: () => onOpenChange(false),
     })
+    showNotice({ title: 'Завантаження з Excel триває у фоні', text: BACKGROUND_TEXT })
+    onOpenChange(false)
   }
 
   const Stat = ({ label, value, tone }) => (
@@ -584,10 +589,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
       open={open}
       onOpenChange={(value) => {
         if (!value && busy) {
-          showNotice({
-            title: 'Завантаження з Excel триває у фоні',
-            text: 'Товари з’являтимуться в «Товари» частинами. Хід — кнопка з колом поруч із синхронізацією; коли все буде готово, прийде сповіщення.',
-          })
+          showNotice({ title: 'Завантаження з Excel триває у фоні', text: BACKGROUND_TEXT })
         }
         onOpenChange(value)
       }}
