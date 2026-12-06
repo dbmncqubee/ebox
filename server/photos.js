@@ -153,15 +153,40 @@ export function isPublicAddress(ip) {
     return true
   }
   if (net.isIPv6(ip)) {
-    const low = ip.toLowerCase()
-    if (low === '::' || low === '::1') return false
-    const mapped = low.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)
-    if (mapped) return isPublicAddress(mapped[1])
-    if (/^(fe[89ab]|fc|fd|ff)/.test(low)) return false
-    if (low.startsWith('64:ff9b:') || low.startsWith('2001:db8:')) return false
+    // розгортаємо у 8 груп: «::ffff:7f00:1» (так new URL записує ::ffff:127.0.0.1) і «::ffff:127.0.0.1» — та сама адреса
+    // (аудит 2026-12-06: шістнадцятковий запис IPv4 в IPv6 обходив перевірку й пускав на внутрішні адреси сервера)
+    const g = expandV6(ip)
+    if (!g) return false
+    const zeros = (n) => g.slice(0, n).every((x) => x === 0)
+    // ::ffff:a.b.c.d (IPv4 в IPv6) — перевіряємо як IPv4
+    if (zeros(5) && g[5] === 0xffff) return isPublicAddress(`${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`)
+    if (zeros(6)) return false // ::, ::1, старий «::a.b.c.d»
+    if (zeros(4) && g[4] === 0xffff && g[5] === 0) return false // ::ffff:0:a.b.c.d
+    if (g[0] === 0x2002) return false // 6to4 — IPv4 всередині
+    if (g[0] === 0x64 && g[1] === 0xff9b) return false // NAT64
+    if (g[0] === 0x2001 && g[1] === 0xdb8) return false
+    if ((g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xff00) === 0xff00) return false
     return true
   }
   return false
+}
+
+/** IPv6 → 8 чисел (null — не IPv6); враховує «::» і IPv4 у кінці. */
+function expandV6(ip) {
+  let text = ip.toLowerCase().split('%')[0]
+  const v4 = text.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/)
+  if (v4) {
+    const [a, b, c, d] = v4.slice(1).map(Number)
+    text = text.slice(0, -v4[0].length) + ((a << 8) | b).toString(16) + ':' + ((c << 8) | d).toString(16)
+  }
+  const [head, tail] = text.split('::')
+  const left = head ? head.split(':') : []
+  const right = tail ? tail.split(':') : []
+  const fill = text.includes('::') ? 8 - left.length - right.length : 0
+  const parts = [...left, ...Array(Math.max(0, fill)).fill('0'), ...right]
+  if (parts.length !== 8) return null
+  const out = parts.map((p) => parseInt(p, 16))
+  return out.every((n) => Number.isInteger(n) && n >= 0 && n <= 0xffff) ? out : null
 }
 
 const blocked = () => new ApiError(400, 'Посилання на фото недоступне', { code: 'PHOTO_URL' })

@@ -429,7 +429,10 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
       if (existing?.deleted && existing.data?.ownerId !== user.id) throw forbidden('Мережу з таким id вже було видалено')
       // акаунт працівника (створив власник за посиланням, server/members.js) — лише для роботи в мережі власника
       if (user.staff_of) throw forbidden('Акаунт працівника не може створити свій бізнес')
-      data = withoutPartial(data)
+      // нова мережа — без людей, прав і доходу ФОП із пристрою (аудит 2026-12-06): раніше memberIds приймались як є — можна було
+      // «вписати» в свою мережу чужого користувача й підписувати документи ДПС його ключем КЕП (server/cash.js keyDirectory).
+      // Людей додає лише сервер (запрошення, server/members.js); ФОП — server/fops.js
+      data = guardPut({ owner: true }, collection, null, { ...withoutPartial(data), memberIds: [], memberPermissions: {}, staffAccess: {} })
     } else {
       const owner = existing.data?.ownerId
       if (data.ownerId !== owner) throw forbidden('Власника мережі змінити не можна')

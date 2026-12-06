@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
+import { seedMembers } from './selftest-members.mjs'
 
 const DB_PORT = 55461
 const PORT = 8221
@@ -103,6 +104,8 @@ try {
     put('expenses', { id: 'e1', networkId: 'n1', amount: 10, category: 'Оренда', date: '2026-11-01' }),
     put('reports', { id: 'rep1', networkId: 'n1', kind: 'declaration', declaration: { details: { tin: '3012345678' } } })
   )))
+  check('нова мережа з пристрою — без людей і прав (людей додає лише запрошення)', (await pull(owner)).records.find((r) => r.collection === 'networks' && r.id === 'n1')?.data.memberIds.length === 0)
+  await seedMembers(db, 'n1', network)
   check('зміну каси з пристрою не приймаємо навіть від власника', fails(await push(owner, put('shifts', shift({ id: 'shX', registrarId: 'r1', storeId: 's1' })))))
   // зміни каси пише сервер — кладемо прямо в базу
   const shifts = [

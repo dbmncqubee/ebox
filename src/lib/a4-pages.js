@@ -54,6 +54,8 @@ function measure({ css, top, intro, running, tableHead, rows, tail }) {
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')
   frame.tabIndex = -1
+  // без скриптів (аудит 2026-12-06): вміст документа — з даних мережі; рамка лише для вимірювання
+  frame.setAttribute('sandbox', 'allow-same-origin')
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0;visibility:hidden;color-scheme:light'
   document.body.appendChild(frame)
   try {

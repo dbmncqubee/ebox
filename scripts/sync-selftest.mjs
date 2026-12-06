@@ -59,7 +59,8 @@ try {
   const A = await api('/api/auth/register', {
     body: { lastName: 'Власник', firstName: 'Тест', email: 'owner@selftest.test', password: 'Passw0rd!', legacyId: ownerLegacy },
   })
-  check('реєстрація з id пристрою', A.status === 200 && A.json.user.id === ownerLegacy && !('userCode' in A.json.user))
+  // аудит 2026-12-06: id з пристрою не приймаємо — інакше можна зайняти id видаленого працівника й успадкувати його доступ
+  check('реєстрація: id з пристрою ігнорується, id новий', A.status === 200 && A.json.user.id !== ownerLegacy && !('userCode' in A.json.user))
   const B = await api('/api/auth/register', { body: { lastName: 'Учасник', firstName: 'Тест', email: 'member@selftest.test', password: 'Passw0rd!' } })
   const C = await api('/api/auth/register', { body: { lastName: 'Сторонній', firstName: 'Тест', email: 'stranger@selftest.test', password: 'Passw0rd!' } })
   check('повторна пошта — відмова', (await api('/api/auth/register', { body: { lastName: 'x', firstName: 'y', email: 'owner@selftest.test', password: 'Passw0rd!' } })).status === 409)

@@ -561,10 +561,35 @@ function restoreBefore(oldLines, lines) {
 const byLine = (lines) => new Map((lines ?? []).filter((l) => l.price != null).map((l) => [l.productId, l]))
 
 /**
+ * Поля, що потрапляють у HTML друку на інших пристроях (аудит 2026-12-06): код валюти — лише A–Z / 0–9, логотип чека — лише картинка
+ * base64. Інше — геть (запис приймаємо, чужий код — ні).
+ */
+const CURRENCY_RE = /^[A-Z0-9]{2,10}$/
+const LOGO_RE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/
+const badCurrency = (code) => code != null && code !== '' && !CURRENCY_RE.test(String(code))
+function cleanPrintable(collection, data) {
+  if (!data || typeof data !== 'object') return data
+  if (collection === 'networks' && data.receiptLayout && typeof data.receiptLayout === 'object') {
+    const logo = data.receiptLayout.logo
+    const src = typeof logo === 'string' ? logo : logo?.src
+    if (src != null && !(typeof src === 'string' && LOGO_RE.test(src))) data = { ...data, receiptLayout: { ...data.receiptLayout, logo: null } }
+  }
+  if (collection === 'products') {
+    for (const key of ['purchaseCurrency', 'saleCurrency']) if (badCurrency(data[key])) data = { ...data, [key]: 'UAH' }
+  }
+  if (collection === 'stockDocs') {
+    if (Array.isArray(data.lines) && data.lines.some((l) => badCurrency(l?.currency))) data = { ...data, lines: data.lines.map((l) => (badCurrency(l?.currency) ? { ...l, currency: 'UAH' } : l)) }
+    if (data.payment && badCurrency(data.payment.currency)) data = { ...data, payment: { ...data.payment, currency: 'UAH' } }
+  }
+  return data
+}
+
+/**
  * Запис від людини → те, що можна зберегти (дозволені поля), або помилка FORBIDDEN.
  * old — запис на сервері (null — нового ще немає або його видалено).
  */
 export function guardPut(access, collection, old, data) {
+  data = cleanPrintable(collection, data)
   // зміни й чеки каси веде сам сервер (server/cash.js): з пристроїв їх не приймаємо ні від кого
   if ((collection === 'shifts' || collection === 'shiftsHistory') && (old?.runtime === 'server' || data.runtime === 'server')) {
     throw forbidden('Зміни й чеки каси змінює лише сервер')
@@ -597,8 +622,9 @@ export function guardPut(access, collection, old, data) {
       return withoutPartial(mergeSupplier(access, old, data))
     case 'shifts':
     case 'shiftsHistory':
-      // старі зміни, відкриті на пристрої (до каси на сервері): нових пристрій не створює
-      if ((!old && collection === 'shifts') || data.partial || !access.has(data.storeId, 'sell') || (old && old.storeId !== data.storeId)) throw forbidden('Немає прав на касу цього магазину')
+      // старі зміни, відкриті на пристрої (до каси на сервері): нових пристрій не створює — ні відкритих, ні закритих (аудит 2026-12-06:
+      // працівник дописував «продаж» у закриті зміни й повертав за ним гроші через касу сервера)
+      if (!old || data.partial || !access.has(data.storeId, 'sell') || (old && old.storeId !== data.storeId)) throw forbidden('Немає прав на касу цього магазину')
       return data
     case 'savedCarts':
       return withoutPartial(guardSavedCart(access, old, data))

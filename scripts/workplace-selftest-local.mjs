@@ -4,6 +4,7 @@
  * Перевіряє: вибір магазину, зміна, запит доступу на сьогодні й відповідь власника, хто де працює, права; а ще — що прибрані
  * 2026-12-03 прив’язка комп’ютера до магазину, «мережа магазину» й правило «не в мережі магазину» справді нічого не обмежують.
  */
+import { seedMembers } from './selftest-members.mjs'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
@@ -68,6 +69,7 @@ try {
   }
   const save = (data) => api('/api/sync/push', { token: owner.token, body: { ops: [{ opId: randomUUID(), type: 'put', collection: 'networks', id: 'n1', data }] } })
   check('мережу збережено', (await save(network)).rejected.length === 0)
+  await seedMembers(db, 'n1', network)
   const state = (p, ip) => api('/api/workplace?networkId=n1', { token: p.token, ip })
   const start = (p, storeId, ip, confirmed) => api('/api/workplace/start', { token: p.token, ip, body: { networkId: 'n1', storeId, confirmed } })
   const open = (p, storeId, ip) => api('/api/cash/open', { token: p.token, ip, body: { networkId: 'n1', storeId, registrarId: 'r1' } })

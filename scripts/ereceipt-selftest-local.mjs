@@ -36,7 +36,9 @@ const sale = { id: 'r1', publicId: 'AbCdEfGhIjKlMnOpQrStUv', type: 'sale', numbe
 const shift = { id: 'sh1', networkId: nid, storeId: 's1', registrarId: 'reg1', mode: 'test', receipts: [sale], service: [] }
 let op = 0
 await sync.push(who, { ops: [{ opId: `o${op++}`, type: 'put', collection: 'networks', id: nid, data: net }] })
-await sync.push(who, { ops: [{ opId: `o${op++}`, type: 'put', collection: 'shifts', id: 'reg1', data: shift }] })
+const saveShift = (collection, id, data) => // зміни каси пише лише сервер (server/cash.js) — у тесті кладемо прямо в базу
+  pool.query("INSERT INTO records (collection, id, scopes, data, seq) VALUES ($1, $2, $3, $4, nextval('change_seq'))", [collection, id, [`net:${nid}`], JSON.stringify(data)])
+await saveShift('shifts', 'reg1', shift)
 
 const got = await publicReceiptById(sale.publicId)
 check('чек знайдено (відкрита зміна)', got.receipt.number === 7 && got.receipt.total === 25.9, got.receipt)
@@ -47,8 +49,9 @@ check('без собівартості', !JSON.stringify(got).includes('"cost"')
 check('режим з зміни', got.receipt.mode === 'test')
 
 // зміну закрито — чек у shiftsHistory
-await sync.push(who, { ops: [{ opId: `o${op++}`, type: 'put', collection: 'shiftsHistory', id: 'sh1', data: { ...shift, closedAt: new Date().toISOString() } }, { opId: `o${op++}`, type: 'delete', collection: 'shifts', id: 'reg1' }] })
-check('чек знайдено (закрита зміна)', (await publicReceiptById(sale.publicId)).receipt.id === 'r1')
+await saveShift('shiftsHistory', 'sh1', { ...shift, closedAt: new Date().toISOString() })
+await pool.query("DELETE FROM records WHERE collection = 'shifts' AND id = 'reg1'")
+check('чек знайдено (закрита зміна)', (await publicReceiptById(sale.publicId)).receipt.number === 7)
 
 const err = async (id) => publicReceiptById(id).then(() => null, (e) => e.status)
 check('чужий id — 404', (await err('ZZZZZZZZZZZZZZZZZZZZZZ')) === 404)

@@ -254,8 +254,6 @@ function signIn({ user, token, sessionId }) {
  */
 export async function register(data) {
   const email = normalizeEmail(data.email)
-  // на пристрої вже є старий локальний акаунт із цією поштою — переносимо його id і ID-код
-  const legacy = readJson(USERS_KEY, []).find((u) => u.email === email && u.passwordHash)
   try {
     const result = await apiFetch('/api/auth/register', {
       body: {
@@ -264,7 +262,6 @@ export async function register(data) {
         middleName: data.middleName ?? '',
         email,
         password: data.password,
-        legacyId: legacy?.id,
         device: deviceForServer(),
       },
     })
@@ -291,7 +288,7 @@ export async function acceptStaffInvite(token, password) {
 /**
  * Вход по почте и паролю. Профиль добавляется в список и становится активным.
  * Сервер ще не знає цю пошту, але на пристрої є старий локальний акаунт із нею й тим самим паролем —
- * переносимо його на сервер (той самий id і ID-код) і входимо.
+ * переносимо його на сервер (пошта, ім’я й пароль; id — новий від сервера) і входимо.
  * @param {{ email: string, password: string }} data
  */
 export async function login({ email, password }) {
@@ -309,8 +306,7 @@ export async function login({ email, password }) {
               firstName: legacy.firstName || 'EBox',
               middleName: legacy.middleName ?? '',
               email: normalized,
-              password,
-              legacyId: legacy.id,
+              password, // id з пристрою сервер не бере (аудит 2026-12-06) — акаунт отримує новий
               device: deviceForServer(),
             },
           })

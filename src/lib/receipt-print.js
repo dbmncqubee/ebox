@@ -211,7 +211,7 @@ export function receiptHtml(receipt, place = {}) {
   const siteUrl = !receipt.fiscalNumber && receipt.publicId && !place.publicView ? receiptUrl(receipt.publicId) : null
 
   const render = {
-    logo: (b) => layout.logo && `<img class="logo" style="width:${b.width}%" src="${layout.logo}" alt="">`,
+    logo: (b) => layout.logo && `<img class="logo" style="width:${b.width}%" src="${escapeHtml(layout.logo)}" alt="">`,
     storeName: (b) => {
       const text = (b.text || place.storeName || place.unitName || '').trim()
       return (

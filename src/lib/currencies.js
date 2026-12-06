@@ -189,7 +189,8 @@ export function formatAmount(value, code = BASE_CURRENCY, kind = 'fiat') {
     const format = fiatFormats.get(code)
     if (format) return format.format(number)
   }
-  return `${plainFormat(kind === 'fiat' ? 2 : 0, priceDecimals(kind)).format(number)} ${code}`
+  // код не зі списку — лише якщо він як код валюти (A–Z, 0–9): інакше в HTML документа (друк) потрапив би чужий код (аудит 2026-12-06)
+  return `${plainFormat(kind === 'fiat' ? 2 : 0, priceDecimals(kind)).format(number)}${CUSTOM_CODE.test(String(code)) ? ` ${code}` : ''}`
 }
 
 // формати чисел без знака валюти — за кількістю знаків після коми (створюються один раз)

@@ -7,7 +7,7 @@ import { promisify } from 'node:util'
 import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib'
 
 import * as auth from './auth.js'
-import { clientIp } from './login-guard.js'
+import { assertRate, clientIp } from './login-guard.js'
 import { listClientErrors, reportClientError, reportCsp } from './client-errors.js'
 import * as members from './members.js'
 import { ApiError } from './auth.js'
@@ -147,7 +147,16 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/auth/login') return send(res, 200, await auth.login(await readBody(req, SMALL_BODY), clientIp(req))), true
     if (route === 'GET /api/health') return send(res, 200, { ok: true }), true
     // електронний чек для покупця — без входу, за секретним publicId (server/ereceipt.js)
-    if (req.method === 'GET' && url.pathname.startsWith('/api/public/receipt/')) return send(res, 200, await publicReceiptById(decodeURIComponent(url.pathname.slice('/api/public/receipt/'.length)))), true
+    if (req.method === 'GET' && url.pathname.startsWith('/api/public/receipt/')) {
+      assertRate(`receipt:${clientIp(req)}`, 120, 60_000)
+      let id = ''
+      try {
+        id = decodeURIComponent(url.pathname.slice('/api/public/receipt/'.length))
+      } catch {
+        id = ''
+      }
+      return send(res, 200, await publicReceiptById(id)), true
+    }
     // загублені фото з резервної копії — з ключем адміністратора, без входу користувача (scripts/restore-photos.cjs)
     if (route === 'POST /api/photos/restore' || route === 'POST /api/photos/restore/missing') {
       if (!hasUploadKey(req)) return send(res, 401, { error: 'Потрібен ключ адміністратора', code: 'UNAUTHORIZED' }), true

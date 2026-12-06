@@ -55,7 +55,7 @@ export function TerminalDialog({ title, saved = null, taken = new Map(), open, o
 
   const portNumber = Number(port)
   const hostError = connection === 'network' ? checkTerminalHost(host) : ''
-  const portError = connection === 'network' && !(Number.isInteger(portNumber) && portNumber > 0 && portNumber < 65536) ? 'Від 1 до 65535' : ''
+  const portError = connection === 'network' && !(Number.isInteger(portNumber) && portNumber >= 1024 && portNumber < 65536) ? 'Від 1024 до 65535' : '' // як electron/terminal.cjs
   const invalid = Boolean(hostError || portError)
   const draft = connection === 'usb' ? { connection: 'usb', port: TERMINAL_PORT.usb } : { connection: 'network', host: host.trim(), port: portNumber }
   const reachable = terminalReachableHere(draft)

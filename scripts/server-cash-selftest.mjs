@@ -8,6 +8,7 @@
 //   власника → зміна в історії; касира каси змінили — наступна зміна від його імені; той самий касир на двох касах —
 //   відмова. Вимкнена каса: зміна й чеки без ДПС, своя нумерація, тестовий чек на ній не повертається. Каса без касира
 //   чи без його ключа КЕП — продаж без ДПС.
+import { seedMembers } from './selftest-members.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 
@@ -116,6 +117,7 @@ try {
     },
   }
   await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-net-1', type: 'put', collection: 'networks', id: networkId, data: network }] })
+  await seedMembers(db, networkId, network)
   const base = { networkId, storeId: 's1', registrarId: 'prro-4000000009' }
   // товари для чеків нижче: ціну сервер звіряє з карткою (server/pricing.js)
   const cards = [...Array.from({ length: 10 }, (_, i) => [i, 10 + i]), [20, 33.3], [21, 5], [77, 50], [99, 50]]

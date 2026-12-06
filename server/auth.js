@@ -8,7 +8,7 @@ import { randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual, createHas
 import { promisify } from 'node:util'
 
 import { pool } from './db.js'
-import { assertAllowed, assertCanRegister, recordFailure, recordSuccess } from './login-guard.js'
+import { assertAllowed, assertCanRegister, holdAttempt, recordFailure, recordSuccess } from './login-guard.js'
 
 const scrypt = promisify(scryptCb)
 
@@ -25,9 +25,31 @@ const sha256 = (text) => createHash('sha256').update(text).digest('hex')
 const normalizeEmail = (email) => String(email ?? '').trim().toLowerCase()
 const clean = (text, max = 100) => String(text ?? '').trim().slice(0, max)
 
+/**
+ * Перевірки пароля (scrypt: ~16 МБ і потік із пулу Node кожна) — не більше 4 одночасно, у черзі — до 200, решта — 429
+ * (аудит 2026-12-06: сотні одночасних входів займали пул, яким сервер віддає й файли сайту, — сайт гальмував у всіх).
+ */
+const SCRYPT_AT_ONCE = 4
+const SCRYPT_QUEUE = 200
+let scryptBusy = 0
+const scryptWaiting = []
+async function scryptSlot(fn) {
+  if (scryptBusy >= SCRYPT_AT_ONCE) {
+    if (scryptWaiting.length >= SCRYPT_QUEUE) throw new ApiError(429, 'Сервер зайнятий. Спробуйте за хвилину.', { code: 'TOO_MANY_ATTEMPTS' })
+    await new Promise((resolve) => scryptWaiting.push(resolve))
+  }
+  scryptBusy++
+  try {
+    return await fn()
+  } finally {
+    scryptBusy--
+    scryptWaiting.shift()?.()
+  }
+}
+
 export async function hashPassword(password) {
   const salt = randomBytes(16)
-  const hash = await scrypt(String(password), salt, 64)
+  const hash = await scryptSlot(() => scrypt(String(password), salt, 64))
   return `scrypt$${salt.toString('base64')}$${hash.toString('base64')}`
 }
 
@@ -35,11 +57,13 @@ async function checkPassword(password, stored) {
   const [kind, saltB64, hashB64] = String(stored).split('$')
   if (kind !== 'scrypt') return false
   const expected = Buffer.from(hashB64, 'base64')
-  const actual = await scrypt(String(password), Buffer.from(saltB64, 'base64'), expected.length)
+  const actual = await scryptSlot(() => scrypt(String(password), Buffer.from(saltB64, 'base64'), expected.length))
   return timingSafeEqual(actual, expected)
 }
 
-const UUID_RE = /^[0-9a-f-]{8,64}$/i
+// пошти немає — пароль перевіряємо проти «порожнього» геша: відповідь так само довга, за часом не видно, чи є така пошта
+const DUMMY_HASH = `scrypt$${Buffer.alloc(16).toString('base64')}$${Buffer.alloc(64).toString('base64')}`
+
 
 /** Користувач для пристрою: профіль без пароля (і з поштою — лише для себе). */
 export function toAccount(row) {
@@ -98,8 +122,9 @@ export async function register(body, ip) {
     if ((await client.query('SELECT 1 FROM users WHERE email = $1', [email])).rowCount) {
       throw new ApiError(409, 'Користувач із такою поштою вже зареєстрований', { code: 'EMAIL_TAKEN', field: 'email' })
     }
-    let id = UUID_RE.test(body.legacyId ?? '') ? body.legacyId : randomUUID()
-    if ((await client.query('SELECT 1 FROM users WHERE id = $1', [id])).rowCount) id = randomUUID()
+    // id — завжди новий (аудит 2026-12-06): свій id із пристрою (legacyId) дозволяв зайняти id видаленого працівника й успадкувати
+    // його сліди в журналі й чеках; дані з часів до сервера стерто (2026-12-04)
+    const id = randomUUID()
     const profile = { lastName, firstName, middleName: clean(body.middleName), avatarUrl: '' }
     const { rows } = await client.query(
       'INSERT INTO users (id, email, password_hash, profile) VALUES ($1, $2, $3, $4) RETURNING *',
@@ -120,13 +145,20 @@ export async function login(body, ip) {
   const email = normalizeEmail(body.email)
   // на паузі після кількох помилок — пароль навіть не перевіряємо
   assertAllowed(email, ip)
-  const { rows } = await pool.query('SELECT * FROM users WHERE email = $1', [email])
-  const user = rows[0]
-  if (!user || !(await checkPassword(body.password, user.password_hash))) {
-    recordFailure(email, ip)
-    throw new ApiError(401, 'Неправильна пошта або пароль', { code: 'INVALID_CREDENTIALS' })
+  // спробу рахуємо ДО перевірки пароля: одночасні запити не проскакують повз лічильник (аудит 2026-12-06)
+  const release = holdAttempt(email)
+  let user
+  try {
+    user = (await pool.query('SELECT * FROM users WHERE email = $1', [email])).rows[0]
+    const ok = await checkPassword(body.password, user?.password_hash ?? DUMMY_HASH)
+    if (!user || !ok) {
+      recordFailure(email, ip)
+      throw new ApiError(401, 'Неправильна пошта або пароль', { code: 'INVALID_CREDENTIALS' })
+    }
+    recordSuccess(email)
+  } finally {
+    release()
   }
-  recordSuccess(email)
   const session = await createSession(pool, user.id, body.device)
   return { ...session, user: toAccount(user) }
 }

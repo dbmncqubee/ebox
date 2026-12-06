@@ -184,10 +184,14 @@ function withBonuses(raw) {
   return next
 }
 
+/** Логотип чека: лише PNG / JPEG / WebP / GIF у base64 — без лапок і пробілів. */
+export const LOGO_RE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/
+
 export function normalizeReceiptLayout(raw = {}) {
   const d = DEFAULT_RECEIPT_LAYOUT
   const logoSrc = typeof raw.logo === 'string' ? raw.logo : raw.logo?.src
-  const logo = typeof logoSrc === 'string' && logoSrc.startsWith('data:image/') ? logoSrc : null
+  // лише картинка base64 (аудит 2026-12-06: «data:image/…" onerror=…» виходило з атрибута src і запускало чужий код на друці)
+  const logo = typeof logoSrc === 'string' && LOGO_RE.test(logoSrc) ? logoSrc : null
   return {
     width: clamp(raw.width, RECEIPT_LIMITS.width, d.width),
     separator: oneOf(raw.separator, SEPARATORS, d.separator),

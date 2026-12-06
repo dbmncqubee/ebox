@@ -3,6 +3,7 @@
 // Рішення власника 2026-12-01: один ключ КЕП = одна організація, ключі — у власника. Каси з ДПС кожної організації — її ключем;
 // магазин продає від організації своєї ГО; видалили — її каси геть; старі дані (чужі ФОП, каси без організації, підсумки доходу
 // прибраної сторінки «ФОП і ліміт») — при запуску.
+import { seedMembers } from './selftest-members.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 
@@ -86,6 +87,7 @@ try {
     },
   }
   await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-net', type: 'put', collection: 'networks', id: networkId, data: network }] })
+  await seedMembers(db, networkId, network)
 
   await assert.rejects(api(owner.token, 'POST', '/api/fops', { action: 'tax', networkId }), (e) => e.code === 'BAD_ACTION')
   ok('дохід і ліміт ФОП прибрано — дії «tax» немає')

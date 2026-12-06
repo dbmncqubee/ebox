@@ -7,7 +7,7 @@
 import { ApiError } from './auth.js'
 import { pool } from './db.js'
 
-const ID_RE = /^[A-Za-z0-9_-]{16,64}$/
+const ID_RE = /^[A-Za-z0-9_-]{22}$/ // 16 випадкових байтів base64url (server/cash.js safePublicId)
 
 /** Реквізити продавця для чека (як lib/prro receiptPlace; вигляд чека — layoutRaw, нормалізує сторінка). */
 function placeOf(network, storeId, prroId) {
@@ -31,13 +31,31 @@ function placeOf(network, storeId, prroId) {
   }
 }
 
-/** Чек для покупця: без id людей, без телефону покупця й без собівартості. */
+/** Лише перелічені поля об’єкта (порожні — геть). */
+const pick = (obj, keys) => {
+  if (!obj || typeof obj !== 'object') return undefined
+  const out = {}
+  for (const key of keys) if (obj[key] !== undefined && obj[key] !== null) out[key] = obj[key]
+  return Object.keys(out).length ? out : undefined
+}
+
+const RECEIPT_FIELDS = ['type', 'number', 'localNumber', 'fiscalNumber', 'offline', 'controlNumber', 'mac', 'mode', 'createdAt', 'total', 'subtotal', 'discount', 'manualDiscount', 'vatPayer', 'nofiscal', 'publicId', 'method', 'cashierName']
+const LINE_FIELDS = ['name', 'code', 'sku', 'quantity', 'price', 'discount', 'unit', 'vat', 'serials']
+
+/**
+ * Чек для покупця — ЛИШЕ те, що надруковано на чеку (аудит 2026-12-06: раніше віддавали все, крім кількох полів, — і залишок бонусів
+ * покупця, причину повернення, хто повертав, внутрішні id; посилання пересилають). Покупець — лише ім’я, без телефону й залишку бонусів.
+ */
 function publicReceipt(r) {
-  const { sellerId: _s, refundedById: _r, customer, ...rest } = r
   return {
-    ...rest,
-    lines: (rest.lines ?? []).map(({ cost: _c, ...l }) => l),
-    ...(customer ? { customer: { name: String(customer.name ?? '').split(' ')[0] } } : {}),
+    ...pick(r, RECEIPT_FIELDS),
+    lines: (Array.isArray(r.lines) ? r.lines : []).map((l) => pick(l, LINE_FIELDS) ?? {}),
+    payments: pick(r.payments, ['cash', 'card', 'received', 'change', 'rounding']),
+    card: pick(r.card, ['paymentSystem', 'pan', 'authCode', 'rrn', 'terminalId', 'acquirer', 'bank', 'merchant']),
+    partPay: pick(r.partPay, ['kind', 'order', 'paid']),
+    refundOf: pick(r.refundOf, ['fiscalNumber', 'number']),
+    bonus: pick(r.bonus, ['accrued', 'spent', 'withdrawn', 'restored']),
+    ...(r.customer?.name ? { customer: { name: String(r.customer.name).split(' ')[0] } } : {}),
   }
 }
 

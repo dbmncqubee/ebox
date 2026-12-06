@@ -15,6 +15,9 @@ const tcp = require('node:net')
 const os = require('node:os')
 
 const CONNECT_MS = 5000
+const WS_PORT = 3000 // драйвер банку genericDriverJson
+const SCAN_PORT = 2000 // «Знайти автоматично» шукає лише порт термінала
+const MIN_PORT = 1024
 const links = new Map()
 
 /** Цей комп’ютер або приватна мережа (10.x, 172.16–31.x, 192.168.x, 169.254.x). */
@@ -32,7 +35,10 @@ function check({ id, kind, host, port } = {}) {
   if (kind !== 'tcp' && kind !== 'ws') throw new Error('Невідомий спосіб зв’язку з терміналом')
   if (typeof host !== 'string' || !isLocalHost(host.trim())) throw new Error('Адреса термінала має бути в мережі магазину')
   const p = Number(port)
-  if (!Number.isInteger(p) || p < 1 || p > 65535) throw new Error('Неправильний порт')
+  // аудит 2026-12-06: сторінка не відкриє довільне з’єднання — драйвер банку лише на цьому комп’ютері й лише порт 3000,
+  // термінал у мережі — не службові порти (до 1024: спільні папки, вхід у роутер тощо)
+  if (kind === 'ws' && (!['localhost', '127.0.0.1'].includes(host.trim()) || p !== WS_PORT)) throw new Error('Драйвер банку — лише на цьому комп’ютері, порт 3000')
+  if (!Number.isInteger(p) || p < MIN_PORT || p > 65535) throw new Error(`Неправильний порт: від ${MIN_PORT} до 65535`)
   return { id, kind, host: host.trim(), port: p }
 }
 
@@ -165,7 +171,7 @@ let scanning = null
 
 function scanLan({ port } = {}) {
   const p = Number(port)
-  if (!Number.isInteger(p) || p < 1 || p > 65535) return Promise.reject(new Error('Неправильний порт'))
+  if (p !== SCAN_PORT) return Promise.reject(new Error('Неправильний порт'))
   if (scanning) return scanning // друге натискання під час пошуку — той самий пошук
   scanning = (async () => {
     const subnets = subnetsToScan()

@@ -88,6 +88,15 @@ try {
   check('свої помилки видно (без чужих і без звітів до входу)', mine.length === 1 && mine[0].message === 'Каса не відкрилась', JSON.stringify(mine))
   check('список помилок без входу — 401', (await api('/api/client-errors')).status === 401)
 
+  // --- аудит 2026-12-06: криві адреси, проксі ДПС, посилання на чек ---
+  const bad = await fetch(`${base}/%E0%A4%A`).catch(() => null)
+  check('крива адреса — не падаємо', bad && bad.status < 500 && (await fetch(`${base}/api/health`)).ok, String(bad?.status))
+  check('проксі ДПС: лише POST', (await fetch(`${base}/dps-fs/doc`)).status === 404)
+  check('проксі ДПС: лише /doc і /cmd', (await fetch(`${base}/dps-fs/admin`, { method: 'POST', body: 'x' })).status === 404)
+  const big = await fetch(`${base}/dps-fs/doc`, { method: 'POST', body: Buffer.alloc(1024 * 1024 + 10) }).catch(() => null)
+  check('проксі ДПС: тіло понад 1 МБ — 413', big?.status === 413, String(big?.status))
+  check('чек: короткий / вигаданий id — 404', (await api('/api/public/receipt/abc')).status === 404 && (await api('/api/public/receipt/AAAAAAAAAAAAAAAAAAAAAA')).status === 404)
+
   // --- заголовки й стиснення ---
   const page = await fetch(`${base}/`)
   check('HSTS', /max-age=\d+/.test(page.headers.get('strict-transport-security') ?? ''))

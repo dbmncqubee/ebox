@@ -11,7 +11,7 @@
  *
  * API (server/api.js): POST /api/cash/open | check | receipt | find-sale | service | close, GET /api/cash/status.
  */
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
 import { accessOf, hideCost, receiptWithoutCost, seesStock, viewRecord } from './access.js'
 import { ApiError, toAccount } from './auth.js'
@@ -228,18 +228,34 @@ const fiscalFields = (r) => ({ fiscalNumber: r.fiscalNumber, offline: r.offline,
 
 /* ---------- зміни (записи синхронізації) ---------- */
 
-async function openShiftOf(registrarId) {
+/**
+ * Відкрита зміна каси ЦІЄЇ мережі. Запис зміни — за id каси (registrarId), а id кас мережа задає сама (prro-<ФН>, local:<магазин>,
+ * свої): зміна іншої мережі з тим самим id — не наша (аудит 2026-12-06: за самим ФН ПРРО з чужого чека можна було «приєднатися»
+ * до чужої зміни — побачити всі її чеки — і закрити її або дописати в неї).
+ */
+async function openShiftOf(registrarId, networkId) {
   const { rows } = await pool.query("SELECT data FROM records WHERE collection = 'shifts' AND id = $1 AND NOT deleted", [registrarId])
-  return rows[0]?.data ?? null
+  const shift = rows[0]?.data ?? null
+  return shift && shift.networkId === networkId ? shift : null
+}
+
+/** Касою з таким id уже працює ІНША мережа (відкрита зміна чи закриті) — відкрити тут не можна: запис зміни спільний за id. */
+async function kasaTakenElsewhere(registrarId, networkId) {
+  const { rows } = await pool.query(
+    `SELECT 1 FROM records WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted
+       AND (id = $1 OR data->>'registrarId' = $1) AND data->>'networkId' IS DISTINCT FROM $2 LIMIT 1`,
+    [registrarId, networkId]
+  )
+  return rows.length > 0
 }
 
 /**
  * Наскрізні номери каси (внутрішні EBox): наступна зміна (без ДПС) і наступний чек — ОКРЕМО для кожного режиму (вимкнена,
  * тестова, робоча): чеки одного режиму не зсувають нумерацію іншого. Для людей у фіскальних чеках — номер ДПС.
  */
-async function counters(registrarId, mode) {
-  const history = await readRecords('shiftsHistory', { registrarId })
-  const open = await openShiftOf(registrarId)
+async function counters(networkId, registrarId, mode) {
+  const history = await readRecords('shiftsHistory', { registrarId, networkId })
+  const open = await openShiftOf(registrarId, networkId)
   const shifts = [...history.map((r) => r.data), ...(open ? [open] : [])].filter((s) => modeOf(s.mode) === modeOf(mode))
   const shiftNo = shifts.reduce((m, s) => Math.max(m, Number(s.number) || 0), 0)
   const receiptNo = shifts.flatMap((s) => [...(s.receipts ?? []), ...(s.service ?? [])]).reduce((m, r) => Math.max(m, Number(r.number) || 0), 0)
@@ -269,6 +285,22 @@ function recordsFor(network, user, records) {
   return (records ?? []).map((r) => (r.collection === 'products' && r.data ? { ...r, data: viewRecord(access, 'products', r.data) } : r)).filter((r) => r.collection !== 'products' || r.data)
 }
 
+/**
+ * Секретний id електронного чека (посилання #/r/<id>, server/ereceipt.js): з пристрою — лише 22 символи base64url (16 випадкових байтів)
+ * і ще ніде не вжитий; інакше — новий із сервера (аудит 2026-12-06: id був будь-який від 16 символів, і чужий уже відомий id можна
+ * було повторити).
+ */
+async function safePublicId(asked) {
+  if (typeof asked === 'string' && /^[A-Za-z0-9_-]{22}$/.test(asked)) {
+    const { rows } = await pool.query(
+      "SELECT 1 FROM records WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->'receipts' @> $1::jsonb LIMIT 1",
+      [JSON.stringify([{ publicId: asked }])]
+    )
+    if (!rows.length) return asked
+  }
+  return randomBytes(16).toString('base64url')
+}
+
 /* ---------- API ---------- */
 
 /** ПРРО зміни (стара зміна — id каси = id ПРРО). */
@@ -280,7 +312,7 @@ const shiftPrro = (shift) => shift.prroId ?? (isLocalRegistrar(shift.registrarId
  */
 async function requireShiftSeller(network, user, storeId, registrarId) {
   await requireSeller(network, user, storeId, registrarId)
-  const shift = await openShiftOf(registrarId)
+  const shift = await openShiftOf(registrarId, network.id)
   if (!shift || shift.storeId !== storeId) throw new ApiError(409, 'Спершу відкрийте зміну', { code: 'NO_SHIFT' })
   const cashier = shift.fiscal ? await cashierForShift(network, shift) : null
   return { cashier, shift }
@@ -300,8 +332,11 @@ export async function openShift(who, body) {
   const { kasa, cashier } = await requireSeller(network, user, storeId, registrarId)
   return inQueue(registrarId, async () => {
     // зміна каси вже відкрита (будь-ким, з будь-якого пристрою) — приєднатися
-    const current = await openShiftOf(registrarId)
+    const current = await openShiftOf(registrarId, network.id)
     if (current) return seenBy(network, user, { shift: current, joined: true, records: [] })
+    if (await kasaTakenElsewhere(registrarId, network.id)) {
+      throw new ApiError(409, 'Каса з таким номером уже працює в іншому бізнесі. Зверніться в підтримку EBox.', { code: 'KASA_TAKEN' })
+    }
     // без касира, ПРРО чи ключа — зміна без ДПС (ctx немає): чеки нефіскальні; інакше — режим ПРРО
     const mode = cashier.fiscal ? modeOf(kasaMode(network, kasa)) : 'off'
     const prroId = cashier.fiscal ? kasa.prroId : null
@@ -330,7 +365,7 @@ export async function openShift(who, body) {
       const result = await fiscal(() => e.register(ctx, serviceDocument(ctx, DOC.OPEN_SHIFT), { financial: false, kind: 'open' }))
       fiscalShift = { openFiscalNumber: result.fiscalNumber, offline: result.offline, openLocalNumber: result.localNum }
     }
-    const { nextShift } = await counters(registrarId, mode)
+    const { nextShift } = await counters(network.id, registrarId, mode)
     const shift = {
       id: randomUUID(),
       number: nextShift,
@@ -412,7 +447,7 @@ async function checkPart(network, draft, shift) {
   if (!cartId) throw new ApiError(400, 'Немає відкладеного кошика для часткової сплати')
   const { rows } = await pool.query(
     `SELECT r AS receipt FROM records, jsonb_array_elements(data->'receipts') r
-     WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'networkId' = $1
+     WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server' AND data->>'networkId' = $1
        AND data->'receipts' @> $2::jsonb AND r->'partPay'->>'savedCartId' = $3`,
     [String(network.id), JSON.stringify([{ partPay: { savedCartId: cartId } }]), cartId]
   )
@@ -454,7 +489,7 @@ async function checkPartReturn(network, draft, original) {
   if (cartId) {
     const { rows } = await pool.query(
       `SELECT 1 FROM records, jsonb_array_elements(data->'receipts') r
-       WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'networkId' = $1
+       WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server' AND data->>'networkId' = $1
          AND data->'receipts' @> $2::jsonb AND r->'partPay'->>'savedCartId' = $3 AND r->'partPay'->>'kind' = 'final' AND r->>'type' = 'sale' LIMIT 1`,
       [String(network.id), JSON.stringify([{ partPay: { savedCartId: cartId, kind: 'final' } }]), cartId]
     )
@@ -465,11 +500,14 @@ async function checkPartReturn(network, draft, original) {
   draft.partPay = { ...original.partPay }
 }
 
-/** Чек продажу мережі за id (відкриті й закриті зміни всіх магазинів) — для повернення з будь-якого магазину мережі. */
+/**
+ * Чек продажу мережі за id (відкриті й закриті зміни всіх магазинів) — для повернення з будь-якого магазину мережі. Лише зміни, які
+ * вів сам сервер (runtime = server): «продаж», дописаний пристроєм у закриті зміни, не стає підставою для повернення грошей (аудит 2026-12-06).
+ */
 async function findSale(networkId, receiptId) {
   if (typeof receiptId !== 'string' || !receiptId) return null
   const { rows } = await pool.query(
-    `SELECT data FROM records WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted
+    `SELECT data FROM records WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server'
        AND data->>'networkId' = $1 AND data->'receipts' @> $2::jsonb LIMIT 1`,
     [String(networkId), JSON.stringify([{ id: receiptId }])]
   )
@@ -483,7 +521,7 @@ async function findSale(networkId, receiptId) {
 async function returnedOf(networkId, receiptId) {
   const { rows } = await pool.query(
     `SELECT r AS receipt FROM records, jsonb_array_elements(data->'receipts') r
-     WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'networkId' = $1
+     WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server' AND data->>'networkId' = $1
        AND data->'receipts' @> $2::jsonb AND r->'refundOf'->>'receiptId' = $3`,
     [String(networkId), JSON.stringify([{ refundOf: { receiptId } }]), receiptId]
   )
@@ -728,10 +766,11 @@ export async function addReceipt(who, body) {
       throw new ApiError(403, 'Немає правила «Продавати без фіскалізації»', { code: 'FORBIDDEN' })
     }
     const money = bonusOf(network, draft, original, customer, agreed)
-    const { nextReceipt } = await counters(registrarId, shift.mode)
+    const { nextReceipt } = await counters(network.id, registrarId, shift.mode)
     const receipt = {
       ...draft,
       id: typeof draft.id === 'string' && draft.id ? draft.id : randomUUID(),
+      publicId: await safePublicId(draft.publicId),
       number: nextReceipt,
       fiscalNumber: null,
       offline: undefined,
@@ -806,7 +845,7 @@ export async function serviceCash(who, body) {
       const inDrawer = round2(cash + service)
       if (amount > inDrawer) throw new ApiError(409, `У касі лише ${inDrawer.toFixed(2).replace('.', ',')} грн готівки`, { code: 'NOT_ENOUGH_CASH' })
     }
-    const { nextReceipt } = await counters(registrarId, shift.mode)
+    const { nextReceipt } = await counters(network.id, registrarId, shift.mode)
     const op = {
       id: typeof draft.id === 'string' && draft.id ? draft.id : randomUUID(),
       type: draft.type,
@@ -840,7 +879,7 @@ export async function closeShift({ user }, body) {
   const storeId = String(body?.storeId ?? '')
   const registrarId = String(body?.registrarId ?? '')
   return inQueue(registrarId, async () => {
-    const shift = await openShiftOf(registrarId)
+    const shift = await openShiftOf(registrarId, network.id)
     if (!shift || shift.storeId !== storeId) return { shift: null, records: [] } // уже закрито
     if (!isPerson(network, user.id)) throw new ApiError(403, 'Немає доступу до цієї мережі')
     // зміна каси — спільна для всіх, хто продає в магазині: закриває будь-хто з них (або з правилом «Закривати чужу зміну»)
@@ -871,7 +910,7 @@ export async function closeShift({ user }, body) {
         if (error.dpsCode !== 5) throw error // 5 — зміну в ДПС уже закрито
       }
     }
-    const latest = (await openShiftOf(registrarId)) ?? shift
+    const latest = (await openShiftOf(registrarId, network.id)) ?? shift
     const closed = {
       ...latest,
       ...(latest.fiscal ? { fiscal: { ...latest.fiscal, ...fiscalClose } } : {}),
@@ -923,7 +962,7 @@ export async function status({ user }, url) {
   const store = createPgStore()
   const registers = []
   for (const kasa of kasyOf(network, storeId)) {
-    const shift = await openShiftOf(kasa.id)
+    const shift = await openShiftOf(kasa.id, network.id)
     const cashier = await kasaCashier(network, kasa, user, directory)
     const prroId = shift ? shiftPrro(shift) : cashier.fiscal ? kasa.prroId : null
     registers.push({

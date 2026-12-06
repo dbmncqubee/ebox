@@ -43,10 +43,37 @@ function tooMany(waitMs) {
   return new ApiError(429, `Забагато невдалих спроб. Спробуйте через ${minutes(waitMs)}.`, { code: 'TOO_MANY_ATTEMPTS' })
 }
 
-/** Адреса клієнта: за проксі Railway — перша з X-Forwarded-For. */
+/**
+ * Адреса клієнта: за проксі Railway — ОСТАННЯ з X-Forwarded-For (її дописує сам проксі). Першу пише будь-хто в запиті — з нею
+ * кожен запит мав «нову адресу» й обходив ліміти реєстрації та підбору (аудит 2026-12-06).
+ */
 export function clientIp(req) {
-  const forwarded = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim()
-  return forwarded || req.socket?.remoteAddress || 'unknown'
+  const forwarded = String(req.headers['x-forwarded-for'] ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+  return forwarded.at(-1) || req.socket?.remoteAddress || 'unknown'
+}
+
+/**
+ * Спроба входу «в дорозі» (аудит 2026-12-06): рахуємо її ДО перевірки пароля — 500 одночасних запитів на одну пошту не
+ * проходять усі разом, поки не записано першу помилку. На пошту — не більше 2 перевірок одночасно і не більше, ніж лишилось
+ * спроб до паузи. → функція «спробу завершено».
+ */
+export function holdAttempt(accountKey) {
+  const now = Date.now()
+  const record = recordOf(`acc:${accountKey}`)
+  prune(record, now)
+  const pending = record.pending ?? 0
+  // до паузи — стільки одночасних, скільки лишилось спроб (не більше 2); після паузи — по одній
+  const limit = record.failures.length >= ACCOUNT_FREE ? 1 : Math.min(2, ACCOUNT_FREE - record.failures.length)
+  if (pending >= limit) {
+    throw tooMany(Math.max(60000, record.lockedUntil - now))
+  }
+  record.pending = pending + 1
+  let done = false
+  return () => {
+    if (done) return
+    done = true
+    record.pending = Math.max(0, (record.pending ?? 1) - 1)
+  }
 }
 
 /** Перед перевіркою пароля: якщо пошта / акаунт чи адреса на паузі — одразу 429. */
@@ -93,6 +120,18 @@ setInterval(() => {
   const now = Date.now()
   for (const [key, record] of records) {
     prune(record, now, key.startsWith('reg:') ? REGISTER_WINDOW_MS : WINDOW_MS)
-    if (!record.failures.length && record.lockedUntil <= now) records.delete(key)
+    if (!record.failures.length && record.lockedUntil <= now && !record.pending) records.delete(key)
   }
 }, 10 * 60 * 1000).unref()
+
+/**
+ * Простий ліміт запитів без входу (аудит 2026-12-06): напр. сторінка чека — 120 за хвилину з однієї адреси. Вгадати id чека
+ * (128 випадкових біт) і так не вийде; ліміт — щоб ніхто не «молотив» базу.
+ */
+export function assertRate(key, limit, windowMs) {
+  const now = Date.now()
+  const record = recordOf(`rate:${key}`)
+  prune(record, now, windowMs)
+  if (record.failures.length >= limit) throw new ApiError(429, 'Забагато запитів. Спробуйте за хвилину.', { code: 'TOO_MANY_REQUESTS' })
+  record.failures.push(now)
+}

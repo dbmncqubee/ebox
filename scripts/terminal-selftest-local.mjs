@@ -6,6 +6,7 @@
  * Спершу — «Знайти автоматично» (src/lib/terminal.js findTerminals) на несправжньому мосту програми: термінал, що спить,
  * знаходиться з першого натискання (два обходи, повторний PingDevice).
  */
+import { seedMembers } from './selftest-members.mjs'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
@@ -151,6 +152,7 @@ try {
     ],
   }
   await api('/api/sync/push', { token: owner.token, body: { ops: [{ opId: randomUUID(), type: 'put', collection: 'networks', id: net, data: network }] } })
+  await seedMembers(db, net, network)
   const find = { networkId: net, storeId: 's1' }
   const LAN = '91.10.10.10'
 

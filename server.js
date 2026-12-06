@@ -93,22 +93,47 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy-Report-Only': CSP_REPORT,
 }
 
-/** Запит до ДПС: метод, тіло й тип вмісту — як є; відповідь — як є. */
+/**
+ * Запит до ДПС (аудит 2026-12-06): лише POST на /doc і /cmd (більше пристрої нічого не шлють), тіло — до 1 МБ (документ ДПС —
+ * кілька КБ; раніше читалося без меж — кілька ГБ клали сервер), 30 с на відповідь. Відповідь — як бінарні дані в «пісочниці»:
+ * чужий HTML / скрипт від ДПС не виконається на сторінці EBox.
+ */
+const DPS_PATHS = new Set(['/doc', '/cmd'])
+const DPS_MAX_BODY = 1024 * 1024
 async function proxyDps(req, res, rest) {
+  const pathOnly = rest.split('?')[0]
+  if (req.method !== 'POST' || !DPS_PATHS.has(pathOnly)) {
+    res.writeHead(404, SECURITY_HEADERS)
+    return res.end()
+  }
   try {
     const chunks = []
-    for await (const chunk of req) chunks.push(chunk)
+    let size = 0
+    for await (const chunk of req) {
+      size += chunk.length
+      if (size > DPS_MAX_BODY) {
+        res.writeHead(413, SECURITY_HEADERS)
+        res.end()
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    }
     const body = chunks.length ? Buffer.concat(chunks) : undefined
+    const type = String(req.headers['content-type'] ?? '')
     const upstream = await fetch(DPS + rest, {
-      method: req.method,
-      headers: { 'Content-Type': req.headers['content-type'] ?? 'application/octet-stream' },
-      body: req.method === 'GET' || req.method === 'HEAD' ? undefined : body,
+      method: 'POST',
+      headers: { 'Content-Type': type === 'application/json' ? type : 'application/octet-stream' },
+      body,
+      signal: AbortSignal.timeout(30_000),
     })
     const data = Buffer.from(await upstream.arrayBuffer())
+    const json = (upstream.headers.get('content-type') ?? '').includes('application/json')
     res.writeHead(upstream.status, {
-      'Content-Type': upstream.headers.get('content-type') ?? 'application/octet-stream',
+      'Content-Type': json ? 'application/json; charset=utf-8' : 'application/octet-stream',
       'Cache-Control': 'no-store',
       ...SECURITY_HEADERS,
+      'Content-Security-Policy': 'sandbox',
     })
     res.end(data)
   } catch {
@@ -253,6 +278,11 @@ onDesktopRelease((release) => {
 })
 
 function updateEvents(req, res) {
+  // живих з’єднань без входу — не більше 5 000 (аудит 2026-12-06): тисячі відкритих каналів не з’їдають пам’ять сервера
+  if (listeners.size >= 5000) {
+    res.writeHead(503, { 'Retry-After': '60', ...SECURITY_HEADERS })
+    return res.end()
+  }
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -282,8 +312,39 @@ startApi()
   })
 })()
 
+/** Шлях з адреси без «%»-кодування; зіпсоване кодування («/%zz») — null, а не падіння всього сервера (аудит 2026-12-06). */
+const decodePath = (value) => {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return null
+  }
+}
+
+// останній рубіж: необроблена помилка в запиті не вимикає сервер для всіх (Node 24 інакше завершує процес)
+process.on('unhandledRejection', (err) => console.error('server: необроблена помилка', err?.message ?? err))
+
 createServer(async (req, res) => {
-  const url = new URL(req.url ?? '/', 'http://localhost')
+  try {
+    await handleRequest(req, res)
+  } catch (err) {
+    console.error('server: помилка запиту', String(err?.message ?? err).replace(/[\r\n]+/g, ' '))
+    if (!res.headersSent) res.writeHead(400, SECURITY_HEADERS)
+    res.end()
+  }
+}).listen(PORT, () => {
+  console.log(`EBox: http://localhost:${PORT}`)
+  warmPacked().catch(() => {})
+})
+
+async function handleRequest(req, res) {
+  let url
+  try {
+    url = new URL(req.url ?? '/', 'http://localhost')
+  } catch {
+    res.writeHead(400, SECURITY_HEADERS)
+    return res.end()
+  }
   // акаунти й синхронізація даних (server/api.js, SYNC.md)
   if (url.pathname.startsWith('/api/')) return handleApi(req, res, url)
   if (url.pathname === '/desktop/events' && req.method === 'GET') return updateEvents(req, res)
@@ -306,7 +367,8 @@ createServer(async (req, res) => {
   }
   if (url.pathname.startsWith('/desktop/') && url.pathname.endsWith('.exe') && (req.method === 'GET' || req.method === 'HEAD')) {
     try {
-      if (await serveDesktopFile(req, res, decodeURIComponent(url.pathname.slice('/desktop/'.length)), SECURITY_HEADERS)) return
+      const name = decodePath(url.pathname.slice('/desktop/'.length))
+      if (name !== null && (await serveDesktopFile(req, res, name, SECURITY_HEADERS))) return
     } catch (err) {
       console.error('desktop: не вдалося віддати установник', err.message)
       res.writeHead(503, SECURITY_HEADERS)
@@ -314,8 +376,9 @@ createServer(async (req, res) => {
     }
   }
   if (url.pathname.startsWith('/desktop/') && (req.method === 'GET' || req.method === 'HEAD')) {
-    const wanted = path.normalize(path.join(updates, decodeURIComponent(url.pathname.slice('/desktop'.length))))
-    if (wanted.startsWith(updates + path.sep) && existsSync(wanted) && statSync(wanted).isFile()) {
+    const decoded = decodePath(url.pathname.slice('/desktop'.length))
+    const wanted = decoded === null ? '' : path.normalize(path.join(updates, decoded))
+    if (wanted && wanted.startsWith(updates + path.sep) && existsSync(wanted) && statSync(wanted).isFile()) {
       // latest.json — завжди свіжий; установник — як є
       if (wanted.endsWith('.json')) {
         res.writeHead(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', ...SECURITY_HEADERS })
@@ -332,11 +395,9 @@ createServer(async (req, res) => {
     return res.end()
   }
   // лише файли всередині dist/ (без «..»)
-  const wanted = path.normalize(path.join(root, decodeURIComponent(url.pathname)))
+  const decoded = decodePath(url.pathname)
+  const wanted = decoded === null ? '' : path.normalize(path.join(root, decoded))
   const file =
-    wanted.startsWith(root + path.sep) && existsSync(wanted) && statSync(wanted).isFile() ? wanted : path.join(root, 'index.html')
+    wanted && wanted.startsWith(root + path.sep) && existsSync(wanted) && statSync(wanted).isFile() ? wanted : path.join(root, 'index.html')
   sendFile(req, res, file)
-}).listen(PORT, () => {
-  console.log(`EBox: http://localhost:${PORT}`)
-  warmPacked().catch(() => {})
-})
+}

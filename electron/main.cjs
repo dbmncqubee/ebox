@@ -18,7 +18,19 @@
  * Значок у треї — завжди, поки програма працює: «Відкрити EBox» / «Вийти».
  */
 const terminal = require('./terminal.cjs')
-const { app, BrowserWindow, Menu, Tray, powerMonitor, WebContentsView, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, shell, screen } = require('electron')
+const { app, BrowserWindow, Menu, Tray, powerMonitor, WebContentsView, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, session, shell, screen } = require('electron')
+
+/**
+ * Дозволи сторінки (аудит 2026-12-06): Electron без обробника дає сторінці все — мікрофон, геолокацію, USB, MIDI…
+ * Касі потрібні лише камера (сканер штрихкодів, без звуку), копіювання в буфер і повний екран.
+ */
+const ALLOWED_PERMISSIONS = new Set(['media', 'clipboard-sanitized-write', 'fullscreen'])
+function restrictPermissions() {
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    if (permission === 'media') return callback(!(details?.mediaTypes ?? []).includes('audio'))
+    callback(ALLOWED_PERMISSIONS.has(permission))
+  })
+}
 const { execFile, spawn } = require('node:child_process')
 const fs = require('node:fs')
 // копіювання програми — «сирою» файловою системою: інакше Electron бачить app.asar як папку
@@ -201,8 +213,16 @@ async function checkForUpdates() {
   return updateState
 }
 
+/** Назва файлу / папки з сервера оновлень — лише букви, цифри, «.», «-», «_» (аудит 2026-12-06: «../../…» з відповіді сервера стирало б чужі папки). */
+const safeName = (name) => typeof name === 'string' && /^[\w.-]{1,120}$/.test(name) && name !== '.' && name !== '..'
+
 async function downloadUpdate() {
   if (!latestInfo || updateState.status === 'downloading' || updateState.status === 'ready') return
+  // без контрольної суми чи з дивною назвою файлу — не завантажуємо (установник запуститься з правами користувача)
+  if (!safeName(latestInfo.file) || !latestInfo.sha512) {
+    setUpdateState({ status: 'error', error: 'Оновлення на сервері без контрольної суми — пропускаємо' })
+    return
+  }
   // своя папка в даних програми (не %TEMP%\ebox-update — там вантажить оновлення стара EBox 1.x)
   const dir = path.join(app.getPath('userData'), 'updates')
   const target = path.join(dir, latestInfo.file)
@@ -238,7 +258,7 @@ async function downloadUpdate() {
     await new Promise((resolve) => (writeError ? resolve() : out.end(resolve)))
     if (writeError) throw writeError
     if (fs.statSync(target).size !== received) throw new Error('size')
-    if (latestInfo.sha512 && hash.digest('base64') !== latestInfo.sha512) {
+    if (hash.digest('base64') !== latestInfo.sha512) {
       fs.rmSync(target, { force: true })
       throw new Error('checksum')
     }
@@ -378,7 +398,7 @@ function initWebBundle() {
       fs.rmSync(WEB_ROOT(), { recursive: true, force: true })
       return
     }
-    const id = state.pending || state.active
+    const id = [state.pending, state.active].find((x) => safeName(x)) ?? null
     const dir = id && path.join(WEB_ROOT(), id)
     if (dir && fs.existsSync(path.join(dir, 'index.html'))) {
       webActiveDir = dir
@@ -415,6 +435,7 @@ async function checkWebUpdate(manual = false) {
     const manifest = await res.json()
     const pending = readJson(WEB_STATE())?.pending
     if (!manifest?.id || manifest.id === activeWeb().id || manifest.id === pending) return
+    if (!safeName(manifest.id) || !Array.isArray(manifest.files)) throw new Error('bad manifest')
     // інтерфейсу потрібна новіша програма — прийде разом з нею (установником)
     if ((manifest.shell ?? 1) > SHELL) {
       log('web needs shell', manifest.shell, 'have', SHELL)
@@ -963,15 +984,17 @@ async function printerDpi(deviceName) {
   const script = `$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $s = New-Object System.Drawing.Printing.PrinterSettings
-if ($args[0]) { $s.PrinterName = $args[0] }
+if ($env:EBOX_PRINTER) { $s.PrinterName = $env:EBOX_PRINTER }
 $best = $s.DefaultPageSettings.PrinterResolution.X
 if ($best -le 0) { foreach ($r in $s.PrinterResolutions) { if ($r.X -gt $best) { $best = $r.X } } }
 $best`
   const dpi = await new Promise((resolve) =>
     execFile(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `& { ${script} } '${key.replace(/'/g, "''")}'`],
-      { windowsHide: true, timeout: 20000, encoding: 'utf8' },
+      // назва принтера — через змінну середовища, НЕ в тексті команди (аудит 2026-12-06: лапки « ’ » у назві закривали рядок
+      // PowerShell, і сторінка могла запустити будь-яку команду на комп’ютері)
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
+      { windowsHide: true, timeout: 20000, encoding: 'utf8', env: { ...process.env, EBOX_PRINTER: key } },
       (error, stdout) => {
         const value = Number(String(stdout).trim().split(/\s+/).pop())
         resolve(!error && value >= 100 && value <= 1200 ? value : 203)
@@ -1077,7 +1100,7 @@ async function runningFrom(dir) {
     const out = await run('powershell', [
       '-NoProfile',
       '-Command',
-      `@(Get-Process -Name '${APP_NAME}' -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '${dir.replace(/'/g, "''")}\\*' }).Count`,
+      `@(Get-Process -Name '${APP_NAME}' -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '${dir.replace(/['‘’‚‛]/g, '$&$&')}\\*' }).Count`,
     ])
     return Number(String(out).trim()) > 0
   } catch {
@@ -1282,7 +1305,7 @@ async function copyElevated(source, target, onProgress) {
   const progress = path.join(work, 'progress.log')
   fs.writeFileSync(job, JSON.stringify({ source, target, progress }))
   fs.writeFileSync(progress, '')
-  const q = (s) => `'${String(s).replace(/'/g, "''")}'`
+  const q = (s) => `'${String(s).replace(/['‘’‚‛]/g, "$&$&")}'` // PowerShell: і « ’ » — лапки
   const arg = ELEVATED_ARG + Buffer.from(job, 'utf8').toString('base64url')
   const forget = () => {
     try {
@@ -1481,7 +1504,7 @@ function cleanupTargets({ dir, removeData }) {
 
 async function startCleanup({ dir, removeData }) {
   const { paths, patterns } = cleanupTargets({ dir, removeData })
-  const q = (s) => `'${String(s).replace(/'/g, "''")}'`
+  const q = (s) => `'${String(s).replace(/['‘’‚‛]/g, "$&$&")}'` // PowerShell: і « ’ » — лапки
   const script = [
     "$ErrorActionPreference = 'SilentlyContinue'",
     `Wait-Process -Id ${process.pid} -Timeout 30`,
@@ -1574,6 +1597,7 @@ if (!elevatedJob && !isSetup && !isUninstall && !app.requestSingleInstanceLock()
     if (isSetup) return createSetupWindow('install')
     if (isUninstall) return createSetupWindow('uninstall')
     initWebBundle() // завантажений новіший інтерфейс (оновлення без установника), якщо є
+    restrictPermissions()
     registerAppProtocol()
     createMainWindow()
     if (!process.env.EBOX_SELFTEST) createTray()

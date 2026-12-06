@@ -27,9 +27,11 @@ export function sumByCurrency(items, currencies = []) {
     .join(' + ')
 }
 
-const money = (value, currency, currencies) =>
-  value === 0 && Object.is(value, -0) ? money(0, currency, currencies) :
-  value != null && value < 0 ? `−${money(-value, currency, currencies)}` :
+// сума для HTML — завжди екранована (код валюти приходить з даних, аудит 2026-12-06)
+const money = (value, currency, currencies) => escapeHtml(rawMoney(value, currency, currencies))
+const rawMoney = (value, currency, currencies) =>
+  value === 0 && Object.is(value, -0) ? rawMoney(0, currency, currencies) :
+  value != null && value < 0 ? `−${rawMoney(-value, currency, currencies)}` :
   value == null ? '—' : currency && currency !== 'UAH' ? formatAmount(value, currency, kindOf(currencies, currency)) : formatUah(value)
 
 /** HTML документа на A4, поділений на сторінки. */
@@ -69,11 +71,11 @@ export function stockDocHtml(doc, ctx = {}) {
     const diffs = doc.lines.map((l) => ({ d: (l.quantity - (l.expected ?? 0)) * (l.price ?? 0), currency: l.currency }))
     const shortage = sumByCurrency(diffs.filter((x) => x.d < 0).map((x) => ({ amount: -x.d, currency: x.currency })), currencies)
     const surplus = sumByCurrency(diffs.filter((x) => x.d > 0).map((x) => ({ amount: x.d, currency: x.currency })), currencies)
-    totals = `<p><b>Нестача:</b> ${shortage} &nbsp;·&nbsp; <b>Надлишок:</b> ${surplus}</p>`
+    totals = `<p><b>Нестача:</b> ${escapeHtml(shortage)} &nbsp;·&nbsp; <b>Надлишок:</b> ${escapeHtml(surplus)}</p>`
   } else {
     const q = (l) => (received ? (l.received ?? l.quantity) : l.quantity)
     const sum = sumByCurrency(doc.lines.map((l) => ({ amount: l.price != null ? q(l) * l.price : null, currency: l.currency })), currencies)
-    totals = `<p><b>Усього позицій:</b> ${doc.lines.length} &nbsp;·&nbsp; <b>На суму:</b> ${sum}</p>`
+    totals = `<p><b>Усього позицій:</b> ${doc.lines.length} &nbsp;·&nbsp; <b>На суму:</b> ${escapeHtml(sum)}</p>`
   }
 
   const details = [
