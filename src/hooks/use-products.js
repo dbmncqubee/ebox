@@ -18,10 +18,12 @@ function networkProducts(all, networkId) {
   if (prev?.all === all) return prev.sorted
   const net = all.filter((p) => p.networkId === networkId)
   let sorted = null
-  if (prev && prev.net.length === net.length) {
+  // ті самі товари (змінились лише ціни / залишки) чи ще й нові в кінці (додали товар, завантаження з Excel частинами) —
+  // нові сортуємо окремо й вливаємо у вже впорядковані, а не сортуємо всі 20 000 заново
+  if (prev && prev.net.length <= net.length) {
     let same = true
     const changed = new Map()
-    for (let i = 0; i < net.length; i++) {
+    for (let i = 0; i < prev.net.length; i++) {
       const was = prev.net[i]
       const now = net[i]
       if (was === now) continue
@@ -32,12 +34,27 @@ function networkProducts(all, networkId) {
       }
       changed.set(now.id, now)
     }
-    if (same) sorted = changed.size ? prev.sorted.map((p) => changed.get(p.id) ?? p) : prev.sorted
+    if (same) {
+      const base = changed.size ? prev.sorted.map((p) => changed.get(p.id) ?? p) : prev.sorted
+      sorted = net.length === prev.net.length ? base : mergeByName(base, net.slice(prev.net.length).sort(byName))
+    }
   }
   // сортування стабільне: однакові назви — у порядку знімка (як і раніше)
   if (!sorted) sorted = [...net].sort(byName)
   cache.set(networkId, { all, net, sorted })
   return sorted
+}
+
+/** Два списки за назвою → один; однакові назви — спершу з першого (як стабільне сортування знімка). */
+function mergeByName(a, b) {
+  const out = new Array(a.length + b.length)
+  let i = 0
+  let j = 0
+  let k = 0
+  while (i < a.length && j < b.length) out[k++] = byName(b[j], a[i]) < 0 ? b[j++] : a[i++]
+  while (i < a.length) out[k++] = a[i++]
+  while (j < b.length) out[k++] = b[j++]
+  return out
 }
 
 /**

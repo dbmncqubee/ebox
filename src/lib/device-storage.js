@@ -91,7 +91,7 @@ function rowIdOf(record) {
   return typeof id === 'string' || typeof id === 'number' ? String(id) : null
 }
 
-/** Значення рядка text ключа key → масив записів з різними id або null (тоді — одним значенням). */
+/** Значення рядка text ключа key → масив або null (тоді — одним значенням); чи в записів різні id — перевіряє queueRows. */
 function listOf(key, text) {
   if (text.charCodeAt(0) !== 91) return null // не «[»
   let list = parsedOf(key, text)
@@ -102,14 +102,7 @@ function listOf(key, text) {
       return null
     }
   }
-  if (!Array.isArray(list)) return null
-  const seen = new Set()
-  for (const record of list) {
-    const id = rowIdOf(record)
-    if (id === null || seen.has(id)) return null
-    seen.add(id)
-  }
-  return list
+  return Array.isArray(list) ? list : null
 }
 
 /** Найбільша позиція серед записів (-1 — порожньо); циклом — на 100 000 записів spread не годиться. */
@@ -127,57 +120,75 @@ function joinRows(rows) {
 
 /**
  * Записати масив позаписно: різниця з тим, що вже на диску → черга (лише змінені, нові й видалені записи). Перший
- * позаписний запис ключа (був одним значенням чи його не було) — усі записи.
+ * позаписний запис ключа (був одним значенням чи його не було) — усі записи. → false — у записів немає різних id
+ * (тоді ключ пишеться одним значенням). Один прохід по масиву (раніше — три: id, порядок, різниця; на 16 000 товарів
+ * кожен запис коштував ~60 мс, власник 2026-12-06 «таблица не должна лагать»).
  */
 function queueRows(key, list) {
   const state = rowState.get(key)
   const was = pending.get(key)
   const next = new Map()
   if (!state || was?.whole !== undefined || was?.full) {
-    list.forEach((record, i) => next.set(rowIdOf(record), { pos: i, json: jsonOf(record) }))
+    for (let i = 0; i < list.length; i++) {
+      const id = rowIdOf(list[i])
+      if (id === null || next.has(id)) return false
+      next.set(id, { pos: i, json: jsonOf(list[i]) })
+    }
     rowState.set(key, { rows: next, max: list.length - 1 })
     pending.set(key, { full: true })
-    return
+    return true
   }
+  const changed = []
+  let matched = 0
+  // ordered: наявні записи в тому самому порядку, а нові — лише в кінці (тоді позиції лишаються); інакше — 'reorder' і
+  // другий прохід з позиціями всім заново; null — однакові id
+  const pass = (ordered) => {
+    next.clear()
+    changed.length = 0
+    matched = 0
+    let max = state.max
+    let last = -1
+    let fresh = false
+    for (let i = 0; i < list.length; i++) {
+      const record = list[i]
+      const id = rowIdOf(record)
+      if (id === null || next.has(id)) return null
+      const old = state.rows.get(id)
+      if (old) {
+        matched++
+        if (ordered) {
+          if (fresh || old.pos < last) return 'reorder'
+          last = old.pos
+        }
+      } else fresh = true
+      const json = jsonOf(record)
+      const pos = ordered ? (old ? old.pos : ++max) : i
+      const row = old && old.json === json && old.pos === pos ? old : { pos, json }
+      next.set(id, row)
+      if (row !== old) changed.push(id, row)
+    }
+    return ordered ? max : list.length - 1
+  }
+  let max = pass(true)
+  if (max === 'reorder') max = pass(false)
+  if (max === null) return false
   const puts = was?.puts ?? new Map()
   const dels = was?.dels ?? new Set()
-  // порядок наявних записів той самий, а нові — лише в кінці? Інакше — позиції всім заново
-  let last = -1
-  let fresh = false
-  let ordered = true
-  for (const record of list) {
-    const old = state.rows.get(rowIdOf(record))
-    if (!old) {
-      fresh = true
-      continue
-    }
-    if (fresh || old.pos < last) {
-      ordered = false
-      break
-    }
-    last = old.pos
+  for (let i = 0; i < changed.length; i += 2) {
+    puts.set(changed[i], changed[i + 1])
+    dels.delete(changed[i])
   }
-  let max = state.max
-  list.forEach((record, i) => {
-    const id = rowIdOf(record)
-    const json = jsonOf(record)
-    const old = state.rows.get(id)
-    const pos = ordered ? (old ? old.pos : ++max) : i
-    if (!ordered) max = i
-    const row = old && old.json === json && old.pos === pos ? old : { pos, json }
-    next.set(id, row)
-    if (row !== old) {
-      puts.set(id, row)
-      dels.delete(id)
+  // видалені: усі наявні знайшлись — нікого не видалили, перебирати не треба
+  if (matched !== state.rows.size) {
+    for (const id of state.rows.keys()) {
+      if (next.has(id)) continue
+      dels.add(id)
+      puts.delete(id)
     }
-  })
-  for (const id of state.rows.keys()) {
-    if (next.has(id)) continue
-    dels.add(id)
-    puts.delete(id)
   }
   rowState.set(key, { rows: next, max })
   if (puts.size || dels.size || was) pending.set(key, { puts, dels })
+  return true
 }
 
 /* ---------- IndexedDB ---------- */
@@ -309,8 +320,7 @@ function scheduleFlush(key) {
 /** Записати значення ключа: масив записів з id — позаписно, інакше — одним значенням (null — видалити). */
 function queueWrite(key, text) {
   const list = text === null ? null : listOf(key, text)
-  if (list) queueRows(key, list)
-  else {
+  if (!list || !queueRows(key, list)) {
     // був позаписним (на диску чи в черзі) — його записи треба прибрати
     const wasRows = rowState.delete(key) || Boolean(pending.get(key)?.wasRows) || (pending.has(key) && pending.get(key).whole === undefined)
     pending.set(key, { whole: text, wasRows })
