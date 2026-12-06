@@ -114,7 +114,7 @@ function AppWindowArt() {
 export function WindowsSection({ release }) {
   const phone = isPhone()
   return (
-    <div className="glass-card grid items-center gap-10 p-6 sm:p-10 lg:grid-cols-2">
+    <div className="glass-card grid items-center gap-10 p-3 lg:grid-cols-2">
       <div className="flex flex-col items-start">
         <span className="inline-flex items-center gap-2 rounded-full bg-gs-a100 px-3 py-1 text-small font-medium text-muted-foreground">
           <span className="size-1.5 rounded-full bg-gs-accent" />

@@ -100,7 +100,8 @@ const ICON_FILE = (() => {
     return `${APP_NAME}.ico`
   }
 })()
-const UNINSTALL_KEY = `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${APP_NAME}`
+const UNINSTALL_LNK_NAME = `Видалити ${APP_NAME}.lnk`
+const UNINSTALL_KEY =`HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${APP_NAME}`
 
 const run = (cmd, args, options = {}) =>
   new Promise((resolve, reject) => execFile(cmd, args, { windowsHide: true, ...options }, (err, out) => (err ? reject(err) : resolve(out))))
@@ -1346,6 +1347,27 @@ async function copyElevated(source, target, onProgress) {
 }
 
 /** Процес з правами адміністратора (див. copyElevated): скопіювати файли й вийти. */
+/**
+ * Мертві записи старої EBox 1.x «для всіх користувачів» (HKLM; власник 2026-12-06: «почему тут нету программы? в всех программах
+ * в windows»): «EBox» 1.0.52 і «EBox 1.0.9» вели на файли, яких уже немає, і плутали список Windows поруч зі справжньою EBox.
+ * Прибираємо лише записи видавця EBox з назвою «EBox…», чия програма видалення НЕ існує. Потрібні права адміністратора —
+ * тож лише в процесі копіювання з дозволом Windows (runElevatedCopy). Свій запис (HKCU) не чіпаємо.
+ */
+async function removeDeadMachineEntries() {
+  const script = [
+    "$roots = 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall', 'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall'",
+    'foreach ($root in $roots) { if (-not (Test-Path $root)) { continue }',
+    '  foreach ($key in Get-ChildItem $root) {',
+    '    $p = Get-ItemProperty $key.PSPath',
+    "    if ($p.Publisher -ne 'EBox' -or -not ($p.DisplayName -like 'EBox*') -or -not $p.UninstallString) { continue }",
+    "    $exe = if ($p.UninstallString -match '^\"([^\"]+)\"') { $Matches[1] } else { ($p.UninstallString -split ' ')[0] }",
+    '    if (-not (Test-Path -LiteralPath $exe)) { Remove-Item -LiteralPath $key.PSPath -Recurse -Force }',
+    '  }',
+    '}',
+  ].join('\n')
+  await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 20000 }).catch((err) => noteCrash('dead machine entries', err?.message))
+}
+
 async function runElevatedCopy(jobFile) {
   let job
   try {
@@ -1356,6 +1378,7 @@ async function runElevatedCopy(jobFile) {
   const write = (message) => fs.appendFileSync(job.progress, `${JSON.stringify(message)}\n`)
   try {
     const { total, totalFiles } = await copyAppFiles(job.source, job.target, write)
+    await removeDeadMachineEntries()
     write({ done: true, total, totalFiles })
   } catch (err) {
     write({ error: (err && err.message) || 'Не вдалося скопіювати файли. Спробуйте ще раз.' })
@@ -1379,6 +1402,21 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
   // переїзд зі старої папки (%LOCALAPPDATA%ProgramsEBox): стара EBox теж має бути закрита, після встановлення її папку прибираємо
   const moveFrom = !TEST_INSTALL && !samePath(LEGACY_DIR, target) && fs.existsSync(path.join(LEGACY_DIR, `${APP_NAME}.exe`)) ? LEGACY_DIR : null
   if (moveFrom && (await runningFrom(moveFrom))) throw new Error('EBox зараз відкрита — закрийте її (і в треї) й натисніть ще раз')
+  // «Видалити EBox» у папці програми (власник 2026-12-06: «где программа анинсталлер?!») — ярлик на наше вікно видалення
+  // (EBox.exe --uninstall). Кладемо його в розпаковану копію установника ДО копіювання: у Program Files без адміністратора
+  // не записати, а так він приїде разом з файлами програми; видалення прибирає всю папку, і його теж.
+  try {
+    shell.writeShortcutLink(path.join(source, UNINSTALL_LNK_NAME), 'create', {
+      target: exe,
+      args: '--uninstall',
+      cwd: target,
+      icon: exe,
+      iconIndex: 0,
+      description: `Видалити ${APP_NAME}`,
+    })
+  } catch (err) {
+    noteCrash('uninstall shortcut', err?.message)
+  }
   // Program Files та інші папки, куди без адміністратора не записати, — копіює окремий процес з дозволом Windows (UAC)
   const { total, totalFiles } = canWrite(path.dirname(target)) ? await copyAppFiles(source, target, onProgress) : await copyElevated(source, target, onProgress)
   lastInstalledExe = exe
@@ -1479,7 +1517,7 @@ async function healUninstallEntry() {
   const stale = !info || !registeredExe || !fs.existsSync(registeredExe)
   if (registeredHere && info.version === app.getVersion() && info.uninstall.includes('--uninstall')) return
   if (!registeredHere && !stale && !samePath(dir, INSTALL_DIR)) return // справжня EBox в іншій папці — її запис
-  log('heal uninstall entry', JSON.stringify(info), '→', dir)
+  noteCrash('heal uninstall entry', JSON.stringify(info), '→', dir) // у журнал: видно, що запис виправлено
   await registerUninstall(dir)
 }
 
