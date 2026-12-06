@@ -159,19 +159,42 @@ const writeOutbox = (box) => {
   emitStatus()
 }
 
+/**
+ * Змінені поля запису: сервер змінює лише їх, решту бере зі свого запису (server/sync.js) — дві людини, що одночасно
+ * правлять різні поля того самого товару, не затирають одна одну. Без fields (новий запис, перше вивантаження) — запис цілком.
+ */
+const MAX_FIELDS = 64
+function changedFields(collection, old, record) {
+  if (!old || typeof old !== 'object' || !record || typeof record !== 'object') return undefined
+  const fields = []
+  for (const k of new Set([...Object.keys(old), ...Object.keys(record)])) {
+    if (collection.stock && k === 'stock') continue
+    if (old[k] === record[k]) continue
+    if (JSON.stringify(old[k]) !== JSON.stringify(record[k])) fields.push(k)
+  }
+  return fields.length && fields.length <= MAX_FIELDS ? fields : undefined
+}
+/** Дві зміни того самого запису в черзі: поля обох; хоч одна — запис цілком → цілком. */
+function mergeFields(a, b) {
+  if (!a || !b) return undefined
+  if (b.every((k) => a.includes(k))) return a
+  const all = [...new Set([...a, ...b])]
+  return all.length <= MAX_FIELDS ? all : undefined
+}
+
 function enqueue(userId, ops) {
   if (!ops.length) return
   let box = [...readOutbox()]
   // покажчики ще не відправлених дій — один прохід по черзі, а не перебір усієї черги на кожну дію (імпорт тисяч товарів)
   const putKey = (user, collection, id) => `${user}|${collection}|${id}`
   const stockKey = (o) => `${o.userId}|${o.productId}|${o.locationId}|${o.v}`
-  const puts = new Set() // свої put: «профіль|колекція|id»
+  const puts = new Map() // свої put: «профіль|колекція|id» → дія
   const anyPut = new Set() // put будь-якого профілю: «колекція|id»
   const stocks = new Map() // «профіль|товар|точка|v» → дія
   for (const o of box) {
     if (o.sending) continue
     if (o.type === 'put') {
-      puts.add(putKey(o.userId, o.collection, o.id))
+      puts.set(putKey(o.userId, o.collection, o.id), o)
       anyPut.add(`${o.collection}|${o.id}`)
     } else if (o.type === 'stock' && !stocks.has(stockKey(o))) {
       stocks.set(stockKey(o), o)
@@ -179,17 +202,28 @@ function enqueue(userId, ops) {
   }
   for (const op of ops) {
     if (op.type === 'put') {
-      // уже в черзі й ще не відправляється — відправимо найсвіжіші дані тим самим кроком
-      if (puts.has(putKey(userId, op.collection, op.id))) continue
-      box.push({ opId: newId(), userId, at: new Date().toISOString(), ...op })
-      puts.add(putKey(userId, op.collection, op.id))
+      // уже в черзі й ще не відправляється — відправимо найсвіжіші дані тим самим кроком; змінені поля — разом
+      const queued = puts.get(putKey(userId, op.collection, op.id))
+      if (queued) {
+        const fields = mergeFields(queued.fields, op.fields)
+        if (fields !== queued.fields) {
+          const { fields: _f, ...rest } = queued
+          const merged = fields ? { ...rest, fields } : rest
+          box[box.indexOf(queued)] = merged
+          puts.set(putKey(userId, op.collection, op.id), merged)
+        }
+        continue
+      }
+      const added = { opId: newId(), userId, at: new Date().toISOString(), ...op }
+      box.push(added)
+      puts.set(putKey(userId, op.collection, op.id), added)
       anyPut.add(`${op.collection}|${op.id}`)
     } else if (op.type === 'delete') {
       // ще не відправлений запис прибрали — його «змінився» вже не потрібен
       if (anyPut.has(`${op.collection}|${op.id}`)) {
         box = box.filter((o) => {
           if (o.sending || o.type !== 'put' || o.collection !== op.collection || o.id !== op.id) return true
-          puts.delete(putKey(o.userId, o.collection, o.id))
+          if (puts.get(putKey(o.userId, o.collection, o.id)) === o) puts.delete(putKey(o.userId, o.collection, o.id))
           return false
         })
         anyPut.delete(`${op.collection}|${op.id}`)
@@ -273,6 +307,11 @@ function currentMap(collection) {
   return map
 }
 
+function putOp(collection, id, old, record) {
+  const fields = changedFields(collection, old, record)
+  return fields ? { type: 'put', collection: collection.name, id, fields } : { type: 'put', collection: collection.name, id }
+}
+
 /** Що змінилось у колекції → дії в чергу (від імені активного профілю). */
 function recordWrite(collection, beforeRaw, afterRaw) {
   const user = getAuthSnapshot().currentUser
@@ -287,14 +326,14 @@ function recordWrite(collection, beforeRaw, afterRaw) {
     if (old === record) continue
     const changed = !old || recordJson(collection, old) !== recordJson(collection, record)
     if (collection.stock) {
-      if (changed) ops.push({ type: 'put', collection: collection.name, id })
+      if (changed) ops.push(putOp(collection, id, old, record))
       const locations = new Set([...Object.keys(old?.stock ?? {}), ...Object.keys(record?.stock ?? {})])
       for (const locationId of locations) {
         const delta = round3(Number(record?.stock?.[locationId] ?? 0) - Number(old?.stock?.[locationId] ?? 0))
         if (delta !== 0 && record.networkId) ops.push({ type: 'stock', networkId: record.networkId, productId: id, locationId, delta, ...(movingStock() ? { v: 2 } : {}) })
       }
     } else if (changed) {
-      ops.push({ type: 'put', collection: collection.name, id })
+      ops.push(putOp(collection, id, old, record))
     }
   }
   for (const id of before.keys()) if (!after.has(id)) ops.push({ type: 'delete', collection: collection.name, id })
@@ -488,7 +527,7 @@ async function pushFor(userId, token) {
       let wire
       if (o.type === 'put') {
         const data = currentData(o.collection, o.id, maps)
-        wire = data ? { opId: o.opId, type: 'put', collection: o.collection, id: o.id, data, ...(o.history ? { history: true } : {}) } : { opId: o.opId, type: 'delete', collection: o.collection, id: o.id }
+        wire = data ? { opId: o.opId, type: 'put', collection: o.collection, id: o.id, data, ...(o.fields ? { fields: o.fields } : {}), ...(o.history ? { history: true } : {}) } : { opId: o.opId, type: 'delete', collection: o.collection, id: o.id }
       } else if (o.type === 'delete') {
         wire = { opId: o.opId, type: 'delete', collection: o.collection, id: o.id }
       } else {

@@ -368,8 +368,10 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
 
   if (op.type !== 'put') throw new ApiError(400, 'Невідома дія')
   if (!op.data || typeof op.data !== 'object') throw new ApiError(400, 'Порожній запис')
-  let data = op.data
   const old = existing && !existing.deleted ? existing.data : null
+  // пристрій прислав, які поля змінив, — лише вони беруться з нього, решта лишається як у базі (дві людини правлять різні
+  // поля того самого запису одночасно — не затирають одна одну); запису ще немає — береться цілком
+  let data = old ? mergeFields(old, op.data, op.fields) : op.data
   const scopes = scopesFor(collection, id, data)
 
   if (collection === 'networks') {
@@ -429,6 +431,21 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
   }
   await journal?.add(client, { collection, networkId: networkIdOf(collection, id, data), old: existing && !existing.deleted ? existing.data : null, now: data })
   ;[...scopes, ...oldScopes].forEach((s) => touched.add(s))
+}
+
+const MAX_FIELDS = 64
+const FIELD_RE = /^[A-Za-z_$][\w$]{0,63}$/
+const BAD_FIELDS = new Set(['__proto__', 'constructor', 'prototype'])
+/** Запис бази + змінені поля з пристрою (поля, якого немає в даних пристрою, — прибрати). fields неправильні — запис цілком, як раніше. */
+function mergeFields(old, data, fields) {
+  if (!Array.isArray(fields) || !fields.length || fields.length > MAX_FIELDS) return data
+  if (!fields.every((k) => typeof k === 'string' && FIELD_RE.test(k) && !BAD_FIELDS.has(k))) return data
+  const merged = { ...old }
+  for (const k of fields) {
+    if (Object.hasOwn(data, k)) merged[k] = data[k]
+    else delete merged[k]
+  }
+  return merged
 }
 
 /** Мережа запису (для журналу дій); кошики — особисті, у журнал не йдуть. */

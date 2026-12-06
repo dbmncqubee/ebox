@@ -194,6 +194,19 @@ try {
   r = await api(`/api/sync?since=${before}`, { token: b })
   check('pull після N повертає лише зміни', r.json.records.length === 1 && r.json.records[0].data.name === 'Стартер 2')
 
+  // зміни полів: два пристрої одночасно правлять різні поля того самого товару — обидві зміни лишаються
+  const fp = randomUUID()
+  await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'products', id: fp, data: { id: fp, networkId: net, name: 'Чай', salePrice: 10, barcode: '111', note: 'старе' } })] } })
+  // пристрій 1 бачив старий запис і змінив лише ціну; пристрій 2 — лише назву й прибрав примітку
+  await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'products', id: fp, fields: ['salePrice'], data: { id: fp, networkId: net, name: 'Чай', salePrice: 12, barcode: '111', note: 'старе' } })] } })
+  await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'products', id: fp, fields: ['name', 'note'], data: { id: fp, networkId: net, name: 'Чай зелений', salePrice: 10, barcode: '111' } })] } })
+  const merged = (await api('/api/sync', { token: a })).json.records.find((x) => x.id === fp)?.data
+  check('зміни різних полів того самого запису не затирають одна одну', merged?.salePrice === 12 && merged?.name === 'Чай зелений' && !('note' in merged) && merged?.barcode === '111', JSON.stringify(merged))
+  // неправильні поля — запис береться цілком, як раніше
+  await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'products', id: fp, fields: ['__proto__'], data: { id: fp, networkId: net, name: 'Цілком', salePrice: 1 } })] } })
+  const whole = (await api('/api/sync', { token: a })).json.records.find((x) => x.id === fp)?.data
+  check('неправильний список полів — запис цілком', whole?.name === 'Цілком' && !('barcode' in whole), JSON.stringify(whole))
+
   // кілька сторінок (по 2000) + залишок, змінений ПІСЛЯ них: курсор не перескакує записи (помилка до 2026-11-19)
   const many = Array.from({ length: 2120 }, () => randomUUID())
   // шматками по 1000 (сервер приймає до 2000 дій за запит)
