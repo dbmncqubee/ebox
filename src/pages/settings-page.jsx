@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 
-import { StoreCashSection } from '@/components/networks/cash-registers'
+import { StoreCashSection, StoreTaxSection } from '@/components/networks/cash-registers'
 import { TillInfoSection } from '@/components/networks/till-info-section'
 import { LinkedLocationsTab } from '@/components/networks/linked-locations-tab'
 import { DeletePoint, pointEdit } from '@/components/networks/network-actions'
@@ -138,6 +138,13 @@ function pointSections(network, kind, item) {
     text: item.address || (isStore ? 'Адресу магазину не вказано.' : 'Адресу складу не вказано.'),
     blocks: [
       isStore && { title: 'Сьогодні працюють', content: <PointWorkers network={network} store={item} /> },
+      // податкова магазину — над касою: ГО одна, кас кілька (власник 2026-12-06)
+      isStore &&
+        canNetwork(network, 'cash') && {
+          title: 'Податкова',
+          text: 'Організація й господарська одиниця з кабінету податкової: з неї беремо ПРРО кас і касирів ДПС.',
+          content: <StoreTaxSection network={network} store={item} />,
+        },
       // каса магазину — тут уся (рішення власника 2026-12-01: окремої сторінки «Каси й термінали» немає)
       isStore &&
         canNetwork(network, 'cash') && {

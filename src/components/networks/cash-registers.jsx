@@ -481,30 +481,19 @@ function useDpsSync(network) {
  * своя рамка: режим, касир ДПС, ПРРО, термінал; новий магазин одразу має «Каса 1», ще — «Додати касу») → «Закривати зміну автоматично».
  * Кнопки розділу — праворуч від його назви: «Оновити з ДПС» (чи «Додати організацію», поки ключа КЕП немає) і «Додати касу».
  */
-export function StoreCashSection({ network, store }) {
+/**
+ * «Податкова» магазину — НАД «Касою» (власник 2026-12-06: «выбор магазина выше кассы должен быть ибо магазин та 1 а касс несколько»):
+ * організація й господарська одиниця (з неї — ПРРО кас і касири ДПС); біля назви — «Оновити з ДПС» / «Додати організацію».
+ */
+export function StoreTaxSection({ network, store }) {
   const key = useKep()
   const openAccountSettings = useAccountSettings()
   const { syncing, error, sync } = useDpsSync(network)
   const prro = prroOf(network)
   const owner = Boolean(network.access?.isOwner)
   const canManage = canNetwork(network, 'cash')
-  const [adding, setAdding] = useState(false)
-  const [addError, setAddError] = useState('')
-
-  const onAdd = async () => {
-    setAdding(true)
-    setAddError('')
-    try {
-      await addKasa(network.id, store.id)
-    } catch (err) {
-      setAddError(err?.message || 'Не вдалося додати касу. Спробуйте ще раз.')
-    } finally {
-      setAdding(false)
-    }
-  }
-
   return (
-    <div className="flex flex-col gap-3">
+    <>
       <FormBox>
         {prro ? (
           <StoreCashCard network={network} store={store} canManage={canManage} synced={`Дані з податкової — ${dateFormat.format(new Date(prro.syncedAt))}`} />
@@ -523,13 +512,6 @@ export function StoreCashSection({ network, store }) {
           </NoteRow>
         )}
       </FormBox>
-      <KasyList network={network} store={store} canManage={canManage} />
-      {addError && (
-        <p role="alert" className="text-sm text-destructive">
-          {addError}
-        </p>
-      )}
-      <AutoCloseSection network={network} store={store} />
       {/* кнопки розділу — праворуч від його назви (рішення власника 2026-12-01) */}
       <HeaderAction>
         {key ? (
@@ -546,13 +528,46 @@ export function StoreCashSection({ network, store }) {
             </Button>
           )
         )}
-        {canManage && (
+      </HeaderAction>
+    </>
+  )
+}
+
+/** «Каса» магазину: каси (ПРРО → касир → режим → термінал), «Додати касу» біля назви, автозакриття зміни. */
+export function StoreCashSection({ network, store }) {
+  const canManage = canNetwork(network, 'cash')
+  const [adding, setAdding] = useState(false)
+  const [addError, setAddError] = useState('')
+
+  const onAdd = async () => {
+    setAdding(true)
+    setAddError('')
+    try {
+      await addKasa(network.id, store.id)
+    } catch (err) {
+      setAddError(err?.message || 'Не вдалося додати касу. Спробуйте ще раз.')
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <KasyList network={network} store={store} canManage={canManage} />
+      {addError && (
+        <p role="alert" className="text-sm text-destructive">
+          {addError}
+        </p>
+      )}
+      <AutoCloseSection network={network} store={store} />
+      {canManage && (
+        <HeaderAction>
           <Button type="button" disabled={adding} onClick={onAdd}>
             {adding ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Plus aria-hidden="true" />}
             Додати касу
           </Button>
-        )}
-      </HeaderAction>
+        </HeaderAction>
+      )}
     </div>
   )
 }
