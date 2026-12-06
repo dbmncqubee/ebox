@@ -11,15 +11,25 @@
  *   запис   — у пам’ять одразу і в IndexedDB (транзакція `strict`: дані на диску, перш ніж вважаємо записаним);
  *   інші вкладки й вікна — дізнаються через BroadcastChannel (лише які ключі, ПІСЛЯ запису на диск: рядок на мегабайти
  *                          не копіюємо в кожну вкладку), читають новий стан з IndexedDB і отримують звичну подію `storage`.
+ *
+ * ПОЗАПИСНО (власник 2026-12-06: офлайн «очень быстро… и чтобы не нагружать»): колекція — масив записів з id (товари,
+ * документи, покупці…; черга синхронізації — за opId) — лежить у сховищі `rows` ОКРЕМИМИ записами [ключ, id] → { pos, json },
+ * а не одним рядком на мегабайти. Змінили ціну одного товару з 20 000 — на диск іде лише цей товар (і видалені — лише
+ * видалення). Різницю рахуємо тут: рядок JSON кожного запису (lib/json-cache jsonOf — для незмінених об’єктів уже готовий)
+ * проти того, що вже на диску. pos — порядок у масиві (новий — у кінець); порядок наявних змінився — переписуємо позиції.
+ * У `kv` для такого ключа — позначка { rows: true }. Решта (не масив, записи без id, повтор id) — одним значенням, як раніше.
+ *
  * Перший запуск — дані з localStorage переносяться в IndexedDB; з localStorage їх прибираємо лише ПІСЛЯ того, як
  * IndexedDB підтвердила запис. IndexedDB недоступна (старий браузер, заборонено) — працюємо як раніше, у localStorage.
  * Не вдалося записати (немає місця на диску) — сповіщення людині, дані лишаються в пам’яті, запис повторюється.
  *
  * Модуль має виконатися ПЕРШИМ (main.jsx), до будь-якого модуля даних; решта програми стартує після storageReady.
  */
+import { jsonOf, parsedOf } from '@/lib/json-cache'
 
 const DB_NAME = 'ebox-data'
 const STORE = 'kv'
+const ROWS = 'rows'
 const CHANNEL = 'ebox-data'
 const RETRY_MS = 5000
 
@@ -52,51 +62,207 @@ try {
   local = null
 }
 
-const memory = new Map()
+const memory = new Map() // ключ → рядок (те, що повертає getItem)
+/** Позаписні ключі: ключ → { rows: Map(id → { pos, json }), max } — те, що вже на диску (чи стоїть у черзі запису). */
+const rowState = new Map()
 let db = null
 let active = false // true — великі ключі в IndexedDB; false — як раніше, у localStorage
-const pending = new Map() // ключ → значення (рядок) або null (видалити), ще не записане в IndexedDB
+/**
+ * Що ще не записане в IndexedDB: ключ → { whole: рядок | null } (одним значенням; null — видалити)
+ *   або { full: true } (позаписно, переписати всі записи ключа) або { puts: Map(id → { pos, json }), dels: Set(id) }.
+ */
+const pending = new Map()
 let flushQueued = false
 let retryTimer = null
 let warned = false
 const versions = new Map() // ключ → лічильник записів у цій вкладці (зміни з інших вкладок не перезаписують новіші свої)
 const channel = browser && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL) : null
 
+/* ---------- позаписно: різниця й складання рядка ---------- */
+
+const META = { rows: true }
+const isMeta = (value) => Boolean(value) && typeof value === 'object' && value.rows === true
+const rowRange = (key) => IDBKeyRange.bound([key, ''], [key, '￿'])
+
+/** id запису для позаписного збереження: id, у черзі синхронізації — opId. */
+function rowIdOf(record) {
+  if (!record || typeof record !== 'object') return null
+  const id = record.id ?? record.opId
+  return typeof id === 'string' || typeof id === 'number' ? String(id) : null
+}
+
+/** Значення рядка text ключа key → масив записів з різними id або null (тоді — одним значенням). */
+function listOf(key, text) {
+  if (text.charCodeAt(0) !== 91) return null // не «[»
+  let list = parsedOf(key, text)
+  if (list === undefined) {
+    try {
+      list = JSON.parse(text)
+    } catch {
+      return null
+    }
+  }
+  if (!Array.isArray(list)) return null
+  const seen = new Set()
+  for (const record of list) {
+    const id = rowIdOf(record)
+    if (id === null || seen.has(id)) return null
+    seen.add(id)
+  }
+  return list
+}
+
+/** Найбільша позиція серед записів (-1 — порожньо); циклом — на 100 000 записів spread не годиться. */
+function maxPos(rows) {
+  let max = -1
+  for (const row of rows.values()) if (row.pos > max) max = row.pos
+  return max
+}
+
+/** Рядок колекції з записів у порядку pos (той самий вигляд, що JSON.stringify масиву). */
+function joinRows(rows) {
+  const list = [...rows.values()].sort((a, b) => a.pos - b.pos)
+  return `[${list.map((r) => r.json).join(',')}]`
+}
+
+/**
+ * Записати масив позаписно: різниця з тим, що вже на диску → черга (лише змінені, нові й видалені записи). Перший
+ * позаписний запис ключа (був одним значенням чи його не було) — усі записи.
+ */
+function queueRows(key, list) {
+  const state = rowState.get(key)
+  const was = pending.get(key)
+  const next = new Map()
+  if (!state || was?.whole !== undefined || was?.full) {
+    list.forEach((record, i) => next.set(rowIdOf(record), { pos: i, json: jsonOf(record) }))
+    rowState.set(key, { rows: next, max: list.length - 1 })
+    pending.set(key, { full: true })
+    return
+  }
+  const puts = was?.puts ?? new Map()
+  const dels = was?.dels ?? new Set()
+  // порядок наявних записів той самий, а нові — лише в кінці? Інакше — позиції всім заново
+  let last = -1
+  let fresh = false
+  let ordered = true
+  for (const record of list) {
+    const old = state.rows.get(rowIdOf(record))
+    if (!old) {
+      fresh = true
+      continue
+    }
+    if (fresh || old.pos < last) {
+      ordered = false
+      break
+    }
+    last = old.pos
+  }
+  let max = state.max
+  list.forEach((record, i) => {
+    const id = rowIdOf(record)
+    const json = jsonOf(record)
+    const old = state.rows.get(id)
+    const pos = ordered ? (old ? old.pos : ++max) : i
+    if (!ordered) max = i
+    const row = old && old.json === json && old.pos === pos ? old : { pos, json }
+    next.set(id, row)
+    if (row !== old) {
+      puts.set(id, row)
+      dels.delete(id)
+    }
+  })
+  for (const id of state.rows.keys()) {
+    if (next.has(id)) continue
+    dels.add(id)
+    puts.delete(id)
+  }
+  rowState.set(key, { rows: next, max })
+  if (puts.size || dels.size || was) pending.set(key, { puts, dels })
+}
+
 /* ---------- IndexedDB ---------- */
 
 function openDb() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1)
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE)
+    const request = indexedDB.open(DB_NAME, 2)
+    request.onupgradeneeded = () => {
+      const database = request.result
+      if (!database.objectStoreNames.contains(STORE)) database.createObjectStore(STORE)
+      if (!database.objectStoreNames.contains(ROWS)) database.createObjectStore(ROWS)
+    }
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
     request.onblocked = () => reject(new Error('IndexedDB заблокована іншою вкладкою'))
   })
 }
 
-function readAll(database) {
-  return new Promise((resolve, reject) => {
-    const store = database.transaction(STORE, 'readonly').objectStore(STORE)
-    const keys = store.getAllKeys()
-    const values = store.getAll()
-    values.onsuccess = () => resolve(keys.result.map((key, i) => [key, values.result[i]]))
-    values.onerror = () => reject(values.error)
+const done = (request) =>
+  new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+
+/** Усе сховище: [ключ, значення] з kv і записи rows за ключами — у пам’ять і rowState. */
+async function readAll(database) {
+  const tx = database.transaction([STORE, ROWS], 'readonly')
+  const kv = tx.objectStore(STORE)
+  const rowsStore = tx.objectStore(ROWS)
+  const [keys, values, rowKeys, rowValues] = await Promise.all([done(kv.getAllKeys()), done(kv.getAll()), done(rowsStore.getAllKeys()), done(rowsStore.getAll())])
+  const grouped = new Map()
+  rowKeys.forEach(([key, id], i) => {
+    if (!grouped.has(key)) grouped.set(key, new Map())
+    grouped.get(key).set(id, rowValues[i])
+  })
+  keys.forEach((key, i) => {
+    const value = values[i]
+    if (isMeta(value)) {
+      const rows = grouped.get(key) ?? new Map()
+      rowState.set(key, { rows, max: maxPos(rows) })
+      memory.set(key, joinRows(rows))
+    } else {
+      memory.set(key, value)
+    }
   })
 }
 
-/** Записати пакет [ключ, значення | null] однією транзакцією; проміс — коли дані на диску. */
+/** Один ключ з IndexedDB (інша вкладка записала): рядок або null; позаписний — ще й записи. */
+async function readKey(key) {
+  const tx = db.transaction([STORE, ROWS], 'readonly')
+  const value = await done(tx.objectStore(STORE).get(key))
+  if (!isMeta(value)) return { value: value === undefined ? null : value, rows: null }
+  const rowsStore = tx.objectStore(ROWS)
+  const range = rowRange(key)
+  const [ids, list] = await Promise.all([done(rowsStore.getAllKeys(range)), done(rowsStore.getAll(range))])
+  const rows = new Map(ids.map(([, id], i) => [id, list[i]]))
+  return { value: joinRows(rows), rows }
+}
+
+/** Записати пакет [ключ, що записати] однією транзакцією; проміс — коли дані на диску. */
 function writeBatch(batch) {
   return new Promise((resolve, reject) => {
     let tx
     try {
-      tx = db.transaction(STORE, 'readwrite', { durability: 'strict' })
+      tx = db.transaction([STORE, ROWS], 'readwrite', { durability: 'strict' })
     } catch {
-      tx = db.transaction(STORE, 'readwrite')
+      tx = db.transaction([STORE, ROWS], 'readwrite')
     }
-    const store = tx.objectStore(STORE)
-    for (const [key, value] of batch) {
-      if (value === null) store.delete(key)
-      else store.put(value, key)
+    const kv = tx.objectStore(STORE)
+    const rows = tx.objectStore(ROWS)
+    for (const [key, change] of batch) {
+      if (change.whole !== undefined) {
+        // одним значенням (чи видалити): позаписні записи цього ключа (якщо він був позаписним) — геть
+        if (change.wasRows) rows.delete(rowRange(key))
+        if (change.whole === null) kv.delete(key)
+        else kv.put(change.whole, key)
+      } else if (change.full) {
+        rows.delete(rowRange(key))
+        kv.put(META, key)
+        for (const [id, row] of rowState.get(key)?.rows ?? []) rows.put(row, [key, id])
+      } else {
+        // позначка { rows } уже на диску (її записав перший, повний запис ключа)
+        for (const id of change.dels) rows.delete([key, id])
+        for (const [id, row] of change.puts) rows.put(row, [key, id])
+      }
     }
     tx.oncomplete = () => resolve()
     tx.onabort = () => reject(tx.error ?? new Error('Запис перервано'))
@@ -116,8 +282,15 @@ function flush() {
       notifyOthers(batch.map(([key]) => key))
     },
     (error) => {
-      // не губимо: повертаємо в чергу (якщо за цей час не записали новіше) і пробуємо ще раз
-      for (const [key, value] of batch) if (!pending.has(key)) pending.set(key, value)
+      // не губимо: повертаємо в чергу (якщо за цей час не записали новіше) і пробуємо ще раз; позаписні — цілком
+      // (частина пакета могла не записатись, а різниця вже порахована від нового стану)
+      for (const [key, change] of batch) {
+        if (pending.has(key)) {
+          if (pending.get(key).whole === undefined) pending.set(key, { full: true })
+          continue
+        }
+        pending.set(key, change.whole !== undefined ? { ...change, wasRows: true } : { full: true })
+      }
       clearTimeout(retryTimer)
       retryTimer = setTimeout(flush, RETRY_MS)
       warn(error)
@@ -125,13 +298,24 @@ function flush() {
   )
 }
 
-function queueWrite(key, value) {
+function scheduleFlush(key) {
   versions.set(key, (versions.get(key) ?? 0) + 1)
-  pending.set(key, value)
   if (!flushQueued) {
     flushQueued = true
     queueMicrotask(flush)
   }
+}
+
+/** Записати значення ключа: масив записів з id — позаписно, інакше — одним значенням (null — видалити). */
+function queueWrite(key, text) {
+  const list = text === null ? null : listOf(key, text)
+  if (list) queueRows(key, list)
+  else {
+    // був позаписним (на диску чи в черзі) — його записи треба прибрати
+    const wasRows = rowState.delete(key) || Boolean(pending.get(key)?.wasRows) || (pending.has(key) && pending.get(key).whole === undefined)
+    pending.set(key, { whole: text, wasRows })
+  }
+  scheduleFlush(key)
 }
 
 function warn(error) {
@@ -163,27 +347,24 @@ function notifyOthers(keys) {
 /**
  * Інша вкладка записала ключі — читаємо їх з IndexedDB у пам’ять і кажемо модулям подією `storage`. Свій запис цього
  * ключа, ще не записаний чи зроблений уже після початку читання, — новіший: його не перезаписуємо (він сам прийде іншим).
+ * Позаписний ключ — і його записи (rowState): наступна різниця цієї вкладки рахується від того, що справді на диску.
  */
 function reloadKeys(keys) {
   if (!db || !keys.length) return
-  let store
-  try {
-    store = db.transaction(STORE, 'readonly').objectStore(STORE)
-  } catch (error) {
-    console.error('device-storage: не вдалося прочитати зміни іншої вкладки', error)
-    return
-  }
   for (const key of keys) {
     const version = versions.get(key) ?? 0
-    const request = store.get(key)
-    request.onsuccess = () => {
-      if (pending.has(key) || (versions.get(key) ?? 0) !== version) return
-      const value = request.result === undefined ? null : request.result
-      if (value === null ? !memory.has(key) : memory.get(key) === value) return
-      if (value === null) memory.delete(key)
-      else memory.set(key, value)
-      window.dispatchEvent(new StorageEvent('storage', { key, newValue: value, storageArea: local }))
-    }
+    readKey(key).then(
+      ({ value, rows }) => {
+        if (pending.has(key) || (versions.get(key) ?? 0) !== version) return
+        if (rows) rowState.set(key, { rows, max: maxPos(rows) })
+        else rowState.delete(key)
+        if (value === null ? !memory.has(key) : memory.get(key) === value) return
+        if (value === null) memory.delete(key)
+        else memory.set(key, value)
+        window.dispatchEvent(new StorageEvent('storage', { key, newValue: value, storageArea: local }))
+      },
+      (error) => console.error('device-storage: не вдалося прочитати зміни іншої вкладки', error)
+    )
   }
 }
 
@@ -229,6 +410,7 @@ if (channel) {
     if (!isBulkKey(data.key)) return
     if (data.value === null) memory.delete(data.key)
     else memory.set(data.key, data.value)
+    rowState.delete(data.key)
     window.dispatchEvent(new StorageEvent('storage', { key: data.key, newValue: data.value, storageArea: local }))
   }
 }
@@ -252,7 +434,7 @@ async function start() {
     for (let attempt = 1; ; attempt++) {
       try {
         db = await openDb()
-        for (const [key, value] of await readAll(db)) memory.set(key, value)
+        await readAll(db)
         break
       } catch (error) {
         try {
@@ -262,6 +444,7 @@ async function start() {
         }
         db = null
         memory.clear()
+        rowState.clear()
         if (attempt >= 3) throw error
         await new Promise((resolve) => setTimeout(resolve, 300 * attempt))
       }
@@ -279,7 +462,7 @@ async function start() {
       const value = native.get.call(local, key)
       if (value === null) continue
       memory.set(key, value)
-      toWrite.push([key, value])
+      toWrite.push([key, { whole: value }])
     }
     if (toWrite.length) await writeBatch(toWrite)
     // IndexedDB підтвердила — старі копії з localStorage прибираємо (звільняє місце для входу й налаштувань)
@@ -304,4 +487,9 @@ function dropRemoved() {
 /** Для перевірок: де зараз великі дані. */
 export function storageMode() {
   return active ? 'indexeddb' : 'localstorage'
+}
+
+/** Для перевірок: які ключі лежать позаписно і скільки в них записів. */
+export function rowKeys() {
+  return Object.fromEntries([...rowState].map(([key, s]) => [key, s.rows.size]))
 }
