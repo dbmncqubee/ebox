@@ -7,14 +7,24 @@
  */
 import { PRIVACY_VERSION, TERMS_VERSION } from './legal-version.js'
 
-/** Реквізити Виконавця (Закон «Про електронну комерцію», ст. 12) — заповнює власник EBox. */
+/**
+ * Реквізити Виконавця (Закон «Про електронну комерцію») — заповнює власник EBox. Порожні поля в тексті не показуються:
+ * замість назви — «EBox», замість пошти — «через форму підтримки на сайті»; розділ «Реквізити» — з приміткою, що їх буде додано.
+ */
+const RAW_SELLER = {
+  fullName: '', // ПІБ ФОП або повна назва ТОВ
+  code: '', // РНОКПП / код ЄДРПОУ
+  address: '',
+  email: '',
+  phone: '',
+}
 export const SELLER = {
   shortName: 'EBox',
-  fullName: '[ПІБ фізичної особи — підприємця або повна назва ТОВ]',
-  code: '[РНОКПП / код ЄДРПОУ]',
-  address: '[місцезнаходження]',
-  email: '[пошта підтримки]',
-  phone: '[телефон]',
+  fullName: RAW_SELLER.fullName || 'власник сервісу EBox',
+  code: RAW_SELLER.code,
+  address: RAW_SELLER.address,
+  email: RAW_SELLER.email || 'пошту підтримки Виконавця (розділ «Реквізити»)',
+  phone: RAW_SELLER.phone,
   site: 'https://ebox.org.ua',
 }
 
@@ -24,14 +34,15 @@ export const legalUrl = (id) => (typeof window !== 'undefined' && window.ebox ? 
 const requisites = [
   {
     list: [
-      `Виконавець: ${SELLER.fullName}`,
-      `Код: ${SELLER.code}`,
-      `Місцезнаходження: ${SELLER.address}`,
-      `Електронна пошта: ${SELLER.email}`,
-      `Телефон: ${SELLER.phone}`,
+      RAW_SELLER.fullName && `Виконавець: ${RAW_SELLER.fullName}`,
+      RAW_SELLER.code && `Код: ${RAW_SELLER.code}`,
+      RAW_SELLER.address && `Місцезнаходження: ${RAW_SELLER.address}`,
+      RAW_SELLER.email && `Електронна пошта: ${RAW_SELLER.email}`,
+      RAW_SELLER.phone && `Телефон: ${RAW_SELLER.phone}`,
       `Сайт: ${SELLER.site}`,
-    ],
+    ].filter(Boolean),
   },
+  ...(RAW_SELLER.fullName && RAW_SELLER.code ? [] : ['Повні реквізити Виконавця буде додано до цієї сторінки найближчим часом.']),
 ]
 
 const TERMS = {
