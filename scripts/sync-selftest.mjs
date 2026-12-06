@@ -209,6 +209,7 @@ try {
 
   // кілька сторінок (по 2000) + залишок, змінений ПІСЛЯ них: курсор не перескакує записи (помилка до 2026-11-19)
   const many = Array.from({ length: 2120 }, () => randomUUID())
+  const beforeMany = (await api('/api/sync', { token: b })).json.next
   // шматками по 1000 (сервер приймає до 2000 дій за запит)
   for (let i = 0; i < many.length; i += 1000) {
     const part = many.slice(i, i + 1000)
@@ -216,7 +217,7 @@ try {
   }
   await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'stock', v: 2, networkId: net, productId: product, locationId: store, delta: 1 })] } })
   const got = new Set()
-  let since = 0
+  let since = beforeMany
   let pages = 0
   for (;;) {
     const page = (await api(`/api/sync?since=${since}`, { token: b })).json
@@ -226,6 +227,15 @@ try {
     if (!page.more || pages > 10) break
   }
   check('усі записи з кількох сторінок дійшли (залишок не зсуває курсор)', many.every((id) => got.has(id)) && pages >= 2, `сторінок ${pages}, отримано ${many.filter((id) => got.has(id)).length} з ${many.length}`)
+
+  // перше отримання (since=0) — одним запитом; готовий знімок віддається, поки нічого не змінилось, і оновлюється після зміни
+  const first = (await api('/api/sync', { token: b })).json
+  check('перше отримання — однією сторінкою', !first.more && many.every((id) => first.records.some((x) => x.id === id)), `записів ${first.records.length}, ще: ${first.more}`)
+  const again = (await api('/api/sync', { token: b })).json
+  check('повторне перше отримання без змін — те саме', again.next === first.next && again.records.length === first.records.length)
+  await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'products', id: many[0], data: { id: many[0], networkId: net, name: 'Після знімка' } })] } })
+  const fresh = (await api('/api/sync', { token: b })).json
+  check('після зміни перше отримання — з нею (знімок оновився)', fresh.next > first.next && fresh.records.find((x) => x.id === many[0])?.data?.name === 'Після знімка')
 
   // сеанси й вихід
   r = await api('/api/auth/sessions', { token: a })

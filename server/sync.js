@@ -28,6 +28,17 @@ export const COLLECTIONS = new Set(['networks', 'carts', ...NET_COLLECTIONS, ...
 const REMOVED_COLLECTIONS = ['reports', 'expenses']
 // до 2000 змін за запит: перша синхронізація тисяч товарів — 2–3 запити, а не десяток (кожен запит — ще й дорога до сервера)
 const PAGE = 2000
+// перше отримання (since=0) — одним запитом до 10 000 записів: тисячі товарів магазину приходять однією стиснутою відповіддю,
+// а не 4–5 запитами один за одним (кожен — ще й дорога до сервера)
+const FIRST_PAGE = 10000
+/*
+ * Готовий знімок першого отримання: людина входить на другому пристрої, оновлює програму (нова схема — усе заново) чи
+ * змінились її права — сервер віддає вже зібране, не перечитуючи базу, поки в базі нічого не змінилось (change_seq той самий).
+ * Ключ — людина й область (що видно, залежить від її прав); живе 5 хв; до 16 знімків (найстаріший — геть).
+ */
+const SNAPSHOT_TTL_MS = 5 * 60 * 1000
+const SNAPSHOT_MAX = 16
+const snapshots = new Map()
 const ID_RE = /^[\w:#.-]{1,200}$/
 
 /** Області запису з його даних. */
@@ -99,6 +110,22 @@ function forPerson(row, access) {
 export async function pull({ user }, url) {
   const since = Math.max(0, Number(url.searchParams.get('since')) || 0)
   const only = url.searchParams.get('scope')
+  if (since > 0) return pullPage(user, since, only)
+  const seq = Number((await pool.query('SELECT last_value FROM change_seq')).rows[0]?.last_value ?? 0)
+  const key = `${user.id}|${only ?? ''}`
+  const hit = snapshots.get(key)
+  if (hit && hit.seq === seq && Date.now() - hit.at < SNAPSHOT_TTL_MS) return hit.result
+  const result = await pullPage(user, 0, only)
+  snapshots.delete(key)
+  if (!result.more) {
+    snapshots.set(key, { seq, at: Date.now(), result })
+    if (snapshots.size > SNAPSHOT_MAX) snapshots.delete(snapshots.keys().next().value)
+  }
+  return result
+}
+
+async function pullPage(user, since, only) {
+  const limit = since === 0 ? FIRST_PAGE : PAGE
   const { nets, scopes } = await scopesOf(pool, user.id)
   if (only && !scopes.includes(only)) throw new ApiError(403, 'Немає доступу до цих даних')
   const access = accessMap(nets, user.id)
@@ -106,11 +133,11 @@ export async function pull({ user }, url) {
 
   const { rows } = await pool.query(
     `SELECT collection, id, data, deleted, seq FROM records
-     WHERE scopes && $1 AND seq > $2 AND collection <> ALL($3) ORDER BY seq LIMIT ${PAGE + 1}`,
+     WHERE scopes && $1 AND seq > $2 AND collection <> ALL($3) ORDER BY seq LIMIT ${limit + 1}`,
     [wanted, since, REMOVED_COLLECTIONS]
   )
-  const more = rows.length > PAGE
-  const page = rows.slice(0, PAGE)
+  const more = rows.length > limit
+  const page = rows.slice(0, limit)
   const next = page.length ? Number(page[page.length - 1].seq) : since
 
   const netIds = (only ? [only] : scopes).filter((s) => s.startsWith('net:')).map((s) => s.slice(4))
