@@ -1204,8 +1204,8 @@ function SaleList({ products, total, stockHere, currencies, priceUah, inCart, on
 }
 
 /**
- * «+» у рядку каси — ЄДИНЕ, що додає товар у кошик (рішення власника 2026-12-03: рядок відкриває картку товару): кнопка 40px з
- * рамкою, без тла у спокої, тло — під мишкою; уже в кошику — залита салатовим з кількістю (натискання — ще +1); попросити в іншій
+ * «+» у рядку каси — ЄДИНЕ, що додає товар у кошик (рішення власника 2026-12-03: рядок відкриває картку товару): квадрат 40×40 без
+ * рамки (власник 2026-12-06: «по высоте какая высота такая и ширина и тоже без окантовки»), без тла у спокої, тло — під мишкою; уже в кошику — залита салатовим з кількістю (натискання — ще +1); попросити в іншій
  * точці — значок вхідних; додати не можна — бліда й недоступна. Натискання й клавіші не доходять до рядка (він відкрив би картку).
  */
 function AddButton({ product, taken, full, ask, onAdd, onAsk }) {
@@ -1222,12 +1222,12 @@ function AddButton({ product, taken, full, ask, onAdd, onAsk }) {
       }}
       onKeyDown={(event) => event.stopPropagation()}
       className={cn(
-        'ml-auto flex h-10 w-fit min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-[0.625rem] border px-2.5 text-sm font-semibold tabular-nums outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default',
+        'ml-auto flex h-10 w-fit min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-[0.625rem] px-1.5 text-sm font-semibold tabular-nums outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue disabled:cursor-default',
         taken > 0
-          ? 'accent-fill border-transparent text-gs-accent-fg'
+          ? 'accent-fill text-gs-accent-fg'
           : full && !ask
-            ? 'border-gs-line text-gs-900 opacity-50'
-            : 'border-gs-line text-gs-accent-ink hover:bg-gs-accent/20'
+            ? 'text-gs-900 opacity-50'
+            : 'text-gs-accent-ink hover:bg-gs-accent/20'
       )}
     >
       {taken > 0 ? amount.format(taken) : ask ? <Inbox aria-hidden="true" className="size-4" /> : <Plus aria-hidden="true" className="size-4" />}
