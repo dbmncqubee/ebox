@@ -14,8 +14,6 @@
  * активного профілю. Жодних вигаданих даних: що відповіла ДПС, те й показуємо.
  */
 
-import { signInternal } from '@/lib/eusign'
-import { getKepMaterial, getKepSnapshot, obtainKepMaterial } from '@/lib/kep'
 
 export class DpsError extends Error {
   constructor(message, { code = 'UNKNOWN' } = {}) {
@@ -26,20 +24,11 @@ export class DpsError extends Error {
 }
 
 /**
- * Функція підпису: (байти JSON-команди: Uint8Array) → Promise<Uint8Array> (CAdES ДСТУ 4145).
- * За замовчуванням — бібліотека ІІТ з ключем КЕП активного профілю.
+ * Функція підпису на ПРИСТРОЇ — вимкнена (власник 2026-12-06): ключ КЕП лише на сервері EBox, підписує тільки сервер,
+ * на пристрій ключ не віддається. Стара зміна, відкрита колись на пристрої, тут не підпишеться — відкрийте нову зміну.
  */
-let signer = async (bytes, { timestamp = false } = {}) => {
-  // ключ на пристрої (відкрита зміна) або з сервера EBox на цю дію
-  let material = getKepMaterial()
-  if (!material) {
-    try {
-      material = await obtainKepMaterial()
-    } catch (error) {
-      throw new DpsError(error?.message || 'Спершу завантажте ключ КЕП у налаштуваннях акаунта', { code: 'NO_KEY' })
-    }
-  }
-  return signInternal(material, bytes, { timestamp, issuer: getKepSnapshot()?.issuer })
+let signer = async () => {
+  throw new DpsError('Ключ КЕП працює лише на сервері EBox. Ця зміна відкрита на пристрої за старою схемою — відкрийте нову зміну.', { code: 'NO_KEY' })
 }
 
 /**

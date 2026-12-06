@@ -4,14 +4,14 @@
  * лишаються). Файл ключа, сертифікат і пароль — у таблиці kep_orgs ЗАШИФРОВАНИМИ (AES-256-GCM, ключ шифрування — змінна
  * середовища KEP_SECRET, у базі його немає; дані прив’язані до акаунта — інший акаунт їх не розшифрує). Додає ключі лише
  * власник бізнесу (не акаунт працівника). Зміни й чеки підписує сервер (server/cash.js), каси й касирів з ДПС бере теж
- * сервер (server/fops.js); пристрій бере ключ лише для старих змін, відкритих на пристрої (lib/kep.js, lib/dps.js).
+ * сервер (server/fops.js). Ключ лише ЗАВАНТАЖУЄТЬСЯ: назад (файл і пароль) сервер не віддає нікому, навіть власнику
+ * (власник 2026-12-06: «ключ загрузить только можно, выгрузить нельзя … работает с сервера»).
  * Без KEP_SECRET сховище вимкнене (503).
  *
  * GET  /api/kep/orgs                     → { orgs: [{ taxId, info, payer }], storage }
  * POST /api/kep { info, material }       → { org } — додати організацію (або замінити ключ тієї самої)
  * POST /api/kep/sync { taxId }           → { org } — оновити дані з кабінету ДПС (назва, тип, керівник, група, ПДВ)
  * POST /api/kep/delete { taxId }         → { ok }
- * GET  /api/kep?taxId=                   → { info, material } — лише власнику (старі зміни на пристрої); без taxId — перша
  * GET  /api/kep/info                     → { info, storage } — перша організація (старі версії програми)
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
@@ -83,14 +83,6 @@ async function rowOf(userId, taxId = null) {
     ? await pool.query('SELECT tax_id, info, secret FROM kep_orgs WHERE user_id = $1 AND tax_id = $2', [userId, cleanTax(taxId)])
     : await pool.query('SELECT tax_id, info, secret FROM kep_orgs WHERE user_id = $1 ORDER BY created_at, tax_id LIMIT 1', [userId])
   return rows[0] ?? null
-}
-
-/** GET /api/kep?taxId= → { info, material } — лише власнику ключа (старі зміни на пристрої). */
-export async function kepGet(who, url) {
-  requireStorage()
-  const row = await rowOf(who.user.id, url?.searchParams?.get('taxId') || null)
-  if (!row) return { info: null, material: null }
-  return { info: row.info, material: openOrThrow(who.user.id, row.secret) }
 }
 
 /**

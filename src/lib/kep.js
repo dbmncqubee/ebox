@@ -9,8 +9,7 @@
  *     («Синхронізувати дані з ДПС», server/kep.js).
  *
  * Де лежить: на сервері EBox, зашифрований (server/kep.js); зміни й чеки підписує сервер, каси й касирів з ДПС бере теж
- * сервер (server/fops.js). На пристрої — лише відкриті дані організацій. Разова дія на пристрої (стара зміна, відкрита на
- * пристрої, — lib/dps.js) — ключ першої організації з сервера лише в пам’яті на 10 хв.
+ * сервер (server/fops.js). На пристрої — лише відкриті дані організацій; сам ключ (файл і пароль) сервер назад не віддає.
  */
 
 import { apiFetch } from '@/lib/api'
@@ -270,47 +269,8 @@ export async function deleteKepKey(taxId) {
   } catch (error) {
     throw new KepError(error?.offline ? 'Немає інтернету — ключ на сервері зараз не видалити' : error?.message || 'Не вдалося видалити ключ', { code: 'DELETE_FAILED' })
   }
-  transient = null
   writeOrgs(user.id, getOrgsSnapshot().filter((o) => o.taxId !== taxId))
 }
-
-/* ---------- ключ на пристрої на одну дію (старі зміни, відкриті на пристрої) ---------- */
-
-let transient = null // { userId, material, until } — ключ першої організації з сервера на одну дію (не на диску)
-
-/** Ключ для підпису на пристрої: щойно взятий із сервера → із сервера зараз. Немає — KepError NO_KEY. */
-export async function obtainKepMaterial() {
-  const user = requireUser()
-  if (transient?.userId === user.id && transient.until > Date.now()) return materialOf(transient.material)
-  let answer
-  try {
-    answer = await serverRequest(user.id, '/api/kep')
-  } catch (error) {
-    throw new KepError(error?.offline ? 'Немає інтернету — ключ КЕП береться з сервера EBox. Підключіться й спробуйте ще раз.' : error?.message || 'Не вдалося отримати ключ КЕП із сервера', { code: 'NO_KEY' })
-  }
-  if (!answer?.material) throw new KepError('Спершу додайте організацію (ключ КЕП) у налаштуваннях акаунта', { code: 'NO_KEY' })
-  transient = { userId: user.id, material: answer.material, until: Date.now() + 10 * 60 * 1000 }
-  return materialOf(answer.material)
-}
-
-/** Ключ, щойно взятий із сервера (ще діє), або null. */
-export function getKepMaterial() {
-  const user = getCurrentUser()
-  return user && transient?.userId === user.id && transient.until > Date.now() ? materialOf(transient.material) : null
-}
-
-/** Зміну закрито: ключ із пам’яті геть. */
-export function releaseKepMaterial() {
-  transient = null
-}
-
-const fromDataUrl = (url) => Uint8Array.from(atob(url.split(',')[1] ?? ''), (c) => c.charCodeAt(0))
-
-const materialOf = (saved) => ({
-  key: fromDataUrl(saved.data),
-  password: saved.password,
-  certificates: saved.certData ? [fromDataUrl(saved.certData)] : [],
-})
 
 let cachedDirectoryOf = null
 let cachedDirectory = {}

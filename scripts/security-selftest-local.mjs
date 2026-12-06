@@ -56,6 +56,9 @@ try {
   const reg = await api('/api/auth/register', { body: { lastName: 'Тест', firstName: 'Захист', email, password: 'Passw0rd!' } })
   check('реєстрація', reg.status === 200 && reg.json?.token)
   const token = reg.json.token
+  // ключ КЕП лише завантажується: віддати файл і пароль назад сервер не може навіть власнику
+  const keyBack = await api('/api/kep?taxId=3012345678', { token })
+  check('ключ КЕП назад не віддається', keyBack.status === 404 && !keyBack.json?.material, `HTTP ${keyBack.status}`)
   const statuses = []
   for (let i = 0; i < 6; i += 1) statuses.push((await api('/api/auth/login', { body: { email, password: 'wrong-password' } })).status)
   check('5 помилок — 401, шоста — 429', statuses.slice(0, 5).every((s) => s === 401) && statuses[5] === 429, statuses.join(','))

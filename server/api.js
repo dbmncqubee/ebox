@@ -15,7 +15,7 @@ import { hasDb, migrate } from './db.js'
 import * as sync from './sync.js'
 import { proxyTsp } from './tsp.js'
 import { adoptLegacyUnits, dropNetworkFops, fops } from './fops.js'
-import { kepDelete, kepGet, kepInfo, kepOrgs, kepSave, kepSync } from './kep.js'
+import { kepDelete, kepInfo, kepOrgs, kepSave, kepSync } from './kep.js'
 import * as cash from './cash.js'
 import { listJournal, unreadJournal } from './journal.js'
 import { publicReceiptById } from './ereceipt.js'
@@ -253,7 +253,6 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/sync/push') return send(res, 200, await sync.push(who, await body())), true
     // ключ КЕП акаунта (зашифрований на сервері; файл і пароль — лише власнику)
     if (route === 'GET /api/kep/info') return send(res, 200, await kepInfo(who)), true
-    if (route === 'GET /api/kep') return send(res, 200, await kepGet(who, url)), true
     if (route === 'GET /api/kep/orgs') return send(res, 200, await kepOrgs(who)), true
     // каса на сервері (server/cash.js): зміни й чеки — сервер як єдиний «пристрій» ПРРО
     if (route === 'GET /api/cash/status') return send(res, 200, await cash.status(who, url)), true

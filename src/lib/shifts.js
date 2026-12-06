@@ -24,7 +24,6 @@ import { bonusFor, bonusProgramOf } from '@/lib/bonuses'
 import { autoPart, groupsOf, lineCap, memberLimitOf } from '@/lib/discounts'
 import { flushRecords, syncNow } from '@/lib/sync'
 import { changeBonus, customerDiscountOf, customerName, getCustomer } from '@/lib/customers'
-import { releaseKepMaterial } from '@/lib/kep'
 import { canSellAt, getNetworksSnapshot, hasRule, subscribe as subscribeNetworks } from '@/lib/networks'
 import { applyReturn, applySale, getProductById } from '@/lib/products'
 import { vatKey } from '@/lib/vat'
@@ -144,8 +143,6 @@ function requireSeller(networkId, storeId) {
 
 // офлайн чеки каси дійшли до ДПС — зняти позначку «не надіслано» з її змін (касу знову можна переносити)
 onOfflineSent((registrarId) => {
-  // офлайн чеки надіслано — ключ КЕП більше не потрібен на пристрої (якщо зміни тут немає)
-  setTimeout(() => releaseKepMaterial(), 0)
   const history = readJson(HISTORY_KEY, [])
   if (history.some((s) => s.registrarId === registrarId && s.fiscal?.unsent)) {
     writeJson(
@@ -339,8 +336,6 @@ export async function closeShift(registrarId, { auto = false } = {}) {
   }
   writeJson(HISTORY_KEY, [...readJson(HISTORY_KEY, []), closed])
   writeJson(SHIFTS_KEY, current)
-  // ключ КЕП, узятий із сервера на зміну, — з пристрою геть (лишається, поки є ненадіслані офлайн чеки)
-  releaseKepMaterial(shift.openedBy)
   return closed // для Z-звіту
 }
 
