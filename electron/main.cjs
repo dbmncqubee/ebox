@@ -102,8 +102,8 @@ const ICON_FILE = (() => {
 })()
 const UNINSTALL_KEY = `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${APP_NAME}`
 
-const run = (cmd, args) =>
-  new Promise((resolve, reject) => execFile(cmd, args, { windowsHide: true }, (err, out) => (err ? reject(err) : resolve(out))))
+const run = (cmd, args, options = {}) =>
+  new Promise((resolve, reject) => execFile(cmd, args, { windowsHide: true, ...options }, (err, out) => (err ? reject(err) : resolve(out))))
 
 /**
  * Оточення для запуску САМОЇ програми з установника/оновлювача: без їхніх позначок
@@ -1391,6 +1391,8 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
     return { installDir: target }
   }
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: Boolean(autoStart), path: exe, args: settings.startInTray ? ['--tray'] : [] })
+  // запис у «Програми та компоненти» — першим, до ярликів і кешу значків: щоб жоден збій далі його не пропустив
+  await registerUninstall(target, Math.round(total / 1024))
   // автозапуск старої EBox 1.x (інакше разом з Windows стартує ще й стара копія)
   await run('reg', ['delete', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'ua.org.ebox.desktop', '/f']).catch(() => {})
   const iconPath = fs.existsSync(path.join(target, ICON_FILE)) ? path.join(target, ICON_FILE) : exe
@@ -1409,22 +1411,7 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
   }
   // Windows кешує значки (ярлики, панель задач): після встановлення / оновлення оновлюємо кеш, інакше ще довго видно
   // старий значок (так було з темним значком 0.1.22 — зауваження власника 2026-11-20)
-  await run(path.join(process.env.WINDIR || 'C:\\Windows', 'System32', 'ie4uinit.exe'), ['-show']).catch(() => {})
-  // «Програми та компоненти» → Видалити (для поточного користувача, без адміністратора)
-  const values = [
-    ['DisplayName', 'REG_SZ', APP_NAME],
-    ['DisplayVersion', 'REG_SZ', app.getVersion()],
-    ['Publisher', 'REG_SZ', APP_NAME],
-    ['DisplayIcon', 'REG_SZ', iconPath],
-    ['InstallLocation', 'REG_SZ', target],
-    ['UninstallString', 'REG_SZ', `"${exe}" --uninstall`],
-    ['NoModify', 'REG_DWORD', '1'],
-    ['NoRepair', 'REG_DWORD', '1'],
-    ['EstimatedSize', 'REG_DWORD', String(Math.round(total / 1024))],
-  ]
-  for (const [name, type, data] of values) {
-    await run('reg', ['add', UNINSTALL_KEY, '/v', name, '/t', type, '/d', data, '/f']).catch(() => {})
-  }
+  await run(path.join(process.env.WINDIR || 'C:\\Windows', 'System32', 'ie4uinit.exe'), ['-show'], { timeout: 15000 }).catch(() => {})
   if (moveFrom) {
     for (const dir of [moveFrom, `${moveFrom}.old`, `${moveFrom}.installing`]) {
       try {
@@ -1443,6 +1430,59 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
  * EBOX_UPDATE_LAUNCH=1 — запустити після оновлення): маленьке вікно «Оновлюємо EBox…» з поступом,
  * чекаємо, поки стара закриється, ставимо в ту саму папку з тими самими налаштуваннями.
  */
+/**
+ * «Програми та компоненти» / «Установлені програми» → EBox → «Видалити» відкриває НАШЕ вікно видалення (EBox.exe --uninstall,
+ * createSetupWindow('uninstall')). Для поточного користувача (HKCU), без адміністратора. sizeKb — розмір папки (не знаємо — не чіпаємо).
+ */
+async function registerUninstall(target, sizeKb = null) {
+  const exe = path.join(target, `${APP_NAME}.exe`)
+  const iconPath = fs.existsSync(path.join(target, ICON_FILE)) ? path.join(target, ICON_FILE) : exe
+  const values = [
+    ['DisplayName', 'REG_SZ', APP_NAME],
+    ['DisplayVersion', 'REG_SZ', app.getVersion()],
+    ['Publisher', 'REG_SZ', APP_NAME],
+    ['DisplayIcon', 'REG_SZ', iconPath],
+    ['InstallLocation', 'REG_SZ', target],
+    ['UninstallString', 'REG_SZ', `"${exe}" --uninstall`],
+    ['URLInfoAbout', 'REG_SZ', 'https://ebox.org.ua'],
+    ['NoModify', 'REG_DWORD', '1'],
+    ['NoRepair', 'REG_DWORD', '1'],
+    ...(Number.isFinite(sizeKb) && sizeKb > 0 ? [['EstimatedSize', 'REG_DWORD', String(sizeKb)]] : []),
+  ]
+  for (const [name, type, data] of values) {
+    // раніше помилки тут мовчки ковтались — і запис лишався від 0.1.31 зі старою папкою; тепер — у журнал (ebox-crash.log)
+    await run('reg', ['add', UNINSTALL_KEY, '/v', name, '/t', type, '/d', data, '/f']).catch((err) => noteCrash('uninstall entry', name, err?.message))
+  }
+}
+
+/**
+ * Самолікування запису «Програми та компоненти» під час кожного запуску (власник 2026-12-06: «программа после установки должна
+ * быть в списке программ в виндовс при её удаление открывается специальная программа удаления в нашем дизайне»). Запис був
+ * від 0.1.31 зі старою папкою (%LOCALAPPDATA%\Programs\EBox, якої вже немає) — «Видалити» вело в нікуди. Тепер, якщо запису
+ * немає, він веде на неіснуючу програму, на іншу версію чи іншу папку, — переписуємо його на цю програму. Не чіпаємо запуски
+ * зі збірки (win-unpacked) і з тимчасових папок, і чужу справжню встановлену EBox в іншій папці.
+ */
+async function healUninstallEntry() {
+  if (!app.isPackaged || TEST_INSTALL || process.env.EBOX_SELFTEST) return
+  const dir = path.dirname(process.execPath)
+  if (/win-unpacked/i.test(dir) || dir.toLowerCase().startsWith(app.getPath('temp').toLowerCase())) return
+  let info = null
+  try {
+    const out = String(await run('reg', ['query', UNINSTALL_KEY]))
+    const value = (name) => (out.match(new RegExp(`${name}\\s+REG_SZ\\s+(.+)`)) || [])[1]?.trim() || ''
+    info = { version: value('DisplayVersion'), location: value('InstallLocation'), uninstall: value('UninstallString') }
+  } catch {
+    info = null // запису немає
+  }
+  const registeredExe = info?.location ? path.join(info.location, `${APP_NAME}.exe`) : ''
+  const registeredHere = Boolean(info) && samePath(info.location, dir)
+  const stale = !info || !registeredExe || !fs.existsSync(registeredExe)
+  if (registeredHere && info.version === app.getVersion() && info.uninstall.includes('--uninstall')) return
+  if (!registeredHere && !stale && !samePath(dir, INSTALL_DIR)) return // справжня EBox в іншій папці — її запис
+  log('heal uninstall entry', JSON.stringify(info), '→', dir)
+  await registerUninstall(dir)
+}
+
 async function runSilentUpdate() {
   const target = process.env.EBOX_UPDATE_TARGET || INSTALL_DIR
   createSetupWindow('update', target)
@@ -1603,6 +1643,7 @@ if (!elevatedJob && !isSetup && !isUninstall && !app.requestSingleInstanceLock()
     if (!process.env.EBOX_SELFTEST) createTray()
     applyLoginItem(readSettings())
     startUpdateChecks()
+    healUninstallEntry().catch((err) => noteCrash('heal uninstall entry', err?.message))
     // стара версія, яку під час оновлення ще тримав якийсь процес, лишилась поруч («EBox.old») — прибираємо
     if (app.isPackaged) {
       ofs.promises.rm(`${path.dirname(process.execPath)}.old`, { recursive: true, force: true }).catch(() => {})
