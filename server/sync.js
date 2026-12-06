@@ -203,6 +203,18 @@ export async function push({ user, restricted = {} }, body) {
     // які дії вже виконано раніше (повтор після обриву) — одним запитом на весь шматок, а не по одному
     const opIds = ops.map((op) => String(op?.opId ?? '')).filter((id) => ID_RE.test(id))
     const seen = new Set(opIds.length ? (await client.query('SELECT op_id FROM ops WHERE op_id = ANY($1::text[])', [opIds])).rows.map((r) => r.op_id) : [])
+    // записи, яких стосуються дії, — теж одним запитом (раніше — запит на кожну дію: 1000 товарів з Excel — 1000 запитів)
+    const rows = new Map() // «колекція|id» → { scopes, data, deleted }
+    const wanted = ops.filter((op) => op && op.type !== 'stock' && op.collection && op.id)
+    if (wanted.length) {
+      const found = await client.query(
+        'SELECT collection, id, scopes, data, deleted FROM records WHERE (collection, id) IN (SELECT * FROM unnest($1::text[], $2::text[]))',
+        [wanted.map((op) => String(op.collection)), wanted.map((op) => String(op.id))]
+      )
+      for (const r of found.rows) rows.set(`${r.collection}|${r.id}`, { scopes: r.scopes, data: r.data, deleted: r.deleted })
+      for (const op of wanted) if (!rows.has(`${op.collection}|${op.id}`)) rows.set(`${op.collection}|${op.id}`, null)
+    }
+    const done = [] // виконані дії — у ops одним записом наприкінці (та сама транзакція)
 
     for (const op of ops) {
       const opId = String(op?.opId ?? '')
@@ -229,9 +241,9 @@ export async function push({ user, restricted = {} }, body) {
       }
       await client.query('SAVEPOINT op')
       try {
-        await applyOp(client, user, op, { can, access, touched, journal, moved, ignored })
-        await client.query('INSERT INTO ops (op_id, user_id) VALUES ($1, $2)', [opId, user.id])
+        await applyOp(client, user, op, { can, access, touched, journal, moved, ignored, rows })
         await client.query('RELEASE SAVEPOINT op')
+        done.push(opId)
         applied.push(opId)
         seen.add(opId) // та сама дія двічі в шматку — вдруге не виконується
         // змінилися мережі — оновити, що людині доступно (нова мережа)
@@ -241,6 +253,8 @@ export async function push({ user, restricted = {} }, body) {
         }
       } catch (err) {
         await client.query('ROLLBACK TO SAVEPOINT op')
+        // запис міг змінитись до помилки й повернутись — наступна дія з ним прочитає його з бази
+        if (op?.collection) rows.delete(`${op.collection}|${op.id}`)
         const known = err instanceof ApiError
         rejected.push({
           opId,
@@ -250,6 +264,7 @@ export async function push({ user, restricted = {} }, body) {
         if (!(err instanceof ApiError)) console.error('push op', op?.type, op?.collection, err)
       }
     }
+    if (done.length) await client.query('INSERT INTO ops (op_id, user_id) SELECT unnest($1::text[]), $2', [done, user.id])
     await journal.flush(client)
     const stock = []
     const unmatched = [...ignored.entries()].filter(([key, x]) => !moved.has(key) && access(x.networkId) && seesStock(access(x.networkId), x.locationId)).map(([, x]) => x)
@@ -336,7 +351,7 @@ async function earnedBonus(client, networkId, customerId) {
 /** Записати (створити / замінити) запис. */
 function upsertRecord(client, { collection, id, scopes, data, seq, userId }) {
   return client.query(
-    `INSERT INTO records (collection, id, scopes, data, deleted, seq, updated_by) VALUES ($1, $2, $3, $4, false, $5, $6)
+    `INSERT INTO records (collection, id, scopes, data, deleted, seq, updated_by) VALUES ($1, $2, $3, $4, false, COALESCE($5::bigint, nextval('change_seq')), $6)
      ON CONFLICT (collection, id) DO UPDATE SET scopes = EXCLUDED.scopes, data = EXCLUDED.data, deleted = false,
        seq = EXCLUDED.seq, updated_at = now(), updated_by = EXCLUDED.updated_by`,
     [collection, id, scopes, JSON.stringify(data), seq, userId]
@@ -353,7 +368,7 @@ function markDeleted(client, { collection, id, seq, userId }) {
   ])
 }
 
-async function applyOp(client, user, op, { can, access, touched, journal, moved, ignored }) {
+async function applyOp(client, user, op, { can, access, touched, journal, moved, ignored, rows = new Map() }) {
   const noNetwork = () => forbidden('Немає доступу до цієї мережі')
 
   if (op.type === 'stock') {
@@ -376,7 +391,8 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
   const id = String(op.id ?? '')
   if (REMOVED_COLLECTIONS.includes(collection)) return
   if (!COLLECTIONS.has(collection) || !ID_RE.test(id)) throw new ApiError(400, 'Неправильна дія')
-  const existing = (await client.query('SELECT scopes, data, deleted FROM records WHERE collection = $1 AND id = $2', [collection, id])).rows[0]
+  const rowKey = `${collection}|${id}`
+  const existing = rows.has(rowKey) ? (rows.get(rowKey) ?? undefined) : (await client.query('SELECT scopes, data, deleted FROM records WHERE collection = $1 AND id = $2', [collection, id])).rows[0]
   const oldScopes = existing && !existing.deleted ? existing.scopes : []
 
   if (op.type === 'delete') {
@@ -388,6 +404,7 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
       if (a) guardDelete(a, collection, existing.data)
     }
     await markDeleted(client, { collection, id, seq: await nextSeq(client), userId: user.id })
+    rows.set(rowKey, { ...existing, deleted: true })
     // фото видаленого товару, яких немає в інших товарах, — стерти з сервера (server/photos.js)
     if (collection === 'products' && !existing.deleted) await markUnused(client, droppedPhotos(existing.data, null))
     if (!existing.deleted) await journal?.add(client, { collection, networkId: networkIdOf(collection, id, existing.data), old: existing.data, now: null })
@@ -444,7 +461,9 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
     }
   }
 
-  await upsertRecord(client, { collection, id, scopes, data, seq: await nextSeq(client), userId: user.id })
+  // номер зміни — у тому самому запиті (nextval), а не окремим запитом
+  await upsertRecord(client, { collection, id, scopes, data, seq: null, userId: user.id })
+  rows.set(rowKey, { scopes, data, deleted: false })
   // документ став проведеним / надісланим / прийнятим — залишки змінює сервер (history — давні документи власника під час першого входу)
   if (collection === 'stockDocs' && !(op.history && access(data.networkId)?.owner)) {
     const moves = docMoves(old, data)

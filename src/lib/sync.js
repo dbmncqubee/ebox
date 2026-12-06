@@ -66,7 +66,9 @@ const schemaKey = (userId) => `ebox.sync.schema.${userId}`
 // зберігає швидко (не тримає довго спільну чергу записів), товари з’являються на сервері поступово, а обрив зв’язку
 // повторює лише один шматок. Сервер приймає до 2000 дій за запит — більші партії раніше чекали наступної синхронізації.
 const MAX_BATCH_BYTES = 2 * 1024 * 1024
-const MAX_BATCH_OPS = 250
+// 2026-12-06: 500 — сервер зберігає дію вдвічі швидше (менше запитів до бази на дію), тож 500 дій тримають спільну чергу
+// записів не довше, ніж раніше 250, а запитів удвічі менше (власник: «чтобы все намного быстрее работало»)
+const MAX_BATCH_OPS = 500
 // запит синхронізації без відповіді довше цього — «немає зв’язку», наступна синхронізація йде заново (lib/api timeout): завислий
 // запит на телефоні тримав синхронізацію до оновлення сторінки (власник 2026-12-05). Шматок черги — до 2 МБ, сторінка змін —
 // до 2000 записів: на повільному мобільному інтернеті це десятки секунд, тож із запасом.
@@ -748,35 +750,42 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
     if (!incoming.length && !needsStock && !removedNets.length && !lostScopes.length && !clean) continue
     // копія: Map із lastWritten спільний, міняємо свою
     const map = new Map(currentMap(collection))
+    // нічого не змінилось — колекцію не переписуємо (і сторінки не перемальовуються)
+    let changed = false
     for (const r of incoming) {
       if (pending.has(`${collection.name}|${r.id}`)) continue // наша зміна ще в дорозі — вона й лишиться
-      if (r.deleted) map.delete(r.id)
+      if (r.deleted) changed = map.delete(r.id) || changed
       else {
         const local = map.get(r.id)
         const shared = others.has(collection.name === 'networks' ? r.id : r.data?.networkId)
         const data = shared ? keepHidden(collection.name, local, r.data) : r.data
-        map.set(r.id, collection.stock ? { ...data, stock: local?.stock ?? {} } : data)
         if (collection.stock) touchedProducts.add(r.id)
+        // сервер повернув те саме, що вже тут (наші ж зміни після відправлення, повторне отримання) — лишаємо той самий
+        // об’єкт: рядок таблиці не перемальовується, колекція не переписується (раніше кожні 100 товарів з Excel
+        // переписували каталог удруге, коли сервер їх повертав)
+        if (local && sameData(collection.stock ? withoutStock(local) : local, data)) continue
+        map.set(r.id, collection.stock ? { ...data, stock: local?.stock ?? {} } : data)
+        changed = true
       }
     }
     // мережу отримано цілком — записів, яких людині більше не видно, тут бути не має
     if (clean) {
       const received = new Set(incoming.map((r) => r.id))
       for (const [id, record] of map) {
-        if (replace.has(record?.networkId) && !received.has(id) && !pending.has(`${collection.name}|${id}`)) map.delete(id)
+        if (replace.has(record?.networkId) && !received.has(id) && !pending.has(`${collection.name}|${id}`)) changed = map.delete(id) || changed
       }
     }
     // людину прибрали з мережі — її дані з пристрою геть (крім ще не відправлених змін)
     if (removedNets.length) {
       for (const [id, record] of map) {
         const net = collection.name === 'networks' ? id : record?.networkId
-        if (net && removedNets.includes(net) && !pending.has(`${collection.name}|${id}`)) map.delete(id)
+        if (net && removedNets.includes(net) && !pending.has(`${collection.name}|${id}`)) changed = map.delete(id) || changed
       }
     }
     // забрали правило мережі (напр. «Постачальники») — ці записи з пристрою геть
     for (const scope of lostScopes) {
       const net = scope.slice(collection.scope.length + 1)
-      for (const [id, record] of map) if (record?.networkId === net) map.delete(id)
+      for (const [id, record] of map) if (record?.networkId === net) changed = map.delete(id) || changed
     }
     if (collection.stock) {
       for (const id of touchedProducts) {
@@ -784,11 +793,31 @@ function applyRemote({ records, stock, have = [] }, { userId = null, touch = [],
         if (!product) continue
         const stock = qtyOf(id)
         // залишки ті самі — той самий об’єкт товару (рядок таблиці не перемальовується, рядок JSON — з кешу)
-        if (!sameStock(product.stock, stock)) map.set(id, { ...product, stock })
+        if (!sameStock(product.stock, stock)) {
+          map.set(id, { ...product, stock })
+          changed = true
+        }
       }
     }
-    writeRemote(collection, map)
+    if (changed) writeRemote(collection, map)
   }
+}
+
+/** Однакові дані запису (порядок полів не важить: база віддає JSON з іншим порядком полів, ніж записав пристрій). */
+function sameData(a, b) {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => sameData(x, b[i]))
+  if (Array.isArray(b)) return false
+  const keys = Object.keys(a)
+  let count = 0
+  for (const k of keys) {
+    if (a[k] === undefined) continue // undefined у JSON не потрапляє
+    count++
+    if (!Object.hasOwn(b, k) || !sameData(a[k], b[k])) return false
+  }
+  for (const k in b) if (b[k] !== undefined) count--
+  return count === 0
 }
 
 /** Однакові залишки ({ точка: кількість }). */
