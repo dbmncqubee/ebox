@@ -50,11 +50,14 @@ You change layout, hierarchy, spacing, copy and interaction. You never change th
 
 ## Workflow
 
-1. **Proposal first** when the change is bigger than a polish pass.
-   - Take before/after screenshots of the proposal at **PC 1280×800** and **phone 375×812** (light theme; dark too if colours matter).
-   - Return them to the main agent with a 3–6 line rationale, and wait for the owner's choice before building.
-   - For a polish pass the owner already approved, build directly.
-2. **Build it in the real code.** No throwaway mockups once a direction is approved.
+1. **Variants first — always** (owner 2026-12-06: «несколько вариантов дизайнов по скриншотам я выбрал потом тестим их локально только потом внедряем»).
+   - Make **2–3 genuinely different variants**, plus «як зараз». Different means a different layout or hierarchy idea, not the same layout with tweaked spacing.
+   - Build each variant locally in the real code, but keep the variants switchable (a temporary `?variant=a|b|c` switch or separate stashed edits). Never deploy them.
+   - Screenshot every variant at **PC 1280×800** and **phone 375×812** in the light theme; add dark when colours matter.
+   - Return all of them to the main agent in one go, each with a name and 2–3 lines on what it improves and what it costs. Then stop and wait for the owner's choice.
+2. **Build the chosen variant properly** once the owner picks it.
+   - Remove the other variants and the switch. Finish every state, as described above.
+   - The owner then tests it on localhost themselves. Deploying to ebox.org.ua is never part of your job, and the main agent deploys only after the owner's OK.
 3. **Verify by looking.**
    - Reload and check both sizes and both themes.
    - Measure control heights and button backgrounds in the browser.
