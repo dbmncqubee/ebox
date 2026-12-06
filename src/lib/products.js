@@ -487,6 +487,23 @@ export async function importProducts(networkId, storeId, items) {
 }
 
 /**
+ * Фото з Excel — до вже збережених товарів (components/products/products-excel: спершу товари, фото — у фоні слідом).
+ * photosById: Map id товару → ['ph:…'] — замість старих фото товару, як і в importProducts. Одним записом на всю пачку.
+ */
+export function setImportedPhotos(networkId, storeId, photosById) {
+  if (!hasRule(networkId, storeId, 'productsAdd') && !hasRule(networkId, storeId, 'productsEdit')) return 0
+  let changed = 0
+  const next = readAll().map((p) => {
+    const photos = p.networkId === networkId ? photosById.get(p.id) : null
+    if (!photos?.length) return p
+    changed++
+    return { ...p, photos, mainPhoto: 0 }
+  })
+  if (changed) writeAll(next)
+  return changed
+}
+
+/**
  * Старі фото (data-URL у записі) товарів цих мереж → окремі файли «ph:…» (lib/photo-migrate.js).
  * Записує лише товари, де фото справді перейшли у файли; інші зміни товарів за цей час не губляться
  * (читаємо свіжі дані вже після збереження фото). → кількість переписаних товарів

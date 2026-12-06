@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { addCurrency, can } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
-import { importProducts } from '@/lib/products'
+import { importProducts, setImportedPhotos } from '@/lib/products'
 import { ensureGroups } from '@/lib/product-groups'
 import { exportProductsXlsx, parseProductsFiles, productsTemplate } from '@/lib/products-excel'
 import { TemplatePreview } from '@/components/template-preview'
@@ -352,14 +352,20 @@ const EXCEL_TASK = 'excel'
 const importProgress = createProgress()
 // окна, яке чекає на результат: закрили — результат лише сповіщенням
 let importWatcher = null
-// рядків за один запис: після кожної частини товари вже видно в «Товари» (рішення власника 2026-12-04: «товар будет появлятся
-// постепенно по мере загрузки»)
-const IMPORT_CHUNK = 100
+/*
+ * Товарів за один запис: після кожної частини товари вже видно в «Товари» (рішення власника 2026-12-04: «товар будет появлятся
+ * постепенно по мере загрузки»). Було 100 разом із фото частини — 9 000 товарів давали 90 записів і 90 перемальовувань таблиці
+ * (кожне ~0,3–0,7 с, програма «лагала»), а товари чекали фото; тепер спершу всі товари частинами по 1000, потім фото
+ * (власник 2026-12-06: «почему именно только по 100 товаров… таблица не должна лагать»).
+ */
+const PRODUCTS_PART = 1000
+const PHOTOS_FLUSH_MS = 2000
+const PHOTOS_FLUSH_PRODUCTS = 500
 
 /**
  * Завантаження з Excel — фоновим завданням (lib/background-tasks.js), окремо від вікна: закрили вікно чи перейшли на іншу
- * сторінку — триває. Спершу валюти й групи, далі частинами по IMPORT_CHUNK рядків: фото частини (стиснення у фонових
- * потоках, lib/image.js) → запис товарів частини. Між частинами — пауза, щоб програма лишалась легкою. Наприкінці —
+ * сторінку — триває. Спершу валюти й групи, далі товари частинами по PRODUCTS_PART (без фото), потім фото однією чергою
+ * (стиснення у фонових потоках, lib/image.js), дописуються в товари пачками. Наприкінці —
  * кількість одним документом «Інвентаризація» і сповіщення «що сталося і де це».
  */
 async function runExcelImport({ network, store, items, skipped, newCurrencies, canStock, onErrors, onDone }) {
@@ -398,51 +404,75 @@ async function runExcelImport({ network, store, items, skipped, newCurrencies, c
     const paths = [...new Set(items.map((i) => i.card.groupPath).filter(Boolean))]
     const groupIds = paths.length ? await ensureGroups(network.id, paths) : new Map()
     show(true)
-    for (let from = 0; from < items.length; from += IMPORT_CHUNK) {
-      const part = items.slice(from, from + IMPORT_CHUNK).map((i) => {
-        if (i.card.groupPath === undefined) return i
-        const { groupPath: path, ...card } = i.card
-        return { ...i, card: { ...card, groupId: path ? (groupIds.get(path) ?? '') : '' } }
+    const withGroup = (i) => {
+      if (i.card.groupPath === undefined) return i
+      const { groupPath: path, ...card } = i.card
+      return { ...i, card: { ...card, groupId: path ? (groupIds.get(path) ?? '') : '' } }
+    }
+    // 1) товари — частинами по PRODUCTS_PART без фото (фото товару, що вже є, поки лишаються старі): за секунди всі товари вже
+    //    в «Товари», а програма між частинами відповідає (кожна частина — один запис, а не 100 рядків — один запис)
+    const idOfRow = new Map()
+    for (let from = 0; from < items.length; from += PRODUCTS_PART) {
+      const part = items.slice(from, from + PRODUCTS_PART).map((i) => {
+        const { photoSources: _sources, existing: _existing, ...item } = withGroup(i)
+        return item
       })
-      // фото частини (архів, вибрані файли, посилання): стиснути, як при додаванні вручну (800px WebP), і зберегти
-      // окремими файлами «ph:…» (lib/photos.js)
-      const tasks = part.flatMap((item, i) => (item.photoSources ?? []).map((source, n) => ({ i, n, source, row: item.row })))
-      const refs = part.map(() => [])
-      let next = 0
-      const worker = async () => {
-        while (next < tasks.length) {
-          const job = tasks[next++]
-          try {
-            const file = job.source.url ? urlFile(await fetchPhotoByUrl(job.source.url), job.source.url) : await job.source.load()
-            const { blob, hash } = await prepareProductPhoto(file)
-            refs[job.i][job.n] = await storePhoto(blob, hash)
-          } catch (err) {
-            photoProblems.push(`Рядок ${job.row}: ${err?.message || `не вдалося прочитати фото «${job.source.name}»`}`)
-          } finally {
-            photosDone++
-            show()
-          }
-        }
-      }
-      if (tasks.length) await Promise.all(Array.from({ length: Math.min(photoThreads() * 2, tasks.length) }, worker))
-      const ready = part.map(({ photoSources: _sources, existing: _existing, ...item }, i) => {
-        const photos = refs[i].filter(Boolean)
-        return photos.length ? { ...item, card: { ...item.card, photos } } : item
-      })
-      const result = await importProducts(network.id, store.id, ready)
+      const result = await importProducts(network.id, store.id, part)
       added.push(...result.added)
       updated.push(...result.updated)
       failed.push(...result.errors)
-      savedPhotos += ready.reduce((sum, i) => sum + (i.card.photos?.length ?? 0), 0)
+      for (const r of [...result.added, ...result.updated]) idOfRow.set(r.row, r.product.id)
       rowsDone += part.length
       show(true)
-      // пауза між частинами — програма відповідає й під час великого завантаження
-      await new Promise((resolve) => setTimeout(resolve, 30))
+      await new Promise((resolve) => setTimeout(resolve, 0))
     }
+    // 2) фото збережених товарів: одна черга на весь файл (стиснення у фонових потоках, як при додаванні вручну — 800px WebP,
+    //    окремими файлами «ph:…»), потоки не чекають кінця частини; готові фото дописуються в товари пачками — раз на
+    //    PHOTOS_FLUSH_MS чи PHOTOS_FLUSH_PRODUCTS товарів, тож таблиця не перемальовується на кожен товар
+    const jobs = items.flatMap((item) => (idOfRow.has(item.row) ? (item.photoSources ?? []).map((source, n) => ({ row: item.row, n, source })) : []))
+    const refs = new Map() // рядок → фото
+    const left = new Map() // рядок → скільки фото ще готуються
+    for (const job of jobs) left.set(job.row, (left.get(job.row) ?? 0) + 1)
+    const ready = new Map() // id товару → фото
+    let flushedAt = Date.now()
+    const flush = () => {
+      flushedAt = Date.now()
+      if (!ready.size) return
+      setImportedPhotos(network.id, store.id, ready)
+      savedPhotos += [...ready.values()].reduce((sum, list) => sum + list.length, 0)
+      ready.clear()
+    }
+    let next = 0
+    const worker = async () => {
+      while (next < jobs.length) {
+        const job = jobs[next++]
+        try {
+          const file = job.source.url ? urlFile(await fetchPhotoByUrl(job.source.url), job.source.url) : await job.source.load()
+          const { blob, hash } = await prepareProductPhoto(file)
+          const list = refs.get(job.row) ?? []
+          list[job.n] = await storePhoto(blob, hash)
+          refs.set(job.row, list)
+        } catch (err) {
+          photoProblems.push(`Рядок ${job.row}: ${err?.message || `не вдалося прочитати фото «${job.source.name}»`}`)
+        } finally {
+          photosDone++
+          left.set(job.row, left.get(job.row) - 1)
+          if (left.get(job.row) === 0) {
+            const photos = (refs.get(job.row) ?? []).filter(Boolean)
+            if (photos.length) ready.set(idOfRow.get(job.row), photos)
+            refs.delete(job.row)
+          }
+          if (ready.size >= PHOTOS_FLUSH_PRODUCTS || Date.now() - flushedAt >= PHOTOS_FLUSH_MS) flush()
+          show()
+        }
+      }
+    }
+    if (jobs.length) await Promise.all(Array.from({ length: Math.min(photoThreads() * 2, jobs.length) }, worker))
+    flush()
+    show(true)
     // кількість у цій точці — одна проведена інвентаризація «Імпорт з Excel»
     let doc = null
     if (canStock) {
-      const idOfRow = new Map([...added, ...updated].map((r) => [r.row, r.product.id]))
       const changes = items
         .filter((i) => i.quantity !== undefined && idOfRow.has(i.row))
         .map((i) => ({ productId: idOfRow.get(i.row), quantity: Number(String(i.quantity).replace(',', '.')) }))
@@ -484,7 +514,7 @@ async function runExcelImport({ network, store, items, skipped, newCurrencies, c
   }
 }
 
-const BACKGROUND_TEXT = 'Товари з’являтимуться в «Товари» частинами. Хід — кнопка з колом поруч із синхронізацією; коли все буде готово, прийде сповіщення.'
+const BACKGROUND_TEXT = 'Спершу в «Товари» з’являться товари, фото — слідом. Хід — кнопка з колом поруч із синхронізацією; коли все буде готово, прийде сповіщення.'
 
 function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   // іде завантаження з Excel (це чи попереднє вікно) — нове не почати, на кнопці — поступ

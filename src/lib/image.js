@@ -112,8 +112,11 @@ let poolBroken = false
 let nextId = 0
 const waiting = new Map() // id → { resolve, reject }
 
-/** Скільки фото готувати одночасно: стільки фонових потоків, скільки ядер (2–8). */
-export const photoThreads = () => Math.max(2, Math.min(8, (globalThis.navigator?.hardwareConcurrency || 4) - 1))
+/**
+ * Скільки фото готувати одночасно: стільки фонових потоків, скільки ядер мінус одне (2–12). Було до 8: на 16 ядрах 12 потоків
+ * готують фото в ~1,4 раза швидше (98 проти 71 фото/с; власник 2026-12-06 «чтобы все намного быстрее работало»).
+ */
+export const photoThreads = () => Math.max(2, Math.min(12, (globalThis.navigator?.hardwareConcurrency || 4) - 1))
 
 function workers() {
   if (pool || poolBroken) return pool
