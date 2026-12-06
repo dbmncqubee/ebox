@@ -29,6 +29,7 @@ import { googleFontsUrl } from '@/lib/google-fonts'
 import { escapeHtml, getPrinterSettings, printHtml } from '@/lib/printers'
 import { UNITS } from '@/lib/products'
 import { phoneLabel } from '@/lib/customers'
+import { receiptUrl } from '@/lib/ereceipt'
 import { normalizeReceiptLayout, TEXT_SIZES } from '@/lib/receipt-layout'
 import { receiptParts, serviceTotals, shiftNumberOf, shiftTotals } from '@/lib/shifts'
 import { receiptTaxes, sumTaxes, VAT_RATES, vatKey } from '@/lib/vat'
@@ -56,8 +57,8 @@ const PART_LABEL = { prepay: 'ПЕРЕДОПЛАТА', next: 'ЧЕРГОВА С�
 const signed = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${uah(Math.abs(value))}`
 
 /**
- * Посилання для QR-коду (перевірка чека в Електронному кабінеті ДПС): ФН чека, ФН ПРРО, дата, час, сума.
- * Лише для фіскальних чеків (бойовий режим, є фіскальний номер від ДПС).
+ * Посилання для QR-коду (перевірка чека в Електронному кабінеті ДПС, Положення № 13, рядок 29): mac — геш документа, лише чек,
+ * створений ПРРО офлайн; ФН чека, ФН ПРРО, дата, час, сума. Лише для фіскальних чеків (бойовий режим, є фіскальний номер від ДПС).
  */
 export function checkUrl(receipt, prroFiscalNumber) {
   if (receipt.mode !== 'production' || !receipt.fiscalNumber || !prroFiscalNumber) return null
@@ -65,7 +66,8 @@ export function checkUrl(receipt, prroFiscalNumber) {
   const date = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`
   const time = `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
   const sum = (receipt.total ?? 0).toFixed(2)
-  return `https://cabinet.tax.gov.ua/cashregs/check?id=${encodeURIComponent(receipt.fiscalNumber)}&fn=${encodeURIComponent(prroFiscalNumber)}&date=${date}&time=${time}&sm=${sum}`
+  const mac = receipt.offline && receipt.mac ? `mac=${encodeURIComponent(receipt.mac)}&` : ''
+  return `https://cabinet.tax.gov.ua/cashregs/check?${mac}id=${encodeURIComponent(receipt.fiscalNumber)}&fn=${encodeURIComponent(prroFiscalNumber)}&date=${date}&time=${time}&sm=${sum}`
 }
 
 /** «Локальний №» — лише нефіскального документа (тестовий, без ДПС); номер документа ПРРО, а старі — номер EBox. */
@@ -204,6 +206,9 @@ export function receiptHtml(receipt, place = {}) {
   const title = isReturn ? 'ВИДАТКОВИЙ ЧЕК' : 'ФІСКАЛЬНИЙ ЧЕК'
   const number = receipt.fiscalNumber ?? receipt.number ?? ''
   const url = checkUrl(receipt, place.fiscalNumber)
+  // нефіскальний чек (тестовий, без ДПС) — свій QR: сторінка чека на сайті EBox (#/r/<publicId>, lib/ereceipt), з підписом,
+  // щоб не сплутати з QR податкової (власник 2026-12-06: «можно добавить наш код который будет вести на сайт с чеком»)
+  const siteUrl = !receipt.fiscalNumber && receipt.publicId && !place.publicView ? receiptUrl(receipt.publicId) : null
 
   const render = {
     logo: (b) => layout.logo && `<img class="logo" style="width:${b.width}%" src="${layout.logo}" alt="">`,
@@ -327,6 +332,7 @@ export function receiptHtml(receipt, place = {}) {
         receipt.fiscalNumber ? row('ЧЕК №', escapeHtml(receipt.fiscalNumber)) : localNo(receipt),
         row('Дата, час', at(receipt.createdAt)),
         url && `<div class="qr">${qrSvg(url)}</div>`,
+        siteUrl && `<div class="qr">${qrSvg(siteUrl)}</div><div class="center">Чек на сайті EBox</div>`,
         ...fiscalTail(place, unfiscal ? { unfiscal: true } : receipt, testMode ? `${title} · ТЕСТОВИЙ` : unfiscal ? (isReturn ? 'ЧЕК ПОВЕРНЕННЯ · НЕ ФІСКАЛЬНИЙ' : 'ЧЕК · НЕ ФІСКАЛЬНИЙ') : title),
       ]
         .filter(Boolean)

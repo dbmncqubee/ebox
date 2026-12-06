@@ -239,6 +239,7 @@ const fiscalFields = (result) => ({
   fiscalNumber: result.fiscalNumber,
   offline: result.offline,
   controlNumber: result.controlNumber ?? null,
+  ...(result.mac ? { mac: result.mac } : {}), // офлайн — геш документа для QR (lib/receipt-print checkUrl)
   localNumber: result.localNum,
 })
 

@@ -223,7 +223,8 @@ async function fiscal(action) {
   }
 }
 
-const fiscalFields = (r) => ({ fiscalNumber: r.fiscalNumber, offline: r.offline, controlNumber: r.controlNumber ?? null, localNumber: r.localNum })
+// mac — геш офлайн документа для QR чека (Положення № 13, рядок 29)
+const fiscalFields = (r) => ({ fiscalNumber: r.fiscalNumber, offline: r.offline, controlNumber: r.controlNumber ?? null, ...(r.mac ? { mac: r.mac } : {}), localNumber: r.localNum })
 
 /* ---------- зміни (записи синхронізації) ---------- */
 

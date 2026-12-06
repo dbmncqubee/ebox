@@ -135,9 +135,11 @@ export function createFiscalEngine({ store, onEvent = () => {} }) {
     await store.putDoc({ key: docKey(ctx.registrarId, o.sessionId, n), registrarId: ctx.registrarId, sessionId: o.sessionId, n, localNum, kind, bytes })
     const next = await load(ctx)
     next.nextLocal = localNum + 1
-    next.offline = { ...next.offline, n, lastHash: await sha256Hex(bytes), ...(financial ? { lastFinancialAt: at.toISOString() } : {}) }
+    // геш документа — PREVDOCHASH наступного і «mac» у QR чека (Положення № 13, рядок 29: лише чеки, створені офлайн)
+    const hash = await sha256Hex(bytes)
+    next.offline = { ...next.offline, n, lastHash: hash, ...(financial ? { lastFinancialAt: at.toISOString() } : {}) }
     await save(ctx, next)
-    return { fiscalNumber: taxNum, offline: true, controlNumber: control, localNum, at: at.toISOString() }
+    return { fiscalNumber: taxNum, offline: true, controlNumber: control, mac: hash, localNum, at: at.toISOString() }
   }
 
   async function beginOffline(ctx, { uncertainLocal = null, reason = '' } = {}) {

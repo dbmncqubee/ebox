@@ -207,16 +207,18 @@ async function createOffline(ctx, prepare, { financial = true, kind = 'doc' } = 
   const xml = doc.build({ taxNum, prevHash })
   const bytes = await signDocument(xmlBytes(xml), { offline: true })
   await putDoc({ key: docKey(ctx.registrarId, o.sessionId, n), registrarId: ctx.registrarId, sessionId: o.sessionId, n, localNum, kind, bytes })
+  // геш документа — PREVDOCHASH наступного і «mac» у QR чека (Положення № 13, рядок 29: лише чеки, створені офлайн)
+  const hash = await sha256Hex(bytes)
   const next = stateOf(ctx)
   next.nextLocal = localNum + 1
   next.offline = {
     ...next.offline,
     n,
-    lastHash: await sha256Hex(bytes),
+    lastHash: hash,
     ...(financial ? { lastFinancialAt: at.toISOString() } : {}),
   }
   writeState(ctx.registrarId, next)
-  return { fiscalNumber: taxNum, offline: true, controlNumber: control, localNum, at: at.toISOString() }
+  return { fiscalNumber: taxNum, offline: true, controlNumber: control, mac: hash, localNum, at: at.toISOString() }
 }
 
 /**
@@ -271,7 +273,7 @@ async function beginOffline(ctx, { uncertainLocal = null } = {}) {
 /**
  * Зареєструвати документ каси: онлайн, а якщо ДПС недоступна — після згоди касира офлайн.
  * prepare({ localNum, uid, date, time }) → { sum: '0.00' | null, build({ taxNum, prevHash } | null) → xml }.
- * → { fiscalNumber, offline, controlNumber?, localNum, at }
+ * → { fiscalNumber, offline, controlNumber?, mac? (геш офлайн документа — для QR), localNum, at }
  */
 export function register(ctx, prepare, { financial = true, kind = 'doc', draft = null } = {}) {
   return queue(ctx.registrarId, async () => {
