@@ -69,8 +69,6 @@ import { cn, round3 } from '@/lib/utils'
 import { TABLE_FRAME } from '@/components/table-frame'
 import { DOC_ICONS } from '@/pages/stock-page'
 import { EmptyState, EmptyTableRow } from '@/components/empty-state'
-import { VariantQtyDialog } from '@/components/store/variant-qty-dialog'
-import { collapseVariants, variantGroups } from '@/lib/variants'
 import { ListBox } from '@/components/list-box'
 import { PANEL_DL } from '@/components/panel-styles'
 
@@ -131,16 +129,6 @@ export function StockDocPage({ kind = 'stores' }) {
   useEffect(() => warmProductSearch(products), [products])
   // звук сканера — наготові до першого скану (lib/scan-sound)
   useEffect(() => warmScanSound(), [])
-  // товар з характеристиками (рішення власника 2026-11-22, макет А4): у списку — одним рядком, кількість усіх варіантів —
-  // сіткою «колір × розмір» у вікні (VariantQtyDialog); пошук знайшов один варіант — він звичайним рядком
-  const vGroups = useMemo(() => variantGroups(products), [products])
-  const [qtyFor, setQtyFor] = useState(null)
-  // приймання переміщення — без сітки: кожен варіант рядком (приймають те, що надіслали)
-  const receivingNow = doc?.type === 'transfer' && doc.status === 'sent'
-  const pickList = useMemo(
-    () => (receivingNow ? filtered : collapseVariants(filtered, vGroups).map((x) => (x.group && trimmed && x.matches.length === 1 && x.group.variants.length > 1 ? x.matches[0] : x))),
-    [receivingNow, filtered, vGroups, trimmed]
-  )
   /** Товар цієї мережі за id (покажчик знімка, а не новий Map на кожне перемальовування). */
   const productOf = (id) => {
     const p = id ? getProductById(id) : null
@@ -195,20 +183,6 @@ export function StockDocPage({ kind = 'stores' }) {
         ? doc.lines.map((l) => (l.productId === product.id ? { ...l, quantity: round3(l.quantity + step) } : l))
         : [...doc.lines, lineFromProduct(product, step)]
     )
-  }
-  /** Кількості варіантів із сітки: більше нуля — додати / змінити позицію, нуль — прибрати. */
-  const applyVariants = (map) => {
-    let lines = doc.lines
-    for (const [id, qty] of map) {
-      const existing = lines.find((l) => l.productId === id)
-      const product = byId.get(id)
-      const withQty = (line) => ({ ...line, quantity: qty })
-      if (qty > 0) {
-        if (existing) lines = lines.map((l) => (l.productId === id ? withQty(l) : l))
-        else if (product) lines = [...lines, withQty(lineFromProduct(product, qty))]
-      } else if (existing) lines = lines.filter((l) => l.productId !== id)
-    }
-    setLines(lines)
   }
   const setLine = (productId, patch) => setLines(doc.lines.map((l) => (l.productId === productId ? { ...l, ...patch } : l)))
   const removeLine = (productId) => setLines(doc.lines.filter((l) => l.productId !== productId))
@@ -462,24 +436,14 @@ export function StockDocPage({ kind = 'stores' }) {
         </Alert>
       )}
 
-      {/* приймання переміщення — без сітки: кожен варіант рядком (приймають те, що надіслали) */}
+      {/* товари для документа — рядок додає +1 */}
       <PickTable
-        products={pickList}
+        products={filtered}
         total={products.length}
         store={store}
         doc={doc}
         receiving={receiving}
         onAdd={(p) => add(p)}
-        onPickGroup={setQtyFor}
-      />
-      <VariantQtyDialog
-        group={qtyFor ? vGroups.get(qtyFor) : null}
-        open={Boolean(qtyFor && vGroups.get(qtyFor))}
-        onOpenChange={(open) => !open && setQtyFor(null)}
-        storeId={store.id}
-        current={new Map(doc.lines.map((l) => [l.productId, l.quantity]))}
-        label={inventory ? 'Пораховано' : 'Кількість'}
-        onApply={applyVariants}
       />
 
       {!wide && (
@@ -943,10 +907,10 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
 }
 
 /** Товари мережі для документа: артикул, код, назва, тут, «у документі»; рядок — +1. */
-function PickTable({ products, total, store, doc, receiving = false, onAdd, onPickGroup }) {
+function PickTable({ products, total, store, doc, receiving = false, onAdd }) {
   // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
   const frame = useRef(null)
-  const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => (products[i].group ? `g-${products[i].group.groupId}` : products[i].id) })
+  const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => products[i].id })
   // стовпці, де в жодного товару немає значення, не показуємо (як у «Касі» й «Товарах»); раз на список
   const hasSku = useMemo(() => total === 0 || products.some((p) => p.sku), [products, total])
   const hasCode = useMemo(() => total === 0 || products.some((p) => p.code), [products, total])
@@ -973,47 +937,6 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd, onPi
               {virtual.rows.map(({ index, key }) => {
               const product = products[index]
               const measure = { ref: virtual.virtualizer.measureElement, 'data-index': index }
-              if (product.group) {
-                // товар з характеристиками — рядок відкриває сітку кількостей усіх варіантів
-                const { group } = product
-                const gUnit = UNITS[group.variants[0]?.unit]?.short ?? ''
-                const here = group.variants.reduce((acc, p) => acc + stockAt(p, store.id), 0)
-                const inThis = group.variants.filter((p) => inDoc.has(p.id))
-                const sum = inThis.reduce((acc, p) => acc + (inDoc.get(p.id) || 0), 0)
-                const open = () => onPickGroup(group.groupId)
-                return (
-                  <TableRow
-                    key={key}
-                    {...measure}
-                    tabIndex={0}
-                    aria-haspopup="dialog"
-                    aria-label={`«${group.base}» — кількість варіантів`}
-                    onClick={open}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault()
-                        open()
-                      }
-                    }}
-                    className="cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
-                  >
-                    <TableCell className="min-w-48 whitespace-normal">
-                      <span className="font-medium">{group.base}</span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
-                        {group.variants.length} вар. · {group.attributes.map((a) => a.name).join(', ')}
-                      </span>
-                    </TableCell>
-                    {hasSku && <TableCell className="text-muted-foreground">—</TableCell>}
-                    {hasCode && <TableCell className="text-muted-foreground">—</TableCell>}
-                    <TableCell className="text-right tabular-nums">
-                      {amount.format(here)} {gUnit}
-                    </TableCell>
-                    <TableCell className={cn('text-right tabular-nums', !inThis.length && 'text-muted-foreground')}>
-                      {inThis.length ? `${amount.format(sum)} ${gUnit}` : '—'}
-                    </TableCell>
-                  </TableRow>
-                )
-              }
               const unit = UNITS[product.unit]?.short ?? ''
               const count = inDoc.get(product.id)
               return (

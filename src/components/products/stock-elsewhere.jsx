@@ -13,7 +13,6 @@ import { kindOfLocation } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
 import { stockAt, UNITS } from '@/lib/products'
 import { requestStock } from '@/lib/stock-docs'
-import { optionLabel } from '@/lib/variants'
 import { cn, round3 } from '@/lib/utils'
 import { qtyFormat as amount } from '@/lib/format'
 
@@ -24,7 +23,7 @@ const parse = (text) => {
 }
 
 /**
- * Залишки товару (або всіх його варіантів) по точках у правій панелі. Власник і «Уся мережа» — «Залишки»: усі точки з кількістю.
+ * Залишки товару по точках у правій панелі. Власник і «Уся мережа» — «Залишки»: усі точки з кількістю.
  * Працівник — «В інших точках»: кількість або лише «є / немає» (правило «Бачити залишки в інших точках») і «Попросити», якщо там є
  * товар і людина просить товар для цієї точки; уже попросили — «Запит надіслано». Не видно нічого — блоку немає.
  */
@@ -90,7 +89,7 @@ export function StockPlaces({ network, store, places = null, products, unit }) {
 }
 
 /**
- * Вікно «Попросити товар»: у кого (кілька точок — вибір) → варіант (товар із характеристиками) → скільки → «Надіслати запит».
+ * Вікно «Попросити товар»: у кого (кілька точок — вибір) → скільки → «Надіслати запит».
  * Запит — переміщення в «Обліку» обох точок: там його схвалять, а тут приймуть.
  */
 export function RequestStockDialog({ network, store, points, products, open, onClose }) {
@@ -138,7 +137,7 @@ export function RequestStockDialog({ network, store, points, products, open, onC
           <DialogTitle>{shown.points.length === 1 ? `Попросити в «${shown.points[0].name}»` : 'Попросити товар'}</DialogTitle>
         </DialogHeader>
         {shown.products.length > 1 ? (
-          <FormField id="ask-product" label="Варіант">
+          <FormField id="ask-product" label="Товар">
             {(p) => (
               <Select value={productId} onValueChange={setProductId}>
                 <SelectTrigger {...p} className="w-full">
@@ -147,7 +146,7 @@ export function RequestStockDialog({ network, store, points, products, open, onC
                 <SelectContent>
                   {shown.products.map((x) => (
                     <SelectItem key={x.id} value={x.id}>
-                      {x.variant ? optionLabel(x) : x.name}
+                      {x.name}
                     </SelectItem>
                   ))}
                 </SelectContent>

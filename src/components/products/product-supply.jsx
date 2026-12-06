@@ -11,14 +11,13 @@ import { can, kindOfLocation, soloOf } from '@/lib/networks'
 import { UNITS } from '@/lib/products'
 import { locationStockPath } from '@/lib/routes'
 import { orderRest } from '@/lib/stock-docs'
-import { optionLabel } from '@/lib/variants'
 import { qtyFormat as qty } from '@/lib/format'
 
 const SHOWN = 6
 
 /**
  * «Закупівлі» товару (рішення власника 2026-11-24 — де стежити за постачальниками): що замовлено й ще їде, і останні
- * приходи — коли, у кого, у яку точку, скільки й почому. products — товар або всі варіанти; рядок відкриває документ.
+ * приходи — коли, у кого, у яку точку, скільки й почому. products — [товар]; рядок відкриває документ.
  * Лише точки, де людина бачить документи; ціна — з правилом «Бачити ціну закупівлі».
  */
 export function ProductSupply({ network, products, showPurchase = true }) {
@@ -38,7 +37,7 @@ export function ProductSupply({ network, products, showPurchase = true }) {
         if (!product) continue
         const quantity = order ? orderRest(line) : line.quantity
         if (!(quantity > 0)) continue
-        out.push({ key: `${doc.id}:${line.productId}`, doc, line, order, quantity, at: order ? doc.orderedAt : doc.postedAt, place: places.get(doc.storeId), variant: products.length > 1 ? optionLabel(product) : '' })
+        out.push({ key: `${doc.id}:${line.productId}`, doc, line, order, quantity, at: order ? doc.orderedAt : doc.postedAt, place: places.get(doc.storeId) })
       }
     }
     // спершу те, що ще їде, далі приходи — нові зверху
@@ -55,14 +54,14 @@ export function ProductSupply({ network, products, showPurchase = true }) {
     <section className="flex flex-col gap-3">
       <h3 className={PANEL_HEADING}>Закупівлі</h3>
       <ListBox as="ul">
-        {rows.map(({ key, doc, line, order, quantity, at, place, variant }) => (
+        {rows.map(({ key, doc, line, order, quantity, at, place }) => (
           <li key={key}>
             <button type="button" className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left outline-none hover:bg-gs-a100 focus-visible:bg-gs-a100" onClick={() => open(doc)}>
               <IconBox icon={order ? Truck : PackagePlus} tone={order ? 'warning' : 'default'} />
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="truncate text-sm">{order ? `Замовлено · ${doc.supplier || 'без постачальника'}` : doc.supplier || 'Без постачальника'}</span>
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  {[at ? dateFormat.format(new Date(at)) : '', doc.number, variant, solo ? '' : place].filter(Boolean).join(' · ')}
+                  {[at ? dateFormat.format(new Date(at)) : '', doc.number, solo ? '' : place].filter(Boolean).join(' · ')}
                 </span>
               </span>
               <span className="flex shrink-0 flex-col items-end gap-1 text-sm tabular-nums">

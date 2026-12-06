@@ -36,7 +36,7 @@ const bump = (map, text) => {
 }
 
 /**
- * Характеристики мережі з товарів (варіанти одного товару — один раз), усе за частотою:
+ * Характеристики мережі з товарів, усе за частотою:
  * { names: [{ name, group — найчастіший розділ, values }], groups: [розділи] }.
  */
 function useSpecCatalog(networkId) {
@@ -44,14 +44,8 @@ function useSpecCatalog(networkId) {
   return useMemo(() => {
     const names = new Map()
     const groups = new Map()
-    const seenGroups = new Set()
     for (const p of products) {
       if (p.networkId !== networkId || !p.specs?.length) continue
-      const variantGroup = p.variant?.groupId
-      if (variantGroup) {
-        if (seenGroups.has(variantGroup)) continue
-        seenGroups.add(variantGroup)
-      }
       for (const s of p.specs) {
         const k = lower(s.name)
         if (!k) continue

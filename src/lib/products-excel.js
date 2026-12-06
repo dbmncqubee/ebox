@@ -16,10 +16,8 @@
  *   стовпець «Фото» — назви файлів (з .zip або вибраних разом із таблицею) чи посилання http(s), через «;»;
  *   без стовпця — файли, названі артикулом або кодом («4820…17.jpg», «4820…17-2.jpg», «4820…17 (2).jpg»).
  *   Лише фото без таблиці — фото до наявних товарів за артикулом / кодом.
- * Товар з характеристиками (рішення власника 2026-11-22, lib/variants.js): стовпець «Товар з варіантами» — назва товару
- * без характеристик (однакова в усіх варіантах), стовпці «Характеристика: Колір», «Характеристика: Розмір»… (старі файли —
- * «Ознака: …») — значення варіанту. Кожен рядок — один варіант (свій артикул, код, ціни, фото, кількість); рядки з однаковим
- * «Товар з варіантами» — один товар. Порожньо — звичайний товар. Вивантаження пише ці стовпці, якщо такі товари є.
+ * Товарів з варіантами немає (власник 2026-12-06): кожен рядок — звичайний товар; стовпці «Товар з варіантами» й
+ * «Характеристика: …» зі старих файлів пропускаються, як і будь-які зайві.
  */
 import { BASE_CURRENCY, catalogCurrency } from '@/lib/currencies'
 import { canNetwork, ownStockSight } from '@/lib/networks'
@@ -28,8 +26,6 @@ import { parseVat, vatKey } from '@/lib/vat'
 import { ensureGroupPath, groupPath, groupsOf } from '@/lib/discounts'
 import { MAX_PRODUCT_PHOTOS, MAX_SPECS, normalizeSpecs, sortSpecs } from '@/lib/products'
 import { photoBlob } from '@/lib/photos'
-import { variantGroups, optionsOf } from '@/lib/variants'
-import { variantName } from '@/lib/products'
 import { makeZip, readZip } from '@/lib/zip'
 import { abortError, download, readSheetRows, saveXlsx, writeXlsx } from '@/lib/xlsx-file'
 
@@ -40,8 +36,6 @@ const COLUMNS = [
   { key: 'sku', header: 'Артикул', aliases: ['sku', 'артикул товару', 'артикул виробника', 'артикул продавця', 'код постачальника', 'vendor code', 'article', 'артикул (sku)', 'артикул товара'] },
   { key: 'code', header: 'Штрихкод', aliases: ['код товару', 'код', 'штрих-код', 'штрих код', 'штрихкоди', 'штрихкод товару', 'ean', 'ean-13', 'ean13', 'gtin', 'upc', 'barcode', 'barcodes', 'code', 'штрихкод (ean)', 'штрих-код товара'] },
   { key: 'name', header: 'Назва', aliases: ['назва товару', 'name', 'найменування', 'найменування товару', 'назва позиції', 'назва (укр)', 'назва товару (укр)', 'товар', 'product', 'product name', 'title', 'название', 'наименование', 'название товара', 'наименование товара'] },
-  // товар з характеристиками: назва без характеристик (однакова в усіх варіантах); характеристики — стовпцями «Характеристика: …»
-  { key: 'variantBase', header: 'Товар з варіантами', aliases: ['товар (без ознак)', 'товар (без характеристик)', 'модель', 'варіанти товару'], variant: true },
   // шлях групи «Напої / Пиво» (lib/discounts); яких груп немає — створюються
   { key: 'group', header: 'Група', aliases: ['група товарів', 'групи', 'категорія', 'категорія товару', 'назва групи', 'розділ', 'category', 'group', 'категория', 'группа', 'раздел'] },
   { key: 'unit', header: 'Одиниця', aliases: ['одиниця виміру', 'од.', 'од', 'од. виміру', 'unit', 'ед. изм.', 'ед.изм.', 'единица измерения', 'ед. измерения'] },
@@ -93,13 +87,7 @@ const norm = (text) => String(text ?? '').trim().toLocaleLowerCase('uk').replace
 const normHeader = (text) =>
   norm(String(text ?? '').replace(/_/g, ' ')).replace(/\s*[,(]\s*(грн|uah|₴|шт|од|%)\.?\s*\)?$/u, '').trim()
 const headerKey = new Map(COLUMNS.flatMap((c) => [[normHeader(c.header), c.key], ...c.aliases.map((a) => [normHeader(a), c.key])]))
-const headerOf = (h) => (attributeOf(h) ? `attr:${attributeOf(h)}` : (headerKey.get(normHeader(h)) ?? null))
-/** Стовпець характеристики: «Характеристика: Колір» (або старе «Ознака: Колір») → «Колір» (інакше null). */
-const ATTRIBUTE_PREFIX = 'Характеристика: '
-const attributeOf = (header) => {
-  const m = String(header ?? '').trim().match(/^(?:характеристика|ознака)\s*[:-]\s*(.+)$/i)
-  return m ? m[1].trim() : null
-}
+const headerOf = (h) => headerKey.get(normHeader(h)) ?? null
 
 const fileDate = () => {
   const d = new Date()
@@ -114,29 +102,13 @@ const fileStem = (text) => safe(text).replace(/\s+/g, ' ').slice(0, 60).trim()
  * Вивантажити товари точки (файл зберігається одразу): без фото — .xlsx; з фото — .zip (таблиця + «Фото/»).
  * → { count, photos, missing } (missing — фото, яких немає ні на пристрої, ні на сервері / немає зв’язку)
  */
-export async function exportProductsXlsx({ network, store, products: list, showPurchase, vatPayer = false }) {
-  let products = list
+export async function exportProductsXlsx({ network, store, products, showPurchase, vatPayer = false }) {
   const groups = groupsOf(network)
   const withPhotos = products.some((p) => p.photos?.length)
   const withSpecs = products.some((p) => p.specs?.length)
-  // товари з характеристиками: «Товар з варіантами» + «Характеристика: …» (усі характеристики точки, у заданому порядку)
-  const vGroups = variantGroups(products)
-  const attributeNames = [...new Set([...vGroups.values()].flatMap((g) => g.attributes.map((a) => a.name)))]
   // де людині видно лише «є / немає» (lib/rules stockMode) — без кількості й мінімуму
   const exact = !store || ownStockSight(network, store.id) === 'qty'
-  const base = COLUMNS.filter((c) => (showPurchase || !c.purchase) && (vatPayer || !c.vat) && (withPhotos || !c.photo) && (withSpecs || !c.specs) && (vGroups.size > 0 || !c.variant) && (exact || (c.key !== 'quantity' && c.key !== 'minStock')))
-  const columns = base.flatMap((c) => (c.key === 'variantBase' ? [c, ...attributeNames.map((name) => ({ key: `attr:${name}`, header: `${ATTRIBUTE_PREFIX}${name}` }))] : [c]))
-  // варіанти одного товару — поруч, у порядку характеристик (S, M, L…)
-  const order = new Map()
-  for (const g of vGroups.values()) g.variants.forEach((p, i) => order.set(p.id, i))
-  const firstIndex = new Map()
-  const rank = new Map()
-  products.forEach((p, i) => {
-    const gid = p.variant?.groupId
-    if (gid && !firstIndex.has(gid)) firstIndex.set(gid, i)
-    rank.set(p.id, gid ? firstIndex.get(gid) : i)
-  })
-  products = [...products].sort((a, b) => rank.get(a.id) - rank.get(b.id) || (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+  const columns = COLUMNS.filter((c) => (showPurchase || !c.purchase) && (vatPayer || !c.vat) && (withPhotos || !c.photo) && (withSpecs || !c.specs) && (exact || (c.key !== 'quantity' && c.key !== 'minStock')))
   // назви файлів фото: «<артикул | код | назва>.webp» (розширення — за видом фото), далі «-2», «-3»…; головне фото — перше
   const photoFiles = new Map()
   if (withPhotos) {
@@ -178,10 +150,7 @@ export async function exportProductsXlsx({ network, store, products: list, showP
         return (photoFiles.get(p.id) ?? []).map((f) => f.name).join('; ')
       case 'specs':
         return specsText(p.specs)
-      case 'variantBase':
-        return p.variant?.base ?? ''
       default:
-        if (key.startsWith('attr:')) return optionsOf(p).find((o) => o.name === key.slice(5))?.value ?? ''
         return p[key] ?? ''
     }
   }
@@ -224,7 +193,6 @@ const HINTS = {
   vat: '20, 7, 14, 0 або «Без ПДВ»',
   photos: 'Назва файлу фото з архіву .zip або посилання; кілька — через «;». Можна порожньо',
   specs: `«Назва: значення», кілька — через «;»: «Бренд: Bosch; Вага: 1,2 кг». Розділ — перед назвою через « / »: «Розміри / Ширина: 42 мм». До ${MAX_SPECS}. Порожньо — без характеристик`,
-  variantBase: 'Для товару з характеристиками: назва без кольору й розміру, однакова в усіх варіантах; значення — у стовпцях «Характеристика: …». Звичайний товар — порожньо',
 }
 
 /** Шаблон товарів (lib/excel-template): стовпці як у вивантаженні, рядок-приклад і підказки. */
@@ -464,7 +432,6 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
   const headerAt = rows.slice(0, 15).findIndex((r) => r.map(headerOf).some((k) => KEYS.includes(k)))
   if (headerAt === -1) throw new Error('Не знайдено стовпців «Назва», «Артикул», «Штрихкод» або «ID» у перших рядках')
   const header = rows[headerAt].map(headerOf)
-  const attributeColumns = rows[headerAt].map((h, i) => ({ name: attributeOf(h), i })).filter((c) => c.name)
   const has = (key) => header.includes(key) && (showPurchase || !COLUMNS.find((c) => c.key === key)?.purchase)
 
   const inNetwork = products.filter((p) => p.networkId === network.id)
@@ -535,16 +502,8 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
     // ID не з EBox (файл з іншої програми, «1», «2»…) — не заважає: шукаємо за артикулом / кодом,
     // не знайшли — новий товар
 
-    // варіант товару: «Товар з варіантами» + значення характеристик; назва порожня — «Товар (Колір Розмір)»
-    const variantBase = has('variantBase') ? String(get('variantBase') ?? '').trim() : ''
-    const options = variantBase
-      ? attributeColumns.map((c) => ({ name: c.name, value: String(cells[c.i] ?? '').trim() })).filter((o) => o.value)
-      : []
-    if (variantBase && !options.length) problems.push('товар з варіантами — заповніть хоч одну характеристику («Характеристика: …»)')
-    const variantKey = variantBase && `variant:${lower(variantBase)}|${options.map((o) => lower(o.value)).join('|')}`
-    if (variantKey && seen.has(variantKey)) problems.push(`такий самий варіант, як у рядку ${seen.get(variantKey)}`)
     const nameCell = has('name') ? String(get('name') ?? '').trim() : ''
-    const name = nameCell || (variantBase ? variantName(variantBase, options) : (current?.name ?? ''))
+    const name = nameCell || (current?.name ?? '')
     if (!name) problems.push('немає назви')
     const codeKey = code && `code:${lower(code)}`
     // артикул у кількох рядках — можна (кілька товарів); штрихкод — ні; той самий наявний товар двічі — ні
@@ -619,7 +578,6 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
     }
     if (sameKey) seen.set(sameKey, row)
     if (codeKey) seen.set(codeKey, row)
-    if (variantKey) seen.set(variantKey, row)
 
     // фото: стовпець «Фото» (файли / посилання); порожньо чи немає стовпця — файли, названі артикулом або кодом
     const photoCell = header.includes('photos') ? String(get('photos') ?? '').trim() : ''
@@ -652,29 +610,12 @@ async function parseProductsFile(file, { network, products, showPurchase }, imag
         ...(vat ? { vat } : {}),
         ...(groupText !== undefined ? { groupPath: groupText } : {}),
         ...(specs !== undefined ? { specs } : {}),
-        ...(variantBase ? { variantInfo: { base: variantBase, options } } : {}),
       },
       quantity: quantity === '' ? undefined : quantity,
       minStock,
       ...(photoSources.length ? { photoSources } : {}),
     })
   }
-
-  // характеристики кожного товару — у порядку стовпців, значення — як уперше трапились у файлі (S, M, L…)
-  const attributesOf = new Map()
-  for (const item of items) {
-    const info = item.card.variantInfo
-    if (!info) continue
-    const key = lower(info.base)
-    if (!attributesOf.has(key)) attributesOf.set(key, attributeColumns.map((c) => ({ name: c.name, values: [] })))
-    const list = attributesOf.get(key)
-    for (const o of info.options) {
-      const a = list.find((x) => x.name === o.name)
-      if (!a.values.includes(o.value)) a.values.push(o.value)
-    }
-    info.attributes = list
-  }
-  for (const list of attributesOf.values()) list.splice(0, list.length, ...list.filter((a) => a.values.length))
 
   // валюта лише з рядків, що завантажаться (рядок з помилкою — не додає валюту)
   const used = new Set(items.flatMap((i) => [i.card.purchaseCurrency, i.card.saleCurrency]))

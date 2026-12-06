@@ -1,8 +1,7 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { productsByCode } from '@/lib/barcode'
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, FileDown, FolderTree, Layers, Package, PackageOpen, Pencil, Plus, Printer, Upload } from 'lucide-react'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { ArrowDown, ArrowUp, ArrowUpDown, FileDown, FolderTree, PackageOpen, Pencil, Plus, Printer, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -18,8 +17,7 @@ import { ProductsExcelButton, useProductsExcel } from '@/components/products/pro
 import { NotFound } from '@/components/not-found'
 import { PageHeader } from '@/components/page'
 import { PanelIconButton } from '@/components/panel-icon-button'
-import { ProductDetails, VariantGroupDetails } from '@/components/products/product-details'
-import { collapseVariants, optionLabel, range, variantGroups } from '@/lib/variants'
+import { ProductDetails } from '@/components/products/product-details'
 import { ProductDialog } from '@/components/products/product-dialogs'
 import { PrintLabelDialog } from '@/components/products/print-label-dialog'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
@@ -35,13 +33,12 @@ import { locationPath, networkPath, networkProductsPath } from '@/lib/routes'
 import { useWorkplace } from '@/lib/workplace'
 import { productMatcher, warmProductSearch } from '@/lib/product-search'
 import { playScanSignal } from '@/lib/scan-sound'
-import { deleteProduct, deleteProducts, getProductById, minStockAt, stockState } from '@/lib/products'
+import { deleteProduct, getProductById, minStockAt, stockState } from '@/lib/products'
 import { StockBadge } from '@/components/stock-badge'
 import { useSidebar } from '@/components/ui/sidebar'
 import { BulkBar } from '@/components/products/bulk-actions'
 import { cn, round3 } from '@/lib/utils'
 import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
-import { plural, VARIANT_FORMS } from '@/lib/plural'
 
 import { groupPath, groupsOf, withDescendants } from '@/lib/discounts'
 import { GroupPills } from '@/components/products/group-pills'
@@ -59,8 +56,6 @@ const amount = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
 /** Залишок товару: у точці або («Уся мережа») разом у точках places. sv — useStockView (де видно лише «є / немає» — Infinity / 0). */
 const stockIn = (p, store, places, sv) => (places ? round3(places.reduce((acc, x) => acc + sv.qty(p, x.item.id), 0)) : sv.qty(p, store.id))
-/** Разом по варіантах товару в точці. */
-const groupIn = (group, id, sv) => group.variants.reduce((acc, p) => acc + sv.qty(p, id), 0)
 /** Мінімум товару в точці — лише де кількість видно точно (де видно «є / немає» — не знаємо, тож 0). */
 const minAt = (p, id, sv) => (sv.exactAt(id) ? minStockAt(p, id) : 0)
 /** Мітка залишку товару в точці (рішення власника 2026-12-02): є — зелена, на мінімумі чи нижче — жовта, немає — червона. */
@@ -70,10 +65,7 @@ const minNote = (p, id, sv) => {
   const min = minAt(p, id, sv)
   return min > 0 && sv.qty(p, id) <= min ? `мін. ${amount.format(min)}` : ''
 }
-/** Скільки варіантів товару на мінімумі чи нижче. */
-const lowVariants = (group, id, sv) => group.variants.filter((p) => minNote(p, id, sv)).length
-/** Мітка товару з характеристиками: немає жодного — червона; хоч один варіант на мінімумі чи нижче — жовта. */
-const groupStateAt = (group, id, sv) => (groupIn(group, id, sv) > 0 ? (lowVariants(group, id, sv) > 0 ? 'low' : 'ok') : 'out')
+
 
 /**
  * Сторінка магазину «Товари»: каталог мережі (товар один на всю мережу) з кількістю
@@ -105,11 +97,10 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
   const canPurchase = Boolean(network && store && can(network, store.id, 'purchasePrice'))
   const excel = useProductsExcel({ network, store, products, showPurchase: canPurchase })
   const [selectedId, setSelectedId] = useState(null)
-  // вікно товару: 'new' — новий звичайний товар, 'new-variants' — новий товар з варіантами («Додати товар» → меню), true — редагування вибраного
+  // вікно товару: 'new' — новий товар, true — редагування вибраного
   const [dialog, setDialog] = useState(null)
-  // «Додати товар» з пошуку Ctrl+K (?new=product, ?new=product-variants)
+  // «Додати товар» з пошуку Ctrl+K (?new=product)
   useUrlAction('product', () => setDialog('new'))
-  useUrlAction('product-variants', () => setDialog('new-variants'))
   // стабільні (useCallback) — рядки таблиці memo і не перемальовуються через нові функції
   const selectProduct = useCallback((id) => setSelectedId(id), [])
   const checkProducts = useCallback(
@@ -188,9 +179,6 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
     return keyed.map((x) => x.p)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupList, trimmed, sort, store, places, stockView, activeStock, stateOf])
-  // товар з характеристиками (рішення власника 2026-11-22, макет А2): варіанти — ОДНИМ рядком товару, подробиці праворуч
-  const vGroups = useMemo(() => variantGroups(products), [products])
-  const items = useMemo(() => collapseVariants(filtered, vGroups), [filtered, vGroups])
   // тексти для пошуку — заздалегідь, у вільний час (перший Enter не будує їх для всіх товарів)
   useEffect(() => warmProductSearch(products), [products])
   // вибрані, яких уже немає (видалили), — не рахуємо
@@ -214,37 +202,19 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
   const canLabels = rule('labelsPrint')
   const showPurchase = rule('purchasePrice')
   // Після видалення товару його немає в списку — панель і вікно закриються самі.
-  // вибрано рядок товару з характеристиками — «g:<groupId>»
-  // рядок варіанту — панель цього варіанту (його фото, ціни, залишки); рядок-заголовок товару — панель усього товару
-  const selectedOne = productOf(selectedId)
-  const selectedGroup = typeof selectedId === 'string' && selectedId.startsWith('g:') ? vGroups.get(selectedId.slice(2)) : undefined
-  const selected = selectedGroup ? selectedGroup.variants[0] : selectedOne
+  const selected = productOf(selectedId)
   const editing = dialog === true && canEdit ? selected : undefined
-  const creating = (dialog === 'new' || dialog === 'new-variants') && canAdd
+  const creating = dialog === 'new' && canAdd
 
-  // «Додати товар» — головна кнопка зі списком (рішення власника 2026-12-01): «Звичайний товар» / «Товар з варіантами» — два окремі
-  // вікна; телефон — коротко «Додати» на всю ширину рядка
+
+  // «Додати товар» — одразу вікно нового товару (власник 2026-12-06: товари лише звичайні, «при нажатии добавить товар сразу
+  // окно добавления»; було — список «Звичайний товар / Товар з варіантами»); телефон — коротко «Додати» на всю ширину рядка
   const addButton = canAdd && (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button type="button" className="max-sm:min-w-0 max-sm:flex-1">
-          <Plus aria-hidden="true" />
-          <span className="sm:hidden">Додати</span>
-          <span className="max-sm:hidden">Додати товар</span>
-          <ChevronDown aria-hidden="true" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="bottom" align="end" className="w-60">
-        <DropdownMenuItem onSelect={() => setDialog('new')}>
-          <Package aria-hidden="true" />
-          Звичайний товар
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => setDialog('new-variants')}>
-          <Layers aria-hidden="true" />
-          Товар з варіантами
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Button type="button" className="max-sm:min-w-0 max-sm:flex-1" aria-haspopup="dialog" onClick={() => setDialog('new')}>
+      <Plus aria-hidden="true" />
+      <span className="sm:hidden">Додати</span>
+      <span className="max-sm:hidden">Додати товар</span>
+    </Button>
   )
 
   return (
@@ -258,41 +228,18 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
             onOpenChange={(open) => {
               if (!open) setSelectedId(null)
             }}
-            title={selectedGroup ? selectedGroup.base : (selected?.name ?? '')}
+            title={selected?.name ?? ''}
             footer={
-              selected && selectedGroup ? (
-                // товар з характеристиками: «Видалити товар» (усі варіанти) … «Етикетки» (усім варіантам) → «Редагувати»
-                <div className="flex items-center justify-end gap-3">
-                  {canDelete && (
-                    <ConfirmDeleteButton
-                      iconOnly
-                      look="panelIcon"
-                      label="Видалити товар з усіма варіантами"
-                      className="mr-auto"
-                      title={`Видалити «${selectedGroup.base}» з усіма варіантами (${selectedGroup.variants.length})?`}
-                      description="Товар і всі його варіанти зникнуть з усіх магазинів і складів. Цю дію не можна скасувати."
-                      errorMessage="Не вдалося видалити товар. Спробуйте ще раз."
-                      onDelete={() => deleteProducts(network.id, store.id, selectedGroup.variants.map((p) => p.id))}
-                      onDeleted={() => setSelectedId(null)}
-                    />
-                  )}
-                  {canLabels && (
-                    <PanelIconButton label="Етикетки на всі варіанти" icon={Printer} aria-haspopup="dialog" onClick={() => setPrintFor(selectedGroup.variants)} />
-                  )}
-                  {canEdit && (
-                    <PanelIconButton label="Редагувати" icon={Pencil} variant="default" aria-haspopup="dialog" onClick={() => setDialog(true)} />
-                  )}
-                </div>
-              ) : selected && (
+              selected && (
                 // усе іконками 40px: «Видалити» ліворуч … «Етикетка» → «Редагувати» праворуч, 16px
                 <div className="flex items-center justify-end gap-3">
                   {canDelete && (
                     <ConfirmDeleteButton
                       iconOnly
                       look="panelIcon"
-                      label={selected.variant ? 'Видалити варіант' : 'Видалити товар'}
+                      label="Видалити товар"
                       className="mr-auto"
-                      title={selected.variant ? `Видалити варіант «${optionLabel(selected)}» товару «${selected.variant.base}»?` : `Видалити товар «${selected.name}»?`}
+                      title={`Видалити товар «${selected.name}»?`}
                       description="Товар зникне з усіх магазинів і складів. Цю дію не можна скасувати."
                       errorMessage="Не вдалося видалити товар. Спробуйте ще раз."
                       onDelete={() => deleteProduct(selected.id, store.id)}
@@ -310,11 +257,7 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
               )
             }
           >
-            {selectedGroup ? (
-              <VariantGroupDetails key={selectedGroup.groupId} network={network} store={store} places={places} group={selectedGroup} showPurchase={showPurchase} />
-            ) : (
-              selected && <ProductDetails key={selected.id} network={network} store={store} places={places} product={selected} showPurchase={showPurchase} />
-            )}
+            {selected && <ProductDetails key={selected.id} network={network} store={store} places={places} product={selected} showPurchase={showPurchase} />}
           </SidePanel>
         }
       >
@@ -395,12 +338,12 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
           network={network}
           store={store}
           places={places}
-          products={items}
+          products={filtered}
           searching={Boolean(trimmed)}
           // пошук / група / сортування змінились — таблиця знову з перших рядків
           resetKey={`${trimmed}|${activeGroup}|${activeStock}|${sort.key}|${sort.dir}`}
           total={products.length}
-          selectedId={selectedGroup ? `g:${selectedGroup.groupId}` : selected?.id}
+          selectedId={selected?.id}
           showPurchase={showPurchase}
           onSelect={selectProduct}
           groups={groups}
@@ -442,12 +385,10 @@ export function StorePage({ kind = 'stores', itemId: itemIdProp, picker, places 
       {canNetwork(network, 'productGroups') && <GroupsDialog network={network} open={groupsOpen} onOpenChange={setGroupsOpen} />}
 
       {(canAdd || canEdit) && (
-        // два вікна: звичайний товар і товар з варіантами; «Редагувати» — вікно за видом товару
         <ProductDialog
           network={network}
           store={store}
           product={creating ? undefined : editing}
-          withVariantsNew={dialog === 'new-variants'}
           open={creating || Boolean(editing)}
           onOpenChange={(open) => !open && setDialog(null)}
           onPrintLabel={canLabels ? setPrintFor : undefined}
@@ -532,7 +473,6 @@ function SortHead({ label, column, sort, onSort, className, align }) {
  * «Товари» на телефоні — рядками в одній картці (новий вигляд, рішення власника 2026-12-02 «Все разом»; було — окремими
  * картками): мініатюра 40px → назва (до двох рядків) → під нею «Арт. … · ● 869 шт» → праворуч ціна (іноземна — під нею
  * «≈ … ₴»). Рядки через лінію. Натиснули — панель товару; галочка (є дії над кількома) — ліворуч від рядка.
- * Товар з характеристиками — рядок товару, під ним кожен варіант рядком на тлі блоку.
  */
 function ProductCards({ items, ctx, checked, onCheck, onSelect, empty, emptyActions }) {
   // тисячі товарів — віртуальний список (components/virtual-rows): у сторінці лише видимі рядки й запас, без «Ще N…»
@@ -541,8 +481,8 @@ function ProductCards({ items, ctx, checked, onCheck, onSelect, empty, emptyActi
   const virtual = useVirtualList({
     count: items.length,
     listRef,
-    keyOf: (i) => (items[i].group ? `g-${items[i].group.groupId}` : items[i].id),
-    photoOf: (i) => mainPhotoOf(items[i].group ? items[i].group.variants[0] : items[i]),
+    keyOf: (i) => items[i].id,
+    photoOf: (i) => mainPhotoOf(items[i]),
   })
   if (items.length === 0) {
     return (
@@ -558,11 +498,7 @@ function ProductCards({ items, ctx, checked, onCheck, onSelect, empty, emptyActi
         const x = items[index]
         return (
           <li key={key} ref={virtual.virtualizer.measureElement} data-index={index}>
-            {x.group ? (
-              <GroupCard item={x} ctx={ctx} checked={checked} onCheck={onCheck} onSelect={onSelect} />
-            ) : (
-              <ProductCard product={x} ctx={ctx} checked={checked} onCheck={onCheck} onSelect={onSelect} />
-            )}
+            <ProductCard product={x} ctx={ctx} checked={checked} onCheck={onCheck} onSelect={onSelect} />
           </li>
         )
       })}
@@ -620,48 +556,6 @@ function ProductCard({ product, ctx, checked, onCheck, onSelect }) {
   )
 }
 
-function GroupCard({ item, ctx, checked, onCheck, onSelect }) {
-  const { network, store, places, sv, currencies, rates } = ctx
-  const { group, matches } = item
-  const first = group.variants[0]
-  const here = places ? round3(places.reduce((acc, x) => acc + groupIn(group, x.item.id, sv), 0)) : groupIn(group, store.id, sv)
-  const low = places ? 0 : lowVariants(group, store.id, sv)
-  const ids = group.variants.map((p) => p.id)
-  const on = checked ? ids.filter((id) => checked.has(id)).length : 0
-  return (
-    <div className="flex flex-col">
-      <div className="flex items-stretch">
-        <CardCheck checked={checked} label={`Вибрати «${group.base}» (усі варіанти)`} on={on === ids.length} indeterminate={on > 0 && on < ids.length} onChange={(v) => onCheck(ids, v)} />
-        <button type="button" aria-label={`${group.base} — ${group.variants.length} варіантів, подробиці`} onClick={() => onSelect(`g:${group.groupId}`)} className={CARD_BUTTON}>
-          <ProductThumb product={first} name={group.base} />
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="line-clamp-2 text-sm font-medium break-words">{group.base}</span>
-            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-              <span>{plural(group.variants.length, VARIANT_FORMS)} ·</span>
-              <StockDot state={places ? stockState(here) : groupStateAt(group, store.id, sv)} text={sv.text(here, first.unit, places ? null : store.id)} note={low > 0 ? `мало: ${low} вар.` : ''} />
-            </span>
-          </span>
-          <span className="shrink-0 text-base font-semibold whitespace-nowrap tabular-nums">{rangeText(group.variants, 'salePrice', 'saleCurrency', currencies, rates, roundingOf(network)) ?? '—'}</span>
-        </button>
-      </div>
-      {/* варіанти — рядками під товаром на тлі блоку: значення характеристик · залишок · ціна */}
-      <div className="flex flex-col divide-y bg-gs-a100">
-        {matches.map((v) => (
-          <button key={v.id} type="button" aria-label={`${optionLabel(v)} — подробиці`} onClick={() => onSelect(v.id)} className={cn(CARD_BUTTON, 'pl-17 text-sm')}>
-            <span className="min-w-0 flex-1 truncate">{optionLabel(v)}</span>
-            <span className="text-xs">
-              <CardStock product={v} ctx={ctx} />
-            </span>
-            <span className="shrink-0 font-medium tabular-nums">
-              <PriceText value={v.salePrice} code={v.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} />
-            </span>
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 /** Шлях групи товару: «Генератори / Автоматика» або ''. */
 const groupLine = (paths, groupId) => {
   const g = paths.get(groupId)
@@ -673,13 +567,13 @@ const groupLine = (paths, groupId) => {
  * (до двох рядків) → під нею дрібно сірим «Арт. 12725 · код · Генератори / Автоматика». Окремих стовпців «Артикул»,
  * «Штрихкод» і «Група» більше немає.
  */
-function NameCell({ product, title, sub, variant = false }) {
+function NameCell({ product, title, sub }) {
   return (
     <TableCell data-align="start" className="min-w-56 whitespace-normal @max-[34rem]:min-w-36">
       <span className="flex items-center gap-3">
-        {variant ? <span className="w-10 shrink-0" aria-hidden="true" /> : <ProductThumb product={product} name={title} />}
+        <ProductThumb product={product} name={title} />
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className={cn('line-clamp-2', variant ? 'text-gs-900' : 'font-medium')}>{title}</span>
+          <span className="line-clamp-2 font-medium">{title}</span>
           {sub && <span className="truncate text-xs text-muted-foreground">{sub}</span>}
         </span>
       </span>
@@ -700,33 +594,18 @@ const subLine = (product, paths, withGroup = true) =>
  */
 function ProductsTable({ network, store, places = null, products, searching = false, resetKey = '', total, selectedId, onSelect, showPurchase, emptyActions, groups, sort, onSort, checked, onCheck }) {
   const rates = useRates()
-  // рядок: товар або { group, matches } — товар з характеристиками (id рядка — «g:<groupId>»)
-  const rowId = (x) => (x.group ? `g:${x.group.groupId}` : x.id)
-  // вибраний (сканером) — прокрутити до нього
-  // товар з характеристиками (рішення власника 2026-11-22): рядок-заголовок товару і під ним КОЖЕН варіант своїм рядком —
-  // одним блоком (спільне тло, без заокруглень); без проміжків і зайвих ліній між блоком і сусідами — рядки йдуть підряд
-  // через ту саму тонку лінію (власник 2026-12-05: «удали отступы в таблицах и лишнее разделители между обычным товаром и вариантным»)
-  const list = useMemo(() => {
-    const out = []
-    for (const x of products) {
-      out.push(x)
-      if (x.group) x.matches.forEach((v, j) => out.push({ variantRow: v, last: j === x.matches.length - 1 }))
-    }
-    return out
-  }, [products])
-  const keyOfRow = (x) => (x.variantRow ? x.variantRow.id : rowId(x))
-  const selectedRow = useMemo(() => (selectedId ? list.findIndex((x) => keyOfRow(x) === selectedId) : -1), [list, selectedId])
+  const selectedRow = useMemo(() => (selectedId ? products.findIndex((x) => x.id === selectedId) : -1), [products, selectedId])
   // новий пошук / фільтр / сортування — таблиця знову з першого рядка
   const frame = useRef(null)
   // ↑ / ↓ — попередній / наступний товар (права панель — за ним)
-  const ids = useMemo(() => list.map(keyOfRow), [list])
+  const ids = useMemo(() => products.map((x) => x.id), [products])
   useArrowSelect({ ids, selectedId, onSelect, frameRef: frame })
   // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
-  // фото рядка (варіант — без мініатюри): готуємо наперед для рядків біля екрана
-  const photoOf = (i) => (list[i].group ? mainPhotoOf(list[i].group.variants[0]) : list[i].variantRow ? null : mainPhotoOf(list[i]))
-  const virtual = useVirtualRows({ count: list.length, scrollRef: frame, keyOf: (i) => keyOfRow(list[i]), scrollTo: selectedRow, photoOf })
-  // усі товари рядків (варіанти — кожен), для галочки «вибрати всі»
-  const allIds = useMemo(() => products.flatMap((x) => (x.group ? x.group.variants.map((p) => p.id) : [x.id])), [products])
+  // фото рядків біля екрана — наперед
+  const photoOf = (i) => mainPhotoOf(products[i])
+  const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => products[i].id, scrollTo: selectedRow, photoOf })
+  // усі показані товари — для галочки «вибрати всі»
+  const allIds = ids
   useEffect(() => {
     if (frame.current) frame.current.scrollTop = 0
   }, [resetKey])
@@ -799,41 +678,8 @@ function ProductsTable({ network, store, places = null, products, searching = fa
             <>
               <VirtualSpacer height={virtual.top} colSpan={cols} />
               {virtual.rows.map(({ index, key }) => {
-                const p = list[index]
-                const measure = { rowRef: virtual.virtualizer.measureElement, index }
-                if (p.variantRow) {
-                  const v = p.variantRow
-                  return (
-                    <ProductRow
-                      key={key}
-                      {...measure}
-                      product={v}
-                      label={optionLabel(v)}
-                      edge={p.last ? 'bottom' : 'middle'}
-                      selected={v.id === selectedId}
-                      isChecked={Boolean(checked?.has(v.id))}
-                      ctx={ctx}
-                      onSelect={onSelect}
-                      onCheck={onCheck}
-                    />
-                  )
-                }
-                if (p.group) {
-                  const on = p.group.variants.filter((v) => checked?.has(v.id)).length
-                  return (
-                    <GroupRow
-                      key={key}
-                      {...measure}
-                      item={p}
-                      selected={rowId(p) === selectedId}
-                      checkedCount={on}
-                      ctx={ctx}
-                      onSelect={onSelect}
-                      onCheck={onCheck}
-                    />
-                  )
-                }
-                return <ProductRow key={key} {...measure} product={p} selected={p.id === selectedId} isChecked={Boolean(checked?.has(p.id))} ctx={ctx} onSelect={onSelect} onCheck={onCheck} />
+                const p = products[index]
+                return <ProductRow key={key} rowRef={virtual.virtualizer.measureElement} index={index} product={p} selected={p.id === selectedId} isChecked={Boolean(checked?.has(p.id))} ctx={ctx} onSelect={onSelect} onCheck={onCheck} />
               })}
               <VirtualSpacer height={virtual.bottom} colSpan={cols} />
             </>
@@ -848,9 +694,6 @@ function ProductsTable({ network, store, places = null, products, searching = fa
  * Рядки таблиці «Товари» — окремими компонентами (memo): вибрали товар, поставили галочку — перемальовуються лише
  * рядки, що змінилися, а не всі тисячі (рішення власника 2026-11-20: «таблиця лагає»).
  */
-/** Тло блоку товару з характеристиками — прямокутне, без заокруглень (рішення власника 2026-11-22). */
-const BLOCK = '[&>td]:bg-gs-a100'
-const BLOCK_EDGE = { top: '', middle: '', bottom: '' }
 
 /** «Уся мережа»: залишок однієї точки міткою (StockBadge), під нею «мін. N». Вузька таблиця — рядками під «Усього» (PlaceLines). */
 function PlaceCell({ state, text, note }) {
@@ -872,7 +715,7 @@ function PlaceLines({ items }) {
   ))
 }
 
-const ProductRow = memo(function ProductRow({ rowRef, index, product, selected, isChecked, ctx, onSelect, onCheck, label = null, edge = null }) {
+const ProductRow = memo(function ProductRow({ rowRef, index, product, selected, isChecked, ctx, onSelect, onCheck }) {
   const { network, store, places, sv, currencies, rates, paths, showPurchase, checkable } = ctx
   const here = stockIn(product, store, places, sv)
   return (
@@ -892,11 +735,7 @@ const ProductRow = memo(function ProductRow({ rowRef, index, product, selected, 
           onSelect(product.id)
         }
       }}
-      className={cn(
-        'cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue',
-        edge && BLOCK,
-        edge && BLOCK_EDGE[edge]
-      )}
+      className="cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
     >
       {checkable && (
         <TableCell className="w-12 py-0 pr-0 pl-2" onClick={(e) => e.stopPropagation()}>
@@ -907,8 +746,7 @@ const ProductRow = memo(function ProductRow({ rowRef, index, product, selected, 
           />
         </TableCell>
       )}
-      {/* варіант — лише значення характеристик («Синій · M»), без мініатюри: назва товару — у рядку-заголовку блоку */}
-      <NameCell product={product} title={label ?? product.name} sub={subLine(product, paths, !label)} variant={Boolean(label)} />
+      <NameCell product={product} title={product.name} sub={subLine(product, paths, true)} />
       {showPurchase && <PriceCell value={product.purchasePrice} code={product.purchaseCurrency} currencies={currencies} rates={rates} className="@max-[34rem]:hidden" />}
       <PriceCell value={product.salePrice} code={product.saleCurrency} currencies={currencies} rates={rates} rounding={roundingOf(network)} />
       {places?.map((x) => (
@@ -925,107 +763,6 @@ const ProductRow = memo(function ProductRow({ rowRef, index, product, selected, 
             </>
           )}
           {places && <PlaceLines items={places.map((x) => ({ key: x.key, name: x.item.name, text: sv.text(sv.qty(product, x.item.id), null, x.item.id), state: stateAt(product, x.item.id, sv) }))} />}
-        </div>
-      </TableCell>
-    </TableRow>
-  )
-})
-
-/**
- * Діапазон цін варіантів: «1 450–1 650 ₴» (усі в одній валюті — у ній; різні — у гривнях за курсом); однакові — одна ціна.
- */
-function RangeCell({ variants, field, currencyField, currencies, rates, rounding = null, className }) {
-  const text = rangeText(variants, field, currencyField, currencies, rates, rounding)
-  if (!text) return <TableCell className={cn('text-right text-muted-foreground', className)}>—</TableCell>
-  return <TableCell className={cn('text-right whitespace-nowrap tabular-nums', className)}>{text}</TableCell>
-}
-
-/** Ціни варіантів діапазоном «100–150 ₴» (одна ціна — одна сума) або null. */
-/** rounding — для ціни продажу: діапазон у гривнях — за заокругленням мережі (ціни в іншій валюті — як введені). */
-function rangeText(variants, field, currencyField, currencies, rates, rounding = null) {
-  const codes = new Set(variants.map((p) => p[currencyField] || BASE_CURRENCY))
-  const one = codes.size === 1 ? [...codes][0] : null
-  const values = variants.map((p) => {
-    const n = Number(p[field])
-    if (!Number.isFinite(n)) return NaN
-    const code = p[currencyField] || BASE_CURRENCY
-    if (one && one !== BASE_CURRENCY) return n
-    return roundPrice(code === BASE_CURRENCY ? n : toUah(n, resolveRate(currencies, code, rates)), rounding)
-  })
-  const r = range(values)
-  if (!r) return null
-  const code = one || BASE_CURRENCY
-  const kind = kindOf(currencies, code)
-  return r.min === r.max
-    ? formatAmount(r.min, code, kind)
-    : `${formatAmount(r.min, code, kind).replace(/\s?[^\d\s.,]+$/u, '')}–${formatAmount(r.max, code, kind)}`
-}
-
-/**
- * Рядок товару з характеристиками (рішення власника 2026-11-22, макет А2): назва → під нею «12 варіантів · Колір, Розмір»
- * (пошук знайшов не всі — «Знайдено: Синій · M»); ціни — діапазоном; кількість — разом по всіх варіантах тут (жовтим —
- * хоч один варіант нижче мінімуму). Під ним — кожен варіант своїм рядком, разом одним блоком (рішення власника 2026-11-22).
- * Галочка — усі варіанти товару (дії над кількома: група, ціна, етикетки).
- */
-const GroupRow = memo(function GroupRow({ rowRef, index, item, selected, checkedCount, ctx, onSelect, onCheck }) {
-  const { network, store, places, sv, currencies, rates, paths, showPurchase, checkable, searching } = ctx
-  const { group, matches } = item
-  const id = `g:${group.groupId}`
-  const first = group.variants[0]
-  const here = places ? round3(places.reduce((acc, x) => acc + groupIn(group, x.item.id, sv), 0)) : groupIn(group, store.id, sv)
-  const lowCount = places ? 0 : lowVariants(group, store.id, sv)
-  const partial = searching && matches.length < group.variants.length
-  const ids = group.variants.map((p) => p.id)
-  return (
-    <TableRow
-      ref={rowRef}
-      data-index={index}
-      data-row-id={id}
-      tabIndex={0}
-      aria-selected={selected}
-      aria-label={`${group.base} — ${group.variants.length} варіантів, подробиці`}
-      data-state={selected || checkedCount > 0 ? 'selected' : undefined}
-      onClick={() => onSelect(id)}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) return
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onSelect(id)
-        }
-      }}
-      className={cn('cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue', BLOCK, BLOCK_EDGE.top)}
-    >
-      {checkable && (
-        <TableCell className="w-12 py-0 pr-0 pl-2" onClick={(e) => e.stopPropagation()}>
-          <Checkbox
-            label={`Вибрати «${group.base}» (усі варіанти)`}
-            checked={checkedCount === ids.length}
-            indeterminate={checkedCount > 0 && checkedCount < ids.length}
-            onChange={(on) => onCheck(ids, on)}
-          />
-        </TableCell>
-      )}
-      <NameCell
-        product={first}
-        title={group.base}
-        sub={[
-          partial ? `Знайдено ${matches.length} з ${group.variants.length} варіантів` : `${plural(group.variants.length, VARIANT_FORMS)} · ${group.attributes.map((a) => a.name).join(', ')}`,
-          groupLine(paths, first.groupId),
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-      />
-      {showPurchase && <RangeCell variants={group.variants} field="purchasePrice" currencyField="purchaseCurrency" currencies={currencies} rates={rates} className="@max-[34rem]:hidden" />}
-      <RangeCell variants={group.variants} field="salePrice" currencyField="saleCurrency" currencies={currencies} rates={rates} rounding={roundingOf(network)} />
-      {places?.map((x) => {
-        const low = lowVariants(group, x.item.id, sv)
-        return <PlaceCell key={x.key} state={groupStateAt(group, x.item.id, sv)} text={sv.text(groupIn(group, x.item.id, sv), null, x.item.id)} note={low > 0 ? `мало: ${low} вар.` : ''} />
-      })}
-      <TableCell className="text-right tabular-nums">
-        <div className="flex flex-col items-end gap-1">
-          <StockBadge state={places ? stockState(here) : groupStateAt(group, store.id, sv)} text={sv.text(here, first.unit, places ? null : store.id)} />
-          {lowCount > 0 && <span className="text-xs text-muted-foreground">мало: {lowCount} вар.</span>}
-          {places && <PlaceLines items={places.map((x) => ({ key: x.key, name: x.item.name, text: sv.text(groupIn(group, x.item.id, sv), null, x.item.id), state: groupStateAt(group, x.item.id, sv) }))} />}
         </div>
       </TableCell>
     </TableRow>

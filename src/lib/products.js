@@ -54,11 +54,16 @@ function readRaw() {
   }
 }
 
-/** Старые товары (один магазин: storeId + quantity) → товар сети с остатком в этом магазине. */
+/**
+ * Старі товари (один магазин: storeId + quantity) → товар мережі із залишком у цьому магазині. Товарів з варіантами більше
+ * немає (власник 2026-12-06: «удали вообще вариантные товары… только обычные будут»): колишній варіант — звичайний товар
+ * зі своєю назвою («Футболка S»), артикулом, ціною й залишком; зв’язок product.variant відкидаємо.
+ */
+const isCurrent = (product) => Boolean(product.stock) && !product.variant
 function migrate(product) {
-  if (product.stock) return product
-  const { storeId, quantity, ...rest } = product
-  return { ...rest, stock: storeId ? { [storeId]: Number(quantity) || 0 } : {} }
+  if (isCurrent(product)) return product
+  const { storeId, quantity, variant: _variant, ...rest } = product
+  return product.stock ? rest : { ...rest, stock: storeId ? { [storeId]: Number(quantity) || 0 } : {} }
 }
 
 /** Товари з рядка сховища: уже розібраний (lib/json-cache — записали тут чи в lib/sync) або розбираємо. */
@@ -66,7 +71,7 @@ function parseAll(raw) {
   try {
     if (!raw) return []
     const hinted = parsedOf(PRODUCTS_KEY, raw)
-    if (Array.isArray(hinted)) return hinted.every((p) => p.stock) ? hinted : hinted.map(migrate)
+    if (Array.isArray(hinted)) return hinted.every(isCurrent) ? hinted : hinted.map(migrate)
     const parsed = JSON.parse(raw)
     const list = parsed.map(migrate)
     // старі товари перетворено — це вже не те, що в рядку: не запам’ятовуємо
@@ -292,150 +297,9 @@ function cleanCard(networkId, data) {
     photos,
     // номер главного фото; порядок фото не меняется
     mainPhoto: Math.min(Math.max(0, Math.trunc(Number(data.mainPhoto) || 0)), Math.max(photos.length - 1, 0)),
-    // варіант товару (колір, розмір…) — лише якщо передали: інакше (Excel, документи) позначка лишається як була
-    ...(data.variant !== undefined ? { variant: normalizeVariant(data.variant) } : {}),
     // характеристики (Бренд → Bosch…) — так само: не передали — лишаються як були
     ...(data.specs !== undefined ? { specs: normalizeSpecs(data.specs) } : {}),
   }
-}
-
-/**
- * Товар з характеристиками (рішення власника 2026-11-22, варіант «А»): товар — назва, одиниця, ПДВ, група, знижка,
- * ціни й фото «за замовчуванням»; варіанти — всередині. Для чеків, залишків, етикеток і ДПС КОЖЕН варіант — окремий
- * запис товару (свій id, артикул, код, залишок), назва «Шолом Virtue MD-905 (Синій M)».
- * variant = { groupId — спільний для всіх варіантів товару, base — назва без характеристик,
- *             options: [{ name: «Колір», value: «Синій» }, …],
- *             attributes: [{ name, values }] — усі характеристики товару в заданому порядку (S, M, L — не за абеткою),
- *             own: { sale, purchase, photos } — у варіанту СВОЯ ціна продажу / закупівлі / фото; решта — «як у товару»
- *                  (змінили ціну чи фото товару — змінилось у всіх варіантах без своїх) }
- * або null — звичайний товар. ownPhotos — стара позначка (= own.photos).
- */
-export function normalizeVariant(variant) {
-  if (!variant || typeof variant !== 'object' || !variant.groupId) return null
-  const options = (Array.isArray(variant.options) ? variant.options : [])
-    .map((o) => ({ name: String(o?.name ?? '').trim(), value: String(o?.value ?? '').trim() }))
-    .filter((o) => o.name && o.value)
-  const attributes = (Array.isArray(variant.attributes) ? variant.attributes : [])
-    .map((a) => ({ name: String(a?.name ?? '').trim(), values: (Array.isArray(a?.values) ? a.values : []).map((v) => String(v).trim()).filter(Boolean) }))
-    .filter((a) => a.name && a.values.length)
-  const own = variant.own && typeof variant.own === 'object' ? variant.own : {}
-  const photos = Boolean(own.photos ?? variant.ownPhotos)
-  return {
-    groupId: String(variant.groupId),
-    base: String(variant.base ?? '').trim(),
-    options,
-    attributes,
-    own: { sale: Boolean(own.sale), purchase: Boolean(own.purchase), photos },
-    ownPhotos: photos,
-  }
-}
-
-/** Назва варіанту (рішення власника 2026-11-20): «Шолом Virtue MD-905 (Синій M)» — назва й значення характеристик у дужках. */
-export function variantName(base, options = []) {
-  const name = String(base ?? '').trim()
-  const values = options.map((o) => String(o.value ?? '').trim()).filter(Boolean)
-  return values.length ? `${name} (${values.join(' ')})` : name
-}
-
-/**
- * Зберегти товар з характеристиками ОДНИМ записом (усе або нічого).
- *   shared — товар: name (без характеристик), unit, vat, groupId, discount, minStock, ціни за замовчуванням
- *            (salePrice/saleCurrency, purchasePrice/purchaseCurrency — немає правила «Бачити ціну закупівлі» — не передають),
- *            photos + mainPhoto (для варіантів без своїх), attributes;
- *   items  — [{ id?, options, sku, code, salePrice ('' — як у товару), saleCurrency, purchasePrice?, purchaseCurrency?,
- *              photos (свої; null — як у товару), mainPhoto, quantity?, minStock? ('' — як у товару) }];
- *   removeIds — збережені варіанти, які прибрали (правило «Видаляти товари»);
- *   plain — лишився один варіант без характеристик: він знову звичайний товар (variant: null, назва — без дужок).
- * З id — змінити (правило «Змінювати товари»), без — новий (правило «Додавати товари», кількість — у цій точці).
- * → { created: [товар], updated: [товар] }
- */
-export async function saveVariantGroup(networkId, storeId, { groupId, shared: sharedIn, items, removeIds = [], plain = false }) {
-  const { attributes = [], ...shared } = sharedIn
-  if (!items.length) throw new ProductError('Додайте хоча б один варіант', { code: 'INVALID', field: 'variants' })
-  if (removeIds.length) requireRule(networkId, storeId, 'productsDelete')
-  const sharedPhotos = await storePhotos(shared.photos ?? [])
-  const ownPhotos = []
-  for (const item of items) ownPhotos.push(item.photos ? await storePhotos(item.photos) : null)
-  const removed = new Set(removeIds)
-  let all = readAll().filter((p) => !(p.networkId === networkId && removed.has(p.id)))
-  const created = []
-  const updated = []
-  const base = String(shared.name ?? '').trim()
-  const filled = (value) => value != null && String(value).trim() !== ''
-  const withPurchase = shared.purchasePrice !== undefined
-  items.forEach((item, index) => {
-    const photos = ownPhotos[index]
-    // мінімальний залишок варіанту в цій точці: свій або товару
-    const min = filled(item.minStock) ? item.minStock : shared.minStock
-    const ownSale = filled(item.salePrice)
-    const ownPurchase = withPurchase && filled(item.purchasePrice)
-    const variant = plain ? null : { groupId, base, options: item.options, attributes, own: { sale: ownSale, purchase: ownPurchase, photos: Boolean(photos) } }
-    const data = {
-      ...shared,
-      photos: photos ?? sharedPhotos,
-      mainPhoto: photos ? item.mainPhoto : shared.mainPhoto,
-      name: plain ? base : variantName(base, item.options),
-      sku: item.sku,
-      code: item.code,
-      salePrice: ownSale ? item.salePrice : shared.salePrice,
-      saleCurrency: ownSale ? item.saleCurrency || shared.saleCurrency : shared.saleCurrency,
-      ...(withPurchase
-        ? {
-            purchasePrice: ownPurchase ? item.purchasePrice : shared.purchasePrice,
-            purchaseCurrency: ownPurchase ? item.purchaseCurrency || shared.purchaseCurrency : shared.purchaseCurrency,
-          }
-        : {}),
-      variant,
-    }
-    const label = item.options.map((o) => o.value).join(' · ')
-    // помилка варіанту — з його назвою: «Варіант «Синій · M»: товар з таким штрихкодом уже є»
-    const fail = (error) => {
-      const text = String(error?.message ?? 'Не вдалося зберегти')
-      throw new ProductError(label ? `Варіант «${label}»: ${text.charAt(0).toLowerCase()}${text.slice(1)}` : text, { code: error?.code, field: 'variants' })
-    }
-    if (item.id) {
-      const current = all.find((p) => p.id === item.id)
-      if (!current) throw new ProductError(`Варіант «${label}» не знайдено`, { code: 'NOT_FOUND', field: 'variants' })
-      requireRule(current.networkId, storeId, 'productsEdit')
-      let card
-      try {
-        card = cleanCard(networkId, { purchasePrice: String(current.purchasePrice ?? ''), purchaseCurrency: current.purchaseCurrency, ...data })
-        assertUnique(all, networkId, card, current.id)
-      } catch (error) {
-        fail(error)
-      }
-      const next = {
-        ...current,
-        ...card,
-        minStock: min !== undefined ? withMinStock(current.minStock, storeId, min) : current.minStock,
-      }
-      all = all.map((p) => (p.id === current.id ? next : p))
-      updated.push(next)
-    } else {
-      requireRule(networkId, storeId, 'productsAdd')
-      let card
-      let quantity
-      try {
-        card = cleanCard(networkId, data)
-        assertUnique(all, networkId, card)
-        quantity = toNumber(item.quantity, 'quantity')
-      } catch (error) {
-        fail(error)
-      }
-      const next = {
-        id: newId(),
-        networkId,
-        ...card,
-        stock: { [storeId]: quantity },
-        minStock: withMinStock({}, storeId, min),
-        createdAt: new Date().toISOString(),
-      }
-      all = [...all, next]
-      created.push(next)
-    }
-  })
-  writeAll(all)
-  return { created, updated }
 }
 
 // штрихкод малими літерами — раз на об’єкт товару (товари не змінюються на місці): перевірка на 20 000 товарів миттєва
@@ -527,19 +391,6 @@ export async function importProducts(networkId, storeId, items) {
   const updated = []
   const errors = []
   const lower = (text) => String(text ?? '').trim().toLocaleLowerCase('uk')
-  // товари з характеристиками з файлу (card.variantInfo): один groupId на товар — той, що вже є в мережі
-  // (у знайденого варіанту або товару з такою самою назвою без характеристик), інакше новий
-  const groupIdOf = new Map()
-  const variantGroupId = (info, current) => {
-    const key = lower(info.base)
-    if (groupIdOf.has(key)) return groupIdOf.get(key)
-    const existing =
-      current?.variant?.groupId ||
-      all.find((p) => p.networkId === networkId && p.variant && lower(p.variant.base) === key)?.variant.groupId ||
-      newId()
-    groupIdOf.set(key, existing)
-    return existing
-  }
   // покажчики товарів мережі за id / артикулом / кодом — один раз на весь файл (рішення власника 2026-11-20: тисячі
   // товарів; раніше кожен рядок перебирав усі товари мережі — на 3000+ це секунди)
   const at = new Map() // id → позиція в all
@@ -600,23 +451,6 @@ export async function importProducts(networkId, storeId, items) {
         // фото з Excel (стовпець «Фото», файли в .zip, посилання) — замість старих; немає — як були
         photos: item.card.photos ?? current?.photos ?? [],
         mainPhoto: item.card.photos ? 0 : (current?.mainPhoto ?? 0),
-        ...(item.card.variantInfo
-          ? {
-              variant: {
-                groupId: variantGroupId(item.card.variantInfo, current),
-                base: item.card.variantInfo.base,
-                options: item.card.variantInfo.options,
-                attributes: item.card.variantInfo.attributes ?? [],
-                // ціни з файлу: «своя» — та, що відрізняється від найчастішої в товарі (рахує вікно товару);
-                // фото — свої, якщо є у файлі
-                own: {
-                  sale: false,
-                  purchase: false,
-                  photos: Boolean(item.card.photos?.length) || Boolean(current?.variant?.own?.photos ?? current?.variant?.ownPhotos),
-                },
-              },
-            }
-          : {}),
       }
       const card = cleanCard(networkId, data)
       assertFree(card, current?.id)

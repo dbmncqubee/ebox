@@ -181,15 +181,14 @@ function useMenuSearch(input) {
       const to = soloOf(network) ? locationProductsPath(network.id, place.kind, place.item.id) : networkProductsPath(network.id, `${place.kind}:${place.item.id}`)
       return { key: p.id, to, label: p.name, sub: [p.sku, many ? network.name : ''].filter(Boolean).join(' · '), icon: Package, match: () => false }
     })
-  // дії: «Додати звичайний товар», «Додати товар з варіантами», «Нова акція» — сторінка відкриває вікно сама (?new=…, hooks/use-url-action)
+  // дії: «Додати товар», «Нова акція» — сторінка відкриває вікно сама (?new=…, hooks/use-url-action)
   const withParam = (to, key, value) => `${to}${to.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(value)}`
   const actions = networks.flatMap((network) => {
     const items = panelGroupsOf(network, workplaceOf(network).storeId).flatMap((g) => g.items)
     const products = items.find((x) => x.key === 'products')
     const sub = many ? placeName(network) : ''
     return [
-      products && placesWith(network, ['productsAdd']).length > 0 && { key: `${network.id}:new-product`, to: withParam(products.to, 'new', 'product'), label: 'Додати звичайний товар', words: 'новий товар створити картка', sub },
-      products && placesWith(network, ['productsAdd']).length > 0 && { key: `${network.id}:new-product-variants`, to: withParam(products.to, 'new', 'product-variants'), label: 'Додати товар з варіантами', words: 'новий товар варіанти колір розмір обʼєм створити', sub },
+      products && placesWith(network, ['productsAdd']).length > 0 && { key: `${network.id}:new-product`, to: withParam(products.to, 'new', 'product'), label: 'Додати товар', words: 'новий товар створити картка', sub },
       canNetwork(network, 'productGroups') && items.some((x) => x.key === 'discounts') && { key: `${network.id}:new-promo`, to: withParam(settingsPath(network.id, 'discounts'), 'new', 'promo'), label: 'Нова акція', words: 'акція знижка розпродаж додати', sub },
     ]
       .filter(Boolean)
