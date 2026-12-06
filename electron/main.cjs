@@ -405,7 +405,10 @@ function initWebBundle() {
       fs.rmSync(WEB_ROOT(), { recursive: true, force: true })
       return
     }
-    const id = [state.pending, state.active].find((x) => safeName(x)) ?? null
+    // завантажений інтерфейс, старіший за вбудований (так було до 0.1.47: сайт старіший за збірку програми), — не беремо
+    const builtIn = Date.parse(webManifestOf(DIST)?.builtAt ?? '')
+    const newer = (x) => !Number.isFinite(builtIn) || Date.parse(webManifestOf(path.join(WEB_ROOT(), x))?.builtAt ?? '') > builtIn
+    const id = [state.pending, state.active].find((x) => safeName(x) && newer(x)) ?? null
     const dir = id && path.join(WEB_ROOT(), id)
     if (dir && fs.existsSync(path.join(dir, 'index.html'))) {
       webActiveDir = dir
@@ -443,6 +446,13 @@ async function checkWebUpdate(manual = false) {
     const pending = readJson(WEB_STATE())?.pending
     if (!manifest?.id || manifest.id === activeWeb().id || manifest.id === pending) return
     if (!safeName(manifest.id) || !Array.isArray(manifest.files)) throw new Error('bad manifest')
+    // лише НОВІШИЙ інтерфейс: у кожній збірці програми вбудовано свіжий dist/, а на сайті може бути старіший — тоді це
+    // не «нова версія», а відкат (власник 2026-12-06: «после обновления программы … всегда так при этом мы не обновляем сайт»)
+    const activeBuilt = Date.parse(activeWeb().builtAt ?? '')
+    if (Number.isFinite(activeBuilt) && !(Date.parse(manifest.builtAt ?? '') > activeBuilt)) {
+      log('web older than active', manifest.id, manifest.builtAt)
+      return
+    }
     // інтерфейсу потрібна новіша програма — прийде разом з нею (установником)
     if ((manifest.shell ?? 1) > SHELL) {
       log('web needs shell', manifest.shell, 'have', SHELL)
