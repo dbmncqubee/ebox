@@ -839,9 +839,9 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
           {(filters.length > 1 || !phone) && (
             <div className="flex shrink-0 items-center gap-3">
               {filters.length > 1 && (
-                <PillRow label="Які рядки показати" className="gap-1">
+                <PillRow label="Які рядки показати">
                   {filters.map((f) => (
-                    <Pill key={f.key} selected={filter === f.key} className="max-md:px-3" onClick={() => setFilter(f.key)}>
+                    <Pill key={f.key} selected={filter === f.key} onClick={() => setFilter(f.key)}>
                       {f.label}
                       <span className="font-normal opacity-70">{counts[f.key].toLocaleString('uk')}</span>
                     </Pill>

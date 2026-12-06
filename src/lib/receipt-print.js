@@ -68,6 +68,12 @@ export function checkUrl(receipt, prroFiscalNumber) {
   return `https://cabinet.tax.gov.ua/cashregs/check?id=${encodeURIComponent(receipt.fiscalNumber)}&fn=${encodeURIComponent(prroFiscalNumber)}&date=${date}&time=${time}&sm=${sum}`
 }
 
+/** «Локальний №» — лише нефіскального документа (тестовий, без ДПС); номер документа ПРРО, а старі — номер EBox. */
+const localNo = (doc) => {
+  const n = doc.localNumber ?? doc.number
+  return n != null && n !== '' ? row('Локальний №', escapeHtml(String(n))) : null
+}
+
 const row = (left, right, cls = '') => `<div class="row ${cls}"><span>${left}</span><span>${right}</span></div>`
 
 /**
@@ -316,8 +322,9 @@ export function receiptHtml(receipt, place = {}) {
     separator: () => '<hr>',
     fiscal: () =>
       [
-        row('ЧЕК №', escapeHtml(number)),
-        // «Локальний №» не друкується: його немає серед 35 реквізитів Положення № 13 (ред. № 601) — рішення власника 2026-12-06
+        // фіскальний чек — «ЧЕК №» (фіскальний номер, рядок 26 Положення № 13); «Локального №» на ньому немає — серед 35 реквізитів
+        // його нема. Нефіскальний (тестовий, без ДПС) — лише «Локальний №»: «ЧЕК №» означає фіскальний (власник 2026-12-06)
+        receipt.fiscalNumber ? row('ЧЕК №', escapeHtml(receipt.fiscalNumber)) : localNo(receipt),
         row('Дата, час', at(receipt.createdAt)),
         url && `<div class="qr">${qrSvg(url)}</div>`,
         ...fiscalTail(place, unfiscal ? { unfiscal: true } : receipt, testMode ? `${title} · ТЕСТОВИЙ` : unfiscal ? (isReturn ? 'ЧЕК ПОВЕРНЕННЯ · НЕ ФІСКАЛЬНИЙ' : 'ЧЕК · НЕ ФІСКАЛЬНИЙ') : title),
@@ -464,7 +471,7 @@ export function serviceHtml(op, place = {}) {
     `<div class="center big">${title}</div>`,
     row('СУМА', uah(op.amount), 'bold'),
     '<hr>',
-    row('ЧЕК №', escapeHtml(number)),
+    op.fiscalNumber ? row('ЧЕК №', escapeHtml(op.fiscalNumber)) : localNo(op),
     row('Дата, час', at(op.at)),
     op.cashierName && row('Касир', escapeHtml(op.cashierName)),
     place.registrarName && row('Каса', escapeHtml(place.registrarName)),
