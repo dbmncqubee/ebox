@@ -875,7 +875,10 @@
   color: var(--gs-gray-900);
   opacity: 1;
 }
-.accent-fill:hover,
+/* наведення — лише на кнопках і посиланнях: панелі й значки з акцентною заливкою не «блимають» (власник 2026-12-06) */
+button.accent-fill:hover:not(:disabled),
+a.accent-fill:hover,
+[role="button"].accent-fill:hover,
 .accent-fill[aria-expanded="true"],
 .accent-fill[data-state="open"] {
   background-color: var(--gs-accent-hover);
