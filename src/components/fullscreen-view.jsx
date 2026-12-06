@@ -19,9 +19,10 @@ export function FullscreenView({ open, onOpenChange, title, caption, onKeyDown, 
         onKeyDown={onKeyDown}
       >
         <DialogHeader>
-          <DialogTitle className="flex min-w-0 items-baseline gap-2">
-            <span className="truncate">{title}</span>
-            {caption && <span className="shrink-0 text-sm font-normal text-muted-foreground tabular-nums">{caption}</span>}
+          {/* телефон — підпис (назва файлу) під заголовком, а не поруч: інакше заголовок ламався на два рядки (власник 2026-12-06) */}
+          <DialogTitle className="flex min-w-0 items-baseline gap-2 max-sm:flex-col max-sm:items-start max-sm:gap-0">
+            <span className="truncate max-sm:max-w-full">{title}</span>
+            {caption && <span className="shrink-0 text-sm font-normal text-muted-foreground tabular-nums max-sm:max-w-full max-sm:truncate">{caption}</span>}
           </DialogTitle>
         </DialogHeader>
         {children}

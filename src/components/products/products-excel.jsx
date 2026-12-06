@@ -1,7 +1,11 @@
 import { startTransition, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { AlertCircle, ChevronDown, CopyCheck, Download, FileDown, FileSpreadsheet, Image as ImageIcon, Loader2, Replace, SkipForward, Upload } from 'lucide-react'
+import { AlertCircle, ChevronDown, Download, FileDown, FileSpreadsheet, Image as ImageIcon, Loader2, Replace, Search, SkipForward, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Pill, PillRow } from '@/components/pill'
+import { useMediaQuery } from '@/hooks/use-media-query'
+import { vatKey } from '@/lib/vat'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { addCurrency, can } from '@/lib/networks'
 import { showNotice } from '@/lib/notices'
@@ -14,7 +18,6 @@ import { photoThreads, prepareProductPhoto } from '@/lib/image'
 import { isVatPayerNetwork } from '@/lib/prro'
 import { importStock } from '@/lib/stock-docs'
 import { plural, PRODUCT_FORMS } from '@/lib/plural'
-import { IconBox } from '@/components/list-box'
 import { FullscreenView } from '@/components/fullscreen-view'
 import { ProductPhotosDialog } from '@/components/products/product-photos-dialog'
 import { Segmented } from '@/components/segmented'
@@ -118,7 +121,10 @@ export function useProductsExcel({ network, store, products, showPurchase }) {
     const files = Array.from(event.target.files ?? [])
     event.target.value = '' // той самий файл можна вибрати ще раз
     if (!files.length) return
-    const names = files.length === 1 ? files[0].name : `${files[0].name} і ще ${files.length - 1}`
+    // підпис — назва таблиці (не першого фото) і скільки фото поруч: «Інструменти.csv · 45 фото»
+    const sheet = files.find((file) => !file.type.startsWith('image/')) ?? null
+    const pics = files.length - (sheet ? 1 : 0)
+    const names = sheet ? (pics ? `${sheet.name} · ${pics} фото` : sheet.name) : files.length === 1 ? files[0].name : `${pics} фото`
     // вікно — одразу (рішення власника 2026-11-27): рядки файлу з’являються в ньому частинами, поки файл читається;
     // закрили вікно до кінця — читання зупиняється
     reading.current?.abort()
@@ -561,6 +567,12 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
   const [shownId, setShownId] = useState(preview?.id)
   // { name, sources } — фото рядка на весь екран
   const [viewing, setViewing] = useState(null)
+  // які рядки показати: усі / нові / уже є / помилки; пошук у файлі — за Enter
+  const [filter, setFilter] = useState('all')
+  const [draft, setDraft] = useState('')
+  const [query, setQuery] = useState('')
+  // телефон — список рядків замість широкої таблиці (власник 2026-12-06: «исправь вот это для мобильных устройств»)
+  const phone = useMediaQuery('(max-width: 767px)')
   if (preview?.id !== shownId) {
     // новий файл — вибір з нуля (нові частини того самого файлу вибір не скидають)
     setShownId(preview?.id)
@@ -568,6 +580,9 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
     setAllChoice(null)
     setError('')
     setViewing(null)
+    setFilter('all')
+    setDraft('')
+    setQuery('')
   }
   const loading = Boolean(preview?.loading)
   const open = Boolean(preview)
@@ -604,9 +619,27 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
     () => [...allItems.map((item) => ({ item })), ...errors.map((err) => ({ err }))].sort((a, b) => (a.item ?? a.err).row - (b.item ?? b.err).row),
     [allItems, errors]
   )
+  const needle = query.trim().toLocaleLowerCase('uk')
+  const shown = useMemo(
+    () =>
+      rows.filter(({ item, err }) => {
+        if (filter === 'add' && item?.action !== 'add') return false
+        if (filter === 'existing' && (!item || item.action === 'add')) return false
+        if (filter === 'error' && !err) return false
+        if (!needle) return true
+        const card = item ? item.card : err
+        return [card.name, card.sku, card.code].some((v) => String(v ?? '').toLocaleLowerCase('uk').includes(needle))
+      }),
+    [rows, filter, needle]
+  )
   // таблиця — віртуальна прокрутка, як на «Товарах»: на сторінці лише видимі рядки (тисячі рядків файлу не гальмують)
   const frame = useRef(null)
-  const virtual = useVirtualRows({ count: rows.length, scrollRef: frame, keyOf: (i) => (rows[i].item ? `i${rows[i].item.row}` : `e${rows[i].err.row}`), estimate: 72 })
+  const virtual = useVirtualRows({
+    count: shown.length,
+    scrollRef: frame,
+    keyOf: (i) => (shown[i].item ? `i${shown[i].item.row}` : `e${shown[i].err.row}`),
+    estimate: phone ? 104 : 64,
+  })
   // стовпці, яких у файлі немає (порожні в усіх рядках), не показуємо
   const any = (pick) => allItems.some((i) => pick(i) !== undefined && pick(i) !== null && String(pick(i)).trim() !== '')
   const cols = {
@@ -615,8 +648,13 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
     quantity: any((i) => i.quantity),
     minStock: any((i) => i.minStock),
     photos: allItems.some((i) => i.photoSources?.length),
+    specs: allItems.some((i) => i.card.specs?.length),
+    vat: allItems.some((i) => i.card.vat),
   }
-  const colCount = 7 + [cols.photos, cols.group, cols.purchase, cols.quantity, cols.minStock].filter(Boolean).length
+  // № · Товар · Од. · Продаж · Що буде + стовпці, що є у файлі
+  const colCount = 5 + [cols.photos, cols.specs, cols.purchase, cols.vat, cols.quantity || cols.minStock].filter(Boolean).length
+  const withSpecs = allItems.filter((i) => i.card.specs?.length).length
+  const groupCount = new Set(allItems.map((i) => i.card.groupPath).filter(Boolean)).size
   // поки файл читається: «Відкриваємо файл…» → «Читаємо рядки: 1 200 з 6 535…»
   const readingText =
     preview?.stage === 'rows' && preview.total
@@ -641,12 +679,57 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
     onOpenChange(false)
   }
 
-  const Stat = ({ label, value, tone }) => (
-    <div className="surface flex min-w-32 flex-col gap-1 rounded-xl p-3">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span className={cn('text-base font-semibold tabular-nums', tone === 'bad' && value > 0 && 'text-destructive', tone === 'good' && value > 0 && 'text-gs-green-fg')}>{value}</span>
-    </div>
+  const stats = [
+    !photosOnly && { label: 'Нові', value: adds, tone: 'good' },
+    { label: photosOnly ? 'Товарів із новими фото' : 'Уже є', value: existing.length },
+    !photosOnly && { label: 'З помилками', value: errors.length, tone: 'bad' },
+    photoCount > 0 && { label: 'Фото', value: photoCount },
+    withSpecs > 0 && { label: phone ? 'Характеристики' : 'З характеристиками', value: withSpecs },
+    groupCount > 0 && { label: 'Групи', value: groupCount },
+    newCurrencies.length > 0 && { label: 'Нові валюти', value: newCurrencies.join(', ') },
+  ].filter(Boolean)
+  const counts = { all: rows.length, add: adds, existing: existing.length, error: errors.length }
+  const filters = [
+    { key: 'all', label: 'Усі' },
+    !photosOnly && { key: 'add', label: 'Нові' },
+    { key: 'existing', label: 'Уже є' },
+    { key: 'error', label: 'Помилки' },
+  ].filter((f) => f && (f.key === 'all' || counts[f.key] > 0))
+
+  const choiceControl = (item) => (
+    <Segmented
+      label={`Рядок ${item.row}: товар уже є`}
+      stretch={false}
+      options={[
+        { value: 'skip', label: 'Пропустити' },
+        { value: 'replace', label: 'Замінити' },
+      ]}
+      value={choiceOf(item)}
+      onChange={(value) => setChoices((prev) => ({ ...prev, [item.row]: value }))}
+      disabled={busy}
+    />
   )
+  const statusOf = (item, err) =>
+    err ? (
+      <span className="font-medium text-destructive">Пропустимо</span>
+    ) : item.action === 'add' ? (
+      <span className="font-medium text-gs-green-fg">Додамо</span>
+    ) : (
+      choiceControl(item)
+    )
+  // ціна продажу; товар уже є і його замінюємо — над новою ціною стара, закреслена
+  const oldPrice = (item) =>
+    item.existing && choiceOf(item) === 'replace' && String(item.existing.salePrice ?? '') !== String(item.card.salePrice ?? '')
+      ? priceText(item.existing.salePrice, item.existing.saleCurrency)
+      : ''
+  const photoCell = (item) =>
+    item?.photoSources?.length ? (
+      <SourceThumb sources={item.photoSources} name={item.card.name} onOpen={() => setViewing({ name: item.card.name, sources: item.photoSources })} />
+    ) : (
+      <span className="mx-auto flex size-10 shrink-0 items-center justify-center rounded-md bg-gs-100 text-muted-foreground">
+        <ImageIcon className="size-4" aria-hidden="true" />
+      </span>
+    )
 
   return (
     <>
@@ -659,21 +742,29 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
         onOpenChange(value)
       }}
       title="Завантаження з Excel"
-      caption={preview?.fileName}
+      caption={[preview?.fileName, !loading && rows.length ? plural(rows.length, ROW_FORMS) : ''].filter(Boolean).join(' · ')}
       bodyClassName="overflow-hidden"
       footer={
-        <Button type="button" className="max-sm:flex-1" disabled={busy || loading || items.length === 0 || Boolean(readError)} onClick={apply}>
-          {busy || loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
-          {busy ? (
-            <ProgressText store={importProgress} fallback="Завантажуємо…" />
-          ) : loading ? (
-            readingText
-          ) : items.length ? (
-            `Завантажити ${plural(items.length, PRODUCT_FORMS)}`
-          ) : (
-            'Нічого завантажувати'
+        <>
+          {items.length > 0 && !readError && (
+            <span className="text-[13px] text-muted-foreground max-sm:text-center sm:me-auto">Завантаження йде у фоні — можна працювати далі</span>
           )}
-        </Button>
+          <Button type="button" variant="secondary" className="max-sm:hidden" onClick={() => onOpenChange(false)}>
+            Скасувати
+          </Button>
+          <Button type="button" className="max-sm:w-full" disabled={busy || loading || items.length === 0 || Boolean(readError)} onClick={apply}>
+            {busy || loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
+            {busy ? (
+              <ProgressText store={importProgress} fallback="Завантажуємо…" />
+            ) : loading ? (
+              readingText
+            ) : items.length ? (
+              `Завантажити ${plural(items.length, PRODUCT_FORMS)}`
+            ) : (
+              'Нічого завантажувати'
+            )}
+          </Button>
+        </>
       }
     >
       {readError ? (
@@ -683,29 +774,41 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
         </p>
       ) : (
         <>
-          <div className="flex shrink-0 flex-wrap gap-3">
-            {!photosOnly && <Stat label="Нові товари" value={adds} tone="good" />}
-            <Stat label={photosOnly ? 'Товарів із новими фото' : 'Уже є в товарах'} value={existing.length} />
-            {!photosOnly && <Stat label="З помилками — пропустимо" value={errors.length} tone="bad" />}
-            {photoCount > 0 && <Stat label="Фото" value={photoCount} />}
-            {newCurrencies.length > 0 && <Stat label="Нові валюти" value={newCurrencies.join(', ')} />}
-          </div>
+          {/* підсумок — смугою з тонкими розділювачами (як у налаштуваннях), на телефоні — по три в ряд */}
+          <dl className="grid shrink-0 grid-cols-3 gap-y-2.5 border-b border-gs-line pb-3 md:flex">
+            {stats.map((s) => (
+              <div
+                key={s.label}
+                className="flex min-w-0 flex-col gap-0.5 border-s border-gs-line px-3 max-md:[&:nth-child(3n+1)]:border-s-0 max-md:[&:nth-child(3n+1)]:ps-0 md:flex-1 md:first:border-s-0 md:first:ps-0"
+              >
+                <dt className="truncate text-xs text-muted-foreground md:text-[13px]">{s.label}</dt>
+                <dd
+                  className={cn(
+                    'text-[17px] font-semibold tabular-nums md:text-xl',
+                    s.tone === 'bad' && s.value > 0 && 'text-destructive',
+                    s.tone === 'good' && s.value > 0 && 'text-gs-green-fg'
+                  )}
+                >
+                  {typeof s.value === 'number' ? s.value.toLocaleString('uk') : s.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
 
           {existing.length > 0 && (
-            <div className="surface flex shrink-0 flex-wrap items-center gap-3 rounded-xl p-3">
-              <IconBox icon={CopyCheck} tone="warning" />
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
+            // рядок налаштувань: назва й опис ліворуч, вибір праворуч (на телефоні — під описом)
+            <div className="flex shrink-0 items-center gap-3 border-b border-gs-line pb-3 max-md:flex-col max-md:items-stretch">
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="text-sm font-medium">
-                  {photosOnly ? 'Фото до товарів, які вже є' : `Уже є в товарах: ${existing.length} (той самий артикул, код чи ID)`}
+                  {photosOnly ? 'Фото до товарів, які вже є' : `Товари, які вже є · ${existing.length.toLocaleString('uk')}`}
                 </span>
-                <span className="text-xs text-muted-foreground">
-                  «Пропустити» — товар лишиться як є. «Замінити» — дані з файлу запишуться в нього. Можна вибрати для кожного рядка в таблиці.
+                <span className="text-[13px] text-muted-foreground">
+                  Той самий артикул, штрихкод чи ID. «Пропустити» — товар лишиться як є, «Замінити» — запишемо дані з файлу. Можна вибрати й для кожного рядка.
                 </span>
               </span>
               <Segmented
                 label="Для всіх товарів, які вже є"
-                stretch={false}
-                className="max-sm:w-full"
+                stretch={phone}
                 options={[
                   { value: 'skip', label: 'Пропустити всі', icon: SkipForward },
                   { value: 'replace', label: 'Замінити всі', icon: Replace },
@@ -721,7 +824,7 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
             <p className="shrink-0 text-sm text-muted-foreground">Кількість із файлу не зміниться — немає правил «Інвентаризація» і «Проводити документи».</p>
           )}
           {warnings.length > 0 && (
-            <ul className="flex max-h-24 shrink-0 flex-col gap-3 overflow-y-auto surface rounded-xl p-2 text-sm text-muted-foreground" aria-label="Фото, яких не знайшли">
+            <ul className="flex max-h-24 shrink-0 flex-col gap-1 overflow-y-auto border-b border-gs-line pb-3 text-[13px] text-muted-foreground" aria-label="Фото, яких не знайшли">
               {warnings.map((w) => (
                 <li key={w}>{w}</li>
               ))}
@@ -733,123 +836,206 @@ function ImportDialog({ network, store, preview, readError, onOpenChange }) {
             </p>
           )}
 
-          <div ref={frame} className={cn(TABLE_FRAME, 'min-h-0 flex-1')}>
-            <Table aria-label="Усі рядки файлу" aria-rowcount={rows.length + 1}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Рядок</TableHead>
-                  <TableHead>Що буде</TableHead>
-                  {cols.photos && <TableHead>Фото</TableHead>}
-                  <TableHead>Артикул</TableHead>
-                  <TableHead>Штрихкод</TableHead>
-                  <TableHead>Назва</TableHead>
-                  {cols.group && <TableHead>Група</TableHead>}
-                  <TableHead>Од.</TableHead>
-                  {cols.purchase && <TableHead>Закупівля</TableHead>}
-                  <TableHead>Продаж</TableHead>
-                  {cols.quantity && <TableHead>Кількість</TableHead>}
-                  {cols.minStock && <TableHead>Мін. залишок</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <VirtualSpacer height={virtual.top} colSpan={colCount} />
-                {virtual.rows.map(({ index, key }) => {
-                  const { item, err } = rows[index]
-                  const measure = { ref: virtual.virtualizer.measureElement, 'data-index': index }
-                  if (err) {
-                    return (
-                      <TableRow key={key} {...measure} className="text-muted-foreground">
-                        <TableCell className="tabular-nums">{err.row}</TableCell>
-                        <TableCell className="font-medium text-destructive">Пропустимо</TableCell>
-                        {cols.photos && <TableCell>—</TableCell>}
-                        <TableCell className="font-mono">{dash(err.sku)}</TableCell>
-                        <TableCell className="font-mono">{dash(err.code)}</TableCell>
-                        <TableCell className="min-w-56 whitespace-normal">
-                          <span className="flex flex-col gap-1">
-                            <span>{dash(err.name)}</span>
-                            <span className="text-xs text-destructive">{err.message}</span>
+          {(filters.length > 1 || !phone) && (
+            <div className="flex shrink-0 items-center gap-3">
+              {filters.length > 1 && (
+                <PillRow label="Які рядки показати" className="gap-1">
+                  {filters.map((f) => (
+                    <Pill key={f.key} selected={filter === f.key} className="max-md:px-3" onClick={() => setFilter(f.key)}>
+                      {f.label}
+                      <span className="font-normal opacity-70">{counts[f.key].toLocaleString('uk')}</span>
+                    </Pill>
+                  ))}
+                </PillRow>
+              )}
+              {!phone && (
+                <div className="relative ms-auto w-72 shrink-0">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 z-10 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                  <Input
+                    type="search"
+                    value={draft}
+                    onChange={(event) => {
+                      setDraft(event.target.value)
+                      if (!event.target.value) setQuery('')
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter') return
+                      event.preventDefault()
+                      setQuery(draft)
+                    }}
+                    placeholder="Пошук у файлі — Enter"
+                    aria-label="Пошук у файлі"
+                    className="pl-9"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {phone ? (
+            // телефон — список рядків на всю ширину вікна: фото, назва й ціна, рядок · артикул · кількість, характеристики, що буде
+            <div ref={frame} role="list" aria-label="Усі рядки файлу" className="-mx-3 min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <div style={{ height: virtual.top }} />
+              {virtual.rows.map(({ index, key }) => {
+                const { item, err } = shown[index]
+                const card = item ? item.card : err
+                const skip = item && choiceOf(item) === 'skip'
+                const old = item ? oldPrice(item) : ''
+                const sub = [`Рядок ${item?.row ?? err.row}`, card.sku && `Арт. ${card.sku}`, item?.quantity !== undefined && `${item.quantity} ${UNITS[card.unit]?.short ?? ''}`.trim()]
+                  .filter(Boolean)
+                  .join(' · ')
+                return (
+                  <div key={key} ref={virtual.virtualizer.measureElement} data-index={index} role="listitem" className="flex gap-3 border-b border-gs-line px-3 py-2.5">
+                    {photoCell(item)}
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <div className="flex items-baseline gap-2">
+                        <span className={cn('min-w-0 flex-1 truncate font-medium', (skip || err) && 'text-muted-foreground')}>{dash(card.name)}</span>
+                        {item && (
+                          <span className="shrink-0 font-semibold tabular-nums">
+                            {old && <span className="me-1 text-xs font-normal text-gs-700 line-through">{old}</span>}
+                            {priceText(card.salePrice, card.saleCurrency)}
                           </span>
+                        )}
+                      </div>
+                      <span className="truncate text-xs text-muted-foreground">{sub}</span>
+                      {item?.card.specs?.length > 0 && <span className="truncate text-xs text-muted-foreground">{specsLine(item.card.specs)}</span>}
+                      {item?.existing && <span className="truncate text-xs text-muted-foreground">Уже є: {item.existing.name}</span>}
+                      {err && <span className="text-xs text-destructive">{err.message}</span>}
+                      <div className={cn('flex items-center justify-between gap-3', item?.existing ? 'mt-1 min-h-10' : 'mt-0.5 text-sm')}>
+                        {statusOf(item, err)}
+                        {card.groupPath && <span className="min-w-0 truncate text-xs text-muted-foreground">{card.groupPath}</span>}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+              <div style={{ height: virtual.bottom }} />
+              {loading && (
+                <p className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground">
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  {readingText}
+                </p>
+              )}
+              {!loading && !shown.length && <p className="py-6 text-center text-sm text-muted-foreground">Немає рядків</p>}
+            </div>
+          ) : (
+            <div ref={frame} className={cn(TABLE_FRAME, 'min-h-0 flex-1')}>
+              <Table aria-label="Усі рядки файлу" aria-rowcount={shown.length + 1}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>№</TableHead>
+                    {cols.photos && <TableHead>Фото</TableHead>}
+                    <TableHead data-align="start">Товар</TableHead>
+                    {cols.specs && <TableHead>Характеристики</TableHead>}
+                    <TableHead>Од.</TableHead>
+                    {cols.purchase && <TableHead>Закупівля</TableHead>}
+                    <TableHead>Продаж</TableHead>
+                    {cols.vat && <TableHead>ПДВ</TableHead>}
+                    {(cols.quantity || cols.minStock) && <TableHead>{cols.quantity && cols.minStock ? 'Кількість / мін.' : cols.quantity ? 'Кількість' : 'Мін. залишок'}</TableHead>}
+                    <TableHead>Що буде</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <VirtualSpacer height={virtual.top} colSpan={colCount} />
+                  {virtual.rows.map(({ index, key }) => {
+                    const { item, err } = shown[index]
+                    const measure = { ref: virtual.virtualizer.measureElement, 'data-index': index }
+                    const card = item ? item.card : err
+                    const skip = item && choiceOf(item) === 'skip'
+                    const muted = skip || Boolean(err)
+                    const old = item ? oldPrice(item) : ''
+                    const sub = [card.sku && `Арт. ${card.sku}`, card.code, card.groupPath].filter(Boolean).join(' · ')
+                    const empty = <span className="text-gs-700">—</span>
+                    return (
+                      <TableRow key={key} {...measure} className={cn(muted && '[&_td]:text-muted-foreground')}>
+                        <TableCell className="text-gs-700 tabular-nums">{item?.row ?? err.row}</TableCell>
+                        {cols.photos && <TableCell>{photoCell(item)}</TableCell>}
+                        <TableCell data-align="start" className="min-w-64 whitespace-normal">
+                          <span className={cn('font-medium', muted ? 'text-muted-foreground' : 'text-foreground')}>{dash(card.name)}</span>
+                          {sub && <span className="mt-0.5 block text-xs text-muted-foreground">{sub}</span>}
+                          {item?.existing && <span className="block text-xs text-muted-foreground">Уже є: {item.existing.name}</span>}
+                          {err && <span className="block text-xs text-destructive">{err.message}</span>}
                         </TableCell>
-                        {cols.group && <TableCell>—</TableCell>}
-                        <TableCell>—</TableCell>
-                        {cols.purchase && <TableCell>—</TableCell>}
-                        <TableCell>—</TableCell>
-                        {cols.quantity && <TableCell>—</TableCell>}
-                        {cols.minStock && <TableCell>—</TableCell>}
+                        {cols.specs && <TableCell>{item?.card.specs?.length ? <SpecChips specs={item.card.specs} /> : empty}</TableCell>}
+                        <TableCell>{item ? (UNITS[card.unit]?.short ?? '—') : empty}</TableCell>
+                        {cols.purchase && <TableCell className="tabular-nums">{item ? priceText(card.purchasePrice, card.purchaseCurrency) : empty}</TableCell>}
+                        <TableCell className="tabular-nums">
+                          {item ? (
+                            <>
+                              {old && <span className="block text-xs text-gs-700 line-through">{old}</span>}
+                              {priceText(card.salePrice, card.saleCurrency)}
+                            </>
+                          ) : (
+                            empty
+                          )}
+                        </TableCell>
+                        {cols.vat && <TableCell className="tabular-nums">{item?.card.vat ? vatText(item.card.vat) : empty}</TableCell>}
+                        {(cols.quantity || cols.minStock) && (
+                          <TableCell className="tabular-nums">
+                            {item ? (
+                              <>
+                                {cols.quantity && dash(item.quantity)}
+                                {cols.quantity && cols.minStock && <span className="text-gs-700"> / </span>}
+                                {cols.minStock && <span className={cn(cols.quantity && 'text-muted-foreground')}>{dash(item.minStock)}</span>}
+                              </>
+                            ) : (
+                              empty
+                            )}
+                          </TableCell>
+                        )}
+                        <TableCell>{statusOf(item, err)}</TableCell>
                       </TableRow>
                     )
-                  }
-                  const choice = choiceOf(item)
-                  const skip = choice === 'skip'
-                  return (
-                    <TableRow key={key} {...measure} className={cn(skip && 'text-muted-foreground')}>
-                      <TableCell className="tabular-nums">{item.row}</TableCell>
-                      <TableCell>
-                        {item.action === 'add' ? (
-                          <span className="font-medium text-gs-green-fg">Додамо</span>
-                        ) : (
-                          <Segmented
-                            label={`Рядок ${item.row}: товар уже є`}
-                            stretch={false}
-                            options={[
-                              { value: 'skip', label: 'Пропустити' },
-                              { value: 'replace', label: 'Замінити' },
-                            ]}
-                            value={choice}
-                            onChange={(value) => setChoices((prev) => ({ ...prev, [item.row]: value }))}
-                            disabled={busy}
-                          />
-                        )}
-                      </TableCell>
-                      {cols.photos && (
-                        <TableCell>
-                          {item.photoSources?.length ? (
-                            <SourceThumb sources={item.photoSources} name={item.card.name} onOpen={() => setViewing({ name: item.card.name, sources: item.photoSources })} />
-                          ) : (
-                            '—'
-                          )}
-                        </TableCell>
-                      )}
-                      <TableCell className="font-mono">{dash(item.card.sku)}</TableCell>
-                      <TableCell className="font-mono">{dash(item.card.code)}</TableCell>
-                      <TableCell className="min-w-56 whitespace-normal">
-                        <span className="flex flex-col gap-1">
-                          <span className={cn(!skip && 'font-medium text-foreground')}>{item.card.name}</span>
-                          {item.existing && (
-                            <span className="text-xs text-muted-foreground">
-                              Уже є: {item.existing.name} · {priceText(item.existing.salePrice, item.existing.saleCurrency)}
-                            </span>
-                          )}
+                  })}
+                  <VirtualSpacer height={virtual.bottom} colSpan={colCount} />
+                  {loading && (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={colCount} className="py-4 text-center text-sm text-muted-foreground">
+                        <span className="inline-flex items-center gap-2">
+                          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                          {readingText}
                         </span>
                       </TableCell>
-                      {cols.group && <TableCell>{dash(item.card.groupPath)}</TableCell>}
-                      <TableCell>{UNITS[item.card.unit]?.short ?? '—'}</TableCell>
-                      {cols.purchase && <TableCell className="tabular-nums">{priceText(item.card.purchasePrice, item.card.purchaseCurrency)}</TableCell>}
-                      <TableCell className="tabular-nums">{priceText(item.card.salePrice, item.card.saleCurrency)}</TableCell>
-                      {cols.quantity && <TableCell className="tabular-nums">{dash(item.quantity)}</TableCell>}
-                      {cols.minStock && <TableCell className="tabular-nums">{dash(item.minStock)}</TableCell>}
                     </TableRow>
-                  )
-                })}
-                <VirtualSpacer height={virtual.bottom} colSpan={colCount} />
-                {loading && (
-                  <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={colCount} className="py-4 text-center text-sm text-muted-foreground">
-                      <span className="inline-flex items-center gap-2">
-                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                        {readingText}
-                      </span>
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                  )}
+                  {!loading && !shown.length && (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={colCount} className="py-6 text-sm text-muted-foreground">
+                        Немає рядків
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </>
       )}
     </FullscreenView>
     {/* перегляд фото — поруч, а не всередині вікна перевірки: Esc і × закривають лише його */}
     <SourcesViewer viewing={viewing} onClose={() => setViewing(null)} />
     </>
+  )
+}
+
+const ROW_FORMS = ['рядок', 'рядки', 'рядків']
+const vatText = (vat) => (vatKey(vat) === 'free' ? 'Без ПДВ' : `${vatKey(vat)}%`)
+const specText = (s) => `${s.group ? `${s.group} / ` : ''}${s.name}: ${s.value}`
+const specsLine = (specs) => specs.map(specText).join(' · ')
+
+/** Характеристики рядка: перші дві плашками «Назва: значення», решта — «+N» (усі — у підказці). */
+function SpecChips({ specs }) {
+  return (
+    <span className="inline-flex gap-1" title={specs.map(specText).join('\n')}>
+      {specs.slice(0, 2).map((s) => (
+        <span key={`${s.group ?? ''}/${s.name}`} className="inline-flex h-6 max-w-44 items-center gap-1 rounded-sm bg-gs-100 px-2 text-xs">
+          <span className="shrink-0 text-muted-foreground">{s.name}:</span>
+          <span className="truncate">{s.value}</span>
+        </span>
+      ))}
+      {specs.length > 2 && <span className="inline-flex h-6 items-center rounded-sm bg-gs-100 px-2 text-xs text-muted-foreground">+{specs.length - 2}</span>}
+    </span>
   )
 }
