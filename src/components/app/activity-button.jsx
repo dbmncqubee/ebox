@@ -16,22 +16,29 @@ const num = new Intl.NumberFormat('uk')
 // plural уже з числом ("1 зміна"); тисячі — з пробілом, як скрізь
 const changes = (n) => plural(n, ['зміна', 'зміни', 'змін']).replace(String(n), num.format(n))
 
-// «Відправляємо зміни 40 з 100»: скільки змін було в черзі на початку відправлення (черга спорожніла — з нуля)
-let peak = 0
-function sentOf(pending) {
-  peak = pending ? Math.max(peak, pending) : 0
-  return { sent: peak - pending, total: peak }
+// Скільки змін пішло на сервер, відколи почалась фонова робота: черга зменшилась — стільки й пішло. Окремим рядком
+// «Відправляємо зміни 40 з 100» не показуємо (власник 2026-12-06: «отправленно смен не нужно показывать… нужно показывать
+// только общий процесс где все сразу а не по 100») — лише як частина спільної смуги поступу
+let sentSoFar = 0
+let lastPending = 0
+function sentOf(pending, active) {
+  if (pending < lastPending) sentSoFar += lastPending - pending
+  lastPending = pending
+  if (!active && !pending) sentSoFar = 0
+  return sentSoFar
 }
+// спільна смуга не їде назад, коли в черзі з’являються нові зміни
+let shownMax = 0
 
 /**
  * Кнопка фонової роботи (власник 2026-12-05: «удали окно синхронизации и кнопку… чтобы оно входило все в фоновую задачу…
  * минималистично… визуально что ведется что-то ползунком а при нажатии показывать что происходит»). Замість кнопки
  * синхронізації з вікном «Синхронізація» (прибрано) і окремої кнопки фонових завдань — ОДНА:
  *   спокій — хмара: зелена (зв’язок із сервером є) чи червона з рискою (немає — програма працює без інтернету);
- *   щось триває (відправляємо зміни, фото товарів на пристрій, завантаження з Excel — lib/background-tasks) — коло крутиться,
- *     двоє й більше — число на ньому; сервер не прийняв зміну — червона крапка;
- *   натиснули — короткий список: рядок зв’язку («синхронізовано о 10:42»), кожне завдання зі смугою поступу, а зміни, які
- *     сервер не прийняв, — червоним із причиною (без цього вони пропали б непомітно).
+ *   щось триває (відправляємо зміни, фото товарів на пристрій, завантаження з Excel — lib/background-tasks) — коло крутиться;
+ *     сервер не прийняв зміну — червона крапка;
+ *   натиснули — рядок зв’язку («синхронізовано о 10:42» / «відправляємо зміни»), ОДНА спільна смуга поступу на всю роботу
+ *     (рядки, фото, відправлення на сервер — 2026-12-06), а зміни, які сервер не прийняв, — червоним із причиною.
  * У програмі для Windows — завжди (хмара); на сайті (черги без інтернету немає) — лише поки йде фонове завдання.
  * Розташування — як було: у лівій панелі поруч із пошуком, у вузькій панелі, у шапці телефона.
  */
@@ -46,20 +53,37 @@ export function ActivityButton({ compact = false, size = 'icon' }) {
   const refused = queue.filter((op) => op.error).length
   const failed = Boolean(sync.error) || refused > 0
   const sending = Math.max(0, sync.pending - refused)
-  const { sent, total } = sentOf(sync.online ? sending : 0)
-  const jobs = [
-    ...(sync.online && sending > 0 ? [{ id: 'sync', title: 'Відправляємо зміни', count: `${num.format(sent)} з ${num.format(total)}`, progress: total ? sent / total : 0 }] : []),
-    ...(desktop && photos.loading && !photos.off && photos.total > photos.local
-      ? [{ id: 'photos', title: 'Фото товарів на пристрій', count: `${num.format(photos.local)} з ${num.format(photos.total)}`, progress: photos.local / photos.total }]
-      : []),
-    ...tasks.map((t) => ({ id: t.id, title: t.title, count: `${Math.round((t.progress ?? 0) * 100)}%`, progress: t.progress ?? 0, detail: t.detail })),
+  const photoJob = desktop && photos.loading && !photos.off && photos.total > photos.local
+  // одна спільна смуга на все, що триває: рядки й фото завантаження з Excel (done/total завдання), фото на пристрій і
+  // відправлення змін на сервер — у штуках роботи, а не частинами
+  const working = tasks.length > 0 || photoJob
+  const sent = sentOf(sync.online ? sending : 0, working)
+  const parts = [
+    ...tasks.map((t) => (t.total ? [t.done ?? 0, t.total] : [t.progress ?? 0, 1])),
+    ...(photoJob ? [[photos.local, photos.total]] : []),
+    ...(working && sync.online && sent + sending > 0 ? [[sent, sent + sending]] : []),
   ]
+  const units = parts.reduce((sum, [, all]) => sum + all, 0)
+  const raw = units ? parts.reduce((sum, [done]) => sum + done, 0) / units : 0
+  shownMax = working ? Math.max(shownMax, Math.min(1, raw)) : 0
+  const job = working
+    ? {
+        title: tasks[0]?.title ?? 'Фото товарів на пристрій',
+        progress: shownMax,
+        details: [
+          ...tasks.map((t) => t.detail).filter(Boolean),
+          ...(photoJob ? [`${tasks.length ? 'Фото на пристрій ' : ''}${num.format(photos.local)} з ${num.format(photos.total)}`] : []),
+        ],
+      }
+    : null
+  const percent = job ? `${Math.round(job.progress * 100)}%` : ''
   if (!desktop && !tasks.length) return null
 
-  const busy = jobs.length > 0
+  // відправлення без іншої роботи — коло крутиться, у вікні лише тихий рядок «відправляємо зміни», без чисел
+  const busy = working || (sync.online && sending > 0)
   const Icon = busy ? Loader2 : sync.online ? Cloud : CloudOff
   const label = [
-    busy ? jobs.map((j) => `${j.title} ${j.count}`).join(', ') : sync.online ? 'Зв’язок із сервером є' : 'Немає зв’язку — працюємо без інтернету',
+    job ? `${job.title} ${percent}` : busy ? 'Відправляємо зміни на сервер' : sync.online ? 'Зв’язок із сервером є' : 'Немає зв’язку — працюємо без інтернету',
     failed ? 'Сервер не прийняв зміни' : '',
   ]
     .filter(Boolean)
@@ -73,42 +97,37 @@ export function ActivityButton({ compact = false, size = 'icon' }) {
             aria-hidden="true"
             className={cn(compact ? 'size-4' : 'size-4.5', busy ? 'animate-spin text-primary' : sync.online ? 'text-gs-green-fg' : 'text-destructive')}
           />
-          {jobs.length > 1 && (
-            <span className="absolute -top-1 -right-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold text-primary-foreground tabular-nums">
-              {jobs.length}
-            </span>
-          )}
-          {failed && jobs.length <= 1 && <span aria-hidden="true" className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-secondary" />}
+          {failed &&<span aria-hidden="true" className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-secondary" />}
         </Button>
       </PopoverTrigger>
       <PopoverContent side={compact ? 'right' : 'bottom'} align={compact ? 'end' : 'start'} className="flex w-80 flex-col gap-3 p-3">
         <span className="text-xs text-muted-foreground">
           {sync.online
-            ? ['Зв’язок із сервером є', sync.lastSyncAt ? `синхронізовано о ${time.format(new Date(sync.lastSyncAt))}` : ''].filter(Boolean).join(' · ')
+            ? ['Зв’язок із сервером є', sending > 0 ? 'відправляємо зміни' : sync.lastSyncAt ? `синхронізовано о ${time.format(new Date(sync.lastSyncAt))}` : ''].filter(Boolean).join(' · ')
             : ['Немає зв’язку — працюємо без інтернету', sync.pending ? `${changes(sync.pending)} у черзі — відправляться, щойно буде зв’язок` : ''].filter(Boolean).join(' · ')}
         </span>
-        {jobs.length > 0 && (
-          <ul className="flex flex-col gap-3">
-            {jobs.map((job) => (
-              <li key={job.id} className="flex flex-col gap-2">
-                <span className="flex items-center gap-2 text-sm font-medium">
-                  <span className="min-w-0 flex-1 truncate">{job.title}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{job.count}</span>
-                </span>
-                <span
-                  role="progressbar"
-                  aria-label={job.title}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Math.round(job.progress * 100)}
-                  className="block h-1.5 overflow-hidden rounded-full bg-gs-a200"
-                >
-                  <span className="block h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${Math.max(2, Math.round(job.progress * 100))}%` }} />
-                </span>
-                {job.detail && <span className="text-xs text-muted-foreground tabular-nums">{job.detail}</span>}
-              </li>
+        {job && (
+          <div className="flex flex-col gap-2">
+            <span className="flex items-center gap-2 text-sm font-medium">
+              <span className="min-w-0 flex-1 truncate">{job.title}</span>
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{percent}</span>
+            </span>
+            <span
+              role="progressbar"
+              aria-label={job.title}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(job.progress * 100)}
+              className="block h-1.5 overflow-hidden rounded-full bg-gs-a200"
+            >
+              <span className="block h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${Math.max(2, Math.round(job.progress * 100))}%` }} />
+            </span>
+            {job.details.map((text) => (
+              <span key={text} className="text-xs text-muted-foreground tabular-nums">
+                {text}
+              </span>
             ))}
-          </ul>
+          </div>
         )}
         {desktop && !photos.loading && photos.failed > 0 && (
           <span className="text-xs text-muted-foreground tabular-nums">

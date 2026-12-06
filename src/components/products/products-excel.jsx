@@ -24,6 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { UNITS } from '@/lib/products'
 import { cn } from '@/lib/utils'
 import { startTask, useBackgroundTasks } from '@/lib/background-tasks'
+import { getQueueSnapshot, getSyncSnapshot, subscribeSync } from '@/lib/sync'
 
 
 /** Фото за посиланням (Blob із сервера) → File для стиснення (lib/image.js перевіряє вид і розмір). */
@@ -381,9 +382,8 @@ async function runExcelImport({ network, store, items, skipped, newCurrencies, c
     if (!force && Date.now() - shownAt < 250) return
     shownAt = Date.now()
     const text = `Товари ${rowsDone.toLocaleString('uk')} з ${total.toLocaleString('uk')}${photoTotal ? ` · фото ${photosDone.toLocaleString('uk')} з ${photoTotal.toLocaleString('uk')}` : ''}`
-    // поступ — за фото (вони довгі), без фото — за товарами
-    const progress = photoTotal ? (photosDone + rowsDone / Math.max(total, 1)) / (photoTotal + 1) : rowsDone / Math.max(total, 1)
-    task.update({ detail: text, progress })
+    // поступ — у штуках роботи (рядки + фото); кнопка фонової роботи додає до них відправлення на сервер — одна смуга на все
+    task.update({ detail: text, done: rowsDone + photosDone, total: total + photoTotal, progress: (rowsDone + photosDone) / Math.max(total + photoTotal, 1) })
     importProgress.set(`${text}…`)
   }
   const added = []
@@ -510,8 +510,33 @@ async function runExcelImport({ network, store, items, skipped, newCurrencies, c
   } finally {
     if (importWatcher === watcher) importWatcher = null
     importProgress.set('')
+    // на пристрої все готово — нове завантаження вже можна починати (інший kind), а смуга лишається, доки зміни не підуть на
+    // сервер: власник 2026-12-06 — «показывать только общий процесс где все сразу»
+    task.update({ kind: `${EXCEL_TASK}-send` })
+    await untilSent()
     task.finish()
   }
+}
+
+// Доки зміни йдуть на сервер (без тих, що сервер не прийняв); немає зв’язку чи не ввійшли — одразу: черга відправиться пізніше,
+// а в кнопці буде «N змін у черзі»
+function untilSent() {
+  return new Promise((resolve) => {
+    let stop = () => {}
+    const check = () => {
+      const sync = getSyncSnapshot()
+      if (sync.online && sync.signedIn && getQueueSnapshot().some((op) => !op.error)) return
+      stop()
+      resolve()
+    }
+    const off = subscribeSync(check)
+    const timer = setInterval(check, 2000)
+    stop = () => {
+      off()
+      clearInterval(timer)
+    }
+    check()
+  })
 }
 
 const BACKGROUND_TEXT = 'Спершу в «Товари» з’являться товари, фото — слідом. Хід — кнопка з колом поруч із синхронізацією; коли все буде готово, прийде сповіщення.'
