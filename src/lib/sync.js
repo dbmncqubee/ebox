@@ -946,6 +946,7 @@ export function syncNow() {
   const run = async () => {
     const { accounts, currentUser } = getAuthSnapshot()
     if (!currentUser) return
+    lastPollAt = Date.now()
     setStatus({ syncing: true })
     try {
       // спершу записи — товар на сервері одразу (рішення власника 2026-11-20); фото (lib/photos.js) — одразу після,
@@ -1095,6 +1096,11 @@ function connectEvents({ force = false } = {}) {
   )
 }
 
+const QUIET_POLL_MS = 5 * 60 * 1000
+let lastPollAt = 0
+/** «Живий» канал відкритий і пінгує — про зміни на сервері скаже сам. */
+const liveChannelOk = () => Boolean(events) && events.readyState === 1 && Date.now() - lastEventAt < EVENTS_SILENT_MS
+
 let started = false
 /** Запустити синхронізацію (main.jsx): одразу, кожні 30 с, з’явився інтернет, змінився профіль. */
 export function startSync() {
@@ -1108,8 +1114,11 @@ export function startSync() {
   loadPendingPhotos()
   syncNow()
   connectEvents()
-  // запасний опит (якщо «живий» канал недоступний) і перевірка, що канал не завис
-  setInterval(() => syncNow(), 30 * 1000)
+  // запасний опит: «живий» канал працює (про зміни скаже сам) і в черзі нічого — раз на 5 хв; інакше — кожні 30 с
+  setInterval(() => {
+    if (liveChannelOk() && !getQueueSnapshot().length && Date.now() - lastPollAt < QUIET_POLL_MS) return
+    syncNow()
+  }, 30 * 1000)
   setInterval(() => {
     if (events && Date.now() - lastEventAt > EVENTS_SILENT_MS) connectEvents({ force: true })
   }, 15 * 1000)

@@ -193,6 +193,8 @@ try {
   await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'products', id: product, data: { id: product, networkId: net, name: 'Стартер 2' } })] } })
   r = await api(`/api/sync?since=${before}`, { token: b })
   check('pull після N повертає лише зміни', r.json.records.length === 1 && r.json.records[0].data.name === 'Стартер 2')
+  const quiet = (await api(`/api/sync?since=${r.json.next}`, { token: b })).json
+  check('нічого нового — порожня відповідь без людей (дешевий запасний опит)', quiet.records.length === 0 && quiet.users.length === 0 && quiet.next === r.json.next && quiet.scopes.length > 0, JSON.stringify({ users: quiet.users.length, next: quiet.next }))
 
   // зміни полів: два пристрої одночасно правлять різні поля того самого товару — обидві зміни лишаються
   const fp = randomUUID()

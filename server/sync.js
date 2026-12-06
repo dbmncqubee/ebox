@@ -158,7 +158,9 @@ async function pullPage(user, since, only) {
     if (n.data?.ownerId) people.add(n.data.ownerId)
     for (const m of n.data?.memberIds ?? []) people.add(m)
   }
-  const users = (await pool.query('SELECT * FROM users WHERE id = ANY($1)', [[...people]])).rows.map(toPublic)
+  // нічого нового (звичайний запасний опит) — людей не перечитуємо: пристрій тримає їх з попередніх відповідей
+  const quiet = since > 0 && !page.length && !stock.length
+  const users = quiet ? [] : (await pool.query('SELECT * FROM users WHERE id = ANY($1)', [[...people]])).rows.map(toPublic)
 
   return {
     scopes,
