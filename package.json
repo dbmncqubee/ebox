@@ -1,7 +1,7 @@
 {
   "name": "ebox",
   "private": true,
-  "version": "0.1.44",
+  "version": "0.1.45",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "start": "node server.js",
     "electron:dev": "electron .",
-    "dist:win": "npm run build && node scripts/patch-portable.cjs && electron scripts/make-splash.cjs && electron-builder --win portable --x64",
+    "dist:win": "npm run build && node scripts/patch-portable.cjs && node scripts/make-uninstaller.cjs && electron scripts/make-splash.cjs && electron-builder --win portable --x64",
     "release:desktop": "npm run dist:win && node scripts/upload-desktop.cjs",
     "upload:desktop": "node scripts/upload-desktop.cjs",
     "prerelease:web": "node scripts/release-check.mjs",
@@ -92,7 +92,16 @@
       "unpackDirName": "EBox-setup",
       "requestExecutionLevel": "user",
       "splashImage": "build/splash.bmp"
-    }
+    },
+    "extraFiles": [
+      {
+        "from": "build/uninstaller/out",
+        "to": ".",
+        "filter": [
+          "*.exe"
+        ]
+      }
+    ]
   },
   "desktopShell": 2
 }

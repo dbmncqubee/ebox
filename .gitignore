@@ -21,3 +21,6 @@ updates/*.blockmap
 
 # особисті файли власника (резюме) — не в git і не на сервер
 resume/
+
+# «Видалити EBox.exe» — збирається з build/uninstaller/Uninstall.cs (scripts/make-uninstaller.cjs)
+build/uninstaller/out/
