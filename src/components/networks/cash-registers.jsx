@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, useSyncExternalStore } from 'react'
-import { AlertCircle, CircleOff, CreditCard, FlaskConical, KeyRound, Loader2, Plus, Receipt, RefreshCw, ShieldCheck, Trash2, Usb } from 'lucide-react'
+import { AlertCircle, CircleOff, CreditCard, FlaskConical, KeyRound, Loader2, Plus, RefreshCw, ShieldCheck, Trash2, Usb } from 'lucide-react'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
@@ -20,7 +20,7 @@ import { useKep, useKepDirectory } from '@/hooks/use-kep'
 import { useShifts } from '@/hooks/use-shifts'
 import { bindKasaTerminal, getDeviceTerminalsSnapshot, kasaTerminalHere, subscribeDeviceTerminals } from '@/lib/device-terminals'
 import { fopLabel, fopsOf, orgOfItem } from '@/lib/fop-core'
-import { kasaPrro, kasaWithCashier, kasaWithPrro, kasyOf, prroAccessOf, prroAllows, prroChoices } from '@/lib/kasy-core'
+import { kasaPrro, kasaWithCashier, kasaWithPrro, kasyOf, prroAllows, prroChoices } from '@/lib/kasy-core'
 import { canNetwork } from '@/lib/networks'
 import {
   addKasa,
@@ -38,7 +38,7 @@ import {
 } from '@/lib/prro'
 import { terminalsHere, terminalTitle } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
-import { FieldPair, FormBox, IconBox, ListBox, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
+import { FieldPair, FormBox, ListBox, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
 import { dateTimeShort as dateFormat } from '@/lib/format'
 import { HeaderAction } from '@/components/networks/settings-header'
 
@@ -153,23 +153,24 @@ function KasaTerminalRow({ id, network, store, kasa, canManage, onError }) {
 }
 
 /**
- * Каса магазину (рішення власника 2026-12-02; lib/kasy-core.js) — рамка-список рядків (будова «Рядки», 2026-12-03): шапка (значок → назва
- * й ФН ПРРО → 🗑, крім останньої каси; назва — з ДПС, своїх назв немає) → «Режим» (Вимкнена · Тестова · Робоча) → «Касир ДПС» (від чийого імені продають
- * усі наші касири на цій касі; касир уже на іншій касі — сірий «уже на «…»») → «ПРРО» (один ПРРО — одна каса) → «Термінал».
- * Без касира чи ПРРО — пояснення рядка жовтим: чеки не фіскальні. Поки на касі відкрита зміна, касира й ПРРО не міняють і касу не видаляють.
+ * Каса магазину (рішення власника 2026-12-02; lib/kasy-core.js) — рамка-список рядків. Порядок (власник 2026-12-06: «сперва выбор
+ * кассы потом кассира», без шапки, що повторювала ПРРО): «Каса» (ПРРО з кабінету податкової — назва й ФН; назва каси — його назва
+ * з ДПС; один ПРРО — одна каса; поруч 🗑, крім останньої каси) → «Касир ДПС» (від чийого імені йдуть чеки; у списку — касири,
+ * чий ключ зареєстровано на цьому ПРРО, решта сірі; касир уже на іншій касі — сірий «уже на «…»») → «Режим» (Вимкнена · Тестова ·
+ * Робоча) → «Термінал». Без ПРРО чи касира — пояснення рядка жовтим: чеки не фіскальні. Поки на касі відкрита зміна, ПРРО й касира
+ * не міняють і касу не видаляють.
  */
-function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
+function KasaCard({ network, store, kasa, index, count, shift, cashiers, canManage }) {
   const ids = useId()
   const [removing, setRemoving] = useState(false)
   const [confirming, setConfirming] = useState({ open: false, next: null })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const prro = kasaPrro(network, kasa)
-  // лише ПРРО, на яких зареєстровано ключ касира каси (вибраний, але без доступу — лишається, з поясненням)
-  const prros = prroChoices(network, store.id).filter((r) => prroAllows(r, kasa.cashierId) || r.id === kasa.prroId)
-  const prroDenied = Boolean(prro) && !prroAllows(prro, kasa.cashierId)
+  const prros = prroChoices(network, store.id)
   const mode = prro && REGISTRAR_MODES[prro.mode] ? prro.mode : 'test'
   const locked = Boolean(shift)
+  const title = count > 1 ? `Каса ${index + 1}` : 'Каса'
 
   const save = async (patch) => {
     setBusy(true)
@@ -196,61 +197,111 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
     else applyMode(next)
   }
   const ask = confirming.next ? MODE_CONFIRM[confirming.next](kasa.name) : null
-  const subtitle = [prro ? `ФН ${prro.fiscalNumber}` : 'Без ПРРО', locked ? 'зміна відкрита' : null].filter(Boolean).join(' · ')
-  // жовте пояснення — лише на першому, чого бракує: без касира чеки не фіскальні, хоч би який ПРРО
-  const noCashier = !kasa.cashierId
-  const noPrro = !noCashier && !kasa.prroId
-  // що сказала ДПС: на скількох ПРРО цієї ГО зареєстровано ключ касира (видно, чому в списку саме ці ФН)
-  const access = prroAccessOf(network, store.id, kasa.cashierId)
-  const accessText = noCashier
-    ? null
-    : access.error
-      ? `Не вдалося перевірити в ДПС, на яких ПРРО зареєстровано ключ касира: ${access.error.replace(/^ДПС:\s*/, '')}`
-      : !access.checked
-        ? 'Натисніть «Оновити з ДПС» — лишаться тільки ПРРО, на яких зареєстровано ключ касира'
-        : `За даними ДПС ключ касира зареєстровано на ${access.allowed} з ${access.total} ПРРО цієї господарської одиниці`
-  const prroHint = [
-    noPrro
+  // ПРРО змінили — касир, якого на новому ПРРО не зареєстровано, знімається (інакше податкова не прийме чеки)
+  const onPrro = (v) => {
+    const next = v === NONE ? null : prros.find((r) => r.id === v)
+    save({ prroId: next?.id ?? null, ...(next && kasa.cashierId && !prroAllows(next, kasa.cashierId) ? { cashierId: null } : {}) })
+  }
+
+  // жовте пояснення — лише на першому, чого бракує: спершу ПРРО, тоді касир
+  const noPrro = !prro
+  const noCashier = !noPrro && !kasa.cashierId
+  const cashierDenied = Boolean(prro && kasa.cashierId) && !prroAllows(prro, kasa.cashierId)
+  // що сказала ДПС про ключі касирів на цьому ПРРО (видно, чому деякі касири сірі)
+  const checked = prro ? cashiers.filter((c) => typeof prro.access?.[c.value] === 'boolean') : []
+  const failed = prro ? Object.values(prro.accessErrors ?? {})[0] : null
+  const kasaHint = noPrro
+    ? prros.length
       ? 'Без ПРРО чеки не фіскальні: продавати можна, у податкову не йдуть'
-      : prroDenied
-        ? 'Касира ДПС не зареєстровано на цьому ПРРО — податкова не прийме чеки. Виберіть інший ПРРО'
-        : noCashier
-          ? 'Реєстратор з кабінету податкової: один — на одну касу'
-          : null,
-    accessText,
-  ]
-    .filter(Boolean)
-    .join('. ')
+      : 'ПРРО беремо з кабінету податкової — прив’яжіть магазин до господарської одиниці вище'
+    : `ПРРО з кабінету податкової${locked ? ' · на касі відкрита зміна' : ''}`
+  const cashierHint = noPrro
+    ? 'Спершу виберіть касу — у списку будуть касири, зареєстровані на ній'
+    : cashierDenied
+      ? 'Касира не зареєстровано на цьому ПРРО — податкова не прийме чеки. Виберіть іншого'
+      : noCashier
+        ? 'Без касира ДПС чеки не фіскальні: продавати можна, у податкову не йдуть'
+        : failed && !checked.length
+          ? `Не вдалося перевірити в ДПС, чиї ключі зареєстровано на цьому ПРРО: ${String(failed).replace(/^ДПС:\s*/, '')}`
+          : !checked.length
+            ? 'Від його імені йдуть чеки. Натисніть «Оновити з ДПС» — лишаться касири, зареєстровані на цьому ПРРО'
+            : 'Від його імені йдуть чеки'
 
   return (
-    <ListBox role="group" aria-labelledby={`${ids}-name`}>
-      <div className="flex min-h-15 items-center gap-3 p-3">
-        <IconBox>
-          <Receipt className="size-4" />
-        </IconBox>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span id={`${ids}-name`} className="truncate text-sm font-semibold">
-            {kasa.name}
-          </span>
-          <span className="truncate text-xs text-muted-foreground">{subtitle}</span>
-        </div>
-        {canManage && (
-          <>
-            {count > 1 && (
-              <Hint label={locked ? 'Спершу закрийте зміну на цій касі' : `Видалити касу «${kasa.name}»`}>
-                <span tabIndex={locked ? 0 : undefined} className="shrink-0 rounded-md">
-                  <Button type="button" size="icon-sm" variant="ghost" aria-label={`Видалити касу «${kasa.name}»`} disabled={locked} onClick={() => setRemoving(true)}>
-                    <Trash2 aria-hidden="true" />
-                  </Button>
-                </span>
-              </Hint>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* поля каси — картка-форма під шапкою (варіант «Б», 2026-12-03): «Режим» і «Термінал», «Касир ДПС» і «ПРРО» — по два в ряд */}
+    <ListBox role="group" aria-label={prro ? `${title} «${kasa.name}»` : title}>
       <FormBox plain>
+        <FieldPair>
+          <SettingRow
+            label={title}
+            htmlFor={`${ids}-prro`}
+            hint={kasaHint}
+            tone={noPrro ? 'warning' : undefined}
+            control={
+              <div className="flex w-full min-w-0 items-center gap-2">
+                <Select value={kasa.prroId ?? NONE} onValueChange={onPrro} disabled={!canManage || busy || locked || !prros.length}>
+                  <SelectTrigger id={`${ids}-prro`} className="w-full min-w-0 flex-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Без ПРРО · чеки не фіскальні</SelectItem>
+                    {prros.map((r) => {
+                      const other = kasaWithPrro(network, r.id, kasa.id)
+                      return (
+                        <SelectItem key={r.id} value={r.id} disabled={Boolean(other)}>
+                          <span className="truncate">
+                            {String(r.name ?? '').trim() || 'ПРРО'} · ФН {r.fiscalNumber}
+                            {other ? ` · уже на «${other.name}»` : ''}
+                          </span>
+                        </SelectItem>
+                      )
+                    })}
+                  </SelectContent>
+                </Select>
+                {canManage && count > 1 && (
+                  <Hint label={locked ? 'Спершу закрийте зміну на цій касі' : `Видалити касу «${kasa.name}»`}>
+                    <span tabIndex={locked ? 0 : undefined} className="shrink-0 rounded-md">
+                      <Button type="button" size="icon" variant="ghost" aria-label={`Видалити касу «${kasa.name}»`} disabled={locked} onClick={() => setRemoving(true)}>
+                        <Trash2 aria-hidden="true" />
+                      </Button>
+                    </span>
+                  </Hint>
+                )}
+              </div>
+            }
+          />
+          <SettingRow
+            label="Касир ДПС"
+            htmlFor={`${ids}-cashier`}
+            hint={cashierHint}
+            tone={noCashier || cashierDenied || (failed && !checked.length) ? 'warning' : undefined}
+            control={
+              <Select
+                value={kasa.cashierId ?? NONE}
+                onValueChange={(v) => save({ cashierId: v === NONE ? null : v })}
+                disabled={!canManage || busy || locked || noPrro || !cashiers.length}
+              >
+                <SelectTrigger id={`${ids}-cashier`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Не вибрано · чеки не фіскальні</SelectItem>
+                  {cashiers.map((c) => {
+                    const other = kasaWithCashier(network, store.id, c.value, kasa.id)
+                    const denied = Boolean(prro) && !prroAllows(prro, c.value)
+                    return (
+                      <SelectItem key={c.value} value={c.value} disabled={Boolean(other) || (denied && c.value !== kasa.cashierId)}>
+                        <span className="truncate">
+                          {c.label}
+                          {other ? ` · уже на «${other.name}»` : denied ? ' · не зареєстровано на цьому ПРРО' : c.detail ? ` · ${c.detail}` : ''}
+                        </span>
+                      </SelectItem>
+                    )
+                  })}
+                </SelectContent>
+              </Select>
+            }
+          />
+        </FieldPair>
         <FieldPair>
           {prro && (
             <SettingRow
@@ -273,64 +324,8 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
           )}
           <KasaTerminalRow id={`${ids}-terminal`} network={network} store={store} kasa={kasa} canManage={canManage} onError={setError} />
         </FieldPair>
-        <FieldPair>
-          <SettingRow
-            label="Касир ДПС"
-            htmlFor={`${ids}-cashier`}
-            hint={noCashier ? 'Без касира ДПС чеки не фіскальні: продавати можна, у податкову не йдуть' : 'Від його імені йдуть чеки'}
-            tone={noCashier ? 'warning' : undefined}
-            control={
-              <Select value={kasa.cashierId ?? NONE} onValueChange={(v) => save({ cashierId: v === NONE ? null : v })} disabled={!canManage || busy || locked || !cashiers.length}>
-                <SelectTrigger id={`${ids}-cashier`} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Не вибрано · чеки не фіскальні</SelectItem>
-                  {cashiers.map((c) => {
-                    const other = kasaWithCashier(network, store.id, c.value, kasa.id)
-                    return (
-                      <SelectItem key={c.value} value={c.value} disabled={Boolean(other)}>
-                        <span className="truncate">
-                          {c.label}
-                          {other ? ` · уже на «${other.name}»` : c.detail ? ` · ${c.detail}` : ''}
-                        </span>
-                      </SelectItem>
-                    )
-                  })}
-                </SelectContent>
-              </Select>
-            }
-          />
-          <SettingRow
-            label="ПРРО"
-            htmlFor={`${ids}-prro`}
-            hint={prroHint}
-            tone={noPrro || prroDenied || access.error ? 'warning' : undefined}
-            control={
-              <Select value={kasa.prroId ?? NONE} onValueChange={(v) => save({ prroId: v === NONE ? null : v })} disabled={!canManage || busy || locked || !prros.length}>
-                <SelectTrigger id={`${ids}-prro`} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Без ПРРО · чеки не фіскальні</SelectItem>
-                  {prros.map((r) => {
-                    const other = kasaWithPrro(network, r.id, kasa.id)
-                    const denied = !prroAllows(r, kasa.cashierId)
-                    return (
-                      <SelectItem key={r.id} value={r.id} disabled={Boolean(other) || denied}>
-                        <span className="truncate">
-                          ФН {r.fiscalNumber} «{r.name}»{other ? ` · уже на «${other.name}»` : denied ? ' · касира не зареєстровано' : ''}
-                        </span>
-                      </SelectItem>
-                    )
-                  })}
-                </SelectContent>
-              </Select>
-            }
-          />
-        </FieldPair>
 
-        {locked && canManage && <NoteRow>Зміна відкрита — режим, касира й ПРРО можна змінити після її закриття.</NoteRow>}
+        {locked && canManage && <NoteRow>Зміна відкрита — касу, касира й режим можна змінити після її закриття.</NoteRow>}
         {error && (
           <NoteRow className="text-destructive">
             <span role="alert">{error}</span>
@@ -367,8 +362,8 @@ function KasyList({ network, store, canManage }) {
   const cashiers = cashierChoices(network, directory, null, store.id)
   return (
     <div className="flex flex-col gap-3">
-      {kasy.map((kasa) => (
-        <KasaCard key={kasa.id} network={network} store={store} kasa={kasa} count={kasy.length} shift={shifts[kasa.id] ?? null} cashiers={cashiers} canManage={canManage} />
+      {kasy.map((kasa, index) => (
+        <KasaCard key={kasa.id} network={network} store={store} kasa={kasa} index={index} count={kasy.length} shift={shifts[kasa.id] ?? null} cashiers={cashiers} canManage={canManage} />
       ))}
     </div>
   )
