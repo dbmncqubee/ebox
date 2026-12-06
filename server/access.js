@@ -4,7 +4,7 @@
  * Чисті функції без бази: викликає server/sync.js (pull / push).
  *
  * Власник мережі має все. Учасник:
- *   БАЧИТЬ   мережу — без декларації ФОП, архіву й чужих правил; товари — без ціни закупівлі, якщо вона йому не потрібна;
+ *   БАЧИТЬ   мережу — без архіву й чужих правил; товари — без ціни закупівлі, якщо вона йому не потрібна;
  *            залишки — лише своїх точок і тих, що дозволено правилом «Бачити залишки в інших точках» (де stockMode 'have' —
  *            лише «є / немає»); документи, зміни й
  *            чеки — лише своїх точок; покупців і постачальників — лише з правилами, де вони потрібні.
@@ -153,9 +153,9 @@ function shiftFor(access, shift, closed) {
 const pausedOnly = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([, v]) => v?.paused).map(([id]) => [id, { paused: true }]))
 
 function viewNetwork(access, network) {
-  // декларація ФОП, архів і чужі правила — лише власнику; з правилом «Учасники» — і правила інших; доходи ФОП мережі
-  // (fopTax) — лише власнику; зарплата (payroll, payrollExtras — від прибраної сторінки «Зарплата») — нікому, крім власника
-  const { declaration: _d, archive: _a, payroll: _p, payrollExtras: _pe, fopTax: _t, fops: _f, memberPermissions, staffAccess, ...rest } = network
+  // архів і чужі правила — лише власнику; з правилом «Учасники» — і правила інших; зарплата (payroll, payrollExtras — від
+  // прибраної сторінки «Зарплата») — нікому, крім власника
+  const { archive: _a, payroll: _p, payrollExtras: _pe, fops: _f, memberPermissions, staffAccess, ...rest } = network
   const own = (map) => (map?.[access.userId] ? { [access.userId]: map[access.userId] } : {})
   // продавці на касі (src/lib/sellers.js): хто ще може продавати в магазинах, де продає ця людина — без чужих правил
   const sellers = Object.fromEntries((network.stores ?? []).filter((s) => access.has(s.id, 'sell')).map((s) => [s.id, storeSellerIds(network, s.id)]))
@@ -536,7 +536,7 @@ function restoreHidden(collection, old, data) {
       memberPermissions: { ...(old.memberPermissions ?? {}), ...(data.memberPermissions ?? {}) },
       staffAccess: { ...(old.staffAccess ?? {}), ...(data.staffAccess ?? {}) },
     }
-    for (const key of ['declaration', 'archive', 'payroll', 'payrollExtras']) if (!(key in data) && key in old) next[key] = old[key]
+    for (const key of ['archive', 'payroll', 'payrollExtras']) if (!(key in data) && key in old) next[key] = old[key]
     return next
   }
   if (collection === 'stockDocs') return { ...data, lines: restoreBefore(old.lines, restorePrices(old.lines, data.lines)) }
@@ -596,13 +596,13 @@ export function guardPut(access, collection, old, data) {
   }
   // бонуси покупця рахує лише сервер (server/cash.js) — і застарілий запис власника їх не стирає
   if (collection === 'customers' && old && access.owner) data = { ...data, bonus: old.bonus ?? 0 }
-  // мережа й від власника: людей додає й прибирає лише сервер (server/members.js), дохід ФОП — теж (server/fops.js)
+  // мережа й від власника: людей додає й прибирає лише сервер (server/members.js)
   // sellers — лише вигляд для працівника (viewNetwork), не зберігається
-  if (access.owner && collection === 'networks' && old) data = { ...data, memberIds: old.memberIds ?? [], fops: undefined, fopTax: undefined, sellers: undefined }
+  if (access.owner && collection === 'networks' && old) data = { ...data, memberIds: old.memberIds ?? [], fops: undefined, sellers: undefined }
   // «Призупинити» / «Відновити» — лише сервер (server/members.js setMemberStatus, відповідь на запит): застарілий запис мережі з
   // пристрою власника не знімає й не ставить паузу (аудит 2026-12-04)
   if (access.owner && collection === 'networks' && old) data = { ...data, staffAccess: keepPaused(old.staffAccess, data.staffAccess) }
-  if (access.owner && collection === 'networks' && !old) data = { ...data, fops: undefined, fopTax: undefined, sellers: undefined }
+  if (access.owner && collection === 'networks' && !old) data = { ...data, fops: undefined, sellers: undefined }
   if (collection === 'stockDocs') checkLivePlaces(access.network, old, data)
   if (access.owner) return collection === 'networks' ? checkKasy(old, withoutPartial(restoreHidden(collection, old, data))) : withoutPartial(restoreHidden(collection, old, data))
   if (old && old.networkId !== undefined && data.networkId !== old.networkId) throw forbidden()

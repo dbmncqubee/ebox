@@ -271,7 +271,7 @@ export async function handleApi(req, res, url) {
     }
     if (route === 'POST /api/kep/delete') return send(res, 200, await kepDelete(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/kep/sync') return send(res, 200, await kepSync(who, await body(SMALL_BODY))), true
-    // дохід і ліміт ФОП власника (server/fops.js)
+    // каси й касири організацій власника з ДПС (server/fops.js)
     if (route === 'POST /api/fops') return send(res, 200, await fops(who, await body(SMALL_BODY))), true
     throw new ApiError(404, 'Немає такої дії')
   } catch (err) {

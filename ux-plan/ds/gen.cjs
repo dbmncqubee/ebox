@@ -15,7 +15,6 @@ const B = {
   saleLight: '/_blob/3c7a7c9a150f821774b971446572b00c',
   products: '/_blob/af8ee3e71faee6bc89ce35c254d89b1b',
   receipts: '/_blob/14b65bee1e0626f226879b6f89628766',
-  reports: '/_blob/df783d4fc9180d110005bcec98ba6a2d',
   settings: '/_blob/e6f78e72953e89cb16f578a5288940f5',
   phoneSale: '/_blob/6d5c982f40f74cb979a641a1f32b2668',
   phoneProducts: '/_blob/fae22d53b98fd200fa49f25192d47da1',
@@ -75,7 +74,7 @@ const tokens = {
           { name: 'text-xl', fontSize: '20px', lineHeight: '26px', fontWeight: 600, letterSpacing: '-0.025em', sample: 'Налаштування магазину', usage: 'Назва вікна, підтвердження, правої панелі.' },
           { name: 'text-lg', fontSize: '18px', lineHeight: '28px', fontWeight: 600, sample: '363,00 ₴', usage: 'Проміжна сума.' },
           { name: 'text-action', fontSize: '17px', lineHeight: '24px', fontWeight: 600, sample: 'Оплатити 729,00 ₴', usage: 'Текст головної дії екрана (кнопка xl).' },
-          { name: 'text-nav', fontSize: '15px', lineHeight: '22px', fontWeight: 500, sample: 'Товари', usage: 'Пункт лівої панелі й вкладка налаштувань; назва плитки декларації.' },
+          { name: 'text-nav', fontSize: '15px', lineHeight: '22px', fontWeight: 500, sample: 'Товари', usage: 'Пункт лівої панелі й вкладка налаштувань.' },
         ],
       },
       {
@@ -439,7 +438,7 @@ comp('Pill', 'Вибір', 120, `# Pill
 
 «Пігулка» — фільтр списку або швидке значення (\`src/components/pill.jsx\`): 40px і \`radius-lg\` 12 — як кнопки (в одному ряду з кнопками однакова висота й форма), 14px 500. Вибрана — \`foreground\` на \`background\` навпаки (600); \`tone="warning"\` — жовтий текст («Закінчується · 3»). \`PillRow\` — ряд через 8px; не вміщається — гортається вбік, правий край м’яко зникає; \`wrap\` — переносити (у вікні).
 
-Де: «Чеки» (період, вид), «Каса» (групи), «Звіти» (вид періоду), «Товари» («Закінчується»), вікно знижки (5 · 10 · 15 %).`,
+Де: «Чеки» (період, вид), «Каса» (групи), «Товари» («Закінчується»), вікно знижки (5 · 10 · 15 %).`,
 doc(`<div class="e-row"><button class="e-pill is-on">Сьогодні</button><button class="e-pill">Вчора</button><button class="e-pill">7 днів</button><button class="e-pill">30 днів</button><button class="e-pill">Усі</button></div>
 <div class="e-row"><button class="e-pill is-warning">${ic('alert')}Закінчується · 2</button><button class="e-pill">5%</button><button class="e-pill is-on">10%</button></div>`))
 
@@ -461,7 +460,7 @@ doc(`<div class="e-row"><div class="e-stepper"><button aria-label="Менше">$
 comp('Block', 'Поверхні', 160, `# Block
 
 Блок сторінки чи вкладки (\`src/components/list-box.jsx\`): тло \`surface\`, \`radius-2xl\` 12px, поле 16px, усередині 16px між частинами; у темній темі — рамка \`edge\` 1px. Назва — \`h3\` 14px 500, дії — праворуч від назви. Блок у блоці — тон \`raised\`. Без тіней, без власних рамок.`,
-doc(`<section class="e-block"><div class="e-row" style="justify-content:space-between"><h3>Продажі за даними ДПС</h3><span class="e-cap">усі ваші каси, Z-звіти ДПС</span></div><div class="e-muted">Дані ДПС зараз не отримати: Помилка сервера. Спробуйте ще раз.</div></section>`))
+doc(`<section class="e-block"><div class="e-row" style="justify-content:space-between"><h3>Каса</h3><span class="e-cap">каси магазину з податкової</span></div><div class="e-muted">Дані з податкової зараз не отримати: Помилка сервера. Спробуйте ще раз.</div></section>`))
 
 comp('ListBox', 'Поверхні', 220, `# ListBox / ListRow
 
@@ -508,7 +507,7 @@ comp('AlertDialog', 'Вікна', 260, `# AlertDialog
 
 comp('Navigation', 'Навігація', 420, `# Navigation (ліва панель, NAV_ITEM)
 
-Ліва панель від 1280px — \`size-sidebar\` 256px, тло \`surface\` (напівпрозоре з розмиттям). Порядок: «Пошук» 40px і хмара синхронізації → «Головна», «Журнал» (лічильник нових важливих), «Архів» (сторінку «Звіти» приховано 2026-11-19) → лінія → «ВАШІ МІСЦЯ» (\`type-overline\`) і «+» (\`quiet\`) → місця деревом (під відкритим магазином з відступом і лінією ліворуч — Каса, Чеки, Товари, Облік) → внизу «Сповіщення» (лічильник), «Налаштування», профіль (аватар 36, лічильник запитів). Усе до лінії — на місці; під лінією до низу — гортається (без смуги прокрутки), пункти 40px ніколи не стискаються.
+Ліва панель від 1280px — \`size-sidebar\` 256px, тло \`surface\` (напівпрозоре з розмиттям). Порядок: «Пошук» 40px і хмара синхронізації → «Головна», «Журнал» (лічильник нових важливих), «Архів» → лінія → «ВАШІ МІСЦЯ» (\`type-overline\`) і «+» (\`quiet\`) → місця деревом (під відкритим магазином з відступом і лінією ліворуч — Каса, Чеки, Товари, Облік) → внизу «Сповіщення» (лічильник), «Налаштування», профіль (аватар 36, лічильник запитів). Усе до лінії — на місці; під лінією до низу — гортається (без смуги прокрутки), пункти 40px ніколи не стискаються.
 
 Пункт (\`src/components/nav-item.js\`) — той самий і у вкладках вікна налаштувань: 40px, \`radius-lg\` 12, \`text-nav\` 15/500, значок 18 \`muted-foreground\`; наведення — \`raised\` 60%; вибраний — тло \`raised\` і ЗЕЛЕНИЙ значок. Між лінією й назвою групи й між назвою і першим місцем — однаково (≈14px).
 
@@ -569,7 +568,7 @@ for (const cm of comps) {
 /* ---------------- README і розділи ---------------- */
 const readme = `# EBox
 
-EBox — програма для магазинів, складів і мереж в Україні: каса (ПРРО), товари, облік, чеки, звіти й податкова. Цей дизайн-проєкт — **еталон вигляду програми**: кожна кнопка, поле, вікно, відступ, колір і текст. Перед будь-якою зміною інтерфейсу звіряйтеся з ним; у коді те саме — \`C:\\EBox\\DESIGN.md\` і \`src/index.css\`.
+EBox — програма для магазинів, складів і мереж в Україні: каса (ПРРО), товари, облік і чеки. Цей дизайн-проєкт — **еталон вигляду програми**: кожна кнопка, поле, вікно, відступ, колір і текст. Перед будь-якою зміною інтерфейсу звіряйтеся з ним; у коді те саме — \`C:\\EBox\\DESIGN.md\` і \`src/index.css\`.
 
 ![Каса](${B.saleDark})
 
@@ -612,7 +611,7 @@ EBox — програма для магазинів, складів і мере�
 
 ## Значки
 
-lucide, лінія 1,6, 16px у кнопці й полі, 18 у пункті навігації й квадраті 40, 24 у плитці, 32 у порожньому стані. Та сама річ — той самий значок: Головна \`House\`, мережа \`Building2\`, магазин \`Store\`, склад \`Warehouse\`, Товари \`Package\`, Каса \`ShoppingCart\`, Облік \`ClipboardList\`, Чеки \`Receipt\`, Звіти \`BarChart3\`, Журнал \`History\`, Покупці \`Users\`, бонуси \`Gift\`, важливе \`TriangleAlert\` (жовтий), Архів \`Archive\`, декларація \`Landmark\`, групи \`FolderTree\`, знижка \`BadgePercent\`, видалити \`Trash2\`, закрити \`X\`, ще дії \`MoreHorizontal\`, налаштування місця \`Settings2\`, пошук \`Search\`, сканер \`ScanBarcode\`, повернення \`Undo2\`, друк \`Printer\`, Excel \`FileSpreadsheet\`. Лого — зелений квадрат 32 (\`brand-mark\`, заокруглення 9) з білою «E» лініями (група Logos).
+lucide, лінія 1,6, 16px у кнопці й полі, 18 у пункті навігації й квадраті 40, 24 у плитці, 32 у порожньому стані. Та сама річ — той самий значок: Головна \`House\`, мережа \`Building2\`, магазин \`Store\`, склад \`Warehouse\`, Товари \`Package\`, Каса \`ShoppingCart\`, Облік \`ClipboardList\`, Чеки \`Receipt\`, Журнал \`History\`, Покупці \`Users\`, бонуси \`Gift\`, важливе \`TriangleAlert\` (жовтий), Архів \`Archive\`, групи \`FolderTree\`, знижка \`BadgePercent\`, видалити \`Trash2\`, закрити \`X\`, ще дії \`MoreHorizontal\`, налаштування місця \`Settings2\`, пошук \`Search\`, сканер \`ScanBarcode\`, повернення \`Undo2\`, друк \`Printer\`, Excel \`FileSpreadsheet\`. Лого — зелений квадрат 32 (\`brand-mark\`, заокруглення 9) з білою «E» лініями (група Logos).
 
 ## Стани й рух
 
@@ -641,7 +640,7 @@ write('decisions.md', `# Що брати в якому випадку
 
 | Ситуація | Що | Приклад |
 |---|---|---|
-| Розділ, куди ходять щодня, з довгим списком | сторінка (пункт лівої панелі) | Каса, Чеки, Товари, Облік, Звіти |
+| Розділ, куди ходять щодня, з довгим списком | сторінка (пункт лівої панелі) | Каса, Чеки, Товари, Облік |
 | Подробиці вибраного рядка, сторінку видно поруч | права панель SidePanel | товар, чек, документ |
 | Створити / змінити один об’єкт; коротка дія з полями | вікно Dialog | новий товар, група, знижка, працівник |
 | Налаштування об’єкта з ≥4 незалежними розділами | вікно з вкладками ліворуч (SettingsLayout) | налаштування магазину, акаунта, «Учасник» |
@@ -728,12 +727,6 @@ write('screens.md', `# Екрани
 
 Пошук (по всіх часах) → «пігулки» періоду «Сьогодні · Вчора · 7 днів · 30 днів · Усі» → другим рядком вид «Усі події · Продажі · Повернення · Готівка · Картка» → підсумок рядком → таблиця подій (дата, час, подія, каса, від імені касира, хто провів, номер, оплата, сума).
 
-## Звіти
-
-![Звіти](${B.reports})
-
-Угорі — «пігулки» виду періоду (День · Тиждень · Місяць · Квартал · Рік · Свій період) навпроти «Декларація» і «Документ»; під ними стрічка періодів (40px, вибраний — зелений, майбутні приглушені; закріплена напівпрозора смуга). Плитки показників по три зі зміною до попереднього періоду (зелене ↑ / червоне ↓). Нижче — «Оплата», «Каси», «Знижки», «Продавці», «Групи товарів», «Товари» (з прибутком і ABC: A зелена, B, C сіра), «Реєстр Z-звітів», «Рух товару» (на початок · прихід · продано · списано · інше · на кінець).
-
 ## Електронний чек
 
 Після оплати — «Е-чек» поруч із «Друкувати» / «Відкрити чек»; у «Чеках» — кнопка-іконка в панелі чека. Вікно: QR на білому тлі → посилання + «Скопіювати» → Viber · Telegram · Пошта · SMS · «Поділитися». Сторінка покупця без входу: чек як надрукований по центру → «Друкувати / зберегти PDF».
@@ -787,7 +780,7 @@ write('components/Cover/preview.html', `<!-- @dsCard height=300 -->
 <rect x="792" y="48" width="120" height="40" rx="12"/><rect x="792" y="96" width="88" height="24" rx="8"/>
 </g>
 </svg>
-<div class="txt"><div class="name">EBox</div><div class="tag">Каса, товари, облік і звіти для магазинів і мереж</div></div>
+<div class="txt"><div class="name">EBox</div><div class="tag">Каса, товари, облік і продаж для магазинів і мереж</div></div>
 </div>
 <style>
 .cv{position:relative;width:960px;height:300px;background:var(--background);overflow:hidden;font-family:var(--font-display)}
@@ -823,7 +816,7 @@ const index = {
     Screens: {
       name: 'Screens',
       tile: 'l',
-      order: ['screen-sale-dark.png', 'screen-sale-light.png', 'screen-products-dark.png', 'screen-home-dark.png', 'screen-home-light.png', 'screen-receipts-dark.png', 'screen-reports-dark.png', 'screen-settings-dark.png', 'screen-phone-sale.png', 'screen-phone-products.png'],
+      order: ['screen-sale-dark.png', 'screen-sale-light.png', 'screen-products-dark.png', 'screen-home-dark.png', 'screen-home-light.png', 'screen-receipts-dark.png', 'screen-settings-dark.png', 'screen-phone-sale.png', 'screen-phone-products.png'],
       files: {
         'screen-home-dark.png': asset('screen-home-dark.png', '9461619f562c9d66ecb6dffe95a0778f', 136883, 'image/png'),
         'screen-home-light.png': asset('screen-home-light.png', '7e58a5c573d50388d91a7e176a4fae15', 148083, 'image/png'),
@@ -831,7 +824,6 @@ const index = {
         'screen-sale-light.png': asset('screen-sale-light.png', '3c7a7c9a150f821774b971446572b00c', 202617, 'image/png'),
         'screen-products-dark.png': asset('screen-products-dark.png', 'af8ee3e71faee6bc89ce35c254d89b1b', 180389, 'image/png'),
         'screen-receipts-dark.png': asset('screen-receipts-dark.png', '14b65bee1e0626f226879b6f89628766', 110279, 'image/png'),
-        'screen-reports-dark.png': asset('screen-reports-dark.png', 'df783d4fc9180d110005bcec98ba6a2d', 121609, 'image/png'),
         'screen-settings-dark.png': asset('screen-settings-dark.png', 'e6f78e72953e89cb16f578a5288940f5', 97687, 'image/png'),
         'screen-phone-sale.png': asset('screen-phone-sale.png', '6d5c982f40f74cb979a641a1f32b2668', 84218, 'image/png'),
         'screen-phone-products.png': asset('screen-phone-products.png', 'fae22d53b98fd200fa49f25192d47da1', 69657, 'image/png'),

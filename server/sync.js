@@ -24,8 +24,6 @@ const NET_COLLECTIONS = new Set(['products', 'stockDocs', 'shifts', 'shiftsHisto
 const RULE_SCOPES = { sup: 'suppliers' } // префікс області → правило мережі (src/lib/rules.js)
 const RULE_COLLECTIONS = { supplierMoney: 'sup' }
 export const COLLECTIONS = new Set(['networks', 'carts', ...NET_COLLECTIONS, ...Object.keys(RULE_COLLECTIONS)])
-// прибрані «Звіти» й «Фінанси» (витрати): записи в базі лишаються, але пристроям їх не віддаємо, а дії старих версій програми мовчки пропускаємо
-const REMOVED_COLLECTIONS = ['reports', 'expenses']
 // до 2000 змін за запит: перша синхронізація тисяч товарів — 2–3 запити, а не десяток (кожен запит — ще й дорога до сервера)
 const PAGE = 2000
 // перше отримання (since=0) — одним запитом до 10 000 записів: тисячі товарів магазину приходять однією стиснутою відповіддю,
@@ -133,8 +131,8 @@ async function pullPage(user, since, only) {
 
   const { rows } = await pool.query(
     `SELECT collection, id, data, deleted, seq FROM records
-     WHERE scopes && $1 AND seq > $2 AND collection <> ALL($3) ORDER BY seq LIMIT ${limit + 1}`,
-    [wanted, since, REMOVED_COLLECTIONS]
+     WHERE scopes && $1 AND seq > $2 AND collection = ANY($3) ORDER BY seq LIMIT ${limit + 1}`,
+    [wanted, since, [...COLLECTIONS]]
   )
   const more = rows.length > limit
   const page = rows.slice(0, limit)
@@ -389,7 +387,6 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
 
   const collection = String(op.collection ?? '')
   const id = String(op.id ?? '')
-  if (REMOVED_COLLECTIONS.includes(collection)) return
   if (!COLLECTIONS.has(collection) || !ID_RE.test(id)) throw new ApiError(400, 'Неправильна дія')
   const rowKey = `${collection}|${id}`
   const existing = rows.has(rowKey) ? (rows.get(rowKey) ?? undefined) : (await client.query('SELECT scopes, data, deleted FROM records WHERE collection = $1 AND id = $2', [collection, id])).rows[0]

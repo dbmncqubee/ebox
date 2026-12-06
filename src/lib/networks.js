@@ -207,8 +207,7 @@ function viewFor(network, userId) {
     }
   }
   const rules = permissionsOf(network, userId)
-  // реквізити декларації ФОП (адреса, РНОКПП) — лише власнику
-  const { memberPermissions, declaration: _declaration, ...rest } = network
+  const { memberPermissions, ...rest } = network
   const visible = (item) => Boolean(rules.locations[item.id])
   return {
     ...rest,

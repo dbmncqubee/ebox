@@ -39,7 +39,6 @@
         "screen-home-dark.png",
         "screen-home-light.png",
         "screen-receipts-dark.png",
-        "screen-reports-dark.png",
         "screen-settings-dark.png",
         "screen-phone-sale.png",
         "screen-phone-products.png"
@@ -79,12 +78,6 @@
           "name": "screen-receipts-dark.png",
           "blob": "14b65bee1e0626f226879b6f89628766",
           "size": 110279,
-          "type": "image/png"
-        },
-        "screen-reports-dark.png": {
-          "name": "screen-reports-dark.png",
-          "blob": "df783d4fc9180d110005bcec98ba6a2d",
-          "size": 121609,
           "type": "image/png"
         },
         "screen-settings-dark.png": {

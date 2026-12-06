@@ -45,9 +45,6 @@ const BULK_KEYS = new Set([
   'ebox.mock.suppliers',
   'ebox.mock.supplierMoney',
 ])
-/** Прибрані колекції («Звіти», «Фінанси»): що лишилося на пристрої — стираємо при запуску (dropRemoved). */
-const REMOVED_KEYS = ['ebox.mock.reports', 'ebox.mock.expenses']
-for (const key of REMOVED_KEYS) BULK_KEYS.add(key)
 const BULK_PREFIXES = ['ebox.sync.']
 
 export function isBulkKey(key) {
@@ -488,11 +485,7 @@ async function start() {
 }
 
 /** Проміс: сховище готове (дані прочитано, перенесення завершено). Програму запускаємо після нього. */
-export const storageReady = start().then(dropRemoved)
-
-function dropRemoved() {
-  if (local) for (const key of REMOVED_KEYS) local.removeItem(key)
-}
+export const storageReady = start()
 
 /** Для перевірок: де зараз великі дані. */
 export function storageMode() {

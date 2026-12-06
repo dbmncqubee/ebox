@@ -148,7 +148,7 @@ const withoutStock = (product) => {
 /* ---------- черга ---------- */
 
 // черга — розібрана один раз (lib/json-cache): масив і дії в ньому не змінюємо на місці, лише новими
-// дії прибраних колекцій («Звіти», «Фінанси»), що лишилися в черзі зі старої версії, — не відправляємо
+// дії колекцій, яких ця версія не знає (лишилися в черзі зі старої версії), — не відправляємо
 const removedOp = (o) => Boolean(o.collection) && !BY_NAME.has(o.collection)
 const readOutbox = () => {
   const box = parseRaw(OUTBOX_KEY, rawGet(OUTBOX_KEY)) ?? []
@@ -655,10 +655,9 @@ function keepHidden(name, local, incoming) {
   }
   if (name === 'products') return keep('purchasePrice' in local ? { ...incoming, purchasePrice: local.purchasePrice } : incoming)
   if (name === 'networks') {
-    const { declaration, archive } = local
+    const { archive } = local
     return keep({
       ...incoming,
-      ...(declaration !== undefined ? { declaration } : {}),
       ...(archive !== undefined ? { archive } : {}),
       memberPermissions: { ...local.memberPermissions, ...incoming.memberPermissions },
       staffAccess: { ...local.staffAccess, ...incoming.staffAccess },

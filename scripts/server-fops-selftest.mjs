@@ -89,9 +89,6 @@ try {
   await api(owner.token, 'POST', '/api/sync/push', { ops: [{ opId: 'op-net', type: 'put', collection: 'networks', id: networkId, data: network }] })
   await seedMembers(db, networkId, network)
 
-  await assert.rejects(api(owner.token, 'POST', '/api/fops', { action: 'tax', networkId }), (e) => e.code === 'BAD_ACTION')
-  ok('дохід і ліміт ФОП прибрано — дії «tax» немає')
-
   // кілька організацій (рішення власника 2026-12-01, як у Checkbox): один ключ КЕП = одна організація, ключі — у власника
   const YAK = '3809007252'
   await fetch(`http://localhost:${DPS_PORT}/__objects`, {
@@ -166,7 +163,6 @@ try {
   const legacy = {
     ...net,
     fops: [{ id: 'fop-sis', userId: seller.user.id, name: 'ФОП Шевчук', taxId: '2900011122', consentAt: '2026-11-30T10:00:00Z' }],
-    fopTax: { 'fop-sis': { year: 2026, income: 1 } },
     prro: {
       ...net.prro,
       units: [...net.prro.units, { id: 'go-sis', fopId: 'fop-sis', storeId: 's2', name: 'Ринок', address: 'м. Київ, вул. Ринкова, 5', registrars: [{ id: 'prro-4000000002', fiscalNumber: '4000000002', name: 'Каса Ринок', mode: 'test' }] }],
@@ -180,7 +176,6 @@ try {
   assert.ok(!('fops' in net), 'запису fops більше немає')
   assert.ok(!net.prro.units.some((u) => u.fopId === 'fop-sis') && !net.prro.cashiers.some((c) => c.fopId === 'fop-sis'), 'ГО й касири чужого ФОП прибрані')
   assert.ok(net.prro.units.some((u) => u.id === 'go-own' && u.storeId === 's1'), 'каси власника на місці')
-  assert.ok(!('fopTax' in net), 'підсумків доходу більше немає')
   ok('старі дані: підключений чужий ФОП прибраний при запуску — «Ринок» на «Касі без ПРРО», каси власника лишились')
 
   // старі каси з ДПС (до «Організацій»): без subject і без fopId → організації власника за РНОКПП старшого касира

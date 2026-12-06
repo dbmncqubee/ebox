@@ -13,7 +13,7 @@
 | `sessions` | вхід на пристрої: id, user_id, хеш токена, пристрій, коли створено / останній раз |
 | `records` | дані: (collection, id) → data jsonb, scope (`net:<мережа>` або `user:<користувач>`), deleted, seq |
 
-Колекції мережі (`net:<мережа>`): products, stockDocs, shifts, shiftsHistory, customers, **reports** (історія звітів і декларацій — сторінку видалено 2026-11-29, записи на сервері лишаються), suppliers; особисті (`user:`): carts; invitations — обидві області.
+Колекції мережі (`net:<мережа>`): products, stockDocs, shifts, shiftsHistory, customers, suppliers, savedCarts; область `sup:<мережа>`: supplierMoney; особисті (`user:`): carts; invitations — обидві області.
 | `stock` | залишок: (product_id, location_id) → qty, network_id, seq — лише рухами (+/−) |
 | `ops` | застосовані дії з черг пристроїв (op_id) — повтор не задвоює |
 | `photos` | фото товарів окремими файлами: id = sha256 вмісту, mime, bytes (bytea), size, owner_id (`server/photos.js`) |
@@ -38,7 +38,7 @@
 `memberIds`), а всередині мережі — лише те, що дозволяють правила учасника (2026-11-25, `server/access.js`):
 
 - **Читання** (`GET /api/sync`): залишки — своїх точок і дозволених «Бачити залишки в інших точках»; документи, зміни й чеки —
-  своїх точок; ціна закупівлі — кому потрібна; декларація ФОП, архів і чужі правила — лише власнику. Запис із прихованими
+  своїх точок; ціна закупівлі — кому потрібна; архів і чужі правила — лише власнику. Запис із прихованими
   полями має `partial: true` (сервер цієї позначки не зберігає). З чужого магазину видно лише повернення за чеками свого.
 - **«Є / немає»** (`stockOthersMode: 'have'`): кількості чужої точки пристрій не отримує — лише `have: [{ productId, locationId, networkId, have }]`
   (ключ `ebox.sync.have`, `src/lib/stock-have.js`); у переміщенні сховано `before` (скільки було у відправника). Правило мережі

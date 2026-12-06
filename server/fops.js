@@ -4,7 +4,7 @@
  *
  * POST /api/fops { action: 'sync', networkId } — лише власник мережі: каси й касири з ДПС УСІХ його організацій (кожна — своїм
  * ключем) → network.prro (ГО з fopId = код організації); організації, чий ключ видалено, — з мережі геть (їхні магазини →
- * «Каса без ПРРО»). Дохід і ліміт ФОП (сторінка «ФОП і ліміт», network.fopTax) прибрано — рішення власника 2026-12-01.
+ * «Каса без ПРРО»).
  */
 import { dpsPick, mapOperators, mapTaxObjects } from '../src/lib/dps-core.js'
 import { fopsOf, mergeFopSync, stripFop } from '../src/lib/fop-core.js'
@@ -156,20 +156,19 @@ export async function fops({ user }, body) {
 
 /**
  * Один раз при запуску: мережі, де ще є підключені чужі ФОП (network.fops, до 2026-12-01), — без них: їхні ГО й касири з
- * prro геть (магазини → «Каса без ПРРО»), запис fops і їхні підсумки доходу — теж.
+ * prro геть (магазини → «Каса без ПРРО»), запис fops — теж.
  */
 export async function dropNetworkFops() {
-  const { rows } = await pool.query("SELECT id, data FROM records WHERE collection = 'networks' AND NOT deleted AND (jsonb_array_length(COALESCE(data->'fops', '[]'::jsonb)) > 0 OR data ? 'fopTax')")
+  const { rows } = await pool.query("SELECT id, data FROM records WHERE collection = 'networks' AND NOT deleted AND (jsonb_array_length(COALESCE(data->'fops', '[]'::jsonb)) > 0)")
   for (const { id, data } of rows) {
     await update(id, data.ownerId, (network) => {
       let prro = network.prro
       for (const fop of network.fops ?? []) prro = stripFop(prro, fop.id)
-      // підсумки доходу сторінки «ФОП і ліміт» (прибрано 2026-12-01)
-      const { fops: _f, fopTax: _t, ...rest } = network
+      const { fops: _f, ...rest } = network
       return { ...rest, prro }
     })
   }
-  if (rows.length) console.log(`ФОП мережі й підсумки доходу: прибрано в ${rows.length} мереж(і)`)
+  if (rows.length) console.log(`Чужі ФОП мережі: прибрано в ${rows.length} мереж(і)`)
 }
 
 /**

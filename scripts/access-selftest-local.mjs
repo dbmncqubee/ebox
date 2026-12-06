@@ -74,7 +74,6 @@ try {
     staffAccess: { [id(seller)]: { hours: 'any' }, [id(keeper)]: { hours: 'any' } },
     name: 'Мережа',
     named: true,
-    declaration: { tin: '3012345678' },
     archive: [{ kind: 'stores', item: { id: 's9', name: 'Старий' }, links: [], unitIds: [], archivedAt: '2026-01-01' }],
     currencies: [],
     stores: [{ id: 's1', name: 'Центр', address: 'а1' }, { id: 's2', name: 'Захід', address: 'а2' }],
@@ -100,9 +99,7 @@ try {
     put('stockDocs', doc({ id: 't2', storeId: 'w1', type: 'transfer', status: 'sent', fromId: 'w1', toId: 's1', fromName: 'Склад', toName: 'Центр', number: 'ПМ-1', seq: 1 })),
     put('stockDocs', doc({ id: 't3', storeId: 'w1', type: 'transfer', status: 'sent', fromId: 'w1', toId: 's2', fromName: 'Склад', toName: 'Захід', number: 'ПМ-2', seq: 2 })),
     put('customers', { id: 'c1', networkId: 'n1', phone: '0671234567', firstName: 'Іра', bonus: 10, discount: 5 }),
-    put('suppliers', { id: 'sup1', networkId: 'n1', name: 'Постач' }),
-    put('expenses', { id: 'e1', networkId: 'n1', amount: 10, category: 'Оренда', date: '2026-11-01' }),
-    put('reports', { id: 'rep1', networkId: 'n1', kind: 'declaration', declaration: { details: { tin: '3012345678' } } })
+    put('suppliers', { id: 'sup1', networkId: 'n1', name: 'Постач' })
   )))
   check('нова мережа з пристрою — без людей і прав (людей додає лише запрошення)', (await pull(owner)).records.find((r) => r.collection === 'networks' && r.id === 'n1')?.data.memberIds.length === 0)
   await seedMembers(db, 'n1', network)
@@ -120,7 +117,7 @@ try {
   /* ---------- що видно ---------- */
   const mine = await pull(seller)
   const net = find(mine, 'networks', 'n1')
-  check('продавець: мережа без декларації, архіву й чужих правил', net && !net.declaration && !net.archive && Object.keys(net.memberPermissions).join() === id(seller) && Object.keys(net.staffAccess).join() === id(seller), net)
+  check('продавець: мережа без архіву й чужих правил', net && !net.archive && Object.keys(net.memberPermissions).join() === id(seller) && Object.keys(net.staffAccess).join() === id(seller), net)
   check('продавець: назви точок лишаються (для переміщень)', net.stores.length === 2 && net.warehouses.length === 1)
   check('продавець: товар без ціни закупівлі, з ціною продажу', find(mine, 'products', 'p1')?.salePrice === 650 && !('purchasePrice' in find(mine, 'products', 'p1')), find(mine, 'products', 'p1'))
   check('продавець: залишок лише свого магазину', mine.stock.length === 1 && mine.stock[0].locationId === 's1' && mine.stock[0].qty === 7, mine.stock)
@@ -129,15 +126,14 @@ try {
   check('продавець: зміна свого магазину — цілком, чужого — не видно', find(mine, 'shifts', 'r1')?.receipts.length === 1 && !find(mine, 'shifts', 'r2'))
   const foreign = find(mine, 'shiftsHistory', 'sh3')
   check('продавець: з чужої зміни — лише повернення за чеком свого магазину', foreign?.receipts.length === 1 && foreign.receipts[0].id === 'b3' && foreign.partial === true && !foreign.fiscal, foreign)
-  check('продавець: покупців бачить', find(mine, 'customers', 'c1') && !find(mine, 'expenses', 'e1') && !find(mine, 'reports', 'rep1'))
+  check('продавець: покупців бачить', find(mine, 'customers', 'c1'))
   const store = await pull(keeper)
   check('комірник: ціна закупівлі, залишок складу, переміщення зі складу — так', find(store, 'products', 'p1')?.purchasePrice === 400 && store.stock.length === 1 && store.stock[0].locationId === 'w1' && ['t1', 't2', 't3'].every((x) => find(store, 'stockDocs', x)))
   check('комірник: чеків, змін і покупців — ні', !store.records.some((r) => ['shifts', 'shiftsHistory', 'customers'].includes(r.collection)))
   const none = await pull(guest)
   check('гість без правил: лише мережа, без товарів, залишків, чеків', none.records.every((r) => r.collection === 'networks') && none.stock.length === 0, none.records.map((r) => r.collection))
   const all = await pull(owner)
-  check('власник бачить усе, без позначок', find(all, 'networks', 'n1').declaration && all.stock.length === 3 && find(all, 'shifts', 'r2') && find(all, 'shiftsHistory', 'sh3').receipts.length === 2 && !all.records.some((r) => r.data?.partial))
-  check('прибрані «Звіти» й «Фінанси»: записів не приймаємо й не віддаємо навіть власнику', !find(all, 'reports', 'rep1') && !find(all, 'expenses', 'e1'))
+  check('власник бачить усе, без позначок', find(all, 'networks', 'n1').archive && all.stock.length === 3 && find(all, 'shifts', 'r2') && find(all, 'shiftsHistory', 'sh3').receipts.length === 2 && !all.records.some((r) => r.data?.partial))
 
   /* ---------- чого не можна ---------- */
   check('продавець: чужий документ', fails(await push(seller, put('stockDocs', doc({ id: 'd2', storeId: 's2', type: 'receipt', status: 'posted', supplier: 'ЗМІНЕНО' })))))
@@ -224,7 +220,7 @@ try {
   check('…чужий мінімум не змінився', p1.minStock.s1 === 2 && p1.minStock.w1 === 8 && p1.name === 'Олива 5W' && p1.purchasePrice === 420, p1)
   check('керівник: валюти й нова точка', passes(await push(admin, put('networks', { ...find(await pull(admin), 'networks', 'n1'), currencies: [{ code: 'USD' }], name: 'Чужа назва', stores: [...network.stores, { id: 's3', name: 'Новий', address: '' }] }))))
   let n = find(await pull(owner), 'networks', 'n1')
-  check('…валюта й точка є; назва мережі, декларація, архів і чужі правила — як були', n.currencies.length === 1 && n.stores.length === 3 && n.name === 'Мережа' && n.declaration && n.archive.length === 1 && n.memberPermissions[id(seller)].locations.s1.sell && !n.partial, n)
+  check('…валюта й точка є; назва мережі, архів і чужі правила — як були', n.currencies.length === 1 && n.stores.length === 3 && n.name === 'Мережа' && n.archive.length === 1 && n.memberPermissions[id(seller)].locations.s1.sell && !n.partial, n)
   check('…у своїй новій точці — усі правила', n.memberPermissions[id(admin)].locations.s3?.sell === true && n.memberPermissions[id(admin)].network.members === true)
   // «Учасники»: чужі правила — так, свої — ні
   const seen = find(await pull(admin), 'networks', 'n1')
@@ -276,7 +272,7 @@ try {
   const halved = find(await pull(seller), 'networks', 'n1')
   check('неповний запис власника не стирає прихованого', passes(await push(owner, put('networks', { ...halved, name: 'Нова назва' }))))
   n = find(await pull(owner), 'networks', 'n1')
-  check('…назва нова, решта на місці', n.name === 'Нова назва' && n.declaration && n.archive.length === 2 && n.memberPermissions[id(keeper)] && !n.partial)
+  check('…назва нова, решта на місці', n.name === 'Нова назва' && n.archive.length === 2 && n.memberPermissions[id(keeper)] && !n.partial)
   const half = find(await pull(seller), 'products', 'p1')
   await push(owner, put('products', { ...half, name: 'Олива 5W-30' }))
   check('неповний товар від власника не стирає ціни закупівлі', find(await pull(owner), 'products', 'p1').purchasePrice === 420)

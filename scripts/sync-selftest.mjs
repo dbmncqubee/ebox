@@ -183,10 +183,6 @@ try {
   await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'networks', id: net, data: netData({}) })] } })
   r = await api('/api/sync', { token: b })
   check('забрали правило — області й записів більше немає', !r.json.scopes.includes(`sup:${net}`) && !seen(r).has(pay))
-  // прибрані «Фінанси» (витрати) й «Звіти»: дії старих версій програми мовчки пропускаємо, нічого не записуємо
-  const exp = randomUUID()
-  r = await api('/api/sync/push', { token: a, body: { ops: [op({ type: 'put', collection: 'expenses', id: exp, data: { id: exp, networkId: net, category: 'Оренда', amount: 5000, date: '2026-11-01' } })] } })
-  check('витрату зі старої версії пропускаємо без помилки', r.json.rejected.length === 0 && !seen(await api('/api/sync', { token: a })).has(exp), JSON.stringify(r.json))
   check('стороння людина нічого не бачить', !seen(await api('/api/sync', { token: c })).has(sup))
 
   // pull «після N» — лише нове
