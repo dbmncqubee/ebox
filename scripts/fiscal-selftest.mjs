@@ -200,6 +200,26 @@ assert.ok(finalXml.includes('<SUM>1500.00</SUM><DISCOUNTSUM>70.00</DISCOUNTSUM><
 // звичайний чек — без жодного PARTPAY
 assert.ok(!docs.sale.includes('PARTPAY'))
 
+// оплата карткою з термінала: реквізити (Наказ № 13, рядки 12–17) — у CHECKPAY/ROW/PAYSYS за check01.xsd
+const cardReceipt = {
+  type: 'sale',
+  total: 250,
+  payments: { cash: 0, card: 250 },
+  lines: [{ name: 'Мед', price: 125, quantity: 2 }],
+  card: { bank: 'ПриватБанк', paymentSystem: 'MasterCard', pan: '5168********1234', authCode: 'A1B2C3', rrn: '123456789012', terminalId: 'S1T00001', merchant: 'M000123', date: '06.12.2026', time: '21:43:10', invoiceNumber: '000045' },
+}
+const cardXml = checkDocument({ head }, cardReceipt)({ uid: 'P5', ...stamp, localNum: 20 }).build(false)
+assert.deepEqual(validateDpsXml(cardXml), [], cardXml)
+assert.ok(
+  cardXml.includes('<PAYSYS><ROW ROWNUM="1"><NAME>MasterCard</NAME><ACQUIREID>M000123</ACQUIREID><ACQUIRENM>ПриватБанк</ACQUIRENM><ACQUIRETRANSID>123456789012</ACQUIRETRANSID><POSTRANSDATE>06122026214310</POSTRANSDATE><POSTRANSNUM>000045</POSTRANSNUM><DEVICEID>S1T00001</DEVICEID><EPZDETAILS>5168********1234</EPZDETAILS><AUTHCD>A1B2C3</AUTHCD><SUM>250.00</SUM></ROW></PAYSYS>'),
+  cardXml
+)
+// картка без даних термінала (ввели вручну) — без PAYSYS; незрозуміла дата — без POSTRANSDATE
+assert.ok(!checkDocument({ head }, { ...cardReceipt, card: undefined })({ uid: 'P6', ...stamp, localNum: 21 }).build(false).includes('PAYSYS'))
+const oddDate = checkDocument({ head }, { ...cardReceipt, card: { ...cardReceipt.card, date: 'вчора' } })({ uid: 'P7', ...stamp, localNum: 22 }).build(false)
+assert.ok(!oddDate.includes('POSTRANSDATE') && oddDate.includes('<AUTHCD>A1B2C3</AUTHCD>'))
+assert.deepEqual(validateDpsXml(oddDate), [], oddDate)
+
 const extra = process.argv.slice(2)
 for (const file of extra) await import(new URL(file, import.meta.url))
 

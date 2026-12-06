@@ -90,6 +90,8 @@ const ReceiptPublicPage = page('ReceiptPublicPage')
 const RegisterPage = page('RegisterPage')
 // головна для гостя сайту — окремим файлом і без фонового довантаження (тим, хто ввійшов, не потрібна)
 const LandingPage = lazy(() => import('@/pages/landing-page').then((m) => ({ default: m.LandingPage })))
+// договір-оферта й політика конфіденційності — без входу, окремим файлом
+const LegalPage = lazy(() => import('@/pages/legal-page').then((m) => ({ default: m.LegalPage })))
 
 /*
  * Сторінка, з якої почнеться показ (адреса під час запуску), — вантажимо одразу, паралельно з рештою запуску, а не після
@@ -199,6 +201,8 @@ export default function App() {
         {/* Головна для гостя сайту: що вміє EBox (рішення власника 2026-12-02); програма для Windows — одразу «Вхід».
             Відкривається завжди, і після входу — тоді замість «Увійти» / «Спробувати» кнопка «Продовжити роботу» */}
         <Route path="/welcome" element={<LandingPage />} />
+        <Route path="/terms" element={<LegalPage />} />
+        <Route path="/privacy" element={<LegalPage />} />
         {/* Вход и регистрация — без панели */}
         <Route
           path="/login"

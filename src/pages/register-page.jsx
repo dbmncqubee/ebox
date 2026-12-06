@@ -14,6 +14,7 @@ import { FormField } from '@/components/form-field'
 import { PasswordInput } from '@/components/password-input'
 import { TextLink } from '@/components/text-link'
 import { AuthError, register as registerUser } from '@/lib/auth'
+import { legalUrl } from '@/lib/legal-docs'
 import { registerSchema } from '@/lib/validation'
 
 const DEFAULT_VALUES = {
@@ -195,6 +196,18 @@ export function RegisterPage() {
               {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
               {isSubmitting ? 'Створюємо акаунт…' : 'Зареєструватися'}
             </Button>
+            {/* акцепт оферти — реєстрацією (договір, розд. «Укладення договору»); версію записує сервер (server/auth.js) */}
+            <p className="text-center text-small text-muted-foreground">
+              Натискаючи «Зареєструватися», ви приймаєте{' '}
+              <a href={legalUrl('terms')} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-4">
+                Договір-оферту
+              </a>{' '}
+              і погоджуєтеся з{' '}
+              <a href={legalUrl('privacy')} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-4">
+                Політикою конфіденційності
+              </a>
+              .
+            </p>
             {addMode && (
               <Button asChild variant="secondary" className="w-full">
                 <Link to="/">Скасувати</Link>

@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { ActionRow, FieldPair, FieldRow, FormBox, ListBox, SettingRow } from '@/components/list-box'
+import { legalUrl } from '@/lib/legal-docs'
 import { PAGE, SECTIONS, SettingsSection } from '@/components/networks/settings-blocks'
 import { PANEL_DL } from '@/components/panel-styles'
 import { PasswordInput } from '@/components/password-input'
@@ -293,7 +294,18 @@ function KeyForm({ user }) {
             )}
           </FieldRow>
         </FieldPair>
-        <ActionRow>
+        {/* де ключ і для чого (власник 2026-12-06: ключ лише на сервері, назад не видається); безпечніше — окрема печатка для ПРРО */}
+        <ActionRow
+          status={
+            <>
+              Ключ зберігається на сервері EBox зашифрованим і підписує лише документи каси — назад його не видаємо нікому.
+              Безпечніше завантажити окрему печатку для ПРРО, а не особистий ключ.{' '}
+              <a href={legalUrl('terms') + '#kep'} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-4">
+                Умови
+              </a>
+            </>
+          }
+        >
           <Button type="submit" disabled={saving}>
             {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <FileUp aria-hidden="true" />}
             {saving ? 'Перевіряємо ключ…' : 'Додати організацію'}

@@ -4,6 +4,7 @@
  * (у адресі токен не приймаємо: адреси осідають у журналах і історії; «живому» каналу — одноразовий квиток).
  * Підбір пароля обмежено (server/login-guard.js).
  */
+import { PRIVACY_VERSION, TERMS_VERSION } from '../src/lib/legal-version.js'
 import { randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual, createHash } from 'node:crypto'
 import { promisify } from 'node:util'
 
@@ -125,7 +126,9 @@ export async function register(body, ip) {
     // id — завжди новий (аудит 2026-12-06): свій id із пристрою (legacyId) дозволяв зайняти id видаленого працівника й успадкувати
     // його сліди в журналі й чеках; дані з часів до сервера стерто (2026-12-04)
     const id = randomUUID()
-    const profile = { lastName, firstName, middleName: clean(body.middleName), avatarUrl: '' }
+    // акцепт оферти й згода з політикою — реєстрацією (договір, розд. «Укладення договору»): яку редакцію прийнято і коли
+    const legal = { terms: TERMS_VERSION, privacy: PRIVACY_VERSION, at: new Date().toISOString(), accepted: body.acceptTerms === true }
+    const profile = { lastName, firstName, middleName: clean(body.middleName), avatarUrl: '', legal }
     const { rows } = await client.query(
       'INSERT INTO users (id, email, password_hash, profile) VALUES ($1, $2, $3, $4) RETURNING *',
       [id, email, await hashPassword(body.password), JSON.stringify(profile)]

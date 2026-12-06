@@ -602,10 +602,18 @@ export function LandingPage() {
       </main>
 
       <footer className="border-t">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-center px-3 py-3 text-small text-muted-foreground sm:justify-start sm:px-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-3 px-3 py-3 text-small text-muted-foreground sm:flex-row">
           <span className="flex items-center gap-2">
             <AppLogo className="size-5" />© {new Date().getFullYear()} EBox
           </span>
+          <nav aria-label="Документи" className="flex flex-wrap items-center justify-center gap-3">
+            <Link to="/terms" className="hover:text-foreground hover:underline">
+              Договір-оферта
+            </Link>
+            <Link to="/privacy" className="hover:text-foreground hover:underline">
+              Політика конфіденційності
+            </Link>
+          </nav>
         </div>
       </footer>
     </div>

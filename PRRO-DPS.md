@@ -164,6 +164,12 @@ NETWORKS-PLAN.md етапи 4–5). Зміна = каса + касир («Про
 
 ## Документи (check01.xsd / zrep01.xsd)
 
+Звірено з 704002.zip 2026-12-06 (власник: «все кроме акцизы»): CHECKHEAD, CHECKTOTAL, ZREP — як у нас; у рядку товару
+з’явилися необов’язкові UKTZED і DKPP (після BARCODE; EBox їх не заповнює — акцизні товари поки не підтримуємо).
+Оплата карткою: CHECKPAY/ROW/PAYSYS/ROW — NAME (платіжна система), ACQUIREID (торговець), ACQUIRENM (еквайр),
+ACQUIRETRANSID (RRN), POSTRANSDATE (DDMMYYYYHHMMSS), POSTRANSNUM, DEVICEID (термінал), EPZDETAILS (ЕПЗ), AUTHCD, SUM —
+EBox заповнює з відповіді банківського термінала (receipt.card → docs.js paySysOf); Наказ № 13, рядки 12–17 чека.
+
 `CHECK/CHECKHEAD`: DOCTYPE, DOCSUBTYPE, UID (GUID), TIN, IPN, ORGNM, POINTNM, POINTADDR, ORDERDATE (ddmmyyyy),
 ORDERTIME (hhmmss), ORDERNUM (локальний номер документа — наскрізний для ПРРО, незалежно від класу),
 CASHDESKNUM (локальний номер ПРРО), CASHREGISTERNUM (фіскальний номер ПРРО), CASHIER, VER=1, ORDERTAXNUM,

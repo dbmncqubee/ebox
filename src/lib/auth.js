@@ -262,6 +262,8 @@ export async function register(data) {
         middleName: data.middleName ?? '',
         email,
         password: data.password,
+        // натиснув «Зареєструватися» під текстом про оферту й політику — прийняв їх (pages/register-page.jsx)
+        acceptTerms: true,
         device: deviceForServer(),
       },
     })

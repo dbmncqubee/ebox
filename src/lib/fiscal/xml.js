@@ -156,6 +156,7 @@ export function checkXml(head, doc) {
       el('SUM', money(p.sum)),
       p.provided != null ? el('PROVIDED', money(p.provided)) : '',
       p.remains != null ? el('REMAINS', money(p.remains)) : '',
+      p.paySys ? block('PAYSYS', rows([p.paySys], paySysXml)) : '',
     ].join('')
   )
   const bodyXml = rows(items, (r) =>
@@ -181,6 +182,25 @@ export function checkXml(head, doc) {
       block('CHECKBODY', bodyXml)
   )
 }
+
+/**
+ * Реквізити оплати карткою (CHECKPAY/ROW/PAYSYS, check01.xsd TROWSPAYSYS; Наказ Мінфіну № 13, рядки 12–17 чека):
+ * { name (платіжна система), acquirerId (торговець), acquirerName (еквайр), transId (RRN), posDate (DDMMYYYYHHMMSS),
+ *   posNum (номер чека термінала), deviceId (термінал), epz (маскований номер картки), authCode, sum }.
+ */
+const paySysXml = (s) =>
+  [
+    el('NAME', cut(s.name, 256)),
+    el('ACQUIREID', cut(s.acquirerId, 128)),
+    el('ACQUIRENM', cut(s.acquirerName, 256)),
+    el('ACQUIRETRANSID', cut(s.transId, 128)),
+    el('POSTRANSDATE', s.posDate),
+    el('POSTRANSNUM', cut(s.posNum, 128)),
+    el('DEVICEID', cut(s.deviceId, 128)),
+    el('EPZDETAILS', cut(s.epz, 128)),
+    el('AUTHCD', cut(s.authCode, 64)),
+    s.sum != null ? el('SUM', money(s.sum)) : '',
+  ].join('')
 
 /**
  * Податки (CHECKTAX / TAXES): [{ letter, prc, name, turnover, sourceSum, sum }] → ROW:

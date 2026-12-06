@@ -72,6 +72,36 @@ export function serviceDocument(ctx, docType) {
 }
 
 /**
+ * Дата й час операції термінала (card.date «06.12.2026» / «2026-12-06», card.time «21:43:10» / «214310») → DDMMYYYYHHMMSS;
+ * не розібрали — null (поле необов’язкове).
+ */
+function posDateOf(date, time) {
+  const d = String(date ?? '').match(/^(\d{2})[./-](\d{2})[./-](\d{4})$/) ?? String(date ?? '').match(/^(\d{4})[./-](\d{2})[./-](\d{2})$/)
+  const t = String(time ?? '').match(/^(\d{2}):?(\d{2}):?(\d{2})?$/)
+  if (!d || !t) return null
+  const [dd, mm, yyyy] = d[1].length === 4 ? [d[3], d[2], d[1]] : [d[1], d[2], d[3]]
+  if (+dd < 1 || +dd > 31 || +mm < 1 || +mm > 12 || +t[1] > 23 || +t[2] > 59 || +(t[3] ?? 0) > 59) return null
+  return `${dd}${mm}${yyyy}${t[1]}${t[2]}${t[3] ?? '00'}`
+}
+
+/** Дані банківського термінала (receipt.card, lib/terminal.js) → реквізити оплати карткою в чеку ДПС (PAYSYS); немає — null. */
+function paySysOf(card, sum) {
+  if (!card || typeof card !== 'object') return null
+  const s = {
+    name: card.paymentSystem || null,
+    acquirerId: card.merchant || null,
+    acquirerName: card.acquirer || card.bank || null,
+    transId: card.rrn || null,
+    posDate: posDateOf(card.date, card.time),
+    posNum: card.invoiceNumber || null,
+    deviceId: card.terminalId || null,
+    epz: card.pan || null,
+    authCode: card.authCode || null,
+  }
+  return Object.values(s).some(Boolean) ? { ...s, sum } : null
+}
+
+/**
  * Чек продажу або повернення EBox → документ ДПС.
  * Сума чека — до сплати (готівка заокруглена до 10 коп.) + знижка бонусами (DISCOUNTSUM).
  */
@@ -85,7 +115,7 @@ export function checkDocument(ctx, receipt) {
     const received = !isReturn && receipt.payments?.received != null ? receipt.payments.received : null
     pays.push({ ...PAY_FORMS.cash, sum: cash, ...(received != null ? { provided: received, remains: receipt.payments.change ?? 0 } : {}) })
   }
-  if (card > 0) pays.push({ ...PAY_FORMS.card, sum: card })
+  if (card > 0) pays.push({ ...PAY_FORMS.card, sum: card, paySys: paySysOf(receipt.card, card) })
   // CODE — внутрішній код товару (артикул; немає — штрихкод, як було), BARCODE — штрихкод з упаковки (рішення власника
   // 2026-11-22: поле «Штрихкод» товару — окремим полем чека; лише цифри EAN / UPC, 8–14 знаків)
   const rows = receipt.lines.map((line) => ({
