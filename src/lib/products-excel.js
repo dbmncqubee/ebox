@@ -25,7 +25,7 @@ import { stockAt, minStockAt, UNITS } from '@/lib/products'
 import { parseVat, vatKey } from '@/lib/vat'
 import { ensureGroupPath, groupPath, groupsOf } from '@/lib/discounts'
 import { MAX_PRODUCT_PHOTOS, MAX_SPECS, normalizeSpecs, sortSpecs } from '@/lib/products'
-import { photoBlob } from '@/lib/photos'
+import { photoBlobs } from '@/lib/photos'
 import { makeZip, readZip } from '@/lib/zip'
 import { abortError, download, readSheetRows, saveXlsx, writeXlsx } from '@/lib/xlsx-file'
 
@@ -112,6 +112,8 @@ export async function exportProductsXlsx({ network, store, products, showPurchas
   // назви файлів фото: «<артикул | код | назва>.webp» (розширення — за видом фото), далі «-2», «-3»…; головне фото — перше
   const photoFiles = new Map()
   if (withPhotos) {
+    // усі фото — одним заходом (пачками з пристрою, з сервера паралельно), а не по одному
+    const blobs = await photoBlobs(products.flatMap((p) => p.photos ?? []))
     const used = new Set()
     for (const p of products) {
       if (!p.photos?.length) continue
@@ -122,7 +124,7 @@ export async function exportProductsXlsx({ network, store, products, showPurchas
       const ordered = [p.photos[main], ...p.photos.filter((_, i) => i !== main)]
       const list = []
       for (const [i, ref] of ordered.entries()) {
-        const blob = await photoBlob(ref)
+        const blob = blobs.get(ref) ?? null
         list.push({ blob, name: `${stem}${i ? `-${i + 1}` : ''}.${IMAGE_EXT[blob?.type] ?? 'jpg'}` })
       }
       photoFiles.set(p.id, list)

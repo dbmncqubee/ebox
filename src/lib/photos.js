@@ -612,6 +612,62 @@ export async function photoBlob(value) {
   }
 }
 
+/** Кілька записів одного сховища — однією транзакцією: id → значення (немає — undefined). */
+async function idbGetMany(store, ids) {
+  const db = await openDb(dbOfStore(store))
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readonly')
+    const s = tx.objectStore(store)
+    const out = new Map()
+    for (const id of ids) {
+      const request = s.get(id)
+      request.onsuccess = () => out.set(id, request.result)
+    }
+    tx.oncomplete = () => resolve(out)
+    tx.onerror = () => reject(tx.error)
+    tx.onabort = () => reject(tx.error)
+  })
+}
+
+/**
+ * Багато фото одразу (вивантаження в Excel): refs → Map(ref → Blob | null). Те саме, що photoBlob для кожного, але фото з
+ * пристрою читаються пачками по 200 однією транзакцією, а яких тут немає — з сервера по 8 одночасно (раніше — по одному:
+ * тисячі фото вивантажувались хвилинами; власник 2026-12-06 «выгрузку файлов… чтобы все намного быстрее работало»).
+ */
+export async function photoBlobs(refs) {
+  const out = new Map()
+  const ids = new Map() // id → ref
+  for (const ref of new Set(refs)) {
+    if (isLegacyPhoto(ref)) out.set(ref, dataUrlToBlob(ref))
+    else if (isPhotoRef(ref)) ids.set(ref.slice(PREFIX.length), ref)
+    else out.set(ref, null)
+  }
+  const missing = []
+  const all = [...ids.keys()]
+  for (let i = 0; i < all.length; i += 200) {
+    const part = all.slice(i, i + 200)
+    let found = new Map()
+    try {
+      found = await idbGetMany('blobs', part)
+    } catch {
+      // немає сховища — з сервера
+    }
+    for (const id of part) {
+      if (found.get(id)) out.set(ids.get(id), found.get(id))
+      else missing.push(id)
+    }
+  }
+  let next = 0
+  const worker = async () => {
+    while (next < missing.length) {
+      const id = missing[next++]
+      out.set(ids.get(id), await photoBlob(PREFIX + id))
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(8, missing.length) }, worker))
+  return out
+}
+
 /* ---------- відправка черги на сервер ---------- */
 
 let tokenOf = () => null
