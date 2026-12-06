@@ -127,14 +127,20 @@ function kasyByStore(network) {
   return out
 }
 
+/**
+ * Назва каси — назва її ПРРО з ДПС (як у кабінеті податкової; та сама — на чеку), власник 2026-12-06: своїх назв і
+ * «Перейменувати» немає. Каса без ПРРО — «Каса N» (нефіскальна, лише щоб відрізнити).
+ */
+const prroTitle = (r) => String(r?.name ?? '').trim() || `ФН ${r.fiscalNumber}`
+
 function clean1(network, storeId, k) {
-  const prros = new Set(prroChoices(network, storeId).map((r) => r.id))
+  const prro = k.prroId ? prroChoices(network, storeId).find((r) => r.id === k.prroId) : null
   return {
     id: String(k.id),
     storeId,
-    name: k.name || 'Каса',
+    name: prro ? prroTitle(prro) : k.name || 'Каса',
     cashierId: validCashier(network, storeId, k.cashierId),
-    prroId: k.prroId && prros.has(k.prroId) ? k.prroId : null,
+    prroId: prro ? prro.id : null,
     terminal: k.terminal?.deviceId ? k.terminal : null,
   }
 }

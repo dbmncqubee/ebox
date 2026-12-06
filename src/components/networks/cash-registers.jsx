@@ -3,8 +3,6 @@ import { AlertCircle, CircleOff, CreditCard, FlaskConical, KeyRound, Loader2, Pl
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/segmented'
 import {
   Select,
@@ -17,7 +15,6 @@ import {
 } from '@/components/ui/select'
 import { Hint } from '@/components/ui/tooltip'
 import { TimeField } from '@/components/time-field'
-import { FormField } from '@/components/form-field'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useKep, useKepDirectory } from '@/hooks/use-kep'
 import { useShifts } from '@/hooks/use-shifts'
@@ -65,56 +62,6 @@ const MODE_TEXT = {
 const MODE_CONFIRM = {
   off: (name) => ({ title: `Вимкнути касу «${name}»?`, description: 'Продавати можна й далі, але чеки стануть нефіскальними й не підуть у податкову.', confirmLabel: 'Вимкнути' }),
   production: (name) => ({ title: `Зробити касу «${name}» робочою?`, description: 'Чеки на цій касі стануть фіскальними й підуть у податкову.', confirmLabel: 'Зробити робочою' }),
-}
-
-/** Вікно «Назва каси». */
-function KasaNameDialog({ kasa, open, onOpenChange, onSave }) {
-  const id = useId()
-  const [value, setValue] = useState(kasa.name)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [wasOpen, setWasOpen] = useState(open)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    if (open) {
-      setValue(kasa.name)
-      setError('')
-    }
-  }
-  const submit = async (event) => {
-    event.preventDefault()
-    const name = value.trim()
-    if (!name) return setError('Вкажіть назву каси')
-    setBusy(true)
-    try {
-      await onSave(name)
-      onOpenChange(false)
-    } catch (err) {
-      setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Назва каси</DialogTitle>
-        </DialogHeader>
-        <form id={`${id}-form`} onSubmit={submit} className="flex flex-col gap-2">
-          <FormField id={id} label="Назва" hideLabel error={error || undefined}>
-            {(fieldProps) => <Input {...fieldProps} value={value} onChange={(e) => setValue(e.target.value)} maxLength={60} autoComplete="off" autoFocus />}
-          </FormField>
-        </form>
-        <DialogFooter>
-          <Button type="submit" form={`${id}-form`} disabled={busy}>
-            {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-            Зберегти
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
 }
 
 /**
@@ -207,13 +154,12 @@ function KasaTerminalRow({ id, network, store, kasa, canManage, onError }) {
 
 /**
  * Каса магазину (рішення власника 2026-12-02; lib/kasy-core.js) — рамка-список рядків (будова «Рядки», 2026-12-03): шапка (значок → назва
- * й ПРРО → «Перейменувати» і 🗑, крім останньої каси) → «Режим» (Вимкнена · Тестова · Робоча) → «Касир ДПС» (від чийого імені продають
+ * й ФН ПРРО → 🗑, крім останньої каси; назва — з ДПС, своїх назв немає) → «Режим» (Вимкнена · Тестова · Робоча) → «Касир ДПС» (від чийого імені продають
  * усі наші касири на цій касі; касир уже на іншій касі — сірий «уже на «…»») → «ПРРО» (один ПРРО — одна каса) → «Термінал».
  * Без касира чи ПРРО — пояснення рядка жовтим: чеки не фіскальні. Поки на касі відкрита зміна, касира й ПРРО не міняють і касу не видаляють.
  */
 function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
   const ids = useId()
-  const [renaming, setRenaming] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [confirming, setConfirming] = useState({ open: false, next: null })
   const [busy, setBusy] = useState(false)
@@ -290,9 +236,6 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
         </div>
         {canManage && (
           <>
-            <Button type="button" size="sm" variant="secondary" className="shrink-0" aria-haspopup="dialog" onClick={() => setRenaming(true)}>
-              Перейменувати
-            </Button>
             {count > 1 && (
               <Hint label={locked ? 'Спершу закрийте зміну на цій касі' : `Видалити касу «${kasa.name}»`}>
                 <span tabIndex={locked ? 0 : undefined} className="shrink-0 rounded-md">
@@ -395,7 +338,6 @@ function KasaCard({ network, store, kasa, count, shift, cashiers, canManage }) {
         )}
       </FormBox>
 
-      <KasaNameDialog kasa={kasa} open={renaming} onOpenChange={setRenaming} onSave={(name) => patchKasa(network.id, store.id, kasa.id, { name })} />
       <ConfirmDialog
         open={removing}
         onOpenChange={setRemoving}

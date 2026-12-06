@@ -300,7 +300,8 @@ export function receiptPlace(network, storeId, registrarId, prroId = null) {
     taxLine: unit?.ipn ? `ПН ${unit.ipn}` : taxId ? `ІД ${taxId}` : null,
     vatPayer: Boolean(unit?.ipn),
     fiscalNumber: registrar?.fiscalNumber ?? null,
-    registrarName: kasa?.name ?? registrar?.name ?? null,
+    // назва ПРРО з ДПС, від якого чек (зміни, не каси зараз); та сама, що в налаштуваннях каси (lib/kasy-core.js)
+    registrarName: (registrar ? String(registrar.name ?? '').trim() || `ФН ${registrar.fiscalNumber}` : null) ?? kasa?.name ?? null,
     storeName: store?.name ?? null,
     // вигляд чека мережі (конструктор чека): логотип, тексти, шрифт…
     layout: receiptLayoutOf(network),

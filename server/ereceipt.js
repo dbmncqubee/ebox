@@ -10,10 +10,11 @@ import { pool } from './db.js'
 const ID_RE = /^[A-Za-z0-9_-]{16,64}$/
 
 /** Реквізити продавця для чека (як lib/prro receiptPlace; вигляд чека — layoutRaw, нормалізує сторінка). */
-function placeOf(network, storeId, registrarId) {
+function placeOf(network, storeId, prroId) {
   const prro = network?.prro?.source === 'dps' ? network.prro : null
   const unit = prro?.units?.find((u) => u.storeId === storeId) ?? null
-  const registrar = unit?.registrars?.find((r) => r.id === registrarId)
+  // ПРРО зміни (каса EBox має свій id; стара зміна — id каси = id ПРРО)
+  const registrar = unit?.registrars?.find((r) => r.id === prroId)
   const store = network?.stores?.find((s) => s.id === storeId)
   const taxId = unit?.tin ?? prro?.subject?.taxId ?? null
   return {
@@ -23,7 +24,8 @@ function placeOf(network, storeId, registrarId) {
     taxLine: unit?.ipn ? `ПН ${unit.ipn}` : taxId ? `ІД ${taxId}` : null,
     vatPayer: Boolean(unit?.ipn),
     fiscalNumber: registrar?.fiscalNumber ?? null,
-    registrarName: registrar?.name ?? null,
+    // назва каси — назва ПРРО з ДПС (src/lib/kasy-core.js)
+    registrarName: registrar ? String(registrar.name ?? '').trim() || `ФН ${registrar.fiscalNumber}` : null,
     storeName: store?.name ?? null,
     layoutRaw: network?.receiptLayout ?? {},
   }
@@ -54,6 +56,6 @@ export async function publicReceiptById(id) {
   const network = (await pool.query("SELECT data FROM records WHERE collection = 'networks' AND id = $1 AND NOT deleted", [shift.networkId])).rows[0]?.data
   return {
     receipt: publicReceipt({ ...receipt, mode: receipt.mode ?? shift.mode }),
-    place: placeOf(network, shift.storeId, shift.registrarId),
+    place: placeOf(network, shift.storeId, shift.prroId ?? shift.registrarId),
   }
 }
