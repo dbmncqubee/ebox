@@ -46,7 +46,7 @@ import { addSavedPayment, cancelSavedCart, issueSavedCart, partOf, saveCart, sav
 import { pickupLabel, SaveCartForm, SavedCartActions, SavedCartsBody } from '@/components/store/saved-carts'
 import { DeskBar } from '@/components/store/desk-bar'
 import { sellersHere } from '@/lib/sellers'
-import { allocateDiscounts, autoPart, groupsOf, lineCap, memberLimitOf, roundedDiscount, withDescendants } from '@/lib/discounts'
+import { allocateDiscounts, autoPart, groupsOf, lineCap, memberLimitOf, withDescendants } from '@/lib/discounts'
 import { DiscountDialog } from '@/components/store/discount-dialog'
 import { ReceiptDialog, ReceiptPreview, titleOf } from '@/components/store/receipt-dialog'
 import { PanelIconButton } from '@/components/panel-icon-button'
@@ -325,11 +325,10 @@ function StoreSale({ networkId, itemId }) {
   // позиція з ручною ціною для знижок не існує: знижка на чек не рахує її ні у відсотках, ні в сумі
   const discountItems = rawLines.map((l) => (l.priceManual ? { gross: 0, cap: 0, discount: null } : { gross: Math.round((l.gross - l.buyer) * 100) / 100, cap: l.cap, discount: l.entry }))
   const alloc = allocateDiscounts(discountItems, cartState.discount)
-  // discount — уся знижка позиції (покупця + своя + її частка знижки на чек), ₴. Заокруглення мережі (власник 2026-12-03): сума
-  // позиції після знижки касира й на чек — за правилом цін (знижка покупця й акції заокруглені вже в autoPart); межу касира не перевищує
+  // discount — уся знижка позиції (покупця + своя + її частка знижки на чек), ₴; сума зі знижкою — до копійки, без заокруглення
+  // (власник 2026-12-06: «эту функции удали вообще закруглять сумму в чеке никогда не закругляй»)
   const lines = rawLines.map((l, i) => {
-    const part = alloc.lines[i].total
-    const own = part > 0 ? roundedDiscount(network, Math.round((l.gross - l.buyer) * 100) / 100, part, l.cap) : part
+    const own = alloc.lines[i].total
     return { ...l, discount: Math.round((l.buyer + own) * 100) / 100, own: alloc.lines[i].own }
   })
   const total = Math.round(lines.reduce((acc, l) => acc + (l.price ?? 0) * l.quantity, 0) * 100) / 100

@@ -23,7 +23,6 @@
  * у точці (discountLimit, %; немає — без обмежень). Власник — без особистого обмеження.
  * На касі діє найменше з обмежень: товару (групи / мережі), учасника й «не нижче закупівлі».
  */
-import { roundingOf, roundPrice } from './rounding-core.js'
 const round2 = (value) => Math.round(value * 100) / 100
 const newId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
 
@@ -398,27 +397,10 @@ export function promoPart({ network, product, gross, quantity, storeId, at = new
 export function autoPart({ network, product, gross, quantity, storeId, at, groups, buyerPct = 0 }) {
   const p = promoPart({ network, product, gross, quantity, storeId, at, groups })
   const b = customerPart(gross, buyerPct)
-  // заокруглення мережі (власник 2026-12-03: «и на сумму со скидкой»): сума позиції після знижки — за тим самим правилом, що й ціни
-  // (1 570 − 7 % = 1 460,10 → 1 460 / 1 461 ₴); сервер рахує так само (server/pricing, server/cash)
-  const fit = (part) => (part > 0 ? roundedDiscount(network, gross, part) : part)
-  return p.part > b ? { auto: fit(p.part), promo: fit(p.part), buyer: 0, promoName: p.promo.name } : { auto: fit(b), promo: 0, buyer: fit(b), promoName: null }
+  // сума позиції зі знижкою НЕ заокруглюється — до копійки (власник 2026-12-06: «эту функции удали вообще закруглять сумму в чеке никогда не закругляй»)
+  return p.part > b ? { auto: p.part, promo: p.part, buyer: 0, promoName: p.promo.name } : { auto: b, promo: 0, buyer: b, promoName: null }
 }
 
-/**
- * Знижка позиції з заокругленням мережі: сума після знижки (gross − discount) — за кроком і напрямом заокруглення цін
- * (lib/rounding-core). Вимкнено — як є. Не більша за gross і не менша за нуль; max — межа знижки (₴): заокруглення не виводить
- * за неї (тоді сума заокруглюється вгору — знижка менша).
- */
-export function roundedDiscount(network, gross, discount, max = Infinity) {
-  const rounding = roundingOf(network)
-  // лише з «Заокруглювати суму чека» (власник 2026-12-05): вимкнено — сума зі знижкою як вийде
-  if (!rounding.on || !rounding.receipt || !(discount > 0) || !(gross > 0)) return discount
-  const net = Math.max(0, round2(gross - discount))
-  if (net === 0) return round2(gross)
-  let out = round2(gross - roundPrice(net, rounding))
-  if (out > max + 0.001) out = round2(gross - roundPrice(net, { ...rounding, priceMode: 'up' }))
-  return Math.min(round2(gross), Math.max(0, out))
-}
 
 /** Особистий максимум учасника в точці (%), null — без обмежень (власник — завжди null). */
 export function memberLimitOf(network, locationId) {

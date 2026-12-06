@@ -317,9 +317,7 @@ export function receiptHtml(receipt, place = {}) {
     fiscal: () =>
       [
         row('ЧЕК №', escapeHtml(number)),
-        // локальний номер — поруч із фіскальним (у тестовому чеку «ЧЕК №» і так локальний)
-        // локальний номер документа ПРРО (ORDERNUM у ДПС); старі чеки — номер EBox
-        receipt.fiscalNumber && (receipt.localNumber ?? receipt.number) && row('Локальний №', escapeHtml(receipt.localNumber ?? receipt.number)),
+        // «Локальний №» не друкується: його немає серед 35 реквізитів Положення № 13 (ред. № 601) — рішення власника 2026-12-06
         row('Дата, час', at(receipt.createdAt)),
         url && `<div class="qr">${qrSvg(url)}</div>`,
         ...fiscalTail(place, unfiscal ? { unfiscal: true } : receipt, testMode ? `${title} · ТЕСТОВИЙ` : unfiscal ? (isReturn ? 'ЧЕК ПОВЕРНЕННЯ · НЕ ФІСКАЛЬНИЙ' : 'ЧЕК · НЕ ФІСКАЛЬНИЙ') : title),
@@ -467,7 +465,6 @@ export function serviceHtml(op, place = {}) {
     row('СУМА', uah(op.amount), 'bold'),
     '<hr>',
     row('ЧЕК №', escapeHtml(number)),
-    op.fiscalNumber && (op.localNumber ?? op.number) && row('Локальний №', escapeHtml(op.localNumber ?? op.number)),
     row('Дата, час', at(op.at)),
     op.cashierName && row('Касир', escapeHtml(op.cashierName)),
     place.registrarName && row('Каса', escapeHtml(place.registrarName)),

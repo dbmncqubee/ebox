@@ -15,8 +15,7 @@ export { roundingOf, roundPrice } from '@/lib/rounding-core'
 export async function saveRounding(networkId, patch) {
   await updateNetworkWithRule(networkId, 'currencies', (network) => {
     const { on, step, mode } = roundingOf(network)
-    // receipt — як збережено (не roundingOf: він гасить його, поки ціни не заокруглюються, а вибір має пережити вимкнення)
-    const receipt = network.rounding?.receipt === true
-    return { ...network, rounding: { on, step, mode, receipt, ...patch } }
+    // сума чека не заокруглюється — старе receipt не зберігаємо (власник 2026-12-06)
+    return { ...network, rounding: { on, step, mode, ...patch } }
   })
 }

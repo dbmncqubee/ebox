@@ -262,7 +262,8 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
     // увесь рядок — посилання туди, де сповіщення (розтягнута кнопка); дії — іконками праворуч, поверх неї.
     // Наведення — заокруглена (6px) плашка gs-100 урівень із заголовком і × (список -mx-1 знімає його поле 4px); усередині 12px
     // з усіх боків — як поле вікна й відступ × від краю (рішення власника 2026-12-02); між рядками — лінії списку
-    <li className="flex flex-col gap-1 py-1">
+    // останній рядок — без нижніх 4px: плашка до краю вікна 12px, як зліва, справа й до × згори (власник 2026-12-06)
+    <li className="flex flex-col gap-1 py-1 last:pb-0">
       <div className="relative flex items-center gap-3 rounded-md p-3 transition-colors has-[button[data-open]:hover]:bg-gs-100">
         <IconBox icon={Icon} />
         <button
