@@ -14,7 +14,7 @@ const W = 440
 const H = 220
 const { version } = require('../package.json')
 const LOGO =
-  '<svg viewBox="0 0 32 32" width="64" height="64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d78ea"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#g)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/></svg>'
+  '<svg viewBox="0 0 32 32" width="64" height="64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4cc3ff"/><stop offset="1" stop-color="#2b63f0"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#g)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/></svg>'
 const HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
   * { margin: 0; box-sizing: border-box; }
   html, body { width: ${W}px; height: ${H}px; overflow: hidden; }
@@ -27,7 +27,7 @@ const HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
   .row { display: flex; align-items: center; gap: 16px; }
   .name { font-size: 28px; font-weight: 700; letter-spacing: -0.025em; }
   .sub { color: #a1a1aa; font-size: 14px; display: flex; align-items: center; gap: 8px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: #8189ff; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #5aa9ff; }
   .ver { position: absolute; bottom: 16px; color: #71717a; font-size: 12px; }
 </style></head><body>
   <div class="row">${LOGO}<span class="name">EBox</span></div>

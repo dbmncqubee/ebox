@@ -39,7 +39,7 @@ Read `CLAUDE.md` (section «Дизайн — актуальні правила»
    - The switch is on the right; whatever it reveals goes under it, indented 28px.
    - A label stacked above its field on desktop is a violation. Below 576px, stacking is correct.
    - Use `Blocks` (`components/networks/settings-blocks.jsx`) and `SettingRow` / `SwitchRow` / `FieldRow` (`components/list-box.jsx`).
-7. **Palette is «Індиго» and owner-only.**
+7. **Palette is owner-only:** neutral greys («Індиго») with the «Бриз» gradient accent (`--gs-accent*`, `--gs-accent-grad`).
    - New colours must use the existing `--gs-*` tokens or Tailwind `gs-*` classes.
    - Hard-coded hex or rgb colours in components are a violation, unless a comment marks them as a deliberate exception.
    - Any change to the palette tokens in `src/index.css` is a violation unless the task says the owner asked for it.

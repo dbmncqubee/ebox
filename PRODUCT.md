@@ -63,10 +63,11 @@ EBox is meant to clearly outclass all three («чтобы они даже ряд
 
 - **Name:** EBox. **Domain:** ebox.org.ua.
 - **Voice:** plain Ukrainian, short and concrete, no jargon. Owner decisions are quoted in code comments.
-- **Palette:** «Індиго», owner-only, never changed unasked:
+- **Palette:** owner-only, never changed unasked. Neutral greys («Індиго») with the «Бриз» accent (2026-12-06):
   - light: #fafafa page with white cards;
   - dark: #09090b page with #131316 cards;
-  - indigo accent: #4f5bd5 light, #8189ff dark.
+  - accent: a light gradient, sky → blue: #3a8dff → #2457e6 in light, #5aa9ff → #3b6cff in dark (`--gs-accent-grad`), white text on it;
+  - app icon: #4cc3ff → #2b63f0 rounded square with a white «E», the same everywhere (site, favicon, Windows app, tray, installer).
 - **Settings layout:** follows the Claude desktop Settings window (rows with label left, control right).
 
 ## Evidence on Hand

@@ -8,7 +8,9 @@
   },
   "detector": {
     "ignoreRules": [],
-    "ignoreFiles": [],
+    "ignoreFiles": [
+      "ux-plan/**"
+    ],
     "ignoreValues": [
       {
         "rule": "low-contrast",
@@ -36,6 +38,15 @@
         ],
         "createdAt": "2026-12-06T20:52:28.513Z",
         "reason": "Claude: ux-plan is an internal archive of old planning pages and mockups (pre-«Індиго» palette), not shipped EBox UI"
+      },
+      {
+        "rule": "all-caps-body",
+        "value": "*",
+        "files": [
+          "ux-plan/**"
+        ],
+        "createdAt": "2026-12-06T21:09:06.727Z",
+        "reason": "Claude: ux-plan is an internal archive of old planning pages and mockups, not shipped EBox UI"
       }
     ]
   }

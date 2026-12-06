@@ -5,10 +5,10 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
- * Кольори — палітра «Індиго» (вибір власника 2026-12-04, ux-plan/layout-2026-12-04: «акцентний колір з 1, але темна має бути
- * ближче до чорного, а світла — ближче до білого»): сірі нейтральні, без теплого чи синього відтінку; світла — майже біле тло
- * (#fafafa) і білі картки, темна — майже чорне тло (#09090b) і картки #131316; акцент — індиго (#4f5bd5 у світлій, текст на ньому
- * білий; #8189ff у темній, текст на ньому майже чорний), фокус — той самий індиго. Назви токенів --gs-* лишились від Geist:
+ * Кольори — нейтральні сірі (палітра «Індиго», вибір власника 2026-12-04: темна ближче до чорного, світла — до білого):
+ * світла — майже біле тло (#fafafa) і білі картки, темна — майже чорне тло (#09090b) і картки #131316. Акцент — «Бриз» (власник
+ * 2026-12-06: «иконка программы и акцентный цвет… легкий градиент а не монотонный цвет»): перехід блакитний → синій
+ * (#3a8dff → #2457e6 у світлій, #5aa9ff → #3b6cff у темній), текст на ньому білий; фокус — синій. Назви токенів --gs-* лишились від Geist:
  * → назви shadcn (--background, --card, --primary…) і власні EBox (--surface, --raised, --control).
  */
 :root {
@@ -26,14 +26,21 @@
   --gs-alpha-200: #09090b12;
   --gs-alpha-400: #09090b1c;
   --gs-primary-hover: #27272a;
-  /* акцент — індиго: головні кнопки, вибраний пункт меню, увімкнені перемикачі й галочки; текст на ньому білий.
-     --gs-accent-ink — індиго для тексту й значків на тлі, --gs-accent-on-ink — значок на акцентному тлі */
-  --gs-accent: #4f5bd5;
-  --gs-accent-hover: #4350c8;
+  /* акцент «Бриз» (2026-12-06): головні кнопки, вибраний пункт меню, вибрана «пігулка», увімкнені перемикачі й галочки — легкий
+     перехід --gs-accent-from → --gs-accent-to (--gs-accent-grad); --gs-accent — суцільний колір посередині (рамки, текст, запасне тло).
+     --gs-accent-ink — синій для тексту й значків на тлі, --gs-accent-on-ink — значок на акцентному тлі */
+  --gs-accent: #2b6ff0;
+  --gs-accent-hover: #1f5fd9;
+  --gs-accent-from: #3a8dff;
+  --gs-accent-to: #2457e6;
+  --gs-accent-hover-from: #2f80f2;
+  --gs-accent-hover-to: #1d49cf;
+  --gs-accent-grad: linear-gradient(135deg, var(--gs-accent-from), var(--gs-accent-to));
+  --gs-accent-grad-hover: linear-gradient(135deg, var(--gs-accent-hover-from), var(--gs-accent-hover-to));
   --gs-accent-fg: #ffffff;
-  --gs-accent-ink: #4f5bd5;
+  --gs-accent-ink: #2457e6;
   --gs-accent-on-ink: #ffffff;
-  --gs-violet: #4f5bd5;
+  --gs-violet: #2457e6;
   --gs-red-800: #dc2626;
   --gs-red-900: #c42a31;
   --gs-red-fg: #dc2626;
@@ -42,7 +49,7 @@
   --gs-green-fg: #15803d;
   --gs-amber: #e59a1a;
   --gs-amber-fg: #a16207;
-  --gs-blue-700: #4f5bd5;
+  --gs-blue-700: #2457e6;
   --gs-shadow-border: 0 0 #0000;
   /* ЛІНІЯ — рамки вікон, карток, списків, таблиць і розділювачі: СУЦІЛЬНИЙ колір, ніколи не напівпрозорий (рішення власника
      2026-12-03: «окантовка ніде не має бути напівпрозорою» — напівпрозора рамка вікна просвічувала сторінку позаду) */
@@ -100,13 +107,19 @@
   --gs-alpha-200: #fafafa14;
   --gs-alpha-400: #fafafa1f;
   --gs-primary-hover: #e4e4e7;
-  --gs-accent: #8189ff;
-  --gs-accent-hover: #959cff;
+  --gs-accent: #4a8bff;
+  --gs-accent-hover: #5f9bff;
+  --gs-accent-from: #5aa9ff;
+  --gs-accent-to: #3b6cff;
+  --gs-accent-hover-from: #6db4ff;
+  --gs-accent-hover-to: #5080ff;
+  --gs-accent-grad: linear-gradient(135deg, var(--gs-accent-from), var(--gs-accent-to));
+  --gs-accent-grad-hover: linear-gradient(135deg, var(--gs-accent-hover-from), var(--gs-accent-hover-to));
   /* текст на акцентних кнопках у темній темі — білий (власник 2026-12-04), як і у світлій */
   --gs-accent-fg: #ffffff;
-  --gs-accent-ink: #8f97ff;
+  --gs-accent-ink: #7ab4ff;
   --gs-accent-on-ink: #09090b;
-  --gs-violet: #8189ff;
+  --gs-violet: #5a9bff;
   --gs-red-800: #dc2626;
   --gs-red-900: #f87171;
   --gs-red-fg: #f87171;
@@ -114,7 +127,7 @@
   --gs-green-fg: #4ade80;
   --gs-amber: #f0b24a;
   --gs-amber-fg: #f0b24a;
-  --gs-blue-700: #8189ff;
+  --gs-blue-700: #5a9bff;
   --gs-shadow-border: 0 0 #0000;
   --gs-line: var(--gs-gray-400);
   --gs-seg-track: var(--gs-field);
@@ -838,15 +851,27 @@
  * Акцентна заливка (рішення власника 2026-11-30: «акцентні кнопки — такий самий легкий градієнт», як значок EBox):
  * помаранчевий → з домішкою рожевого, ледь помітне світіння. Наведення / відкрите меню — темніший перехід.
  */
-/* головна дія — суцільний акцентний, без переходу й кольорової тіні («як purecss», 2026-12-03); текст білий в обох темах (2026-12-04) */
+/* головна дія — легкий перехід «Бриз» без кольорової тіні (власник 2026-12-06: «легкий градиент а не монотонный цвет»; з 2026-12-03
+   до 2026-12-06 був суцільний); текст білий в обох темах (2026-12-04) */
 .accent-fill {
   background-color: var(--gs-accent);
+  background-image: var(--gs-accent-grad);
   color: var(--gs-accent-fg);
+}
+/* той самий перехід — на всьому, що зафарбоване акцентом: вибраний пункт лівої панелі й «пігулка», лічильник, увімкнений
+   перемикач, галочка, вибрана вкладка вікна налаштувань */
+.bg-gs-accent,
+.checked\:bg-gs-accent:checked,
+.indeterminate\:bg-gs-accent:indeterminate,
+.data-\[state\=checked\]\:bg-gs-accent[data-state="checked"],
+.data-\[state\=active\]\:bg-gs-accent[data-state="active"] {
+  background-image: var(--gs-accent-grad);
 }
 /* недоступна головна кнопка — сіра «пігулка», а не напівпрозорий салатовий (на темному тлі виходив брудно-оливковий) */
 .accent-fill:disabled,
 .accent-fill[aria-disabled="true"] {
   background-color: var(--gs-alpha-200);
+  background-image: none;
   color: var(--gs-gray-900);
   opacity: 1;
 }
@@ -854,6 +879,7 @@
 .accent-fill[aria-expanded="true"],
 .accent-fill[data-state="open"] {
   background-color: var(--gs-accent-hover);
+  background-image: var(--gs-accent-grad-hover);
 }
 
 /*

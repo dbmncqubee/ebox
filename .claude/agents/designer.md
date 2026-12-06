@@ -23,7 +23,7 @@ You change layout, hierarchy, spacing, copy and interaction. You never change th
 
 ## Fixed rules (not yours to change)
 
-- **Palette «Індиго»:** only the `--gs-*` tokens and `gs-*` classes, no new colours, no palette edits.
+- **Palette** (greys «Індиго», accent «Бриз» — a light sky → blue gradient): only the `--gs-*` tokens and `gs-*` classes, no new colours, no palette edits.
 - **One control height, 40px:** `h-10`, icon buttons `size-10`.
 - **Quiet buttons:** no fill at rest, fill on hover only. The accent button and the selected tab/pill/desk keep their fill.
 - **Borders and padding:** solid borders only; 12px from every card or dialog edge; 12px grid.
