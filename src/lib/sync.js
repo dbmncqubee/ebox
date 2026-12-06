@@ -336,7 +336,8 @@ function recordWrite(collection, beforeRaw, afterRaw) {
       ops.push(putOp(collection, id, old, record))
     }
   }
-  for (const id of before.keys()) if (!after.has(id)) ops.push({ type: 'delete', collection: collection.name, id })
+  // мережа видаленого — щоб «Скасувати» (сервер не прийняв) знало, звідки повернути запис (на сервер не йде)
+  for (const [id, old] of before) if (!after.has(id)) ops.push({ type: 'delete', collection: collection.name, id, ...(old?.networkId ? { networkId: old.networkId } : {}) })
   lastWritten.set(collection.name, { raw: afterRaw, map: after })
   enqueue(user.id, ops)
 }
@@ -1018,6 +1019,45 @@ export async function waitFirstPull(userId, timeout = 15000) {
     await sleep(200)
   }
   return hasPulled(userId)
+}
+
+/**
+ * Скасувати зміну, яку сервер не прийняв: прибрати її з черги, а дані на пристрої повернути як на сервері.
+ * Запис — його область заново з сервера (рідкісна ручна дія: та сама дорога, що й при зміні прав); рух залишку — залишок як на сервері.
+ */
+export async function cancelOp(opId) {
+  const box = readOutbox()
+  const op = box.find((o) => o.opId === opId)
+  if (!op || op.sending) return false
+  writeOutbox(box.filter((o) => o !== op))
+  if (!readOutbox().some((o) => o.error)) setStatus({ error: '' })
+  if (op.type === 'stock') {
+    applyRemote({ records: [], stock: [] }, { userId: op.userId, touch: [op.productId] })
+    return true
+  }
+  const scope = scopeOfOp(op)
+  const token = scope && getAccountToken(op.userId)
+  if (!token) return true
+  const net = scope.startsWith('net:') ? scope.slice(4) : null
+  applyRemote(await pullAll(token, 0, scope), { userId: op.userId, replaceNets: net ? [net] : [] })
+  return true
+}
+
+/** Область запису дії: мережа — net:id, оплати постачальникам — sup:мережа, решта — net:мережа запису; кошик — немає (особистий). */
+function scopeOfOp(op) {
+  if (op.collection === 'networks') return `net:${op.id}`
+  if (op.collection === 'carts') return null
+  const net = currentMap(BY_NAME.get(op.collection))?.get(op.id)?.networkId ?? op.networkId
+  if (!net) return null
+  return op.collection === 'supplierMoney' ? `sup:${net}` : `net:${net}`
+}
+
+/** Повторити зараз: зміни з помилкою — без тексту помилки, і одразу синхронізація. */
+export function retryRejected() {
+  const box = readOutbox()
+  if (box.some((o) => o.error)) writeOutbox(box.map(({ error: _e, ...o }) => o))
+  setStatus({ error: '' })
+  return syncNow()
 }
 
 let timer = null
