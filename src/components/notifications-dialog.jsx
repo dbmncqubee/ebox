@@ -6,7 +6,7 @@ import { PanelIconButton } from '@/components/panel-icon-button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useNotifications } from '@/hooks/use-notifications'
-import { downloadUpdate, installUpdate } from '@/lib/desktop-update'
+import { applyFreshInterface, downloadUpdate, installUpdate } from '@/lib/desktop-update'
 import { showNotice } from '@/lib/notices'
 import { locationStockPath } from '@/lib/routes'
 import { answerAccessRequest } from '@/lib/members'
@@ -19,6 +19,7 @@ import { dateTimeShort as dateFormat } from '@/lib/format'
 const ICONS = {
   approve: ArrowUpFromLine,
   receive: ArrowDownToLine,
+  'web-ready': RefreshCw,
   'update-ready': RefreshCw,
   'update-downloading': RefreshCw,
   'update-available': RefreshCw,
@@ -110,6 +111,18 @@ const ACTIONS = {
           },
           to: null,
         }
+      },
+    },
+  ],
+  // нова версія інтерфейсу (сайт і програма) — сторінка сама не перезавантажується, лише за кнопкою
+  'web-ready': [
+    {
+      key: 'reload',
+      label: 'Оновити',
+      icon: RotateCw,
+      run: async () => {
+        await applyFreshInterface()
+        return { notice: null, to: null }
       },
     },
   ],

@@ -478,9 +478,9 @@ async function checkWebUpdate(manual = false) {
     fs.renameSync(tmp, dir)
     writeWebState({ pending: manifest.id })
     log('web ready', manifest.id)
-    // одразу, без кнопок і сповіщень: тихо перезавантажуємо вікно з новим інтерфейсом
-    // (кошики, чернетки й дані — у сховищі, тож нічого не губиться)
-    applyWebUpdate()
+    // САМІ НЕ ПЕРЕЗАВАНТАЖУЄМО (власник 2026-12-06: «бесит иногда программа после запуска сама обновляет страницу»):
+    // сторінка показує сповіщення «Вийшла нова версія EBox» з «Оновити» (web:apply); не оновили — візьмемо під час наступного запуску
+    setWebState({ status: 'ready', id: manifest.id, builtAt: manifest.builtAt })
   } catch (err) {
     log('web update failed', err.message)
     if (webState.status === 'downloading') setWebState({ status: 'error' })
