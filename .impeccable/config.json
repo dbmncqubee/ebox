@@ -5,5 +5,20 @@
       "maxFindings": 5,
       "maxChars": 8000
     }
+  },
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "ux-plan/**"
+        ],
+        "createdAt": "2026-12-06T20:40:39.199Z",
+        "reason": "Claude: ux-plan is internal planning gallery and saved design-system check snapshots, not shipped EBox UI"
+      }
+    ]
   }
 }
