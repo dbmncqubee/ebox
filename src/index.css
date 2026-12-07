@@ -689,6 +689,30 @@
     box-shadow: 0 30px 80px -20px #00000059;
   }
 }
+/*
+ * Вікна на телефоні: вікно стоїть у межах «чубчика» (safe-inset), а смуги над ним (рядок стану) і під ним (смужка «Додому») —
+ * того ж кольору, що край вікна, тінню без розмиття: інакше зверху й знизу видно сторінку й край вікна (власник 2026-12-07:
+ * «окна не на весь экран на телефоне открываются»). Тінь, а не відступи всередині: × і шапки вікон прив’язані до його верху.
+ * Угорі вікна з лівою панеллю (налаштування) — шапка кольору панелі, тож і смуга над нею така сама.
+ */
+@media (max-width: 639.98px) {
+  [data-slot="dialog-content"] {
+    box-shadow:
+      0 calc(-1 * env(safe-area-inset-top)) 0 0 var(--popover),
+      0 env(safe-area-inset-bottom) 0 0 var(--popover) !important;
+  }
+  [data-slot="dialog-content"]:has(> :first-child > .glass-window-side:first-child) {
+    box-shadow:
+      0 calc(-1 * env(safe-area-inset-top)) 0 0 var(--sidebar),
+      0 env(safe-area-inset-bottom) 0 0 var(--popover) !important;
+  }
+  /* камера сканера — чорна, і смуги чорні */
+  [data-slot="dialog-content"].bg-black\! {
+    box-shadow:
+      0 calc(-1 * env(safe-area-inset-top)) 0 0 #000,
+      0 env(safe-area-inset-bottom) 0 0 #000 !important;
+  }
+}
 /* вікна на весь екран (FullscreenView: «Завантаження з Excel», шаблон, фото…) — без рамки й тіні: саме на весь екран
    (власник 2026-12-04: «в окнах которые на весь экран не должно быть окантовок») */
 [data-slot="dialog-content"][data-fullscreen] {
