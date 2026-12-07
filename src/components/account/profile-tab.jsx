@@ -112,7 +112,7 @@ export function ProfileTab({ user, onClose }) {
                       { hint: 'Щоб змінити пошту, потрібно буде ввести пароль' }
                     )}
                   </FieldPair>
-                  <ActionRow>
+                  <ActionRow form={formId}>
                     <Button type="submit" disabled={isSubmitting || !isDirty}>
                       {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
                       {isSubmitting ? 'Зберігаємо…' : 'Зберегти'}

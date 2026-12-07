@@ -1,6 +1,8 @@
-import { createContext } from 'react'
+import { Children, cloneElement, createContext, isValidElement } from 'react'
 
+import { DialogFooter } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { cn } from '@/lib/utils'
 
 /*
@@ -223,9 +225,28 @@ export function RowActions({ className, children }) {
 
 /**
  * Рядок дії картки-форми — ОСТАННІМ: кнопка («Зберегти», «Змінити пароль», «Додати організацію») праворуч під лінією, ліворуч — стан
- * («Пароль змінено.»); на телефоні кнопка на всю ширину. Кнопка стоїть там, де поля, які вона зберігає, а не внизу вікна.
+ * («Пароль змінено.»). На ПК кнопка стоїть там, де поля, які вона зберігає. На телефоні (до 640px) з form — id форми — кнопки
+ * прикріплені внизу вікна, у нижній панелі (DialogFooter), як «Додати» в «Новому товарі» (власник 2026-12-07: «кнопка сохранить
+ * должна быть внизу везде прикреплена на телефоне»); стан лишається під полями. form — бо кнопки вже поза <form>.
  */
-export function ActionRow({ status, children }) {
+export function ActionRow({ status, form, children }) {
+  const phone = useMediaQuery('(max-width: 639.98px)')
+  if (phone && form) {
+    return (
+      <>
+        {status ? (
+          <p role="status" className="py-3 text-sm text-muted-foreground">
+            {status}
+          </p>
+        ) : (
+          <p role="status" className="sr-only" />
+        )}
+        <DialogFooter className="[&>*]:w-full">
+          {Children.map(children, (child) => (isValidElement(child) && child.props.form === undefined ? cloneElement(child, { form }) : child))}
+        </DialogFooter>
+      </>
+    )
+  }
   return (
     <div className="flex flex-wrap items-center justify-end gap-3 py-3">
       <p role="status" className="min-w-0 flex-1 text-sm text-muted-foreground empty:hidden">

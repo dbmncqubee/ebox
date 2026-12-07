@@ -697,6 +697,8 @@
  */
 @media (max-width: 639.98px) {
   [data-slot="dialog-content"] {
+    /* без рамки: її давав спільний клас тіні (.shadow-gs-modal) — тонка лінія по краях екрана */
+    border: 0 !important;
     box-shadow:
       0 calc(-1 * env(safe-area-inset-top)) 0 0 var(--popover),
       0 env(safe-area-inset-bottom) 0 0 var(--popover) !important;

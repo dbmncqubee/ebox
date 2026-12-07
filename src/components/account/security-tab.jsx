@@ -87,7 +87,7 @@ function ChangePasswordSection({ user, inDialog = false }) {
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit(onSubmit)}>
+    <form id={formId} noValidate onSubmit={handleSubmit(onSubmit)}>
       <FormBox plain={inDialog} className={inDialog ? 'p-0' : undefined}>
         {errors.root?.server && (
           <Alert variant="destructive">
@@ -113,7 +113,7 @@ function ChangePasswordSection({ user, inDialog = false }) {
             {(fieldProps) => <PasswordInput {...fieldProps} {...register('confirmPassword')} autoComplete="new-password" />}
           </FieldRow>
         </FieldPair>
-        <ActionRow status={done ? 'Пароль змінено.' : ''}>
+        <ActionRow form={formId} status={done ? 'Пароль змінено.' : ''}>
           <Button type="submit" disabled={isSubmitting}>
             {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
             {isSubmitting ? 'Змінюємо…' : 'Змінити пароль'}
