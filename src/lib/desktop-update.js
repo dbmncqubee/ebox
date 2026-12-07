@@ -49,13 +49,16 @@ if (hasDesktopUpdates()) {
 }
 
 /*
- * Нова версія ІНТЕРФЕЙСУ (без установника). Сторінка САМА НЕ ПЕРЕЗАВАНТАЖУЄТЬСЯ (власник 2026-12-06: «почему программа сама
- * может обновить страницу исправь и сайт тоже вместо этого в уведомлениях сделай уведомление и кнопку оновить»):
+ * Нова версія ІНТЕРФЕЙСУ (без установника) — ОНОВЛЮЄТЬСЯ САМА В СПОКІЙНИЙ МОМЕНТ (власник 2026-12-07: «Да делай» на
+ * «оновлюватися самій, але ніколи посеред роботи»; до того, 2026-12-06, — лише за кнопкою «Оновити»):
  *   програма для Windows — завантажує новий інтерфейс і каже «готово» (electron/main.cjs checkWebUpdate → web:state 'ready');
  *   сайт — раз на 5 хв і коли вкладку відкрили знову дивиться /desktop/web.json: немає там файлу, з якого запущено
  *   цю сторінку, — вийшла нова версія.
- * Тоді — сповіщення «Вийшла нова версія EBox» з «Оновити» (і в «Сповіщеннях»). Не оновили — програма візьме нове під час
- * наступного запуску, сайт — коли перезавантажите сторінку. Кошики й чернетки — у сховищі, нічого не губиться.
+ * Спокійний момент (busyReason) — НІЧОГО не відбувається: не відкрито жодного вікна, меню чи списку; курсор не стоїть у полі
+ * з написаним; у кошиках порожньо; немає оплати терміналом без підсумку; документ не реєструється в ДПС; усе відправлено
+ * на сервер. І ще одне з двох: 2 хв ніхто не торкався (мишка, клавіші, екран) — або програму / вкладку щойно згорнули чи
+ * повернулися до неї (ще нічого не натиснули). Інакше — чекаємо далі; не настав — оновиться під час наступного запуску.
+ * Після оновлення — коротке «EBox оновлено». У «Сповіщеннях», поки чекає, — «Нова версія EBox готова» з «Оновити зараз».
  * webState — ще й для «Про програму» (дата інтерфейсу): { status, id, builtAt, active: { id, builtAt } }.
  */
 const webListeners = new Set()
@@ -65,15 +68,18 @@ export const hasWebUpdates = () => typeof window !== 'undefined' && typeof windo
 const freshListeners = new Set()
 let fresh = null // { builtAt } — нова версія інтерфейсу готова
 
+const UPDATED_KEY = 'ebox.webUpdated' // оновились самі — після перезавантаження сказати «EBox оновлено»
+const QUIET_MS = 2 * 60_000 // стільки ніхто нічого не робив — можна оновлювати
+const RETURN_MS = 5_000 // повернулися до програми / вкладки — ще стільки можна оновити, якщо нічого не натиснули
+let lastInput = Date.now()
+let shownAt = 0
+let applying = false
+
 function setFresh(next) {
   if (!next || fresh) return
   fresh = next
   freshListeners.forEach((listener) => listener())
-  showNotice({
-    title: 'Вийшла нова версія EBox',
-    text: 'Натисніть «Оновити», коли буде зручно. Кошики й чернетки збережуться.',
-    action: { label: 'Оновити', onClick: applyFreshInterface },
-  })
+  tryAutoApply()
 }
 
 export const subscribeFresh = (listener) => {
@@ -82,10 +88,86 @@ export const subscribeFresh = (listener) => {
 }
 export const getFresh = () => fresh
 
-/** «Оновити»: програма — перейти на завантажений інтерфейс (сама перезавантажить вікно); сайт — перезавантажити сторінку. */
+/** «Оновити зараз»: програма — перейти на завантажений інтерфейс (сама перезавантажить вікно); сайт — перезавантажити сторінку. */
 export async function applyFreshInterface() {
   const applied = hasWebUpdates() ? await Promise.resolve(window.ebox.web.apply()).catch(() => false) : false
   if (!applied) window.location.reload()
+}
+
+/** Чим людина зайнята (тоді не оновлюємо) — або null. Модулі каси — динамічно: цей файл вантажиться першим (boot.jsx). */
+async function busyReason() {
+  const open = document.querySelector(
+    '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"], [role="listbox"], [data-slot="popover-content"][data-state="open"]',
+  )
+  if (open) return 'вікно'
+  const field = document.activeElement
+  if (field?.matches?.('input, textarea, select') && String(field.value ?? '').trim()) return 'поле'
+  if (field?.isContentEditable) return 'поле'
+  const [carts, terminal, fiscal, sync] = await Promise.all([
+    import('@/lib/carts'),
+    import('@/lib/terminal-remote'),
+    import('@/lib/fiscal/engine'),
+    import('@/lib/sync'),
+  ])
+  if (carts.hasFilledCart()) return 'кошик'
+  if (terminal.hasPendingPayment()) return 'оплата'
+  if (fiscal.isFiscalBusy()) return 'ДПС'
+  if (sync.getSyncSnapshot().pending > 0) return 'відправлення'
+  return null
+}
+
+/** Нова версія є — оновитися, якщо зараз спокійний момент (див. вище). */
+async function tryAutoApply() {
+  if (!fresh || applying) return
+  const now = Date.now()
+  const quiet = now - lastInput >= QUIET_MS
+  const away = document.hidden
+  const justBack = !away && now - shownAt < RETURN_MS && lastInput < shownAt
+  if (!quiet && !away && !justBack) return
+  applying = true
+  try {
+    if (await busyReason()) return
+    try {
+      localStorage.setItem(UPDATED_KEY, '1')
+    } catch {
+      /* не збереглось — оновимось без «EBox оновлено» */
+    }
+    await applyFreshInterface()
+  } catch {
+    // не вдалося — спробуємо наступного разу (і не казатимемо «EBox оновлено» після звичайного перезавантаження)
+    try {
+      localStorage.removeItem(UPDATED_KEY)
+    } catch {
+      /* сховище недоступне */
+    }
+  } finally {
+    applying = false
+  }
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const touched = () => {
+    lastInput = Date.now()
+  }
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'input']) window.addEventListener(type, touched, { capture: true, passive: true })
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) shownAt = Date.now()
+    tryAutoApply()
+  })
+  setInterval(tryAutoApply, 15_000)
+
+  // щойно оновились самі — коротко сказати про це (за мить: спершу має з’явитися сама програма)
+  let updated = false
+  try {
+    updated = localStorage.getItem(UPDATED_KEY) === '1'
+    if (updated) localStorage.removeItem(UPDATED_KEY)
+  } catch {
+    /* сховище недоступне */
+  }
+  if (updated) setTimeout(() => showNotice({ title: 'EBox оновлено', text: 'Працює нова версія. Усе збережено.' }), 1500)
+
+  // перевірка під час розробки: window.__eboxFresh() — «вийшла нова версія» (у збірці цього немає)
+  if (import.meta.env?.DEV) window.__eboxFresh = () => setFresh({ builtAt: new Date().toISOString() })
 }
 
 function applyWeb(next) {

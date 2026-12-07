@@ -100,12 +100,20 @@ export function subscribeFiscal(listener) {
 /* ---------- черга дій каси ---------- */
 
 const queues = new Map()
+let inFlight = 0
 function queue(registrarId, action) {
   const previous = queues.get(registrarId) ?? Promise.resolve()
+  inFlight += 1
   const next = previous.catch(() => {}).then(action)
+  const done = () => {
+    inFlight -= 1
+  }
+  next.then(done, done)
   queues.set(registrarId, next)
   return next
 }
+/** Документ каси зараз реєструється в ДПС (чек, зміна, Z-звіт) — інтерфейс не оновлюємо (lib/desktop-update.js). */
+export const isFiscalBusy = () => inFlight > 0
 
 /* ---------- згода касира на офлайн ---------- */
 

@@ -101,6 +101,9 @@ const pendingOf = () => {
   const p = readJson(PENDING_KEY)
   return p && Date.now() - p.at < PENDING_KEEP_MS ? p : null
 }
+/** Є оплата терміналом з цього пристрою, підсумку якої ще не знаємо — інтерфейс не оновлюємо (lib/desktop-update.js). */
+export const hasPendingPayment = () => Boolean(pendingOf())
+
 /** Чек проведено (або гроші повернуто) — операцію більше не пам’ятаємо. */
 export function clearPendingPayment() {
   writeJson(PENDING_KEY, null)

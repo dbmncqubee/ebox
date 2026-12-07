@@ -19,7 +19,7 @@ function updateNotification(update) {
   return null
 }
 
-/** Нова версія інтерфейсу (сайт і програма, lib/desktop-update.js) — «Оновити» перезавантажує сторінку; сама вона не перезавантажується. */
+/** Нова версія інтерфейсу (сайт і програма, lib/desktop-update.js) — оновиться сама в спокійний момент; «Оновити зараз» — одразу. */
 const webNotification = (fresh) =>
   fresh && {
     id: 'web-update',
@@ -30,8 +30,8 @@ const webNotification = (fresh) =>
     place: 'EBox',
     date: fresh.builtAt,
     to: null,
-    title: 'Вийшла нова версія EBox',
-    summary: 'Натисніть «Оновити», коли буде зручно — кошики й чернетки збережуться',
+    title: 'Нова версія EBox готова',
+    summary: 'Оновиться сама, коли нічого не робите — або натисніть «Оновити зараз»',
   }
 
 /** Запит працівника «дозвольте працювати» (власнику) — «Дозволити» / «Відхилити» (components/notifications-dialog.jsx). */

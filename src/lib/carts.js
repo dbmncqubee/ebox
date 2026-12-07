@@ -62,6 +62,13 @@ const baseOf = (storeId) => {
   return userId && storeId ? `${userId}:${storeId}` : null
 }
 
+/** У якомусь кошику цього профілю (будь-який магазин, будь-який стіл) лежить товар — інтерфейс не оновлюємо (lib/desktop-update.js). */
+export function hasFilledCart() {
+  const userId = getCurrentUser()?.id
+  if (!userId) return false
+  return Object.entries(readAll()).some(([key, cart]) => key.startsWith(`${userId}:`) && cart?.lines?.length > 0)
+}
+
 /* ---------- вибраний стіл (на цьому пристрої) ---------- */
 
 function readDesks() {
