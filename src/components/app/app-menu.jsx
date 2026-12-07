@@ -705,26 +705,29 @@ export function CompactPanel() {
 
 /* ---------- телефон і вертикальний планшет (до 1024px) ---------- */
 
-/** Шапка телефона: робоче місце («Центр · Каса 1») або бізнес (тап — шторка) → синхронізація → сповіщення. */
-export function MobileTopBar() {
-  const { isMobile, openMobile, setOpenMobile } = useSidebar()
+/**
+ * Робоче місце й мережа на телефоні — першим рядком шторки «Ще» (власник 2026-12-07: «выбор сети перенеси в настройки»;
+ * до того — смуга вгорі екрана, яка забирала місце в пошуку й кнопок): «Центр · Каса 1» або мережа (тап — шторка
+ * «Робоче місце й мережа») → стан зв’язку. Сповіщення — рядком нижче в тій самій шторці.
+ */
+function PhonePlaceRow({ onNavigate }) {
+  const { setOpenMobile } = useSidebar()
   const { network, workplace } = useBusiness()
-  const notes = useNotifications()
-  if (!isMobile) return null
   const atWork = network && usesWorkplace(network) && workplace.store
   const title = atWork ? workplaceLabel(workplace) : network ? placeName(network) : 'Усі мережі'
   const sub = atWork ? (workplace.shiftOpen ? '' : workplaceStatus(workplace)) : network && !soloOf(network) ? 'Мережа' : ''
   return (
-    // не прилипає (власник 2026-12-06: «на мобильных это должно быть не подвижным блоком а то наплывает друг на друга») —
-    // гортається разом зі сторінкою, панелі сторінки під неї не заходять
-    <header className="glass-bar z-30 flex shrink-0 items-center gap-3 px-3 py-3">
+    // та сама група, що й решта шторки (PHONE_LIST): рядок без тла, тло — лише при наведенні
+    <div className={cn(PHONE_LIST, 'flex-row items-center gap-1')}>
       <button
         type="button"
         aria-haspopup="dialog"
-        aria-expanded={openMobile}
         aria-label={`${title}. Робоче місце й мережа`}
-        onClick={() => setOpenMobile(true)}
-        className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md pr-3 pl-1 text-left text-gs-1000 outline-none transition-colors hover:bg-gs-a200 focus-visible:bg-gs-a200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue aria-expanded:bg-gs-a200"
+        onClick={() => {
+          onNavigate()
+          setOpenMobile(true)
+        }}
+        className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md pr-3 pl-2 text-left text-sm text-gs-1000 outline-none transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
       >
         <span className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-gs-a200">{atWork ? <Store aria-hidden="true" className="size-4" /> : <BusinessIcon network={network} className="size-4" />}</span>
         <span className="min-w-0 shrink truncate text-sm font-medium">{title}</span>
@@ -733,11 +736,7 @@ export function MobileTopBar() {
         {atWork && workplace.locked ? <Lock aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted-foreground" /> : <ChevronsUpDown aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted-foreground" />}
       </button>
       <ActivityButton />
-      <Button type="button" variant="secondary" size="icon-lg" aria-haspopup="dialog" aria-label={notes.length > 0 ? `Сповіщення: ${notes.length}` : 'Сповіщення'} onClick={openNotifications} className="relative">
-        <Bell aria-hidden="true" />
-        <CountBadge count={notes.length} dot className="top-2 right-2.5 ring-secondary" />
-      </Button>
-    </header>
+    </div>
   )
 }
 
@@ -770,7 +769,7 @@ function PhoneSheet({ open, onOpenChange, title, description, children }) {
           <SheetDescription>{description}</SheetDescription>
         </SheetHeader>
         <span aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-muted-foreground/30" />
-        <div className="safe-bottom min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-3">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{children}</div>
       </SheetContent>
     </Sheet>
   )
@@ -837,6 +836,7 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
   }
   return (
     <div className="flex flex-col gap-3">
+      <PhonePlaceRow onNavigate={onNavigate} />
       <SearchInput query={query} setQuery={setQuery} results={results} go={(to) => run(() => navigate(to))()} placeholder="Пошук розділів, точок і товарів" />
       {results ? (
         results.length ? (
@@ -896,6 +896,7 @@ export function MobileTabBar() {
   const { isMobile } = useSidebar()
   const { networks, pathname, network, groups } = useBusiness()
   const badge = useBadges(networks, network)
+  const notes = useNotifications()
   const [moreOpen, setMoreOpen] = useState(false)
   if (!isMobile) return null
   const items = groups.flatMap((g) => g.items)
@@ -904,7 +905,8 @@ export function MobileTabBar() {
   const moreItems = items.filter((x) => !tabs.includes(x))
   const more = groups.map((g) => ({ ...g, items: g.items.filter((x) => moreItems.includes(x)) })).filter((g) => g.items.length)
   const moreActive = moreOpen || moreItems.some((item) => isCurrent(pathname, item))
-  const moreCount = moreItems.reduce((n, item) => n + badge(item), 0)
+  // крапка на «Ще» — і нові сповіщення (дзвіночка вгорі екрана на телефоні більше немає)
+  const moreCount = moreItems.reduce((n, item) => n + badge(item), 0) + notes.length
   // «як purecss» (2026-12-03): смуга — чорна «пігулка» над краєм екрана, вибраний пункт — салатова «пігулка» з чорним текстом
   const tab = 'relative flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg text-2xs leading-tight font-semibold outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
   const pill = () => 'relative flex size-7 items-center justify-center [&_svg]:size-5'

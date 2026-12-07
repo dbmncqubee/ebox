@@ -13,7 +13,7 @@ export function AppSidebar() {
   const { isMobile } = useSidebar()
   const roomy = useMediaQuery('(min-width: 1280px)')
 
-  // телефон: бічної панелі немає — шторка «Місця» знизу (відкривається з шапки, MobileTopBar)
+  // телефон: бічної панелі немає — шторка «Місця» знизу (відкривається першим рядком шторки «Ще», PhonePlaceRow)
   if (isMobile) {
     return (
       <ErrorBoundary fallback={null}>

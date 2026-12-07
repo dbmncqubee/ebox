@@ -31,10 +31,10 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
   // ховаємо лише прокрутку одразу після дії людини з цією областю.
   const overlayRef = useRef(null)
   if (!overlayRef.current) overlayRef.current = { closeRef: { current: null } }
-  // скло вгорі: панелі над таблицею чи списком + шапка таблиці — один шар (components/glass-top.js)
-  // телефон і планшет — без прилиплих панелей: пошук і кнопки гортаються разом зі сторінкою, ні на що не наїжджають
-  // (власник 2026-12-06: «на мобильных… не подвижным блоком а то наплывает друг на друга»)
-  const columnRef = useGlassTop({ off: !wide })
+  // скло вгорі: панелі над таблицею чи списком + шапка таблиці — один шар (components/glass-top.js); пошук, кнопки й
+  // «пігулки» прикріплені вгорі — і на телефоні (власник 2026-12-07: «елементы поле поиска кнопки и тд закрепи вверху»;
+  // 2026-12-06 їх відкріплювали, бо наїжджали на смугу «де я», — тепер її немає, мережа в шторці «Ще»)
+  const columnRef = useGlassTop()
   const touched = useRef(0)
   const mark = () => {
     touched.current = Date.now()
@@ -54,11 +54,12 @@ export function StoreLayout({ children, panel, hasPanel, header, overlay = false
       }
     : {}
   if (!wide) {
-    // телефон і планшет: висота — екран мінус шапка «де я» (56px) і місце під нижні вкладки (76px); пошук і кнопки
-    // на місці, прокручується таблиця (TABLE_FRAME); вміст вищий — прокручується сама колонка.
+    // телефон і планшет: висота — екран мінус відступи сторінки (main: 12px угорі й 96px унизу під нижні вкладки), щоб
+    // сама сторінка не прокручувалась і прикріплений пошук не з’їжджав під рядок стану; пошук і кнопки на місці,
+    // прокручується таблиця (TABLE_FRAME); вміст вищий — прокручується сама колонка.
     // p-px: окантовка блоків і карток (кільце 1px тінню) — інакше колонка, що прокручується, обрізає її по краях (2026-12-02)
     return (
-      <div ref={columnRef} className="flex h-[calc(100dvh-8.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-3 overflow-y-auto p-px [&>*:not([class*=min-h-0])]:shrink-0">
+      <div ref={columnRef} className="flex h-[calc(100dvh-6.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full min-w-0 flex-col gap-3 overflow-y-auto p-px [&>*:not([class*=min-h-0])]:shrink-0">
         {header}
         {children}
         {panel}
