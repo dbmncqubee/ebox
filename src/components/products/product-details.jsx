@@ -12,6 +12,7 @@ import { useRates } from '@/hooks/use-rates'
 import { BASE_CURRENCY, formatAmount, formatUah, kindOf, resolveRate, toUah } from '@/lib/currencies'
 import { minStockAt, stockState, UNITS } from '@/lib/products'
 import { useStockView } from '@/hooks/use-stock-here'
+import { useSwipe } from '@/hooks/use-swipe'
 import { movesStock, storeEvents } from '@/lib/shifts'
 import { DOC_TYPES, lineDelta } from '@/lib/stock-docs'
 import { roundingOf, roundPrice } from '@/lib/rounding'
@@ -89,6 +90,8 @@ export function ProductDetails({ network, store, places = null, product, showPur
   const photosRef = useRef(null)
   const flip = useRef(null)
   flip.current = (step) => setShownIndex((current + step + photos.length) % photos.length)
+  // свайп пальцем по великому фото — попереднє / наступне (телефон)
+  const swipe = useSwipe((step) => flip.current(step), photos.length > 1)
   useEffect(() => {
     if (photos.length < 2) return
     const onKey = (event) => {
@@ -116,6 +119,7 @@ export function ProductDetails({ network, store, places = null, product, showPur
         <div ref={photosRef} className="flex flex-col gap-3">
           <button
             type="button"
+            {...swipe}
             onClick={() => setViewing(true)}
             aria-label="Відкрити фото на весь екран"
             data-keep-frame="" className="cursor-pointer overflow-hidden surface rounded-xl bg-white outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"

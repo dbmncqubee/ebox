@@ -5,13 +5,14 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { FullscreenView } from '@/components/fullscreen-view'
 import { Button } from '@/components/ui/button'
 import { Hint } from '@/components/ui/tooltip'
+import { useSwipe } from '@/hooks/use-swipe'
 import { cn } from '@/lib/utils'
 
 /**
  * Перегляд фото товару в повнорозмірному вікні (FullscreenView): верхня панель — назва товару
  * й «2 / 3» → ×; вміст — фото на білій картці, вписане на всю висоту й ширину (16px від країв),
  * кнопки «назад / вперед» (40px, з рамкою) по боках через 16px; нижня панель — мініатюри 56px
- * по центру через 8px. Стрілки ← → на клавіатурі гортають фото, Esc закриває.
+ * по центру через 8px. Стрілки ← → на клавіатурі й свайп пальцем гортають фото, Esc закриває.
  */
 export function ProductPhotosDialog({ product, open, onOpenChange }) {
   // поки вікно закривається, показуємо той самий товар
@@ -28,6 +29,8 @@ export function ProductPhotosDialog({ product, open, onOpenChange }) {
   const count = photos.length
   const current = Math.min(index, Math.max(count - 1, 0))
   const go = (step) => setIndex((current + step + count) % count)
+  // свайп пальцем по фото — попереднє / наступне (телефон)
+  const swipe = useSwipe(go, count > 1)
 
   const onKeyDown = (event) => {
     if (count < 2) return
@@ -76,7 +79,7 @@ export function ProductPhotosDialog({ product, open, onOpenChange }) {
               </Button>
             </Hint>
           )}
-          <div data-keep-frame="" className="flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden surface rounded-xl bg-white">
+          <div {...swipe} data-keep-frame="" className="flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden surface rounded-xl bg-white">
             <ProductPhoto src={photos[current]} alt={`${shown.name} — фото ${current + 1}`} className="max-h-full max-w-full object-contain" />
           </div>
           {count > 1 && (
