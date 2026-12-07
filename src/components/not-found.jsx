@@ -1,8 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate, useParams } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MessagePage, Page } from '@/components/page'
+import { useNetworks } from '@/hooks/use-networks'
+import { networkPath, networksPath } from '@/lib/routes'
 import { getSyncSnapshot, subscribeSync, syncNow } from '@/lib/sync'
 
 // синхронізація зависла (немає відповіді сервера) — довше не чекаємо, кажемо «не знайдено»
@@ -31,9 +33,28 @@ function useCanSayNotFound() {
   return done
 }
 
+/**
+ * Куди веде застаріле посилання: мережі з адреси в людини немає — на головну (там її бізнес), магазину чи складу немає —
+ * на сторінку мережі. Закріплена на телефоні іконка зберігає адресу назавжди (і після очищення сервера 2026-12-04), тож
+ * перший запуск показував «Магазин не знайдено», хоча в шапці вже був її магазин (власник 2026-12-07). Своїх даних ще
+ * немає (перший запуск без зв’язку) — нікуди не ведемо, лишаємо повідомлення.
+ */
+function useStaleLinkTarget() {
+  const { networkId, itemId } = useParams()
+  const networks = useNetworks()
+  if (!networkId || !networks.length) return null
+  const network = networks.find((n) => n.id === networkId)
+  if (!network) return networksPath()
+  if (itemId && !network.stores.some((s) => s.id === itemId) && !network.warehouses.some((w) => w.id === itemId)) return networkPath(network.id)
+  return null
+}
+
 /** Страница не найдена (или принадлежит другому профилю). */
 export function NotFound({ title = 'Не знайдено' }) {
-  if (!useCanSayNotFound()) {
+  const canSay = useCanSayNotFound()
+  const target = useStaleLinkTarget()
+  if (canSay && target) return <Navigate to={target} replace />
+  if (!canSay) {
     return (
       <Page className="max-w-none flex-1 items-center justify-center">
         <div role="status" aria-live="polite" className="flex flex-col items-center gap-3 text-sm text-muted-foreground">
@@ -46,7 +67,7 @@ export function NotFound({ title = 'Не знайдено' }) {
   return (
     <MessagePage
       title={title}
-      description="Можливо, її видалили або вона належить іншому профілю."
+      description="Можливо, посилання застаріло або належить іншому профілю."
       actions={
         <Button asChild variant="secondary">
           <Link to="/">На головну</Link>
