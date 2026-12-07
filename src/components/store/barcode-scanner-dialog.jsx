@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { CameraOff, Loader2, X } from 'lucide-react'
+import { CameraOff, Loader2 } from 'lucide-react'
 
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 /** Формати штрихкодів у торгівлі (ЕAN/UPC на товарах, Code 128 / 39 / ITF — наші етикетки, склад). */
 const NATIVE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code']
@@ -31,8 +31,9 @@ async function backCamera() {
 }
 
 /**
- * Сканер штрихкодів камерою (кнопка-камера в полі пошуку товару) — НА ВЕСЬ ЕКРАН (рішення власника 2026-11-28):
- * відео задньої камери на чорному тлі, по центру приціл з лінією, угорі — × і останній відсканований код.
+ * Сканер штрихкодів камерою (кнопка-камера в полі пошуку товару) — звичайне вікно «Сканування штрихкоду» (власник 2026-12-07):
+ * на телефоні на весь екран, на ПК по центру; відео задньої камери блоком з відступом 12px, по центру приціл з лінією,
+ * унизу камери — останній відсканований код.
  * continuous — після коду НЕ закривається (каса, документи): той самий код поспіль — не частіше ніж раз на 1,5 с;
  * інакше (сторінка «Товари») — закривається, щоб було видно знайдений товар.
  * bottom(close) — що показати внизу (каса: кнопка «Кошик · N»).
@@ -135,14 +136,17 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
   const close = () => onOpenChange(false)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        bare
-        className="safe-inset fixed inset-0 z-50 flex h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col rounded-none bg-black! text-white sm:top-0 sm:left-0 sm:h-dvh sm:max-h-none sm:max-w-none sm:translate-x-0 sm:translate-y-0 sm:rounded-none"
-      >
-        <DialogTitle className="sr-only">Сканування штрихкоду</DialogTitle>
-        <div className="relative min-h-0 flex-1 overflow-hidden">
+      {/* як усі вікна (власник 2026-12-07: «окно не в стиле сайта… удали текст наведи на штрих-код и добавь название окна»):
+          верхня панель з назвою й ×, камера — блоком з відступом 12px, «Кошик» (каса) — у нижній панелі.
+          Телефон — на весь екран, камера займає все між панелями; ПК — вікно по центру, камера 4:3.
+          Чорне тло, білий приціл і червона лінія в блоці камери — навмисний виняток з палітри (поверх живого зображення) */}
+      <DialogContent className="sm:max-w-lg" bodyClassName="max-sm:flex-1">
+        <DialogHeader>
+          <DialogTitle>Сканування штрихкоду</DialogTitle>
+        </DialogHeader>
+        <div className="relative min-h-0 overflow-hidden rounded-lg bg-black text-white max-sm:flex-1 sm:aspect-[4/3]">
           {state === 'error' ? (
-            <div role="alert" className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center">
+            <div role="alert" className="flex size-full flex-col items-center justify-center gap-3 p-3 text-center">
               <CameraOff className="size-8 text-white/70" aria-hidden="true" />
               <p className="text-sm font-medium">{error}</p>
             </div>
@@ -164,17 +168,12 @@ export function BarcodeScannerDialog({ open, onOpenChange, onDetected, continuou
               )}
             </>
           )}
-          {/* угорі: останній код (каса — відскановане йде в кошик, вікно лишається) і закрити */}
-          <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
-            <p role="status" aria-live="polite" className="min-w-0 rounded-md bg-black/55 px-3 py-2 font-mono text-sm">
-              {last ? `Відскановано: ${last}` : 'Наведіть камеру на штрихкод'}
-            </p>
-            <button type="button" aria-label="Закрити сканер" onClick={close} className="grid size-10 shrink-0 place-items-center rounded-full bg-black/55 text-white outline-none hover:bg-black/70 focus-visible:outline-2 focus-visible:outline-white [&_svg]:size-5">
-              <X aria-hidden="true" />
-            </button>
-          </div>
+          {/* останній відсканований код (каса — він уже в кошику, вікно лишається); до першого коду — нічого */}
+          <p role="status" aria-live="polite" className="absolute inset-x-3 bottom-3 flex justify-center empty:hidden">
+            {last && <span className="max-w-full truncate rounded-full bg-black/60 px-3 py-1.5 text-sm tabular-nums">Відскановано: {last}</span>}
+          </p>
         </div>
-        {bottom && <div className="safe-bottom shrink-0 p-3">{bottom(close)}</div>}
+        {bottom && <DialogFooter className="[&>*]:w-full">{bottom(close)}</DialogFooter>}
       </DialogContent>
     </Dialog>
   )
