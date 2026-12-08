@@ -9,8 +9,8 @@ import { startTerminalHost } from '@/lib/terminal-host'
 import { startDeviceTerminals } from '@/lib/device-terminals'
 // програма для Windows: оновлення інтерфейсу й F5 / Ctrl+R (як у браузері) — одразу під час запуску
 import '@/lib/desktop-update'
-// шрифт інтерфейсу — Jost (кирилиця включно)
-import '@fontsource-variable/jost'
+// шрифт інтерфейсу — JetBrains Mono (кирилиця включно)
+import '@fontsource-variable/jetbrains-mono'
 // перевірка форм (zod) — без генерування коду рядком: сайт має обов’язкову CSP без 'unsafe-eval' (аудит 2026-12-08)
 import { config as zodConfig } from 'zod'
 import { StrictMode } from 'react'

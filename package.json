@@ -24,7 +24,7 @@
     "test:desktop": "node scripts/desktop-selftest-local.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/jost": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@hookform/resolvers": "^7.0.6",
     "@tanstack/react-virtual": "3.14.26",
     "@zxing/browser": "^0.1.5",
