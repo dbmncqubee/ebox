@@ -19,7 +19,7 @@
  */
 const terminal = require('./terminal.cjs')
 const { installerSigned, webSigned } = require('./update-sign.cjs')
-const { app, BrowserWindow, Menu, Tray, powerMonitor, WebContentsView, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, session, shell, screen } = require('electron')
+const { app, BrowserWindow, Menu, Tray, crashReporter, powerMonitor, WebContentsView, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, session, shell, screen } = require('electron')
 
 /**
  * Дозволи сторінки (аудит 2026-12-06): Electron без обробника дає сторінці все — мікрофон, геолокацію, USB, MIDI…
@@ -49,7 +49,9 @@ const COLORS = { dark: '#09090b', light: '#fafafa' }
 const log = (...args) => {
   if (process.env.EBOX_LOG) fs.appendFileSync(process.env.EBOX_LOG, `${new Date().toISOString()} ${args.join(' ')}\n`)
 }
-process.on('uncaughtException', (err) => log('uncaught', err && err.stack))
+// збій головного процесу — у журнал і вікно помилки (crash.html, див. «вікно помилки й звіти розробнику»)
+process.on('uncaughtException', (err) => onMainError(err, 'uncaughtException'))
+process.on('unhandledRejection', (err) => onMainError(err, 'unhandledRejection'))
 log('start', process.argv.join(' '))
 
 // самоперевірка — окрема папка даних (не заважає встановленій EBox і не чіпає її дані)
@@ -77,6 +79,9 @@ const isSetup =
 // установник і видалення — окремою кнопкою на панелі задач, зі своїм значком: з ідентифікатором програми Windows бере
 // значок її ярлика зі свого кешу (у старої встановленої EBox — старий салатовий; власник 2026-12-04)
 app.setAppUserModelId(isSetup || isUninstall ? 'app.ebox.setup' : 'app.ebox.desktop')
+// знімки збоїв — лише на цьому комп’ютері (нікуди не надсилаються): за ними під час запуску видно, що минулого разу EBox
+// упала цілком (checkLastRun → вікно помилки)
+if (!elevatedJob) crashReporter.start({ uploadToServer: false })
 
 /* ---------- шляхи встановлення ---------- */
 
@@ -158,7 +163,7 @@ ipcMain.handle('system:set', (_e, patch = {}) => {
   if (typeof patch.autoUpdate === 'boolean') {
     next.autoUpdate = patch.autoUpdate
     // увімкнули — одразу завантажити знайдене оновлення
-    if (patch.autoUpdate && updateState.status === 'available') downloadUpdate()
+    if (patch.autoUpdate && updateState.status === 'available') downloadUpdate(true)
   }
   writeSettings(next)
   applyLoginItem(next)
@@ -193,7 +198,8 @@ const newer = (a, b) => {
 }
 
 let latestInfo = null
-async function checkForUpdates() {
+/** manual — перевірку запросили самі («Перевірити оновлення»): тоді й помилка зв’язку з сервером — у вікно помилки. */
+async function checkForUpdates(manual = false) {
   if (['checking', 'downloading'].includes(updateState.status)) return updateState
   // уже завантажено — перевіряємо мовчки: вийшла ще новіша — вантажимо її замість цієї
   const readyVersion = updateState.status === 'ready' ? updateState.version : ''
@@ -214,9 +220,13 @@ async function checkForUpdates() {
       return updateState
     }
     setUpdateState({ status: 'available', version: latestInfo.version, size: latestInfo.size, checkedAt: new Date().toISOString() })
-    if (readSettings().autoUpdate) downloadUpdate()
-  } catch {
+    if (readSettings().autoUpdate) downloadUpdate(manual)
+  } catch (err) {
     setUpdateState({ status: 'error', error: 'Не вдалося перевірити оновлення — немає зв’язку з сервером' })
+    // немає інтернету — не збій; сервер відповів помилкою — у вікно, якщо перевіряли самі
+    if (manual && !isOffline(err)) {
+      updateProblem({ title: 'Не вдалося перевірити оновлення', text: `Сервер оновлень EBox відповів помилкою. EBox працює на версії ${app.getVersion()}.`, what: `Перевірка оновлень: ${err?.message}`, err })
+    }
   }
   return updateState
 }
@@ -224,17 +234,20 @@ async function checkForUpdates() {
 /** Назва файлу / папки з сервера оновлень — лише букви, цифри, «.», «-», «_» (аудит 2026-12-06: «../../…» з відповіді сервера стирало б чужі папки). */
 const safeName = (name) => typeof name === 'string' && /^[\w.-]{1,120}$/.test(name) && name !== '.' && name !== '..'
 
-async function downloadUpdate() {
+async function downloadUpdate(manual = false) {
   if (!latestInfo || updateState.status === 'downloading' || updateState.status === 'ready') return
+  const version = latestInfo.version
   // без контрольної суми чи з дивною назвою файлу — не завантажуємо (установник запуститься з правами користувача)
   if (!safeName(latestInfo.file) || !latestInfo.sha512) {
     setUpdateState({ status: 'error', error: 'Оновлення на сервері без контрольної суми — пропускаємо' })
+    updateProblem({ text: `Оновлення ${version} на сервері без контрольної суми — його не встановлено. EBox працює на версії ${app.getVersion()}.`, what: `Оновлення ${version} без контрольної суми чи з неприпустимою назвою файлу` })
     return
   }
   // лише заверене ключем EBox (electron/update-sign.cjs): підмінений на сервері установник не ставимо (аудит 2026-12-08)
   if (!installerSigned(latestInfo)) {
-    log('update unsigned', latestInfo.version)
+    log('update unsigned', version)
     setUpdateState({ status: 'error', error: 'Оновлення без підпису EBox — не встановлюємо' })
+    updateProblem({ text: `Оновлення ${version} не пройшло перевірку підпису — його не встановлено. EBox працює на версії ${app.getVersion()}.`, what: `Оновлення ${version} без підпису EBox` })
     return
   }
   // своя папка в даних програми (не %TEMP%\ebox-update — там вантажить оновлення стара EBox 1.x)
@@ -279,13 +292,27 @@ async function downloadUpdate() {
     updateFile = target
     installOnQuit = true
     setUpdateState({ status: 'ready', progress: 100 })
-  } catch {
+  } catch (err) {
     try {
       fs.rmSync(target, { force: true }) // недокачаний файл не лишаємо
     } catch {
       // файл зайнятий — прибереться під час наступного завантаження
     }
     setUpdateState({ status: 'error', error: 'Не вдалося завантажити оновлення — спробуйте ще раз' })
+    noteCrash('update download failed', version, err?.message)
+    // пошкоджений файл чи не записався на диск — завжди; обрив зв’язку — лише якщо завантажували самі
+    const broken = err?.message === 'checksum' || diskError(err)
+    if (broken || (manual && !isOffline(err))) {
+      updateProblem({
+        text: err?.message === 'checksum'
+          ? `Оновлення ${version} завантажилось пошкодженим — його не встановлено. Спробуємо ще раз пізніше.`
+          : diskError(err)
+            ? `Оновлення ${version} не вдалося записати на диск (${err.code}). Перевірте, чи є вільне місце.`
+            : `Оновлення ${version} не завантажилось. EBox працює на версії ${app.getVersion()}.`,
+        what: `Завантаження оновлення ${version}: ${err?.code || err?.message}`,
+        err,
+      })
+    }
   }
 }
 
@@ -293,20 +320,26 @@ async function downloadUpdate() {
 function installUpdate(launch) {
   if (!updateFile || !fs.existsSync(updateFile)) return false
   installOnQuit = false
-  spawn(updateFile, [], {
+  const child = spawn(updateFile, [], {
     detached: true,
     stdio: 'ignore',
     env: { ...appEnv(), EBOX_UPDATE: '1', EBOX_UPDATE_TARGET: path.dirname(process.execPath), EBOX_UPDATE_LAUNCH: launch ? '1' : '0' },
-  }).unref()
+  })
+  // установник не запустився (антивірус забрав файл тощо) — у журнал; програма ще не вийшла — ще й вікно
+  child.on('error', (err) => {
+    noteCrash('update launch failed', err?.code, err?.message)
+    if (!quitting) updateProblem({ text: `Не вдалося запустити встановлення оновлення ${updateState.version ?? ''}. EBox працює на версії ${app.getVersion()}.`, what: `Запуск установника: ${err?.code || err?.message}`, err })
+  })
+  child.unref()
   return true
 }
 
 ipcMain.handle('updates:get', () => updateState)
 ipcMain.handle('updates:check', () => {
   checkWebUpdate(true) // і інтерфейс — без установника
-  return checkForUpdates()
+  return checkForUpdates(true)
 })
-ipcMain.handle('updates:download', () => downloadUpdate())
+ipcMain.handle('updates:download', () => downloadUpdate(true))
 ipcMain.handle('updates:install', () => {
   if (installUpdate(true)) {
     quitting = true
@@ -457,6 +490,7 @@ async function checkWebUpdate(manual = false) {
     // підмінений на сервері інтерфейс чи старий заверений замість нового не завантажуємо (аудит 2026-12-08)
     if (!webSigned(manifest)) {
       log('web unsigned', manifest.id)
+      updateProblem({ text: 'Нова версія інтерфейсу EBox не пройшла перевірку підпису — її не встановлено. EBox працює далі на поточній.', what: `Інтерфейс ${manifest.id} без підпису EBox` })
       return
     }
     // лише НОВІШИЙ інтерфейс: у кожній збірці програми вбудовано свіжий dist/, а на сайті може бути старіший — тоді це
@@ -513,7 +547,12 @@ async function checkWebUpdate(manual = false) {
     setWebState({ status: 'ready', id: manifest.id, builtAt: manifest.builtAt })
   } catch (err) {
     log('web update failed', err.message)
+    noteCrash('web update failed', err?.message)
     if (webState.status === 'downloading') setWebState({ status: 'error' })
+    // пошкоджений файл чи неправильний опис — завжди; немає зв’язку — лише якщо оновлювали самі
+    if (/^(checksum|bad )/.test(err?.message ?? '') || diskError(err) || (manual && !isOffline(err))) {
+      updateProblem({ text: 'Нову версію інтерфейсу EBox не вдалося завантажити — її не встановлено. EBox працює далі на поточній.', what: `Оновлення інтерфейсу: ${err?.code || err?.message}`, err })
+    }
   } finally {
     webBusy = false
   }
@@ -534,6 +573,306 @@ function applyWebUpdate() {
 ipcMain.handle('web:get', () => ({ ...webState, active: activeWeb() }))
 ipcMain.handle('web:apply', () => applyWebUpdate())
 ipcMain.handle('web:download', () => checkWebUpdate(true))
+
+/* ---------- вікно помилки й звіти розробнику ---------- */
+
+/*
+ * Серйозний збій → окреме вікно в стилі EBox (crash.html; власник 2026-12-08: «если программа вылетает, не успешно обновляется
+ * и т.д. будет выскакивать новое системное окно … с ошибкой и возможностью отправить разработчику или закрыть», варіант C):
+ * що сталося, технічні дані, «Що ви робили перед помилкою?», «Закрити» / «Надіслати розробнику» (+ «Перезапустити»,
+ * якщо програма не запустилась). Самостійна сторінка — показується й тоді, коли інтерфейс не завантажився.
+ *
+ * Вікно — лише для того, що людина помітила чи має знати:
+ *   - збій головного процесу (необроблений виняток, відмова промісу);
+ *   - збій сторінки програми (crashed, oom, launch-failed…), зависання на 15 с (її перезапускаємо); 3 збої за 2 хв —
+ *     «EBox не вдається відкрити» з «Перезапустити»;
+ *   - інтерфейс не завантажився чи за 20 с так і не з’явився — «EBox не запустилась» з «Перезапустити»;
+ *   - минулого разу EBox упала цілком (є свіжий знімок збою Crashpad, а чистого виходу не було);
+ *   - оновлення: без підпису / контрольної суми, пошкоджене, не записалось на диск — завжди; сервер не відповів —
+ *     лише якщо перевіряли самі («Перевірити оновлення»); тихе оновлення не вдалось; установник не запустився.
+ * Лише в журнал (ebox-crash.log): падіння відеокарти й службових процесів (Chromium піднімає їх сам), «killed» (закрили з
+ * диспетчера, вимикають комп’ютер), немає інтернету.
+ * Одне вікно за раз (новий збій оновлює текст); той самий збій — не частіше разу на 10 хв, те саме оновлення — раз за запуск.
+ *
+ * Звіт іде ЛИШЕ за кнопкою «Надіслати розробнику»: POST /api/client-errors, kind 'desktop' (server/client-errors.js) — версія,
+ * оболонка, інтерфейс, Windows, пам’ять, опис і стек, останні рядки ebox-crash.log, коментар. Шлях до папки користувача, токени,
+ * e-mail і телефони вирізаються (scrub); знімок пам’яті (minidump) не надсилаємо. Немає зв’язку — звіт лежить у
+ * userData/crash-reports і йде під час запуску та кожні 5 хв (не більше 20, старші 7 днів — геть).
+ */
+const CRASH_REPEAT_MS = 10 * 60 * 1000
+const REPORTS_DIR = () => path.join(app.getPath('userData'), 'crash-reports')
+const REPORT_URL = process.env.EBOX_REPORT_URL || new URL('/api/client-errors', UPDATE_FEED).toString()
+const RUN_MARK = () => path.join(app.getPath('userData'), 'running.json')
+let crashWindow = null
+let crashInfo = null
+const crashSeen = new Map() // ключ збою → коли показали
+
+/** Немає зв’язку (інтернет, DNS, обрив) — не збій програми. */
+const isOffline = (err) => /net::ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|NAME_RESOLUTION_FAILED|NETWORK_CHANGED|NETWORK_ACCESS_DENIED|ADDRESS_UNREACHABLE|CONNECTION_\w+|TIMED_OUT|PROXY_\w+|TUNNEL_CONNECTION_FAILED|SSL_PROTOCOL_ERROR)|TimeoutError|aborted/i.test(`${err?.name} ${err?.message}`)
+/** Помилка диска (немає місця, файл тримає антивірус, немає доступу): ENOSPC, EBUSY, EPERM… */
+const diskError = (err) => /^E[A-Z]{2,}$/.test(String(err?.code ?? ''))
+
+/** Прибрати зі звіту особисте: папку користувача (і коротке ім’я 8.3), Bearer і довгі токени, e-mail, телефони. */
+function scrub(text) {
+  return String(text ?? '')
+    .replace(/[a-z]:[\\/]+users[\\/]+[^\\/\s'"`]+/gi, '%USERPROFILE%')
+    .replace(/Bearer\s+[\w.~+/=-]+/gi, 'Bearer …')
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '…@…')
+    .replace(/(?<![\d-])(\+?38)?0\d{9}(?!\d)/g, '…')
+    .replace(/(?<![\w-])[\w-]{32,}(?![\w-])/g, '…')
+}
+
+/** Останні рядки ebox-crash.log (кожен до 300 знаків). */
+function crashLogTail(lines = 30) {
+  try {
+    const text = fs.readFileSync(path.join(app.getPath('userData'), 'ebox-crash.log'), 'utf8')
+    return text.trimEnd().split('\n').slice(-lines).map((line) => line.slice(0, 300)).join('\n')
+  } catch {
+    return ''
+  }
+}
+
+/** «EBox 0.1.51 · оболонка 2 · інтерфейс <id> (<дата>)» і «Windows 11 Pro 10.0.26300 x64 · пам’ять: вільно X з Y ГБ». */
+function versionLine() {
+  let web = {}
+  try {
+    web = activeWeb()
+  } catch {
+    // ще не відомо
+  }
+  return `EBox ${app.getVersion()} · оболонка ${SHELL} · інтерфейс ${web.id ?? 'вбудований'}${web.builtAt ? ` (${web.builtAt})` : ''}`
+}
+function systemLine() {
+  const os = require('node:os')
+  const gb = (kb) => (kb / 1048576).toFixed(1).replace('.', ',')
+  const mem = process.getSystemMemoryInfo?.()
+  return `${os.version?.() || os.type()} ${os.release()} ${process.arch}${mem ? ` · пам’ять: вільно ${gb(mem.free)} з ${gb(mem.total)} ГБ` : ''}`
+}
+
+/** Що бачить вікно (crash:get): без внутрішніх полів. */
+const crashView = () =>
+  crashInfo && { kind: crashInfo.kind, page: crashInfo.page, title: crashInfo.title, text: crashInfo.text, details: crashInfo.details, restart: crashInfo.restart, theme }
+
+/**
+ * Показати вікно помилки. info: { kind: crash | start | update | last, page, title, text, what (коротко, що сталося),
+ * stack (подробиці), restart (кнопка «Перезапустити»), once (раз за запуск — для оновлень) }.
+ */
+function showCrashWindow(info) {
+  try {
+    if (elevatedJob) return
+    // самоперевірка збірки — без вікон, хіба що перевіряємо саме їх (EBOX_SELFTEST_CRASH)
+    if (process.env.EBOX_SELFTEST && !process.env.EBOX_SELFTEST_CRASH) return
+    if (!app.isReady()) return void app.whenReady().then(() => showCrashWindow(info))
+    const key = `${info.kind}|${info.what}`
+    const now = Date.now()
+    if (crashSeen.has(key) && (info.once || now - crashSeen.get(key) < CRASH_REPEAT_MS)) return
+    crashSeen.set(key, now)
+    const details = [info.what, versionLine(), systemLine(), scrub(String(info.stack ?? '').slice(0, 1500)), '— журнал —', scrub(crashLogTail())]
+      .filter(Boolean)
+      .join('\n')
+    // у журнал — після того, як узяли його хвіст (інакше звіт двічі каже те саме)
+    noteCrash('crash window', info.kind, String(info.what).replace(/\s+/g, ' ').slice(0, 200))
+    crashInfo = { page: 'Помилка', restart: false, ...info, details, at: new Date().toISOString() }
+    if (crashWindow && !crashWindow.isDestroyed()) {
+      crashWindow.webContents.send('crash:update', crashView())
+      crashWindow.show()
+      crashWindow.focus()
+      return
+    }
+    // над вікном програми, якщо воно на екрані (не над вікном оновлення: його ховаємо, а з ним сховалось би й це): по центру нього й не губиться за ним
+    const owner = [mainWindow].find((w) => w && !w.isDestroyed() && w.isVisible() && !w.isMinimized())
+    crashWindow = new BrowserWindow({
+      width: 600,
+      height: 420,
+      useContentSize: true,
+      resizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      frame: false,
+      show: false,
+      parent: owner,
+      backgroundColor: COLORS[theme],
+      title: 'EBox — помилка',
+      icon: path.join(__dirname, 'icon.ico'),
+      webPreferences: { preload: path.join(__dirname, 'crash-preload.cjs'), contextIsolation: true, sandbox: true },
+    })
+    crashWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    crashWindow.webContents.on('will-navigate', (event) => event.preventDefault())
+    crashWindow.loadFile(path.join(__dirname, 'crash.html'))
+    crashWindow.once('ready-to-show', () => {
+      crashWindow.show()
+      crashWindow.focus()
+      if (!owner) crashWindow.flashFrame(true)
+    })
+    crashWindow.on('closed', () => {
+      crashWindow = null
+    })
+  } catch (err) {
+    log('crash window failed', err && err.stack)
+  }
+}
+
+/** Збій головного процесу: необроблений виняток / відмова промісу. */
+function onMainError(err, how) {
+  log(how, err && err.stack)
+  try {
+    noteCrash(how, String(err?.message ?? err).replace(/\s+/g, ' ').slice(0, 300))
+  } catch {
+    // ще надто рано для журналу
+  }
+  showCrashWindow({
+    kind: 'crash',
+    title: 'Сталася помилка в EBox',
+    text: 'Програма працює далі. Якщо щось поводиться дивно — закрийте й запустіть її знову.',
+    what: `${how}: ${err?.name ?? 'Error'}: ${String(err?.message ?? err).slice(0, 300)}`,
+    stack: err?.stack ?? '',
+  })
+}
+
+/** Не вдалося оновити (програму чи інтерфейс): вікно раз за запуск для того самого. */
+function updateProblem({ title = 'Не вдалося оновити EBox', text, what, err }) {
+  showCrashWindow({ kind: 'update', page: 'Оновлення', title, text, what, stack: err?.stack ?? '', once: true })
+}
+
+/** Записати звіт у чергу й спробувати надіслати: 'sent' — дійшов, 'queued' — піде, щойно буде зв’язок. */
+async function sendCrashReport(comment) {
+  if (!crashInfo) throw new Error('Немає звіту')
+  const report = {
+    kind: 'desktop',
+    message: `${crashInfo.title}: ${crashInfo.what}`.slice(0, 500),
+    stack: crashInfo.details.slice(0, 4000),
+    url: `desktop:${crashInfo.kind}`,
+    version: `${app.getVersion()} · shell ${SHELL} · web ${(() => {
+      try {
+        return activeWeb().id ?? '—'
+      } catch {
+        return '—'
+      }
+    })()}`.slice(0, 100),
+    device: { os: systemLine(), at: crashInfo.at, comment: scrub(String(comment ?? '').slice(0, 500)) },
+  }
+  fs.mkdirSync(REPORTS_DIR(), { recursive: true })
+  const file = path.join(REPORTS_DIR(), `${Date.now()}-${process.pid}.json`)
+  fs.writeFileSync(file, JSON.stringify(report))
+  noteCrash('report queued', crashInfo.kind)
+  return (await postReport(file)) ? 'sent' : 'queued'
+}
+
+/** Надіслати один звіт з черги: true — сервер прийняв (файл геть); false — немає зв’язку / сервер зайнятий (лишається). */
+async function postReport(file) {
+  const body = fs.readFileSync(file, 'utf8')
+  let res
+  try {
+    res = await net.fetch(REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, cache: 'no-store', signal: AbortSignal.timeout(15000) })
+  } catch (err) {
+    log('report not sent', err?.message)
+    return false
+  }
+  if (res.ok) {
+    fs.rmSync(file, { force: true })
+    noteCrash('report sent')
+    return true
+  }
+  // сервер відкинув звіт як хибний — тримати його в черзі марно
+  if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+    fs.rmSync(file, { force: true })
+    throw new Error(`HTTP ${res.status}`)
+  }
+  return false
+}
+
+/** Дослати звіти з черги (під час запуску й кожні 5 хв): не більше 20, старші 7 днів — геть; немає зв’язку — решту пізніше. */
+let flushingReports = false
+async function flushReports() {
+  if (flushingReports) return
+  flushingReports = true
+  try {
+    const dir = REPORTS_DIR()
+    if (!fs.existsSync(dir)) return
+    const files = fs.readdirSync(dir).filter((name) => /^[\w-]+\.json$/.test(name)).sort()
+    for (const [i, name] of files.entries()) {
+      const file = path.join(dir, name)
+      if (i < files.length - 20 || Date.now() - fs.statSync(file).mtimeMs > 7 * 24 * 3600 * 1000) {
+        fs.rmSync(file, { force: true })
+        continue
+      }
+      const sent = await postReport(file).catch(() => true) // відкинутий сервером уже прибрано — далі
+      if (!sent) break
+    }
+  } catch (err) {
+    log('reports flush', err?.message)
+  } finally {
+    flushingReports = false
+  }
+}
+
+ipcMain.handle('crash:get', () => crashView())
+ipcMain.handle('crash:send', (event, comment) => {
+  if (event.sender !== crashWindow?.webContents) throw new Error('Недоступно')
+  return sendCrashReport(comment)
+})
+ipcMain.on('crash:close', () => crashWindow?.close())
+ipcMain.on('crash:minimize', () => crashWindow?.minimize())
+ipcMain.on('crash:restart', (event) => {
+  if (event.sender !== crashWindow?.webContents) return
+  noteCrash('restart from crash window')
+  app.relaunch()
+  app.exit(0)
+})
+
+/*
+ * «Минулого разу EBox аварійно закрилась»: під час запуску пишемо позначку running.json (видаляється під час чистого виходу).
+ * Позначка лишилась і є знімок збою Crashpad, новіший за неї, — головний процес упав цілком (сторінку ми б перезапустили самі).
+ * Без знімка — вимкнули світло чи комп’ютер, це не збій. Збої сторінки й відеокарти під час роботи позначка пам’ятає
+ * (handled), щоб їхні знімки не прийняти за падіння програми.
+ */
+function crashDumps(since) {
+  const found = []
+  const walk = (dir, depth) => {
+    let entries = []
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory() && depth < 2) walk(full, depth + 1)
+      else if (entry.name.endsWith('.dmp')) {
+        const stat = fs.statSync(full)
+        if (stat.mtimeMs > since) found.push({ name: entry.name, size: stat.size, at: stat.mtimeMs })
+      }
+    }
+  }
+  walk(app.getPath('crashDumps'), 0)
+  return found.sort((a, b) => b.at - a.at)
+}
+function markRunning(patch = {}) {
+  try {
+    fs.writeFileSync(RUN_MARK(), JSON.stringify({ ...(readJson(RUN_MARK()) || {}), ...patch }))
+  } catch {
+    // позначка — не головне
+  }
+}
+let pendingCrash = null // «Минулого разу…» — чекає на вікно програми
+function checkLastRun() {
+  const mark = readJson(RUN_MARK())
+  fs.mkdirSync(path.dirname(RUN_MARK()), { recursive: true })
+  fs.writeFileSync(RUN_MARK(), JSON.stringify({ at: Date.now(), version: app.getVersion() }))
+  app.on('will-quit', () => fs.rmSync(RUN_MARK(), { force: true }))
+  if (!mark?.at) return
+  const dumps = crashDumps(Math.max(mark.at, (mark.handled ?? 0) + 10000))
+  if (!dumps.length) return
+  noteCrash('last run crashed', mark.version, dumps[0].name)
+  // показуємо, коли з’явиться вікно програми (над ним; інакше воно відкрилось би згори й сховало це) — див. createMainWindow
+  pendingCrash = {
+    kind: 'last',
+    title: 'Минулого разу EBox аварійно закрилась',
+    text: 'Дані на цьому комп’ютері збережені. Надішліть звіт — так ми швидше знайдемо причину.',
+    what: `Програма ${mark.version ?? ''} закрилась через збій`,
+    stack: `minidump ${dumps[0].name} · ${dumps[0].size} байт · ${new Date(dumps[0].at).toISOString()}${dumps.length > 1 ? ` (+${dumps.length - 1})` : ''}`,
+  }
+}
 
 /* ---------- значок у треї ---------- */
 
@@ -636,6 +975,7 @@ function wireRecovery() {
   // графічний процес упав — Chromium підніме новий, але вже показана сторінка лишається чорною, поки її не перезавантажити
   app.on('child-process-gone', (_e, details) => {
     noteCrash('child gone', details.type, details.reason, details.exitCode)
+    markRunning({ handled: Date.now() }) // знімок цього збою — не «програма впала» під час наступного запуску
     if (details.type === 'GPU') setTimeout(() => reloadView('gpu ' + details.reason), 800)
   })
   // сторож: раз на 5 с — процес сторінки мертвий, а подію пропустили, — перезавантажити
@@ -647,6 +987,43 @@ function wireRecovery() {
   screen.on('display-metrics-changed', () => setTimeout(repaintView, 300))
   screen.on('display-added', () => setTimeout(repaintView, 300))
   screen.on('display-removed', () => setTimeout(repaintView, 300))
+}
+
+/*
+ * Збій сторінки програми → вікно помилки. «killed» (закрили з диспетчера, вимикають комп’ютер) і «clean-exit» — не збій; сторінку,
+ * яку ми самі перезапустили через зависання, вікно вже показало. 3 збої за 2 хв — «EBox не вдається відкрити».
+ */
+let hangKilledAt = 0
+let lastPageGoneAt = 0
+const pageCrashes = []
+function onPageGone(details) {
+  lastPageGoneAt = Date.now()
+  if (Date.now() - hangKilledAt < 5000) return
+  if (['killed', 'clean-exit'].includes(details.reason)) return
+  const now = Date.now()
+  pageCrashes.push(now)
+  while (pageCrashes.length && now - pageCrashes[0] > 120000) pageCrashes.shift()
+  const what = details.reason === 'oom' ? 'Забракло пам’яті комп’ютера (oom)' : `Збій сторінки програми (${details.reason}, код ${details.exitCode})`
+  const stack = `render-process-gone: ${details.reason} (${details.exitCode})${pageCrashes.length > 1 ? ` · ${pageCrashes.length} за 2 хв` : ''}`
+  if (pageCrashes.length >= 3) {
+    return showCrashWindow({
+      kind: 'start',
+      title: 'EBox не вдається відкрити',
+      text: 'Сторінка програми падає знову й знову. Перезапустіть EBox — дані на цьому комп’ютері збережені.',
+      what,
+      stack,
+      restart: true,
+    })
+  }
+  showCrashWindow({
+    kind: 'crash',
+    title: 'EBox несподівано перезапустилась',
+    text: details.reason === 'oom'
+      ? 'Комп’ютеру забракло пам’яті. Кошик, зміна й черга синхронізації збережені — закрийте зайві програми й працюйте далі.'
+      : 'Кошик, зміна й черга синхронізації збережені — можна працювати далі.',
+    what,
+    stack,
+  })
 }
 
 function sendToTitlebar(channel, value) {
@@ -698,7 +1075,10 @@ function createMainWindow() {
   // хоч би з якої причини, поки вікно не закривають
   appView.webContents.on('render-process-gone', (_e, details) => {
     noteCrash('render gone', details.reason, details.exitCode)
-    if (!quitting) setTimeout(() => reloadView('render ' + details.reason), 300)
+    markRunning({ handled: Date.now() })
+    if (quitting) return
+    setTimeout(() => reloadView('render ' + details.reason), 300)
+    onPageGone(details)
   })
   // сторінка зависла — якщо за 15 с не ожила, перезапустити її
   let hang = null
@@ -707,9 +1087,49 @@ function createMainWindow() {
     clearTimeout(hang)
     hang = setTimeout(() => {
       if (!appView || appView.webContents.isDestroyed()) return
+      hangKilledAt = Date.now()
       appView.webContents.forcefullyCrashRenderer()
       reloadView('hang')
+      showCrashWindow({
+        kind: 'crash',
+        title: 'EBox зависла й перезапустилась',
+        text: 'Сторінка програми 15 секунд не відповідала. Кошик, зміна й черга синхронізації збережені — можна працювати далі.',
+        what: 'Сторінка не відповідала 15 с — її перезапущено',
+        stack: 'unresponsive → forcefullyCrashRenderer',
+      })
     }, 15000)
+  })
+  // інтерфейс не завантажився (немає файлів, зламаний сайт розробки) — «EBox не запустилась» з «Перезапустити»
+  appView.webContents.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
+    if (!isMainFrame || code === -3) return // -3 — перехід скасовано, звичайна річ
+    noteCrash('load failed', code, description, String(url).split('?')[0])
+    showCrashWindow({
+      kind: 'start',
+      title: 'EBox не запустилась',
+      text: 'Не вдалося відкрити програму. Перезапустіть її — дані на цьому комп’ютері збережені.',
+      what: `Інтерфейс не завантажився (${description || code})`,
+      stack: `did-fail-load: ${code} ${description} ${String(url).split('?')[0]}`,
+      restart: true,
+    })
+  })
+  // завантажився, але за 20 с так і не з’явився (зламаний інтерфейс: порожнє вікно) — те саме
+  appView.webContents.on('did-finish-load', () => {
+    const loadedAt = Date.now()
+    setTimeout(async () => {
+      const wc = appView?.webContents
+      if (!wc || wc.isDestroyed() || wc.isCrashed() || quitting || lastPageGoneAt > loadedAt) return
+      const mounted = await wc.executeJavaScript("document.getElementById('root')?.childElementCount ?? 1", true).catch(() => 1)
+      if (mounted) return
+      noteCrash('page empty', wc.getURL().split('?')[0])
+      showCrashWindow({
+        kind: 'start',
+        title: 'EBox не запустилась',
+        text: 'Програма відкрилась, але не з’явилась. Перезапустіть її — дані на цьому комп’ютері збережені.',
+        what: 'Інтерфейс завантажився, але за 20 с не з’явився',
+        stack: `empty #root · ${versionLine()}`,
+        restart: true,
+      })
+    }, 20000)
   })
   appView.webContents.on('responsive', () => clearTimeout(hang))
   // вручну: Ctrl+Shift+R — перезавантажити програму, не закриваючи вікна
@@ -739,6 +1159,12 @@ function createMainWindow() {
   })
   mainWindow.once('ready-to-show', () => {
     if (state.maximized) mainWindow.maximize()
+    // «Минулого разу EBox аварійно закрилась» — над щойно показаним вікном (запустили в треї — окремо)
+    if (pendingCrash) {
+      const info = pendingCrash
+      pendingCrash = null
+      setTimeout(() => showCrashWindow(info), 600)
+    }
     // запустили разом з Windows «у треї» — вікна не показуємо, лише значок біля годинника
     if (process.argv.includes('--tray') && !process.env.EBOX_SELFTEST) return
     mainWindow.show()
@@ -767,13 +1193,52 @@ function createMainWindow() {
             log('web applied', activeWeb().id, await appView.webContents.executeJavaScript('document.title'))
           }
         }
+        // + EBOX_SELFTEST_CRASH: вікно помилки на справжньому збої → знімок crash-<вид>.png (+ EBOX_SELFTEST_SEND — надіслати звіт)
+        //   render — впала сторінка; main — виняток головного процесу; rejection — відмова промісу; update — оновлення без підпису;
+        //   hard — програма падає цілком (process.crash; наступний запуск з last покаже «Минулого разу…»); last / start (з
+        //   EBOX_DEV_URL на неіснуючу адресу) — лише чекаємо вікно
+        if (process.env.EBOX_SELFTEST_CRASH) {
+          const what = process.env.EBOX_SELFTEST_CRASH
+          log('selftest crash', what)
+          if (what === 'render') appView.webContents.forcefullyCrashRenderer()
+          if (what === 'main') setTimeout(() => { throw new Error('Перевірка вікна помилки: збій головного процесу') })
+          if (what === 'rejection') Promise.reject(new Error('Перевірка вікна помилки: відмова промісу'))
+          if (what === 'update') {
+            latestInfo = { version: '9.9.9', file: 'EBox-Setup-9.9.9.exe', size: 1, sha512: 'перевірка', signature: 'перевірка' }
+            await downloadUpdate()
+          }
+          // flush — дослати звіти з черги (на EBOX_REPORT_URL) і сказати, скільки лишилось
+          if (what === 'flush') {
+            await flushReports()
+            log('reports left', fs.existsSync(REPORTS_DIR()) ? fs.readdirSync(REPORTS_DIR()).length : 0)
+          }
+          if (what === 'hard') {
+            await new Promise((r) => setTimeout(r, 500))
+            process.crash()
+          }
+          for (let i = 0; i < 60 && what !== 'flush' && !(crashWindow && !crashWindow.isDestroyed() && crashWindow.isVisible()); i += 1) await new Promise((r) => setTimeout(r, 250))
+          await new Promise((r) => setTimeout(r, 1500))
+          const shotCrash = async (name) => crashWindow && !crashWindow.isDestroyed() && fs.writeFileSync(path.join(dir, name), (await crashWindow.webContents.capturePage()).toPNG())
+          log('crash window', crashWindow ? JSON.stringify(crashWindow.getContentBounds()) : 'none')
+          await shotCrash(`crash-${what}.png`)
+          if (process.env.EBOX_SELFTEST_SEND && crashWindow) {
+            await crashWindow.webContents.executeJavaScript("document.getElementById('comment').value = 'перевірка: тест вікна помилки'; document.getElementById('send').click()")
+            for (let i = 0; i < 40; i += 1) {
+              await new Promise((r) => setTimeout(r, 250))
+              if (await crashWindow.webContents.executeJavaScript("!document.getElementById('status').classList.contains('hidden')")) break
+            }
+            log('crash send', await crashWindow.webContents.executeJavaScript("document.getElementById('statusText').textContent + ' | ' + document.getElementById('info').textContent"))
+            await shotCrash(`crash-${what}-sent.png`)
+          }
+        }
         // + EBOX_SELFTEST_ASK: показати «Закрити EBox?» для знімка
         if (process.env.EBOX_SELFTEST_ASK) {
           appView.webContents.send('window:ask-close')
           await new Promise((r) => setTimeout(r, 800))
         }
-        fs.writeFileSync(path.join(dir, 'titlebar.png'), (await mainWindow.webContents.capturePage()).toPNG())
-        fs.writeFileSync(path.join(dir, 'app.png'), (await appView.webContents.capturePage()).toPNG())
+        // знімок не вдався (вікно закрите іншим) — однаково виходимо
+        await mainWindow.webContents.capturePage().then((img) => fs.writeFileSync(path.join(dir, 'titlebar.png'), img.toPNG())).catch((err) => log('shot', err.message))
+        await appView.webContents.capturePage().then((img) => fs.writeFileSync(path.join(dir, 'app.png'), img.toPNG())).catch((err) => log('shot', err.message))
         app.quit()
       }, 4000)
     }
@@ -1579,7 +2044,20 @@ async function runSilentUpdate() {
     send('setup:updated', true)
     setTimeout(() => app.quit(), 1200)
   } catch (err) {
-    send('setup:update-error', (err && err.message) || 'Не вдалося оновити')
+    noteCrash('silent update failed', err?.message)
+    // вікно помилки замість вікна поступу (там же «Надіслати розробнику»); закриють його — вийде й оновлювач
+    showCrashWindow({
+      kind: 'update',
+      page: 'Оновлення',
+      title: 'Не вдалося оновити EBox',
+      text: `${(err && err.message) || 'Не вдалося оновити'}. Запустіть EBox ще раз — оновлення спробує встановитись знову.`,
+      what: `Тихе оновлення до ${app.getVersion()}: ${(err && err.message) || 'помилка'}`,
+      stack: err?.stack ?? '',
+    })
+    if (crashWindow) {
+      setupWindow?.hide()
+      crashWindow.on('closed', () => setupWindow?.isDestroyed() || setupWindow?.close())
+    } else send('setup:update-error', (err && err.message) || 'Не вдалося оновити')
   }
 }
 
@@ -1720,6 +2198,7 @@ if (!elevatedJob && !isSetup && !isUninstall && !app.requestSingleInstanceLock()
     if (isSetup && process.env.EBOX_UPDATE === '1') return runSilentUpdate()
     if (isSetup) return createSetupWindow('install')
     if (isUninstall) return createSetupWindow('uninstall')
+    checkLastRun() // минулого разу EBox упала цілком — вікно помилки
     initWebBundle() // завантажений новіший інтерфейс (оновлення без установника), якщо є
     restrictPermissions()
     registerAppProtocol()
@@ -1728,6 +2207,11 @@ if (!elevatedJob && !isSetup && !isUninstall && !app.requestSingleInstanceLock()
     applyLoginItem(readSettings())
     startUpdateChecks()
     healUninstallEntry().catch((err) => noteCrash('heal uninstall entry', err?.message))
+    // звіти розробнику, що чекали на зв’язок
+    if (!process.env.EBOX_SELFTEST) {
+      setTimeout(flushReports, 20000)
+      setInterval(flushReports, 5 * 60 * 1000)
+    }
     // стара версія, яку під час оновлення ще тримав якийсь процес, лишилась поруч («EBox.old») — прибираємо
     if (app.isPackaged) {
       ofs.promises.rm(`${path.dirname(process.execPath)}.old`, { recursive: true, force: true }).catch(() => {})

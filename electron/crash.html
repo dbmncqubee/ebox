@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="uk" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self' file:" />
+    <title>EBox — помилка</title>
+    <!--
+      Вікно помилки EBox (власник 2026-12-08: «если программа вылетает, не успешно обновляется и т.д. будет выскакивать новое
+      системное окно в стиле всей программы с ошибкой и возможностью отправить разработчику или закрыть»; вибрано варіант C —
+      «одразу з подробицями й коментарем»). Самостійна сторінка, як setup.html: показується й тоді, коли інтерфейс програми
+      не завантажився. Дані — від головного процесу (crash-preload.cjs → crash:get), звіт надсилає теж він (crash:send).
+      Будова (CLAUDE.md «Дизайн»: усе 40px, відступ 12px від краю вікна з усіх боків):
+        шапка 36px, як у програми (titlebar.html) → значок «!» 48px + назва 22px і пояснення сірим →
+        технічні дані моноширинним шрифтом на м’якому тлі (прокручуються) → поле «Що ви робили перед помилкою?» 40px →
+        низ: ліворуч «Без паролів і даних покупців», праворуч «Надіслати розробнику» (акцентна); закрити — хрестиком у шапці
+        чи Esc (власник 2026-12-08: «кнопку закрыть снизу возле кнопки отправить разработчику удали»);
+        програма не запустилась — ще «Перезапустити» (акцентна), тоді «Надіслати розробнику» — без тла.
+      Тема — та, що в програмі (з головного процесу).
+    -->
+    <style>
+      @font-face { font-family: 'Jost Variable'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/jost-cyrillic-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+      @font-face { font-family: 'Jost Variable'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/jost-latin-ext-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+      @font-face { font-family: 'Jost Variable'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/jost-latin-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+      /* кольори — ті самі, що в програмі (src/index.css: тло, лінія, поле --gs-field, червоний --gs-red-fg, акцент «Бриз») */
+      :root {
+        --bg: #fafafa; --fg: #09090b; --muted: #71717a; --line: #e4e4e7; --soft: #f4f4f5; --hover: #09090b0a;
+        --field: #eaeaed; --field-hover: #e2e2e6; --placeholder: #71717a;
+        --primary: #2b6ff0; --primary-hover: #1f5fd9; --primary-fg: #ffffff;
+        --primary-grad: linear-gradient(135deg, #3a8dff, #2457e6); --primary-grad-hover: linear-gradient(135deg, #2f80f2, #1d49cf);
+        --danger: #dc2626;
+      }
+      :root[data-theme='dark'] {
+        --bg: #09090b; --fg: #fafafa; --muted: #a1a1aa; --line: #27272a; --soft: #1c1c1f; --hover: #fafafa0d;
+        --field: #1c1c1f; --field-hover: #232327; --placeholder: #a1a1aa;
+        --primary: #4a8bff; --primary-hover: #5f9bff;
+        --primary-grad: linear-gradient(135deg, #5aa9ff, #3b6cff); --primary-grad-hover: linear-gradient(135deg, #6db4ff, #5080ff);
+        --danger: #f87171;
+      }
+      /* тло кружка «!» — з того самого червоного (--gs-red-fg), без нового кольору */
+      :root { --danger-soft: color-mix(in oklch, var(--danger) 12%, var(--bg)); }
+      * { box-sizing: border-box; margin: 0; }
+      html, body { height: 100%; overflow: hidden; }
+      body {
+        background: var(--bg); color: var(--fg); display: flex; flex-direction: column;
+        font-family: 'Jost Variable', system-ui, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.43; user-select: none;
+        -webkit-font-smoothing: antialiased;
+      }
+      :focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+      body:not(.keyboard) :focus-visible { outline: none; }
+      body:not(.keyboard) .bar button:focus-visible { box-shadow: none; }
+
+      /* шапка — та сама, що у вікна програми й установника */
+      .bar { height: 36px; flex: none; display: flex; align-items: center; background: var(--bg); border-bottom: 1px solid var(--line); -webkit-app-region: drag; }
+      .bar .brand { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 7px; flex: 1; min-width: 0; font-size: 13px; }
+      .logo { display: grid; place-items: center; flex: none; width: 21px; height: 21px; }
+      .logo svg { width: 100%; height: 100%; display: block; }
+      .bar .name { font-weight: 600; }
+      .bar .page { color: var(--muted); }
+      .bar .page::before { content: '·'; margin-right: 6px; }
+      .bar .buttons { display: flex; height: 100%; -webkit-app-region: no-drag; }
+      .bar button { width: 46px; height: 100%; border: 0; background: transparent; color: var(--fg); display: grid; place-items: center; cursor: default; outline: none; }
+      .bar button:hover { background: var(--hover); }
+      .bar button:focus-visible { box-shadow: inset 0 0 0 2px var(--fg); }
+      .bar button.close:hover { background: #e81123; color: #fff; }
+      .bar button svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.2; }
+
+      /* вміст: 12px від країв вікна, між частинами 12px */
+      main { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 12px 12px 0; min-height: 0; }
+      .head { display: flex; align-items: center; gap: 12px; }
+      .alert { width: 48px; height: 48px; border-radius: 999px; flex: none; display: grid; place-items: center; background: var(--danger-soft); color: var(--danger); }
+      .alert svg { width: 26px; height: 26px; stroke: currentColor; fill: none; stroke-width: 2.8; stroke-linecap: round; }
+      .head .titles { min-width: 0; }
+      .head h1 { font-size: 22px; font-weight: 750; line-height: 1.2; letter-spacing: -0.02em; }
+      .head p { color: var(--muted); font-size: 15px; line-height: 1.4; margin-top: 2px; }
+      .head p:empty { display: none; }
+      /* технічні дані: м’яке тло, 12px усередині, моноширинний; довгі — прокручуються, їх можна виділити й скопіювати */
+      .details {
+        flex: 1 1 auto; min-height: 64px; overflow: auto; padding: 12px; border-radius: 12px; background: var(--soft);
+        font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.55; color: var(--muted);
+        white-space: pre-wrap; word-break: break-word; user-select: text; cursor: text;
+      }
+      /* смуга прокрутки — як у програмі (src/index.css): 10px, повзунок 4px на 3px від краю, без стрілок; у кут 12px не заходить */
+      ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+      ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+      ::-webkit-scrollbar-track:vertical { margin: 12px 0; }
+      ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+      ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 9999px; background: color-mix(in oklch, var(--fg) 20%, transparent) padding-box; }
+      ::-webkit-scrollbar-thumb:hover { background: color-mix(in oklch, var(--fg) 35%, transparent) padding-box; }
+      /* поле — як у програмі (components/ui/input.jsx): 40px, без окантовки, м’яке тло, заокруглення 12px */
+      .field {
+        height: 40px; width: 100%; flex: none; border: 0; border-radius: 12px; padding: 0 16px; background: var(--field); color: var(--fg);
+        font: inherit; font-size: 14px; outline: none; transition: background-color 0.15s;
+      }
+      .field:hover, .field:focus-visible { background: var(--field-hover); }
+      .field::placeholder { color: var(--placeholder); }
+      .field:disabled { opacity: 0.5; }
+
+      /* низ: 12px від країв, кнопки через 12px */
+      footer { display: flex; align-items: center; gap: 12px; padding: 12px; flex: none; }
+      footer .info { flex: 1; min-width: 0; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .btn {
+        height: 40px; padding: 0 20px; border-radius: 12px; border: 0; font: inherit; font-weight: 600; cursor: pointer; flex: none;
+        color: var(--primary-fg); display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+        background: var(--primary); background-image: var(--primary-grad);
+      }
+      /* переходи кольору — лише після першого показу (інакше «Надіслати» в режимі «не запустилась» на мить спалахує синім) */
+      body.ready .btn { transition: background-color 0.15s, color 0.15s; }
+      .btn:hover { background: var(--primary-hover); background-image: var(--primary-grad-hover); }
+      .btn:disabled { background: var(--soft); color: var(--muted); cursor: default; }
+      /* без тла в спокої — тло лише при наведенні */
+      .btn.secondary { background: transparent; color: var(--fg); }
+      .btn.secondary:hover { background: var(--soft); }
+      .btn.secondary:disabled { background: transparent; opacity: 0.5; }
+      /* після «Надіслати»: ✓ і стан замість кнопки, 40px */
+      .status { height: 40px; display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; flex: none; white-space: nowrap; }
+      .status svg { width: 16px; height: 16px; stroke: var(--primary); fill: none; stroke-width: 2.4; }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><linearGradient id="ebox-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4cc3ff"/><stop offset="1" stop-color="#2b63f0"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ebox-g)"/><path d="M11.5 9.5h9M11.5 16h7M11.5 22.5h9M11.5 9.5v13" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+        <span class="name">EBox</span>
+        <span class="page" id="barPage">Помилка</span>
+      </div>
+      <div class="buttons">
+        <button type="button" id="min" aria-label="Згорнути"><svg viewBox="0 0 14 14"><path d="M2 7h10" /></svg></button>
+        <button type="button" id="x" class="close" aria-label="Закрити"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8" /></svg></button>
+      </div>
+    </div>
+
+    <main>
+      <div class="head">
+        <span class="alert" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 6.5v7.5" /><path d="M12 18v.5" /></svg></span>
+        <div class="titles">
+          <h1 id="title"></h1>
+          <p id="text"></p>
+        </div>
+      </div>
+      <div class="details" id="details" tabindex="0" aria-label="Технічні дані"></div>
+      <input class="field" id="comment" maxlength="500" autocomplete="off" spellcheck="false" placeholder="Що ви робили перед помилкою? Необов’язково — допоможе знайти причину" />
+    </main>
+
+    <footer>
+      <span class="info" id="info">Без паролів і даних покупців</span>
+      <button type="button" class="btn" id="send">Надіслати розробнику</button>
+      <span class="status hidden" id="status" role="status"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><span id="statusText"></span></span>
+      <button type="button" class="btn hidden" id="restart">Перезапустити</button>
+    </footer>
+
+    <script>
+      const $ = (id) => document.getElementById(id)
+      $('min').onclick = () => window.crash.minimize()
+      $('x').onclick = () => window.crash.close()
+      $('restart').onclick = () => window.crash.restart()
+      addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') document.body.classList.add('keyboard')
+        // Esc закриває вікно, але не тоді, коли в полі коментаря вже щось написано (інакше текст пропаде без відправки)
+        if (e.key === 'Escape' && !(e.target.id === 'comment' && e.target.value)) window.crash.close()
+      })
+      addEventListener('mousedown', () => document.body.classList.remove('keyboard'))
+
+      // { kind, page, title, text, details, restart, theme }
+      const render = (info) => {
+        document.documentElement.dataset.theme = info.theme === 'dark' ? 'dark' : 'light'
+        $('barPage').textContent = info.page || 'Помилка'
+        $('title').textContent = info.title || 'Сталася помилка'
+        $('text').textContent = info.text || ''
+        $('details').textContent = info.details || ''
+        $('details').scrollTop = 0
+        // не запустилась — «Перезапустити» головна, «Надіслати» — без тла (одна акцентна кнопка на вікно)
+        $('restart').classList.toggle('hidden', !info.restart)
+        $('send').classList.toggle('secondary', Boolean(info.restart))
+        ;(info.restart ? $('restart') : $('send')).focus()
+        requestAnimationFrame(() => document.body.classList.add('ready'))
+      }
+
+      const setStatus = (text) => {
+        $('send').classList.add('hidden')
+        $('statusText').textContent = text
+        $('status').classList.remove('hidden')
+      }
+      let sending = false
+      $('send').onclick = async () => {
+        if (sending) return
+        sending = true
+        $('send').disabled = true
+        $('comment').disabled = true
+        $('send').textContent = 'Надсилаємо…'
+        try {
+          const result = await window.crash.send($('comment').value.trim())
+          // sent — дійшло; queued — немає зв’язку, лежить у черзі й піде, щойно буде інтернет
+          setStatus(result === 'queued' ? 'Надішлемо, щойно буде інтернет' : 'Звіт надіслано')
+        } catch {
+          sending = false
+          $('send').disabled = false
+          $('comment').disabled = false
+          $('send').textContent = 'Надіслати розробнику'
+          $('info').textContent = 'Не вдалося надіслати — спробуйте ще раз'
+        }
+      }
+      $('comment').addEventListener('keydown', (e) => e.key === 'Enter' && $('send').click())
+
+      window.crash.get().then(render)
+      window.crash.onUpdate(render)
+    </script>
+  </body>
+</html>

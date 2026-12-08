@@ -7,6 +7,10 @@
  *   GET  /api/client-errors      — останні помилки пристроїв цього акаунта за 14 днів (вкладка «Безпека»).
  * Кожна помилка — ще й рядок «CLIENT_ERROR …» у журналі сервера (Railway → Logs).
  * Захист від зливи: з однієї адреси — не більше 30 звітів за 10 хв; поля обрізаються; старші за 30 днів стираються.
+ *
+ * Звіт з вікна помилки програми для Windows (electron/crash.html, «Надіслати розробнику»; власник 2026-12-08) — kind 'desktop':
+ * версія / оболонка / інтерфейс — у version, опис і хвіст журналу — у stack, вид збою — у url (desktop:crash | start | update |
+ * last), Windows і коментар людини — у device. Їх надсилають лише за кнопкою, тож свій ліміт: 10 за годину з адреси.
  */
 import { ApiError } from './auth.js'
 import { pool } from './db.js'
@@ -15,24 +19,26 @@ import { clientIp } from './login-guard.js'
 const LIMIT = 30
 const WINDOW_MS = 10 * 60 * 1000
 const counters = new Map() // адреса → [час]
+const DESKTOP_LIMIT = 10
+const DESKTOP_WINDOW_MS = 60 * 60 * 1000
 
 const cut = (value, max) => (value == null ? null : String(value).slice(0, max))
 
-function allow(ip) {
+function allow(ip, { limit = LIMIT, windowMs = WINDOW_MS, key = ip } = {}) {
   const now = Date.now()
-  const list = (counters.get(ip) ?? []).filter((at) => now - at < WINDOW_MS)
-  if (list.length >= LIMIT) {
-    counters.set(ip, list)
+  const list = (counters.get(key) ?? []).filter((at) => now - at < windowMs)
+  if (list.length >= limit) {
+    counters.set(key, list)
     return false
   }
   list.push(now)
-  counters.set(ip, list)
+  counters.set(key, list)
   return true
 }
 
 setInterval(() => {
   const now = Date.now()
-  for (const [ip, list] of counters) if (!list.some((at) => now - at < WINDOW_MS)) counters.delete(ip)
+  for (const [key, list] of counters) if (!list.some((at) => now - at < DESKTOP_WINDOW_MS)) counters.delete(key)
 }, WINDOW_MS).unref()
 
 let lastCleanup = 0
@@ -53,9 +59,12 @@ async function store(entry) {
 
 /** POST /api/client-errors: { kind, message, stack, url, version, device }; who — якщо вхід є. */
 export async function reportClientError(req, body, who) {
-  if (!allow(clientIp(req))) return { ok: true, skipped: true }
+  const ip = clientIp(req)
+  const desktop = body?.kind === 'desktop'
+  if (!(desktop ? allow(ip, { limit: DESKTOP_LIMIT, windowMs: DESKTOP_WINDOW_MS, key: `desktop:${ip}` }) : allow(ip))) return { ok: true, skipped: true }
   const message = cut(body?.message, 500)
   if (!message) throw new ApiError(400, 'Немає тексту помилки')
+  const ua = cut(req.headers['user-agent'], 300)
   await store({
     userId: who?.user?.id ?? null,
     kind: cut(body.kind, 30) ?? 'error',
@@ -63,7 +72,9 @@ export async function reportClientError(req, body, who) {
     stack: cut(body.stack, 4000),
     url: cut(body.url, 300),
     version: cut(body.version, 100),
-    device: { ua: cut(req.headers['user-agent'], 300), screen: cut(body.device?.screen, 30), storage: cut(body.device?.storage, 20) },
+    device: desktop
+      ? { ua, os: cut(body.device?.os, 200), at: cut(body.device?.at, 40), comment: cut(body.device?.comment, 500) }
+      : { ua, screen: cut(body.device?.screen, 30), storage: cut(body.device?.storage, 20) },
   })
   return { ok: true }
 }
