@@ -4,8 +4,9 @@
  * Три режими одного .exe:
  *   1) ВСТАНОВЛЕННЯ — запустили файл «EBox-Setup-….exe» (electron-builder portable: розпаковується
  *      в тимчасову папку й задає PORTABLE_EXECUTABLE_FILE) → своє вікно встановлення в стилі EBox
- *      (setup.html): копіює програму в C:\Program Files (x86)\EBox (туди — з дозволом Windows, UAC: копіює
- *      окремий процес, див. copyElevated), ярлики, запис у «Програми та компоненти» (HKCU);
+ *      (setup.html): копіює програму в %LOCALAPPDATA%\Programs\EBox (папка користувача — без дозволу адміністратора;
+ *      у папку, куди пише лише адміністратор, — з дозволом Windows, UAC: копіює окремий процес, див. copyElevated),
+ *      ярлики, запис у «Програми та компоненти» (HKCU);
  *   2) ВИДАЛЕННЯ — EBox.exe --uninstall (з «Програми та компоненти») → те саме вікно в режимі видалення;
  *   3) ПРОГРАМА — вікно без системної рамки: зверху своя шапка (titlebar.html, 36px, у стилі й темі
  *      EBox), під нею — сама програма (WebContentsView), тож уся вёрстка по висоті вікна лишається як є.
@@ -65,33 +66,42 @@ protocol.registerSchemesAsPrivileged([
 // копіювання програми з правами адміністратора (папка в Program Files): ту саму EBox.exe з установника запускаємо через
 // UAC з цим ключем (шлях до завдання — base64url) — див. copyElevated
 const ELEVATED_ARG = '--ebox-elevated-copy='
+// видалення старої копії з Program Files після переїзду в папку користувача (removeProgramFilesCopy) — без параметрів
+const ELEVATED_REMOVE_ARG = '--ebox-elevated-remove'
+const elevatedRemove = process.argv.includes(ELEVATED_REMOVE_ARG)
 const elevatedJob = (() => {
   const arg = process.argv.find((a) => a.startsWith(ELEVATED_ARG))
   return arg ? Buffer.from(arg.slice(ELEVATED_ARG.length), 'base64url').toString('utf8') : ''
 })()
-if (elevatedJob) app.setPath('userData', path.join(app.getPath('temp'), 'ebox-elevated'))
-const isUninstall = !elevatedJob && process.argv.includes('--uninstall')
+if (elevatedJob || elevatedRemove) app.setPath('userData', path.join(app.getPath('temp'), 'ebox-elevated'))
+const isUninstall = !elevatedJob && !elevatedRemove && process.argv.includes('--uninstall')
 // запобіжник: EBox, що працює з папки, яку оновлюють, — завжди програма, не оновлювач
 const samePath = (a, b) => Boolean(a && b) && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
 const isSetup =
   !elevatedJob &&
+  !elevatedRemove &&
   !isUninstall && Boolean(process.env.PORTABLE_EXECUTABLE_FILE) && !samePath(path.dirname(process.execPath), process.env.EBOX_UPDATE_TARGET)
 // установник і видалення — окремою кнопкою на панелі задач, зі своїм значком: з ідентифікатором програми Windows бере
 // значок її ярлика зі свого кешу (у старої встановленої EBox — старий салатовий; власник 2026-12-04)
 app.setAppUserModelId(isSetup || isUninstall ? 'app.ebox.setup' : 'app.ebox.desktop')
 // знімки збоїв — лише на цьому комп’ютері (нікуди не надсилаються): за ними під час запуску видно, що минулого разу EBox
 // упала цілком (checkLastRun → вікно помилки)
-if (!elevatedJob) crashReporter.start({ uploadToServer: false })
+if (!elevatedJob && !elevatedRemove) crashReporter.start({ uploadToServer: false })
 
 /* ---------- шляхи встановлення ---------- */
 
 // EBOX_INSTALL_DIR — перевірка встановлення в тимчасову папку: тоді без ярликів і без запису в реєстр
 const TEST_INSTALL = Boolean(process.env.EBOX_INSTALL_DIR)
-// за замовчуванням — C:\Program Files (x86)\EBox (рішення власника 2026-12-04; до 0.1.37 — %LOCALAPPDATA%\Programs\EBox).
-// Уже встановлена EBox оновлюється там, де стоїть (installedInfo)
+// за замовчуванням — папка користувача %LOCALAPPDATA%\Programs\EBox: і встановлення, і кожне оновлення — без дозволу
+// адміністратора (власник 2026-12-08: «почему при каждом обновлении нужно разрешение администратора» → «Папка пользователя»;
+// так ставляться Discord, Slack, Telegram, VS Code). З 0.1.37 до 0.1.51 ставили в C:\Program Files (x86)\EBox (власник
+// 2026-12-04) — туди без UAC не записати, тож така EBox під час оновлення переїжджає в папку користувача (performInstall),
+// а стару копію прибирає один раз, з дозволом Windows (removeProgramFilesCopy). Інша своя папка — лишається.
 const PROGRAM_FILES_X86 = process.env['ProgramFiles(x86)'] || process.env.ProgramFiles || 'C:\\Program Files (x86)'
-const LEGACY_DIR = path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'Programs', APP_NAME)
-const INSTALL_DIR = process.env.EBOX_INSTALL_DIR || path.join(PROGRAM_FILES_X86, APP_NAME)
+// EBOX_TEST_OLD_DIR — перевірка переїзду: тимчасова папка замість Program Files
+const PROGRAM_FILES_DIR = process.env.EBOX_TEST_OLD_DIR || path.join(PROGRAM_FILES_X86, APP_NAME)
+const USER_DIR = path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'Programs', APP_NAME)
+const INSTALL_DIR = process.env.EBOX_INSTALL_DIR || USER_DIR
 const START_MENU_LNK = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', `${APP_NAME}.lnk`)
 const DESKTOP_LNK = path.join(app.getPath('desktop'), `${APP_NAME}.lnk`)
 // закріплена на панелі задач EBox
@@ -659,7 +669,7 @@ const crashView = () =>
  */
 function showCrashWindow(info) {
   try {
-    if (elevatedJob) return
+    if (elevatedJob || elevatedRemove) return
     // самоперевірка збірки — без вікон, хіба що перевіряємо саме їх (EBOX_SELFTEST_CRASH)
     if (process.env.EBOX_SELFTEST && !process.env.EBOX_SELFTEST_CRASH) return
     if (!app.isReady()) return void app.whenReady().then(() => showCrashWindow(info))
@@ -1606,7 +1616,7 @@ async function installedInfo() {
     const location = value('InstallLocation') || INSTALL_DIR
     return { version: value('DisplayVersion') || '?', location }
   } catch {
-    const found = [INSTALL_DIR, LEGACY_DIR].find((dir) => fs.existsSync(path.join(dir, `${APP_NAME}.exe`)))
+    const found = [INSTALL_DIR, PROGRAM_FILES_DIR].find((dir) => fs.existsSync(path.join(dir, `${APP_NAME}.exe`)))
     return found ? { version: '?', location: found } : null
   }
 }
@@ -1658,9 +1668,9 @@ async function createSetupWindow(mode, updateTarget) {
       mode,
       version: app.getVersion(),
       previous: info?.version ?? '',
-      // EBox у старій папці (%LOCALAPPDATA%Programs, до 0.1.37) переїжджає в C:Program Files (x86)EBox (власник 2026-12-04:
-      // «почему не в диск с program files 86 EBox?»); в іншій своїй папці — лишається там
-      dir: mode === 'uninstall' ? uninstallDir() : mode === 'update' ? updateTarget : info?.location && !samePath(info.location, LEGACY_DIR) ? info.location : INSTALL_DIR,
+      // EBox у Program Files (0.1.37–0.1.51) переїжджає в папку користувача (власник 2026-12-08: «Папка пользователя» — без
+      // дозволу адміністратора на кожне оновлення); в іншій своїй папці — лишається там
+      dir: mode === 'uninstall' ? uninstallDir() : mode === 'update' ? updateTarget : info?.location && !samePath(info.location, PROGRAM_FILES_DIR) ? info.location : INSTALL_DIR,
       size: String(sizeMb),
       autoStart: readSettings().autoStart ? '1' : '',
     },
@@ -1884,6 +1894,22 @@ async function removeDeadMachineEntries() {
   await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 20000 }).catch((err) => noteCrash('dead machine entries', err?.message))
 }
 
+/** Процес з правами адміністратора (див. removeProgramFilesCopy): видалити стару EBox з Program Files і вийти. */
+async function runElevatedRemove() {
+  const dir = path.join(PROGRAM_FILES_X86, APP_NAME)
+  try {
+    // лише папка EBox (є EBox.exe чи вона вже порожня) і лише коли стара EBox звідти не працює
+    const ours = !ofs.existsSync(dir) || ofs.existsSync(path.join(dir, `${APP_NAME}.exe`)) || ofs.readdirSync(dir).length === 0
+    if (ours && !(await runningFrom(dir))) {
+      for (const p of [dir, `${dir}.old`, `${dir}.installing`]) ofs.rmSync(p, { recursive: true, force: true })
+    }
+    await removeDeadMachineEntries()
+  } catch {
+    // щось тримає файл — лишиться
+  }
+  app.exit(0)
+}
+
 async function runElevatedCopy(jobFile) {
   let job
   try {
@@ -1915,8 +1941,12 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
   onProgress({ step: 'prepare' })
   // EBox у цій папці (стара версія чи ця) має бути закрита: інакше файли зайняті
   if (await runningFrom(target)) throw new Error('EBox зараз відкрита — закрийте її (і в треї) й натисніть ще раз')
-  // переїзд зі старої папки (%LOCALAPPDATA%ProgramsEBox): стара EBox теж має бути закрита, після встановлення її папку прибираємо
-  const moveFrom = !TEST_INSTALL && !samePath(LEGACY_DIR, target) && fs.existsSync(path.join(LEGACY_DIR, `${APP_NAME}.exe`)) ? LEGACY_DIR : null
+  // переїзд зі старої папки (Program Files — до 0.1.51; чи навпаки, якщо вибрали Program Files самі): стара EBox теж має бути
+  // закрита, після встановлення її папку прибираємо
+  const moveFrom =
+    [PROGRAM_FILES_DIR, ...(TEST_INSTALL ? [] : [USER_DIR])].find(
+      (old) => (!TEST_INSTALL || process.env.EBOX_TEST_OLD_DIR) && !samePath(old, target) && fs.existsSync(path.join(old, `${APP_NAME}.exe`))
+    ) ?? null
   if (moveFrom && (await runningFrom(moveFrom))) throw new Error('EBox зараз відкрита — закрийте її (і в треї) й натисніть ще раз')
   // Uninstall.exe — справжня програма видалення в папці (build/uninstaller, приїжджає з файлами програми); ярлик
   // «Видалити EBox.lnk» з 0.1.44 більше не потрібен (власник 2026-12-06: «а почему ярлык а не именно программа удаления?»)
@@ -1930,6 +1960,7 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
   const settings = { ...readSettings(), autoStart: Boolean(autoStart) }
   writeSettings(settings)
   if (TEST_INSTALL) {
+    if (moveFrom) await removeOldCopy(moveFrom)
     onProgress({ step: 'done', bytes: total, total, files: totalFiles, totalFiles })
     return { installDir: target }
   }
@@ -1955,17 +1986,41 @@ async function performInstall({ desktopShortcut = true, autoStart = false, dir }
   // Windows кешує значки (ярлики, панель задач): після встановлення / оновлення оновлюємо кеш, інакше ще довго видно
   // старий значок (так було з темним значком 0.1.22 — зауваження власника 2026-11-20)
   await run(path.join(process.env.WINDIR || 'C:\\Windows', 'System32', 'ie4uinit.exe'), ['-show'], { timeout: 15000 }).catch(() => {})
-  if (moveFrom) {
-    for (const dir of [moveFrom, `${moveFrom}.old`, `${moveFrom}.installing`]) {
-      try {
-        ofs.rmSync(dir, { recursive: true, force: true })
-      } catch {
-        // щось ще тримає файл — лишиться; ярлики й запис уже ведуть у нову папку
-      }
-    }
-  }
+  if (moveFrom) await removeOldCopy(moveFrom)
   onProgress({ step: 'done', bytes: total, total, files: totalFiles, totalFiles })
   return { installDir: target }
+}
+
+/**
+ * Прибрати стару копію після переїзду. Своя папка (була в папці користувача) — просто видаляємо. Program Files — без
+ * адміністратора не видалити: один раз просимо дозволу Windows (removeProgramFilesCopy); не дозволили — лишається (ярлики,
+ * запис у «Програми та компоненти» й автозапуск уже ведуть у нову папку).
+ */
+async function removeOldCopy(dir) {
+  for (const p of [dir, `${dir}.old`, `${dir}.installing`]) {
+    try {
+      ofs.rmSync(p, { recursive: true, force: true })
+    } catch {
+      // нема прав чи щось ще тримає файл — нижче
+    }
+  }
+  if (!ofs.existsSync(dir) || TEST_INSTALL || !samePath(dir, PROGRAM_FILES_DIR)) {
+    if (ofs.existsSync(dir)) noteCrash('old copy left', dir)
+    return
+  }
+  noteCrash('old copy in Program Files — removing with UAC', dir)
+  await removeProgramFilesCopy().catch((err) => noteCrash('old copy left', dir, err?.message))
+}
+
+/**
+ * Видалити стару EBox з Program Files: та сама EBox.exe з дозволом Windows (UAC) і ключем --ebox-elevated-remove. Що
+ * видаляти, процес адміністратора НЕ бере ззовні (файл завдання в тимчасовій папці міг би підмінити хто завгодно), а
+ * обчислює сам — лише %ProgramFiles(x86)%\EBox (і .old / .installing поруч). Чекаємо, поки закінчить (до 2 хв).
+ */
+async function removeProgramFilesCopy() {
+  const q = (s) => `'${String(s).replace(/['‘’‚‛]/g, "$&$&")}'`
+  await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process -FilePath ${q(process.execPath)} -ArgumentList ${q(ELEVATED_REMOVE_ARG)} -Verb RunAs`])
+  for (let i = 0; i < 240 && ofs.existsSync(path.join(PROGRAM_FILES_DIR, `${APP_NAME}.exe`)); i += 1) await new Promise((r) => setTimeout(r, 500))
 }
 
 /**
@@ -2033,12 +2088,14 @@ async function healUninstallEntry() {
 }
 
 async function runSilentUpdate() {
-  const target = process.env.EBOX_UPDATE_TARGET || INSTALL_DIR
+  const from = process.env.EBOX_UPDATE_TARGET || INSTALL_DIR
+  // EBox з Program Files (0.1.37–0.1.51) переїжджає в папку користувача — далі оновлюється без дозволу адміністратора
+  const target = samePath(from, PROGRAM_FILES_DIR) ? INSTALL_DIR : from
   createSetupWindow('update', target)
   const send = (channel, value) => setupWindow && !setupWindow.isDestroyed() && setupWindow.webContents.send(channel, value)
   try {
     send('setup:progress', { step: 'prepare', waiting: true })
-    for (let i = 0; i < 240 && (await runningFrom(target)); i += 1) await new Promise((r) => setTimeout(r, 500))
+    for (let i = 0; i < 240 && ((await runningFrom(from)) || (await runningFrom(target))); i += 1) await new Promise((r) => setTimeout(r, 500))
     await performInstall({ dir: target, desktopShortcut: fs.existsSync(DESKTOP_LNK), autoStart: readSettings().autoStart }, (v) => send('setup:progress', v))
     if (process.env.EBOX_UPDATE_LAUNCH === '1') launchApp(path.join(target, `${APP_NAME}.exe`))
     send('setup:updated', true)
@@ -2186,7 +2243,7 @@ ipcMain.handle('system:uninstall', () => {
 
 /* ---------- запуск ---------- */
 
-if (!elevatedJob && !isSetup && !isUninstall && !app.requestSingleInstanceLock()) {
+if (!elevatedJob && !elevatedRemove && !isSetup && !isUninstall && !app.requestSingleInstanceLock()) {
   log('second instance — quit')
   app.quit()
 } else {
@@ -2195,6 +2252,7 @@ if (!elevatedJob && !isSetup && !isUninstall && !app.requestSingleInstanceLock()
   app.whenReady().then(() => {
     log('ready', elevatedJob ? 'elevated-copy' : isSetup ? 'setup' : isUninstall ? 'uninstall' : 'app')
     if (elevatedJob) return runElevatedCopy(elevatedJob)
+    if (elevatedRemove) return runElevatedRemove()
     if (isSetup && process.env.EBOX_UPDATE === '1') return runSilentUpdate()
     if (isSetup) return createSetupWindow('install')
     if (isUninstall) return createSetupWindow('uninstall')
@@ -2219,6 +2277,6 @@ if (!elevatedJob && !isSetup && !isUninstall && !app.requestSingleInstanceLock()
   })
   app.on('window-all-closed', () => {
     // програма в треї живе й без вікон; виходимо лише в режимах встановлення / видалення
-    if (elevatedJob || isSetup || isUninstall || quitting || !tray) app.quit()
+    if (elevatedJob || elevatedRemove || isSetup || isUninstall || quitting || !tray) app.quit()
   })
 }
