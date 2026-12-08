@@ -147,6 +147,8 @@ export async function printHtml(html, { printer = '', width, height, dpi } = {})
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'
+  // ізольована рамка (аудит 2026-12-08): скрипти в ній не виконуються — вміст чека з даних мережі; allow-modals — для print()
+  frame.setAttribute('sandbox', 'allow-same-origin allow-modals')
   document.body.appendChild(frame)
   const doc = frame.contentWindow.document
   doc.open()

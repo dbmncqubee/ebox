@@ -20,6 +20,9 @@ const USERS_KEY = 'ebox.mock.users' // публічні профілі люде�
 const ACCOUNTS_KEY = 'ebox.mock.accounts'
 const ACTIVE_KEY = 'ebox.mock.activeAccount'
 const DEVICE_KEY = 'ebox.mock.deviceId'
+// секрет пристрою для «відомих пристроїв» (server/auth.js) і позначка, що сервер його вже запам’ятав для профілю
+const DEVICE_SECRET_KEY = 'ebox.deviceSecret'
+const TRUSTED_KEY = 'ebox.deviceTrusted'
 const LEGACY_SESSION_KEY = 'ebox.mock.session'
 
 export class AuthError extends Error {
@@ -151,7 +154,25 @@ export function thisDevice() {
   return { id: getDeviceId(), name: deviceName }
 }
 
-const deviceForServer = () => ({ deviceId: getDeviceId(), ...describeDevice() })
+/**
+ * Секрет цього пристрою (не показується й не йде нікуди, крім входу): сервер запам’ятовує пристрої, з яких уже входили з
+ * правильним паролем, і чужі помилки пароля не блокують вхід із них (аудит 2026-12-08).
+ */
+function getDeviceSecret() {
+  let secret = readRaw(DEVICE_SECRET_KEY)
+  if (!/^[\w-]{32,128}$/.test(secret ?? '')) {
+    const bytes = crypto.getRandomValues(new Uint8Array(32))
+    secret = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    try {
+      localStorage.setItem(DEVICE_SECRET_KEY, secret)
+    } catch {
+      // без сховища — секрет на цей запуск
+    }
+  }
+  return secret
+}
+
+const deviceForServer = () => ({ deviceId: getDeviceId(), secret: getDeviceSecret(), ...describeDevice() })
 
 /* ---------- подписка на изменения (для React) ---------- */
 
@@ -514,3 +535,20 @@ export function getPublicProfile(id) {
   const user = readJson(USERS_KEY, []).find((u) => u.id === id)
   return user ? toPublicProfile(user) : null
 }
+
+/**
+ * Пристрої, на яких уже увійшли (до появи «відомих пристроїв»), — запам’ятати на сервері один раз для кожного профілю:
+ * інакше чужі помилки пароля блокували б їм наступний вхід (аудит 2026-12-08, server/auth.js trustDevice).
+ */
+async function trustThisDevice() {
+  for (const account of readJson(ACCOUNTS_KEY, [])) {
+    if (!account?.token || readRaw(`${TRUSTED_KEY}.${account.id}`)) continue
+    try {
+      await apiFetch('/api/auth/device', { token: account.token, body: { device: deviceForServer() } })
+      localStorage.setItem(`${TRUSTED_KEY}.${account.id}`, '1')
+    } catch {
+      // немає зв’язку чи вхід уже недійсний — спробуємо під час наступного запуску
+    }
+  }
+}
+if (typeof window !== 'undefined') setTimeout(() => trustThisDevice(), 8000)

@@ -840,18 +840,38 @@ async function printPage({ html, silent = true, deviceName, pageSize, dpi, copie
   }
 }
 
-ipcMain.handle('printers:print', (_e, options = {}) => printPage(options))
+/**
+ * Назва принтера зі сторінки — лише одна з тих, що є в системі (аудит 2026-12-08): вона йде аргументом у PowerShell, і
+ * значення на кшталт «-щось» зайняло б чужий параметр скрипта. Порожня — принтер за замовчуванням.
+ */
+async function knownPrinter(deviceName) {
+  if (deviceName == null || deviceName === '') return ''
+  const wc = appView?.webContents ?? mainWindow?.webContents
+  const list = wc ? await wc.getPrintersAsync() : []
+  if (typeof deviceName !== 'string' || !list.some((p) => p.name === deviceName)) throw new Error('Принтер не знайдено — виберіть його ще раз у налаштуваннях')
+  return deviceName
+}
+
+ipcMain.handle('printers:print', async (event, options = {}) => fromApp(event) ?? printPage({ ...options, deviceName: await knownPrinter(options?.deviceName) }))
 
 /* ---------- банківський термінал (electron/terminal.cjs): з’єднання для сторінки ---------- */
 
-ipcMain.handle('terminal:open', (event, request) =>
-  terminal.openLink(request, (channel, payload) => {
+// лише сама програма (app://ebox чи EBOX_DEV_URL розробника), не вкладена чужа сторінка (аудит 2026-12-08)
+function fromApp(event) {
+  const url = event?.senderFrame?.url ?? ''
+  const dev = process.env.EBOX_DEV_URL
+  if (!url.startsWith('app://ebox/') && !(dev && url.startsWith(dev))) throw new Error('Недоступно')
+}
+
+ipcMain.handle('terminal:open', (event, request) => {
+  fromApp(event)
+  return terminal.openLink(request, (channel, payload) => {
     if (!event.sender.isDestroyed()) event.sender.send(`terminal:${channel}`, payload)
   })
-)
-ipcMain.handle('terminal:send', (_e, { id, text } = {}) => terminal.sendLink(id, text))
-ipcMain.handle('terminal:close', (_e, id) => terminal.closeLink(id))
-ipcMain.handle('terminal:scan', (_e, request) => terminal.scanLan(request))
+})
+ipcMain.handle('terminal:send', (event, { id, text } = {}) => (fromApp(event), terminal.sendLink(id, text)))
+ipcMain.handle('terminal:close', (event, id) => (fromApp(event), terminal.closeLink(id)))
+ipcMain.handle('terminal:scan', (event, request) => (fromApp(event), terminal.scanLan(request)))
 app.on('before-quit', () => terminal.closeAll())
 
 /* ---------- друк етикеток: картинкою точно в розмір ---------- */
@@ -1059,7 +1079,9 @@ async function printLabelImage(png, { deviceName, width, height, copies }) {
 }
 
 // етикетка: html — ОДНА копія, width × height — мм сторінки (з поворотом), copies — скільки; dpi — з драйвера
-ipcMain.handle('printers:print-label', async (_e, { html, deviceName, width, height, copies = 1 } = {}) => {
+ipcMain.handle('printers:print-label', async (event, { html, deviceName: asked, width, height, copies = 1 } = {}) => {
+  fromApp(event)
+  const deviceName = await knownPrinter(asked)
   const w = Number(width)
   const h = Number(height)
   const d = process.platform === 'win32' ? await printerDpi(deviceName) : 203

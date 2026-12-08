@@ -39,6 +39,8 @@ function check({ id, kind, host, port } = {}) {
   // термінал у мережі — не службові порти (до 1024: спільні папки, вхід у роутер тощо)
   if (kind === 'ws' && (!['localhost', '127.0.0.1'].includes(host.trim()) || p !== WS_PORT)) throw new Error('Драйвер банку — лише на цьому комп’ютері, порт 3000')
   if (!Number.isInteger(p) || p < MIN_PORT || p > 65535) throw new Error(`Неправильний порт: від ${MIN_PORT} до 65535`)
+  // аудит 2026-12-08: термінал у мережі — окремий пристрій; до служб самого комп’ютера (бази, драйвери) сторінка напряму не ходить
+  if (kind === 'tcp' && (host.trim() === 'localhost' || /^127\./.test(host.trim()))) throw new Error('Адреса термінала — в мережі магазину, не цей комп’ютер')
   return { id, kind, host: host.trim(), port: p }
 }
 

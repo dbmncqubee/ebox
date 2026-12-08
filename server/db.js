@@ -34,6 +34,15 @@ CREATE TABLE IF NOT EXISTS sessions (
   last_active_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+-- відомі пристрої (аудит 2026-12-08): секрет пристрою (sha256), з якого вже входили з правильним паролем. Чужі помилки
+-- пароля ставлять паузу лише «невідомим» пристроям — власника з його комп’ютера / телефона заблокувати не можна (server/auth.js)
+CREATE TABLE IF NOT EXISTS trusted_devices (
+  user_id     text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  secret_hash text NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  last_at     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, secret_hash)
+);
 
 -- стара модель працівників (акаунти створював власник): kind/employer_id/status/invite_* читає лише перехід
 -- server/members.js migrateLegacyStaff; ID-код «XXXX-XXXX-XXXX» більше не потрібен — у нових порожній

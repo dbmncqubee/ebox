@@ -11,6 +11,8 @@ import { startDeviceTerminals } from '@/lib/device-terminals'
 import '@/lib/desktop-update'
 // шрифт інтерфейсу — Jost (кирилиця включно)
 import '@fontsource-variable/jost'
+// перевірка форм (zod) — без генерування коду рядком: сайт має обов’язкову CSP без 'unsafe-eval' (аудит 2026-12-08)
+import { config as zodConfig } from 'zod'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App, { startPageReady } from '@/App'
@@ -21,6 +23,7 @@ import { applyTheme } from '@/lib/theme'
 
 // звіти про помилки на наш сервер (lib/error-report.js) — найпершим, щоб ловити й помилки запуску
 installErrorReporting()
+zodConfig({ jitless: true })
 
 // Сайт: коротку адресу (ebox.org.ua, без «#/…») набрали чи відкрили посиланням — головна з привітанням, і після входу
 // (рішення власника 2026-12-02; там «Продовжити роботу»). F5 / «Оновити» лишає там, де був; програма для Windows — одразу програма.

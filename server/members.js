@@ -112,6 +112,11 @@ export async function cancelInvite({ user }, body) {
 const LINK_EXPIRED = () => new ApiError(410, 'Посилання вже використано або воно застаріло. Попросіть у власника нове.', { code: 'LINK_EXPIRED' })
 // посилання старого вигляду (до 2026-12-01, без ПІБ і пошти) — більше не діють
 const usable = (row) => row && !row.used_at && new Date(row.expires_at) > new Date() && row.email
+// посилання довіреного діє, лише поки він сам у мережі, довірений і не на паузі (аудит 2026-12-08): звільнили чи забрали право
+// «Працівники» — його посилання більше нікого не додають
+const inviterActive = (network, row) =>
+  row.created_by === network.ownerId ||
+  (memberIdsOf(network).includes(row.created_by) && isTrusted(network, row.created_by) && !network.staffAccess?.[row.created_by]?.paused)
 
 const ownerLabel = (row) => {
   const p = row?.profile ?? {}
@@ -124,6 +129,7 @@ export async function inviteInfo(token) {
   const row = (await pool.query('SELECT * FROM invites WHERE hash = $1', [sha256(String(token ?? ''))])).rows[0]
   if (!usable(row)) throw LINK_EXPIRED()
   const network = await loadNetwork(row.network_id)
+  if (!inviterActive(network, row)) throw LINK_EXPIRED()
   const owner = (await pool.query('SELECT profile FROM users WHERE id = $1', [network.ownerId])).rows[0]
   const names = new Map(places(network).map((p) => [p.id, p.name]))
   const { lastName, firstName, middleName, email, expiresAt } = inviteOf(row)
@@ -161,6 +167,9 @@ function rulesFromInvite(network, row) {
 export async function acceptInvite(body) {
   validatePassword(body?.password)
   const hash = sha256(String(body?.token ?? ''))
+  // хто запрошував — ще може запрошувати (до транзакції: мережу читаємо окремим запитом)
+  const pending = (await pool.query('SELECT network_id, created_by FROM invites WHERE hash = $1', [hash])).rows[0]
+  if (pending && !inviterActive(await loadNetwork(pending.network_id).catch(() => ({ ownerId: null })), pending)) throw LINK_EXPIRED()
   const client = await pool.connect()
   let row
   let account

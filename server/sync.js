@@ -344,6 +344,29 @@ async function checkOpening(client, data) {
   if (rows.length) throw forbidden('«Початковий залишок» — лише для нового товару')
 }
 
+/**
+ * Оплата відкладеного кошика (paid, payments) — лише чеком, який справді пробила серверна каса цієї мережі, і на ту саму суму
+ * (аудит 2026-12-08): інакше продавець міг би записати кошику вигадану оплату й «видати» товар без грошей.
+ */
+async function checkCartPayments(client, old, data) {
+  const fresh = []
+  if (data.paid && !old?.paid) fresh.push(data.paid)
+  if (Array.isArray(data.payments)) fresh.push(...data.payments.slice((old?.payments ?? []).length))
+  for (const p of fresh) {
+    const receiptId = String(p?.receiptId ?? '')
+    const { rows } = await client.query(
+      `SELECT r FROM records, jsonb_array_elements(data->'receipts') r
+       WHERE collection IN ('shifts', 'shiftsHistory') AND NOT deleted AND data->>'runtime' = 'server' AND data->>'networkId' = $1
+         AND data->'receipts' @> $2::jsonb AND r->>'id' = $3 LIMIT 1`,
+      [String(data.networkId), JSON.stringify([{ id: receiptId }]), receiptId]
+    )
+    const r = rows[0]?.r
+    if (!receiptId || !r || r.type === 'return' || Math.abs(Number(r.total) - Number(p.amount)) > 0.005) {
+      throw forbidden('Оплату відкладеного кошика записує лише чек каси')
+    }
+  }
+}
+
 /** Бонуси покупця, якого каса вже записала в чек, а його картка прийшла щойно: за чеками відкритих змін. null — чеків немає. */
 async function earnedBonus(client, networkId, customerId) {
   const { rows } = await client.query(
@@ -472,6 +495,7 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
         const earned = await earnedBonus(client, data.networkId, id)
         data = { ...data, bonus: earned != null ? Math.round((earned + carried) * 100) / 100 : carried || (a.owner ? Number(data.bonus) || 0 : 0) }
       }
+      if (collection === 'savedCarts' && !a.owner) await checkCartPayments(client, old, data)
       if (collection === 'stockDocs') {
         if (!old && isOpening(a, data)) await checkOpening(client, data)
         if (!a.owner && !a.purchase && data.type !== 'receipt' && data.type !== 'order') data = await fillPrices(client, data)

@@ -19,6 +19,8 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
 import { ApiError } from './auth.js'
 import { pool } from './db.js'
 import { payerCardOfKey } from './payer-card.js'
+import { inspectKey, materialFromStored } from './fiscal/signer.js'
+import { describeCertificate, findCertificates, ownerCertificate } from '../src/lib/x509.js'
 
 const SECRET = process.env.KEP_SECRET || ''
 const KEY = SECRET ? createHash('sha256').update(`ebox-kep:${SECRET}`).digest() : null
@@ -115,6 +117,26 @@ async function savePayer(userId, taxId, payer) {
   return rows[0] ? orgOf(rows[0]) : null
 }
 
+// перевірки з підробленою ДПС на цьому комп’ютері (scripts/*selftest*): ключі там не справжні
+const FAKE_KEYS_FOR_TEST = process.env.FISCAL_UNSIGNED_FOR_TEST === '1' && /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(process.env.DPS_FS_BASE ?? '')
+
+/**
+ * РНОКПП / ЄДРПОУ — із самого ключа (сервер відкриває його паролем), а якщо в ключі коду немає — із сертифіката, що прийшов
+ * разом із ним (аудит 2026-12-08): раніше код брали з даних, які надіслав пристрій, і ключ можна було записати на чужий код.
+ */
+async function taxIdOfKey(material) {
+  let opened
+  try {
+    opened = await inspectKey(materialFromStored(material))
+  } catch (error) {
+    throw new ApiError(400, error?.message || 'Ключ не відкрився — перевірте пароль', { code: 'BAD_KEY', field: 'password' })
+  }
+  if (opened?.taxId) return opened.taxId
+  const files = [material.data, material.certData, material.encCertData].filter(Boolean)
+  const certs = files.flatMap((text) => findCertificates(new Uint8Array(Buffer.from(String(text).replace(/^data:[^,]*,/, ''), 'base64'))))
+  return certs.length ? describeCertificate(ownerCertificate(certs)).taxId : null
+}
+
 /** POST /api/kep { info, material } — додати організацію (ключ із РНОКПП / ЄДРПОУ) або замінити ключ тієї самої. */
 export async function kepSave(who, body) {
   // ключ КЕП додає лише власник бізнесу (рішення власника 2026-12-01); працівник продає від імені організації власника
@@ -125,8 +147,12 @@ export async function kepSave(who, body) {
     throw new ApiError(400, 'Немає файлу ключа або пароля')
   }
   if (material.data.length + String(material.certData ?? '').length + String(material.encCertData ?? '').length > MAX_KEY_CHARS) throw new ApiError(413, 'Завеликий ключ')
-  const info = publicOf(body.info)
-  const taxId = cleanTax(info.taxId)
+  const sent = publicOf(body.info)
+  const taxId = cleanTax(FAKE_KEYS_FOR_TEST ? sent.taxId : await taxIdOfKey(material))
+  if (!FAKE_KEYS_FOR_TEST && sent.taxId && cleanTax(sent.taxId) !== taxId) {
+    throw new ApiError(400, 'Код у ключі не збігається з кодом сертифіката — додайте сертифікат саме цього ключа', { code: 'TIN_MISMATCH', field: 'certFile' })
+  }
+  const info = { ...sent, taxId }
   if (!/^\d{8,10}$/.test(taxId)) throw new ApiError(400, 'У ключі немає РНОКПП чи ЄДРПОУ — додайте файл сертифіката', { code: 'NO_TIN', field: 'certFile' })
   const userId = who.user.id
   const count = (await pool.query('SELECT count(*)::int AS n FROM kep_orgs WHERE user_id = $1 AND tax_id <> $2', [userId, taxId])).rows[0].n

@@ -193,7 +193,8 @@ try {
   check('продавець: відкласти кошик у своєму магазині', passes(await push(seller, saved({ id: 'vk1' }))))
   check('…у чужому магазині; комірник і гість — ні', fails(await push(seller, saved({ id: 'vk2', storeId: 's2' }))) && fails(await push(keeper, saved({ id: 'vk3' }))) && fails(await push(guest, saved({ id: 'vk4' }))))
   check('…комірник відкладених кошиків не бачить, власник — так', !find(await pull(keeper), 'savedCarts', 'vk1') && find(await pull(owner), 'savedCarts', 'vk1')?.name === 'Замовлення')
-  const paidCart = { receiptId: 'a1', amount: 650, at: now }
+  check('…вигадана оплата (чека каси немає чи сума інша) — ні', fails(await push(seller, saved({ id: 'vk6', paid: { receiptId: 'nope', amount: 650, at: now } }))) && fails(await push(seller, saved({ id: 'vk7', paid: { receiptId: 'a1', amount: 650, at: now } }))) && fails(await push(seller, saved({ id: 'vk8', payments: [{ receiptId: 'nope', amount: 50, at: now }] }))))
+  const paidCart = { receiptId: 'a1', amount: 100, at: now }
   await push(seller, saved({ id: 'vk5', paid: paidCart }))
   check('…оплату не змінюють, оплачений не видаляють', fails(await push(seller, saved({ id: 'vk5', paid: { ...paidCart, amount: 1 } }))) && fails(await push(seller, { type: 'delete', collection: 'savedCarts', id: 'vk5' })))
   const issued = await push(seller, saved({ id: 'vk5', status: 'issued', paid: paidCart }))
@@ -241,6 +242,12 @@ try {
   // прибрати людину — лише сервером («Звільнити», server/members.js): довірений звільняє звичайного, іншого довіреного — ні
   const keeperFire = await api('/api/members/status', admin.token, { networkId: 'n1', userId: id(keeper), status: 'fired' })
   check('довірений не звільняє іншого довіреного', keeperFire?.code === 'FORBIDDEN', keeperFire)
+  // посилання довіреного, в якого забрали право «Працівники», більше нікого не додає (аудит 2026-12-08)
+  const keeperLink = await api('/api/members/invite', keeper.token, { networkId: 'n1', lastName: 'Від', firstName: 'Комірника', email: `${randomUUID()}@t.test`, storeIds: ['s1'], preset: null })
+  const nk = find(await pull(owner), 'networks', 'n1')
+  await push(owner, put('networks', { ...nk, memberPermissions: { ...nk.memberPermissions, [id(keeper)]: { v: 2, network: {}, locations: nk.memberPermissions[id(keeper)].locations } } }))
+  const lateJoin = await api('/api/members/join', null, { token: keeperLink.token, password: 'Passw0rd1' })
+  check('…посилання колишнього довіреного не діє', Boolean(keeperLink.token) && lateJoin?.code === 'LINK_EXPIRED', { keeperLink, lateJoin })
   await push(admin, put('networks', { ...seen2, memberIds: seen2.memberIds.filter((x) => x !== id(guest)) }))
   check('з пристрою людину не прибрати', find(await pull(owner), 'networks', 'n1').memberIds.includes(id(guest)))
   await api('/api/members/status', admin.token, { networkId: 'n1', userId: id(guest), status: 'fired' })

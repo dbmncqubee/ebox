@@ -5,7 +5,8 @@
  *   node scripts/restore-photos.cjs <папка з фото> [адреса сайту]
  * Файли — будь-які назви; id фото сервер рахує сам (sha256 вмісту) і бере лише ті, що є в товарах. Спершу питає, яких
  * фото на сервері немає (за назвою файла = id, якщо вона така), і відправляє тільки їх, по 4 одночасно.
- * Ключ — .claude/desktop-upload-token (той самий, що для завантаження програми; у git і на екран не потрапляє).
+ * Ключ — .claude/photo-admin-token (той самий, що змінна PHOTO_ADMIN_TOKEN на Railway; окремий від ключа завантаження
+ * програми; у git і на екран не потрапляє).
  */
 const fs = require('fs')
 const path = require('path')
@@ -14,7 +15,7 @@ const crypto = require('crypto')
 const root = path.join(__dirname, '..')
 const dir = process.argv[2]
 const SERVER = (process.argv[3] || 'https://ebox.org.ua').replace(/\/+$/, '')
-const tokenFile = path.join(root, '.claude', 'desktop-upload-token')
+const tokenFile = path.join(root, '.claude', 'photo-admin-token')
 if (!dir || !fs.existsSync(dir)) {
   console.error('Вкажіть папку з фото: node scripts/restore-photos.cjs <папка>')
   process.exit(1)

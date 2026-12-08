@@ -17,6 +17,7 @@ import { brotliCompress, constants as zlibConstants, createGzip, gzip } from 'no
 import { createHash } from 'node:crypto'
 
 import { handleApi, startApi } from './server/api.js'
+import { clientIp, LIMITS, overLimit } from './server/login-guard.js'
 import { desktopLatest, handleDesktopUpload, loadDesktopLatest, onDesktopRelease, serveDesktopFile } from './server/desktop.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -52,20 +53,19 @@ const COMPRESSIBLE = /^(text\/|application\/(json|javascript|wasm)|image\/svg)/
 function inlineScriptHashes() {
   try {
     const html = readFileSync(path.join(root, 'index.html'), 'utf8')
-    return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`)
+    // браузер рахує геш тексту скрипту з переносами рядків LF (HTML так нормалізує CRLF), а dist збирається й на Windows
+    return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1].replace(/\r\n?/g, '\n')).digest('base64')}'`)
   } catch {
     return []
   }
 }
 
 /**
- * Політика вмісту (CSP). Обов’язково — те, що нічого не ламає: сторінку не можна вбудувати в чужий сайт, підмінити
- * базову адресу, вставити плагін чи відправити форму кудись. Повна політика (лише свої скрипти, свої й перелічені
- * адреси для запитів) — поки «лише звіт» (Report-Only): порушення приходять у /api/client-errors і в журнал сервера;
- * коли тиждень без порушень — вмикаємо її обов’язково.
+ * Політика вмісту (CSP), обов’язкова (аудит 2026-12-08; до того — «лише звіт»): лише свої скрипти, свої й перелічені адреси
+ * для запитів; сторінку не можна вбудувати в чужий сайт, підмінити базову адресу, вставити плагін чи відправити форму кудись.
+ * Порушення приходять у /api/client-errors/csp і в журнал сервера.
  */
-const CSP_ENFORCED = "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"
-const CSP_REPORT = [
+const CSP_ENFORCED = [
   "default-src 'self'",
   `script-src 'self' 'wasm-unsafe-eval' ${inlineScriptHashes().join(' ')}`.trim(),
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
@@ -90,7 +90,6 @@ const SECURITY_HEADERS = {
   // камера — лише своя сторінка (сканер штрихкодів); мікрофон і геолокація не потрібні
   'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()',
   'Content-Security-Policy': CSP_ENFORCED,
-  'Content-Security-Policy-Report-Only': CSP_REPORT,
 }
 
 /**
@@ -104,6 +103,11 @@ async function proxyDps(req, res, rest) {
   const pathOnly = rest.split('?')[0]
   if (req.method !== 'POST' || !DPS_PATHS.has(pathOnly)) {
     res.writeHead(404, SECURITY_HEADERS)
+    return res.end()
+  }
+  // не більше LIMITS.dpsPerIp запитів за хвилину з однієї адреси (аудит 2026-12-08): проксі не стає «відкритим каналом» до ДПС
+  if (overLimit(`dps:${clientIp(req)}`, LIMITS.dpsPerIp)) {
+    res.writeHead(429, { 'Retry-After': '60', ...SECURITY_HEADERS })
     return res.end()
   }
   try {

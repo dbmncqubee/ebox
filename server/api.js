@@ -7,7 +7,7 @@ import { promisify } from 'node:util'
 import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib'
 
 import * as auth from './auth.js'
-import { assertRate, clientIp } from './login-guard.js'
+import { assertRate, clientIp, LIMITS, overLimit } from './login-guard.js'
 import { listClientErrors, reportClientError, reportCsp } from './client-errors.js'
 import * as members from './members.js'
 import { ApiError } from './auth.js'
@@ -22,7 +22,7 @@ import { publicReceiptById } from './ereceipt.js'
 import * as terminals from './terminals.js'
 import * as workplace from './workplace.js'
 import { fetchPhoto, missingPhotos, readRaw, restorePhoto, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
-import { hasUploadKey } from './desktop.js'
+import { hasPhotoAdminKey } from './desktop.js'
 import { startHousekeeping } from './housekeeping.js'
 
 const MAX_BODY = 30 * 1024 * 1024 // старі фото товарів у записах (data-URL), поки пристрої не перевели їх у файли
@@ -133,8 +133,12 @@ export async function handleApi(req, res, url) {
     res.end()
     return true
   }
+  // загальний ліміт з однієї адреси (аудит 2026-12-08): щедрий, лише проти «молотіння» сервера
+  const ip = clientIp(req)
+  if (overLimit(`api:${ip}`, LIMITS.apiPerIp)) return send(res, 429, { error: 'Забагато запитів. Спробуйте за хвилину.', code: 'TOO_MANY_REQUESTS' }), true
   // позначка часу на КЕП для документів ПРРО (без бази й входу; лише сервери TSP центрів КЕП)
   if (req.method === 'POST' && url.pathname === '/api/tsp') {
+    if (overLimit(`tsp:${ip}`, LIMITS.tspPerIp)) return send(res, 429, { error: 'Забагато запитів. Спробуйте за хвилину.', code: 'TOO_MANY_REQUESTS' }), true
     await proxyTsp(req, res, url, CORS)
     return true
   }
@@ -159,12 +163,16 @@ export async function handleApi(req, res, url) {
     }
     // загублені фото з резервної копії — з ключем адміністратора, без входу користувача (scripts/restore-photos.cjs)
     if (route === 'POST /api/photos/restore' || route === 'POST /api/photos/restore/missing') {
-      if (!hasUploadKey(req)) return send(res, 401, { error: 'Потрібен ключ адміністратора', code: 'UNAUTHORIZED' }), true
+      if (!hasPhotoAdminKey(req)) return send(res, 401, { error: 'Потрібен ключ адміністратора', code: 'UNAUTHORIZED' }), true
       if (route === 'POST /api/photos/restore') return send(res, 200, await restorePhoto(await readRaw(req))), true
       return send(res, 200, await missingPhotos(await readBody(req, SMALL_BODY))), true
     }
     // фото товару за id (sha256) — без входу, щоб <img> працював (server/photos.js)
     if (req.method === 'GET' && url.pathname.startsWith('/api/photos/')) return await sendPhoto(req, res, url.pathname.slice('/api/photos/'.length), CORS), true
+    // без входу й не для <img> — 60 за хвилину з адреси: запрошення, звіти про помилки, CSP (аудит 2026-12-08)
+    if (['GET /api/members/invite', 'POST /api/members/join', 'POST /api/client-errors', 'POST /api/client-errors/csp'].includes(route) && overLimit(`public:${ip}`, LIMITS.publicPerIp)) {
+      throw new ApiError(429, 'Забагато запитів. Спробуйте за хвилину.', { code: 'TOO_MANY_REQUESTS' })
+    }
     // посилання для нового працівника (без входу): хто він і куди кличуть → створити пароль (server/members.js)
     if (route === 'GET /api/members/invite') return send(res, 200, await members.inviteInfo(url.searchParams.get('token'))), true
     if (route === 'POST /api/members/join') return send(res, 200, await members.acceptInvite(await readBody(req, SMALL_BODY))), true
@@ -178,6 +186,7 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/client-errors/csp') return send(res, 200, await reportCsp(req, await readBody(req, SMALL_BODY))), true
 
     const who = await auth.authenticate(req)
+    if (overLimit(`user:${who.user.id}`, LIMITS.apiPerUser)) throw new ApiError(429, 'Забагато запитів. Спробуйте за хвилину.', { code: 'TOO_MANY_REQUESTS' })
     who.ip = clientIp(req) // робоче місце: чи пристрій у мережі магазину (server/workplace.js)
     // у чужій мережі поза робочим часом / призупинено — там ЛИШЕ ПЕРЕГЛЯД (server/members.js): кожна відповідь каже,
     // де саме (заголовок { мережа → текст }), а зміни в такій мережі — помилка (body нижче, sync.push — по діях)
@@ -219,6 +228,7 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/auth/profile') return send(res, 200, await auth.updateProfile(who, await body())), true
     if (route === 'POST /api/auth/password') return send(res, 200, await auth.changePassword(who, await body(SMALL_BODY))), true
     if (route === 'GET /api/auth/sessions') return send(res, 200, await auth.listSessions(who)), true
+    if (route === 'POST /api/auth/device') return send(res, 200, await auth.trustDevice(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/auth/sessions/revoke') return send(res, 200, await auth.revokeSession(who, await body(SMALL_BODY))), true
     // фото товарів окремими файлами (server/photos.js)
     if (route === 'POST /api/photos') return send(res, 200, await savePhoto(who, await readRaw(req))), true

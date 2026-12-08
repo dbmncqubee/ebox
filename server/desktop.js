@@ -61,11 +61,14 @@ const json = (res, status, body, headers) => {
   res.end(JSON.stringify(body))
 }
 
-/** Запит із ключем адміністратора (DESKTOP_UPLOAD_TOKEN)? — завантаження програми й повернення загублених фото (server/photos.js). */
-export const hasUploadKey = (req) => authorized(req)
+/**
+ * Запит із ключем фото-адміністратора (PHOTO_ADMIN_TOKEN) — повернення загублених фото (server/photos.js). Окремий від
+ * ключа завантаження програми DESKTOP_UPLOAD_TOKEN (аудит 2026-12-08): витік одного не відкриває іншого.
+ */
+export const hasPhotoAdminKey = (req) => authorized(req, 'PHOTO_ADMIN_TOKEN')
 
-function authorized(req) {
-  const secret = process.env.DESKTOP_UPLOAD_TOKEN || ''
+function authorized(req, name = 'DESKTOP_UPLOAD_TOKEN') {
+  const secret = process.env[name] || ''
   if (secret.length < 32) return false
   const given = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
   const a = createHash('sha256').update(given).digest()

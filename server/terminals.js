@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS terminal_jobs (
   updated_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS terminal_jobs_active ON terminal_jobs(terminal_key) WHERE state IN ('queued', 'running');
+ALTER TABLE terminal_jobs ADD COLUMN IF NOT EXISTS host_user_id text;
 `
 
 const QUEUE_SEC = 10 // комп’ютер має взяти завдання за стільки
@@ -112,7 +113,8 @@ export async function find(req, who, body) {
   const ip = clientIp(req)
   const hosts = configured ? hostsOf(`net:${network.id}`).filter((h) => sameLan(h.ip, ip)) : []
   const id = crypto.randomUUID()
-  finds.set(id, { userId: who.user.id, network, storeId, ip, expect: new Set(hosts.map((h) => h.hostId)), answers: new Map(), at: now })
+  // хто «тримає» кожен комп’ютер (акаунт його живого каналу): відповідати за нього й виконувати оплати може лише він (аудит 2026-12-08)
+  finds.set(id, { userId: who.user.id, network, storeId, ip, expect: new Map(hosts.map((h) => [h.hostId, h.userId])), answers: new Map(), at: now })
   for (const host of hosts) sendToHost(host.hostId, { type: 'find', id, networkId: network.id })
   return { id, configured, hosts: hosts.length }
 }
@@ -121,7 +123,7 @@ export async function find(req, who, body) {
 export async function found(req, who, body) {
   const entry = finds.get(str(body?.id))
   const hostId = str(body?.hostId)
-  if (!entry || !entry.expect.has(hostId)) return { ok: false }
+  if (!entry || !entry.expect.has(hostId) || entry.expect.get(hostId) !== who.user.id) return { ok: false }
   rulesIn(entry.network, who.user.id) // лише учасник цієї мережі
   const list = Array.isArray(body?.terminals) ? body.terminals.slice(0, 50) : []
   entry.answers.set(hostId, {
@@ -144,7 +146,7 @@ function terminalsOf(entry) {
       const key = keyOf(entry.network.id, reg.terminal, hostId)
       const usb = reg.terminal.connection === 'usb'
       // host — що показати касиру: USB — комп’ютер, до якого під’єднано; мережевий — адреса термінала в мережі магазину
-      const row = { key, registrarId: reg.registrarId, name: reg.name, storeId: reg.storeId, storeName: reg.storeName, host: usb ? answer.name : reg.terminal.host ?? '', here: reg.storeId === entry.storeId, state: item.state, hostId }
+      const row = { key, registrarId: reg.registrarId, name: reg.name, storeId: reg.storeId, storeName: reg.storeName, host: usb ? answer.name : reg.terminal.host ?? '', here: reg.storeId === entry.storeId, state: item.state, hostId, hostUserId: entry.expect.get(hostId) }
       const cur = out.get(key)
       // той самий термінал на кількох касах — рядок каси цього магазину; «зайнятий» від когось одного — зайнятий
       const base = cur && (cur.here || !row.here) ? cur : row
@@ -204,9 +206,9 @@ export async function pay(who, body) {
     if (busy.rows.length) throw new ApiError(409, 'Термінал зайнятий іншою оплатою. Завершіть її й повторіть.', { code: 'BUSY' })
     row = (
       await client.query(
-        `INSERT INTO terminal_jobs (id, network_id, store_id, registrar_id, terminal_key, host_id, kind, amount, rrn, user_id, user_name)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
-        [id, entry.network.id, entry.storeId, target.registrarId, target.key, target.hostId, kind, amount, str(body?.rrn, 40) || null, who.user.id, formatShortName(who.user.lastName ? who.user : toAccount(who.user))]
+        `INSERT INTO terminal_jobs (id, network_id, store_id, registrar_id, terminal_key, host_id, kind, amount, rrn, user_id, user_name, host_user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+        [id, entry.network.id, entry.storeId, target.registrarId, target.key, target.hostId, kind, amount, str(body?.rrn, 40) || null, who.user.id, formatShortName(who.user.lastName ? who.user : toAccount(who.user)), target.hostUserId ?? null]
       )
     ).rows[0]
     await client.query("DELETE FROM terminal_jobs WHERE created_at < now() - interval '30 days'")
@@ -251,7 +253,9 @@ export async function cancel(who, body) {
 
 async function hostJob(who, body) {
   const row = (await pool.query('SELECT * FROM terminal_jobs WHERE id = $1', [str(body?.id)])).rows[0]
-  if (!row || row.host_id !== str(body?.hostId)) throw new ApiError(404, 'Завдання не знайдено', { code: 'NOT_FOUND' })
+  // лише той комп’ютер і той акаунт, якому завдання дісталось (аудит 2026-12-08): інший учасник мережі, дізнавшись hostId, не
+  // може «взяти» оплату чи записати їй вигаданий результат
+  if (!row || row.host_id !== str(body?.hostId) || (row.host_user_id && row.host_user_id !== who.user.id)) throw new ApiError(404, 'Завдання не знайдено', { code: 'NOT_FOUND' })
   rulesIn(await loadNetwork(row.network_id), who.user.id)
   return row
 }

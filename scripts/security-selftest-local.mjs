@@ -5,6 +5,7 @@
  * Підбір пароля (5 помилок → пауза навіть із правильним паролем), токен у адресі не приймається, одноразовий квиток
  * для «живого» каналу, звіти про помилки (з входом і без, CSP), заголовки безпеки й стиснення файлів збірки.
  */
+import { randomBytes, scryptSync } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
@@ -23,6 +24,9 @@ const check = (name, ok, extra = '') => {
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}${extra ? ` — ${extra}` : ''}`)
 }
 const base = `http://localhost:${PORT}`
+// ключі адміністратора — окремі (аудит 2026-12-08): ключ завантаження програми не відкриває повернення фото
+const UPLOAD_KEY = 'upload-key-'.padEnd(48, 'u')
+const PHOTO_KEY = 'photo-key-'.padEnd(48, 'p')
 const api = async (path, { token, body, headers = {} } = {}) => {
   const res = await fetch(`${base}${path}`, {
     method: body !== undefined ? 'POST' : 'GET',
@@ -39,7 +43,7 @@ const eventsStatus = async (query) => {
   return res.status
 }
 
-const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(PORT), DATABASE_URL: url }, stdio: ['ignore', 'pipe', 'pipe'] })
+const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(PORT), DATABASE_URL: url, DESKTOP_UPLOAD_TOKEN: UPLOAD_KEY, PHOTO_ADMIN_TOKEN: PHOTO_KEY }, stdio: ['ignore', 'pipe', 'pipe'] })
 server.stderr.on('data', (d) => {
   const text = String(d)
   if (!text.startsWith('CLIENT_ERROR')) process.stderr.write(`[server] ${text}`)
@@ -53,7 +57,9 @@ try {
 
   // --- підбір пароля ---
   const email = 'guard@security.test'
-  const reg = await api('/api/auth/register', { body: { lastName: 'Тест', firstName: 'Захист', email, password: 'Passw0rd!' } })
+  // секрет пристрою власника (src/lib/auth.js getDeviceSecret): з ним пристрій стає «відомим»
+  const ownDevice = { deviceId: 'own-pc', secret: 'own-device-secret-0123456789abcdefghij' }
+  const reg = await api('/api/auth/register', { body: { lastName: 'Тест', firstName: 'Захист', email, password: 'Passw0rd!', device: ownDevice } })
   check('реєстрація', reg.status === 200 && reg.json?.token)
   const token = reg.json.token
   // ключ КЕП лише завантажується: віддати файл і пароль назад сервер не може навіть власнику
@@ -64,6 +70,20 @@ try {
   check('5 помилок — 401, шоста — 429', statuses.slice(0, 5).every((s) => s === 401) && statuses[5] === 429, statuses.join(','))
   const locked = await api('/api/auth/login', { body: { email, password: 'Passw0rd!' } })
   check('на паузі навіть правильний пароль — 429', locked.status === 429 && locked.json?.code === 'TOO_MANY_ATTEMPTS')
+  // відомі пристрої (аудит 2026-12-08): чужі помилки не блокують власника з його пристрою
+  const ownLogin = await api('/api/auth/login', { body: { email, password: 'Passw0rd!', device: ownDevice } })
+  check('свій пристрій входить, хоч чужі помилки поставили паузу', ownLogin.status === 200 && ownLogin.json?.token, `HTTP ${ownLogin.status}`)
+  const fake = await api('/api/auth/login', { body: { email, password: 'Passw0rd!', device: { deviceId: 'x', secret: 'not-trusted-secret-0123456789abcdefghij' } } })
+  check('вигаданий секрет пристрою — пауза діє', fake.status === 429)
+  const ownWrong = []
+  for (let i = 0; i < 6; i += 1) ownWrong.push((await api('/api/auth/login', { body: { email, password: 'wrong-password', device: ownDevice } })).status)
+  check('і зі свого пристрою — 5 помилок, далі пауза', ownWrong.slice(0, 5).every((x) => x === 401) && ownWrong[5] === 429, ownWrong.join(','))
+  // уже увійшов до «відомих пристроїв» — запам’ятати за сеансом
+  const laterDevice = { deviceId: 'tablet', secret: 'tablet-device-secret-0123456789abcdefgh' }
+  check('пристрій із сеансом запам’ятовується', (await api('/api/auth/device', { token, body: { device: laterDevice } })).status === 200)
+  const tabletLogin = await api('/api/auth/login', { body: { email, password: 'Passw0rd!', device: laterDevice } })
+  check('і з нього вхід не заблоковано', tabletLogin.status === 200, `HTTP ${tabletLogin.status}`)
+  check('запам’ятати пристрій без входу — 401', (await api('/api/auth/device', { body: { device: laterDevice } })).status === 401)
   const other = await api('/api/auth/register', { body: { lastName: 'Інший', firstName: 'Акаунт', email: 'other@security.test', password: 'Passw0rd!' } })
   const otherLogin = await api('/api/auth/login', { body: { email: 'other@security.test', password: 'Passw0rd!' } })
   check('інший акаунт з тієї ж адреси входить', other.status === 200 && otherLogin.status === 200)
@@ -100,11 +120,15 @@ try {
   check('проксі ДПС: тіло понад 1 МБ — 413', big?.status === 413, String(big?.status))
   check('чек: короткий / вигаданий id — 404', (await api('/api/public/receipt/abc')).status === 404 && (await api('/api/public/receipt/AAAAAAAAAAAAAAAAAAAAAA')).status === 404)
 
+  // --- ключі адміністратора ---
+  check('повернення фото ключем завантаження програми — 401', (await api('/api/photos/restore/missing', { token: UPLOAD_KEY, body: { ids: [] } })).status === 401)
+  check('повернення фото своїм ключем — 200', (await api('/api/photos/restore/missing', { token: PHOTO_KEY, body: { ids: [] } })).status === 200)
+
   // --- заголовки й стиснення ---
   const page = await fetch(`${base}/`)
   check('HSTS', /max-age=\d+/.test(page.headers.get('strict-transport-security') ?? ''))
   check('CSP: не вбудовується в чужі сайти', (page.headers.get('content-security-policy') ?? '').includes("frame-ancestors 'self'"))
-  check('CSP (звіт): лише свої скрипти', (page.headers.get('content-security-policy-report-only') ?? '').includes("script-src 'self'"))
+  check('CSP обов’язкова: лише свої скрипти', (page.headers.get('content-security-policy') ?? '').includes("script-src 'self'") && !page.headers.get('content-security-policy-report-only'))
   const asset = readdirSync('dist/assets').find((f) => f.startsWith('vendor-') && f.endsWith('.js'))
   if (asset) {
     const res = await fetch(`${base}/assets/${asset}`, { headers: { 'Accept-Encoding': 'br, gzip' } })
@@ -113,6 +137,23 @@ try {
   } else {
     check('файли збірки — brotli', true, 'збірки немає — пропущено')
   }
+
+  // --- сила геша пароля: старий «scrypt$сіль$геш» входить і переписується новим (scrypt$N$r$p$…) ---
+  const oldEmail = `old-${Date.now()}@test.local`
+  const oldUser = await api('/api/auth/register', { body: { lastName: 'Старий', firstName: 'Геш', email: oldEmail, password: 'Passw0rd!' } })
+  const fresh = (await db.query('SELECT password_hash FROM users WHERE id = $1', [oldUser.json.user.id])).rows[0].password_hash
+  check('новий пароль — scrypt 2^15/8/3', fresh.startsWith('scrypt$32768$8$3$'), fresh.slice(0, 20))
+  const salt = randomBytes(16)
+  await db.query('UPDATE users SET password_hash = $2 WHERE id = $1', [oldUser.json.user.id, `scrypt$${salt.toString('base64')}$${scryptSync('Passw0rd!', salt, 64).toString('base64')}`])
+  check('старий геш: вхід працює', (await api('/api/auth/login', { body: { email: oldEmail, password: 'Passw0rd!' } })).status === 200)
+  const rehashed = (await db.query('SELECT password_hash FROM users WHERE id = $1', [oldUser.json.user.id])).rows[0].password_hash
+  check('…і переписаний новим', rehashed.startsWith('scrypt$32768$8$3$'), rehashed.slice(0, 20))
+  check('…і новий теж входить', (await api('/api/auth/login', { body: { email: oldEmail, password: 'Passw0rd!' } })).status === 200)
+
+  // --- ліміт запитів без входу: 60 за хвилину з адреси, далі 429 (останнім: далі запитів без входу в цій перевірці немає) ---
+  const codes = []
+  for (let i = 0; i < 62; i += 1) codes.push((await api('/api/members/invite?token=nope')).status)
+  check('без входу: понад 60 за хвилину — 429', codes.at(-1) === 429 && codes[0] !== 429, codes.slice(-3))
 } catch (err) {
   failed += 1
   console.log('FAIL неочікувана помилка —', err?.stack ?? err)

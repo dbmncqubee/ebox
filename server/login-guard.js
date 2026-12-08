@@ -135,3 +135,33 @@ export function assertRate(key, limit, windowMs) {
   if (record.failures.length >= limit) throw new ApiError(429, 'Забагато запитів. Спробуйте за хвилину.', { code: 'TOO_MANY_REQUESTS' })
   record.failures.push(now)
 }
+
+/**
+ * Загальні ліміти запитів (аудит 2026-12-08): лічильник у вікні (без списку часів — дешево навіть на тисячі запитів).
+ * → true, якщо цей запит уже понад ліміт. Ліміти щедрі (магазин із багатьма пристроями за однією адресою не впирається):
+ * це захист від «молотіння» сервера, а не від звичайної роботи.
+ */
+const windows = new Map()
+export function overLimit(key, limit, windowMs = 60_000) {
+  const now = Date.now()
+  let w = windows.get(key)
+  if (!w || now - w.start >= windowMs) {
+    w = { start: now, count: 0, windowMs }
+    windows.set(key, w)
+  }
+  w.count += 1
+  return w.count > limit
+}
+setInterval(() => {
+  const now = Date.now()
+  for (const [key, w] of windows) if (now - w.start >= w.windowMs) windows.delete(key)
+}, 60 * 1000).unref()
+
+/** Ліміти за замовчуванням (змінні середовища — якщо колись знадобиться змінити без нової версії). */
+export const LIMITS = {
+  apiPerIp: Number(process.env.RATE_API_PER_IP) || 3000, // усі /api з однієї адреси за хвилину
+  apiPerUser: Number(process.env.RATE_API_PER_USER) || 1500, // запити одного акаунта за хвилину
+  publicPerIp: 60, // звіти про помилки, CSP, запрошення — без входу
+  dpsPerIp: 300, // проксі ДПС
+  tspPerIp: 120, // позначка часу КЕП
+}

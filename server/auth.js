@@ -48,22 +48,44 @@ async function scryptSlot(fn) {
   }
 }
 
+// сила геша (аудит 2026-12-08): N=2^15, r=8, p=3 — рівноцінно рекомендації OWASP (2^17, r=8, p=1), але 32 МБ пам’яті, а не 128.
+// Параметри — у самому рядку геша (scrypt$N$r$p$сіль$геш); старі «scrypt$сіль$геш» — 2^14/8/1, після входу переписуються
+const COST = { N: 2 ** 15, r: 8, p: 3 }
+const MAXMEM = 96 * 1024 * 1024
+
 export async function hashPassword(password) {
   const salt = randomBytes(16)
-  const hash = await scryptSlot(() => scrypt(String(password), salt, 64))
-  return `scrypt$${salt.toString('base64')}$${hash.toString('base64')}`
+  const hash = await scryptSlot(() => scrypt(String(password), salt, 64, { ...COST, maxmem: MAXMEM }))
+  return `scrypt$${COST.N}$${COST.r}$${COST.p}$${salt.toString('base64')}$${hash.toString('base64')}`
+}
+
+function parseHash(stored) {
+  const parts = String(stored).split('$')
+  if (parts[0] !== 'scrypt') return null
+  if (parts.length === 3) return { N: 2 ** 14, r: 8, p: 1, salt: parts[1], hash: parts[2] }
+  const [N, r, p] = parts.slice(1, 4).map(Number)
+  // лише відомі параметри: рядок геша не повинен змусити сервер рахувати гігабайти
+  if (parts.length !== 6 || ![2 ** 14, 2 ** 15, 2 ** 16].includes(N) || r !== 8 || !(p >= 1 && p <= 4)) return null
+  return { N, r, p, salt: parts[4], hash: parts[5] }
+}
+
+/** Геш старої сили — переписати після вдалого входу. */
+function weakHash(stored) {
+  const h = parseHash(stored)
+  return Boolean(h) && (h.N !== COST.N || h.r !== COST.r || h.p !== COST.p)
 }
 
 async function checkPassword(password, stored) {
-  const [kind, saltB64, hashB64] = String(stored).split('$')
-  if (kind !== 'scrypt') return false
-  const expected = Buffer.from(hashB64, 'base64')
-  const actual = await scryptSlot(() => scrypt(String(password), Buffer.from(saltB64, 'base64'), expected.length))
+  const h = parseHash(stored)
+  if (!h) return false
+  const expected = Buffer.from(h.hash, 'base64')
+  const params = { N: h.N, r: h.r, p: h.p, maxmem: MAXMEM }
+  const actual = await scryptSlot(() => scrypt(String(password), Buffer.from(h.salt, 'base64'), expected.length, params))
   return timingSafeEqual(actual, expected)
 }
 
 // пошти немає — пароль перевіряємо проти «порожнього» геша: відповідь так само довга, за часом не видно, чи є така пошта
-const DUMMY_HASH = `scrypt$${Buffer.alloc(16).toString('base64')}$${Buffer.alloc(64).toString('base64')}`
+const DUMMY_HASH = `scrypt$${COST.N}$${COST.r}$${COST.p}$${Buffer.alloc(16).toString('base64')}$${Buffer.alloc(64).toString('base64')}`
 
 
 /** Користувач для пристрою: профіль без пароля (і з поштою — лише для себе). */
@@ -93,7 +115,34 @@ export function validatePassword(password, field = 'password') {
   if (String(password ?? '').length > 256) throw new ApiError(400, 'Пароль — не довше 256 символів', { code: 'LONG_PASSWORD', field })
 }
 
+/** Секрет пристрою з запиту (device.secret, 32–128 символів) → sha256 або ''. */
+const deviceSecretHash = (device) => {
+  const secret = typeof device?.secret === 'string' ? device.secret : ''
+  return /^[\w-]{32,128}$/.test(secret) ? sha256(`device:${secret}`) : ''
+}
+
+/** Запам’ятати пристрій як відомий (вхід із правильним паролем, реєстрація, прийняте запрошення); на людину — до 50 останніх. */
+async function rememberDevice(client, userId, device) {
+  const hash = deviceSecretHash(device)
+  if (!hash) return
+  await client.query(
+    `INSERT INTO trusted_devices (user_id, secret_hash) VALUES ($1, $2) ON CONFLICT (user_id, secret_hash) DO UPDATE SET last_at = now()`,
+    [userId, hash]
+  )
+  await client.query(
+    `DELETE FROM trusted_devices WHERE user_id = $1 AND secret_hash NOT IN (SELECT secret_hash FROM trusted_devices WHERE user_id = $1 ORDER BY last_at DESC LIMIT 50)`,
+    [userId]
+  )
+}
+
+/** POST /api/auth/device — пристрій, на якому вже увійшли (сеанс дійсний), запам’ятати як відомий. */
+export async function trustDevice(who, body) {
+  await rememberDevice(pool, who.user.id, body?.device)
+  return { ok: true }
+}
+
 export async function createSession(client, userId, device) {
+  await rememberDevice(client, userId, device)
   const token = randomBytes(32).toString('base64url')
   const id = randomUUID()
   await client.query('INSERT INTO sessions (id, user_id, token_hash, device) VALUES ($1, $2, $3, $4)', [
@@ -148,21 +197,33 @@ export async function register(body, ip) {
 
 export async function login(body, ip) {
   const email = normalizeEmail(body.email)
+  const user = (await pool.query('SELECT * FROM users WHERE email = $1', [email])).rows[0]
+  // відомий пристрій (аудит 2026-12-08): уже входив у цей акаунт із правильним паролем → свій лічильник помилок. Інакше
+  // будь-хто, ввівши 5 неправильних паролів, блокував би вхід власнику (пауза діяла на пошту для всіх пристроїв)
+  const hash = deviceSecretHash(body.device)
+  const trusted = Boolean(
+    user && hash && (await pool.query('SELECT 1 FROM trusted_devices WHERE user_id = $1 AND secret_hash = $2', [user.id, hash])).rowCount
+  )
+  const key = trusted ? `${email}#${hash.slice(0, 24)}` : email
+  const from = trusted ? null : ip // пауза за адресою — для невідомих пристроїв
   // на паузі після кількох помилок — пароль навіть не перевіряємо
-  assertAllowed(email, ip)
+  assertAllowed(key, from)
   // спробу рахуємо ДО перевірки пароля: одночасні запити не проскакують повз лічильник (аудит 2026-12-06)
-  const release = holdAttempt(email)
-  let user
+  const release = holdAttempt(key)
   try {
-    user = (await pool.query('SELECT * FROM users WHERE email = $1', [email])).rows[0]
     const ok = await checkPassword(body.password, user?.password_hash ?? DUMMY_HASH)
     if (!user || !ok) {
-      recordFailure(email, ip)
+      recordFailure(key, from)
       throw new ApiError(401, 'Неправильна пошта або пароль', { code: 'INVALID_CREDENTIALS' })
     }
-    recordSuccess(email)
+    recordSuccess(key)
   } finally {
     release()
+  }
+  if (weakHash(user.password_hash)) {
+    // старий слабший геш — переписуємо тим самим паролем (сеанси не чіпаємо)
+    const fresh = await hashPassword(body.password).catch(() => null)
+    if (fresh) await pool.query('UPDATE users SET password_hash = $2 WHERE id = $1 AND password_hash = $3', [user.id, fresh, user.password_hash]).catch(() => {})
   }
   const session = await createSession(pool, user.id, body.device)
   return { ...session, user: toAccount(user) }

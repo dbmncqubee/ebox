@@ -165,6 +165,10 @@ function viewNetwork(access, network) {
     // з правилом «Учасники» — ще й хто призупинений (меню «Призупинити / Відновити»; аудит 2026-12-04); графіки й дозволи — лише свої
     staffAccess: access.net('members') ? { ...pausedOnly(staffAccess), ...own(staffAccess) } : own(staffAccess),
     sellers,
+    // РНОКПП касирів ДПС — лише тим, хто налаштовує каси чи людей (вибір касира); решті — ім’я й id касира (аудит 2026-12-08)
+    ...(rest.prro && !access.net('cash') && !access.net('members')
+      ? { prro: { ...rest.prro, cashiers: (rest.prro.cashiers ?? []).map(({ taxId: _t, ...c }) => c) } }
+      : {}),
     partial: true,
   }
 }
