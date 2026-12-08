@@ -204,7 +204,7 @@ export async function undoEmailChange(body) {
     if (!link || link.used_at || new Date(link.expires_at) <= new Date()) throw linkGone()
     await client.query('DELETE FROM users WHERE email = $1 AND email_verified_at IS NULL AND id <> $2', [link.old_email, link.user_id])
     if ((await client.query('SELECT 1 FROM users WHERE email = $1 AND id <> $2', [link.old_email, link.user_id])).rowCount) {
-      throw new ApiError(409, 'Цю пошту вже має інший акаунт EBox. Напишіть у підтримку — допоможемо.', { code: 'EMAIL_TAKEN' })
+      throw new ApiError(409, 'Цю пошту вже має інший акаунт EBox.', { code: 'EMAIL_TAKEN' })
     }
     const user = (await client.query('UPDATE users SET email = $2, email_verified_at = now() WHERE id = $1 RETURNING *', [link.user_id, link.old_email])).rows[0]
     if (!user) throw linkGone()
@@ -220,7 +220,7 @@ export async function undoEmailChange(body) {
     return { email: user.email, resetToken: reset }
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {})
-    if (err?.code === '23505') throw new ApiError(409, 'Цю пошту вже має інший акаунт EBox. Напишіть у підтримку — допоможемо.', { code: 'EMAIL_TAKEN' })
+    if (err?.code === '23505') throw new ApiError(409, 'Цю пошту вже має інший акаунт EBox.', { code: 'EMAIL_TAKEN' })
     throw err
   } finally {
     client.release()

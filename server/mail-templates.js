@@ -1,6 +1,7 @@
 /**
  * Листи EBox (власник 2026-12-08; вигляд — макети .design-preview/email-2026-12-08, «letter-*»): простий HTML із таблиць і
- * вбудованих стилів (поштові програми не читають CSS сайту) + звичайний текст. Значок — той самий «Бриз» з білою «E».
+ * вбудованих стилів (поштові програми не читають CSS сайту) + звичайний текст. Значок — картинка public/mail-icon.png (той самий
+ * «Бриз» з білою «E», з favicon.svg; літера, зібрана стилями, у Gmail з’їжджала — власник 2026-12-09: «почему иконка такая кривая?»).
  * Кожна функція → { subject, html, text }.
  */
 const esc = (value) =>
@@ -9,7 +10,7 @@ const esc = (value) =>
 /** Адреса сайту для посилань у листах (на Railway — APP_URL, типово ebox.org.ua). */
 export const appUrl = () => String(process.env.APP_URL || 'https://ebox.org.ua').replace(/\/+$/, '')
 
-const FOOTER = 'EBox — каса й облік товару · ebox.org.ua. Питання? Просто дайте відповідь на цей лист — він прийде до підтримки.'
+const FOOTER = 'EBox — каса й облік товару · ebox.org.ua. Лист надіслано автоматично — відповідати на нього не потрібно.'
 
 /** Спільна «рамка» листа. code — великий код; button — { label, href }. */
 function letter({ title, text, code, button, after }) {
@@ -20,7 +21,7 @@ function letter({ title, text, code, button, after }) {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px"><tr><td style="padding:32px 28px;font-family:${font};color:#09090b">
 <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-<td style="width:28px;height:28px;border-radius:7px;background:#2b63f0;background-image:linear-gradient(135deg,#4cc3ff,#2b63f0);color:#ffffff;font-weight:700;font-size:16px;text-align:center;line-height:28px">E</td>
+<td style="width:28px;height:28px;line-height:0"><img src="${appUrl()}/mail-icon.png" width="28" height="28" alt="E" style="display:block;width:28px;height:28px;border:0;border-radius:8px"></td>
 <td style="padding-left:8px;font-size:16px;font-weight:700;letter-spacing:-0.2px">EBox</td>
 </tr></table>
 <h1 style="margin:24px 0 0;font-size:24px;line-height:32px;font-weight:600">${esc(title)}</h1>

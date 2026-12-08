@@ -335,7 +335,7 @@ export async function openShift(who, body) {
     const current = await openShiftOf(registrarId, network.id)
     if (current) return seenBy(network, user, { shift: current, joined: true, records: [] })
     if (await kasaTakenElsewhere(registrarId, network.id)) {
-      throw new ApiError(409, 'Каса з таким номером уже працює в іншому бізнесі. Зверніться в підтримку EBox.', { code: 'KASA_TAKEN' })
+      throw new ApiError(409, 'Каса з таким номером уже працює в іншому бізнесі.', { code: 'KASA_TAKEN' })
     }
     // без касира, ПРРО чи ключа — зміна без ДПС (ctx немає): чеки нефіскальні; інакше — режим ПРРО
     const mode = cashier.fiscal ? modeOf(kasaMode(network, kasa)) : 'off'
