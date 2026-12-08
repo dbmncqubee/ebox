@@ -241,9 +241,10 @@ export async function migrate() {
   await pool.query((await import('./terminals.js')).TERMINAL_SCHEMA)
   // «Моє робоче місце»
   await pool.query((await import('./workplace.js')).WORKPLACE_SCHEMA)
-  // аудит 2026-12-08: id усередині даних запису = id запису (виправити записи, де пристрій підмінив data.id)
+  // аудит 2026-12-08: id усередині даних мережі = id запису (виправити мережі, де пристрій підмінив data.id); лише мережі —
+  // в інших записах id даних навмисно інший (зміна: запис за касою, а id — самої зміни)
   await pool.query(
-    `UPDATE records SET data = jsonb_set(data, '{id}', to_jsonb(id)) WHERE jsonb_typeof(data) = 'object' AND (collection = 'networks' OR data ? 'id') AND data->>'id' IS DISTINCT FROM id`
+    `UPDATE records SET data = jsonb_set(data, '{id}', to_jsonb(id)) WHERE collection = 'networks' AND jsonb_typeof(data) = 'object' AND data->>'id' IS DISTINCT FROM id`
   )
 }
 

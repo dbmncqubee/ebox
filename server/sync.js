@@ -347,10 +347,11 @@ async function earnedBonus(client, networkId, customerId) {
 }
 
 /**
- * id усередині даних — завжди id самого запису (аудит 2026-12-08, критичне): раніше власник міг записати у свою мережу
+ * Мережа: id усередині даних — завжди id самого запису (аудит 2026-12-08, критичне): раніше власник міг записати у свою мережу
  * data.id = id чужої мережі, а сервер (members, fops, cash, workplace…) брав network.id із даних і писав / читав чужий бізнес.
+ * Лише мережі: в інших записах id даних навмисно інший (зміна: запис — за касою, registrarId, а id — самої зміни).
  */
-export const withOwnId = (collection, id, data) => (data && typeof data === 'object' && (collection === 'networks' || 'id' in data) ? { ...data, id } : data)
+export const withOwnId = (collection, id, data) => (collection === 'networks' && data && typeof data === 'object' ? { ...data, id } : data)
 
 /** Записати (створити / замінити) запис. */
 function upsertRecord(client, { collection, id, scopes, data, seq, userId }) {
