@@ -9,6 +9,7 @@ import { randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual, createHas
 import { promisify } from 'node:util'
 
 import { pool } from './db.js'
+import { issueCode } from './email-auth.js'
 import { assertAllowed, assertCanRegister, holdAttempt, recordFailure, recordSuccess } from './login-guard.js'
 
 const scrypt = promisify(scryptCb)
@@ -116,12 +117,15 @@ export function validatePassword(password, field = 'password') {
 }
 
 /** Секрет пристрою з запиту (device.secret, 32–128 символів) → sha256 або ''. */
-const deviceSecretHash = (device) => {
+export const deviceSecretHash = (device) => {
   const secret = typeof device?.secret === 'string' ? device.secret : ''
   return /^[\w-]{32,128}$/.test(secret) ? sha256(`device:${secret}`) : ''
 }
 
-/** Запам’ятати пристрій як відомий (вхід із правильним паролем, реєстрація, прийняте запрошення); на людину — до 50 останніх. */
+/**
+ * Запам’ятати пристрій як відомий; на людину — до 50 останніх. Лише після доказу пошти (власник 2026-12-08): код з листа,
+ * посилання запрошення чи відновлення пароля — або вхід з уже відомого пристрою (оновлює «останній раз»).
+ */
 async function rememberDevice(client, userId, device) {
   const hash = deviceSecretHash(device)
   if (!hash) return
@@ -155,44 +159,39 @@ export async function createSession(client, userId, device) {
 }
 
 /**
- * Реєстрація. legacyId / legacyCode — id і ID-код з пристрою (дані, створені до сервера, лишаються
- * дійсними без переписування): беремо, якщо вільні й правильного вигляду.
+ * Реєстрація (власник 2026-12-08): акаунт створюється неактивним — пошту підтверджує код з листа (server/email-auth.js
+ * verifyCode), лише тоді вхід. → { needCode, purpose: 'activate', ticket, email, resendIn }.
+ * Пошту вже вписали, але код так і не ввели — реєстрація заново перезаписує той акаунт: зайняти чужу пошту, не маючи до неї
+ * доступу, не можна.
  */
 export async function register(body, ip) {
   const email = normalizeEmail(body.email)
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ApiError(400, 'Перевірте пошту', { code: 'BAD_EMAIL', field: 'email' })
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 200) throw new ApiError(400, 'Перевірте пошту', { code: 'BAD_EMAIL', field: 'email' })
   const lastName = clean(body.lastName)
   const firstName = clean(body.firstName)
   if (!lastName) throw new ApiError(400, 'Введіть прізвище', { field: 'lastName' })
   if (!firstName) throw new ApiError(400, 'Введіть ім’я', { field: 'firstName' })
   validatePassword(body.password)
   assertCanRegister(ip)
-
-  const client = await pool.connect()
+  const taken = () => new ApiError(409, 'Користувач із такою поштою вже зареєстрований', { code: 'EMAIL_TAKEN', field: 'email' })
+  const existing = (await pool.query('SELECT id, email_verified_at FROM users WHERE email = $1', [email])).rows[0]
+  if (existing?.email_verified_at) throw taken()
+  // акцепт оферти й згода з політикою — реєстрацією (договір, розд. «Укладення договору»): яку редакцію прийнято і коли
+  const legal = { terms: TERMS_VERSION, privacy: PRIVACY_VERSION, at: new Date().toISOString(), accepted: body.acceptTerms === true }
+  const profile = JSON.stringify({ lastName, firstName, middleName: clean(body.middleName), avatarUrl: '', legal })
+  const passwordHash = await hashPassword(body.password)
+  let user
   try {
-    await client.query('BEGIN')
-    if ((await client.query('SELECT 1 FROM users WHERE email = $1', [email])).rowCount) {
-      throw new ApiError(409, 'Користувач із такою поштою вже зареєстрований', { code: 'EMAIL_TAKEN', field: 'email' })
-    }
-    // id — завжди новий (аудит 2026-12-06): свій id із пристрою (legacyId) дозволяв зайняти id видаленого працівника й успадкувати
-    // його сліди в журналі й чеках; дані з часів до сервера стерто (2026-12-04)
-    const id = randomUUID()
-    // акцепт оферти й згода з політикою — реєстрацією (договір, розд. «Укладення договору»): яку редакцію прийнято і коли
-    const legal = { terms: TERMS_VERSION, privacy: PRIVACY_VERSION, at: new Date().toISOString(), accepted: body.acceptTerms === true }
-    const profile = { lastName, firstName, middleName: clean(body.middleName), avatarUrl: '', legal }
-    const { rows } = await client.query(
-      'INSERT INTO users (id, email, password_hash, profile) VALUES ($1, $2, $3, $4) RETURNING *',
-      [id, email, await hashPassword(body.password), JSON.stringify(profile)]
-    )
-    const session = await createSession(client, id, body.device)
-    await client.query('COMMIT')
-    return { ...session, user: toAccount(rows[0]) }
+    user = existing
+      ? (await pool.query('UPDATE users SET password_hash = $2, profile = $3 WHERE id = $1 AND email_verified_at IS NULL RETURNING *', [existing.id, passwordHash, profile])).rows[0]
+      : // id — завжди новий (аудит 2026-12-06): свій id із пристрою дозволяв зайняти id видаленого працівника
+        (await pool.query('INSERT INTO users (id, email, password_hash, profile, email_verified_at) VALUES ($1, $2, $3, $4, NULL) RETURNING *', [randomUUID(), email, passwordHash, profile])).rows[0]
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => {})
+    if (err?.code === '23505') throw taken()
     throw err
-  } finally {
-    client.release()
   }
+  if (!user) throw taken()
+  return issueCode({ user, purpose: 'activate', email, device: body.device, ip })
 }
 
 export async function login(body, ip) {
@@ -225,6 +224,9 @@ export async function login(body, ip) {
     const fresh = await hashPassword(body.password).catch(() => null)
     if (fresh) await pool.query('UPDATE users SET password_hash = $2 WHERE id = $1 AND password_hash = $3', [user.id, fresh, user.password_hash]).catch(() => {})
   }
+  // пошту не підтверджено (реєстрацію не завершили) — код активації; новий пристрій — код входу (власник 2026-12-08)
+  if (!user.email_verified_at) return issueCode({ user, purpose: 'activate', email: user.email, device: body.device, ip })
+  if (!trusted) return issueCode({ user, purpose: 'login', email: user.email, device: body.device, ip })
   const session = await createSession(pool, user.id, body.device)
   return { ...session, user: toAccount(user) }
 }
@@ -298,24 +300,23 @@ export async function updateProfile({ user }, body) {
     if (avatar && !/^data:image\/(png|jpeg|webp|gif);base64,/.test(avatar)) throw new ApiError(400, 'Фото — PNG, JPG, WebP або GIF')
     profile.avatarUrl = avatar.slice(0, 7_000_000)
   }
-  let email = user.email
-  if (body.email !== undefined && normalizeEmail(body.email) !== user.email) {
-    email = normalizeEmail(body.email)
-    if (!body.password) throw new ApiError(400, 'Щоб змінити пошту, введіть пароль', { code: 'PASSWORD_REQUIRED', field: 'password' })
-    await confirmPassword(user, body.password)
-    if ((await pool.query('SELECT 1 FROM users WHERE email = $1 AND id <> $2', [email, user.id])).rowCount) {
-      throw new ApiError(409, 'Користувач із такою поштою вже зареєстрований', { code: 'EMAIL_TAKEN', field: 'email' })
-    }
-  }
-  const { rows } = await pool.query('UPDATE users SET profile = $2, email = $3 WHERE id = $1 RETURNING *', [user.id, JSON.stringify(profile), email])
+  // пошта тут не змінюється: лише кодом на нову адресу (server/email-auth.js startEmailChange / confirmEmailChange)
+  const { rows } = await pool.query('UPDATE users SET profile = $2 WHERE id = $1 RETURNING *', [user.id, JSON.stringify(profile)])
   return { user: toAccount(rows[0]) }
 }
 
-export async function changePassword({ user }, body) {
+/**
+ * Новий пароль у «Безпеці». Усі ІНШІ пристрої виходять і стають невідомими (там знову потрібен код з пошти) — власник
+ * 2026-12-08: «выход со всех устройств только при смене пароля или его восстановления» → «Да, автоматически». Цей лишається.
+ * → { ok, signedOut } — скільки пристроїв вийшло.
+ */
+export async function changePassword({ user, sessionId }, body) {
   await confirmPassword(user, body.currentPassword, 'currentPassword')
   validatePassword(body.newPassword, 'newPassword')
   await pool.query('UPDATE users SET password_hash = $2 WHERE id = $1', [user.id, await hashPassword(body.newPassword)])
-  return { ok: true }
+  const signedOut = (await pool.query('DELETE FROM sessions WHERE user_id = $1 AND id <> $2', [user.id, sessionId])).rowCount
+  await pool.query('DELETE FROM trusted_devices WHERE user_id = $1 AND secret_hash <> $2', [user.id, deviceSecretHash(body.device)])
+  return { ok: true, signedOut }
 }
 
 export async function listSessions({ user, sessionId }) {

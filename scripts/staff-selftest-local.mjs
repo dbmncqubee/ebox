@@ -23,7 +23,7 @@ const check = (name, ok, extra = '') => {
   if (!ok) failed += 1
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}${extra ? ` — ${extra}` : ''}`)
 }
-const api = async (path, { token, body } = {}) => {
+const apiRaw = async (path, { token, body } = {}) => {
   const res = await fetch(`http://localhost:${PORT}${path}`, {
     method: body ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -32,6 +32,13 @@ const api = async (path, { token, body } = {}) => {
   // ro — «лише перегляд» по мережах (заголовок X-EBox-Readonly: JSON { мережа | '*' → текст })
   const header = res.headers.get('x-ebox-readonly')
   return { status: res.status, ro: header ? JSON.parse(decodeURIComponent(header)) : {}, json: await res.json().catch(() => null) }
+}
+// реєстрація й вхід з нового пристрою чекають код із пошти (server/email-auth.js): у перевірці сервер віддає код сам
+// (MAIL_DEV_ECHO=1, лише без ключів пошти й не на Railway) — і ми одразу його вводимо
+const api = async (path, opts = {}) => {
+  const r = await apiRaw(path, opts)
+  if (!r.json?.needCode || !r.json.devCode) return r
+  return apiRaw('/api/auth/verify', { ...opts, token: undefined, body: { ticket: r.json.ticket, code: r.json.devCode, device: opts.body?.device } })
 }
 const op = (o) => ({ opId: randomUUID(), ...o })
 const hhmm = (offsetMin) => {
@@ -43,7 +50,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
 let server = null
 const start = async () => {
-  server = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(PORT), DATABASE_URL: url }, stdio: ['ignore', 'pipe', 'pipe'] })
+  server = spawn(process.execPath, ['server.js'], { env: { ...process.env, MAIL_DEV_ECHO: '1', PORT: String(PORT), DATABASE_URL: url }, stdio: ['ignore', 'pipe', 'pipe'] })
   server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`))
   for (let i = 0; i < 80; i += 1) {
     const r = await fetch(`http://localhost:${PORT}/api/health`).catch(() => null)
@@ -58,7 +65,7 @@ try {
   await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'networks', id: net.id, data: net })] } })
   const netOf = async (token = owner.token) => (await api('/api/sync?since=0', { token })).json?.records?.find((r) => r.collection === 'networks' && r.id === net.id)?.data ?? null
 
-  // новий працівник (рішення власника 2026-12-01): власник вписує ПІБ і пошту → посилання на 24 год у «Магазин А» з роллю «Продавець»
+  // новий працівник (рішення власника 2026-12-01): власник вписує ПІБ і пошту → лист із посиланням на 7 днів (2026-12-08) у «Магазин А» з роллю «Продавець»
   const person = { lastName: 'Касирка', firstName: 'Олена', middleName: 'Петрівна', email: 'Olena@Staff.test' }
   const noName = await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, ...person, lastName: '', storeIds: ['st-a'], preset: 'seller' } })
   check('без прізвища посилання не створити', noName.status === 400 && noName.json?.field === 'lastName')
@@ -67,9 +74,16 @@ try {
   const taken = await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, ...person, email: 'owner@staff.test', storeIds: ['st-a'], preset: 'seller' } })
   check('пошта вже є в EBox — відмова', taken.status === 409 && taken.json?.code === 'EMAIL_TAKEN')
   const created = await api('/api/members/invite', { token: owner.token, body: { networkId: net.id, ...person, storeIds: ['st-a'], preset: 'seller' } })
-  const token = created.json?.token
+  let token = created.json?.token
   const hours = (Date.parse(created.json?.invite?.expiresAt) - Date.now()) / 3600000
-  check('власник створив посилання на 24 години', created.status === 200 && Boolean(token) && hours > 23.9 && hours <= 24, JSON.stringify(created.json?.error ?? ''))
+  check('власник запросив — посилання на 7 днів, лист у черзі', created.status === 200 && Boolean(token) && hours > 167.9 && hours <= 168 && created.json?.mail === 'queued', JSON.stringify(created.json?.error ?? created.json?.mail))
+  // «Надіслати лист ще раз» — не частіше раз на хвилину; «Показати посилання» — нове посилання, старе більше не діє
+  const soon = await api('/api/members/invite/resend', { token: owner.token, body: { networkId: net.id, id: created.json?.invite?.id } })
+  check('«Надіслати лист ще раз» одразу — 429', soon.status === 429 && soon.json?.code === 'TOO_SOON')
+  const shown = await api('/api/members/invite/resend', { token: owner.token, body: { networkId: net.id, id: created.json?.invite?.id, show: true } })
+  check('«Показати посилання» — нове посилання', shown.status === 200 && Boolean(shown.json?.token) && shown.json.token !== token)
+  check('старе посилання після нового не діє', (await api(`/api/members/invite?token=${encodeURIComponent(token)}`)).status === 410)
+  token = shown.json?.token
   const listed = (await api(`/api/members/invites?networkId=${net.id}`, { token: owner.token })).json?.invites ?? []
   check('у списку «Чекає пароля» — ПІБ і пошта', listed.length === 1 && listed[0].lastName === 'Касирка' && listed[0].email === 'olena@staff.test', JSON.stringify(listed))
   const info = await api(`/api/members/invite?token=${encodeURIComponent(token)}`)

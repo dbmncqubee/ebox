@@ -24,6 +24,7 @@ const STEPS = [
   { name: 'Електронний чек', script: 'scripts/ereceipt-selftest-local.mjs' },
   { name: 'Фото товарів', script: 'scripts/photos-selftest-local.mjs' },
   { name: 'Захист: вхід, квиток, звіти про помилки, заголовки', script: 'scripts/security-selftest-local.mjs' },
+  { name: 'Пошта: коди, відновлення пароля, зміна пошти, запрошення', script: 'scripts/email-selftest-local.mjs' },
   { name: 'Термінал каси з телефона', script: 'scripts/terminal-selftest-local.mjs' },
   { name: 'Журнал дій', script: 'scripts/journal-selftest-local.mjs', long: true },
   { name: 'Працівники й робочий час', script: 'scripts/staff-selftest-local.mjs', long: true },

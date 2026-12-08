@@ -37,7 +37,7 @@ export function SecurityTab({ user }) {
           { title: 'Вхід', content: <LoginRowsA user={user} /> },
           { title: 'Пристрої', text: 'Пристрої, на яких зараз виконано вхід у ваш акаунт. Вихід з пристрою підтверджується паролем.', content: <DevicesSection /> },
         ] : [
-          { title: 'Пароль', content: <ChangePasswordSection user={user} /> },
+          { title: 'Пароль', text: 'Після зміни пароля всі інші пристрої вийдуть з акаунта — там потрібно буде увійти з новим паролем і кодом з пошти.', content: <ChangePasswordSection user={user} /> },
           { title: 'ПІН-код', text: `${PIN_LENGTH} цифри — вхід на цьому пристрої замість пароля: «Хто працює?», зміна каси. Діє лише на цьому пристрої.`, content: <PinSection user={user} /> },
           { title: 'Пристрої', text: 'Пристрої, на яких зараз виконано вхід у ваш акаунт. Вихід з пристрою підтверджується паролем.', content: <DevicesSection /> },
         ]}
@@ -46,7 +46,10 @@ export function SecurityTab({ user }) {
   )
 }
 
-/** Зміна пароля — картка з рядками: поточний → новий → повтор → останнім рядком «Змінити пароль» (ліворуч — «Пароль змінено.»). */
+/**
+ * Зміна пароля — картка з рядками: поточний → новий → повтор → останнім рядком «Змінити пароль» (ліворуч — «Пароль змінено.»).
+ * Усі ІНШІ пристрої акаунта виходять самі (власник 2026-12-08: «Да, автоматически») — у підсумку скільки.
+ */
 function ChangePasswordSection({ user, inDialog = false }) {
   const [done, setDone] = useState(false)
   const formId = `password-${user.id}`
@@ -66,9 +69,9 @@ function ChangePasswordSection({ user, inDialog = false }) {
 
   const onSubmit = async (values) => {
     try {
-      await changePassword(values)
+      const { signedOut = 0 } = (await changePassword(values)) ?? {}
       reset()
-      setDone(true)
+      setDone(signedOut ? `Пароль змінено. Інші пристрої (${signedOut}) вийшли з акаунта.` : 'Пароль змінено.')
     } catch (error) {
       if (error instanceof AuthError && error.field === 'currentPassword') {
         setError('currentPassword', { type: 'server', message: error.message }, { shouldFocus: true })
@@ -113,7 +116,7 @@ function ChangePasswordSection({ user, inDialog = false }) {
             {(fieldProps) => <PasswordInput {...fieldProps} {...register('confirmPassword')} autoComplete="new-password" />}
           </FieldRow>
         </FieldPair>
-        <ActionRow form={formId} status={done ? 'Пароль змінено.' : ''}>
+        <ActionRow form={formId} status={done || ''}>
           <Button type="submit" disabled={isSubmitting}>
             {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
             {isSubmitting ? 'Змінюємо…' : 'Змінити пароль'}

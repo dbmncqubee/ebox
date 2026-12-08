@@ -172,6 +172,67 @@ ALTER TABLE invites ADD COLUMN IF NOT EXISTS email text;
 ALTER TABLE invites ADD COLUMN IF NOT EXISTS last_name text;
 ALTER TABLE invites ADD COLUMN IF NOT EXISTS first_name text;
 ALTER TABLE invites ADD COLUMN IF NOT EXISTS middle_name text;
+-- запрошення листом (власник 2026-12-08): коли востаннє надіслано і скільки разів «Надіслати лист ще раз» (новий токен щоразу)
+ALTER TABLE invites ADD COLUMN IF NOT EXISTS mail_at timestamptz;
+ALTER TABLE invites ADD COLUMN IF NOT EXISTS resends integer NOT NULL DEFAULT 0;
+
+-- пошта підтверджена (код активації, посилання запрошення чи відновлення пароля). Акаунти до 2026-12-08 — підтверджені:
+-- стовпець додається з DEFAULT now() (заповнює наявні рядки), потім DEFAULT прибирається — нові вписують його самі
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at timestamptz DEFAULT now();
+ALTER TABLE users ALTER COLUMN email_verified_at DROP DEFAULT;
+
+-- коди з листа (server/email-codes.js): активація, вхід з нового пристрою, нова пошта. Квиток (ticket) знає лише пристрій, що
+-- почав дію; у базі — sha256 квитка і геш коду, змішаний із квитком (без квитка код з бази не підібрати)
+CREATE TABLE IF NOT EXISTS email_codes (
+  ticket_hash text PRIMARY KEY,
+  user_id     text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  purpose     text NOT NULL,
+  code_hash   text NOT NULL,
+  email       text NOT NULL,
+  device_hash text NOT NULL DEFAULT '',
+  attempts    integer NOT NULL DEFAULT 0,
+  sends       integer NOT NULL DEFAULT 1,
+  sent_at     timestamptz NOT NULL DEFAULT now(),
+  expires_at  timestamptz NOT NULL,
+  used_at     timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS email_codes_user ON email_codes(user_id, purpose);
+
+-- посилання з листа (одноразові, у базі лише sha256): відновлення пароля (30 хв) і «Це був не я — повернути пошту» (7 днів)
+CREATE TABLE IF NOT EXISTS email_links (
+  token_hash text PRIMARY KEY,
+  user_id    text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  purpose    text NOT NULL,
+  old_email  text,
+  new_email  text,
+  expires_at timestamptz NOT NULL,
+  used_at    timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS email_links_user ON email_links(user_id, purpose);
+
+-- черга листів (server/outbox.js): переживає перезапуск; ~60 листів за хвилину (ліміт Resend — 2 за секунду). Після відправки текст
+-- листа стирається (там коди й посилання), лишаються адреса, тема й час — для лімітів «листів на адресу» і стану запрошення
+CREATE TABLE IF NOT EXISTS mail_outbox (
+  id         bigserial PRIMARY KEY,
+  to_email   text NOT NULL,
+  kind       text NOT NULL,
+  ref        text,
+  subject    text NOT NULL,
+  html       text,
+  text       text,
+  attempts   integer NOT NULL DEFAULT 0,
+  next_at    timestamptz NOT NULL DEFAULT now(),
+  drop_at    timestamptz,
+  sent_at    timestamptz,
+  failed_at  timestamptz,
+  error      text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS mail_outbox_due ON mail_outbox(next_at) WHERE sent_at IS NULL AND failed_at IS NULL;
+CREATE INDEX IF NOT EXISTS mail_outbox_to ON mail_outbox(to_email, created_at);
+CREATE INDEX IF NOT EXISTS mail_outbox_ref ON mail_outbox(ref);
 
 CREATE TABLE IF NOT EXISTS ops (
   op_id      text PRIMARY KEY,

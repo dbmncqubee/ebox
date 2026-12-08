@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import qrcode from 'qrcode-generator'
-import { Check, Clock, Copy, Loader2, MoreHorizontal, Pause, Play, Share2, UserCog, UserMinus, UserPlus, X } from 'lucide-react'
+import { Check, Clock, Copy, Link2, Loader2, MailCheck, MoreHorizontal, Pause, Play, RotateCw, Send, Share2, UserCog, UserMinus, UserPlus, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -11,10 +11,11 @@ import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, Sele
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PlacePicker, PlaceSummary, placesOf } from '@/components/networks/place-picker'
 import { ROLES_TITLE, RolesDialog } from '@/components/networks/roles-dialog'
-import { answerAccessRequest, cancelInvite, createInvite, inviteUrl, setMemberStatus } from '@/lib/members'
+import { answerAccessRequest, cancelInvite, createInvite, inviteUrl, resendInvite, setMemberStatus } from '@/lib/members'
 import { allowStaffNow, memberHasHours } from '@/lib/networks'
 import { rolesOf } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
+import { cn } from '@/lib/utils'
 import { staffInviteSchema } from '@/lib/validation'
 import { AddonButton, AddonField, AddonInput } from '@/components/addon-field'
 
@@ -26,12 +27,14 @@ const presetsOf = (network) => [...rolesOf(network).map((p) => ({ value: p.key, 
 
 /**
  * Кнопка сторінки «Працівники» (власник і довірені; рішення власника 2026-12-01): «Новий працівник» → ПІБ, пошта, точки й роль →
- * одноразове посилання й QR-код (24 год). Людина відкриває його й створює пароль — і вона вже в мережі (server/members.js).
- * Акаунт працівника — лише для цієї мережі.
+ * EBox надсилає людині лист із посиланням на 7 днів (власник 2026-12-08) → «Запрошення надіслано» з «Готово» (варіант B).
+ * Людина відкриває лист і створює пароль — і вона вже в мережі (server/members.js). Акаунт працівника — лише для цієї мережі.
+ * Пошта не працює (немає ключів) — запасний шлях: вікно з посиланням і QR, як раніше.
  */
 export function InviteButton({ network, onChanged }) {
   const [open, setOpen] = useState(false)
-  const [link, setLink] = useState(null) // { token, invite, where }
+  const [link, setLink] = useState(null) // { token, invite, where, mail } — пошта не працює: посилання й QR
+  const [sent, setSent] = useState(null) // { invite } — «Запрошення надіслано»
   return (
     <>
       <Button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
@@ -44,10 +47,12 @@ export function InviteButton({ network, onChanged }) {
         onOpenChange={setOpen}
         onCreated={(created) => {
           setOpen(false)
-          setLink(created)
+          if (created.mail === 'off') setLink(created)
+          else setSent(created)
           onChanged?.()
         }}
       />
+      <SentDialog sent={sent} onOpenChange={(value) => !value && setSent(null)} />
       <LinkDialog network={network} link={link} onOpenChange={(value) => !value && setLink(null)} onCancelled={onChanged} />
     </>
   )
@@ -58,8 +63,8 @@ const PERSON = { lastName: '', firstName: '', middleName: '', email: '' }
 const PAIR = 'grid gap-3 sm:grid-cols-2 sm:gap-y-3 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end'
 
 /**
- * «Новий працівник» (рішення власника 2026-12-01): прізвище, ім’я, по батькові й пошта → де працюватиме → роль → «Створити
- * посилання»: одноразове посилання й QR на 24 год. Людина відкриває його, створює пароль — і вона вже в мережі з цією роллю.
+ * «Новий працівник» (рішення власника 2026-12-01): прізвище, ім’я, по батькові й пошта → де працюватиме → роль → «Надіслати
+ * запрошення»: лист з одноразовим посиланням на 7 днів (2026-12-08). Людина відкриває його, створює пароль — і вона вже в мережі.
  * Пошта вже є в EBox — відмова (акаунт працівника — новий, лише для цієї мережі).
  * Місце роботи (рішення власника 2026-12-03) видно завжди — і коли точка одна: магазин разом зі своїми складами
  * (components/networks/place-picker), роль — будь-яка (у магазині й на складі діє та її частина, що їх стосується — lib/rules
@@ -124,7 +129,7 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
       onCreated({ ...created, where: chosen.map((p) => p.name).join(', '), preset: presets.find((p) => p.value === presetValue)?.label })
     } catch (err) {
       if (err?.field && err.field in PERSON) setFieldErrors((errs) => ({ ...errs, [err.field]: err.message }))
-      else setError(err?.message || 'Не вдалося створити посилання')
+      else setError(err?.message || 'Не вдалося надіслати запрошення')
     } finally {
       setBusy(false)
     }
@@ -135,7 +140,7 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Новий працівник</DialogTitle>
-          <DialogDescription>Створимо посилання на 24 години. Працівник відкриє його, створить пароль — і одразу почне працювати.</DialogDescription>
+          <DialogDescription>Надішлемо працівнику лист із посиланням на 7 днів. Працівник відкриє його, створить пароль — і одразу почне працювати.</DialogDescription>
         </DialogHeader>
         <form
           id="invite-form"
@@ -205,8 +210,8 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
         </form>
         <DialogFooter>
           <Button type="submit" form="invite-form" disabled={busy}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Share2 aria-hidden="true" />}
-            Створити посилання
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
+            Надіслати запрошення
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -215,7 +220,106 @@ function InviteDialog({ network, open, onOpenChange, onCreated }) {
   )
 }
 
-/** «Посилання для працівника»: QR-код → поле з посиланням + «Скопіювати» / «Надіслати» → «Діє до …, лише один раз» → «Скасувати посилання». */
+const personName = (invite) => [invite?.lastName, invite?.firstName, invite?.middleName].filter(Boolean).join(' ')
+
+/** «Запрошення надіслано» (власник 2026-12-08: варіант B, лише «Готово»; макет inv-sent-b). */
+function SentDialog({ sent, onOpenChange }) {
+  const invite = sent?.invite
+  return (
+    <Dialog open={Boolean(sent)} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Запрошення надіслано</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col items-center gap-3 text-center max-sm:my-auto">
+          <span className="flex size-12 items-center justify-center rounded-full bg-gs-100">
+            <MailCheck className="size-6" aria-hidden="true" />
+          </span>
+          <p className="text-sm text-muted-foreground">
+            Запрошення для «{personName(invite)}» пішло на <span className="font-medium text-foreground [overflow-wrap:anywhere]">{invite?.email}</span>. Працівник
+            відкриє лист, створить пароль — і з’явиться у «Працівниках». Посилання в листі діє 7 днів.
+          </p>
+        </div>
+        <DialogFooter>
+          <Button type="button" onClick={() => onOpenChange(false)}>
+            Готово
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * Кнопки панелі запрошеного («Працівники», макет inv-panel): «Надіслати лист ще раз» (нове посилання на 7 днів, старе більше не
+ * діє; не частіше раз на хвилину) → «Скасувати запрошення». Лист не пішов (пошта не працює) — ще «Показати посилання» (QR).
+ */
+export function InviteActions({ network, invite, onChanged, onCancelled }) {
+  const [busy, setBusy] = useState('')
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  const [link, setLink] = useState(null)
+  const failed = invite.mail === 'off' || invite.mail === 'failed'
+  const run = async (kind, fn) => {
+    setBusy(kind)
+    setError('')
+    setNote('')
+    try {
+      await fn()
+    } catch (err) {
+      setError(err?.message || 'Не вдалося. Спробуйте ще раз.')
+    } finally {
+      setBusy('')
+    }
+  }
+  const resend = () =>
+    run('resend', async () => {
+      const result = await resendInvite(network.id, invite.id)
+      if (result.mail === 'off') setLink({ ...result, where: '', mail: 'off' })
+      else setNote('Надіслали новий лист. Попереднє посилання більше не діє.')
+      onChanged?.()
+    })
+  const show = () =>
+    run('show', async () => {
+      const result = await resendInvite(network.id, invite.id, true)
+      setLink({ ...result, where: '', mail: 'off' })
+      onChanged?.()
+    })
+  const cancel = () =>
+    run('cancel', async () => {
+      await cancelInvite(network.id, invite.id)
+      onCancelled?.()
+    })
+  return (
+    <div className="flex w-full flex-col gap-3">
+      {(note || error) && (
+        <p role={error ? 'alert' : 'status'} className={cn('text-sm', error ? 'text-destructive' : 'text-muted-foreground')}>
+          {error || note}
+        </p>
+      )}
+      <Button type="button" variant="secondary" className="w-full" disabled={Boolean(busy)} onClick={resend}>
+        {busy === 'resend' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RotateCw aria-hidden="true" />}
+        Надіслати лист ще раз
+      </Button>
+      {failed && (
+        <Button type="button" variant="secondary" className="w-full" disabled={Boolean(busy)} onClick={show}>
+          {busy === 'show' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Link2 aria-hidden="true" />}
+          Показати посилання
+        </Button>
+      )}
+      <Button type="button" variant="danger" className="w-full" disabled={Boolean(busy)} onClick={cancel}>
+        {busy === 'cancel' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <X aria-hidden="true" />}
+        Скасувати запрошення
+      </Button>
+      <LinkDialog network={network} link={link} onOpenChange={(value) => !value && setLink(null)} onCancelled={onCancelled} />
+    </div>
+  )
+}
+
+/**
+ * «Посилання для працівника» — запасний шлях, коли лист не пішов (пошта не працює): QR-код → поле з посиланням + «Скопіювати» /
+ * «Надіслати» → «Діє до …, лише один раз» → «Скасувати посилання».
+ */
 function LinkDialog({ network, link, onOpenChange, onCancelled }) {
   const [copied, setCopied] = useState(false)
   const [cancelling, setCancelling] = useState(false)
@@ -255,7 +359,7 @@ function LinkDialog({ network, link, onOpenChange, onCancelled }) {
           <DialogTitle>Посилання для працівника</DialogTitle>
           <DialogDescription>
             {link
-              ? `${[link.invite.lastName, link.invite.firstName, link.invite.middleName].filter(Boolean).join(' ')} · ${link.where}${link.preset ? ` · ${link.preset}` : ''}. Надішліть у Viber чи Telegram або дайте відсканувати QR-код камерою телефона. Працівник створить пароль; посилання діє один раз, до ${dateTime.format(new Date(link.invite.expiresAt))}.`
+              ? `${link.mail === 'off' ? 'Лист зараз не надіслати — передайте посилання самі. ' : ''}${[personName(link.invite), link.where, link.preset].filter(Boolean).join(' · ')}. Надішліть у Viber чи Telegram або дайте відсканувати QR-код камерою телефона. Працівник створить пароль; посилання діє один раз, до ${dateTime.format(new Date(link.invite.expiresAt))}.`
               : ''}
           </DialogDescription>
         </DialogHeader>

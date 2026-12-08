@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { PasswordInput } from '@/components/password-input'
 import { UserAvatar } from '@/components/user-avatar'
-import { login } from '@/lib/auth'
+import { EmailCodeForm } from '@/components/auth/email-code-form'
+import { login, resendEmailCode, verifyEmailCode } from '@/lib/auth'
 import { checkPin, PIN_LENGTH, setPin, usePinIds } from '@/lib/pin'
 import { checkStaffHours, useOutOfHours } from '@/lib/members'
 import { formatShortName } from '@/lib/user-name'
@@ -15,11 +16,11 @@ const LOCK_AFTER = 5 // помилок поспіль → пауза
 const LOCK_MS = 30000
 
 /**
- * Поле ПІН-коду: чотири клітинки 48px (заокруглення 14px, тло полів), набрана — крапка; поточна клітинка — зелена
- * рамка, помилка — червона. Під клітинками — одне справжнє поле (прозоре): на ПК цифри з клавіатури, на телефоні —
+ * Поле ПІН-коду: чотири клітинки 48px (6 клітинок коду з листа — 40px), проміжок 12px, тло полів; набрана — крапка (код
+ * з листа — цифра); поточна клітинка — рамка акценту, помилка — червона. Під клітинками — одне справжнє поле (прозоре): на ПК цифри з клавіатури, на телефоні —
  * цифрова клавіатура системи (inputMode numeric), вставка теж працює. Набрали 4 цифри — onComplete.
  */
-export function PinInput({ value, onChange, onComplete, disabled = false, invalid = false, label = 'ПІН-код', focusTick = 0 }) {
+export function PinInput({ value, onChange, onComplete, disabled = false, invalid = false, label = 'ПІН-код', focusTick = 0, length = PIN_LENGTH, reveal = false }) {
   const ref = useRef(null)
   const [focused, setFocused] = useState(false)
   // автофокус: одразу й ще кілька разів трохи згодом — вікно (Radix) і екран блокування ставлять свій фокус уже після
@@ -46,26 +47,30 @@ export function PinInput({ value, onChange, onComplete, disabled = false, invali
       event.preventDefault()
       field.focus()
       const { value: current, onChange: change, onComplete: complete } = latest.current
-      const next = digit ? (current + event.key).slice(0, PIN_LENGTH) : current.slice(0, -1)
+      const next = digit ? (current + event.key).slice(0, length) : current.slice(0, -1)
       change(next)
-      if (digit && next.length === PIN_LENGTH) complete(next)
+      if (digit && next.length === length) complete(next)
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [disabled])
+  }, [disabled, length])
   return (
+    // проміжок 12px, як між полями всюди (власник 2026-12-09: «не почти вплотную»); 6 клітинок коду з листа — 40×40
+    // (правило однієї висоти), щоб із проміжками вміщались на телефоні 375px
     <div className="relative flex justify-center gap-3">
-      {Array.from({ length: PIN_LENGTH }, (_, i) => (
+      {Array.from({ length: length }, (_, i) => (
         <span
           key={i}
           aria-hidden="true"
           className={cn(
-            'flex size-12 items-center justify-center rounded-md bg-gs-100 transition-colors',
-            invalid ? 'ring-[3px] ring-destructive' : focused && !disabled && i === Math.min(value.length, PIN_LENGTH - 1) && 'ring-[3px] ring-ring',
+            'flex items-center justify-center rounded-md bg-gs-100 text-xl font-semibold tabular-nums transition-colors',
+            length > 4 ? 'size-10' : 'size-12',
+            invalid ? 'ring-[3px] ring-destructive' : focused && !disabled && i === Math.min(value.length, length - 1) && 'ring-[3px] ring-ring',
             disabled && 'opacity-50'
           )}
         >
-          {i < value.length && <span className="size-3 rounded-full bg-foreground" />}
+          {/* код з листа (reveal) — цифри видно: його переписують; ПІН-код — крапки */}
+          {i < value.length && (reveal ? value[i] : <span className="size-3 rounded-full bg-foreground" />)}
         </span>
       ))}
       <input
@@ -75,15 +80,15 @@ export function PinInput({ value, onChange, onComplete, disabled = false, invali
         inputMode="numeric"
         autoComplete="one-time-code"
         pattern="[0-9]*"
-        maxLength={PIN_LENGTH}
+        maxLength={length}
         value={value}
         disabled={disabled}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onChange={(event) => {
-          const next = event.target.value.replace(/\D/g, '').slice(0, PIN_LENGTH)
+          const next = event.target.value.replace(/\D/g, '').slice(0, length)
           onChange(next)
-          if (next.length === PIN_LENGTH) onComplete(next)
+          if (next.length === length) onComplete(next)
         }}
         className="absolute inset-0 h-full w-full cursor-default bg-transparent text-transparent caret-transparent opacity-0 outline-none"
       />
@@ -131,6 +136,8 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
   const [pin, setPinValue] = useState('')
   const [firstPin, setFirstPin] = useState('')
   const [password, setPassword] = useState('')
+  // пароль правильний, але сервер не знає цей пристрій (пароль змінювали деінде) — код з листа (власник 2026-12-08)
+  const [challenge, setChallenge] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [fails, setFails] = useState(0)
@@ -199,7 +206,12 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
     setBusy(true)
     setError('')
     try {
-      await login({ email: account.email, password })
+      const result = await login({ email: account.email, password })
+      if (result?.needCode) {
+        setChallenge(result)
+        setStep('code')
+        return
+      }
       setFails(0)
       reset()
       setStep('new')
@@ -236,6 +248,7 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
         password: pinIds.includes(picked) ? 'Увійдіть паролем акаунта — потім задасте новий ПІН-код' : 'Перший вхід на цьому пристрої — пароль акаунта',
         new: 'Придумайте ПІН-код із 4 цифр — далі вхід лише ним',
         repeat: 'Повторіть ПІН-код',
+        code: 'Підтвердіть, що це ви',
       }[step]
 
   return (
@@ -283,7 +296,23 @@ export function ProfileUnlock({ accounts, initialId = null, subtitle, extraTile 
             {hint}
           </p>
 
-          {step === 'password' ? (
+          {step === 'code' && challenge ? (
+            <EmailCodeForm
+              key={challenge.ticket}
+              formId="unlock-code"
+              className="w-full"
+              challenge={challenge}
+              lead="Ви входите з цього пристрою вперше. Введіть код, який ми надіслали на"
+              onVerify={async (code) => {
+                await verifyEmailCode(challenge.ticket, code)
+                setChallenge(null)
+                setFails(0)
+                reset()
+                setStep('new')
+              }}
+              onResend={() => resendEmailCode(challenge.ticket)}
+            />
+          ) : step === 'password' ? (
             <form onSubmit={submitPassword} className="flex w-full flex-col gap-3">
               <input type="email" autoComplete="username" value={account.email ?? ''} readOnly hidden />
               <PasswordInput
