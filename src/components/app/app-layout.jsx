@@ -7,7 +7,6 @@ import { AccountSettingsProvider } from '@/components/account/account-settings-d
 import { CreatePlaceProvider } from '@/components/networks/create-place-dialog'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { NotificationsDialog } from '@/components/notifications-dialog'
-import { SupportDialog } from '@/components/support/support'
 import { PageError } from '@/components/page-error'
 import { useShiftAutoClose } from '@/hooks/use-shift-auto-close'
 import { LockScreen } from '@/components/lock-screen'
@@ -82,8 +81,6 @@ function AppShell() {
         </SidebarInset>
         {/* вікно «Сповіщення» — з кнопки в лівій панелі */}
         <NotificationsDialog />
-        {/* вікно «Підтримка» — з пункту лівої панелі (components/support) */}
-        <SupportDialog />
       </CreatePlaceProvider>
     </AccountSettingsProvider>
   )

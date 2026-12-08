@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
-import { Contact, MapPin, SlidersHorizontal } from 'lucide-react'
+import { Contact, MapPin, SlidersHorizontal, X } from 'lucide-react'
 
 import { EmptyTableRow } from '@/components/empty-state'
 import { ListBox } from '@/components/list-box'
 import { MemberPermissionsDialog } from '@/components/networks/member-permissions-dialog'
 import { menuLabels, MenuPreview } from '@/components/networks/menu-preview'
 import { RolesButton } from '@/components/networks/roles-dialog'
-import { InviteActions, InviteButton, StaffActions } from '@/components/networks/staff-controls'
+import { InviteButton, StaffActions } from '@/components/networks/staff-controls'
 import { WorkplaceDialog } from '@/components/networks/workplace-dialog'
 import { SettingsHeader } from '@/components/networks/settings-header'
 import { NotFound } from '@/components/not-found'
@@ -26,22 +26,13 @@ import { canSeePeople } from '@/lib/menu'
 import { canNetwork, getNetworkPeople, isTrusted, memberHoursAt, normalizePermissions, placeName, soloOf, workPlacesOf } from '@/lib/networks'
 import { networkPath } from '@/lib/routes'
 import { smartMatch } from '@/lib/smart-search'
-import { listInvites, useAccessRequests } from '@/lib/members'
+import { cancelInvite, listInvites, useAccessRequests } from '@/lib/members'
 import { rolesOf, workplaceOf, workplaceRules } from '@/lib/rules'
 import { formatShortName } from '@/lib/user-name'
 import { hoursSummary, pointHoursOf } from '@/lib/work-hours'
 import { cn } from '@/lib/utils'
 
 const untilFormat = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
-const dayFormat = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long' })
-/** Стан листа запрошення (server/members.js mailStateOf) — для рядка «Стан». */
-const inviteMailText = (invite) =>
-  ({
-    sent: invite.mailAt ? `лист надіслано ${untilFormat.format(new Date(invite.mailAt))}` : 'лист надіслано',
-    queued: 'лист надсилається',
-    failed: 'лист не вдалося надіслати',
-    off: 'лист не надіслано — передайте посилання самі',
-  })[invite.mail] ?? 'лист надіслано'
 
 /**
  * «Працівники» мережі чи окремої точки (рішення власника 2026-11-25): хто, де працює, які розділи бачить і стан. Натиснули — праворуч
@@ -132,13 +123,18 @@ export function PeoplePage() {
   /** Стан людини — лише коли є що сказати: { label, variant } або null. */
   const stateOf = (p) => {
     if (p.owner) return null
-    if (p.invite) return { label: 'Запрошено', variant: 'outline' }
+    if (p.invite) return { label: 'Чекає пароля', variant: 'outline' }
     if (requestBy.get(p.id)) return { label: 'Просить дозволу', variant: 'default' }
     if (network.staffAccess?.[p.id]?.paused) return { label: 'Призупинено', variant: 'outline' }
     return null
   }
   /** Чи може поточна людина призупинити / звільнити цю: власник — будь-кого, довірений — не себе й не іншого довіреного. */
   const canManage = (p) => Boolean(p && !p.owner && !p.invite && (isOwner || (p.id !== currentUser?.id && !p.trusted)))
+  const cancelPending = async (p) => {
+    await cancelInvite(network.id, p.invite.id)
+    select(null)
+    reloadInvites()
+  }
   const roleOf = (p) => (p.owner ? 'Власник' : p.trusted ? 'Довірений' : 'Працівник')
 
   const selectedId = search.get('who') ?? ''
@@ -180,17 +176,10 @@ export function PeoplePage() {
           actions={canManage(selected) ? <StaffActions network={network} person={selected.person} request={requestBy.get(selected.id)} /> : null}
           footer={
             selected?.invite ? (
-              // запрошення листом (власник 2026-12-08): «Надіслати лист ще раз» → «Скасувати запрошення»
-              <InviteActions
-                key={selected.invite.id}
-                network={network}
-                invite={selected.invite}
-                onChanged={reloadInvites}
-                onCancelled={() => {
-                  select(null)
-                  reloadInvites()
-                }}
-              />
+              <Button type="button" variant="danger" className="w-full" onClick={() => cancelPending(selected)}>
+                <X aria-hidden="true" />
+                Скасувати посилання
+              </Button>
             ) : selected && !fixed ? (
               // спершу просте — де працює і ким (те саме, що у вікні «Новий працівник»), далі тонке — окремі дозволи
               <div className="flex w-full flex-col gap-3">
@@ -210,21 +199,15 @@ export function PeoplePage() {
             <>
               <ListBox as="dl">
                 <Info label="Хто" value={roleOf(selected)} />
-                {state && <Info label="Стан" value={selected.invite ? `${state.label} · ${inviteMailText(selected.invite)}` : state.label} />}
+                {state && <Info label="Стан" value={selected.invite ? `${state.label} до ${untilFormat.format(new Date(selected.invite.expiresAt))}` : state.label} />}
                 {selected.person.email && <Info label="Пошта" value={selected.person.email} />}
                 {!selected.owner && !solo && <Info label={selected.invite ? 'Де працюватиме' : 'Де працює'} value={selected.places.join(', ') || 'Ніде'} />}
                 {!selected.owner && selected.seen.length > 0 && <Info label={selected.invite ? 'Бачитиме залишки' : 'Бачить залишки'} value={selected.seen.join(', ')} />}
                 {selected.invite && <Info label="Роль" value={selected.sections[0]} />}
-                {selected.invite && <Info label="Посилання діє до" value={dayFormat.format(new Date(selected.invite.expiresAt))} />}
                 {hours && <Info label="Робочий час" value={hours} />}
               </ListBox>
               {fixed && <p className="text-sm text-muted-foreground">{fixed}</p>}
-              {selected.invite && (
-                <p className="text-sm text-muted-foreground">
-                  Людина ще не відкрила лист і не створила пароль. Не знайшла лист — нехай перевірить «Спам», або надішліть ще раз: прийде нове
-                  посилання на 7 днів, старе перестане діяти.
-                </p>
-              )}
+              {selected.invite && <p className="text-sm text-muted-foreground">Людина ще не відкрила посилання й не створила пароль. Загубили посилання — скасуйте його й створіть нове.</p>}
               {!selected.owner && !selected.invite && (
                 <section className="flex flex-col gap-3">
                   <h3 className={PANEL_HEADING}>Так бачить {selected.person.firstName || selected.name}</h3>

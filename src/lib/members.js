@@ -28,19 +28,13 @@ export function inviteUrl(token) {
 }
 
 /**
- * Новий працівник: лист із посиланням (власник 2026-12-08) → { invite: { id, lastName, firstName, middleName, email, storeIds, preset,
- * expiresAt, mail, mailAt }, token, mail }. mail 'queued' — лист у черзі; 'off' — пошта не працює, посилання (token) — передати самому.
+ * Нове посилання для працівника → { invite: { id, lastName, firstName, middleName, email, storeIds, preset, expiresAt }, token }.
  * person — { lastName, firstName, middleName, email }; preset — роль мережі (lib/rules rolesOf) чи null.
  */
 export const createInvite = (networkId, person, storeIds, preset) => call('/api/members/invite', { networkId, ...person, storeIds, preset })
 /** Дійсні посилання мережі (хто ще не створив пароль) → [invite]. */
 export const listInvites = (networkId) => call(`/api/members/invites?networkId=${encodeURIComponent(networkId)}`).then((r) => r.invites)
 export const cancelInvite = (networkId, id) => call('/api/members/invite/cancel', { networkId, id })
-/**
- * «Надіслати лист ще раз» (show — лише нове посилання для «Показати посилання», без листа) → { invite, token, mail }.
- * Нове посилання щоразу: старе перестає діяти, строк — знову 7 днів.
- */
-export const resendInvite = (networkId, id, show = false) => call('/api/members/invite/resend', { networkId, id, show })
 
 /** Хто й куди за посиланням (без входу) → { network, owner, stores, expiresAt, lastName, firstName, middleName, email }. */
 export const getInviteInfo = (token) => apiFetch(`/api/members/invite?token=${encodeURIComponent(token)}`)

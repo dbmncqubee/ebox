@@ -18,13 +18,6 @@ process.env.DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${PORT}/postg
 
 const { migrate, pool } = await import('../server/db.js')
 const auth = await import('../server/auth.js')
-// реєстрація тепер чекає код з пошти: локально (MAIL_DEV_ECHO) код приходить у відповіді — одразу підтверджуємо
-process.env.MAIL_DEV_ECHO = '1'
-const emailAuth = await import('../server/email-auth.js')
-const signup = async (body) => {
-  const challenge = await auth.register(body)
-  return emailAuth.verifyCode({ ticket: challenge.ticket, code: challenge.devCode })
-}
 const sync = await import('../server/sync.js')
 const { housekeep } = await import('../server/housekeeping.js')
 const photos = await import('../server/photos.js')
@@ -36,7 +29,7 @@ const check = (name, ok) => {
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}`)
 }
 
-const reg = await signup({ lastName: 'Тест', firstName: 'Фото', email: `ph${Date.now()}@t.test`, password: 'Test12345!' })
+const reg = await auth.register({ lastName: 'Тест', firstName: 'Фото', email: `ph${Date.now()}@t.test`, password: 'Test12345!' })
 const who = { user: reg.user }
 const nid = 'n' + Date.now()
 const jpg = (text) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('ebox-test-photo-' + text)])

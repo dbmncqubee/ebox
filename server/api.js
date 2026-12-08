@@ -7,11 +7,8 @@ import { promisify } from 'node:util'
 import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib'
 
 import * as auth from './auth.js'
-import * as emailAuth from './email-auth.js'
-import { startOutbox } from './outbox.js'
 import { assertRate, clientIp, LIMITS, overLimit } from './login-guard.js'
 import { listClientErrors, reportClientError, reportCsp } from './client-errors.js'
-import { sendSupport } from './support.js'
 import * as members from './members.js'
 import { ApiError } from './auth.js'
 import { hasDb, migrate } from './db.js'
@@ -59,7 +56,6 @@ export function startApi() {
       console.log('API: база готова')
       startPhotoSweep()
       startHousekeeping()
-      startOutbox()
     })
     .catch((err) => {
       console.error('API: не вдалося підготувати базу', err)
@@ -174,16 +170,9 @@ export async function handleApi(req, res, url) {
     // фото товару за id (sha256) — без входу, щоб <img> працював (server/photos.js)
     if (req.method === 'GET' && url.pathname.startsWith('/api/photos/')) return await sendPhoto(req, res, url.pathname.slice('/api/photos/'.length), CORS), true
     // без входу й не для <img> — 60 за хвилину з адреси: запрошення, звіти про помилки, CSP (аудит 2026-12-08)
-    if (['GET /api/members/invite', 'POST /api/members/join', 'POST /api/auth/verify', 'POST /api/auth/resend', 'POST /api/auth/forgot', 'POST /api/auth/reset/check', 'POST /api/auth/reset', 'POST /api/auth/email/undo', 'POST /api/client-errors', 'POST /api/client-errors/csp', 'POST /api/support'].includes(route) && overLimit(`public:${ip}`, LIMITS.publicPerIp)) {
+    if (['GET /api/members/invite', 'POST /api/members/join', 'POST /api/client-errors', 'POST /api/client-errors/csp'].includes(route) && overLimit(`public:${ip}`, LIMITS.publicPerIp)) {
       throw new ApiError(429, 'Забагато запитів. Спробуйте за хвилину.', { code: 'TOO_MANY_REQUESTS' })
     }
-    // код з листа, «Забули пароль?», «Це був не я» (server/email-auth.js) — без входу; ліміти листів — server/outbox.js
-    if (route === 'POST /api/auth/verify') return send(res, 200, await emailAuth.verifyCode(await readBody(req, SMALL_BODY))), true
-    if (route === 'POST /api/auth/resend') return send(res, 200, await emailAuth.resendCode(await readBody(req, SMALL_BODY), clientIp(req))), true
-    if (route === 'POST /api/auth/forgot') return send(res, 200, await emailAuth.forgotPassword(await readBody(req, SMALL_BODY), clientIp(req))), true
-    if (route === 'POST /api/auth/reset/check') return send(res, 200, await emailAuth.resetInfo(await readBody(req, SMALL_BODY))), true
-    if (route === 'POST /api/auth/reset') return send(res, 200, await emailAuth.resetPassword(await readBody(req, SMALL_BODY))), true
-    if (route === 'POST /api/auth/email/undo') return send(res, 200, await emailAuth.undoEmailChange(await readBody(req, SMALL_BODY))), true
     // посилання для нового працівника (без входу): хто він і куди кличуть → створити пароль (server/members.js)
     if (route === 'GET /api/members/invite') return send(res, 200, await members.inviteInfo(url.searchParams.get('token'))), true
     if (route === 'POST /api/members/join') return send(res, 200, await members.acceptInvite(await readBody(req, SMALL_BODY))), true
@@ -195,12 +184,6 @@ export async function handleApi(req, res, url) {
       return send(res, 200, await reportClientError(req, body, maybe)), true
     }
     if (route === 'POST /api/client-errors/csp') return send(res, 200, await reportCsp(req, await readBody(req, SMALL_BODY))), true
-    // «Підтримка» (server/support.js) — і без входу (сайт); увійшли — пошта з акаунта
-    if (route === 'POST /api/support') {
-      const body = await readBody(req, SMALL_BODY)
-      const maybe = req.headers.authorization ? await auth.authenticate(req).catch(() => null) : null
-      return send(res, 200, await sendSupport(req, body, maybe)), true
-    }
 
     const who = await auth.authenticate(req)
     if (overLimit(`user:${who.user.id}`, LIMITS.apiPerUser)) throw new ApiError(429, 'Забагато запитів. Спробуйте за хвилину.', { code: 'TOO_MANY_REQUESTS' })
@@ -233,7 +216,6 @@ export async function handleApi(req, res, url) {
     // люди мережі (server/members.js): посилання, призупинити / звільнити, вийти, запит «дозвольте працювати»
     if (route === 'POST /api/members/invite') return send(res, 200, await members.createInvite(who, await body(SMALL_BODY))), true
     if (route === 'GET /api/members/invites') return send(res, 200, await members.listInvites(who, url)), true
-    if (route === 'POST /api/members/invite/resend') return send(res, 200, await members.resendInvite(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/members/invite/cancel') return send(res, 200, await members.cancelInvite(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/members/status') return send(res, 200, await members.setMemberStatus(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/members/leave') return send(res, 200, await members.leaveNetwork(who, await readBody(req, SMALL_BODY))), true
@@ -244,9 +226,6 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/members/request/answer') return send(res, 200, await members.answerAccessRequest(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/auth/logout') return send(res, 200, (await auth.logout(who), { ok: true })), true
     if (route === 'POST /api/auth/profile') return send(res, 200, await auth.updateProfile(who, await body())), true
-    // нова пошта: код на нову адресу → лише тоді змінюється (власник 2026-12-08)
-    if (route === 'POST /api/auth/email/start') return send(res, 200, await emailAuth.startEmailChange(who, await readBody(req, SMALL_BODY), clientIp(req))), true
-    if (route === 'POST /api/auth/email/confirm') return send(res, 200, await emailAuth.confirmEmailChange(who, await readBody(req, SMALL_BODY))), true
     if (route === 'POST /api/auth/password') return send(res, 200, await auth.changePassword(who, await body(SMALL_BODY))), true
     if (route === 'GET /api/auth/sessions') return send(res, 200, await auth.listSessions(who)), true
     if (route === 'POST /api/auth/device') return send(res, 200, await auth.trustDevice(who, await body(SMALL_BODY))), true

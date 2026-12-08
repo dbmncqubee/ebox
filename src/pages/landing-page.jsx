@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, useLocation } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import {
   ArrowRight,
   BadgeCheck,
@@ -33,8 +33,6 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/use-auth'
 import { effectiveTheme, getThemePref, setThemePref, subscribeTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
-// «Підтримка» (власник 2026-12-08, варіант C): у шапці й підвалі → розділ перед закликом із формою (components/support)
-import { LandingSupportSection, scrollToSection } from '@/components/support/support'
 
 /*
  * Світла / темна тема в шапці (рішення власника 2026-12-02): спершу — як у системі; вибір запам’ятовується на пристрої
@@ -421,12 +419,6 @@ export function LandingPage() {
   useEffect(() => {
     document.title = 'EBox — каса з ПРРО й облік для магазину'
   }, [])
-  // #/welcome?to=faq — одразу до розділу («Питання й відповіді» з вікна підтримки в програмі)
-  const { search } = useLocation()
-  useEffect(() => {
-    const to = new URLSearchParams(search).get('to')
-    if (to) requestAnimationFrame(() => document.getElementById(to)?.scrollIntoView({ block: 'start' }))
-  }, [search])
 
   return (
     <div className="safe-area min-h-dvh overflow-x-clip">
@@ -448,12 +440,6 @@ export function LandingPage() {
                 <a href={href}>{label}</a>
               </Button>
             ))}
-            {/* «Підтримка» — до розділу внизу головної */}
-            <Button asChild variant="secondary" size="sm">
-              <a href="#/welcome?to=support" onClick={(e) => scrollToSection(e, 'support')}>
-                Підтримка
-              </a>
-            </Button>
           </nav>
           <div className="flex items-center gap-3">
             <ThemeToggle />
@@ -594,13 +580,6 @@ export function LandingPage() {
           </Reveal>
         </Section>
 
-        {/* підтримка — свій розділ перед закликом */}
-        <Section id="support" title="Підтримка" lead="Пишіть з будь-якого питання — відповімо на пошту." className="pb-20">
-          <Reveal>
-            <LandingSupportSection />
-          </Reveal>
-        </Section>
-
         {/* заклик */}
         <section className="mx-auto w-full max-w-6xl px-3 pb-20">
           {/* на акцентному (індиго) — текст кольору тексту на акценті, кнопка навпаки: тло цього кольору, напис індиго (палітра «Індиго», 2026-12-04) */}
@@ -634,9 +613,6 @@ export function LandingPage() {
             <Link to="/privacy" className="hover:text-foreground hover:underline">
               Політика конфіденційності
             </Link>
-            <a href="#/welcome?to=support" onClick={(e) => scrollToSection(e, 'support')} className="hover:text-foreground hover:underline">
-              Підтримка
-            </a>
           </nav>
         </div>
       </footer>

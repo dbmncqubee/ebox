@@ -15,7 +15,6 @@
 import { ApiError } from './auth.js'
 import { pool } from './db.js'
 import { clientIp } from './login-guard.js'
-import { notifyCrash } from './support.js'
 
 const LIMIT = 30
 const WINDOW_MS = 10 * 60 * 1000
@@ -66,7 +65,7 @@ export async function reportClientError(req, body, who) {
   const message = cut(body?.message, 500)
   if (!message) throw new ApiError(400, 'Немає тексту помилки')
   const ua = cut(req.headers['user-agent'], 300)
-  const entry = {
+  await store({
     userId: who?.user?.id ?? null,
     kind: cut(body.kind, 30) ?? 'error',
     message,
@@ -76,10 +75,7 @@ export async function reportClientError(req, body, who) {
     device: desktop
       ? { ua, os: cut(body.device?.os, 200), at: cut(body.device?.at, 40), comment: cut(body.device?.comment, 500) }
       : { ua, screen: cut(body.device?.screen, 30), storage: cut(body.device?.storage, 20) },
-  }
-  await store(entry)
-  // «Надіслати розробнику» — ще й листом на support@ (server/support.js); не чекаємо: вікно помилки не має висіти на пошті
-  if (desktop) void notifyCrash(entry, who)
+  })
   return { ok: true }
 }
 

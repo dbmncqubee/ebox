@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useNavigate } from 'react-router-dom'
@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AuthCard } from '@/components/auth/auth-card'
 import { AuthLayout } from '@/components/auth/auth-layout'
-import { CodeStep } from '@/components/auth/code-step'
 import { useAddProfileMode, useAuthQuery } from '@/hooks/use-add-profile-mode'
 import { FormField } from '@/components/form-field'
 import { PasswordInput } from '@/components/password-input'
@@ -32,12 +31,10 @@ export function RegisterPage() {
   // «Додати профіль»: пользователь уже вошёл и создаёт ещё один аккаунт
   const addMode = useAddProfileMode()
   const query = useAuthQuery()
-  // акаунт активує код з листа (власник 2026-12-08); «Змінити» — назад до форми (введене лишається)
-  const [challenge, setChallenge] = useState(null)
 
   useEffect(() => {
-    if (!challenge) document.title = 'Реєстрація — EBox'
-  }, [challenge])
+    document.title = 'Реєстрація — EBox'
+  }, [])
 
   const {
     register,
@@ -54,9 +51,8 @@ export function RegisterPage() {
 
   const onSubmit = async (values) => {
     try {
-      // акаунт активує код з листа — далі крок коду (CodeStep), вхід — після нього
-      const result = await registerUser(values)
-      if (result?.needCode) return setChallenge(result)
+      // register() сразу создаёт сессию — пользователь уже вошёл
+      await registerUser(values)
       navigate('/', { replace: true })
     } catch (error) {
       if (error instanceof AuthError && error.field) {
@@ -77,8 +73,6 @@ export function RegisterPage() {
   const onPasswordChange = () => {
     if (getFieldState('confirmPassword').isTouched) trigger('confirmPassword')
   }
-
-  if (challenge) return <CodeStep challenge={challenge} onBack={() => setChallenge(null)} />
 
   return (
     <AuthLayout width="max-w-xl">

@@ -1,10 +1,8 @@
 /**
  * Люди мережі (рішення власника 2026-12-01). Сам реєструється лише власник бізнесу. Працівника реєструє власник (чи довірений —
- * правило мережі «Працівники»): вписує прізвище, ім’я, по батькові й пошту, вибирає точки й роль → EBox сам надсилає людині
- * лист із одноразовим посиланням на 7 днів (власник 2026-12-08: «вместо ссылки и кода просто сообщение отправляется ему сразу на
- * почту»; «7 дней») → людина відкриває, створює пароль — і вона вже в мережі з цією роллю, а посилання більше не діє.
- * Перехід із листа доводить пошту: окремого коду не треба. Листа не надіслати (немає ключів пошти) — посилання показується
- * тому, хто запрошує (як раніше, з QR). Акаунт працівника (users.staff_of = мережа) — лише для роботи в цій мережі: свого бізнесу й ключа КЕП не має.
+ * правило мережі «Працівники»): вписує прізвище, ім’я, по батькові й пошту, вибирає точки й роль → одноразове посилання на
+ * 24 години (QR) → власник надсилає його сам → людина відкриває, створює пароль — і вона вже в мережі з цією роллю, а посилання
+ * більше не діє. Акаунт працівника (users.staff_of = мережа) — лише для роботи в цій мережі: свого бізнесу й ключа КЕП не має.
  * «Звільнити» — акаунт працівника видаляється цілком (входи, кошики). Старі акаунти (сам зареєструвався й приєднався до
  * 2026-12-01) — лише прибираються з мережі.
  * «Призупинити» й робочий час — у мережі (network.staffAccess[id]: paused, hoursAt, allowUntil): поза ним ЛИШЕ ПЕРЕГЛЯД
@@ -18,14 +16,10 @@ import { grantedRules, normalizeRules, rolesOf, workplaceRules } from '../src/li
 import { clockIn, isOpenAny, nextOpening, staffSchedules } from '../src/lib/work-hours.js'
 import { ApiError, createSession, hashPassword, toAccount, validatePassword } from './auth.js'
 import { loadNetwork, pool } from './db.js'
-import { overLimit } from './login-guard.js'
-import { appUrl, inviteLetter } from './mail-templates.js'
-import { enqueueMail, mailMode } from './outbox.js'
 import { writeServerRecords } from './sync.js'
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex')
-const LINK_HOURS = 7 * 24
-const HOUR = 60 * 60 * 1000
+const LINK_HOURS = 24
 const TZ = 'Europe/Kyiv'
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 const normalizeEmail = (email) => String(email ?? '').trim().toLowerCase()
@@ -49,11 +43,7 @@ function assertManager(network, user, targetId = null) {
 
 const places = (network) => [...(network.stores ?? []).map((s) => ({ ...s, kind: 'stores' })), ...(network.warehouses ?? []).map((w) => ({ ...w, kind: 'warehouses' }))]
 
-/* ---------- новий працівник: лист з одноразовим посиланням ---------- */
-
-// стан листа запрошення (останній лист із mail_outbox): sent — пішов; queued — у черзі; failed — не надіслано; off — пошту не налаштовано
-const mailStateOf = (row) =>
-  row.mail_sent_at ? 'sent' : row.mail_failed_at ? (row.mail_error === 'MAIL_OFF' ? 'off' : 'failed') : row.mail_id ? 'queued' : mailMode() === 'off' ? 'off' : 'queued'
+/* ---------- новий працівник: одноразове посилання ---------- */
 
 const inviteOf = (row) => ({
   id: row.id,
@@ -65,43 +55,12 @@ const inviteOf = (row) => ({
   email: row.email ?? '',
   expiresAt: new Date(row.expires_at).toISOString(),
   createdAt: new Date(row.created_at).toISOString(),
-  mailAt: row.mail_at ? new Date(row.mail_at).toISOString() : null,
-  mail: mailStateOf(row),
-  resends: row.resends ?? 0,
 })
 
-const personName = (user) => [user?.profile?.lastName, user?.profile?.firstName].filter(Boolean).join(' ')
-
-/** Лист із посиланням → у чергу (server/outbox.js). → 'queued' | 'off' (листа не буде — посилання показати тому, хто запрошує). */
-async function mailInvite(network, user, row, token) {
-  if (mailMode() === 'off') return 'off'
-  const names = new Map(places(network).map((p) => [p.id, p.name]))
-  const role = rolesOf(network).find((r) => r.key === row.preset)?.label ?? ''
-  const letter = inviteLetter({
-    inviter: personName(user),
-    network: network.named === false ? '' : network.name,
-    places: (row.store_ids ?? []).map((id) => names.get(id)).filter(Boolean).join(', '),
-    role,
-    url: `${appUrl()}/#/join?invite=${encodeURIComponent(token)}`,
-    expiresAt: row.expires_at,
-  })
-  await enqueueMail({ to: row.email, kind: 'invite', ref: `invite:${row.id}`, ...letter })
-  await pool.query('UPDATE invites SET mail_at = now() WHERE id = $1', [row.id])
-  return 'queued'
-}
-
-// стан останнього листа кожного запрошення
-const WITH_MAIL = `SELECT i.*, m.id AS mail_id, m.sent_at AS mail_sent_at, m.failed_at AS mail_failed_at, m.error AS mail_error
-  FROM invites i
-  LEFT JOIN LATERAL (SELECT id, sent_at, failed_at, error FROM mail_outbox WHERE ref = 'invite:' || i.id ORDER BY id DESC LIMIT 1) m ON true`
-
-// пошта зайнята — лише підтвердженим акаунтом (недороблена реєстрація без коду пошту не тримає)
-const emailTaken = async (db, email) => (await db.query('SELECT 1 FROM users WHERE email = $1 AND email_verified_at IS NOT NULL', [email])).rowCount > 0
+const emailTaken = async (db, email) => (await db.query('SELECT 1 FROM users WHERE email = $1', [email])).rowCount > 0
 
 /**
- * POST /api/members/invite { networkId, lastName, firstName, middleName, email, storeIds, preset } → { invite, token, mail }.
- * mail: 'queued' — лист у черзі; 'off' — пошту не налаштовано, посилання (token) треба передати самому.
- * Мережа — до 30 запрошень за годину (щоб через EBox не слали листи на будь-які адреси).
+ * POST /api/members/invite { networkId, lastName, firstName, middleName, email, storeIds, preset } → { invite, token }.
  * preset — роль мережі («seller» … чи своя, lib/rules rolesOf) або null (без доступу — правила потім). Довірений дає лише те,
  * що має сам. Пошта вже є в EBox — відмова (акаунт працівника — новий, лише для цієї мережі). Попереднє посилання на цю
  * пошту в цій мережі перестає діяти.
@@ -121,7 +80,6 @@ export async function createInvite({ user }, body) {
   const storeIds = [...new Set((Array.isArray(body?.storeIds) ? body.storeIds : []).map(String))].filter((id) => known.has(id))
   if (!storeIds.length) throw new ApiError(400, 'Виберіть, де людина працюватиме', { code: 'NO_PLACES', field: 'storeIds' })
   const preset = rolesOf(network).some((p) => p.key === body?.preset) ? body.preset : null
-  if (overLimit(`invite-net:${network.id}`, 30, HOUR)) throw new ApiError(429, 'Забагато запрошень за годину. Спробуйте пізніше.', { code: 'TOO_MANY_REQUESTS' })
   await pool.query('DELETE FROM invites WHERE network_id = $1 AND email = $2 AND used_at IS NULL', [network.id, email])
   const token = randomBytes(24).toString('base64url')
   const { rows } = await pool.query(
@@ -129,39 +87,7 @@ export async function createInvite({ user }, body) {
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now() + interval '${LINK_HOURS} hours') RETURNING *`,
     [sha256(token), randomUUID(), network.id, user.id, JSON.stringify(storeIds), preset, email, lastName, firstName, middleName]
   )
-  const mail = await mailInvite(network, user, rows[0], token)
-  return { invite: inviteOf({ ...rows[0], mail_at: mail === 'queued' ? new Date() : null }), token, mail }
-}
-
-/**
- * POST /api/members/invite/resend { networkId, id } → { invite, token, mail } — «Надіслати лист ще раз»: НОВЕ посилання (у базі лише
- * sha256 — старе не відновити), старе перестає діяти, строк — знову 7 днів. Не частіше раз на 60 с і до 5 разів на добу.
- * Без листа (show: true чи пошту не налаштовано) — лише нове посилання для «Показати посилання».
- */
-export async function resendInvite({ user }, body) {
-  const network = await loadNetwork(body?.networkId)
-  assertManager(network, user)
-  const id = String(body?.id ?? '')
-  const row = (await pool.query('SELECT * FROM invites WHERE id = $1 AND network_id = $2 AND used_at IS NULL', [id, network.id])).rows[0]
-  if (!row || !row.email) throw new ApiError(404, 'Запрошення вже немає', { code: 'NOT_FOUND' })
-  const show = body?.show === true || mailMode() === 'off'
-  if (!show) {
-    const wait = row.mail_at ? 60_000 - (Date.now() - new Date(row.mail_at).getTime()) : 0
-    if (wait > 0) throw new ApiError(429, `Надіслати ще раз можна через ${Math.ceil(wait / 1000)} с`, { code: 'TOO_SOON' })
-    if (overLimit(`invite-resend:${id}`, 5, 24 * HOUR)) throw new ApiError(429, 'Сьогодні лист надсилали вже 5 разів. Спробуйте завтра.', { code: 'TOO_MANY_REQUESTS' })
-  }
-  if (await emailTaken(pool, row.email)) throw new ApiError(409, 'Ця пошта вже зареєстрована в EBox — скасуйте запрошення й запросіть з іншою поштою', { code: 'EMAIL_TAKEN' })
-  const token = randomBytes(24).toString('base64url')
-  const fresh = (
-    await pool.query(
-      `UPDATE invites SET hash = $2, expires_at = now() + interval '${LINK_HOURS} hours', resends = resends + $3 WHERE id = $1 AND used_at IS NULL RETURNING *`,
-      [id, sha256(token), show ? 0 : 1]
-    )
-  ).rows[0]
-  if (!fresh) throw new ApiError(404, 'Запрошення вже немає', { code: 'NOT_FOUND' })
-  const mail = show ? (mailMode() === 'off' ? 'off' : 'shown') : await mailInvite(network, user, fresh, token)
-  const listed = (await pool.query(`${WITH_MAIL} WHERE i.id = $1`, [id])).rows[0]
-  return { invite: inviteOf(listed ?? fresh), token, mail }
+  return { invite: inviteOf(rows[0]), token }
 }
 
 /** GET /api/members/invites?networkId= → { invites } — дійсні посилання мережі (хто ще не створив пароль; скасувати). */
@@ -169,7 +95,7 @@ export async function listInvites({ user }, url) {
   const network = await loadNetwork(url.searchParams.get('networkId'))
   assertManager(network, user)
   const { rows } = await pool.query(
-    `${WITH_MAIL} WHERE i.network_id = $1 AND i.used_at IS NULL AND i.expires_at > now() AND i.email IS NOT NULL ORDER BY i.created_at DESC`,
+    'SELECT * FROM invites WHERE network_id = $1 AND used_at IS NULL AND expires_at > now() AND email IS NOT NULL ORDER BY created_at DESC',
     [network.id]
   )
   return { invites: rows.map(inviteOf) }
@@ -255,13 +181,10 @@ export async function acceptInvite(body) {
     if (await emailTaken(client, row.email)) {
       throw new ApiError(409, 'Ця пошта вже зареєстрована в EBox. Попросіть власника нове посилання з іншою поштою.', { code: 'EMAIL_TAKEN' })
     }
-    // недороблена реєстрація з цією поштою (код так і не ввели) — прибрати: посилання з листа доводить, чия це пошта
-    await client.query('DELETE FROM users WHERE email = $1 AND email_verified_at IS NULL', [row.email])
     const id = randomUUID()
     const profile = { lastName: row.last_name, firstName: row.first_name, middleName: row.middle_name ?? '', avatarUrl: '' }
     account = (
-      // пошта підтверджена: посилання прийшло на неї (власник 2026-12-08)
-      await client.query('INSERT INTO users (id, email, password_hash, profile, staff_of, email_verified_at) VALUES ($1, $2, $3, $4, $5, now()) RETURNING *', [
+      await client.query('INSERT INTO users (id, email, password_hash, profile, staff_of) VALUES ($1, $2, $3, $4, $5) RETURNING *', [
         id,
         row.email,
         await hashPassword(body.password),

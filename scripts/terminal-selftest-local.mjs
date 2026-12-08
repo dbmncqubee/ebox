@@ -80,20 +80,13 @@ const check = (name, ok, extra) => {
 }
 
 const base = `http://localhost:${PORT}`
-const apiRaw = async (path, { token, body, ip = '10.0.0.1' } = {}) => {
+const api = async (path, { token, body, ip = '10.0.0.1' } = {}) => {
   const res = await fetch(`${base}${path}`, {
     method: body !== undefined ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
   return { status: res.status, json: await res.json().catch(() => null) }
-}
-// реєстрація й вхід з нового пристрою чекають код із пошти (server/email-auth.js): у перевірці сервер віддає код сам
-// (MAIL_DEV_ECHO=1, лише без ключів пошти й не на Railway) — і ми одразу його вводимо
-const api = async (path, opts = {}) => {
-  const r = await apiRaw(path, opts)
-  if (!r.json?.needCode || !r.json.devCode) return r
-  return apiRaw('/api/auth/verify', { ...opts, token: undefined, body: { ticket: r.json.ticket, code: r.json.devCode, device: opts.body?.device } })
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -121,7 +114,7 @@ async function host(token, ip) {
   return { hostId, events, call, last: (type) => events.filter((e) => e.type === type).at(-1), close: () => controller.abort() }
 }
 
-const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, MAIL_DEV_ECHO: '1', PORT: String(PORT), DATABASE_URL: url }, stdio: ['ignore', 'pipe', 'pipe'] })
+const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(PORT), DATABASE_URL: url }, stdio: ['ignore', 'pipe', 'pipe'] })
 server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`))
 try {
   for (let i = 0; i < 80; i += 1) {

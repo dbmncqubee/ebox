@@ -88,8 +88,8 @@ export default defineConfig({
       // Фіскальний сервер ДПС не дозволяє запити прямо зі сторінки (немає CORS),
       // тому під час розробки запити йдуть через dev-сервер: /dps-fs/cmd → fs.tax.gov.ua/fs/cmd.
       // У програмі (Electron) запити робитиме головний процес, на сайті — сервер EBox.
-      // акаунти й синхронізація: локальний server.js (PORT=8099 npm start); API_TARGET — інший (дві розробки поруч)
-      '/api': { target: process.env.API_TARGET || 'http://localhost:8099', changeOrigin: true },
+      // акаунти й синхронізація: локальний server.js (PORT=8099 npm start)
+      '/api': { target: 'http://localhost:8099', changeOrigin: true },
       // DPS_TARGET — інший сервер (напр. тестовий scripts/fake-dps.mjs: DPS_TARGET=http://localhost:8765)
       '/dps-fs': {
         target: process.env.DPS_TARGET || 'https://fs.tax.gov.ua:8643',

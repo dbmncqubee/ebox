@@ -26,7 +26,7 @@ const check = (name, ok, extra) => {
 const base = `http://localhost:${PORT}`
 const SHOP = '91.10.0.1' // колись — «адреса магазину»: тепер сервер адрес не розрізняє
 const HOME = '91.20.0.2'
-const apiRaw = async (path, { token, body, ip = HOME } = {}) => {
+const api = async (path, { token, body, ip = HOME } = {}) => {
   const res = await fetch(base + path, {
     method: body !== undefined ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -34,15 +34,8 @@ const apiRaw = async (path, { token, body, ip = HOME } = {}) => {
   })
   return { status: res.status, ...(await res.json().catch(() => ({}))) }
 }
-// реєстрація й вхід з нового пристрою чекають код із пошти (server/email-auth.js): у перевірці сервер віддає код сам
-// (MAIL_DEV_ECHO=1, лише без ключів пошти й не на Railway) — і ми одразу його вводимо
-const api = async (path, opts = {}) => {
-  const r = await apiRaw(path, opts)
-  if (!r.needCode || !r.devCode) return r
-  return apiRaw('/api/auth/verify', { ...opts, token: undefined, body: { ticket: r.ticket, code: r.devCode, device: opts.body?.device } })
-}
 const server = spawn(process.execPath, ['server.js'], {
-  env: { ...process.env, MAIL_DEV_ECHO: '1', PORT: String(PORT), DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres`, KEP_SECRET: 'test-only' },
+  env: { ...process.env, PORT: String(PORT), DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres`, KEP_SECRET: 'test-only' },
   stdio: ['ignore', 'ignore', 'pipe'],
 })
 server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`))

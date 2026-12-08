@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useNavigate } from 'react-router-dom'
@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AuthCard } from '@/components/auth/auth-card'
 import { AuthLayout } from '@/components/auth/auth-layout'
-import { CodeStep } from '@/components/auth/code-step'
 import { useAddProfileMode, useAuthQuery } from '@/hooks/use-add-profile-mode'
 import { FormField } from '@/components/form-field'
 import { PasswordInput } from '@/components/password-input'
@@ -22,8 +21,10 @@ export function LoginPage() {
   // «Додати профіль»: пользователь уже вошёл и добавляет ещё один аккаунт
   const addMode = useAddProfileMode()
   const query = useAuthQuery()
-  // новий пристрій чи непідтверджена пошта — крок «код з листа» (власник 2026-12-08)
-  const [challenge, setChallenge] = useState(null)
+
+  useEffect(() => {
+    document.title = addMode ? 'Додати профіль — EBox' : 'Вхід — EBox'
+  }, [addMode])
 
   const {
     register,
@@ -36,14 +37,9 @@ export function LoginPage() {
     mode: 'onTouched',
   })
 
-  useEffect(() => {
-    if (!challenge) document.title = addMode ? 'Додати профіль — EBox' : 'Вхід — EBox'
-  }, [challenge, addMode])
-
   const onSubmit = async (values) => {
     try {
-      const result = await login(values)
-      if (result?.needCode) return setChallenge(result)
+      await login(values)
       navigate('/', { replace: true })
     } catch (error) {
       setError('root.server', {
@@ -53,8 +49,6 @@ export function LoginPage() {
       })
     }
   }
-
-  if (challenge) return <CodeStep challenge={challenge} onBack={() => setChallenge(null)} />
 
   return (
     <AuthLayout>
@@ -92,16 +86,7 @@ export function LoginPage() {
               )}
             </FormField>
 
-            <FormField
-              id="password"
-              label="Пароль"
-              error={errors.password?.message}
-              labelAside={
-                <TextLink to="/forgot" className="text-sm leading-none">
-                  Забули пароль?
-                </TextLink>
-              }
-            >
+            <FormField id="password" label="Пароль" error={errors.password?.message}>
               {(fieldProps) => (
                 <PasswordInput
                   {...fieldProps}

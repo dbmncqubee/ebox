@@ -38,8 +38,6 @@ import { homeOf, panelGroupsOf } from '@/lib/settings-menu'
 import { usesWorkplace, useWorkplace, workplaceLabel, workplaceOf } from '@/lib/workplace'
 import { cn } from '@/lib/utils'
 import { MessagePage } from '@/components/page'
-// «Підтримка» (власник 2026-12-08, варіант A): пункт унизу панелі → вікно (components/support)
-import { openSupport, SupportIcon } from '@/components/support/support'
 
 /*
  * Меню EBox (DESIGN.md, «Оболонка»), рішення власника 2026-11-25 — ОДНЕ меню для всіх, варіант «А» (lib/menu): власник, довірений
@@ -580,24 +578,11 @@ export function LivePanel({ onNavigate, className, focusSearch = false, shortcut
           </>
         )}
       </div>
-      {!results && (
+      {!results && bottom.length > 0 && (
         <div className="flex shrink-0 flex-col gap-3 px-3 pb-3">
-          {bottom[0]?.items.map((item) => (
+          {bottom[0].items.map((item) => (
             <MenuLink key={item.key} item={item} pathname={pathname} count={badge(item)} onNavigate={onNavigate} />
           ))}
-          {/* «Підтримка» — унизу панелі, над профілем → вікно «Підтримка» */}
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            className={cn(NAV_ITEM, NAV_ITEM_IDLE)}
-            onClick={() => {
-              onNavigate?.()
-              openSupport()
-            }}
-          >
-            <SupportIcon aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate">Підтримка</span>
-          </button>
         </div>
       )}
       <PanelFooter onNavigate={onNavigate} />
@@ -713,12 +698,6 @@ export function CompactPanel() {
         </button>
       </Hint>
       <ActivityButton compact />
-      {/* «Підтримка» — значок відкриває вікно */}
-      <Hint label="Підтримка" side="right">
-        <button type="button" aria-haspopup="dialog" aria-label="Підтримка" className={iconButton} onClick={openSupport}>
-          <SupportIcon aria-hidden="true" />
-        </button>
-      </Hint>
       <SettingsButton className={iconButton} />
       <ProfileMenu compact />
     </nav>
@@ -906,11 +885,6 @@ function PhoneMore({ more, badge, pathname, onNavigate }) {
             <button type="button" aria-haspopup="dialog" className={PHONE_ROW} onClick={run(openAccountSettings)}>
               <Settings aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate">Налаштування</span>
-            </button>
-            {/* «Підтримка» — рядок шторки «Ще» → вікно «Підтримка» */}
-            <button type="button" aria-haspopup="dialog" className={PHONE_ROW} onClick={run(openSupport)}>
-              <SupportIcon aria-hidden="true" />
-              <span className="min-w-0 flex-1 truncate">Підтримка</span>
             </button>
           </div>
           <div className={PHONE_LIST}>

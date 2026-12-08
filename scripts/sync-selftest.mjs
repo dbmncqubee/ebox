@@ -32,7 +32,7 @@ const check = (name, ok, extra = '') => {
 }
 
 const PORT = 8199
-const apiRaw = async (path, { token, body, method } = {}) => {
+const api = async (path, { token, body, method } = {}) => {
   const res = await fetch(`http://localhost:${PORT}${path}`, {
     method: method ?? (body ? 'POST' : 'GET'),
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -40,19 +40,12 @@ const apiRaw = async (path, { token, body, method } = {}) => {
   })
   return { status: res.status, json: await res.json().catch(() => null) }
 }
-// реєстрація й вхід з нового пристрою чекають код із пошти (server/email-auth.js): у перевірці сервер віддає код сам
-// (MAIL_DEV_ECHO=1, лише без ключів пошти й не на Railway) — і ми одразу його вводимо
-const api = async (path, opts = {}) => {
-  const r = await apiRaw(path, opts)
-  if (!r.json?.needCode || !r.json.devCode) return r
-  return apiRaw('/api/auth/verify', { ...opts, token: undefined, body: { ticket: r.json.ticket, code: r.json.devCode, device: opts.body?.device } })
-}
 const op = (o) => ({ opId: randomUUID(), ...o })
 const stockOf = (pull, productId, locationId) => pull.stock.find((s) => s.productId === productId && s.locationId === locationId)?.qty
 
 await admin(`DROP DATABASE IF EXISTS ${TEST_DB}`)
 await admin(`CREATE DATABASE ${TEST_DB}`)
-const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, MAIL_DEV_ECHO: '1', PORT: String(PORT), DATABASE_URL: testUrl }, stdio: ['ignore', 'pipe', 'pipe'] })
+const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(PORT), DATABASE_URL: testUrl }, stdio: ['ignore', 'pipe', 'pipe'] })
 server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`))
 try {
   for (let i = 0; i < 50; i += 1) {

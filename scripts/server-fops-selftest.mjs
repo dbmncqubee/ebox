@@ -21,7 +21,7 @@ const sockets = new PGLiteSocketServer({ db, port: DB_PORT, host: '127.0.0.1', m
 await sockets.start()
 const server = spawn(process.execPath, ['server.js'], {
   env: {
-    ...process.env, MAIL_DEV_ECHO: '1',
+    ...process.env,
     PORT: String(API_PORT),
     DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres`,
     KEP_SECRET: 'selftest-only',
@@ -37,7 +37,7 @@ const stop = async (code) => {
   await db.close().catch(() => {})
   process.exit(code)
 }
-const apiRaw = async (token, method, path, body) => {
+const api = async (token, method, path, body) => {
   const res = await fetch(`http://localhost:${API_PORT}${path}`, {
     method,
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -46,12 +46,6 @@ const apiRaw = async (token, method, path, body) => {
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw Object.assign(new Error(data.error || res.status), { status: res.status, code: data.code })
   return data
-}
-// реєстрація й вхід з нового пристрою чекають код із пошти (server/email-auth.js): у перевірці сервер віддає код сам
-// (MAIL_DEV_ECHO=1, лише без ключів пошти й не на Railway) — і ми одразу його вводимо
-const api = async (token, method, path, body) => {
-  const r = await apiRaw(token, method, path, body)
-  return r?.needCode && r.devCode ? apiRaw(null, 'POST', '/api/auth/verify', { ticket: r.ticket, code: r.devCode, device: body?.device }) : r
 }
 const OWNER = '3012345678' // організація власника (код із ключа)
 const ok = (t) => console.log(`✓ ${t}`)
