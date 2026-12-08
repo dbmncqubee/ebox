@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useNotifications } from '@/hooks/use-notifications'
 import { applyFreshInterface, downloadUpdate, installUpdate } from '@/lib/desktop-update'
-import { showNotice } from '@/lib/notices'
+import { pauseNotices, showNotice } from '@/lib/notices'
 import { locationStockPath } from '@/lib/routes'
 import { answerAccessRequest } from '@/lib/members'
 import { answerWorkplaceNotice } from '@/lib/workplace'
@@ -34,6 +34,7 @@ const listeners = new Set()
 let isOpen = false
 const setOpen = (value) => {
   isOpen = value
+  pauseNotices(value)
   listeners.forEach((listener) => listener())
 }
 export const openNotifications = () => setOpen(true)
@@ -260,11 +261,12 @@ function NotificationRow({ notification: n, onOpen, onDone }) {
     setError('')
     try {
       const { notice, to } = await action.run(n)
-      if (notice) showNotice(notice)
       // переносимо туди, де документ тепер (або сторінка мережі); лишаємось у вікні — кнопки знову доступні
       // (оновлення: «Завантажити» → смуга → «Перезапустити» одразу, без повторного відкриття вікна)
       setBusy(null)
       onDone(to)
+      // після закриття вікна — «що сталося і де це»; вікно лишилось відкритим — не показуємо (рядок і так зник)
+      if (notice) showNotice(notice)
     } catch (err) {
       setError(err?.message || 'Не вдалося виконати дію. Спробуйте ще раз.')
       setBusy(null)
