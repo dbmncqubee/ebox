@@ -158,11 +158,30 @@ export async function createSession(client, userId, device) {
   return { token, sessionId: id }
 }
 
+/** Скільки триває непідтверджена реєстрація (власник 2026-12-09): далі акаунт видаляється. */
+export const PENDING_HOURS = 24
+
+/** Непідтверджена реєстрація старша за 24 години — видалити (пошта знову вільна). Працівників (staff_of) не чіпаємо. */
+async function dropStalePending(email) {
+  await pool.query(
+    `DELETE FROM users WHERE email = $1 AND email_verified_at IS NULL AND staff_of IS NULL AND created_at < now() - make_interval(hours => $2)`,
+    [email, PENDING_HOURS]
+  )
+}
+
+const pendingTaken = () =>
+  new ApiError(
+    409,
+    'Акаунт із цією поштою вже є, але пошту не підтверджено. Увійдіть — і введіть код з листа.',
+    { code: 'EMAIL_PENDING', field: 'email' }
+  )
+
 /**
  * Реєстрація (власник 2026-12-08): акаунт створюється неактивним — пошту підтверджує код з листа (server/email-auth.js
  * verifyCode), лише тоді вхід. → { needCode, purpose: 'activate', ticket, email, resendIn }.
- * Пошту вже вписали, але код так і не ввели — реєстрація заново перезаписує той акаунт: зайняти чужу пошту, не маючи до неї
- * доступу, не можна.
+ * Пошту вже вписали, але код так і не ввели (власник 2026-12-09): пошта зайнята 24 години — повторна реєстрація відмовляє
+ * (EMAIL_PENDING: «акаунт уже є — увійдіть»), а вхід із поштою й паролем веде на сторінку коду. Не підтвердили за 24 години —
+ * акаунт видаляється (тут, при вході й прибиранням server/housekeeping.js), і пошту можна зареєструвати знову.
  */
 export async function register(body, ip) {
   const email = normalizeEmail(body.email)
@@ -174,18 +193,18 @@ export async function register(body, ip) {
   validatePassword(body.password)
   assertCanRegister(ip)
   const taken = () => new ApiError(409, 'Користувач із такою поштою вже зареєстрований', { code: 'EMAIL_TAKEN', field: 'email' })
+  await dropStalePending(email)
   const existing = (await pool.query('SELECT id, email_verified_at FROM users WHERE email = $1', [email])).rows[0]
   if (existing?.email_verified_at) throw taken()
+  if (existing) throw pendingTaken()
   // акцепт оферти й згода з політикою — реєстрацією (договір, розд. «Укладення договору»): яку редакцію прийнято і коли
   const legal = { terms: TERMS_VERSION, privacy: PRIVACY_VERSION, at: new Date().toISOString(), accepted: body.acceptTerms === true }
   const profile = JSON.stringify({ lastName, firstName, middleName: clean(body.middleName), avatarUrl: '', legal })
   const passwordHash = await hashPassword(body.password)
   let user
   try {
-    user = existing
-      ? (await pool.query('UPDATE users SET password_hash = $2, profile = $3 WHERE id = $1 AND email_verified_at IS NULL RETURNING *', [existing.id, passwordHash, profile])).rows[0]
-      : // id — завжди новий (аудит 2026-12-06): свій id із пристрою дозволяв зайняти id видаленого працівника
-        (await pool.query('INSERT INTO users (id, email, password_hash, profile, email_verified_at) VALUES ($1, $2, $3, $4, NULL) RETURNING *', [randomUUID(), email, passwordHash, profile])).rows[0]
+    // id — завжди новий (аудит 2026-12-06): свій id із пристрою дозволяв зайняти id видаленого працівника
+    user = (await pool.query('INSERT INTO users (id, email, password_hash, profile, email_verified_at) VALUES ($1, $2, $3, $4, NULL) RETURNING *', [randomUUID(), email, passwordHash, profile])).rows[0]
   } catch (err) {
     if (err?.code === '23505') throw taken()
     throw err
@@ -196,6 +215,8 @@ export async function register(body, ip) {
 
 export async function login(body, ip) {
   const email = normalizeEmail(body.email)
+  // реєстрацію не підтвердили за 24 години — акаунта вже немає
+  await dropStalePending(email)
   const user = (await pool.query('SELECT * FROM users WHERE email = $1', [email])).rows[0]
   // відомий пристрій (аудит 2026-12-08): уже входив у цей акаунт із правильним паролем → свій лічильник помилок. Інакше
   // будь-хто, ввівши 5 неправильних паролів, блокував би вхід власнику (пауза діяла на пошту для всіх пристроїв)

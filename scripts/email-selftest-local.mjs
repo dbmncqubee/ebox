@@ -146,13 +146,22 @@ try {
   const codesRow = (await db.query('SELECT code_hash FROM email_codes LIMIT 1')).rows[0]
   check('коди в базі — лише геші', /^[0-9a-f]{64}$/.test(codesRow?.code_hash ?? ''))
 
-  // 5. недороблена реєстрація: ще раз — перезаписує, перший квиток не діє
-  const half1 = await api('/api/auth/register', { body: { lastName: 'Ні', firstName: 'Хто', email: 'half@mail.test', password: 'First-1234', device: PC } })
-  const half2 = await api('/api/auth/register', { body: { lastName: 'Справжній', firstName: 'Власник', email: 'half@mail.test', password: 'Second-1234', device: PC } })
-  check('реєстрація без коду не тримає пошту', half1.json?.needCode && half2.status === 200 && half2.json?.needCode)
+  // 5. недороблена реєстрація (власник 2026-12-09): пошта зайнята 24 год; той самий пароль — новий код; потім акаунт видаляється
+  const half1 = await api('/api/auth/register', { body: { lastName: 'Справжній', firstName: 'Власник', email: 'half@mail.test', password: 'Second-1234', device: PC } })
+  const half2 = await api('/api/auth/register', { body: { lastName: 'Ні', firstName: 'Хто', email: 'half@mail.test', password: 'Other-12345', device: PC } })
+  const half2same = await api('/api/auth/register', { body: { lastName: 'Справжній', firstName: 'Власник', email: 'half@mail.test', password: 'Second-1234', device: PC } })
+  check('повторна реєстрація (будь-який пароль) — 409 EMAIL_PENDING «увійдіть»', half1.json?.needCode && half2.status === 409 && half2.json?.code === 'EMAIL_PENDING' && half2same.status === 409, `HTTP ${half2.status} ${half2.json?.code}`)
+  const half3 = await api('/api/auth/login', { body: { email: 'half@mail.test', password: 'Second-1234', device: PC } })
+  check('вхід у непідтверджений акаунт — сторінка коду активації', half3.status === 200 && half3.json?.needCode && half3.json?.purpose === 'activate')
   const halfMail = await mailTo('half@mail.test', 2)
-  const halfOk = await api('/api/auth/verify', { body: { ticket: half2.json.ticket, code: codeOf(halfMail), device: PC } })
-  check('…і акаунт — того, хто ввів код', halfOk.json?.user?.lastName === 'Справжній')
+  const halfOk = await api('/api/auth/verify', { body: { ticket: half3.json.ticket, code: codeOf(halfMail), device: PC } })
+  check('…дані з першої реєстрації не перезаписано', halfOk.json?.user?.lastName === 'Справжній')
+  const late = await api('/api/auth/register', { body: { lastName: 'Пізно', firstName: 'Хтось', email: 'late@mail.test', password: 'Late-12345', device: PC } })
+  check('реєстрація late@ — код', late.json?.needCode)
+  await db.query("UPDATE users SET created_at = now() - interval '25 hours' WHERE email = 'late@mail.test'")
+  const lateLogin = await api('/api/auth/login', { body: { email: 'late@mail.test', password: 'Late-12345', device: PC } })
+  const lateAgain = await api('/api/auth/register', { body: { lastName: 'Інший', firstName: 'Власник', email: 'late@mail.test', password: 'Fresh-12345', device: PC } })
+  check('через 24 год без підтвердження: вхід — 401, пошта вільна для нової реєстрації', lateLogin.status === 401 && lateAgain.status === 200 && lateAgain.json?.needCode, `вхід ${lateLogin.status}, реєстрація ${lateAgain.status}`)
 
   // 6. «Забули пароль?»
   const unknown = await api('/api/auth/forgot', { body: { email: 'nobody@mail.test' } })
