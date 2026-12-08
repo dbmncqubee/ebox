@@ -227,12 +227,22 @@ export async function push({ user, restricted = {} }, body) {
       // чужа мережа «лише перегляд» (неробочий час, призупинено — server/members.js): дія чекає в черзі пристрою.
       // Видалення даних не несе — мережу й точки беремо із запису на сервері (інакше «лише перегляд» обходили видаленням).
       // Робочий час по точках: закрита лише частина точок — відмова, коли дія торкається такої точки
+      // Зміна полів (put з fields) — теж за записом на сервері: і яким він був, і яким стане (аудит 2026-12-08: без networkId
+      // у даних дії «лише перегляд» не спрацьовував, а сервер усе одно брав мережу з бази)
       let opData = op.data
-      if (op.type === 'delete' && Object.keys(restricted).length) {
-        opData = (await client.query('SELECT data FROM records WHERE collection = $1 AND id = $2', [String(op.collection ?? ''), String(op.id ?? '')])).rows[0]?.data ?? null
+      let checks = [opData]
+      if (op.type !== 'stock' && Object.keys(restricted).length) {
+        const stored = (await client.query('SELECT data, deleted FROM records WHERE collection = $1 AND id = $2', [String(op.collection ?? ''), String(op.id ?? '')])).rows[0]
+        const was = stored && !stored.deleted ? stored.data : null
+        if (op.type === 'delete') checks = [was]
+        else if (was && op.data && typeof op.data === 'object') checks = [was, mergeFields(was, op.data, op.fields)]
       }
-      const opNet = op.type === 'stock' ? op.networkId : networkIdOf(String(op.collection), String(op.id), opData)
-      const limited = limitedAt(restricted, opNet, op.type === 'stock' ? [String(op.locationId ?? '')] : placesOfRecord(String(op.collection), opData))
+      let limited = null
+      for (const data of checks) {
+        const opNet = op.type === 'stock' ? op.networkId : networkIdOf(String(op.collection), String(op.id), data)
+        limited = limitedAt(restricted, opNet, op.type === 'stock' ? [String(op.locationId ?? '')] : placesOfRecord(String(op.collection), data))
+        if (limited) break
+      }
       if (limited) {
         rejected.push({ opId, message: limited.message, code: limited.code })
         continue

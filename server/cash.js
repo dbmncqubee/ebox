@@ -636,7 +636,12 @@ export async function findSales({ user }, body) {
   const slim = ({ data }, receipts) => ({
     id: data.id, number: data.number, registrarId: data.registrarId, networkId: data.networkId, storeId: data.storeId, mode: data.mode,
     openedAt: data.openedAt, cashierName: data.cashierName, runtime: data.runtime, fiscal: data.fiscal ? { openFiscalNumber: data.fiscal.openFiscalNumber } : undefined,
-    receipts: receipts.map(receiptWithoutCost), service: [], partial: true,
+    // телефон покупця чужого магазину не віддаємо (аудит 2026-12-08): для повернення вистачає імені, бонуси сервер бере з бази
+    receipts: receipts.map((r) => {
+      const slimmed = receiptWithoutCost(r)
+      return slimmed.customer ? { ...slimmed, customer: { id: slimmed.customer.id, name: slimmed.customer.name } } : slimmed
+    }),
+    service: [], partial: true,
   })
   const select = (needles) =>
     pool.query(
@@ -644,8 +649,12 @@ export async function findSales({ user }, body) {
          AND (${needles.map((_, i) => `data->'receipts' @> $${i + 2}::jsonb`).join(' OR ')}) ORDER BY seq DESC LIMIT 30`,
       [network.id, ...needles.map((n) => JSON.stringify(n))]
     )
-  const isWanted = (r) => r.type !== 'return' && (r.fiscalNumber ? String(r.fiscalNumber) === query || r.publicId === query : r.publicId === query || String(r.number) === query)
-  const found = (await select(wanted)).rows.map((row) => slim(row, (row.data.receipts ?? []).filter(isWanted))).filter((s) => s.receipts.length)
+  // звичайний номер нефіскального чека (1, 2, 3…) легко перебрати — за ним шукаємо лише в магазинах, де людина сама оформлює
+  // повернення (аудит 2026-12-08); фіскальний номер і посилання е-чека — по всій мережі, як і було
+  const ownPlace = (sid) => hasRule(network, user.id, String(sid ?? ''), 'refund')
+  const isWanted = (r, sid) =>
+    r.type !== 'return' && (r.fiscalNumber ? String(r.fiscalNumber) === query || r.publicId === query : r.publicId === query || (String(r.number) === query && ownPlace(sid)))
+  const found = (await select(wanted)).rows.map((row) => slim(row, (row.data.receipts ?? []).filter((r) => isWanted(r, row.data.storeId)))).filter((s) => s.receipts.length)
   const ids = found.flatMap((s) => s.receipts.map((r) => r.id)).slice(0, 20)
   if (!ids.length) return { shifts: [] }
   const returns = (await select(ids.map((id) => [{ refundOf: { receiptId: id } }]))).rows

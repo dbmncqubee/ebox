@@ -37,7 +37,9 @@ setInterval(() => {
 
 let lastCleanup = 0
 async function store(entry) {
-  console.error(`CLIENT_ERROR ${entry.kind} | ${entry.message} | ${entry.url ?? ''} | ${entry.version ?? ''} | user ${entry.userId ?? '—'}`)
+  // без переносів рядка: інакше зі звіту без входу можна «дописати» в журнал сервера підроблені рядки (аудит 2026-12-08)
+  const line = (v) => String(v ?? '').replace(/[\r\n]+/g, ' ')
+  console.error(`CLIENT_ERROR ${line(entry.kind)} | ${line(entry.message)} | ${line(entry.url)} | ${line(entry.version)} | user ${line(entry.userId ?? '—')}`)
   if (!pool) return
   await pool.query(
     'INSERT INTO client_errors (user_id, kind, message, stack, url, version, device) VALUES ($1, $2, $3, $4, $5, $6, $7)',

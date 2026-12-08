@@ -172,6 +172,11 @@ try {
   check('призупинено — у мережі власника лише перегляд', paused.status === 200 && afterPause.ro[net.id] === 'Вашу роботу призупинено власником бізнесу', JSON.stringify(afterPause.ro))
   const pausedPush = await api('/api/sync/push', { token: olena.token, body: { ops: [op({ type: 'put', collection: 'products', id: 'p-ro2', data: { id: 'p-ro2', networkId: net.id, name: 'Х', unit: 'pcs' } })] } })
   check('призупинено — змінювати не можна (STAFF_PAUSED)', pausedPush.json?.rejected?.[0]?.code === 'STAFF_PAUSED')
+  // аудит 2026-12-08: зміна лише поля (fields) без networkId у даних — теж відмова (мережу сервер бере із запису в базі)
+  await api('/api/sync/push', { token: owner.token, body: { ops: [op({ type: 'put', collection: 'products', id: 'p-ro3', data: { id: 'p-ro3', networkId: net.id, name: 'Олія', unit: 'pcs', salePrice: 50 } })] } })
+  const sneaky = await api('/api/sync/push', { token: olena.token, body: { ops: [op({ type: 'put', collection: 'products', id: 'p-ro3', fields: ['salePrice'], data: { salePrice: 1 } })] } })
+  const sneakyRows = (await db.query("SELECT data FROM records WHERE collection = 'products' AND id = 'p-ro3'")).rows
+  check('призупинено — зміна поля без мережі в даних теж не проходить', sneaky.json?.rejected?.[0]?.code === 'STAFF_PAUSED' && sneakyRows[0]?.data.salePrice === 50, JSON.stringify([sneaky.json, sneakyRows[0]?.data]))
   const asked = await api('/api/members/request', { token: olena.token, body: { networkId: net.id } })
   const requests = (await api('/api/members/requests', { token: owner.token })).json?.requests ?? []
   check('запит «дозвольте працювати» дійшов власнику', asked.status === 200 && requests.length === 1 && requests[0].networkId === net.id && requests[0].kind === 'paused', JSON.stringify(requests))

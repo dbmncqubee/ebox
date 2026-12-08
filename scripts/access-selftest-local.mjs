@@ -350,6 +350,21 @@ try {
   check('…запрошення «своєї» мережі не потрапляє в чужу', invite?.invite && !(ownerInvites?.invites ?? []).some((x) => x.id === invite.invite.id), { invite, ownerInvites })
   const victim = find(await pull(owner), 'networks', 'n1')
   check('…чужа мережа не змінилась: той самий власник і назва', victim?.ownerId === id(owner) && victim.name !== 'Підміна' && victim.id === 'n1', victim)
+
+  /* ---------- аудит 2026-12-08: працівник із правилом «Каси» — лише магазин ГО й режим каси; «від імені організації» — лише власник ---------- */
+  const withPrro = find(await pull(owner), 'networks', 'n1')
+  const prro = { source: 'dps', tin: '1234567890', orgName: 'ФОП Власник', cashiers: [{ id: 'k1', name: 'Касир' }], units: [{ id: 'u1', storeId: null, registrars: [{ id: 'r1', fiscalNumber: '1', mode: 'off' }] }] }
+  await push(owner, put('networks', { ...withPrro, prro, cashRegisters: [{ id: 'kasa1', storeId: 's1', name: 'Каса 1', cashierId: null, prroId: null }] }))
+  const byAdmin = find(await pull(admin), 'networks', 'n1')
+  await push(admin, put('networks', {
+    ...byAdmin,
+    prro: { ...prro, tin: '9999999999', orgName: 'Підміна', cashiers: [{ id: 'k9', name: 'Чужий' }], units: [{ id: 'u1', storeId: 's1', registrars: [{ id: 'r1', fiscalNumber: '1', mode: 'test' }, { id: 'r9', fiscalNumber: '9', mode: 'production' }] }] },
+    cashRegisters: [{ id: 'kasa1', storeId: 's1', name: 'Каса 1', cashierId: 'owner', prroId: null }],
+  }))
+  const afterAdmin = find(await pull(owner), 'networks', 'n1')
+  check('«Каси»: магазин ГО й режим каси змінює', afterAdmin.prro.units[0].storeId === 's1' && afterAdmin.prro.units[0].registrars[0].mode === 'test', afterAdmin.prro)
+  check('…а РНОКПП, назву, касирів і каси ДПС — ні', afterAdmin.prro.tin === '1234567890' && afterAdmin.prro.orgName === 'ФОП Власник' && afterAdmin.prro.cashiers[0].id === 'k1' && afterAdmin.prro.units[0].registrars.length === 1, afterAdmin.prro)
+  check('…і «від імені організації» (ключ власника) не призначає', afterAdmin.cashRegisters[0].cashierId === null, afterAdmin.cashRegisters)
 } finally {
   server.kill()
   await dbServer.stop().catch(() => {})

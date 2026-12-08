@@ -402,6 +402,48 @@ const NETWORK_FIELDS = {
 
 const byId = (list) => new Map((list ?? []).map((x) => [x.id, x]))
 
+const PRRO_MODES = new Set(['off', 'test', 'production'])
+
+/**
+ * Каси ДПС (network.prro) від працівника з правилом «Каси» (аудит 2026-12-08): каси, касирів, РНОКПП і назву організації
+ * дає лише сервер (server/fops.js, з кабінету ДПС) — від працівника беремо тільки те, що він справді змінює в налаштуваннях:
+ * до якого магазину прив’язана ГО (storeId, src/lib/prro.js bindUnit) і режим каси (mode, setRegistrarsMode).
+ */
+function cashPrro(old, sent) {
+  const prro = old.prro
+  if (!prro || !sent || typeof sent !== 'object' || !Array.isArray(prro.units)) return prro
+  const stores = new Set([...(old.stores ?? []), ...(old.warehouses ?? [])].map((x) => x.id))
+  const sentUnits = byId(Array.isArray(sent.units) ? sent.units.filter((u) => u && typeof u === 'object') : [])
+  return {
+    ...prro,
+    units: prro.units.map((unit) => {
+      const next = sentUnits.get(unit.id)
+      if (!next) return unit
+      const storeId = next.storeId === null || stores.has(next.storeId) ? next.storeId : unit.storeId
+      const sentRegs = byId(Array.isArray(next.registrars) ? next.registrars.filter((r) => r && typeof r === 'object') : [])
+      const registrars = (unit.registrars ?? []).map((r) => {
+        const mode = sentRegs.get(r.id)?.mode
+        return PRRO_MODES.has(mode) ? { ...r, mode } : r
+      })
+      return { ...unit, storeId, registrars }
+    }),
+  }
+}
+
+/**
+ * Каси магазинів від працівника з правилом «Каси»: «продає від імені організації» (cashierId 'owner' — ключем КЕП власника)
+ * призначає лише власник (аудит 2026-12-08; як у src/lib/rules.js grantedRules) — нове чи змінене на 'owner' лишається як було.
+ */
+function cashRegistersOf(oldList, list) {
+  if (!Array.isArray(list)) return list
+  const was = byId(oldList)
+  return list.map((r) => {
+    if (r?.cashierId !== 'owner') return r
+    const before = was.get(r.id)
+    return before?.cashierId === 'owner' ? r : { ...r, cashierId: before?.cashierId ?? null }
+  })
+}
+
 function mergeNetwork(access, old, data) {
   const { has, net, userId } = access
   const next = { ...old, stores: [...(old.stores ?? [])], warehouses: [...(old.warehouses ?? [])] }
@@ -411,6 +453,10 @@ function mergeNetwork(access, old, data) {
     if (!net(rule)) continue
     allowed = true
     for (const key of fields) if (data[key] !== undefined) next[key] = data[key]
+  }
+  if (net('cash')) {
+    next.prro = cashPrro(old, data.prro)
+    next.cashRegisters = cashRegistersOf(old.cashRegisters, next.cashRegisters)
   }
 
   // правила інших (своїх не змінює ніхто, крім власника). Додати й прибрати людей — лише сервер (server/members.js:

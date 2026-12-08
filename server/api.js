@@ -217,9 +217,9 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/members/request/answer') return send(res, 200, await members.answerAccessRequest(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/auth/logout') return send(res, 200, (await auth.logout(who), { ok: true })), true
     if (route === 'POST /api/auth/profile') return send(res, 200, await auth.updateProfile(who, await body())), true
-    if (route === 'POST /api/auth/password') return send(res, 200, await auth.changePassword(who, await body())), true
+    if (route === 'POST /api/auth/password') return send(res, 200, await auth.changePassword(who, await body(SMALL_BODY))), true
     if (route === 'GET /api/auth/sessions') return send(res, 200, await auth.listSessions(who)), true
-    if (route === 'POST /api/auth/sessions/revoke') return send(res, 200, await auth.revokeSession(who, await body())), true
+    if (route === 'POST /api/auth/sessions/revoke') return send(res, 200, await auth.revokeSession(who, await body(SMALL_BODY))), true
     // фото товарів окремими файлами (server/photos.js)
     if (route === 'POST /api/photos') return send(res, 200, await savePhoto(who, await readRaw(req))), true
     if (route === 'POST /api/photos/missing') return send(res, 200, await missingPhotos(await body())), true

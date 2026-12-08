@@ -15,7 +15,20 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const MAX_BODY = 64 * 1024
 const TIMEOUT_MS = 20_000
 
-const hostOf = (address) => String(address ?? '').replace(/^https?:\/\//i, '').split('/')[0].split(':')[0].toLowerCase()
+/**
+ * Хост адреси — через URL (аудит 2026-12-08): «дозволений.хост:80@127.0.0.1» раніше давав «дозволений.хост», а запит пішов би
+ * на 127.0.0.1. Адреса з логіном / паролем — не наша (порожній хост, відмова).
+ */
+const hostOf = (address) => {
+  const raw = String(address ?? '').trim()
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `http://${raw}`)
+    if (url.username || url.password) return ''
+    return url.hostname.toLowerCase()
+  } catch {
+    return ''
+  }
+}
 
 /** Дозволені хости: tspAddress центрів КЕП (CAs.json зі збірки або з public/). */
 const allowed = (() => {

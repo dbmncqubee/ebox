@@ -89,6 +89,8 @@ export function toPublic(row) {
 
 export function validatePassword(password, field = 'password') {
   if (String(password ?? '').length < 8) throw new ApiError(400, 'Пароль — щонайменше 8 символів', { code: 'WEAK_PASSWORD', field })
+  // верхня межа (аудит 2026-12-08): дуже довгий пароль — лише навантаження на сервер під час перевірки
+  if (String(password ?? '').length > 256) throw new ApiError(400, 'Пароль — не довше 256 символів', { code: 'LONG_PASSWORD', field })
 }
 
 export async function createSession(client, userId, device) {

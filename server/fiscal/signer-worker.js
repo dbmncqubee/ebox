@@ -40,7 +40,17 @@ const libFile = (name) => {
 /* ---------- синхронний HTTP для бібліотеки (лише сервери TSP центрів КЕП) ---------- */
 
 const CAS = JSON.parse(libFile('CAs.json').toString('utf8'))
-const hostOf = (address) => String(address ?? '').replace(/^https?:\/\//i, '').split('/')[0].split(':')[0].toLowerCase()
+// хост — через URL, адреса з логіном / паролем — відмова (аудит 2026-12-08, як server/tsp.js)
+const hostOf = (address) => {
+  const raw = String(address ?? '').trim()
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `http://${raw}`)
+    if (url.username || url.password) return ''
+    return url.hostname.toLowerCase()
+  } catch {
+    return ''
+  }
+}
 const TSP_HOSTS = new Set(CAS.filter((ca) => ca.tspAddress).map((ca) => hostOf(ca.tspAddress)))
 
 const fetchChannel = new MessageChannel()
