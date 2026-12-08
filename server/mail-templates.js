@@ -2,6 +2,8 @@
  * Листи EBox (власник 2026-12-08; вигляд — макети .design-preview/email-2026-12-08, «letter-*»): простий HTML із таблиць і
  * вбудованих стилів (поштові програми не читають CSS сайту) + звичайний текст. Значок — картинка public/mail-icon.png (той самий
  * «Бриз» з білою «E», з favicon.svg; літера, зібрана стилями, у Gmail з’їжджала — власник 2026-12-09: «почему иконка такая кривая?»).
+ * Шрифт — Jost, як у всій програмі (власник 2026-12-09: «шрифт должен быть как вся наша программа»), файли — public/fonts.
+ * Gmail чужих шрифтів не вантажить і показує запасний; Apple Mail, iPhone, Outlook для Mac, Thunderbird — Jost.
  * Кожна функція → { subject, html, text }.
  */
 const esc = (value) =>
@@ -14,9 +16,14 @@ const FOOTER = 'EBox — каса й облік товару · ebox.org.ua. Л�
 
 /** Спільна «рамка» листа. code — великий код; button — { label, href }. */
 function letter({ title, text, code, button, after }) {
-  const font = "-apple-system,'Segoe UI',Roboto,Arial,sans-serif"
+  const font = "'Jost','Jost Variable',-apple-system,'Segoe UI',Roboto,Arial,sans-serif"
+  const fonts = `${appUrl()}/fonts`
   const html = `<!doctype html>
-<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
+<style>
+@font-face{font-family:'Jost';font-style:normal;font-weight:100 900;font-display:swap;src:url(${fonts}/jost-cyrillic-wght-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:'Jost';font-style:normal;font-weight:100 900;font-display:swap;src:url(${fonts}/jost-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+</style></head>
 <body style="margin:0;padding:0;background:#f4f4f5">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px"><tr><td style="padding:32px 28px;font-family:${font};color:#09090b">
@@ -26,10 +33,10 @@ function letter({ title, text, code, button, after }) {
 </tr></table>
 <h1 style="margin:24px 0 0;font-size:24px;line-height:32px;font-weight:600">${esc(title)}</h1>
 <p style="margin:16px 0 0;font-size:16px;line-height:24px;color:#3f3f46">${esc(text)}</p>
-${code ? `<div style="margin:24px 0 0;padding:16px 0;background:#f4f4f5;border-radius:8px;text-align:center;font-family:Consolas,Menlo,monospace;font-size:32px;line-height:40px;font-weight:600;letter-spacing:8px">${esc(code)}</div>` : ''}
+${code ? `<div style="margin:24px 0 0;padding:16px 0;background:#f4f4f5;border-radius:8px;text-align:center;font-family:${font};font-variant-numeric:tabular-nums;font-size:32px;line-height:40px;font-weight:600;letter-spacing:8px">${esc(code)}</div>` : ''}
 ${
   button
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 0"><tr><td style="border-radius:6px;background:#2457e6;background-image:linear-gradient(135deg,#3a8dff,#2457e6)"><a href="${esc(button.href)}" style="display:inline-block;padding:0 20px;line-height:40px;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none">${esc(button.label)}</a></td></tr></table>
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 0"><tr><td style="border-radius:6px;background:#2457e6;background-image:linear-gradient(135deg,#3a8dff,#2457e6)"><a href="${esc(button.href)}" style="display:inline-block;padding:0 20px;line-height:40px;color:#ffffff;font-family:${font};font-size:14px;font-weight:600;text-decoration:none">${esc(button.label)}</a></td></tr></table>
 <p style="margin:12px 0 0;font-size:12px;line-height:18px;color:#a1a1aa">Кнопка не працює? Скопіюйте адресу в браузер:<br><span style="color:#71717a;word-break:break-all">${esc(button.href)}</span></p>`
     : ''
 }
