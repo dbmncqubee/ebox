@@ -1358,7 +1358,7 @@ function PayWaiting({ title, amount, text }) {
 
 /**
  * Рядок товару на телефоні й планшеті (новий вигляд, рішення власника 2026-12-02 «Все разом»; було — окремі плитки):
- * назва до двох рядків → під нею «Арт. … · ● 869 шт» (і «у кошику N» помаранчевим) → праворуч ціна і «+». Уже в кошику —
+ * мініатюра 40px (фото чи перші літери, як на «Товарах» — власник 2026-12-08) → назва до двох рядків → під нею «Арт. … · ● 869 шт» (і «у кошику N» помаранчевим) → праворуч ціна і «+». Уже в кошику —
  * рядок ніжно-помаранчевий. Смуга відкриває картку товару, у кошик додає лише «+» праворуч (власник 2026-12-03); додати не можна — «+» блідий.
  * memo: uah — ціна в гривнях, taken — скільки в кошику (числа), решта — сталі; додали товар — перемальовується лише його рядок.
  */
@@ -1367,6 +1367,7 @@ const SaleTile = memo(function SaleTile({ product, stockHere, uah, taken, onAdd,
   const { full, ask, other } = addState({ product, here, taken, canAdd, elsewhere, zero: stockHere.zero })
   const state = stockHere.state(product)
   const text = stockHere.text(here, product.unit)
+  const dim = here === 0 && taken === 0 && !other && !stockHere.zero
   // смуга — картка товару (рішення власника 2026-12-03); у кошик — лише «+» праворуч
   return (
     <div className={cn('flex min-h-16 w-full items-center gap-3 pr-3', taken > 0 && 'bg-gs-accent/10')}>
@@ -1375,9 +1376,10 @@ const SaleTile = memo(function SaleTile({ product, stockHere, uah, taken, onAdd,
       aria-haspopup="dialog"
       aria-label={`Картка товару «${product.name}»`}
       onClick={() => onOpen({ id: product.id })}
-      className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left outline-none transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue active:bg-gs-a100"
+      className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pl-3 text-left outline-none transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue active:bg-gs-a100"
     >
-      <span className={cn('flex min-w-0 flex-1 flex-col gap-0.5', here === 0 && taken === 0 && !other && !stockHere.zero && 'opacity-55')}>
+      <ProductThumb product={product} className={dim ? 'opacity-55' : undefined} />
+      <span className={cn('flex min-w-0 flex-1 flex-col gap-0.5', dim && 'opacity-55')}>
         <span className="line-clamp-2 break-words text-sm font-medium">{product.name}</span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
           {product.sku && <span className="truncate">Арт. {product.sku} ·</span>}
@@ -1403,7 +1405,8 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
   // тисячі товарів — віртуальний список (components/virtual-rows): у сторінці лише видимі рядки й запас, без «Ще N…»
   // унизу (рішення власника 2026-12-02)
   const listRef = useRef(null)
-  const virtual = useVirtualList({ count: products.length, listRef, keyOf: (i) => products[i].id })
+  // фото рядків біля екрана — наперед, як у таблиці
+  const virtual = useVirtualList({ count: products.length, listRef, keyOf: (i) => products[i].id, photoOf: (i) => mainPhotoOf(products[i]) })
   if (products.length === 0) {
     return (
       <EmptyState icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'}>

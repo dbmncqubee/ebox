@@ -907,12 +907,14 @@ export function MobileTabBar() {
   const moreActive = moreOpen || moreItems.some((item) => isCurrent(pathname, item))
   // крапка на «Ще» — і нові сповіщення (дзвіночка вгорі екрана на телефоні більше немає)
   const moreCount = moreItems.reduce((n, item) => n + badge(item), 0) + notes.length
-  // «як purecss» (2026-12-03): смуга — чорна «пігулка» над краєм екрана, вибраний пункт — салатова «пігулка» з чорним текстом
+  // «як purecss» (2026-12-03): смуга — чорна «пігулка» над краєм екрана, вибраний пункт — салатова «пігулка» з чорним текстом.
+  // Між вкладками — той самий відступ, що й від країв смуги, 6px (власник 2026-12-08: «отступы между кнопками должны быть
+  // такие самые как отступы от краев»)
   const tab = 'relative flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg text-2xs leading-tight font-semibold outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue'
   const pill = () => 'relative flex size-7 items-center justify-center [&_svg]:size-5'
   return (
     <>
-      <nav aria-label="Розділи" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid auto-cols-fr grid-flow-col rounded-xl bg-[#09090b] p-1.5 shadow-gs-modal dark:bg-[#1c1c1f]">
+      <nav aria-label="Розділи" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid auto-cols-fr grid-flow-col gap-1.5 rounded-xl bg-[#09090b] p-1.5 shadow-gs-modal dark:bg-[#1c1c1f]">
         {tabs.map((item) => {
           const active = isCurrent(pathname, item)
           const count = badge(item)

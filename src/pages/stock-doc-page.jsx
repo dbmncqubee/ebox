@@ -31,6 +31,7 @@ import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { NotFound } from '@/components/not-found'
 import { PrintLabelDialog } from '@/components/products/print-label-dialog'
+import { mainPhotoOf, ProductThumb } from '@/components/product-thumb'
 import { SupplierField } from '@/components/store/supplier-field'
 import { ProductDialog } from '@/components/products/product-dialogs'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
@@ -740,12 +741,14 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
 
   return (
     <li className="flex flex-col gap-3 px-3 py-3">
-      <div className="flex items-start gap-2">
+      <div className="flex items-center gap-3">
+        {/* мініатюра, як у таблиці товарів документа (власник 2026-12-08); товар видалено — перші літери назви */}
+        <ProductThumb product={product} name={line.name} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="text-sm font-medium break-words">{line.name}</span>
           {(line.sku || line.code) && (
-            <span className="font-mono text-xs break-all text-muted-foreground">
-              {[line.sku, line.code].filter(Boolean).join(' · ')}
+            <span className="text-xs break-all text-muted-foreground">
+              {[line.sku && `Арт. ${line.sku}`, line.code].filter(Boolean).join(' · ')}
             </span>
           )}
         </div>
@@ -906,31 +909,29 @@ function DocLine({ network, doc, line, product, store, mode, currencies, canSetP
   )
 }
 
-/** Товари мережі для документа: артикул, код, назва, тут, «у документі»; рядок — +1. */
+/**
+ * Товари мережі для документа: товар (мініатюра, назва, під нею «Арт. … · код» — як у «Касі», власник 2026-12-08: «нету
+ * фотографий прямо в таблице как на странице товаров»), тут, «у документі»; рядок — +1.
+ */
 function PickTable({ products, total, store, doc, receiving = false, onAdd }) {
-  // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки
+  // тисячі товарів — віртуальна прокрутка (components/virtual-rows): у сторінці лише видимі рядки; фото біля екрана — наперед
   const frame = useRef(null)
-  const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => products[i].id })
-  // стовпці, де в жодного товару немає значення, не показуємо (як у «Касі» й «Товарах»); раз на список
-  const hasSku = useMemo(() => total === 0 || products.some((p) => p.sku), [products, total])
-  const hasCode = useMemo(() => total === 0 || products.some((p) => p.code), [products, total])
-  const cols = 3 + (hasSku ? 1 : 0) + (hasCode ? 1 : 0)
+  const virtual = useVirtualRows({ count: products.length, scrollRef: frame, keyOf: (i) => products[i].id, photoOf: (i) => mainPhotoOf(products[i]) })
+  const cols = 3
   const inDoc = new Map(doc.lines.map((l) => [l.productId, receiving ? (l.received ?? l.quantity) : l.quantity]))
   return (
     <div ref={frame} className={TABLE_FRAME}>
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Назва</TableHead>
-            {hasSku && <TableHead>Артикул</TableHead>}
-            {hasCode && <TableHead>Штрихкод</TableHead>}
+            <TableHead data-align="start">Товар</TableHead>
             <TableHead className="text-right">Тут</TableHead>
             <TableHead className="text-right">{doc.type === 'inventory' ? 'Пораховано' : receiving ? 'Прийнято' : 'У документі'}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {products.length === 0 ? (
-            <EmptyTableRow colSpan={3 + (hasSku ? 1 : 0) + (hasCode ? 1 : 0)} icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'} />
+            <EmptyTableRow colSpan={cols} icon={PackageOpen} title={total === 0 ? 'Товарів поки немає' : 'Нічого не знайдено'} />
           ) : (
             <>
               <VirtualSpacer height={virtual.top} colSpan={cols} />
@@ -954,9 +955,21 @@ function PickTable({ products, total, store, doc, receiving = false, onAdd }) {
                   }}
                   className="cursor-pointer outline-none focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue"
                 >
-                  <TableCell className="min-w-48 font-medium whitespace-normal">{product.name}</TableCell>
-                  {hasSku && <TableCell className="font-mono text-muted-foreground">{product.sku || <span className="font-sans">—</span>}</TableCell>}
-                  {hasCode && <TableCell className="font-mono text-muted-foreground">{product.code || <span className="font-sans">—</span>}</TableCell>}
+                  <TableCell data-align="start" className="min-w-48 whitespace-normal @max-[34rem]:min-w-36">
+                    <span className="flex items-center gap-3">
+                      <ProductThumb product={product} />
+                      <span className="flex min-w-0 flex-col gap-0.5">
+                        <span className="line-clamp-2 font-medium">{product.name}</span>
+                        {(product.sku || product.code) && (
+                          <span className="truncate text-xs text-muted-foreground">
+                            {product.sku && `Арт. ${product.sku}`}
+                            {/* вузька таблиця (телефон) — лише артикул, щоб рядок не розтягувався вбік */}
+                            {product.code && <span className={cn(product.sku && '@max-[34rem]:hidden')}>{product.sku && ' · '}{product.code}</span>}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                  </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {amount.format(stockAt(product, store.id))} {unit}
                   </TableCell>
