@@ -5,6 +5,7 @@ import { useGlassTop } from '@/components/glass-top'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { useMediaQuery, useWideScreen } from '@/hooks/use-media-query'
+import { useSheetDrag } from '@/hooks/use-sheet-drag'
 import { cn } from '@/lib/utils'
 import { Hint } from '@/components/ui/tooltip'
 
@@ -136,6 +137,8 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
   if (open) last.current = { title, actions, subheader, footer, children, onBack }
   if (overlay && wide && !open && last.current) ({ title, actions, subheader, footer, children, onBack } = last.current)
   const phone = !useMediaQuery('(min-width: 640px)')
+  // телефон: потягнути за «ручку» чи шапку вниз — закрити (власник 2026-12-08)
+  const drag = useSheetDrag(() => onOpenChange(false))
 
   // Назва → дії → ×: кнопки 40px притиснуті до верху (край 8px), назва по центру рядка
   const header = (
@@ -227,8 +230,15 @@ export function SidePanel({ open, onOpenChange, title, closable = true, actions,
         className={cn('surface-host gap-0 bg-surface safe-bottom', phone ? 'h-[calc(100dvh-3rem-env(safe-area-inset-top))] rounded-t-window' : 'w-full safe-top sm:max-w-md')}
       >
         <SheetTitle className="sr-only">{title}</SheetTitle>
-        {phone && <span aria-hidden="true" className="mx-auto mt-2 -mb-2 h-1 w-10 shrink-0 rounded-full bg-gs-200" />}
-        {header}
+        {phone ? (
+          // «ручка» й шапка — те, за що тягнуть (кнопки в шапці натискаються як завжди)
+          <div {...drag} className="flex shrink-0 cursor-grab touch-none flex-col active:cursor-grabbing">
+            <span aria-hidden="true" className="mx-auto mt-2 -mb-2 h-1 w-10 shrink-0 rounded-full bg-gs-200" />
+            {header}
+          </div>
+        ) : (
+          header
+        )}
         {sub}
         {body}
         {bottom}

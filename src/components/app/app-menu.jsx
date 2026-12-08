@@ -19,6 +19,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useSidebar } from '@/components/ui/sidebar'
 import { Hint } from '@/components/ui/tooltip'
 import { useAccountSettings } from '@/hooks/use-account-settings'
+import { useSheetDrag } from '@/hooks/use-sheet-drag'
 import { useAuth } from '@/hooks/use-auth'
 import { useCustomers } from '@/hooks/use-customers'
 import { useNetwork, useNetworks } from '@/hooks/use-networks'
@@ -759,8 +760,9 @@ function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, on
   )
 }
 
-/** Шторка знизу з «ручкою» — спільна для «Де я» й «Ще». */
+/** Шторка знизу з «ручкою» — спільна для «Де я» й «Ще»; потягнути за верх униз — закрити (hooks/use-sheet-drag). */
 function PhoneSheet({ open, onOpenChange, title, description, children }) {
+  const drag = useSheetDrag(() => onOpenChange(false))
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" showCloseButton={false} onOpenAutoFocus={(event) => event.preventDefault()} className="max-h-[85dvh] gap-0 rounded-t-window border-0 p-0 shadow-gs-border">
@@ -768,7 +770,10 @@ function PhoneSheet({ open, onOpenChange, title, description, children }) {
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>{description}</SheetDescription>
         </SheetHeader>
-        <span aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-muted-foreground/30" />
+        {/* «ручка»: за неї (і за смугу 24px угорі) шторку тягнуть униз; місця не займає більше, ніж раніше */}
+        <div {...drag} aria-hidden="true" className="relative z-10 -mb-3 flex shrink-0 cursor-grab touch-none justify-center pt-2 pb-3 active:cursor-grabbing">
+          <span className="h-1 w-10 rounded-full bg-muted-foreground/30" />
+        </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{children}</div>
       </SheetContent>
     </Sheet>
