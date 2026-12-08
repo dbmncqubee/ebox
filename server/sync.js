@@ -346,8 +346,15 @@ async function earnedBonus(client, networkId, customerId) {
   return Math.max(0, Math.round(sum * 100) / 100)
 }
 
+/**
+ * id усередині даних — завжди id самого запису (аудит 2026-12-08, критичне): раніше власник міг записати у свою мережу
+ * data.id = id чужої мережі, а сервер (members, fops, cash, workplace…) брав network.id із даних і писав / читав чужий бізнес.
+ */
+export const withOwnId = (collection, id, data) => (data && typeof data === 'object' && (collection === 'networks' || 'id' in data) ? { ...data, id } : data)
+
 /** Записати (створити / замінити) запис. */
 function upsertRecord(client, { collection, id, scopes, data, seq, userId }) {
+  data = withOwnId(collection, id, data)
   return client.query(
     `INSERT INTO records (collection, id, scopes, data, deleted, seq, updated_by) VALUES ($1, $2, $3, $4, false, COALESCE($5::bigint, nextval('change_seq')), $6)
      ON CONFLICT (collection, id) DO UPDATE SET scopes = EXCLUDED.scopes, data = EXCLUDED.data, deleted = false,
@@ -414,7 +421,8 @@ async function applyOp(client, user, op, { can, access, touched, journal, moved,
   const old = existing && !existing.deleted ? existing.data : null
   // пристрій прислав, які поля змінив, — лише вони беруться з нього, решта лишається як у базі (дві людини правлять різні
   // поля того самого запису одночасно — не затирають одна одну); запису ще немає — береться цілком
-  let data = old ? mergeFields(old, op.data, op.fields) : op.data
+  // id у даних — лише id запису (усі перевірки нижче — вже з правильним)
+  let data = withOwnId(collection, id, old ? mergeFields(old, op.data, op.fields) : op.data)
   const scopes = scopesFor(collection, id, data)
 
   if (collection === 'networks') {

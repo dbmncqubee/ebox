@@ -339,6 +339,17 @@ try {
   const empty = await pull(seller)
   check('забрали точку — даних більше немає', empty.stock.length === 0 && empty.records.every((x) => x.collection === 'networks'), empty.records.map((x) => x.collection))
   check('каса чужого магазину: стан не віддаємо', (await api('/api/cash/status?networkId=n1&storeId=s1', seller.token)).code === 'FORBIDDEN')
+
+  /* ---------- аудит 2026-12-08 (критичне): id усередині запису мережі — лише id самого запису ---------- */
+  const thief = await person('Чужий')
+  const own = { id: 'nx', ownerId: id(thief), name: 'Своя', named: true, currencies: [], stores: [{ id: 'sx', name: 'Своя точка', address: 'а' }], warehouses: [], links: [] }
+  check('чужий: своя мережа', passes(await push(thief, put('networks', own))))
+  check('чужий: у своїй мережі записати id чужої — запис лишається своїм', passes(await push(thief, { type: 'put', collection: 'networks', id: 'nx', data: { ...own, id: 'n1', name: 'Підміна' } })) && find(await pull(thief), 'networks', 'nx')?.id === 'nx')
+  const invite = await api('/api/members/invite', thief.token, { networkId: 'nx', lastName: 'Х', firstName: 'Х', email: `${randomUUID()}@t.test`, storeIds: ['sx'] })
+  const ownerInvites = await api('/api/members/invites?networkId=n1', owner.token)
+  check('…запрошення «своєї» мережі не потрапляє в чужу', invite?.invite && !(ownerInvites?.invites ?? []).some((x) => x.id === invite.invite.id), { invite, ownerInvites })
+  const victim = find(await pull(owner), 'networks', 'n1')
+  check('…чужа мережа не змінилась: той самий власник і назва', victim?.ownerId === id(owner) && victim.name !== 'Підміна' && victim.id === 'n1', victim)
 } finally {
   server.kill()
   await dbServer.stop().catch(() => {})

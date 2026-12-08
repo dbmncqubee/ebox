@@ -241,6 +241,10 @@ export async function migrate() {
   await pool.query((await import('./terminals.js')).TERMINAL_SCHEMA)
   // «Моє робоче місце»
   await pool.query((await import('./workplace.js')).WORKPLACE_SCHEMA)
+  // аудит 2026-12-08: id усередині даних запису = id запису (виправити записи, де пристрій підмінив data.id)
+  await pool.query(
+    `UPDATE records SET data = jsonb_set(data, '{id}', to_jsonb(id)) WHERE jsonb_typeof(data) = 'object' AND (collection = 'networks' OR data ? 'id') AND data->>'id' IS DISTINCT FROM id`
+  )
 }
 
 export const nextSeq = async (client) => Number((await client.query("SELECT nextval('change_seq') AS v")).rows[0].v)
@@ -249,5 +253,6 @@ export const nextSeq = async (client) => Number((await client.query("SELECT next
 export async function loadNetwork(networkId) {
   const { rows } = await pool.query("SELECT data FROM records WHERE collection = 'networks' AND id = $1 AND NOT deleted", [String(networkId ?? '')])
   if (!rows[0]) throw new ApiError(404, 'Мережу не знайдено', { code: 'NOT_FOUND' })
-  return rows[0].data
+  // id — з адреси запису, а не з даних (аудит 2026-12-08: дані могли містити id чужої мережі)
+  return { ...rows[0].data, id: String(networkId) }
 }
