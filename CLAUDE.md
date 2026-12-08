@@ -27,7 +27,7 @@
 
 - Перевірка перед викладкою: `node scripts/release-check.mjs --quick` (14 перевірок, ~35 с). Фіскальні: `node scripts/fiscal-selftest.mjs`, схема — `scripts/fiscal-schema.mjs`.
 - Локально: `npm run dev` (Vite), API — `scripts/dev-api-local.mjs`; превʼю — `.claude/launch.json` (не комітити).
-- Викладка сайту й сервера («выкладывай»): `node scripts/deploy.mjs` (збирає й підписує інтерфейс тут, `railway up`, чекає й звіряє підпис на сайті), потім `git push origin master`. Голий `railway up` без свіжого підписаного `dist/` Railway не збере (`railway.json` → `scripts/railway-build-check.cjs`).
+- Викладка сайту й сервера («выкладывай»): `node scripts/deploy.mjs` (збирає й підписує інтерфейс тут, `railway up`, чекає й звіряє підпис на сайті), потім `git push origin master`. Голий `railway up` без свіжого підписаного `dist/` Railway не збере (`railpack.json` → `scripts/railway-build-check.cjs`).
 - Програма для Windows — **лише коли змінено `electron/`, `build/` чи збірку**: версія в `package.json` (рядок 4) і `package-lock.json` (рядки 3 і 9) → `npm run dist:win` → `git checkout -- build/splash.bmp` → `node scripts/upload-desktop.cjs`. Зміни сайту програма отримує сама.
 - **Підпис оновлень** (з 0.1.49): програма ставить установник і інтерфейс лише підписані Ed25519 (`electron/update-sign.cjs` — відкритий ключ). Секретний ключ — `~/.ebox/desktop-sign-key.pem` на комп’ютері власника, НЕ в репозиторії й НЕ на сервері; без нього випустити оновлення неможливо (загубили — програми доведеться перевстановлювати вручну).
 - Коміт: `git -c user.name=EBox -c user.email=ebox@localhost commit`, повідомлення українською з цитатою власника, у кінці рядок `Co-Authored-By`.

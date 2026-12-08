@@ -1,7 +1,7 @@
 /**
  * Викладка сайту й сервера на ebox.org.ua («выкладывай»):
  *   1) збираємо інтерфейс тут (npm run build) і підписуємо web-manifest ключем з ~/.ebox (scripts/sign-key.cjs);
- *   2) railway up — dist/ їде готовим, Railway його не перезбирає (railway.json, scripts/railway-build-check.cjs);
+ *   2) railway up — dist/ їде готовим, Railway його не перезбирає (railpack.json, scripts/railway-build-check.cjs);
  *   3) чекаємо, поки на сайті з’явиться саме цей інтерфейс, і звіряємо підпис — так, як це зробить програма для Windows.
  * Запуск: node scripts/deploy.mjs        (перед тим — node scripts/release-check.mjs --quick; після — git push origin master)
  */
