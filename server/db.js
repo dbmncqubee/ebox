@@ -221,6 +221,22 @@ CREATE TABLE IF NOT EXISTS client_errors (
 );
 CREATE INDEX IF NOT EXISTS client_errors_user ON client_errors(user_id, at DESC);
 
+-- «Підтримка»: звернення з сайту й програми (server/support.js); sent_at — коли пішов лист на support@ (NULL — лише в базі)
+CREATE TABLE IF NOT EXISTS support_messages (
+  id       bigserial PRIMARY KEY,
+  at       timestamptz NOT NULL DEFAULT now(),
+  user_id  text,
+  email    text NOT NULL,
+  name     text NOT NULL DEFAULT '',
+  network  text NOT NULL DEFAULT '',
+  source   text NOT NULL DEFAULT '',
+  page     text NOT NULL DEFAULT '',
+  version  text NOT NULL DEFAULT '',
+  message  text NOT NULL,
+  ip       text,
+  sent_at  timestamptz
+);
+
 -- електронний чек: пошук чека за publicId у змінах (server/ereceipt.js)
 CREATE INDEX IF NOT EXISTS records_shift_receipts ON records USING gin ((data->'receipts') jsonb_path_ops) WHERE collection IN ('shifts', 'shiftsHistory');
 

@@ -9,6 +9,7 @@ import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib'
 import * as auth from './auth.js'
 import { assertRate, clientIp, LIMITS, overLimit } from './login-guard.js'
 import { listClientErrors, reportClientError, reportCsp } from './client-errors.js'
+import { sendSupport } from './support.js'
 import * as members from './members.js'
 import { ApiError } from './auth.js'
 import { hasDb, migrate } from './db.js'
@@ -170,7 +171,7 @@ export async function handleApi(req, res, url) {
     // фото товару за id (sha256) — без входу, щоб <img> працював (server/photos.js)
     if (req.method === 'GET' && url.pathname.startsWith('/api/photos/')) return await sendPhoto(req, res, url.pathname.slice('/api/photos/'.length), CORS), true
     // без входу й не для <img> — 60 за хвилину з адреси: запрошення, звіти про помилки, CSP (аудит 2026-12-08)
-    if (['GET /api/members/invite', 'POST /api/members/join', 'POST /api/client-errors', 'POST /api/client-errors/csp'].includes(route) && overLimit(`public:${ip}`, LIMITS.publicPerIp)) {
+    if (['GET /api/members/invite', 'POST /api/members/join', 'POST /api/client-errors', 'POST /api/client-errors/csp', 'POST /api/support'].includes(route) && overLimit(`public:${ip}`, LIMITS.publicPerIp)) {
       throw new ApiError(429, 'Забагато запитів. Спробуйте за хвилину.', { code: 'TOO_MANY_REQUESTS' })
     }
     // посилання для нового працівника (без входу): хто він і куди кличуть → створити пароль (server/members.js)
@@ -184,6 +185,12 @@ export async function handleApi(req, res, url) {
       return send(res, 200, await reportClientError(req, body, maybe)), true
     }
     if (route === 'POST /api/client-errors/csp') return send(res, 200, await reportCsp(req, await readBody(req, SMALL_BODY))), true
+    // «Підтримка» (server/support.js) — і без входу (сайт); увійшли — пошта з акаунта
+    if (route === 'POST /api/support') {
+      const body = await readBody(req, SMALL_BODY)
+      const maybe = req.headers.authorization ? await auth.authenticate(req).catch(() => null) : null
+      return send(res, 200, await sendSupport(req, body, maybe)), true
+    }
 
     const who = await auth.authenticate(req)
     if (overLimit(`user:${who.user.id}`, LIMITS.apiPerUser)) throw new ApiError(429, 'Забагато запитів. Спробуйте за хвилину.', { code: 'TOO_MANY_REQUESTS' })
