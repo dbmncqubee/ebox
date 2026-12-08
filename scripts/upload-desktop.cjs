@@ -32,6 +32,14 @@ if (!fs.existsSync(tokenFile)) {
 const token = fs.readFileSync(tokenFile, 'utf8').trim()
 const data = fs.readFileSync(source)
 const sha512 = crypto.createHash('sha512').update(data).digest('base64')
+// підпис випуску (electron/update-sign.cjs): нова програма ставить лише заверений нашим ключем установник
+const { installerPayload, installerSigned } = require('../electron/update-sign.cjs')
+const { KEY_FILE, sign } = require('./sign-key.cjs')
+const signature = sign(installerPayload({ version, file, size: data.length, sha512 }))
+if (!signature || !installerSigned({ version, file, size: data.length, sha512, signature })) {
+  console.error(`Немає ключа підпису ${KEY_FILE} (або він не пасує до electron/update-sign.cjs) — без підпису програми оновлення не приймуть`)
+  process.exit(1)
+}
 const chunks = Math.ceil(data.length / CHUNK)
 const auth = { Authorization: `Bearer ${token}` }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -61,7 +69,7 @@ async function retry(what, fn) {
 ;(async () => {
   console.log(`${file} · ${(data.length / 1048576).toFixed(1)} МБ · ${chunks} шматків → ${SERVER}`)
   const start = await retry('початок', () =>
-    call('POST', '/desktop/upload/start', JSON.stringify({ version, file, size: data.length, sha512, chunks }), { 'Content-Type': 'application/json' })
+    call('POST', '/desktop/upload/start', JSON.stringify({ version, file, size: data.length, sha512, chunks, signature }), { 'Content-Type': 'application/json' })
   )
   if (start.ready) {
     console.log('Цей установник уже на сервері — нічого не робимо')

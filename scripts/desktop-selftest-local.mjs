@@ -7,12 +7,14 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const { installerSigned, webSigned } = createRequire(import.meta.url)('../electron/update-sign.cjs')
 const { version } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
 const exe = path.join(root, 'release', `EBox-Setup-${version}.exe`)
 if (!existsSync(exe)) {
@@ -81,6 +83,13 @@ try {
   const data = readFileSync(exe)
   const sha512 = createHash('sha512').update(data).digest('base64')
   check(`latest.json з бази: ${latest.version}`, latest.version === version && latest.sha512 === sha512 && latest.size === data.length)
+  // підпис (electron/update-sign.cjs) — так само, як перевіряє програма перед установкою
+  check('latest.json підписано нашим ключем', installerSigned(latest))
+  check('підміна версії / sha512 — підпис не пасує', !installerSigned({ ...latest, version: '9.9.9' }) && !installerSigned({ ...latest, sha512: sha512.replace(/^./, (c) => (c === 'A' ? 'B' : 'A')) }))
+  const web = await (await fetch(BASE + '/desktop/web.json')).json()
+  check(`web.json підписано (${web.id})`, webSigned(web))
+  const forged = { ...web, files: web.files.map((f, i) => (i ? f : { ...f, sha256: '0'.repeat(64) })) }
+  check('підміна файлу інтерфейсу / старіший builtAt — підпис не пасує', !webSigned(forged) && !webSigned({ ...web, builtAt: '2099-01-01T00:00:00.000Z' }))
 
   const full = Buffer.from(await (await fetch(`${BASE}/desktop/${latest.file}`)).arrayBuffer())
   check('файл повністю, sha512 збігся', createHash('sha512').update(full).digest('base64') === sha512)

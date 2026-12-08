@@ -18,6 +18,7 @@
  * Значок у треї — завжди, поки програма працює: «Відкрити EBox» / «Вийти».
  */
 const terminal = require('./terminal.cjs')
+const { installerSigned, webSigned } = require('./update-sign.cjs')
 const { app, BrowserWindow, Menu, Tray, powerMonitor, WebContentsView, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, session, shell, screen } = require('electron')
 
 /**
@@ -228,6 +229,12 @@ async function downloadUpdate() {
   // без контрольної суми чи з дивною назвою файлу — не завантажуємо (установник запуститься з правами користувача)
   if (!safeName(latestInfo.file) || !latestInfo.sha512) {
     setUpdateState({ status: 'error', error: 'Оновлення на сервері без контрольної суми — пропускаємо' })
+    return
+  }
+  // лише заверене ключем EBox (electron/update-sign.cjs): підмінений на сервері установник не ставимо (аудит 2026-12-08)
+  if (!installerSigned(latestInfo)) {
+    log('update unsigned', latestInfo.version)
+    setUpdateState({ status: 'error', error: 'Оновлення без підпису EBox — не встановлюємо' })
     return
   }
   // своя папка в даних програми (не %TEMP%\ebox-update — там вантажить оновлення стара EBox 1.x)
@@ -446,6 +453,12 @@ async function checkWebUpdate(manual = false) {
     const pending = readJson(WEB_STATE())?.pending
     if (!manifest?.id || manifest.id === activeWeb().id || manifest.id === pending) return
     if (!safeName(manifest.id) || !Array.isArray(manifest.files)) throw new Error('bad manifest')
+    // лише заверений ключем EBox інтерфейс (electron/update-sign.cjs): у підписі й sha256 кожного файлу, і builtAt —
+    // підмінений на сервері інтерфейс чи старий заверений замість нового не завантажуємо (аудит 2026-12-08)
+    if (!webSigned(manifest)) {
+      log('web unsigned', manifest.id)
+      return
+    }
     // лише НОВІШИЙ інтерфейс: у кожній збірці програми вбудовано свіжий dist/, а на сайті може бути старіший — тоді це
     // не «нова версія», а відкат (власник 2026-12-06: «после обновления программы … всегда так при этом мы не обновляем сайт»)
     const activeBuilt = Date.parse(activeWeb().builtAt ?? '')

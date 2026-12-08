@@ -42,5 +42,15 @@ const id = crypto
   .slice(0, 16)
 
 const manifest = { id, builtAt: new Date().toISOString(), shell: pkg.desktopShell ?? 1, version: pkg.version, files }
+// підпис (electron/update-sign.cjs): програма бере інтерфейс лише заверений нашим ключем; без ключа — не підписуємо
+const { webPayload, webSigned } = require('../electron/update-sign.cjs')
+const { KEY_FILE, sign } = require('./sign-key.cjs')
+const signature = sign(webPayload(manifest))
+if (signature) {
+  manifest.signature = signature
+  if (!webSigned(manifest)) throw new Error(`web-manifest: підпис не пасує до відкритого ключа в electron/update-sign.cjs (${KEY_FILE})`)
+}
 fs.writeFileSync(path.join(dist, NAME), JSON.stringify(manifest))
-console.log(`web-manifest: ${id} · ${files.length} файлів · ${(files.reduce((a, f) => a + f.size, 0) / 1048576).toFixed(1)} МБ · shell ${manifest.shell}`)
+console.log(
+  `web-manifest: ${id} · ${files.length} файлів · ${(files.reduce((a, f) => a + f.size, 0) / 1048576).toFixed(1)} МБ · shell ${manifest.shell} · ${signature ? 'підписано' : `БЕЗ ПІДПИСУ (немає ${KEY_FILE})`}`
+)

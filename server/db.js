@@ -226,6 +226,8 @@ CREATE TABLE IF NOT EXISTS desktop_releases (
   created_at  timestamptz NOT NULL DEFAULT now(),
   finished_at timestamptz
 );
+-- підпис випуску ключем Ed25519 з комп’ютера, що випускає (electron/update-sign.cjs); сервер лише зберігає й віддає
+ALTER TABLE desktop_releases ADD COLUMN IF NOT EXISTS signature text;
 CREATE TABLE IF NOT EXISTS desktop_chunks (
   file text NOT NULL,
   n    integer NOT NULL,

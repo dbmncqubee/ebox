@@ -42,10 +42,10 @@ export function desktopLatest() {
 export function loadDesktopLatest() {
   if (!hasDb) return Promise.resolve(null)
   loaded ??= pool
-    .query("SELECT version, file, size, sha512, created_at FROM desktop_releases WHERE status = 'ready' ORDER BY finished_at DESC LIMIT 1")
+    .query("SELECT version, file, size, sha512, signature, created_at FROM desktop_releases WHERE status = 'ready' ORDER BY finished_at DESC LIMIT 1")
     .then(({ rows }) => {
       const r = rows[0]
-      latest = r ? { version: r.version, file: r.file, size: Number(r.size), sha512: r.sha512, date: r.created_at.toISOString() } : null
+      latest = r ? { version: r.version, file: r.file, size: Number(r.size), sha512: r.sha512, date: r.created_at.toISOString(), ...(r.signature ? { signature: r.signature } : {}) } : null
       return latest
     })
     .catch((err) => {
@@ -172,6 +172,8 @@ export async function handleDesktopUpload(req, res, url, headers) {
     if (step === 'start' && req.method === 'POST') {
       const body = JSON.parse((await readBody(req, 64 * 1024)).toString('utf8') || '{}')
       const { version, file, size, sha512, chunks } = body
+      // підпис перевіряє сама програма (electron/update-sign.cjs); тут — лише щоб не зберегти сміття
+      const signature = typeof body.signature === 'string' && /^[A-Za-z0-9+/=]{1,200}$/.test(body.signature) ? body.signature : null
       if (!FILE_RE.test(String(file)) || !/^[0-9A-Za-z.\-]{1,32}$/.test(String(version))) return json(res, 400, { error: 'Неправильна назва чи версія' }, headers)
       if (!(Number.isInteger(size) && size > 0 && size <= MAX_SIZE) || !(Number.isInteger(chunks) && chunks > 0 && chunks <= 1024) || typeof sha512 !== 'string')
         return json(res, 400, { error: 'Неправильний розмір' }, headers)
@@ -181,10 +183,17 @@ export async function handleDesktopUpload(req, res, url, headers) {
       if (!same) {
         await pool.query('DELETE FROM desktop_chunks WHERE file = $1', [file])
         await pool.query(
-          `INSERT INTO desktop_releases (file, version, size, sha512, chunks, status) VALUES ($1, $2, $3, $4, $5, 'uploading')
-           ON CONFLICT (file) DO UPDATE SET version = $2, size = $3, sha512 = $4, chunks = $5, status = 'uploading', created_at = now(), finished_at = NULL`,
-          [file, version, size, sha512, chunks]
+          `INSERT INTO desktop_releases (file, version, size, sha512, chunks, signature, status) VALUES ($1, $2, $3, $4, $5, $6, 'uploading')
+           ON CONFLICT (file) DO UPDATE SET version = $2, size = $3, sha512 = $4, chunks = $5, signature = $6, status = 'uploading', created_at = now(), finished_at = NULL`,
+          [file, version, size, sha512, chunks, signature]
         )
+      } else if (signature) {
+        // той самий установник, підписаний уже зараз (випущений до підпису) — лише додаємо підпис
+        await pool.query('UPDATE desktop_releases SET signature = $2 WHERE file = $1', [file, signature])
+        if (rows[0].status === 'ready') {
+          loaded = null
+          await loadDesktopLatest()
+        }
       }
       const have = (await pool.query('SELECT n FROM desktop_chunks WHERE file = $1', [file])).rows.map((r) => r.n)
       return json(res, 200, { ok: true, have, ready: same && rows[0].status === 'ready' }, headers)
