@@ -27,13 +27,20 @@ const base = `http://localhost:${PORT}`
 // ключі адміністратора — окремі (аудит 2026-12-08): ключ завантаження програми не відкриває повернення фото
 const UPLOAD_KEY = 'upload-key-'.padEnd(48, 'u')
 const PHOTO_KEY = 'photo-key-'.padEnd(48, 'p')
-const api = async (path, { token, body, headers = {} } = {}) => {
+const apiRaw = async (path, { token, body, headers = {} } = {}) => {
   const res = await fetch(`${base}${path}`, {
     method: body !== undefined ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
     body: body !== undefined ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined,
   })
   return { status: res.status, json: await res.json().catch(() => null) }
+}
+// реєстрація й вхід з нового пристрою чекають код із пошти (server/email-auth.js): у перевірці сервер віддає код сам
+// (MAIL_DEV_ECHO=1, лише без ключів пошти й не на Railway) — і ми одразу його вводимо
+const api = async (path, opts = {}) => {
+  const r = await apiRaw(path, opts)
+  if (!r.json?.needCode || !r.json.devCode) return r
+  return apiRaw('/api/auth/verify', { ...opts, token: undefined, body: { ticket: r.json.ticket, code: r.json.devCode, device: opts.body?.device } })
 }
 /** Запит до «живого» каналу: лише статус (потік одразу закриваємо). */
 const eventsStatus = async (query) => {
@@ -43,7 +50,7 @@ const eventsStatus = async (query) => {
   return res.status
 }
 
-const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(PORT), DATABASE_URL: url, DESKTOP_UPLOAD_TOKEN: UPLOAD_KEY, PHOTO_ADMIN_TOKEN: PHOTO_KEY }, stdio: ['ignore', 'pipe', 'pipe'] })
+const server = spawn(process.execPath, ['server.js'], { env: { ...process.env, MAIL_DEV_ECHO: '1', PORT: String(PORT), DATABASE_URL: url, DESKTOP_UPLOAD_TOKEN: UPLOAD_KEY, PHOTO_ADMIN_TOKEN: PHOTO_KEY }, stdio: ['ignore', 'pipe', 'pipe'] })
 server.stderr.on('data', (d) => {
   const text = String(d)
   if (!text.startsWith('CLIENT_ERROR')) process.stderr.write(`[server] ${text}`)
@@ -88,10 +95,10 @@ try {
   const otherLogin = await api('/api/auth/login', { body: { email: 'other@security.test', password: 'Passw0rd!' } })
   check('інший акаунт з тієї ж адреси входить', other.status === 200 && otherLogin.status === 200)
 
-  // підбір пароля зі сеансу (зміна пошти)
+  // підбір пароля зі сеансу (зміна пароля; пошта з 2026-12-08 змінюється кодом із листа, не паролем)
   const pw = []
-  for (let i = 0; i < 6; i += 1) pw.push((await api('/api/auth/profile', { token, body: { email: 'new@security.test', password: 'nope' } })).status)
-  check('зміна пошти: 5 неправильних паролів — 400, далі — 429', pw.slice(0, 5).every((s) => s === 400) && pw[5] === 429, pw.join(','))
+  for (let i = 0; i < 6; i += 1) pw.push((await api('/api/auth/password', { token, body: { currentPassword: 'nope-nope', newPassword: 'Whatever-123' } })).status)
+  check('зміна пароля: 5 неправильних паролів — 400, далі — 429', pw.slice(0, 5).every((s) => s === 400) && pw[5] === 429, pw.join(','))
 
   // --- токен лише в заголовку; квиток для «живого» каналу ---
   check('токен у адресі не приймається', (await eventsStatus(`token=${encodeURIComponent(token)}`)) === 401)

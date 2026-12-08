@@ -270,7 +270,8 @@ function signIn({ user, token, sessionId }) {
 }
 
 /**
- * Регистрация. После успеха профиль сразу добавляется в список и становится активным.
+ * Реєстрація (власник 2026-12-08): акаунт активує код із листа → { needCode, purpose: 'activate', ticket, email, resendIn }.
+ * Далі — verifyEmailCode(ticket, code): тоді профіль додається в список і стає активним.
  * @param {{ lastName: string, firstName: string, middleName?: string, email: string, password: string }} data
  */
 export async function register(data) {
@@ -288,7 +289,63 @@ export async function register(data) {
         device: deviceForServer(),
       },
     })
-    return signIn(result)
+    return result.needCode ? result : signIn(result)
+  } catch (err) {
+    throw toAuthError(err)
+  }
+}
+
+/* ---------- код із листа, відновлення пароля, нова пошта (server/email-auth.js) ---------- */
+
+/** Код з листа (активація чи вхід з нового пристрою) → профіль увійшов і активний. Помилка коду — поле 'code'. */
+export async function verifyEmailCode(ticket, code) {
+  try {
+    return signIn(await apiFetch('/api/auth/verify', { body: { ticket, code, device: deviceForServer() } }))
+  } catch (err) {
+    throw toAuthError(err)
+  }
+}
+
+/** «Надіслати ще раз» → { resendIn } (секунд до наступного разу). */
+export async function resendEmailCode(ticket) {
+  try {
+    return await apiFetch('/api/auth/resend', { body: { ticket, device: deviceForServer() } })
+  } catch (err) {
+    throw toAuthError(err)
+  }
+}
+
+/** «Забули пароль?» — лист із посиланням (відповідь однакова, є такий акаунт чи ні) → { resendIn }. */
+export async function requestPasswordReset(email) {
+  try {
+    return await apiFetch('/api/auth/forgot', { body: { email: normalizeEmail(email) } })
+  } catch (err) {
+    throw toAuthError(err)
+  }
+}
+
+/** Посилання з листа: чий пароль задаємо → { email }. Застаріле чи використане — AuthError code 'LINK_EXPIRED'. */
+export async function getResetInfo(token) {
+  try {
+    return await apiFetch('/api/auth/reset/check', { body: { token } })
+  } catch (err) {
+    throw toAuthError(err)
+  }
+}
+
+/** Новий пароль за посиланням → профіль увійшов на цьому пристрої (інші пристрої акаунта вийшли). */
+export async function resetPassword(token, password) {
+  try {
+    return signIn(await apiFetch('/api/auth/reset', { body: { token, password, device: deviceForServer() } }))
+  } catch (err) {
+    throw toAuthError(err)
+  }
+}
+
+/** «Це був не я» з листа на стару пошту → { email, resetToken }: пошту повернуто, далі — новий пароль. */
+export async function undoEmailChange(token) {
+  try {
+    return await apiFetch('/api/auth/email/undo', { body: { token } })
   } catch (err) {
     throw toAuthError(err)
   }
@@ -310,6 +367,8 @@ export async function acceptStaffInvite(token, password) {
 
 /**
  * Вход по почте и паролю. Профиль добавляется в список и становится активным.
+ * Новий пристрій чи непідтверджена пошта — замість профілю { needCode, purpose: 'login' | 'activate', ticket, email, resendIn }
+ * (власник 2026-12-08): далі verifyEmailCode.
  * Сервер ще не знає цю пошту, але на пристрої є старий локальний акаунт із нею й тим самим паролем —
  * переносимо його на сервер (пошта, ім’я й пароль; id — новий від сервера) і входимо.
  * @param {{ email: string, password: string }} data
@@ -317,7 +376,8 @@ export async function acceptStaffInvite(token, password) {
 export async function login({ email, password }) {
   const normalized = normalizeEmail(email)
   try {
-    return signIn(await apiFetch('/api/auth/login', { body: { email: normalized, password, device: deviceForServer() } }))
+    const result = await apiFetch('/api/auth/login', { body: { email: normalized, password, device: deviceForServer() } })
+    return result.needCode ? result : signIn(result)
   } catch (err) {
     if (err instanceof ApiError && err.code === 'INVALID_CREDENTIALS') {
       const legacy = readJson(USERS_KEY, []).find((u) => u.email === normalized && u.passwordHash)
@@ -337,7 +397,7 @@ export async function login({ email, password }) {
             USERS_KEY,
             readJson(USERS_KEY, []).map((u) => (u.id === legacy.id ? { ...u, migrated: true } : u))
           )
-          return signIn(result)
+          return result.needCode ? result : signIn(result)
         } catch (migrateErr) {
           // пошта на сервері вже є (інший пароль) — звичайна помилка входу
           if (!(migrateErr instanceof ApiError && migrateErr.code === 'EMAIL_TAKEN')) throw toAuthError(migrateErr)
@@ -423,20 +483,28 @@ function saveAccount(user) {
   notify()
 }
 
-/** Чи змінюється пошта активного профілю (тоді потрібен пароль). */
+/** Чи змінюється пошта активного профілю (тоді — код на нову пошту). */
 export function isEmailChange(email) {
   const current = getCurrentUser()
   return Boolean(current) && normalizeEmail(email) !== current.email
 }
 
-/**
- * Профіль: прізвище, ім’я, по батькові, пошта.
- * Зміна пошти — лише з паролем (password) і якщо пошта ще не зайнята.
- * Помилки: поле 'email' — пошта зайнята; поле 'password' — неправильний пароль.
- */
-export async function updateProfile({ lastName, firstName, middleName = '', email, password }) {
-  const { user } = await asCurrent('/api/auth/profile', { lastName, firstName, middleName, email, password })
+/** Профіль: прізвище, ім’я, по батькові. Пошта — окремо, кодом (startEmailChange / confirmEmailChange). */
+export async function updateProfile({ lastName, firstName, middleName = '' }) {
+  const { user } = await asCurrent('/api/auth/profile', { lastName, firstName, middleName })
   saveAccount(user)
+}
+
+/** Нова пошта: код на неї → { needCode, ticket, email, resendIn }. Пошта ще не змінюється. Помилки — поле 'email'. */
+export async function startEmailChange(email) {
+  return asCurrent('/api/auth/email/start', { email: normalizeEmail(email) })
+}
+
+/** Код з нової пошти → пошту змінено (ніхто не виходить; на стару — лист «Це був не я»). */
+export async function confirmEmailChange(ticket, code) {
+  const { user } = await asCurrent('/api/auth/email/confirm', { ticket, code })
+  saveAccount(user)
+  return user
 }
 
 /** Фото профілю: data-URL квадратного зображення або '' — прибрати фото. */
@@ -445,9 +513,14 @@ export async function updateAvatar(avatarUrl) {
   saveAccount(user)
 }
 
-/** Безпека: змінити пароль (потрібен поточний). Помилка поточного — у полі currentPassword. */
+/**
+ * Безпека: змінити пароль (потрібен поточний). Помилка поточного — у полі currentPassword.
+ * Усі ІНШІ пристрої акаунта виходять (власник 2026-12-08) → { signedOut } — скільки.
+ */
 export async function changePassword({ currentPassword, newPassword }) {
-  await asCurrent('/api/auth/password', { currentPassword, newPassword })
+  const result = await asCurrent('/api/auth/password', { currentPassword, newPassword, device: deviceForServer() })
+  refreshSessions()
+  return result
 }
 
 /* ---------- пристрої (сеанси) — із сервера ---------- */

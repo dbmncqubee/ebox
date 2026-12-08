@@ -1,16 +1,19 @@
 import { useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, Loader2, Trash2, Upload } from 'lucide-react'
+import { AlertCircle, Loader2, Pencil, Trash2, Upload } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { EmailCodeForm } from '@/components/auth/email-code-form'
+import { FIELD_BUTTON, FIELD_BUTTON_END } from '@/components/field-button'
 import { ActionRow, FieldPair, FieldRow, FormBox, ListBox, RowActions, SettingRow } from '@/components/list-box'
 import { Blocks, PAGE } from '@/components/networks/settings-blocks'
-import { PasswordConfirmDialog } from '@/components/password-confirm-dialog'
 import { UserAvatar } from '@/components/user-avatar'
-import { AuthError, isEmailChange, updateAvatar, updateProfile } from '@/lib/auth'
+import { AuthError, confirmEmailChange, isEmailChange, resendEmailCode, startEmailChange, updateAvatar, updateProfile } from '@/lib/auth'
+import { cn } from '@/lib/utils'
 import { AVATAR_TYPES, fileToAvatarDataUrl, ImageError } from '@/lib/image'
 import { profileSchema } from '@/lib/validation'
 
@@ -21,17 +24,25 @@ const MOCK = typeof localStorage !== 'undefined' ? localStorage.getItem('ebox.mo
  * «Профіль» — будова, як у всіх налаштувань (DESIGN.md «Одна будова налаштувань»): розділ «Фото профілю» — картка з рядком
  * (кружок 40px → підпис → кнопки праворуч); розділ «Особисті дані» — картка з рядками «назва → поле» (прізвище, ім’я,
  * по батькові, пошта) і останнім рядком «Зберегти» праворуч (кнопка — у картці з полями, а не внизу вікна).
- * Зміна пошти підтверджується паролем.
+ * Пошта (власник 2026-12-08: «как поле … как с именем … отдельную кнопку сменить почту»; карандаш у полі — макет email-d):
+ * поле закрите, олівець усередині відкриває його → «Зберегти» → вікно «Підтвердіть нову пошту» з кодом, надісланим на НОВУ
+ * адресу; пошта змінюється лише після правильного коду. Ніхто ніде не виходить; на стару пошту — лист «Це був не я».
  */
 export function ProfileTab({ user, onClose }) {
   const formId = `profile-${user.id}`
-  // Значения формы, которые ждут подтверждения паролем (меняется пошта)
-  const [pending, setPending] = useState(null)
+  const emailRef = useRef(null)
+  const [emailEditing, setEmailEditing] = useState(false)
+  // код на нову пошту: { ticket, email, resendIn } — вікно «Підтвердіть нову пошту»
+  const [challenge, setChallenge] = useState(null)
+  const [codeReady, setCodeReady] = useState(false)
+  const [status, setStatus] = useState('')
   const {
     register,
     handleSubmit,
     setError,
-    formState: { errors, isSubmitting, isDirty },
+    reset,
+    getValues,
+    formState: { errors, isSubmitting, isDirty, dirtyFields },
   } = useForm({
     resolver: zodResolver(profileSchema),
     defaultValues: {
@@ -43,31 +54,47 @@ export function ProfileTab({ user, onClose }) {
     mode: 'onTouched',
   })
 
-  /** Сохранить; ошибку пароля пробрасываем в окно подтверждения, остальные — в форму. */
-  const save = async (values, password) => {
+  const serverError = (error) =>
+    setError('root.server', {
+      type: 'server',
+      message: error instanceof AuthError ? error.message : 'Не вдалося зберегти зміни. Спробуйте ще раз.',
+    })
+
+  /** Ім’я — одразу; нова пошта — код на неї (вікно), сама пошта зміниться після коду. */
+  const onSubmit = async (values) => {
+    setStatus('')
+    const namesChanged = ['lastName', 'firstName', 'middleName'].some((key) => dirtyFields[key])
     try {
-      await updateProfile({ ...values, password })
-      onClose()
+      if (namesChanged) await updateProfile(values)
     } catch (error) {
-      if (error instanceof AuthError && error.field === 'password') throw error
-      if (error instanceof AuthError && error.field === 'email') {
-        setError('email', { type: 'server', message: error.message }, { shouldFocus: true })
-      } else {
-        setError('root.server', {
-          type: 'server',
-          message:
-            error instanceof AuthError ? error.message : 'Не вдалося зберегти зміни. Спробуйте ще раз.',
-        })
-      }
+      return serverError(error)
+    }
+    if (!emailEditing || !isEmailChange(values.email)) {
+      setEmailEditing(false)
+      return onClose()
+    }
+    try {
+      const result = await startEmailChange(values.email)
+      // ім’я вже збережене — у формі лишається «змінено» лише пошта
+      reset({ ...values, email: user.email }, { keepValues: true })
+      setChallenge(result)
+    } catch (error) {
+      if (error instanceof AuthError && error.field === 'email') setError('email', { type: 'server', message: error.message }, { shouldFocus: true })
+      else serverError(error)
     }
   }
 
-  const onSubmit = async (values) => {
-    if (isEmailChange(values.email)) {
-      setPending(values) // сначала пароль
-      return
-    }
-    await save(values)
+  const cancelEmail = () => {
+    reset({ ...getValues(), email: user.email })
+    setEmailEditing(false)
+  }
+
+  const onConfirmed = async (code) => {
+    const updated = await confirmEmailChange(challenge.ticket, code)
+    setChallenge(null)
+    setEmailEditing(false)
+    reset({ ...getValues(), email: updated.email })
+    setStatus(`Пошту змінено на ${updated.email}.`)
   }
 
   const field = (name, id, label, props, extra = {}) => (
@@ -75,6 +102,7 @@ export function ProfileTab({ user, onClose }) {
       {(fieldProps) => <Input {...fieldProps} {...register(name)} {...props} />}
     </FieldRow>
   )
+  const emailField = register('email')
 
   return (
     <div className={PAGE}>
@@ -104,15 +132,62 @@ export function ProfileTab({ user, onClose }) {
                   </FieldPair>
                   <FieldPair>
                     {field('middleName', 'middle', 'По батькові', { autoComplete: 'additional-name', maxLength: 50 }, { optional: true })}
-                    {field(
-                      'email',
-                      'email',
-                      'Електронна пошта',
-                      { type: 'email', inputMode: 'email', autoComplete: 'email', autoCapitalize: 'none', spellCheck: false },
-                      { hint: 'Щоб змінити пошту, потрібно буде ввести пароль' }
-                    )}
+                    <FieldRow
+                      id={`${formId}-email`}
+                      label="Електронна пошта"
+                      error={errors.email?.message}
+                      hint={
+                        emailEditing
+                          ? 'Після «Зберегти» надішлемо код на нову пошту — вона зміниться, коли введете його'
+                          : 'Сюди приходять коди входу й посилання для відновлення пароля'
+                      }
+                    >
+                      {(fieldProps) => (
+                        <div className="relative min-w-0">
+                          <Input
+                            {...fieldProps}
+                            {...emailField}
+                            ref={(node) => {
+                              emailField.ref(node)
+                              emailRef.current = node
+                            }}
+                            readOnly={!emailEditing}
+                            type="email"
+                            inputMode="email"
+                            autoComplete="email"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            className={cn(!emailEditing && 'pr-10 text-muted-foreground')}
+                          />
+                          {!emailEditing && (
+                            <Button
+                              type="button"
+                              variant="bare"
+                              size="icon"
+                              aria-label="Змінити пошту"
+                              title="Змінити пошту"
+                              className={cn(FIELD_BUTTON, FIELD_BUTTON_END)}
+                              onClick={() => {
+                                setStatus('')
+                                setEmailEditing(true)
+                                // фокус і виділення — одразу (інакше набране піде в пошук налаштувань): нову пошту пишуть поверх старої
+                                emailRef.current?.focus()
+                                emailRef.current?.select()
+                              }}
+                            >
+                              <Pencil aria-hidden="true" />
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </FieldRow>
                   </FieldPair>
-                  <ActionRow form={formId}>
+                  <ActionRow form={formId} status={status}>
+                    {emailEditing && (
+                      <Button type="button" variant="secondary" onClick={cancelEmail}>
+                        Скасувати
+                      </Button>
+                    )}
                     <Button type="submit" disabled={isSubmitting || !isDirty}>
                       {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
                       {isSubmitting ? 'Зберігаємо…' : 'Зберегти'}
@@ -125,15 +200,32 @@ export function ProfileTab({ user, onClose }) {
         ]}
       />
 
-      <PasswordConfirmDialog
-        open={Boolean(pending)}
-        onOpenChange={(open) => !open && setPending(null)}
-        title="Підтвердіть зміну пошти"
-        description={pending ? `Нова пошта: ${pending.email.trim().toLowerCase()}. Введіть пароль, щоб зберегти зміни.` : ''}
-        confirmLabel="Зберегти"
-        busyLabel="Зберігаємо…"
-        onConfirm={(password) => save(pending, password)}
-      />
+      {/* код з нової пошти; на телефоні вікно на весь екран — вміст по центру (власник 2026-12-08) */}
+      <Dialog open={Boolean(challenge)} onOpenChange={(open) => !open && setChallenge(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Підтвердіть нову пошту</DialogTitle>
+          </DialogHeader>
+          {challenge && (
+            <EmailCodeForm
+              key={challenge.ticket}
+              formId={`${formId}-code`}
+              submit={false}
+              className="max-sm:my-auto"
+              challenge={challenge}
+              lead={`Пошта зміниться, щойно введете код; до того лишається ${user.email}. Код надіслали на`}
+              onVerify={onConfirmed}
+              onResend={() => resendEmailCode(challenge.ticket)}
+              onReady={setCodeReady}
+            />
+          )}
+          <DialogFooter>
+            <Button type="submit" form={`${formId}-code`} disabled={!codeReady}>
+              Підтвердити
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

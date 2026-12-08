@@ -57,7 +57,7 @@ const ms = createServer((req, res) => {
 await new Promise((r) => ms.listen(MS_PORT, '127.0.0.1', r))
 
 const base = `http://localhost:${PORT}`
-const api = async (path, { token, body } = {}) => {
+const apiRaw = async (path, { token, body } = {}) => {
   const res = await fetch(`${base}${path}`, {
     method: body !== undefined ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -65,10 +65,17 @@ const api = async (path, { token, body } = {}) => {
   })
   return { status: res.status, json: await res.json().catch(() => null) }
 }
+// реєстрація й вхід з нового пристрою чекають код із пошти (server/email-auth.js): у перевірці сервер віддає код сам
+// (MAIL_DEV_ECHO=1, лише без ключів пошти й не на Railway) — і ми одразу його вводимо
+const api = async (path, opts = {}) => {
+  const r = await apiRaw(path, opts)
+  if (!r.json?.needCode || !r.json.devCode) return r
+  return apiRaw('/api/auth/verify', { ...opts, token: undefined, body: { ticket: r.json.ticket, code: r.json.devCode, device: opts.body?.device } })
+}
 
 const server = spawn(process.execPath, ['server.js'], {
   env: {
-    ...process.env,
+    ...process.env, MAIL_DEV_ECHO: '1',
     PORT: String(PORT),
     DATABASE_URL: url,
     MS_TENANT_ID: 'test-tenant',
@@ -91,9 +98,14 @@ try {
     if (r?.ok) break
     await wait(250)
   }
-  const reg = await api('/api/auth/register', { body: { lastName: 'Шевченко', firstName: 'Тарас', email: 'owner@support.test', password: 'Passw0rd!' } })
-  check('реєстрація', reg.status === 200 && reg.json?.token)
+  // реєстрація — з кодом із листа (тут пошта «справжня» — свій Microsoft, тож код беремо з листа)
+  const started = await api('/api/auth/register', { body: { lastName: 'Шевченко', firstName: 'Тарас', email: 'owner@support.test', password: 'Passw0rd!' } })
+  for (let i = 0; i < 50 && !mails.length; i += 1) await wait(100)
+  const code = mails[0]?.message?.subject?.match(/(\d{6})$/)?.[1]
+  const reg = await api('/api/auth/verify', { body: { ticket: started.json?.ticket, code } })
+  check('реєстрація (код активації з листа)', reg.status === 200 && reg.json?.token)
   const token = reg.json.token
+  mails.length = 0 // далі — лише листи підтримки
 
   // 1. з входом: пошта — з акаунта, навіть якщо в запиті інша
   const signed = await api('/api/support', { token, body: { message: 'Не друкує чек', email: 'evil@spoof.test', source: 'desktop', page: '#/networks/x/sale' } })

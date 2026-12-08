@@ -24,7 +24,7 @@ const check = (name, ok, extra) => {
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}${!ok && extra !== undefined ? ` → ${JSON.stringify(extra)}` : ''}`)
 }
 const base = `http://localhost:${PORT}`
-const api = async (path, token, body) => {
+const apiRaw = async (path, token, body) => {
   const res = await fetch(base + path, {
     method: body !== undefined ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -32,8 +32,14 @@ const api = async (path, token, body) => {
   })
   return res.json().catch(() => null)
 }
+// реєстрація й вхід з нового пристрою чекають код із пошти (server/email-auth.js): у перевірці сервер віддає код сам
+// (MAIL_DEV_ECHO=1, лише без ключів пошти й не на Railway) — і ми одразу його вводимо
+const api = async (path, token, body) => {
+  const r = await apiRaw(path, token, body)
+  return r?.needCode && r.devCode ? apiRaw('/api/auth/verify', null, { ticket: r.ticket, code: r.devCode, device: body?.device }) : r
+}
 const server = spawn(process.execPath, ['server.js'], {
-  env: { ...process.env, PORT: String(PORT), DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres` },
+  env: { ...process.env, MAIL_DEV_ECHO: '1', PORT: String(PORT), DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres` },
   stdio: ['ignore', 'ignore', 'pipe'],
 })
 server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`))

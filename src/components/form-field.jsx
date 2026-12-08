@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
  * children — функция, получающая атрибуты доступности для поля:
  *   {(fieldProps) => <Input {...fieldProps} />}
  */
-export function FormField({ id, label, optional, error, description, hideLabel = false, className, children }) {
+export function FormField({ id, label, optional, error, description, hideLabel = false, labelAside = null, className, children }) {
   const descriptionId = `${id}-description`
   const errorId = `${id}-error`
   const showDescription = Boolean(description) && !error
@@ -25,14 +25,18 @@ export function FormField({ id, label, optional, error, description, hideLabel =
     <div className={cn('@container min-w-0', className)}>
     <div data-form-row="" className={cn('flex flex-col gap-2', !hideLabel && '@xl:grid @xl:grid-cols-[12rem_minmax(0,1fr)] @xl:items-start @xl:gap-x-6')} data-invalid={error ? true : undefined}>
       {/* hideLabel — підпис лише для диктора (назва вже стоїть над панеллю, напр. «Фото» у вікні товару) */}
-      <Label htmlFor={id} className={cn(error && 'text-destructive', hideLabel && 'sr-only', '@xl:min-h-10 @xl:leading-5', !error && '@xl:text-gs-1000')}>
-        <span>
-          {label}
-          {optional && (
-            <span className="font-normal text-muted-foreground"> (необов’язково)</span>
-          )}
-        </span>
-      </Label>
+      {/* labelAside — поруч із назвою праворуч (напр. «Забули пароль?» біля «Пароль»), поза <label> */}
+      <div className={cn(labelAside && 'flex items-center justify-between gap-3')}>
+        <Label htmlFor={id} className={cn(error && 'text-destructive', hideLabel && 'sr-only', '@xl:min-h-10 @xl:leading-5', !error && '@xl:text-gs-1000')}>
+          <span>
+            {label}
+            {optional && (
+              <span className="font-normal text-muted-foreground"> (необов’язково)</span>
+            )}
+          </span>
+        </Label>
+        {labelAside}
+      </div>
 
       {/* поле з підказкою / помилкою — одним блоком: у парі полів (FIELD_PAIR) підписи стоять одним рядком, поля — одним */}
       <div className="flex min-w-0 flex-col gap-2">

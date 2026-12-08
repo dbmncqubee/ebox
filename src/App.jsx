@@ -34,6 +34,9 @@ const PAGE_LOADERS = {
   JoinPage: () => import('@/pages/join-page'),
   ReceiptPublicPage: () => import('@/pages/receipt-public-page'),
   RegisterPage: () => import('@/pages/register-page'),
+  ForgotPage: () => import('@/pages/password-reset-pages'),
+  ResetPage: () => import('@/pages/password-reset-pages'),
+  EmailUndoPage: () => import('@/pages/password-reset-pages'),
 }
 /*
  * Сторінки — без lazy/Suspense (власник 2026-12-06: «F5 очень долго»). lazy спершу показує порожнє місце, а коли файл
@@ -88,6 +91,9 @@ const StockDocPage = page('StockDocPage')
 const JoinPage = page('JoinPage')
 const ReceiptPublicPage = page('ReceiptPublicPage')
 const RegisterPage = page('RegisterPage')
+const ForgotPage = page('ForgotPage')
+const ResetPage = page('ResetPage')
+const EmailUndoPage = page('EmailUndoPage')
 // головна для гостя сайту — окремим файлом і без фонового довантаження (тим, хто ввійшов, не потрібна)
 const LandingPage = lazy(() => import('@/pages/landing-page').then((m) => ({ default: m.LandingPage })))
 // договір-оферта й політика конфіденційності — без входу, окремим файлом
@@ -222,6 +228,10 @@ export default function App() {
         />
         {/* працівник за одноразовим посиланням від власника: задати пароль і увійти (і на пристрої з іншим профілем) */}
         <Route path="/join" element={<JoinPage />} />
+        {/* «Забули пароль?» і посилання з листів (власник 2026-12-08): і без входу, і з ним (токен — у #, у журнали не йде) */}
+        <Route path="/forgot" element={<ForgotPage />} />
+        <Route path="/reset/:token" element={<ResetPage />} />
+        <Route path="/email-undo/:token" element={<EmailUndoPage />} />
         {/* електронний чек для покупця — без входу, за секретним посиланням (lib/ereceipt) */}
         <Route path="/r/:publicId" element={<ReceiptPublicPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

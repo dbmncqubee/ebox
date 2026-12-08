@@ -14,6 +14,13 @@ process.env.DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${PORT}/postg
 
 const { migrate, pool } = await import('../server/db.js')
 const auth = await import('../server/auth.js')
+// реєстрація тепер чекає код з пошти: локально (MAIL_DEV_ECHO) код приходить у відповіді — одразу підтверджуємо
+process.env.MAIL_DEV_ECHO = '1'
+const emailAuth = await import('../server/email-auth.js')
+const signup = async (body) => {
+  const challenge = await auth.register(body)
+  return emailAuth.verifyCode({ ticket: challenge.ticket, code: challenge.devCode })
+}
 const sync = await import('../server/sync.js')
 const { publicReceiptById } = await import('../server/ereceipt.js')
 await migrate()
@@ -25,7 +32,7 @@ const check = (name, ok, extra) => {
 }
 
 const t = Date.now()
-const owner = (await auth.register({ lastName: 'Власник', firstName: 'Олег', email: `e${t}@t.test`, password: 'Test12345!' })).user
+const owner = (await signup({ lastName: 'Власник', firstName: 'Олег', email: `e${t}@t.test`, password: 'Test12345!' })).user
 const who = { user: owner }
 const nid = 'n' + t
 const net = {

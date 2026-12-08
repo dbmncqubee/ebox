@@ -16,6 +16,10 @@ const JOBS = [
     `DELETE FROM invites WHERE (used_at IS NULL AND expires_at < now() - interval '30 days')
                             OR used_at < now() - interval '30 days'`,
   ],
+  // коди й посилання з листів — через добу після кінця строку; записи про листи (тексту там уже немає) — через 30 днів
+  ['email_codes', "DELETE FROM email_codes WHERE expires_at < now() - interval '1 day'"],
+  ['email_links', "DELETE FROM email_links WHERE expires_at < now() - interval '1 day'"],
+  ['mail_outbox', "DELETE FROM mail_outbox WHERE created_at < now() - interval '30 days'"],
 ]
 
 export async function housekeep() {

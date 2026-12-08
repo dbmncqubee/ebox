@@ -9,7 +9,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 
-const DB_PORT = 55433
+// API_PORT / PGLITE_PORT — інші порти (дві розробки поруч; сайт розробки тоді — з API_TARGET, vite.config.js)
+const DB_PORT = Number(process.env.PGLITE_PORT) || 55433
+const API_PORT = process.env.API_PORT || '8099'
 // PGLITE_DIR — тримати базу в папці (переживає перезапуск); без нього — у пам’яті
 const db = await PGlite.create(process.env.PGLITE_DIR || undefined)
 const sockets = new PGLiteSocketServer({ db, port: DB_PORT, host: '127.0.0.1', maxConnections: 30 })
@@ -24,7 +26,8 @@ function devKepSecret() {
   return readFileSync(file, 'utf8').trim()
 }
 const server = spawn(process.execPath, ['server.js'], {
-  env: { ...process.env, KEP_SECRET: devKepSecret(), PORT: '8099', DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres` },
+  // MAIL_DEV_ECHO: без ключів пошти листи (коди входу, посилання) — у консоль, а код ще й у відповіді (server/outbox.js devEcho)
+  env: { ...process.env, MAIL_DEV_ECHO: '1', KEP_SECRET: devKepSecret(), PORT: API_PORT, DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres` },
   stdio: 'inherit',
 })
 const stop = async () => {
