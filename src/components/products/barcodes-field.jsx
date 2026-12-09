@@ -89,7 +89,7 @@ export function BarcodesField({ fieldProps, value = [], onChange, onBlur, form, 
         {codes.map((code, index) => (
           <span
             key={code}
-            className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-sm bg-gs-bg pl-2 text-sm tabular-nums shadow-gs-border"
+            className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-sm bg-gs-bg pl-2 text-sm tabular-nums"
           >
             {code}
             {/* без тла — лише значок світлішає при наведенні (власник 2026-12-09: «крестика сделай без фона просто чтобы она подсвечивалась при наведение») */}

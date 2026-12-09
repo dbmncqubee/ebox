@@ -706,7 +706,7 @@ function PhonePlaceRow({ onNavigate }) {
   const sub = atWork ? (workplace.shiftOpen ? '' : workplaceStatus(workplace)) : network && !soloOf(network) ? 'Мережа' : ''
   return (
     // та сама група, що й решта шторки (PHONE_LIST): рядок без тла, тло — лише при наведенні
-    <div className={cn(PHONE_LIST, 'flex-row items-center gap-1')}>
+    <div className={cn(PHONE_LIST, 'flex-row items-center')}>
       <button
         type="button"
         aria-haspopup="dialog"
@@ -730,7 +730,9 @@ function PhonePlaceRow({ onNavigate }) {
 
 const PHONE_ROW =
   'flex h-10 w-full min-w-0 items-center gap-2 rounded-md px-3.5 text-left text-sm outline-hidden transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue [&_svg]:size-4 [&_svg]:shrink-0'
-const PHONE_LIST = 'flex flex-col rounded-xl bg-gs-bg p-1 text-card-foreground shadow-gs-border'
+// від краю картки до кнопки — стільки ж, скільки між кнопками: 12px (власник 2026-12-09: «почему на телефоне не соблюденные
+// отступы как от краев так и между кнопками?»), як у лівій панелі на ПК
+const PHONE_LIST = 'flex flex-col gap-3 rounded-xl bg-gs-bg p-3 text-card-foreground shadow-gs-border'
 const PHONE_LABEL = 'px-3.5 text-2xs font-bold tracking-wider text-muted-foreground uppercase'
 
 function PhoneLink({ to, icon, label, sub, current, count = 0, inset = false, onNavigate }) {
