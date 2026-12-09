@@ -4,6 +4,7 @@ import { ScanBarcode, X } from 'lucide-react'
 import { AddonButton } from '@/components/addon-field'
 import { BarcodeNames } from '@/components/products/barcode-names'
 import { isGlobalBarcode } from '@/lib/barcode-names'
+import { barcodeText } from '@/lib/input-filter'
 import { cn } from '@/lib/utils'
 
 /**
@@ -26,7 +27,8 @@ export function BarcodesField({ fieldProps, value = [], onChange, onBlur, form, 
   const add = (raw) => {
     const parts = String(raw ?? '')
       .split(/[,;\n\r\t]+/)
-      .map((c) => c.trim().slice(0, 50))
+      // лише цифри, латиниця й «- . / +»; кирилиця з української розкладки — латинськими літерами тих самих клавіш
+      .map((c) => barcodeText(c).trim().slice(0, 50))
       .filter(Boolean)
     if (!parts.length) return
     const have = new Set(codes.map((c) => c.toLocaleLowerCase('uk')))
@@ -107,7 +109,7 @@ export function BarcodesField({ fieldProps, value = [], onChange, onBlur, form, 
           ref={inputRef}
           {...fieldProps}
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => setDraft(barcodeText(event.target.value))}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
           onBlur={() => {

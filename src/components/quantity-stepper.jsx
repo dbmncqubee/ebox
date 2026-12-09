@@ -2,6 +2,7 @@ import { Minus, Plus } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { filterInput } from '@/lib/input-filter'
 import { FIELD_BUTTON } from '@/components/field-button'
 
 /**
@@ -36,6 +37,13 @@ export function QuantityStepper({ label, text, input, unit, onDec, onInc, decDis
         {input ? (
           <input
             {...input}
+            // лише цифри й одна кома (lib/input-filter), як у всіх полях для чисел
+            onChange={(event) => {
+              const clean = filterInput(event.target.value, 'decimal')
+              if (clean !== event.target.value) event.target.value = clean
+              input.onChange?.(event)
+            }}
+            maxLength={input.maxLength ?? 12}
             inputMode="decimal"
             autoComplete="off"
             className="min-w-0 flex-1 bg-transparent text-center text-sm font-medium tabular-nums outline-none"

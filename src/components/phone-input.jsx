@@ -45,6 +45,7 @@ export function PhoneInput({ id, value, onChange, onClear, disabled = false, inv
         id={id}
         type="tel"
         inputMode="tel"
+        maxLength={20}
         autoComplete="off"
         placeholder={prefixed ? undefined : "+38 067 123 45 67"}
         value={text}

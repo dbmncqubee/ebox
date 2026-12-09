@@ -186,11 +186,7 @@ export function SpecsTab({ networkId, rows, onChange }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted-foreground">
-        Бренд, розміри, гарантія — те, що питають про товар. Розділ збирає схожі разом: «Розміри» → Ширина, Довжина. У всіх
-        товарів — за абеткою. Що ви вже вписували, програма пропонує сама.
-      </p>
-
+      {/* без пояснювального тексту над характеристиками (власник 2026-12-09: «удали текст этот») */}
       {rows.length > 0 && (
         <div role="table" aria-label="Характеристики товару" className="flex flex-col gap-2">
           <div role="row" className={cn(GRID, 'text-xs font-medium text-muted-foreground')}>

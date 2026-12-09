@@ -180,11 +180,14 @@ export function TerminalDialog({ title, saved = null, taken = new Map(), open, o
                     {...fieldProps}
                     value={host}
                     onChange={(event) => {
-                      setHost(event.target.value)
+                      // адреса терміналу: цифри й крапки (IP «192.168.1.50») або ім’я в мережі — латиниця, «-», «.»
+                      setHost(event.target.value.replace(/[^0-9A-Za-z.-]/g, ''))
                       setCheck(null)
                     }}
                     onBlur={() => host.trim() && setTouched(true)}
                     inputMode="decimal"
+                    filter={false}
+                    maxLength={100}
                     autoComplete="off"
                     spellCheck={false}
                     placeholder="192.168.1.50"

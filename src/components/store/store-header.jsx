@@ -69,6 +69,8 @@ export function SearchField({
         placeholder={`${placeholder} — Enter`}
         aria-label={label}
         inputMode={inputMode}
+        // пошук — без фільтра цифр: фіскальний номер офлайн-чека з крапками («123.4.5678»), назви, артикули
+        filter={false}
         enterKeyHint="search"
         onKeyDown={(event) => {
           if (event.key !== 'Enter') return

@@ -346,6 +346,7 @@ export function SavedCartsBody({ network, store, list, customers, productById, v
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Назва, номер, телефон"
           aria-label="Пошук відкладених кошиків"
+          maxLength={100}
           className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
         />
       </div>
