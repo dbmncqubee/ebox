@@ -5,7 +5,6 @@ import {
   ArrowRight,
   BadgePercent,
   Check,
-  ChevronDown,
   CloudOff,
   FileSpreadsheet,
   Monitor,
@@ -25,6 +24,7 @@ import {
 import { AppLogo } from '@/components/app-logo'
 import { FeatureDetailsBody } from '@/components/landing/feature-details'
 import { LiveStatsSection } from '@/components/landing/live-stats'
+import { FaqSection, StartSection } from '@/components/landing/start-and-faq'
 import { canDownloadDesktop, useDesktopRelease, WindowsDownloadButton, WindowsSection } from '@/components/landing/windows-section'
 import { StockBadge } from '@/components/stock-badge'
 import { Button } from '@/components/ui/button'
@@ -108,22 +108,27 @@ const STEPS = [
 
 const FAQ = [
   {
+    icon: ReceiptText,
     q: 'Чи потрібен касовий апарат?',
     a: 'Ні. EBox — програмний РРО: чек реєструється в ДПС через інтернет. Потрібен лише ключ КЕП, як для кабінету платника.',
   },
   {
+    icon: CloudOff,
     q: 'Що буде, якщо не відповідає сервер ДПС?',
     a: 'Каса перейде в офлайн-режим ДПС і продовжить продавати. Щойно сервер ДПС запрацює, чеки підуть туди самі. Для роботи EBox потрібен інтернет.',
   },
   {
-    q: 'У мене кілька магазинів і склад — підійде?',
+    icon: Store,
+    q: 'У мене кілька магазинів і склад — підійде?',
     a: 'Так. Товар один на всю мережу, а залишок — свій у кожній точці. Працівникам можна дати доступ лише до своїх точок.',
   },
   {
+    icon: FileSpreadsheet,
     q: 'Як перенести товари з іншої програми?',
     a: 'Вивантажте їх у Excel і завантажте в EBox одним файлом — назви, ціни, штрихкоди, залишки.',
   },
   {
+    icon: Monitor,
     q: 'На чому працює?',
     a: 'У браузері на комп’ютері й телефоні, а також окремою програмою для Windows. Нічого встановлювати не обов’язково.',
   },
@@ -404,18 +409,6 @@ function Section({ id, title, lead, children, className }) {
   )
 }
 
-function FaqItem({ q, a }) {
-  return (
-    <details className="group glass-card px-3 [&_summary::-webkit-details-marker]:hidden">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-3 text-sm font-medium">
-        {q}
-        <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-      </summary>
-      <p className="pb-3 text-sm text-muted-foreground">{a}</p>
-    </details>
-  )
-}
-
 export function LandingPage() {
   const [openFeature, toggleFeature] = useFeatureToggle()
   const release = useDesktopRelease()
@@ -543,48 +536,10 @@ export function LandingPage() {
           </Reveal>
         </section>
 
-        {/* як почати */}
-        <Section id="start" title="Почати — за один вечір">
-          <ol className="grid gap-3 sm:grid-cols-3">
-            {STEPS.map((s, i) => (
-              <Reveal as="li" key={s.title} delay={i * 110} className="glass-card flex flex-col items-center p-3 text-center">
-                <span className="accent-fill flex size-10 items-center justify-center rounded-full text-lg font-bold text-gs-accent-fg tabular-nums">
-                  {i + 1}
-                </span>
-                <h3 className="mt-4 text-base font-semibold">{s.title}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{s.text}</p>
-              </Reveal>
-            ))}
-          </ol>
-        </Section>
-
-        {/* питання */}
-        <Section id="faq" title="Питання">
-          <Reveal className="mx-auto flex w-full max-w-3xl flex-col gap-3">
-            {FAQ.map((f) => (
-              <FaqItem key={f.q} {...f} />
-            ))}
-          </Reveal>
-        </Section>
-
-        {/* заклик */}
-        <section className={cn('mx-auto w-full max-w-6xl px-3', SCREEN)}>
-          {/* на акцентному (індиго) — текст кольору тексту на акценті, кнопка навпаки: тло цього кольору, напис індиго (палітра «Індиго», 2026-12-04) */}
-          <Reveal className="accent-fill relative overflow-hidden rounded-xl p-3 text-center text-gs-accent-fg">
-            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{signedIn ? 'Ваш магазин — в EBox' : 'Спробуйте EBox у своєму магазині'}</h2>
-            <p className="mx-auto mt-2 max-w-xl text-gs-accent-fg/80">
-              {signedIn ? 'Продовжуйте роботу з того місця, де зупинились.' : 'Реєстрація — дві хвилини. Товари з Excel — одним файлом.'}
-            </p>
-            <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-              <MainCta signedIn={signedIn} variant="secondary" className="bg-gs-accent-fg text-gs-accent hover:bg-gs-accent-fg/90" />
-              {!signedIn && (
-                <Button asChild variant="secondary" className="bg-transparent text-gs-accent-fg hover:bg-gs-accent-fg/15 focus-visible:bg-gs-accent-fg/15">
-                  <Link to="/login">У мене вже є акаунт</Link>
-                </Button>
-              )}
-            </div>
-          </Reveal>
-        </section>
+        {/* як почати й питання */}
+        <StartSection steps={STEPS} Section={Section} Reveal={Reveal} />
+        <FaqSection faq={FAQ} screen={SCREEN} Reveal={Reveal} />
+        {/* нижній заклик «Спробуйте EBox у своєму магазині» прибрано (власник 2026-12-09: «удали вообще эту панель и кнопки с низу») */}
         </div>
       </main>
 
