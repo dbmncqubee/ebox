@@ -7,7 +7,7 @@ const cache = new WeakMap()
 function textOf(product) {
   let text = cache.get(product)
   if (text === undefined) {
-    text = searchText([product.sku, product.code, product.name, ...(product.specs ?? []).map((s) => s.value)])
+    text = searchText([product.sku, product.code, ...(product.altCodes ?? []), product.name, ...(product.specs ?? []).map((s) => s.value)])
     cache.set(product, text)
   }
   return text

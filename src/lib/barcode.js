@@ -85,6 +85,8 @@ function codeIndex(products) {
     }
     products.forEach((p, i) => {
       add(code, (p.code || '').trim(), i)
+      // додаткові штрихкоди (власник 2026-12-09: новий дизайн упаковки, інший постачальник, номери аналогів) — той самий товар
+      for (const alt of p.altCodes ?? []) add(code, String(alt ?? '').trim(), i)
       add(sku, (p.sku || '').trim(), i)
     })
     let ean = null
@@ -157,6 +159,7 @@ export function productMatchesCode(product, raw) {
   const code = String(raw ?? '').trim()
   if (!code) return false
   if ((product.sku || '').trim() === code || (product.code || '').trim() === code) return true
+  if ((product.altCodes ?? []).some((alt) => String(alt ?? '').trim() === code)) return true
   return /^\d{13}$/.test(code) && eanOf(product) === code
 }
 

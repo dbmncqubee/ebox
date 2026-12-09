@@ -22,6 +22,7 @@ import {
 } from '@/lib/networks'
 import { PRODUCTS_KEY } from '@/lib/mock-keys'
 import { vatKey } from '@/lib/vat'
+import { exciseHeading, isUktzed, uktzedDigits } from '@/lib/excise'
 import { newId } from '@/lib/utils'
 import { normalizeRule } from '@/lib/discounts'
 import { UNITS } from '@/lib/units'
@@ -280,9 +281,14 @@ function cleanCard(networkId, data) {
   if (photos.length > MAX_PRODUCT_PHOTOS) {
     throw new ProductError(`Не більше ${MAX_PRODUCT_PHOTOS} фото`, { code: 'INVALID', field: 'photos' })
   }
+  // усі штрихкоди з вікна (codes): перший — головний, решта — altCodes; не передали (Excel, інші вікна) — лишаються як були
+  const codes = Array.isArray(data.codes) ? [...new Set(data.codes.map((c) => String(c ?? '').trim()).filter(Boolean))] : null
   return {
     sku: data.sku?.trim() ?? '',
-    code: data.code?.trim() ?? '',
+    code: codes ? (codes[0] ?? '') : (data.code?.trim() ?? ''),
+    ...(codes ? { altCodes: codes.slice(1, 20) } : {}),
+    // податки й акциз (lib/excise.js) — так само: не передали — як були
+    ...(data.uktzed !== undefined ? exciseCard(data) : {}),
     name: data.name.trim(),
     unit: UNITS[data.unit] ? data.unit : 'pcs',
     purchasePrice: toNumber(data.purchasePrice, 'purchasePrice'),
@@ -302,29 +308,46 @@ function cleanCard(networkId, data) {
   }
 }
 
-// штрихкод малими літерами — раз на об’єкт товару (товари не змінюються на місці): перевірка на 20 000 товарів миттєва
+/** Податки й акциз товару з вікна: УКТЗЕД — 10 цифр або ''; марка, марок на одиницю, міцність і об’єм — лише для підакцизного. */
+function exciseCard(data) {
+  const uktzed = isUktzed(data.uktzed) ? uktzedDigits(data.uktzed) : ''
+  const heading = exciseHeading(uktzed)
+  const num = (v) => {
+    const n = Number(String(v ?? '').replace(',', '.'))
+    return Number.isFinite(n) && n > 0 ? n : 0
+  }
+  return {
+    uktzed,
+    exciseStamps: heading ? Boolean(data.exciseStamps) : undefined,
+    stampsPerUnit: heading && data.exciseStamps ? Math.min(Math.max(1, Math.trunc(num(data.stampsPerUnit)) || 1), 99) : undefined,
+    alcStrength: heading?.kind === 'alcohol' ? num(data.alcStrength) || undefined : undefined,
+    alcVolume: heading?.kind === 'alcohol' ? num(data.alcVolume) || undefined : undefined,
+  }
+}
+
+// штрихкоди малими літерами — раз на об’єкт товару (товари не змінюються на місці): перевірка на 20 000 товарів миттєва
 const lowerCodes = new WeakMap()
-function lowerCode(product) {
+function lowerCodesOf(product) {
   let value = lowerCodes.get(product)
   if (value === undefined) {
-    value = String(product.code ?? '').toLocaleLowerCase('uk')
+    value = [product.code, ...(product.altCodes ?? [])].map((c) => String(c ?? '').trim().toLocaleLowerCase('uk')).filter(Boolean)
     lowerCodes.set(product, value)
   }
   return value
 }
 
-/** Штрихкод у мережі не повторюється (порожній — можна); артикул — може (рішення власника 2026-11-29). */
+/** Штрихкоди в мережі не повторюються (жоден із них; порожній — можна); артикул — може (рішення власника 2026-11-29). */
 function assertUnique(products, networkId, product, exceptId) {
-  const same = (field) => {
-    if (!product[field]) return false
-    const value = product[field].toLocaleLowerCase('uk')
-    return products.some((p) => p.networkId === networkId && p.id !== exceptId && lowerCode(p) === value)
-  }
-  if (same('code')) {
-    throw new ProductError('Товар з таким штрихкодом уже є', {
-      code: 'CODE_TAKEN',
-      field: 'code',
-    })
+  const mine = [product.code, ...(product.altCodes ?? [])].filter(Boolean)
+  for (const code of mine) {
+    const value = code.toLocaleLowerCase('uk')
+    const taken = products.find((p) => p.networkId === networkId && p.id !== exceptId && lowerCodesOf(p).includes(value))
+    if (taken) {
+      throw new ProductError(mine.length > 1 ? `Штрихкод ${code} уже є в товарі «${taken.name}»` : 'Товар з таким штрихкодом уже є', {
+        code: 'CODE_TAKEN',
+        field: 'codes',
+      })
+    }
   }
 }
 

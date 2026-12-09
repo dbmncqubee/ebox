@@ -24,9 +24,11 @@ const networksLabel = (n) => {
  * змінюється. Лише коли назву ще не вписано. Фокус лишається в полі штрихкоду: ↓ / ↑ — по списку, Enter — вибрати.
  *
  * children — саме поле (AddonField); inputId — id поля штрихкоду (щоб клік у ньому не закривав список).
+ * code — штрихкод, за яким питати (поле «Штрихкоди» з кількома кодами: той, що вписують, або перший); без нього — поле форми code.
  */
-export function BarcodeNames({ form, networkId, inputId, children }) {
-  const code = useWatch({ control: form.control, name: 'code' })
+export function BarcodeNames({ form, networkId, inputId, code: codeProp, children }) {
+  const watched = useWatch({ control: form.control, name: 'code' })
+  const code = codeProp ?? watched
   const name = useWatch({ control: form.control, name: 'name' })
   const [names, setNames] = useState([])
   const [open, setOpen] = useState(false)

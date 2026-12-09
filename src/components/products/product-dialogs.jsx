@@ -1,8 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
+import { useNavigate } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, Loader2, ScanBarcode } from 'lucide-react'
+import { AlertCircle, ChevronRight, ImageIcon, List as ListIcon, Loader2, Package, ReceiptText, Tag } from 'lucide-react'
 import { BarcodeScannerDialog } from '@/components/store/barcode-scanner-dialog'
+import { Breadcrumbs } from '@/components/breadcrumbs'
+import { SUMMARY_ROW, SummaryList } from '@/components/summary'
+import { BarcodesField } from '@/components/products/barcodes-field'
+import { useAccountSettings } from '@/hooks/use-account-settings'
+import { getCurrentUser } from '@/lib/auth'
+import { exciseHeading, formatUktzed, isUktzed, vatChoice } from '@/lib/excise'
+import { kasaPrro, kasyOf } from '@/lib/kasy-core'
+import { pointSettingsPath } from '@/lib/routes'
+import { cn } from '@/lib/utils'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -15,9 +25,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { AddonButton, AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
+import { AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
 import { FormField } from '@/components/form-field'
-import { BarcodeNames } from '@/components/products/barcode-names'
 import { usePrinterSettings } from '@/hooks/use-printers'
 import { useRates } from '@/hooks/use-rates'
 import { getPrinterSettings, savePrinterSettings } from '@/lib/printers'
@@ -42,10 +51,9 @@ import {
 import { SpecsTab } from '@/components/products/product-specs'
 import { EMPTY_PRODUCT, formToRule, makeProductSchema, productToForm } from '@/lib/product-schema'
 import { groupPath, groupsOf, groupTree, inheritedText } from '@/lib/discounts'
-import { FormSection } from '@/components/form-section'
 import { can, ownStockSight } from '@/lib/networks'
-import { isVatPayerNetwork } from '@/lib/prro'
-import { VAT_ORDER, VAT_RATES } from '@/lib/vat'
+import { prroOf } from '@/lib/prro'
+import { VAT_ORDER, VAT_RATES, vatKey } from '@/lib/vat'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { correctStock, recordOpeningStock } from '@/lib/stock-docs'
 import { Hint } from '@/components/ui/tooltip'
@@ -72,16 +80,34 @@ function handleError(error, setError) {
  * Пара полів в один ряд (з sm): стовпці через 12px; підпис і поле — в одному рядку сітки з сусідом
  * (subgrid — поля стоять рівно, навіть коли підпис чи пояснення в одного довше). На телефоні — одне під одним, 24px.
  */
-const PAIR = 'grid gap-6 sm:grid-cols-2 sm:gap-x-3 sm:gap-y-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end'
+// sm:[&>*]:grid-cols-1 sm:[&>*]:min-w-0 — поле не ширше своєї половини (штрихкоди з кількома кодами не наїжджають на «Артикул»)
+const PAIR = 'grid gap-6 sm:grid-cols-2 sm:gap-x-3 sm:gap-y-2 sm:[&>*]:row-span-2 sm:[&>*]:grid sm:[&>*]:grid-cols-1 sm:[&>*]:min-w-0 sm:[&>*]:grid-rows-subgrid sm:[&>*>label]:self-end'
 
 /**
- * Поля товару (рішення власника 2026-11-30, як у Shopify / Square: «спершу видно лише головне»): назва → ціна продажу +
- * штрихкод → фото → згорнуті розділи зі змістом одним рядком: «Ціни й залишок» (закупівля, артикул, ПДВ, кількість,
- * мінімальний залишок; у новому товарі — розгорнуто), «Характеристики», «Група й знижка на касі». Розділ з помилкою
- * розгортається сам. «(необов’язково)» не пишемо — обов’язкова лише назва.
- * Між рядами полів — 24px; підпис → поле — 8px; з sm пари полів — у ряд через 12px (PAIR). Вікно 768px (власник 2026-12-09, A1).
+ * Розділи вікна товару (власник 2026-12-09, варіант V2 «в окне»): угорі головне, нижче — рядки зведення «значок · назва · стан · ›»;
+ * рядок відкриває розділ у тому ж вікні, угорі — шлях «Новий товар › Податки й акциз». fields — поля форми розділу: помилка в
+ * них — рядок червоним, а «Зберегти» відкриває перший такий розділ.
  */
-function ProductFields({ formId, form, network, currencies, quantityLocked = false, quantityPlaceholder = '0', quantityLabel = 'Кількість у магазині', showPurchase = true, vatPayer = false, specsSlot = null, specsSummary = '' }) {
+const SECTIONS = {
+  tax: { title: 'Податки й акциз', icon: ReceiptText, fields: ['uktzed', 'vat', 'exciseStamps', 'stampsPerUnit', 'alcStrength', 'alcVolume'] },
+  stock: { title: 'Залишок і одиниця', icon: Package, fields: ['quantity', 'unit', 'minStock'] },
+  photos: { title: 'Фото', icon: ImageIcon, fields: ['photos'] },
+  specs: { title: 'Характеристики', icon: ListIcon, fields: ['specs'] },
+  group: { title: 'Група й знижка', icon: Tag, fields: ['groupId', 'discountMode', 'discountValue'] },
+}
+
+/** Перший розділ з помилкою (або null — помилка в головних полях угорі). */
+const sectionWithError = (errors) => Object.keys(SECTIONS).find((key) => SECTIONS[key].fields.some((f) => errors[f])) ?? null
+
+/** Хоч одна каса мережі з ПРРО з ДПС — без неї ставку ПДВ не вибрати (lib/excise vatChoice). */
+const hasFiscalKasa = (network) => (network?.stores ?? []).some((s) => kasyOf(network, s.id).some((k) => kasaPrro(network, k)))
+
+/**
+ * Поля товару. view — відкритий розділ (ключ SECTIONS) або null — головне й зведення.
+ * Головне (власник 2026-12-09: «вверх слева штрихкод потом код товара а потом название»): штрихкоди + артикул → назва →
+ * ціна продажу + закупівлі. Між рядами — 24px; з sm пари — у ряд через 12px (PAIR). Вікно 768px.
+ */
+function ProductFields({ formId, form, network, store, currencies, view, onOpen, onClose, quantityLocked = false, quantityPlaceholder = '0', quantityLabel = 'Кількість у магазині', showPurchase = true, specsSlot = null, specsSummary = '' }) {
   const rates = useRates()
   const {
     register,
@@ -92,27 +118,34 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
   const mainPhoto = useWatch({ control, name: 'mainPhoto' }) ?? 0
   // одиниця з поля кількості — і для мінімального залишку
   const unit = useWatch({ control, name: 'unit' }) ?? 'pcs'
-  // камера для поля штрихкоду (телефон і планшет): яке поле заповнюємо скануванням
-  const [scanFor, setScanFor] = useState(null)
-  // що в згорнутих розділах — одним рядком (рішення власника 2026-11-30)
-  const [sale, saleCur, purchase, purchaseCur, qtyValue, minValue, groupId, discountMode, discountValue] = useWatch({
+  // камера для поля штрихкодів (телефон і планшет)
+  const [scanning, setScanning] = useState(false)
+  // стан розділів — одним рядком у зведенні
+  const [qtyValue, minValue, groupId, discountMode, discountValue, photos, uktzed, vat, exciseStamps, stampsPerUnit] = useWatch({
     control,
-    name: ['salePrice', 'saleCurrency', 'purchasePrice', 'purchaseCurrency', 'quantity', 'minStock', 'groupId', 'discountMode', 'discountValue'],
+    name: ['quantity', 'minStock', 'groupId', 'discountMode', 'discountValue', 'photos', 'uktzed', 'vat', 'exciseStamps', 'stampsPerUnit'],
   })
   const groups = useMemo(() => groupsOf(network), [network])
+  const vatMode = vatChoice({ prro: prroOf(network), hasKasa: hasFiscalKasa(network) })
   const short = UNITS[unit]?.short ?? ''
-  const money = (v, cur) => `${String(v).trim()} ${cur && cur !== BASE_CURRENCY ? cur : '₴'}`
-  const stockSummary = [
-    String(sale ?? '').trim() && `продаж ${money(sale, saleCur)}`,
-    showPurchase && String(purchase ?? '').trim() && `закупівля ${money(purchase, purchaseCur)}`,
-    String(qtyValue ?? '').trim() && `${String(qtyValue).trim()} ${short}`,
-    String(minValue ?? '').trim() && `мін. ${String(minValue).trim()}`,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  const discountShort = discountMode === 'off' ? 'без знижок' : discountMode === 'percent' && discountValue ? `знижка до ${discountValue} %` : discountMode === 'amount' && discountValue ? `знижка до ${discountValue} ₴` : groupId ? 'знижка як у групи' : 'знижка як у мережі'
-  const groupSummary = `${groupId ? (groupPath(groups, groupId) || 'Група') : 'Без групи'} · ${discountShort}`
-  const stockErrors = Boolean(errors.salePrice || errors.saleCurrency || errors.purchasePrice || errors.quantity || errors.unit || errors.minStock || errors.vat)
+  const discountShort = discountMode === 'off' ? 'без знижок' : discountMode === 'percent' && discountValue ? `до ${discountValue} %` : discountMode === 'amount' && discountValue ? `до ${discountValue} ₴` : groupId ? 'знижка як у групи' : 'знижка як у мережі'
+  const heading = exciseHeading(uktzed)
+  const perUnit = Math.max(1, Math.trunc(Number(stampsPerUnit) || 1))
+  const status = {
+    tax: [
+      isUktzed(uktzed) ? formatUktzed(uktzed) : String(uktzed ?? '').trim() ? 'код УКТЗЕД неповний' : 'УКТЗЕД не вказано',
+      vatMode === 'payer' ? VAT_RATES[vatKey(vat)].label : vatMode === 'free' ? 'без ПДВ' : null,
+      heading && (heading.retail5 ? 'акциз 5 %' : 'акциз сплачує виробник'),
+      heading && (exciseStamps ? (perUnit > 1 ? `${perUnit} марки на одиницю` : 'марка на кожну') : 'без марок'),
+    ],
+    stock: [
+      String(qtyValue ?? '').trim() ? `${String(qtyValue).trim()} ${short} ${quantityLabel === 'Кількість у приході' ? 'у приході' : 'у магазині'}` : UNITS[unit]?.label,
+      String(minValue ?? '').trim() && `мінімум ${String(minValue).trim()}`,
+    ],
+    photos: [photos?.length ? `${photos.length} фото` : 'Немає'],
+    specs: [specsSummary],
+    group: [groupId ? (groupPath(groups, groupId) || 'Група') : 'Без групи', discountShort],
+  }
 
   const text = (name, label, props = {}, extra = {}) => (
     <FormField id={`${formId}-${name}`} label={label} error={errors[name]?.message} {...extra}>
@@ -122,24 +155,22 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
     </FormField>
   )
 
-  // Штрихкод: вписати або сканером; на сенсорних пристроях праворуч у полі — камера («Згенерувати» прибрано 2026-11-29)
-  const barcode = (name, label, props = {}) => (
-    <FormField id={`${formId}-${name}`} label={label} error={errors[name]?.message}>
-      {(fieldProps) => {
-        const field = (
-          <AddonField>
-            <AddonInput {...fieldProps} {...register(name)} maxLength={50} spellCheck={false} autoComplete="off" {...props} />
-            {/* штрихкод камерою — лише на сенсорних пристроях (телефон, планшет), рішення власника 2026-11-28 */}
-            {name === 'code' && (
-              <AddonButton aria-label="Сканувати штрихкод камерою" className="pointer-fine:hidden" onClick={() => setScanFor(name)}>
-                <ScanBarcode aria-hidden="true" />
-              </AddonButton>
-            )}
-          </AddonField>
-        )
-        // як цей товар називають інші мережі — список під полем, вибирати не обов’язково (власник 2026-12-09)
-        return name === 'code' ? <BarcodeNames form={form} networkId={network?.id} inputId={fieldProps.id}>{field}</BarcodeNames> : field
-      }}
+  // Штрихкоди: кілька в одному полі (BarcodesField); перший — головний. Як цей товар називають інші мережі — список під полем
+  const barcodesField = (
+    <FormField
+      id={`${formId}-codes`}
+      label="Штрихкоди"
+      error={errors.codes?.message ?? errors.codes?.find?.((e) => e)?.message}
+    >
+      {(fieldProps) => (
+        <Controller
+          control={control}
+          name="codes"
+          render={({ field }) => (
+            <BarcodesField fieldProps={fieldProps} value={field.value} onChange={field.onChange} onBlur={field.onBlur} form={form} networkId={network?.id} onScan={() => setScanning(true)} />
+          )}
+        />
+      )}
     </FormField>
   )
 
@@ -155,6 +186,7 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
     <FormField
       id={`${formId}-photos`}
       label="Фото"
+      hideLabel
       description={`До ${MAX_PRODUCT_PHOTOS} фото: JPG, PNG, WebP або GIF, до 10 МБ`}
       error={errors.photos?.message}
     >
@@ -174,33 +206,6 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         />
       )}
     </FormField>
-  )
-  // Ставка ПДВ — лише для мережі-платника ПДВ (ГО з ІПН у ДПС); пів рядка з sm, як ціна
-  const vatField = vatPayer && (
-    <div className={PAIR}>
-      <FormField id={`${formId}-vat`} label="Ставка ПДВ">
-        {(fieldProps) => (
-          <Controller
-            control={control}
-            name="vat"
-            render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange}>
-                <SelectTrigger id={fieldProps.id} aria-describedby={fieldProps['aria-describedby']} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper">
-                  {VAT_ORDER.map((key) => (
-                    <SelectItem key={key} value={key}>
-                      {VAT_RATES[key].letter} — {VAT_RATES[key].label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-        )}
-      </FormField>
-    </div>
   )
   const quantityField = (
     <FormField id={`${formId}-quantity`} label={quantityLabel} error={errors.quantity?.message ?? errors.unit?.message}>
@@ -227,26 +232,28 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
       )}
     </FormField>
   )
-  // характеристики (Бренд → Bosch…; рішення власника 2026-12-01: не вкладкою, а розділом, що згортається, як «Група й знижка»)
-  const specsSection = specsSlot && (
-    <FormSection title="Характеристики" summary={specsSummary} forceOpen={Boolean(errors.specs)}>
-      {specsSlot}
-    </FormSection>
-  )
-  const groupSection = (
-    <FormSection title="Група й знижка на касі" summary={groupSummary} forceOpen={Boolean(errors.discountValue)}>
-      <GroupAndDiscount formId={formId} form={form} network={network} />
-    </FormSection>
-  )
+  const sectionBody = {
+    tax: <TaxFields formId={formId} form={form} network={network} store={store} vatMode={vatMode} onLeave={onClose} />,
+    stock: (
+      <div className={PAIR}>
+        {quantityField}
+        {minField}
+      </div>
+    ),
+    photos: photosField,
+    specs: specsSlot,
+    group: <GroupAndDiscount formId={formId} form={form} network={network} />,
+  }
 
   return (
     <div className="flex flex-col gap-6">
       <BarcodeScannerDialog
-        open={Boolean(scanFor)}
-        onOpenChange={(open) => !open && setScanFor(null)}
+        open={scanning}
+        onOpenChange={(open) => !open && setScanning(false)}
         onDetected={(code) => {
-          setValue(scanFor, code, { shouldDirty: true, shouldValidate: true })
-          setScanFor(null)
+          const list = form.getValues('codes') ?? []
+          if (!list.includes(code)) setValue('codes', [...list, code], { shouldDirty: true, shouldValidate: true })
+          setScanning(false)
         }}
       />
       {errors.root?.server && (
@@ -256,34 +263,243 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
         </Alert>
       )}
 
-      {/* звичайний товар — інших немає (власник 2026-12-06: «удали вообще вариантные товары»); порядок (власник 2026-12-09: «вверх слева
-          штрихкод потом код товара а потом название»): штрихкод + артикул → назва → фото → «Ціни й залишок» (закупівля + продаж,
-          кількість + мінімум; розгорнуто) → «Група й знижка на касі». Штрихкод — перше поле: відкрили вікно — одразу сканують */}
+      {view ? (
+        // розділ — у тому ж вікні; шлях угорі ставить вікно (ProductDialog)
+        <div data-product-section={view} className="flex min-w-0 flex-col gap-6">
+          {sectionBody[view]}
+        </div>
+      ) : (
         <>
-          {/* Штрихкод — цифри з упаковки (EAN-13); Артикул — свій код товару в магазині (літери й цифри: «MD905-BL-M») */}
+          {/* Штрихкоди — цифри з упаковки (EAN-13); Артикул — свій код товару в магазині (літери й цифри: «MD905-BL-M»).
+              Штрихкоди — перше поле: відкрили вікно — одразу сканують */}
           <div className={PAIR}>
-            {barcode('code', 'Штрихкод', { inputMode: 'numeric', placeholder: 'Сканувати або вписати' })}
+            {barcodesField}
             {text('sku', 'Артикул', { maxLength: 50, spellCheck: false, placeholder: 'Наприклад: MD905-BL-M' })}
           </div>
           {nameField}
-          {photosField}
-          <div className="flex flex-col">
-            <FormSection title={showPurchase ? 'Ціни й залишок' : 'Ціна й залишок'} summary={stockSummary} defaultOpen forceOpen={stockErrors}>
-              <div className={PAIR}>
-                {purchaseField}
-                {salePriceField}
-              </div>
-              {vatField}
-              <div className={PAIR}>
-                {quantityField}
-                {minField}
-              </div>
-            </FormSection>
-            {specsSection}
-            {groupSection}
+          <div className={PAIR}>
+            {salePriceField}
+            {purchaseField}
           </div>
+          <SummaryList label="Розділи товару">
+            {Object.entries(SECTIONS)
+              .filter(([key]) => key !== 'specs' || specsSlot)
+              .map(([key, s]) => (
+                <SectionRow
+                  key={key}
+                  icon={s.icon}
+                  title={s.title}
+                  status={s.fields.some((f) => errors[f]) ? 'Є помилка — відкрийте' : status[key].filter(Boolean).join(' · ')}
+                  tone={s.fields.some((f) => errors[f]) ? 'danger' : undefined}
+                  onClick={() => onOpen(key)}
+                />
+              ))}
+          </SummaryList>
         </>
+      )}
     </div>
+  )
+}
+
+/** Рядок зведення у вікні товару: як SummaryRow сторінок (значок · назва · стан · ›), але відкриває розділ у вікні, без адреси. */
+function SectionRow({ icon: Icon, title, status, tone, onClick }) {
+  return (
+    <button
+      type="button"
+      data-section-row=""
+      onClick={onClick}
+      className={cn(SUMMARY_ROW, 'text-left outline-none transition-colors hover:bg-gs-a100 focus-visible:bg-gs-a100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gs-blue')}
+    >
+      <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-sm font-medium">{title}</span>
+        {status && (
+          <span className={cn('text-xs [overflow-wrap:anywhere]', tone === 'danger' ? 'text-destructive' : tone === 'warning' ? 'text-gs-amber-fg' : 'text-muted-foreground')}>
+            {status}
+          </span>
+        )}
+      </span>
+      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+    </button>
+  )
+}
+
+/**
+ * «Податки й акциз» (власник 2026-12-09: «давать выбирать только из допустимых… если ключа и в сети не выбрана хотя бы 1 касса —
+ * параметр не доступен… чтобы пользователь не натворил себе ничего»):
+ *   код УКТЗЕД (з накладної; за ним — чи товар підакцизний) · ставка ПДВ — лише те, що дає податкова (vatMode, lib/excise);
+ *   підакцизний — акциз 5 % (не змінюється, за кодом), марка на кожну одиницю, марок на одиницю (набір); алкоголь — міцність і
+ *   об’єм (у чек ДПС: ALCOSTRENGTH, ALCOVOL).
+ */
+function TaxFields({ formId, form, network, store, vatMode, onLeave }) {
+  const {
+    control,
+    register,
+    formState: { errors },
+  } = form
+  const navigate = useNavigate()
+  const openAccountSettings = useAccountSettings()
+  const owner = network?.ownerId === getCurrentUser()?.id
+  const [uktzed, exciseStamps] = useWatch({ control, name: ['uktzed', 'exciseStamps'] })
+  const heading = exciseHeading(uktzed)
+  const wasHeading = useRef(heading)
+  // код став підакцизним (чи іншою позицією) — марка за позицією: пиво без марок, горілка з марками
+  useEffect(() => {
+    if (heading && heading !== wasHeading.current) form.setValue('exciseStamps', heading.stamps, { shouldDirty: true })
+    wasHeading.current = heading
+  }, [heading, form])
+
+  // ставка ПДВ: лише те, що каже податкова
+  const vatHint =
+    vatMode === 'payer' ? 'Лише ставки ПДВ — ви платник ПДВ за даними податкової' : vatMode === 'free' ? 'Ви не платник ПДВ за даними податкової' : null
+  const connect = (
+    <>
+      {vatMode === 'nokey' ? 'Ставку дає податкова — спершу додайте ключ КЕП і отримайте каси. ' : 'Ставку дає податкова — спершу виберіть касу (ПРРО) хоча б в одному магазині. '}
+      {owner ? (
+        <button
+          type="button"
+          className="font-medium text-gs-blue underline-offset-4 hover:underline"
+          onClick={() => {
+            onLeave?.()
+            if (vatMode === 'nokey') openAccountSettings('kep')
+            else navigate(pointSettingsPath(network.id, 'stores', store.id))
+          }}
+        >
+          {vatMode === 'nokey' ? 'Додати ключ' : 'Підключити касу'}
+        </button>
+      ) : (
+        'Попросіть власника мережі.'
+      )}
+    </>
+  )
+
+  return (
+    <>
+      <div className={PAIR}>
+        <FormField
+          id={`${formId}-uktzed`}
+          label="Код УКТЗЕД"
+          error={errors.uktzed?.message}
+          description={heading ? `${heading.name} — підакцизний товар` : 'З накладної постачальника. Обов’язковий для алкоголю, пива й тютюну'}
+        >
+          {(fieldProps) => (
+            <Controller
+              control={control}
+              name="uktzed"
+              render={({ field }) => (
+                <Input
+                  {...fieldProps}
+                  ref={field.ref}
+                  value={field.value}
+                  onBlur={field.onBlur}
+                  // цифри — групами, як у накладній: «2203 00 01 00»
+                  onChange={(event) => field.onChange(formatUktzed(event.target.value))}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={13}
+                  placeholder="2203 00 01 00"
+                  className="tabular-nums"
+                />
+              )}
+            />
+          )}
+        </FormField>
+        <FormField id={`${formId}-vat`} label="Ставка ПДВ" description={vatHint ?? connect}>
+          {(fieldProps) =>
+            vatMode === 'payer' ? (
+              <Controller
+                control={control}
+                name="vat"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger id={fieldProps.id} aria-describedby={fieldProps['aria-describedby']} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent position="popper">
+                      {VAT_ORDER.map((key) => (
+                        <SelectItem key={key} value={key}>
+                          {VAT_RATES[key].letter} — {VAT_RATES[key].label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            ) : (
+              // не платник — «Без ПДВ», вибору немає; без ключа чи каси — ставку не вибрати
+              <Input {...fieldProps} readOnly disabled value={vatMode === 'free' ? 'Без ПДВ' : 'Немає даних податкової'} />
+            )
+          }
+        </FormField>
+      </div>
+
+      {heading && (
+        <>
+          {/* акциз — не вибирається (за кодом УКТЗЕД), тож не поле, а рядок-пояснення на всю ширину */}
+          <p className="flex items-start gap-3 text-sm text-muted-foreground">
+            <ReceiptText aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span>
+              <span className="font-medium text-gs-1000">{heading.retail5 ? 'Акцизний податок 5 %' : 'Акциз платить виробник чи імпортер'}</span>
+              {heading.retail5 ? ' — окремим рядком у чеку, рахується сам за кодом УКТЗЕД' : ' — у чеку його немає'}
+            </span>
+          </p>
+          {/* перемикач — назва ліворуч, перемикач праворуч на всю ширину (як «Налаштування»); те, що він відкриває, — під ним */}
+          <Controller
+            control={control}
+            name="exciseStamps"
+            render={({ field }) => (
+              <label htmlFor={`${formId}-stamps`} className="group/row flex min-h-10 cursor-pointer items-center gap-6">
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="text-sm font-medium">Марка акцизу на кожній одиниці</span>
+                  <span className="text-xs text-muted-foreground">
+                    {heading.stamps ? 'Касир сканує марку кожної пляшки чи пачки — номер іде в чек' : 'Пиво продають без марок'}
+                  </span>
+                </span>
+                <Switch id={`${formId}-stamps`} checked={field.value} onCheckedChange={field.onChange} className="transition-shadow group-hover/row:ring-4 group-hover/row:ring-gs-line" />
+              </label>
+            )}
+          />
+          {exciseStamps && (
+            <div className={cn(PAIR, 'sm:pl-7')}>
+              <FormField
+                id={`${formId}-stamps-per-unit`}
+                label="Марок на одиницю"
+                error={errors.stampsPerUnit?.message}
+                description="Набір із 3 пляшок — 3 марки"
+              >
+                {(fieldProps) => (
+                  <AddonField>
+                    <AddonInput {...fieldProps} {...register('stampsPerUnit')} inputMode="numeric" autoComplete="off" placeholder="1" />
+                    <AddonText>шт</AddonText>
+                  </AddonField>
+                )}
+              </FormField>
+            </div>
+          )}
+          {heading.kind === 'alcohol' && (
+            <div className={PAIR}>
+              <FormField id={`${formId}-alc-strength`} label="Міцність" error={errors.alcStrength?.message} description="Для чека податкової">
+                {(fieldProps) => (
+                  <AddonField>
+                    <AddonInput {...fieldProps} {...register('alcStrength')} inputMode="decimal" autoComplete="off" placeholder="4,8" />
+                    <AddonText>%</AddonText>
+                  </AddonField>
+                )}
+              </FormField>
+              <FormField id={`${formId}-alc-volume`} label="Об’єм однієї одиниці" error={errors.alcVolume?.message}>
+                {(fieldProps) => (
+                  <AddonField>
+                    <AddonInput {...fieldProps} {...register('alcVolume')} inputMode="decimal" autoComplete="off" placeholder="0,5" />
+                    <AddonText>л</AddonText>
+                  </AddonField>
+                )}
+              </FormField>
+            </div>
+          )}
+        </>
+      )}
+    </>
   )
 }
 
@@ -509,6 +725,7 @@ export function ProductDialog({
   // з приходу (toDocument) — без характеристик; усе — у вікні «Товарів»
   const fullWindow = !toDocument
   const isNew = !shown
+  const title = isNew ? 'Новий товар' : 'Редагування товару'
   const printSettings = usePrinterSettings()
   const formId = `product-${store.id}`
   const form = useProductForm(EMPTY_PRODUCT, currencies)
@@ -519,16 +736,39 @@ export function ProductDialog({
     formState: { isSubmitting, isDirty },
   } = form
 
-  // Кожне відкриття — дані товару або порожня форма
+  // відкритий розділ вікна (SECTIONS) або null — головне й зведення
+  const [view, setView] = useState(null)
+  const sectionRef = useRef(null)
+  // Кожне відкриття — дані товару або порожня форма, головний вигляд
   const openedId = open ? (product?.id ?? 'new') : null
   useEffect(() => {
     if (!openedId) return
-    reset(
-      product ? productToForm(product, currencies, store.id) : { ...EMPTY_PRODUCT, ...initialValues }
-    )
+    setView(null)
+    const blank = { ...EMPTY_PRODUCT, ...initialValues }
+    // невідомий штрихкод з приходу ({ code }) — першим у «Штрихкодах»
+    if (!blank.codes?.length && blank.code) blank.codes = [blank.code]
+    reset(product ? productToForm(product, currencies, store.id) : blank)
     // лише в момент відкриття, щоб зміни інших товарів не скидали введене
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openedId, reset])
+
+  // відкрили розділ — фокус на першому полі; повернулись — на його рядку
+  const openSection = (key) => {
+    sectionRef.current = key
+    setView(key)
+  }
+  const back = () => setView(null)
+  useEffect(() => {
+    const root = document.getElementById(formId)
+    if (!root || !open) return
+    const target = view
+      ? root.querySelector(`[data-product-section] :is(input:not([disabled]), button, [role=combobox])`)
+      : sectionRef.current && root.querySelectorAll('[data-section-row]')[Object.keys(SECTIONS).filter((k) => k !== 'specs' || fullWindow).indexOf(sectionRef.current)]
+    target?.focus?.({ preventScroll: false })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view])
+  // «Зберегти» з помилкою в розділі — відкрити цей розділ (помилка в головних полях — на головний вигляд)
+  const onInvalid = (errors) => setView(sectionWithError(errors))
 
   const close = () => onOpenChange(false)
   // кількість у редагуванні змінює лише той, хто може провести інвентаризацію в цій точці
@@ -586,29 +826,39 @@ export function ProductDialog({
 
   return (
     <Dialog open={open} onOpenChange={(value) => !isSubmitting && onOpenChange(value)}>
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent
+        className="sm:max-w-3xl"
+        // Esc у розділі — назад до зведення, а не закрити вікно з усім введеним
+        onEscapeKeyDown={(event) => {
+          if (!view) return
+          event.preventDefault()
+          back()
+        }}
+      >
         <DialogHeader>
-          <DialogTitle>
-            {isNew ? 'Новий товар' : 'Редагування товару'}
-          </DialogTitle>
+          {/* у розділі — шлях угорі («Новий товар › Податки й акциз»), під ним назва розділу (власник 2026-12-09: V2 «в окне») */}
+          {view && <Breadcrumbs items={[{ label: title, onClick: back }, { label: SECTIONS[view].title }]} />}
+          <DialogTitle>{view ? SECTIONS[view].title : title}</DialogTitle>
         </DialogHeader>
 
         <form
           id={formId}
           noValidate
-          onSubmit={handleSubmit(onSubmit)}
+          onSubmit={handleSubmit(onSubmit, onInvalid)}
         >
-          {/* без вкладок (рішення власника 2026-12-01): усе на одній сторінці розділами; характеристики — розділом, що згортається */}
           <ProductFields
             formId={formId}
             form={form}
             network={network}
+            store={store}
             currencies={currencies}
+            view={view}
+            onOpen={openSection}
+            onClose={close}
             quantityLocked={!isNew && !canCorrect}
             quantityPlaceholder={quantityPlaceholder}
             showPurchase={showPurchase}
             quantityLabel={toDocument ? 'Кількість у приході' : undefined}
-            vatPayer={isVatPayerNetwork(network)}
             specsSlot={fullWindow ? <SpecsTab networkId={network.id} rows={specRows} onChange={setSpecs} /> : null}
             specsSummary={specsSummary}
           />

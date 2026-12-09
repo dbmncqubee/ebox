@@ -140,7 +140,7 @@ const menuText = new WeakMap()
 const menuTextOf = (p) => {
   let text = menuText.get(p)
   if (text === undefined) {
-    text = [p.name, p.sku, p.code].map((x) => String(x ?? '').toLocaleLowerCase('uk')).join(' ')
+    text = [p.name, p.sku, p.code, ...(p.altCodes ?? [])].map((x) => String(x ?? '').toLocaleLowerCase('uk')).join(' ')
     menuText.set(p, text)
   }
   return text

@@ -3,8 +3,10 @@ import { BASE_CURRENCY, decimalToField, kindOf, priceDecimals } from '@/lib/curr
 import { MAX_PRODUCT_PHOTOS, minStockAt, stockAt, UNITS } from '@/lib/products'
 import { DEFAULT_VAT, vatKey } from '@/lib/vat'
 import { normalizeRule } from '@/lib/discounts'
+import { exciseHeading, formatUktzed, isUktzed, uktzedDigits } from '@/lib/excise'
 
 const QUANTITY = /^\d{1,9}([.,]\d{1,3})?$/
+const DECIMAL = /^\d{1,6}([.,]\d{1,3})?$/
 
 /**
  * Окна «Новий товар» и «Налаштування товару». Числа хранятся строками до сохранения.
@@ -18,6 +20,14 @@ export function makeProductSchema(currencies = []) {
       name: z.string().trim().min(1, 'Введіть назву товару').max(200, 'Не більше 200 символів'),
       sku: z.string().trim().max(50, 'Не більше 50 символів'),
       code: z.string().trim().max(50, 'Не більше 50 символів'),
+      // усі штрихкоди товару (власник 2026-12-09): перший — головний (code), решта — altCodes
+      codes: z.array(z.string().trim().min(1).max(50, 'Штрихкод — до 50 символів')).max(20, 'Не більше 20 штрихкодів'),
+      // податки й акциз (lib/excise.js): УКТЗЕД — 10 цифр або порожньо; марка, марок на одиницю, міцність і об’єм алкоголю
+      uktzed: z.string().trim(),
+      exciseStamps: z.boolean(),
+      stampsPerUnit: z.string().trim(),
+      alcStrength: z.string().trim(),
+      alcVolume: z.string().trim(),
       unit: z.enum(Object.keys(UNITS), { message: 'Оберіть одиницю виміру' }),
       purchasePrice: z.string().trim(),
       purchaseCurrency: z.string().min(1),
@@ -60,6 +70,23 @@ export function makeProductSchema(currencies = []) {
           )
         }
       }
+      const seen = new Set()
+      for (const c of value.codes) {
+        const key = c.toLocaleLowerCase('uk')
+        if (seen.has(key)) issue('codes', `Штрихкод ${c} — двічі`)
+        seen.add(key)
+      }
+      if (value.uktzed && !isUktzed(value.uktzed)) {
+        issue('uktzed', uktzedDigits(value.uktzed).length < 10 ? 'Потрібен повний код — 10 цифр, як у накладній: 2203 00 01 00' : 'У коді УКТЗЕД — 10 цифр')
+      }
+      const heading = exciseHeading(value.uktzed)
+      if (heading && value.exciseStamps && value.stampsPerUnit && !(/^\d{1,2}$/.test(value.stampsPerUnit) && Number(value.stampsPerUnit) >= 1)) {
+        issue('stampsPerUnit', 'Ціле число, наприклад: 3')
+      }
+      if (heading?.kind === 'alcohol') {
+        if (value.alcStrength && !(DECIMAL.test(value.alcStrength) && Number(value.alcStrength.replace(',', '.')) <= 100)) issue('alcStrength', 'Відсоток, наприклад: 4,8')
+        if (value.alcVolume && !DECIMAL.test(value.alcVolume)) issue('alcVolume', 'Літри, наприклад: 0,5')
+      }
       if (value.quantity && !QUANTITY.test(value.quantity)) {
         issue('quantity', 'Введіть кількість, наприклад: 2,5')
       }
@@ -78,6 +105,12 @@ export const EMPTY_PRODUCT = {
   name: '',
   sku: '',
   code: '',
+  codes: [],
+  uktzed: '',
+  exciseStamps: false,
+  stampsPerUnit: '',
+  alcStrength: '',
+  alcVolume: '',
   unit: 'pcs',
   purchasePrice: '',
   purchaseCurrency: BASE_CURRENCY,
@@ -107,6 +140,12 @@ export function productToForm(product, currencies = [], storeId) {
     name: product.name,
     sku: product.sku ?? '',
     code: product.code ?? '',
+    codes: [product.code, ...(product.altCodes ?? [])].map((c) => String(c ?? '').trim()).filter(Boolean),
+    uktzed: product.uktzed ? formatUktzed(product.uktzed) : '',
+    exciseStamps: typeof product.exciseStamps === 'boolean' ? product.exciseStamps : Boolean(exciseHeading(product.uktzed)?.stamps),
+    stampsPerUnit: product.stampsPerUnit > 1 ? String(product.stampsPerUnit) : '',
+    alcStrength: product.alcStrength ? String(product.alcStrength).replace('.', ',') : '',
+    alcVolume: product.alcVolume ? String(product.alcVolume).replace('.', ',') : '',
     unit: product.unit ?? 'pcs',
     purchasePrice: price(product.purchasePrice, purchaseCurrency),
     purchaseCurrency,
