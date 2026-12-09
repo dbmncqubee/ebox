@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
-import { FileText, Loader2, Printer, QrCode, Undo2 } from 'lucide-react'
+import { FileText, Printer, QrCode, Undo2 } from 'lucide-react'
 import { EReceiptDialog } from '@/components/store/ereceipt-dialog'
 
 import { Badge } from '@/components/ui/badge'
@@ -18,7 +18,7 @@ import { NotFound } from '@/components/not-found'
 import { PageHeader } from '@/components/page'
 import { PanelIconButton } from '@/components/panel-icon-button'
 import { dateFormat, timeFormat } from '@/components/store/receipt-details'
-import { ReceiptPreview, titleOf } from '@/components/store/receipt-dialog'
+import { ReceiptDialog, ReceiptPreview, titleOf } from '@/components/store/receipt-dialog'
 import { SidePanel, StoreLayout } from '@/components/store/side-panel'
 import { SearchField } from '@/components/store/store-header'
 import { useNetwork } from '@/hooks/use-networks'
@@ -32,7 +32,7 @@ import { placesWith } from '@/lib/menu'
 import { can, canAny, soloOf } from '@/lib/networks'
 import { RECEIPT_RULES } from '@/lib/rules'
 import { receiptPlace, unitOfStore } from '@/lib/prro'
-import { printDocument, receiptNoOf } from '@/lib/receipt-print'
+import { receiptNoOf } from '@/lib/receipt-print'
 import { networkPath, networkReceiptsPath, networkSalePath, salePath } from '@/lib/routes'
 import { useWorkplace } from '@/lib/workplace'
 import { networkEvents, returnsByReceipt, returnState, shiftNumberOf, storeEvents } from '@/lib/shifts'
@@ -208,9 +208,9 @@ function Receipts({ network, stores, picker = null }) {
   const [kind, setKind] = useState('all')
   const navigate = useNavigate()
   const [selectedId, setSelectedId] = useState(null)
-  const [printing, setPrinting] = useState(false)
+  // «Друкувати» — вікно друку чека (принтер, шаблон, копій; власник 2026-12-09)
+  const [printOpen, setPrintOpen] = useState(false)
   const [sharing, setSharing] = useState(false)
-  const [printError, setPrintError] = useState('')
 
   useEffect(() => {
     document.title = `Чеки · ${many ? network.name : stores[0].name} — EBox`
@@ -412,17 +412,7 @@ function Receipts({ network, stores, picker = null }) {
   const shareable = Boolean(selected?.receipt?.publicId) && canReprint
   const place = selected ? receiptPlace(network, selected.shift.storeId, selected.shift.registrarId) : null
 
-  const print = async () => {
-    setPrinting(true)
-    setPrintError('')
-    try {
-      await printDocument(doc, place)
-    } catch (err) {
-      setPrintError(err?.message || 'Не вдалося надрукувати. Перевірте принтер.')
-    } finally {
-      setPrinting(false)
-    }
-  }
+  const print = () => setPrintOpen(true)
 
   return (
     <StoreLayout
@@ -442,18 +432,13 @@ function Receipts({ network, stores, picker = null }) {
                   <PanelIconButton label="Повернути" icon={Undo2} onClick={() => navigate(`${soloOf(network) ? salePath(network.id, selected.shift.storeId) : networkSalePath(network.id)}?return=${selected.id}`)} />
                 )}
                 {shareable && <PanelIconButton label="Електронний чек" icon={QrCode} aria-haspopup="dialog" onClick={() => setSharing(true)} />}
-                {canReprint && <PanelIconButton label="Друкувати" icon={Printer} variant="default" busy={printing} onClick={print} />}
+                {canReprint && <PanelIconButton label="Друкувати" icon={Printer} variant="default" aria-haspopup="dialog" onClick={print} />}
               </div>
             )
           }
         >
           {selected && (
             <>
-              {printError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {printError}
-                </p>
-              )}
               {/* сам чек / Z-звіт — так, як його надруковано; натиснули — на весь екран (знизу праворуч — дії) */}
               <ReceiptPreview
                 key={selected.id}
@@ -462,8 +447,8 @@ function Receipts({ network, stores, picker = null }) {
                 actions={
                   canReprint && (
                     <Hint label="Друкувати">
-                      <Button type="button" disabled={printing} onClick={print}>
-                        {printing ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
+                      <Button type="button" aria-haspopup="dialog" onClick={print}>
+                        <Printer aria-hidden="true" />
                         Друкувати
                       </Button>
                     </Hint>
@@ -646,6 +631,7 @@ function Receipts({ network, stores, picker = null }) {
       </div>
       )}
       <EReceiptDialog receipt={selected?.receipt} place={place} open={sharing} onOpenChange={setSharing} />
+      <ReceiptDialog network={network} doc={doc} place={place} open={printOpen && Boolean(doc)} onOpenChange={setPrintOpen} />
     </StoreLayout>
   )
 }

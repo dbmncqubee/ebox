@@ -7,7 +7,7 @@ import { Hint } from '@/components/ui/tooltip'
 import { canChangeTerminal, TerminalChangeDialog } from '@/components/store/terminal-change-dialog'
 import { allKasy } from '@/lib/kasy-core'
 import { sameTerminal } from '@/lib/device-terminals'
-import { terminalAddress, terminalTitle } from '@/lib/terminal'
+import { terminalAddress, terminalsHere, terminalTitle } from '@/lib/terminal'
 import { findRemoteTerminals } from '@/lib/terminal-remote'
 import { cn } from '@/lib/utils'
 
@@ -92,6 +92,26 @@ export function TerminalButton({ network, store, terminal, kasaId, kasaName, sta
           <ChangeItem network={network} store={store} onOpen={() => setChanging(true)} />
         </DropdownMenuContent>
       </DropdownMenu>
+      <TerminalChangeDialog open={changing} onOpenChange={setChanging} network={network} store={store} kasaId={kasaId} />
+    </>
+  )
+}
+
+/**
+ * Каса без термінала на цьому комп’ютері (програма для Windows): та сама кнопка-картка, без крапки — натиснули, і
+ * відразу вікно вибору термінала (власник 2026-12-09: вкладку «Термінали» й рядок «Термінал» у магазині прибрано —
+ * термінал підключають лише тут). Лише з правилом мережі «Каси».
+ */
+export function NoTerminalButton({ network, store, kasaId }) {
+  const [changing, setChanging] = useState(false)
+  if (!terminalsHere() || !canChangeTerminal(network, store)) return null
+  return (
+    <>
+      <Hint label="Термінал не підключено — підключити">
+        <Button type="button" variant="secondary" size="icon" className="text-muted-foreground" aria-label="Термінал не підключено. Підключити термінал" onClick={() => setChanging(true)}>
+          <CreditCard aria-hidden="true" />
+        </Button>
+      </Hint>
       <TerminalChangeDialog open={changing} onOpenChange={setChanging} network={network} store={store} kasaId={kasaId} />
     </>
   )

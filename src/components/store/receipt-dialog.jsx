@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AlertCircle, Loader2, Printer } from 'lucide-react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AlertCircle, Loader2, Pencil, Printer } from 'lucide-react'
 
 import { FullscreenView } from '@/components/fullscreen-view'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -11,9 +11,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { documentHtml, printDocument, receiptNoOf, tapeWidth } from '@/lib/receipt-print'
+import { CopiesField, copiesCount, PrinterField, SAMPLE_RECEIPT } from '@/components/print/print-parts'
+import { canNetwork } from '@/lib/networks'
+import { receiptLayoutOf } from '@/lib/receipt-layout'
+import { documentHtml, printDocument, printReceipt, receiptNoOf, tapeWidth } from '@/lib/receipt-print'
 import { shiftNumberOf } from '@/lib/shifts'
 import { Hint } from '@/components/ui/tooltip'
+
+// конструктор чека — лише коли натиснули «Змінити шаблон»
+const ReceiptDesigner = lazy(() => import('@/components/networks/receipt-designer').then((m) => ({ default: m.ReceiptDesigner })))
 
 const PX_PER_MM = 96 / 25.4
 // на весь екран чек збільшуємо, але не більше ніж удвічі — далі стрічка розпливається
@@ -99,17 +105,20 @@ export function titleOf(doc) {
 }
 
 /**
- * Вікно чека — відкривається саме після продажу, повернення і закриття зміни (Z-звіт).
+ * Вікно чека — відкривається саме після продажу, повернення і закриття зміни (Z-звіт) і з «Друкувати» в «Чеках».
  * Шапка: «Чек №…» / «Видатковий чек №…» / «Z-звіт · зміна №…» і ×.
- * Вміст (16px): одразу чек — без плашки підсумку «✓ Оплачено / Повернено» (користувач прибрав
- * її 2026-11-13; сума, решта й кількість чеків є в самому чеку). Чек як на папері: та сама сторінка,
- * що піде на принтер, на сірому тлі по центру, з тінню, прямокутний з усіх боків;
- * ширина — як стрічка цього пристрою (58 / 80 мм). Знизу праворуч — «Друкувати».
- * doc — { kind: 'receipt', receipt }, { kind: 'z', shift } або { kind: 'service', op }; place — { storeName, address, registrarName }.
+ * Дві колонки (власник 2026-12-09, як «Друк етикетки»): ліворуч чек як на папері — та сама сторінка, що піде на принтер,
+ * на сірому тлі (довгий — прокручується); праворуч «Принтер» (список → «Тест друку»; лише програма для Windows) →
+ * «Шаблон» (вигляд чека мережі й ширина стрічки → «Змінити шаблон», з правилом «Друк») → «Копій». Знизу праворуч — «Друкувати».
+ * На телефоні — одна колонка: чек, під ним шаблон і копії.
+ * doc — { kind: 'receipt', receipt }, { kind: 'z', shift } або { kind: 'service', op }; place — { storeName, address, registrarName };
+ * network — для «Змінити шаблон» (без неї кнопки немає) і щоб чек одразу мав новий вигляд після зміни шаблону.
  */
-export function ReceiptDialog({ doc, place, open, onOpenChange }) {
+export function ReceiptDialog({ network = null, doc, place: rawPlace, open, onOpenChange }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [copies, setCopies] = useState('1')
+  const [editing, setEditing] = useState(false)
   // що показуємо — фіксуємо, поки вікно закривається (порівнюємо за id, а не за об’єктом)
   const [shown, setShown] = useState(doc)
   const idOf = (d) =>
@@ -121,16 +130,23 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
     setWasOpen(open)
     if (open) {
       setError('')
+      setCopies('1')
     }
   }
 
   if (!shown) return null
+  // вигляд чека — теперішній шаблон мережі (змінили в «Змінити шаблон» — чек тут же новий)
+  const place = network && rawPlace ? { ...rawPlace, layout: receiptLayoutOf(network) } : rawPlace
+  const count = copiesCount(copies)
+  const canEdit = Boolean(network) && canNetwork(network, 'print')
 
   const print = async () => {
+    if (!count) return
     setBusy(true)
     setError('')
     try {
-      await printDocument(shown, place)
+      for (let i = 0; i < count; i += 1) await printDocument(shown, place)
+      onOpenChange(false)
     } catch (err) {
       setError(err?.message || 'Не вдалося надрукувати. Перевірте принтер.')
     } finally {
@@ -139,31 +155,63 @@ export function ReceiptDialog({ doc, place, open, onOpenChange }) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{titleOf(shown)}</DialogTitle>
-        </DialogHeader>
+    <>
+      <Dialog open={open} onOpenChange={(value) => !busy && onOpenChange(value)}>
+        <DialogContent className="sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{titleOf(shown)}</DialogTitle>
+          </DialogHeader>
 
-        {error && (
-          <Alert variant="destructive">
-            <AlertCircle aria-hidden="true" />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
+          <div className="grid gap-6 sm:grid-cols-2 sm:items-start">
+            {/* чек — як на папері; довгий прокручується в межах вікна */}
+            <div className="min-w-0 sm:max-h-[min(55vh,560px)] sm:overflow-y-auto">
+              <ReceiptPaper doc={shown} place={place} />
+            </div>
 
-        <ReceiptPaper doc={shown} place={place} />
+            <div className="flex min-w-0 flex-col gap-6">
+              {error && (
+                <Alert variant="destructive">
+                  <AlertCircle aria-hidden="true" />
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
 
-        <DialogFooter>
-          <Hint label="Друкувати">
-          <Button type="button" className="max-sm:flex-1" disabled={busy} onClick={print}>
-            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
-            {busy ? 'Друкуємо…' : 'Друкувати'}
-          </Button>
-          </Hint>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+              <PrinterField kind="receipt" disabled={busy} onTest={() => printReceipt({ ...SAMPLE_RECEIPT, createdAt: new Date().toISOString() }, place)} />
+
+              {/* «Шаблон»: назва → «Змінити шаблон» праворуч (рядок 40px); під ним — який вигляд і ширина стрічки */}
+              <section className="flex flex-col gap-3">
+                <div className="flex min-h-10 items-center justify-between gap-2">
+                  <h3 className="text-sm font-medium">Шаблон</h3>
+                  {canEdit && (
+                    <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setEditing(true)}>
+                      <Pencil aria-hidden="true" />
+                      Змінити шаблон
+                    </Button>
+                  )}
+                </div>
+                <p className="text-sm text-muted-foreground">Чек мережі · стрічка {tapeWidth(place)} мм</p>
+              </section>
+
+              <CopiesField id="receipt-copies" value={copies} onChange={setCopies} onEnter={print} />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Hint label="Друкувати">
+              <Button type="button" className="max-sm:flex-1" disabled={busy || !count} onClick={print}>
+                {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
+                {busy ? 'Друкуємо…' : 'Друкувати'}
+              </Button>
+            </Hint>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {canEdit && editing && (
+        <Suspense fallback={null}>
+          <ReceiptDesigner network={network} open={editing} onOpenChange={setEditing} />
+        </Suspense>
+      )}
+    </>
   )
 }
 

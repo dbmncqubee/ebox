@@ -361,7 +361,15 @@ function StoreSale({ networkId, itemId }) {
   if (lastSale && lines.length > 0) setLastSale(null)
   // кошик порожній після оплати — у панелі лише проведений чек (без «Кошика», значків, «Разом» і «Провести оплату»)
   const showLast = Boolean(selling && lines.length === 0 && lastSale)
-  const lastPrint = useSalePrint(lastSale)
+  // «Друкувати» після продажу — вікно друку чека: принтер, шаблон, копій (власник 2026-12-09)
+  const lastPrint = {
+    busy: false,
+    print: () => {
+      if (!lastSale) return
+      setReceiptDoc({ doc: { kind: 'receipt', receipt: lastSale.receipt }, place: lastSale.place })
+      setReceiptOpen(true)
+    },
+  }
   const discountLine = discountFor && discountFor !== 'receipt' ? lines.find((l) => l.key === discountFor) : null
   const toPayNow = Math.round((total - discountTotal) * 100) / 100
 
@@ -1062,6 +1070,7 @@ function StoreSale({ networkId, itemId }) {
         onApply={(entry) => (discountLine ? setLineDiscount(discountLine.key, entry) : setCartDiscount(store.id, entry))}
       />
       <ReceiptDialog
+        network={network}
         doc={receiptDoc?.doc}
         place={receiptDoc?.place}
         open={receiptOpen}
@@ -1463,22 +1472,6 @@ function SaleTiles({ products, total, stockHere, priceUah, inCart, onAdd, canAdd
  * шапка «Чек №…» → × (новий кошик); «Решта» великим (лише коли є) → чек як надруковано (натиснули — на весь екран);
  * низ — «Друкувати одразу» ліворуч, праворуч іконки «Електронний чек» і «Друкувати». Перший товар — і чека вже немає.
  */
-function useSalePrint(sale) {
-  const [busy, setBusy] = useState(false)
-  const print = async () => {
-    if (!sale) return
-    setBusy(true)
-    try {
-      await printDocument({ kind: 'receipt', receipt: sale.receipt }, sale.place)
-    } catch (err) {
-      showNotice({ title: 'Чек не надруковано', text: err?.message || 'Перевірте принтер і спробуйте ще раз.' })
-    } finally {
-      setBusy(false)
-    }
-  }
-  return { busy, print }
-}
-
 function LastSaleBody({ sale, printing, onPrint }) {
   const { receipt, place } = sale
   const change = receipt.payments?.change ?? 0

@@ -1,7 +1,7 @@
 import { PageHeader } from '@/components/page'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeftRight, ChevronDown, ClipboardList, Copy, Inbox, Loader2, PackageMinus, PackagePlus, Printer, ScanLine, Store, Tag, TriangleAlert, Truck, Warehouse, X } from 'lucide-react'
+import { ArrowLeftRight, ChevronDown, ClipboardList, Copy, Inbox, PackageMinus, PackagePlus, Printer, ScanLine, Store, Tag, TriangleAlert, Truck, Warehouse, X } from 'lucide-react'
 import { ALL_PLACES, PlaceSelect } from '@/components/networks/place-select'
 import { Pill, PillRow } from '@/components/pill'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -37,7 +37,8 @@ import { useWorkplace } from '@/lib/workplace'
 import { STOCK_RULES } from '@/lib/rules'
 import { receiptPlace } from '@/lib/prro'
 import { locationStockPath, networkPath } from '@/lib/routes'
-import { orderText, printStockDoc, stockDocHtml, sumByCurrency } from '@/lib/stock-doc-print'
+import { orderText, stockDocHtml, sumByCurrency } from '@/lib/stock-doc-print'
+import { DocPrintDialog } from '@/components/print/doc-print-dialog'
 import { lastPaymentMode } from '@/lib/suppliers'
 import {
   cancelRequest,
@@ -217,7 +218,8 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
     if (docParam) setSelectedId(docParam)
     if (labelsParam) setLabelsFor(labelsParam)
   }
-  const [printing, setPrinting] = useState(false)
+  // «Друкувати» — вікно друку документа: принтер, копій (власник 2026-12-09)
+  const [printOpen, setPrintOpen] = useState(false)
   const [error, setError] = useState('')
   const [cancelOpen, setCancelOpen] = useState(false)
   const [orderOpen, setOrderOpen] = useState(false) // «Замовити» те, що закінчується
@@ -394,16 +396,7 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
   }
   const openOrder = selected?.type === 'order' && selected.status === 'ordered' && rule('receipt')
   const orderPartly = openOrder && selected.lines.some((l) => l.received > 0)
-  const print = async () => {
-    setPrinting(true)
-    try {
-      await printStockDoc(selected, docContext(network, store))
-    } catch (err) {
-      setError(err?.message || 'Не вдалося надрукувати.')
-    } finally {
-      setPrinting(false)
-    }
-  }
+  const print = () => setPrintOpen(true)
 
   return (
     <StoreLayout
@@ -428,7 +421,7 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
                 )}
                 {openOrder && <PanelIconButton label={orderPartly ? 'Закрити замовлення' : 'Скасувати замовлення'} icon={X} aria-haspopup="dialog" onClick={() => setCloseOpen(true)} />}
                 {selected.type === 'order' && <PanelIconButton label="Скопіювати список" icon={Copy} onClick={copyOrder} />}
-                <PanelIconButton label="Друкувати" icon={Printer} variant={openOrder ? 'secondary' : 'default'} busy={printing} onClick={print} />
+                <PanelIconButton label="Друкувати" icon={Printer} variant={openOrder ? 'secondary' : 'default'} aria-haspopup="dialog" onClick={print} />
                 {openOrder && (
                   <Button type="button" onClick={receive}>
                     <PackagePlus aria-hidden="true" />
@@ -446,8 +439,8 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
               title={docTitle(selected)}
               actions={
                 <Hint label="Друкувати">
-                <Button type="button" disabled={printing} onClick={print}>
-                  {printing ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Printer aria-hidden="true" />}
+                <Button type="button" aria-haspopup="dialog" onClick={print}>
+                  <Printer aria-hidden="true" />
                   Друкувати
                 </Button>
                 </Hint>
@@ -683,6 +676,12 @@ function StockDocs({ network, points, picker = null, onPoint = null }) {
         </Table>
       </div>
       )}
+      <DocPrintDialog
+        html={printOpen && selected ? stockDocHtml(selected, docContext(network, store)) : ''}
+        title={selected ? docTitle(selected) : ''}
+        open={printOpen && Boolean(selected)}
+        onOpenChange={setPrintOpen}
+      />
     </StoreLayout>
   )
 }

@@ -99,7 +99,7 @@ function TerminalRow({ icon: Icon, title, description, current, busy, disabled, 
 }
 
 /** Порт — як electron/terminal.cjs: від 1024 до 65535. */
-const portError = (port) => (Number.isInteger(port) && port >= 1024 && port <= 65535 ? '' : 'Від 1024 до 65535, зазвичай 2000')
+const portError = (port) => (Number.isInteger(port) && port >= 1024 && port <= 65535 ? '' : 'Від 1024 до 65535')
 
 /**
  * «Додати вручну» (власник 2026-12-09: «можно добавить кнопку добавить вручную … откроется окно для заполнения терминал
@@ -169,44 +169,46 @@ function ManualTerminalDialog({ open, onOpenChange, list, onAdded }) {
           <FormField id="manual-terminal-name" label="Назва" optional>
             {(field) => <Input {...field} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="off" placeholder="Наприклад, Біля входу" disabled={checking} />}
           </FormField>
-          <FormField id="manual-terminal-ip" label="IP-адреса" error={error} description="Видно в налаштуваннях термінала">
-            {(field) => (
-              <Input
-                {...field}
-                value={address}
-                onChange={(e) => {
-                  setAddress(e.target.value.replace(/[^0-9.]/g, ''))
-                  setError('')
-                }}
-                inputMode="decimal"
-                filter={false}
-                maxLength={15}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="192.168.1.50"
-                className="font-mono"
-                disabled={checking}
-              />
-            )}
-          </FormField>
-          {/* число — своєї ширини (як час і кількість у формах) */}
-          <FormField id="manual-terminal-port" label="Порт" error={portWrong} description="Зазвичай 2000">
-            {(field) => (
-              <Input
-                {...field}
-                value={port}
-                onChange={(e) => {
-                  setPort(e.target.value.replace(/D/g, '').slice(0, 5))
-                  setPortWrong('')
-                  setError('')
-                }}
-                inputMode="numeric"
-                autoComplete="off"
-                className="w-32 font-mono"
-                disabled={checking}
-              />
-            )}
-          </FormField>
+          {/* IP і порт — в один ряд (власник 2026-12-09: «сделай айпи поле короче и размести с права порт»): порт своєї ширини, між ними 12px */}
+          <div className="grid grid-cols-[minmax(0,1fr)_8rem] items-start gap-3">
+            <FormField id="manual-terminal-ip" label="IP-адреса" error={error} description="Видно в налаштуваннях термінала">
+              {(field) => (
+                <Input
+                  {...field}
+                  value={address}
+                  onChange={(e) => {
+                    setAddress(e.target.value.replace(/[^0-9.]/g, ''))
+                    setError('')
+                  }}
+                  inputMode="decimal"
+                  filter={false}
+                  maxLength={15}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="192.168.1.50"
+                  className="font-mono"
+                  disabled={checking}
+                />
+              )}
+            </FormField>
+            <FormField id="manual-terminal-port" label="Порт" error={portWrong} description="Зазвичай 2000">
+              {(field) => (
+                <Input
+                  {...field}
+                  value={port}
+                  onChange={(e) => {
+                    setPort(e.target.value.replace(/[^0-9]/g, '').slice(0, 5))
+                    setPortWrong('')
+                    setError('')
+                  }}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  className="font-mono"
+                  disabled={checking}
+                />
+              )}
+            </FormField>
+          </div>
         </form>
         <DialogFooter>
           <Button type="submit" form="manual-terminal" disabled={checking || !address.trim() || !port}>

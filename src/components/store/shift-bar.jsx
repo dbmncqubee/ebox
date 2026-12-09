@@ -11,7 +11,7 @@ import { FormField } from '@/components/form-field'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FiscalStatus } from '@/components/store/fiscal-offline'
 import { ReceiptDialog } from '@/components/store/receipt-dialog'
-import { TerminalButton } from '@/components/store/terminal-button'
+import { NoTerminalButton, TerminalButton } from '@/components/store/terminal-button'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useAuth } from '@/hooks/use-auth'
 import { useKep } from '@/hooks/use-kep'
@@ -349,6 +349,7 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
       )}
       {/* Z-звіт, X-звіт, внесення / видача; після Z-звіту пристрій НЕ блокується (рішення власника 2026-11-16) */}
       <ReceiptDialog
+        network={network}
         doc={zReport?.doc}
         place={zReport?.place}
         open={zOpen}
@@ -380,10 +381,12 @@ export function ShiftBar({ network, store, inline = false, layout = 'bar', after
     return (
       <>
         {/* термінал каси (програма для Windows): кнопка-іконка ліворуч від кнопки зміни — стан і «Змінити термінал…» (правило «Каси»). Немає
-            термінала — кнопки немає. Телефон і сайт — кнопка «Термінали магазину» поруч із пошуком (pages/sale-page.jsx) */}
+            термінала — та сама кнопка без крапки, відкриває вибір термінала (лише з правилом «Каси»). Телефон і сайт — кнопка
+            «Термінали магазину» поруч із пошуком (pages/sale-page.jsx) */}
         {(selling || autoOpen) && terminal && (
           <TerminalButton network={network} store={store} terminal={terminal} kasaId={registrar.id} kasaName={registrar.name} status={terminalStatus.status} onCheck={terminalStatus.recheck} />
         )}
+        {(selling || autoOpen) && !terminal && registrar && <NoTerminalButton network={network} store={store} kasaId={registrar.id} />}
         {afterTerminal}
         {autoOpen && <AutoOpenButton busy={busy} error={error} onOpen={() => onOpen()} />}
         {shiftMenu}

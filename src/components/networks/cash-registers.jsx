@@ -1,5 +1,5 @@
-import { useEffect, useId, useState, useSyncExternalStore } from 'react'
-import { AlertCircle, CircleOff, CreditCard, FlaskConical, KeyRound, Loader2, Plus, RefreshCw, ShieldCheck, Trash2, Usb } from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
+import { AlertCircle, CircleOff, FlaskConical, KeyRound, Loader2, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
@@ -18,7 +18,6 @@ import { TimeField } from '@/components/time-field'
 import { useAccountSettings } from '@/hooks/use-account-settings'
 import { useKep, useKepDirectory } from '@/hooks/use-kep'
 import { useShifts } from '@/hooks/use-shifts'
-import { bindKasaTerminal, getDeviceTerminalsSnapshot, kasaTerminalHere, subscribeDeviceTerminals } from '@/lib/device-terminals'
 import { fopLabel, fopsOf, orgOfItem } from '@/lib/fop-core'
 import { kasaPrro, kasaWithCashier, kasaWithPrro, kasyOf, prroAllows, prroChoices } from '@/lib/kasy-core'
 import { canNetwork } from '@/lib/networks'
@@ -36,7 +35,6 @@ import {
   syncPrro,
   unitOfStore,
 } from '@/lib/prro'
-import { terminalsHere, terminalTitle } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
 import { FieldPair, FormBox, ListBox, NoteRow, SettingRow, SwitchRow } from '@/components/list-box'
 import { dateTimeShort as dateFormat } from '@/lib/format'
@@ -44,7 +42,6 @@ import { HeaderAction } from '@/components/networks/settings-header'
 
 const NO_UNIT = '__none'
 const NONE = '__none'
-const OTHER = '__other'
 
 /* ---------- каса і магазин ---------- */
 
@@ -65,99 +62,11 @@ const MODE_CONFIRM = {
 }
 
 /**
- * Термінал каси — рядок «Термінал». Програма для Windows: вибір із терміналів ЦЬОГО комп’ютера (той, до якого під’єднано термінал) або «Без
- * термінала»; каса вже прив’язана до термінала іншого комп’ютера — він першим рядком (вибрати тутешній — переприв’язати).
- * Телефон і сайт — лише видно, який і на якому комп’ютері (рішення власника 2026-12-02).
- */
-function KasaTerminalRow({ id, network, store, kasa, canManage, onError }) {
-  const openSettings = useAccountSettings()
-  const { list } = useSyncExternalStore(subscribeDeviceTerminals, getDeviceTerminalsSnapshot, getDeviceTerminalsSnapshot)
-  const [busy, setBusy] = useState(false)
-  const bound = kasa.terminal
-  // «ПриватБанк · назва» (рішення власника 2026-12-02); на своєму комп’ютері — свіжа назва зі списку терміналів
-  const boundName = bound ? terminalTitle((terminalsHere() && kasaTerminalHere(kasa)) || bound) : null
-
-  if (!terminalsHere() || !canManage) {
-    return (
-      <SettingRow
-        label="Термінал"
-        hint={
-          bound
-            ? `Комп’ютер «${bound.deviceName || 'каси'}». Змінити — у програмі EBox на цьому комп’ютері`
-            : 'Прив’язують у програмі EBox для Windows — на комп’ютері, до якого під’єднано термінал'
-        }
-        control={
-          <span id={id} className={cn('flex h-10 w-full min-w-0 items-center gap-2 rounded-md bg-gs-a100 px-4 text-sm', !bound && 'text-muted-foreground')}>
-            {bound?.connection === 'usb' ? <Usb className="size-4 shrink-0" aria-hidden="true" /> : <CreditCard className="size-4 shrink-0" aria-hidden="true" />}
-            <span className="truncate">{boundName ?? 'Без термінала'}</span>
-          </span>
-        }
-      />
-    )
-  }
-
-  const here = kasaTerminalHere(kasa)
-  const value = here ? here.id : bound ? OTHER : NONE
-  const onChange = async (next) => {
-    if (next === value || next === OTHER) return
-    setBusy(true)
-    onError('')
-    try {
-      await bindKasaTerminal(network.id, store.id, kasa.id, next === NONE ? null : next)
-    } catch (err) {
-      onError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <SettingRow
-      label="Термінал"
-      htmlFor={id}
-      hint={
-        list.length === 0 ? (
-          <>
-            До цього комп’ютера ще не під’єднано терміналів.{' '}
-            <button type="button" className="font-medium text-foreground underline underline-offset-2" onClick={() => openSettings('terminals')}>
-              Додати термінал
-            </button>
-          </>
-        ) : (
-          'Оплата карткою на цій касі'
-        )
-      }
-      control={
-        <Select value={value} onValueChange={onChange} disabled={busy}>
-          <SelectTrigger id={id} className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NONE}>Без термінала</SelectItem>
-            {bound && !here && (
-              <SelectItem value={OTHER} disabled>
-                <span className="truncate">
-                  {boundName} · комп’ютер «{bound.deviceName || 'інший'}»
-                </span>
-              </SelectItem>
-            )}
-            {list.map((t) => (
-              <SelectItem key={t.id} value={t.id}>
-                <span className="truncate">{terminalTitle(t)}</span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      }
-    />
-  )
-}
-
-/**
  * Каса магазину (рішення власника 2026-12-02; lib/kasy-core.js) — рамка-список рядків. Порядок (власник 2026-12-06: «сперва выбор
  * кассы потом кассира», без шапки, що повторювала ПРРО): «Каса» (ПРРО з кабінету податкової — назва й ФН; назва каси — його назва
  * з ДПС; один ПРРО — одна каса; поруч 🗑, крім останньої каси) → «Касир ДПС» (від чийого імені йдуть чеки; у списку — касири,
  * чий ключ зареєстровано на цьому ПРРО, решта сірі; касир уже на іншій касі — сірий «уже на «…»») → «Режим» (Вимкнена · Тестова ·
- * Робоча) → «Термінал». Без ПРРО чи касира — пояснення рядка жовтим: чеки не фіскальні. Поки на касі відкрита зміна, ПРРО й касира
+ * Робоча). Термінал каси вибирають прямо на касі (власник 2026-12-09). Без ПРРО чи касира — пояснення рядка жовтим: чеки не фіскальні. Поки на касі відкрита зміна, ПРРО й касира
  * не міняють і касу не видаляють.
  */
 function KasaCard({ network, store, kasa, index, count, shift, cashiers, canManage }) {
@@ -322,7 +231,6 @@ function KasaCard({ network, store, kasa, index, count, shift, cashiers, canMana
               }
             />
           )}
-          <KasaTerminalRow id={`${ids}-terminal`} network={network} store={store} kasa={kasa} canManage={canManage} onError={setError} />
         </FieldPair>
 
         {locked && canManage && <NoteRow>Зміна відкрита — касу, касира й режим можна змінити після її закриття.</NoteRow>}

@@ -1,18 +1,16 @@
 import { lazy, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CreditCard, FileKey, Info, LogOut, MonitorCog, Palette, Printer, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
+import { FileKey, Info, LogOut, MonitorCog, Palette, ShieldCheck, UserRound, Volume2 } from 'lucide-react'
 
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 // вкладки вантажаться, коли їх уперше відкрили (швидший старт програми; components/settings-dialog.jsx — Suspense)
 const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })))
 const AppearanceTab = named(() => import('@/components/account/appearance-tab'), 'AppearanceTab')
 const KepTab = named(() => import('@/components/account/kep-tab'), 'KepTab')
-const PrintersTab = named(() => import('@/components/account/printers-tab'), 'PrintersTab')
 const ProfileTab = named(() => import('@/components/account/profile-tab'), 'ProfileTab')
 const SecurityTab = named(() => import('@/components/account/security-tab'), 'SecurityTab')
 const SoundTab = named(() => import('@/components/account/sound-tab'), 'SoundTab')
 const SystemTab = named(() => import('@/components/account/system-tab'), 'SystemTab')
-const TerminalsTab = named(() => import('@/components/account/terminals-tab'), 'TerminalsTab')
 const AboutTab = named(() => import('@/components/account/about-tab'), 'AboutTab')
 /** Програма для Windows (є міст window.ebox.system) — як isDesktop у system-tab, без завантаження вкладки. */
 const isDesktop = () => typeof window !== 'undefined' && typeof window.ebox?.system?.get === 'function'
@@ -20,8 +18,6 @@ import { SettingsDialog, SettingsLayout } from '@/components/settings-dialog'
 import { useAuth } from '@/hooks/use-auth'
 import { AccountSettingsContext } from '@/lib/account-settings-context'
 import { logout } from '@/lib/auth'
-import { canChoosePrinter } from '@/lib/printers'
-import { terminalsHere } from '@/lib/terminal'
 import { formatShortName } from '@/lib/user-name'
 
 /**
@@ -34,8 +30,7 @@ import { formatShortName } from '@/lib/user-name'
  *   «Система» — лише програма для Windows: запуск разом з Windows, у треї, що робить хрестик;
  *   «Про програму» — лише програма для Windows: версія, перевірка й автозавантаження оновлень;
  *   «Звук» — сигналы сканера на этом устройстве (вкл./выкл., проверка);
- *   «Принтери» (група «Цей пристрій»; вкладки «Блокування» немає — програма вирішує сама, lib/lock) — принтери цього комп’ютера, не акаунта: спільні для всіх профілів, є й у працівника;
- *   «Термінали» («Цей пристрій», лише програма для Windows) — банківські термінали всіх кас, по магазинах;
+ *   принтерів і терміналів тут немає (власник 2026-12-09): принтер вибирають у вікні друку, термінал — на касі;
  * В самом низу списка вкладок — «Вийти з акаунта» (красная, с подтверждением): выход из этого
  * профиля на этом устройстве; остался другой профиль — работаем в нём, иначе страница входа.
  * Живёт в каркасе приложения (а не в панели), чтобы на телефоне не пропадать
@@ -143,25 +138,9 @@ export function AccountSettingsProvider({ children }) {
                 keywords: ['версія', 'оновлення', 'оновити', 'перевірити', 'автоматично'],
                 content: <AboutTab />,
               },
-              // принтери — не акаунта, а цього комп’ютера: зберігаються лише тут (ebox.printers), спільні для всіх
-              // профілів на ньому, не синхронізуються; є й у працівника (касир друкує чеки). Лише програма для комп’ютера.
-              canChoosePrinter() && {
-                value: 'printers',
-                group: 'Цей пристрій',
-                label: 'Принтери',
-                keywords: ['принтер', 'друк', 'етикетка', 'чек', 'стрічка'],
-                icon: Printer,
-                content: <PrintersTab />,
-              },
-              // банківські термінали всіх кас — в одному місці (рішення власника 2026-12-02); лише програма для комп’ютера
-              terminalsHere() && {
-                value: 'terminals',
-                group: 'Цей пристрій',
-                label: 'Термінали',
-                icon: CreditCard,
-                keywords: ['термінал', 'картка', 'приватбанк', 'оплата', 'каса', 'pos'],
-                content: <TerminalsTab onClose={() => setOpen(false)} />,
-              },
+              // принтери — не тут: принтер вибирають і перевіряють прямо у вікні друку чека, етикетки чи документа
+              // (власник 2026-12-09: «удали привязку принтеров из настроек полностью вкладку»; components/print/print-parts.jsx)
+              // термінали — не тут: їх вибирають і додають прямо на касі (власник 2026-12-09: «удали вкладку эту полностью»)
               // запуск разом з Windows, трей, хрестик вікна — налаштування ЦЬОГО комп’ютера (як і принтери), не акаунта
               // (рішення власника 2026-11-17: у групі «Цей пристрій»); лише програма для комп’ютера
               isDesktop() && {

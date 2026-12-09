@@ -8,7 +8,7 @@ const A4_PX = (210 * 96) / 25.4
 const MAX_SCALE = 1.4
 
 /** Ширина елемента (стежить за зміною розміру). */
-function useWidth(ref, active = true) {
+export function useWidth(ref, active = true) {
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
     const element = ref.current
@@ -29,8 +29,9 @@ const A4_HEIGHT_PX = (297 * 96) / 25.4
  * ними видно тло. Аркуші — це <section class="page"> документа (lib/a4-pages.js ділить довгий документ на
  * сторінки); немає їх — один аркуш на весь вміст. Білий аркуш малюємо тут, під рамкою; сама рамка прозора.
  * iframe без скриптів. flat — без тіні й рамки (рамку дає картка довкола), між аркушами — сіра смуга.
+ * Спільний з вікном друку документа (components/print/doc-print-dialog.jsx).
  */
-function Page({ html, title, width, flat = false }) {
+export function DocSheet({ html, title, width, flat = false }) {
   const [layout, setLayout] = useState(null)
   const scale = width / A4_PX
   const height = layout?.height || A4_HEIGHT_PX
@@ -93,7 +94,7 @@ export function DocPreview({ html, title, actions }) {
         data-keep-frame=""
         className="surface block w-full shrink-0 cursor-pointer overflow-hidden rounded-none bg-white p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gs-blue"
       >
-        {width > 0 && <Page html={html} title={title} width={width} flat />}
+        {width > 0 && <DocSheet html={html} title={title} width={width} flat />}
       </button>
       </Hint>
       <FullscreenView open={full} onOpenChange={setFull} title={title} footer={actions} bodyClassName="overflow-hidden p-0">
@@ -111,7 +112,7 @@ function FullPage({ html, title }) {
     <div ref={ref} className="min-h-0 flex-1 overflow-y-auto bg-gs-100 p-2">
       {width > 32 && (
         <div className="flex justify-center">
-          <Page html={html} title={title} width={Math.min(width - 32, A4_PX * MAX_SCALE)} />
+          <DocSheet html={html} title={title} width={Math.min(width - 32, A4_PX * MAX_SCALE)} />
         </div>
       )}
     </div>

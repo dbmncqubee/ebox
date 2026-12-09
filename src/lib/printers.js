@@ -7,7 +7,8 @@
  * вона надає window.ebox.printers.list() і window.ebox.printers.print({ html, silent, deviceName, pageSize })
  * (у main-процесі — webContents.getPrintersAsync() і webContents.print({ silent: true, deviceName });
  * перед print дочекатися did-finish-load і document.fonts.ready — етикетки беруть шрифти з Google Fonts).
- * Вкладка «Принтери» є лише там; у браузері й на телефоні друк — через системне вікно друку.
+ * Принтер вибирають прямо у вікні друку (components/print/print-parts.jsx; вкладку «Принтери» прибрано 2026-12-09) — лише
+ * там; у браузері й на телефоні друк — через системне вікно друку, вибору принтера й «Тест друку» немає.
  */
 
 const KEY = 'ebox.printers'

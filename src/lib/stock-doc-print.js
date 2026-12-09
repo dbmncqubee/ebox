@@ -118,7 +118,7 @@ export function stockDocHtml(doc, ctx = {}) {
   })
 }
 
-/** Надрукувати документ на A4 — принтер «Документи (A4)» з налаштувань «Принтери». */
+/** Надрукувати документ на A4 — принтер документів, вибраний у вікні друку (components/print/doc-print-dialog.jsx). */
 export function printStockDoc(doc, ctx) {
   return printA4(stockDocHtml(doc, ctx))
 }

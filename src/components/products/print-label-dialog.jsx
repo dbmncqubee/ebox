@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { AlertCircle, CircleCheck, Loader2, Minus, Pencil, Plus, Printer, Star } from 'lucide-react'
+import { AlertCircle, CircleCheck, Loader2, Pencil, Printer, Star } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -10,28 +10,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { LabelDesigner } from '@/components/networks/label-designer'
 import { LabelPreview, labelPrice, printLabel } from '@/components/products/product-label'
 import { useRates } from '@/hooks/use-rates'
 import { labelTemplatesOf, mainLabelTemplate, templateSize } from '@/lib/label-templates'
 import { canNetwork } from '@/lib/networks'
 import { cn } from '@/lib/utils'
-import { FIELD_BUTTON } from '@/components/field-button'
 import { roundingOf } from '@/lib/rounding'
 import { Hint } from '@/components/ui/tooltip'
 import { Segmented } from '@/components/segmented'
-
-const MAX_COPIES = 999
+import { CopiesField, copiesCount, MAX_COPIES, PrinterField, SAMPLE_PRODUCT } from '@/components/print/print-parts'
 
 /**
  * «Друк етикетки» — перед кожним друком етикетки (кнопка «Етикетка» в панелі товару і
  * «Друкувати етикетку» після збереження товару).
  * З sm два стовпці через 24px: ліворуч перегляд етикетки вибраного шаблону (на сірому тлі, 16px),
- * праворуч «Шаблон» (заголовок → «Змінити шаблон» праворуч, лише власнику) → шаблони мережі
- * картками 56px через 8px (вибраний — рамка й ✓; основний — ★, вибраний за замовчуванням) →
- * «Копій» (− поле +, 40px). Розділи через 24px. Знизу лише «Друкувати».
+ * праворуч «Принтер» (список → «Тест друку»; лише програма для Windows, components/print/print-parts.jsx) → «Шаблон»
+ * (заголовок → «Змінити шаблон» праворуч, лише власнику) → шаблони мережі картками 56px через 8px (вибраний — рамка й ✓;
+ * основний — ★, вибраний за замовчуванням) → «Копій» (− поле +, 40px). Розділи через 24px. Знизу лише «Друкувати».
  */
 /**
  * quantities — Map id товару → кількість (етикетки після приходу, рішення власника 2026-11-22): тоді «Копій» —
@@ -65,13 +61,12 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
   }
 
   const template = templates.find((t) => t.id === templateId) ?? main
-  const count = Math.round(Number(copies))
+  const count = copiesCount(copies) ?? 0
   const perQty = Boolean(quantities) && byQty
-  const validCopies = perQty || (Number.isFinite(count) && count >= 1 && count <= MAX_COPIES)
+  const validCopies = perQty || count > 0
   // етикеток товару: за кількістю в документі (дробова — вгору: 1,5 кг → 2) або «Копій»
   const copiesOf = (item) => (perQty ? Math.min(MAX_COPIES, Math.max(1, Math.ceil(Number(quantities.get(item.id)) || 1))) : count)
   const totalLabels = list.reduce((acc, item) => acc + copiesOf(item), 0)
-  const setCount = (value) => setCopies(String(Math.min(MAX_COPIES, Math.max(1, value))))
   const context = { storeName: store.name }
   const priceText = product ? labelPrice(product, network.currencies ?? [], rates, roundingOf(network)) : ''
 
@@ -115,9 +110,9 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
           </DialogHeader>
 
           {product && (
-            <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
+            <div className="grid gap-6 sm:grid-cols-2 sm:items-start">
               {/* перегляд — вибраний шаблон, так, як буде надрукована */}
-              <div className="flex min-w-0 items-center justify-center rounded-xl bg-gs-bg p-2 shadow-gs-border">
+              <div className="flex min-w-0 items-center justify-center rounded-xl bg-gs-bg p-3 shadow-gs-border">
                 <LabelPreview
                   template={template}
                   product={product}
@@ -128,7 +123,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                 />
               </div>
 
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-6">
                 {error && (
                   <Alert variant="destructive">
                     <AlertCircle aria-hidden="true" />
@@ -136,9 +131,11 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                   </Alert>
                 )}
 
+                <PrinterField kind="label" disabled={busy} onTest={() => printLabel(SAMPLE_PRODUCT, '100,00 ₴', template, context, 1)} />
+
                 <section className="flex flex-col gap-3">
                   {/* заголовок → «Змінити шаблон» праворуч (рядок 40px) */}
-                  <div className="flex min-h-9 items-center justify-between gap-2">
+                  <div className="flex min-h-10 items-center justify-between gap-2">
                     <h3 id="print-template" className="text-sm font-medium">
                       Шаблон
                     </h3>
@@ -185,7 +182,7 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
 
                 {/* після приходу: «Скільки прийшло» (за документом) або «Однаково» (поле «Копій») */}
                 {quantities && (
-                  <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-3">
                     <Segmented
                       label="Скільки етикеток"
                       showLabel
@@ -204,53 +201,8 @@ export function PrintLabelDialog({ network, store, product: single, products: ma
                   </div>
                 )}
 
-                {/* Копій: − поле + — одне ціле 40px */}
-                <div className="flex flex-col gap-3" hidden={perQty}>
-                  <Label htmlFor="print-copies">Копій</Label>
-                  <div className="bg-gs-field flex h-10 items-center overflow-hidden rounded-md px-1 has-[[aria-invalid=true]]:bg-destructive/10">
-                    <Button
-                      type="button"
-                      variant="bare"
-                      size="icon"
-                      className={FIELD_BUTTON}
-                      aria-label="Менше копій"
-                      disabled={!validCopies || count <= 1}
-                      onClick={() => setCount(count - 1)}
-                    >
-                      <Minus aria-hidden="true" />
-                    </Button>
-                    <Input
-                      ref={copiesRef}
-                      id="print-copies"
-                      value={copies}
-                      onChange={(event) => setCopies(event.target.value.replace(/\D/g, '').slice(0, 3))}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault()
-                          print()
-                        }
-                      }}
-                      inputMode="numeric"
-                      autoComplete="off"
-                      aria-invalid={validCopies ? undefined : true}
-                      className="h-full flex-1 rounded-none border-0 bg-transparent text-center tabular-nums shadow-none hover:shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:bg-transparent dark:bg-transparent"
-                    />
-                    <Button
-                      type="button"
-                      variant="bare"
-                      size="icon"
-                      className={FIELD_BUTTON}
-                      aria-label="Більше копій"
-                      disabled={validCopies && count >= MAX_COPIES}
-                      onClick={() => setCount((validCopies ? count : 0) + 1)}
-                    >
-                      <Plus aria-hidden="true" />
-                    </Button>
-                  </div>
-                  {!validCopies && (
-                    <p className="text-sm text-destructive">Від 1 до {MAX_COPIES}</p>
-                  )}
-                </div>
+                {/* Копій: − поле + — одне ціле 40px; Enter — друкувати */}
+                <CopiesField value={copies} onChange={setCopies} onEnter={print} inputRef={copiesRef} hidden={perQty} />
               </div>
             </div>
           )}
