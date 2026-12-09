@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Значок-вихованець EBox — варіанти</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #fafafa; color: #09090b; font: 14px/1.45 Inter, 'Segoe UI', system-ui, sans-serif; padding: 24px; -webkit-font-smoothing: antialiased; }
+  h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+  .lead { color: #71717a; margin: 4px 0 20px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .card h2 { font-size: 15px; font-weight: 650; }
+  .card p { color: #71717a; font-size: 13px; }
+  .lbl { font-size: 12px; color: #71717a; margin-bottom: 6px; }
+  .pair { display: flex; gap: 8px; }
+  .pair > div { flex: 1; border-radius: 10px; display: grid; place-items: center; padding: 14px 0; }
+  .light { background: #fafafa; border: 1px solid #e4e4e7; }
+  .dark { background: #09090b; border: 1px solid #27272a; color: #fafafa; }
+  .sizes { display: flex; align-items: flex-end; justify-content: center; gap: 10px; padding: 12px 8px; border-radius: 10px; }
+  .sizes img, .px img { display: block; }
+  .px { display: flex; align-items: flex-end; gap: 10px; justify-content: center; padding: 10px; border-radius: 10px; }
+  .px img { image-rendering: pixelated; }
+  /* вкладка браузера */
+  .tabs { border-radius: 10px; padding: 8px 8px 0; }
+  .tabs.light { background: #dee1e6; border-color: #d4d4d8; }
+  .tabs.dark { background: #202124; border-color: #27272a; }
+  .tab { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 8px 8px 0 0; font-size: 12px; width: 100%; white-space: nowrap; overflow: hidden; }
+  .tabs.light .tab { background: #fff; color: #202124; }
+  .tabs.dark .tab { background: #35363a; color: #e8eaed; }
+  /* панель задач Windows */
+  .bar { display: flex; align-items: center; height: 48px; padding: 0 10px; border-radius: 10px; gap: 6px; }
+  .bar.dark { background: #1f1f1f; }
+  .bar.light { background: #eeeeee; color: #1f1f1f; }
+  .bar .slot { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 6px; position: relative; }
+  .bar .slot.on { background: rgba(255,255,255,.08); }
+  .bar.light .slot.on { background: rgba(0,0,0,.05); }
+  .bar .slot.on::after { content: ''; position: absolute; bottom: 2px; left: 15px; width: 10px; height: 3px; border-radius: 2px; background: #5aa9ff; }
+  .bar .ph { width: 24px; height: 24px; border-radius: 6px; background: #52525b; }
+  .bar.light .ph { background: #a1a1aa; }
+  .bar .tray { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 11px; }
+  /* шапка сайту */
+  .site { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 14px; border-radius: 10px; font-weight: 700; font-size: 18px; letter-spacing: -0.02em; }
+  .mail { border-radius: 10px; padding: 14px; background: #fff; border: 1px solid #e4e4e7; }
+  .mh { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+  .mh img { border-radius: 8px; }
+  .mt { margin-top: 12px; font-weight: 600; }
+  .code { font-size: 22px; font-weight: 700; letter-spacing: 0.08em; margin-top: 4px; }
+  @media (max-width: 760px) {
+    body { padding: 12px; }
+    .grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <h1>Значок EBox — «вихованець»</h1>
+  <p class="lead">Біла «E» → персонаж. Колір той самий («Бриз» #4cc3ff → #2b63f0). Усі картинки — справжні пікселі, як їх побачить Windows і браузер.</p>
+  <div class="grid" id="grid"></div>
+<script>
+const V = [
+  ['now', 'Як зараз', 'Біла «E».'],
+  ['a', 'A · Як у відео', 'Той самий персонаж без змін пропорцій.'],
+  ['b', 'B · Крупніше обличчя', 'Очі й зіниці більші, усмішка товща — краще видно в малих розмірах.'],
+  ['c', 'C · B + чіткий 16 і 24 px', 'Як B, а для вкладки й трею (16, 24 px) обличчя намальоване окремо по пікселях.'],
+]
+const img = (v, s, w = s) => `<img src="out/${v}-${s}.png" width="${w}" height="${w}" alt="">`
+document.getElementById('grid').innerHTML = V.map(([v, t, d]) => `
+  <section class="card">
+    <div><h2>${t}</h2><p>${d}</p></div>
+    <div class="pair"><div class="light">${img(v, 128, 96)}</div><div class="dark">${img(v, 128, 96)}</div></div>
+    <div>
+      <div class="lbl">Справжній розмір: 16 · 20 · 24 · 32 · 48</div>
+      <div class="sizes light">${[16, 20, 24, 32, 48].map((s) => img(v, s)).join('')}</div>
+      <div class="sizes dark" style="margin-top:6px">${[16, 20, 24, 32, 48].map((s) => img(v, s)).join('')}</div>
+    </div>
+    <div>
+      <div class="lbl">Збільшено: 16 px ×5 і 32 px ×4 (кожен піксель видно)</div>
+      <div class="px light">${img(v, 16, 80)}${img(v, 32, 128)}</div>
+    </div>
+    <div>
+      <div class="lbl">Вкладка браузера (16 px)</div>
+      <div class="tabs light"><div class="tab">${img(v, 16)}EBox — каса й облік</div></div>
+      <div class="tabs dark" style="margin-top:6px"><div class="tab">${img(v, 16)}EBox — каса й облік</div></div>
+    </div>
+    <div>
+      <div class="lbl">Панель задач (24 px) і трей (16 px)</div>
+      <div class="bar dark"><span class="slot"><span class="ph"></span></span><span class="slot on">${img(v, 24)}</span><span class="slot"><span class="ph"></span></span><span class="tray" style="color:#e4e4e7">${img(v, 16)}12:30</span></div>
+      <div class="bar light" style="margin-top:6px"><span class="slot"><span class="ph"></span></span><span class="slot on">${img(v, 24)}</span><span class="slot"><span class="ph"></span></span><span class="tray">${img(v, 16)}12:30</span></div>
+    </div>
+    <div>
+      <div class="lbl">Шапка сайту й програми (28 px)</div>
+      <div class="site light">${img(v, 28)}EBox</div>
+      <div class="site dark" style="margin-top:6px">${img(v, 28)}EBox</div>
+    </div>
+    <div>
+      <div class="lbl">Лист з кодом на пошту (28 px)</div>
+      <div class="mail"><div class="mh">${img(v, 28)}<b>EBox</b></div><div class="mt">Код для входу</div><div class="code">482 913</div></div>
+    </div>
+  </section>`).join('')
+</script>
+</body>
+</html>
