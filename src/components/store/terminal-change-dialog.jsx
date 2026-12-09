@@ -1,16 +1,18 @@
 import { useState, useSyncExternalStore } from 'react'
-import { CircleCheck, CircleOff, Loader2, Search, Usb, Wifi } from 'lucide-react'
+import { CircleCheck, CircleOff, Loader2, Plus, Search, Usb, Wifi } from 'lucide-react'
 
+import { FormField } from '@/components/form-field'
 import { FieldRow, FormBox } from '@/components/list-box'
 import { SEGMENT_ACTIVE, SEGMENT_TRACK } from '@/components/segmented'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { bindKasaTerminal, getDeviceTerminalsSnapshot, kasaTerminalHere, sameTerminal, saveDeviceTerminal, subscribeDeviceTerminals } from '@/lib/device-terminals'
 import { allKasy, kasyOf } from '@/lib/kasy-core'
 import { canNetwork } from '@/lib/networks'
 import { patchKasa } from '@/lib/prro'
-import { findTerminals, terminalAddress, terminalsHere, terminalTitle } from '@/lib/terminal'
+import { checkTerminalHost, findTerminals, pingTerminal, TERMINAL_PORT, terminalAddress, terminalsHere, terminalTitle } from '@/lib/terminal'
 import { cn } from '@/lib/utils'
 
 /*
@@ -18,7 +20,8 @@ import { cn } from '@/lib/utils'
  * сменить терминал страница остается кассы откроектся окно с доступными терминалами просто нужно выбрать»). Право — правило
  * мережі «Каси» (як у налаштуваннях магазину; сервер перевіряє його ж). Вибрали рядок — прив’язка каси змінюється одразу.
  *   Програма для Windows: термінали ЦЬОГО комп’ютера (через інший комп’ютер ця каса платити не вміє) і «Знайти в мережі» —
- *     знайдений термінал додається до цього комп’ютера («Термінал N») і прив’язується;
+ *     знайдений термінал додається до цього комп’ютера («Термінал N») і прив’язується; «Додати вручну» — IP-адреса, додається
+ *     лише якщо термінал відповів;
  *   телефон і сайт: термінали комп’ютерів цього магазину (ті, що вже прив’язані до його кас) — оплата й так іде через комп’ютер
  *     каси. Таких немає — пункту в меню немає.
  * Завжди є «Без термінала».
@@ -95,6 +98,127 @@ function TerminalRow({ icon: Icon, title, description, current, busy, disabled, 
   )
 }
 
+/** Порт — як electron/terminal.cjs: від 1024 до 65535. */
+const portError = (port) => (Number.isInteger(port) && port >= 1024 && port <= 65535 ? '' : 'Від 1024 до 65535, зазвичай 2000')
+
+/**
+ * «Додати вручну» (власник 2026-12-09: «можно добавить кнопку добавить вручную … откроется окно для заполнения терминал
+ * добавится только в том случае если действительно будет ответ от терминала»). Лише мережа (Wi-Fi чи кабель до роутера):
+ * USB знаходить «Знайти в мережі». «Додати» → перевіряємо зв’язок; відповів (чи зайнятий оплатою — теж відповідь) — термінал
+ * додається до цього комп’ютера й одразу прив’язується до каси; не відповів — нічого не додаємо, кажемо чому.
+ */
+function ManualTerminalDialog({ open, onOpenChange, list, onAdded }) {
+  const [name, setName] = useState('')
+  const [address, setAddress] = useState('')
+  const [port, setPort] = useState(String(TERMINAL_PORT.network))
+  const [error, setError] = useState('') // під IP-адресою: адреса чи «не відповідає»
+  const [portWrong, setPortWrong] = useState('')
+  const [checking, setChecking] = useState(false)
+
+  const close = (next) => {
+    if (checking) return
+    if (!next) {
+      setName('')
+      setAddress('')
+      setPort(String(TERMINAL_PORT.network))
+      setError('')
+      setPortWrong('')
+    }
+    onOpenChange(next)
+  }
+
+  const submit = async (event) => {
+    event.preventDefault()
+    const hostError = checkTerminalHost(address)
+    const wrongPort = portError(Number(port))
+    setError(hostError)
+    setPortWrong(wrongPort)
+    if (hostError || wrongPort) return
+    const terminal = { connection: 'network', host: address.trim(), port: Number(port) }
+    if (list.some((t) => sameTerminal(t, terminal))) return setError('Цей термінал уже додано — виберіть його в списку.')
+    setError('')
+    setChecking(true)
+    let reply
+    try {
+      reply = await pingTerminal(terminal, { waitMs: 6000 })
+    } catch (err) {
+      if (!err?.busy) {
+        setChecking(false)
+        return setError(`Термінал за адресою ${terminalAddress(terminal)} не відповідає. Перевірте IP-адресу й чи він увімкнений.`)
+      }
+      reply = null // зайнятий оплатою — значить, відповідає
+    }
+    try {
+      const tid = reply?.terminalId ?? ''
+      await onAdded({ ...terminal, name: name.trim(), checkedAt: new Date().toISOString(), ...(tid ? { tid, pingTid: true } : {}) })
+      setChecking(false)
+      close(false)
+    } catch (err) {
+      setChecking(false)
+      setError(err?.message || 'Не вдалося зберегти. Спробуйте ще раз.')
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Додати термінал</DialogTitle>
+        </DialogHeader>
+        <form id="manual-terminal" onSubmit={submit} className="flex flex-col gap-6">
+          <FormField id="manual-terminal-name" label="Назва" optional>
+            {(field) => <Input {...field} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="off" placeholder="Наприклад, Біля входу" disabled={checking} />}
+          </FormField>
+          <FormField id="manual-terminal-ip" label="IP-адреса" error={error} description="Видно в налаштуваннях термінала">
+            {(field) => (
+              <Input
+                {...field}
+                value={address}
+                onChange={(e) => {
+                  setAddress(e.target.value.replace(/[^0-9.]/g, ''))
+                  setError('')
+                }}
+                inputMode="decimal"
+                filter={false}
+                maxLength={15}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="192.168.1.50"
+                className="font-mono"
+                disabled={checking}
+              />
+            )}
+          </FormField>
+          {/* число — своєї ширини (як час і кількість у формах) */}
+          <FormField id="manual-terminal-port" label="Порт" error={portWrong} description="Зазвичай 2000">
+            {(field) => (
+              <Input
+                {...field}
+                value={port}
+                onChange={(e) => {
+                  setPort(e.target.value.replace(/D/g, '').slice(0, 5))
+                  setPortWrong('')
+                  setError('')
+                }}
+                inputMode="numeric"
+                autoComplete="off"
+                className="w-32 font-mono"
+                disabled={checking}
+              />
+            )}
+          </FormField>
+        </form>
+        <DialogFooter>
+          <Button type="submit" form="manual-terminal" disabled={checking || !address.trim() || !port}>
+            {checking && <Loader2 className="animate-spin" aria-hidden="true" />}
+            {checking ? 'Перевіряємо зв’язок…' : 'Додати'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /**
  * Вікно «Термінал каси». kasaId — каса цього місця; на телефоні в магазині з кількома касами вгорі — поле «Каса».
  */
@@ -109,6 +233,7 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
   const [busy, setBusy] = useState(null) // ключ рядка, що зберігається
   const [error, setError] = useState('')
   const [search, setSearch] = useState(null) // null | { loading } | { found }
+  const [manual, setManual] = useState(false)
 
   const reset = (next) => {
     if (!next) {
@@ -116,6 +241,7 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
       setBusy(null)
       setError('')
       setSearch(null)
+      setManual(false)
     }
     onOpenChange(next)
   }
@@ -272,6 +398,10 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
         )}
         {app && (
           <DialogFooter>
+            <Button type="button" variant="secondary" disabled={locked} onClick={() => setManual(true)}>
+              <Plus aria-hidden="true" />
+              Додати вручну
+            </Button>
             <Button type="button" variant="secondary" disabled={locked || Boolean(search?.loading)} onClick={find}>
               {search?.loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
               Знайти в мережі
@@ -279,6 +409,19 @@ export function TerminalChangeDialog({ open, onOpenChange, network, store, kasaI
           </DialogFooter>
         )}
       </DialogContent>
+      {app && (
+        <ManualTerminalDialog
+          open={manual}
+          onOpenChange={setManual}
+          list={list}
+          onAdded={async (terminal) => {
+            // відповів — до цього комп’ютера й одразу до каси; вікно каси теж закривається
+            const id = saveDeviceTerminal(terminal)
+            await bindKasaTerminal(network.id, store.id, kasa.id, id)
+            reset(false)
+          }}
+        />
+      )}
     </Dialog>
   )
 }
