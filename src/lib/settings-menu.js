@@ -6,7 +6,7 @@
  * назва мережі й видалення — там же; рішення власника 2026-11-26). Назву точки змінюють «✎» у заголовку її сторінки, видаляють —
  * червоним блоком унизу (components/networks/network-actions). Показуємо лише те, на що в людини є правила; words — як ще це називають.
  */
-import { Archive, BadgePercent, Coins, Contact, History, ReceiptText, Store } from 'lucide-react'
+import { Archive, BadgePercent, Coins, Contact, History, ReceiptText, Store, Tags } from 'lucide-react'
 
 import { canSeeJournal } from '@/lib/journal'
 import { canSeePeople, canSeePoints, landingOf, menuOf } from '@/lib/menu'
@@ -66,6 +66,8 @@ export function settingsMenuOf(network) {
         // «Каси й термінали» — на сторінці кожного магазину (рішення власника 2026-12-01); магазини без каси — позначкою на «Магазинах і складах»
         isStore && (has('productGroups') || has('bonuses')) && { key: 'discounts', to: at('discounts'), label: 'Знижки й бонуси', short: 'Знижки', hint: 'Акції, скільки можна знизити, бонусна програма', words: 'знижка відсоток акція бонус кешбек покупець закупівля', icon: BadgePercent },
         has('currencies') && { key: 'currencies', to: at('currencies'), label: isStore ? 'Валюти й заокруглення' : 'Валюти', short: 'Валюти', hint: isStore ? 'Курси, заокруглення готівки й цін' : 'Курси', words: 'долар євро злотий крипта біткоїн курс нбу копійки округлити округлення', icon: Coins },
+        // «Ділитися назвами товарів» — лише власник (поле мережі змінює лише він)
+        owner && { key: 'names', to: at('names'), label: 'Назви товарів', short: 'Назви', hint: 'Підказки назв за штрихкодом', words: 'штрихкод назва підказка ділитися спільні база товар заповнити', icon: Tags },
         has('print') && { key: 'print', to: at('print'), label: 'Вигляд чеків і етикеток', short: 'Друк', hint: 'Як виглядають чеки, етикетки й цінники', words: 'друк шаблон цінник логотип стрічка штрихкод чек етикетка', icon: ReceiptText },
       ]),
     },

@@ -11,6 +11,7 @@ import { CustomerDiscountNote, DiscountFlow, NetworkDiscountsTab } from '@/compo
 import { PromosSection } from '@/components/networks/promos-section'
 import { NetworkPrintTab } from '@/components/networks/network-print-tab'
 import { NetworkRoundingTab } from '@/components/networks/network-rounding-tab'
+import { ProductNamesShare } from '@/components/networks/product-names-share'
 import { MoveToNewNetwork } from '@/components/networks/network-select'
 import { PlacePeopleTab } from '@/components/networks/place-people-tab'
 import { PointWorkers } from '@/components/networks/point-work'
@@ -55,6 +56,11 @@ const SECTIONS = {
   print: (network) => ({
     text: 'Як виглядають етикетки з цінами й чеки — в усіх магазинах однаково. Принтер вибирають у «Моїх налаштуваннях».',
     blocks: [{ title: 'Шаблони', content: <NetworkPrintTab network={network} /> }],
+  }),
+  // підказки назв за штрихкодом між мережами (власник 2026-12-09)
+  names: (network) => ({
+    text: 'Вписали штрихкод нового товару — під полем видно, як цей товар називають інші магазини. Вибирати не обов’язково.',
+    blocks: [{ title: 'Підказки', content: <ProductNamesShare network={network} /> }],
   }),
 }
 

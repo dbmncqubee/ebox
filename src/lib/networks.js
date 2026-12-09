@@ -707,6 +707,17 @@ export function setSellAtZero(networkId, storeId, on) {
   }))
 }
 
+/**
+ * «Ділитися назвами товарів» (власник 2026-12-09): вимкнено — назви товарів мережі не підказуються іншим мережам за штрихкодом
+ * (server/barcode-names.js). Лише власник; поле зберігається лише коли вимкнено.
+ */
+export function setShareProductNames(networkId, on) {
+  return updateOwnNetwork(networkId, (network) => {
+    const { shareProductNames: _old, ...rest } = network
+    return on ? rest : { ...rest, shareProductNames: false }
+  })
+}
+
 /** Запис доступу працівника: змінити поля (undefined — прибрати поле; порожній запис — прибрати). */
 function patchStaffAccess(network, userId, patch) {
   const { [userId]: entry = {}, ...others } = network.staffAccess ?? {}

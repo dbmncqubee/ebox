@@ -21,6 +21,7 @@ import { kepDelete, kepInfo, kepOrgs, kepSave, kepSync } from './kep.js'
 import * as cash from './cash.js'
 import { listJournal, unreadJournal } from './journal.js'
 import { publicReceiptById } from './ereceipt.js'
+import { barcodeNames } from './barcode-names.js'
 import * as terminals from './terminals.js'
 import * as workplace from './workplace.js'
 import { fetchPhoto, missingPhotos, readRaw, restorePhoto, savePhoto, sendPhoto, startPhotoSweep } from './photos.js'
@@ -269,6 +270,11 @@ export async function handleApi(req, res, url) {
     if (route === 'POST /api/terminal/result') return send(res, 200, await terminals.result(who, await body(SMALL_BODY))), true
     // «Моє робоче місце» (server/workplace.js)
     if (route === 'GET /api/workplace') return send(res, 200, await workplace.state(who, url)), true
+    // як інші мережі називають товар з цим штрихкодом — лише підказка при створенні товару
+    if (route === 'GET /api/barcode-names') {
+      assertRate(`barcode-names:${who.user.id}`, 120, 60_000)
+      return send(res, 200, await barcodeNames(who, url)), true
+    }
     if (route === 'POST /api/workplace/start') return send(res, 200, await workplace.start(who, await body(SMALL_BODY))), true
     if (route === 'POST /api/workplace/request') return send(res, 200, await workplace.request(who, await body(SMALL_BODY))), true
     if (route === 'GET /api/workplace/notices') return send(res, 200, await workplace.notices(who)), true

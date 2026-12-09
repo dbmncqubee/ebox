@@ -253,6 +253,8 @@ CREATE TABLE IF NOT EXISTS photos (
 -- фото більше немає в жодному товарі (видалили товар / прибрали фото) — з цього часу; стирається через 7 днів
 ALTER TABLE photos ADD COLUMN IF NOT EXISTS unused_since timestamptz;
 CREATE INDEX IF NOT EXISTS records_product_photos ON records USING gin ((data->'photos')) WHERE collection = 'products';
+-- підказка назви за штрихкодом з інших мереж (server/barcode-names.js)
+CREATE INDEX IF NOT EXISTS records_product_code ON records ((data->>'code')) WHERE collection = 'products';
 
 -- журнал дій мережі (server/journal.js): складає сервер зі змін, які зберігає; лише додається
 CREATE TABLE IF NOT EXISTS journal (

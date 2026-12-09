@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { AddonButton, AddonField, AddonInput, AddonSelect, AddonText } from '@/components/addon-field'
 import { FormField } from '@/components/form-field'
+import { BarcodeNames } from '@/components/products/barcode-names'
 import { usePrinterSettings } from '@/hooks/use-printers'
 import { useRates } from '@/hooks/use-rates'
 import { getPrinterSettings, savePrinterSettings } from '@/lib/printers'
@@ -124,17 +125,21 @@ function ProductFields({ formId, form, network, currencies, quantityLocked = fal
   // Штрихкод: вписати або сканером; на сенсорних пристроях праворуч у полі — камера («Згенерувати» прибрано 2026-11-29)
   const barcode = (name, label, props = {}) => (
     <FormField id={`${formId}-${name}`} label={label} error={errors[name]?.message}>
-      {(fieldProps) => (
-        <AddonField>
-          <AddonInput {...fieldProps} {...register(name)} maxLength={50} spellCheck={false} autoComplete="off" {...props} />
-          {/* штрихкод камерою — лише на сенсорних пристроях (телефон, планшет), рішення власника 2026-11-28 */}
-          {name === 'code' && (
-            <AddonButton aria-label="Сканувати штрихкод камерою" className="pointer-fine:hidden" onClick={() => setScanFor(name)}>
-              <ScanBarcode aria-hidden="true" />
-            </AddonButton>
-          )}
-        </AddonField>
-      )}
+      {(fieldProps) => {
+        const field = (
+          <AddonField>
+            <AddonInput {...fieldProps} {...register(name)} maxLength={50} spellCheck={false} autoComplete="off" {...props} />
+            {/* штрихкод камерою — лише на сенсорних пристроях (телефон, планшет), рішення власника 2026-11-28 */}
+            {name === 'code' && (
+              <AddonButton aria-label="Сканувати штрихкод камерою" className="pointer-fine:hidden" onClick={() => setScanFor(name)}>
+                <ScanBarcode aria-hidden="true" />
+              </AddonButton>
+            )}
+          </AddonField>
+        )
+        // як цей товар називають інші мережі — список під полем, вибирати не обов’язково (власник 2026-12-09)
+        return name === 'code' ? <BarcodeNames form={form} networkId={network?.id} inputId={fieldProps.id}>{field}</BarcodeNames> : field
+      }}
     </FormField>
   )
 
